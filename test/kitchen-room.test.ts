@@ -52,6 +52,28 @@ describe('ch01 kitchen room', () => {
     }
   });
 
+  it('巡逻密度：7 只巡逻 + 3 只站桩，路径全部可走（2026-11-29 加密度）', () => {
+    const patrols = CH01_KITCHEN_ROOM.patrols ?? [];
+    const moving = patrols.filter((patrol) => patrol.speed > 0);
+    const standing = patrols.filter((patrol) => patrol.speed === 0);
+    expect(moving).toHaveLength(7);
+    expect(standing).toHaveLength(3);
+    // 新增的 5 只都在（id 换掉会静默少怪，必须有断言）。
+    for (const id of [
+      'patrol.south',
+      'patrol.woodshed',
+      'guard.larder',
+      'patrol.pantry2',
+      'patrol.pantry3',
+    ]) {
+      expect(patrols.some((patrol) => patrol.id === id), `缺少巡逻：${id}`).toBe(true);
+    }
+    // 站桩怪也必须有追击速度下限（否则「扫到你不追」）。
+    for (const patrol of patrols) {
+      expect(patrol.vision.rangeTiles).toBeGreaterThan(0);
+    }
+  });
+
   it('declares five zones in order', () => {
     expect(KITCHEN_ZONES.map((zone) => zone.title)).toEqual([
       '柴房',

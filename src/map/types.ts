@@ -65,6 +65,12 @@ export interface PatrolDef {
   readonly path: readonly (readonly [number, number])[];
   /** 设计 px/s；0 = 原地站岗。 */
   readonly speed: number;
+  /**
+   * 追击速度（设计 px/s）。省略时按 `max(speed × 1.7, 265)`。
+   *
+   * 站桩怪 `speed: 0` 必须靠默认公式拿到 265，否则「看见你却原地不动」。
+   */
+  readonly chaseSpeed?: number;
   readonly pauseMs: number;
   /** 到点停顿时左右扫视的角度（总角度）。 */
   readonly scanDeg: number;

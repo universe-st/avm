@@ -40,7 +40,8 @@ describe('存档可用性 · 自由活动判定表', () => {
   });
 
   it('御膳房其它 phase 全部不许存', () => {
-    for (const phase of ['intro', 'gate', 'hide', 'pair', 'haystack', 'done', 'failed']) {
+    // `expelled`（2026-11-29 警觉满格被吐出去）也不是自由活动：不能在这时存档。
+    for (const phase of ['intro', 'gate', 'hide', 'pair', 'haystack', 'expelled', 'done', 'failed']) {
       expect(blocked({ preview: false, module: 'ch01Kitchen', phase }), phase).toBe(
         'not-free-roam',
       );

@@ -36,7 +36,7 @@ type SceneBinding =
 | `placeholder` | 静音 | 资源门禁占位页，明确收尾 |
 | `ch01-opening` | 沿用（hold） | 开场 CG 自带同轨环境声，且可能在标题页单点预览；沿用当前曲目，正常流程里是开幕曲的尾巴 |
 | `ch01-dorm` | 《午后小憩》`ch01Dorm` | 寝室日常 |
-| `ch01-kitchen` | 《危机来临》`ch01Crisis` | 潜入戏的冷脉冲底子（`P2-KITCHEN-ASSETS.md`：复用现有曲目，不新增整首 BGM） |
+| `ch01-kitchen` | 《梁上君子》`ch01Kitchen` | 2026-11-29 起专用潜入曲（古风中慢板，琵琶/古筝 + 轻鼓点）。资源在 **`ch01.stealth`**（只有御膳房加载，不给寝室/金殿加 2.3 MB）；旧绑定《危机来临》仅保留给回忆段 |
 | `ch01-palace` | 《小皇帝的早朝》`ch01Palace` | 前半是荒诞早朝（诙谐宫廷古风）；太监裂皮那一刻由剧本 cue 硬切《清除协议》，进战斗切《刺王杀驾》并从 0 起播 |
 | `battle-ch01` | 《刺王杀驾》`ch01Battle` | 金殿剧情战/御膳房遭遇战共用；**开场卡期间不起播，intro 关闭/跳过开场后从 0 开始**，两场之间不续播 |
 | `cg-stage` | 沿用（hold） | 调试用 CG 查看器，不要打断当前曲目 |
@@ -103,7 +103,7 @@ bgmManager.clearSceneBinding(SCENE_KEYS.ch01Dorm);
 音频 key 只是登记在 bundle 里还不够——切换场景后 `AssetService.releaseExcept()` 会释放不属于目标场景的资源，
 `BgmManager.play()` 发现 `cache.audio` 不存在时只会 `console.warn` 并静音（不阻断流程），表现出来就是「场景没音乐」。
 
-第一章四首曲子在共享包 **`ch01.bgm`**（`audio.bgm.ch01_dorm` / `ch01_crisis` / `ch01_dream` / `ch01_palace`，约 5.2 MB）：
+第一章的共享曲子都在 **`ch01.bgm`**（《梁上君子》是例外：它在 `ch01.stealth`，见下）（`audio.bgm.ch01_dorm` / `ch01_crisis` / `ch01_dream` / `ch01_palace`，约 5.2 MB）：
 
 - `ch.01`、`battle.ch01` 通过 `dependsOn` 依赖它；
 - `ch01Kitchen` / `ch01Palace` 的 `MODULES.requires` 和舞台目录的 `requires` 都显式带上它；

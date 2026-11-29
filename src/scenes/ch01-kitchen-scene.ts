@@ -3,6 +3,10 @@ import { ref } from '@phaser-mvvm/core';
 import { UIScene, type ModalHandle } from '@phaser-mvvm/phaser';
 import {
   CH01_ASSET_KEYS,
+  CH01_Q_BACKSTAB,
+  CH01_Q_CROUCH_FRAME_COUNT,
+  CH01_Q_CROUCH_STATIC,
+  CH01_Q_CROUCH_WALK_SHEETS,
   CH01_Q_FRAME,
   CH01_Q_STATIC_SPRITES,
   CH01_Q_WALK_FRAME_COUNT,
@@ -18,7 +22,7 @@ import {
   openKitchenExitConfirm,
   openKitchenFailCard,
 } from '../ui/kitchen-modals';
-import { LAYERS } from '../render/layers';
+import { LAYERS, SCREEN_LAYERS } from '../render/layers';
 import { SCENE_KEYS } from '../app/scene-keys';
 import { applyCamera, getViewportPlan } from '../app/viewport';
 import { enterModule } from '../app/director';
@@ -31,7 +35,20 @@ import { typeVoiceForSpeaker } from '../audio/type-voice';
 import { autoAdvanceDelay, resolveReducedMotion, settings, textSpeedFactor } from '../app/settings';
 import { isStageLaunchContext, stageBoolParam, stageParam, type StageLaunchContext } from '../dev/stage-types';
 import { CH01_KITCHEN_ROOM, KITCHEN_GATE_GUARD_ID } from '../map/rooms/ch01-kitchen';
-import { canBackstab } from '../map/core/ambush';
+import { canBackstab, contactInitiative } from '../map/core/ambush';
+import { canStartSneak, canKeepSneak } from '../map/core/cover';
+import { findAlarmTargets } from '../map/core/alarm';
+import {
+  EXPOSURE_POSTURE,
+  exposureRatio,
+  exposureStage,
+  initialExposure,
+  stepExposure,
+  type ExposureStage,
+  type ExposureState,
+} from '../map/core/exposure';
+import { frameIndexAt, sequenceDuration } from '../battle/core/frame-sequence';
+import { meleeStrikePoint } from '../battle/layout';
 import {
   castVisionPolygon,
   facingToRadians,
@@ -40,7 +57,6 @@ import {
   hasLineOfSight,
   isAngleInCone,
   tileKey,
-  visibleTiles,
 } from '../map/core/vision';
 import { findInteractableNear, interactableCenter, tileCenter, worldToTile } from '../map/core/room';
 import { KITCHEN_PLAYER_FOOT } from '../map/player-foot';
@@ -72,7 +88,7 @@ import { openDialogueHistory } from '../ui/history-modal';
 import { DialoguePortrait } from '../ui/dialogue-portrait';
 import { openGameMenu } from '../ui/game-menu';
 import { GOLD, TitleCard, makeSceneText } from '../ui/cinematic';
-import { addVignette } from '../ui/fx-kit';
+import { addVignette, impactRing, sparkBurst } from '../ui/fx-kit';
 import { VirtualJoystick } from '../ui/joystick';
 import { isPointerOnUiControl } from '../ui/ui-pointer-guard';
 import { evaluateSaveAvailability, type SaveAvailability } from '../app/save/save-availability';
@@ -88,9 +104,18 @@ import { restoreSaveFromScene } from '../app/save/load';
 
 const PLAYER_SCALE = 0.6138;
 const PLAYER_HEAD_OFFSET = 232;
-const WALK_SPEED = 210;
-const SNEAK_SPEED = 120;
-const RUN_SPEED = 345;
+/**
+ * 移动速度（2026-11-29 用户「移动太慢」）：
+ * 走 250 / 跑 380 / 潜行 130。追击速度下限 265 卡在走与跑之间——
+ * 走路甩不掉追兵，必须跑或断视线。
+ */
+const WALK_SPEED = 250;
+const SNEAK_SPEED = 130;
+const RUN_SPEED = 380;
+/** 驱逐/战斗回来后的宽限：这段时间目光不涨警觉，免得刚落地就被二次盯上。 */
+const REENTRY_GRACE_MS = 2500;
+/** 「贴着墙才能潜行」提示停留时长。 */
+const SNEAK_HINT_MS = 1500;
 const INTERACT_KEY = 'E';
 const BACKSTAB_KEY = 'J';
 /**
@@ -124,8 +149,25 @@ interface MovementKeys {
   readonly RIGHT: Phaser.Input.Keyboard.Key;
 }
 
-type KitchenPhase = 'intro' | 'explore' | 'gate' | 'hide' | 'pair' | 'haystack' | 'done' | 'failed';
-type KitchenPreviewPhase = 'intro' | 'explore' | 'gate' | 'hide' | 'haystack' | 'done' | 'fail';
+type KitchenPhase =
+  | 'intro'
+  | 'explore'
+  | 'gate'
+  | 'hide'
+  | 'pair'
+  | 'haystack'
+  | 'expelled'
+  | 'done'
+  | 'failed';
+type KitchenPreviewPhase =
+  | 'intro'
+  | 'explore'
+  | 'gate'
+  | 'hide'
+  | 'haystack'
+  | 'expelled'
+  | 'done'
+  | 'fail';
 
 interface KitchenRetryData {
   readonly retry?: 'explore' | 'gate';
@@ -133,6 +175,13 @@ interface KitchenRetryData {
   readonly cleared?: string;
   /** 从战斗打回来时保持预览态，不写真实进度。 */
   readonly preview?: boolean;
+  /**
+   * 战斗结束后回到哪（**遇敌点**，不是出生点）。
+   *
+   * 旧实现一律回 `room.spawn.at`，用户实测「战斗后回到起始点」——
+   * 打一场被扔回柴房，走回来的路上还得穿过所有巡逻。
+   */
+  readonly point?: { readonly x: number; readonly y: number; readonly heading?: number };
 }
 
 const KITCHEN_PREVIEW_PHASES: readonly KitchenPreviewPhase[] = [
@@ -141,6 +190,7 @@ const KITCHEN_PREVIEW_PHASES: readonly KitchenPreviewPhase[] = [
   'gate',
   'hide',
   'haystack',
+  'expelled',
   'done',
   'fail',
 ];
@@ -151,6 +201,7 @@ function normalizePreviewPhase(raw: string | undefined): KitchenPreviewPhase {
     raw === 'gate' ||
     raw === 'hide' ||
     raw === 'haystack' ||
+    raw === 'expelled' ||
     raw === 'done' ||
     raw === 'fail'
   ) {
@@ -175,8 +226,23 @@ export class Ch01KitchenScene extends UIScene {
   private room: RoomDef = CH01_KITCHEN_ROOM;
   /** 已经被战斗清掉的巡逻（本次运行内有效）。 */
   private clearedEnemies = new Set<string>();
-  /** 正在跳去战斗，防重复触发。 */
+  /** 正在跳去战斗，防重复触发。必须在每次进入场景时复位（实例是复用的）。 */
   private encountering = false;
+  /** 战斗回来要落的点（遇敌点）；null = 用出生点/检查点。 */
+  private retryPoint: { readonly x: number; readonly y: number; readonly heading?: number } | null = null;
+  /** 地图级警觉度（0..100）。 */
+  private exposure: ExposureState = initialExposure();
+  /** 这段时间内目光不涨警觉（刚重进梦域/刚打完战斗）。 */
+  private gazeGraceUntil = 0;
+  /** 已经喊过人的怪（避免每帧重复召唤；它停下巡逻后会被清掉，可以再喊）。 */
+  private readonly provoked = new Set<string>();
+  /** 驱逐演出用：黑幕 + 「跟小白说话」这一拍。 */
+  private expelVeil: Phaser.GameObjects.Rectangle | null = null;
+  private expelHint: Phaser.GameObjects.Text | null = null;
+  /** 偷袭演出的串帧状态（演出期间冻结世界）。 */
+  private strikePlaying = false;
+  /** 潜行提示的到期时间（0 = 没有提示）。 */
+  private sneakHintUntil = 0;
   /** 老麦/老肯的发现判定节流。 */
   private pairSpotClock = 0;
   private view: Ch01KitchenRoomView | null = null;
@@ -256,6 +322,9 @@ export class Ch01KitchenScene extends UIScene {
   private preview = false;
   private debug = false;
   private previewSpot: string | null = null;
+  /** 预览旋钮：`alert=` 直接设警觉，`chasers=` 让前 N 只怪直接追你。 */
+  private previewAlert: number | null = null;
+  private previewChasers = 0;
   /** 从检查点恢复时直接跳到哪一幕。 */
   private resumePhase: 'explore' | 'done' | null = null;
   private ended = false;
@@ -299,6 +368,23 @@ export class Ch01KitchenScene extends UIScene {
   private readonly backstabAvailable = ref(false);
   private readonly sneakOn = ref(false);
   private readonly alertText = ref('');
+  /** 警觉条（0..100）与分档，给 HUD 上色/呼吸用。 */
+  private readonly exposureValue = ref(0);
+  private readonly exposureStageValue = ref<ExposureStage>('calm');
+  /** 现在能不能开始潜行（贴墙与否）。 */
+  private readonly sneakReady = ref(false);
+  /** 「贴着墙才能潜行」这类一次性提示。 */
+  private readonly sneakHint = ref('');
+  /** 被驱逐（HUD 只留「跟小白说话」）。 */
+  private readonly expelledFlag = ref(false);
+  /** 原生警觉条（屏幕层）：颜色/脉冲状态多，用 Graphics 比 Compose 树更好控。 */
+  private alertMeter: Phaser.GameObjects.Graphics | null = null;
+  private alertEye: Phaser.GameObjects.Image | null = null;
+  /** 屏幕外正在追你的怪：边缘小箭头（减少「背后被贴」的莫名感）。 */
+  private chaseHints: Phaser.GameObjects.Graphics | null = null;
+  /** 上一帧是否有怪在追；用来在「刚甩掉」那一刻给一句提示。 */
+  private wasChasing = false;
+  private lostNoticeUntil = 0;
   private readonly tutorialVisible = ref(false);
   private readonly cardActive = ref(false);
   /** 本节结束后（结束卡/失败卡）把底部操作条整块收掉，别留一个还能按的按钮。 */
@@ -320,14 +406,30 @@ export class Ch01KitchenScene extends UIScene {
     this.retryPhase = 'explore';
     this.retried = false;
     this.previewSpot = null;
+    this.previewAlert = null;
+    this.previewChasers = 0;
     this.resumePhase = null;
     this.restore = null;
+    // 场景实例会被复用：这些「一次运行内有效」的闩必须在每次进入时清零，
+    // 否则打完一场回来 `encountering` 永远是 true —— 再遇怪也不触发战斗（2026-11-29 实测）。
+    this.encountering = false;
+    this.clearedEnemies.clear();
+    this.retryPoint = null;
+    this.exposure = initialExposure();
+    this.gazeGraceUntil = 0;
+    this.provoked.clear();
+    this.strikePlaying = false;
+    this.sneakHintUntil = 0;
 
     if (isStageLaunchContext(data)) {
       const context: StageLaunchContext = data;
       this.preview = true;
       this.debug = stageBoolParam(context, 'debug', false);
       this.previewSpot = stageParam(context, 'spot') ?? null;
+      const rawAlert = Number(stageParam(context, 'alert'));
+      this.previewAlert = Number.isFinite(rawAlert) ? Math.max(0, Math.min(100, rawAlert)) : null;
+      const rawChasers = Number(stageParam(context, 'chasers'));
+      this.previewChasers = Number.isFinite(rawChasers) ? Math.max(0, Math.min(8, Math.floor(rawChasers))) : 0;
       const raw = stageParam(context, 'phase');
       this.previewPhase = normalizePreviewPhase(raw);
       if (raw !== undefined && !KITCHEN_PREVIEW_PHASES.includes(raw as KitchenPreviewPhase)) {
@@ -350,6 +452,7 @@ export class Ch01KitchenScene extends UIScene {
       this.retried = true;
       this.retryPhase = data.retry ?? 'explore';
       if (data.cleared) this.clearedEnemies.add(data.cleared);
+      if (data.point) this.retryPoint = data.point;
       // 从战斗打回来仍然是预览会话，别写真实进度。
       if (data.preview === true) this.preview = true;
     }
@@ -391,6 +494,8 @@ export class Ch01KitchenScene extends UIScene {
 
   override update(time: number, delta: number): void {
     const dt = Math.min(50, Math.max(0, delta));
+    this.drawAlertMeter(time);
+    this.drawChaseHints();
     // 菜单打开 = 游戏暂停：对话逐字/巡逻/视锥全部停住，关闭后从原状态继续。
     if (this.menuModal?.open === true) {
       this.player?.sync();
@@ -406,6 +511,17 @@ export class Ch01KitchenScene extends UIScene {
       this.handleDialogueEvents(this.dialogue.tick(dt));
       this.player?.sync();
       this.updateXiaobai();
+      return;
+    }
+    // 偷袭演出：世界冻结一秒（不跑巡逻/输入/同步），让这一段有「慢镜头」的分量。
+    if (this.strikePlaying) {
+      this.updateXiaobai();
+      return;
+    }
+    if (this.phase === 'expelled') {
+      this.player?.sync();
+      this.updateXiaobai();
+      this.updateExpelHint();
       return;
     }
     if (this.ended || this.phase === 'done' || this.phase === 'failed') {
@@ -442,6 +558,9 @@ export class Ch01KitchenScene extends UIScene {
       interactAvailable: this.interactAvailable,
       backstabAvailable: this.backstabAvailable,
       sneakOn: this.sneakOn,
+      sneakReady: this.sneakReady,
+      sneakHint: this.sneakHint,
+      expelled: this.expelledFlag,
       alertText: this.alertText,
       tutorialVisible: this.tutorialVisible,
       cardActive: this.cardActive,
@@ -512,6 +631,16 @@ export class Ch01KitchenScene extends UIScene {
     this.visible = new Set<string>();
     this.explored = new Set<string>();
     this.enemies = [];
+    this.encountering = false;
+    this.clearedEnemies.clear();
+    this.retryPoint = null;
+    this.exposure = initialExposure();
+    this.gazeGraceUntil = 0;
+    this.provoked.clear();
+    this.strikePlaying = false;
+    this.sneakHintUntil = 0;
+    this.expelVeil = null;
+    this.expelHint = null;
     this.dialogue = null;
     this.dialogueOnDone = null;
     this.history.clear();
@@ -550,6 +679,16 @@ export class Ch01KitchenScene extends UIScene {
     this.backstabAvailable.value = false;
     this.sneakOn.value = false;
     this.alertText.value = '';
+    this.exposureValue.value = 0;
+    this.exposureStageValue.value = 'calm';
+    this.sneakReady.value = false;
+    this.sneakHint.value = '';
+    this.expelledFlag.value = false;
+    this.alertMeter = null;
+    this.alertEye = null;
+    this.chaseHints = null;
+    this.wasChasing = false;
+    this.lostNoticeUntil = 0;
     this.tutorialVisible.value = false;
     this.cardActive.value = false;
     this.runOver.value = false;
@@ -571,7 +710,30 @@ export class Ch01KitchenScene extends UIScene {
       linearTextures: true,
       depthMaxY: this.room.size[1] * this.room.tileSize,
       spawn: { at: spawnAt, facing: 'up' },
+      crouchStaticKeys: CH01_Q_CROUCH_STATIC,
+      crouchWalkSheets: CH01_Q_CROUCH_WALK_SHEETS,
+      crouchFrameCount: CH01_Q_CROUCH_FRAME_COUNT,
+      strikeStrip: {
+        key: CH01_Q_BACKSTAB.key,
+        frameCount: CH01_Q_BACKSTAB.frameCount,
+        frameWidth: CH01_Q_BACKSTAB.frameWidth,
+        frameHeight: CH01_Q_BACKSTAB.frameHeight,
+      },
     });
+    // 战斗回来落在遇敌点（不是出生点）；同时把朝向恢复成被打断时的方向。
+    if (this.retryPoint) {
+      this.player.moveTo(
+        { x: this.retryPoint.x, y: this.retryPoint.y },
+        facingFromVector(
+          Math.cos(this.retryPoint.heading ?? -Math.PI / 2),
+          Math.sin(this.retryPoint.heading ?? -Math.PI / 2),
+          'up',
+        ),
+        false,
+        0,
+      );
+      this.headingRad = this.retryPoint.heading ?? -Math.PI / 2;
+    }
 
     const plan = getViewportPlan();
     this.cameras.main.setZoom(plan.scale);
@@ -589,6 +751,22 @@ export class Ch01KitchenScene extends UIScene {
       .graphics()
       .setDepth(LAYERS.cinematic - 10)
       .setScrollFactor(0);
+    // 警觉条是屏幕层：必须压在驱逐黑幕（`letterbox - 10`）之上，否则「满格」那一拍看不见。
+    this.alertEye = this.add
+      .image(0, 0, CH01_KITCHEN_ASSET_KEYS.ui.eye)
+      .setDisplaySize(26, 26)
+      .setScrollFactor(0)
+      .setDepth(SCREEN_LAYERS.stamp)
+      .setVisible(false);
+    this.alertMeter = this.add
+      .graphics()
+      .setScrollFactor(0)
+      .setDepth(SCREEN_LAYERS.stamp)
+      .setVisible(false);
+    this.chaseHints = this.add
+      .graphics()
+      .setScrollFactor(0)
+      .setDepth(LAYERS.cinematic - 8);
 
     this.promptText = makeSceneText(this, 0, 0, '', {
       size: 22,
@@ -721,9 +899,56 @@ export class Ch01KitchenScene extends UIScene {
       keyboard.on('keydown-ENTER', this.onAdvanceKey, this);
     }
 
+    this.installDebugHook();
     this.input.once('pointerdown', () => audioDirector.unlock());
     this.input.on('pointerdown', this.onScenePointerDown, this);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, this.onShutdown, this);
+  }
+
+  /**
+   * DEV 验收后门：`__avmKitchen()` 返回当前探索状态的只读快照。
+   *
+   * 用来断言「警觉涨到多少 / 有几只在追 / 现在能不能潜行」，不靠截图猜。
+   */
+  private installDebugHook(): void {
+    if (!import.meta.env.DEV) return;
+    const hook = Object.assign(() => this.debugSnapshot(), {
+      /** 直接设警觉度（截图/验收用；只会被 DEV 后门调用）。 */
+      setExposure: (value: number): unknown => {
+        const clamped = Math.max(0, Math.min(100, Number(value) || 0));
+        this.exposure = { value: clamped, unseenMs: 0 };
+        this.exposureValue.value = clamped;
+        this.exposureStageValue.value = exposureStage(this.exposure);
+        return this.debugSnapshot();
+      },
+    });
+    (window as unknown as { __avmKitchen?: typeof hook }).__avmKitchen = hook;
+  }
+
+  private debugSnapshot(): unknown {
+    const player = this.player;
+    return {
+      phase: this.phase,
+      exposure: this.exposure.value,
+      exposureStage: this.exposureStageValue.value,
+      grace: Math.max(0, Math.round(this.gazeGraceUntil - this.time.now)),
+      sneaking: this.sneak,
+      crouching: player?.isCrouching ?? false,
+      nearCover: player ? canStartSneak(this.room, player.position) : false,
+      hidden: this.hidden,
+      encountering: this.encountering,
+      player: player ? { x: player.position.x, y: player.position.y, facing: player.facing } : null,
+      enemies: this.enemies.map((enemy) => ({
+        id: enemy.def.id,
+        label: enemy.def.label ?? '',
+        phase: enemy.phase,
+        alert: enemy.alertValue,
+        x: enemy.position.x,
+        y: enemy.position.y,
+      })),
+      chasers: this.enemies.filter((enemy) => enemy.phase === 'chase').map((enemy) => enemy.def.id),
+      cleared: [...this.clearedEnemies],
+    };
   }
 
   private startFromPhase(): void {
@@ -734,6 +959,7 @@ export class Ch01KitchenScene extends UIScene {
     if (this.preview) {
       if (this.previewPhase === 'explore') {
         this.beginExplore();
+        this.applyPreviewKnobs();
         return;
       }
       if (this.previewPhase === 'gate') {
@@ -748,6 +974,10 @@ export class Ch01KitchenScene extends UIScene {
         this.beginHaystackPreview();
         return;
       }
+      if (this.previewPhase === 'expelled') {
+        this.beginExpelPreview();
+        return;
+      }
       if (this.previewPhase === 'done') {
         this.showDone();
         return;
@@ -758,8 +988,16 @@ export class Ch01KitchenScene extends UIScene {
       }
     }
     if (this.retried) {
-      if (this.retryPhase === 'gate') this.beginGate();
-      else this.beginExplore();
+      // 战斗回来：别再被刚打过的怪立刻二次贴上。
+      this.gazeGraceUntil = this.time.now + REENTRY_GRACE_MS;
+      this.exposure = initialExposure();
+      this.exposureValue.value = 0;
+      this.revealAround(
+        Math.floor(this.player!.position.x / this.room.tileSize),
+        Math.floor(this.player!.position.y / this.room.tileSize),
+        2,
+      );
+      this.beginExplore();
       return;
     }
     // 从标题「继续游戏」回来：跳过开场卡直接进对应幕。
@@ -809,6 +1047,20 @@ export class Ch01KitchenScene extends UIScene {
     this.joystick?.setEnabled(true);
   }
 
+  /** 预览旋钮：警觉值 + 直接让前 N 只怪追你（验收追击/召唤/驱逐用）。 */
+  private applyPreviewKnobs(): void {
+    if (this.previewAlert !== null) {
+      this.exposure = { value: this.previewAlert, unseenMs: 0 };
+      this.exposureValue.value = this.previewAlert;
+      this.exposureStageValue.value = exposureStage(this.exposure);
+    }
+    if (this.previewChasers > 0 && this.player) {
+      for (const enemy of this.enemies.slice(0, this.previewChasers)) {
+        enemy.unit.provoke(this.player.position);
+      }
+    }
+  }
+
   private beginGate(): void {
     if (this.gateTriggered) return;
     this.gateTriggered = true;
@@ -847,26 +1099,46 @@ export class Ch01KitchenScene extends UIScene {
   }
 
   /**
-   * 被巡逻发现 → 进战斗。
+   * 进战斗。
    *
-   * 和「被老麦/老肯发现」完全不同的处理：后者直接失败重试，前者打一场，
-   * 赢了回到这里、这个巡逻不再刷新。
+   * 两种入口共用一个出口（2026-11-29 需求）：
+   * - 被怪贴上：怪的数量 = 同时追你的怪 × 2（场上最多 4，其余援军），
+   *   贴你的那只在你视野外 → 敌方先手；
+   * - 玩家偷袭：固定 2 只，我方先手。
+   *
+   * `point` 是遇敌点：打完回来落这里，不再被扔回柴房出生点。
    */
-  private beginEncounter(enemyId: string): void {
+  private beginEncounter(options: {
+    readonly clearedId?: string;
+    readonly chasers: number;
+    readonly initiative?: 'party' | 'enemy' | null;
+  }): void {
     if (this.ended || this.encountering) return;
     this.encountering = true;
     this.joystick?.setEnabled(false);
     this.interactAvailable.value = false;
     this.alertText.value = '';
+    audioDirector.stopLoop(CH01_KITCHEN_ASSET_KEYS.audio.heartbeat);
+    this.heartbeatOn = false;
     this.cameras.main.flash(this.reduced ? 80 : 180, 120, 20, 20);
     audioDirector.playSfxAt(CH01_KITCHEN_ASSET_KEYS.audio.alert, { volume: 0.7 });
+    const point = this.player
+      ? { x: this.player.position.x, y: this.player.position.y, heading: this.headingRad }
+      : undefined;
     // 御膳房战斗有自己的一套资源闭包（御厨八向来自 ch01.kitchen），
     // 和金殿那场分开模块，避免第一场被迫加载整包御膳房素材。
     void enterModule(this, 'battleKitchen', {
       encounterId: CH01_KITCHEN_BATTLE_ID,
+      encounter: {
+        chasers: Math.max(1, Math.floor(options.chasers)),
+        ...(options.initiative ? { initiative: options.initiative } : {}),
+      },
       returnTo: 'kitchen',
-      resumeAt: this.gateOpen ? 'gate' : 'explore',
-      clearedEnemyId: enemyId,
+      // 一律回「自由探索」：战斗回来必须落遇敌点。旧实现传 'gate' 会让打完一场
+      // 就重播一遍门开/躲屏风（9s 窗口），玩家被卡在一段已经演过的过场里。
+      resumeAt: 'explore',
+      ...(options.clearedId ? { clearedEnemyId: options.clearedId } : {}),
+      ...(point ? { point } : {}),
       preview: this.preview,
     } as unknown);
   }
@@ -1076,6 +1348,10 @@ export class Ch01KitchenScene extends UIScene {
   private updateMovement(deltaMs: number): void {
     const player = this.player;
     if (!player) return;
+    // 潜行只能在墙边；走出掩体就自动起身（1.25 格迟滞，贴墙转身不会抖）。
+    if (this.sneak && !canKeepSneak(this.room, player.position, true)) {
+      this.setSneak(false);
+    }
     const keys = this.keys;
     let ix = 0;
     let iy = 0;
@@ -1391,9 +1667,21 @@ export class Ch01KitchenScene extends UIScene {
   private updatePatrols(dt: number): void {
     const player = this.player;
     if (!player) return;
-    const posture = this.hidden || this.disguised ? 0 : this.sneak ? 0.55 : this.running ? 1.35 : 1;
+    const posture =
+      this.hidden || this.disguised
+        ? EXPOSURE_POSTURE.hidden
+        : this.sneak
+          ? EXPOSURE_POSTURE.sneak
+          : this.running
+            ? EXPOSURE_POSTURE.run
+            : EXPOSURE_POSTURE.walk;
     let chasing = false;
     let suspicious = false;
+    /** 这一帧正在看你：几只 + 最近那只的远近系数（0=视距边缘，1=贴脸）。 */
+    let seenBy = 0;
+    let proximity = 0;
+    /** 同时追击的怪数：决定战斗编制（2×N）。 */
+    let chasers = 0;
 
     for (const enemy of this.enemies) {
       const dx = player.position.x - enemy.position.x;
@@ -1422,11 +1710,32 @@ export class Ch01KitchenScene extends UIScene {
       enemy.setBodyVisible(guardVisible || this.npcSeen(enemy.position));
       enemy.updateVisibility(dt);
       enemy.updateAnimation(dt);
-      if (enemy.phase === 'chase') chasing = true;
+
+      if (visible) {
+        seenBy += 1;
+        proximity = Math.max(proximity, Math.max(0, Math.min(1, 1 - distance / range)));
+      }
+
+      if (enemy.phase === 'chase') {
+        chasing = true;
+        chasers += 1;
+        // 一只怪发现你 → 喊 7.5 格内的同伴一起追（不要求视线，当作听见喊声）。
+        this.callForHelp(enemy);
+      } else if (enemy.phase === 'patrol' || enemy.phase === 'return') {
+        // 回到巡逻以后可以再喊一次，避免「喊过一次就永远哑巴」。
+        this.provoked.delete(enemy.def.id);
+      }
       if (enemy.phase === 'suspicious' || enemy.alertValue > 0.1) suspicious = true;
       if (enemy.caught) {
         // 被巡逻（御厨/太监/门卫）发现 = 打一场，不是直接判负。
-        this.beginEncounter(enemy.def.id);
+        const initiative = contactInitiative({
+          player: player.position,
+          playerHeadingRad: this.headingRad,
+          enemy: enemy.position,
+          fovDeg: 120,
+          blocked: !hasLineOfSight(this.room, player.position, enemy.position),
+        });
+        this.beginEncounter({ clearedId: enemy.def.id, chasers, initiative });
         return;
       }
     }
@@ -1437,13 +1746,36 @@ export class Ch01KitchenScene extends UIScene {
       pair.updateVisibility(dt);
     }
 
+    // 地图级警觉度只在自由探索里累积：剧本幕（门开/跟随/草堆）有自己的失败判定，
+    // 再叠一条「被看见就驱逐」会把演出打断得莫名其妙。
+    if (this.phase === 'explore') {
+      const inGrace = this.time.now < this.gazeGraceUntil;
+      this.exposure = stepExposure(this.exposure, {
+        seenBy: inGrace ? 0 : seenBy,
+        proximity,
+        posture: inGrace ? 0 : posture,
+        dtMs: dt,
+      });
+      this.exposureValue.value = exposureRatio(this.exposure) * 100;
+      this.exposureStageValue.value = exposureStage(this.exposure);
+      if (this.exposure.value >= 100) {
+        this.expel();
+        return;
+      }
+    }
+
     this.drawAlertBorder(chasing, suspicious);
-    this.updateHeartbeat(chasing);
+    this.updateHeartbeat(chasing || this.exposureStageValue.value === 'critical');
+    // 刚甩掉的那一刻给一句「甩掉了」，否则玩家不知道警报解没解。
+    if (this.wasChasing && !chasing) this.lostNoticeUntil = this.time.now + 1400;
+    this.wasChasing = chasing;
     this.alertText.value = chasing
       ? '被看到了！'
       : suspicious
         ? '有动静'
-        : '';
+        : this.time.now < this.lostNoticeUntil
+          ? '甩掉了'
+          : '';
     const state: 'calm' | 'suspicious' | 'chase' = chasing
       ? 'chase'
       : suspicious
@@ -1453,6 +1785,126 @@ export class Ch01KitchenScene extends UIScene {
       this.lastAlert = state;
       if (state === 'chase') audioDirector.playSfxAt(CH01_KITCHEN_ASSET_KEYS.audio.alert, { volume: 0.7 });
     }
+  }
+
+  /** 喊人：把召唤半径内的怪一起拉进追击（同一只怪只喊一次）。 */
+  private callForHelp(caller: KitchenEnemy): void {
+    const player = this.player;
+    if (!player || this.provoked.has(caller.def.id)) return;
+    this.provoked.add(caller.def.id);
+    const targets = findAlarmTargets(
+      this.enemies.map((enemy) => ({ id: enemy.def.id, position: enemy.position })),
+      caller.def.id,
+      caller.position,
+    );
+    let called = 0;
+    for (const id of targets) {
+      const other = this.enemies.find((enemy) => enemy.def.id === id);
+      if (!other || other.phase === 'chase' || other.caught) continue;
+      other.unit.provoke(player.position);
+      this.provoked.add(id);
+      called += 1;
+    }
+    if (called > 0) {
+      audioDirector.playSfxAt(CH01_KITCHEN_ASSET_KEYS.audio.alert, { volume: 0.32, rate: 1.2 });
+    }
+  }
+
+  /**
+   * 屏幕外追击者的小箭头（屏幕层边缘）。
+   *
+   * 只给 `phase === 'chase'` 的怪画，且只画在画面外的那些：
+   * 玩家视野是 120° 扇形，背后的追兵不上屏时很容易「莫名其妙被贴上」。
+   * `reduced` 也保留（信息层），只是不做呼吸。
+   */
+  private drawChaseHints(): void {
+    const graphics = this.chaseHints;
+    if (!graphics) return;
+    graphics.clear();
+    if (this.cardVisible || this.dialogue || this.ended) return;
+    const player = this.player;
+    if (!player) return;
+    const cam = this.cameras.main;
+    const plan = getViewportPlan();
+    const margin = 52;
+    const centerX = plan.designWidth / 2;
+    const centerY = plan.designHeight / 2;
+    for (const enemy of this.enemies) {
+      if (enemy.phase !== 'chase') continue;
+      const sx = enemy.position.x - cam.worldView.x;
+      const sy = enemy.position.y - cam.worldView.y;
+      const onScreen = sx > 8 && sx < plan.designWidth - 8 && sy > 8 && sy < plan.designHeight - 8;
+      if (onScreen) continue;
+      const dx = sx - centerX;
+      const dy = sy - centerY;
+      const scale = Math.min(
+        (centerX - margin) / Math.max(1, Math.abs(dx)),
+        (centerY - margin) / Math.max(1, Math.abs(dy)),
+      );
+      const px = centerX + dx * scale;
+      const py = centerY + dy * scale;
+      const angle = Math.atan2(dy, dx);
+      const pulse = this.reduced ? 1 : 0.7 + 0.3 * Math.abs(Math.sin(this.time.now / 200));
+      graphics.fillStyle(0xff4d4d, 0.9 * pulse);
+      graphics.beginPath();
+      graphics.moveTo(px + Math.cos(angle) * 20, py + Math.sin(angle) * 20);
+      graphics.lineTo(px + Math.cos(angle + 2.55) * 15, py + Math.sin(angle + 2.55) * 15);
+      graphics.lineTo(px + Math.cos(angle - 2.55) * 15, py + Math.sin(angle - 2.55) * 15);
+      graphics.closePath();
+      graphics.fillPath();
+    }
+  }
+
+  /**
+   * 地图级警觉条（屏幕层，顶部居中）。
+   *
+   * 分档变色：<25 青、<55 黄、<80 橙、≥80 红并呼吸；`reduced` 不做呼吸。
+   * 对话/章节卡/结束态自动隐藏（HUD 的底部条也是同一套判定）。
+   */
+  private drawAlertMeter(time: number): void {
+    const graphics = this.alertMeter;
+    const eye = this.alertEye;
+    if (!graphics || !eye) return;
+    const visible =
+      !this.ended &&
+      this.phase !== 'done' &&
+      this.phase !== 'failed' &&
+      !this.cardVisible &&
+      !this.dialogue;
+    graphics.setVisible(visible);
+    eye.setVisible(visible);
+    if (!visible) return;
+
+    const plan = getViewportPlan();
+    const width = 232;
+    const height = 10;
+    const x = plan.designWidth / 2 - width / 2;
+    const y = 116;
+    const ratio = Math.max(0, Math.min(1, this.exposureValue.value / 100));
+    const stage = this.exposureStageValue.value;
+    const color =
+      stage === 'critical' ? 0xff5a4a : stage === 'alert' ? 0xff9d4d : stage === 'nervous' ? 0xffd166 : 0x9be7c8;
+    const pulse = stage === 'critical' && !this.reduced ? 0.55 + 0.45 * Math.abs(Math.sin(time / 220)) : 1;
+
+    graphics.clear();
+    graphics.fillStyle(0x05060a, 0.62);
+    graphics.fillRoundedRect(x - 8, y - 7, width + 16, height + 14, 9);
+    graphics.fillStyle(0xffffff, 0.12);
+    graphics.fillRoundedRect(x, y, width, height, 5);
+    if (ratio > 0) {
+      graphics.fillStyle(color, 0.92 * pulse);
+      graphics.fillRoundedRect(x, y, Math.max(6, width * ratio), height, 5);
+    }
+    graphics.lineStyle(1, 0xffffff, 0.18);
+    graphics.strokeRoundedRect(x, y, width, height, 5);
+    for (const mark of [0.55, 0.8]) {
+      graphics.lineStyle(1, 0xffffff, 0.2);
+      graphics.lineBetween(x + width * mark, y - 2, x + width * mark, y + height + 2);
+    }
+    eye
+      .setPosition(x - 28, y + height / 2)
+      .setAlpha(ratio > 0.01 ? 0.55 + 0.45 * pulse : 0.4)
+      .setTint(stage === 'calm' ? 0xffffff : color);
   }
 
   /** 被追时的心跳：只在进入 chase 时开，退出就关。 */
@@ -1471,14 +1923,15 @@ export class Ch01KitchenScene extends UIScene {
     if (this.coneClock < 100) return;
     this.coneClock = 0;
     const graphics = this.cones;
-    if (!graphics) return;
+    const player = this.player;
+    if (!graphics || !player) return;
     graphics.clear();
+    // 只画「你看得见」或「正在追你」的锥：巡逻从 5 只加到 10 只以后，
+    // 全图锥一起画会糊成一片，也浪费射线预算。
+    const cullDistance = this.room.tileSize * 14;
     for (const enemy of this.enemies) {
-      const result = visibleTiles(this.room, enemy.position, enemy.facingRad, {
-        fovDeg: enemy.def.vision.fovDeg,
-        range: enemy.def.vision.rangeTiles * this.room.tileSize,
-      });
-      enemy.setConeTiles(result.tiles);
+      const distance = Math.hypot(enemy.position.x - player.position.x, enemy.position.y - player.position.y);
+      if (distance > cullDistance && enemy.phase !== 'chase') continue;
       const color =
         enemy.phase === 'chase' ? 0xff4d4d : enemy.phase === 'suspicious' ? 0xff9d4d : 0xffc96b;
       const alpha = enemy.phase === 'chase' ? 0.2 : enemy.phase === 'suspicious' ? 0.14 : 0.09;
@@ -1509,6 +1962,125 @@ export class Ch01KitchenScene extends UIScene {
     graphics.strokeRect(4, 4, plan.designWidth - 8, plan.designHeight - 8);
   }
 
+  /* ------------------------------------------------------------------ *
+   * 警觉满格：被驱逐出梦域（跟小白说话才能重新进去）
+   * ------------------------------------------------------------------ */
+
+  /**
+   * 警觉度满格 → 被梦域吐出去。
+   *
+   * 不是失败卡、也不进战斗：屏幕压黑 → 只能「跟小白说话」→ 她把你送回来。
+   * 回来的落点是检查点（门口开了就回门前），警觉清零、怪全部复位、给 2.5s 宽限。
+   */
+  private expel(): void {
+    if (this.ended || this.phase === 'expelled' || this.phase !== 'explore') return;
+    this.phase = 'expelled';
+    this.expelledFlag.value = true;
+    this.tutorialVisible.value = false;
+    this.tutorialDismissed = true;
+    this.sneak = false;
+    this.sneakOn.value = false;
+    this.player?.setCrouch(false);
+    this.joystick?.setEnabled(false);
+    this.interactAvailable.value = false;
+    this.backstabAvailable.value = false;
+    this.promptText?.setVisible(false);
+    this.backstabText?.setVisible(false);
+    this.highlightRing?.setVisible(false);
+    audioDirector.stopLoop(CH01_KITCHEN_ASSET_KEYS.audio.heartbeat);
+    this.heartbeatOn = false;
+    audioDirector.playSfxAt(CH01_KITCHEN_ASSET_KEYS.audio.transform, { volume: 0.5, rate: 0.7 });
+    this.cameras.main.flash(this.reduced ? 120 : 320, 236, 240, 255);
+
+    const plan = getViewportPlan();
+    const veil = this.add
+      .rectangle(plan.designWidth / 2, plan.designHeight / 2, plan.designWidth, plan.designHeight, 0x05060a, 1)
+      .setAlpha(0)
+      .setScrollFactor(0)
+      .setDepth(SCREEN_LAYERS.letterbox - 10);
+    this.expelVeil = veil;
+    this.tweens.add({
+      targets: veil,
+      alpha: 0.9,
+      duration: this.reduced ? 120 : 460,
+      delay: this.reduced ? 0 : 140,
+    });
+    this.expelHint = makeSceneText(this, 0, 0, '', {
+      size: 22,
+      color: 0x9be7c8,
+      depth: SCREEN_LAYERS.letterbox + 10,
+      stroke: 4,
+    })
+      .setScrollFactor(0)
+      .setVisible(false);
+    this.exposureValue.value = 100;
+    this.exposureStageValue.value = 'critical';
+    this.objective.value = KITCHEN_OBJECTIVES.expelled;
+    this.updateExpelHint();
+  }
+
+  private updateExpelHint(): void {
+    const hint = this.expelHint;
+    if (!hint) return;
+    const plan = getViewportPlan();
+    hint
+      .setText(`[${INTERACT_KEY}] 跟小白说话`)
+      .setPosition(plan.designWidth / 2, plan.designHeight * 0.6)
+      .setVisible(true);
+  }
+
+  private startExpelDialogue(): void {
+    if (this.phase !== 'expelled' || this.dialogue) return;
+    this.expelHint?.setVisible(false);
+    this.startDialogue(KITCHEN_NODES.expelled.lines, () => this.reenter());
+  }
+
+  /** 被小白重新送进梦域：清警觉、复位怪物、回检查点、给一段宽限。 */
+  private reenter(): void {
+    const veil = this.expelVeil;
+    this.expelVeil = null;
+    if (veil) {
+      this.tweens.add({
+        targets: veil,
+        alpha: 0,
+        duration: this.reduced ? 80 : 320,
+        onComplete: () => veil.destroy(),
+      });
+    }
+    this.expelHint?.destroy();
+    this.expelHint = null;
+
+    this.exposure = initialExposure();
+    this.exposureValue.value = 0;
+    this.exposureStageValue.value = 'calm';
+    this.provoked.clear();
+    for (const enemy of this.enemies) enemy.unit.reset();
+    this.hidden = null;
+    this.haystackReady = false;
+    this.backstabTarget = null;
+    this.gazeGraceUntil = this.time.now + REENTRY_GRACE_MS;
+
+    const checkpoint = this.gateOpen ? ([15, 6] as const) : this.room.spawn.at;
+    const at = tileCenter(this.room, checkpoint[0], checkpoint[1]);
+    this.player?.moveTo(at, 'up', false, 0);
+    this.player?.display?.setAlpha(1);
+    this.headingRad = -Math.PI / 2;
+    this.phase = 'explore';
+    this.expelledFlag.value = false;
+    this.objective.value = KITCHEN_OBJECTIVES.explore;
+    this.joystick?.setEnabled(true);
+    this.cameras.main.flash(this.reduced ? 80 : 260, 255, 255, 255);
+    this.updateVision(1000);
+    this.updateCones(100);
+  }
+
+  private beginExpelPreview(): void {
+    this.phase = 'explore';
+    this.objective.value = KITCHEN_OBJECTIVES.explore;
+    this.exposure = { value: 100, unseenMs: 0 };
+    this.expel();
+  }
+
   private updateNear(): void {
     const active =
       (this.phase === 'explore' ||
@@ -1520,9 +2092,15 @@ export class Ch01KitchenScene extends UIScene {
       !this.cardVisible &&
       !this.ended;
 
+    if (this.sneakHintUntil > 0 && this.time.now > this.sneakHintUntil) {
+      this.sneakHintUntil = 0;
+      this.sneakHint.value = '';
+    }
+
     if (!active || !this.player) {
       this.interactAvailable.value = false;
       this.backstabAvailable.value = false;
+      this.sneakReady.value = false;
       this.promptText?.setVisible(false);
       this.backstabText?.setVisible(false);
       this.highlightRing?.setVisible(false);
@@ -1540,6 +2118,7 @@ export class Ch01KitchenScene extends UIScene {
     }
 
     this.updateHideHint();
+    this.sneakReady.value = !this.sneak && !this.hidden && canStartSneak(this.room, this.player.position);
 
     const hide = this.findNearHide();
     // 躲藏窗口里只提示"躲哪"，别再叠一个"查看传膳门"——两个 [E] 同时挂在屏幕上只会让人犹豫。
@@ -1693,6 +2272,10 @@ export class Ch01KitchenScene extends UIScene {
       this.advanceDialogue();
       return;
     }
+    if (this.phase === 'expelled') {
+      this.startExpelDialogue();
+      return;
+    }
     if (this.interactAvailable.value) this.interact();
   }
 
@@ -1709,13 +2292,46 @@ export class Ch01KitchenScene extends UIScene {
   }
 
   private toggleSneak(): void {
-    this.sneak = !this.sneak;
-    this.sneakOn.value = this.sneak;
+    if (this.menuModal?.open === true) return;
+    if (this.ended || this.dialogue || this.cardVisible || this.phase === 'expelled') return;
+    if (this.sneak) {
+      this.setSneak(false);
+      return;
+    }
+    const player = this.player;
+    if (!player) return;
+    // 「潜行限制在墙边」：不在掩体边按不出潜行，给一句明确提示。
+    if (!canStartSneak(this.room, player.position)) {
+      this.flashSneakHint('贴着墙才能潜行');
+      return;
+    }
+    this.setSneak(true);
+  }
+
+  private setSneak(on: boolean): void {
+    if (this.sneak === on) return;
+    this.sneak = on;
+    this.sneakOn.value = on;
+    this.player?.setCrouch(on);
+    audioDirector.playSfxAt(CH01_KITCHEN_ASSET_KEYS.audio.stepB, {
+      volume: on ? 0.12 : 0.1,
+      rate: on ? 1.25 : 1.1,
+    });
+  }
+
+  private flashSneakHint(text: string): void {
+    this.sneakHint.value = text;
+    this.sneakHintUntil = this.time.now + SNEAK_HINT_MS;
   }
 
   private interact(): void {
     if (this.menuModal?.open === true) return;
     if (this.ended || this.dialogue || this.cardVisible) return;
+    // 被驱逐出梦域：唯一能做的事就是跟小白说话，然后重新进去。
+    if (this.phase === 'expelled') {
+      this.startExpelDialogue();
+      return;
+    }
     if (this.hidden) {
       /**
        * 双击兜底：玩家连按两下 E 会「进藏 → 立刻出藏」，
@@ -1780,20 +2396,137 @@ export class Ch01KitchenScene extends UIScene {
   }
 
   private onBackstab(): void {
-    if (this.ended || this.dialogue || this.cardVisible) return;
+    if (this.ended || this.dialogue || this.cardVisible || this.strikePlaying) return;
+    if (this.phase === 'expelled') return;
+    // 草堆偷袭老肯是剧本节拍（秒杀 + 善变），不走普通遭遇战。
     if (this.haystackReady) {
       this.doTakedown();
       return;
     }
     const target = this.backstabTarget;
-    if (!target) return;
+    const player = this.player;
+    if (!target || !player) return;
     this.backstabTarget = null;
     this.backstabAvailable.value = false;
-    this.enemies = this.enemies.filter((enemy) => enemy !== target);
-    target.destroy();
-    this.cameras.main.flash(this.reduced ? 40 : 80, 255, 244, 220);
-    audioDirector.playSfxAt(CH01_KITCHEN_ASSET_KEYS.audio.backstab, { volume: 0.55 });
-    if (this.guard === target) this.guard = null;
+    const targetPos = { x: target.position.x, y: target.position.y };
+    const from = { x: player.position.x, y: player.position.y };
+    const angle = Math.atan2(targetPos.y - from.y, targetPos.x - from.x);
+    const facing = facingFromVector(Math.cos(angle), Math.sin(angle), player.facing);
+    // 素材朝右；向左冲杀时镜像。
+    const mirrored = Math.cos(angle) < 0;
+    this.strikePlaying = true;
+    this.joystick?.setEnabled(false);
+    this.sneak = false;
+    this.sneakOn.value = false;
+    player.setCrouch(false);
+    player.moveTo(from, facing, false, 0);
+
+    const strike = meleeStrikePoint(from, targetPos, this.room.tileSize);
+    const dashMs = this.reduced ? 0 : 140;
+    const hasStrip = this.textures.exists(CH01_Q_BACKSTAB.key);
+
+    const land = (): void => {
+      if (!this.scene.isActive()) return;
+      if (!hasStrip) {
+        // 素材还没生成时也不能断玩法：白光一闪 + 目标淡出，直接进战斗。
+        this.flashStrikeHit(targetPos);
+        target.dissolve(this.reduced ? 60 : 180);
+        this.time.delayedCall(this.reduced ? 80 : 260, finish);
+        return;
+      }
+      player.setStrikeOverride(true);
+      const total = sequenceDuration(CH01_Q_BACKSTAB.frameCount, CH01_Q_BACKSTAB.frameMs);
+      let hit = false;
+      const clock = { t: 0 };
+      this.tweens.add({
+        targets: clock,
+        t: total,
+        duration: total,
+        ease: 'Linear',
+        onUpdate: () => {
+          const frame = frameIndexAt(clock.t, CH01_Q_BACKSTAB.frameCount, CH01_Q_BACKSTAB.frameMs);
+          player.showStrikeFrame(CH01_Q_BACKSTAB.key, frame, mirrored);
+          if (!hit && frame >= CH01_Q_BACKSTAB.hitFrame) {
+            hit = true;
+            this.flashStrikeHit(targetPos);
+            target.dissolve(this.reduced ? 80 : 220);
+          }
+        },
+        onComplete: () => finish(),
+      });
+    };
+
+    const finish = (): void => {
+      player.setStrikeOverride(false);
+      this.enemies = this.enemies.filter((enemy) => enemy !== target);
+      target.destroy();
+      if (this.guard === target) this.guard = null;
+      this.strikePlaying = false;
+      this.beginEncounter({ clearedId: target.def.id, chasers: 1, initiative: 'party' });
+    };
+
+    const dash = (): void => {
+      if (dashMs <= 0) {
+        player.moveTo(strike, facing, false, 0);
+        land();
+        return;
+      }
+      const clock = { t: 0 };
+      this.tweens.add({
+        targets: clock,
+        t: 1,
+        duration: dashMs,
+        ease: 'Quad.easeOut',
+        onUpdate: () => {
+          player.moveTo(
+            {
+              x: Phaser.Math.Linear(from.x, strike.x, clock.t),
+              y: Phaser.Math.Linear(from.y, strike.y, clock.t),
+            },
+            facing,
+            true,
+            16,
+          );
+        },
+        onComplete: () => {
+          player.moveTo(strike, facing, false, 0);
+          land();
+        },
+      });
+    };
+    dash();
+  }
+
+  /** 偷袭命中：白光斜斩 + 火花 + 音效（reduced 只留静态一道光）。 */
+  private flashStrikeHit(at: MapPoint): void {
+    audioDirector.playSfxAt(CH01_KITCHEN_ASSET_KEYS.audio.backstab, { volume: 0.6 });
+    this.cameras.main.flash(this.reduced ? 40 : 70, 255, 244, 220);
+    const slash = this.add.graphics().setDepth(LAYERS.effects + 3);
+    slash.lineStyle(this.reduced ? 8 : 11, 0xffffff, 0.95);
+    slash.beginPath();
+    slash.moveTo(at.x - 96, at.y - 156);
+    slash.lineTo(at.x + 64, at.y - 42);
+    slash.strokePath();
+    impactRing(this, at.x, at.y - 96, {
+      color: 0xfff3d6,
+      radius: 74,
+      ms: 260,
+      reduced: this.reduced,
+      depth: LAYERS.effects + 2,
+    });
+    sparkBurst(this, at.x, at.y - 96, {
+      color: 0xeafff6,
+      count: 16,
+      seed: 7,
+      reduced: this.reduced,
+      depth: LAYERS.effects + 4,
+    });
+    this.tweens.add({
+      targets: slash,
+      alpha: 0,
+      duration: this.reduced ? 120 : 260,
+      onComplete: () => slash.destroy(),
+    });
   }
 
   private doTakedown(): void {
@@ -2137,6 +2870,9 @@ export class Ch01KitchenScene extends UIScene {
   }
 
   private onShutdown(): void {
+    if (import.meta.env.DEV) {
+      delete (window as unknown as { __avmKitchen?: () => unknown }).__avmKitchen;
+    }
     audioDirector.stopAllLoops();
     this.heartbeatOn = false;
     this.cancelAutoAdvance();
@@ -2196,6 +2932,16 @@ export class Ch01KitchenScene extends UIScene {
     this.backstabText = null;
     this.highlightRing?.destroy();
     this.highlightRing = null;
+    this.alertMeter?.destroy();
+    this.alertMeter = null;
+    this.alertEye?.destroy();
+    this.alertEye = null;
+    this.chaseHints?.destroy();
+    this.chaseHints = null;
+    this.expelVeil?.destroy();
+    this.expelVeil = null;
+    this.expelHint?.destroy();
+    this.expelHint = null;
     this.dialogue = null;
     this.portrait?.destroy();
     this.portrait = null;

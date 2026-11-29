@@ -1,5 +1,5 @@
 import type { MapPoint, PatrolDef, RoomDef } from '../types';
-import { tileCenter } from './room';
+import { isWalkableAt, tileCenter } from './room';
 import { angleOf, normalizeAngle } from './vision';
 
 /**
@@ -39,6 +39,16 @@ const CHASE_AT = 1;
 const ALERT_RATE = 0.85;
 const ALERT_DECAY = 0.5;
 const CHASE_SPEED_MULTIPLIER = 1.7;
+/**
+ * 追击速度下限（设计 px/s）。
+ *
+ * 两个必须守住的点（2026-11-29 用户实测报的 bug）：
+ * - 站桩怪 `speed: 0`，乘 1.7 还是 0 —— 视锥扫到人却原地不动，看起来像「不追」；
+ * - 巡逻 100 × 1.7 = 170 < 玩家走路 210 —— 被发现了走路就能甩掉，等于没有惩罚。
+ *
+ * 265 略高于玩家步行 250、明显低于跑 380：走不掉、跑得掉。
+ */
+export const CHASE_MIN_SPEED = 265;
 const LOST_BEFORE_SEARCH_MS = 1500;
 const SEARCH_MS = 4000;
 const CATCH_DISTANCE = 40;
@@ -133,6 +143,35 @@ export class PatrolUnit {
 
   get waypoint(): number {
     return this.waypointValue;
+  }
+
+  /**
+   * 追击速度：`def.chaseSpeed` 优先，否则 `max(speed × 1.7, CHASE_MIN_SPEED)`。
+   *
+   * 站桩怪（`speed: 0`）也必须能追；巡逻怪不能比玩家走路还慢。
+   */
+  get chaseSpeed(): number {
+    if (this.def.chaseSpeed !== undefined && Number.isFinite(this.def.chaseSpeed)) {
+      return Math.max(0, this.def.chaseSpeed);
+    }
+    return Math.max(this.def.speed * CHASE_SPEED_MULTIPLIER, CHASE_MIN_SPEED);
+  }
+
+  /**
+   * 被同伴喊到 / 被惊动：立即进入追击，目标点＝喊话时的玩家位置。
+   *
+   * 只有「听见喊声」这一条外部入口；视线判定仍然只走 `update()` 里的 alert 累积。
+   * 已经被抓住的单位不再接受召唤（它的状态由场景消费掉）。
+   */
+  provoke(target: MapPoint): void {
+    if (this.caughtValue) return;
+    this.phaseValue = 'chase';
+    this.alertValue = 1;
+    this.lastSeen = { x: target.x, y: target.y };
+    this.lostMs = 0;
+    this.searchValue = 0;
+    this.waitValue = 0;
+    this.caughtHoldMs = 0;
   }
 
   get snapshot(): PatrolSnapshot {
@@ -292,16 +331,48 @@ export class PatrolUnit {
     );
   }
 
+  /**
+   * 追击时的「不穿墙」步进。
+   *
+   * 原来的追击是纯直线平移：怪会从灶台/墙里穿过去追你（视觉上非常穿帮）。
+   * 这里按「先直奔 → 再按主轴绕」的顺序挑一个能站的方向，撞死了就停住。
+   * 不做 A*（那是另一件事）：地图是短追逐，主轴绕行足够，也不会突然拐进死胡同。
+   */
+  private advanceChase(target: MapPoint, dtSeconds: number): boolean {
+    const dx = target.x - this.positionValue.x;
+    const dy = target.y - this.positionValue.y;
+    const distance = Math.hypot(dx, dy);
+    if (distance <= ARRIVE_DISTANCE) return true;
+    const step = Math.max(0, this.chaseSpeed) * dtSeconds;
+    if (step <= 0) return false;
+    const ux = dx / distance;
+    const uy = dy / distance;
+    const signX = Math.sign(ux);
+    const signY = Math.sign(uy);
+    const candidates: readonly MapPoint[] = [
+      { x: ux, y: uy },
+      ...(Math.abs(ux) >= Math.abs(uy)
+        ? [{ x: signX, y: 0 }, { x: 0, y: signY }]
+        : [{ x: 0, y: signY }, { x: signX, y: 0 }]),
+    ];
+    for (const direction of candidates) {
+      if (Math.abs(direction.x) < 0.0001 && Math.abs(direction.y) < 0.0001) continue;
+      const next = {
+        x: this.positionValue.x + direction.x * step,
+        y: this.positionValue.y + direction.y * step,
+      };
+      if (!isWalkableAt(this.room, next)) continue;
+      this.positionValue = next;
+      this.facingValue = angleOf(direction.x, direction.y);
+      return false;
+    }
+    // 三个方向都被挡：原地顶住（别硬挤进墙里）。
+    return false;
+  }
+
   private updateChase(context: PatrolUpdateContext, dtSeconds: number): void {
     const target = this.lastSeen ?? context.player;
-    const result = moveToward(
-      this.positionValue,
-      target,
-      this.def.speed * CHASE_SPEED_MULTIPLIER,
-      dtSeconds,
-    );
-    this.positionValue = result.position;
-    if (result.facingRad !== null) this.facingValue = result.facingRad;
+    this.advanceChase(target, dtSeconds);
     if (distance(this.positionValue, context.player) < CATCH_DISTANCE) {
       this.caughtHoldMs += dtSeconds * 1000;
       if (this.caughtHoldMs >= CATCH_HOLD_MS) this.caughtValue = true;

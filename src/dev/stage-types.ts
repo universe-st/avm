@@ -56,6 +56,13 @@ interface StageCommon {
   readonly tags?: readonly string[];
   /** 改名时保留旧 ID，URL/控制台旧链接仍然可用。 */
   readonly aliases?: readonly string[];
+  /**
+   * 这个舞台额外认识的 URL/控制台参数（纯文档，渲染在目录/HUD 里）。
+   *
+   * 原来只有战斗舞台能用；御膳房探索也有 `alert`/`chasers`/`spot` 这些验收旋钮，
+   * 提到公共部分，免得文档写在 description 里跟代码脱节。
+   */
+  readonly options?: readonly StageOptionDoc[];
 }
 
 export interface SceneStageDef extends StageCommon {
@@ -82,8 +89,6 @@ export interface CgStageDef extends StageCommon {
 export interface BattleStageDef extends StageCommon {
   readonly kind: 'battle';
   readonly sceneKey: string;
-  /** 该战斗额外认识的 URL/控制台参数，仅用于文档与目录展示。 */
-  readonly options?: readonly StageOptionDoc[];
 }
 
 export type StageDef = SceneStageDef | CgStageDef | BattleStageDef;

@@ -2189,6 +2189,166 @@ export const BUNDLES: Record<BundleId, BundleDef> = {
       },
     ],
   },
+  /**
+   * 潜行与偷袭动作（2026-11-29）：**只有御膳房加载**。
+   *
+   * 拆成独立 bundle 而不是塞进 `ch01.char`：下蹲 8 静态 + 8 段潜行步 + 偷袭 8 帧
+   * 约 4–5 MB，寝室/金殿根本用不到，跟着御膳房走才不会让每场都多下几兆。
+   * 图片全部 `required:false`：素材没生成完/发布包漏带时，`PlayerActor.setCrouch()`
+   * 会静默退回站立贴图（只保留降速），偷袭演出退回程序化白光——玩法不阻断。
+   * BGM《梁上君子》也放这里（别为了这一首让 `ch01.bgm` 多 2.3 MB）。
+   */
+  'ch01.stealth': {
+    id: 'ch01.stealth',
+    budgetKB: 6144,
+    dependsOn: ['ui'],
+    assets: [
+      {
+        key: 'audio.bgm.ch01_kitchen',
+        kind: 'audio',
+        url: 'assets/audio/bgm/ch01_kitchen.mp3',
+        required: false,
+        label: '御膳房潜入《梁上君子》（149.8s / −16 LUFS）',
+        tags: ['bgm'],
+      },
+      {
+        key: 'img.char.ch01.q.crouch.down',
+        kind: 'image',
+        url: 'assets/img/character/ch01/q/crouch/zhou_crouch_down.png',
+        required: false,
+        label: '周全 · 下蹲潜行静态 down',
+        tags: ['character', 'q', 'crouch'],
+      },
+      {
+        key: 'img.char.ch01.q.crouch.up',
+        kind: 'image',
+        url: 'assets/img/character/ch01/q/crouch/zhou_crouch_up.png',
+        required: false,
+        label: '周全 · 下蹲潜行静态 up',
+        tags: ['character', 'q', 'crouch'],
+      },
+      {
+        key: 'img.char.ch01.q.crouch.left',
+        kind: 'image',
+        url: 'assets/img/character/ch01/q/crouch/zhou_crouch_left.png',
+        required: false,
+        label: '周全 · 下蹲潜行静态 left',
+        tags: ['character', 'q', 'crouch'],
+      },
+      {
+        key: 'img.char.ch01.q.crouch.right',
+        kind: 'image',
+        url: 'assets/img/character/ch01/q/crouch/zhou_crouch_right.png',
+        required: false,
+        label: '周全 · 下蹲潜行静态 right',
+        tags: ['character', 'q', 'crouch'],
+      },
+      {
+        key: 'img.char.ch01.q.crouch.down_left',
+        kind: 'image',
+        url: 'assets/img/character/ch01/q/crouch/zhou_crouch_down_left.png',
+        required: false,
+        label: '周全 · 下蹲潜行静态 down_left',
+        tags: ['character', 'q', 'crouch'],
+      },
+      {
+        key: 'img.char.ch01.q.crouch.down_right',
+        kind: 'image',
+        url: 'assets/img/character/ch01/q/crouch/zhou_crouch_down_right.png',
+        required: false,
+        label: '周全 · 下蹲潜行静态 down_right',
+        tags: ['character', 'q', 'crouch'],
+      },
+      {
+        key: 'img.char.ch01.q.crouch.up_left',
+        kind: 'image',
+        url: 'assets/img/character/ch01/q/crouch/zhou_crouch_up_left.png',
+        required: false,
+        label: '周全 · 下蹲潜行静态 up_left',
+        tags: ['character', 'q', 'crouch'],
+      },
+      {
+        key: 'img.char.ch01.q.crouch.up_right',
+        kind: 'image',
+        url: 'assets/img/character/ch01/q/crouch/zhou_crouch_up_right.png',
+        required: false,
+        label: '周全 · 下蹲潜行静态 up_right',
+        tags: ['character', 'q', 'crouch'],
+      },
+      {
+        key: 'img.char.ch01.q.crouch_walk.down',
+        kind: 'image',
+        url: 'assets/img/character/ch01/q/crouch/zhou_crouch_walk_down.png',
+        required: false,
+        label: '周全 · 下蹲潜行步 down（8 帧）',
+        tags: ['character', 'q', 'crouch', 'sequence'],
+      },
+      {
+        key: 'img.char.ch01.q.crouch_walk.up',
+        kind: 'image',
+        url: 'assets/img/character/ch01/q/crouch/zhou_crouch_walk_up.png',
+        required: false,
+        label: '周全 · 下蹲潜行步 up（8 帧）',
+        tags: ['character', 'q', 'crouch', 'sequence'],
+      },
+      {
+        key: 'img.char.ch01.q.crouch_walk.left',
+        kind: 'image',
+        url: 'assets/img/character/ch01/q/crouch/zhou_crouch_walk_left.png',
+        required: false,
+        label: '周全 · 下蹲潜行步 left（8 帧）',
+        tags: ['character', 'q', 'crouch', 'sequence'],
+      },
+      {
+        key: 'img.char.ch01.q.crouch_walk.right',
+        kind: 'image',
+        url: 'assets/img/character/ch01/q/crouch/zhou_crouch_walk_right.png',
+        required: false,
+        label: '周全 · 下蹲潜行步 right（8 帧）',
+        tags: ['character', 'q', 'crouch', 'sequence'],
+      },
+      {
+        key: 'img.char.ch01.q.crouch_walk.down_left',
+        kind: 'image',
+        url: 'assets/img/character/ch01/q/crouch/zhou_crouch_walk_down_left.png',
+        required: false,
+        label: '周全 · 下蹲潜行步 down_left（8 帧）',
+        tags: ['character', 'q', 'crouch', 'sequence'],
+      },
+      {
+        key: 'img.char.ch01.q.crouch_walk.down_right',
+        kind: 'image',
+        url: 'assets/img/character/ch01/q/crouch/zhou_crouch_walk_down_right.png',
+        required: false,
+        label: '周全 · 下蹲潜行步 down_right（8 帧）',
+        tags: ['character', 'q', 'crouch', 'sequence'],
+      },
+      {
+        key: 'img.char.ch01.q.crouch_walk.up_left',
+        kind: 'image',
+        url: 'assets/img/character/ch01/q/crouch/zhou_crouch_walk_up_left.png',
+        required: false,
+        label: '周全 · 下蹲潜行步 up_left（8 帧）',
+        tags: ['character', 'q', 'crouch', 'sequence'],
+      },
+      {
+        key: 'img.char.ch01.q.crouch_walk.up_right',
+        kind: 'image',
+        url: 'assets/img/character/ch01/q/crouch/zhou_crouch_walk_up_right.png',
+        required: false,
+        label: '周全 · 下蹲潜行步 up_right（8 帧）',
+        tags: ['character', 'q', 'crouch', 'sequence'],
+      },
+      {
+        key: 'img.char.ch01.q.backstab',
+        kind: 'image',
+        url: 'assets/img/character/ch01/q/zhou_backstab.png',
+        required: false,
+        label: '周全 · 偷袭突刺（右向 8 帧，320×400）',
+        tags: ['character', 'q', 'sequence'],
+      },
+    ],
+  },
 };
 
 /**

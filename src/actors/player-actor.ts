@@ -21,6 +21,8 @@ import {
 
 // 20 帧 × 65ms ≈ 一个 1.3s 的步态循环；旧的 8 帧 @95ms 只有 760ms，看着像抖。
 const WALK_FRAME_MS = 65;
+/** 潜行步只有 8 帧，且本来就慢：95ms/帧 ≈ 0.76s 一轮，走起来是「猫着挪」。 */
+const CROUCH_FRAME_MS = 95;
 
 export interface PlayerActorOptions {
   readonly spawn?: { readonly at: readonly [number, number]; readonly facing: Facing };
@@ -46,6 +48,23 @@ export interface PlayerActorOptions {
   readonly staticKeys?: Readonly<Record<Facing, string>>;
   /** 行走 sheet key；省略用旧版 64×96 周全。 */
   readonly walkSheets?: Readonly<Record<Facing, string>>;
+  /** 下蹲潜行的八向静态图 key（缺图时潜行不换贴图，只降速）。 */
+  readonly crouchStaticKeys?: Readonly<Record<Facing, string>>;
+  /** 下蹲潜行的八向行走 sheet key（8 帧）。 */
+  readonly crouchWalkSheets?: Readonly<Record<Facing, string>>;
+  readonly crouchFrameCount?: number;
+  /**
+   * 偷袭突刺的横排 strip（帧宽/帧高与站立 Q 版不同：320×400 × 8）。
+   *
+   * 必须在构造时把每一帧注册进纹理，否则 `setTexture(key, n)` 会报
+   * `Texture has no frame`（2026-11-29 实测 17 条 warning）。
+   */
+  readonly strikeStrip?: {
+    readonly key: string;
+    readonly frameCount: number;
+    readonly frameWidth: number;
+    readonly frameHeight: number;
+  };
   readonly frameWidth?: number;
   readonly frameHeight?: number;
   readonly walkFrameCount?: number;
@@ -90,6 +109,14 @@ export class PlayerActor {
   private readonly sittingScale: number;
   private readonly staticKeys: Readonly<Record<Facing, string>>;
   private readonly walkSheets: Readonly<Record<Facing, string>>;
+  private readonly crouchStaticKeys: Readonly<Record<Facing, string>> | null;
+  private readonly crouchWalkSheets: Readonly<Record<Facing, string>> | null;
+  private readonly crouchFrameCount: number;
+  private readonly strikeStrip: PlayerActorOptions['strikeStrip'] | null;
+  /** 潜行姿态：独立的布尔，不进 `PlayerPose`（坐姿仍是最高的独占姿态）。 */
+  private crouching = false;
+  /** 偷袭/受击这类「临时串帧」期间不跑常规贴图归属，由场景逐帧喂帧。 */
+  private strikeOverride = false;
   private readonly sideIdle?: SideIdleTexture;
   private readonly frameWidth: number;
   private readonly frameHeight: number;
@@ -113,6 +140,10 @@ export class PlayerActor {
     this.sideIdle = options.sideIdle;
     this.staticKeys = options.staticKeys ?? CH01_STATIC_SPRITES;
     this.walkSheets = options.walkSheets ?? CH01_WALK_SHEETS;
+    this.crouchStaticKeys = options.crouchStaticKeys ?? null;
+    this.crouchWalkSheets = options.crouchWalkSheets ?? null;
+    this.crouchFrameCount = Math.max(1, options.crouchFrameCount ?? 8);
+    this.strikeStrip = options.strikeStrip ?? null;
     this.frameWidth = options.frameWidth ?? 64;
     this.frameHeight = options.frameHeight ?? 96;
     this.walkFrameCount = options.walkFrameCount ?? CH01_WALK_FRAME_COUNT;
@@ -128,17 +159,38 @@ export class PlayerActor {
     const keys: string[] = [
       ...Object.values(this.staticKeys),
       ...Object.values(this.walkSheets),
+      ...Object.values(this.crouchStaticKeys ?? {}),
+      ...Object.values(this.crouchWalkSheets ?? {}),
     ];
     if (options.sittingKey) keys.push(options.sittingKey);
     if (options.sideIdle) keys.push(options.sideIdle.key);
     if (options.linearTextures === true) setLinearTextures(scene, keys);
     else setPixelTextures(scene, keys);
-    for (const key of Object.values(this.walkSheets)) {
-      if (!scene.textures.exists(key)) continue;
-      const texture = scene.textures.get(key);
-      for (let index = 0; index < this.walkFrameCount; index += 1) {
+    const registerFrames = (sheets: Readonly<Record<Facing, string>>, count: number): void => {
+      for (const key of Object.values(sheets)) {
+        if (!scene.textures.exists(key)) continue;
+        const texture = scene.textures.get(key);
+        for (let index = 0; index < count; index += 1) {
+          if (!texture.has(String(index))) {
+            texture.add(index, 0, index * this.frameWidth, 0, this.frameWidth, this.frameHeight);
+          }
+        }
+      }
+    };
+    registerFrames(this.walkSheets, this.walkFrameCount);
+    if (this.crouchWalkSheets) registerFrames(this.crouchWalkSheets, this.crouchFrameCount);
+    if (this.strikeStrip && scene.textures.exists(this.strikeStrip.key)) {
+      const texture = scene.textures.get(this.strikeStrip.key);
+      for (let index = 0; index < this.strikeStrip.frameCount; index += 1) {
         if (!texture.has(String(index))) {
-          texture.add(index, 0, index * this.frameWidth, 0, this.frameWidth, this.frameHeight);
+          texture.add(
+            index,
+            0,
+            index * this.strikeStrip.frameWidth,
+            0,
+            this.strikeStrip.frameWidth,
+            this.strikeStrip.frameHeight,
+          );
         }
       }
     }
@@ -245,6 +297,49 @@ export class PlayerActor {
     this.sync();
   }
 
+  get isCrouching(): boolean {
+    return this.crouching;
+  }
+
+  /**
+   * 进入/退出「临时串帧」模式（偷袭演出用）。
+   *
+   * 打开期间 `sync()` 变成空操作，场景可以自己 `showStrikeFrame()` 逐帧换图；
+   * 关闭时补一次 `sync()` 回到正常姿态。忘了关会导致角色永远停在那一帧。
+   */
+  setStrikeOverride(on: boolean): void {
+    if (this.strikeOverride === on) return;
+    this.strikeOverride = on;
+    if (!on) {
+      this.sprite?.setFlipX(false);
+      this.sync();
+    }
+  }
+
+  /** 串帧模式下直接指定「哪张图第几帧」（key 必须是横排 strip）。 */
+  showStrikeFrame(key: string, frame: number, flipX: boolean): void {
+    if (!this.sprite || !this.scene.textures.exists(key)) return;
+    this.strikeOverride = true;
+    this.sprite.setTexture(key, frame);
+    this.sprite.setFlipX(flipX);
+    this.sprite.setScale(this.spriteScale);
+    this.sprite.setPosition(this.feetPoint.x, this.feetPoint.y);
+    this.sprite.setDepth(characterDepth(this.feetPoint.y, this.depthMaxY));
+    this.shadow?.setPosition(this.feetPoint.x, this.feetPoint.y + 2);
+  }
+
+  /**
+   * 潜行姿态开关（下蹲贴图）。
+   *
+   * 独立于 `PlayerPose`：坐姿优先级更高，坐着时本开关不生效也不报错；
+   * 缺下蹲素材时静默退化成站立（只保留降速），不阻断玩法。
+   */
+  setCrouch(value: boolean): void {
+    if (this.crouching === value) return;
+    this.crouching = value;
+    this.sync();
+  }
+
   /** 坐下/起身的唯一入口；开始探索时由场景解除坐姿。 */
   setSitting(value: boolean): void {
     this.pose = poseAfterSetSitting(this.pose, value && this.sittingKey !== undefined);
@@ -254,6 +349,27 @@ export class PlayerActor {
   /** 刷新 sprite（章节卡/对话时也可调用）。 */
   sync(): void {
     if (!this.sprite) return;
+    // 偷袭串帧期间贴图由场景接管，常规归属让位。
+    if (this.strikeOverride) return;
+    // 潜行：坐姿 > 下蹲 > 站立/行走；缺图时退回下面的常规链路。
+    if (this.crouching && !this.pose.sitting) {
+      const crouchKey = this.pose.walking
+        ? this.crouchWalkSheets?.[this.facingValue]
+        : this.crouchStaticKeys?.[this.facingValue];
+      if (crouchKey !== undefined && this.scene.textures.exists(crouchKey)) {
+        this.sprite.setTexture(
+          crouchKey,
+          this.pose.walking
+            ? walkFrameIndex(this.pose, CROUCH_FRAME_MS, this.crouchFrameCount)
+            : 0,
+        );
+        this.sprite.setScale(this.spriteScale);
+        this.sprite.setPosition(this.feetPoint.x, this.feetPoint.y);
+        this.sprite.setDepth(characterDepth(this.feetPoint.y, this.depthMaxY));
+        this.shadow?.setPosition(this.feetPoint.x, this.feetPoint.y + 2);
+        return;
+      }
+    }
     // 贴图归属（坐/走/侧面 idle/站立）全部在纯逻辑里决定，这里只照做。
     const plan = planPlayerTexture({
       pose: this.pose,

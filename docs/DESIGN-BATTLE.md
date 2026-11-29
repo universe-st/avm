@@ -270,6 +270,36 @@ hitPointsFor(origin, aim, hit): SlotId[]
 - 图鉴：`src/battle/codex.ts` 跨战斗/会话记录被攻击过的敌人；命中一次解锁，属性只在图鉴展示。
 - 未来多玩家：数据结构 N-ready；本轮只实现 1 个玩家角色，不做队伍 UI/换人。
 
+### 6.1 动态编制（2026-11-29）
+
+御膳房遭遇战不再写死两只怪，改由「刚才是几只怪同时在追你」推出：
+
+| 追击数 N | 战斗总数 | 场上 | 援军队列 |
+| --- | --- | --- | --- |
+| 1 | 2 | 2（御厨 + 帮厨） | 0 |
+| 2 | 4 | 4（+ 2 只残影） | 0 |
+| 3 | 6 | 4 | 2 |
+| ≥4 | 8 | 4 | 4 |
+
+- 纯函数：`src/map/core/alarm.ts` 的 `battleGroupFromChasers()`（编制）+ `src/battle/data/kitchen-encounter.ts` 的 `buildKitchenEncounter()`（数据）。
+- 场上同时最多 **4** 只（`BATTLE_FIELD_CAP`）；多出来的写进 `BattleSetup.reserve`。
+- **援军**：场上死一只，队列补一只，从舞台边缘走进来（`BattleEvent.kind='reinforce'`，场景播 460ms 补间 + 落地闪）。`state.reserve` 非空时**不算胜利**（`allEnemiesDead()` 同时要求队列空）。
+- 数值分层：第 1 只御厨（40/10，stationary）、第 2 只帮厨（24/7，chaser）、第 3 只起「幻影·残影」（18/5，chaser）。
+  玩家 HP 在本场按 **110** 给（`buildKitchenEncounter` 默认值），双怪旧配置仍留 90。
+- 图鉴按**类型**记（`codexId`：`cook-phantom` / `helper-phantom` / `shade-phantom`），不按 `id`（`cook-phantom#2` 只是第 2 只）。
+
+### 6.2 先手回合（偷袭 / 被偷袭）
+
+| 入口 | 判定 | 结果 |
+| --- | --- | --- |
+| 玩家偷袭（背后按「偷袭」） | 场景固定 | `initiative:'party'`：我方**每个单位各行动一次**后才回到跑条 |
+| 被怪贴上 | 贴你的那只在玩家视野锥外（或视线被挡） | `initiative:'enemy'`：敌方每个单位各行动一次 |
+| 正面对撞 | 在视野锥内 | 正常跑条 |
+
+- 纯逻辑：`nextSurpriseActor()`（按 SPD 降序、同速按 id）→ `beginTurn()`；`BattleState.surprise` / `surpriseActed`。
+- 先手回合**不动跑条**（gauge 保持 0）：先手用完后从同一基准开始，不会出现「先手方白赚一截量条」。
+- 场景侧只负责开场时给一句日志（「还没反应过来——你先出手。」/「抢在了你前面。」），不另算顺序。
+
 ## 7. 两场战斗
 
 ### 7.1 金殿·矿工（`battle.ch01.first`）
@@ -298,6 +328,15 @@ hitPointsFor(origin, aim, hit): SlotId[]
 | 目标 | 4–6 次玩家行动，胜利 HP ≥20（`test/battle-balance.test.ts`） |
 
 伤害路径：正面 13（16−3）→ 进入落点选择、落到右侧（背后）→ 背袭 23（24−1.5）；两只合计约 64 血，实际 4–6 刀。帮厨第一动通常在右上往左上追击；v3.1 不显示意图，玩家靠站位/防御。
+
+### 7.3 御膳房·动态遭遇（2026-11-29 起，替代写死的双怪）
+
+`battle.ch01.kitchen` 现在由两个来源生成 `BattleSetup`：
+
+1. **正式流程**：御膳房场景判定「被贴上 / 偷袭」→ 传 `encounter:{chasers, initiative, point}`，
+   战斗场景调 `buildKitchenEncounter()`；胜利回御膳房的**遇敌点**（不是出生点）。
+2. **舞台预览**：`?stage=battle.ch01.kitchen&enemies=4|8&initiative=party|enemy` 直接造一场。
+   不传 `enemies` 时仍是 `CH01_KITCHEN_BATTLE`（双怪静态配置，留给预览兜底/旧验收）。
 
 ## 8. 表现与音效
 
@@ -399,6 +438,10 @@ src/ui/battle-fx.ts               # 斩击/残影/护盾/协议（背袭扇区/�
 - v3.1（2026-11-22）：删场上意图/常驻名牌/点位圈/朝向/目标白圈/静态地面圈（保留选中目标闪烁绿圈 + 头顶名字/血条，v0.1.39）；rail 64；攻击技能窗；防御平减+背袭穿防；`pendingMove` 落点选择（删除自动闪现）；小白图鉴；攻击前未知怪隐藏预计伤害。
 - v3.2（2026-11-24）：七点位视觉正六边形等距（逻辑角度不变）；敌人执行时重选目标/不空放；闪避属性与位移；目标/玩家受击血条动画；御膳房战斗背景纯地面。
 - v3.3（2026-11-25）：**11 点位四三四**（上 4 / 中 3 / 下 4，新增 4 个端点），容量 7 → 11；判定改**真实网格坐标**——`POINT_VECTORS`/`RING_ANGLES` 删除，正面 ≤60°、背面 ≥120°，`single-front` ±30°（只命中瞄准点）、`front-arc` <120°；布局改 `maxSpacing 172`/`minSpacing 96`；四角是 2 邻死胡同。
+- v3.4（2026-11-29）：**动态遭遇 + 先手 + 援军**。怪数 = 同时追击数 × 2（场上上限 4，其余从舞台边缘补位）；
+  偷袭 → 我方先手回合，被怪从视野外贴上 → 敌方先手回合；图鉴改按 `codexId`（类型）记；
+  新增 `BattleSetup.reserve` / `initiative`、`BattleState.reserve` / `surprise` / `surpriseActed`、
+  `BattleEvent.kind='reinforce'`。护栏 `test/battle-initiative.test.ts`。
 - v3.3.1（2026-11-29）：修站桩怪无限僵局——`stationary` 够不着时空等一拍后必须朝目标走，
   `BattleUnit.turnsSinceAttack` 只在真正出手时清零（挪步不清零，否则会「走一步、等一拍」）。
   护栏 `test/battle-antistall.test.ts`（规划规则 + 只防御必须能分出胜负）。

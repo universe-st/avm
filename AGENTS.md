@@ -84,6 +84,31 @@ pnpm android:release
       表在 `SPEAKER_PORTRAIT_EMOTIONS`，切换由 `reducePortraitForLine` 统一给出；**换表情是同一个人
       原地换图（`soft: true`，不播入场滑入），换人才播入场**。金殿周全用的是被按跪慌张特写，不套差分。
 
+22. **追击速度必须有下限，站桩怪也要能追（2026-11-29）**：`PatrolUnit` 的追击速度 =
+    `max(def.speed × 1.7, CHASE_MIN_SPEED=265)`（`src/map/core/patrol.ts` 导出唯一真值）。
+    **不要退回 `def.speed * 1.7`**：站桩怪 `speed: 0` 会变成「视锥扫到你却原地不动」，
+    巡逻 100×1.7=170 又比玩家走路 250 慢（走路就能甩掉，惩罚为零）。
+    追击位移走 `advanceChase()`（先直奔、再按主轴绕，不能穿墙）；`provoke()` 是「被同伴喊到」的唯一入口。
+23. **场景实例是复用的：遭遇战的一次性闩必须在每次进入时复位（2026-11-29 实测）**。
+    御膳房 `init()` / `resetState()` 必须 `this.encountering = false` 且 `this.clearedEnemies.clear()`，
+    否则打完一场回来再遇怪**永远不触发战斗**（旧 bug），或者下次从标题重进时那只怪终身不刷。
+    战斗结束回御膳房要落**遇敌点**（`retry.point`），不许再回 `room.spawn`；
+    回来给 2.5s「目光不涨警觉」的宽限。护栏 `test/kitchen-encounter-lifecycle.test.ts`（源码级）。
+24. **多怪编制 / 先手 / 援军只在 `src/battle/` 算（2026-11-29）**：怪数 = 同时追击数 × 2（场上上限 4，
+    其余进 `BattleSetup.reserve`，死一只从舞台边缘补一只）；`initiative:'party'` = 我方每个单位先动一次，
+    `'enemy'` = 敌方先动一次，先手回合**不推跑条**；援军没清空不算胜利。
+    场景只消费 `BattleEvent`（含新的 `reinforce`），不得自己数怪/排序。图鉴按 `codexId`（类型）记，
+    `id` 里的 `#n` 只是第几只。护栏 `test/battle-initiative.test.ts`。
+25. **地图级「警觉度」与每只怪的 `alert` 是两套东西（2026-11-29）**：前者是 `src/map/core/exposure.ts`
+    的 0..100 共用槽（被任何目光扫到就涨，满格＝被梦域吐出去，要跟小白说话才能重进），
+    后者是 `PatrolUnit.alert`（决定 `?`/`!` 和要不要追）。只在 `explore` 阶段累积；
+    速度常数（10..24/s、上限 42/s、衰减 12/s）是实测调出来的——**不要调回 22..46/70**，
+    那样两只怪 1.4 秒就把人吐出去，「被抓进战斗」这条主路径几乎走不到。
+26. **潜行只能贴墙、下蹲贴图、更慢（2026-11-29）**：判定唯一真值 `src/map/core/cover.ts`
+    （离挡视线的 `#` ≤0.9 格才能进、≤1.25 格才保持；`o` 不算掩体）。场景只调
+    `player.setCrouch()` + `canStartSneak/canKeepSneak`，不要在场景里另算距离；
+    缺下蹲素材时 `PlayerActor` 静默退回站立（只保留降速），不阻断玩法。
+
 ## 3. 代码风格
 
 - TypeScript strict；`verbatimModuleSyntax`；类型导入用 `import type`。
@@ -120,6 +145,17 @@ pnpm android:release
   - DEV 后门：`__avmBattle()` 读 `{phase, activeId, party, enemies, intents, pendingMove, knownEnemies, order, gauges, selectedTargetId, targetingSkillId, playerHp, enemyHp, slot, facing, intent, log}`；别靠截图猜回合数。
   - `?stage=...&skip=1` 跳过开场卡直接玩家回合；`hud=0` 关预览 HUD。
   - 改战斗数据/判定必须同时跑 `test/battle-*.test.ts`；AI 按当前目标重选/不空放、十一点位四三四（20 条边）/命中集合、等距布局、容量 11、闪避、跑条序列、防御平减、pending 落点、图鉴、双怪平衡都有纯逻辑护栏。
+- 改御膳房探索（2026-11-29 起追击/警觉/潜行/偷袭）：
+  `?stage=scene.ch01.kitchen&phase=explore&hud=0`；`__avmKitchen()` 读
+  `{phase, exposure, exposureStage, grace, sneaking, crouching, nearCover, enemies[{id,phase,alert}], chasers, cleared, encountering}`。
+  - 站桩追击：`&spot=kitchen` 站着等 → 御厨进入 `chase` 并真的贴上来；附近怪被召唤（`chasers` 变多）。
+  - 警觉：`&alert=95` 直接设条；满格 → `phase='expelled'`，黑幕 + `[E] 跟小白说话`（底部同款按钮）→ 对话 → 回检查点、`exposure=0`。
+  - 潜行：空地按不出来（提示「贴着墙才能潜行」）；`spot=` 贴墙位置按 SHIFT → `crouching=true`；走离墙 1.25 格自动起身。
+  - 偷袭：`&spot=backstab` 按 J → 冲刺/串帧/崩解 → 进战斗且 `__avmBattle().initiative==='party'`、`surprise==='party'`。
+  - 被贴上：被从背后贴住 → `initiative==='enemy'`（敌方先各动一次）。
+  - 战斗回程：胜利落遇敌点（不是 6,55），`encountering=false`，再贴一只怪能再进战斗。
+  - 多怪/援军：`?stage=battle.ch01.kitchen&enemies=8&initiative=enemy` → 场上 4 只 + `reserve` 4 只，
+    杀一只看到边缘入场，全清才胜利。`__avmBattle()` 读 `{initiative, surprise, surpriseActed, reserve, reserveSpawned}`。
 - 改战后黑场胁迫（小白压制周全）：`?stage=scene.ch01.dorm&phase=dark&hud=0` 从「呃……」那一拍直接开始；
   验六拍顺序、黑屏收尾、跳过（结尾卡背后不留黑屏/心跳/小白放大）、`prefers-reduced-motion`。
 - 改舞台目录/预览：`pnpm check`；按 `docs/STAGE-PREVIEW.md` §10 验「URL / 控制台 / HUD 目录 / 未知 id 回退 / hud=0」；新增场景/CG/战斗必须能单点打开、带 seed 重开、返回标题。
@@ -205,6 +241,12 @@ pnpm android:release
 - **御膳房战斗背景**：`kitchen_hall.webp` 是**纯地面**（从厨房地图裁地面、镜像铺满、去墙/门/架上墙/砧板），角色不会站在墙上；不要再加墙砖/门/架上墙到战斗舞台。
 - **解离突刺的 320 宽已经是上限**：12 帧 × 320 = 3840 < 4096；改 400 宽会到 4800，真机纹理创建失败变黑块。源视频在突刺峰值把光刃推到自己画幅外，成品第 3–10 帧刃尖被右缘裁掉；**不要靠加宽帧解决**，表现层用 `ui/battle-fx.ts` 的 `bladeTrail()` 从手部向目标补光刃（命中帧起 320ms）。矿工八向是 272×400，别为了「凑整 240」把钻井臂压矮——八向会一缩一胀。
 
+- **`GameObjects.Rectangle` 的可见 alpha = `object.alpha × fillAlpha`（2026-11-29 实测）**：
+  `add.rectangle(x, y, w, h, color, 0)` 把 fillAlpha 设成 0 之后，再怎么 tween `alpha: 0.9` 都还是全透明。
+  驱逐黑幕就是这么「写了但看不见」的——要先用 fillAlpha 1 建，再 `setAlpha(0)` 做淡入。
+  同类：屏幕层黑幕/遮幅的 depth 必须压在 `SCREEN_LAYERS.letterbox` 上下算清楚（警觉条要压过黑幕 → `SCREEN_LAYERS.stamp`）。
+- **追击不能穿墙**：`PatrolUnit.advanceChase()` 会先试直奔、再试主轴绕行，三向都被挡就原地顶住。
+  直接 `moveToward` 平移会让怪从灶台/墙里穿过去（视觉穿帮，2026-11-29 白盒发现）。
 - **命名段（2026-11-26）不要用整屏 CG**：这一段的主角是寝室里一只 43px 的小精灵，
   第一版做了整屏命名 CG（换掉了房间/光照/角色比例），用户当场回滚。现在全部是 in-scene 原生层
   （`src/ui/naming-fx.ts`：canvas 径向渐变雾团 + Georgia 数学符号环 + 光晕，27 个对象），镜头一格不动。

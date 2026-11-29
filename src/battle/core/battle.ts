@@ -21,6 +21,7 @@ import { battleRandom } from './rng';
 import { planNextActor } from './gauge';
 import { getSkill, resolveSkill } from '../data/skills';
 import { placeUnits } from './placement';
+import { BATTLE_FIELD_CAP } from '../../map/core/alarm';
 import {
   adjacentSlots,
   facingFromPoints,
@@ -59,6 +60,7 @@ function makeUnit(
     readonly facing?: Facing8;
     readonly art?: BattleUnit['art'];
     readonly behavior?: BattleUnit['behavior'];
+    readonly codexId?: string;
   },
 ): BattleUnit {
   return {
@@ -79,6 +81,7 @@ function makeUnit(
     turnsSinceAttack: 0,
     ...(extras.art === undefined ? {} : { art: extras.art }),
     ...(extras.behavior === undefined ? {} : { behavior: extras.behavior }),
+    ...(extras.codexId === undefined ? {} : { codexId: extras.codexId }),
   };
 }
 
@@ -107,8 +110,16 @@ export function createBattle(setup: BattleSetup, seed = 1): BattleState {
       facing: initialEnemyFacing(slot, firstPartySlot),
       art: unit.art,
       behavior: unit.behavior ?? 'chaser',
+      ...(unit.codexId === undefined ? {} : { codexId: unit.codexId }),
     });
   });
+
+  const initiative = setup.initiative ?? null;
+  const introLog = initiative === 'party'
+    ? [`${enemies.map((enemy) => enemy.name).join('、')}还没反应过来——你先出手。`]
+    : initiative === 'enemy'
+      ? [`${enemies.map((enemy) => enemy.name).join('、')}抢在了你前面。`]
+      : [`${enemies.map((enemy) => enemy.name).join('、')}挡住了去路。`];
 
   const base: BattleState = {
     encounterId: setup.id,
@@ -122,7 +133,14 @@ export function createBattle(setup: BattleSetup, seed = 1): BattleState {
     pendingMove: null,
     enemyActions: 0,
     seq: 0,
-    log: appendLog([], 0, `${enemies.map((enemy) => enemy.name).join('、')}挡住了去路。`, 'normal'),
+    reserve: setup.reserve ?? [],
+    reserveSpawned: 0,
+    surprise: initiative,
+    surpriseActed: [],
+    log: introLog.reduce(
+      (log, text, index) => appendLog(log, index, text, initiative === 'enemy' ? 'danger' : 'normal'),
+      [] as readonly BattleLogEntry[],
+    ),
   };
   return { ...base, intents: planEnemyIntents(base, setup) };
 }
@@ -222,7 +240,8 @@ function activeParty(state: BattleState): BattleUnit | null {
 }
 
 function allEnemiesDead(state: BattleState): boolean {
-  return state.enemies.every((unit) => unit.hp <= 0);
+  // 援军没打完就不算胜利：场上死光还会从边缘补人。
+  return state.enemies.every((unit) => unit.hp <= 0) && state.reserve.length === 0;
 }
 
 function allPartyDead(state: BattleState): boolean {
@@ -236,7 +255,7 @@ function allPartyDead(state: BattleState): boolean {
  * - 玩家新回合开始时清掉自己的防御状态；
  * - 怪物新回合开始时该怪物所有技能冷却 −1。
  */
-export function startNextTurn(state: BattleState, setup: BattleSetup): BattleActionResult {
+function startNextTurnCore(state: BattleState, setup: BattleSetup): BattleActionResult {
   if (state.phase === 'victory' || state.phase === 'defeat') {
     return { state, events: [] };
   }
@@ -272,15 +291,62 @@ export function startNextTurn(state: BattleState, setup: BattleSetup): BattleAct
     };
   }
 
+  // 先手回合：不走跑条，按阵营把每个单位各轮一次（2026-11-29 偷袭/被偷袭规则）。
+  if (state.surprise !== null) {
+    const surpriseActor = nextSurpriseActor(state);
+    if (surpriseActor) {
+      const started = beginTurn(
+        { ...state, surpriseActed: [...state.surpriseActed, surpriseActor.id] },
+        setup,
+        surpriseActor,
+      );
+      return {
+        state: started,
+        events: [
+          {
+            kind: 'turn-start',
+            actorId: surpriseActor.id,
+            actorName: surpriseActor.name,
+            team: surpriseActor.team,
+          },
+        ],
+      };
+    }
+    // 这一方全动完了：清掉先手，回到正常跑条（跑条从 0 开始，双方都还没攒）。
+    state = { ...state, surprise: null };
+  }
+
   const advance = planNextActor(state);
   if (advance.actorId === null) return { state, events: [] };
   const actor = unitById(state, advance.actorId);
   if (!actor) return { state, events: [] };
 
-  let next = applyGauges(state, advance.gauges);
-  const updated = unitById(next, actor.id);
-  if (!updated) return { state, events: [] };
+  const next = beginTurn(applyGauges(state, advance.gauges), setup, actor);
 
+  return {
+    state: next,
+    events: [
+      {
+        kind: 'turn-start',
+        actorId: actor.id,
+        actorName: actor.name,
+        team: actor.team,
+      },
+    ],
+  };
+}
+
+/**
+ * 把某个单位推上「他的回合」：清防御、减冷却、写日志、排意图。
+ *
+ * 跑条路径和先手回合路径共用这一段，保证两边语义一致（玩家防御只在本回合有效、
+ * 怪物冷却按自己的行动数递减）。
+ */
+function beginTurn(state: BattleState, setup: BattleSetup, actor: BattleUnit): BattleState {
+  const updated = unitById(state, actor.id);
+  if (!updated) return state;
+
+  let next = state;
   if (updated.team === 'party') {
     next = replaceUnit(next, { ...updated, guarding: false });
   } else {
@@ -308,17 +374,111 @@ export function startNextTurn(state: BattleState, setup: BattleSetup): BattleAct
     if (planned) next = { ...next, intents: { ...next.intents, [updated.id]: planned } };
   }
 
-  return {
-    state: next,
-    events: [
-      {
-        kind: 'turn-start',
-        actorId: updated.id,
-        actorName: updated.name,
-        team: updated.team,
-      },
-    ],
-  };
+  return next;
+}
+
+/**
+ * 先手回合里下一个该动的单位；那一方全动完（或死光）返回 null。
+ *
+ * 顺序按 SPD 降序、同速按 id 字典序——和跑条平局裁决同源，保证确定性。
+ */
+export function nextSurpriseActor(state: BattleState): BattleUnit | null {
+  if (state.surprise === null) return null;
+  const acted = new Set(state.surpriseActed);
+  const pool = [...state.party, ...state.enemies].filter(
+    (unit) => unit.team === state.surprise && unit.hp > 0 && !acted.has(unit.id),
+  );
+  if (pool.length === 0) return null;
+  return [...pool].sort((a, b) => b.spd - a.spd || (a.id < b.id ? -1 : 1))[0]!;
+}
+
+/* ------------------------------------------------------------------ *
+ * 援军：场上死一只，队列里补一只（从舞台边缘入场）
+ * ------------------------------------------------------------------ */
+
+/** 空位点的优先顺序：先边缘四个角，再两翼，最后中间。 */
+const REINFORCE_SLOT_ORDER: readonly SlotId[] = [
+  'upperFarLeft',
+  'lowerFarLeft',
+  'upperFarRight',
+  'lowerFarRight',
+  'upperLeft',
+  'lowerLeft',
+  'upperRight',
+  'lowerRight',
+  'left',
+  'right',
+  'center',
+];
+
+function freeReinforceSlot(state: BattleState): SlotId | null {
+  for (const slot of REINFORCE_SLOT_ORDER) {
+    if (!isSlotOccupied(state, slot)) return slot;
+  }
+  return null;
+}
+
+/**
+ * 「死一只补一只」的结算。
+ *
+ * 条件：队列非空、场上活着的怪没到上限、死亡数 > 已补数（`reserveSpawned`）。
+ * 补进来的一律作为 `reinforce` 事件交给场景播「从边缘走进来」。
+ */
+function settleReserve(result: BattleActionResult): BattleActionResult {
+  let state = result.state;
+  const events: BattleEvent[] = [...result.events];
+  if (state.phase === 'victory' || state.phase === 'defeat') return result;
+  if (state.reserve.length === 0) return result;
+
+  let guard = 0;
+  while (guard < 8) {
+    guard += 1;
+    const dead = state.enemies.filter((unit) => unit.hp <= 0).length;
+    if (dead <= state.reserveSpawned) break;
+    if (livingEnemies(state).length >= BATTLE_FIELD_CAP) break;
+    const nextUnit = state.reserve[0];
+    if (!nextUnit) break;
+    const slot = freeReinforceSlot(state);
+    if (!slot) break;
+    const partySlot = livingParty(state)[0]?.slot ?? state.party[0]?.slot ?? 'left';
+    const unit = makeUnit(nextUnit, 'enemy', {
+      slot,
+      facing: initialEnemyFacing(slot, partySlot),
+      art: nextUnit.art,
+      behavior: nextUnit.behavior ?? 'chaser',
+      ...(nextUnit.codexId === undefined ? {} : { codexId: nextUnit.codexId }),
+    });
+    state = {
+      ...state,
+      enemies: [...state.enemies, unit],
+      reserve: state.reserve.slice(1),
+      reserveSpawned: state.reserveSpawned + 1,
+      log: appendLog(state.log, state.seq, `${unit.name}从边上挤了进来。`, 'enemy'),
+    };
+    events.push({
+      kind: 'reinforce',
+      actorId: unit.id,
+      actorName: unit.name,
+      slot,
+      text: `${unit.name}从边上挤了进来。`,
+    });
+  }
+
+  return { state, events };
+}
+
+/** 推进到下一个行动者（含先手回合与援军补位）。 */
+export function startNextTurn(state: BattleState, setup: BattleSetup): BattleActionResult {
+  return settleReserve(startNextTurnCore(state, setup));
+}
+
+/** 结算一个行动（含援军补位）。 */
+export function applyBattleAction(
+  state: BattleState,
+  action: BattleAction,
+  setup: BattleSetup,
+): BattleActionResult {
+  return settleReserve(applyBattleActionCore(state, action, setup));
 }
 
 function decrementCooldowns(
@@ -337,7 +497,7 @@ function decrementCooldowns(
  * 返回新 state + 表现层事件；结算结果是确定的，场景只负责播动画。
  * 行动结束后 `activeId` 置空，由场景调用 `startNextTurn` 继续。
  */
-export function applyBattleAction(
+function applyBattleActionCore(
   state: BattleState,
   action: BattleAction,
   setup: BattleSetup,

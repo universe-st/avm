@@ -178,6 +178,26 @@ export class KitchenEnemy {
     this.sprite.setFrame(this.walkFrame);
   }
 
+  /**
+   * 偷袭得手：淡出（不负责销毁，场景在演出结束后 `destroy()`）。
+   *
+   * 停掉淡入淡出的目标值，否则 `updateVisibility()` 会把它拉回来。
+   */
+  dissolve(ms: number): void {
+    this.targetVisibility = 0;
+    this.visibility = 1;
+    this.container.setVisible(true).setAlpha(1);
+    this.container.scene.tweens.add({
+      targets: this.container,
+      alpha: 0,
+      duration: Math.max(1, ms),
+      ease: 'Quad.easeIn',
+      onComplete: () => {
+        this.container.setVisible(false);
+      },
+    });
+  }
+
   destroy(): void {
     this.container.destroy(true);
   }

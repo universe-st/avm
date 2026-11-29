@@ -94,6 +94,13 @@ export interface BattleUnitSetup {
   readonly dodge?: number;
   /** 技能 id（来自 `data/skills.ts`）。 */
   readonly skills: readonly string[];
+  /**
+   * 小白图鉴用的「类型 id」；省略 = 用 `id`。
+   *
+   * 动态遭遇里同一类型的怪会有多只（`cook-phantom#1`、`#2`…），图鉴要按**类型**记，
+   * 不然打一轮就多出十几条几乎一样的条目。
+   */
+  readonly codexId?: string;
 }
 
 export type EnemyArtId = 'miner' | 'cook';
@@ -123,6 +130,21 @@ export interface BattleSetup {
   readonly arena: BattleArena;
   readonly party: readonly BattlePartySetup[];
   readonly enemies: readonly BattleEnemySetup[];
+  /**
+   * 援军队列：场上的怪死亡后再补进来的增援（从舞台边缘入场）。
+   *
+   * 只有「被怪袭击」的多怪遭遇才用；`enemies.length` 已按场上上限截断，
+   * 多出来的 2×N 部分写在这里。场上同时最多 `BATTLE_FIELD_CAP` 只。
+   */
+  readonly reserve?: readonly BattleEnemySetup[];
+  /**
+   * 先手回合（偷袭/被偷袭）。
+   *
+   * - `'party'`：我方**每个单位各行动一次**之后，才回到正常跑条（玩家偷袭）；
+   * - `'enemy'`：敌方每个单位各行动一次（被怪偷袭）。
+   * 省略 = 正常跑条。
+   */
+  readonly initiative?: BattleTeam;
   /**
    * 剧情脚本：第一场「清除协议」在第 N 次怪物行动后强制战败。
    * 不写 = 正常打到 HP 0。
@@ -183,6 +205,8 @@ export interface BattleUnit {
   /** 怪物渲染/AI 用。 */
   readonly art?: EnemyArtId;
   readonly behavior?: BattleBehavior;
+  /** 小白图鉴的类型 id（默认同 `id`）。 */
+  readonly codexId?: string;
 }
 
 /** 怪物下一行动的锁定意图（玩家回合时展示）。 */
@@ -258,6 +282,14 @@ export interface BattleState {
   /** 已经结算的行动数。 */
   readonly seq: number;
   readonly log: readonly BattleLogEntry[];
+  /** 还没入场的增援（按顺序补位）。 */
+  readonly reserve: readonly BattleEnemySetup[];
+  /** 已经从援军队列入场的数量（判定「死一只补一只」）。 */
+  readonly reserveSpawned: number;
+  /** 先手回合属于哪一方；null = 正常跑条。 */
+  readonly surprise: BattleTeam | null;
+  /** 先手回合里已经行动过的单位 id。 */
+  readonly surpriseActed: readonly string[];
 }
 
 /** 玩家可执行的操作。怪物的行动由锁定的意图决定（`enemy-act`）。 */
@@ -309,6 +341,14 @@ export type BattleEvent =
   | {
       readonly kind: 'guard';
       readonly actorId: string;
+      readonly text: string;
+    }
+  | {
+      /** 援军从舞台边缘入场的单位（场景负责走进来 + 落地闪一下）。 */
+      readonly kind: 'reinforce';
+      readonly actorId: string;
+      readonly actorName: string;
+      readonly slot: SlotId;
       readonly text: string;
     }
   | {

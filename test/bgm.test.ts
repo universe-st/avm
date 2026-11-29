@@ -60,7 +60,7 @@ describe('BGM 场景绑定表', () => {
     expect(resolveSceneTrack(SCENE_KEYS.placeholder)).toEqual(SCENE_SILENT);
     expect(resolveSceneTrack(SCENE_KEYS.ch01Opening)).toEqual(SCENE_HOLD);
     expect(resolveSceneTrack(SCENE_KEYS.ch01Dorm)).toEqual(sceneTrack('ch01Dorm'));
-    expect(resolveSceneTrack(SCENE_KEYS.ch01Kitchen)).toEqual(sceneTrack('ch01Crisis'));
+    expect(resolveSceneTrack(SCENE_KEYS.ch01Kitchen)).toEqual(sceneTrack('ch01Kitchen'));
     expect(resolveSceneTrack(SCENE_KEYS.ch01Palace)).toEqual(sceneTrack('ch01Palace'));
     expect(resolveSceneTrack(SCENE_KEYS.battleCh01)).toEqual(sceneTrack('ch01Battle'));
     expect(resolveSceneTrack(SCENE_KEYS.cgStage)).toEqual(SCENE_HOLD);
@@ -121,7 +121,7 @@ describe('运行时改绑（resolveSceneTrack + overrides）', () => {
     expect(resolveSceneTrack(SCENE_KEYS.ch01Dorm, overrides)).toEqual(sceneTrack('ch01Crisis'));
     // 其它场景仍走默认表。
     expect(resolveSceneTrack(SCENE_KEYS.ch01Palace, overrides)).toEqual(sceneTrack('ch01Palace'));
-    expect(resolveSceneTrack(SCENE_KEYS.ch01Kitchen, overrides)).toEqual(sceneTrack('ch01Crisis'));
+    expect(resolveSceneTrack(SCENE_KEYS.ch01Kitchen, overrides)).toEqual(sceneTrack('ch01Kitchen'));
   });
 
   it('改绑跨场景持续生效，`null` 显式改回默认值', () => {
@@ -231,8 +231,8 @@ describe('「继续游戏」检查点 → BGM（防回归）', () => {
     'dorm.palace': 'ch01Palace',
     'dorm.after': 'ch01Dorm',
     'ch01.complete': 'ch01Dorm',
-    'kitchen.explore': 'ch01Crisis',
-    'kitchen.done': 'ch01Crisis',
+    'kitchen.explore': 'ch01Kitchen',
+    'kitchen.done': 'ch01Kitchen',
   };
 
   it('每个检查点都有明确的曲目，标题曲绝不会被带进去', () => {

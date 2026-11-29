@@ -78,7 +78,9 @@ describe('PatrolUnit', () => {
 
   it('goes chase → search → return after losing sight', () => {
     const unit = new PatrolUnit(ROOM, patrol({ path: [[2, 2]], speed: 0 }));
-    const player = { x: unit.position.x + 150, y: unit.position.y };
+    // 玩家离得够远：追击速度下限 265 也不会在 1.5s 丢视线宽限内被贴上，
+    // 否则这条用例测的是「抓到」而不是「丢失后去搜」。
+    const player = { x: unit.position.x + 600, y: unit.position.y };
     for (let i = 0; i < 40; i += 1) {
       unit.update({ player, playerVisible: true, playerPosture: 1, dtMs: 100 });
     }

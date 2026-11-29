@@ -142,6 +142,65 @@ export const CH01_KITCHEN_ROOM: RoomDef = {
       scanDeg: 90,
       vision: { fovDeg: 120, rangeTiles: 5.5 },
     },
+    /**
+     * 2026-11-29 加密巡逻（用户：「增加巡逻怪的数量和密度」）。
+     *
+     * 新加的 5 只都落在原来的开阔带里，特意避开：
+     * - 出生点 (6,55) 周围 4 格（开局教学对话期间不该被贴脸）；
+     * - 第二幕的躲藏路线（门触发 (15,5) → 屏风 (18,6)）与门卫 (17,8)。
+     * 路径点与每段直线都由 `test/kitchen-room.test.ts` 的 `validateRoom` 校验可走。
+     */
+    {
+      id: 'patrol.south',
+      kind: 'phantom',
+      label: '御厨',
+      path: [[9, 51], [23, 51], [23, 53], [9, 53]],
+      speed: 100,
+      pauseMs: 1100,
+      scanDeg: 120,
+      vision: { fovDeg: 100, rangeTiles: 4.5 },
+    },
+    {
+      id: 'patrol.woodshed',
+      kind: 'phantom',
+      label: '帮厨',
+      path: [[20, 56], [26, 56], [26, 60], [20, 60]],
+      speed: 100,
+      pauseMs: 900,
+      scanDeg: 120,
+      vision: { fovDeg: 100, rangeTiles: 4.5 },
+    },
+    {
+      // 库房站桩：只守库房唯一的门，给「绕后 vs 硬闯」一个选择题。
+      id: 'guard.larder',
+      kind: 'phantom',
+      label: '太监',
+      path: [[11, 10]],
+      speed: 0,
+      pauseMs: 60000,
+      scanDeg: 90,
+      vision: { fovDeg: 120, rangeTiles: 5 },
+    },
+    {
+      id: 'patrol.pantry2',
+      kind: 'phantom',
+      label: '太监',
+      path: [[11, 17], [20, 17], [20, 19], [11, 19]],
+      speed: 100,
+      pauseMs: 1300,
+      scanDeg: 120,
+      vision: { fovDeg: 100, rangeTiles: 4.5 },
+    },
+    {
+      id: 'patrol.pantry3',
+      kind: 'phantom',
+      label: '帮厨',
+      path: [[21, 20], [26, 20], [26, 22], [21, 22]],
+      speed: 100,
+      pauseMs: 1000,
+      scanDeg: 120,
+      vision: { fovDeg: 100, rangeTiles: 4.5 },
+    },
   ],
   hides: [
     { id: 'hide.hay', at: [5, 45], kind: 'hay', peek: true, enterMs: 250, exitMs: 250, scriptedSearch: true },

@@ -1,7 +1,7 @@
 {
   "assets/.DS_Store": {
     "bytes": 6148,
-    "mtimeMs": 1795256798492
+    "mtimeMs": 1795831065363
   },
   "assets/audio/bgm/ch01_battle.mp3": {
     "bytes": 2881559,
@@ -18,6 +18,10 @@
   "assets/audio/bgm/ch01_dream.mp3": {
     "bytes": 640941,
     "mtimeMs": 1792886910801
+  },
+  "assets/audio/bgm/ch01_kitchen.mp3": {
+    "bytes": 2381952,
+    "mtimeMs": 1795927837092
   },
   "assets/audio/bgm/ch01_palace.mp3": {
     "bytes": 1902281,
@@ -722,6 +726,74 @@
   "assets/img/character/ch01/portrait_zhou_shocked.png": {
     "bytes": 705837,
     "mtimeMs": 1795573484064
+  },
+  "assets/img/character/ch01/q/crouch/zhou_crouch_down.png": {
+    "bytes": 41667,
+    "mtimeMs": 1795929354027
+  },
+  "assets/img/character/ch01/q/crouch/zhou_crouch_down_left.png": {
+    "bytes": 50481,
+    "mtimeMs": 1795929354041
+  },
+  "assets/img/character/ch01/q/crouch/zhou_crouch_down_right.png": {
+    "bytes": 43426,
+    "mtimeMs": 1795929354045
+  },
+  "assets/img/character/ch01/q/crouch/zhou_crouch_left.png": {
+    "bytes": 45598,
+    "mtimeMs": 1795929354034
+  },
+  "assets/img/character/ch01/q/crouch/zhou_crouch_right.png": {
+    "bytes": 39944,
+    "mtimeMs": 1795929354038
+  },
+  "assets/img/character/ch01/q/crouch/zhou_crouch_up.png": {
+    "bytes": 34989,
+    "mtimeMs": 1795929354031
+  },
+  "assets/img/character/ch01/q/crouch/zhou_crouch_up_left.png": {
+    "bytes": 35231,
+    "mtimeMs": 1795929354049
+  },
+  "assets/img/character/ch01/q/crouch/zhou_crouch_up_right.png": {
+    "bytes": 40932,
+    "mtimeMs": 1795929354052
+  },
+  "assets/img/character/ch01/q/crouch/zhou_crouch_walk_down.png": {
+    "bytes": 266790,
+    "mtimeMs": 1795929354781
+  },
+  "assets/img/character/ch01/q/crouch/zhou_crouch_walk_down_left.png": {
+    "bytes": 309734,
+    "mtimeMs": 1795929358524
+  },
+  "assets/img/character/ch01/q/crouch/zhou_crouch_walk_down_right.png": {
+    "bytes": 290445,
+    "mtimeMs": 1795929359427
+  },
+  "assets/img/character/ch01/q/crouch/zhou_crouch_walk_left.png": {
+    "bytes": 302851,
+    "mtimeMs": 1795929356735
+  },
+  "assets/img/character/ch01/q/crouch/zhou_crouch_walk_right.png": {
+    "bytes": 289843,
+    "mtimeMs": 1795929357615
+  },
+  "assets/img/character/ch01/q/crouch/zhou_crouch_walk_up.png": {
+    "bytes": 252595,
+    "mtimeMs": 1795929355869
+  },
+  "assets/img/character/ch01/q/crouch/zhou_crouch_walk_up_left.png": {
+    "bytes": 212907,
+    "mtimeMs": 1795929360308
+  },
+  "assets/img/character/ch01/q/crouch/zhou_crouch_walk_up_right.png": {
+    "bytes": 257726,
+    "mtimeMs": 1795929361199
+  },
+  "assets/img/character/ch01/q/zhou_backstab.png": {
+    "bytes": 431301,
+    "mtimeMs": 1795929569564
   },
   "assets/img/character/ch01/q/zhou_q_down.png": {
     "bytes": 68452,

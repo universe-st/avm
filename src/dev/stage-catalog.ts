@@ -118,10 +118,29 @@ export const STAGE_CATALOG: readonly StageDef[] = [
     sceneKey: SCENE_KEYS.ch01Kitchen,
     title: '第一章 · 第二节 御膳房',
     status: 'ready',
-    requires: ['core', 'ui', 'ch01.portraits', 'ch01.char', 'ch01.kitchen', 'ch01.bgm'],
+    requires: [
+      'core',
+      'ui',
+      'ch01.portraits',
+      'ch01.char',
+      'ch01.kitchen',
+      'ch01.stealth',
+      'ch01.bgm',
+    ],
     description:
-      '32×64 单张连续地图：无限射程扇形视野、三层暗幕、3 条巡逻、背后偷袭、躲藏、门开躲屏风、草堆偷袭老肯，被抓进 battle.ch01.kitchen。phase=intro|explore|gate|hide|haystack|done|fail；debug=1 显示巡逻/躲藏/触发区；spot=kitchen|backstab|hay|gate 为验收定位。',
+      '32×64 单张连续地图：无限射程扇形视野、三层暗幕、10 只巡逻/站桩（发现即追、7.5 格内互相召唤）、'
+      + '地图级警觉度（满格被驱逐 → 跟小白说话再进去）、贴墙下蹲潜行、背后偷袭（我方先手）、躲藏、'
+      + '门开躲屏风、草堆偷袭老肯，被抓进 battle.ch01.kitchen（2×追击数的动态编制）。'
+      + 'phase=intro|explore|gate|hide|haystack|expelled|done|fail；debug=1 显示巡逻/躲藏/触发区；'
+      + 'spot=kitchen|backstab|hay|gate 为验收定位。',
     tags: ['ch01', 'map'],
+    options: [
+      { name: 'phase', description: 'intro / explore / gate / hide / haystack / expelled / done / fail', example: 'explore' },
+      { name: 'spot', description: '出生定位：kitchen / backstab / hay / gate', example: 'kitchen' },
+      { name: 'alert', description: '直接设警觉度 0–100（验 HUD/驱逐）', example: '95' },
+      { name: 'chasers', description: '让前 N 只怪直接进入追击（验追击/召唤/编制）', example: '2' },
+      { name: 'debug', description: '1 = 画碰撞格/巡逻路径/触发区', example: '1' },
+    ],
   },
   {
     id: 'scene.ch01.palace',
@@ -188,6 +207,8 @@ export const STAGE_CATALOG: readonly StageDef[] = [
         description: '预览怪物初始朝向：up/upRight/right/downRight/down/downLeft/left/upLeft',
         example: 'left',
       },
+      { name: 'enemies', description: '动态编制总只数（4=场上 4；8=场上 4 + 援军 4）', example: '8' },
+      { name: 'initiative', description: '先手：party（我方先动）/ enemy（敌方先动）', example: 'enemy' },
     ],
   },
   {

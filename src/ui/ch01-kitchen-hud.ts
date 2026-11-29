@@ -17,6 +17,12 @@ export interface KitchenHudModel {
   readonly interactAvailable: Ref<boolean>;
   readonly backstabAvailable: Ref<boolean>;
   readonly sneakOn: Ref<boolean>;
+  /** 现在能不能开始潜行（贴墙时为真）；按钮用来看起来「可点」。 */
+  readonly sneakReady: Ref<boolean>;
+  /** 「贴着墙才能潜行」这类一次性提示。 */
+  readonly sneakHint: Ref<string>;
+  /** 被梦域驱逐：底部只留「跟小白说话」。 */
+  readonly expelled: Ref<boolean>;
   readonly alertText: Ref<string>;
   readonly tutorialVisible: Ref<boolean>;
   readonly cardActive: Ref<boolean>;
@@ -96,7 +102,9 @@ export function buildKitchenHud(model: KitchenHudModel): void {
               ? 'over'
               : model.cardActive.value
                 ? 'card'
-                : 'explore',
+                : model.expelled.value
+                  ? 'expelled'
+                  : 'explore',
         {
           over: () => {
             // 结束卡/失败卡盖在上面时，底部操作条整块收掉，
@@ -117,16 +125,38 @@ export function buildKitchenHud(model: KitchenHudModel): void {
           card: () => {
             Spacer({ grow: 0 });
           },
+          expelled: () => {
+            Column({ width: 'fill', padding: 24, gap: 8, alignItems: 'center' }, () => {
+              Text('被梦域吐出来了', { size: 'sm', tone: 'muted', align: 'center' });
+              Button('跟小白说话', {
+                variant: 'primary',
+                size: 'lg',
+                width: 240,
+                onClick: model.onInteract,
+              });
+            });
+          },
           explore: () => {
             Column({ width: 'fill', padding: 24, gap: 10 }, () => {
+              Text(() => model.sneakHint.value, {
+                size: 'sm',
+                align: 'center',
+                alignSelf: 'center',
+                style: { color: '#ffd166' },
+                visible: () => model.sneakHint.value !== '',
+              });
               Row({ width: 'fill', justifyContent: 'end', alignItems: 'center', gap: 8 }, () => {
                 Image({ texture: CH01_KITCHEN_ASSET_KEYS.ui.footprints, width: 20, height: 20 });
-                Button(() => (model.sneakOn.value ? '潜行·开' : '潜行'), {
-                  variant: 'secondary',
-                  size: 'sm',
-                  width: 116,
-                  onClick: model.onSneak,
-                });
+                Button(
+                  () =>
+                    model.sneakOn.value ? '潜行·开' : model.sneakReady.value ? '潜行' : '潜行 (需贴墙)',
+                  {
+                    variant: 'secondary',
+                    size: 'sm',
+                    width: 148,
+                    onClick: model.onSneak,
+                  },
+                );
                 Image({ texture: CH01_KITCHEN_ASSET_KEYS.ui.dagger, width: 20, height: 20 });
                 Button('偷袭', {
                   variant: 'primary',

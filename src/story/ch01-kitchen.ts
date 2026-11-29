@@ -10,6 +10,7 @@ import type { DialogueLine } from './dialogue';
 
 export type KitchenNodeId =
   | 'intro'
+  | 'expelled'
   | 'gate'
   | 'pair-enter'
   | 'stove'
@@ -31,6 +32,7 @@ export const KITCHEN_OBJECTIVES = {
   hide: '躲起来',
   follow: '跟住他们，别被看见',
   haystack: '赶在老肯之前躲进干草堆',
+  expelled: '被梦域吐出来了 —— 跟小白说话',
   done: '第二节 · 白盒到此',
 } as const;
 
@@ -103,6 +105,35 @@ export const KITCHEN_NODES: Readonly<Record<KitchenNodeId, KitchenNode>> = {
       },
     ],
     objective: KITCHEN_OBJECTIVES.explore,
+  },
+  /**
+   * 警觉度满格被驱逐（2026-11-29）：不进战斗、不出失败卡，只能找小白再进去。
+   *
+   * 语气照原著那对活宝：小白说数据、周全骂人、最后还是要她送回去。
+   */
+  expelled: {
+    id: 'expelled',
+    lines: [
+      { text: '眼前的白光散了。灶房、锅气、连那口咕嘟响的汤，全都没了。' },
+      {
+        role: 'xiaobai',
+        speaker: '小白',
+        text: '你被梦域吐出来了。检测结果：意识外溢 12.7%，不算严重。',
+      },
+      { speaker: '周全', text: '……他们就多看了我几眼。', portraitEmotion: 'awkward' },
+      {
+        role: 'xiaobai',
+        speaker: '小白',
+        text: '准确地说，是盯着你看了四秒二。梦域的容忍阈值，比碳基生物的社交阈值低得多。',
+      },
+      { speaker: '周全', text: '行，服了。送我回去。', portraitEmotion: 'frown' },
+      {
+        role: 'xiaobai',
+        speaker: '小白',
+        text: '提醒：这次慢一点。贴着墙的时候，可以蹲下走——被看到的速度会慢一半。',
+      },
+      { text: '白光重新包住你。' },
+    ],
   },
   gate: {
     id: 'gate',

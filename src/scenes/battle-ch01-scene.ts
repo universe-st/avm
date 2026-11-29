@@ -65,7 +65,8 @@ import {
   type BattlePoint,
 } from '../battle/layout';
 import { CH01_FIRST_BATTLE_ID } from '../battle/data/ch01-first';
-import { resolveBattleSetup } from '../battle/data/ch01-kitchen';
+import { CH01_KITCHEN_BATTLE_ID, resolveBattleSetup } from '../battle/data/ch01-kitchen';
+import { buildKitchenEncounter, type KitchenEncounterInput } from '../battle/data/kitchen-encounter';
 import { MINER_QUAKE_SKILL, getSkill, resolveSkill } from '../battle/data/skills';
 import { loadKnownEnemies, markEnemyKnown } from '../battle/codex';
 import { BattleActor, type BattleActorArt, type BattleStrikeStrip } from '../actors/battle-actor';
@@ -151,6 +152,13 @@ interface BattleLaunchData {
   readonly returnTo?: 'dorm' | 'kitchen';
   readonly clearedEnemyId?: string;
   readonly resumeAt?: 'explore' | 'gate';
+  /**
+   * 动态遭遇参数（只有御膳房会用）：追击数 → 场上 2×N（上限 4）+ 援军，以及先手。
+   * 静态舞台预览不传，走 `resolveBattleSetup`。
+   */
+  readonly encounter?: KitchenEncounterInput;
+  /** 战斗结束后回御膳房的落点（遇敌点，不是出生点）。 */
+  readonly point?: { readonly x: number; readonly y: number; readonly heading?: number };
 }
 
 function isBattleLaunchData(value: unknown): value is BattleLaunchData {
@@ -216,6 +224,7 @@ export class BattleCh01Scene extends UIScene {
   private launchReturnTo: 'dorm' | 'kitchen' = 'dorm';
   private launchClearedEnemyId: string | null = null;
   private launchResumeAt: 'explore' | 'gate' = 'explore';
+  private launchPoint: { readonly x: number; readonly y: number; readonly heading?: number } | null = null;
 
   private readonly lifecycle = new SceneLifecycle();
   private runId = 0;
@@ -351,7 +360,27 @@ export class BattleCh01Scene extends UIScene {
     }
 
     const encounterId = launch?.encounterId ?? context?.stageId;
-    this.setup = resolveBattleSetup(encounterId);
+    // 舞台预览旋钮：`enemies=4|8` + `initiative=party|enemy`，直接造一场动态遭遇。
+    const previewEnemies = context ? Number(stageParam(context, 'enemies')) : Number.NaN;
+    const previewInitiative = context ? stageParam(context, 'initiative') : undefined;
+    if (
+      context &&
+      encounterId === CH01_KITCHEN_BATTLE_ID &&
+      Number.isFinite(previewEnemies) &&
+      previewEnemies > 0
+    ) {
+      this.setup = buildKitchenEncounter({
+        chasers: Math.max(1, Math.ceil(previewEnemies / 2)),
+        ...(previewInitiative === 'party' || previewInitiative === 'enemy'
+          ? { initiative: previewInitiative }
+          : {}),
+      });
+    } else {
+      this.setup =
+        launch?.encounter && encounterId === CH01_KITCHEN_BATTLE_ID
+          ? buildKitchenEncounter(launch.encounter)
+          : resolveBattleSetup(encounterId);
+    }
 
     this.previewFacing = null;
     if (context) {
@@ -368,6 +397,7 @@ export class BattleCh01Scene extends UIScene {
     this.launchReturnTo = launch?.returnTo ?? (this.isKitchen ? 'kitchen' : 'dorm');
     this.launchClearedEnemyId = launch?.clearedEnemyId ?? null;
     this.launchResumeAt = launch?.resumeAt ?? 'explore';
+    this.launchPoint = launch?.point ?? null;
 
     if (this.preview && this.phaseParam !== 'opening') {
       this.state = buildPreviewState(this.setup, this.phaseParam, this.seed);
@@ -810,16 +840,69 @@ export class BattleCh01Scene extends UIScene {
     this.createOrderChips();
 
     // 敌人点击区保持不可见；场上不画名字/HP/意图/目标圈。
-    for (const enemy of this.state.enemies) {
-      const point = this.layout.slots[enemy.slot];
-      const zone = this.add
-        .zone(point.x, point.y - 80, 150, 190)
-        .setOrigin(0.5)
-        .setDepth(LAYERS.input + 2)
-        .setInteractive({ useHandCursor: true });
-      zone.on('pointerdown', () => this.onEnemyPointer(enemy.id));
-      this.enemyTargetZones.set(enemy.id, zone);
+    for (const enemy of this.state.enemies) this.ensureTargetZone(enemy);
+  }
+
+  /** 敌人点击区（援军入场时也要补一个，否则新怪点不到）。 */
+  private ensureTargetZone(unit: BattleUnit): void {
+    if (this.enemyTargetZones.has(unit.id)) return;
+    const point = this.layout.slots[unit.slot];
+    const zone = this.add
+      .zone(point.x, point.y - 80, 150, 190)
+      .setOrigin(0.5)
+      .setDepth(LAYERS.input + 2)
+      .setInteractive({ useHandCursor: true });
+    zone.on('pointerdown', () => this.onEnemyPointer(unit.id));
+    this.enemyTargetZones.set(unit.id, zone);
+  }
+
+  /** 图鉴按「类型」记：`cook-phantom#2` → `cook-phantom`。 */
+  private codexKeyOf(id: string): string {
+    return this.unitById(id)?.codexId ?? id;
+  }
+
+  /**
+   * 援军入场：场边走进来 + 落地闪一下。
+   *
+   * 新怪在 state 里已经占好点位（`promoteReserve` 算的），这里只负责表现：
+   * 先把它摆到舞台外，再补间到点位。`reduced` 直接落位。
+   */
+  private animateReinforce(
+    event: Extract<BattleEvent, { kind: 'reinforce' }>,
+    next: () => void,
+  ): void {
+    const unit = this.unitById(event.actorId);
+    if (!unit) {
+      next();
+      return;
     }
+    let actor = this.enemyActors.get(unit.id);
+    if (!actor) {
+      const point = this.layout.slots[unit.slot];
+      this.enemyIndex.set(unit.id, this.enemyIndex.size + 1);
+      actor = new BattleActor(this, this.enemyArt(unit), point, {
+        reduced: this.reduced,
+        maxFeetY: this.layout.fieldBottom,
+      });
+      actor.setFacing(unit.facing ?? 'left');
+      this.enemyActors.set(unit.id, actor);
+      this.ensureTargetZone(unit);
+      const plan = getViewportPlan();
+      const offStageX = point.x < plan.designWidth / 2 ? -170 : plan.designWidth + 170;
+      actor.setPosition(offStageX, point.y);
+    }
+    const point = this.layout.slots[unit.slot];
+    this.playSfx(BATTLE_ASSET_KEYS.sfx.blink, 0.34, 1.15);
+    if (this.reduced) {
+      actor.setPosition(point.x, point.y);
+      actor.flash(0xffffff, 90);
+      next();
+      return;
+    }
+    this.moveActorFeet(actor, point, 460, 'Quad.easeOut', () => {
+      actor?.flash(0xffffff, 90);
+      next();
+    });
   }
 
   // ------------------------------------------------------------------ 行动表 chip
@@ -1799,12 +1882,18 @@ export class BattleCh01Scene extends UIScene {
     if (this.skillModal?.open === true || this.codexModal?.open === true) return;
     if (this.menuModal?.open === true) return;
     audioDirector.playClick();
-    const entries = this.setup.enemies.map((setupEnemy) => {
-      const unit = this.state.enemies.find((enemy) => enemy.id === setupEnemy.id);
+    const allSetupEnemies = [...this.setup.enemies, ...(this.setup.reserve ?? [])];
+    const uniqueByCodex = new Map<string, (typeof allSetupEnemies)[number]>();
+    for (const setupEnemy of allSetupEnemies) {
+      const key = setupEnemy.codexId ?? setupEnemy.id;
+      if (!uniqueByCodex.has(key)) uniqueByCodex.set(key, setupEnemy);
+    }
+    const entries = [...uniqueByCodex.entries()].map(([codexId, setupEnemy]) => {
+      const unit = this.state.enemies.find((enemy) => (enemy.codexId ?? enemy.id) === codexId);
       return {
-        id: setupEnemy.id,
+        id: codexId,
         name: setupEnemy.name,
-        known: this.knownEnemies.has(setupEnemy.id),
+        known: this.knownEnemies.has(codexId),
         hp: Math.max(0, unit?.hp ?? 0),
         maxHp: setupEnemy.hp,
         atk: setupEnemy.atk,
@@ -1955,6 +2044,8 @@ export class BattleCh01Scene extends UIScene {
         return (next) => this.animateDodge(event, next);
       case 'protocol':
         return (next) => this.animateProtocol(next);
+      case 'reinforce':
+        return (next) => this.animateReinforce(event, next);
       case 'victory':
         return (next) => this.animateVictory(next);
       case 'defeat':
@@ -2085,7 +2176,7 @@ export class BattleCh01Scene extends UIScene {
           // 命中即解锁图鉴；预览只更新内存，不写盘。
           // markEnemyKnown 会从 storage 重新读；预览没有写盘，必须和当前内存集合求并，
           // 否则同一场预览里攻击第二只怪会把第一只的解锁状态冲掉。
-          const known = markEnemyKnown(event.targetId, { preview: this.preview });
+          const known = markEnemyKnown(this.codexKeyOf(event.targetId), { preview: this.preview });
           this.knownEnemies = new Set([...this.knownEnemies, ...known]);
           bladeTrail(
             this,
@@ -2616,7 +2707,9 @@ export class BattleCh01Scene extends UIScene {
       const preview = previewPlayerAttack(this.state, this.setup, skillId, target.id);
       if (!preview) return `目标：${selected.name}；点「确认攻击」，点「取消」返回。`;
       // 未知怪只给机制提示；已知怪（图鉴已解锁）才显示预计伤害。
-      const expected = this.knownEnemies.has(target.id) ? ` 预计 ${preview.amount}。` : '';
+      const expected = this.knownEnemies.has(this.codexKeyOf(target.id))
+        ? ` 预计 ${preview.amount}。`
+        : '';
       if (preview.backstab) {
         return `目标：${selected.name} · 背袭穿半防、留在原地；点「确认攻击」，点「取消」返回。${expected}`;
       }
@@ -3017,6 +3110,7 @@ export class BattleCh01Scene extends UIScene {
               retry: this.launchResumeAt,
               cleared: this.launchClearedEnemyId ?? undefined,
               preview: this.preview,
+              ...(this.launchPoint ? { point: this.launchPoint } : {}),
             });
             return;
           }
@@ -3077,6 +3171,7 @@ export class BattleCh01Scene extends UIScene {
             void enterModule(this, 'ch01Kitchen', {
               retry: this.launchResumeAt,
               preview: this.preview,
+              ...(this.launchPoint ? { point: this.launchPoint } : {}),
             });
             return;
           }
@@ -3168,6 +3263,12 @@ export class BattleCh01Scene extends UIScene {
       encounterId: state.encounterId,
       phase: state.phase,
       activeId: state.activeId,
+      /** 先手回合（偷袭/被偷袭）与援军队列，验收多怪编制用。 */
+      initiative: this.setup.initiative ?? null,
+      surprise: state.surprise,
+      surpriseActed: state.surpriseActed,
+      reserve: state.reserve.map((unit) => unit.id),
+      reserveSpawned: state.reserveSpawned,
       seq: state.seq,
       enemyActions: state.enemyActions,
       party,

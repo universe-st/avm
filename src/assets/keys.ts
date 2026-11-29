@@ -13,6 +13,7 @@
  * - UI 资源继续用 `img.ui.*`
  */
 import type { EnemyArtId, Facing8 } from '../battle/types';
+import type { Facing } from '../map/types';
 /**
  * 全局逐字提示音（core bundle）。
  *
@@ -257,6 +258,8 @@ export const CH01_ASSET_KEYS = {
     crisisBgm: 'audio.bgm.ch01_crisis',
     /** 金殿过场专用：《小皇帝的早朝》（诙谐宫廷古风），裂皮翻脸那一下硬切回《清除协议》。 */
     palaceBgm: 'audio.bgm.ch01_palace',
+    /** 御膳房潜入专用：《梁上君子》（古风中慢板，2026-11-29 生成）。 */
+    kitchenBgm: 'audio.bgm.ch01_kitchen',
     punch: 'audio.sfx.ch01_punch',
     metal: 'audio.sfx.ch01_metal',
     phone: 'audio.sfx.ch01_phone',
@@ -604,6 +607,60 @@ export type KitchenCastId = keyof typeof KITCHEN_CAST;
  */
 export const CH01_KITCHEN_FRAME = { width: 192, height: 400 } as const;
 export const CH01_KITCHEN_WALK_FRAME_COUNT = 20;
+
+/* ------------------------------------------------------------------ *
+ * 潜行（下蹲）与偷袭动作 —— bundle `ch01.stealth`
+ * ------------------------------------------------------------------ */
+
+/**
+ * 下蹲潜行的八向静态图与潜行步 sheet。
+ *
+ * 画布与站立 Q 版完全同一套（160×400、脚底 394、中心 80），所以 `PlayerActor`
+ * 用的还是同一个 `spriteScale`（0.6138）——下蹲自然就比站着矮，不用单独缩放表。
+ * 潜行步是 **8 帧 × 160 = 1280 宽**（慢走不需要 20 帧，也省包体）。
+ */
+export const CH01_Q_CROUCH_STATIC: Readonly<Record<Facing, string>> = {
+  down: 'img.char.ch01.q.crouch.down',
+  up: 'img.char.ch01.q.crouch.up',
+  left: 'img.char.ch01.q.crouch.left',
+  right: 'img.char.ch01.q.crouch.right',
+  downLeft: 'img.char.ch01.q.crouch.down_left',
+  downRight: 'img.char.ch01.q.crouch.down_right',
+  upLeft: 'img.char.ch01.q.crouch.up_left',
+  upRight: 'img.char.ch01.q.crouch.up_right',
+};
+
+export const CH01_Q_CROUCH_WALK_SHEETS: Readonly<Record<Facing, string>> = {
+  down: 'img.char.ch01.q.crouch_walk.down',
+  up: 'img.char.ch01.q.crouch_walk.up',
+  left: 'img.char.ch01.q.crouch_walk.left',
+  right: 'img.char.ch01.q.crouch_walk.right',
+  downLeft: 'img.char.ch01.q.crouch_walk.down_left',
+  downRight: 'img.char.ch01.q.crouch_walk.down_right',
+  upLeft: 'img.char.ch01.q.crouch_walk.up_left',
+  upRight: 'img.char.ch01.q.crouch_walk.up_right',
+};
+
+export const CH01_Q_CROUCH_FRAME_COUNT = 8;
+
+/**
+ * 偷袭突刺动作（Q 版、朝右、8 帧横排 320×400 = 2560 宽）。
+ *
+ * 命中帧 3（0 起）：场景在这一帧放白光弧 + 光点崩解，然后进战斗。
+ * 朝左时由场景 `setFlipX(true)` 镜像。
+ */
+export const CH01_Q_BACKSTAB = {
+  key: 'img.char.ch01.q.backstab',
+  frameCount: 8,
+  /**
+   * 帧宽 480：突刺帧连手臂 + 光刃伸到约 460px，320 宽格子里装得下的人物只有站立高度的 68%，
+   * 演出时看着像「缩小刺过去」。480 × 8 = 3840 < 4096（手机纹理上限），人物可保持站立同高。
+   */
+  frameWidth: 480,
+  frameHeight: 400,
+  frameMs: 55,
+  hitFrame: 3,
+} as const;
 
 /**
  * 战斗系统 v2 的资源 key（六站位跑条制）。

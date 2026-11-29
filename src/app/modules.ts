@@ -82,7 +82,15 @@ export const MODULES: Record<ModuleId, GameModule> = {
     id: 'ch01Kitchen',
     kind: 'scene',
     sceneKey: SCENE_KEYS.ch01Kitchen,
-    requires: ['core', 'ui', 'ch01.portraits', 'ch01.char', 'ch01.kitchen', 'ch01.bgm'],
+    requires: [
+      'core',
+      'ui',
+      'ch01.portraits',
+      'ch01.char',
+      'ch01.kitchen',
+      'ch01.stealth',
+      'ch01.bgm',
+    ],
     gate: { title: '正在进入御膳房' },
   },
   ch01Palace: {

@@ -41,3 +41,48 @@ export function canBackstab(input: AmbushInput): boolean {
   if (distance > BACKSTAB_RANGE_TILES * input.tileSize) return false;
   return gradeAmbush(input) === 'back';
 }
+
+/* ------------------------------------------------------------------ *
+ * 谁先出手：玩家偷袭 vs 被怪偷袭
+ * ------------------------------------------------------------------ */
+
+/**
+ * 敌人是否在玩家的视野锥之外（＝玩家「没看见它」）。
+ *
+ * 用于决定被怪贴上时战斗的先手：**从视野外贴上来的那只算偷袭你**，敌方先动；
+ * 你正眼看它冲过来的，就是正常跑条。
+ *
+ * 这里只管角度；视线遮挡由调用方传 `blocked`（场景里有 `hasLineOfSight`）。
+ */
+export interface PlayerViewInput {
+  readonly player: MapPoint;
+  readonly playerHeadingRad: number;
+  readonly enemy: MapPoint;
+  /** 玩家视野锥总角度（度）；御膳房是 120。 */
+  readonly fovDeg: number;
+  /** 视线是否被墙挡住；挡住也算「没看见」。 */
+  readonly blocked?: boolean;
+}
+
+export function isOutsidePlayerView(input: PlayerViewInput): boolean {
+  if (input.blocked === true) return true;
+  const dx = input.enemy.x - input.player.x;
+  const dy = input.enemy.y - input.player.y;
+  if (Math.hypot(dx, dy) <= 0.0001) return false;
+  const toEnemy = angleOf(dx, dy);
+  const half = (Math.max(0, Math.min(360, input.fovDeg)) * Math.PI) / 360;
+  return Math.abs(normalizeAngle(toEnemy - normalizeAngle(input.playerHeadingRad))) > half;
+}
+
+/** 战斗先手：玩家偷袭 = 我方先动；被怪偷袭 = 敌方先动；其他 = 正常跑条。 */
+export type BattleInitiative = 'party' | 'enemy';
+
+/**
+ * 被怪贴上的那一瞬间，谁先动。
+ *
+ * 只有「没看见它」才给它先手——否则被追击时每次被抓都变成敌方连动，
+ * 逃跑这件事就彻底没意义了。
+ */
+export function contactInitiative(input: PlayerViewInput): BattleInitiative | null {
+  return isOutsidePlayerView(input) ? 'enemy' : null;
+}

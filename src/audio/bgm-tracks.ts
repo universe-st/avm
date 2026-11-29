@@ -64,6 +64,19 @@ export const BGM_TRACKS = {
     fadeOutMs: 500,
   },
   /**
+   * 御膳房潜入段《梁上君子》（2026-11-29 生成，古风中慢板、琵琶/古筝 + 轻鼓点）。
+   *
+   * 绑定在 `ch01-kitchen`：这一段是「猫着腰摸进去」的沙盒，需要一条能长时间循环、
+   * 不抢对白/音效的潜入 bed。资源放在 `ch01.stealth`（只有御膳房加载，
+   * 不为了这一首让寝室/金殿多下 2.3 MB）。
+   */
+  ch01Kitchen: {
+    key: CH01_ASSET_KEYS.audio.kitchenBgm,
+    label: '御膳房潜入《梁上君子》',
+    fadeInMs: 900,
+    fadeOutMs: 700,
+  },
+  /**
    * 第一章战斗曲《刺王杀驾》。
    *
    * 金殿剧情战与御膳房遭遇战共用：节奏轻快激动的中国古风战斗曲。
@@ -125,7 +138,7 @@ export const SCENE_BGM: Readonly<Record<ContentSceneKey, SceneBinding>> = {
   // 寝室默认放校园日常；开头「睡觉戏」由场景显式传 `SCENE_SILENT` 作入口 cue（只有呼噜声）。
   [SCENE_KEYS.ch01Dorm]: sceneTrack('ch01Dorm'),
   // 御膳房是潜入戏：复用《危机来临》的冷脉冲/心跳底子，进战斗切《刺王杀驾》并从 0 起播。
-  [SCENE_KEYS.ch01Kitchen]: sceneTrack('ch01Crisis'),
+  [SCENE_KEYS.ch01Kitchen]: sceneTrack('ch01Kitchen'),
   // 金殿过场前半段是荒诞早朝，配诙谐宫廷古风；太监裂皮翻脸那一刻由剧本 cue 硬切
   // 到《清除协议》，随后进战斗切《刺王杀驾》并从 0 起播。
   [SCENE_KEYS.ch01Palace]: sceneTrack('ch01Palace'),

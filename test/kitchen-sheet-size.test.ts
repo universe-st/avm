@@ -1,7 +1,13 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { CH01_KITCHEN_FRAME, CH01_KITCHEN_WALK_FRAME_COUNT } from '../src/assets/keys';
+import {
+  CH01_KITCHEN_FRAME,
+  CH01_KITCHEN_WALK_FRAME_COUNT,
+  CH01_Q_BACKSTAB,
+  CH01_Q_CROUCH_FRAME_COUNT,
+  CH01_Q_FRAME,
+} from '../src/assets/keys';
 
 /**
  * 行走 sheet 的整张宽度必须小于 GPU 的 MAX_TEXTURE_SIZE。
@@ -68,5 +74,20 @@ describe('御膳房行走 sheet 尺寸', () => {
     expect(file).toBeTruthy();
     const size = webpSize(readFileSync(join(dir, file as string)));
     expect(size?.width).toBe(CH01_KITCHEN_FRAME.width * CH01_KITCHEN_WALK_FRAME_COUNT);
+  });
+});
+
+describe('潜行/偷袭 sheet 尺寸（2026-11-29）', () => {
+  it('下蹲潜行步 8 帧 × 160 宽 = 1280 < 4096', () => {
+    const width = CH01_Q_CROUCH_FRAME_COUNT * CH01_Q_FRAME.width;
+    expect(width).toBeLessThan(MAX_TEXTURE_SIZE);
+    expect(CH01_Q_CROUCH_FRAME_COUNT).toBe(8);
+  });
+
+  it('偷袭突刺 8 帧 × 320 宽 = 2560 < 4096', () => {
+    const width = CH01_Q_BACKSTAB.frameCount * CH01_Q_BACKSTAB.frameWidth;
+    expect(width).toBeLessThan(MAX_TEXTURE_SIZE);
+    // 帧高与站立 Q 版画布一致，换图不用改 origin/缩放。
+    expect(CH01_Q_BACKSTAB.frameHeight).toBe(CH01_Q_FRAME.height);
   });
 });
