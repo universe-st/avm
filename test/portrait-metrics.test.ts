@@ -21,8 +21,8 @@ const RATIO_TOLERANCE = 0.01;
 
 const plan = (designHeight: number) => ({ designWidth: DESIGN_WIDTH, designHeight });
 
-/** 生产里会出现的五档设计高度：最小 1100 / 大屏 1280 / 两代 iPhone / 最大 1700。 */
-const DESIGN_HEIGHTS = [1100, 1280, 1558, 1561, 1700];
+/** 生产里会出现的设计高度：内容下限（≈1309）/ 两代 iPhone / 最大 1700。 */
+const DESIGN_HEIGHTS = [1309, 1558, 1561, 1700];
 
 describe('portrait metrics', () => {
   it('把显示宽度精确减半（±1 设计 px 的取整误差）', () => {
@@ -57,9 +57,9 @@ describe('portrait metrics', () => {
   });
 
   it('宽度不再占半屏以上（不超过设计宽的 42%）', () => {
-    // 1100–1561 是实际会出现的视口；1700 是 planViewport 的钳制上限，
+    // 1309–1561 是实际会出现的视口；1700 是 planViewport 的钳制上限，
     // 那档宽度 313/720 = 43.5%，仍远小于改版前的 574/720 = 79.7%。
-    for (const designHeight of [1100, 1280, 1558, 1561]) {
+    for (const designHeight of [1309, 1558, 1561]) {
       const { width } = portraitMetrics(plan(designHeight), 'right');
       expect(width, `designHeight=${designHeight}`).toBeLessThanOrEqual(DESIGN_WIDTH * 0.42);
     }
@@ -116,11 +116,12 @@ describe('portrait metrics', () => {
 
     const expected = new Map([
       ['390×844', { designHeight: 1558, width: 287, height: 359 }],
-      ['360×640', { designHeight: 1280, width: 236, height: 295 }],
+      // 16:9 竖屏的理想高度只有 1280，装不下 1274 的寝室底边 + 舞台框余量，
+      // 被内容下限抬到 1309（左右各留约 4px，肉眼不可见）。
+      ['360×640', { designHeight: 1309, width: 241, height: 301 }],
       ['430×932', { designHeight: 1561, width: 287, height: 359 }],
-      // 202 × 1.25 = 252.5，按契约 height = round(width × 900 / 720) 取 253；
-      // 参考表里的 252 是 Python 的 round-half-even，比例误差同样 < 0.01。
-      ['1200×648', { designHeight: 1100, width: 202, height: 253 }],
+      // 241 × 900/720 = 301.25 → 301（按契约 height = round(width × 900 / 720)）。
+      ['1200×648', { designHeight: 1309, width: 241, height: 301 }],
     ]);
 
     for (const { label, cssWidth, cssHeight } of viewports) {
