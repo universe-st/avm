@@ -28,7 +28,6 @@ import {
   openKitchenExitConfirm,
   openKitchenFailCard,
 } from '../ui/kitchen-modals';
-import { openKitchenMapModal } from '../ui/kitchen-map-modal';
 import { LAYERS, SCREEN_LAYERS } from '../render/layers';
 import { SCENE_KEYS } from '../app/scene-keys';
 import { applyCamera, getViewportPlan } from '../app/viewport';
@@ -324,8 +323,11 @@ export class Ch01KitchenScene extends UIScene {
   private dialogueOnDone: (() => void) | null = null;
   private readonly history = new DialogueHistory();
   private historyModal: ModalHandle | null = null;
-  /** 区域地图面板（打开时暂停世界，和菜单同等待遇）。 */
-  private mapModal: ModalHandle | null = null;
+  /** 区域地图：原生屏幕层（打开时暂停世界，和菜单同等待遇）。 */
+  private mapOpen = false;
+  private mapOverlay: Phaser.GameObjects.Container | null = null;
+  /** 打开地图的这一下 pointerdown 不能立刻把它关掉。 */
+  private mapIgnorePointerUntil = 0;
   private static readonly MAP_PREVIEW_KEY = 'kitchen-map-preview';
   private failCard: ModalHandle | null = null;
   private endCard: ModalHandle | null = null;
@@ -530,7 +532,7 @@ export class Ch01KitchenScene extends UIScene {
     this.drawAlertMeter(time);
     this.drawChaseHints();
     // 菜单打开 = 游戏暂停：对话逐字/巡逻/视锥全部停住，关闭后从原状态继续。
-    if (this.menuModal?.open === true || this.mapModal?.open === true) {
+    if (this.menuModal?.open === true || this.mapOpen) {
       this.player?.sync();
       this.updateXiaobai();
       return;
@@ -610,7 +612,8 @@ export class Ch01KitchenScene extends UIScene {
       },
       onMap: () => {
         audioDirector.playClick();
-        this.openMap();
+        if (this.mapOpen) this.closeMap();
+        else this.openMap();
       },
       onSkipDialogue: () => {
         audioDirector.playClick();
@@ -641,7 +644,7 @@ export class Ch01KitchenScene extends UIScene {
   }
 
   protected override onBack(): boolean {
-    if (this.mapModal?.open === true) {
+    if (this.mapOpen) {
       this.closeMap();
       return true;
     }
@@ -1008,6 +1011,7 @@ export class Ch01KitchenScene extends UIScene {
     const player = this.player;
     return {
       exploredCount: this.explored.size,
+      mapOpen: this.mapOpen,
       phase: this.phase,
       exposure: this.exposure.value,
       exposureStage: this.exposureStageValue.value,
@@ -2451,7 +2455,7 @@ export class Ch01KitchenScene extends UIScene {
 
   private onAdvanceKey(event: KeyboardEvent): void {
     event.preventDefault();
-    if (this.menuModal?.open === true || this.mapModal?.open === true) return;
+    if (this.menuModal?.open === true || this.mapOpen) return;
     if (this.cardVisible) {
       this.finishCard();
       return;
@@ -2480,7 +2484,7 @@ export class Ch01KitchenScene extends UIScene {
   }
 
   private toggleSneak(): void {
-    if (this.menuModal?.open === true || this.mapModal?.open === true) return;
+    if (this.menuModal?.open === true || this.mapOpen) return;
     if (this.ended || this.dialogue || this.cardVisible || this.phase === 'expelled') return;
     if (this.sneak) {
       this.setSneak(false);
@@ -2513,7 +2517,7 @@ export class Ch01KitchenScene extends UIScene {
   }
 
   private interact(): void {
-    if (this.menuModal?.open === true || this.mapModal?.open === true) return;
+    if (this.menuModal?.open === true || this.mapOpen) return;
     if (this.ended || this.dialogue || this.cardVisible) return;
     // 被驱逐出梦域：唯一能做的事就是跟小白说话，然后重新进去。
     if (this.phase === 'expelled') {
@@ -2968,7 +2972,7 @@ export class Ch01KitchenScene extends UIScene {
       cutscene: false,
       card: this.cardVisible,
       ended: this.ended || this.phase === 'done' || this.phase === 'failed',
-      modalOpen: this.menuModal?.open === true || this.mapModal?.open === true,
+      modalOpen: this.menuModal?.open === true || this.mapOpen,
     });
   }
 
@@ -2979,32 +2983,92 @@ export class Ch01KitchenScene extends UIScene {
   /**
    * 打开「御膳房 · 地图」：只画已探索过的地形，没去过的整格黑掉。
    *
-   * 不画敌人/视锥/巡逻——设计稿明确不做雷达；这张图只回答「我去过哪儿」。
+   * 2026-11-29 二改：**不再用 Compose 模态**——真机上那张模态面板会只剩一个空框
+   * （运行时 canvas 纹理 + Compose Image 在 WebView 里没渲染出来，连标题/关闭按钮一起丢），
+   * 用户点不掉。现在改成**原生屏幕层**：夜色遮罩 + 地图图 + 标题 + 「点任意处关闭」，
+   * 任何 pointerdown 都关，返回键也关——保证关得掉。
+   *
+   * 不画敌人/视锥/巡逻（不做雷达）；对话/演出/转场期间不允许打开。
    */
   private openMap(): void {
-    if (this.mapModal?.open === true) return;
+    if (this.mapOpen) return;
     if (this.menuModal?.open === true) return;
     if (this.ended || this.dialogue || this.cardVisible || this.warping || this.strikePlaying) return;
     if (this.phase === 'done' || this.phase === 'failed') return;
     const texture = this.buildMapPreview();
-    if (!texture) return;
-    this.mapModal = openKitchenMapModal(this.mvvm, {
-      texture,
-      width: this.room.size[0] * 12,
-      height: this.room.size[1] * 12,
-      title: `${this.room.title} · 地图`,
-      onClose: () => this.closeMap(),
+    if (!texture) {
+      this.flashSneakHint('地图绘制失败');
+      return;
+    }
+    this.mapOpen = true;
+    this.actionHidden.value = true;
+    this.mapIgnorePointerUntil = this.time.now + 160;
+    this.joystick?.setEnabled(false);
+    this.input.on('pointerdown', this.onMapPointerDown, this);
+
+    const plan = getViewportPlan();
+    const width = plan.designWidth;
+    const height = plan.designHeight;
+    const container = this.add
+      .container(0, 0)
+      .setScrollFactor(0)
+      .setDepth(SCREEN_LAYERS.stamp + 2);
+    const scrim = this.add.rectangle(width / 2, height / 2, width, height, 0x05060a, 0.88);
+    const mapHeight = this.room.size[1] * 12;
+    const mapY = height / 2 + 18;
+    const image = this.add.image(width / 2, mapY, texture);
+    const title = makeSceneText(this, width / 2, mapY - mapHeight / 2 - 30, `${this.room.title} · 地图`, {
+      size: 26,
+      color: 0xf2efe6,
+      depth: 0,
+      originX: 0.5,
+      originY: 0.5,
+      bold: true,
+      stroke: 4,
     });
+    const hint = makeSceneText(this, width / 2, mapY + mapHeight / 2 + 26, '深色 = 还没去过', {
+      size: 16,
+      color: 0x9aa3b2,
+      depth: 0,
+      originX: 0.5,
+      originY: 0.5,
+      stroke: 3,
+    });
+    const close = makeSceneText(this, width / 2, mapY + mapHeight / 2 + 62, '点任意处关闭', {
+      size: 18,
+      color: 0xffd166,
+      depth: 0,
+      originX: 0.5,
+      originY: 0.5,
+      stroke: 3,
+    });
+    for (const child of [scrim, image, title, hint, close]) child.setScrollFactor(0);
+    container.add([scrim, image, title, hint, close]);
+    this.mapOverlay = container;
+  }
+
+  private onMapPointerDown(): void {
+    if (!this.mapOpen) return;
+    if (this.time.now < this.mapIgnorePointerUntil) return;
+    this.closeMap();
   }
 
   private closeMap(): void {
-    if (this.mapModal) {
-      this.mapModal.close();
-      this.mapModal = null;
-    }
+    if (!this.mapOpen) return;
+    this.mapOpen = false;
+    this.actionHidden.value = false;
+    this.joystick?.setEnabled(true);
+    this.input.off('pointerdown', this.onMapPointerDown, this);
+    this.destroyMapOverlay();
     if (this.textures.exists(Ch01KitchenScene.MAP_PREVIEW_KEY)) {
       this.textures.remove(Ch01KitchenScene.MAP_PREVIEW_KEY);
     }
+  }
+
+  private destroyMapOverlay(): void {
+    this.mapOverlay?.destroy(true);
+    this.mapOverlay = null;
+    this.input.off('pointerdown', this.onMapPointerDown, this);
   }
 
   /**
@@ -3100,7 +3164,8 @@ export class Ch01KitchenScene extends UIScene {
   }
 
   private openMenu(): void {
-    if (this.menuModal?.open === true || this.mapModal?.open === true) return;
+    if (this.mapOpen) this.closeMap();
+    if (this.menuModal?.open === true) return;
     this.cancelAutoAdvance();
     this.menuModal = openGameMenu(this.mvvm, {
       availability: this.saveAvailability(),
@@ -3225,8 +3290,7 @@ export class Ch01KitchenScene extends UIScene {
     this.historyModal = null;
     this.menuModal?.close('scene');
     this.menuModal = null;
-    this.mapModal?.close('scene');
-    this.mapModal = null;
+    this.destroyMapOverlay();
     if (this.textures.exists(Ch01KitchenScene.MAP_PREVIEW_KEY)) {
       this.textures.remove(Ch01KitchenScene.MAP_PREVIEW_KEY);
     }

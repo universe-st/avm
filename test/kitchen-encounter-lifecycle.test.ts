@@ -150,12 +150,34 @@ describe('探索记忆与地图入口（2026-11-29）', () => {
     const hud = readFileSync(resolve(process.cwd(), 'src/ui/ch01-kitchen-hud.ts'), 'utf8');
     expect(hud).toMatch(/readonly onMap: \(\) => void/);
     expect(hud).toMatch(/onMap: model\.onMap/);
-    expect(SOURCE).toMatch(/onMap: \(\) => \{\s*audioDirector\.playClick\(\);\s*this\.openMap\(\);/);
+    expect(SOURCE).toMatch(/onMap: \(\) => \{[\s\S]{0,120}?this\.openMap\(\);/);
+    // 地图按钮是开关：开着再点就关（真机曾出现「关不掉」，这里锁住第二条关闭路径）。
+    expect(SOURCE).toMatch(/if \(this\.mapOpen\) this\.closeMap\(\);/);
   });
 
   it('地图预览只画已探索格：未探索的整格涂黑', () => {
     const preview = blockOf('  private buildMapPreview(): string | null {', '  private openMenu(): void {');
     expect(preview).toMatch(/if \(this\.explored\.has\(tileKey\(col, row\)\)\) continue;/);
     expect(preview).toMatch(/fillRect\(col \* tile, row \* tile/);
+  });
+});
+
+describe('地图是可关闭的原生层（2026-11-29 真机「关不掉」返修）', () => {
+  it('不再用 Compose 模态画地图（真机上只剩空框、关不掉）', () => {
+    expect(SOURCE).not.toMatch(/openKitchenMapModal/);
+    expect(SOURCE).toMatch(/private mapOverlay: Phaser\.GameObjects\.Container \| null/);
+  });
+
+  it('至少三条关闭路径：点任意处 / 返回键 / 地图按钮再点一次', () => {
+    const pointer = blockOf('  private onMapPointerDown(): void {', '  private closeMap(): void {');
+    expect(pointer).toMatch(/this\.closeMap\(\)/);
+    const back = blockOf('  protected override onBack(): boolean {', '  private resetState(): void {');
+    expect(back).toMatch(/if \(this\.mapOpen\) \{[\s\S]{0,80}?this\.closeMap\(\);/);
+  });
+
+  it('打开地图会收掉底部操作条并暂停世界', () => {
+    const open = blockOf('  private openMap(): void {', '  private onMapPointerDown(): void {');
+    expect(open).toMatch(/this\.actionHidden\.value = true/);
+    expect(open).toMatch(/this\.mapIgnorePointerUntil = this\.time\.now \+ 160/);
   });
 });
