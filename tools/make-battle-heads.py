@@ -5,6 +5,8 @@
   public/assets/img/character/battle/heads/zhou.png
   public/assets/img/character/battle/heads/miner.png
   public/assets/img/character/battle/heads/cook.png
+  public/assets/img/character/battle/heads/eunuch.png
+  public/assets/img/character/battle/heads/guard.png
 
 裁切规则（与设计稿一致）：
   1. 按 alpha bbox 找人物（不是画布）：top / height；
@@ -67,6 +69,16 @@ SOURCES = (
         "cook",
         "public/assets/img/character/ch01/kitchen/cook/cook_down.png",
         "御厨朝下全身（224×400）",
+    ),
+    Source(
+        "eunuch",
+        "public/assets/img/character/ch01/kitchen/eunuch/eunuch_down.png",
+        "太监朝下全身（御膳房地图幻影，2026-11-29 加）",
+    ),
+    Source(
+        "guard",
+        "public/assets/img/character/ch01/kitchen/guard/guard_down.png",
+        "禁军（矿工机器人）朝下全身（御膳房地图门卫，2026-11-29 加）",
     ),
 )
 
