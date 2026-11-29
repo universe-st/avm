@@ -23,7 +23,7 @@
 - `ch01-flow`：手机在郑卿之前只提示、郑卿→手机→梦→战斗、战败返回、预览 phase、可选交互。
 - `map-room`：11×15 行宽、唯一出生点、家具碰撞、交互点可达、BFS。
 - `map-collision`：撞墙、滑墙、拐角不切、中央地板可走。
-- `battle-*`：11 点位四三四/20 条相邻边/命中集合、等距网格布局、容量 11、背袭全表、跑条序列、平减防御/背袭穿防、AI 执行时重选/不空放/追击、闪避公式/位移/无空位/AoE、`pendingMove`/落点、第一场教程对话/首次攻击灰/首移首防、第一场协议必败、第二场双怪可胜、布局安全区、多怪随机点位、双怪平衡、战斗素材尺寸、小白图鉴（`test/ch01-first-battle-talk.test.ts`、`test/battle-pending/codex.test.ts` 等）。
+- `battle-*`：11 点位四三四/20 条相邻边/命中集合、等距网格布局、容量 11、背袭全表、跑条序列、平减防御/背袭穿防、AI 执行时重选/不空放/追击、**站桩怪防僵局（空等一拍后必须挪步，三种战斗「只防御必须能分出胜负」）**、闪避公式/位移/无空位/AoE、`pendingMove`/落点、第一场教程对话/首次攻击灰/首移首防、第一场协议必败、第二场双怪可胜、布局安全区、多怪随机点位、双怪平衡、战斗素材尺寸、小白图鉴（`test/ch01-first-battle-talk.test.ts`、`test/battle-antistall.test.ts`、`test/battle-pending/codex.test.ts` 等）。
 - `render-layers`：原生层顺序、角色脚底排序、UI_ROOT_DEPTH 高于所有原生层、chapter key 分组与 bundle 登记一致。
 
 ## 2. 正常流程验收（Web，390×844）
@@ -88,6 +88,7 @@
 - 非背袭命中进入 `pendingMove`：保持玩家 active、gauge 不归零；攻击/防御/换目标禁用，移动键变「留在原地」，点亮当前点 + 目标相邻空位；选点后 `post-move` 才归零/进入下一动；背袭不进入。
 - 防御是平减：`max(1, round(atk×power×背袭 − 防御×(背袭?1−穿防:1)))`，防御动作最后 ×0.5；解离突刺背袭穿防 0.5。
 - 御膳房双怪：御厨·幻影（中心、stationary、HP40/ATK10/DEF3/SPD12）+ 帮厨·幻影（右上、chaser、HP24/ATK7/DEF2/SPD10）；只杀一只不结束，全灭才胜利。
+- **站桩怪不能无限僵局**：玩家站在御厨·幻影够不着的点位一直防御时，它最多空等一拍（日志「靠不近你，按住阵脚」），之后每一动都会朝玩家挪步，直到能出手；不会出现「每一动都按住阵脚、战斗永远不推进」。实机取证 `.evidence/scripts/verify-antistall-2026-11-29.mjs`，纯逻辑护栏 `test/battle-antistall.test.ts`。
 - 图鉴：底部 HP 行右侧「小白」按钮；未命中 `？？？`，命中一次解锁 HP/攻击/防御/速度/技能；预览命中只更新内存不写盘；跨战斗/会话持久。
 - 平衡目标：4–6 次玩家行动胜利，胜利 HP ≥20（`test/battle-balance.test.ts`）。
 - 多怪沙盒：`?stage=battle.sandbox.multi&phase=opening|mid&hud=0`；3 只厨怪随机点位（同 seed 可复现）、追击/堵路/目标切换/落点选择。

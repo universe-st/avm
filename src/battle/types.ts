@@ -172,6 +172,14 @@ export interface BattleUnit {
   readonly facing: Facing8 | null;
   /** 技能 id → 剩余冷却行动数。 */
   readonly cooldowns: Readonly<Record<string, number>>;
+  /**
+   * 自上次真正出手（技能）以来，自己已经行动过几次；移动/空等都算，出手即清零。
+   *
+   * 只服务站桩怪（`behavior:'stationary'`）的防僵局规则：够不着目标时它允许
+   * **守一拍**，但连着没出手就必须放弃守点朝目标走（走一步仍不算出手，所以会连走）。
+   * 不写这个计数时，玩家站在站桩怪够不着的点位一直防御 = 战斗永远不推进。
+   */
+  readonly turnsSinceAttack: number;
   /** 怪物渲染/AI 用。 */
   readonly art?: EnemyArtId;
   readonly behavior?: BattleBehavior;

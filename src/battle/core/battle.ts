@@ -76,6 +76,7 @@ function makeUnit(
     slot: extras.slot,
     facing: extras.facing ?? null,
     cooldowns: {},
+    turnsSinceAttack: 0,
     ...(extras.art === undefined ? {} : { art: extras.art }),
     ...(extras.behavior === undefined ? {} : { behavior: extras.behavior }),
   };
@@ -702,13 +703,15 @@ function applyEnemyAction(
     planEnemyIntent(state, setup, enemy.id);
   if (!planned) {
     const seq = state.seq + 1;
-    const text = `${enemy.name}找不到能攻击到的目标，按住阵脚。`;
+    const text = `${enemy.name}靠不近你，按住阵脚。`;
     const next: BattleState = {
       ...state,
       activeId: null,
       pendingMove: null,
       enemies: state.enemies.map((unit) =>
-        unit.id === enemy.id ? { ...unit, gauge: 0 } : unit,
+        unit.id === enemy.id
+          ? { ...unit, gauge: 0, turnsSinceAttack: unit.turnsSinceAttack + 1 }
+          : unit,
       ),
       enemyActions: state.enemyActions + 1,
       seq,
@@ -729,6 +732,8 @@ function applyEnemyAction(
       slot: blocked ? enemy.slot : intent.to,
       facing,
       gauge: 0,
+      // 挪位不算出手：计数继续累加，所以站桩怪会连着走，直到真打到人。
+      turnsSinceAttack: enemy.turnsSinceAttack + 1,
     };
     const text = blocked
       ? `${enemy.name}想挪到${slotLabel(intent.to)}，被你挡住了。`
@@ -767,6 +772,7 @@ function applyEnemyAction(
       ...enemy,
       facing: intent.facing,
       gauge: 0,
+      turnsSinceAttack: 0,
       cooldowns:
         skill.cooldown === undefined || skill.cooldown <= 0
           ? { ...enemy.cooldowns }
@@ -844,6 +850,7 @@ function applyEnemyAction(
     ...enemy,
     facing: intent.facing,
     gauge: 0,
+    turnsSinceAttack: 0,
     cooldowns:
       skill.cooldown === undefined || skill.cooldown <= 0
         ? { ...enemy.cooldowns }

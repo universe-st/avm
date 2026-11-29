@@ -27,7 +27,9 @@ import {
  *    瞄准确切目标点位，执行时免费转身。
  * 3. 目标不相邻：AOE 冷却好 → AOE；否则 chaser 沿 11 点图走一步缩短距离
  *    （避开占位）；无路可走 → **返回 null（本动等待）**，绝不瞄无人点位空放。
- * 4. stationary 永不移动；没有可命中的目标就等待。
+ * 4. stationary 默认守点不移动；但「连着没出手」（`turnsSinceAttack > 0`）时必须
+ *    放弃守点走一步——否则玩家站在够不着的点位一直防御就是无限僵局。被占位堵死
+ *    时仍然等待。
  *
  * 意图不上屏；执行时 `applyEnemyAction` 会按当前站位重新计划，避免玩家移动后
  * 打向旧点位。这里返回的 intent 只是计划/调试，不是锁死目标。
@@ -74,7 +76,11 @@ export function planEnemyIntent(
   // 不相邻：AOE 是唯一能打到远处的招式。
   if (aoe) return skillIntent(aoe, enemy, target, target.slot);
 
-  if ((setupEnemy?.behavior ?? enemy.behavior ?? 'chaser') === 'chaser') {
+  const behavior = setupEnemy?.behavior ?? enemy.behavior ?? 'chaser';
+  // 站桩怪只「守一拍」：够不着就空等一次；之后必须放弃守点朝目标走。
+  // 不这样的话，玩家站在它够不着的点位一直防御，战斗就永远不推进（2026-11-29 实测）。
+  // 注意「走一步」也不算出手（`turnsSinceAttack` 继续累加），所以它会连着走，直到打到人。
+  if (behavior === 'chaser' || enemy.turnsSinceAttack > 0) {
     const blocked = occupiedPoints(state);
     blocked.delete(enemy.slot);
     const step = shortestStepToward(enemy.slot, target.slot, blocked);

@@ -3161,6 +3161,7 @@ export class BattleCh01Scene extends UIScene {
       spd: unit.spd,
       defense: unit.defense,
       gauge: unit.gauge,
+      turnsSinceAttack: unit.turnsSinceAttack,
       intent: state.intents[unit.id] ?? null,
     }));
     return {
