@@ -1028,3 +1028,29 @@ v2 起改成每人一张、纯绿幕底（方便抠像），替换原来的 2×2
 
 - 行动条头像 `head_eunuch` / `head_guard`：`tools/make-battle-heads.py` 从 `kitchen/eunuch|guard/*_down.png` 本地派生（免费）。
 - 梦域扭曲转场音效 `ch01_kitchen_warp.mp3`：game_material sfx jobId **`fmx1mpv8s81be97`**（0.88s，低频下坠 + 反向 whoosh，seed-audio）。
+
+## 18. 御膳房音效可闻性修复（2026-11-29 三轮）
+
+**现象**：用户「偷袭时依旧没有音效；进入战斗的转场也要有音效（过场刮风那种）」。
+**根因**（量出来的，不是猜）：厨房这套 SFX 从来没做过响度归一——
+背刺 `ch01_kitchen_backstab.mp3` 峰值只有 **−17.9 dBFS**（0.6 音量下约 −22 dB，手机外放等于没声），
+脚步 A/B 更是 **−43 / −43 dBFS**（等于纯静音），latch −22 dB。只有门/环境/心跳是正常的。
+
+### 18.1 新生成（game_material · sfx，auto）
+
+| 用途 | jobId | 时长 | 后期后峰值 | prompt 要点 |
+| --- | --- | --- | --- | --- |
+| 偷袭刺击（替换 `ch01_kitchen_backstab.mp3`） | `fmx1p4bd52214e2` | 0.80s | **−4.9 dBFS** | 0.25s 贴耳破风 → 刺入钝击 + 金属泛音 → 干净收干；不要低频隆隆 |
+| 梦域转场「过场刮风」（替换 `ch01_kitchen_warp.mp3`） | `fmx1p4bdec1cc0a` | 1.20s | **−4.6 dBFS** | 由弱到强的风声 + 反向 whoosh + 失重下坠，中高频有颗粒 |
+| 石砖脚步 A（替换 `ch01_kitchen_step_a.mp3`） | `fmx1p7epp3a33e1` | 0.50s（裁自 2.5s） | **−5.2 dBFS** | 布靴踩青砖、单次短促、中频敲击清晰 |
+| 石砖脚步 B（替换 `ch01_kitchen_step_b.mp3`） | `fmx1p7epz230603` | 0.50s（裁自 2.5s） | **−5.2 dBFS** | 同 A 但更轻、摩擦更多 |
+
+- 后期：`highpass` 55–80 Hz 去次低频 → 按**最终文件**峰值补增益到 −4..−6 dBFS → `alimiter` 防削波 → MP3 128k/48k。
+- 同一批把 alert / latch / transform 拉到 −5.4 / −5.4 / −5.1，`ch01_naming_confirm` 从 −34.9 拉到 −4.9。
+
+### 18.2 播放侧（代码）
+
+- 刺击音在**冲刺起点**起播（破风 0.25s + 命中 ~0.3s，正好压住命中帧），命中回调不再重复播；音量 0.9。
+- 转场刮风在扭曲开始时 0.9 音量起播（one-shot 在 game 级 SoundManager 上，跨场景切不会被掐）。
+- 脚步 0.18 → 0.5；潜行起步 0.12 → 0.35；警戒 0.7 → 0.55（素材已 +9 dB）；善变 0.5 → 0.35。
+- DEV 验收：`__avmSfx` 记录最近一条音效 `{last, volume, at, count}`（断言「这一拍真的响了」）。

@@ -271,6 +271,12 @@ pnpm android:release
   同类：屏幕层黑幕/遮幅的 depth 必须压在 `SCREEN_LAYERS.letterbox` 上下算清楚（警觉条要压过黑幕 → `SCREEN_LAYERS.stamp`）。
 - **追击不能穿墙**：`PatrolUnit.advanceChase()` 会先试直奔、再试主轴绕行，三向都被挡就原地顶住。
   直接 `moveToward` 平移会让怪从灶台/墙里穿过去（视觉穿帮，2026-11-29 白盒发现）。
+- **音效必须按「手机外放可闻」验收峰值（2026-11-29 实测）**：厨房那套 SFX 从没归一 ——
+  背刺 −17.9 dBFS、脚步声 −43 dBFS（等于静音），用户只会得到「偷袭没有音效」。
+  规则：SFX 峰值统一 **−4..−6 dBFS**（BGM 仍是 −16 LUFS），后期必须**在最终 MP3 上复测**
+  （编码本身会掉 0.4–0.5 dB）；`highpass 55–80Hz` 去掉手机放不出的次低频；`alimiter` 防削波。
+  验收：`__avmSfx`（最近一条 `{last, volume, at, count}`）+ `ffmpeg volumedetect` 实测峰值，两条都要看。
+  新增/替换音效时一并扫一遍同目录的其它文件——同批素材很可能一起偏轻。
 - **命名段（2026-11-26）不要用整屏 CG**：这一段的主角是寝室里一只 43px 的小精灵，
   第一版做了整屏命名 CG（换掉了房间/光照/角色比例），用户当场回滚。现在全部是 in-scene 原生层
   （`src/ui/naming-fx.ts`：canvas 径向渐变雾团 + Georgia 数学符号环 + 光晕，27 个对象），镜头一格不动。

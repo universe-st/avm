@@ -1166,7 +1166,7 @@ export class Ch01KitchenScene extends UIScene {
     if (options.skipAlertFlash !== true) {
       // 被抓住：先红闪一下，再进扭曲（给「糟了」的反应窗口）。
       this.cameras.main.flash(this.reduced ? 60 : 140, 180, 20, 20);
-      audioDirector.playSfxAt(CH01_KITCHEN_ASSET_KEYS.audio.alert, { volume: 0.7 });
+      audioDirector.playSfxAt(CH01_KITCHEN_ASSET_KEYS.audio.alert, { volume: 0.55 });
       this.time.delayedCall(this.reduced ? 60 : 220, () => this.enterBattleWithWarp(payload));
       return;
     }
@@ -1878,7 +1878,7 @@ export class Ch01KitchenScene extends UIScene {
         : 'calm';
     if (state !== this.lastAlert) {
       this.lastAlert = state;
-      if (state === 'chase') audioDirector.playSfxAt(CH01_KITCHEN_ASSET_KEYS.audio.alert, { volume: 0.7 });
+      if (state === 'chase') audioDirector.playSfxAt(CH01_KITCHEN_ASSET_KEYS.audio.alert, { volume: 0.55 });
     }
     this.updateChaseBgm(chasing);
   }
@@ -1924,7 +1924,7 @@ export class Ch01KitchenScene extends UIScene {
       called += 1;
     }
     if (called > 0) {
-      audioDirector.playSfxAt(CH01_KITCHEN_ASSET_KEYS.audio.alert, { volume: 0.32, rate: 1.2 });
+      audioDirector.playSfxAt(CH01_KITCHEN_ASSET_KEYS.audio.alert, { volume: 0.25, rate: 1.15 });
     }
   }
 
@@ -2110,7 +2110,7 @@ export class Ch01KitchenScene extends UIScene {
     this.highlightRing?.setVisible(false);
     audioDirector.stopLoop(CH01_KITCHEN_ASSET_KEYS.audio.heartbeat);
     this.heartbeatOn = false;
-    audioDirector.playSfxAt(CH01_KITCHEN_ASSET_KEYS.audio.transform, { volume: 0.5, rate: 0.7 });
+    audioDirector.playSfxAt(CH01_KITCHEN_ASSET_KEYS.audio.transform, { volume: 0.38, rate: 0.7 });
     this.cameras.main.flash(this.reduced ? 120 : 320, 236, 240, 255);
 
     const plan = getViewportPlan();
@@ -2435,8 +2435,8 @@ export class Ch01KitchenScene extends UIScene {
     this.sneakOn.value = on;
     this.player?.setCrouch(on);
     audioDirector.playSfxAt(CH01_KITCHEN_ASSET_KEYS.audio.stepB, {
-      volume: on ? 0.12 : 0.1,
-      rate: on ? 1.25 : 1.1,
+      volume: on ? 0.35 : 0.3,
+      rate: on ? 1.15 : 1.05,
     });
   }
 
@@ -2545,6 +2545,9 @@ export class Ch01KitchenScene extends UIScene {
     const strike = meleeStrikePoint(from, targetPos, this.room.tileSize);
     const dashMs = this.reduced ? 0 : 140;
     const hasStrip = this.textures.exists(CH01_Q_BACKSTAB.key);
+    // 刺击音在冲刺起点起播：前 0.25s 是破风、约 0.3s 是刺入+金属泛音，
+    // 正好压在命中帧上（这条素材是 2026-11-29 重做的「可闻版」，峰值 −4.9 dBFS）。
+    audioDirector.playSfxAt(CH01_KITCHEN_ASSET_KEYS.audio.backstab, { volume: 0.9 });
 
     const land = (): void => {
       if (!this.scene.isActive()) return;
@@ -2624,9 +2627,8 @@ export class Ch01KitchenScene extends UIScene {
     dash();
   }
 
-  /** 偷袭命中：白光斜斩 + 火花 + 音效（reduced 只留静态一道光）。 */
+  /** 偷袭命中：白光斜斩 + 火花 + 红闪（音效在冲刺起点已经起播，这里不再叠）。 */
   private flashStrikeHit(at: MapPoint, target?: KitchenEnemy): void {
-    audioDirector.playSfxAt(CH01_KITCHEN_ASSET_KEYS.audio.backstab, { volume: 0.6 });
     // 用户要求：击中怪物时，怪物身上红色闪过。
     target?.flash(0xff3b30, this.reduced ? 60 : 90);
     this.cameras.main.flash(this.reduced ? 40 : 70, 255, 244, 220);
@@ -2669,10 +2671,10 @@ export class Ch01KitchenScene extends UIScene {
     this.pairKen?.setVisible(false);
     this.joystick?.setEnabled(false);
     this.cameras.main.flash(this.reduced ? 80 : 180, 255, 255, 255);
-    audioDirector.playSfxAt(CH01_KITCHEN_ASSET_KEYS.audio.backstab, { volume: 0.6 });
+    audioDirector.playSfxAt(CH01_KITCHEN_ASSET_KEYS.audio.backstab, { volume: 0.85 });
     this.time.delayedCall(160, () => {
       if (!this.scene.isActive()) return;
-      audioDirector.playSfxAt(CH01_KITCHEN_ASSET_KEYS.audio.transform, { volume: 0.5 });
+      audioDirector.playSfxAt(CH01_KITCHEN_ASSET_KEYS.audio.transform, { volume: 0.35 });
     });
     this.startDialogue(KITCHEN_NODES.takedown.lines, () => this.showDone());
   }

@@ -120,6 +120,16 @@ export class AudioDirector {
   ): Phaser.Sound.BaseSound | null {
     const owner = this.scene;
     const sound = this.playSound(key, options);
+    // DEV 验收后门：`__avmSfx` 记录最近一条音效（key/音量/时间），用来断言「这一拍真的响了」。
+    if (import.meta.env.DEV) {
+      const state = (window as unknown as { __avmSfx?: { last: string; volume: number; at: number; count: number } }).__avmSfx;
+      (window as unknown as { __avmSfx?: unknown }).__avmSfx = {
+        last: key,
+        volume: Math.max(0, Math.min(1, settings.sfx * (options.volume ?? 1))),
+        at: Date.now(),
+        count: (state?.count ?? 0) + 1,
+      };
+    }
     if (!sound) return null;
     if (options.loop === true) {
       this.trackLoop(owner, key, sound);

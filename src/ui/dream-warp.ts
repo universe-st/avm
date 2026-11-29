@@ -102,7 +102,8 @@ export function playDreamWarp(scene: Phaser.Scene, options: DreamWarpOptions): D
   const sfxKey = options.sfxKey ?? CH01_KITCHEN_ASSET_KEYS.audio.warp;
   audioDirector.playSfxAt(
     scene.cache.audio.exists(sfxKey) ? sfxKey : CH01_KITCHEN_ASSET_KEYS.audio.transform,
-    { volume: 0.55, rate: reduced ? 1 : 0.85 },
+    // 过场刮风：峰值 −4.6 dBFS（2026-11-29 重做），0.9 音量下手机外放能听清。
+    { volume: 0.9, rate: 1 },
   );
 
   if (reduced) {
