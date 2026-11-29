@@ -37,10 +37,20 @@ describe('御膳房遭遇战的生命周期', () => {
     expect(init).toMatch(/this\.clearedEnemies\.clear\(\)/);
   });
 
-  it('resetState() 也复位（菜单读档 / 重开同一实例）', () => {
+  it('resetState() 复位 encountering，但**不许**清 retry 状态', () => {
     const reset = blockOf('  private resetState(): void {', '  private createWorld(): void {');
     expect(reset).toMatch(/this\.encountering = false/);
-    expect(reset).toMatch(/this\.clearedEnemies\.clear\(\)/);
+    // 2026-11-29 实机 bug：create() 先 resetState() 再 startFromPhase，
+    // resetState 里清 retryPoint/clearedEnemies 会把 init() 读进来的「遇敌点 / 已清怪」擦掉
+    // → 打完一场被扔回御膳房入口、被打死的怪复活。
+    expect(reset).not.toMatch(/this\.retryPoint = null/);
+    expect(reset).not.toMatch(/this\.clearedEnemies\.clear\(\)/);
+  });
+
+  it('retry 状态只在 init() 里清（每次进入都先清，不会继承上一轮）', () => {
+    const init = blockOf('  init(data: unknown): void {', '    if (isStageLaunchContext(data)) {');
+    expect(init).toMatch(/this\.clearedEnemies\.clear\(\)/);
+    expect(init).toMatch(/this\.retryPoint = null/);
   });
 
   it('进战斗时把遇敌点一起传给战斗场景，回来不落出生点', () => {
@@ -94,5 +104,24 @@ describe('战斗侧：回来要带遇敌点', () => {
     expect(BATTLE_SOURCE).toMatch(/buildKitchenEncounter\(launch\.encounter\)/);
     // 预览旋钮：enemies / initiative。
     expect(BATTLE_SOURCE).toMatch(/stageParam\(context, 'enemies'\)/);
+  });
+});
+
+describe('怪物行走动画（2026-11-29 用户实测）', () => {
+  it('updateAnimation 不许再因为「是厨系」而跳过行走帧', () => {
+    const enemy = readFileSync(
+      resolve(process.cwd(), 'src/actors/kitchen-enemy.ts'),
+      'utf8',
+    );
+    const body = enemy
+      .slice(
+        enemy.indexOf('updateAnimation(dtMs: number): void {'),
+        enemy.indexOf('/**', enemy.indexOf('updateAnimation(dtMs: number): void {') + 10),
+      )
+      // 注释里会提到旧写法，先去掉注释再断言。
+      .replace(/^\s*\/\/.*$/gm, '');
+    // 旧写法 `if (!moved || this.cook)` 会让会追人的厨子直接平移过去。
+    expect(body).not.toMatch(/\|\|\s*this\.cook/);
+    expect(body).toMatch(/if \(!moved\)/);
   });
 });

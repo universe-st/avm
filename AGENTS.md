@@ -109,6 +109,20 @@ pnpm android:release
     `player.setCrouch()` + `canStartSneak/canKeepSneak`，不要在场景里另算距离；
     缺下蹲素材时 `PlayerActor` 静默退回站立（只保留降速），不阻断玩法。
 
+27. **`init()` 与 `resetState()` 的分工（2026-11-29 实机 bug）**：`create()` 里会先 `resetState()`，
+    所以**任何从 `init(data)` 读进来的 retry payload（遇敌点 `point`、已清怪 `cleared`）都不能在
+    `resetState()` 里清**——一清就等于没读，玩家打完一场被扔回出生点、打死的怪复活。
+    规则：retry 相关状态只在 `init()` 清；`resetState()` 只管「一次运行内、与本次进入无关」的字段。
+    护栏 `test/kitchen-encounter-lifecycle.test.ts`（源码级）。
+28. **偷袭 / 被追上的转场（2026-11-29）**：两段都要走 `src/ui/dream-warp.ts`（旋涡 + `camera.rotateTo` + 白闪）。
+    转场期间必须**冻结世界**（`warping` 早退）、**隐藏 Compose 页面与原生屏幕层**（警觉条/追兵箭头/红边/提示）——
+    相机会旋转，不隐藏的话 HUD 与原生标记会跟着歪。收尾 `onShutdown` 必须 `warp.destroy()`。
+    同一次遭遇里 `expel()` 与进战斗不能同时触发（两者都切场景），`expel()` 要检查
+    `encountering / warping / strikePlaying`。
+29. **每帧写坐标的系统不能用 tween 直接改这个坐标（2026-11-29）**：`updateXiaobai()` 每帧
+    `setPosition(player ± offset)`，所以小白的漂浮只能 tween 一个**偏移量**（`xiaobaiBob`）再由 update 合成；
+    直接 tween `image.y` 会被下一帧覆盖（和 §5 的 PairActor 抢贴图是同一类坑）。
+
 ## 3. 代码风格
 
 - TypeScript strict；`verbatimModuleSyntax`；类型导入用 `import type`。
@@ -156,6 +170,16 @@ pnpm android:release
   - 战斗回程：胜利落遇敌点（不是 6,55），`encountering=false`，再贴一只怪能再进战斗。
   - 多怪/援军：`?stage=battle.ch01.kitchen&enemies=8&initiative=enemy` → 场上 4 只 + `reserve` 4 只，
     杀一只看到边缘入场，全清才胜利。`__avmBattle()` 读 `{initiative, surprise, surpriseActed, reserve, reserveSpawned}`。
+- 改御膳房演出/转场/敌方种类（2026-11-29 二轮）：
+  - 偷袭链：`?stage=scene.ch01.kitchen&phase=explore&hud=0&spot=backstab` 按 J →
+    冻结 → 冲刺/8 帧突刺 → **怪红闪** → 旋涡 + 相机旋转 + 白闪 → 战斗且 `initiative='party'`。
+  - 被追上：走进巡逻视线，被抓时同样走旋涡转场（红闪 → 扭曲）。
+  - 敌方种类：`&spot=larder` 偷袭库房太监 → 战斗第一只必须是 `太监·幻影`（贴图/名字/图鉴一致）；
+    `&spot=backstab` 偷袭御厨 → 御厨。禁军/帮厨同理（见 `buildKitchenEncounter({kinds})`）。
+  - 脚下/潜行比例：贴墙按 SHIFT 看下蹲，人物应与站立**同头宽**（画布 240），走两步轮廓不「呼吸」
+    （`test/kitchen-crouch-scale.test.ts` 已把宽度波动卡在 ≤12%）。
+  - BGM：`__avmBgm.snapshot().currentId` 进场景是 `ch01Kitchen`；被追变 `ch01KitchenChase`；甩掉 1.2s 后切回。
+  - 小白漂浮：`__avmKitchen().xiaobaiBob` 应在 0–8 之间周期变化。
 - 改战后黑场胁迫（小白压制周全）：`?stage=scene.ch01.dorm&phase=dark&hud=0` 从「呃……」那一拍直接开始；
   验六拍顺序、黑屏收尾、跳过（结尾卡背后不留黑屏/心跳/小白放大）、`prefers-reduced-motion`。
 - 改舞台目录/预览：`pnpm check`；按 `docs/STAGE-PREVIEW.md` §10 验「URL / 控制台 / HUD 目录 / 未知 id 回退 / hud=0」；新增场景/CG/战斗必须能单点打开、带 seed 重开、返回标题。

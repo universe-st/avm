@@ -258,8 +258,10 @@ export const CH01_ASSET_KEYS = {
     crisisBgm: 'audio.bgm.ch01_crisis',
     /** 金殿过场专用：《小皇帝的早朝》（诙谐宫廷古风），裂皮翻脸那一下硬切回《清除协议》。 */
     palaceBgm: 'audio.bgm.ch01_palace',
-    /** 御膳房潜入专用：《梁上君子》（古风中慢板，2026-11-29 生成）。 */
+    /** 御膳房潜入专用：《梁上君子》（欢快但鬼祟，2026-11-29 生成 v3）。 */
     kitchenBgm: 'audio.bgm.ch01_kitchen',
+    /** 被发现后切过去的追击曲（50s 循环，紧张急促）。 */
+    kitchenChaseBgm: 'audio.bgm.ch01_kitchen_chase',
     punch: 'audio.sfx.ch01_punch',
     metal: 'audio.sfx.ch01_metal',
     phone: 'audio.sfx.ch01_phone',
@@ -447,6 +449,8 @@ export const CH01_KITCHEN_ASSET_KEYS = {
     backstab: 'audio.ch01.kitchen.backstab',
     door: 'audio.ch01.kitchen.door',
     transform: 'audio.ch01.kitchen.transform',
+    /** 梦域扭曲转场（偷袭得手/被追上进战斗）：低频下坠 + 反向 whoosh，约 0.9s。 */
+    warp: 'audio.ch01.kitchen.warp',
     heartbeat: 'audio.ch01.kitchen.heartbeat',
     latch: 'audio.ch01.kitchen.latch',
   },
@@ -642,6 +646,15 @@ export const CH01_Q_CROUCH_WALK_SHEETS: Readonly<Record<Facing, string>> = {
 };
 
 export const CH01_Q_CROUCH_FRAME_COUNT = 8;
+/**
+ * 下蹲素材的画布尺寸（2026-11-29 第二版）。
+ *
+ * 第一版压在 160 宽里 → 人物只有站立 64–66%、头宽 80%，实机看着「缩小变形」；
+ * 208 仍装不下，最终放到 **240 宽**：蹲姿高约站立的 80–90%（自然的低姿态，不是缩小），
+ * 每帧宽度波动 ≤12%（走起来不再变窄）。
+ * 潜行步 8 帧 × 240 = 1920 < 4096。
+ */
+export const CH01_Q_CROUCH_FRAME = { width: 240, height: 400 } as const;
 
 /**
  * 偷袭突刺动作（Q 版、朝右、8 帧横排 320×400 = 2560 宽）。
@@ -780,6 +793,10 @@ export const BATTLE_HEAD_KEYS = {
   zhou: 'img.char.battle.head_zhou',
   miner: 'img.char.battle.head_miner',
   cook: 'img.char.battle.head_cook',
+  /** 太监（派生自 `kitchen/eunuch/eunuch_down.png`）。 */
+  eunuch: 'img.char.battle.head_eunuch',
+  /** 禁军（派生自 `kitchen/guard/guard_down.png`）。 */
+  guard: 'img.char.battle.head_guard',
   xiaobai: 'img.char.battle.head_xiaobai',
 } as const;
 
@@ -787,6 +804,9 @@ export const BATTLE_HEAD_KEYS = {
 export const BATTLE_HEAD_FOR_ART = {
   miner: BATTLE_HEAD_KEYS.miner,
   cook: BATTLE_HEAD_KEYS.cook,
+  helper: BATTLE_HEAD_KEYS.cook,
+  eunuch: BATTLE_HEAD_KEYS.eunuch,
+  guard: BATTLE_HEAD_KEYS.guard,
 } as const satisfies Record<EnemyArtId, string>;
 
 /** 怪物技能帧动画的元数据（左向；右向由场景 flip）。 */

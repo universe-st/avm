@@ -136,7 +136,7 @@ export const STAGE_CATALOG: readonly StageDef[] = [
     tags: ['ch01', 'map'],
     options: [
       { name: 'phase', description: 'intro / explore / gate / hide / haystack / expelled / done / fail', example: 'explore' },
-      { name: 'spot', description: '出生定位：kitchen / backstab / hay / gate', example: 'kitchen' },
+      { name: 'spot', description: '出生定位：kitchen / backstab / hay / gate / larder', example: 'backstab' },
       { name: 'alert', description: '直接设警觉度 0–100（验 HUD/驱逐）', example: '95' },
       { name: 'chasers', description: '让前 N 只怪直接进入追击（验追击/召唤/编制）', example: '2' },
       { name: 'debug', description: '1 = 画碰撞格/巡逻路径/触发区', example: '1' },

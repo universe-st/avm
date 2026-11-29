@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BUNDLES, collectAssets } from '../src/assets/bundles';
+import { BUNDLES, collectAssets, expandBundleIds } from '../src/assets/bundles';
 import { CONTENT_SCENE_KEYS, SCENE_KEYS } from '../src/app/scene-keys';
 import { MODULES } from '../src/app/modules';
 import { STAGE_CATALOG } from '../src/dev/stage-catalog';
@@ -279,5 +279,23 @@ describe('bgmVolume', () => {
     expect(bgmVolume(false, 2)).toBe(1);
     expect(bgmVolume(false, -1)).toBe(0);
     expect(bgmVolume(false, Number.NaN)).toBe(0);
+  });
+});
+
+describe('御膳房追击曲（2026-11-29）', () => {
+  it('追击曲登记在 BGM_TRACKS，且 key 在御膳房场景的 requires 闭包里', () => {
+    const track = BGM_TRACKS.ch01KitchenChase;
+    expect(track.key).toBe('audio.bgm.ch01_kitchen_chase');
+    const scope = expandBundleIds(MODULES.ch01Kitchen.requires);
+    const keys = new Set(
+      scope.flatMap((bundleId) => BUNDLES[bundleId].assets.map((asset) => asset.key)),
+    );
+    expect(keys.has(track.key)).toBe(true);
+    // 潜行曲也还在同一个闭包里（切回时不能没声音）。
+    expect(keys.has(BGM_TRACKS.ch01Kitchen.key)).toBe(true);
+  });
+
+  it('场景绑定仍然只有潜行曲（追击曲是场景内 cue，不是绑定）', () => {
+    expect(resolveSceneTrack(SCENE_KEYS.ch01Kitchen)).toEqual(sceneTrack('ch01Kitchen'));
   });
 });

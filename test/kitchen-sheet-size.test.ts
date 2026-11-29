@@ -5,6 +5,7 @@ import {
   CH01_KITCHEN_FRAME,
   CH01_KITCHEN_WALK_FRAME_COUNT,
   CH01_Q_BACKSTAB,
+  CH01_Q_CROUCH_FRAME,
   CH01_Q_CROUCH_FRAME_COUNT,
   CH01_Q_FRAME,
 } from '../src/assets/keys';
@@ -78,8 +79,8 @@ describe('御膳房行走 sheet 尺寸', () => {
 });
 
 describe('潜行/偷袭 sheet 尺寸（2026-11-29）', () => {
-  it('下蹲潜行步 8 帧 × 160 宽 = 1280 < 4096', () => {
-    const width = CH01_Q_CROUCH_FRAME_COUNT * CH01_Q_FRAME.width;
+  it('下蹲潜行步 8 帧 × 240 宽 = 1920 < 4096', () => {
+    const width = CH01_Q_CROUCH_FRAME_COUNT * CH01_Q_CROUCH_FRAME.width;
     expect(width).toBeLessThan(MAX_TEXTURE_SIZE);
     expect(CH01_Q_CROUCH_FRAME_COUNT).toBe(8);
   });

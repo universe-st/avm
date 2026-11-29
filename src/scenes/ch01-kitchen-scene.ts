@@ -4,6 +4,7 @@ import { UIScene, type ModalHandle } from '@phaser-mvvm/phaser';
 import {
   CH01_ASSET_KEYS,
   CH01_Q_BACKSTAB,
+  CH01_Q_CROUCH_FRAME,
   CH01_Q_CROUCH_FRAME_COUNT,
   CH01_Q_CROUCH_STATIC,
   CH01_Q_CROUCH_WALK_SHEETS,
@@ -89,6 +90,8 @@ import { DialoguePortrait } from '../ui/dialogue-portrait';
 import { openGameMenu } from '../ui/game-menu';
 import { GOLD, TitleCard, makeSceneText } from '../ui/cinematic';
 import { addVignette, impactRing, sparkBurst } from '../ui/fx-kit';
+import { playDreamWarp, type DreamWarpHandle } from '../ui/dream-warp';
+import type { KitchenEnemyKind } from '../battle/data/kitchen-encounter';
 import { VirtualJoystick } from '../ui/joystick';
 import { isPointerOnUiControl } from '../ui/ui-pointer-guard';
 import { evaluateSaveAvailability, type SaveAvailability } from '../app/save/save-availability';
@@ -241,6 +244,11 @@ export class Ch01KitchenScene extends UIScene {
   private expelHint: Phaser.GameObjects.Text | null = null;
   /** 偷袭演出的串帧状态（演出期间冻结世界）。 */
   private strikePlaying = false;
+  /** 梦域扭曲转场进行中（期间冻结世界、隐藏 HUD）。 */
+  private warping = false;
+  private warp: DreamWarpHandle | null = null;
+  /** 演出/转场期间把底部操作条整块收掉。 */
+  private readonly actionHidden = ref(false);
   /** 潜行提示的到期时间（0 = 没有提示）。 */
   private sneakHintUntil = 0;
   /** 老麦/老肯的发现判定节流。 */
@@ -248,6 +256,8 @@ export class Ch01KitchenScene extends UIScene {
   private view: Ch01KitchenRoomView | null = null;
   private player: PlayerActor | null = null;
   private xiaobai: Phaser.GameObjects.Image | null = null;
+  /** 小白的漂浮偏移（tween 在它身上跑；位置由 updateXiaobai 合成，避免互相覆盖）。 */
+  private xiaobaiBob = 0;
   private enemies: KitchenEnemy[] = [];
   private pairMai: PairActor | null = null;
   private pairKen: PairActor | null = null;
@@ -385,6 +395,10 @@ export class Ch01KitchenScene extends UIScene {
   /** 上一帧是否有怪在追；用来在「刚甩掉」那一刻给一句提示。 */
   private wasChasing = false;
   private lostNoticeUntil = 0;
+  /** 追击曲是否在放（进 chase 切过去，甩掉后切回潜行曲）。 */
+  private chaseBgmOn = false;
+  /** 追击结束到这个时间点再切回潜行曲（1.2s 迟滞，防止视线一闪一闪时来回切）。 */
+  private chaseBgmReleaseAt = 0;
   private readonly tutorialVisible = ref(false);
   private readonly cardActive = ref(false);
   /** 本节结束后（结束卡/失败卡）把底部操作条整块收掉，别留一个还能按的按钮。 */
@@ -419,6 +433,9 @@ export class Ch01KitchenScene extends UIScene {
     this.gazeGraceUntil = 0;
     this.provoked.clear();
     this.strikePlaying = false;
+    this.warping = false;
+    this.warp = null;
+    this.actionHidden.value = false;
     this.sneakHintUntil = 0;
 
     if (isStageLaunchContext(data)) {
@@ -518,6 +535,11 @@ export class Ch01KitchenScene extends UIScene {
       this.updateXiaobai();
       return;
     }
+    // 扭曲转场：世界也冻住，只让屏幕层特效跑。
+    if (this.warping) {
+      this.updateXiaobai();
+      return;
+    }
     if (this.phase === 'expelled') {
       this.player?.sync();
       this.updateXiaobai();
@@ -561,6 +583,7 @@ export class Ch01KitchenScene extends UIScene {
       sneakReady: this.sneakReady,
       sneakHint: this.sneakHint,
       expelled: this.expelledFlag,
+      actionHidden: this.actionHidden,
       alertText: this.alertText,
       tutorialVisible: this.tutorialVisible,
       cardActive: this.cardActive,
@@ -632,12 +655,16 @@ export class Ch01KitchenScene extends UIScene {
     this.explored = new Set<string>();
     this.enemies = [];
     this.encountering = false;
-    this.clearedEnemies.clear();
-    this.retryPoint = null;
+    // 注意：`clearedEnemies` / `retryPoint` 由 `init()` 负责清（它先跑），
+    // `create()` 里的 resetState 再清一次会把战斗带回来的遇敌点/已清怪擦掉
+    // —— 「战斗后回到御膳房入口」就是这么来的（2026-11-29 实测）。
     this.exposure = initialExposure();
     this.gazeGraceUntil = 0;
     this.provoked.clear();
     this.strikePlaying = false;
+    this.warping = false;
+    this.warp = null;
+    this.actionHidden.value = false;
     this.sneakHintUntil = 0;
     this.expelVeil = null;
     this.expelHint = null;
@@ -653,6 +680,7 @@ export class Ch01KitchenScene extends UIScene {
     this.view = null;
     this.player = null;
     this.xiaobai = null;
+    this.xiaobaiBob = 0;
     this.pairMai = null;
     this.pairKen = null;
     this.guard = null;
@@ -689,6 +717,8 @@ export class Ch01KitchenScene extends UIScene {
     this.chaseHints = null;
     this.wasChasing = false;
     this.lostNoticeUntil = 0;
+    this.chaseBgmOn = false;
+    this.chaseBgmReleaseAt = 0;
     this.tutorialVisible.value = false;
     this.cardActive.value = false;
     this.runOver.value = false;
@@ -713,6 +743,7 @@ export class Ch01KitchenScene extends UIScene {
       crouchStaticKeys: CH01_Q_CROUCH_STATIC,
       crouchWalkSheets: CH01_Q_CROUCH_WALK_SHEETS,
       crouchFrameCount: CH01_Q_CROUCH_FRAME_COUNT,
+      crouchFrameWidth: CH01_Q_CROUCH_FRAME.width,
       strikeStrip: {
         key: CH01_Q_BACKSTAB.key,
         frameCount: CH01_Q_BACKSTAB.frameCount,
@@ -832,6 +863,8 @@ export class Ch01KitchenScene extends UIScene {
     if (this.previewSpot === 'kitchen') return [13, 40];
     if (this.previewSpot === 'hay') return [5, 46];
     if (this.previewSpot === 'gate') return [15, 6];
+    // 库房站桩太监的正后方：验收「偷袭太监 → 战斗里也是太监」。
+    if (this.previewSpot === 'larder') return [10, 10];
     if (this.previewPhase === 'haystack') return [5, 45];
     if (this.previewPhase === 'hide' || this.previewPhase === 'gate') return [15, 6];
     if (this.retryPhase === 'gate') return [15, 6];
@@ -869,10 +902,13 @@ export class Ch01KitchenScene extends UIScene {
       .setScale(0.36)
       .setDepth(LAYERS.effects + 2)
       .setAlpha(0.9);
+    // 漂浮只能 tween「偏移量」，不能 tween image.y：
+    // `updateXiaobai()` 每帧都会写 y，直接 tween y 会被每帧覆盖回起点（和 PairActor 抢贴图同一类坑）。
+    this.xiaobaiBob = this.reduced ? 3 : 8;
     this.tweens.add({
-      targets: image,
-      y: '+=8',
-      duration: 1600,
+      targets: this,
+      xiaobaiBob: `-=${this.xiaobaiBob}`,
+      duration: this.reduced ? 2600 : 1600,
       yoyo: true,
       repeat: -1,
       ease: 'Sine.easeInOut',
@@ -934,6 +970,7 @@ export class Ch01KitchenScene extends UIScene {
       grace: Math.max(0, Math.round(this.gazeGraceUntil - this.time.now)),
       sneaking: this.sneak,
       crouching: player?.isCrouching ?? false,
+      xiaobaiBob: Math.round(this.xiaobaiBob * 10) / 10,
       nearCover: player ? canStartSneak(this.room, player.position) : false,
       hidden: this.hidden,
       encountering: this.encountering,
@@ -943,6 +980,7 @@ export class Ch01KitchenScene extends UIScene {
         label: enemy.def.label ?? '',
         phase: enemy.phase,
         alert: enemy.alertValue,
+        frame: enemy.spriteFrame,
         x: enemy.position.x,
         y: enemy.position.y,
       })),
@@ -1106,31 +1144,49 @@ export class Ch01KitchenScene extends UIScene {
    *   贴你的那只在你视野外 → 敌方先手；
    * - 玩家偷袭：固定 2 只，我方先手。
    *
+   * 两个入口都要先播「梦域扭曲」转场再切场景（用户要求：偷袭/被追上都有这个特效）。
    * `point` 是遇敌点：打完回来落这里，不再被扔回柴房出生点。
    */
   private beginEncounter(options: {
     readonly clearedId?: string;
     readonly chasers: number;
+    readonly kinds?: readonly KitchenEnemyKind[];
     readonly initiative?: 'party' | 'enemy' | null;
+    /** 偷袭已经有了自己的演出，不要再叠一层红闪。 */
+    readonly skipAlertFlash?: boolean;
   }): void {
-    if (this.ended || this.encountering) return;
+    if (this.ended || this.encountering || this.warping) return;
     this.encountering = true;
+    this.actionHidden.value = true;
     this.joystick?.setEnabled(false);
     this.interactAvailable.value = false;
-    this.alertText.value = '';
     audioDirector.stopLoop(CH01_KITCHEN_ASSET_KEYS.audio.heartbeat);
     this.heartbeatOn = false;
-    this.cameras.main.flash(this.reduced ? 80 : 180, 120, 20, 20);
-    audioDirector.playSfxAt(CH01_KITCHEN_ASSET_KEYS.audio.alert, { volume: 0.7 });
+    const payload = this.buildBattlePayload(options);
+    if (options.skipAlertFlash !== true) {
+      // 被抓住：先红闪一下，再进扭曲（给「糟了」的反应窗口）。
+      this.cameras.main.flash(this.reduced ? 60 : 140, 180, 20, 20);
+      audioDirector.playSfxAt(CH01_KITCHEN_ASSET_KEYS.audio.alert, { volume: 0.7 });
+      this.time.delayedCall(this.reduced ? 60 : 220, () => this.enterBattleWithWarp(payload));
+      return;
+    }
+    this.enterBattleWithWarp(payload);
+  }
+
+  private buildBattlePayload(options: {
+    readonly clearedId?: string;
+    readonly chasers: number;
+    readonly kinds?: readonly KitchenEnemyKind[];
+    readonly initiative?: 'party' | 'enemy' | null;
+  }): Record<string, unknown> {
     const point = this.player
       ? { x: this.player.position.x, y: this.player.position.y, heading: this.headingRad }
       : undefined;
-    // 御膳房战斗有自己的一套资源闭包（御厨八向来自 ch01.kitchen），
-    // 和金殿那场分开模块，避免第一场被迫加载整包御膳房素材。
-    void enterModule(this, 'battleKitchen', {
+    return {
       encounterId: CH01_KITCHEN_BATTLE_ID,
       encounter: {
         chasers: Math.max(1, Math.floor(options.chasers)),
+        ...(options.kinds && options.kinds.length > 0 ? { kinds: options.kinds } : {}),
         ...(options.initiative ? { initiative: options.initiative } : {}),
       },
       returnTo: 'kitchen',
@@ -1140,10 +1196,39 @@ export class Ch01KitchenScene extends UIScene {
       ...(options.clearedId ? { clearedEnemyId: options.clearedId } : {}),
       ...(point ? { point } : {}),
       preview: this.preview,
-    } as unknown);
+    };
   }
 
-  private beginPairDialogue(): void {    if (this.phase !== 'hide') return;
+  /**
+   * 梦域扭曲 → 切战斗场景。
+   *
+   * 扭曲期间隐藏 Compose 页面（否则 HUD 会跟着相机一起转），世界冻结；
+   * 转场本身在 `ui/dream-warp.ts`，这里只管生命周期与切场景。
+   */
+  private enterBattleWithWarp(payload: Record<string, unknown>): void {
+    if (this.warping || this.warp) return;
+    this.warping = true;
+    this.actionHidden.value = true;
+    this.page?.setVisible(false);
+    // 原生层（警觉条/追兵箭头/红边/提示）也要收掉：相机一旋转它们会跟着歪。
+    this.alertMeter?.setVisible(false);
+    this.alertEye?.setVisible(false);
+    this.chaseHints?.clear();
+    this.alertBorder?.clear();
+    this.promptText?.setVisible(false);
+    this.backstabText?.setVisible(false);
+    this.hideHintText?.setVisible(false);
+    this.highlightRing?.setVisible(false);
+    this.warp = playDreamWarp(this, {
+      reduced: this.reduced,
+      onComplete: () => {
+        void enterModule(this, 'battleKitchen', payload as unknown);
+      },
+    });
+  }
+
+  private beginPairDialogue(): void {
+    if (this.phase !== 'hide') return;
     this.phase = 'pair';
     this.objective.value = KITCHEN_OBJECTIVES.follow;
     this.joystick?.setEnabled(false);
@@ -1735,7 +1820,17 @@ export class Ch01KitchenScene extends UIScene {
           fovDeg: 120,
           blocked: !hasLineOfSight(this.room, player.position, enemy.position),
         });
-        this.beginEncounter({ clearedId: enemy.def.id, chasers, initiative });
+        // 第一个 kind 必须是贴你的那只（战斗里它当「本体」）。
+        const chaserKinds = this.enemies
+          .filter((candidate) => candidate.phase === 'chase' || candidate === enemy)
+          .sort((a, b) => (a === enemy ? -1 : b === enemy ? 1 : 0))
+          .map((candidate) => candidate.battleKind);
+        this.beginEncounter({
+          clearedId: enemy.def.id,
+          chasers,
+          kinds: chaserKinds,
+          initiative,
+        });
         return;
       }
     }
@@ -1748,7 +1843,7 @@ export class Ch01KitchenScene extends UIScene {
 
     // 地图级警觉度只在自由探索里累积：剧本幕（门开/跟随/草堆）有自己的失败判定，
     // 再叠一条「被看见就驱逐」会把演出打断得莫名其妙。
-    if (this.phase === 'explore') {
+    if (this.phase === 'explore' && !this.encountering && !this.warping && !this.strikePlaying) {
       const inGrace = this.time.now < this.gazeGraceUntil;
       this.exposure = stepExposure(this.exposure, {
         seenBy: inGrace ? 0 : seenBy,
@@ -1785,6 +1880,29 @@ export class Ch01KitchenScene extends UIScene {
       this.lastAlert = state;
       if (state === 'chase') audioDirector.playSfxAt(CH01_KITCHEN_ASSET_KEYS.audio.alert, { volume: 0.7 });
     }
+    this.updateChaseBgm(chasing);
+  }
+
+  /**
+   * 潜行曲 ↔ 追击曲。
+   *
+   * 只在自由探索里切（剧本幕有自己的曲子/节奏）；进 chase 立刻切，甩掉 1.2s 后再切回，
+   * 避免「视线一闪一闪」时两首来回淡入淡出。
+   */
+  private updateChaseBgm(chasing: boolean): void {
+    if (this.phase !== 'explore') return;
+    if (chasing) {
+      this.chaseBgmReleaseAt = this.time.now + 1200;
+      if (!this.chaseBgmOn) {
+        this.chaseBgmOn = true;
+        bgmManager.play('ch01KitchenChase');
+      }
+      return;
+    }
+    if (!this.chaseBgmOn) return;
+    if (this.time.now < this.chaseBgmReleaseAt) return;
+    this.chaseBgmOn = false;
+    bgmManager.applySceneBinding();
   }
 
   /** 喊人：把召唤半径内的怪一起拉进追击（同一只怪只喊一次）。 */
@@ -1974,6 +2092,9 @@ export class Ch01KitchenScene extends UIScene {
    */
   private expel(): void {
     if (this.ended || this.phase === 'expelled' || this.phase !== 'explore') return;
+    // 已经在进战斗（红闪 220ms 延迟 + 扭曲 550ms）时不能再插一脚「被驱逐」：
+    // 两者都会切场景，撞在一起会留下一个半死的场景（2026-11-29 实测）。
+    if (this.encountering || this.warping || this.strikePlaying) return;
     this.phase = 'expelled';
     this.expelledFlag.value = true;
     this.tutorialVisible.value = false;
@@ -2429,7 +2550,7 @@ export class Ch01KitchenScene extends UIScene {
       if (!this.scene.isActive()) return;
       if (!hasStrip) {
         // 素材还没生成时也不能断玩法：白光一闪 + 目标淡出，直接进战斗。
-        this.flashStrikeHit(targetPos);
+        this.flashStrikeHit(targetPos, target);
         target.dissolve(this.reduced ? 60 : 180);
         this.time.delayedCall(this.reduced ? 80 : 260, finish);
         return;
@@ -2448,7 +2569,7 @@ export class Ch01KitchenScene extends UIScene {
           player.showStrikeFrame(CH01_Q_BACKSTAB.key, frame, mirrored);
           if (!hit && frame >= CH01_Q_BACKSTAB.hitFrame) {
             hit = true;
-            this.flashStrikeHit(targetPos);
+            this.flashStrikeHit(targetPos, target);
             target.dissolve(this.reduced ? 80 : 220);
           }
         },
@@ -2459,10 +2580,16 @@ export class Ch01KitchenScene extends UIScene {
     const finish = (): void => {
       player.setStrikeOverride(false);
       this.enemies = this.enemies.filter((enemy) => enemy !== target);
-      target.destroy();
       if (this.guard === target) this.guard = null;
       this.strikePlaying = false;
-      this.beginEncounter({ clearedId: target.def.id, chasers: 1, initiative: 'party' });
+      // 偷袭演出已经有冲刺/白光/崩解，转场只接扭曲，不要再叠红闪。
+      this.beginEncounter({
+        clearedId: target.def.id,
+        chasers: 1,
+        kinds: [target.battleKind],
+        initiative: 'party',
+        skipAlertFlash: true,
+      });
     };
 
     const dash = (): void => {
@@ -2498,8 +2625,10 @@ export class Ch01KitchenScene extends UIScene {
   }
 
   /** 偷袭命中：白光斜斩 + 火花 + 音效（reduced 只留静态一道光）。 */
-  private flashStrikeHit(at: MapPoint): void {
+  private flashStrikeHit(at: MapPoint, target?: KitchenEnemy): void {
     audioDirector.playSfxAt(CH01_KITCHEN_ASSET_KEYS.audio.backstab, { volume: 0.6 });
+    // 用户要求：击中怪物时，怪物身上红色闪过。
+    target?.flash(0xff3b30, this.reduced ? 60 : 90);
     this.cameras.main.flash(this.reduced ? 40 : 70, 255, 244, 220);
     const slash = this.add.graphics().setDepth(LAYERS.effects + 3);
     slash.lineStyle(this.reduced ? 8 : 11, 0xffffff, 0.95);
@@ -2550,7 +2679,10 @@ export class Ch01KitchenScene extends UIScene {
 
   private updateXiaobai(): void {
     if (!this.xiaobai || !this.player) return;
-    this.xiaobai.setPosition(this.player.position.x + 54, this.player.position.y - 128);
+    this.xiaobai.setPosition(
+      this.player.position.x + 54,
+      this.player.position.y - 128 - this.xiaobaiBob,
+    );
   }
 
   private startDialogue(lines: readonly DialogueLine[], onDone?: () => void): void {
@@ -2932,6 +3064,9 @@ export class Ch01KitchenScene extends UIScene {
     this.backstabText = null;
     this.highlightRing?.destroy();
     this.highlightRing = null;
+    this.warp?.destroy();
+    this.warp = null;
+    this.warping = false;
     this.alertMeter?.destroy();
     this.alertMeter = null;
     this.alertEye?.destroy();

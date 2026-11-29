@@ -103,7 +103,14 @@ export interface BattleUnitSetup {
   readonly codexId?: string;
 }
 
-export type EnemyArtId = 'miner' | 'cook';
+/**
+ * 敌人的战斗美术 id。
+ *
+ * 御膳房四种幻影各有自己的八向静态：御厨/帮厨用 cook 组，
+ * 太监用 `KITCHEN_CAST.eunuch`，禁军用 `KITCHEN_CAST.guard`（都在 `ch01.kitchen` 闭包里）。
+ * 攻击帧目前只有 cook/miner 两套；其余走 `playStrike` 的程序化回落（斩击弧/前冲），不阻断回合。
+ */
+export type EnemyArtId = 'miner' | 'cook' | 'eunuch' | 'guard' | 'helper';
 
 /** 怪物行为：追击（默认）或站桩（第一场教程战）。 */
 export type BattleBehavior = 'chaser' | 'stationary';

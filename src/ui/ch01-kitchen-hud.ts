@@ -23,6 +23,8 @@ export interface KitchenHudModel {
   readonly sneakHint: Ref<string>;
   /** 被梦域驱逐：底部只留「跟小白说话」。 */
   readonly expelled: Ref<boolean>;
+  /** 偷袭演出 / 扭曲转场期间：底部操作条整块收掉。 */
+  readonly actionHidden: Ref<boolean>;
   readonly alertText: Ref<string>;
   readonly tutorialVisible: Ref<boolean>;
   readonly cardActive: Ref<boolean>;
@@ -104,7 +106,9 @@ export function buildKitchenHud(model: KitchenHudModel): void {
                 ? 'card'
                 : model.expelled.value
                   ? 'expelled'
-                  : 'explore',
+                  : model.actionHidden.value
+                    ? 'hidden'
+                    : 'explore',
         {
           over: () => {
             // 结束卡/失败卡盖在上面时，底部操作条整块收掉，
@@ -123,6 +127,9 @@ export function buildKitchenHud(model: KitchenHudModel): void {
             });
           },
           card: () => {
+            Spacer({ grow: 0 });
+          },
+          hidden: () => {
             Spacer({ grow: 0 });
           },
           expelled: () => {

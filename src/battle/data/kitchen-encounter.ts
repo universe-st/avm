@@ -1,7 +1,7 @@
 import type { BattleEnemySetup, BattleSetup } from '../types';
 import { BATTLE_FIELD_CAP, battleGroupFromChasers } from '../../map/core/alarm';
 import { CH01_KITCHEN_BATTLE_ID } from './ch01-kitchen';
-import { COOK_SKILLS, PLAYER_SKILL_JIE } from './skills';
+import { COOK_SKILLS, EUNUCH_SKILLS, GUARD_SKILLS, PLAYER_SKILL_JIE } from './skills';
 
 /**
  * 御膳房遭遇战的「动态编制」。
@@ -19,9 +19,21 @@ import { COOK_SKILLS, PLAYER_SKILL_JIE } from './skills';
  * 等有了幻影的独立战斗美术再分类型。
  */
 
+/**
+ * 地图上的怪在战斗里对应哪一种幻影。
+ *
+ * 用户的验收点：偷袭太监，战斗里的第一只就必须是太监（2026-11-29 实机）。
+ */
+export type KitchenEnemyKind = 'cook' | 'helper' | 'eunuch' | 'guard';
+
 export interface KitchenEncounterInput {
   /** 同时追击你的怪数量（至少 1）。 */
   readonly chasers: number;
+  /**
+   * 参战来源的 kinds（第一个 = 你偷袭的那只 / 贴你的那只）。
+   * 省略时按老的「御厨 + 帮厨」兜底。
+   */
+  readonly kinds?: readonly KitchenEnemyKind[];
   /** 先手：玩家偷袭 = `party`；被怪从视野外贴上 = `enemy`；正面撞上 = 省略。 */
   readonly initiative?: 'party' | 'enemy' | null;
   /** 场上同时最多几只；省略 4。 */
@@ -34,34 +46,81 @@ type EnemyTemplate = Omit<BattleEnemySetup, 'id' | 'slot' | 'codexId'> & {
   readonly type: string;
 };
 
-/** 御厨·幻影：本体，够得着就守点（站桩）。 */
-const COOK_PHANTOM: EnemyTemplate = {
-  type: 'cook-phantom',
-  name: '御厨·幻影',
-  hp: 40,
-  atk: 10,
-  spd: 12,
-  defense: 3,
-  dodge: 2,
-  skills: [COOK_SKILLS[0]!, COOK_SKILLS[1]!],
-  art: 'cook',
-  behavior: 'stationary',
+interface KindTemplate {
+  readonly type: string;
+  readonly name: string;
+  readonly hp: number;
+  readonly atk: number;
+  readonly spd: number;
+  readonly defense?: number;
+  readonly dodge?: number;
+  readonly skills: readonly string[];
+  readonly art: EnemyTemplate['art'];
+  readonly behavior: EnemyTemplate['behavior'];
+  readonly label: string;
+}
+
+/**
+ * 四种来源的战斗模板。
+ *
+ * - 数值：御厨/帮厨沿用原双怪；太监/禁军与厨子同一套数值（只换招式名），不引入新的平衡风险。
+ * - `art`：cook/helper 用厨子八向；eunuch/guard 用 `ch01.kitchen` 里同名的八向静态。
+ */
+const KIND_TEMPLATES: Readonly<Record<KitchenEnemyKind, KindTemplate>> = {
+  cook: {
+    type: 'cook-phantom',
+    name: '御厨·幻影',
+    hp: 40,
+    atk: 10,
+    spd: 12,
+    defense: 3,
+    dodge: 2,
+    skills: [COOK_SKILLS[0]!, COOK_SKILLS[1]!],
+    art: 'cook',
+    behavior: 'stationary',
+    label: '御厨',
+  },
+  helper: {
+    type: 'helper-phantom',
+    name: '帮厨·幻影',
+    hp: 24,
+    atk: 7,
+    spd: 10,
+    defense: 2,
+    skills: [COOK_SKILLS[0]!, COOK_SKILLS[1]!],
+    art: 'helper',
+    behavior: 'chaser',
+    label: '帮厨',
+  },
+  eunuch: {
+    type: 'eunuch-phantom',
+    name: '太监·幻影',
+    hp: 30,
+    atk: 8,
+    spd: 11,
+    defense: 2,
+    dodge: 1,
+    skills: [EUNUCH_SKILLS[0]!, EUNUCH_SKILLS[1]!],
+    art: 'eunuch',
+    behavior: 'chaser',
+    label: '太监',
+  },
+  guard: {
+    type: 'guard-phantom',
+    name: '禁军·幻影',
+    hp: 36,
+    atk: 9,
+    spd: 13,
+    defense: 3,
+    dodge: 1,
+    skills: [GUARD_SKILLS[0]!, GUARD_SKILLS[1]!],
+    art: 'guard',
+    behavior: 'chaser',
+    label: '禁军',
+  },
 };
 
-/** 帮厨·幻影：本体，追着你走。 */
-const HELPER_PHANTOM: EnemyTemplate = {
-  type: 'helper-phantom',
-  name: '帮厨·幻影',
-  hp: 24,
-  atk: 7,
-  spd: 10,
-  defense: 2,
-  skills: [COOK_SKILLS[0]!, COOK_SKILLS[1]!],
-  art: 'cook',
-  behavior: 'chaser',
-};
-
-/** 幻影·残影：人一多的时候顶上来的杂兵，别让 4 个满血御厨把玩家秒了。 */
+/** 第 3 只起顶上来的人多幻影：数值压低，别让 4 个满血御厨把玩家秒了。 */
 const SHADE_PHANTOM: EnemyTemplate = {
   type: 'shade-phantom',
   name: '幻影·残影',
@@ -91,24 +150,33 @@ export function buildKitchenEncounter(input: KitchenEncounterInput): BattleSetup
   const fieldCap = Math.max(1, Math.floor(input.fieldCap ?? BATTLE_FIELD_CAP));
   const group = battleGroupFromChasers(Math.max(1, Math.floor(input.chasers)), fieldCap);
 
+  const kinds = input.kinds ?? [];
   const perType = new Map<string, number>();
   const makeEnemy = (index: number): BattleEnemySetup => {
-    const template =
-      index === 0 ? COOK_PHANTOM : index === 1 ? HELPER_PHANTOM : SHADE_PHANTOM;
-    const seq = (perType.get(template.type) ?? 0) + 1;
+    const kind = kinds[index];
+    const template: EnemyTemplate | KindTemplate | undefined =
+      index >= 2 || kind === undefined
+        ? index === 0
+          ? KIND_TEMPLATES.cook
+          : index === 1
+            ? KIND_TEMPLATES.helper
+            : SHADE_PHANTOM
+        : KIND_TEMPLATES[kind];
+    const chosen = template ?? SHADE_PHANTOM;
+    const seq = (perType.get(chosen.type) ?? 0) + 1;
     perType.set(template.type, seq);
     return {
-      id: `${template.type}#${seq}`,
-      codexId: template.type,
-      name: template.name,
-      hp: template.hp,
-      atk: template.atk,
-      spd: template.spd,
-      ...(template.defense === undefined ? {} : { defense: template.defense }),
-      ...(template.dodge === undefined ? {} : { dodge: template.dodge }),
-      skills: template.skills,
-      art: template.art,
-      behavior: template.behavior,
+      id: `${chosen.type}#${seq}`,
+      codexId: chosen.type,
+      name: chosen.name,
+      hp: chosen.hp,
+      atk: chosen.atk,
+      spd: chosen.spd,
+      ...(chosen.defense === undefined ? {} : { defense: chosen.defense }),
+      ...(chosen.dodge === undefined ? {} : { dodge: chosen.dodge }),
+      skills: chosen.skills,
+      art: chosen.art,
+      behavior: chosen.behavior,
     };
   };
 

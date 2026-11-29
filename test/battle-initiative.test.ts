@@ -245,3 +245,43 @@ describe('先手回合', () => {
     expect(state.enemies).toHaveLength(2);
   });
 });
+
+describe('偷袭谁就打谁（2026-11-29 用户验收）', () => {
+  it('kinds 的第一个决定第一只幻影的种类与贴图', () => {
+    const setup = buildKitchenEncounter({ chasers: 1, kinds: ['eunuch'], initiative: 'party' });
+    expect(setup.enemies).toHaveLength(2);
+    expect(setup.enemies[0]!.name).toBe('太监·幻影');
+    expect(setup.enemies[0]!.art).toBe('eunuch');
+    expect(setup.enemies[0]!.codexId).toBe('eunuch-phantom');
+    // 技能是太监自己的（数值同厨子，只换名）。
+    expect(setup.enemies[0]!.skills[0]).toBe('eunuch.sweep');
+    // 第二只是兜底帮厨。
+    expect(setup.enemies[1]!.name).toBe('帮厨·幻影');
+  });
+
+  it('禁军 / 帮厨 也各有自己的名字与贴图', () => {
+    const guard = buildKitchenEncounter({ chasers: 1, kinds: ['guard'] });
+    expect(guard.enemies[0]!.name).toBe('禁军·幻影');
+    expect(guard.enemies[0]!.art).toBe('guard');
+    expect(guard.enemies[0]!.skills[0]).toBe('guard.sweep');
+
+    const helper = buildKitchenEncounter({ chasers: 1, kinds: ['helper'] });
+    expect(helper.enemies[0]!.name).toBe('帮厨·幻影');
+    expect(helper.enemies[0]!.art).toBe('helper');
+  });
+
+  it('不传 kinds 时行为与旧版一致（御厨 + 帮厨）', () => {
+    const setup = buildKitchenEncounter({ chasers: 1 });
+    expect(setup.enemies.map((enemy) => enemy.name)).toEqual(['御厨·幻影', '帮厨·幻影']);
+  });
+
+  it('kinds 数量不足时后续按残影补位', () => {
+    const setup = buildKitchenEncounter({ chasers: 2, kinds: ['eunuch'] });
+    expect(setup.enemies.map((enemy) => enemy.name)).toEqual([
+      '太监·幻影',
+      '帮厨·幻影',
+      '幻影·残影',
+      '幻影·残影',
+    ]);
+  });
+});

@@ -77,6 +77,19 @@ export const BGM_TRACKS = {
     fadeOutMs: 700,
   },
   /**
+   * 御膳房「被发现」的追击曲（2026-11-29）。
+   *
+   * 不是场景绑定，是**场景内 cue**：`phase==='explore'` 且有人进入 chase 时
+   * `bgmManager.play('ch01KitchenChase')`，甩掉 1.2s 后 `applySceneBinding()` 回潜行曲。
+   * 交叉淡化要短（进 chase 的瞬间必须立刻变脸），所以 fadeIn 320 / fadeOut 420。
+   */
+  ch01KitchenChase: {
+    key: CH01_ASSET_KEYS.audio.kitchenChaseBgm,
+    label: '御膳房追击《梁上君子 · 追击》',
+    fadeInMs: 320,
+    fadeOutMs: 420,
+  },
+  /**
    * 第一章战斗曲《刺王杀驾》。
    *
    * 金殿剧情战与御膳房遭遇战共用：节奏轻快激动的中国古风战斗曲。

@@ -114,6 +114,32 @@ export class KitchenEnemy {
     return this.unit.caught;
   }
 
+  /**
+   * 进战斗时它算哪一种幻影（御厨/帮厨/太监/禁军）。
+   *
+   * 与 `resolveCast()` 同一套判定：用户验收点是「偷袭太监，战斗里也得是太监」。
+   */
+  get battleKind(): 'cook' | 'helper' | 'eunuch' | 'guard' {
+    if (this.guard) return 'guard';
+    if (this.def.id.includes('pantry') || this.def.label === '太监') return 'eunuch';
+    if (this.def.label === '帮厨') return 'helper';
+    return 'cook';
+  }
+
+  /** 当前贴图帧号（DEV 验收用：证明它在播行走帧，不是在平移）。 */
+  get spriteFrame(): string {
+    const frame = this.sprite.frame;
+    return frame ? String(frame.name) : '0';
+  }
+
+  /** 被命中的红闪（偷袭那一拍：用户要求「怪物身上红色闪过」）。 */
+  flash(color = 0xff3b30, ms = 90): void {
+    this.sprite.setTint(color);
+    this.container.scene.time.delayedCall(Math.max(1, ms), () => {
+      if (this.sprite.active) this.sprite.clearTint();
+    });
+  }
+
   get coneTiles(): ReadonlySet<string> {
     return this.coneTilesValue;
   }
@@ -159,7 +185,9 @@ export class KitchenEnemy {
     const moved = Math.hypot(position.x - this.lastX, position.y - this.lastY) > 0.18;
     this.lastX = position.x;
     this.lastY = position.y;
-    if (!moved || this.cook) {
+    // 以前这里还 `|| this.cook`：厨系怪永远不播行走帧。站桩时 `moved=false` 本来就回静态，
+    // 加了这条件之后它们一旦会追人（2026-11-29）就变成「平移」。
+    if (!moved) {
       this.walkClock = 0;
       this.walkFrame = 0;
       this.sprite.setTexture(this.cast.still[castDir(this.cast, this.facingKey)]);

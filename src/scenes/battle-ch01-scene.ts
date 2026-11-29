@@ -1094,17 +1094,31 @@ export class BattleCh01Scene extends UIScene {
 
   private enemyArt(enemy: BattleUnit): BattleActorArt {
     const facing = enemy.facing ?? 'left';
-    if (enemy.art === 'cook') {
-      const cook = KITCHEN_CAST.cook;
+    if (
+      enemy.art === 'cook' ||
+      enemy.art === 'helper' ||
+      enemy.art === 'eunuch' ||
+      enemy.art === 'guard'
+    ) {
+      // 御膳房的四种幻影共用同一套厨房八向（cook / eunuch / guard 三组素材都在 ch01.kitchen 闭包里）。
+      const cast =
+        enemy.art === 'eunuch'
+          ? KITCHEN_CAST.eunuch
+          : enemy.art === 'guard'
+            ? KITCHEN_CAST.guard
+            : KITCHEN_CAST.cook;
       const dirs = {} as Record<Facing8, string>;
-      for (const value of FACING_VALUES) dirs[value] = cook.still[castDir(cook, value)];
+      for (const value of FACING_VALUES) dirs[value] = cast.still[castDir(cast, value)];
       const scaleForFacing = (value: Facing8): number =>
-        castScale(cook, castDir(cook, value)) * BATTLE_COOK_ART.scaleFactor;
+        castScale(cast, castDir(cast, value)) * BATTLE_COOK_ART.scaleFactor;
       return {
         idleKey: dirs[facing],
         dirKeys: dirs,
         facing,
-        attacks: BATTLE_COOK_ATTACKS,
+        // 攻击帧只有厨子一套；太监/禁军没有自己的 strip → 走 `playStrike` 的程序化回落。
+        ...(enemy.art === 'cook' || enemy.art === 'helper'
+          ? { attacks: BATTLE_COOK_ATTACKS }
+          : {}),
         displayScale: scaleForFacing(facing),
         figureHeight: 371,
         scaleForFacing,
@@ -2379,8 +2393,10 @@ export class BattleCh01Scene extends UIScene {
     art: BattleUnit['art'] | undefined,
     skillId: string,
   ): BattleStrikeStrip | undefined {
-    const attacks = art === 'cook' ? BATTLE_COOK_ATTACKS : BATTLE_MINER_ATTACKS;
-    return attacks[skillId];
+    if (art === 'miner') return BATTLE_MINER_ATTACKS[skillId];
+    if (art === 'cook' || art === 'helper') return BATTLE_COOK_ATTACKS[skillId];
+    // 太监/禁军：暂时没有自己的攻击条，返回 undefined → 程序化斩击弧/前冲。
+    return undefined;
   }
 
   private playEnemyImpactFx(

@@ -54,6 +54,12 @@ export interface PlayerActorOptions {
   readonly crouchWalkSheets?: Readonly<Record<Facing, string>>;
   readonly crouchFrameCount?: number;
   /**
+   * 下蹲 sheet 的帧宽；省略 = 与 `frameWidth` 相同。
+   *
+   * 下蹲画布比站立宽（208 vs 160），帧宽不单独给的话切帧会切错、人看起来「被压窄」。
+   */
+  readonly crouchFrameWidth?: number;
+  /**
    * 偷袭突刺的横排 strip（帧宽/帧高与站立 Q 版不同：320×400 × 8）。
    *
    * 必须在构造时把每一帧注册进纹理，否则 `setTexture(key, n)` 会报
@@ -112,6 +118,7 @@ export class PlayerActor {
   private readonly crouchStaticKeys: Readonly<Record<Facing, string>> | null;
   private readonly crouchWalkSheets: Readonly<Record<Facing, string>> | null;
   private readonly crouchFrameCount: number;
+  private readonly crouchFrameWidth: number;
   private readonly strikeStrip: PlayerActorOptions['strikeStrip'] | null;
   /** 潜行姿态：独立的布尔，不进 `PlayerPose`（坐姿仍是最高的独占姿态）。 */
   private crouching = false;
@@ -145,6 +152,8 @@ export class PlayerActor {
     this.crouchFrameCount = Math.max(1, options.crouchFrameCount ?? 8);
     this.strikeStrip = options.strikeStrip ?? null;
     this.frameWidth = options.frameWidth ?? 64;
+    // 必须在 frameWidth 之后：省略 crouchFrameWidth 时默认跟随站立帧宽。
+    this.crouchFrameWidth = Math.max(1, options.crouchFrameWidth ?? this.frameWidth);
     this.frameHeight = options.frameHeight ?? 96;
     this.walkFrameCount = options.walkFrameCount ?? CH01_WALK_FRAME_COUNT;
     this.spriteScale = options.spriteScale ?? 1;
@@ -178,7 +187,25 @@ export class PlayerActor {
       }
     };
     registerFrames(this.walkSheets, this.walkFrameCount);
-    if (this.crouchWalkSheets) registerFrames(this.crouchWalkSheets, this.crouchFrameCount);
+    if (this.crouchWalkSheets) {
+      // 下蹲 sheet 的帧宽和站立不同（208 vs 160），要单独切帧。
+      for (const key of Object.values(this.crouchWalkSheets)) {
+        if (!scene.textures.exists(key)) continue;
+        const texture = scene.textures.get(key);
+        for (let index = 0; index < this.crouchFrameCount; index += 1) {
+          if (!texture.has(String(index))) {
+            texture.add(
+              index,
+              0,
+              index * this.crouchFrameWidth,
+              0,
+              this.crouchFrameWidth,
+              this.frameHeight,
+            );
+          }
+        }
+      }
+    }
     if (this.strikeStrip && scene.textures.exists(this.strikeStrip.key)) {
       const texture = scene.textures.get(this.strikeStrip.key);
       for (let index = 0; index < this.strikeStrip.frameCount; index += 1) {

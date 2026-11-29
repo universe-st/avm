@@ -76,6 +76,46 @@ export const SKILLS: Readonly<Record<string, SkillDef>> = {
     cooldown: 3,
     desc: '整座灶台一颤，全站位都会挨一下。',
   },
+  /* ------------------------------------------------------------------ *
+   * 厨房其余幻影的招式：**数值与厨子完全一致**，只换名字/文案。
+   *
+   * 为什么不给它们新的机制：御膳房的平衡是按「横扫 + 单点重击」这套调出来的，
+   * 换名不换数就没有新的平衡风险；等真机看下来需要区分再改数值。
+   * ------------------------------------------------------------------ */
+  'eunuch.sweep': {
+    id: 'eunuch.sweep',
+    name: '拂尘横扫',
+    power: 0.75,
+    positional: false,
+    hit: 'front-arc',
+    desc: '拂尘扫过正面与侧面。',
+  },
+  'eunuch.oil': {
+    id: 'eunuch.oil',
+    name: '袖里阴风',
+    power: 1.1,
+    positional: false,
+    hit: 'single-front',
+    cooldown: 2,
+    desc: '只打正面；侧后方安全。',
+  },
+  'guard.sweep': {
+    id: 'guard.sweep',
+    name: '铁臂横扫',
+    power: 0.75,
+    positional: false,
+    hit: 'front-arc',
+    desc: '禁军的铁臂扫过正面与侧面。',
+  },
+  'guard.oil': {
+    id: 'guard.oil',
+    name: '禁军冲撞',
+    power: 1.1,
+    positional: false,
+    hit: 'single-front',
+    cooldown: 2,
+    desc: '只打正面；侧后方安全。',
+  },
 };
 
 export function getSkill(id: string): SkillDef | undefined {
@@ -107,3 +147,7 @@ export const PLAYER_SKILL_JIE = 'player.jielitusi';
 export const MINER_QUAKE_SKILL = 'miner.quake';
 export const MINER_SKILLS = ['miner.sweep', 'miner.thrust', MINER_QUAKE_SKILL] as const;
 export const COOK_SKILLS = ['cook.sweep', 'cook.oil', 'cook.quake'] as const;
+/** 太监·幻影：数值同厨子，只换名（拂尘横扫 / 袖里阴风）。 */
+export const EUNUCH_SKILLS = ['eunuch.sweep', 'eunuch.oil'] as const;
+/** 禁军·幻影：数值同厨子，只换名（铁臂横扫 / 禁军冲撞）。 */
+export const GUARD_SKILLS = ['guard.sweep', 'guard.oil'] as const;

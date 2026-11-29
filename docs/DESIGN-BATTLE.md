@@ -329,6 +329,21 @@ hitPointsFor(origin, aim, hit): SlotId[]
 
 伤害路径：正面 13（16−3）→ 进入落点选择、落到右侧（背后）→ 背袭 23（24−1.5）；两只合计约 64 血，实际 4–6 刀。帮厨第一动通常在右上往左上追击；v3.1 不显示意图，玩家靠站位/防御。
 
+### 7.3.1 敌方种类跟地图来源一致（2026-11-29）
+
+| 地图来源 | 战斗 art | 名字 | 图鉴 | 技能（数值同厨子，只换名） |
+| --- | --- | --- | --- | --- |
+| 御厨 / `cook.*` | `cook` | 御厨·幻影 | `cook-phantom` | 菜刀横扫 / 热油泼洒 |
+| 帮厨 / `patrol.woodshed` 等 | `helper`（用厨子八向） | 帮厨·幻影 | `helper-phantom` | 同上 |
+| 太监 / `patrol.pantry*`、`guard.larder` | `eunuch`（`KITCHEN_CAST.eunuch`） | 太监·幻影 | `eunuch-phantom` | 拂尘横扫 / 袖里阴风 |
+| 门卫 / `guard.miner` | `guard`（`KITCHEN_CAST.guard`） | 禁军·幻影 | `guard-phantom` | 铁臂横扫 / 禁军冲撞 |
+| 第 3 只起的分身 | `cook` | 幻影·残影 | `shade-phantom` | 菜刀横扫 |
+
+- 场景侧 `beginEncounter` 传 `kinds`（第一个 = 你偷袭的那只 / 贴你的那只），`buildKitchenEncounter` 按它出第一只。
+- 攻击帧目前只有 cook/miner 两套：太监/禁军走 `playStrike` 的**程序化回落**（斩击弧/前冲），不阻断回合；
+  实机看效果后若要更像样，再补 2 条 eunuch strip。
+- 行动条头像：`head_eunuch` / `head_guard` 由 `tools/make-battle-heads.py` 从对应 down 静态图派生。
+
 ### 7.3 御膳房·动态遭遇（2026-11-29 起，替代写死的双怪）
 
 `battle.ch01.kitchen` 现在由两个来源生成 `BattleSetup`：
