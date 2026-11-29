@@ -17,6 +17,10 @@ export class VirtualJoystick {
   private readonly knob: Phaser.GameObjects.Graphics;
   private pointerId: number | null = null;
   private enabled = true;
+  /** 只读：现在摇杆能不能推（DEV 验收 / 场景断言「对话结束控制权还回来了」）。 */
+  get isEnabled(): boolean {
+    return this.enabled;
+  }
   private vectorValue: MapPoint = { x: 0, y: 0 };
 
   constructor(
@@ -85,6 +89,18 @@ export class VirtualJoystick {
     this.base.setVisible(true).setAlpha(enabled ? 1 : 0.3);
     this.knob.setVisible(true).setAlpha(enabled ? 1 : 0.24);
     if (!enabled) this.reset();
+  }
+
+  /**
+   * 幂等开关：状态没变就什么都不做。
+   *
+   * 场景每帧把「能不能动」收敛到当前状态（`Ch01KitchenScene.restoreControl()`）时用这个，
+   * 不用在场景里另存一份缓存——缓存一旦和直接 `setEnabled(false)` 的调用点失同步，
+   * 就会出现「对话结束摇杆还是灰的」（2026-11-29 锅盖卡人就是这么来的）。
+   */
+  syncEnabled(enabled: boolean): void {
+    if (this.enabled === enabled) return;
+    this.setEnabled(enabled);
   }
 
   destroy(): void {

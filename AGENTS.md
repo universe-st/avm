@@ -182,6 +182,8 @@ pnpm android:release
   - 小白漂浮：`__avmKitchen().xiaobaiBob` 应在 0–8 之间周期变化。
   - 迷雾跨战斗：走一段 → `__avmKitchen().simulateBattleReturn()` → 回来后 `exploredCount` 不变、
     走过的路仍然亮着（DEV 后门走的就是 true 的 retry 路径）。
+  - 对话借还控制权：`__avmKitchen.interact('stove.west.1')`（或走到锅边按 E）→ 对话中 `controlEnabled=false`，
+    最后一句后变 `true` 且能立刻走动；`backdoor` 同理（2026-11-29 锅盖卡人）。
   - 区域地图：右上角「地图」→ 已探索正常色、未探索黑+网格、区域名、金点玩家；打开时怪不动；
     **点任意处 / 返回键 / 再点一次「地图」** 三条路都能关；对话中不显示这个按钮。
     `__avmKitchen().mapOpen` 可读开关状态。
@@ -292,6 +294,15 @@ pnpm android:release
   depth `SCREEN_LAYERS.stamp + 2`），并且**至少三条关闭路径**：点任意处（`pointerdown`，
   开的那一下要 160ms 忽略窗）、返回键、右上角「地图」再点一次。
   以后要做「覆盖全屏、必须能退」的面板，直接用屏幕层 + 多点关闭，别赌 Compose 模态在真机的表现。
+- **控制权「借还」只有一套判定（2026-11-29 真机「跟锅盖对话之后人被卡住了」）**：御膳房 `startDialogue()`
+  会关掉摇杆，但 `stove-loot` / `backdoor` / `gate-repeat` 这类**没有 onDone 的对话**收尾时没人开回来，
+  玩家永远动不了。现在：
+  ① `restoreControl()` 是唯一的「能不能动」判定（对话/结束卡/演出/转场/遭遇战/躲藏/地图/菜单/驱逐/结局都算压着）；
+  ② `finishDialogue()` 在 `done?.()` 之后必调它；`update()` 开头每帧再收敛一次（任何分支提前 return 也不会卡住）；
+  ③ `VirtualJoystick.syncEnabled()` 幂等，场景不再自己缓存「该不该开」——缓存一旦和直接 `setEnabled(false)` 失同步就会复发；
+  ④ **不要在对话分支里直接 `joystick.setEnabled(false)`**，改状态标记 + `restoreControl()`。
+  验收：`__avmKitchen().controlEnabled` / `dialogueOpen`；对话中 false、最后一句之后 true 且能立刻走动；
+  DEV 还能 `__avmKitchen.interact('stove.west.1'|'backdoor')` 直接走交互入口，不必站到物件边。
 - **音效必须按「手机外放可闻」验收峰值（2026-11-29 实测）**：厨房那套 SFX 从没归一 ——
   背刺 −17.9 dBFS、脚步声 −43 dBFS（等于静音），用户只会得到「偷袭没有音效」。
   规则：SFX 峰值统一 **−4..−6 dBFS**（BGM 仍是 −16 LUFS），后期必须**在最终 MP3 上复测**

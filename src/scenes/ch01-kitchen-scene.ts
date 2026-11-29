@@ -528,6 +528,8 @@ export class Ch01KitchenScene extends UIScene {
   }
 
   override update(time: number, delta: number): void {
+    // 每帧把「能不能动」收敛到当前状态：任何分支提前 return 也不会把摇杆留在禁用态。
+    this.restoreControl();
     const dt = Math.min(50, Math.max(0, delta));
     this.drawAlertMeter(time);
     this.drawChaseHints();
@@ -996,6 +998,14 @@ export class Ch01KitchenScene extends UIScene {
         });
         return null;
       },
+      /**
+       * 走交互同一条入口（`handleInteractable`）而不必真的站到物件旁边：
+       * 用来验收「对话结束后控制权有没有还回来」（2026-11-29 锅盖卡人）。
+       */
+      interact: (id: string): unknown => {
+        this.handleInteractable(id);
+        return this.debugSnapshot();
+      },
       setExposure: (value: number): unknown => {
         const clamped = Math.max(0, Math.min(100, Number(value) || 0));
         this.exposure = { value: clamped, unseenMs: 0 };
@@ -1012,6 +1022,9 @@ export class Ch01KitchenScene extends UIScene {
     return {
       exploredCount: this.explored.size,
       mapOpen: this.mapOpen,
+      controlEnabled: this.joystick?.isEnabled ?? null,
+      dialogueOpen: this.dialogue !== null,
+      cardVisible: this.cardVisible,
       phase: this.phase,
       exposure: this.exposure.value,
       exposureStage: this.exposureStageValue.value,
@@ -1384,7 +1397,7 @@ export class Ch01KitchenScene extends UIScene {
   private startKenSearch(): void {
     this.phase = 'haystack';
     this.objective.value = KITCHEN_OBJECTIVES.haystack;
-    this.joystick?.setEnabled(true);
+    this.restoreControl();
     this.haystackReady = false;
     this.revealAround(5, 45, 3);
     // 玩家这会儿还在灶台边（离草堆 15 格），老肯只要 14 格；不给他一个犹豫的拍子就是必输局。
@@ -2260,7 +2273,7 @@ export class Ch01KitchenScene extends UIScene {
     this.phase = 'explore';
     this.expelledFlag.value = false;
     this.objective.value = KITCHEN_OBJECTIVES.explore;
-    this.joystick?.setEnabled(true);
+    this.restoreControl();
     this.cameras.main.flash(this.reduced ? 80 : 260, 255, 255, 255);
     this.updateVision(1000);
     this.updateCones(100);
@@ -2584,7 +2597,7 @@ export class Ch01KitchenScene extends UIScene {
     this.hidden = null;
     this.haystackReady = false;
     this.player?.display?.setAlpha(1);
-    this.joystick?.setEnabled(true);
+    this.restoreControl();
   }
 
   private onBackstab(): void {
@@ -2775,7 +2788,9 @@ export class Ch01KitchenScene extends UIScene {
     this.dialoguePageCount.value = 1;
     this.historyLineIndex = -1;
     this.lastTyped = 0;
-    this.joystick?.setEnabled(false);
+    // `this.dialogue` 已经是非空，`restoreControl()` 会按状态收掉摇杆；
+    // 不要在这里直接 setEnabled——直接调用会和统一判定打架（2026-11-29 锅盖卡人）。
+    this.restoreControl();
     this.tutorialVisible.value = false;
     this.promptText?.setVisible(false);
     this.backstabText?.setVisible(false);
@@ -2851,6 +2866,35 @@ export class Ch01KitchenScene extends UIScene {
     const done = this.dialogueOnDone;
     this.dialogueOnDone = null;
     done?.();
+    // 机制：`startDialogue()` 会借走摇杆，**每一段对话收尾都必须还回来**。
+    // 2026-11-29 用户实测「跟锅盖对话之后人被卡住了」：`stove-loot` / `backdoor` /
+    // `gate-repeat` 这类没有 onDone 的对话以前只关不开，玩家永远动不了。
+    this.restoreControl();
+  }
+
+  /**
+   * 「现在能不能动」的唯一判定。
+   *
+   * 对话借走控制权之后由这里统一归还；关闭时只要还有任何东西压着（结束卡/演出/转场/
+   * 遭遇战/躲藏/地图/菜单/被驱逐），就继续保持禁用。新增「借走控制权」的状态时
+   * 必须同步加进这个列表，否则就会出现「对话结束人卡住」。
+   */
+  private restoreControl(): void {
+    if (!this.joystick) return;
+    const blocked =
+      this.ended ||
+      this.dialogue !== null ||
+      this.cardVisible ||
+      this.warping ||
+      this.strikePlaying ||
+      this.encountering ||
+      this.hidden !== null ||
+      this.mapOpen ||
+      this.menuModal?.open === true ||
+      this.phase === 'expelled' ||
+      this.phase === 'done' ||
+      this.phase === 'failed';
+    this.joystick.syncEnabled(!blocked);
   }
 
   private cancelAutoAdvance(): void {
@@ -3057,7 +3101,7 @@ export class Ch01KitchenScene extends UIScene {
     if (!this.mapOpen) return;
     this.mapOpen = false;
     this.actionHidden.value = false;
-    this.joystick?.setEnabled(true);
+    this.restoreControl();
     this.input.off('pointerdown', this.onMapPointerDown, this);
     this.destroyMapOverlay();
     if (this.textures.exists(Ch01KitchenScene.MAP_PREVIEW_KEY)) {

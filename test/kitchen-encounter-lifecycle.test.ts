@@ -181,3 +181,47 @@ describe('地图是可关闭的原生层（2026-11-29 真机「关不掉」返�
     expect(open).toMatch(/this\.mapIgnorePointerUntil = this\.time\.now \+ 160/);
   });
 });
+
+describe('控制权借还（2026-11-29 锅盖卡人）', () => {
+  it('每段对话收尾都必须把控制权还回来（finishDialogue 里 done?.() 之后调 restoreControl）', () => {
+    const finish = blockOf('  private finishDialogue(): void {', '  /**\n   * 「现在能不能动」的唯一判定。');
+    const doneAt = finish.indexOf('done?.();');
+    const restoreAt = finish.indexOf('this.restoreControl();');
+    expect(doneAt).toBeGreaterThanOrEqual(0);
+    expect(restoreAt).toBeGreaterThan(doneAt);
+  });
+
+  it('restoreControl 是全场景唯一的「能不能动」判定，且列出了所有压着控制权的状态', () => {
+    const restore = blockOf('  private restoreControl(): void {', '  private cancelAutoAdvance(): void {');
+    for (const gate of [
+      'this.ended',
+      'this.dialogue !== null',
+      'this.cardVisible',
+      'this.warping',
+      'this.strikePlaying',
+      'this.encountering',
+      'this.hidden !== null',
+      'this.mapOpen',
+      'this.menuModal?.open === true',
+      "this.phase === 'expelled'",
+      "this.phase === 'done'",
+      "this.phase === 'failed'",
+    ]) {
+      expect(restore).toContain(gate);
+    }
+    expect(restore).toMatch(/this\.joystick\.syncEnabled\(!blocked\)/);
+  });
+
+  it('startDialogue 不许自己关摇杆（必须走统一判定，否则缓存/开关会失同步）', () => {
+    const start = blockOf('  private startDialogue(', '  private handleDialogueEvents(');
+    expect(start).not.toMatch(/joystick\?\.setEnabled/);
+    expect(start).toMatch(/this\.restoreControl\(\)/);
+  });
+
+  it('update 每帧先收敛控制权（任何提前 return 都不会把摇杆留在禁用态）', () => {
+    // 必须在任何早退（菜单/卡片/结局）之前收敛一次：签名后的第一句就是它。
+    expect(SOURCE).toMatch(
+      /override update\(time: number, delta: number\): void \{\s*(?:\/\/[^\n]*\n\s*)*this\.restoreControl\(\);/,
+    );
+  });
+});
