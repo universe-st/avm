@@ -17,12 +17,18 @@ import { PlayerActor } from '../actors/player-actor';
 import { KitchenEnemy } from '../actors/kitchen-enemy';
 import { PairActor } from '../actors/pair-actor';
 import { Ch01KitchenRoomView } from '../world/ch01-kitchen-room-view';
+import {
+  clearFogMemory,
+  fogMemoryFor,
+  rememberFogMask,
+} from '../world/kitchen-fog-memory';
 import { buildKitchenHud } from '../ui/ch01-kitchen-hud';
 import {
   openKitchenEndCard,
   openKitchenExitConfirm,
   openKitchenFailCard,
 } from '../ui/kitchen-modals';
+import { openKitchenMapModal } from '../ui/kitchen-map-modal';
 import { LAYERS, SCREEN_LAYERS } from '../render/layers';
 import { SCENE_KEYS } from '../app/scene-keys';
 import { applyCamera, getViewportPlan } from '../app/viewport';
@@ -35,7 +41,11 @@ import { CH01_KITCHEN_ASSET_KEYS, KITCHEN_CAST } from '../assets/keys';
 import { typeVoiceForSpeaker } from '../audio/type-voice';
 import { autoAdvanceDelay, resolveReducedMotion, settings, textSpeedFactor } from '../app/settings';
 import { isStageLaunchContext, stageBoolParam, stageParam, type StageLaunchContext } from '../dev/stage-types';
-import { CH01_KITCHEN_ROOM, KITCHEN_GATE_GUARD_ID } from '../map/rooms/ch01-kitchen';
+import {
+  CH01_KITCHEN_ROOM,
+  KITCHEN_GATE_GUARD_ID,
+  KITCHEN_ZONES,
+} from '../map/rooms/ch01-kitchen';
 import { canBackstab, contactInitiative } from '../map/core/ambush';
 import { canStartSneak, canKeepSneak } from '../map/core/cover';
 import { findAlarmTargets } from '../map/core/alarm';
@@ -314,6 +324,9 @@ export class Ch01KitchenScene extends UIScene {
   private dialogueOnDone: (() => void) | null = null;
   private readonly history = new DialogueHistory();
   private historyModal: ModalHandle | null = null;
+  /** 区域地图面板（打开时暂停世界，和菜单同等待遇）。 */
+  private mapModal: ModalHandle | null = null;
+  private static readonly MAP_PREVIEW_KEY = 'kitchen-map-preview';
   private failCard: ModalHandle | null = null;
   private endCard: ModalHandle | null = null;
   private exitModal: ModalHandle | null = null;
@@ -437,7 +450,6 @@ export class Ch01KitchenScene extends UIScene {
     this.warp = null;
     this.actionHidden.value = false;
     this.sneakHintUntil = 0;
-
     if (isStageLaunchContext(data)) {
       const context: StageLaunchContext = data;
       this.preview = true;
@@ -477,6 +489,10 @@ export class Ch01KitchenScene extends UIScene {
     // 读档：`{ restore: SaveDataV1 }`（由 `restoreSaveFromScene()` 统一投递）。
     // 存档只写在自由探索，所以恢复目标就是「进入 explore」；位置/BGM 在 create 里落。
     this.restore = readRestorePayload(data);
+
+    // 只有「从头进本节」才清空探索记忆；战斗回来（retried）与读档都要保留
+    // （用户 2026-11-29：探索过的阴影消失状态要扛过一场战斗）。
+    if (!this.retried && !this.restore) clearFogMemory(this.room.id);
   }
 
   override create(): void {
@@ -514,7 +530,7 @@ export class Ch01KitchenScene extends UIScene {
     this.drawAlertMeter(time);
     this.drawChaseHints();
     // 菜单打开 = 游戏暂停：对话逐字/巡逻/视锥全部停住，关闭后从原状态继续。
-    if (this.menuModal?.open === true) {
+    if (this.menuModal?.open === true || this.mapModal?.open === true) {
       this.player?.sync();
       this.updateXiaobai();
       return;
@@ -592,6 +608,10 @@ export class Ch01KitchenScene extends UIScene {
         audioDirector.playClick();
         this.openMenu();
       },
+      onMap: () => {
+        audioDirector.playClick();
+        this.openMap();
+      },
       onSkipDialogue: () => {
         audioDirector.playClick();
         this.skipDialogue();
@@ -621,6 +641,10 @@ export class Ch01KitchenScene extends UIScene {
   }
 
   protected override onBack(): boolean {
+    if (this.mapModal?.open === true) {
+      this.closeMap();
+      return true;
+    }
     if (this.ended) return true;
     this.openExitConfirm();
     return true;
@@ -652,7 +676,8 @@ export class Ch01KitchenScene extends UIScene {
     this.stepDistance = 0;
     this.stepFlip = false;
     this.visible = new Set<string>();
-    this.explored = new Set<string>();
+    // 已探索区域挂在房间级记忆里：战斗换场景回来仍然亮着（用户 2026-11-29 要求）。
+    this.explored = fogMemoryFor(this.room.id).tiles;
     this.enemies = [];
     this.encountering = false;
     // 注意：`clearedEnemies` / `retryPoint` 由 `init()` 负责清（它先跑），
@@ -950,6 +975,24 @@ export class Ch01KitchenScene extends UIScene {
     if (!import.meta.env.DEV) return;
     const hook = Object.assign(() => this.debugSnapshot(), {
       /** 直接设警觉度（截图/验收用；只会被 DEV 后门调用）。 */
+      /**
+       * 模拟「战斗结束回到御膳房」：用 `scene.restart({retry,point})` 走**同一条**
+       * init(读 retry) → create → resetState → createFogLayer 的路径，
+       * 用来验证「已探索的阴影不黑回去」而不必真打一场（DEV 后门）。
+       */
+      simulateBattleReturn: (point?: { x?: number; y?: number }): unknown => {
+        const at = point && Number.isFinite(point.x) && Number.isFinite(point.y)
+          ? { x: point.x as number, y: point.y as number, heading: this.headingRad }
+          : this.player
+            ? { x: this.player.position.x, y: this.player.position.y, heading: this.headingRad }
+            : undefined;
+        this.scene.restart({
+          retry: 'explore',
+          ...(at ? { point: at } : {}),
+          preview: this.preview,
+        });
+        return null;
+      },
       setExposure: (value: number): unknown => {
         const clamped = Math.max(0, Math.min(100, Number(value) || 0));
         this.exposure = { value: clamped, unseenMs: 0 };
@@ -964,6 +1007,7 @@ export class Ch01KitchenScene extends UIScene {
   private debugSnapshot(): unknown {
     const player = this.player;
     return {
+      exploredCount: this.explored.size,
       phase: this.phase,
       exposure: this.exposure.value,
       exposureStage: this.exposureStageValue.value,
@@ -1553,7 +1597,30 @@ export class Ch01KitchenScene extends UIScene {
     if (this.textures.exists(this.exploredKey)) this.textures.remove(this.exploredKey);
     const mask = this.textures.createCanvas(this.exploredKey, width, height);
     if (mask) {
-      mask.getContext().clearRect(0, 0, width, height);
+      const mctx = mask.getContext();
+      mctx.clearRect(0, 0, width, height);
+      const memory = fogMemoryFor(this.room.id);
+      if (memory.mask && memory.mask.width === width && memory.mask.height === height) {
+        // 战斗回来 / 重进：像素级还原上一次的探索遮罩（比按格重画柔边圆更准）。
+        mctx.putImageData(memory.mask, 0, 0);
+      } else if (memory.tiles.size > 0) {
+        // 兜底：只有格集合没有像素（例如上一轮是被强杀退出的），按格补柔边圆。
+        for (const key of memory.tiles) {
+          const parts = key.split(',');
+          const col = Number(parts[0]);
+          const row = Number(parts[1]);
+          if (!Number.isFinite(col) || !Number.isFinite(row)) continue;
+          const center = this.toFogSpace(tileCenter(this.room, col, row));
+          const r = (this.room.tileSize * 0.9) / Ch01KitchenScene.FOG_RT_SCALE;
+          const gradient = mctx.createRadialGradient(center.x, center.y, r * 0.45, center.x, center.y, r);
+          gradient.addColorStop(0, 'rgba(255,255,255,1)');
+          gradient.addColorStop(1, 'rgba(255,255,255,0)');
+          mctx.fillStyle = gradient;
+          mctx.beginPath();
+          mctx.arc(center.x, center.y, r, 0, Math.PI * 2);
+          mctx.fill();
+        }
+      }
       mask.refresh();
       mask.setFilter(Phaser.Textures.FilterMode.LINEAR);
     }
@@ -2384,7 +2451,7 @@ export class Ch01KitchenScene extends UIScene {
 
   private onAdvanceKey(event: KeyboardEvent): void {
     event.preventDefault();
-    if (this.menuModal?.open === true) return;
+    if (this.menuModal?.open === true || this.mapModal?.open === true) return;
     if (this.cardVisible) {
       this.finishCard();
       return;
@@ -2413,7 +2480,7 @@ export class Ch01KitchenScene extends UIScene {
   }
 
   private toggleSneak(): void {
-    if (this.menuModal?.open === true) return;
+    if (this.menuModal?.open === true || this.mapModal?.open === true) return;
     if (this.ended || this.dialogue || this.cardVisible || this.phase === 'expelled') return;
     if (this.sneak) {
       this.setSneak(false);
@@ -2446,7 +2513,7 @@ export class Ch01KitchenScene extends UIScene {
   }
 
   private interact(): void {
-    if (this.menuModal?.open === true) return;
+    if (this.menuModal?.open === true || this.mapModal?.open === true) return;
     if (this.ended || this.dialogue || this.cardVisible) return;
     // 被驱逐出梦域：唯一能做的事就是跟小白说话，然后重新进去。
     if (this.phase === 'expelled') {
@@ -2901,12 +2968,139 @@ export class Ch01KitchenScene extends UIScene {
       cutscene: false,
       card: this.cardVisible,
       ended: this.ended || this.phase === 'done' || this.phase === 'failed',
-      modalOpen: this.menuModal?.open === true,
+      modalOpen: this.menuModal?.open === true || this.mapModal?.open === true,
     });
   }
 
-  private openMenu(): void {
+  /* ------------------------------------------------------------------ *
+   * 区域地图（2026-11-29）
+   * ------------------------------------------------------------------ */
+
+  /**
+   * 打开「御膳房 · 地图」：只画已探索过的地形，没去过的整格黑掉。
+   *
+   * 不画敌人/视锥/巡逻——设计稿明确不做雷达；这张图只回答「我去过哪儿」。
+   */
+  private openMap(): void {
+    if (this.mapModal?.open === true) return;
     if (this.menuModal?.open === true) return;
+    if (this.ended || this.dialogue || this.cardVisible || this.warping || this.strikePlaying) return;
+    if (this.phase === 'done' || this.phase === 'failed') return;
+    const texture = this.buildMapPreview();
+    if (!texture) return;
+    this.mapModal = openKitchenMapModal(this.mvvm, {
+      texture,
+      width: this.room.size[0] * 12,
+      height: this.room.size[1] * 12,
+      title: `${this.room.title} · 地图`,
+      onClose: () => this.closeMap(),
+    });
+  }
+
+  private closeMap(): void {
+    if (this.mapModal) {
+      this.mapModal.close();
+      this.mapModal = null;
+    }
+    if (this.textures.exists(Ch01KitchenScene.MAP_PREVIEW_KEY)) {
+      this.textures.remove(Ch01KitchenScene.MAP_PREVIEW_KEY);
+    }
+  }
+
+  /**
+   * 现场画一张缩略地图：地图贴图缩放 → 未探索格涂黑 → 区域名 → 玩家位置。
+   *
+   * 每格 12px（32×64 → 384×768）；区域名只标「里面至少有一格去过」的分区，
+   * 免得还没摸到的库房先被剧透。
+   */
+  private buildMapPreview(): string | null {
+    const key = Ch01KitchenScene.MAP_PREVIEW_KEY;
+    const mapKey = CH01_KITCHEN_ASSET_KEYS.map.kitchen;
+    if (!this.textures.exists(mapKey)) return null;
+    const tile = 12;
+    const width = this.room.size[0] * tile;
+    const height = this.room.size[1] * tile;
+    if (this.textures.exists(key)) this.textures.remove(key);
+    const canvas = this.textures.createCanvas(key, width, height);
+    if (!canvas) return null;
+    const ctx = canvas.getContext();
+    ctx.fillStyle = '#05060a';
+    ctx.fillRect(0, 0, width, height);
+    // ① 底图
+    ctx.drawImage(this.textures.get(mapKey).getSourceImage() as CanvasImageSource, 0, 0, width, height);
+    // ② 未探索：整格涂黑（和世界里的暗幕同色）+ 极淡网格，让「未知」读起来是地图而不是空面板
+    ctx.fillStyle = '#05060a';
+    for (let row = 0; row < this.room.size[1]; row += 1) {
+      for (let col = 0; col < this.room.size[0]; col += 1) {
+        if (this.explored.has(tileKey(col, row))) continue;
+        ctx.fillRect(col * tile, row * tile, tile + 0.5, tile + 0.5);
+      }
+    }
+    ctx.strokeStyle = 'rgba(242, 239, 230, 0.06)';
+    ctx.lineWidth = 1;
+    for (let col = 1; col < this.room.size[0]; col += 1) {
+      ctx.beginPath();
+      ctx.moveTo(col * tile + 0.5, 0);
+      ctx.lineTo(col * tile + 0.5, height);
+      ctx.stroke();
+    }
+    for (let row = 1; row < this.room.size[1]; row += 1) {
+      ctx.beginPath();
+      ctx.moveTo(0, row * tile + 0.5);
+      ctx.lineTo(width, row * tile + 0.5);
+      ctx.stroke();
+    }
+    // ③ 区域名（只标去过的区）
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = '600 13px "Songti SC", "Noto Serif CJK SC", serif';
+    for (const zone of KITCHEN_ZONES) {
+      const [c0, r0, c1, r1] = zone.rect;
+      let seen = false;
+      for (let row = r0; row <= r1 && !seen; row += 1) {
+        for (let col = c0; col <= c1; col += 1) {
+          if (this.explored.has(tileKey(col, row))) {
+            seen = true;
+            break;
+          }
+        }
+      }
+      if (!seen) continue;
+      const x = ((c0 + c1 + 1) / 2) * tile;
+      const y = ((r0 + r1 + 1) / 2) * tile;
+      ctx.fillStyle = 'rgba(5, 6, 10, 0.62)';
+      ctx.fillRect(x - 26, y - 10, 52, 20);
+      ctx.fillStyle = 'rgba(242, 239, 230, 0.92)';
+      ctx.fillText(zone.title, x, y + 1);
+    }
+    // ④ 玩家：金色圆点 + 外环
+    const player = this.player;
+    if (player) {
+      const px = (player.position.x / this.room.tileSize) * tile;
+      const py = (player.position.y / this.room.tileSize) * tile;
+      ctx.beginPath();
+      ctx.arc(px, py, 7, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(5, 6, 10, 0.65)';
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(px, py, 4.5, 0, Math.PI * 2);
+      ctx.fillStyle = '#ffd166';
+      ctx.fill();
+      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = 'rgba(255, 209, 102, 0.75)';
+      ctx.beginPath();
+      ctx.arc(px, py, 7.5, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.strokeStyle = 'rgba(242, 239, 230, 0.22)';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(1, 1, width - 2, height - 2);
+    canvas.refresh();
+    return key;
+  }
+
+  private openMenu(): void {
+    if (this.menuModal?.open === true || this.mapModal?.open === true) return;
     this.cancelAutoAdvance();
     this.menuModal = openGameMenu(this.mvvm, {
       availability: this.saveAvailability(),
@@ -3031,6 +3225,11 @@ export class Ch01KitchenScene extends UIScene {
     this.historyModal = null;
     this.menuModal?.close('scene');
     this.menuModal = null;
+    this.mapModal?.close('scene');
+    this.mapModal = null;
+    if (this.textures.exists(Ch01KitchenScene.MAP_PREVIEW_KEY)) {
+      this.textures.remove(Ch01KitchenScene.MAP_PREVIEW_KEY);
+    }
     for (const enemy of this.enemies) enemy.destroy();
     this.enemies = [];
     this.pairMai?.destroy();
@@ -3050,6 +3249,18 @@ export class Ch01KitchenScene extends UIScene {
     this.fog = null;
     this.fogCanvas = null;
     if (this.textures.exists(this.fogKey)) this.textures.remove(this.fogKey);
+    // 先把探索遮罩存进房间记忆，再销毁纹理：战斗换场景回来要原样贴回去。
+    if (this.exploredCanvas) {
+      try {
+        const ctx = this.exploredCanvas.getContext();
+        rememberFogMask(
+          this.room.id,
+          ctx.getImageData(0, 0, this.exploredCanvas.width, this.exploredCanvas.height),
+        );
+      } catch {
+        // 取像素失败（极少数上下文丢失）就退回格集合，场景仍能按格补亮。
+      }
+    }
     this.exploredCanvas = null;
     if (this.textures.exists(this.exploredKey)) this.textures.remove(this.exploredKey);
     this.cones?.destroy();

@@ -31,6 +31,8 @@ export interface KitchenHudModel {
   /** 本节结束（结束卡/失败卡）后隐藏底部操作条。 */
   readonly runOver: Ref<boolean>;
   readonly onMenu: () => void;
+  /** 右上角「地图」按钮：打开区域地图（只显示已探索区域）。 */
+  readonly onMap: () => void;
   readonly onSkipDialogue: () => void;
   readonly onAuto: () => void;
   readonly onHistory: () => void;
@@ -64,6 +66,7 @@ export function buildKitchenHud(model: KitchenHudModel): void {
         onAuto: model.onAuto,
         onHistory: model.onHistory,
         onMenu: model.onMenu,
+        onMap: model.onMap,
       });
 
       Text(() => model.alertText.value, {

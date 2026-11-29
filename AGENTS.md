@@ -180,6 +180,10 @@ pnpm android:release
     （`test/kitchen-crouch-scale.test.ts` 已把宽度波动卡在 ≤12%）。
   - BGM：`__avmBgm.snapshot().currentId` 进场景是 `ch01Kitchen`；被追变 `ch01KitchenChase`；甩掉 1.2s 后切回。
   - 小白漂浮：`__avmKitchen().xiaobaiBob` 应在 0–8 之间周期变化。
+  - 迷雾跨战斗：走一段 → `__avmKitchen().simulateBattleReturn()` → 回来后 `exploredCount` 不变、
+    走过的路仍然亮着（DEV 后门走的就是 true 的 retry 路径）。
+  - 区域地图：右上角「地图」→ 已探索正常色、未探索黑+网格、区域名、金点玩家；打开时怪不动；
+    关闭/点遮罩/返回键都能关；对话中不显示这个按钮。
 - 改战后黑场胁迫（小白压制周全）：`?stage=scene.ch01.dorm&phase=dark&hud=0` 从「呃……」那一拍直接开始；
   验六拍顺序、黑屏收尾、跳过（结尾卡背后不留黑屏/心跳/小白放大）、`prefers-reduced-motion`。
 - 改舞台目录/预览：`pnpm check`；按 `docs/STAGE-PREVIEW.md` §10 验「URL / 控制台 / HUD 目录 / 未知 id 回退 / hud=0」；新增场景/CG/战斗必须能单点打开、带 seed 重开、返回标题。
@@ -271,6 +275,15 @@ pnpm android:release
   同类：屏幕层黑幕/遮幅的 depth 必须压在 `SCREEN_LAYERS.letterbox` 上下算清楚（警觉条要压过黑幕 → `SCREEN_LAYERS.stamp`）。
 - **追击不能穿墙**：`PatrolUnit.advanceChase()` 会先试直奔、再试主轴绕行，三向都被挡就原地顶住。
   直接 `moveToward` 平移会让怪从灶台/墙里穿过去（视觉穿帮，2026-11-29 白盒发现）。
+- **已探索迷雾是「房间级记忆」，不是场景字段（2026-11-29 用户实测）**：御膳房战斗会换场景，
+  场景重建会把 `explored` 和遮罩一起丢掉 → 走回来的路又黑回去。现在 `src/world/kitchen-fog-memory.ts`
+  按房间 id 存 `{tiles, mask}`：`resetState()` 直接拿那份 `tiles` 引用（**禁止 `this.explored = new Set()`**），
+  `SHUTDOWN` 存遮罩像素、`createFogLayer()` 贴回；只有「从头进本节」（`!retried && !restore`）才 `clearFogMemory()`。
+  验收：`__avmKitchen().simulateBattleReturn()`（DEV 后门，走 `scene.restart({retry,point})` 的同一路径）
+  前后 `exploredCount` 必须一致。
+- **地图面板不是雷达（2026-11-29）**：右上角「地图」只画**已探索**地形 + 区域名 + 玩家金点，
+  未探索整格涂黑（`#05060a` + 淡网格）；**不要画敌人/视锥/巡逻**。打开时暂停世界（和菜单同一套早退），
+  对话中不显示这个按钮（右上角放不下）。头部新增按钮必须同时给左侧文字列减宽，否则 390 宽会被顶出屏幕。
 - **音效必须按「手机外放可闻」验收峰值（2026-11-29 实测）**：厨房那套 SFX 从没归一 ——
   背刺 −17.9 dBFS、脚步声 −43 dBFS（等于静音），用户只会得到「偷袭没有音效」。
   规则：SFX 峰值统一 **−4..−6 dBFS**（BGM 仍是 −16 LUFS），后期必须**在最终 MP3 上复测**

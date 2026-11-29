@@ -1,4 +1,4 @@
-import { Branch, Button, Column, Panel, Rect, Row, Text } from '@phaser-mvvm/widgets/compose';
+import { Branch, Button, Column, Panel, Rect, Row, Spacer, Text } from '@phaser-mvvm/widgets/compose';
 import type { Ref } from '@phaser-mvvm/core';
 import type { Label } from '@phaser-mvvm/widgets';
 import type { SpeakerTone } from '../story/dialogue';
@@ -41,6 +41,13 @@ export interface StageHeaderModel {
   readonly onAuto?: () => void;
   readonly onHistory?: () => void;
   readonly onMenu: () => void;
+  /**
+   * 可选：右上角「地图」按钮（只有御膳房传）。
+   *
+   * 对话中不显示——对话时右上角已经挤着「跳过 / 自动 / 记录」三个按钮，
+   * 再加一个 92px 会把左侧目标文字顶出 390 宽屏幕。
+   */
+  readonly onMap?: () => void;
   /** 战斗里不显示章节名，改成一个短标签（如「清除协议」）。 */
   readonly subtitle?: string;
 }
@@ -121,8 +128,12 @@ export function buildStageHeader(model: StageHeaderModel): void {
           {
             gap: 2,
             alignItems: 'start',
-            width: () =>
-              model.dialogueVisible?.value === true ? HEADER_TEXT_DIALOGUE : HEADER_TEXT_WIDE,
+            width: () => {
+              const talking = model.dialogueVisible?.value === true;
+              // 对话时右上角是「跳过/自动/记录 + 菜单」，平时是「地图 + 菜单」；
+              // 两种都要让出实际占位，否则右侧按钮会被顶出 390 宽屏幕。
+              return talking ? HEADER_TEXT_DIALOGUE : HEADER_TEXT_WIDE - (model.onMap ? SMALL_BUTTON_WIDTH + 8 : 0);
+            },
           },
           () => {
             Text(model.location, { size: 'xs', tone: 'muted', maxLines: 1, ellipsis: true });
@@ -169,6 +180,22 @@ export function buildStageHeader(model: StageHeaderModel): void {
               width: SMALL_BUTTON_WIDTH,
               visible: () => model.dialogueVisible?.value === true,
               onClick: model.onHistory,
+            });
+          }
+          if (model.onMap) {
+            // 对话时这块必须**不占位**（不是 visible:false）：右上角三个对话按钮 + 菜单已经很挤。
+            Branch(() => (model.dialogueVisible?.value === true ? 'hidden' : 'map'), {
+              hidden: () => {
+                Spacer({ grow: 0 });
+              },
+              map: () => {
+                Button('地图', {
+                  variant: 'ghost',
+                  size: 'sm',
+                  width: SMALL_BUTTON_WIDTH,
+                  onClick: model.onMap,
+                });
+              },
             });
           }
           buildMenuIcon(model.onMenu);

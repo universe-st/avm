@@ -125,3 +125,37 @@ describe('怪物行走动画（2026-11-29 用户实测）', () => {
     expect(body).toMatch(/if \(!moved\)/);
   });
 });
+
+describe('探索记忆与地图入口（2026-11-29）', () => {
+  it('explored 必须来自房间记忆，不许在 resetState 里 new 一个空集合', () => {
+    const reset = blockOf('  private resetState(): void {', '  private createWorld(): void {');
+    expect(reset).toMatch(/this\.explored = fogMemoryFor\(this\.room\.id\)\.tiles/);
+    expect(reset).not.toMatch(/this\.explored = new Set/);
+  });
+
+  it('SHUTDOWN 先把探索遮罩存进记忆再销毁纹理', () => {
+    const shutdown = blockOf('  private onShutdown(): void {', '\n}\n');
+    const save = shutdown.indexOf('rememberFogMask(');
+    const destroy = shutdown.indexOf('this.exploredCanvas = null;');
+    expect(save).toBeGreaterThanOrEqual(0);
+    expect(destroy).toBeGreaterThan(save);
+  });
+
+  it('只有「从头进本节」才清空探索记忆（战斗回来/读档保留）', () => {
+    const init = blockOf('  init(data: unknown): void {', '  override create(): void {');
+    expect(init).toMatch(/if \(!this\.retried && !this\.restore\) clearFogMemory\(this\.room\.id\)/);
+  });
+
+  it('HUD 有地图入口，且场景真的把它接到 openMap', () => {
+    const hud = readFileSync(resolve(process.cwd(), 'src/ui/ch01-kitchen-hud.ts'), 'utf8');
+    expect(hud).toMatch(/readonly onMap: \(\) => void/);
+    expect(hud).toMatch(/onMap: model\.onMap/);
+    expect(SOURCE).toMatch(/onMap: \(\) => \{\s*audioDirector\.playClick\(\);\s*this\.openMap\(\);/);
+  });
+
+  it('地图预览只画已探索格：未探索的整格涂黑', () => {
+    const preview = blockOf('  private buildMapPreview(): string | null {', '  private openMenu(): void {');
+    expect(preview).toMatch(/if \(this\.explored\.has\(tileKey\(col, row\)\)\) continue;/);
+    expect(preview).toMatch(/fillRect\(col \* tile, row \* tile/);
+  });
+});
