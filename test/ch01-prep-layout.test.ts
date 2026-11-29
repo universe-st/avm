@@ -54,8 +54,8 @@ function bodyOf(text: string, signature: string): string {
 
 const TILE = 720 / 33;
 
-describe('prepXiaobaiSpot：准备阶段构图的唯一真值', () => {
-  it('主角右上方、与头部中线齐平（横向沿用「右 3 格」的偏移语义）', () => {
+describe('prepXiaobaiSpot：准备阶段构图的唯一真值（吃剧情锚点，不吃玩家位置）', () => {
+  it('剧情锚点的右上方、与头部中线齐平（横向沿用「右 3 格」的偏移语义）', () => {
     const spot = prepXiaobaiSpot({ x: 360, y: 782 }, TILE);
     expect(spot.x).toBeCloseTo(360 + CH01_XIAOBAI_OFFSET[0] * TILE, 6);
     expect(spot.x - 360).toBeGreaterThan(40);
@@ -66,14 +66,14 @@ describe('prepXiaobaiSpot：准备阶段构图的唯一真值', () => {
     );
   });
 
-  it('同一个玩家位置必然给出同一个落点（不吃「她之前在哪」这种自由状态）', () => {
-    const player = { x: 240, y: 640 };
-    expect(prepXiaobaiSpot(player, TILE)).toEqual(prepXiaobaiSpot(player, TILE));
-    // 两条历史路径的旧落点（+100 与 +65）都必须收敛到同一处：函数只认玩家脚底。
-    expect(prepXiaobaiSpot({ ...player, x: player.x + 100 }, TILE).x - (player.x + 100)).toBeCloseTo(
-      prepXiaobaiSpot(player, TILE).x - player.x,
-      6,
-    );
+  it('同一个锚点必然给出同一个落点（不吃「她之前在哪」这种自由状态）', () => {
+    const anchor = { x: 360, y: 782 };
+    expect(prepXiaobaiSpot(anchor, TILE)).toEqual(prepXiaobaiSpot(anchor, TILE));
+    // 玩家在房间里走到哪、存档存到哪，都不该影响这个落点：函数只认锚点。
+    expect(prepXiaobaiSpot(anchor, TILE)).toEqual({
+      x: 360 + CH01_XIAOBAI_OFFSET[0] * TILE,
+      y: 782 - CH01_STAND_HEAD_CENTER_OFFSET + CH01_XIAOBAI_HEAD_OFFSET_PX,
+    });
   });
 
   it('头高锚点与起身漂浮的 head 锚点同源', () => {
@@ -98,6 +98,16 @@ describe('寝室场景：摆位必须收敛，不许再用距离阈值', () => {
     // 杀 tween 会连淡入一起杀掉：可见的人必须补回不透明，别停在半透明。
     expect(place).toContain('xiaobai.setAlpha(1)');
     expect(place).not.toMatch(/>\s*180/);
+  });
+
+  it('锚点必须是剧情点 `prepXiaobaiAnchor()`，绝不许喂玩家当前位置', () => {
+    // 2026-11-29 用户实测：按玩家位置算，读档后小白跟着存档时的玩家位置走。
+    const place = bodyOf(sceneSource, 'private placeXiaobaiForPrep(): void {');
+    expect(place).toContain('prepXiaobaiSpot(this.prepXiaobaiAnchor(), this.room.tileSize)');
+    expect(sceneSource).not.toMatch(/prepXiaobaiSpot\(\s*this\.player/);
+    expect(sceneSource).not.toMatch(/prepXiaobaiSpot\(\s*player\.position/);
+    const anchor = bodyOf(sceneSource, 'private prepXiaobaiAnchor(): MapPoint {');
+    expect(anchor).toContain('tileCenter(this.room, CH01_SIT_TILE[0], CH01_SIT_TILE[1])');
   });
 
   it('场景里不再手写小白的锚点像素（+62 / +65 这类历史数字）', () => {

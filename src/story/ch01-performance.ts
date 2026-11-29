@@ -58,21 +58,22 @@ export function xiaobaiHeadAnchorY(feetY: number): number {
 /**
  * 准备阶段（`phase === 'prep'`，命名完的自由活动）小白该站的世界坐标。
  *
- * **唯一真值**：正常流程（命名段播完进 prep）与读档（`restore` 回 prep）必须落在同一坐标。
- * 2026-11-28 的 bug 就是这里没有唯一真值：场景用「离锚点超过 180px 才挪」的距离启发式，
- * 于是一来黑场收尾的补间会把小白拉回旧构图（正常流程停在主角 +100px），
- * 二来玩家恰好在书桌旁存档时读档回来她还留在手机位置（离得「不够远」）。
- * 现在两条路都只调这个函数 + 场景的 `placeXiaobaiForPrep()`（总是收敛到锚点）。
+ * **唯一真值**，入参是**剧情锚点**（命名段结束时主角站的位置＝房间中心 `CH01_SIT_TILE`），
+ * 不是玩家当前位置。两条历史 bug 都出在这：
+ * 1. 2026-11-28：场景用「离锚点 >180px 才挪」的距离启发式，黑场收尾的补间能把构图拉回去；
+ * 2. 2026-11-29：改成「按玩家当前位置算」后，读档会把玩家放回存档点，小白就跟着玩家走
+ *    （用户在下方存档、读档后她出现在下方）。她是**留在原地**等玩家回来对话的，
+ *    所以锚点必须是剧情点、与存档时的玩家位置无关。
  *
- * 语义：主角**右上方**（横向沿用 `CH01_XIAOBAI_OFFSET` 的「右 3 格」），纵向与主角头部中线齐平。
+ * 语义：锚点**右上方**（横向沿用 `CH01_XIAOBAI_OFFSET` 的「右 3 格」），纵向与头部中线齐平。
  */
 export function prepXiaobaiSpot(
-  feet: { readonly x: number; readonly y: number },
+  anchor: { readonly x: number; readonly y: number },
   tileSize: number,
 ): { x: number; y: number } {
   return {
-    x: feet.x + CH01_XIAOBAI_OFFSET[0] * tileSize,
-    y: xiaobaiHeadAnchorY(feet.y) + CH01_XIAOBAI_HEAD_OFFSET_PX,
+    x: anchor.x + CH01_XIAOBAI_OFFSET[0] * tileSize,
+    y: xiaobaiHeadAnchorY(anchor.y) + CH01_XIAOBAI_HEAD_OFFSET_PX,
   };
 }
 

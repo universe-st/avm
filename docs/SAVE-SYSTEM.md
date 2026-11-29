@@ -123,8 +123,11 @@ Phaser 侧只剩「把字段抄出来 / 抄回去」。
 **准备阶段的构图必须是纯函数，不能靠「她之前在哪」**（2026-11-28 用户报的 bug）：正常流程（命名段播完）
 与读档回 `prep` 原来落在两个不同坐标，玩家恰好在书桌旁存档时她甚至留在手机位置上。规则：
 
-- 落点唯一真值 `prepXiaobaiSpot(player.position, tileSize)`（`src/story/ch01-performance.ts`）——
+- 落点唯一真值 `prepXiaobaiSpot(剧情锚点, tileSize)`（`src/story/ch01-performance.ts`）——
   正常流程、读档、以及 `phase=dark/naming` 的舞台预览都只调它，不许再手写 `+62 / +65` 这类像素；
+- **锚点是剧情点，不是玩家当前位置**（2026-11-29）：场景用 `prepXiaobaiAnchor()`＝`CH01_SIT_TILE` 中心
+  （命名段结束时主角站的位置）。用玩家位置算的话，读档把玩家放回存档点，小白就会跟着玩家走——
+  她是「留在原地等玩家回来对话」的。`player.position` 绝不能喂给 `prepXiaobaiSpot()`（护栏会拦）；
 - 场景摆位唯一入口 `placeXiaobaiForPrep()`：**先 `killTweensOf(xiaobai)` 再落位**——黑场收尾
   （`DarkPressureRig.restoreActors`）与起身漂浮的 tween 会在进入 `prep` 之后继续跑，不杀就会把
   刚摆好的构图拉回旧位置；已经在画面里时用 260ms 滑行（`prepSettle`，期间浮动 tween 让位），
@@ -241,6 +244,7 @@ pnpm typecheck
 | --- | --- | --- |
 | 御膳房点菜单"没反应"（其实弹窗已打开，只是画在屏幕外） | 御膳房的相机跟随玩家滚动，而 `mvvm.modal` 生成的模态层默认走 world 空间；`appliedRect` 是层内坐标，点到的是屏幕上的空处 | `openGameMenu()` / `openLoadSlotsModal()` 打开后 `modal.widget.setScrollFactor(0)`（与 `kitchen-modals.ts` 既有做法一致） |
 | 寝室读档后目标/叫醒状态/BGM 全是默认值 | `init()` 读到 `restore`，但 `create()` 开头 `resetState()` 把 `this.restore = null` 清掉了 | `resetState()` 不再清 `restore`（`init()` 每轮都会重新赋值）；仓里注释写明原因，防回归 |
+| 进入御膳房前的自由活动（`prep`）：小白的位置跟着「存档时玩家站的位置」走——在下方存档、读档后她就出现在下方（2026-11-29 用户实测；上一版 2026-11-28 修的是另一层：正常流程与读档落点不同） | 锚点算成了 `player.position`：读档把玩家放回存档坐标，构图自然跟着走。她是留在原地等玩家回来对话的，锚点应是剧情点 | 场景新增 `prepXiaobaiAnchor()`＝`CH01_SIT_TILE` 中心，`prepXiaobaiSpot()` 入参改为「剧情锚点」；`test/ch01-prep-layout.test.ts` 加源码护栏（不许 `prepXiaobaiSpot(this.player…)`），`pnpm smoke:prep-layout` 改为比**绝对坐标**并要求「玩家走远后她不跟过去、交互提示不出现」 |
 | 进入御膳房前的自由活动（`prep`）：正常流程与读档后小白站的位置不同（正常流程停在主角 +100px，读档停在 +65px；玩家在书桌旁存档时读档甚至停在手机位置） | ① `layoutPrep()` 用「离锚点 >180px 才挪」的距离启发式，挡不住黑场收尾/起身漂浮的 tween 在进入 `prep` 之后把她拉回旧构图；② 读档时锚点离手机位置「不够远」，她根本不会被挪；③ 锚点像素在场景里写了两份（+62 / +65） | 落点收敛到纯函数 `prepXiaobaiSpot()`；场景只留一个 `placeXiaobaiForPrep()`（先 `killTweensOf(xiaobai)` 再落位，已可见时 260ms 滑行、浮动 tween 让位），`phase=dark/naming` 预览也改调同一函数。护栏 `test/ch01-prep-layout.test.ts` + 真浏览器 `pnpm smoke:prep-layout`（A 正式流程 / B 原地读档 / C 书桌旁读档，三条路偏移必须一致；把旧的距离启发式临时塞回去跑，A vs B 会红） |
 | 读档后「查看手机」：CG 播完不接小白台词，一直自由行动（小白也不出现） | `scene.restart()`（菜单读档走的就是它）复用同一个场景实例；`SHUTDOWN` 里置位的 `shuttingDown = true` 从未在下一轮 `create()` 复位 → 手机 CG 的 `onDone` 被 `if (this.shuttingDown) return` 永久吞掉。同一个闩还吞掉了战后「坐 → 站」起身表演（离开寝室去金殿时寝室已经 SHUTDOWN） | 生命周期闩改由 `src/app/scene-lifecycle.ts` 的 `SceneLifecycle` 管理：`create()`（寝室是 `resetState()`）里 `beginRun()` 换 runId、SHUTDOWN 里 `close()`、异步回调先 `isLive(runId)`；`phoneCutsceneSeen` 一并按轮清零（读档后重走手机节点要重新播 CG）。顺手修了金殿：清理原本写在场景子类 `shutdown()` 里（Phaser 只派发 SHUTDOWN 事件，不调用该方法，等于没写），现注册到 SHUTDOWN 事件。护栏 `test/scene-lifecycle.test.ts` |
 

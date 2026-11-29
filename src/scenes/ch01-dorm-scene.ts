@@ -1302,8 +1302,8 @@ export class Ch01DormScene extends UIScene {
        * 预览若留在手机/书桌的位置，收尾会从画面顶部飞下来、正好压过周全的头（用户实测反馈）。
        * 坐标只从 `prepXiaobaiSpot()` 取——与 prep 的构图同一个真值，别再手写 +65。
        */
-      if (this.xiaobai && this.player) {
-        const spot = prepXiaobaiSpot(this.player.position, this.room.tileSize);
+      if (this.xiaobai) {
+        const spot = prepXiaobaiSpot(this.prepXiaobaiAnchor(), this.room.tileSize);
         this.xiaobai.setPosition(spot.x, spot.y);
       }
       const start = firstDarkLineIndex(CH01_AFTER_FINALE);
@@ -1322,8 +1322,8 @@ export class Ch01DormScene extends UIScene {
       this.afterStage = 'closing';
       this.suppressWakeCg = true;
       this.showXiaobai();
-      if (this.xiaobai && this.player) {
-        const spot = prepXiaobaiSpot(this.player.position, this.room.tileSize);
+      if (this.xiaobai) {
+        const spot = prepXiaobaiSpot(this.prepXiaobaiAnchor(), this.room.tileSize);
         /**
          * 先把常态浮动停掉再落位：`showXiaobai()` 会在她**原来的位置**（手机/书桌那边）
          * 起步一条 `y → baseY-8` 的循环 tween，这条 tween 每帧都会把 y 拉回去——
@@ -1358,6 +1358,16 @@ export class Ch01DormScene extends UIScene {
   }
 
   /**
+   * 准备阶段小白的剧情锚点：命名段结束时主角站的位置（房间中心 `CH01_SIT_TILE`）。
+   *
+   * **不能用玩家当前位置**：读档会把玩家放回存档时的位置，用玩家位置当锚点等于让小白
+   * 跟着玩家走（2026-11-29 用户实测：在下方存档再读档，小白跟到下方）。
+   */
+  private prepXiaobaiAnchor(): MapPoint {
+    return tileCenter(this.room, CH01_SIT_TILE[0], CH01_SIT_TILE[1]);
+  }
+
+  /**
    * 准备阶段的构图：小白在玩家右上方浮动。
    *
    * 只做「进入 prep 的一次性收口」，落点全部交给 `placeXiaobaiForPrep()`。
@@ -1376,7 +1386,9 @@ export class Ch01DormScene extends UIScene {
   /**
    * 把小白摆到准备阶段的唯一构图（`prepXiaobaiSpot`）。**幂等且收敛**。
    *
-   * 三条路都走这里，因此正常流程（命名段播完）与读档（restore 回 prep）落在同一坐标：
+   * 三条路都走这里，且锚点是**剧情点**（`prepXiaobaiAnchor()`＝房间中心），
+   * 所以正常流程（命名段播完）与读档（restore 回 prep）落在同一**世界坐标**，
+   * 与「存档时玩家站在哪」无关：
    * - 刚创建/不可见（读档、从手机那边登场）：直接落位再淡入，不从书桌飞过来；
    * - 已经在画面里（命名段刚演完）：短滑行过去，不瞬移；
    * - 已经在锚点上：不动，只恢复浮动。
@@ -1385,12 +1397,13 @@ export class Ch01DormScene extends UIScene {
    * 与起身漂浮都可能在进入 prep 之后才跑完，它们会把刚摆好的构图拉回旧位置。
    * 2026-11-28 用户实测：正常流程停在主角 +100px（趴地收尾点），读档停在 +62px；
    * 而玩家恰好在书桌旁存档时，读档回来她甚至留在手机位置（离锚点「不够远」，旧逻辑不挪）。
+   * 2026-11-29 用户实测：上一版把锚点算成「玩家当前位置」，于是读档后小白跟着玩家走。
+   * **绝不能把 `player.position` 喂给 `prepXiaobaiSpot()`**——她留在原地等玩家回来对话。
    */
   private placeXiaobaiForPrep(): void {
     const xiaobai = this.xiaobai;
-    const player = this.player;
-    if (!xiaobai || !player) return;
-    const spot = prepXiaobaiSpot(player.position, this.room.tileSize);
+    if (!xiaobai) return;
+    const spot = prepXiaobaiSpot(this.prepXiaobaiAnchor(), this.room.tileSize);
     const runId = this.lifecycle.runId;
     this.tweens.killTweensOf(xiaobai);
     this.stopXiaobaiBob();

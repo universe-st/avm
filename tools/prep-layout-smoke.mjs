@@ -7,11 +7,12 @@
  * 而黑场收尾的补间会在进入 prep 之后继续把小白拉回旧构图；玩家恰好在书桌旁存档时，
  * 读档回来的锚点又离手机位置「不够远」，她干脆留在书桌上。
  *
- * 这个脚本把三条路真跑一遍，只比较**相对主角的偏移**（读档会带着玩家的位置）：
+ * 这个脚本把三条路真跑一遍，比较的是小白的**绝对世界坐标**（她留在原地，不跟玩家走）：
  *   A. 正式流程：标题「继续游戏」→ 检查点 dorm.after → 战后段 → prep；
  *   B. 在 A 的位置存档 → 读档 → 回到 prep；
- *   C. 先走到书桌旁（旧代码会把她留在手机位置）再存档 → 读档。
- * A / B / C 的小白横向偏移必须完全一致，纵向一致到浮动幅度内（±8px）。
+ *   C. 先走到下方（书桌旁/床尾）再存档 → 读档：玩家回到下方，小白必须还在 A 的位置。
+ * A / B / C 的小白坐标必须一致（横向完全一致、纵向在浮动幅度 ±8px 内），
+ * 且 C 里她不能出现在「玩家头顶」——2026-11-29 的 bug 就是按玩家位置算锚点，她跟着玩家走。
  *
  * 用法：
  *   pnpm smoke:prep-layout
@@ -31,6 +32,9 @@ const BOB_AMPLITUDE = 8;
 /** 横向下标必须完全一致（只有纵向在浮动）。 */
 const X_TOLERANCE = 0.5;
 const Y_TOLERANCE = BOB_AMPLITUDE + 1.5;
+/** 构图口径（与 `prepXiaobaiSpot` 同源）：小白在锚点右 3 格、身高 190px 的头部中线。 */
+const CH01_XIAOBAI_RIGHT_PX = 3 * (720 / 33);
+const CH01_HEAD_OFFSET_PX = 190;
 
 // ---------------------------------------------------------------- playwright-core
 
@@ -138,6 +142,7 @@ const readPrep = () => {
     phase,
     dialogue: s.dialogue !== null,
     promptVisible: s.promptText ? s.promptText.visible === true : false,
+    ended: s.ended === true,
     xiaobai: { x: s.xiaobai.x, y: s.xiaobai.y, visible: s.xiaobai.visible === true },
     player: { x: s.player.position.x, y: s.player.position.y },
     dx: s.xiaobai.x - s.player.position.x,
@@ -215,27 +220,25 @@ async function saveAndReload(page, slot) {
   return { saved, restored, settled };
 }
 
-function assertSameComposition(label, a, b) {
+function assertSameSpot(label, a, b) {
   assert(
-    Math.abs(a.dx - b.dx) <= X_TOLERANCE,
-    `${label}：小白横向偏移不一致（A ${a.dx.toFixed(1)}px vs ${b.dx.toFixed(1)}px）`,
+    Math.abs(a.xiaobai.x - b.xiaobai.x) <= X_TOLERANCE,
+    `${label}：小白横向坐标不一致（A ${a.xiaobai.x.toFixed(1)} vs ${b.xiaobai.x.toFixed(1)}）`,
   );
   assert(
-    Math.abs(a.dy - b.dy) <= Y_TOLERANCE,
-    `${label}：小白纵向偏移不一致（A ${a.dy.toFixed(1)}px vs ${b.dy.toFixed(1)}px）`,
+    Math.abs(a.xiaobai.y - b.xiaobai.y) <= Y_TOLERANCE,
+    `${label}：小白纵向坐标不一致（A ${a.xiaobai.y.toFixed(1)} vs ${b.xiaobai.y.toFixed(1)}）`,
   );
+}
+
+/** 小白是否正好站在「玩家头顶旁」（A/B 里玩家就在锚点上，所以这是正确构图；C 里出现就是 bug）。 */
+function nearPlayer(s) {
+  return Math.abs(s.dx - CH01_XIAOBAI_RIGHT_PX) <= 10 && Math.abs(s.dy + CH01_HEAD_OFFSET_PX) <= 20;
 }
 
 function assertPrepComposition(label, s) {
   assert(s.phase === 'prep', `${label}：没在 prep（${String(s.phase)}）`);
   assert(s.xiaobai.visible === true, `${label}：小白不可见`);
-  assert(s.promptVisible === true, `${label}：交互提示没出现`);
-  assert(s.dx > 0 && s.dx < 120, `${label}：小白不在主角右侧（dx=${s.dx.toFixed(1)}）`);
-  // 头部中线在脚底上方 190px（CH01_STAND_HEAD_CENTER_OFFSET），浮动再抬 8px。
-  assert(
-    s.dy < -140 && s.dy > -260,
-    `${label}：小白不在头部高度（dy=${s.dy.toFixed(1)}，可能是停在手机/书桌那种旧构图）`,
-  );
 }
 
 // ---------------------------------------------------------------- 主流程
@@ -295,38 +298,79 @@ async function main() {
     await sleep(900);
     const normal = await page.evaluate(readPrep);
     assertPrepComposition('A 正式流程', normal);
+    assert(normal.promptVisible === true, 'A 正式流程：玩家就在小白身边，交互提示却没出现');
+    assert(nearPlayer(normal), `A 正式流程：小白不在锚点旁（dx=${normal.dx.toFixed(1)}, dy=${normal.dy.toFixed(1)}）`);
     await page.screenshot({ path: join(shotDir, 'smoke-A-normal.png') });
 
     // B. 原地存档 → 读档
     const b = await saveAndReload(page, 3);
     assertPrepComposition('B 读档（原地）', b.settled);
-    assertSameComposition('A vs B', normal, b.settled);
+    assertSameSpot('A vs B', normal, b.settled);
+    assert(b.settled.promptVisible === true, 'B 读档（原地）：玩家就在小白身边，交互提示却没出现');
+    assert(nearPlayer(b.settled), 'B 读档（原地）：小白没有回到锚点旁');
     await page.screenshot({ path: join(shotDir, 'smoke-B-loaded.png') });
 
-    // C. 走到书桌旁再存档 → 读档（旧代码会把她留在手机位置）
-    await page.keyboard.down('ArrowUp');
+    // C. 走到下方（玩家 2026-11-29 的那次存档就在下方）再存档 → 读档
+    await page.keyboard.down('ArrowDown');
     const walkStarted = Date.now();
     let walked = await page.evaluate(readPrep);
-    while (Date.now() - walkStarted < 4000) {
+    while (Date.now() - walkStarted < 5000) {
       walked = await page.evaluate(readPrep);
-      if (walked.ready && walked.player.y < 470) break;
+      if (walked.ready && walked.player.y > 900) break;
       await sleep(80);
     }
-    await page.keyboard.up('ArrowUp');
+    await page.keyboard.up('ArrowDown');
     await sleep(400);
     walked = await page.evaluate(readPrep);
     assert(
-      walked.player.y < 520,
-      `C 准备：没有走到书桌旁（player.y=${walked.player.y.toFixed(1)}），这条用例没覆盖到`,
+      walked.player.y > 860,
+      `C 准备：没有走到下方（player.y=${walked.player.y.toFixed(1)}），这条用例没覆盖到`,
     );
     const c = await saveAndReload(page, 3);
-    assertPrepComposition('C 读档（书桌旁）', c.settled);
+    assertPrepComposition('C 读档（存档在下方）', c.settled);
+    assert(
+      !nearPlayer(c.settled),
+      `C 读档（存档在下方）：小白贴在玩家头顶旁（dx=${c.settled.dx.toFixed(1)}, dy=${c.settled.dy.toFixed(1)}）——锚点被算成了玩家位置`,
+    );
     assert(
       Math.abs(c.settled.player.y - walked.player.y) < 2,
       `C：读档没有回到存档位置（存档 y=${walked.player.y.toFixed(1)}，回来 y=${c.settled.player.y.toFixed(1)}）`,
     );
-    assertSameComposition('A vs C', normal, c.settled);
+    // 关键：玩家回到下方，小白必须还在原处——她留在原地等玩家走回来对话。
+    assertSameSpot('A vs C', normal, c.settled);
+    assert(
+      c.settled.promptVisible === false,
+      'C：玩家已经走远，交互提示还在（说明小白被摆到了玩家身边）',
+    );
     await page.screenshot({ path: join(shotDir, 'smoke-C-desk.png') });
+
+    // 走回小白身边 → 提示出现 → 开口 → 结束卡（读档后这条路必须还能走通）
+    let back = null;
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      await page.keyboard.down('ArrowUp');
+      const backStarted = Date.now();
+      while (Date.now() - backStarted < 6000) {
+        back = await page.evaluate(readPrep);
+        if (back.ready && back.promptVisible === true) break;
+        await sleep(80);
+      }
+      await page.keyboard.up('ArrowUp');
+      await sleep(300);
+      back = await page.evaluate(readPrep);
+      if (back.promptVisible === true) break;
+    }
+    assert(back.promptVisible === true, 'C：走回原处后交互提示没有出现');
+    await page.evaluate(() => window.__AVM__.game.scene.getScene('ch01-dorm').interact());
+    const ended = await (async () => {
+      const started = Date.now();
+      while (Date.now() - started < 8000) {
+        const s = await page.evaluate(readPrep);
+        if (s.ready && s.ended === true) return s;
+        await sleep(120);
+      }
+      return page.evaluate(readPrep);
+    })();
+    assert(ended.ended === true, 'C：走回小白身边开口后没有进结束卡');
 
     assert(errors.length === 0, `console error ${errors.length} 条：${errors.slice(0, 3).join(' | ')}`);
     console.log(
