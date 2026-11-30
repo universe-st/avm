@@ -1559,16 +1559,17 @@ export class Ch01KitchenScene extends UIScene {
   }
 
   /**
-   * 玩家视野：**射程无限**，只受墙阻挡（2026-11-01 用户要求）。
+   * 玩家视野：**略超一屏的有限射程**（2026-11-30 用户要求）。
    *
-   * 射程取房间对角线，射线撞到墙就停，所以"无限"实际就是"到墙为止"。
-   * 判定不再用 `visibleTiles()`：那是「全房间每格算一次 LOS」，无限射程下代价爆炸；
-   * 改成先算射线多边形（遮挡已经在里面了），再由多边形反推格子集合。
+   * 用户原话：「玩家视野不再设成无限了。比屏幕的高度远一点就可以。」
+   * 之前取房间对角线（等价于「到墙为止」）：站在灶房就能把远处走廊整片点亮，
+   * 迷雾的「一段一段摸过去」就没意义了。现在取**视口设计高度的 1.2 倍**：
+   * 竖屏下玩家在屏幕中心，到屏幕上下边只有 designHeight/2，所以屏幕内仍是全亮、
+   * 看不出视野边界；但一屏之外的房间不会再被一次点亮，`tilesInPolygon()`
+   * 反推的格子数也明显下降。
    */
   private playerVisionRange(): number {
-    const w = this.room.size[0] * this.room.tileSize;
-    const h = this.room.size[1] * this.room.tileSize;
-    return Math.hypot(w, h);
+    return getViewportPlan().designHeight * 1.2;
   }
 
   private updateVision(dt: number): void {
