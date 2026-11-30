@@ -69,6 +69,13 @@ import { CH01_KITCHEN_BATTLE_ID, resolveBattleSetup } from '../battle/data/ch01-
 import { buildKitchenEncounter, type KitchenEncounterInput } from '../battle/data/kitchen-encounter';
 import { MINER_QUAKE_SKILL, getSkill, resolveSkill } from '../battle/data/skills';
 import { loadKnownEnemies, markEnemyKnown } from '../battle/codex';
+import { loadRunState, saveRunState } from '../app/run-store';
+import { previewRun, starterRun } from '../rpg/run-state';
+import { buildPartyFromRun } from '../battle/data/party';
+import { ATTRIBUTE_LABELS, ATTRIBUTE_ORDER } from '../rpg/attributes';
+import { maxHpForLevel } from '../rpg/level';
+import { settleBattle, type BattleSettlement, type RunStateV1 } from '../rpg/run-state';
+import { ITEM_DEFS, flourDamage } from '../rpg/items';
 import { BattleActor, type BattleActorArt, type BattleStrikeStrip } from '../actors/battle-actor';
 import {
   FIRST_BATTLE_ATTACK_BEATS,
@@ -96,6 +103,7 @@ import {
   openBattleExit,
   openBattleIntro,
   openBattleSkill,
+  openBattleItems,
   openBattleVictory,
 } from '../ui/battle-ch01-modals';
 import {
@@ -220,6 +228,9 @@ export class BattleCh01Scene extends UIScene {
   private previewFacing: Facing8 | null = null;
   private setup: BattleSetup = resolveBattleSetup(undefined);
   private state!: BattleState;
+  private run: RunStateV1 = starterRun();
+  private settlement: BattleSettlement | null = null;
+  private battleSettled = false;
   private layout!: BattleLayout;
   private launchReturnTo: 'dorm' | 'kitchen' = 'dorm';
   private launchClearedEnemyId: string | null = null;
@@ -317,6 +328,7 @@ export class BattleCh01Scene extends UIScene {
   private exitModal: ModalHandle | null = null;
   private menuModal: ModalHandle | null = null;
   private skillModal: ModalHandle | null = null;
+  private itemModal: ModalHandle | null = null;
   private codexModal: ModalHandle | null = null;
 
   private readonly turnLabel = ref('战斗');
@@ -329,6 +341,9 @@ export class BattleCh01Scene extends UIScene {
   /** 已选中有效目标：攻击键变「确认攻击」并红色发光。 */
   private readonly confirming = ref(false);
   private readonly moveLabel = ref('移动');
+  private readonly willText = ref('');
+  private readonly itemDisabled = ref(true);
+  private readonly waitDisabled = ref(true);
   private readonly actionsDisabled = ref(true);
   private readonly attackDisabled = ref(true);
   private readonly guardDisabled = ref(true);
@@ -381,6 +396,19 @@ export class BattleCh01Scene extends UIScene {
           ? buildKitchenEncounter(launch.encounter)
           : resolveBattleSetup(encounterId);
     }
+
+    // 角色进度只从 RunState 来：等级 → 属性、当前 HP 延续、活跃 buff 加暴击。
+    // 预览模式用内存里的 Lv.1 周目，绝不写盘。
+    this.run = this.preview ? previewRun() : loadRunState();
+    const party = buildPartyFromRun(this.run, { slot: 'left' });
+    this.setup = {
+      ...this.setup,
+      party:
+        this.setup.id === CH01_FIRST_BATTLE_ID
+          ? party.map((unit) => ({ ...unit, skills: [], willMax: 0 }))
+          : party,
+      items: { ...this.run.inventory },
+    };
 
     this.previewFacing = null;
     if (context) {
@@ -514,10 +542,15 @@ export class BattleCh01Scene extends UIScene {
       actionsDisabled: this.actionsDisabled,
       attackDisabled: this.attackDisabled,
       guardDisabled: this.guardDisabled,
+      willText: this.willText,
+      itemDisabled: this.itemDisabled,
+      waitDisabled: this.waitDisabled,
       railHeight: this.layout.railHeight,
       onAttack: () => this.onAttack(),
       onMove: () => this.onMove(),
       onGuard: () => this.playerAction({ kind: 'guard' }),
+      onItem: () => this.onItem(),
+      onWait: () => this.playerAction({ kind: 'wait' }),
       onCodex: () => this.openCodex(),
       onMenu: () => {
         audioDirector.playClick();
@@ -543,6 +576,8 @@ export class BattleCh01Scene extends UIScene {
     this.runId = this.lifecycle.beginRun();
     this.busy = false;
     this.ended = false;
+    this.settlement = null;
+    this.battleSettled = false;
     this.transitioning = false;
     this.introOpen = false;
     this.moveMode = false;
@@ -1673,7 +1708,7 @@ export class BattleCh01Scene extends UIScene {
   private playerAction(action: BattleAction): void {
     if (this.ended || this.transitioning || !this.lifecycle.isLive(this.runId)) return;
     if (this.menuModal?.open === true) return;
-    if (this.skillModal?.open === true || this.codexModal?.open === true) return;
+    if (this.skillModal?.open === true || this.itemModal?.open === true || this.codexModal?.open === true) return;
     if (this.busy || this.actionsDisabled.value) return;
     if (this.state.phase !== 'player' || this.state.activeId !== this.playerUnit().id) return;
 
@@ -1770,7 +1805,7 @@ export class BattleCh01Scene extends UIScene {
     audioDirector.playClick();
     if (this.busy || this.introOpen || this.actionsDisabled.value) return;
     if (this.state.pendingMove) return;
-    if (this.skillModal?.open === true || this.codexModal?.open === true) return;
+    if (this.skillModal?.open === true || this.itemModal?.open === true || this.codexModal?.open === true) return;
     if (!playerCanAttack(this.setup, this.playerUnit().id)) {
       if (this.isFirstBattle() && !this.firstBattleAttackLocked) {
         this.startFirstBattleAttackTalk();
@@ -1790,10 +1825,18 @@ export class BattleCh01Scene extends UIScene {
         );
         return;
       }
-      const skillId = this.targetingSkillId;
+      const targeting = this.targetingSkillId;
       this.targetingSkillId = null;
       this.clearInvalidTarget();
-      this.playerAction({ kind: 'attack', skillId, targetId: target.id });
+      if (targeting.startsWith('item:')) {
+        this.playerAction({
+          kind: 'attack-item',
+          itemId: targeting.slice('item:'.length),
+          targetId: target.id,
+        });
+        return;
+      }
+      this.playerAction({ kind: 'attack', skillId: targeting, targetId: target.id });
       return;
     }
 
@@ -1801,14 +1844,26 @@ export class BattleCh01Scene extends UIScene {
     if (skillIds.length === 0) return;
     const skills = skillIds.map((id) => {
       const skill = getSkill(id);
+      const cost = skill?.willCost ?? 0;
       return {
         id,
         name: skill?.name ?? id,
         desc: skill?.desc ?? '',
+        cost,
+        disabled: cost > 0 && this.playerUnit().will < cost,
       };
     });
+    const attackItems = Object.values(ITEM_DEFS)
+      .filter((def) => def.contexts.includes('attack') && (this.state.items[def.id] ?? 0) > 0)
+      .map((def) => ({
+        id: def.id,
+        name: def.name,
+        desc: def.desc,
+        count: this.state.items[def.id] ?? 0,
+      }));
     this.skillModal = openBattleSkill(this.mvvm, {
       skills,
+      items: attackItems,
       onSelect: (skillId) => {
         this.skillModal = null;
         this.targetingSkillId = skillId;
@@ -1816,8 +1871,48 @@ export class BattleCh01Scene extends UIScene {
         this.syncHud();
         this.flashHint('请选择攻击目标：点敌人；点「取消」返回。', '选择目标');
       },
+      onSelectItem: (itemId) => {
+        this.skillModal = null;
+        this.targetingSkillId = `item:${itemId}`;
+        this.selectedTargetId = null;
+        this.syncHud();
+        this.flashHint('请选择投掷目标：点相邻敌人；点「取消」返回。', '选择目标');
+      },
       onClose: () => {
         this.skillModal = null;
+      },
+    });
+  }
+
+  private onItem(): void {
+    audioDirector.playClick();
+    if (this.busy || this.ended || this.actionsDisabled.value) return;
+    if (this.skillModal?.open === true || this.itemModal?.open === true || this.codexModal?.open === true) return;
+    if (this.state.activeId !== this.playerUnit().id) return;
+    if (this.playerUnit().hp >= this.playerUnit().maxHp) {
+      this.flashHint('生命已满，先别浪费小馒头。', '生命已满');
+      return;
+    }
+    const items = Object.values(ITEM_DEFS)
+      .filter((def) => def.contexts.includes('battle'))
+      .map((def) => ({
+        id: def.id,
+        name: def.name,
+        desc: def.desc,
+        count: this.state.items[def.id] ?? 0,
+      }));
+    if (items.every((item) => item.count <= 0)) {
+      this.flashHint('没有可用的战斗物品。', '物品');
+      return;
+    }
+    this.itemModal = openBattleItems(this.mvvm, {
+      items,
+      onSelect: (itemId) => {
+        this.itemModal = null;
+        this.playerAction({ kind: 'use-item', itemId });
+      },
+      onClose: () => {
+        this.itemModal = null;
       },
     });
   }
@@ -1825,7 +1920,7 @@ export class BattleCh01Scene extends UIScene {
   private onMove(): void {
     audioDirector.playClick();
     if (this.busy || this.ended || this.actionsDisabled.value) return;
-    if (this.skillModal?.open === true || this.codexModal?.open === true) return;
+    if (this.skillModal?.open === true || this.itemModal?.open === true || this.codexModal?.open === true) return;
     if (this.state.activeId !== this.playerUnit().id) return;
     if (this.targetingSkillId) {
       this.clearTargeting();
@@ -1852,7 +1947,7 @@ export class BattleCh01Scene extends UIScene {
 
   private onSlotPointer(slot: SlotId): void {
     if (this.busy || this.ended || this.talkVisible.value) return;
-    if (this.skillModal?.open === true || this.codexModal?.open === true) return;
+    if (this.skillModal?.open === true || this.itemModal?.open === true || this.codexModal?.open === true) return;
     if (this.state.activeId !== this.playerUnit().id) return;
 
     const pending = this.state.pendingMove;
@@ -1872,7 +1967,7 @@ export class BattleCh01Scene extends UIScene {
 
   private onEnemyPointer(id: string): void {
     if (this.ended || this.busy || this.talkVisible.value || this.state.pendingMove) return;
-    if (this.skillModal?.open === true || this.codexModal?.open === true) return;
+    if (this.skillModal?.open === true || this.itemModal?.open === true || this.codexModal?.open === true) return;
     if (this.menuModal?.open === true) return;
     if (!this.targetingSkillId) {
       this.flashHint('先点「攻击」选择技能，再选目标。', '先选技能');
@@ -1893,7 +1988,7 @@ export class BattleCh01Scene extends UIScene {
 
   private openCodex(): void {
     if (this.ended || this.busy || this.introOpen) return;
-    if (this.skillModal?.open === true || this.codexModal?.open === true) return;
+    if (this.skillModal?.open === true || this.itemModal?.open === true || this.codexModal?.open === true) return;
     if (this.menuModal?.open === true) return;
     audioDirector.playClick();
     const allSetupEnemies = [...this.setup.enemies, ...(this.setup.reserve ?? [])];
@@ -1908,12 +2003,14 @@ export class BattleCh01Scene extends UIScene {
         id: codexId,
         name: setupEnemy.name,
         known: this.knownEnemies.has(codexId),
+        level: setupEnemy.level ?? 1,
         hp: Math.max(0, unit?.hp ?? 0),
         maxHp: setupEnemy.hp,
         atk: setupEnemy.atk,
         defense: setupEnemy.defense ?? 0,
         spd: setupEnemy.spd,
         dodge: setupEnemy.dodge ?? 0,
+        crit: setupEnemy.crit ?? 0,
         skills: setupEnemy.skills.map((skillId) => resolveSkill(skillId).name),
       };
     });
@@ -2048,6 +2145,12 @@ export class BattleCh01Scene extends UIScene {
         return (next) => this.animateAttack(event, next);
       case 'guard':
         return (next) => this.animateGuard(next);
+      case 'wait':
+        return (next) => this.animateWait(next);
+      case 'heal':
+        return (next) => this.animateHeal(event, next);
+      case 'item-attack':
+        return (next) => this.animateItemAttack(event, next);
       case 'enemy-face':
         return (next) => this.animateEnemyFace(event, next);
       case 'enemy-move':
@@ -2209,8 +2312,14 @@ export class BattleCh01Scene extends UIScene {
             `-${event.amount}`,
             targetPoint.x,
             targetPoint.y - 8,
-            event.backstab ? GOLD : DANGER,
-            event.backstab ? '背袭 ×1.5' : event.zone === 'side' ? '侧面' : '正面',
+            event.backstab || event.crit ? GOLD : DANGER,
+            event.crit
+              ? '暴击'
+              : event.backstab
+                ? '背袭 ×1.5'
+                : event.zone === 'side'
+                  ? '侧面'
+                  : '正面',
           );
           const enemy = this.state.enemies.find((unit) => unit.id === event.targetId);
           this.animateTargetHp(
@@ -2224,8 +2333,8 @@ export class BattleCh01Scene extends UIScene {
             event.backstab ? 1 : 0.85,
           );
           screenRumble(this, {
-            ms: event.backstab ? 200 : 110,
-            intensity: event.backstab ? 0.01 : 0.005,
+            ms: event.backstab || event.crit ? 200 : 110,
+            intensity: event.backstab || event.crit ? 0.01 : 0.005,
             reduced: this.reduced,
           });
           if (event.backstab && !this.reduced) this.cameras.main.flash(90, 216, 183, 106);
@@ -2308,6 +2417,67 @@ export class BattleCh01Scene extends UIScene {
     }
     this.playSfx(BATTLE_ASSET_KEYS.sfx.guard, 0.75);
     this.time.delayedCall(this.reduced ? 120 : 280, next);
+  }
+
+  private animateWait(next: () => void): void {
+    const actor = this.playerActor;
+    if (actor) this.floatLabel('待机', actor.headPoint.x, actor.headPoint.y - 50, MUTED);
+    this.time.delayedCall(this.reduced ? 80 : 200, next);
+  }
+
+  private animateHeal(
+    event: Extract<BattleEvent, { kind: 'heal' }>,
+    next: () => void,
+  ): void {
+    const actor = this.playerActor;
+    if (!actor) {
+      next();
+      return;
+    }
+    this.playSfx(BATTLE_ASSET_KEYS.sfx.guard, 0.55, 1.35);
+    actor.flash(0x9cf0b0, 90);
+    this.floatLabel(`+${event.amount}`, actor.headPoint.x, actor.headPoint.y - 46, SUCCESS);
+    this.showPlayerHp(Math.max(0, event.hp - event.amount), event.hp);
+    this.time.delayedCall(this.reduced ? 100 : 300, next);
+  }
+
+  private animateItemAttack(
+    event: Extract<BattleEvent, { kind: 'item-attack' }>,
+    next: () => void,
+  ): void {
+    const targetActor = this.enemyActorFor(event.targetId);
+    const known = markEnemyKnown(this.codexKeyOf(event.targetId), { preview: this.preview });
+    this.knownEnemies = new Set([...this.knownEnemies, ...known]);
+    const point =
+      targetActor?.headPoint ?? {
+        x: this.layout.slots[event.targetSlot].x,
+        y: this.layout.slots[event.targetSlot].y - 180,
+      };
+    targetActor?.flash(0xffffff, 70);
+    this.playSfx(BATTLE_ASSET_KEYS.sfx.hit, 0.8);
+    hitBurst(this, point.x, point.y + 30, {
+      color: 0xf2c98b,
+      reduced: this.reduced,
+      seed: this.seed + event.amount,
+      depth: LAYERS.effects + 8,
+    });
+    this.floatNumber(`-${event.amount}`, point.x, point.y - 8, GOLD, '面粉包');
+    if (event.critDown > 0) {
+      this.floatLabel(`暴击 −${event.critDown}`, point.x, point.y - 58, MUTED);
+    }
+    const enemy = this.state.enemies.find((unit) => unit.id === event.targetId);
+    this.animateTargetHp(
+      event.targetId,
+      Math.min(enemy?.maxHp ?? Number.POSITIVE_INFINITY, event.targetHp + event.amount),
+      event.targetHp,
+      enemy?.maxHp ?? event.targetHp + event.amount,
+    );
+    if (event.targetHp <= 0 && this.state.enemies.some((unit) => unit.hp > 0)) {
+      this.time.delayedCall(this.reduced ? 60 : 220, () => {
+        if (this.lifecycle.isLive(this.runId)) targetActor?.die({ reduced: this.reduced, player: false });
+      });
+    }
+    this.time.delayedCall(this.reduced ? 100 : 320, next);
   }
 
   private animateEnemyFace(
@@ -2437,8 +2607,8 @@ export class BattleCh01Scene extends UIScene {
         `-${event.amount}`,
         targetPoint.x,
         targetPoint.y - 170,
-        DANGER,
-        target?.guarding ? '防御减半' : event.skillName,
+        event.crit ? GOLD : DANGER,
+        event.crit ? '暴击' : target?.guarding ? '防御减半' : event.skillName,
       );
       hitBurst(this, targetPoint.x, targetPoint.y - 96, {
         color: DANGER,
@@ -2612,9 +2782,15 @@ export class BattleCh01Scene extends UIScene {
       this.state.activeId === player.id;
 
     this.turnLabel.value = `第 ${this.state.seq + 1} 动 · 敌方 ${living.length}`;
-    this.playerLabel.value = `${player.name}  HP ${player.hp}/${player.maxHp} · 闪避 ${player.dodge}${
+    this.playerLabel.value = `${player.name} Lv.${player.level}  HP ${player.hp}/${player.maxHp} · 闪避 ${player.dodge}${
       player.guarding ? ' · 防御中' : ''
     }`;
+    if (player.willMax > 0) {
+      const filled = Math.max(0, Math.min(player.willMax, player.will));
+      this.willText.value = `意志 ${'●'.repeat(filled)}${'○'.repeat(player.willMax - filled)}`;
+    } else {
+      this.willText.value = '';
+    }
     this.hintText.value = this.computeHint();
     this.logText.value = this.state.log
       .slice(-2)
@@ -2622,7 +2798,11 @@ export class BattleCh01Scene extends UIScene {
       .join('\n');
     // 基础「攻击」；选中有效目标后变红色发光的「确认攻击」。
     const canConfirm = this.targetingSkillId !== null && this.attackTarget() !== null;
-    this.attackLabel.value = canConfirm ? '确认攻击' : '攻击';
+    this.attackLabel.value = canConfirm
+      ? this.targetingSkillId?.startsWith('item:')
+        ? '确认投掷'
+        : '确认攻击'
+      : '攻击';
     this.confirming.value = canConfirm;
     this.moveLabel.value = this.state.pendingMove
       ? '留在原地'
@@ -2643,6 +2823,20 @@ export class BattleCh01Scene extends UIScene {
       !canUseAttack ||
       (this.targetingSkillId !== null && !this.attackTarget());
     this.guardDisabled.value =
+      !playerTurn ||
+      this.moveMode ||
+      this.state.pendingMove !== null ||
+      this.targetingSkillId !== null;
+    const battleItemCount = Object.values(ITEM_DEFS)
+      .filter((def) => def.contexts.includes('battle'))
+      .reduce((sum, def) => sum + (this.state.items[def.id] ?? 0), 0);
+    this.itemDisabled.value =
+      !playerTurn ||
+      this.moveMode ||
+      this.state.pendingMove !== null ||
+      this.targetingSkillId !== null ||
+      battleItemCount <= 0;
+    this.waitDisabled.value =
       !playerTurn ||
       this.moveMode ||
       this.state.pendingMove !== null ||
@@ -2720,6 +2914,11 @@ export class BattleCh01Scene extends UIScene {
         return `目标${selected.name}不在相邻点位——点「取消」返回后先移动。`;
       }
       const skillId = this.targetingSkillId;
+      if (skillId.startsWith('item:')) {
+        const def = ITEM_DEFS[skillId.slice('item:'.length) as keyof typeof ITEM_DEFS];
+        const amount = flourDamage(this.playerUnit().atk, target.defense, target.guarding);
+        return `目标：${selected.name} · 投掷${def?.name ?? '道具'}（约 ${amount} 伤害、暴击 −3）；点「确认投掷」或「取消」。`;
+      }
       const preview = previewPlayerAttack(this.state, this.setup, skillId, target.id);
       if (!preview) return `目标：${selected.name}；点「确认攻击」，点「取消」返回。`;
       // 未知怪只给机制提示；已知怪（图鉴已解锁）才显示预计伤害。
@@ -3107,13 +3306,52 @@ export class BattleCh01Scene extends UIScene {
 
   // ------------------------------------------------------------------ 模态 / 流程
 
+  private settleBattleOnce(victory: boolean): void {
+    if (this.battleSettled || this.preview) return;
+    this.battleSettled = true;
+    const result = settleBattle(this.run, {
+      victory,
+      party: this.state.party.map((unit) => ({ id: unit.id, hp: unit.hp })),
+      enemies: [...this.setup.enemies, ...(this.setup.reserve ?? [])].map((enemy) => ({
+        level: enemy.level ?? 1,
+        ...(enemy.exp === undefined ? {} : { exp: enemy.exp }),
+      })),
+      itemsUsed: this.state.itemsUsed,
+    });
+    this.run = result.run;
+    this.settlement = result;
+    saveRunState(result.run);
+  }
+
+  private settlementLines(): readonly string[] {
+    const result = this.settlement;
+    if (!result) return [];
+    const lines: string[] = [`获得经验 +${result.expGained}`];
+    if (result.levelUps.length === 0) {
+      const character = this.run.party[0];
+      if (character) lines.push(`Lv.${character.level}`);
+    }
+    for (const up of result.levelUps) {
+      const gains = ATTRIBUTE_ORDER.filter((key) => (up.gains[key] ?? 0) !== 0)
+        .map((key) => `${ATTRIBUTE_LABELS[key]} +${up.gains[key]}`)
+        .join(' · ');
+      lines.push(`Lv.${up.from} → Lv.${up.to}`);
+      if (gains.length > 0) lines.push(gains);
+    }
+    const player = this.run.party[0];
+    if (player) lines.push(`生命 ${player.hp}/${maxHpForLevel(player.level)}`);
+    return lines;
+  }
+
   private showVictoryOverlay(): void {
     if (this.victoryModal) return;
+    this.settleBattleOnce(true);
     this.ended = true;
     this.actionsDisabled.value = true;
     this.victoryModal = openBattleVictory(this.mvvm, {
       title: this.setup.title,
       lines: this.setup.victory.lines,
+      resultLines: this.settlementLines(),
       preview: this.preview,
       returnLabel: this.isKitchen ? '回御膳房' : '继续',
       onReturn: () => {
@@ -3149,6 +3387,7 @@ export class BattleCh01Scene extends UIScene {
 
   private showDefeatOverlay(): void {
     if (this.defeatModal?.open === true) return;
+    this.settleBattleOnce(false);
     this.ended = true;
     this.busy = false;
     this.actionsDisabled.value = true;
@@ -3212,13 +3451,26 @@ export class BattleCh01Scene extends UIScene {
       sceneLabel: this.isKitchen ? '御膳房 · 遭遇战' : '梦域 · 遭遇战',
       onSave: (slot) => ({ ok: false, slot, reason: 'io' }),
       onLoad: (save) => {
-        void restoreSaveFromScene(this, save);
+        void restoreSaveFromScene(this, save, { preview: this.preview });
       },
       onRequestTitle: () => this.openExitConfirm(),
+      run: this.runForMenu(),
+      allowItemUse: false,
       onClose: () => {
         this.menuModal = null;
       },
     });
+  }
+
+  private runForMenu(): RunStateV1 {
+    return {
+      ...this.run,
+      inventory: this.battleSettled ? this.run.inventory : this.state.items,
+      party: this.run.party.map((character) => {
+        const unit = this.state.party.find((entry) => entry.id === character.id);
+        return unit ? { ...character, hp: Math.max(0, unit.hp) } : character;
+      }),
+    };
   }
 
   private openExitConfirm(): void {
@@ -3256,6 +3508,10 @@ export class BattleCh01Scene extends UIScene {
       name: unit.name,
       hp: unit.hp,
       maxHp: unit.maxHp,
+      level: unit.level,
+      crit: unit.crit,
+      will: unit.will,
+      willMax: unit.willMax,
       slot: unit.slot,
       spd: unit.spd,
       defense: unit.defense,
@@ -3267,6 +3523,8 @@ export class BattleCh01Scene extends UIScene {
       name: unit.name,
       hp: unit.hp,
       maxHp: unit.maxHp,
+      level: unit.level,
+      crit: unit.crit,
       slot: unit.slot,
       facing: unit.facing,
       spd: unit.spd,
@@ -3291,6 +3549,8 @@ export class BattleCh01Scene extends UIScene {
       enemies,
       intents: state.intents,
       pendingMove: state.pendingMove,
+      items: state.items,
+      itemsUsed: state.itemsUsed,
       knownEnemies: [...this.knownEnemies],
       order: previewOrder(state, 6),
       gauges: Object.fromEntries(

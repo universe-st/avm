@@ -22,7 +22,9 @@ interface PlayResult {
 /** 和 `battle-balance` 同一套「会走位、会挑残血」的机器人。 */
 function sensibleAction(state: BattleState, setup: BattleSetup): BattleAction {
   const actor = state.party[0]!;
-  const skillId = setup.party[0]!.skills[0];
+  const skillId = actor.will >= 1 && setup.party[0]!.skills.includes('player.jielitusi')
+    ? 'player.jielitusi'
+    : setup.party[0]!.skills[0];
   if (!skillId) return { kind: 'guard' };
   if (actor.hp <= 30) return { kind: 'guard' };
 
@@ -141,8 +143,9 @@ describe('动态遭遇编制', () => {
     const caught = buildKitchenEncounter({ chasers: 1, initiative: 'enemy' });
     expect(back.initiative).toBe('party');
     expect(caught.initiative).toBe('enemy');
-    expect(back.party[0]!.hp).toBe(110);
-    expect(buildKitchenEncounter({ chasers: 1, playerHp: 90 }).party[0]!.hp).toBe(90);
+    expect(back.party[0]!.hp).toBe(100);
+    const wounded = buildKitchenEncounter({ chasers: 1, party: [{ ...back.party[0]!, hp: 57 }] });
+    expect(wounded.party[0]!.hp).toBe(57);
   });
 
   it('同输入同输出（不用随机）', () => {
@@ -154,7 +157,9 @@ describe('动态遭遇编制', () => {
 
 describe('援军入场', () => {
   it('场上最多 4 只，死一只从队列补一只，全清才算赢', () => {
-    const setup = buildKitchenEncounter({ chasers: 3 });
+    // 这一条验的是援军编制，不是 6 怪平衡：给一个高 HP/高攻的测试队伍，别让平衡噪声干扰。
+    const base = buildKitchenEncounter({ chasers: 3 });
+    const setup = { ...base, party: [{ ...base.party[0]!, hp: 400, maxHp: 400, atk: 40 }] };
     const result = play(setup, attackAll(setup));
     // 4 + 2 只全部上场过。
     expect(result.seenIds).toHaveLength(6);

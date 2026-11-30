@@ -1,0 +1,156 @@
+/**
+ * 物品定义与效果（纯函数）。
+ *
+ * 三个使用入口互斥：
+ * - `field`：探索 / 准备阶段的背包；
+ * - `battle`：战斗底部「物品」按钮（不含攻击道具）；
+ * - `attack`：点「攻击」后的技能窗道具页（算作攻击）。
+ *
+ * 持续型探索 buff 的规则（用户 2026-11-30 拍板）：
+ * - 最多同时生效 3 个；
+ * - 同名效果未消失前不能再次使用；
+ * - 每次战斗结束（胜或败）剩余场次 −1，到 0 移除。
+ */
+
+export type ItemId = 'phone' | 'spicy' | 'bun' | 'flour';
+export type ItemKind = 'story' | 'consumable';
+export type ItemContext = 'field' | 'battle' | 'attack' | 'story';
+
+export interface ItemDef {
+  readonly id: ItemId;
+  readonly name: string;
+  readonly kind: ItemKind;
+  readonly contexts: readonly ItemContext[];
+  /** 背包里的一句话说明。 */
+  readonly desc: string;
+  /** 战斗 / 攻击时给 UI 的短标签。 */
+  readonly useLabel: string;
+}
+
+export interface ActiveBuff {
+  readonly id: string;
+  readonly itemId: ItemId;
+  readonly name: string;
+  readonly critBonus: number;
+  readonly battlesLeft: number;
+}
+
+export const MAX_ACTIVE_BUFFS = 3;
+export const SPICY_BUFF_BATTLES = 5;
+export const SPICY_CRIT_BONUS = 3;
+export const FLOUR_CRIT_DOWN = 3;
+
+export const ITEM_DEFS: Readonly<Record<ItemId, ItemDef>> = {
+  phone: {
+    id: 'phone',
+    name: '手机',
+    kind: 'story',
+    contexts: ['story'],
+    desc: '屏幕裂了一道细纹。梦里没有信号。',
+    useLabel: '查看',
+  },
+  spicy: {
+    id: 'spicy',
+    name: '乃龙辣条',
+    kind: 'consumable',
+    contexts: ['field'],
+    desc: `接下来 ${SPICY_BUFF_BATTLES} 场战斗暴击 +${SPICY_CRIT_BONUS}。`,
+    useLabel: '使用',
+  },
+  bun: {
+    id: 'bun',
+    name: '喵仔小馒头',
+    kind: 'consumable',
+    contexts: ['battle'],
+    desc: '战斗时使用，恢复最大生命的 30%。',
+    useLabel: '使用',
+  },
+  flour: {
+    id: 'flour',
+    name: '方便面粉包',
+    kind: 'consumable',
+    contexts: ['attack'],
+    desc: '攻击时使用，造成轻微伤害，令目标暴击 −3。',
+    useLabel: '投掷',
+  },
+};
+
+export const ITEM_ORDER: readonly ItemId[] = ['phone', 'spicy', 'bun', 'flour'];
+
+export function itemDef(id: string): ItemDef | null {
+  return Object.hasOwn(ITEM_DEFS, id) ? ITEM_DEFS[id as ItemId] : null;
+}
+
+export function isItemId(value: unknown): value is ItemId {
+  return typeof value === 'string' && Object.hasOwn(ITEM_DEFS, value);
+}
+
+export function itemUsableIn(id: string, context: ItemContext): boolean {
+  const def = itemDef(id);
+  return def !== null && def.contexts.includes(context);
+}
+
+/** 小馒头回复量。 */
+export function healAmount(maxHp: number): number {
+  return Math.max(1, Math.round(Math.max(1, maxHp) * 0.3));
+}
+
+/** 面粉包伤害：半攻平减防御；防御动作再减半；最低 1。 */
+export function flourDamage(atk: number, defense: number, guarding: boolean): number {
+  const raw = Math.max(0, Math.round(Math.max(0, atk) * 0.5) - Math.max(0, defense));
+  const afterGuard = guarding ? raw * 0.5 : raw;
+  return Math.max(1, Math.round(afterGuard));
+}
+
+export function activeCritBonus(buffs: readonly ActiveBuff[]): number {
+  return buffs.reduce((sum, buff) => sum + Math.max(0, buff.critBonus), 0);
+}
+
+export function hasActiveBuff(buffs: readonly ActiveBuff[], itemId: ItemId): boolean {
+  return buffs.some((buff) => buff.itemId === itemId);
+}
+
+export type FieldUseFailure =
+  | 'not-found'
+  | 'not-consumable'
+  | 'not-field'
+  | 'not-enough'
+  | 'same-buff'
+  | 'too-many-buffs';
+
+export type FieldUseResult =
+  | { readonly ok: true; readonly runBuffs: readonly ActiveBuff[] }
+  | { readonly ok: false; readonly reason: FieldUseFailure };
+
+/**
+ * 判断探索中使用某道具的结果（不修改背包；调用方拿到 buff 后再扣数量）。
+ */
+export function planFieldUse(
+  itemId: string,
+  count: number,
+  activeBuffs: readonly ActiveBuff[],
+): FieldUseResult {
+  const def = itemDef(itemId);
+  if (!def) return { ok: false, reason: 'not-found' };
+  if (def.kind !== 'consumable') return { ok: false, reason: 'not-consumable' };
+  if (!def.contexts.includes('field')) return { ok: false, reason: 'not-field' };
+  if (count <= 0) return { ok: false, reason: 'not-enough' };
+  if (hasActiveBuff(activeBuffs, def.id)) return { ok: false, reason: 'same-buff' };
+  if (activeBuffs.length >= MAX_ACTIVE_BUFFS) return { ok: false, reason: 'too-many-buffs' };
+
+  const buff: ActiveBuff = {
+    id: def.id,
+    itemId: def.id,
+    name: def.name,
+    critBonus: SPICY_CRIT_BONUS,
+    battlesLeft: SPICY_BUFF_BATTLES,
+  };
+  return { ok: true, runBuffs: [...activeBuffs, buff] };
+}
+
+/** 战斗结束：所有持续 buff 场次 −1，归零移除。 */
+export function tickActiveBuffs(buffs: readonly ActiveBuff[]): ActiveBuff[] {
+  return buffs
+    .map((buff) => ({ ...buff, battlesLeft: buff.battlesLeft - 1 }))
+    .filter((buff) => buff.battlesLeft > 0);
+}

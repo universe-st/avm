@@ -1,7 +1,8 @@
 import type { BattleSetup } from '../types';
 import { CH01_FIRST_BATTLE, CH01_FIRST_BATTLE_ID } from './ch01-first';
 import { BATTLE_SANDBOX_MULTI, BATTLE_SANDBOX_MULTI_ID } from './sandbox-multi';
-import { COOK_SKILLS, PLAYER_SKILL_JIE } from './skills';
+import { COOK_SKILLS } from './skills';
+import { defaultParty } from './party';
 
 /**
  * 御膳房遭遇战：被巡逻的御厨/帮厨发现。
@@ -16,23 +17,14 @@ export const CH01_KITCHEN_BATTLE: BattleSetup = {
   id: CH01_KITCHEN_BATTLE_ID,
   title: '御膳房 · 惊动',
   arena: 'kitchen',
-  party: [
-    {
-      id: 'zhou-quan',
-      name: '周全',
-      hp: 90,
-      atk: 16,
-      spd: 14,
-      dodge: 1,
-      skills: [PLAYER_SKILL_JIE],
-      slot: 'left',
-    },
-  ],
+  party: defaultParty(),
   enemies: [
     {
       id: 'cook-phantom-a',
       name: '御厨·幻影',
       hp: 40,
+      level: 2,
+      crit: 10,
       atk: 10,
       spd: 12,
       defense: 3,
@@ -46,6 +38,8 @@ export const CH01_KITCHEN_BATTLE: BattleSetup = {
       id: 'cook-phantom-b',
       name: '帮厨·幻影',
       hp: 24,
+      level: 1,
+      crit: 5,
       atk: 7,
       spd: 10,
       defense: 2,

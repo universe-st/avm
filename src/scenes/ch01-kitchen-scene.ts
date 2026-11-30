@@ -33,6 +33,10 @@ import { SCENE_KEYS } from '../app/scene-keys';
 import { applyCamera, getViewportPlan } from '../app/viewport';
 import { enterModule } from '../app/director';
 import { saveProgress } from '../app/progress';
+import { loadRunState, saveRunState } from '../app/run-store';
+import { maxHpForLevel } from '../rpg/level';
+import { previewRun } from '../rpg/run-state';
+import { useFieldItem } from '../rpg/run-state';
 import { CH01_KITCHEN_BATTLE_ID } from '../battle/data/ch01-kitchen';
 import { audioDirector } from '../audio/audio-director';
 import { bgmManager } from '../audio/bgm-manager';
@@ -380,6 +384,7 @@ export class Ch01KitchenScene extends UIScene {
   private visible: ReadonlySet<string> = new Set<string>();
   private explored = new Set<string>();
 
+  private readonly hpLabel = ref('');
   private readonly objective = ref<string>(KITCHEN_OBJECTIVES.explore);
   private readonly dialogueVisible = ref(false);
   private readonly dialogueSpeaker = ref('');
@@ -499,6 +504,7 @@ export class Ch01KitchenScene extends UIScene {
 
   override create(): void {
     this.resetState();
+    this.syncHpLabel();
     applyCamera(this);
     this.cameras.main.setBackgroundColor('#05060a');
     this.portrait = new DialoguePortrait(this, this.reduced);
@@ -589,6 +595,7 @@ export class Ch01KitchenScene extends UIScene {
   protected content(): void {
     buildKitchenHud({
       objective: this.objective,
+      hpLabel: this.hpLabel,
       dialogueVisible: this.dialogueVisible,
       dialogueSpeaker: this.dialogueSpeaker,
       dialogueTone: this.dialogueTone,
@@ -2287,6 +2294,13 @@ export class Ch01KitchenScene extends UIScene {
     this.expel();
   }
 
+  private syncHpLabel(): void {
+    const character = (this.preview ? previewRun() : loadRunState()).party[0];
+    this.hpLabel.value = character
+      ? `HP ${character.hp}/${maxHpForLevel(character.level)}`
+      : '';
+  }
+
   private updateNear(): void {
     const active =
       (this.phase === 'explore' ||
@@ -3220,11 +3234,44 @@ export class Ch01KitchenScene extends UIScene {
         void this.loadSave(save);
       },
       onRequestTitle: () => this.openExitConfirm(),
+      run: this.preview ? previewRun() : loadRunState(),
+      allowItemUse: true,
+      onUseItem: (itemId) => this.useFieldItemFromMenu(itemId),
       onClose: () => {
         this.menuModal = null;
         if (this.dialogue) this.scheduleAutoAdvance();
       },
     });
+  }
+
+  private useFieldItemFromMenu(itemId: string): {
+    readonly ok: boolean;
+    readonly message: string;
+    readonly run?: ReturnType<typeof loadRunState>;
+  } {
+    const current = this.preview ? previewRun() : loadRunState();
+    if (itemId === 'phone') {
+      return { ok: true, message: '屏幕裂了一道细纹。梦里没有信号，但时间还在走。' };
+    }
+    const result = useFieldItem(current, itemId);
+    if (!result.ok) {
+      const messages: Record<string, string> = {
+        'same-buff': '同名效果还没消失，不能再用。',
+        'too-many-buffs': '最多同时生效 3 个持续效果。',
+        'not-enough': '数量不够。',
+        'not-field': '这个道具只能在别的地方使用。',
+        'not-consumable': '剧情道具不能使用。',
+        'not-found': '没有这个道具。',
+      };
+      return { ok: false, message: messages[result.reason] ?? '现在不能用。' };
+    }
+    if (!this.preview) saveRunState(result.run);
+    this.syncHpLabel();
+    return {
+      ok: true,
+      message: itemId === 'spicy' ? '使用乃龙辣条：暴击 +3，剩余 5 场。' : '使用成功。',
+      run: result.run,
+    };
   }
 
   /**
@@ -3249,6 +3296,7 @@ export class Ch01KitchenScene extends UIScene {
       },
       dorm: { talkedZheng: true, phoneFound: true },
       flags: {},
+      run: loadRunState(),
     });
     return writeSlot(save);
   }
@@ -3256,7 +3304,7 @@ export class Ch01KitchenScene extends UIScene {
   private async loadSave(save: SaveDataV1): Promise<void> {
     this.cancelAutoAdvance();
     audioDirector.stopAllLoops();
-    await restoreSaveFromScene(this, save);
+    await restoreSaveFromScene(this, save, { preview: this.preview });
   }
 
   /** 读档：位置/朝向落点（流程与服务入口一律从 explore 起）。 */

@@ -1,7 +1,8 @@
 import type { BattleEnemySetup, BattleSetup } from '../types';
 import { BATTLE_FIELD_CAP, battleGroupFromChasers } from '../../map/core/alarm';
 import { CH01_KITCHEN_BATTLE_ID } from './ch01-kitchen';
-import { COOK_SKILLS, EUNUCH_SKILLS, GUARD_SKILLS, PLAYER_SKILL_JIE } from './skills';
+import { COOK_SKILLS, EUNUCH_SKILLS, GUARD_SKILLS } from './skills';
+import { defaultParty } from './party';
 
 /**
  * 御膳房遭遇战的「动态编制」。
@@ -38,8 +39,8 @@ export interface KitchenEncounterInput {
   readonly initiative?: 'party' | 'enemy' | null;
   /** 场上同时最多几只；省略 4。 */
   readonly fieldCap?: number;
-  /** 玩家 HP；省略 110（多怪场次比原来的双怪场更经打）。 */
-  readonly playerHp?: number;
+  /** 玩家队伍；省略 = Lv.1 默认队伍（预览/测试用）。 */
+  readonly party?: readonly import('../types').BattlePartySetup[];
 }
 
 type EnemyTemplate = Omit<BattleEnemySetup, 'id' | 'slot' | 'codexId'> & {
@@ -50,6 +51,8 @@ interface KindTemplate {
   readonly type: string;
   readonly name: string;
   readonly hp: number;
+  readonly level: number;
+  readonly crit: number;
   readonly atk: number;
   readonly spd: number;
   readonly defense?: number;
@@ -71,6 +74,8 @@ const KIND_TEMPLATES: Readonly<Record<KitchenEnemyKind, KindTemplate>> = {
     type: 'cook-phantom',
     name: '御厨·幻影',
     hp: 40,
+    level: 2,
+    crit: 10,
     atk: 10,
     spd: 12,
     defense: 3,
@@ -84,6 +89,8 @@ const KIND_TEMPLATES: Readonly<Record<KitchenEnemyKind, KindTemplate>> = {
     type: 'helper-phantom',
     name: '帮厨·幻影',
     hp: 24,
+    level: 1,
+    crit: 5,
     atk: 7,
     spd: 10,
     defense: 2,
@@ -95,11 +102,13 @@ const KIND_TEMPLATES: Readonly<Record<KitchenEnemyKind, KindTemplate>> = {
   eunuch: {
     type: 'eunuch-phantom',
     name: '太监·幻影',
-    hp: 30,
-    atk: 8,
-    spd: 11,
-    defense: 2,
-    dodge: 1,
+    hp: 38,
+    level: 3,
+    crit: 8,
+    atk: 10,
+    spd: 12,
+    defense: 3,
+    dodge: 2,
     skills: [EUNUCH_SKILLS[0]!, EUNUCH_SKILLS[1]!],
     art: 'eunuch',
     behavior: 'chaser',
@@ -108,10 +117,12 @@ const KIND_TEMPLATES: Readonly<Record<KitchenEnemyKind, KindTemplate>> = {
   guard: {
     type: 'guard-phantom',
     name: '禁军·幻影',
-    hp: 36,
-    atk: 9,
+    hp: 48,
+    level: 4,
+    crit: 8,
+    atk: 12,
     spd: 13,
-    defense: 3,
+    defense: 4,
     dodge: 1,
     skills: [GUARD_SKILLS[0]!, GUARD_SKILLS[1]!],
     art: 'guard',
@@ -125,6 +136,8 @@ const SHADE_PHANTOM: EnemyTemplate = {
   type: 'shade-phantom',
   name: '幻影·残影',
   hp: 18,
+  level: 1,
+  crit: 3,
   atk: 5,
   spd: 11,
   defense: 1,
@@ -170,6 +183,8 @@ export function buildKitchenEncounter(input: KitchenEncounterInput): BattleSetup
       codexId: chosen.type,
       name: chosen.name,
       hp: chosen.hp,
+      level: chosen.level,
+      crit: chosen.crit,
       atk: chosen.atk,
       spd: chosen.spd,
       ...(chosen.defense === undefined ? {} : { defense: chosen.defense }),
@@ -188,18 +203,7 @@ export function buildKitchenEncounter(input: KitchenEncounterInput): BattleSetup
     id: CH01_KITCHEN_BATTLE_ID,
     title: '御膳房 · 惊动',
     arena: 'kitchen',
-    party: [
-      {
-        id: 'zhou-quan',
-        name: '周全',
-        hp: Math.max(1, Math.floor(input.playerHp ?? 110)),
-        atk: 16,
-        spd: 14,
-        dodge: 1,
-        skills: [PLAYER_SKILL_JIE],
-        slot: 'left',
-      },
-    ],
+    party: input.party ? [...input.party] : defaultParty(),
     enemies: field,
     ...(reserve.length > 0 ? { reserve } : {}),
     ...(input.initiative ? { initiative: input.initiative } : {}),

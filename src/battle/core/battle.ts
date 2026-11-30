@@ -8,6 +8,7 @@ import type {
   BattleSetup,
   BattleState,
   BattleUnit,
+  BattleUnitSetup,
   EnemyIntent,
   Facing8,
   PendingMove,
@@ -16,6 +17,9 @@ import type {
 } from '../types';
 import { planEnemyIntent, planEnemyIntents, planScriptedSkillIntent } from './ai';
 import { computeDamage, zoneLabel } from './damage';
+import { rollCrit } from './crit';
+import { recoverWill, spendWill } from './will';
+import { FLOUR_CRIT_DOWN, flourDamage, healAmount, itemDef } from '../../rpg/items';
 import { dodgeChance } from './dodge';
 import { battleRandom } from './rng';
 import { planNextActor } from './gauge';
@@ -45,15 +49,7 @@ function appendLog(
 }
 
 function makeUnit(
-  setup: {
-    readonly id: string;
-    readonly name: string;
-    readonly hp: number;
-    readonly atk: number;
-    readonly spd: number;
-    readonly defense?: number;
-    readonly dodge?: number;
-  },
+  setup: BattleUnitSetup,
   team: 'party' | 'enemy',
   extras: {
     readonly slot: SlotId;
@@ -63,12 +59,19 @@ function makeUnit(
     readonly codexId?: string;
   },
 ): BattleUnit {
+  const maxHp = Math.max(1, Math.round(setup.maxHp ?? setup.hp));
+  const hp = Math.max(0, Math.min(maxHp, Math.round(setup.hp)));
+  const willMax = Math.max(0, Math.round(setup.willMax ?? (team === 'party' ? 99 : 0)));
   return {
     id: setup.id,
     name: setup.name,
     team,
-    hp: setup.hp,
-    maxHp: setup.hp,
+    hp,
+    maxHp,
+    level: Math.max(1, Math.floor(setup.level ?? 1)),
+    crit: Math.max(0, Math.round(setup.crit ?? 0)),
+    will: team === 'party' ? willMax : 0,
+    willMax,
     atk: setup.atk,
     spd: setup.spd,
     defense: Math.max(0, setup.defense ?? 0),
@@ -137,6 +140,8 @@ export function createBattle(setup: BattleSetup, seed = 1): BattleState {
     reserveSpawned: 0,
     surprise: initiative,
     surpriseActed: [],
+    items: { ...(setup.items ?? {}) },
+    itemsUsed: {},
     log: introLog.reduce(
       (log, text, index) => appendLog(log, index, text, initiative === 'enemy' ? 'danger' : 'normal'),
       [] as readonly BattleLogEntry[],
@@ -412,7 +417,11 @@ const REINFORCE_SLOT_ORDER: readonly SlotId[] = [
 ];
 
 function freeReinforceSlot(state: BattleState): SlotId | null {
+  // 落点选择期间，`pendingMove.slots` 是玩家点亮的空位；援军不能抢这些点，
+  // 否则玩家点下去时位置已被占，只能重新选（严重时看起来像点了没反应）。
+  const reserved = new Set(state.pendingMove?.slots ?? []);
   for (const slot of REINFORCE_SLOT_ORDER) {
+    if (reserved.has(slot)) continue;
     if (!isSlotOccupied(state, slot)) return slot;
   }
   return null;
@@ -551,7 +560,7 @@ function applyPostMove(
   }
   const from = actor.slot;
   const to = action.slot;
-  if (to !== from && !pending.slots.includes(to)) {
+  if (to !== from && (!pending.slots.includes(to) || isSlotOccupied(state, to))) {
     return { state, events: [] };
   }
   const moved = to !== from;
@@ -584,6 +593,8 @@ function finishPartyAction(
   log: readonly BattleLogEntry[],
   events: readonly BattleEvent[],
   intents: BattleState['intents'] = state.intents,
+  items: Readonly<Record<string, number>> = state.items,
+  itemsUsed: Readonly<Record<string, number>> = state.itemsUsed,
 ): BattleActionResult {
   return {
     state: {
@@ -593,10 +604,27 @@ function finishPartyAction(
       party: state.party.map((unit) => (unit.id === player.id ? { ...player, gauge: 0 } : unit)),
       enemies,
       intents,
+      items,
+      itemsUsed,
       seq,
       log,
     },
     events,
+  };
+}
+
+function consumeBattleItem(
+  state: BattleState,
+  itemId: string,
+): { items: Record<string, number>; itemsUsed: Record<string, number> } | null {
+  const count = Math.max(0, Math.floor(state.items[itemId] ?? 0));
+  if (count <= 0) return null;
+  const items = { ...state.items };
+  if (count - 1 > 0) items[itemId] = count - 1;
+  else delete items[itemId];
+  return {
+    items,
+    itemsUsed: { ...state.itemsUsed, [itemId]: (state.itemsUsed[itemId] ?? 0) + 1 },
   };
 }
 
@@ -619,7 +647,7 @@ function applyPartyAction(
     const text = `你闪到${slotLabel(action.slot)}。`;
     return finishPartyAction(
       state,
-      { ...actor, slot: action.slot },
+      recoverWill({ ...actor, slot: action.slot }, 1),
       state.enemies,
       seq,
       appendLog(state.log, seq, text, 'player'),
@@ -632,11 +660,146 @@ function applyPartyAction(
     const text = '你护住要害，准备卸掉这一下。';
     return finishPartyAction(
       state,
-      { ...actor, guarding: true },
+      recoverWill({ ...actor, guarding: true }, 1),
       state.enemies,
       seq,
       appendLog(state.log, seq, text, 'player'),
       [{ kind: 'guard', actorId: actor.id, text }],
+    );
+  }
+
+  if (action.kind === 'wait') {
+    const seq = state.seq + 1;
+    const text = '你原地不动，缓了一口气。';
+    return finishPartyAction(
+      state,
+      recoverWill(actor, 1),
+      state.enemies,
+      seq,
+      appendLog(state.log, seq, text, 'player'),
+      [{ kind: 'wait', actorId: actor.id, text }],
+    );
+  }
+
+  if (action.kind === 'use-item') {
+    const def = itemDef(action.itemId);
+    if (!def || !def.contexts.includes('battle') || def.kind !== 'consumable') {
+      return { state, events: [] };
+    }
+    if (actor.hp >= actor.maxHp) return { state, events: [] };
+    const consumed = consumeBattleItem(state, action.itemId);
+    if (!consumed) return { state, events: [] };
+    const amount = healAmount(actor.maxHp);
+    const hp = Math.min(actor.maxHp, actor.hp + amount);
+    const seq = state.seq + 1;
+    const text = `你用掉${def.name}，恢复 ${hp - actor.hp} 点生命。`;
+    return finishPartyAction(
+      state,
+      recoverWill({ ...actor, hp }, 1),
+      state.enemies,
+      seq,
+      appendLog(state.log, seq, text, 'player'),
+      [
+        {
+          kind: 'heal',
+          actorId: actor.id,
+          itemId: def.id,
+          itemName: def.name,
+          amount: hp - actor.hp,
+          hp,
+          text,
+        },
+      ],
+      state.intents,
+      consumed.items,
+      consumed.itemsUsed,
+    );
+  }
+
+  if (action.kind === 'attack-item') {
+    const def = itemDef(action.itemId);
+    if (!def || !def.contexts.includes('attack') || def.kind !== 'consumable') {
+      return { state, events: [] };
+    }
+    const target = state.enemies.find((unit) => unit.id === action.targetId && unit.hp > 0);
+    if (!target || !isAdjacentSlot(actor.slot, target.slot)) return { state, events: [] };
+    const consumed = consumeBattleItem(state, action.itemId);
+    if (!consumed) return { state, events: [] };
+
+    const amount = flourDamage(actor.atk, target.defense, target.guarding);
+    const targetHp = Math.max(0, target.hp - amount);
+    const critDown = Math.min(target.crit, FLOUR_CRIT_DOWN);
+    const updatedTarget: BattleUnit = {
+      ...target,
+      hp: targetHp,
+      crit: Math.max(0, target.crit - FLOUR_CRIT_DOWN),
+      ...(targetHp > 0 ? { facing: facingFromPoints(target.slot, actor.slot) } : {}),
+    };
+    const enemies = state.enemies.map((unit) => (unit.id === target.id ? updatedTarget : unit));
+    const seq = state.seq + 1;
+    const text = `你把${def.name}砸在${target.name}脸上（-${amount} · 暴击 −${critDown}）。`;
+    const events: BattleEvent[] = [
+      {
+        kind: 'item-attack',
+        actorId: actor.id,
+        itemId: def.id,
+        itemName: def.name,
+        targetId: target.id,
+        targetSlot: target.slot,
+        amount,
+        targetHp,
+        critDown,
+        text,
+      },
+    ];
+    let log = appendLog(state.log, seq, text, 'player');
+    if (targetHp > 0) {
+      events.push({
+        kind: 'enemy-face',
+        actorId: target.id,
+        facing: facingFromPoints(target.slot, actor.slot),
+        reason: 'hit',
+        text: `${target.name}转过身，面朝${slotLabel(actor.slot)}。`,
+      });
+    } else {
+      log = appendLog(log, seq, `${target.name}散尽了。`, 'player');
+    }
+
+    if (allEnemiesDead({ ...state, enemies })) {
+      const victoryText = setup.victory.text;
+      log = appendLog(log, seq, victoryText, 'player');
+      return {
+        state: {
+          ...state,
+          phase: 'victory',
+          activeId: null,
+          pendingMove: null,
+          party: state.party.map((unit) =>
+            unit.id === actor.id ? { ...unit, gauge: 0 } : unit,
+          ),
+          enemies,
+          intents: {},
+          items: consumed.items,
+          itemsUsed: consumed.itemsUsed,
+          seq,
+          log,
+        },
+        events: [...events, { kind: 'victory', text: victoryText }],
+      };
+    }
+
+    const intents = { ...state.intents };
+    if (targetHp <= 0) delete intents[target.id];
+    return finishPartyAction(
+      state,
+      actor,
+      enemies,
+      seq,
+      log,
+      events,
+      intents,
+      consumed.items,
+      consumed.itemsUsed,
     );
   }
 
@@ -648,6 +811,9 @@ function applyPartyAction(
   if (!setupParty?.skills.includes(action.skillId)) return { state, events: [] };
   const skill = getSkill(action.skillId);
   if (!skill) return { state, events: [] };
+  const paidActor = spendWill(actor, skill.willCost ?? 0);
+  if (!paidActor) return { state, events: [] };
+  actor = paidActor;
 
   const target = state.enemies.find((unit) => unit.id === action.targetId && unit.hp > 0);
   if (!target) return { state, events: [] };
@@ -703,6 +869,7 @@ function applyPartyAction(
     );
   }
 
+  const critResult = rollCrit(state, actor, target, skill.id);
   const amount = computeDamage({
     atk: actor.atk,
     power: skill.power,
@@ -715,6 +882,7 @@ function applyPartyAction(
       ? {}
       : { backstabDefensePierce: skill.backstabDefensePierce }),
     guarding: false,
+    ...(critResult.crit ? { critMultiplier: critResult.multiplier } : {}),
   });
   const targetHp = Math.max(0, target.hp - amount);
   const targetSurvives = targetHp > 0;
@@ -726,9 +894,10 @@ function applyPartyAction(
   };
 
   const seq = state.seq + 1;
+  const critText = critResult.crit ? ' · 暴击' : '';
   const text = backstab
-    ? `${skill.name}从背后扎进去（-${amount} · 背袭 ×1.5）。`
-    : `${skill.name}命中${zoneLabel(zone)}（-${amount}）。`;
+    ? `${skill.name}从背后扎进去（-${amount} · 背袭 ×1.5${critText}）。`
+    : `${skill.name}命中${zoneLabel(zone)}（-${amount}${critText}）。`;
 
   const enemies = state.enemies.map((unit) => (unit.id === target.id ? updatedTarget : unit));
   const events: BattleEvent[] = [
@@ -744,10 +913,11 @@ function applyPartyAction(
       backstab,
       targetHp,
       from,
+      ...(critResult.crit ? { crit: true, critMultiplier: critResult.multiplier } : {}),
       text,
     },
   ];
-  let log = appendLog(state.log, seq, text, backstab ? 'danger' : 'player');
+  let log = appendLog(state.log, seq, text, backstab || critResult.crit ? 'danger' : 'player');
 
   if (targetSurvives) {
     events.push({
@@ -775,7 +945,7 @@ function applyPartyAction(
         activeId: null,
         pendingMove: null,
         party: state.party.map((unit) =>
-          unit.id === actor.id ? { ...unit, slot: from, gauge: 0 } : unit,
+          unit.id === actor.id ? { ...actor, slot: from, gauge: 0 } : unit,
         ),
         enemies,
         intents: {},
@@ -812,7 +982,7 @@ function applyPartyAction(
         ...state,
         activeId: actor.id,
         party: state.party.map((unit) =>
-          unit.id === actor.id ? { ...unit, slot: from } : unit,
+          unit.id === actor.id ? { ...actor, slot: from } : unit,
         ),
         enemies,
         intents,
@@ -992,6 +1162,7 @@ function applyEnemyAction(
     return finishEnemyAction(next, setup, events, enemy.id);
   }
 
+  const critResult = hit && target ? rollCrit(state, enemy, target, skill.id) : null;
   const amount =
     hit && target
       ? computeDamage({
@@ -1001,6 +1172,7 @@ function applyEnemyAction(
           defense: target.defense,
           backstabDefensePierce: 0,
           guarding: target.guarding,
+          ...(critResult?.crit ? { critMultiplier: critResult.multiplier } : {}),
         })
       : 0;
   const targetHp = target ? Math.max(0, target.hp - amount) : 0;
@@ -1017,11 +1189,16 @@ function applyEnemyAction(
         : { ...enemy.cooldowns, [skill.id]: skill.cooldown },
   };
   const party = target
-    ? state.party.map((unit) => (unit.id === target.id ? { ...unit, hp: targetHp } : unit))
+    ? state.party.map((unit) => {
+        if (unit.id !== target.id) return unit;
+        const damaged = { ...unit, hp: targetHp };
+        return unit.guarding && hit && amount > 0 ? recoverWill(damaged, 1) : damaged;
+      })
     : state.party;
 
+  const critText = critResult?.crit ? ' · 暴击' : '';
   const text = hit
-    ? `${skill.name}命中${slotLabel(targetSlot)}（-${amount}${
+    ? `${skill.name}命中${slotLabel(targetSlot)}（-${amount}${critText}${
         target?.guarding ? ' · 防御减半' : ''
       }）。`
     : `${skill.name}扫过${slotLabel(targetSlot)}，打空了。`;
@@ -1048,6 +1225,7 @@ function applyEnemyAction(
       amount,
       targetHp,
       aoe: intent.aoe,
+      ...(critResult?.crit ? { crit: true, critMultiplier: critResult.multiplier } : {}),
       text,
     },
   ];

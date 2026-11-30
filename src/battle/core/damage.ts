@@ -9,6 +9,7 @@ import type { Zone } from '../types';
  * defense = 目标防御 × (背袭 ? (1 - backstabDefensePierce) : 1)
  * raw = max(0, raw - defense)
  * raw ×= 防御动作 ? 0.5 : 1
+ * raw ×= 暴击 ? 暴击倍率 : 1
  * damage = max(1, round(raw))
  * ```
  *
@@ -28,6 +29,8 @@ export interface DamageInput {
   /** 背袭时无视目标防御的比例 0..1；省略 0。 */
   readonly backstabDefensePierce?: number;
   readonly guarding: boolean;
+  /** 暴击倍率（1.2 = ×1.2）；省略 = 不暴击。 */
+  readonly critMultiplier?: number;
 }
 
 export function computeDamage(input: DamageInput): number {
@@ -43,6 +46,8 @@ export function computeDamage(input: DamageInput): number {
   else raw -= defense;
   raw = Math.max(0, raw);
   if (input.guarding) raw *= 0.5;
+  const critMultiplier = input.critMultiplier ?? 1;
+  if (Number.isFinite(critMultiplier) && critMultiplier > 1) raw *= critMultiplier;
 
   if (!Number.isFinite(raw) || raw <= 0) return 1;
   return Math.max(1, Math.round(raw));

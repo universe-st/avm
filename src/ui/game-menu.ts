@@ -1,6 +1,6 @@
 import type { ModalHandle, MVVMPlugin } from '@phaser-mvvm/phaser';
 import { ref } from '@phaser-mvvm/core';
-import { Branch, Button, Column, Divider, Panel, Row, Slider, Text } from '@phaser-mvvm/widgets/compose';
+import { Branch, Button, Column, Divider, Panel, Row, Slider, Spacer, Text } from '@phaser-mvvm/widgets/compose';
 import { settings } from '../app/settings';
 import {
   SAVE_WRITE_MESSAGES,
@@ -10,6 +10,11 @@ import {
 } from '../app/save/save-store';
 import type { SaveDataV1, SaveSlotId } from '../app/save/schema';
 import type { SaveAvailability } from '../app/save/save-availability';
+import type { RunStateV1 } from '../rpg/run-state';
+import { itemCount, totalCrit } from '../rpg/run-state';
+import { ITEM_DEFS, ITEM_ORDER, itemUsableIn } from '../rpg/items';
+import { expProgress, statsForLevel } from '../rpg/level';
+import { ATTRIBUTE_LABELS, ATTRIBUTE_ORDER, critChance, critDamageBonus, dodgeChance } from '../rpg/attributes';
 import { audioDirector } from '../audio/audio-director';
 import { bgmManager } from '../audio/bgm-manager';
 import { MODAL_NO_AUTOFOCUS } from './modal-guard';
@@ -33,7 +38,9 @@ type MenuView =
   | 'load'
   | 'save-confirm'
   | 'load-confirm'
-  | 'done';
+  | 'done'
+  | 'character'
+  | 'items';
 
 const MENU_TITLES: Readonly<Record<MenuView, string>> = {
   root: '菜单',
@@ -43,6 +50,8 @@ const MENU_TITLES: Readonly<Record<MenuView, string>> = {
   'save-confirm': '覆盖存档',
   'load-confirm': '读取存档',
   done: '保存存档',
+  character: '角色',
+  items: '物品',
 };
 
 export interface GameMenuOptions {
@@ -58,12 +67,25 @@ export interface GameMenuOptions {
   readonly onClose?: () => void;
   /** 这行小字显示当前场景，让玩家知道自己存的是哪一节。 */
   readonly sceneLabel?: string;
+  /** 是否显示「角色 / 物品」页（手机剧情之前隐藏）。 */
+  readonly showRpg?: boolean;
+  /** 当前周目；菜单打开时传一份，使用道具后由 `onUseItem` 返回更新。 */
+  readonly run?: RunStateV1;
+  /** 只有自由探索允许从菜单使用探索道具；战斗里的角色/物品页只读。 */
+  readonly allowItemUse?: boolean;
+  /** 使用探索道具；返回新 run 与提示。 */
+  readonly onUseItem?: (itemId: string) => {
+    readonly ok: boolean;
+    readonly message: string;
+    readonly run?: RunStateV1;
+  };
 }
 
 export function openGameMenu(mvvm: MVVMPlugin, options: GameMenuOptions): ModalHandle {
   const view = ref<MenuView>('root');
   const selected = ref<SaveSlotId | null>(null);
   const notice = ref('');
+  const run = ref<RunStateV1 | null>(options.run ?? null);
   let modal: ModalHandle | null = null;
 
   const go = (next: MenuView): void => {
@@ -121,6 +143,24 @@ export function openGameMenu(mvvm: MVVMPlugin, options: GameMenuOptions): ModalH
           // ---------------------------------------------------------- 根菜单
           root: () => {
             Column({ width: 'fill', gap: 10, alignItems: 'stretch' }, () => {
+              if (options.showRpg !== false) {
+                Button('角色', {
+                  variant: 'secondary',
+                  size: 'md',
+                  onClick: () => {
+                    audioDirector.playClick();
+                    go('character');
+                  },
+                });
+                Button('物品', {
+                  variant: 'secondary',
+                  size: 'md',
+                  onClick: () => {
+                    audioDirector.playClick();
+                    go('items');
+                  },
+                });
+              }
               Button('音量设置', {
                 variant: 'secondary',
                 size: 'md',
@@ -159,6 +199,100 @@ export function openGameMenu(mvvm: MVVMPlugin, options: GameMenuOptions): ModalH
                   // 场景自己弹「返回标题？」二次确认；菜单留在下面，取消后还能继续操作。
                   options.onRequestTitle();
                 },
+              });
+            });
+          },
+
+          // ---------------------------------------------------------- 角色
+          character: () => {
+            const character = run.value?.party[0];
+            if (!character) {
+              Text('没有角色数据。', { size: 'sm', tone: 'muted' });
+              return;
+            }
+            const stats = statsForLevel(character.level);
+            const progress = expProgress(character.level, character.exp);
+            Column({ width: 'fill', gap: 6, alignItems: 'stretch' }, () => {
+              Text(`周全 · Lv.${character.level}`, { size: 'lg' });
+              Text(`经验 ${progress.current} / ${progress.next}`, { size: 'sm', tone: 'muted' });
+              Divider({});
+              const crit = run.value ? totalCrit(run.value, character.id) : stats.crit;
+              for (const key of ATTRIBUTE_ORDER) {
+                const value =
+                  key === 'hp'
+                    ? `${character.hp} / ${stats.hp}`
+                    : key === 'crit'
+                      ? crit
+                      : stats[key];
+                const extra = key === 'crit'
+                  ? `（${Math.round(critChance(crit) * 1000) / 10}% · 伤害 ×${(1 + critDamageBonus(crit)).toFixed(2)}）`
+                  : key === 'dodge'
+                    ? `（${Math.round(dodgeChance(stats.dodge) * 1000) / 10}%）`
+                    : '';
+                Text(`${ATTRIBUTE_LABELS[key]}  ${value}${extra}`, { size: 'sm' });
+              }
+              if ((run.value?.activeBuffs ?? []).length > 0) {
+                Divider({});
+                Text('持续效果', { size: 'sm', tone: 'muted' });
+                for (const buff of run.value?.activeBuffs ?? []) {
+                  Text(`${buff.name} · 暴击 +${buff.critBonus} · 剩余 ${buff.battlesLeft} 场`, { size: 'sm' });
+                }
+              }
+              Row({ width: 'fill', justifyContent: 'end' }, () => {
+                Button('返回', {
+                  variant: 'ghost',
+                  size: 'md',
+                  width: 150,
+                  onClick: () => go('root'),
+                });
+              });
+            });
+          },
+
+          // ---------------------------------------------------------- 物品
+          items: () => {
+            const current = run.value;
+            Column({ width: 'fill', gap: 6, alignItems: 'stretch' }, () => {
+              Text('背包', { size: 'lg' });
+              if (!current) {
+                Text('没有物品数据。', { size: 'sm', tone: 'muted' });
+              } else {
+                for (const id of ITEM_ORDER) {
+                  const def = ITEM_DEFS[id];
+                  const count = itemCount(current, id);
+                  const fieldUsable = itemUsableIn(id, 'field');
+                  Text(() => `${def.name} ×${itemCount(run.value ?? current, id)}  ${def.desc}`, {
+                    size: 'sm',
+                    tone: count > 0 ? 'primary' : 'muted',
+                    wrap: true,
+                    maxLines: 2,
+                  });
+                  if (fieldUsable || id === 'phone') {
+                    Button(() => `${def.useLabel}${def.name}`, {
+                      variant: 'secondary',
+                      size: 'sm',
+                      width: 220,
+                      disabled: () => itemCount(run.value ?? current, id) <= 0 || !options.allowItemUse,
+                      onClick: () => {
+                        if (!options.onUseItem) return;
+                        const result = options.onUseItem(id);
+                        notice.value = result.message;
+                        if (result.run) run.value = result.run;
+                      },
+                    });
+                  }
+                  Divider({});
+                  Spacer({ height: 4 });
+                }
+              }
+              Text(() => notice.value, { size: 'sm', tone: 'muted', wrap: true, maxLines: 2 });
+              Row({ width: 'fill', justifyContent: 'end' }, () => {
+                Button('返回', {
+                  variant: 'ghost',
+                  size: 'md',
+                  width: 150,
+                  onClick: () => go('root'),
+                });
               });
             });
           },

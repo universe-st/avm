@@ -29,6 +29,10 @@ import { audioDirector, type LoopHandle } from '../audio/audio-director';
 import { typeVoiceForSpeaker } from '../audio/type-voice';
 import { autoAdvanceDelay, resolveReducedMotion, settings, textSpeedFactor } from '../app/settings';
 import { saveProgress } from '../app/progress';
+import { loadRunState, saveRunState } from '../app/run-store';
+import { maxHpForLevel } from '../rpg/level';
+import { previewRun } from '../rpg/run-state';
+import { grantPrepLoot, useFieldItem } from '../rpg/run-state';
 import { SceneLifecycle } from '../app/scene-lifecycle';
 import { bgmManager } from '../audio/bgm-manager';
 import { SCENE_SILENT } from '../audio/bgm-tracks';
@@ -53,6 +57,8 @@ import {
   CH01_CHAPTER_CARD,
   CH01_INTERACTABLE_PROMPTS,
   CH01_OBJECTIVES,
+  CH01_PREP_LOOT_EMPTY,
+  CH01_PREP_LOOT_LINES,
   CH01_PREP_PROMPT,
   type Ch01InteractableId,
 } from '../story/ch01-dorm';
@@ -330,6 +336,7 @@ export class Ch01DormScene extends UIScene {
   private speakerNameLabel: Label | null = null;
   /** 准备阶段（命名完的自由活动）：玩家此刻是否站在小白身边。 */
   private nearXiaobai = false;
+  private pendingPrepLoot: 'bed' | 'desk' | null = null;
   private bgmStarted = false;
   private card: TitleCard | null = null;
   private cardTimer: Phaser.Time.TimerEvent | null = null;
@@ -416,6 +423,7 @@ export class Ch01DormScene extends UIScene {
     return resolveReducedMotion();
   }
 
+  private readonly hpLabel = ref('');
   private readonly objective = ref<string>(CH01_OBJECTIVES.wakeZheng);
   private readonly dialogueVisible = ref(false);
   private readonly dialogueSpeaker = ref('');
@@ -481,6 +489,7 @@ export class Ch01DormScene extends UIScene {
 
   override create(): void {
     this.resetState();
+    this.syncHpLabel();
     applyCamera(this);
     this.cameras.main.setBackgroundColor('#05060a');
     this.portrait = new DialoguePortrait(this, this.reduced);
@@ -539,6 +548,7 @@ export class Ch01DormScene extends UIScene {
   protected content(): void {
     buildCh01Hud({
       objective: this.objective,
+      hpLabel: this.hpLabel,
       dialogueVisible: this.dialogueVisible,
       dialogueSpeaker: this.dialogueSpeaker,
       dialogueTone: this.dialogueTone,
@@ -602,6 +612,7 @@ export class Ch01DormScene extends UIScene {
     this.phoneCutsceneSeen = false;
     this.deferred = [];
     this.near = null;
+    this.pendingPrepLoot = null;
     this.lastTyped = 0;
     this.cardVisible = false;
     this.transitioning = false;
@@ -966,7 +977,7 @@ export class Ch01DormScene extends UIScene {
   private updateNear(): void {
     // 准备阶段只有「跟小白对话」一处可交互，别让书桌/窗/门把提示抢走。
     if (this.flow?.state.phase === 'prep') {
-      this.updateNearXiaobai();
+      this.updateNearPrep();
       return;
     }
     const active =
@@ -1003,30 +1014,59 @@ export class Ch01DormScene extends UIScene {
   }
 
   /**
-   * 准备阶段（`phase === 'prep'`）的交互提示：只有小白。
-   *
-   * 小白浮在头部高度，所以「站到她身边」不能按地面距离算——把她的落点投影回地面
-   * （脚底 = 小白 y + 站立头高中线），再量玩家脚底到那个点的距离。
+   * 准备阶段：自己的床 / 桌子（一次性战利品）与小白都能交互。
+   * 走到床/桌判定圈内优先显示「翻找」，离开后再显示「跟小白对话」。
    */
-  private updateNearXiaobai(): void {
+  private updateNearPrep(): void {
     const active = !this.dialogue && !this.cardVisible && !this.ended && !this.performing;
-    const near = active && this.isNearXiaobai();
-    this.nearXiaobai = near;
-    this.near = null;
-    this.interactAvailable.value = near;
-    this.interactLabel.value = near ? CH01_PREP_PROMPT : '交互';
+    const player = this.player;
+    const loot = active && player ? this.findPrepLoot(player.position) : null;
+    const nearXiaobai = active && !loot && this.isNearXiaobai();
+    this.near = loot;
+    this.nearXiaobai = nearXiaobai;
+    this.interactAvailable.value = loot !== null || nearXiaobai;
+    const prompt = loot
+      ? loot.id === 'bed'
+        ? '翻找自己的床'
+        : '翻找桌子'
+      : nearXiaobai
+        ? CH01_PREP_PROMPT
+        : '交互';
+    this.interactLabel.value = prompt;
 
     if (!this.promptText) return;
-    const xiaobai = this.xiaobai;
-    if (near && xiaobai) {
+    if (loot) {
+      const at = interactableCenter(this.room, loot);
       this.promptText
-        .setText(`[${INTERACT_KEY}] ${CH01_PREP_PROMPT}`)
-        .setPosition(xiaobai.x + 40, xiaobai.y - 54)
+        .setText(`[${INTERACT_KEY}] ${prompt}`)
+        .setPosition(at.x + 46, at.y - 92)
+        .setVisible(!this.tutorialVisible.value);
+      this.highlightRing?.setPosition(at.x, at.y + 18).setVisible(!this.tutorialVisible.value);
+    } else if (nearXiaobai && this.xiaobai) {
+      this.promptText
+        .setText(`[${INTERACT_KEY}] ${prompt}`)
+        .setPosition(this.xiaobai.x + 40, this.xiaobai.y - 54)
         .setVisible(!this.tutorialVisible.value);
       this.highlightRing?.setVisible(false);
     } else {
       this.promptText.setVisible(false);
+      this.highlightRing?.setVisible(false);
     }
+  }
+
+  private findPrepLoot(feet: { readonly x: number; readonly y: number }): InteractableDef | null {
+    let best: InteractableDef | null = null;
+    let bestDistance = Number.POSITIVE_INFINITY;
+    for (const item of this.room.interactables) {
+      if (item.id !== 'bed' && item.id !== 'desk') continue;
+      const at = interactableCenter(this.room, item);
+      const distance = Math.hypot(feet.x - at.x, feet.y - at.y);
+      if (distance <= (item.radius ?? 100) && distance < bestDistance) {
+        best = item;
+        bestDistance = distance;
+      }
+    }
+    return best;
   }
 
   private isNearXiaobai(): boolean {
@@ -1112,9 +1152,16 @@ export class Ch01DormScene extends UIScene {
       return;
     }
     if (this.flow.state.phase === 'prep') {
+      if (this.near) {
+        const id = this.near.id;
+        this.near = null;
+        this.interactAvailable.value = false;
+        this.promptText?.setVisible(false);
+        if (id === 'bed' || id === 'desk') this.startPrepLoot(id);
+        return;
+      }
       if (!this.nearXiaobai) return;
       this.nearXiaobai = false;
-      this.near = null;
       this.interactAvailable.value = false;
       this.promptText?.setVisible(false);
       this.finishPrep();
@@ -1438,6 +1485,51 @@ export class Ch01DormScene extends UIScene {
   }
 
   /** 跟小白开口：一记白闪推进到结束卡（第二节入口）。 */
+  private startPrepLoot(id: 'bed' | 'desk'): void {
+    const run = this.preview ? previewRun() : loadRunState();
+    const flag = id === 'bed' ? 'loot.bed' : 'loot.desk';
+    if (run.flags[flag]) {
+      this.startDialogue([...CH01_PREP_LOOT_EMPTY[id]]);
+      return;
+    }
+    this.pendingPrepLoot = id;
+    this.startDialogue([...CH01_PREP_LOOT_LINES[id]]);
+  }
+
+  private completePrepLoot(): void {
+    const id = this.pendingPrepLoot;
+    if (!id) return;
+    this.pendingPrepLoot = null;
+    const run = grantPrepLoot(this.preview ? previewRun() : loadRunState(), id);
+    if (!this.preview) saveRunState(run);
+    this.syncHpLabel();
+    this.showItemToast(
+      id === 'bed' ? '获得 乃龙辣条 ×3' : '获得 喵仔小馒头 ×10、方便面粉包 ×10',
+    );
+    this.updateNear();
+    this.syncControls();
+  }
+
+  private showItemToast(text: string): void {
+    const plan = getViewportPlan();
+    const label = makeSceneText(this, plan.designWidth / 2, plan.designHeight * 0.2, text, {
+      size: 28,
+      color: GOLD,
+      depth: 9000,
+      stroke: 6,
+      bold: true,
+    });
+    label.setAlpha(0);
+    this.tweens.add({
+      targets: label,
+      alpha: 1,
+      duration: 140,
+      yoyo: true,
+      hold: 1200,
+      onComplete: () => label.destroy(),
+    });
+  }
+
   private finishPrep(): void {
     this.stopXiaobaiBob();
     this.namingFx?.destroy();
@@ -1744,6 +1836,11 @@ export class Ch01DormScene extends UIScene {
       this.player?.setSitting(false);
     }
     this.dialogue = null;
+    if (this.pendingPrepLoot) {
+      this.clearDialoguePanel();
+      this.completePrepLoot();
+      return;
+    }
     /**
      * 战后「从宫殿逃出之后」是多段剧本：intro / 提问分支播完都**不能**推进节点，
      * 要回到提问菜单（问过的从菜单消失），三个都问完再播收尾段。
@@ -1773,6 +1870,13 @@ export class Ch01DormScene extends UIScene {
     if (!this.dialogue) this.clearDialoguePanel();
     this.syncControls();
     this.updateNear();
+  }
+
+  private syncHpLabel(): void {
+    const character = (this.preview ? previewRun() : loadRunState()).party[0];
+    this.hpLabel.value = character
+      ? `HP ${character.hp}/${maxHpForLevel(character.level)}`
+      : '';
   }
 
   private syncControls(): void {
@@ -2912,11 +3016,45 @@ export class Ch01DormScene extends UIScene {
         void this.loadSave(save);
       },
       onRequestTitle: () => this.openExitConfirm(),
+      run: this.preview ? previewRun() : loadRunState(),
+      showRpg: this.flow?.state.phoneFound === true || this.flow?.state.phase === 'prep',
+      allowItemUse: this.flow?.state.phoneFound === true || this.flow?.state.phase === 'prep',
+      onUseItem: (itemId) => this.useFieldItemFromMenu(itemId),
       onClose: () => {
         this.menuModal = null;
         if (this.dialogue) this.scheduleAutoAdvance();
       },
     });
+  }
+
+  private useFieldItemFromMenu(itemId: string): {
+    readonly ok: boolean;
+    readonly message: string;
+    readonly run?: ReturnType<typeof loadRunState>;
+  } {
+    const current = this.preview ? previewRun() : loadRunState();
+    if (itemId === 'phone') {
+      return { ok: true, message: '屏幕裂了一道细纹。梦里没有信号，但时间还在走。' };
+    }
+    const result = useFieldItem(current, itemId);
+    if (!result.ok) {
+      const messages: Record<string, string> = {
+        'same-buff': '同名效果还没消失，不能再用。',
+        'too-many-buffs': '最多同时生效 3 个持续效果。',
+        'not-enough': '数量不够。',
+        'not-field': '这个道具只能在别的地方使用。',
+        'not-consumable': '剧情道具不能使用。',
+        'not-found': '没有这个道具。',
+      };
+      return { ok: false, message: messages[result.reason] ?? '现在不能用。' };
+    }
+    if (!this.preview) saveRunState(result.run);
+    this.syncHpLabel();
+    return {
+      ok: true,
+      message: itemId === 'spicy' ? '使用乃龙辣条：暴击 +3，剩余 5 场。' : '使用成功。',
+      run: result.run,
+    };
   }
 
   /**
@@ -2948,6 +3086,7 @@ export class Ch01DormScene extends UIScene {
       // 检查点落 `dorm.after`，标题「继续游戏」回到战后而不是寝室开头。
       ...(flow.state.phase === 'prep' ? { checkpoint: 'dorm.after' as const } : {}),
       flags: flow.state.phase === 'prep' ? { prep: true } : {},
+      run: loadRunState(),
     });
     return writeSlot(save);
   }
@@ -2955,7 +3094,7 @@ export class Ch01DormScene extends UIScene {
   private async loadSave(save: SaveDataV1): Promise<void> {
     this.cancelAutoAdvance();
     this.stopSceneAudio();
-    await restoreSaveFromScene(this, save);
+    await restoreSaveFromScene(this, save, { preview: this.preview });
   }
 
   /** 读档落点：玩家位置/朝向 + 目标文案（流程状态由 `Ch01Flow` 的 snapshot 恢复）。 */

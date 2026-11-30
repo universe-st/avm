@@ -6,6 +6,8 @@ import { CH01_KITCHEN_ASSET_KEYS } from '../assets/keys';
 
 export interface KitchenHudModel {
   readonly objective: Ref<string>;
+  /** 当前生命（探索阶段持久 HP）。 */
+  readonly hpLabel: Ref<string>;
   readonly dialogueVisible: Ref<boolean>;
   readonly dialogueSpeaker: Ref<string>;
   readonly dialogueTone: Ref<SpeakerTone>;
@@ -61,6 +63,7 @@ export function buildKitchenHud(model: KitchenHudModel): void {
         location: '御膳房 / 梦域',
         chapter: '第一章 · 权力之梦',
         objective: model.objective,
+        hpLabel: model.hpLabel,
         dialogueVisible: model.dialogueVisible,
         onSkip: model.onSkipDialogue,
         onAuto: model.onAuto,

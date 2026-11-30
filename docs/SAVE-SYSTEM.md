@@ -87,7 +87,7 @@ Phaser 侧只剩「把字段抄出来 / 抄回去」。
 
 ## 4. 存档状态清单（逐字段：为什么存、怎么恢复）
 
-格式（`SaveDataV1`，`version: 1`）：
+格式（`SaveDataV1`，`version: 1`；2026-11-30 起新增可选 `run` 字段，版本号不变）：
 
 | 字段 | 类型 | 为什么存 | 怎么恢复 |
 | --- | --- | --- | --- |
@@ -106,6 +106,7 @@ Phaser 侧只剩「把字段抄出来 / 抄回去」。
 | `dorm.talkedZheng` | boolean | 寝室：郑卿是否已被叫醒（决定能否查看手机/目标） | 进 `Ch01Flow({ snapshot })` |
 | `dorm.phoneFound` | boolean | 寝室：手机是否已找到（决定目标/结局推进） | 同上 |
 | `flags` | `Record<string, string｜number｜boolean>` | 预留通用桶；寝室准备阶段写 `{ prep: true }` | `flowSnapshotFromSave()` 读 `flags.prep` → 恢复成 `prep`（否则回 `explore`）；解析只放行标量 |
+| `run`（可选） | `RunStateV1` | 2026-11-30 起的角色进度快照：等级 / 经验 / 当前 HP / 背包 / 持续 buff | `readRestorePayload()` 校验后由 `adoptRunState()` 写回当前周目；**旧档没有这个字段就按 Lv.1 新周目，不升版本、不做 v1→v2 迁移** |
 
 **为什么坐标存房间局部**：设计高度随设备比例变化（`app/viewport.ts` 的 `designHeight`），寝室的
 `room.origin.y` 会跟着变。存世界坐标会在换视口/换设备后整体偏移，局部坐标与视口无关。

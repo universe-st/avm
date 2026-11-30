@@ -7,12 +7,23 @@ import type { SkillDef } from '../types';
  * 防御动作最后 ×0.5。第一场没有「解」，所以玩家技能表为空；御膳房遭遇战解锁解离突刺。
  */
 export const SKILLS: Readonly<Record<string, SkillDef>> = {
+  /** 周全：普通攻击。0 意志，威力低于解离突刺；意志耗尽时的保底攻击。 */
+  'player.basic': {
+    id: 'player.basic',
+    name: '普通攻击',
+    power: 0.7,
+    positional: true,
+    willCost: 0,
+    hit: 'single-front',
+    desc: '不消耗意志的相邻攻击。威力低于解离突刺。',
+  },
   /** 周全：解离突刺。 */
   'player.jielitusi': {
     id: 'player.jielitusi',
     name: '解离突刺',
     power: 1,
     positional: true,
+    willCost: 1,
     backstabMultiplier: 1.5,
     // 非背袭命中后进入落点选择；背袭只扣一半防御、留在原地。
     postHitMove: 'near-target',
@@ -137,6 +148,7 @@ export function resolveSkill(id: string): SkillDef {
 }
 
 export const PLAYER_SKILL_JIE = 'player.jielitusi';
+export const PLAYER_SKILL_BASIC = 'player.basic';
 /**
  * 矿工的全站位招式（核心脉冲）。
  *

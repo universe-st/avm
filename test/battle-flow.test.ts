@@ -363,9 +363,9 @@ describe('kitchen battle: 解离突刺 / 双怪 / 受击转身', () => {
     const hit = result.events.find(
       (event) => event.kind === 'enemy-skill' && event.actorId === 'cook-phantom-a',
     );
-    // 10 × 1.1 = 11，防御 ×0.5 → 5.5 → 6
-    expect(hit).toMatchObject({ hit: true, amount: 6 });
-    expect(result.state.party[0]!.hp).toBe(setup.party[0]!.hp - 6);
+    // 10 × 1.1 = 11，平减防御 2 → 9，防御 ×0.5 → 4.5 → 5
+    expect(hit).toMatchObject({ hit: true, amount: 5 });
+    expect(result.state.party[0]!.hp).toBe(setup.party[0]!.hp - 5);
   });
 
   it('can lose by HP when a heavy hit lands', () => {

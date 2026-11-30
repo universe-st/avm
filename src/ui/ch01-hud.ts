@@ -6,6 +6,8 @@ import { buildDialoguePanel, buildStageHeader } from './hud-kit';
 
 export interface Ch01HudModel {
   readonly objective: Ref<string>;
+  /** 当前生命（探索阶段持久 HP）。 */
+  readonly hpLabel: Ref<string>;
   readonly dialogueVisible: Ref<boolean>;
   readonly dialogueSpeaker: Ref<string>;
   /** 当前句的语义色档位（旁白 / 小白 / 矿工 / 普通）。 */
@@ -66,6 +68,7 @@ export function buildCh01Hud(model: Ch01HudModel): void {
         location: '寝室 / 群英高中',
         chapter: '第一章 · 权力之梦',
         objective: model.objective,
+        hpLabel: model.hpLabel,
         dialogueVisible: model.dialogueVisible,
         onSkip: model.onSkipDialogue,
         onAuto: model.onAuto,

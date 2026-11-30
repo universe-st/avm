@@ -120,7 +120,7 @@ describe('第一场教程回手：11 点位后必须真打到人', () => {
 
   it('普通回合够不到就等待，不空放（这是用户报的 bug 的来源）', () => {
     const result = applyBattleAction(cornerState(), { kind: 'enemy-act' }, CH01_FIRST_BATTLE);
-    expect(result.state.party[0]!.hp).toBe(90);
+    expect(result.state.party[0]!.hp).toBe(100);
     expect(result.state.enemyActions).toBe(1);
     expect(
       result.events.some((event) => event.kind === 'log' && event.text.includes('按住阵脚')),
@@ -133,7 +133,7 @@ describe('第一场教程回手：11 点位后必须真打到人', () => {
       { kind: 'enemy-act', forceSkillId: MINER_QUAKE_SKILL },
       CH01_FIRST_BATTLE,
     );
-    expect(result.state.party[0]!.hp).toBeLessThan(90);
+    expect(result.state.party[0]!.hp).toBeLessThan(100);
     expect(result.state.enemyActions).toBe(1);
     const skill = result.events.find((event) => event.kind === 'enemy-skill');
     expect(skill?.kind === 'enemy-skill' ? skill.skillId : null).toBe(MINER_QUAKE_SKILL);
@@ -149,6 +149,6 @@ describe('第一场教程回手：11 点位后必须真打到人', () => {
       { kind: 'enemy-act', forceSkillId: 'cook.oil' },
       CH01_FIRST_BATTLE,
     );
-    expect(result.state.party[0]!.hp).toBe(90);
+    expect(result.state.party[0]!.hp).toBe(100);
   });
 });

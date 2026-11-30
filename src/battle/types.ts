@@ -77,6 +77,8 @@ export interface SkillDef {
   readonly hit: SkillHit;
   /** 使用后需要经过的怪物行动数（0/省略 = 无冷却）。 */
   readonly cooldown?: number;
+  /** 发动技能消耗的意志；0/省略 = 0。普通攻击为 0。 */
+  readonly willCost?: number;
   /** 给 HUD / 日志看的短描述。 */
   readonly desc: string;
 }
@@ -85,7 +87,18 @@ export interface SkillDef {
 export interface BattleUnitSetup {
   readonly id: string;
   readonly name: string;
+  /** 当前生命；省略 `maxHp` 时同时是最大生命（敌人/旧数据语义不变）。 */
   readonly hp: number;
+  /** 最大生命；玩家从 RunState 构建时用当前 HP + 最大 HP。省略 = hp。 */
+  readonly maxHp?: number;
+  /** 等级（经验 / 图鉴）；省略 1。 */
+  readonly level?: number;
+  /** 暴击点；省略 0（旧数据/测试不受影响）。 */
+  readonly crit?: number;
+  /** 意志上限；只对玩家有效；省略 0 = 不启用意志（旧测试/静态预览）。 */
+  readonly willMax?: number;
+  /** 经验覆盖；省略 = 按 level 算（10 + 10 × level）。 */
+  readonly exp?: number;
   readonly atk: number;
   readonly spd: number;
   /** 平减防御；省略 0。 */
@@ -137,6 +150,8 @@ export interface BattleSetup {
   readonly arena: BattleArena;
   readonly party: readonly BattlePartySetup[];
   readonly enemies: readonly BattleEnemySetup[];
+  /** 战斗内可用的道具快照（itemId → 数量）；省略 = 无道具。 */
+  readonly items?: Readonly<Record<string, number>>;
   /**
    * 援军队列：场上的怪死亡后再补进来的增援（从舞台边缘入场）。
    *
@@ -186,6 +201,14 @@ export interface BattleUnit {
   readonly team: BattleTeam;
   readonly hp: number;
   readonly maxHp: number;
+  /** 等级（经验 / 图鉴）。 */
+  readonly level: number;
+  /** 暴击点。 */
+  readonly crit: number;
+  /** 当前意志；敌人恒为 0。 */
+  readonly will: number;
+  /** 意志上限；敌人恒为 0。 */
+  readonly willMax: number;
   readonly atk: number;
   readonly spd: number;
   /** 平减防御（≥0）；伤害结算时先减它，再乘防御动作 0.5。 */
@@ -297,6 +320,10 @@ export interface BattleState {
   readonly surprise: BattleTeam | null;
   /** 先手回合里已经行动过的单位 id。 */
   readonly surpriseActed: readonly string[];
+  /** 战斗开始时背包快照；战斗内只减不增。 */
+  readonly items: Readonly<Record<string, number>>;
+  /** 本场已经用掉的道具（战斗结束提交给 RunState）。 */
+  readonly itemsUsed: Readonly<Record<string, number>>;
 }
 
 /** 玩家可执行的操作。怪物的行动由锁定的意图决定（`enemy-act`）。 */
@@ -305,6 +332,9 @@ export type BattleAction =
   | { readonly kind: 'attack'; readonly skillId: string; readonly targetId: string }
   | { readonly kind: 'post-move'; readonly slot: SlotId }
   | { readonly kind: 'guard' }
+  | { readonly kind: 'wait' }
+  | { readonly kind: 'use-item'; readonly itemId: string }
+  | { readonly kind: 'attack-item'; readonly itemId: string; readonly targetId: string }
   | {
       readonly kind: 'enemy-act';
       /**
@@ -343,6 +373,9 @@ export type BattleEvent =
       readonly from: SlotId;
       /** 目标是否闪避了这次攻击。 */
       readonly dodged?: boolean;
+      /** 是否暴击；省略 = 未暴击。 */
+      readonly crit?: boolean;
+      readonly critMultiplier?: number;
       readonly text: string;
     }
   | {
@@ -392,6 +425,8 @@ export type BattleEvent =
       readonly aoe: boolean;
       /** 目标是否闪避了这次技能。 */
       readonly dodged?: boolean;
+      readonly crit?: boolean;
+      readonly critMultiplier?: number;
       readonly text: string;
     }
   | {
@@ -402,6 +437,32 @@ export type BattleEvent =
       readonly from: SlotId;
       readonly to: SlotId;
       readonly aoe: boolean;
+      readonly text: string;
+    }
+  | {
+      readonly kind: 'wait';
+      readonly actorId: string;
+      readonly text: string;
+    }
+  | {
+      readonly kind: 'heal';
+      readonly actorId: string;
+      readonly itemId: string;
+      readonly itemName: string;
+      readonly amount: number;
+      readonly hp: number;
+      readonly text: string;
+    }
+  | {
+      readonly kind: 'item-attack';
+      readonly actorId: string;
+      readonly itemId: string;
+      readonly itemName: string;
+      readonly targetId: string;
+      readonly targetSlot: SlotId;
+      readonly amount: number;
+      readonly targetHp: number;
+      readonly critDown: number;
       readonly text: string;
     }
   | {

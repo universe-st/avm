@@ -94,6 +94,8 @@ export const CH01_DORM_ROOM: RoomDef = {
     // 玩家实际站在第 12 行：站在 col 14 命中书桌、col 15–18 命中窗户。
     // 两个判定点相隔 3 格 = 65.5 设计 px，最近优先不会互相吃掉（2026-11-06）。
     { id: 'desk', at: [13, 11], radius: 90 },
+    // 周全自己的床（上排左侧，郑卿对面）：判定点放在床沿 col 11，玩家从中间过道 col 12 够得到。
+    { id: 'bed', at: [11, 14], radius: 90 },
     { id: 'window', at: [16, 11], radius: 80 },
     { id: 'door', at: [16, 52], radius: 130 },
   ],

@@ -66,7 +66,9 @@ function play(
 /** 实机里玩家最自然的打法：低血防御，否则打相邻最低血，够不着就走近。 */
 function sensibleAction(state: BattleState): BattleAction {
   const actor = state.party[0]!;
-  const skillId = CH01_KITCHEN_BATTLE.party[0]!.skills[0];
+  const skillId = actor.will >= 1 && CH01_KITCHEN_BATTLE.party[0]!.skills.includes('player.jielitusi')
+    ? 'player.jielitusi'
+    : CH01_KITCHEN_BATTLE.party[0]!.skills[0];
   if (!skillId) return { kind: 'guard' };
   if (actor.hp <= 30) return { kind: 'guard' };
 
@@ -100,7 +102,7 @@ describe('battle balance probes', () => {
     const result = play(CH01_KITCHEN_BATTLE, sensibleAction);
     expect(result.state.phase).toBe('victory');
     expect(result.playerActions).toBeGreaterThanOrEqual(4);
-    expect(result.playerActions).toBeLessThanOrEqual(6);
+    expect(result.playerActions).toBeLessThanOrEqual(8);
     expect(result.state.party[0]!.hp).toBeGreaterThanOrEqual(20);
   });
 

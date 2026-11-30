@@ -22,10 +22,18 @@ export interface BattleHudModel {
   readonly attackDisabled: Ref<boolean>;
   /** 移动选择中：灰防御（移动按钮保留为「取消移动」）。 */
   readonly guardDisabled: Ref<boolean>;
+  /** 意志圆点 / 上限；空字符串 = 不显示（第一场没有技能）。 */
+  readonly willText: Ref<string>;
+  /** 战斗物品按钮（小馒头）是否可用。 */
+  readonly itemDisabled: Ref<boolean>;
+  /** 待机按钮是否可用（通常和行动禁用一致）。 */
+  readonly waitDisabled: Ref<boolean>;
   readonly reduced: boolean;
   readonly onAttack: () => void;
   readonly onMove: () => void;
   readonly onGuard: () => void;
+  readonly onItem: () => void;
+  readonly onWait: () => void;
   /** 打开小白图鉴（跨战斗持久）。 */
   readonly onCodex: () => void;
   readonly onMenu: () => void;
@@ -109,6 +117,7 @@ function buildActions(model: BattleHudModel): void {
         Row({ width: 'fill', gap: 8, alignItems: 'center' }, () => {
           Text(() => model.playerLabel.value, { size: 'md', tone: 'primary' });
           Spacer({ grow: 1 });
+          Text(() => model.willText.value, { size: 'sm', tone: 'muted' });
           Button('小白', {
             icon: BATTLE_HEAD_KEYS.xiaobai,
             variant: 'secondary',
@@ -123,30 +132,44 @@ function buildActions(model: BattleHudModel): void {
           wrap: true,
           maxLines: 2,
         });
-        Row({ width: 'fill', gap: 12, justifyContent: 'center' }, () => {
+        Row({ width: 'fill', gap: 6, justifyContent: 'center' }, () => {
           Button(() => model.attackLabel.value, {
             variant: () => (model.confirming.value ? 'secondary' : 'primary'),
             labelColor: () => (model.confirming.value ? CONFIRM_RED : null),
             glow: () => model.confirming.value && !model.reduced,
             glowColor: CONFIRM_RED,
-            size: 'lg',
-            width: 208,
+            size: 'md',
+            width: 120,
             disabled: () => model.attackDisabled.value,
             onClick: model.onAttack,
           });
           Button(() => model.moveLabel.value, {
             variant: 'secondary',
-            size: 'lg',
-            width: 208,
+            size: 'md',
+            width: 120,
             disabled: () => model.actionsDisabled.value,
             onClick: model.onMove,
           });
           Button('防御', {
             variant: 'secondary',
-            size: 'lg',
-            width: 208,
+            size: 'md',
+            width: 120,
             disabled: () => model.guardDisabled.value,
             onClick: model.onGuard,
+          });
+          Button('物品', {
+            variant: 'secondary',
+            size: 'md',
+            width: 120,
+            disabled: () => model.itemDisabled.value,
+            onClick: model.onItem,
+          });
+          Button('待机', {
+            variant: 'secondary',
+            size: 'md',
+            width: 120,
+            disabled: () => model.waitDisabled.value,
+            onClick: model.onWait,
           });
         });
         Text(() => model.logText.value, {

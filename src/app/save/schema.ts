@@ -1,6 +1,7 @@
 import { BGM_TRACKS, type BgmId } from '../../audio/bgm-tracks';
 import type { Facing } from '../../map/types';
 import { CHECKPOINTS, type CheckpointId } from '../progress';
+import { normalizeRunState, type RunStateV1 } from '../../rpg/run-state';
 
 /**
  * 正式存档的格式真值（纯数据 + 纯解析，不依赖 Phaser，可在 Node 里单测）。
@@ -84,6 +85,8 @@ export interface SaveDataV1 {
   readonly player: SavePlayerV1;
   readonly dorm: SaveDormV1;
   readonly flags: SaveFlags;
+  /** 当前周目的角色进度快照；旧档没有这个字段时按 Lv.1 新周目处理（不升版本）。 */
+  readonly run?: RunStateV1;
 }
 
 // ------------------------------------------------------------------ 展示常量
@@ -226,6 +229,8 @@ export function parseSaveValue(value: unknown, expectedSlot?: SaveSlotId): SaveP
   if (typeof value.dorm.talkedZheng !== 'boolean') return FAIL('shape');
   if (typeof value.dorm.phoneFound !== 'boolean') return FAIL('shape');
 
+  const run = value.run === undefined ? undefined : normalizeRunState(value.run) ?? undefined;
+
   return {
     ok: true,
     save: {
@@ -245,6 +250,7 @@ export function parseSaveValue(value: unknown, expectedSlot?: SaveSlotId): SaveP
         phoneFound: value.dorm.phoneFound,
       },
       flags: sanitizeFlags(value.flags),
+      ...(run === undefined ? {} : { run }),
     },
   };
 }
@@ -289,6 +295,12 @@ export function serializeSave(save: SaveDataV1): string {
       phoneFound: save.dorm.phoneFound === true,
     },
     flags: sanitizeFlags(save.flags),
+    ...(save.run === undefined
+      ? {}
+      : (() => {
+          const run = normalizeRunState(save.run);
+          return run === null ? {} : { run };
+        })()),
   };
   return JSON.stringify(payload);
 }
@@ -359,6 +371,8 @@ export interface CreateSaveInput {
   readonly checkpoint?: CheckpointId;
   /** 预留通用桶；M1a 传 `{}`。 */
   readonly flags?: SaveFlags;
+  /** 当前周目的角色进度快照。 */
+  readonly run?: RunStateV1;
   readonly now?: number;
 }
 
@@ -392,6 +406,7 @@ export function createSaveData(input: CreateSaveInput): SaveDataV1 {
       phoneFound: input.dorm.phoneFound === true,
     },
     flags: sanitizeFlags(input.flags ?? {}),
+    ...(input.run === undefined ? {} : { run: input.run }),
   };
 }
 

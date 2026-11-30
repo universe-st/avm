@@ -1,5 +1,6 @@
 import type { BattleSetup } from '../types';
-import { COOK_SKILLS, PLAYER_SKILL_JIE } from './skills';
+import { COOK_SKILLS } from './skills';
+import { defaultParty } from './party';
 
 /**
  * DEV 多怪沙盒：厨房舞台、3 只厨系幻影、**不写初始点位**。
@@ -13,23 +14,14 @@ export const BATTLE_SANDBOX_MULTI: BattleSetup = {
   id: BATTLE_SANDBOX_MULTI_ID,
   title: '沙盒 · 三怪',
   arena: 'kitchen',
-  party: [
-    {
-      id: 'zhou-quan',
-      name: '周全',
-      hp: 90,
-      atk: 16,
-      spd: 14,
-      dodge: 1,
-      skills: [PLAYER_SKILL_JIE],
-      slot: 'left',
-    },
-  ],
+  party: defaultParty(),
   enemies: [
     {
       id: 'sandbox.cook-a',
       name: '御厨·甲',
       hp: 36,
+      level: 2,
+      crit: 8,
       atk: 8,
       spd: 12,
       defense: 2,
@@ -41,6 +33,8 @@ export const BATTLE_SANDBOX_MULTI: BattleSetup = {
       id: 'sandbox.cook-b',
       name: '帮厨·乙',
       hp: 30,
+      level: 1,
+      crit: 5,
       atk: 7,
       spd: 10,
       defense: 1,
@@ -52,6 +46,8 @@ export const BATTLE_SANDBOX_MULTI: BattleSetup = {
       id: 'sandbox.cook-c',
       name: '杂役·丙',
       hp: 24,
+      level: 1,
+      crit: 3,
       atk: 6,
       spd: 9,
       defense: 1,

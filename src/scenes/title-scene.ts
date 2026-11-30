@@ -25,6 +25,7 @@ import { openStageListModal } from '../ui/stage-list-modal';
 import { openLoadSlotsModal } from '../ui/save-slots';
 import { hasReadableSave } from '../app/save/save-store';
 import { saveLoadRoute } from '../app/save/restore-plan';
+import { adoptRunState, resetRunState } from '../app/run-store';
 
 export class TitleScene extends UIScene {
   private fx: Phaser.GameObjects.GameObject[] = [];
@@ -161,6 +162,7 @@ export class TitleScene extends UIScene {
             size: 'lg',
             onClick: () => {
               audioDirector.playClick();
+              if (!this.preview) resetRunState();
               void enterModule(this, 'prologue');
             },
           });
@@ -265,6 +267,7 @@ export class TitleScene extends UIScene {
           console.warn(`[title] 存档模块不可读档：${String(save.module)}`);
           return;
         }
+        adoptRunState(save.run, { preview: this.preview });
         void enterModule(this, route.module, {
           ...route.data,
           ...(this.preview ? { preview: true } : {}),

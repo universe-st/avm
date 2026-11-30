@@ -20,6 +20,7 @@ export type Ch01NodeId =
   | 'after'
   | 'complete'
   | 'desk'
+  | 'bed'
   | 'window'
   | 'door';
 
@@ -61,6 +62,7 @@ export const CH01_INTERACTABLE_PROMPTS = {
   zheng: '叫醒郑卿',
   phone: '查看手机',
   desk: '翻看小说',
+  bed: '看看床铺',
   window: '看向窗外',
   door: '试着开门',
 } as const;
@@ -79,6 +81,7 @@ export const CH01_INTERACTABLE_NODES: Readonly<Record<Ch01InteractableId, Ch01No
   zheng: 'zheng',
   phone: 'phone',
   desk: 'desk',
+  bed: 'bed',
   window: 'window',
   door: 'door',
 };
@@ -225,6 +228,14 @@ export const CH01_NODES: Readonly<Record<Ch01NodeId, Ch01Node>> = {
       { speaker: '周全', text: '老郑呼噜打的震天响，搞得我一个字也看不进去。' },
     ],
   },
+  bed: {
+    id: 'bed',
+    repeatable: true,
+    lines: [
+      { speaker: '旁白', text: '你的床铺叠得整整齐齐，枕头底下似乎塞着什么东西。' },
+      { speaker: '周全', text: '（出发前再翻吧。）' },
+    ],
+  },
   window: {
     id: 'window',
     repeatable: true,
@@ -246,6 +257,30 @@ export const CH01_NODES: Readonly<Record<Ch01NodeId, Ch01Node>> = {
     ],
   },
 };
+
+/** 准备阶段：自己的床 / 桌子一次性战利品。 */
+export const CH01_PREP_LOOT_LINES = {
+  bed: [
+    { speaker: '旁白', text: '你摸了摸自己的床铺。枕头底下硌着什么东西。' },
+    { speaker: '周全', text: '……我什么时候藏的？' },
+    { speaker: '旁白', text: '三包「乃龙辣条」。包装上印着一条张牙舞爪的龙。' },
+  ],
+  desk: [
+    { speaker: '旁白', text: '桌上除了那本小说，还堆着没吃完的零食。' },
+    { speaker: '周全', text: '喵仔小馒头……方便面粉包……正好，梦里说不定用得上。' },
+  ],
+} as const;
+
+export const CH01_PREP_LOOT_EMPTY = {
+  bed: [
+    { speaker: '旁白', text: '枕头底下已经空了。' },
+    { speaker: '周全', text: '（都装进包里了。）' },
+  ],
+  desk: [
+    { speaker: '旁白', text: '桌肚已经翻干净了。' },
+    { speaker: '周全', text: '（就剩那本小说。）' },
+  ],
+} as const;
 
 /** 战斗场景的战前/战败短句；战斗玩法数据在 `src/battle/`。 */
 export const CH01_BATTLE_BANNER = {

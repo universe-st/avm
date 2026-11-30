@@ -1,5 +1,6 @@
 import type { BattleSetup } from '../types';
 import { MINER_SKILLS } from './skills';
+import { firstBattleParty } from './party';
 
 /**
  * 第一场战斗：梦域金殿 · 矿工清除单元。
@@ -14,24 +15,14 @@ export const CH01_FIRST_BATTLE: BattleSetup = {
   id: CH01_FIRST_BATTLE_ID,
   title: '梦域 · 金殿',
   arena: 'palace',
-  party: [
-    {
-      id: 'zhou-quan',
-      name: '周全',
-      hp: 90,
-      atk: 16,
-      spd: 14,
-      dodge: 1,
-      // 没有「解」：攻击不可用，只能移动/防御。
-      skills: [],
-      slot: 'left',
-    },
-  ],
+  party: firstBattleParty(),
   enemies: [
     {
       id: 'miner.clear-unit',
       name: '矿工·清除单元',
       hp: 120,
+      level: 5,
+      crit: 5,
       atk: 16,
       spd: 20,
       defense: 4,

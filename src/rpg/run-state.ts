@@ -1,0 +1,310 @@
+import { CHARACTER_TEMPLATES, templateFor, ZHOU_QUAN } from './characters';
+import { activeCritBonus, isItemId, planFieldUse, tickActiveBuffs, type ActiveBuff } from './items';
+import { expToNext, grantExperience, maxHpForLevel, statsForLevel, type LevelUpGain } from './level';
+import { battleExperience, partyCompositeLevel, type EnemyExpInput } from './exp';
+
+/**
+ * 当前周目的角色 / 背包 / 活跃 buff 状态。
+ *
+ * 只存等级、经验、当前 HP、技能与道具；攻击/防御/暴击等全部由等级表算出来。
+ * 这里不依赖 Phaser，存档解析、战斗结算、UI 都复用同一套规范化逻辑。
+ */
+
+export const RUN_VERSION = 1;
+
+export interface CharacterStateV1 {
+  readonly id: string;
+  readonly level: number;
+  readonly exp: number;
+  /** 当前生命；战斗之间延续。 */
+  readonly hp: number;
+  readonly skillIds: readonly string[];
+}
+
+export interface RunStateV1 {
+  readonly version: typeof RUN_VERSION;
+  readonly party: readonly CharacterStateV1[];
+  readonly inventory: Readonly<Record<string, number>>;
+  readonly flags: Readonly<Record<string, boolean>>;
+  readonly activeBuffs: readonly ActiveBuff[];
+}
+
+export function maxHpOf(character: CharacterStateV1): number {
+  return maxHpForLevel(character.level);
+}
+
+/** 舞台预览用：Lv.1 + 一点道具，不写盘。 */
+export function previewRun(): RunStateV1 {
+  return {
+    ...starterRun(),
+    inventory: { phone: 1, spicy: 1, bun: 3, flour: 3 },
+    flags: { itemUnlocked: true },
+  };
+}
+
+export function starterRun(): RunStateV1 {
+  const level = 1;
+  return {
+    version: RUN_VERSION,
+    party: [
+      {
+        id: ZHOU_QUAN.id,
+        level,
+        exp: 0,
+        hp: maxHpForLevel(level),
+        skillIds: [...ZHOU_QUAN.skillIds],
+      },
+    ],
+    inventory: { phone: 1 },
+    flags: {},
+    activeBuffs: [],
+  };
+}
+
+function clampInt(value: unknown, min: number, max: number, fallback: number): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return fallback;
+  return Math.max(min, Math.min(max, Math.floor(value)));
+}
+
+function sanitizeFlags(value: unknown): Record<string, boolean> {
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) return {};
+  const out: Record<string, boolean> = {};
+  let count = 0;
+  for (const [key, raw] of Object.entries(value as Record<string, unknown>)) {
+    if (count >= 64) break;
+    if (key.length === 0 || key.length > 40) continue;
+    if (typeof raw !== 'boolean') continue;
+    out[key] = raw;
+    count += 1;
+  }
+  return out;
+}
+
+function sanitizeInventory(value: unknown): Record<string, number> {
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) return {};
+  const out: Record<string, number> = {};
+  for (const [key, raw] of Object.entries(value as Record<string, unknown>)) {
+    if (!isItemId(key)) continue;
+    const count = clampInt(raw, 0, 99, 0);
+    if (count > 0) out[key] = count;
+  }
+  return out;
+}
+
+function sanitizeBuffs(value: unknown): ActiveBuff[] {
+  if (!Array.isArray(value)) return [];
+  const out: ActiveBuff[] = [];
+  const seen = new Set<string>();
+  for (const raw of value) {
+    if (out.length >= 3) break;
+    if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) continue;
+    const item = raw as Partial<ActiveBuff>;
+    if (typeof item.itemId !== 'string' || !isItemId(item.itemId)) continue;
+    // 当前只有辣条是探索型持续 buff；其它 itemId 即使合法也不当作 buff。
+    if (item.itemId !== 'spicy') continue;
+    if (seen.has(item.itemId)) continue;
+    const battlesLeft = clampInt(item.battlesLeft, 1, 5, 0);
+    const critBonus = clampInt(item.critBonus, 0, 99, 0);
+    if (battlesLeft <= 0) continue;
+    out.push({
+      id: typeof item.id === 'string' && item.id.length > 0 ? item.id.slice(0, 80) : `${item.itemId}:legacy`,
+      itemId: item.itemId,
+      name: typeof item.name === 'string' && item.name.length > 0 ? item.name.slice(0, 40) : '增益',
+      critBonus,
+      battlesLeft,
+    });
+    seen.add(item.itemId);
+  }
+  return out;
+}
+
+/** 把不可信数据规整成 RunState；无法识别时返回 null（调用方回退 starterRun）。 */
+export function normalizeRunState(raw: unknown): RunStateV1 | null {
+  if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const value = raw as Partial<RunStateV1> & Record<string, unknown>;
+  if (value.version !== RUN_VERSION) return null;
+  if (!Array.isArray(value.party) || value.party.length === 0) return null;
+
+  const party: CharacterStateV1[] = [];
+  for (const entry of value.party) {
+    if (entry === null || typeof entry !== 'object') continue;
+    const item = entry as Partial<CharacterStateV1>;
+    if (typeof item.id !== 'string' || !templateFor(item.id)) continue;
+    const level = clampInt(item.level, 1, 50, 1);
+    const expMax = Math.max(1, expToNext(level) - 1);
+    const exp = clampInt(item.exp, 0, expMax, 0);
+    const maxHp = maxHpForLevel(level);
+    const hp = clampInt(item.hp, 1, maxHp, maxHp);
+    const skills = Array.isArray(item.skillIds)
+      ? item.skillIds.filter((id): id is string => typeof id === 'string' && id.length > 0).slice(0, 32)
+      : [...(CHARACTER_TEMPLATES[item.id]?.skillIds ?? [])];
+    party.push({ id: item.id, level, exp, hp, skillIds: skills });
+    if (party.length >= 4) break;
+  }
+  if (party.length === 0) return null;
+
+  return {
+    version: RUN_VERSION,
+    party,
+    inventory: sanitizeInventory(value.inventory),
+    flags: sanitizeFlags(value.flags),
+    activeBuffs: sanitizeBuffs(value.activeBuffs),
+  };
+}
+
+export function itemCount(run: RunStateV1, itemId: string): number {
+  return Math.max(0, Math.floor(run.inventory[itemId] ?? 0));
+}
+
+export function addItem(run: RunStateV1, itemId: string, count = 1): RunStateV1 {
+  if (count <= 0) return run;
+  const next = itemCount(run, itemId) + Math.floor(count);
+  if (next <= 0) return run;
+  return {
+    ...run,
+    inventory: { ...run.inventory, [itemId]: Math.min(99, next) },
+  };
+}
+
+export function removeItem(run: RunStateV1, itemId: string, count = 1): RunStateV1 {
+  const next = itemCount(run, itemId) - Math.max(0, Math.floor(count));
+  const inventory = { ...run.inventory };
+  if (next > 0) inventory[itemId] = next;
+  else delete inventory[itemId];
+  return { ...run, inventory };
+}
+
+export function characterOf(run: RunStateV1, id?: string): CharacterStateV1 {
+  return run.party.find((entry) => entry.id === id) ?? run.party[0]!;
+}
+
+/** 当前周目的玩家基础暴击 + 活跃 buff 暴击。 */
+export function totalCrit(run: RunStateV1, id?: string): number {
+  const character = characterOf(run, id);
+  return statsForLevel(character.level).crit + activeCritBonus(run.activeBuffs);
+}
+
+/** 准备阶段一次性战利品：床 / 桌子。重复调用不会重复发。 */
+export type PrepLootId = 'bed' | 'desk';
+
+export function grantPrepLoot(run: RunStateV1, id: PrepLootId): RunStateV1 {
+  const flag = id === 'bed' ? 'loot.bed' : 'loot.desk';
+  if (run.flags[flag]) return run;
+  let next = id === 'bed' ? addItem(run, 'spicy', 3) : addItem(addItem(run, 'bun', 10), 'flour', 10);
+  next = { ...next, flags: { ...next.flags, [flag]: true } };
+  return next;
+}
+
+export type FieldUseRunResult =
+  | { readonly ok: true; readonly run: RunStateV1 }
+  | { readonly ok: false; readonly reason: string };
+
+/** 探索 / 准备阶段使用道具；成功时扣 1 并写入 buff。 */
+export function useFieldItem(run: RunStateV1, itemId: string): FieldUseRunResult {
+  const plan = planFieldUse(itemId, itemCount(run, itemId), run.activeBuffs);
+  if (!plan.ok) return plan;
+  return {
+    ok: true,
+    run: {
+      ...run,
+      inventory: removeItem(run, itemId, 1).inventory,
+      activeBuffs: plan.runBuffs,
+    },
+  };
+}
+
+export interface BattlePartyOutcome {
+  readonly id: string;
+  readonly hp: number;
+}
+
+export interface BattleSettlementInput {
+  readonly victory: boolean;
+  readonly party: readonly BattlePartyOutcome[];
+  readonly enemies: readonly EnemyExpInput[];
+  readonly itemsUsed: Readonly<Record<string, number>>;
+}
+
+export interface CharacterLevelUp {
+  readonly characterId: string;
+  readonly from: number;
+  readonly to: number;
+  readonly gains: LevelUpGain['gains'];
+}
+
+export interface BattleSettlement {
+  readonly run: RunStateV1;
+  readonly expGained: number;
+  readonly levelUps: readonly CharacterLevelUp[];
+  readonly hpBefore: number;
+  readonly hpAfter: number;
+}
+
+/**
+ * 战斗结束结算：
+ * - 先扣战斗内用掉的道具；
+ * - 活跃 buff 场次 −1（胜败都算）；
+ * - 胜利发经验；每个参战角色各拿一份；
+ * - 升级时最大生命增加多少，当前生命也加多少（不直接满血）；
+ * - 战败恢复满血（否则回遇敌点会以 0 HP 重开）。
+ */
+export function settleBattle(run: RunStateV1, input: BattleSettlementInput): BattleSettlement {
+  let next: RunStateV1 = {
+    ...run,
+    inventory: Object.entries(input.itemsUsed).reduce(
+      (inventory, [itemId, count]) => {
+        const current = inventory[itemId] ?? 0;
+        const left = current - Math.max(0, Math.floor(count));
+        if (left > 0) return { ...inventory, [itemId]: left };
+        const copy = { ...inventory };
+        delete copy[itemId];
+        return copy;
+      },
+      { ...run.inventory } as Record<string, number>,
+    ),
+    activeBuffs: tickActiveBuffs(run.activeBuffs),
+  };
+
+  const enemies = input.enemies;
+  const partyLevel = partyCompositeLevel(next.party.map((entry) => entry.level));
+  const expGained = input.victory ? battleExperience(enemies, partyLevel).total : 0;
+  const levelUps: CharacterLevelUp[] = [];
+  const beforeHp = characterOf(next).hp;
+
+  const party = next.party.map((character) => {
+    const outcome = input.party.find((entry) => entry.id === character.id);
+    const oldMax = maxHpForLevel(character.level);
+    const nextHp = outcome ? Math.max(0, Math.min(oldMax, Math.floor(outcome.hp))) : character.hp;
+
+    if (!input.victory) {
+      return { ...character, hp: oldMax };
+    }
+
+    const granted = grantExperience(character.level, character.exp, expGained);
+    const newMax = maxHpForLevel(granted.level);
+    const hpAfterLevel = Math.max(1, Math.min(newMax, nextHp + (newMax - oldMax)));
+    for (const gain of granted.gainedLevels) {
+      levelUps.push({
+        characterId: character.id,
+        from: gain.from,
+        to: gain.to,
+        gains: gain.gains,
+      });
+    }
+    return { ...character, level: granted.level, exp: granted.exp, hp: hpAfterLevel };
+  });
+
+  next = { ...next, party };
+  return {
+    run: next,
+    expGained,
+    levelUps,
+    hpBefore: beforeHp,
+    hpAfter: characterOf(next).hp,
+  };
+}
+
+/** 角色面板/战斗构建用的便捷读取。 */
+export function currentStats(run: RunStateV1, id?: string) {
+  return statsForLevel(characterOf(run, id).level);
+}

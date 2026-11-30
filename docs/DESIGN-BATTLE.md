@@ -33,6 +33,16 @@
 - `SkillDef` 删除 `teleport`，新增 `postHitMove:'near-target'`、`backstabDefensePierce`；`BattleUnitSetup/Unit` 增加 `defense`；`BattleState` 增加 `pendingMove`；`BattleAction` 增加 `post-move`。
 - 新增 `src/battle/codex.ts`（localStorage `avm.battle.codex.v1`）与 HUD「小白」按钮/图鉴弹窗。
 
+### 0.2 v3.5 变更摘要（2026-11-30）
+
+- **等级 / 暴击 / 意志 / 道具接入战斗**：玩家队伍由 `RunState` 经 `buildPartyFromRun()` 构建；敌人带 `level/crit`；`BattleUnit` 新增 `level/crit/will/willMax`。
+- **HP 延续**：战斗开始用 RunState 当前 HP，胜利写回；战败回满血；升级时最大生命差值加到当前生命。不是每场满血。
+- **伤害新增暴击乘区**：闪避优先；暴击率 `9x²/(9x²+160x+6500)`、暴伤 `1+(8x+100)/900`；`crit` 默认 0，旧数据不变。
+- **意志**：技能消耗 `willCost`（解离突刺 1、普通攻击 0）；移动/防御/待机/战斗物品 +1；防御中受击每次 +1；攻击（含攻击道具）不回复；上限 = 意识强度。
+- **新动作**：`wait`（待机）、`use-item`（战斗物品）、`attack-item`（攻击道具，算攻击）；底部五键一行。
+- **持续 buff**：探索型最多同时 3 个、同名未消失不能再用；每场战斗结束剩余场次 −1，由 `settleBattle()` 统一提交。
+- 规则/验收见 [等级属性物品](DESIGN-RPG.md)。
+
 ## 1. 战场结构
 
 ### 1.1 十一点位（四三四）

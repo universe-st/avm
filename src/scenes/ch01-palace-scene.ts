@@ -967,7 +967,7 @@ export class Ch01PalaceScene extends UIScene {
       // 保存按钮在这里恒为禁用（见上面的 module），这个回调只是兜底。
       onSave: (slot) => ({ ok: false, slot, reason: 'io' }),
       onLoad: (save) => {
-        void restoreSaveFromScene(this, save);
+        void restoreSaveFromScene(this, save, { preview: this.preview });
       },
       onRequestTitle: () => this.openExitConfirm(),
       onClose: () => {

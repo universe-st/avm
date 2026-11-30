@@ -149,6 +149,8 @@ export function openBattleVictory(
   callbacks: {
     title: string;
     lines: readonly string[];
+    /** 战斗结算：经验 / 升级 / 当前生命；预览时为空。 */
+    resultLines?: readonly string[];
     preview: boolean;
     returnLabel?: string;
     onReturn: () => void;
@@ -164,6 +166,14 @@ export function openBattleVictory(
         Text('战斗 · 解决', { size: 'xs', tone: 'muted', align: 'center' });
         Text(callbacks.title, { size: 'xl', tone: 'primary', align: 'center' });
         Divider({});
+        if ((callbacks.resultLines ?? []).length > 0) {
+          Text((callbacks.resultLines ?? []).join('\n'), {
+            size: 'md',
+            tone: 'primary',
+            align: 'center',
+          });
+          Divider({});
+        }
         Text(callbacks.lines.join('\n'), { size: 'md', align: 'center' });
         Row({ width: 'fill', gap: 12, justifyContent: 'center' }, () => {
           if (callbacks.preview) {
@@ -213,6 +223,10 @@ export interface BattleSkillOption {
   readonly id: string;
   readonly name: string;
   readonly desc: string;
+  /** 意志消耗。 */
+  readonly cost?: number;
+  /** 意志不足时置灰。 */
+  readonly disabled?: boolean;
 }
 
 /** 点「攻击」先选技能；一个技能也走这个窗口。目标在技能选好后再点敌人选择。 */
@@ -220,7 +234,10 @@ export function openBattleSkill(
   mvvm: MVVMPlugin,
   options: {
     readonly skills: readonly BattleSkillOption[];
+    /** 攻击道具：和技能并列展示，但选中后走 attack-item，不算技能。 */
+    readonly items?: readonly BattleItemOption[];
     readonly onSelect: (skillId: string) => void;
+    readonly onSelectItem?: (itemId: string) => void;
     readonly onClose: () => void;
   },
 ): ModalHandle {
@@ -236,11 +253,13 @@ export function openBattleSkill(
         }
         for (const skill of options.skills) {
           Column({ width: 'fill', gap: 4 }, () => {
-            Button(skill.name, {
+            Button(`${skill.name}${(skill.cost ?? 0) > 0 ? ` · 意志 ${skill.cost}` : ''}`, {
               variant: 'primary',
               size: 'md',
               width: 520,
+              disabled: skill.disabled === true,
               onClick: () => {
+                if (skill.disabled === true) return;
                 modal?.close();
                 options.onSelect(skill.id);
               },
@@ -252,6 +271,31 @@ export function openBattleSkill(
               maxLines: 2,
             });
           });
+        }
+        if ((options.items ?? []).length > 0) {
+          Divider({});
+          Text('攻击道具', { size: 'md', tone: 'muted', align: 'center' });
+          for (const item of options.items ?? []) {
+            Column({ width: 'fill', gap: 4 }, () => {
+              Button(`${item.name} ×${item.count}`, {
+                variant: 'secondary',
+                size: 'md',
+                width: 520,
+                disabled: item.count <= 0 || !options.onSelectItem,
+                onClick: () => {
+                  if (item.count <= 0 || !options.onSelectItem) return;
+                  modal?.close();
+                  options.onSelectItem(item.id);
+                },
+              });
+              Text(item.desc, {
+                size: 'sm',
+                tone: 'muted',
+                wrap: true,
+                maxLines: 2,
+              });
+            });
+          }
         }
         Row({ width: 'fill', justifyContent: 'center' }, () => {
           Button('取消', {
@@ -275,16 +319,87 @@ export function openBattleSkill(
   return modal;
 }
 
+
+export interface BattleItemOption {
+  readonly id: string;
+  readonly name: string;
+  readonly desc: string;
+  readonly count: number;
+}
+
+/** 战斗物品按钮：只列 `battle` 上下文的消耗品（不含攻击道具）。 */
+export function openBattleItems(
+  mvvm: MVVMPlugin,
+  options: {
+    readonly items: readonly BattleItemOption[];
+    readonly onSelect: (itemId: string) => void;
+    readonly onClose: () => void;
+  },
+): ModalHandle {
+  let modal: ModalHandle | null = null;
+  modal = mvvm.modal.open(
+    () => {
+      Panel({ width: 620, padding: 28, gap: 12, variant: 'surface' }, () => {
+        Text('战斗物品', { size: 'xl', tone: 'primary', align: 'center' });
+        Text('使用物品会消耗本回合；不是攻击，会回复 1 点意志。', {
+          size: 'sm',
+          tone: 'muted',
+          align: 'center',
+        });
+        Divider({});
+        if (options.items.length === 0) {
+          Text('没有可用的战斗物品。', { size: 'sm', tone: 'muted', align: 'center' });
+        }
+        for (const item of options.items) {
+          Column({ width: 'fill', gap: 4 }, () => {
+            Button(`${item.name} ×${item.count}`, {
+              variant: item.count > 0 ? 'primary' : 'secondary',
+              size: 'md',
+              width: 520,
+              disabled: item.count <= 0,
+              onClick: () => {
+                if (item.count <= 0) return;
+                modal?.close();
+                options.onSelect(item.id);
+              },
+            });
+            Text(item.desc, { size: 'sm', tone: 'muted', wrap: true, maxLines: 2 });
+          });
+        }
+        Row({ width: 'fill', justifyContent: 'center' }, () => {
+          Button('取消', {
+            variant: 'secondary',
+            size: 'md',
+            width: 200,
+            onClick: () => {
+              modal?.close();
+            },
+          });
+        });
+      });
+    },
+    {
+      ...MODAL_NO_AUTOFOCUS,
+      dismissible: true,
+      name: 'ch01-battle-items',
+      onClose: options.onClose,
+    },
+  );
+  return modal;
+}
+
 export interface BattleCodexEntry {
   readonly id: string;
   readonly name: string;
   readonly known: boolean;
+  readonly level: number;
   readonly hp: number;
   readonly maxHp: number;
   readonly atk: number;
   readonly defense: number;
   readonly spd: number;
   readonly dodge: number;
+  readonly crit: number;
   readonly skills: readonly string[];
 }
 
@@ -315,7 +430,7 @@ export function openBattleCodex(
             });
             if (entry.known) {
               Text(
-                `HP ${entry.hp}/${entry.maxHp} · 攻击 ${entry.atk} · 防御 ${entry.defense} · 速度 ${entry.spd} · 闪避 ${entry.dodge}`,
+                `Lv.${entry.level} · HP ${entry.hp}/${entry.maxHp} · 攻击 ${entry.atk} · 防御 ${entry.defense} · 速度 ${entry.spd} · 闪避 ${entry.dodge} · 暴击 ${entry.crit}`,
                 { size: 'sm', tone: 'muted', wrap: true },
               );
               Text(`技能：${entry.skills.length > 0 ? entry.skills.join(' / ') : '—'}`, {
