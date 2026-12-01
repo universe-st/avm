@@ -242,6 +242,8 @@ function itemRow(
   // 保证四个道具在列表里的图标框完全一致（透明留白不参与视觉尺寸）。
   const icon = button.scene.add.image(0, 0, row.iconKey).setOrigin(0, 0).setDisplaySize(38, 38);
   button.setIcon(icon);
+  // Button 默认把两行 label 居中；列表要求名称/数量都从左起。
+  button.label.setAlign('left');
 }
 
 function itemDetail(id: ItemId, model: ItemPageModel): void {
