@@ -1,6 +1,6 @@
 {
   "name": "assassins-vs-miners",
-  "version": "0.1.69",
+  "version": "0.1.70",
   "private": true,
   "type": "module",
   "description": "《刺客大战矿工》—— 竖屏回合制 RPG（Phaser 4 + phaser-mvvm）",
