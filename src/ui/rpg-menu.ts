@@ -235,11 +235,12 @@ function itemRow(
     size: 'sm',
     width: 210,
     height: 60,
+    padding: [4, 18, 4, 8],
     onClick: onPick,
   });
   // Button 的 icon 会按内容高度自动缩放；显式给一个 32×32 的 GameObject，
   // 保证四个道具在列表里的图标框完全一致（透明留白不参与视觉尺寸）。
-  const icon = button.scene.add.image(0, 0, row.iconKey).setDisplaySize(38, 38);
+  const icon = button.scene.add.image(0, 0, row.iconKey).setOrigin(0, 0).setDisplaySize(38, 38);
   button.setIcon(icon);
 }
 
