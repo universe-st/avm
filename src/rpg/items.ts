@@ -59,7 +59,7 @@ export const ITEM_DEFS: Readonly<Record<ItemId, ItemDef>> = {
     name: '乃龙辣条',
     kind: 'consumable',
     contexts: ['field'],
-    desc: `接下来 ${SPICY_BUFF_BATTLES} 场战斗\n暴击点数 +${SPICY_CRIT_BONUS}\n（不是暴击率 +3%）`,
+    desc: `接下来 ${SPICY_BUFF_BATTLES} 场战斗\n暴击点数 +${SPICY_CRIT_BONUS}`,
     lore: '即便吃一口要喝两大杯水，\n你还是很爱吃。',
     useLabel: '使用',
   },
