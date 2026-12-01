@@ -264,6 +264,7 @@ function itemDetail(id: ItemId, model: ItemPageModel): void {
       const current = model.run.value;
       return `${def.useLabel} · 持有 ×${current ? itemCount(current, id) : 0}`;
     }, { size: 'xs', tone: 'muted' });
+    Text(def.desc, { size: 'sm', tone: 'muted', maxLines: 3, width: 'fill' });
     Divider({});
     Text('介绍', { size: 'xs', tone: 'primary' });
     Text(def.lore, { size: 'sm', tone: 'muted', maxLines: 4, width: 'fill' });
