@@ -95,6 +95,12 @@ export const RPG_UI_ASSET_KEYS = {
     flour: 'img.item.flour',
     bag: 'img.item.bag',
   },
+  itemTile: {
+    phone: 'img.item.tile.phone',
+    spicy: 'img.item.tile.spicy',
+    bun: 'img.item.tile.bun',
+    flour: 'img.item.tile.flour',
+  },
 } as const;
 
 /** 梦域金殿（第一章殿上过场）的资源 key。 */

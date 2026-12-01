@@ -1,6 +1,7 @@
 import { Branch, Button, Column, Divider, Image, Panel, Row, Spacer, Text } from '@phaser-mvvm/widgets/compose';
 import type { Ref } from '@phaser-mvvm/core';
 import type { AttributeKey } from '../rpg/attributes';
+import { RPG_UI_ASSET_KEYS } from '../assets/keys';
 import type { RunStateV1 } from '../rpg/run-state';
 import { ITEM_DEFS, ITEM_ORDER, type ItemId } from '../rpg/items';
 import { itemCount } from '../rpg/run-state';
@@ -240,10 +241,14 @@ function itemRow(
   });
   // Button 的 icon 会按内容高度自动缩放；显式给一个 32×32 的 GameObject，
   // 保证四个道具在列表里的图标框完全一致（透明留白不参与视觉尺寸）。
-  const icon = button.scene.add.image(0, 0, row.iconKey).setOrigin(0, 0).setDisplaySize(38, 38);
+  const iconKey = RPG_UI_ASSET_KEYS.itemTile[row.id as keyof typeof RPG_UI_ASSET_KEYS.itemTile] ?? row.iconKey;
+  const icon = button.scene.add.image(0, 0, iconKey).setOrigin(0, 0).setDisplaySize(38, 38);
   button.setIcon(icon);
   // Button 默认把两行 label 居中；列表要求名称/数量都从左起。
   button.label.setAlign('left');
+  // Button 按「图标 + 文本」整体居中，短名字会让图标右移；固定 label 宽度，
+  // 让四个图标从同一个 x 开始。
+  button.label.setFixedSize(130, 0);
 }
 
 function itemDetail(id: ItemId, model: ItemPageModel): void {

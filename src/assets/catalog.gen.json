@@ -1224,24 +1224,40 @@
     "mtimeMs": 1792883469406
   },
   "assets/img/ui/items/bag.png": {
-    "bytes": 99331,
-    "mtimeMs": 1796079495830
+    "bytes": 83038,
+    "mtimeMs": 1796112221048
   },
   "assets/img/ui/items/bun.png": {
-    "bytes": 73219,
-    "mtimeMs": 1796079495767
+    "bytes": 75991,
+    "mtimeMs": 1796112221066
   },
   "assets/img/ui/items/flour.png": {
-    "bytes": 72761,
-    "mtimeMs": 1796079795905
+    "bytes": 82400,
+    "mtimeMs": 1796112221081
   },
   "assets/img/ui/items/phone.png": {
-    "bytes": 64471,
-    "mtimeMs": 1796079495703
+    "bytes": 60777,
+    "mtimeMs": 1796112221095
   },
   "assets/img/ui/items/spicy.png": {
-    "bytes": 87733,
-    "mtimeMs": 1796079495737
+    "bytes": 74366,
+    "mtimeMs": 1796112221105
+  },
+  "assets/img/ui/items/tiles/bun.png": {
+    "bytes": 52678,
+    "mtimeMs": 1796119224691
+  },
+  "assets/img/ui/items/tiles/flour.png": {
+    "bytes": 56921,
+    "mtimeMs": 1796119224700
+  },
+  "assets/img/ui/items/tiles/phone.png": {
+    "bytes": 42311,
+    "mtimeMs": 1796119224711
+  },
+  "assets/img/ui/items/tiles/spicy.png": {
+    "bytes": 50291,
+    "mtimeMs": 1796119224719
   },
   "assets/video/ch01-opening.mp4": {
     "bytes": 3526548,

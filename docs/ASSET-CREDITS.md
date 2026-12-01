@@ -1085,3 +1085,6 @@ v2 起改成每人一张、纯绿幕底（方便抠像），替换原来的 2×2
   `public/assets/audio/sfx/item_use.mp3`（2.000s / 25,101 B / 96kbps 单声道 24kHz），实测峰值 **−5.3 dBFS**。
 - 提示词：轻快纸袋/铝箔摩擦 + 温暖上行小铃音，干净收尾，约 0.55s；不要恐怖/低频轰鸣/人声。
 - 接入：`audio.sfx.item_use`（core，`required:false`）；菜单 `onUseItem` 成功且非手机时、战斗 `onSelect` 使用物品时各播一次（0.7 音量）。
+
+
+- 2026-12-01 列表道具槽：`assets/img/ui/items/tiles/*.png` 由上方 4 张 256 图标本地合成（Pillow：深色圆角槽 + 金色细边 + 内容缩到 180px），不新增生成计费；列表按 38×38 显示，保证四个图标框一致。
