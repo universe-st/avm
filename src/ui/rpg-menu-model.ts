@@ -234,18 +234,3 @@ export function itemUseState(
   if (run.activeBuffs.length >= 3) return { enabled: false, reason: '持续效果已满 3 个' };
   return { enabled: true, reason: def.useLabel };
 }
-
-export function itemEffectLines(id: ItemId): readonly string[] {
-  switch (id) {
-    case 'phone':
-      return ['剧情道具，不能消耗或丢弃。', '可在菜单中查看。'];
-    case 'spicy':
-      return ['暴击点数 +3 / 5 场', '（不是暴击率 +3%）', '同名未消失不能再用', '每场结束剩余 −1'];
-    case 'bun':
-      return ['恢复固定 20 点生命', '消耗回合，回复 1 意志', '满血时不可用'];
-    case 'flour':
-      return ['攻击力 50% − 防御', '目标暴击点 −3，可叠加', '算攻击，不回复意志'];
-    default:
-      return [];
-  }
-}

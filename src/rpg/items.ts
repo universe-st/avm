@@ -21,8 +21,10 @@ export interface ItemDef {
   readonly name: string;
   readonly kind: ItemKind;
   readonly contexts: readonly ItemContext[];
-  /** 背包里的一句话说明。 */
+  /** 背包里的一句话说明（功能向，战斗物品窗使用）。 */
   readonly desc: string;
+  /** 物品详情页的“介绍”文案（风味向）。 */
+  readonly lore: string;
   /** 战斗 / 攻击时给 UI 的短标签。 */
   readonly useLabel: string;
 }
@@ -49,6 +51,7 @@ export const ITEM_DEFS: Readonly<Record<ItemId, ItemDef>> = {
     kind: 'story',
     contexts: ['story'],
     desc: '屏幕裂了一道细纹。梦里没有信号。',
+    lore: '拿零花钱买的手机，\n学校里不让用，\n但还是偷偷带着。',
     useLabel: '查看',
   },
   spicy: {
@@ -57,6 +60,7 @@ export const ITEM_DEFS: Readonly<Record<ItemId, ItemDef>> = {
     kind: 'consumable',
     contexts: ['field'],
     desc: `接下来 ${SPICY_BUFF_BATTLES} 场战斗\n暴击点数 +${SPICY_CRIT_BONUS}\n（不是暴击率 +3%）`,
+    lore: '即便吃一口要喝两大杯水，\n你还是很爱吃。',
     useLabel: '使用',
   },
   bun: {
@@ -65,6 +69,7 @@ export const ITEM_DEFS: Readonly<Record<ItemId, ItemDef>> = {
     kind: 'consumable',
     contexts: ['battle'],
     desc: `战斗时使用\n恢复固定 ${BUN_HEAL} 点生命`,
+    lore: '便宜的小甜点，脆脆的，\n有奶香味。',
     useLabel: '使用',
   },
   flour: {
@@ -73,6 +78,7 @@ export const ITEM_DEFS: Readonly<Record<ItemId, ItemDef>> = {
     kind: 'consumable',
     contexts: ['attack'],
     desc: '攻击时使用\n攻击力 50% 伤害（平减防御）\n目标暴击点 −3',
+    lore: '之所以会剩下这个，\n还不是因为你饿急的时候\n把方便面饼生啃了。',
     useLabel: '投掷',
   },
 };

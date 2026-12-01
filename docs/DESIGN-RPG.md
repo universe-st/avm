@@ -13,7 +13,7 @@
 > - `src/battle/core/` 战斗内等级 / 暴击 / 意志 / 道具；
 > - `src/battle/data/party.ts` RunState → 战斗队伍。
 >
-> 验收：`pnpm check`（107 个测试文件 / 954 条）；`?stage=battle.ch01.kitchen&phase=mid&hud=0`。
+> 验收：`pnpm check`（107 个测试文件 / 955 条）；`?stage=battle.ch01.kitchen&phase=mid&hud=0`。
 
 ## 1. RunState
 
@@ -100,7 +100,7 @@ damage = max(1, round(afterGuard × (暴击 ? 暴击倍率 : 1)))
 ## 7. 菜单界面（2026-12-01 美化）
 
 - 角色页：140×140 角色头像（`img.char.avatar.zhou_quan`）、名字/Lv/定位、队伍 1/4 rail（按 `RunState.party[]`，为后续多角色留位）、全宽生命/经验条、七属性按钮（2 列；点任意属性在页面底部浮出说明小窗，含定义/当前派生值/公式）、持续 buff 列表。
-- 物品页：左侧 218 宽列表（全部/剧情/消耗筛选、图标 + 名称 + ×数量 + 场景标签、选中态），右侧详情（140 大图标、名称/类型/数量、描述、效果、使用按钮）；手机显示「查看」；战斗内只读。
+- 物品页：左侧 218 宽列表（全部/剧情/消耗筛选、固定 38×38 图标 + 第一行名称 + 第二行数量、选中态），右侧详情（140 大图标、名称/类型/持有数、介绍、使用按钮；不再有效果栏）；手机显示「查看」；战斗内只读。
 - 两页共用顶部「角色 / 物品」tab；底部只保留一套「返回 / 关闭」，不再有页面内重复返回。
 - 实机：![准备阶段床/桌标记](images/prep-markers.png)
 - 角色/物品页：![角色页](images/rpg-menu-character.png) · ![物品页](images/rpg-menu-items.png) · ![属性小窗](images/rpg-menu-attribute-tip.png)
@@ -115,7 +115,7 @@ damage = max(1, round(afterGuard × (暴击 ? 暴击倍率 : 1)))
 
 ## 9. 验收要点
 
-- `pnpm check`：107 个测试文件 / 954 条通过。
+- `pnpm check`：107 个测试文件 / 955 条通过。
 - Lv.1 御膳房双怪：约 59 经验 → Lv.2；HP 延续（不是满血）。
 - 战败：回满血、不结算经验；已用道具按战斗内使用扣除。
 - 持续 buff：同名未消失不能再用；最多 3 个；每场战斗 −1。

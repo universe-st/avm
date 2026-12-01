@@ -7,7 +7,6 @@ import { itemCount } from '../rpg/run-state';
 import {
   attributeCards,
   characterSummary,
-  itemEffectLines,
   itemRows,
   itemUseState,
   ITEM_ICON_KEYS,
@@ -228,17 +227,20 @@ function itemRow(
   onPick: () => void,
   getRun: () => RunStateV1 | null,
 ): void {
-  Button(() => {
+  const button = Button(() => {
     const current = getRun();
-    return `${row.def.name} ×${current ? itemCount(current, row.id) : 0}\n${row.contextLabel}`;
+    return `${row.def.name}\n×${current ? itemCount(current, row.id) : 0}`;
   }, {
-    icon: row.iconKey,
     variant: () => (selected() ? 'primary' : 'secondary'),
     size: 'sm',
     width: 210,
     height: 60,
     onClick: onPick,
   });
+  // Button 的 icon 会按内容高度自动缩放；显式给一个 32×32 的 GameObject，
+  // 保证四个道具在列表里的图标框完全一致（透明留白不参与视觉尺寸）。
+  const icon = button.scene.add.image(0, 0, row.iconKey).setDisplaySize(38, 38);
+  button.setIcon(icon);
 }
 
 function itemDetail(id: ItemId, model: ItemPageModel): void {
@@ -255,12 +257,9 @@ function itemDetail(id: ItemId, model: ItemPageModel): void {
       const current = model.run.value;
       return `${def.useLabel} · 持有 ×${current ? itemCount(current, id) : 0}`;
     }, { size: 'xs', tone: 'muted' });
-    Text(def.desc, { size: 'sm', tone: 'muted', wrap: true, maxLines: 3, width: 'fill' });
     Divider({});
-    Text('效果', { size: 'xs', tone: 'primary' });
-    for (const line of itemEffectLines(id)) {
-      Text(`· ${line}`, { size: 'xs', tone: 'muted', wrap: true, maxLines: 2, width: 'fill' });
-    }
+    Text('介绍', { size: 'xs', tone: 'primary' });
+    Text(def.lore, { size: 'sm', tone: 'muted', maxLines: 4, width: 'fill' });
     Spacer({ grow: 1 });
     Button(() => (id === 'phone' ? '查看' : def.useLabel), {
       variant: 'primary',

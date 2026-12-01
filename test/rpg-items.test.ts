@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   MAX_ACTIVE_BUFFS,
+  ITEM_DEFS,
   activeCritBonus,
   flourDamage,
   healAmount,
@@ -24,6 +25,14 @@ describe('rpg items', () => {
     expect(healAmount()).toBe(20);
     expect(flourDamage(16, 3, false)).toBe(5);
     expect(flourDamage(16, 3, true)).toBe(3);
+  });
+
+  it('keeps the four item lore texts', () => {
+    const lore = (id: keyof typeof ITEM_DEFS) => ITEM_DEFS[id].lore.replace(/\n/g, '');
+    expect(lore('phone')).toBe('拿零花钱买的手机，学校里不让用，但还是偷偷带着。');
+    expect(lore('bun')).toBe('便宜的小甜点，脆脆的，有奶香味。');
+    expect(lore('spicy')).toBe('即便吃一口要喝两大杯水，你还是很爱吃。');
+    expect(lore('flour')).toBe('之所以会剩下这个，还不是因为你饿急的时候把方便面饼生啃了。');
   });
 
   it('allows one same-name buff at a time, max 3 active', () => {
