@@ -236,6 +236,7 @@ function itemRow(
     size: 'sm',
     width: 210,
     height: 60,
+    labelAlign: 'left',
     padding: [4, 18, 4, 8],
     onClick: onPick,
   });
@@ -244,8 +245,6 @@ function itemRow(
   const iconKey = RPG_UI_ASSET_KEYS.itemTile[row.id as keyof typeof RPG_UI_ASSET_KEYS.itemTile] ?? row.iconKey;
   const icon = button.scene.add.image(0, 0, iconKey).setOrigin(0, 0).setDisplaySize(38, 38);
   button.setIcon(icon);
-  // Button 默认把两行 label 居中；列表要求名称/数量都从左起。
-  button.label.setAlign('left');
   // Button 按「图标 + 文本」整体居中，短名字会让图标右移；固定 label 宽度，
   // 让四个图标从同一个 x 开始。
   button.label.setFixedSize(130, 0);

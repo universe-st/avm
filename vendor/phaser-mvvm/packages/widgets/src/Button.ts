@@ -40,6 +40,8 @@ export interface ButtonOptions extends LayoutParams, PointerChainOptionHooks {
   disabled?: boolean;
   /** Overrides the themed label colour (0xRRGGBB); `null`/omitted = theme. */
   labelColor?: number | null;
+  /** Label alignment inside its box. Defaults to `'center'`. */
+  labelAlign?: 'left' | 'center' | 'right';
   /** Draws an animated glow behind the button (a red confirm highlight, etc.). */
   glow?: boolean;
   /** Glow colour; defaults to the theme's `danger`. */
@@ -68,6 +70,7 @@ const BUTTON_KEYS = [
   'size',
   'disabled',
   'labelColor',
+  'labelAlign',
   'glow',
   'glowColor',
   'toggle',
@@ -140,6 +143,7 @@ export class Button extends Widget {
   loading: boolean;
   /** Overrides the themed label colour; `null` = theme. */
   labelColor: number | null;
+  labelAlign: 'left' | 'center' | 'right';
   /** Whether the animated glow is on. */
   glow: boolean;
   /** Glow colour; `null` = theme danger. */
@@ -179,6 +183,7 @@ export class Button extends Widget {
     this.toggle = widget.toggle === true;
     this.loading = widget.loading === true;
     this.labelColor = widget.labelColor ?? null;
+    this.labelAlign = widget.labelAlign ?? 'center';
     this.glow = widget.glow === true;
     this.glowColor = widget.glowColor ?? null;
     this.value = widget.value === true;
@@ -548,7 +553,7 @@ export class Button extends Widget {
         fontFamily: theme.fontFamily,
         fontSize: theme.fontSize.md,
         color,
-        align: 'center',
+        align: this.labelAlign,
         resolution,
       });
       // Same allowance as `Label`: without it a button's descender is clipped by the text canvas.
