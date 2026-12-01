@@ -27,7 +27,7 @@ interface AssetDef {
 
 | bundle | 内容 | 预算 | 常驻 | 加载点 |
 | --- | --- | --- | --- | --- |
-| `core` | 基础纹理（白像素）、按钮点击音、逐字提示音（通用 ×3 + 角色声线 ×4）、播放控制图标 ×2 | 2 MB | ✅ | 冷启动（之后每批自动带上） |
+| `core` | 基础纹理（白像素）、按钮点击音、逐字提示音（通用 ×3 + 角色声线 ×4）、播放控制图标 ×2、角色头像 ×1 + 道具图标 ×5 | 2 MB | ✅ | 冷启动（之后每批自动带上） |
 | `ui` | 设置弹窗/通用 UI（本期为空，用主题绘制） | 1 MB | ✅ | 冷启动（之后每批自动带上） |
 | `title` | 标题主视觉、徽记、标题 BGM | 6 MB | — | 进入标题 |
 | `ch.00` | 序章占位背景 | 2 MB | — | 进入占位页 |
@@ -109,6 +109,11 @@ interface AssetDef {
 - 2026-11-25（t58 情绪差分立绘）：周全 4 张（`img.char.portrait.zhou` 换成新画的平常图，原皱眉图改名 `portrait_zhou_frown.png` 并赐 key `img.char.portrait.zhou_frown`；新增 `zhou_shocked / zhou_happy / zhou_awkward`），全部在共享 `ch01.portraits`（budget 3072 → 6144，实测约 5.5 MB）；郑卿 3 张（`zheng_shocked / zheng_happy / zheng_awkward`）在 `cutscene.ch01palace`（budget 保持 8192，实测约 6 MB）。文件：`assets/img/character/ch01/portrait_zhou_{neutral,frown,shocked,happy,awkward}.png`、`assets/img/character/palace/portrait_zheng_{shocked,happy,awkward}.png`，都是 720×900 RGBA 透明底。切换由台词行 cue `DialogueLine.portraitEmotion` + `SPEAKER_PORTRAIT_EMOTIONS` 决定，见 `docs/ASSET-CREDITS.md` §11.19。
 - 2026-11-25（立绘去绿边）：全部 16 张半身立绘用 `tools/despill-portrait.py` 重做一次去绿边（key/文件名/bundle 不变，只是像素修正，体积略有变化），并重跑 `assets:scan`。根因与做法见 `docs/ASSET-CREDITS.md` §11.19 末尾。
 - 2026-11-25（t59 立绘全量重出，原生透明 Alpha）：16 张立绘改用 Seedream 5.5 原生 Alpha 重出（`keyBackdrop=transparent`，不再绿幕+抠像），key/文件名/bundle 不变，仅替换像素；每张仍裁到 720×900 RGBA，实测绿色主导像素≈0。来源任务见 `docs/ASSET-CREDITS.md` §11.20。
+
+- 2026-12-01（角色/物品菜单）：`core` 新增 `img.char.avatar.zhou_quan`（256×256 RGBA）、
+  `img.item.{phone,spicy,bun,flour,bag}`（各 256×256 RGBA，透明 PNG），路径 `assets/img/ui/avatar/zhou_quan.png`
+  与 `assets/img/ui/items/*.png`。头像/图标由游戏素材大师 Seedream 5.5 原生 Alpha 生成后缩到 256；
+  道具图标走 `Button.icon`。详见 `docs/ASSET-CREDITS.md` §19。
 
 ## 3. 场景资源作用域（核心机制）
 

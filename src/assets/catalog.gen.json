@@ -1183,6 +1183,10 @@
     "bytes": 120660,
     "mtimeMs": 1793528194388
   },
+  "assets/img/ui/avatar/zhou_quan.png": {
+    "bytes": 75580,
+    "mtimeMs": 1796079495669
+  },
   "assets/img/ui/ch01/kitchen/alert.png": {
     "bytes": 6788,
     "mtimeMs": 1793528195930
@@ -1214,6 +1218,26 @@
   "assets/img/ui/icon_skip.png": {
     "bytes": 665,
     "mtimeMs": 1792883469406
+  },
+  "assets/img/ui/items/bag.png": {
+    "bytes": 99331,
+    "mtimeMs": 1796079495830
+  },
+  "assets/img/ui/items/bun.png": {
+    "bytes": 73219,
+    "mtimeMs": 1796079495767
+  },
+  "assets/img/ui/items/flour.png": {
+    "bytes": 72761,
+    "mtimeMs": 1796079795905
+  },
+  "assets/img/ui/items/phone.png": {
+    "bytes": 64471,
+    "mtimeMs": 1796079495703
+  },
+  "assets/img/ui/items/spicy.png": {
+    "bytes": 87733,
+    "mtimeMs": 1796079495737
   },
   "assets/video/ch01-opening.mp4": {
     "bytes": 3526548,

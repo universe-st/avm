@@ -13,7 +13,7 @@
 > - `src/battle/core/` 战斗内等级 / 暴击 / 意志 / 道具；
 > - `src/battle/data/party.ts` RunState → 战斗队伍。
 >
-> 验收：`pnpm check`（105 个测试文件 / 946 条）；`?stage=battle.ch01.kitchen&phase=mid&hud=0`。
+> 验收：`pnpm check`（106 个测试文件 / 951 条）；`?stage=battle.ch01.kitchen&phase=mid&hud=0`。
 
 ## 1. RunState
 
@@ -96,16 +96,24 @@ damage = max(1, round(afterGuard × (暴击 ? 暴击倍率 : 1)))
 - 胜利卡插入结算：经验 / 升级 / 属性变化 / 当前生命。
 - 图鉴显示等级与暴击点。
 
-## 7. 存档兼容
+## 7. 菜单界面（2026-12-01 美化）
+
+- 角色页：140×140 角色头像（`img.char.avatar.zhou_quan`）、名字/Lv/定位、队伍 1/4 rail（按 `RunState.party[]`，为后续多角色留位）、全宽生命/经验条、七属性按钮（2 列；点任意属性在页面底部浮出说明小窗，含定义/当前派生值/公式）、持续 buff 列表。
+- 物品页：左侧 218 宽列表（全部/剧情/消耗筛选、图标 + 名称 + ×数量 + 场景标签、选中态），右侧详情（140 大图标、名称/类型/数量、描述、效果、使用按钮）；手机显示「查看」；战斗内只读。
+- 两页共用顶部「角色 / 物品」tab；底部只保留一套「返回 / 关闭」，不再有页面内重复返回。
+- 实机：![角色页](images/rpg-menu-character.png) · ![物品页](images/rpg-menu-items.png) · ![属性小窗](images/rpg-menu-attribute-tip.png)
+- 所有按钮/说明走 Compose；不新增场景。资源：周全 256 头像 + 手机/辣条/馒头/面粉/背包 5 个 256 透明图标（core bundle）。属性派生值在 `src/ui/rpg-menu-model.ts`，有单测。
+
+## 8. 存档兼容
 
 - `SAVE_VERSION` 仍是 **1**；`SaveDataV1` 新增可选 `run?: RunStateV1`。
 - 旧存档没有 `run`：读档时回 Lv.1 新周目；不迁移、不升版本。
 - 3 个槽位各自保存 `run` 快照；读档 `adoptRunState()` 覆盖当前周目。
 - 预览模式不写 `avm.run.v1`、不写槽位、不结算经验。
 
-## 8. 验收要点
+## 9. 验收要点
 
-- `pnpm check`：105 个测试文件 / 946 条通过。
+- `pnpm check`：106 个测试文件 / 951 条通过。
 - Lv.1 御膳房双怪：约 59 经验 → Lv.2；HP 延续（不是满血）。
 - 战败：回满血、不结算经验；已用道具按战斗内使用扣除。
 - 持续 buff：同名未消失不能再用；最多 3 个；每场战斗 −1。

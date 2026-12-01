@@ -1054,3 +1054,22 @@ v2 起改成每人一张、纯绿幕底（方便抠像），替换原来的 2×2
 - 转场刮风在扭曲开始时 0.9 音量起播（one-shot 在 game 级 SoundManager 上，跨场景切不会被掐）。
 - 脚步 0.18 → 0.5；潜行起步 0.12 → 0.35；警戒 0.7 → 0.55（素材已 +9 dB）；善变 0.5 → 0.35。
 - DEV 验收：`__avmSfx` 记录最近一条音效 `{last, volume, at, count}`（断言「这一拍真的响了」）。
+
+
+## 19. 角色 / 物品菜单图标（2026-12-01）
+
+**用途**：角色页头像、物品页左列表/右详情图标。UI 缩到 140/34/140 设计 px；源图 1024×1024、Seedream 5.5 原生 Alpha，
+`keyBackdrop=transparent`、`keying.enabled=false`，最后 Pillow 缩到 256×256 RGBA（Lanczos）。
+
+| 产物 | key | 任务 | 说明 |
+| --- | --- | --- | --- |
+| `public/assets/img/ui/avatar/zhou_quan.png` | `img.char.avatar.zhou_quan` | `imx3v03428a4962` | 以 `portrait_zhou_neutral.png` 裁 512 方图作参考；胸像、蓝白校服 |
+| `public/assets/img/ui/items/phone.png` | `img.item.phone` | `imx3v034a89b225` | 旧智能手机、裂屏 |
+| `public/assets/img/ui/items/spicy.png` | `img.item.spicy` | `imx3v034hcd8620` | 红金辣条包装 |
+| `public/assets/img/ui/items/bun.png` | `img.item.bun` | `imx3v034p293bd0` | 米白小馒头纸袋 |
+| `public/assets/img/ui/items/flour.png` | `img.item.flour` | `imx3vh523be58fa` | **绿色小调味粉包**；用户 2026-12-01 给参考图纠正「不是大面粉袋」；v2（`imx3vdvhw61b3a1`）带品牌字样废弃，v3 改无品牌/抽象字块 |
+| `public/assets/img/ui/items/bag.png` | `img.item.bag` | `imx3v0351a70b4e` | 深棕布质行囊，菜单空态/备用 |
+
+- 头像参考图是 `portrait_zhou_neutral.png` 的 512 方裁剪，不是重新设计角色；正式版仍以立绘为身份基准。
+- 物品图标是**游戏道具图标**，不是像素 sprite；UI 里 LINEAR 缩小。`bag` 预留给背包空态，当前未上屏。
+- 生成成本 6+1 次（flour 重跑一次）；都在 `~/.dsh/game-material-master/image-jobs/` 有 job 记录，未通过审核也能从 job 目录取原图。

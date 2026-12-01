@@ -75,6 +75,25 @@ export const PORTRAIT_ASSET_KEYS = {
   laoken: 'img.char.portrait.laoken',
 } as const;
 
+/**
+ * 角色 / 物品菜单（RPG menu）的 UI 资源 key。
+ *
+ * 头像 256×256、道具图标 256×256，都是透明 PNG；UI 只认这里的 key。
+ * 2026-12-01 由游戏素材大师生成（image jobs imx3v034… / imx3vh523…）。
+ */
+export const RPG_UI_ASSET_KEYS = {
+  avatar: {
+    zhouQuan: 'img.char.avatar.zhou_quan',
+  },
+  item: {
+    phone: 'img.item.phone',
+    spicy: 'img.item.spicy',
+    bun: 'img.item.bun',
+    flour: 'img.item.flour',
+    bag: 'img.item.bag',
+  },
+} as const;
+
 /** 梦域金殿（第一章殿上过场）的资源 key。 */
 export const PALACE_ASSET_KEYS = {
   map: {

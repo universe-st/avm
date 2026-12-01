@@ -1,6 +1,6 @@
 import type { ModalHandle, MVVMPlugin } from '@phaser-mvvm/phaser';
 import { ref } from '@phaser-mvvm/core';
-import { Branch, Button, Column, Divider, Panel, Row, Slider, Spacer, Text } from '@phaser-mvvm/widgets/compose';
+import { Branch, Button, Column, Divider, Panel, Row, Slider, Text } from '@phaser-mvvm/widgets/compose';
 import { settings } from '../app/settings';
 import {
   SAVE_WRITE_MESSAGES,
@@ -11,10 +11,11 @@ import {
 import type { SaveDataV1, SaveSlotId } from '../app/save/schema';
 import type { SaveAvailability } from '../app/save/save-availability';
 import type { RunStateV1 } from '../rpg/run-state';
-import { itemCount, totalCrit } from '../rpg/run-state';
-import { ITEM_DEFS, ITEM_ORDER, itemUsableIn } from '../rpg/items';
-import { expProgress, statsForLevel } from '../rpg/level';
-import { ATTRIBUTE_LABELS, ATTRIBUTE_ORDER, critChance, critDamageBonus, dodgeChance } from '../rpg/attributes';
+import { itemCount } from '../rpg/run-state';
+import { ITEM_ORDER, type ItemId } from '../rpg/items';
+import type { AttributeKey } from '../rpg/attributes';
+import { buildCharacterPage, buildItemPage } from './rpg-menu';
+import { itemRows, type ItemFilter } from './rpg-menu-model';
 import { audioDirector } from '../audio/audio-director';
 import { bgmManager } from '../audio/bgm-manager';
 import { MODAL_NO_AUTOFOCUS } from './modal-guard';
@@ -86,9 +87,15 @@ export function openGameMenu(mvvm: MVVMPlugin, options: GameMenuOptions): ModalH
   const selected = ref<SaveSlotId | null>(null);
   const notice = ref('');
   const run = ref<RunStateV1 | null>(options.run ?? null);
+  const selectedCharacterId = ref<string | null>(options.run?.party[0]?.id ?? null);
+  const attributeTooltip = ref<AttributeKey | null>(null);
+  const initialItem: ItemId = (options.run && ITEM_ORDER.find((id) => itemCount(options.run!, id) > 0)) || 'spicy';
+  const selectedItemId = ref<ItemId>(initialItem);
+  const itemFilter = ref<ItemFilter>('all');
   let modal: ModalHandle | null = null;
 
   const go = (next: MenuView): void => {
+    if (next !== 'character') attributeTooltip.value = null;
     view.value = next;
   };
 
@@ -130,7 +137,7 @@ export function openGameMenu(mvvm: MVVMPlugin, options: GameMenuOptions): ModalH
 
   modal = mvvm.modal.open(
     () => {
-      Panel({ width: 620, padding: 28, gap: 14, variant: 'surface' }, () => {
+      Panel({ width: 660, padding: 20, gap: 10, variant: 'surface' }, () => {
         Row({ width: 'fill', justifyContent: 'space-between', alignItems: 'center' }, () => {
           Text(() => MENU_TITLES[view.value], { size: 'lg' });
           if (options.sceneLabel) {
@@ -205,95 +212,56 @@ export function openGameMenu(mvvm: MVVMPlugin, options: GameMenuOptions): ModalH
 
           // ---------------------------------------------------------- 角色
           character: () => {
-            const character = run.value?.party[0];
-            if (!character) {
-              Text('没有角色数据。', { size: 'sm', tone: 'muted' });
-              return;
-            }
-            const stats = statsForLevel(character.level);
-            const progress = expProgress(character.level, character.exp);
-            Column({ width: 'fill', gap: 6, alignItems: 'stretch' }, () => {
-              Text(`周全 · Lv.${character.level}`, { size: 'lg' });
-              Text(`经验 ${progress.current} / ${progress.next}`, { size: 'sm', tone: 'muted' });
-              Divider({});
-              const crit = run.value ? totalCrit(run.value, character.id) : stats.crit;
-              for (const key of ATTRIBUTE_ORDER) {
-                const value =
-                  key === 'hp'
-                    ? `${character.hp} / ${stats.hp}`
-                    : key === 'crit'
-                      ? crit
-                      : stats[key];
-                const extra = key === 'crit'
-                  ? `（${Math.round(critChance(crit) * 1000) / 10}% · 伤害 ×${(1 + critDamageBonus(crit)).toFixed(2)}）`
-                  : key === 'dodge'
-                    ? `（${Math.round(dodgeChance(stats.dodge) * 1000) / 10}%）`
-                    : '';
-                Text(`${ATTRIBUTE_LABELS[key]}  ${value}${extra}`, { size: 'sm' });
-              }
-              if ((run.value?.activeBuffs ?? []).length > 0) {
-                Divider({});
-                Text('持续效果', { size: 'sm', tone: 'muted' });
-                for (const buff of run.value?.activeBuffs ?? []) {
-                  Text(`${buff.name} · 暴击 +${buff.critBonus} · 剩余 ${buff.battlesLeft} 场`, { size: 'sm' });
-                }
-              }
-              Row({ width: 'fill', justifyContent: 'end' }, () => {
-                Button('返回', {
-                  variant: 'ghost',
-                  size: 'md',
-                  width: 150,
-                  onClick: () => go('root'),
-                });
-              });
+            buildCharacterPage({
+              run,
+              selectedCharacterId,
+              tooltip: attributeTooltip,
+              onSelectCharacter: (id) => {
+                audioDirector.playClick();
+                attributeTooltip.value = null;
+                selectedCharacterId.value = id;
+              },
+              onShowTooltip: (key) => {
+                audioDirector.playClick();
+                attributeTooltip.value = key;
+              },
+              onGoTab: (tab) => {
+                audioDirector.playClick();
+                go(tab);
+              },
             });
           },
 
           // ---------------------------------------------------------- 物品
           items: () => {
-            const current = run.value;
-            Column({ width: 'fill', gap: 6, alignItems: 'stretch' }, () => {
-              Text('背包', { size: 'lg' });
-              if (!current) {
-                Text('没有物品数据。', { size: 'sm', tone: 'muted' });
-              } else {
-                for (const id of ITEM_ORDER) {
-                  const def = ITEM_DEFS[id];
-                  const count = itemCount(current, id);
-                  const fieldUsable = itemUsableIn(id, 'field');
-                  Text(() => `${def.name} ×${itemCount(run.value ?? current, id)}  ${def.desc}`, {
-                    size: 'sm',
-                    tone: count > 0 ? 'primary' : 'muted',
-                    wrap: true,
-                    maxLines: 2,
-                  });
-                  if (fieldUsable || id === 'phone') {
-                    Button(() => `${def.useLabel}${def.name}`, {
-                      variant: 'secondary',
-                      size: 'sm',
-                      width: 220,
-                      disabled: () => itemCount(run.value ?? current, id) <= 0 || !options.allowItemUse,
-                      onClick: () => {
-                        if (!options.onUseItem) return;
-                        const result = options.onUseItem(id);
-                        notice.value = result.message;
-                        if (result.run) run.value = result.run;
-                      },
-                    });
-                  }
-                  Divider({});
-                  Spacer({ height: 4 });
+            buildItemPage({
+              run,
+              selectedItemId,
+              filter: itemFilter,
+              notice,
+              allowItemUse: options.allowItemUse === true,
+              onSelectItem: (id) => {
+                audioDirector.playClick();
+                selectedItemId.value = id;
+              },
+              onFilter: (filter) => {
+                audioDirector.playClick();
+                itemFilter.value = filter;
+                const rows = itemRows(run.value, filter);
+                if (!rows.some((row) => row.id === selectedItemId.value)) {
+                  selectedItemId.value = rows[0]?.id ?? 'phone';
                 }
-              }
-              Text(() => notice.value, { size: 'sm', tone: 'muted', wrap: true, maxLines: 2 });
-              Row({ width: 'fill', justifyContent: 'end' }, () => {
-                Button('返回', {
-                  variant: 'ghost',
-                  size: 'md',
-                  width: 150,
-                  onClick: () => go('root'),
-                });
-              });
+              },
+              onUseItem: (id) => {
+                if (!options.onUseItem) return;
+                const result = options.onUseItem(id);
+                notice.value = result.message;
+                if (result.run) run.value = result.run;
+              },
+              onGoTab: (tab) => {
+                audioDirector.playClick();
+                go(tab);
+              },
             });
           },
 
