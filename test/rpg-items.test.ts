@@ -21,7 +21,7 @@ describe('rpg items', () => {
   });
 
   it('heal and flour values', () => {
-    expect(healAmount(100)).toBe(30);
+    expect(healAmount()).toBe(20);
     expect(flourDamage(16, 3, false)).toBe(5);
     expect(flourDamage(16, 3, true)).toBe(3);
   });

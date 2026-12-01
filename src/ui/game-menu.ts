@@ -17,6 +17,7 @@ import type { AttributeKey } from '../rpg/attributes';
 import { buildCharacterPage, buildItemPage } from './rpg-menu';
 import { itemRows, type ItemFilter } from './rpg-menu-model';
 import { audioDirector } from '../audio/audio-director';
+import { RPG_UI_ASSET_KEYS } from '../assets/keys';
 import { bgmManager } from '../audio/bgm-manager';
 import { MODAL_NO_AUTOFOCUS } from './modal-guard';
 import { renderSaveSlotList } from './save-slots';
@@ -257,6 +258,9 @@ export function openGameMenu(mvvm: MVVMPlugin, options: GameMenuOptions): ModalH
                 const result = options.onUseItem(id);
                 notice.value = result.message;
                 if (result.run) run.value = result.run;
+                if (result.ok && id !== 'phone') {
+                  audioDirector.playSfxAt(RPG_UI_ASSET_KEYS.sfx.itemUse, { volume: 0.7 });
+                }
               },
               onGoTab: (tab) => {
                 audioDirector.playClick();

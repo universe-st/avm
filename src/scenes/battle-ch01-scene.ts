@@ -21,6 +21,7 @@ import {
   BATTLE_MINER_ART,
   BATTLE_MINER_ATTACKS,
   BATTLE_PLAYER_ART,
+  RPG_UI_ASSET_KEYS,
   KITCHEN_CAST,
   castDir,
   castScale,
@@ -1909,6 +1910,7 @@ export class BattleCh01Scene extends UIScene {
       items,
       onSelect: (itemId) => {
         this.itemModal = null;
+        this.playSfx(RPG_UI_ASSET_KEYS.sfx.itemUse, 0.7);
         this.playerAction({ kind: 'use-item', itemId });
       },
       onClose: () => {

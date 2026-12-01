@@ -23,6 +23,7 @@ import {
   rememberFogMask,
 } from '../world/kitchen-fog-memory';
 import { buildKitchenHud } from '../ui/ch01-kitchen-hud';
+import { interactHint } from '../ui/interaction-hint';
 import {
   openKitchenEndCard,
   openKitchenExitConfirm,
@@ -132,7 +133,6 @@ const RUN_SPEED = 380;
 const REENTRY_GRACE_MS = 2500;
 /** 「贴着墙才能潜行」提示停留时长。 */
 const SNEAK_HINT_MS = 1500;
-const INTERACT_KEY = 'E';
 const BACKSTAB_KEY = 'J';
 /**
  * 第二幕「躲起来」的窗口长度。
@@ -2237,7 +2237,7 @@ export class Ch01KitchenScene extends UIScene {
     if (!hint) return;
     const plan = getViewportPlan();
     hint
-      .setText(`[${INTERACT_KEY}] 跟小白说话`)
+      .setText(interactHint('跟小白说话'))
       .setPosition(plan.designWidth / 2, plan.designHeight * 0.6)
       .setVisible(true);
   }
@@ -2399,14 +2399,14 @@ export class Ch01KitchenScene extends UIScene {
     }
     const at = tileCenter(this.room, hide.at[0], hide.at[1]);
     hint
-      .setText(`[${INTERACT_KEY}] 躲到屏风后`)
+      .setText(interactHint('躲到屏风后'))
       .setPosition(at.x, at.y - 117)
       .setVisible(true);
   }
 
   private showPrompt(at: MapPoint, label: string): void {
     this.promptText
-      ?.setText(`[${INTERACT_KEY}] ${label}`)
+      ?.setText(interactHint(label))
       .setPosition(at.x + 69, at.y - 108)
       .setVisible(true);
     this.highlightRing
@@ -3269,7 +3269,7 @@ export class Ch01KitchenScene extends UIScene {
     this.syncHpLabel();
     return {
       ok: true,
-      message: itemId === 'spicy' ? '使用乃龙辣条：暴击 +3，剩余 5 场。' : '使用成功。',
+      message: itemId === 'spicy' ? '使用乃龙辣条：暴击点数 +3，剩余 5 场。' : '使用成功。',
       run: result.run,
     };
   }

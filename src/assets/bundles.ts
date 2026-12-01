@@ -25,6 +25,14 @@ export const BUNDLES: Record<BundleId, BundleDef> = {
         label: '按钮点击',
         tags: ['sfx'],
       },
+      {
+        key: 'audio.sfx.item_use',
+        kind: 'audio',
+        url: 'assets/audio/sfx/item_use.mp3',
+        required: false,
+        label: '道具使用',
+        tags: ['sfx'],
+      },
       // 逐字提示音：三段音高轮流出现。刻意用 WAV，避免 MP3 编码前导静音
       // 让每 55ms 一次的「哒」听起来拖拍（生成脚本见 tools/make-type-blips.py）。
       {

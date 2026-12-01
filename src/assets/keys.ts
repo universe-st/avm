@@ -82,6 +82,9 @@ export const PORTRAIT_ASSET_KEYS = {
  * 2026-12-01 由游戏素材大师生成（image jobs imx3v034… / imx3vh523…）。
  */
 export const RPG_UI_ASSET_KEYS = {
+  sfx: {
+    itemUse: 'audio.sfx.item_use',
+  },
   avatar: {
     zhouQuan: 'img.char.avatar.zhou_quan',
   },

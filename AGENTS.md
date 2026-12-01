@@ -166,6 +166,7 @@ pnpm android:release
   验光雾三拍（翻涌 → 坍塌 → 平息）、冷风（冷蓝闪 + 冷色暗角脉冲）、「好耶」星火、显示名在「代号更新确认」处切成「小白」、
   演完回到自由活动（`phase=prep`，目标「准备好后，跟小白对话」）、走到小白身边按交互 → 白闪 → 结束卡；
   再验「跳过」（第一句就点跳过 → 仍到 prep、光雾不残留）与 `prefers-reduced-motion`（静态光雾、能走到 prep）。
+  prep 里床/桌必须显示常驻金色「◆ 翻找」标记；靠近后由交互提示/金圈接管，领取后对应标记消失。手机端不显示 `[E]` 之类键位，只显示动作名（`src/ui/interaction-hint.ts`）。
   取证：`.evidence/scripts/verify-naming-2026-11-26.mjs`（逐拍截图 + 交互 + 结束卡）、
   `.evidence/scripts/verify-naming-flow-2026-11-26.mjs`（正式 after 流程 / 跳过 / reduced 三段）。
 - 改准备阶段（`prep`）构图 / 读档落点：`pnpm smoke:prep-layout`（自起 vite + 真 Chromium，缺依赖会明确报错）。

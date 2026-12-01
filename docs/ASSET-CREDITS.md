@@ -1073,3 +1073,15 @@ v2 起改成每人一张、纯绿幕底（方便抠像），替换原来的 2×2
 - 头像参考图是 `portrait_zhou_neutral.png` 的 512 方裁剪，不是重新设计角色；正式版仍以立绘为身份基准。
 - 物品图标是**游戏道具图标**，不是像素 sprite；UI 里 LINEAR 缩小。`bag` 预留给背包空态，当前未上屏。
 - 生成成本 6+1 次（flour 重跑一次）；都在 `~/.dsh/game-material-master/image-jobs/` 有 job 记录，未通过审核也能从 job 目录取原图。
+
+
+## 20. 通用「使用道具」音效（2026-12-01）
+
+**用途**：在角色/物品菜单里成功使用探索道具、以及战斗物品按钮使用小馒头时播放一记通用音。
+
+- 任务：game_material sfx `fmx46mgtsb25fe0`，take `kmx46n048778d51`，auto 审核。
+- 原始：mp3 / 24000Hz / 3.552s，峰值 −12.4 dBFS；有效声音约 0–1.8s，尾部 1.7s 静音。
+- 后期：`highpass 60Hz` → `atrim 0:2.0` → 1.75s 起 0.25s 淡出 → `volume +4.2dB` → `alimiter 0.95`；输出
+  `public/assets/audio/sfx/item_use.mp3`（2.000s / 25,101 B / 96kbps 单声道 24kHz），实测峰值 **−5.3 dBFS**。
+- 提示词：轻快纸袋/铝箔摩擦 + 温暖上行小铃音，干净收尾，约 0.55s；不要恐怖/低频轰鸣/人声。
+- 接入：`audio.sfx.item_use`（core，`required:false`）；菜单 `onUseItem` 成功且非手机时、战斗 `onSelect` 使用物品时各播一次（0.7 音量）。

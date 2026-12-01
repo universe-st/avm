@@ -19,13 +19,13 @@ function forcePlayer(state: BattleState): BattleState {
 }
 
 describe('battle items', () => {
-  it('bun heals 30%, consumes a turn and recovers 1 will', () => {
+  it('bun heals a flat 20, consumes a turn and recovers 1 will', () => {
     const s = setup(40);
     let state = forcePlayer(createBattle(s));
     state = { ...state, party: state.party.map((unit) => ({ ...unit, will: 0 })) };
     const result = applyBattleAction(state, { kind: 'use-item', itemId: 'bun' }, s);
     const player = result.state.party[0]!;
-    expect(player.hp).toBe(70);
+    expect(player.hp).toBe(60);
     expect(player.will).toBe(1);
     expect(result.state.items.bun).toBe(1);
     expect(result.state.itemsUsed.bun).toBe(1);

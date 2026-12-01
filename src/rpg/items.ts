@@ -39,6 +39,8 @@ export const MAX_ACTIVE_BUFFS = 3;
 export const SPICY_BUFF_BATTLES = 5;
 export const SPICY_CRIT_BONUS = 3;
 export const FLOUR_CRIT_DOWN = 3;
+/** 小馒头固定回复量（2026-12-01 用户要求：不要按最大生命百分比，前期太强）。 */
+export const BUN_HEAL = 20;
 
 export const ITEM_DEFS: Readonly<Record<ItemId, ItemDef>> = {
   phone: {
@@ -54,7 +56,7 @@ export const ITEM_DEFS: Readonly<Record<ItemId, ItemDef>> = {
     name: '乃龙辣条',
     kind: 'consumable',
     contexts: ['field'],
-    desc: `接下来 ${SPICY_BUFF_BATTLES} 场战斗暴击 +${SPICY_CRIT_BONUS}。`,
+    desc: `接下来 ${SPICY_BUFF_BATTLES} 场战斗\n暴击点数 +${SPICY_CRIT_BONUS}\n（不是暴击率 +3%）`,
     useLabel: '使用',
   },
   bun: {
@@ -62,7 +64,7 @@ export const ITEM_DEFS: Readonly<Record<ItemId, ItemDef>> = {
     name: '喵仔小馒头',
     kind: 'consumable',
     contexts: ['battle'],
-    desc: '战斗时使用，恢复最大生命的 30%。',
+    desc: `战斗时使用\n恢复固定 ${BUN_HEAL} 点生命`,
     useLabel: '使用',
   },
   flour: {
@@ -70,7 +72,7 @@ export const ITEM_DEFS: Readonly<Record<ItemId, ItemDef>> = {
     name: '方便面粉包',
     kind: 'consumable',
     contexts: ['attack'],
-    desc: '攻击时使用，造成轻微伤害，令目标暴击 −3。',
+    desc: '攻击时使用\n攻击力 50% 伤害（平减防御）\n目标暴击点 −3',
     useLabel: '投掷',
   },
 };
@@ -90,9 +92,9 @@ export function itemUsableIn(id: string, context: ItemContext): boolean {
   return def !== null && def.contexts.includes(context);
 }
 
-/** 小馒头回复量。 */
-export function healAmount(maxHp: number): number {
-  return Math.max(1, Math.round(Math.max(1, maxHp) * 0.3));
+/** 小馒头回复量：固定值，不随最大生命/等级成长。 */
+export function healAmount(): number {
+  return BUN_HEAL;
 }
 
 /** 面粉包伤害：半攻平减防御；防御动作再减半；最低 1。 */

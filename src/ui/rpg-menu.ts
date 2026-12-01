@@ -184,7 +184,7 @@ function buildCharacterBody(run: RunStateV1, characterId: string, model: Charact
       Text(() => {
         const key = model.tooltip.value;
         return key ? cards.find((card) => card.key === key)?.short ?? '' : '';
-      }, { size: 'sm', wrap: true, maxLines: 2 });
+      }, { size: 'sm', wrap: true, maxLines: 2, width: 'fill' });
       Text(() => {
         const key = model.tooltip.value;
         return key ? cards.find((card) => card.key === key)?.current ?? '' : '';
@@ -192,7 +192,7 @@ function buildCharacterBody(run: RunStateV1, characterId: string, model: Charact
       Text(() => {
         const key = model.tooltip.value;
         return key ? cards.find((card) => card.key === key)?.formula ?? '' : '';
-      }, { size: 'xs', tone: 'muted', wrap: true, maxLines: 3 });
+      }, { size: 'xs', tone: 'muted', wrap: true, maxLines: 3, width: 'fill' });
       Row({ width: 'fill', justifyContent: 'end' }, () => {
         Button('关闭说明', {
           variant: 'ghost',
@@ -255,11 +255,11 @@ function itemDetail(id: ItemId, model: ItemPageModel): void {
       const current = model.run.value;
       return `${def.useLabel} · 持有 ×${current ? itemCount(current, id) : 0}`;
     }, { size: 'xs', tone: 'muted' });
-    Text(def.desc, { size: 'sm', tone: 'muted', wrap: true, maxLines: 3 });
+    Text(def.desc, { size: 'sm', tone: 'muted', wrap: true, maxLines: 3, width: 'fill' });
     Divider({});
     Text('效果', { size: 'xs', tone: 'primary' });
     for (const line of itemEffectLines(id)) {
-      Text(`· ${line}`, { size: 'xs', tone: 'muted', wrap: true, maxLines: 2 });
+      Text(`· ${line}`, { size: 'xs', tone: 'muted', wrap: true, maxLines: 2, width: 'fill' });
     }
     Spacer({ grow: 1 });
     Button(() => (id === 'phone' ? '查看' : def.useLabel), {
@@ -279,9 +279,9 @@ function itemDetail(id: ItemId, model: ItemPageModel): void {
 }
 
 export function buildItemPage(model: ItemPageModel): void {
-  Column({ width: 'fill', height: 545, gap: 6, alignItems: 'stretch' }, () => {
+  Column({ width: 'fill', height: 650, gap: 6, alignItems: 'stretch' }, () => {
     buildTabs('items', model.onGoTab);
-    Row({ width: 'fill', height: 470, gap: 0, alignItems: 'stretch' }, () => {
+    Row({ width: 'fill', height: 575, gap: 0, alignItems: 'stretch' }, () => {
       Column({ width: 218, height: 'fill', gap: 5 }, () => {
         Row({ width: 'fill', gap: 4, alignItems: 'center' }, () => {
           const filters: readonly [ItemFilter, string][] = [
@@ -337,7 +337,7 @@ export function buildItemPage(model: ItemPageModel): void {
             () => itemDetail(id, model),
           );
         }
-        Text(() => model.notice.value, { size: 'xs', tone: 'muted', wrap: true, maxLines: 2 });
+        Text(() => model.notice.value, { size: 'xs', tone: 'muted', wrap: true, maxLines: 2, width: 'fill' });
       });
     });
   });

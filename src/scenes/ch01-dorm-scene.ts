@@ -20,6 +20,7 @@ import { Ch01DormRoomView } from '../world/ch01-dorm-room-view';
 import { CgOverlay } from '../ui/cg-overlay';
 import { EmotionBubble } from '../ui/emotion-bubble';
 import { buildCh01Hud } from '../ui/ch01-hud';
+import { interactHint } from '../ui/interaction-hint';
 import { openCh01EndCard, openCh01ExitConfirm } from '../ui/ch01-modals';
 import { LAYERS } from '../render/layers';
 import { enterModule } from '../app/director';
@@ -172,7 +173,6 @@ interface MovementKeys {
 
 const BASE_ROOM = CH01_DORM_ROOM;
 const WALK_SPEED = 140;
-const INTERACT_KEY = 'E';
 
 /**
  * 角色显示缩放：Q 版帧 160×400，人物高 371，取素材声明的 `CH01_ZHOU_STAND_FRAME.displayScale`
@@ -269,6 +269,9 @@ export class Ch01DormScene extends UIScene {
   private promptText: Phaser.GameObjects.Text | null = null;
   /** 靠近可交互物时套在地上的金圈，比头顶文字更早被看到。 */
   private highlightRing: Phaser.GameObjects.Ellipse | null = null;
+  /** 准备阶段床/桌的常驻小标记（未领取时显示，避免玩家不知道能翻找）。 */
+  private prepMarkers: { id: 'bed' | 'desk'; text: Phaser.GameObjects.Text; tween: Phaser.Tweens.Tween | null }[] = [];
+  private prepLootDone = { bed: false, desk: false };
   private cg: CgOverlay | null = null;
   private emotionBubble: EmotionBubble | null = null;
   private emotionHoldUntil = 0;
@@ -679,6 +682,11 @@ export class Ch01DormScene extends UIScene {
     this.wakePerformancePending = this.isWakeStart();
     this.promptText = null;
     this.highlightRing = null;
+    for (const marker of this.prepMarkers) {
+      marker.tween?.remove();
+      marker.text.destroy();
+    }
+    this.prepMarkers = [];
     this.cg = null;
     this.emotionBubble = null;
     this.emotionHoldUntil = 0;
@@ -866,6 +874,7 @@ export class Ch01DormScene extends UIScene {
       });
     }
 
+    this.createPrepMarkers();
     this.card = new TitleCard(this, { depth: LAYERS.cinematic });
   }
 
@@ -974,7 +983,53 @@ export class Ch01DormScene extends UIScene {
     return Math.hypot(feet.x - at.x, feet.y - at.y) <= radius ? target : base;
   }
 
+  private createPrepMarkers(): void {
+    for (const id of ['bed', 'desk'] as const) {
+      const item = this.room.interactables.find((entry) => entry.id === id);
+      if (!item) continue;
+      const at = interactableCenter(this.room, item);
+      const text = makeSceneText(this, at.x, at.y - 58, '◆ 翻找', {
+        size: 20,
+        color: GOLD,
+        depth: LAYERS.markers + 12,
+        stroke: 4,
+        bold: true,
+      })
+        .setOrigin(0.5, 0.5)
+        .setVisible(false);
+      let tween: Phaser.Tweens.Tween | null = null;
+      if (!this.reduced) {
+        tween = this.tweens.add({
+          targets: text,
+          alpha: 0.42,
+          duration: 760,
+          yoyo: true,
+          repeat: -1,
+          ease: 'Sine.easeInOut',
+        });
+      }
+      this.prepMarkers.push({ id, text, tween });
+    }
+  }
+
+  /** 准备阶段的床/桌标记：只在自由活动、未领取、无对话/模态时显示。 */
+  private syncPrepMarkers(): void {
+    const active =
+      this.flow?.state.phase === 'prep' &&
+      !this.dialogue &&
+      !this.cardVisible &&
+      !this.ended &&
+      !this.performing;
+    for (const marker of this.prepMarkers) {
+      const visible = active && !this.prepLootDone[marker.id] && this.near?.id !== marker.id;
+      marker.text.setVisible(visible);
+      if (visible) marker.tween?.resume();
+      else marker.tween?.pause();
+    }
+  }
+
   private updateNear(): void {
+    this.syncPrepMarkers();
     // 准备阶段只有「跟小白对话」一处可交互，别让书桌/窗/门把提示抢走。
     if (this.flow?.state.phase === 'prep') {
       this.updateNearPrep();
@@ -1000,7 +1055,7 @@ export class Ch01DormScene extends UIScene {
     if (near) {
       const at = interactableCenter(this.room, near);
       this.promptText
-        .setText(`[${INTERACT_KEY}] ${prompt}`)
+        .setText(interactHint(prompt))
         .setPosition(at.x + 46, at.y - 92)
         // 开局站在书桌下，手机提示会压在主角头上；先让新手指引独占画面，移动后再显示提示。
         .setVisible(!this.tutorialVisible.value);
@@ -1038,13 +1093,13 @@ export class Ch01DormScene extends UIScene {
     if (loot) {
       const at = interactableCenter(this.room, loot);
       this.promptText
-        .setText(`[${INTERACT_KEY}] ${prompt}`)
+        .setText(interactHint(prompt))
         .setPosition(at.x + 46, at.y - 92)
         .setVisible(!this.tutorialVisible.value);
       this.highlightRing?.setPosition(at.x, at.y + 18).setVisible(!this.tutorialVisible.value);
     } else if (nearXiaobai && this.xiaobai) {
       this.promptText
-        .setText(`[${INTERACT_KEY}] ${prompt}`)
+        .setText(interactHint(prompt))
         .setPosition(this.xiaobai.x + 40, this.xiaobai.y - 54)
         .setVisible(!this.tutorialVisible.value);
       this.highlightRing?.setVisible(false);
@@ -1424,9 +1479,12 @@ export class Ch01DormScene extends UIScene {
     const xiaobai = this.xiaobai;
     const player = this.player;
     if (!xiaobai || !player) return;
+    const run = this.preview ? previewRun() : loadRunState();
+    this.prepLootDone = { bed: run.flags['loot.bed'] === true, desk: run.flags['loot.desk'] === true };
     this.tutorialVisible.value = false;
     this.placeXiaobaiForPrep();
     this.syncControls();
+    this.syncPrepMarkers();
     this.updateNear();
   }
 
@@ -1502,6 +1560,8 @@ export class Ch01DormScene extends UIScene {
     this.pendingPrepLoot = null;
     const run = grantPrepLoot(this.preview ? previewRun() : loadRunState(), id);
     if (!this.preview) saveRunState(run);
+    this.prepLootDone[id] = true;
+    this.syncPrepMarkers();
     this.syncHpLabel();
     this.showItemToast(
       id === 'bed' ? '获得 乃龙辣条 ×3' : '获得 喵仔小馒头 ×10、方便面粉包 ×10',
@@ -3052,7 +3112,7 @@ export class Ch01DormScene extends UIScene {
     this.syncHpLabel();
     return {
       ok: true,
-      message: itemId === 'spicy' ? '使用乃龙辣条：暴击 +3，剩余 5 场。' : '使用成功。',
+      message: itemId === 'spicy' ? '使用乃龙辣条：暴击点数 +3，剩余 5 场。' : '使用成功。',
       run: result.run,
     };
   }
@@ -3224,6 +3284,11 @@ export class Ch01DormScene extends UIScene {
     this.xiaobai = null;
     this.promptText = null;
     this.highlightRing = null;
+    for (const marker of this.prepMarkers) {
+      marker.tween?.remove();
+      marker.text.destroy();
+    }
+    this.prepMarkers = [];
     this.cg = null;
     this.keys = null;
   }

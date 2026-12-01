@@ -27,7 +27,7 @@ interface AssetDef {
 
 | bundle | 内容 | 预算 | 常驻 | 加载点 |
 | --- | --- | --- | --- | --- |
-| `core` | 基础纹理（白像素）、按钮点击音、逐字提示音（通用 ×3 + 角色声线 ×4）、播放控制图标 ×2、角色头像 ×1 + 道具图标 ×5 | 2 MB | ✅ | 冷启动（之后每批自动带上） |
+| `core` | 基础纹理（白像素）、按钮点击音、逐字提示音（通用 ×3 + 角色声线 ×4）、播放控制图标 ×2、角色头像 ×1 + 道具图标 ×5、道具使用音 | 2 MB | ✅ | 冷启动（之后每批自动带上） |
 | `ui` | 设置弹窗/通用 UI（本期为空，用主题绘制） | 1 MB | ✅ | 冷启动（之后每批自动带上） |
 | `title` | 标题主视觉、徽记、标题 BGM | 6 MB | — | 进入标题 |
 | `ch.00` | 序章占位背景 | 2 MB | — | 进入占位页 |
@@ -113,7 +113,7 @@ interface AssetDef {
 - 2026-12-01（角色/物品菜单）：`core` 新增 `img.char.avatar.zhou_quan`（256×256 RGBA）、
   `img.item.{phone,spicy,bun,flour,bag}`（各 256×256 RGBA，透明 PNG），路径 `assets/img/ui/avatar/zhou_quan.png`
   与 `assets/img/ui/items/*.png`。头像/图标由游戏素材大师 Seedream 5.5 原生 Alpha 生成后缩到 256；
-  道具图标走 `Button.icon`。详见 `docs/ASSET-CREDITS.md` §19。
+  道具图标走 `Button.icon`。同批新增通用道具使用音 `audio.sfx.item_use`（`assets/audio/sfx/item_use.mp3`，96k/24k 单声道）。详见 `docs/ASSET-CREDITS.md` §19/§20。
 
 ## 3. 场景资源作用域（核心机制）
 

@@ -689,7 +689,7 @@ function applyPartyAction(
     if (actor.hp >= actor.maxHp) return { state, events: [] };
     const consumed = consumeBattleItem(state, action.itemId);
     if (!consumed) return { state, events: [] };
-    const amount = healAmount(actor.maxHp);
+    const amount = healAmount();
     const hp = Math.min(actor.maxHp, actor.hp + amount);
     const seq = state.seq + 1;
     const text = `你用掉${def.name}，恢复 ${hp - actor.hp} 点生命。`;
