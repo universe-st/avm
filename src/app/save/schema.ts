@@ -1,7 +1,7 @@
 import { BGM_TRACKS, type BgmId } from '../../audio/bgm-tracks';
 import type { Facing } from '../../map/types';
 import { CHECKPOINTS, type CheckpointId } from '../progress';
-import { normalizeRunState, type RunStateV1 } from '../../rpg/run-state';
+import { RUN_VERSION, normalizeRunState, type RunStateV1 } from '../../rpg/run-state';
 
 /**
  * 正式存档的格式真值（纯数据 + 纯解析，不依赖 Phaser，可在 Node 里单测）。
@@ -229,7 +229,17 @@ export function parseSaveValue(value: unknown, expectedSlot?: SaveSlotId): SaveP
   if (typeof value.dorm.talkedZheng !== 'boolean') return FAIL('shape');
   if (typeof value.dorm.phoneFound !== 'boolean') return FAIL('shape');
 
-  const run = value.run === undefined ? undefined : normalizeRunState(value.run) ?? undefined;
+  // 角色进度是可选字段：**没有**才按新周目处理；有但读不懂＝存档不可读。
+  // 以前这里 `?? undefined` 会把未来版本/坏数据静默降成 Lv.1（进度无声丢失），
+  // 与文件头「未知版本一律不可读」的约定相反。
+  let run: RunStateV1 | undefined;
+  if (value.run !== undefined) {
+    if (!isRecord(value.run) || typeof value.run.version !== 'number') return FAIL('shape');
+    if (value.run.version !== RUN_VERSION) return FAIL('version');
+    const normalized = normalizeRunState(value.run);
+    if (normalized === null) return FAIL('shape');
+    run = normalized;
+  }
 
   return {
     ok: true,
@@ -348,10 +358,6 @@ export function saveSlotMeta(save: SaveDataV1): SaveSlotMeta {
   };
 }
 
-/** 只有本代码认识的模块才允许读档（旧档里出现未知模块 → 不可读）。 */
-export function isSaveModule(value: unknown): value is SaveModule {
-  return typeof value === 'string' && MODULE_SET.has(value);
-}
 
 export interface CreateSaveInput {
   readonly slot: SaveSlotId;

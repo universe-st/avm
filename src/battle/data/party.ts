@@ -3,6 +3,7 @@ import { statsForLevel } from '../../rpg/level';
 import { activeCritBonus } from '../../rpg/items';
 import { starterRun, type RunStateV1 } from '../../rpg/run-state';
 import { PLAYER_SKILL_BASIC } from './skills';
+import { templateFor } from '../../rpg/characters';
 
 /**
  * RunState → 战斗队伍。
@@ -23,7 +24,7 @@ export function buildPartyFromRun(
     ])];
     return {
       id: character.id,
-      name: character.id === 'zhou-quan' ? '周全' : character.id,
+      name: templateFor(character.id)?.name ?? character.id,
       hp: Math.max(1, Math.min(stats.hp, character.hp)),
       maxHp: stats.hp,
       level: character.level,

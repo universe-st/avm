@@ -25,6 +25,26 @@ describe('save run state compatibility', () => {
     expect(parsed.save.run?.party[0]).toMatchObject({ level: 1, hp: 100 });
   });
 
+  it('a run with a future version is reported as incompatible, not silently dropped', () => {
+    const save = createSaveData({ ...baseInput(), run: starterRun() });
+    const raw = JSON.parse(serializeSave(save)) as Record<string, unknown>;
+    raw.run = { ...(raw.run as Record<string, unknown>), version: 99 };
+    const parsed = parseSave(JSON.stringify(raw), 1);
+    expect(parsed.ok).toBe(false);
+    if (parsed.ok) return;
+    expect(parsed.reason).toBe('version');
+  });
+
+  it('a malformed run is reported as a shape error', () => {
+    const save = createSaveData({ ...baseInput(), run: starterRun() });
+    const raw = JSON.parse(serializeSave(save)) as Record<string, unknown>;
+    raw.run = { version: 1, party: [] };
+    const parsed = parseSave(JSON.stringify(raw), 1);
+    expect(parsed.ok).toBe(false);
+    if (parsed.ok) return;
+    expect(parsed.reason).toBe('shape');
+  });
+
   it('old v1 save without run still parses (defaults handled by loader)', () => {
     const save = createSaveData(baseInput());
     const raw = serializeSave(save);

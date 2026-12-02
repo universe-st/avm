@@ -67,7 +67,7 @@ src/
   ui/
     ch01-hud.ts              # 寝室 Compose HUD（目标/对话/交互）
     ch01-modals.ts           # 寝室 Compose 结束卡/退出确认
-    battle-ch01-hud.ts       # 剧情战 Compose HUD（HP/指令/日志）
+    battle-hud.ts            # 战斗 Compose HUD（HP/指令/日志/行动表）
     battle-ch01-modals.ts    # 剧情战 Intro/战败/退出
     cg-overlay.ts            # 全屏 CG + 轻量特效
     emotion-bubble.ts        # 角色头顶表情气泡（原生 effects 层）

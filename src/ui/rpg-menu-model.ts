@@ -9,7 +9,16 @@ import {
   dodgeChance,
   type AttributeKey,
 } from '../rpg/attributes';
-import { ITEM_DEFS, ITEM_ORDER, hasActiveBuff, itemUsableIn, type ItemDef, type ItemId } from '../rpg/items';
+import {
+  ITEM_DEFS,
+  ITEM_ORDER,
+  MAX_ACTIVE_BUFFS,
+  hasActiveBuff,
+  itemUsableIn,
+  type ItemDef,
+  type ItemId,
+} from '../rpg/items';
+import { ZHOU_QUAN } from '../rpg/characters';
 import { RPG_UI_ASSET_KEYS } from '../assets/keys';
 
 /**
@@ -26,7 +35,7 @@ export interface CharacterUiInfo {
 
 const CHARACTER_UI: Readonly<Record<string, CharacterUiInfo>> = {
   'zhou-quan': {
-    name: '周全',
+    name: ZHOU_QUAN.name,
     role: '梦域行者',
     avatarKey: RPG_UI_ASSET_KEYS.avatar.zhouQuan,
   },
@@ -231,6 +240,8 @@ export function itemUseState(
     return { enabled: false, reason: '当前不可用' };
   }
   if (hasActiveBuff(run.activeBuffs, id)) return { enabled: false, reason: '同名效果未消失' };
-  if (run.activeBuffs.length >= 3) return { enabled: false, reason: '持续效果已满 3 个' };
+  if (run.activeBuffs.length >= MAX_ACTIVE_BUFFS) {
+    return { enabled: false, reason: `持续效果已满 ${MAX_ACTIVE_BUFFS} 个` };
+  }
   return { enabled: true, reason: def.useLabel };
 }

@@ -1,73 +1,69 @@
-import type { BattleSetup } from '../types';
+import type { BattleEnemySetup, BattleSetup } from '../types';
 import { CH01_FIRST_BATTLE, CH01_FIRST_BATTLE_ID } from './ch01-first';
 import { BATTLE_SANDBOX_MULTI, BATTLE_SANDBOX_MULTI_ID } from './sandbox-multi';
-import { COOK_SKILLS } from './skills';
 import { defaultParty } from './party';
+import {
+  CH01_KITCHEN_BATTLE_ID,
+  CH01_KITCHEN_BATTLE_TITLE,
+  KITCHEN_DEFEAT,
+  KITCHEN_ENEMY_TEMPLATES,
+  KITCHEN_INTRO_LINES,
+  KITCHEN_RULE_TEXT,
+  KITCHEN_VICTORY,
+  type KitchenEnemyTemplate,
+} from './kitchen-battle';
 
 /**
- * 御膳房遭遇战：被巡逻的御厨/帮厨发现。
+ * 御膳房遭遇战（静态预览 / 测试用的固定双怪）。
  *
  * 与金殿那场「打不赢」的剧情战不同：这是**有「解」之后的第一场完整战斗**。
- * v3 起是双怪：御厨·幻影（中心、站桩）+ 帮厨·幻影（右上、追击）。
- * 目标是让玩家学会：点「攻击」选技能 → 点敌人选目标 → 只打相邻点位 → 正面落点 / 背袭 +50%。
+ * 数值骨架在 `kitchen-battle.ts`，与动态编制共用；这里只补 id / 点位 / 图鉴类型，
+ * 不要再抄一份 hp/atk（否则改平衡时必漏一处）。
  */
-export const CH01_KITCHEN_BATTLE_ID = 'battle.ch01.kitchen';
+export { CH01_KITCHEN_BATTLE_ID };
+
+function staticEnemy(
+  template: KitchenEnemyTemplate,
+  id: string,
+  slot: BattleEnemySetup['slot'],
+): BattleEnemySetup {
+  return {
+    id,
+    codexId: template.type,
+    name: template.name,
+    hp: template.hp,
+    level: template.level,
+    crit: template.crit,
+    atk: template.atk,
+    spd: template.spd,
+    ...(template.defense === undefined ? {} : { defense: template.defense }),
+    ...(template.dodge === undefined ? {} : { dodge: template.dodge }),
+    skills: template.skills,
+    art: template.art,
+    behavior: template.behavior,
+    slot,
+  };
+}
 
 export const CH01_KITCHEN_BATTLE: BattleSetup = {
   id: CH01_KITCHEN_BATTLE_ID,
-  title: '御膳房 · 惊动',
+  title: CH01_KITCHEN_BATTLE_TITLE,
   arena: 'kitchen',
   party: defaultParty(),
+  // v3 双怪：御厨·幻影（中心、站桩）+ 帮厨·幻影（右上、追击）。
   enemies: [
-    {
-      id: 'cook-phantom-a',
-      name: '御厨·幻影',
-      hp: 40,
-      level: 2,
-      crit: 10,
-      atk: 10,
-      spd: 12,
-      defense: 3,
-      dodge: 2,
-      skills: [COOK_SKILLS[0]!, COOK_SKILLS[1]!],
-      slot: 'center',
-      art: 'cook',
-      behavior: 'stationary',
-    },
-    {
-      id: 'cook-phantom-b',
-      name: '帮厨·幻影',
-      hp: 24,
-      level: 1,
-      crit: 5,
-      atk: 7,
-      spd: 10,
-      defense: 2,
-      skills: [COOK_SKILLS[0]!, COOK_SKILLS[1]!],
-      slot: 'upperRight',
-      art: 'cook',
-      behavior: 'chaser',
-    },
+    staticEnemy(KITCHEN_ENEMY_TEMPLATES.cook, 'cook-phantom-a', 'center'),
+    staticEnemy(KITCHEN_ENEMY_TEMPLATES.helper, 'cook-phantom-b', 'upperRight'),
   ],
   intro: {
     badge: 'ENCOUNTER / DREAM',
-    title: '御膳房 · 惊动',
+    title: CH01_KITCHEN_BATTLE_TITLE,
     target: '御厨·幻影 / 帮厨·幻影',
-    lines: [
-      '它是梦里的人，被惊醒时会露出铁皮。',
-      '「解」已经在你手里。',
-    ],
-    ruleText:
-      '点「攻击」选技能，再点敌人选目标；只打相邻点位。解离突刺：非背袭命中后可选择目标附近点位落地；背袭无视目标一半防御。',
+    lines: KITCHEN_INTRO_LINES,
+    ruleText: KITCHEN_RULE_TEXT,
   },
-  victory: {
-    text: '幻影散尽。',
-    lines: ['幻影碎成齑粉，飘回这一夜的梦里。', '灶房重新安静下来。'],
-  },
-  defeat: {
-    text: '你被按进了滚烫的灶台。',
-    lines: ['眼前一黑。', '（从最近的落脚处再来一次。）'],
-  },
+  victory: KITCHEN_VICTORY,
+  defeat: KITCHEN_DEFEAT,
 };
 
 /** 按 id 取遭遇战配置；未知 id 回退到金殿那场必败仗。 */

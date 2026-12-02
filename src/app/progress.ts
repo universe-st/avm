@@ -10,6 +10,8 @@
  * - 存储读写与纯解析分离，解析函数可在 Node 里单测。
  */
 
+import { defaultLocalStorage } from './local-storage';
+
 export const PROGRESS_KEY = 'avm.progress.v1';
 
 export const CHECKPOINTS = [
@@ -107,17 +109,8 @@ export interface ProgressStorage {
   removeItem(key: string): void;
 }
 
-function defaultStorage(): ProgressStorage | null {
-  if (typeof window === 'undefined') return null;
-  try {
-    return window.localStorage;
-  } catch {
-    return null;
-  }
-}
-
 export function loadProgress(storage?: ProgressStorage | null): ProgressV1 | null {
-  const store = storage === undefined ? defaultStorage() : storage;
+  const store = storage === undefined ? defaultLocalStorage() : storage;
   if (!store) return null;
   try {
     return parseProgress(store.getItem(PROGRESS_KEY));
@@ -136,7 +129,7 @@ export interface SaveProgressOptions {
 /** 返回是否真的写入了（预览/存储不可用时 false）。 */
 export function saveProgress(checkpoint: CheckpointId, options: SaveProgressOptions = {}): boolean {
   if (options.preview === true) return false;
-  const store = options.storage === undefined ? defaultStorage() : options.storage;
+  const store = options.storage === undefined ? defaultLocalStorage() : options.storage;
   if (!store) return false;
   try {
     store.setItem(PROGRESS_KEY, serializeProgress(checkpoint, options.now));
@@ -147,7 +140,7 @@ export function saveProgress(checkpoint: CheckpointId, options: SaveProgressOpti
 }
 
 export function clearProgress(storage?: ProgressStorage | null): void {
-  const store = storage === undefined ? defaultStorage() : storage;
+  const store = storage === undefined ? defaultLocalStorage() : storage;
   if (!store) return;
   try {
     store.removeItem(PROGRESS_KEY);

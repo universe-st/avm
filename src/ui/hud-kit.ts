@@ -24,10 +24,6 @@ export const TONE_TEXT_COLOR: Readonly<Record<SpeakerTone, string>> = {
   default: '#f2efe6',
 };
 
-export function toneTextColor(tone: SpeakerTone): string {
-  return TONE_TEXT_COLOR[tone] ?? TONE_TEXT_COLOR.default;
-}
-
 export interface StageHeaderModel {
   /** 左上角地点：`寝室 / 群英高中`、`梦域 / 金殿`。 */
   readonly location: string;
@@ -252,6 +248,10 @@ export function buildDialoguePanel(model: DialoguePanelModel): void {
     () => {
       Row({ width: 628, justifyContent: 'space-between', alignItems: 'center' }, () => {
         Row({ gap: 8, alignItems: 'center' }, () => {
+          // 说话人名固定金色（**刻意**）：`rename` 演出要往这个 Label 上挂子对象，
+          // 它必须是整个面板生命周期里不重建的同一个实体；按 tone 走 Branch 会在换说话人时
+          // 重建 Label，演出可能挂到已经被销毁的那一个上（2026-11-27 的命名段依赖它）。
+          // 正文仍然按 tone 换色（见下方 Branch）。
           const speakerLabel = Text(() => model.speaker.value, {
             size: 'sm',
             style: { color: TONE_TEXT_COLOR.zheng },

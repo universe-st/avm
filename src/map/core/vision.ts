@@ -71,13 +71,6 @@ export function blocksSight(room: RoomDef, char: TileChar): boolean {
   return blockers.includes(char);
 }
 
-export function isSightBlockedAt(room: RoomDef, point: MapPoint): boolean {
-  const tile = worldToTile(room, point);
-  if (!tile) return true;
-  const cell = tileAt(room, tile.col, tile.row);
-  return cell !== null && blocksSight(room, cell.char);
-}
-
 /**
  * 两点之间是否无遮挡。
  *

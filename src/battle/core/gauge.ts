@@ -106,6 +106,15 @@ export function previewOrder(state: BattleState, count: number): string[] {
   const order: string[] = [];
   let active = state.activeId;
   const total = Math.max(0, Math.floor(count));
+  // 先手回合（偷袭/被偷袭）不走跑条：这一方每个单位各先动一次。
+  // 行动表必须把这段排在跑条顺序前面，否则会出现「表上轮到玩家、实际怪先动」。
+  const surprisePending =
+    state.surprise === null
+      ? []
+      : units
+          .filter((unit) => unit.team === state.surprise && !state.surpriseActed.includes(unit.id))
+          .map((unit) => unit.id);
+  let surpriseCursor = 0;
 
   for (let index = 0; index < total; index += 1) {
     if (active !== null) {
@@ -116,6 +125,15 @@ export function previewOrder(state: BattleState, count: number): string[] {
       order.push(active);
       gauges.set(active, 0);
       active = null;
+      continue;
+    }
+
+    if (surpriseCursor < surprisePending.length) {
+      const id = surprisePending[surpriseCursor] as string;
+      surpriseCursor += 1;
+      if (!gauges.has(id)) continue;
+      order.push(id);
+      gauges.set(id, 0);
       continue;
     }
 

@@ -1,6 +1,3 @@
-import type { CharacterStats } from './attributes';
-import { statsForLevel } from './level';
-
 /**
  * 角色模板：当前只有周全，但结构按「多角色数组」设计。
  *
@@ -26,8 +23,4 @@ export const CHARACTER_TEMPLATES: Readonly<Record<string, CharacterTemplate>> = 
 
 export function templateFor(id: string): CharacterTemplate | null {
   return CHARACTER_TEMPLATES[id] ?? null;
-}
-
-export function statsForCharacter(id: string, level: number): CharacterStats | null {
-  return templateFor(id) ? statsForLevel(level) : null;
 }

@@ -29,10 +29,6 @@ export interface RunStateV1 {
   readonly activeBuffs: readonly ActiveBuff[];
 }
 
-export function maxHpOf(character: CharacterStateV1): number {
-  return maxHpForLevel(character.level);
-}
-
 /** 舞台预览用：Lv.1 + 一点道具，不写盘。 */
 export function previewRun(): RunStateV1 {
   return {
@@ -302,9 +298,4 @@ export function settleBattle(run: RunStateV1, input: BattleSettlementInput): Bat
     hpBefore: beforeHp,
     hpAfter: characterOf(next).hp,
   };
-}
-
-/** 角色面板/战斗构建用的便捷读取。 */
-export function currentStats(run: RunStateV1, id?: string) {
-  return statsForLevel(characterOf(run, id).level);
 }

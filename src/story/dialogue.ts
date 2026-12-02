@@ -252,9 +252,6 @@ export function maskDialogueText(full: string, revealed: number): string {
     .join('');
 }
 
-export function dialogueLineText(line: DialogueLine): string {
-  return line.text;
-}
 
 /**
  * 说话人的语义色档位（不直接给颜色值，UI 层再映射到主题色）。
@@ -401,7 +398,7 @@ export function balanceDialogueLine(text: string, maxChars = DIALOGUE_LINE_CHARS
   const tailStart = Math.floor((chars.length - 1) / maxChars) * maxChars;
   if (chars.length - tailStart >= MIN_WRAP_TAIL) return text;
   // 尾行太短：在 [MIN_WRAP_TAIL, maxChars] 里找最后一个标点，把断点挪到它后面。
-  const cut = lastBreakAtOrBefore(chars, maxChars);
+  const cut = lastBreakAtOrBefore(chars, maxChars, Math.max(1, Math.floor(maxChars)));
   if (cut === null) return text;
   return `${chars.slice(0, cut).join('')}\n${chars.slice(cut).join('')}`;
 }
@@ -416,13 +413,22 @@ const BREAK_AFTER: ReadonlySet<string> = new Set(['。', '！', '？', '；', '�
  * 行首禁则可能把断点往前顶（标点留在上一行），顶过 `limit` 就放弃，宁可保留孤行，
  * 也不让上一行超出 19 字又被渲染层再折一次。
  */
-function lastBreakAtOrBefore(chars: readonly string[], limit: number): number | null {
+function lastBreakAtOrBefore(
+  chars: readonly string[],
+  limit: number,
+  maxChars: number,
+): number | null {
   for (let index = limit; index > MIN_WRAP_TAIL; index -= 1) {
     if (!BREAK_AFTER.has(chars[index - 1] as string)) continue;
     let cut = index;
     while (cut < chars.length && isForbiddenLineStart(chars[cut])) cut += 1;
     if (cut > limit) continue;
-    if (chars.length - cut < MIN_WRAP_TAIL) continue;
+    const rest = chars.length - cut;
+    if (rest < MIN_WRAP_TAIL) continue;
+    // 断点之后还要按 `maxChars` 再折行：只看「剩余字数 ≥ 5」不够，
+    // 22 字会在下一行折成 19 + 3，尾行照样是孤行。要检查**重折后的最后一行**。
+    const tail = rest % maxChars;
+    if (tail !== 0 && tail < MIN_WRAP_TAIL) continue;
     return cut;
   }
   return null;

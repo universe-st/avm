@@ -310,8 +310,8 @@ export class Ch01Flow {
    * 战后征召段（含命名）播完 → 回到自由活动，让玩家自己走到小白身边开口。
    *
    * 2026-11-26 用户新稿最后一句是「准备完成之后，在这里跟我对话」，
-   * 所以这里不能直接 `nodeCompleted()` 进结束卡；`prep` 是**不可存盘**的收尾状态
-   *（`FREE_ROAM_PHASES` 只认 explore），玩家点小白才 `finishPrep()`。
+   * 所以这里不能直接 `nodeCompleted()` 进结束卡；`prep` 是自由活动阶段（2026-11-27 起可存档，
+   * 见 `FREE_ROAM_PHASES`），玩家点小白才 `finishPrep()`。
    */
   beginPrep(): Ch01Event[] {
     if (this.phase !== 'after') return [];

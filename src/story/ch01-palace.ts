@@ -177,20 +177,6 @@ export function palaceDirOf(dx: number, dy: number): PalaceDir {
   return dirs[index] ?? 'down';
 }
 
-/** 静态图按方向取哪张（走完停下要回到对应的朝向）。 */
-export function palaceStaticOf(dir: PalaceDir): string {
-  switch (dir) {
-    case 'up':
-      return PALACE_TEXTURES.zhengUp;
-    case 'left':
-      return PALACE_TEXTURES.zhengLeft;
-    case 'right':
-      return PALACE_TEXTURES.zhengRight;
-    default:
-      return PALACE_TEXTURES.zhengDown;
-  }
-}
-
 /** 开场站位（格）。 */
 export const PALACE_START = {
   zhou: { x: 12.4, y: 30.2 },

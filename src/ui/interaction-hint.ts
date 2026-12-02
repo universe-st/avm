@@ -1,14 +1,19 @@
 import { isTouchUi } from '../app/input-mode';
 
 /**
- * 交互提示文字：桌面带 `[E]` 键位，手机只显示动作名。
+ * 交互提示文字：桌面带 `[键位]`，手机只显示动作名。
  *
- * 手机端没有实体键，`[E]` 只会让玩家去找一个不存在的按钮。
+ * 手机端没有实体键，`[E]`/`[J]` 只会让玩家去找一个不存在的按钮。
+ * 偷袭用 J、交互用 E，键位由调用方传入，别在场景里再手写一份 `[J] ...`。
  */
-export function formatInteractHint(label: string, touch = false): string {
-  return touch ? label : `[E] ${label}`;
+export function formatKeyHint(label: string, key: string, touch = false): string {
+  return touch ? label : `[${key}] ${label}`;
 }
 
-export function interactHint(label: string): string {
-  return formatInteractHint(label, isTouchUi());
+export function formatInteractHint(label: string, touch = false): string {
+  return formatKeyHint(label, 'E', touch);
+}
+
+export function interactHint(label: string, key = 'E'): string {
+  return formatKeyHint(label, key, isTouchUi());
 }

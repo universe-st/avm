@@ -9,7 +9,6 @@ import type {
   BattleState,
   BattleUnit,
   BattleUnitSetup,
-  EnemyIntent,
   Facing8,
   PendingMove,
   SlotId,
@@ -1387,20 +1386,6 @@ export function previewPlayerAttack(
     amount,
     from,
   };
-}
-
-/** 测试/调试：当前是否有可用的攻击技能。 */
-export function attackSkillIds(setup: BattleSetup, partyId?: string): readonly string[] {
-  const party = partyId
-    ? setup.party.find((unit) => unit.id === partyId)
-    : setup.party[0];
-  return party?.skills ?? [];
-}
-
-/** 测试/调试：某只怪物的当前意图（没有时返回 null）。 */
-export function currentIntent(state: BattleState, enemyId?: string): EnemyIntent | null {
-  if (enemyId) return state.intents[enemyId] ?? null;
-  return Object.values(state.intents)[0] ?? null;
 }
 
 export { livingEnemies, livingParty };

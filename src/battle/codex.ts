@@ -5,6 +5,8 @@
  * 不写盘（见 `markEnemyKnown` 的 preview 选项）。
  */
 
+import { defaultLocalStorage } from '../app/local-storage';
+
 export const CODEX_STORAGE_KEY = 'avm.battle.codex.v1';
 
 export interface CodexStorage {
@@ -34,19 +36,9 @@ export function serializeCodex(ids: readonly string[]): string {
   return JSON.stringify(unique);
 }
 
-function defaultStorage(): CodexStorage | null {
-  try {
-    const storage = globalThis.localStorage;
-    if (!storage) return null;
-    return storage;
-  } catch {
-    return null;
-  }
-}
-
 /** 读取已解锁敌人；没有 storage / 损坏时返回空集合。 */
 export function loadKnownEnemies(storage?: CodexStorage | null): Set<string> {
-  const target = storage === undefined ? defaultStorage() : storage;
+  const target = storage === undefined ? defaultLocalStorage() : storage;
   if (!target) return new Set();
   try {
     return new Set(parseCodex(target.getItem(CODEX_STORAGE_KEY)));
@@ -65,7 +57,7 @@ export function markEnemyKnown(
   id: string,
   options: { readonly preview?: boolean; readonly storage?: CodexStorage | null } = {},
 ): Set<string> {
-  const storage = options.storage === undefined ? defaultStorage() : options.storage;
+  const storage = options.storage === undefined ? defaultLocalStorage() : options.storage;
   const known = loadKnownEnemies(storage);
   known.add(id);
   if (!options.preview && storage) {

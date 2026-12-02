@@ -22,7 +22,7 @@ import { EmotionBubble } from '../ui/emotion-bubble';
 import { buildCh01Hud } from '../ui/ch01-hud';
 import { interactHint } from '../ui/interaction-hint';
 import { openCh01EndCard, openCh01ExitConfirm } from '../ui/ch01-modals';
-import { LAYERS } from '../render/layers';
+import { LAYERS, SCREEN_LAYERS } from '../render/layers';
 import { enterModule } from '../app/director';
 import { SCENE_KEYS } from '../app/scene-keys';
 import { applyCamera, getViewportPlan } from '../app/viewport';
@@ -1575,7 +1575,8 @@ export class Ch01DormScene extends UIScene {
     const label = makeSceneText(this, plan.designWidth / 2, plan.designHeight * 0.2, text, {
       size: 28,
       color: GOLD,
-      depth: 9000,
+      // 屏幕层：压过章节卡/遮幅，又在 Compose UI 之下（不要写裸数字）。
+      depth: SCREEN_LAYERS.stamp,
       stroke: 6,
       bold: true,
     });
@@ -2847,10 +2848,14 @@ export class Ch01DormScene extends UIScene {
   private clearPronePose(): void {
     this.collapseTimer?.remove();
     this.collapseTimer = null;
-    const had = this.proneSprite !== null || this.getUpPending || this.getUpIndex >= 0;
+    const prone = this.proneSprite;
+    const had = prone !== null || this.getUpPending || this.getUpIndex >= 0;
+    // 先把贴图收掉再清引用：跳过黑场段时 `beginFade` 的延时器可能还没跑，
+    // 只清引用会把那张趴地图永远留在场上（人物已经站起来了）。
     this.proneSprite = null;
     this.proneTween?.remove();
     this.proneTween = null;
+    prone?.destroy();
     this.getUpPending = false;
     this.getUpIndex = -1;
     if (!had) return;
@@ -2902,23 +2907,37 @@ export class Ch01DormScene extends UIScene {
       this.spawnSitDust(player.position);
       if (prone) {
         prone.setTint(0xffb4b4);
-        this.tweens.add({
+        // 交叉淡入也归 `proneTween` 管：跳过时 `clearPronePose()` 要先停掉它，
+        // 否则贴图已经被销毁、tween 还在往上写 alpha。
+        this.proneTween?.remove();
+        const fadeTween = this.tweens.add({
           targets: prone,
           alpha: 0,
           duration: fade,
           onComplete: () => {
+            if (this.proneTween === fadeTween) this.proneTween = null;
             prone.destroy();
             if (this.proneSprite === prone) this.proneSprite = null;
           },
         });
+        this.proneTween = fadeTween;
       }
       this.startPerformance(CH01_GETUP_PERFORMANCE, () => {
         this.player?.setSitting(false);
         if (settings.autoAdvance) this.scheduleAutoAdvance();
       });
     };
-    if (brace > 0) this.time.delayedCall(brace, beginFade);
-    else beginFade();
+    if (brace > 0) {
+      // 这 90ms 里 `performing` 还没置位：玩家点「跳过」会先走 `finishDialogue()`，
+      // 收掉趴姿并把流程交回 prep。延时器必须跟着失效，否则会在 prep 里突然坐下、
+      // 再播一遍 1.4s 的起身表演。
+      const runId = this.lifecycle.runId;
+      const dialogue = this.dialogue;
+      this.time.delayedCall(brace, () => {
+        if (!this.lifecycle.isLive(runId) || this.dialogue !== dialogue) return;
+        beginFade();
+      });
+    } else beginFade();
   }
 
   /** 梦域这一段先在金殿里演完（走位/台词），再由宫殿场景自己切战斗。 */
@@ -3272,7 +3291,6 @@ export class Ch01DormScene extends UIScene {
     for (const fx of this.ambientFx) fx.destroy();
     this.ambientFx = [];
     this.roomView?.destroy();
-    this.roomView = null;
     this.card?.destroy();
     this.card = null;
     this.dialogue = null;

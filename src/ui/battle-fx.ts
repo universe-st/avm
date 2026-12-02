@@ -1,7 +1,5 @@
 import Phaser from 'phaser';
 import type { BattlePoint } from '../battle/layout';
-import type { Facing8 } from '../battle/types';
-import { FACING_ANGLES } from '../battle/core/slots';
 import { DANGER, GOLD, INK, PAPER } from './cinematic';
 import { LAYERS } from '../render/layers';
 import { impactRing, sparkBurst } from './fx-kit';
@@ -9,8 +7,8 @@ import { impactRing, sparkBurst } from './fx-kit';
 /**
  * 战斗表现层特效（原生层，即用即弃）。
  *
- * 与 `fx-kit` 的分工：这里只放**战斗语义**——背袭扇区、意图高亮、斩击弧、
- * 残影、格挡护盾、协议压迫；通用冲击环/火花/震屏继续用 `fx-kit`。
+ * 与 `fx-kit` 的分工：这里只放**战斗语义**——斩击弧、命中烟尘、
+ * 格挡护盾、协议压迫；通用冲击环/火花/震屏继续用 `fx-kit`。
  *
  * 所有坐标是设计坐标，depth 从 `LAYERS` 取；`reduced` 时去掉位移/闪烁，
  * 只保留静态图形与伤害信息。
@@ -46,36 +44,6 @@ export function arcPoints(
   return points;
 }
 
-/**
- * 背袭扇区：朝向背后 135°–225° 的 90° 楔形（金色）。
- * 6 个站位里正好覆盖左/左上/左下（面朝左时）。
- */
-export function drawBackArc(
-  graphics: Phaser.GameObjects.Graphics,
-  center: { readonly x: number; readonly y: number },
-  facing: Facing8,
-  radius: number,
-  options: { readonly color?: number; readonly alpha?: number } = {},
-): void {
-  const facingAngle = FACING_ANGLES[facing];
-  const from = facingAngle + 135;
-  const to = facingAngle + 225;
-  const points = arcPoints(center, radius, from, to, 24);
-  graphics.fillStyle(options.color ?? GOLD, options.alpha ?? 0.09);
-  graphics.beginPath();
-  graphics.moveTo(center.x, center.y);
-  for (const point of points) graphics.lineTo(point.x, point.y);
-  graphics.closePath();
-  graphics.fillPath();
-
-  graphics.lineStyle(2, options.color ?? GOLD, 0.42);
-  graphics.beginPath();
-  const outer = arcPoints(center, radius, from, to, 24);
-  graphics.moveTo(outer[0]!.x, outer[0]!.y);
-  for (const point of outer.slice(1)) graphics.lineTo(point.x, point.y);
-  graphics.strokePath();
-}
-
 /** 站位地面环（静态底环 / 当前站位 / 意图危险格都复用它）。 */
 export function drawSlotRing(
   graphics: Phaser.GameObjects.Graphics,
@@ -100,26 +68,6 @@ export function drawSlotRing(
   }
   graphics.lineStyle(options.lineWidth ?? 2, color, options.alpha ?? 0.45);
   graphics.strokeEllipse(point.x, point.y + 4, radiusX * 2, radiusY * 2);
-}
-
-/** 怪物脚下的朝向箭头（朝向在 8 向贴图上不一定一眼读得出）。 */
-export function drawFacingMark(
-  graphics: Phaser.GameObjects.Graphics,
-  center: { readonly x: number; readonly y: number },
-  facing: Facing8,
-  distance: number,
-  color = GOLD,
-): void {
-  const tip = pointOnCircle(center, distance, FACING_ANGLES[facing]);
-  const left = pointOnCircle(center, distance - 18, FACING_ANGLES[facing] + 154);
-  const right = pointOnCircle(center, distance - 18, FACING_ANGLES[facing] - 154);
-  graphics.fillStyle(color, 0.82);
-  graphics.beginPath();
-  graphics.moveTo(tip.x, tip.y);
-  graphics.lineTo(left.x, left.y);
-  graphics.lineTo(right.x, right.y);
-  graphics.closePath();
-  graphics.fillPath();
 }
 
 /** 斩击弧：一次性的弧形刀光，命中帧播放。 */

@@ -67,14 +67,3 @@ export function facingFromVector(x: number, y: number, fallback: Facing): Facing
   if (ax > ay) return x < 0 ? 'left' : 'right';
   return y < 0 ? 'up' : 'down';
 }
-
-/** 设计坐标是否在房间外框内（用于把玩家拉回房间）。 */
-export function clampToRoom(room: RoomDef, feet: MapPoint): MapPoint {
-  const width = room.size[0] * room.tileSize;
-  const height = room.size[1] * room.tileSize;
-  const margin = room.tileSize / 2;
-  return {
-    x: Math.min(room.origin.x + width - margin, Math.max(room.origin.x + margin, feet.x)),
-    y: Math.min(room.origin.y + height - margin, Math.max(room.origin.y + margin, feet.y)),
-  };
-}

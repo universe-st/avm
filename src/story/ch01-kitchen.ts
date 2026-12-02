@@ -208,5 +208,3 @@ export const KITCHEN_NODES: Readonly<Record<KitchenNodeId, KitchenNode>> = {
     lines: [{ text: '门还是从外面闩着。等有人来开。' }],
   },
 };
-
-export const KITCHEN_HIDE_IDS = ['hide.hay', 'hide.cabinet', 'hide.screen'] as const;

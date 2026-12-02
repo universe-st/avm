@@ -185,6 +185,25 @@ describe('balanceDialogueLine · 页内折行', () => {
     expect(balanceDialogueLine(text)).toBe(text);
   });
 
+  it('断点重折后最后一行也不能是孤行', () => {
+    // 10 字 +「，」+ 7 字 +「。」+ 21 字 = 40 字。
+    // 断在「。」后（19 字）会把余下 21 字折成 19 + 2；应改断在「，」后（29 字 → 19 + 10）。
+    const text = `${'甲'.repeat(10)}，${'乙'.repeat(7)}。${'丙'.repeat(21)}`;
+    const lines = balanceDialogueLine(text).split('\n');
+    expect(lines.join('')).toBe(text);
+    // 渲染层会继续按 19 字折行：把每个手工行再折一遍，检查真正的最后一行。
+    const rendered = lines.flatMap((line) => {
+      const chars = Array.from(line);
+      if (chars.length <= 19) return [line];
+      const folded: string[] = [];
+      for (let index = 0; index < chars.length; index += 19) {
+        folded.push(chars.slice(index, index + 19).join(''));
+      }
+      return folded;
+    });
+    expect(Array.from(rendered[rendered.length - 1] ?? '').length).toBeGreaterThanOrEqual(5);
+  });
+
   it('第二行不能只剩一个短词（「斩了！」）', () => {
     const text = '……哼，真是不知天高地厚！拖出午门，斩了！';
     const lines = balanceDialogueLine(text).split('\n');

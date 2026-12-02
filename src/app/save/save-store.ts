@@ -19,6 +19,8 @@ import {
  * 所有读返回空、写返回明确失败原因，调用方据此提示，不抛异常。
  */
 
+import { defaultLocalStorage } from '../local-storage';
+
 export const SAVE_KEY_PREFIX = 'avm.save.v1.slot';
 
 export function slotKey(slot: SaveSlotId): string {
@@ -54,12 +56,7 @@ export interface SaveSlotSummary {
 }
 
 export function defaultSaveStorage(): SaveStorage | null {
-  if (typeof window === 'undefined') return null;
-  try {
-    return window.localStorage;
-  } catch {
-    return null;
-  }
+  return defaultLocalStorage();
 }
 
 function statusOf(failure: SaveParseFailure): SaveSlotStatus {
@@ -155,17 +152,6 @@ export function writeSlot(
     return { ok: true, slot: save.slot };
   } catch (error) {
     return { ok: false, slot: save.slot, reason: isQuotaError(error) ? 'quota' : 'io' };
-  }
-}
-
-/** 删一个槽位（UI 暂未提供入口；给测试与将来「删档」用）。 */
-export function clearSlot(slot: SaveSlotId, storage?: SaveStorage | null): void {
-  const store = storage === undefined ? defaultSaveStorage() : storage;
-  if (!store) return;
-  try {
-    store.removeItem(slotKey(slot));
-  } catch {
-    // 忽略：本来就没有。
   }
 }
 

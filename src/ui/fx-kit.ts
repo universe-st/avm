@@ -284,38 +284,6 @@ export function addDustMotes(
   return container;
 }
 
-/**
- * 接触阴影：角色/物件脚底的椭圆暗影。
- *
- * 默认 depth 是 `LAYERS.props - 1`（地图之上、家具之下）——角色在 `characterDepth()` 里，
- * 所以阴影永远被角色盖住。要压在某个角色脚下时，调用方传 `depth: characterDepth(feetY) - 1`。
- * 静态对象，reduced 不影响；返回的 Ellipse 由调用方 destroy。
- */
-export function addContactShadow(
-  scene: Phaser.Scene,
-  opts: {
-    x: number;
-    y: number;
-    width: number;
-    height?: number;
-    alpha?: number;
-    depth?: number;
-  },
-): Phaser.GameObjects.Ellipse {
-  const width = Math.max(2, Math.abs(finiteOr(opts.width, 2)));
-  const height = Math.max(2, Math.abs(finiteOr(opts.height, width * 0.32)));
-  const ellipse = scene.add.ellipse(
-    opts.x,
-    opts.y,
-    width,
-    height,
-    INK,
-    clamp01(finiteOr(opts.alpha, 0.42)),
-  );
-  ellipse.setDepth(opts.depth ?? LAYERS.props - 1);
-  return ellipse;
-}
-
 // ---------------------------------------------------------------- 一次性冲击
 
 /**

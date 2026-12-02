@@ -304,8 +304,6 @@ export class Ch01KitchenScene extends UIScene {
   private headingRad = -Math.PI / 2;
   /** 上次擦除时的位置/朝向，用来跳过无意义的整张纹理上传。 */
   private lastCarve = { x: Number.NaN, y: Number.NaN, heading: Number.NaN };
-  /** 当前视野多边形（渲染和"哪些格算看见"共用同一份）；`__AVM__` 里可读取做调试。 */
-  protected visionPolygon: VisionPolygon | null = null;
   private cones: Phaser.GameObjects.Graphics | null = null;
   private alertBorder: Phaser.GameObjects.Graphics | null = null;
   private promptText: Phaser.GameObjects.Text | null = null;
@@ -444,6 +442,7 @@ export class Ch01KitchenScene extends UIScene {
     this.previewChasers = 0;
     this.resumePhase = null;
     this.restore = null;
+    this.tutorialDismissed = false;
     // 场景实例会被复用：这些「一次运行内有效」的闩必须在每次进入时清零，
     // 否则打完一场回来 `encountering` 永远是 true —— 再遇怪也不触发战斗（2026-11-29 实测）。
     this.encountering = false;
@@ -496,6 +495,8 @@ export class Ch01KitchenScene extends UIScene {
     // 读档：`{ restore: SaveDataV1 }`（由 `restoreSaveFromScene()` 统一投递）。
     // 存档只写在自由探索，所以恢复目标就是「进入 explore」；位置/BGM 在 create 里落。
     this.restore = readRestorePayload(data);
+    // 战斗打回来 / 读档回来都算「已经看过指引」，别把教学面板再弹一遍。
+    if (this.retried || this.restore) this.tutorialDismissed = true;
 
     // 只有「从头进本节」才清空探索记忆；战斗回来（retried）与读档都要保留
     // （用户 2026-11-29：探索过的阴影消失状态要扛过一场战斗）。
@@ -667,7 +668,7 @@ export class Ch01KitchenScene extends UIScene {
     this.ended = false;
     this.cardVisible = false;
     this.cardDone = false;
-    this.tutorialDismissed = false;
+    // 新手指引只在「第一次进本节」出现：战斗回来/读档回来不重播（由 init 决定）。
     this.gateTriggered = false;
     this.gateOpen = false;
     this.hideDeadline = 0;
@@ -685,6 +686,13 @@ export class Ch01KitchenScene extends UIScene {
     this.running = false;
     this.visionClock = 0;
     this.coneClock = 0;
+    // 场景实例复用：不重置会在重进时先按上一局的方向画一帧视锥，
+    // 被偷袭判定也会拿旧朝向（2026-12-02 清理时补上）。
+    this.headingRad = -Math.PI / 2;
+    this.lastCarve = { x: Number.NaN, y: Number.NaN, heading: Number.NaN };
+    this.mapOpen = false;
+    this.mapOverlay = null;
+    this.input.off('pointerdown', this.onMapPointerDown, this);
     this.stepDistance = 0;
     this.stepFlip = false;
     this.visible = new Set<string>();
@@ -966,7 +974,7 @@ export class Ch01KitchenScene extends UIScene {
     if (keyboard) {
       this.keys = keyboard.addKeys('W,A,S,D,UP,DOWN,LEFT,RIGHT') as unknown as MovementKeys;
       keyboard.on('keydown-E', this.onInteractKey, this);
-      keyboard.on('keydown-J', this.onBackstabKey, this);
+      keyboard.on(`keydown-${BACKSTAB_KEY}`, this.onBackstabKey, this);
       keyboard.on('keydown-SHIFT', this.onSneakKey, this);
       keyboard.on('keydown-SPACE', this.onAdvanceKey, this);
       keyboard.on('keydown-ENTER', this.onAdvanceKey, this);
@@ -1290,7 +1298,13 @@ export class Ch01KitchenScene extends UIScene {
     this.warp = playDreamWarp(this, {
       reduced: this.reduced,
       onComplete: () => {
-        void enterModule(this, 'battleKitchen', payload as unknown);
+        void enterModule(this, 'battleKitchen', payload as unknown).catch((error: unknown) => {
+          console.warn('[ch01-kitchen] 进入战斗失败', error);
+          this.warping = false;
+          this.encountering = false;
+          this.page?.setVisible(true);
+          this.restoreControl();
+        });
       },
     });
   }
@@ -1591,7 +1605,6 @@ export class Ch01KitchenScene extends UIScene {
       ambientRange: 2.5 * this.room.tileSize,
       rays: 96,
     });
-    this.visionPolygon = polygon;
     const tiles = tilesInPolygon(this.room, player.position, polygon.points);
     this.visible = tiles;
     for (const key of tiles) this.explored.add(key);
@@ -1663,15 +1676,9 @@ export class Ch01KitchenScene extends UIScene {
   }
 
   /**
-   * 把当前视野的扇形从暗幕上擦掉（= 记为已探索）。
-   *
-   * 擦除用 `destination-out` 合成，是累积的：走过的地方永远是亮的，
-   * 边界就是历代扇形的并集——弧线，不是 96px 的台阶。
-   */
-  /**
-   * 更新视野：把扇形记进「已探索」遮罩，然后重画暗幕。
-   *
-   * 三层暗幕：没探索 = 全黑，探索过但当前看不见 = `EXPLORED_DIM` 压暗，当前视野 = 全亮。
+   * 更新视野：把扇形记进「已探索」遮罩（`destination-out` 累积擦除，边界是历代扇形的并集，
+   * 不是 96px 的台阶），然后重画三层暗幕：没探索 = 全黑，探索过但当前看不见 = `EXPLORED_DIM` 压暗，
+   * 当前视野 = 全亮。
    */
   private carveVision(polygonIn?: VisionPolygon): void {
     const player = this.player;
@@ -2183,7 +2190,7 @@ export class Ch01KitchenScene extends UIScene {
    * 回来的落点是检查点（门口开了就回门前），警觉清零、怪全部复位、给 2.5s 宽限。
    */
   private expel(): void {
-    if (this.ended || this.phase === 'expelled' || this.phase !== 'explore') return;
+    if (this.ended || this.phase !== 'explore') return;
     // 已经在进战斗（红闪 220ms 延迟 + 扭曲 550ms）时不能再插一脚「被驱逐」：
     // 两者都会切场景，撞在一起会留下一个半死的场景（2026-11-29 实测）。
     if (this.encountering || this.warping || this.strikePlaying) return;
@@ -2368,12 +2375,12 @@ export class Ch01KitchenScene extends UIScene {
 
     if (this.haystackReady && this.pairKen) {
       this.backstabText
-        ?.setText(`[${BACKSTAB_KEY}] 偷袭`)
+        ?.setText(interactHint('偷袭', BACKSTAB_KEY))
         .setPosition(this.pairKen.position.x + 69, this.pairKen.position.y - 144)
         .setVisible(true);
     } else if (this.backstabTarget) {
       this.backstabText
-        ?.setText(`[${BACKSTAB_KEY}] 偷袭`)
+        ?.setText(interactHint('偷袭', BACKSTAB_KEY))
         .setPosition(this.backstabTarget.position.x + 69, this.backstabTarget.position.y - 144)
         .setVisible(true);
     } else {
@@ -2547,6 +2554,9 @@ export class Ch01KitchenScene extends UIScene {
   private interact(): void {
     if (this.menuModal?.open === true || this.mapOpen) return;
     if (this.ended || this.dialogue || this.cardVisible) return;
+    // 演出/转场期间世界是冻结的：`restoreControl()` 已经把这些状态算作「压着」，
+    // 交互入口也要用同一套闸门，否则串帧/扭曲里还能进藏、开对话。
+    if (this.warping || this.strikePlaying || this.encountering) return;
     // 被驱逐出梦域：唯一能做的事就是跟小白说话，然后重新进去。
     if (this.phase === 'expelled') {
       this.startExpelDialogue();
@@ -3367,7 +3377,7 @@ export class Ch01KitchenScene extends UIScene {
     this.input.off('pointerdown', this.onScenePointerDown, this);
     const keyboard = this.input.keyboard;
     keyboard?.off('keydown-E', this.onInteractKey, this);
-    keyboard?.off('keydown-J', this.onBackstabKey, this);
+    keyboard?.off(`keydown-${BACKSTAB_KEY}`, this.onBackstabKey, this);
     keyboard?.off('keydown-SHIFT', this.onSneakKey, this);
     keyboard?.off('keydown-SPACE', this.onAdvanceKey, this);
     keyboard?.off('keydown-ENTER', this.onAdvanceKey, this);

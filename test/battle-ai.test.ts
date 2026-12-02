@@ -149,6 +149,18 @@ describe('enemy AI intent（v3 追击 / 无转向行动）', () => {
     expect(intents['cook-phantom-b']!.kind).toBe('move');
   });
 
+  it('waits instead of firing a skill that is still on cooldown', () => {
+    const cooling = {
+      ...base,
+      enemies: base.enemies.map((unit) => ({
+        ...unit,
+        cooldowns: { 'miner.sweep': 2, 'miner.thrust': 2, 'miner.quake': 2 },
+      })),
+    };
+    // 目标就在旁边、但三招都在冷却：本动等待，绝不绕过 cooldowns 出手。
+    expect(planEnemyIntent(cooling, CH01_FIRST_BATTLE, minerId)).toBeNull();
+  });
+
   it('is deterministic for the same state', () => {
     const first = planEnemyIntents(createBattle(CH01_KITCHEN_BATTLE), CH01_KITCHEN_BATTLE);
     const second = planEnemyIntents(createBattle(CH01_KITCHEN_BATTLE), CH01_KITCHEN_BATTLE);

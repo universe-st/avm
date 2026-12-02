@@ -44,6 +44,7 @@ import {
   startNextTurn,
 } from '../battle/core/battle';
 import { previewOrder } from '../battle/core/gauge';
+import { willLabel } from '../battle/core/will';
 import {
   railMotionAlpha,
   railTransition,
@@ -1338,10 +1339,6 @@ export class BattleCh01Scene extends UIScene {
     return this.setup.id === CH01_FIRST_BATTLE_ID;
   }
 
-  private showFirstBattleTalkLine(line: FirstBattleTalkLine, next: () => void): void {
-    this.startBattleTalk(line, next);
-  }
-
   /**
    * 战斗里的一段插入对话：直接复用剧情的 `DialoguePlayer`（分页/打字机/补全），
    * 面板由 `buildDialoguePanel` 画在底部，立绘走 `DialoguePortrait`。
@@ -1442,7 +1439,7 @@ export class BattleCh01Scene extends UIScene {
       }
       const beat = beats[index]!;
       if (beat.kind === 'line') {
-        this.showFirstBattleTalkLine(beat.line, () => run(index + 1));
+        this.startBattleTalk(beat.line, () => run(index + 1));
         return;
       }
       if (beat.kind === 'enemy-attack') {
@@ -2787,12 +2784,8 @@ export class BattleCh01Scene extends UIScene {
     this.playerLabel.value = `${player.name} Lv.${player.level}  HP ${player.hp}/${player.maxHp} · 闪避 ${player.dodge}${
       player.guarding ? ' · 防御中' : ''
     }`;
-    if (player.willMax > 0) {
-      const filled = Math.max(0, Math.min(player.willMax, player.will));
-      this.willText.value = `意志 ${'●'.repeat(filled)}${'○'.repeat(player.willMax - filled)}`;
-    } else {
-      this.willText.value = '';
-    }
+    const will = willLabel(player);
+    this.willText.value = will.length > 0 ? `意志 ${will}` : '';
     this.hintText.value = this.computeHint();
     this.logText.value = this.state.log
       .slice(-2)
@@ -3583,6 +3576,8 @@ export class BattleCh01Scene extends UIScene {
     this.introModal = null;
     this.skillModal?.close('scene');
     this.skillModal = null;
+    this.itemModal?.close('scene');
+    this.itemModal = null;
     this.codexModal?.close('scene');
     this.codexModal = null;
     this.talkPlayer = null;

@@ -1,4 +1,5 @@
 import { normalizeRunState, RUN_VERSION, starterRun, type RunStateV1 } from '../rpg/run-state';
+import { defaultLocalStorage } from './local-storage';
 
 /**
  * 当前周目的角色进度（等级 / 经验 / HP / 背包 / 活跃 buff）。
@@ -18,15 +19,6 @@ export interface RunStorage {
   removeItem(key: string): void;
 }
 
-function defaultStorage(): RunStorage | null {
-  if (typeof window === 'undefined') return null;
-  try {
-    return window.localStorage;
-  } catch {
-    return null;
-  }
-}
-
 export function serializeRunState(run: RunStateV1): string {
   return JSON.stringify({
     version: RUN_VERSION,
@@ -38,7 +30,7 @@ export function serializeRunState(run: RunStateV1): string {
 }
 
 export function loadRunState(storage?: RunStorage | null): RunStateV1 {
-  const store = storage === undefined ? defaultStorage() : storage;
+  const store = storage === undefined ? defaultLocalStorage() : storage;
   if (!store) return starterRun();
   try {
     const raw = store.getItem(RUN_STORAGE_KEY);
@@ -58,7 +50,7 @@ export interface SaveRunOptions {
 /** 返回是否真的写入了（预览/不可用存储返回 false）。 */
 export function saveRunState(run: RunStateV1, options: SaveRunOptions = {}): boolean {
   if (options.preview === true) return false;
-  const store = options.storage === undefined ? defaultStorage() : options.storage;
+  const store = options.storage === undefined ? defaultLocalStorage() : options.storage;
   if (!store) return false;
   try {
     store.setItem(RUN_STORAGE_KEY, serializeRunState(run));

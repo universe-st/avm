@@ -9,8 +9,6 @@ export type StageStatus = 'ready' | 'planned';
 /** 舞台被谁启动。写进上下文，方便场景区分正常流程与验收后门。 */
 export type StageOrigin = 'url' | 'console' | 'hud' | 'code';
 
-export const STAGE_KINDS: readonly StageKind[] = ['scene', 'cg', 'battle'];
-
 export const STAGE_KIND_LABEL: Readonly<Record<StageKind, string>> = {
   scene: '场景',
   cg: 'CG',

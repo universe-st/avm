@@ -7,7 +7,6 @@ import type {
 } from '../types';
 import { resolveSkill } from '../data/skills';
 import {
-  adjacentSlots,
   facingFromPoints,
   formatSlots,
   hitPointsFor,
@@ -63,14 +62,15 @@ export function planEnemyIntent(
   const single = skills.find((skill) => skill.hit === 'single-front' && ready(skill));
   const arc = skills.find((skill) => skill.hit === 'front-arc' && ready(skill));
   const aoe = skills.find((skill) => skill.hit === 'all-slots' && ready(skill));
-  const anyReady = skills.find(ready) ?? skills[0];
+  const anyReady = skills.find(ready);
 
   const adjacent = isAdjacentSlot(enemy.slot, target.slot);
 
   if (adjacent) {
     const chosen = single ?? arc ?? aoe ?? anyReady;
     if (chosen) return skillIntent(chosen, enemy, target, target.slot);
-    return moveIntentToFreeNeighbour(state, enemy, target);
+    // 所有招式都在冷却：宁可等一拍，也不能放冷却中的招式（冷却会被 execute 绕过）。
+    return null;
   }
 
   // 不相邻：AOE 是唯一能打到远处的招式。
@@ -171,17 +171,6 @@ function moveIntent(enemy: BattleUnit, target: BattleUnit, to: BattleUnit['slot'
     targetId: target.id,
     text: `移动 · ${slotLabel(to)}（面朝${facingLabel(facing)}）`,
   };
-}
-
-function moveIntentToFreeNeighbour(
-  state: BattleState,
-  enemy: BattleUnit,
-  target: BattleUnit,
-): EnemyIntent | null {
-  const blocked = occupiedPoints(state);
-  const candidates = adjacentSlots(enemy.slot).filter((slot) => !blocked.has(slot));
-  const to = candidates[0];
-  return to ? moveIntent(enemy, target, to) : null;
 }
 
 /** 给 HUD 的一行摘要。 */

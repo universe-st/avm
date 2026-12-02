@@ -295,7 +295,3 @@ export const CH01_BATTLE_BANNER = {
     '小白：准备脱离梦域。',
   ],
 } as const;
-
-export function nodeLines(nodeId: Ch01NodeId): readonly DialogueLine[] {
-  return CH01_NODES[nodeId].lines;
-}

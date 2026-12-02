@@ -10,7 +10,7 @@ import { PortraitLayer } from './portrait-layer';
 /** 一句台词里能影响立绘的字段（场景只把 `DialogueLine` 的子集交给它）。 */
 export type PortraitLine = Pick<
   DialogueLine,
-  'speaker' | 'role' | 'cg' | 'blackout' | 'dark'
+  'speaker' | 'role' | 'cg' | 'blackout' | 'dark' | 'portraitEmotion' | 'getUp'
 >;
 
 /**

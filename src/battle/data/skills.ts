@@ -147,7 +147,6 @@ export function resolveSkill(id: string): SkillDef {
   );
 }
 
-export const PLAYER_SKILL_JIE = 'player.jielitusi';
 export const PLAYER_SKILL_BASIC = 'player.basic';
 /**
  * 矿工的全站位招式（核心脉冲）。

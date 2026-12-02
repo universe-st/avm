@@ -56,7 +56,7 @@ export type SkillHit = 'single-front' | 'front-arc' | 'all-slots';
 export interface SkillDef {
   readonly id: string;
   readonly name: string;
-  /** 伤害倍率：`round(atk × power × 背袭 × 防御)`。 */
+  /** 伤害倍率：`max(1, round(atk × power × 背袭 − 防御 × 穿防))`，防御动作再 ×0.5。 */
   readonly power: number;
   /** 是否吃背袭加成（解离突刺 true；怪物 AOE 通常 false）。 */
   readonly positional: boolean;

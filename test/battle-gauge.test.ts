@@ -87,6 +87,22 @@ describe('battle gauge / turn order', () => {
     expect(enemyCount).toBeGreaterThan(playerCount);
   });
 
+  it('previewOrder puts the surprise side first before the gauge order', () => {
+    const ambushed: BattleSetup = { ...CH01_KITCHEN_BATTLE, initiative: 'enemy' };
+    const state = createBattle(ambushed);
+    const order = previewOrder(state, 4);
+    expect(order.slice(0, 2)).toEqual(['cook-phantom-a', 'cook-phantom-b']);
+
+    const backstab: BattleSetup = { ...CH01_KITCHEN_BATTLE, initiative: 'party' };
+    const partyFirst = previewOrder(createBattle(backstab), 3);
+    expect(partyFirst[0]).toBe(backstab.party[0]!.id);
+
+    // 先手单位已经开始行动时，行动表先显示它，再补这一方还没动的单位。
+    const started = startNextTurn(createBattle(ambushed), ambushed).state;
+    expect(started.activeId).toBe('cook-phantom-a');
+    expect(previewOrder(started, 3).slice(0, 2)).toEqual(['cook-phantom-a', 'cook-phantom-b']);
+  });
+
   it('previewOrder does not mutate the state', () => {
     const state = createBattle(CH01_FIRST_BATTLE);
     const before = `${state.party[0]!.gauge}/${state.enemies[0]!.gauge}`;

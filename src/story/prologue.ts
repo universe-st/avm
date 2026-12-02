@@ -13,6 +13,7 @@
  */
 
 /** 开幕剧情使用的配图 key，必须与 `cutscene.prologue` bundle 一致。 */
+import { charsOf, maskDialogueText } from './dialogue';
 export type PrologueImageKey =
   | 'img.prologue.sky'
   | 'img.prologue.dream'
@@ -104,10 +105,9 @@ export function cueText(cue: PrologueCue): string {
   return cue.lines.join('\n');
 }
 
-/** 按码点拆分，中文/标点/换行都不会被拆坏。 */
-export function charsOf(text: string): readonly string[] {
-  return Array.from(text);
-}
+// 打字机/按码点拆分与地图对话是同一套实现（`story/dialogue.ts`），
+// 这里不再各留一份，避免两边对「换行要不要占位」出现分叉。
+export { charsOf } from './dialogue';
 
 /**
  * 打字机显示文本：已显示部分保留原文，未显示部分用全角空格占位。
@@ -116,16 +116,7 @@ export function charsOf(text: string): readonly string[] {
  * 避免「每打一个字整段文字就跳一下」。
  */
 export function maskText(full: string, revealed: number): string {
-  const chars = charsOf(full);
-  const count = Number.isFinite(revealed)
-    ? Math.min(chars.length, Math.max(0, Math.floor(revealed)))
-    : 0;
-  return chars
-    .map((char, index) => {
-      if (index < count) return char;
-      return char === '\n' ? '\n' : '\u3000';
-    })
-    .join('');
+  return maskDialogueText(full, revealed);
 }
 
 /** 一个 cue 打完需要的毫秒数。 */

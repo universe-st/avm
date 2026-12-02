@@ -2504,7 +2504,3 @@ export function collectAssets(ids: readonly BundleId[]): AssetDef[] {
 
   return out;
 }
-
-export function bundleBytes(id: BundleId): number {
-  return BUNDLES[id].assets.reduce((sum, a) => sum + (a.weight ?? 0), 0);
-}
