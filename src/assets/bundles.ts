@@ -846,7 +846,8 @@ export const BUNDLES: Record<BundleId, BundleDef> = {
   'ch01.portraits': {
     id: 'ch01.portraits',
     // 2026-11-25：加周全 4 张情绪差分（平常/皱眉/震惊/快乐/尴尬共 5 张），约 5.5 MB。
-    budgetKB: 6144,
+    // 2026-12-03：加郑卿「睡着」一张（约 0.67 MB），实测约 6.1 MB → 预算上调到 7 MB。
+    budgetKB: 7168,
     dependsOn: ['core'],
     assets: [
       {
@@ -899,6 +900,15 @@ export const BUNDLES: Record<BundleId, BundleDef> = {
         kind: 'image',
         url: 'assets/img/character/palace/portrait_xiaobai_thinking.png',
         label: '小白 · 半身立绘（思索/运算中）',
+        tags: ['character', 'portrait'],
+      },
+      {
+        // 2026-12-03（邮件 uid=233）：郑卿睡着——寝室校服睡颜，被子盖到胸口。
+        // 只进共享立绘包（寝室要加载它）；不要塞进 `cutscene.ch01palace`（6 MB 金殿包）。
+        key: 'img.char.portrait.zheng_sleeping',
+        kind: 'image',
+        url: 'assets/img/character/ch01/portrait_zheng_sleeping.png',
+        label: '郑卿 · 半身立绘（睡着）',
         tags: ['character', 'portrait'],
       },
       {

@@ -159,6 +159,18 @@ pnpm android:release
     契约见 `docs/CUE-CONTRACT.md` §4.9。醒来 CG 本身已按用户要求**水平镜像**（郑卿的床对齐寝室地图右侧），
     见 `docs/ASSET-CREDITS.md` §11.6。
 
+37. **准备阶段（prep）跟小白开口是「出发前枢纽」，不是直接出发（2026-12-03 邮件 uid=233）**：
+    先播小白开场句 → 三选项菜单（`openStoryChoice`，按钮**不写编号**）→ 选项 1/2 播完**回到同一菜单**，
+    三个选项**始终都在**（这不是 after 段那张「问过就消失」的提问清单，别复用 `inquiryMenuItems()` 的消失语义）；
+    只有选项 3 播完才走白闪 + `finishPrep()`。台词真值 `src/story/ch01-prep.ts`，状态机 `src/story/prep-hub.ts`；
+    选项 1 的零食台词（「还好留了点零食……」/「我记得宿舍里有些零食……」）按背包三样（`itemCount()` 的
+    `spicy` / `bun` / `flour`）二选一，判定是纯函数，场景里不许写 if；选项状态**不进存档**
+    （读档回来从三选项重来，对话中不得写进度）。黄色系统行是表现型行 cue `systemNote`
+    （在 `DIALOGUE_CUE_KINDS` 里表态）：`speakerLabel()` 收掉「系统」二字、`TONE_TEXT_COLOR.system`/
+    `SYSTEM_NOTICE_COLOR` 给主题金色系黄（`colors.focusRing` #f0d79a），**不要在场景里手写颜色**。
+    `prep` 仍然不是合法预览 phase（别为验收扩 `CH01_PREVIEW_PHASES`），验收从 `phase=naming` 一路点进 prep。
+    护栏 `test/ch01-prep-hub.test.ts`。
+
 ## 3. 代码风格
 
 - TypeScript strict；`verbatimModuleSyntax`；类型导入用 `import type`。
@@ -179,6 +191,14 @@ pnpm android:release
   演完回到自由活动（`phase=prep`，目标「准备好后，跟小白对话」）、走到小白身边按交互 → 白闪 → 结束卡；
   再验「跳过」（第一句就点跳过 → 仍到 prep、光雾不残留）与 `prefers-reduced-motion`（静态光雾、能走到 prep）。
   prep 里床/桌必须显示常驻金色「◆ 翻找」标记；靠近后由交互提示/金圈接管，领取后对应标记消失。手机端不显示 `[E]` 之类键位，只显示动作名（`src/ui/interaction-hint.ts`）。
+  准备阶段站在郑卿床边也有可重复短句（提示「看看郑卿」，`CH01_PREP_ZHENG_LINES`）：优先级固定为「翻找 > 小白 > 郑卿」，
+  它不是流程节点、不推进目标，看完必须把控制权还回来；探索阶段的「叫醒郑卿」节点不受影响。护栏 `test/ch01-prep-zheng.test.ts`。
+  准备阶段跟小白开口（2026-12-03 邮件 uid=233）是「出场句 → 三选项 → 分支回菜单 → 选出发才白闪」：
+  验三选项按钮无编号、选项 1/2 播完回到**同一**三选项菜单（问过不消失）、选项 3 才白闪 + 结束卡；
+  选项 1 的零食台词按背包二选一（预览流程 = 三样都有；正式流程空背包 = 「去找找吧」）；
+  黄色系统行不显示「名字」、正文金色黄；选项 2 的郑卿梦话挂「睡着的郑卿」立绘（`portraitEmotion: 'sleeping'`）。
+  取证 `.evidence/scripts/verify-prep-hub-2026-12-03.mjs`（390×844 + 1200×648，截图在 `.evidence/email/233/`），
+  护栏 `test/ch01-prep-hub.test.ts`。
   取证：`.evidence/scripts/verify-naming-2026-11-26.mjs`（逐拍截图 + 交互 + 结束卡）、
   `.evidence/scripts/verify-naming-flow-2026-11-26.mjs`（正式 after 流程 / 跳过 / reduced 三段）。
 - 改准备阶段（`prep`）构图 / 读档落点：`pnpm smoke:prep-layout`（自起 vite + 真 Chromium，缺依赖会明确报错）。

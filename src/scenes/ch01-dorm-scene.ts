@@ -60,6 +60,8 @@ import {
   CH01_PREP_LOOT_EMPTY,
   CH01_PREP_LOOT_LINES,
   CH01_PREP_PROMPT,
+  CH01_PREP_ZHENG_LINES,
+  CH01_PREP_ZHENG_PROMPT,
   type Ch01InteractableId,
 } from '../story/ch01-dorm';
 import {
@@ -69,6 +71,18 @@ import {
   type Ch01AfterQuestionId,
 } from '../story/ch01-after';
 import { firstDarkLineIndex, type DarkBeat } from '../story/ch01-dark-scene';
+import {
+  CH01_PREP_OPENING,
+  prepSnackCounts,
+  type Ch01PrepChoiceId,
+} from '../story/ch01-prep';
+import {
+  initialPrepHubState,
+  pickPrepChoice,
+  prepHubAfterBranch,
+  prepHubMenuItems,
+  type PrepHubState,
+} from '../story/prep-hub';
 import {
   initialWakeCgHold,
   reduceWakeCgHold,
@@ -131,8 +145,8 @@ import {
   DIALOGUE_PAGE_CHARS,
   DIALOGUE_TYPE_MS,
   reduceStateCues,
-  speakerLabel,
-  speakerTone,
+  speakerLabelForLine,
+  speakerToneForLine,
   stateCuesOfLine,
   type DialogueLine,
   type DialogueStateCues,
@@ -299,6 +313,23 @@ export class Ch01DormScene extends UIScene {
   private afterStage: 'intro' | 'branch' | 'closing' = 'intro';
   /** 提问菜单的纯状态（问过哪些）；唯一判定在 `src/story/inquiry.ts`。 */
   private afterInquiry: InquiryState<Ch01AfterQuestionId> = initialInquiryState();
+  /**
+   * 准备阶段「出发前枢纽」的纯状态（菜单 / 分支 / 出发）。
+   *
+   * 与战后提问菜单**刻意不同**：三个选项始终都在、问过不消失（`src/story/prep-hub.ts`）。
+   * 选项状态不进存档：读档回来再谈一次，菜单从三选项重来。
+   */
+  private prepHub: PrepHubState = initialPrepHubState();
+  /**
+   * 当前正在播的 prep 枢纽段落：
+   * - `opening`：小白开场句，说完出三选项菜单；
+   * - `branch`：选项 1/2 的分支，说完**回同一个菜单**；
+   * - `ready`：选项 3 的出发句，说完走白闪 + `finishPrep()`。
+   *
+   * `null` = 不在枢纽剧本里（例如 prep 里「看看郑卿」的短句、战利品对话），
+   * `finishDialogue()` 不能把它们误当成枢纽收尾。
+   */
+  private prepScript: 'opening' | 'branch' | 'ready' | null = null;
   /** 提问菜单的模态句柄；非空 = 菜单开着。 */
   private choiceModal: ModalHandle | null = null;
   /**
@@ -349,6 +380,13 @@ export class Ch01DormScene extends UIScene {
   private speakerNameLabel: Label | null = null;
   /** 准备阶段（命名完的自由活动）：玩家此刻是否站在小白身边。 */
   private nearXiaobai = false;
+  /**
+   * 准备阶段：玩家是否站在郑卿床边。
+   *
+   * 优先级固定为「床/桌翻找 > 小白 > 郑卿」：前两者是 prep 的既有交互，
+   * 床边的短句只是可重复看的补充，不能把它们挤掉（见 `updateNearPrep`）。
+   */
+  private nearPrepZheng = false;
   private pendingPrepLoot: 'bed' | 'desk' | null = null;
   private bgmStarted = false;
   private card: TitleCard | null = null;
@@ -539,6 +577,16 @@ export class Ch01DormScene extends UIScene {
       this.player?.sync();
       return;
     }
+    /**
+     * 选项菜单（战后提问 / 准备阶段的出发前枢纽）同样是模态：开着时世界不动。
+     *
+     * prep 是自由活动阶段，菜单又出现在小白身边——不挡住的话，玩家可以在模态后面
+     * 走动、甚至按交互在模态背后开一段战利品对话。
+     */
+    if (this.choiceModal?.open === true) {
+      this.player?.sync();
+      return;
+    }
     // 表演期间不要 sync：起身/坐下是直接改 sprite 的 y/scale，sync 会把它们重置。
     if (this.performing) return;
     if (this.cardVisible) {
@@ -633,6 +681,9 @@ export class Ch01DormScene extends UIScene {
     // 战后多段剧本 / 提问菜单：每轮重开都要回到第一段，菜单与黑屏不能带进新一轮。
     this.afterStage = 'intro';
     this.afterInquiry = initialInquiryState();
+    // 准备阶段枢纽：每轮重开都回到「开场句 → 三选项」，选项状态不跨局（也不进存档）。
+    this.prepHub = initialPrepHubState();
+    this.prepScript = null;
     this.choiceModal?.close('scene');
     this.choiceModal = null;
     this.choiceActive.value = false;
@@ -672,6 +723,7 @@ export class Ch01DormScene extends UIScene {
     this.nameFx?.destroy();
     this.nameFx = null;
     this.nearXiaobai = false;
+    this.nearPrepZheng = false;
     // 趴地贴图与喘气 tween 也不能带进下一轮（此时 player 已置空，只清理对象本身）。
     this.proneTween?.remove();
     this.proneTween = null;
@@ -1028,7 +1080,9 @@ export class Ch01DormScene extends UIScene {
       !this.dialogue &&
       !this.cardVisible &&
       !this.ended &&
-      !this.performing;
+      !this.performing &&
+      // 出发前枢纽的选项菜单是模态：底下的「◆ 翻找」标记先收掉，别从面板背后探出来。
+      this.choiceModal?.open !== true;
     for (const marker of this.prepMarkers) {
       const visible = active && !this.prepLootDone[marker.id] && this.near?.id !== marker.id;
       marker.text.setVisible(visible);
@@ -1078,24 +1132,37 @@ export class Ch01DormScene extends UIScene {
   }
 
   /**
-   * 准备阶段：自己的床 / 桌子（一次性战利品）与小白都能交互。
-   * 走到床/桌判定圈内优先显示「翻找」，离开后再显示「跟小白对话」。
+   * 准备阶段：自己的床 / 桌子（一次性战利品）、小白、郑卿床边都能交互。
+   * 走到床/桌判定圈内优先显示「翻找」，其次是「跟小白对话」，最后才是郑卿床边的短句。
    */
   private updateNearPrep(): void {
-    const active = !this.dialogue && !this.cardVisible && !this.ended && !this.performing;
+    const active =
+      !this.dialogue &&
+      !this.cardVisible &&
+      !this.ended &&
+      !this.performing &&
+      // 选项菜单（出发前枢纽）开着时，交互提示/金圈也从面板背后收掉。
+      this.choiceModal?.open !== true;
     const player = this.player;
     const loot = active && player ? this.findPrepLoot(player.position) : null;
     const nearXiaobai = active && !loot && this.isNearXiaobai();
+    const nearZheng =
+      active && !loot && !nearXiaobai && player !== null
+        ? this.findPrepZheng(player.position) !== null
+        : false;
     this.near = loot;
     this.nearXiaobai = nearXiaobai;
-    this.interactAvailable.value = loot !== null || nearXiaobai;
+    this.nearPrepZheng = nearZheng;
+    this.interactAvailable.value = loot !== null || nearXiaobai || nearZheng;
     const prompt = loot
       ? loot.id === 'bed'
         ? '翻找自己的床'
         : '翻找桌子'
       : nearXiaobai
         ? CH01_PREP_PROMPT
-        : '交互';
+        : nearZheng
+          ? CH01_PREP_ZHENG_PROMPT
+          : '交互';
     this.interactLabel.value = prompt;
 
     if (!this.promptText) return;
@@ -1112,6 +1179,17 @@ export class Ch01DormScene extends UIScene {
         .setPosition(this.xiaobai.x + 40, this.xiaobai.y - 54)
         .setVisible(!this.tutorialVisible.value);
       this.highlightRing?.setVisible(false);
+    } else if (nearZheng) {
+      // 与床/桌同一套提示位置：判定点在枕头左侧的床沿，提示落在床头上方、金圈套住床沿。
+      const zheng = this.prepZhengInteractable();
+      const at = zheng ? interactableCenter(this.room, zheng) : null;
+      if (at) {
+        this.promptText
+          .setText(interactHint(prompt))
+          .setPosition(at.x + 46, at.y - 92)
+          .setVisible(!this.tutorialVisible.value);
+        this.highlightRing?.setPosition(at.x, at.y + 18).setVisible(!this.tutorialVisible.value);
+      }
     } else {
       this.promptText.setVisible(false);
       this.highlightRing?.setVisible(false);
@@ -1131,6 +1209,24 @@ export class Ch01DormScene extends UIScene {
       }
     }
     return best;
+  }
+
+  /** prep 里郑卿的交互物（房间数据里的 `zheng`，判定点在枕头左侧床沿）。 */
+  private prepZhengInteractable(): InteractableDef | null {
+    return this.room.interactables.find((item) => item.id === 'zheng') ?? null;
+  }
+
+  /**
+   * 准备阶段站在郑卿床边（沉睡中的老郑）。
+   *
+   * 与 `findPrepLoot` 分开：郑卿不是一次性战利品，也不能走探索阶段的「叫醒郑卿」节点，
+   * 这里只负责判断距离。
+   */
+  private findPrepZheng(feet: { readonly x: number; readonly y: number }): InteractableDef | null {
+    const item = this.prepZhengInteractable();
+    if (!item) return null;
+    const at = interactableCenter(this.room, item);
+    return Math.hypot(feet.x - at.x, feet.y - at.y) <= (item.radius ?? 100) ? item : null;
   }
 
   private isNearXiaobai(): boolean {
@@ -1206,6 +1302,9 @@ export class Ch01DormScene extends UIScene {
 
   private interact(): void {
     if (this.menuModal?.open === true) return;
+    // 选项菜单是模态：菜单开着时底下的场景不能接着被 E/交互按钮推动（prep 是自由活动，
+    // 之前只有 after 段用菜单，那里 phase 不是自由活动所以看不出来；这里必须挡住）。
+    if (this.choiceModal?.open === true) return;
     if (this.transitioning || this.ended || this.cutscene || this.performing) return;
     if (this.cardVisible) {
       this.hideChapterCard();
@@ -1224,11 +1323,22 @@ export class Ch01DormScene extends UIScene {
         if (id === 'bed' || id === 'desk') this.startPrepLoot(id);
         return;
       }
-      if (!this.nearXiaobai) return;
+      if (!this.nearXiaobai) {
+        // 准备阶段走到郑卿床边：短句可重复看，看完把控制权还回来（不进流程节点、不推进目标）。
+        if (this.nearPrepZheng) {
+          this.nearPrepZheng = false;
+          this.interactAvailable.value = false;
+          this.promptText?.setVisible(false);
+          this.startPrepZheng();
+        }
+        return;
+      }
+      // 跟小白开口不再直接出发：先播开场句，再出「问准备 / 问郑卿 / 准备好了」三选项菜单。
+      // 只有选「准备好了。」并播完出发句，才走白闪 + `finishPrep()`。
       this.nearXiaobai = false;
       this.interactAvailable.value = false;
       this.promptText?.setVisible(false);
-      this.finishPrep();
+      this.startPrepHub();
       return;
     }
     if (this.flow.state.phase !== 'explore' || !this.near) return;
@@ -1463,6 +1573,13 @@ export class Ch01DormScene extends UIScene {
     // 小白布局在 `handleEvents` 的 objective 分支里统一做（`layoutPrep`），
     // 这样「命名完进入准备」与「读档回到准备」走同一条路。
     this.handleEvents(this.flow.beginPrep());
+    /**
+     * 收掉战后剧本的游标：`afterStage === 'closing'` 是「命名段 / 战后收尾」的标记，
+     * 只在 `phase === 'after'` 时有意义。prep 里还有别的对话（床边短句、战利品、
+     * 出发前枢纽），留着它会把这些对话的收尾也当成「命名段结束」再 `enterPrep()` 一次
+     * （2026-12-03 实测：床边短句播完会多走一遍 clearDialoguePanel/syncControls）。
+     */
+    this.afterStage = 'intro';
     this.clearDialoguePanel();
     this.tutorialVisible.value = false;
     this.syncControls();
@@ -1552,7 +1669,97 @@ export class Ch01DormScene extends UIScene {
     });
   }
 
-  /** 跟小白开口：一记白闪推进到结束卡（第二节入口）。 */
+  /**
+   * 准备阶段床边短句：可重复看，不进流程节点。
+   *
+   * 不碰 `flow`（不推进目标、不进「叫醒郑卿」节点），也不起循环音——
+   * 鼾声是台词里的表现型 `sfx` 一声，prep 本来就没有第二条呼噜循环。
+   * 对话收尾走 `finishDialogue()` 的通用路径：`syncControls()` 把控制权还回来，
+   * `updateNear()` 重新判定，站原地再按一次可以再看。
+   */
+  private startPrepZheng(): void {
+    this.highlightRing?.setVisible(false);
+    this.startDialogue([...CH01_PREP_ZHENG_LINES]);
+  }
+
+  // ------------------------------------------------- 准备阶段「出发前枢纽」
+
+  /**
+   * 跟小白开口：先播开场句，再出三选项的「出发前」菜单。
+   *
+   * 2026-12-03 邮件 uid=233：原来这里直接 `finishPrep()`（白闪 → 结束卡），
+   * 现在改成「开场句 → 三选项 → 分支回菜单 → 选‘准备好了。’才出发」。
+   * 台词真值在 `src/story/ch01-prep.ts`，菜单状态机在 `src/story/prep-hub.ts`。
+   */
+  private startPrepHub(): void {
+    this.prepHub = initialPrepHubState();
+    this.prepScript = 'opening';
+    this.highlightRing?.setVisible(false);
+    this.startDialogue([...CH01_PREP_OPENING]);
+  }
+
+  /**
+   * 三选项菜单（复用 `openStoryChoice`：不可关闭、按钮不编号、0.22 遮罩）。
+   *
+   * 菜单内容永远是三项：**问过也不消失**——这是出发前的枢纽，不是 after 段那张
+   * 「问过就消失」的提问清单（见 `src/story/prep-hub.ts` 的注释）。
+   */
+  private openPrepHubMenu(): void {
+    if (this.choiceModal?.open === true) return;
+    this.choiceActive.value = true;
+    this.choiceModal = openStoryChoice(this.mvvm, {
+      title: '准备',
+      hint: '问过的选项会留着；想出发时随时可以走。',
+      items: prepHubMenuItems().map((item) => ({ id: item.id, label: item.label })),
+      onPick: (id) => {
+        this.choiceModal = null;
+        this.choiceActive.value = false;
+        this.onPrepPicked(id);
+      },
+    });
+  }
+
+  /**
+   * 选了一个选项：只有「准备好了。」会出发，1/2 播完回同一个菜单。
+   *
+   * `pickPrepChoice()` 在非 `menu` 阶段返回 `null`：连点/重复回调不会推进第二次；
+   * 不认识的 id 重开菜单，绝不把玩家卡死在空场景里。
+   */
+  private onPrepPicked(id: string): void {
+    const counts = prepSnackCounts(this.preview ? previewRun() : loadRunState());
+    const pick = pickPrepChoice(this.prepHub, id as Ch01PrepChoiceId, counts);
+    if (pick === null) {
+      // 分支/出发段里重复回调不是「坏 id」：什么都不做（菜单已经关了，再弹一次会叠在台词上）。
+      // 只有还在 menu 阶段（真·坏 id，比如改稿后的旧按钮）才重开菜单，不把玩家卡死。
+      if (this.prepHub.stage === 'menu') this.openPrepHubMenu();
+      return;
+    }
+    this.prepHub = pick.state;
+    this.prepScript = pick.departs ? 'ready' : 'branch';
+    this.startDialogue([...pick.lines]);
+  }
+
+  /**
+   * 枢纽段落播完（自然过完或「跳过」）的收尾。
+   *
+   * - `opening` / `branch`：回同一个三选项菜单，**不推进流程**（目标仍是「准备好后，跟小白对话」）；
+   * - `ready`：走既有的白闪 + `finishPrep()`（结束卡 / 第二节），不新写一套出发动画。
+   */
+  private finishPrepScript(stage: 'opening' | 'branch' | 'ready'): void {
+    this.prepScript = null;
+    if (stage === 'ready') {
+      this.clearDialoguePanel();
+      this.finishPrep();
+      return;
+    }
+    if (stage === 'branch') this.prepHub = prepHubAfterBranch(this.prepHub);
+    this.clearDialoguePanel();
+    this.openPrepHubMenu();
+    this.syncControls();
+    this.updateNear();
+  }
+
+  /** 床/桌的翻找对话：说完由 `finishDialogue()` → `completePrepLoot()` 幂等发战利品。 */
   private startPrepLoot(id: 'bed' | 'desk'): void {
     const run = this.preview ? previewRun() : loadRunState();
     const flag = id === 'bed' ? 'loot.bed' : 'loot.desk';
@@ -1761,10 +1968,11 @@ export class Ch01DormScene extends UIScene {
     for (const event of events) {
       if (event.type === 'line') {
         // 旁白不显示「旁白」两个字，文字改用天蓝色；说话人变化也要反映在逐字音上。
-        const tone = speakerTone(event.speaker, event.line.role);
+        // 系统提示行（`systemNote`）走 `speakerToneForLine()`：不画名字、正文用系统黄。
+        const tone = speakerToneForLine(event.line);
         this.dialogueRole = event.line.role ?? null;
         this.dialogueTone.value = tone;
-        this.dialogueSpeaker.value = speakerLabel(event.speaker);
+        this.dialogueSpeaker.value = speakerLabelForLine(event.line);
         this.dialoguePageIndex.value = event.pageIndex;
         this.dialoguePageCount.value = event.pageCount;
         // 谁开口谁上脸：旁白保持、没立绘的角色收脸、CG/黑场行不叠立绘。
@@ -1830,9 +2038,9 @@ export class Ch01DormScene extends UIScene {
   private recordHistory(event: DialogueEvent & { type: 'line' }): void {
     if (this.historyLineIndex === event.index) return;
     this.historyLineIndex = event.index;
-    const narration = speakerTone(event.speaker, event.line.role) === 'narration';
+    const narration = speakerToneForLine(event.line) === 'narration';
     this.history.push({
-      speaker: speakerLabel(event.speaker),
+      speaker: speakerLabelForLine(event.line),
       text: event.line.text,
       narration,
       at: this.time.now,
@@ -1937,6 +2145,16 @@ export class Ch01DormScene extends UIScene {
       return;
     }
     /**
+     * 准备阶段的「出发前枢纽」是多段剧本：开场句与选项 1/2 的分支播完**都不能**推进节点，
+     * 要回到同一张三选项菜单；只有选「准备好了。」播完出发句才进结束卡。
+     * 其余 prep 对话（「看看郑卿」短句、战利品）`prepScript === null`，照原路走。
+     */
+    const prepScript = this.prepScript;
+    if (prepScript !== null) {
+      this.finishPrepScript(prepScript);
+      return;
+    }
+    /**
      * 战后「从宫殿逃出之后」是多段剧本：intro / 提问分支播完都**不能**推进节点，
      * 要回到提问菜单（问过的从菜单消失），三个都问完再播收尾段。
      */
@@ -1975,7 +2193,9 @@ export class Ch01DormScene extends UIScene {
       !this.cardVisible &&
       !this.ended &&
       !this.transitioning &&
-      !this.performing;
+      !this.performing &&
+      // 选项菜单是模态：摇杆也一并关掉（`update()` 会早退，这里再收一次更直观）。
+      this.choiceModal?.open !== true;
     this.joystick?.setEnabled(canExplore);
     if (canExplore) {
       this.startExploreAudio();

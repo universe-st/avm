@@ -694,6 +694,33 @@ v2 起改成每人一张、纯绿幕底（方便抠像），替换原来的 2×2
   `.evidence/scripts/verify-prep-save-2026-11-27.mjs`（实机断言 `portrait.currentKey` 在运算句切换、
   定名句回到默认脸）。
 
+## 11.22 郑卿「睡着」差分立绘（2026-12-03，t61）
+
+- 用途：准备阶段走到小白身边选「郑卿现在怎么样了？」时，郑卿那句梦话
+  「……呼噜噜……朕……好香……呼噜噜……」用「睡着的郑卿」半身立绘（`portraitEmotion: 'sleeping'`）。
+  邮件 uid=233「avm-剧情添加」要求：「此处用游戏素材大师生成睡着的立绘」。
+- 来源：游戏素材大师 · Seedream 5.5 原生 Alpha（`imageProvider=ark`、`arkModel=doubao-seedream-5-5-261028`、
+  `keyBackdrop=transparent`），1024×1280、2 张、`watermark:false`、auto 审核（**真实计费，2 张一次**）。
+  job `imx7iomae266bd4`，**采用第 1 张**（`out/img-00.png`）：闭眼、头略歪、嘴微张、嘴角一点满足的笑，
+  白短袖 POLO + 藏蓝翻领、被子盖到胸口；第 2 张带手臂与蓝色校服裤、像坐在床上，弃用。
+- 参考图（`game_material({action:"upload", module:"image", kind:"ref", id, path})` 直传本机文件）：
+  - `public/assets/img/character/palace/portrait_zheng.png`（同一张脸/画风/构图基准）；
+  - `public/assets/img/character/ch01/zheng.png`（寝室校服造型：白短袖、藏蓝翻领、蓝色校服裤、黑短发）。
+- 提示词要点：沿用参考图的身份与「国风 HD-2D 手绘赛璐璐、粗深色描边、平涂 + 水彩纸纹」；
+  **睡着**（双眼自然闭合、头略歪、嘴微张、嘴角满足的浅笑）；素色浅灰蓝被子盖到胸口；
+  明确排除皇冠/龙袍/古装/枕头/床/背景/文字/Zzz；背景完全透明（不要绿幕/纯色底/地面/投影/渐变）；
+  构图从胸口以上入画、头占画面 45–50%、正面略偏 3/4、两侧留空。
+- 后期：`tools/make-palace-portrait.py --margin-x 12` → 720×900（内容 696×872、左右各 12px 透明边）；
+  `tools/despill-portrait.py` 兜底（修正 5,159 个绿偏像素；之后全图绿色主导像素 0）。
+- 产物：`public/assets/img/character/ch01/portrait_zheng_sleeping.png`（720×900 RGBA、透明底、约 668 KB），
+  key `img.char.portrait.zheng_sleeping`，进 **`ch01.portraits`**（寝室要加载它；不要塞进 6 MB 的
+  `cutscene.ch01palace`）。参考原图另存一份到 `.evidence/email/233/portrait_zheng_sleeping.png`（回信附件用，不入库）。
+- 登记：`SPEAKER_PORTRAIT_EMOTIONS.郑卿.sleeping`；`PortraitEmotion` 新增 `sleeping`。
+- 验收：`test/ch01-prep-hub.test.ts`（key/差分/文件规格/只进 `ch01.portraits`）、
+  `test/dialogue-portrait-registry.test.ts`（按行 cue 查 bundle 闭包）、
+  `.evidence/scripts/verify-prep-hub-2026-12-03.mjs`（实机断言 `portrait.currentKey === zheng_sleeping`）。
+- 复核：上架前按火山方舟商用条款复核，商店页注明「AI 生成美术」。
+
 ## 12. 御膳房 P2 B1 地图风格样张（2026-10-31）
 
 - 生成：游戏素材大师 · 图片生成，`doubao-seedream-5-0-flash-260915`，自动审核；仅作 B2 拼合风格基准，未直接进游戏。

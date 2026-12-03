@@ -57,6 +57,7 @@ export const DIALOGUE_CUE_KINDS = {
   sfx: 'expressive',
   blackout: 'expressive',
   dark: 'expressive',
+  systemNote: 'expressive',
 } as const satisfies Readonly<Record<DialogueCueKey, 'stateful' | 'expressive'>>;
 ```
 
@@ -69,6 +70,7 @@ export const DIALOGUE_CUE_KINDS = {
 | `emotion` / `emotionBy` | 表现型 | 行显示时冒表情气泡 | 不补 | 郑卿「笑」的头顶气泡 |
 | `sfx` | 表现型 | 行显示时播一次性音效（`audioDirector.playSfxAt`） | 不补 | 2026-11-20 分支 2「带鼾声配音」的呼噜一声 |
 | `blackout` | 表现型 | `true` 压黑世界层（只留角色与特效）、`false` 恢复 | 不补演；**但收尾必须 `setBlackout(false)`** | 黑屏胁迫段「只有周全和小白存在」 |
+| `systemNote` | 表现型 | 行显示时把这一行按**系统提示**渲染：不画说话人名字、正文用系统黄（`SpeakerTone: 'system'`） | 不补（跳过就不该凭空冒一行黄字） | 2026-12-03 准备阶段「现实中获取的食物，可以带进梦域空间里使用。只要你能回忆起它们的味道。」 |
 | 镜头推拉（不是行字段，属过场表演） | 表现型 | 表演时间线自己驱动 | 不补 | `worldRoot` 缩放（见 `AGENTS.md` §2 第 15 条） |
 
 **怎么自检**：把该 cue 删掉后问「玩家跳过这段，游戏状态会不会卡住/错乱？」会 → 状态型；只是少看一眼 → 表现型。
@@ -86,7 +88,7 @@ export const DIALOGUE_CUE_KINDS = {
 
 | 符号 | 作用 |
 | --- | --- |
-| `DialogueCueKey` | 行 cue key 的联合类型：`cg` / `fx` / `bgm` / `emotion` / `sfx` / `blackout` / `dark` |
+| `DialogueCueKey` | 行 cue key 的联合类型：`cg` / `fx` / `bgm` / `emotion` / `portraitEmotion` / `sfx` / `blackout` / `dark` / `getUp` / `systemNote` |
 | `DIALOGUE_CUE_KINDS` | 分类表；`satisfies` 强制每个 key 都表态，**漏分类编译失败** |
 | `DialogueCueKind` / `StatefulCueKey` / `ExpressiveCueKey` | 从分类表推出来的类型，不手写第二份 |
 | `cueKeysOfKind(kind)` | 按类别取 key 列表，供测试/工具使用 |
@@ -147,7 +149,10 @@ private finishDialogue(): void {
 
 ### 4.4 表现型 cue 留在 `applyLineCue()`
 
-`applyLineCue()` 现在只处理 `cg` / `fx` / `emotion` / `sfx` / `blackout`，**不含 `bgm`、不含 `bgmManager.play()`**。
+`applyLineCue()` 现在只处理 `cg` / `fx` / `emotion` / `sfx` / `blackout` / `dark`，**不含 `bgm`、不含 `bgmManager.play()`**。
+`systemNote` 更轻：它不改世界、也不新建图层，只在 `handleDialogueEvents()` 的 line 分支影响**这一句的渲染**
+（`speakerToneForLine()` → `system`、`speakerLabelForLine()` → 空名字），所以不经过 `applyLineCue()`；
+跳过时自然不会补一行黄字。
 跳过时它根本不会被调用，于是 CG/气泡/镜头/音效/黑屏不会补播——这正是想要的。
 
 **怎么自检**：
@@ -190,8 +195,10 @@ private finishDialogue(): void {
    `currentNode === 'after' && afterStage !== 'closing'` → `openInquiryMenu()` 后 return；
    `closing` 播完**不再直接 `nodeCompleted()` 进结束卡**（2026-11-26 新稿停在
    「准备完成之后，在这里跟我对话」；2026-12-03 加稿后本段最后一句是周全的
-   「老郑，你等着，我马上就来救你。」，仍属 `closing` 段），而是 `flow.beginPrep()` 交回自由活动：
-   玩家走到小白身边按交互 → `flow.finishPrep()` → 结束卡。
+   「老郑，你等着，我马上就来救你。」，仍属 `closing` 段），而是 `flow.beginPrep()` 交回自由活动。
+   2026-12-03（邮件 uid=233）起，玩家走到小白身边按交互也不再直接结束：先播「出发前枢纽」
+   （开场句 → 三选项 → 选项 1/2 播完回同一菜单，见 §4.10），只有选「准备好了。」播完出发句
+   才走白闪 → `flow.finishPrep()` → 结束卡。
 2. **黑屏是无条件收尾**：`blackout` 是表现型（跳过不补演），但 `finishDialogue()` 无论走哪条路
    都会 `setBlackout(false)`，否则结束卡/下一节会压在黑屏上。黑屏块本身夹在
    `LAYERS.fog`(500) 与 `characters`(1000) 之间——这是「只留角色」的实现，不是隐藏整个场景。
@@ -324,6 +331,36 @@ private finishDialogue(): void {
 醒来 CG 本身按同一封邮件**水平镜像**过（原图郑卿睡在画面左侧上铺，寝室地图里他的床在右侧）：
 `public/assets/img/cg/ch01/wake.webp`（1080×1920，WebP q88）与 `assets-src/cg/ch01/wake-source.jpg`
 （无损 PNG）都原地翻转，登记见 `docs/ASSET-CREDITS.md` §11.6。
+
+### 4.10 准备阶段「出发前枢纽」（多段剧本，2026-12-03 邮件 uid=233）
+
+prep 里跟小白开口不是「一句台词 → 结束卡」，而是
+`opening → 三选项菜单 → 分支 → 回菜单 → 出发句` 的多段结构
+（剧本 `src/story/ch01-prep.ts`、状态机 `src/story/prep-hub.ts`、UI `openStoryChoice`）。
+跳过契约按「段」执行，收尾只有一个入口 `finishPrepScript(stage)`：
+
+| 段 | 结束（自然 / 跳过） | 跳过时补什么 |
+| --- | --- | --- |
+| `opening`（`prepScript='opening'`） | 回三选项菜单，**不推进流程** | 该段没有状态型 cue |
+| `branch`（选项 1/2） | 回**同一个**菜单（`prepHubAfterBranch`），**不推进流程** | 没有状态型 cue；零食变体在**播之前**就按背包定好，跳过不会换成另一句 |
+| `ready`（选项 3） | `flushStateCues()` → 白闪 → `flow.finishPrep()` → 结束卡 | 没有状态型 cue |
+
+四条硬约束：
+
+1. **只有「准备好了。」能推进**：`finishDialogue()` 里先判 `prepScript !== null` → `finishPrepScript(stage)` 后 `return`，
+   不能掉进 `flow.nodeCompleted()`；菜单内容永远是三项（`prepHubMenuItems()` 不接收 state，问过不消失——
+   **别复用 `inquiryMenuItems()` 的「问过就删」语义**）。
+2. **每次只推进一次**：`pickPrepChoice()` 只在 `menu` 阶段返回下一步，其余阶段返回 `null`，
+   连点/重复回调不会推进第二次；不认识的 id 只在仍处于 `menu` 时重开菜单。
+3. **选项状态不进存档**：prep 可存档（写 `flags.prep` / 检查点 `dorm.after`），但读档时
+   `resetState()` 会复位 `prepHub` / `prepScript`，菜单从三选项重来；菜单开着时不算「对话中」，但也不会写选项。
+4. **系统提示行是表现型**：`systemNote` 只影响这一句的渲染（不画名字、正文 `TONE_TEXT_COLOR.system` 金色黄），
+   不经过 `applyLineCue()`、不建图层；跳过时不会补一行黄字。
+
+UI 是 `openStoryChoice()`（不可关闭、按钮不编号、0.22 遮罩），与 after 段的提问菜单**同一套控件、不同语义**；
+选项菜单也是模态：开着时 `update()` 早退、`interact()` 被挡，prep 是自由活动阶段，这条必须成立。
+
+护栏 `test/ch01-prep-hub.test.ts`；取证 `.evidence/scripts/verify-prep-hub-2026-12-03.mjs`。
 
 ---
 

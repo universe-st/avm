@@ -75,6 +75,31 @@ export const CH01_INTERACTABLE_PROMPTS = {
  */
 export const CH01_PREP_PROMPT = '跟小白对话';
 
+/**
+ * 准备阶段走到郑卿床边时的交互提示。
+ *
+ * 郑卿在 prep 里还在沉睡（意识正在梦域被采矿），床边只留一段可重复看的短句。
+ * 他不是地图上的流程节点：不推进目标、不进 `CH01_INTERACTABLE_NODES`，
+ * 探索阶段的「叫醒郑卿」节点不受影响（见 `Ch01Flow.interact` 的 prep 分支）。
+ */
+export const CH01_PREP_ZHENG_PROMPT = '看看郑卿';
+
+/**
+ * 准备阶段床边的短句（可重复看）。
+ *
+ * 郑卿还在沉睡，**不能给他配会说话的对白**：只让旁白描述、周全开口。
+ * 不透露新剧情、不改现有台词；`sfx` 是表现型 cue（一声鼾，不是循环音）。
+ */
+export const CH01_PREP_ZHENG_LINES: readonly DialogueLine[] = [
+  {
+    speaker: '旁白',
+    text: '郑卿睡得很沉，呼噜声一起一伏，被子跟着胸口慢慢上下。',
+    sfx: CH01_ASSET_KEYS.audio.snore,
+  },
+  { speaker: '周全', text: '睡得可真香啊。' },
+  { speaker: '周全', text: '老郑，再睡一会儿吧。我很快就回来。', portraitEmotion: 'frown' },
+];
+
 export type Ch01InteractableId = keyof typeof CH01_INTERACTABLE_PROMPTS;
 
 export const CH01_INTERACTABLE_NODES: Readonly<Record<Ch01InteractableId, Ch01NodeId>> = {

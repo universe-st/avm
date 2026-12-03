@@ -115,6 +115,12 @@ interface AssetDef {
   与 `assets/img/ui/items/*.png`。头像/图标由游戏素材大师 Seedream 5.5 原生 Alpha 生成后缩到 256；
   道具图标走 `Button.icon`。同批新增通用道具使用音 `audio.sfx.item_use`（`assets/audio/sfx/item_use.mp3`，96k/24k 单声道）。详见 `docs/ASSET-CREDITS.md` §19/§20。
 
+- 2026-12-03（t61 郑卿「睡着」差分）：`ch01.portraits` 新增 `img.char.portrait.zheng_sleeping`
+  → `assets/img/character/ch01/portrait_zheng_sleeping.png`（720×900 RGBA 透明底、约 668 KB），
+  给准备阶段郑卿那句梦话（`portraitEmotion: 'sleeping'`）。该包实测约 6.1 MB，`budgetKB` 由 6144 调到 **7168**；
+  寝室模块 `ch01Dorm` 已经依赖 `ch01.portraits`，**没有新增加载点**，也**不要**塞进 `cutscene.ch01palace`
+  （6 MB 金殿包不该为寝室多背一张）。来源/任务/后期见 `docs/ASSET-CREDITS.md` §11.22。
+
 ## 3. 场景资源作用域（核心机制）
 
 实现位置：

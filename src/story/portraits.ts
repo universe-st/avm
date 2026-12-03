@@ -48,6 +48,8 @@ export const SPEAKER_PORTRAITS: Readonly<Record<string, SpeakerPortrait | null>>
   // 沉睡症新闻里的两位主持人是 `cg.news` 里的人物（黑白电视画面），不叠立绘。
   男主持: null,
   女主持: null,
+  // 系统提示行（教程/规则说明）：不是角色，不挂脸（正文用系统黄，见 `SpeakerTone: 'system'`）。
+  系统: null,
 };
 
 /** 小白所有会出现的显示名（名字会随剧情变，脸不变）。 */
@@ -81,6 +83,8 @@ export const SPEAKER_PORTRAIT_EMOTIONS: Readonly<
     shocked: PORTRAIT_ASSET_KEYS.zhengShocked,
     happy: PORTRAIT_ASSET_KEYS.zhengHappy,
     awkward: PORTRAIT_ASSET_KEYS.zhengAwkward,
+    // 2026-12-03：准备阶段那句梦话用「睡着的郑卿」（闭眼/头略歪/嘴角带笑/被子盖到胸口）。
+    sleeping: PORTRAIT_ASSET_KEYS.zhengSleeping,
   },
   // 小白的显示名会变（？？？ / 白色小精灵 / 小白），这里按「角色 id」登记。
   xiaobai: {

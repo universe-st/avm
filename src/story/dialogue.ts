@@ -48,6 +48,8 @@ export type EmotionTarget = 'zhou' | 'zheng' | 'xiaobai';
  * `SPEAKER_PORTRAIT_EMOTIONS` 决定有没有图；没登记的差分自动回落到基础立绘。
  *
  * - `neutral` 平常 / `frown` 皱眉 / `shocked` 震惊 / `happy` 快乐 / `awkward` 尴尬
+ * - `thinking` 思索/运算中
+ * - `sleeping` 睡着（郑卿在准备阶段的床边：闭眼、头略歪、嘴角带笑）
  */
 export type PortraitEmotion =
   | 'neutral'
@@ -56,7 +58,9 @@ export type PortraitEmotion =
   | 'happy'
   | 'awkward'
   /** 思索/运算中（小白在给自己算名字时的差分，2026-11-27）。 */
-  | 'thinking';
+  | 'thinking'
+  /** 睡着（2026-12-03 邮件 uid=233：准备阶段旁听郑卿说梦话，用「睡着的郑卿」立绘）。 */
+  | 'sleeping';
 
 /**
  * 稳定角色 id：显示名会变，身份不变。
@@ -121,6 +125,14 @@ export interface DialogueLine {
    * 否则角色会一直趴着进结束卡。
    */
   readonly getUp?: boolean;
+  /**
+   * 这一行是**系统提示**（教程/规则说明），不是角色台词。
+   *
+   * 表现型：不显示说话人名字（`speakerLabel()` 收掉）、正文用系统黄（`SpeakerTone: 'system'`），
+   * 跳过时不补演——玩家没看见这句提示，就不该在下一句突然冒一行黄字。
+   * 2026-12-03 起用于准备阶段那句「现实中获取的食物，可以带进梦域空间里使用……」。
+   */
+  readonly systemNote?: boolean;
 }
 
 /**
@@ -138,7 +150,8 @@ export type DialogueCueKey =
   | 'sfx'
   | 'blackout'
   | 'dark'
-  | 'getUp';
+  | 'getUp'
+  | 'systemNote';
 
 /**
  * 行 cue 的两类语义（这是机制，不是补丁）。
@@ -160,6 +173,7 @@ export const DIALOGUE_CUE_KINDS = {
   blackout: 'expressive',
   dark: 'expressive',
   getUp: 'expressive',
+  systemNote: 'expressive',
 } as const satisfies Readonly<Record<DialogueCueKey, 'stateful' | 'expressive'>>;
 
 export type DialogueCueKind = (typeof DIALOGUE_CUE_KINDS)[DialogueCueKey];
@@ -257,8 +271,17 @@ export function maskDialogueText(full: string, revealed: number): string {
  * 说话人的语义色档位（不直接给颜色值，UI 层再映射到主题色）。
  *
  * 这样纯逻辑可以单测，也不必让剧情模块 import 主题/Phaser。
+ *
+ * - `system`：系统提示行（教程/规则说明），黄色、不显示名字。
  */
-export type SpeakerTone = 'narration' | 'zhou' | 'zheng' | 'xiaobai' | 'miner' | 'default';
+export type SpeakerTone =
+  | 'narration'
+  | 'zhou'
+  | 'zheng'
+  | 'xiaobai'
+  | 'miner'
+  | 'system'
+  | 'default';
 
 /**
  * 小白的显示名（会随剧情变）：刚出场是「？？？」，寝室那轮叫「莫名其妙出现的白色小娃娃」，
@@ -310,16 +333,36 @@ export function speakerTone(speaker?: string, role?: DialogueRole): SpeakerTone 
   if (isXiaobaiSpeaker(speaker, role)) return 'xiaobai';
   const name = (speaker ?? '').trim();
   if (name === '' || name === '旁白') return 'narration';
+  // 系统提示：剧本里写 `speaker: '系统'`，但面板**不显示**「系统」两个字（见 `speakerLabel`）。
+  if (name === '系统') return 'system';
   if (isMinerSpeaker(name)) return 'miner';
   if (name.includes('郑卿')) return 'zheng';
   if (name.includes('周全')) return 'zhou';
   return 'default';
 }
 
-/** 旁白不显示「旁白」两个字；其他角色原样显示。 */
+/**
+ * 这一行该怎么配色：系统提示行（`systemNote`）永远走 `system` 黄色。
+ *
+ * 场景只调这个入口，别再各写一份「先判 cue 再判说话人」——以后加别的提示型 cue
+ * 也在这里收口。
+ */
+export function speakerToneForLine(
+  line: Pick<DialogueLine, 'speaker' | 'role' | 'systemNote'>,
+): SpeakerTone {
+  if (line.systemNote === true) return 'system';
+  return speakerTone(line.speaker, line.role);
+}
+
+/** 旁白不显示「旁白」两个字；系统提示不显示「系统」两个字；其他角色原样显示。 */
 export function speakerLabel(speaker?: string): string {
   const name = (speaker ?? '').trim();
-  return name === '旁白' ? '' : name;
+  return name === '旁白' || name === '系统' ? '' : name;
+}
+
+/** 这一行该不该画说话人名（系统提示行永远不画）。 */
+export function speakerLabelForLine(line: Pick<DialogueLine, 'speaker' | 'systemNote'>): string {
+  return line.systemNote === true ? '' : speakerLabel(line.speaker);
 }
 
 /**

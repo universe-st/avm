@@ -65,6 +65,12 @@ export const PORTRAIT_ASSET_KEYS = {
   zhengShocked: 'img.char.portrait.zheng_shocked',
   zhengHappy: 'img.char.portrait.zheng_happy',
   zhengAwkward: 'img.char.portrait.zheng_awkward',
+  /**
+   * 郑卿 · 睡着（2026-12-03 邮件 uid=233）：寝室校服睡颜，闭眼、头略歪、嘴微张、嘴角带一点笑，
+   * 被子盖到胸口。用在他梦话「……呼噜噜……朕……好香……呼噜噜……」那一句。
+   * 720×900 RGBA 透明底（由 Seedream 5.5 原生 Alpha 生成，见 `docs/ASSET-CREDITS.md` §11.22）。
+   */
+  zhengSleeping: 'img.char.portrait.zheng_sleeping',
   chu: 'img.char.portrait.chu',
   shiwei: 'img.char.portrait.shiwei',
   /** 周全被太监按跪、脸被迫上仰的慌张特写（金殿专用）。 */

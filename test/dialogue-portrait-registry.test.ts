@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { BUNDLES, expandBundleIds } from '../src/assets/bundles';
 import { MODULES } from '../src/app/modules';
 import type { BundleId } from '../src/assets/types';
+import type { PortraitEmotion } from '../src/story/dialogue';
 import { XIAOBAI_SPEAKER } from '../src/story/ch01-palace';
 import {
   SPEAKER_PORTRAIT_EMOTIONS,
@@ -28,6 +29,7 @@ import { reducePortraitForSay } from '../src/story/ch01-palace';
 const STORY_SOURCES = [
   'src/story/ch01-dorm.ts',
   'src/story/ch01-after.ts',
+  'src/story/ch01-prep.ts',
   'src/story/ch01-kitchen.ts',
   'src/story/ch01-palace.ts',
   'src/story/ch01-first-battle.ts',
@@ -37,6 +39,25 @@ const STORY_SOURCES = [
 function literalSpeakers(file: string): string[] {
   const source = readFileSync(file, 'utf8');
   return [...source.matchAll(/speaker:\s*'([^']*)'/g)].map((match) => match[1] ?? '');
+}
+
+/**
+ * 逐行取「说话人 + 这一行的 `portraitEmotion`」（同一源码行里的两个字段）。
+ *
+ * 用途：同一个说话人在不同场景可能挂**不同 bundle** 的差分——郑卿在金殿是
+ * `cutscene.ch01palace` 的平常/震惊/得意，在寝室准备阶段是 `ch01.portraits` 里那张
+ * 「睡着」。只按默认脸查 bundle 会把寝室逼着加载 6 MB 金殿包，所以按实际行 cue 查。
+ */
+function lineSpeakers(file: string): { name: string; emotion?: PortraitEmotion }[] {
+  const source = readFileSync(file, 'utf8');
+  return source
+    .split('\n')
+    .flatMap((line) => {
+      const speaker = /speaker:\s*'([^']*)'/.exec(line)?.[1];
+      if (speaker === undefined) return [];
+      const emotion = /portraitEmotion:\s*'([^']*)'/.exec(line)?.[1] as PortraitEmotion | undefined;
+      return [{ name: speaker, emotion }];
+    });
 }
 
 /** 说话人 → 立绘 key 所属的 bundle（找不到 = 没登记）。 */
@@ -89,7 +110,10 @@ describe('对话立绘对位表：每个开口的人都有交代', () => {
 
 describe('场景加载的 bundle 里必须有该场景说话人的立绘', () => {
   const sceneSpeakers: readonly { module: keyof typeof MODULES; files: readonly string[] }[] = [
-    { module: 'ch01Dorm', files: ['src/story/ch01-dorm.ts', 'src/story/ch01-after.ts'] },
+    {
+      module: 'ch01Dorm',
+      files: ['src/story/ch01-dorm.ts', 'src/story/ch01-after.ts', 'src/story/ch01-prep.ts'],
+    },
     { module: 'ch01Kitchen', files: ['src/story/ch01-kitchen.ts'] },
     { module: 'ch01Palace', files: ['src/story/ch01-palace.ts'] },
     { module: 'battleCh01', files: ['src/story/ch01-first-battle.ts'] },
@@ -99,14 +123,18 @@ describe('场景加载的 bundle 里必须有该场景说话人的立绘', () =>
     const problems: string[] = [];
     for (const scene of sceneSpeakers) {
       const loaded = new Set(expandBundleIds(MODULES[scene.module].requires));
-      const names = [...new Set(scene.files.flatMap(literalSpeakers))];
-      for (const name of names) {
-        if (name === '' || name === '旁白') continue;
-        const entry = portraitForSpeaker(name);
-        if (!entry) continue; // 明确没立绘（CG 里的主持人）
-        const bundle = bundleOfKey(entry.key);
-        if (bundle === null || !loaded.has(bundle)) {
-          problems.push(`${scene.module}: ${name} → ${entry.key}（bundle ${bundle ?? '未登记'} 未加载）`);
+      for (const file of scene.files) {
+        for (const { name, emotion } of lineSpeakers(file)) {
+          if (name === '' || name === '旁白') continue;
+          // 按这一行实际写的差分查 key（没写/没登记就是默认脸）。
+          const entry = portraitForSpeaker(name, undefined, emotion);
+          if (!entry) continue; // 明确没立绘（CG 里的主持人 / 系统提示行）
+          const bundle = bundleOfKey(entry.key);
+          if (bundle === null || !loaded.has(bundle)) {
+            problems.push(
+              `${scene.module}: ${name}${emotion ? `（${emotion}）` : ''} → ${entry.key}（bundle ${bundle ?? '未登记'} 未加载，${file}）`,
+            );
+          }
         }
       }
     }

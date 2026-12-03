@@ -502,6 +502,11 @@ const ALL_PORTRAITS = [
     path: 'public/assets/img/character/palace/portrait_zheng_awkward.png',
   },
   {
+    key: 'img.char.portrait.zheng_sleeping',
+    bundle: 'ch01.portraits',
+    path: 'public/assets/img/character/ch01/portrait_zheng_sleeping.png',
+  },
+  {
     key: 'img.char.portrait.laomai',
     bundle: 'ch01.kitchen',
     path: 'public/assets/img/character/ch01/kitchen/portrait_laomai.png',

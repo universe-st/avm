@@ -141,6 +141,8 @@ const readPrep = () => {
     ready: true,
     phase,
     dialogue: s.dialogue !== null,
+    // 2026-12-03（邮件 uid=233）：准备阶段开口后是先出「开场句 → 三选项」菜单，不再直接进结束卡。
+    menuOpen: s.choiceModal?.open === true,
     promptVisible: s.promptText ? s.promptText.visible === true : false,
     ended: s.ended === true,
     xiaobai: { x: s.xiaobai.x, y: s.xiaobai.y, visible: s.xiaobai.visible === true },
@@ -361,16 +363,35 @@ async function main() {
     }
     assert(back.promptVisible === true, 'C：走回原处后交互提示没有出现');
     await page.evaluate(() => window.__AVM__.game.scene.getScene('ch01-dorm').interact());
+    /**
+     * 2026-12-03（邮件 uid=233）：开口不再直接进结束卡——先播小白开场句，再出三选项菜单。
+     * 这里的目的是「读档后这条路还能走通」，所以按玩家路径走：点完开场句 → 键盘选第三项（出发）
+     * （菜单打开时焦点在第一项，方向键两次到「准备好了。」）→ 点完出发句 → 白闪 → 结束卡。
+     */
+    const menuStarted = Date.now();
+    let menu = null;
+    while (Date.now() - menuStarted < 8000) {
+      menu = await page.evaluate(readPrep);
+      if (menu.ready && menu.menuOpen === true) break;
+      if (menu.ready && menu.dialogue === true) await page.mouse.click(195, 560);
+      await sleep(110);
+    }
+    assert(menu.menuOpen === true, 'C：开口后没有出三选项菜单');
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('Enter');
     const ended = await (async () => {
       const started = Date.now();
-      while (Date.now() - started < 8000) {
-        const s = await page.evaluate(readPrep);
-        if (s.ready && s.ended === true) return s;
-        await sleep(120);
+      let last = null;
+      while (Date.now() - started < 10000) {
+        last = await page.evaluate(readPrep);
+        if (last.ready && last.ended === true) return last;
+        if (last.ready && last.dialogue === true) await page.mouse.click(195, 560);
+        await sleep(110);
       }
-      return page.evaluate(readPrep);
+      return last;
     })();
-    assert(ended.ended === true, 'C：走回小白身边开口后没有进结束卡');
+    assert(ended.ended === true, 'C：选「准备好了。」播完后没有进结束卡');
 
     assert(errors.length === 0, `console error ${errors.length} 条：${errors.slice(0, 3).join(' | ')}`);
     console.log(

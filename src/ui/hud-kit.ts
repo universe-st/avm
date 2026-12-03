@@ -3,6 +3,7 @@ import type { Ref } from '@phaser-mvvm/core';
 import type { Label } from '@phaser-mvvm/widgets';
 import type { SpeakerTone } from '../story/dialogue';
 import { settings } from '../app/settings';
+import { AVM_THEME } from '../theme/theme';
 
 /**
  * 全项目统一的阶段 HUD（探索 / 过场 / 战斗共用）。
@@ -14,6 +15,20 @@ import { settings } from '../app/settings';
 /** 旁白文字色：天蓝（语义色板里没有蓝，只在这一处用显式颜色）。 */
 export const NARRATION_COLOR = '#87ceeb';
 
+/** 主题色（数字）→ CSS 十六进制串；语义色只从主题来，别在 UI 里手写十六进制。 */
+function cssColor(value: number): string {
+  return `#${value.toString(16).padStart(6, '0')}`;
+}
+
+/**
+ * 系统提示行（教程/规则说明）的黄色。
+ *
+ * 取主题金色系里最亮的一档 `colors.focusRing`（#f0d79a）：深色对话面板（`surface` #10131c）
+ * 上对比度约 13:1，390 宽下仍是「一眼看到的黄字」，又不会像纯 #ffff00 那样刺眼/显廉价。
+ * 2026-12-03 邮件 uid=233 的「现实中获取的食物……」那一行用它（`SpeakerTone: 'system'`）。
+ */
+export const SYSTEM_NOTICE_COLOR = cssColor(AVM_THEME.colors.focusRing);
+
 /** 说话人语义色：正文与说话人名共用，避免「小白」和「矿工」一个颜色。 */
 export const TONE_TEXT_COLOR: Readonly<Record<SpeakerTone, string>> = {
   narration: NARRATION_COLOR,
@@ -21,6 +36,7 @@ export const TONE_TEXT_COLOR: Readonly<Record<SpeakerTone, string>> = {
   zheng: '#e9cc86',
   xiaobai: '#bfe9ff',
   miner: '#ff6b5b',
+  system: SYSTEM_NOTICE_COLOR,
   default: '#f2efe6',
 };
 
@@ -264,6 +280,7 @@ export function buildDialoguePanel(model: DialoguePanelModel): void {
         if (tone === 'narration') return 'narration';
         if (tone === 'xiaobai') return 'xiaobai';
         if (tone === 'miner') return 'miner';
+        if (tone === 'system') return 'system';
         return 'speech';
       }, {
         narration: () => {
@@ -288,6 +305,15 @@ export function buildDialoguePanel(model: DialoguePanelModel): void {
             wrap: true,
             maxLines: 5,
             style: { color: TONE_TEXT_COLOR.miner },
+          });
+        },
+        // 系统提示行：不画说话人名（`speakerLabel()` 已收成空串），正文用金色系黄字。
+        system: () => {
+          Text(() => model.text.value, {
+            size: 'lg',
+            wrap: true,
+            maxLines: 5,
+            style: { color: SYSTEM_NOTICE_COLOR },
           });
         },
         speech: () => {
