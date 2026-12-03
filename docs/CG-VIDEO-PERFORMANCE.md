@@ -248,3 +248,71 @@ this.cameras.main.fadeOut(240, 5, 6, 10);
 
 剩余风险：个别 WebView 对 `visibility:hidden` 的 `<video>` 会重排一帧；
 因为隐藏发生在不透明过渡层挂上之后，这一帧被盖住，理论上不可见，但需实机确认。
+
+## 10. 2026-12-03 修复：「查看手机」CG 播放前闪一下播放器界面
+
+> 用户反馈（邮件 uid=229，Android）：视频播放前总会有个播放器的界面闪一下。
+> 截图里能看到 CG 画面 + 右上角「跳过」+ **左上角隐约透出的游戏 HUD**。
+
+### 逐帧复现（模拟器 pmvvm_api36 / API 36，`adb shell screenrecord` + 抽帧 30fps）
+
+复现路径：debug APK + WebView DevTools（`__AVM__.stages.go('scene.ch01.dorm',{params:{phase:'explore'}})` →
+`flow.talkedZheng = true` → `handleEvents(flow.interact('phone'))`），放的就是同一段手机 CG。
+
+| 帧 | 画面 |
+| --- | --- |
+| 1~85 | 寝室（左上角 HUD 清晰：`寝室 / 群英高中`、`叫醒郑卿`） |
+| **86~191** | **灰底 + 一个巨大的播放按钮**（Chromium 自带占位图），右上「跳过」已在，左上 HUD 半透明地透出来 |
+| 192~ | CG 首帧（前景是 CG，顶栏可能还是占位图 → 混合帧） |
+
+同一时刻的 DOM 打点：挂载 → `loadeddata` **3.29s（背景模糊层）/ 3.52s（前景层）**，这 3 秒多两个
+`<video>` 都是 `readyState 0`；`play()` 没有被自动播放策略拦（`paused:false`、`muted:false`），
+所以**不是播放键、不是加载圈、也不是黑帧**。
+
+### 根因
+
+1. `<video>` 在拿到首帧之前**不是透明的**：Chromium 会画自己的占位图（灰底 + 播放按钮）——
+   用户说的「播放器的界面」就是它。加 `poster` 也不会让它消失（那是「缺 poster」的另一件事）。
+2. 这张占位图**不是完全不透明**，而视频层下面没有任何不透明遮挡 —— canvas 里的寝室房间和
+   左上角 HUD 就隐约透出来，也就是截图里那层「幽灵 HUD」。
+3. 前景（`contain`）与背景（模糊 `cover`）是两条解码流水线，谁先有帧谁先显形；前景先好时
+   顶栏仍是占位图，于是出现「CG + 透出的 HUD」的混合帧。
+
+### 做法（只改 `src/ui/video-surface.ts`）
+
+1. **墨黑盾牌**：挂视频前先挂一层 `position:fixed` 的不透明层（`VIDEO_SHIELD_COLOR = '#05060a'`，
+   与 `cordova/config.xml` 的 `BackgroundColor` 同一个值；单测会比对这两个值）。DOM 在视频之前 +
+   同 `z-index` ⇒ 画在两层视频下面、画在 canvas 上面，把房间和 HUD 全盖住。
+2. **首帧前视频层不可见**：两层都从 `opacity: 0` 起步（`transition: opacity 160ms`）。
+3. **显形时机**（`revealOnFirstFrame`）：只在 `readyState >= HAVE_CURRENT_DATA`（首帧已解码）之后才走显形，
+   顺序是 `requestVideoFrameCallback`（保证真的呈现了一帧）→ 两次 rAF → `REVEAL_FALLBACK_MS = 1500ms` 兜底。
+   **兜底计时器必须挂在「首帧已就绪」之后**：早期版本在挂载时就开始排 250ms，低端机首帧解码比它慢时
+   会把占位图又放出来（正是这次的闪）。首帧一直不来时不要硬显形，交给调用方的兜底
+   （`cutscene-video` 6s 判卡死、`cg-reveal` 3s 放行）收场。
+4. **跳过不动**：按钮 z-index 在盾牌与视频之上，黑屏期间也能点（实测黑屏第 2 秒点「跳过」立即进对话）。
+5. `destroy()` 先释放两层视频、**最后**摘盾牌；`hide()` 语义不变（藏两层，盾牌的黑底正好给过渡层垫底）。
+
+### 修复前后（同一台模拟器、同一段 CG）
+
+| | 修复前 | 修复后 |
+| --- | --- | --- |
+| 挂载 → 首帧 | 3.3s | 3.8s（本轮实测；模拟器软件解码，真机应远短） |
+| 播放前的画面 | 灰底 + 播放按钮，左上角透出 HUD | 纯 `#05060a` + 「跳过」 |
+| 占位图出现的帧 | 86~191（约 3.5s） | **0 帧** |
+| 跳过（黑屏期间点） | 可用 | 可用 |
+| 播完 | 接对话 | 接对话；视频节点与盾牌都摘掉，canvas 的 `z-index` 复原为 `auto` |
+
+证据在 `.evidence/email/229/`：`before-1-room-hud.png`、`before-2-player-ui-flash.png`、
+`before-3-first-cg-frame.png`、`after-1-room-hud.png`、`after-2-black-shield.png`、
+`after-3-first-cg-frame.png`、`compare-before-after.png`、`compare-hud-ghost-zoom.png`、
+`before-flash.gif/mp4`、`after-flash.gif/mp4`（`.evidence/` 不入库）。
+
+护栏：`test/video-surface-shield.test.ts`（盾牌色 = `config.xml` 底色、盾牌先于视频挂载、
+`opacity:0` 起步、兜底只在首帧就绪之后且 ≥1.2s、`destroy()` 最后摘盾、跳过按钮在视频之上）。
+
+### 代价与遗留
+
+- 首帧解码前现在是**纯黑**（这也是一段「等待」，模拟器上 3.3~4.7s，真机通常短得多）。
+  想再缩短可以在寝室进场时预热 `<video>`（本轮没做，避免把预取逻辑塞进场景）。
+- iOS / 真机未验：本机只有 Android 模拟器；iOS 上 Chromium 的占位图行为不同，
+  但「盾牌 + 首帧后再显形」对两边都是安全兜底。

@@ -361,11 +361,15 @@ v2 起改成每人一张、纯绿幕底（方便抠像），替换原来的 2×2
 | --- | --- | --- | --- |
 | 手机白光 | `public/assets/img/cg/ch01/phone.webp` | `imvn5folx3e4307` | 旧手机悬停、白光娃娃脸、只出现手；首次下载失败，重跑 1 次成功 |
 | 小白登场 | `public/assets/img/cg/ch01/xiaobai.webp` | `imvn5g41n4c67a2` | 宿舍里小白悬浮、前景少年；当前只作 CG 预览，剧情主线使用手机/醒来两张 |
-| 醒来 | `public/assets/img/cg/ch01/wake.webp` | `imvn5gis58f0193` | 周全趴地、小白悬浮、郑卿在床；首次下载失败，重跑 1 次成功 |
+| 醒来 | `public/assets/img/cg/ch01/wake.webp` | `imvn5gis58f0193` | 周全趴地、小白悬浮、郑卿在床（**镜像后郑卿在右**）；首次下载失败，重跑 1 次成功；**2026-12-03 按用户要求水平镜像**（床与寝室地图一致） |
 | 沉睡症新闻（黑白回忆） | `public/assets/img/cg/ch01/news.webp` | `imvtezcbo6fb98e` | 夜晚客厅，老式电视占画面上半部；屏幕里两名新闻主持人（左男右女）播报，屏幕下方字幕条留空；整体黑白胶片、扫描线、暗角 |
 
 - 来源：游戏素材大师 · 图片生成（参考 `character-sheet.png`），1584×2816 → 9:16 → 1080×1920 → WebP q88。
 - 源图：`assets-src/cg/ch01/{phone,xiaobai,wake,news}-source.jpg`。
+- 醒来 CG 镜像（2026-12-03 用户要求）：`ImageOps.mirror()` 原地左右翻转**成品与源图**，尺寸不变
+  （成品仍 1080×1920 / WebP q88，源图 1584×2816 仍是无损 PNG）。
+  原因：原图郑卿睡在画面**左侧**的上铺，而寝室地图里他的床在**右侧**（`ch01-dorm.ts` 的 `zheng` 在 col 21–29），
+  不镜像的话 CG 一收起、镜头里的房间左右正好反过来。护栏 `test/dorm-wake-cg-hold.test.ts` 锁尺寸与这条登记。
 - 新闻 CG 后期：整图转灰度 + 1% 自动对比 + 亮度 1.10 / 对比 1.06，保证手机上暗部不糊；无文字、无水印。
 
 ### 11.7 音频

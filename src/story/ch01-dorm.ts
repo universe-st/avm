@@ -231,9 +231,14 @@ export const CH01_NODES: Readonly<Record<Ch01NodeId, Ch01Node>> = {
   bed: {
     id: 'bed',
     repeatable: true,
+    /**
+     * 2026-12-03 用户改稿（邮件 uid=228）：开局还不知道「要出发」，
+     * 旧稿「（出发前再翻吧。）」说不通。现在改成当场翻一下、但先不吃。
+     */
     lines: [
-      { speaker: '旁白', text: '你的床铺叠得整整齐齐，枕头底下似乎塞着什么东西。' },
-      { speaker: '周全', text: '（出发前再翻吧。）' },
+      { speaker: '周全', text: '我昨天买的辣条哪儿去了？' },
+      { speaker: '旁白', text: '你在枕头底下摸索。' },
+      { speaker: '周全', text: '还在呢。算了，现在不急着吃。' },
     ],
   },
   window: {

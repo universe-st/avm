@@ -35,7 +35,6 @@ import { applyCamera, getViewportPlan } from '../app/viewport';
 import { enterModule } from '../app/director';
 import { saveProgress } from '../app/progress';
 import { loadRunState, saveRunState } from '../app/run-store';
-import { maxHpForLevel } from '../rpg/level';
 import { previewRun } from '../rpg/run-state';
 import { useFieldItem } from '../rpg/run-state';
 import { CH01_KITCHEN_BATTLE_ID } from '../battle/data/ch01-kitchen';
@@ -382,7 +381,6 @@ export class Ch01KitchenScene extends UIScene {
   private visible: ReadonlySet<string> = new Set<string>();
   private explored = new Set<string>();
 
-  private readonly hpLabel = ref('');
   private readonly objective = ref<string>(KITCHEN_OBJECTIVES.explore);
   private readonly dialogueVisible = ref(false);
   private readonly dialogueSpeaker = ref('');
@@ -505,7 +503,6 @@ export class Ch01KitchenScene extends UIScene {
 
   override create(): void {
     this.resetState();
-    this.syncHpLabel();
     applyCamera(this);
     this.cameras.main.setBackgroundColor('#05060a');
     this.portrait = new DialoguePortrait(this, this.reduced);
@@ -596,7 +593,6 @@ export class Ch01KitchenScene extends UIScene {
   protected content(): void {
     buildKitchenHud({
       objective: this.objective,
-      hpLabel: this.hpLabel,
       dialogueVisible: this.dialogueVisible,
       dialogueSpeaker: this.dialogueSpeaker,
       dialogueTone: this.dialogueTone,
@@ -2301,13 +2297,6 @@ export class Ch01KitchenScene extends UIScene {
     this.expel();
   }
 
-  private syncHpLabel(): void {
-    const character = (this.preview ? previewRun() : loadRunState()).party[0];
-    this.hpLabel.value = character
-      ? `HP ${character.hp}/${maxHpForLevel(character.level)}`
-      : '';
-  }
-
   private updateNear(): void {
     const active =
       (this.phase === 'explore' ||
@@ -3276,7 +3265,6 @@ export class Ch01KitchenScene extends UIScene {
       return { ok: false, message: messages[result.reason] ?? '现在不能用。' };
     }
     if (!this.preview) saveRunState(result.run);
-    this.syncHpLabel();
     return {
       ok: true,
       message: itemId === 'spicy' ? '使用乃龙辣条：暴击点数 +3，剩余 5 场。' : '使用成功。',

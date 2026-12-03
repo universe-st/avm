@@ -31,7 +31,6 @@ import { typeVoiceForSpeaker } from '../audio/type-voice';
 import { autoAdvanceDelay, resolveReducedMotion, settings, textSpeedFactor } from '../app/settings';
 import { saveProgress } from '../app/progress';
 import { loadRunState, saveRunState } from '../app/run-store';
-import { maxHpForLevel } from '../rpg/level';
 import { previewRun } from '../rpg/run-state';
 import { grantPrepLoot, useFieldItem } from '../rpg/run-state';
 import { SceneLifecycle } from '../app/scene-lifecycle';
@@ -70,6 +69,11 @@ import {
   type Ch01AfterQuestionId,
 } from '../story/ch01-after';
 import { firstDarkLineIndex, type DarkBeat } from '../story/ch01-dark-scene';
+import {
+  initialWakeCgHold,
+  reduceWakeCgHold,
+  type WakeCgHoldPhase,
+} from '../story/ch01-wake-cg';
 import { DarkPressureRig } from '../ui/dark-pressure';
 import { NamingFxRig } from '../ui/naming-fx';
 import { NameRenameFxRig } from '../ui/name-rename-fx';
@@ -262,8 +266,14 @@ export class Ch01DormScene extends UIScene {
   private flashHandoffOutMs = 0;
   /** 入梦表演只跑一次（dream 空节点可能被重入）。 */
   private dreamPerformanceDone = false;
-  /** 战后回来：等第一句征召台词打完，再播起身表演。 */
-  private wakePerformancePending = false;
+  /**
+   * 战后醒来 CG 的停帧门（纯逻辑在 `src/story/ch01-wake-cg.ts`）。
+   *
+   * 2026-12-03 用户要求：CG 要一直停在屏幕上，**直到用户点击**才演坐起。
+   * 首句打完只 `arm`（不推进、不排自动播放），下一次点击才 `perform`；
+   * 「跳过」走 `release`（清标记、收 CG、坐姿回站立）。自动播放 / reduced-motion 都不能绕过。
+   */
+  private wakeCgHold: WakeCgHoldPhase = 'idle';
   /** 战后表演开始后不再让 `cg: wake` 把画面盖回去，否则起身动画看不见。 */
   private suppressWakeCg = false;
   private promptText: Phaser.GameObjects.Text | null = null;
@@ -426,7 +436,6 @@ export class Ch01DormScene extends UIScene {
     return resolveReducedMotion();
   }
 
-  private readonly hpLabel = ref('');
   private readonly objective = ref<string>(CH01_OBJECTIVES.wakeZheng);
   private readonly dialogueVisible = ref(false);
   private readonly dialogueSpeaker = ref('');
@@ -492,7 +501,6 @@ export class Ch01DormScene extends UIScene {
 
   override create(): void {
     this.resetState();
-    this.syncHpLabel();
     applyCamera(this);
     this.cameras.main.setBackgroundColor('#05060a');
     this.portrait = new DialoguePortrait(this, this.reduced);
@@ -551,7 +559,6 @@ export class Ch01DormScene extends UIScene {
   protected content(): void {
     buildCh01Hud({
       objective: this.objective,
-      hpLabel: this.hpLabel,
       dialogueVisible: this.dialogueVisible,
       dialogueSpeaker: this.dialogueSpeaker,
       dialogueTone: this.dialogueTone,
@@ -679,7 +686,9 @@ export class Ch01DormScene extends UIScene {
     this.performanceActive.value = false;
     this.dreamPerformanceDone = false;
     this.suppressWakeCg = false;
-    this.wakePerformancePending = this.isWakeStart();
+    // 场景实例复用：上一局的停帧标记不能漏进下一局（否则新的一轮首句打完就演坐起，
+    // 或者反过来永远等一个不会来的点击）。
+    this.wakeCgHold = initialWakeCgHold(this.isWakeStart());
     this.promptText = null;
     this.highlightRing = null;
     for (const marker of this.prepMarkers) {
@@ -1445,7 +1454,8 @@ export class Ch01DormScene extends UIScene {
   /**
    * 命名段播完 → 交回自由活动（`phase === 'prep'`）。
    *
-   * 新稿最后一句是「准备完成之后，在这里跟我对话」，所以这里**不进结束卡**：
+   * 新稿停在「准备完成之后，在这里跟我对话」，紧接周全应下「老郑，你等着，我马上就来救你。」
+   * 收尾；这段播完**不进结束卡**：
    * 目标改成「准备好后，跟小白对话」，小白留在原地（就在主角右上方）继续浮动，
    * 玩家自己走过去开口才进第二节。
    */
@@ -1562,7 +1572,6 @@ export class Ch01DormScene extends UIScene {
     if (!this.preview) saveRunState(run);
     this.prepLootDone[id] = true;
     this.syncPrepMarkers();
-    this.syncHpLabel();
     this.showItemToast(
       id === 'bed' ? '获得 乃龙辣条 ×3' : '获得 喵仔小馒头 ×10、方便面粉包 ×10',
     );
@@ -1791,17 +1800,21 @@ export class Ch01DormScene extends UIScene {
           this.startGetUp();
           return;
         }
-        // 战后回来的第一句征召台词打完 → 收起醒来 CG、演起身；演完玩家再点「继续」。
+        // 战后回来的首句征召旁白打完 → **只武装**醒来 CG 的停帧门（2026-12-03 用户要求）：
+        // CG 留在屏幕上、不排自动播放、不推进台词；玩家点一下才 `startWakePerformance()`。
+        // 这里**不许**直接调 `startWakePerformance()`——表演的第一件事就是收起 CG，
+        // 那样 CG 就又只停留了打字那一下（用户报的「很短暂」）。
         if (
           event.done &&
-          this.wakePerformancePending &&
           event.index === 0 &&
           event.pageIndex === event.pageCount - 1
         ) {
-          this.wakePerformancePending = false;
-          this.cancelAutoAdvance();
-          this.startWakePerformance();
-          return;
+          const hold = reduceWakeCgHold(this.wakeCgHold, 'first-line-typed');
+          if (hold.effect === 'arm') {
+            this.wakeCgHold = hold.phase;
+            this.cancelAutoAdvance();
+            return;
+          }
         }
         if (event.done) this.scheduleAutoAdvance();
         else this.cancelAutoAdvance();
@@ -1839,6 +1852,8 @@ export class Ch01DormScene extends UIScene {
   private scheduleAutoAdvance(): void {
     this.cancelAutoAdvance();
     if (this.menuModal?.open === true) return;
+    // 醒来 CG 停帧期间**禁止**自动继续：自动播放（含中途点「自动」）也不能绕过「点击才走」。
+    if (this.wakeCgHold === 'holding') return;
     if (this.performing || !settings.autoAdvance || !this.dialogue) return;
     if (this.dialogue.state.phase !== 'waiting') return;
     const chars = Array.from(this.dialogue.pageText).length;
@@ -1868,6 +1883,21 @@ export class Ch01DormScene extends UIScene {
     if (!this.dialogue || this.performing) return;
     if (this.menuModal?.open === true) return;
     this.cancelAutoAdvance();
+    /**
+     * 醒来 CG 停帧：这一下点击是**放行**，不是「推进到下一句」。
+     *
+     * 点了才收 CG、演坐起；`perform` 分支里**不许**再 `requestAdvance()`，
+     * 否则坐起表演会跟「下一句台词已经上屏」叠在一起（台词跑在 CG 后面演）。
+     */
+    const hold = reduceWakeCgHold(this.wakeCgHold, 'advance');
+    if (hold.effect === 'perform') {
+      this.wakeCgHold = hold.phase;
+      if (!this.startWakePerformance()) {
+        // 坐姿素材缺失时表演起不来：CG 不能一直挂着，这一下点击退回「普通继续」。
+        this.handleDialogueEvents(this.dialogue.requestAdvance());
+      }
+      return;
+    }
     this.handleDialogueEvents(this.dialogue.requestAdvance());
   }
 
@@ -1891,9 +1921,13 @@ export class Ch01DormScene extends UIScene {
     this.setBlackout(false);
     // 玩家用「跳过」提前结束征召段时，起身表演还没播过；至少把坐姿切回站立，
     // 别让后面的结束卡背后还坐着一个已经「站起来」说过话的人。
-    if (this.wakePerformancePending) {
-      this.wakePerformancePending = false;
+    // 醒来 CG 的停帧门也在这里放掉（`release`）：清标记、收 CG、坐姿回站立，
+    // 跳过之后不能留一张 CG 挂在提问菜单/结束卡后面。
+    const wakeHold = reduceWakeCgHold(this.wakeCgHold, 'skip');
+    this.wakeCgHold = wakeHold.phase;
+    if (wakeHold.effect === 'release') {
       this.suppressWakeCg = true;
+      this.cg?.hide();
       this.player?.setSitting(false);
     }
     this.dialogue = null;
@@ -1916,7 +1950,8 @@ export class Ch01DormScene extends UIScene {
     /**
      * 命名段（`afterStage === 'closing'`）播完 → 交回自由活动（prep），**不进结束卡**。
      *
-     * 新稿最后一句是「准备完成之后，在这里跟我对话，我会带你再次进入郑卿的梦域空间」；
+     * 新稿最后一句是「准备完成之后，在这里跟我对话，我会带你再次进入郑卿的梦域空间」，
+     * 之后还有周全应下的「老郑，你等着，我马上就来救你。」（2026-12-03 加稿，本段最后一句）；
      * 玩家要自己走到小白身边开口，第二节才开（`finishPrep()`）。
      */
     if (this.afterStage === 'closing') {
@@ -1931,13 +1966,6 @@ export class Ch01DormScene extends UIScene {
     if (!this.dialogue) this.clearDialoguePanel();
     this.syncControls();
     this.updateNear();
-  }
-
-  private syncHpLabel(): void {
-    const character = (this.preview ? previewRun() : loadRunState()).party[0];
-    this.hpLabel.value = character
-      ? `HP ${character.hp}/${maxHpForLevel(character.level)}`
-      : '';
   }
 
   private syncControls(): void {
@@ -2746,10 +2774,14 @@ export class Ch01DormScene extends UIScene {
   /**
    * 战后起身表演：醒来 CG 收起 → 坐一拍 → 起身。
    *
-   * 坐姿图缺失（`PlayerActor` 起不来）时直接跳过，不能把流程卡在表演里。
+   * **只由「停帧门被点掉」那一拍调用**（`advanceDialogue()` 的 `perform` 分支），
+   * 不要在「首句打完」时调它：它会立刻 `cg.hide()`，CG 就又只停留一下。
+   *
+   * 坐姿图缺失（`PlayerActor` 起不来）时退回 `false`，由调用方按「普通继续」处理，
+   * 不能把流程卡在 CG 或表演里。
    */
-  private startWakePerformance(): void {
-    if (this.player?.isSitting !== true) return;
+  private startWakePerformance(): boolean {
+    if (this.player?.isSitting !== true) return false;
     this.suppressWakeCg = true;
     this.cg?.hide();
     this.startPerformance(CH01_WAKE_PERFORMANCE, () => {
@@ -2758,6 +2790,7 @@ export class Ch01DormScene extends UIScene {
       this.player?.setSitting(false);
       if (settings.autoAdvance) this.scheduleAutoAdvance();
     });
+    return this.performing;
   }
 
   // ------------------------------------------------- 压趴下 / 喘气 / 撑起
@@ -3128,7 +3161,6 @@ export class Ch01DormScene extends UIScene {
       return { ok: false, message: messages[result.reason] ?? '现在不能用。' };
     }
     if (!this.preview) saveRunState(result.run);
-    this.syncHpLabel();
     return {
       ok: true,
       message: itemId === 'spicy' ? '使用乃龙辣条：暴击点数 +3，剩余 5 场。' : '使用成功。',
@@ -3227,6 +3259,9 @@ export class Ch01DormScene extends UIScene {
   private onShutdown(): void {
     this.lifecycle.close();
     this.cancelAutoAdvance();
+    // 停帧门复位：场景实例会复用，下一轮 `create()` 的 `resetState()` 会按 `isWakeStart()` 重新初始化；
+    // 这里先回到 idle，避免「已关闭的场景还挂着一个等点击」的标记。
+    this.wakeCgHold = 'idle';
     // 表演：停掉所有延时步骤，白光层必须现在摘掉（DOM 层不会跟着 Phaser 场景消失）。
     this.performing = false;
     this.performanceActive.value = false;

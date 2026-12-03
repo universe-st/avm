@@ -20,6 +20,9 @@ M1a。已交付：M0.9 的全部内容 + 第一章第一节《寝室》（单房
 正式存档（3 槽 localStorage）已接入：自由活动判定、字段清单、损坏兜底与 BGM 恢复见
 `docs/SAVE-SYSTEM.md`；右上角「菜单」图标在 `src/ui/hud-kit.ts`，存读档 UI 在 `src/ui/game-menu.ts`。
 
+**探索 HUD 不显示 HP（2026-12-03 用户要求）**：寝室 / 御膳房顶部信息条只有地点 + 目标；
+`hud-kit` 的 `hpLabel` 已删除，HP 只在战斗玩家标签与菜单角色页出现。别再把探索 HP 加回左上角。
+
 ## 1. 命令
 
 ```bash
@@ -146,6 +149,15 @@ pnpm android:release
 35. **新增/改这些系统后至少跑**：`pnpm check`；战斗舞台 `?stage=battle.ch01.kitchen&phase=mid&hud=0`
     看五键、意志、物品、技能窗；角色面板看当前 HP/暴击；旧档（无 run）读档不崩；预览模式不写 `avm.run.v1`。
     细节与验收清单见 `docs/DESIGN-RPG.md`。
+36. **醒来 CG 停在「点击才继续」（2026-12-03 用户要求）**：战后 `CH01_AFTER_INTRO` 首行的
+    `cg: wake` 是**停帧门**——首句打完只武装（`src/story/ch01-wake-cg.ts` 的 `reduceWakeCgHold`），
+    CG 留在屏幕上、不推进台词、不排自动播放；玩家下一次点击（点屏 / 交互键 / 回车）才消费标记、
+    收起 CG 并演坐起。**不许**在「打字完成」分支里直接 `startWakePerformance()`——它第一件事就是
+    `cg.hide()`，CG 会退回到「只停留打字那一下」（用户报的「很短暂」）。打字没打完的点击仍然只是补全本页；
+    `prefers-reduced-motion` 与自动播放都不能绕过；「跳过」必须走 `release`（清标记、收 CG、坐姿回站立）；
+    `resetState()` / SHUTDOWN 要复位标记（场景实例复用）。护栏 `test/dorm-wake-cg-hold.test.ts`，
+    契约见 `docs/CUE-CONTRACT.md` §4.9。醒来 CG 本身已按用户要求**水平镜像**（郑卿的床对齐寝室地图右侧），
+    见 `docs/ASSET-CREDITS.md` §11.6。
 
 ## 3. 代码风格
 
@@ -214,6 +226,11 @@ pnpm android:release
     `__avmKitchen().mapOpen` 可读开关状态。
 - 改战后黑场胁迫（小白压制周全）：`?stage=scene.ch01.dorm&phase=dark&hud=0` 从「呃……」那一拍直接开始；
   验六拍顺序、黑屏收尾、跳过（结尾卡背后不留黑屏/心跳/小白放大）、`prefers-reduced-motion`。
+- 改醒来 CG / 停帧门（2026-12-03）：`?stage=scene.ch01.dorm&phase=after&hud=0`；
+  验①CG 显示且首句打完后**等 5 秒不点击**，CG 与那句旁白都还在（不是自动继续）；
+  ②点一次 → 收起 CG 并演坐起（不是直接跳下一句）；③首句处点「跳过」→ 不残留 CG、不卡坐姿、能进提问菜单；
+  ④`prefers-reduced-motion` 与「自动」都不能绕过点击；⑤郑卿的床在**右侧**（与寝室地图一致，镜像后的构图）。
+  取证脚本 `.evidence/scripts/verify-wake-cg-hold-2026-12-03.mjs`，截图放 `.evidence/email/231/`。
 - 改舞台目录/预览：`pnpm check`；按 `docs/STAGE-PREVIEW.md` §10 验「URL / 控制台 / HUD 目录 / 未知 id 回退 / hud=0」；新增场景/CG/战斗必须能单点打开、带 seed 重开、返回标题。
 - 改资源：`pnpm assets:check`；确认 `public/assets` 下没有未引用文件。
 - 改 Android：`pnpm android:debug` 出调试包即可；只有用户主动要求时才装模拟器/真机，验「启动到标题、点击开始、返回键」。
@@ -328,6 +345,15 @@ pnpm android:release
   ④ **不要在对话分支里直接 `joystick.setEnabled(false)`**，改状态标记 + `restoreControl()`。
   验收：`__avmKitchen().controlEnabled` / `dialogueOpen`；对话中 false、最后一句之后 true 且能立刻走动；
   DEV 还能 `__avmKitchen.interact('stove.west.1'|'backdoor')` 直接走交互入口，不必站到物件边。
+- **过场 `<video>` 在首帧就绪前必须被一块不透明层压住（2026-12-03 实测）**：Chromium 对还没有首帧的
+  `<video>` 会画**自带的占位图（灰底 + 大播放按钮）**，而且它**不是完全不透明**——底下 canvas 里的房间和
+  左上角 HUD 会隐隐透出来，「查看手机」CG 播放前那个「播放器界面闪一下」就是它（不是播放键、不是加载圈、
+  也不是黑帧；加 `poster` 没用）。现在 `src/ui/video-surface.ts` 先挂一块墨黑盾牌（`VIDEO_SHIELD_COLOR`
+  = `config.xml` 的 `BackgroundColor`），两层视频 `opacity: 0`，只在 `readyState >= HAVE_CURRENT_DATA`
+  之后用 `requestVideoFrameCallback` / 两次 rAF 显形；`REVEAL_FALLBACK_MS`（1.5s）这个兜底**必须挂在
+  「首帧已就绪」之后**——放在挂载时计时（早期版本 250ms）会在低端机首帧更慢时把占位图又放出来。
+  跳过按钮在盾牌与视频之上，黑屏期间也要能点。细节与逐帧证据见 `docs/CG-VIDEO-PERFORMANCE.md` §10。
+
 - **音效必须按「手机外放可闻」验收峰值（2026-11-29 实测）**：厨房那套 SFX 从没归一 ——
   背刺 −17.9 dBFS、脚步声 −43 dBFS（等于静音），用户只会得到「偷袭没有音效」。
   规则：SFX 峰值统一 **−4..−6 dBFS**（BGM 仍是 −16 LUFS），后期必须**在最终 MP3 上复测**

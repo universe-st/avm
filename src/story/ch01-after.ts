@@ -19,6 +19,7 @@ import type { InquiryScript } from './inquiry';
  * `handoff` 是 2026-11-26 用户给的新稿：周全提三个条件（名字 / 别再整我 / 叫小白），
  * 小白在「小白」这个名字上做了一次肉眼可见的内部运算（银白光雾 → 数学符号 → 坍塌 → 平息），
  * 随后接受定名。新稿最后一句是「准备完成之后，在这里跟我对话」，
+ * 交回自由活动之前还有周全应下的一句「老郑，你等着，我马上就来救你。」（2026-12-03 加稿），
  * 所以这一段**不直接进结束卡**，而是交回自由活动（`Ch01Flow.beginPrep`），
  * 由玩家自己走到小白身边开口，才进第二节。
  *
@@ -59,6 +60,8 @@ const xiaobaiNamed = (text: string): DialogueLine => ({
 export const CH01_AFTER_INTRO: readonly DialogueLine[] = [
   // 「BGM 变回校园日常」写在首行：场景绑定本身也会给 ch01Dorm，
   // 但状态型 cue 让「跳过整段」的收尾同样落在校园日常上（不依赖进场绑定）。
+  // 这一行的 `cg: wake` 还是**停帧门**（2026-12-03 用户要求）：打完只武装，CG 停在屏幕上，
+  // 玩家点一下才演坐起（判定在 `src/story/ch01-wake-cg.ts`，不是在这行 cue 上）。
   {
     speaker: '旁白',
     text: '你从地板上坐起来，身上全是冷汗。',
@@ -233,7 +236,8 @@ export const CH01_AFTER_CLOSING: readonly DialogueLine[] = [
  * - 「代号更新确认」：显示名从「白色小精灵」切成「小白」，一记玻璃质确认音；
  *   名字标签同时演 `fx: 'rename'`（白光划过 + 马赛克数据渐变，`src/ui/name-rename-fx.ts`）。
  *
- * 新稿停在「我会带你再次进入郑卿的梦域空间」，随后是自由活动：
+ * 新稿停在「我会带你再次进入郑卿的梦域空间」，随后周全应一句「老郑，你等着，我马上就来救你。」
+ * （2026-12-03 加稿，本段真正的最后一句），然后才是自由活动：
  * 这一段播完**不进结束卡**，流程走 `beginPrep()`（phase `prep`），
  * 玩家要走到小白身边再对话一次才进第二节（见 `Ch01Flow.beginPrep` / `finishPrep`）。
  */
@@ -313,6 +317,10 @@ export const CH01_AFTER_HANDOFF: readonly DialogueLine[] = [
   },
   { speaker: '周全', text: '咳……那么，我们什么时候开始？', portraitEmotion: 'awkward' },
   xiaobaiNamed('你可以做一些准备。准备完成之后，在这里跟我对话。我会带你再次进入郑卿的梦域空间。'),
+  // 2026-12-03 用户加稿（邮件「avm-修改」）：命名段收尾、交回自由活动之前的最后一句。
+  // 小白说完就轮到他回头应下这件事——这一刻他心里放不下的是床上那个还在睡的人。
+  // 立绘用皱眉差分（不是默认脸）：这是咬牙应下的承诺，不是随口一句。
+  { speaker: '周全', text: '老郑，你等着，我马上就来救你。', portraitEmotion: 'frown' },
 ];
 
 /**

@@ -124,6 +124,8 @@ const HANDOFF: readonly Say[] = [
   ['旁白', '你不知道为何，有些激动。或许是你的恶趣味得逞，又或者是因为你竟然在和一个比你强大的多的生物的博弈中取得了些微优势……也许吧。'],
   ['周全', '咳……那么，我们什么时候开始？'],
   ['小白', '你可以做一些准备。准备完成之后，在这里跟我对话。我会带你再次进入郑卿的梦域空间。'],
+  // 2026-12-03 用户加稿：命名段最后一句（交回自由活动之前），说话人是周全。
+  ['周全', '老郑，你等着，我马上就来救你。'],
 ];
 
 function saysOf(lines: readonly DialogueLine[]): Say[] {
@@ -153,7 +155,7 @@ describe('战后剧本 · 原文与顺序', () => {
     expect(CH01_AFTER_CLOSING.at(-1)?.text).toBe('我等待你的抉择。');
   });
 
-  it('衔接段逐字照 2026-11-26 新稿（三个条件 → 定名 → 约定下次进梦域）', () => {
+  it('衔接段逐字照 2026-11-26 新稿（三个条件 → 定名 → 约定下次进梦域 → 周全应下）', () => {
     expect(saysOf(CH01_AFTER_HANDOFF)).toEqual(HANDOFF);
     // 显示名只在「代号更新确认」那一行切成「小白」：之前一律是「白色小精灵」。
     const namedAt = CH01_AFTER_HANDOFF.findIndex((line) => line.speaker === '小白');
@@ -170,6 +172,16 @@ describe('战后剧本 · 原文与顺序', () => {
     for (const line of CH01_AFTER_HANDOFF) {
       expect(newText, `衔接段重复了新稿：${line.text}`).not.toContain(line.text);
     }
+    // 2026-12-03 加稿：这一段真正的最后一句是周全应下的承诺（说话人必须是周全），
+    // 排在小白「准备完成之后……」之后、交回自由活动（`beginPrep()`）之前。
+    const last = CH01_AFTER_HANDOFF.at(-1);
+    expect(last?.speaker).toBe('周全');
+    expect(last?.text).toBe('老郑，你等着，我马上就来救你。');
+    expect(last?.portraitEmotion).toBe('frown');
+    expect(CH01_AFTER_HANDOFF.at(-2)?.speaker).toBe('小白');
+    expect(CH01_AFTER_HANDOFF.at(-2)?.text).toContain('准备完成之后');
+    // 它同时也是全段最后一句：后面不该再接任何台词。
+    expect(CH01_AFTER_ALL_LINES.at(-1)?.text).toBe('老郑，你等着，我马上就来救你。');
   });
 
   it('播放顺序 = intro → 三个分支 → 收尾段（含衔接段）', () => {

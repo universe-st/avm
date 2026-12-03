@@ -1,6 +1,17 @@
 /**
  * 全屏过场视频的 DOM 挂载层（纯 DOM，不依赖 Phaser）。
  *
+ * ## 2026-12-03：首帧就绪前不许露「播放器界面」（用户报「查看手机 CG 播放前闪一下」）
+ *
+ * Android WebView 里**还没有首帧的 `<video>` 不是透明的**：Chromium 会画一张自带的占位图
+ * （灰底 + 一个大播放按钮），而且它**不是完全不透明**——底下 canvas 里的寝室房间、左上角 HUD
+ * 会隐约透出来。两个 `<video>`（背景模糊 + 前景）各自解码，还会出现「前景已经是 CG、背景仍是
+ * 占位图」的混合帧，正是用户截图里「CG + 角落透出 HUD」的样子。
+ *
+ * 现在两层一起被一块**不透明墨黑盾牌**（`VIDEO_SHIELD_COLOR`）压住，视频层先 `opacity: 0`，
+ * 等首帧真的被合成器呈现（`requestVideoFrameCallback` / 两次 rAF）再淡入。跳过按钮不在盾牌下面，
+ * 全程可点。
+ *
  * ## 要解决的问题
  *
  * CG 是 9:16（720×1280），手机视口常常是 9:19.4～20:9，`object-fit: contain` 会在上下留出
@@ -83,6 +94,35 @@ const FOREGROUND_STYLE = `${BASE_LAYER_STYLE}object-fit:contain;`;
 export const VIDEO_BACKDROP_FILTER = 'blur(28px) brightness(.55) saturate(.9)';
 export const VIDEO_BACKDROP_SCALE = 1.18;
 
+/**
+ * 视频层下面那块墨黑底的颜色（= `cordova/config.xml` 的 `BackgroundColor`、游戏本体底色）。
+ *
+ * 它的唯一职责是**盖住 canvas**：首帧解码前视频层是透明的（或只是浏览器的占位图），
+ * 没有它就会把上一场景的房间和 HUD 露出来。
+ */
+export const VIDEO_SHIELD_COLOR = '#05060a';
+
+/** 盾牌：铺满全屏、不吃事件、与视频底层同 z-index（DOM 在前 → 画在视频下面）。 */
+const SHIELD_STYLE =
+  `position:fixed;inset:0;width:100%;height:100%;pointer-events:none;` +
+  `background:${VIDEO_SHIELD_COLOR};`;
+
+/**
+ * 首帧就绪前视频层保持不可见。
+ *
+ * 只靠「不加 poster」是不够的：Chromium 会自己画占位图（灰底 + 播放按钮），还会半透明地
+ * 透出 canvas。这里先 `opacity: 0`，首帧呈现后再淡入（具体时机见 `revealOnFirstFrame`）。
+ */
+const PENDING_FRAME_STYLE = 'opacity:0;transition:opacity 160ms linear;';
+
+/**
+ * 首帧**已经解码**之后，再等合成器呈现一帧的上限；到点仍显形（页面被遮挡时 rAF 不跑）。
+ *
+ * 注意它只在 `readyState >= HAVE_CURRENT_DATA` 之后才开始计时，所以「首帧解码比它慢」不会
+ * 导致露出浏览器的占位图——这正是 2026-12-03 那个闪。别再调回 250ms 量级。
+ */
+export const REVEAL_FALLBACK_MS = 1500;
+
 /** 背景：同一段画面铺满 + 模糊压暗，填掉上下黑边；放大一点让模糊边缘不露白。 */
 const BACKDROP_STYLE =
   `${BASE_LAYER_STYLE}object-fit:cover;` +
@@ -154,8 +194,60 @@ function createVideoElement(
   element.muted = muted;
   element.loop = loop;
   if (src !== '') element.src = src;
-  element.style.cssText = `${style}z-index:${zIndex};`;
+  element.style.cssText = `${PENDING_FRAME_STYLE}${style}z-index:${zIndex};`;
   return element;
+}
+
+/**
+ * 等首帧真的被合成器呈现之后再让这一层显形。
+ *
+ * **显形的前置条件只有一个：`readyState >= HAVE_CURRENT_DATA`（首帧已经解码）。**
+ * 浏览器的占位图只在「没有帧可画」的时候出现，所以只要严格等这个条件，就不会再露占位图。
+ * 顺序：
+ * 1. 已经就绪就立刻排（先查状态，事件可能早就发过了）；否则等 `loadeddata` / `canplay`；
+ * 2. 就绪后优先用 `requestVideoFrameCallback`——它保证「真的有一帧被呈现」；
+ * 3. 没有这个 API（或暂停中不回调）就退到两次 rAF；
+ * 4. 两条路都不来（页面被遮挡 / rAF 被节流）时才在 **1.5s 后**兜底显形。
+ *
+ * ⚠️ 兜底计时器必须**在首帧就绪之后**才开始算。放在挂载时就开始（早期版本是 250ms）会在
+ * 低端机上首帧解码比它慢时把占位图放出来——那正是要修的闪。首帧一直不来时不要去「硬显形」，
+ * 交给调用方的兜底（`cutscene-video` 6s 判卡死、`cg-reveal` 3s 放行）收场。
+ */
+function revealOnFirstFrame(element: HTMLVideoElement): void {
+  let revealed = false;
+  const reveal = (): void => {
+    if (revealed) return;
+    revealed = true;
+    element.style.opacity = '1';
+  };
+  const afterFrameReady = (): void => {
+    const video = element as HTMLVideoElement & {
+      requestVideoFrameCallback?: (callback: (now: number, metadata: unknown) => void) => number;
+    };
+    if (typeof video.requestVideoFrameCallback === 'function') {
+      try {
+        video.requestVideoFrameCallback(() => reveal());
+      } catch {
+        // 个别实现会在 readyState 不足时抛：交给下面的 rAF / 定时器。
+      }
+    }
+    if (typeof window.requestAnimationFrame === 'function') {
+      window.requestAnimationFrame(() => window.requestAnimationFrame(reveal));
+    }
+    // 只有走到这里（首帧已解码）才允许计时兜底；长度取 1500ms，别再把占位图放出来。
+    window.setTimeout(reveal, REVEAL_FALLBACK_MS);
+  };
+  if (element.readyState >= 2) {
+    afterFrameReady();
+    return;
+  }
+  const onReady = (): void => {
+    element.removeEventListener('loadeddata', onReady);
+    element.removeEventListener('canplay', onReady);
+    afterFrameReady();
+  };
+  element.addEventListener('loadeddata', onReady);
+  element.addEventListener('canplay', onReady);
 }
 
 /** 暂停 → 清 src → load() → 移除。顺序不能反：先摘 src 再 load 才会真正释放解码器。 */
@@ -212,6 +304,15 @@ export function mountVideoSurface(options: VideoSurfaceOptions): VideoSurfaceHan
 
   // ---------------------------------------------------------------- 元素
 
+  /**
+   * 墨黑盾牌先挂上去，再挂视频：DOM 里在前 + 同 z-index ⇒ 画在两层视频下面。
+   * 首帧解码前玩家看到的是这块纯净底色，而不是浏览器的占位图 + 透出来的寝室 HUD。
+   */
+  const shield = document.createElement('div');
+  shield.setAttribute('data-avm', 'video-shield');
+  shield.style.cssText = `${SHIELD_STYLE}z-index:${baseZIndex};`;
+  document.body.appendChild(shield);
+
   // 先建背景、再建前景：DOM 顺序与 z-index 一致，读代码时不会误以为前景在下。
   const backdrop =
     layout === 'fill'
@@ -238,6 +339,10 @@ export function mountVideoSurface(options: VideoSurfaceOptions): VideoSurfaceHan
     document.body.appendChild(backdrop);
   }
   document.body.appendChild(foreground);
+
+  // 两层各自等自己的首帧：前景与背景是两条解码流水线，谁先好谁先显形。
+  revealOnFirstFrame(foreground);
+  if (backdrop) revealOnFirstFrame(backdrop);
 
   // ---------------------------------------------------------------- 播放
 
@@ -344,6 +449,8 @@ export function mountVideoSurface(options: VideoSurfaceOptions): VideoSurfaceHan
       if (backdrop) releaseVideoElement(backdrop);
       skipButton?.remove();
       skipButton = null;
+      // 盾牌最后摘：视频层先消失，别在这一拍把 canvas 露出来。
+      shield.remove();
     },
   };
 

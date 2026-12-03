@@ -46,8 +46,6 @@ export interface StageHeaderModel {
   readonly onMap?: () => void;
   /** 战斗里不显示章节名，改成一个短标签（如「清除协议」）。 */
   readonly subtitle?: string;
-  /** 探索阶段的生命值短标签（如 `HP 52/112`）；战斗里用自己的玩家标签。 */
-  readonly hpLabel?: Ref<string>;
 }
 
 const SMALL_BUTTON_WIDTH = 92;
@@ -148,9 +146,6 @@ export function buildStageHeader(model: StageHeaderModel): void {
               }
             } else {
               Text(model.chapter, { size: 'sm', tone: 'primary', maxLines: 1, ellipsis: true });
-            }
-            if (model.hpLabel) {
-              Text(() => model.hpLabel?.value ?? '', { size: 'xs', tone: 'muted', maxLines: 1 });
             }
           },
         );

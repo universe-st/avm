@@ -188,8 +188,9 @@ private finishDialogue(): void {
 
 1. **只有 `closing` 能推进节点**：`finishDialogue()` 里先判
    `currentNode === 'after' && afterStage !== 'closing'` → `openInquiryMenu()` 后 return；
-   `closing` 播完**不再直接 `nodeCompleted()` 进结束卡**（2026-11-26 新稿最后一句是
-   「准备完成之后，在这里跟我对话」），而是 `flow.beginPrep()` 交回自由活动：
+   `closing` 播完**不再直接 `nodeCompleted()` 进结束卡**（2026-11-26 新稿停在
+   「准备完成之后，在这里跟我对话」；2026-12-03 加稿后本段最后一句是周全的
+   「老郑，你等着，我马上就来救你。」，仍属 `closing` 段），而是 `flow.beginPrep()` 交回自由活动：
    玩家走到小白身边按交互 → `flow.finishPrep()` → 结束卡。
 2. **黑屏是无条件收尾**：`blackout` 是表现型（跳过不补演），但 `finishDialogue()` 无论走哪条路
    都会 `setBlackout(false)`，否则结束卡/下一节会压在黑屏上。黑屏块本身夹在
@@ -285,6 +286,44 @@ private finishDialogue(): void {
 - 护栏：`test/ch01-after-script.test.ts`（三拍顺序 / 音效挂点 / 显示名切换）、
   `.evidence/scripts/verify-naming-2026-11-26.mjs`（逐拍截图 + prep 交互 + 结束卡）、
   `.evidence/scripts/verify-naming-flow-2026-11-26.mjs`（正式 after 流程 / 跳过 / reduced）。
+
+### 4.9 醒来 CG 的停帧门（`cg: wake`，2026-12-03）
+
+战后 `CH01_AFTER_INTRO` 首行是「你从地板上坐起来，身上全是冷汗。」+ `cg: wake`。
+用户 2026-12-03 的要求：「这句台词前面还有个CG画面，停留很短暂。把那张画面镜像。并且直到用户点击才继续。」
+
+它**不是一个 cue**，而是「什么时候允许演坐起」的一道门。判定唯一真值在
+`src/story/ch01-wake-cg.ts` 的 `reduceWakeCgHold(phase, event)`：
+
+| 当前状态 | 事件 | 效果 | 场景做什么 |
+| --- | --- | --- | --- |
+| `pending`（战后进场，首句还在打字） | `first-line-typed` | `arm` | 只武装：`cancelAutoAdvance()` + `return`，**CG 保持显示、不推进台词** |
+| `pending` | `advance` | `none` | 这一下点击只是「补全本页」 |
+| `holding`（首句已打完，CG 停着） | `advance` | `perform` | 消费标记 → `startWakePerformance()`（收 CG + 坐起），**不**先 `requestAdvance()` |
+| `pending` / `holding` | `skip` | `release` | 清标记、`cg.hide()`、`player.setSitting(false)`，再走 `finishDialogue()` 后续 |
+| `idle` | 任意 | `none` | 普通对话行为 |
+
+四条硬约束：
+
+1. **「打字完成」分支里不许直接 `startWakePerformance()`**：表演第一件事就是 `suppressWakeCg = true; cg.hide()`，
+   CG 会退回到「只停留打字那一下」——那正是用户报的「很短暂」。
+2. **自动播放 / `prefers-reduced-motion` 都不能绕过**：`scheduleAutoAdvance()` 在 `holding` 时早退
+   （放在 `settings.autoAdvance` 判定之前，所以中途点「自动」也顶不掉停帧）；reduced 只影响表演时长。
+3. **跳过必须 `release`**：不能留一张 CG 挂在提问菜单/结束卡背后，也不能让已经「站起来」的人继续坐着。
+4. **场景实例复用**：`resetState()` 用 `initialWakeCgHold(this.isWakeStart())` 重置，SHUTDOWN 回到 `idle`；
+   旧的一次性布尔 `wakePerformancePending`（把「停帧」和「演过没」混在一起）已删除，不要再复活。
+
+停帧门只看「首行 + 最后一页」：`event.index === 0 && event.pageIndex === event.pageCount - 1`，
+所以首句若被分页，也要等最后一页打完才武装。预览 `phase=dark` / `phase=naming` 从切片中间进，
+`isWakeStart()` 为 false，天然是 `idle`。
+
+护栏 `test/dorm-wake-cg-hold.test.ts`（判定表逐条 + 源码接线：打字分支只 arm、点击分支先消费标记、
+自动播放早退、跳过 release、reset/SHUTDOWN 复位）；取证
+`.evidence/scripts/verify-wake-cg-hold-2026-12-03.mjs`（1s / 5s 不点击对照 + 点击后坐起 + 跳过）。
+
+醒来 CG 本身按同一封邮件**水平镜像**过（原图郑卿睡在画面左侧上铺，寝室地图里他的床在右侧）：
+`public/assets/img/cg/ch01/wake.webp`（1080×1920，WebP q88）与 `assets-src/cg/ch01/wake-source.jpg`
+（无损 PNG）都原地翻转，登记见 `docs/ASSET-CREDITS.md` §11.6。
 
 ---
 
