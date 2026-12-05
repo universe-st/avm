@@ -138,11 +138,21 @@ export interface BattlePartySetup extends BattleUnitSetup {
 
 export interface BattleEnemySetup extends BattleUnitSetup {
   readonly art: EnemyArtId;
-  /** 初始点位；不写时用 seed 从空点位里随机。 */
+  /** 初始点位；不写时用 seed 从 `BattleSetup.enemySpawn` 指定的池子里随机。 */
   readonly slot?: SlotId;
   /** 不写默认 `chaser`。 */
   readonly behavior?: BattleBehavior;
 }
+
+/**
+ * 未写 `slot` 的敌人从哪个池子里随机（seed 决定，见 `core/placement.ts`）。
+ *
+ * - `'middle-seven'`：**中间七个点位**（四三四去掉四个角，`MIDDLE_SEVEN_SLOTS`）；
+ * - `'any'`：全部空点位（11 个）。
+ *
+ * 只有「没有显式 `slot`」的敌人受影响；剧情脚本写死点位的（金殿 `center` 等）不变。
+ */
+export type EnemySpawnPool = 'middle-seven' | 'any';
 
 export interface BattleSetup {
   readonly id: string;
@@ -150,6 +160,13 @@ export interface BattleSetup {
   readonly arena: BattleArena;
   readonly party: readonly BattlePartySetup[];
   readonly enemies: readonly BattleEnemySetup[];
+  /**
+   * 未写 `slot` 的敌人从哪个池子里随机。
+   *
+   * 省略 = `'middle-seven'`（中间七个点位；2026-12-05 邮件 240：
+   * 敌人撒到四角会把开局变成「角落罚站」）。剧情写死点位的敌人不受影响。
+   */
+  readonly enemySpawn?: EnemySpawnPool;
   /** 战斗内可用的道具快照（itemId → 数量）；省略 = 无道具。 */
   readonly items?: Readonly<Record<string, number>>;
   /**

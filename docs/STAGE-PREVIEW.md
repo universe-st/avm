@@ -355,6 +355,8 @@ CG 构图要求见 `docs/ART-STYLE.md`：主体放中心 4:5 安全区；查看�
 - `facing=up|upRight|right|downRight|down|downLeft|left|upLeft`：覆盖**第一只怪物**的初始朝向（双怪/沙盒也只改第一只），用来逐个验收八向图。**请和 `skip=1` 一起用**：`phase=mid` 会模拟回合，怪物可能已经转向，看到的就不是你指定的朝向。
 - `skip=1`：跳过开场卡，直接进玩家回合（`/battle.ch01.kitchen&skip=1`）。
 - DEV 后门：`__avmBattle()` 返回 `{phase, activeId, party, enemies, intents, pendingMove, knownEnemies, order, gauges, selectedTargetId, playerHp, enemyHp, slot, facing, intent, log}`；点一下前后各读一次，直接断言 seq/enemyActions/HP/目标/落点的变化，不靠截图猜。
+- 行动表 rail 的 y **跟着页眉实测底边**（2026-12-05 邮件 uid=237）：页眉是 Compose 排的，UI 根会把设备安全区（刘海/状态栏）写成自己的 padding，页眉整块下移；rail 是原生层。场景在 HUD 挂载后量页眉底边 → `planBattleLayout({ headerBottom })`（见 `src/battle/layout.ts`），验收脚本 `.evidence/scripts/verify-mail-237-battle-hud-2026-12-05.mjs`：
+  `BASE_URL=http://127.0.0.1:5173 INSET_TOP=47 node .evidence/scripts/verify-mail-237-battle-hud-2026-12-05.mjs probe`（`INSET_TOP` 模拟刘海机；断言地点行块与行动表行 bbox 不相交）。
 - v3.1/v3.2 战场只画角色/行动表 chip/伤害数字/技能动画；**不画常驻名牌、HP、点位圈、朝向/背袭、目标白圈**；**当前选中敌人脚下有闪烁绿圈、头顶有名字/血条（受击下降动画）**；玩家受击临时头顶血条；十一点位四三四按等距六边形网格布置；御膳房纯地面无墙；其他地面圈只在普通移动/落点选择出现。属性/闪避只在「小白」图鉴。
 - 攻击先弹技能窗（一个技能也弹）；未知怪不显示预计伤害，已知怪才显示；非背袭命中进入落点选择（移动键「留在原地」）。
 - 规则真值：`docs/DESIGN-BATTLE.md`；单测 `test/battle-*.test.ts`（含 `battle-pending`、`battle-codex`）。

@@ -66,6 +66,33 @@ export const SLOT_ORDER: readonly SlotId[] = [
 ];
 
 /**
+ * 四个角（四三四的两端死胡同）：只有 2 个邻点。
+ *
+ * 只有「敌人随机池」会用它——把四角从池子里扣掉，见 `MIDDLE_SEVEN_SLOTS`。
+ */
+export const CORNER_SLOTS: readonly SlotId[] = [
+  'upperFarLeft',
+  'upperFarRight',
+  'lowerFarLeft',
+  'lowerFarRight',
+];
+
+/**
+ * 中间七个点位 = 四三四去掉四个角（`CORNER_SLOTS`）。
+ *
+ * 顺序沿用 `SLOT_ORDER`：上排内侧 2 → 中排 3 → 下排内侧 2，即
+ * `upperLeft` / `upperRight` / `left` / `center` / `right` / `lowerLeft` / `lowerRight`。
+ *
+ * **这是「敌人初始站位池」的唯一真值**（`BattleSetup.enemySpawn: 'middle-seven'`，默认）：
+ * 2026-12-05 邮件 240（uid=240）——遭遇战开局把怪撒到四角时，玩家只要站住相邻点
+ * 就能把一只怪堵成死胡同，或者看着它从头到尾贴墙挪，开局就变成摆拍。
+ * 场景/数据不得各写一份集合，要从这里取。
+ */
+export const MIDDLE_SEVEN_SLOTS: readonly SlotId[] = SLOT_ORDER.filter(
+  (slot) => !CORNER_SLOTS.includes(slot),
+);
+
+/**
  * 默认玩家补位顺序（只给 `placement.ts` 用）。
  *
  * 先补**中排与下排**：上排离行动表最近，角色头顶容易被 rail 压；

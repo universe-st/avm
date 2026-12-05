@@ -344,7 +344,7 @@ prep 里跟小白开口不是「一句台词 → 结束卡」，而是
 | `opening`（`prepScript='opening'`） | 回四选项菜单，**不推进流程** | 该段没有状态型 cue |
 | `branch`（选项 1/2） | 回**同一个**菜单（`prepHubAfterBranch`），**不推进流程** | 没有状态型 cue；零食变体在**播之前**就按背包定好，跳过不会换成另一句 |
 | `roam`（选项 3「我再去准备一下。」） | **没有台词段**：`picker` 返回 `resumesRoam: true` + 空台词 + `stage:'roam'`，场景只关窗、`syncControls()` 还控制权 | 无段可跳过；不碰 `flow`，不调 `startDialogue()` |
-| `ready`（选项 4） | `flushStateCues()` → 白闪 → `flow.finishPrep()` → 结束卡 | 没有状态型 cue |
+| `ready`（选项 4） | `flushStateCues()` → 白闪 → `flow.finishPrep()` → 正式流程直接进御膳房（预览才结束卡） | 没有状态型 cue |
 
 四条硬约束：
 

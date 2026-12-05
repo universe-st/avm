@@ -1,5 +1,6 @@
 import { Branch, Button, Column, Panel, Row, Spacer, Text } from '@phaser-mvvm/widgets/compose';
 import type { Ref } from '@phaser-mvvm/core';
+import type { Widget } from '@phaser-mvvm/phaser';
 import { buildDialoguePanel, buildStageHeader, type DialoguePanelModel } from './hud-kit';
 import { BATTLE_HEAD_KEYS } from '../assets/keys';
 
@@ -58,8 +59,15 @@ export interface BattleHudModel {
  * - **原生层负责**行动表、角色、伤害数字；战场不再常显点位环/意图/名牌。
  *
  * 中间那段 Spacer 就是留给原生行动表的位置；高度从 layout 传入（v3.1 = 64）。
+ *
+ * 返回值把**页眉 widget** 交给场景：原生行动表要贴在这块页眉的**实测底边**下面，
+ * 否则设备安全区（刘海/状态栏）把页眉推下来时，行动表还钉在设计坐标上就会压住地点行
+ * （2026-12-05 邮件 uid=237）。见 `src/battle/layout.ts` 文件头。
  */
-export function buildBattleHud(model: BattleHudModel): void {
+export function buildBattleHud(model: BattleHudModel): BattleHudHandle {
+  /** 页眉必须在根 Column 的 lambda 里建（它要进同一条纵向流），再从这里带出去。 */
+  let header: Widget | undefined;
+
   Column(
     {
       width: 'fill',
@@ -69,13 +77,13 @@ export function buildBattleHud(model: BattleHudModel): void {
       alignItems: 'stretch',
     },
     () => {
-      buildStageHeader({
+      header = buildStageHeader({
         location: model.location ?? '梦域 / 金殿',
         chapter: '第一章 · 权力之梦',
         objective: model.turnLabel,
         subtitle: model.subtitle ?? '战斗 · 十一点位',
         onMenu: model.onMenu,
-      });
+      }).header;
 
       // 原生行动表区（标题 + 头像 chip）。
       Spacer({ height: model.railHeight });
@@ -99,6 +107,17 @@ export function buildBattleHud(model: BattleHudModel): void {
       );
     },
   );
+
+  if (!header) {
+    throw new Error('buildBattleHud: 页眉 widget 没建出来——它必须建在根 Column 的 lambda 里');
+  }
+  return { header };
+}
+
+/** `buildBattleHud` 交给场景的把手：只需要页眉，用来量行动表该从哪一行开始。 */
+export interface BattleHudHandle {
+  /** 页眉（地点 / 目标 / 副标题）的 widget；量底边用。 */
+  readonly header: Widget;
 }
 
 /** 底部指令区（攻击 / 移动 / 防御 + 日志）。 */

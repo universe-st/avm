@@ -2,10 +2,11 @@
 
 ## 0. 当前阶段
 
-M1a。已交付：M0.9 的全部内容 + 第一章第一节《寝室》（单房间探索、小白登场、第一场剧情战、战后征召与命名、准备阶段、结束卡）
+M1a。已交付：M0.9 的全部内容 + 第一章第一节《寝室》（单房间探索、小白登场、第一场剧情战、战后征召与命名、准备阶段；**正式流程没有结束卡**，收尾直接进第二节，结束卡只在预览里出现）
 + 第一章第二节《御膳房》（五幕探索：落点/门开躲屏风/草堆背刺变老肯/跟随应答/看飞机变老麦、约一屏半的有限射程扇形视野与三层暗幕、遭遇战、结束卡「养心殿待续」）。
 
-**正式流程已串起来**：标题 → 开幕 → 寝室 → 金殿剧情战 → 结束卡「进入第二节」→ 御膳房 → 结束卡。
+**正式流程已串起来**：标题 → 开幕 → 寝室 → 金殿剧情战 → （白闪）直接进入御膳房 → 结束卡。
+（2026-12-05 邮件 uid=238：第一节「第一节 · 完」结束卡已从正式流程移除，预览 `preview === true` 仍弹原卡。）
 检查点 `dorm.*` / `ch01.complete` / `kitchen.explore` / `kitchen.done`，标题「继续游戏」可直达御膳房。
 标题左下角有**游戏内测试入口**（见 `docs/STAGE-PREVIEW.md` §13），APK 里也能跳任意场景。
 
@@ -208,6 +209,18 @@ pnpm android:release
     护栏 `test/loader-handoff-hold.test.ts`，细节与逐帧数据见 `docs/CG-VIDEO-PERFORMANCE.md` §11。
     以后凡是「点一下就切场景」的入口，都不要自己写计时器撤罩。
 
+43. **御膳房第二幕是「先躲、两人再进门」（2026-12-06 邮件 242）**：
+    旧写法门一开就把老麦老肯摆到门口，玩家得当着两个活人的面横穿走廊去屏风后——用户原话
+    「如果指的是屏风，那在两个大活人面前过去也太离谱了」。现在的顺序是
+    **门闩响 → 躲藏窗口（两人还在门外，画面上没有他们）→ 玩家躲进屏风 → `openDoorForPair()`
+    演门开+两人进场（约 1 秒）→ `pair-enter` 台词 → 自动出藏跟上**。
+    三个配套点不许退化：①躲藏指引必须点名**屏风**（目标 / 小白台词 / `KITCHEN_HIDE_SCREEN_MARKER`
+    金标 / `KITCHEN_HIDE_PROMPTS`），旧文案「躲起来」等于没说；②「已躲藏」不能与「人站在空地上」
+    同时成立——进藏要**下蹲 + 屏风前的半透明绢面**（`showScreenVeil`，尺寸跟着精灵走，头不许露在
+    屏风上面）；③传膳门触发区只认**门前那一行 (15,4)**、门前先把玩家落位并把门从暗幕里照亮，
+    第四幕门前停步同样改成 (15,4) 且「走到了才开口」（不再半路瞬移 + 开念）。
+    护栏 `test/ch01-kitchen-hide-flow.test.ts`，剧本见 `docs/CH01-KITCHEN-SCRIPT.md` §2-1。
+
 ## 3. 代码风格
 
 - TypeScript strict；`verbatimModuleSyntax`；类型导入用 `import type`。
@@ -225,13 +238,14 @@ pnpm android:release
 - 改命名段（2026-11-26 新稿）：`?stage=scene.ch01.dorm&phase=naming&hud=0` 从「行吧。不过，你得答应我三个条件。」开始；
   运算那几句（「小白……」/「相似度低于7%」/「但……」）换 `portraitEmotion: 'thinking'` 差分（`img.char.portrait.xiaobai_thinking`）；
   验光雾三拍（翻涌 → 坍塌 → 平息）、冷风（冷蓝闪 + 冷色暗角脉冲）、「好耶」星火、显示名在「代号更新确认」处切成「小白」、
-  演完回到自由活动（`phase=prep`，目标「准备好后，跟小白对话」）、走到小白身边按交互 → 白闪 → 结束卡；
+  演完回到自由活动（`phase=prep`，目标「准备好后，跟小白对话」）、走到小白身边按交互 → 白闪 →（正式流程）直接进御膳房；
   再验「跳过」（第一句就点跳过 → 仍到 prep、光雾不残留）与 `prefers-reduced-motion`（静态光雾、能走到 prep）。
   prep 里床/桌必须显示常驻金色「◆ 翻找」标记；靠近后由交互提示/金圈接管，领取后对应标记消失。手机端不显示 `[E]` 之类键位，只显示动作名（`src/ui/interaction-hint.ts`）。
   准备阶段站在郑卿床边也有可重复短句（提示「看看郑卿」，`CH01_PREP_ZHENG_LINES`）：优先级固定为「翻找 > 小白 > 郑卿」，
   它不是流程节点、不推进目标，看完必须把控制权还回来；探索阶段的「叫醒郑卿」节点不受影响。护栏 `test/ch01-prep-zheng.test.ts`。
   准备阶段跟小白开口（2026-12-03 邮件 uid=233）是「出场句 → 四选项 → 分支回菜单 → 选出发才白闪」：
-  验四选项按钮无编号、选项 1/2 播完回到**同一**四选项菜单（问过不消失）、选项 4 才白闪 + 结束卡；
+  验四选项按钮无编号、选项 1/2 播完回到**同一**四选项菜单（问过不消失）、选项 4 才白闪 +
+  **正式流程直接进御膳房（不弹结束卡，`saveProgress('ch01.complete')` 在切场前写）**；预览流程仍弹原结束卡；
   **选项 3「我再去准备一下。」**（2026-12-05）点完菜单关掉、`dialogueOpen=false`、摇杆回来、`phase` 仍是 `prep`、
   目标不变、能真的走动；再走回小白身边按交互仍能重新开菜单；
   选项 1 的零食台词按背包二选一（预览流程 = 三样都有；正式流程空背包 = 「去找找吧」）；
@@ -251,6 +265,12 @@ pnpm android:release
   - 御膳房双怪：`?stage=battle.ch01.kitchen&phase=opening|mid|victory|defeat&hud=0`；验「攻击」按钮基础只显示“攻击”（不带目标名/伤害）→ 先弹技能窗 → 选好技能后点敌人选目标（可取消，取消键是移动键）→ **选中有效目标后按钮变红色发光的「确认攻击」** → 点确认发动；选目标阶段顶部红字「请选择攻击目标」，与落点红字「请选择移动位置」同款同位置；**可选的相邻目标脚下黄圈闪烁**（选中后变绿圈，其他可选仍黄圈）；**选中目标头顶显示名字 + 红色血条，取消/死亡/胜负后隐藏**；点非法目标（距离不够）时脚下红圈闪 3 次 + 顶部红字闪「距离不够」，随后红圈消失、保持未选中；场上除选目标黄/绿/红圈和选中目标头顶名字/血条外无圈、无常规名牌、无 HP、未知怪不显示预计伤害、命中后非背袭进入落点选择、背袭留在原地、平减防御、只杀一只不结束、全灭胜利、回御膳房（不写 `dorm.after`）。正常进战斗时开场卡期间战斗曲不提前起，`intro` 关闭后 `ch01Battle` 从 0 起播。
   - 小白图鉴：底部 HP 行右侧「小白」按钮；未攻击过的怪显示 `？？？`，攻击命中一次后显示 HP/攻击/防御/速度/技能；预览命中只更新内存不写盘；跨战斗/跨会话持久。
   - 多怪沙盒：`?stage=battle.sandbox.multi&phase=opening|mid&hud=0`；验随机点位/追击/堵路/落点选择。
+  - **未写 `slot` 的敌人只在「中间七个点位」内随机（2026-12-05 邮件 240）**：池子唯一真值是
+    `slots.ts` 的 `MIDDLE_SEVEN_SLOTS`（四三四去掉四角），由 `BattleSetup.enemySpawn` 选（默认
+    `'middle-seven'`，`'any'` 才回到全 11 点）；显式 `slot`（金殿 `center`）不受影响。放不下直接抛数据错误，
+    不许静默撒回四角。`?stage=battle.ch01.kitchen&phase=mid&hud=0&seed=N` 换 seed 应看到不同站位；
+    护栏 `test/battle-placement-middle-seven.test.ts`；几何类用例用 `test/helpers/battle-fixtures.ts` 的
+    `pinnedKitchenBattle()` 钉旧站位。
   - 8 向美术：`&facing=up|upRight|right|downRight|down|downLeft|left|upLeft`。
   - DEV 后门：`__avmBattle()` 读 `{phase, activeId, party, enemies, intents, pendingMove, knownEnemies, order, gauges, selectedTargetId, targetingSkillId, playerHp, enemyHp, slot, facing, intent, log}`；别靠截图猜回合数。
   - `?stage=...&skip=1` 跳过开场卡直接玩家回合；`hud=0` 关预览 HUD。
@@ -258,6 +278,11 @@ pnpm android:release
 - 改御膳房探索（2026-11-29 起追击/警觉/潜行/偷袭）：
   `?stage=scene.ch01.kitchen&phase=explore&hud=0`；`__avmKitchen()` 读
   `{phase, exposure, exposureStage, grace, sneaking, crouching, nearCover, enemies[{id,phase,alert}], chasers, cleared, encountering}`。
+  - **改地图/碰撞**：`&debug=1` 会把**碰撞格**铺在画面上（红 = `#`、琥珀 = `o`、空格可走）；
+    改完 ASCII 必须跑 `python3 tools/compose-kitchen-map.py` 重出「视觉格」快照，
+    否则 `test/kitchen-airwall.test.ts` 变红（它保证「挡路格都有可见遮挡、可走格没画成墙」）。
+    逐行对拍用 `python3 tools/report-kitchen-airwalls.py`（A 空气墙 / B 穿模 / C 画着道具却可走）。
+    完整根因与验收见 `docs/DESIGN-KITCHEN-MAP.md` §8.5。
   - 站桩追击：`&spot=kitchen` 站着等 → 御厨进入 `chase` 并真的贴上来；附近怪被召唤（`chasers` 变多）。
   - 警觉：`&alert=95` 直接设条；满格 → `phase='expelled'`，黑幕 + `[E] 跟小白说话`（底部同款按钮）→ 对话 → 回检查点、`exposure=0`。
   - 潜行：空地按不出来（提示「贴着墙才能潜行」）；`spot=` 贴墙位置按 SHIFT → `crouching=true`；走离墙 1.25 格自动起身。
@@ -322,6 +347,15 @@ pnpm android:release
 
 ## 5. 已知坑
 
+- **御膳房的「空气墙」＝ ASCII 写了 `o`、合成脚本却没在那儿摆道具（2026-12-06 邮件 uid=241）**：
+  整图 `kitchen.webp` 由 `tools/compose-kitchen-map.py` 生成，它只画两样东西——ASCII 的 `#`（墙砖）
+  和 `placements` 里的道具，**`o` 本身不产生任何像素**。所以「ASCII 是 `o`」必须同时意味着
+  「`placements` 里有个道具压在那几格上」。本次清掉 37 格（备膳间行 17–18 的"东西长案"、
+  库房行 8–9 的 `oo..oo`、柴房列 21 的筐）——它们从 2026-10-31 起就只在 ASCII 里存在。
+  以后再往 ASCII 写 `#`/`o`：要么同时改 `placements` 补道具，要么别挡路；
+  `test/kitchen-airwall.test.ts` 会拿合成脚本产出的视觉格逐格对拍。
+  **别用「悄悄加一堵看不见的碰撞」修玩法**——挡路的格子必须在画面上看得见。
+
 - **场景实例在 `scene.restart()`（菜单读档）与「离开后再次进入」时是同一个对象，类字段不会重置。**
   `SHUTDOWN` 里置位的生命周期闩（旧写法 `private shuttingDown`）必须在新一轮 `create()` 复位；否则这个实例
   之后的所有异步回调都会被永久判成「场景已关闭」。2026-11-18 的「寝室读档后手机 CG 播完不接小白台词、
@@ -373,7 +407,7 @@ pnpm android:release
 - **1200×648 / 360×640 短屏**：`planBattleLayout` 的点位间距会被压到约 114（下限 96 / 上限 172；上下排垂直偏移 = spacing×√3/2，上排给 200 高的御厨留头）；行动表只留一行（rail 64 / fieldTop 192），战场无常规名牌/意图/点位圈，所以短屏只剩角色、行动表 chip、底部 HUD。**常驻无名牌，属性只在小白图鉴；选中目标头顶名字/血条是唯一例外**；不要再加回 `point.y-300` 名牌、全怪 HP 条、方位文字、背袭楔形/朝向三角或静态点位环。
 - **点位点击区是圆形，且必须盖住脚下的黄圈（2026-11-25 用户拍板 + 实测返修）**：`slotHitCircle(spacing)`（`src/battle/layout.ts`）给出 `{radius, offsetY}`——半径 `min(84, spacing×0.49)`（直径 ≤ 间距，相邻点位不重叠），圆心**下移**到「整个移动/落点黄圈都在圆内」的位置（黄圈是 `drawSlotRing` 默认椭圆：中心 脚底+4、46×15；用 24 点采样倒推 offset，手机 172→r84/offset40、短屏 114→r55/24、96→r47/22）。**不要把圆心放回脚底正上方、圆底贴脚底**：那样黄圈下半圈点不动，用户实测「点黄圈没反应、要往上点」。圈尺寸跟点击区同源：`slotRingSize(spacing)` 短屏等比收圈（46×15 上限），`drawMoveMarker` 与 `slotHitCircle` 必须用同一套。场景用 `zone.setInteractive(new Phaser.Geom.Circle(r, r, r), Phaser.Geom.Circle.Contains)`；护栏 `test/battle-layout.test.ts` 的 `slotHitCircle` / 黄圈整圈覆盖用例。
 - **玩家/怪物一次只能走到相邻点位**：`adjacentSlots()`（`src/battle/core/slots.ts`）是唯一判定；**11 点位四三四**（上 4 / 中 3 / 下 4，共 20 条边）= 邻接由**网格距离 1** 生成，四角只有 2 个邻点（死胡同）、上下排内侧 4 邻、中排两侧 5 邻、中心 6 邻；中心被占时不能进，空出后可以站。除**选目标阶段的黄圈/绿圈/红圈**外，普通移动/落点选择以外不画任何地面圈；解离突刺的非背袭命中进入 `pendingMove`，落点选择画当前点 + 目标相邻空位。
-- **行动表必须真的画出来，SPD 量条/意图行不画**：顶部原生 rail 只有「行动表」标题 + **头像 chip**（周/矿/厨，按 actor 对位，直径 44、中心距 52，当前行动者 2px 白描边，双厨用 1/2 徽标）+ 清除协议倒计时；不再画「行动条」、SPD 量条、SPD 文案或每只怪的意图行。顺序刷新仍走 `src/battle/core/rail-transition.ts` 的 `railTransition(prev, next)`（最左滑出渐隐 → 其余整体左移一格 → 末位从右侧 +1 格渐现，190ms；位移 ease-out、alpha 线性铺满全程），同一组 order 不重播、一次跨多格只播一轮，`prefers-reduced-motion` 直接落终态；`railHeight=64`、`fieldTop=192`，由 `BATTLE_RAIL_HEIGHT` 与 `battle-hud.ts` 的 Spacer 同源。不要退化成「接下来：你→它」一行文字，也不要加回意图行。
+- **行动表必须真的画出来，SPD 量条/意图行不画**：顶部原生 rail 只有「行动表」标题 + **头像 chip**（周/矿/厨，按 actor 对位，直径 44、中心距 52，当前行动者 2px 白描边，双厨用 1/2 徽标）+ 清除协议倒计时；不再画「行动条」、SPD 量条、SPD 文案或每只怪的意图行。顺序刷新仍走 `src/battle/core/rail-transition.ts` 的 `railTransition(prev, next)`（最左滑出渐隐 → 其余整体左移一格 → 末位从右侧 +1 格渐现，190ms；位移 ease-out、alpha 线性铺满全程），同一组 order 不重播、一次跨多格只播一轮，`prefers-reduced-motion` 直接落终态；`railHeight=64`、`fieldTop=192`，由 `BATTLE_RAIL_HEIGHT` 与 `battle-hud.ts` 的 Spacer 同源。**rail 的 y 不许再写死**：页眉（地点 / 「第 N 动 · 敌方 M」/ 副标题）是 Compose 排的，UI 根会把设备安全区写成自己的 padding（刘海/状态栏 ≈ 50 CSS px ≈ 70–90 设计 px），页眉整块下移；行动表是原生层。现在场景在 HUD 挂载后量页眉底边 → `planBattleLayout({ headerBottom })`，`railTop = headerBottom − BATTLE_RAIL_TUCK`、`fieldTop = railTop + 64 + 10`，chip 顶边正好贴页眉底边（顶边公式见 `src/battle/layout.ts`）。2026-12-05 邮件 237 的「手机版左上角行动列表和字重叠」就是死数 118 撞上被安全区推下来的页眉。不要退化成「接下来：你→它」一行文字，也不要加回意图行。
 - **怪物技能攻击动画按技能分条**：每个技能一条**左向** 12 帧 strip（`BATTLE_MINER_ATTACKS` / `BATTLE_COOK_ATTACKS`），右侧三方位由 `playStrike` 的 `flip` 镜像；宽帧（如突刺）在 meta 里写 `originX`，播放时临时改原点，播完恢复 0.5。缺图自动退回程序化 nudge/斩击弧，不能阻断回合。
 - **近身攻击冲刺（2026-11-25）**：玩家攻击 / 怪物近身技能（`!event.aoe`）/ 教程出拳，都先沿「攻击者→目标」连线冲到目标身旁（`meleeStrikePoint(from, target, spacing)`：停在目标脚底前 `spacing×40%`，夹 42..68px），再播攻击帧，播完 125ms 回原点位。冲刺**只动 `BattleActor.setPosition`（脚底/影子/深度一起走），不改 `state` 点位、不改朝向判定**；`event.aoe`（核心脉冲/灶台震地）原地砸地不冲；`reduced` 整段取消。
   **周全的解离突刺是唯一例外**：`state.pendingMove` 非空时攻击后**停在目标身旁**（`playerStrikeHold`），等 `post-move` 从冲刺位弧线落到选中点位；选「留在原地」才退回原点位。三个必须保住的接点：①`syncActorPositions()` 在 hold 期间跳过玩家（否则拉回原点）；②`playerAction` 里只有 `action.kind === 'post-move'` 才消费 hold，攻击行动自己的 `playSteps` 回调不许退（2026-11-25 实测踩过：攻击一结束就被自己的回调送回原点）；③`animateMove` 在有 hold 时从 `actor.position` 起步，不要先 `setPosition(from)`。护栏 `test/battle-layout.test.ts` 的 `meleeStrikePoint` 用例；实机取证 `.evidence/scripts/capture-strike-dash-2026-11-25.mjs`（冲刺/停身/落地/敌人回位四段断言 + 截帧 GIF）与 `capture-strike-reduced-2026-11-25.mjs`（reduced 不位移）。

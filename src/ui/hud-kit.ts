@@ -1,5 +1,6 @@
 import { Branch, Button, Column, Panel, Rect, Row, Spacer, Text } from '@phaser-mvvm/widgets/compose';
 import type { Ref } from '@phaser-mvvm/core';
+import type { Widget } from '@phaser-mvvm/phaser';
 import type { Label } from '@phaser-mvvm/widgets';
 import type { SpeakerTone } from '../story/dialogue';
 import { settings } from '../app/settings';
@@ -126,8 +127,16 @@ function buildMenuIcon(onMenu: () => void): void {
 }
 
 /** 顶部信息条：左侧地点/目标，右侧操作按钮。 */
-export function buildStageHeader(model: StageHeaderModel): void {
-  Column(
+export function buildStageHeader(model: StageHeaderModel): {
+  /**
+   * 整块页眉（地点行 / 目标行 / 副标题行 + 上下内边距）的 widget。
+   *
+   * 战斗 HUD 需要它的**底边**来排行动表：页眉会被 UI 根的安全区 padding 往下推，
+   * 原生行动表按设计坐标画，两边只能用「实测底边」对齐（见 `src/battle/layout.ts` 文件头）。
+   */
+  readonly header: Widget;
+} {
+  const header = Column(
     {
       width: 'fill',
       padding: 24,
@@ -215,6 +224,7 @@ export function buildStageHeader(model: StageHeaderModel): void {
       });
     },
   );
+  return { header };
 }
 
 export interface DialoguePanelModel {

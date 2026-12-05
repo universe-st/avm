@@ -3284,10 +3284,19 @@ export class Ch01DormScene extends UIScene {
       });
   }
 
+  /**
+   * 本节收尾。
+   *
+   * 2026-12-05 邮件 uid=238：**正式流程不再弹「第一节完成」结束卡**，剧情结束就直进第二节
+   * 《御膳房》——只保留章节提示音/白闪，不再要求玩家点「进入第二节」。
+   *
+   * 预览（`preview === true`，舞台验收）仍然弹原卡：开发时不该被强制切场。
+   * 检查点 `ch01.complete` 必须在切场**之前**写，标题「继续游戏」才能直达御膳房。
+   */
   private showEndCard(): void {
     audioDirector.playSfxAt(CH01_ASSET_KEYS.audio.chapterChime, { volume: 0.38 });
     this.ended = true;
-    // 结束卡是模态；把 HUD 切到 card 分支，避免右下角「交互」按钮从卡片下面露出来。
+    // 结束卡/切场都是模态：把 HUD 切到 card 分支，避免右下角「交互」按钮从下面露出来。
     this.cardActive.value = true;
     this.objective.value = CH01_OBJECTIVES.complete;
     this.joystick?.setEnabled(false);
@@ -3298,9 +3307,38 @@ export class Ch01DormScene extends UIScene {
     // 兜底：任何路径走到结束卡，黑屏都必须已经撤掉（正常路径在 finishDialogue 里清）。
     this.setBlackout(false);
     this.stopSceneAudio();
+    // 先记检查点再切场：切场期间失败也保住「继续游戏」的落点语义。
     saveProgress('ch01.complete', { preview: this.preview });
+    if (this.preview) {
+      this.openPreviewEndCard();
+      return;
+    }
+    this.enterKitchenDirectly();
+  }
+
+  /**
+   * 正式流程：不弹结束卡，白闪后直接切进第二节。
+   *
+   * 切场只走 `enterModule`（AGENTS §42：加载页要撑到新场景第一帧，别自己写计时器撤罩）。
+   * 资源/切场失败时退回结束卡，避免停在「本节已结束、却没有任何界面」的死局。
+   */
+  private enterKitchenDirectly(): void {
+    this.transitioning = true;
+    if (!this.reduced) this.cameras.main.flash(220, 255, 255, 255);
+    void enterModule(this, 'ch01Kitchen', { seed: this.seed }).catch((error: unknown) => {
+      console.warn('[ch01-dorm] 进入御膳房失败', error);
+      this.transitioning = false;
+      this.openPreviewEndCard();
+    });
+  }
+
+  /**
+   * 结束卡（预览专用，兼作直切失败的兜底）。
+   *
+   * 「重看本节 / 返回标题」只在这个分支里存在；正式流程不再出现这两个入口。
+   */
+  private openPreviewEndCard(): void {
     openCh01EndCard(this.mvvm, {
-      // 正式流程：结束卡直接送进第二节。`preview` 原样传给下游，预览不写进度。
       onNext: () => {
         audioDirector.playClick();
         void enterModule(this, 'ch01Kitchen', {

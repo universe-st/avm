@@ -2,6 +2,9 @@ import { describe, expect, it } from 'vitest';
 import type { BattleEnemySetup, BattleSetup } from '../src/battle/types';
 import {
   BATTLE_LAYOUT,
+  BATTLE_RAIL_CHIP_DIAMETER,
+  BATTLE_RAIL_HEIGHT,
+  BATTLE_RAIL_TUCK,
   MELEE_STRIKE,
   battleRailHeight,
   meleeStrikePoint,
@@ -41,6 +44,67 @@ describe('battle layout (11 points, 4-3-4)', () => {
     const three = planBattleLayout(720, 1280);
     expect(three.railHeight).toBe(64);
     expect(three.fieldTop).toBe(192);
+  });
+
+  /**
+   * 行动表必须跟着**页眉实测底边**走（2026-12-05 邮件 uid=237）。
+   *
+   * 页眉是 Compose 排的，安全区（刘海/状态栏）会把它整体推下来 ~70–90 设计 px；
+   * 原生行动表如果还钉在设计坐标上，就会和地点行/目标行/副标题叠字。
+   */
+  it('puts the rail directly under the measured header bottom, tuck included', () => {
+    // 无安全区：页眉底边 128 → rail 顶 118（头 10px 压在页眉 24px 下边距里）、战场 192。
+    const plain = planBattleLayout(720, 1558);
+    expect(plain.headerBottom).toBe(BATTLE_LAYOUT.headerBlockHeight);
+    expect(plain.railTop).toBe(118);
+    expect(plain.fieldTop).toBe(192);
+
+    // 页眉被安全区推到 199 → rail 顶 189、战场 263：整段跟着下移 71。
+    const notched = planBattleLayout(720, 1558, { headerBottom: 199 });
+    expect(notched.headerBottom).toBe(199);
+    expect(notched.railTop).toBe(199 - BATTLE_RAIL_TUCK);
+    expect(notched.fieldTop).toBe(notched.railTop + BATTLE_RAIL_HEIGHT + BATTLE_LAYOUT.fieldGap);
+    expect(notched.fieldTop - plain.fieldTop).toBe(199 - 128);
+
+    // chip 的顶边 = 页眉底边：等于说「页眉和行动表之间永远隔着页眉自己的下边距」。
+    expect(notched.railTop + BATTLE_RAIL_TUCK).toBe(199);
+    expect(BATTLE_RAIL_HEIGHT - BATTLE_RAIL_CHIP_DIAMETER).toBe(BATTLE_RAIL_TUCK * 2);
+  });
+
+  it('never lets a bogus header reading push the rail over the header or off screen', () => {
+    // 量歪成 0/NaN/负数 → 回兜底值，仍然 118/192。
+    for (const bogus of [0, -40, Number.NaN]) {
+      const layout = planBattleLayout(720, 1558, { headerBottom: bogus });
+      expect(layout.headerBottom, `headerBottom=${bogus}`).toBe(BATTLE_LAYOUT.headerBlockHeight);
+      expect(layout.railTop, `headerBottom=${bogus}`).toBe(118);
+    }
+    // 离谱的大值被夹到 35% 屏高：战场还有地方站人。
+    const tall = planBattleLayout(720, 1558, { headerBottom: 2000 });
+    expect(tall.headerBottom).toBe(Math.round(1558 * 0.35));
+    expect(tall.fieldBottom).toBeGreaterThan(tall.fieldTop + 240);
+    expect(tall.centerPoint.y).toBeGreaterThan(tall.fieldTop);
+  });
+
+  it('keeps every header height between 128 and 260 inside the safe field', () => {
+    // 安全区只出现在真机上，设计高下限是 MIN_DESIGN_HEIGHT=1309；
+    // 1100 是旧下限（只在零安全区时出现过），留给上面那组用例。
+    for (const headerBottom of [128, 150, 175, 199, 220, 260]) {
+      for (const height of [1309, 1440, 1558, 1700]) {
+        const layout = planBattleLayout(720, height, { headerBottom });
+        const label = `header=${headerBottom} h=${height}`;
+        // 页眉与行动表不相交：chip 顶边 = 页眉底边，rail 顶只压页眉的下边距。
+        expect(layout.railTop + BATTLE_RAIL_TUCK, label).toBe(headerBottom);
+        expect(layout.railTop, label).toBeGreaterThanOrEqual(
+          headerBottom - BATTLE_RAIL_TUCK,
+        );
+        expect(layout.fieldTop, label).toBe(layout.railTop + 64 + BATTLE_LAYOUT.fieldGap);
+        expect(layout.fieldBottom, label).toBeGreaterThan(layout.fieldTop + 240);
+        const upperFeet = Math.min(...UPPER_ROW.map((slot) => layout.slots[slot].y));
+        expect(upperFeet - 200, `${label} upper enemy head`).toBeGreaterThanOrEqual(
+          layout.fieldTop,
+        );
+      }
+    }
   });
 
   it('keeps the 11 points inside the safe field for every design height', () => {
@@ -151,6 +215,8 @@ describe('battle placement capacity (11 points)', () => {
 
   const setupWith = (enemies: BattleEnemySetup[]): BattleSetup => ({
     ...CH01_KITCHEN_BATTLE,
+    // 容量 11 的用例要走「全部点位」池；默认的 middle-seven 只有 7 个（见 placement 的护栏）。
+    enemySpawn: 'any',
     party: [{ ...player, slot: 'left' }],
     enemies,
   });
@@ -162,7 +228,7 @@ describe('battle placement capacity (11 points)', () => {
     expect(new Set(slots).size).toBe(11);
     expect(eleven.partySlots[0]).toBe('left');
 
-    expect(() => placeUnits(setupWith(spawn(11)), 5)).toThrow(/点位不足：最多只能放 11 个单位/);
+    expect(() => placeUnits(setupWith(spawn(11)), 5)).toThrow(/点位不足/);
   });
 
   it('fills default party slots in PARTY_FILL_ORDER (left first)', () => {

@@ -6,14 +6,22 @@ import { BATTLE_SANDBOX_MULTI } from '../src/battle/data/sandbox-multi';
 import { createBattle } from '../src/battle/core/battle';
 import { placeUnits } from '../src/battle/core/placement';
 import { planEnemyIntents } from '../src/battle/core/ai';
-import { isAdjacentSlot } from '../src/battle/core/slots';
+import { isAdjacentSlot, MIDDLE_SEVEN_SLOTS } from '../src/battle/core/slots';
 
 describe('battle multi / placement', () => {
-  it('uses the configured story points for the kitchen pair', () => {
+  it('spawns the kitchen pair inside the middle seven points, reproducibly', () => {
     const state = createBattle(CH01_KITCHEN_BATTLE);
     expect(state.party[0]!.slot).toBe('left');
-    expect(state.enemies.map((enemy) => enemy.slot)).toEqual(['center', 'upperRight']);
     expect(state.enemies.map((enemy) => enemy.name)).toEqual(['御厨·幻影', '帮厨·幻影']);
+    // 静态御膳房：两只怪都不写 slot，走 enemySpawn: 'middle-seven' 的 seed 随机池。
+    const slots = state.enemies.map((enemy) => enemy.slot);
+    for (const slot of slots) {
+      expect(MIDDLE_SEVEN_SLOTS).toContain(slot);
+    }
+    expect(new Set(slots).size).toBe(slots.length);
+    expect(slots).not.toContain(state.party[0]!.slot);
+    // 同 seed 复现。
+    expect(createBattle(CH01_KITCHEN_BATTLE).enemies.map((enemy) => enemy.slot)).toEqual(slots);
   });
 
   it('throws on duplicate unit ids', () => {

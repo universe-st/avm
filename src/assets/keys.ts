@@ -772,6 +772,8 @@ export const BATTLE_ASSET_KEYS = {
   bgm: {
     /** 第一章战斗曲《刺王杀驾》。 */
     battle: 'audio.bgm.ch01_battle',
+    /** 战斗胜利结算《小赢一把》（2026-12-05，现代电子，可循环短曲）。 */
+    victory: 'audio.bgm.ch01_victory',
   },
 } as const;
 

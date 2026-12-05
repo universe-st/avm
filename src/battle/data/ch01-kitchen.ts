@@ -20,11 +20,7 @@ import {
  */
 export { CH01_KITCHEN_BATTLE_ID };
 
-function staticEnemy(
-  template: KitchenEnemyTemplate,
-  id: string,
-  slot: BattleEnemySetup['slot'],
-): BattleEnemySetup {
+function staticEnemy(template: KitchenEnemyTemplate, id: string): BattleEnemySetup {
   return {
     id,
     codexId: template.type,
@@ -39,7 +35,6 @@ function staticEnemy(
     skills: template.skills,
     art: template.art,
     behavior: template.behavior,
-    slot,
   };
 }
 
@@ -48,10 +43,12 @@ export const CH01_KITCHEN_BATTLE: BattleSetup = {
   title: CH01_KITCHEN_BATTLE_TITLE,
   arena: 'kitchen',
   party: defaultParty(),
-  // v3 双怪：御厨·幻影（中心、站桩）+ 帮厨·幻影（右上、追击）。
+  // 双怪不写死点位：走「中间七个点位」的 seed 随机池（与动态编制一致，
+  // 静态预览 / seed=1,2,3 要看得到不同站位）。2026-12-05 邮件 240。
+  enemySpawn: 'middle-seven',
   enemies: [
-    staticEnemy(KITCHEN_ENEMY_TEMPLATES.cook, 'cook-phantom-a', 'center'),
-    staticEnemy(KITCHEN_ENEMY_TEMPLATES.helper, 'cook-phantom-b', 'upperRight'),
+    staticEnemy(KITCHEN_ENEMY_TEMPLATES.cook, 'cook-phantom-a'),
+    staticEnemy(KITCHEN_ENEMY_TEMPLATES.helper, 'cook-phantom-b'),
   ],
   intro: {
     badge: 'ENCOUNTER / DREAM',

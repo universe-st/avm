@@ -97,6 +97,9 @@ export function buildKitchenEncounter(input: KitchenEncounterInput): BattleSetup
     title: CH01_KITCHEN_BATTLE_TITLE,
     arena: 'kitchen',
     party: input.party ? [...input.party] : defaultParty(),
+    // 敌人初始站位只在「中间七个点位」内随机（`MIDDLE_SEVEN_SLOTS`），
+    // 四角排除——2026-12-05 邮件 240：怪被撒到四角时开局会变成角落罚站。
+    enemySpawn: 'middle-seven',
     enemies: field,
     ...(reserve.length > 0 ? { reserve } : {}),
     ...(input.initiative ? { initiative: input.initiative } : {}),

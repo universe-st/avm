@@ -103,6 +103,20 @@ export const BGM_TRACKS = {
     fadeInMs: 900,
     fadeOutMs: 700,
   },
+  /**
+   * 战斗胜利结算《小赢一把》（2026-12-05，用户点名）。
+   *
+   * **不是场景绑定，是场景内 cue**：战斗场景在胜利那一刻 `bgmManager.play('ch01Victory')`，
+   * 停掉战斗曲、进结算面板；回御膳房时场景重进，`enterScene` 按 `ch01Kitchen` 绑定从 0 起播。
+   * 现代电子、活泼有律动，做成可循环短曲（见 docs/AUDIO-BGM.md §3.0.2）。
+   * 不要写进 SCENE_BGM——否则读档/重进战斗也会从头放胜利曲。
+   */
+  ch01Victory: {
+    key: 'audio.bgm.ch01_victory',
+    label: '战斗胜利《小赢一把》',
+    fadeInMs: 220,
+    fadeOutMs: 420,
+  },
 } as const satisfies Record<string, BgmTrack>;
 
 export type BgmId = keyof typeof BGM_TRACKS;

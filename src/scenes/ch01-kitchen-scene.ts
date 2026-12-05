@@ -83,6 +83,7 @@ import type { HideDef, InteractableDef, MapPoint, PatrolDef, RoomDef } from '../
 import {
   KITCHEN_CHAPTER_CARD,
   KITCHEN_HIDE_PROMPTS,
+  KITCHEN_HIDE_SCREEN_MARKER,
   KITCHEN_INTERACTABLE_PROMPTS,
   KITCHEN_NODES,
   KITCHEN_OBJECTIVES,
@@ -347,8 +348,32 @@ export class Ch01KitchenScene extends UIScene {
   private alertBorder: Phaser.GameObjects.Graphics | null = null;
   private promptText: Phaser.GameObjects.Text | null = null;
   private backstabText: Phaser.GameObjects.Text | null = null;
-  /** 躲藏窗口里钉在屏风上的指路提示（黑幕里玩家否则找不到该往哪跑）。 */
-  private hideHintText: Phaser.GameObjects.Text | null = null;
+  /**
+   * 躲藏窗口的指路标记（「◆ 躲到屏风后」+ 金圈）。
+   *
+   * 2026-12-06 邮件 242：原来只有一个贴在躲藏格上的小字，还会被屏幕右缘裁掉一半；
+   * 现在标记钉在屏风正面、右对齐收在屏风左边沿，走到哪儿都读得全。
+   */
+  private hideMarkerText: Phaser.GameObjects.Text | null = null;
+  /**
+   * 躲进屏风后挡在人物前面的那张「半透明纸面」（2026-12-06 邮件 242 用户验收）。
+   *
+   * 俯视图里 1×2 的屏风根本遮不住人：玩家明明已经进藏，画面上却像站在空地上。
+   * 蹲下 + 降 alpha 还不够——所以在躲藏格上盖一层半透明的绢面（木框 + 纸面），
+   * 人是「隔着纸的一道影子」，两人从旁边走过去也看不见他。
+   */
+  private screenVeil: Phaser.GameObjects.Graphics | null = null;
+  private hideMarkerRing: Phaser.GameObjects.Ellipse | null = null;
+  private hideMarkerTween: Phaser.Tweens.Tween | null = null;
+  /** 门开演出进行中（两人正走进来）：期间禁交互、收底部操作条。 */
+  private doorOpening = false;
+  /** 两人已经进门：门卫的岗位/视野从这一刻才生效。 */
+  private pairEntered = false;
+  /**
+   * 第二幕的「看着他们进门」是剧本演出：玩家缩在屏风后不能转身，
+   * 视锥够不到门口——不强制可见的话，这段最关键的画面是空的（2026-12-06 实测）。
+   */
+  private pairForced = false;
   /** 老麦停下等玩家时头顶的「跟上来」，否则玩家不知道队伍为什么不动了。 */
   private pairWaitText: Phaser.GameObjects.Text | null = null;
   private highlightRing: Phaser.GameObjects.Ellipse | null = null;
@@ -683,8 +708,11 @@ export class Ch01KitchenScene extends UIScene {
     this.updateNear();
     this.updateXiaobai();
     if (this.phase === 'hide' && time > this.hideDeadline) {
-      if (this.hidden) this.beginPairDialogue();
-      else this.fail('门卫的红光扫到了你。', 'gate');
+      // 窗口到点：门照样开、两人照样进来——玩家没躲就是当着门卫的面站在走廊里。
+      this.openDoorForPair(() => {
+        if (this.hidden) this.beginPairDialogue();
+        else this.fail('门卫的红光扫到了你。', 'gate');
+      });
     }
   }
 
@@ -774,6 +802,12 @@ export class Ch01KitchenScene extends UIScene {
     this.hideCooldownUntil = 0;
     this.hidden = null;
     this.haystackReady = false;
+    // 场景实例复用：门开演出/两人已进门/标记 tween 都要在每次进入时归零。
+    this.doorOpening = false;
+    this.pairEntered = false;
+    this.pairForced = false;
+    this.hideMarkerTween?.remove();
+    this.hideMarkerTween = null;
     this.disguised = false;
     this.pairAtStove = false;
     this.pairWalking = false;
@@ -857,7 +891,9 @@ export class Ch01KitchenScene extends UIScene {
     this.alertBorder = null;
     this.promptText = null;
     this.backstabText = null;
-    this.hideHintText = null;
+    this.hideMarkerText = null;
+    this.hideMarkerRing = null;
+    this.screenVeil = null;
     this.pairWaitText = null;
     this.highlightRing = null;
     this.joystick = null;
@@ -990,12 +1026,22 @@ export class Ch01KitchenScene extends UIScene {
       depth: LAYERS.effects + 1,
       stroke: 4,
     }).setVisible(false);
-    this.hideHintText = makeSceneText(this, 0, 0, '', {
-      size: 22,
-      color: 0x9be7c8,
-      depth: LAYERS.effects + 1,
+    this.hideMarkerText = makeSceneText(this, 0, 0, KITCHEN_HIDE_SCREEN_MARKER, {
+      size: 24,
+      color: GOLD,
+      depth: LAYERS.markers + 12,
       stroke: 4,
-    }).setVisible(false);
+      bold: true,
+    })
+      // 右对齐：字往屏风左边沿外面长，不会被屏幕右缘裁掉（邮件 242 实测裁了半句）。
+      .setOrigin(1, 0.5)
+      .setVisible(false);
+    this.hideMarkerRing = this.add
+      .ellipse(0, 0, 190, 84, GOLD, 0)
+      .setStrokeStyle(3, GOLD, 0.85)
+      .setDepth(LAYERS.markers + 10)
+      .setVisible(false);
+    this.screenVeil = this.add.graphics().setVisible(false);
     this.highlightRing = this.add
       .ellipse(0, 0, 180, 78, GOLD, 0)
       .setStrokeStyle(2, GOLD, 0.75)
@@ -1354,24 +1400,101 @@ export class Ch01KitchenScene extends UIScene {
     }
   }
 
+  /**
+   * 第一幕收尾 · 传膳门（2026-12-06 邮件 242）。
+   *
+   * 「他就没有走到门前」的根因是两条叠在一起：
+   * 1. 触发区是 4×4 格（rows 4–7），玩家在 row 6/7 就触发，离门还有两三格；
+   * 2. 门画在 rows 0–3 的墙带里，暗幕从来照不到它——玩家看着一片黑被要求「推门」。
+   * 现在：触发只认门前那一条（row 4），并且先把他**落到门前格**、把门照亮，再开台词。
+   */
   private beginGate(): void {
     if (this.gateTriggered) return;
     this.gateTriggered = true;
     this.phase = 'gate';
     this.objective.value = KITCHEN_OBJECTIVES.gate;
     this.joystick?.setEnabled(false);
+    this.walkToDoor();
+    // 门在暗幕里：不先挖掉，玩家推到的是「一堵看不见的黑墙」。
+    this.revealAround(15, 3, 4);
+    this.updateVision(120);
     this.startDialogue(KITCHEN_NODES.gate.lines, () => this.openGate());
   }
 
+  /** 把玩家落到传膳门前那一格（触发区只认 row 4，按交互键从远处来的这一下补上）。 */
+  private walkToDoor(): void {
+    const player = this.player;
+    if (!player) return;
+    const at = tileCenter(this.room, 15, 4);
+    if (Math.hypot(player.position.x - at.x, player.position.y - at.y) < 6) return;
+    player.moveTo(at, 'up', false, 0);
+    this.headingRad = -Math.PI / 2;
+  }
+
+  /**
+   * 门闩响 → 躲藏窗口开始。
+   *
+   * 2026-12-06 邮件 242：**两人这时还在门外**。旧写法门一开就把老麦老肯摆到门口，
+   * 玩家必须当着两个活人的面横穿走廊去屏风后（「也太离谱了」）。
+   * 现在只给「门外有人」的声音与光：屏风打上金标，玩家躲进去之后 `openDoorForPair()`
+   * 才让门真的开、两人才进来。
+   */
   private openGate(): void {
     this.gateOpen = true;
     this.phase = 'hide';
     this.objective.value = KITCHEN_OBJECTIVES.hide;
     this.hideDeadline = this.time.now + HIDE_DEADLINE_MS;
-    this.pairMai?.setVisible(true);
-    this.pairKen?.setVisible(true);
+    this.pairEntered = false;
+    this.doorOpening = false;
+    this.pairMai?.hideNow();
+    this.pairKen?.hideNow();
+    // 玩家从下面摸上来，屏风那一片还在黑幕里；不先照亮，窗口里根本没东西可躲。
+    this.revealAround(18, 6, 3);
+    this.updateVision(1000);
+    this.syncHideMarker();
+    this.joystick?.setEnabled(true);
+    this.cameras.main.flash(this.reduced ? 80 : 160, 40, 32, 24);
+    // 门闩在外头被人拨了一下：这一声就是「他们到了」的倒计时起手。
+    audioDirector.playSfxAt(CH01_KITCHEN_ASSET_KEYS.audio.latch, { volume: 0.5 });
+    audioDirector.playSfxAt(CH01_ASSET_KEYS.audio.chapterChime, { volume: 0.3, rate: 0.8 });
+  }
+
+  /**
+   * 门开 + 两人进场的小演出（约 1 秒，没有台词）。
+   *
+   * 只在「玩家已经躲进屏风」（或者窗口到点失败）时调用：门被从外面拉开、门卫先进来、
+   * 老麦老肯跟着进来，贴着屏风另一侧往南走两步——玩家这时候在屏风后面看着，
+   * 不存在「当着两个人的面横穿走廊」。
+   */
+  private openDoorForPair(then: () => void): void {
+    if (this.doorOpening || this.ended) return;
+    this.doorOpening = true;
+    this.pairForced = true;
+    this.syncHideMarker();
+    this.joystick?.setEnabled(false);
+    this.revealAround(15, 5, 3);
+    this.updateVision(120);
+    audioDirector.playSfxAt(CH01_KITCHEN_ASSET_KEYS.audio.door, { volume: 0.5 });
+    this.cameras.main.flash(this.reduced ? 60 : 140, 40, 32, 24);
     this.pairMai?.setPosition(tileCenter(this.room, 15, 4));
     this.pairKen?.setPosition(tileCenter(this.room, 16, 4));
+    this.pairMai?.setVisible(true);
+    this.pairKen?.setVisible(true);
+    this.pairMai?.updateAnimation(0);
+    this.pairKen?.updateAnimation(0);
+    this.spawnGateGuard();
+    const arrive = (): void => {
+      if (!this.doorOpening || this.ended) return;
+      this.doorOpening = false;
+      this.pairEntered = true;
+      then();
+    };
+    this.pairMai?.walk([tileCenter(this.room, 15, 7)], PAIR_SPEED, arrive);
+    this.pairKen?.walk([tileCenter(this.room, 16, 7)], PAIR_SPEED);
+  }
+
+  /** 传膳门门卫：门开时跟着进来，站在 (17,8) 的岗位上（第四幕的核验点就是他）。 */
+  private spawnGateGuard(): void {
     if (!this.guard) {
       const def = this.room.patrols?.find((item) => item.id === KITCHEN_GATE_GUARD_ID) as
         | PatrolDef
@@ -1382,13 +1505,6 @@ export class Ch01KitchenScene extends UIScene {
       }
     }
     this.guard?.setBodyVisible(true);
-    this.joystick?.setEnabled(true);
-    // 玩家从下面摸上来，屏风那一片还在黑幕里；不先照亮，4 秒窗口里根本没东西可躲。
-    this.revealAround(18, 6, 2);
-    this.updateVision(1000);
-    this.cameras.main.flash(this.reduced ? 80 : 160, 40, 32, 24);
-    audioDirector.playSfxAt(CH01_KITCHEN_ASSET_KEYS.audio.door, { volume: 0.45 });
-    audioDirector.playSfxAt(CH01_ASSET_KEYS.audio.chapterChime, { volume: 0.3, rate: 0.8 });
   }
 
   /**
@@ -1472,7 +1588,7 @@ export class Ch01KitchenScene extends UIScene {
     this.alertBorder?.clear();
     this.promptText?.setVisible(false);
     this.backstabText?.setVisible(false);
-    this.hideHintText?.setVisible(false);
+    this.syncHideMarker();
     this.highlightRing?.setVisible(false);
     this.warp = playDreamWarp(this, {
       reduced: this.reduced,
@@ -1488,18 +1604,54 @@ export class Ch01KitchenScene extends UIScene {
     });
   }
 
+  /**
+   * 两人进门之后的台词（`pair-enter`）。
+   *
+   * 进到这里的前提是「玩家已经在屏风后」——门已经由 `openDoorForPair()` 开过、
+   * 两人已经走到屏风旁边，所以这段台词里那句「你缩在屏风后」和画面对得上。
+   */
   private beginPairDialogue(): void {
     if (this.phase !== 'hide') return;
     this.phase = 'pair';
     this.objective.value = KITCHEN_OBJECTIVES.follow;
+    this.actionHidden.value = false;
+    this.syncHideMarker();
     this.joystick?.setEnabled(false);
-    this.startDialogue(KITCHEN_NODES['pair-enter'].lines, () => this.startPairWalk());
+    this.startDialogue(KITCHEN_NODES['pair-enter'].lines, () => this.leaveScreenAndFollow());
   }
 
+  /**
+   * 台词收尾：从屏风后出来，远远跟上。
+   *
+   * 不自动出藏的话，玩家会被卡在屏风后（`hidden` 期间摇杆是禁用的），
+   * 而两人已经往下走了——「跟住他们」这条就更像 bug 了。
+   */
+  private leaveScreenAndFollow(): void {
+    if (this.ended) return;
+    this.pairForced = false;
+    if (this.hidden) this.exitHide();
+    this.startPairWalk();
+  }
+
+  /** 剧本幕：这几幕的失败由各自的时间窗/视线规则决定，巡逻不得把人拽进战斗。 */
+  private get isScriptedAct(): boolean {
+    return (
+      this.phase === 'hide' ||
+      this.phase === 'pair' ||
+      this.phase === 'follow' ||
+      this.phase === 'flight'
+    );
+  }
+
+  /**
+   * 两人往灶房走的路点。
+   *
+   * 起点是「进门后走到的那一格」(15,7)：旧路径从门前 (15,4) 起步，
+   * 改成先进门之后，第一步就往回走会像倒带。
+   */
   private pairPath(): MapPoint[] {
     const points: readonly (readonly [number, number])[] = [
-      [15, 4],
-      [15, 6],
+      [15, 7],
       [15, 10],
       [15, 15],
       [15, 20],
@@ -1548,13 +1700,15 @@ export class Ch01KitchenScene extends UIScene {
       this.onPairAtStove();
       return;
     }
-    const behind = this.pairStep > 0 ? this.pairWaypoints[this.pairStep - 1] : undefined;
-    const previous = behind ?? target;
     this.pairMai?.walk([target], PAIR_SPEED, () => {
       this.pairWaiting = true;
     });
-    // 老肯始终落在老麦身后一个拐点，别两人叠在一起。
-    this.pairKen?.walk([previous], PAIR_SPEED);
+    // 老肯始终落在老麦身后一个拐点，别两人叠在一起；
+    // 第一段他站原地（刚进门时的位置就在老麦身后），不然两人会叠在同一格上。
+    if (this.pairStep > 0) {
+      const behind = this.pairWaypoints[this.pairStep - 1];
+      if (behind) this.pairKen?.walk([behind], PAIR_SPEED);
+    }
   }
 
   /** 队伍停下来等人时，在老麦头顶钉一句「跟上来」，否则玩家只会觉得他们卡住了。 */
@@ -2069,7 +2223,9 @@ export class Ch01KitchenScene extends UIScene {
       enemy.sync();
       // 传膳门门卫是这一段的"唯一威胁"，站位 (17,8) 离门触发点 3 格左右，
       // 落在通用的 2.5 格近身感知外——他要是不可见，玩家根本不知道自己被什么盯上了。
-      const guardVisible = enemy === this.guard && this.gateOpen && this.npcSeen(enemy.position, 4);
+      // 门卫是跟着两人一起进来的：躲藏窗口里门外还没人，他当然不该站在走廊里。
+      const guardVisible =
+        enemy === this.guard && this.gateOpen && this.pairEntered && this.npcSeen(enemy.position, 4);
       enemy.setBodyVisible(guardVisible || this.npcSeen(enemy.position));
       enemy.updateVisibility(dt);
       enemy.updateAnimation(dt);
@@ -2090,7 +2246,9 @@ export class Ch01KitchenScene extends UIScene {
       }
       if (enemy.phase === 'suspicious' || enemy.alertValue > 0.1) suspicious = true;
       // 第四、五幕是剧本段（伪装/应答/门前）：巡逻只做视觉，不能把人拽进战斗。
-      if (enemy.caught && this.phase !== 'follow' && this.phase !== 'flight') {
+      // 剧本幕（躲屏风/进门/跟随/门前）有各自的失败判定，巡逻只做视觉：
+      // 让门卫在第二幕「看见」玩家直接进战斗，会把整个门开段落打断（2026-12-06）。
+      if (enemy.caught && !this.isScriptedAct) {
         // 被巡逻（御厨/太监/门卫）发现 = 打一场，不是直接判负。
         const initiative = contactInitiative({
           player: player.position,
@@ -2116,7 +2274,7 @@ export class Ch01KitchenScene extends UIScene {
 
     for (const pair of [this.pairMai, this.pairKen]) {
       if (!pair) continue;
-      pair.setVisionVisible(this.npcSeen(pair.position));
+      pair.setVisionVisible(this.pairForced || this.npcSeen(pair.position));
       pair.updateVisibility(dt);
     }
 
@@ -2512,12 +2670,12 @@ export class Ch01KitchenScene extends UIScene {
       this.interactAvailable.value = true;
       this.promptText?.setVisible(false);
       this.backstabText?.setVisible(false);
-      this.hideHintText?.setVisible(false);
+      this.syncHideMarker();
       this.highlightRing?.setVisible(false);
       return;
     }
 
-    this.updateHideHint();
+    this.syncHideMarker();
     this.sneakReady.value = !this.sneak && !this.hidden && canStartSneak(this.room, this.player.position);
 
     const hide = this.findNearHide();
@@ -2563,26 +2721,81 @@ export class Ch01KitchenScene extends UIScene {
   }
 
   /**
-   * 第二幕的躲藏窗口：门一开就倒计时，但玩家从下面摸上来时屏风那一片还没进过视野。
-   * 只把地形照亮不够——得在屏风上钉一条指路提示，否则「躲起来」三个字等于没说。
+   * 第二幕的躲藏窗口：门还没开，玩家得在「他们进来」之前钻进屏风后。
+   *
+   * 只把地形照亮不够——「躲起来」三个字等于没说（2026-12-06 邮件 242 用户原话：
+   * 「剧情没有明确提示让他躲哪里去」）。所以这里有**两件东西**：
+   * 1. 屏风正面一条常驻的金色标记「◆ 躲到屏风后」（右对齐，不会被屏幕右缘裁掉）；
+   * 2. 躲藏格上一圈脉动的金圈——走近了还有 [E] 提示与金圈接管（`showPrompt`）。
+   *
+   * 只在这一幕、还没躲进去、没有对话/卡面/演出时显示；其余状态一律收掉，
+   * 免得它留在草堆幕或结束卡背后。
    */
-  private updateHideHint(): void {
-    const hint = this.hideHintText;
-    if (!hint) return;
-    if (this.phase !== 'hide' || this.hidden || this.dialogue || this.cardVisible) {
-      hint.setVisible(false);
+  private syncHideMarker(): void {
+    const text = this.hideMarkerText;
+    const ring = this.hideMarkerRing;
+    if (!text || !ring) return;
+    const active =
+      this.phase === 'hide' &&
+      !this.hidden &&
+      !this.dialogue &&
+      !this.cardVisible &&
+      !this.ended &&
+      !this.doorOpening;
+    if (!active) {
+      text.setVisible(false);
+      ring.setVisible(false);
+      this.hideMarkerTween?.remove();
+      this.hideMarkerTween = null;
       return;
     }
     const hide = this.room.hides?.find((item) => item.id === 'hide.screen');
     if (!hide) {
-      hint.setVisible(false);
+      text.setVisible(false);
+      ring.setVisible(false);
       return;
     }
     const at = tileCenter(this.room, hide.at[0], hide.at[1]);
-    hint
-      .setText(interactHint('躲到屏风后'))
-      .setPosition(at.x, at.y - 117)
+    ring.setPosition(at.x, at.y + 18).setVisible(true);
+    // 标记贴着屏风朝玩家那一侧：屏风是挡路的 `#`，从躲藏格往西找最近的一列墙。
+    const anchor = this.hideMarkerAnchor(at);
+    text
+      .setText(KITCHEN_HIDE_SCREEN_MARKER)
+      .setPosition(anchor.x, anchor.y)
       .setVisible(true);
+    if (!this.reduced && !this.hideMarkerTween) {
+      // 脉动（reduced-motion 只留静态标记）：和准备阶段的「◆ 翻找」同一套手感。
+      this.hideMarkerTween = this.tweens.add({
+        targets: [text, ring],
+        alpha: { from: 1, to: 0.45 },
+        duration: 720,
+        yoyo: true,
+        repeat: -1,
+        ease: 'Sine.easeInOut',
+      });
+    }
+  }
+
+  /**
+   * 标记锚点：躲藏格西侧最近的一列墙（屏风）的**左沿**再收 24px。
+   *
+   * 标记是右对齐的，所以文字往左长、字尾正好停在屏风边上——既指着屏风，
+   * 又不会被屏幕右缘裁掉（邮件 242 的旧提示就被裁了半句）。
+   * 不用魔法列号：屏风是 ASCII 里的 `#`，换位置时标记会自己跟过去。
+   */
+  private hideMarkerAnchor(at: MapPoint): MapPoint {
+    const tile = worldToTile(this.room, at);
+    if (!tile) return { x: at.x, y: at.y - 150 };
+    for (let col = tile.col - 1; col >= 0; col -= 1) {
+      const line = this.room.ascii[tile.row];
+      if (line?.[col] === '#') {
+        return {
+          x: this.room.origin.x + col * this.room.tileSize - 24,
+          y: at.y - 140,
+        };
+      }
+    }
+    return { x: at.x, y: at.y - 140 };
   }
 
   private showPrompt(at: MapPoint, label: string): void {
@@ -2730,7 +2943,7 @@ export class Ch01KitchenScene extends UIScene {
     if (this.ended || this.dialogue || this.cardVisible) return;
     // 演出/转场期间世界是冻结的：`restoreControl()` 已经把这些状态算作「压着」，
     // 交互入口也要用同一套闸门，否则串帧/扭曲里还能进藏、开对话。
-    if (this.warping || this.strikePlaying || this.encountering) return;
+    if (this.warping || this.strikePlaying || this.encountering || this.doorOpening) return;
     // 被驱逐出梦域：唯一能做的事就是跟小白说话，然后重新进去。
     if (this.phase === 'expelled') {
       this.startExpelDialogue();
@@ -2778,16 +2991,28 @@ export class Ch01KitchenScene extends UIScene {
     this.haystackReady = false;
     this.backstabAvailable.value = false;
     this.promptText?.setVisible(false);
-    this.hideHintText?.setVisible(false);
+    this.syncHideMarker();
     this.highlightRing?.setVisible(false);
     this.joystick?.setEnabled(false);
     player.moveTo(tileCenter(this.room, hide.at[0], hide.at[1]), player.facing, false, 0);
-    player.display?.setAlpha(hide.kind === 'cabinet' ? 0.05 : hide.kind === 'screen' ? 0.45 : 0.18);
+    player.display?.setAlpha(hide.kind === 'cabinet' ? 0.05 : hide.kind === 'screen' ? 0.22 : 0.18);
+    if (hide.kind === 'screen') {
+      // 躲在屏风后：蹲下 + 屏风前那张半透明绢面挡在人前面。
+      // 只把 alpha 调低不行——俯视图里人照样「站在空地上」（2026-12-06 邮件 242 验收）。
+      player.setCrouch(true);
+      this.showScreenVeil(hide);
+    }
     audioDirector.playSfxAt(CH01_ASSET_KEYS.audio.chapterChime, { volume: 0.12, rate: 1.4 });
     if (this.phase === 'hide' && hide.kind === 'screen') {
-      // 躲进屏风即算躲过；双人稍后推门进来，不用等到 4 秒窗口自然结束。
+      /**
+       * 躲进屏风 = 躲过去了，门这时才开（2026-12-06 邮件 242）。
+       *
+       * 留半秒是让「进去」这一下被看见：金圈消失、人缩进去、然后门轴响。
+       * 之后 `openDoorForPair()` 演两人进门，演完接 `pair-enter` 台词。
+       */
       this.time.delayedCall(this.reduced ? 200 : 500, () => {
-        if (this.phase === 'hide' && this.hidden === 'hide.screen') this.beginPairDialogue();
+        if (this.phase !== 'hide' || this.hidden !== 'hide.screen' || this.doorOpening) return;
+        this.openDoorForPair(() => this.beginPairDialogue());
       });
     }
   }
@@ -2796,7 +3021,54 @@ export class Ch01KitchenScene extends UIScene {
     this.hidden = null;
     this.haystackReady = false;
     this.player?.display?.setAlpha(1);
+    this.player?.setCrouch(false);
+    this.screenVeil?.setVisible(false);
     this.restoreControl();
+  }
+
+  /**
+   * 屏风前的半透明绢面：盖在躲藏格上（木框 + 纸面），人被挡在纸后面。
+   *
+   * 位置取躲藏格本身：屏风面板在它西侧那一列，纸面往东铺一格正好把人物罩住；
+   * 深度压在人物之上（同 `characterDepth` 的手感），三个人从旁边走过时才像「躲好了」。
+   */
+  private showScreenVeil(hide: HideDef): void {
+    const veil = this.screenVeil;
+    const player = this.player;
+    if (!veil || !player) return;
+    const at = tileCenter(this.room, hide.at[0], hide.at[1]);
+    const tile = this.room.tileSize;
+    // 尺寸跟着人物走：主角精灵约 1.5 格宽、蹲下时头顶在脚底上方 1.1 格，
+    // 比它窄/矮就会「头露在屏风上面」——那正是 2026-12-06 验收打回的那一版。
+    // 左边接着地图里那张屏风，视觉上拼成一扇两折屏。
+    const left = at.x - tile * 0.82;
+    const right = at.x + tile * 0.82;
+    const top = at.y - tile * 2.0;
+    const bottom = at.y + tile * 0.46;
+    veil.clear();
+    veil.setVisible(true);
+    veil.setDepth((player.display?.depth ?? 0) + 1);
+    // 纸面（半透明：人在后面还是一道看得见的影子）
+    veil.fillStyle(0xe9dcbb, 0.78);
+    veil.fillRect(left, top, right - left, bottom - top);
+    // 底边一层更薄的纸 + 两道横撑：读成「绢面屏风」，不是盖在人身上的玻璃
+    veil.fillStyle(0xd6c39c, 0.4);
+    veil.fillRect(left, bottom - tile * 0.42, right - left, tile * 0.42);
+    veil.fillStyle(0x8a7458, 0.22);
+    veil.fillRect(left, top + (bottom - top) * 0.34, right - left, 3);
+    veil.fillRect(left, top + (bottom - top) * 0.68, right - left, 3);
+    // 木框（上下边 + 两侧立柱）：和地图里那张屏风同一套颜色
+    veil.fillStyle(0x4a3728, 0.85);
+    veil.fillRect(left - 3, top, 4, bottom - top);
+    veil.fillRect(right - 1, top, 4, bottom - top);
+    veil.fillRect(left - 3, top - 3, right - left + 6, 4);
+    veil.fillRect(left - 3, bottom - 3, right - left + 6, 4);
+    // 中缝：折屏的一根竖线
+    veil.fillStyle(0x8a7458, 0.4);
+    veil.fillRect(at.x - 1, top, 2, bottom - top);
+    // 左缘阴影：让纸面「立」起来，别读成盖在人物上的玻璃板
+    veil.fillStyle(0x1a120c, 0.28);
+    veil.fillRect(left + 1, top, 6, bottom - top);
   }
 
   private onBackstab(): void {
@@ -3014,7 +3286,9 @@ export class Ch01KitchenScene extends UIScene {
     const stops = new Map<string, FollowStop>();
     for (const beat of FOLLOW_BEATS) stops.set(`${beat.at[0]},${beat.at[1]}`, beat.id);
     stops.set('15,8', 'guard');
-    stops.set('15,5', 'gate');
+    // 门前是 (15,4)：门画在 rows 0–3，站在 row 4 才是「贴着门」。
+    // 旧值 (15,5) 停下的位置离门一格半，台词说「门还合着」时人还在半条走廊外。
+    stops.set('15,4', 'gate');
     const path: readonly (readonly [number, number])[] = [
       [15, 36],
       [15, 30],
@@ -3023,7 +3297,7 @@ export class Ch01KitchenScene extends UIScene {
       [15, 15],
       [15, 10],
       [15, 8],
-      [15, 5],
+      [15, 4],
     ];
     return path.map(([col, row]) => ({
       at: tileCenter(this.room, col, row),
@@ -3101,7 +3375,7 @@ export class Ch01KitchenScene extends UIScene {
       mai.position.x - player.position.x,
       mai.position.y - player.position.y,
     );
-    if (distance > this.room.tileSize * 4.5) {
+    if (distance > this.room.tileSize * this.followWaitTiles) {
       marker
         ?.setText('跟上来')
         .setPosition(mai.position.x, mai.position.y - 286)
@@ -3112,6 +3386,17 @@ export class Ch01KitchenScene extends UIScene {
     // 消费这个停点：同一处不会因为玩家站着不动而反复触发。
     this.followPhase = 'beat';
     this.dispatchFollowStop();
+  }
+
+  /**
+   * 玩家要跟到多近，老麦才开口。
+   *
+   * 应答/门卫这些停点 4.5 格就够（他本来就站在原地等人）；
+   * **门前那一下要 3 格**——台词是「门还合着」「你变了」这种贴着门的低语，
+   * 玩家还在四个格子外就开始念，就成了「隔着距离宣布」（2026-12-06 邮件 242）。
+   */
+  private get followWaitTiles(): number {
+    return this.followStop === 'gate' ? 3 : 4.5;
   }
 
   /**
@@ -3175,7 +3460,8 @@ export class Ch01KitchenScene extends UIScene {
     this.objective.value = KITCHEN_OBJECTIVES.flight;
     this.startDialogue(flightArrivalLines(this.followSuspicion, true), () => {
       if (this.ended) return;
-      this.pairMai?.walk([tileCenter(this.room, 15, 5)], PAIR_SPEED, () => {
+      // 数落到门前才停：门前格是 (15,4)，走完这一步才算「到门口了」。
+      this.pairMai?.walk([tileCenter(this.room, 15, 4)], PAIR_SPEED, () => {
         if (this.ended) return;
         this.flightPromptPending = true;
       });
@@ -3193,7 +3479,7 @@ export class Ch01KitchenScene extends UIScene {
       mai.position.x - player.position.x,
       mai.position.y - player.position.y,
     );
-    if (distance > this.room.tileSize * 4.5) return;
+    if (distance > this.room.tileSize * 3) return;
     this.flightPromptPending = false;
     this.openFlightPrompt(FLIGHT_WINDOW_MS);
   }
@@ -3292,6 +3578,15 @@ export class Ch01KitchenScene extends UIScene {
   }
 
   /** 第五幕：门前停步（正常流程）。疑心满的提前进场走 `triggerFollowEarly()`。 */
+  /**
+   * 第五幕 · 门前停步（正常流程）。
+   *
+   * 2026-12-06 邮件 242：老麦必须**真的走到门前**再开口。
+   * 旧实现是 `setPosition(15,5)` 一下瞬移过去就开始念「门还合着」——
+   * 玩家看到的是「他在半条走廊外宣布自己到门口了」。现在：
+   * 1. 门前格改成 (15,4)（贴着门）；2. 还没到就先走过去（走完再开台词，不再瞬移）；
+   * 3. 门一带先照亮，台词里的「门还合着」玩家看得见。
+   */
   private startFlightArrival(): void {
     if (this.ended) return;
     this.phase = 'flight';
@@ -3300,9 +3595,23 @@ export class Ch01KitchenScene extends UIScene {
     this.flightAttempt = 0;
     this.pairWaitText?.setVisible(false);
     this.joystick?.setEnabled(false);
-    this.pairMai?.setPosition(tileCenter(this.room, 15, 5));
-    this.revealAround(15, 6, 3);
+    this.revealAround(15, 3, 4);
     this.updateVision(120);
+    const door = tileCenter(this.room, 15, 4);
+    const at = this.pairMai?.position;
+    if (!at || Math.hypot(at.x - door.x, at.y - door.y) < 6) {
+      this.openFlightArrivalDialogue();
+      return;
+    }
+    // 疑心满提前进场的老麦还站在半路上：让他走完最后几步，站定再开口。
+    this.pairMai?.walk([door], PAIR_SPEED, () => {
+      if (this.ended || this.phase !== 'flight') return;
+      this.pairMai?.setPosition(door);
+      this.openFlightArrivalDialogue();
+    });
+  }
+
+  private openFlightArrivalDialogue(): void {
     this.startDialogue(flightArrivalLines(this.followSuspicion), () =>
       this.openFlightPrompt(FLIGHT_WINDOW_MS),
     );
@@ -3454,7 +3763,8 @@ export class Ch01KitchenScene extends UIScene {
     this.pairMai?.setPosition(tileCenter(this.room, 15, 6));
     this.pairKen?.hideNow();
     this.joystick?.setEnabled(false);
-    this.startDialogue(flightArrivalLines(0), () => this.openFlightPrompt(FLIGHT_WINDOW_MS));
+    // 重开点同样走「先走到门前再开口」：不再半路瞬移 + 直接念台词。
+    this.startFlightArrival();
   }
 
   private updateXiaobai(): void {
@@ -3488,7 +3798,25 @@ export class Ch01KitchenScene extends UIScene {
     this.tutorialVisible.value = false;
     this.promptText?.setVisible(false);
     this.backstabText?.setVisible(false);
+    this.releaseUiFocus();
     this.handleDialogueEvents(this.dialogue.start());
+  }
+
+  /**
+   * 对话一开就把 Compose 的焦点收掉。
+   *
+   * 2026-12-06 邮件 242 实测：躲进屏风后底部操作条从「离开」换成对话面板，被聚焦的按钮消失，
+   * 焦点落回顶栏的「菜单」图标；玩家按 Enter 推进台词时，**同一次 keydown** 被键盘源当成
+   * `activate` —— 菜单当场弹出、台词冻在第一句。和 `MODAL_NO_AUTOFOCUS` 是同一个雷，
+   * 这里用「对话期间谁都不持焦点」拆掉它（指针点击推进照旧）。
+   */
+  private releaseUiFocus(): void {
+    try {
+      const focused = this.mvvm.focus.focusedWidget;
+      if (focused) this.mvvm.focus.blur(focused);
+    } catch {
+      // 焦点系统还没挂上（单测/无 UI 场景）时不用管。
+    }
   }
 
   private handleDialogueEvents(events: readonly DialogueEvent[]): void {
@@ -3601,6 +3929,7 @@ export class Ch01KitchenScene extends UIScene {
       this.strikePlaying ||
       this.encountering ||
       this.hidden !== null ||
+      this.doorOpening ||
       this.mapOpen ||
       this.menuModal?.open === true ||
       this.answerModal?.open === true ||
@@ -3654,7 +3983,7 @@ export class Ch01KitchenScene extends UIScene {
     this.joystick?.setEnabled(false);
     this.dialogue = null;
     this.dialogueVisible.value = false;
-    this.hideHintText?.setVisible(false);
+    this.syncHideMarker();
     this.pairWaitText?.setVisible(false);
     this.promptText?.setVisible(false);
     this.backstabText?.setVisible(false);
@@ -3701,7 +4030,7 @@ export class Ch01KitchenScene extends UIScene {
     this.joystick?.setEnabled(false);
     this.promptText?.setVisible(false);
     this.backstabText?.setVisible(false);
-    this.hideHintText?.setVisible(false);
+    this.syncHideMarker();
     this.pairWaitText?.setVisible(false);
     this.alertBorder?.clear();
     this.alertText.value = '';
@@ -4136,8 +4465,14 @@ export class Ch01KitchenScene extends UIScene {
     this.alertBorder = null;
     this.promptText?.destroy();
     this.promptText = null;
-    this.hideHintText?.destroy();
-    this.hideHintText = null;
+    this.hideMarkerText?.destroy();
+    this.hideMarkerText = null;
+    this.hideMarkerRing?.destroy();
+    this.hideMarkerRing = null;
+    this.screenVeil?.destroy();
+    this.screenVeil = null;
+    this.hideMarkerTween?.remove();
+    this.hideMarkerTween = null;
     this.pairWaitText?.destroy();
     this.pairWaitText = null;
     this.backstabText?.destroy();

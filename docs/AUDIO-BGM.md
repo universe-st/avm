@@ -49,6 +49,18 @@ type SceneBinding =
 两首曲子同响度（−16 LUFS），交叉淡化不跳。**不要**把追击曲写进 `SCENE_BGM`——它是一次场景内状态 cue，
 写进绑定会让读档/重进也从头放追击曲。
 
+### 3.0.2 战斗胜利曲《小赢一把》（场景内 cue，不是绑定）
+
+战斗场景在**判定胜利的那一刻** `bgmManager.play('ch01Victory')`：战斗曲淡出、胜利曲进去（fadeIn 220ms），
+随后才弹结算面板；旧的 `audio.sfx.battle_victory` 号角不再播放（和新曲叠在一起会双响）。
+资源在 **`battle.common`**（两场战斗 + 多怪沙盒都加载），不在 `ch01.bgm`——胜利曲只有战斗场景需要。
+
+- 曲子：**28.0s、-16.3 LUFS / TP -5.0 dBFS、MP3 128 kbps / 44.1 kHz 立体声**；首尾 0.25s/0.4s 淡化，`loop:true`。
+- **不是场景绑定**：不要写进 `SCENE_BGM`，否则读档/重进战斗也会从头放胜利曲。
+- **回御膳房后不能还在响**：厨房场景 `create()` 的 `bgmManager.enterScene(this)` 按 `ch01Kitchen` 绑定从 0 起播，
+  胜利曲随旧场景交叉淡出销毁。验收读 `__avmBgm.snapshot().currentId`：结算时 `ch01Victory`、回厨房 `ch01Kitchen`。
+- 白盒护栏：`test/battle-victory-wiring.test.ts`（源码级「播新曲 / 不叠 SFX / 回厨房换曲」）。
+
 ### 3.1 寝室开场的特例
 
 寝室「睡觉戏」要求**只有呼噜声、不播 BGM**（`CH01-ACCEPTANCE.md` 的截图口径），但 `dorm.explore / dorm.after / ch01.complete` 三个检查点又要求进场景立刻有寝室曲。
@@ -110,7 +122,8 @@ bgmManager.clearSceneBinding(SCENE_KEYS.ch01Dorm);
 音频 key 只是登记在 bundle 里还不够——切换场景后 `AssetService.releaseExcept()` 会释放不属于目标场景的资源，
 `BgmManager.play()` 发现 `cache.audio` 不存在时只会 `console.warn` 并静音（不阻断流程），表现出来就是「场景没音乐」。
 
-第一章的共享曲子都在 **`ch01.bgm`**（《梁上君子》是例外：它在 `ch01.stealth`，见下）（`audio.bgm.ch01_dorm` / `ch01_crisis` / `ch01_dream` / `ch01_palace`，约 5.2 MB）：
+第一章的共享曲子都在 **`ch01.bgm`**（《梁上君子》是例外：它在 `ch01.stealth`，见下）（`audio.bgm.ch01_dorm` / `ch01_crisis` / `ch01_dream` / `ch01_palace`，约 5.2 MB）；
+胜利曲《小赢一把》是第二个例外：它在 **`battle.common`**（只有战斗场景需要，见 §3.0.2）。
 
 - `ch.01`、`battle.ch01` 通过 `dependsOn` 依赖它；
 - `ch01Kitchen` / `ch01Palace` 的 `MODULES.requires` 和舞台目录的 `requires` 都显式带上它；

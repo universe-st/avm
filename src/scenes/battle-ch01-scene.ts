@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { ref } from '@phaser-mvvm/core';
-import { UIScene, type ModalHandle } from '@phaser-mvvm/phaser';
+import { UIScene, type ModalHandle, type Widget } from '@phaser-mvvm/phaser';
 import { enterModule } from '../app/director';
 import { SCENE_KEYS } from '../app/scene-keys';
 import { applyCamera, getViewportPlan } from '../app/viewport';
@@ -59,6 +59,8 @@ import {
 } from '../battle/core/slots';
 import { buildPreviewState, type BattlePreviewPhase } from '../battle/core/preview';
 import {
+  BATTLE_RAIL_CHIP_DIAMETER,
+  BATTLE_RAIL_HEIGHT,
   meleeStrikePoint,
   planBattleLayout,
   slotHitCircle,
@@ -74,7 +76,6 @@ import { loadKnownEnemies, markEnemyKnown } from '../battle/codex';
 import { loadRunState, saveRunState } from '../app/run-store';
 import { previewRun, starterRun } from '../rpg/run-state';
 import { buildPartyFromRun } from '../battle/data/party';
-import { ATTRIBUTE_LABELS, ATTRIBUTE_ORDER } from '../rpg/attributes';
 import { maxHpForLevel } from '../rpg/level';
 import { settleBattle, type BattleSettlement, type RunStateV1 } from '../rpg/run-state';
 import { ITEM_DEFS, flourDamage } from '../rpg/items';
@@ -108,6 +109,7 @@ import {
   openBattleItems,
   openBattleVictory,
 } from '../ui/battle-ch01-modals';
+import type { BattleVictoryReport } from '../ui/battle-victory-view';
 import {
   afterimage,
   bladeTrail,
@@ -188,18 +190,32 @@ interface Step {
 }
 
 /**
- * 行动表 chip 的尺寸/节奏（设计坐标）。
+ * rail 左边的「行动表」标题（设计坐标）。
  *
- * 直径 44、中心距 52；去掉 SPD 量条后中心 y 从 +67 上移到 +30。
- * 双御厨同头像时在右下角加 1/2 数字徽标。
+ * chip 的起点由它算出来——两边各写一个数就会撞在一起
+ * （2026-12-05 实测：标题的「表」被第一个 chip 的圆压住）。
+ */
+const RAIL_TITLE = {
+  x: 24,
+  size: 16,
+  text: '行动表',
+  /** 标题实际笔宽 → 第一个 chip 圆环之间留的空档。 */
+  gap: 12,
+} as const;
+
+/**
+ * 行动表头像 chip 的尺寸/节奏（设计坐标）。
+ *
+ * 直径 44、中心距 52；双御厨同头像时在右下角加 1/2 数字徽标。
  */
 const RAIL_CHIP = {
-  diameter: 44,
+  /** 与 `layout.ts` 的 rail 常量同源：rail 64 = 上 10 + chip 44 + 下 10。 */
+  diameter: BATTLE_RAIL_CHIP_DIAMETER,
   pitch: 52,
-  /** 第一个 chip 的中心 x（「行动表」三个字右侧 8px）。 */
-  firstX: 96,
-  /** rail 64：44px chip 上下各留 10px，中心 y=32。 */
-  yOffset: 32,
+  /** 第一个 chip 的**中心** x：标题笔宽 + 空档 + 半个 chip。 */
+  firstX: RAIL_TITLE.x + RAIL_TITLE.text.length * RAIL_TITLE.size + RAIL_TITLE.gap + BATTLE_RAIL_CHIP_DIAMETER / 2,
+  /** chip 在 rail 里垂直居中：44 的 chip 在 64 的 rail 里，中心 = 32。 */
+  yOffset: BATTLE_RAIL_HEIGHT / 2,
   moveMs: 190,
   pool: 12,
 } as const;
@@ -232,7 +248,11 @@ export class BattleCh01Scene extends UIScene {
   private state!: BattleState;
   private run: RunStateV1 = starterRun();
   private settlement: BattleSettlement | null = null;
+  /** 结算前的进度：经验条要从这里滚到战后（预览只算不写）。 */
+  private runBeforeSettlement: RunStateV1 | null = null;
   private battleSettled = false;
+  /** 胜利曲只起一次：`animateVictory` 与预览路径都可能在面板出现前触发。 */
+  private victoryBgmStarted = false;
   private layout!: BattleLayout;
   private launchReturnTo: 'dorm' | 'kitchen' = 'dorm';
   private launchClearedEnemyId: string | null = null;
@@ -269,6 +289,14 @@ export class BattleCh01Scene extends UIScene {
   private invalidPromptTween: Phaser.Tweens.Tween | null = null;
 
   private protocolText: Phaser.GameObjects.Text | null = null;
+  /**
+   * 战斗页眉（地点 / 目标 / 副标题）的 widget。
+   *
+   * 行动表要贴在它的**实测底边**下面：页眉是 Compose 排的，会被 UI 根的安全区 padding
+   * 往下推（刘海/状态栏），而行动表是原生层、按设计坐标画。
+   * 见 `src/battle/layout.ts` 文件头与 2026-12-05 邮件 uid=237。
+   */
+  private hudHeader: Widget | null = null;
   private selectedTargetId: string | null = null;
   /** 选好技能后等待玩家点敌人选目标；null = 不在选目标阶段。 */
   private targetingSkillId: string | null = null;
@@ -455,13 +483,20 @@ export class BattleCh01Scene extends UIScene {
 
     applyCamera(this);
     this.cameras.main.setBackgroundColor('#05060a');
-    this.layout = planBattleLayout(
-      getViewportPlan().designWidth,
-      getViewportPlan().designHeight,
-    );
+    const plan = getViewportPlan();
+    /**
+     * 先按「兜底页眉底边」排一次盘：Compose 页面只读 `railHeight`（恒 64）这个常量，
+     * 挂载完成后才量得到页眉的真实底边（含安全区）。量到之后再重排一次，
+     * 让行动表/战场整段跟着页眉走——见 `planLayoutForHudHeader()`。
+     */
+    this.layout = planBattleLayout(plan.designWidth, plan.designHeight);
     this.knownEnemies = loadKnownEnemies();
 
     this.prepareTextures();
+    // HUD 先挂载：页眉的底边（安全区把它推下来多少）只能从排好的页面上读。
+    super.create();
+    this.layout = this.planLayoutForHudHeader(plan.designWidth, plan.designHeight);
+
     this.createBackdrop();
     this.createArena();
     this.createActors();
@@ -470,7 +505,6 @@ export class BattleCh01Scene extends UIScene {
     this.createTargetInfo();
     this.portrait = new DialoguePortrait(this, this.reduced);
 
-    super.create();
     audioDirector.attach(this);
     // 对话期间「点屏幕任意位置 = 补全 / 继续」，与剧情对话同一套手感；
     // 顶栏按钮/弹窗由 `isPointerOnUiControl()` 先吃掉，不会把点按钮当成推进台词。
@@ -502,7 +536,7 @@ export class BattleCh01Scene extends UIScene {
     if (this.preview && this.phaseParam === 'victory') {
       this.ended = true;
       this.actionsDisabled.value = true;
-      this.playSfx(BATTLE_ASSET_KEYS.sfx.victory, 0.9);
+      this.startVictoryBgm();
       for (const [id, actor] of this.enemyActors) {
         const enemy = this.unitById(id);
         if (!enemy || enemy.hp <= 0) actor.die({ reduced: this.reduced, player: false });
@@ -524,6 +558,39 @@ export class BattleCh01Scene extends UIScene {
     this.time.delayedCall(this.reduced ? 120 : 380, () => this.showBattleIntro());
   }
 
+  /**
+   * 按**实测页眉底边**重排战场。
+   *
+   * 为什么不能直接用常量：页眉（地点 / 「第 N 动 · 敌方 M」/ 副标题）是 Compose 排的，
+   * 它的 y 起点 = UI 根的安全区 padding（安卓全屏 + 状态栏/刘海约 50 CSS px ≈ 70–90 设计 px）。
+   * 行动表是原生层、按设计坐标画，两边一旦不同源就叠字（2026-12-05 邮件 uid=237：
+   * 手机版左上角行动列表压住地点/目标/副标题）。
+   *
+   * 这里只在 `create()` 里算一次：安全区/字号变化都会重建场景（`watchViewport`）。
+   */
+  private planLayoutForHudHeader(width: number, height: number): BattleLayout {
+    return planBattleLayout(width, height, { headerBottom: this.measureHudHeaderBottom() });
+  }
+
+  /**
+   * 页眉（含上下内边距）的底边，设计 px；量不到返回 `undefined`（layout 用兜底值）。
+   *
+   * Compose 的坐标是**页面局部**的，沿 `parentContainer` 一路把 y 加完才是设计坐标；
+   * UI 根把安全区写成自己的 padding，所以这一路加完就已经包含 top inset。
+   */
+  private measureHudHeaderBottom(): number | undefined {
+    const header = this.hudHeader;
+    if (!header) return undefined;
+    let bottom = header.y + header.height;
+    let node: Phaser.GameObjects.Container | null = header.parentContainer;
+    while (node) {
+      bottom += node.y;
+      node = node.parentContainer;
+    }
+    if (!Number.isFinite(bottom) || bottom <= 0) return undefined;
+    return Math.round(bottom);
+  }
+
   override update(_time: number, delta: number): void {
     // 菜单打开 = 暂停：对话不推进，关闭后从原处继续。
     if (!this.talkPlayer || this.menuModal?.open === true) return;
@@ -532,7 +599,8 @@ export class BattleCh01Scene extends UIScene {
   }
 
   protected content(): void {
-    buildBattleHud({
+    // 页眉 widget 留一手：`create()` 在挂载后量它的底边来排行动表（安全区/字号都走这条）。
+    this.hudHeader = buildBattleHud({
       turnLabel: this.turnLabel,
       playerLabel: this.playerLabel,
       hintText: this.hintText,
@@ -569,7 +637,7 @@ export class BattleCh01Scene extends UIScene {
         pageCount: this.talkPageCount,
         visible: this.talkVisible,
       },
-    });
+    }).header;
   }
 
   // ------------------------------------------------------------------ 场景搭建
@@ -579,7 +647,9 @@ export class BattleCh01Scene extends UIScene {
     this.busy = false;
     this.ended = false;
     this.settlement = null;
+    this.runBeforeSettlement = null;
     this.battleSettled = false;
+    this.victoryBgmStarted = false;
     this.transitioning = false;
     this.introOpen = false;
     this.moveMode = false;
@@ -593,6 +663,8 @@ export class BattleCh01Scene extends UIScene {
     this.talkDone = null;
     this.talkTyped = 0;
     this.talkVisible.value = false;
+    // 页眉 widget 每次 create() 都会重建（场景实例复用），这里先清掉上一次的引用。
+    this.hudHeader = null;
     this.selectedTargetId = null;
     this.targetingSkillId = null;
     this.playerStrikeHold = null;
@@ -853,8 +925,8 @@ export class BattleCh01Scene extends UIScene {
   private createBarsAndRail(): void {
     const railTop = this.layout.railTop;
 
-    makeSceneText(this, 24, railTop + 10, '行动表', {
-      size: 16,
+    makeSceneText(this, RAIL_TITLE.x, railTop + 10, RAIL_TITLE.text, {
+      size: RAIL_TITLE.size,
       color: GOLD,
       align: 'left',
       originX: 0,
@@ -2744,7 +2816,8 @@ export class BattleCh01Scene extends UIScene {
   }
 
   private animateVictory(next: () => void): void {
-    this.playSfx(BATTLE_ASSET_KEYS.sfx.victory, 0.95);
+    // 原有的胜利 SFX 是一段小号角，和新胜利曲叠在一起会「双响」；只留音乐。
+    this.startVictoryBgm();
     const dead = this.state.enemies.filter((enemy) => enemy.hp <= 0);
     for (const [id, actor] of this.enemyActors) {
       const enemy = this.state.enemies.find((unit) => unit.id === id);
@@ -3302,9 +3375,10 @@ export class BattleCh01Scene extends UIScene {
   // ------------------------------------------------------------------ 模态 / 流程
 
   private settleBattleOnce(victory: boolean): void {
-    if (this.battleSettled || this.preview) return;
+    if (this.battleSettled) return;
     this.battleSettled = true;
-    const result = settleBattle(this.run, {
+    const before = this.run;
+    const result = settleBattle(before, {
       victory,
       party: this.state.party.map((unit) => ({ id: unit.id, hp: unit.hp })),
       enemies: [...this.setup.enemies, ...(this.setup.reserve ?? [])].map((enemy) => ({
@@ -3313,40 +3387,61 @@ export class BattleCh01Scene extends UIScene {
       })),
       itemsUsed: this.state.itemsUsed,
     });
-    this.run = result.run;
+    this.runBeforeSettlement = before;
     this.settlement = result;
+    if (this.preview) {
+      // 预览只算一份展示用结算：不改 `run`、不落盘，但 `phase=victory` 也要看到奖励动效。
+      return;
+    }
+    this.run = result.run;
     saveRunState(result.run);
   }
 
-  private settlementLines(): readonly string[] {
+  /** 面板要的结算数据：等级/经验/生命都取「战前」「战后」两份。 */
+  private victoryReport(): BattleVictoryReport | null {
     const result = this.settlement;
-    if (!result) return [];
-    const lines: string[] = [`获得经验 +${result.expGained}`];
-    if (result.levelUps.length === 0) {
-      const character = this.run.party[0];
-      if (character) lines.push(`Lv.${character.level}`);
-    }
-    for (const up of result.levelUps) {
-      const gains = ATTRIBUTE_ORDER.filter((key) => (up.gains[key] ?? 0) !== 0)
-        .map((key) => `${ATTRIBUTE_LABELS[key]} +${up.gains[key]}`)
-        .join(' · ');
-      lines.push(`Lv.${up.from} → Lv.${up.to}`);
-      if (gains.length > 0) lines.push(gains);
-    }
-    const player = this.run.party[0];
-    if (player) lines.push(`生命 ${player.hp}/${maxHpForLevel(player.level)}`);
-    return lines;
+    const before = this.runBeforeSettlement;
+    if (!result || !before) return null;
+    const beforeCharacter = before.party[0];
+    const afterCharacter = result.run.party[0];
+    if (!beforeCharacter || !afterCharacter) return null;
+    return {
+      expGained: result.expGained,
+      levelBefore: beforeCharacter.level,
+      expBefore: beforeCharacter.exp,
+      levelAfter: afterCharacter.level,
+      expAfter: afterCharacter.exp,
+      hp: afterCharacter.hp,
+      hpMax: maxHpForLevel(afterCharacter.level),
+      levelUps: result.levelUps.map((up) => ({ from: up.from, to: up.to, gains: up.gains })),
+    };
+  }
+
+  /**
+   * 胜利曲《小赢一把》：停战斗曲、进结算。
+   *
+   * 只起一次（`animateVictory` 与预览分支都会提前调，面板出现时再兜一次）。
+   * 「回御膳房后胜利曲还在响」不靠这里收尾：场景重进时御膳房 `create()` 的
+   * `bgmManager.enterScene()` 会按绑定曲从 0 起播、并把胜利曲淡出销毁。
+   */
+  private startVictoryBgm(): void {
+    if (this.victoryBgmStarted) return;
+    this.victoryBgmStarted = true;
+    bgmManager.play('ch01Victory');
   }
 
   private showVictoryOverlay(): void {
     if (this.victoryModal) return;
     this.settleBattleOnce(true);
+    this.startVictoryBgm();
     this.ended = true;
     this.actionsDisabled.value = true;
     this.victoryModal = openBattleVictory(this.mvvm, {
+      scene: this,
+      reduced: this.reduced,
       title: this.setup.title,
       lines: this.setup.victory.lines,
-      resultLines: this.settlementLines(),
+      report: this.victoryReport(),
       preview: this.preview,
       returnLabel: this.isKitchen ? '回御膳房' : '继续',
       onReturn: () => {

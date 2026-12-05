@@ -1119,3 +1119,15 @@ v2 起改成每人一张、纯绿幕底（方便抠像），替换原来的 2×2
 
 
 - 2026-12-01 列表道具槽：`assets/img/ui/items/tiles/*.png` 由上方 4 张 256 图标本地合成（Pillow：深色圆角槽 + 金色细边 + 内容缩到 180px），不新增生成计费；列表按 38×38 显示，保证四个图标框一致。
+
+
+## 21. 战斗胜利 BGM《小赢一把》（2026-12-05，邮件 uid=239）
+
+- 文件：`public/assets/audio/bgm/ch01_victory.mp3`（28.0s，439 KB，MP3 128 kbps / 44.1 kHz 立体声；实测 -16.3 LUFS / TP -5.0 dBFS）
+- 来源：**游戏素材大师 · 音乐生成（Suno `chirp-v6`，纯音乐 `mode: prompt`）**
+- 任务：`amxal1mjzb70188`（《小赢一把》，2026-12-05，auto 审核）；同批 2 首，采用第 1 首 `b133ef37-f15b-491b-8f60-2a883b9a0de9`（75.6s，Suno 标题《Pocket Victory》），另一首 `4af5251f-2981-4849-836f-3913a321c5db`（89.2s）留作备选。
+- 提示词要点：`Instrumental, no vocals. Modern electronic victory fanfare, upbeat, bouncy and bright. 126 BPM, punchy four-on-the-floor kick, crisp claps, plucky synth arpeggio, warm supersaw chords, rising glissando, short bright synth-brass stab. Playful small-win celebration, energetic but not epic. Clean modern production. Short, concise, seamless loop, no long intro, no final cadence.`（实测约 **129 BPM**）
+- 后期：截取 6.5–34.5s（28.0s）→ 淡入 0.25s / 淡出 0.4s → `loudnorm I=-16:TP=-1.5:LRA=11` → MP3 128 kbps；**实测在最终 MP3 上复测**（编码掉约 0.3 dB，仍是 -16.3 LUFS）。
+- 原始件：`assets-src/audio/ch01_victory_source.mp3`；任务目录 `~/.dsh/game-material-master/music-jobs/amxal1mjzb70188/`。
+- 用途：所有战斗胜利（御膳房遭遇战、多怪沙盒）进入结算时停战斗曲、播本曲；回御膳房后由场景绑定换回《梁上君子》。
+- 复核：上架前按谱乐 AI / Suno 条款复核，商店页注明「AI 生成音乐」。

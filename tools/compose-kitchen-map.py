@@ -23,6 +23,7 @@ ROOM = ROOT / "src" / "map" / "rooms" / "ch01-kitchen.ts"
 RAW = ROOT / "assets-src" / "map" / "ch01" / "kitchen-map" / "raw"
 OUT = ROOT / "assets-src" / "map" / "ch01" / "kitchen-map"
 PUBLIC = ROOT / "public" / "assets" / "img" / "map" / "ch01"
+GEN_TS = ROOT / "src" / "map" / "rooms" / "ch01-kitchen-visual.gen.ts"
 TILE = 48
 
 rows = re.findall(r"^\s*'([.#~Po=]{32})',", ROOM.read_text(), re.M)
@@ -124,6 +125,54 @@ for name, c, r, w, h, anchor in placements:
         "anchor": anchor, "x": x, "y": y, "renderW": new_w, "renderH": new_h,
     })
 
+# ---------------------------------------------------------------- visual grid
+#
+# 2026-12-06 邮件 uid=241「空气墙」：碰撞（ASCII）和画面对不上，玩家被看不见的东西挡住。
+# 合成脚本本来就是唯一知道「这一格画了什么」的地方，所以由它顺手产出一张**视觉格**：
+#   '#' = 墙砖（composer 在这一格铺了墙顶/立面）
+#   'P' = 道具（某个 stamp 覆盖了这一格 ≥ PROP_COVER 的面积：案台/灶台/柜子/门/草堆…）
+#   '.' = 地面（没有道具，最多是洒了点污渍）
+# `test/kitchen-airwall.test.ts` 拿它和 ASCII 对拍：挡路的格子必须是 '#'/'P'，
+# 可走的格子不能是 '#'。ASCII 一改但地图没重合成，护栏立刻就红。
+PROP_COVER = 0.6
+cover = [[0.0] * cols for _ in range(len(rows))]
+for item in manifest:
+    px, py = int(item["x"]), int(item["y"])
+    pw, ph = int(item["renderW"]), int(item["renderH"])
+    for rr in range(len(rows)):
+        for cc in range(cols):
+            ox = max(0, min(px + pw, (cc + 1) * TILE) - max(px, cc * TILE))
+            oy = max(0, min(py + ph, (rr + 1) * TILE) - max(py, rr * TILE))
+            if ox > 0 and oy > 0:
+                cover[rr][cc] = max(cover[rr][cc], ox * oy / (TILE * TILE))
+
+visual_rows = []
+for rr, line in enumerate(rows):
+    out = ""
+    for cc, ch in enumerate(line):
+        if ch == "#":
+            out += "#"
+        elif cover[rr][cc] >= PROP_COVER:
+            out += "P"
+        else:
+            out += "."
+    visual_rows.append(out)
+(OUT / "map-visual.txt").write_text("\n".join(visual_rows) + "\n")
+(GEN_TS).write_text(
+    "/**\n"
+    " * 御膳房「视觉格」快照 —— 由 `tools/compose-kitchen-map.py` 生成，**不要手改**。\n"
+    " *\n"
+    " * 和 `ch01-kitchen.ts` 的 ASCII（碰撞真值）同尺寸逐格对拍：\n"
+    " *   '#' = 这一格画的是墙砖；'P' = 画的是道具（案台/灶台/柜子/门/草堆/…）；\n"
+    " *   '.' = 画的是地面。\n"
+    " * `test/kitchen-airwall.test.ts` 用它守住「不要空气墙、不要穿墙」。\n"
+    " * 重跑合成脚本会重新生成本文件；改了 ASCII 却没重合成 = 测试变红。\n"
+    " */\n"
+    "export const CH01_KITCHEN_VISUAL: readonly string[] = [\n"
+    + "".join(f"  '{line}',\n" for line in visual_rows)
+    + "];\n"
+)
+
 OUT.mkdir(parents=True, exist_ok=True)
 PUBLIC.mkdir(parents=True, exist_ok=True)
 canvas.convert("RGB").save(OUT / "map-final.png")
@@ -143,4 +192,24 @@ for r, line in enumerate(rows):
         color = (45, 160, 90) if ch in ".~P=" else (190, 55, 55)
         d.rectangle([c * TILE, r * TILE, (c + 1) * TILE - 1, (r + 1) * TILE - 1], fill=color)
 check.save(OUT / "map-pass.png")
-print(f"map-final {W}x{H} (webp -> public/assets/img/map/ch01/kitchen.webp); placements {len(manifest)}; tile {TILE}")
+
+# 空气墙自检：挡路格必须有可见遮挡（墙砖或道具），可走格不能画成墙。
+airwalls = [
+    (c, r, rows[r][c])
+    for r in range(len(rows))
+    for c in range(cols)
+    if rows[r][c] in "#o" and visual_rows[r][c] == "."
+]
+see_through = [
+    (c, r)
+    for r in range(len(rows))
+    for c in range(cols)
+    if rows[r][c] in ".~P=" and visual_rows[r][c] == "#"
+]
+print(
+    f"map-final {W}x{H} (webp -> public/assets/img/map/ch01/kitchen.webp); "
+    f"placements {len(manifest)}; tile {TILE}"
+)
+print(f"visual grid -> {GEN_TS.relative_to(ROOT)} / {OUT / 'map-visual.txt'}")
+print(f"air walls (blocked but drawn as floor): {len(airwalls)} {airwalls[:12]}")
+print(f"see-through (walkable but drawn as wall): {len(see_through)} {see_through[:12]}")

@@ -1,7 +1,26 @@
-import type { ModalHandle, MVVMPlugin } from '@phaser-mvvm/phaser';
+import type Phaser from 'phaser';
+import type { ModalHandle, MVVMPlugin, Widget } from '@phaser-mvvm/phaser';
+import { getTheme } from '@phaser-mvvm/phaser';
+import { ref } from '@phaser-mvvm/core';
 import { MODAL_NO_AUTOFOCUS } from './modal-guard';
-import { Button, Column, Divider, Panel, Row, Text } from '@phaser-mvvm/widgets/compose';
+import {
+  Absolute,
+  Button,
+  Column,
+  Divider,
+  Panel,
+  Rect,
+  Row,
+  Stack,
+  Text,
+} from '@phaser-mvvm/widgets/compose';
 import { CH01_BATTLE_BANNER } from '../story/ch01-dorm';
+import {
+  buildVictoryView,
+  expSnapshotAt,
+  victoryTimeline,
+  type BattleVictoryReport,
+} from './battle-victory-view';
 
 /**
  * 战斗相关模态（v2）。
@@ -151,18 +170,25 @@ export function openBattleDefeat(
 }
 
 /**
- * 打赢后的收尾卡。
+ * 打赢后的收尾卡（2026-12-05 邮件 uid=239 美化版）。
  *
- * 御膳房遭遇战打赢 = 回到地图继续潜行；预览里的胜利则给「重开 / 返回标题」，
- * 不能把验收者扔回一张没打开的地图。
+ * 「一场小赢」的结算：卡片从 0.92 浮起淡入（modal transition），内容分块错峰出现，
+ * 经验数字/进度条从战前滚到战后，升级那一刻金色高光扫过升级块。
+ * `prefers-reduced-motion`（或设置里的 reduced）下所有动画时长归 0，直接落终态。
+ *
+ * 信息一项不少：经验、升级、属性成长、当前生命、结算文案、回御膳房按钮。
+ * 预览里的胜利仍给「重开 / 返回标题」，不把验收者扔回一张没打开的地图。
  */
 export function openBattleVictory(
   mvvm: MVVMPlugin,
   callbacks: {
+    /** 动画宿主（modal 本身在同一个场景里）；reduced 下不会用到 tween。 */
+    scene: Phaser.Scene;
+    reduced: boolean;
     title: string;
     lines: readonly string[];
-    /** 战斗结算：经验 / 升级 / 当前生命；预览时为空。 */
-    resultLines?: readonly string[];
+    /** 战斗结算：经验 / 升级 / 当前生命。预览里是只算不存的演示数据。 */
+    report?: BattleVictoryReport | null;
     preview: boolean;
     returnLabel?: string;
     onReturn: () => void;
@@ -171,63 +197,365 @@ export function openBattleVictory(
     onClose: () => void;
   },
 ): ModalHandle {
+  const theme = getTheme();
+  const view = callbacks.report ? buildVictoryView(callbacks.report) : null;
+  const timeline = victoryTimeline(callbacks.reduced);
+  const reduced = callbacks.reduced;
+  const motion: Phaser.Tweens.Tween[] = [];
+
+  /** 分块出现的顺序 = 创建顺序；reduced 下不设透明，直接是终态。 */
+  const revealed: { readonly node: Widget; readonly order: number }[] = [];
+  const reveal = <T extends Widget>(node: T): T => {
+    if (!reduced) node.setAlpha(0);
+    revealed.push({ node, order: revealed.length });
+    return node;
+  };
+
+  const gainedText = ref(view?.expGained ?? 0);
+  const levelText = ref(view?.start.level ?? 0);
+  const expText = ref(view?.start.exp ?? 0);
+  const needText = ref(view?.start.need ?? 0);
+  // 用对象装引用：闭包里赋值后，TS 不会把外侧的 `let` 窄化成 `null`。
+  const parts: { expFill: Widget | null } = { expFill: null };
+  const levelUnderlines: Widget[] = [];
+  const levelStars: Widget[] = [];
+  let titleNode: Widget | null = null;
+
+  const flashLevel = (): void => {
+    if (reduced) return;
+    // 升级高光：星标放大回弹 + 升级标题下的一道金光从左扫到右。
+    for (const underline of levelUnderlines) {
+      callbacks.scene.tweens.killTweensOf(underline);
+      underline.setScale(0.08, 1);
+      underline.setAlpha(1);
+      motion.push(
+        callbacks.scene.tweens.add({
+          targets: underline,
+          scaleX: 1,
+          duration: Math.max(1, Math.round(timeline.flashMs * 0.7)),
+          ease: 'Cubic.easeOut',
+        }),
+      );
+      motion.push(
+        callbacks.scene.tweens.add({
+          targets: underline,
+          alpha: 0,
+          duration: Math.max(1, Math.round(timeline.flashMs * 0.8)),
+          delay: Math.max(1, Math.round(timeline.flashMs * 0.6)),
+          ease: 'Quad.easeIn',
+        }),
+      );
+    }
+    for (const star of levelStars) {
+      callbacks.scene.tweens.killTweensOf(star);
+      star.setScale(1);
+      motion.push(
+        callbacks.scene.tweens.add({
+          targets: star,
+          scale: 1.7,
+          duration: 150,
+          yoyo: true,
+          repeat: 1,
+          ease: 'Quad.easeOut',
+        }),
+      );
+    }
+  };
+
   let modal: ModalHandle | null = null;
   modal = mvvm.modal.open(
     () => {
-      Panel({ width: 640, padding: 32, gap: 14, variant: 'surface' }, () => {
-        Text('战斗 · 解决', { size: 'xs', tone: 'muted', align: 'center' });
-        Text(callbacks.title, { size: 'xl', tone: 'primary', align: 'center' });
-        Divider({});
-        if ((callbacks.resultLines ?? []).length > 0) {
-          Text((callbacks.resultLines ?? []).join('\n'), {
-            size: 'md',
-            tone: 'primary',
-            align: 'center',
+      Panel(
+        { width: 640, padding: 0, gap: 0, variant: 'surface', radius: 10, elevation: 10 },
+        () => {
+          Column({ width: 'fill', gap: 0 }, () => {
+            // 顶部一道鎏金压边：先出现，给「这张卡是奖励」定调。
+            reveal(Panel({ width: 'fill', height: 6, variant: 'primary', radius: 0 }));
+            Column({ width: 'fill', padding: 28, gap: 14 }, () => {
+              reveal(
+                Row({ width: 'fill', gap: 10, justifyContent: 'center', alignItems: 'center' }, () => {
+                  Rect({ width: 28, height: 2, color: theme.colors.primary });
+                  Text('战斗 · 解决', { size: 'xs', tone: 'muted', align: 'center' });
+                  Rect({ width: 28, height: 2, color: theme.colors.primary });
+                }),
+              );
+              titleNode = reveal(
+                Text(callbacks.title, {
+                  size: 'xl',
+                  tone: 'primary',
+                  align: 'center',
+                  style: { fontStyle: 'bold' },
+                }),
+              );
+              if (!reduced) titleNode.setScale(0.94);
+              reveal(
+                Row({ width: 'fill', justifyContent: 'center' }, () => {
+                  Panel(
+                    {
+                      padding: { top: 8, bottom: 8, left: 18, right: 18 },
+                      variant: 'surfaceAlt',
+                      radius: 999,
+                    },
+                    () => {
+                      Text('小 赢 一 把', { size: 'xs', tone: 'primary', align: 'center' });
+                    },
+                  );
+                }),
+              );
+              if (view) {
+                // 经验：数字滚动 + 进度条；跨级时条回零再涨，高光由 levelUpAt 触发。
+                reveal(
+                  Panel({ width: 'fill', padding: 18, gap: 10, variant: 'surfaceAlt', radius: 8 }, () => {
+                    Row(
+                      { width: 'fill', gap: 12, justifyContent: 'space-between', alignItems: 'center' },
+                      () => {
+                        Text('获得经验', { size: 'sm', tone: 'muted' });
+                        Text(() => `+${gainedText.value}`, {
+                          size: 'lg',
+                          tone: 'primary',
+                          style: { fontStyle: 'bold' },
+                        });
+                      },
+                    );
+                    Absolute({ width: 'fill', height: 12 }, () => {
+                      Rect({
+                        position: 'absolute',
+                        left: 0,
+                        top: 0,
+                        width: 'fill',
+                        height: 12,
+                        color: theme.colors.surfaceHover,
+                      });
+                      parts.expFill = Rect({
+                        position: 'absolute',
+                        left: 0,
+                        top: 0,
+                        width: 'fill',
+                        height: 12,
+                        color: theme.colors.primary,
+                      });
+                      parts.expFill.setScale(view.start.ratio, 1);
+                    });
+                    Row({ width: 'fill', justifyContent: 'space-between' }, () => {
+                      Text(() => `Lv.${levelText.value}`, { size: 'sm', tone: 'primary' });
+                      Text(() => `${expText.value} / ${needText.value}`, {
+                        size: 'sm',
+                        tone: 'muted',
+                      });
+                    });
+                  }),
+                );
+                for (const levelUp of view.levelUps) {
+                  reveal(
+                    Stack({ width: 'fill' }, () => {
+                      Panel({ width: 'fill', padding: 16, gap: 10, variant: 'surfaceAlt', radius: 8 }, () => {
+                        Row({ width: 'fill', gap: 8, justifyContent: 'center', alignItems: 'center' }, () => {
+                          levelStars.push(Text('✦', { size: 'md', tone: 'primary' }));
+                          Text(levelUp.text, {
+                            size: 'lg',
+                            tone: 'primary',
+                            align: 'center',
+                            style: { fontStyle: 'bold' },
+                          });
+                        });
+                        const underline = Rect({
+                          width: 'fill',
+                          height: 2,
+                          color: theme.colors.focusRing,
+                        });
+                        underline.setAlpha(0);
+                        levelUnderlines.push(underline);
+                        if (levelUp.chips.length > 0) {
+                          Row({ width: 'fill', gap: 8, wrap: true, justifyContent: 'center' }, () => {
+                            for (const chip of levelUp.chips) {
+                              Panel(
+                                {
+                                  padding: { top: 6, bottom: 6, left: 14, right: 14 },
+                                  variant: 'surface',
+                                  radius: 999,
+                                  border: true,
+                                },
+                                () => {
+                                  Text(chip.text, { size: 'sm', tone: 'primary' });
+                                },
+                              );
+                            }
+                          });
+                        }
+                      });
+
+                    }),
+                  );
+                }
+                reveal(
+                  Row({ width: 'fill', gap: 12, justifyContent: 'center', alignItems: 'center' }, () => {
+                    Text('生命', { size: 'sm', tone: 'muted' });
+                    Absolute({ width: 170, height: 10 }, () => {
+                      Rect({
+                        position: 'absolute',
+                        left: 0,
+                        top: 0,
+                        width: 170,
+                        height: 10,
+                        color: theme.colors.surfaceHover,
+                      });
+                      const hpFill = Rect({
+                        position: 'absolute',
+                        left: 0,
+                        top: 0,
+                        width: 170,
+                        height: 10,
+                        color: theme.colors.danger,
+                      });
+                      hpFill.setScale(view.hp.ratio, 1);
+                    });
+                    Text(`${view.hp.text.replace(/^生命 /u, '')}`, { size: 'md', tone: 'default' });
+                  }),
+                );
+              }
+              if (callbacks.lines.length > 0) {
+                reveal(
+                  Text(callbacks.lines.join('\n'), {
+                    size: 'md',
+                    align: 'center',
+                    tone: 'default',
+                  }),
+                );
+              }
+              if (callbacks.preview) {
+                reveal(
+                  Text('预览：奖励按本场战斗结算，不写入存档。', {
+                    size: 'xs',
+                    tone: 'muted',
+                    align: 'center',
+                  }),
+                );
+              }
+              reveal(
+                Row({ width: 'fill', gap: 12, justifyContent: 'center' }, () => {
+                  if (callbacks.preview) {
+                    Button('重开战斗', {
+                      variant: 'secondary',
+                      size: 'md',
+                      width: 200,
+                      onClick: () => {
+                        modal?.close();
+                        callbacks.onRestart();
+                      },
+                    });
+                    Button('返回标题', {
+                      variant: 'primary',
+                      size: 'md',
+                      width: 200,
+                      onClick: () => {
+                        modal?.close();
+                        callbacks.onTitle();
+                      },
+                    });
+                  } else {
+                    Button(callbacks.returnLabel ?? '回御膳房', {
+                      variant: 'primary',
+                      size: 'lg',
+                      width: 280,
+                      onClick: () => {
+                        modal?.close();
+                        callbacks.onReturn();
+                      },
+                    });
+                  }
+                }),
+              );
+            });
           });
-          Divider({});
-        }
-        Text(callbacks.lines.join('\n'), { size: 'md', align: 'center' });
-        Row({ width: 'fill', gap: 12, justifyContent: 'center' }, () => {
-          if (callbacks.preview) {
-            Button('重开战斗', {
-              variant: 'secondary',
-              size: 'md',
-              width: 200,
-              onClick: () => {
-                modal?.close();
-                callbacks.onRestart();
-              },
-            });
-            Button('返回标题', {
-              variant: 'primary',
-              size: 'md',
-              width: 200,
-              onClick: () => {
-                modal?.close();
-                callbacks.onTitle();
-              },
-            });
-          } else {
-            Button(callbacks.returnLabel ?? '回御膳房', {
-              variant: 'primary',
-              size: 'lg',
-              width: 260,
-              onClick: () => {
-                modal?.close();
-                callbacks.onReturn();
-              },
-            });
-          }
-        });
-      });
+        },
+      );
     },
     {
       ...MODAL_NO_AUTOFOCUS,
       dismissible: false,
       name: 'ch01-battle-victory',
-      onClose: callbacks.onClose,
+      transition: reduced
+        ? false
+        : {
+            enter: { duration: 320, easing: 'outCubic', fromAlpha: 0, fromScale: 0.92 },
+            exit: { duration: 160, easing: 'inCubic', toAlpha: 0, toScale: 0.98 },
+          },
+      onClose: () => {
+        for (const tween of motion) tween.stop();
+        motion.length = 0;
+        callbacks.onClose();
+      },
     },
   );
+
+  // ---- 入场与数值滚动（modal.open 之后才开始，此时 widget 已建好）
+  if (view) {
+    if (reduced || !callbacks.report || view.expGained <= 0) {
+      gainedText.value = view.expGained;
+      levelText.value = view.end.level;
+      expText.value = view.end.exp;
+      needText.value = view.end.need;
+      parts.expFill?.setScale(view.end.ratio, 1);
+    } else {
+      const report = callbacks.report;
+      let lastLevel = view.start.level;
+      motion.push(
+        callbacks.scene.tweens.addCounter({
+          from: 0,
+          to: view.expGained,
+          delay: timeline.baseDelayMs + timeline.counterDelayMs,
+          duration: timeline.counterMs,
+          ease: 'Cubic.easeOut',
+          onUpdate: (tween) => {
+            const shown = Math.round(tween.getValue() ?? 0);
+            gainedText.value = shown;
+            const snapshot = expSnapshotAt(report.levelBefore, report.expBefore, shown);
+            levelText.value = snapshot.level;
+            expText.value = snapshot.exp;
+            needText.value = snapshot.need;
+            parts.expFill?.setScale(snapshot.ratio, 1);
+            if (snapshot.level > lastLevel) {
+              lastLevel = snapshot.level;
+              flashLevel();
+            }
+          },
+          onComplete: () => {
+            gainedText.value = view.expGained;
+            levelText.value = view.end.level;
+            expText.value = view.end.exp;
+            needText.value = view.end.need;
+            parts.expFill?.setScale(view.end.ratio, 1);
+          },
+        }),
+      );
+    }
+  }
+  if (!reduced) {
+    for (const item of revealed) {
+      if (item.node === titleNode) continue;
+      motion.push(
+        callbacks.scene.tweens.add({
+          targets: item.node,
+          alpha: 1,
+          duration: timeline.fadeMs,
+          delay: timeline.baseDelayMs + item.order * timeline.staggerMs,
+          ease: 'Sine.easeOut',
+        }),
+      );
+    }
+    if (titleNode) {
+      motion.push(
+        callbacks.scene.tweens.add({
+          targets: titleNode,
+          alpha: 1,
+          scale: 1,
+          duration: timeline.fadeMs + 90,
+          delay: timeline.baseDelayMs + 2 * timeline.staggerMs,
+          ease: 'Back.easeOut',
+        }),
+      );
+    }
+  }
   return modal;
 }
 

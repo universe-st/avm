@@ -33,8 +33,10 @@ export interface KitchenNode {
 
 export const KITCHEN_OBJECTIVES = {
   explore: '摸清御膳房，找到通往前殿的路',
-  gate: '门从外面闩着——先躲起来',
-  hide: '躲起来',
+  // 2026-12-06 邮件 242：目标必须点名**躲哪**。原来两处都只写「先躲起来 / 躲起来」，
+  // 玩家站在走廊中间，屏风在别人脚边、草堆隔着半个灶房——只能靠猜。
+  gate: '门从外面闩着——躲到屏风后',
+  hide: '躲到屏风后，别出声',
   follow: '跟住他们，别被看见',
   haystack: '赶在老肯之前躲进干草堆',
   followMai: '跟住老麦，别露馅',
@@ -68,8 +70,15 @@ export type KitchenInteractableId = keyof typeof KITCHEN_INTERACTABLE_PROMPTS;
 export const KITCHEN_HIDE_PROMPTS = {
   'hide.hay': '躲进干草堆',
   'hide.cabinet': '躲进橱柜',
-  'hide.screen': '躲在屏风后',
+  'hide.screen': '躲到屏风后',
 } as const;
+
+/**
+ * 第二幕（躲屏风）的指路文案：金圈旁边的常驻标记。
+ *
+ * 「躲起来」三个字等于没说——玩家得知道躲到**哪个东西**后面（2026-12-06 邮件 242）。
+ */
+export const KITCHEN_HIDE_SCREEN_MARKER = '◆ 躲到屏风后';
 
 const STOVE_LINES: readonly DialogueLine[] = [
   { speaker: '周全', text: '吮指原味鸡？' },
@@ -158,6 +167,10 @@ export const KITCHEN_NODES: Readonly<Record<KitchenNodeId, KitchenNode>> = {
    * 传膳门（v1.5）：不再由旁白直接宣布「门从外面闩着，推不开」。
    * 周全自己推、自己顶，门被外头的东西顶回来「咔」一声——结论是他撞出来的；
    * 小白只警告脚步声，不替玩家做「等有人来开」的决定。
+   *
+   * v1.6（2026-12-06 邮件 242）：小白这句必须**点明躲哪、为什么**。
+   * 原来只说「先躲起来」，玩家站在走廊中间不知道该往哪跑（用户原话：
+   * 「剧情没有明确提示让他躲哪里去」）；现在说屏风，也说清门一开走廊就是他们的。
    */
   gate: {
     id: 'gate',
@@ -168,15 +181,30 @@ export const KITCHEN_NODES: Readonly<Record<KitchenNodeId, KitchenNode>> = {
         sfx: CH01_KITCHEN_ASSET_KEYS.audio.latch,
       },
       { speaker: '周全', text: '推不开……外头闩上了？', portraitEmotion: 'awkward' },
-      { role: 'xiaobai', speaker: '小白', text: '警告：门外有脚步声。建议：先躲起来。' },
+      { text: '门缝底下那线光，被人影挡了一下——外面不止一个人。' },
+      {
+        role: 'xiaobai',
+        speaker: '小白',
+        text: '警告：门外有脚步声，不止一个。门一开，这条走廊就是他们的——躲到屏风后，别出声。',
+      },
     ],
     objective: KITCHEN_OBJECTIVES.gate,
   },
+  /**
+   * 第二幕（v1.6）：玩家**先躲进屏风**，门才开、两人才进来。
+   *
+   * 旧写法是门一开就把老麦老肯摆到门口，玩家得当着两个活人的面横穿走廊去屏风后
+   * （2026-12-06 邮件 242 用户原话：「在两个大活人面前过去也太离谱了」）。
+   * 现在这两句是躲好之后才看的画面：门被拉开、门卫先扫、两人从屏风另一侧走过去。
+   */
   'pair-enter': {
     id: 'pair-enter',
     lines: [
-      { text: '门闩响了。门缝里透进一线光。', sfx: CH01_KITCHEN_ASSET_KEYS.audio.latch },
+      { text: '门从外面被拉开，一线光扫过走廊。你缩在屏风后，隔着绢面往外看。' },
       { text: '一个圆头圆脑的矿工门卫先走进来，猩红的眼睛扫过走廊。' },
+      {
+        text: '老麦和老肯跟着进来，就从屏风另一侧的窄道走过去，谁也没往这边看。',
+      },
       { speaker: '老麦', text: '老肯，咱们这回可真发达了。' },
       { speaker: '老麦', text: '太上皇在位那会儿，咱俩在御膳房什么地位？人见狗嫌！' },
       { speaker: '老麦', text: '现在可好，一朝天子一朝臣——这御膳房，就成咱俩的天下了！' },
@@ -192,6 +220,7 @@ export const KITCHEN_NODES: Readonly<Record<KitchenNodeId, KitchenNode>> = {
       },
       { text: '闭嘴！' },
       { role: 'xiaobai', speaker: '小白', text: '保持距离。别让他们看见你的脸。' },
+      { text: '你贴着屏风等脚步声往南去了，才从后头缀上去。' },
     ],
     objective: KITCHEN_OBJECTIVES.follow,
   },

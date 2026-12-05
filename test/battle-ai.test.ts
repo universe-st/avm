@@ -1,10 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import type { BattleSetup, BattleState, EnemyIntent } from '../src/battle/types';
 import { CH01_FIRST_BATTLE } from '../src/battle/data/ch01-first';
-import { CH01_KITCHEN_BATTLE } from '../src/battle/data/ch01-kitchen';
+import { CH01_KITCHEN_BATTLE as KITCHEN_BATTLE_DATA } from '../src/battle/data/ch01-kitchen';
+import { pinnedKitchenBattle } from './helpers/battle-fixtures';
 import { createBattle } from '../src/battle/core/battle';
 import { formatIntent, planEnemyIntent, planEnemyIntents } from '../src/battle/core/ai';
 import { hitPointsFor } from '../src/battle/core/slots';
+
+/** 已知站位（御厨 center / 帮厨 upperRight）：几何类断言的固定夹具，见 helpers/battle-fixtures.ts。 */
+const CH01_KITCHEN_BATTLE = pinnedKitchenBattle(KITCHEN_BATTLE_DATA);
 
 const base = createBattle(CH01_FIRST_BATTLE);
 const minerId = base.enemies[0]!.id;

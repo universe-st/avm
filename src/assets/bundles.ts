@@ -2067,6 +2067,15 @@ export const BUNDLES: Record<BundleId, BundleDef> = {
         label: '战斗音效 · 闪现',
         tags: ['battle', 'sfx'],
       },
+      {
+        key: 'audio.bgm.ch01_victory',
+        kind: 'audio',
+        url: 'assets/audio/bgm/ch01_victory.mp3',
+        // 胜利曲失败只静音，不阻断结算面板与回御膳房。
+        required: false,
+        label: '战斗胜利《小赢一把》',
+        tags: ['battle', 'bgm'],
+      },
     ],
   },
   'battle.ch01': {

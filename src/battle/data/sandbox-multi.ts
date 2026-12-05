@@ -15,6 +15,8 @@ export const BATTLE_SANDBOX_MULTI: BattleSetup = {
   title: '沙盒 · 三怪',
   arena: 'kitchen',
   party: defaultParty(),
+  // 沙盒也走「中间七个点位」池：`?stage=battle.sandbox.multi&seed=N` 验随机/可复现。
+  enemySpawn: 'middle-seven',
   enemies: [
     {
       id: 'sandbox.cook-a',

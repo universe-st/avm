@@ -11,8 +11,16 @@ import { SLOT_COORDS, SLOT_ORDER, SQRT3_2 } from './core/slots';
  * 因为坐标本身就是正六边形网格（`SLOT_COORDS` × spacing）；不要退回椭圆/45° 环。
  * `center` 是几何中心。
  *
- * 顶部预留 = 页眉 118 + 行动表 rail 64 + 间距 10 = fieldTop 192。
+ * 顶部预留 = 页眉 + 行动表 rail 64 + 间距 10。
  * 行动表只剩标题 + 头像 chip 一行；不再有意图行，所以 rail 恒 64。
+ *
+ * **页眉底边必须量出来，不能用死数（2026-12-05 邮件 uid=237）**：
+ * 战斗页眉（地点 / 「第 N 动 · 敌方 M」/ 副标题）是 Compose 排的，y 起点由 UI 根的安全区
+ * padding 决定——安卓全屏 + 刘海/状态栏会给根加 ~50 CSS px 的 top inset（`viewport-fit=cover`
+ * + `StatusBarOverlaysWebView=true`），三行文案整体下移 ~70–90 设计 px；而行动表是原生层、
+ * 按设计坐标画。旧版把 rail 顶钉在 118，页眉一被安全区推下来就和「行动表」标题、头像 chip
+ * 叠在一起（用户截图：地点/目标/副标题字压字）。现在场景在 HUD 挂载后把页眉**真实底边**
+ * 传进 `planBattleLayout({ headerBottom })`，rail 与战场整段跟着页眉走。
  */
 
 export interface BattlePoint {
@@ -23,14 +31,29 @@ export interface BattlePoint {
 /** 行动表 rail 高度（标题 + 44px 头像 chip 一行）。 */
 export const BATTLE_RAIL_HEIGHT = 64;
 
+/** 行动表头像 chip 的直径。rail 64 = 上 10 + chip 44 + 下 10。 */
+export const BATTLE_RAIL_CHIP_DIAMETER = 44;
+
+/**
+ * 行动表 rail 顶端相对**页眉底边**上移的量。
+ *
+ * 取 `(rail 64 − chip 44) / 2 = 10`：这样 chip 的顶边正好落在页眉底边上（页眉自己的 24px
+ * 下边距就是它和副标题之间的呼吸），rail 的头 10px 只压在页眉的内边距里、不压字。
+ * 场景里 chip 的中心 y 也是 `railTop + railHeight / 2`，两边同源。
+ */
+export const BATTLE_RAIL_TUCK = (BATTLE_RAIL_HEIGHT - BATTLE_RAIL_CHIP_DIAMETER) / 2;
+
 /** 兼容旧调用：rail 恒 64，不再随怪物数量变化。 */
 export function battleRailHeight(): number {
   return BATTLE_RAIL_HEIGHT;
 }
 
 export const BATTLE_LAYOUT = {
-  /** 页眉（地点/章节/回合/菜单）预留高度。 */
-  headerHeight: 118,
+  /**
+   * 页眉兜底底边（量不到真实值时用）：上下各 24 内边距 + 地点 18 / 目标 26 / 副标题 18 三行
+   * + 2×2 行间距 ≈ 128。真实值由场景从 Compose 页眉量出来（含安全区），见文件头。
+   */
+  headerBlockHeight: 128,
   /** 页眉/行动表与战场之间的呼吸间距。 */
   fieldGap: 10,
   /** 底部指令面板（含安全区 padding）。 */
@@ -154,6 +177,8 @@ export interface BattleLayout {
   /** 行动表 rail 的顶部 y。 */
   readonly railTop: number;
   readonly railHeight: number;
+  /** 本次排盘采用的页眉底边（设计 px）：量到的真实值，或 `headerBlockHeight` 兜底。 */
+  readonly headerBottom: number;
   /** 相邻点位的实际间距（短屏会被压到 `minSpacing`）。 */
   readonly spacing: number;
   /** 网格的几何中心（画环用）。 */
@@ -165,11 +190,39 @@ export interface BattleLayout {
   readonly playerHeadOffset: number;
 }
 
-export function planBattleLayout(width = 720, height = 1280): BattleLayout {
+export interface BattleLayoutInput {
+  /**
+   * 战斗页眉（地点 / 目标 / 副标题 + 上下内边距）的**真实底边**，设计 px。
+   *
+   * 由场景在 Compose HUD 挂载后量出来（`battle-ch01-scene.ts` 的 `measureHudHeaderBottom()`），
+   * 里面已经带上了设备安全区（刘海/状态栏）把页眉推下来的那段。省略 = 用
+   * `BATTLE_LAYOUT.headerBlockHeight` 兜底（无安全区时的既有构图）。
+   */
+  readonly headerBottom?: number;
+}
+
+/**
+ * 页眉底边夹在 `[兜底值, 屏高 35%]`：
+ * - 下限用兜底值，量歪成 0 时 rail 不会骑到页眉上；
+ * - 上限保证再大的安全区也不会把战场推出屏幕（短屏 360×640 的设计高 1309，35% = 458）。
+ */
+function clampHeaderBottom(value: number | undefined, height: number): number {
+  const fallback = BATTLE_LAYOUT.headerBlockHeight;
+  if (value === undefined || !Number.isFinite(value)) return fallback;
+  return Math.min(Math.max(Math.round(value), fallback), Math.round(height * 0.35));
+}
+
+export function planBattleLayout(
+  width = 720,
+  height = 1280,
+  input: BattleLayoutInput = {},
+): BattleLayout {
   const safeWidth = Math.max(360, Math.round(width));
   const safeHeight = Math.max(640, Math.round(height));
   const railHeight = BATTLE_RAIL_HEIGHT;
-  const railTop = BATTLE_LAYOUT.headerHeight;
+  const headerBottom = clampHeaderBottom(input.headerBottom, safeHeight);
+  // rail 跟页眉走：页眉被安全区推下来多少，行动表就下来多少。
+  const railTop = headerBottom - BATTLE_RAIL_TUCK;
   const fieldTop = railTop + railHeight + BATTLE_LAYOUT.fieldGap;
   const fieldBottom = Math.max(fieldTop + 240, safeHeight - BATTLE_LAYOUT.bottomHeight);
   const centerX = Math.round(safeWidth / 2);
@@ -205,6 +258,7 @@ export function planBattleLayout(width = 720, height = 1280): BattleLayout {
     fieldBottom,
     railTop,
     railHeight,
+    headerBottom,
     spacing,
     center: { x: centerX, y: centerY },
     centerPoint,

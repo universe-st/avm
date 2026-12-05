@@ -98,8 +98,14 @@ v2 的 6 环位能让「左/左上/左下都在它背后」，但中心只属于
 
 ### 1.3 初始点位
 
-- 玩家默认 `left`；怪物点位由剧情写死，或未写时用 seed 从空点位随机（不重叠、可复现）。
-- 怪物初始朝向 = 从它自己的点位指向第一个玩家角色；所以金殿/御膳房中心怪默认面向左。
+- 玩家默认 `left`；怪物点位由剧情写死，或未写时用 seed 从**池子**里随机（不重叠、可复现）。
+- **池子由 `BattleSetup.enemySpawn` 决定，默认 `'middle-seven'`**（唯一真值 `src/battle/core/slots.ts` 的
+  `MIDDLE_SEVEN_SLOTS` = 四三四去掉四个角：`upperLeft`/`upperRight`/`left`/`center`/`right`/`lowerLeft`/`lowerRight`）。
+  2026-12-05 邮件 uid=240：怪被撒到四角时开局会变成「角落罚站」（四角只有 2 邻点，玩家站住相邻点就能堵死）。
+  池子先扣掉已占用的点（我方 + 显式点位的敌人），所以玩家默认 `left` 时中七点实际只剩 6 个；
+  装不下时 `placeUnits()` **直接抛数据错误**，不静默回退到全 11 点（正常编制场上 ≤4、我方 1 人不会触发）。
+  显式写 `slot` 的敌人（金殿 `center`）完全不受影响；`enemySpawn: 'any'` 可恢复「全部空点位」的老行为。
+- 怪物初始朝向 = 从它自己的点位指向第一个玩家角色；所以金殿那只站在 `center` 的矿工默认面向左，御膳房双怪按各自随机到的点朝向我方。
 - 8 向美术只在朝向/移动/演出用；中心怪也可朝上/下，不再只限 6 个环位方向。
 
 ## 2. 跑条与行动表
@@ -276,7 +282,7 @@ hitPointsFor(origin, aim, hit): SlotId[]
     HP 40 / ATK 10 / DEF 3 / SPD 12、sweep + oil。
   - 帮厨·幻影：`upperRight`、chaser、HP 24 / ATK 7 / DEF 2 / SPD 10、sweep + oil。
   - 都复用厨子八向/头像/技能帧；只有行动表 chip 用 1/2 编号区分。
-- 多怪沙盒：`battle.sandbox.multi`，厨房舞台、3 只厨系幻影、随机点位，用来验收随机/追击/堵路/目标切换/落点选择。
+- 多怪沙盒：`battle.sandbox.multi`，厨房舞台、3 只厨系幻影、中七点随机点位（`enemySpawn: 'middle-seven'`），用来验收随机/追击/堵路/目标切换/落点选择。
 - 图鉴：`src/battle/codex.ts` 跨战斗/会话记录被攻击过的敌人；命中一次解锁，属性只在图鉴展示。
 - 未来多玩家：数据结构 N-ready；本轮只实现 1 个玩家角色，不做队伍 UI/换人。
 
@@ -379,13 +385,16 @@ hitPointsFor(origin, aim, hit): SlotId[]
 | 怪物移动 | 260ms 弧线/踏步 + 落地尘 + 朝向切到移动方向；被堵则原地撞一下 + 「被挡住」 | `battle_blink`（低音量） |
 | 横扫/突进/震地 | 前冲/挥击/震地环 + 受击点火花 | `battle_sweep` / `battle_quake` |
 | 清除协议 | 压暗 + 红协议环 + 大字 + 震屏 | `battle_protocol` |
-| 胜利/战败 | 怪物碎裂 / 玩家倒地 → 结算卡 | `battle_victory` / 命中音 |
+| 胜利/战败 | 怪物碎裂 / 玩家倒地 → 结算面板（卡片上浮淡入、内容分块错峰、经验数字/进度条滚动、升级金色高光） | 胜利曲《小赢一把》（**不再叠 `battle_victory` SFX**）/ 命中音 |
 
 - **近身攻击冲刺（2026-11-25）**：玩家攻击 / 怪物近身技能（非 `aoe`）/ 教程出拳，都先沿「攻击者→目标」连线冲到目标身前再出招，攻击帧播完快速退回原点位；落位点由纯函数 `meleeStrikePoint(from, target, spacing)`（`src/battle/layout.ts`）算——停在目标脚底前 `spacing×40%`（夹 42..68px），只做表现、不改判定。
   - **周全的解离突刺是例外**：非背袭命中触发落点选择时，攻击后**停在目标身旁不回位**（`playerStrikeHold`），等玩家选点后从冲刺位借势落地；选「留在原地」才退回原点位。期间 `syncActorPositions()` 必须跳过玩家，否则会被拉回原点（2026-11-25 实测过一次）。
   - 背袭 / 闪避 / 没有可选落点：照常攻击完回位；全站位（核心脉冲/灶台震地）原地砸地不冲。
 - `prefers-reduced-motion`：去掉位移/震屏/白闪/残影，动画缩短；伤害数字/结果完整保留。**近身冲刺整段取消（原地出招），落点选择仍然成立、直接落位。**
-- BGM：第一章战斗共用《刺王杀驾》（`audio.bgm.ch01_battle`）。
+- BGM：战斗中共用《刺王杀驾》（`audio.bgm.ch01_battle`）；**判定胜利那一刻**切《小赢一把》
+  （`audio.bgm.ch01_victory`，场景内 cue，不是绑定），回御膳房后由场景绑定换回《梁上君子》。
+- 胜利结算面板：`src/ui/battle-ch01-modals.ts` 的 `openBattleVictory`；纯展示逻辑（经验条比例 / 升级判定 /
+  错峰节拍）在 `src/ui/battle-victory-view.ts`，`prefers-reduced-motion` 下所有时长归 0、直接落终态。
 - 音效在 `battle.common`（打击/闪现）与 `battle.ch01`（矿工技能/协议/胜利）分组；御膳房复用共享打击音 + 厨子八向。
 - **常驻无名牌/HP/方位文字/背袭楔形/朝向三角/目标白圈/静态点位环**；地面圈只在普通移动/落点选择时出现，选目标阶段另有可选黄圈/选中绿圈/非法红圈；**选中目标头顶名字/血条是唯一例外**。属性只在「小白」图鉴。
 - 双御厨同头像：只有行动表 chip 加 1/2 徽标。
@@ -403,7 +412,7 @@ src/battle/
     gauge.ts              # 跑条推进、并列裁决、N actor 顺序预览
     rail-transition.ts    # 行动表 chip 的 prev→next 位移（纯逻辑）
     damage.ts             # 伤害公式（平减防御 / 背袭穿防 / 防御动作）
-    placement.ts          # 初始点位：剧情指定 / seed 随机不重叠
+    placement.ts          # 初始点位：剧情指定 / seed 从 enemySpawn 池（默认中七点）随机不重叠
     ai.ts                 # 每怪意图：无 turn、追击、AOE、移动（内部，不上屏）
     battle.ts             # createBattle / startNextTurn / applyBattleAction / pendingMove/post-move / 预览
     frame-sequence.ts     # 帧时钟（纯函数）
@@ -421,7 +430,8 @@ src/ui/battle-fx.ts               # 斩击/残影/护盾/协议（背袭扇区/�
 ```
 
 - `core/` 不 import Phaser；场景不自己算伤害/顺序/命中。
-- 随机：判定不用 RNG；只有未写 `slot` 的初始点位用 seed（`mulberry32`/`hashSeed`），同 seed 同画面。
+- 随机：判定不用 RNG；只有未写 `slot` 的初始点位用 seed（`mulberry32`/`hashSeed`），同 seed 同画面；
+  站位池见 §1.3（默认 `'middle-seven'`）。护栏 `test/battle-placement-middle-seven.test.ts`。
 - 事件：`turn-start / move / attack / guard / enemy-face / enemy-move / enemy-skill / protocol / victory / defeat / log`；场景按队列播，播完再推进。攻击非背袭命中后 state 进入 `pendingMove`，场景用 `post-move` 收尾。
 - 场景生命周期统一走 `SceneLifecycle`；SHUTDOWN 事件里 cleanup（不是依赖子类 `shutdown()`）。
 

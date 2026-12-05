@@ -194,8 +194,39 @@ export class Ch01KitchenRoomView {
     }
   }
 
+  /**
+   * 碰撞格覆盖层（`?debug=1`）。
+   *
+   * 2026-12-06 邮件 uid=241「空气墙」后补：以前 debug 只画巡逻线/躲藏点/触发区，
+   * 断言「这一格到底能不能走」只能靠撞上去试。现在把 ASCII 的碰撞真值直接铺在画面上——
+   * **红 = `#` 挡路挡视线，琥珀 = `o` 矮案台只挡路，空格可走**，
+   * 再叠一层细网格读坐标。排查空气墙时：画面是地面、格子上却有红/琥珀块 = 就地返祖。
+   */
+  private drawCollisionOverlay(): void {
+    const { tileSize } = this.room;
+    const g = this.track(this.scene.add.graphics().setDepth(LAYERS.debug - 1));
+    for (let row = 0; row < this.room.size[1]; row += 1) {
+      const line = this.room.ascii[row] ?? '';
+      for (let col = 0; col < this.room.size[0]; col += 1) {
+        const char = line[col] ?? '#';
+        const x = this.room.origin.x + col * tileSize;
+        const y = this.room.origin.y + row * tileSize;
+        g.lineStyle(1, 0x9fe8ff, 0.1);
+        g.strokeRect(x + 0.5, y + 0.5, tileSize - 1, tileSize - 1);
+        if (char === '#') {
+          g.fillStyle(0xff4d4d, 0.24);
+          g.fillRect(x, y, tileSize, tileSize);
+        } else if (char === 'o') {
+          g.fillStyle(0xffc04d, 0.26);
+          g.fillRect(x, y, tileSize, tileSize);
+        }
+      }
+    }
+  }
+
   private drawDebugLayer(): void {
     const { tileSize } = this.room;
+    this.drawCollisionOverlay();
     const g = this.track(this.scene.add.graphics().setDepth(LAYERS.debug));
     for (const patrol of this.room.patrols ?? []) {
       g.lineStyle(2, COLORS.patrol, 0.65);
