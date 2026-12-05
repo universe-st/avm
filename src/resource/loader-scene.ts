@@ -31,6 +31,16 @@ export class LoaderScene extends Phaser.Scene {
   private pendingShow: Phaser.Time.TimerEvent | null = null;
   private pendingHide: Phaser.Time.TimerEvent | null = null;
   private unsubscribe: (() => void) | null = null;
+  /**
+   * 「切换场景进行中」的压罩（`AssetService.beginHandoff` / `endHandoff`）。
+   *
+   * 资源 ready 之后、新场景 `create()` 之前，主线程会被纹理上传/建对象堵住几百毫秒到几秒；
+   * 加载页要是按原来的「ready + 120ms」撤掉，这段就是一块**纯黑**（2026-12-05 用户实测：
+   * 开场 CG 点跳过之后黑屏很久才进寝室）。所以切换期间压住遮罩，等新场景画完第一帧再淡出。
+   */
+  private handoffHold = false;
+  /** 备用态（没有资源批次在跑，但必须给玩家一个加载页）：呼吸节流。 */
+  private standbyPulse: Phaser.Tweens.Tween | null = null;
 
   constructor() {
     super(SCENE_KEYS.loader);
@@ -225,6 +235,9 @@ export class LoaderScene extends Phaser.Scene {
     this.pendingShow?.remove();
     this.pendingShow = null;
     if (!this.overlayVisible) return;
+    // 切换场景还没落地（新场景没画完第一帧）：先不撤，否则中途那段就是黑屏。
+    // 压罩解除时 `endStandby()` 会统一撤掉，这里不需要记「待撤」。
+    if (this.handoffHold) return;
     this.pendingHide?.remove();
     const minVisible = state.holdMs > 0 ? state.holdMs : 420;
     const elapsed = performance.now() - this.shownAt;
@@ -238,6 +251,44 @@ export class LoaderScene extends Phaser.Scene {
       if (gateOverlay.isHeld) return;
       this.hideNow();
     });
+  }
+
+  /**
+   * 切换场景开始：从这一刻起压住遮罩，直到 `endStandby()`。
+   *
+   * 两条来源共用它：
+   * - 门禁批次本来就会亮页（`show:'always'`）→ 只压住不让撤；
+   * - 缓存命中的静默切换（CG → 寝室）→ 这里主动把加载页亮起来，让「点跳过」之后
+   *   先看到「正在进入…」而不是一块黑（玩家分不清黑屏和卡死）。
+   */
+  beginStandby(label: string | undefined): void {
+    this.handoffHold = true;
+    if (this.overlayVisible) return;
+    this.showNow(true);
+    this.statusText.setText(label && label !== '' ? label : '正在载入…');
+    this.statusText.setColor('#9b9486');
+    this.percentText.setText('');
+    this.barFill.scaleX = 0.12;
+    this.standbyPulse?.remove();
+    this.standbyPulse = this.tweens.add({
+      targets: this.barFill,
+      alpha: 0.35,
+      duration: 620,
+      yoyo: true,
+      repeat: -1,
+      ease: 'Sine.easeInOut',
+    });
+  }
+
+  /** 切换场景结束（新场景已画完第一帧）：解压并正常淡出。 */
+  endStandby(): void {
+    this.standbyPulse?.remove();
+    this.standbyPulse = null;
+    this.barFill.setAlpha(1);
+    this.handoffHold = false;
+    // 无论 ready 事件有没有在压罩期间到过，这里都必须撤：备用态是我们自己亮起来的，
+    // 不撤就会永远停在加载页上。
+    if (this.overlayVisible) this.hideNow();
   }
 
   /**

@@ -316,3 +316,53 @@ this.cameras.main.fadeOut(240, 5, 6, 10);
   想再缩短可以在寝室进场时预热 `<video>`（本轮没做，避免把预取逻辑塞进场景）。
 - iOS / 真机未验：本机只有 Android 模拟器；iOS 上 Chromium 的占位图行为不同，
   但「盾牌 + 首帧后再显形」对两边都是安全兜底。
+
+---
+
+## 11. 2026-12-05 修复：开场 CG 点「跳过」之后黑屏很久
+
+### 现象
+
+Android 上开场动画点「跳过」，画面先黑一下，然后**纯黑卡住好几秒**才进寝室（用户实机反馈 + 截图）。
+
+### 根因（两层，缺一不可）
+
+1. **加载页只等到「下载完」就撤**。`AssetService` 的 `ready` 只代表文件进了缓存；
+   新场景 `create()` 还要把纹理上传 GPU、建房间视图与迷雾画布。桌面实测这一步要
+   **约 0.5s**（`ch01-dorm` 从 `scene.start` 到首帧），手机上更长。加载页在
+   `ready + 120ms` 就淡掉，这 0.5s+ 就是纯黑。
+2. **CG → 场景走的是静默门禁**（`skipGateWhenReady` 命中缓存时用 `ensure({show:'never'})`），
+   本来就一页都不亮。跳过时那条路上"什么都撤了、新场景还没画出来"，黑屏被放大到整段加载。
+
+### 机制（不是补丁）
+
+- `AssetService.beginHandoff(label?)` / `endHandoff()`：**切换场景期间压住加载页**。
+  资源批次本来会亮页时只"别提前撤"；静默切换时主动亮一页，文案写「正在进入…」。
+- `enterModule()` 在 `scene.start()` 之后**等两帧**（第一帧 `create`+渲染、第二帧才进合成器）
+  再 `endHandoff()`；异常路径也必须解压，否则加载页会永远卡住。
+- `LoaderScene.endStandby()` 无条件撤页——静默切换没有 `ready → scheduleHide` 这条路，
+  只按"压罩期间到过 ready"来撤会永久停在加载页。
+
+### 实测（Chromium 390×844，逐帧 trace）
+
+| 时刻（相对点跳过） | 画面 |
+| --- | --- |
+| 0~100ms | CG 帧淡出（过渡层，`CG_SKIP_FADE_MS=120`） |
+| 116ms | 加载页亮起，文案「正在进入…」 |
+| 116~728ms | **主线程被 `ch01-dorm` create 堵住 612ms**，加载页停在这一帧 |
+| 728ms | 寝室首帧；765~941ms 加载页淡出，963ms 完全撤掉 |
+
+修复前这张表是：0~100ms 淡出 → 100~728ms **全黑** → 寝室。
+
+### 护栏
+
+`test/loader-handoff-hold.test.ts`（压罩存在、`scheduleHide` 先看压罩、备用态一定撤得掉、
+`enterModule` 起手压罩 / 两帧后解压 / 失败也解压、静默切换要补亮）。
+
+实机取证脚本 `.evidence/scripts/verify-opening-skip-noblack-2026-12-05.mjs`（逐帧采样亮度，
+断言点跳过之后没有连续全黑区间）与 `.evidence/scripts/_screencast-skip.mjs`（CDP 录帧 + 亮度曲线）。
+
+### 遗留
+
+- `ch01-dorm` 的 `create()` 本身仍是 0.5~0.6s（桌面）。这次用加载页把它盖住了，
+  真要缩短得拆迷雾画布/房间视图的构造成本，属于另一件事。

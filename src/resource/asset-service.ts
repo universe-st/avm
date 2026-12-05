@@ -146,6 +146,27 @@ export class AssetService {
   }
 
   /**
+   * 切换场景开始：压住加载页，直到 `endHandoff()`。
+   *
+   * 为什么需要：资源 `ready` 之后、新场景 `create()` 之前，主线程会被纹理上传与建对象堵住
+   * （手机上几百毫秒到几秒）。加载页按「ready + 120ms」撤掉的话，这一段就是纯黑
+   * ——2026-12-05 用户实测「开场 CG 点跳过之后黑屏很久」。
+   *
+   * 资源批次本来就会亮页时这里只压住不撤；缓存命中的静默切换则主动亮一页
+   * （`label` 写「正在进入…」），保证任何一次切场都有画面。
+   */
+  beginHandoff(label?: string): void {
+    const host = this.host as unknown as { beginStandby?: (text?: string) => void } | null;
+    host?.beginStandby?.(label);
+  }
+
+  /** 切换场景结束（新场景已画完第一帧）：解压、淡出加载页。 */
+  endHandoff(): void {
+    const host = this.host as unknown as { endStandby?: () => void } | null;
+    host?.endStandby?.();
+  }
+
+  /**
    * 把**正在进行中**的批次改成「显示加载页」，返回是否真的改到了。
    *
    * 场景：开场 CG 播放期间用 `show: 'never'` 预取寝室资源；如果视频播完时预取还没结束，

@@ -49,6 +49,14 @@ export async function enterModule(
 
   try {
     const module = MODULES[id];
+    /**
+     * 从这一刻起压住加载页，直到目标场景画完第一帧（2026-12-05 修「点跳过之后黑屏很久」）。
+     *
+     * 只在 `skipGateWhenReady`（CG → 场景）时补亮一页：那条路资源命中会走静默 `ensure()`，
+     * 本来就没有遮罩，而寝室 `create()` 在手机上要几百毫秒，中途就是黑屏。
+     * 其余路径门禁自己会亮页，这里只需要「别提前撤」。
+     */
+    assetService.beginHandoff(options.skipGateWhenReady === true ? '正在进入…' : undefined);
     if (options.skipGateWhenReady === true && assetService.isReady(module.requires)) {
       /**
        * 预取命中：资源都在 cache 里，门禁只剩「排队 + 亮页 + 520ms hold」。
@@ -70,7 +78,33 @@ export async function enterModule(
     }
 
     from.scene.start(module.sceneKey, data as object | undefined);
+    // 等新场景真的画出一帧再撤罩：`scene.start()` 只是排队，`create()` 会在下一帧把主线程堵住。
+    afterScenePainted(() => assetService.endHandoff());
+  } catch (error) {
+    assetService.endHandoff();
+    throw error;
   } finally {
     transitioning = false;
   }
+}
+
+/**
+ * 等目标场景把第一帧提交掉（两次 rAF）再调 `fn`。
+ *
+ * 只等一次不够：`scene.start()` 把创建排进队列，第一次 rAF 里场景才 `create()` 并渲染，
+ * 第二次 rAF 才是「这一帧已经进合成器」。后台标签页不跑 rAF，用定时器兜底。
+ */
+function afterScenePainted(fn: () => void): void {
+  if (typeof window === 'undefined' || typeof window.requestAnimationFrame !== 'function') {
+    fn();
+    return;
+  }
+  let done = false;
+  const run = (): void => {
+    if (done) return;
+    done = true;
+    fn();
+  };
+  window.requestAnimationFrame(() => window.requestAnimationFrame(run));
+  window.setTimeout(run, 600);
 }

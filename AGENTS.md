@@ -198,6 +198,16 @@ pnpm android:release
    必须为 `true`（否则滚轮会滚动/缩放页面）；偷袭键 `BACKSTAB_KEY='K'`、潜行 `Shift`，提示文案必须走
    `interactHint('偷袭', BACKSTAB_KEY)`，不要在场景里手写 `[J]`/`[K]`。护栏 `test/kitchen-input-bindings.test.ts`。
 
+42. **切换场景期间加载页必须撑到新场景画完第一帧（2026-12-05 用户实机「跳过之后黑屏很久」）**：
+    资源 `ready` 只代表**下载**完；新场景 `create()` 还要上传纹理、建房间/迷雾，桌面实测约 0.5s、
+    手机上更长。加载页按 `ready + 120ms` 撤掉，这段就是纯黑；CG → 场景的静默门禁
+    （`skipGateWhenReady` 命中缓存时 `ensure({show:'never'})`）更是**一页都不亮**。
+    现在 `AssetService.beginHandoff(label?)` / `endHandoff()` 压住遮罩，`enterModule()` 在
+    `scene.start()` 之后等两帧再解压（异常也要解压）；静默切换时主动亮一页「正在进入…」。
+    `LoaderScene.endStandby()` 必须**无条件**撤页——静默路径没有 `ready → scheduleHide`。
+    护栏 `test/loader-handoff-hold.test.ts`，细节与逐帧数据见 `docs/CG-VIDEO-PERFORMANCE.md` §11。
+    以后凡是「点一下就切场景」的入口，都不要自己写计时器撤罩。
+
 ## 3. 代码风格
 
 - TypeScript strict；`verbatimModuleSyntax`；类型导入用 `import type`。
