@@ -32,16 +32,28 @@ export function openBattleIntro(
           size: 'md',
           align: 'center',
         });
-        Text((callbacks.lines ?? CH01_BATTLE_BANNER.intro).join('\n'), {
-          size: 'sm',
-          tone: 'muted',
-          align: 'center',
-        });
-        Text(callbacks.ruleText ?? '你只能移动与防御。', {
-          size: 'sm',
-          tone: 'primary',
-          align: 'center',
-        });
+        /**
+         * 介绍与操作说明**可以为空**（2026-12-05 用户要求御膳房那张卡只留目标）。
+         * 空串不画：留一个空 Text 会顶出一截多余的行距，卡片看着像少了东西。
+         */
+        const introLines = (callbacks.lines ?? CH01_BATTLE_BANNER.intro).filter(
+          (line) => line.trim() !== '',
+        );
+        if (introLines.length > 0) {
+          Text(introLines.join('\n'), {
+            size: 'sm',
+            tone: 'muted',
+            align: 'center',
+          });
+        }
+        const ruleText = (callbacks.ruleText ?? '你只能移动与防御。').trim();
+        if (ruleText !== '') {
+          Text(ruleText, {
+            size: 'sm',
+            tone: 'primary',
+            align: 'center',
+          });
+        }
         Row({ width: 'fill', justifyContent: 'center' }, () => {
           Button(callbacks.buttonLabel ?? '迎战', {
             variant: 'primary',

@@ -5,8 +5,7 @@ import {
   CH01_KITCHEN_BATTLE_TITLE,
   KITCHEN_DEFEAT,
   KITCHEN_ENEMY_TEMPLATES,
-  KITCHEN_INTRO_LINES,
-  KITCHEN_RULE_TEXT,
+  uniqueEnemyNames,
   KITCHEN_SHADE_PHANTOM,
   KITCHEN_VICTORY,
   type KitchenEnemyKind,
@@ -104,9 +103,11 @@ export function buildKitchenEncounter(input: KitchenEncounterInput): BattleSetup
     intro: {
       badge: 'ENCOUNTER / DREAM',
       title: CH01_KITCHEN_BATTLE_TITLE,
-      target: field.map((enemy) => enemy.name).join(' / '),
-      lines: KITCHEN_INTRO_LINES,
-      ruleText: KITCHEN_RULE_TEXT,
+      // 同名幻影去重：两只御厨只写一次（用户 2026-12-05：「目标里重复的删掉」）。
+      target: uniqueEnemyNames(field.map((enemy) => enemy.name)),
+      // 卡片只留目标：介绍与操作说明按用户要求删掉（2026-12-05）。
+      lines: [],
+      ruleText: '',
     },
     victory: KITCHEN_VICTORY,
     defeat: KITCHEN_DEFEAT,

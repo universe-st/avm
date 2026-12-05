@@ -7,8 +7,6 @@ import {
   CH01_KITCHEN_BATTLE_TITLE,
   KITCHEN_DEFEAT,
   KITCHEN_ENEMY_TEMPLATES,
-  KITCHEN_INTRO_LINES,
-  KITCHEN_RULE_TEXT,
   KITCHEN_VICTORY,
   type KitchenEnemyTemplate,
 } from './kitchen-battle';
@@ -59,8 +57,9 @@ export const CH01_KITCHEN_BATTLE: BattleSetup = {
     badge: 'ENCOUNTER / DREAM',
     title: CH01_KITCHEN_BATTLE_TITLE,
     target: '御厨·幻影 / 帮厨·幻影',
-    lines: KITCHEN_INTRO_LINES,
-    ruleText: KITCHEN_RULE_TEXT,
+    // 卡片只留目标：介绍与操作说明按用户要求删掉（2026-12-05）。
+    lines: [],
+    ruleText: '',
   },
   victory: KITCHEN_VICTORY,
   defeat: KITCHEN_DEFEAT,

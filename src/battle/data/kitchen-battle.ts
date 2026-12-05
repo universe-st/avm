@@ -109,13 +109,26 @@ export const KITCHEN_SHADE_PHANTOM: KitchenEnemyTemplate = {
   behavior: 'chaser',
 };
 
-export const KITCHEN_INTRO_LINES = [
-  '它是梦里的人，被惊醒时会露出铁皮。',
-  '「解」已经在你手里。',
-] as const;
-
-export const KITCHEN_RULE_TEXT =
-  '点「攻击」选技能，再点敌人选目标；只打相邻点位。解离突刺：非背袭命中后可选择目标附近点位落地；背袭无视目标一半防御。';
+/**
+ * 御膳房遭遇战开场卡的目标行（2026-12-05 用户要求）。
+ *
+ * 原来这里还有一段世界观介绍（「它是梦里的人，被惊醒时会露出铁皮」）和一段操作说明
+ * （「点攻击选技能……背袭无视一半防御」）。用户要求：介绍与操作说明都删掉，
+ * 只留「目标」一行；同名幻影**去重**（两只御厨只写一个，别写成「御厨·幻影 / 御厨·幻影」）。
+ *
+ * 规则说明改在屏幕上教（按钮上的文字 + 面板里的目标标红），卡片不再背课文。
+ */
+export function uniqueEnemyNames(names: readonly string[]): string {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const name of names) {
+    const key = name.trim();
+    if (key === '' || seen.has(key)) continue;
+    seen.add(key);
+    out.push(key);
+  }
+  return out.join(' / ');
+}
 
 export const KITCHEN_VICTORY = {
   text: '幻影散尽。',

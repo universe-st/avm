@@ -176,7 +176,12 @@ export interface BattleSetup {
     readonly protocolDamage: number;
     readonly protocolText: string;
   };
-  /** 开场终端卡。 */
+  /**
+   * 开场终端卡。
+   *
+   * `lines`（中间那段介绍）与 `ruleText`（下面的操作说明）都可以留空：
+   * 御膳房那张卡按用户要求只留「目标」一行（2026-12-05），空串在 `openBattleIntro` 里不画。
+   */
   readonly intro: {
     readonly badge: string;
     readonly title: string;
