@@ -8,10 +8,11 @@ import type { DialogueLine } from './dialogue';
  * 这一段不是「问完就消失」的提问清单，而是**出发前的枢纽菜单**：
  *
  * ```
- * 开场句 → 三个选项（始终都在）
+ * 开场句 → 四个选项（始终都在）
  *   ├─ 选项 1「我可以做什么准备？」→ 分支 → 回到同一菜单
  *   ├─ 选项 2「郑卿现在怎么样了？」→ 分支 → 回到同一菜单
- *   └─ 选项 3「准备好了。」→ 出发句 →（白闪）→ 结束卡 / 第二节
+ *   ├─ 选项 3「我再去准备一下。」→ 关窗、回自由活动（不播台词、不推进流程）
+ *   └─ 选项 4「准备好了。」→ 出发句 →（白闪）→ 结束卡 / 第二节
  * ```
  *
  * 与战后提问菜单（`src/story/inquiry.ts`）的区别：那边问过的问题会从菜单里消失，
@@ -36,7 +37,11 @@ export const CH01_PREP_OPENING: readonly DialogueLine[] = [
 ];
 
 /**
- * 三个选项的文案与顺序。
+ * 四个选项的文案与顺序（2026-12-05 用户要求新增第 3 项「我再去准备一下。」）。
+ *
+ * 「我再去准备一下。」= 关窗回自由活动，**不带任何台词**、也不推进流程：
+ * 玩家想回去翻床/桌，再走回来跟小白开口即可。
+ * 「准备好了。」保持在最后——它是唯一会出发的选项，位置不该被夹在中间。
  *
  * 按钮上**不写编号**（沿用 `src/ui/story-choice.ts` 的既有规矩）；
  * `label` 是唯一真值，场景只把这张表交给 `openStoryChoice()`。
@@ -44,11 +49,12 @@ export const CH01_PREP_OPENING: readonly DialogueLine[] = [
 export const CH01_PREP_CHOICES = [
   { id: 'ask', label: '我可以做什么准备？' },
   { id: 'zheng', label: '郑卿现在怎么样了？' },
+  { id: 'later', label: '我再去准备一下。' },
   { id: 'ready', label: '准备好了。' },
 ] as const satisfies readonly { readonly id: Ch01PrepChoiceId; readonly label: string }[];
 
 /** 选项 id；与 `CH01_PREP_CHOICES` 一一对应。 */
-export type Ch01PrepChoiceId = 'ask' | 'zheng' | 'ready';
+export type Ch01PrepChoiceId = 'ask' | 'zheng' | 'later' | 'ready';
 
 /**
  * 选项 1 的固定台词（变体那句与黄色系统行由 `prep-hub.ts` 按背包拼在中段/结尾）。

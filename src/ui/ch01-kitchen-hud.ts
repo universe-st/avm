@@ -16,6 +16,13 @@ export interface KitchenHudModel {
   readonly interactLabel: Ref<string>;
   readonly interactAvailable: Ref<boolean>;
   readonly backstabAvailable: Ref<boolean>;
+  /** 伪装期：底部「偷袭」按钮隐藏（稿本 §4-1）。 */
+  readonly disguised: Ref<boolean>;
+  /** 伪装 HUD：名牌 + 倒计时徽章。 */
+  readonly disguiseVisible: Ref<boolean>;
+  readonly disguiseName: Ref<string>;
+  readonly disguiseClock: Ref<string>;
+  readonly disguiseCritical: Ref<boolean>;
   readonly sneakOn: Ref<boolean>;
   /** 现在能不能开始潜行（贴墙时为真）；按钮用来看起来「可点」。 */
   readonly sneakReady: Ref<boolean>;
@@ -76,6 +83,33 @@ export function buildKitchenHud(model: KitchenHudModel): void {
         style: { color: '#ff6b5b' },
         visible: () => model.alertText.value !== '',
       });
+
+      // 伪装 HUD（稿本 §4-1）：名牌 + 倒计时徽章。数字只在这里出现，角色嘴里不报时间。
+      Row(
+        {
+          width: 'fill',
+          padding: { left: 24, right: 24, top: 8 },
+          justifyContent: 'start',
+          visible: () => model.disguiseVisible.value,
+        },
+        () => {
+          Panel({ variant: 'surfaceAlt', padding: [6, 12, 6, 12], radius: 10 }, () => {
+            Row({ gap: 10, alignItems: 'center' }, () => {
+              Text('善变', { size: 'xs', tone: 'muted' });
+              Text(() => model.disguiseName.value, { size: 'sm', tone: 'primary' });
+              Text(() => model.disguiseClock.value, {
+                size: 'sm',
+                visible: () => !model.disguiseCritical.value,
+              });
+              Text(() => model.disguiseClock.value, {
+                size: 'sm',
+                style: { color: '#ff5b5b' },
+                visible: () => model.disguiseCritical.value,
+              });
+            });
+          });
+        },
+      );
 
       Panel(
         {
@@ -167,12 +201,18 @@ export function buildKitchenHud(model: KitchenHudModel): void {
                     onClick: model.onSneak,
                   },
                 );
-                Image({ texture: CH01_KITCHEN_ASSET_KEYS.ui.dagger, width: 20, height: 20 });
+                Image({
+                  texture: CH01_KITCHEN_ASSET_KEYS.ui.dagger,
+                  width: 20,
+                  height: 20,
+                  visible: () => !model.disguised.value,
+                });
                 Button('偷袭', {
                   variant: 'primary',
                   size: 'sm',
                   width: 116,
                   disabled: () => !model.backstabAvailable.value,
+                  visible: () => !model.disguised.value,
                   onClick: model.onBackstab,
                 });
               });

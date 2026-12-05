@@ -163,46 +163,14 @@ function buildCharacterBody(run: RunStateV1, characterId: string, model: Charact
     }
   });
 
-  // 说明小窗：固定浮在角色页底部，点关闭/再点同一张卡收起。
-  // 不用整屏模态，避免和 game-menu 的模态叠层；内容随选中的属性卡更新。
-  Panel(
-    {
-      position: 'absolute',
-      left: 0,
-      right: 0,
-      bottom: 0,
-      padding: 14,
-      gap: 4,
-      variant: 'surfaceAlt',
-      visible: () => model.tooltip.value !== null,
-    },
-    () => {
-      Text(() => {
-        const key = model.tooltip.value;
-        return key ? cards.find((card) => card.key === key)?.label ?? '属性说明' : '';
-      }, { size: 'md', tone: 'primary' });
-      Text(() => {
-        const key = model.tooltip.value;
-        return key ? cards.find((card) => card.key === key)?.short ?? '' : '';
-      }, { size: 'sm', wrap: true, maxLines: 2, width: 'fill' });
-      Text(() => {
-        const key = model.tooltip.value;
-        return key ? cards.find((card) => card.key === key)?.current ?? '' : '';
-      }, { size: 'sm' });
-      Text(() => {
-        const key = model.tooltip.value;
-        return key ? cards.find((card) => card.key === key)?.formula ?? '' : '';
-      }, { size: 'xs', tone: 'muted', wrap: true, maxLines: 3, width: 'fill' });
-      Row({ width: 'fill', justifyContent: 'end' }, () => {
-        Button('关闭说明', {
-          variant: 'ghost',
-          size: 'sm',
-          width: 160,
-          onClick: () => model.onShowTooltip(null),
-        });
-      });
-    },
-  );
+}
+
+
+/** 当前选中角色的属性卡（说明窗跟着选中角色走，不跟某一份 body 走）。 */
+function cardsForSelected(run: RunStateV1, model: CharacterPageModel): ReturnType<typeof attributeCards> {
+  const id = model.selectedCharacterId.value ?? run.party[0]?.id;
+  const character = run.party.find((entry) => entry.id === id) ?? run.party[0];
+  return character ? attributeCards(run, character) : [];
 }
 
 export function buildCharacterPage(model: CharacterPageModel): void {
@@ -219,6 +187,57 @@ export function buildCharacterPage(model: CharacterPageModel): void {
         () => buildCharacterBody(run, character.id, model),
       );
     }
+
+    // 说明窗（2026-12-05 邮件 234）：去掉「关闭说明」按钮，点说明窗以外的任意处收起。
+    // 顺序很关键：全页不可见点击层在说明窗**之前**（下面），说明窗在最后（上面）。
+    // 点任意处 → 命中点击层 → 收起；点说明窗本身 → 命中说明窗，不会穿透到点击层。
+    Panel(
+      {
+        position: 'absolute',
+        width: 'fill',
+        height: 'fill',
+        variant: 'plain',
+        border: false,
+        visible: () => model.tooltip.value !== null,
+        onPointerEvent: () => {
+          model.onShowTooltip(null);
+          return true;
+        },
+      },
+      () => {},
+    );
+
+    Panel(
+      {
+        position: 'absolute',
+        left: 0,
+        right: 0,
+        bottom: 0,
+        padding: 14,
+        gap: 4,
+        variant: 'surfaceAlt',
+        visible: () => model.tooltip.value !== null,
+      },
+      () => {
+        Text(() => {
+          const key = model.tooltip.value;
+          return key ? cardsForSelected(run, model).find((card) => card.key === key)?.label ?? '属性说明' : '';
+        }, { size: 'md', tone: 'primary' });
+        Text(() => {
+          const key = model.tooltip.value;
+          return key ? cardsForSelected(run, model).find((card) => card.key === key)?.short ?? '' : '';
+        }, { size: 'sm', wrap: true, maxLines: 2, width: 'fill' });
+        Text(() => {
+          const key = model.tooltip.value;
+          return key ? cardsForSelected(run, model).find((card) => card.key === key)?.current ?? '' : '';
+        }, { size: 'sm' });
+        Text(() => {
+          const key = model.tooltip.value;
+          return key ? cardsForSelected(run, model).find((card) => card.key === key)?.formula ?? '' : '';
+        }, { size: 'xs', tone: 'muted', wrap: true, maxLines: 3, width: 'fill' });
+        Text('点任意处关闭', { size: 'xs', tone: 'muted', align: 'right' });
+      },
+    );
   });
 }
 

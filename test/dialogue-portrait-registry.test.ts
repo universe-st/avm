@@ -31,6 +31,7 @@ const STORY_SOURCES = [
   'src/story/ch01-after.ts',
   'src/story/ch01-prep.ts',
   'src/story/ch01-kitchen.ts',
+  'src/story/ch01-kitchen-follow.ts',
   'src/story/ch01-palace.ts',
   'src/story/ch01-first-battle.ts',
 ] as const;

@@ -43,7 +43,7 @@ import { SPEAKER_PORTRAIT_EMOTIONS, portraitForSpeaker } from '../src/story/port
  * 2026-12-03 邮件 uid=233「在进入御膳房前的自由活动期间，和小白对话时添加剧情」的护栏。
  *
  * 四层：
- * 1. 剧本内容：三选项文案（不写编号）、每条分支台词逐字存在、零食变体只出一条、系统行的 tone；
+ * 1. 剧本内容：四选项文案（不写编号）、每条分支台词逐字存在、零食变体只出一条、系统行的 tone；
  * 2. 菜单状态机：1/2 回菜单且不消失、3 才出发、每次只推进一次；
  * 3. 立绘：睡着的郑卿登记在 `ch01.portraits`，且寝室场景的依赖闭包里真的有它；
  * 4. cue：`systemNote` 在分类表里表态（表现型），并把每个 lineIndex 当跳过点不产生状态变化；
@@ -86,14 +86,17 @@ const texts = (lines: readonly DialogueLine[]): string[] => lines.map((line) => 
 
 // ------------------------------------------------------------------ ① 剧本内容
 
-describe('prep 出发前剧本：三选项 + 两条分支 + 零食变体 + 黄色系统行', () => {
-  it('三个选项的文案逐字照原文，且按钮上不写编号', () => {
-    expect(CH01_PREP_CHOICES.map((item) => item.id)).toEqual(['ask', 'zheng', 'ready']);
+describe('prep 出发前剧本：四选项 + 两条分支 + 零食变体 + 黄色系统行', () => {
+  it('四个选项的文案逐字照原文，且按钮上不写编号', () => {
+    expect(CH01_PREP_CHOICES.map((item) => item.id)).toEqual(['ask', 'zheng', 'later', 'ready']);
     expect(CH01_PREP_CHOICES.map((item) => item.label)).toEqual([
       '我可以做什么准备？',
       '郑卿现在怎么样了？',
+      '我再去准备一下。',
       '准备好了。',
     ]);
+    // 「准备好了。」必须留在最后：它是唯一出发项，别被新选项挤到中间。
+    expect(CH01_PREP_CHOICES.at(-1)?.id).toBe('ready');
     for (const item of CH01_PREP_CHOICES) {
       // 现有选项 UI 的规矩：按钮只写文案本身，不许出现「1.」「一、」这类编号。
       expect(item.label, `${item.label} 不要编号`).not.toMatch(/^\s*(?:\d+\s*[.、．:：)]|[一二三四五]\s*[.、．)])/);
@@ -198,20 +201,21 @@ describe('prep 出发前剧本：三选项 + 两条分支 + 零食变体 + 黄�
 
 // ------------------------------------------------------------------ ② 菜单状态机
 
-describe('出发前菜单状态机：1/2 回菜单且不消失，3 才出发，每次只推进一次', () => {
+describe('出发前菜单状态机：1/2 回菜单且不消失，3 关窗回自由活动，4 才出发', () => {
   const counts = { spicy: 1, bun: 1, flour: 1 };
 
-  it('菜单永远是三项（问过也不消失；不走 inquiry 的「问过就删」语义）', () => {
+  it('菜单永远是四项（问过也不消失；不走 inquiry 的「问过就删」语义）', () => {
     expect(prepHubMenuItems().map((item) => item.label)).toEqual(
       CH01_PREP_CHOICES.map((item) => item.label),
     );
-    expect(prepHubMenuItems()).toHaveLength(3);
+    expect(prepHubMenuItems()).toHaveLength(4);
   });
 
-  it('选 1 / 2：进分支，播完回到同一个三选项菜单', () => {
+  it('选 1 / 2：进分支，播完回到同一个四选项菜单', () => {
     for (const id of ['ask', 'zheng'] as const) {
       const pick = pickPrepChoice(initialPrepHubState(), id, counts);
       expect(pick?.departs).toBe(false);
+      expect(pick?.resumesRoam).toBe(false);
       expect(pick?.state.stage).toBe('branch');
       expect(pick?.lines.length).toBeGreaterThan(0);
       const back = prepHubAfterBranch(pick!.state);
@@ -221,9 +225,23 @@ describe('出发前菜单状态机：1/2 回菜单且不消失，3 才出发，�
     }
   });
 
-  it('选 3：只有它 departs；播完不回菜单', () => {
+  it('选 3「我再去准备一下。」：关窗回自由活动，没有台词、不出发、不推进流程', () => {
+    const pick = pickPrepChoice(initialPrepHubState(), 'later', counts);
+    expect(pick).not.toBeNull();
+    expect(pick?.state.stage).toBe('roam');
+    expect(pick?.lines).toEqual([]);
+    expect(pick?.departs).toBe(false);
+    expect(pick?.resumesRoam).toBe(true);
+    // 自由活动不是「一段剧本」：不会回菜单，也不会被 `prepHubAfterBranch()` 拉回 menu。
+    expect(prepHubAfterBranch(pick!.state).stage).toBe('roam');
+    // 关了窗之后重复回调不推进第二次（下次开口由 `startPrepHub()` 重新从 menu 开始）。
+    expect(pickPrepChoice(pick!.state, 'ready', counts)).toBeNull();
+  });
+
+  it('选 4：只有它 departs；播完不回菜单', () => {
     const pick = pickPrepChoice(initialPrepHubState(), 'ready', counts);
     expect(pick?.departs).toBe(true);
+    expect(pick?.resumesRoam).toBe(false);
     expect(pick?.state.stage).toBe('departing');
     expect(texts(pick!.lines)).toEqual(texts(CH01_PREP_READY_LINES));
     expect(prepHubAfterBranch(pick!.state).stage).toBe('departing');
@@ -348,7 +366,7 @@ describe('场景接线护栏：出发前枢纽走多段剧本，只有「准备�
     expect(body.indexOf("if (stage === 'ready')")).toBeLessThan(body.indexOf('this.finishPrep()'));
   });
 
-  it('菜单走 prepHubMenuItems()（三选项），不借 after 段的 inquiryMenuItems（问过会消失）', () => {
+  it('菜单走 prepHubMenuItems()（四选项），不借 after 段的 inquiryMenuItems（问过会消失）', () => {
     const body = bodyOf(text, 'private openPrepHubMenu(');
     expect(body).toContain('prepHubMenuItems()');
     expect(body).toContain('openStoryChoice');
@@ -361,6 +379,7 @@ describe('场景接线护栏：出发前枢纽走多段剧本，只有「准备�
       '你可以先准备一下，准备好了就开始任务。',
       '我可以做什么准备？',
       '郑卿现在怎么样了？',
+      '我再去准备一下。',
       '准备好了。',
       '现实中获取的食物，可以带进梦域空间里使用。',
     ]) {
@@ -375,6 +394,21 @@ describe('场景接线护栏：出发前枢纽走多段剧本，只有「准备�
     expect(body).toContain("if (this.prepHub.stage === 'menu') this.openPrepHubMenu()");
     // 每个选项只设一次 prepScript；departs 只有「准备好了。」那条路径。
     expect(body).toContain("pick.departs ? 'ready' : 'branch'");
+  });
+
+  it('「我再去准备一下。」只关窗还控制权：不播台词、不碰 flow', () => {
+    const body = bodyOf(text, 'private onPrepPicked(');
+    expect(body).toContain('if (pick.resumesRoam)');
+    const roam = body.slice(body.indexOf('if (pick.resumesRoam)'));
+    // 这段提前 return，`startDialogue()` 必须在它之后——否则会拿空台词开一段对话。
+    expect(roam).toContain('return;');
+    expect(roam.indexOf('this.syncControls()')).toBeGreaterThanOrEqual(0);
+    expect(body.indexOf('if (pick.resumesRoam)')).toBeLessThan(
+      body.indexOf('this.startDialogue([...pick.lines])'),
+    );
+    // 不推进流程：既不 `finishPrep()`，也不 `flow.*`。
+    expect(roam).not.toContain('finishPrep()');
+    expect(roam).not.toContain('this.flow.');
   });
 
   it('resetState() 复位枢纽状态（场景实例会复用，不能把上一局的菜单带进下一局）', () => {

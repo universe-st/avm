@@ -3,7 +3,7 @@
 ## 0. 当前阶段
 
 M1a。已交付：M0.9 的全部内容 + 第一章第一节《寝室》（单房间探索、小白登场、第一场剧情战、战后征召与命名、准备阶段、结束卡）
-+ 第一章第二节《御膳房》（五幕探索、约一屏半的有限射程扇形视野与三层暗幕、遭遇战、结束卡）。
++ 第一章第二节《御膳房》（五幕探索：落点/门开躲屏风/草堆背刺变老肯/跟随应答/看飞机变老麦、约一屏半的有限射程扇形视野与三层暗幕、遭遇战、结束卡「养心殿待续」）。
 
 **正式流程已串起来**：标题 → 开幕 → 寝室 → 金殿剧情战 → 结束卡「进入第二节」→ 御膳房 → 结束卡。
 检查点 `dorm.*` / `ch01.complete` / `kitchen.explore` / `kitchen.done`，标题「继续游戏」可直达御膳房。
@@ -11,7 +11,7 @@ M1a。已交付：M0.9 的全部内容 + 第一章第一节《寝室》（单房
 
 **战斗系统 v3.3（十一点位四三四 / 真实网格坐标判定 / 无转向行动 / 多怪 / 技能窗 / 小白图鉴 + 等距布局/闪避/敌人不空放/血条动画）已接入第一章两场**：金殿剧情战（`battle.ch01.first`，没有「解」、只能移动/防御、第 4 次怪物行动清除协议必败）与御膳房双怪遭遇战（`battle.ch01.kitchen`，解离突刺 / 背袭 / 平减防御 / 非背袭落点选择 / 追击 AI / 小白图鉴）。战场不画常驻名牌/点位圈/朝向；选目标阶段有**可选黄圈（闪烁）/选中绿圈/非法红圈（闪一下）**，选中目标头顶显示**名字/血条**（受击血条有下降动画），玩家受击临时显示头顶血条；十一点位按**四三四等距六边形网格**布置（上 4 / 中 3 / 下 4）；参战者有**闪避**（1−200/(3x+200)，成功闪到相邻空位），御膳房战场为**纯地面无墙**。属性只在图鉴。规则见 `docs/DESIGN-BATTLE.md`，入口/验收见 `docs/STAGE-PREVIEW.md`。
 
-**角色 / 物品菜单美化（2026-12-01）已接入**：角色页头像/队伍 rail/七属性点击浮层，物品页左列表右详情/筛选/使用按钮，头像与 6 个 UI 图标走 core bundle。见 `docs/DESIGN-RPG.md` §7。
+**角色 / 物品菜单美化（2026-12-01）已接入**：角色页头像/队伍 rail/七属性点击浮层，物品页左列表右详情/筛选/使用按钮，头像与 6 个 UI 图标走 core bundle。**属性说明窗 2026-12-05 起没有「关闭说明」按钮，点说明窗以外任意处收起**（点说明窗本体不关）。见 `docs/DESIGN-RPG.md` §7。
 
 **等级 / 属性 / 物品 v1（2026-11-30）已接入**：`RunState`（等级/经验/当前 HP/背包/持续 buff）→ 战斗队伍；经验曲线与反刷、暴击、意志、普通攻击/待机、战斗物品/攻击道具、床/桌一次性战利品、菜单角色/物品页。HP 战斗之间延续（战败回满），存档 v1 可选 `run` 字段。见 `docs/DESIGN-RPG.md`。
 
@@ -160,16 +160,43 @@ pnpm android:release
     见 `docs/ASSET-CREDITS.md` §11.6。
 
 37. **准备阶段（prep）跟小白开口是「出发前枢纽」，不是直接出发（2026-12-03 邮件 uid=233）**：
-    先播小白开场句 → 三选项菜单（`openStoryChoice`，按钮**不写编号**）→ 选项 1/2 播完**回到同一菜单**，
-    三个选项**始终都在**（这不是 after 段那张「问过就消失」的提问清单，别复用 `inquiryMenuItems()` 的消失语义）；
-    只有选项 3 播完才走白闪 + `finishPrep()`。台词真值 `src/story/ch01-prep.ts`，状态机 `src/story/prep-hub.ts`；
+    先播小白开场句 → 四选项菜单（`openStoryChoice`，按钮**不写编号**）→ 选项 1/2 播完**回到同一菜单**，
+    选项**始终都在**（这不是 after 段那张「问过就消失」的提问清单，别复用 `inquiryMenuItems()` 的消失语义）；
+    只有最后一项「准备好了。」播完才走白闪 + `finishPrep()`。
+    **2026-12-05 新增第 3 项「我再去准备一下。」**：`pickPrepChoice()` 返回 `resumesRoam: true` + 空台词 + `stage:'roam'`，
+    场景只关窗、`syncControls()` 还控制权，**不许调 `startDialogue()`（没有台词）、不许碰 `flow`**；「准备好了。」必须留在最后。
+    台词真值 `src/story/ch01-prep.ts`，状态机 `src/story/prep-hub.ts`；
     选项 1 的零食台词（「还好留了点零食……」/「我记得宿舍里有些零食……」）按背包三样（`itemCount()` 的
     `spicy` / `bun` / `flour`）二选一，判定是纯函数，场景里不许写 if；选项状态**不进存档**
-    （读档回来从三选项重来，对话中不得写进度）。黄色系统行是表现型行 cue `systemNote`
+    （读档回来从四选项重来，对话中不得写进度）。黄色系统行是表现型行 cue `systemNote`
     （在 `DIALOGUE_CUE_KINDS` 里表态）：`speakerLabel()` 收掉「系统」二字、`TONE_TEXT_COLOR.system`/
     `SYSTEM_NOTICE_COLOR` 给主题金色系黄（`colors.focusRing` #f0d79a），**不要在场景里手写颜色**。
     `prep` 仍然不是合法预览 phase（别为验收扩 `CH01_PREVIEW_PHASES`），验收从 `phase=naming` 一路点进 prep。
     护栏 `test/ch01-prep-hub.test.ts`。
+
+38. **「对话一结束就弹选项」必须延后一拍（2026-12-05 实测）**：对话框 `onDone` 里**同步** `openStoryChoice()`，
+    玩家按 Enter/Space 推进最后一句时，同一次 keydown 会被 Compose 的键盘源交给刚聚焦的按钮——
+    选项瞬间被选走，超时窗口形同不存在（御膳房第五幕第一版就是这样：还没看见「看，飞机！」就直接刺杀成功）。
+    现在 `openAnswerChoices()` / `openFlightPrompt()` 都先置 `promptPending` + `delayedCall(120)` 再弹窗，
+    `promptPending` 同时算进 `restoreControl()` 的 blocked。**以后任何「对话/演出结束立刻弹选项」都照这个模式做**，
+    或在选项层提供 autoFocus:false（见 `MODAL_NO_AUTOFOCUS`，结束卡用的是那条路）。
+    护栏：`test/ch01-kitchen-follow.test.ts` 的源码级用例（窗口常量/重开点/复位/延时弹窗）。
+
+39. **御膳房第四、五幕的时限/疑心/应答只有一份真值（2026-12-05 v1.5 落地）**：
+    `src/story/ch01-kitchen-follow.ts` 的 `FOLLOW_DISGUISE_MS`（60s）/`nextSuspicion`/`followTurnsEarly`/
+    `flightArrivalLines`/`FLIGHT_KILL_TRANSFORM_INDEX` 是唯一判定；场景只做走位、弹窗与播台词。
+    倒计时**只在 `update()` 的世界推进段扣**——对话/选项/菜单/地图/演出分支都提前 return，天然暂停；
+    不要再写第二条 `time.delayedCall(60_000)` 计时线。**任一应声都行，只有超时 +1**；不要退回「三题各一个正解」。
+    详情与验收 URL 见 `docs/CH01-KITCHEN-SCRIPT.md` §4。
+
+40. **躲藏点的 `at` 必须是可站立地板，提示/金圈位置用可选 `marker`（2026-12-05 邮件 235）**：
+    `enterHide()` 会把玩家挪到 `at`，`at` 落在墙里 = 出藏时卡在墙里；想让金圈贴着柜门，就给
+    `HideDef.marker`（可以落在物件格），`updateNear()` 的提示/金圈与房间视图调试圈都读 `marker ?? at`。
+    别为了移动金圈把 `at` 改到墙上。
+
+41. **网页端滚轮默认行为关闭、键位唯一（2026-12-05 邮件 236）**：`main.ts` 的 `input.mouse.preventDefaultWheel`
+   必须为 `true`（否则滚轮会滚动/缩放页面）；偷袭键 `BACKSTAB_KEY='K'`、潜行 `Shift`，提示文案必须走
+   `interactHint('偷袭', BACKSTAB_KEY)`，不要在场景里手写 `[J]`/`[K]`。护栏 `test/kitchen-input-bindings.test.ts`。
 
 ## 3. 代码风格
 
@@ -193,8 +220,10 @@ pnpm android:release
   prep 里床/桌必须显示常驻金色「◆ 翻找」标记；靠近后由交互提示/金圈接管，领取后对应标记消失。手机端不显示 `[E]` 之类键位，只显示动作名（`src/ui/interaction-hint.ts`）。
   准备阶段站在郑卿床边也有可重复短句（提示「看看郑卿」，`CH01_PREP_ZHENG_LINES`）：优先级固定为「翻找 > 小白 > 郑卿」，
   它不是流程节点、不推进目标，看完必须把控制权还回来；探索阶段的「叫醒郑卿」节点不受影响。护栏 `test/ch01-prep-zheng.test.ts`。
-  准备阶段跟小白开口（2026-12-03 邮件 uid=233）是「出场句 → 三选项 → 分支回菜单 → 选出发才白闪」：
-  验三选项按钮无编号、选项 1/2 播完回到**同一**三选项菜单（问过不消失）、选项 3 才白闪 + 结束卡；
+  准备阶段跟小白开口（2026-12-03 邮件 uid=233）是「出场句 → 四选项 → 分支回菜单 → 选出发才白闪」：
+  验四选项按钮无编号、选项 1/2 播完回到**同一**四选项菜单（问过不消失）、选项 4 才白闪 + 结束卡；
+  **选项 3「我再去准备一下。」**（2026-12-05）点完菜单关掉、`dialogueOpen=false`、摇杆回来、`phase` 仍是 `prep`、
+  目标不变、能真的走动；再走回小白身边按交互仍能重新开菜单；
   选项 1 的零食台词按背包二选一（预览流程 = 三样都有；正式流程空背包 = 「去找找吧」）；
   黄色系统行不显示「名字」、正文金色黄；选项 2 的郑卿梦话挂「睡着的郑卿」立绘（`portraitEmotion: 'sleeping'`）。
   取证 `.evidence/scripts/verify-prep-hub-2026-12-03.mjs`（390×844 + 1200×648，截图在 `.evidence/email/233/`），
@@ -222,13 +251,33 @@ pnpm android:release
   - 站桩追击：`&spot=kitchen` 站着等 → 御厨进入 `chase` 并真的贴上来；附近怪被召唤（`chasers` 变多）。
   - 警觉：`&alert=95` 直接设条；满格 → `phase='expelled'`，黑幕 + `[E] 跟小白说话`（底部同款按钮）→ 对话 → 回检查点、`exposure=0`。
   - 潜行：空地按不出来（提示「贴着墙才能潜行」）；`spot=` 贴墙位置按 SHIFT → `crouching=true`；走离墙 1.25 格自动起身。
-  - 偷袭：`&spot=backstab` 按 J → 冲刺/串帧/崩解 → 进战斗且 `__avmBattle().initiative==='party'`、`surprise==='party'`。
+  - 偷袭键是 **K**（不是 J）；桌面提示由 `interactHint('偷袭', BACKSTAB_KEY)` 统一给出；网页端 `preventDefaultWheel:true` 关闭滚轮默认行为（`test/kitchen-input-bindings.test.ts`）。
+  - 偷袭：`&spot=backstab` 按 K → 冲刺/串帧/崩解 → 进战斗且 `__avmBattle().initiative==='party'`、`surprise==='party'`。
   - 被贴上：被从背后贴住 → `initiative==='enemy'`（敌方先各动一次）。
   - 战斗回程：胜利落遇敌点（不是 6,55），`encountering=false`，再贴一只怪能再进战斗。
   - 多怪/援军：`?stage=battle.ch01.kitchen&enemies=8&initiative=enemy` → 场上 4 只 + `reserve` 4 只，
     杀一只看到边缘入场，全清才胜利。`__avmBattle()` 读 `{initiative, surprise, surpriseActed, reserve, reserveSpawned}`。
+- 改御膳房第四、五幕（2026-12-05 接入）：
+  `?stage=scene.ch01.kitchen&phase=follow&hud=0`（第四幕起点）、`phase=flight&hud=0`（第五幕「你变了」）。
+  `__avmKitchen()` 读 `{phase, disguised, followStep, followStop, followSuspicion, flightAttempt, answerOpen, flightOpen, pairMai, player}`。
+  - 跟随：老麦沿 (15,36)→(15,5) 逐段走，到应答点/门卫/门前站住等玩家（>4.5 格挂「跟上来」）。
+  - 应答：问题播完 **120ms 后**弹三选一（`嗯/不错/对头`；2.5s 超时算没接）；**任一应声都行，只有超时 +1**；
+    每段收尾句（内心/小白提醒）在应答与超时两条分支都播。疑心满 3 点 → `triggerFollowEarly()`：
+    老麦当场停步回头、跳过剩余路点与门卫核验，从「你以前从来不这么敷衍我」接。
+  - 疑心：跟丢（老麦在走、>4.5 格）每满 2 秒 +1，他站住等人时不扣；在老麦 2 格内跑 +1（2 秒冷却）；不显示数字。
+  - 伪装 HUD：顶部「善变 · 老肯 0:47」+ 倒计时（<10 秒转红），「偷袭」按钮隐藏；
+    时限 `FOLLOW_DISGUISE_MS=60s`，只在 `update()` 世界推进段扣（对话/选项/冻结自动暂停），
+    得手变老麦时重计 60 秒；超时 `fail('善变时间耗尽——…','follow')`。
+  - 立绘：老肯 → 老麦是**同一侧原地 soft 换图**（`alignForLine(line,{soft:true,side})`），不播入场滑入；
+    跳过「全身开始变化」那一句时，身份/名牌/时限仍必须生效（`applyMaiTransform()`）。
+  - 门卫：`身份核验。御厨·老肯。→ 通过。`；剧本段里 `enemy.caught` 不得触发战斗。
+  - 第五幕：5s「看，飞机！」→ 错过一次「你手抖什么？」+ 3s 补问 → 再错过 `fail('老麦起了疑心。','follow')`；
+    停步句随疑心变体（0 =「怎么这么顺着我」／≥1 =「怎么魂不守舍的」）；
+    失败卡「再进去」落传膳门前（不重打草堆）。成功 → 刺杀/变身/门卫放行/白闪 → 结束卡「现在，他是老麦了」。
+  - 台词真值 `src/story/ch01-kitchen-follow.ts`；护栏 `test/ch01-kitchen-follow.test.ts`、
+    `test/kitchen-input-bindings.test.ts`；实机 `verify-kitchen-script-v15-2026-12-05.mjs`。
 - 改御膳房演出/转场/敌方种类（2026-11-29 二轮）：
-  - 偷袭链：`?stage=scene.ch01.kitchen&phase=explore&hud=0&spot=backstab` 按 J →
+  - 偷袭链：`?stage=scene.ch01.kitchen&phase=explore&hud=0&spot=backstab` 按 K →
     冻结 → 冲刺/8 帧突刺 → **怪红闪** → 旋涡 + 相机旋转 + 白闪 → 战斗且 `initiative='party'`。
   - 被追上：走进巡逻视线，被抓时同样走旋涡转场（红闪 → 扭曲）。
   - 敌方种类：`&spot=larder` 偷袭库房太监 → 战斗第一只必须是 `太监·幻影`（贴图/名字/图鉴一致）；

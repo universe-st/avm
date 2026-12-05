@@ -142,6 +142,19 @@ export class PairActor {
     this.applyVisibilityTarget();
   }
 
+  /**
+   * 立即消失（不走 180ms 淡出）。
+   *
+   * 对话期间 `update()` 不跑巡逻/`updateVisibility`，淡出会停在半透明——
+   * 解离老肯/老麦之后，那张半透明的身体会在整段台词里挂着（2026-12-05 实测）。
+   */
+  hideNow(): void {
+    this.scriptVisible = false;
+    this.visibility = 0;
+    this.targetVisibility = 0;
+    this.container.setVisible(false);
+  }
+
   /** 玩家视线是否落在该角色格；被挡住/出视野时淡出。 */
   setVisionVisible(visible: boolean): void {
     this.visionVisible = visible;

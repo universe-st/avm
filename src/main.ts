@@ -65,6 +65,9 @@ const game = new Phaser.Game({
   input: {
     activePointers: 2,
     gamepad: true,
+    // 网页端关闭滚轮操作（2026-12-05 邮件 236）：滚轮落在 canvas 上不再触发
+    // 浏览器默认行为（页面滚动/触控板缩放），避免游玩时画面被滚走。
+    mouse: { preventDefaultWheel: true },
   },
   dom: {
     createContainer: true,

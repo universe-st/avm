@@ -1333,7 +1333,7 @@ export class Ch01DormScene extends UIScene {
         }
         return;
       }
-      // 跟小白开口不再直接出发：先播开场句，再出「问准备 / 问郑卿 / 准备好了」三选项菜单。
+      // 跟小白开口不再直接出发：先播开场句，再出「问准备 / 问郑卿 / 再去准备一下 / 准备好了」四选项菜单。
       // 只有选「准备好了。」并播完出发句，才走白闪 + `finishPrep()`。
       this.nearXiaobai = false;
       this.interactAvailable.value = false;
@@ -1685,10 +1685,11 @@ export class Ch01DormScene extends UIScene {
   // ------------------------------------------------- 准备阶段「出发前枢纽」
 
   /**
-   * 跟小白开口：先播开场句，再出三选项的「出发前」菜单。
+   * 跟小白开口：先播开场句，再出四选项的「出发前」菜单。
    *
    * 2026-12-03 邮件 uid=233：原来这里直接 `finishPrep()`（白闪 → 结束卡），
-   * 现在改成「开场句 → 三选项 → 分支回菜单 → 选‘准备好了。’才出发」。
+   * 现在改成「开场句 → 四选项 → 分支回菜单 → 选‘准备好了。’才出发」。
+   * 2026-12-05：新增「我再去准备一下。」（关窗回自由活动，不播台词）。
    * 台词真值在 `src/story/ch01-prep.ts`，菜单状态机在 `src/story/prep-hub.ts`。
    */
   private startPrepHub(): void {
@@ -1699,9 +1700,9 @@ export class Ch01DormScene extends UIScene {
   }
 
   /**
-   * 三选项菜单（复用 `openStoryChoice`：不可关闭、按钮不编号、0.22 遮罩）。
+   * 四选项菜单（复用 `openStoryChoice`：不可关闭、按钮不编号、0.22 遮罩）。
    *
-   * 菜单内容永远是三项：**问过也不消失**——这是出发前的枢纽，不是 after 段那张
+   * 菜单内容永远是四项：**问过也不消失**——这是出发前的枢纽，不是 after 段那张
    * 「问过就消失」的提问清单（见 `src/story/prep-hub.ts` 的注释）。
    */
   private openPrepHubMenu(): void {
@@ -1720,7 +1721,8 @@ export class Ch01DormScene extends UIScene {
   }
 
   /**
-   * 选了一个选项：只有「准备好了。」会出发，1/2 播完回同一个菜单。
+   * 选了一个选项：1/2 播完回同一个菜单，「我再去准备一下。」关窗回自由活动，
+   * 只有「准备好了。」会出发。
    *
    * `pickPrepChoice()` 在非 `menu` 阶段返回 `null`：连点/重复回调不会推进第二次；
    * 不认识的 id 重开菜单，绝不把玩家卡死在空场景里。
@@ -1735,6 +1737,14 @@ export class Ch01DormScene extends UIScene {
       return;
     }
     this.prepHub = pick.state;
+    if (pick.resumesRoam) {
+      // 「我再去准备一下。」：菜单已由 `openStoryChoice` 关掉，这里只把控制权/交互提示还回去。
+      // 不调 `startDialogue()`（没有任何台词），也不碰 `flow`（目标仍是「准备好后，跟小白对话」）。
+      this.prepScript = null;
+      this.syncControls();
+      this.updateNear();
+      return;
+    }
     this.prepScript = pick.departs ? 'ready' : 'branch';
     this.startDialogue([...pick.lines]);
   }
@@ -1742,7 +1752,7 @@ export class Ch01DormScene extends UIScene {
   /**
    * 枢纽段落播完（自然过完或「跳过」）的收尾。
    *
-   * - `opening` / `branch`：回同一个三选项菜单，**不推进流程**（目标仍是「准备好后，跟小白对话」）；
+   * - `opening` / `branch`：回同一个四选项菜单，**不推进流程**（目标仍是「准备好后，跟小白对话」）；
    * - `ready`：走既有的白闪 + `finishPrep()`（结束卡 / 第二节），不新写一套出发动画。
    */
   private finishPrepScript(stage: 'opening' | 'branch' | 'ready'): void {
@@ -2146,7 +2156,8 @@ export class Ch01DormScene extends UIScene {
     }
     /**
      * 准备阶段的「出发前枢纽」是多段剧本：开场句与选项 1/2 的分支播完**都不能**推进节点，
-     * 要回到同一张三选项菜单；只有选「准备好了。」播完出发句才进结束卡。
+     * 要回到同一张四选项菜单；只有选「准备好了。」播完出发句才进结束卡。
+     * 「我再去准备一下。」不走台词，收尾在 `onPrepPicked()` 里直接还控制权。
      * 其余 prep 对话（「看看郑卿」短句、战利品）`prepScript === null`，照原路走。
      */
     const prepScript = this.prepScript;

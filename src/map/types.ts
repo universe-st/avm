@@ -85,6 +85,14 @@ export type HideKind = 'hay' | 'cabinet' | 'screen';
 export interface HideDef {
   readonly id: string;
   readonly at: readonly [number, number];
+  /**
+   * 提示/金圈画在哪一格；省略 = 和 `at` 相同。
+   *
+   * `at` 必须是玩家能站的地板（进藏会把角色挪过去，出藏时不能把人留在墙里），
+   * 但柜门这类「触发点应该贴着物件」的躲藏点，指示位置可以落在物件那一格
+   * （2026-12-05 邮件 235：橱柜触发点偏了一格，金圈画在人物脚下而不是柜门边）。
+   */
+  readonly marker?: readonly [number, number];
   readonly kind: HideKind;
   readonly peek: boolean;
   readonly enterMs: number;

@@ -88,6 +88,30 @@ import {
   KITCHEN_OBJECTIVES,
   type KitchenInteractableId,
 } from '../story/ch01-kitchen';
+import {
+  FLIGHT_EXIT_LINES,
+  FLIGHT_KILL_LINES,
+  FLIGHT_KILL_TRANSFORM_INDEX,
+  FLIGHT_MISS_LINE,
+  FLIGHT_SECOND_WINDOW_MS,
+  FLIGHT_WIN_LINES,
+  FLIGHT_WINDOW_MS,
+  FOLLOW_ANSWER_WINDOW_MS,
+  FOLLOW_ANSWER_WORDS,
+  FOLLOW_BEATS,
+  FOLLOW_DISGUISE_MS,
+  FOLLOW_DISGUISE_RED_MS,
+  FOLLOW_GUARD_LINES,
+  FOLLOW_START_LINES,
+  addSuspicion,
+  flightArrivalLines,
+  followAnswerLine,
+  followTurnsEarly,
+  formatDisguiseClock,
+  nextSuspicion,
+  type FollowAnswerWord,
+  type FollowBeat,
+} from '../story/ch01-kitchen-follow';
 import { DialoguePlayer, type DialogueEvent } from '../story/dialogue-player';
 import {
   DIALOGUE_PAGE_CHARS,
@@ -99,6 +123,7 @@ import {
 } from '../story/dialogue';
 import { DialogueHistory } from '../story/dialogue-history';
 import { openDialogueHistory } from '../ui/history-modal';
+import { openStoryChoice } from '../ui/story-choice';
 import { DialoguePortrait } from '../ui/dialogue-portrait';
 import { openGameMenu } from '../ui/game-menu';
 import { GOLD, TitleCard, makeSceneText } from '../ui/cinematic';
@@ -132,7 +157,7 @@ const RUN_SPEED = 380;
 const REENTRY_GRACE_MS = 2500;
 /** 「贴着墙才能潜行」提示停留时长。 */
 const SNEAK_HINT_MS = 1500;
-const BACKSTAB_KEY = 'J';
+const BACKSTAB_KEY = 'K';
 /**
  * 第二幕「躲起来」的窗口长度。
  *
@@ -171,21 +196,32 @@ type KitchenPhase =
   | 'hide'
   | 'pair'
   | 'haystack'
+  | 'follow'
+  | 'flight'
   | 'expelled'
   | 'done'
   | 'failed';
+type FollowStop = 'none' | FollowBeat['id'] | 'guard' | 'gate';
+
+interface FollowPlanStep {
+  readonly at: MapPoint;
+  readonly stop: FollowStop;
+}
+
 type KitchenPreviewPhase =
   | 'intro'
   | 'explore'
   | 'gate'
   | 'hide'
   | 'haystack'
+  | 'follow'
+  | 'flight'
   | 'expelled'
   | 'done'
   | 'fail';
 
 interface KitchenRetryData {
-  readonly retry?: 'explore' | 'gate';
+  readonly retry?: 'explore' | 'gate' | 'follow';
   /** 战斗里已经解决掉的巡逻 id：重开时不再生成。 */
   readonly cleared?: string;
   /** 从战斗打回来时保持预览态，不写真实进度。 */
@@ -205,6 +241,8 @@ const KITCHEN_PREVIEW_PHASES: readonly KitchenPreviewPhase[] = [
   'gate',
   'hide',
   'haystack',
+  'follow',
+  'flight',
   'expelled',
   'done',
   'fail',
@@ -216,6 +254,8 @@ function normalizePreviewPhase(raw: string | undefined): KitchenPreviewPhase {
     raw === 'gate' ||
     raw === 'hide' ||
     raw === 'haystack' ||
+    raw === 'follow' ||
+    raw === 'flight' ||
     raw === 'expelled' ||
     raw === 'done' ||
     raw === 'fail'
@@ -228,7 +268,7 @@ function normalizePreviewPhase(raw: string | undefined): KitchenPreviewPhase {
 function isKitchenRetryData(value: unknown): value is KitchenRetryData {
   if (value === null || typeof value !== 'object') return false;
   const retry = (value as KitchenRetryData).retry;
-  return retry === 'explore' || retry === 'gate';
+  return retry === 'explore' || retry === 'gate' || retry === 'follow';
 }
 
 /**
@@ -343,7 +383,7 @@ export class Ch01KitchenScene extends UIScene {
 
   private phase: KitchenPhase = 'intro';
   private previewPhase: KitchenPreviewPhase = 'intro';
-  private retryPhase: 'explore' | 'gate' = 'explore';
+  private retryPhase: 'explore' | 'gate' | 'follow' = 'explore';
   private retried = false;
   private preview = false;
   private debug = false;
@@ -369,6 +409,45 @@ export class Ch01KitchenScene extends UIScene {
   private pairWaypoints: MapPoint[] = [];
   private pairStep = 0;
   private pairWaiting = false;
+  /** 第四幕：老麦走向传膳门的逐段路点与停点。 */
+  private followPlanSteps: readonly FollowPlanStep[] = [];
+  private followStep = 0;
+  private followPhase: 'walk' | 'wait' | 'beat' | 'arrival' | 'flight' = 'walk';
+  private followStop: FollowStop = 'none';
+  private followSuspicion = 0;
+  private answerModal: ModalHandle | null = null;
+  private answerTimer: Phaser.Time.TimerEvent | null = null;
+  private flightModal: ModalHandle | null = null;
+  private flightTimer: Phaser.Time.TimerEvent | null = null;
+  private flightAttempt = 0;
+  /** 善变剩余毫秒（只在世界推进时扣；对话/选项/演出冻结期间暂停）。 */
+  private disguiseRemainingMs = 0;
+  /** 伪装期的 HUD 名牌：「老肯」→（得手后）「老麦」。 */
+  private disguiseLabel = '老肯';
+  /** 已经变成老麦：时限不再判负（出门只剩几秒）。 */
+  private transformedIntoMai = false;
+  /** 疑心从「偷袭后第一次靠近老麦 4 格内」才开始计。 */
+  private suspicionArmed = false;
+  /** 跟丢（>4.5 格）累计毫秒，满 2 秒 +1 疑心。 */
+  private followLostMs = 0;
+  /** 「在老麦 2 格内跑」的加疑心冷却，避免一帧 +1 直接满。 */
+  private runSuspicionCooldownUntil = 0;
+  /** 疑心满提前进第五幕：只触发一次。 */
+  private followEarlyTriggered = false;
+  /** 提前进场后老麦已走到门前，等玩家靠近再弹「看，飞机！」。 */
+  private flightPromptPending = false;
+  /** 第五幕立绘：老肯原地 soft 换成老麦（下一句老麦开口时消费）。 */
+  private softPortraitSwitch: '老麦' | null = null;
+  /** 正在播「得手」这一段（用来识别立绘换脸的台词下标，别在别处消费）。 */
+  private flightKillPlaying = false;
+  /**
+   * 选项窗正在「延后一拍打开」。
+   *
+   * 不延后的话：对话框最后一页按 Enter/Space 收尾 → 同一帧弹出选项 →
+   * Compose 的键盘源把**同一次 keydown** 交给刚聚焦的按钮，选项被瞬间点掉
+   * （2026-10-31 结束卡被 Space 点掉是同一类坑）。
+   */
+  private promptPending = false;
   private backstabTarget: KitchenEnemy | null = null;
   private heartbeatOn = false;
   private lastAlert: 'calm' | 'suspicious' | 'chase' = 'calm';
@@ -392,6 +471,13 @@ export class Ch01KitchenScene extends UIScene {
   private readonly interactLabel = ref('交互');
   private readonly interactAvailable = ref(false);
   private readonly backstabAvailable = ref(false);
+  /** 伪装期：底部「偷袭」按钮隐藏（稿本 §4-1），玩家现在只有「跟住」这一件事。 */
+  private readonly disguisedFlag = ref(false);
+  /** 伪装 HUD：名牌 + 倒计时徽章。 */
+  private readonly disguiseVisible = ref(false);
+  private readonly disguiseName = ref('老肯');
+  private readonly disguiseClock = ref('1:00');
+  private readonly disguiseCritical = ref(false);
   private readonly sneakOn = ref(false);
   private readonly alertText = ref('');
   /** 警觉条（0..100）与分档，给 HUD 上色/呼吸用。 */
@@ -543,6 +629,12 @@ export class Ch01KitchenScene extends UIScene {
       this.updateXiaobai();
       return;
     }
+    // 应答 / 「看，飞机！」选项打开：世界冻住，等玩家选或超时。
+    if (this.answerModal?.open === true || this.flightModal?.open === true) {
+      this.player?.sync();
+      this.updateXiaobai();
+      return;
+    }
     if (this.cardVisible) {
       this.player?.sync();
       this.updateXiaobai();
@@ -576,11 +668,17 @@ export class Ch01KitchenScene extends UIScene {
       return;
     }
 
+    // 善变时限只随世界推进走：上面的对话/选项/菜单/地图/演出分支都已提前 return，
+    // 所以这里扣时间天然就是「冻结期间暂停」。
+    this.tickDisguise(dt);
+    if (this.ended) return;
     if (!this.hidden) this.updateMovement(dt);
     this.updateVision(dt);
     this.updatePatrols(dt);
     this.updateCones(dt);
     this.updatePair(dt);
+    this.updateFollow(dt);
+    this.updateFlightPromptApproach();
     this.updateTriggers();
     this.updateNear();
     this.updateXiaobai();
@@ -603,6 +701,11 @@ export class Ch01KitchenScene extends UIScene {
       interactLabel: this.interactLabel,
       interactAvailable: this.interactAvailable,
       backstabAvailable: this.backstabAvailable,
+      disguised: this.disguisedFlag,
+      disguiseVisible: this.disguiseVisible,
+      disguiseName: this.disguiseName,
+      disguiseClock: this.disguiseClock,
+      disguiseCritical: this.disguiseCritical,
       sneakOn: this.sneakOn,
       sneakReady: this.sneakReady,
       sneakHint: this.sneakHint,
@@ -677,6 +780,30 @@ export class Ch01KitchenScene extends UIScene {
     this.pairWaypoints = [];
     this.pairStep = 0;
     this.pairWaiting = false;
+    this.followPlanSteps = [];
+    this.followStep = 0;
+    this.followPhase = 'walk';
+    this.followStop = 'none';
+    this.followSuspicion = 0;
+    this.answerModal = null;
+    this.answerTimer?.remove();
+    this.answerTimer = null;
+    this.flightModal = null;
+    this.flightTimer?.remove();
+    this.flightTimer = null;
+    this.promptPending = false;
+    this.flightAttempt = 0;
+    this.disguiseRemainingMs = 0;
+    this.disguiseLabel = '老肯';
+    this.transformedIntoMai = false;
+    this.suspicionArmed = false;
+    this.followLostMs = 0;
+    this.runSuspicionCooldownUntil = 0;
+    this.followEarlyTriggered = false;
+    this.flightPromptPending = false;
+    this.softPortraitSwitch = null;
+    this.flightKillPlaying = false;
+    this.promptPending = false;
     this.backstabTarget = null;
     this.sneak = false;
     this.running = false;
@@ -746,6 +873,11 @@ export class Ch01KitchenScene extends UIScene {
     this.interactLabel.value = '交互';
     this.interactAvailable.value = false;
     this.backstabAvailable.value = false;
+    this.disguisedFlag.value = false;
+    this.disguiseVisible.value = false;
+    this.disguiseName.value = '老肯';
+    this.disguiseClock.value = '1:00';
+    this.disguiseCritical.value = false;
     this.sneakOn.value = false;
     this.alertText.value = '';
     this.exposureValue.value = 0;
@@ -909,6 +1041,7 @@ export class Ch01KitchenScene extends UIScene {
     if (this.previewPhase === 'haystack') return [5, 45];
     if (this.previewPhase === 'hide' || this.previewPhase === 'gate') return [15, 6];
     if (this.retryPhase === 'gate') return [15, 6];
+    if (this.retryPhase === 'follow') return [15, 7];
     return this.room.spawn.at;
   }
 
@@ -917,6 +1050,35 @@ export class Ch01KitchenScene extends UIScene {
     this.openGate();
     // 预览给足时间看双人+门卫站位，不按正式 4 秒窗口失败。
     this.hideDeadline = this.time.now + 20000;
+  }
+
+  /** 舞台预览：直接进第四幕起点（玩家在 (15,36)，老麦在灶台 (15,40)）。 */
+  private beginFollowPreview(): void {
+    this.player?.moveTo(tileCenter(this.room, 15, 36), 'up', false, 0);
+    this.pairMai?.setVisible(true);
+    this.pairMai?.setPosition(tileCenter(this.room, 15, 40));
+    this.pairKen?.setVisible(false);
+    this.revealAround(15, 38, 4);
+    this.updateVision(120);
+    this.startFollow();
+  }
+
+  /** 舞台预览：直接进第五幕「你变了」（不重打草堆）。 */
+  private beginFlightPreview(): void {
+    this.player?.moveTo(tileCenter(this.room, 15, 7), 'down', false, 0);
+    this.pairMai?.setVisible(true);
+    this.pairMai?.setPosition(tileCenter(this.room, 15, 6));
+    this.pairKen?.hideNow();
+    this.disguised = true;
+    this.disguisedFlag.value = true;
+    this.disguiseLabel = '老肯';
+    this.disguiseRemainingMs = FOLLOW_DISGUISE_MS;
+    this.disguiseVisible.value = true;
+    this.syncDisguiseHud();
+    this.player?.display?.setTint(0x9be7c8);
+    this.revealAround(15, 7, 5);
+    this.updateVision(120);
+    this.startFlightArrival();
   }
 
   private beginHaystackPreview(): void {
@@ -1045,8 +1207,17 @@ export class Ch01KitchenScene extends UIScene {
       xiaobaiBob: Math.round(this.xiaobaiBob * 10) / 10,
       nearCover: player ? canStartSneak(this.room, player.position) : false,
       hidden: this.hidden,
+      disguised: this.disguised,
+      followSuspicion: this.followSuspicion,
+      followStep: this.followStep,
+      followStop: this.followStop,
+      flightAttempt: this.flightAttempt,
+      answerOpen: this.answerModal?.open === true,
+      flightOpen: this.flightModal?.open === true,
       encountering: this.encountering,
       player: player ? { x: player.position.x, y: player.position.y, facing: player.facing } : null,
+      pairMai: this.pairMai ? { x: this.pairMai.position.x, y: this.pairMai.position.y } : null,
+      pairKen: this.pairKen ? { x: this.pairKen.position.x, y: this.pairKen.position.y } : null,
       enemies: this.enemies.map((enemy) => ({
         id: enemy.def.id,
         label: enemy.def.label ?? '',
@@ -1084,6 +1255,14 @@ export class Ch01KitchenScene extends UIScene {
         this.beginHaystackPreview();
         return;
       }
+      if (this.previewPhase === 'follow') {
+        this.beginFollowPreview();
+        return;
+      }
+      if (this.previewPhase === 'flight') {
+        this.beginFlightPreview();
+        return;
+      }
       if (this.previewPhase === 'expelled') {
         this.beginExpelPreview();
         return;
@@ -1096,6 +1275,10 @@ export class Ch01KitchenScene extends UIScene {
         this.fail('（白盒失败预览）', 'explore');
         return;
       }
+    }
+    if (this.retried && this.retryPhase === 'follow') {
+      this.beginFollowRetry();
+      return;
     }
     if (this.retried) {
       // 战斗回来：别再被刚打过的怪立刻二次贴上。
@@ -1906,7 +2089,8 @@ export class Ch01KitchenScene extends UIScene {
         this.provoked.delete(enemy.def.id);
       }
       if (enemy.phase === 'suspicious' || enemy.alertValue > 0.1) suspicious = true;
-      if (enemy.caught) {
+      // 第四、五幕是剧本段（伪装/应答/门前）：巡逻只做视觉，不能把人拽进战斗。
+      if (enemy.caught && this.phase !== 'follow' && this.phase !== 'flight') {
         // 被巡逻（御厨/太监/门卫）发现 = 打一场，不是直接判负。
         const initiative = contactInitiative({
           player: player.position,
@@ -2345,7 +2529,8 @@ export class Ch01KitchenScene extends UIScene {
     if (hide) {
       this.interactLabel.value = KITCHEN_HIDE_PROMPTS[hide.id as keyof typeof KITCHEN_HIDE_PROMPTS] ?? '躲藏';
       this.interactAvailable.value = true;
-      const at = tileCenter(this.room, hide.at[0], hide.at[1]);
+      const marker = hide.marker ?? hide.at;
+      const at = tileCenter(this.room, marker[0], marker[1]);
       this.showPrompt(at, this.interactLabel.value);
     } else if (item) {
       this.interactLabel.value =
@@ -2766,7 +2951,7 @@ export class Ch01KitchenScene extends UIScene {
     this.disguised = true;
     this.player?.display?.setAlpha(1);
     this.player?.display?.setTint(0x9be7c8);
-    this.pairKen?.setVisible(false);
+    this.pairKen?.hideNow();
     this.joystick?.setEnabled(false);
     this.cameras.main.flash(this.reduced ? 80 : 180, 255, 255, 255);
     audioDirector.playSfxAt(CH01_KITCHEN_ASSET_KEYS.audio.backstab, { volume: 0.85 });
@@ -2774,7 +2959,502 @@ export class Ch01KitchenScene extends UIScene {
       if (!this.scene.isActive()) return;
       audioDirector.playSfxAt(CH01_KITCHEN_ASSET_KEYS.audio.transform, { volume: 0.35 });
     });
-    this.startDialogue(KITCHEN_NODES.takedown.lines, () => this.showDone());
+    this.startDialogue(KITCHEN_NODES.takedown.lines, () => this.startFollow());
+  }
+
+  // ---------------------------------------------------------------- 第四、五幕
+
+  /**
+   * 偷袭老肯之后：跟老麦走向传膳门（第四幕）。
+   *
+   * 这一段和第三幕的「跟路」不同：玩家现在是**老肯的脸**，老麦会回头搭话、
+   * 门卫会核验身份。所有判定（答对/答错、疑心、窗口时长）在
+   * `src/story/ch01-kitchen-follow.ts` 里；场景只负责走位、弹窗和播台词。
+   */
+  private startFollow(): void {
+    if (this.ended) return;
+    this.phase = 'follow';
+    this.objective.value = KITCHEN_OBJECTIVES.followMai;
+    this.disguised = true;
+    this.disguisedFlag.value = true;
+    this.disguiseLabel = '老肯';
+    this.disguiseRemainingMs = FOLLOW_DISGUISE_MS;
+    this.disguiseVisible.value = true;
+    this.transformedIntoMai = false;
+    this.suspicionArmed = false;
+    this.followLostMs = 0;
+    this.runSuspicionCooldownUntil = 0;
+    this.followEarlyTriggered = false;
+    this.flightPromptPending = false;
+    this.softPortraitSwitch = null;
+    this.flightKillPlaying = false;
+    this.syncDisguiseHud();
+    this.player?.display?.setTint(0x9be7c8);
+    this.pairWalking = false;
+    this.pairWaiting = false;
+    this.pairWaitText?.setVisible(false);
+    this.pairKen?.hideNow();
+    this.pairMai?.setVisible(true);
+    this.followPlanSteps = this.buildFollowPlan();
+    this.followStep = 0;
+    this.followPhase = 'walk';
+    this.followStop = 'none';
+    this.followSuspicion = 0;
+    this.flightAttempt = 0;
+    this.answerModal = null;
+    this.flightModal = null;
+    this.joystick?.setEnabled(false);
+    this.revealAround(15, 38, 3);
+    this.updateVision(120);
+    this.startDialogue(FOLLOW_START_LINES, () => this.advanceFollow());
+  }
+
+  /** 老麦从灶台走到传膳门的逐段路点；只有应答/门卫/门前三处会停下来等人。 */
+  private buildFollowPlan(): readonly FollowPlanStep[] {
+    const stops = new Map<string, FollowStop>();
+    for (const beat of FOLLOW_BEATS) stops.set(`${beat.at[0]},${beat.at[1]}`, beat.id);
+    stops.set('15,8', 'guard');
+    stops.set('15,5', 'gate');
+    const path: readonly (readonly [number, number])[] = [
+      [15, 36],
+      [15, 30],
+      [15, 24],
+      [15, 20],
+      [15, 15],
+      [15, 10],
+      [15, 8],
+      [15, 5],
+    ];
+    return path.map(([col, row]) => ({
+      at: tileCenter(this.room, col, row),
+      stop: stops.get(`${col},${row}`) ?? 'none',
+    }));
+  }
+
+  /**
+   * 善变倒计时：只随世界推进走。
+   *
+   * `update()` 在对话/选项/菜单/地图/演出分支都提前 return，所以把扣时间放在
+   * 「真正开始跑世界」的那一段，天然就是「读台词、选按钮时暂停」。
+   * 60 秒用完 → 真脸暴露 → 失败卡（重开点 `follow`）。
+   */
+  private tickDisguise(dt: number): void {
+    if (!this.disguised || this.ended) return;
+    if (this.phase !== 'follow' && this.phase !== 'flight') return;
+    if (this.transformedIntoMai) return;
+    if (this.disguiseRemainingMs <= 0) {
+      this.disguiseRemainingMs = 0;
+      this.syncDisguiseHud();
+      this.fail('善变时间耗尽——老麦看见了一张不该出现在这儿的脸。', 'follow');
+      return;
+    }
+    this.disguiseRemainingMs = Math.max(0, this.disguiseRemainingMs - Math.max(0, dt));
+    this.syncDisguiseHud();
+    if (this.disguiseRemainingMs <= 0) {
+      this.fail('善变时间耗尽——老麦看见了一张不该出现在这儿的脸。', 'follow');
+    }
+  }
+
+  private syncDisguiseHud(): void {
+    this.disguiseVisible.value = this.disguised;
+    this.disguiseName.value = this.disguiseLabel;
+    this.disguiseClock.value = formatDisguiseClock(this.disguiseRemainingMs);
+    this.disguiseCritical.value =
+      this.disguiseRemainingMs > 0 && this.disguiseRemainingMs <= FOLLOW_DISGUISE_RED_MS;
+  }
+
+  private advanceFollow(): void {
+    if (this.ended || this.phase !== 'follow') return;
+    const step = this.followPlanSteps[this.followStep];
+    if (!step) {
+      this.startFlightArrival();
+      return;
+    }
+    this.followPhase = 'walk';
+    this.followStop = step.stop;
+    this.pairMai?.walk([step.at], PAIR_SPEED, () => {
+      if (this.ended || this.phase !== 'follow') return;
+      // 普通拐点不停：老麦走得比玩家慢（158 vs 250），跟得上。
+      if (step.stop === 'none') {
+        this.followStep += 1;
+        this.advanceFollow();
+        return;
+      }
+      // 应答/门卫/门前：站住，等玩家进 4.5 格再触发（头顶挂「跟上来」）。
+      this.followPhase = 'wait';
+    });
+  }
+
+  private updateFollow(dt: number): void {
+    if (this.phase !== 'follow') return;
+    this.updateFollowSuspicion(dt);
+    if (this.phase !== 'follow') return;
+    const marker = this.pairWaitText;
+    if (this.followPhase !== 'wait') {
+      marker?.setVisible(false);
+      return;
+    }
+    const mai = this.pairMai;
+    const player = this.player;
+    if (!mai || !player) return;
+    const distance = Math.hypot(
+      mai.position.x - player.position.x,
+      mai.position.y - player.position.y,
+    );
+    if (distance > this.room.tileSize * 4.5) {
+      marker
+        ?.setText('跟上来')
+        .setPosition(mai.position.x, mai.position.y - 286)
+        .setVisible(true);
+      return;
+    }
+    marker?.setVisible(false);
+    // 消费这个停点：同一处不会因为玩家站着不动而反复触发。
+    this.followPhase = 'beat';
+    this.dispatchFollowStop();
+  }
+
+  /**
+   * 疑心（稿本 §4-6）：不显示数字，靠老麦的回头频率/语气/脚步表现。
+   *
+   * - 从「偷袭后第一次靠近老麦 4 格内」才开始计，避免刚得手就被扣分；
+   * - 跟丢（老麦在走、你离他 >4.5 格）每满 2 秒 +1；他站住等你时不算；
+   * - 在老麦 2 格内跑 +1（2 秒冷却，避免一帧直接满）。
+   */
+  private updateFollowSuspicion(dt: number): void {
+    const player = this.player;
+    const mai = this.pairMai;
+    if (!player || !mai || this.ended || this.dialogue || this.followEarlyTriggered) return;
+    const distance = Math.hypot(
+      mai.position.x - player.position.x,
+      mai.position.y - player.position.y,
+    );
+    if (!this.suspicionArmed) {
+      if (distance <= this.room.tileSize * 4) this.suspicionArmed = true;
+      return;
+    }
+    if (this.followPhase === 'walk' && distance > this.room.tileSize * 4.5) {
+      this.followLostMs += Math.max(0, dt);
+      if (this.followLostMs >= 2000) {
+        this.followLostMs = 0;
+        this.addFollowSuspicion();
+      }
+    } else {
+      this.followLostMs = 0;
+    }
+    if (this.running && distance <= this.room.tileSize * 2 && this.time.now >= this.runSuspicionCooldownUntil) {
+      this.runSuspicionCooldownUntil = this.time.now + 2500;
+      this.addFollowSuspicion();
+    }
+  }
+
+  private addFollowSuspicion(amount = 1): void {
+    if (this.ended || this.phase !== 'follow') return;
+    this.followSuspicion = addSuspicion(this.followSuspicion, amount);
+    if (followTurnsEarly(this.followSuspicion)) this.triggerFollowEarly();
+  }
+
+  /**
+   * 疑心满：老麦当场停步回头（稿本 §4-6）。
+   *
+   * 跳过剩余路点与门卫核验，从「你以前从来不这么敷衍我」接；
+   * 台词组播完后老麦一路数落到传膳门前（沿途不加新台词），
+   * 「看，飞机！」窗口仍照常在门前发生（等他走到、玩家靠近再弹）。
+   */
+  private triggerFollowEarly(): void {
+    if (this.ended || this.phase !== 'follow' || this.followEarlyTriggered) return;
+    this.followEarlyTriggered = true;
+    // 打断正在走的那段路：把老麦停在当前格。
+    this.pairMai?.walk([this.pairMai.position], PAIR_SPEED);
+    this.followPhase = 'beat';
+    this.followStop = 'none';
+    this.followLostMs = 0;
+    this.pairWaitText?.setVisible(false);
+    this.joystick?.setEnabled(false);
+    this.phase = 'flight';
+    this.objective.value = KITCHEN_OBJECTIVES.flight;
+    this.startDialogue(flightArrivalLines(this.followSuspicion, true), () => {
+      if (this.ended) return;
+      this.pairMai?.walk([tileCenter(this.room, 15, 5)], PAIR_SPEED, () => {
+        if (this.ended) return;
+        this.flightPromptPending = true;
+      });
+    });
+  }
+
+  /** 提前进场后：老麦已停在门前，等玩家跟上来再弹「看，飞机！」。 */
+  private updateFlightPromptApproach(): void {
+    if (!this.flightPromptPending || this.phase !== 'flight' || this.ended) return;
+    if (this.dialogue || this.flightModal?.open === true) return;
+    const player = this.player;
+    const mai = this.pairMai;
+    if (!player || !mai) return;
+    const distance = Math.hypot(
+      mai.position.x - player.position.x,
+      mai.position.y - player.position.y,
+    );
+    if (distance > this.room.tileSize * 4.5) return;
+    this.flightPromptPending = false;
+    this.openFlightPrompt(FLIGHT_WINDOW_MS);
+  }
+
+  private dispatchFollowStop(): void {
+    const stop = this.followStop;
+    if (stop === 'answer1' || stop === 'answer2' || stop === 'answer3') {
+      const beat = FOLLOW_BEATS.find((item) => item.id === stop);
+      if (beat) {
+        this.askFollowBeat(beat);
+        return;
+      }
+    }
+    if (stop === 'guard') {
+      this.playGuardBeat();
+      return;
+    }
+    if (stop === 'gate') {
+      this.startFlightArrival();
+      return;
+    }
+    this.followStep += 1;
+    this.followPhase = 'walk';
+    this.advanceFollow();
+  }
+
+  private askFollowBeat(beat: FollowBeat): void {
+    this.joystick?.setEnabled(false);
+    // 先让老麦把问题问完，再弹按钮：玩家读得完，2.5 秒窗口只算「思考时间」。
+    this.startDialogue([beat.ask], () => this.openAnswerChoices(beat));
+  }
+
+  private openAnswerChoices(beat: FollowBeat): void {
+    if (this.ended) return;
+    this.joystick?.setEnabled(false);
+    this.promptPending = true;
+    // 等这一下 keydown/pointerdown 走完再弹窗，否则选项会被「继续对话」的同一个键点掉。
+    this.time.delayedCall(120, () => {
+      this.promptPending = false;
+      if (this.ended || !this.scene.isActive()) return;
+      this.showAnswerChoices(beat);
+    });
+  }
+
+  private showAnswerChoices(beat: FollowBeat): void {
+    this.answerModal = openStoryChoice(this.mvvm, {
+      title: '老麦在等你搭话',
+      hint: '三个词都算应声，随便应一声。',
+      items: FOLLOW_ANSWER_WORDS.map((word) => ({ id: word, label: word })),
+      onPick: (id) => {
+        this.answerTimer?.remove();
+        this.answerTimer = null;
+        // `openStoryChoice` 的 onPick 之前已经关掉了模态，这里不再重复 close。
+        this.answerModal = null;
+        this.resolveAnswer(beat, id as FollowAnswerWord);
+      },
+    });
+    this.answerTimer?.remove();
+    this.answerTimer = this.time.delayedCall(FOLLOW_ANSWER_WINDOW_MS, () => {
+      this.answerTimer = null;
+      if (!this.answerModal) return;
+      this.answerModal.close();
+      this.answerModal = null;
+      this.resolveAnswer(beat, null);
+    });
+  }
+
+  /**
+   * 应答收尾（稿本 §4-2/3/4）：任一应声都行，只有超时算没接（疑心 +1）。
+   * 每段的 `closer` 在**两条分支都播**，不是分支专属台词。
+   */
+  private resolveAnswer(beat: FollowBeat, word: FollowAnswerWord | null): void {
+    const missed = word === null;
+    this.followSuspicion = nextSuspicion(this.followSuspicion, missed);
+    const lines = missed
+      ? [...beat.timeout, ...beat.closer]
+      : [followAnswerLine(word), ...beat.reply, ...beat.closer];
+    this.startDialogue(lines, () => {
+      if (followTurnsEarly(this.followSuspicion)) {
+        // 疑心满：老麦当场停步回头，跳过剩余路点。
+        this.triggerFollowEarly();
+        return;
+      }
+      this.followStep += 1;
+      this.followPhase = 'walk';
+      this.advanceFollow();
+    });
+  }
+
+  private playGuardBeat(): void {
+    this.startDialogue(FOLLOW_GUARD_LINES, () => {
+      this.followStep += 1;
+      this.followPhase = 'walk';
+      this.advanceFollow();
+    });
+  }
+
+  /** 第五幕：门前停步（正常流程）。疑心满的提前进场走 `triggerFollowEarly()`。 */
+  private startFlightArrival(): void {
+    if (this.ended) return;
+    this.phase = 'flight';
+    this.followPhase = 'flight';
+    this.objective.value = KITCHEN_OBJECTIVES.flight;
+    this.flightAttempt = 0;
+    this.pairWaitText?.setVisible(false);
+    this.joystick?.setEnabled(false);
+    this.pairMai?.setPosition(tileCenter(this.room, 15, 5));
+    this.revealAround(15, 6, 3);
+    this.updateVision(120);
+    this.startDialogue(flightArrivalLines(this.followSuspicion), () =>
+      this.openFlightPrompt(FLIGHT_WINDOW_MS),
+    );
+  }
+
+  private openFlightPrompt(windowMs: number): void {
+    if (this.ended) return;
+    this.joystick?.setEnabled(false);
+    this.promptPending = true;
+    this.time.delayedCall(120, () => {
+      this.promptPending = false;
+      if (this.ended || !this.scene.isActive()) return;
+      this.showFlightPrompt(windowMs);
+    });
+  }
+
+  private showFlightPrompt(windowMs: number): void {
+    this.flightModal = openStoryChoice(this.mvvm, {
+      title: '老麦在等你接话',
+      hint: '说点什么，别让他起疑。',
+      items: [{ id: 'fly', label: '看，飞机！' }],
+      onPick: () => {
+        this.flightTimer?.remove();
+        this.flightTimer = null;
+        this.flightModal = null;
+        this.playFlightWin();
+      },
+    });
+    this.flightTimer?.remove();
+    this.flightTimer = this.time.delayedCall(windowMs, () => this.onFlightTimeout());
+  }
+
+  private onFlightTimeout(): void {
+    this.flightTimer = null;
+    if (!this.flightModal) return;
+    this.flightModal.close();
+    this.flightModal = null;
+    this.flightAttempt += 1;
+    if (this.flightAttempt >= 2) {
+      this.fail('老麦起了疑心。', 'follow');
+      return;
+    }
+    // 第一次错过：老麦起疑，但再给一次更短的窗口。
+    this.startDialogue([FLIGHT_MISS_LINE], () => this.openFlightPrompt(FLIGHT_SECOND_WINDOW_MS));
+  }
+
+  private playFlightWin(): void {
+    this.startDialogue(FLIGHT_WIN_LINES, () => this.playFlightKill());
+  }
+
+  private playFlightKill(): void {
+    this.flightKillPlaying = true;
+    this.cameras.main.flash(this.reduced ? 80 : 160, 255, 255, 255);
+    audioDirector.playSfxAt(CH01_KITCHEN_ASSET_KEYS.audio.backstab, { volume: 0.85 });
+    // 按下的那一下要「重」：短震屏（reduced 取消）。
+    if (!this.reduced) this.cameras.main.shake(120, 0.004);
+    this.startDialogue(FLIGHT_KILL_LINES, () => {
+      // 跳过时「立绘换脸」这句可能没被看见，但身份/时限是状态，必须照样生效。
+      this.applyMaiTransform();
+      this.softPortraitSwitch = null;
+      this.flightKillPlaying = false;
+      this.playFlightExit();
+    });
+  }
+
+  /** 「善变成老麦」的状态部分：收掉真老麦、名牌换人、时限重计（跳过也执行）。 */
+  private applyMaiTransform(): void {
+    this.pairMai?.hideNow();
+    if (this.transformedIntoMai) return;
+    this.transformedIntoMai = true;
+    this.disguiseLabel = '老麦';
+    this.disguiseRemainingMs = FOLLOW_DISGUISE_MS;
+    this.syncDisguiseHud();
+  }
+
+  /** 得手那一拍：黄金脆皮鸡和鳕鱼堡盘子从老麦手里掉到地上（稿本 §5-2）。 */
+  private playKillDrop(at: MapPoint): void {
+    const ground = at.y + 10;
+    const plate = this.add
+      .ellipse(at.x + 46, at.y - 92, 54, 16, 0xf2ead6, 0.95)
+      .setDepth(LAYERS.effects + 1);
+    const chicken = this.add
+      .ellipse(at.x + 10, at.y - 88, 40, 22, 0xd99a3a, 1)
+      .setDepth(LAYERS.effects + 2);
+    const crumbs = this.add.graphics().setDepth(LAYERS.effects + 1);
+    crumbs.fillStyle(0xe8c27a, 0.9);
+    for (let i = 0; i < 10; i += 1) {
+      crumbs.fillCircle(at.x + 30 + ((i * 37) % 90), ground - 8 - ((i * 13) % 22), 1.8);
+    }
+    const cleanup = (): void => {
+      plate.destroy();
+      chicken.destroy();
+      crumbs.destroy();
+    };
+    if (this.reduced) {
+      plate.setPosition(at.x + 46, ground - 2);
+      chicken.setPosition(at.x + 10, ground - 4);
+      this.time.delayedCall(900, cleanup);
+      return;
+    }
+    this.tweens.add({ targets: plate, y: ground - 2, duration: 260, ease: 'Quad.easeIn' });
+    this.tweens.add({ targets: chicken, y: ground - 4, angle: 24, duration: 280, ease: 'Quad.easeIn' });
+    this.time.delayedCall(1400, cleanup);
+  }
+
+  private playFlightExit(): void {
+    // 真老麦在刺杀那一拍就已经化光了；出门的是顶着老麦脸的玩家。
+    this.pairMai?.hideNow();
+    this.joystick?.setEnabled(false);
+    this.startDialogue(FLIGHT_EXIT_LINES, () => this.finishKitchen());
+  }
+
+  private finishKitchen(): void {
+    if (this.ended) return;
+    this.objective.value = KITCHEN_OBJECTIVES.done;
+    this.cameras.main.flash(this.reduced ? 100 : 240, 255, 255, 255);
+    audioDirector.playSfxAt(CH01_KITCHEN_ASSET_KEYS.audio.transform, { volume: 0.4 });
+    this.time.delayedCall(this.reduced ? 160 : 420, () => {
+      if (!this.scene.isActive() || this.ended) return;
+      this.showDone();
+    });
+  }
+
+  /** 第五幕失败重开：不重打草堆，直接落在传膳门前重演「你变了」。 */
+  private beginFollowRetry(): void {
+    this.phase = 'flight';
+    this.followPhase = 'flight';
+    this.disguised = true;
+    this.disguisedFlag.value = true;
+    this.disguiseLabel = '老肯';
+    this.disguiseRemainingMs = FOLLOW_DISGUISE_MS;
+    this.disguiseVisible.value = true;
+    this.transformedIntoMai = false;
+    this.suspicionArmed = false;
+    this.followLostMs = 0;
+    this.followEarlyTriggered = false;
+    this.flightPromptPending = false;
+    this.softPortraitSwitch = null;
+    this.flightKillPlaying = false;
+    this.syncDisguiseHud();
+    this.objective.value = KITCHEN_OBJECTIVES.flight;
+    this.followSuspicion = 0;
+    this.flightAttempt = 0;
+    this.revealAround(15, 7, 4);
+    this.updateVision(200);
+    this.player?.moveTo(tileCenter(this.room, 15, 7), 'down', false, 0);
+    this.player?.display?.setTint(0x9be7c8);
+    this.pairMai?.setVisible(true);
+    this.pairMai?.setPosition(tileCenter(this.room, 15, 6));
+    this.pairKen?.hideNow();
+    this.joystick?.setEnabled(false);
+    this.startDialogue(flightArrivalLines(0), () => this.openFlightPrompt(FLIGHT_WINDOW_MS));
   }
 
   private updateXiaobai(): void {
@@ -2820,8 +3500,26 @@ export class Ch01KitchenScene extends UIScene {
         this.dialogueSpeaker.value = speakerLabel(event.speaker);
         this.dialoguePageIndex.value = event.pageIndex;
         this.dialoguePageCount.value = event.pageCount;
-        // 谁开口谁上脸（老麦/老肯/小白/周全都有立绘；旁白保持上一张）。
-        this.portrait?.alignForLine(event.line);
+        // 一次性音效是表现型：只有这一行真的被看见才响（播了不补）。
+        if (event.line.sfx !== undefined) {
+          audioDirector.playSfxAt(event.line.sfx, { volume: 0.55, rate: 0.95 });
+        }
+        if (this.flightKillPlaying && event.index === FLIGHT_KILL_TRANSFORM_INDEX) {
+          // 得手那一拍：画面还在演变化，立绘停在老肯；同时收掉真老麦的身体、
+          // 把 HUD 名牌换成老麦，并按「每次解离+善变成功都重计」刷新时限。
+          // 下一句老麦开口时由下面的分支原地 soft 换脸（同一侧，不滑入）。
+          const dropAt = this.pairMai?.position;
+          if (dropAt) this.playKillDrop(dropAt);
+          this.applyMaiTransform();
+          this.softPortraitSwitch = '老麦';
+        } else if (this.softPortraitSwitch !== null && event.line.speaker === this.softPortraitSwitch) {
+          const side = this.portrait?.currentSide ?? 'right';
+          this.portrait?.alignForLine(event.line, { soft: true, side });
+          this.softPortraitSwitch = null;
+        } else {
+          // 谁开口谁上脸（老麦/老肯/小白/周全都有立绘；旁白收脸）。
+          this.portrait?.alignForLine(event.line);
+        }
         this.recordHistory(event);
       } else if (event.type === 'type') {
         this.dialogueText.value = event.text;
@@ -2905,6 +3603,9 @@ export class Ch01KitchenScene extends UIScene {
       this.hidden !== null ||
       this.mapOpen ||
       this.menuModal?.open === true ||
+      this.answerModal?.open === true ||
+      this.flightModal?.open === true ||
+      this.promptPending ||
       this.phase === 'expelled' ||
       this.phase === 'done' ||
       this.phase === 'failed';
@@ -2943,7 +3644,7 @@ export class Ch01KitchenScene extends UIScene {
     this.historyModal.widget.setScrollFactor(0);
   }
 
-  private fail(reason: string, checkpoint: 'explore' | 'gate'): void {
+  private fail(reason: string, checkpoint: 'explore' | 'gate' | 'follow'): void {
     if (this.ended) return;
     // 调试用：`__AVM__` 里能读到最后一次判负原因，排查"莫名失败"时不用猜。
     (this as unknown as { lastFailReason?: string }).lastFailReason = reason;
@@ -2986,6 +3687,9 @@ export class Ch01KitchenScene extends UIScene {
     this.tutorialVisible.value = false;
     this.alertText.value = '';
     this.alertBorder?.clear();
+    // 结束/失败时把伪装徽章一起收掉，别让倒计时停在屏幕上。
+    this.disguiseVisible.value = false;
+    this.disguisedFlag.value = false;
   }
 
   private showDone(): void {
@@ -3381,6 +4085,14 @@ export class Ch01KitchenScene extends UIScene {
     this.historyModal = null;
     this.menuModal?.close('scene');
     this.menuModal = null;
+    this.answerModal?.close('scene');
+    this.answerModal = null;
+    this.answerTimer?.remove();
+    this.answerTimer = null;
+    this.flightModal?.close('scene');
+    this.flightModal = null;
+    this.flightTimer?.remove();
+    this.flightTimer = null;
     this.destroyMapOverlay();
     if (this.textures.exists(Ch01KitchenScene.MAP_PREVIEW_KEY)) {
       this.textures.remove(Ch01KitchenScene.MAP_PREVIEW_KEY);

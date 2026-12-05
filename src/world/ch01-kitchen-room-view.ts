@@ -217,8 +217,9 @@ export class Ch01KitchenRoomView {
       g.strokePath();
     }
     for (const hide of this.room.hides ?? []) {
-      const x = this.room.origin.x + hide.at[0] * tileSize + tileSize / 2;
-      const y = this.room.origin.y + hide.at[1] * tileSize + tileSize / 2;
+      const marker = hide.marker ?? hide.at;
+      const x = this.room.origin.x + marker[0] * tileSize + tileSize / 2;
+      const y = this.room.origin.y + marker[1] * tileSize + tileSize / 2;
       g.lineStyle(2, COLORS.hide, 0.8);
       g.strokeCircle(x, y, 18);
     }

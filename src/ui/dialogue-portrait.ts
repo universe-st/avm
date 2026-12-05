@@ -45,8 +45,18 @@ export class DialoguePortrait {
     return this.current?.key ?? null;
   }
 
-  /** 每句台词显示时调用一次：换人换脸、旁白保持、CG/黑场收脸。 */
-  alignForLine(line: PortraitLine): void {
+  /** 当前立绘站在哪一侧（原地 soft 换人时保持同一侧用）。 */
+  get currentSide(): 'left' | 'right' | null {
+    return this.current?.side ?? null;
+  }
+
+  /**
+   * 每句台词显示时调用一次：换人换脸、旁白保持、CG/黑场收脸。
+   *
+   * `options` 只给「同一个身体换一张脸」这种特殊演出用（稿本 §5-2：老肯原地变成老麦）：
+   * 指定 `soft` 时不做入场滑入，指定 `side` 时保持原来那一侧。平时不要传。
+   */
+  alignForLine(line: PortraitLine, options: { soft?: boolean; side?: 'left' | 'right' } = {}): void {
     const step = reducePortraitForLine(line, this.current);
     if (step.action === 'keep') return;
     if (step.action === 'hide') {
@@ -61,9 +71,11 @@ export class DialoguePortrait {
     }
     const owner = portraitOwnerOfKey(step.key);
     const soft =
-      step.soft === true || (this.current === null && owner !== null && owner === this.lastOwner);
-    this.layer.show(step.key, step.side, { soft });
-    this.current = { key: step.key, side: step.side };
+      options.soft === true ||
+      step.soft === true ||
+      (this.current === null && owner !== null && owner === this.lastOwner);
+    this.layer.show(step.key, options.side ?? step.side, { soft });
+    this.current = { key: step.key, side: options.side ?? step.side };
     this.lastOwner = owner;
   }
 

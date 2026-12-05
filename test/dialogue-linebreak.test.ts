@@ -7,6 +7,17 @@ import {
   CH01_AFTER_INTRO,
 } from '../src/story/ch01-after';
 import { KITCHEN_NODES } from '../src/story/ch01-kitchen';
+import {
+  FLIGHT_EXIT_LINES,
+  FLIGHT_KILL_LINES,
+  FLIGHT_MISS_LINE,
+  FLIGHT_WIN_LINES,
+  FOLLOW_BEATS,
+  FOLLOW_GUARD_LINES,
+  FOLLOW_START_LINES,
+  flightArrivalLines,
+  followAnswerLine,
+} from '../src/story/ch01-kitchen-follow';
 import { PALACE_BEATS } from '../src/story/ch01-palace';
 import { PROLOGUE_CUES } from '../src/story/prologue';
 import { balanceDialogueLine, isForbiddenLineStart, isTokenChar } from '../src/story/dialogue';
@@ -55,6 +66,34 @@ function allStoryTexts(): { id: string; text: string }[] {
   CH01_AFTER_HANDOFF.forEach((line, index) => texts.push({ id: `after/handoff[${index}]`, text: line.text }));
   for (const node of Object.values(KITCHEN_NODES)) {
     node.lines.forEach((line, index) => texts.push({ id: `kitchen/${node.id}[${index}]`, text: line.text }));
+  }
+  for (const beat of FOLLOW_BEATS) {
+    texts.push({ id: `kitchen-follow/${beat.id}/ask`, text: beat.ask.text });
+    texts.push({ id: `kitchen-follow/${beat.id}/answer`, text: followAnswerLine('嗯').text });
+    beat.reply.forEach((line, index) =>
+      texts.push({ id: `kitchen-follow/${beat.id}/reply[${index}]`, text: line.text }),
+    );
+    beat.timeout.forEach((line, index) =>
+      texts.push({ id: `kitchen-follow/${beat.id}/timeout[${index}]`, text: line.text }),
+    );
+    beat.closer.forEach((line, index) =>
+      texts.push({ id: `kitchen-follow/${beat.id}/closer[${index}]`, text: line.text }),
+    );
+  }
+  for (const [key, lines] of [
+    ['start', FOLLOW_START_LINES],
+    ['guard', FOLLOW_GUARD_LINES],
+    ['arrival-0', flightArrivalLines(0)],
+    ['arrival-1', flightArrivalLines(1)],
+    ['arrival-early', flightArrivalLines(3, true)],
+    ['win', FLIGHT_WIN_LINES],
+    ['kill', FLIGHT_KILL_LINES],
+    ['exit', FLIGHT_EXIT_LINES],
+    ['miss', [FLIGHT_MISS_LINE]],
+  ] as const) {
+    lines.forEach((line, index) =>
+      texts.push({ id: `kitchen-follow/line-${key}[${index}]`, text: line.text }),
+    );
   }
   PALACE_BEATS.forEach((beat, index) => {
     if (beat.kind === 'say') texts.push({ id: `palace/beat[${index}]`, text: beat.text });

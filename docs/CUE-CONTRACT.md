@@ -197,7 +197,7 @@ private finishDialogue(): void {
    「准备完成之后，在这里跟我对话」；2026-12-03 加稿后本段最后一句是周全的
    「老郑，你等着，我马上就来救你。」，仍属 `closing` 段），而是 `flow.beginPrep()` 交回自由活动。
    2026-12-03（邮件 uid=233）起，玩家走到小白身边按交互也不再直接结束：先播「出发前枢纽」
-   （开场句 → 三选项 → 选项 1/2 播完回同一菜单，见 §4.10），只有选「准备好了。」播完出发句
+   （开场句 → 四选项 → 选项 1/2 播完回同一菜单，见 §4.10），只有选最后一项「准备好了。」播完出发句
    才走白闪 → `flow.finishPrep()` → 结束卡。
 2. **黑屏是无条件收尾**：`blackout` 是表现型（跳过不补演），但 `finishDialogue()` 无论走哪条路
    都会 `setBlackout(false)`，否则结束卡/下一节会压在黑屏上。黑屏块本身夹在
@@ -335,25 +335,26 @@ private finishDialogue(): void {
 ### 4.10 准备阶段「出发前枢纽」（多段剧本，2026-12-03 邮件 uid=233）
 
 prep 里跟小白开口不是「一句台词 → 结束卡」，而是
-`opening → 三选项菜单 → 分支 → 回菜单 → 出发句` 的多段结构
+`opening → 四选项菜单 → 分支 → 回菜单 → 出发句` 的多段结构
 （剧本 `src/story/ch01-prep.ts`、状态机 `src/story/prep-hub.ts`、UI `openStoryChoice`）。
 跳过契约按「段」执行，收尾只有一个入口 `finishPrepScript(stage)`：
 
 | 段 | 结束（自然 / 跳过） | 跳过时补什么 |
 | --- | --- | --- |
-| `opening`（`prepScript='opening'`） | 回三选项菜单，**不推进流程** | 该段没有状态型 cue |
+| `opening`（`prepScript='opening'`） | 回四选项菜单，**不推进流程** | 该段没有状态型 cue |
 | `branch`（选项 1/2） | 回**同一个**菜单（`prepHubAfterBranch`），**不推进流程** | 没有状态型 cue；零食变体在**播之前**就按背包定好，跳过不会换成另一句 |
-| `ready`（选项 3） | `flushStateCues()` → 白闪 → `flow.finishPrep()` → 结束卡 | 没有状态型 cue |
+| `roam`（选项 3「我再去准备一下。」） | **没有台词段**：`picker` 返回 `resumesRoam: true` + 空台词 + `stage:'roam'`，场景只关窗、`syncControls()` 还控制权 | 无段可跳过；不碰 `flow`，不调 `startDialogue()` |
+| `ready`（选项 4） | `flushStateCues()` → 白闪 → `flow.finishPrep()` → 结束卡 | 没有状态型 cue |
 
 四条硬约束：
 
 1. **只有「准备好了。」能推进**：`finishDialogue()` 里先判 `prepScript !== null` → `finishPrepScript(stage)` 后 `return`，
-   不能掉进 `flow.nodeCompleted()`；菜单内容永远是三项（`prepHubMenuItems()` 不接收 state，问过不消失——
-   **别复用 `inquiryMenuItems()` 的「问过就删」语义**）。
+   不能掉进 `flow.nodeCompleted()`；菜单内容永远是四项（`prepHubMenuItems()` 不接收 state，问过不消失——
+   **别复用 `inquiryMenuItems()` 的「问过就删」语义**；「准备好了。」必须留在最后）。
 2. **每次只推进一次**：`pickPrepChoice()` 只在 `menu` 阶段返回下一步，其余阶段返回 `null`，
    连点/重复回调不会推进第二次；不认识的 id 只在仍处于 `menu` 时重开菜单。
 3. **选项状态不进存档**：prep 可存档（写 `flags.prep` / 检查点 `dorm.after`），但读档时
-   `resetState()` 会复位 `prepHub` / `prepScript`，菜单从三选项重来；菜单开着时不算「对话中」，但也不会写选项。
+   `resetState()` 会复位 `prepHub` / `prepScript`，菜单从四选项重来；菜单开着时不算「对话中」，但也不会写选项。
 4. **系统提示行是表现型**：`systemNote` 只影响这一句的渲染（不画名字、正文 `TONE_TEXT_COLOR.system` 金色黄），
    不经过 `applyLineCue()`、不建图层；跳过时不会补一行黄字。
 

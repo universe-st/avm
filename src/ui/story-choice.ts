@@ -66,5 +66,9 @@ export function openStoryChoice(mvvm: MVVMPlugin, options: StoryChoiceOptions): 
       name: 'story-choice',
     },
   );
+  // 剧情选项在**会滚动的场景**里也必须钉在屏幕上：御膳房相机跟随玩家，
+  // 漏掉这一行，弹窗会按世界坐标被滚到画面外（2026-12-05 实测：选项「打开了但不显示」，
+  // `modal.open === true` 却看不见；寝室相机固定，所以一直没暴露）。
+  modal.widget.setScrollFactor(0);
   return modal;
 }

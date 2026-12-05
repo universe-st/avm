@@ -204,7 +204,7 @@ export const CH01_KITCHEN_ROOM: RoomDef = {
   ],
   hides: [
     { id: 'hide.hay', at: [5, 45], kind: 'hay', peek: true, enterMs: 250, exitMs: 250, scriptedSearch: true },
-    { id: 'hide.cabinet', at: [26, 45], kind: 'cabinet', peek: false, enterMs: 250, exitMs: 500 },
+    { id: 'hide.cabinet', at: [26, 45], marker: [27, 45], kind: 'cabinet', peek: false, enterMs: 250, exitMs: 500 },
     { id: 'hide.screen', at: [18, 6], kind: 'screen', peek: true, enterMs: 250, exitMs: 250 },
   ],
   triggers: [

@@ -1,8 +1,9 @@
 # 第一章探索玩法设计（第二节 · 御膳房）
 
-> 状态：设计合同 v0.1（2026-10-31）。P1 白盒已实现（舞台预览 `scene.ch01.kitchen`）；P2 美术、P3 正式流程/接入按本文执行。
+> 状态：设计合同 v0.2（2026-10-31 立项，2026-12-05 五幕全接入）。舞台预览 `scene.ch01.kitchen`；第四、五幕验收见 `docs/CH01-ACCEPTANCE.md` §7.1。
 > 关联：[御膳房地图](DESIGN-KITCHEN-MAP.md)、[地图系统](DESIGN-MAP.md)、[战斗系统](DESIGN-BATTLE.md)、[剧情圣经](STORY-BIBLE.md)、[美术风格](ART-STYLE.md)、[舞台预览](STAGE-PREVIEW.md)。
 > 原著：`reference/刺客与矿工/第003章-疯狂的御膳房.txt`、`第004章-君王好逑.txt`。
+> 台词/演出稿：[御膳房探索全剧情剧本](CH01-KITCHEN-SCRIPT.md)（五幕均已接入）。
 
 ## 0. 一句话
 
