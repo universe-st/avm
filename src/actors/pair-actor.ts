@@ -39,6 +39,12 @@ export class PairActor {
   private readonly cast: KitchenCastKeys;
   private walkClock = 0;
   private walkFrame = 0;
+  /**
+   * 木偶模式（2026-12-06）：当**玩家的替身**用——不沿路径走，也不做视线淡出，
+   * 只按场景每帧喂进来的脚底坐标/朝向画。善变换皮走的就是这条。
+   */
+  private puppet = false;
+  private puppetWalking = false;
 
   constructor(
     scene: Phaser.Scene,
@@ -114,7 +120,8 @@ export class PairActor {
    * 帧表用 `texture.add` 注册（和 KitchenEnemy 同一套），否则 Phaser 会报 no frame。
    */
   updateAnimation(dtMs: number): void {
-    if (!this.walking) {
+    const walking = this.puppet ? this.puppetWalking : this.walking;
+    if (!walking) {
       const stillKey = this.cast.still[castDir(this.cast, this.facingKey)];
       if (this.sprite.texture.key !== stillKey) {
         this.sprite.setTexture(stillKey);
@@ -159,6 +166,35 @@ export class PairActor {
   setVisionVisible(visible: boolean): void {
     this.visionVisible = visible;
     this.applyVisibilityTarget();
+  }
+
+  /**
+   * 木偶模式：当玩家的替身（善变换皮）。
+   *
+   * 打开后：名字隐藏、不再走视线淡出，只认 `poseAt()` 喂进来的坐标/朝向。
+   */
+  setPuppetMode(on: boolean): void {
+    this.puppet = on;
+    this.label.setVisible(!on);
+    if (!on) return;
+    this.scriptVisible = true;
+    this.visionVisible = true;
+    this.visibility = 1;
+    this.container.setVisible(true).setAlpha(1);
+  }
+
+  /**
+   * 把替身钉在给定脚底坐标与朝向上（木偶模式每帧调用）。
+   *
+   * `walking` 决定静态图还是行走帧；朝向直接照抄玩家（不靠位移推断，
+   * 站着不动时也要跟玩家转身）。
+   */
+  poseAt(point: MapPoint, facing: PairDir, walking: boolean): void {
+    this.positionValue = point;
+    this.facingKey = facing;
+    this.puppetWalking = walking;
+    this.container.setPosition(point.x, point.y).setDepth(characterDepth(point.y, this.mapHeight));
+    this.container.setVisible(true).setAlpha(1);
   }
 
   updateVisibility(dtMs: number): void {

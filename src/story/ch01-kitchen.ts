@@ -18,8 +18,10 @@ export type KitchenNodeId =
   | 'expelled'
   | 'gate'
   | 'pair-enter'
+  | 'stove-arrive'
   | 'stove'
   | 'takedown'
+  | 'takedown-talk'
   | 'backdoor'
   | 'stove-loot'
   | 'gate-repeat';
@@ -38,7 +40,16 @@ export const KITCHEN_OBJECTIVES = {
   gate: '门从外面闩着——躲到屏风后',
   hide: '躲到屏风后，别出声',
   follow: '跟住他们，别被看见',
-  haystack: '赶在老肯之前躲进干草堆',
+  /**
+   * 第三幕收尾（2026-12-06 用户拍板）：**先躲、后起疑**。
+   *
+   * 原著里周全早就藏在草堆里，老肯才起疑走过来（「藏在草堆里的周全，听见脚步声越来越近」）；
+   * 旧写法反过来——他先怀疑草堆，玩家再跨大半个灶房往里钻，还得用「我要等的恰恰是被发现」圆，
+   * 用户原话「玩家观感就是很奇怪」。现在这一句是「趁两人看火先找掩体」，草堆只是唯一的掩体。
+   */
+  hideHay: '趁他们看火，躲进干草堆',
+  ambush: '别出声 —— 他朝干草堆来了',
+  fetchFood: '跟老麦回灶台端菜',
   followMai: '跟住老麦，别露馅',
   flight: '看，飞机！',
   expelled: '被梦域吐出来了 —— 跟小白说话',
@@ -79,6 +90,12 @@ export const KITCHEN_HIDE_PROMPTS = {
  * 「躲起来」三个字等于没说——玩家得知道躲到**哪个东西**后面（2026-12-06 邮件 242）。
  */
 export const KITCHEN_HIDE_SCREEN_MARKER = '◆ 躲到屏风后';
+
+/**
+ * 灶台幕（2026-12-06）：目标写「躲进干草堆」，场景里就得有个东西指着那堆草。
+ * 草堆在灶房西南角、离灶台十一格，不标出来玩家只会看见一片黑。
+ */
+export const KITCHEN_HIDE_HAY_MARKER = '◆ 躲进干草堆';
 
 const STOVE_LINES: readonly DialogueLine[] = [
   { speaker: '周全', text: '吮指原味鸡？' },
@@ -225,8 +242,28 @@ export const KITCHEN_NODES: Readonly<Record<KitchenNodeId, KitchenNode>> = {
     objective: KITCHEN_OBJECTIVES.follow,
   },
   /**
-   * 灶房（v1.4/v1.5）：老肯先拦住老麦、指着歪锅盖起疑，老麦两度敷衍；
-   * 然后才接「这草也被人动过」与小白的概率段子。
+   * 灶房（v1.7，2026-12-06）：**先找掩体，再起疑**。
+   *
+   * 两人到灶台就忙自己的（背对灶房）；小白点明西南角的干草堆是唯一掩体，
+   * 玩家先躲进去，才轮到老肯发现锅/草——这样「为什么偏往要被搜的地方钻」就不需要理由了，
+   * 反而变成「他偏偏来搜你藏的地方」的坏消息。
+   */
+  'stove-arrive': {
+    id: 'stove-arrive',
+    lines: [
+      { text: '老麦把火拨旺，两只手在围裙上蹭了蹭；老肯蹲下去捅灶膛，火星子噼啪往上跳。' },
+      { text: '两个人都背对着灶房。' },
+      {
+        role: 'xiaobai',
+        speaker: '小白',
+        text: '灶台前没有遮挡。西南角那堆干草——先去那儿躲着，别站在明处。',
+      },
+      { text: '你贴着案台往后撤，脚下尽量不出声。' },
+    ],
+    objective: KITCHEN_OBJECTIVES.hideHay,
+  },
+  /**
+   * 老肯起疑（v1.4/v1.5 台词不变）：等他走到草堆边，玩家**已经在里面**了。
    */
   stove: {
     id: 'stove',
@@ -255,12 +292,10 @@ export const KITCHEN_NODES: Readonly<Record<KitchenNodeId, KitchenNode>> = {
         speaker: '小白',
         text: '作为特殊观察者，在梦域空间内，你的思维对我透明。另，只有你能看见我。',
       },
-      {
-        text: '算了，懒得跟她计较。她要算的是「躲」——我要等的，恰恰是「被发现」：放倒老肯，变成老肯，传膳出门就得用这张脸。',
-      },
-      { text: '老肯朝干草堆走来。' },
+      { text: '他一个人往这边走。老麦还蹲在灶台前看火——就是现在。' },
+      { text: '草屑被靴子拨开的声音越来越近。' },
     ],
-    objective: KITCHEN_OBJECTIVES.haystack,
+    objective: KITCHEN_OBJECTIVES.ambush,
   },
   takedown: {
     id: 'takedown',
@@ -268,15 +303,19 @@ export const KITCHEN_NODES: Readonly<Record<KitchenNodeId, KitchenNode>> = {
       { text: '老肯探头进草堆的一瞬，你扣住他的手腕，白光没入他的腰侧。' },
       { text: '他的身体像溶解般淡去，消散无形。' },
       { role: 'xiaobai', speaker: '小白', text: '善变已激活。能维持一段时间。' },
+      { text: '灶台那头传来老麦的声音。他撂下手里的锅铲，往这边踱过来。' },
+    ],
+  },
+  /** 老麦**真的走到草堆边**之后的对话（旧写法他在 10 格外就开始念）。 */
+  'takedown-talk': {
+    id: 'takedown-talk',
+    lines: [
       {
-        text: '老麦在灶台那头扬声发问，边说边踱过来。等他走近，视线里只有被翻乱的干草堆——草下空荡荡，「老肯」站在堆边，表情有些呆滞。',
+        text: '等他走近，视线里只有被翻乱的干草堆——草下空荡荡，「老肯」站在堆边，表情有些呆滞。',
       },
       { speaker: '老麦', text: '老肯，找啥呢？' },
       { speaker: '老肯', text: '没……没啥……' },
-      {
-        speaker: '老麦',
-        text: '唉呀，你就是疑心病太重。楚公公催得急，咱赶紧传膳去，走吧。',
-      },
+      { speaker: '老麦', text: '唉呀，你就是疑心病太重。楚公公催得急，咱赶紧传膳去，走吧。' },
     ],
   },
   backdoor: {

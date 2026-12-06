@@ -221,6 +221,26 @@ pnpm android:release
     第四幕门前停步同样改成 (15,4) 且「走到了才开口」（不再半路瞬移 + 开念）。
     护栏 `test/ch01-kitchen-hide-flow.test.ts`，剧本见 `docs/CH01-KITCHEN-SCRIPT.md` §2-1。
 
+44. **第三幕跟随的判定对象是队尾、不是队首；「善变」要真的换皮（2026-12-06 用户拍板）**：
+    用户原话「玩家本能是跟随最后离得近的那个人，结果跟随目标定为了走在前面的老麦。周全走的
+    时候还大摇大摆地在老肯前头」。
+    - `pairShouldAdvance` 必须读**老肯**（`pairKen ?? pairMai`，4 格内），「跟上来」标记也挂老肯；
+      两人间距固定 `PAIR_GAP_TILES=2`（`trailingBehind()`），**不要退回「落后一个路点」**——那会
+      让玩家为了贴到队首而绕过老肯。
+    - 正面视锥只有 2.5 格，横切判不到，所以另有 `pairOvertookPlayer()`：领先队尾 0.75 格、横向
+      3 格内、持续 0.8 秒 → 「你走到了他们前头。」；第三幕失败回 `pair` 重开点（屏风后），
+      草堆幕失败回 `stove`（灶台前），不再重演门闩 + 9 秒躲藏窗口。
+    - **草堆是「先躲、后起疑」**：`stove-arrive` 先让两人忙自己的、小白点明「西南角那堆干草」，
+      玩家躲进草堆（`enterHide` 钩子）之后才进 `stove` 起疑段；16 秒不躲有兜底（照样来搜、没藏好判负）。
+      删掉过时的「我要等的恰恰是被发现」。
+    - **得手后老麦要真的走过来**（`walkMaiToHay` → `takedown-talk`），再走回灶台端菜（`return`），
+      「端上你的鸡」与 60 秒都从回灶台之后起算。没有台词的过场用 `beatLock` 只锁玩家输入、不冻世界
+      （`dialogue` 会连 PairActor 一起冻住；`hidden` 会把人藏起来）。
+    - **善变换皮**走 `ensureDisguiseBody('ken'|'mai')`：`PairActor` 木偶模式（`setPuppetMode`/`poseAt`）
+      顶在玩家脚底，本体 `display.setVisible(false)`；**不要再退回 `setTint(0x9be7c8)`**——HUD/立绘
+      是老肯、屏幕上还是周全，第四幕整段就立不住。
+    护栏 `test/ch01-kitchen-pair-follow.test.ts`；剧本见 `docs/CH01-KITCHEN-SCRIPT.md` §3-1~§4-1。
+
 ## 3. 代码风格
 
 - TypeScript strict；`verbatimModuleSyntax`；类型导入用 `import type`。
@@ -311,6 +331,14 @@ pnpm android:release
     失败卡「再进去」落传膳门前（不重打草堆）。成功 → 刺杀/变身/门卫放行/白闪 → 结束卡「现在，他是老麦了」。
   - 台词真值 `src/story/ch01-kitchen-follow.ts`；护栏 `test/ch01-kitchen-follow.test.ts`、
     `test/kitchen-input-bindings.test.ts`；实机 `verify-kitchen-script-v15-2026-12-05.mjs`。
+- 改御膳房第三幕跟随 / 草堆伏击（2026-12-06 v1.7）：
+  `?stage=scene.ch01.kitchen&phase=haystack&hud=0` = **灶台幕**（先躲：目标「趁他们看火，躲进干草堆」+ 草堆金标，
+  走过去按 E → 老肯才起疑走过来 → 按 K 偷袭）；`phase=hide&hud=0` 走完躲屏风后进第三幕跟随。
+  `__avmKitchen()` 读 `{phase, hidden, disguised, disguiseBody:{cast,x,y}, beatLock, player, pairMai, pairKen}`。
+  验点：①玩家贴到**老肯**背后就能推进（「跟上来」挂老肯头上，不再挂老麦）；②从侧面绕到两人前头 → 失败卡
+  「你走到了他们前头。」→「再进去」落到屏风后（`pair`），不是从门闩重演；③偷袭后老麦**走到草堆边**才说「找啥呢」，
+  然后两人走回灶台，玩家跟上才起「端上你的鸡」；④得手瞬间世界里的精灵换成老肯（不是绿光），第五幕再换老麦。
+  护栏 `test/ch01-kitchen-pair-follow.test.ts`。
 - 改御膳房演出/转场/敌方种类（2026-11-29 二轮）：
   - 偷袭链：`?stage=scene.ch01.kitchen&phase=explore&hud=0&spot=backstab` 按 K →
     冻结 → 冲刺/8 帧突刺 → **怪红闪** → 旋涡 + 相机旋转 + 白闪 → 战斗且 `initiative='party'`。

@@ -84,6 +84,7 @@ import {
   KITCHEN_CHAPTER_CARD,
   KITCHEN_HIDE_PROMPTS,
   KITCHEN_HIDE_SCREEN_MARKER,
+  KITCHEN_HIDE_HAY_MARKER,
   KITCHEN_INTERACTABLE_PROMPTS,
   KITCHEN_NODES,
   KITCHEN_OBJECTIVES,
@@ -174,10 +175,30 @@ const HIDE_DEADLINE_MS = 9000;
  * 老麦/老肯仍比玩家步行（210）慢，玩家才追得上。
  */
 const PAIR_SPEED = 158;
-/** 老肯第三幕「去草堆看看」的步速：故意比玩家慢一截，这场赛跑才不是必输。 */
+/**
+ * 老肯第三幕「去草堆看看」的步速。
+ *
+ * 2026-12-06 起这段不再是「抢跑」：玩家先躲好、老肯才起疑走过来，
+ * 所以这个速度只是「慢慢踱过来」的手感，不再承担「玩家能不能赶上」的平衡。
+ */
 const KEN_SEARCH_SPEED = 123;
-/** 老肯听完老麦那句「这草也被人动过」之后先犹豫一下再挪步，给玩家反应时间。 */
-const KEN_SEARCH_DELAY_MS = 1600;
+/**
+ * 第三幕跟随的两条硬约束（2026-12-06 用户拍板）。
+ *
+ * - 老肯与老麦固定 2 格间距：两人是一队，不是「一个在队首、一个在队尾」；
+ * - 跟随判定看**队尾**（老肯）：玩家的直觉对象是最后一个人，逼人贴到队首
+ *   只会让玩家超过老肯往前挤（用户原话「大摇大摆走在老肯前头」）。
+ */
+const PAIR_GAP_TILES = 2;
+const PAIR_FOLLOW_TILES = 4;
+/** 领先队尾多少格算「走到他们前面」，以及容忍多久。 */
+const PAIR_OVERTAKE_TILES = 0.75;
+const PAIR_OVERTAKE_GRACE_MS = 800;
+/**
+ * 灶台幕兜底：玩家迟迟不躲，老肯也照样起疑走过来（没藏好就判负）。
+ * 没有这条，玩家一旦不躲就永远卡在「躲进干草堆」。
+ */
+const HAYSTACK_HIDE_FALLBACK_MS = 16_000;
 
 interface MovementKeys {
   readonly W: Phaser.Input.Keyboard.Key;
@@ -197,12 +218,24 @@ type KitchenPhase =
   | 'hide'
   | 'pair'
   | 'haystack'
+  /** 得手后跟老麦走回灶台端菜（2026-12-06）。 */
+  | 'return'
   | 'follow'
   | 'flight'
   | 'expelled'
   | 'done'
   | 'failed';
 type FollowStop = 'none' | FollowBeat['id'] | 'guard' | 'gate';
+
+/**
+ * 失败卡的重开检查点。
+ *
+ * - `pair`（2026-12-06 新增）：第三幕「跟住他们」失败（被看见 / 超到前面）→ 回屏风后重新缀上去，
+ *   不再从传膳门闩 + 9 秒躲藏窗口重演一遍；
+ * - `stove`（2026-12-06 新增）：灶台到草堆这段失败（没躲好、躲了橱柜）→ 回灶台前重来；
+ * - `follow`：第四幕之后。
+ */
+type KitchenCheckpoint = 'explore' | 'gate' | 'pair' | 'stove' | 'follow';
 
 interface FollowPlanStep {
   readonly at: MapPoint;
@@ -222,7 +255,7 @@ type KitchenPreviewPhase =
   | 'fail';
 
 interface KitchenRetryData {
-  readonly retry?: 'explore' | 'gate' | 'follow';
+  readonly retry?: KitchenCheckpoint;
   /** 战斗里已经解决掉的巡逻 id：重开时不再生成。 */
   readonly cleared?: string;
   /** 从战斗打回来时保持预览态，不写真实进度。 */
@@ -269,7 +302,13 @@ function normalizePreviewPhase(raw: string | undefined): KitchenPreviewPhase {
 function isKitchenRetryData(value: unknown): value is KitchenRetryData {
   if (value === null || typeof value !== 'object') return false;
   const retry = (value as KitchenRetryData).retry;
-  return retry === 'explore' || retry === 'gate' || retry === 'follow';
+  return (
+    retry === 'explore' ||
+    retry === 'gate' ||
+    retry === 'pair' ||
+    retry === 'stove' ||
+    retry === 'follow'
+  );
 }
 
 /**
@@ -408,7 +447,7 @@ export class Ch01KitchenScene extends UIScene {
 
   private phase: KitchenPhase = 'intro';
   private previewPhase: KitchenPreviewPhase = 'intro';
-  private retryPhase: 'explore' | 'gate' | 'follow' = 'explore';
+  private retryPhase: KitchenCheckpoint = 'explore';
   private retried = false;
   private preview = false;
   private debug = false;
@@ -427,6 +466,20 @@ export class Ch01KitchenScene extends UIScene {
   private hideCooldownUntil = 0;
   private hidden: string | null = null;
   private haystackReady = false;
+  /**
+   * 灶台幕的状态机（2026-12-06「先躲后起疑」）：
+   * `hide`（等玩家躲进草堆）→ `suspect`（老肯起疑并走过来）。
+   * 兜底计时器保证玩家迟迟不躲也进得去，不会软锁。
+   */
+  private stoveSuspectStarted = false;
+  private stoveFallback: Phaser.Time.TimerEvent | null = null;
+  /** 第三幕「超到他们前面」累计毫秒（>0.8s 判负）。 */
+  private pairOvertakeMs = 0;
+  /** 善变换皮用的替身（复用老肯/老麦的 cast），世界里的“脸”靠它。 */
+  private disguiseBody: PairActor | null = null;
+  private disguiseBodyCast: 'ken' | 'mai' | null = null;
+  /** 上一帧的脚底坐标，用来判断「这一帧在不在走」。 */
+  private disguiseBodyLast: MapPoint | null = null;
   private disguised = false;
   private pairAtStove = false;
   private pairWalking = false;
@@ -473,6 +526,13 @@ export class Ch01KitchenScene extends UIScene {
    * （2026-10-31 结束卡被 Space 点掉是同一类坑）。
    */
   private promptPending = false;
+  /**
+   * 演出锁：只锁**玩家输入**，不冻世界（世界还要跑老麦的走位）。
+   *
+   * 用于「老麦走过来」这类没有台词的过场：`dialogue` 会连 PairActor 一起冻住，
+   * 不能拿来干这个；`hidden` 又会把玩家藏起来。
+   */
+  private beatLock = false;
   private backstabTarget: KitchenEnemy | null = null;
   private heartbeatOn = false;
   private lastAlert: 'calm' | 'suspicious' | 'chase' = 'calm';
@@ -646,6 +706,7 @@ export class Ch01KitchenScene extends UIScene {
     // 每帧把「能不能动」收敛到当前状态：任何分支提前 return 也不会把摇杆留在禁用态。
     this.restoreControl();
     const dt = Math.min(50, Math.max(0, delta));
+    this.syncDisguiseBody(dt);
     this.drawAlertMeter(time);
     this.drawChaseHints();
     // 菜单打开 = 游戏暂停：对话逐字/巡逻/视锥全部停住，关闭后从原状态继续。
@@ -702,6 +763,7 @@ export class Ch01KitchenScene extends UIScene {
     this.updatePatrols(dt);
     this.updateCones(dt);
     this.updatePair(dt);
+    this.updateReturnToStove();
     this.updateFollow(dt);
     this.updateFlightPromptApproach();
     this.updateTriggers();
@@ -802,6 +864,11 @@ export class Ch01KitchenScene extends UIScene {
     this.hideCooldownUntil = 0;
     this.hidden = null;
     this.haystackReady = false;
+    // 灶台「先躲后起疑」与第三幕超车判定都是「一次进入内有效」的闩。
+    this.stoveSuspectStarted = false;
+    this.stoveFallback?.remove();
+    this.stoveFallback = null;
+    this.pairOvertakeMs = 0;
     // 场景实例复用：门开演出/两人已进门/标记 tween 都要在每次进入时归零。
     this.doorOpening = false;
     this.pairEntered = false;
@@ -838,6 +905,7 @@ export class Ch01KitchenScene extends UIScene {
     this.softPortraitSwitch = null;
     this.flightKillPlaying = false;
     this.promptPending = false;
+    this.beatLock = false;
     this.backstabTarget = null;
     this.sneak = false;
     this.running = false;
@@ -1087,6 +1155,8 @@ export class Ch01KitchenScene extends UIScene {
     if (this.previewPhase === 'haystack') return [5, 45];
     if (this.previewPhase === 'hide' || this.previewPhase === 'gate') return [15, 6];
     if (this.retryPhase === 'gate') return [15, 6];
+    if (this.retryPhase === 'pair') return [18, 6];
+    if (this.retryPhase === 'stove') return [13, 40];
     if (this.retryPhase === 'follow') return [15, 7];
     return this.room.spawn.at;
   }
@@ -1121,26 +1191,31 @@ export class Ch01KitchenScene extends UIScene {
     this.disguiseRemainingMs = FOLLOW_DISGUISE_MS;
     this.disguiseVisible.value = true;
     this.syncDisguiseHud();
-    this.player?.display?.setTint(0x9be7c8);
+    this.ensureDisguiseBody('ken');
     this.revealAround(15, 7, 5);
     this.updateVision(120);
     this.startFlightArrival();
   }
 
+  /**
+   * 舞台预览 `phase=haystack`：**灶台幕的躲藏段**（2026-12-06 改）。
+   *
+   * 旧预览直接把人塞进草堆、按钮亮着，验的是「偷袭那一下」；
+   * 现在这一幕的前半是「先躲」，预览就从灶台边起步，玩家自己走过去躲。
+   */
   private beginHaystackPreview(): void {
     this.phase = 'haystack';
-    this.objective.value = KITCHEN_OBJECTIVES.haystack;
-    this.hidden = 'hide.hay';
-    this.haystackReady = true;
-    this.backstabAvailable.value = true;
-    this.player?.display?.setAlpha(0.18);
+    this.pairAtStove = true;
     this.pairMai?.setVisible(true);
     this.pairMai?.setPosition(tileCenter(this.room, 15, 40));
     this.pairKen?.setVisible(true);
-    this.pairKen?.setPosition(tileCenter(this.room, 6, 45));
-    this.joystick?.setEnabled(false);
-    this.updateVision(100);
+    this.pairKen?.setPosition(tileCenter(this.room, 15, 38));
+    this.player?.moveTo(tileCenter(this.room, 12, 42), 'up', false, 0);
+    this.revealAround(5, 45, 3);
+    this.revealAround(15, 40, 3);
+    this.updateVision(200);
     this.updateCones(100);
+    this.beginHaystackHide();
   }
 
   private addXiaobai(): Phaser.GameObjects.Image | null {
@@ -1264,6 +1339,10 @@ export class Ch01KitchenScene extends UIScene {
       player: player ? { x: player.position.x, y: player.position.y, facing: player.facing } : null,
       pairMai: this.pairMai ? { x: this.pairMai.position.x, y: this.pairMai.position.y } : null,
       pairKen: this.pairKen ? { x: this.pairKen.position.x, y: this.pairKen.position.y } : null,
+      disguiseBody: this.disguiseBody
+        ? { cast: this.disguiseBodyCast, x: this.disguiseBody.position.x, y: this.disguiseBody.position.y }
+        : null,
+      beatLock: this.beatLock,
       enemies: this.enemies.map((enemy) => ({
         id: enemy.def.id,
         label: enemy.def.label ?? '',
@@ -1321,6 +1400,14 @@ export class Ch01KitchenScene extends UIScene {
         this.fail('（白盒失败预览）', 'explore');
         return;
       }
+    }
+    if (this.retried && this.retryPhase === 'pair') {
+      this.beginPairRetry();
+      return;
+    }
+    if (this.retried && this.retryPhase === 'stove') {
+      this.beginStoveRetry();
+      return;
     }
     if (this.retried && this.retryPhase === 'follow') {
       this.beginFollowRetry();
@@ -1638,6 +1725,8 @@ export class Ch01KitchenScene extends UIScene {
     return (
       this.phase === 'hide' ||
       this.phase === 'pair' ||
+      this.phase === 'haystack' ||
+      this.phase === 'return' ||
       this.phase === 'follow' ||
       this.phase === 'flight'
     );
@@ -1703,62 +1792,113 @@ export class Ch01KitchenScene extends UIScene {
     this.pairMai?.walk([target], PAIR_SPEED, () => {
       this.pairWaiting = true;
     });
-    // 老肯始终落在老麦身后一个拐点，别两人叠在一起；
+    // 老肯跟在老麦身后**固定 2 格**（旧写法是「落后一个路点」= 3–6 格：
+    // 玩家要么贴着他的背，要么超过去，2026-12-06 用户实测「大摇大摆走在老肯前头」）。
     // 第一段他站原地（刚进门时的位置就在老麦身后），不然两人会叠在同一格上。
     if (this.pairStep > 0) {
-      const behind = this.pairWaypoints[this.pairStep - 1];
-      if (behind) this.pairKen?.walk([behind], PAIR_SPEED);
+      const from = this.pairWaypoints[this.pairStep - 1];
+      if (from) this.pairKen?.walk([this.trailingBehind(from, target, PAIR_GAP_TILES)], PAIR_SPEED);
     }
   }
 
-  /** 队伍停下来等人时，在老麦头顶钉一句「跟上来」，否则玩家只会觉得他们卡住了。 */
+  /** 沿 `from → to` 往回退 `gapTiles` 格；段比间距还短时取起点。 */
+  private trailingBehind(from: MapPoint, to: MapPoint, gapTiles: number): MapPoint {
+    const dx = to.x - from.x;
+    const dy = to.y - from.y;
+    const length = Math.hypot(dx, dy);
+    const gap = this.room.tileSize * gapTiles;
+    if (length < 0.001 || length <= gap) return { x: from.x, y: from.y };
+    const k = (length - gap) / length;
+    return { x: from.x + dx * k, y: from.y + dy * k };
+  }
+
+  /** 队伍停下来等人时，在**老肯**头顶钉一句「跟上来」，否则玩家只会觉得他们卡住了。 */
   private updatePairWaitMarker(): void {
     const marker = this.pairWaitText;
     if (!marker) return;
-    const mai = this.pairMai;
-    if (!mai || !this.pairWalking || !this.pairWaiting || this.pairShouldAdvance) {
+    const ken = this.pairKen;
+    if (!ken || !this.pairWalking || !this.pairWaiting || this.pairShouldAdvance) {
       marker.setVisible(false);
       return;
     }
     marker
       .setText('跟上来')
-      .setPosition(mai.position.x, mai.position.y - 286)
+      .setPosition(ken.position.x, ken.position.y - 286)
       .setVisible(true);
   }
 
-  /** 老麦停下等玩家：距离足够近才继续下一段。 */
+  /**
+   * 队伍什么时候继续走：看**队尾**（老肯）离玩家多远。
+   *
+   * 2026-12-06：旧值测的是队首老麦。玩家贴到老肯背后 2 格时离老麦还有 4.86 格，
+   * 「跟上来」仍挂在老麦头上——玩家只能绕过老肯走到前面去，正是用户说的「出戏」。
+   */
   private get pairShouldAdvance(): boolean {
     const player = this.player;
-    const mai = this.pairMai;
-    if (!player || !mai) return true;
-    const distance = Math.hypot(mai.position.x - player.position.x, mai.position.y - player.position.y);
-    return distance <= this.room.tileSize * 4.5;
+    const ken = this.pairKen ?? this.pairMai;
+    if (!player || !ken) return true;
+    const distance = Math.hypot(ken.position.x - player.position.x, ken.position.y - player.position.y);
+    return distance <= this.room.tileSize * PAIR_FOLLOW_TILES;
   }
 
+  /**
+   * 灶台停步（v1.7，2026-12-06）：两人先忙自己的，玩家先找掩体。
+   *
+   * 旧写法是一到这里就让老肯起疑、玩家再跨 11 格去钻草堆——用户原话
+   * 「周全却主动跨越大半个地图往草堆里钻，剧情还找了个理由是为了『被发现』」。
+   */
   private onPairAtStove(): void {
     if (this.pairAtStove) return;
     this.pairAtStove = true;
     this.pairWalking = false;
     this.pairWaitText?.setVisible(false);
     this.joystick?.setEnabled(false);
-    // 老麦一句「这草也被人动过」就是在指草堆；顺手把草堆照亮，
-    // 否则目标写着「躲进干草堆」，玩家眼前却是一片黑。
-    this.revealAround(5, 45, 3);
+    this.revealAround(15, 40, 3);
     this.updateVision(1000);
-    this.startDialogue(KITCHEN_NODES.stove.lines, () => this.startKenSearch());
+    this.startDialogue(KITCHEN_NODES['stove-arrive'].lines, () => this.beginHaystackHide());
   }
 
-  private startKenSearch(): void {
+  /** 灶台幕：两人背对着灶房，目标点名干草堆；兜底计时器保证不会软锁。 */
+  private beginHaystackHide(): void {
+    if (this.ended) return;
     this.phase = 'haystack';
-    this.objective.value = KITCHEN_OBJECTIVES.haystack;
-    this.restoreControl();
+    this.objective.value = KITCHEN_OBJECTIVES.hideHay;
     this.haystackReady = false;
     this.revealAround(5, 45, 3);
-    // 玩家这会儿还在灶台边（离草堆 15 格），老肯只要 14 格；不给他一个犹豫的拍子就是必输局。
-    this.time.delayedCall(KEN_SEARCH_DELAY_MS, () => {
+    this.revealAround(15, 40, 2);
+    this.updateVision(1000);
+    this.restoreControl();
+    this.joystick?.setEnabled(true);
+    this.stoveFallback?.remove();
+    this.stoveFallback = this.time.delayedCall(HAYSTACK_HIDE_FALLBACK_MS, () => {
+      this.stoveFallback = null;
       if (this.ended || this.phase !== 'haystack') return;
-      this.pairKen?.walk(this.kenSearchPath(), KEN_SEARCH_SPEED, () => this.onKenAtHaystack());
+      this.beginStoveSuspect();
     });
+  }
+
+  /**
+   * 老肯起疑：他走到草堆边时，玩家**已经在里面**（原著顺序）。
+   *
+   * `enterHide` 命中草堆会调这里；兜底计时器也会调——两条路都只跑一次。
+   */
+  private beginStoveSuspect(): void {
+    if (this.ended || this.stoveSuspectStarted) return;
+    this.stoveSuspectStarted = true;
+    this.stoveFallback?.remove();
+    this.stoveFallback = null;
+    this.phase = 'haystack';
+    this.objective.value = KITCHEN_OBJECTIVES.ambush;
+    this.joystick?.setEnabled(false);
+    this.revealAround(5, 45, 3);
+    this.updateVision(200);
+    this.startDialogue(KITCHEN_NODES.stove.lines, () => this.walkKenToHay());
+  }
+
+  /** 老肯朝草堆走（台词已经说完「就是现在」）。 */
+  private walkKenToHay(): void {
+    if (this.ended || this.phase !== 'haystack') return;
+    this.pairKen?.walk(this.kenSearchPath(), KEN_SEARCH_SPEED, () => this.onKenAtHaystack());
   }
 
   private onKenAtHaystack(): void {
@@ -1768,10 +1908,67 @@ export class Ch01KitchenScene extends UIScene {
       return;
     }
     if (this.hidden === 'hide.cabinet') {
-      this.fail('柜子里藏不住。', 'gate');
+      this.fail('柜子里藏不住。', 'stove');
       return;
     }
-    this.fail('老肯看见了你。', 'gate');
+    this.fail('老肯看见了你。', 'stove');
+  }
+
+  /**
+   * 第三幕失败重开：回屏风后重新缀上去（2026-12-06）。
+   *
+   * 旧实现一路回 `gate`——要重演门闩、9 秒躲藏窗口和整段进门台词；
+   * 只是跟丢/超车而已，不该把前面五分钟再过一遍。
+   */
+  private beginPairRetry(): void {
+    if (this.ended || !this.player) return;
+    this.phase = 'pair';
+    this.objective.value = KITCHEN_OBJECTIVES.follow;
+    this.gateOpen = true;
+    this.gateTriggered = true;
+    this.pairEntered = true;
+    this.pairAtStove = false;
+    this.pairWalking = false;
+    this.pairWaiting = false;
+    this.hidden = null;
+    this.exitHide();
+    this.player.moveTo(tileCenter(this.room, 18, 6), 'down', false, 0);
+    this.pairMai?.setVisible(true);
+    this.pairMai?.setPosition(tileCenter(this.room, 15, 7));
+    this.pairKen?.setVisible(true);
+    this.pairKen?.setPosition(tileCenter(this.room, 16, 7));
+    this.spawnGateGuard();
+    this.revealAround(15, 8, 4);
+    this.updateVision(200);
+    this.startPairWalk();
+  }
+
+  /**
+   * 灶台幕失败重开：回到灶台前重来（2026-12-06）。
+   *
+   * 覆盖「没躲进草堆 / 躲了橱柜」两种失败；两人已经走到灶台，直接从
+   * 「灶台前没遮拦，先找地方藏起来」重播，不再从走廊起步。
+   */
+  private beginStoveRetry(): void {
+    if (this.ended || !this.player) return;
+    this.phase = 'haystack';
+    this.pairAtStove = true;
+    this.pairWalking = false;
+    this.pairWaiting = false;
+    this.haystackReady = false;
+    this.hidden = null;
+    this.stoveSuspectStarted = false;
+    this.exitHide();
+    this.player.moveTo(tileCenter(this.room, 13, 40), 'up', false, 0);
+    this.pairMai?.setVisible(true);
+    this.pairMai?.setPosition(tileCenter(this.room, 15, 40));
+    this.pairKen?.setVisible(true);
+    this.pairKen?.setPosition(tileCenter(this.room, 15, 38));
+    this.spawnGateGuard();
+    this.revealAround(15, 40, 4);
+    this.updateVision(200);
+    this.objective.value = KITCHEN_OBJECTIVES.hideHay;
+    this.startDialogue(KITCHEN_NODES['stove-arrive'].lines, () => this.beginHaystackHide());
   }
 
   /**
@@ -1804,9 +2001,48 @@ export class Ch01KitchenScene extends UIScene {
       if (angle > Phaser.Math.DegToRad(50)) continue;
       this.fail(
         pair === this.pairKen ? '老肯认出了你——这张脸不该出现在这儿。' : '老麦回头看了你一眼，笑意散了。',
-        this.gateOpen ? 'gate' : 'explore',
+        'pair',
       );
       return;
+    }
+    this.pairOvertookPlayer(dt);
+  }
+
+  /**
+   * 「跑到他们前面」= 被认出来（2026-12-06 用户报的「大摇大摆走在老肯前头」）。
+   *
+   * 正面视锥只有 2.5 格：从侧边横切到队伍前面根本判不到，玩家可以一路走在他们前头。
+   * 这里补一条**沿路线主轴的超前判定**——玩家领先队尾（老肯）0.75 格以上、
+   * 横向还在队伍附近、并持续 0.8 秒，就判负；沿路的「跟丢了」不算（那只是慢）。
+   */
+  private pairOvertookPlayer(dt: number): void {
+    const player = this.player;
+    const ken = this.pairKen;
+    const target = this.pairWaypoints[this.pairStep];
+    const from = this.pairWaypoints[Math.max(0, this.pairStep - 1)];
+    if (!player || !ken || !target || !from || !this.pairWalking) {
+      this.pairOvertakeMs = 0;
+      return;
+    }
+    const dx = target.x - from.x;
+    const dy = target.y - from.y;
+    const length = Math.hypot(dx, dy);
+    if (length < 0.001) {
+      this.pairOvertakeMs = 0;
+      return;
+    }
+    const dirX = dx / length;
+    const dirY = dy / length;
+    const relX = player.position.x - ken.position.x;
+    const relY = player.position.y - ken.position.y;
+    const along = relX * dirX + relY * dirY;
+    const lateral = Math.abs(relX * dirY - relY * dirX);
+    const ahead =
+      along > this.room.tileSize * PAIR_OVERTAKE_TILES && lateral < this.room.tileSize * 3;
+    this.pairOvertakeMs = ahead ? this.pairOvertakeMs + dt : 0;
+    if (this.pairOvertakeMs >= PAIR_OVERTAKE_GRACE_MS) {
+      this.pairOvertakeMs = 0;
+      this.fail('你走到了他们前头。', 'pair');
     }
   }
 
@@ -1848,6 +2084,11 @@ export class Ch01KitchenScene extends UIScene {
   private updateMovement(deltaMs: number): void {
     const player = this.player;
     if (!player) return;
+    // 演出锁（老麦踱过来这类没有台词的过场）：只锁玩家输入，世界照跑。
+    if (this.beatLock) {
+      player.moveTo(player.position, player.facing, false, 0);
+      return;
+    }
     // 潜行只能在墙边；走出掩体就自动起身（1.25 格迟滞，贴墙转身不会抖）。
     if (this.sneak && !canKeepSneak(this.room, player.position, true)) {
       this.setSneak(false);
@@ -2735,18 +2976,46 @@ export class Ch01KitchenScene extends UIScene {
     const text = this.hideMarkerText;
     const ring = this.hideMarkerRing;
     if (!text || !ring) return;
-    const active =
+    const screenAct =
       this.phase === 'hide' &&
       !this.hidden &&
       !this.dialogue &&
       !this.cardVisible &&
       !this.ended &&
       !this.doorOpening;
-    if (!active) {
+    /**
+     * 灶台幕（2026-12-06）：目标写着「躲进干草堆」，就得有个东西指着那堆草。
+     * 草堆在灶房西南角、离灶台 11 格，不标出来玩家只会看见一片黑。
+     */
+    const hayAct =
+      this.phase === 'haystack' &&
+      !this.hidden &&
+      !this.dialogue &&
+      !this.cardVisible &&
+      !this.ended &&
+      !this.stoveSuspectStarted;
+    if (!screenAct && !hayAct) {
       text.setVisible(false);
       ring.setVisible(false);
       this.hideMarkerTween?.remove();
       this.hideMarkerTween = null;
+      return;
+    }
+    if (hayAct) {
+      const hay = this.room.hides?.find((item) => item.id === 'hide.hay');
+      if (!hay) {
+        text.setVisible(false);
+        ring.setVisible(false);
+        return;
+      }
+      const at = tileCenter(this.room, hay.at[0], hay.at[1]);
+      ring.setPosition(at.x, at.y + 18).setVisible(true);
+      text
+        .setOrigin(0, 0.5)
+        .setText(KITCHEN_HIDE_HAY_MARKER)
+        .setPosition(at.x + 96, at.y - 190)
+        .setVisible(true);
+      this.pulseHideMarker(text, ring);
       return;
     }
     const hide = this.room.hides?.find((item) => item.id === 'hide.screen');
@@ -2760,20 +3029,28 @@ export class Ch01KitchenScene extends UIScene {
     // 标记贴着屏风朝玩家那一侧：屏风是挡路的 `#`，从躲藏格往西找最近的一列墙。
     const anchor = this.hideMarkerAnchor(at);
     text
+      .setOrigin(1, 0.5)
       .setText(KITCHEN_HIDE_SCREEN_MARKER)
       .setPosition(anchor.x, anchor.y)
       .setVisible(true);
-    if (!this.reduced && !this.hideMarkerTween) {
-      // 脉动（reduced-motion 只留静态标记）：和准备阶段的「◆ 翻找」同一套手感。
-      this.hideMarkerTween = this.tweens.add({
-        targets: [text, ring],
-        alpha: { from: 1, to: 0.45 },
-        duration: 720,
-        yoyo: true,
-        repeat: -1,
-        ease: 'Sine.easeInOut',
-      });
-    }
+    this.pulseHideMarker(text, ring);
+  }
+
+  /** 躲藏标记的脉动（reduced-motion 只留静态）。 */
+  private pulseHideMarker(
+    text: Phaser.GameObjects.Text,
+    ring: Phaser.GameObjects.Ellipse,
+  ): void {
+    if (this.reduced || this.hideMarkerTween) return;
+    // 和准备阶段的「◆ 翻找」同一套手感。
+    this.hideMarkerTween = this.tweens.add({
+      targets: [text, ring],
+      alpha: { from: 1, to: 0.45 },
+      duration: 720,
+      yoyo: true,
+      repeat: -1,
+      ease: 'Sine.easeInOut',
+    });
   }
 
   /**
@@ -2943,7 +3220,7 @@ export class Ch01KitchenScene extends UIScene {
     if (this.ended || this.dialogue || this.cardVisible) return;
     // 演出/转场期间世界是冻结的：`restoreControl()` 已经把这些状态算作「压着」，
     // 交互入口也要用同一套闸门，否则串帧/扭曲里还能进藏、开对话。
-    if (this.warping || this.strikePlaying || this.encountering || this.doorOpening) return;
+    if (this.warping || this.strikePlaying || this.encountering || this.doorOpening || this.beatLock) return;
     // 被驱逐出梦域：唯一能做的事就是跟小白说话，然后重新进去。
     if (this.phase === 'expelled') {
       this.startExpelDialogue();
@@ -3013,6 +3290,21 @@ export class Ch01KitchenScene extends UIScene {
       this.time.delayedCall(this.reduced ? 200 : 500, () => {
         if (this.phase !== 'hide' || this.hidden !== 'hide.screen' || this.doorOpening) return;
         this.openDoorForPair(() => this.beginPairDialogue());
+      });
+      return;
+    }
+    if (this.phase === 'haystack' && hide.kind === 'hay' && !this.stoveSuspectStarted) {
+      /**
+       * 灶台幕（v1.7）：玩家**先躲好**，老肯才开始起疑走过来。
+       *
+       * 躲好了就停一拍再起台词，让「缩进草堆」这一下被看见；
+       * 兜底计时器（`beginHaystackHide`）负责「玩家死活不躲」的情况。
+       */
+      this.stoveFallback?.remove();
+      this.stoveFallback = null;
+      this.time.delayedCall(this.reduced ? 200 : 650, () => {
+        if (this.phase !== 'haystack' || this.hidden !== 'hide.hay') return;
+        this.beginStoveSuspect();
       });
     }
   }
@@ -3221,8 +3513,9 @@ export class Ch01KitchenScene extends UIScene {
     this.backstabAvailable.value = false;
     this.hidden = null;
     this.disguised = true;
-    this.player?.display?.setAlpha(1);
-    this.player?.display?.setTint(0x9be7c8);
+    this.disguisedFlag.value = true;
+    this.objective.value = KITCHEN_OBJECTIVES.followMai;
+    // 真老肯下场：被解离的人不能还站在草堆边（不然画面上有两个老肯）。
     this.pairKen?.hideNow();
     this.joystick?.setEnabled(false);
     this.cameras.main.flash(this.reduced ? 80 : 180, 255, 255, 255);
@@ -3230,8 +3523,68 @@ export class Ch01KitchenScene extends UIScene {
     this.time.delayedCall(160, () => {
       if (!this.scene.isActive()) return;
       audioDirector.playSfxAt(CH01_KITCHEN_ASSET_KEYS.audio.transform, { volume: 0.35 });
+      // 白光之后立刻顶上老肯的皮（先让那一下闪过去，再「变」）。
+      this.ensureDisguiseBody('ken');
     });
-    this.startDialogue(KITCHEN_NODES.takedown.lines, () => this.startFollow());
+    // 白光 / 溶解 / 小白提示 → 老麦**真的**从灶台走过来（旧写法他 10 格外就开始念台词）。
+    this.startDialogue(KITCHEN_NODES.takedown.lines, () => this.walkMaiToHay());
+  }
+
+  /**
+   * 偷袭得手后：老麦从灶台走到草堆边（约 2 秒，玩家看着）。
+   *
+   * 旁白写的是「边说边踱过来。等他走近……」，所以这里必须真走——
+   * 2026-12-06 实测旧实现他全程停在 (15,40)，那句「老肯，找啥呢？」是在屏幕外说的。
+   */
+  private walkMaiToHay(): void {
+    if (this.ended) return;
+    this.beatLock = true;
+    this.revealAround(7, 45, 4);
+    this.updateVision(200);
+    this.pairMai?.walk([tileCenter(this.room, 7, 45)], PAIR_SPEED, () => {
+      if (this.ended) return;
+      this.startDialogue(KITCHEN_NODES['takedown-talk'].lines, () => this.beginReturnToStove());
+    });
+  }
+
+  /**
+   * 两人走回灶台端菜（2026-12-06）。
+   *
+   * 「端上你的鸡」原来是在草堆边说的，可盘子还在十来格外的案上。现在先走回去：
+   * 老麦走到灶台前站住等玩家，玩家跟上后才起 `FOLLOW_START_LINES`，
+   * 善变 60 秒也从那一刻开始算（台词期间世界冻结，实际就是端完盘子起算）。
+   */
+  private beginReturnToStove(): void {
+    if (this.ended) return;
+    this.phase = 'return';
+    this.beatLock = false;
+    this.objective.value = KITCHEN_OBJECTIVES.fetchFood;
+    this.pairMai?.setVisible(true);
+    this.pairMai?.walk([tileCenter(this.room, 15, 40)], PAIR_SPEED);
+    this.restoreControl();
+    this.joystick?.setEnabled(true);
+  }
+
+  /** 回灶台的跟人判定：老麦站住了、玩家没跟上就挂「跟上来」，跟上就端起盘子。 */
+  private updateReturnToStove(): void {
+    if (this.phase !== 'return' || this.ended || this.dialogue) return;
+    const player = this.player;
+    const mai = this.pairMai;
+    if (!player || !mai) return;
+    if (mai.walking) {
+      this.pairWaitText?.setVisible(false);
+      return;
+    }
+    const distance = Math.hypot(mai.position.x - player.position.x, mai.position.y - player.position.y);
+    if (distance > this.room.tileSize * PAIR_FOLLOW_TILES) {
+      this.pairWaitText
+        ?.setText('跟上来')
+        .setPosition(mai.position.x, mai.position.y - 286)
+        .setVisible(true);
+      return;
+    }
+    this.pairWaitText?.setVisible(false);
+    this.startFollow();
   }
 
   // ---------------------------------------------------------------- 第四、五幕
@@ -3261,7 +3614,8 @@ export class Ch01KitchenScene extends UIScene {
     this.softPortraitSwitch = null;
     this.flightKillPlaying = false;
     this.syncDisguiseHud();
-    this.player?.display?.setTint(0x9be7c8);
+    this.ensureDisguiseBody('ken');
+    this.beatLock = false;
     this.pairWalking = false;
     this.pairWaiting = false;
     this.pairWaitText?.setVisible(false);
@@ -3279,6 +3633,61 @@ export class Ch01KitchenScene extends UIScene {
     this.revealAround(15, 38, 3);
     this.updateVision(120);
     this.startDialogue(FOLLOW_START_LINES, () => this.advanceFollow());
+  }
+
+  /**
+   * 善变换皮：世界里的「脸」换成老肯/老麦（2026-12-06）。
+   *
+   * 旧实现只给玩家贴图 `setTint(0x9be7c8)` 染一层绿光——HUD 写着「善变·老肯」、
+   * 立绘是老肯，屏幕上却还是周全，整段「他认不出这张脸」的戏都立不住。
+   * 现在用 `PairActor` 的木偶模式顶在玩家脚底坐标上（cast 自带八方向与身高补偿），
+   * 玩家本体贴图收起来。换人只换 cast，不重建场景。
+   */
+  private ensureDisguiseBody(kind: 'ken' | 'mai'): void {
+    const player = this.player;
+    if (!player) return;
+    if (this.disguiseBodyCast === kind && this.disguiseBody) {
+      player.display?.setVisible(false);
+      return;
+    }
+    this.disguiseBody?.destroy();
+    this.disguiseBody = null;
+    this.disguiseBodyCast = kind;
+    const cast = kind === 'ken' ? KITCHEN_CAST.oldKen : KITCHEN_CAST.oldMai;
+    const body = new PairActor(
+      this,
+      kind === 'ken' ? '老肯' : '老麦',
+      0x9be7c8,
+      { x: player.position.x, y: player.position.y },
+      this.room.size[1] * this.room.tileSize,
+      cast,
+    );
+    body.setPuppetMode(true);
+    body.poseAt(player.position, player.facing, false);
+    body.updateAnimation(0);
+    this.disguiseBody = body;
+    this.disguiseBodyLast = { x: player.position.x, y: player.position.y };
+    // 本体保留（相机跟着它、脚下阴影也归它），只是不画。
+    player.display?.setVisible(false);
+  }
+
+  /** 每帧把替身钉到玩家脚底（相机/阴影/碰撞仍在玩家本体上）。 */
+  private syncDisguiseBody(dt: number): void {
+    const body = this.disguiseBody;
+    const player = this.player;
+    if (!body || !player) return;
+    if (this.hidden !== null) {
+      // 躲进草堆/屏风时不画身体（旧实现是本体 alpha 变淡，现在本体根本不可见）。
+      body.hideNow();
+      return;
+    }
+    const last = this.disguiseBodyLast;
+    const moving = last
+      ? Math.hypot(player.position.x - last.x, player.position.y - last.y) > 0.2
+      : false;
+    body.poseAt(player.position, player.facing, moving);
+    body.updateAnimation(Math.min(50, Math.max(0, dt)));
+    this.disguiseBodyLast = { x: player.position.x, y: player.position.y };
   }
 
   /** 老麦从灶台走到传膳门的逐段路点；只有应答/门卫/门前三处会停下来等人。 */
@@ -3431,6 +3840,17 @@ export class Ch01KitchenScene extends UIScene {
       this.runSuspicionCooldownUntil = this.time.now + 2500;
       this.addFollowSuspicion();
     }
+    /**
+     * 超过带路的人（2026-12-06）：这条路一直往北，玩家走到老麦**前头**就是露馅。
+     * 旧实现没有这条判定——跑得快的人可以一路领先，老麦还在后面慢慢走。
+     */
+    const aheadOfMai =
+      player.position.y < mai.position.y - this.room.tileSize * 0.75 &&
+      Math.abs(player.position.x - mai.position.x) < this.room.tileSize * 3;
+    if (aheadOfMai && this.time.now >= this.runSuspicionCooldownUntil) {
+      this.runSuspicionCooldownUntil = this.time.now + 2500;
+      this.addFollowSuspicion();
+    }
   }
 
   private addFollowSuspicion(amount = 1): void {
@@ -3479,7 +3899,15 @@ export class Ch01KitchenScene extends UIScene {
       mai.position.x - player.position.x,
       mai.position.y - player.position.y,
     );
-    if (distance > this.room.tileSize * 3) return;
+    if (distance > this.room.tileSize * 3) {
+      // 2026-12-06：这里原来什么提示都没有——老麦杵在门前，玩家不知道要跟上去。
+      this.pairWaitText
+        ?.setText('跟上来')
+        .setPosition(mai.position.x, mai.position.y - 286)
+        .setVisible(true);
+      return;
+    }
+    this.pairWaitText?.setVisible(false);
     this.flightPromptPending = false;
     this.openFlightPrompt(FLIGHT_WINDOW_MS);
   }
@@ -3684,6 +4112,8 @@ export class Ch01KitchenScene extends UIScene {
     this.transformedIntoMai = true;
     this.disguiseLabel = '老麦';
     this.disguiseRemainingMs = FOLLOW_DISGUISE_MS;
+    // 世界里的脸也要跟着换（旧实现只换 HUD 与立绘）。
+    this.ensureDisguiseBody('mai');
     this.syncDisguiseHud();
   }
 
@@ -3758,7 +4188,7 @@ export class Ch01KitchenScene extends UIScene {
     this.revealAround(15, 7, 4);
     this.updateVision(200);
     this.player?.moveTo(tileCenter(this.room, 15, 7), 'down', false, 0);
-    this.player?.display?.setTint(0x9be7c8);
+    this.ensureDisguiseBody('ken');
     this.pairMai?.setVisible(true);
     this.pairMai?.setPosition(tileCenter(this.room, 15, 6));
     this.pairKen?.hideNow();
@@ -3935,6 +4365,7 @@ export class Ch01KitchenScene extends UIScene {
       this.answerModal?.open === true ||
       this.flightModal?.open === true ||
       this.promptPending ||
+      this.beatLock ||
       this.phase === 'expelled' ||
       this.phase === 'done' ||
       this.phase === 'failed';
@@ -3973,7 +4404,7 @@ export class Ch01KitchenScene extends UIScene {
     this.historyModal.widget.setScrollFactor(0);
   }
 
-  private fail(reason: string, checkpoint: 'explore' | 'gate' | 'follow'): void {
+  private fail(reason: string, checkpoint: KitchenCheckpoint): void {
     if (this.ended) return;
     // 调试用：`__AVM__` 里能读到最后一次判负原因，排查"莫名失败"时不用猜。
     (this as unknown as { lastFailReason?: string }).lastFailReason = reason;
@@ -4432,6 +4863,9 @@ export class Ch01KitchenScene extends UIScene {
     this.pairKen?.destroy();
     this.pairMai = null;
     this.pairKen = null;
+    this.disguiseBody = null;
+    this.disguiseBodyCast = null;
+    this.disguiseBodyLast = null;
     this.guard = null;
     this.view?.destroy();
     this.view = null;

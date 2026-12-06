@@ -178,7 +178,9 @@ describe('御膳房第四、五幕 · 场景接线（源码级）', () => {
   const source = readFileSync('src/scenes/ch01-kitchen-scene.ts', 'utf8');
 
   it('偷袭得手后接第四幕，而不是直接结束卡', () => {
-    expect(source).toContain('KITCHEN_NODES.takedown.lines, () => this.startFollow()');
+    // 2026-12-06：得手后先让老麦真的走到草堆边，再走回灶台端菜，最后才进第四幕。
+    expect(source).toContain('KITCHEN_NODES.takedown.lines, () => this.walkMaiToHay()');
+    expect(source).toContain("KITCHEN_NODES['takedown-talk'].lines, () => this.beginReturnToStove()");
     expect(source).not.toContain('KITCHEN_NODES.takedown.lines, () => this.showDone()');
   });
 
