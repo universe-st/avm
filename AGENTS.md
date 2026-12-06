@@ -217,9 +217,12 @@ pnpm android:release
     三个配套点不许退化：①躲藏指引必须点名**屏风**（目标 / 小白台词 / `KITCHEN_HIDE_SCREEN_MARKER`
     金标 / `KITCHEN_HIDE_PROMPTS`），旧文案「躲起来」等于没说；②「已躲藏」不能与「人站在空地上」
     同时成立——进藏要**下蹲 + 屏风前的半透明绢面**（`showScreenVeil`，尺寸跟着精灵走，头不许露在
-    屏风上面）；③传膳门触发区只认**门前那一行 (15,4)**、门前先把玩家落位并把门从暗幕里照亮，
-    第四幕门前停步同样改成 (15,4) 且「走到了才开口」（不再半路瞬移 + 开念）。
-    护栏 `test/ch01-kitchen-hide-flow.test.ts`，剧本见 `docs/CH01-KITCHEN-SCRIPT.md` §2-1。
+    屏风上面）；③传膳门**只由玩家按 [E] 触发**（交互点 `gate` 在 (15,5)、半径 195，提示「查看传膳门」）：
+    **没有**「走进门前那一格就自动开演」的路径（2026-12-06 邮件 243 已把 `updateTriggers()` 整段删掉，
+    用户原话「无论从哪个方向靠近门都会自动闪过去……应该玩家主动操控和门交互才触发」）；按下之后才把玩家
+    落到门前 (15,4)、把门从暗幕里照亮，第四幕门前停步同样改成 (15,4) 且「走到了才开口」（不再半路瞬移 + 开念）。
+    护栏 `test/ch01-kitchen-hide-flow.test.ts`，剧本见 `docs/CH01-KITCHEN-SCRIPT.md` §2-1；
+    实机取证 `.evidence/scripts/verify-mail-243-gate-interact-2026-12-06.mjs`（390×844，三方向不触发/按 E/gate-repeat）。
 
 44. **第三幕跟随的判定对象是队尾、不是队首；「善变」要真的换皮（2026-12-06 用户拍板）**：
     用户原话「玩家本能是跟随最后离得近的那个人，结果跟随目标定为了走在前面的老麦。周全走的
@@ -240,6 +243,19 @@ pnpm android:release
       顶在玩家脚底，本体 `display.setVisible(false)`；**不要再退回 `setTint(0x9be7c8)`**——HUD/立绘
       是老肯、屏幕上还是周全，第四幕整段就立不住。
     护栏 `test/ch01-kitchen-pair-follow.test.ts`；剧本见 `docs/CH01-KITCHEN-SCRIPT.md` §3-1~§4-1。
+
+45. **传膳门门卫不出场；行走素材的白屁股脸用 `tools/repair-kitchen-walk-assets.py` 修（2026-12-06 邮件 244/245）**：
+    - 邮件 244 用户原话「老麦和老肯出现之后，禁军突然在这个点出现了，不需要，删除」→ `guard.miner`
+      不再生成（`spawnGateGuard` 已删、房间里的巡逻项也删了）；门卫只以**门外的声音 + 门底缝的红光**
+      存在（§4-5 核验、§5-3 开门）。别把那个人形禁军放回走廊里。护栏 `test/ch01-kitchen-hide-flow.test.ts`
+      断言场景里没有 `spawnGateGuard`；`test/kitchen-room.test.ts` 的巡逻密度改成 7 巡逻 + 2 站桩。
+    - 邮件 245 两处素材：①`old_mai_walk_*` 的白色脸谱在抠图时被整块抠掉（alpha 透明、RGB 还在）；
+      ②`eunuch_walk_*` 比静态图瘦一圈（torso 窄 25–35%）。修法都在 `tools/repair-kitchen-walk-assets.py`
+      （`--check` / `--apply`）：脸谱用「从边框泛洪、只穿 alpha==0 → 走不到的内部洞 → 补 alpha、
+      灰白底色补成脸谱白、有彩度的五官保留原色」；太监用**整张 sheet 统一**按头宽比例横向放大
+      （逐帧缩放会忽胖忽瘦）。改完 webp 用 `quality=92` 存，别用无损（体积 ×3）。
+      `pnpm assets:check` 与 `test/kitchen-sheet-size.test.ts` 必须仍然绿；实机看 `?stage=scene.ch01.kitchen&phase=hide&hud=0`
+      躲好之后两人走进来的那一段（老麦是走帧）。
 
 ## 3. 代码风格
 

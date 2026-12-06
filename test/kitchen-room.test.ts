@@ -52,12 +52,15 @@ describe('ch01 kitchen room', () => {
     }
   });
 
-  it('巡逻密度：7 只巡逻 + 3 只站桩，路径全部可走（2026-11-29 加密度）', () => {
+  it('巡逻密度：7 只巡逻 + 2 只站桩，路径全部可走（2026-12-06 删掉传膳门门卫）', () => {
     const patrols = CH01_KITCHEN_ROOM.patrols ?? [];
     const moving = patrols.filter((patrol) => patrol.speed > 0);
     const standing = patrols.filter((patrol) => patrol.speed === 0);
+    // 2026-12-06 邮件 244：门卫 `guard.miner` 从场景里删掉（用户原话「禁军突然在这个点出现了，
+    // 不需要，删除」），站桩怪从 3 只变 2 只（cook.tutorial / guard.larder）。
     expect(moving).toHaveLength(7);
-    expect(standing).toHaveLength(3);
+    expect(standing).toHaveLength(2);
+    expect(patrols.some((patrol) => patrol.id === 'guard.miner')).toBe(false);
     // 新增的 5 只都在（id 换掉会静默少怪，必须有断言）。
     for (const id of [
       'patrol.south',

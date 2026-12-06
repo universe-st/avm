@@ -96,6 +96,8 @@ export const CH01_KITCHEN_ROOM: RoomDef = {
   sightBlockers: ['#'],
   interactables: [
     { id: 'backdoor', at: [10, 62], radius: 225 },
+    // 传膳门：唯一开演入口（走到门边出「查看传膳门」，按 E 才推门）。半径 195 ≈ 两格，
+    // 按下的那一下 `beginGate()` 会把人落到 (15,4)，所以不会在离门一格的地方开演。
     { id: 'gate', at: [15, 5], radius: 195 },
     { id: 'stove.west.1', at: [6, 30], radius: 150 },
     { id: 'stove.west.2', at: [6, 36], radius: 150 },
@@ -143,16 +145,6 @@ export const CH01_KITCHEN_ROOM: RoomDef = {
       pauseMs: 60000,
       scanDeg: 120,
       vision: { fovDeg: 100, rangeTiles: 4.5 },
-    },
-    {
-      id: 'guard.miner',
-      kind: 'guard',
-      label: '门卫',
-      path: [[17, 8]],
-      speed: 0,
-      pauseMs: 60000,
-      scanDeg: 90,
-      vision: { fovDeg: 120, rangeTiles: 5.5 },
     },
     /**
      * 2026-11-29 加密巡逻（用户：「增加巡逻怪的数量和密度」）。
@@ -220,11 +212,13 @@ export const CH01_KITCHEN_ROOM: RoomDef = {
     { id: 'hide.screen', at: [18, 6], kind: 'screen', peek: true, enterMs: 250, exitMs: 250 },
   ],
   /**
-   * 传膳门触发区：**只认门前那一行**（2026-12-06 邮件 242）。
+   * 传膳门前的参考框：**只留作地图数据，不会自动触发任何东西**（2026-12-06 邮件 243）。
    *
-   * 旧值 `[14, 4, 17, 7]` 是 4×4 格，玩家在 row 6–7 就触发，「你伸手推了推传膳门」
-   * 会在离门两三格、门还在暗幕里的走廊中间播——用户原话「他就没有走到门前」。
-   * 现在必须真的走到门前那一格，`beginGate()` 再把玩家落到 (15,4)、把门照亮。
+   * 用户原话：「无论从哪个方向靠近门都会自动闪过去。不要这样，应该玩家主动操控和门交互才触发。」
+   * `Ch01KitchenScene` 已经删掉按格子检查 `triggers` 的那条路径——传膳门的开演唯一入口是
+   * `interactables` 里的 `gate`（(15,5)、半径 195）＋玩家按 E（`handleInteractable('gate')`）。
+   * 这段 rect（门前那一行，2026-12-06 邮件 242 从 4×4 收到一行）现在只用于 `debug=1` 画框
+   * 和人工对位置；**不要**再把它接回自动触发。
    */
   triggers: [{ id: 'gate', rect: [14, 4, 17, 4], once: true, event: 'gate' }],
 };
@@ -244,5 +238,11 @@ export const KITCHEN_ZONES: readonly KitchenZone[] = [
   { id: 'corridor', title: '传膳廊', rect: [14, 4, 28, 13] },
 ];
 
-/** 第二幕才出场的门卫；白盒由场景在开门时实例化。 */
+/**
+ * 传膳门门卫（2026-12-06 邮件 244 起**不在场景里出场**）。
+ *
+ * 用户原话：「老麦和老肯出现之后，禁军突然在这个点出现了，不需要，删除。」
+ * 门卫现在只作为「门外的声音」存在（第四幕核验、第五幕开门都只有台词与门的光），
+ * 不再生成任何角色；`KITCHEN_GATE_GUARD_ID` 只留给文档/战斗数据引用。
+ */
 export const KITCHEN_GATE_GUARD_ID = 'guard.miner';

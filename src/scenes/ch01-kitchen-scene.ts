@@ -46,7 +46,6 @@ import { autoAdvanceDelay, resolveReducedMotion, settings, textSpeedFactor } fro
 import { isStageLaunchContext, stageBoolParam, stageParam, type StageLaunchContext } from '../dev/stage-types';
 import {
   CH01_KITCHEN_ROOM,
-  KITCHEN_GATE_GUARD_ID,
   KITCHEN_ZONES,
 } from '../map/rooms/ch01-kitchen';
 import { canBackstab, contactInitiative } from '../map/core/ambush';
@@ -79,7 +78,7 @@ import {
   moveWithCollision,
   normalizeDirection,
 } from '../map/core/collision';
-import type { HideDef, InteractableDef, MapPoint, PatrolDef, RoomDef } from '../map/types';
+import type { HideDef, InteractableDef, MapPoint, RoomDef } from '../map/types';
 import {
   KITCHEN_CHAPTER_CARD,
   KITCHEN_HIDE_PROMPTS,
@@ -353,7 +352,6 @@ export class Ch01KitchenScene extends UIScene {
   private enemies: KitchenEnemy[] = [];
   private pairMai: PairActor | null = null;
   private pairKen: PairActor | null = null;
-  private guard: KitchenEnemy | null = null;
 
   /**
    * 累积暗幕：一张「房间大小」的低分辨率 RenderTexture，铺满纯黑，
@@ -407,7 +405,6 @@ export class Ch01KitchenScene extends UIScene {
   /** 门开演出进行中（两人正走进来）：期间禁交互、收底部操作条。 */
   private doorOpening = false;
   /** 两人已经进门：门卫的岗位/视野从这一刻才生效。 */
-  private pairEntered = false;
   /**
    * 第二幕的「看着他们进门」是剧本演出：玩家缩在屏风后不能转身，
    * 视锥够不到门口——不强制可见的话，这段最关键的画面是空的（2026-12-06 实测）。
@@ -460,7 +457,8 @@ export class Ch01KitchenScene extends UIScene {
   private ended = false;
   private cardVisible = false;
   private tutorialDismissed = false;
-  private gateTriggered = false;
+  /** 第一幕末的推门演出已经演过（防重入；不再有任何按格子自动触发的路径）。 */
+  private gatePlayed = false;
   private gateOpen = false;
   private hideDeadline = 0;
   private hideCooldownUntil = 0;
@@ -766,7 +764,6 @@ export class Ch01KitchenScene extends UIScene {
     this.updateReturnToStove();
     this.updateFollow(dt);
     this.updateFlightPromptApproach();
-    this.updateTriggers();
     this.updateNear();
     this.updateXiaobai();
     if (this.phase === 'hide' && time > this.hideDeadline) {
@@ -857,8 +854,9 @@ export class Ch01KitchenScene extends UIScene {
     this.ended = false;
     this.cardVisible = false;
     this.cardDone = false;
-    // 新手指引只在「第一次进本节」出现：战斗回来/读档回来不重播（由 init 决定）。
-    this.gateTriggered = false;
+    // 场景实例复用：推门演出的闩每次进入都复位，重开/读档回来走到门前按 E 仍有反应
+    // （首推走 gate、已开门走 gate-repeat，由 `gateOpen` 决定）。
+    this.gatePlayed = false;
     this.gateOpen = false;
     this.hideDeadline = 0;
     this.hideCooldownUntil = 0;
@@ -871,7 +869,6 @@ export class Ch01KitchenScene extends UIScene {
     this.pairOvertakeMs = 0;
     // 场景实例复用：门开演出/两人已进门/标记 tween 都要在每次进入时归零。
     this.doorOpening = false;
-    this.pairEntered = false;
     this.pairForced = false;
     this.hideMarkerTween?.remove();
     this.hideMarkerTween = null;
@@ -953,7 +950,6 @@ export class Ch01KitchenScene extends UIScene {
     this.xiaobaiBob = 0;
     this.pairMai = null;
     this.pairKen = null;
-    this.guard = null;
     this.fog = null;
     this.cones = null;
     this.alertBorder = null;
@@ -1118,7 +1114,7 @@ export class Ch01KitchenScene extends UIScene {
 
     this.enemies = this.room.patrols
       ? this.room.patrols
-          .filter((def) => def.id !== KITCHEN_GATE_GUARD_ID && !this.clearedEnemies.has(def.id))
+          .filter((def) => !this.clearedEnemies.has(def.id))
           .map((def) => new KitchenEnemy(this, this.room, def))
       : [];
 
@@ -1488,16 +1484,20 @@ export class Ch01KitchenScene extends UIScene {
   }
 
   /**
-   * 第一幕收尾 · 传膳门（2026-12-06 邮件 242）。
+   * 第一幕收尾 · 传膳门。
    *
-   * 「他就没有走到门前」的根因是两条叠在一起：
-   * 1. 触发区是 4×4 格（rows 4–7），玩家在 row 6/7 就触发，离门还有两三格；
-   * 2. 门画在 rows 0–3 的墙带里，暗幕从来照不到它——玩家看着一片黑被要求「推门」。
-   * 现在：触发只认门前那一条（row 4），并且先把他**落到门前格**、把门照亮，再开台词。
+   * **唯一入口是玩家主动交互**（2026-12-06 邮件 243）：走到门前（交互点 `gate` 在 (15,5)、
+   * 半径 195）出现 `[E] 查看传膳门`，按下才走这里；已经把门推过的再按走 `gate-repeat`。
+   * 按玩家所在格自动开演的那条路径（`updateTriggers()`：命中 `triggers.gate.rect` 就进这里）
+   * 已经整段删掉——用户原话
+   * 「无论从哪个方向靠近门都会自动闪过去。不要这样，应该玩家主动操控和门交互才触发。」
+   *
+   * 邮件 242 的两条要求仍然保留：先把他**落到门前格** (15,4)、把门从暗幕里照亮，再开台词
+   * ——这样无论从哪个方向按的 E，推门那句都不会在离门两三格的地方播。
    */
   private beginGate(): void {
-    if (this.gateTriggered) return;
-    this.gateTriggered = true;
+    if (this.gatePlayed) return;
+    this.gatePlayed = true;
     this.phase = 'gate';
     this.objective.value = KITCHEN_OBJECTIVES.gate;
     this.joystick?.setEnabled(false);
@@ -1508,7 +1508,12 @@ export class Ch01KitchenScene extends UIScene {
     this.startDialogue(KITCHEN_NODES.gate.lines, () => this.openGate());
   }
 
-  /** 把玩家落到传膳门前那一格（触发区只认 row 4，按交互键从远处来的这一下补上）。 */
+  /**
+   * 把玩家落到传膳门前那一格。
+   *
+   * 交互点半径 195（约两格），所以玩家可能在 (15,6) 就按了 E——那一下离门还差一格，
+   * 推门台词就会在「离门一格」的地方播。这里统一补上落位（已经在门前就不动）。
+   */
   private walkToDoor(): void {
     const player = this.player;
     if (!player) return;
@@ -1531,7 +1536,6 @@ export class Ch01KitchenScene extends UIScene {
     this.phase = 'hide';
     this.objective.value = KITCHEN_OBJECTIVES.hide;
     this.hideDeadline = this.time.now + HIDE_DEADLINE_MS;
-    this.pairEntered = false;
     this.doorOpening = false;
     this.pairMai?.hideNow();
     this.pairKen?.hideNow();
@@ -1569,29 +1573,13 @@ export class Ch01KitchenScene extends UIScene {
     this.pairKen?.setVisible(true);
     this.pairMai?.updateAnimation(0);
     this.pairKen?.updateAnimation(0);
-    this.spawnGateGuard();
     const arrive = (): void => {
       if (!this.doorOpening || this.ended) return;
       this.doorOpening = false;
-      this.pairEntered = true;
       then();
     };
     this.pairMai?.walk([tileCenter(this.room, 15, 7)], PAIR_SPEED, arrive);
     this.pairKen?.walk([tileCenter(this.room, 16, 7)], PAIR_SPEED);
-  }
-
-  /** 传膳门门卫：门开时跟着进来，站在 (17,8) 的岗位上（第四幕的核验点就是他）。 */
-  private spawnGateGuard(): void {
-    if (!this.guard) {
-      const def = this.room.patrols?.find((item) => item.id === KITCHEN_GATE_GUARD_ID) as
-        | PatrolDef
-        | undefined;
-      if (def) {
-        this.guard = new KitchenEnemy(this, this.room, def);
-        this.enemies.push(this.guard);
-      }
-    }
-    this.guard?.setBodyVisible(true);
   }
 
   /**
@@ -1925,8 +1913,7 @@ export class Ch01KitchenScene extends UIScene {
     this.phase = 'pair';
     this.objective.value = KITCHEN_OBJECTIVES.follow;
     this.gateOpen = true;
-    this.gateTriggered = true;
-    this.pairEntered = true;
+    this.gatePlayed = true;
     this.pairAtStove = false;
     this.pairWalking = false;
     this.pairWaiting = false;
@@ -1937,7 +1924,6 @@ export class Ch01KitchenScene extends UIScene {
     this.pairMai?.setPosition(tileCenter(this.room, 15, 7));
     this.pairKen?.setVisible(true);
     this.pairKen?.setPosition(tileCenter(this.room, 16, 7));
-    this.spawnGateGuard();
     this.revealAround(15, 8, 4);
     this.updateVision(200);
     this.startPairWalk();
@@ -1964,7 +1950,6 @@ export class Ch01KitchenScene extends UIScene {
     this.pairMai?.setPosition(tileCenter(this.room, 15, 40));
     this.pairKen?.setVisible(true);
     this.pairKen?.setPosition(tileCenter(this.room, 15, 38));
-    this.spawnGateGuard();
     this.revealAround(15, 40, 4);
     this.updateVision(200);
     this.objective.value = KITCHEN_OBJECTIVES.hideHay;
@@ -2067,18 +2052,6 @@ export class Ch01KitchenScene extends UIScene {
     this.pairStep += 1;
     this.pairWaiting = false;
     this.advancePair();
-  }
-
-  private updateTriggers(): void {
-    if (this.phase !== 'explore' || this.gateTriggered) return;
-    const trigger = this.room.triggers?.find((item) => item.id === 'gate');
-    if (!trigger) return;
-    const tile = this.player ? worldToTile(this.room, this.player.position) : null;
-    if (!tile) return;
-    const [c0, r0, c1, r1] = trigger.rect;
-    if (tile.col >= c0 && tile.col <= c1 && tile.row >= r0 && tile.row <= r1) {
-      this.beginGate();
-    }
   }
 
   private updateMovement(deltaMs: number): void {
@@ -2462,12 +2435,7 @@ export class Ch01KitchenScene extends UIScene {
         dtMs: dt,
       });
       enemy.sync();
-      // 传膳门门卫是这一段的"唯一威胁"，站位 (17,8) 离门触发点 3 格左右，
-      // 落在通用的 2.5 格近身感知外——他要是不可见，玩家根本不知道自己被什么盯上了。
-      // 门卫是跟着两人一起进来的：躲藏窗口里门外还没人，他当然不该站在走廊里。
-      const guardVisible =
-        enemy === this.guard && this.gateOpen && this.pairEntered && this.npcSeen(enemy.position, 4);
-      enemy.setBodyVisible(guardVisible || this.npcSeen(enemy.position));
+      enemy.setBodyVisible(this.npcSeen(enemy.position));
       enemy.updateVisibility(dt);
       enemy.updateAnimation(dt);
 
@@ -3430,7 +3398,6 @@ export class Ch01KitchenScene extends UIScene {
     const finish = (): void => {
       player.setStrikeOverride(false);
       this.enemies = this.enemies.filter((enemy) => enemy !== target);
-      if (this.guard === target) this.guard = null;
       this.strikePlaying = false;
       // 偷袭演出已经有冲刺/白光/崩解，转场只接扭曲，不要再叠红闪。
       this.beginEncounter({
@@ -4228,6 +4195,10 @@ export class Ch01KitchenScene extends UIScene {
     this.tutorialVisible.value = false;
     this.promptText?.setVisible(false);
     this.backstabText?.setVisible(false);
+    // 幕标记（「◆ 躲到屏风后」/草堆点）跟着对话一起收：`syncHideMarker()` 自己的条件里就有
+    // `!this.dialogue`，但以前没人在这里叫它，门开之后再按 E 看 `gate-repeat` 时金标会留在
+    // 对话框背后（2026-12-06 邮件 243 实机截图里能看到）。
+    this.syncHideMarker();
     this.releaseUiFocus();
     this.handleDialogueEvents(this.dialogue.start());
   }
@@ -4866,7 +4837,6 @@ export class Ch01KitchenScene extends UIScene {
     this.disguiseBody = null;
     this.disguiseBodyCast = null;
     this.disguiseBodyLast = null;
-    this.guard = null;
     this.view?.destroy();
     this.view = null;
     this.player?.destroy();

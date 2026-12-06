@@ -218,9 +218,8 @@ export const KITCHEN_NODES: Readonly<Record<KitchenNodeId, KitchenNode>> = {
     id: 'pair-enter',
     lines: [
       { text: '门从外面被拉开，一线光扫过走廊。你缩在屏风后，隔着绢面往外看。' },
-      { text: '一个圆头圆脑的矿工门卫先走进来，猩红的眼睛扫过走廊。' },
       {
-        text: '老麦和老肯跟着进来，就从屏风另一侧的窄道走过去，谁也没往这边看。',
+        text: '老麦和老肯一前一后进来，就从屏风另一侧的窄道走过去，谁也没往这边看。',
       },
       { speaker: '老麦', text: '老肯，咱们这回可真发达了。' },
       { speaker: '老麦', text: '太上皇在位那会儿，咱俩在御膳房什么地位？人见狗嫌！' },

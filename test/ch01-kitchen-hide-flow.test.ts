@@ -47,25 +47,57 @@ describe('第二幕 · 躲藏指引必须点名屏风', () => {
   });
 });
 
-describe('第一幕 · 传膳门必须真的走到门前', () => {
-  const trigger = CH01_KITCHEN_ROOM.triggers?.find((item) => item.id === 'gate');
+describe('第一幕 · 传膳门只由玩家按 E 触发（2026-12-06 邮件 243）', () => {
+  /**
+   * 用户原话：「无论从哪个方向靠近门都会自动闪过去。不要这样，应该玩家主动操控和门交互才触发。」
+   * 旧实现是 `updateTriggers()` 每帧查玩家所在格是否落在 `triggers.gate.rect` 里，命中就 `beginGate()`。
+   * 这条路径必须彻底不在：光把 rect 收窄等于「换一种自动触发」，用户还是会撞上。
+   */
+  it('场景里没有「按格子自动开演」的路径了', () => {
+    // 注释里会提到「旧 updateTriggers 已删」，所以只禁真的实现与调用。
+    expect(scene).not.toContain('private updateTriggers');
+    expect(scene).not.toContain('this.updateTriggers()');
+    expect(scene).not.toContain('this.room.triggers');
+    // 开演只能从交互入口进来：`beginGate()` 的调用点只剩「预览 phase=gate」与 `handleInteractable`。
+    const directCalls = [...scene.matchAll(/this\.beginGate\(\)/g)].length;
+    expect(directCalls, 'beginGate() 多了别的调用点（是不是又接回自动触发了）').toBe(2);
+  });
 
-  it('触发区只认门前那一行，不是 4×4 的大方块', () => {
-    expect(trigger).toBeTruthy();
-    const rect = trigger!.rect;
-    expect(rect[1]).toBe(4);
-    expect(rect[3]).toBe(4);
-    // 门前格必须可站：玩家会被落到 (15,4)。
+  it('门前是交互点：走到门边出「查看传膳门」，按 E 才推门', () => {
+    const gate = CH01_KITCHEN_ROOM.interactables.find((item) => item.id === 'gate');
+    expect(gate, '传膳门没有交互点').toBeTruthy();
+    expect(gate?.at).toEqual([15, 5]);
+    // 半径≈2 格：从南/东/西贴到门前那一行都够得着，但不会「走过就演」。
+    expect(gate?.radius).toBe(195);
+    // 门前格必须可站：按下 E 之后玩家会被落到 (15,4)。
     expect(reachableTiles(CH01_KITCHEN_ROOM).has('15,4')).toBe(true);
     expect(tileCenter(CH01_KITCHEN_ROOM, 15, 4).y).toBe(4.5 * 96);
   });
 
-  it('开门前先落到门前格、把门从暗幕里照出来', () => {
+  it('未开门走 beginGate、已开门走 gate-repeat（同一个交互入口）', () => {
+    const handler = scene.slice(
+      scene.indexOf('private handleInteractable('),
+      scene.indexOf("if (id === 'backdoor')"),
+    );
+    expect(handler).toContain("if (id === 'gate')");
+    expect(handler).toContain("this.startDialogue(KITCHEN_NODES['gate-repeat'].lines)");
+    expect(handler).toContain('this.beginGate()');
+  });
+
+  it('开门前先落到门前格、把门从暗幕里照出来（按 E 的位置可能离门一格）', () => {
     const beginGate = scene.slice(scene.indexOf('private beginGate()'), scene.indexOf('private openGate()'));
     expect(beginGate).toContain('this.walkToDoor()');
     expect(beginGate).toContain('this.revealAround(15, 3');
     const walkToDoor = scene.slice(scene.indexOf('private walkToDoor()'), scene.indexOf('private openGate()'));
     expect(walkToDoor).toContain('tileCenter(this.room, 15, 4)');
+  });
+
+  it('触发框数据保留在地图里（只给 debug 画框），注释写明不再自动触发', () => {
+    const trigger = CH01_KITCHEN_ROOM.triggers?.find((item) => item.id === 'gate');
+    expect(trigger?.rect).toEqual([14, 4, 17, 4]);
+    const roomSource = readFileSync('src/map/rooms/ch01-kitchen.ts', 'utf8');
+    const block = roomSource.slice(roomSource.indexOf('传膳门前的参考框'), roomSource.indexOf("triggers: [{ id: 'gate'"));
+    expect(block).toContain('不会自动触发');
   });
 });
 
@@ -86,11 +118,13 @@ describe('第二幕 · 先躲进屏风，两人再进门', () => {
     expect(enterHide).toContain('this.openDoorForPair(() => this.beginPairDialogue())');
     const doorBeat = scene.slice(
       scene.indexOf('private openDoorForPair('),
-      scene.indexOf('private spawnGateGuard('),
+      scene.indexOf('private beginPairDialogue('),
     );
-    expect(doorBeat).toContain('this.spawnGateGuard()');
     expect(doorBeat).toContain('this.pairMai?.walk([tileCenter(this.room, 15, 7)]');
-    expect(doorBeat).toContain('this.pairEntered = true');
+    // 2026-12-06 邮件 244：传膳门门卫不再生成（用户原话「禁军突然在这个点出现了，不需要，删除」），
+    // 门开这一段只有门 + 两个厨子；别再把人形门卫放回走廊里。
+    expect(scene).not.toContain('spawnGateGuard');
+    expect(scene).not.toContain('this.guard');
   });
 
   it('窗口到点也先开门：玩家没躲就是当着门卫的面站在走廊里', () => {
