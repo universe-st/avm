@@ -148,6 +148,8 @@ export function resolveSkill(id: string): SkillDef {
 }
 
 export const PLAYER_SKILL_BASIC = 'player.basic';
+/** 周全的解离突刺 = 「解」。拥有它才算拿到「解」，战斗形态才切匕首（`core/player-form.ts`）。 */
+export const PLAYER_SKILL_JIELITUSI = 'player.jielitusi';
 /**
  * 矿工的全站位招式（核心脉冲）。
  *

@@ -997,6 +997,33 @@ v2 起改成每人一张、纯绿幕底（方便抠像），替换原来的 2×2
 - **兜底**：`battle-ch01-scene` 在 strip 缺失/加载失败时退回程序化 `nudge + slashArc`，不阻断回合；`test/battle-assets.test.ts` 守住 sheet 宽度 <4096、帧数/帧宽/`originX`。
 - 复核：上架前按火山方舟/游戏素材大师条款复核。
 
+### 15.7 周全·拿到「解」之后的匕首战斗素材（2026-12-07 邮件 247）
+
+- 需求原话：「在御膳房获得“解”之后，周全的待机姿态就应该改成手握匕首的。（确保在皇宫第一场战斗里没有带匕首的动画）」「“普通攻击”和“解离突刺”的攻击动画应该做区分，后者应该更帅一些」「防御姿态也应该手持匕首」。
+- 文件（全部打包在 `battle.kitchen`，**不**进 `battle.common` / `battle.ch01`）：
+  - `public/assets/img/character/battle/zhou_dagger_idle_right.png`（160×400，人物高 371 / 底边 394 / 中心 79.5 / 宽 155）
+  - `public/assets/img/character/battle/zhou_dagger_guard_right.png`（**320×400**，人物高 371 / 底边 394 / 中心 159.5 / 宽 171）
+  - `public/assets/img/character/battle/zhou_attack_basic_right.webp`（**8 帧 × 320×400 = 2560×400**，frameMs 42，hitFrame 4，originX 0.2453）
+  - `public/assets/img/character/battle/zhou_attack_jielitusi_right.webp`（**12 帧 × 320×400 = 3840×400**，frameMs 46，hitFrame 6，originX 0.2953）
+- 来源：游戏素材大师（**全部带参考图**，用户明确要求）
+  - 匕首待机：image job **`imxdhaz4j818120`**（doubao-seedream-5-5-261028，`keyBackdrop` 走原生 Alpha、`keying.enabled=false`，1024×1280 ×2），参考 `battle/zhou_idle_right.png`；取 img-00。
+  - 匕首格挡：第一版 **`imxdhaz4s1b23a2`** 与第二版 **`imxdhef73a103bb`** 的横刃架式轮廓都太宽（371 高时 288–295px，160 画布只能压到 197 高），弃用；最终用 **`imxdhef73a103bb` 的 img-00**（竖刃收在胸前的紧凑架式），参考 `battle/zhou_guard_right.png`。
+  - 普通攻击：sequence job **`smxdhmc4x1fd8dc`**（MiniMax-H3，首帧 = 匕首待机绿幕版），12 帧里取 **f00–f07** 这 8 帧（起手→蓄力→刺出→定住→收手）。
+  - 解离突刺：sequence job **`smxdhmc57fed2ca`**（同一首帧），12 帧全用（起手→下蹲蓄力→刃身起青白光→大幅冲步撩刺→定住）。
+- 后期：`tools/make-battle-player-art.py`（本轮新增两个开关）
+  - `--green-frame`：把**已经抠好**的静帧合成到 1080×1440 纯绿画布当序列帧首帧（视频只吃绿幕；静帧走原生 Alpha 后需要这一次反向合成）。
+  - `--allow-overflow` 现在**靠右对齐**：右向条带里伸出画布的是手与匕首，左边超出的只是挥砍残光。之前靠左会让 f05–f11 的整把刀被右缘切掉。
+  - `union_placement` 的 `frame_w` 必须显式传：默认参数在定义时求值，永远是 160，会把 320 条带的落点算错（本轮实测踩过）。
+- 基准与已知取舍：
+  - 匕首待机/格挡与空手那套**同一套人物基准**（高 371 / 底边 394 / 身体中心在画布中心），换形态不会忽大忽小；
+    格挡是竖刃宽架式，160 宽会把身高压到 197，所以单独用 320 画布保 371（`origin 0.5` 仍落在身体中心）。
+  - 解离突刺这条按**身高归一**（不按宽度压），因此并集里的挥砍残光弧会在画布左缘被裁——裁的是光效，不是身体/匕首。
+    逐帧身体高 333–370（冲刺帧是压低弓步，读作蹲姿不是缩小）。
+  - 匕首待机右缘只剩 3px 透明留白（刀尖前伸），160 画布下已到边；再宽就要像格挡那样换 320 画布。
+- **为什么两场共用一套代码却不会串**：金殿第一场玩家技能表为空 → `playerBattleForm()` 返回 `bare`，用的是 `battle.common` 里原来那三张；
+  匕首四张只登记在 `battle.kitchen`，金殿模块的闭包里根本没有（`test/battle-assets.test.ts` 断言）。
+- 复核：上架前按火山方舟/游戏素材大师条款复核，商店页注明「AI 生成美术」。
+
 ## 16. 御膳房探索改造（2026-11-29）
 
 ### 16.1 BGM《梁上君子》
@@ -1131,3 +1158,24 @@ v2 起改成每人一张、纯绿幕底（方便抠像），替换原来的 2×2
 - 原始件：`assets-src/audio/ch01_victory_source.mp3`；任务目录 `~/.dsh/game-material-master/music-jobs/amxal1mjzb70188/`。
 - 用途：所有战斗胜利（御膳房遭遇战、多怪沙盒）进入结算时停战斗曲、播本曲；回御膳房后由场景绑定换回《梁上君子》。
 - 复核：上架前按谱乐 AI / Suno 条款复核，商店页注明「AI 生成音乐」。
+
+## 22. 老麦行走 sheet 的边缘去污与统一缩放（2026-12-07，邮件 uid=246）
+
+用户原话：「老麦的图上次脸上的白色被抠了，修复了之后，又变成边上没抠干净。实在不行换个底色重新生成。
+并且老麦又出现了向东北方向走的时候变瘦的问题。」
+
+- 对象：`public/assets/img/character/ch01/kitchen/old_mai/old_mai_walk_<dir>.webp`（8 方向 × 20 帧 × 192×400）。
+- **没有重新生成**：`assets-src` 里没有老麦行走的原始视频/帧，素材是历史产物，所以这次是纯加工
+  （抠像去污 + 整张统一缩放），把邮件 245 写坏的 alpha 从 git 里 245 之前那一版（`2a89c0a`）取回来重做。
+- 根因两条：① 245 的补脸泛洪「只穿 `alpha==0`」，被背景里 `alpha≈1..10` 的抠像噪声挡住，
+  整片半透明背景被误判成「脸」补成白块（白边/白块 = 边没抠干净）；② 行走 sheet 之前是**逐帧等高**归一化，
+  姿势差被当尺寸差补偿，播起来忽胖忽瘦 / 朝东北走看着变瘦。
+- 做法（`tools/repair-kitchen-walk-assets.py`）：清 `alpha≤10` 噪声 → 补脸谱（只在头部带、先腐蚀细缝、
+  灰白补成 `(250,248,250)`、五官保留）→ **edge despill**（半透明边缘 RGB 取最近实心像素颜色）→
+  **整张 sheet 一个比例**按并集 bbox 缩放、脚底 394 → WebP `quality=92`。
+  `src/assets/keys.ts` 的 `oldMai.walkHeightByDir` 同步成实测值（left 347 / upRight 354，其余 371）。
+- 自检：`python3 tools/repair-kitchen-walk-assets.py --check`；护栏 `test/kitchen-walk-assets.test.ts`。
+  修前 8 方向白边 12.4–64.3%、绿边最高 23.6%、头部空洞最高 1234 px；修后白边 1.0–3.1%、绿边 0%、
+  空洞 0–103 px、帧间体宽波动 2.1–3.5%。
+- 规则与阈值表：[`ASSET-PIPELINE.md`](ASSET-PIPELINE.md)「行走 sheet」。
+- 遗留：御厨（`cook_walk_*`）的行走帧也有同类白边（10.6–17.3%，未在本次处理），`--check --all` 会报 warn。

@@ -165,6 +165,15 @@ export function visibleTiles(
  * 用 DDA 逐格步进（不是小步采样）：每一步都正好跨过一条格线，
  * 所以不会像 4px 采样那样在墙角漏一点、也不会在斜向多穿一格。
  * 射程内的格子全空时，返回射程圆弧上的端点。
+ *
+ * **命中挡视线格时返回的是这面墙的「出口格线」（墙格外沿），不是迎光面。**
+ * 2026-12-08 邮件 uid=249（用户：「目光投向墙的时候……墙至少得显示出来」）：
+ * 以前停在墙的**内缘**，`castVisionPolygon()` 的多边形就在墙内缘闭口，
+ * 而 `paintVision()` 只把多边形覆盖的像素从暗幕里擦掉 —— 墙格本体的像素
+ * 大部分在多边形外，于是墙面一直埋在暗幕里，走近才看得见。
+ * 现在多推一格到墙的**外沿**，多边形正好盖住整块墙格（墙砖可见），
+ * 墙后再怎么画都在多边形外（仍然全黑）。厚度 >1 的墙只推这一层：
+ * 出口格线同时也是下一格（第二层墙）的入口，不会打到更远。
  */
 export function castRay(
   room: RoomDef,
@@ -213,9 +222,16 @@ export function castRay(
       row += stepRow;
       tRow += tRowStep;
     }
-    if (blocked(col, row)) {
-      return { x: origin.x + dx * t * tile, y: origin.y + dy * t * tile };
+    if (!blocked(col, row)) continue;
+    // 进墙了：tCol / tRow 在上一段步进后已经是「当前格到自己两条格线的距离」，
+    // 取小者就是这面墙的出口格线（墙格外沿）。只推这一层，第二层墙在出口之外。
+    const exitT = Math.min(tCol, tRow);
+    const exitDistance = exitT * tile;
+    if (!Number.isFinite(exitDistance) || exitDistance > maxRange) {
+      // 出口已经出了射程：停在射程端点（墙只露出半格，也不会越界）。
+      return { x: origin.x + dx * maxRange, y: origin.y + dy * maxRange };
     }
+    return { x: origin.x + dx * exitDistance, y: origin.y + dy * exitDistance };
   }
   return { x: origin.x + dx * maxRange, y: origin.y + dy * maxRange };
 }
@@ -237,8 +253,9 @@ export interface VisionPolygon {
 /**
  * 扇形视野的多边形：在 `fovDeg` 范围内均匀打 `rays` 条射线连起来。
  *
- * 墙后会真的出现「影子」（射线停在被撞的那一格边界上），
- * 这正是格子版做不出来的东西。
+ * 墙后会真的出现「影子」（射线停在**被撞那一格的外沿**上，整块墙格落在多边形里），
+ * 这正是格子版做不出来的东西。墙格必须留在多边形内 —— 场景只把多边形覆盖的像素
+ * 从暗幕里擦掉，多边形少盖一格，那格墙就永远埋在黑暗里（邮件 uid=249）。
  */
 export function castVisionPolygon(
   room: RoomDef,
@@ -258,12 +275,68 @@ export function castVisionPolygon(
   // 全向（360°）时不重复首尾射线，否则起点/终点重合会画出一道多余的接缝。
   const count = full ? rays : rays + 1;
   const half = (fov * Math.PI) / 360;
+  const cast = (angle: number): { point: MapPoint; distance: number } => {
+    const point = castRay(room, origin, angle, range);
+    return { point, distance: Math.hypot(point.x - origin.x, point.y - origin.y) };
+  };
+  const samples: { angle: number; point: MapPoint; distance: number }[] = [];
   for (let i = 0; i < count; i += 1) {
     const t = i / (count - 1 || 1);
     const angle = full ? (i / count) * Math.PI * 2 : headingRad - half + t * 2 * half;
-    points.push(castRay(room, origin, angle, range));
+    samples.push({ angle, ...cast(angle) });
+  }
+  for (let i = 0; i < samples.length; i += 1) {
+    const current = samples[i]!;
+    points.push(current.point);
+    const next = samples[i + 1];
+    if (!next) break;
+    // 一条射线打在墙上、旁边那条从墙角缺口穿过去时，两点之间直接拉弦会把
+    // 墙后的三角地带也照亮（「墙后透光」）。二分出视线被墙角切断的那个方向，
+    // 在那儿补一个顶点，多边形就贴着墙角走。
+    const corner = refineShadowEdge(room, origin, range, current, next);
+    if (corner) points.push(corner);
   }
   return { points, ambient: ambientRadius > 0 ? { radius: ambientRadius } : null };
+}
+
+/**
+ * 相邻两条射线距离大跳变（近的撞墙、远的一直穿过去）时，二分出「视线被墙角切断」的
+ * 那个方向，返回墙角上的落点。
+ *
+ * 只补在**近**的那一侧：这样多边形的弦从墙角出发，不会越过阴影线。
+ * 找不到干净墙角（二分后距离对不上）就不补，宁可留着旧弦也不乱加顶点。
+ */
+function refineShadowEdge(
+  room: RoomDef,
+  origin: MapPoint,
+  range: number,
+  a: { readonly angle: number; readonly distance: number },
+  b: { readonly angle: number; readonly distance: number },
+  steps = 8,
+): MapPoint | null {
+  const tile = room.tileSize;
+  const near = Math.min(a.distance, b.distance);
+  const far = Math.max(a.distance, b.distance);
+  if (!Number.isFinite(near) || !Number.isFinite(far)) return null;
+  if (far - near <= tile * 0.5) return null;
+  const threshold = (near + far) / 2;
+  const distanceAt = (angle: number): number => {
+    const point = castRay(room, origin, angle, range);
+    return Math.hypot(point.x - origin.x, point.y - origin.y);
+  };
+  // 二分区间的一端永远在「近」的那一侧，收敛后停在紧贴墙角的最后一个「近」方向。
+  let nearAngle = a.distance <= b.distance ? a.angle : b.angle;
+  let farAngle = a.distance <= b.distance ? b.angle : a.angle;
+  for (let i = 0; i < steps; i += 1) {
+    const mid = (nearAngle + farAngle) / 2;
+    if (distanceAt(mid) < threshold) nearAngle = mid;
+    else farAngle = mid;
+  }
+  const point = castRay(room, origin, nearAngle, range);
+  const distance = Math.hypot(point.x - origin.x, point.y - origin.y);
+  // 二分收敛后必须还落在墙上（贴墙那一侧），否则不补这个顶点。
+  if (distance > near + tile * 0.75) return null;
+  return point;
 }
 
 /* ------------------------------------------------------------------ *
@@ -304,10 +377,16 @@ export function pointInPolygon(points: readonly MapPoint[], x: number, y: number
 }
 
 /**
- * 扇形多边形覆盖到的格子（按格心判定，外加沿线经过的格子）。
+ * 扇形多边形覆盖到的格子（按格心判定，外加贴着边界的那一圈）。
  *
  * 无限射程时 `visibleTiles` 要做「全房间 × 每格一条 LOS 采样」，代价爆炸；
  * 视图多边形已经把遮挡算过了，直接拿它反推格子集合，一遍过。
+ *
+ * 2026-12-08 邮件 uid=249：「多边形盖住整块墙格」之后，墙**后**第一格的格心
+ * 离多边形边界正好半格，旧的 `half = 48`（= 半格）用 `<=` 会把它也算成「看见」，
+ * 于是「格子判定」与渲染反过来了（渲染只擦到墙外沿，格子却说墙后也亮）。
+ * 现在：①贴着边界的那一圈只补 **半格以内、且真的能直视到** 的格子；
+ * ②加一条 `hasLineOfSight` 兜底，隔着一堵墙的格子永远进不来。
  */
 export function tilesInPolygon(
   room: RoomDef,
@@ -332,10 +411,15 @@ export function tilesInPolygon(
   for (let row = minRow; row <= maxRow; row += 1) {
     for (let col = minCol; col <= maxCol; col += 1) {
       const center = tileCenter(room, col, row);
-      // 扇形外面那圈墙本身也要算"看见"，否则墙面会一直黑着。
-      if (pointInPolygon(pie, center.x, center.y) || touchesPolygon(pie, center)) {
+      if (pointInPolygon(pie, center.x, center.y)) {
         tiles.add(tileKey(col, row));
+        continue;
       }
+      // 扇形外面那圈墙本身也要算"看见"（否则墙面会一直黑着），
+      // 但必须是「贴边且看得见」的第一层，不能借这圈缝隙看到墙后。
+      if (!touchesPolygon(pie, center, tile * 0.45)) continue;
+      if (!hasLineOfSight(room, origin, center)) continue;
+      tiles.add(tileKey(col, row));
     }
   }
   const own = worldToTile(room, origin);
@@ -343,9 +427,8 @@ export function tilesInPolygon(
   return tiles;
 }
 
-/** 格心到多边形的最近边距离 < 半格 = 这格贴着视野边界，算看见。 */
-function touchesPolygon(points: readonly MapPoint[], center: MapPoint): boolean {
-  const half = 48;
+/** 格心到多边形的最近边距离 ≤ `half` = 这格贴着视野边界，算看见。 */
+function touchesPolygon(points: readonly MapPoint[], center: MapPoint, half: number): boolean {
   for (let i = 0, j = points.length - 1; i < points.length; j = i, i += 1) {
     const a = points[i]!;
     const b = points[j]!;

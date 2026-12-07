@@ -377,7 +377,8 @@ hitPointsFor(origin, aim, hit): SlotId[]
 | --- | --- | --- |
 | 待机 | 呼吸 scaleY 1.0↔1.015（不位移） | — |
 | 玩家移动 | 弧线冲刺 + 2 个残影 + 落地环 + 尘（只走相邻一格） | `battle_blink`（低音量） |
-| 玩家攻击 | **冲到目标身旁**（115ms）→ 12 帧 × 55ms + 命中冻结 60ms + 斩击弧 + 金字伤害 → 快速回位（125ms） | `battle_slash` → `battle_hit` / `battle_backstab` |
+| 玩家攻击 | **冲到目标身旁**（115ms）→ 按**所选技能**播帧条 + 命中冻结 + 斩击弧 + 金字伤害 → 快速回位（125ms） | `battle_slash` → `battle_hit` / `battle_backstab` |
+| 普通攻击 vs 解离突刺 | 普通攻击 = 匕首短刺 8 帧 × 42ms（≈336ms，幅度小）；解离突刺 = 匕首冲刺 12 帧 × 46ms（≈552ms）+ 更长的冲刺（95ms）/ 3 层残影 / 速度线 / 命中白闪 / 更重的屏震（**只在演出层**） | 同上 |
 | 落点选择 | 攻击后画当前点 + 目标相邻空闲点；**解离突刺冲出去后先停在目标身旁**；选点后从冲刺位 340ms 弧线落地；留在原地 = 从冲刺位退回原点位 | `battle_blink` |
 | 防御 | 格挡姿态 + 护盾弧 + 冷白粒子 | `battle_guard` |
 | 怪物出招 | 快速转身（8 向贴图，160ms）→ **近身技能先冲到玩家身旁（115ms）** → 技能 strip；flip 由 `aim` 左右决定；打完全站位（AOE）不冲 | 对应技能音 |
@@ -387,6 +388,12 @@ hitPointsFor(origin, aim, hit): SlotId[]
 | 清除协议 | 压暗 + 红协议环 + 大字 + 震屏 | `battle_protocol` |
 | 胜利/战败 | 怪物碎裂 / 玩家倒地 → 结算面板（卡片上浮淡入、内容分块错峰、经验数字/进度条滚动、升级金色高光） | 胜利曲《小赢一把》（**不再叠 `battle_victory` SFX**）/ 命中音 |
 
+- **战斗形态（2026-12-07 邮件 247）**：周全的待机/格挡/出招按**有没有「解」**换素材，判定在 `src/battle/core/player-form.ts`（纯逻辑 + 单测），
+  场景只消费——**不许在场景里查场景名/关卡 id**。金殿第一场（`battle.ch01.first`）玩家技能表为空 → `bare`（空手那三张，`battle.common`）；
+  御膳房（`battle.ch01.kitchen`，队伍里有 `player.jielitusi`）→ `dagger`（匕首四张，只在 `battle.kitchen` 闭包里）。
+  出招轨道由 `playerStrikeTrack(form, skillId)` 给出：`bare-thrust`（老那条 12 帧拳/突刺）/ `dagger-jab`（普通攻击短刺）/
+  `dagger-dissolve`（解离突刺冲刺）；**普通攻击与解离突刺不共用同一条动画**，未知技能一律走 `dagger-jab`（绝不蹭解离突刺）。
+  素材缺失（没生成完 / 发布包漏带）时自动退回空手，不把玩家渲染成占位剪影。护栏 `test/battle-player-form.test.ts` + `test/battle-assets.test.ts`。
 - **近身攻击冲刺（2026-11-25）**：玩家攻击 / 怪物近身技能（非 `aoe`）/ 教程出拳，都先沿「攻击者→目标」连线冲到目标身前再出招，攻击帧播完快速退回原点位；落位点由纯函数 `meleeStrikePoint(from, target, spacing)`（`src/battle/layout.ts`）算——停在目标脚底前 `spacing×40%`（夹 42..68px），只做表现、不改判定。
   - **周全的解离突刺是例外**：非背袭命中触发落点选择时，攻击后**停在目标身旁不回位**（`playerStrikeHold`），等玩家选点后从冲刺位借势落地；选「留在原地」才退回原点位。期间 `syncActorPositions()` 必须跳过玩家，否则会被拉回原点（2026-11-25 实测过一次）。
   - 背袭 / 闪避 / 没有可选落点：照常攻击完回位；全站位（核心脉冲/灶台震地）原地砸地不冲。

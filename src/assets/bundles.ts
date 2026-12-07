@@ -2248,11 +2248,45 @@ export const BUNDLES: Record<BundleId, BundleDef> = {
   },
   'battle.kitchen': {
     id: 'battle.kitchen',
-    budgetKB: 1536,
+    budgetKB: 3072,
     // 御膳房战斗：只需一张舞台图；御厨八向复用 ch01.kitchen 里已经有的 cook 素材。
     // 从御膳房探索进战斗时这些资源已在 cache，模块门禁不会重复下载。
+    // 2026-12-07 邮件 247：拿到「解」之后的匕首素材（待机/格挡/两条攻击条）也放这里——
+    // 金殿第一场不能出现匕首，所以绝不能塞进 `battle.common`。
     dependsOn: ['battle.common', 'ch01.kitchen', 'ch01.bgm'],
     assets: [
+      {
+        key: 'img.char.battle.zhou_dagger_idle_right',
+        kind: 'image',
+        url: 'assets/img/character/battle/zhou_dagger_idle_right.png',
+        required: false,
+        label: '周全战斗起手式 · 手握匕首（朝右，160×400）',
+        tags: ['battle', 'character', 'dagger'],
+      },
+      {
+        key: 'img.char.battle.zhou_dagger_guard_right',
+        kind: 'image',
+        url: 'assets/img/character/battle/zhou_dagger_guard_right.png',
+        required: false,
+        label: '周全格挡 · 双手持匕首（朝右，160×400）',
+        tags: ['battle', 'character', 'dagger'],
+      },
+      {
+        key: 'img.char.battle.zhou_attack_basic_right',
+        kind: 'image',
+        url: 'assets/img/character/battle/zhou_attack_basic_right.webp',
+        required: false,
+        label: '周全普通攻击 · 匕首短刺（朝右 8 帧横排）',
+        tags: ['battle', 'character', 'dagger', 'sequence'],
+      },
+      {
+        key: 'img.char.battle.zhou_attack_jielitusi_right',
+        kind: 'image',
+        url: 'assets/img/character/battle/zhou_attack_jielitusi_right.webp',
+        required: false,
+        label: '周全解离突刺 · 匕首冲刺（朝右 12 帧横排）',
+        tags: ['battle', 'character', 'dagger', 'sequence'],
+      },
       {
         key: 'img.battle.ch01.kitchen_hall',
         kind: 'image',

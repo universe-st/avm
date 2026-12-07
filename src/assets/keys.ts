@@ -605,7 +605,9 @@ export const KITCHEN_CAST = {
   oldMai: kitchenCast(
     'old_mai',
     [371, 371, 371, 371, 371, 371, 371, 371],
-    [371, 371, 339, 371, 371, 371, 371, 346],
+    // 2026-12-07 邮件 246：行走 sheet 重新走「整张一个缩放」(tools/repair-kitchen-walk-assets.py)，
+    // 每帧身高都压在静态图高度上；left / upRight 被单帧宽度 192 卡住，只能到 347 / 354。
+    [371, 371, 347, 371, 371, 371, 371, 354],
   ),
   oldKen: kitchenCast(
     'old_ken',
@@ -795,6 +797,76 @@ export const BATTLE_PLAYER_ART = {
    * 不是等整段播完——否则看起来像「人已经收势了才掉血」。
    */
   hitFrame: 7,
+} as const;
+
+/**
+ * 匕首形态（在御膳房拿到「解」之后）的战斗贴图。
+ *
+ * **归属 `battle.kitchen`**：金殿第一场不该为了几张用不到的图多背 3 MB 左右的美术。
+ * 与空手那条同一基准复用同一套画布：160×400 静帧（人物高 371 / 底边 394 / 水平中心 80），
+ * 攻击条 320×400 单帧（横排整宽 < 4096）。
+ */
+export const BATTLE_PLAYER_DAGGER_KEYS = {
+  idleRight: 'img.char.battle.zhou_dagger_idle_right',
+  guardRight: 'img.char.battle.zhou_dagger_guard_right',
+  /** 普通攻击：短促的匕首刺击（帧数少、幅度小）。 */
+  basicRight: 'img.char.battle.zhou_attack_basic_right',
+  /** 解离突刺：更长的冲刺条（残影/刀光在场景演出层叠加）。 */
+  jielitusiRight: 'img.char.battle.zhou_attack_jielitusi_right',
+} as const;
+
+/** 战斗形态 → 待机/格挡贴图。规则由 `battle/core/player-form.ts` 给出，这里只管素材。 */
+export const BATTLE_PLAYER_FORMS = {
+  bare: {
+    idleKey: BATTLE_ASSET_KEYS.player.idleRight,
+    guardKey: BATTLE_ASSET_KEYS.player.guardRight,
+  },
+  dagger: {
+    idleKey: BATTLE_PLAYER_DAGGER_KEYS.idleRight,
+    guardKey: BATTLE_PLAYER_DAGGER_KEYS.guardRight,
+  },
+} as const;
+
+/** 出招轨道 → 帧动画条。轨道名来自 `PlayerStrikeTrack`（纯逻辑，可单测）。 */
+export const BATTLE_PLAYER_STRIKES = {
+  /** 空手：原先那条 12 帧拳/突刺条（金殿教程那一拳也用它）。 */
+  'bare-thrust': {
+    key: BATTLE_ASSET_KEYS.player.attackRight,
+    frameCount: 12,
+    frameWidth: 320,
+    frameHeight: 400,
+    frameMs: 55,
+    hitFrame: 7,
+    hitFreezeMs: 60,
+    // 这条的老成品脚底中心本来就在帧中心（manifest drawX=28 → centerX 159）。
+    originX: 0.5,
+  },
+  /** 普通攻击：8 帧短刺，frameMs 42（≈336ms，比解离突刺短促），命中在第 4 帧。 */
+  'dagger-jab': {
+    key: BATTLE_PLAYER_DAGGER_KEYS.basicRight,
+    frameCount: 8,
+    frameWidth: 320,
+    frameHeight: 400,
+    frameMs: 42,
+    hitFrame: 4,
+    hitFreezeMs: 50,
+    // 并集 bbox 被前伸的匕首/手臂拉宽，脚底中心落在帧内 x≈78.5（320 宽）→ 0.2453。
+    // 不写它的话：人物整体比脚底点右移约 38px，残影/冲刺落点全对不上。
+    originX: 0.2453,
+  },
+  /** 解离突刺：12 帧冲刺，frameMs 46（≈552ms），命中在第 6 帧。12×320=3840 < 4096。 */
+  'dagger-dissolve': {
+    key: BATTLE_PLAYER_DAGGER_KEYS.jielitusiRight,
+    frameCount: 12,
+    frameWidth: 320,
+    frameHeight: 400,
+    frameMs: 46,
+    hitFrame: 6,
+    hitFreezeMs: 70,
+    // 条带右侧对齐后，起手式脚底中心在帧内 x≈94.5（320 宽）；冲刺时脚在帧内往右迈，
+    // 那一步是「动画自带的跨步」，原点仍按起手式钉住。
+    originX: 0.2953,
+  },
 } as const;
 
 /** 矿工战斗八向的显示元数据。 */

@@ -1,0 +1,283 @@
+{
+  "file": "public/assets/img/character/battle/zhou_attack_jielitusi_right.webp",
+  "frames": 12,
+  "sheet": [
+    3840,
+    400
+  ],
+  "frameSize": [
+    320,
+    400
+  ],
+  "frameMs": 46,
+  "displayScale": 0.458,
+  "baseline": {
+    "figureHeight": 371,
+    "bottom": 394,
+    "centerX": 160,
+    "maxFigureWidth": 318
+  },
+  "placement": {
+    "unionBox": [
+      90,
+      368,
+      802,
+      1016
+    ],
+    "unionW": 712,
+    "unionH": 648,
+    "scale": 0.57253,
+    "scaledW": 408,
+    "scaledH": 371,
+    "drawX": -88,
+    "drawY": 23,
+    "widthLimited": false
+  },
+  "measured": {
+    "figureHMin": 333,
+    "figureHMax": 370,
+    "bottomMin": 388,
+    "bottomMax": 394,
+    "widthMin": 155,
+    "widthMax": 320,
+    "centerXMin": 93.5,
+    "centerXMax": 160.0,
+    "centerXDrift": 66.5
+  },
+  "cells": [
+    {
+      "index": 0,
+      "source": "f00.png",
+      "bbox": [
+        16,
+        23,
+        171,
+        393
+      ],
+      "h": 370,
+      "bottom": 393,
+      "cx": 93.5,
+      "w": 155,
+      "touchRight": false,
+      "touchLeft": false,
+      "touchTop": false,
+      "touchBottom": false
+    },
+    {
+      "index": 1,
+      "source": "f01.png",
+      "bbox": [
+        0,
+        52,
+        190,
+        394
+      ],
+      "h": 342,
+      "bottom": 394,
+      "cx": 95.0,
+      "w": 190,
+      "touchRight": false,
+      "touchLeft": true,
+      "touchTop": false,
+      "touchBottom": false
+    },
+    {
+      "index": 2,
+      "source": "f02.png",
+      "bbox": [
+        0,
+        52,
+        190,
+        394
+      ],
+      "h": 342,
+      "bottom": 394,
+      "cx": 95.0,
+      "w": 190,
+      "touchRight": false,
+      "touchLeft": true,
+      "touchTop": false,
+      "touchBottom": false
+    },
+    {
+      "index": 3,
+      "source": "f03.png",
+      "bbox": [
+        0,
+        52,
+        189,
+        394
+      ],
+      "h": 342,
+      "bottom": 394,
+      "cx": 94.5,
+      "w": 189,
+      "touchRight": false,
+      "touchLeft": true,
+      "touchTop": false,
+      "touchBottom": false
+    },
+    {
+      "index": 4,
+      "source": "f04.png",
+      "bbox": [
+        0,
+        37,
+        220,
+        394
+      ],
+      "h": 357,
+      "bottom": 394,
+      "cx": 110.0,
+      "w": 220,
+      "touchRight": false,
+      "touchLeft": true,
+      "touchTop": false,
+      "touchBottom": false
+    },
+    {
+      "index": 5,
+      "source": "f05.png",
+      "bbox": [
+        0,
+        55,
+        320,
+        388
+      ],
+      "h": 333,
+      "bottom": 388,
+      "cx": 160.0,
+      "w": 320,
+      "touchRight": true,
+      "touchLeft": true,
+      "touchTop": false,
+      "touchBottom": false
+    },
+    {
+      "index": 6,
+      "source": "f06.png",
+      "bbox": [
+        0,
+        54,
+        313,
+        388
+      ],
+      "h": 334,
+      "bottom": 388,
+      "cx": 156.5,
+      "w": 313,
+      "touchRight": false,
+      "touchLeft": true,
+      "touchTop": false,
+      "touchBottom": false
+    },
+    {
+      "index": 7,
+      "source": "f07.png",
+      "bbox": [
+        0,
+        54,
+        314,
+        388
+      ],
+      "h": 334,
+      "bottom": 388,
+      "cx": 157.0,
+      "w": 314,
+      "touchRight": false,
+      "touchLeft": true,
+      "touchTop": false,
+      "touchBottom": false
+    },
+    {
+      "index": 8,
+      "source": "f08.png",
+      "bbox": [
+        0,
+        54,
+        314,
+        388
+      ],
+      "h": 334,
+      "bottom": 388,
+      "cx": 157.0,
+      "w": 314,
+      "touchRight": false,
+      "touchLeft": true,
+      "touchTop": false,
+      "touchBottom": false
+    },
+    {
+      "index": 9,
+      "source": "f09.png",
+      "bbox": [
+        0,
+        54,
+        314,
+        388
+      ],
+      "h": 334,
+      "bottom": 388,
+      "cx": 157.0,
+      "w": 314,
+      "touchRight": false,
+      "touchLeft": true,
+      "touchTop": false,
+      "touchBottom": false
+    },
+    {
+      "index": 10,
+      "source": "f10.png",
+      "bbox": [
+        0,
+        54,
+        314,
+        388
+      ],
+      "h": 334,
+      "bottom": 388,
+      "cx": 157.0,
+      "w": 314,
+      "touchRight": false,
+      "touchLeft": true,
+      "touchTop": false,
+      "touchBottom": false
+    },
+    {
+      "index": 11,
+      "source": "f11.png",
+      "bbox": [
+        0,
+        54,
+        314,
+        388
+      ],
+      "h": 334,
+      "bottom": 388,
+      "cx": 157.0,
+      "w": 314,
+      "touchRight": false,
+      "touchLeft": true,
+      "touchTop": false,
+      "touchBottom": false
+    }
+  ],
+  "generatedAt": "2026-12-08T00:37:36+08:00",
+  "sourceJob": "smxdhmc57fed2ca",
+  "sourceFrames": [
+    "/private/tmp/dissolve12/f00.png",
+    "/private/tmp/dissolve12/f01.png",
+    "/private/tmp/dissolve12/f02.png",
+    "/private/tmp/dissolve12/f03.png",
+    "/private/tmp/dissolve12/f04.png",
+    "/private/tmp/dissolve12/f05.png",
+    "/private/tmp/dissolve12/f06.png",
+    "/private/tmp/dissolve12/f07.png",
+    "/private/tmp/dissolve12/f08.png",
+    "/private/tmp/dissolve12/f09.png",
+    "/private/tmp/dissolve12/f10.png",
+    "/private/tmp/dissolve12/f11.png"
+  ],
+  "skill": "player.jielitusi",
+  "note": "匕首冲刺：解离突刺专用，12 帧；挥砍残光弧靠画布左缘裁切，手与匕首完整"
+}

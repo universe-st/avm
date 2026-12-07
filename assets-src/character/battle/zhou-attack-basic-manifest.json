@@ -1,0 +1,207 @@
+{
+  "file": "public/assets/img/character/battle/zhou_attack_basic_right.webp",
+  "frames": 8,
+  "sheet": [
+    2560,
+    400
+  ],
+  "frameSize": [
+    320,
+    400
+  ],
+  "frameMs": 42,
+  "displayScale": 0.458,
+  "baseline": {
+    "figureHeight": 371,
+    "bottom": 394,
+    "centerX": 160,
+    "maxFigureWidth": 318
+  },
+  "placement": {
+    "unionBox": [
+      272,
+      368,
+      770,
+      1014
+    ],
+    "unionW": 498,
+    "unionH": 646,
+    "scale": 0.5743,
+    "scaledW": 286,
+    "scaledH": 371,
+    "drawX": 0,
+    "drawY": 23,
+    "widthLimited": false
+  },
+  "measured": {
+    "figureHMin": 367,
+    "figureHMax": 371,
+    "bottomMin": 394,
+    "bottomMax": 394,
+    "widthMin": 150,
+    "widthMax": 278,
+    "centerXMin": 77.0,
+    "centerXMax": 147.0,
+    "centerXDrift": 70.0
+  },
+  "cells": [
+    {
+      "index": 0,
+      "source": "f00.png",
+      "bbox": [
+        0,
+        23,
+        156,
+        394
+      ],
+      "h": 371,
+      "bottom": 394,
+      "cx": 78.0,
+      "w": 156,
+      "touchRight": false,
+      "touchLeft": true,
+      "touchTop": false,
+      "touchBottom": false
+    },
+    {
+      "index": 1,
+      "source": "f01.png",
+      "bbox": [
+        2,
+        27,
+        152,
+        394
+      ],
+      "h": 367,
+      "bottom": 394,
+      "cx": 77.0,
+      "w": 150,
+      "touchRight": false,
+      "touchLeft": false,
+      "touchTop": false,
+      "touchBottom": false
+    },
+    {
+      "index": 2,
+      "source": "f02.png",
+      "bbox": [
+        8,
+        26,
+        228,
+        394
+      ],
+      "h": 368,
+      "bottom": 394,
+      "cx": 118.0,
+      "w": 220,
+      "touchRight": false,
+      "touchLeft": false,
+      "touchTop": false,
+      "touchBottom": false
+    },
+    {
+      "index": 3,
+      "source": "f03.png",
+      "bbox": [
+        8,
+        26,
+        286,
+        394
+      ],
+      "h": 368,
+      "bottom": 394,
+      "cx": 147.0,
+      "w": 278,
+      "touchRight": false,
+      "touchLeft": false,
+      "touchTop": false,
+      "touchBottom": false
+    },
+    {
+      "index": 4,
+      "source": "f04.png",
+      "bbox": [
+        8,
+        26,
+        286,
+        394
+      ],
+      "h": 368,
+      "bottom": 394,
+      "cx": 147.0,
+      "w": 278,
+      "touchRight": false,
+      "touchLeft": false,
+      "touchTop": false,
+      "touchBottom": false
+    },
+    {
+      "index": 5,
+      "source": "f05.png",
+      "bbox": [
+        8,
+        26,
+        286,
+        394
+      ],
+      "h": 368,
+      "bottom": 394,
+      "cx": 147.0,
+      "w": 278,
+      "touchRight": false,
+      "touchLeft": false,
+      "touchTop": false,
+      "touchBottom": false
+    },
+    {
+      "index": 6,
+      "source": "f06.png",
+      "bbox": [
+        8,
+        26,
+        286,
+        394
+      ],
+      "h": 368,
+      "bottom": 394,
+      "cx": 147.0,
+      "w": 278,
+      "touchRight": false,
+      "touchLeft": false,
+      "touchTop": false,
+      "touchBottom": false
+    },
+    {
+      "index": 7,
+      "source": "f07.png",
+      "bbox": [
+        8,
+        25,
+        251,
+        394
+      ],
+      "h": 369,
+      "bottom": 394,
+      "cx": 129.5,
+      "w": 243,
+      "touchRight": false,
+      "touchLeft": false,
+      "touchTop": false,
+      "touchBottom": false
+    }
+  ],
+  "generatedAt": "2026-12-08T00:34:00+08:00",
+  "sourceJob": "smxdhmc4x1fd8dc",
+  "sourceFrames": [
+    "/private/tmp/basic8/f00.png",
+    "/private/tmp/basic8/f01.png",
+    "/private/tmp/basic8/f02.png",
+    "/private/tmp/basic8/f03.png",
+    "/private/tmp/basic8/f04.png",
+    "/private/tmp/basic8/f05.png",
+    "/private/tmp/basic8/f06.png",
+    "/private/tmp/basic8/f07.png"
+  ],
+  "skill": "player.basic",
+  "note": "匕首短刺：普通攻击专用，8 帧"
+}

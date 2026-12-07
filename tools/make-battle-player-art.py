@@ -142,7 +142,16 @@ def clean(frame: Image.Image) -> Image.Image:
 # --------------------------------------------------------------- 静帧
 
 
-def build_still(source: Path, out: Path, height: int = FIGURE_H) -> dict[str, object]:
+def build_still(
+    source: Path,
+    out: Path,
+    height: int = FIGURE_H,
+    frame_size: tuple[int, int] = (FRAME_W, FRAME_H),
+) -> dict[str, object]:
+    global FRAME_W, FRAME_H, MAX_FIGURE_W, FIGURE_CX
+    FRAME_W, FRAME_H = frame_size
+    MAX_FIGURE_W = FRAME_W - 2
+    FIGURE_CX = FRAME_W // 2
     source = source.expanduser().resolve()
     out = out.expanduser().resolve()
     rgba = key(source)
@@ -228,7 +237,13 @@ def union_placement(
     ideal = FIGURE_CX - (first_cx - left) * scale
     draw_x = int(round(ideal))
     if allow_overflow:
-        draw_x = max(0, draw_x)
+        # 允许出画时**靠右对齐**：右向条带里伸出画布的通常是刀光/前手，
+        # 而左边超出的只是挥砍残光。若照旧 max(0, draw_x)（靠左），
+        # 手和匕首会被右缘切掉（2026-12-07 邮件 247 实测：f05–f11 整把刀切没）。
+        if width > frame_w:
+            draw_x = frame_w - width
+        else:
+            draw_x = max(0, min(figure_limit(frame_w, width), draw_x))
     else:
         draw_x = max(0, min(figure_limit(frame_w, width), draw_x))
     return {
@@ -249,6 +264,50 @@ def union_placement(
 
 def figure_limit(frame_w: int, width: int) -> int:
     return max(0, frame_w - width)
+
+
+def build_green_frame(
+    source: Path,
+    out: Path,
+    canvas: tuple[int, int] = (1080, 1440),
+    height_ratio: float = 0.6,
+) -> dict[str, object]:
+    """把**已经抠好**的战斗静帧合成到纯绿画布上，当序列帧任务的 firstFrame。
+
+    序列帧（视频）只吃绿幕：透明底 PNG 传进去会被当成黑底/白底。
+    以前的做法是让生图直接出绿幕、本地再抠一次；现在静帧走 Seedream 原生 Alpha，
+    所以这里做一次反向合成——只铺纯 #00FF00，人物像素原样搬（不缩放、不改色）。
+    """
+    source = source.expanduser().resolve()
+    out = out.expanduser().resolve()
+    canvas_w, canvas_h = canvas
+    rgba = Image.open(source).convert("RGBA")
+    box = rgba.getbbox()
+    if box is None:
+        raise SystemExit(f"{source.name}: 透明图里找不到人物")
+    figure = rgba.crop(box)
+    target_h = max(1, round(canvas_h * height_ratio))
+    scale = target_h / figure.height
+    target_w = max(1, round(figure.width * scale))
+    if target_w > canvas_w * 0.9:
+        # 人物太宽就按宽度收（序列帧模型需要四周留绿，别让人贴边）
+        target_w = int(canvas_w * 0.9)
+        target_h = max(1, round(figure.height * target_w / figure.width))
+        scale = target_h / figure.height
+    figure = figure.resize((target_w, target_h), Image.Resampling.LANCZOS)
+    board = Image.new("RGB", (canvas_w, canvas_h), (0, 255, 0))
+    board.paste(figure, ((canvas_w - target_w) // 2, canvas_h - target_h - round(canvas_h * 0.06)), figure)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    board.save(out, "PNG", optimize=True)
+    result = {
+        "file": str(out.relative_to(ROOT)),
+        "canvas": [canvas_w, canvas_h],
+        "figure": [target_w, target_h],
+        "heightRatio": round(target_h / canvas_h, 4),
+        "footGap": round(canvas_h * 0.06),
+    }
+    print(f"[green] {source.name} → {out.name} " + json.dumps(result, ensure_ascii=False))
+    return result
 
 
 def build_sheet(
@@ -285,7 +344,8 @@ def build_sheet(
     if empty:
         raise SystemExit(f"这些帧抠像后是空的：{empty}")
 
-    place = union_placement(measures, allow_overflow=allow_overflow)
+    # frame_w 必须显式传：函数默认参数在定义时求值，永远是 160（会把 320 的条带算错）。
+    place = union_placement(measures, frame_w=FRAME_W, allow_overflow=allow_overflow)
     cells: list[Image.Image] = []
     cell_stats: list[dict[str, object]] = []
     for rgba in rgba_frames:
@@ -293,8 +353,15 @@ def build_sheet(
             (place["left"], place["top"], place["right"], place["bottom"])
         )
         scaled = crop.resize((place["width"], place["height"]), Image.Resampling.LANCZOS)
+        draw_x = int(place["drawX"])
+        if draw_x < 0:
+            # 靠右对齐时允许左侧出画：先把出画的部分裁掉再贴。
+            # （`alpha_composite` 的负 dest 不是「出画」，而是从源图内部裁，
+            #   会把人物裁成一条竖切片——2026-12-07 实测踩过。）
+            scaled = scaled.crop((-draw_x, 0, scaled.width, scaled.height))
+            draw_x = 0
         cell = Image.new("RGBA", (FRAME_W, FRAME_H), (0, 0, 0, 0))
-        cell.alpha_composite(scaled, (place["drawX"], place["drawY"]))
+        cell.alpha_composite(scaled, (draw_x, int(place["drawY"])))
         cell = clean(cell)
         box = cell.getchannel("A").point(lambda v: 255 if v > kit.ALPHA_CUTOFF else 0).getbbox()
         if box is None:
@@ -431,6 +498,9 @@ def write_contact(cells: list[Image.Image], path: Path, result: dict[str, object
 def main() -> None:
     parser = argparse.ArgumentParser(description="战斗姿态静帧归一 / 突刺序列帧合成")
     parser.add_argument("--still", type=Path, help="绿幕静帧源图")
+    parser.add_argument("--green-frame", type=Path, help="透明静帧 → 纯绿 firstFrame 源图")
+    parser.add_argument("--canvas", default="1080x1440", help="--green-frame 的输出画布 WxH")
+    parser.add_argument("--height-ratio", type=float, default=0.6, help="--green-frame 里人物占画布高度的比例")
     parser.add_argument("--out", type=Path, help="静帧输出 PNG 或 sheet 输出 WebP")
     parser.add_argument("--frames-dir", type=Path, help="序列帧目录（f00.png…）")
     parser.add_argument("--pattern", default="f*.png", help="序列帧文件名模式")
@@ -449,7 +519,17 @@ def main() -> None:
     if args.still:
         if not args.out:
             raise SystemExit("--still 需要 --out")
-        build_still(args.still, args.out, args.height)
+        still_w, still_h = (int(v) for v in args.frame_size.lower().split("x"))
+        build_still(args.still, args.out, args.height, frame_size=(still_w, still_h))
+        return
+
+    if args.green_frame:
+        if not args.out:
+            raise SystemExit("--green-frame 需要 --out")
+        canvas_w, canvas_h = (int(v) for v in args.canvas.lower().split("x"))
+        build_green_frame(
+            args.green_frame, args.out, canvas=(canvas_w, canvas_h), height_ratio=args.height_ratio
+        )
         return
 
     if args.frames_dir:

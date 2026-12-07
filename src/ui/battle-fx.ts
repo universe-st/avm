@@ -127,12 +127,17 @@ export function afterimage(
     readonly alpha?: number;
     readonly ms?: number;
     readonly depth?: number;
+    /**
+     * 帧内身体中心 / 帧宽。帧动画条（`BattleStrikeStrip.originX`）的身体中心
+     * 常常不在帧中心，残影必须跟着用同一个原点，否则会横向错开半个身子。
+     */
+    readonly originX?: number;
   } = {},
 ): Phaser.GameObjects.Image | null {
   if (!scene.textures.exists(textureKey)) return null;
   const image = scene.add
     .image(x, y, textureKey)
-    .setOrigin(0.5, 0.985)
+    .setOrigin(options.originX ?? 0.5, 0.985)
     .setScale(options.scale ?? 1)
     .setAlpha(options.alpha ?? 0.5)
     .setDepth(options.depth ?? LAYERS.effects);
@@ -292,6 +297,63 @@ export function bladeTrail(
     targets: graphics,
     alpha: 0,
     duration: 320,
+    ease: 'Quad.easeOut',
+    onComplete: () => graphics.destroy(),
+  });
+}
+
+/**
+ * 冲刺速度线：沿「起点 → 目标」方向在人物躯干高度拉几条细白线。
+ *
+ * 只给**解离突刺**这类长冲刺加码（普通攻击不画）；纯演出层，不参与命中/伤害/回合。
+ * 抖动是 hash 决定的（同一个 seed 每次一模一样），预览可复现；`reduced` 只留静态线。
+ */
+export function speedLines(
+  scene: Phaser.Scene,
+  from: BattlePoint,
+  to: BattlePoint,
+  options: { readonly reduced?: boolean; readonly depth?: number; readonly seed?: number } = {},
+): void {
+  const dx = to.x - from.x;
+  const dy = to.y - from.y;
+  const length = Math.hypot(dx, dy);
+  if (length < 2) return;
+  const ux = dx / length;
+  const uy = dy / length;
+  const px = -uy;
+  const py = ux;
+  const seed = options.seed ?? 1;
+  // 速度线画在躯干高度，而不是脚底——贴地会被地面纹理吃掉。
+  const axisX = from.x;
+  const axisY = from.y - 96;
+
+  const graphics = scene.add.graphics().setDepth(options.depth ?? LAYERS.effects + 2);
+  const count = 5;
+  for (let index = 0; index < count; index += 1) {
+    const noise = Math.abs(Math.sin(seed * 12.9898 + index * 78.233) * 43758.5453) % 1;
+    const offset = (index - (count - 1) / 2) * 26 + noise * 8;
+    const start = 0.1 + noise * 0.25;
+    const span = length * (0.55 + noise * 0.3);
+    const ax = axisX + ux * length * start + px * offset;
+    const ay = axisY + uy * length * start + py * offset;
+    const bx = ax + ux * span;
+    const by = ay + uy * span;
+    graphics.lineStyle(3, 0xffffff, 0.26);
+    graphics.lineBetween(ax, ay, bx, by);
+    graphics.lineStyle(1.5, 0xdff8ff, 0.72);
+    graphics.lineBetween(ax, ay, bx, by);
+  }
+
+  if (options.reduced === true) {
+    graphics.setAlpha(0.55);
+    scene.time.delayedCall(140, () => graphics.destroy());
+    return;
+  }
+  graphics.setAlpha(0.95);
+  scene.tweens.add({
+    targets: graphics,
+    alpha: 0,
+    duration: 260,
     ease: 'Quad.easeOut',
     onComplete: () => graphics.destroy(),
   });

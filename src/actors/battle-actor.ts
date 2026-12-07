@@ -199,7 +199,22 @@ export class BattleActor {
     onHit: () => void,
     onDone: () => void,
   ): void {
-    this.playStrike(this.art.attack, options, onHit, onDone, this.mirror);
+    this.playTrack(this.art.attack, options, onHit, onDone);
+  }
+
+  /**
+   * 播**指定**的一条帧动画（玩家按所选技能分条：普通攻击 / 解离突刺）。
+   *
+   * 与 `playAttack` 的唯一区别是帧条由调用方给；镜像沿用角色当前朝向
+   * （`playStrike` 的 `flip`），不会把 8 向静态图翻转。
+   */
+  playTrack(
+    strip: BattleStrikeStrip | undefined,
+    options: { readonly reduced: boolean },
+    onHit: () => void,
+    onDone: () => void,
+  ): void {
+    this.playStrike(strip, options, onHit, onDone, this.mirror);
   }
 
   /**

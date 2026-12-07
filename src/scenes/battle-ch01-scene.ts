@@ -21,6 +21,8 @@ import {
   BATTLE_MINER_ART,
   BATTLE_MINER_ATTACKS,
   BATTLE_PLAYER_ART,
+  BATTLE_PLAYER_FORMS,
+  BATTLE_PLAYER_STRIKES,
   RPG_UI_ASSET_KEYS,
   KITCHEN_CAST,
   castDir,
@@ -76,6 +78,11 @@ import { loadKnownEnemies, markEnemyKnown } from '../battle/codex';
 import { loadRunState, saveRunState } from '../app/run-store';
 import { previewRun, starterRun } from '../rpg/run-state';
 import { buildPartyFromRun } from '../battle/data/party';
+import {
+  playerBattleForm,
+  playerStrikeTrack,
+  type PlayerBattleForm,
+} from '../battle/core/player-form';
 import { maxHpForLevel } from '../rpg/level';
 import { settleBattle, type BattleSettlement, type RunStateV1 } from '../rpg/run-state';
 import { ITEM_DEFS, flourDamage } from '../rpg/items';
@@ -119,6 +126,7 @@ import {
   protocolPressure,
   protocolScrim,
   slashArc,
+  speedLines,
 } from '../ui/battle-fx';
 import { addCoverImage } from '../ui/background';
 import {
@@ -719,10 +727,16 @@ export class BattleCh01Scene extends UIScene {
   }
 
   private prepareTextures(): void {
+    // 空手三张与匕首四张都按 LINEAR 扫一遍：哪个套餐真的在包里有图，
+    // `setLinearTextures` 会自己跳过不存在的 key（金殿包没有匕首图）。
     setLinearTextures(this, [
       BATTLE_ASSET_KEYS.player.idleRight,
       BATTLE_ASSET_KEYS.player.guardRight,
       BATTLE_ASSET_KEYS.player.attackRight,
+      BATTLE_PLAYER_FORMS.dagger.idleKey,
+      BATTLE_PLAYER_FORMS.dagger.guardKey,
+      BATTLE_PLAYER_STRIKES['dagger-jab'].key,
+      BATTLE_PLAYER_STRIKES['dagger-dissolve'].key,
       BATTLE_ASSET_KEYS.stage.kitchenHall,
     ]);
     // 新八向是 HD 插画（不是 2× 像素图），按 LINEAR 采样；旧单面兜底保持 NEAREST。
@@ -1181,19 +1195,32 @@ export class BattleCh01Scene extends UIScene {
     this.railTween = null;
   }
 
+  /**
+   * 玩家当前该用哪套战斗贴图：**只看玩家单位有没有「解」**。
+   *
+   * 规则本身在 `battle/core/player-form.ts`（纯逻辑 + 单测），场景不许自己判场景名：
+   * 金殿第一场 `setup.party[0].skills` 是空的 → `bare`；御膳房有 `player.jielitusi` → `dagger`。
+   * 匕首素材缺失（还没生成完 / 发布包没带）时退回空手，绝不把玩家渲染成占位剪影。
+   */
+  private playerForm(): PlayerBattleForm {
+    const id = this.playerUnit().id;
+    const setupUnit = this.setup.party.find((unit) => unit.id === id) ?? this.setup.party[0];
+    const form = playerBattleForm(setupUnit);
+    if (form === 'dagger' && !this.textures.exists(BATTLE_PLAYER_FORMS.dagger.idleKey)) {
+      return 'bare';
+    }
+    return form;
+  }
+
   private playerArt(): BattleActorArt {
+    const form = this.playerForm();
+    const art = BATTLE_PLAYER_FORMS[form];
+    // `attack` 是「没有指定技能时」的兜底条：空手 = 那条拳/突刺，匕首 = 短刺。
+    const fallback = BATTLE_PLAYER_STRIKES[form === 'dagger' ? 'dagger-jab' : 'bare-thrust'];
     return {
-      idleKey: BATTLE_PLAYER_ART.key,
-      guardKey: BATTLE_PLAYER_ART.guardKey,
-      attack: {
-        key: BATTLE_PLAYER_ART.attackKey,
-        frameCount: BATTLE_PLAYER_ART.frameCount,
-        frameWidth: BATTLE_PLAYER_ART.frameWidth,
-        frameHeight: BATTLE_PLAYER_ART.frameHeight,
-        frameMs: BATTLE_PLAYER_ART.frameMs,
-        hitFrame: BATTLE_PLAYER_ART.hitFrame,
-        hitFreezeMs: 60,
-      },
+      idleKey: art.idleKey,
+      guardKey: art.guardKey,
+      attack: { ...fallback },
       displayScale: BATTLE_PLAYER_ART.displayScale,
       figureHeight: BATTLE_PLAYER_ART.figureHeight,
       shadowWidth: 78,
@@ -2130,6 +2157,7 @@ export class BattleCh01Scene extends UIScene {
     actor: BattleActor,
     targetSlot: SlotId,
     onDone: () => void,
+    options: { readonly dashMs?: number; readonly trail?: number; readonly speedLines?: boolean } = {},
   ): void {
     if (this.reduced) {
       onDone();
@@ -2141,14 +2169,27 @@ export class BattleCh01Scene extends UIScene {
       this.layout.slots[targetSlot],
       this.layout.spacing,
     );
-    afterimage(this, actor.display.texture.key, from.x, from.y, {
-      scale: Math.abs(actor.display.scaleX),
-      flipX: actor.display.flipX,
-      alpha: 0.3,
-      ms: 200,
-      depth: LAYERS.effects + 4,
-    });
-    this.moveActorFeet(actor, strike, 115, 'Quad.easeOut', onDone);
+    const trail = Math.max(1, Math.floor(options.trail ?? 1));
+    // 解离突刺多留两层残影 + 一条速度线：冲刺读起来才「快」。
+    // 残影摆在起点与 1/3、2/3 处，跟随角色当前朝向镜像。
+    for (let index = 0; index < trail; index += 1) {
+      const t = trail === 1 ? 0 : index / (trail + 1);
+      afterimage(this, actor.display.texture.key, from.x + (strike.x - from.x) * t, from.y + (strike.y - from.y) * t, {
+        scale: Math.abs(actor.display.scaleX),
+        flipX: actor.display.flipX,
+        alpha: trail === 1 ? 0.3 : 0.16 + 0.08 * index,
+        ms: trail === 1 ? 200 : 260,
+        depth: LAYERS.effects + 4,
+      });
+    }
+    if (options.speedLines === true) {
+      speedLines(this, from, strike, {
+        reduced: this.reduced,
+        depth: LAYERS.effects + 2,
+        seed: this.seed,
+      });
+    }
+    this.moveActorFeet(actor, strike, options.dashMs ?? 115, 'Quad.easeOut', onDone);
   }
 
   /** 攻击结束后退回原点位（怪物技能、背袭/闪避、教程出拳都走这里）。 */
@@ -2350,10 +2391,17 @@ export class BattleCh01Scene extends UIScene {
       this.layout.slots[event.targetSlot],
       this.layout.spacing,
     );
+    // 按**所选技能**挑帧动画：普通攻击 = 匕首短刺，解离突刺 = 冲刺条；
+    // 空手形态（金殿第一场）任何招式都只有那条拳/突刺，绝不误用匕首条。
+    const track = playerStrikeTrack(this.playerForm(), event.skillId);
+    const strip = BATTLE_PLAYER_STRIKES[track];
+    /** 解离突刺专属的**演出层**加码（白闪/速度线/多重残影/更重的屏震），不改判定。 */
+    const dissolve = track === 'dagger-dissolve';
 
     const swing = (): void => {
       this.playSfx(BATTLE_ASSET_KEYS.sfx.slash, 0.9);
-      actor.playAttack(
+      actor.playTrack(
+        strip,
         { reduced: this.reduced },
         () => {
           if (event.dodged) {
@@ -2404,11 +2452,24 @@ export class BattleCh01Scene extends UIScene {
             event.backstab ? 1 : 0.85,
           );
           screenRumble(this, {
-            ms: event.backstab || event.crit ? 200 : 110,
-            intensity: event.backstab || event.crit ? 0.01 : 0.005,
+            ms: event.backstab || event.crit ? 200 : dissolve ? 160 : 110,
+            intensity: event.backstab || event.crit ? 0.01 : dissolve ? 0.008 : 0.005,
             reduced: this.reduced,
           });
           if (event.backstab && !this.reduced) this.cameras.main.flash(90, 216, 183, 106);
+          // 解离突刺的「帅气」加码：命中一记短白闪 + 刀刃余像。纯演出，不碰任何判定。
+          if (dissolve && !this.reduced) {
+            this.cameras.main.flash(70, 236, 245, 255);
+            afterimage(this, actor.display.texture.key, strike.x, strike.y, {
+              scale: Math.abs(actor.display.scaleX),
+              flipX: actor.display.flipX,
+              // 攻击条的身体中心不在帧中心（`originX`），残影必须同源，否则横移半个身子。
+              originX: actor.display.originX,
+              alpha: 0.24,
+              ms: 240,
+              depth: LAYERS.effects + 6,
+            });
+          }
           if (event.targetHp <= 0 && this.state.enemies.some((enemy) => enemy.hp > 0)) {
             this.time.delayedCall(this.reduced ? 60 : 220, () => {
               if (this.lifecycle.isLive(this.runId)) {
@@ -2430,7 +2491,11 @@ export class BattleCh01Scene extends UIScene {
       );
     };
 
-    this.lungeToStrike(actor, event.targetSlot, swing);
+    this.lungeToStrike(actor, event.targetSlot, swing, {
+      dashMs: dissolve ? 95 : 115,
+      trail: dissolve ? 3 : 1,
+      speedLines: dissolve,
+    });
   }
 
   /** 这次攻击结束后是否要停在目标身旁等落点选择（解离突刺非背袭命中）。 */
@@ -3650,6 +3715,16 @@ export class BattleCh01Scene extends UIScene {
       targetingSkillId: this.targetingSkillId,
       playerHp: state.party[0]?.hp,
       enemyHp: state.enemies[0]?.hp,
+      /** 战斗形态：`dagger` = 匕首素材，`bare` = 空手（金殿第一场必须永远是 bare）。 */
+      playerForm: this.playerForm(),
+      /** 玩家单位的技能表（`player.jielitusi` 有没有 = 有没有「解」）。 */
+      playerSkills: [
+        ...(this.setup.party.find((unit) => unit.id === state.party[0]?.id)?.skills ?? []),
+      ],
+      playerIdleKey: BATTLE_PLAYER_FORMS[this.playerForm()].idleKey,
+      playerGuardKey: BATTLE_PLAYER_FORMS[this.playerForm()].guardKey,
+      /** 玩家精灵此刻真正挂在身上的贴图 key（验收时直接对比，不靠截图猜）。 */
+      playerTexture: this.playerActor?.display.texture.key ?? null,
       slot: state.party[0]?.slot,
       facing: state.enemies[0]?.facing,
       intent: state.enemies[0] ? (state.intents[state.enemies[0].id] ?? null) : null,

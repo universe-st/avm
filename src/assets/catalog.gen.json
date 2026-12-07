@@ -387,9 +387,25 @@
     "bytes": 321036,
     "mtimeMs": 1795303297403
   },
+  "assets/img/character/battle/zhou_attack_basic_right.webp": {
+    "bytes": 155252,
+    "mtimeMs": 1796661240932
+  },
+  "assets/img/character/battle/zhou_attack_jielitusi_right.webp": {
+    "bytes": 219300,
+    "mtimeMs": 1796661456634
+  },
   "assets/img/character/battle/zhou_attack_right.webp": {
     "bytes": 245070,
     "mtimeMs": 1795274434595
+  },
+  "assets/img/character/battle/zhou_dagger_guard_right.png": {
+    "bytes": 89023,
+    "mtimeMs": 1796661147352
+  },
+  "assets/img/character/battle/zhou_dagger_idle_right.png": {
+    "bytes": 82983,
+    "mtimeMs": 1796661147497
   },
   "assets/img/character/battle/zhou_guard_right.png": {
     "bytes": 64798,
@@ -496,36 +512,36 @@
     "mtimeMs": 1793660102680
   },
   "assets/img/character/ch01/kitchen/eunuch/eunuch_walk_down.webp": {
-    "bytes": 197442,
-    "mtimeMs": 1793660089583
+    "bytes": 308142,
+    "mtimeMs": 1796572167502
   },
   "assets/img/character/ch01/kitchen/eunuch/eunuch_walk_down_left.webp": {
-    "bytes": 197876,
-    "mtimeMs": 1793660098061
+    "bytes": 351170,
+    "mtimeMs": 1796572184825
   },
   "assets/img/character/ch01/kitchen/eunuch/eunuch_walk_down_right.webp": {
-    "bytes": 223668,
-    "mtimeMs": 1793660100408
+    "bytes": 346390,
+    "mtimeMs": 1796572187850
   },
   "assets/img/character/ch01/kitchen/eunuch/eunuch_walk_left.webp": {
-    "bytes": 186926,
-    "mtimeMs": 1793660093841
+    "bytes": 322326,
+    "mtimeMs": 1796572173606
   },
   "assets/img/character/ch01/kitchen/eunuch/eunuch_walk_right.webp": {
-    "bytes": 202852,
-    "mtimeMs": 1793660095795
+    "bytes": 333938,
+    "mtimeMs": 1796572178899
   },
   "assets/img/character/ch01/kitchen/eunuch/eunuch_walk_up.webp": {
-    "bytes": 191834,
-    "mtimeMs": 1793660091851
+    "bytes": 325350,
+    "mtimeMs": 1796572170549
   },
   "assets/img/character/ch01/kitchen/eunuch/eunuch_walk_up_left.webp": {
-    "bytes": 182606,
-    "mtimeMs": 1793660102668
+    "bytes": 336850,
+    "mtimeMs": 1796572191028
   },
   "assets/img/character/ch01/kitchen/eunuch/eunuch_walk_up_right.webp": {
-    "bytes": 183016,
-    "mtimeMs": 1793660104842
+    "bytes": 331646,
+    "mtimeMs": 1796572196808
   },
   "assets/img/character/ch01/kitchen/guard/guard_down.png": {
     "bytes": 107629,
@@ -688,36 +704,36 @@
     "mtimeMs": 1793528195726
   },
   "assets/img/character/ch01/kitchen/old_mai/old_mai_walk_down.webp": {
-    "bytes": 551224,
-    "mtimeMs": 1793628078826
+    "bytes": 511826,
+    "mtimeMs": 1796660311763
   },
   "assets/img/character/ch01/kitchen/old_mai/old_mai_walk_down_left.webp": {
-    "bytes": 548100,
-    "mtimeMs": 1793628104944
+    "bytes": 468010,
+    "mtimeMs": 1796660311764
   },
   "assets/img/character/ch01/kitchen/old_mai/old_mai_walk_down_right.webp": {
-    "bytes": 365568,
-    "mtimeMs": 1793628109950
+    "bytes": 382964,
+    "mtimeMs": 1796660311765
   },
   "assets/img/character/ch01/kitchen/old_mai/old_mai_walk_left.webp": {
-    "bytes": 463792,
-    "mtimeMs": 1793628091010
+    "bytes": 470270,
+    "mtimeMs": 1796660311766
   },
   "assets/img/character/ch01/kitchen/old_mai/old_mai_walk_right.webp": {
-    "bytes": 413924,
-    "mtimeMs": 1793628097488
+    "bytes": 345654,
+    "mtimeMs": 1796660311767
   },
   "assets/img/character/ch01/kitchen/old_mai/old_mai_walk_up.webp": {
-    "bytes": 304410,
-    "mtimeMs": 1793628083519
+    "bytes": 319432,
+    "mtimeMs": 1796660311769
   },
   "assets/img/character/ch01/kitchen/old_mai/old_mai_walk_up_left.webp": {
-    "bytes": 296892,
-    "mtimeMs": 1793628114450
+    "bytes": 312728,
+    "mtimeMs": 1796660311770
   },
   "assets/img/character/ch01/kitchen/old_mai/old_mai_walk_up_right.webp": {
-    "bytes": 379426,
-    "mtimeMs": 1793628120494
+    "bytes": 434524,
+    "mtimeMs": 1796660311771
   },
   "assets/img/character/ch01/kitchen/portrait_laoken.png": {
     "bytes": 763755,
@@ -1161,7 +1177,7 @@
   },
   "assets/img/map/ch01/kitchen.webp": {
     "bytes": 692058,
-    "mtimeMs": 1793528195508
+    "mtimeMs": 1796490418881
   },
   "assets/img/map/palace/hall.png": {
     "bytes": 2544329,

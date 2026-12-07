@@ -1,9 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync, existsSync } from 'node:fs';
+import { inflateSync } from 'node:zlib';
 import { join } from 'node:path';
 import {
   BATTLE_ASSET_KEYS,
   BATTLE_HEAD_KEYS,
+  BATTLE_PLAYER_DAGGER_KEYS,
+  BATTLE_PLAYER_FORMS,
+  BATTLE_PLAYER_STRIKES,
   BATTLE_MINER_ART,
   BATTLE_COOK_ATTACKS,
   BATTLE_MINER_ATTACKS,
@@ -17,6 +21,100 @@ import type { BundleId } from '../src/assets/types';
 
 const ROOT = process.cwd();
 const PUBLIC = join(ROOT, 'public');
+
+interface DecodedPng {
+  readonly width: number;
+  readonly height: number;
+  readonly rgba: Buffer;
+}
+
+/** 只解 8bit RGBA、非隔行的 PNG（战斗静帧都是这个格式，够用且零依赖）。 */
+function decodePng(buffer: Buffer): DecodedPng {
+  if (buffer.toString('ascii', 1, 4) !== 'PNG') throw new Error('不是 PNG');
+  let offset = 8;
+  let width = 0;
+  let height = 0;
+  let bitDepth = 0;
+  let colorType = 0;
+  let interlace = 0;
+  const idat: Buffer[] = [];
+  while (offset + 8 <= buffer.length) {
+    const length = buffer.readUInt32BE(offset);
+    const type = buffer.toString('ascii', offset + 4, offset + 8);
+    const data = buffer.subarray(offset + 8, offset + 8 + length);
+    if (type === 'IHDR') {
+      width = data.readUInt32BE(0);
+      height = data.readUInt32BE(4);
+      bitDepth = data[8] ?? 0;
+      colorType = data[9] ?? 0;
+      interlace = data[12] ?? 0;
+    } else if (type === 'IDAT') {
+      idat.push(Buffer.from(data));
+    } else if (type === 'IEND') {
+      break;
+    }
+    offset += 12 + length;
+  }
+  if (bitDepth !== 8 || colorType !== 6 || interlace !== 0) {
+    throw new Error(`只支持 8bit RGBA 非隔行 PNG（拿到 bitDepth=${bitDepth} colorType=${colorType}）`);
+  }
+  const raw = inflateSync(Buffer.concat(idat));
+  const bpp = 4;
+  const stride = width * bpp;
+  const rgba = Buffer.alloc(stride * height);
+  let prev = Buffer.alloc(stride);
+  for (let y = 0; y < height; y += 1) {
+    const filter = raw[y * (stride + 1)] ?? 0;
+    const source = raw.subarray(y * (stride + 1) + 1, (y + 1) * (stride + 1));
+    const line = rgba.subarray(y * stride, (y + 1) * stride);
+    for (let x = 0; x < stride; x += 1) {
+      const left = x >= bpp ? (line[x - bpp] ?? 0) : 0;
+      const up = prev[x] ?? 0;
+      const upLeft = x >= bpp ? (prev[x - bpp] ?? 0) : 0;
+      let value = source[x] ?? 0;
+      if (filter === 1) value = (value + left) & 0xff;
+      else if (filter === 2) value = (value + up) & 0xff;
+      else if (filter === 3) value = (value + ((left + up) >> 1)) & 0xff;
+      else if (filter === 4) {
+        const estimate = left + up - upLeft;
+        const pa = Math.abs(estimate - left);
+        const pb = Math.abs(estimate - up);
+        const pc = Math.abs(estimate - upLeft);
+        const predictor = pa <= pb && pa <= pc ? left : pb <= pc ? up : upLeft;
+        value = (value + predictor) & 0xff;
+      } else if (filter !== 0) {
+        throw new Error(`未知 PNG 行过滤 ${filter}`);
+      }
+      line[x] = value;
+    }
+    prev = line;
+  }
+  return { width, height, rgba };
+}
+
+/** alpha ≥ 40 的内容包围盒。 */
+function alphaBbox(decoded: DecodedPng): {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+} {
+  const { width, height, rgba } = decoded;
+  let left = width;
+  let right = -1;
+  let top = height;
+  let bottom = -1;
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      if ((rgba[(y * width + x) * 4 + 3] ?? 0) < 40) continue;
+      if (x < left) left = x;
+      if (x > right) right = x;
+      if (y < top) top = y;
+      if (y > bottom) bottom = y;
+    }
+  }
+  return { left, top, right, bottom };
+}
 
 function assetUrl(ids: readonly BundleId[], key: string): string {
   const assets = collectAssets(ids);
@@ -180,5 +278,66 @@ describe('battle v2 assets', () => {
     expect(collectAssets(kitchen).some((asset) => asset.key === 'img.char.ch01.kitchen.cook_down')).toBe(
       true,
     );
+  });
+});
+
+describe('dagger battle art (mail 247)', () => {
+  const kitchen: BundleId[] = ['battle.kitchen'];
+
+  it('keeps the dagger idle/guard on the shared figure baseline', () => {
+    for (const key of [BATTLE_PLAYER_DAGGER_KEYS.idleRight, BATTLE_PLAYER_DAGGER_KEYS.guardRight]) {
+      const decoded = decodePng(read(kitchen, key));
+      const box = alphaBbox(decoded);
+      const figureH = box.bottom - box.top + 1;
+      const figureW = box.right - box.left + 1;
+      // 人物高 371 / 底边 394：与空手那套同一基准，换形态不会突然变大变小
+      expect(figureH, `${key} 人物高`).toBeGreaterThanOrEqual(369);
+      expect(figureH, `${key} 人物高`).toBeLessThanOrEqual(372);
+      expect(box.bottom + 1, `${key} 底边`).toBe(394);
+      // 水平中心 = 画布中心（origin 0.5 落在身体中心上）
+      const center = (box.left + box.right + 1) / 2;
+      expect(Math.abs(center - decoded.width / 2), `${key} 水平中心`).toBeLessThanOrEqual(4);
+      // 格挡是宽架式（320 画布），待机是 160 画布；两者都不能横向顶到画布边
+      expect(box.left, `${key} 左留白`).toBeGreaterThanOrEqual(1);
+      expect(decoded.width - box.right - 1, `${key} 右留白`).toBeGreaterThanOrEqual(1);
+      expect(figureW).toBeLessThanOrEqual(decoded.width);
+    }
+    expect(pngSize(read(kitchen, BATTLE_PLAYER_DAGGER_KEYS.idleRight))).toEqual({
+      width: 160,
+      height: 400,
+    });
+    // 竖刃格挡的轮廓比 160 宽，改用 320 画布保 371 身高（人物中心仍在画布中心）。
+    expect(pngSize(read(kitchen, BATTLE_PLAYER_DAGGER_KEYS.guardRight))).toEqual({
+      width: 320,
+      height: 400,
+    });
+  });
+
+  it('ships two distinct dagger strike strips, each under the 4096 texture limit', () => {
+    const seen = new Set<string>();
+    for (const [track, meta] of Object.entries(BATTLE_PLAYER_STRIKES)) {
+      const size = webpSize(read(kitchen, meta.key));
+      expect(size, track).toEqual({
+        width: meta.frameWidth * meta.frameCount,
+        height: meta.frameHeight,
+      });
+      expect(size.width, track).toBeLessThan(4096);
+      expect(meta.frameHeight, track).toBe(400);
+      // 身体中心不在帧中心 → 必须有 originX，否则脚底/残影会横移半个身子。
+      // 空手那条的老成品本来就在帧中心（0.5），匕首两条因为刀锋前伸而偏左。
+      expect(meta.originX, track).toBeGreaterThan(0.1);
+      expect(meta.originX, track).toBeLessThanOrEqual(0.5);
+      seen.add(meta.key);
+    }
+    // 空手 / 普通攻击 / 解离突刺 三条各是各的图
+    expect(seen.size).toBe(Object.keys(BATTLE_PLAYER_STRIKES).length);
+  });
+
+  it('binds the dagger form to the dagger textures, not the bare ones', () => {
+    expect(BATTLE_PLAYER_FORMS.dagger.idleKey).toBe(BATTLE_PLAYER_DAGGER_KEYS.idleRight);
+    expect(BATTLE_PLAYER_FORMS.dagger.guardKey).toBe(BATTLE_PLAYER_DAGGER_KEYS.guardRight);
+    expect(BATTLE_PLAYER_FORMS.bare.idleKey).toBe(BATTLE_PLAYER_ART.key);
+    expect(BATTLE_PLAYER_FORMS.bare.guardKey).toBe(BATTLE_PLAYER_ART.guardKey);
+    expect(BATTLE_PLAYER_STRIKES['bare-thrust'].key).toBe(BATTLE_PLAYER_ART.attackKey);
   });
 });

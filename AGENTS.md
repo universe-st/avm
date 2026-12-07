@@ -257,6 +257,31 @@ pnpm android:release
       `pnpm assets:check` 与 `test/kitchen-sheet-size.test.ts` 必须仍然绿；实机看 `?stage=scene.ch01.kitchen&phase=hide&hud=0`
       躲好之后两人走进来的那一段（老麦是走帧）。
 
+46. **行走 sheet 三条铁律：整张一个缩放 / 必须 despill / q92 重存（2026-12-07 邮件 246）**。
+    用户原话「修复了之后，又变成边上没抠干净……并且老麦又出现了向东北方向走的时候变瘦的问题」。
+    完整说明、阈值表和两次事故的根因见 [`docs/ASSET-PIPELINE.md`](docs/ASSET-PIPELINE.md)「行走 sheet」。
+    - **一条缩放**：全部帧用同一个比例、按并集 bbox 等比缩放、脚底对齐 394；**不许逐帧**按各自 bbox
+      （含「逐帧等高」）缩放——那会把姿势差当尺寸差补偿掉，播起来忽胖忽瘦。
+    - **必须 despill**：半透明边缘的 RGB 换成最近实心像素的颜色，否则白底/绿幕在轮廓上留白边/绿边。
+    - **webp `quality=92`**，别用无损（体积 ×3）。
+    - 判定唯一真值 `tools/repair-kitchen-walk-assets.py --check`（`--json` 给测试读，`--self-test` 证明会红），
+      护栏 `test/kitchen-walk-assets.test.ts`：白边 ≤8%、绿边 ≤3%、头部空洞 ≤400px、
+      脸谱白 ≥ 静态图 55%、帧间宽度/身高波动 ≤12%、内容留白 ≥1px。
+      `--apply` 会重生 sheet；**改了行走帧身高要同步 `src/assets/keys.ts` 的 `walkHeightByDir`**。
+      素材已被写坏（整块白）时用 `--apply --source-git 2a89c0a` 从 245 之前的干净 alpha 重新加工。
+
+47. **视野渲染的多边形必须盖住「被命中的第一层墙格」（2026-12-08 邮件 249）**。
+    用户原话「目光投向墙的时候，虽然不能看到墙壁后面，但是墙至少得显示出来。不能靠近了才发现是墙。」
+    暗幕是擦除式的（`paintVision()` 只把多边形覆盖的像素从暗幕里 `destination-out`），
+    所以**多边形以外 = 永远黑**：`castRay()` 命中墙时只返回墙内缘，墙格本体的像素就全在暗幕下；
+    而 `tilesInPolygon()` 又用 `touchesPolygon(half=48)` 把墙格算进「看见」——格子说看见了、渲染没跟上。
+    现在 `castRay()` 命中后**推进到该墙格的出口格线（外沿）**，只推这一层（厚度 >1 的墙照到第一层就停）；
+    贴边一圈收紧到 0.45 格并要过 `hasLineOfSight()`（否则墙后第一格的中心正好离边界半格，会「墙后透光」）；
+    墙角处用 `refineShadowEdge()` 二分补顶点，避免「近点→远点拉弦」照亮墙后三角。
+    `hasLineOfSight()` / `visibleTiles()` 的口径**不许改**（敌人视锥按格子判定，不能因此看穿墙）。
+    **不要**用「给墙单独加自发光 / 把暗幕整体调亮」绕过渲染几何——几何和格子判定必须同源。
+    细节与数值见 `docs/DESIGN-KITCHEN-MAP.md` §8.6，护栏 `test/kitchen-vision-wall-lit.test.ts`。
+
 ## 3. 代码风格
 
 - TypeScript strict；`verbatimModuleSyntax`；类型导入用 `import type`。
@@ -447,6 +472,15 @@ pnpm android:release
 - **第一场教程对话（2026-11-24）**：文案/节拍在 `src/story/ch01-first-battle.ts`（进入战斗、首次攻击、首次移动、首次防御四段），场景只消费 beat，不硬编码台词；`enemy-attack`/`punch` 是真动作，其余用底部对话面板（`DialoguePlayer` + `buildDialoguePanel` + `DialoguePortrait`）逐句插入。攻击按钮第一场初始可点一次，教程对话后 `firstBattleAttackLocked` 才灰；脚本攻击临时把周全 dodge 置 0 强制命中，避免「闪避了却喊痛」。**首次移动/首次防御的矿工回手是指定全站位招式**（`miner.quake` 核心脉冲）：11 点位之后玩家一步就能走出近战范围，普通招式会打空、剧本却照旧播「痛」（用户 2026-11-25 实测报的 bug）；现在走 `BattleAction.forceSkillId` + `planScriptedSkillIntent`（不看距离/冷却，招式必须在该敌人 `skills` 里，否则回落正常 AI），别改回让它走 AI 选招。前/后置台词仍按「敌人真出手后」播；进入战斗那一下后**直接切玩家回合**，不要 `startNextTurn` 让 SPD20 矿工连动。护栏 `test/ch01-first-battle-talk.test.ts`。
 - **第一场不能赢**：`player.skills=[]` + `script.protocolAfterEnemyActions=4`。改第一场数值时保留「攻击只可点一次（教程对话后灰） / 必然战败 / 战败回寝室」三条，否则剧情断。
 - **`battleCh01` 与 `battleKitchen` 两个模块共用同一个场景 key**（`battle-ch01`），资源闭包不同：前者 `battle.ch01`（矿工 8 向 + 金殿舞台），后者 `battle.kitchen`（御膳房舞台 + 依赖 `ch01.kitchen` 取厨子八向）。别把两个包合并，否则第一场会被迫加载 14 MB 御膳房素材。
+- **战斗形态（空手 / 匕首）只看玩家技能表，别看场景名（2026-12-07 邮件 247）**：御膳房拿到「解」之后周全要手持匕首待机/格挡，
+  而金殿第一场**绝对不能**出现匕首。判定唯一真值 `src/battle/core/player-form.ts` 的 `playerBattleForm(unit)` / `playerStrikeTrack(form, skillId)`
+  ——读 `buildPartyFromRun()` 产出的玩家单位有没有 `player.jielitusi`；场景只消费（`playerForm()` → `BATTLE_PLAYER_FORMS` / `BATTLE_PLAYER_STRIKES`），
+  **不要**在场景里写 `setup.id === CH01_FIRST_BATTLE_ID` / `isKitchen` 这类二次判断。匕首四张（待机 160×400、格挡 320×400、普通攻击 8×320、
+  解离突刺 12×320）只登记在 `battle.kitchen`，金殿闭包里没有 → `test/battle-assets.test.ts` 守着。普通攻击与解离突刺必须是两条不同的帧条，
+  未知技能走基础攻击。素材缺失时自动退回空手。护栏 `test/battle-player-form.test.ts`。
+- **战斗条带靠右对齐 + originX**：`tools/make-battle-player-art.py --allow-overflow` 现在把并集**靠右**贴（右向条带里伸出画布的是手和匕首，
+  左边超出的只是挥砍残光）；靠左会把整把刀切掉（本轮实测）。负 `drawX` 要先裁源图再贴——`alpha_composite` 的负 dest 是从源内部裁，
+  会把人物裁成一条竖切片。条带的脚底中心不在帧中心时必须写 `originX`（`union_placement` 的 `frame_w` 也要显式传，默认参数在定义时就求值成 160）。
 - **战斗贴图宽度**：解离突刺 12 帧 × 320 = 3840，已接近手机 GPU 4096 上限；矿工八向是 272×400 单张。加帧/加宽前先跑 `test/battle-assets.test.ts`（宽度 <4096）。
 - **1200×648 / 360×640 短屏**：`planBattleLayout` 的点位间距会被压到约 114（下限 96 / 上限 172；上下排垂直偏移 = spacing×√3/2，上排给 200 高的御厨留头）；行动表只留一行（rail 64 / fieldTop 192），战场无常规名牌/意图/点位圈，所以短屏只剩角色、行动表 chip、底部 HUD。**常驻无名牌，属性只在小白图鉴；选中目标头顶名字/血条是唯一例外**；不要再加回 `point.y-300` 名牌、全怪 HP 条、方位文字、背袭楔形/朝向三角或静态点位环。
 - **点位点击区是圆形，且必须盖住脚下的黄圈（2026-11-25 用户拍板 + 实测返修）**：`slotHitCircle(spacing)`（`src/battle/layout.ts`）给出 `{radius, offsetY}`——半径 `min(84, spacing×0.49)`（直径 ≤ 间距，相邻点位不重叠），圆心**下移**到「整个移动/落点黄圈都在圆内」的位置（黄圈是 `drawSlotRing` 默认椭圆：中心 脚底+4、46×15；用 24 点采样倒推 offset，手机 172→r84/offset40、短屏 114→r55/24、96→r47/22）。**不要把圆心放回脚底正上方、圆底贴脚底**：那样黄圈下半圈点不动，用户实测「点黄圈没反应、要往上点」。圈尺寸跟点击区同源：`slotRingSize(spacing)` 短屏等比收圈（46×15 上限），`drawMoveMarker` 与 `slotHitCircle` 必须用同一套。场景用 `zone.setInteractive(new Phaser.Geom.Circle(r, r, r), Phaser.Geom.Circle.Contains)`；护栏 `test/battle-layout.test.ts` 的 `slotHitCircle` / 黄圈整圈覆盖用例。
@@ -551,6 +585,10 @@ pnpm android:release
   `test/ch01-prep-layout.test.ts` 的源码护栏会拦。
   **推广**：任何「读档回来要摆在哪」的世界状态都只能由（剧情锚点 + 阶段）算出来——不能用「现在离得远不远」兜底，
   也不能搭在玩家存档位置上；自由漂浮/补间中的对象，摆位前必须先收掉在跑的 tween。
+- **面朝墙时墙必须看得见（2026-12-08 邮件 249）**：御膳房是「多边形擦除式暗幕」，
+  多边形没盖到的像素永远黑。改视野几何时先问「墙格在多边形里吗」——`castRay()` 要停在墙的**外沿**，
+  只盖第一层；墙后仍要全黑。见 §2 规则 47 与 `docs/DESIGN-KITCHEN-MAP.md` §8.6；
+  取证 `.evidence/email/249/`（`compare-*.png`、`approach-compare.gif`）。
 
 ## 6. 提交
 

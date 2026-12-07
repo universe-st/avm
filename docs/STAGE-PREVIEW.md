@@ -506,6 +506,21 @@ pnpm check   # typecheck + vitest + assets:check
    不要为了「先藏起来」而不登记——不登记会被 `pnpm check` 的目录覆盖测试判失败。
 4. 小组件只有 `openStageListModal()` 一个入口，改样式只改 `src/ui/stage-list-modal.ts`。
 
+### 音乐区块（2026-12-07 邮件 248）
+
+清单下面还有一块「音乐」，列出游戏里出现过的全部 BGM，点一下就能试听。
+
+- **曲目只从 `BGM_TRACKS` 生成**（`src/audio/bgm-menu-model.ts` 的 `bgmMenuItems()`）：加一首曲子这里
+  自动多一条，**不要**在 `stage-list-modal.ts` 里手写第二份曲名/清单。
+- 标题页只加载了 title 曲。点别的曲子前先 `AssetService.ensure(bundlesForTrack(id))`（`show:'never'`，
+  不弹加载页）；key → bundle 由 `BUNDLES` 反查，UI 里不写 mp3 路径、也不写音频包名。
+- 交互：正在播放的那条显示「▶ …（播放中）」；**再点同一首 = 停止**；**关闭面板 = 重新应用当前场景绑定**
+  （标题页回到标题曲），不会把别的场景的曲子留在标题页。点条目跳舞台时不恢复（新场景自己 enterScene）。
+- 加载中那一行显示「… （加载中）」；加载失败 / 超过 15 秒没回音，在列表下方给一行可见提示，不静默。
+- 这是 dev 面板：**不写存档/进度**，也不改正式流程。
+- 护栏 `test/bgm-menu-model.test.ts`（条目数 === `BGM_TRACKS` 条数、点击 play 的 id、播放标记只挂当前曲目、
+  失败/超时/关面板后迟到完成）；实机取证 `.evidence/scripts/verify-mail-248-bgm-panel-2026-12-08.mjs`。
+
 ### 和正常流程的关系
 
 测试入口**只走预览通道**（`createStageContext` 一定带 `preview: true`），
@@ -529,6 +544,9 @@ pnpm check   # typecheck + vitest + assets:check
 ---
 
 ## 15. 变更记录
+
+- v1.7（2026-12-07）：测试入口新增「音乐」区块（邮件 248）——曲目只从 `BGM_TRACKS` 生成、点击先 ensure
+  所在 bundle 再播放、播放中/加载中/失败都有可见状态，关面板恢复当前场景绑定。
 
 - v1.0（2026-10-24）：首个版本；10 个舞台、URL/控制台/代码三个入口、DOM HUD、CG 查看器、战斗契约沙盒、3 个专项测试文件、文档与截图。
 - v1.1（2026-10-25）：新增 `scene.ch01.dorm`、`battle.ch01.first` 与 3 张第一章 CG；开幕完成/跳过改为进入第一章寝室；目录 15 项。
