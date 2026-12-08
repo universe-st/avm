@@ -278,19 +278,28 @@ pnpm android:release
       重抽窗口、换 baseline、重跑该方向视频都试过（视频层面 50%→33%，单周期抽样仍 ~33%），
       后处理消不掉；要消只能连循环一起重画。数值与结论见 `docs/ASSET-PIPELINE.md`「行走 sheet」§3。
       素材已被写坏（整块白）时用 `--apply --source-git 2a89c0a` 从 245 之前的干净 alpha 重新加工。
-    - **八方向素材会整批错位一格，必须用白脸量/镜像关系核对（2026-12-08 邮件 252）**。
-      用户原话「你这里明显人物的姿态是往左上走而不是右上走的」—— `old_mai_walk_up_right` 的内容
+    - **八方向素材会错位，必须用脸量/镜像关系核对（2026-12-08 邮件 252/253）**。
+      用户原话（252）「你这里明显人物的姿态是往左上走而不是右上走的」—— `old_mai_walk_up_right` 的内容
       其实是「往左上的背」，因为转圈抽帧的相位歪了：`right` 文件里装的是朝左侧面、
       `up_left` 装的是朝右的正面 3/4、`up_right` 装的是朝左的背 3/4，四个斜向没有一张是真的斜向。
-      **校准入口 = `tools/calibrate-kitchen-dirs.py`**（`--check` 体检 / `--apply` 换槽位+逐帧镜像 /
-      `--self-test` 反向证明会红 / `--audit` 其它角色只量不改），护栏 `test/kitchen-dir-facing.test.ts`，
-      判定与实测表见 `docs/ASSET-PIPELINE.md`「方向校准」。三条要点：
-      ① 判据是 `face_px`（越背越少）+ `face_dx`（朝左为负、朝右为正）+ 镜像相关性，**别只凭眼睛**；
+      **御膳房五个角色现在全部校准过（253）**，而且**五个人错在不同地方，没有一张能套五遍的表**：
+      老麦是整批错位一格；老肯/御厨/禁军朝向本来是对的，坏在「一对里两张的偏航角差得远」和
+      「前斜向几乎没转过去」（禁军 `down_left` ≈ `down`）；**太监是唯一缺素材的**——
+      转圈视频没转过左半圈，`left` 抽到背面、`up_left`/`up_right` 是同一张，所以 **重出了 `left`**
+      （静图 `runImage` + 行走 `runVideos`，job 见 `docs/ASSET-CREDITS.md`），`right` 由它镜像得到。
+      **校准入口 = `tools/calibrate-kitchen-dirs.py`**（`--check` 体检全角色 / `--apply --slug <角色>` /
+      `--all` / `--self-test` 反向证明会红 / `--audit` 只量不改），护栏 `test/kitchen-dir-facing.test.ts`，
+      判定与「角色 × 方向」实测表见 `docs/ASSET-PIPELINE.md`「方向校准」。四条要点：
+      ① 判据是 `face_px`（越背越少；**掩码按角色声明**：白脸谱/肤色/白面/红缨）+ `face_dx`
+      （朝左为负、朝右为正；禁军用红缨，符号相反）+ 逐像素镜像 + 剪影 frontness，**别只凭眼睛**；
       ② `dirAlias` 只在「纯换图」时用；需要**镜像**的方向必须落到文件上（alias 表达不了翻转），
-      所以本轮是改素材而不是加 alias 表 —— 这样 PairActor / KitchenEnemy / 战斗贴图全都自动正确；
-      ③ 行走 sheet 镜像**必须逐帧**（整张翻转会把 20 帧顺序也翻过来），且 `--apply` **不是幂等的**
-      （已经自洽会拒绝执行，要重跑加 `--force`）。最宽方向会随校准变动（现在是 `up`），
-      `repair-kitchen-walk-assets.py` 的 `widest_direction()` 读现场，**不许写死方向名**。
+      所以是改素材而不是加 alias 表 —— 这样 PairActor / KitchenEnemy / 战斗贴图全都自动正确；
+      ③ **每对只留一张当基准、另一张取它的镜像**（不是每张都留着）：同一对的偏航差会被抹平，
+      行走 sheet **逐帧**镜像（整张翻转会把 20 帧顺序也翻过来）；`--apply` **不是幂等的**
+      （已经自洽会拒绝执行，要重跑加 `--force`）。
+      ④ 最宽方向会随校准变动（老麦现在是 `up`），`repair-kitchen-walk-assets.py` 的
+      `widest_direction()` 读现场，**不许写死方向名**；校准只动朝向，**不许**为了凑方向去改
+      `walkHeightByDir` / `walkFrameWidth` 或任何身高结论。
 
 47. **视野渲染的多边形必须盖住「被命中的第一层墙格」（2026-12-08 邮件 249）**。
     用户原话「目光投向墙的时候，虽然不能看到墙壁后面，但是墙至少得显示出来。不能靠近了才发现是墙。」
@@ -439,11 +448,14 @@ pnpm android:release
 - 改舞台目录/预览：`pnpm check`；按 `docs/STAGE-PREVIEW.md` §10 验「URL / 控制台 / HUD 目录 / 未知 id 回退 / hud=0」；新增场景/CG/战斗必须能单点打开、带 seed 重开、返回标题。
 - 改资源：`pnpm assets:check`；确认 `public/assets` 下没有未引用文件。
 - **改御膳房八方向素材 / 觉得某个方向「走反了」**：先跑 `python3 tools/calibrate-kitchen-dirs.py --check`
-  （白脸量单调 + 偏置符号 + 镜像关系），`--audit` 看其它角色；确认错位后 `--apply` 校准
-  （**不是幂等的**，已经自洽会拒绝，要重跑加 `--force`）。实机验收：
-  `?stage=scene.ch01.kitchen&phase=haystack&hud=0` 打到老麦走回灶台那段看东北向，
-  或跑 `.evidence/scripts/verify-mail-252-dir-facing-2026-12-08.mjs`（真实路径连拍 + 8 方向走/站，
-  产物在 `.evidence/email/252/`）。规则见 `docs/ASSET-PIPELINE.md`「方向校准」。
+  （**五个角色一起查**：脸面积档位 + 偏置符号 + 逐像素镜像 + 近重复），`--audit` 只量不改出对照表；
+  确认错位后 `--apply --slug <角色>` 校准（**不是幂等的**，已经自洽会拒绝，要重跑加 `--force`）；
+  `--self-test` 会按四类故障（左右对调/后斜向重复/前斜向退回正面/侧面装成背面）证明判定会红。
+  实机验收：`?stage=scene.ch01.kitchen&phase=haystack&hud=0` 打到老麦走回灶台那段看东北向，
+  或跑 `.evidence/scripts/verify-mail-253-all-dirs-2026-12-08.mjs`（五个角色的 8 方向走/站拼图 +
+  战斗舞台敌人朝向，真 Chromium 390×844，产物在 `.evidence/email/253/`）；
+  老麦那份是 `.evidence/scripts/verify-mail-252-dir-facing-2026-12-08.mjs`。
+  规则与实测表见 `docs/ASSET-PIPELINE.md`「方向校准」。
 - 改 Android：`pnpm android:debug` 出调试包即可；只有用户主动要求时才装模拟器/真机，验「启动到标题、点击开始、返回键」。
 - 改 vendor：`pnpm --filter @phaser-mvvm/phaser test`（在 vendor 包内）或至少 `pnpm typecheck`。
 - 改场景生命周期 / 读档 / 过场回调：`pnpm smoke:lifecycle`（自起临时 vite + 真 Chromium）。

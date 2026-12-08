@@ -1243,3 +1243,39 @@ v2 起改成每人一张、纯绿幕底（方便抠像），替换原来的 2×2
   `.evidence/scripts/build-mail-252-evidence-2026-12-08.py`（8 宫格 / GIF / 前后对比），
   产物在 `.evidence/email/252/`（`dir-grid-walk-390x844.png`、`dir-grid-stand-390x844.png`、
   `ne-walk.gif`、`before-after-up-right.png`）。
+
+## 11.24 御膳房全角色八方向校准 + 太监重出 `left`（2026-12-08，邮件 253）
+
+**用户原话**：「一起校准」——把上一轮只对老麦做的朝向校准推到御膳房其余四个角色。
+
+- **结论：五个角色错在不同地方，不存在一张能套五遍的错位表**（完整对照表见
+  [`ASSET-PIPELINE.md`](ASSET-PIPELINE.md)「方向校准」§4）。老肯/御厨/禁军的八张**朝向本来是对的**，
+  坏在「一对里两张的偏航角差得远」（老肯 `up_left` 3069px 脸 vs `up_right` 1447px、御厨 2070 vs 1182）
+  和「前斜向几乎没转过去」（老肯/御厨的 `down_left` 只比 `down` 少 4–5% 脸面积）；
+  禁军是 `down_left` ≈ `down`（均值差 12.4）。**太监是唯一真的缺素材的**：转圈视频只转了右半圈，
+  `left` 抽到的是背面、`up_left`/`up_right` 是同一张（均值差 5.39 / 仅 14.3% 像素不同），镜像变不出侧脸。
+- **不花钱的部分**（`python3 tools/calibrate-kitchen-dirs.py --apply --slug <角色>`）：
+  每对选一张当基准、另一张取它的**逐帧镜像**，写完三对都是逐像素镜像（相关性 1.0 = 1.0，
+  错位素材实测 0.65–0.97）。没有重跑 AI、没有重编码丢画质；`walkFrameWidth`（192）/ `walkHeightByDir`
+  一个字没动（镜像不改变包围盒）。老麦那一套 `--apply` 直接拒绝执行（已自洽），是幂等保护的活证据。
+- **花钱的部分：太监 `left` 重出**（静图 1 张 + 行走 1 段），复用原 sprite 项目：
+  - 项目 `pmvx29apx5002be`（太监-八方向-清宫宦官q版，source `eunuch-q.png`，与其它七向同源）；
+    `setImageMode('direct')` 后只跑 `runImage({key:'left'})`，模型 `doubao-seedream-5-5-261028`
+    （原生 alpha，1776×2368 透明底），prompt = 项目内置 `left` 模板（「两只肩膀一前一后、鼻尖指左、
+    只能看到左半边侧脸」）。
+  - 行走 `runVideos({keys:['left'], regenerate:true})` → MiniMax H3，**taskId `01a25349-44a8-797e-b1c0-1dba480207ea`**
+    （5.17s / 24fps / 124 帧 / 1440×1920 绿幕）。
+  - 落地脚本 `.evidence/scripts/import-eunuch-left-2026-12-08.py`：静图裁 alpha bbox → 等比到 371 高 →
+    224×400 画布 / 脚底 394 / 水平居中；行走逐帧去绿 + despill → **并集 bbox 一个缩放** → 20 帧 × 192 × 400 →
+    WebP q92。步态周期用「相邻帧平均差最小的滞后」量（这段是 16 帧/周期），
+    20 帧 = 一个周期（与其它方向同节奏），多出的 4 帧重复在**动作最慢**的时刻。
+  - 验收：`repair-kitchen-walk-assets.py --check` 对这张 sheet 白边 4.1% / 绿边 0% / 空洞 0 /
+    帧间体宽波动 3.7% / **行走身高 vs 静图 0.3%** / 留白 16px；`test/kitchen-sheet-size.test.ts`（20×192=3840）绿。
+  - `right` 不再单独留着：改成新 `left` 的镜像（成对才对称）。后斜向仍用 `up_right` 当基准、镜像出 `up_left`
+    （背面看不到脸，镜像足够）。
+- **护栏**：`test/kitchen-dir-facing.test.ts` 扩到五个角色（静图脸面积档位单调 + `face_dx` 符号 +
+  三对逐像素镜像 + 近重复 + `--self-test` 四类故障）。把四个角色 `git checkout` 回校准前那一版，
+  17 个用例里 12 个变红；恢复后全绿。
+  规则见 [`ASSET-PIPELINE.md`](ASSET-PIPELINE.md)「方向校准」，约定见 `AGENTS.md` 规则 46。
+- **取证**：`.evidence/scripts/verify-mail-253-all-dirs-2026-12-08.mjs`（真 Chromium 390×844，
+  五个角色的 8 方向走/站拼图 + 战斗舞台敌人朝向），产物在 `.evidence/email/253/`。
