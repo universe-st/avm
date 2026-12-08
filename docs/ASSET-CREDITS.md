@@ -1214,3 +1214,32 @@ v2 起改成每人一张、纯绿幕底（方便抠像），替换原来的 2×2
 - 取证：`.evidence/scripts/verify-mail-251-ne-thin-2026-12-08.mjs`（实机量化 + 连拍）、
   `.evidence/scripts/build-mail-251-evidence-2026-12-08.py`（帧条/GIF/对比图），
   产物在 `.evidence/email/251/`。
+
+## 11.23 老麦八方向朝向校准：换槽位 + 逐帧镜像（2026-12-08，邮件 252）
+
+**用户原话**：「你这里明显人物的姿态是往左上走而不是右上走的。」
+（指上一封回信里那张东北向行走帧——`old_mai_walk_up_right`。）
+
+- **根因**：不是缩放、也不是白边。这批八方向素材是「转圈视频按 8 个等分点抽帧」出来的，
+  抽帧相位歪了 → 整套错位：`right` 文件里装的是**朝左**的侧面、`up_left` 装的是**朝右**的正面 3/4、
+  `up_right` 装的是**朝左**的背 3/4；四个斜向没有一张是真的斜向，`down_left` 与 `down` 几乎逐像素相同。
+  量化判据（老麦的白脸谱 + 红鼻）：校准前 `up_right` 白脸量 153px（全场最背）却偏置 `-0.219`（朝左）——
+  「最背 + 朝左」矛盾，画面就是「往左上走的背」。
+- **修法**：`tools/calibrate-kitchen-dirs.py --apply`，只做**换槽位 + 水平镜像**，
+  **没有重跑 AI、没有重编码丢画质**：
+  - `left` ← 原 `right`（朝左侧面）；`right` ← 原 `right` 的镜像（朝右侧面）
+  - `up` ← 原 `up_right`（最接近正背）；`up_left`/`up_right` ← 原 `up` 及其镜像
+  - `down_left`/`down_right` ← 原 `up_left` 及其镜像（朝右的正面 3/4）
+  - PNG 无损写回；行走 sheet **逐帧**镜像后按 `quality=92` 重存（整张翻转会把 20 帧顺序也翻过来）。
+- **未动**：`walkFrameWidth=200`、`walkHeightByDir`（全 371）、despill/白边结论都保持不变
+  （镜像不改变包围盒）。只是「最宽的那一向」从 `up_right` 换成了 `up`，
+  `repair-kitchen-walk-assets.py` 改成用 `widest_direction()` 现场量，不写死方向名。
+- **护栏**：`test/kitchen-dir-facing.test.ts`（白脸量单调 + 偏置符号 + 镜像关系 + `--self-test` 反向）；
+  把 16 个原始文件塞回去时 7 个用例里 6 个变红（实测），恢复校准后全绿。
+  规则见 [`ASSET-PIPELINE.md`](ASSET-PIPELINE.md)「方向校准」，约定见 `AGENTS.md` 规则 46。
+- **顺带审计（只量不改）**：其它四位角色的镜像/近重复统计在 `docs/ASSET-PIPELINE.md`「方向校准」§4。
+  最该重出的是太监（`left` 是背面、`up_left`≈`up_right`，均值差 5.39 / 仅 14.3% 像素不同）。
+- **取证**：`.evidence/scripts/verify-mail-252-dir-facing-2026-12-08.mjs`（真实路径东北向连拍 + 8 方向走/站）、
+  `.evidence/scripts/build-mail-252-evidence-2026-12-08.py`（8 宫格 / GIF / 前后对比），
+  产物在 `.evidence/email/252/`（`dir-grid-walk-390x844.png`、`dir-grid-stand-390x844.png`、
+  `ne-walk.gif`、`before-after-up-right.png`）。

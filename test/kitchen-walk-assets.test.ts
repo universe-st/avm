@@ -111,13 +111,17 @@ describe('老麦行走 sheet（old_mai_walk_*）', () => {
     for (const direction of DIRECTIONS) {
       const entry = oldMai().directions[direction]!;
       expect(entry.stillHeight, `${direction} 缺静态图`).not.toBeNull();
-      // 旧版 192 帧宽把 left / upRight 卡在 347 / 354 ——「朝东北走变瘦」的一半根因。
+      // 旧版 192 帧宽把最宽的那一向卡在 354 ——「朝东北走变瘦」的一半根因（邮件 246/251）。
+      // 邮件 252 的朝向校准把这张图换到了 `up`，所以这里只断言身高，不写死方向名。
       expect(
         entry.heightDev,
         `${direction} 走帧高 ${entry.bodyHeight} vs 静态 ${entry.stillHeight}（偏差 ${((entry.heightDev ?? 1) * 100).toFixed(1)}%）`,
       ).toBeLessThanOrEqual(HEIGHT_DEV_MAX);
     }
-    expect(oldMai().directions.up_right!.bodyHeight).toBeGreaterThanOrEqual(364);
+    // 最宽的那一向也要 ≈371（谁最宽会随素材变动，见 ASSET-PIPELINE「方向校准」）
+    for (const direction of DIRECTIONS) {
+      expect(oldMai().directions[direction]!.bodyHeight, `${direction} 走帧身高`).toBeGreaterThanOrEqual(364);
+    }
   });
 
   it('(a) 帧间人体宽度 / 身高波动 ≤12%（不逐帧按各自 bbox 缩放）', () => {

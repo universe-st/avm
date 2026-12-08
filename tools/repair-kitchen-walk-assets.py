@@ -64,13 +64,15 @@ MARGIN = DEFAULT_MARGIN
 
 #: **按角色声明帧宽**（2026-12-08 邮件 251）。
 #:
-#: 老麦东北向（up_right）行走帧的并集 bbox 是 184 宽 × 354 高：等比放大到静态图的 371 高
-#: 需要 193px，192 的帧宽装不下 → 只能停在 354（比站姿矮 4.6%）。改成 200 之后
+#: 老麦最宽的那一向（并集 bbox 184 宽 × 354 高）等比放大到静态图的 371 高需要 193px，
+#: 192 的帧宽装不下 → 只能停在 354（比站姿矮 4.6%）。改成 200 之后
 #: 8 个方向全部落到 371（20×200 = 4000 < 4096 的手机纹理上限）。
 #: 其它角色仍是 192，所以**不能改全局 `CH01_KITCHEN_FRAME`**（运行时按角色取帧宽）。
+#:
+#: 2026-12-08 邮件 252 的朝向校准把「最宽的那一张」从 `up_right` 换到了 `up`
+#: （同一份内容换了槽位），帧宽仍是 200：**最宽方向不能写死名字**，见 `widest_direction()`。
 SHEET_FRAME_W = {"old_mai": 200}
-#: 老麦的左侧向（left）并集 184 宽、放到 371 高要 197px，200 里只剩 1px 边；
-#: 内容居中贴图，1px 足够（`minMargin >= 1` 仍是硬约束）。
+#: 老麦最宽方向放到 371 高只剩 1px 边；内容居中贴图，1px 足够（`minMargin >= 1` 仍是硬约束）。
 SHEET_MARGIN = {"old_mai": 1}
 
 
@@ -577,10 +579,31 @@ def check_slug(slug: str, deep: bool, strict: bool = True) -> dict:
     return result
 
 
+def union_width(frame: np.ndarray) -> int:
+    box = frame_bbox(frame[..., 3])
+    return 0 if box is None else box[2] - box[0] + 1
+
+
+def widest_direction(slug: str) -> str:
+    """哪一方向的并集 bbox 最宽 —— 帧宽够不够只看它（2026-12-08 邮件 252 起不再写死名字）。"""
+    best = "down"
+    best_width = -1
+    for direction in DIRS:
+        path = CAST_DIR / slug / f"{slug}_walk_{direction}.webp"
+        if not path.exists():
+            continue
+        frames = sheet_frames(Image.open(path).convert("RGBA"))
+        width = max(union_width(frame) for frame in frames)
+        if width > best_width:
+            best, best_width = direction, width
+    return best
+
+
 def self_test() -> dict:
     """用合成素材证明检查真的会失败：干净 sheet 通过，加一圈白边后必须报。"""
     use_sheet_geometry("old_mai")
-    good = Image.open(CAST_DIR / "old_mai" / "old_mai_walk_up_right.webp").convert("RGBA")
+    widest = widest_direction("old_mai")
+    good = Image.open(CAST_DIR / "old_mai" / f"old_mai_walk_{widest}.webp").convert("RGBA")
     frames = sheet_frames(good)
     clean_white = max(rim_stats(frame)[0] for frame in frames)
     dirty = []
@@ -594,9 +617,10 @@ def self_test() -> dict:
     dirty_white = max(rim_stats(frame)[0] for frame in dirty)
     # 身高护栏：把同一批帧按**旧几何**（192 宽、留白 4）重排 —— 宽度装不下 371 高，
     # 只能停在 354（邮件 246 的状态）。`heightDev` 必须报。
-    old_frames, old_scale = fit_sheet(frames, target_height_for("old_mai", "up_right"), frame_w=192, margin=4)
-    old_metrics = sheet_metrics("old_mai", "up_right", old_frames, True)
+    old_frames, old_scale = fit_sheet(frames, target_height_for("old_mai", widest), frame_w=192, margin=4)
+    old_metrics = sheet_metrics("old_mai", widest, old_frames, True)
     return {
+        "widestDirection": widest,
         "cleanWhiteRim": round(clean_white, 4),
         "dirtyWhiteRim": round(dirty_white, 4),
         "threshold": WHITE_RIM_MAX,
