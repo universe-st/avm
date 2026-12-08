@@ -1179,3 +1179,38 @@ v2 起改成每人一张、纯绿幕底（方便抠像），替换原来的 2×2
   空洞 0–103 px、帧间体宽波动 2.1–3.5%。
 - 规则与阈值表：[`ASSET-PIPELINE.md`](ASSET-PIPELINE.md)「行走 sheet」。
 - 遗留：御厨（`cook_walk_*`）的行走帧也有同类白边（10.6–17.3%，未在本次处理），`--check --all` 会报 warn。
+
+## 23. 老麦行走 sheet 帧宽 192 → 200（2026-12-08，邮件 uid=251）
+
+用户原话（uid=251，回上一轮修复）：「第二个附件截图里老麦往右上角方向走时依然变瘦了。」
+
+- 对象：`public/assets/img/character/ch01/kitchen/old_mai/old_mai_walk_<dir>.webp`
+  从 **20 帧 × 192×400** 改成 **20 帧 × 200×400**（整张 4000 宽 < 4096）。
+- 根因：东北向（`up_right`）行走帧的并集 bbox 是 **184 宽 × 354 高**，等比缩放到静态图的
+  371 高需要 **193px**，192 装不下 → 只能停在 354（静态的 95.4%）。`walkHeightByDir` 把它记成 354，
+  运行时 `castScale` 再把这张 sheet**放大 4.8%**（0.66901 vs 站定 0.63835）。
+- 做法：`tools/repair-kitchen-walk-assets.py` 支持**按角色声明帧宽**（`SHEET_FRAME_W` / `SHEET_MARGIN`），
+  老麦取 200 / 留白 1px，八个方向全部按静态图身高（371）缩放；`src/assets/keys.ts` 加
+  `KitchenCastKeys.walkFrameWidth`（老麦 200，其余 192），`PairActor` / `KitchenEnemy` 切帧读它；
+  `oldMai.walkHeightByDir` 八个方向统一回 371。
+- 自检新增 **`heightDev`**：行走帧身高 vs 静态图身高 ≤2%（旧几何下 up_right 是 4.58%），
+  `--self-test` 会把当前帧按旧几何（192 宽）重排来证明这条护栏会红。
+  `test/kitchen-sheet-size.test.ts` 改成「每张 sheet 宽 = 该角色帧宽 × 20」。
+- 实测（390×844 真 Chromium）：修前走 / 站缩放 0.66901 / 0.63835（差 4.8%）、屏幕人体高
+  126.84–128.29 / 128.29 px；修后两边都是 **0.63835**、高 **128.29 / 128.29**，
+  且贴图帧宽运行时读到 200（不再是 192）。
+- **没解决的部分（诚实记录）**：帧间人体宽波动修前 33.8% → 修后 33.4%，**没有变**。
+  那是源美术的摆臂/偏航（单位缩放改不了宽高比），不是缩放问题。本轮为验证它试过三条路，
+  都不足以交付：
+  ①从 git 基线 `2a89c0a` 重新加工 → 并集高变成 319，八向掉到 343–367，**更差**（已回退）；
+  ②从原视频 `~/.dsh/game-material-master/projects/pmvx27yj9c39786/videos/upRight.mp4` 重抽 20 帧
+  → 包络 33.8% → 32.7%，且身高只有 291–295（视频里人物贴边被切），**不可用**；
+  ③按「手臂贴住身体／不许偏航」重跑该方向行走视频（`runVideos({keys:['upRight'],regenerate:true})`，
+  一次 MiniMax 计费）→ 视频层面包络 50% → 33.3%、torso 24.7% → 18.1%，但单周期抽样后 sheet 包络仍 ~33%，
+  风格与另 7 向一致但**没有可见改善**，故**未替换**已上线素材。
+  旧 `upRight.mp4` 备份在 `/tmp/mai251-video-backup/upRight-orig.mp4`（临时目录，重启即失效）；
+  项目里现在是重跑后的版本（更稳、无贴边），但 `frames`/`compose` 阶段仍是旧产物。
+- 规则与阈值表：[`ASSET-PIPELINE.md`](ASSET-PIPELINE.md)「行走 sheet」§1 铁律④、§3 事故记录。
+- 取证：`.evidence/scripts/verify-mail-251-ne-thin-2026-12-08.mjs`（实机量化 + 连拍）、
+  `.evidence/scripts/build-mail-251-evidence-2026-12-08.py`（帧条/GIF/对比图），
+  产物在 `.evidence/email/251/`。

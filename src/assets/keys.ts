@@ -529,6 +529,15 @@ export interface KitchenCastKeys {
    * 这里把「逻辑方向 → 该用哪张图」的映射修回来，不动美术文件。
    */
   readonly dirAlias?: Partial<Record<KitchenCastDir, KitchenCastDir>>;
+  /**
+   * 行走 sheet 的**单帧宽度**（像素）。
+   *
+   * 帧宽不是全局常量：老麦的东北向并集 184 宽，等比放大到静态图的 371 高需要 193px，
+   * 192 装不下 → 只能停在 354（比站姿矮 4.6%，2026-12-08 邮件 251 用户报「变瘦」）。
+   * 所以老麦整套 sheet 用 200 宽（20×200 = 4000 < 4096 仍安全），其它角色保持 192。
+   * 切帧（`texture.add`）必须用这个值，不能用全局 `CH01_KITCHEN_FRAME.width`。
+   */
+  readonly walkFrameWidth: number;
   /** 行走帧身高低于静态的这个比例 = 这张 sheet 抽坏了（角色走出画面），改用静态身高。 */
   readonly walkBrokenRatio: number;
 }
@@ -539,11 +548,15 @@ const snakeDir = (dir: string): string => dir.replace(/[A-Z]/g, (ch) => `_${ch.t
  * 御膳房阵容（2026-11-01 重出）：老麦/老肯/御厨/太监/门卫 各一套八方向。
  * key 与 url 都由 slug + 方向生成，加角色只改 `KITCHEN_CAST_SLUGS`。
  */
+/** 行走 sheet 的默认帧宽（其它角色仍是这个；老麦见 `walkFrameWidth` 的说明）。 */
+const DEFAULT_WALK_FRAME_WIDTH = 192;
+
 function kitchenCast(
   slug: string,
   heights: readonly [number, number, number, number, number, number, number, number],
   walkHeights?: readonly [number, number, number, number, number, number, number, number],
   dirAlias?: Partial<Record<KitchenCastDir, KitchenCastDir>>,
+  walkFrameWidth: number = DEFAULT_WALK_FRAME_WIDTH,
 ): KitchenCastKeys {
   const still = {} as Record<KitchenCastDir, string>;
   const walk = {} as Record<KitchenCastDir, string>;
@@ -566,6 +579,7 @@ function kitchenCast(
     heightByDir,
     heightRatio: (heightByDir.down ?? 371) / 371,
     walkHeightByDir,
+    walkFrameWidth,
     ...(dirAlias ? { dirAlias } : {}),
     walkBrokenRatio: 0.55,
   };
@@ -605,9 +619,12 @@ export const KITCHEN_CAST = {
   oldMai: kitchenCast(
     'old_mai',
     [371, 371, 371, 371, 371, 371, 371, 371],
-    // 2026-12-07 邮件 246：行走 sheet 重新走「整张一个缩放」(tools/repair-kitchen-walk-assets.py)，
-    // 每帧身高都压在静态图高度上；left / upRight 被单帧宽度 192 卡住，只能到 347 / 354。
-    [371, 371, 347, 371, 371, 371, 371, 354],
+    // 2026-12-08 邮件 251：帧宽从 192 改成 **200**（第 5 个参数），八个方向终于都能按静态图
+    // 的 371 高缩放 —— 旧 192 装不下东北向（并集 184×354，放到 371 高要 193px）。
+    // 现在 `walkHeightByDir` 全方向都是 371，走路和站定同高。
+    [371, 371, 371, 371, 371, 371, 371, 371],
+    undefined,
+    200,
   ),
   oldKen: kitchenCast(
     'old_ken',

@@ -264,10 +264,19 @@ pnpm android:release
       （含「逐帧等高」）缩放——那会把姿势差当尺寸差补偿掉，播起来忽胖忽瘦。
     - **必须 despill**：半透明边缘的 RGB 换成最近实心像素的颜色，否则白底/绿幕在轮廓上留白边/绿边。
     - **webp `quality=92`**，别用无损（体积 ×3）。
+    - **帧宽要装得下「371 高的那个方向」，且按角色声明**（2026-12-08 邮件 251）：老麦东北向并集
+      184 宽，放大到静态图的 371 高要 193px，192 装不下 → 只能停在 354（静态图的 95.4%）。
+      现在 `KITCHEN_CAST.oldMai.walkFrameWidth = 200`（20×200=4000 仍 < 4096），八个方向全部落回
+      **371**；其它角色仍是 192。切帧读 `cast.walkFrameWidth`，**不要用全局 `CH01_KITCHEN_FRAME.width`**，
+      也不要为了老麦把这个全局常量改掉。工具侧同一份声明在 `SHEET_FRAME_W` / `SHEET_MARGIN`
+      （老麦留白 1px，`left` 放到 371 高要 197px）。
     - 判定唯一真值 `tools/repair-kitchen-walk-assets.py --check`（`--json` 给测试读，`--self-test` 证明会红），
       护栏 `test/kitchen-walk-assets.test.ts`：白边 ≤8%、绿边 ≤3%、头部空洞 ≤400px、
-      脸谱白 ≥ 静态图 55%、帧间宽度/身高波动 ≤12%、内容留白 ≥1px。
+      脸谱白 ≥ 静态图 55%、帧间宽度/身高波动 ≤12%、**行走帧身高 vs 静态图 ≤2%**、内容留白 ≥1px。
       `--apply` 会重生 sheet；**改了行走帧身高要同步 `src/assets/keys.ts` 的 `walkHeightByDir`**。
+    - **帧间宽度 ±15% 不是缩放问题**：单位缩放的等比特性决定改不了宽高比，那是源美术的摆臂/偏航。
+      重抽窗口、换 baseline、重跑该方向视频都试过（视频层面 50%→33%，单周期抽样仍 ~33%），
+      后处理消不掉；要消只能连循环一起重画。数值与结论见 `docs/ASSET-PIPELINE.md`「行走 sheet」§3。
       素材已被写坏（整块白）时用 `--apply --source-git 2a89c0a` 从 245 之前的干净 alpha 重新加工。
 
 47. **视野渲染的多边形必须盖住「被命中的第一层墙格」（2026-12-08 邮件 249）**。
@@ -280,7 +289,17 @@ pnpm android:release
     墙角处用 `refineShadowEdge()` 二分补顶点，避免「近点→远点拉弦」照亮墙后三角。
     `hasLineOfSight()` / `visibleTiles()` 的口径**不许改**（敌人视锥按格子判定，不能因此看穿墙）。
     **不要**用「给墙单独加自发光 / 把暗幕整体调亮」绕过渲染几何——几何和格子判定必须同源。
-    细节与数值见 `docs/DESIGN-KITCHEN-MAP.md` §8.6，护栏 `test/kitchen-vision-wall-lit.test.ts`。
+    **命中格的「整格四角」也要全亮（2026-12-08 邮件 250）**：用户原话「我当然希望「墙砖四角也全亮」，
+    不要那种锯齿样子。」多边形是折线 —— 射线斜着从墙格**侧面**出射时停点落在格子**边上**而不是角上，
+    相邻两条射线一拉弦就把这格的远角切掉，一串墙砖看过去是一排 V 形黑口。所以
+    `castRayHit()` 撞墙时连「停在哪一格」一起报出来，`castVisionPolygon()` 汇总成
+    `VisionPolygon.wallTiles`（只收**格心能直视**的第一层墙格），场景 `paintVision()`
+    画完扇形后再把这些格子的**整格矩形**补擦 / 补绘一遍（暗幕与探索遮罩同源，战斗回来 / 重进也是亮的），
+    `tilesInPolygon(..., polygon.wallTiles)` 同源并进「看见」的集合。
+    补的矩形 == 该墙格占地（fog 空间 12 的整数方框，不加 epsilon），命中的是视线终点的第一层，
+    所以**墙后照旧全黑**；`hasLineOfSight()` / `visibleTiles()` 的口径一个字没改。
+    细节与数值见 `docs/DESIGN-KITCHEN-MAP.md` §8.6，护栏 `test/kitchen-vision-wall-lit.test.ts`、
+    `test/kitchen-vision-wall-corners.test.ts`。
 
 ## 3. 代码风格
 
@@ -457,8 +476,9 @@ pnpm android:release
   播出来就是"往上走一会儿大一会儿小"。`normalize-walk-sheet.py` 现在**逐帧等比校正**到同一高度，
   别再退回"一组 sx/sy 打天下"。
 - **行走 sheet 整张宽度必须 < 4096**（手机 GPU 常见上限，桌面 16384 测不出来）。20 帧 × 帧宽，
-  帧宽 224 就是 4480 → 真机上纹理创建失败、角色渲染成纯黑块。现在帧宽 192（3840），
-  由 `test/kitchen-sheet-size.test.ts` 守住，别再往上加。
+  帧宽 224 就是 4480 → 真机上纹理创建失败、角色渲染成纯黑块。现在**按角色**取帧宽：
+  御膳房其余角色 192（3840），老麦 200（4000，为了装下 371 高的东北向，见 §2 规则 46）。
+  由 `test/kitchen-sheet-size.test.ts` 守「每张 sheet 宽 = 该角色帧宽 × 20 且 < 4096」，别再加宽。
 - sprite 转圈的斜向 pick 要按实际帧校准：西北/东北容易取到正侧或正背；抽不准就直接用 `direct` 逐张生成，验收时看 8 方向图而不是只看四向。
 - 坐姿图如果自带椅子，必须用 `sittingOffsetY` 把椅子脚对齐地面，并在坐着时隐藏独立椅子；表情气泡用 `headPoint` 定位，别用脚底坐标。
 - 角色贴图的**不透明底边不一定等于 origin 的脚底线**：`setOrigin(0.5, 400/420)` 把落点钉在画布第 400 行，但跪姿 `zhou_kneel_up` 只画到第 383 行（比落点高 8.5 设计 px），站姿都画到 399。所以脚底阴影不能给所有角色共用一条 `ellipse(x, y+3, 118, 24)`——跪着的周全就是这么悬起来的。金殿现在按贴图 alpha 轮廓查表（`src/scenes/ch01-palace-shadow.ts` + `tools/measure-actor-footprint.py`），换贴图重跑工具、把数抄回表，`test/palace-shadow.test.ts` 会现场解码 PNG 对表。

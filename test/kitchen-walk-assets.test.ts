@@ -1,6 +1,6 @@
 import { spawnSync } from 'node:child_process';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { CH01_KITCHEN_FRAME, CH01_KITCHEN_WALK_FRAME_COUNT } from '../src/assets/keys';
+import { CH01_KITCHEN_WALK_FRAME_COUNT, KITCHEN_CAST } from '../src/assets/keys';
 
 /**
  * 老麦行走 sheet 的三条铁律护栏（2026-12-07 邮件 uid=246）。
@@ -24,6 +24,11 @@ const WHITE_RIM_MAX = 0.08;
 const GREEN_RIM_MAX = 0.03;
 const FACE_HOLE_MAX = 400;
 const BODY_WIDTH_MAX = 0.12;
+/** 行走帧身高 vs 静态图身高（2026-12-08 邮件 251）：走起来不许比站着矮一截。 */
+const HEIGHT_DEV_MAX = 0.02;
+
+/** 老麦的 sheet 帧宽 = 200（`KITCHEN_CAST.oldMai.walkFrameWidth`），不是全局 192。 */
+const OLD_MAI_SHEET_WIDTH = KITCHEN_CAST.oldMai.walkFrameWidth * CH01_KITCHEN_WALK_FRAME_COUNT;
 
 interface DirectionReport {
   readonly whiteRim: number;
@@ -33,6 +38,9 @@ interface DirectionReport {
   readonly faceWhiteMin: number | null;
   readonly bodyWidthDev: number;
   readonly bodyHeightDev: number;
+  readonly bodyHeight: number;
+  readonly stillHeight: number | null;
+  readonly heightDev: number | null;
   readonly minMargin: number | null;
   readonly width: number;
 }
@@ -86,16 +94,30 @@ describe('老麦行走 sheet（old_mai_walk_*）', () => {
     check();
   }, 120_000);
 
-  it('8 方向都在，整张宽度 = 帧宽 × 20 且 < 4096', () => {
+  it('8 方向都在，整张宽度 = 帧宽(200) × 20 = 4000 且 < 4096', () => {
     const report = oldMai();
+    // 200 而不是 192：东北向的并集 184 宽、放到静态图的 371 高要 193px（邮件 251）。
+    expect(KITCHEN_CAST.oldMai.walkFrameWidth).toBe(200);
+    expect(OLD_MAI_SHEET_WIDTH).toBe(4000);
     for (const direction of DIRECTIONS) {
       const entry = report.directions[direction];
       expect(entry, `${direction} 缺 sheet`).toBeDefined();
-      expect(entry!.width, `${direction} sheet 宽`).toBe(
-        CH01_KITCHEN_FRAME.width * CH01_KITCHEN_WALK_FRAME_COUNT,
-      );
+      expect(entry!.width, `${direction} sheet 宽`).toBe(OLD_MAI_SHEET_WIDTH);
       expect(entry!.width).toBeLessThan(4096);
     }
+  });
+
+  it('(a2) 每个方向的行走帧身高都对齐静态图（偏差 ≤2%，东北向 ≈371）', () => {
+    for (const direction of DIRECTIONS) {
+      const entry = oldMai().directions[direction]!;
+      expect(entry.stillHeight, `${direction} 缺静态图`).not.toBeNull();
+      // 旧版 192 帧宽把 left / upRight 卡在 347 / 354 ——「朝东北走变瘦」的一半根因。
+      expect(
+        entry.heightDev,
+        `${direction} 走帧高 ${entry.bodyHeight} vs 静态 ${entry.stillHeight}（偏差 ${((entry.heightDev ?? 1) * 100).toFixed(1)}%）`,
+      ).toBeLessThanOrEqual(HEIGHT_DEV_MAX);
+    }
+    expect(oldMai().directions.up_right!.bodyHeight).toBeGreaterThanOrEqual(364);
   });
 
   it('(a) 帧间人体宽度 / 身高波动 ≤12%（不逐帧按各自 bbox 缩放）', () => {
@@ -145,16 +167,25 @@ describe('老麦行走 sheet（old_mai_walk_*）', () => {
     }
   });
 
-  it('工具自检：同一套判定在合成坏素材上必须变红', () => {
+  it('工具自检：白边 + 旧几何（192 宽 → 354 高）两套判定都会变红', () => {
     const { stdout } = runTool(['--self-test', '--json']);
     const parsed = JSON.parse(stdout.trim().split('\n').at(-1) ?? '{}') as {
       cleanWhiteRim?: number;
       dirtyWhiteRim?: number;
       detected?: boolean;
+      oldGeometryHeight?: number;
+      oldGeometryHeightDev?: number;
+      detectedHeight?: boolean;
     };
     expect(parsed.detected, `干净 ${parsed.cleanWhiteRim} / 坏素材 ${parsed.dirtyWhiteRim}`).toBe(true);
     expect(parsed.dirtyWhiteRim ?? 0).toBeGreaterThan(WHITE_RIM_MAX);
     expect(parsed.cleanWhiteRim ?? 1).toBeLessThanOrEqual(WHITE_RIM_MAX);
+    // 反向验证：把同一批帧按**旧的 192 帧宽**重排，高度只能到 354 → 身高护栏必须报。
+    expect(
+      parsed.detectedHeight,
+      `旧几何下身高 ${parsed.oldGeometryHeight}、偏差 ${((parsed.oldGeometryHeightDev ?? 0) * 100).toFixed(1)}%`,
+    ).toBe(true);
+    expect(parsed.oldGeometryHeightDev ?? 0).toBeGreaterThan(HEIGHT_DEV_MAX);
   }, 60_000);
 
   it('--check 整体零违规', () => {

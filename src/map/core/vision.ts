@@ -159,6 +159,19 @@ export function visibleTiles(
  * 扇形视野的多边形版（渲染用；判定仍走上面的 tile 版）
  * ------------------------------------------------------------------ */
 
+/** 一格（列/行）。 */
+export interface TileRef {
+  readonly col: number;
+  readonly row: number;
+}
+
+/** 一条射线的结果：终点 + 命中的第一层挡视线格（没命中就是 null）。 */
+export interface RayHit {
+  readonly point: MapPoint;
+  /** 射线停在这一格的外沿上（= 本帧被照到的**第一层**墙格）；一路通畅时 null。 */
+  readonly wall: TileRef | null;
+}
+
 /**
  * 一条射线打到第一面遮光墙的交点。
  *
@@ -174,13 +187,19 @@ export function visibleTiles(
  * 现在多推一格到墙的**外沿**，多边形正好盖住整块墙格（墙砖可见），
  * 墙后再怎么画都在多边形外（仍然全黑）。厚度 >1 的墙只推这一层：
  * 出口格线同时也是下一格（第二层墙）的入口，不会打到更远。
+ *
+ * 只推一层还有副作用（2026-12-08 邮件 uid=250「墙砖四角也全亮」）：
+ * 斜射时射线可能从墙格的**侧面**出射，停点落在墙格外沿的中间，
+ * 相邻射线之间拉弦就把这格的远角切掉 → 视觉上是一排锯齿。
+ * 所以撞墙时同时把「停在哪一格」一起返回（`RayHit.wall`），
+ * 由 `castVisionPolygon()` 汇总成 `wallTiles`，场景据此把整格补齐。
  */
-export function castRay(
+export function castRayHit(
   room: RoomDef,
   origin: MapPoint,
   angleRad: number,
   range: number,
-): MapPoint {
+): RayHit {
   const tile = room.tileSize;
   const dx = Math.cos(angleRad);
   const dy = Math.sin(angleRad);
@@ -206,14 +225,14 @@ export function castRay(
   };
 
   // 起点本身在墙里（极少见）：直接返回原点，别把整片照亮。
-  if (blocked(col, row)) return { x: origin.x, y: origin.y };
+  if (blocked(col, row)) return { point: { x: origin.x, y: origin.y }, wall: null };
 
   const maxSteps = Math.ceil((maxRange / tile) * 2) + 2;
   // 参数 t 以「整格」为单位：t * tile = 实际走了多少像素
   for (let i = 0; i < maxSteps; i += 1) {
     const t = Math.min(tCol, tRow);
     if (!Number.isFinite(t) || t * tile > maxRange) {
-      return { x: origin.x + dx * maxRange, y: origin.y + dy * maxRange };
+      return { point: { x: origin.x + dx * maxRange, y: origin.y + dy * maxRange }, wall: null };
     }
     if (tCol < tRow) {
       col += stepCol;
@@ -229,11 +248,26 @@ export function castRay(
     const exitDistance = exitT * tile;
     if (!Number.isFinite(exitDistance) || exitDistance > maxRange) {
       // 出口已经出了射程：停在射程端点（墙只露出半格，也不会越界）。
-      return { x: origin.x + dx * maxRange, y: origin.y + dy * maxRange };
+      // 这里**不**上报整格：这格墙的整体在射程边缘的柔边里，补满反而会把
+      // 「一屏之外」的墙整块点亮（夜视仪效果）。柔边衰减下本来也看不出锯齿。
+      return { point: { x: origin.x + dx * maxRange, y: origin.y + dy * maxRange }, wall: null };
     }
-    return { x: origin.x + dx * exitDistance, y: origin.y + dy * exitDistance };
+    return {
+      point: { x: origin.x + dx * exitDistance, y: origin.y + dy * exitDistance },
+      wall: { col, row },
+    };
   }
-  return { x: origin.x + dx * maxRange, y: origin.y + dy * maxRange };
+  return { point: { x: origin.x + dx * maxRange, y: origin.y + dy * maxRange }, wall: null };
+}
+
+/** 一条射线打到第一面遮光墙的**交点**（不要命中格时用这个）。 */
+export function castRay(
+  room: RoomDef,
+  origin: MapPoint,
+  angleRad: number,
+  range: number,
+): MapPoint {
+  return castRayHit(room, origin, angleRad, range).point;
 }
 
 /** 某格是否挡视线（越界算挡）。 */
@@ -248,6 +282,21 @@ export interface VisionPolygon {
   readonly points: readonly MapPoint[];
   /** 脚下环境光的圆（没有就 null）。 */
   readonly ambient: { readonly radius: number } | null;
+  /**
+   * 本帧被射线照到的**第一层**墙格（去重，按击中顺序）。
+   *
+   * 多边形是折线：射线斜着从墙格侧面出射时，停点落在格子的边上而非角上，
+   * 相邻两条射线之间一拉弦就把这格的远角切掉 —— 一格格这样切，画面上就是
+   * 一排锯齿（2026-12-08 邮件 uid=250，用户：「墙砖四角也全亮，不要那种锯齿样子」）。
+   * 场景拿到这份集合后，把这些格子的**整格矩形**补擦 / 补绘一遍（`paintVision()`），
+   * 墙砖四角就都亮了。
+   *
+   * 为什么不会漏光到墙后：补的矩形 == 该墙格自己的占地，一像素都不越界；
+   * 而这一格是「射线撞到的第一格」，它的四个像素面就是视线终点 ——
+   * 墙后（第二层墙 / 墙后地板）仍在这些矩形之外，依旧全黑。
+   * 只在墙格**完整落在射程内**时才上报；射程边缘那圈仍在柔边里。
+   */
+  readonly wallTiles: readonly TileRef[];
 }
 
 /**
@@ -270,16 +319,34 @@ export function castVisionPolygon(
   const full = fov >= 359.5;
   const points: MapPoint[] = [];
   if (range <= 0) {
-    return { points, ambient: ambientRadius > 0 ? { radius: ambientRadius } : null };
+    return { points, ambient: ambientRadius > 0 ? { radius: ambientRadius } : null, wallTiles: [] };
   }
   // 全向（360°）时不重复首尾射线，否则起点/终点重合会画出一道多余的接缝。
   const count = full ? rays : rays + 1;
   const half = (fov * Math.PI) / 360;
-  const cast = (angle: number): { point: MapPoint; distance: number } => {
-    const point = castRay(room, origin, angle, range);
-    return { point, distance: Math.hypot(point.x - origin.x, point.y - origin.y) };
+  const cast = (angle: number): { point: MapPoint; wall: TileRef | null; distance: number } => {
+    const hit = castRayHit(room, origin, angle, range);
+    const point = hit.point;
+    return { point, wall: hit.wall, distance: Math.hypot(point.x - origin.x, point.y - origin.y) };
   };
-  const samples: { angle: number; point: MapPoint; distance: number }[] = [];
+  // 命中的第一层墙格（去重）：多边形只覆盖到墙格子集，场景要按整格补齐。
+  //
+  // 只收「格心真的能直视到」的格子：一条射线擦到墙角时，命中的那格可能整块都
+  // 缩在**另一面墙**后面（只从一条缝里露出来），补满整格就会从近处那面墙的
+  // 轮廓里「探」出来一角 —— 那就是又一个偷看墙后的说法。格心看不到 = 这格
+  // 大半是被挡着的，不值得为它补整格（余下的细缝仍由多边形按原样照亮）。
+  const wallTiles: TileRef[] = [];
+  const wallKeys = new Set<string>();
+  const noteWall = (wall: TileRef | null): void => {
+    if (!wall) return;
+    const key = tileKey(wall.col, wall.row);
+    if (wallKeys.has(key)) return;
+    wallKeys.add(key);
+    if (!hasLineOfSight(room, origin, tileCenter(room, wall.col, wall.row))) return;
+    wallTiles.push({ col: wall.col, row: wall.row });
+  };
+
+  const samples: { angle: number; point: MapPoint; wall: TileRef | null; distance: number }[] = [];
   for (let i = 0; i < count; i += 1) {
     const t = i / (count - 1 || 1);
     const angle = full ? (i / count) * Math.PI * 2 : headingRad - half + t * 2 * half;
@@ -288,15 +355,25 @@ export function castVisionPolygon(
   for (let i = 0; i < samples.length; i += 1) {
     const current = samples[i]!;
     points.push(current.point);
+    noteWall(current.wall);
     const next = samples[i + 1];
     if (!next) break;
     // 一条射线打在墙上、旁边那条从墙角缺口穿过去时，两点之间直接拉弦会把
     // 墙后的三角地带也照亮（「墙后透光」）。二分出视线被墙角切断的那个方向，
     // 在那儿补一个顶点，多边形就贴着墙角走。
     const corner = refineShadowEdge(room, origin, range, current, next);
-    if (corner) points.push(corner);
+    if (corner) {
+      points.push(corner.point);
+      // 墙角顶点也是「撞在这一格上」，整格补齐要带上它（否则阴影边缘那格
+      // 只有一个尖角被照亮，锯齿就剩在这里）。
+      noteWall(corner.wall);
+    }
   }
-  return { points, ambient: ambientRadius > 0 ? { radius: ambientRadius } : null };
+  return {
+    points,
+    ambient: ambientRadius > 0 ? { radius: ambientRadius } : null,
+    wallTiles,
+  };
 }
 
 /**
@@ -313,7 +390,7 @@ function refineShadowEdge(
   a: { readonly angle: number; readonly distance: number },
   b: { readonly angle: number; readonly distance: number },
   steps = 8,
-): MapPoint | null {
+): RayHit | null {
   const tile = room.tileSize;
   const near = Math.min(a.distance, b.distance);
   const far = Math.max(a.distance, b.distance);
@@ -332,11 +409,11 @@ function refineShadowEdge(
     if (distanceAt(mid) < threshold) nearAngle = mid;
     else farAngle = mid;
   }
-  const point = castRay(room, origin, nearAngle, range);
-  const distance = Math.hypot(point.x - origin.x, point.y - origin.y);
+  const hit = castRayHit(room, origin, nearAngle, range);
+  const distance = Math.hypot(hit.point.x - origin.x, hit.point.y - origin.y);
   // 二分收敛后必须还落在墙上（贴墙那一侧），否则不补这个顶点。
   if (distance > near + tile * 0.75) return null;
-  return point;
+  return hit;
 }
 
 /* ------------------------------------------------------------------ *
@@ -387,14 +464,23 @@ export function pointInPolygon(points: readonly MapPoint[], x: number, y: number
  * 于是「格子判定」与渲染反过来了（渲染只擦到墙外沿，格子却说墙后也亮）。
  * 现在：①贴着边界的那一圈只补 **半格以内、且真的能直视到** 的格子；
  * ②加一条 `hasLineOfSight` 兜底，隔着一堵墙的格子永远进不来。
+ *
+ * 2026-12-08 邮件 uid=250：`wallTiles`（`castVisionPolygon()` 上报的第一层墙格）
+ * 整格都要算「看见」—— 渲染是按整格补亮的（`paintVision()`），格子判定不跟上的话
+ * 又会出现「画亮了一格、`visible` 里没有」的分裂。这些格子全是撞墙的第一格，
+ * 不可能借它们看到墙后（`hasLineOfSight` 的口径没动）。
  */
 export function tilesInPolygon(
   room: RoomDef,
   origin: MapPoint,
   points: readonly MapPoint[],
+  wallTiles?: readonly TileRef[],
 ): Set<string> {
   const tiles = new Set<string>();
   const tile = room.tileSize;
+  if (wallTiles) {
+    for (const wall of wallTiles) tiles.add(tileKey(wall.col, wall.row));
+  }
   if (points.length < 3) {
     const own = worldToTile(room, origin);
     if (own) tiles.add(tileKey(own.col, own.row));

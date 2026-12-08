@@ -51,12 +51,40 @@ from PIL import Image, ImageFilter
 ROOT = Path(__file__).resolve().parents[1]
 CAST_DIR = ROOT / "public/assets/img/character/ch01/kitchen"
 DIRS = ("down", "up", "left", "right", "down_left", "down_right", "up_left", "up_right")
-FRAME_W = 192
+#: 默认帧宽 / 帧高 / 帧数。`FRAME_W` 是**当前处理中的角色**的帧宽（`use_sheet_geometry()` 会改它），
+#: 默认值单独存一份，别拿 `FRAME_W` 当默认值（会自己乘自己）。
+DEFAULT_FRAME_W = 192
+DEFAULT_MARGIN = 4
+FRAME_W = DEFAULT_FRAME_W
 FRAME_H = 400
 FRAMES = 20
 FIGURE_BOTTOM = 394
 #: 单帧左右留白（避免 NEAREST 采样时蹭到隔壁帧）
-MARGIN = 4
+MARGIN = DEFAULT_MARGIN
+
+#: **按角色声明帧宽**（2026-12-08 邮件 251）。
+#:
+#: 老麦东北向（up_right）行走帧的并集 bbox 是 184 宽 × 354 高：等比放大到静态图的 371 高
+#: 需要 193px，192 的帧宽装不下 → 只能停在 354（比站姿矮 4.6%）。改成 200 之后
+#: 8 个方向全部落到 371（20×200 = 4000 < 4096 的手机纹理上限）。
+#: 其它角色仍是 192，所以**不能改全局 `CH01_KITCHEN_FRAME`**（运行时按角色取帧宽）。
+SHEET_FRAME_W = {"old_mai": 200}
+#: 老麦的左侧向（left）并集 184 宽、放到 371 高要 197px，200 里只剩 1px 边；
+#: 内容居中贴图，1px 足够（`minMargin >= 1` 仍是硬约束）。
+SHEET_MARGIN = {"old_mai": 1}
+
+
+def frame_width_for(slug: str) -> int:
+    return SHEET_FRAME_W.get(slug, DEFAULT_FRAME_W)
+
+
+def use_sheet_geometry(slug: str) -> None:
+    """切到某个角色的 sheet 几何（帧宽 / 留白）。所有读 sheet 的入口都要先调它。"""
+    global FRAME_W, MARGIN
+    FRAME_W = frame_width_for(slug)
+    MARGIN = SHEET_MARGIN.get(slug, DEFAULT_MARGIN)
+
+
 #: 从源图重加工时的干净基线（邮件 245 之前那一版）。
 BASELINE_REV = "2a89c0a"
 
@@ -71,13 +99,22 @@ FACE_HOLE_MAX = 400
 BODY_WIDTH_MAX = 0.12
 #: 老麦脸谱白：头部区域白色不透明像素的中位数下限（一帧约 2000+）。
 FACE_WHITE_MIN = 1200
+#: 行走帧身高 vs 静态图身高的偏差上限（2026-12-08 邮件 251）。
+#: 迈步时人物不该比站着矮/高一截 —— 192 帧宽装不下 371 高的东北向就是这么暴露的。
+HEIGHT_DEV_MAX = 0.02
 
 
 # ---------------------------------------------------------------- 基础工具
 
 
-def sheet_frames(sheet: Image.Image) -> list[np.ndarray]:
-    return [np.array(sheet.crop((i * FRAME_W, 0, (i + 1) * FRAME_W, FRAME_H)).convert("RGBA")).astype(np.int16) for i in range(FRAMES)]
+def sheet_frames(sheet: Image.Image, width: int | None = None) -> list[np.ndarray]:
+    """把横条切成 20 帧。
+
+    `width` 默认 = 当前角色的帧宽；**读旧 sheet（几何还没换）时必须显式传它自己的帧宽**
+    （`sheet.width // FRAMES`），否则 200 宽的切片会把 192 的图切歪、内容被读成一整块。
+    """
+    step = width or FRAME_W
+    return [np.array(sheet.crop((i * step, 0, (i + 1) * step, FRAME_H)).convert("RGBA")).astype(np.int16) for i in range(FRAMES)]
 
 
 def frame_bbox(alpha: np.ndarray, threshold: int = 128) -> tuple[int, int, int, int] | None:
@@ -260,8 +297,19 @@ def repair_frame(frame: np.ndarray) -> tuple[np.ndarray, dict]:
     return out, {"noise": noise, "faceHole": filled}
 
 
-def fit_sheet(frames: list[np.ndarray], target_height: int) -> tuple[list[np.ndarray], float]:
-    """**整张 sheet 一个缩放**：并集 bbox 等比缩放，脚底对齐。"""
+def fit_sheet(
+    frames: list[np.ndarray],
+    target_height: int,
+    frame_w: int | None = None,
+    margin: int | None = None,
+) -> tuple[list[np.ndarray], float]:
+    """**整张 sheet 一个缩放**：并集 bbox 等比缩放，脚底对齐。
+
+    `frame_w` / `margin` 默认取当前角色的几何（`use_sheet_geometry()`）；
+    显式传值只给自检用（把同一批帧按「旧几何」重排，证明身高护栏会红）。
+    """
+    box_w = frame_w or FRAME_W
+    box_margin = MARGIN if margin is None else margin
     boxes = [frame_bbox(frame[..., 3], 8) for frame in frames]
     boxes = [box for box in boxes if box is not None]
     if not boxes:
@@ -271,7 +319,7 @@ def fit_sheet(frames: list[np.ndarray], target_height: int) -> tuple[list[np.nda
     ux1 = max(box[2] for box in boxes)
     uy1 = max(box[3] for box in boxes)
     union_w, union_h = ux1 - ux0, uy1 - uy0
-    usable_w = FRAME_W - MARGIN * 2
+    usable_w = box_w - box_margin * 2
     scale = min(target_height / union_h, usable_w / union_w)
     new_w = max(1, round(union_w * scale))
     new_h = max(1, round(union_h * scale))
@@ -279,10 +327,19 @@ def fit_sheet(frames: list[np.ndarray], target_height: int) -> tuple[list[np.nda
     for frame in frames:
         img = Image.fromarray(frame.astype(np.uint8), "RGBA").crop((ux0, uy0, ux1, uy1))
         img = img.resize((new_w, new_h), Image.LANCZOS)
-        canvas = Image.new("RGBA", (FRAME_W, FRAME_H), (0, 0, 0, 0))
-        canvas.alpha_composite(img, ((FRAME_W - new_w) // 2, FIGURE_BOTTOM - new_h))
+        canvas = Image.new("RGBA", (box_w, FRAME_H), (0, 0, 0, 0))
+        canvas.alpha_composite(img, ((box_w - new_w) // 2, FIGURE_BOTTOM - new_h))
         out.append(np.array(canvas).astype(np.int16))
     return out, scale
+
+
+def still_height(slug: str, direction: str) -> int | None:
+    """静态图里的实际身形高度（帧内像素）—— 行走帧身高要跟它对齐。"""
+    still = CAST_DIR / slug / f"{slug}_{direction}.png"
+    if not still.exists():
+        return None
+    box = frame_bbox(np.array(Image.open(still).convert("RGBA"))[..., 3])
+    return (box[3] - box[1]) if box else None
 
 
 def target_height_for(slug: str, direction: str) -> int:
@@ -295,6 +352,7 @@ def target_height_for(slug: str, direction: str) -> int:
 
 
 def rebuild(slug: str, source_dir: Path | None, source_git: str | None, force: bool = False) -> list[str]:
+    use_sheet_geometry(slug)
     log: list[str] = []
     tmp: tempfile.TemporaryDirectory | None = None
     if source_dir is None and source_git:
@@ -312,7 +370,9 @@ def rebuild(slug: str, source_dir: Path | None, source_git: str | None, force: b
             if not src_path.exists() or not walk_path.exists():
                 log.append(f"[skip] {slug}_{direction}: 缺文件")
                 continue
-            frames = sheet_frames(Image.open(src_path))
+            source_sheet = Image.open(src_path)
+            # 源 sheet 的帧宽可能还是旧的（192 → 200 的这一轮就是），按它自己的宽度切。
+            frames = sheet_frames(source_sheet, source_sheet.width // FRAMES)
             fixed = []
             stats = {"noise": 0, "faceHole": 0}
             for frame in frames:
@@ -331,8 +391,16 @@ def rebuild(slug: str, source_dir: Path | None, source_git: str | None, force: b
                 f" 统一缩放 ×{scale:.3f} → 高 {median_h}"
             )
             # 已经合格的 sheet 不再重存：WebP 有损，反复 apply 会一代代掉画质。
-            # （要强制重生就显式给 `--source-git <rev>`。）
-            if not force and not metric_violations(slug, direction, sheet_metrics(slug, direction, sheet_frames(sheet), True)):
+            # （要强制重生就显式给 `--source-git <rev>` / `--source-dir <dir>`。）
+            #
+            # 例外：**几何不对**（sheet 宽 ≠ 帧宽×帧数）必须重存 —— 2026-12-08 邮件 251
+            # 把老麦从 192 改到 200 时，旧 sheet 的内容其实都合格，只是画布宽度是旧的。
+            wrong_geometry = source_sheet.width != FRAME_W * FRAMES
+            if (
+                not force
+                and not wrong_geometry
+                and not metric_violations(slug, direction, sheet_metrics(slug, direction, sheet_frames(sheet), True))
+            ):
                 log.append(f"[--] {slug}_{direction}: {note}（已通过自检，不重存）")
                 continue
             sheet.save(walk_path, format="WEBP", quality=92, method=6)
@@ -345,6 +413,7 @@ def rebuild(slug: str, source_dir: Path | None, source_git: str | None, force: b
 
 def widen_eunuch() -> list[str]:
     """邮件 245 的一次性修法：太监行走帧比静态图瘦一圈，按头宽统一横向展开。"""
+    use_sheet_geometry("eunuch")
     log: list[str] = []
 
     def head_width(image: Image.Image) -> int | None:
@@ -439,6 +508,7 @@ def sheet_metrics(slug: str, direction: str, frames: list[np.ndarray], deep: boo
     median_h = int(np.median(heights)) if heights else 0
     face_white = int(np.median(whites)) if whites else None
     still_white = still_face_white(slug, direction) if deep and slug == "old_mai" else None
+    static_h = still_height(slug, direction)
     return {
         "whiteRim": round(white_rim, 4),
         "greenRim": round(green_rim, 4),
@@ -449,6 +519,9 @@ def sheet_metrics(slug: str, direction: str, frames: list[np.ndarray], deep: boo
         "bodyWidthDev": round(max((abs(width - median_w) / median_w for width in widths), default=0.0), 4),
         "bodyHeight": median_h,
         "bodyHeightDev": round(max((abs(height - median_h) / median_h for height in heights), default=0.0), 4),
+        # 行走帧身高 vs **静态图**身高（不是帧间波动）：这是「走起来比站着矮一截」的护栏。
+        "stillHeight": static_h,
+        "heightDev": round(abs(median_h - static_h) / static_h, 4) if static_h and median_h else None,
         "minMargin": min(margins) if margins else None,
     }
 
@@ -472,12 +545,18 @@ def metric_violations(slug: str, direction: str, entry: dict) -> list[str]:
         problems.append(
             f"{slug}_{direction}: 帧间身高波动 {entry['bodyHeightDev'] * 100:.1f}% > {BODY_WIDTH_MAX * 100:.0f}%"
         )
+    if entry.get("heightDev") is not None and entry["heightDev"] > HEIGHT_DEV_MAX:
+        problems.append(
+            f"{slug}_{direction}: 行走帧高 {entry['bodyHeight']} ≠ 静态 {entry['stillHeight']}"
+            f"（偏差 {entry['heightDev'] * 100:.1f}% > {HEIGHT_DEV_MAX * 100:.0f}%，帧宽 {FRAME_W} 可能不够）"
+        )
     if entry["minMargin"] is not None and entry["minMargin"] < 1:
         problems.append(f"{slug}_{direction}: 内容顶到帧边（留白 {entry['minMargin']}px）")
     return problems
 
 
 def check_slug(slug: str, deep: bool, strict: bool = True) -> dict:
+    use_sheet_geometry(slug)
     result = {"slug": slug, "directions": {}, "violations": [], "warnings": []}
     for direction in DIRS:
         path = CAST_DIR / slug / f"{slug}_walk_{direction}.webp"
@@ -500,6 +579,7 @@ def check_slug(slug: str, deep: bool, strict: bool = True) -> dict:
 
 def self_test() -> dict:
     """用合成素材证明检查真的会失败：干净 sheet 通过，加一圈白边后必须报。"""
+    use_sheet_geometry("old_mai")
     good = Image.open(CAST_DIR / "old_mai" / "old_mai_walk_up_right.webp").convert("RGBA")
     frames = sheet_frames(good)
     clean_white = max(rim_stats(frame)[0] for frame in frames)
@@ -512,11 +592,22 @@ def self_test() -> dict:
         frame[rim] = (252, 250, 252, 255)
         dirty.append(frame)
     dirty_white = max(rim_stats(frame)[0] for frame in dirty)
+    # 身高护栏：把同一批帧按**旧几何**（192 宽、留白 4）重排 —— 宽度装不下 371 高，
+    # 只能停在 354（邮件 246 的状态）。`heightDev` 必须报。
+    old_frames, old_scale = fit_sheet(frames, target_height_for("old_mai", "up_right"), frame_w=192, margin=4)
+    old_metrics = sheet_metrics("old_mai", "up_right", old_frames, True)
     return {
         "cleanWhiteRim": round(clean_white, 4),
         "dirtyWhiteRim": round(dirty_white, 4),
         "threshold": WHITE_RIM_MAX,
         "detected": dirty_white > WHITE_RIM_MAX > clean_white,
+        "oldGeometryScale": round(old_scale, 4),
+        "oldGeometryHeight": old_metrics["bodyHeight"],
+        "oldGeometryHeightDev": old_metrics["heightDev"],
+        "heightThreshold": HEIGHT_DEV_MAX,
+        "detectedHeight": bool(
+            old_metrics["heightDev"] is not None and old_metrics["heightDev"] > HEIGHT_DEV_MAX
+        ),
     }
 
 

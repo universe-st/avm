@@ -53,6 +53,10 @@ interface AssetDef {
 - Q 版行走 sheet 为 **20 帧 × 160×400（3200×400，WebP q92 约 200–400KB/张）**，由 `tools/make-ch01-q-walk20.py` 从「游戏素材大师」sprite 项目 `pmvnrpn64691ee5` 的 8 段行走视频**按步态周期重新抽帧**（不再插值）：每方向先找首尾最闭合的周期窗口（23–30 帧），再均匀取 20 帧，并按静态图统一缩放、脚底对齐；播放 65ms/帧。改帧数时要同步 `CH01_Q_WALK_FRAME_COUNT` 与场景构造 `walkFrameCount`；改尺寸/格式要同步 `bundles.ts` 的 url。
 - 重出某一方向时用技能脚本（与上面同一套规则，外加镜头拉远校正与接缝重挑）：`make-static-sprite.py --only <dir>` → `make-walk-sheet.py --dir-map "<源目录>=<dir>"`。静态帧的固定基准是**角色高 371 / 底边 394 / 水平中心 80**（160×400），八向必须一致，行走帧以静态图为对齐基准。
 - 资源路径/key 按 `map / character / cg / battle / ui` 分组，key 统一从 `src/assets/keys.ts` 取，详见 `docs/RENDER-LAYERS.md`。当前 `ch.01` 共 40 个文件。
+- 2026-12-08（邮件 251）：老麦 8 张行走 sheet 从 **20×192×400** 改成 **20×200×400**（整张 4000 宽，仍 < 4096）——
+  东北向并集 184 宽，放大到静态图的 371 高要 193px，192 装不下。帧宽改为**按角色声明**
+  （`KITCHEN_CAST.<slug>.walkFrameWidth`：老麦 200、其余 192），单帧高与脚底基线不变（400 / 394）。
+  细节见 `docs/ASSET-PIPELINE.md`「行走 sheet」铁律④，来源与实验见 `docs/ASSET-CREDITS.md` §23。
 - 2026-10-29 新增：沉睡症新闻回忆 CG `img.cg.ch01.news`（1080×1920 黑白 WebP，257 KB）与回忆 BGM `audio.bgm.ch01_crisis`（84s，1.34 MB）。Q 版 8 向 20 帧行走 sheet 占约 3.2 MB，章节包实际约 10.2 MB；`budgetKB` 已按实际登记为 12 MB，后续压缩行走帧时再回收。
 - BGM/SFX 标 `required:false`：音频失败只静音，不阻断剧情。
 - 2026-12-05：战斗胜利曲《小赢一把》`audio.bgm.ch01_victory` 入库 `battle.common`。规格 **28.0s / -16.3 LUFS /

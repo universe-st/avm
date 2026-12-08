@@ -52,7 +52,14 @@ export class KitchenEnemy {
       const texture = scene.textures.get(key);
       for (let index = 0; index < CH01_KITCHEN_WALK_FRAME_COUNT; index += 1) {
         if (!texture.has(String(index))) {
-          texture.add(index, 0, index * CH01_KITCHEN_FRAME.width, 0, CH01_KITCHEN_FRAME.width, CH01_KITCHEN_FRAME.height);
+          texture.add(
+            index,
+            0,
+            index * this.cast.walkFrameWidth,
+            0,
+            this.cast.walkFrameWidth,
+            CH01_KITCHEN_FRAME.height,
+          );
         }
       }
     }

@@ -2152,7 +2152,7 @@ export class Ch01KitchenScene extends UIScene {
       ambientRange: 2.5 * this.room.tileSize,
       rays: 96,
     });
-    const tiles = tilesInPolygon(this.room, player.position, polygon.points);
+    const tiles = tilesInPolygon(this.room, player.position, polygon.points, polygon.wallTiles);
     this.visible = tiles;
     for (const key of tiles) this.explored.add(key);
     this.carveVision(polygon);
@@ -2262,11 +2262,25 @@ export class Ch01KitchenScene extends UIScene {
     this.renderFog(polygon);
   }
 
-  /** 把扇形（含脚下柔光）画到某个 2D 上下文里；擦除和重绘共用同一套几何。 */
+  /** 把扇形（含脚下柔光 + 命中的整格墙）画到某个 2D 上下文里；擦除和重绘共用同一套几何。 */
   private paintVision(ctx: CanvasRenderingContext2D, polygon: VisionPolygon, tint = '0,0,0'): void {
     const player = this.player;
     if (!player) return;
     const origin = this.toFogSpace(player.position);
+    // 边缘渐隐：射程 55% 以内全亮，到射程边缘淡出。硬切的扇形边在手机上像 UI 遮罩。
+    // 射程无限时这条渐变基本落在房间外，室内就是「到墙为止全亮」。
+    // 墙格补齐也用同一支笔刷，免得补出来的砖和周围亮度不同。
+    const rangeRt = this.playerVisionRange() / Ch01KitchenScene.FOG_RT_SCALE;
+    const falloff = ctx.createRadialGradient(
+      origin.x,
+      origin.y,
+      rangeRt * 0.55,
+      origin.x,
+      origin.y,
+      rangeRt,
+    );
+    falloff.addColorStop(0, `rgba(${tint},1)`);
+    falloff.addColorStop(1, `rgba(${tint},0)`);
     if (polygon.points.length >= 3) {
       // 从脚下出发画「扇形」而不是「弓形」：`castVisionPolygon` 只给弧上的点，
       // 直接闭合会连成一道弦，把玩家自己那块擦不到（会出现一条贴脸的暗缝）。
@@ -2277,21 +2291,28 @@ export class Ch01KitchenScene extends UIScene {
         ctx.lineTo(p.x, p.y);
       }
       ctx.closePath();
-      // 边缘渐隐：射程 55% 以内全亮，到射程边缘淡出。硬切的扇形边在手机上像 UI 遮罩。
-      // 射程无限时这条渐变基本落在房间外，室内就是「到墙为止全亮」。
-      const rangeRt = this.playerVisionRange() / Ch01KitchenScene.FOG_RT_SCALE;
-      const falloff = ctx.createRadialGradient(
-        origin.x,
-        origin.y,
-        rangeRt * 0.55,
-        origin.x,
-        origin.y,
-        rangeRt,
-      );
-      falloff.addColorStop(0, `rgba(${tint},1)`);
-      falloff.addColorStop(1, `rgba(${tint},0)`);
       ctx.fillStyle = falloff;
       ctx.fill();
+    }
+    // 命中的**第一层墙格整格补齐**（2026-12-08 邮件 uid=250）。
+    //
+    // 多边形是折线：射线斜着从墙格**侧面**出射时，停点落在格子边上而不是角上，
+    // 相邻两条射线一拉弦就把这格的远角切掉 —— 一格格这样切，屏幕上就是一排
+    // 「砖缝状锯齿」。用户原话：「我当然希望「墙砖四角也全亮」，不要那种锯齿样子。」
+    //
+    // 这里补的矩形**就是该墙格自己的占地**（fog 空间里 96/8 = 12px 的整数方框，
+    // 落不到隔壁一像素），所以：
+    // ① 补进去的每一像素都属于这面墙的砖面，不可能漏到墙后；
+    // ② 这格是射线撞到的第一格，它的像素面本来就是视线终点，第二层墙 / 墙后地板
+    //    仍在矩形之外（`test/kitchen-vision-wall-corners.test.ts` 有数值护栏）。
+    // 顺带写进探索遮罩（`carveVision()` 用的是同一个 `paintVision`），
+    // 所以战斗回来 / 重进、走过去再回头看，墙砖依然是亮的。
+    if (polygon.wallTiles.length > 0) {
+      const size = this.room.tileSize / Ch01KitchenScene.FOG_RT_SCALE;
+      ctx.fillStyle = falloff;
+      for (const wall of polygon.wallTiles) {
+        ctx.fillRect(wall.col * size, wall.row * size, size, size);
+      }
     }
     // 脚下环境光：径向渐变，边缘是渐隐的，不会转身时脚下忽明忽暗。
     if (polygon.ambient) {
