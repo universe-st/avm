@@ -1304,3 +1304,57 @@ v2 起改成每人一张、纯绿幕底（方便抠像），替换原来的 2×2
 - 细节与实测表见 [`ASSET-PIPELINE.md`](ASSET-PIPELINE.md)「老麦比例」，约定见 `AGENTS.md` 规则 46。
 - **取证**：`.evidence/scripts/verify-mail-254-thin-sprites.mjs`（`TAG=before|after`，真 Chromium 390×844，
   8 方向 × 站 1 张 + 走 10 帧），产物在 `.evidence/email/254/`。
+
+## 11.26 老麦八方向「转圈截帧」重切 + 行走视频重跑（2026-12-09，邮件 255）
+
+**用户原话**：「你用转圈截帧法」—— 不再用「换槽位 / 镜像 / 宽度归一化」凑角度，
+改用**转圈视频按实测角度重新截 8 张**。
+
+- **sprite 项目**：`pmvx27yj9c39786`（老麦-八方向-小丑q版，`imageMode: turn`）
+- **转圈视频**：沿用**原视频**，**没有重跑**（`01a19464-f265-7d88-a15f-0c6d6baf1d60`，
+  5.17s / 124 帧 / 1440×1920 / MiniMax，2026-10-31 生成）。本轮**零转圈额度**。
+- **候选帧 32 → 64 张**（本机 ffmpeg，免费）。原因见 `docs/ASSET-PIPELINE.md`
+  「转圈截帧：等分点为什么一定是错的」——这圈转身**不是匀速**，32 张等分里没有一张是真 45°。
+- **截帧下标（本轮最终）**：
+
+  | 方向 | 候选帧下标 | 命中视频帧 | 实测偏航 |
+  | --- | --- | --- | --- |
+  | `front`（down） | 0 | f001 | 0° |
+  | `downLeft` | 10 | f020 | 45° |
+  | `left` | 16 | f033 | 90°（左侧面） |
+  | `upLeft` | 22 | f044 | 135° |
+  | `back`（up） | 27 | f054 | 180° |
+  | `upRight` | 31 | f062 | 225° |
+  | `right` | 38 | f075 | 270°（右侧面） |
+  | `downRight` | 44 | f087 | 315° |
+
+  判据是**腰带（黑色横带）投影宽**：正面 88、侧面 17、真 45° = √((88²+17²)/2) = 63.4，
+  实测四个斜向 61–62（`down_left` 62 / `down_right` 62 / `up_left` 61 / `up_right` 61）。
+- **行走视频重跑 5 段**（其余 3 向由基准**逐帧镜像**得到，仓库约定见 AGENTS.md 规则 46 ③）：
+
+  | 方向 | 任务 id | 计费 |
+  | --- | --- | --- |
+  | `front`（down） | `01a25838-60dd-7bc0-8ad5-c0d3c14a15b8` | 1 |
+  | `left` | `01a25838-61a8-7d34-840c-4163e77f7cdf` | 1 |
+  | `downLeft` | `01a25838-6229-75b2-9449-d8e24270d842` | 1 |
+  | `back`（up） | `01a25849-4ec3-78c3-b667-d7a413a6bf10` | 1（前置 2 次提交被 MiniMax 拒：`RetCode 240`，未建任务、不计费） |
+  | `upLeft` | `01a2584d-6b83-7839-86bb-a12900e1eb26` | 1（同上，前置 1 次被拒） |
+
+  `right` / `downRight` / `upRight` **没有单独生成**：仓库的三对方向必须是逐像素镜像
+  （`tools/fix-oldmai-proportions.py --check` 逐像素比对），所以取基准的**逐帧镜像**，
+  这也省掉 3 次视频计费。合计 **5 次视频计费**（批准上限 8）。
+- **落盘**（`public/assets/img/character/ch01/kitchen/old_mai/`）：
+  - 8 张静态 `old_mai_<dir>.png`（224×400，内容高 371，底边 394，中心 112）
+    ← `tools/import-oldmai-turn-stills.py --apply`（抠像 + 等比缩放 + 三对镜像）；
+  - 8 张行走 `old_mai_walk_<dir>.webp`（20 帧 × 200×400，脚底 394，q92）
+    ← `tools/make-kitchen-walk20.py --apply`（步态周期抽 20 帧 + 整张一个缩放 + 整向一个横向系数）
+    + `tools/fix-oldmai-proportions.py --normalize --dirs up,down_left,up_left`
+    （受限宽度归一化：肩线以上不碰、脚底锚定、系数 clamp 0.85–1.20）。
+- **实物尺寸（屏幕上）**：`down 0.456 / down_left 0.340 / down_right 0.340 / left 0.307 /
+  right 0.307 / up_left 0.364 / up_right 0.364 / up 0.445`（宽/高）。修前是
+  `down_left/down_right 0.383`（那是**只转了 ~30°** 的正面 3/4）。
+- **计费小结**：转圈视频 0 次（复用），行走视频 5 次，静图 0 次（截帧免费）。
+- 规则与实测表见 [`ASSET-PIPELINE.md`](ASSET-PIPELINE.md)「转圈截帧重切」，约定见 `AGENTS.md` 规则 46。
+- **取证**：`.evidence/scripts/verify-mail-255-turn-recut.mjs`（`TAG=before|after`，真 Chromium 390×844，
+  8 方向 × 站 1 + 走 10 帧 + 前斜向特写），拼图 `.evidence/scripts/compose-mail-255.py`，
+  产物 `.evidence/email/255/`。

@@ -412,3 +412,82 @@ python3 tools/repair-kitchen-walk-assets.py --check      # 白边/绿边/脸谱/
 护栏 `test/kitchen-oldmai-proportions.test.ts`。实机取证
 `.evidence/scripts/verify-mail-254-thin-sprites.mjs`（`TAG=before|after`，8 方向 × 站 1 张 + 走 10 帧，
 真 Chromium 390×844，产物在 `.evidence/email/254/<TAG>/`）。
+
+## 转圈截帧重切（2026-12-09 邮件 255：前斜向只有 ~20°）
+
+### 0. 一句话结论
+
+**八方向错了，先回 sprite 项目的转圈视频按实测角度重截，不要用镜像 / 换槽位 / 横向拉伸去凑。**
+角度是素材的固有属性，后处理只能改「看起来宽还是窄」，改不了「这个人朝哪」。
+
+### 1. 等分点为什么一定是错的
+
+sprite 模块默认把转圈视频**按时间等分**成 N 张候选帧，再取 N/8 的整数倍当八个方向。
+实测这圈转身**不是匀速**：老麦这段 5.17 秒 / 124 帧里，
+0°→90° 用 32 帧、90°→180° 只用 20 帧、180°→270° 用 23 帧、270°→360° 用 26 帧。
+于是 32 张等分（每张跨 ~3.9 视频帧）落在：`0° / 20° / 90° / 180° / 215° / 235° / 320° / 360°`
+—— 四个斜向**一张都没落在 45/135/225/315**，`downLeft` 干脆又是一张正面。
+
+> 这就是用户连着两轮说「前斜向只有 ~20°」的根子：不是缩放、不是镜像方向，
+> 是抽帧相位本身没有 45°。254 把宽高比凑进带内（0.383）反而把这个错固化成了「标准」。
+
+把候选帧提到 **64 张**（`runTurnFrames({count:64})`，本机 ffmpeg 免费）后，每张跨度 ~1.95 视频帧，
+再用实测角度反算下标，八个方向全部落在 ±3° 内。
+
+### 2. 怎么量「这张到底转了多少度」
+
+腰带（黑色横带）的**投影宽**是最稳的尺子：它是绕着身体一圈的刚性带，
+投影宽 `W(θ) = √(W_front² cos²θ + W_side² sin²θ)`（平涂贴片，随 cos 走，不按椭圆柱）。
+
+老麦实测：`W_front = 88`、`W_side = 17` → **真 45° 应为 √((88²+17²)/2) = 63.4**。
+本轮四个斜向量到 61–62（误差 <3°），正面 88、侧面 17、正背 82。
+`tools/import-oldmai-turn-stills.py --check` 会把这张表打出来。
+
+其它可用判据（互相独立，别只信一条）：
+`face_px` 档位（down 3055 > 前斜 2476 > 侧 1546 > 后斜 460 > up 82）、
+`face_dx` 符号（朝左为负）、逐像素镜像、宽高比（前斜 ≈ 正面 × cos45 = 0.71–0.76 倍）。
+
+### 3. 修法（本轮实际执行）
+
+1. `runTurnFrames({projectId, count:64})` —— 免费；
+2. `setTurnPicks` 写入实测下标（`front 0 / downLeft 10 / left 16 / upLeft 22 / back 27 /
+   upRight 31 / right 38 / downRight 44`）；**改 picks 会把该方向的 videos/frames 记录清空**
+   （文件还在磁盘上），动手前先备份 `videos/*.mp4`；
+3. `python3 tools/import-oldmai-turn-stills.py --apply`：抠像 → 371 高 → 底边 394 / 中心 112，
+   三对方向取基准的逐像素镜像；
+4. 行走视频：静图对了才重跑（视频以静图为**首帧**，静图错则视频白跑）。
+   本轮只重跑 **5 段**（down/left/up/down_left/up_left），另外三向取镜像；
+5. `python3 tools/make-kitchen-walk20.py --apply`：步态周期抽 20 帧 + 整张一个缩放
+   （**帧高中位数**落到 371，不是并集最大高）+ 整向一个横向系数；
+6. `python3 tools/fix-oldmai-proportions.py --normalize --dirs up,down_left,up_left`；
+7. `python3 tools/make-kitchen-walk20.py --mirror-only`（归一化会打破镜像，必须补这一步）。
+
+### 4. 两个新坑（都是本轮实测）
+
+- **行走视频比静图整体宽 15–25%**：模型画行走时人物会「变矮变宽」（老坑），
+  这批更狠 —— `down` 中位 228 / 静图 169。整向**一个**横向系数（不是逐帧）拉回静图宽度，
+  头部也一起缩；逐帧归一化只用来消残差（clamp 0.85–1.20、肩线以上不碰）。
+- **缩放基准要用帧高中位数**：用并集最大高当 371，其余帧整体偏矮
+  （`up_left` 中位只有 362，踩到 364 的护栏下限）。
+
+### 5. 要不要「镜像凑」
+
+**要，但只能用在「同一对方向」上**（`left↔right`、`up_left↔up_right`、`down_left↔down_right`）：
+一对里选一张来自视频的基准，另一张取它的逐像素镜像 —— 这是仓库既有契约
+（`fix-oldmai-proportions.py --check` 逐像素比对），也让 `PairActor`/`KitchenEnemy`/战斗贴图全自动正确。
+**不能**用镜像去补「缺失的角度」：镜像只翻左右，不会把 20° 变成 45°。
+
+### 6. 护栏
+
+```bash
+python3 tools/import-oldmai-turn-stills.py --check       # 8 张静图的宽高比 + 腰带角度 + 白边/绿边 + 三对镜像
+python3 tools/fix-oldmai-proportions.py --check          # 比例带 + 帧宽/头带摆动 + 三对镜像 + 脚底/身高
+python3 tools/calibrate-kitchen-dirs.py --check           # 朝向自洽（face_px 档位 + dx 符号 + 镜像）
+python3 tools/repair-kitchen-walk-assets.py --check       # 白边/绿边/脸谱/身高/留白
+python3 tools/fix-oldmai-proportions.py --self-test       # 压扁的静图 / 未归一化 sheet / 整帧缩放都会红
+```
+
+`fix-oldmai-proportions.py` 里前斜向的**下限**这轮从 0.36 降到 0.31：
+旧下限是按「只转了 30° 的正面 3/4」（0.456 × cos30 ≈ 0.395）定的，拿它当 45° 会把
+「没转过去」当标准。改成按 `cos45` 定带，另加一条 `DIAGONAL_SHARE_MAX`
+（斜向宽高比 ÷ 正面 ≤ 0.84、÷ 背面 ≤ 0.87）专门拦「没转过去」。

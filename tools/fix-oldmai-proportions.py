@@ -75,17 +75,28 @@ FRAMES = 20
 FIGURE_BOTTOM = 394
 STILL_CANVAS = (224, 400)
 
-#: 期望宽高比（宽 / 高，身高都是 371）。上一轮的目标带，本轮按实测收窄。
+#: 期望宽高比（宽 / 高，身高都是 371）。
+#:
+#: **2026-12-09 邮件 255 改过前斜向的下限**：静图不再用「手挑的正面 3/4」，而是从转圈视频
+#: 按实测角度重截（真的 45°）。旧下限 0.36 是按 254 换进来的那张**只转了 ~30°**的图定的
+#: （0.456 × cos30° ≈ 0.395），拿它当 45° 会把「没转过去」当标准。
+#: 这角色是平涂贴片，投影宽度随 cos 走：45° ≈ 正面 × 0.707 = 0.322，实测 0.340（含袍摆厚度）。
+#: 所以下限放到 0.31；「不许没转过去」由下面 `DIAGONAL_SHARE_MAX` 那条单独守。
 EXPECTED_RATIO: dict[str, tuple[float, float]] = {
     "down": (0.44, 0.48),
-    "down_left": (0.36, 0.42),
-    "down_right": (0.36, 0.42),
-    "left": (0.30, 0.34),
-    "right": (0.30, 0.34),
+    "down_left": (0.31, 0.38),
+    "down_right": (0.31, 0.38),
+    "left": (0.29, 0.34),
+    "right": (0.29, 0.34),
     "up": (0.41, 0.45),
     "up_left": (0.36, 0.40),
     "up_right": (0.36, 0.40),
 }
+
+#: 斜向**不许「没转过去」**：斜向宽高比 / 正面（或背面）宽高比 的上限。
+#: 真 45° 落在 cos45 = 0.707 附近（实测前斜 0.345/0.456 = 0.76、后斜 0.364/0.445 = 0.82）；
+#: 254 那张「30° 的正面 3/4」是 0.84、本轮修好之前 `down_left` 干脆等于正面（1.00）。
+DIAGONAL_SHARE_MAX = {"down_left": 0.84, "down_right": 0.84, "up_left": 0.87, "up_right": 0.87}
 
 #: 本轮做横向归一化的方向（`down` 本来就只有 2.3% 摆动、`left/right` 不在本轮范围）。
 NORMALIZE_DIRS = ("up", "up_left", "up_right", "down_left", "down_right")
@@ -101,8 +112,10 @@ MEDIAN_TO_STILL = (0.95, 1.05)
 
 #: 前斜向的「正面 3/4」源：252 校准之前的那一版（那时 down_right 还是正面偏转）。
 DIAGONAL_SOURCE_REV = "6d26aa1"
-#: 后斜向整向横向加宽的目标内容宽（141 / 371 = 0.380）。
-WIDEN_TARGET = {"up_left": 141, "up_right": 141}
+#: 后斜向整向横向加宽的目标内容宽。
+#: 2026-12-09 邮件 255 起**已经不需要手工加宽**：静图直接来自转圈视频的真 45° 截帧
+#: （0.364），加宽只会把「真斜向」再拉胖。留空表 = 这一步只打印「跳过」。
+WIDEN_TARGET: dict[str, int] = {}
 #: 镜像对判定容差（WebP 有损：镜像后重编码，逐帧平均差实测 ≤0.9/255）。
 MIRROR_MEAN_DIFF = 2.0
 
@@ -353,7 +366,9 @@ def widen_back_diagonals(force: bool = False) -> list[str]:
     log: list[str] = []
     source = "up_right"          # 252 校准里它是原图，up_left 是它的镜像
     partner = "up_left"
-    target = WIDEN_TARGET[partner]
+    target = WIDEN_TARGET.get(partner)
+    if target is None:
+        return ["[--] 后斜向不再手工加宽（255 起静图就是转圈视频里的真 45°），跳过"]
     still = np.asarray(load_still(source), dtype=np.int16)
     current = content_width(still[..., 3])
     factor = target / current if current else 1.0
@@ -503,6 +518,20 @@ def violations_of(entries: dict[str, dict], normalized_only: bool = True) -> lis
                     f"{SLUG}_{direction}: 行走帧宽中位数 {entry['frameWidthMedian']} / 静态 {entry['stillWidth']}"
                     f" = {entry['medianToStill']:.3f} 不在 {low}–{high}"
                 )
+    # 斜向**不许没转过去**：宽高比要明显比正面/背面窄（真 45° ≈ 0.71–0.82 倍）。
+    for diagonal, reference in (
+        ("down_left", "down"),
+        ("down_right", "down"),
+        ("up_left", "up"),
+        ("up_right", "up"),
+    ):
+        share = entries[diagonal]["stillRatio"] / entries[reference]["stillRatio"] if entries[reference]["stillRatio"] else 1.0
+        limit = DIAGONAL_SHARE_MAX[diagonal]
+        if share > limit:
+            problems.append(
+                f"{SLUG}_{diagonal}: 宽高比是 {reference} 的 {share:.2f} 倍（> {limit:.2f}"
+                f" → 没转到 45°，只是正面/背面稍微偏了一点）"
+            )
     # 前斜向**不得**比侧面还窄（这就是 254 的病根）。
     for diagonal in ("down_left", "down_right"):
         side = left if diagonal == "down_left" else right
@@ -626,6 +655,7 @@ def main() -> int:
     parser.add_argument("--swap-diagonals", action="store_true", help="只做第 1 步")
     parser.add_argument("--widen", action="store_true", help="只做第 2 步")
     parser.add_argument("--normalize", action="store_true", help="只做第 3 步")
+    parser.add_argument("--dirs", default="", help="--normalize 只做这些方向（逗号分隔，默认 NORMALIZE_DIRS）")
     parser.add_argument("--force", action="store_true", help="忽略幂等保护")
     parser.add_argument("--json", action="store_true")
     parser.add_argument("--self-test", action="store_true")
@@ -642,7 +672,8 @@ def main() -> int:
     if args.apply or args.widen:
         log += widen_back_diagonals(force=args.force)
     if args.apply or args.normalize:
-        for direction in NORMALIZE_DIRS:
+        targets = tuple(item.strip() for item in args.dirs.split(",") if item.strip()) or NORMALIZE_DIRS
+        for direction in targets:
             info = normalize_sheet(direction)
             log.append(
                 f"[{'ok' if info['written'] else '--'}] {SLUG}_{direction}: 目标宽 {info['targetWidth']}"
