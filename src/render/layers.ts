@@ -2,7 +2,7 @@
  * 原生 Phaser 渲染层级契约（Compose UI 永远在原生层之上）。
  *
  * 层次从下到上：
- *   background → props → markers → fog → characters → effects → input → cinematic → cg → debug
+ *   background → props → markers → fog → guide → characters → effects → input → cinematic → cg → debug
  *
  * 规则：
  * - 背景/道具/角色/CG 的 depth 只能从这里取，不允许在场景里写魔法数字。
@@ -28,6 +28,14 @@ export const LAYERS = {
    * 因此它必须低于 `characters`（角色 depth 1000–1900），只高于 `markers`（区域名/门牌）。
    */
   fog: 500,
+  /**
+   * 剧情指路盘（追踪段脚下的圆盘 + 指向箭头，2026-12-09 邮件 254）。
+   *
+   * **必须压在迷雾之上**：指针经常指向还没探索过的黑处（「草堆在西南角」），
+   * 放在 `markers` 里会被暗幕吃掉箭尖——那正好是「往哪走」这条信息本身。
+   * 又必须低于 `characters`：盘是踩在脚下的地面标记，不能盖住角色和他们的脚。
+   */
+  guide: 520,
   /** 世界内特效（飘字、交互气泡、光效）。 */
   effects: 3000,
   /** 原生输入层（摇杆等），在特效之上、章节卡之下。 */

@@ -161,3 +161,50 @@ describe('善变 · 世界里的脸也换', () => {
     expect(actor).toContain('this.label.setVisible(!on)');
   });
 });
+/**
+ * 2026-12-09 邮件 254 第 1 / 5 条：
+ * ①跟踪段要画出老麦老肯的视野锥，且与判定同源；
+ * ②他们在屏幕内就显示，不因为玩家没看向他们而淡出。
+ */
+describe('邮件 254 · 老麦老肯的视锥与「屏幕内就显示」', () => {
+  it('锥的 fov/range 与判定共用同一份常量（不许各写一套数字）', () => {
+    expect(source).toContain('const PAIR_VISION_FOV_DEG = 100;');
+    expect(source).toContain('const PAIR_VISION_RANGE_TILES = 2.5;');
+    const spots = block('private pairSpotsPlayer(dt: number)', 'private pairOvertookPlayer(');
+    expect(spots).toContain('this.room.tileSize * PAIR_VISION_RANGE_TILES');
+    expect(spots).toContain('PAIR_VISION_FOV_DEG / 2');
+    // 判定侧不许再有裸数字（2.5 格 / 50° 是邮件 254 之前的写法）。
+    expect(spots).not.toContain('tileSize * 2.5');
+    expect(spots).not.toContain('DegToRad(50)');
+    const cones = block('private drawPairCones(', 'private syncGuideDisc()');
+    expect(cones).toContain('castVisionPolygon(');
+    expect(cones).toContain('fovDeg: PAIR_VISION_FOV_DEG');
+    expect(cones).toContain('range: PAIR_VISION_RANGE_TILES * this.room.tileSize');
+  });
+
+  it('只在第三幕跟随 / 草堆 / 回灶台 / 第四幕画锥，且跳过看不见的人', () => {
+    expect(source).toContain("'pair',\n  'haystack',\n  'return',\n  'follow',");
+    const cones = block('private drawPairCones(', 'private syncGuideDisc()');
+    expect(cones).toContain('PAIR_CONE_PHASES.has(this.phase)');
+    expect(cones).toContain('pair.shown');
+    // 锥跟着敌人锥一起在 updateCones 里重画（同一套暂停语义）。
+    const update = block('private updateCones(dt: number)', 'private drawPairCones(');
+    expect(update).toContain('this.drawPairCones(graphics)');
+  });
+
+  it('屏幕内就显示：可见性多一条相机可视范围，敌人规则不动', () => {
+    const loop = block('for (const pair of [this.pairMai, this.pairKen])', '地图级警觉度只在自由探索里累积');
+    expect(loop).toContain('this.npcSeen(pair.position)');
+    expect(loop).toContain('this.inCameraView(pair.position)');
+    expect(source).toContain('private inCameraView(at: MapPoint, marginPx = 120): boolean');
+    // 敌人仍只按视线/脚下格子判可见。
+    expect(source).toContain('enemy.setBodyVisible(this.npcSeen(enemy.position));');
+  });
+
+  it('屏幕判定用相机 worldView，不读 window.innerWidth', () => {
+    const view = block('private inCameraView(', 'private revealAround(');
+    expect(view).toContain('cam.worldView');
+    expect(view).toContain('view.width');
+    expect(view).not.toContain('window.');
+  });
+});

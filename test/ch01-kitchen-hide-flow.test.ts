@@ -165,7 +165,9 @@ describe('第二幕 · 先躲进屏风，两人再进门', () => {
 
   it('两人进门是剧本演出：强制可见（玩家躲在屏风后不能转身）', () => {
     expect(scene).toContain('private pairForced = false');
-    expect(scene).toContain('pair.setVisionVisible(this.pairForced || this.npcSeen(pair.position))');
+    // 2026-12-09 邮件 254 第 5 条又加了一条「在相机画面内就显示」：
+    // 三条是**或**关系，配对/近身/屏幕内任意一条成立就不许淡出。
+    expect(scene).toContain('this.pairForced || this.npcSeen(pair.position) || this.inCameraView(pair.position)');
     const doorBeat = scene.slice(
       scene.indexOf('private openDoorForPair('),
       scene.indexOf('private spawnGateGuard('),

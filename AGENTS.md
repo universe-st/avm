@@ -357,8 +357,49 @@ pnpm android:release
     `tilesInPolygon(..., polygon.wallTiles)` 同源并进「看见」的集合。
     补的矩形 == 该墙格占地（fog 空间 12 的整数方框，不加 epsilon），命中的是视线终点的第一层，
     所以**墙后照旧全黑**；`hasLineOfSight()` / `visibleTiles()` 的口径一个字没改。
+    **还要把「同一条墙面」当成整体（2026-12-09 邮件 253）**：用户原话「现在斜着看墙还是有黑色锯齿
+    （左边的墙）。视野判断上应该把墙视为一个整体而不是单独的一块块。」——250 只解决了「一格内部的四角」，
+    没解决**格与格之间**：`wallTiles` 只收射线正好撞到的格子，同一条墙线上更远/更近的格子没被撞到就不补；
+    而地面扇形是按「墙格外沿」填色的，斜着看墙时扇形边缘会把墙格切掉一个角，那一格又不在 `wallTiles` 里，
+    屏幕上就剩一块三角亮斑，一串砖看过去就是阶梯。现在的两条口径（都在 `vision.ts`，别在场景里重算）：
+    ① `castVisionPolygon()` 把命中的第一层墙格沿墙面**轴向**归一成 `wallRuns`（相邻、仍是 `#`、
+       格心能直视、方向还在视锥/射程内才并进来；扩展格用 `firstWallTowards()` 按 DDA 复核「是第一面墙」，
+       隔着另一面墙的格子永远进不来）→ `wallTiles` 就是这些段的并集，**一格不漏**；
+    ② 新增 `VisionPolygon.floorPoints`：撞墙的射线在这里退回到**墙的迎光面**，`paintVision()` 只用它填地面扇形，
+       墙面像素全部交给 `wallTiles` 的整格矩形 —— 扇形再也不会把墙格切成半个。
+    `points`（停在墙格外沿）与 `hasLineOfSight()` / `visibleTiles()` / `castRay()` 的口径一个字没改，
+    `tilesInPolygon()` 照旧吃 `points + wallTiles`。**不要**把扇形填色换回 `points`、也不要为了「看起来不锯齿」
+    去调亮暗幕或给墙加自发光。
     细节与数值见 `docs/DESIGN-KITCHEN-MAP.md` §8.6，护栏 `test/kitchen-vision-wall-lit.test.ts`、
-    `test/kitchen-vision-wall-corners.test.ts`。
+    `test/kitchen-vision-wall-corners.test.ts`、`test/kitchen-vision-wall-runs.test.ts`。
+
+48. **追踪段的三件新东西：两人的视野锥 / 脚下指引盘 / 「屏幕内就显示」（2026-12-09 邮件 254）**。
+    用户原话：「在跟踪老麦和老肯的时候，和怪一样显示老麦和老肯的视野」「追踪时，角色脚下出现带指引标的
+    圆盘，指向被追踪者。中途因为剧情目标改变到草堆时，指引标方向改变」「剧情中，老麦、老肯只要活动在
+    屏幕内，就显示，不因为不在视野内而不显示。避免出现在草堆中干等而不知道老麦和老肯的情况，导致误以为卡死」。
+    三件事都在第三幕（`pair`）/ 草堆（`haystack`）/ 回灶台（`return`）/ 第四幕（`follow`）里：
+    - **锥与判定同源**：`pairSpotsPlayer()`（判定）与 `drawPairCones()`（渲染）读**同一组常量**
+      `PAIR_VISION_FOV_DEG=100` / `PAIR_VISION_RANGE_TILES=2.5`，渲染只走 `castVisionPolygon`。
+      **不许**在渲染侧另写 fov/range（旧注释写的「5 格」是错的，判定一直是 2.5 格，已改正）。
+      颜色用淡青 `PAIR_CONE_COLOR`（0.13 / 描边 0.28）：暖金/琥珀是巡逻的锥，画面上必须分得开。
+      只画 `pair.shown`（脚本可见且已淡入）的人——第四幕老肯已经 `hideNow()`，不能留幽灵锥。
+      暂停语义跟敌人锥一致：都在 `updateCones()` 里画，对话/菜单/冻结时整块 Graphics 不重画。
+    - **指引盘**（`ui/kitchen-guide-disc.ts`）：圆盘 + 短杆 + 箭头（chevron）。目标选择是纯函数
+      `src/story/ch01-kitchen-guide.ts` 的 `kitchenGuideTarget()` —— `pair` → **老肯**（队尾，§44），
+      `haystack` 未躲且未起疑 → **干草堆**，其余 → `null`。**不要**在场景里写 if，也不要复用交互金圈。
+      depth 取新加的 `LAYERS.guide`（520）：**迷雾之上、角色之下**——指针经常指向还没探索的黑处，
+      放进 `markers`（200）会被暗幕吃掉箭尖；压在角色之下才像「踩在脚下」。箭头按 `atan2` 的**真实朝向**
+      取标量半径画（用椭圆半径算斜向会歪十几度）。对话/卡面/菜单/选项/演出/转场/结束一律收掉
+      （`syncGuideDisc()` 在 `update()` 最前面收敛，后面的暂停分支都提前 return）。
+    - **屏幕内就显示**：`setVisionVisible(pairForced || npcSeen(pos) || inCameraView(pos))`，
+      `inCameraView()` 用相机 `worldView` + 120px 边距（不读 `window.innerWidth`，390×844 与 1200×648 同一套）。
+      原来的条件只有「视锥命中/近身」，玩家一转头两人就淡成透明 → 走廊跟丢、草堆干等像卡死。
+      **只给老麦老肯**：巡逻/门卫的 `npcSeen()` 一个字不动。
+    - **门卫仍然不出场**（承接 §45）：邮件 254 第 2 条加的旁白「门口，一个身披铠甲的守卫站在那里」只写门口，
+      场景不生成人形；门轴响的同一拍放 `showDoorLight()`（门缝漏进走廊的一束暖光，900ms 淡出，
+      reduced-motion 亮 320ms 直接撤），把上一句「一线光扫过走廊」画出来。
+    护栏 `test/ch01-kitchen-guide.test.ts`（目标选择 + 接线）、`test/ch01-kitchen-pair-follow.test.ts`
+    （锥的常量同源 / 屏幕内可见），实机 `.evidence/scripts/verify-mail-254-follow-cones-guide-2026-12-09.mjs`。
 
 ## 3. 代码风格
 

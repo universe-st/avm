@@ -110,6 +110,15 @@ export class PairActor {
     return !this.done;
   }
 
+  /**
+   * 现在画不画得出来（脚本可见 + 视线/屏幕内可见已淡入）。
+   *
+   * 场景用它决定「要不要给这个人画视锥」：隐藏/淡出中的人不能留一条幽灵锥。
+   */
+  get shown(): boolean {
+    return this.scriptVisible && this.visibility > 0.02;
+  }
+
   setPosition(point: MapPoint): void {
     const dx = point.x - this.positionValue.x;
     const dy = point.y - this.positionValue.y;

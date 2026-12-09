@@ -143,6 +143,8 @@ import {
 import { writeSlot, type SaveWriteResult } from '../app/save/save-store';
 import { planBgmRestore, resolvePlayerRestore } from '../app/save/restore-plan';
 import { restoreSaveFromScene } from '../app/save/load';
+import { kitchenGuideBearing, kitchenGuideTarget, type KitchenGuideTarget } from '../story/ch01-kitchen-guide';
+import { KitchenGuideDisc } from '../ui/kitchen-guide-disc';
 
 const PLAYER_SCALE = 0.6138;
 const PLAYER_HEAD_OFFSET = 232;
@@ -190,6 +192,30 @@ const KEN_SEARCH_SPEED = 123;
  */
 const PAIR_GAP_TILES = 2;
 const PAIR_FOLLOW_TILES = 4;
+/**
+ * 老麦/老肯的正面视锥（2026-12-09 邮件 254 第 1 条）。
+ *
+ * **判定与渲染共用这一份**：`pairSpotsPlayer()` 用它判「有没有认出你」，
+ * `drawPairCones()` 用同一组数字画扇形——画出来的锥永远等于真的会触发失败的锥，
+ * 不许在渲染侧另写一套（旧注释写的「5 格」是错的，判定一直是 2.5 格）。
+ */
+const PAIR_VISION_FOV_DEG = 100;
+const PAIR_VISION_RANGE_TILES = 2.5;
+/** 画锥的幕：第三幕跟随 / 草堆 / 得手后走回灶台 / 第四幕跟老麦。 */
+const PAIR_CONE_PHASES: ReadonlySet<KitchenPhase> = new Set<KitchenPhase>([
+  'pair',
+  'haystack',
+  'return',
+  'follow',
+]);
+/**
+ * 老麦/老肯视锥的颜色：淡青。
+ *
+ * 不能再用暖金/琥珀——那是巡逻的锥（0xffc96b / 0xff9d4d / 0xff4d4d），
+ * 追兵和「被追踪的两个人」在画面上必须一眼分得开。alpha 也比敌人更低：
+ * 两条锥常驻在地面上，糊住地板和人物就没法看走位了。
+ */
+const PAIR_CONE_COLOR = 0x8fe6ff;
 /** 领先队尾多少格算「走到他们前面」，以及容忍多久。 */
 const PAIR_OVERTAKE_TILES = 0.75;
 const PAIR_OVERTAKE_GRACE_MS = 800;
@@ -413,6 +439,15 @@ export class Ch01KitchenScene extends UIScene {
   /** 老麦停下等玩家时头顶的「跟上来」，否则玩家不知道队伍为什么不动了。 */
   private pairWaitText: Phaser.GameObjects.Text | null = null;
   private highlightRing: Phaser.GameObjects.Ellipse | null = null;
+  /**
+   * 追踪段的脚下指引盘（2026-12-09 邮件 254 第 4 条）。
+   *
+   * 是**新建的专用元素**（`ui/kitchen-guide-disc.ts`），不是交互金圈：
+   * 金圈表示「这里能按 E」，指引盘表示「被追踪的人/草堆在这边」，语义不能混。
+   */
+  private guideDisc: KitchenGuideDisc | null = null;
+  /** 门被拉开时漏进走廊的那束暖光（表现型，一次性；见 `showDoorLight()`）。 */
+  private doorLight: Phaser.GameObjects.Graphics | null = null;
   private card: TitleCard | null = null;
   private cardTimer: Phaser.Time.TimerEvent | null = null;
   private cardDone = false;
@@ -703,6 +738,8 @@ export class Ch01KitchenScene extends UIScene {
   override update(time: number, delta: number): void {
     // 每帧把「能不能动」收敛到当前状态：任何分支提前 return 也不会把摇杆留在禁用态。
     this.restoreControl();
+    // 脚下指引盘也在这里收敛：下面的暂停分支一律提前 return，盘跟着一起收掉。
+    this.syncGuideDisc();
     const dt = Math.min(50, Math.max(0, delta));
     this.syncDisguiseBody(dt);
     this.drawAlertMeter(time);
@@ -960,6 +997,8 @@ export class Ch01KitchenScene extends UIScene {
     this.screenVeil = null;
     this.pairWaitText = null;
     this.highlightRing = null;
+    this.guideDisc = null;
+    this.doorLight = null;
     this.joystick = null;
     this.keys = null;
     this.card = null;
@@ -1111,6 +1150,7 @@ export class Ch01KitchenScene extends UIScene {
       .setStrokeStyle(2, GOLD, 0.75)
       .setDepth(LAYERS.markers + 10)
       .setVisible(false);
+    this.guideDisc = new KitchenGuideDisc(this, this.reduced);
 
     this.enemies = this.room.patrols
       ? this.room.patrols
@@ -1338,6 +1378,20 @@ export class Ch01KitchenScene extends UIScene {
       disguiseBody: this.disguiseBody
         ? { cast: this.disguiseBodyCast, x: this.disguiseBody.position.x, y: this.disguiseBody.position.y }
         : null,
+      /** 追踪段脚下指引盘（邮件 254 第 4 条）：visible + 箭尖朝向（弧度，隐藏时 null）。 */
+      guideDisc: this.guideDisc
+        ? {
+            visible: this.guideDisc.state.visible,
+            bearing: Number.isFinite(this.guideDisc.state.bearing)
+              ? Math.round(this.guideDisc.state.bearing * 1000) / 1000
+              : null,
+          }
+        : null,
+      /** 当前对话页原文（断言新台词真的上屏，不用 OCR）。 */
+      dialogueText: this.dialogue?.pageText ?? '',
+      dialogueLine: this.dialogue?.state.lineIndex ?? -1,
+      /** 打字完成是「继续」、还在逐字是「补全」（截图脚本靠它等这一页打完）。 */
+      dialogueHint: this.dialogueHint.value,
       beatLock: this.beatLock,
       enemies: this.enemies.map((enemy) => ({
         id: enemy.def.id,
@@ -1567,6 +1621,7 @@ export class Ch01KitchenScene extends UIScene {
     this.updateVision(120);
     audioDirector.playSfxAt(CH01_KITCHEN_ASSET_KEYS.audio.door, { volume: 0.5 });
     this.cameras.main.flash(this.reduced ? 60 : 140, 40, 32, 24);
+    this.showDoorLight();
     this.pairMai?.setPosition(tileCenter(this.room, 15, 4));
     this.pairKen?.setPosition(tileCenter(this.room, 16, 4));
     this.pairMai?.setVisible(true);
@@ -1580,6 +1635,48 @@ export class Ch01KitchenScene extends UIScene {
     };
     this.pairMai?.walk([tileCenter(this.room, 15, 7)], PAIR_SPEED, arrive);
     this.pairKen?.walk([tileCenter(this.room, 16, 7)], PAIR_SPEED);
+  }
+
+  /**
+   * 传膳门被拉开的那一下：从门缝里斜斜漏进来的一束暖光。
+   *
+   * 2026-12-09 邮件 254 第 2 条要加一句「门口，一个身披铠甲的守卫站在那里」。
+   * 门卫**不出场**（AGENTS §45 / 邮件 244），画面上必须自己说清「门外有人、门真的开过」：
+   * 第一句旁白本来就写着「一线光扫过走廊」，这里把那一线光画出来。只有光、没有人形，
+   * 守卫仍然只以「门外的声音 + 门底缝的红光 + 这束光」存在。
+   *
+   * `prefers-reduced-motion`：不做淡出，亮 320ms 直接撤（不推拉、不呼吸）。
+   */
+  private showDoorLight(): void {
+    this.doorLight?.destroy();
+    const mouth = tileCenter(this.room, 15, 4);
+    const halfTop = this.room.tileSize * 1.15;
+    const halfBottom = this.room.tileSize * 2.1;
+    const g = this.add.graphics().setDepth(LAYERS.props + 6);
+    g.fillStyle(0xffe0a8, 0.2);
+    g.beginPath();
+    g.moveTo(mouth.x - halfTop, mouth.y - this.room.tileSize);
+    g.lineTo(mouth.x + halfTop, mouth.y - this.room.tileSize);
+    g.lineTo(mouth.x + halfBottom, mouth.y + this.room.tileSize * 1.5);
+    g.lineTo(mouth.x - halfBottom, mouth.y + this.room.tileSize * 1.5);
+    g.closePath();
+    g.fillPath();
+    this.doorLight = g;
+    const clear = (): void => {
+      if (this.doorLight === g) this.doorLight = null;
+      g.destroy();
+    };
+    if (this.reduced) {
+      this.time.delayedCall(320, clear);
+      return;
+    }
+    this.tweens.add({
+      targets: g,
+      alpha: 0,
+      duration: 900,
+      ease: 'Sine.easeOut',
+      onComplete: clear,
+    });
   }
 
   /**
@@ -1959,8 +2056,10 @@ export class Ch01KitchenScene extends UIScene {
   /**
    * 老麦/老肯的「看见」：和他们身后跟着是不同的。
    *
-   * 他们走的是朝向前方的视锥（100°/5 格、要有视线）；玩家跟在后头不会被发现，
+   * 他们走的是朝向前方的视锥（`PAIR_VISION_FOV_DEG` / `PAIR_VISION_RANGE_TILES`，
+   * 也就是 100° / 2.5 格、要有视线）；玩家跟在后头不会被发现，
    * 一旦跑到他们前面晃，就是被认出来了 —— 直接失败重试，不打仗。
+   * 画在屏幕上的扇形读的是**同一组常量**（见 `drawPairCones()`）。
    */
   private pairSpotsPlayer(dt: number): void {
     this.pairSpotClock += dt;
@@ -1974,7 +2073,7 @@ export class Ch01KitchenScene extends UIScene {
     for (const pair of [this.pairMai, this.pairKen]) {
       if (!pair) continue;
       const distance = Math.hypot(pair.position.x - player.position.x, pair.position.y - player.position.y);
-      if (distance > this.room.tileSize * 2.5) continue;
+      if (distance > this.room.tileSize * PAIR_VISION_RANGE_TILES) continue;
       if (!hasLineOfSight(this.room, pair.position, player.position)) continue;
       const facing = pair.facing;
       const angle = Math.abs(
@@ -1983,7 +2082,7 @@ export class Ch01KitchenScene extends UIScene {
             facingToRadians(facing),
         ),
       );
-      if (angle > Phaser.Math.DegToRad(50)) continue;
+      if (angle > Phaser.Math.DegToRad(PAIR_VISION_FOV_DEG / 2)) continue;
       this.fail(
         pair === this.pairKen ? '老肯认出了你——这张脸不该出现在这儿。' : '老麦回头看了你一眼，笑意散了。',
         'pair',
@@ -2281,12 +2380,18 @@ export class Ch01KitchenScene extends UIScene {
     );
     falloff.addColorStop(0, `rgba(${tint},1)`);
     falloff.addColorStop(1, `rgba(${tint},0)`);
-    if (polygon.points.length >= 3) {
+    // 填色用 `floorPoints`（2026-12-09 邮件 uid=253）：撞墙的射线在这里退回到墙的
+    // **迎光面**，扇形到墙面就收笔。墙格本体的像素全部交给下面那段「整格补亮」，
+    // 两边在格线上严格接缝 —— 这样斜着看墙时，墙面不会再被扇形边缘切出一块块三角亮斑
+    // （用户原话：「现在斜着看墙还是有黑色锯齿（左边的墙）」）。
+    // `polygon.points` 是判定口径（停在墙格外沿），仍旧喂给 `tilesInPolygon()`，
+    // 墙格判定一个字没改。
+    if (polygon.floorPoints.length >= 3) {
       // 从脚下出发画「扇形」而不是「弓形」：`castVisionPolygon` 只给弧上的点，
       // 直接闭合会连成一道弦，把玩家自己那块擦不到（会出现一条贴脸的暗缝）。
       ctx.beginPath();
       ctx.moveTo(origin.x, origin.y);
-      for (const point of polygon.points) {
+      for (const point of polygon.floorPoints) {
         const p = this.toFogSpace(point);
         ctx.lineTo(p.x, p.y);
       }
@@ -2294,7 +2399,9 @@ export class Ch01KitchenScene extends UIScene {
       ctx.fillStyle = falloff;
       ctx.fill();
     }
-    // 命中的**第一层墙格整格补齐**（2026-12-08 邮件 uid=250）。
+    // 命中的**第一层墙格整格补齐**（2026-12-08 邮件 uid=250；2026-12-09 邮件 uid=253 起
+    // 这批格子已经是「墙面段」`wallRuns` 的并集：同一条墙线上相邻、同层、格心能直视的
+    // 格子都会进来，所以整条墙面连续亮，不再是一格一格的阶梯）。
     //
     // 多边形是折线：射线斜着从墙格**侧面**出射时，停点落在格子边上而不是角上，
     // 相邻两条射线一拉弦就把这格的远角切掉 —— 一格格这样切，屏幕上就是一排
@@ -2397,6 +2504,34 @@ export class Ch01KitchenScene extends UIScene {
     const distance = Math.hypot(at.x - player.position.x, at.y - player.position.y);
     if (distance > this.room.tileSize * nearTiles) return false;
     return hasLineOfSight(this.room, player.position, at);
+  }
+
+  /**
+   * 这个点在不在相机画面里（留一圈边距）。
+   *
+   * 2026-12-09 邮件 254 第 5 条：老麦老肯「只要活动在屏幕内就显示」。
+   * 原来的条件只有「脚下格子亮着 / 近身有视线」，玩家一转头（视锥没扫到）
+   * 两个人就淡成透明——走廊里跟着跟就跟丢了，草堆里干等更像卡死。
+   *
+   * 判定用相机的 `worldView`（世界坐标，已经吃进 zoom 与滚动），
+   * 390×844 与 1200×648 两个视口是同一套算法，不读 `window.innerWidth`。
+   * 相机还没画过第一帧时 `worldView` 是空的，退回 `scrollX + 视口大小`。
+   */
+  private inCameraView(at: MapPoint, marginPx = 120): boolean {
+    const cam = this.cameras.main;
+    const view = cam.worldView;
+    const hasView = view.width > 0 && view.height > 0;
+    const zoom = cam.zoom > 0 ? cam.zoom : 1;
+    const left = hasView ? view.x : cam.scrollX;
+    const top = hasView ? view.y : cam.scrollY;
+    const width = hasView ? view.width : cam.width / zoom;
+    const height = hasView ? view.height : cam.height / zoom;
+    return (
+      at.x >= left - marginPx &&
+      at.x <= left + width + marginPx &&
+      at.y >= top - marginPx &&
+      at.y <= top + height + marginPx
+    );
   }
 
   /** 把一块区域标成已探索：剧情把玩家逼进昏暗角落时，先让他看见该看见的东西。 */
@@ -2504,7 +2639,11 @@ export class Ch01KitchenScene extends UIScene {
 
     for (const pair of [this.pairMai, this.pairKen]) {
       if (!pair) continue;
-      pair.setVisionVisible(this.pairForced || this.npcSeen(pair.position));
+      // 2026-12-09 邮件 254 第 5 条：**只要在屏幕内就显示**，不因为玩家没看向他们而淡出。
+      // 这条只给老麦/老肯（剧情里的「人」）；巡逻/门卫的 `npcSeen` 规则一个字不动。
+      pair.setVisionVisible(
+        this.pairForced || this.npcSeen(pair.position) || this.inCameraView(pair.position),
+      );
       pair.updateVisibility(dt);
     }
 
@@ -2734,6 +2873,94 @@ export class Ch01KitchenScene extends UIScene {
       graphics.closePath();
       graphics.fillPath();
     }
+    this.drawPairCones(graphics);
+  }
+
+  /**
+   * 老麦/老肯的正面视锥（2026-12-09 邮件 254 第 1 条）。
+   *
+   * 用户原话：「在跟踪老麦和老肯的时候，和怪一样显示老麦和老肯的视野。」
+   *
+   * 三条口径：
+   * - **同一套射线**：`castVisionPolygon` + `PAIR_VISION_FOV_DEG`/`PAIR_VISION_RANGE_TILES`
+   *   与 `pairSpotsPlayer()` 的判定同源，画出来的锥就是真会认出你的范围；
+   * - **只画看得见的人**：`pair.shown` 为假（还没进场/已经隐藏/正在淡出）就不画，
+   *   否则第四幕会留下一条老肯的幽灵锥；
+   * - **暂停语义跟敌人锥一致**：本函数只在世界推进段被调用，对话/菜单/冻结时整块
+   *   Graphics 不再重画（画面停住），不会比敌人锥多活一帧。
+   */
+  private drawPairCones(graphics: Phaser.GameObjects.Graphics): void {
+    if (!PAIR_CONE_PHASES.has(this.phase)) return;
+    for (const pair of [this.pairMai, this.pairKen]) {
+      if (!pair || !pair.shown) continue;
+      const cone = castVisionPolygon(this.room, pair.position, facingToRadians(pair.facing), {
+        fovDeg: PAIR_VISION_FOV_DEG,
+        range: PAIR_VISION_RANGE_TILES * this.room.tileSize,
+        rays: 36,
+      });
+      if (cone.points.length < 3) continue;
+      graphics.fillStyle(PAIR_CONE_COLOR, 0.13);
+      graphics.lineStyle(2, PAIR_CONE_COLOR, 0.28);
+      graphics.beginPath();
+      graphics.moveTo(pair.position.x, pair.position.y);
+      for (const point of cone.points) graphics.lineTo(point.x, point.y);
+      graphics.closePath();
+      graphics.fillPath();
+      graphics.strokePath();
+    }
+  }
+
+  /**
+   * 追踪段的脚下指引盘（2026-12-09 邮件 254 第 4 条）。
+   *
+   * 每一帧在 `update()` 的最前面收敛一次（和 `restoreControl()` 同一个位置）：
+   * 因为那次之后有一串提前 return（菜单/卡面/对话/演出/转场），
+   * 只有放在这里才能保证「任何一种暂停都一定收掉盘」，而不用每处都补一行。
+   *
+   * 指向谁由纯函数 `kitchenGuideTarget()` 决定（可单测）；这里只负责
+   * 「目标 → 世界坐标 → 盘画在哪、箭尖朝哪」。
+   */
+  private syncGuideDisc(): void {
+    const disc = this.guideDisc;
+    const player = this.player;
+    if (!disc || !player) {
+      disc?.hide();
+      return;
+    }
+    const blocked =
+      this.dialogue !== null ||
+      this.cardVisible ||
+      this.strikePlaying ||
+      this.warping ||
+      this.ended ||
+      this.menuModal?.open === true ||
+      this.mapOpen ||
+      this.answerModal?.open === true ||
+      this.flightModal?.open === true ||
+      this.phase === 'expelled' ||
+      this.phase === 'failed' ||
+      this.phase === 'done';
+    const target = blocked
+      ? null
+      : kitchenGuideTarget({
+          phase: this.phase,
+          hidden: this.hidden,
+          suspectStarted: this.stoveSuspectStarted,
+          disguised: this.disguised,
+        });
+    const point = target ? this.guideTargetPoint(target) : null;
+    if (!point) {
+      disc.hide();
+      return;
+    }
+    disc.showAt(player.position, kitchenGuideBearing(player.position, point));
+  }
+
+  /** 指引目标的世界坐标。`ken` 取**队尾的老肯**（AGENTS §44），`hay` 取草堆的躲藏格。 */
+  private guideTargetPoint(target: KitchenGuideTarget): MapPoint | null {
+    if (target === 'ken') return this.pairKen?.position ?? null;
+    const hay = this.room.hides?.find((item) => item.id === 'hide.hay');
+    return hay ? tileCenter(this.room, hay.at[0], hay.at[1]) : null;
   }
 
   private drawAlertBorder(chasing: boolean, suspicious: boolean): void {
@@ -4904,6 +5131,10 @@ export class Ch01KitchenScene extends UIScene {
     this.backstabText = null;
     this.highlightRing?.destroy();
     this.highlightRing = null;
+    this.guideDisc?.destroy();
+    this.guideDisc = null;
+    this.doorLight?.destroy();
+    this.doorLight = null;
     this.warp?.destroy();
     this.warp = null;
     this.warping = false;
