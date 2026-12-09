@@ -615,9 +615,15 @@ def self_test() -> dict:
         frame[rim] = (252, 250, 252, 255)
         dirty.append(frame)
     dirty_white = max(rim_stats(frame)[0] for frame in dirty)
-    # 身高护栏：把同一批帧按**旧几何**（192 宽、留白 4）重排 —— 宽度装不下 371 高，
-    # 只能停在 354（邮件 246 的状态）。`heightDev` 必须报。
-    old_frames, old_scale = fit_sheet(frames, target_height_for("old_mai", widest), frame_w=192, margin=4)
+    # 身高护栏：把同一批帧按**装不下**的几何重排 —— 可用宽度比并集少 20px，
+    # 只能停在比 371 矮一截（邮件 251 之前 192 帧宽装 184 宽的并集就是这种状态，
+    # 停在 354）。`heightDev` 必须报。
+    #
+    # 别写死 192：2026-12-09 邮件 254 之后老麦最宽方向的并集是 174，192 已经装得下，
+    # 写死就会「自检仍然绿、但其实什么都没证明」。现在按现场并集反推一个不够的宽度。
+    union_w = max(union_width(frame) for frame in frames)
+    narrow_w = max(64, union_w - 20)
+    old_frames, old_scale = fit_sheet(frames, target_height_for("old_mai", widest), frame_w=narrow_w, margin=MARGIN)
     old_metrics = sheet_metrics("old_mai", widest, old_frames, True)
     return {
         "widestDirection": widest,
@@ -625,6 +631,8 @@ def self_test() -> dict:
         "dirtyWhiteRim": round(dirty_white, 4),
         "threshold": WHITE_RIM_MAX,
         "detected": dirty_white > WHITE_RIM_MAX > clean_white,
+        "oldGeometryFrameWidth": narrow_w,
+        "oldGeometryUnionWidth": union_w,
         "oldGeometryScale": round(old_scale, 4),
         "oldGeometryHeight": old_metrics["bodyHeight"],
         "oldGeometryHeightDev": old_metrics["heightDev"],

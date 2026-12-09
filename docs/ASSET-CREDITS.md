@@ -1279,3 +1279,28 @@ v2 起改成每人一张、纯绿幕底（方便抠像），替换原来的 2×2
   规则见 [`ASSET-PIPELINE.md`](ASSET-PIPELINE.md)「方向校准」，约定见 `AGENTS.md` 规则 46。
 - **取证**：`.evidence/scripts/verify-mail-253-all-dirs-2026-12-08.mjs`（真 Chromium 390×844，
   五个角色的 8 方向走/站拼图 + 战斗舞台敌人朝向），产物在 `.evidence/email/253/`。
+
+## 11.25 老麦八方向比例修正：换回正面 3/4 + 整向加宽 + 受限宽度归一化（2026-12-09，邮件 254）
+
+**本轮零生成、零额度**：全部靠 git 历史里的旧素材 + 水平镜像 + 受限横向归一化。没有调用游戏素材大师。
+
+- **动过的文件**（都在 `public/assets/img/character/ch01/kitchen/old_mai/`）：
+  - `old_mai_down_left.png` / `old_mai_walk_down_left.webp` ← git `6d26aa1` 的 `down_right`
+    （142×371 正面 3/4，face_dx −0.036 偏左）**原样**；
+  - `old_mai_down_right.png` / `old_mai_walk_down_right.webp` ← 同一张的**逐帧镜像**；
+  - `old_mai_up_left.png` / `old_mai_up_right.png`（+ 对应 walk sheet）：整向横向 ×1.146
+    （123→141 宽，0.332→0.380），`up_left` 由 `up_right` 的逐帧镜像生成，保证逐像素对称；
+  - `old_mai_walk_up / up_left / up_right / down_left / down_right.webp`：受限宽度归一化
+    （脚底 394 锚定、肩线以上不动、系数 clamp 0.85–1.20）。
+  - **其它四个角色一个字没动**（老肯/御厨/太监/禁军这一轮不在范围内）。
+- **为什么不是「重出一套」**：254 的病根是 252 把前斜向换成了侧面图（0.294，比纯侧面还窄），
+  而真正的正面 3/4 还躺在 git 里（`6d26aa1`）。换回来 + 镜像即可，画风/配色/脸谱与其它方向天然一致。
+- **验收**：`tools/fix-oldmai-proportions.py --check` 全绿（8 方向静态比例、帧宽摆动 ≤10%、
+  头带摆动 ≤6%、三对镜像、脚底 394、身高 371、留白 ≥1px）；
+  `calibrate-kitchen-dirs.py --check`（朝向仍自洽）与 `repair-kitchen-walk-assets.py --check`
+  （白边/绿边/脸谱/身高）都仍然绿。
+- **遗留**：前斜向的偏航角只有 ~20°（旧素材能给的最大值），要更斜只能重出 `down_left/down_right`
+  各一段行走视频（要花额度，本轮按约束没做）；`left/right` 的 21.7% 帧宽摆动本轮没动。
+- 细节与实测表见 [`ASSET-PIPELINE.md`](ASSET-PIPELINE.md)「老麦比例」，约定见 `AGENTS.md` 规则 46。
+- **取证**：`.evidence/scripts/verify-mail-254-thin-sprites.mjs`（`TAG=before|after`，真 Chromium 390×844，
+  8 方向 × 站 1 张 + 走 10 帧），产物在 `.evidence/email/254/`。

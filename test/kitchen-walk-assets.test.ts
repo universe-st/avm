@@ -171,7 +171,7 @@ describe('老麦行走 sheet（old_mai_walk_*）', () => {
     }
   });
 
-  it('工具自检：白边 + 旧几何（192 宽 → 354 高）两套判定都会变红', () => {
+  it('工具自检：白边 + 「帧宽装不下最宽方向」两套判定都会变红', () => {
     const { stdout } = runTool(['--self-test', '--json']);
     const parsed = JSON.parse(stdout.trim().split('\n').at(-1) ?? '{}') as {
       cleanWhiteRim?: number;
@@ -184,10 +184,11 @@ describe('老麦行走 sheet（old_mai_walk_*）', () => {
     expect(parsed.detected, `干净 ${parsed.cleanWhiteRim} / 坏素材 ${parsed.dirtyWhiteRim}`).toBe(true);
     expect(parsed.dirtyWhiteRim ?? 0).toBeGreaterThan(WHITE_RIM_MAX);
     expect(parsed.cleanWhiteRim ?? 1).toBeLessThanOrEqual(WHITE_RIM_MAX);
-    // 反向验证：把同一批帧按**旧的 192 帧宽**重排，高度只能到 354 → 身高护栏必须报。
+    // 反向验证：把同一批帧按**装不下**的帧宽（并集 −20px）重排，高度只能矮一截 → 身高护栏必须报。
+    // 不写死 192：邮件 254 之后最宽方向的并集是 174，192 已经装得下，写死就等于没验证。
     expect(
       parsed.detectedHeight,
-      `旧几何下身高 ${parsed.oldGeometryHeight}、偏差 ${((parsed.oldGeometryHeightDev ?? 0) * 100).toFixed(1)}%`,
+      `帧宽不够时身高 ${parsed.oldGeometryHeight}、偏差 ${((parsed.oldGeometryHeightDev ?? 0) * 100).toFixed(1)}%`,
     ).toBe(true);
     expect(parsed.oldGeometryHeightDev ?? 0).toBeGreaterThan(HEIGHT_DEV_MAX);
   }, 60_000);
