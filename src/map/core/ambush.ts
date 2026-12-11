@@ -80,8 +80,9 @@ export type BattleInitiative = 'party' | 'enemy';
 /**
  * 被怪贴上的那一瞬间，谁先动。
  *
- * 只有「没看见它」才给它先手——否则被追击时每次被抓都变成敌方连动，
- * 逃跑这件事就彻底没意义了。
+ * **御膳房自 2026-12-11 邮件 255 第 5 条第 4 款起不再调用它**：用户拍板「被追到 = 敌方全体先手」，
+ * 场景固定传 `initiative:'enemy'`，不再按「它在你视野里吗」分支。函数保留是因为它把
+ * 「视野外才算偷袭」这条旧规则写清楚了，其它模式（如果有）仍可直接复用。
  */
 export function contactInitiative(input: PlayerViewInput): BattleInitiative | null {
   return isOutsidePlayerView(input) ? 'enemy' : null;

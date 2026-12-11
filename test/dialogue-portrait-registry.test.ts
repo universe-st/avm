@@ -32,6 +32,7 @@ const STORY_SOURCES = [
   'src/story/ch01-prep.ts',
   'src/story/ch01-kitchen.ts',
   'src/story/ch01-kitchen-follow.ts',
+  'src/story/ch01-kitchen-detection.ts',
   'src/story/ch01-palace.ts',
   'src/story/ch01-first-battle.ts',
 ] as const;
@@ -115,7 +116,13 @@ describe('场景加载的 bundle 里必须有该场景说话人的立绘', () =>
       module: 'ch01Dorm',
       files: ['src/story/ch01-dorm.ts', 'src/story/ch01-after.ts', 'src/story/ch01-prep.ts'],
     },
-    { module: 'ch01Kitchen', files: ['src/story/ch01-kitchen.ts'] },
+    {
+      module: 'ch01Kitchen',
+      files: [
+        'src/story/ch01-kitchen.ts',
+        'src/story/ch01-kitchen-detection.ts',
+      ],
+    },
     { module: 'ch01Palace', files: ['src/story/ch01-palace.ts'] },
     { module: 'battleCh01', files: ['src/story/ch01-first-battle.ts'] },
   ];

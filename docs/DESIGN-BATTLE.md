@@ -304,17 +304,29 @@ hitPointsFor(origin, aim, hit): SlotId[]
   玩家 HP 在本场按 **110** 给（`buildKitchenEncounter` 默认值），双怪旧配置仍留 90。
 - 图鉴按**类型**记（`codexId`：`cook-phantom` / `helper-phantom` / `shade-phantom`），不按 `id`（`cook-phantom#2` 只是第 2 只）。
 
-### 6.2 先手回合（偷袭 / 被偷袭）
+### 6.2 先手回合（偷袭 / 被偷袭 / 主动出手）
 
-| 入口 | 判定 | 结果 |
+2026-12-11 邮件 255 第 5 条起，探索侧的攻击结算只有一份真值
+`resolveEngagement()`（`src/map/core/stealth.ts`），战斗场景只消费 `initiative`：
+
+| 入口 | 判定（`resolveEngagement`） | 结果 |
 | --- | --- | --- |
-| 玩家偷袭（背后按「偷袭」） | 场景固定 | `initiative:'party'`：我方**每个单位各行动一次**后才回到跑条 |
-| 被怪贴上 | 贴你的那只在玩家视野锥外（或视线被挡） | `initiative:'enemy'`：敌方每个单位各行动一次 |
-| 正面对撞 | 在视野锥内 | 正常跑条 |
+| 背后背刺（`canBackstab`：1.2 格内、背后 120°、警觉 < 0.6） | `mode:'stealth'` | **不进战斗**：敌人消失、玩家变成他的样子 10 秒（无经验） |
+| 「?」时攻击（`phase === 'suspicious'`） | `initiative:'party'` | 正常遭遇战，我方每个单位先行动一次 |
+| 「!」追击中主动攻击（`phase === 'chase'`） | `initiative:null` | 正常跑条，按 SPD 决定先手 |
+| 其余主动攻击（正面/侧面、目标还没发现你） | `initiative:'party'` | 我方先手 |
+| 被怪贴上（`enemy.caught`） | 场景固定 | `initiative:'enemy'`：敌方每个单位各行动一次 |
 
+- 主动攻击的搜索半径是 **2.2 格**（`ATTACK_RANGE_TILES`），比背刺的 1.2 格宽：被发现之后不需要先贴脸才能出手。
+  键位仍是 K，按钮/头顶提示在可背刺时写「偷袭」、其余写「攻击」。
+- 被追到**不再按「贴你的那只在不在玩家视野里」分支**：被追上就是被追上，敌方先手。
 - 纯逻辑：`nextSurpriseActor()`（按 SPD 降序、同速按 id）→ `beginTurn()`；`BattleState.surprise` / `surpriseActed`。
 - 先手回合**不动跑条**（gauge 保持 0）：先手用完后从同一基准开始，不会出现「先手方白赚一截量条」。
 - 场景侧只负责开场时给一句日志（「还没反应过来——你先出手。」/「抢在了你前面。」），不另算顺序。
+- 背刺变身期的 10 秒内攻击键不可用；「被看见涨警觉」照旧（`src/map/core/exposure.ts`），满格回**地图入口**，
+  不是检查点（邮件 255 第 5 条第 5 款）。
+- 追踪剧情（`pair`/`haystack`/`return`/`follow`）里被巡逻或老麦/老肯看见是**判负**，不进入本表：
+  见 `src/story/ch01-kitchen-detection.ts` 与 `docs/CH01-KITCHEN-SCRIPT.md` §3.3。
 
 ## 7. 两场战斗
 

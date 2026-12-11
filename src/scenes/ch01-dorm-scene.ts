@@ -62,8 +62,26 @@ import {
   CH01_PREP_PROMPT,
   CH01_PREP_ZHENG_LINES,
   CH01_PREP_ZHENG_PROMPT,
+  DORM_QUESTS,
+  dormQuestRows,
   type Ch01InteractableId,
 } from '../story/ch01-dorm';
+import {
+  NO_TRACKING,
+  primaryQuestId,
+  questBearing,
+  questView,
+  reconcileTracking,
+  trackedQuest,
+  withManualToggle,
+  type QuestDef,
+  type QuestView,
+  type TrackingState,
+} from '../story/quests';
+import { GuideDisc } from '../ui/guide-disc';
+import { openQuestPanel, type QuestPanelHandle } from '../ui/quest-panel';
+import { TutorialPresenter } from '../ui/tutorial-tip';
+import type { TutorialId } from '../story/tutorials';
 import {
   CH01_AFTER_FINALE,
   CH01_AFTER_HANDOFF,
@@ -230,6 +248,13 @@ const XIAOBAI_FLOAT_ANCHOR_Y: Record<FloatActorStep['anchor'], (feetY: number) =
  * 保持短：这段时间里 `startXiaobaiBob()` 会主动让位（见 `prepSettle`）。
  */
 const PREP_XIAOBAI_SETTLE_MS = 260;
+/**
+ * 任务指引盘指向小白时，从她的精灵中心下移多少（设计 px）。
+ *
+ * 小白是浮空的（`img.char.xiaobai` 原点是中心、缩放 0.45），直接指精灵中心等于指她的脸；
+ * 盘是地面上的东西，往下挪半个身子才像「去她脚下」。
+ */
+const XIAOBAI_GUIDE_FOOT_OFFSET = 42;
 
 /**
  * 第一章第一节 · 寝室。
@@ -295,6 +320,29 @@ export class Ch01DormScene extends UIScene {
   private highlightRing: Phaser.GameObjects.Ellipse | null = null;
   /** 准备阶段床/桌的常驻小标记（未领取时显示，避免玩家不知道能翻找）。 */
   private prepMarkers: { id: 'bed' | 'desk'; text: Phaser.GameObjects.Text; tween: Phaser.Tweens.Tween | null }[] = [];
+  /**
+   * 任务追踪 + 脚下指引盘（2026-12-11 邮件 uid=255 第 3 条：「之前宿舍地图的剧情也如此处理」）。
+   *
+   * 与御膳房同一套：`questViews` 每帧按当前进度重建（文案在 `src/story/ch01-dorm.ts`），
+   * `tracking` 是 `src/story/quests.ts` 的状态机，盘只画「正在追踪的任务」的目标。
+   */
+  private questViews: readonly QuestView[] = [];
+  private tracking: TrackingState = NO_TRACKING;
+  private questPanel: QuestPanelHandle | null = null;
+  /** 这一刻能不能开任务面板（HUD 用它决定左上角目标区是卡片还是普通文字）。 */
+  private readonly questsAvailable = ref(false);
+  /** 脚下的指引盘（与御膳房共用 `src/ui/guide-disc.ts`；寝室相机固定，世界坐标即屏幕坐标）。 */
+  private guideDisc: GuideDisc | null = null;
+  /**
+   * 统一的新手指引卡片（2026-12-11 邮件 uid=255 第 4 条：「游戏开始时新手教程增加任务列表指引」、
+   * 「进入御膳房前的宿舍自由活动期间增加物品栏、角色栏打开指引」）。
+   *
+   * 一次只显示一条，触发点两处：移动指引收起后的 `dorm.quests`、进入 prep 的 `dorm.menu`。
+   * 文案与队列都在 `src/story/tutorials.ts`，这里只负责"什么时候 enqueue"。
+   */
+  private tutorial: TutorialPresenter | null = null;
+  /** 教程卡从关到开/从开到关的那一帧收敛一次（`update()` 里比对，避免每帧 syncControls）。 */
+  private tutorialPaused = false;
   private prepLootDone = { bed: false, desk: false };
   private cg: CgOverlay | null = null;
   private emotionBubble: EmotionBubble | null = null;
@@ -563,6 +611,12 @@ export class Ch01DormScene extends UIScene {
     });
 
     this.installInput();
+    this.installDebugHook();
+    /**
+     * 新手指引的呈现器：必须在 `super.create()`（挂载 mvvm/页面）之后建，
+     * 否则 `mvvm.modal.open()` 还没有可用的 UI 场景。
+     */
+    this.tutorial = new TutorialPresenter(this.mvvm, { preview: this.preview });
     this.time.delayedCall(360, () => {
       if (this.transitioning) return;
       this.handleEvents(this.flow.start());
@@ -571,6 +625,21 @@ export class Ch01DormScene extends UIScene {
   }
 
   override update(_time: number, delta: number): void {
+    // 教程卡开关的那一帧收敛一次控制权（模态自己会冻世界，摇杆/提示要跟着收/还）。
+    this.syncTutorialPause();
+    // 任务追踪 + 脚下指引盘每帧在这里收敛：后面所有暂停分支都提前 return，
+    // 只有放在最前面才能保证「任何一种暂停都一定收掉盘」。
+    this.syncQuestGuide();
+    // 新手指引卡是模态：世界整块冻住（对话逐字/表演/移动都不走），关掉后从原状态继续。
+    if (this.tutorial?.open === true) {
+      this.player?.sync();
+      return;
+    }
+    // 任务面板是模态：世界整块冻住（对话逐字/表演/移动都不走），关掉后从原状态继续。
+    if (this.questPanel?.open === true) {
+      this.player?.sync();
+      return;
+    }
     const dt = Math.min(50, Math.max(0, delta));
     // 菜单打开 = 游戏暂停：不推进逐字、不跑表演、不吃移动。
     if (this.menuModal?.open === true) {
@@ -644,6 +713,11 @@ export class Ch01DormScene extends UIScene {
         audioDirector.playClick();
         this.interact();
       },
+      onQuests: () => {
+        audioDirector.playClick();
+        this.openQuests();
+      },
+      questsAvailable: this.questsAvailable,
     });
   }
 
@@ -778,6 +852,15 @@ export class Ch01DormScene extends UIScene {
     this.cardActive.value = false;
     this.tutorialVisible.value = false;
     this.tutorialDismissed = false;
+    // 任务追踪/面板不跨轮：`create()` 会重建盘，但状态要回到「还没追」。
+    this.questViews = [];
+    this.tracking = NO_TRACKING;
+    this.questPanel = null;
+    this.guideDisc = null;
+    // 教程卡也是场景级模态：重开/读档前先拆掉，别让上一轮的卡片挂在新一轮的 UI 上。
+    this.tutorial?.destroy();
+    this.tutorial = null;
+    this.tutorialPaused = false;
   }
 
   private createWorld(): void {
@@ -892,6 +975,8 @@ export class Ch01DormScene extends UIScene {
     });
     this.cg = new CgOverlay(this, this.reduced);
     this.emotionBubble = new EmotionBubble(this, this.reduced);
+    // 指引盘：世界层（LAYERS.guide），寝室相机不滚动，所以不需要 setScrollFactor。
+    this.guideDisc = new GuideDisc(this, this.reduced);
 
     const phone = this.room.interactables.find((item) => item.id === 'phone');
     const xiaobaiKey = CH01_ASSET_KEYS.characters.xiaobai;
@@ -983,6 +1068,14 @@ export class Ch01DormScene extends UIScene {
 
     // 玩家第一次推动方向就把新手指引收起来，避免挡住探索。
     this.dismissTutorial();
+    /**
+     * 移动指引收起之后，接着讲「任务」——**不能与它同时出现**（2026-12-11 邮件第 4 条）。
+     *
+     * 放在这里（而不是 `dismissTutorial()` 里）是因为移动指引被"跳过/切场景/进准备阶段"
+     * 收掉的其它路径不该补一条任务教程；只有"玩家真的学会走路了"这一拍才轮到它。
+     * 重复调用是空操作：呈现器按已读表与队列去重。
+     */
+    if (this.flow?.state.phase === 'explore') this.queueTutorial('dorm.quests');
 
     const step = (WALK_SPEED * deltaMs) / 1000;
     const result = moveWithCollision(
@@ -1246,6 +1339,9 @@ export class Ch01DormScene extends UIScene {
   private onInteractKey(event: KeyboardEvent): void {
     event.preventDefault();
     if (this.menuModal?.open === true) return;
+    // 任务面板 / 教程卡开着时 E 不能穿透到世界（模态只挡指针，键位要自己挡）。
+    if (this.questPanel?.open === true) return;
+    if (this.tutorial?.open === true) return;
     if (this.cutscene || this.performing) return;
     this.interact();
   }
@@ -1253,6 +1349,8 @@ export class Ch01DormScene extends UIScene {
   private onAdvanceKey(event: KeyboardEvent): void {
     event.preventDefault();
     if (this.menuModal?.open === true) return;
+    if (this.questPanel?.open === true) return;
+    if (this.tutorial?.open === true) return;
     if (this.cutscene || this.performing) return;
     if (this.cardVisible) {
       this.hideChapterCard();
@@ -1292,6 +1390,30 @@ export class Ch01DormScene extends UIScene {
     this.tutorialVisible.value = false;
   }
 
+  /**
+   * 请求一张新手指引卡（文案/队列在 `src/story/tutorials.ts`）。
+   *
+   * 唯一入口：场景里不要直接 `new TutorialPresenter` 或自己判断"看过没有"——
+   * 已读过滤与"一次只显示一条"的排队都在呈现器里，场景只声明"这一刻该讲什么"。
+   */
+  private queueTutorial(id: TutorialId): void {
+    this.tutorial?.enqueue(id);
+  }
+
+  /**
+   * 教程卡的开关只在这一处收敛控制权。
+   *
+   * 打开/关闭都可能发生在任意时刻（移动指引收起后、进入 prep 时、玩家点「知道了」），
+   * `onClose` 里回调 `syncControls()` 会在场景销毁/切换期间碰到半死的世界，
+   * 所以改成"下一帧比对状态"：`update()` 最前面调用，开/关各同步一次。
+   */
+  private syncTutorialPause(): void {
+    const open = this.tutorial?.open === true;
+    if (open === this.tutorialPaused) return;
+    this.tutorialPaused = open;
+    this.syncControls();
+  }
+
   /** 「跳过」：整段对话直接结束，后续事件照常发（目标更新、镜头等）。 */
   private skipDialogue(): void {
     // 表演期间「跳过」不该把流程推过正在播放的走位/起身。
@@ -1302,6 +1424,8 @@ export class Ch01DormScene extends UIScene {
 
   private interact(): void {
     if (this.menuModal?.open === true) return;
+    // 任务面板开着时不能穿透到世界交互/推进。
+    if (this.questPanel?.open === true) return;
     // 选项菜单是模态：菜单开着时底下的场景不能接着被 E/交互按钮推动（prep 是自由活动，
     // 之前只有 after 段用菜单，那里 phase 不是自由活动所以看不出来；这里必须挡住）。
     if (this.choiceModal?.open === true) return;
@@ -1609,6 +1733,13 @@ export class Ch01DormScene extends UIScene {
     const run = this.preview ? previewRun() : loadRunState();
     this.prepLootDone = { bed: run.flags['loot.bed'] === true, desk: run.flags['loot.desk'] === true };
     this.tutorialVisible.value = false;
+    /**
+     * 进入准备阶段（进御膳房前的自由活动）：讲一遍「角色 / 物品」在哪（邮件第 4 条）。
+     *
+     * 每台设备只弹一次（已读表在 `settings.seenTutorials`），所以读档/重开进 prep 不会再挡；
+     * `layoutPrep()` 本身是幂等的（每次 objective 更新都会走一遍），重复 enqueue 也被队列吞掉。
+     */
+    this.queueTutorial('dorm.menu');
     this.placeXiaobaiForPrep();
     this.syncControls();
     this.syncPrepMarkers();
@@ -2197,6 +2328,195 @@ export class Ch01DormScene extends UIScene {
     this.updateNear();
   }
 
+  /**
+   * 任务追踪 + 脚下的指引盘（2026-12-11 邮件 uid=255 第 3 条）。
+   *
+   * 用户原话：「之前的蓝圈箭头逻辑并入此逻辑。之前宿舍地图的剧情也如此处理。」
+   * 与御膳房同一套：**追踪中的任务 → 它的 `target` → 脚下的盘**，
+   * 没有第二条「剧情自动指路」的路径。
+   *
+   * 每帧在 `update()` 最前面收敛：之后的暂停分支（菜单/卡面/对话/表演/转场/任务面板）
+   * 全部提前 return，所以盘一定跟着一起收掉。
+   */
+  private syncQuestGuide(): void {
+    /**
+     * 教程卡开着时任务面板开不了（模态挡在前面），但左上角的「任务 ›」**标签要留着**：
+     * `dorm.quests` 的正文正在教「点左上角『任务』」，这一拍把入口藏掉，玩家会对着空气找按钮。
+     * 真正的入口仍被 `openQuests()` 的 `canOpenQuests()` 挡着（点不到、也开不出来）。
+     */
+    this.questsAvailable.value = this.canOpenQuests() || this.tutorial?.open === true;
+    this.syncQuestTracking();
+    const disc = this.guideDisc;
+    const player = this.player;
+    if (!disc || !player) {
+      disc?.hide();
+      return;
+    }
+    const blocked =
+      this.dialogue !== null ||
+      this.cardVisible ||
+      this.performing ||
+      this.transitioning ||
+      this.ended ||
+      this.cutscene !== null ||
+      this.menuModal?.open === true ||
+      this.choiceModal?.open === true ||
+      this.questPanel?.open === true ||
+      this.tutorial?.open === true ||
+      // 只有自由活动（explore / prep）才有「走进目标」这件事：
+      // 战后征召、命名、黑场胁迫这些演出段落里收掉盘。
+      !this.isFreeRoam();
+    const quest = blocked ? null : trackedQuest(this.questViews, this.tracking.trackedId);
+    const point = quest?.target ?? null;
+    if (!point) {
+      disc.hide();
+      return;
+    }
+    disc.showAt(player.position, questBearing(player.position, point));
+  }
+
+  /** 每帧收敛任务快照与追踪状态（纯规则在 `src/story/quests.ts`）。 */
+  private syncQuestTracking(): void {
+    this.questViews = this.buildQuestViews();
+    this.tracking = reconcileTracking(
+      this.tracking,
+      this.flow?.state.phase ?? 'intro',
+      this.questViews,
+      primaryQuestId(this.questViews),
+    );
+  }
+
+  /** 当前进度下的任务列表：文案来自 `src/story/ch01-dorm.ts`，坐标在这里解析。 */
+  private buildQuestViews(): readonly QuestView[] {
+    return dormQuestRows(this.flow?.state.phase ?? 'intro', {
+      talkedZheng: this.flow?.state.talkedZheng === true,
+      phoneFound: this.flow?.state.phoneFound === true,
+    }).map((row) =>
+      questView(DORM_QUESTS[row.id], row.status, this.resolveQuestTarget(DORM_QUESTS[row.id])),
+    );
+  }
+
+  /**
+   * 任务目标 → 世界坐标。
+   *
+   * 寝室只有两种：格坐标（郑卿的床 / 书桌）和动态的小白。
+   * 小白没成形/已经收起来时返回 null——面板显示「暂时不在场上」，盘先收起来，
+   * 但**追踪状态保留**（与御膳房同一条取舍）。
+   */
+  private resolveQuestTarget(def: QuestDef): MapPoint | null {
+    if (def.targetActor === 'xiaobai') {
+      const xiaobai = this.xiaobai;
+      if (!xiaobai || !xiaobai.visible) return null;
+      return { x: xiaobai.x, y: xiaobai.y + XIAOBAI_GUIDE_FOOT_OFFSET };
+    }
+    if (def.targetTile) return tileCenter(this.room, def.targetTile[0], def.targetTile[1]);
+    return null;
+  }
+
+  /** 现在能不能打开任务面板：只有自由活动、且没有任何模态/演出在图上一层时。 */
+  private canOpenQuests(): boolean {
+    return (
+      this.isFreeRoam() &&
+      this.dialogue === null &&
+      !this.cardVisible &&
+      !this.performing &&
+      !this.transitioning &&
+      !this.ended &&
+      this.cutscene === null &&
+      this.menuModal?.open !== true &&
+      this.choiceModal?.open !== true &&
+      this.questPanel?.open !== true &&
+      // 教程卡开着时不要再叠一个任务面板（一张卡挡一张卡）。
+      this.tutorial?.open !== true
+    );
+  }
+
+  /**
+   * 左上角目标区 → 任务面板。
+   *
+   * 打开前把任务表再收敛一次（面板拿的是快照）；面板开着时 `update()` 早退，世界不动。
+   * 点「追踪/停止追踪」交回 `withManualToggle()`：同一时刻只能追一条、手动停止不被自动追踪
+   * 顶回来，两条规则都在 `src/story/quests.ts` 里。
+   */
+  private openQuests(): void {
+    if (!this.canOpenQuests()) return;
+    this.syncQuestTracking();
+    this.questPanel = openQuestPanel(this.mvvm, {
+      quests: this.questViews,
+      trackedId: this.tracking.trackedId,
+      onToggleTrack: (id) => {
+        const quest = this.questViews.find((item) => item.id === id);
+        if (!quest) return this.tracking.trackedId;
+        this.tracking = withManualToggle(this.tracking, quest);
+        return this.tracking.trackedId;
+      },
+      onClosed: () => {
+        this.questPanel = null;
+      },
+    });
+  }
+
+  /**
+   * DEV 验收后门：`__avmCh01()` 返回寝室当前的任务/追踪/指引盘状态。
+   *
+   * 寝室此前没有后门（战斗/御膳房各有一个）；任务追踪必须能从读数断言
+   * 「追踪的是哪条、目标解析到没有、盘指哪」，不能只靠截图猜。
+   */
+  private installDebugHook(): void {
+    if (!import.meta.env.DEV) return;
+    const hook = () => ({
+      phase: this.flow?.state.phase ?? 'intro',
+      freeRoam: this.isFreeRoam(),
+      objective: this.objective.value,
+      dialogueOpen: this.dialogue !== null,
+      cardVisible: this.cardVisible,
+      performing: this.performing,
+      quests: this.questViews.map((quest) => ({
+        id: quest.id,
+        title: quest.title,
+        status: quest.status,
+        trackable: quest.targetLabel !== null,
+        target: quest.target ? { x: Math.round(quest.target.x), y: Math.round(quest.target.y) } : null,
+      })),
+      trackedId: this.tracking.trackedId,
+      manual: this.tracking.manual,
+      questsAvailable: this.questsAvailable.value,
+      trackedTarget: trackedQuest(this.questViews, this.tracking.trackedId)?.target ?? null,
+      questPanelOpen: this.questPanel?.open === true,
+      /** 新手指引卡：开着哪一条、队列还剩几条（验收"一次一条""同一次会话不重复弹"）。 */
+      tutorialOpen: this.tutorial?.open === true,
+      tutorialId: this.tutorial?.currentId ?? null,
+      tutorialQueue: this.tutorial?.queueLength ?? 0,
+      questPanelView: this.questPanel?.view ?? null,
+      questPanelSelected: this.questPanel?.selectedId ?? null,
+      guideDisc: this.guideDisc
+        ? {
+            visible: this.guideDisc.state.visible,
+            bearing: Number.isFinite(this.guideDisc.state.bearing)
+              ? Math.round(this.guideDisc.state.bearing * 1000) / 1000
+              : null,
+          }
+        : null,
+      player: this.player ? { x: this.player.position.x, y: this.player.position.y } : null,
+      xiaobai: this.xiaobai ? { x: this.xiaobai.x, y: this.xiaobai.y, visible: this.xiaobai.visible } : null,
+    });
+    /**
+     * DEV：走 `interact()` 的同一条入口，不必真的走到物件旁边。
+     *
+     * 与御膳房后门的 `interact(id)` 同一套做法：验收「从只有一条任务推进到两条」时，
+     * 需要真的把剧情推到「找到手机」前一刻，而不是直接改内部字段。
+     */
+    const interact = (id: string): unknown => {
+      const target = this.room.interactables.find((item) => item.id === id) ?? null;
+      if (!target) return null;
+      this.near = target;
+      this.interact();
+      return null;
+    };
+    (window as unknown as { __avmCh01Interact?: typeof interact }).__avmCh01Interact = interact;
+    (window as unknown as { __avmCh01?: typeof hook }).__avmCh01 = hook;
+  }
+
   private syncControls(): void {
     const canExplore =
       this.isFreeRoam() &&
@@ -2206,7 +2526,11 @@ export class Ch01DormScene extends UIScene {
       !this.transitioning &&
       !this.performing &&
       // 选项菜单是模态：摇杆也一并关掉（`update()` 会早退，这里再收一次更直观）。
-      this.choiceModal?.open !== true;
+      this.choiceModal?.open !== true &&
+      // 任务面板同理：开着时不能在世界里走动。
+      this.questPanel?.open !== true &&
+      // 新手指引卡也是模态：关掉之前世界不动（`update()` 同一条判定）。
+      this.tutorial?.open !== true;
     this.joystick?.setEnabled(canExplore);
     if (canExplore) {
       this.startExploreAudio();
@@ -3590,6 +3914,14 @@ export class Ch01DormScene extends UIScene {
     this.choiceModal?.close('scene');
     this.choiceModal = null;
     this.choiceActive.value = false;
+    this.questPanel?.close('scene');
+    this.questPanel = null;
+    this.tutorial?.destroy();
+    this.tutorial = null;
+    this.guideDisc?.destroy();
+    this.guideDisc = null;
+    delete (window as unknown as { __avmCh01?: () => unknown }).__avmCh01;
+    delete (window as unknown as { __avmCh01Interact?: (id: string) => unknown }).__avmCh01Interact;
     this.stageFrame?.destroy();
     this.stageFrame = null;
     for (const fx of this.ambientFx) fx.destroy();

@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { KITCHEN_NODES, KITCHEN_OBJECTIVES } from '../src/story/ch01-kitchen';
-import { FOLLOW_START_LINES } from '../src/story/ch01-kitchen-follow';
+import { FETCH_FOOD_LINES, FOLLOW_START_LINES } from '../src/story/ch01-kitchen-follow';
+import { TRACKING_CHECKPOINTS } from '../src/story/ch01-kitchen-detection';
 import type { DialogueLine } from '../src/story/dialogue';
 
 /**
@@ -60,8 +61,11 @@ describe('第三幕 · 跟随锚点在队尾', () => {
 
   it('被看见的失败也回 pair 检查点，不再重演门闩 + 9 秒躲藏窗口', () => {
     const spots = block('private pairSpotsPlayer', 'private pairOvertookPlayer');
-    expect(spots).toContain("'pair',");
+    // 2026-12-11 邮件 255 第 6 条：被跟踪的老麦/老肯看见你 → 先播发现者台词再判负，
+    // 「回哪个点」的唯一真值在 `src/story/ch01-kitchen-detection.ts`。
+    expect(spots).toContain('this.failSpotted(trackingSpotterForPair(');
     expect(spots).not.toContain("this.gateOpen ? 'gate' : 'explore'");
+    expect(TRACKING_CHECKPOINTS.pair).toBe('pair');
   });
 });
 
@@ -120,20 +124,28 @@ describe('偷袭之后 · 老麦真的走过来、回灶台端菜', () => {
     expect(textOf(KITCHEN_NODES['takedown-talk'].lines)).toContain('老肯，找啥呢？');
   });
 
-  it('「端上你的鸡」挪到走回灶台之后，善变 60 秒从那时起算', () => {
-    const ret = block('private beginReturnToStove()', 'private updateReturnToStove()');
+  it('「端上你的鸡」挪到走回灶台之后，且要玩家按 [E] 端起鸡（2026-12-11 邮件 255）', () => {
+    const ret = block('private beginReturnToStove()', 'private takeFetchFood()');
     expect(ret).toContain('KITCHEN_OBJECTIVES.fetchFood');
     expect(ret).toContain('tileCenter(this.room, 15, 40)');
-    expect(FOLLOW_START_LINES[1]?.text).toContain('端上你的鸡');
-    // 计时只在 startFollow（回到灶台之后）开始。
+    // 目标行点名「端起黄金脆皮鸡」，不是「跟老麦回灶台端菜」。
+    expect(KITCHEN_OBJECTIVES.fetchFood).toContain('端起黄金脆皮鸡');
+    // 催促那句挪到交互台词里（端盘之前），不然玩家手里已经有鸡了还在被催。
+    expect(textOf(FETCH_FOOD_LINES)).toContain('端上你的鸡');
+    expect(textOf(FOLLOW_START_LINES)).not.toContain('端上你的鸡');
+    // 计时只在 startFollow（端完 + 跟上之后）开始。
     const start = block('private startFollow()', 'private ensureDisguiseBody(');
     expect(start).toContain('this.disguiseRemainingMs = FOLLOW_DISGUISE_MS');
   });
 
-  it('走回灶台这段挂「跟上来」，跟上才进第四幕', () => {
-    const update = block('private updateReturnToStove()', 'private ensureDisguiseBody(');
+  it('回灶台这段挂「跟上来」，端菜之前绝不自动进第四幕', () => {
+    const update = block('private updateReturnToStove()', 'private takeFetchFood()');
     expect(update).toContain("'跟上来'");
     expect(update).toContain('this.startFollow()');
+    // 关键：没端起鸡之前直接 return，不许 auto startFollow。
+    const gate = update.slice(update.indexOf('if (!this.foodTaken)'), update.indexOf('if (mai.walking)'));
+    expect(gate).toContain('return');
+    expect(gate).not.toContain('startFollow');
   });
 });
 

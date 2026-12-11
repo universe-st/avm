@@ -1,12 +1,17 @@
 import Phaser from 'phaser';
+import { TRACK_SKY as SKY, TRACK_SKY_DEEP as SKY_DEEP, TRACK_SKY_LIGHT as SKY_LIGHT } from '../theme/track-colors';
 import type { MapPoint } from '../map/types';
 import { LAYERS } from '../render/layers';
 
 /**
- * 追踪段脚下的「指引盘」（2026-12-09 邮件 254 第 4 条；2026-12-10 改版）。
+ * 追踪任务脚下的「指引盘」（2026-12-09 邮件 254 第 4 条；2026-12-10 改版；
+ * 2026-12-11 邮件 255 第 3 条并入任务系统）。
  *
- * 用户原话：「追踪时，角色脚下出现带指引标的圆盘，指向被追踪者。中途因为剧情目标
+ * 用户原话（254）：「追踪时，角色脚下出现带指引标的圆盘，指向被追踪者。中途因为剧情目标
  * 改变到草堆时，指引标方向改变。」
+ * 用户原话（255 第 3 条）：「之前的蓝圈箭头逻辑并入此逻辑。之前宿舍地图的剧情也如此处理。」
+ * → 这个盘不再只属于御膳房第三幕：寝室与御膳房共用它，指向的目标由**正在追踪的任务**
+ *   的 `target` 给出（`src/story/quests.ts` 的 `questBearing()` 算朝向）。
  *
  * 2026-12-10 用户原话：「把脚底下这个箭头美化一下，改成圈边缘的小三角形就可以，
  * 圈要变成天蓝色并且带发光效果且闪烁。」
@@ -29,9 +34,10 @@ import { LAYERS } from '../render/layers';
  */
 const DISC_RADIUS_X = 76;
 const DISC_RADIUS_Y = 38;
-const SKY = 0x6fd6ff;
-const SKY_LIGHT = 0xd9f6ff;
-const SKY_DEEP = 0x2b8ec4;
+/**
+ * 天蓝三档取自 `src/theme/track-colors.ts`（与任务面板「追踪中」同一份颜色）：
+ * 主环 / 亮三角 / 盘面垫底各一档，这里只留本地别名，别再手写十六进制。
+ */
 const DARK = 0x04121a;
 
 /** 圈边缘那枚小三角：尖端朝外的长度、底线半宽。 */
@@ -91,7 +97,7 @@ function ellipseNormal(t: number): { x: number; y: number } {
   return { x: gx / len, y: gy / len };
 }
 
-export class KitchenGuideDisc {
+export class GuideDisc {
   private readonly container: Phaser.GameObjects.Container;
   /** 静态部分：天蓝主环（只画一次；bearing 变化时只重画刻度与三角）。 */
   private readonly ring: Phaser.GameObjects.Graphics;
@@ -152,7 +158,7 @@ export class KitchenGuideDisc {
   /**
    * 把盘钉在脚下、指向三角朝向目标。
    *
-   * `bearing` 与目标同一个坐标系（世界像素），由 `kitchenGuideBearing()` 算好传进来；
+   * `bearing` 与目标同一个坐标系（世界像素），由 `questBearing()`（`src/story/quests.ts`）算好传进来；
    * 朝向变化很小时不重画（玩家绕着目标走会每帧抖一点，重画是白费）。
    */
   showAt(feet: MapPoint, bearing: number, force = false): void {

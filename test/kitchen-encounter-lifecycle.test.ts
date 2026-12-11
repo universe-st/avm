@@ -70,12 +70,55 @@ describe('御膳房遭遇战的生命周期', () => {
     expect(start).toMatch(/gazeGraceUntil = this\.time\.now \+ REENTRY_GRACE_MS/);
   });
 
-  it('偷袭走演出再进战斗，并强制我方先手', () => {
-    const backstab = blockOf('  private onBackstab(): void {', '  private flashStrikeHit(');
-    expect(backstab).toMatch(/initiative: 'party'/);
-    expect(backstab).toMatch(/setStrikeOverride/);
-    // 剧本秒杀（草堆老肯）必须仍走 doTakedown，不能变成战斗。
-    expect(backstab).toMatch(/this\.doTakedown\(\)/);
+  it('背刺成功走演出但**不进战斗**：变成对方的样子 10 秒（邮件 255 第 5 条）', () => {
+    const attack = blockOf('  private onAttack(): void {', '  private removeClearedEnemy(');
+    // 唯一判定在纯逻辑模块里。
+    expect(attack).toMatch(/resolveEngagement\(/);
+    // stealth 分支：怪从地图消失 + 换上被刺者的样子，然后 return（不 beginEncounter）。
+    expect(attack).toMatch(/this\.removeClearedEnemy\(target\)/);
+    expect(attack).toMatch(/this\.beginStealthDisguise\(target\.battleKind\)/);
+    expect(attack).toMatch(/if \(stealth\) \{[\s\S]*?return;/);
+    // 战斗分支仍复用冲刺/串帧，但不播「崩解」（人还要打）。
+    expect(attack).toMatch(/setStrikeOverride/);
+    expect(attack).toMatch(/if \(stealth\) target\.dissolve/);
+    // 剧本秒杀（草堆老肯）必须仍走 doTakedown，不能变成普通攻击。
+    expect(attack).toMatch(/this\.doTakedown\(\)/);
+  });
+
+  it('被追上 = 敌方先手，不再按「在不在玩家视野里」分支（邮件 255 第 5 条第 4 款）', () => {
+    const patrols = blockOf('  private updatePatrols(dt: number): void {', '  /** 喊人：');
+    expect(patrols).toMatch(/initiative: 'enemy'/);
+    expect(patrols).not.toMatch(/contactInitiative/);
+    expect(patrols).not.toMatch(/isOutsidePlayerView/);
+  });
+
+  it('已清怪扛过失败重开与读档（邮件 255 第 5 条）', () => {
+    // 失败重开把本次运行清掉的巡逻一起带回去（逗号分隔）。
+    expect(SOURCE).toContain("cleared: [...this.clearedEnemies].join(',')");
+    // init() 按逗号拆开（战斗回来仍只有一个 id，两种都认）。
+    expect(SOURCE).toContain("data.cleared.split(',')");
+    // 存档写 flags['kitchen.cleared']，读档补回 clearedEnemies。
+    expect(SOURCE).toContain("'kitchen.cleared'");
+    expect(SOURCE).toContain("this.restore?.flags['kitchen.cleared']");
+  });
+
+  it('警觉满格回归地是地图入口（不是检查点）', () => {
+    const reenter = blockOf('  private reenter(): void {', '  private beginExpelPreview(): void {');
+    expect(reenter).toMatch(/const checkpoint = this\.room\.spawn\.at/);
+    expect(reenter).not.toMatch(/this\.gateOpen\s*\?/);
+  });
+
+  it('追踪幕被巡逻看见：先播发现者台词，再判负，绝不进战斗', () => {
+    const patrols = blockOf('  private updatePatrols(dt: number): void {', '  /** 喊人：');
+    expect(patrols).toMatch(/this\.isTrackingAct/);
+    expect(patrols).toMatch(/this\.failSpotted\(trackingSpotterForKind\(enemy\.battleKind\)\)/);
+    const failSpotted = blockOf(
+      '  private failSpotted(spotter: TrackingSpotter): void {',
+      '  private fail(reason: string, checkpoint: KitchenCheckpoint): void {',
+    );
+    expect(failSpotted).toMatch(/trackingCheckpointFor\(phase\)/);
+    expect(failSpotted).toMatch(/this\.fail\(line\.text, checkpoint\)/);
+    expect(failSpotted).not.toMatch(/beginEncounter/);
   });
 
   it('警觉度满格走驱逐，不走失败卡', () => {

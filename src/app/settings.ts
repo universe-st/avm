@@ -1,4 +1,5 @@
 import { reactive, watch } from '@phaser-mvvm/core';
+import { isTutorialId, type TutorialId } from '../story/tutorials';
 
 /** 逐字速度档位。`instant` = 整句一次显示，仍保留分页与手动推进。 */
 export type TextSpeed = 'slow' | 'normal' | 'fast' | 'instant';
@@ -25,6 +26,15 @@ export interface GameSettings {
   autoAdvance: boolean;
   /** 动效偏好。 */
   motion: MotionPreference;
+  /**
+   * 已经看过的新手指引 id（`src/story/tutorials.ts` 的 `TutorialId`）。
+   *
+   * 与设备绑定、与存档无关：**全局「见过就不再弹」**，新周目也不重复。
+   * 取舍：教程属于上手引导，不是剧情状态——玩家已经会了的东西，重开一遍再挡在屏幕中间
+   * 只会烦人（2026-12-11 邮件 uid=255 第 4 条；报告里写了这条判断）。
+   * 旧版本没有这个字段，`parseSettings()` 归一化成空数组，不需要迁移脚本。
+   */
+  seenTutorials: string[];
 }
 
 export const SETTINGS_KEY = 'avm.settings.v1';
@@ -36,6 +46,7 @@ const DEFAULTS: GameSettings = {
   textSpeed: 'normal',
   autoAdvance: false,
   motion: 'system',
+  seenTutorials: [],
 };
 
 const TEXT_SPEEDS: readonly TextSpeed[] = ['slow', 'normal', 'fast', 'instant'];
@@ -52,6 +63,21 @@ function normalizeTextSpeed(value: unknown): TextSpeed {
 
 function normalizeMotion(value: unknown): MotionPreference {
   return MOTIONS.includes(value as MotionPreference) ? (value as MotionPreference) : DEFAULTS.motion;
+}
+
+/**
+ * 已读教程表：只留已知 id、去重、保持顺序。
+ *
+ * 脏值的来源是版本回退（旧版本不认新 id）与手改 localStorage；
+ * 丢掉比留着一个永远不会被命中的字符串干净，也不会让数组无限长。
+ */
+function normalizeSeenTutorials(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  const seen: string[] = [];
+  for (const item of value) {
+    if (isTutorialId(item) && !seen.includes(item)) seen.push(item);
+  }
+  return seen;
 }
 
 /**
@@ -76,6 +102,7 @@ export function parseSettings(raw: string | null): GameSettings {
     textSpeed: normalizeTextSpeed(parsed.textSpeed),
     autoAdvance: parsed.autoAdvance === true,
     motion: normalizeMotion(parsed.motion),
+    seenTutorials: normalizeSeenTutorials(parsed.seenTutorials),
   };
 }
 
@@ -108,6 +135,51 @@ if (typeof window !== 'undefined') {
   watch(settings, () => save(settings), { deep: true });
 }
 
+/**
+ * 预览模式（舞台预览 / 验收截图）里"已看过"的内存兜底。
+ *
+ * 预览**不许写存档**（硬规则 14），但这个会话里仍然要遵守「同一次会话不重复弹」；
+ * 所以预览路径只写这个 Set：`hasSeenTutorial()` 读它、`settings.seenTutorials` 一个字不动，
+ * 页面一刷新就回到"没看过"（截图脚本每次都从干净状态开始，正好）。
+ */
+const previewSeenTutorials = new Set<TutorialId>();
+
+/** 这条新手指引看过没有（设置里存过，或本次预览会话里弹过）。 */
+export function hasSeenTutorial(id: TutorialId): boolean {
+  return previewSeenTutorials.has(id) || settings.seenTutorials.includes(id);
+}
+
+/**
+ * 记住一条新手指引已经看过。
+ *
+ * `preview: true` 时只写内存（不碰 `settings`，也就不会触发 localStorage 写入）。
+ * 在**卡片打开的同一拍**调用：玩家哪怕立刻关掉/切场景，也算看过——不会下次再挡一次。
+ */
+export function markTutorialSeen(id: TutorialId, options: { readonly preview?: boolean } = {}): void {
+  if (options.preview === true) {
+    previewSeenTutorials.add(id);
+    return;
+  }
+  if (settings.seenTutorials.includes(id)) return;
+  // 换一个新数组再赋值：响应式代理的深监听照常触发，也不会和读的一方共享引用。
+  settings.seenTutorials = [...settings.seenTutorials, id];
+}
+
+/**
+ * 清掉"这次会话里预览过的教程"（只影响内存）。
+ *
+ * 目前只有单测用：预览集合是模块级的，测试之间必须能回到干净状态。
+ */
+export function resetPreviewSeenTutorials(): void {
+  previewSeenTutorials.clear();
+}
+
+/**
+ * 恢复默认设置。
+ *
+ * **不动 `seenTutorials`**：那是"玩家已经学会的操作"记录，不是偏好；
+ * 点「重置音效/动效」不该让新手卡片全部重新弹一遍。
+ */
 export function resetSettings(): void {
   settings.bgm = DEFAULTS.bgm;
   settings.sfx = DEFAULTS.sfx;

@@ -1,5 +1,6 @@
 import { CH01_KITCHEN_ASSET_KEYS } from '../assets/keys';
 import type { DialogueLine } from './dialogue';
+import type { QuestDef, QuestId, QuestRow } from './quests';
 
 /**
  * 第一章第二节《御膳房》的文案真值（第一至三幕）。
@@ -49,7 +50,14 @@ export const KITCHEN_OBJECTIVES = {
    */
   hideHay: '趁他们看火，躲进干草堆',
   ambush: '别出声 —— 他朝干草堆来了',
-  fetchFood: '跟老麦回灶台端菜',
+  /**
+   * 端菜（2026-12-11 邮件 255 第 2 条）：这一句必须是**动作**，不是位置。
+   *
+   * 用户原话「在被老麦要求端上鸡时，应该先有一个去灶台那边交互的步骤。不能只靠旁白描述。」
+   * 旧文案「跟老麦回灶台端菜」描述的是过程，玩家回到灶台边站着就会自动端起盘子；
+   * 现在文案直接点明要做的动作（走到案台边按 [E]），场景用 `stove.tray` 交互点接住。
+   */
+  fetchFood: '去灶台端起黄金脆皮鸡',
   followMai: '跟住老麦，别露馅',
   flight: '看，飞机！',
   expelled: '被梦域吐出来了 —— 跟小白说话',
@@ -69,6 +77,10 @@ export const KITCHEN_END_CARD = {
 export const KITCHEN_INTERACTABLE_PROMPTS = {
   backdoor: '查看后门',
   gate: '查看传膳门',
+  // 端菜点（邮件 255 第 2 条）：底部按钮宽 168 / 字号 lg 只装得下 5 个字
+  // （其它提示全是 5 字：查看传膳门 / 躲进干草堆 / 跟小白说话）。
+  // 全名「黄金脆皮鸡」交给目标行与案台金标，按钮只用动作名，避免文字溢出被裁。
+  'stove.tray': '端起脆皮鸡',
   'stove.west.1': '掀锅盖',
   'stove.west.2': '掀锅盖',
   'stove.west.3': '掀锅盖',
@@ -77,6 +89,22 @@ export const KITCHEN_INTERACTABLE_PROMPTS = {
 } as const;
 
 export type KitchenInteractableId = keyof typeof KITCHEN_INTERACTABLE_PROMPTS;
+
+/**
+ * 端菜的交互点 id（地图里登记在灶房西侧案台上，见 `src/map/rooms/ch01-kitchen.ts`）。
+ *
+ * 只在这一处定义：场景用 `phase === 'return'` 决定它活不活，地图用它挂坐标与半径，
+ * 文案（提示词/常驻金标/目标行）都在 `src/story/`，别在场景里手写第二份字符串。
+ */
+export const KITCHEN_FETCH_FOOD_ID = 'stove.tray';
+
+/**
+ * 端菜点的常驻金标（2026-12-11 邮件 255 第 2 条）。
+ *
+ * 目标改成「去灶台端起黄金脆皮鸡」之后，玩家得凭空找到那盘鸡——
+ * 和草堆金标同一个道理：不给东西指着，就是让玩家在灶房里瞎转。
+ */
+export const KITCHEN_FETCH_FOOD_MARKER = '◆ 端起黄金脆皮鸡';
 
 export const KITCHEN_HIDE_PROMPTS = {
   'hide.hay': '躲进干草堆',
@@ -349,4 +377,205 @@ export const KITCHEN_NODES: Readonly<Record<KitchenNodeId, KitchenNode>> = {
     id: 'gate-repeat',
     lines: [{ text: '门还是从外面闩着。推是推不开的。' }],
   },
+};
+
+/* ------------------------------------------------------------------ *
+ * 任务追踪（2026-12-11 邮件 uid=255 第 3 条）
+ * ------------------------------------------------------------------ */
+
+/**
+ * 御膳房运行期的幕（任务表 / 指引盘按它分组）。
+ *
+ * 与场景里的 `KitchenPhase` 同一份：场景那边**直接用这个别名**，别各写一份联合
+ * （`KitchenPreviewPhase` 多一个预览用的 `fail`，那是舞台目录的东西，不进任务表）。
+ */
+export const KITCHEN_RUNTIME_PHASES = [
+  'intro',
+  'explore',
+  'gate',
+  'hide',
+  'pair',
+  'haystack',
+  'return',
+  'follow',
+  'flight',
+  'expelled',
+  'done',
+  'failed',
+] as const;
+
+export type KitchenRuntimePhase = (typeof KITCHEN_RUNTIME_PHASES)[number];
+
+export const KITCHEN_QUEST_IDS = {
+  explore: 'q.kitchen.explore',
+  gate: 'q.kitchen.gate',
+  hide: 'q.kitchen.hide',
+  follow: 'q.kitchen.follow',
+  hay: 'q.kitchen.hay',
+  return: 'q.kitchen.return',
+  followMai: 'q.kitchen.followMai',
+  flight: 'q.kitchen.flight',
+  expelled: 'q.kitchen.expelled',
+  done: 'q.kitchen.done',
+} as const satisfies Readonly<Record<string, QuestId>>;
+
+export type KitchenQuestId = (typeof KITCHEN_QUEST_IDS)[keyof typeof KITCHEN_QUEST_IDS];
+
+/**
+ * 御膳房任务表：标题 / 详情 / 目标点（邮件第 3 条 + 第 7 条「新增场景界面都要注意美化」）。
+ *
+ * 目标点写法三种都在这张表里出现：
+ * - 格坐标（传膳门 (15,5)、门前 (15,4)、案台 (11,40)）——设计上就是那个点；
+ * - 地图物 id（屏风 / 干草堆）——坐标归 `src/map/rooms/ch01-kitchen.ts`，这里只写语义；
+ * - 动态角色（老肯 / 老麦）——他们会走，坐标每帧从场景取。
+ *
+ * 「被吐出梦域」「第二节 · 完」没有可去的位置（`targetLabel: null`），追踪按钮置灰。
+ */
+export const KITCHEN_QUESTS: Readonly<Record<KitchenQuestId, QuestDef>> = {
+  [KITCHEN_QUEST_IDS.explore]: {
+    id: KITCHEN_QUEST_IDS.explore,
+    title: '摸清御膳房',
+    detail: '柴房外就是灶房。传膳门在东北角——先去看看那扇门能不能出去。',
+    targetLabel: '御膳房·传膳门',
+    targetTile: [15, 5],
+  },
+  [KITCHEN_QUEST_IDS.gate]: {
+    id: KITCHEN_QUEST_IDS.gate,
+    title: '查看传膳门',
+    detail: '门从外面闩着，门外还有脚步声。躲到屏风后，别让进来的人看见你。',
+    targetLabel: '御膳房·屏风',
+    targetRef: 'hide.screen',
+  },
+  [KITCHEN_QUEST_IDS.hide]: {
+    id: KITCHEN_QUEST_IDS.hide,
+    title: '躲到屏风后',
+    detail: '门随时会被拉开。屏风就在走廊西侧，躲好之前别站到路中间。',
+    targetLabel: '御膳房·屏风',
+    targetRef: 'hide.screen',
+  },
+  [KITCHEN_QUEST_IDS.follow]: {
+    id: KITCHEN_QUEST_IDS.follow,
+    title: '跟住老麦和老肯',
+    detail: '两人往南边去了。缀在后面，别超过队尾，也别贴到他们脸上。',
+    targetLabel: '御膳房·老肯',
+    targetActor: 'ken',
+  },
+  [KITCHEN_QUEST_IDS.hay]: {
+    id: KITCHEN_QUEST_IDS.hay,
+    title: '躲进干草堆',
+    detail: '灶台前没有遮挡。趁两人背对着你，躲进西南角那堆干草。',
+    targetLabel: '御膳房·干草堆',
+    targetRef: 'hide.hay',
+  },
+  [KITCHEN_QUEST_IDS.return]: {
+    id: KITCHEN_QUEST_IDS.return,
+    title: '去灶台端起黄金脆皮鸡',
+    detail: '老麦催你端菜。案台在灶房西侧，走近按交互把盘子端起来。',
+    targetLabel: '御膳房·案台',
+    targetTile: [11, 40],
+  },
+  [KITCHEN_QUEST_IDS.followMai]: {
+    id: KITCHEN_QUEST_IDS.followMai,
+    title: '跟住老麦',
+    detail: '你现在顶着老肯的脸。端着菜跟住老麦，别走错位置，也别让他起疑。',
+    targetLabel: '御膳房·老麦',
+    targetActor: 'mai',
+  },
+  [KITCHEN_QUEST_IDS.flight]: {
+    id: KITCHEN_QUEST_IDS.flight,
+    title: '看，飞机！',
+    detail: '老麦在传膳门前停下。走上前去，看准时机动手。',
+    targetLabel: '御膳房·门前',
+    targetTile: [15, 4],
+  },
+  [KITCHEN_QUEST_IDS.expelled]: {
+    id: KITCHEN_QUEST_IDS.expelled,
+    title: '被梦域吐出来了',
+    detail: '意识被弹出了梦域。跟小白说话，让她再送你进去。',
+    targetLabel: null,
+  },
+  [KITCHEN_QUEST_IDS.done]: {
+    id: KITCHEN_QUEST_IDS.done,
+    title: '第二节 · 完',
+    detail: '御膳房这一节到此为止。养心殿还在前面。',
+    targetLabel: null,
+  },
+};
+
+/** 任务表的线性顺序：前面的是走过的，后面的是还没到的。 */
+const KITCHEN_QUEST_LADDER = [
+  KITCHEN_QUEST_IDS.explore,
+  KITCHEN_QUEST_IDS.gate,
+  KITCHEN_QUEST_IDS.hide,
+  KITCHEN_QUEST_IDS.follow,
+  KITCHEN_QUEST_IDS.hay,
+  KITCHEN_QUEST_IDS.return,
+  KITCHEN_QUEST_IDS.followMai,
+  KITCHEN_QUEST_IDS.flight,
+] as const;
+
+export interface KitchenQuestState {
+  /** 玩家当前躲藏点 id；没躲是 null。 */
+  readonly hidden: string | null;
+  /** 老肯已经起疑、正朝草堆走过来（`beginStoveSuspect()` 之后）。 */
+  readonly suspectStarted: boolean;
+}
+
+/**
+ * 当前幕 → 任务列表（已完成的 + 进行中的那一条）。
+ *
+ * 第四幕（`follow`）与第五幕（`flight`）都是「老麦还在场上」的幕，
+ * 所以 `q.kitchen.followMai` 的目标点即使玩家顶着老肯的脸也照常指人——
+ * 这是「剧情自动指路」时代刻意不显示、现在按任务系统恢复的一条（报告里写明了）。
+ */
+export function kitchenQuestRows(
+  phase: KitchenRuntimePhase,
+  state: KitchenQuestState,
+): readonly QuestRow<KitchenQuestId>[] {
+  if (phase === 'done') {
+    return [
+      ...KITCHEN_QUEST_LADDER.map((id): QuestRow<KitchenQuestId> => ({ id, status: 'done' })),
+      { id: KITCHEN_QUEST_IDS.done, status: 'active' },
+    ];
+  }
+  if (phase === 'failed') {
+    // 失败卡上本来就没有任务面板；这里只让「走过的」保持一致，失败的那条不做假完成标记。
+    return KITCHEN_QUEST_LADDER.map((id): QuestRow<KitchenQuestId> => ({ id, status: 'done' }));
+  }
+  if (phase === 'expelled') {
+    // 被吐出去只发生在探索幕；重进之后又回到 `explore`（任务状态本来就不写盘）。
+    return [
+      { id: KITCHEN_QUEST_IDS.explore, status: 'done' },
+      { id: KITCHEN_QUEST_IDS.expelled, status: 'active' },
+    ];
+  }
+  const index = KITCHEN_PHASE_INDEX[phase];
+  const rows: QuestRow<KitchenQuestId>[] = [];
+  for (let i = 0; i < index; i += 1) {
+    rows.push({ id: KITCHEN_QUEST_LADDER[i]!, status: 'done' });
+  }
+  // 干草堆幕：已经躲进去 / 老肯已经起疑走过来之后，这一条就不再是「去干草堆」了
+  // （旧「剧情自动指路」的「躲好就不再指」由这条覆盖，AGENTS §44）。
+  const hayDone =
+    phase === 'haystack' && (state.hidden !== null || state.suspectStarted);
+  rows.push({
+    id: KITCHEN_QUEST_LADDER[index]!,
+    status: hayDone ? 'done' : 'active',
+  });
+  return rows;
+}
+
+const KITCHEN_PHASE_INDEX: Readonly<Record<KitchenRuntimePhase, number>> = {
+  intro: 0,
+  explore: 0,
+  gate: 1,
+  hide: 2,
+  pair: 3,
+  haystack: 4,
+  return: 5,
+  follow: 6,
+  flight: 7,
+  expelled: 0,
+  done: 8,
+  failed: 0,
 };

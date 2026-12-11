@@ -48,7 +48,17 @@ import {
   CH01_KITCHEN_ROOM,
   KITCHEN_ZONES,
 } from '../map/rooms/ch01-kitchen';
-import { canBackstab, contactInitiative } from '../map/core/ambush';
+import { canBackstab } from '../map/core/ambush';
+import {
+  ATTACK_RANGE_TILES,
+  STEALTH_DISGUISE_MS,
+  formatStealthCountdown,
+  resolveEngagement,
+  stealthCastFor,
+  stealthCountdownCritical,
+  type Engagement,
+  type StealthCast,
+} from '../map/core/stealth';
 import { canStartSneak, canKeepSneak } from '../map/core/cover';
 import { findAlarmTargets } from '../map/core/alarm';
 import {
@@ -81,15 +91,31 @@ import {
 import type { HideDef, InteractableDef, MapPoint, RoomDef } from '../map/types';
 import {
   KITCHEN_CHAPTER_CARD,
+  KITCHEN_FETCH_FOOD_ID,
+  KITCHEN_FETCH_FOOD_MARKER,
   KITCHEN_HIDE_PROMPTS,
   KITCHEN_HIDE_SCREEN_MARKER,
   KITCHEN_HIDE_HAY_MARKER,
   KITCHEN_INTERACTABLE_PROMPTS,
   KITCHEN_NODES,
   KITCHEN_OBJECTIVES,
+  KITCHEN_QUEST_IDS,
+  KITCHEN_QUESTS,
+  kitchenQuestRows,
   type KitchenInteractableId,
+  type KitchenRuntimePhase,
 } from '../story/ch01-kitchen';
 import {
+  isTrackingPhase,
+  trackingCheckpointFor,
+  trackingSpotLine,
+  trackingSpotterForKind,
+  trackingSpotterForPair,
+  type KitchenCheckpoint,
+  type TrackingSpotter,
+} from '../story/ch01-kitchen-detection';
+import {
+  FETCH_FOOD_LINES,
   FLIGHT_EXIT_LINES,
   FLIGHT_KILL_LINES,
   FLIGHT_KILL_TRANSFORM_INDEX,
@@ -103,15 +129,20 @@ import {
   FOLLOW_DISGUISE_MS,
   FOLLOW_DISGUISE_RED_MS,
   FOLLOW_GUARD_LINES,
+  FOLLOW_PATH_TILES,
   FOLLOW_START_LINES,
-  addSuspicion,
+  FOLLOW_SUSPICION_INITIAL,
   flightArrivalLines,
   followAnswerLine,
+  followStopAt,
   followTurnsEarly,
   formatDisguiseClock,
+  nextFollowSuspicion,
   nextSuspicion,
   type FollowAnswerWord,
   type FollowBeat,
+  type FollowStop,
+  type FollowSuspicionState,
 } from '../story/ch01-kitchen-follow';
 import { DialoguePlayer, type DialogueEvent } from '../story/dialogue-player';
 import {
@@ -143,8 +174,24 @@ import {
 import { writeSlot, type SaveWriteResult } from '../app/save/save-store';
 import { planBgmRestore, resolvePlayerRestore } from '../app/save/restore-plan';
 import { restoreSaveFromScene } from '../app/save/load';
-import { kitchenGuideBearing, kitchenGuideTarget, type KitchenGuideTarget } from '../story/ch01-kitchen-guide';
-import { KitchenGuideDisc } from '../ui/kitchen-guide-disc';
+import { kitchenGuideTarget, type KitchenGuideTarget } from '../story/ch01-kitchen-guide';
+import {
+  NO_TRACKING,
+  primaryQuestId,
+  questBearing,
+  questView,
+  reconcileTracking,
+  trackedQuest,
+  withManualToggle,
+  type QuestDef,
+  type QuestId,
+  type QuestView,
+  type TrackingState,
+} from '../story/quests';
+import { GuideDisc } from '../ui/guide-disc';
+import { openQuestPanel, type QuestPanelHandle } from '../ui/quest-panel';
+import { TutorialPresenter } from '../ui/tutorial-tip';
+import type { TutorialId } from '../story/tutorials';
 
 const PLAYER_SCALE = 0.6138;
 const PLAYER_HEAD_OFFSET = 232;
@@ -209,6 +256,19 @@ const PAIR_CONE_PHASES: ReadonlySet<KitchenPhase> = new Set<KitchenPhase>([
   'follow',
 ]);
 /**
+ * 老麦/老肯**本人**看见你会判负的幕（2026-12-11 邮件 255 第 6 条）。
+ *
+ * 不含 `follow`：第四幕玩家顶着老肯的脸，老麦回头看见「老肯」是剧情正常对白，
+ * 不是发现敌人；那一幕的露馅由 60 秒善变与疑心两条规则负责。
+ */
+const PAIR_SELF_SPOT_PHASES: ReadonlySet<KitchenPhase> = new Set<KitchenPhase>([
+  'pair',
+  'haystack',
+  'return',
+]);
+/** 背刺伪装：头顶电子屏离脚底多高（和 `PLAYER_HEAD_OFFSET` 同一量级，略高一点不压头发）。 */
+const STEALTH_BADGE_OFFSET = 300;
+/**
  * 老麦/老肯视锥的颜色：淡青。
  *
  * 不能再用暖金/琥珀——那是巡逻的锥（0xffc96b / 0xff9d4d / 0xff4d4d），
@@ -236,31 +296,22 @@ interface MovementKeys {
   readonly RIGHT: Phaser.Input.Keyboard.Key;
 }
 
-type KitchenPhase =
-  | 'intro'
-  | 'explore'
-  | 'gate'
-  | 'hide'
-  | 'pair'
-  | 'haystack'
-  /** 得手后跟老麦走回灶台端菜（2026-12-06）。 */
-  | 'return'
-  | 'follow'
-  | 'flight'
-  | 'expelled'
-  | 'done'
-  | 'failed';
-type FollowStop = 'none' | FollowBeat['id'] | 'guard' | 'gate';
+/**
+ * 运行期的幕。
+ *
+ * 类型真值在 `src/story/ch01-kitchen.ts` 的 `KITCHEN_RUNTIME_PHASES`（任务表按同一套幕分组，
+ * `kitchenQuestRows()` 吃它）；场景这里只做别名，别两处各写一份联合——漂了以后任务表会静默错档。
+ */
+type KitchenPhase = KitchenRuntimePhase;
 
 /**
- * 失败卡的重开检查点。
+ * 失败卡的重开检查点（真值在 `src/story/ch01-kitchen-detection.ts` 的
+ * `TRACKING_CHECKPOINTS` / `KitchenCheckpoint`，这里只 import 类型）。
  *
- * - `pair`（2026-12-06 新增）：第三幕「跟住他们」失败（被看见 / 超到前面）→ 回屏风后重新缀上去，
- *   不再从传膳门闩 + 9 秒躲藏窗口重演一遍；
- * - `stove`（2026-12-06 新增）：灶台到草堆这段失败（没躲好、躲了橱柜）→ 回灶台前重来；
+ * - `pair`：第三幕「跟住他们」失败（被看见 / 超到前面）→ 回屏风后重新缀上去；
+ * - `stove`：灶台到草堆这段失败（没躲好、躲了橱柜、回灶台途中被发现）→ 回灶台前；
  * - `follow`：第四幕之后。
  */
-type KitchenCheckpoint = 'explore' | 'gate' | 'pair' | 'stove' | 'follow';
 
 interface FollowPlanStep {
   readonly at: MapPoint;
@@ -440,12 +491,25 @@ export class Ch01KitchenScene extends UIScene {
   private pairWaitText: Phaser.GameObjects.Text | null = null;
   private highlightRing: Phaser.GameObjects.Ellipse | null = null;
   /**
-   * 追踪段的脚下指引盘（2026-12-09 邮件 254 第 4 条）。
+   * 追踪任务脚下的指引盘（2026-12-09 邮件 254 第 4 条；2026-12-11 邮件 255 第 3 条并入任务系统）。
    *
-   * 是**新建的专用元素**（`ui/kitchen-guide-disc.ts`），不是交互金圈：
-   * 金圈表示「这里能按 E」，指引盘表示「被追踪的人/草堆在这边」，语义不能混。
+   * 是**新建的专用元素**（`ui/guide-disc.ts`，寝室与御膳房共用），不是交互金圈：
+   * 金圈表示「这里能按 E」，指引盘表示「追踪的目标在这边」，语义不能混。
    */
-  private guideDisc: KitchenGuideDisc | null = null;
+  private guideDisc: GuideDisc | null = null;
+  /**
+   * 任务追踪（2026-12-11 邮件 uid=255 第 3 条）。
+   *
+   * - `questViews`：按当前幕重建的任务快照（文案在 `src/story/ch01-kitchen.ts`，坐标在这里解析）；
+   * - `tracking`：纯状态机（`src/story/quests.ts`）——同一时刻只追一条、换幕回主任务、
+   *   玩家手动停止不被自动追踪顶回来，全在那边判；
+   * - `questPanel`：任务列表/详情模态；打开期间世界暂停（`update()` 早退）。
+   */
+  private questViews: readonly QuestView[] = [];
+  private tracking: TrackingState = NO_TRACKING;
+  private questPanel: QuestPanelHandle | null = null;
+  /** 这一刻能不能开任务面板（HUD 用它决定左上角目标区是卡片还是普通文字）。 */
+  private readonly questsAvailable = ref(false);
   /** 门被拉开时漏进走廊的那束暖光（表现型，一次性；见 `showDoorLight()`）。 */
   private doorLight: Phaser.GameObjects.Graphics | null = null;
   private card: TitleCard | null = null;
@@ -491,7 +555,14 @@ export class Ch01KitchenScene extends UIScene {
   private resumePhase: 'explore' | 'done' | null = null;
   private ended = false;
   private cardVisible = false;
-  private tutorialDismissed = false;
+  /**
+   * 统一的新手指引卡片（2026-12-11 邮件 uid=255 第 4 条）。
+   *
+   * 御膳房探索的「地图 / 偷袭 / 攻击 / 潜行」全部由它讲（文案在 `src/story/tutorials.ts`）：
+   * 原来挂在 HUD 里的那张原生面板已经删掉——两个入口讲同一件事会同时挡住画面，
+   * 而且面板不会暂停世界（玩家能一边读一边被怪看见）。
+   */
+  private tutorial: TutorialPresenter | null = null;
   /** 第一幕末的推门演出已经演过（防重入；不再有任何按格子自动触发的路径）。 */
   private gatePlayed = false;
   private gateOpen = false;
@@ -508,9 +579,23 @@ export class Ch01KitchenScene extends UIScene {
   private stoveFallback: Phaser.Time.TimerEvent | null = null;
   /** 第三幕「超到他们前面」累计毫秒（>0.8s 判负）。 */
   private pairOvertakeMs = 0;
-  /** 善变换皮用的替身（复用老肯/老麦的 cast），世界里的“脸”靠它。 */
+  /** 善变换皮用的替身（复用老肯/老麦/御厨/太监/禁军的 cast），世界里的“脸”靠它。 */
   private disguiseBody: PairActor | null = null;
-  private disguiseBodyCast: 'ken' | 'mai' | null = null;
+  private disguiseBodyCast: 'ken' | 'mai' | StealthCast | null = null;
+  /**
+   * 背刺变身（2026-12-11 邮件 uid=255 第 5 条）：**另一套**伪装，别和第四幕的 `disguised` 混。
+   *
+   * - `disguised`：剧本状态（变成老肯/老麦、60 秒、HUD 徽章、疑心）；
+   * - `stealthDisguised`：探索玩法状态（背刺不杀、10 秒、头顶电子屏、敌人看不见你）。
+   *
+   * 两者共用同一具 `PairActor` 替身（谁最后设置谁生效），但计时/UI/判定互不影响。
+   */
+  private stealthDisguised = false;
+  private stealthRemainingMs = 0;
+  private stealthCastKind: StealthCast | null = null;
+  /** 头顶电子屏：底屏（Graphics）+ 等宽数字（Text），世界坐标跟着玩家。 */
+  private stealthBadge: Phaser.GameObjects.Graphics | null = null;
+  private stealthClockText: Phaser.GameObjects.Text | null = null;
   /** 上一帧的脚底坐标，用来判断「这一帧在不在走」。 */
   private disguiseBodyLast: MapPoint | null = null;
   private disguised = false;
@@ -520,6 +605,8 @@ export class Ch01KitchenScene extends UIScene {
   private pairWaypoints: MapPoint[] = [];
   private pairStep = 0;
   private pairWaiting = false;
+  /** 回灶台端菜（2026-12-11 邮件 255 第 2 条）：玩家已经在案台边按下 [E] 端起了鸡。 */
+  private foodTaken = false;
   /** 第四幕：老麦走向传膳门的逐段路点与停点。 */
   private followPlanSteps: readonly FollowPlanStep[] = [];
   private followStep = 0;
@@ -537,12 +624,14 @@ export class Ch01KitchenScene extends UIScene {
   private disguiseLabel = '老肯';
   /** 已经变成老麦：时限不再判负（出门只剩几秒）。 */
   private transformedIntoMai = false;
-  /** 疑心从「偷袭后第一次靠近老麦 4 格内」才开始计。 */
-  private suspicionArmed = false;
-  /** 跟丢（>4.5 格）累计毫秒，满 2 秒 +1 疑心。 */
-  private followLostMs = 0;
-  /** 「在老麦 2 格内跑」的加疑心冷却，避免一帧 +1 直接满。 */
-  private runSuspicionCooldownUntil = 0;
+  /**
+   * 走位疑心的三个计时器（2026-12-11 邮件 255 第 1 条）。
+   *
+   * 判定唯一真值是 `nextFollowSuspicion()`（`src/story/ch01-kitchen-follow.ts`）；
+   * 场景只保存它返回的状态、再喂回去——**不要在这里另写一套 if**。
+   * 旧实现里的「贴身跑 +1」已删除：那是正常跟随的操作。
+   */
+  private followSuspicionState: FollowSuspicionState = FOLLOW_SUSPICION_INITIAL;
   /** 疑心满提前进第五幕：只触发一次。 */
   private followEarlyTriggered = false;
   /** 提前进场后老麦已走到门前，等玩家靠近再弹「看，飞机！」。 */
@@ -566,7 +655,14 @@ export class Ch01KitchenScene extends UIScene {
    * 不能拿来干这个；`hidden` 又会把玩家藏起来。
    */
   private beatLock = false;
-  private backstabTarget: KitchenEnemy | null = null;
+  /**
+   * 当前可攻击的目标（2026-12-11 邮件 255 第 5 条）。
+   *
+   * 语义从「背后能偷袭的那只」放宽成「2.2 格内最近的一只」：
+   * 到底算背刺变身还是进战斗，由 `resolveEngagement()` 在按下 K 的那一刻判定，
+   * 这里只负责选中目标。
+   */
+  private attackTarget: KitchenEnemy | null = null;
   private heartbeatOn = false;
   private lastAlert: 'calm' | 'suspicious' | 'chase' = 'calm';
   private sneak = false;
@@ -588,8 +684,19 @@ export class Ch01KitchenScene extends UIScene {
   private readonly dialoguePageCount = ref(1);
   private readonly interactLabel = ref('交互');
   private readonly interactAvailable = ref(false);
+  /**
+   * 底栏攻击键可不可按。
+   *
+   * 名字是历史遗留（原本只表示「背后能偷袭」）；2026-12-11 邮件 255 第 5 条起语义是
+   * **「2.2 格内有可攻击目标」**，具体走背刺还是战斗由 `resolveEngagement()` 判。
+   * 键位仍是 K，提示文案统一走 `interactHint('偷袭'|'攻击', BACKSTAB_KEY)`。
+   */
   private readonly backstabAvailable = ref(false);
-  /** 伪装期：底部「偷袭」按钮隐藏（稿本 §4-1），玩家现在只有「跟住」这一件事。 */
+  /** 攻击键文案：「偷袭」（可背刺）或「攻击」（其余情况）。 */
+  private readonly attackLabel = ref('攻击');
+  /** 背刺变身的 10 秒伪装（HUD 只用来隐藏攻击键，不挂第四幕那个「善变」徽章）。 */
+  private readonly stealthDisguisedFlag = ref(false);
+  /** 伪装期：底部「偷袭/攻击」按钮隐藏（稿本 §4-1），玩家现在只有「跟住」这一件事。 */
   private readonly disguisedFlag = ref(false);
   /** 伪装 HUD：名牌 + 倒计时徽章。 */
   private readonly disguiseVisible = ref(false);
@@ -619,7 +726,6 @@ export class Ch01KitchenScene extends UIScene {
   private chaseBgmOn = false;
   /** 追击结束到这个时间点再切回潜行曲（1.2s 迟滞，防止视线一闪一闪时来回切）。 */
   private chaseBgmReleaseAt = 0;
-  private readonly tutorialVisible = ref(false);
   private readonly cardActive = ref(false);
   /** 本节结束后（结束卡/失败卡）把底部操作条整块收掉，别留一个还能按的按钮。 */
   private readonly runOver = ref(false);
@@ -644,7 +750,6 @@ export class Ch01KitchenScene extends UIScene {
     this.previewChasers = 0;
     this.resumePhase = null;
     this.restore = null;
-    this.tutorialDismissed = false;
     // 场景实例会被复用：这些「一次运行内有效」的闩必须在每次进入时清零，
     // 否则打完一场回来 `encountering` 永远是 true —— 再遇怪也不触发战斗（2026-11-29 实测）。
     this.encountering = false;
@@ -656,6 +761,10 @@ export class Ch01KitchenScene extends UIScene {
     this.strikePlaying = false;
     this.warping = false;
     this.warp = null;
+    // 任务追踪/面板不跨场景实例：上一轮留着的 trackedId 会让新一局开局就亮着一个旧目标。
+    this.questViews = [];
+    this.tracking = NO_TRACKING;
+    this.questPanel = null;
     this.actionHidden.value = false;
     this.sneakHintUntil = 0;
     if (isStageLaunchContext(data)) {
@@ -688,7 +797,12 @@ export class Ch01KitchenScene extends UIScene {
     if (isKitchenRetryData(data)) {
       this.retried = true;
       this.retryPhase = data.retry ?? 'explore';
-      if (data.cleared) this.clearedEnemies.add(data.cleared);
+      // 已清怪：战斗回来带一个 id，失败重开带逗号分隔的一串（背刺变身不清场也说不过去）。
+      if (data.cleared) {
+        for (const id of data.cleared.split(',')) {
+          if (id !== '') this.clearedEnemies.add(id);
+        }
+      }
       if (data.point) this.retryPoint = data.point;
       // 从战斗打回来仍然是预览会话，别写真实进度。
       if (data.preview === true) this.preview = true;
@@ -697,9 +811,13 @@ export class Ch01KitchenScene extends UIScene {
     // 读档：`{ restore: SaveDataV1 }`（由 `restoreSaveFromScene()` 统一投递）。
     // 存档只写在自由探索，所以恢复目标就是「进入 explore」；位置/BGM 在 create 里落。
     this.restore = readRestorePayload(data);
-    // 战斗打回来 / 读档回来都算「已经看过指引」，别把教学面板再弹一遍。
-    if (this.retried || this.restore) this.tutorialDismissed = true;
-
+    // 读档不复活已经背刺掉的巡逻：`saveToSlot()` 把它们写进 flags['kitchen.cleared']。
+    const carried = this.restore?.flags['kitchen.cleared'];
+    if (typeof carried === 'string') {
+      for (const id of carried.split(',')) {
+        if (id !== '') this.clearedEnemies.add(id);
+      }
+    }
     // 只有「从头进本节」才清空探索记忆；战斗回来（retried）与读档都要保留
     // （用户 2026-11-29：探索过的阴影消失状态要扛过一场战斗）。
     if (!this.retried && !this.restore) clearFogMemory(this.room.id);
@@ -723,6 +841,11 @@ export class Ch01KitchenScene extends UIScene {
     super.create();
     // 相机跟随玩家滚动；Compose 页面必须钉在屏幕上，否则 HUD 会跟着地图滚走。
     this.page?.setScrollFactor(0);
+    /**
+     * 新手指引的呈现器：必须在 `super.create()`（挂载 mvvm/页面）之后建。
+     * 弹窗自己是 `setScrollFactor(0)` 的，相机跟着玩家滚也不会把它滚出画面。
+     */
+    this.tutorial = new TutorialPresenter(this.mvvm, { preview: this.preview });
     audioDirector.attach(this);
     // 场景绑定：潜入戏复用《危机来临》的冷脉冲；进战斗切《刺王杀驾》并从 0 起播。
     bgmManager.enterScene(this);
@@ -740,8 +863,22 @@ export class Ch01KitchenScene extends UIScene {
     this.restoreControl();
     // 脚下指引盘也在这里收敛：下面的暂停分支一律提前 return，盘跟着一起收掉。
     this.syncGuideDisc();
+    // 新手指引卡是模态：世界整块冻住（对话逐字/巡逻/视锥/计时器都不走），关掉后从原状态继续。
+    if (this.tutorial?.open === true) {
+      this.player?.sync();
+      this.updateXiaobai();
+      return;
+    }
+    // 任务面板是模态：世界整块冻住（对话逐字/巡逻/视锥/计时器都不走），关掉后从原状态继续。
+    if (this.questPanel?.open === true) {
+      this.player?.sync();
+      this.updateXiaobai();
+      return;
+    }
     const dt = Math.min(50, Math.max(0, delta));
     this.syncDisguiseBody(dt);
+    // 头顶电子屏也每帧收敛一次：下面的暂停分支一律提前 return，倒计时牌不能留在半空。
+    this.syncStealthBadge();
     this.drawAlertMeter(time);
     this.drawChaseHints();
     // 菜单打开 = 游戏暂停：对话逐字/巡逻/视锥全部停住，关闭后从原状态继续。
@@ -792,6 +929,8 @@ export class Ch01KitchenScene extends UIScene {
     // 善变时限只随世界推进走：上面的对话/选项/菜单/地图/演出分支都已提前 return，
     // 所以这里扣时间天然就是「冻结期间暂停」。
     this.tickDisguise(dt);
+    // 背刺伪装的 10 秒同理：只在世界推进段扣，读台词的时间不算。
+    this.tickStealthDisguise(dt);
     if (this.ended) return;
     if (!this.hidden) this.updateMovement(dt);
     this.updateVision(dt);
@@ -825,6 +964,8 @@ export class Ch01KitchenScene extends UIScene {
       interactLabel: this.interactLabel,
       interactAvailable: this.interactAvailable,
       backstabAvailable: this.backstabAvailable,
+      attackLabel: this.attackLabel,
+      stealthDisguised: this.stealthDisguisedFlag,
       disguised: this.disguisedFlag,
       disguiseVisible: this.disguiseVisible,
       disguiseName: this.disguiseName,
@@ -836,13 +977,17 @@ export class Ch01KitchenScene extends UIScene {
       expelled: this.expelledFlag,
       actionHidden: this.actionHidden,
       alertText: this.alertText,
-      tutorialVisible: this.tutorialVisible,
       cardActive: this.cardActive,
       runOver: this.runOver,
       onMenu: () => {
         audioDirector.playClick();
         this.openMenu();
       },
+      onQuests: () => {
+        audioDirector.playClick();
+        this.openQuests();
+      },
+      questsAvailable: this.questsAvailable,
       onMap: () => {
         audioDirector.playClick();
         if (this.mapOpen) this.closeMap();
@@ -915,6 +1060,9 @@ export class Ch01KitchenScene extends UIScene {
     this.pairWaypoints = [];
     this.pairStep = 0;
     this.pairWaiting = false;
+    // 端菜交互是一次性的：场景实例复用，不重置的话重进本节会在 Phase return 之外
+    // 认为「鸡已经端走了」。
+    this.foodTaken = false;
     this.followPlanSteps = [];
     this.followStep = 0;
     this.followPhase = 'walk';
@@ -931,16 +1079,20 @@ export class Ch01KitchenScene extends UIScene {
     this.disguiseRemainingMs = 0;
     this.disguiseLabel = '老肯';
     this.transformedIntoMai = false;
-    this.suspicionArmed = false;
-    this.followLostMs = 0;
-    this.runSuspicionCooldownUntil = 0;
+    this.followSuspicionState = FOLLOW_SUSPICION_INITIAL;
     this.followEarlyTriggered = false;
     this.flightPromptPending = false;
     this.softPortraitSwitch = null;
     this.flightKillPlaying = false;
     this.promptPending = false;
     this.beatLock = false;
-    this.backstabTarget = null;
+    this.attackTarget = null;
+    // 背刺伪装的 10 秒与头顶电子屏都是「一次进入内有效」的状态（场景实例复用）。
+    this.stealthDisguised = false;
+    this.stealthRemainingMs = 0;
+    this.stealthCastKind = null;
+    this.stealthBadge = null;
+    this.stealthClockText = null;
     this.sneak = false;
     this.running = false;
     this.visionClock = 0;
@@ -1012,6 +1164,8 @@ export class Ch01KitchenScene extends UIScene {
     this.interactLabel.value = '交互';
     this.interactAvailable.value = false;
     this.backstabAvailable.value = false;
+    this.attackLabel.value = '攻击';
+    this.stealthDisguisedFlag.value = false;
     this.disguisedFlag.value = false;
     this.disguiseVisible.value = false;
     this.disguiseName.value = '老肯';
@@ -1031,7 +1185,8 @@ export class Ch01KitchenScene extends UIScene {
     this.lostNoticeUntil = 0;
     this.chaseBgmOn = false;
     this.chaseBgmReleaseAt = 0;
-    this.tutorialVisible.value = false;
+    this.tutorial?.destroy();
+    this.tutorial = null;
     this.cardActive.value = false;
     this.runOver.value = false;
     this.objective.value = KITCHEN_OBJECTIVES.explore;
@@ -1123,6 +1278,27 @@ export class Ch01KitchenScene extends UIScene {
       depth: LAYERS.effects + 1,
       stroke: 4,
     }).setVisible(false);
+    /**
+     * 背刺变身的头顶电子屏（2026-12-11 邮件 uid=255 第 5 条）。
+     *
+     * 底屏是原生 Graphics（暗底 + 青色描边 + 外发光），数字用等宽字体单独一层 Text：
+     * 不用 Compose —— 它是**世界坐标**、要跟着玩家走，屏幕层挂不住。
+     * `prefers-reduced-motion` 只影响颜色/闪烁（本实现本来就不抖），不做位移。
+     */
+    this.stealthBadge = this.add
+      .graphics()
+      .setDepth(LAYERS.effects + 8)
+      .setVisible(false);
+    this.stealthClockText = makeSceneText(this, 0, 0, formatStealthCountdown(STEALTH_DISGUISE_MS), {
+      size: 30,
+      color: 0x9ffbff,
+      depth: LAYERS.effects + 9,
+      stroke: 5,
+      bold: true,
+    })
+      .setFontFamily('Menlo, Consolas, "Courier New", monospace')
+      .setLetterSpacing(3)
+      .setVisible(false);
     this.pairWaitText = makeSceneText(this, 0, 0, '', {
       size: 20,
       color: 0xffd166,
@@ -1150,7 +1326,7 @@ export class Ch01KitchenScene extends UIScene {
       .setStrokeStyle(2, GOLD, 0.75)
       .setDepth(LAYERS.markers + 10)
       .setVisible(false);
-    this.guideDisc = new KitchenGuideDisc(this, this.reduced);
+    this.guideDisc = new GuideDisc(this, this.reduced);
 
     this.enemies = this.room.patrols
       ? this.room.patrols
@@ -1355,7 +1531,11 @@ export class Ch01KitchenScene extends UIScene {
       controlEnabled: this.joystick?.isEnabled ?? null,
       dialogueOpen: this.dialogue !== null,
       cardVisible: this.cardVisible,
+      /** 结束卡已经出现（`showDone()` 之后）。 */
+      ended: this.ended,
       phase: this.phase,
+      /** 顶部目标行文案（断言「目标改成了端菜动作」）。 */
+      objective: this.objective.value,
       exposure: this.exposure.value,
       exposureStage: this.exposureStageValue.value,
       grace: Math.max(0, Math.round(this.gazeGraceUntil - this.time.now)),
@@ -1364,11 +1544,42 @@ export class Ch01KitchenScene extends UIScene {
       xiaobaiBob: Math.round(this.xiaobaiBob * 10) / 10,
       nearCover: player ? canStartSneak(this.room, player.position) : false,
       hidden: this.hidden,
+      haystackReady: this.haystackReady,
       disguised: this.disguised,
+      /** 背刺变身的 10 秒伪装（与第四幕 `disguised` 是两套，见字段注释）。 */
+      stealthDisguised: this.stealthDisguised,
+      stealthRemainingMs: Math.round(this.stealthRemainingMs),
+      stealthClock: formatStealthCountdown(this.stealthRemainingMs),
+      stealthCast: this.stealthCastKind,
+      /** 攻击键当前文案与目标（验收「? 攻击 / ! 攻击」用）。 */
+      attackLabel: this.attackLabel.value,
+      attackTarget: this.attackTarget?.def.id ?? null,
+      /** 攻击键可不可按（背刺变身期/第四幕伪装期都必须是 false）。 */
+      backstabAvailable: this.backstabAvailable.value,
+      /** 第四幕那个「善变」徽章（背刺变身不挂它，只有头顶电子屏）。 */
+      disguiseVisible: this.disguiseVisible.value,
+      /** 当前是不是「追踪剧情」幕（这些幕被发现是判负，不是进战斗）。 */
+      tracking: this.isTrackingAct,
+      /** 回灶台端菜：玩家是否已经按 [E] 端起那盘鸡（2026-12-11 邮件 255 第 2 条）。 */
+      foodTaken: this.foodTaken,
+      /** 善变 HUD：名牌 + 剩余毫秒（断言 60 秒从哪一刻起算）。 */
+      disguiseName: this.disguiseLabel,
+      disguiseRemainingMs: Math.round(this.disguiseRemainingMs),
+      disguiseClock: this.disguiseClock.value,
       followSuspicion: this.followSuspicion,
+      /** 疑心计时的三个累加器（断言「正常跟随不涨」时看它们有没有在走）。 */
+      followLostMs: Math.round(this.followSuspicionState.lostMs),
+      followAheadMs: Math.round(this.followSuspicionState.aheadMs),
       followStep: this.followStep,
       followStop: this.followStop,
+      followPhase: this.followPhase,
       flightAttempt: this.flightAttempt,
+      /** 疑心满提前进场只触发一次：验收要断言「没走这条分支」。 */
+      followEarlyTriggered: this.followEarlyTriggered,
+      /** 底部交互按钮此刻的文案（案台边应是「端起黄金脆皮鸡」）。 */
+      interactLabel: this.interactLabel.value,
+      /** 端菜金标是否挂在案台上（世界层，不在 Compose 里）。 */
+      fetchMarkerVisible: this.hideMarkerText?.visible === true,
       answerOpen: this.answerModal?.open === true,
       flightOpen: this.flightModal?.open === true,
       encountering: this.encountering,
@@ -1378,6 +1589,25 @@ export class Ch01KitchenScene extends UIScene {
       disguiseBody: this.disguiseBody
         ? { cast: this.disguiseBodyCast, x: this.disguiseBody.position.x, y: this.disguiseBody.position.y }
         : null,
+      /** 任务追踪（邮件 255 第 3 条）：任务表 / 追踪状态 / 面板状态，验收不靠截图猜。 */
+      quests: this.questViews.map((quest) => ({
+        id: quest.id,
+        title: quest.title,
+        status: quest.status,
+        trackable: quest.targetLabel !== null,
+        target: quest.target ? { x: Math.round(quest.target.x), y: Math.round(quest.target.y) } : null,
+      })),
+      trackedId: this.tracking.trackedId,
+      trackedManual: this.tracking.manual,
+      trackedTarget: trackedQuest(this.questViews, this.tracking.trackedId)?.target ?? null,
+      questPanelOpen: this.questPanel?.open === true,
+      /** 新手指引卡：开着哪一条、队列还剩几条（验收"一次一条""同一次会话不重复弹"）。 */
+      tutorialOpen: this.tutorial?.open === true,
+      tutorialId: this.tutorial?.currentId ?? null,
+      tutorialQueue: this.tutorial?.queueLength ?? 0,
+      questPanelView: this.questPanel?.view ?? null,
+      questPanelSelected: this.questPanel?.selectedId ?? null,
+      questsAvailable: this.questsAvailable.value,
       /** 追踪段脚下指引盘（邮件 254 第 4 条）：visible + 箭尖朝向（弧度，隐藏时 null）。 */
       guideDisc: this.guideDisc
         ? {
@@ -1390,6 +1620,8 @@ export class Ch01KitchenScene extends UIScene {
       /** 当前对话页原文（断言新台词真的上屏，不用 OCR）。 */
       dialogueText: this.dialogue?.pageText ?? '',
       dialogueLine: this.dialogue?.state.lineIndex ?? -1,
+      /** 当前说话人（上屏的名字，旁白为空）——断言「这句是谁说的」不用 OCR。 */
+      dialogueSpeaker: this.dialogueSpeaker.value,
       /** 打字完成是「继续」、还在逐字是「补全」（截图脚本靠它等这一页打完）。 */
       dialogueHint: this.dialogueHint.value,
       beatLock: this.beatLock,
@@ -1519,7 +1751,13 @@ export class Ch01KitchenScene extends UIScene {
     // 第二节正式开始：点亮「继续游戏」。预览模式不写盘（saveProgress 内部已挡）。
     saveProgress('kitchen.explore', { preview: this.preview });
     this.objective.value = KITCHEN_OBJECTIVES.explore;
-    this.tutorialVisible.value = !this.tutorialDismissed;
+    /**
+     * 进入探索：讲「地图 / 偷袭 / 攻击 / 潜行」（2026-12-11 邮件第 4 条）。
+     *
+     * 只在**正式流程第一次进来**弹：战斗打回来（`retried`）与读档（`restore`）都算"已经在玩"，
+     * 卡片再挡一次没有意义（它们也是同一个会话里回来的）。跨会话/新周目靠已读表。
+     */
+    if (!this.retried && !this.restore) this.queueTutorial('kitchen.controls');
     this.joystick?.setEnabled(true);
   }
 
@@ -1682,12 +1920,13 @@ export class Ch01KitchenScene extends UIScene {
   /**
    * 进战斗。
    *
-   * 两种入口共用一个出口（2026-11-29 需求）：
-   * - 被怪贴上：怪的数量 = 同时追你的怪 × 2（场上最多 4，其余援军），
-   *   贴你的那只在你视野外 → 敌方先手；
-   * - 玩家偷袭：固定 2 只，我方先手。
+   * 三个入口共用一个出口（2026-11-29 需求 + 2026-12-11 邮件 255 第 5 条）：
+   * - 被怪贴上：怪的数量 = 同时追你的怪 × 2（场上最多 4，其余援军），**敌方先手**；
+   * - 玩家对「?」/正面主动攻击：1 只，**我方先手**（`initiative:'party'`）；
+   * - 玩家对「!」追击中的怪主动攻击：1 只，正常跑条（`initiative:null`）。
+   * 背刺成功**不进这里**：它在 `onAttack()` 里走 stealth 分支（变身，不战斗、不给经验）。
    *
-   * 两个入口都要先播「梦域扭曲」转场再切场景（用户要求：偷袭/被追上都有这个特效）。
+   * 所有入口都先播「梦域扭曲」转场再切场景（用户要求：偷袭/被追上都有这个特效）。
    * `point` 是遇敌点：打完回来落这里，不再被扔回柴房出生点。
    */
   private beginEncounter(options: {
@@ -1815,6 +2054,17 @@ export class Ch01KitchenScene extends UIScene {
       this.phase === 'follow' ||
       this.phase === 'flight'
     );
+  }
+
+  /**
+   * 「特定追踪剧情状态」（2026-12-11 邮件 255 第 6 条）：`pair` / `haystack` / `return` / `follow`。
+   *
+   * 与 `isScriptedAct` 的区别：后者是「巡逻不能把玩家拽进战斗」的全部剧本幕（含躲屏风/门前），
+   * 这里只圈出**被任何敌人发现就判负**的四幕。判定真值在
+   * `src/story/ch01-kitchen-detection.ts` 的 `KITCHEN_TRACKING_PHASES`。
+   */
+  private get isTrackingAct(): boolean {
+    return isTrackingPhase(this.phase);
   }
 
   /**
@@ -2066,12 +2316,24 @@ export class Ch01KitchenScene extends UIScene {
     if (this.pairSpotClock < 120) return;
     this.pairSpotClock = 0;
     const player = this.player;
-    // 只在「跟随」这一幕生效：躲藏幕是倒计时（他们在门口还没转身），
-    // 草堆幕的发现由脚本判定，不重复判。
-    if (this.phase !== 'pair') return;
-    if (!player || this.hidden || this.ended || this.encountering) return;
+    /**
+     * 生效的幕：第三幕跟随 / 草堆 / 回灶台（2026-12-11 邮件 255 第 6 条）。
+     *
+     * - 不含 `hide`：他们还在门外，发现由 9 秒躲藏窗口判；
+     * - 不含 `follow`：玩家顶着老肯的脸，老麦回头看见「老肯」是正常对白；
+     * - 草堆/回灶台里只判**画得出来的人**（`pair.shown`）：老肯被解离后只剩一个隐藏的
+     *   坐标残留，拿它判负会出现「空气把你认出来了」。
+     */
+    if (!PAIR_SELF_SPOT_PHASES.has(this.phase)) return;
+    /**
+     * `disguised` ＝ 已经换上了他们其中一人的皮（`doTakedown()` 之后到门卫核验之间的全部时间）：
+     * 顶着老肯的脸站在草堆边，老麦回头看见的是「老肯」，不是陌生人——
+     * 与不含 `follow` 是同一条理由。**偷袭之前**（`disguised === false`）的 haystack 照样判负，
+     * 所以「先躲好、别被看见」这一段的紧张感不受影响。
+     */
+    if (!player || this.hidden || this.disguised || this.ended || this.encountering) return;
     for (const pair of [this.pairMai, this.pairKen]) {
-      if (!pair) continue;
+      if (!pair || !pair.shown) continue;
       const distance = Math.hypot(pair.position.x - player.position.x, pair.position.y - player.position.y);
       if (distance > this.room.tileSize * PAIR_VISION_RANGE_TILES) continue;
       if (!hasLineOfSight(this.room, pair.position, player.position)) continue;
@@ -2083,10 +2345,8 @@ export class Ch01KitchenScene extends UIScene {
         ),
       );
       if (angle > Phaser.Math.DegToRad(PAIR_VISION_FOV_DEG / 2)) continue;
-      this.fail(
-        pair === this.pairKen ? '老肯认出了你——这张脸不该出现在这儿。' : '老麦回头看了你一眼，笑意散了。',
-        'pair',
-      );
+      // 被跟踪的人看见你：按「谁看见」播台词（老麦/老肯），再走失败卡。
+      this.failSpotted(trackingSpotterForPair(pair === this.pairKen ? 'ken' : 'mai'));
       return;
     }
     this.pairOvertookPlayer(dt);
@@ -2187,7 +2447,6 @@ export class Ch01KitchenScene extends UIScene {
     // 扇形视野用连续朝向；8 向的 `facing` 只负责选贴图，会每 45° 跳一下。
     this.headingRad = Math.atan2(direction.y, direction.x);
 
-    this.dismissTutorial();
     const speed = this.sneak ? SNEAK_SPEED : this.running ? RUN_SPEED : WALK_SPEED;
     const step = (speed * deltaMs) / 1000;
     const result = moveWithCollision(
@@ -2217,12 +2476,6 @@ export class Ch01KitchenScene extends UIScene {
       this.stepFlip ? CH01_KITCHEN_ASSET_KEYS.audio.stepB : CH01_KITCHEN_ASSET_KEYS.audio.stepA,
       { volume: 0.18, rate: this.stepFlip ? 1.02 : 0.98 },
     );
-  }
-
-  private dismissTutorial(): void {
-    if (this.tutorialDismissed) return;
-    this.tutorialDismissed = true;
-    this.tutorialVisible.value = false;
   }
 
   /**
@@ -2555,7 +2808,7 @@ export class Ch01KitchenScene extends UIScene {
     const player = this.player;
     if (!player) return;
     const posture =
-      this.hidden || this.disguised
+      this.hidden || this.disguised || this.stealthDisguised
         ? EXPOSURE_POSTURE.hidden
         : this.sneak
           ? EXPOSURE_POSTURE.sneak
@@ -2581,6 +2834,8 @@ export class Ch01KitchenScene extends UIScene {
       const visible =
         !this.hidden &&
         !this.disguised &&
+        // 背刺伪装（10 秒）：在敌人视野里也看不见你（用户第 5 条）。
+        !this.stealthDisguised &&
         inCone &&
         hasLineOfSight(this.room, enemy.position, player.position);
 
@@ -2594,6 +2849,23 @@ export class Ch01KitchenScene extends UIScene {
       enemy.setBodyVisible(this.npcSeen(enemy.position));
       enemy.updateVisibility(dt);
       enemy.updateAnimation(dt);
+
+      /**
+       * 追踪剧情（第三幕跟随 / 草堆 / 回灶台 / 第四幕伪装）里被巡逻发现 = 任务失败，
+       * 不触发战斗（2026-12-11 邮件 255 第 6 条）。
+       *
+       * 判据是「此刻真在它视野里」且已经到 `?`（suspicious）或 `!`（chase）：
+       * 只看 `visible` 会在它刚扫过来的那一帧就判负，玩家连「被瞄了一眼」都反应不过来；
+       * 走到 `?` 才是「被发现了」。剧本幕优先判负，绝不走下面的 `beginEncounter`。
+       */
+      if (
+        visible &&
+        this.isTrackingAct &&
+        (enemy.phase === 'suspicious' || enemy.phase === 'chase')
+      ) {
+        this.failSpotted(trackingSpotterForKind(enemy.battleKind));
+        return;
+      }
 
       if (visible) {
         seenBy += 1;
@@ -2614,14 +2886,13 @@ export class Ch01KitchenScene extends UIScene {
       // 剧本幕（躲屏风/进门/跟随/门前）有各自的失败判定，巡逻只做视觉：
       // 让门卫在第二幕「看见」玩家直接进战斗，会把整个门开段落打断（2026-12-06）。
       if (enemy.caught && !this.isScriptedAct) {
-        // 被巡逻（御厨/太监/门卫）发现 = 打一场，不是直接判负。
-        const initiative = contactInitiative({
-          player: player.position,
-          playerHeadingRad: this.headingRad,
-          enemy: enemy.position,
-          fovDeg: 120,
-          blocked: !hasLineOfSight(this.room, player.position, enemy.position),
-        });
+        /**
+         * 被追到 = 被动进入战斗，**敌方全体先手**（2026-12-11 邮件 255 第 5 条第 4 款）。
+         *
+         * 旧实现按「贴你的那只在不在玩家视野里」分支（视野外才给敌方先手）：
+         * 玩家盯着追兵看就会被抓成正常跑条，和用户这次拍的规则不一致——
+         * 被追上就是被追上，跟你看没看见它无关。
+         */
         // 第一个 kind 必须是贴你的那只（战斗里它当「本体」）。
         const chaserKinds = this.enemies
           .filter((candidate) => candidate.phase === 'chase' || candidate === enemy)
@@ -2631,7 +2902,7 @@ export class Ch01KitchenScene extends UIScene {
           clearedId: enemy.def.id,
           chasers,
           kinds: chaserKinds,
-          initiative,
+          initiative: 'enemy',
         });
         return;
       }
@@ -2911,16 +3182,21 @@ export class Ch01KitchenScene extends UIScene {
   }
 
   /**
-   * 追踪段的脚下指引盘（2026-12-09 邮件 254 第 4 条）。
+   * 任务追踪 + 脚下的指引盘（2026-12-11 邮件 255 第 3 条：旧「剧情自动指路」并入任务系统）。
    *
-   * 每一帧在 `update()` 的最前面收敛一次（和 `restoreControl()` 同一个位置）：
-   * 因为那次之后有一串提前 return（菜单/卡面/对话/演出/转场），
-   * 只有放在这里才能保证「任何一种暂停都一定收掉盘」，而不用每处都补一行。
+   * 用户原话：「之前的蓝圈箭头逻辑并入此逻辑。」所以现在只有一条路径：
+   * 追踪中的任务 → 它的 `target` → 脚下的盘。`kitchenGuideTarget()` 不再是渲染入口，
+   * 只负责「这一幕该自动追踪哪一条」（见 `autoTrackQuestId()`）。
    *
-   * 指向谁由纯函数 `kitchenGuideTarget()` 决定（可单测）；这里只负责
-   * 「目标 → 世界坐标 → 盘画在哪、箭尖朝哪」。
+   * 每一帧在 `update()` 的最前面收敛一次（紧跟 `restoreControl()`）：
+   * 那次之后有一串提前 return（菜单/卡面/对话/演出/转场/任务面板），
+   * 只有放在这里才能保证「任何一种暂停都一定收掉盘」，不用每处都补一行。
    */
   private syncGuideDisc(): void {
+    // 教程卡开着时任务面板开不了，但左上角「任务 ›」标签留着（同寝室：正文就指着它）。
+    this.questsAvailable.value = this.canOpenQuests() || this.tutorial?.open === true;
+    // 任务表与追踪状态每帧收敛：换幕自动回主任务、目标点每帧重解析（老肯会走）。
+    this.syncQuestTracking();
     const disc = this.guideDisc;
     const player = this.player;
     if (!disc || !player) {
@@ -2937,23 +3213,138 @@ export class Ch01KitchenScene extends UIScene {
       this.mapOpen ||
       this.answerModal?.open === true ||
       this.flightModal?.open === true ||
+      // 任务面板是模态：开着时盘必须收掉（面板里的「追踪中」就是盘的状态说明）。
+      this.questPanel?.open === true ||
+      // 教程卡同理：它盖住屏幕中段，盘留着只会从卡片下面探出来。
+      this.tutorial?.open === true ||
       this.phase === 'expelled' ||
       this.phase === 'failed' ||
       this.phase === 'done';
-    const target = blocked
-      ? null
-      : kitchenGuideTarget({
-          phase: this.phase,
-          hidden: this.hidden,
-          suspectStarted: this.stoveSuspectStarted,
-          disguised: this.disguised,
-        });
-    const point = target ? this.guideTargetPoint(target) : null;
+    const quest = blocked ? null : trackedQuest(this.questViews, this.tracking.trackedId);
+    const point = quest?.target ?? null;
     if (!point) {
       disc.hide();
       return;
     }
-    disc.showAt(player.position, kitchenGuideBearing(player.position, point));
+    disc.showAt(player.position, questBearing(player.position, point));
+  }
+
+  /** 每帧收敛任务快照与追踪状态（纯规则在 `src/story/quests.ts`）。 */
+  private syncQuestTracking(): void {
+    this.questViews = this.buildQuestViews();
+    this.tracking = reconcileTracking(
+      this.tracking,
+      this.phase,
+      this.questViews,
+      this.autoTrackQuestId(this.questViews),
+    );
+  }
+
+  /** 当前幕的任务列表：文案来自 `src/story/ch01-kitchen.ts`，坐标在这里解析。 */
+  private buildQuestViews(): readonly QuestView[] {
+    return kitchenQuestRows(this.phase, {
+      hidden: this.hidden,
+      suspectStarted: this.stoveSuspectStarted,
+    }).map((row) => questView(KITCHEN_QUESTS[row.id], row.status, this.resolveQuestTarget(KITCHEN_QUESTS[row.id])));
+  }
+
+  /**
+   * 自动追踪哪一条（换幕 / 玩家没手动选时）。
+   *
+   * 追踪剧情幕沿用 story 的「剧情指路」规则（`kitchenGuideTarget()`：跟队尾老肯、灶台幕指干草堆），
+   * 其余幕取任务表里第一条「进行中且可追踪」的任务。两条口径在同一幕给出同一答案
+   * （`test/quests.test.ts` 逐幕比对），这里只是把 §44 的剧情规则留在它自己的模块里，
+   * 免得「是指老肯还是指老麦」这种判断又散回场景。
+   */
+  private autoTrackQuestId(quests: readonly QuestView[]): QuestId | null {
+    const story = kitchenGuideTarget({
+      phase: this.phase,
+      hidden: this.hidden,
+      suspectStarted: this.stoveSuspectStarted,
+      disguised: this.disguised,
+    });
+    if (story === 'ken') return KITCHEN_QUEST_IDS.follow;
+    if (story === 'hay') return KITCHEN_QUEST_IDS.hay;
+    return primaryQuestId(quests);
+  }
+
+  /**
+   * 任务目标 → 世界坐标。
+   *
+   * 三种写法：动态角色（老肯/老麦，每帧取）、地图物 id（屏风/草堆，坐标归房间数据）、
+   * 格坐标（传膳门/案台/门前）。解析不到返回 null：面板显示「暂时不在场上」，
+   * 盘先收起来，但**追踪状态保留**——人走回来盘就重新出现（报告里的取舍）。
+   */
+  private resolveQuestTarget(def: QuestDef): MapPoint | null {
+    if (def.targetActor === 'ken') return this.guideTargetPoint('ken');
+    if (def.targetActor === 'mai') return this.pairMai?.position ?? null;
+    // 草堆的坐标一直由 `guideTargetPoint()` 从房间数据里取（旧指路规则的同一份口径）。
+    if (def.targetRef === 'hide.hay') return this.guideTargetPoint('hay');
+    if (def.targetRef !== undefined) {
+      const hide = this.room.hides?.find((item) => item.id === def.targetRef);
+      if (hide) return tileCenter(this.room, hide.at[0], hide.at[1]);
+      const interactable = this.room.interactables.find((item) => item.id === def.targetRef);
+      if (interactable) return tileCenter(this.room, interactable.at[0], interactable.at[1]);
+      return null;
+    }
+    if (def.targetTile) return tileCenter(this.room, def.targetTile[0], def.targetTile[1]);
+    return null;
+  }
+
+  /** 现在能不能打开任务面板：对话/卡面/演出/转场/菜单/地图/结束一律不行（邮件第 3 条）。 */
+  private canOpenQuests(): boolean {
+    return (
+      this.dialogue === null &&
+      !this.cardVisible &&
+      !this.strikePlaying &&
+      !this.warping &&
+      !this.ended &&
+      this.menuModal?.open !== true &&
+      !this.mapOpen &&
+      this.answerModal?.open !== true &&
+      this.flightModal?.open !== true &&
+      this.questPanel?.open !== true &&
+      // 教程卡开着时不要再叠一个任务面板（一张卡挡一张卡）。
+      this.tutorial?.open !== true &&
+      // 被吐出梦域时仍可翻任务（那一条没有目标点，正好展示「置灰 + 原因」）；
+      // 失败卡 / 结束卡盖在上面时不行——那时底部操作条都收掉了。
+      this.phase !== 'failed' &&
+      this.phase !== 'done'
+    );
+  }
+
+  /**
+   * 左上角目标区 → 任务面板。
+   *
+   * 打开前把任务表再收敛一次（面板拿的是快照）；面板开着时 `update()` 早退，世界不动。
+   * 点「追踪/停止追踪」交回 `withManualToggle()`——同一时刻只能追一条、手动停止不被自动追踪顶回来，
+   * 两条规则都在 `src/story/quests.ts` 里。
+   */
+  private openQuests(): void {
+    if (!this.canOpenQuests()) return;
+    this.syncQuestTracking();
+    this.questPanel = openQuestPanel(this.mvvm, {
+      quests: this.questViews,
+      trackedId: this.tracking.trackedId,
+      onToggleTrack: (id) => {
+        const quest = this.questViews.find((item) => item.id === id);
+        if (!quest) return this.tracking.trackedId;
+        this.tracking = withManualToggle(this.tracking, quest);
+        return this.tracking.trackedId;
+      },
+      onClosed: () => {
+        this.questPanel = null;
+      },
+    });
+  }
+
+  /**
+   * 请求一张新手指引卡（文案/队列在 `src/story/tutorials.ts`）。
+   *
+   * 场景只声明"这一刻该讲什么"；已读过滤与"一次只显示一条"的排队都在呈现器里。
+   */
+  private queueTutorial(id: TutorialId): void {
+    this.tutorial?.enqueue(id);
   }
 
   /** 指引目标的世界坐标。`ken` 取**队尾的老肯**（AGENTS §44），`hay` 取草堆的躲藏格。 */
@@ -2982,7 +3373,8 @@ export class Ch01KitchenScene extends UIScene {
    * 警觉度满格 → 被梦域吐出去。
    *
    * 不是失败卡、也不进战斗：屏幕压黑 → 只能「跟小白说话」→ 她把你送回来。
-   * 回来的落点是检查点（门口开了就回门前），警觉清零、怪全部复位、给 2.5s 宽限。
+   * 回来的落点是**地图入口**（柴房 (6,55)，2026-12-11 邮件 255 第 5 条第 5 款），
+   * 警觉清零、怪全部复位、给 2.5s 宽限。台词与黑幕照旧（已有叙事）。
    */
   private expel(): void {
     if (this.ended || this.phase !== 'explore') return;
@@ -2991,8 +3383,6 @@ export class Ch01KitchenScene extends UIScene {
     if (this.encountering || this.warping || this.strikePlaying) return;
     this.phase = 'expelled';
     this.expelledFlag.value = true;
-    this.tutorialVisible.value = false;
-    this.tutorialDismissed = true;
     this.sneak = false;
     this.sneakOn.value = false;
     this.player?.setCrouch(false);
@@ -3072,10 +3462,18 @@ export class Ch01KitchenScene extends UIScene {
     for (const enemy of this.enemies) enemy.unit.reset();
     this.hidden = null;
     this.haystackReady = false;
-    this.backstabTarget = null;
+    this.attackTarget = null;
     this.gazeGraceUntil = this.time.now + REENTRY_GRACE_MS;
 
-    const checkpoint = this.gateOpen ? ([15, 6] as const) : this.room.spawn.at;
+    /**
+     * 落点 = **地图入口**（2026-12-11 邮件 255 第 5 条第 5 款）：
+     * 「未被追到但一直暴露在敌方视野，导致警觉条拉满：探索失败，回到地图入口重新开始。」
+     *
+     * 旧实现回 `gateOpen ? (15,6) : spawn`（检查点）；用户这次要的是「探索失败」的惩罚感，
+     * 所以一律回柴房入口 (6,55)，把已经摸过的路重走一遍。暗幕记忆（`explored`）不回退，
+     * 地形还是亮的——只是人回到起点。
+     */
+    const checkpoint = this.room.spawn.at;
     const at = tileCenter(this.room, checkpoint[0], checkpoint[1]);
     this.player?.moveTo(at, 'up', false, 0);
     this.player?.display?.setAlpha(1);
@@ -3102,6 +3500,8 @@ export class Ch01KitchenScene extends UIScene {
         this.phase === 'gate' ||
         this.phase === 'hide' ||
         this.phase === 'pair' ||
+        // 回灶台端菜（2026-12-11 邮件 255 第 2 条）：这一幕要有 [E]「端起脆皮鸡」。
+        this.phase === 'return' ||
         this.phase === 'haystack') &&
       !this.dialogue &&
       !this.cardVisible &&
@@ -3115,7 +3515,11 @@ export class Ch01KitchenScene extends UIScene {
     if (!active || !this.player) {
       this.interactAvailable.value = false;
       this.backstabAvailable.value = false;
+      this.attackLabel.value = '攻击';
       this.sneakReady.value = false;
+      // 按钮灰掉了，但文案不能留着上一幕的：第四幕底部挂着「端起黄金脆皮鸡」
+      // 就是忘在这里复位（2026-12-11 邮件 255 实机截图发现）。
+      this.interactLabel.value = '交互';
       this.promptText?.setVisible(false);
       this.backstabText?.setVisible(false);
       this.highlightRing?.setVisible(false);
@@ -3135,11 +3539,20 @@ export class Ch01KitchenScene extends UIScene {
     this.syncHideMarker();
     this.sneakReady.value = !this.sneak && !this.hidden && canStartSneak(this.room, this.player.position);
 
-    const hide = this.findNearHide();
+    // 回灶台这一幕只做「端菜」这一件事：草堆/橱柜/屏风不参与，
+    // 免得玩家端菜路上顺手钻进草堆（旧实现这条路本来也没拦，多一层干扰）。
+    const hide = this.phase === 'return' ? null : this.findNearHide();
     // 躲藏窗口里只提示"躲哪"，别再叠一个"查看传膳门"——两个 [E] 同时挂在屏幕上只会让人犹豫。
     const item = hide || this.phase === 'hide' ? null : this.findNearInteractable();
-    this.backstabTarget = this.findBackstabTarget();
-    this.backstabAvailable.value = this.backstabTarget !== null || this.haystackReady;
+    this.attackTarget = this.findAttackTarget();
+    /**
+     * 按钮可不可按、文案写什么（2026-12-11 邮件 255 第 5 条）：
+     * - 2.2 格内有目标就能按（不再只限背后）；
+     * - 只有 `canBackstab()` 为真时才写「偷袭」，其余写「攻击」；键位都是 K。
+     */
+    const backstab = this.attackTarget !== null && this.isBackstabTarget(this.attackTarget);
+    this.backstabAvailable.value = this.attackTarget !== null || this.haystackReady;
+    this.attackLabel.value = this.haystackReady || backstab ? '偷袭' : '攻击';
 
     if (hide) {
       this.interactLabel.value = KITCHEN_HIDE_PROMPTS[hide.id as keyof typeof KITCHEN_HIDE_PROMPTS] ?? '躲藏';
@@ -3167,10 +3580,11 @@ export class Ch01KitchenScene extends UIScene {
         ?.setText(interactHint('偷袭', BACKSTAB_KEY))
         .setPosition(this.pairKen.position.x + 69, this.pairKen.position.y - 144)
         .setVisible(true);
-    } else if (this.backstabTarget) {
+    } else if (this.attackTarget) {
+      // 可背刺 → 偷袭；否则 → 攻击（同一个键 K，语义由 `resolveEngagement()` 定）。
       this.backstabText
-        ?.setText(interactHint('偷袭', BACKSTAB_KEY))
-        .setPosition(this.backstabTarget.position.x + 69, this.backstabTarget.position.y - 144)
+        ?.setText(backstab ? interactHint('偷袭', BACKSTAB_KEY) : interactHint('攻击', BACKSTAB_KEY))
+        .setPosition(this.attackTarget.position.x + 69, this.attackTarget.position.y - 144)
         .setVisible(true);
     } else {
       this.backstabText?.setVisible(false);
@@ -3210,11 +3624,45 @@ export class Ch01KitchenScene extends UIScene {
       !this.cardVisible &&
       !this.ended &&
       !this.stoveSuspectStarted;
-    if (!screenAct && !hayAct) {
+    /**
+     * 回灶台端菜（2026-12-11 邮件 255 第 2 条）：目标写着「去灶台端起黄金脆皮鸡」，
+     * 案台上那盘鸡也得有个东西指着——和草堆金标同一个道理。
+     * 端起之后（`foodTaken`）就没得指了，直接收掉。
+     */
+    const fetchAct =
+      this.phase === 'return' &&
+      !this.foodTaken &&
+      !this.dialogue &&
+      !this.cardVisible &&
+      !this.ended;
+    if (!screenAct && !hayAct && !fetchAct) {
       text.setVisible(false);
       ring.setVisible(false);
       this.hideMarkerTween?.remove();
       this.hideMarkerTween = null;
+      return;
+    }
+    if (fetchAct) {
+      const tray = this.room.interactables.find((item) => item.id === KITCHEN_FETCH_FOOD_ID);
+      if (!tray) {
+        text.setVisible(false);
+        ring.setVisible(false);
+        return;
+      }
+      const at = tileCenter(this.room, tray.at[0], tray.at[1]);
+      // 走到够得着的地方就把金标收掉：这时由 [E] 提示接手，
+      // 两个「端起黄金脆皮鸡」叠在人物头顶只会糊成一团（2026-12-11 实机截图里很难读）。
+      const player = this.player;
+      const near =
+        player !== null &&
+        Math.hypot(player.position.x - at.x, player.position.y - at.y) <= (tray.radius ?? 0);
+      ring.setPosition(at.x, at.y + 18).setVisible(true);
+      text
+        .setOrigin(0.5, 0.5)
+        .setText(KITCHEN_FETCH_FOOD_MARKER)
+        .setPosition(at.x, at.y - 150)
+        .setVisible(!near);
+      this.pulseHideMarker(text, ring);
       return;
     }
     if (hayAct) {
@@ -3320,28 +3768,47 @@ export class Ch01KitchenScene extends UIScene {
   private findNearInteractable(): InteractableDef | null {
     const player = this.player;
     if (!player) return null;
-    return findInteractableNear(this.room, player.position);
+    const item = findInteractableNear(this.room, player.position);
+    if (!item) return null;
+    // 端菜点只在「回灶台」那一幕活着（`phase === 'return'`）。它单独摆在案台边，
+    // 附近没有别的交互物，所以「最近的这个不活」直接等于「这一幕没有交互」。
+    return this.interactableActive(item.id) ? item : null;
   }
 
-  private findBackstabTarget(): KitchenEnemy | null {
+  /**
+   * 这一幕里哪些交互物是活的。
+   *
+   * 唯一例外是端菜点 `stove.tray`：案台边在别的幕也有东西可看，但「端起黄金脆皮鸡」
+   * 只属于 `return` 这一幕（2026-12-11 邮件 255 第 2 条；按钮上显示「端起脆皮鸡」，
+   * 5 个字才装得进 168 宽的按钮）。其余一律照旧。
+   */
+  private interactableActive(id: string): boolean {
+    if (id === KITCHEN_FETCH_FOOD_ID) return this.phase === 'return' && !this.foodTaken;
+    return true;
+  }
+
+  /**
+   * 攻击键当前选中的目标（2026-12-11 邮件 255 第 5 条）。
+   *
+   * **只负责「2.2 格内最近的一只」**：背刺要贴背（1.2 格）、主动攻击要够得着（2.2 格），
+   * 两个范围都写进 `src/map/core/stealth.ts` 的常量，别在这里再写一份距离。
+   * 到底算 stealth 还是 battle 由 `resolveEngagement()` 在按下 K 时判，选中阶段不区分。
+   *
+   * 只在自由探索里给目标：剧本幕（躲屏风/跟随/端菜/伪装）有自己的判负与交互，
+   * 草堆里对老肯的「偷袭」走 `haystackReady` 的剧本节拍，不经过这里。
+   */
+  private findAttackTarget(): KitchenEnemy | null {
     const player = this.player;
-    if (!player || this.disguised) return null;
+    if (!player || this.disguised || this.stealthDisguised) return null;
+    if (this.phase !== 'explore') return null;
     let best: KitchenEnemy | null = null;
     let bestDistance = Number.POSITIVE_INFINITY;
     for (const enemy of this.enemies) {
-      const eligible = canBackstab({
-        enemy: enemy.position,
-        enemyFacingRad: enemy.facingRad,
-        player: player.position,
-        alert: enemy.alertValue,
-        phase: enemy.phase,
-        tileSize: this.room.tileSize,
-      });
-      if (!eligible) continue;
       const distance = Math.hypot(
         enemy.position.x - player.position.x,
         enemy.position.y - player.position.y,
       );
+      if (distance > ATTACK_RANGE_TILES * this.room.tileSize) continue;
       if (distance < bestDistance) {
         best = enemy;
         bestDistance = distance;
@@ -3350,27 +3817,48 @@ export class Ch01KitchenScene extends UIScene {
     return best;
   }
 
+  /** 这一只现在能不能背刺（决定按钮写「偷袭」还是「攻击」）。 */
+  private isBackstabTarget(enemy: KitchenEnemy): boolean {
+    const player = this.player;
+    if (!player) return false;
+    return canBackstab({
+      enemy: enemy.position,
+      enemyFacingRad: enemy.facingRad,
+      player: player.position,
+      alert: enemy.alertValue,
+      phase: enemy.phase,
+      tileSize: this.room.tileSize,
+    });
+  }
+
   private onInteractKey(event: KeyboardEvent): void {
     event.preventDefault();
     if (this.menuModal?.open === true) return;
+    // 任务面板 / 教程卡开着时 E/K/Shift 不能穿透到世界（模态只挡指针，键位要自己挡）。
+    if (this.questPanel?.open === true || this.tutorial?.open === true) return;
     this.interact();
   }
 
   private onBackstabKey(event: KeyboardEvent): void {
     event.preventDefault();
     if (this.menuModal?.open === true) return;
+    // 任务面板 / 教程卡开着时 E/K/Shift 不能穿透到世界（模态只挡指针，键位要自己挡）。
+    if (this.questPanel?.open === true || this.tutorial?.open === true) return;
     this.onBackstab();
   }
 
   private onSneakKey(event: KeyboardEvent): void {
     event.preventDefault();
     if (this.menuModal?.open === true) return;
+    // 任务面板 / 教程卡开着时 E/K/Shift 不能穿透到世界（模态只挡指针，键位要自己挡）。
+    if (this.questPanel?.open === true || this.tutorial?.open === true) return;
     this.toggleSneak();
   }
 
   private onAdvanceKey(event: KeyboardEvent): void {
     event.preventDefault();
     if (this.menuModal?.open === true || this.mapOpen) return;
+    if (this.questPanel?.open === true || this.tutorial?.open === true) return;
     if (this.cardVisible) {
       this.finishCard();
       return;
@@ -3451,7 +3939,7 @@ export class Ch01KitchenScene extends UIScene {
       this.exitHide();
       return;
     }
-    const hide = this.findNearHide();
+    const hide = this.phase === 'return' ? null : this.findNearHide();
     if (hide) {
       this.enterHide(hide.id);
       return;
@@ -3471,6 +3959,12 @@ export class Ch01KitchenScene extends UIScene {
       return;
     }
     if (id.startsWith('stove.')) {
+      // 端菜点复用 `stove.` 这一支，但只在回灶台这一幕有反应；
+      // 别的幕走到同一个案台边，仍然是「掀锅盖」的那套翻找台词（`stove-loot`）。
+      if (id === KITCHEN_FETCH_FOOD_ID) {
+        this.takeFetchFood();
+        return;
+      }
       this.startDialogue(KITCHEN_NODES['stove-loot'].lines);
     }
   }
@@ -3579,7 +4073,18 @@ export class Ch01KitchenScene extends UIScene {
     veil.fillRect(left + 1, top, 6, bottom - top);
   }
 
+  /**
+   * 攻击键 K 的入口（2026-12-11 邮件 255 第 5 条）。
+   *
+   * 旧名字 `onBackstab` 保留为薄包装：输入绑定、HUD 回调、旧护栏都还按这个名字接线。
+   * 真正的结算在 `onAttack()`，而「这一下是背刺变身还是进战斗、谁先手」的唯一判定是
+   * `resolveEngagement()`（`src/map/core/stealth.ts`）。
+   */
   private onBackstab(): void {
+    this.onAttack();
+  }
+
+  private onAttack(): void {
     if (this.ended || this.dialogue || this.cardVisible || this.strikePlaying) return;
     if (this.phase === 'expelled') return;
     // 草堆偷袭老肯是剧本节拍（秒杀 + 善变），不走普通遭遇战。
@@ -3587,11 +4092,25 @@ export class Ch01KitchenScene extends UIScene {
       this.doTakedown();
       return;
     }
-    const target = this.backstabTarget;
+    const target = this.attackTarget;
     const player = this.player;
     if (!target || !player) return;
-    this.backstabTarget = null;
+    /**
+     * 结算方式：背后 + 未警觉 → stealth；「?」→ 战斗我方先手；「!」→ 按速度；
+     * 其余（正面/侧面主动打一个还没发现你的）→ 我方先手。详见 `resolveEngagement()`。
+     */
+    const engagement: Engagement = resolveEngagement({
+      enemy: target.position,
+      enemyFacingRad: target.facingRad,
+      player: player.position,
+      alert: target.alertValue,
+      phase: target.phase,
+      tileSize: this.room.tileSize,
+    });
+    const stealth = engagement.mode === 'stealth';
+    this.attackTarget = null;
     this.backstabAvailable.value = false;
+    this.attackLabel.value = '攻击';
     const targetPos = { x: target.position.x, y: target.position.y };
     const from = { x: player.position.x, y: player.position.y };
     const angle = Math.atan2(targetPos.y - from.y, targetPos.x - from.x);
@@ -3615,9 +4134,9 @@ export class Ch01KitchenScene extends UIScene {
     const land = (): void => {
       if (!this.scene.isActive()) return;
       if (!hasStrip) {
-        // 素材还没生成时也不能断玩法：白光一闪 + 目标淡出，直接进战斗。
+        // 素材还没生成时也不能断玩法：白光一闪 + 结算。
         this.flashStrikeHit(targetPos, target);
-        target.dissolve(this.reduced ? 60 : 180);
+        if (stealth) target.dissolve(this.reduced ? 60 : 180);
         this.time.delayedCall(this.reduced ? 80 : 260, finish);
         return;
       }
@@ -3636,7 +4155,11 @@ export class Ch01KitchenScene extends UIScene {
           if (!hit && frame >= CH01_Q_BACKSTAB.hitFrame) {
             hit = true;
             this.flashStrikeHit(targetPos, target);
-            target.dissolve(this.reduced ? 80 : 220);
+            /**
+             * 只有背刺（stealth）才播「崩解」：人还要进战斗，不能当场化光。
+             * 普通攻击只留命中白光/火花，怪照样站着挨打。
+             */
+            if (stealth) target.dissolve(this.reduced ? 80 : 220);
           }
         },
         onComplete: () => finish(),
@@ -3645,14 +4168,19 @@ export class Ch01KitchenScene extends UIScene {
 
     const finish = (): void => {
       player.setStrikeOverride(false);
-      this.enemies = this.enemies.filter((enemy) => enemy !== target);
       this.strikePlaying = false;
-      // 偷袭演出已经有冲刺/白光/崩解，转场只接扭曲，不要再叠红闪。
+      if (stealth) {
+        // 背刺成功 = 敌人从地图消失 + 变成他的样子 10 秒，**不进战斗、不给经验**。
+        this.removeClearedEnemy(target);
+        this.beginStealthDisguise(target.battleKind);
+        return;
+      }
+      // 普通遭遇战：怪留着打。演出已经有冲刺/白光，转场只接扭曲，不要再叠红闪。
       this.beginEncounter({
         clearedId: target.def.id,
         chasers: 1,
         kinds: [target.battleKind],
-        initiative: 'party',
+        initiative: engagement.initiative,
         skipAlertFlash: true,
       });
     };
@@ -3722,6 +4250,127 @@ export class Ch01KitchenScene extends UIScene {
     });
   }
 
+  /* ------------------------------------------------------------------ *
+   * 背刺变身：敌人消失 + 10 秒顶替他的样子（2026-12-11 邮件 255 第 5 条）
+   * ------------------------------------------------------------------ */
+
+  /**
+   * 背刺成功：把这只怪从地图上摘掉，并记进 `clearedEnemies`（重生/读档不复活）。
+   *
+   * 淡出是 `target.dissolve()` 已经在命中帧播过的，这里等它淡完再销毁；
+   * 先销毁会让演出最后一帧直接消失（手机上很像掉帧）。
+   */
+  private removeClearedEnemy(target: KitchenEnemy): void {
+    this.enemies = this.enemies.filter((enemy) => enemy !== target);
+    this.clearedEnemies.add(target.def.id);
+    this.time.delayedCall(this.reduced ? 60 : 240, () => {
+      if (this.scene.isActive()) target.destroy();
+    });
+  }
+
+  /**
+   * 换上被刺者的样子，10 秒内敌人看不见你。
+   *
+   * `kind` 来自 `KitchenEnemy.battleKind`；`helper`（帮厨）没有独立 cast，
+   * 由 `stealthCastFor()` 退回 `cook`（见 `src/map/core/stealth.ts` 的说明）。
+   * HUD 不挂第四幕那个「善变」徽章：那是剧本状态（60 秒/疑心），这里只有头顶数字。
+   */
+  private beginStealthDisguise(kind: KitchenEnemyKind): void {
+    if (this.ended) return;
+    const cast = stealthCastFor(kind);
+    this.stealthDisguised = true;
+    this.stealthDisguisedFlag.value = true;
+    this.stealthRemainingMs = STEALTH_DISGUISE_MS;
+    this.stealthCastKind = cast;
+    // 攻击/背刺立刻失效（`findAttackTarget()` 在伪装期返回 null）。
+    this.attackTarget = null;
+    this.backstabAvailable.value = false;
+    this.attackLabel.value = '攻击';
+    this.backstabText?.setVisible(false);
+    this.ensureDisguiseBody(cast);
+    this.syncStealthBadge();
+    audioDirector.playSfxAt(CH01_KITCHEN_ASSET_KEYS.audio.transform, { volume: 0.35 });
+    this.cameras.main.flash(this.reduced ? 60 : 150, 150, 240, 255);
+  }
+
+  /**
+   * 伪装倒计时：只随世界推进走（对话/选项/菜单/演出都提前 return，天然暂停）。
+   * 归零就恢复原样，来一记短白闪 + 音效。
+   */
+  private tickStealthDisguise(dt: number): void {
+    if (!this.stealthDisguised || this.ended) return;
+    this.stealthRemainingMs = Math.max(0, this.stealthRemainingMs - Math.max(0, dt));
+    this.syncStealthBadge();
+    if (this.stealthRemainingMs <= 0) this.endStealthDisguise();
+  }
+
+  /**
+   * 头顶电子屏：世界坐标跟着玩家脚底往上 `STEALTH_BADGE_OFFSET`。
+   *
+   * 每帧在 `update()` 最前面调用（和 `syncDisguiseBody` 同一位置）：
+   * 这样任何暂停分支提前 return 都不会把牌子留在上一个位置。
+   */
+  private syncStealthBadge(): void {
+    const badge = this.stealthBadge;
+    const text = this.stealthClockText;
+    const player = this.player;
+    if (!badge || !text) return;
+    const visible = this.stealthDisguised && !this.ended && player !== null;
+    badge.setVisible(visible);
+    text.setVisible(visible);
+    if (!visible || !player) return;
+    const x = player.position.x;
+    const y = player.position.y - STEALTH_BADGE_OFFSET;
+    const width = 112;
+    const height = 50;
+    const amber = stealthCountdownCritical(this.stealthRemainingMs);
+    const rim = amber ? 0xffc35b : 0x35e6ff;
+    badge.clear();
+    // 暗底 + 双层发光描边：读起来是「一块电子屏」，不是普通白字。
+    badge.fillStyle(0x06161c, 0.82);
+    badge.fillRoundedRect(x - width / 2, y - height / 2, width, height, 10);
+    badge.lineStyle(7, rim, 0.16);
+    badge.strokeRoundedRect(x - width / 2, y - height / 2, width, height, 10);
+    badge.lineStyle(2, rim, 0.95);
+    badge.strokeRoundedRect(x - width / 2, y - height / 2, width, height, 10);
+    // 屏内两角的小刻度：数码管/仪表观感（静态，不做闪烁）。
+    badge.fillStyle(rim, 0.5);
+    badge.fillRect(x - width / 2 + 10, y - height / 2 + 7, 12, 2);
+    badge.fillRect(x + width / 2 - 22, y - height / 2 + 7, 12, 2);
+    // 数字一秒才变一次：每帧 setText/setColor 都会重生成文本纹理，白白吃手机 GPU。
+    const clock = formatStealthCountdown(this.stealthRemainingMs);
+    if (text.text !== clock) text.setText(clock);
+    const color = amber ? '#ffd79a' : '#9ffbff';
+    if (text.style.color !== color) text.setColor(color);
+    text.setPosition(x, y + 1);
+  }
+
+  /**
+   * 伪装结束：恢复本人的贴图与阴影，短白闪 + 音效。
+   *
+   * 如果这一刻第四幕的 `disguised` 已经接管同一具替身（理论上不会：探索里才可能背刺），
+   * 只清状态、不销毁 body，也不把本体贴图放出来。
+   */
+  private endStealthDisguise(): void {
+    if (!this.stealthDisguised) return;
+    this.stealthDisguised = false;
+    this.stealthDisguisedFlag.value = false;
+    this.stealthRemainingMs = 0;
+    this.stealthCastKind = null;
+    this.syncStealthBadge();
+    if (this.disguised) return;
+    this.disguiseBody?.destroy();
+    this.disguiseBody = null;
+    this.disguiseBodyCast = null;
+    this.disguiseBodyLast = null;
+    this.player?.display?.setVisible(true);
+    this.cameras.main.flash(this.reduced ? 40 : 110, 235, 250, 255);
+    audioDirector.playSfxAt(CH01_KITCHEN_ASSET_KEYS.audio.transform, {
+      volume: 0.3,
+      rate: 1.2,
+    });
+  }
+
   private doTakedown(): void {
     if (this.phase !== 'haystack') return;
     this.haystackReady = false;
@@ -3763,16 +4412,21 @@ export class Ch01KitchenScene extends UIScene {
   }
 
   /**
-   * 两人走回灶台端菜（2026-12-06）。
+   * 两人走回灶台端菜（2026-12-06；2026-12-11 邮件 255 第 2 条改成**交互**）。
    *
    * 「端上你的鸡」原来是在草堆边说的，可盘子还在十来格外的案上。现在先走回去：
-   * 老麦走到灶台前站住等玩家，玩家跟上后才起 `FOLLOW_START_LINES`，
-   * 善变 60 秒也从那一刻开始算（台词期间世界冻结，实际就是端完盘子起算）。
+   * 老麦走到 (15,40) 站住等；玩家**走到案台边按 [E]** 端起黄金脆皮鸡
+   * （`takeFetchFood()`，交互点 `stove.tray`）之后才起 `FOLLOW_START_LINES`，
+   * 善变 60 秒也从那一刻开始算。
+   *
+   * 旧写法是「玩家进老麦 4 格内就自动开端盘旁白」——用户原话「不能只靠旁白描述」：
+   * 画面里什么都没发生，只跳出一句「你从案上端起……」。
    */
   private beginReturnToStove(): void {
     if (this.ended) return;
     this.phase = 'return';
     this.beatLock = false;
+    this.foodTaken = false;
     this.objective.value = KITCHEN_OBJECTIVES.fetchFood;
     this.pairMai?.setVisible(true);
     this.pairMai?.walk([tileCenter(this.room, 15, 40)], PAIR_SPEED);
@@ -3780,12 +4434,23 @@ export class Ch01KitchenScene extends UIScene {
     this.joystick?.setEnabled(true);
   }
 
-  /** 回灶台的跟人判定：老麦站住了、玩家没跟上就挂「跟上来」，跟上就端起盘子。 */
+  /**
+   * 回灶台的跟人判定：
+   * 1. 老麦还没站定 / 玩家没跟上 → 头顶挂「跟上来」；
+   * 2. 玩家站到案台边按 [E]（`takeFetchFood()`）之前，**一直等**——不会自动开端盘台词；
+   * 3. 端起来之后，玩家跟到老麦 4 格内才进第四幕（`startFollow()`）。
+   */
   private updateReturnToStove(): void {
     if (this.phase !== 'return' || this.ended || this.dialogue) return;
     const player = this.player;
     const mai = this.pairMai;
     if (!player || !mai) return;
+    if (!this.foodTaken) {
+      // 端菜是玩家自己的动作：站在案台边按 [E]，不是「走近就自动播旁白」。
+      // 界面那边由 `syncHideMarker()` 的端菜金标 + 走近后的 [E] 提示接住。
+      this.pairWaitText?.setVisible(false);
+      return;
+    }
     if (mai.walking) {
       this.pairWaitText?.setVisible(false);
       return;
@@ -3800,6 +4465,26 @@ export class Ch01KitchenScene extends UIScene {
     }
     this.pairWaitText?.setVisible(false);
     this.startFollow();
+  }
+
+  /**
+   * 端起黄金脆皮鸡（2026-12-11 邮件 255 第 2 条）。
+   *
+   * 交互点 `stove.tray` 只在 `phase === 'return'` 活着（`interactableActive()`）；
+   * 按下之后先播端盘台词（老麦催 + 玩家真的端起来），再等玩家跟到老麦身边进第四幕。
+   * 60 秒善变计时**不在这里**起——它挂在 `startFollow()`，保证「端完 + 跟上」才起算。
+   */
+  private takeFetchFood(): void {
+    if (this.phase !== 'return' || this.ended || this.foodTaken) return;
+    this.foodTaken = true;
+    this.joystick?.setEnabled(false);
+    this.promptText?.setVisible(false);
+    this.highlightRing?.setVisible(false);
+    this.syncHideMarker();
+    this.startDialogue(FETCH_FOOD_LINES, () => {
+      if (this.ended || this.phase !== 'return') return;
+      this.restoreControl();
+    });
   }
 
   // ---------------------------------------------------------------- 第四、五幕
@@ -3821,9 +4506,7 @@ export class Ch01KitchenScene extends UIScene {
     this.disguiseRemainingMs = FOLLOW_DISGUISE_MS;
     this.disguiseVisible.value = true;
     this.transformedIntoMai = false;
-    this.suspicionArmed = false;
-    this.followLostMs = 0;
-    this.runSuspicionCooldownUntil = 0;
+    this.followSuspicionState = FOLLOW_SUSPICION_INITIAL;
     this.followEarlyTriggered = false;
     this.flightPromptPending = false;
     this.softPortraitSwitch = null;
@@ -3858,7 +4541,7 @@ export class Ch01KitchenScene extends UIScene {
    * 现在用 `PairActor` 的木偶模式顶在玩家脚底坐标上（cast 自带八方向与身高补偿），
    * 玩家本体贴图收起来。换人只换 cast，不重建场景。
    */
-  private ensureDisguiseBody(kind: 'ken' | 'mai'): void {
+  private ensureDisguiseBody(kind: 'ken' | 'mai' | StealthCast): void {
     const player = this.player;
     if (!player) return;
     if (this.disguiseBodyCast === kind && this.disguiseBody) {
@@ -3868,10 +4551,31 @@ export class Ch01KitchenScene extends UIScene {
     this.disguiseBody?.destroy();
     this.disguiseBody = null;
     this.disguiseBodyCast = kind;
-    const cast = kind === 'ken' ? KITCHEN_CAST.oldKen : KITCHEN_CAST.oldMai;
+    // 老肯/老麦是剧本伪装；御厨/太监/禁军是背刺变身的「被刺者的样子」。
+    // 四套 cast 都来自 `KITCHEN_CAST`（`helper` 没有独立套，已在 `stealthCastFor` 回落 cook）。
+    const cast =
+      kind === 'ken'
+        ? KITCHEN_CAST.oldKen
+        : kind === 'mai'
+          ? KITCHEN_CAST.oldMai
+          : kind === 'eunuch'
+            ? KITCHEN_CAST.eunuch
+            : kind === 'guard'
+              ? KITCHEN_CAST.guard
+              : KITCHEN_CAST.cook;
+    const name =
+      kind === 'ken'
+        ? '老肯'
+        : kind === 'mai'
+          ? '老麦'
+          : kind === 'eunuch'
+            ? '太监'
+            : kind === 'guard'
+              ? '禁军'
+              : '御厨';
     const body = new PairActor(
       this,
-      kind === 'ken' ? '老肯' : '老麦',
+      name,
       0x9be7c8,
       { x: player.position.x, y: player.position.y },
       this.room.size[1] * this.room.tileSize,
@@ -3905,27 +4609,17 @@ export class Ch01KitchenScene extends UIScene {
     this.disguiseBodyLast = { x: player.position.x, y: player.position.y };
   }
 
-  /** 老麦从灶台走到传膳门的逐段路点；只有应答/门卫/门前三处会停下来等人。 */
+  /**
+   * 老麦从灶台走到传膳门的逐段路点；只有应答/门卫/门前三处会停下来等人。
+   *
+   * 路点与停点都来自 `FOLLOW_PATH_TILES` / `followStopAt()`（`src/story/`）——
+   * 场景不许再手写第二份路径：2026-12-11 邮件 255 第 1 条的「三处应答全被跳过」
+   * 就是走位数据和停点数据各写一份的后遗症。
+   */
   private buildFollowPlan(): readonly FollowPlanStep[] {
-    const stops = new Map<string, FollowStop>();
-    for (const beat of FOLLOW_BEATS) stops.set(`${beat.at[0]},${beat.at[1]}`, beat.id);
-    stops.set('15,8', 'guard');
-    // 门前是 (15,4)：门画在 rows 0–3，站在 row 4 才是「贴着门」。
-    // 旧值 (15,5) 停下的位置离门一格半，台词说「门还合着」时人还在半条走廊外。
-    stops.set('15,4', 'gate');
-    const path: readonly (readonly [number, number])[] = [
-      [15, 36],
-      [15, 30],
-      [15, 24],
-      [15, 20],
-      [15, 15],
-      [15, 10],
-      [15, 8],
-      [15, 4],
-    ];
-    return path.map(([col, row]) => ({
+    return FOLLOW_PATH_TILES.map(([col, row]) => ({
       at: tileCenter(this.room, col, row),
-      stop: stops.get(`${col},${row}`) ?? 'none',
+      stop: followStopAt(col, row),
     }));
   }
 
@@ -4026,51 +4720,27 @@ export class Ch01KitchenScene extends UIScene {
   /**
    * 疑心（稿本 §4-6）：不显示数字，靠老麦的回头频率/语气/脚步表现。
    *
-   * - 从「偷袭后第一次靠近老麦 4 格内」才开始计，避免刚得手就被扣分；
-   * - 跟丢（老麦在走、你离他 >4.5 格）每满 2 秒 +1；他站住等你时不算；
-   * - 在老麦 2 格内跑 +1（2 秒冷却，避免一帧直接满）。
+   * 判定全部在 `nextFollowSuspicion()`（`src/story/ch01-kitchen-follow.ts`）里，
+   * 这里只做三件事：喂位置/阶段/帧间隔 → 写回状态 → 满 3 点就提前进第五幕。
+   * **不要在场景里加第二条规则**：2026-12-11 邮件 255 第 1 条就是
+   * 「贴身跑 +1」「走到前头 +0.75 格就 +1」这两条散在场景里的规则叠加出来的
+   * ——正常跟随 7.5 秒疑心就满，老麦还没到第一个应答点就提前进场。
    */
   private updateFollowSuspicion(dt: number): void {
     const player = this.player;
     const mai = this.pairMai;
     if (!player || !mai || this.ended || this.dialogue || this.followEarlyTriggered) return;
-    const distance = Math.hypot(
-      mai.position.x - player.position.x,
-      mai.position.y - player.position.y,
-    );
-    if (!this.suspicionArmed) {
-      if (distance <= this.room.tileSize * 4) this.suspicionArmed = true;
-      return;
-    }
-    if (this.followPhase === 'walk' && distance > this.room.tileSize * 4.5) {
-      this.followLostMs += Math.max(0, dt);
-      if (this.followLostMs >= 2000) {
-        this.followLostMs = 0;
-        this.addFollowSuspicion();
-      }
-    } else {
-      this.followLostMs = 0;
-    }
-    if (this.running && distance <= this.room.tileSize * 2 && this.time.now >= this.runSuspicionCooldownUntil) {
-      this.runSuspicionCooldownUntil = this.time.now + 2500;
-      this.addFollowSuspicion();
-    }
-    /**
-     * 超过带路的人（2026-12-06）：这条路一直往北，玩家走到老麦**前头**就是露馅。
-     * 旧实现没有这条判定——跑得快的人可以一路领先，老麦还在后面慢慢走。
-     */
-    const aheadOfMai =
-      player.position.y < mai.position.y - this.room.tileSize * 0.75 &&
-      Math.abs(player.position.x - mai.position.x) < this.room.tileSize * 3;
-    if (aheadOfMai && this.time.now >= this.runSuspicionCooldownUntil) {
-      this.runSuspicionCooldownUntil = this.time.now + 2500;
-      this.addFollowSuspicion();
-    }
-  }
-
-  private addFollowSuspicion(amount = 1): void {
-    if (this.ended || this.phase !== 'follow') return;
-    this.followSuspicion = addSuspicion(this.followSuspicion, amount);
+    const next = nextFollowSuspicion(this.followSuspicionState, {
+      player: player.position,
+      mai: mai.position,
+      tileSize: this.room.tileSize,
+      // 他站住等人（应答 / 门卫 / 门前）时一律不涨：那正是这一段设计的「等你」。
+      maiWalking: this.followPhase === 'walk',
+      dtMs: dt,
+    });
+    this.followSuspicionState = next;
+    if (next.suspicion === this.followSuspicion) return;
+    this.followSuspicion = next.suspicion;
     if (followTurnsEarly(this.followSuspicion)) this.triggerFollowEarly();
   }
 
@@ -4088,7 +4758,7 @@ export class Ch01KitchenScene extends UIScene {
     this.pairMai?.walk([this.pairMai.position], PAIR_SPEED);
     this.followPhase = 'beat';
     this.followStop = 'none';
-    this.followLostMs = 0;
+    this.followSuspicionState = { ...this.followSuspicionState, lostMs: 0, aheadMs: 0 };
     this.pairWaitText?.setVisible(false);
     this.joystick?.setEnabled(false);
     this.phase = 'flight';
@@ -4390,8 +5060,7 @@ export class Ch01KitchenScene extends UIScene {
     this.disguiseRemainingMs = FOLLOW_DISGUISE_MS;
     this.disguiseVisible.value = true;
     this.transformedIntoMai = false;
-    this.suspicionArmed = false;
-    this.followLostMs = 0;
+    this.followSuspicionState = FOLLOW_SUSPICION_INITIAL;
     this.followEarlyTriggered = false;
     this.flightPromptPending = false;
     this.softPortraitSwitch = null;
@@ -4440,7 +5109,6 @@ export class Ch01KitchenScene extends UIScene {
     // `this.dialogue` 已经是非空，`restoreControl()` 会按状态收掉摇杆；
     // 不要在这里直接 setEnabled——直接调用会和统一判定打架（2026-11-29 锅盖卡人）。
     this.restoreControl();
-    this.tutorialVisible.value = false;
     this.promptText?.setVisible(false);
     this.backstabText?.setVisible(false);
     // 幕标记（「◆ 躲到屏风后」/草堆点）跟着对话一起收：`syncHideMarker()` 自己的条件里就有
@@ -4583,6 +5251,8 @@ export class Ch01KitchenScene extends UIScene {
       this.menuModal?.open === true ||
       this.answerModal?.open === true ||
       this.flightModal?.open === true ||
+      this.questPanel?.open === true ||
+      this.tutorial?.open === true ||
       this.promptPending ||
       this.beatLock ||
       this.phase === 'expelled' ||
@@ -4623,6 +5293,31 @@ export class Ch01KitchenScene extends UIScene {
     this.historyModal.widget.setScrollFactor(0);
   }
 
+  /**
+   * 追踪段被看见：先播「发现者」的台词，台词收完再弹失败卡（2026-12-11 邮件 255 第 6 条）。
+   *
+   * 用户原文给了三句话（老肯/老麦、太监、御厨），说话人由
+   * `trackingSpotterForKind()` / `trackingSpotterForPair()` 认出来；
+   * 重开点由 `trackingCheckpointFor(phase)` 给（pair→`pair`、haystack/return→`stove`、follow→`follow`）。
+   *
+   * **不在这里进战斗**：剧本幕优先判负。`skipDialogue()` 也会走 `finishDialogue()` →
+   * `done()`，所以「跳过」同样会落到失败卡，不会把玩家留在自由活动里。
+   */
+  private failSpotted(spotter: TrackingSpotter): void {
+    if (this.ended || this.dialogue || this.cardVisible) return;
+    const phase = this.phase;
+    const checkpoint = isTrackingPhase(phase) ? trackingCheckpointFor(phase) : this.retryPhase;
+    const line = trackingSpotLine(spotter);
+    this.joystick?.setEnabled(false);
+    this.promptText?.setVisible(false);
+    this.backstabText?.setVisible(false);
+    this.highlightRing?.setVisible(false);
+    this.startDialogue([line], () => {
+      if (this.ended) return;
+      this.fail(line.text, checkpoint);
+    });
+  }
+
   private fail(reason: string, checkpoint: KitchenCheckpoint): void {
     if (this.ended) return;
     // 调试用：`__AVM__` 里能读到最后一次判负原因，排查"莫名失败"时不用猜。
@@ -4643,7 +5338,14 @@ export class Ch01KitchenScene extends UIScene {
       reason,
       onRetry: () => {
         this.failCard = null;
-        this.scene.restart({ retry: checkpoint });
+        // 「重生不复活」：把本次运行已经清掉的巡逻一起带回去（逗号分隔）。
+        // 不传的话，重开点会把背刺过的怪重新刷出来，玩家得再杀一遍。
+        this.scene.restart({
+          retry: checkpoint,
+          ...(this.clearedEnemies.size > 0
+            ? { cleared: [...this.clearedEnemies].join(',') }
+            : {}),
+        });
       },
       onTitle: () => {
         void enterModule(this, 'title');
@@ -4663,12 +5365,20 @@ export class Ch01KitchenScene extends UIScene {
     this.interactLabel.value = '交互';
     this.backstabAvailable.value = false;
     this.sneakOn.value = false;
-    this.tutorialVisible.value = false;
     this.alertText.value = '';
     this.alertBorder?.clear();
     // 结束/失败时把伪装徽章一起收掉，别让倒计时停在屏幕上。
     this.disguiseVisible.value = false;
     this.disguisedFlag.value = false;
+    this.stealthDisguisedFlag.value = false;
+    this.alertText.value = '';
+    this.alertBorder?.clear();
+    // 头顶电子屏也收掉（`syncStealthBadge()` 的 `!this.ended` 已经会收，
+    // 这里再显式一次：`showDone()` 先把 ended 置真，不会再走 tick）。
+    this.stealthDisguised = false;
+    this.stealthRemainingMs = 0;
+    this.stealthBadge?.setVisible(false);
+    this.stealthClockText?.setVisible(false);
   }
 
   private showDone(): void {
@@ -4976,7 +5686,12 @@ export class Ch01KitchenScene extends UIScene {
         facing: player.facing,
       },
       dorm: { talkedZheng: true, phoneFound: true },
-      flags: {},
+      // 背刺/战斗清掉的巡逻写进 flags（2026-12-11 邮件 255 第 5 条）：
+      // 读档不复活它们。`clearedEnemies` 同时也会在失败重开的 retry payload 里带回去。
+      flags:
+        this.clearedEnemies.size > 0
+          ? { 'kitchen.cleared': [...this.clearedEnemies].join(',') }
+          : {},
       run: loadRunState(),
     });
     return writeSlot(save);
@@ -5129,8 +5844,14 @@ export class Ch01KitchenScene extends UIScene {
     this.pairWaitText = null;
     this.backstabText?.destroy();
     this.backstabText = null;
+    this.stealthBadge?.destroy();
+    this.stealthBadge = null;
+    this.stealthClockText?.destroy();
+    this.stealthClockText = null;
     this.highlightRing?.destroy();
     this.highlightRing = null;
+    this.tutorial?.destroy();
+    this.tutorial = null;
     this.guideDisc?.destroy();
     this.guideDisc = null;
     this.doorLight?.destroy();

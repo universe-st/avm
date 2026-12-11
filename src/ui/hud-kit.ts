@@ -63,6 +63,21 @@ export interface StageHeaderModel {
   readonly onMap?: () => void;
   /** 战斗里不显示章节名，改成一个短标签（如「清除协议」）。 */
   readonly subtitle?: string;
+  /**
+   * 可选：左上角目标区点开「任务」面板（2026-12-11 邮件 uid=255 第 3 条）。
+   *
+   * 只有寝室 / 御膳房传；金殿过场与战斗不传，行为与以前完全一致。
+   * 传了之后目标区会带一个金色小标签「任务 ›」提示可点，无障碍名字也是「任务」。
+   */
+  readonly onObjective?: () => void;
+  /**
+   * 目标区现在**能不能**点。
+   *
+   * 对话 / 卡面 / 演出 / 转场期间为 false：那时目标区退回普通文字，
+   * 免得一块不能用的「可点区域」把「点屏幕推进对话」吞掉。
+   * 省略 = 一直可点。场景每帧把它收敛到 ref 里（和其它 HUD 状态同一条路）。
+   */
+  readonly objectiveClickable?: Ref<boolean>;
 }
 
 const SMALL_BUTTON_WIDTH = 92;
@@ -159,15 +174,59 @@ export function buildStageHeader(model: StageHeaderModel): {
           () => {
             Text(model.location, { size: 'xs', tone: 'muted', maxLines: 1, ellipsis: true });
             if (model.objective) {
-              Text(() => model.objective?.value ?? '', {
-                size: 'md',
-                tone: 'primary',
-                // 最宽也只有 272（对话时），长目标最多两行；三行会顶到右上角按钮。
-                maxLines: 2,
-                ellipsis: true,
-              });
-              if (model.subtitle) {
-                Text(model.subtitle, { size: 'xs', tone: 'muted', maxLines: 1, ellipsis: true });
+              // 目标正文只写一次：普通分支与「可点任务卡」分支共用，别在两处各抄一遍。
+              const objectiveBody = (): void => {
+                Text(() => model.objective?.value ?? '', {
+                  size: 'md',
+                  tone: 'primary',
+                  // 最宽也只有 272（对话时），长目标最多两行；三行会顶到右上角按钮。
+                  maxLines: 2,
+                  ellipsis: true,
+                });
+                if (model.subtitle) {
+                  Text(model.subtitle, { size: 'xs', tone: 'muted', maxLines: 1, ellipsis: true });
+                }
+              };
+              if (model.onObjective) {
+                Branch(() => (model.objectiveClickable?.value === false ? 'plain' : 'task'), {
+                  plain: () => {
+                    Column({ gap: 2, alignItems: 'start' }, objectiveBody);
+                  },
+                  task: () => {
+                    const card = Panel(
+                      {
+                        width: 'fill',
+                        padding: [4, 8, 6, 8],
+                        gap: 2,
+                        alignItems: 'start',
+                        variant: 'plain',
+                        border: false,
+                        radius: 6,
+                        interactive: true,
+                        // a11y：Panel 的可读名字只从 label 来（可见文字在子 Label 上）。
+                        label: '任务',
+                        name: 'stage-header-objective',
+                      },
+                      () => {
+                        objectiveBody();
+                        // 小小的「任务 ›」：既是可点的暗示，也把点击区往下撑大（390 宽也好按）。
+                        Row({ gap: 4, alignItems: 'center' }, () => {
+                          Text('任务', {
+                            size: 'sm',
+                            style: { color: cssColor(AVM_THEME.colors.primaryHover) },
+                          });
+                          Text('›', {
+                            size: 'sm',
+                            style: { color: cssColor(AVM_THEME.colors.primaryHover) },
+                          });
+                        });
+                      },
+                    );
+                    card.onActivate = () => model.onObjective?.();
+                  },
+                });
+              } else {
+                objectiveBody();
               }
             } else {
               Text(model.chapter, { size: 'sm', tone: 'primary', maxLines: 1, ellipsis: true });

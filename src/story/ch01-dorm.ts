@@ -1,6 +1,8 @@
 import { CH01_ASSET_KEYS } from '../assets/keys';
 import { CH01_AFTER_INTRO } from './ch01-after';
+import type { Ch01Phase } from './ch01-flow';
 import type { DialogueLine } from './dialogue';
+import type { QuestDef, QuestId, QuestRow } from './quests';
 
 /**
  * 第一章第一节《寝室》的文案唯一真值。
@@ -325,3 +327,136 @@ export const CH01_BATTLE_BANNER = {
     '小白：准备脱离梦域。',
   ],
 } as const;
+
+/* ------------------------------------------------------------------ *
+ * 任务追踪（2026-12-11 邮件 uid=255 第 3 条）
+ * ------------------------------------------------------------------ */
+
+/**
+ * 寝室这一节的任务 id。
+ *
+ * 用户原话：「新增“任务追踪”功能。……之前宿舍地图的剧情也如此处理。」
+ * 任务列表按**当前进度**给：已经走过的算「已完成」，当前这一条算「进行中」，
+ * 还没到的先不列（`QuestStatus` 只有 `active` / `done` 两档，没有「未开始」）。
+ */
+export const CH01_QUEST_IDS = {
+  wake: 'q.dorm.wake',
+  findPhone: 'q.dorm.findPhone',
+  listen: 'q.dorm.listen',
+  survive: 'q.dorm.survive',
+  after: 'q.dorm.after',
+  prepare: 'q.dorm.prepare',
+  complete: 'q.dorm.complete',
+} as const satisfies Readonly<Record<string, QuestId>>;
+
+export type DormQuestId = (typeof CH01_QUEST_IDS)[keyof typeof CH01_QUEST_IDS];
+
+/**
+ * 寝室任务表：标题 / 详情 / 目标点。
+ *
+ * 目标点是**明确的位置**才填：郑卿床边 (21,14)、书桌里的手机 (14,10)、浮在玩家身边的小白（动态）。
+ * 「在梦里活下来」是战斗、「第一节完成」是收尾，两者都没有可去的位置——
+ * `targetLabel: null`，面板里的追踪按钮置灰（邮件第 3 条：没有明确目标点的任务无法进入追踪）。
+ */
+export const DORM_QUESTS: Readonly<Record<DormQuestId, QuestDef>> = {
+  [CH01_QUEST_IDS.wake]: {
+    id: CH01_QUEST_IDS.wake,
+    title: '叫醒郑卿',
+    detail: '老郑从昨晚一直睡到现在，怎么摇都不醒。先去床边看看他。',
+    targetLabel: '寝室·郑卿的床',
+    targetTile: [21, 14],
+  },
+  [CH01_QUEST_IDS.findPhone]: {
+    id: CH01_QUEST_IDS.findPhone,
+    title: '找到手机，叫救护车',
+    detail: '郑卿的样子不对劲，八成是新闻里那个「沉睡症」。手机压在书桌那摞书下面。',
+    targetLabel: '寝室·书桌',
+    targetTile: [14, 10],
+  },
+  [CH01_QUEST_IDS.listen]: {
+    id: CH01_QUEST_IDS.listen,
+    title: '听小白说完',
+    detail: '白光之后冒出来的白色小东西自称来自别的维度。它说什么「意识能量」——先听它讲完。',
+    targetLabel: '寝室·小白',
+    targetActor: 'xiaobai',
+  },
+  [CH01_QUEST_IDS.survive]: {
+    id: CH01_QUEST_IDS.survive,
+    title: '在梦里活下来',
+    detail: '金殿里的铁皮怪物围了上来。你还没有「解」，只能先撑住这一场。',
+    targetLabel: null,
+  },
+  [CH01_QUEST_IDS.after]: {
+    id: CH01_QUEST_IDS.after,
+    title: '听小白说完',
+    detail: '从梦里逃出来了。小白还有话没说完——它说这还不是结束。',
+    targetLabel: '寝室·小白',
+    targetActor: 'xiaobai',
+  },
+  [CH01_QUEST_IDS.prepare]: {
+    id: CH01_QUEST_IDS.prepare,
+    title: '准备好，跟小白出发',
+    detail: '走之前可以翻翻床铺和书桌，带上能用的东西。准备好了就跟小白说一声。',
+    targetLabel: '寝室·小白',
+    targetActor: 'xiaobai',
+  },
+  [CH01_QUEST_IDS.complete]: {
+    id: CH01_QUEST_IDS.complete,
+    title: '第一节完成',
+    detail: '寝室的这一节到此为止。下一站是御膳房。',
+    targetLabel: null,
+  },
+};
+
+export interface DormQuestFlags {
+  /** 已经叫过郑卿（`Ch01FlowState.talkedZheng`）。 */
+  readonly talkedZheng: boolean;
+  /** 已经在书桌拿到手机（`Ch01FlowState.phoneFound`）。 */
+  readonly phoneFound: boolean;
+}
+
+/**
+ * 当前幕 → 任务列表（已完成的 + 进行中的那一条）。
+ *
+ * 纯函数：场景只拿它拼 `QuestView`（把格坐标/角色位置换成世界坐标），不在这里判断剧情。
+ */
+export function dormQuestRows(
+  phase: Ch01Phase,
+  flags: DormQuestFlags,
+): readonly QuestRow<DormQuestId>[] {
+  const wake: QuestRow<DormQuestId> = { id: CH01_QUEST_IDS.wake, status: 'done' };
+  const findPhone: QuestRow<DormQuestId> = { id: CH01_QUEST_IDS.findPhone, status: 'done' };
+  const listen: QuestRow<DormQuestId> = { id: CH01_QUEST_IDS.listen, status: 'done' };
+  const survive: QuestRow<DormQuestId> = { id: CH01_QUEST_IDS.survive, status: 'done' };
+  const after: QuestRow<DormQuestId> = { id: CH01_QUEST_IDS.after, status: 'done' };
+  const prepare: QuestRow<DormQuestId> = { id: CH01_QUEST_IDS.prepare, status: 'done' };
+
+  if (phase === 'intro' || phase === 'explore') {
+    if (!flags.talkedZheng) {
+      return [{ ...wake, status: 'active' }];
+    }
+    if (!flags.phoneFound) {
+      return [wake, { ...findPhone, status: 'active' }];
+    }
+    return [wake, findPhone, { ...listen, status: 'active' }];
+  }
+  if (phase === 'dream' || phase === 'battle') {
+    return [wake, findPhone, { ...listen, status: 'active' }];
+  }
+  if (phase === 'after') {
+    return [wake, findPhone, listen, survive, { ...after, status: 'active' }];
+  }
+  if (phase === 'prep') {
+    return [wake, findPhone, listen, survive, after, { ...prepare, status: 'active' }];
+  }
+  // complete：整节走完，最后一条也标成进行中（面板只在这之后不再打开，仅作收尾留痕）。
+  return [
+    wake,
+    findPhone,
+    listen,
+    survive,
+    after,
+    prepare,
+    { id: CH01_QUEST_IDS.complete, status: 'active' },
+  ];
+}

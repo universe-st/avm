@@ -8,6 +8,7 @@ import {
 } from '../src/story/ch01-kitchen';
 import { CH01_KITCHEN_ROOM } from '../src/map/rooms/ch01-kitchen';
 import { reachableTiles, tileCenter } from '../src/map/core/room';
+import { FOLLOW_PATH_TILES, followStopAt } from '../src/story/ch01-kitchen-follow';
 
 /**
  * 御膳房第二幕「躲屏风」与「走到门前」的护栏（2026-12-06 邮件 242）。
@@ -200,11 +201,14 @@ describe('第二幕 · 先躲进屏风，两人再进门', () => {
 
 describe('第四、五幕 · 老麦真的走到门前才开口', () => {
   it('跟随路点最后一个是门前 (15,4)，不是 (15,5)', () => {
+    // 2026-12-11 邮件 255：路点与停点合并到 `src/story/ch01-kitchen-follow.ts`，
+    // 场景只做 tileCenter 映射；这里验数据与接线两层。
     const plan = scene.slice(scene.indexOf('private buildFollowPlan()'), scene.indexOf('private tickDisguise('));
-    expect(plan).toContain("stops.set('15,4', 'gate')");
-    expect(plan).not.toContain("stops.set('15,5', 'gate')");
-    const last = plan.slice(plan.lastIndexOf('[15, 8]'));
-    expect(last).toContain('[15, 4]');
+    expect(plan).toContain('FOLLOW_PATH_TILES.map');
+    expect(plan).toContain('followStopAt(col, row)');
+    expect(FOLLOW_PATH_TILES[FOLLOW_PATH_TILES.length - 1]).toEqual([15, 4]);
+    expect(followStopAt(15, 4)).toBe('gate');
+    expect(followStopAt(15, 5)).toBe('none');
   });
 
   it('门前不再瞬移：还没走到就让他走过去，走完才开台词', () => {

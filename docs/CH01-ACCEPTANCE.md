@@ -391,3 +391,24 @@
 | 护栏 | `test/kitchen-airwall.test.ts`（7 条：尺寸、无空气墙、无穿墙、白名单不许变多、三个修复点防返祖） |
 | 实机取证 | `.evidence/email/241/`：`before.png` / `before-debug.png` / `after.png` / `after-debug.png` / `walk-clip.gif`（左：按住上停在行 19；右：同位置走进库房行 13），console 0 error |
 | `pnpm check` | 通过（121 files / 1120 tests；`assets:check` 通过；`assets:pass` 可走格 509/1782 与寝室 ASCII 一致） |
+
+## 12. 新手教程分场景指引（2026-12-11 邮件 uid=255 第 4、7 条）
+
+用户原话（第 4 条）「游戏开始时新手教程增加任务列表指引。进入御膳房前的宿舍自由活动期间增加物品栏、
+角色栏打开指引。御膳房探索新手教程增加地图指引、偷袭指引、潜伏指引。御膳房第一场战斗增加战斗新手指引。」
+（第 7 条）「新增场景界面都要注意美化和动态效果。」
+
+| 项 | 结果 |
+| --- | --- |
+| 组件 | `src/ui/tutorial-tip.ts`（`openTutorialTip` + `TutorialPresenter`）：620 宽 Compose 模态、`MODAL_NO_AUTOFOCUS`、`dismissible: false`（只有「知道了」能关）；入场 fade+scale 交给 `mvvm.modal.open()` 的转场（`prefers-reduced-motion` 自动 0ms），**没有手写 tween**；金色标题/分隔线只取 `AVM_THEME` |
+| 文案真值 | `src/story/tutorials.ts` 的 `TUTORIAL_IDS` / `TUTORIAL_TIPS`；场景只引用 id（`dorm.quests` / `dorm.menu` / `kitchen.controls` / `battle.kitchen`） |
+| 触发点 | 寝室：移动指引被第一次推动方向收起之后（`dorm.quests`）；进入 prep 自由活动（`dorm.menu`）；御膳房：正式流程第一次 `beginExplore()`（`kitchen.controls`，`retried`/`restore` 不弹）；御膳房遭遇战开场卡关闭后、`beginTurn()` 之前（`battle.kitchen`，金殿剧情战与沙盒不弹） |
+| 一次只显示一条 | `TutorialQueueState`（`enqueueTutorial` / `closeShowingTutorial`）纯状态机；两个条件同帧命中时排队串行，UI 只负责开/关模态 |
+| 已读存储 | `settings.seenTutorials`（`avm.settings.v1`，`parseSettings()` 清洗未知 id + 去重）；`hasSeenTutorial()` / `markTutorialSeen()`；**打开即记已读**。取舍：与设备绑定、与存档无关，全局「见过就不再弹」，新周目也不重复——教程属于上手引导，不是剧情状态 |
+| 预览模式 | `markTutorialSeen(id, { preview: true })` 只写模块内内存集合，不碰 `settings`/localStorage（硬规则 14）；本次预览里仍然"同一次会话不重复弹" |
+| 世界暂停 | 寝室/御膳房 `update()` 早退、摇杆关闭、E/K/Shift/空格/回车早退、`canOpenQuests()` 为假；**左上角「任务 ›」标签保留**（卡片正文指着它，真正入口仍被 `openQuests()` 挡着） |
+| 旧面板 | 御膳房 HUD 里那张原生「新手指引」面板已删（`ch01-kitchen-hud.ts` 的 `tutorialVisible` / 场景 `tutorialDismissed`）：同一件事两个入口会同时挡屏，而且它不暂停世界。它的「推方向看视锥、墙会挡住视线」并入 `kitchen.controls` 第一行 |
+| 排版 | 最多 5 条、每条一行装得下（≤19.5 em）；`Label` 的 `maxLines: 2` 超了会**截断**（不加省略号），实测「…等级、属性、当前 HP 都能查」被切成「…属性、当前」，所以文案按"单行"设计，`test/tutorials.test.ts` 按 em 宽度守住 |
+| 护栏 | `test/tutorials.test.ts`（文案宽度 / 与 §50 现行偷袭规则一致 / 队列语义 / 四场景源码接线）、`test/settings.test.ts`（已读表归一化 + 预览不写盘） |
+| 实机取证 | `.evidence/scripts/verify-mail-255d-tutorials-2026-12-11.mjs`：390×844 四张卡（`255d-01/03/04/07`）+ 关闭后能走/能打 + 同一次会话不重复弹 + 预览 localStorage 未被写，console 0 error，报告 `report-d.json` |
+| `pnpm check` | 通过（137 files / 1343 tests；`assets:check` 314 key；`assets:pass` 可走格 509/1782） |

@@ -15,7 +15,17 @@ export interface KitchenHudModel {
   readonly dialoguePageCount: Ref<number>;
   readonly interactLabel: Ref<string>;
   readonly interactAvailable: Ref<boolean>;
+  /**
+   * 攻击键可不可按（历史名字 `backstabAvailable`）。
+   *
+   * 2026-12-11 邮件 255 第 5 条起语义是「2.2 格内有可攻击目标」，
+   * 不只限背后偷袭；键位仍是 K。
+   */
   readonly backstabAvailable: Ref<boolean>;
+  /** 攻击键文案：「偷袭」（可背刺）或「攻击」（其余情况）。 */
+  readonly attackLabel: Ref<string>;
+  /** 背刺变身的 10 秒伪装：底部攻击键隐藏（不挂第四幕那个「善变」徽章）。 */
+  readonly stealthDisguised: Ref<boolean>;
   /** 伪装期：底部「偷袭」按钮隐藏（稿本 §4-1）。 */
   readonly disguised: Ref<boolean>;
   /** 伪装 HUD：名牌 + 倒计时徽章。 */
@@ -33,11 +43,14 @@ export interface KitchenHudModel {
   /** 偷袭演出 / 扭曲转场期间：底部操作条整块收掉。 */
   readonly actionHidden: Ref<boolean>;
   readonly alertText: Ref<string>;
-  readonly tutorialVisible: Ref<boolean>;
   readonly cardActive: Ref<boolean>;
   /** 本节结束（结束卡/失败卡）后隐藏底部操作条。 */
   readonly runOver: Ref<boolean>;
   readonly onMenu: () => void;
+  /** 左上角目标区点开任务面板（邮件 uid=255 第 3 条）。 */
+  readonly onQuests: () => void;
+  /** 这一刻能不能开任务面板（对话/卡面/演出/转场/失败/结束期间为 false）。 */
+  readonly questsAvailable: Ref<boolean>;
   /** 右上角「地图」按钮：打开区域地图（只显示已探索区域）。 */
   readonly onMap: () => void;
   readonly onSkipDialogue: () => void;
@@ -74,6 +87,8 @@ export function buildKitchenHud(model: KitchenHudModel): void {
         onHistory: model.onHistory,
         onMenu: model.onMenu,
         onMap: model.onMap,
+        onObjective: model.onQuests,
+        objectiveClickable: model.questsAvailable,
       });
 
       Text(() => model.alertText.value, {
@@ -107,26 +122,6 @@ export function buildKitchenHud(model: KitchenHudModel): void {
                 visible: () => model.disguiseCritical.value,
               });
             });
-          });
-        },
-      );
-
-      Panel(
-        {
-          width: 620,
-          padding: 18,
-          gap: 6,
-          variant: 'surface',
-          alignSelf: 'center',
-          margin: { top: 260 },
-          visible: () => model.tutorialVisible.value,
-        },
-        () => {
-          Text('新手指引', { size: 'sm', tone: 'primary' });
-          Text('推方向看视锥；墙和柜子会挡住视线', { size: 'md' });
-          Text('从背后靠近敌人，按「偷袭」；靠近干草堆/橱柜按「交互」躲藏', {
-            size: 'md',
-            tone: 'muted',
           });
         },
       );
@@ -205,14 +200,14 @@ export function buildKitchenHud(model: KitchenHudModel): void {
                   texture: CH01_KITCHEN_ASSET_KEYS.ui.dagger,
                   width: 20,
                   height: 20,
-                  visible: () => !model.disguised.value,
+                  visible: () => !model.disguised.value && !model.stealthDisguised.value,
                 });
-                Button('偷袭', {
+                Button(() => model.attackLabel.value, {
                   variant: 'primary',
                   size: 'sm',
                   width: 116,
                   disabled: () => !model.backstabAvailable.value,
-                  visible: () => !model.disguised.value,
+                  visible: () => !model.disguised.value && !model.stealthDisguised.value,
                   onClick: model.onBackstab,
                 });
               });

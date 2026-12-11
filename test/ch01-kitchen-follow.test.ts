@@ -13,14 +13,20 @@ import {
   FOLLOW_DISGUISE_MS,
   FOLLOW_DISGUISE_RED_MS,
   FOLLOW_GUARD_LINES,
+  FOLLOW_PATH_TILES,
   FOLLOW_START_LINES,
+  FOLLOW_SUSPICION_INITIAL,
   FOLLOW_SUSPICION_MAX,
   addSuspicion,
   flightArrivalLines,
   followAnswerLine,
+  followStopAt,
   followTurnsEarly,
   formatDisguiseClock,
+  nextFollowSuspicion,
   nextSuspicion,
+  type FollowSuspicionInputs,
+  type FollowSuspicionState,
 } from '../src/story/ch01-kitchen-follow';
 import type { DialogueLine } from '../src/story/dialogue';
 
@@ -224,11 +230,17 @@ describe('御膳房第四、五幕 · 场景接线（源码级）', () => {
     expect(source).toContain('this.flightPromptPending = true');
   });
 
-  it('疑心不是数字面板：跟丢 2 秒 +1、老麦 2 格内跑 +1、第一次靠近 4 格才开始计', () => {
-    expect(source).toContain('this.followLostMs >= 2000');
-    expect(source).toContain('this.room.tileSize * 2');
-    expect(source).toContain('this.room.tileSize * 4');
-    expect(source).toContain('this.suspicionArmed = true');
+  it('疑心不是数字面板：判定全部走纯函数，场景不许再写第二套', () => {
+    const suspicion = source.slice(
+      source.indexOf('private updateFollowSuspicion('),
+      source.indexOf('private triggerFollowEarly('),
+    );
+    expect(suspicion).toContain('nextFollowSuspicion(this.followSuspicionState');
+    expect(suspicion).toContain("maiWalking: this.followPhase === 'walk'");
+    // 2026-12-11 邮件 255 第 1 条的两个元凶：不允许再回场景里。
+    expect(suspicion).not.toContain('this.running &&');
+    expect(suspicion).not.toContain('runSuspicionCooldownUntil');
+    expect(source).not.toContain('runSuspicionCooldownUntil');
   });
 
   it('伪装期「偷袭」按钮隐藏、HUD 出现名牌与倒计时徽章', () => {
@@ -250,6 +262,9 @@ describe('御膳房第四、五幕 · 场景接线（源码级）', () => {
   it('场景实例复用：疑心/窗口/两处模态/时限必须在 resetState 里复位', () => {
     const resetBlock = source.slice(source.indexOf('private resetState()'), source.indexOf('private clearActionHud'));
     expect(resetBlock).toContain('this.followSuspicion = 0');
+    expect(resetBlock).toContain('this.followSuspicionState = FOLLOW_SUSPICION_INITIAL');
+    // 端菜是「一次进入内一次性」的动作，也要复位。
+    expect(resetBlock).toContain('this.foodTaken = false');
     expect(resetBlock).toContain('this.flightAttempt = 0');
     expect(resetBlock).toContain('this.answerModal = null');
     expect(resetBlock).toContain('this.flightModal = null');
@@ -260,5 +275,115 @@ describe('御膳房第四、五幕 · 场景接线（源码级）', () => {
   it('两个新模态打开时会冻结世界并压住控制权，否则会出现「边走边选」', () => {
     expect(source).toContain('this.answerModal?.open === true || this.flightModal?.open === true');
     expect(source).toContain('this.answerModal?.open === true ||');
+  });
+});
+
+/* ------------------------------------------------------------------ *
+ * 邮件 255 第 1 条：正常跟随绝不涨疑心（纯函数级）
+ *
+ * 用户原话：「现在变成老肯之后，跟随老麦离开时，只触发了『穿一条开裆裤的时候』
+ * 那句和『看，飞机』那两段台词，别的台词都没触发。」
+ * 症状 = 疑心在走到第一个应答点之前就满了 3 → `triggerFollowEarly()`。
+ * ------------------------------------------------------------------ */
+describe('邮件 255 · 走位疑心只认「持续跟丢」与「持续领先」', () => {
+  const TILE = 96;
+  const MAI = { x: 15.5 * TILE, y: 20.5 * TILE };
+
+  function run(
+    playerOffset: { x: number; y: number },
+    ms: number,
+    overrides: Partial<FollowSuspicionInputs> = {},
+    start: FollowSuspicionState = { ...FOLLOW_SUSPICION_INITIAL, armed: true, behindSeen: true },
+    stepMs = 50,
+  ): FollowSuspicionState {
+    let state = start;
+    for (let elapsed = 0; elapsed < ms; elapsed += stepMs) {
+      state = nextFollowSuspicion(state, {
+        player: { x: MAI.x + playerOffset.x, y: MAI.y + playerOffset.y },
+        mai: MAI,
+        tileSize: TILE,
+        maiWalking: true,
+        dtMs: stepMs,
+        ...overrides,
+      });
+    }
+    return state;
+  }
+
+  it('① 紧跟（贴着走、满摇杆跑）永不涨疑心', () => {
+    // 摇杆推满 = `running`，旧实现每 2.5 秒 +1；现在连贴到 0.5 格都不涨。
+    const hugging = run({ x: 0, y: 0.5 * TILE }, 30_000);
+    expect(hugging.suspicion).toBe(0);
+    expect(hugging.lostMs).toBe(0);
+    expect(hugging.aheadMs).toBe(0);
+    // 正常跟在身后 2 格（两人步速差）也不涨。
+    expect(run({ x: 0, y: 2 * TILE }, 30_000).suspicion).toBe(0);
+    // 稍微落后 4 格（还没到 4.5）也不涨。
+    expect(run({ x: 0, y: 4.2 * TILE }, 30_000).suspicion).toBe(0);
+  });
+
+  it('② 跟丢满 2 秒才 +1，回到队尾立刻复位、重新计', () => {
+    const lost = { x: 0, y: 6 * TILE };
+    const after2s = run(lost, 2000);
+    expect(after2s.suspicion).toBe(1);
+    // 只丢 1.9 秒不涨。
+    expect(run(lost, 1900).suspicion).toBe(0);
+    // 回到队尾：计时清零。
+    const back = run({ x: 0, y: 1.5 * TILE }, 300, {}, after2s);
+    expect(back.lostMs).toBe(0);
+    expect(back.suspicion).toBe(1);
+    // 再丢 1.9 秒仍不加（说明它真的重置了，而不是接着累）。
+    expect(run(lost, 1900, {}, back).suspicion).toBe(1);
+  });
+
+  it('③ 持续领先才 +1：领先 1.5 格以内、或不到 1.2 秒都不算', () => {
+    const ahead = { x: 0, y: -2.5 * TILE };
+    expect(run(ahead, 1200).suspicion).toBe(1);
+    // 只领先 1.2 格（< 1.5）不算。
+    expect(run({ x: 0, y: -1.2 * TILE }, 5000).suspicion).toBe(0);
+    // 领先 2.5 格但只持续 1.1 秒不算。
+    expect(run(ahead, 1100).suspicion).toBe(0);
+    // 横向偏出走廊（> 3 格）= 绕路/抄近道，不算「走到前头」（距离仍在 4.5 格内，所以也不算跟丢）。
+    expect(run({ x: 3.5 * TILE, y: -2 * TILE }, 5000).suspicion).toBe(0);
+  });
+
+  it('④ 老麦站住等人（wait）时一律不涨，哪怕你站在十格开外', () => {
+    const state = run({ x: 0, y: 10 * TILE }, 20_000, { maiWalking: false });
+    expect(state.suspicion).toBe(0);
+    expect(state.lostMs).toBe(0);
+    // 也别把「领先」算进去。
+    expect(run({ x: 0, y: -6 * TILE }, 20_000, { maiWalking: false }).suspicion).toBe(0);
+  });
+
+  it('⑤ 预览起点（玩家 15,36、老麦 15,40）不会白涨：没跟到位过就不算「走到前头」', () => {
+    // `?stage=scene.ch01.kitchen&phase=follow` 的起点：玩家领先 4 格。
+    const preview = run(
+      { x: 0, y: -4 * TILE },
+      5000,
+      {},
+      { ...FOLLOW_SUSPICION_INITIAL, armed: true, behindSeen: false },
+    );
+    expect(preview.suspicion).toBe(0);
+    // 老麦追过玩家之后（behindSeen 成立），再一路领先才会被抓。
+    expect(preview.behindSeen).toBe(false);
+  });
+
+  it('⑥ 三个应答点都在这条路上、顺序不乱（被跳过就是这一条红的）', () => {
+    const stopIndexes = FOLLOW_BEATS.map((beat) => {
+      const index = FOLLOW_PATH_TILES.findIndex(
+        ([col, row]) => col === beat.at[0] && row === beat.at[1],
+      );
+      expect(index, `${beat.id} 不在 FOLLOW_PATH_TILES 上`).toBeGreaterThan(-1);
+      expect(followStopAt(beat.at[0], beat.at[1])).toBe(beat.id);
+      return index;
+    });
+    expect([...stopIndexes].sort((a, b) => a - b)).toEqual(stopIndexes);
+    expect(followStopAt(15, 8)).toBe('guard');
+    expect(followStopAt(15, 4)).toBe('gate');
+    expect(followStopAt(15, 30)).toBe('none');
+    // 每个应答点都在门卫之前、门卫在门前之前：老麦是往北走的。
+    expect(stopIndexes[stopIndexes.length - 1]).toBeLessThan(
+      FOLLOW_PATH_TILES.findIndex(([col, row]) => col === 15 && row === 8),
+    );
   });
 });

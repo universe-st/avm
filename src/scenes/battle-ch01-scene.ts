@@ -70,6 +70,7 @@ import {
   type BattleLayout,
   type BattlePoint,
 } from '../battle/layout';
+import { TutorialPresenter } from '../ui/tutorial-tip';
 import { CH01_FIRST_BATTLE_ID } from '../battle/data/ch01-first';
 import { CH01_KITCHEN_BATTLE_ID, resolveBattleSetup } from '../battle/data/ch01-kitchen';
 import { buildKitchenEncounter, type KitchenEncounterInput } from '../battle/data/kitchen-encounter';
@@ -323,6 +324,15 @@ export class BattleCh01Scene extends UIScene {
   private ended = false;
   private transitioning = false;
   private introOpen = false;
+  /**
+   * 战斗新手指引（2026-12-11 邮件 uid=255 第 4 条：「御膳房第一场战斗增加战斗新手指引」）。
+   *
+   * 只在御膳房遭遇战（`battle.ch01.kitchen`）弹：开场卡关掉、第一回合开始之前。
+   * 金殿剧情战（`battle.ch01.first`）有自己的插入对话，沙盒不是玩法，都不弹。
+   */
+  private tutorial: TutorialPresenter | null = null;
+  /** 教程卡全部关掉之后要接的那一拍（御膳房遭遇战：开始第一回合）。 */
+  private tutorialResume: (() => void) | null = null;
   private moveMode = false;
   /**
    * 近身攻击冲出去之后**暂时不回位**的状态（只有周全的解离突刺会用到）。
@@ -503,6 +513,15 @@ export class BattleCh01Scene extends UIScene {
     this.prepareTextures();
     // HUD 先挂载：页眉的底边（安全区把它推下来多少）只能从排好的页面上读。
     super.create();
+    // 新手指引的呈现器要在 `super.create()`（挂载 mvvm/页面）之后建。
+    this.tutorial = new TutorialPresenter(this.mvvm, {
+      preview: this.preview,
+      onEmpty: () => {
+        const resume = this.tutorialResume;
+        this.tutorialResume = null;
+        resume?.();
+      },
+    });
     this.layout = this.planLayoutForHudHeader(plan.designWidth, plan.designHeight);
 
     this.createBackdrop();
@@ -600,7 +619,8 @@ export class BattleCh01Scene extends UIScene {
   }
 
   override update(_time: number, delta: number): void {
-    // 菜单打开 = 暂停：对话不推进，关闭后从原处继续。
+    // 菜单 / 新手指引卡打开 = 暂停：对话不推进，关闭后从原处继续。
+    if (this.tutorial?.open === true) return;
     if (!this.talkPlayer || this.menuModal?.open === true) return;
     const dt = Math.min(50, Math.max(0, delta));
     this.handleTalkEvents(this.talkPlayer.tick(dt));
@@ -660,6 +680,9 @@ export class BattleCh01Scene extends UIScene {
     this.victoryBgmStarted = false;
     this.transitioning = false;
     this.introOpen = false;
+    this.tutorial?.destroy();
+    this.tutorial = null;
+    this.tutorialResume = null;
     this.moveMode = false;
     this.battleBgmStarted = false;
     this.firstBattleAttackLocked = false;
@@ -1428,7 +1451,7 @@ export class BattleCh01Scene extends UIScene {
         if (!this.ended) {
           this.startBattleBgm();
           if (this.isFirstBattle()) this.startFirstBattleEnterTalk();
-          else this.beginTurn();
+          else this.startKitchenBattleTutorial();
         }
       },
     });
@@ -1436,6 +1459,33 @@ export class BattleCh01Scene extends UIScene {
 
   private isFirstBattle(): boolean {
     return this.setup.id === CH01_FIRST_BATTLE_ID;
+  }
+
+  /**
+   * 御膳房遭遇战的战斗指引：开场卡关掉之后、`beginTurn()` 之前先讲一页。
+   *
+   * 为什么等在这里而不是 `create()` 里：开场卡本身就要读，两张卡叠在一起等于一张也没读。
+   * 教程卡开着时 `beginTurn()` 不调 → 行动条不推、按钮保持禁用 → 玩家不可能"漏看还挨打"。
+   * 金殿剧情战 / 沙盒直接 `beginTurn()`（它们各有自己的教学节拍）。
+   */
+  private startKitchenBattleTutorial(): void {
+    if (this.setup.id !== CH01_KITCHEN_BATTLE_ID || !this.tutorial) {
+      this.beginTurn();
+      return;
+    }
+    const resume = (): void => {
+      if (this.ended || !this.lifecycle.isLive(this.runId)) return;
+      this.beginTurn();
+    };
+    this.actionsDisabled.value = true;
+    this.tutorialResume = resume;
+    this.tutorial.enqueue('battle.kitchen');
+    // 已看过（或本会话已经弹过）时 `enqueue` 是空操作，也不会走 `onEmpty`，
+    // 所以队列空着就当场放行——不会出现"玩家看着空战场等一张不存在的卡"。
+    if (!this.tutorial.open) {
+      this.tutorialResume = null;
+      resume();
+    }
   }
 
   /**
@@ -3744,6 +3794,8 @@ export class BattleCh01Scene extends UIScene {
     this.menuModal = null;
     this.introModal?.close('scene');
     this.introModal = null;
+    this.tutorial?.destroy();
+    this.tutorial = null;
     this.skillModal?.close('scene');
     this.skillModal = null;
     this.itemModal?.close('scene');

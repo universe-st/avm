@@ -407,6 +407,185 @@ pnpm android:release
     护栏 `test/ch01-kitchen-guide.test.ts`（目标选择 + 接线）、`test/ch01-kitchen-pair-follow.test.ts`
     （锥的常量同源 / 屏幕内可见），实机 `.evidence/scripts/verify-mail-254-follow-cones-guide-2026-12-09.mjs`。
 
+49. **走位疑心只认「持续跟丢 / 持续领先」；端菜是交互不是旁白（2026-12-11 邮件 255 第 1、2 条）**。
+    用户原话（第 1 条）「现在变成老肯之后，跟随老麦离开时，只触发了『穿一条开裆裤的时候』那句和
+    『看，飞机』那两段台词，别的台词都没触发。」；第 2 条「在被老麦要求端上鸡时，应该先有一个去灶台那边
+    交互的步骤。不能只靠旁白描述。」
+    - **病根是判定散在场景里，而且两条规则都没有持续时间/复位**：旧 `updateFollowSuspicion()` 里
+      「老麦 2 格内跑 +1（2.5 秒冷却）」把 `running`（摇杆幅度 > 0.88）当露馅——**正常跟随就是 running**；
+      「走到老麦前头 0.75 格 +1」只判瞬时位置。两者叠加：正常跟随 7.5 秒疑心满 3 → 老麦还没走到
+      第一个应答点 (15,20) 就 `triggerFollowEarly()`，三处应答 + 门卫核验整段被跳过。
+    - **判定唯一真值 = `nextFollowSuspicion(state, inputs)`**（`src/story/ch01-kitchen-follow.ts`，纯函数）。
+      常量：`FOLLOW_LOST_TILES=4.5` / `FOLLOW_LOST_MS=2000` / `FOLLOW_AHEAD_TILES=1.5` /
+      `FOLLOW_AHEAD_MS=1200` / `FOLLOW_AHEAD_LATERAL_TILES=3` / `FOLLOW_ARM_TILES=4`。
+      规则只有两条：**跟丢**（他在走、>4.5 格持续 2 秒）+1；**明确领先**（领先 >1.5 格、横向 ≤3 格、
+      持续 1.2 秒）+1。**他站住等人（`followPhase==='wait'`）一律不涨**，回到队尾立刻清零计时；
+      贴身走/满摇杆跑/被卡一下绕路都不涨。场景只喂 `player`/`mai`/`tileSize`/`maiWalking`/`dtMs`，
+      写回 `followSuspicionState` —— **不要在场景里再加第二条规则**。
+    - 「领先」还要**先跟到位过**（`behindSeen`，领先量回到 0.5 格以内）：`phase=follow` 预览起点
+      （玩家 15,36、老麦 15,40）天生领先 4 格，不设这一条一开局就白涨 1 点。
+    - **路点与停点合成一份数据**：`FOLLOW_PATH_TILES` + `followStopAt(col,row)`（三个应答点/门卫 `(15,8)`/
+      门前 `(15,4)` 全从数据里认）。场景 `buildFollowPlan()` 只做 `tileCenter` 映射，别再手写第二份路径
+      ——「走位一份、停点一份」正是三处应答能被静默跳过的结构原因。
+    - **端菜走真交互**：地图 `interactables` 新增 `stove.tray`（灶房西侧案台 `(11,40)`，半径 170），
+      复用 `handleInteractable` 的 `stove.` 分支 + `findNearInteractable` + `interactHint`，
+      但只在 `phase === 'return'` 活着（`interactableActive()`；别的幕走到同一处仍是「掀锅盖」`stove-loot`）。
+      按下 [E] → `FETCH_FOOD_LINES`（老麦催「愣着干嘛？端上你的鸡」+ 端盘旁白）→ 跟到老麦 4 格内才
+      `startFollow()` → `FOLLOW_START_LINES` → **60 秒从 `startFollow()` 起算**。
+      **不许**再「玩家走近就自动开端盘旁白/自动进第四幕」：`updateReturnToStove()` 在 `!foodTaken` 时直接 return。
+      文案真值在 `src/story/`：`KITCHEN_OBJECTIVES.fetchFood`（「去灶台端起黄金脆皮鸡」）、
+      `KITCHEN_FETCH_FOOD_ID` / `KITCHEN_FETCH_FOOD_MARKER`（`◆ 端起黄金脆皮鸡`，走近后由 [E] 提示接手）、
+      `FETCH_FOOD_LINES`。**催促句必须在端盘之前说**：端起来之后再说就成了催一个已经做完的动作，
+      所以它从 `FOLLOW_START_LINES` 挪进了交互台词。
+    - `__avmKitchen()` 补了验收字段：`objective` / `foodTaken` / `ended` / `followPhase` /
+      `followEarlyTriggered` / `followLostMs` / `followAheadMs` / `disguiseRemainingMs` / `dialogueSpeaker` /
+      `interactLabel` / `fetchMarkerVisible`；`updateNear()` 在不活跃的幕里把 `interactLabel` 复位成「交互」
+      （否则第四幕底部会挂着上一幕的「端起黄金脆皮鸡」）。
+    护栏 `test/ch01-kitchen-follow.test.ts`（疑心纯函数五条 + 停点顺序）、
+    `test/ch01-kitchen-fetch-food.test.ts`（`return` 不自动 `startFollow` / 只在交互后进 follow / 文案来自 story），
+    实机 `.evidence/scripts/verify-mail-255-follow-suspicion-fetch-food-2026-12-11.mjs`
+    （草堆→偷袭→端菜→三处应答→门卫→看飞机→刺杀→结束卡，390×844，疑心峰值 0）。
+
+50. **背刺 = 变身不进战斗；攻击按 `?`/`!` 决定先手；追踪幕被发现 = 判负（2026-12-11 邮件 255 第 5、6 条）**。
+    用户原文（第 5 条）「在背后偷袭敌方，视为偷袭成功，不进入战斗，如使用周全，角色变成被偷袭者的样子，
+    持续10秒（头上显示电子屏风格倒计时数字），期间在敌人视野中不会被发现。偷袭敌人不获得战斗胜利经验。」
+    「在被敌人发现时露出「？」时进行攻击，进入战斗，为正常遭遇战，己方全体角色行动提前。」
+    「在被敌人发现到露出「！」后追击时，主动对敌人进行攻击，进入战斗，按速度决定先行动角色。」
+    「在被敌人发现且追击到时，被动进入战斗，敌方全体角色行动提前。」
+    「未被追到但一直暴露在敌方视野，导致警觉条拉满：探索失败，回到地图入口重新开始。」
+    第 6 条：「处于特定追踪剧情状态时……被任何地图上的敌人发现则任务失败，且触发不同剧情对话
+    （老肯/老麦：你是什么人？ 太监：大胆贼子，给咱家拿下！ 御厨：呔，哪里来的小偷！）任务失败后回到原来的点重新开始。」
+    - **判定唯一真值 = `resolveEngagement()`**（`src/map/core/stealth.ts`，纯函数，无 Phaser）：
+      背后 + 未警觉（`canBackstab`，1.2 格 / 警觉 < 0.6）→ `{mode:'stealth', initiative:null}`；
+      `phase==='chase'` → `{mode:'battle', initiative:null}`（按速度跑条）；
+      `phase==='suspicious'` 与其余主动攻击 → `{mode:'battle', initiative:'party'}`。
+      **不要在场景里再写一条「背后/正面」的 if**，`onAttack()` 只消费它。
+    - **背刺成功不进战斗**：沿用冲刺/串帧 → 敌人在命中帧崩解 → 从 `enemies` 移除 +
+      写进 `clearedEnemies` → `beginStealthDisguise(target.battleKind)`（**不调 `beginEncounter`、没有 `gainExp`**）。
+      `STEALTH_DISGUISE_MS=10_000`；伪装期 `visible=false`、`posture=0`、exposure 不涨、攻击/背刺不可用，
+      但仍可移动；换皮复用 `ensureDisguiseBody()`（cook/eunuch/guard；**helper 没有独立 cast，回落 cook**，
+      由 `stealthCastFor()` 判定）。第四幕的 `disguised` 是另一套剧本状态，**不要**复用它的 60 秒/疑心/「善变」徽章。
+    - **头顶电子屏**：`stealthBadge`（Graphics 暗底 + 双层发光描边）+ `stealthClockText`
+      （等宽字体、青色，最后 3 秒转琥珀）都是**世界坐标**、每帧跟玩家（`LAYERS.effects + 8/9`）；
+      `formatStealthCountdown()` 用 `ceil`，10→0 两位数字。倒计时只随世界推进扣（对话/选项/演出冻结），
+      归零恢复原样（短白闪 + `transform` 音效）。`prefers-reduced-motion` 只影响抖动/闪烁——本实现不做抖动。
+      开局第一次背刺会 `dismissTutorial()`：新手指引面板挂在屏幕中段，正好盖住头顶电子屏。
+    - **攻击距离 2.2 格**（`ATTACK_RANGE_TILES`）：不再要求贴身；键位仍是 K，提示统一
+      `interactHint('偷袭'|'攻击', BACKSTAB_KEY)`。底栏 `attackLabel` 在 `canBackstab` 时写「偷袭」、其余写「攻击」；
+      `backstabAvailable` 保留旧名但语义是「2.2 格内有目标」（注释里写明）。
+    - **被追到一律 `initiative:'enemy'`**（`updatePatrols` 的 `enemy.caught` 分支），
+      不再按「贴你的那只在不在玩家视野里」分支；`ambush.ts` 的 `contactInitiative()` 已不被御膳房调用。
+    - **警觉满 → 回地图入口**：`reenter()` 落 `room.spawn.at`（柴房 (6,55)），不是检查点；
+      exposure 清零、怪复位、2.5s 宽限照旧；「被梦域吐出来 → 跟小白说话」的黑幕/台词保留。
+    - **追踪剧情 = `pair` / `haystack` / `return` / `follow`**（`KITCHEN_TRACKING_PHASES`，
+      `src/story/ch01-kitchen-detection.ts`）：
+      ① 巡逻**看见你且已经到 `?`/`!`** → `failSpotted()`（先播发现者台词，台词收完再 `fail()`），
+      **绝不进战斗**；② 老麦/老肯本人看见你 → 同样走 `failSpotted()`（`PAIR_SELF_SPOT_PHASES` 只含
+      `pair/haystack/return`；`follow` 里玩家顶着老肯的脸，老麦回头看见「老肯」是正常对白）；
+      **伪装态（`disguised`）一律跳过这条判定**（2026-12-11 修：`doTakedown()` 之后 haystack/return
+      整段都顶着老肯的脸，老麦走过来时把自己人判成贼会直接卡死端菜→跟随主线；
+      `test/ch01-kitchen-detection.test.ts` 有护栏，偷袭之前（`disguised=false`）照旧判）；
+      ③ 台词表 `TRACKING_SPOT_LINES`：老肯/老麦「你是什么人？」、太监「大胆贼子，给咱家拿下！」、
+      御厨「呔，哪里来的小偷！」；**禁军归到太监那句、帮厨归到御厨那句**（没有专属句，按身份最接近的执法/灶房口吻归类，
+      说话人仍显示禁军/帮厨）；④ 重开点 `TRACKING_CHECKPOINTS`：pair→`pair`、haystack/return→`stove`、follow→`follow`。
+    - **说话人表态**：御厨/帮厨/禁军没有半身立绘 → `SPEAKER_PORTRAITS` 里显式 `null`（收脸）；
+      太监在御膳房也收脸（金殿的蓝袍脸是 `PALACE_SPEAKER_PORTRAIT` 的独立登记，bundle 在 `cutscene.ch01palace`，
+      别为了一句巡逻台词把 6MB 金殿包塞进 `ch01Kitchen`）。
+    - **已清怪要扛过重生/读档**：失败重开的 `scene.restart` 带 `cleared: [...clearedEnemies].join(',')`，
+      `init()` 按逗号拆开；存档写 `flags['kitchen.cleared']`，读档再补回 `clearedEnemies`。
+      `clearedEnemies` 仍然只在 `init()` 清（`resetState()` 不许清，承接 §27）。
+    - `__avmKitchen()` 新增：`stealthDisguised` / `stealthRemainingMs` / `stealthClock` / `stealthCast` /
+      `attackLabel` / `attackTarget` / `backstabAvailable` / `disguiseVisible` / `tracking`。
+    护栏 `test/stealth.test.ts`（四类结算 + 距离/倒计时/cast 回落）、`test/ch01-kitchen-detection.test.ts`
+    （幕→重开点、发现者→台词、禁军/帮厨归类、场景接线）、`test/kitchen-encounter-lifecycle.test.ts`
+    （背刺不进战斗 / 被追到敌方先手 / 警觉满回入口 / 追踪幕不战斗）；实机
+    `.evidence/scripts/verify-mail-255b-stealth-engagement-detection-2026-12-11.mjs`（390×844，
+    存 `/255b-*.png` 与 `report-b.json`）。
+
+51. **任务追踪只有一份真值：`src/story/quests.ts`；指引盘只画「追踪中的任务」的目标（2026-12-11 邮件 255 第 3、7 条）**。
+    用户原话（第 3 条）「新增“任务追踪”功能。左上角任务点击后，弹出任务列表窗口，显示任务详情。
+    任务详情界面有追踪按钮，追踪按钮点击后亮起，再点熄灭。亮起时表示此时处于该任务的追踪状态。
+    此时角色脚下蓝圈箭头出现，指向目标位置。同一时刻只能追踪一个任务。如果当前地图里没有该任务目标点，
+    或者任务没有明确的目标点（如寻找出口、收集物资等），则无法进入追踪。之前的蓝圈箭头逻辑并入此逻辑。
+    之前宿舍地图的剧情也如此处理。任务列表界面适当美化。」（第 7 条）「新增场景界面都要注意美化和动态效果。」
+    - **规则全在 `src/story/quests.ts`**（纯函数、无 Phaser）：`canTrackQuest()` / `toggleTracked()` /
+      `questBearing()` / `primaryQuestId()` / `reconcileTracking()` / `withManualToggle()`。
+      场景不许再写「同一时刻只能追一条」「换幕追哪条」这类 if——`syncQuestTracking()` 每帧只喂
+      `phaseKey` + 解析好的目标点。
+    - **两种「不可追踪」要分清**：`targetLabel === null` = 这条任务本来就没有位置（战斗/收尾/被吐出梦域），
+      按钮置灰并在详情里写原因；`target === null` = **这一刻**解析不到（老肯还没出场、小白收起来了），
+      **追踪状态保留、盘先收起来**，目标回来盘就重新出现（面板显示「暂时不在场上」）。
+      **已完成的任务可以手动追**（回看「当时在哪」），但**自动追踪只挑 `active` 且可追踪**的第一条。
+    - **自动追踪与手动停止的优先级**：换幕 → `trackedId = 自动目标`（`manual` 清零）；
+      同一幕里玩家点过追踪按钮 → 完全听玩家的，包括「停止追踪」（不会再被下一帧的自动追踪点亮）。
+      追踪剧情幕（`pair`/`haystack`）的自动目标沿用 §44 的 `kitchenGuideTarget()`（跟队尾老肯 / 灶台幕指草堆），
+      其余幕取任务表；两条口径由 `test/quests.test.ts` **逐幕对拍**，不许只改一边。
+    - **文案与状态表在 `src/story/`**：`ch01-dorm.ts` 的 `DORM_QUESTS` + `dormQuestRows(phase, flags)`、
+      `ch01-kitchen.ts` 的 `KITCHEN_QUESTS` + `kitchenQuestRows(phase, state)`；`KitchenPhase` 的类型真值
+      也搬到了 `KITCHEN_RUNTIME_PHASES`（场景只做别名）。任务表里目标点三种写法：`targetTile`（格坐标）、
+      `targetRef`（地图物 id，坐标归 `src/map/rooms/`）、`targetActor`（会走的角色，每帧取）。
+      **目标点坐标不要抄进剧情**——屏风/草堆/案台的位置只有房间数据一份。
+    - **指引盘是同一个组件**：`src/ui/guide-disc.ts`（原 `kitchen-guide-disc.ts`，`KitchenGuideDisc` →
+      `GuideDisc`），寝室与御膳房共用；目标 = 追踪任务的 `target`，朝向走 `questBearing()` 的真 `atan2`；
+      depth 仍是 `LAYERS.guide`（迷雾之上、角色之下）。寝室相机固定、御膳房跟随——盘用**世界坐标**
+      钉在脚下，所以两边都不用 `setScrollFactor`；弹窗（Compose 模态）反过来必须 `setScrollFactor(0)`。
+    - **面板 `src/ui/quest-panel.ts`**：Compose 模态，列表（进行中金点 / 已完成灰点 / 追踪中天蓝标记 +
+      底衬）↔ 详情（标题、金色分隔线、详情、目标状态、追踪按钮）。入场 fade+scale **交给框架的
+      `mvvm.modal.open()` 转场**（`prefers-reduced-motion` 自动压成 0ms），**不许手写 tween**；
+      金色只取主题 `colors.primary`，「追踪中」的天蓝只取 `src/theme/track-colors.ts`（与脚下盘同一份，
+      `test/quests.test.ts` 守住）。`dismissible: true`（点遮罩/Esc 关），`MODAL_NO_AUTOFOCUS`。
+    - **打开期间世界暂停**：两个场景都在 `update()` 最前面 `if (this.questPanel?.open === true) return;`，
+      `restoreControl()`/`syncControls()` 关摇杆，`syncGuideDisc()` 顺手收盘；E/K/Shift/空格 在键位处理器里
+      各自早退（模态只挡指针，**键位要自己挡**）。对话/卡面/选项/演出/转场期间 `canOpenQuests()` 为假，
+      左上角目标区那时退回普通文字（`objectiveClickable` 是 **`Ref<boolean>`**：可变区必须在 ref 里，
+      用 getter 传给 `Branch` 不会随帧翻转——2026-12-11 实测踩过）。
+    - **左上角入口**：`buildStageHeader({ onObjective })` 把目标区包成 `Panel({ interactive: true, label: '任务' })`
+      + 金色小标签「任务 ›」；**只有寝室/御膳房传**，金殿过场与战斗不传（行为不变）。
+      点击区按设计坐标 608×72（390 宽下约 330×39 CSS），并靠 `isPointerOnUiControl()` 与「点屏幕推进」分开。
+    - **任务状态不写存档**：不写 `flags`、不进 `SaveDataV1`，预览模式也不写盘；读档/重开从当前幕重算。
+      `__avmCh01()`（寝室，新增）/ `__avmCh01Interact(id)`（DEV 交互入口）/ `__avmKitchen()` 都有
+      `quests` / `trackedId` / `trackedManual` / `questPanelOpen|View|Selected` 读数。
+    - 护栏 `test/quests.test.ts`（规则 + 两张任务表 + 源码接线 + 存档不写）；实机
+      `.evidence/scripts/verify-mail-255c-quest-tracking-2026-12-11.mjs`（390×844 + 1200×648，
+      存 `/255c-*.png` 与 `report-c.json`）。
+
+52. **新手指引只有一套组件与一份文案：一次只显示一条，见过就不再弹（2026-12-11 邮件 255 第 4、7 条）**。
+    用户原文（第 4 条）「游戏开始时新手教程增加任务列表指引。进入御膳房前的宿舍自由活动期间增加物品栏、
+    角色栏打开指引。御膳房探索新手教程增加地图指引、偷袭指引、潜伏指引。御膳房第一场战斗增加战斗新手指引。」
+    （第 7 条）「新增场景界面都要注意美化和动态效果。」
+    - **文案真值 = `src/story/tutorials.ts`**（`TutorialId` / `TUTORIAL_TIPS` / `TutorialQueueState`）。
+      场景只调 `queueTutorial('<id>')`：不写文字、不自己判断"看过没有"、不手写第二份已读表。
+    - **组件 = `src/ui/tutorial-tip.ts`**（`TutorialPresenter` + `openTutorialTip`）：620 宽 Compose 模态，
+      `MODAL_NO_AUTOFOCUS`、`dismissible: false`（只有「知道了」能关）；入场 fade+scale **交给
+      `mvvm.modal.open()` 的转场**（`prefers-reduced-motion` 自动 0ms），**不写 tween**；金色只取主题
+      `AVM_THEME.colors.primary`/`primaryHover`；弹窗 `setScrollFactor(0)`（御膳房相机会滚动）。
+    - **触发点各一处**：寝室探索第一次推动方向（移动指引 `dismissTutorial()` 之后）→ `dorm.quests`；
+      进入 prep（`layoutPrep()`）→ `dorm.menu`；御膳房 `beginExplore()`（只 `!retried && !restore`）→
+      `kitchen.controls`；御膳房遭遇战开场卡关闭后、`beginTurn()` 之前（只有
+      `setup.id === CH01_KITCHEN_BATTLE_ID`；金殿剧情战与沙盒不弹）→ `battle.kitchen`。
+    - **已读状态存 `settings.seenTutorials`**（`hasSeenTutorial()` / `markTutorialSeen()`）：与设备绑定、与存档
+      无关，全局「见过就不再弹」，新周目也不重复（教程属于上手引导，不是剧情状态）。`parseSettings()` 清洗
+      未知 id 并去重。**卡片打开的同一拍就记已读**（玩家立刻关掉/切场景也算看过，不会下次再挡一次）。
+      **预览模式只写模块内内存集合**（`markTutorialSeen(id, { preview: true })`），不碰 `settings`/localStorage
+      （硬规则 14：预览不写盘）；`resetSettings()` **不清**它（重置音效不该让教程重新弹一遍）。
+    - **一次只显示一条**：两个条件同帧命中时排队串行（`enqueueTutorial()` / `closeShowingTutorial()`，
+      纯状态机、有单测），不要再写"现在能不能弹"的场景 if。
+    - **打开期间世界暂停**：寝室/御膳房 `update()` 早退、`syncControls()`/`restoreControl()` 关摇杆、
+      键位处理器 E/K/Shift/空格/回车各自早退、`canOpenQuests()` 为假；**但左上角「任务 ›」标签仍然显示**
+      （卡片正文就指着它，`questsAvailable = canOpenQuests() || tutorial.open`，真正的入口仍被 `openQuests()`
+      挡着）。其它模态（任务面板/菜单/选项）也不允许与它叠在一起。
+    - **文案排版硬限制：最多 5 条、每条一行装得下（≤19.5 em）**。`Label` 的 `maxLines: 2` 超了是**截断**
+      （不加省略号）：一段 20+ 字、没有空格的长句会被硬拆成「20 字 + 剩 N 字」，后面的内容被挤到第三行直接
+      切掉（2026-12-11 实测：「…等级、属性、当前 HP 都能查」被切成「…属性、当前」）。
+      `test/tutorials.test.ts` 按 em 宽度（CJK 1 / ASCII 0.55 / 空格 0.3）逐条守住。
+    - **御膳房原来的原生 HUD 教学面板已删**（`ch01-kitchen-hud.ts` 的 `tutorialVisible` 与场景里的
+      `tutorialDismissed`）：同一件事不能两个入口；那个面板不暂停世界，玩家能一边读一边被怪看见。
+      它里面「推方向看视锥、墙会挡住视线」这一条已并入 `kitchen.controls` 的第一行。
+    - 护栏 `test/tutorials.test.ts`（文案 em 宽度 / 偷袭文案与 §50 的现行规则一致 / 队列语义 / 四场景源码接线）、
+      `test/settings.test.ts`（已读表归一化 + 预览不写盘）；实机
+      `.evidence/scripts/verify-mail-255d-tutorials-2026-12-11.mjs`（390×844 四张卡 + 关闭后能走/能打 +
+      同一次会话不重复弹 + 预览模式 localStorage 不被写，console 0 error，产物 `/255d-*.png` 与 `report-d.json`）。
+
 ## 3. 代码风格
 
 - TypeScript strict；`verbatimModuleSyntax`；类型导入用 `import type`。
@@ -481,11 +660,13 @@ pnpm android:release
 - 改御膳房第四、五幕（2026-12-05 接入）：
   `?stage=scene.ch01.kitchen&phase=follow&hud=0`（第四幕起点）、`phase=flight&hud=0`（第五幕「你变了」）。
   `__avmKitchen()` 读 `{phase, disguised, followStep, followStop, followSuspicion, flightAttempt, answerOpen, flightOpen, pairMai, player}`。
-  - 跟随：老麦沿 (15,36)→(15,5) 逐段走，到应答点/门卫/门前站住等玩家（>4.5 格挂「跟上来」）。
+  - 跟随：老麦沿 (15,36)→(15,4) 逐段走（路点真值 `FOLLOW_PATH_TILES`），到应答点/门卫/门前站住等玩家（>4.5 格挂「跟上来」）。
   - 应答：问题播完 **120ms 后**弹三选一（`嗯/不错/对头`；2.5s 超时算没接）；**任一应声都行，只有超时 +1**；
     每段收尾句（内心/小白提醒）在应答与超时两条分支都播。疑心满 3 点 → `triggerFollowEarly()`：
     老麦当场停步回头、跳过剩余路点与门卫核验，从「你以前从来不这么敷衍我」接。
-  - 疑心：跟丢（老麦在走、>4.5 格）每满 2 秒 +1，他站住等人时不扣；在老麦 2 格内跑 +1（2 秒冷却）；不显示数字。
+  - 疑心：只有两条持续型规则——跟丢（老麦在走、>4.5 格**持续 2 秒**）+1、明确走到前头（领先 >1.5 格
+    **持续 1.2 秒**、横向 ≤3 格）+1；他站住等人时不涨；**贴身跑不再 +1**（§49 的 bug 就是它）。不显示数字。
+    验收看 `__avmKitchen().followLostMs / followAheadMs / followSuspicion`：正常跟完一整段应为 0。
   - 伪装 HUD：顶部「善变 · 老肯 0:47」+ 倒计时（<10 秒转红），「偷袭」按钮隐藏；
     时限 `FOLLOW_DISGUISE_MS=60s`，只在 `update()` 世界推进段扣（对话/选项/冻结自动暂停），
     得手变老麦时重计 60 秒；超时 `fail('善变时间耗尽——…','follow')`。

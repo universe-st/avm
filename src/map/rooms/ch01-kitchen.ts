@@ -104,6 +104,15 @@ export const CH01_KITCHEN_ROOM: RoomDef = {
     { id: 'stove.west.3', at: [6, 41], radius: 150 },
     { id: 'stove.east.1', at: [25, 30], radius: 150 },
     { id: 'stove.east.2', at: [25, 36], radius: 150 },
+    /**
+     * 端菜点（2026-12-11 邮件 255 第 2 条）：那盘黄金脆皮鸡就摆在灶房西侧案台上。
+     *
+     * 落在案台格（ASCII `o`，画面上是 `long-island.png`）而不是地面：
+     * 金圈/提示贴在案面上才像「案上有一盘菜」，而不是「地上有个圈」。
+     * 只有 `phase === 'return'` 时它才活（场景 `interactableActive()` 判），
+     * 别在别的幕让玩家在案台边按 E 端出一盘鸡。
+     */
+    { id: 'stove.tray', at: [11, 40], radius: 170 },
   ],
   patrols: [
     {

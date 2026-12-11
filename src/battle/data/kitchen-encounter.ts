@@ -19,11 +19,15 @@ export interface KitchenEncounterInput {
   /** 同时追击你的怪数量（至少 1）。 */
   readonly chasers: number;
   /**
-   * 参战来源的 kinds（第一个 = 你偷袭的那只 / 贴你的那只）。
+   * 参战来源的 kinds（第一个 = 你主动攻击的那只 / 贴你的那只）。
    * 省略时按老的「御厨 + 帮厨」兜底。
    */
   readonly kinds?: readonly KitchenEnemyKind[];
-  /** 先手：玩家偷袭 = `party`；被怪从视野外贴上 = `enemy`；正面撞上 = 省略。 */
+  /**
+   * 先手（判定真值 `src/map/core/stealth.ts` 的 `resolveEngagement()`）：
+   * 「?」或正面主动攻击 = `party`；「!」追击中主动攻击 = `null`（按速度）；
+   * 被追到 = `enemy`；背刺成功根本不进战斗（不存在这个字段）。
+   */
   readonly initiative?: 'party' | 'enemy' | null;
   /** 场上同时最多几只；省略 4。 */
   readonly fieldCap?: number;

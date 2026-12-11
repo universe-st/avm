@@ -39,8 +39,21 @@ export const SPEAKER_PORTRAITS: Readonly<Record<string, SpeakerPortrait | null>>
   郑卿: { key: PORTRAIT_ASSET_KEYS.zheng, side: 'right' },
   楚公公: { key: PORTRAIT_ASSET_KEYS.chu, side: 'left' },
   侍卫: { key: PORTRAIT_ASSET_KEYS.shiwei, side: 'left' },
-  // 殿前那两个蓝袍壮汉＝后文裂皮的「太监」，共用一张立绘。
-  太监: { key: PORTRAIT_ASSET_KEYS.shiwei, side: 'left' },
+  // 殿前那两个蓝袍壮汉＝后文裂皮的「太监」，共用一张立绘——**但那张脸只属于金殿**
+  // （`PALACE_SPEAKER_PORTRAIT` 单独登记了它，bundle 是 `cutscene.ch01palace`）。
+  // 御膳房里的太监是巡逻幻影（没有半身立绘，也不该继承金殿侍卫的脸），所以全局表里收脸；
+  // 2026-12-11 邮件 255 第 6 条「被太监发现」的台词走这里。
+  太监: null,
+  /**
+   * 御膳房追踪段「被巡逻发现」的三个说话人（2026-12-11 邮件 uid=255 第 6 条）。
+   *
+   * 他们只有八方向行走素材，**没有半身立绘**：明确登记 `null` 表示「开口时收脸」，
+   * 不是漏登记（`test/dialogue-portrait-registry.test.ts` 会按这张表判）。
+   * 台词真值在 `src/story/ch01-kitchen-detection.ts` 的 `TRACKING_SPOT_LINES`。
+   */
+  御厨: null,
+  帮厨: null,
+  禁军: null,
   矿工: { key: PORTRAIT_ASSET_KEYS.miner, side: 'left' },
   // 第一场剧情战的敌人：金殿里裂皮后的同一台铁皮机器人。
   侍卫机器人: { key: PORTRAIT_ASSET_KEYS.miner, side: 'left' },

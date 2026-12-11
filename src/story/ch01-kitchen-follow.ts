@@ -102,11 +102,16 @@ export const FOLLOW_BEATS: readonly FollowBeat[] = [
 ];
 
 /**
- * 起身：善变刚生效，两人回到灶台端起菜（稿本 §4-1）。
+ * 起身：善变刚生效，两人回灶台端起菜（稿本 §4-1）。
  *
  * 2026-12-06 改：这段台词**在灶台边**播——老麦先在草堆边问完「找啥呢」，
  * 两人走回灶台，玩家真端起盘子之后才起这段；善变 60 秒也从这时开始算。
  * 旧写法是玩家还站在草堆边、老麦在十来格外喊「端上你的鸡」，画面和台词对不上。
+ *
+ * 2026-12-11 邮件 255 第 2 条：「端起盘子」这件事本身不再靠旁白，改成**交互**。
+ * 端盘动作与老麦那句「愣着干嘛？端上你的鸡。」都在 `FETCH_FOOD_LINES`（玩家在案台边
+ * 按 [E] 时播），这里只剩「端起之后」的话——不然玩家手里已经端着鸡，
+ * 老麦还在催他端鸡，台词和画面对不上。
  */
 export const FOLLOW_START_LINES: readonly DialogueLine[] = [
   {
@@ -114,11 +119,22 @@ export const FOLLOW_START_LINES: readonly DialogueLine[] = [
     speaker: '小白',
     text: '提示：你现在是他的样子。巡逻和门卫不会拦你。别做「老肯」不会做的事。',
   },
-  { speaker: '老麦', text: '愣着干嘛？端上你的鸡。' },
   { text: '你差点没绷住。什么叫「老肯」不会做的事？' },
   {
-    text: '你从案上端起那盘黄金脆皮鸡；老麦抄起旁边那份鳕鱼堡，掂了掂，转身在前头带路。',
+    text: '老麦抄起旁边那份鳕鱼堡，掂了掂，转身在前头带路。',
   },
+];
+
+/**
+ * 端菜（2026-12-11 邮件 255 第 2 条）：玩家在案台边按 [E] 端起黄金脆皮鸡时播。
+ *
+ * 用户原话「在被老麦要求端上鸡时，应该先有一个去灶台那边交互的步骤。不能只靠旁白描述。」
+ * 顺序是「老麦催 → 玩家真的端起」，所以催促那句放在这里（端盘之前），
+ * 不能留在 `FOLLOW_START_LINES` 里——那时盘子已经在玩家手上。
+ */
+export const FETCH_FOOD_LINES: readonly DialogueLine[] = [
+  { speaker: '老麦', text: '愣着干嘛？端上你的鸡。' },
+  { text: '你从案上端起那盘黄金脆皮鸡。油光还在往下滴。' },
 ];
 
 /**
@@ -220,6 +236,44 @@ export const FLIGHT_EXIT_LINES: readonly DialogueLine[] = [
 ];
 
 /**
+ * 第四幕老麦走向传膳门的整条路（格坐标，真值在这里）。
+ *
+ * 场景只把它换成世界坐标（`tileCenter`），**不要在场景里再手写一份路点**：
+ * 三个应答点 `(15,20)/(15,15)/(15,10)`、门卫 `(15,8)`、门前 `(15,4)` 都由
+ * `followStopAt()` 从这份数据里认出来。2026-12-11 邮件 255 第 1 条的症状
+ * （只播了「穿一条开裆裤的时候」「看，飞机」，三处应答全被跳过）就出在
+ * 「走位与停点各写一份」的结构上，现在数据合并成一份，`test/ch01-kitchen-follow.test.ts`
+ * 逐点断言「每个应答点都在这条路上且顺序不乱」。
+ */
+export const FOLLOW_PATH_TILES: readonly (readonly [number, number])[] = [
+  [15, 36],
+  [15, 30],
+  [15, 24],
+  [15, 20],
+  [15, 15],
+  [15, 10],
+  [15, 8],
+  [15, 4],
+];
+
+/** 门卫核验的停点（稿本 §4-5）。 */
+export const FOLLOW_GUARD_TILE = [15, 8] as const;
+/** 门前停步的格子：门画在 rows 0–3，站在 row 4 才是「贴着门」（稿本 §5-1）。 */
+export const FOLLOW_GATE_TILE = [15, 4] as const;
+
+/** 老麦在哪个路点上停下来等人（`none` = 直接走过去）。 */
+export type FollowStop = 'none' | FollowBeat['id'] | 'guard' | 'gate';
+
+/** 这一格是不是停点——唯一判定，场景只调它，别再自己拼 Map。 */
+export function followStopAt(col: number, row: number): FollowStop {
+  const beat = FOLLOW_BEATS.find((item) => item.at[0] === col && item.at[1] === row);
+  if (beat) return beat.id;
+  if (col === FOLLOW_GUARD_TILE[0] && row === FOLLOW_GUARD_TILE[1]) return 'guard';
+  if (col === FOLLOW_GATE_TILE[0] && row === FOLLOW_GATE_TILE[1]) return 'gate';
+  return 'none';
+}
+
+/**
  * 疑心归约：没接话 +1，接上不加，封顶 `FOLLOW_SUSPICION_MAX`。
  *
  * 纯函数，场景只把返回值写回去；不要在场景里写 `if (missed) suspicion++`。
@@ -237,6 +291,124 @@ export function addSuspicion(current: number, amount = 1): number {
 /** 疑心满了没有：满了就直接跳过剩余路点，进第五幕。 */
 export function followTurnsEarly(suspicion: number): boolean {
   return suspicion >= FOLLOW_SUSPICION_MAX;
+}
+
+/* ------------------------------------------------------------------ *
+ * 走位疑心（2026-12-11 邮件 255 第 1 条）
+ *
+ * 用户原话：「现在变成老肯之后，跟随老麦离开时，只触发了『穿一条开裆裤的时候』
+ * 那句和『看，飞机』那两段台词，别的台词都没触发。」
+ *
+ * 根因是旧判定的三条规则里，有两条会在**正常跟随**时一直加疑心：
+ *   ① 「在老麦 2 格内跑」每 2.5 秒 +1 —— 摇杆推满（`running`）就是正常跟随，
+ *      玩家越认真贴着他走，疑心涨得越快；
+ *   ② 「走到老麦前头 0.75 格」只判瞬时位置、没有持续时间、也没有复位。
+ * 两者叠加：正常跟随 7.5 秒疑心就满 3，老麦还没走到第一个应答点 (15,20)
+ * 就 `triggerFollowEarly()`，剩下的应答/门卫全被跳过，直接从「你以前从来不这么敷衍我」接。
+ *
+ * 现在只保留两条**持续型**规则，且都能复位：
+ *   - 跟丢：他还在走、你离他 > `FOLLOW_LOST_TILES` 持续 `FOLLOW_LOST_MS`；
+ *   - 走到前头：你领先他 > `FOLLOW_AHEAD_TILES` 持续 `FOLLOW_AHEAD_MS`（且横向没偏出这条路）。
+ * 老麦站住等人（`wait`）时一律不涨——「他让你跟上来」正是这一段的设计。
+ * 贴着走、满摇杆跑、被卡一下绕个路都不再涨疑心。
+ * ------------------------------------------------------------------ */
+
+/** 跟丢：离老麦超过这么多格（且他还在走）才开始计时。 */
+export const FOLLOW_LOST_TILES = 4.5;
+/** 跟丢持续这么久才 +1 疑心（短暂绕路/被怪卡一下不算）。 */
+export const FOLLOW_LOST_MS = 2000;
+/** 走到老麦前头：领先超过这么多格才开始计时。 */
+export const FOLLOW_AHEAD_TILES = 1.5;
+/** 领先持续这么久才 +1 疑心（擦过去一下不算）。 */
+export const FOLLOW_AHEAD_MS = 1200;
+/** 领先还必须在这条走廊的宽度内：横向偏出去 = 绕路/抄近道，不算「走到前头」。 */
+export const FOLLOW_AHEAD_LATERAL_TILES = 3;
+/**
+ * 先「跟到位」过（领先量回到这个值以内）才启用「走到前头」这条规则。
+ *
+ * 没有这一条，`phase=follow` 预览的起点（玩家 15,36、老麦 15,40）本身就领先 4 格，
+ * 老麦一开始走就会白涨 1 点。真实流程里玩家也是先站到队尾、再超过去的。
+ */
+export const FOLLOW_AHEAD_ARM_TILES = 0.5;
+/** 偷袭得手后第一次靠近到这个距离，疑心才开始计（避免刚得手就扣分）。 */
+export const FOLLOW_ARM_TILES = 4;
+
+export interface FollowSuspicionState {
+  readonly suspicion: number;
+  /** 跟丢累计毫秒。 */
+  readonly lostMs: number;
+  /** 领先累计毫秒。 */
+  readonly aheadMs: number;
+  /** 已经跟到位过一次（偷袭后第一次进入 4 格内）。 */
+  readonly armed: boolean;
+  /** 已经站到过队尾（领先量回到 0.5 格以内），「走到前头」才开始计。 */
+  readonly behindSeen: boolean;
+}
+
+export interface FollowSuspicionInputs {
+  /** 玩家脚底（世界像素）。 */
+  readonly player: { readonly x: number; readonly y: number };
+  /** 老麦脚底（世界像素）。 */
+  readonly mai: { readonly x: number; readonly y: number };
+  readonly tileSize: number;
+  /** 老麦在走（`followPhase === 'walk'`）；他站住等人（`wait`）时疑心一律不涨。 */
+  readonly maiWalking: boolean;
+  readonly dtMs: number;
+}
+
+export const FOLLOW_SUSPICION_INITIAL: FollowSuspicionState = {
+  suspicion: 0,
+  lostMs: 0,
+  aheadMs: 0,
+  armed: false,
+  behindSeen: false,
+};
+
+/**
+ * 每帧的疑心归约：场景只喂「玩家在哪、老麦在哪、老麦在不在走、过了多久」。
+ *
+ * 纯函数（无 Phaser、无计时器），所以「紧跟不涨 / 跟丢 2 秒涨 1 / 回到队尾复位 /
+ * 站住等人不涨 / 持续领先才涨」这些规则全部可以单测。
+ */
+export function nextFollowSuspicion(
+  state: FollowSuspicionState,
+  inputs: FollowSuspicionInputs,
+): FollowSuspicionState {
+  const suspicion = Math.max(0, Math.min(FOLLOW_SUSPICION_MAX, state.suspicion));
+  const dt = Math.max(0, inputs.dtMs);
+  const tile = Math.max(1, inputs.tileSize);
+  const distanceTiles = Math.hypot(inputs.player.x - inputs.mai.x, inputs.player.y - inputs.mai.y) / tile;
+  // 地图的「前」是 -y：领先量 > 0 = 玩家在老麦北边（更靠近传膳门）。
+  const leadTiles = (inputs.mai.y - inputs.player.y) / tile;
+  const lateralTiles = Math.abs(inputs.player.x - inputs.mai.x) / tile;
+
+  // 第一次靠近到 4 格内才开始计（刚得手时玩家可能还在草堆边）。
+  const armed = state.armed || distanceTiles <= FOLLOW_ARM_TILES;
+  const behindSeen = state.behindSeen || leadTiles <= FOLLOW_AHEAD_ARM_TILES;
+  if (!armed) return { suspicion, lostMs: 0, aheadMs: 0, armed, behindSeen };
+  // 他站住等人：这条路上「停下来等你」是设计的一部分，不算露馅。
+  if (!inputs.maiWalking) return { suspicion, lostMs: 0, aheadMs: 0, armed, behindSeen };
+
+  const lost = distanceTiles > FOLLOW_LOST_TILES;
+  const ahead =
+    !lost &&
+    behindSeen &&
+    leadTiles > FOLLOW_AHEAD_TILES &&
+    lateralTiles <= FOLLOW_AHEAD_LATERAL_TILES;
+
+  let lostMs = lost ? state.lostMs + dt : 0;
+  let aheadMs = ahead ? state.aheadMs + dt : 0;
+  let next = suspicion;
+  if (lostMs >= FOLLOW_LOST_MS) {
+    next = addSuspicion(next, 1);
+    lostMs = 0;
+    aheadMs = 0;
+  } else if (aheadMs >= FOLLOW_AHEAD_MS) {
+    next = addSuspicion(next, 1);
+    aheadMs = 0;
+    lostMs = 0;
+  }
+  return { suspicion: next, lostMs, aheadMs, armed, behindSeen };
 }
 
 /** 倒计时显示：`0:47`（只在 HUD 里用，角色嘴里不报数字）。 */

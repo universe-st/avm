@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
   autoAdvanceDelay,
+  hasSeenTutorial,
+  markTutorialSeen,
   parseSettings,
+  resetPreviewSeenTutorials,
+  settings,
   textSpeedFactor,
   type GameSettings,
 } from '../src/app/settings';
@@ -16,6 +20,7 @@ describe('设置解析（旧存档兼容）', () => {
       textSpeed: 'normal',
       autoAdvance: false,
       motion: 'system',
+      seenTutorials: [],
     });
     expect(parseSettings('not json')).toEqual(defaults);
     expect(parseSettings('null')).toEqual(defaults);
@@ -31,6 +36,7 @@ describe('设置解析（旧存档兼容）', () => {
       textSpeed: 'normal',
       autoAdvance: false,
       motion: 'system',
+      seenTutorials: [],
     });
   });
 
@@ -61,8 +67,44 @@ describe('设置解析（旧存档兼容）', () => {
       textSpeed: 'instant',
       autoAdvance: true,
       motion: 'reduced',
+      seenTutorials: ['dorm.quests', 'kitchen.controls'],
     };
     expect(parseSettings(JSON.stringify(settings))).toEqual(settings);
+  });
+
+  it('已读教程表只留已知 id、去重（旧版没有这个字段时是空数组）', () => {
+    const parsed = parseSettings(
+      JSON.stringify({
+        seenTutorials: ['dorm.quests', 'dorm.quests', 'not-a-tutorial', 42, null, 'battle.kitchen'],
+      }),
+    );
+    expect(parsed.seenTutorials).toEqual(['dorm.quests', 'battle.kitchen']);
+    expect(parseSettings(JSON.stringify({ seenTutorials: 'dorm.quests' })).seenTutorials).toEqual([]);
+  });
+});
+
+describe('新手指引已读表', () => {
+  it('写盘路径：mark 之后 has 为真，且不重复堆同一条', () => {
+    resetPreviewSeenTutorials();
+    const before = settings.seenTutorials.length;
+    expect(hasSeenTutorial('dorm.menu')).toBe(false);
+    markTutorialSeen('dorm.menu');
+    expect(hasSeenTutorial('dorm.menu')).toBe(true);
+    markTutorialSeen('dorm.menu');
+    expect(settings.seenTutorials.filter((id) => id === 'dorm.menu')).toHaveLength(1);
+    expect(settings.seenTutorials.length).toBe(before + 1);
+    // 收尾：别把这条留给其它用例。
+    settings.seenTutorials = settings.seenTutorials.filter((id) => id !== 'dorm.menu');
+  });
+
+  it('预览模式只写内存：设置里的已读表一个字不动', () => {
+    resetPreviewSeenTutorials();
+    const before = [...settings.seenTutorials];
+    markTutorialSeen('battle.kitchen', { preview: true });
+    expect(hasSeenTutorial('battle.kitchen')).toBe(true);
+    expect(settings.seenTutorials).toEqual(before);
+    resetPreviewSeenTutorials();
+    expect(hasSeenTutorial('battle.kitchen')).toBe(false);
   });
 });
 
