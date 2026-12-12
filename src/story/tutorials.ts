@@ -64,7 +64,7 @@ export const TUTORIAL_TIPS: Readonly<Record<TutorialId, TutorialTip>> = {
     lines: [
       '点左上角「任务」，打开任务列表。',
       '详情里点「追踪」，这条就点亮。',
-      '脚下出现蓝色指引圈，指向目标。',
+      '目标头上有黄色五角星；出屏看蓝色箭头。',
       '一次只能追一条；没目标的不能追。',
     ],
   },

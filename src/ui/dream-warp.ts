@@ -3,6 +3,7 @@ import { getViewportPlan } from '../app/viewport';
 import { SCREEN_LAYERS } from '../render/layers';
 import { audioDirector } from '../audio/audio-director';
 import { CH01_KITCHEN_ASSET_KEYS } from '../assets/keys';
+import { addEdgeLight } from './fx-kit';
 
 /**
  * 「梦域扭曲」转场（偷袭得手 / 被怪追上时进战斗）。
@@ -13,7 +14,7 @@ import { CH01_KITCHEN_ASSET_KEYS } from '../assets/keys';
  * 做法（不碰世界层容器，也不用后处理管线）：
  * - 屏幕层一张程序化旋涡（CanvasTexture，螺旋臂 + 冷光），旋转 540°、从 0.5 倍涨到 2.4 倍；
  * - 相机 `rotateTo(±7°)`——**Compose 页面由调用方先隐藏**，否则 HUD 会跟着歪；
- * - 两圈错开的扩散环 + 冷白压边；
+ * - 两圈错开的扩散环 + 四条冷白压边光（`addEdgeLight`；不用黑色压边——黑压黑等于没画，§2.20）；
  * - 收尾白闪 → `onComplete()`（切场景）。`reduced` 只留白闪。
  *
  * 清理：返回 handle，`destroy()` 幂等；场景 SHUTDOWN 必须调（否则相机会留在旋转状态）。
@@ -36,6 +37,10 @@ export interface DreamWarpHandle {
 
 const SWIRL_SIZE = 512;
 const SWIRL_TEXTURE = 'fx.dream-warp.swirl';
+/** 四条压边的冷光（与扩散环同色）、带宽（设计 px）与峰值不透明度。 */
+const WARP_EDGE_COLOR = 0xdff2ff;
+const WARP_EDGE_SIZE = 260;
+const WARP_EDGE_ALPHA = 0.6;
 
 function ensureSwirlTexture(scene: Phaser.Scene): string | null {
   if (scene.textures.exists(SWIRL_TEXTURE)) return SWIRL_TEXTURE;
@@ -159,19 +164,26 @@ export function playDreamWarp(scene: Phaser.Scene, options: DreamWarpOptions): D
     });
   }
 
-  // 冷白压边：把画面往中心挤。
-  const vignette = scene.add
-    .rectangle(plan.designWidth / 2, plan.designHeight / 2, plan.designWidth, plan.designHeight, 0x03060c, 1)
-    .setScrollFactor(0)
-    .setDepth(depth - 2)
-    .setAlpha(0);
-  objects.push(vignette);
-  scene.tweens.add({
-    targets: vignette,
-    alpha: { from: 0, to: 0.55 },
-    duration,
-    ease: 'Quad.easeIn',
-  });
+  // 冷白压边：把画面往中心挤（2026-12-12 美化 WP4）。
+  // 旧实现是一块纯黑的矩形（`0x03060c`）——世界层本来就是黑的，黑压黑等于没画（AGENTS §2.20），
+  // 注释写的「冷白压边」和代码对不上。现在用基座的 `addEdgeLight` 四条边各一条冷光软边。
+  for (const edge of ['top', 'bottom', 'left', 'right'] as const) {
+    const light = addEdgeLight(scene, {
+      edge,
+      color: WARP_EDGE_COLOR,
+      alpha: 0,
+      size: WARP_EDGE_SIZE,
+      reduced: false,
+      depth: depth - 2,
+    }).setBlendMode(Phaser.BlendModes.ADD);
+    objects.push(light);
+    scene.tweens.add({
+      targets: light,
+      alpha: { from: 0, to: WARP_EDGE_ALPHA },
+      duration,
+      ease: 'Quad.easeIn',
+    });
+  }
 
   // 相机拧一下（Compose 页面由场景先隐藏）。
   camera.rotateTo(

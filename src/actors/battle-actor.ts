@@ -2,6 +2,9 @@ import Phaser from 'phaser';
 import type { Facing8 } from '../battle/types';
 import { frameIndexAt } from '../battle/core/frame-sequence';
 import { LAYERS, characterDepth } from '../render/layers';
+import { addContactShadow, addSoftGlow } from '../ui/fx-kit';
+import { MOTION_TOKENS } from '../theme/avm-tokens';
+import { GOLD } from '../ui/cinematic';
 
 /**
  * 战斗角色表现层（玩家 / 怪物共用）。
@@ -11,6 +14,12 @@ import { LAYERS, characterDepth } from '../render/layers';
  *
  * 基准约定与地图角色一致：160×400 画布、人物高 371、底边 394，
  * 所以 `setOrigin(0.5, 0.985)` 之后脚底正好落在传入的 feet 坐标上。
+ *
+ * 脚下的两层光影（2026-12-12「全面美化」WP3）：
+ * - **接触阴影** `addContactShadow`：软边暗斑，中心留一点实心核心，让角色「踩」在地上
+ *   （旧版是硬边 `Ellipse`，在像素美术上像贴了个圆片）。
+ * - **当前行动者柔光池** `addSoftGlow`：**不是环**——硬边圈会变成第四种地面圈，
+ *   战场守则只允许选目标黄 / 绿 / 红圈。柔光池默认隐藏，场景在 `setActive(true)` 时点亮。
  */
 
 export interface BattleStrikeStrip {
@@ -101,12 +110,16 @@ export class BattleActor {
   private readonly scene: Phaser.Scene;
   private readonly art: BattleActorArt;
   private readonly sprite: Phaser.GameObjects.Image;
-  private readonly shadow: Phaser.GameObjects.Ellipse;
+  /** 脚底接触阴影（fx-kit 的软边暗斑）。 */
+  private readonly shadow: Phaser.GameObjects.Image;
+  /** 当前行动者脚下的柔光池（不是环）；默认隐藏。 */
+  private readonly glow: Phaser.GameObjects.Image;
   private readonly maxFeetY: number;
   private feet: { x: number; y: number };
   private baseScale: number;
   private mirror = false;
   private pose: 'idle' | 'guard' = 'idle';
+  private active = false;
   private idleTween: Phaser.Tweens.Tween | null = null;
   private attackTimer: Phaser.Time.TimerEvent | null = null;
   private attackElapsed = 0;
@@ -131,9 +144,33 @@ export class BattleActor {
     const textureKey = this.resolveIdleKey();
     this.baseScale = this.resolveScale();
 
-    this.shadow = scene.add
-      .ellipse(this.feet.x, this.feet.y + 2, art.shadowWidth, 18, 0x05060a, 0.34)
-      .setDepth(LAYERS.props + 4);
+    // 接触阴影：软边暗斑（`core` 留一点实心核心），压在地面之上、角色与地面圈之下。
+    this.shadow = addContactShadow(scene, {
+      x: this.feet.x,
+      y: this.feet.y + 2,
+      width: art.shadowWidth * 1.2,
+      height: Math.max(20, art.shadowWidth * 0.27),
+      alpha: 0.52,
+      core: 0.36,
+      falloff: 1.25,
+      reduced: options.reduced,
+      depth: LAYERS.props + 4,
+    });
+
+    // 当前行动者脚下的柔光池：压扁的暖光，不是环；`reduced` 下 `addSoftGlow` 自己保持静态。
+    this.glow = addSoftGlow(scene, {
+      x: this.feet.x,
+      y: this.feet.y + 2,
+      radius: art.shadowWidth * 0.9,
+      stretchX: 1,
+      stretchY: 0.44,
+      color: GOLD,
+      alpha: 0.5,
+      falloff: 1.5,
+      breatheMs: MOTION_TOKENS.breathMs,
+      reduced: options.reduced,
+      depth: LAYERS.props + 5,
+    }).setVisible(false);
 
     this.sprite = scene.add
       .image(this.feet.x, this.feet.y, textureKey)
@@ -162,6 +199,18 @@ export class BattleActor {
     this.feet = { x, y };
     this.sprite.setPosition(x, y).setDepth(characterDepth(y, this.maxFeetY));
     this.shadow.setPosition(x, y + 2);
+    this.glow.setPosition(x, y + 2);
+  }
+
+  /**
+   * 是不是当前行动者：点亮 / 收起脚下的柔光池（纯表现，不参与判定）。
+   *
+   * 场景在每次 `syncHud()` 里按 `state.activeId` 喂一遍；胜负之后全部收掉。
+   */
+  setActive(active: boolean): void {
+    if (this.active === active) return;
+    this.active = active;
+    this.glow.setVisible(active);
   }
 
   setMirror(flip: boolean): void {
@@ -327,6 +376,7 @@ export class BattleActor {
   die(options: { readonly reduced: boolean; readonly player: boolean }): void {
     this.stopAttackTimer();
     this.stopBreathing();
+    this.setActive(false);
     if (options.reduced) {
       this.sprite.setAlpha(0.15);
       this.shadow.setAlpha(0.1);
@@ -357,6 +407,7 @@ export class BattleActor {
     this.scene.tweens.killTweensOf(this.shadow);
     this.sprite.destroy();
     this.shadow.destroy();
+    this.glow.destroy();
   }
 
   private resolveIdleKey(): string {

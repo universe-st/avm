@@ -1,0 +1,274 @@
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import { LAYERS, SCREEN_LAYERS } from '../src/render/layers';
+import { castVisionPolygon } from '../src/map/core/vision';
+import { CH01_KITCHEN_ROOM } from '../src/map/rooms/ch01-kitchen';
+import { tileCenter } from '../src/map/core/room';
+
+/**
+ * WP4（第一章第二节 · 御膳房探索）美化守则，2026-12-12「全面美化」。
+ *
+ * 这一轮只改表现层，所以这里全是**源码契约 + 纯几何**的护栏（不启动 Phaser）：
+ * 每个用例都对应一条「不许退化」的口径，抄近路（整体调亮暗幕、给墙自发光、
+ * 把 ?/! 写回纯文字、三个键各写各的宽度……）都会红。
+ */
+
+const scene = readFileSync('src/scenes/ch01-kitchen-scene.ts', 'utf8');
+const hud = readFileSync('src/ui/ch01-kitchen-hud.ts', 'utf8');
+const enemy = readFileSync('src/actors/kitchen-enemy.ts', 'utf8');
+const pair = readFileSync('src/actors/pair-actor.ts', 'utf8');
+const roomView = readFileSync('src/world/ch01-kitchen-room-view.ts', 'utf8');
+const geometry = readFileSync('src/ui/quest-marker-geometry.ts', 'utf8');
+
+/** 去掉注释，只留代码（注释里会提到被禁止的写法）。 */
+const code = (source: string): string =>
+  source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
+
+/** `private xxx(` 到下一个 `private`/`\n  }` 之间的方法体（粗粒度，够用来断言「这段里有某句」）。 */
+function method(source: string, signature: string, span = 5000): string {
+  const at = source.indexOf(signature);
+  expect(at, `找不到 ${signature}`).toBeGreaterThanOrEqual(0);
+  return source.slice(at, at + span);
+}
+
+function numberConst(source: string, name: string): number {
+  const match = source.match(new RegExp(`const ${name} = (-?[\\d.]+);`));
+  if (!match?.[1]) throw new Error(`找不到常量 ${name}`);
+  return Number(match[1]);
+}
+
+describe('任务 2 · 警觉条下移 + 底衬', () => {
+  it('整块压在页眉（149）与「有动静」那行字（149–177）之下，不再和页眉三行挤在一起', () => {
+    const top = numberConst(scene, 'ALERT_PLATE_TOP');
+    expect(top).toBeGreaterThanOrEqual(178);
+    // 旧值 116 落在页眉第三行（「任务 ›」标签）那一带。
+    expect(scene).not.toMatch(/const y = 116;/);
+    const body = method(scene, 'private drawAlertMeter(time: number): void {');
+    expect(body).toContain('ALERT_PLATE_TOP');
+    expect(body).toContain('ALERT_PLATE_HEIGHT');
+  });
+
+  it('底衬只取主题令牌（surface / border / surfaceHover / textMuted），不写十六进制', () => {
+    const body = method(scene, 'private drawAlertMeter(time: number): void {');
+    expect(body).toContain('AVM_THEME.colors.surface');
+    expect(body).toContain('AVM_THEME.colors.border');
+    expect(body).toContain('AVM_THEME.colors.surfaceHover');
+    expect(body).toContain('AVM_THEME.colors.textMuted');
+    // 分档填充色（青/黄/橙/红）是这一版之前就有的语义色，原样保留。
+    expect(body).toContain("stage === 'critical' ? 0xff5a4a");
+  });
+
+  it('屏幕层不变：仍在 SCREEN_LAYERS.stamp、setScrollFactor(0)，分档与 reduced 不呼吸不动', () => {
+    expect(scene).toContain('.setDepth(SCREEN_LAYERS.stamp)');
+    const create = method(scene, 'this.alertMeter = this.add', 400);
+    expect(create).toContain('.setScrollFactor(0)');
+    expect(method(scene, 'private drawAlertMeter(time: number): void {')).toContain(
+      "stage === 'critical' && !this.reduced",
+    );
+  });
+});
+
+describe('任务 3 · NPC 脚影 + 头顶气泡', () => {
+  it('巡逻怪与老麦/老肯都用 addContactShadow，脚影压在地面之上、角色与迷雾之下', () => {
+    for (const source of [enemy, pair]) {
+      expect(source).toContain("import { addContactShadow } from '../ui/fx-kit';");
+      expect(source).toContain('addContactShadow(scene, {');
+      // 不在角色容器里：容器 depth 是 characterDepth()，会把脚影顶到角色上面。
+      expect(source).not.toMatch(/this\.container\.add\(\[[^\]]*this\.shadow/);
+      expect(source).toContain('this.shadow.destroy();');
+    }
+  });
+
+  it('?/! 用 emotion-bubble（钉住模式），不再是 24px 纯文字', () => {
+    expect(enemy).toContain("import { EmotionBubble } from '../ui/emotion-bubble';");
+    expect(enemy).toContain('new EmotionBubble(scene, reduced)');
+    expect(enemy).toContain('pinned: true');
+    expect(enemy).toContain("this.bubble.show(want === 'alert' ? 'surprised' : 'confused'");
+    // 旧实现是一条 Text（`this.alert`），不许回来。
+    expect(code(enemy)).not.toContain('this.alert');
+    expect(code(enemy)).not.toContain('makeSceneText(scene, 0, alertY');
+  });
+
+  it('只读 PatrolUnit 的 phase / alert，不改 PatrolUnit.alert', () => {
+    const sync = code(enemy);
+    expect(sync).toContain("this.unit.phase === 'chase'");
+    expect(sync).toContain('this.unit.alert > 0.1');
+    expect(sync).not.toMatch(/unit\.(alert|alertValue|phaseValue)\s*=/);
+  });
+
+  it('名字牌保留（PairActor.topY 依赖它），门卫仍然不出场', () => {
+    expect(enemy).toContain('makeSceneText(scene, 0, labelY');
+    expect(pair).toContain('get topY(): number');
+    expect(pair).toContain('this.label.getBounds().top');
+    expect(pair).toContain('this.label.setVisible(!on)');
+    expect(scene).not.toContain('spawnGateGuard');
+    expect(scene).toContain('new KitchenEnemy(this, this.room, def, this.reduced)');
+  });
+});
+
+describe('任务 4 · 底部三键', () => {
+  it('三个键同一个组件、同宽同高；图标统一走基座 UI_ICON_KEYS', () => {
+    expect(hud).toContain('const KEY_WIDTH = 224;');
+    expect(hud).toContain('const KEY_HEIGHT = 64;');
+    // 三键都走 actionKey()（它在内部统一 width / height / padding / 图标尺寸）。
+    expect(hud.match(/actionKey\(/g)?.length).toBe(4); // 1 处定义 + 3 处调用
+    const helper = method(hud, 'function actionKey(', 1600);
+    expect(helper).toContain('width: KEY_WIDTH');
+    expect(helper).toContain('height: KEY_HEIGHT');
+    expect(helper).toContain('iconButton(label, icon, {');
+    for (const key of ['sneak', 'backstab', 'interact']) {
+      expect(hud).toContain(`UI_ICON_KEYS.${key}`);
+    }
+    // 旧的「按钮外 20px 小图」不许回来。
+    expect(hud).not.toContain('CH01_KITCHEN_ASSET_KEYS.ui.footprints');
+    expect(hud).not.toContain('CH01_KITCHEN_ASSET_KEYS.ui.dagger');
+    expect(hud).not.toContain('CH01_KITCHEN_ASSET_KEYS.ui.screen');
+  });
+
+  it('伪装期隐藏语义不变；隐藏时留同尺寸占位，另外两键不跳位', () => {
+    expect(hud).toContain('visible: () => !model.disguised.value && !model.stealthDisguised.value');
+    expect(hud).toContain('visible: () => model.disguised.value || model.stealthDisguised.value');
+    expect(hud).toContain('width: KEY_WIDTH,\n                height: KEY_HEIGHT,');
+  });
+
+  it('interactHint() 仍是唯一的世界提示文案入口：HUD 里不出现键位文案', () => {
+    expect(hud).not.toContain('interactHint(');
+    expect(scene).toContain("interactHint('偷袭', BACKSTAB_KEY)");
+    expect(scene).toContain("backstab ? interactHint('偷袭', BACKSTAB_KEY) : interactHint('攻击', BACKSTAB_KEY)");
+  });
+
+  it('HUD 颜色只取主题令牌（经 cssColor），不写十六进制', () => {
+    expect(code(hud)).not.toMatch(/#[0-9a-fA-F]{6}\b/);
+    expect(hud).toContain('cssColor(AVM_THEME.colors.danger)');
+    expect(hud).toContain('cssColor(AVM_THEME.colors.focusRing)');
+  });
+});
+
+describe('任务 5 · 暗幕台阶', () => {
+  it('FOG_RT_SCALE 保持 8（4 倍实测超预算），台阶改用直边羽化', () => {
+    expect(scene).toContain('private static readonly FOG_RT_SCALE = 8;');
+    expect(scene).toContain('private featherVisionEdges(');
+    expect(scene).toContain('this.featherVisionEdges(ctx, polygon, origin, surface);');
+    // 探索遮罩与暗幕共用同一支笔：遮罩上擦白、暗幕上补墨。
+    expect(scene).toContain("this.paintVision(mctx, polygon, '255,255,255', 'mask');");
+    const feather = code(method(scene, 'private featherVisionEdges(', 3200));
+    expect(feather).toContain("surface === 'fog' ? 'source-over' : 'destination-out'");
+    expect(feather).toContain("const color = surface === 'fog' ? '5,6,10' : '0,0,0';");
+    expect(feather).toContain('ctx.clip();');
+  });
+
+  it('口径不动：points / floorPoints / wallTiles 的用法与底色、压暗档一个字没改', () => {
+    expect(scene).toContain(
+      'tilesInPolygon(this.room, player.position, polygon.points, polygon.wallTiles)',
+    );
+    const paint = method(scene, 'private paintVision(', 2600);
+    expect(paint).toContain('for (const point of polygon.floorPoints)');
+    expect(paint).toContain('for (const wall of polygon.wallTiles)');
+    expect(paint).toContain('const size = this.room.tileSize / Ch01KitchenScene.FOG_RT_SCALE;');
+    expect(scene).toContain("ctx.fillStyle = '#05060a';");
+    expect(scene).toContain('EXPLORED_DIM = 0.72');
+    // 雾在角色之下。
+    expect(LAYERS.fog).toBeLessThan(LAYERS.characters);
+  });
+
+  it('羽化带只往扇形里收：两条直边的法线都指向扇形内部', () => {
+    // 场景里的公式（源码契约）+ 用同一公式在真实多边形上验方向。
+    const feather = code(method(scene, 'private featherVisionEdges(', 3200));
+    expect(feather).toContain('normals.push({ x: (sign * -ey) / length, y: (sign * ex) / length });');
+    const origin = tileCenter(CH01_KITCHEN_ROOM, 15, 36);
+    for (const heading of [-Math.PI / 2, 0, Math.PI / 2, Math.PI, -Math.PI / 4]) {
+      const polygon = castVisionPolygon(CH01_KITCHEN_ROOM, origin, heading, {
+        fovDeg: 120,
+        range: 1500,
+        ambientRange: 240,
+        rays: 96,
+      });
+      const first = polygon.floorPoints[0];
+      const last = polygon.floorPoints[polygon.floorPoints.length - 1];
+      if (!first || !last) throw new Error('多边形缺顶点');
+      // 扇形内部的一个参考点：正中那条射线上 100px。
+      const inside = { x: origin.x + Math.cos(heading) * 100, y: origin.y + Math.sin(heading) * 100 };
+      for (const [end, sign] of [
+        [first, 1],
+        [last, -1],
+      ] as const) {
+        const ex = end.x - origin.x;
+        const ey = end.y - origin.y;
+        const length = Math.hypot(ex, ey);
+        if (length < 1) continue;
+        const normal = { x: (sign * -ey) / length, y: (sign * ex) / length };
+        const dot = normal.x * (inside.x - origin.x) + normal.y * (inside.y - origin.y);
+        expect(dot, `heading=${heading} sign=${sign}`).toBeGreaterThan(0);
+      }
+    }
+  });
+});
+
+describe('任务 6 · 视锥描边与门光', () => {
+  it('巡逻视锥有描边；暖色是巡逻、淡青是老麦老肯，两套色相分得开', () => {
+    const cones = method(scene, 'private updateCones(dt: number): void {', 2200);
+    expect(cones).toContain('graphics.lineStyle(2, color, edgeAlpha);');
+    expect(cones).toContain('graphics.strokePath();');
+    expect(cones).toContain("enemy.phase === 'chase' ? 0xff4d4d : enemy.phase === 'suspicious' ? 0xff9d4d : 0xffc96b");
+    expect(scene).toContain('const PAIR_CONE_COLOR = 0x8fe6ff;');
+    const pairCones = method(scene, 'private drawPairCones(', 1400);
+    expect(pairCones).toContain('graphics.fillStyle(PAIR_CONE_COLOR, 0.13);');
+    expect(pairCones).toContain('graphics.lineStyle(2, PAIR_CONE_COLOR, 0.28);');
+    // 淡青 vs 暖金：红通道差得足够远（青 ≈ 0x8f，暖金 ≈ 0xff）。
+    expect((PAIR_CONE_COLOR_HEX >> 16) & 0xff).toBeLessThan(0xb0);
+  });
+
+  it('门光是 canvas 渐变（纵向由亮到暗 + 两侧羽化），不是整块平涂', () => {
+    const door = method(scene, 'private showDoorLight(): void {', 1200);
+    expect(door).toContain('Phaser.BlendModes.ADD');
+    expect(door).toContain('.setDepth(LAYERS.props + 6)');
+    expect(door).toContain('this.time.delayedCall(320, clear);');
+    const texture = method(scene, 'private ensureDoorLightTexture(): string {', 2200);
+    expect(texture).toContain('ctx.createLinearGradient(0, 0, 0, height)');
+    expect(texture).toContain("ctx.globalCompositeOperation = 'destination-in';");
+    expect(code(door)).not.toContain('fillStyle(0xffe0a8, 0.2)');
+  });
+});
+
+describe('任务 7 · 区域名 / 地标字', () => {
+  it('正式画面不画：只在 ?debug=1 下叠（区域名在右上角「地图」里已有）', () => {
+    const ctor = method(roomView, 'constructor(scene: Phaser.Scene', 2200);
+    expect(ctor).toMatch(/if \(debug\) \{\s*this\.drawZones\(\);\s*this\.drawLandmarks\(\);\s*this\.drawDebugLayer\(\);\s*\}/);
+    // 方法本身留着（调试用），但不再无条件调用。
+    expect(roomView).toContain('private drawZones(): void {');
+    expect(roomView).toContain('private drawLandmarks(): void {');
+  });
+});
+
+describe('任务 8 · 旋涡转场', () => {
+  it('转场期间冻结世界、隐藏 Compose 与原生屏幕层，收尾 onShutdown 里 warp.destroy()', () => {
+    expect(scene).toContain('this.page?.setVisible(false);');
+    expect(scene).toContain('this.warp?.destroy();');
+    const update = method(scene, 'override update(time: number, delta: number): void {', 3400);
+    expect(update).toContain('if (this.warping) {');
+    // 警觉条 / 追兵箭头是屏幕层：每帧重画时必须把 `warping` 算进「不显示」。
+    const meter = method(scene, 'private drawAlertMeter(time: number): void {', 900);
+    expect(meter).toContain('!this.warping');
+    const hints = method(scene, 'private drawChaseHints(): void {', 600);
+    expect(hints).toContain('this.warping');
+    // 追踪标记同样收掉（syncQuestMarkers 的 blocked 列表）。
+    expect(method(scene, 'private syncQuestMarkers(): void {', 1800)).toContain('this.warping');
+    // 摇杆也是原生屏幕层：转场里整只藏掉（`VirtualJoystick` 没有公开的显隐接口，场景直接动它的两块 Graphics）。
+    const enter = method(scene, 'private enterBattleWithWarp(', 1500);
+    expect(enter).toContain('this.setJoystickVisible(false);');
+    expect(enter).toContain('this.setJoystickVisible(true);');
+    // 压边用基座的冷光软边，不再是黑色矩形（黑压黑等于没画，§2.20）。
+    const warp = readFileSync('src/ui/dream-warp.ts', 'utf8');
+    expect(warp).toContain("import { addEdgeLight } from './fx-kit';");
+    expect(warp).toContain('addEdgeLight(scene, {');
+    expect(code(warp)).not.toContain('0x03060c');
+    // 箭头是屏幕层最下面一档，没动。
+    expect(SCREEN_LAYERS.questArrow).toBeLessThan(SCREEN_LAYERS.portrait);
+    expect(geometry).toContain('export const QUEST_EDGE_INSET');
+  });
+});
+
+/** 老麦/老肯视锥的颜色（从源码里读，别在测试里抄一份）。 */
+const PAIR_CONE_COLOR_HEX = Number(
+  `0x${scene.match(/const PAIR_CONE_COLOR = 0x([0-9a-fA-F]{6});/)?.[1] ?? '000000'}`,
+);

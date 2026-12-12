@@ -1,10 +1,14 @@
-import { Branch, Button, Column, Divider, Image, Panel, Row, Spacer, Text } from '@phaser-mvvm/widgets/compose';
+import { Branch, Button, Column, Image, Panel, Rect, Row, Spacer, Text } from '@phaser-mvvm/widgets/compose';
 import type { Ref } from '@phaser-mvvm/core';
+import type { Length } from '@phaser-mvvm/layout';
 import type { AttributeKey } from '../rpg/attributes';
 import { RPG_UI_ASSET_KEYS } from '../assets/keys';
 import type { RunStateV1 } from '../rpg/run-state';
 import { ITEM_DEFS, ITEM_ORDER, type ItemId } from '../rpg/items';
 import { itemCount } from '../rpg/run-state';
+import { AVM_THEME } from '../theme/theme';
+import { CARD_TOKENS, displayFontStyle } from '../theme/avm-tokens';
+import { goldRule, progressBar } from './card-kit';
 import {
   attributeCards,
   characterSummary,
@@ -21,9 +25,16 @@ import {
  * 只负责「长什么样 + 点哪里」；属性派生值在 `rpg-menu-model.ts`，RunState 在场景侧。
  * 两页共用顶部 tab；底部「返回 / 关闭」由 game-menu 的全局 footer 统一提供，
  * 页面里不再重复放返回键。
+ *
+ * 2026-12-12 美化（WP5）：生命 / 经验换成 card-kit 的真进度条（原来是 `█░` 字符块）；
+ * 属性卡坐在 `surfaceAlt` 底衬上；物品页左列表右详情都落在底衬 / 竖向细金线两侧。
+ * 文案、数值、判定（`itemUseState` / `attributeCards`）一个字没动。
  */
 
 export type RpgTab = 'character' | 'items';
+
+/** 属性卡两列并排的宽度（设计 px）：菜单卡内容宽 616，扣掉 8 的列间距再对半分。 */
+const STAT_PAIR_WIDTH = 304;
 
 export interface RpgPageBase {
   readonly onGoTab: (tab: RpgTab) => void;
@@ -64,34 +75,50 @@ function buildTabs(active: RpgTab, onGo: (tab: RpgTab) => void): void {
   });
 }
 
+/**
+ * 生命 / 经验条：标签 + 数值一行，下面一条真进度条（card-kit 的 `progressBar`）。
+ *
+ * 生命用主题危险色、经验用鎏金（`tone: 'gold'`），轨道都是 `surfaceHover`。
+ */
 function progressLine(
   label: string,
   current: number,
   max: number,
-  color: 'danger' | 'primary',
+  tone: 'danger' | 'gold',
   valueText: string,
 ): void {
   const ratio = max <= 0 ? 0 : Math.max(0, Math.min(1, current / max));
-  const filled = Math.max(0, Math.min(18, Math.round(18 * ratio)));
-  Column({ width: 'fill', gap: 1 }, () => {
+  Column({ width: 'fill', gap: 5 }, () => {
     Row({ width: 'fill', justifyContent: 'space-between' }, () => {
       Text(label, { size: 'xs', tone: 'muted' });
       Text(valueText, { size: 'xs', tone: 'muted' });
     });
-    Row({ gap: 0 }, () => {
-      Text('█'.repeat(filled), { size: 'xs', tone: color });
-      Text('░'.repeat(18 - filled), { size: 'xs', tone: 'muted' });
-    });
+    progressBar(
+      ratio,
+      tone === 'danger' ? { height: 12, fillColor: AVM_THEME.colors.danger } : { height: 12, tone: 'gold' },
+    );
   });
 }
 
-function statCard(card: ReturnType<typeof attributeCards>[number], active: () => boolean, onOpen: () => void): void {
-  Button(() => `${card.label}  ${card.value}  ⓘ`, {
-    variant: () => (active() ? 'primary' : 'secondary'),
-    size: 'md',
-    width: 276,
-    height: 70,
-    onClick: onOpen,
+/**
+ * 一张属性卡：底衬（`surfaceAlt` 卡中卡）+ 一颗透明底的按钮。
+ *
+ * 说明窗开着的那张卡 = 鎏金（`primary`），其余是 `ghost`（只有 hover 底，不抢底衬的颜色）。
+ */
+function statCard(
+  card: ReturnType<typeof attributeCards>[number],
+  width: Length,
+  active: () => boolean,
+  onOpen: () => void,
+): void {
+  Panel({ width, padding: 5, variant: 'surfaceAlt', radius: 8, blockPointer: false }, () => {
+    Button(() => `${card.label}  ${card.value}  ⓘ`, {
+      variant: () => (active() ? 'primary' : 'ghost'),
+      size: 'md',
+      width: 'fill',
+      height: 62,
+      onClick: onOpen,
+    });
   });
 }
 
@@ -103,19 +130,24 @@ function buildCharacterBody(run: RunStateV1, characterId: string, model: Charact
 
   Column({ width: 'fill', gap: 8 }, () => {
     Row({ width: 'fill', gap: 14, alignItems: 'center' }, () => {
-      Panel({ width: 140, height: 140, padding: 3, variant: 'surfaceAlt' }, () => {
+      Panel({ width: 140, height: 140, padding: 3, variant: 'surfaceAlt', radius: 8 }, () => {
         Image({ texture: summary.avatarKey, width: 134, height: 134, fit: 'contain' });
       });
       Column({ grow: 1, gap: 3 }, () => {
         Row({ gap: 8, alignItems: 'end' }, () => {
-          Text(summary.name, { size: 'xl' });
-          Text(`Lv.${summary.level}`, { size: 'md', tone: 'primary' });
+          // 名字与等级是展示字体（像素 48 / 24）：名字按当前文案过一遍缺字表。
+          Text(summary.name, { size: 'xl', style: displayFontStyle(48, summary.name) });
+          Text(`Lv.${summary.level}`, {
+            size: 'md',
+            tone: 'primary',
+            style: displayFontStyle(24, `Lv.${summary.level}`),
+          });
         });
         Text(`${summary.role} · 队伍 ${run.party.length}/4`, { size: 'xs', tone: 'muted' });
       });
     });
     progressLine('生命', summary.hp, summary.maxHp, 'danger', `${summary.hp} / ${summary.maxHp}`);
-    progressLine('经验', summary.expCurrent, summary.expNext, 'primary', `${summary.expCurrent} / ${summary.expNext}`);
+    progressLine('经验', summary.expCurrent, summary.expNext, 'gold', `${summary.expCurrent} / ${summary.expNext}`);
     Row({ width: 'fill', gap: 8, alignItems: 'center' }, () => {
       for (const entry of run.party) {
         Button(() => characterUiInfo(entry.id).name, {
@@ -129,9 +161,13 @@ function buildCharacterBody(run: RunStateV1, characterId: string, model: Charact
       Text(`队伍 ${run.party.length}/4`, { size: 'xs', tone: 'muted' });
     });
 
+    goldRule('fill');
+
     Text('属性 · 点击查看说明', { size: 'xs', tone: 'muted' });
     const hp = cards.find((card) => card.key === 'hp')!;
-    statCard(hp, () => model.tooltip.value === 'hp', () => model.onShowTooltip(model.tooltip.value === 'hp' ? null : 'hp'));
+    statCard(hp, 'fill', () => model.tooltip.value === 'hp', () =>
+      model.onShowTooltip(model.tooltip.value === 'hp' ? null : 'hp'),
+    );
 
     const rows: readonly (readonly [AttributeKey, AttributeKey])[] = [
       ['atk', 'defense'],
@@ -142,7 +178,7 @@ function buildCharacterBody(run: RunStateV1, characterId: string, model: Charact
       Row({ width: 'fill', gap: 8 }, () => {
         for (const key of pair) {
           const card = cards.find((entry) => entry.key === key)!;
-          statCard(card, () => model.tooltip.value === key, () =>
+          statCard(card, STAT_PAIR_WIDTH, () => model.tooltip.value === key, () =>
             model.onShowTooltip(model.tooltip.value === key ? null : key),
           );
         }
@@ -207,22 +243,24 @@ export function buildCharacterPage(model: CharacterPageModel): void {
       () => {},
     );
 
+    // 说明窗顶部一条 2px 金线（和卡头下面那道同款），把浮层和底下的属性卡分开。
     Panel(
       {
         position: 'absolute',
         left: 0,
         right: 0,
         bottom: 0,
-        padding: 14,
+        padding: [0, 14, 14, 14],
         gap: 4,
         variant: 'surfaceAlt',
         visible: () => model.tooltip.value !== null,
       },
       () => {
+        Rect({ width: 'fill', height: CARD_TOKENS.ruleThickness, color: CARD_TOKENS.gold });
         Text(() => {
           const key = model.tooltip.value;
           return key ? cardsForSelected(run, model).find((card) => card.key === key)?.label ?? '属性说明' : '';
-        }, { size: 'md', tone: 'primary' });
+        }, { size: 'md', tone: 'primary', margin: { top: 8 } });
         Text(() => {
           const key = model.tooltip.value;
           return key ? cardsForSelected(run, model).find((card) => card.key === key)?.short ?? '' : '';
@@ -251,12 +289,13 @@ function itemRow(
     const current = getRun();
     return `${row.def.name}\n×${current ? itemCount(current, row.id) : 0}`;
   }, {
-    variant: () => (selected() ? 'primary' : 'secondary'),
+    // 列表坐在底衬上：未选中 = 透明底（只有 hover 底），选中 = 鎏金。
+    variant: () => (selected() ? 'primary' : 'ghost'),
     size: 'sm',
-    width: 210,
+    width: 'fill',
     height: 60,
     labelAlign: 'left',
-    padding: [4, 18, 4, 8],
+    padding: [4, 10, 4, 8],
     onClick: onPick,
   });
   // Button 的 icon 会按内容高度自动缩放；显式给一个 32×32 的 GameObject，
@@ -271,28 +310,30 @@ function itemRow(
 
 function itemDetail(id: ItemId, model: ItemPageModel): void {
   const def = ITEM_DEFS[id];
-  Column({ width: 'fill', height: 'fill', gap: 5, alignItems: 'stretch' }, () => {
-    Panel({ width: 140, height: 140, padding: 4, variant: 'surfaceAlt', alignSelf: 'center' }, () => {
-      Image({ texture: ITEM_ICON_KEYS[id], width: 'fill', height: 'fill', fit: 'contain' });
+  Column({ width: 'fill', height: 'fill', gap: 6, alignItems: 'stretch' }, () => {
+    // 图标底衬：居中一块 `surfaceAlt` 卡中卡（不用 alignSelf：grow 列里的 fill 基准会跑偏）。
+    Row({ width: 'fill', justifyContent: 'center' }, () => {
+      Panel({ width: 150, height: 150, padding: 6, variant: 'surfaceAlt', radius: 8 }, () => {
+        Image({ texture: ITEM_ICON_KEYS[id], width: 'fill', height: 'fill', fit: 'contain' });
+      });
     });
-    Row({ gap: 6, alignItems: 'center' }, () => {
+    Row({ width: 'fill', gap: 8, alignItems: 'center', justifyContent: 'center' }, () => {
       Text(def.name, { size: 'lg', maxLines: 1, ellipsis: true });
       Text(def.kind === 'story' ? '剧情' : '消耗', { size: 'xs', tone: 'primary' });
     });
     Text(() => {
       const current = model.run.value;
       return `${def.useLabel} · 持有 ×${current ? itemCount(current, id) : 0}`;
-    }, { size: 'xs', tone: 'muted' });
+    }, { size: 'xs', tone: 'muted', align: 'center' });
     Text(def.desc, { size: 'sm', tone: 'muted', maxLines: 3, width: 'fill' });
-    Divider({});
+    goldRule('fill');
     Text('介绍', { size: 'xs', tone: 'primary' });
     Text(def.lore, { size: 'sm', tone: 'muted', maxLines: 4, width: 'fill' });
     Spacer({ grow: 1 });
     Button(() => (id === 'phone' ? '查看' : def.useLabel), {
       variant: 'primary',
       size: 'md',
-      width: 220,
-      alignSelf: 'center',
+      width: 'fill',
       disabled: () => !itemUseState(model.run.value, id, model.allowItemUse).enabled,
       onClick: () => model.onUseItem(id),
     });
@@ -304,54 +345,81 @@ function itemDetail(id: ItemId, model: ItemPageModel): void {
   });
 }
 
+/**
+ * 物品页版式（设计 px）：菜单卡 660 宽、正文左右各 22 → 内容 616。
+ *
+ * 右列必须给**定宽**：布局引擎里 `grow` 列（自动宽）下面的 `width: 'fill'` 会回退到祖父的内容盒
+ * （实测详情里的居中元素整体右移、按钮压到卡片右沿），定宽就没有这个歧义。
+ */
+const ITEM_CONTENT_WIDTH = 616;
+const ITEM_LIST_WIDTH = 236;
+const ITEM_COLUMN_GAP = 12;
+const ITEM_RULE_WIDTH = 1;
+const ITEM_DETAIL_WIDTH =
+  ITEM_CONTENT_WIDTH - ITEM_LIST_WIDTH - ITEM_COLUMN_GAP * 2 - ITEM_RULE_WIDTH;
+
 export function buildItemPage(model: ItemPageModel): void {
-  Column({ width: 'fill', height: 650, gap: 6, alignItems: 'stretch' }, () => {
+  Column({ width: 'fill', height: 650, gap: 8, alignItems: 'stretch' }, () => {
     buildTabs('items', model.onGoTab);
-    Row({ width: 'fill', height: 575, gap: 0, alignItems: 'stretch' }, () => {
-      Column({ width: 218, height: 'fill', gap: 5 }, () => {
-        Row({ width: 'fill', gap: 4, alignItems: 'center' }, () => {
-          const filters: readonly [ItemFilter, string][] = [
-            ['all', '全部'],
-            ['story', '剧情'],
-            ['consumable', '消耗'],
-          ];
-          for (const [key, label] of filters) {
-            Button(label, {
-              variant: () => (model.filter.value === key ? 'primary' : 'secondary'),
-              size: 'sm',
-              width: 64,
-              onClick: () => model.onFilter(key),
-            });
-          }
-        });
-        const run = model.run.value;
-        if (!run) {
-          Text('没有物品数据。', { size: 'sm', tone: 'muted' });
-          return;
-        }
-        const buildList = (filter: ItemFilter): void => {
-          const rows = itemRows(run, filter);
-          if (rows.length === 0) {
-            Text('这个分类暂时没有物品。', { size: 'sm', tone: 'muted' });
+    Row({ width: 'fill', height: 575, gap: ITEM_COLUMN_GAP, alignItems: 'stretch' }, () => {
+      // 左：筛选 + 列表，坐在一块底衬上。
+      Panel(
+        {
+          width: ITEM_LIST_WIDTH,
+          height: 'fill',
+          padding: 8,
+          gap: 6,
+          variant: 'surfaceAlt',
+          radius: 8,
+          blockPointer: false,
+        },
+        () => {
+          Row({ width: 'fill', gap: 4, alignItems: 'center', justifyContent: 'center' }, () => {
+            const filters: readonly [ItemFilter, string][] = [
+              ['all', '全部'],
+              ['story', '剧情'],
+              ['consumable', '消耗'],
+            ];
+            for (const [key, label] of filters) {
+              Button(label, {
+                variant: () => (model.filter.value === key ? 'primary' : 'secondary'),
+                size: 'sm',
+                width: 64,
+                onClick: () => model.onFilter(key),
+              });
+            }
+          });
+          const run = model.run.value;
+          if (!run) {
+            Text('没有物品数据。', { size: 'sm', tone: 'muted' });
             return;
           }
-          for (const row of rows) {
-            itemRow(
-              row,
-              () => model.selectedItemId.value === row.id,
-              () => model.onSelectItem(row.id),
-              () => model.run.value,
-            );
-          }
-        };
-        Branch(() => model.filter.value, {
-          all: () => buildList('all'),
-          story: () => buildList('story'),
-          consumable: () => buildList('consumable'),
-        });
-      });
-      Panel({ width: 1, height: 'fill', padding: 0, variant: 'plain' });
-      Column({ grow: 1, height: 'fill', padding: 10, gap: 3 }, () => {
+          const buildList = (filter: ItemFilter): void => {
+            const rows = itemRows(run, filter);
+            if (rows.length === 0) {
+              Text('这个分类暂时没有物品。', { size: 'sm', tone: 'muted' });
+              return;
+            }
+            for (const row of rows) {
+              itemRow(
+                row,
+                () => model.selectedItemId.value === row.id,
+                () => model.onSelectItem(row.id),
+                () => model.run.value,
+              );
+            }
+          };
+          Branch(() => model.filter.value, {
+            all: () => buildList('all'),
+            story: () => buildList('story'),
+            consumable: () => buildList('consumable'),
+          });
+        },
+      );
+      // 中缝：一条竖向细金线（比卡头那道 2px 全宽金线轻一档）。
+      Rect({ width: ITEM_RULE_WIDTH, height: 'fill', color: CARD_TOKENS.gold, alpha: 0.35 });
+      // 右：详情。
+      Column({ width: ITEM_DETAIL_WIDTH, height: 'fill', gap: 3 }, () => {
         const run = model.run.value;
         if (!run) {
           Text('没有物品数据。', { size: 'sm', tone: 'muted' });

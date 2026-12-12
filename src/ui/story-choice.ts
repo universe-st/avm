@@ -1,6 +1,7 @@
 import type { ModalHandle, MVVMPlugin } from '@phaser-mvvm/phaser';
 import { Button, Column, Divider, Panel, Row, Text } from '@phaser-mvvm/widgets/compose';
 import { audioDirector } from '../audio/audio-director';
+import { MODAL_NO_AUTOFOCUS, modalTransition } from './modal-guard';
 
 /**
  * 剧情选项菜单（Compose 模态）。
@@ -61,6 +62,13 @@ export function openStoryChoice(mvvm: MVVMPlugin, options: StoryChoiceOptions): 
       });
     },
     {
+      // 2026-12-12（WP5）：选项层也套上「不自动聚焦」。
+      // 键盘仍然能选：弹窗里没有控件持有焦点时，方向键 / Enter 不会误选（玩家推进对话的那一下
+      // 不会被交给刚聚焦的按钮）；按 Tab 进入弹窗后，方向键换焦点、Enter / Space 选中照旧。
+      // 实机取证 `.evidence/beautify/wp5/keyboard.mjs`（A 刚开就按 ↓↓Enter 不选；B Tab→↓↓→Enter 选中）。
+      // 场景侧的「延后一拍」（御膳房应答 / 看飞机）不在这个文件里，一个字没动。
+      ...MODAL_NO_AUTOFOCUS,
+      transition: modalTransition(),
       dismissible: false,
       scrim: 0.22,
       name: 'story-choice',

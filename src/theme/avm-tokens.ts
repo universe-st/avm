@@ -45,7 +45,7 @@ export type DisplayFontSize = (typeof DISPLAY_FONT_SIZES)[number];
  * 字体子集换了、或新增了标题 / 标签文案之后都要重跑一次。
  */
 export const DISPLAY_FONT_MISSING =
-  '›ℏ∂∇∑−√∞∩∪∫≈≠≤≥⚠✦势即垫奖嵌廊徽恐惑执拖拳掰搬摇擎斜施旋既梁概毁滚热然瞬稽窗筑紧纵缘药警蹙陛隙雾餐骰️';
+  '›ℏ∂∇∑−√∞∩∪∫≈≠≤≥⚠✦势即坨垫奖嵌廊徽恐惑执拖拳掰搬摇擎斜施旋既梁概榄橄毁滚热然瞬稽窗筑紧纵缘药警蹙陛隙雾餐骰️';
 
 const DISPLAY_FONT_MISSING_SET: ReadonlySet<string> = new Set(Array.from(DISPLAY_FONT_MISSING));
 

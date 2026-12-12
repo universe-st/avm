@@ -3,14 +3,14 @@ import { ref } from '@phaser-mvvm/core';
 import { UIScene, type ModalHandle } from '@phaser-mvvm/phaser';
 import { enterModule } from '../app/director';
 import { SCENE_KEYS } from '../app/scene-keys';
-import { applyCamera } from '../app/viewport';
+import { applyCamera, getViewportPlan } from '../app/viewport';
 import { autoAdvanceDelay, resolveReducedMotion, settings } from '../app/settings';
 import { audioDirector } from '../audio/audio-director';
 import { bgmManager } from '../audio/bgm-manager';
 import { SceneLifecycle } from '../app/scene-lifecycle';
 import { PALACE_ASSET_KEYS } from '../assets/keys';
 import { isStageLaunchContext, stageParam } from '../dev/stage-types';
-import { LAYERS, characterDepth } from '../render/layers';
+import { LAYERS, SCREEN_LAYERS, characterDepth } from '../render/layers';
 import { buildPalaceHud } from '../ui/palace-hud';
 import { openCh01ExitConfirm } from '../ui/ch01-modals';
 import { openDialogueHistory } from '../ui/history-modal';
@@ -21,9 +21,12 @@ import { CinematicDirector } from '../ui/cinematic-director';
 import { EmotionBubble } from '../ui/emotion-bubble';
 import { PortraitLayer } from '../ui/portrait-layer';
 import {
+  addContactShadow,
   addDustMotes,
+  addEdgeLight,
   addEmbers,
   addLightShaft,
+  addSoftGlow,
   addVignette,
   impactRing,
   ledPulse,
@@ -32,6 +35,8 @@ import {
 } from '../ui/fx-kit';
 import { addStageFrame, type StageFrameHandle } from '../ui/stage-frame';
 import { isPointerOnUiControl } from '../ui/ui-pointer-guard';
+import { DANGER, GOLD, INK, PAPER } from '../ui/cinematic';
+import { displayFontStyle } from '../theme/avm-tokens';
 import {
   DIALOGUE_PAGE_CHARS,
   balanceDialogueLine,
@@ -70,7 +75,39 @@ const PALACE_ROOM = {
   size: [33, 54] as const,
   /** 设计像素/格：720 / 33。 */
   tileSize: 720 / 33,
-};
+} as const;
+
+/**
+ * 构图修正（2026-12-12「全面美化」WP3）：下半屏红毯空置。
+ *
+ * 房间比屏幕矮一截，旧版把房间**垂直居中**，于是殿上的人全挤在上半屏，下半屏是一大片没人走的红毯
+ * （对话面板一出现就更明显）。两件事一起改，**只动 `worldRoot`，不改 `cameras.main.zoom`**：
+ *
+ * - `shiftY`：整座殿往下挪这么多设计 px。角色站位（格 y≈30–33）落到屏幕中段，红毯被对话面板吃掉一截；
+ *   顶部露出的画框带变宽，正好给页眉让位。两种视口都验过（390×844 / 1200×648），不会把龙椅顶出屏幕。
+ * - `zoomBias`：时间线里的每个 `camera` 推拉再乘这个系数（1.14）。推得近一点，空地毯自然被裁掉。
+ *   系数只作用在场景这一层，`src/story/ch01-palace.ts` 里的镜头数值一个字没动。
+ */
+const PALACE_COMPOSITION = {
+  shiftY: 100,
+  zoomBias: 1.14,
+} as const;
+
+/**
+ * 字卡（`stamp`）的样式：墨底 + 鎏金/朱红细框 + 左侧菱形徽记 + 像素字。
+ *
+ * 旧版是「描边大字直接压在画面上」（`CinematicDirector.stamp`），「楚公公」三个字正好盖住龙椅。
+ * 现在是一张有名牌质感的小卡，落在**对话面板上方的红毯上**：不压龙椅、不压角色。
+ */
+const NAME_CARD = {
+  height: 68,
+  paddingX: 34,
+  emblem: 18,
+  /** 字卡中心离屏幕底边的距离：对话面板（300）+ 面板外边距（24）+ 一点呼吸。 */
+  liftFromBottom: 388,
+  /** 最靠下也只到屏幕 74% 处（短屏上不给页眉/菜单挤）。 */
+  maxScreenRatio: 0.74,
+} as const;
 
 /**
  * 角色帧是 200×420，脚底基准线在 400：
@@ -96,11 +133,39 @@ const FORM_TEXTURES: ReadonlySet<string> = new Set([
   PALACE_TEXTURES.miner,
 ]);
 
+/** 软边接触阴影相对硬边椭圆的放大倍数与浓度（硬边椭圆本身仍是 `palaceShadowFor` 那张表）。 */
+const CONTACT_SHADOW = { scaleX: 1.36, scaleY: 1.7, alpha: 0.34 } as const;
+
+/** 角色身后的边缘光（暖色柔光，垫在贴图下面）。 */
+const RIM_LIGHT = {
+  radius: 86,
+  stretchX: 0.92,
+  stretchY: 1.28,
+  color: 0xffd98a,
+  alpha: 0.2,
+  /** 往窗光一侧（屏幕左上）偏多少设计 px。 */
+  sideShift: 8,
+  /** 柔光中心落在「落点 → 头顶」的哪个比例上（0.55 ≈ 胸口）。 */
+  bodyRatio: 0.55,
+} as const;
+
 export class Ch01PalaceScene extends UIScene {
   private player!: PalacePlayer;
   private readonly actors = new Map<PalaceActorId, Phaser.GameObjects.Image>();
   /** 每个角色的脚底接触阴影，跟着走位一起移动。 */
   private readonly shadows = new Map<PalaceActorId, Phaser.GameObjects.Ellipse>();
+  /**
+   * 每个角色脚下的**软边接触阴影**（`fx-kit` 的 `addContactShadow`）：给硬边椭圆垫一层半影，
+   * 人是「踩」在地上的。宽度/位置跟着 `ch01-palace-shadow.ts` 那张 alpha 轮廓表走，表一个数没动。
+   */
+  private readonly contactShadows = new Map<PalaceActorId, Phaser.GameObjects.Image>();
+  /**
+   * 每个角色身后的**边缘光**（`addSoftGlow`，垫在贴图下面、偏窗光一侧）：
+   * 贴图是平光的，垫一团暖光后轮廓边会亮一圈，人从暗背景里「跳」出来。
+   */
+  private readonly rimLights = new Map<PalaceActorId, Phaser.GameObjects.Image>();
+  /** 边缘光相对角色落点的偏移（设计 px），走位时每帧只动位置。 */
+  private readonly rimOffsets = new Map<PalaceActorId, { x: number; y: number }>();
   /**
    * 阴影相对角色落点的偏移（设计 px）。跪姿比站姿高、侧身/翻面会左右偏，
    * 走位每帧只动位置，偏移量从这张小表里取，不重新算一遍像素轮廓。
@@ -194,6 +259,9 @@ export class Ch01PalaceScene extends UIScene {
     bgmManager.enterScene(this);
     this.actors.clear();
     this.shadows.clear();
+    this.contactShadows.clear();
+    this.rimLights.clear();
+    this.rimOffsets.clear();
     this.shadowOffsets.clear();
     this.transitioning = false;
     // 金殿也会被 `scene.restart()` / 重进复用同一个实例：先开一轮新运行。
@@ -265,6 +333,9 @@ export class Ch01PalaceScene extends UIScene {
     for (const fx of this.ambientFx) fx.destroy();
     this.ambientFx = [];
     this.shadows.clear();
+    this.contactShadows.clear();
+    this.rimLights.clear();
+    this.rimOffsets.clear();
     this.shadowOffsets.clear();
     this.worldRoot?.destroy(true);
     this.worldRoot = null;
@@ -286,7 +357,8 @@ export class Ch01PalaceScene extends UIScene {
     const roomHeight = rows * tile;
     const designH = this.scale.height / (this.cameras.main.zoom || 1);
     // 整座殿一屏看全：房间比屏幕高时向下取整对齐，避免上下留白不一致。
-    this.roomOriginY = Math.round(Math.max(0, (designH - roomHeight) / 2));
+    // 再整体下挪 `shiftY`：下半屏那块没人走的红毯交给对话面板，殿上的人回到屏幕中段（见 PALACE_COMPOSITION）。
+    this.roomOriginY = Math.round(Math.max(0, (designH - roomHeight) / 2) + PALACE_COMPOSITION.shiftY);
 
     // 舞台框：把上下留白做成墨色底板 + 鎏金界框，而不是两条纯黑。
     this.stageFrame = addStageFrame(this, {
@@ -368,7 +440,30 @@ export class Ch01PalaceScene extends UIScene {
     });
     // 光柱/浮尘/余烬是「世界里的东西」，跟着镜头推拉一起缩放；暗角留在屏幕上。
     this.worldRoot?.add([shaftA, shaftB, dust, embers]);
-    this.ambientFx.push(shaftA, shaftB, dust, embers, addVignette(this, { alpha: 0.38 }));
+    // 边缘光（屏幕层，不随镜头推拉）：窗棂的暖光从左侧与上方斜进来，把画面「夹」在光里。
+    // 压在立绘 / 遮幅 / 字卡之下（`SCREEN_LAYERS.questArrow`），更不会盖到 Compose 的页眉与对话框。
+    const edgeLeft = addEdgeLight(this, {
+      edge: 'left',
+      color: 0xffd98a,
+      alpha: 0.24,
+      size: 170,
+      reduced: this.reduced,
+    });
+    const edgeRight = addEdgeLight(this, {
+      edge: 'right',
+      color: 0xffb37a,
+      alpha: 0.12,
+      size: 130,
+      reduced: this.reduced,
+    });
+    const edgeTop = addEdgeLight(this, {
+      edge: 'top',
+      color: 0xffd98a,
+      alpha: 0.2,
+      size: 280,
+      reduced: this.reduced,
+    });
+    this.ambientFx.push(shaftA, shaftB, dust, embers, edgeLeft, edgeRight, edgeTop, addVignette(this, { alpha: 0.38 }));
   }
 
   private createActors(): void {
@@ -380,26 +475,79 @@ export class Ch01PalaceScene extends UIScene {
       ['zhou', PALACE_START.zhou, PALACE_TEXTURES.zhouKneelUp],
     ];
 
+    const contacts: Phaser.GameObjects.Image[] = [];
+    const rims: Phaser.GameObjects.Image[] = [];
+    const ellipses: Phaser.GameObjects.Ellipse[] = [];
+    const images: Phaser.GameObjects.Image[] = [];
+
     for (const [id, at, texture] of spawns) {
       const { x, y } = this.toPixel(at);
       // 脚底接触阴影：尺寸/位置按这张贴图自己的 alpha 轮廓算（跪姿和站姿不是一套参数），
       // 参数表在 `ch01-palace-shadow.ts`，像素数字由 `tools/measure-actor-footprint.py` 量出来。
       const params = palaceShadowFor(texture, { scale: ACTOR_SCALE });
+      // 软边半影：比硬边椭圆大一圈、淡一档，垫在它下面 —— 人是「踩」在地上的，不是浮在一块圆片上。
+      const contact = addContactShadow(this, {
+        x: x + params.offsetX,
+        y: y + params.offsetY,
+        width: params.width * CONTACT_SHADOW.scaleX,
+        height: params.height * CONTACT_SHADOW.scaleY,
+        alpha: CONTACT_SHADOW.alpha,
+        core: 0.2,
+        falloff: 1.5,
+        reduced: this.reduced,
+        depth: LAYERS.props - 2,
+      });
+      // 边缘光：垫在贴图下面的一团暖光（偏窗光一侧），轮廓边亮一圈。
+      const rim = addSoftGlow(this, {
+        x,
+        y,
+        radius: RIM_LIGHT.radius,
+        stretchX: RIM_LIGHT.stretchX,
+        stretchY: RIM_LIGHT.stretchY,
+        color: RIM_LIGHT.color,
+        alpha: RIM_LIGHT.alpha,
+        falloff: 1.9,
+        reduced: this.reduced,
+        depth: LAYERS.props - 1,
+      });
       const shadow = this.add
         .ellipse(x + params.offsetX, y + params.offsetY, params.width, params.height, 0x000000, params.alpha)
         .setDepth(LAYERS.props - 1);
-      this.worldRoot?.add(shadow);
-      this.shadows.set(id, shadow);
-      this.shadowOffsets.set(id, { x: params.offsetX, y: params.offsetY });
-
       const image = this.add
         .image(x, y, texture)
         .setOrigin(0.5, ACTOR_FOOT_RATIO)
         .setScale(ACTOR_SCALE)
         .setDepth(characterDepth(y));
-      this.worldRoot?.add(image);
+
+      this.contactShadows.set(id, contact);
+      this.rimLights.set(id, rim);
+      this.shadows.set(id, shadow);
+      this.shadowOffsets.set(id, { x: params.offsetX, y: params.offsetY });
       this.actors.set(id, image);
+      this.syncRim(id);
+      contacts.push(contact);
+      rims.push(rim);
+      ellipses.push(shadow);
+      images.push(image);
     }
+
+    // 容器里的子节点按**加入顺序**渲染（Phaser 4 的 Container 不按 depth 排序），
+    // 所以光影三件套统一垫在所有角色贴图之下：别人的影子 / 边缘光不会盖到前一个人的身上。
+    this.worldRoot?.add([...contacts, ...rims, ...ellipses, ...images]);
+  }
+
+  /** 边缘光相对角色落点的偏移：跟着这张贴图的头顶位置走（跪姿比站姿矮一截）。 */
+  private syncRim(id: PalaceActorId): void {
+    const actor = this.actors.get(id);
+    const rim = this.rimLights.get(id);
+    if (!actor || !rim) return;
+    const head = palaceHeadPointFor(actor.texture.key, { scale: ACTOR_SCALE, flipX: actor.flipX });
+    const offset = {
+      x: Math.round(head.offsetX - RIM_LIGHT.sideShift),
+      y: Math.round(head.offsetY * RIM_LIGHT.bodyRatio),
+    };
+    rim.setPosition(actor.x + offset.x, actor.y + offset.y);
+    this.rimOffsets.set(id, offset);
   }
 
   /**
@@ -417,6 +565,14 @@ export class Ch01PalaceScene extends UIScene {
     shadow.setFillStyle(0x000000, params.alpha);
     shadow.setPosition(actor.x + params.offsetX, actor.y + params.offsetY);
     this.shadowOffsets.set(id, { x: params.offsetX, y: params.offsetY });
+    // 软边半影跟着同一张表走（放大倍数固定），不另算一套轮廓。
+    const contact = this.contactShadows.get(id);
+    if (contact) {
+      contact
+        .setDisplaySize(params.width * CONTACT_SHADOW.scaleX, params.height * CONTACT_SHADOW.scaleY)
+        .setPosition(actor.x + params.offsetX, actor.y + params.offsetY);
+    }
+    this.syncRim(id);
   }
 
   /** 走位时阴影跟着落点走（偏移量来自接触面表：跪姿的阴影比站姿高 7.5 设计 px）。 */
@@ -426,6 +582,9 @@ export class Ch01PalaceScene extends UIScene {
     const offset = this.shadowOffsets.get(id);
     if (!actor || !shadow || !offset) return;
     shadow.setPosition(actor.x + offset.x, actor.y + offset.y);
+    this.contactShadows.get(id)?.setPosition(actor.x + offset.x, actor.y + offset.y);
+    const rim = this.rimOffsets.get(id);
+    if (rim) this.rimLights.get(id)?.setPosition(actor.x + rim.x, actor.y + rim.y);
   }
 
   private toPixel(at: { x: number; y: number }): { x: number; y: number } {
@@ -711,7 +870,9 @@ export class Ch01PalaceScene extends UIScene {
   private runAction(action: PalaceAction): void {
     switch (action.kind) {
       case 'camera':
-        this.director?.zoomTo(action.zoom, action.ms);
+        // 推拉只缩放 `worldRoot`（`CinematicDirector.zoomWorld`），相机 zoom 一个像素都不动；
+        // 系数见 `PALACE_COMPOSITION.zoomBias`（把下半屏的空红毯裁掉）。
+        this.director?.zoomTo(action.zoom * PALACE_COMPOSITION.zoomBias, action.ms);
         return;
       case 'pan':
         this.director?.panBy(action.dx, action.dy, action.ms);
@@ -723,7 +884,7 @@ export class Ch01PalaceScene extends UIScene {
         this.director?.speedLines(action.color, action.ms ?? 420);
         return;
       case 'stamp':
-        this.director?.stamp(action.text, action.tone ?? 'gold', action.ms ?? 900);
+        this.showNameCard(action.text, action.tone ?? 'gold', action.ms ?? 900);
         return;
       case 'cut':
         this.director?.cut(action.color ?? 'black', action.ms ?? 320);
@@ -858,6 +1019,8 @@ export class Ch01PalaceScene extends UIScene {
           actor.setPosition(to.x, to.y).setVisible(true);
           this.syncShadow(action.actor);
           this.shadows.get(action.actor)?.setVisible(true);
+          this.contactShadows.get(action.actor)?.setVisible(true);
+          this.rimLights.get(action.actor)?.setVisible(true);
           return;
         }
         return;
@@ -865,10 +1028,108 @@ export class Ch01PalaceScene extends UIScene {
       case 'hide':
         this.actors.get(action.actor)?.setVisible(false);
         this.shadows.get(action.actor)?.setVisible(false);
+        this.contactShadows.get(action.actor)?.setVisible(false);
+        this.rimLights.get(action.actor)?.setVisible(false);
         return;
       default:
         return;
     }
+  }
+
+  /**
+   * 定格字卡：一张有名牌质感的小卡（墨底 + 强调色细框 + 左侧菱形徽记 + 像素字）。
+   *
+   * 旧版走 `CinematicDirector.stamp`：「描边大字直接压在画面上」，「楚公公」正好盖住龙椅。
+   * 现在落在**对话面板上方的红毯上**（屏幕层 `SCREEN_LAYERS.stamp`，不随镜头推拉），
+   * 不压龙椅、不压角色，字也换成展示字体（`displayFontStyle`，缺字整串回落系统黑体）。
+   *
+   * `reduced`：只做淡入淡出（不位移）。字宽按「字数 × 字号」算——汉字是全角，
+   * 像素字体加载完没加载完都一样宽，卡片不会因为字体晚到而抖动。
+   */
+  private showNameCard(text: string, tone: 'gold' | 'danger', ms: number): void {
+    const plan = getViewportPlan();
+    const color = tone === 'danger' ? DANGER : GOLD;
+    const fontSize = 36;
+    const textWidth = Array.from(text).length * fontSize;
+    const width = Math.round(textWidth + NAME_CARD.paddingX * 2 + NAME_CARD.emblem);
+    const height = NAME_CARD.height;
+    const halfW = width / 2;
+    const halfH = height / 2;
+
+    const plate = this.add.graphics();
+    plate.fillStyle(INK, 0.9);
+    plate.fillRoundedRect(-halfW, -halfH, width, height, 6);
+    plate.lineStyle(1.5, color, 0.9);
+    plate.strokeRoundedRect(-halfW, -halfH, width, height, 6);
+    // 内侧一道更淡的线：两层线之间留 4px，像压出来的印边。
+    plate.lineStyle(1, color, 0.32);
+    plate.strokeRoundedRect(-halfW + 4, -halfH + 4, width - 8, height - 8, 4);
+    // 左侧菱形徽记 + 右侧小圆点：一头一尾把字夹住。
+    const emblemX = -halfW + NAME_CARD.paddingX - 4;
+    plate.fillStyle(color, 0.95);
+    plate.beginPath();
+    plate.moveTo(emblemX, -9);
+    plate.lineTo(emblemX + 7, 0);
+    plate.lineTo(emblemX, 9);
+    plate.lineTo(emblemX - 7, 0);
+    plate.closePath();
+    plate.fillPath();
+    plate.fillCircle(halfW - NAME_CARD.paddingX + 4, 0, 3);
+
+    // 字用主题正文色（`PAPER`）：鎏金 / 朱红只给边框与徽记——深色字压在墨底上读不清。
+    const label = this.add
+      .text(NAME_CARD.emblem / 2, 0, text, {
+        ...displayFontStyle(fontSize, text),
+        color: `#${PAPER.toString(16).padStart(6, '0')}`,
+        align: 'center',
+      })
+      .setOrigin(0.5, 0.5)
+      .setResolution(plan.scale);
+
+    // 默认落在对话面板上方；镜头推近时角色会往下走，字卡再让到最低的那双脚下面（不盖人）。
+    const baseY = Math.min(
+      plan.designHeight * NAME_CARD.maxScreenRatio,
+      plan.designHeight - NAME_CARD.liftFromBottom,
+    );
+    const root = this.worldRoot;
+    let lowestFeet = 0;
+    for (const actor of this.actors.values()) {
+      if (!actor.visible) continue;
+      lowestFeet = Math.max(lowestFeet, (root?.y ?? 0) + actor.y * (root?.scaleY ?? 1));
+    }
+    const y = Math.round(
+      Math.min(
+        Math.max(baseY, lowestFeet + NAME_CARD.height / 2 + 10),
+        plan.designHeight - NAME_CARD.liftFromBottom + 24,
+      ),
+    );
+    const card = this.add
+      .container(plan.designWidth / 2, y, [plate, label])
+      .setDepth(SCREEN_LAYERS.stamp)
+      .setScrollFactor(0);
+
+    const fadeIn = this.reduced ? 160 : 180;
+    const fadeOut = this.reduced ? 200 : 260;
+    const hold = Math.max(120, ms - fadeIn - fadeOut);
+    card.setAlpha(0);
+    if (!this.reduced) card.setY(y + 14);
+    this.tweens.add({
+      targets: card,
+      alpha: 1,
+      y,
+      duration: fadeIn,
+      ease: 'Cubic.easeOut',
+      onComplete: () => {
+        this.tweens.add({
+          targets: card,
+          alpha: 0,
+          y: this.reduced ? y : y - 8,
+          delay: hold,
+          duration: fadeOut,
+          onComplete: () => card.destroy(true),
+        });
+      },
+    });
   }
 
   /**

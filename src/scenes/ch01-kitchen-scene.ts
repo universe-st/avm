@@ -30,6 +30,8 @@ import {
   openKitchenFailCard,
 } from '../ui/kitchen-modals';
 import { LAYERS, SCREEN_LAYERS } from '../render/layers';
+import { AVM_THEME } from '../theme/theme';
+import { rgbaColor } from '../theme/avm-tokens';
 import { SCENE_KEYS } from '../app/scene-keys';
 import { applyCamera, getViewportPlan } from '../app/viewport';
 import { enterModule } from '../app/director';
@@ -288,6 +290,58 @@ const PAIR_OVERTAKE_GRACE_MS = 800;
  */
 const HAYSTACK_HIDE_FALLBACK_MS = 16_000;
 
+/**
+ * 警觉条胶囊底衬的几何（设计 px，屏幕层）。
+ *
+ * `ALERT_PLATE_TOP` 压在页眉与「有动静 / 被看到了！」那行字之下：`hud-kit` 的
+ * `buildStageHeader` 实测高 149，HUD 那行状态字占 149–177（实测），再留 7px 呼吸。
+ * 旧值 y=116 落在页眉第三行（「任务 ›」标签）那一带，三行字和一根细条挤在一起。
+ */
+const ALERT_PLATE_TOP = 184;
+const ALERT_PLATE_HEIGHT = 40;
+const ALERT_PLATE_PAD_LEFT = 14;
+const ALERT_PLATE_PAD_RIGHT = 16;
+const ALERT_EYE_SIZE = 26;
+const ALERT_EYE_GAP = 10;
+const ALERT_BAR_WIDTH = 232;
+const ALERT_BAR_HEIGHT = 10;
+
+/**
+ * 暗幕扇形直边的羽化带宽（设计 px）。2026-12-12 美化 WP4：暗幕 1/8 分辨率下直边是 8px 一级的
+ * 台阶，4 倍分辨率实测超预算（见 `FOG_RT_SCALE`），所以改用这条 30px（≈3.75 个暗幕像素）的渐隐带。
+ */
+const FOG_EDGE_FEATHER_PX = 30;
+/**
+ * 门光（2026-12-12 美化 WP4）：一束从门缝漏进走廊的暖光。
+ *
+ * 颜色沿用原来的暖白；几何沿用原来的梯形（门口半宽 1.15 格、走廊里散到 2.1 格、长 2.5 格），
+ * 只是把「整块平涂」换成纵向渐变 + 两侧羽化。`stops` 是纵向 alpha，`sideStops` 是两侧羽化。
+ */
+const DOOR_LIGHT_COLOR = 0xffe0a8;
+const DOOR_LIGHT_HALF_TOP_TILES = 1.15;
+const DOOR_LIGHT_HALF_BOTTOM_TILES = 2.1;
+const DOOR_LIGHT_LENGTH_TILES = 2.5;
+const DOOR_LIGHT_STOPS: readonly (readonly [number, number])[] = [
+  [0, 0.5],
+  [0.3, 0.3],
+  [0.65, 0.12],
+  [1, 0],
+];
+const DOOR_LIGHT_SIDE_STOPS: readonly (readonly [number, number])[] = [
+  [0, 0],
+  [0.24, 1],
+  [0.76, 1],
+  [1, 0],
+];
+/** 羽化带的 alpha 曲线（1 − smoothstep）：贴着直边最实，往扇形里平滑收到 0。 */
+const FOG_EDGE_FEATHER_STOPS: readonly (readonly [number, number])[] = [
+  [0, 1],
+  [0.25, 0.84],
+  [0.5, 0.5],
+  [0.75, 0.16],
+  [1, 0],
+];
+
 interface MovementKeys {
   readonly W: Phaser.Input.Keyboard.Key;
   readonly A: Phaser.Input.Keyboard.Key;
@@ -512,7 +566,9 @@ export class Ch01KitchenScene extends UIScene {
   /** 这一刻能不能开任务面板（HUD 用它决定左上角目标区是卡片还是普通文字）。 */
   private readonly questsAvailable = ref(false);
   /** 门被拉开时漏进走廊的那束暖光（表现型，一次性；见 `showDoorLight()`）。 */
-  private doorLight: Phaser.GameObjects.Graphics | null = null;
+  private doorLight: Phaser.GameObjects.Image | null = null;
+  /** 门光贴图的 key（场景内生成的 canvas 渐变，不进 bundle；用完即删）。 */
+  private static readonly DOOR_LIGHT_KEY = 'kitchen-door-light';
   private card: TitleCard | null = null;
   private cardTimer: Phaser.Time.TimerEvent | null = null;
   private cardDone = false;
@@ -984,6 +1040,9 @@ export class Ch01KitchenScene extends UIScene {
         audioDirector.playClick();
         this.openMenu();
       },
+      // 底部三键的图标：纯白烘焙的基座图标在这里按设计 px 定尺寸并染色（见 `ch01-kitchen-hud.ts`）。
+      makeIcon: (key, size, tint) =>
+        this.add.image(0, 0, key).setOrigin(0, 0).setDisplaySize(size, size).setTint(tint),
       onQuests: () => {
         audioDirector.playClick();
         this.openQuests();
@@ -1332,7 +1391,7 @@ export class Ch01KitchenScene extends UIScene {
     this.enemies = this.room.patrols
       ? this.room.patrols
           .filter((def) => !this.clearedEnemies.has(def.id))
-          .map((def) => new KitchenEnemy(this, this.room, def))
+          .map((def) => new KitchenEnemy(this, this.room, def, this.reduced))
       : [];
 
     this.pairMai = new PairActor(
@@ -1881,38 +1940,84 @@ export class Ch01KitchenScene extends UIScene {
    * 第一句旁白本来就写着「一线光扫过走廊」，这里把那一线光画出来。只有光、没有人形，
    * 守卫仍然只以「门外的声音 + 门底缝的红光 + 这束光」存在。
    *
+   * 2026-12-12 美化（WP4）：原来是一块**平涂**的梯形（整块 alpha 0.2，像一张半透明贴纸）。
+   * 现在是一张场景内生成的 canvas 渐变（`DOOR_LIGHT_KEY`，不进 bundle）：
+   * 门口最亮、往走廊里收到 0，两侧再羽化——才像「光」而不是「色块」。ADD 混合，不遮地面纹理。
+   *
    * `prefers-reduced-motion`：不做淡出，亮 320ms 直接撤（不推拉、不呼吸）。
    */
   private showDoorLight(): void {
     this.doorLight?.destroy();
     const mouth = tileCenter(this.room, 15, 4);
-    const halfTop = this.room.tileSize * 1.15;
-    const halfBottom = this.room.tileSize * 2.1;
-    const g = this.add.graphics().setDepth(LAYERS.props + 6);
-    g.fillStyle(0xffe0a8, 0.2);
-    g.beginPath();
-    g.moveTo(mouth.x - halfTop, mouth.y - this.room.tileSize);
-    g.lineTo(mouth.x + halfTop, mouth.y - this.room.tileSize);
-    g.lineTo(mouth.x + halfBottom, mouth.y + this.room.tileSize * 1.5);
-    g.lineTo(mouth.x - halfBottom, mouth.y + this.room.tileSize * 1.5);
-    g.closePath();
-    g.fillPath();
-    this.doorLight = g;
+    const halfBottom = this.room.tileSize * DOOR_LIGHT_HALF_BOTTOM_TILES;
+    const top = mouth.y - this.room.tileSize;
+    const key = this.ensureDoorLightTexture();
+    const light = this.add
+      .image(mouth.x - halfBottom, top, key)
+      .setOrigin(0, 0)
+      .setDepth(LAYERS.props + 6)
+      .setBlendMode(Phaser.BlendModes.ADD);
+    this.doorLight = light;
     const clear = (): void => {
-      if (this.doorLight === g) this.doorLight = null;
-      g.destroy();
+      if (this.doorLight === light) this.doorLight = null;
+      light.destroy();
+      if (this.textures.exists(Ch01KitchenScene.DOOR_LIGHT_KEY)) {
+        this.textures.remove(Ch01KitchenScene.DOOR_LIGHT_KEY);
+      }
     };
     if (this.reduced) {
       this.time.delayedCall(320, clear);
       return;
     }
     this.tweens.add({
-      targets: g,
+      targets: light,
       alpha: 0,
       duration: 900,
       ease: 'Sine.easeOut',
       onComplete: clear,
     });
+  }
+
+  /**
+   * 门光贴图：按当前房间尺寸画一张梯形光束（纵向由亮到暗 + 两侧羽化）。
+   *
+   * 只在 `showDoorLight()` 那一拍存在，用完即删（见 `clear()`）；SHUTDOWN 还有一道兜底。
+   */
+  private ensureDoorLightTexture(): string {
+    const key = Ch01KitchenScene.DOOR_LIGHT_KEY;
+    if (this.textures.exists(key)) return key;
+    const tile = this.room.tileSize;
+    const halfTop = tile * DOOR_LIGHT_HALF_TOP_TILES;
+    const halfBottom = tile * DOOR_LIGHT_HALF_BOTTOM_TILES;
+    const width = Math.ceil(halfBottom * 2);
+    const height = Math.ceil(tile * DOOR_LIGHT_LENGTH_TILES);
+    const canvas = this.textures.createCanvas(key, width, height);
+    if (!canvas) return key;
+    const ctx = canvas.getContext();
+    ctx.clearRect(0, 0, width, height);
+    const beam = ctx.createLinearGradient(0, 0, 0, height);
+    for (const [stop, alpha] of DOOR_LIGHT_STOPS) {
+      beam.addColorStop(stop, rgbaColor(DOOR_LIGHT_COLOR, alpha));
+    }
+    ctx.fillStyle = beam;
+    ctx.beginPath();
+    ctx.moveTo(width / 2 - halfTop, 0);
+    ctx.lineTo(width / 2 + halfTop, 0);
+    ctx.lineTo(width, height);
+    ctx.lineTo(0, height);
+    ctx.closePath();
+    ctx.fill();
+    // 两侧羽化：只留中间一段不透明，左右边缘收到 0（destination-in 只看 alpha）。
+    ctx.globalCompositeOperation = 'destination-in';
+    const side = ctx.createLinearGradient(0, 0, width, 0);
+    for (const [stop, alpha] of DOOR_LIGHT_SIDE_STOPS) {
+      side.addColorStop(stop, `rgba(0,0,0,${alpha})`);
+    }
+    ctx.fillStyle = side;
+    ctx.fillRect(0, 0, width, height);
+    ctx.globalCompositeOperation = 'source-over';
+    canvas.refresh();
+    return key;
   }
 
   /**
@@ -2009,6 +2114,8 @@ export class Ch01KitchenScene extends UIScene {
     this.backstabText?.setVisible(false);
     this.syncHideMarker();
     this.highlightRing?.setVisible(false);
+    // 摇杆也是原生屏幕层（`setScrollFactor(0)`，相机一拧照样跟着歪），转场里整只藏掉。
+    this.setJoystickVisible(false);
     this.warp = playDreamWarp(this, {
       reduced: this.reduced,
       onComplete: () => {
@@ -2017,10 +2124,27 @@ export class Ch01KitchenScene extends UIScene {
           this.warping = false;
           this.encountering = false;
           this.page?.setVisible(true);
+          this.setJoystickVisible(true);
           this.restoreControl();
         });
       },
     });
+  }
+
+  /**
+   * 显隐摇杆（只在扭曲转场里用）。
+   *
+   * `VirtualJoystick` 的公开接口只有「禁用 = 变暗、不消失」（`setEnabled`），没有显隐；
+   * 转场要求「隐藏原生屏幕层」，所以这里直接动它的两块 Graphics。
+   * `restoreControl()` 走的是 `syncEnabled()`（状态没变就不重画），不会在转场里把它又亮回来。
+   */
+  private setJoystickVisible(visible: boolean): void {
+    const joystick = this.joystick as unknown as {
+      base?: Phaser.GameObjects.Graphics;
+      knob?: Phaser.GameObjects.Graphics;
+    } | null;
+    joystick?.base?.setVisible(visible);
+    joystick?.knob?.setVisible(visible);
   }
 
   /**
@@ -2518,7 +2642,14 @@ export class Ch01KitchenScene extends UIScene {
     this.carveVision(polygon);
   }
 
-  /** 暗幕像素 = 多少设计像素。8 = 8 倍放大，边界自带柔和过渡。 */
+  /**
+   * 暗幕像素 = 多少设计像素。8 = 8 倍放大，边界自带柔和过渡。
+   *
+   * 2026-12-12 美化（WP4）量过 4 倍：扇形直边的台阶会从 8px 缩到 4px，但两次纹理上传
+   * （探索遮罩 + 暗幕，768×1536）把 `carveVision()` 从 2.5ms 抬到 10.5ms（p95 20ms），
+   * 每 100ms 掉一帧 —— 超预算，所以保持 8，台阶改用**直边羽化**解决（见 `paintVision()`）。
+   * 实测：`.evidence/beautify/wp4/fog-measure-scale8.json` / `fog-measure-scale4.json`。
+   */
   private static readonly FOG_RT_SCALE = 8;
 
   private createFogLayer(): void {
@@ -2616,14 +2747,23 @@ export class Ch01KitchenScene extends UIScene {
     // 遮罩记的是「看见过多少」：白色累积，0=没去过、1=去过。
     // （反过来记"剩余黑暗"会让渲染时的 destination-out 越探索越黑。）
     mctx.globalCompositeOperation = 'source-over';
-    this.paintVision(mctx, polygon, '255,255,255');
+    this.paintVision(mctx, polygon, '255,255,255', 'mask');
     mctx.restore();
     mask.refresh();
     this.renderFog(polygon);
   }
 
-  /** 把扇形（含脚下柔光 + 命中的整格墙）画到某个 2D 上下文里；擦除和重绘共用同一套几何。 */
-  private paintVision(ctx: CanvasRenderingContext2D, polygon: VisionPolygon, tint = '0,0,0'): void {
+  /**
+   * 把扇形（含脚下柔光 + 命中的整格墙）画到某个 2D 上下文里；擦除和重绘共用同一套几何。
+   *
+   * `surface` 只影响直边羽化那一笔往哪边叠：暗幕上补墨色、探索遮罩上擦白（见 `featherVisionEdges`）。
+   */
+  private paintVision(
+    ctx: CanvasRenderingContext2D,
+    polygon: VisionPolygon,
+    tint = '0,0,0',
+    surface: 'fog' | 'mask' = 'fog',
+  ): void {
     const player = this.player;
     if (!player) return;
     const origin = this.toFogSpace(player.position);
@@ -2682,6 +2822,9 @@ export class Ch01KitchenScene extends UIScene {
         ctx.fillRect(wall.col * size, wall.row * size, size, size);
       }
     }
+    // 两条直边羽化（2026-12-12 美化 WP4）：暗幕 1/8 分辨率下，直边被放大后是 8px 一级的台阶；
+    // 这里沿直边往里铺一条 30px 的渐隐带，把台阶糊成一条软边。几何一个字没动（见 `featherVisionEdges`）。
+    this.featherVisionEdges(ctx, polygon, origin, surface);
     // 脚下环境光：径向渐变，边缘是渐隐的，不会转身时脚下忽明忽暗。
     if (polygon.ambient) {
       const r = polygon.ambient.radius / Ch01KitchenScene.FOG_RT_SCALE;
@@ -2693,6 +2836,91 @@ export class Ch01KitchenScene extends UIScene {
       ctx.arc(origin.x, origin.y, r, 0, Math.PI * 2);
       ctx.fill();
     }
+  }
+
+  /**
+   * 扇形两条直边的羽化带（2026-12-12 美化 WP4）。
+   *
+   * 为什么要它：暗幕是 1/8 分辨率（`FOG_RT_SCALE = 8`，4 倍实测超预算，见该常量注释），
+   * 扇形的两条**直边**（从脚下射出的首/末两条射线）是任意角度的斜线，放大 8 倍后是
+   * 8px 一级的台阶；墙边与射程弧不受影响（墙边贴着格线、弧是径向渐变）。
+   *
+   * 做法：沿每条直边往扇形**内部**铺一条 `FOG_EDGE_FEATHER_PX` 宽的线性渐变——
+   * 暗幕上把墨色「补回」这条带（直边上全黑、往里收到 0），探索遮罩上把白「擦掉」一点。
+   * 结果是直边变成一条软边，台阶被糊掉。
+   *
+   * 三条口径：
+   * - **几何不动**：`points` / `floorPoints` / `wallTiles` 一个字没改，判定与填色仍同源；
+   *   羽化带**只往扇形里收**（直边外侧恒为全黑），所以渲染只会比判定「少亮一点」，不会多亮。
+   * - **不调亮暗幕**：只往暗幕上加墨色，底色与 `EXPLORED_DIM` 都没动，墙也没有自发光。
+   * - 裁剪在「扇形 ∪ 命中的墙格」里，墙后的像素永远碰不到。
+   */
+  private featherVisionEdges(
+    ctx: CanvasRenderingContext2D,
+    polygon: VisionPolygon,
+    origin: MapPoint,
+    surface: 'fog' | 'mask',
+  ): void {
+    const points = polygon.floorPoints;
+    const first = points[0];
+    const last = points[points.length - 1];
+    const player = this.player;
+    if (!player || !first || !last || points.length < 3) return;
+
+    // 首/末射线落点 → 直边方向；法线取指向扇形内部的那一侧（首边角度递增、末边角度递减）。
+    const normals: MapPoint[] = [];
+    for (const [end, sign] of [
+      [first, 1],
+      [last, -1],
+    ] as const) {
+      const ex = end.x - player.position.x;
+      const ey = end.y - player.position.y;
+      const length = Math.hypot(ex, ey);
+      // 落点贴着脚下（< 1 设计 px）时方向不可靠，这条边不羽化。
+      if (length < 1) continue;
+      normals.push({ x: (sign * -ey) / length, y: (sign * ex) / length });
+    }
+    if (normals.length === 0) return;
+
+    const band = FOG_EDGE_FEATHER_PX / Ch01KitchenScene.FOG_RT_SCALE;
+    const size = this.room.tileSize / Ch01KitchenScene.FOG_RT_SCALE;
+    let minX = origin.x;
+    let minY = origin.y;
+    let maxX = origin.x;
+    let maxY = origin.y;
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(origin.x, origin.y);
+    for (const point of points) {
+      const p = this.toFogSpace(point);
+      ctx.lineTo(p.x, p.y);
+      minX = Math.min(minX, p.x);
+      minY = Math.min(minY, p.y);
+      maxX = Math.max(maxX, p.x);
+      maxY = Math.max(maxY, p.y);
+    }
+    ctx.closePath();
+    for (const wall of polygon.wallTiles) {
+      ctx.rect(wall.col * size, wall.row * size, size, size);
+    }
+    ctx.clip();
+    // 暗幕：墨色补回（source-over）；探索遮罩：擦掉一点白（destination-out，只看 alpha）。
+    ctx.globalCompositeOperation = surface === 'fog' ? 'source-over' : 'destination-out';
+    const color = surface === 'fog' ? '5,6,10' : '0,0,0';
+    for (const normal of normals) {
+      const gradient = ctx.createLinearGradient(
+        origin.x,
+        origin.y,
+        origin.x + normal.x * band,
+        origin.y + normal.y * band,
+      );
+      for (const [stop, alpha] of FOG_EDGE_FEATHER_STOPS) {
+        gradient.addColorStop(stop, `rgba(${color},${alpha})`);
+      }
+      ctx.fillStyle = gradient;
+      ctx.fillRect(minX - 1, minY - 1, maxX - minX + 2, maxY - minY + 2);
+    }
+    ctx.restore();
   }
 
   /** 用「已探索遮罩 + 当前视野」重画整张暗幕。 */
@@ -3026,7 +3254,8 @@ export class Ch01KitchenScene extends UIScene {
     const graphics = this.chaseHints;
     if (!graphics) return;
     graphics.clear();
-    if (this.cardVisible || this.dialogue || this.ended) return;
+    // 转场期间同样要收（屏幕层；与警觉条同一个坑，见 `drawAlertMeter`）。
+    if (this.cardVisible || this.dialogue || this.ended || this.warping) return;
     const player = this.player;
     if (!player) return;
     const cam = this.cameras.main;
@@ -3065,26 +3294,36 @@ export class Ch01KitchenScene extends UIScene {
    *
    * 分档变色：<25 青、<55 黄、<80 橙、≥80 红并呼吸；`reduced` 不做呼吸。
    * 对话/章节卡/结束态自动隐藏（HUD 的底部条也是同一套判定）。
+   *
+   * 2026-12-12 美化（WP4）：原来 y=116 正好落在页眉第三行（「任务 ›」标签）那一带，
+   * 三行页眉 + 一根细条挤在一起。现在整块下移到页眉之下（`ALERT_PLATE_TOP`），
+   * 并垫一块胶囊底衬（主题 `surface` + `border`，和「任务 ›」标签同一套语言），
+   * 眼睛图标收进底衬里，不再悬在条外。
    */
   private drawAlertMeter(time: number): void {
     const graphics = this.alertMeter;
     const eye = this.alertEye;
     if (!graphics || !eye) return;
+    // 扭曲转场期间必须收掉（AGENTS §2.28）：它是屏幕层，相机一拧就会跟着歪。
+    // 旧实现只在 `enterBattleWithWarp()` 里关一次，这一行每帧又把它打开（2026-12-12 实机截图）。
     const visible =
       !this.ended &&
       this.phase !== 'done' &&
       this.phase !== 'failed' &&
       !this.cardVisible &&
-      !this.dialogue;
+      !this.dialogue &&
+      !this.warping;
     graphics.setVisible(visible);
     eye.setVisible(visible);
     if (!visible) return;
 
     const plan = getViewportPlan();
-    const width = 232;
-    const height = 10;
-    const x = plan.designWidth / 2 - width / 2;
-    const y = 116;
+    const width = ALERT_BAR_WIDTH;
+    const height = ALERT_BAR_HEIGHT;
+    const plateWidth = ALERT_PLATE_PAD_LEFT + ALERT_EYE_SIZE + ALERT_EYE_GAP + width + ALERT_PLATE_PAD_RIGHT;
+    const plateX = plan.designWidth / 2 - plateWidth / 2;
+    const x = plateX + ALERT_PLATE_PAD_LEFT + ALERT_EYE_SIZE + ALERT_EYE_GAP;
+    const y = ALERT_PLATE_TOP + (ALERT_PLATE_HEIGHT - height) / 2;
     const ratio = Math.max(0, Math.min(1, this.exposureValue.value / 100));
     const stage = this.exposureStageValue.value;
     const color =
@@ -3092,22 +3331,30 @@ export class Ch01KitchenScene extends UIScene {
     const pulse = stage === 'critical' && !this.reduced ? 0.55 + 0.45 * Math.abs(Math.sin(time / 220)) : 1;
 
     graphics.clear();
-    graphics.fillStyle(0x05060a, 0.62);
-    graphics.fillRoundedRect(x - 8, y - 7, width + 16, height + 14, 9);
-    graphics.fillStyle(0xffffff, 0.12);
+    // 胶囊底衬：把警觉条和页眉隔开（颜色只取主题令牌）。
+    graphics.fillStyle(AVM_THEME.colors.surface, 0.88);
+    graphics.fillRoundedRect(plateX, ALERT_PLATE_TOP, plateWidth, ALERT_PLATE_HEIGHT, ALERT_PLATE_HEIGHT / 2);
+    graphics.lineStyle(1, AVM_THEME.colors.border, 0.9);
+    graphics.strokeRoundedRect(
+      plateX + 0.5,
+      ALERT_PLATE_TOP + 0.5,
+      plateWidth - 1,
+      ALERT_PLATE_HEIGHT - 1,
+      ALERT_PLATE_HEIGHT / 2,
+    );
+    // 轨道 + 填充 + 两道档位刻度（55% / 80%）。
+    graphics.fillStyle(AVM_THEME.colors.surfaceHover, 1);
     graphics.fillRoundedRect(x, y, width, height, 5);
     if (ratio > 0) {
       graphics.fillStyle(color, 0.92 * pulse);
       graphics.fillRoundedRect(x, y, Math.max(6, width * ratio), height, 5);
     }
-    graphics.lineStyle(1, 0xffffff, 0.18);
-    graphics.strokeRoundedRect(x, y, width, height, 5);
     for (const mark of [0.55, 0.8]) {
-      graphics.lineStyle(1, 0xffffff, 0.2);
+      graphics.lineStyle(1, AVM_THEME.colors.textMuted, 0.55);
       graphics.lineBetween(x + width * mark, y - 2, x + width * mark, y + height + 2);
     }
     eye
-      .setPosition(x - 28, y + height / 2)
+      .setPosition(plateX + ALERT_PLATE_PAD_LEFT + ALERT_EYE_SIZE / 2, ALERT_PLATE_TOP + ALERT_PLATE_HEIGHT / 2)
       .setAlpha(ratio > 0.01 ? 0.55 + 0.45 * pulse : 0.4)
       .setTint(stage === 'calm' ? 0xffffff : color);
   }
@@ -3140,6 +3387,10 @@ export class Ch01KitchenScene extends UIScene {
       const color =
         enemy.phase === 'chase' ? 0xff4d4d : enemy.phase === 'suspicious' ? 0xff9d4d : 0xffc96b;
       const alpha = enemy.phase === 'chase' ? 0.2 : enemy.phase === 'suspicious' ? 0.14 : 0.09;
+      // 描边（2026-12-12 美化 WP4）：以前只有一层很淡的平涂，暖色锥落在暖色地砖上几乎读不出边界。
+      // 描边用同一个色相、更高的 alpha；越紧张越实（追兵 > 起疑 > 巡逻）。
+      // 老麦/老肯的淡青锥（`drawPairCones`）本来就是「淡青 + 描边」，两套色相在画面上必须分得开（§48）。
+      const edgeAlpha = enemy.phase === 'chase' ? 0.6 : enemy.phase === 'suspicious' ? 0.46 : 0.32;
       // 敌人视锥也画成扇形：玩家视野已经是弧线了，再画格子会明显穿帮。
       const cone = castVisionPolygon(this.room, enemy.position, enemy.facingRad, {
         fovDeg: enemy.def.vision.fovDeg,
@@ -3148,11 +3399,13 @@ export class Ch01KitchenScene extends UIScene {
       });
       if (cone.points.length < 3) continue;
       graphics.fillStyle(color, alpha);
+      graphics.lineStyle(2, color, edgeAlpha);
       graphics.beginPath();
       graphics.moveTo(enemy.position.x, enemy.position.y);
       for (const point of cone.points) graphics.lineTo(point.x, point.y);
       graphics.closePath();
       graphics.fillPath();
+      graphics.strokePath();
     }
     this.drawPairCones(graphics);
   }
@@ -5898,6 +6151,9 @@ export class Ch01KitchenScene extends UIScene {
     this.questMarkers = null;
     this.doorLight?.destroy();
     this.doorLight = null;
+    if (this.textures.exists(Ch01KitchenScene.DOOR_LIGHT_KEY)) {
+      this.textures.remove(Ch01KitchenScene.DOOR_LIGHT_KEY);
+    }
     this.warp?.destroy();
     this.warp = null;
     this.warping = false;

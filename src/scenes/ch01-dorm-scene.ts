@@ -179,7 +179,14 @@ import { DialoguePortrait } from '../ui/dialogue-portrait';
 import { openGameMenu } from '../ui/game-menu';
 import { openStoryChoice } from '../ui/story-choice';
 import { TitleCard, GOLD, makeSceneText } from '../ui/cinematic';
-import { addDustMotes, addLightShaft, addVignette, sparkBurst } from '../ui/fx-kit';
+import {
+  addContactShadow,
+  addDustMotes,
+  addLightShaft,
+  addSoftGlow,
+  addVignette,
+  sparkBurst,
+} from '../ui/fx-kit';
 import { addStageFrame, type StageFrameHandle } from '../ui/stage-frame';
 import { VirtualJoystick } from '../ui/joystick';
 import { isPointerOnUiControl } from '../ui/ui-pointer-guard';
@@ -318,8 +325,7 @@ export class Ch01DormScene extends UIScene {
   private wakeCgHold: WakeCgHoldPhase = 'idle';
   /** 战后表演开始后不再让 `cg: wake` 把画面盖回去，否则起身动画看不见。 */
   private suppressWakeCg = false;
-  private promptText: Phaser.GameObjects.Text | null = null;
-  /** 靠近可交互物时套在地上的金圈，比头顶文字更早被看到。 */
+  /** 靠近可交互物时套在地上的金圈（2026-12-12 起世界里的交互提示只剩这一圈）。 */
   private highlightRing: Phaser.GameObjects.Ellipse | null = null;
   /** 准备阶段床/桌的常驻小标记（未领取时显示，避免玩家不知道能翻找）。 */
   private prepMarkers: { id: 'bed' | 'desk'; text: Phaser.GameObjects.Text; tween: Phaser.Tweens.Tween | null }[] = [];
@@ -822,7 +828,6 @@ export class Ch01DormScene extends UIScene {
     // 场景实例复用：上一局的停帧标记不能漏进下一局（否则新的一轮首句打完就演坐起，
     // 或者反过来永远等一个不会来的点击）。
     this.wakeCgHold = initialWakeCgHold(this.isWakeStart());
-    this.promptText = null;
     this.highlightRing = null;
     for (const marker of this.prepMarkers) {
       marker.tween?.remove();
@@ -854,7 +859,7 @@ export class Ch01DormScene extends UIScene {
     this.dialoguePageCount.value = 1;
     this.stepDistance = 0;
     this.stepFlip = false;
-    this.interactLabel.value = '交互';
+    this.interactLabel.value = interactHint('交互');
     this.interactAvailable.value = false;
     this.cardActive.value = false;
     this.tutorialVisible.value = false;
@@ -896,6 +901,19 @@ export class Ch01DormScene extends UIScene {
       reduced: this.reduced,
     });
     this.ambientFx.push(
+      // 窗光（2026-12-12 加一点）：窗玻璃本身一团暖光 + 斜射下来的光柱比原来实一档。
+      // 两层都在 `LAYERS.props + 2`：压在地砖 / 家具之上、角色之下，**不盖 UI**。
+      addSoftGlow(this, {
+        x: 349,
+        y: roomY + 36,
+        radius: 112,
+        stretchX: 1.25,
+        stretchY: 0.6,
+        color: 0xffe2ac,
+        alpha: 0.28,
+        reduced: this.reduced,
+        depth: LAYERS.props + 2,
+      }),
       addLightShaft(this, {
         x: 360,
         y: roomY + 18,
@@ -903,7 +921,7 @@ export class Ch01DormScene extends UIScene {
         height: 620,
         angleDeg: 9,
         color: 0xffe2ac,
-        alpha: 0.13,
+        alpha: 0.18,
         reduced: this.reduced,
         depth: LAYERS.props + 2,
       }),
@@ -912,10 +930,10 @@ export class Ch01DormScene extends UIScene {
         y: roomY + 130,
         width: 500,
         height: 430,
-        count: 22,
+        count: 28,
         seed: this.seed,
         color: 0xffe6b8,
-        alpha: 0.5,
+        alpha: 0.62,
         reduced: this.reduced,
         depth: LAYERS.effects,
       }),
@@ -980,6 +998,7 @@ export class Ch01DormScene extends UIScene {
             ? { spawn: { at: CH01_SIT_TILE, facing: 'right' as const } }
             : {}),
     });
+    this.createPlayerShadow();
     this.cg = new CgOverlay(this, this.reduced);
     this.emotionBubble = new EmotionBubble(this, this.reduced);
     // 追踪标记：星标是世界层（LAYERS.questMarker），出屏箭头自己钉屏幕（setScrollFactor(0)）。
@@ -1002,13 +1021,6 @@ export class Ch01DormScene extends UIScene {
       if (wakeStart) this.startXiaobaiBob();
     }
 
-    this.promptText = makeSceneText(this, 0, 0, '', {
-      size: 22,
-      color: GOLD,
-      depth: LAYERS.effects,
-      stroke: 4,
-    }).setVisible(false);
-
     this.highlightRing = this.add
       .ellipse(0, 0, 120, 52, GOLD, 0)
       .setStrokeStyle(2, GOLD, 0.75)
@@ -1029,6 +1041,45 @@ export class Ch01DormScene extends UIScene {
 
     this.createPrepMarkers();
     this.card = new TitleCard(this, { depth: LAYERS.cinematic });
+  }
+
+  /**
+   * 主角脚影：软接触阴影（`addContactShadow` 的 canvas 径向渐变），跟着脚底走。
+   *
+   * `PlayerActor` 构造函数里自带一张硬边椭圆（私有字段 `shadow`，depth = `LAYERS.props - 1`）。
+   * 硬边椭圆压在像素地板上像贴了个圆片；软阴影和它叠在一起又会露出一圈硬边，所以这里把那张
+   * 椭圆关掉。**根治办法是在 `PlayerActor` 里直接换成 `addContactShadow`**（御膳房也共用它），
+   * 那不是本包的文件，这里只在寝室场景层处理。
+   *
+   * 跟随走场景的 `UPDATE` 事件而不是 `update()`：`update()` 在对话 / 演出 / 模态时会提前 return，
+   * 而表演里的走位是 tween 推的，事件监听每帧都跑（且排在 tween 之后），不会漏。
+   * 每帧只 `setPosition`，不新建对象。
+   */
+  private createPlayerShadow(): void {
+    const player = this.player;
+    if (!player) return;
+    const shadow = addContactShadow(this, {
+      x: player.position.x,
+      y: player.position.y + 2,
+      width: 96,
+      height: 30,
+      alpha: 0.5,
+    });
+    // 放进 `ambientFx`：黑场时跟着光柱 / 浮尘一起收，重开 / 切场时一起销毁。
+    this.ambientFx.push(shadow);
+    const legacy = (player as unknown as { shadow?: Phaser.GameObjects.Ellipse | null }).shadow;
+    if (legacy && legacy.type === 'Ellipse') legacy.setVisible(false);
+
+    const sync = (): void => {
+      const actor = this.player;
+      if (!actor || !shadow.active) return;
+      shadow.setPosition(actor.position.x, actor.position.y + 2);
+    };
+    sync();
+    this.events.on(Phaser.Scenes.Events.UPDATE, sync);
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      this.events.off(Phaser.Scenes.Events.UPDATE, sync);
+    });
   }
 
   private installInput(): void {
@@ -1212,21 +1263,21 @@ export class Ch01DormScene extends UIScene {
     const prompt = id !== undefined && id in CH01_INTERACTABLE_PROMPTS
       ? CH01_INTERACTABLE_PROMPTS[id as Ch01InteractableId]
       : '交互';
-    this.interactLabel.value = near ? prompt : '交互';
+    /**
+     * 右下按钮是**唯一**的交互提示：桌面带键位（「[E] 翻看小说」），触屏只显示动作名。
+     *
+     * 2026-12-12 去重：世界里原来还有一条同名文字（`at.x+46, at.y-92`）。实测它既和按钮重复，
+     * 又必然压住主角——主角贴图高 228 设计 px，交互点都在墙带 / 床沿，玩家只能站在目标正下方或
+     * 左侧，「上移到目标上方」仍然落在主角头 / 胸口。所以世界里的文字整条删掉，只留金圈 + 星标。
+     */
+    this.interactLabel.value = interactHint(prompt);
 
-    if (!this.promptText) return;
     if (near) {
       const at = interactableCenter(this.room, near);
-      this.promptText
-        .setText(interactHint(prompt))
-        .setPosition(at.x + 46, at.y - 92)
-        // 开局站在书桌下，手机提示会压在主角头上；先让新手指引独占画面，移动后再显示提示。
-        .setVisible(!this.tutorialVisible.value);
       this.highlightRing
         ?.setPosition(at.x, at.y + 18)
         .setVisible(!this.tutorialVisible.value);
     } else {
-      this.promptText.setVisible(false);
       this.highlightRing?.setVisible(false);
     }
   }
@@ -1263,35 +1314,22 @@ export class Ch01DormScene extends UIScene {
         : nearZheng
           ? CH01_PREP_ZHENG_PROMPT
           : '交互';
-    this.interactLabel.value = prompt;
+    this.interactLabel.value = interactHint(prompt);
 
-    if (!this.promptText) return;
+    // 世界里只留金圈：床 / 桌与郑卿床沿各套一个；小白浮空、没有地面落点，不画圈。
     if (loot) {
       const at = interactableCenter(this.room, loot);
-      this.promptText
-        .setText(interactHint(prompt))
-        .setPosition(at.x + 46, at.y - 92)
-        .setVisible(!this.tutorialVisible.value);
       this.highlightRing?.setPosition(at.x, at.y + 18).setVisible(!this.tutorialVisible.value);
-    } else if (nearXiaobai && this.xiaobai) {
-      this.promptText
-        .setText(interactHint(prompt))
-        .setPosition(this.xiaobai.x + 40, this.xiaobai.y - 54)
-        .setVisible(!this.tutorialVisible.value);
-      this.highlightRing?.setVisible(false);
     } else if (nearZheng) {
-      // 与床/桌同一套提示位置：判定点在枕头左侧的床沿，提示落在床头上方、金圈套住床沿。
+      // 判定点在枕头左侧的床沿，金圈套住床沿。
       const zheng = this.prepZhengInteractable();
       const at = zheng ? interactableCenter(this.room, zheng) : null;
       if (at) {
-        this.promptText
-          .setText(interactHint(prompt))
-          .setPosition(at.x + 46, at.y - 92)
-          .setVisible(!this.tutorialVisible.value);
         this.highlightRing?.setPosition(at.x, at.y + 18).setVisible(!this.tutorialVisible.value);
+      } else {
+        this.highlightRing?.setVisible(false);
       }
     } else {
-      this.promptText.setVisible(false);
       this.highlightRing?.setVisible(false);
     }
   }
@@ -1450,7 +1488,6 @@ export class Ch01DormScene extends UIScene {
         const id = this.near.id;
         this.near = null;
         this.interactAvailable.value = false;
-        this.promptText?.setVisible(false);
         if (id === 'bed' || id === 'desk') this.startPrepLoot(id);
         return;
       }
@@ -1459,8 +1496,7 @@ export class Ch01DormScene extends UIScene {
         if (this.nearPrepZheng) {
           this.nearPrepZheng = false;
           this.interactAvailable.value = false;
-          this.promptText?.setVisible(false);
-          this.startPrepZheng();
+            this.startPrepZheng();
         }
         return;
       }
@@ -1468,7 +1504,6 @@ export class Ch01DormScene extends UIScene {
       // 只有选「准备好了。」并播完出发句，才走白闪 + `finishPrep()`。
       this.nearXiaobai = false;
       this.interactAvailable.value = false;
-      this.promptText?.setVisible(false);
       this.startPrepHub();
       return;
     }
@@ -1476,7 +1511,6 @@ export class Ch01DormScene extends UIScene {
     const objectId = this.near.id;
     this.near = null;
     this.interactAvailable.value = false;
-    this.promptText?.setVisible(false);
     const events = this.flow.interact(objectId);
     this.handleEvents(events);
     this.syncControls();
@@ -1574,7 +1608,6 @@ export class Ch01DormScene extends UIScene {
      */
     const run = this.lifecycle.runId;
     this.joystick?.setEnabled(false);
-    this.promptText?.setVisible(false);
     this.interactAvailable.value = false;
     this.cutscene = playCutsceneVideo(this, CH01_ASSET_KEYS.video.phone, (reason) => {
       this.cutscene = null;
@@ -1621,7 +1654,6 @@ export class Ch01DormScene extends UIScene {
     this.lastTyped = 0;
     this.joystick?.setEnabled(false);
     this.tutorialVisible.value = false;
-    this.promptText?.setVisible(false);
     this.interactAvailable.value = false;
     this.handleDialogueEvents(this.dialogue.start());
   }
@@ -2058,7 +2090,6 @@ export class Ch01DormScene extends UIScene {
         });
       }
       for (const object of this.ambientFx) this.setObjectVisible(object, false);
-      this.promptText?.setVisible(false);
       this.highlightRing?.setVisible(false);
       this.cg?.hide();
       this.emotionBubble?.hide();
@@ -2577,7 +2608,6 @@ export class Ch01DormScene extends UIScene {
       }
     } else {
       this.tutorialVisible.value = false;
-      this.promptText?.setVisible(false);
     }
     this.updateNear();
   }
@@ -2769,6 +2799,8 @@ export class Ch01DormScene extends UIScene {
         this.namingFx = new NamingFxRig({
           scene: this,
           xiaobai,
+          // 小白是浮空的：地面冷光落在她脚下的地面上（与 `isNearXiaobai()` 同一口径）。
+          groundY: xiaobai.y + CH01_STAND_HEAD_CENTER_OFFSET,
           reduced: this.reduced,
           seed: this.seed,
         });
@@ -2950,10 +2982,9 @@ export class Ch01DormScene extends UIScene {
     }
     // 构图直接落地：把可能残留的交互提示按掉，避免和画面抢注意力。
     this.near = null;
-    this.promptText?.setVisible(false);
     this.highlightRing?.setVisible(false);
     this.interactAvailable.value = false;
-    this.interactLabel.value = '交互';
+    this.interactLabel.value = interactHint('交互');
   }
 
   /**
@@ -2970,7 +3001,6 @@ export class Ch01DormScene extends UIScene {
     this.performanceActive.value = true;
     this.cancelAutoAdvance();
     this.joystick?.setEnabled(false);
-    this.promptText?.setVisible(false);
     this.highlightRing?.setVisible(false);
     this.interactAvailable.value = false;
 
@@ -3574,7 +3604,6 @@ export class Ch01DormScene extends UIScene {
     this.dialogueVisible.value = false;
     this.performanceActive.value = false;
     this.joystick?.setEnabled(false);
-    this.promptText?.setVisible(false);
     this.interactAvailable.value = false;
     this.cg?.hide();
     this.emotionBubble?.hide();
@@ -3661,7 +3690,6 @@ export class Ch01DormScene extends UIScene {
     this.cardActive.value = true;
     this.objective.value = CH01_OBJECTIVES.complete;
     this.joystick?.setEnabled(false);
-    this.promptText?.setVisible(false);
     this.interactAvailable.value = false;
     this.cg?.hide();
     this.emotionBubble?.hide();
@@ -3973,7 +4001,6 @@ export class Ch01DormScene extends UIScene {
     this.roomView = null;
     this.player = null;
     this.xiaobai = null;
-    this.promptText = null;
     this.highlightRing = null;
     for (const marker of this.prepMarkers) {
       marker.tween?.remove();

@@ -62,6 +62,7 @@ import {
 } from '../battle/core/slots';
 import { buildPreviewState, type BattlePreviewPhase } from '../battle/core/preview';
 import {
+  BATTLE_LAYOUT,
   BATTLE_RAIL_CHIP_DIAMETER,
   BATTLE_RAIL_HEIGHT,
   meleeStrikePoint,
@@ -125,19 +126,14 @@ import {
   drawSlotRing,
   guardShield,
   hitBurst,
+  lightBeam,
   protocolPressure,
   protocolScrim,
   slashArc,
   speedLines,
 } from '../ui/battle-fx';
 import { addCoverImage } from '../ui/background';
-import {
-  addDustMotes,
-  addLightShaft,
-  addVignette,
-  impactRing,
-  screenRumble,
-} from '../ui/fx-kit';
+import { addDustMotes, addVignette, impactRing, screenRumble } from '../ui/fx-kit';
 import { setLinearTextures, setPixelTextures } from '../ui/pixel';
 import { LAYERS } from '../render/layers';
 import { DANGER, GOLD, INK, MUTED, PAPER, SUCCESS, makeSceneText } from '../ui/cinematic';
@@ -227,6 +223,10 @@ const RAIL_CHIP = {
   firstX: RAIL_TITLE.x + RAIL_TITLE.text.length * RAIL_TITLE.size + RAIL_TITLE.gap + BATTLE_RAIL_CHIP_DIAMETER / 2,
   /** chip 在 rail 里垂直居中：44 的 chip 在 64 的 rail 里，中心 = 32。 */
   yOffset: BATTLE_RAIL_HEIGHT / 2,
+  /** 序号徽标字号（设计 px）：11 太小，390 宽上基本读不出来。 */
+  badgeSize: 14,
+  /** 底衬轨道：chip 直径 + 上下各 6。 */
+  trackHeight: BATTLE_RAIL_CHIP_DIAMETER + 12,
   moveMs: 190,
   pool: 12,
 } as const;
@@ -316,6 +316,8 @@ export class BattleCh01Scene extends UIScene {
   private knownEnemies: Set<string> = new Set();
 
   private readonly orderChips: OrderChipView[] = [];
+  /** 行动表的底衬轨道（一条墨色药丸 + 1px 金线），跟着实测 `railTop` 走。 */
+  private railTrack: Phaser.GameObjects.Graphics | null = null;
   /** 上一帧真正画出来的顺序；用于 `railTransition(prev, next)`（同组不重播）。 */
   private displayedOrder: readonly string[] = [];
   /** 首次绘制直接落终态，不播「从右侧进场」的出场动画。 */
@@ -385,6 +387,8 @@ export class BattleCh01Scene extends UIScene {
 
   private readonly turnLabel = ref('战斗');
   private readonly playerLabel = ref('');
+  /** 玩家是否「防御中」：HUD 上单独一枚徽标，不拼进 `playerLabel`。 */
+  private readonly guarding = ref(false);
   private readonly hintText = ref('');
   /** 选目标 / 落点选择时，与「你的回合」同位置的红色常驻提示。 */
   private selectionPrompt: Phaser.GameObjects.Text | null = null;
@@ -642,8 +646,10 @@ export class BattleCh01Scene extends UIScene {
   protected content(): void {
     // 页眉 widget 留一手：`create()` 在挂载后量它的底边来排行动表（安全区/字号都走这条）。
     this.hudHeader = buildBattleHud({
+      scene: this,
       turnLabel: this.turnLabel,
       playerLabel: this.playerLabel,
+      guarding: this.guarding,
       hintText: this.hintText,
       logText: this.logText,
       attackLabel: this.attackLabel,
@@ -755,6 +761,7 @@ export class BattleCh01Scene extends UIScene {
     this.selectionPrompt = null;
     this.protocolText = null;
     this.orderChips.length = 0;
+    this.railTrack = null;
     this.displayedOrder = [];
     this.orderSettled = false;
     this.railTween = null;
@@ -808,24 +815,27 @@ export class BattleCh01Scene extends UIScene {
         .setOrigin(0, 0)
         .setDepth(LAYERS.background);
     }
+    // 黑罩只做「把画面压进夜里」这件事：0.32 会把暖色地面光洗成灰，0.18 才留得住灶火色。
     this.add
-      .rectangle(0, 0, plan.designWidth, plan.designHeight, 0x05060a, 0.32)
+      .rectangle(0, 0, plan.designWidth, plan.designHeight, INK, 0.18)
       .setOrigin(0, 0)
       .setDepth(LAYERS.props);
 
     this.fx.push(
-      addLightShaft(this, {
+      // 斜光束用 `battle-fx` 的 `lightBeam`（canvas 软边贴图）：`fx-kit` 的 `addLightShaft` 在 Phaser 4 下
+      // 每片被填成三角形，alpha 一提亮就是一排锯齿（见 `lightBeam` 的注释）。0.1 看不见，0.34 才读得出「一束光斜下来」。
+      lightBeam(this, {
         x: plan.designWidth * 0.5,
         y: 40,
         width: 440,
         height: 980,
         angleDeg: this.isKitchen ? -6 : 8,
         color: this.isKitchen ? 0xffc98a : 0xffdfa0,
-        alpha: 0.1,
+        alpha: 0.34,
         reduced: this.reduced,
         depth: LAYERS.props + 2,
       }),
-      addVignette(this, { alpha: 0.46 }),
+      addVignette(this, { alpha: 0.34 }),
       addDustMotes(this, {
         x: 40,
         y: plan.designHeight * 0.24,
@@ -900,12 +910,33 @@ export class BattleCh01Scene extends UIScene {
     }
   }
 
+  /**
+   * 横幅 / 浮动提示 / 选目标红字的共用落点（设计 y）。
+   *
+   * 旧版钉在 `designH × 0.3 / 0.42`，正好压在上排角色的头上。现在放在
+   * **`fieldTop` 与上排头顶之间**：上排头顶 = 上排脚底 − 最高怪物（200 设计 px）。
+   * 两种视口都量得出（1200×648 的短屏也在 rail 下方留得住），不写死比例。
+   */
+  private promptLaneY(): number {
+    const slots = this.layout.slots;
+    const upperFeet = Math.min(
+      slots.upperFarLeft.y,
+      slots.upperLeft.y,
+      slots.upperRight.y,
+      slots.upperFarRight.y,
+    );
+    const top = this.layout.fieldTop + 22;
+    const bottom = upperFeet - BATTLE_LAYOUT.enemyHeight - 14;
+    if (bottom <= top) return top;
+    return Math.round((top + bottom) / 2);
+  }
+
   private createSelectionPrompt(): void {
     const plan = getViewportPlan();
     this.selectionPrompt = makeSceneText(
       this,
       plan.designWidth / 2,
-      plan.designHeight * 0.3,
+      this.promptLaneY(),
       '请选择移动位置',
       {
         size: 32,
@@ -1068,6 +1099,8 @@ export class BattleCh01Scene extends UIScene {
   // ------------------------------------------------------------------ 行动表 chip
 
   private createOrderChips(): void {
+    // 底衬轨道在 chip 之下（+13 < +14）：一条墨色药丸把头像串成一排，而不是散在背景上。
+    this.railTrack = this.add.graphics().setDepth(LAYERS.effects + 13);
     for (let index = 0; index < RAIL_CHIP.pool; index += 1) {
       const ring = this.add.graphics();
       const head = this.add
@@ -1081,8 +1114,8 @@ export class BattleCh01Scene extends UIScene {
         stroke: 3,
         bold: true,
       }).setVisible(false);
-      const badge = makeSceneText(this, 14, 14, '', {
-        size: 11,
+      const badge = makeSceneText(this, 15, 15, '', {
+        size: RAIL_CHIP.badgeSize,
         color: PAPER,
         depth: LAYERS.effects + 15,
         stroke: 3,
@@ -1097,6 +1130,23 @@ export class BattleCh01Scene extends UIScene {
         .setVisible(false);
       this.orderChips.push({ container, ring, head, fallback, badge, currentRing });
     }
+  }
+
+  /** 底衬轨道：跟着 chip 的数量与**实测** `railTop` 画，不写死 y。 */
+  private paintRailTrack(count: number): void {
+    const graphics = this.railTrack;
+    if (!graphics) return;
+    graphics.clear();
+    if (count <= 0) return;
+    const radius = RAIL_CHIP.diameter / 2;
+    const left = this.orderChipX(0) - radius - 4;
+    const right = this.orderChipX(count - 1) + radius + 12;
+    const centerY = this.orderChipY();
+    const height = RAIL_CHIP.trackHeight;
+    graphics.fillStyle(INK, 0.5);
+    graphics.fillRoundedRect(left, centerY - height / 2, right - left, height, height / 2);
+    graphics.lineStyle(1, GOLD, 0.32);
+    graphics.strokeRoundedRect(left, centerY - height / 2, right - left, height, height / 2);
   }
 
   private orderChipX(slot: number): number {
@@ -1154,7 +1204,10 @@ export class BattleCh01Scene extends UIScene {
 
     view.currentRing.clear();
     if (current) {
-      view.currentRing.lineStyle(2, PAPER, 0.95);
+      // 当前行动者：金环（外圈一道淡金晕 + 2.5px 实金），不再是 2px 白描边——白环和头像的浅色边缘糊在一起。
+      view.currentRing.lineStyle(4, GOLD, 0.26);
+      view.currentRing.strokeCircle(0, 0, radius + 2.5);
+      view.currentRing.lineStyle(2.5, GOLD, 1);
       view.currentRing.strokeCircle(0, 0, radius + 2);
     }
   }
@@ -1162,6 +1215,7 @@ export class BattleCh01Scene extends UIScene {
   /** 直接落终态：首帧、reduced-motion、动画结束都走这里。 */
   private settleOrder(order: readonly string[]): void {
     this.cancelRailTween();
+    this.paintRailTrack(order.length);
     for (let index = 0; index < this.orderChips.length; index += 1) {
       const view = this.orderChips[index]!;
       const id = order[index];
@@ -1179,6 +1233,8 @@ export class BattleCh01Scene extends UIScene {
 
   private playOrderTransition(transition: RailTransition, next: readonly string[]): void {
     this.cancelRailTween();
+    // 轨道按新顺序的长度先落位：chip 还在滑的时候底衬已经是最终宽度，不会跟着抖。
+    this.paintRailTrack(next.length);
     if (this.reduced) {
       this.settleOrder(next);
       return;
@@ -1454,11 +1510,13 @@ export class BattleCh01Scene extends UIScene {
     this.introOpen = true;
     this.actionsDisabled.value = true;
     this.introModal = openBattleIntro(this.mvvm, {
+      scene: this,
       badge: this.setup.intro.badge,
       title: this.setup.intro.title,
       target: this.setup.intro.target,
       lines: this.setup.intro.lines,
       ruleText: this.setup.intro.ruleText,
+      headKeys: this.introHeadKeys(),
       onClose: () => {
         this.introOpen = false;
         this.introModal = null;
@@ -1473,6 +1531,16 @@ export class BattleCh01Scene extends UIScene {
 
   private isFirstBattle(): boolean {
     return this.setup.id === CH01_FIRST_BATTLE_ID;
+  }
+
+  /** 开场卡「目标」那一行的头像：按类型去重（两只御厨只画一颗），顺序跟 `intro.target` 的出场顺序。 */
+  private introHeadKeys(): string[] {
+    const keys: string[] = [];
+    for (const enemy of [...this.setup.enemies, ...(this.setup.reserve ?? [])]) {
+      const key = BATTLE_HEAD_FOR_ART[enemy.art ?? 'miner'];
+      if (key !== undefined && !keys.includes(key)) keys.push(key);
+    }
+    return keys;
   }
 
   /**
@@ -2032,6 +2100,7 @@ export class BattleCh01Scene extends UIScene {
         count: this.state.items[def.id] ?? 0,
       }));
     this.skillModal = openBattleSkill(this.mvvm, {
+      scene: this,
       skills,
       items: attackItems,
       onSelect: (skillId) => {
@@ -2076,6 +2145,7 @@ export class BattleCh01Scene extends UIScene {
       return;
     }
     this.itemModal = openBattleItems(this.mvvm, {
+      scene: this,
       items,
       onSelect: (itemId) => {
         this.itemModal = null;
@@ -2183,9 +2253,11 @@ export class BattleCh01Scene extends UIScene {
         dodge: setupEnemy.dodge ?? 0,
         crit: setupEnemy.crit ?? 0,
         skills: setupEnemy.skills.map((skillId) => resolveSkill(skillId).name),
+        headKey: BATTLE_HEAD_FOR_ART[setupEnemy.art ?? 'miner'] ?? null,
       };
     });
     this.codexModal = openBattleCodex(this.mvvm, {
+      scene: this,
       entries,
       onClose: () => {
         this.codexModal = null;
@@ -2994,14 +3066,14 @@ export class BattleCh01Scene extends UIScene {
       this.state.activeId === player.id;
 
     this.turnLabel.value = `第 ${this.state.seq + 1} 动 · 敌方 ${living.length}`;
-    this.playerLabel.value = `${player.name} Lv.${player.level}  HP ${player.hp}/${player.maxHp} · 闪避 ${player.dodge}${
-      player.guarding ? ' · 防御中' : ''
-    }`;
+    // 「防御中」不在这一行里（它会把这行顶长、把「小白」按钮挤出面板），HUD 上是单独一枚徽标。
+    this.playerLabel.value = `${player.name} Lv.${player.level}  HP ${player.hp}/${player.maxHp} · 闪避 ${player.dodge}`;
+    this.guarding.value = player.guarding === true;
     const will = willLabel(player);
     this.willText.value = will.length > 0 ? `意志 ${will}` : '';
     this.hintText.value = this.computeHint();
     this.logText.value = this.state.log
-      .slice(-2)
+      .slice(-3)
       .map((entry) => entry.text)
       .join('\n');
     // 基础「攻击」；选中有效目标后变红色发光的「确认攻击」。
@@ -3076,6 +3148,20 @@ export class BattleCh01Scene extends UIScene {
     this.drawHighlights();
     this.drawTargetInfo();
     this.updateSlotInteractivity();
+    this.syncActiveGlow();
+  }
+
+  /**
+   * 当前行动者脚下的柔光池（`BattleActor.setActive`，不是环）。
+   *
+   * 只读 `state.activeId`；胜负之后全部收掉。纯表现，不参与任何判定。
+   */
+  private syncActiveGlow(): void {
+    const activeId = this.ended ? null : this.state.activeId;
+    this.playerActor?.setActive(activeId !== null && activeId === this.playerUnit().id);
+    for (const [id, actor] of this.enemyActors) {
+      actor.setActive(activeId !== null && activeId === id);
+    }
   }
 
   private syncTargetZones(): void {
@@ -3421,7 +3507,7 @@ export class BattleCh01Scene extends UIScene {
       this.floatLabel(
         floatText,
         getViewportPlan().designWidth / 2,
-        getViewportPlan().designHeight * 0.42,
+        this.promptLaneY(),
         DANGER,
       );
     }
@@ -3486,7 +3572,7 @@ export class BattleCh01Scene extends UIScene {
 
   private showTurnBanner(text: string, tone: 'gold' | 'danger' = 'gold'): void {
     const plan = getViewportPlan();
-    const label = makeSceneText(this, plan.designWidth / 2, plan.designHeight * 0.3, text, {
+    const label = makeSceneText(this, plan.designWidth / 2, this.promptLaneY(), text, {
       size: 32,
       color: tone === 'danger' ? DANGER : GOLD,
       depth: LAYERS.effects + 70,
@@ -3908,6 +3994,7 @@ export class BattleCh01Scene extends UIScene {
     this.enemyTargetZones.clear();
     this.protocolText = null;
     this.orderChips.length = 0;
+    this.railTrack = null;
     this.slotZones.clear();
     this.railTween = null;
   }

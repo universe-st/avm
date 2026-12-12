@@ -1,7 +1,11 @@
 import Phaser from 'phaser';
 import { SCENE_KEYS } from '../app/scene-keys';
 import { applyCamera, getViewportPlan } from '../app/viewport';
+import { resolveReducedMotion } from '../app/settings';
 import type { LoadState } from '../assets/types';
+import { AVM_THEME } from '../theme/theme';
+import { MOTION_TOKENS, cssColor } from '../theme/avm-tokens';
+import { addSoftGlow } from '../ui/fx-kit';
 import { assetService } from './asset-service';
 import { loaderVisibility } from './gate';
 import { gateOverlay } from './gate-overlay';
@@ -11,9 +15,36 @@ const FONT = '"PingFang SC", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif';
 const PIXEL_FONT_FAMILY = 'Ark Pixel 12px';
 /** 像素字体优先，字体里缺的字回系统字体栈（Ark Pixel 12px 仍在开发，缺少量常用字）。 */
 const PIXEL_FONT_STACK = `"${PIXEL_FONT_FAMILY}", ${FONT}`;
-const GOLD = 0xd8b76a;
-const PAPER = 0xf2efe6;
-const MUTED = 0x9b9486;
+/** 加载页的 UI 色一律取主题令牌（鎏金 / 宣纸白 / 灰字 / 轨道 / 墨底）。 */
+const GOLD = AVM_THEME.colors.primary;
+const PAPER = AVM_THEME.colors.text;
+const MUTED = AVM_THEME.colors.textMuted;
+const TRACK = AVM_THEME.colors.surfaceHover;
+const INK = AVM_THEME.colors.background;
+const DANGER = AVM_THEME.colors.danger;
+/** 星点与冷光的氛围色（不是 UI 色）：冷白星点、冷蓝柔光。 */
+const STAR_COLOR = 0xdfe6ff;
+const COOL_GLOW = 0x8ea6ff;
+
+/** 星点数量（一张 Graphics 画完，不逐帧 new 对象）。 */
+const STAR_COUNT = 72;
+/** 星点漂移 / 闪烁的最小与最大速度（设计 px/s）与周期（ms）。 */
+const STAR_DRIFT_X = 3;
+const STAR_DRIFT_Y_MIN = 1.5;
+const STAR_DRIFT_Y_MAX = 6.5;
+const STAR_PERIOD_MIN = 1400;
+const STAR_PERIOD_MAX = 3600;
+
+interface LoaderStar {
+  x: number;
+  y: number;
+  r: number;
+  vx: number;
+  vy: number;
+  phase: number;
+  period: number;
+  alpha: number;
+}
 
 /**
  * 常驻加载场景：不参与玩法，只负责在资源批次进行时把进度画出来。
@@ -47,6 +78,14 @@ export class LoaderScene extends Phaser.Scene {
   private standbyPulse: Phaser.Tweens.Tween | null = null;
   /** 加载页自己的几行文本：字体就绪后统一换像素字体（见 `refreshTextsWhenPixelFontReady`）。 */
   private texts: Phaser.GameObjects.Text[] = [];
+  /** 星点：一张 Graphics 逐帧重绘（漂移 + 闪烁）；reduced 下只画一次静态构图。 */
+  private starfield: Phaser.GameObjects.Graphics | null = null;
+  private stars: LoaderStar[] = [];
+  private starClock = 0;
+  /** 标题背后的两团柔光（canvas 径向渐变贴图）；由本场景在 shutdown 时 destroy。 */
+  private glows: Phaser.GameObjects.Image[] = [];
+  /** 本次构建时读一次动效偏好（系统 `prefers-reduced-motion` + 游戏内「动效：减弱」）。 */
+  private reduced = false;
 
   constructor() {
     super(SCENE_KEYS.loader);
@@ -67,7 +106,35 @@ export class LoaderScene extends Phaser.Scene {
       gateOverlay.setReleaseHandler(null);
       this.unsubscribe?.();
       this.unsubscribe = null;
+      // 柔光 / 星点是本场景自己建的（零资源依赖）：销毁责任在这里。
+      for (const glow of this.glows) glow.destroy();
+      this.glows = [];
+      this.starfield?.destroy();
+      this.starfield = null;
+      this.stars = [];
     });
+  }
+
+  /**
+   * 星点漂移 + 闪烁：只在遮罩亮着时逐帧重绘一张 Graphics（不新建对象）。
+   *
+   * reduced（系统 `prefers-reduced-motion` / 游戏内「动效：减弱」）下直接返回：
+   * 构图留在 `build()` 画好的那一帧静态星野上。
+   */
+  override update(_time: number, delta: number): void {
+    if (!this.overlayVisible || this.reduced) return;
+    const plan = getViewportPlan();
+    const dt = Math.min(100, Math.max(0, delta)) / 1000;
+    this.starClock += dt * 1000;
+    for (const star of this.stars) {
+      star.x += star.vx * dt;
+      star.y += star.vy * dt;
+      if (star.x < -4) star.x += plan.designWidth + 8;
+      else if (star.x > plan.designWidth + 4) star.x -= plan.designWidth + 8;
+      if (star.y < -4) star.y += plan.designHeight + 8;
+      else if (star.y > plan.designHeight + 4) star.y -= plan.designHeight + 8;
+    }
+    this.drawStars();
   }
 
   private text(
@@ -77,16 +144,18 @@ export class LoaderScene extends Phaser.Scene {
     size: number,
     color: number,
     originX = 0,
+    /** 是否在字体就绪后换成像素字体（只有 24 / 36 / 48 三档才该是 true）。 */
+    pixel = true,
   ): Phaser.GameObjects.Text {
     const obj = this.add
       .text(x, y, value, {
         fontFamily: FONT,
         fontSize: `${size}px`,
-        color: `#${color.toString(16).padStart(6, '0')}`,
+        color: cssColor(color),
       })
       .setOrigin(originX, 0);
     obj.setResolution(getViewportPlan().scale);
-    this.texts.push(obj);
+    if (pixel) this.texts.push(obj);
     return obj;
   }
 
@@ -124,43 +193,74 @@ export class LoaderScene extends Phaser.Scene {
     const { designWidth: w, designHeight: h } = plan;
     // 场景实例会复用：重建时把上一轮的文本引用清掉（它们已经随场景销毁了）。
     this.texts = [];
+    this.glows = [];
+    this.reduced = resolveReducedMotion();
+    this.starClock = 0;
 
     this.overlay = this.add.container(0, 0).setDepth(10000);
     this.backdrop = this.add
-      .rectangle(0, 0, w, h, 0x05060a, 0.97)
+      .rectangle(0, 0, w, h, INK, 0.97)
       .setOrigin(0, 0)
       .setInteractive();
     this.overlay.add(this.backdrop);
 
-    // 星尘：纯 Graphics，零资源依赖。
-    const stars = this.add.graphics();
-    stars.fillStyle(0xdfe6ff, 0.55);
-    for (let i = 0; i < 90; i += 1) {
-      const x = (i * 137.3) % w;
-      const y = (i * 293.7) % h;
-      const r = i % 11 === 0 ? 1.6 : 1;
-      stars.fillCircle(x, y, r);
-    }
-    this.overlay.add(stars);
+    // 星尘：纯 Graphics，零资源依赖；漂移与闪烁在 `update()` 里重绘这一张。
+    this.starfield = this.add.graphics();
+    this.overlay.add(this.starfield);
+    this.seedStars(w, h);
+    this.drawStars();
 
-    const glow = this.add.graphics();
-    glow.fillStyle(0x8ea6ff, 0.05);
-    glow.fillCircle(w / 2, h * 0.42, 230);
-    glow.fillStyle(0xd8b76a, 0.04);
-    glow.fillCircle(w / 2, h * 0.42, 150);
-    this.overlay.add(glow);
+    /**
+     * 标题背后的柔光：canvas 径向渐变贴图（`addSoftGlow`），**不再用 `fillCircle` 硬边圆盘**——
+     * 硬边圆叠在墨底上就是一块灰色圆片。两团光错开呼吸周期（960 / 1180），
+     * 免得同步成「一起亮一起灭」；reduced 下保持静态。
+     */
+    this.glows = [
+      addSoftGlow(this, {
+        x: w / 2,
+        y: h * 0.42,
+        radius: 340,
+        color: COOL_GLOW,
+        alpha: 0.2,
+        falloff: 2.2,
+        breatheMs: MOTION_TOKENS.breathMs,
+        reduced: this.reduced,
+        depth: 0,
+      }),
+      addSoftGlow(this, {
+        x: w / 2,
+        y: h * 0.42,
+        radius: 220,
+        color: GOLD,
+        alpha: 0.16,
+        falloff: 2.0,
+        breatheMs: MOTION_TOKENS.breathAltMs,
+        reduced: this.reduced,
+        depth: 0,
+      }),
+    ];
+    this.overlay.add(this.glows);
 
-    const title = this.text(w / 2, h * 0.32, '正在潜入梦域', 46, PAPER, 0.5).setOrigin(0.5, 0);
+    // 标题 48px（像素字体只认 24 / 36 / 48 三档）；英文副题与底部提示是正文，留在主题字体。
+    const title = this.text(w / 2, h * 0.32, '正在潜入梦域', 48, PAPER, 0.5).setOrigin(0.5, 0);
     this.overlay.add(title);
 
-    const en = this.text(w / 2, h * 0.32 + 64, 'D I V I N G   I N T O   T H E   D R E A M', 18, MUTED, 0.5).setOrigin(0.5, 0);
+    const en = this.text(
+      w / 2,
+      h * 0.32 + 70,
+      'D I V I N G   I N T O   T H E   D R E A M',
+      18,
+      MUTED,
+      0.5,
+      false,
+    ).setOrigin(0.5, 0);
     this.overlay.add(en);
 
     const barY = h * 0.52;
     this.barWidth = Math.min(480, w - 200);
     const barX = (w - this.barWidth) / 2;
     this.barTrack = this.add
-      .rectangle(barX, barY, this.barWidth, 10, 0x2a2a33, 1)
+      .rectangle(barX, barY, this.barWidth, 10, TRACK, 1)
       .setOrigin(0, 0.5);
     this.barFill = this.add.rectangle(barX, barY, this.barWidth, 10, GOLD, 1).setOrigin(0, 0.5);
     this.barFill.scaleX = 0;
@@ -179,11 +279,48 @@ export class LoaderScene extends Phaser.Scene {
       22,
       MUTED,
       0.5,
+      false,
     ).setOrigin(0.5, 0);
     this.overlay.add(this.hintText);
 
     this.overlay.setAlpha(0).setVisible(false);
     this.backdrop.disableInteractive();
+  }
+
+  /** 同 seed 同星野（不碰 `Math.random()`）：位置由线性同余发生器决定。 */
+  private seedStars(w: number, h: number): void {
+    let seed = 20261212;
+    const random = (): number => {
+      seed = (seed * 1664525 + 1013904223) >>> 0;
+      return seed / 4294967296;
+    };
+    this.stars = [];
+    for (let i = 0; i < STAR_COUNT; i += 1) {
+      this.stars.push({
+        x: random() * w,
+        y: random() * h,
+        r: random() > 0.9 ? 1.6 : 1,
+        vx: (random() * 2 - 1) * STAR_DRIFT_X,
+        vy: -(STAR_DRIFT_Y_MIN + random() * (STAR_DRIFT_Y_MAX - STAR_DRIFT_Y_MIN)),
+        phase: random() * Math.PI * 2,
+        period: STAR_PERIOD_MIN + random() * (STAR_PERIOD_MAX - STAR_PERIOD_MIN),
+        alpha: 0.3 + random() * 0.45,
+      });
+    }
+  }
+
+  private drawStars(): void {
+    const graphics = this.starfield;
+    if (!graphics) return;
+    graphics.clear();
+    for (const star of this.stars) {
+      // reduced：静态亮度（不闪）。否则按各自周期闪烁，周期互不相同所以不会齐闪。
+      const twinkle = this.reduced
+        ? 0.8
+        : 0.4 + 0.6 * (0.5 + 0.5 * Math.sin((this.starClock / star.period) * Math.PI * 2 + star.phase));
+      graphics.fillStyle(STAR_COLOR, star.alpha * twinkle);
+      graphics.fillCircle(star.x, star.y, star.r);
+    }
   }
 
   private apply(state: LoadState): void {
@@ -205,7 +342,7 @@ export class LoaderScene extends Phaser.Scene {
       this.renderProgress(state);
       this.showNow(true);
       this.statusText.setText(state.error ?? '资源加载失败');
-      this.statusText.setColor('#e05a4e');
+      this.statusText.setColor(cssColor(DANGER));
       this.percentText.setText('—');
       return;
     }
@@ -220,14 +357,17 @@ export class LoaderScene extends Phaser.Scene {
     this.barFill.scaleX = Math.min(1, Math.max(0, state.progress));
     this.percentText.setText(`${pct}%`);
     /**
-     * 状态行**只给阶段文案，不拼素材名 / bundle id**。
+     * 状态行**只给玩家看得懂的文案，不拼素材名 / bundle id**。
      *
-     * `state.label` 是批次名（如 `ch.01`）、`state.currentLabel` 是当前资源文件名，
-     * 一起拼上去就是「ch.01 · ch01_dorm_q.png」这种内部标识，玩家看了一头雾水。
+     * `state.label` 是门禁文案（`GameModule.gate.title`，如「正在进入第一章 · 寝室」；
+     * 舞台预览是「预览 · …」）——它本来就是写给玩家的，以前被写死的「正在载入…」盖掉了。
+     * `state.currentLabel`（当前资源文件名）与 `state.bundles`（bundle id）**一个字都不拼**：
+     * 拼上去就是「ch.01 · ch01_dorm_q.png」这种内部标识，玩家看了一头雾水。
      * 进度百分比和进度条已经足够表达「在加载」。
      */
-    this.statusText.setText('正在载入…');
-    this.statusText.setColor('#9b9486');
+    const label = state.label.trim();
+    this.statusText.setText(label !== '' ? label : '正在载入…');
+    this.statusText.setColor(cssColor(MUTED));
   }
 
   private maybeShow(state: LoadState): void {
@@ -305,7 +445,7 @@ export class LoaderScene extends Phaser.Scene {
     if (this.overlayVisible) return;
     this.showNow(true);
     this.statusText.setText(label && label !== '' ? label : '正在载入…');
-    this.statusText.setColor('#9b9486');
+    this.statusText.setColor(cssColor(MUTED));
     this.percentText.setText('');
     this.barFill.scaleX = 0.12;
     this.standbyPulse?.remove();

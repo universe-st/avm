@@ -1,14 +1,16 @@
 import Phaser from 'phaser';
 import { SCENE_KEYS } from '../app/scene-keys';
 import { ref } from '@phaser-mvvm/core';
-import { UIScene, prefersReducedMotion } from '@phaser-mvvm/phaser';
+import { UIScene } from '@phaser-mvvm/phaser';
 import { Button, Column, Row } from '@phaser-mvvm/widgets/compose';
 import { enterModule } from '../app/director';
 import { applyCamera, getViewportPlan } from '../app/viewport';
 import { audioDirector } from '../audio/audio-director';
 import { isPointerOnUiControl } from '../ui/ui-pointer-guard';
 import { bgmManager } from '../audio/bgm-manager';
-import { settings, textSpeedFactor } from '../app/settings';
+import { resolveReducedMotion, settings, textSpeedFactor } from '../app/settings';
+import { SCREEN_LAYERS } from '../render/layers';
+import { MOTION_TOKENS, cssColor } from '../theme/avm-tokens';
 import {
   PROLOGUE_CUES,
   TYPE_MS,
@@ -16,6 +18,7 @@ import {
   type PrologueCue,
 } from '../story/prologue';
 import { ProloguePlayer, type PrologueEvent } from '../story/prologue-player';
+import { CH01_END_CARD } from '../story/ch01-dorm';
 import {
   CinematicBackdrop,
   INK,
@@ -26,11 +29,27 @@ import {
   TitleCard,
   WarOverlay,
   addCinematicScrim,
+  addLetterbox,
   addStaticStarfield,
+  addTextBacking,
   flashScreen,
   makeSceneText,
   shakeScreen,
 } from '../ui/cinematic';
+
+/** 主文字默认字号：38 → 42。`cue.size` 显式给的长句（`src/story/prologue.ts`）照旧，不动剧情数据。 */
+const MAIN_TEXT_SIZE = 42;
+/** 「点击继续」字号：24 → 28。 */
+const HINT_SIZE = 28;
+/** 主文字衬底带：设计高的 0.60–0.87，文字在带子中线（0.735）上垂直居中。 */
+const TEXT_BAND_TOP = 0.6;
+const TEXT_BAND_BOTTOM = 0.87;
+const TEXT_CENTER = 0.735;
+/** 上下遮幅（设计 px）：上遮幅托住右上角两个图标按钮，下遮幅装「点击继续」。 */
+const LETTERBOX_TOP = 84;
+const LETTERBOX_BOTTOM = 72;
+/** 日期卡整块（金线 → 副标题）的一半高度：让整块落在衬底带中线上。 */
+const CARD_BLOCK_HALF = 92;
 
 /**
  * 开幕剧情。
@@ -50,8 +69,15 @@ export class PrologueScene extends UIScene {
   private card: TitleCard | null = null;
   private mainText: Phaser.GameObjects.Text | null = null;
   private hint: Phaser.GameObjects.Text | null = null;
+  /** 主文字衬底带 + 上下遮幅（屏幕层，shutdown 时 destroy）。 */
+  private backing: Phaser.GameObjects.Image | null = null;
+  private letterbox: Phaser.GameObjects.Container | null = null;
+  /** 衬底带中线（设计 y）：主文字与日期卡都按它垂直居中。 */
+  private textCenterY = 0;
   private startTimer: Phaser.Time.TimerEvent | null = null;
   private hintTween: Phaser.Tweens.Tween | null = null;
+  /** 「点击继续」当前是否显示着（reduced 下没有 tween，要靠它避免每帧重设）。 */
+  private hintShown = false;
   private cueImageKey: string | null = null;
   private currentCueIndex = -1;
   private lastTypedCount = 0;
@@ -59,7 +85,8 @@ export class PrologueScene extends UIScene {
   private started = false;
   private leaving = false;
   private readonly autoMode = ref(false);
-  private readonly reduced = prefersReducedMotion();
+  /** 系统 `prefers-reduced-motion` 与游戏内「动效：减弱」的合成结果。 */
+  private readonly reduced = resolveReducedMotion();
 
   constructor() {
     super(SCENE_KEYS.prologue);
@@ -82,22 +109,39 @@ export class PrologueScene extends UIScene {
     });
     this.meteor = new MeteorSweep(this, this.reduced);
     this.war = new WarOverlay(this);
-    this.card = new TitleCard(this);
 
-    this.mainText = makeSceneText(this, w / 2, h * 0.655, '', {
-      size: 38,
+    /**
+     * 底部渐隐衬底 + 上下遮幅（2026-12-12 美化）。
+     *
+     * 衬底带只盖文字那一段（0.60h–0.87h），带子下面照常透出画面——夜空那张的城市剪影不再被整屏压黑吃掉；
+     * 白字坐在带子里，亮色校园图上照样可读。遮幅是屏幕层 `SCREEN_LAYERS.letterbox`，
+     * 文字 / 日期卡 / 「点击继续」抬到 `SCREEN_LAYERS.stamp`（遮幅之上）。
+     */
+    this.textCenterY = h * TEXT_CENTER;
+    this.backing = addTextBacking(this, { top: h * TEXT_BAND_TOP, bottom: h * TEXT_BAND_BOTTOM });
+    this.letterbox = addLetterbox(this, { top: LETTERBOX_TOP, bottom: LETTERBOX_BOTTOM });
+    this.card = new TitleCard(this, {
+      depth: SCREEN_LAYERS.stamp,
+      // 副标题取剧情真值里的章节名（不新造文案）；要换文案只改 `src/story/ch01-dorm.ts` 的 kicker。
+      subtitle: CH01_END_CARD.kicker,
+      y: this.textCenterY - CARD_BLOCK_HALF,
+    });
+
+    this.mainText = makeSceneText(this, w / 2, this.textCenterY, '', {
+      size: MAIN_TEXT_SIZE,
       color: PAPER,
       originX: 0.5,
       originY: 0,
       fixedWidth: 640,
       fixedHeight: 260,
-      depth: 10,
+      depth: SCREEN_LAYERS.stamp,
       alpha: 0,
     });
-    this.hint = makeSceneText(this, w / 2, h - 118, '', {
-      size: 24,
+    // 「点击继续」坐在下遮幅里：28px、保留呼吸（reduced 下静态）。
+    this.hint = makeSceneText(this, w / 2, h - LETTERBOX_BOTTOM / 2, '', {
+      size: HINT_SIZE,
       color: GOLD,
-      depth: 10,
+      depth: SCREEN_LAYERS.stamp,
       alpha: 0,
     });
 
@@ -135,10 +179,12 @@ export class PrologueScene extends UIScene {
           .setOrigin(0, 0)
           .setDisplaySize(28, 28)
           .setTint(PAPER);
+        // 两个 28px 白图标都带底衬（secondary：墨色面 + 描边），亮色画面上也看得清；
+        // 自动播放开启时换成鎏金底、图标转墨色。
         Button('', {
           icon: this.autoIcon,
           label: '自动播放',
-          variant: () => (this.autoMode.value ? 'primary' : 'ghost'),
+          variant: () => (this.autoMode.value ? 'primary' : 'secondary'),
           size: 'sm',
           width: 56,
           toggle: true,
@@ -154,7 +200,7 @@ export class PrologueScene extends UIScene {
         Button('', {
           icon: skipIcon,
           label: '跳过剧情',
-          variant: 'ghost',
+          variant: 'secondary',
           size: 'sm',
           width: 56,
           onClick: () => this.skip(),
@@ -178,8 +224,12 @@ export class PrologueScene extends UIScene {
     this.card = null;
     this.mainText = null;
     this.hint = null;
+    this.backing = null;
+    this.letterbox = null;
+    this.textCenterY = 0;
     this.startTimer = null;
     this.hintTween = null;
+    this.hintShown = false;
     this.cueImageKey = null;
     this.currentCueIndex = -1;
     this.lastTypedCount = 0;
@@ -304,8 +354,13 @@ export class PrologueScene extends UIScene {
   private configureMainText(cue: PrologueCue): void {
     const text = this.mainText;
     if (!text) return;
-    text.setFontSize(cue.size ?? 38);
-    text.setColor(cue.tone === 'gold' ? '#d8b76a' : '#f2efe6');
+    const size = cue.size ?? MAIN_TEXT_SIZE;
+    text.setFontSize(size);
+    text.setColor(cssColor(cue.tone === 'gold' ? GOLD : PAPER));
+    // 整句在衬底带中线上垂直居中：行数与字号都是 cue 的常量，逐字过程不跳版。
+    const lineSpacing = Math.round(size * 0.32);
+    const blockHeight = cue.lines.length * size + Math.max(0, cue.lines.length - 1) * lineSpacing;
+    text.setY(this.textCenterY - blockHeight / 2);
     text.setText('');
     text.setAlpha(0);
   }
@@ -339,12 +394,19 @@ export class PrologueScene extends UIScene {
 
   private showContinue(): void {
     const text = this.hint;
-    if (!text || this.hintTween) return;
-    text.setText('点击继续').setAlpha(0.65);
+    if (!text || this.hintTween || this.hintShown) return;
+    this.hintShown = true;
+    text.setText('点击继续');
+    if (this.reduced) {
+      // reduced：保留提示（信息层），去掉呼吸。
+      text.setAlpha(0.9);
+      return;
+    }
+    text.setAlpha(0.65);
     this.hintTween = this.tweens.add({
       targets: text,
       alpha: 1,
-      duration: 900,
+      duration: MOTION_TOKENS.breathMs,
       yoyo: true,
       repeat: -1,
       ease: 'Sine.easeInOut',
@@ -352,8 +414,9 @@ export class PrologueScene extends UIScene {
   }
 
   private hideContinue(): void {
-    if (!this.hintTween) return;
-    this.hintTween.stop();
+    if (!this.hintShown && !this.hintTween) return;
+    this.hintShown = false;
+    this.hintTween?.stop();
     this.hintTween = null;
     this.hint?.setAlpha(0);
   }
@@ -418,7 +481,12 @@ export class PrologueScene extends UIScene {
     this.startTimer = null;
     this.hintTween?.stop();
     this.hintTween = null;
+    this.hintShown = false;
     this.war?.stop();
+    this.letterbox?.destroy(true);
+    this.letterbox = null;
+    this.backing?.destroy();
+    this.backing = null;
     this.autoIcon = null;
     this.player = null;
     this.started = false;

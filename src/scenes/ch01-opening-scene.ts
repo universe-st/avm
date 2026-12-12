@@ -6,13 +6,20 @@ import { SCENE_KEYS } from '../app/scene-keys';
 import { enterModule } from '../app/director';
 import { planCgExit, runCgHandoff, type CgExitReason } from '../app/cg-handoff';
 import { MODULES } from '../app/modules';
-import { applyCamera } from '../app/viewport';
+import { applyCamera, getViewportPlan } from '../app/viewport';
+import { resolveReducedMotion } from '../app/settings';
 import { audioDirector } from '../audio/audio-director';
 import { isPointerOnUiControl } from '../ui/ui-pointer-guard';
 import { bgmManager } from '../audio/bgm-manager';
 import { assetService } from '../resource/asset-service';
 import { gateOverlay } from '../resource/gate-overlay';
 import { startCgWhenRevealed, type CgRevealHandle } from '../app/cg-reveal';
+import { SCREEN_LAYERS } from '../render/layers';
+import { AVM_THEME } from '../theme/theme';
+import { cssColor, displayFontStyle } from '../theme/avm-tokens';
+import { CH01_END_CARD } from '../story/ch01-dorm';
+import { addTextBacking } from '../ui/cinematic';
+import { drawFrameRule } from '../ui/stage-frame';
 import {
   canCaptureFrame,
   mountPixelTransition,
@@ -26,6 +33,32 @@ const CANVAS_Z = '2';
 const STALL_CHECKS = 3;
 /** 被系统暂停后最多尝试续播几次，还不行就直接进寝室，别把人锁在最后一帧。 */
 const RESUME_ATTEMPTS = 2;
+
+/** 成片是 9:16（720×1280）；前景层 `object-fit: contain` 之后，上下露出来的就是画框带。 */
+const VIDEO_ASPECT = 9 / 16;
+/** 进度细线：粗 2px，贴在画面下沿往下的画框带里（带子太矮时贴屏幕底）。 */
+const PROGRESS_THICKNESS = 2;
+/** 章节字卡：像素字体 36（24 / 36 / 48 三档之一）。 */
+const CHAPTER_CARD_SIZE = 36;
+/**
+ * 字卡时间线（**视频时间**，秒）：0.3 起淡入、停留到 3.3、3.74 淡完。
+ *
+ * 按 `video.currentTime` 算，不挂 tween：tween 走 Phaser 的平滑帧时钟，主线程被截图 / 解码卡一下
+ * 就会比视频慢半拍，字卡会拖到片子后半段才消失。跟着视频时间走，暂停 / 卡顿时字卡也停在同一帧上。
+ */
+const CHAPTER_CARD_IN_START = 0.3;
+const CHAPTER_CARD_IN_END = 0.72;
+const CHAPTER_CARD_OUT_START = 3.32;
+const CHAPTER_CARD_OUT_END = 3.74;
+const CHAPTER_CARD_RULE_WIDTH = 320;
+
+/** 前景视频在设计框里的矩形（contain 几何）：画框线、章节字卡、进度细线都按它定位。 */
+function videoFrameRect(): { x: number; y: number; width: number; height: number } {
+  const plan = getViewportPlan();
+  const height = Math.min(plan.designHeight, plan.designWidth / VIDEO_ASPECT);
+  const width = height * VIDEO_ASPECT;
+  return { x: (plan.designWidth - width) / 2, y: (plan.designHeight - height) / 2, width, height };
+}
 
 /**
  * 开场动画（EP001）：开幕剧情之后、第一章寝室之前的竖屏 CG。
@@ -98,6 +131,19 @@ export class Ch01OpeningScene extends UIScene {
   private lastVideoTime = -1;
   private stalledChecks = 0;
   private resumeAttempts = 0;
+  /** 画框：画面外沿的 1px 鎏金线（原生 Graphics，画在透明 canvas 上、盖在 `<video>` 之上）。 */
+  private frameRule: Phaser.GameObjects.Graphics | null = null;
+  /** 章节字卡「第一章 · 权力之梦」：容器（文字 + 金线）+ 衬底带；起播后出现一次。 */
+  private chapterCard: Phaser.GameObjects.Container | null = null;
+  private chapterBacking: Phaser.GameObjects.Image | null = null;
+  private chapterRule: Phaser.GameObjects.Rectangle | null = null;
+  /** 字卡时间线只走一次（起播后由 `update()` 按视频时间驱动）。 */
+  private chapterShown = false;
+  /** 进度细线：轨道 + 填充（一个 Rectangle 的 scaleX），`update()` 里按 `currentTime / duration` 写。 */
+  private progressTrack: Phaser.GameObjects.Rectangle | null = null;
+  private progressFill: Phaser.GameObjects.Rectangle | null = null;
+  /** 系统 `prefers-reduced-motion` 与游戏内「动效：减弱」的合成结果。 */
+  private reduced = false;
   private readonly needsTap = ref(false);
   private readonly muted = ref(false);
   private readonly statusText = ref('正在载入开场动画…');
@@ -110,6 +156,8 @@ export class Ch01OpeningScene extends UIScene {
     applyCamera(this);
     // 透明：画面交给底下的 <video>，canvas 只留 UI。
     this.cameras.main.setBackgroundColor('rgba(0,0,0,0)');
+    this.reduced = resolveReducedMotion();
+    this.buildFrame();
 
     const missing = !this.cache.video.exists(VIDEO_KEY);
     if (!missing) this.mountVideo();
@@ -130,6 +178,128 @@ export class Ch01OpeningScene extends UIScene {
     }
     if (!this.leaving) this.prefetchDormAssets();
     this.cameras.main.fadeIn(260, 5, 6, 10);
+  }
+
+  /**
+   * 画框：1px 鎏金线 + 章节字卡 + 进度细线（全部是原生层，画在透明 canvas 上、盖在 `<video>` 之上）。
+   *
+   * 上下两条带现在由 `video-surface` 的近墨色背景填（`VIDEO_BACKDROP_FILTER`），这里只补三样东西：
+   * - **鎏金线**：前景画面外沿那一圈（`drawFrameRule`，造型同舞台框），把「没铺满」读成「装裱画框」；
+   * - **章节字卡**：起播后在上画框带里亮一次「第一章 · 权力之梦」（文案取剧情真值 `CH01_END_CARD.kicker`）；
+   * - **进度细线**：画面下沿往下 8px 的 2px 细线，按 `currentTime / duration` 填充。
+   *
+   * 都是静态构图 / 信息层：reduced 下字卡只淡入淡出（不滑入、金线不展开），进度线照常走。
+   */
+  private buildFrame(): void {
+    this.clearFrame();
+    const plan = getViewportPlan();
+    const rect = videoFrameRect();
+    const bottomBand = plan.designHeight - (rect.y + rect.height);
+
+    this.frameRule = drawFrameRule(this, rect, {
+      depth: SCREEN_LAYERS.letterbox,
+      scrollFactor: 0,
+      lineAlpha: 0.62,
+      cornerAlpha: 0.85,
+    });
+
+    const progressY = bottomBand >= 16 ? rect.y + rect.height + 8 : plan.designHeight - 6;
+    this.progressTrack = this.add
+      .rectangle(rect.x, progressY, rect.width, PROGRESS_THICKNESS, AVM_THEME.colors.surfaceHover, 0.9)
+      .setOrigin(0, 0.5)
+      .setScrollFactor(0)
+      .setDepth(SCREEN_LAYERS.stamp);
+    this.progressFill = this.add
+      .rectangle(rect.x, progressY, rect.width, PROGRESS_THICKNESS, AVM_THEME.colors.primary, 1)
+      .setOrigin(0, 0.5)
+      .setScrollFactor(0)
+      .setDepth(SCREEN_LAYERS.stamp);
+    this.progressFill.scaleX = 0;
+
+    // 字卡落在上画框带的中线；带子太矮（横屏 / 平板窗口）就压在画面上沿，下面垫一条渐隐衬底。
+    const overPicture = rect.y < 110;
+    const cardY = overPicture ? 96 : rect.y / 2;
+    if (overPicture) {
+      this.chapterBacking = addTextBacking(this, { top: cardY - 78, bottom: cardY + 78, peak: 0.58 });
+    }
+    const title = CH01_END_CARD.kicker;
+    const text = this.add
+      .text(0, -10, title, {
+        ...displayFontStyle(CHAPTER_CARD_SIZE, title, {
+          color: cssColor(AVM_THEME.colors.primary),
+          stroke: cssColor(AVM_THEME.colors.background),
+          strokeThickness: 4,
+        }),
+        align: 'center',
+      })
+      .setOrigin(0.5, 0.5)
+      .setScrollFactor(0);
+    text.setResolution(plan.scale);
+    this.chapterRule = this.add
+      .rectangle(0, 30, CHAPTER_CARD_RULE_WIDTH, 2, AVM_THEME.colors.primary, 0.85)
+      .setOrigin(0.5, 0.5)
+      .setScrollFactor(0);
+    this.chapterCard = this.add
+      .container(plan.designWidth / 2, cardY, [this.chapterRule, text])
+      .setScrollFactor(0)
+      .setDepth(SCREEN_LAYERS.stamp)
+      .setAlpha(0);
+  }
+
+  /** 收掉画框三件套（shutdown / 重建时）。 */
+  private clearFrame(): void {
+    this.chapterShown = false;
+    this.frameRule?.destroy();
+    this.frameRule = null;
+    this.chapterCard?.destroy(true);
+    this.chapterCard = null;
+    this.chapterRule = null;
+    this.chapterBacking?.destroy();
+    this.chapterBacking = null;
+    this.progressTrack?.destroy();
+    this.progressTrack = null;
+    this.progressFill?.destroy();
+    this.progressFill = null;
+  }
+
+  /**
+   * 章节字卡时间线（视频时间）：淡入 → 停留 → 淡出；金线同时从中间展开。
+   *
+   * reduced：只淡入淡出，金线不展开（保持静态构图）。只在 `chapterShown`（真的起播过）之后写，
+   * 起播之前字卡始终是 `alpha 0`。
+   */
+  private syncChapterCard(time: number): void {
+    const card = this.chapterCard;
+    const rule = this.chapterRule;
+    if (!card || !rule || !this.chapterShown) return;
+    const clamp01 = (value: number): number => Math.min(1, Math.max(0, value));
+    const fadeIn = clamp01((time - CHAPTER_CARD_IN_START) / (CHAPTER_CARD_IN_END - CHAPTER_CARD_IN_START));
+    const fadeOut = clamp01((time - CHAPTER_CARD_OUT_START) / (CHAPTER_CARD_OUT_END - CHAPTER_CARD_OUT_START));
+    // 淡入用 easeOut、淡出用 easeIn，和原来 tween 的 Sine.easeInOut 同一档手感。
+    const eased = (t: number): number => 0.5 - 0.5 * Math.cos(Math.PI * t);
+    card.setAlpha(eased(fadeIn) * (1 - eased(fadeOut)));
+    if (this.reduced) {
+      rule.setScale(1, 1);
+      return;
+    }
+    const grow = clamp01((time - CHAPTER_CARD_IN_START) / 0.52);
+    rule.setScale(1 - Math.pow(1 - grow, 3), 1);
+  }
+
+  /**
+   * 进度细线 + 章节字卡：每帧只改现有对象的 `scaleX` / `alpha`，不新建对象。
+   */
+  override update(): void {
+    const video = this.surface?.element;
+    if (!video || this.leaving) return;
+    const duration = video.duration;
+    const time = video.currentTime;
+    const fill = this.progressFill;
+    if (fill) {
+      const ratio = Number.isFinite(duration) && duration > 0 ? time / duration : 0;
+      fill.scaleX = Math.min(1, Math.max(0, ratio));
+    }
+    this.syncChapterCard(time);
   }
 
   /**
@@ -280,6 +450,7 @@ export class Ch01OpeningScene extends UIScene {
 
   private handlePlaying = (): void => {
     this.hasStarted = true;
+    this.chapterShown = true;
   };
 
   private handleEnded = (): void => {
@@ -477,6 +648,7 @@ export class Ch01OpeningScene extends UIScene {
   }
 
   private onShutdown(): void {
+    this.clearFrame();
     this.input.off('pointerdown', this.handlePointer);
     this.input.keyboard?.off('keydown-SPACE', this.handleSkip);
     this.input.keyboard?.off('keydown-ESC', this.handleSkip);

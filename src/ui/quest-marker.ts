@@ -43,9 +43,16 @@ const STAR_BLINK_MS = 960;
 const STAR_GLOW_BLINK_MS = 1180;
 
 /** 边界箭头本体（局部坐标，指向 +x；外面按 bearing 旋转容器）。 */
-const ARROW_TIP = 36;
+export const ARROW_TIP = 36;
 const ARROW_BACK = 13;
 const ARROW_HALF = 17;
+/**
+ * 最外圈荧光的放大倍数：箭头（含荧光）离锚点最远 `ARROW_TIP × ARROW_GLOW_MAX_SCALE`。
+ *
+ * `QUEST_EDGE_INSET`（安全边界内缩）必须 ≥ 这个长度，否则目标在正上/正下方时尖端会被屏幕切掉；
+ * `test/beautify-wp4-quest-arrow.test.ts` 按这两个常量守住。
+ */
+export const ARROW_GLOW_MAX_SCALE = 1.85;
 /** 箭头两个错开的呼吸周期（ms，同样落在 900–1200 这一档；箭头比星略快一点，更像警示）。 */
 const ARROW_BLINK_MS = 900;
 const ARROW_GLOW_BLINK_MS = 1140;
@@ -270,7 +277,7 @@ class QuestEdgeArrow {
     const glow = this.glow;
     glow.clear();
     for (const [scale, alpha] of [
-      [1.85, 0.08],
+      [ARROW_GLOW_MAX_SCALE, 0.08],
       [1.5, 0.13],
       [1.2, 0.2],
     ] as const) {

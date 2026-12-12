@@ -1,13 +1,41 @@
 import Phaser from 'phaser';
 import type { MapPoint } from '../map/types';
 import { LAYERS } from '../render/layers';
-import { INK, GOLD, PAPER } from './cinematic';
+import { AVM_THEME } from '../theme/theme';
+import { CARD_TOKENS } from '../theme/avm-tokens';
 import { getViewportPlan } from '../app/viewport';
 
 /** 按下点多远以内算“推摇杆”：1.55×半径（底座外圈 18px 再留一点余量）。 */
 const JOYSTICK_ACTIVATION_FACTOR = 1.55;
 
-/** 触屏浮动摇杆；只在按下点附近激活，不占用整块屏幕。 */
+/** 底座外圈比活动半径多出来的这一圈（设计 px）：外环与四向刻度都画在这条带里。 */
+const BASE_RIM = 18;
+/** 摇杆帽半径 / 帽心圆半径（设计 px）。 */
+const KNOB_RADIUS = 38;
+const KNOB_CORE_RADIUS = 20;
+
+/** 四向刻度：上 / 右 / 下 / 左。 */
+const CARDINALS: readonly (readonly [number, number])[] = [
+  [0, -1],
+  [1, 0],
+  [0, 1],
+  [-1, 0],
+];
+
+/**
+ * 触屏浮动摇杆；只在按下点附近激活，不占用整块屏幕。
+ *
+ * 2026-12-12「全面美化」：原来启用态也淡得像禁用态（底座墨色 0.34、外环金 0.28、内环 0.16、
+ * 帽面纸白 0.22），压在暖色木地板上几乎看不见。现在：
+ * - 底座垫一层更实的墨色，外环 / 内环 / 帽描边都提了一档对比；
+ * - 外圈带里加**四向刻度**（上右下左四道短金线），一眼看出「能往哪推」；
+ * - 推着的时候底座与帽再亮一档（松手回落），按下有反馈；
+ * - **禁用仍然只是变暗、不消失**（`setEnabled` 的语义一个字没改）。
+ *
+ * 颜色只取主题令牌：`AVM_THEME.colors.background`（墨）/ `CARD_TOKENS.gold`（鎏金）/
+ * `AVM_THEME.colors.text`（宣纸白）——与旧版 `cinematic.ts` 的 `INK` / `GOLD` / `PAPER` 数值相同，
+ * 御膳房共用的这只摇杆观感只有对比度变化。
+ */
 export class VirtualJoystick {
   private readonly scene: Phaser.Scene;
   private readonly center: MapPoint;
@@ -36,16 +64,11 @@ export class VirtualJoystick {
 
     this.base = scene.add.graphics().setDepth(LAYERS.input);
     if (this.screenSpace) this.base.setScrollFactor(0);
-    this.base.fillStyle(INK, 0.34);
-    this.base.fillCircle(center.x, center.y, radius + 18);
-    this.base.lineStyle(2, GOLD, 0.28);
-    this.base.strokeCircle(center.x, center.y, radius + 18);
-    this.base.lineStyle(1, GOLD, 0.16);
-    this.base.strokeCircle(center.x, center.y, radius);
+    this.drawBase(false);
 
     this.knob = scene.add.graphics().setDepth(LAYERS.input + 1);
     if (this.screenSpace) this.knob.setScrollFactor(0);
-    this.drawKnob(center);
+    this.drawKnob(center, false);
 
     scene.input.on('pointerdown', this.onPointerDown, this);
     scene.input.on('pointermove', this.onPointerMove, this);
@@ -86,8 +109,8 @@ export class VirtualJoystick {
    */
   setEnabled(enabled: boolean): void {
     this.enabled = enabled;
-    this.base.setVisible(true).setAlpha(enabled ? 1 : 0.3);
-    this.knob.setVisible(true).setAlpha(enabled ? 1 : 0.24);
+    this.base.setVisible(true).setAlpha(enabled ? 1 : 0.4);
+    this.knob.setVisible(true).setAlpha(enabled ? 1 : 0.32);
     if (!enabled) this.reset();
   }
 
@@ -123,6 +146,7 @@ export class VirtualJoystick {
     );
     if (distance > this.radius * JOYSTICK_ACTIVATION_FACTOR) return;
     this.pointerId = pointer.id;
+    this.drawBase(true);
     this.updateFromPointer(pointer);
   }
 
@@ -152,22 +176,52 @@ export class VirtualJoystick {
       dy = (dy / length) * this.radius;
     }
     this.vectorValue = { x: dx / this.radius, y: dy / this.radius };
-    this.drawKnob({ x: this.center.x + dx, y: this.center.y + dy });
+    this.drawKnob({ x: this.center.x + dx, y: this.center.y + dy }, true);
   }
 
-  private drawKnob(point: MapPoint): void {
-    this.knob.clear();
-    this.knob.fillStyle(PAPER, 0.22);
-    this.knob.fillCircle(point.x, point.y, 38);
-    this.knob.lineStyle(2, GOLD, 0.7);
-    this.knob.strokeCircle(point.x, point.y, 38);
-    this.knob.fillStyle(GOLD, 0.16);
-    this.knob.fillCircle(point.x, point.y, 20);
+  /**
+   * 底座：墨色底盘 + 外环 + 内环 + 四向刻度。
+   *
+   * 底盘是**实色圆**（这是输入控件的硬边造型，不是柔光）；柔光一律走 `fx-kit` 的 canvas 渐变。
+   * `active` = 正在推：外环与刻度再亮一档。
+   */
+  private drawBase(active: boolean): void {
+    const { center, radius } = this;
+    const outer = radius + BASE_RIM;
+    const base = this.base;
+    base.clear();
+    base.fillStyle(AVM_THEME.colors.background, active ? 0.58 : 0.5);
+    base.fillCircle(center.x, center.y, outer);
+    base.lineStyle(2, CARD_TOKENS.gold, active ? 0.95 : 0.7);
+    base.strokeCircle(center.x, center.y, outer);
+    base.lineStyle(1, CARD_TOKENS.gold, active ? 0.5 : 0.34);
+    base.strokeCircle(center.x, center.y, radius);
+    // 四向刻度：画在内环与外环之间的带里，四道短金线。
+    base.lineStyle(3, CARD_TOKENS.gold, active ? 1 : 0.88);
+    for (const [dx, dy] of CARDINALS) {
+      base.beginPath();
+      base.moveTo(center.x + dx * (radius + 3), center.y + dy * (radius + 3));
+      base.lineTo(center.x + dx * (outer - 4), center.y + dy * (outer - 4));
+      base.strokePath();
+    }
+  }
+
+  private drawKnob(point: MapPoint, active: boolean): void {
+    const knob = this.knob;
+    knob.clear();
+    knob.fillStyle(AVM_THEME.colors.text, active ? 0.36 : 0.28);
+    knob.fillCircle(point.x, point.y, KNOB_RADIUS);
+    knob.lineStyle(3, CARD_TOKENS.gold, 0.95);
+    knob.strokeCircle(point.x, point.y, KNOB_RADIUS);
+    knob.fillStyle(CARD_TOKENS.gold, active ? 0.46 : 0.32);
+    knob.fillCircle(point.x, point.y, KNOB_CORE_RADIUS);
   }
 
   private reset(): void {
+    const wasActive = this.pointerId !== null;
     this.pointerId = null;
     this.vectorValue = { x: 0, y: 0 };
-    this.drawKnob(this.center);
+    if (wasActive) this.drawBase(false);
+    this.drawKnob(this.center, false);
   }
 }

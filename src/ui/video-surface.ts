@@ -17,9 +17,14 @@
  * CG 是 9:16（720×1280），手机视口常常是 9:19.4～20:9，`object-fit: contain` 会在上下留出
  * 约 75px 的黑边。直接 `cover` 又会把靠近画面边缘的构图裁掉（床、窗、字幕都可能在边上）。
  * 这里用两层同源 `<video>`：
- * - **背景层**：`cover` + `blur(28px) brightness(.55) saturate(.9)` + `scale(1.06)`，永远 muted + loop；
+ * - **背景层**：`cover` + `VIDEO_BACKDROP_FILTER`（近墨色）+ `scale(VIDEO_BACKDROP_SCALE)`，永远 muted + loop；
  * - **前景层**：`contain`，保持完整构图。
- * 露出来的黑边被「同一段画面的模糊放大」填满，看起来是有意的电影框，而不是没铺满。
+ * 露出来的边被「同一段画面压到近墨色的模糊放大」填满，看起来是有意的电影画框，而不是没铺满。
+ *
+ * 2026-12-12 美化：背景层原来是 `brightness(.55)`，暖色画面下上下两条带读起来是**发灰的橄榄色污带**。
+ * 现在压到近墨色（`brightness(.1)`），画框感交给调用方在画面边缘补的那条 1px 鎏金线
+ * （开场动画用 `drawFrameRule()`；见 `src/scenes/ch01-opening-scene.ts`）。
+ * `pixel-transition.ts` 的过渡层**直接 import 这两个常量**，所以两条带在转场前后同色。
  *
  * ## 层叠契约（本模块只负责视频层）
  *
@@ -90,8 +95,13 @@ const BASE_LAYER_STYLE =
 /** 前景：严格构图，宁可留边也不裁画面。 */
 const FOREGROUND_STYLE = `${BASE_LAYER_STYLE}object-fit:contain;`;
 
-/** 背景层的视觉：模糊 + 压暗 + 微放大，填掉上下黑边。像素化转场层要沿用同一套（见 `pixel-transition`）。 */
-export const VIDEO_BACKDROP_FILTER = 'blur(28px) brightness(.55) saturate(.9)';
+/**
+ * 背景层的视觉：模糊 + 压到近墨色 + 微放大，填掉上下黑边。
+ *
+ * **唯一真值**：`pixel-transition.ts` 的过渡层 import 的就是这两个常量（不许在那边另写一份字面量），
+ * 否则「视频 → 马赛克」那一拍上下两条带会换颜色。
+ */
+export const VIDEO_BACKDROP_FILTER = 'blur(28px) brightness(.1) saturate(.6)';
 export const VIDEO_BACKDROP_SCALE = 1.18;
 
 /**
@@ -123,7 +133,7 @@ const PENDING_FRAME_STYLE = 'opacity:0;transition:opacity 160ms linear;';
  */
 export const REVEAL_FALLBACK_MS = 1500;
 
-/** 背景：同一段画面铺满 + 模糊压暗，填掉上下黑边；放大一点让模糊边缘不露白。 */
+/** 背景：同一段画面铺满 + 模糊压到近墨色，填掉上下黑边；放大一点让模糊边缘不露白。 */
 const BACKDROP_STYLE =
   `${BASE_LAYER_STYLE}object-fit:cover;` +
   `filter:${VIDEO_BACKDROP_FILTER};transform:scale(${VIDEO_BACKDROP_SCALE});`;

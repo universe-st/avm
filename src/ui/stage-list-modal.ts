@@ -1,11 +1,14 @@
 import type { ModalHandle, MVVMPlugin } from '@phaser-mvvm/phaser';
 import { ref } from '@phaser-mvvm/core';
-import { Button, Column, Divider, Panel, Row, Scroll, Text } from '@phaser-mvvm/widgets/compose';
+import { Button, Column, Panel, Row, Scroll, Text } from '@phaser-mvvm/widgets/compose';
 import { listStages } from '../dev/stage-catalog';
 import { STAGE_KIND_LABEL, type StageDef, type StageKind } from '../dev/stage-types';
 import { audioDirector } from '../audio/audio-director';
 import { assetService } from '../resource/asset-service';
 import { bgmManager } from '../audio/bgm-manager';
+import { AVM_THEME } from '../theme/theme';
+import { cardHeader, goldRule } from './card-kit';
+import { MODAL_NO_AUTOFOCUS, modalTransition } from './modal-guard';
 import {
   BGM_MENU_IDLE_NOTICE,
   bgmItemLabel,
@@ -40,14 +43,32 @@ const STATUS_LABEL: Readonly<Record<string, string>> = {
 };
 
 /**
- * 两个滚动区的高度（设计 px）。
+ * 滚动区里的行高（设计 px）。
  *
- * 清单从 560 收窄给音乐让位：两块都滚，面板总高约 990，
- * 在 390×844（设计高 1558）与 1200×648（设计高 1309）里都留得下关闭按钮。
+ * 滚动视口是定高的：视口高度不落在某条按钮的底边上，最下面那条就会被**切一半**
+ * （2026-12-12 实测：场景区第 4 条只露出上半截）。所以视口高度按「分组小标题 + 整数条按钮」
+ * 现算，不写死——目录里条目增减之后仍然对齐。
  */
-const STAGE_LIST_HEIGHT = 300;
-/** 音乐区：一屏能看到 5 首左右，其余滚动。 */
-const MUSIC_LIST_HEIGHT = 360;
+const STAGE_BUTTON_HEIGHT = AVM_THEME.controlHeight.md;
+/** 分组小标题那一行的高（比 xs 字号高一档，上下留白）。 */
+const STAGE_GROUP_LABEL_HEIGHT = 30;
+/** 场景区的行间距（按钮 ↔ 按钮、按钮 ↔ 小标题都是它）。 */
+const STAGE_ROW_GAP = 14;
+/** 音乐区：一屏能看到 5 首，其余滚动。 */
+const MUSIC_ROWS = 5;
+const MUSIC_BUTTON_HEIGHT = AVM_THEME.controlHeight.md;
+const MUSIC_ROW_GAP = 6;
+
+/** 场景区一屏最多露几条按钮（第一组不足就只露它有的，下一组的小标题整行被推出去）。 */
+const STAGE_VISIBLE_ROWS = 4;
+
+/** 「小标题 + n 条按钮」正好贴满的高度：标题 + 间距 + n×(按钮 + 间距) − 最后一条下面的间距。 */
+function stageListHeight(firstGroupCount: number): number {
+  const rows = Math.max(1, Math.min(STAGE_VISIBLE_ROWS, firstGroupCount));
+  return STAGE_GROUP_LABEL_HEIGHT + rows * (STAGE_BUTTON_HEIGHT + STAGE_ROW_GAP);
+}
+
+const MUSIC_LIST_HEIGHT = MUSIC_ROWS * (MUSIC_BUTTON_HEIGHT + MUSIC_ROW_GAP) - MUSIC_ROW_GAP;
 
 export function openStageListModal(
   mvvm: MVVMPlugin,
@@ -58,6 +79,9 @@ export function openStageListModal(
   let jumpingToStage = false;
   const stages = listStages(true);
   const tracks = bgmMenuItems();
+  // 第一组（场景）有几条：滚动视口按它对齐，别让第一条之后的按钮被切一半。
+  const firstGroupCount = stages.filter((stage) => stage.kind === KIND_ORDER[0]).length;
+  const stageViewportHeight = stageListHeight(firstGroupCount);
 
   // 音乐区块的状态：UI 只镜像 controller 的 view，判定不在这里重写一遍。
   const initialBgm: BgmMenuView = {
@@ -88,78 +112,89 @@ export function openStageListModal(
 
   modal = mvvm.modal.open(
     () => {
-      Panel({ width: 660, padding: 26, gap: 10, variant: 'surface' }, () => {
-        Text('测试入口', { size: 'lg', style: { fontStyle: 'bold' } });
-        Text('直接跳到任意章节 / 场景。条目来自舞台目录，新增场景登记后自动出现。', {
-          size: 'xs',
-          tone: 'muted',
-        });
-        Divider({});
-        Scroll({ height: STAGE_LIST_HEIGHT, width: 'fill' }, () => {
-          Column({ width: 'fill', gap: 14 }, () => {
-            for (const kind of KIND_ORDER) {
-              const group = stages.filter((stage) => stage.kind === kind);
-              if (group.length === 0) continue;
-              Text(STAGE_KIND_LABEL[kind], { size: 'sm', tone: 'muted' });
-              for (const stage of group) {
-                const ready = stage.status === 'ready';
-                Button(`${stage.title}${STATUS_LABEL[stage.status] ?? ''}`, {
-                  variant: ready ? 'secondary' : 'ghost',
-                  size: 'md',
-                  width: 'fill',
-                  disabled: !ready,
-                  onClick: () => {
-                    jumpingToStage = true;
-                    modal?.close();
-                    callbacks.onPick(stage);
-                  },
+      // 零内边距：卡头的压边与金线要贴卡片边；正文块自己带内边距。
+      Panel({ width: 660, padding: 0, gap: 0, variant: 'surface', radius: 10, elevation: 10 }, () => {
+        cardHeader('测试入口');
+
+        Column({ width: 'fill', padding: 22, gap: 10 }, () => {
+          Text('直接跳到任意章节 / 场景。条目来自舞台目录，新增场景登记后自动出现。', {
+            size: 'xs',
+            tone: 'muted',
+            wrap: true,
+          });
+          Scroll({ height: stageViewportHeight, width: 'fill' }, () => {
+            Column({ width: 'fill', gap: STAGE_ROW_GAP }, () => {
+              for (const kind of KIND_ORDER) {
+                const group = stages.filter((stage) => stage.kind === kind);
+                if (group.length === 0) continue;
+                // 小标题给**定高**一行：滚动视口的高度是按它算出来的，不能随字体行高浮动。
+                Row({ width: 'fill', height: STAGE_GROUP_LABEL_HEIGHT, alignItems: 'center' }, () => {
+                  Text(STAGE_KIND_LABEL[kind], { size: 'sm', tone: 'muted' });
                 });
+                for (const stage of group) {
+                  const ready = stage.status === 'ready';
+                  Button(`${stage.title}${STATUS_LABEL[stage.status] ?? ''}`, {
+                    variant: ready ? 'secondary' : 'ghost',
+                    size: 'md',
+                    width: 'fill',
+                    height: STAGE_BUTTON_HEIGHT,
+                    disabled: !ready,
+                    onClick: () => {
+                      jumpingToStage = true;
+                      modal?.close();
+                      callbacks.onPick(stage);
+                    },
+                  });
+                }
               }
-            }
+            });
           });
-        });
-        Divider({});
-        Row({ width: 'fill', justifyContent: 'space-between', alignItems: 'center' }, () => {
-          Text('音乐', { size: 'sm', tone: 'muted' });
-          Text(`共 ${tracks.length} 首`, { size: 'xs', tone: 'muted' });
-        });
-        Scroll({ height: MUSIC_LIST_HEIGHT, width: 'fill' }, () => {
-          Column({ width: 'fill', gap: 6 }, () => {
-            for (const track of tracks) {
-              // label 来自 BGM_TRACKS；播放/加载标记只挂在对应那条上（bgmItemLabel 的判定）。
-              Button(
-                () =>
-                  bgmItemLabel(track.id, {
-                    playingId: playingId.value,
-                    loadingId: loadingId.value,
-                  }),
-                {
-                  variant: () => (playingId.value === track.id ? 'secondary' : 'ghost'),
-                  size: 'md',
-                  width: 'fill',
-                  disabled: () => loadingId.value !== null,
-                  onClick: () => {
-                    audioDirector.playClick();
-                    void bgmMenu.select(track.id);
+          goldRule('fill');
+          Row({ width: 'fill', justifyContent: 'space-between', alignItems: 'center' }, () => {
+            Text('音乐', { size: 'sm', tone: 'muted' });
+            Text(`共 ${tracks.length} 首`, { size: 'xs', tone: 'muted' });
+          });
+          Scroll({ height: MUSIC_LIST_HEIGHT, width: 'fill' }, () => {
+            Column({ width: 'fill', gap: MUSIC_ROW_GAP }, () => {
+              for (const track of tracks) {
+                // label 来自 BGM_TRACKS；播放/加载标记只挂在对应那条上（bgmItemLabel 的判定）。
+                Button(
+                  () =>
+                    bgmItemLabel(track.id, {
+                      playingId: playingId.value,
+                      loadingId: loadingId.value,
+                    }),
+                  {
+                    variant: () => (playingId.value === track.id ? 'secondary' : 'ghost'),
+                    size: 'md',
+                    width: 'fill',
+                    height: MUSIC_BUTTON_HEIGHT,
+                    disabled: () => loadingId.value !== null,
+                    onClick: () => {
+                      audioDirector.playClick();
+                      void bgmMenu.select(track.id);
+                    },
                   },
-                },
-              );
-            }
+                );
+              }
+            });
           });
-        });
-        Text(() => notice.value || BGM_MENU_IDLE_NOTICE, { size: 'xs', tone: 'muted' });
-        Divider({});
-        Row({ width: 'fill', justifyContent: 'center' }, () => {
-          Button('关闭', {
-            variant: 'ghost',
-            size: 'md',
-            width: 160,
-            onClick: () => modal?.close(),
+          Text(() => notice.value || BGM_MENU_IDLE_NOTICE, { size: 'xs', tone: 'muted' });
+          goldRule('fill');
+          Row({ width: 'fill', justifyContent: 'center' }, () => {
+            Button('关闭', {
+              variant: 'ghost',
+              size: 'md',
+              width: 160,
+              onClick: () => modal?.close(),
+            });
           });
         });
       });
     },
     {
+      ...MODAL_NO_AUTOFOCUS,
+      transition: modalTransition(),
       dismissible: true,
       name: 'stage-list',
       onClose: (reason) => {

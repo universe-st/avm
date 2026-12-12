@@ -303,6 +303,83 @@ export function bladeTrail(
 }
 
 /**
+ * 舞台斜光束：一张 canvas 渐变贴图（软边、无色带、向下微微散开），用 Image 贴到地面上。
+ *
+ * 为什么不用 `fx-kit` 的 `addLightShaft`：它是 12 片 Graphics 多边形叠出来的，在 Phaser 4 的
+ * WebGL 渲染下每片被填成**三角形**（截图里是一排锯齿），alpha 压到 0.1 才看不出来，一提亮就露馅。
+ * 这里换成「逐行画横向渐变」的贴图：边缘是 cos² 软边，纵向从顶到底平滑衰减，同一组颜色全场景只生成一张。
+ *
+ * `reduced`：静态一帧（不呼吸）。返回的 Image 由调用方 `destroy()`（销毁时顺手停掉呼吸 tween）。
+ */
+export function lightBeam(
+  scene: Phaser.Scene,
+  opts: {
+    readonly x: number;
+    readonly y: number;
+    readonly width: number;
+    readonly height: number;
+    readonly angleDeg?: number;
+    readonly color?: number;
+    readonly alpha?: number;
+    readonly reduced?: boolean;
+    readonly depth?: number;
+  },
+): Phaser.GameObjects.Image {
+  const color = opts.color ?? PAPER;
+  const alpha = Math.min(1, Math.max(0, opts.alpha ?? 0.34));
+  const key = `__avm.fx.battle.beam.${color.toString(16)}`;
+  if (!scene.textures.exists(key)) {
+    const textureW = 96;
+    const textureH = 256;
+    const texture = scene.textures.createCanvas(key, textureW, textureH);
+    if (texture) {
+      const context = texture.context;
+      const r = (color >> 16) & 0xff;
+      const g = (color >> 8) & 0xff;
+      const b = color & 0xff;
+      // 逐行画：越往下越宽（1 → 1.35），横向上是 cos² 软边；纵向顶上一小段淡入，然后一路衰减到 0。
+      for (let row = 0; row < textureH; row += 1) {
+        const v = row / (textureH - 1);
+        const half = (textureW / 2) * Math.min(1, 0.62 + 0.38 * v) * 1.35;
+        const fadeIn = Math.min(1, v / 0.08);
+        const fadeOut = Math.pow(1 - v, 1.25);
+        const strength = fadeIn * fadeOut;
+        if (strength <= 0.002) continue;
+        const gradient = context.createLinearGradient(textureW / 2 - half, 0, textureW / 2 + half, 0);
+        for (let stop = 0; stop <= 8; stop += 1) {
+          const t = stop / 8;
+          const bell = Math.pow(Math.cos((t - 0.5) * Math.PI), 2);
+          gradient.addColorStop(t, `rgba(${r}, ${g}, ${b}, ${(bell * strength).toFixed(4)})`);
+        }
+        context.fillStyle = gradient;
+        context.fillRect(0, row, textureW, 1);
+      }
+      texture.refresh();
+    }
+  }
+
+  const beam = scene.add
+    .image(opts.x, opts.y, key)
+    .setOrigin(0.5, 0)
+    .setDisplaySize(opts.width, opts.height)
+    .setRotation(((opts.angleDeg ?? 0) * Math.PI) / 180)
+    .setAlpha(alpha)
+    .setDepth(opts.depth ?? LAYERS.props + 2);
+  if (opts.reduced === true) return beam;
+  // 呼吸：很慢的一亮一暗（3.2s 一程）；和行动者脚下那道 960ms 的柔光池不是同一个周期。
+  const tween = scene.tweens.add({
+    targets: beam,
+    alpha: alpha * 0.7,
+    duration: 3200,
+    yoyo: true,
+    repeat: -1,
+    ease: 'Sine.easeInOut',
+  });
+  beam.once(Phaser.GameObjects.Events.DESTROY, () => tween.stop());
+  return beam;
+}
+
+/**
  * 冲刺速度线：沿「起点 → 目标」方向在人物躯干高度拉几条细白线。
  *
  * 只给**解离突刺**这类长冲刺加码（普通攻击不画）；纯演出层，不参与命中/伤害/回合。

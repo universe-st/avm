@@ -1,8 +1,11 @@
 import type { ModalHandle, MVVMPlugin } from '@phaser-mvvm/phaser';
-import { Button, Column, Divider, Panel, Row, Text } from '@phaser-mvvm/widgets/compose';
+import { Button, Column, Panel, Rect, Row, Text } from '@phaser-mvvm/widgets/compose';
 import { readAllSlots, slotLabel, type SaveSlotSummary } from '../app/save/save-store';
 import type { SaveSlotId } from '../app/save/schema';
-import { MODAL_NO_AUTOFOCUS } from './modal-guard';
+import { AVM_THEME } from '../theme/theme';
+import { CARD_TOKENS } from '../theme/avm-tokens';
+import { cardHeader, goldRule } from './card-kit';
+import { MODAL_NO_AUTOFOCUS, modalTransition } from './modal-guard';
 
 /**
  * 存档位列表（UI 层）：标题页读档与场景内菜单共用这一份渲染。
@@ -86,13 +89,25 @@ export function renderSaveSlotList(options: SaveSlotListOptions): void {
       Panel(
         {
           width: 'fill',
-          padding: 14,
+          padding: [14, 14, 14, 0],
           gap: 4,
+          // 底衬：每一槽坐在一块比卡面高一档的 `surfaceAlt` 上（卡中卡），空槽 / 坏槽也看得出是一行。
           variant: 'surfaceAlt',
-          radius: 4,
+          radius: 8,
         },
         () => {
-          Row({ width: 'fill', gap: 12, alignItems: 'center' }, () => {
+          // 槽位状态条：有存档 = 鎏金，空 / 坏 = 暗边色（只取主题令牌）。
+          // 绝对定位 + `height: 'fill'`：跟这一行等高，又不参与行高（流内 `fill` 会把行撑到祖先的高度）。
+          Rect({
+            position: 'absolute',
+            left: 0,
+            top: 0,
+            width: 4,
+            height: 'fill',
+            color: readable ? CARD_TOKENS.gold : AVM_THEME.colors.border,
+            alpha: readable ? 0.9 : 0.8,
+          });
+          Row({ width: 'fill', gap: 12, alignItems: 'center', margin: { left: 12 } }, () => {
             // `shrink` 必须给：目标摘要可能比剩余宽度长，不给就会把行撑出面板（按钮压到边框上）。
             Column({ grow: 1, shrink: 1, gap: 3, alignItems: 'start' }, () => {
               renderSlotHead(summary);
@@ -132,32 +147,38 @@ export function openLoadSlotsModal(
   let modal: ModalHandle | null = null;
   modal = mvvm.modal.open(
     () => {
-      Panel({ width: 620, padding: 28, gap: 14, variant: 'surface' }, () => {
-        Text(options.title ?? '读取存档', { size: 'lg' });
-        Divider({});
-        renderSaveSlotList({
-          mode: 'load',
-          slots,
-          onPick: (slotId) => {
-            const picked = slots.find((slot) => slot.slot === slotId);
-            if (!picked || picked.status !== 'ok' || !picked.save) return;
-            modal?.close();
-            options.onPick(picked.save);
-          },
-        });
-        Divider({});
-        Row({ width: 'fill', justifyContent: 'end' }, () => {
-          Button('关闭', {
-            variant: 'secondary',
-            size: 'md',
-            width: 160,
-            onClick: () => modal?.close(),
+      // 零内边距：卡头的压边与金线要贴卡片边；正文块自己带内边距。
+      Panel({ width: 620, padding: 0, gap: 0, variant: 'surface', radius: 10, elevation: 10 }, () => {
+        cardHeader(options.title ?? '读取存档');
+
+        Column({ width: 'fill', padding: 22, gap: 14 }, () => {
+          renderSaveSlotList({
+            mode: 'load',
+            slots,
+            onPick: (slotId) => {
+              const picked = slots.find((slot) => slot.slot === slotId);
+              if (!picked || picked.status !== 'ok' || !picked.save) return;
+              modal?.close();
+              options.onPick(picked.save);
+            },
+          });
+
+          goldRule('fill');
+
+          Row({ width: 'fill', justifyContent: 'end' }, () => {
+            Button('关闭', {
+              variant: 'secondary',
+              size: 'md',
+              width: 160,
+              onClick: () => modal?.close(),
+            });
           });
         });
       });
     },
     {
       ...MODAL_NO_AUTOFOCUS,
+      transition: modalTransition(),
       dismissible: true,
       name: 'load-slots',
       onClose: () => options.onClose?.(),

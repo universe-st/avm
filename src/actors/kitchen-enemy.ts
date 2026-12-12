@@ -3,6 +3,8 @@ import type { MapPoint, PatrolDef, RoomDef } from '../map/types';
 import { PatrolUnit, type PatrolPhase } from '../map/core/patrol';
 import { characterDepth } from '../render/layers';
 import { makeSceneText } from '../ui/cinematic';
+import { EmotionBubble } from '../ui/emotion-bubble';
+import { addContactShadow } from '../ui/fx-kit';
 import {
   CH01_KITCHEN_FRAME,
   CH01_KITCHEN_WALK_FRAME_COUNT,
@@ -15,10 +17,23 @@ import {
 } from '../assets/keys';
 
 /**
- * 巡逻/守卫的白盒表现：胶囊 + 朝向箭头 + 头顶 `?/!`。
+ * 巡逻/守卫的表现：立绘 + 名字牌 + 头顶 `?/!` 气泡 + 脚底接触阴影。
  *
  * 逻辑在 `PatrolUnit`（无 Phaser）；这里只负责把位置/朝向/警戒画出来。
  */
+
+/** 脚底接触阴影：宽 × 高（设计 px）与不透明度；与主角同一套「踩在地上」的语言。 */
+const SHADOW_WIDTH = 96;
+const SHADOW_HEIGHT = 28;
+const SHADOW_ALPHA = 0.6;
+/** 中心实心半径占比：踩实的核心大一点，暗色地砖上才读得出「脚踩在地上」。 */
+const SHADOW_CORE = 0.4;
+/** 钉住气泡的 `holdMs` 占位：钉住模式忽略它（见 `EmotionBubbleShowOptions.pinned`）。 */
+const PINNED_HOLD_MS = 0;
+
+/** 头顶气泡此刻该画什么：`none` = 不画。 */
+type AlertBubbleState = 'none' | 'suspect' | 'alert';
+
 export class KitchenEnemy {
   readonly def: PatrolDef;
   readonly unit: PatrolUnit;
@@ -26,7 +41,14 @@ export class KitchenEnemy {
   private readonly container: Phaser.GameObjects.Container;
   private readonly sprite: Phaser.GameObjects.Sprite;
   private readonly label: Phaser.GameObjects.Text;
-  private readonly alert: Phaser.GameObjects.Text;
+  /** 脚底接触阴影（`addContactShadow`）：不在容器里——它要压在地面之上、角色与迷雾之下。 */
+  private readonly shadow: Phaser.GameObjects.Image;
+  /** 头顶 `?` / `!` 气泡（钉住模式）：状态不变就一直挂着。 */
+  private readonly bubble: EmotionBubble;
+  /** 气泡锚点离脚底多高（世界 y 的偏移，负数向上）：尾巴尖落在名字牌上沿。 */
+  private readonly bubbleOffsetY: number;
+  /** 气泡当前在画哪一种（逻辑态；和 `bubble.visible` 分开，退场动画期间不会重复触发）。 */
+  private bubbleKind: AlertBubbleState = 'none';
   private coneTilesValue: ReadonlySet<string> = new Set<string>();
   private visibility = 0;
   private targetVisibility = 0;
@@ -39,7 +61,7 @@ export class KitchenEnemy {
   private readonly cook: boolean;
   private readonly cast: KitchenCastKeys;
 
-  constructor(scene: Phaser.Scene, room: RoomDef, def: PatrolDef) {
+  constructor(scene: Phaser.Scene, room: RoomDef, def: PatrolDef, reduced = false) {
     this.def = def;
     this.unit = new PatrolUnit(room, def);
     this.mapHeight = room.size[1] * room.tileSize;
@@ -78,7 +100,9 @@ export class KitchenEnemy {
       .setScale(castScale(this.cast, castDir(this.cast, this.facingKey)));
     const bodyScale = (KITCHEN_CAST_BASE_SCALE * KITCHEN_CAST_ADULT_BIAS) / this.cast.heightRatio;
     const labelY = Math.round(-246 * (bodyScale / KITCHEN_CAST_BASE_SCALE));
-    const alertY = Math.round(-276 * (bodyScale / KITCHEN_CAST_BASE_SCALE));
+    // 名字牌保留（`PairActor.topY` 的口径依赖它；这里也不动）。气泡整体挂在名字牌上方：
+    // 尾巴尖（气泡中心 +34）落在名字牌上沿再往上 4px。
+    this.bubbleOffsetY = labelY - 12 - 34 + 24;
     this.label = makeSceneText(scene, 0, labelY, def.label ?? (this.guard ? '门卫' : this.cook ? '御厨' : '幻影'), {
       size: 14,
       color: this.guard ? 0xff9a86 : this.cook ? 0xf0c070 : 0xe8d6b0,
@@ -87,15 +111,16 @@ export class KitchenEnemy {
       originY: 0.5,
       depth: 0,
     });
-    this.alert = makeSceneText(scene, 0, alertY, '', {
-      size: 24,
-      color: 0xffd166,
-      alpha: 0,
-      originX: 0.5,
-      originY: 0.5,
-      depth: 0,
-    });
-    this.container.add([this.sprite, this.label, this.alert]);
+    this.container.add([this.sprite, this.label]);
+    this.shadow = addContactShadow(scene, {
+      x: this.unit.position.x,
+      y: this.unit.position.y + 2,
+      width: SHADOW_WIDTH,
+      height: SHADOW_HEIGHT,
+      alpha: SHADOW_ALPHA,
+      core: SHADOW_CORE,
+    }).setVisible(false);
+    this.bubble = new EmotionBubble(scene, reduced);
     this.lastX = this.unit.position.x;
     this.lastY = this.unit.position.y;
     this.sync();
@@ -166,24 +191,53 @@ export class KitchenEnemy {
     if (this.visibility < 0.01) {
       this.visibility = 0;
       this.container.setVisible(false);
+      this.shadow.setVisible(false);
+      this.syncAlertBubble();
       return;
     }
     this.container.setVisible(true).setAlpha(this.visibility);
+    this.shadow.setVisible(true).setAlpha(SHADOW_ALPHA * this.visibility);
+    this.syncAlertBubble();
   }
 
   sync(): void {
     const position = this.unit.position;
     this.container.setPosition(position.x, position.y);
     this.container.setDepth(characterDepth(position.y, this.mapHeight));
+    this.shadow.setPosition(position.x, position.y + 2);
     this.facingKey = directionFromRad(this.unit.facingRad);
-    const alert = this.unit.alert;
-    if (this.unit.phase === 'chase') {
-      this.alert.setText('!').setColor('#ff5a4a').setAlpha(1);
-    } else if (this.unit.phase === 'suspicious' || alert > 0.1) {
-      this.alert.setText('?').setColor('#ffd166').setAlpha(0.85);
-    } else {
-      this.alert.setAlpha(0);
+    this.syncAlertBubble();
+  }
+
+  /**
+   * 头顶的 `?` / `!` 气泡（2026-12-12 美化：原来是 24px 的纯文字）。
+   *
+   * 只**读** `PatrolUnit` 的 phase / alert（不改 `PatrolUnit.alert`）：追击 = `!`（surprised），
+   * 起疑或 alert > 0.1 = `?`（confused）。状态不变气泡就钉着，状态结束收掉；
+   * 人不可见（淡出中）时不画——看不见的怪不该在黑处留一个气泡。
+   */
+  private syncAlertBubble(): void {
+    const state: AlertBubbleState =
+      this.unit.phase === 'chase'
+        ? 'alert'
+        : this.unit.phase === 'suspicious' || this.unit.alert > 0.1
+          ? 'suspect'
+          : 'none';
+    const want: AlertBubbleState = this.visibility > 0.01 ? state : 'none';
+    const position = this.unit.position;
+    const x = position.x;
+    const y = position.y + this.bubbleOffsetY;
+    if (want !== this.bubbleKind) {
+      this.bubbleKind = want;
+      if (want === 'none') {
+        this.bubble.hide();
+      } else {
+        this.bubble.show(want === 'alert' ? 'surprised' : 'confused', x, y, PINNED_HOLD_MS, {
+          pinned: true,
+        });
+      }
     }
+    if (want !== 'none') this.bubble.follow(x, y);
   }
 
   /** 每帧：脚底位移驱动 20 帧行走；停下回静态八向。 */
@@ -217,23 +271,39 @@ export class KitchenEnemy {
    * 偷袭得手：淡出（不负责销毁，场景在演出结束后 `destroy()`）。
    *
    * 停掉淡入淡出的目标值，否则 `updateVisibility()` 会把它拉回来。
+   * 阴影跟着身体一起淡掉，气泡立刻收（人没了，气泡不能留在原地）。
    */
   dissolve(ms: number): void {
     this.targetVisibility = 0;
     this.visibility = 1;
     this.container.setVisible(true).setAlpha(1);
+    this.shadow.setVisible(true).setAlpha(SHADOW_ALPHA);
+    this.bubbleKind = 'none';
+    this.bubble.hide();
+    const duration = Math.max(1, ms);
     this.container.scene.tweens.add({
       targets: this.container,
       alpha: 0,
-      duration: Math.max(1, ms),
+      duration,
       ease: 'Quad.easeIn',
       onComplete: () => {
         this.container.setVisible(false);
       },
     });
+    this.container.scene.tweens.add({
+      targets: this.shadow,
+      alpha: 0,
+      duration,
+      ease: 'Quad.easeIn',
+      onComplete: () => {
+        this.shadow.setVisible(false);
+      },
+    });
   }
 
   destroy(): void {
+    this.bubble.destroy();
+    this.shadow.destroy();
     this.container.destroy(true);
   }
 }

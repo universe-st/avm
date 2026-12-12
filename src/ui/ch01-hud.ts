@@ -1,8 +1,25 @@
-import { Branch, Button, Column, Panel, Row, Spacer, Text } from '@phaser-mvvm/widgets/compose';
+import Phaser from 'phaser';
+import {
+  Absolute,
+  Branch,
+  Button,
+  Column,
+  Image,
+  Panel,
+  Rect,
+  Row,
+  Spacer,
+  Text,
+} from '@phaser-mvvm/widgets/compose';
+import { bindValue, currentUiScene } from '@phaser-mvvm/phaser';
 import type { Ref } from '@phaser-mvvm/core';
 import type { Label } from '@phaser-mvvm/widgets';
 import type { SpeakerTone } from '../story/dialogue';
+import { UI_ICON_KEYS } from '../assets/keys';
+import { AVM_THEME } from '../theme/theme';
+import { CARD_TOKENS, cssColor } from '../theme/avm-tokens';
 import { buildDialoguePanel, buildStageHeader } from './hud-kit';
+import { iconButton } from './card-kit';
 
 export interface Ch01HudModel {
   readonly objective: Ref<string>;
@@ -14,6 +31,11 @@ export interface Ch01HudModel {
   readonly dialogueHint: Ref<string>;
   readonly dialoguePageIndex: Ref<number>;
   readonly dialoguePageCount: Ref<number>;
+  /**
+   * 右下交互按钮的文案。
+   *
+   * 场景按 `interactHint()` 写：桌面带键位（「[E] 翻看小说」），触屏只显示动作名。
+   */
   readonly interactLabel: Ref<string>;
   readonly interactAvailable: Ref<boolean>;
   readonly cardActive: Ref<boolean>;
@@ -51,6 +73,85 @@ export interface Ch01HudModel {
 }
 
 /**
+ * 右下交互按钮的宽（设计 px）。
+ *
+ * 2026-12-12「全面美化」：原来 168×84 的实心金块太重，改成**描边金 + 图标**；
+ * 桌面文案带键位后最长是「[E] 翻找自己的床」，实测文字 203px，加上 36px 图标、6px 间距与
+ * 两侧各 6px 的图标内缩 = 257，所以定 258（250 时图标会被挤到 29px，再宽的字体就掉出 26–40 的显示档）。
+ * 720 宽里摇杆占左下约 40–266，按钮从右侧起算（x≈438–696），两者不重叠。
+ */
+const INTERACT_BUTTON_WIDTH = 258;
+/** 交互图标显示尺寸（设计 px；图标资源 96px 纯白，按 26–40 显示）。 */
+const INTERACT_ICON_SIZE = 36;
+/** 描边粗细（设计 px）。 */
+const INTERACT_FRAME = 2;
+/** 没有可交互物时描边与图标的亮度（按钮本体走 disabled 态，文字自动变灰）。 */
+const INTERACT_DIM_ALPHA = 0.38;
+
+/**
+ * 右下交互按钮：`ghost` 透明底 + 鎏金文字 + 鎏金图标，外面套一圈 2px 描边金。
+ *
+ * 框架的 `Button` 只有主题色的实心底 / 描边（`buttonSkinStyles`），没有「鎏金描边」这档，
+ * 所以描边用四条绝对定位的 `Rect` 叠在按钮上（颜色取 `CARD_TOKENS.gold`）。
+ * 描边与图标跟着 `interactAvailable` 变暗——和按钮本体的 disabled 态一起读作「现在按不动」。
+ */
+function buildInteractButton(model: Ch01HudModel): void {
+  const scene = currentUiScene();
+  const iconKey = UI_ICON_KEYS.interact;
+  // 图标是纯白烘焙的：要鎏金就传现成 GameObject（`setTint`），颜色仍只取主题令牌。
+  // 不进场景显示列表（`new` 出来不 add），由按钮接管（按钮销毁时一起销毁）。
+  const icon = scene.textures.exists(iconKey)
+    ? new Phaser.GameObjects.Image(scene, 0, 0, iconKey)
+        .setOrigin(0, 0)
+        .setDisplaySize(INTERACT_ICON_SIZE, INTERACT_ICON_SIZE)
+        .setTint(AVM_THEME.colors.primary)
+    : null;
+  const options = {
+    variant: 'ghost' as const,
+    size: 'lg' as const,
+    labelColor: AVM_THEME.colors.primary,
+    disabled: () => !model.interactAvailable.value,
+    onClick: model.onInteract,
+    name: 'explore-interact',
+    // `Absolute` 只排绝对定位的子节点：按钮自己也要声明 `position: 'absolute'`。
+    position: 'absolute' as const,
+    left: 0,
+    top: 0,
+    width: 'fill' as const,
+    height: 'fill' as const,
+  };
+  const label = () => model.interactLabel.value;
+
+  Absolute(
+    { width: INTERACT_BUTTON_WIDTH, height: AVM_THEME.controlHeight.lg, name: 'explore-interact-box' },
+    () => {
+      // 缺图标资源时退回纯文字按钮（`required: false` 的资源不该让按钮变成绿框）。
+      const button = icon === null ? Button(label, options) : iconButton(label, icon, options);
+
+      const frames: ReturnType<typeof Rect>[] = [];
+      const edges: readonly { left?: number; right?: number; top?: number; bottom?: number; width: number | 'fill'; height: number | 'fill' }[] = [
+        { left: 0, top: 0, width: 'fill', height: INTERACT_FRAME },
+        { left: 0, bottom: 0, width: 'fill', height: INTERACT_FRAME },
+        { left: 0, top: 0, width: INTERACT_FRAME, height: 'fill' },
+        { right: 0, top: 0, width: INTERACT_FRAME, height: 'fill' },
+      ];
+      for (const edge of edges) {
+        frames.push(Rect({ position: 'absolute', color: CARD_TOKENS.gold, ...edge }));
+      }
+
+      const sync = (available: boolean): void => {
+        const alpha = available ? 1 : INTERACT_DIM_ALPHA;
+        for (const frame of frames) frame.setAlpha(alpha);
+        icon?.setAlpha(alpha);
+      };
+      sync(model.interactAvailable.value);
+      // 绑定挂在按钮（Widget）上：描边与图标不是 Widget，不能直接当绑定宿主。
+      bindValue(button, () => model.interactAvailable.value, (available) => sync(available));
+    },
+  );
+}
+
+/**
  * 第一章寝室的 Compose HUD（UI 层）。
  *
  * 只画顶部信息条、新手指引、对话面板与交互按钮；不读剧情、不碰原生世界。
@@ -82,19 +183,37 @@ export function buildCh01Hud(model: Ch01HudModel): void {
       Panel(
         {
           width: 600,
-          padding: 18,
-          gap: 6,
+          padding: [18, 22, 20, 22],
+          gap: 10,
           variant: 'surface',
           alignSelf: 'center',
           // 寝室图顶部固定（设计高 1280–1600 时房间都在 y≈96–160 起），
           // 顶部横幅会压住桌前的周全和右上床的郑卿；margin 把指引压到两排床之间的空走廊。
           margin: { top: 600 },
           visible: () => model.tutorialVisible.value,
+          name: 'move-guide',
         },
         () => {
-          Text('新手指引', { size: 'sm', tone: 'primary' });
-          Text('移动：拖动左下摇杆，或按方向键', { size: 'md' });
-          Text('靠近目标后，按 E 或点右下「交互」', { size: 'md', tone: 'muted' });
+          // 与教程卡同一套卡头语言：图标 + 鎏金标题 + 2px 金线；正文逐条带金点。
+          Row({ gap: 10, alignItems: 'center' }, () => {
+            if (currentUiScene().textures.exists(UI_ICON_KEYS.move)) {
+              const icon = Image({ texture: UI_ICON_KEYS.move, width: 30, height: 30 });
+              icon.image.setTint(AVM_THEME.colors.primary);
+            }
+            Text('新手指引', { size: 'sm', tone: 'primary' });
+          });
+          Rect({ width: 'fill', height: CARD_TOKENS.ruleThickness, color: CARD_TOKENS.gold });
+          Column({ width: 'fill', gap: 8, alignItems: 'stretch' }, () => {
+            for (const line of [
+              '移动：拖动左下摇杆，或按方向键',
+              '靠近目标后，按 E 或点右下「交互」',
+            ]) {
+              Row({ width: 'fill', gap: 10, alignItems: 'start' }, () => {
+                Text('●', { size: 'xs', style: { color: cssColor(AVM_THEME.colors.primaryHover) } });
+                Text(line, { size: 'md', wrap: true, maxLines: 2 });
+              });
+            }
+          });
         },
       );
 
@@ -144,13 +263,7 @@ export function buildCh01Hud(model: Ch01HudModel): void {
             Column({ width: 'fill', padding: 24 }, () => {
               Row({ width: 'fill', justifyContent: 'space-between', alignItems: 'end' }, () => {
                 Spacer({ grow: 1 });
-                Button(() => model.interactLabel.value, {
-                  variant: 'primary',
-                  size: 'lg',
-                  width: 168,
-                  disabled: () => !model.interactAvailable.value,
-                  onClick: model.onInteract,
-                });
+                buildInteractButton(model);
               });
             });
           },

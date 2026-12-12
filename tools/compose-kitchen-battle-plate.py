@@ -1,22 +1,19 @@
 #!/usr/bin/env python3
-"""用御膳房整图 kitchen.webp 做一张 720×1280 的战斗舞台图（纯 Pillow，确定性）。
+"""御膳房战斗舞台（纯地面）：用探索层同一套地砖重拼，不重新生成。
 
-不生成新场景、不改 kitchen.webp：只做 9:16 裁切 / 调色 / 光效 / 压边。
-参照 `tools/compose-battle-plate.py`（金殿版）的做法，锚点换成御膳房的传膳门洞。
+为什么要重拼（2026-12-12「全面美化」WP3）
+----------------------------------------
+旧图是「从厨房地图裁一块地面 → 左右镜像铺满」：正中留下一条镜像竖缝，石板又大又平、
+整体灰黑，读起来像一面墙而不是地面。
 
-源图实测
---------
-`public/assets/img/map/ch01/kitchen.webp` = **1536×3072**，32×64 tile，**48 px/tile**
-（`tools/compose-kitchen-map.py` 的 TILE=48；不是 64）。
-传膳门洞（地图顶部那扇双开门）在 tile ≈ (15, 0..3) → 像素 y 0..165，
-人物站到门前的空地是 tile (15,5) → 像素 (720, 240)。
-
-构图留位（设计像素，720 宽基准）
---------------------------------
-* 中央留给怪物：`ENEMY = (360, 690)`（脚底）—— 门洞正下方的空地
-* 玩家在左前方：`PLAYER = (186, 1092)`（脚底）
-* 顶部 0..~150 是门洞与墙帽（HUD 会压在上面，所以只放背景不放主体）
-* 底部 ~110 px 是虚化的近景地面压边
+做法
+----
+* 源图 = `assets-src/map/ch01/kitchen-map/raw/floor-stone.png` —— 探索层 `kitchen.webp` 的地砖底图
+  （`tools/compose-kitchen-map.py` 把它铺满 32×64 格），**同一张贴图、同一套石板，不重新 AI 生成**。
+* 只裁一块、不镜像 → 没有竖缝；显示比例与探索层一致（探索层 = 原图 32 px/格 → 96 设计 px/格，即 3×）。
+* 暖色灶房地面光：中央一片炉火暖光池 + 左上角斜进来的火光，石面在光里反光、砖缝保持暗；
+  四角压成冷墨（不是纯黑），顶部略暗给页眉让位。
+* **纯地面**：不画墙、门、货架、砧板（AGENTS.md §5「御膳房战斗背景」）。
 
 用法
 ----
@@ -24,7 +21,7 @@
 
 输出
 ----
-    public/assets/img/battle/ch01/kitchen_hall.webp   720×1280, WebP q90
+    public/assets/img/battle/ch01/kitchen_hall.webp   720×1280, WebP ≤ 400 KB
 """
 
 from __future__ import annotations
@@ -32,293 +29,89 @@ from __future__ import annotations
 import pathlib
 import random
 
-from PIL import Image, ImageChops, ImageDraw, ImageEnhance, ImageFilter
+import numpy as np
+from PIL import Image, ImageEnhance, ImageFilter
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-SRC = ROOT / "public/assets/img/map/ch01/kitchen.webp"
-OUT = ROOT / "public/assets/img/battle/ch01"
-OUT_NAME = "kitchen_hall.webp"
+SRC = ROOT / "assets-src/map/ch01/kitchen-map/raw/floor-stone.png"
+OUT = ROOT / "public/assets/img/battle/ch01/kitchen_hall.webp"
 
 PW, PH = 720, 1280
+# 显示比例：探索层把原图按 32 px/格铺开、显示成 96 设计 px/格（3×，一块石板 ≈ 225 设计 px）。
+# 战斗镜头比探索层远一点（角色 170–200 高），按 2× 铺：一块石板 ≈ 150 设计 px，
+# 角色与石板的比例和探索层接近，屏幕里也能看到三四列错缝 —— 竖缝一多才读得出「铺在地上的砖」。
+# **只改显示比例，不改贴图、不重新生成。**
+SCALE = 2
+CROP_W, CROP_H = PW // SCALE, PH // SCALE  # 360 × 640 原图像素
+# 裁切起点：竖缝落在输出 x ≈ 94 / 244 / 394 / 544，正中 360 落在一块石板的中间（不压缝）。
+CROP_X, CROP_Y = 110, 48
 
-# kitchen.webp：32 列 × 64 行，48 px / tile
-TILE = 48
-# 传膳门洞实测：暖色门板 x 679..856（中心 767.5 = 地图中轴），y 0..169（≈3.5 tile）
-GATE_PX = (768, 5 * TILE)                                # (768, 240) —— tile (16,5) 门前空地
-DOOR_BOX = (679, 0, 856, 169)
-
-# 9:16 裁切窗：水平对准门洞中心（768），从地图顶部开始（门洞贴地图上沿，上面没有空间）
-CROP_W, CROP_H = 1080, 1700
-CROP_X = 228                      # 228..1308，中轴 768 ✓
-CROP_Y = 0                        # 0..1700（rows 0..35.4）
-CROP = (CROP_X, CROP_Y, CROP_X + CROP_W, CROP_Y + CROP_H)
-
-# 底部近景压边：从裁切窗**下方**再取一条备餐台（rows ≈33..42）做失焦前景
-FG_SRC = (CROP_X, CROP_Y + CROP_H, CROP_X + CROP_W, CROP_Y + CROP_H + 440)
-
-SCALE = PW / CROP_W               # 0.6667
-CONTENT_H = 1120                  # 720×1120 的内容区（下面 160px 是近景压边）
-VS = CONTENT_H / CROP_H           # 0.6588
+# 战场几何中心在舞台图上的位置：`addCoverImage` 按中心对齐，11 点位网格的中心略高于屏幕中心。
+ARENA = (360, 628)
+SEED = 20261212
+MAX_BYTES = 400 * 1024
 
 
-def src_xy(x: float, y: float) -> tuple[int, int]:
-    """源图像素 → 输出画布坐标（水平 SCALE、垂直 VS）。"""
-    return int(round((x - CROP_X) * SCALE)), int(round((y - CROP_Y) * VS))
+def build_floor() -> Image.Image:
+    """裁一块地砖并放大到 720×1280（不镜像、不拉伸比例）。"""
+    src = Image.open(SRC).convert("RGB")
+    box = (CROP_X, CROP_Y, CROP_X + CROP_W, CROP_Y + CROP_H)
+    floor = src.crop(box).resize((PW, PH), Image.LANCZOS)
+    # 2× 放大会糊一点：轻度锐化把砖缝找回来（阈值 3 = 只提有对比的边，不给噪点加盐）。
+    return floor.filter(ImageFilter.UnsharpMask(radius=1.6, percent=80, threshold=3))
 
 
-ENEMY = (360, 700)
-PLAYER = (152, 1000)
+def grade(floor: Image.Image) -> Image.Image:
+    """调色 + 灶房地面光（numpy，确定性）。"""
+    # 原图是夜里石砖（均值约 50/255），先提亮再压光，否则整张图会黑成一团。
+    floor = ImageEnhance.Brightness(floor).enhance(1.45)
+    floor = ImageEnhance.Contrast(floor).enhance(1.16)
+    arr = np.asarray(floor).astype(np.float32) / 255.0
+    lum = arr @ np.array([0.299, 0.587, 0.114], dtype=np.float32)
 
-# 门洞在输出画布上的位置（给聚光锥用）
-GATE_X, GATE_Y = int(round((GATE_PX[0] - CROP_X) * SCALE)), int(round(GATE_PX[1] * VS))
-DOOR_BOTTOM = int(round(DOOR_BOX[3] * VS))   # 门洞下沿 = 输出 y≈111
+    yy, xx = np.mgrid[0:PH, 0:PW].astype(np.float32)
+    y01 = yy / (PH - 1)
 
-FOREGROUND_H = PH - CONTENT_H                # 160
+    # 竖向曝光：顶部略暗（页眉压着），中段最亮（站位区），底部收一点（指令面板压着）。
+    ramp = 0.72 + 0.34 * np.exp(-(((y01 - 0.50) / 0.30) ** 2))
+    arr *= ramp[..., None]
 
-SEED = 20261121
+    # 冷暖分离：暗部偏冷青、亮部偏暖 —— 灶火照到的地方暖，角落是夜里的冷石。
+    t = np.clip((lum - 0.16) / 0.42, 0.0, 1.0)[..., None]
+    cool = np.array([0.90, 0.99, 1.08], dtype=np.float32)
+    warm = np.array([1.10, 0.99, 0.84], dtype=np.float32)
+    arr *= cool * (1.0 - t) + warm * t
 
+    # 中央暖光池 + 左上角斜进来的灶火。
+    ax, ay = ARENA
+    pool = np.exp(-(((xx - ax) / 340.0) ** 2 + ((yy - ay) / 430.0) ** 2) * 1.15)
+    stove = np.exp(-(((xx - 70.0) / 430.0) ** 2 + ((yy - 120.0) / 520.0) ** 2))
+    light = np.clip(1.0 * pool + 0.5 * stove, 0.0, 1.0)[..., None]
 
-# --------------------------------------------------------------------------------------
-# 小工具（与 compose-battle-plate.py 同一套，便于两版观感一致）
-# --------------------------------------------------------------------------------------
-def vramp(size, stops) -> Image.Image:
-    w, h = size
-    stops = sorted(stops)
-    img = Image.new("L", (1, h))
-    px = img.load()
-    for y in range(h):
-        t = y / max(1, h - 1)
-        for i in range(len(stops) - 1):
-            t0, v0 = stops[i]
-            t1, v1 = stops[i + 1]
-            if t0 <= t <= t1:
-                k = 0.0 if t1 == t0 else (t - t0) / (t1 - t0)
-                px[0, y] = int(round(v0 + (v1 - v0) * k))
-                break
-        else:
-            px[0, y] = stops[-1][1]
-    return img.resize((w, h), Image.NEAREST)
+    # 光是「乘 + 加」：乘出来的是石面被照亮，加出来的是石面反光（亮处反光更强，砖缝保持暗）。
+    arr *= 1.0 + light * np.array([0.78, 0.50, 0.20], dtype=np.float32)
+    arr += light * (0.30 + 1.0 * lum[..., None]) * np.array([0.22, 0.125, 0.05], dtype=np.float32)
 
+    # 石面高光：亮度高通里正的部分（石板凸起/棱边）在光里提一道暖白，让地面有「被照到」的起伏。
+    blurred = np.asarray(
+        Image.fromarray(np.clip(lum * 255.0, 0, 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(3))
+    ).astype(np.float32) / 255.0
+    ridge = np.clip(lum - blurred, 0.0, 1.0)[..., None]
+    arr += ridge * light * np.array([0.85, 0.68, 0.42], dtype=np.float32)
 
-def radial(size, box, blur) -> Image.Image:
-    m = Image.new("L", size, 0)
-    ImageDraw.Draw(m).ellipse(box, fill=255)
-    return m.filter(ImageFilter.GaussianBlur(blur))
+    # 暗角：四角压成冷墨（不是纯黑），给中央光池一个落点。
+    dx = (xx - PW / 2) / (PW / 2)
+    dy = (yy - PH * 0.5) / (PH * 0.5)
+    dist = np.clip(np.sqrt(dx * dx * 0.85 + dy * dy * 0.75), 0.0, 1.3) / 1.3
+    vig = (1.0 - 0.74 * dist ** 1.6)[..., None]
+    arr = arr * vig + (1.0 - vig) * np.array([0.020, 0.034, 0.045], dtype=np.float32)
 
+    # 颗粒：同 seed 可复现，幅度很小，只为去掉大面积渐变的塑料感。
+    rng = random.Random(SEED)
+    noise = np.array([rng.randrange(-3, 4) for _ in range(PW * PH)], dtype=np.float32).reshape(PH, PW, 1)
+    arr += noise / 255.0
 
-def soft_poly(points, blur, size=(PW, PH)) -> Image.Image:
-    m = Image.new("L", size, 0)
-    ImageDraw.Draw(m).polygon(points, fill=255)
-    return m.filter(ImageFilter.GaussianBlur(blur))
-
-
-def light_from_mask(mask, tint=(255, 214, 158), strength=0.3) -> Image.Image:
-    chans = tuple(mask.point(lambda v, c=c: int(v * strength * c / 255)) for c in tint)
-    return Image.merge("RGB", chans)
-
-
-def shade(canvas, mask, color=(14, 12, 10)) -> Image.Image:
-    return Image.composite(Image.new("RGB", canvas.size, color), canvas, mask)
-
-
-def add_light(canvas, light) -> Image.Image:
-    return ImageChops.add(canvas, light)
-
-
-def bloom(canvas, threshold=176, amount=0.18):
-    small = canvas.resize((PW // 4, PH // 4), Image.LANCZOS)
-    bright = small.point(lambda v: max(0, v - threshold) * 3 // 2)
-    glow = bright.filter(ImageFilter.GaussianBlur(12)).resize((PW, PH), Image.LANCZOS)
-    return Image.blend(canvas, ImageChops.add(canvas, glow), amount)
-
-
-# --------------------------------------------------------------------------------------
-# 1. 底：9:16 裁切 → 720×1280，底部接一条虚化的近景地面
-# --------------------------------------------------------------------------------------
-def build_base() -> Image.Image:
-    kitchen = Image.open(SRC).convert("RGB")
-    # 源地图本身是暗调（石砖 ≈ RGB 48），先提亮再压光，否则整张图会黑成一团
-    content = kitchen.crop(CROP).resize((PW, CONTENT_H), Image.LANCZOS)
-    content = ImageEnhance.Brightness(content).enhance(1.75)
-    content = ImageEnhance.Contrast(content).enhance(1.06)
-
-    # 近景：取裁切窗下方那条备餐台（rows ≈33..42）横向铺开、失焦、压暗——读起来是"镜头脚边的台子"。
-    near = kitchen.crop(FG_SRC).resize((PW, FOREGROUND_H), Image.LANCZOS)
-    near = near.filter(ImageFilter.GaussianBlur(10))
-    near = ImageEnhance.Brightness(near).enhance(0.80)
-    near = shade(near, vramp((PW, FOREGROUND_H), [(0.0, 150), (0.18, 20), (0.8, 54), (1.0, 150)]),
-                 (9, 8, 7))
-
-    canvas = Image.new("RGB", (PW, PH), (8, 8, 7))
-    canvas.paste(content, (0, 0))
-    canvas.paste(near, (0, CONTENT_H))
-
-    # 接缝：46px 渐变把近景带压回画面里，不留硬线
-    seam = vramp((PW, 46), [(0.0, 0), (1.0, 240)])
-    band = Image.new("L", (PW, 46), 255)
-    blend = ImageChops.multiply(band, seam)
-    full = Image.new("L", (PW, PH), 0)
-    full.paste(blend, (0, CONTENT_H - 46))
-    canvas = Image.composite(Image.new("RGB", (PW, PH), (11, 10, 9)), canvas, full)
-    return canvas
-
-
-# --------------------------------------------------------------------------------------
-# 2. 调色：御膳房 = 冷绿石砖 + 暖灶火，整体压到夜里的一间厨房
-# --------------------------------------------------------------------------------------
-def grade_base(canvas: Image.Image) -> Image.Image:
-    # 曝光：门洞一线要读得出来（HUD 压在上面，但门必须看得见），中段留给角色，底部近景再压
-    exposure = vramp((PW, PH), [(0.0, 168), (0.09, 192), (0.22, 214), (0.46, 220),
-                                (0.70, 202), (0.86, 168), (1.0, 138)])
-    canvas = ImageChops.multiply(canvas, Image.merge("RGB", (exposure, exposure, exposure)))
-
-    # 石砖偏冷绿、地砖偏暖褐：整体往青绿里带一点，别把灶火味洗掉
-    canvas = ImageChops.multiply(canvas, Image.merge(
-        "RGB", (Image.new("L", (PW, PH), 226),
-                Image.new("L", (PW, PH), 241),
-                Image.new("L", (PW, PH), 234))))
-    canvas = Image.blend(canvas, ImageChops.multiply(canvas, Image.new("RGB", (PW, PH), (152, 190, 172))), 0.14)
-
-    # 两侧冷压
-    cool = Image.new("L", (PW, PH), 0)
-    for box in ((-240, 0, 130, PH), (PW - 130, 0, PW + 240, PH)):
-        cool = ImageChops.lighter(cool, radial((PW, PH), box, 170))
-    canvas = Image.composite(Image.new("RGB", (PW, PH), (26, 44, 50)), canvas,
-                             cool.point(lambda v: int(v * 50 / 255)))
-    return canvas
-
-
-# --------------------------------------------------------------------------------------
-# 3. 舞台光：门洞下漏一束光，中央地面一片光池
-# --------------------------------------------------------------------------------------
-def stage_light(canvas: Image.Image) -> Image.Image:
-    ex, ey = ENEMY
-
-    # 门洞本身就是光源：锥体从门洞下沿往中央地面铺开
-    cone_shape = soft_poly([(GATE_X - 74, DOOR_BOTTOM - 8), (GATE_X + 74, DOOR_BOTTOM - 8),
-                            (ex + 232, 1216), (ex - 232, 1216)], 20)
-    cone_shape = ImageChops.multiply(cone_shape, vramp((PW, PH), [
-        (0.0, 0), (0.05, 120), (0.13, 236), (0.22, 255), (1.0, 255)]))
-    core_shape = soft_poly([(GATE_X - 40, DOOR_BOTTOM), (GATE_X + 40, DOOR_BOTTOM),
-                            (ex + 136, 1190), (ex - 136, 1190)], 16)
-    pool_shape = radial((PW, PH), (ex - 280, ey - 130, ex + 280, ey + 176), 52)
-    # 门槛：门洞正下方一条被光扫亮的横带（把"从这里进来"钉住）
-    sill_shape = radial((PW, PH), (GATE_X - 150, DOOR_BOTTOM - 12, GATE_X + 150, DOOR_BOTTOM + 54), 24)
-
-    # 锥体外压一档：舞台只剩中间一束
-    lit = ImageChops.lighter(cone_shape, ImageChops.lighter(core_shape, pool_shape))
-    lit = ImageChops.lighter(lit, sill_shape)
-    shade_map = lit.point(lambda v: 126 + int(v * 129 / 255))
-    canvas = ImageChops.multiply(canvas, Image.merge("RGB", (shade_map, shade_map, shade_map)))
-
-    # 加法混光
-    cone = ImageChops.multiply(cone_shape, vramp((PW, PH), [
-        (0.0, 0), (0.06, 34), (0.22, 66), (0.46, 112), (0.62, 150), (0.72, 136),
-        (0.84, 64), (0.93, 18), (1.0, 0)]))
-    core = ImageChops.multiply(core_shape, vramp((PW, PH), [
-        (0.0, 0), (0.09, 22), (0.30, 62), (0.52, 122), (0.63, 184), (0.76, 82),
-        (0.90, 10), (1.0, 0)]))
-    pool = ImageChops.multiply(pool_shape, vramp((PW, PH), [
-        (0.0, 0), (0.55, 0), (0.63, 255), (0.80, 255), (1.0, 0)]))
-    sill = ImageChops.multiply(sill_shape, Image.new("L", (PW, PH), 210))
-
-    halo = lit.filter(ImageFilter.GaussianBlur(74))
-    canvas = add_light(canvas, light_from_mask(halo, (186, 224, 196), 0.030))
-    canvas = add_light(canvas, light_from_mask(cone, (240, 238, 202), 0.21))
-    canvas = add_light(canvas, light_from_mask(core, (250, 246, 214), 0.14))
-    canvas = add_light(canvas, light_from_mask(pool, (246, 234, 190), 0.24))
-    canvas = add_light(canvas, light_from_mask(sill, (214, 240, 210), 0.16))
-
-    # 门板自己亮一点：给"传膳口"一个可读的锚点（暖木色）
-    gate = radial((PW, PH), (GATE_X - 100, -40, GATE_X + 100, DOOR_BOTTOM + 10), 46)
-    canvas = add_light(canvas, light_from_mask(gate, (212, 180, 132), 0.13))
-
-    # 左前玩家位补冷调环境光（站位区读得出来，且不与中央暖光打架）
-    px_, py_ = PLAYER
-    key = radial((PW, PH), (px_ - 186, py_ - 300, px_ + 186, py_ + 24), 78)
-    canvas = add_light(canvas, light_from_mask(key, (108, 148, 172), 0.075))
-    return canvas
-
-
-# --------------------------------------------------------------------------------------
-# 4. 地面反光：石砖上一道竖向湿光 + 光池边缘的一圈反照
-# --------------------------------------------------------------------------------------
-def floor_reflection(canvas: Image.Image) -> Image.Image:
-    ex, _ = ENEMY
-
-    # 门洞正下方：把门洞附近那一小条竖着压扁、贴在石砖上（湿地面的湿光）
-    top = DOOR_BOTTOM
-    bottom = ENEMY[1] + 40
-    band_src = canvas.crop((ex - 150, top, ex + 150, bottom))
-    refl = band_src.resize((300, int((bottom - top) * 0.30)), Image.LANCZOS)
-    refl = refl.filter(ImageFilter.GaussianBlur(10))
-    refl = ImageEnhance.Brightness(refl).enhance(0.34)
-    mask = vramp((300, refl.height), [(0.0, 118), (0.45, 56), (1.0, 0)])
-    layer = Image.new("RGB", (PW, PH), (0, 0, 0))
-    layer.paste(refl, (ex - 150, bottom))
-    full = Image.new("L", (PW, PH), 0)
-    full.paste(mask, (ex - 150, bottom))
-    canvas = Image.composite(ImageChops.add(canvas, layer), canvas, full)
-
-    # 石砖缝隙的竖向高光条：两侧货架 / 灶台的倒影
-    streaks = Image.new("RGB", (PW, PH), (0, 0, 0))
-    sd = ImageDraw.Draw(streaks)
-    for x, w, k in ((64, 24, 26), (128, 14, 18), (588, 14, 18), (650, 24, 26),
-                    (304, 10, 10), (416, 10, 10)):
-        sd.rectangle((x, DOOR_BOTTOM + 6, x + w, PH - FOREGROUND_H), fill=(k, k, int(k * 0.74)))
-    streaks = streaks.filter(ImageFilter.GaussianBlur(24))
-    fade = vramp((PW, PH), [(0.0, 0), (0.10, 70), (0.40, 40), (0.72, 26), (1.0, 0)])
-    streaks = ImageChops.multiply(streaks, Image.merge("RGB", (fade, fade, fade)))
-    canvas = add_light(canvas, streaks)
-    return canvas
-
-
-# --------------------------------------------------------------------------------------
-# 5. 蒸汽 / 暗角 / 颗粒
-# --------------------------------------------------------------------------------------
-def steam(canvas: Image.Image) -> Image.Image:
-    """灶上蒸气的余韵：只在光锥里飘，别盖住中央站位。"""
-    rng = random.Random(SEED + 3)
-    ex, ey = ENEMY
-    layer = Image.new("RGB", (PW, PH), (0, 0, 0))
-    d = ImageDraw.Draw(layer)
-    for _ in range(70):
-        t = rng.random()
-        y = int(120 + (ey + 140 - 120) * t)
-        half = 46 + 176 * t
-        x = int(ex + (rng.random() * 2 - 1) * half)
-        r = rng.choice((2, 3, 4, 5, 6))
-        v = rng.randrange(8, 20)
-        d.ellipse((x - r, y - r, x + r, y + r), fill=(v, int(v * 1.06), v))
-    return add_light(canvas, layer.filter(ImageFilter.GaussianBlur(3.2)))
-
-
-def cool_rim(canvas: Image.Image) -> Image.Image:
-    cool = Image.new("L", (PW, PH), 0)
-    for box in ((-240, 300, 130, PH), (PW - 130, 300, PW + 240, PH)):
-        cool = ImageChops.lighter(cool, radial((PW, PH), box, 150))
-    cool = ImageChops.lighter(cool, vramp((PW, PH), [(0.0, 0), (0.82, 0), (1.0, 118)]))
-    canvas = Image.composite(Image.new("RGB", (PW, PH), (24, 40, 44)), canvas,
-                             cool.point(lambda v: int(v * 22 / 255)))
-    return canvas
-
-
-def vignette(canvas: Image.Image) -> Image.Image:
-    vig = radial((PW, PH), (-PW * 0.10, PH * 0.02, PW * 1.10, PH * 1.02), 150)
-    vig = vig.point(lambda v: 136 + int(v * (255 - 136) / 255))
-    canvas = Image.composite(canvas, Image.new("RGB", (PW, PH), (6, 7, 7)), vig)
-    bottom = vramp((PW, PH), [(0.0, 250), (0.12, 255), (0.84, 246), (0.92, 206), (1.0, 176)])
-    return ImageChops.multiply(canvas, Image.merge("RGB", (bottom, bottom, bottom)))
-
-
-def grain(canvas: Image.Image) -> Image.Image:
-    rng = random.Random(SEED + 5)
-    small = Image.new("L", (90, 160))
-    small.putdata([rng.randrange(116, 141) for _ in range(90 * 160)])
-    g = small.resize((PW, PH), Image.BICUBIC)
-    up = g.point(lambda v: max(0, v - 128) // 2)
-    dn = g.point(lambda v: max(0, 128 - v) // 2)
-    return ImageChops.subtract(ImageChops.add(canvas, up.convert("RGB")), dn.convert("RGB"))
+    return Image.fromarray(np.clip(arr * 255.0, 0, 255).astype(np.uint8), "RGB")
 
 
 def save_webp(canvas: Image.Image, path: pathlib.Path) -> int:
@@ -326,29 +119,19 @@ def save_webp(canvas: Image.Image, path: pathlib.Path) -> int:
     for quality in (90, 86, 82, 78):
         canvas.save(path, "WEBP", quality=quality, method=6)
         size = path.stat().st_size
-        if size <= 400 * 1024:
+        if size <= MAX_BYTES:
             return size
-    raise SystemExit(f"{path.name} 压到 q78 仍有 {size // 1024} KB，超过 400 KB")
+    raise SystemExit(f"{path.name} 压到 q78 仍有 {size // 1024} KB，超过 {MAX_BYTES // 1024} KB")
 
 
 def main() -> None:
-    canvas = build_base()
-    canvas = grade_base(canvas)
-    canvas = stage_light(canvas)
-    canvas = floor_reflection(canvas)
-    canvas = steam(canvas)
-    canvas = cool_rim(canvas)
-    canvas = bloom(canvas, threshold=210, amount=0.06)
-    canvas = vignette(canvas)
-    canvas = grain(canvas)
-    canvas = ImageEnhance.Contrast(canvas).enhance(1.06)
-
-    out = OUT / OUT_NAME
-    size = save_webp(canvas, out)
-    print(f"[kitchen] {out.relative_to(ROOT)} {canvas.size} {size} bytes ({size / 1024:.1f} KB)")
-    print(f"[kitchen] 裁切 {CROP}（{CROP_W}×{CROP_H}）→ 内容 720×{CONTENT_H} + 近景 {FOREGROUND_H} ← kitchen.webp 1536×3072 / 48px tile")
-    print(f"[kitchen] 门洞 {DOOR_BOX} → 画布 x={GATE_X}，下沿 y={DOOR_BOTTOM}")
-    print(f"[kitchen] 敌人位 {ENEMY} / 玩家位 {PLAYER}（脚底），底部近景 {FOREGROUND_H}px")
+    canvas = grade(build_floor())
+    size = save_webp(canvas, OUT)
+    src = Image.open(SRC)
+    print(f"[kitchen] {OUT.relative_to(ROOT)} {canvas.size} {size} bytes ({size / 1024:.1f} KB)")
+    print(f"[kitchen] 源 {SRC.relative_to(ROOT)} {src.size} → 裁 ({CROP_X}, {CROP_Y}, "
+          f"{CROP_X + CROP_W}, {CROP_Y + CROP_H}) ×{SCALE}（不镜像）")
+    print(f"[kitchen] 光池中心 {ARENA}")
 
 
 if __name__ == "__main__":

@@ -1,8 +1,73 @@
-import { Branch, Button, Column, Image, Panel, Row, Spacer, Text } from '@phaser-mvvm/widgets/compose';
+import { Branch, Button, Column, Panel, Row, Spacer, Text } from '@phaser-mvvm/widgets/compose';
 import type { Ref } from '@phaser-mvvm/core';
+import { bindValue } from '@phaser-mvvm/phaser';
+import type { Button as ButtonWidget } from '@phaser-mvvm/widgets';
+import type Phaser from 'phaser';
 import type { SpeakerTone } from '../story/dialogue';
 import { buildDialoguePanel, buildStageHeader } from './hud-kit';
-import { CH01_KITCHEN_ASSET_KEYS } from '../assets/keys';
+import { iconButton } from './card-kit';
+import { UI_ICON_KEYS } from '../assets/keys';
+import { AVM_THEME } from '../theme/theme';
+import { cssColor } from '../theme/avm-tokens';
+
+/**
+ * 底部三键的统一几何（设计 px）。
+ *
+ * 2026-12-12 美化（WP4）前的毛病：三个键三种宽度（148 / 116 / 168）、两种高度，
+ * 图标是按钮外面 20px 的小图（两行之间对不齐，匕首那枚细得几乎看不见），
+ * 伪装期攻击键一隐藏，「潜行 (需贴墙)」就被挤到右缘、文字顶出按钮。
+ *
+ * 现在：同宽同高、图标在按钮里面且同一尺寸，竖排一列、右对齐——
+ * 左下角那只摇杆的激活区（半径 96 × 1.55）因此完全空出来。
+ * 宽度按最长的文案「潜行 (需贴墙)」定：图标 28 + 间隙 6 + 文字 160 + 图标两侧留白 12 + 内边距 16。
+ */
+const KEY_WIDTH = 224;
+const KEY_HEIGHT = 64;
+const KEY_GAP = 8;
+const KEY_ICON_SIZE = 28;
+const KEY_PADDING = { top: 8, bottom: 8, left: 8, right: 8 } as const;
+
+/** 图标颜色跟着按钮的文字色走（图标是纯白烘焙的，按钮不会替它染色）。 */
+function keyIconTint(variant: 'primary' | 'secondary', enabled: boolean): number {
+  if (!enabled) return AVM_THEME.colors.textDisabled;
+  return variant === 'primary' ? AVM_THEME.colors.onPrimary : AVM_THEME.colors.text;
+}
+
+/** 一枚底部操作键：固定宽高 + 按钮内图标（随可用/禁用染色）。 */
+function actionKey(
+  model: KitchenHudModel,
+  label: () => string,
+  iconKey: string,
+  options: {
+    readonly name: string;
+    readonly variant: 'primary' | 'secondary';
+    /** 可不可按；省略 = 永远可按。 */
+    readonly enabled?: () => boolean;
+    /** 显不显示；省略 = 永远显示。 */
+    readonly visible?: () => boolean;
+    readonly onClick: () => void;
+  },
+): ButtonWidget {
+  const readEnabled = options.enabled ?? ((): boolean => true);
+  const icon = model.makeIcon(iconKey, KEY_ICON_SIZE, keyIconTint(options.variant, readEnabled()));
+  const button = iconButton(label, icon, {
+    name: options.name,
+    variant: options.variant,
+    size: 'md',
+    width: KEY_WIDTH,
+    height: KEY_HEIGHT,
+    padding: KEY_PADDING,
+    disabled: () => !readEnabled(),
+    ...(options.visible ? { visible: options.visible } : {}),
+    onClick: options.onClick,
+  });
+  if (options.enabled) {
+    bindValue(button, readEnabled, (enabled) => {
+      icon.setTint(keyIconTint(options.variant, enabled));
+    });
+  }
+  return button;
+}
 
 export interface KitchenHudModel {
   readonly objective: Ref<string>;
@@ -47,6 +112,13 @@ export interface KitchenHudModel {
   /** 本节结束（结束卡/失败卡）后隐藏底部操作条。 */
   readonly runOver: Ref<boolean>;
   readonly onMenu: () => void;
+  /**
+   * 造一枚底部操作键的图标：已按设计 px 定好尺寸、已染色、左上原点。
+   *
+   * 基座图标是纯白烘焙的，按钮不会替它染色；而 primary 键可用时是鎏金底、禁用时是深色底，
+   * 一种颜色两头都不对，所以要传现成的 GameObject（做法见 `card-kit` 的 `iconButton` 注释）。
+   */
+  readonly makeIcon: (key: string, size: number, tint: number) => Phaser.GameObjects.Image;
   /** 左上角目标区点开任务面板（邮件 uid=255 第 3 条）。 */
   readonly onQuests: () => void;
   /** 这一刻能不能开任务面板（对话/卡面/演出/转场/失败/结束期间为 false）。 */
@@ -95,7 +167,8 @@ export function buildKitchenHud(model: KitchenHudModel): void {
         size: 'sm',
         align: 'center',
         alignSelf: 'center',
-        style: { color: '#ff6b5b' },
+        // 颜色只取主题令牌（基座守则）：危险 = 朱红，提示 = 鎏金高亮。
+        style: { color: cssColor(AVM_THEME.colors.danger) },
         visible: () => model.alertText.value !== '',
       });
 
@@ -118,7 +191,7 @@ export function buildKitchenHud(model: KitchenHudModel): void {
               });
               Text(() => model.disguiseClock.value, {
                 size: 'sm',
-                style: { color: '#ff5b5b' },
+                style: { color: cssColor(AVM_THEME.colors.danger) },
                 visible: () => model.disguiseCritical.value,
               });
             });
@@ -176,50 +249,43 @@ export function buildKitchenHud(model: KitchenHudModel): void {
             });
           },
           explore: () => {
-            Column({ width: 'fill', padding: 24, gap: 10 }, () => {
+            Column({ width: 'fill', padding: 24, gap: KEY_GAP, alignItems: 'end' }, () => {
               Text(() => model.sneakHint.value, {
                 size: 'sm',
-                align: 'center',
-                alignSelf: 'center',
-                style: { color: '#ffd166' },
+                align: 'right',
+                style: { color: cssColor(AVM_THEME.colors.focusRing) },
                 visible: () => model.sneakHint.value !== '',
               });
-              Row({ width: 'fill', justifyContent: 'end', alignItems: 'center', gap: 8 }, () => {
-                Image({ texture: CH01_KITCHEN_ASSET_KEYS.ui.footprints, width: 20, height: 20 });
-                Button(
-                  () =>
-                    model.sneakOn.value ? '潜行·开' : model.sneakReady.value ? '潜行' : '潜行 (需贴墙)',
-                  {
-                    variant: 'secondary',
-                    size: 'sm',
-                    width: 148,
-                    onClick: model.onSneak,
-                  },
-                );
-                Image({
-                  texture: CH01_KITCHEN_ASSET_KEYS.ui.dagger,
-                  width: 20,
-                  height: 20,
-                  visible: () => !model.disguised.value && !model.stealthDisguised.value,
-                });
-                Button(() => model.attackLabel.value, {
-                  variant: 'primary',
-                  size: 'sm',
-                  width: 116,
-                  disabled: () => !model.backstabAvailable.value,
-                  visible: () => !model.disguised.value && !model.stealthDisguised.value,
-                  onClick: model.onBackstab,
-                });
+              actionKey(
+                model,
+                () =>
+                  model.sneakOn.value ? '潜行·开' : model.sneakReady.value ? '潜行' : '潜行 (需贴墙)',
+                UI_ICON_KEYS.sneak,
+                { name: 'kitchen-key-sneak', variant: 'secondary', onClick: model.onSneak },
+              );
+              /**
+               * 攻击键：伪装期（剧本「善变」/ 背刺变身）整键隐藏，语义不变。
+               *
+               * 隐藏时留一个同尺寸的占位：另外两键不会跳到拇指底下——
+               * 刚按完「偷袭」就误触「交互」是真实会发生的（按钮在手下换了位置）。
+               */
+              actionKey(model, () => model.attackLabel.value, UI_ICON_KEYS.backstab, {
+                name: 'kitchen-key-attack',
+                variant: 'primary',
+                enabled: () => model.backstabAvailable.value,
+                visible: () => !model.disguised.value && !model.stealthDisguised.value,
+                onClick: model.onBackstab,
               });
-              Row({ width: 'fill', justifyContent: 'end', alignItems: 'center', gap: 8 }, () => {
-                Image({ texture: CH01_KITCHEN_ASSET_KEYS.ui.screen, width: 20, height: 20 });
-                Button(() => model.interactLabel.value, {
-                  variant: 'primary',
-                  size: 'lg',
-                  width: 168,
-                  disabled: () => !model.interactAvailable.value,
-                  onClick: model.onInteract,
-                });
+              Spacer({
+                width: KEY_WIDTH,
+                height: KEY_HEIGHT,
+                visible: () => model.disguised.value || model.stealthDisguised.value,
+              });
+              actionKey(model, () => model.interactLabel.value, UI_ICON_KEYS.interact, {
+                name: 'kitchen-key-interact',
+                variant: 'primary',
+                enabled: () => model.interactAvailable.value,
+                onClick: model.onInteract,
               });
             });
           },

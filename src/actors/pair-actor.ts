@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import type { MapPoint } from '../map/types';
 import { characterDepth } from '../render/layers';
 import { makeSceneText } from '../ui/cinematic';
+import { addContactShadow } from '../ui/fx-kit';
 import {
   CH01_KITCHEN_FRAME,
   CH01_KITCHEN_WALK_FRAME_COUNT,
@@ -19,11 +20,21 @@ import {
  * 两位都是**人形幻影**（一个觉得御膳房是他们的了，一个是老肯），不是矿工：
  * 游戏里「矿工」专指因泰里的机器人门卫，别把人类角色套成机器人。
  */
+
+/** 脚底接触阴影：宽 × 高（设计 px）与不透明度（与巡逻怪同一套数值）。 */
+const SHADOW_WIDTH = 96;
+const SHADOW_HEIGHT = 28;
+const SHADOW_ALPHA = 0.6;
+/** 中心实心半径占比：踩实的核心大一点，暗色地砖上才读得出「脚踩在地上」。 */
+const SHADOW_CORE = 0.4;
+
 export class PairActor {
   readonly name: string;
   private readonly container: Phaser.GameObjects.Container;
   private readonly sprite: Phaser.GameObjects.Sprite;
   private readonly label: Phaser.GameObjects.Text;
+  /** 脚底接触阴影（`addContactShadow`）：不在容器里——它要压在地面之上、角色与迷雾之下。 */
+  private readonly shadow: Phaser.GameObjects.Image;
   private readonly mapHeight: number;
   private positionValue: MapPoint;
   private path: MapPoint[] = [];
@@ -79,6 +90,14 @@ export class PairActor {
       depth: 0,
     });
     this.container.add([this.sprite, this.label]);
+    this.shadow = addContactShadow(scene, {
+      x: start.x,
+      y: start.y + 2,
+      width: SHADOW_WIDTH,
+      height: SHADOW_HEIGHT,
+      alpha: SHADOW_ALPHA,
+      core: SHADOW_CORE,
+    }).setVisible(false);
     for (const key of Object.values(cast.walk)) {
       if (!scene.textures.exists(key)) continue;
       const texture = scene.textures.get(key);
@@ -141,6 +160,7 @@ export class PairActor {
     this.positionValue = point;
     this.container.setPosition(point.x, point.y);
     this.container.setDepth(characterDepth(point.y, this.mapHeight));
+    this.shadow.setPosition(point.x, point.y + 2);
   }
 
   /**
@@ -188,6 +208,7 @@ export class PairActor {
     this.visibility = 0;
     this.targetVisibility = 0;
     this.container.setVisible(false);
+    this.shadow.setVisible(false);
   }
 
   /** 玩家视线是否落在该角色格；被挡住/出视野时淡出。 */
@@ -204,11 +225,16 @@ export class PairActor {
   setPuppetMode(on: boolean): void {
     this.puppet = on;
     this.label.setVisible(!on);
-    if (!on) return;
+    if (!on) {
+      // 退出木偶模式后回到「脚本可见 + 视线淡出」那套；阴影交给 `updateVisibility()` / `hideNow()`。
+      this.shadow.setVisible(false);
+      return;
+    }
     this.scriptVisible = true;
     this.visionVisible = true;
     this.visibility = 1;
     this.container.setVisible(true).setAlpha(1);
+    this.shadow.setVisible(true).setAlpha(SHADOW_ALPHA);
   }
 
   /**
@@ -223,6 +249,7 @@ export class PairActor {
     this.puppetWalking = walking;
     this.container.setPosition(point.x, point.y).setDepth(characterDepth(point.y, this.mapHeight));
     this.container.setVisible(true).setAlpha(1);
+    this.shadow.setPosition(point.x, point.y + 2).setVisible(true).setAlpha(SHADOW_ALPHA);
   }
 
   updateVisibility(dtMs: number): void {
@@ -231,9 +258,11 @@ export class PairActor {
     if (this.visibility < 0.01) {
       this.visibility = 0;
       this.container.setVisible(false);
+      this.shadow.setVisible(false);
       return;
     }
     this.container.setVisible(true).setAlpha(this.visibility);
+    this.shadow.setVisible(true).setAlpha(SHADOW_ALPHA * this.visibility);
   }
 
   private applyVisibilityTarget(): void {
@@ -277,6 +306,7 @@ export class PairActor {
   }
 
   destroy(): void {
+    this.shadow.destroy();
     this.container.destroy(true);
   }
 }

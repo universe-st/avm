@@ -1,6 +1,8 @@
 import Phaser from 'phaser';
 import { getTheme, prefersReducedMotion } from '@phaser-mvvm/phaser';
 import { getViewportPlan } from '../app/viewport';
+import { SCREEN_LAYERS } from '../render/layers';
+import { rgbaColor } from '../theme/avm-tokens';
 
 export const INK = 0x05060a;
 export const PAPER = 0xf2efe6;
@@ -177,7 +179,13 @@ export function addStaticStarfield(scene: Phaser.Scene): Phaser.GameObjects.Grap
   return graphics;
 }
 
-/** 上下压暗 + 暗角。用 Canvas 纹理，避免硬边矩形。 */
+/**
+ * 上下轻压 + 暗角。用 Canvas 纹理，避免硬边矩形。
+ *
+ * 2026-12-12 美化：下半屏原来压到 0.86–0.97（再叠暗角几乎全黑），夜空那张的**城市剪影根本看不见**。
+ * 现在只做轻压（底部 0.34），把「白字可读」交给主文字自己的衬底带（`addTextBacking`）与遮幅
+ * （`addLetterbox`）：亮色校园图上白字坐在衬底带里，夜空剪影在带子下面照常透出来。
+ */
 export function addCinematicScrim(scene: Phaser.Scene): void {
   const plan = getViewportPlan();
   const { designWidth: w, designHeight: h } = plan;
@@ -188,13 +196,7 @@ export function addCinematicScrim(scene: Phaser.Scene): void {
     if (texture) {
       const ctx = texture.context;
       const gradient = ctx.createLinearGradient(0, 0, 0, h);
-      gradient.addColorStop(0, 'rgba(5, 6, 10, 0.58)');
-      gradient.addColorStop(0.2, 'rgba(5, 6, 10, 0.08)');
-      gradient.addColorStop(0.44, 'rgba(5, 6, 10, 0.06)');
-      gradient.addColorStop(0.58, 'rgba(5, 6, 10, 0.44)');
-      gradient.addColorStop(0.7, 'rgba(5, 6, 10, 0.7)');
-      gradient.addColorStop(0.82, 'rgba(5, 6, 10, 0.86)');
-      gradient.addColorStop(1, 'rgba(5, 6, 10, 0.97)');
+      for (const [stop, alpha] of SCRIM_STOPS) gradient.addColorStop(stop, rgbaColor(INK, alpha));
       ctx.fillStyle = gradient;
       ctx.fillRect(0, 0, 8, h);
       texture.refresh();
@@ -215,9 +217,7 @@ export function addCinematicScrim(scene: Phaser.Scene): void {
     if (texture) {
       const ctx = texture.context;
       const gradient = ctx.createRadialGradient(128, 128, 32, 128, 128, 128);
-      gradient.addColorStop(0, 'rgba(5, 6, 10, 0)');
-      gradient.addColorStop(0.62, 'rgba(5, 6, 10, 0.06)');
-      gradient.addColorStop(1, 'rgba(5, 6, 10, 0.78)');
+      for (const [stop, alpha] of VIGNETTE_STOPS) gradient.addColorStop(stop, rgbaColor(INK, alpha));
       ctx.fillStyle = gradient;
       ctx.fillRect(0, 0, 256, 256);
       texture.refresh();
@@ -231,6 +231,140 @@ export function addCinematicScrim(scene: Phaser.Scene): void {
       .setDepth(5)
       .setAlpha(0.9);
   }
+}
+
+/** 纵向轻压的色标（归一化位置 → 墨色不透明度）：中段几乎不压，底部只压到 0.34。 */
+const SCRIM_STOPS: readonly (readonly [number, number])[] = [
+  [0, 0.46],
+  [0.14, 0.05],
+  [0.5, 0],
+  [0.66, 0.1],
+  [0.82, 0.22],
+  [1, 0.34],
+];
+
+/** 暗角的色标：只压四角与边缘（原来边缘 0.78，底边中心叠上去把剪影吃掉了）。 */
+const VIGNETTE_STOPS: readonly (readonly [number, number])[] = [
+  [0, 0],
+  [0.7, 0.03],
+  [1, 0.5],
+];
+
+export interface LetterboxOptions {
+  /** 上遮幅高（设计 px）；0 = 不画。默认 84（正好托住右上角两个图标按钮）。 */
+  readonly top?: number;
+  /** 下遮幅高（设计 px）；0 = 不画。默认 72（「点击继续」坐在里面）。 */
+  readonly bottom?: number;
+  /** 遮幅朝画面内那条羽化带的高度；默认 56。 */
+  readonly feather?: number;
+  /** 深度；默认 `SCREEN_LAYERS.letterbox`。 */
+  readonly depth?: number;
+}
+
+/**
+ * 上下遮幅（电影画幅）：两条墨色边 + 朝画面内的一条渐隐羽化。
+ *
+ * 屏幕层：`setScrollFactor(0)`，depth 默认 `SCREEN_LAYERS.letterbox`（压在世界 / 立绘之上、Compose UI 之下）。
+ * 纯静态构图，reduced 与非 reduced 一致。返回 Container（最多 4 个子对象），由调用方 `destroy()`。
+ */
+export function addLetterbox(
+  scene: Phaser.Scene,
+  options: LetterboxOptions = {},
+): Phaser.GameObjects.Container {
+  const plan = getViewportPlan();
+  const { designWidth: w, designHeight: h } = plan;
+  const top = Math.max(0, Math.round(options.top ?? 84));
+  const bottom = Math.max(0, Math.round(options.bottom ?? 72));
+  const feather = Math.max(0, Math.round(options.feather ?? 56));
+  const depth = options.depth ?? SCREEN_LAYERS.letterbox;
+  const children: Phaser.GameObjects.GameObject[] = [];
+
+  const fadeKey = (down: boolean): string => `__avm.cine.letterbox.${down ? 'down' : 'up'}`;
+  const ensureFade = (down: boolean): string | null => {
+    const key = fadeKey(down);
+    if (scene.textures.exists(key)) return key;
+    const texture = scene.textures.createCanvas(key, 4, 64);
+    if (!texture) return null;
+    const ctx = texture.context;
+    const gradient = ctx.createLinearGradient(0, 0, 0, 64);
+    // down：顶边不透明 → 底边透明（上遮幅朝下羽化）；up 相反（下遮幅朝上羽化）。
+    for (let i = 0; i <= 8; i += 1) {
+      const t = i / 8;
+      const alpha = 0.6 * Math.pow(down ? 1 - t : t, 1.4);
+      gradient.addColorStop(t, rgbaColor(INK, alpha));
+    }
+    ctx.fillStyle = gradient;
+    ctx.fillRect(0, 0, 4, 64);
+    texture.refresh();
+    return key;
+  };
+
+  if (top > 0) {
+    children.push(scene.add.rectangle(0, 0, w, top, INK, 0.94).setOrigin(0, 0));
+    const key = feather > 0 ? ensureFade(true) : null;
+    if (key) {
+      children.push(scene.add.image(0, top, key).setOrigin(0, 0).setDisplaySize(w, feather));
+    }
+  }
+  if (bottom > 0) {
+    children.push(scene.add.rectangle(0, h - bottom, w, bottom, INK, 0.94).setOrigin(0, 0));
+    const key = feather > 0 ? ensureFade(false) : null;
+    if (key) {
+      children.push(
+        scene.add.image(0, h - bottom - feather, key).setOrigin(0, 0).setDisplaySize(w, feather),
+      );
+    }
+  }
+
+  return scene.add.container(0, 0, children).setDepth(depth).setScrollFactor(0);
+}
+
+export interface TextBackingOptions {
+  /** 衬底带的上沿 / 下沿（设计 y）。 */
+  readonly top: number;
+  readonly bottom: number;
+  /** 带中段的峰值不透明度；默认 0.62。 */
+  readonly peak?: number;
+  /** 深度；默认 `SCREEN_LAYERS.letterbox - 1`（夹在速度线层与遮幅之间）。 */
+  readonly depth?: number;
+}
+
+/**
+ * 主文字的衬底带：一条上下都渐隐的墨底带，只托住文字那一段。
+ *
+ * 以前白字直接压在画面上，靠整屏下半部压黑保证可读；现在衬底带**只盖文字这一段**，
+ * 带子下面（城市剪影、地面）照常透出来。屏幕层（`setScrollFactor(0)`），静态。
+ * 返回的 Image 由调用方 `destroy()`。
+ */
+export function addTextBacking(
+  scene: Phaser.Scene,
+  options: TextBackingOptions,
+): Phaser.GameObjects.Image | null {
+  const plan = getViewportPlan();
+  const peak = Math.min(1, Math.max(0, options.peak ?? 0.62));
+  const key = `__avm.cine.backing.${peak.toFixed(2)}`;
+  if (!scene.textures.exists(key)) {
+    const texture = scene.textures.createCanvas(key, 8, 128);
+    if (texture) {
+      const ctx = texture.context;
+      const gradient = ctx.createLinearGradient(0, 0, 0, 128);
+      gradient.addColorStop(0, rgbaColor(INK, 0));
+      gradient.addColorStop(0.24, rgbaColor(INK, peak));
+      gradient.addColorStop(0.76, rgbaColor(INK, peak));
+      gradient.addColorStop(1, rgbaColor(INK, 0));
+      ctx.fillStyle = gradient;
+      ctx.fillRect(0, 0, 8, 128);
+      texture.refresh();
+    }
+  }
+  if (!scene.textures.exists(key)) return null;
+  const height = Math.max(1, options.bottom - options.top);
+  return scene.add
+    .image(0, options.top, key)
+    .setOrigin(0, 0)
+    .setDisplaySize(plan.designWidth, height)
+    .setScrollFactor(0)
+    .setDepth(options.depth ?? SCREEN_LAYERS.letterbox - 1);
 }
 
 export interface SparkOptions {
@@ -513,19 +647,26 @@ export class WarOverlay {
   }
 }
 
-/** 最后的日期/校名卡：金线展开 + 两行错峰淡入。 */
+/** 最后的日期/校名卡：金线展开 + 两行错峰淡入（+ 可选副标题）。 */
 export class TitleCard {
   private readonly scene: Phaser.Scene;
   private readonly container: Phaser.GameObjects.Container;
   private readonly rule: Phaser.GameObjects.Rectangle;
   private readonly date: Phaser.GameObjects.Text;
   private readonly school: Phaser.GameObjects.Text;
+  /** 副标题（可选）：不传就不显示——寝室 / 御膳房的章节卡不带副标题，行为不变。 */
+  private readonly subtitle: Phaser.GameObjects.Text;
+  private readonly subtitleText: string;
 
-  constructor(scene: Phaser.Scene, options: { depth?: number; screenSpace?: boolean } = {}) {
+  constructor(
+    scene: Phaser.Scene,
+    options: { depth?: number; screenSpace?: boolean; subtitle?: string; y?: number } = {},
+  ) {
     this.scene = scene;
     const plan = getViewportPlan();
+    this.subtitleText = options.subtitle ?? '';
     this.container = scene.add
-      .container(plan.designWidth / 2, plan.designHeight * 0.7)
+      .container(plan.designWidth / 2, options.y ?? plan.designHeight * 0.7)
       .setDepth(options.depth ?? 12)
       .setAlpha(0)
       .setVisible(false);
@@ -553,20 +694,33 @@ export class TitleCard {
       depth: 0,
       alpha: 0,
     });
-    this.container.add([this.rule, this.date, this.school]);
+    // 副标题：24px 鎏金、字距拉开，压在校名下面（卡片件的「标题 + 副标题」同一种关系）。
+    this.subtitle = makeSceneText(scene, 0, 184, '', {
+      size: 24,
+      color: GOLD,
+      letterSpacing: 6,
+      originX: 0.5,
+      originY: 0.5,
+      depth: 0,
+      alpha: 0,
+    });
+    this.container.add([this.rule, this.date, this.school, this.subtitle]);
     if (options.screenSpace === true) {
       this.rule.setScrollFactor(0);
       this.date.setScrollFactor(0);
       this.school.setScrollFactor(0);
+      this.subtitle.setScrollFactor(0);
     }
   }
 
   show(lines: readonly string[]): void {
     this.date.setText(lines[0] ?? '');
     this.school.setText(lines[1] ?? '');
+    this.subtitle.setText(this.subtitleText);
     this.container.setVisible(true).setAlpha(1);
     this.date.setAlpha(0).setY(62);
     this.school.setAlpha(0).setY(132);
+    this.subtitle.setAlpha(0).setY(194);
     this.rule.setScale(0, 1);
 
     this.scene.tweens.add({
@@ -591,6 +745,16 @@ export class TitleCard {
       duration: 560,
       ease: 'Sine.easeOut',
     });
+    if (this.subtitleText !== '') {
+      this.scene.tweens.add({
+        targets: this.subtitle,
+        alpha: 0.92,
+        y: 184,
+        delay: 620,
+        duration: 560,
+        ease: 'Sine.easeOut',
+      });
+    }
   }
 
   hide(): void {
@@ -608,6 +772,7 @@ export class TitleCard {
     this.scene.tweens.killTweensOf(this.rule);
     this.scene.tweens.killTweensOf(this.date);
     this.scene.tweens.killTweensOf(this.school);
+    this.scene.tweens.killTweensOf(this.subtitle);
     this.container.destroy(true);
   }
 }

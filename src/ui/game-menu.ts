@@ -1,6 +1,7 @@
+import type Phaser from 'phaser';
 import type { ModalHandle, MVVMPlugin } from '@phaser-mvvm/phaser';
 import { ref } from '@phaser-mvvm/core';
-import { Branch, Button, Column, Divider, Panel, Row, Slider, Text } from '@phaser-mvvm/widgets/compose';
+import { Branch, Button, Column, Panel, Rect, Row, Slider, Text } from '@phaser-mvvm/widgets/compose';
 import { settings } from '../app/settings';
 import {
   SAVE_WRITE_MESSAGES,
@@ -17,9 +18,12 @@ import type { AttributeKey } from '../rpg/attributes';
 import { buildCharacterPage, buildItemPage } from './rpg-menu';
 import { itemRows, type ItemFilter } from './rpg-menu-model';
 import { audioDirector } from '../audio/audio-director';
-import { RPG_UI_ASSET_KEYS } from '../assets/keys';
+import { RPG_UI_ASSET_KEYS, UI_ICON_KEYS } from '../assets/keys';
 import { bgmManager } from '../audio/bgm-manager';
-import { MODAL_NO_AUTOFOCUS } from './modal-guard';
+import { AVM_THEME } from '../theme/theme';
+import { CARD_TOKENS } from '../theme/avm-tokens';
+import { cardHeader, goldRule, iconButton } from './card-kit';
+import { MODAL_NO_AUTOFOCUS, modalTransition } from './modal-guard';
 import { renderSaveSlotList } from './save-slots';
 
 /**
@@ -56,6 +60,50 @@ const MENU_TITLES: Readonly<Record<MenuView, string>> = {
   items: '物品',
 };
 
+/** 菜单图标的显示尺寸（设计 px）：图标是 96px 纯白烘焙，按 26–40 显示才不糊在按钮里。 */
+const MENU_ICON_SIZE = 36;
+
+/**
+ * 预先缩好的图标：按钮按「图标自然尺寸」取显示大小，直接传 96px 的纹理 key 会被撑到按钮内容盒
+ * 那么大（56px）。先 `setDisplaySize` 再交给 `iconButton`（`naturalIconSize` 读 `displayWidth`）。
+ */
+function sizedIcon(scene: Phaser.Scene, key: string, size: number = MENU_ICON_SIZE): Phaser.GameObjects.Image {
+  return scene.add.image(0, 0, key).setOrigin(0, 0).setDisplaySize(size, size);
+}
+
+/**
+ * 「角色」用的程序化人形图标（图标集里没有人物；标记/图标类不引图片，程序化绘制）。
+ *
+ * 造型照图标集的规格：96×96、线宽 6、四周留 8、纯白（取主题 `colors.text`）——
+ * 圆头端点用小圆补出来（WebGL 的 Graphics 没有圆头线帽）。
+ */
+function personIcon(scene: Phaser.Scene): Phaser.GameObjects.Container {
+  const color = AVM_THEME.colors.text;
+  const glyph = scene.add.graphics();
+  glyph.lineStyle(6, color, 1);
+  glyph.strokeCircle(48, 30, 17);
+  glyph.beginPath();
+  glyph.moveTo(18, 80);
+  glyph.lineTo(18, 68);
+  glyph.arc(48, 68, 30, Math.PI, 0, false);
+  glyph.lineTo(78, 80);
+  glyph.strokePath();
+  glyph.fillStyle(color, 1);
+  glyph.fillCircle(18, 80, 3);
+  glyph.fillCircle(78, 80, 3);
+  const box = scene.add.container(0, 0, [glyph]);
+  box.setSize(96, 96);
+  return box;
+}
+
+/** 分组小标题：一行小字 + 一条细金线拉到右边（卡内最轻的一档金）。 */
+function menuGroupLabel(label: string): void {
+  Row({ width: 'fill', gap: 10, alignItems: 'center' }, () => {
+    Text(label, { size: 'xs', tone: 'muted' });
+    Rect({ grow: 1, height: 1, color: CARD_TOKENS.gold, alpha: 0.35 });
+  });
+}
+
 export interface GameMenuOptions {
   /** 打开菜单那一刻的存档可用性（菜单期间游戏是暂停的，状态不会变）。 */
   readonly availability: SaveAvailability;
@@ -84,6 +132,8 @@ export interface GameMenuOptions {
 }
 
 export function openGameMenu(mvvm: MVVMPlugin, options: GameMenuOptions): ModalHandle {
+  // 图标是现建现挂的 GameObject：场景从 UI 根节点拿（`scene` 在 vendor 里是 protected）。
+  const scene = mvvm.root.scene;
   const view = ref<MenuView>('root');
   const selected = ref<SaveSlotId | null>(null);
   const notice = ref('');
@@ -138,78 +188,89 @@ export function openGameMenu(mvvm: MVVMPlugin, options: GameMenuOptions): ModalH
 
   modal = mvvm.modal.open(
     () => {
-      Panel({ width: 660, padding: 20, gap: 10, variant: 'surface' }, () => {
-        Row({ width: 'fill', justifyContent: 'space-between', alignItems: 'center' }, () => {
-          Text(() => MENU_TITLES[view.value], { size: 'lg' });
-          if (options.sceneLabel) {
-            Text(options.sceneLabel, { size: 'xs', tone: 'muted' });
-          }
-        });
-        Divider({});
+      // 零内边距：卡头的压边与金线要贴卡片边；正文块自己带内边距。
+      Panel({ width: 660, padding: 0, gap: 0, variant: 'surface', radius: 10, elevation: 10 }, () => {
+        // 卡头标题跟着页面换（`view`）；像素字体在建卡那一刻按「菜单」判定，别的标题都不含缺字。
+        cardHeader(
+          () => MENU_TITLES[view.value],
+          options.sceneLabel === undefined ? {} : { subtitle: options.sceneLabel },
+        );
 
-        Branch(() => view.value, {
-          // ---------------------------------------------------------- 根菜单
-          root: () => {
-            Column({ width: 'fill', gap: 10, alignItems: 'stretch' }, () => {
-              if (options.showRpg !== false) {
-                Button('角色', {
+        Column({ width: 'fill', padding: 22, gap: 14 }, () => {
+          Branch(() => view.value, {
+            // ---------------------------------------------------------- 根菜单
+            root: () => {
+              Column({ width: 'fill', gap: 10, alignItems: 'stretch' }, () => {
+                if (options.showRpg !== false) {
+                  menuGroupLabel('队伍');
+                  Row({ width: 'fill', gap: 10, alignItems: 'stretch' }, () => {
+                    iconButton('角色', personIcon(scene), {
+                      variant: 'secondary',
+                      size: 'md',
+                      width: 'fill',
+                      onClick: () => {
+                        audioDirector.playClick();
+                        go('character');
+                      },
+                    });
+                    iconButton('物品', sizedIcon(scene, UI_ICON_KEYS.item), {
+                      variant: 'secondary',
+                      size: 'md',
+                      width: 'fill',
+                      onClick: () => {
+                        audioDirector.playClick();
+                        go('items');
+                      },
+                    });
+                  });
+                }
+                menuGroupLabel('系统');
+                iconButton('音量设置', sizedIcon(scene, UI_ICON_KEYS.volume), {
                   variant: 'secondary',
                   size: 'md',
                   onClick: () => {
                     audioDirector.playClick();
-                    go('character');
+                    go('volume');
                   },
                 });
-                Button('物品', {
+                iconButton('读取存档', sizedIcon(scene, UI_ICON_KEYS.load), {
                   variant: 'secondary',
                   size: 'md',
                   onClick: () => {
                     audioDirector.playClick();
-                    go('items');
+                    go('load');
                   },
                 });
-              }
-              Button('音量设置', {
-                variant: 'secondary',
-                size: 'md',
-                onClick: () => {
-                  audioDirector.playClick();
-                  go('volume');
-                },
+                const saveIcon = sizedIcon(scene, UI_ICON_KEYS.save);
+                if (!options.availability.allowed) {
+                  // 图标是纯白烘焙的：置灰的按钮要跟着文字一起暗下去，否则白图标看着还能按。
+                  saveIcon.setTint(AVM_THEME.colors.textDisabled);
+                }
+                iconButton('保存存档', saveIcon, {
+                  variant: 'secondary',
+                  size: 'md',
+                  disabled: !options.availability.allowed,
+                  onClick: () => {
+                    audioDirector.playClick();
+                    go('save');
+                  },
+                });
+                // 不能存档时把原因直接写在按钮下面：玩家不需要点一下才知道为什么。
+                Text(options.availability.allowed ? '自由探索时可随时存档' : options.availability.message, {
+                  size: 'xs',
+                  tone: 'muted',
+                });
+                iconButton('返回标题', sizedIcon(scene, UI_ICON_KEYS.back), {
+                  variant: 'ghost',
+                  size: 'md',
+                  onClick: () => {
+                    audioDirector.playClick();
+                    // 场景自己弹「返回标题？」二次确认；菜单留在下面，取消后还能继续操作。
+                    options.onRequestTitle();
+                  },
+                });
               });
-              Button('读取存档', {
-                variant: 'secondary',
-                size: 'md',
-                onClick: () => {
-                  audioDirector.playClick();
-                  go('load');
-                },
-              });
-              Button('保存存档', {
-                variant: 'secondary',
-                size: 'md',
-                disabled: !options.availability.allowed,
-                onClick: () => {
-                  audioDirector.playClick();
-                  go('save');
-                },
-              });
-              // 不能存档时把原因直接写在按钮下面：玩家不需要点一下才知道为什么。
-              Text(options.availability.allowed ? '自由探索时可随时存档' : options.availability.message, {
-                size: 'xs',
-                tone: 'muted',
-              });
-              Button('返回标题', {
-                variant: 'ghost',
-                size: 'md',
-                onClick: () => {
-                  audioDirector.playClick();
-                  // 场景自己弹「返回标题？」二次确认；菜单留在下面，取消后还能继续操作。
-                  options.onRequestTitle();
-                },
-              });
-            });
-          },
+            },
 
           // ---------------------------------------------------------- 角色
           character: () => {
@@ -431,10 +492,10 @@ export function openGameMenu(mvvm: MVVMPlugin, options: GameMenuOptions): ModalH
           },
         });
 
-        Divider({});
-        Row({ width: 'fill', justifyContent: 'space-between', alignItems: 'center' }, () => {
-          Row({ gap: 10 }, () => {
-            Button('返回', {
+        goldRule('fill');
+
+        Row({ width: 'fill', justifyContent: 'space-between', alignItems: 'center' }, () => {          Row({ gap: 10 }, () => {
+            iconButton('返回', sizedIcon(scene, UI_ICON_KEYS.back, 30), {
               variant: 'ghost',
               size: 'sm',
               width: 150,
@@ -455,10 +516,12 @@ export function openGameMenu(mvvm: MVVMPlugin, options: GameMenuOptions): ModalH
             },
           });
         });
+        });
       });
     },
     {
       ...MODAL_NO_AUTOFOCUS,
+      transition: modalTransition(),
       dismissible: true,
       name: 'stage-menu',
       onClose: () => options.onClose?.(),

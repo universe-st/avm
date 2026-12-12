@@ -5,7 +5,8 @@ import { audioDirector } from '../audio/audio-director';
 import { AVM_THEME } from '../theme/theme';
 import { TRACK_SKY, TRACK_SKY_LIGHT, trackSkyCss } from '../theme/track-colors';
 import { canTrackQuest, type QuestId, type QuestView } from '../story/quests';
-import { MODAL_NO_AUTOFOCUS } from './modal-guard';
+import { cardHeader } from './card-kit';
+import { MODAL_NO_AUTOFOCUS, modalTransition } from './modal-guard';
 
 /**
  * 任务列表 / 任务详情（Compose 模态，2026-12-11 邮件 uid=255 第 3 条 + 第 7 条）。
@@ -79,17 +80,22 @@ export function openQuestPanel(
   let modal: QuestPanelHandle = null as unknown as QuestPanelHandle;
   const modalHandle = mvvm.modal.open(
     () => {
-      Panel({ width: 620, padding: 24, gap: 14, variant: 'surface' }, () => {
+      // 零内边距：卡头的压边与金线要贴卡片边；正文块自己带内边距。
+      Panel({ width: 620, padding: 0, gap: 0, variant: 'surface', radius: 10, elevation: 10 }, () => {
         BranchHeader(view, selected, questOf);
-        Divider({ color: GOLD_LINE, thickness: 2, name: 'quest-panel-rule' });
 
-        BranchBody(view, selected, tracked, questOf, options, openDetail, backToList, () => modal.close());
+        Column({ width: 'fill', padding: 22, gap: 14 }, () => {
+          BranchBody(view, selected, tracked, questOf, options, openDetail, backToList, () => modal.close());
+        });
       });
     },
     {
       ...MODAL_NO_AUTOFOCUS,
+      transition: modalTransition(),
       dismissible: true,
-      scrim: 0.5,
+      // 遮罩压到 0.82：场景的原生提示字（跟小白说话 / 交互提示）正好会被面板底边切一半，
+      // 淡遮罩下那半行字仍读得出来、像渲染坏了；压暗之后它和世界一起退到背景里。
+      scrim: 0.82,
       name: 'quest-panel',
       onClose: (_reason: ModalCloseReason) => {
         // 任何关闭路径（按钮 / 遮罩 / Esc / 场景销毁）都会回到这里：场景据此清句柄。
@@ -131,16 +137,17 @@ function BranchHeader(
   selected: { value: QuestId | null },
   questOf: (id: QuestId | null) => QuestView | null,
 ): void {
-  Row({ width: 'fill', justifyContent: 'space-between', alignItems: 'center' }, () => {
-    Text(() => {
+  // 卡头（card-kit）：6px 压边 + 鎏金像素标题 + 副标题 + 2px 金线；原来的 2px 金线并进卡头。
+  // 标题是 getter：像素字体在建卡那一刻按「任务」判定，任务表里的标题都不含缺字。
+  cardHeader(
+    () => {
       if (view.value === 'list') return '任务';
       return questOf(selected.value)?.title ?? '任务';
-    }, { size: 'lg', tone: 'primary', maxLines: 1, ellipsis: true });
-    Text(() => (view.value === 'list' ? '点一行看详情' : '任务详情'), {
-      size: 'xs',
-      tone: 'muted',
-    });
-  });
+    },
+    {
+      subtitle: () => (view.value === 'list' ? '点一行看详情' : '任务详情'),
+    },
+  );
 }
 
 function BranchBody(
@@ -157,6 +164,8 @@ function BranchBody(
     list: () => {
       const active = options.quests.filter((quest) => quest.status === 'active').length;
       const done = options.quests.length - active;
+      // 一个根 Column：Branch 会把多个根包一层零间距的盒子，间距要自己给。
+      Column({ width: 'fill', gap: 12, alignItems: 'stretch' }, () => {
       Row({ width: 'fill', gap: 10, alignItems: 'center' }, () => {
         Text(`进行中 ${active}`, { size: 'xs', style: { color: ACTIVE_DOT } });
         Text(`已完成 ${done}`, { size: 'xs', tone: 'muted' });
@@ -209,11 +218,11 @@ function BranchBody(
         }
       });
       // 2026-12-12 邮件 256 第 2 条：脚下圆盘已退场，改成「屏内黄星 / 屏外蓝箭头」两态。
+      Divider({ color: GOLD_LINE, name: 'quest-panel-rule' });
       Text('追踪中的目标会闪黄色星标；目标在屏幕外时，屏幕边缘会出现指向它的蓝色箭头。同一时刻只能追踪一个。', {
         size: 'xs',
         tone: 'muted',
         wrap: true,
-        margin: { top: 4 },
       });
       Row({ width: 'fill', justifyContent: 'end', alignItems: 'center' }, () => {
         Button('关闭', {
@@ -223,6 +232,7 @@ function BranchBody(
           name: 'quest-close',
           onClick: close,
         });
+      });
       });
     },
     detail: () => {
@@ -235,8 +245,11 @@ function BranchBody(
       const canTrack = canTrackQuest(quest);
       const targetAvailable = quest.target !== null;
       const isTracked = (): boolean => tracked.value === quest.id;
+      // 一个根 Column：正文 ↔ 分隔线 ↔ 目标状态之间各留 12px——折到第二行时字曾贴死在线上
+      // （2026-12-12 实测；多个根被 Branch 包成零间距的盒子，所以间距必须在这里给）。
+      Column({ width: 'fill', gap: 12, alignItems: 'stretch' }, () => {
       Text(quest.detail, { size: 'md', wrap: true, maxLines: 4 });
-      Divider({ color: AVM_THEME.colors.border, name: 'quest-detail-rule' });
+      Divider({ color: GOLD_LINE, name: 'quest-detail-rule' });
       Text(targetLine(quest, canTrack, targetAvailable), {
         size: 'sm',
         style: {
@@ -278,6 +291,7 @@ function BranchBody(
         size: 'xs',
         tone: 'muted',
         visible: !canTrack,
+      });
       });
     },
   });

@@ -24,6 +24,18 @@ import {
 
 const DEG_TO_RAD = Math.PI / 180;
 
+/** 冒气泡的可选行为；省略 = 原来那种「冒一下、到点自己收」的一次性气泡。 */
+export interface EmotionBubbleShowOptions {
+  /**
+   * 钉住模式：气泡**不自动消失**（`holdMs` 被忽略），由调用方在状态结束时收起。
+   *
+   * 给「持续存在的状态」用（御膳房巡逻怪头顶的 `?` / `!`）：状态不变就一直挂着，
+   * 状态变了再冒一次换图标。钉住模式下入场 / 退场只动 alpha 与缩放、**不动 y**，
+   * 所以调用方可以每帧 `follow()` 把气泡挪到新位置，不会和 tween 抢同一个属性。
+   */
+  readonly pinned?: boolean;
+}
+
 /**
  * 角色头顶的表情气泡。
  *
@@ -40,6 +52,8 @@ export class EmotionBubble {
   private timer: Phaser.Time.TimerEvent | null = null;
   /** 上一记「啵」的场景时间（ms）；用于 `BUBBLE_POP_MIN_INTERVAL_MS` 节流。 */
   private lastPopAt = Number.NEGATIVE_INFINITY;
+  /** 当前是不是钉住模式（收起时据此决定退场动不动 y）。 */
+  private pinned = false;
 
   constructor(scene: Phaser.Scene, reduced = false) {
     this.scene = scene;
@@ -55,7 +69,11 @@ export class EmotionBubble {
     return this.container.visible;
   }
 
-  show(kind: EmotionKind, x: number, y: number, holdMs = 980): void {
+  // 签名里不写 `= {}` 默认值：`test/emotion-bubble-sfx.test.ts` 按「签名之后的第一个 `{`」找方法体，
+  // 默认值里的 `{}` 会让它把方法体读成空；注释里也不要写带括号的方法名（同一个解析器）。
+  show(kind: EmotionKind, x: number, y: number, holdMs = 980, options?: EmotionBubbleShowOptions): void {
+    const pinned = options?.pinned === true;
+    this.pinned = pinned;
     this.draw(EMOTION_ICONS[kind]);
 
     this.timer?.remove();
@@ -63,7 +81,7 @@ export class EmotionBubble {
     this.scene.tweens.killTweensOf(this.container);
     const bubbleY = y - 24;
     this.container
-      .setPosition(x, bubbleY + 8)
+      .setPosition(x, bubbleY + (pinned ? 0 : 8))
       .setAlpha(0)
       .setScale(this.reduced ? 1 : 0.72)
       .setVisible(true);
@@ -83,7 +101,8 @@ export class EmotionBubble {
     if (!this.reduced) {
       this.scene.tweens.add({
         targets: this.container,
-        y: bubbleY,
+        // 钉住模式不 tween y：`follow()` 每帧都在写位置。
+        ...(pinned ? {} : { y: bubbleY }),
         alpha: 1,
         scaleX: 1,
         scaleY: 1,
@@ -94,7 +113,20 @@ export class EmotionBubble {
       this.container.setPosition(x, bubbleY).setAlpha(1);
     }
 
-    this.timer = this.scene.time.delayedCall(Math.max(320, holdMs), () => this.hide());
+    // 钉住模式没有到点自收的计时器：状态结束由调用方收起。
+    if (!pinned) {
+      this.timer = this.scene.time.delayedCall(Math.max(320, holdMs), () => this.hide());
+    }
+  }
+
+  /**
+   * 把气泡挪到新的锚点（钉住模式下每帧调用；`(x, y)` 与冒气泡时的同一口径）。
+   *
+   * 只写位置：入场 / 退场 tween 在钉住模式下不碰 y，所以两者不打架。
+   */
+  follow(x: number, y: number): void {
+    if (!this.container.visible) return;
+    this.container.setPosition(x, y - 24);
   }
 
   hide(): void {
@@ -109,7 +141,7 @@ export class EmotionBubble {
     this.scene.tweens.add({
       targets: this.container,
       alpha: 0,
-      y: this.container.y - 6,
+      ...(this.pinned ? {} : { y: this.container.y - 6 }),
       scaleX: 0.86,
       scaleY: 0.86,
       duration: 140,

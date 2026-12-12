@@ -1,13 +1,13 @@
-import type Phaser from 'phaser';
+import Phaser from 'phaser';
 import type { ModalHandle, MVVMPlugin, Widget } from '@phaser-mvvm/phaser';
 import { getTheme } from '@phaser-mvvm/phaser';
 import { ref, type Ref } from '@phaser-mvvm/core';
-import { MODAL_NO_AUTOFOCUS } from './modal-guard';
+import { MODAL_NO_AUTOFOCUS, modalTransition } from './modal-guard';
 import {
   Absolute,
   Button,
   Column,
-  Divider,
+  Image,
   Panel,
   Rect,
   Row,
@@ -15,6 +15,10 @@ import {
   Text,
 } from '@phaser-mvvm/widgets/compose';
 import { CH01_BATTLE_BANNER } from '../story/ch01-dorm';
+import { UI_ICON_KEYS } from '../assets/keys';
+import { AVM_THEME } from '../theme/theme';
+import { cardAccent, cssColor, rgbaColor, type CardTone } from '../theme/avm-tokens';
+import { cardHeader, goldRule, iconButton } from './card-kit';
 import {
   buildSettlementView,
   buildVictoryView,
@@ -30,10 +34,70 @@ import {
  *
  * 三张卡都允许由战斗数据覆盖文案：金殿剧情战与御膳房遭遇战的规则/收尾完全不同，
  * 不能再把「固定 1 伤害」「矿场清除协议」写死在这层 UI 里。
+ *
+ * 2026-12-12「全面美化」WP3：技能窗 / 图鉴 / 物品窗 / 开场卡统一换成 `card-kit` 的卡头
+ * （6px 压边 + 鎏金像素标题 + 副标题 + 2px 金线），按钮挂 `UI_ICON_KEYS` 图标，
+ * 敌人挂现有头像；未知怪用**程序剪影**（不引图片）。入场 / 退场一律交给
+ * `mvvm.modal.open()` 的转场（`modalTransition()` 把游戏内「动效：减弱」也接进来）。
  */
+
+/**
+ * 纯白烘焙的图标染成主题色（`card-kit` 的 `iconButton` 约定：传现成 GameObject，左上原点）。
+ *
+ * 主按钮是鎏金底，白图标压在上面看不清 → 染 `onPrimary`；次按钮是暗底 → 原样白。
+ */
+function tintedIcon(
+  scene: Phaser.Scene,
+  key: string,
+  color: number,
+  size = 30,
+): Phaser.GameObjects.Image {
+  return new Phaser.GameObjects.Image(scene, 0, 0, key)
+    .setOrigin(0, 0)
+    .setDisplaySize(size, size)
+    .setTint(color);
+}
+
+/** 未知怪的程序剪影（96×96 canvas 纹理，同一场景只生成一次）：一个没有五官的半身。 */
+const UNKNOWN_SILHOUETTE_KEY = '__avm.battle.codex.unknown';
+
+function ensureUnknownSilhouette(scene: Phaser.Scene): string {
+  if (scene.textures.exists(UNKNOWN_SILHOUETTE_KEY)) return UNKNOWN_SILHOUETTE_KEY;
+  const size = 96;
+  const texture = scene.textures.createCanvas(UNKNOWN_SILHOUETTE_KEY, size, size);
+  if (!texture) return UNKNOWN_SILHOUETTE_KEY;
+  const context = texture.context;
+  context.clearRect(0, 0, size, size);
+  // 底：比卡面高一档的圆章；人：主题「禁用文字」色 —— 读作「还没看清是谁」。
+  context.fillStyle = cssColor(AVM_THEME.colors.surfaceHover);
+  context.beginPath();
+  context.arc(size / 2, size / 2, size / 2 - 2, 0, Math.PI * 2);
+  context.fill();
+  context.fillStyle = cssColor(AVM_THEME.colors.textDisabled);
+  context.beginPath();
+  context.arc(size / 2, 38, 17, 0, Math.PI * 2);
+  context.fill();
+  context.beginPath();
+  context.moveTo(18, 90);
+  context.quadraticCurveTo(20, 60, size / 2, 58);
+  context.quadraticCurveTo(size - 20, 60, size - 18, 90);
+  context.closePath();
+  context.fill();
+  // 只露上半身：把圆章以外的部分擦掉，剪影才像「站在圆章里」。
+  context.globalCompositeOperation = 'destination-in';
+  context.beginPath();
+  context.arc(size / 2, size / 2, size / 2 - 2, 0, Math.PI * 2);
+  context.fill();
+  context.globalCompositeOperation = 'source-over';
+  texture.refresh();
+  return UNKNOWN_SILHOUETTE_KEY;
+}
+
 export function openBattleIntro(
   mvvm: MVVMPlugin,
   callbacks: {
+    /** 场景实例：主按钮上的图标要染 `onPrimary`（纯白图标压在鎏金底上看不清）。 */
+    readonly scene: Phaser.Scene;
     onClose: () => void;
     readonly badge?: string;
     readonly title?: string;
@@ -41,55 +105,75 @@ export function openBattleIntro(
     readonly lines?: readonly string[];
     readonly ruleText?: string;
     readonly buttonLabel?: string;
+    /** 目标那一行的头像（去重后的敌人头像 key）；省略就不画。 */
+    readonly headKeys?: readonly string[];
   },
 ): ModalHandle {
   let modal: ModalHandle | null = null;
   modal = mvvm.modal.open(
     () => {
-      Panel({ width: 620, padding: 30, gap: 12, variant: 'surface' }, () => {
-        Text(callbacks.badge ?? 'PROTOCOL / CLEAR', { size: 'xs', tone: 'muted', align: 'center' });
-        Text(callbacks.title ?? '矿场清除协议', { size: 'xl', tone: 'danger', align: 'center' });
-        Divider({});
-        Text(`目标：${callbacks.target ?? CH01_BATTLE_BANNER.subtitle}`, {
-          size: 'md',
+      Panel({ width: 620, padding: 0, gap: 0, variant: 'surface', radius: 10, elevation: 10 }, () => {
+        cardHeader(callbacks.title ?? '矿场清除协议', {
+          tone: 'danger',
           align: 'center',
+          subtitle: callbacks.badge ?? 'PROTOCOL / CLEAR',
         });
-        /**
-         * 介绍与操作说明**可以为空**（2026-12-05 用户要求御膳房那张卡只留目标）。
-         * 空串不画：留一个空 Text 会顶出一截多余的行距，卡片看着像少了东西。
-         */
-        const introLines = (callbacks.lines ?? CH01_BATTLE_BANNER.intro).filter(
-          (line) => line.trim() !== '',
-        );
-        if (introLines.length > 0) {
-          Text(introLines.join('\n'), {
-            size: 'sm',
-            tone: 'muted',
+        Column({ width: 'fill', padding: 26, gap: 14, alignItems: 'center' }, () => {
+          const headKeys = (callbacks.headKeys ?? []).filter((key) => key !== '');
+          if (headKeys.length > 0) {
+            Row({ gap: 12, justifyContent: 'center' }, () => {
+              for (const key of headKeys) {
+                Image({ texture: key, width: 72, height: 72 });
+              }
+            });
+          }
+          Text(`目标：${callbacks.target ?? CH01_BATTLE_BANNER.subtitle}`, {
+            size: 'md',
             align: 'center',
           });
-        }
-        const ruleText = (callbacks.ruleText ?? '你只能移动与防御。').trim();
-        if (ruleText !== '') {
-          Text(ruleText, {
-            size: 'sm',
-            tone: 'primary',
-            align: 'center',
-          });
-        }
-        Row({ width: 'fill', justifyContent: 'center' }, () => {
-          Button(callbacks.buttonLabel ?? '迎战', {
-            variant: 'primary',
-            size: 'lg',
-            width: 240,
-            onClick: () => {
-              modal?.close();
-            },
+          /**
+           * 介绍与操作说明**可以为空**（2026-12-05 用户要求御膳房那张卡只留目标）。
+           * 空串不画：留一个空 Text 会顶出一截多余的行距，卡片看着像少了东西。
+           */
+          const introLines = (callbacks.lines ?? CH01_BATTLE_BANNER.intro).filter(
+            (line) => line.trim() !== '',
+          );
+          if (introLines.length > 0) {
+            Text(introLines.join('\n'), {
+              size: 'sm',
+              tone: 'muted',
+              align: 'center',
+            });
+          }
+          const ruleText = (callbacks.ruleText ?? '你只能移动与防御。').trim();
+          if (ruleText !== '') {
+            Text(ruleText, {
+              size: 'sm',
+              tone: 'primary',
+              align: 'center',
+            });
+          }
+          goldRule('fill');
+          Row({ width: 'fill', justifyContent: 'center' }, () => {
+            iconButton(
+              callbacks.buttonLabel ?? '迎战',
+              tintedIcon(callbacks.scene, UI_ICON_KEYS.attack, AVM_THEME.colors.onPrimary),
+              {
+              variant: 'primary',
+              size: 'lg',
+              width: 240,
+              onClick: () => {
+                modal?.close();
+              },
+              },
+            );
           });
         });
       });
     },
     {
       ...MODAL_NO_AUTOFOCUS,
+      transition: modalTransition(),
       dismissible: false,
       name: 'ch01-battle-intro',
       onClose: callbacks.onClose,
@@ -114,9 +198,18 @@ interface SettlementRefs {
   readonly need: Ref<number>;
   /** 经验条填充块要等 widget 建好才有引用（Compose 先声明后填）。 */
   readonly expFill: { node: Widget | null };
+  /** 经验条轨道：量它的宽度给流光算行程。 */
+  readonly expTrack: { node: Widget | null };
+  /** 经验条上的流光：`x` 是布局槽（`left`），滚动时逐帧改；`reduced` 下保持 alpha 0。 */
+  readonly glint: { node: Widget | null; x: Ref<number> };
+  /** 右侧滚动的 `+N`：落定那一刻弹一下。 */
+  readonly gainedNode: { node: Widget | null };
   readonly levelUnderlines: Widget[];
   readonly levelStars: Widget[];
 }
+
+/** 流光块宽（设计 px）。 */
+const GLINT_WIDTH = 64;
 
 function createSettlementRefs(view: SettlementView | null): SettlementRefs {
   return {
@@ -125,12 +218,144 @@ function createSettlementRefs(view: SettlementView | null): SettlementRefs {
     exp: ref(view?.start.exp ?? 0),
     need: ref(view?.start.need ?? 0),
     expFill: { node: null },
+    expTrack: { node: null },
+    glint: { node: null, x: ref(-GLINT_WIDTH) },
+    gainedNode: { node: null },
     levelUnderlines: [],
     levelStars: [],
   };
 }
 
 type RevealNode = <T extends Widget>(node: T) => T;
+
+/* ------------------------------------------------------------------ *
+ * 结算卡的程序纹样（2026-12-12「全面美化」WP3）
+ *
+ * 两样都是按强调色缓存的 canvas 纹理，不引图片：
+ * - **回纹带** 640×12：压在卡头压边下面与卡片底边，给这张卡一圈「印出来的边」；
+ * - **徽记** 72×72：胜利是四芒星，失败是裂开的菱形。
+ * 颜色只取 `cardAccent(tone)`（主题主色 / 危险色）。
+ * ------------------------------------------------------------------ */
+
+const MEANDER_WIDTH = 640;
+const MEANDER_HEIGHT = 12;
+const CREST_SIZE = 72;
+
+function ensureMeanderTexture(scene: Phaser.Scene, tone: CardTone): string {
+  const key = `__avm.battle.settlement.meander.${tone}`;
+  if (scene.textures.exists(key)) return key;
+  const texture = scene.textures.createCanvas(key, MEANDER_WIDTH, MEANDER_HEIGHT);
+  if (!texture) return key;
+  const context = texture.context;
+  context.clearRect(0, 0, MEANDER_WIDTH, MEANDER_HEIGHT);
+  context.strokeStyle = rgbaColor(cardAccent(tone), 0.5);
+  context.lineWidth = 1.5;
+  // 方回字：一格 16px，逐格连成一条带。
+  const unit = 16;
+  for (let x = 0; x + unit <= MEANDER_WIDTH; x += unit) {
+    context.beginPath();
+    context.moveTo(x + 1, MEANDER_HEIGHT - 1);
+    context.lineTo(x + 1, 1);
+    context.lineTo(x + unit - 3, 1);
+    context.lineTo(x + unit - 3, MEANDER_HEIGHT - 4);
+    context.lineTo(x + 5, MEANDER_HEIGHT - 4);
+    context.lineTo(x + 5, 4.5);
+    context.lineTo(x + unit - 6, 4.5);
+    context.stroke();
+  }
+  texture.refresh();
+  return key;
+}
+
+function ensureCrestTexture(scene: Phaser.Scene, tone: CardTone): string {
+  const key = `__avm.battle.settlement.crest.${tone}`;
+  if (scene.textures.exists(key)) return key;
+  const texture = scene.textures.createCanvas(key, CREST_SIZE, CREST_SIZE);
+  if (!texture) return key;
+  const context = texture.context;
+  const half = CREST_SIZE / 2;
+  context.clearRect(0, 0, CREST_SIZE, CREST_SIZE);
+  const accent = cardAccent(tone);
+  // 外环 + 内细环 + 四个刻度：像一枚印章的边。
+  context.strokeStyle = rgbaColor(accent, 0.9);
+  context.lineWidth = 2;
+  context.beginPath();
+  context.arc(half, half, half - 3, 0, Math.PI * 2);
+  context.stroke();
+  context.strokeStyle = rgbaColor(accent, 0.45);
+  context.lineWidth = 1;
+  context.beginPath();
+  context.arc(half, half, half - 9, 0, Math.PI * 2);
+  context.stroke();
+  context.strokeStyle = rgbaColor(accent, 0.9);
+  context.lineWidth = 2;
+  for (const [dx, dy] of [[0, -1], [1, 0], [0, 1], [-1, 0]] as const) {
+    context.beginPath();
+    context.moveTo(half + dx * (half - 9), half + dy * (half - 9));
+    context.lineTo(half + dx * (half - 3), half + dy * (half - 3));
+    context.stroke();
+  }
+  if (tone === 'danger') {
+    // 失败：菱形只剩上半截，下半截是空的，一道斜裂纹贯穿 —— 「碎了」。
+    context.strokeStyle = rgbaColor(accent, 0.95);
+    context.lineWidth = 2.5;
+    context.beginPath();
+    context.moveTo(half - 15, half + 1);
+    context.lineTo(half, half - 17);
+    context.lineTo(half + 15, half + 1);
+    context.stroke();
+    context.lineWidth = 1.5;
+    context.beginPath();
+    context.moveTo(half - 15, half + 1);
+    context.lineTo(half - 6, half + 12);
+    context.moveTo(half + 15, half + 1);
+    context.lineTo(half + 7, half + 11);
+    context.stroke();
+    context.beginPath();
+    context.moveTo(half + 6, half - 12);
+    context.lineTo(half - 2, half - 2);
+    context.lineTo(half + 3, half + 4);
+    context.lineTo(half - 4, half + 15);
+    context.stroke();
+  } else {
+    // 胜利：实心四芒星。
+    context.fillStyle = rgbaColor(accent, 0.95);
+    context.beginPath();
+    const outer = 19;
+    const inner = 6;
+    for (let index = 0; index < 8; index += 1) {
+      const angle = (index * Math.PI) / 4 - Math.PI / 2;
+      const radius = index % 2 === 0 ? outer : inner;
+      const x = half + Math.cos(angle) * radius;
+      const y = half + Math.sin(angle) * radius;
+      if (index === 0) context.moveTo(x, y);
+      else context.lineTo(x, y);
+    }
+    context.closePath();
+    context.fill();
+  }
+  texture.refresh();
+  return key;
+}
+
+/** 卡头压边下面那条回纹带（`width: 'fill'` → 640 卡宽下 1:1 显示）。 */
+function composeMeander(scene: Phaser.Scene, tone: CardTone): void {
+  Image({ texture: ensureMeanderTexture(scene, tone), width: 'fill', height: MEANDER_HEIGHT });
+}
+
+/** 徽记：立在标题上方。返回 widget，调用方可以交给 `reveal()` 一起错峰出现。 */
+function composeCrest(scene: Phaser.Scene, tone: CardTone): Widget {
+  const nodes: { image: Widget | null } = { image: null };
+  Row({ width: 'fill', justifyContent: 'center' }, () => {
+    nodes.image = Image({
+      texture: ensureCrestTexture(scene, tone),
+      width: CREST_SIZE,
+      height: CREST_SIZE,
+    });
+  });
+  if (!nodes.image) throw new Error('composeCrest: 徽记没建出来');
+  return nodes.image;
+}
 
 /** 经验块 + 升级块 + 生命一行。调用方负责「什么时候、放在哪」。 */
 function composeSettlementBlock(
@@ -161,7 +386,7 @@ function composeSettlementBlock(
                 },
               );
             }
-            Text(() => `+${refs.gained.value}`, {
+            refs.gainedNode.node = Text(() => `+${refs.gained.value}`, {
               size: 'lg',
               tone: 'primary',
               style: { fontStyle: 'bold' },
@@ -170,7 +395,7 @@ function composeSettlementBlock(
         },
       );
       Absolute({ width: 'fill', height: 12 }, () => {
-        Rect({
+        refs.expTrack.node = Rect({
           position: 'absolute',
           left: 0,
           top: 0,
@@ -187,6 +412,18 @@ function composeSettlementBlock(
           color: theme.colors.primary,
         });
         refs.expFill.node.setScale(view.start.ratio, 1);
+        // 流光：数字滚动时从左扫到右的一道亮块；默认不可见，不滚就不出现。
+        // **不能写 `alpha: 0`**：`Rect` 的 `alpha` 会进 `Rectangle` 的 fillAlpha，之后再怎么 `setAlpha`
+        // 都是全透明（AGENTS.md §5「Rectangle 的可见 alpha = object.alpha × fillAlpha」）。
+        refs.glint.node = Rect({
+          position: 'absolute',
+          left: refs.glint.x,
+          top: 0,
+          width: GLINT_WIDTH,
+          height: 12,
+          color: theme.colors.text,
+        });
+        refs.glint.node.setAlpha(0);
       });
       Row({ width: 'fill', justifyContent: 'space-between' }, () => {
         Text(() => `Lv.${refs.level.value}`, { size: 'sm', tone: 'primary' });
@@ -347,6 +584,11 @@ function animateSettlementValues(params: {
         refs.exp.value = snapshot.exp;
         refs.need.value = snapshot.need;
         refs.expFill.node?.setScale(snapshot.ratio, 1);
+        // 数字滚动的光效：一道亮块沿经验条从左扫到右，两端收成 0（不会在条外留残影）。
+        const progress = tween.progress;
+        const trackWidth = refs.expTrack.node?.width ?? 0;
+        refs.glint.x.value = -GLINT_WIDTH + (trackWidth + GLINT_WIDTH) * progress;
+        refs.glint.node?.setAlpha(0.55 * Math.sin(Math.PI * progress));
         if (snapshot.level > lastLevel) {
           lastLevel = snapshot.level;
           flashedLevel(scene, reduced, timeline, refs, motion);
@@ -358,6 +600,21 @@ function animateSettlementValues(params: {
         refs.exp.value = view.end.exp;
         refs.need.value = view.end.need;
         refs.expFill.node?.setScale(view.end.ratio, 1);
+        refs.glint.node?.setAlpha(0);
+        // 落定那一下 `+N` 弹一下（只动 scale，不碰布局）。
+        const gainedNode = refs.gainedNode.node;
+        if (gainedNode) {
+          scene.tweens.killTweensOf(gainedNode);
+          motion.push(
+            scene.tweens.add({
+              targets: gainedNode,
+              scale: 1.18,
+              duration: 130,
+              yoyo: true,
+              ease: 'Quad.easeOut',
+            }),
+          );
+        }
       },
     }),
   );
@@ -453,6 +710,8 @@ export function openBattleDefeat(
           Column({ width: 'fill', gap: 0 }, () => {
             // 顶部一道血色压边：与胜利卡的金色压边区分「这不是奖励」。
             reveal(Panel({ width: 'fill', height: 6, variant: 'danger', radius: 0 }));
+            // 压边下面一条回纹带（程序绘制），卡片底边再压一条：整张卡有一圈「印出来的边」。
+            composeMeander(options.scene, 'danger');
             Column({ width: 'fill', padding: 28, gap: 14 }, () => {
               reveal(
                 Row({ width: 'fill', gap: 10, justifyContent: 'center', alignItems: 'center' }, () => {
@@ -461,6 +720,7 @@ export function openBattleDefeat(
                   Rect({ width: 28, height: 2, color: theme.colors.danger });
                 }),
               );
+              reveal(composeCrest(options.scene, 'danger'));
               titleNode = reveal(
                 Text(options.title ?? '剧情战 · 战败', {
                   size: 'xl',
@@ -524,6 +784,7 @@ export function openBattleDefeat(
                 }),
               );
             });
+            composeMeander(options.scene, 'danger');
           });
         },
       );
@@ -532,6 +793,9 @@ export function openBattleDefeat(
       ...MODAL_NO_AUTOFOCUS,
       dismissible: false,
       name: 'ch01-battle-defeat',
+      // 战败时别把舞台压到全黑：默认遮罩 0.5 叠在本来就暗的战场 + 暗角上，失败卡背后只剩一片黑。
+      // 0.3 仍能把卡片托起来，但倒地的角色和地面还看得见。
+      scrim: 0.3,
       transition: reduced
         ? false
         : {
@@ -622,6 +886,8 @@ export function openBattleVictory(
           Column({ width: 'fill', gap: 0 }, () => {
             // 顶部一道鎏金压边：先出现，给「这张卡是奖励」定调。
             reveal(Panel({ width: 'fill', height: 6, variant: 'primary', radius: 0 }));
+            // 压边下面一条回纹带（程序绘制），卡片底边再压一条。
+            composeMeander(callbacks.scene, 'gold');
             Column({ width: 'fill', padding: 28, gap: 14 }, () => {
               reveal(
                 Row({ width: 'fill', gap: 10, justifyContent: 'center', alignItems: 'center' }, () => {
@@ -630,6 +896,7 @@ export function openBattleVictory(
                   Rect({ width: 28, height: 2, color: theme.colors.primary });
                 }),
               );
+              reveal(composeCrest(callbacks.scene, 'gold'));
               titleNode = reveal(
                 Text(callbacks.title, {
                   size: 'xl',
@@ -707,6 +974,7 @@ export function openBattleVictory(
                 }),
               );
             });
+            composeMeander(callbacks.scene, 'gold');
           });
         },
       );
@@ -763,6 +1031,8 @@ export interface BattleSkillOption {
 export function openBattleSkill(
   mvvm: MVVMPlugin,
   options: {
+    /** 场景实例：主按钮上的图标要染 `onPrimary`（纯白图标压在鎏金底上看不清）。 */
+    readonly scene: Phaser.Scene;
     readonly skills: readonly BattleSkillOption[];
     /** 攻击道具：和技能并列展示，但选中后走 attack-item，不算技能。 */
     readonly items?: readonly BattleItemOption[];
@@ -774,51 +1044,30 @@ export function openBattleSkill(
   let modal: ModalHandle | null = null;
   modal = mvvm.modal.open(
     () => {
-      Panel({ width: 620, padding: 28, gap: 12, variant: 'surface' }, () => {
-        Text('选择技能', { size: 'xl', tone: 'primary', align: 'center' });
-        Text('选好技能后，点敌人选择目标', { size: 'md', align: 'center' });
-        Divider({});
-        if (options.skills.length === 0) {
-          Text('没有可用技能。', { size: 'sm', tone: 'muted', align: 'center' });
-        }
-        for (const skill of options.skills) {
-          Column({ width: 'fill', gap: 4 }, () => {
-            Button(`${skill.name}${(skill.cost ?? 0) > 0 ? ` · 意志 ${skill.cost}` : ''}`, {
-              variant: 'primary',
-              size: 'md',
-              width: 520,
-              disabled: skill.disabled === true,
-              onClick: () => {
-                if (skill.disabled === true) return;
-                modal?.close();
-                options.onSelect(skill.id);
-              },
-            });
-            Text(skill.desc, {
-              size: 'sm',
-              tone: 'muted',
-              wrap: true,
-              maxLines: 2,
-            });
-          });
-        }
-        if ((options.items ?? []).length > 0) {
-          Divider({});
-          Text('攻击道具', { size: 'md', tone: 'muted', align: 'center' });
-          for (const item of options.items ?? []) {
+      Panel({ width: 620, padding: 0, gap: 0, variant: 'surface', radius: 10, elevation: 10 }, () => {
+        cardHeader('选择技能', { subtitle: '选好技能后，点敌人选择目标' });
+        Column({ width: 'fill', padding: 24, gap: 12 }, () => {
+          if (options.skills.length === 0) {
+            Text('没有可用技能。', { size: 'sm', tone: 'muted', align: 'center' });
+          }
+          for (const skill of options.skills) {
             Column({ width: 'fill', gap: 4 }, () => {
-              Button(`${item.name} ×${item.count}`, {
-                variant: 'secondary',
-                size: 'md',
-                width: 520,
-                disabled: item.count <= 0 || !options.onSelectItem,
-                onClick: () => {
-                  if (item.count <= 0 || !options.onSelectItem) return;
-                  modal?.close();
-                  options.onSelectItem(item.id);
+              iconButton(
+                `${skill.name}${(skill.cost ?? 0) > 0 ? ` · 意志 ${skill.cost}` : ''}`,
+                tintedIcon(options.scene, UI_ICON_KEYS.attack, AVM_THEME.colors.onPrimary),
+                {
+                  variant: 'primary',
+                  size: 'md',
+                  width: 520,
+                  disabled: skill.disabled === true,
+                  onClick: () => {
+                    if (skill.disabled === true) return;
+                    modal?.close();
+                    options.onSelect(skill.id);
+                  },
                 },
-              });
-              Text(item.desc, {
+              );
+              Text(skill.desc, {
                 size: 'sm',
                 tone: 'muted',
                 wrap: true,
@@ -826,21 +1075,48 @@ export function openBattleSkill(
               });
             });
           }
-        }
-        Row({ width: 'fill', justifyContent: 'center' }, () => {
-          Button('取消', {
-            variant: 'secondary',
-            size: 'md',
-            width: 200,
-            onClick: () => {
-              modal?.close();
-            },
+          if ((options.items ?? []).length > 0) {
+            goldRule('fill');
+            Text('攻击道具', { size: 'md', tone: 'muted', align: 'center' });
+            for (const item of options.items ?? []) {
+              Column({ width: 'fill', gap: 4 }, () => {
+                iconButton(`${item.name} ×${item.count}`, UI_ICON_KEYS.item, {
+                  variant: 'secondary',
+                  size: 'md',
+                  width: 520,
+                  disabled: item.count <= 0 || !options.onSelectItem,
+                  onClick: () => {
+                    if (item.count <= 0 || !options.onSelectItem) return;
+                    modal?.close();
+                    options.onSelectItem(item.id);
+                  },
+                });
+                Text(item.desc, {
+                  size: 'sm',
+                  tone: 'muted',
+                  wrap: true,
+                  maxLines: 2,
+                });
+              });
+            }
+          }
+          goldRule('fill');
+          Row({ width: 'fill', justifyContent: 'center' }, () => {
+            iconButton('取消', UI_ICON_KEYS.back, {
+              variant: 'secondary',
+              size: 'md',
+              width: 200,
+              onClick: () => {
+                modal?.close();
+              },
+            });
           });
         });
       });
     },
     {
       ...MODAL_NO_AUTOFOCUS,
+      transition: modalTransition(),
       dismissible: true,
       name: 'ch01-battle-skill',
       onClose: options.onClose,
@@ -861,6 +1137,8 @@ export interface BattleItemOption {
 export function openBattleItems(
   mvvm: MVVMPlugin,
   options: {
+    /** 场景实例：有库存的那颗按钮是主按钮，图标要染 `onPrimary`。 */
+    readonly scene: Phaser.Scene;
     readonly items: readonly BattleItemOption[];
     readonly onSelect: (itemId: string) => void;
     readonly onClose: () => void;
@@ -869,47 +1147,52 @@ export function openBattleItems(
   let modal: ModalHandle | null = null;
   modal = mvvm.modal.open(
     () => {
-      Panel({ width: 620, padding: 28, gap: 12, variant: 'surface' }, () => {
-        Text('战斗物品', { size: 'xl', tone: 'primary', align: 'center' });
-        Text('使用物品会消耗本回合；不是攻击，会回复 1 点意志。', {
-          size: 'sm',
-          tone: 'muted',
-          align: 'center',
-        });
-        Divider({});
-        if (options.items.length === 0) {
-          Text('没有可用的战斗物品。', { size: 'sm', tone: 'muted', align: 'center' });
-        }
-        for (const item of options.items) {
-          Column({ width: 'fill', gap: 4 }, () => {
-            Button(`${item.name} ×${item.count}`, {
-              variant: item.count > 0 ? 'primary' : 'secondary',
+      Panel({ width: 620, padding: 0, gap: 0, variant: 'surface', radius: 10, elevation: 10 }, () => {
+        cardHeader('战斗物品', { subtitle: '使用物品会消耗本回合；不是攻击，会回复 1 点意志。' });
+        Column({ width: 'fill', padding: 24, gap: 12 }, () => {
+          if (options.items.length === 0) {
+            Text('没有可用的战斗物品。', { size: 'sm', tone: 'muted', align: 'center' });
+          }
+          for (const item of options.items) {
+            const usable = item.count > 0;
+            Column({ width: 'fill', gap: 4 }, () => {
+              iconButton(
+                `${item.name} ×${item.count}`,
+                usable
+                  ? tintedIcon(options.scene, UI_ICON_KEYS.item, AVM_THEME.colors.onPrimary)
+                  : UI_ICON_KEYS.item,
+                {
+                  variant: usable ? 'primary' : 'secondary',
+                  size: 'md',
+                  width: 520,
+                  disabled: !usable,
+                  onClick: () => {
+                    if (!usable) return;
+                    modal?.close();
+                    options.onSelect(item.id);
+                  },
+                },
+              );
+              Text(item.desc, { size: 'sm', tone: 'muted', wrap: true, maxLines: 2 });
+            });
+          }
+          goldRule('fill');
+          Row({ width: 'fill', justifyContent: 'center' }, () => {
+            iconButton('取消', UI_ICON_KEYS.back, {
+              variant: 'secondary',
               size: 'md',
-              width: 520,
-              disabled: item.count <= 0,
+              width: 200,
               onClick: () => {
-                if (item.count <= 0) return;
                 modal?.close();
-                options.onSelect(item.id);
               },
             });
-            Text(item.desc, { size: 'sm', tone: 'muted', wrap: true, maxLines: 2 });
-          });
-        }
-        Row({ width: 'fill', justifyContent: 'center' }, () => {
-          Button('取消', {
-            variant: 'secondary',
-            size: 'md',
-            width: 200,
-            onClick: () => {
-              modal?.close();
-            },
           });
         });
       });
     },
     {
       ...MODAL_NO_AUTOFOCUS,
+      transition: modalTransition(),
       dismissible: true,
       name: 'ch01-battle-items',
       onClose: options.onClose,
@@ -931,12 +1214,16 @@ export interface BattleCodexEntry {
   readonly dodge: number;
   readonly crit: number;
   readonly skills: readonly string[];
+  /** 头像纹理 key（`BATTLE_HEAD_FOR_ART`）；未知怪不给头像，走程序剪影。 */
+  readonly headKey?: string | null;
 }
 
 /** 小白图鉴：已知怪给数值，未知怪只给问号。 */
 export function openBattleCodex(
   mvvm: MVVMPlugin,
   options: {
+    /** 场景实例：未知怪的程序剪影要一张 canvas 纹理。 */
+    readonly scene: Phaser.Scene;
     readonly entries: readonly BattleCodexEntry[];
     readonly onClose: () => void;
   },
@@ -944,56 +1231,65 @@ export function openBattleCodex(
   let modal: ModalHandle | null = null;
   modal = mvvm.modal.open(
     () => {
-      Panel({ width: 640, padding: 28, gap: 10, variant: 'surface' }, () => {
-        Text('小白图鉴', { size: 'xl', tone: 'primary', align: 'center' });
-        Text('攻击过它一次，小白就能看出底细。', {
-          size: 'sm',
-          tone: 'muted',
-          align: 'center',
-        });
-        Divider({});
-        for (const entry of options.entries) {
-          Column({ width: 'fill', gap: 3 }, () => {
-            Text(entry.name, {
-              size: 'md',
-              tone: entry.known ? 'primary' : 'muted',
+      Panel({ width: 640, padding: 0, gap: 0, variant: 'surface', radius: 10, elevation: 10 }, () => {
+        cardHeader('小白图鉴', { subtitle: '攻击过它一次，小白就能看出底细。' });
+        Column({ width: 'fill', padding: 24, gap: 12 }, () => {
+          options.entries.forEach((entry, index) => {
+            if (index > 0) goldRule('fill');
+            // 头像 / 剪影在左，名字与数值在右：未知怪只有一枚程序剪影，不露真容。
+            const portrait =
+              entry.known && entry.headKey
+                ? entry.headKey
+                : ensureUnknownSilhouette(options.scene);
+            Row({ width: 'fill', gap: 14, alignItems: 'start' }, () => {
+              Image({ texture: portrait, width: 72, height: 72 });
+              // 文字列给**固定宽**（卡内容宽 592 − 头像 72 − 间距 14 = 506）：
+              // 只写 `grow: 1` 时自动宽的折行标签会按整行宽去折，数值那一行会顶出卡片右缘。
+              Column({ width: 506, gap: 3 }, () => {
+                Text(entry.name, {
+                  size: 'md',
+                  tone: entry.known ? 'primary' : 'muted',
+                });
+                if (entry.known) {
+                  Text(
+                    `Lv.${entry.level} · HP ${entry.hp}/${entry.maxHp} · 攻击 ${entry.atk} · 防御 ${entry.defense} · 速度 ${entry.spd} · 闪避 ${entry.dodge} · 暴击 ${entry.crit}`,
+                    { size: 'sm', tone: 'muted', wrap: true },
+                  );
+                  Text(`技能：${entry.skills.length > 0 ? entry.skills.join(' / ') : '—'}`, {
+                    size: 'sm',
+                    tone: 'muted',
+                    wrap: true,
+                    maxLines: 2,
+                  });
+                } else {
+                  Text('HP ？？？ · 攻击 ？？？ · 防御 ？？？ · 速度 ？？？ · 闪避 ？？？', {
+                    size: 'sm',
+                    tone: 'muted',
+                    wrap: true,
+                  });
+                  Text('技能 ？？？', { size: 'sm', tone: 'muted' });
+                }
+              });
             });
-            if (entry.known) {
-              Text(
-                `Lv.${entry.level} · HP ${entry.hp}/${entry.maxHp} · 攻击 ${entry.atk} · 防御 ${entry.defense} · 速度 ${entry.spd} · 闪避 ${entry.dodge} · 暴击 ${entry.crit}`,
-                { size: 'sm', tone: 'muted', wrap: true },
-              );
-              Text(`技能：${entry.skills.length > 0 ? entry.skills.join(' / ') : '—'}`, {
-                size: 'sm',
-                tone: 'muted',
-                wrap: true,
-                maxLines: 2,
-              });
-            } else {
-              Text('HP ？？？ · 攻击 ？？？ · 防御 ？？？ · 速度 ？？？ · 闪避 ？？？', {
-                size: 'sm',
-                tone: 'muted',
-                wrap: true,
-              });
-              Text('技能 ？？？', { size: 'sm', tone: 'muted' });
-            }
           });
-          Divider({});
-        }
-        Row({ width: 'fill', justifyContent: 'center' }, () => {
-          Button('关闭', {
-            variant: 'secondary',
-            size: 'md',
-            width: 200,
-            onClick: () => {
-              modal?.close();
-            },
+          goldRule('fill');
+          Row({ width: 'fill', justifyContent: 'center' }, () => {
+            // 「关闭」不挂图标：它是这张卡的确认键，不是某个动作。
+            Button('关闭', {
+              variant: 'secondary',
+              size: 'md',
+              width: 200,
+              onClick: () => {
+                modal?.close();
+              },
+            });
           });
         });
       });
     },
     {
       ...MODAL_NO_AUTOFOCUS,
+      transition: modalTransition(),
       dismissible: true,
       name: 'ch01-battle-codex',
       onClose: options.onClose,
@@ -1037,6 +1333,10 @@ export function openBattleExit(
       });
     },
     {
+      // 退出确认是从菜单 / 返回键里弹出来的：同样不许自动聚焦（Space 会当场把「返回标题」点掉），
+      // 入场 / 退场交给框架转场（`modalTransition()` 把游戏内「动效：减弱」也接进来）。
+      ...MODAL_NO_AUTOFOCUS,
+      transition: modalTransition(),
       dismissible: true,
       name: 'ch01-battle-exit',
       onClose: callbacks.onClose,

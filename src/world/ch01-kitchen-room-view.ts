@@ -49,13 +49,23 @@ export class Ch01KitchenRoomView {
         .setDepth(LAYERS.background);
       this.track(image);
       // 不再画「传膳门/屏风/橱柜/后门」小字：这些道具现在有清楚的形状（96px 格），
-      // 18px 的门牌在放大后既小又飘，读起来像误笔。区域名与地标保留，字号跟着 tile 放大。
+      // 18px 的门牌在放大后既小又飘，读起来像误笔。
     } else {
       this.drawMap();
     }
-    this.drawZones();
-    this.drawLandmarks();
-    if (debug) this.drawDebugLayer();
+    /**
+     * 区域名与地标字（2026-12-12 美化 WP4）：**只在 `?debug=1` 下画**。
+     *
+     * 它们原来常驻在地面上（`LAYERS.markers`），角色正好站在上面：站桩御厨就站在「灶台」
+     * 两个字上，头顶再冒一个 `?`/`!` 气泡时三层字叠在一起；区域名 34px 压在脚边像地砖缝里的污渍。
+     * 区域名在右上角「地图」里已经有了（只标去过的区），地标本身有清楚的形状，所以正式画面删掉，
+     * 调试时留着方便对位置。
+     */
+    if (debug) {
+      this.drawZones();
+      this.drawLandmarks();
+      this.drawDebugLayer();
+    }
   }
 
   destroy(): void {
