@@ -73,6 +73,13 @@ describe('WP5 · 模态转场与动效', () => {
         continue;
       }
       expect(opens, path).toBeGreaterThan(0);
+      if (path === 'src/ui/story-choice.ts') {
+        // 选项层按调用点分流：只有传 `autoFocus: false` 才套「不自动聚焦」（见文件里的注释）。
+        expect(code, path).toContain('...(options.autoFocus === false ? MODAL_NO_AUTOFOCUS : {})');
+        expect(count(code, 'transition: modalTransition()'), path).toBe(opens);
+        expect(source, path).toContain("from './modal-guard'");
+        continue;
+      }
       expect(count(code, '...MODAL_NO_AUTOFOCUS'), path).toBe(opens);
       expect(count(code, 'transition: modalTransition()'), path).toBe(opens);
       expect(source, path).toContain("from './modal-guard'");
@@ -401,8 +408,7 @@ describe('WP5 · 失败卡 / 结束卡', () => {
  * ------------------------------------------------------------------ */
 
 describe('WP5 · 选项层（story-choice）', () => {
-  it('套上 MODAL_NO_AUTOFOCUS + modalTransition()，遮罩 / 不可关闭 / 不编号都没动', () => {
-    expect(STORY_CHOICE).toContain('...MODAL_NO_AUTOFOCUS');
+  it('套上 modalTransition()，遮罩 / 不可关闭 / 不编号都没动', () => {
     expect(STORY_CHOICE).toContain('transition: modalTransition()');
     expect(STORY_CHOICE).toContain('dismissible: false');
     expect(STORY_CHOICE).toContain('scrim: 0.22');
@@ -410,5 +416,15 @@ describe('WP5 · 选项层（story-choice）', () => {
     // 场景侧的「延后一拍」不在这个文件里，这里也不许出现计时器。
     expect(STORY_CHOICE).not.toContain('delayedCall');
     expect(STORY_CHOICE).toContain('modal.widget.setScrollFactor(0)');
+  });
+
+  it('「不自动聚焦」按调用点分流：寝室两处菜单传 false，御膳房限时应答走缺省（一键应声）', () => {
+    // 2026-12-12 回归：所有选项层都不自动聚焦时，御膳房应答按 Enter 没反应、2.5 秒后超时。
+    expect(STORY_CHOICE).toContain('readonly autoFocus?: boolean;');
+    expect(STORY_CHOICE).toContain('...(options.autoFocus === false ? MODAL_NO_AUTOFOCUS : {})');
+    const dorm = read('src/scenes/ch01-dorm-scene.ts');
+    const kitchen = read('src/scenes/ch01-kitchen-scene.ts');
+    expect(count(codeOf(dorm), 'autoFocus: false')).toBe(2);
+    expect(codeOf(kitchen)).not.toContain('autoFocus: false');
   });
 });

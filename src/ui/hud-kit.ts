@@ -122,6 +122,19 @@ const HEADER_TEXT_WIDE = 672 - MENU_ICON_SIZE - 8;
 const HEADER_TEXT_DIALOGUE =
   672 - (SMALL_BUTTON_WIDTH * 3 + MENU_ICON_SIZE + 8 * 3) - 8;
 
+/**
+ * 右上角按钮行在三种状态下的宽度（设计 px），与上面左列的预算同源。
+ *
+ * 按钮行必须**显式**给宽度：它的子节点靠 `visible` 切换占位，而布局引擎的测量缓存键只有
+ * 「约束 + 基准尺寸」、校验只看节点自己的 revision——子节点显隐翻转不会改这两样，于是
+ * auto 宽度会在后续某一趟命中「按钮还藏着时」的旧条目，整行被量成 56、按钮被推到屏幕外
+ * （2026-12-12 寝室探索期对话实测：x=632..988）。显式宽度走 `setLayoutParams` → `markDirty()`，
+ * revision 一变旧条目全部失效。
+ */
+const HEADER_ACTIONS_DIALOGUE = SMALL_BUTTON_WIDTH * 3 + MENU_ICON_SIZE + 8 * 3;
+const HEADER_ACTIONS_MAP = SMALL_BUTTON_WIDTH + 8 + MENU_ICON_SIZE;
+const HEADER_ACTIONS_MENU = MENU_ICON_SIZE;
+
 /** 页眉衬底贴图 key（按用途前缀；同一张贴图全项目复用，不重复生成）。 */
 const HEADER_SCRIM_KEY = '__avm.fx.hudkit.headerScrim';
 /** 衬底向上多画的一截：盖住设备安全区（刘海 / 状态栏把页眉往下推的那一段）。 */
@@ -362,52 +375,68 @@ export function buildStageHeader(model: StageHeaderModel): {
           },
         );
 
-        Row({ gap: 8, alignItems: 'center' }, () => {
-          if (model.onSkip) {
-            Button('跳过', {
-              variant: 'secondary',
-              size: 'sm',
-              width: SMALL_BUTTON_WIDTH,
-              visible: () => model.dialogueVisible?.value === true,
-              onClick: model.onSkip,
-            });
-          }
-          if (model.onAuto) {
-            Button(() => (settings.autoAdvance ? '自动·开' : '自动'), {
-              variant: 'ghost',
-              size: 'sm',
-              width: SMALL_BUTTON_WIDTH,
-              visible: () => model.dialogueVisible?.value === true,
-              onClick: model.onAuto,
-            });
-          }
-          if (model.onHistory) {
-            Button('记录', {
-              variant: 'ghost',
-              size: 'sm',
-              width: SMALL_BUTTON_WIDTH,
-              visible: () => model.dialogueVisible?.value === true,
-              onClick: model.onHistory,
-            });
-          }
-          if (model.onMap) {
-            // 对话时这块必须**不占位**（不是 visible:false）：右上角三个对话按钮 + 菜单已经很挤。
-            Branch(() => (model.dialogueVisible?.value === true ? 'hidden' : 'map'), {
-              hidden: () => {
-                Spacer({ grow: 0 });
-              },
-              map: () => {
-                Button('地图', {
-                  variant: 'ghost',
-                  size: 'sm',
-                  width: SMALL_BUTTON_WIDTH,
-                  onClick: model.onMap,
-                });
-              },
-            });
-          }
-          buildMenuIcon(model.onMenu);
-        });
+        // 右上角按钮行的宽度**显式给**（对话 356 / 有地图 156 / 只有菜单 56），不靠子节点
+        // `visible` 切换后让 auto 容器自己量。2026-12-12 实测：auto 宽度 + 子节点 visible 翻转时，
+        // 布局引擎的测量缓存会命中「按钮还藏着时」的旧条目（键 = 约束 + 基准尺寸，不含子节点可见性；
+        // 节点自己的 revision 也没变），整行被量成 56，三个对话按钮被推到屏幕外（x=632..988）。
+        // 显式宽度走 `setLayoutParams` → `markDirty()` → revision 变 → 旧缓存条目全部失效。
+        Row(
+          {
+            gap: 8,
+            alignItems: 'center',
+            width: () => {
+              const talking = model.dialogueVisible?.value === true;
+              if (talking) return HEADER_ACTIONS_DIALOGUE;
+              return model.onMap ? HEADER_ACTIONS_MAP : HEADER_ACTIONS_MENU;
+            },
+          },
+          () => {
+            if (model.onSkip) {
+              Button('跳过', {
+                variant: 'secondary',
+                size: 'sm',
+                width: SMALL_BUTTON_WIDTH,
+                visible: () => model.dialogueVisible?.value === true,
+                onClick: model.onSkip,
+              });
+            }
+            if (model.onAuto) {
+              Button(() => (settings.autoAdvance ? '自动·开' : '自动'), {
+                variant: 'ghost',
+                size: 'sm',
+                width: SMALL_BUTTON_WIDTH,
+                visible: () => model.dialogueVisible?.value === true,
+                onClick: model.onAuto,
+              });
+            }
+            if (model.onHistory) {
+              Button('记录', {
+                variant: 'ghost',
+                size: 'sm',
+                width: SMALL_BUTTON_WIDTH,
+                visible: () => model.dialogueVisible?.value === true,
+                onClick: model.onHistory,
+              });
+            }
+            if (model.onMap) {
+              // 对话时这块必须**不占位**（不是 visible:false）：右上角三个对话按钮 + 菜单已经很挤。
+              Branch(() => (model.dialogueVisible?.value === true ? 'hidden' : 'map'), {
+                hidden: () => {
+                  Spacer({ grow: 0 });
+                },
+                map: () => {
+                  Button('地图', {
+                    variant: 'ghost',
+                    size: 'sm',
+                    width: SMALL_BUTTON_WIDTH,
+                    onClick: model.onMap,
+                  });
+                },
+              });
+            }
+            buildMenuIcon(model.onMenu);
+          },
+        );
       });
     },
   );

@@ -48,13 +48,28 @@
 - 进寝室后 `canvas.style.zIndex` 应恢复成空（`getComputedStyle` 为 `auto`）。
 - 手机上重点看：开头 3 秒是否掉帧、音画是否同步、切场景时画面是否闪黑。
 
-## 6. 2026-10-31 补充：9:16 视频的上下黑边
+## 6. 2026-10-31 补充：9:16 视频的上下黑边（2026-12-12 改成近墨色画框）
 
 `720×1280` 的成片放进 `390×844`（9:19.5）视口时，`contain` 会在上下各留约 75 CSS px 黑边。解决方案不是重出视频，而是 `src/ui/video-surface.ts` 的双层挂载：
 
-- 背景层：同源 `<video>`，`object-fit:cover` + `blur(28px) brightness(.55) saturate(.9)` + `scale(1.06)`，永远 muted + loop；
+- 背景层：同源 `<video>`，`object-fit:cover` + `VIDEO_BACKDROP_FILTER` + `scale(VIDEO_BACKDROP_SCALE)`，永远 muted + loop；
 - 前景层：同源 `<video>`，`object-fit:contain`，保留完整构图与声音；
 - 两层都由合成器直出，仍然不经过 canvas；跳过按钮在 DOM 层，带 `env(safe-area-inset-*)`。
+
+**2026-12-12 美化**：背景层原来是 `blur(28px) brightness(.55) saturate(.9)` + `scale(1.06)`，暖色画面下上下两条带读起来是**发灰的橄榄色污带**。现在压到近墨色，两个常量是唯一真值：
+
+| 常量 | 值 |
+| --- | --- |
+| `VIDEO_BACKDROP_FILTER` | `blur(28px) brightness(.1) saturate(.6)` |
+| `VIDEO_BACKDROP_SCALE` | `1.18` |
+
+`pixel-transition.ts` 的过渡层**直接 import 这两个常量**（不许在那边另写一份字面量），所以「视频 → 马赛克」那一拍上下两条带同色。画框感交给调用方在画面边缘补东西——开场动画（`src/scenes/ch01-opening-scene.ts` 的 `buildFrame()`）按前景 `contain` 矩形加三样：
+
+- **1px 鎏金线**：画面外沿一圈（`drawFrameRule()`，线 alpha 0.62 / 四角角标 0.85），把「没铺满」读成「装裱画框」；
+- **章节字卡**：「第一章 · 权力之梦」（文案取 `CH01_END_CARD.kicker`），像素字体 36 + 一条 320×2 金线；
+  时间线按**视频时间**走（0.3s 起淡入、3.32s 起淡出、3.74s 淡完），不挂 tween——tween 走 Phaser 时钟，
+  主线程被截图 / 解码卡一下就会比视频慢半拍；reduced 下只淡入淡出、金线不展开；
+- **进度细线**：2px，贴在画面下沿往下 8px（画框带太矮时贴屏幕底），按 `currentTime / duration` 填充。
 
 开场动画（canvas 透明、视频在下面）与手机 CG（视频盖在 canvas 上）共用这个模块，只是 `zIndex` 不同。代价是同源视频解码两份；低端 Android 若掉帧，可对非关键 CG 退回 `layout:'contain'`。
 

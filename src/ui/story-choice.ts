@@ -27,6 +27,19 @@ export interface StoryChoiceOptions {
   readonly hint?: string;
   readonly items: readonly StoryChoiceItem[];
   readonly onPick: (id: string) => void;
+  /**
+   * 第一项是否自动拿到键盘焦点（缺省 `true`）。
+   *
+   * - `true`（缺省）：Enter / Space 一键选第一项。御膳房的**限时应答**（2.5 秒窗口）与「看，飞机」
+   *   靠它一键应声——窗口里再让玩家先按 Tab 找焦点，超时就白涨一次疑心。
+   * - `false`：套 `MODAL_NO_AUTOFOCUS`。寝室 prep 四选项 / 提问菜单用它：玩家推进对话的那一下
+   *   Enter 不会被交给刚聚焦的按钮（规则 38 的另一条路）；按 Tab / 方向键进弹窗后照常能选。
+   *
+   * 2026-12-12：WP5 一度给所有选项层都套了「不自动聚焦」，回归实测御膳房应答变成
+   * 「按 Enter 没反应、2.5 秒后超时」（`.evidence/beautify/regress/kitchen-acts.log`），
+   * 于是改成按调用点分流。
+   */
+  readonly autoFocus?: boolean;
 }
 
 export function openStoryChoice(mvvm: MVVMPlugin, options: StoryChoiceOptions): ModalHandle {
@@ -62,12 +75,9 @@ export function openStoryChoice(mvvm: MVVMPlugin, options: StoryChoiceOptions): 
       });
     },
     {
-      // 2026-12-12（WP5）：选项层也套上「不自动聚焦」。
-      // 键盘仍然能选：弹窗里没有控件持有焦点时，方向键 / Enter 不会误选（玩家推进对话的那一下
-      // 不会被交给刚聚焦的按钮）；按 Tab 进入弹窗后，方向键换焦点、Enter / Space 选中照旧。
-      // 实机取证 `.evidence/beautify/wp5/keyboard.mjs`（A 刚开就按 ↓↓Enter 不选；B Tab→↓↓→Enter 选中）。
-      // 场景侧的「延后一拍」（御膳房应答 / 看飞机）不在这个文件里，一个字没动。
-      ...MODAL_NO_AUTOFOCUS,
+      // 「不自动聚焦」按调用点分流（见 `StoryChoiceOptions.autoFocus`）：
+      // 寝室 prep / 提问菜单传 `autoFocus: false`；御膳房限时应答走缺省（一键应声）。
+      ...(options.autoFocus === false ? MODAL_NO_AUTOFOCUS : {}),
       transition: modalTransition(),
       dismissible: false,
       scrim: 0.22,

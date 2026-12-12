@@ -77,8 +77,8 @@
 | 开场字幕 | 夜空上以无括号小字幕显示「深夜天幕，一颗流星划过」 | 删除（`PrologueCue.caption` 一并移除），第一句直接从「你，有做过梦吗？」开始；流星扫掠动画保留 |
 | 逐字音效 | 无 | 每冒出一个字播一声短促提示音；三档音高（G5/A5/B5）轮流，`audio.sfx.type1..3` |
 | 节奏 | 打完一句按 `holdMs` 自动进下一句 | **默认手动**：每句打完停住（底部「点击继续」），点一下补全当前句、再点进入下一句 |
-| 控制按钮 | 文字「自动：开/关」与「跳过」 | 改为无边框图标：▶▶ 自动播放、▶| 跳过剧情（56×56 触控区，可见文字为空，读屏名由 `label` 提供） |
-| 自动播放 | — | 右上角无边框图标按钮 ▶▶（自动播放）与 ▶|（跳过）；自动开启时按钮变鎏金底、图标转墨色，用颜色表示选中。自动模式按 `holdMs` 过句，但最后一张日期卡仍然等点击 |
+| 控制按钮 | 文字「自动：开/关」与「跳过」 | 改为图标按钮：▶▶ 自动播放、▶| 跳过剧情（56×56 触控区，可见文字为空，读屏名由 `label` 提供）；2026-12-12 起两枚都带底衬（`secondary`：墨色面 + 描边），不再是「无边框」 |
+| 自动播放 | — | 右上角图标按钮 ▶▶（自动播放）与 ▶|（跳过）；自动开启时按钮变鎏金底（`primary`）、图标转墨色，用颜色表示选中。自动模式按 `holdMs` 过句，但最后一张日期卡仍然等点击 |
 
 实现位置：`src/story/prologue.ts`（cue 真值）、`src/story/prologue-player.ts`（`waiting/holding` 两种等待）、`src/scenes/prologue-scene.ts`（提示音与图标按钮）、`src/audio/audio-director.ts`（`playTypeBlip`）。图标按钮走 Compose：`Button('', { icon, label, width: 56, toggle, value })`，可见文字为空，读屏名由 `label` 提供（自动播放是 checkbox，`checked` 即开关状态）。
 
@@ -138,3 +138,23 @@
 - `placeholder` 保留为舞台预览专用，正常流程不再到达。
 - 开幕播放期间静默预取 `ch.01`；弱网/省流量跳过。
 - 新流程验收见 `docs/CH01-ACCEPTANCE.md`。
+
+## 8. 2026-12-12「全面美化」：字号 / 衬底 / 遮幅 / 日期卡副标题
+
+实现位置：`src/scenes/prologue-scene.ts`（`MAIN_TEXT_SIZE` / `HINT_SIZE` / `TEXT_BAND_TOP` / `TEXT_BAND_BOTTOM` /
+`TEXT_CENTER` / `LETTERBOX_TOP` / `LETTERBOX_BOTTOM` / `CARD_BLOCK_HALF`）、`src/ui/cinematic.ts`
+（`addTextBacking` / `addLetterbox` / `addCinematicScrim` / `TitleCard`）。
+
+| 项 | 之前 | 现在 |
+| --- | --- | --- |
+| 主文字默认字号 | 38 | **42**（`cue.size` 显式给的长句照旧，剧情数据不动）；整句在衬底带中线上垂直居中，逐字不跳版 |
+| 「点击继续」 | 24，在 `h − 118` | **28**，坐在下遮幅里（`h − LETTERBOX_BOTTOM / 2`） |
+| 文字衬底 | 靠整屏压黑 | **底部渐隐衬底带**（只盖 0.60h–0.87h，中段峰值 0.62）+ **上下遮幅**（上 84 / 下 72 设计 px）；带子下面照常透出画面，夜空那张的城市剪影不再被吃掉 |
+| 整屏压暗 | 底部 0.86–0.97 | `addCinematicScrim` 只轻压：顶部 0.46 → 0.14 处 0.05 → 中段 0 → 底部 **≤ 0.34**；暗角只压四角与边缘 |
+| 日期卡 | 金线 + 日期 34 + 校名 44 两行 | 多一行**副标题**「第一章 · 权力之梦」（24px 鎏金、字距 6，文案取剧情真值 `CH01_END_CARD.kicker`）；整块（金线 → 副标题）在衬底带中线上垂直居中 |
+| 层级 | 文字 depth 10 | 遮幅 `SCREEN_LAYERS.letterbox`；文字 / 日期卡 / 「点击继续」抬到 `SCREEN_LAYERS.stamp`（遮幅之上） |
+| 图标按钮 | `ghost`（无边框） | `secondary`（墨色面 + 描边），亮色画面上也看得清；自动开启时 `primary` + 图标转墨色 |
+| reduced | `prefersReducedMotion()` | `resolveReducedMotion()`（系统设置 + 游戏内「动效：减弱」）；「点击继续」静态 |
+
+验收：`.evidence/beautify/wp1/`（`after/` 22 张 png + `report.json`，reduced 探针 `hintTween=none`）；
+护栏 `test/beautify-wp1-prologue.test.ts`。

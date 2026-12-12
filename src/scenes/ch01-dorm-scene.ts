@@ -1881,6 +1881,8 @@ export class Ch01DormScene extends UIScene {
     this.choiceModal = openStoryChoice(this.mvvm, {
       title: '准备',
       hint: '问过的选项会留着；想出发时随时可以走。',
+      // 玩家推进上一句的那一下 Enter 不许选走第一项（规则 38 的「选项层 autoFocus:false」那条路）。
+      autoFocus: false,
       items: prepHubMenuItems().map((item) => ({ id: item.id, label: item.label })),
       onPick: (id) => {
         this.choiceModal = null;
@@ -2016,6 +2018,7 @@ export class Ch01DormScene extends UIScene {
     this.choiceModal = openStoryChoice(this.mvvm, {
       title: '提问',
       hint: asking ? '问过的问题会从菜单里消失；可以按任意顺序提问。' : '该问的都问完了。',
+      autoFocus: false,
       items: items.map((item) => ({ id: item.id, label: item.label })),
       onPick: (id) => {
         this.choiceModal = null;

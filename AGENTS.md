@@ -24,6 +24,15 @@ M1a。已交付：M0.9 的全部内容 + 第一章第一节《寝室》（单房
 **探索 HUD 不显示 HP（2026-12-03 用户要求）**：寝室 / 御膳房顶部信息条只有地点 + 目标；
 `hud-kit` 的 `hpLabel` 已删除，HP 只在战斗玩家标签与菜单角色页出现。别再把探索 HP 加回左上角。
 
+**2026-12-12「全面美化」已完成**：美化基座（`002a496`：卡片件 / 页眉衬底与自适应对话框 / 像素字体 /
+图标·logo·卡片插画 / 氛围件）+ 五个画面包（`4d3cd18`：标题·加载·开幕·开场 / 寝室与立绘 / 战斗与金殿 /
+御膳房 / 菜单面板），`pnpm check` 全绿（153 文件 / 1563 用例）。验收截图与实测数据在
+`.evidence/beautify/`（`base/` + `wp1`–`wp5`）；守则见 §2 规则 55，规范见 `docs/ART-STYLE.md` §9。
+**这一轮仍然没做**：①标题主视觉重做（仍是首版 AI 图 + 像素化后处理，见 §5）；②御膳房地图重绘
+（只重拼了战斗舞台 `kitchen_hall.webp`，探索层地图没动）；③行走 sheet 修复（§46 的遗留项，本轮没碰素材）；
+④寝室结束卡与标题读档窗的插画（卡片插画只有御膳房失败 / 结束两张，`UI_CARD_KEYS`）；
+⑤角色线性图标（`UI_ICON_KEYS` 只有 15 枚通用图标，角色页仍是头像图）。
+
 ## 1. 命令
 
 ```bash
@@ -127,6 +136,14 @@ pnpm android:release
     相机会旋转，不隐藏的话 HUD 与原生标记会跟着歪。收尾 `onShutdown` 必须 `warp.destroy()`。
     同一次遭遇里 `expel()` 与进战斗不能同时触发（两者都切场景），`expel()` 要检查
     `encountering / warping / strikePlaying`。
+    **2026-12-12 补（御膳房实测）**：只隐藏 Compose 页面与屏幕层**不够**——警觉条（`drawAlertMeter()`）和
+    追兵箭头（`drawChaseHints()`）**每帧被重画**，只在 `enterBattleWithWarp()` 里 `setVisible(false)` 一次，
+    下一帧就又被打开、跟着相机歪。所以这两处改成**按 `warping` 每帧收敛**（`!this.warping` 才 visible）；
+    场景在转场里还会一并收掉**摇杆**（`setJoystickVisible(false)`：`VirtualJoystick` 只有
+    「禁用 = 变暗」没有显隐，只能直接动它的 `base` / `knob` 两块 Graphics）、提示字与金圈。
+    （收层是**场景**的事，`dream-warp.ts` 自己只画旋涡 / 扩散环 / 压边光并拧相机。）
+    旋涡的压边也从纯黑矩形换成 `addEdgeLight` 的**冷光软边**（`0xdff2ff`、带宽 260、峰值 alpha 0.6、ADD；
+    黑压黑等于没画，见规则 20）；`reduced` 下整段只留白闪。护栏 `test/beautify-wp4-kitchen.test.ts`。
 29. **每帧写坐标的系统不能用 tween 直接改这个坐标（2026-11-29）**：`updateXiaobai()` 每帧
     `setPosition(player ± offset)`，所以小白的漂浮只能 tween 一个**偏移量**（`xiaobaiBob`）再由 update 合成；
     直接 tween `image.y` 会被下一帧覆盖（和 §5 的 PairActor 抢贴图是同一类坑）。
@@ -185,6 +202,11 @@ pnpm android:release
     `promptPending` 同时算进 `restoreControl()` 的 blocked。**以后任何「对话/演出结束立刻弹选项」都照这个模式做**，
     或在选项层提供 autoFocus:false（见 `MODAL_NO_AUTOFOCUS`，结束卡用的是那条路）。
     护栏：`test/ch01-kitchen-follow.test.ts` 的源码级用例（窗口常量/重开点/复位/延时弹窗）。
+    **2026-12-12 按调用点分流（回归实测）**：`openStoryChoice` 新增 `autoFocus?`——**寝室 prep 四选项 / 提问菜单传
+    `autoFocus: false`**（推进对话的那一下 Enter 不选走第一项）；**御膳房的限时应答 / 看飞机走缺省 `true`**
+    （第一项自动聚焦，Enter 一键应声）。一度给所有选项层都套了「不自动聚焦」，实测御膳房应答变成
+    「按 Enter 没反应、2.5 秒后超时白涨疑心」（`.evidence/beautify/regress/kitchen-acts.log`），所以**限时应答
+    绝不能关自动聚焦**。护栏 `test/beautify-wp5-menus.test.ts`（「选项层」一节）。
 
 39. **御膳房第四、五幕的时限/疑心/应答只有一份真值（2026-12-05 v1.5 落地）**：
     `src/story/ch01-kitchen-follow.ts` 的 `FOLLOW_DISGUISE_MS`（60s）/`nextSuspicion`/`followTurnsEarly`/
@@ -201,6 +223,14 @@ pnpm android:release
 41. **网页端滚轮默认行为关闭、键位唯一（2026-12-05 邮件 236）**：`main.ts` 的 `input.mouse.preventDefaultWheel`
    必须为 `true`（否则滚轮会滚动/缩放页面）；偷袭键 `BACKSTAB_KEY='K'`、潜行 `Shift`，提示文案必须走
    `interactHint('偷袭', BACKSTAB_KEY)`，不要在场景里手写 `[J]`/`[K]`。护栏 `test/kitchen-input-bindings.test.ts`。
+   **2026-12-12 交互提示去重（只做了寝室）**：寝室世界里那条同名提示文字整条删掉（`ch01-dorm-scene.ts` 不再有
+   `promptText`——它和右下按钮重复，又必然压住 228 设计 px 高的主角），世界里只剩**金圈**（`highlightRing`）
+   + §53 的追踪星标；键位提示全部放进**右下交互按钮**，文案走 `interactHint()`（`src/ui/interaction-hint.ts`：
+   桌面 `[E] 翻看小说`、触屏只动作名）。按钮宽 `INTERACT_BUTTON_WIDTH=258`（`src/ui/ch01-hud.ts`；
+   最长文案「[E] 翻找自己的床」实测 203px + 36px 图标 + 间距与两侧 6px 内缩 = 257，250 时图标被挤到 29px）。
+   **御膳房没有跟着删**：世界里的 `promptText`（`showPrompt()`）与 `backstabText` 仍在，底部三键读的
+   `interactLabel` 也**没有**包 `interactHint()`（只有动作名），桌面端的 `[E]`/`[K]` 现在只在御膳房的世界文字里。
+   别把寝室这套说成「全项目已统一」。护栏 `test/beautify-wp2-hud.test.ts`。
 
 42. **切换场景期间加载页必须撑到新场景画完第一帧（2026-12-05 用户实机「跳过之后黑屏很久」）**：
     资源 `ready` 只代表**下载**完；新场景 `create()` 还要上传纹理、建房间/迷雾，桌面实测约 0.5s、
@@ -375,6 +405,17 @@ pnpm android:release
     去调亮暗幕或给墙加自发光。
     细节与数值见 `docs/DESIGN-KITCHEN-MAP.md` §8.6，护栏 `test/kitchen-vision-wall-lit.test.ts`、
     `test/kitchen-vision-wall-corners.test.ts`、`test/kitchen-vision-wall-runs.test.ts`。
+    **暗幕扇形的两条直边做了羽化（2026-12-12 美化 WP4）**：`FOG_RT_SCALE` **仍是 8**——实测改成 4 倍时
+    两次纹理上传（探索遮罩 + 暗幕，768×1536）把 `carveVision()` 从 **2.5ms 抬到 10.5ms（p95 20ms）**，
+    每 100ms 掉一帧，超预算，所以退回 8（实测 `.evidence/beautify/wp4/fog-measure-scale{8,4}.json`）。
+    台阶改用**直边羽化**解决：`featherVisionEdges()` 沿扇形两条直边往**扇形内部**铺一条
+    `FOG_EDGE_FEATHER_PX=30`（≈3.75 个暗幕像素）的线性渐变带（暗幕上补墨色、探索遮罩上擦白，
+    alpha 曲线 1 → 0.84 → 0.5 → 0.16 → 0），把 8px 一级的台阶糊成软边。**几何一个字没动**
+    （`points` / `floorPoints` / `wallTiles` 照旧），羽化带只往扇形里收、外侧恒为全黑，
+    裁剪在「扇形 ∪ 命中的墙格」里，所以只会比判定少亮一点、墙后永远碰不到。
+    **不要**为了消台阶去把 `FOG_RT_SCALE` 调成 4，也不要调亮暗幕。
+    **敌人视锥加了描边**：以前只有一层很淡的平涂（alpha 0.09/0.14/0.2），暖色锥落在暖色地砖上几乎读不出边界；
+    现在 `updateCones()` 用同色相 2px 描边，越紧张越实（巡逻 0.32 / 起疑 0.46 / 追兵 0.6）。
 
 48. **追踪段的三件新东西：两人的视野锥 / 脚下指引盘 / 「屏幕内就显示」（2026-12-09 邮件 254）**。
     用户原话：「在跟踪老麦和老肯的时候，和怪一样显示老麦和老肯的视野」「追踪时，角色脚下出现带指引标的
@@ -385,6 +426,8 @@ pnpm android:release
       `PAIR_VISION_FOV_DEG=100` / `PAIR_VISION_RANGE_TILES=2.5`，渲染只走 `castVisionPolygon`。
       **不许**在渲染侧另写 fov/range（旧注释写的「5 格」是错的，判定一直是 2.5 格，已改正）。
       颜色用淡青 `PAIR_CONE_COLOR`（0.13 / 描边 0.28）：暖金/琥珀是巡逻的锥，画面上必须分得开。
+      2026-12-12 起**巡逻/追兵的暖色锥也加了 2px 同色相描边**（见 §47 末段：巡逻 0.32 / 起疑 0.46 / 追兵 0.6），
+      淡青锥本来就是「淡青 + 描边」——**两套色相靠颜色分，不靠「有没有描边」分**，别把淡青改成暖色。
       只画 `pair.shown`（脚本可见且已淡入）的人——第四幕老肯已经 `hideNow()`，不能留幽灵锥。
       暂停语义跟敌人锥一致：都在 `updateCones()` 里画，对话/菜单/冻结时整块 Graphics 不重画。
     - **指引盘**（`ui/kitchen-guide-disc.ts`；**2026-12-12 邮件 256 已整个删除，见 §53**）：天蓝发光圈 + 圈边缘的小三角形（2026-12-10 用户原话
@@ -536,6 +579,12 @@ pnpm android:release
       `mvvm.modal.open()` 转场**（`prefers-reduced-motion` 自动压成 0ms），**不许手写 tween**；
       金色只取主题 `colors.primary`，「追踪中」的天蓝只取 `src/theme/track-colors.ts`（与出屏箭头同一份，
       `test/quests.test.ts` 守住）。`dismissible: true`（点遮罩/Esc 关），`MODAL_NO_AUTOFOCUS`。
+      **2026-12-12 美化（WP5）**：遮罩 `scrim` **0.5 → 0.82**（场景的原生提示字正好被面板底边切一半，
+      淡遮罩下那半行字仍读得出来、像渲染坏了；压暗之后它和世界一起退到背景里）；卡头换成 `card-kit` 的
+      `cardHeader()`（6px 压边 + 像素 36 标题 + 副标题 + 2px 金线，原来那条 2px 金线并进卡头），
+      卡面 `padding: 0`、正文块自己带 22 内边距；转场套 `modalTransition()`（把游戏内「动效：减弱」也接进来）；
+      列表 / 详情两个分支各包一个 `Column({ width: 'fill', gap: 12, alignItems: 'stretch' })` 根
+      （`Branch` 会把多个根包成零间距的盒子，间距必须自己给）。护栏 `test/beautify-wp5-menus.test.ts`。
     - **打开期间世界暂停**：两个场景都在 `update()` 最前面 `if (this.questPanel?.open === true) return;`，
       `restoreControl()`/`syncControls()` 关摇杆，`syncQuestMarkers()` 顺手收标记；E/K/Shift/空格 在键位处理器里
       各自早退（模态只挡指针，**键位要自己挡**）。对话/卡面/选项/演出/转场期间 `canOpenQuests()` 为假，
@@ -601,8 +650,12 @@ pnpm android:release
     - **一个组件、两种形态**：`src/ui/quest-marker.ts`（`QuestMarkers` = 世界层 `QuestStar` + 屏幕层
       `QuestEdgeArrow`）。判定拆到无 Phaser 的 `src/ui/quest-marker-geometry.ts`（`placeQuestMarker()`）：
       星标锚点在 `camera.worldView` 内（留 `QUEST_MARKER_MARGIN=20`，否则星会被上边缘切半颗）→ 星标；
-      否则把「主角屏幕坐标 → 目标屏幕坐标」的连线与安全边界（`QUEST_EDGE_INSET=28`）求交，交点画箭头，
+      否则把「主角屏幕坐标 → 目标屏幕坐标」的连线与安全边界（`QUEST_EDGE_INSET=68`）求交，交点画箭头，
       朝向是真 `atan2`。**判定只按 `worldView`**：被 HUD 挡住不算屏幕外；不读 `window.innerWidth`。
+      **内缩 2026-12-12 由 28 改成 68**：箭头锚点是交点，尖端还要沿朝向再伸出
+      `ARROW_TIP=36` × 最外圈荧光 `ARROW_GLOW_MAX_SCALE=1.85` ≈ 66.6 设计 px，28 是按「箭头很小」估的，
+      目标在正上方 / 正下方时尖端被屏幕上沿裁掉一截（实机截图）；68 让整支箭头（含荧光）都落在屏内。
+      护栏 `test/beautify-wp4-quest-arrow.test.ts`。
       主角与目标屏幕距离 < `QUEST_MIN_PLAYER_DISTANCE=72` 时不出箭头（目标刚出屏、玩家贴着边时方向会乱抖）。
     - **深度只取常量**：星标 `LAYERS.questMarker = 2600`（**压过迷雾** `fog=500`、又高于角色动画带顶端 1900，
       低于 `effects=3000` 与所有屏幕层）；箭头 `SCREEN_LAYERS.questArrow = 6900`（屏幕层最低一档，
@@ -683,6 +736,13 @@ pnpm android:release
     - 卡片件：`src/ui/card-kit.ts`（`cardHeader` / `goldRule` / `progressBar` / `iconButton`），
       参考实现 `src/ui/history-modal.ts`；规范见 `docs/ART-STYLE.md` §9。护栏 `test/avm-tokens.test.ts`、
       `test/card-kit.test.ts`。
+    - **教程 / 提示文案里的追踪标记描述要与 §53 的两态一致**：`src/story/tutorials.ts` 的 `dorm.quests`
+      第 3 条已从「脚下出现蓝色指引圈，指向目标。」改成「目标头上有黄色五角星；出屏看蓝色箭头。」
+      （脚下指引盘已整个删除）。新写的提示文案一律照 §53 的两态写，别再提「指引圈 / 脚下箭头」；
+      护栏 `test/beautify-wp2-hud.test.ts`（文案要含「五角星」「箭头」「蓝」，不许出现「指引圈」）。
+    - **像素字体缺字表 `DISPLAY_FONT_MISSING` 在文案变更后要重算**：跑
+      `python3 tools/check-display-font-coverage.py`（只读，打印缺字表 + 可直接粘贴的常量），本轮重算后是
+      **62 字**。改标题 / 卡头 / 按钮文案之后都要重跑——新文案里夹一个缺字会**整串**回落系统黑体。
 
 ## 3. 代码风格
 
@@ -916,13 +976,40 @@ pnpm android:release
 - **十一点位视觉等距**：四三四按**正六边形网格**布置，`planBattleLayout` 的 20 条相邻边共用同一个 `spacing`（96..172，172 由「1.5s ≤ 258」横向预算卡死）；判定直接用 `SLOT_COORDS` 的真实网格坐标算角度（邻点方向相差 60°），**不要再加回「视觉半径 / 逻辑 45° 环」两套角度**：`POINT_VECTORS`/`RING_ANGLES` 已删除，正面 ≤60°、背面 ≥120°、`single-front` ±30°（只命中瞄准点）、`front-arc` <120°。改布局只动 `spacing`，不要手写边表或改阈值去迁就视觉。护栏 `test/battle-layout.test.ts` 逐边比距离 + 容量 11。
 - **闪避（2026-11-24）**：`BattleUnit.dodge` 整数，闪避率 `1 - 200/(3x+200)`（100→60%，永不 100%）；成功且目标有相邻空位时移动到空位并免伤，没有空位不掷骰、直接命中；AoE 也可闪。玩家周全 1（约 1.5%），御厨 2（约 2.9%），帮厨/矿工/杂役 0；图鉴/HUD 显示闪避点。纯逻辑 `core/dodge.ts` + `test/battle-dodge.test.ts`。
 - **受击血条**：选中目标血条用 `targetHpFill` Rectangle 从旧值 tween 到新值；玩家受击用临时 `playerHpBar/playerHpFill`（950ms 后隐藏）；不要只改文字/瞬时跳变。伤害数字、闪避浮字、目标绿圈/名字/血条同一套事件队列。
-- **御膳房战斗背景**：`kitchen_hall.webp` 是**纯地面**（从厨房地图裁地面、镜像铺满、去墙/门/架上墙/砧板），角色不会站在墙上；不要再加墙砖/门/架上墙到战斗舞台。
+- **御膳房战斗背景（2026-12-12 重拼，「镜像铺满」已作废）**：`kitchen_hall.webp` 仍是**纯地面**
+  （不画墙 / 门 / 货架 / 砧板，角色不会站在墙上），但**不再是从厨房地图裁一块左右镜像铺满**——
+  旧做法正中会留一条镜像竖缝、石板又大又平、整体灰黑，读起来像一面墙。现在
+  `tools/compose-kitchen-battle-plate.py` 用**探索层同一张地砖**
+  `assets-src/map/ch01/kitchen-map/raw/floor-stone.png` 裁一块（起点 (110,48)、360×640 原图像素）
+  **不镜像**、按 `SCALE=2` LANCZOS 放大到 720×1280（外加轻度 UnsharpMask 把砖缝找回来），
+  再加暖色灶房地面光（中央炉火暖光池 + 左上角斜进来的火光、竖向曝光、暗部偏冷 / 亮部偏暖、四角压成冷墨）。
+  **它必须与探索层同一套地砖**——换地砖就两边一起换，别再 AI 重新生成一张战斗地面。
+  舞台黑罩 0.18（0.32 会把暖色地面光洗成灰）。护栏 `test/beautify-wp3-battle.test.ts`。
+- **`fx-kit.addLightShaft` 在 Phaser 4 下每片被填成三角形（2026-12-12 截图实测）**：它用 12 片
+  Graphics 四边形 × 3 层叠出光柱，WebGL 下每片被填成**三角形**，alpha 压到 0.1 才看不出来、一提亮就是一排锯齿。
+  **战斗舞台的光柱改用 `src/ui/battle-fx.ts` 的 `lightBeam`**（逐行画横向 cos² 软边的 96×256 canvas 贴图，
+  纵向从顶到底平滑衰减，同色全场景只生成一张；`alpha: 0.34` 才读得出「一束光斜下来」）。
+  `addLightShaft` **不要再用在战斗舞台**（寝室窗光仍在用，alpha 0.18）。
 - **解离突刺的 320 宽已经是上限**：12 帧 × 320 = 3840 < 4096；改 400 宽会到 4800，真机纹理创建失败变黑块。源视频在突刺峰值把光刃推到自己画幅外，成品第 3–10 帧刃尖被右缘裁掉；**不要靠加宽帧解决**，表现层用 `ui/battle-fx.ts` 的 `bladeTrail()` 从手部向目标补光刃（命中帧起 320ms）。矿工八向是 272×400，别为了「凑整 240」把钻井臂压矮——八向会一缩一胀。
 
 - **`GameObjects.Rectangle` 的可见 alpha = `object.alpha × fillAlpha`（2026-11-29 实测）**：
   `add.rectangle(x, y, w, h, color, 0)` 把 fillAlpha 设成 0 之后，再怎么 tween `alpha: 0.9` 都还是全透明。
   驱逐黑幕就是这么「写了但看不见」的——要先用 fillAlpha 1 建，再 `setAlpha(0)` 做淡入。
   同类：屏幕层黑幕/遮幅的 depth 必须压在 `SCREEN_LAYERS.letterbox` 上下算清楚（警觉条要压过黑幕 → `SCREEN_LAYERS.stamp`）。
+  **Compose 的 `Rect({ alpha: 0 })` 是同一个坑（2026-12-12）**：`Rect` 的 `alpha` 选项写进的是 `Rectangle` 的
+  `fillAlpha`，之后再怎么 `setAlpha()` 都是白写（结算卡的流光块 `refs.glint` 就是这么写的）——
+  **先建再 `node.setAlpha(0)`**。护栏 `test/beautify-wp3-battle.test.ts`。
+- **Compose 流内的 `height/width: 'fill'` 会回退到祖先内容盒（2026-12-12 实测，两种表现）**：
+  ① `grow` 列（自动宽）下面的 `width: 'fill'` 回退到**祖父**的内容盒——物品页详情里的居中元素整体右移、
+  按钮压到卡片右沿（`src/ui/rpg-menu.ts`：右列必须给定宽 `ITEM_DETAIL_WIDTH`）；
+  ② 流内的 `height: 'fill'` 会把那一行**撑到祖先的高度**（`src/ui/save-slots.ts`：改用
+  `position: 'absolute'` + `height: 'fill'`，跟这一行等高又不参与行高）。
+  流内要「填满」就改用**绝对定位**，或给父级**定高 / 定宽**。护栏 `test/beautify-wp5-menus.test.ts`。
+- **取证时别的进程存盘会让 Vite 给所有页面发 full-reload（2026-12-12 五个画面包并行改同一工作区）**：
+  表现为截图脚本跑到一半页面被刷掉、控件点不到。验收脚本要**关 HMR**并用独立端口：
+  `server: { port, strictPort: true, hmr: false }`；样板 `.evidence/beautify/wp5/vite.config.ts`
+  （`mergeConfig(base, { server: { port: 5196, strictPort: true, hmr: false } })`），
+  WP1 那份是 `.evidence/beautify/wp1/vite.wp1.config.mjs`（端口 5192）。
 - **追击不能穿墙**：`PatrolUnit.advanceChase()` 会先试直奔、再试主轴绕行，三向都被挡就原地顶住。
   直接 `moveToward` 平移会让怪从灶台/墙里穿过去（视觉穿帮，2026-11-29 白盒发现）。
 - **已探索迷雾是「房间级记忆」，不是场景字段（2026-11-29 用户实测）**：御膳房战斗会换场景，
@@ -1003,6 +1090,16 @@ pnpm android:release
   多边形没盖到的像素永远黑。改视野几何时先问「墙格在多边形里吗」——`castRay()` 要停在墙的**外沿**，
   只盖第一层；墙后仍要全黑。见 §2 规则 47 与 `docs/DESIGN-KITCHEN-MAP.md` §8.6；
   取证 `.evidence/email/249/`（`compare-*.png`、`approach-compare.gif`）。
+- **auto 尺寸的容器里靠子节点 `visible` 切换占位，会量到旧尺寸（2026-12-12 QA 实测）**：
+  寝室探索期一开对话，页眉右上角「跳过 / 自动 / 记录 / 菜单」整行被推到设计坐标 x=632..988
+  （只有「跳过」左半截在屏内）。根因在 vendor 布局引擎的**测量缓存**：键只有「约束 + 基准尺寸」，
+  校验只看节点自己的 `revision`；子节点显隐翻转既不改键也不改 revision，于是后续某一趟
+  （目标区 Branch 重建让页眉高度从 101 变 63，键跟着变）命中了「按钮还藏着时」量出的旧条目（56）。
+  **修法是给这类容器显式宽度**：页眉按钮行现在写 `width: () => …`（对话 356 / 有地图 156 / 只有菜单 56，
+  `HEADER_ACTIONS_*`），槽翻转走 `setLayoutParams` → `markDirty()` → revision 变 → 旧条目全部失效。
+  护栏 `test/hud-header-actions-width.test.ts`（源码级）。**以后凡是「子节点显隐会改变父容器占位」的地方，
+  父容器要么显式给尺寸，要么用 `Branch` 重建子节点（御膳房的「地图」按钮就是走 Branch），别让 auto 容器自己量。**
+  （vendor 侧的真修法是让 `invalidate()` 顺带作废祖先的缓存条目，本轮没动 vendor。）
 
 ## 6. 提交
 
