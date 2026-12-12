@@ -17,6 +17,19 @@
       }
     </script>
     <style>
+      /*
+       * 方舟像素字体（Ark Pixel 12px 比例版，OFL-1.1）。
+       * 子集化的 woff2 放在 public/fonts/（**不能**放进 public/assets/，否则会被
+       * `pnpm assets:scan` 当成未引用资源）。相对路径在 Cordova（https://localhost 同源）下可用；
+       * 家族名固定为 "Ark Pixel 12px"，场景/theme 按这个名字引用（见 src/scenes/boot-scene.ts）。
+       */
+      @font-face {
+        font-family: "Ark Pixel 12px";
+        src: url("./fonts/ark-pixel-12px.woff2") format("woff2");
+        font-weight: normal;
+        font-style: normal;
+        font-display: block;
+      }
       html,
       body {
         margin: 0;

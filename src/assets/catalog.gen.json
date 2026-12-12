@@ -1159,6 +1159,74 @@
     "bytes": 41033,
     "mtimeMs": 1793527488425
   },
+  "assets/img/core/card_kitchen_end.webp": {
+    "bytes": 61820,
+    "mtimeMs": 1797051450655
+  },
+  "assets/img/core/card_kitchen_fail.webp": {
+    "bytes": 39088,
+    "mtimeMs": 1797051450652
+  },
+  "assets/img/core/icon_attack.png": {
+    "bytes": 2065,
+    "mtimeMs": 1797051357627
+  },
+  "assets/img/core/icon_back.png": {
+    "bytes": 1204,
+    "mtimeMs": 1797051357620
+  },
+  "assets/img/core/icon_backstab.png": {
+    "bytes": 3161,
+    "mtimeMs": 1797051357623
+  },
+  "assets/img/core/icon_credits.png": {
+    "bytes": 3504,
+    "mtimeMs": 1797051357619
+  },
+  "assets/img/core/icon_guard.png": {
+    "bytes": 3408,
+    "mtimeMs": 1797051357630
+  },
+  "assets/img/core/icon_interact.png": {
+    "bytes": 3357,
+    "mtimeMs": 1797051357621
+  },
+  "assets/img/core/icon_item.png": {
+    "bytes": 4547,
+    "mtimeMs": 1797051357631
+  },
+  "assets/img/core/icon_load.png": {
+    "bytes": 2304,
+    "mtimeMs": 1797051357613
+  },
+  "assets/img/core/icon_map.png": {
+    "bytes": 2677,
+    "mtimeMs": 1797051357625
+  },
+  "assets/img/core/icon_move.png": {
+    "bytes": 2749,
+    "mtimeMs": 1797051357628
+  },
+  "assets/img/core/icon_save.png": {
+    "bytes": 1879,
+    "mtimeMs": 1797051357611
+  },
+  "assets/img/core/icon_settings.png": {
+    "bytes": 6985,
+    "mtimeMs": 1797051357615
+  },
+  "assets/img/core/icon_sneak.png": {
+    "bytes": 2811,
+    "mtimeMs": 1797051357624
+  },
+  "assets/img/core/icon_volume.png": {
+    "bytes": 3699,
+    "mtimeMs": 1797051357617
+  },
+  "assets/img/core/icon_wait.png": {
+    "bytes": 2588,
+    "mtimeMs": 1797051357633
+  },
   "assets/img/core/white.png": {
     "bytes": 79,
     "mtimeMs": 1792839029269
@@ -1208,8 +1276,8 @@
     "mtimeMs": 1794912297575
   },
   "assets/img/title/logo_mark.png": {
-    "bytes": 6679,
-    "mtimeMs": 1792839029250
+    "bytes": 258557,
+    "mtimeMs": 1797051450649
   },
   "assets/img/title/title_bg.webp": {
     "bytes": 120660,

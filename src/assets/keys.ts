@@ -109,6 +109,62 @@ export const RPG_UI_ASSET_KEYS = {
   },
 } as const;
 
+/**
+ * 线性图标集（2026-12-12，程序绘制 `tools/make-avm-icons.py`）。
+ *
+ * 96×96 RGBA、纯白 #F2EFE6 线条/图形、透明底、四周留 8px、线宽 6px、圆头端点与转角；
+ * 运行时按状态 `setTint` 染色（建议 LINEAR 采样，UI 里按 26–40 设计 px 显示）。
+ * 全部登记在 `core` bundle（常驻），key 统一 `img.ui.icon.<name>`。
+ */
+export const UI_ICON_KEYS = {
+  // 菜单
+  /** 存档（软盘）。 */
+  save: 'img.ui.icon.save',
+  /** 读档（打开的文件夹 + 上箭头）。 */
+  load: 'img.ui.icon.load',
+  /** 设置（齿轮）。 */
+  settings: 'img.ui.icon.settings',
+  /** 音量（喇叭 + 声波）。 */
+  volume: 'img.ui.icon.volume',
+  /** 制作人员（卷轴）。 */
+  credits: 'img.ui.icon.credits',
+  /** 返回（左箭头）。 */
+  back: 'img.ui.icon.back',
+  // 探索
+  /** 交互（伸直食指的手）。 */
+  interact: 'img.ui.icon.interact',
+  /** 背刺（斜向下的匕首）。 */
+  backstab: 'img.ui.icon.backstab',
+  /** 潜行（两枚脚印）。 */
+  sneak: 'img.ui.icon.sneak',
+  /** 地图（三折地图）。 */
+  map: 'img.ui.icon.map',
+  // 战斗
+  /** 攻击（交叉双剑）。 */
+  attack: 'img.ui.icon.attack',
+  /** 移动（四向箭头）。 */
+  move: 'img.ui.icon.move',
+  /** 防御（盾）。 */
+  guard: 'img.ui.icon.guard',
+  /** 物品（药水瓶）。 */
+  item: 'img.ui.icon.item',
+  /** 待机（沙漏）。 */
+  wait: 'img.ui.icon.wait',
+} as const;
+
+/**
+ * 卡片插画（2026-12-12，Seedream 5.5 原生 Alpha；见 `docs/ASSET-CREDITS.md`）。
+ *
+ * 720×360（2:1）WebP 带 alpha，主体压在中央 60%、四周羽化透明、无文字。
+ * 全部登记在 `core` bundle（常驻）。
+ */
+export const UI_CARD_KEYS = {
+  /** 「被发现了」：火把扫过宫墙走廊，僵住的背影与一双警觉的眼睛（暗红 + 墨黑）。 */
+  kitchenFail: 'img.ui.card.kitchenFail',
+  /** 「养心殿待续」：晨光里的宫门剪影，提着食盒走向宫门的背影（鎏金 + 墨黑）。 */
+  kitchenEnd: 'img.ui.card.kitchenEnd',
+} as const;
+
 /** 梦域金殿（第一章殿上过场）的资源 key。 */
 export const PALACE_ASSET_KEYS = {
   map: {

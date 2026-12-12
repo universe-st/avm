@@ -1,10 +1,30 @@
-import { Branch, Button, Column, Panel, Rect, Row, Spacer, Text } from '@phaser-mvvm/widgets/compose';
+import Phaser from 'phaser';
+import {
+  Branch,
+  Button,
+  Column,
+  Panel,
+  Rect,
+  Row,
+  Spacer,
+  Text,
+} from '@phaser-mvvm/widgets/compose';
+import { currentUiScene } from '@phaser-mvvm/phaser';
 import type { Ref } from '@phaser-mvvm/core';
 import type { Widget } from '@phaser-mvvm/phaser';
 import type { Label } from '@phaser-mvvm/widgets';
 import type { SpeakerTone } from '../story/dialogue';
-import { settings } from '../app/settings';
+import { resolveReducedMotion, settings } from '../app/settings';
+import { getViewportPlan } from '../app/viewport';
+import { LAYERS } from '../render/layers';
 import { AVM_THEME } from '../theme/theme';
+import {
+  CARD_TOKENS,
+  MOTION_TOKENS,
+  cssColor,
+  displayFontStyle,
+  rgbaColor,
+} from '../theme/avm-tokens';
 
 /**
  * 全项目统一的阶段 HUD（探索 / 过场 / 战斗共用）。
@@ -15,11 +35,6 @@ import { AVM_THEME } from '../theme/theme';
 
 /** 旁白文字色：天蓝（语义色板里没有蓝，只在这一处用显式颜色）。 */
 export const NARRATION_COLOR = '#87ceeb';
-
-/** 主题色（数字）→ CSS 十六进制串；语义色只从主题来，别在 UI 里手写十六进制。 */
-function cssColor(value: number): string {
-  return `#${value.toString(16).padStart(6, '0')}`;
-}
 
 /**
  * 系统提示行（教程/规则说明）的黄色。
@@ -94,7 +109,7 @@ const MENU_BAR_WIDTH = 28;
 const MENU_BAR_HEIGHT = 3;
 const MENU_BAR_GAP = 6;
 /** 与主题 `colors.text`（宣纸白）一致的图标色；不做 hover 变色，靠 Panel 的 hover 底衬反馈。 */
-const MENU_ICON_COLOR = 0xf2efe6;
+const MENU_ICON_COLOR = AVM_THEME.colors.text;
 
 /**
  * 顶部左侧信息栏的宽度预算（设计 px，720 宽减左右各 24 的内边距 = 672）。
@@ -106,6 +121,52 @@ const MENU_ICON_COLOR = 0xf2efe6;
 const HEADER_TEXT_WIDE = 672 - MENU_ICON_SIZE - 8;
 const HEADER_TEXT_DIALOGUE =
   672 - (SMALL_BUTTON_WIDTH * 3 + MENU_ICON_SIZE + 8 * 3) - 8;
+
+/** 页眉衬底贴图 key（按用途前缀；同一张贴图全项目复用，不重复生成）。 */
+const HEADER_SCRIM_KEY = '__avm.fx.hudkit.headerScrim';
+/** 衬底向上多画的一截：盖住设备安全区（刘海 / 状态栏把页眉往下推的那一段）。 */
+const HEADER_SCRIM_BLEED = 120;
+/** 衬底从页眉顶边往下的渐变长度（设计 px）。 */
+const HEADER_SCRIM_HEIGHT = 240;
+/**
+ * 衬底的不透明度曲线：`[距页眉顶边的设计 px, alpha]`。
+ *
+ * 文字最坏排到 ~190（地点行 + 两行目标 + 副标题 + 任务徽标），所以到 160 仍要压得住；
+ * 之后 80px 内收到 0，不去压地图主体。
+ */
+const HEADER_SCRIM_STOPS: readonly (readonly [number, number])[] = [
+  [-HEADER_SCRIM_BLEED, 0.9],
+  [0, 0.86],
+  [110, 0.66],
+  [160, 0.42],
+  [205, 0.16],
+  [HEADER_SCRIM_HEIGHT, 0],
+];
+
+/**
+ * 页眉衬底贴图：4×256 的小画布画一条竖向线性渐变（墨色 → 透明），再由 `Image` 拉满宽度。
+ *
+ * Phaser 4 的 `Graphics.fillGradientStyle` 在 Canvas 回退渲染器里只取第一个颜色，所以渐变统一走
+ * canvas 贴图（和 `ui/background.ts` 的 scrim、`ui/stage-frame.ts` 的底板同一套做法）。
+ * 颜色只取主题墨色 `colors.background`，不写十六进制。
+ */
+function ensureHeaderScrimTexture(scene: Phaser.Scene): string | null {
+  if (scene.textures.exists(HEADER_SCRIM_KEY)) return HEADER_SCRIM_KEY;
+  const texture = scene.textures.createCanvas(HEADER_SCRIM_KEY, 4, 256);
+  if (!texture) return null;
+
+  const total = HEADER_SCRIM_BLEED + HEADER_SCRIM_HEIGHT;
+  const context = texture.context;
+  const gradient = context.createLinearGradient(0, 0, 0, 256);
+  for (const [offset, alpha] of HEADER_SCRIM_STOPS) {
+    const at = (offset + HEADER_SCRIM_BLEED) / total;
+    gradient.addColorStop(Math.min(1, Math.max(0, at)), rgbaColor(AVM_THEME.colors.background, alpha));
+  }
+  context.fillStyle = gradient;
+  context.fillRect(0, 0, 4, 256);
+  texture.refresh();
+  return HEADER_SCRIM_KEY;
+}
 
 /**
  * 右上角菜单图标：三条横线（矢量绘制，不引 png、不写「菜单」两个字）。
@@ -141,7 +202,55 @@ function buildMenuIcon(onMenu: () => void): void {
   icon.onActivate = () => onMenu();
 }
 
-/** 顶部信息条：左侧地点/目标，右侧操作按钮。 */
+/** 这个 widget 连同所有祖先容器是不是都可见（页眉被整页隐藏时衬底也要跟着收）。 */
+function isEffectivelyVisible(widget: Phaser.GameObjects.Container): boolean {
+  let node: Phaser.GameObjects.Container | null = widget;
+  while (node) {
+    if (!node.visible) return false;
+    node = node.parentContainer;
+  }
+  return true;
+}
+
+/**
+ * 页眉衬底（原生层 Image，从 `buildStageHeader` 里建，**不用改场景**）。
+ *
+ * 为什么不是 Compose 的 `Image`：Compose UI 根（`UI_ROOT_DEPTH`）在所有原生层之上，
+ * 衬底放在那里会把屏顶的任务追踪出屏箭头（`SCREEN_LAYERS.questArrow`）和目标星标
+ * （`LAYERS.questMarker`）一起压暗——箭头正是「往哪走」这条信息本身。
+ * 所以衬底落在 **`LAYERS.fog + 1`**：夹在迷雾之上、角色之下，只压地图 / 家具 / 地面标记，
+ * 不压角色、星标、箭头、立绘和 Compose UI。屏幕层：`setScrollFactor(0)`，相机怎么滚都不动。
+ *
+ * 三条约束：
+ * - 随页眉一起出现：每帧问一次「页眉连同祖先是否可见」（御膳房扭曲转场会整页隐藏），不可见就收；
+ * - 不撑高：原生对象不进布局，页眉底边仍是文字那一条；
+ * - 不吃点击：没有命中区，`isPointerOnUiControl()` 不会把它算成 UI。
+ *
+ * 销毁：页眉 widget 销毁时（场景 shutdown / 重开）摘掉每帧同步并销毁 Image。
+ */
+function addHeaderScrim(scene: Phaser.Scene, header: Widget): void {
+  const key = ensureHeaderScrimTexture(scene);
+  if (key === null) return;
+  const image = scene.add
+    .image(0, -HEADER_SCRIM_BLEED, key)
+    .setOrigin(0, 0)
+    .setDisplaySize(getViewportPlan().designWidth, HEADER_SCRIM_BLEED + HEADER_SCRIM_HEIGHT)
+    .setScrollFactor(0)
+    .setDepth(LAYERS.fog + 1);
+  const sync = (): void => {
+    image.setVisible(isEffectivelyVisible(header));
+  };
+  sync();
+  scene.events.on(Phaser.Scenes.Events.UPDATE, sync);
+  header.once(Phaser.GameObjects.Events.DESTROY, () => {
+    scene.events.off(Phaser.Scenes.Events.UPDATE, sync);
+    image.destroy();
+  });
+}
+
+/**
+ * 顶部信息条：左侧地点/目标，右侧操作按钮；衬底（墨色 → 透明）见 `addHeaderScrim`。
+ */
 export function buildStageHeader(model: StageHeaderModel): {
   /**
    * 整块页眉（地点行 / 目标行 / 副标题行 + 上下内边距）的 widget。
@@ -157,6 +266,7 @@ export function buildStageHeader(model: StageHeaderModel): {
       padding: 24,
       gap: 0,
       alignItems: 'stretch',
+      name: 'stage-header',
     },
     () => {
       Row({ width: 'fill', justifyContent: 'space-between', alignItems: 'start' }, () => {
@@ -172,7 +282,19 @@ export function buildStageHeader(model: StageHeaderModel): {
             },
           },
           () => {
-            Text(model.location, { size: 'xs', tone: 'muted', maxLines: 1, ellipsis: true });
+            // 地点行：金色小徽标（菱形）+ 像素字体 24（`displayFontStyle` 只放行 24/36/48 三档，
+            // 并按地点文案过一遍缺字表：命中缺字就整串回落系统黑体，不让像素字里夹黑体字）。
+            Row({ gap: 8, alignItems: 'center' }, () => {
+              const badge = Rect({ width: 8, height: 8, color: CARD_TOKENS.gold });
+              badge.shape.setRotation(Math.PI / 4);
+              Text(model.location, {
+                size: 24,
+                tone: 'muted',
+                maxLines: 1,
+                ellipsis: true,
+                style: displayFontStyle(24, model.location),
+              });
+            });
             if (model.objective) {
               // 目标正文只写一次：普通分支与「可点任务卡」分支共用，别在两处各抄一遍。
               const objectiveBody = (): void => {
@@ -209,17 +331,23 @@ export function buildStageHeader(model: StageHeaderModel): {
                       },
                       () => {
                         objectiveBody();
-                        // 小小的「任务 ›」：既是可点的暗示，也把点击区往下撑大（390 宽也好按）。
-                        Row({ gap: 4, alignItems: 'center' }, () => {
-                          Text('任务', {
-                            size: 'sm',
-                            style: { color: cssColor(AVM_THEME.colors.primaryHover) },
-                          });
-                          Text('›', {
-                            size: 'sm',
-                            style: { color: cssColor(AVM_THEME.colors.primaryHover) },
-                          });
-                        });
+                        // 徽标样式的「任务 ›」：既是可点的暗示，也把点击区往下撑大（390 宽也好按）。
+                        // `blockPointer: false`：徽标只是装饰，命中要落回外层那张可点的卡。
+                        Panel(
+                          {
+                            padding: [2, 10, 2, 10],
+                            variant: 'surfaceAlt',
+                            radius: 999,
+                            border: true,
+                            blockPointer: false,
+                          },
+                          () => {
+                            Row({ gap: 4, alignItems: 'center' }, () => {
+                              Text('任务', { size: 'xs', tone: 'primary' });
+                              Text('›', { size: 'xs', tone: 'primary' });
+                            });
+                          },
+                        );
                       },
                     );
                     card.onActivate = () => model.onObjective?.();
@@ -283,6 +411,7 @@ export function buildStageHeader(model: StageHeaderModel): {
       });
     },
   );
+  addHeaderScrim(currentUiScene(), header);
   return { header };
 }
 
@@ -307,42 +436,117 @@ export interface DialoguePanelModel {
   readonly onSpeakerLabel?: (label: Label) => void;
 }
 
+/** 对话面板宽（设计 px，720 宽减左右各 24）。 */
+const DIALOGUE_PANEL_WIDTH = 672;
+/** 面板高度上限：正文最多 5 行，再高就吃掉立绘。 */
+const DIALOGUE_PANEL_MAX_HEIGHT = 300;
+/** 面板内容宽（672 − 两侧内边距）。 */
+const DIALOGUE_CONTENT_WIDTH = 628;
+/** 说话人行固定高：名牌在不在（旁白没有名牌）都不改变面板高度。 */
+const DIALOGUE_HEAD_HEIGHT = 46;
+
 /**
- * 底部对话面板：固定 672×300，正文 34px / 最多 5 行。
+ * 呼吸：`alpha` 在 1 ↔ 0.4 之间一来一回（单程 `MOTION_TOKENS.breathMs`）。
+ *
+ * reduced（系统 `prefers-reduced-motion` 或游戏内「动效：减弱」）下**不建 tween**，保持静态。
+ * tween 挂在 widget 自己的 DESTROY 事件上收掉：面板被 Branch 换掉时不会留下悬空 tween。
+ */
+function startBreathing(target: Widget): void {
+  if (resolveReducedMotion()) return;
+  const scene = target.scene;
+  if (!scene) return;
+  const tween = scene.tweens.add({
+    targets: target,
+    alpha: { from: 1, to: 0.4 },
+    duration: MOTION_TOKENS.breathMs,
+    yoyo: true,
+    repeat: -1,
+    ease: 'Sine.easeInOut',
+  });
+  target.once(Phaser.GameObjects.Events.DESTROY, () => tween.stop());
+}
+
+/**
+ * 底部对话面板：宽 672、正文 34px / 最多 5 行，**高度按当前页的实际行数自适应**（1–5 行，300 为上限）。
  *
  * 面板只展示；「点屏幕任意位置推进」由场景的全局指针处理，按钮/弹窗点击区域除外
  * （实现落点：`src/ui/ui-pointer-guard.ts` 的 `isPointerOnUiControl()`，场景推进处理器开头早退）。
  * 正文按 tone 换色：旁白天蓝、小白淡青、矿工朱红、其余纸白。
+ *
+ * 三条不变量：
+ * - **贴底**：面板是 HUD 根 Column 的最后一个节点（上面是 `Spacer({ grow: 1 })`），长高时向上长、
+ *   底边不动；换行不跳版。逐字时 `maskDialogueText()` 用全角空格占位，文本长度不变，所以打字过程中
+ *   行数（也就是面板高度）不会变。
+ * - **名牌不重建**：说话人名是整个面板生命周期里**同一个** `Label`（`rename` 演出往它身上挂子对象），
+ *   只用 `visible` 控制名牌在不在（旁白 / 系统行没有名字），不按 tone 走 Branch。
+ * - **换行禁则与分页不动**：分页在 `src/story/dialogue-player.ts`，折行在框架的 `rewrapOverflowingLines()`，
+ *   这里只给 `wrap: true` + `maxLines: 5`。
  */
 export function buildDialoguePanel(model: DialoguePanelModel): void {
+  /** 提示标签（「继续 / 补全 / 点击继续」）要呼吸，引用从内容 lambda 里带出来。 */
+  const hintRef: { label: Widget | null } = { label: null };
+
   Panel(
     {
-      width: 672,
-      height: 300,
+      width: DIALOGUE_PANEL_WIDTH,
+      maxHeight: DIALOGUE_PANEL_MAX_HEIGHT,
       padding: 22,
       gap: 8,
       variant: 'surface',
       margin: { bottom: 4 },
+      name: 'dialogue-panel',
       visible: () => model.visible.value,
     },
     () => {
-      Row({ width: 628, justifyContent: 'space-between', alignItems: 'center' }, () => {
-        Row({ gap: 8, alignItems: 'center' }, () => {
-          // 说话人名固定金色（**刻意**）：`rename` 演出要往这个 Label 上挂子对象，
-          // 它必须是整个面板生命周期里不重建的同一个实体；按 tone 走 Branch 会在换说话人时
-          // 重建 Label，演出可能挂到已经被销毁的那一个上（2026-11-27 的命名段依赖它）。
-          // 正文仍然按 tone 换色（见下方 Branch）。
-          const speakerLabel = Text(() => model.speaker.value, {
-            size: 'sm',
-            style: { color: TONE_TEXT_COLOR.zheng },
+      Row(
+        {
+          width: DIALOGUE_CONTENT_WIDTH,
+          height: DIALOGUE_HEAD_HEIGHT,
+          justifyContent: 'space-between',
+          alignItems: 'center',
+        },
+        () => {
+          Row({ gap: 8, alignItems: 'center' }, () => {
+            // 名牌：底衬 + 说话人名 + 2px 金线。旁白 / 系统行没有名字 → 整块收掉（行高固定，不跳版）。
+            // 金线用 `width: 'fill'`：在自动宽的 Column 里它按内容盒（= 父 Row 给的 628）解析，
+            // 所以实际是「名牌行的分隔线」，横贯面板内容宽；名牌在它就在。
+            Column(
+              {
+                gap: 0,
+                alignItems: 'start',
+                visible: () => model.speaker.value.trim() !== '',
+              },
+              () => {
+                Panel(
+                  {
+                    padding: [2, 12, 4, 12],
+                    variant: 'surfaceAlt',
+                    radius: 4,
+                    border: false,
+                    blockPointer: false,
+                  },
+                  () => {
+                    // 说话人名固定金色（**刻意**）：`rename` 演出要往这个 Label 上挂子对象，
+                    // 它必须是整个面板生命周期里不重建的同一个实体；按 tone 走 Branch 会在换说话人时
+                    // 重建 Label，演出可能挂到已经被销毁的那一个上（2026-11-27 的命名段依赖它）。
+                    // 正文仍然按 tone 换色（见下方 Branch）。
+                    const speakerLabel = Text(() => model.speaker.value, {
+                      size: 'sm',
+                      style: { color: TONE_TEXT_COLOR.zheng },
+                    });
+                    model.onSpeakerLabel?.(speakerLabel);
+                  },
+                );
+                Rect({ width: 'fill', height: CARD_TOKENS.ruleThickness, color: CARD_TOKENS.gold });
+              },
+            );
+            Text(() => (model.pageCount.value > 1
+              ? `${model.pageIndex.value + 1}/${model.pageCount.value}`
+              : ''), { size: 'xs', tone: 'muted' });
           });
-          model.onSpeakerLabel?.(speakerLabel);
-          Text(() => (model.pageCount.value > 1
-            ? `${model.pageIndex.value + 1}/${model.pageCount.value}`
-            : ''), { size: 'xs', tone: 'muted' });
-        });
-        Text(() => model.hint.value, { size: 'xs', tone: 'muted' });
-      });
+          hintRef.label = Text(() => model.hint.value, { size: 'xs', tone: 'muted' });
+        },
+      );
 
       Branch(() => {
         const tone = model.tone.value;
@@ -396,4 +600,6 @@ export function buildDialoguePanel(model: DialoguePanelModel): void {
       });
     },
   );
+
+  if (hintRef.label !== null) startBreathing(hintRef.label);
 }

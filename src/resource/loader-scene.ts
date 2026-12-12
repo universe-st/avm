@@ -7,6 +7,10 @@ import { loaderVisibility } from './gate';
 import { gateOverlay } from './gate-overlay';
 
 const FONT = '"PingFang SC", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif';
+/** 方舟像素字体的家族名：index.html 的 `@font-face` 声明，boot-scene / theme 按同一个名字引用。 */
+const PIXEL_FONT_FAMILY = 'Ark Pixel 12px';
+/** 像素字体优先，字体里缺的字回系统字体栈（Ark Pixel 12px 仍在开发，缺少量常用字）。 */
+const PIXEL_FONT_STACK = `"${PIXEL_FONT_FAMILY}", ${FONT}`;
 const GOLD = 0xd8b76a;
 const PAPER = 0xf2efe6;
 const MUTED = 0x9b9486;
@@ -41,6 +45,8 @@ export class LoaderScene extends Phaser.Scene {
   private handoffHold = false;
   /** 备用态（没有资源批次在跑，但必须给玩家一个加载页）：呼吸节流。 */
   private standbyPulse: Phaser.Tweens.Tween | null = null;
+  /** 加载页自己的几行文本：字体就绪后统一换像素字体（见 `refreshTextsWhenPixelFontReady`）。 */
+  private texts: Phaser.GameObjects.Text[] = [];
 
   constructor() {
     super(SCENE_KEYS.loader);
@@ -51,6 +57,7 @@ export class LoaderScene extends Phaser.Scene {
     this.scene.bringToTop();
     assetService.attach(this);
     this.build();
+    this.refreshTextsWhenPixelFontReady();
     this.unsubscribe = assetService.onChange((state) => this.apply(state));
     // 过场（开场 CG）首帧没就绪时会 hold 住门禁；release 时立刻补撤（跳过 holdMs/淡出）。
     gateOverlay.setReleaseHandler(() => this.flushHeldHide());
@@ -79,12 +86,44 @@ export class LoaderScene extends Phaser.Scene {
       })
       .setOrigin(originX, 0);
     obj.setResolution(getViewportPlan().scale);
+    this.texts.push(obj);
     return obj;
+  }
+
+  /**
+   * 字体就绪后把加载页自己的几行标题 / 提示文本换成方舟像素字体。
+   *
+   * 字体由页面 CSS 声明（index.html 的 `@font-face`），**不走场景 loader** —— 加载页必须
+   * 保持零资源依赖（否则「加载字体才能显示加载条」会变成死锁）。
+   * 字体永远不来（没声明 / 加载失败 / API 不可用）就保持系统字体栈，不阻断任何东西。
+   */
+  private refreshTextsWhenPixelFontReady(): void {
+    try {
+      if (typeof document === 'undefined' || typeof document.fonts?.load !== 'function') return;
+      void document.fonts
+        .load(`24px "${PIXEL_FONT_FAMILY}"`, '正在潜入梦域')
+        .then((faces) => {
+          // 空数组 = 这个家族没声明或没加载成功：保持系统字体。
+          if (!faces || faces.length === 0) return;
+          if (!this.sys?.isActive()) return;
+          for (const obj of this.texts) {
+            obj.setFontFamily(PIXEL_FONT_STACK);
+            obj.updateText();
+          }
+        })
+        .catch(() => {
+          /* 字体加载失败：保持系统字体。 */
+        });
+    } catch {
+      /* 字体 API 不可用：保持系统字体。 */
+    }
   }
 
   private build(): void {
     const plan = getViewportPlan();
     const { designWidth: w, designHeight: h } = plan;
+    // 场景实例会复用：重建时把上一轮的文本引用清掉（它们已经随场景销毁了）。
+    this.texts = [];
 
     this.overlay = this.add.container(0, 0).setDepth(10000);
     this.backdrop = this.add

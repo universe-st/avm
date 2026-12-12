@@ -27,9 +27,9 @@ interface AssetDef {
 
 | bundle | 内容 | 预算 | 常驻 | 加载点 |
 | --- | --- | --- | --- | --- |
-| `core` | 基础纹理（白像素）、按钮点击音、逐字提示音（通用 ×3 + 角色声线 ×4）、播放控制图标 ×2、角色头像 ×1 + 道具图标 ×5、道具使用音 | 2 MB | ✅ | 冷启动（之后每批自动带上） |
+| `core` | 基础纹理（白像素）、按钮点击音、逐字提示音（通用 ×3 + 角色声线 ×4）、播放控制图标 ×2、角色头像 ×1 + 道具图标 ×5、道具使用音、**线性图标集 ×15（`UI_ICON_KEYS`）+ 卡片插画 ×2（`UI_CARD_KEYS`，2026-12-12）**；实测 827 KB | 2 MB | ✅ | 冷启动（之后每批自动带上） |
 | `ui` | 设置弹窗/通用 UI（本期为空，用主题绘制） | 1 MB | ✅ | 冷启动（之后每批自动带上） |
-| `title` | 标题主视觉、徽记、标题 BGM | 6 MB | — | 进入标题 |
+| `title` | 标题主视觉、徽记（2026-12-12 换成正式 logo：512×512 透明底 PNG，259 KB）、标题 BGM | 6 MB | — | 进入标题 |
 | `ch.00` | 序章占位背景 | 2 MB | — | 进入占位页 |
 | `cutscene.prologue` | 开幕剧情 5 张配图 + 开幕曲《星夜梦境》 | 6 MB | — | 点击开始 / 进入开幕 |
 | `cutscene.ch01opening` | 开场动画 `ch01-opening.mp4`（720×1280、12.8s、带同轨声音） | 5 MB | — | 开幕结束 / 跳过 → 进开场动画 |
@@ -38,7 +38,11 @@ interface AssetDef {
 | `cutscene.ch01palace.walk` | 郑卿 / 楚公公 八方向行走 sheet（各 8 张 × 16 帧 × 200×420，WebP） | 12 MB | `cutscene.ch01palace` | 只在金殿过场加载；走位时播帧，停下回静态图 |
 | `cutscene.ch01palace.sfx` | 金殿音效 14 条（环境/脚步/跪地/裂皮/心跳…，mp3 24kHz 单声道，共约 300 KB） | 1 MB | `cutscene.ch01palace` | 过场音效；缺失时静默跳过，不阻断 |
 | `ch.01` | 33×54 寝室整图（重组窗光版）、郑卿睡床 4 帧、周全 Q 版八向/行走、小白/郑卿、沉睡症新闻 CG、呼噜/拳击/手机 SFX、寝室环境音与木地板脚步 A/B；`img.char.ch01.zhou_sit_right`（坐地朝右正式图 160×400）+ `img.char.ch01.zhou_stand_up`（起身 8 帧 × 160×400 横排）+ `img.char.ch01.zhou_idle_right`（正侧面站立 idle 160×400，t39 入库、暂未接场景）；依赖 `ch01.bgm`（寝室曲 + 回忆 cue） | 12 MB | — | 进入第一章 |
-| `ch01.bgm` | 第一章共享 BGM 五首：《午后小憩》`ch01_dorm`（寝室）、《危机来临》`ch01_crisis`（回忆/御膳房）、《清除协议》`ch01_dream`（裂皮之后/金殿过场）、《小皇帝的早朝》`ch01_palace`（金殿过场前半）、《刺王杀驾》`ch01_battle`（两场战斗，**完整 180s 版**），约 8.2 MB | 10 MB | — | `ch.01` / `battle.ch01` / `battle.kitchen` 依赖它；`ch01Kitchen` / `ch01Palace` 显式 requires |
+| `ch01.bgm` | 第一章共享 BGM 五首：《午后小憩》`ch01_dorm`（寝室）、《危机来临》`ch01_crisis`（回忆/御膳房）、《清除协议》`ch01_dream`（裂皮之后/金殿过场）、《小皇帝的早朝》`ch01_palace`（金殿过场前半）、《刺王杀驾》`ch01_battle`（两场战斗，**完整 180s 版**）；实测 7862 KB | 6 MB（`budgetKB: 6144`；**实测已超预算 1.7 MB**，是否上调由 lead 拍板） | — | `ch.01` / `battle.ch01` / `battle.kitchen` 依赖它；`ch01Kitchen` / `ch01Palace` 显式 requires |
+| `ch01.char` | 周全 Q 版八向静态 ×8（160×400）+ 八向行走 sheet ×8（20 帧 × 160×400，WebP）+ 小白；依赖 `ui`；实测 3295 KB | 4 MB | — | `ch.01` / `ch01.kitchen` 依赖它（共享主角单独成包，避免同一个 key 在两个包重复登记） |
+| `ch01.portraits` | 对话半身立绘 9 张（720×900 RGBA 透明底）：周全 平常/皱眉/震惊/快乐/尴尬、小白 平常/思索、郑卿 睡着、矿工；依赖 `core`；实测 6232 KB | 7 MB | — | 寝室 / 御膳房 / 两场战斗共用的说话人立绘（郑卿 / 楚公公 / 侍卫 / 周全慌张在 `cutscene.ch01palace`，老麦 / 老肯在 `ch01.kitchen`） |
+| `ch01.stealth` | 御膳房潜入曲《梁上君子》（149.1s）+ 周全下蹲潜行八向静态 ×8 + 八向潜行步 8 帧 sheet ×8 + 偷袭突刺（右向 8 帧，320×400）；依赖 `ui`；实测 6746 KB | 5.25 MB（`budgetKB: 5376`；**实测已超预算 1.3 MB**） | — | 御膳房探索（追击曲 2026-12-12 已拆到 `ch01.chase`） |
+| `ch01.kitchen` | 御膳房地图 `kitchen.webp`（32×64）、老麦 / 老肯 / 御厨 / 太监 / 禁军八向与行走 sheet、老麦 / 老肯半身立绘、地图道具与 SFX，共 99 个文件；依赖 `ui` + `ch01.char`；实测 19791 KB | 14 MB（`budgetKB: 14336`；**实测已超预算 5.3 MB**） | — | 御膳房探索 / 御膳房战斗（`battle.kitchen` 依赖它取御厨八向） |
 | `battle.common` | 战斗 v3.1 公共：周全起手式/格挡/解离突刺 12 帧横排（320×400）、行动表头像 `head_zhou`（128×128）、图鉴按钮 `head_xiaobai`（96×96，复用第一章小白图）、打击/背袭/格挡/闪现 SFX、**胜利曲《小赢一把》`audio.bgm.ch01_victory`（28.0s，439 KB）**、**失败曲《驱逐》`audio.bgm.ch01_defeat`（52.0s，833 KB）**；依赖 `ui` | 4 MB | — | 两场战斗共用（周全是两场都上场的角色，头像放公共包，避免同一 key 在两个包重复登记；小白图鉴按钮也两场共用；胜利曲/失败曲两场 + 多怪沙盒都要放） |
 | `battle.ch01` | 金殿战斗舞台 `miner_hall.webp`、矿工战斗八向（272×400 × 8）、矿工三技能左向 12 帧（272/336×400）、行动条头像 `head_miner`（128×128）、旧单面兜底、矿工技能/协议/胜利 SFX；依赖 `battle.common` + `ch01.bgm` | 6 MB | — | 金殿剧情战 |
 | `ch01.chase` | **只装御膳房追击曲《梁上君子 · 追击》`audio.bgm.ch01_kitchen_chase`（54.8s，857 KB）**：御膳房探索的 chase cue 与「被追击进入战斗」的战斗曲是同一首，`ch01Kitchen` / `battleKitchen` 的 `requires` 都依赖它（2026-12-12 邮件 uid=257 从 `ch01.stealth` 拆出：战斗模块不依赖 stealth，闭包里没有它就会静音） | 1 MB | — | 御膳房探索 + 御膳房战斗 |
@@ -46,6 +50,34 @@ interface AssetDef {
 
 后续：`ch.NN`（单章 ≤ 8 MB）、`battle.<id>`（≤ 5 MB）、`cutscene.<id>`（单段 ≤ 8 MB）。
 章节包不得互相依赖；公共资源上移到 `ui` / `battle.common`。
+
+### 2.1 线性图标集、卡片插画与字体（2026-12-12 基座）
+
+**线性图标集**（`UI_ICON_KEYS`，`src/assets/keys.ts`；全部在 `core`）：
+
+- 规格：96×96 RGBA、纯白 #F2EFE6 线条/图形、透明底、四周留 8px、线宽 6px、**圆头端点与转角**；
+  程序绘制 `tools/make-avm-icons.py`（4× 超采样后 Lanczos 缩回 96），不依赖 AI。
+- 用法：key `img.ui.icon.<name>`，url `assets/img/core/icon_<name>.png`；运行时 `setTint` 染色、
+  LINEAR 采样、按 26–40 设计 px 显示。审阅拼图：`.evidence/beautify/base/icons-sheet.png`（96px + 32px 对照）。
+- 清单：菜单 `save` / `load` / `settings` / `volume` / `credits` / `back`；探索 `interact` / `backstab` / `sneak` / `map`；
+  战斗 `attack` / `move` / `guard` / `item` / `wait`。全部 `required: false`。
+
+**卡片插画**（`UI_CARD_KEYS`；全部在 `core`）：
+
+- 规格：720×360（2:1）WebP 带 alpha，主体压在中央 60%（不透明核心约 468×234），四周椭圆羽化到透明，无文字。
+- `img.ui.card.kitchenFail`（「被发现了」）→ `assets/img/core/card_kitchen_fail.webp`；
+  `img.ui.card.kitchenEnd`（「养心殿待续」）→ `assets/img/core/card_kitchen_end.webp`。
+  来源、提示词与后期见 `docs/ASSET-CREDITS.md`。
+
+**字体**（方舟像素字体，OFL-1.1）：
+
+- 文件：`public/fonts/ark-pixel-12px.woff2`（12px 比例版 zh_hans 子集）。**故意不放 `public/assets/`** ——
+  `pnpm assets:scan` 只扫 `public/assets`，放进去会被 `assets:check` 报成未引用资源。
+- CSS 家族名固定 **`"Ark Pixel 12px"`**（`index.html` 的 `@font-face`，相对路径 `./fonts/…`，`font-display: block`）。
+- `boot-scene` 进标题 / `launchStage` 之前 `document.fonts.load('24px "Ark Pixel 12px"', '刺客大战矿工')`，最多等 1.5s；
+  `loader-scene` 建成后等字体到位，把自己那几行标题/提示文本 `setFontFamily` + `updateText`（字体不走场景 loader，加载页仍零资源依赖）。
+- 取不到 / 子集化失败 / 超时 → 保持系统字体栈，不阻断启动。Ark Pixel 12px 仍在开发，缺少量常用字
+  （当前源码里 40 个汉字，如「然/热/即/警/窗」），这些字由系统字体逐字兜底。
 
 第一章资源说明：
 
@@ -267,7 +299,7 @@ UI 只认 `LoadState`（`src/assets/types.ts`）：
 | --- | --- |
 | 图像 | 2× 设计；WebP（含 alpha）优先，PNG 回退；单边 ≤ 2048；小图打图集，留 1px extrude + 2px padding。全屏过场图用 1080×1920（1.5× 设计）优先保证显存；标题主视觉 1440×2560 是已存在的例外 |
 | 音频 | BGM 60–120s 可循环，-16 LUFS；**战斗胜利短曲 20–30s 是例外**（《小赢一把》28.0s）；SFX ≤ 2s；MP3 128k（BGM）/96k（SFX）。≤ 50ms 的连续触发音（逐字提示音）用 22.05kHz / 16bit 单声道 WAV，避免 MP3 编码前导静音拖拍 |
-| 字体 | WOFF2 子集；首屏前 `document.fonts.ready` 等待 |
+| 字体 | WOFF2 子集；首屏前 `document.fonts.ready` 等待。现状：方舟像素字体 12px 比例版子集 `public/fonts/ark-pixel-12px.woff2`（OFL-1.1，家族名 `"Ark Pixel 12px"`，见 §2.1） |
 | 数据 | JSON UTF-8 无 BOM |
 | 体积 | 清单与 catalog 记录 bytes/hash/mtime |
 

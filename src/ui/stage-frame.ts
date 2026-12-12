@@ -61,9 +61,26 @@ const GRAIN_MARKS = 380;
 interface FramePalette {
   /** battle 不铺垫板，只留暗角。 */
   readonly plate: boolean;
-  /** 竖向渐变停靠点（归一化位置 → CSS 颜色）。 */
+  /**
+   * 竖向渐变停靠点（归一化位置 → CSS 颜色），位置相对**整屏**。
+   * `bands` 不为 null 时不看它。
+   */
   readonly gradient: readonly (readonly [number, string])[];
-  /** 可选的一团柔光（位置/半径都按纹理归一化，贴到屏幕后自动拉成椭圆）。 */
+  /**
+   * 画框带渐变（可选）：上下两条露出来的带子**各自**归一化——
+   * 0 = 屏幕外沿、1 = 贴着地图的那条边；地图盖住的中间段不画。
+   *
+   * 寝室用这一档：底带在手机竖屏下约 250 设计 px、横屏只剩 30 多 px，按整屏归一化的渐变在两种视口里
+   * 会露出完全不同的一段颜色；按带归一化后「装裱画框」在任何视口里都读得出来。
+   */
+  readonly bands: {
+    readonly top: readonly (readonly [number, string])[];
+    readonly bottom: readonly (readonly [number, string])[];
+  } | null;
+  /**
+   * 可选的一团柔光（半径按纹理归一化，贴到屏幕后自动拉成椭圆）。
+   * `at`：整屏归一化位置；`bands` 不为 null 时按**底带**归一化（0 = 屏幕底、1 = 地图底边）。
+   */
   readonly glow: { readonly at: number; readonly radius: number; readonly fill: string } | null;
   readonly vignetteAlpha: number;
   readonly grainAlpha: number;
@@ -71,15 +88,23 @@ interface FramePalette {
 
 const PALETTES: Record<StageFrameVariant, FramePalette> = {
   // 寝室：冷墨打底，底部透出一点台灯的暖。
+  // 2026-12-12 美化：底带原来是「死黑」，要读成装裱画框——外沿略提亮、偏暖（暖褐），贴地图那条边收暗。
   dorm: {
     plate: true,
-    gradient: [
-      [0, 'rgba(4, 6, 11, 1)'],
-      [0.42, 'rgba(7, 10, 16, 1)'],
-      [0.72, 'rgba(10, 11, 15, 1)'],
-      [1, 'rgba(22, 16, 11, 1)'],
-    ],
-    glow: { at: 0.94, radius: 0.62, fill: 'rgba(150, 104, 54, 0.17)' },
+    gradient: [],
+    bands: {
+      top: [
+        [0, 'rgba(22, 21, 24, 1)'],
+        [0.55, 'rgba(14, 14, 18, 1)'],
+        [1, 'rgba(8, 9, 13, 1)'],
+      ],
+      bottom: [
+        [0, 'rgba(54, 40, 29, 1)'],
+        [0.45, 'rgba(35, 27, 21, 1)'],
+        [1, 'rgba(14, 13, 15, 1)'],
+      ],
+    },
+    glow: { at: 0.3, radius: 0.62, fill: 'rgba(176, 126, 66, 0.2)' },
     vignetteAlpha: 0.42,
     grainAlpha: 0.6,
   },
@@ -92,6 +117,7 @@ const PALETTES: Record<StageFrameVariant, FramePalette> = {
       [0.74, 'rgba(13, 4, 8, 1)'],
       [1, 'rgba(7, 2, 4, 1)'],
     ],
+    bands: null,
     glow: { at: 0.05, radius: 0.66, fill: 'rgba(164, 126, 58, 0.2)' },
     vignetteAlpha: 0.46,
     grainAlpha: 0.6,
@@ -100,6 +126,7 @@ const PALETTES: Record<StageFrameVariant, FramePalette> = {
   battle: {
     plate: false,
     gradient: [],
+    bands: null,
     glow: null,
     vignetteAlpha: 0.52,
     grainAlpha: 0.42,
@@ -114,13 +141,24 @@ const finiteOr = (value: number, fallback: number): number =>
  *
  * Phaser 4 的 `Graphics.fillGradientStyle` 在 Canvas 回退渲染器里只取第一个颜色，
  * 所以渐变统一走 canvas 纹理（和 `ui/background.ts` 的 scrim 是同一套做法）。
- * key 带用途+变体前缀，同一变体反复创建时复用，不重复生成。
+ * key 带用途+变体前缀，同一变体反复创建时复用，不重复生成；
+ * `bands` 档的停靠点依赖地图矩形（两条带子各占多高），所以 key 里再带一份带子位置签名。
  */
-function ensurePlateTexture(scene: Phaser.Scene, variant: StageFrameVariant): string | null {
+function ensurePlateTexture(
+  scene: Phaser.Scene,
+  variant: StageFrameVariant,
+  map: { x: number; y: number; width: number; height: number },
+  designHeight: number,
+): string | null {
   const palette = PALETTES[variant];
   if (!palette.plate) return null;
 
-  const key = `__avm.fx.stageframe.plate.${variant}`;
+  const top = Math.min(1, Math.max(0, map.y / designHeight));
+  const bottom = Math.min(1, Math.max(top, (map.y + map.height) / designHeight));
+  const signature = palette.bands
+    ? `.${Math.round(top * 512)}.${Math.round(bottom * 512)}`
+    : '';
+  const key = `__avm.fx.stageframe.plate.${variant}${signature}`;
   if (scene.textures.exists(key)) return key;
 
   const texture = scene.textures.createCanvas(key, 64, 96);
@@ -128,13 +166,21 @@ function ensurePlateTexture(scene: Phaser.Scene, variant: StageFrameVariant): st
 
   const ctx = texture.context;
   const gradient = ctx.createLinearGradient(0, 0, 0, 96);
-  for (const [stop, color] of palette.gradient) gradient.addColorStop(stop, color);
+  if (palette.bands) {
+    // 顶带：屏幕顶（0）→ 地图上沿（top）；底带：屏幕底（1）→ 地图下沿（bottom）。
+    for (const [stop, color] of palette.bands.top) gradient.addColorStop(stop * top, color);
+    for (const [stop, color] of palette.bands.bottom) {
+      gradient.addColorStop(1 - (1 - stop) * (1 - bottom), color);
+    }
+  } else {
+    for (const [stop, color] of palette.gradient) gradient.addColorStop(stop, color);
+  }
   ctx.fillStyle = gradient;
   ctx.fillRect(0, 0, 64, 96);
 
   const glow = palette.glow;
   if (glow) {
-    const cy = glow.at * 96;
+    const cy = (palette.bands ? 1 - (1 - glow.at) * (1 - bottom) : glow.at) * 96;
     const radial = ctx.createRadialGradient(32, cy, 0, 32, cy, Math.max(1, glow.radius * 96));
     radial.addColorStop(0, glow.fill);
     radial.addColorStop(1, 'rgba(0, 0, 0, 0)');
@@ -195,27 +241,47 @@ function drawGrain(
   return graphics;
 }
 
-/** 地图矩形外沿的 1px 鎏金线 + 四角短角标（都画在矩形外侧，不压地图像素）。 */
-function drawGoldRule(
-  scene: Phaser.Scene,
-  map: { x: number; y: number; width: number; height: number },
-): Phaser.GameObjects.Graphics {
-  const graphics = scene.add.graphics().setDepth(FRAME_DEPTH.rule);
+export interface FrameRuleOptions {
+  /** 深度；省略 = 舞台框那条线的位置（`LAYERS.background + 0.2`）。 */
+  readonly depth?: number;
+  /** 1px 细线的不透明度；默认 0.35。 */
+  readonly lineAlpha?: number;
+  /** 四角角标的不透明度；默认 0.55。 */
+  readonly cornerAlpha?: number;
+  /** 角标臂长；默认 `min(30, 短边 × 8%)`。 */
+  readonly arm?: number;
+  /** 滚动系数；屏幕层画框（不随镜头滚动）传 `0`，省略 = 跟随世界。 */
+  readonly scrollFactor?: number;
+}
 
-  // 1px 细线：外扩 1px，紧贴画面外侧，地图内容一个像素都不动。
-  graphics.lineStyle(1, GOLD, 0.35);
-  graphics.strokeRect(map.x - 1, map.y - 1, map.width + 2, map.height + 2);
+/**
+ * 矩形外沿的 1px 鎏金线 + 四角短角标（都画在矩形外侧，不压矩形里的像素）。
+ *
+ * 舞台框自己用的就是这一条（`depth` 走 `FRAME_DEPTH.rule`）；开场视频 / 过场的画框也复用它：
+ * 传 `scrollFactor: 0` + 屏幕层 depth 即可。返回的 Graphics 由调用方 `destroy()`。
+ */
+export function drawFrameRule(
+  scene: Phaser.Scene,
+  rect: { x: number; y: number; width: number; height: number },
+  opts: FrameRuleOptions = {},
+): Phaser.GameObjects.Graphics {
+  const graphics = scene.add.graphics().setDepth(opts.depth ?? FRAME_DEPTH.rule);
+  if (opts.scrollFactor !== undefined) graphics.setScrollFactor(opts.scrollFactor);
+
+  // 1px 细线：外扩 1px，紧贴画面外侧，矩形内容一个像素都不动。
+  graphics.lineStyle(1, GOLD, opts.lineAlpha ?? 0.35);
+  graphics.strokeRect(rect.x - 1, rect.y - 1, rect.width + 2, rect.height + 2);
 
   // 四角角标：向外伸出的短 L，落在露黑区里，给画框一个「装裱」的落点。
-  const arm = Math.min(30, Math.min(map.width, map.height) * 0.08);
+  const arm = opts.arm ?? Math.min(30, Math.min(rect.width, rect.height) * 0.08);
   const gap = 2.5;
-  graphics.lineStyle(2, GOLD, 0.55);
+  graphics.lineStyle(2, GOLD, opts.cornerAlpha ?? 0.55);
   /** [外角 x, 外角 y, 向外 x 方向, 向外 y 方向]。 */
   const corners: readonly (readonly [number, number, number, number])[] = [
-    [map.x - 1, map.y - 1, -1, -1],
-    [map.x + map.width + 1, map.y - 1, 1, -1],
-    [map.x - 1, map.y + map.height + 1, -1, 1],
-    [map.x + map.width + 1, map.y + map.height + 1, 1, 1],
+    [rect.x - 1, rect.y - 1, -1, -1],
+    [rect.x + rect.width + 1, rect.y - 1, 1, -1],
+    [rect.x - 1, rect.y + rect.height + 1, -1, 1],
+    [rect.x + rect.width + 1, rect.y + rect.height + 1, 1, 1],
   ];
   for (const [cx, cy, dx, dy] of corners) {
     const originX = cx + dx * gap;
@@ -256,7 +322,7 @@ export function addStageFrame(
   const objects: Phaser.GameObjects.GameObject[] = [];
 
   // 1) 墨色渐变底板：在 background 之下，被地图/世界容器盖住中间，只在上下的「画框区」露出来。
-  const plateKey = ensurePlateTexture(scene, options.variant);
+  const plateKey = ensurePlateTexture(scene, options.variant, map, designHeight);
   if (plateKey) {
     objects.push(
       scene.add
@@ -272,7 +338,7 @@ export function addStageFrame(
   objects.push(grain);
 
   // 3) 鎏金细线 + 角标。
-  objects.push(drawGoldRule(scene, map));
+  objects.push(drawFrameRule(scene, map));
 
   // 4) 柔和暗角：复用 fx-kit；depth 压在地图层附近，只暗边缘、不碰 Compose UI。
   const vignette = addVignette(scene, {

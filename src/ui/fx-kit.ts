@@ -2,7 +2,8 @@ import Phaser from 'phaser';
 import { prefersReducedMotion } from '@phaser-mvvm/phaser';
 import { getViewportPlan } from '../app/viewport';
 import { hashSeed, mulberry32 } from '../dev/random';
-import { LAYERS } from '../render/layers';
+import { LAYERS, SCREEN_LAYERS } from '../render/layers';
+import { rgbaColor } from '../theme/avm-tokens';
 import { DANGER, GOLD, INK, PAPER } from './cinematic';
 
 /**
@@ -17,7 +18,8 @@ import { DANGER, GOLD, INK, PAPER } from './cinematic';
  * - **对象预算**：单个特效 ≤ `FX_MAX_OBJECTS`（40）个 GameObject；各特效再各自收紧（见 `BUDGET`）。
  *   **不在 update 里逐帧 new**：一次性特效用 tween + `delayedCall` + `onComplete` 自毁；
  *   氛围类（光柱/浮尘/余烬/LED）返回容器，由调用方 `destroy()`。
- * - **不创建持久化纹理**：本文件全部用 Graphics / Shape 绘制；需要面板纹理的是 `stage-frame.ts`，那边按用途前缀复用 key。
+ * - **不创建逐帧纹理**：一次性特效全部用 Graphics / Shape 绘制；柔光 / 接触阴影 / 边缘光用**按参数缓存 key**
+ *   的 canvas 渐变贴图（同一组参数全项目只生成一张，反复复用；需要面板纹理的是 `stage-frame.ts`，同一套做法）。
  *
  * 销毁责任：返回对象的调用方负责在场景 `shutdown()` 里 `destroy()`（可以放进自己的特效数组统一清理）。
  * 返回的 Container 已经挂了「销毁时顺带 kill 子对象 tween」，所以只调 `destroy()` 即可，不会留悬空 tween。
@@ -609,6 +611,255 @@ export function addEmbers(
 
   tieTweensToDestroy(scene, container, embers);
   return container;
+}
+
+// ---------------------------------------------------------------- 渐变贴图氛围（柔光 / 接触阴影 / 边缘光）
+
+/**
+ * 渐变贴图边长（px）。
+ *
+ * 128 够小（一张 64KB 的 RGBA），拉到几百设计 px 仍然顺滑——渐变本身没有硬边，LINEAR 过滤放大不会出锯齿。
+ */
+const GRADIENT_TEXTURE_SIZE = 128;
+/** 径向 / 线性渐变取的色标数：指数衰减曲线用 9 个点逼近就够了。 */
+const GRADIENT_STOPS = 8;
+
+const clampPositive = (value: number | undefined, fallback: number): number => {
+  const next = finiteOr(value, fallback);
+  return Number.isFinite(next) && next > 0 ? next : fallback;
+};
+
+/**
+ * 径向渐变贴图（按参数缓存 key）：中心不透明 → 边缘全透明。
+ *
+ * - `core`：中心实心半径占比（0..0.9），接触阴影要一点「踩实」的核心，柔光不要；
+ * - `falloff`：衰减指数，alpha(t) = (1 − t)^falloff，越大越集中在中心；
+ * - key 带用途前缀 + 颜色 + 两个参数，同一组参数只生成一次。
+ */
+function ensureRadialTexture(
+  scene: Phaser.Scene,
+  purpose: string,
+  color: number,
+  core: number,
+  falloff: number,
+): string {
+  const key = `__avm.fx.${purpose}.${color.toString(16)}.${core.toFixed(2)}.${falloff.toFixed(2)}`;
+  if (scene.textures.exists(key)) return key;
+
+  const size = GRADIENT_TEXTURE_SIZE;
+  const half = size / 2;
+  const texture = scene.textures.createCanvas(key, size, size);
+  if (!texture) return key;
+
+  const context = texture.context;
+  const gradient = context.createRadialGradient(half, half, core * half, half, half, half);
+  for (let i = 0; i <= GRADIENT_STOPS; i += 1) {
+    const t = i / GRADIENT_STOPS;
+    gradient.addColorStop(t, rgbaColor(color, Math.pow(1 - t, falloff)));
+  }
+  context.fillStyle = gradient;
+  context.fillRect(0, 0, size, size);
+  texture.refresh();
+  return key;
+}
+
+/** 线性渐变贴图（按参数缓存 key）：贴图顶边不透明 → 底边全透明（贴到屏幕时靠旋转决定朝哪条边）。 */
+function ensureLinearTexture(
+  scene: Phaser.Scene,
+  purpose: string,
+  color: number,
+  falloff: number,
+): string {
+  const key = `__avm.fx.${purpose}.${color.toString(16)}.${falloff.toFixed(2)}`;
+  if (scene.textures.exists(key)) return key;
+
+  const size = GRADIENT_TEXTURE_SIZE;
+  const texture = scene.textures.createCanvas(key, 4, size);
+  if (!texture) return key;
+
+  const context = texture.context;
+  const gradient = context.createLinearGradient(0, 0, 0, size);
+  for (let i = 0; i <= GRADIENT_STOPS; i += 1) {
+    const t = i / GRADIENT_STOPS;
+    gradient.addColorStop(t, rgbaColor(color, Math.pow(1 - t, falloff)));
+  }
+  context.fillStyle = gradient;
+  context.fillRect(0, 0, 4, size);
+  texture.refresh();
+  return key;
+}
+
+/** 可选呼吸：alpha 在 `alpha ↔ alpha × 0.55` 之间一来一回；reduced 下不建 tween，销毁时顺手收掉。 */
+function tieBreathing(
+  scene: Phaser.Scene,
+  target: Phaser.GameObjects.Image,
+  alpha: number,
+  breatheMs: number | undefined,
+  reduced: boolean,
+): void {
+  const ms = finiteOr(breatheMs, 0);
+  if (reduced || ms <= 0) return;
+  const tween = scene.tweens.add({
+    targets: target,
+    alpha: { from: alpha, to: alpha * 0.55 },
+    duration: Math.round(ms),
+    yoyo: true,
+    repeat: -1,
+    ease: 'Sine.easeInOut',
+  });
+  target.once(Phaser.GameObjects.Events.DESTROY, () => tween.stop());
+}
+
+/**
+ * 柔光：一团没有硬边的光（canvas 径向渐变贴图），**代替一切 `fillCircle` 硬边「柔光」**。
+ *
+ * 硬边圆叠出来的「光」在像素美术上像贴了个圆片；这里中心亮、边缘自然收到 0，叠在角色 / 物件 / 地面上都像光。
+ * 贴图按（颜色、core、falloff）缓存，同一组参数全项目只生成一张；一个柔光 = 1 个 GameObject。
+ *
+ * 默认 depth = `LAYERS.effects`（世界特效层）；要压在角色之下就传 `LAYERS.props + n` 这类常量加减。
+ * 默认静态；`breatheMs` 给一个单程时长就呼吸（reduced 下保持静态）。返回的 Image 由调用方 `destroy()`。
+ */
+export function addSoftGlow(
+  scene: Phaser.Scene,
+  opts: {
+    x: number;
+    y: number;
+    /** 半径（设计 px）。 */
+    radius: number;
+    /** 横向 / 纵向拉伸（默认 1）：拉成椭圆光斑（地面反光、窗光）。 */
+    stretchX?: number;
+    stretchY?: number;
+    color?: number;
+    alpha?: number;
+    /** 衰减指数：越大越集中在中心。默认 1.8。 */
+    falloff?: number;
+    /** 中心实心半径占比（0..0.9），默认 0。 */
+    core?: number;
+    /** 呼吸的单程时长（ms）；省略 = 静态。 */
+    breatheMs?: number;
+    reduced?: boolean;
+    depth?: number;
+  },
+): Phaser.GameObjects.Image {
+  const radius = clampPositive(opts.radius, 64);
+  const stretchX = clampPositive(opts.stretchX, 1);
+  const stretchY = clampPositive(opts.stretchY, 1);
+  const color = opts.color ?? PAPER;
+  const alpha = clamp01(finiteOr(opts.alpha, 0.6));
+  const core = Math.min(0.9, clamp01(finiteOr(opts.core, 0)));
+  const falloff = clampPositive(opts.falloff, 1.8);
+  const key = ensureRadialTexture(scene, 'glow', color, core, falloff);
+
+  const glow = scene.add
+    .image(opts.x, opts.y, key)
+    .setDisplaySize(radius * 2 * stretchX, radius * 2 * stretchY)
+    .setAlpha(alpha)
+    .setDepth(opts.depth ?? LAYERS.effects);
+  tieBreathing(scene, glow, alpha, opts.breatheMs, isReduced(opts.reduced));
+  return glow;
+}
+
+/**
+ * 脚底接触阴影：参数化的椭圆暗斑（canvas 径向渐变贴图），让角色 / 物件「踩」在地上。
+ *
+ * `(x, y)` 是脚底中心；`width` 是椭圆宽，高默认 `width × 0.3`（俯视 3/4 视角的常用压扁比例）。
+ * 中心留一点实心核心（`core` 0.3）再向外收，贴图按（颜色、core、falloff）缓存。
+ *
+ * 默认 depth = `LAYERS.props + 1`：压在地面与家具之上、角色（`characterDepth()` ≥ 1000）与迷雾之下。
+ * 纯静态，reduced 与非 reduced 一致；返回的 Image 由调用方 `destroy()`。
+ */
+export function addContactShadow(
+  scene: Phaser.Scene,
+  opts: {
+    x: number;
+    y: number;
+    width: number;
+    height?: number;
+    color?: number;
+    alpha?: number;
+    /** 中心实心半径占比（0..0.9），默认 0.3。 */
+    core?: number;
+    /** 衰减指数，默认 1.3。 */
+    falloff?: number;
+    reduced?: boolean;
+    depth?: number;
+  },
+): Phaser.GameObjects.Image {
+  const width = clampPositive(opts.width, 96);
+  const height = clampPositive(opts.height, width * 0.3);
+  const color = opts.color ?? INK;
+  const alpha = clamp01(finiteOr(opts.alpha, 0.5));
+  const core = Math.min(0.9, clamp01(finiteOr(opts.core, 0.3)));
+  const falloff = clampPositive(opts.falloff, 1.3);
+  const key = ensureRadialTexture(scene, 'shadow', color, core, falloff);
+
+  return scene.add
+    .image(opts.x, opts.y, key)
+    .setDisplaySize(width, height)
+    .setAlpha(alpha)
+    .setDepth(opts.depth ?? LAYERS.props + 1);
+}
+
+/**
+ * 屏幕边缘光：贴着屏幕一条边的冷 / 暖光（canvas 线性渐变贴图，边缘最亮 → 向内收到 0）。
+ *
+ * 屏幕层：`setScrollFactor(0)`，相机怎么滚都不动；默认 depth = `SCREEN_LAYERS.questArrow`
+ * （压在世界之上、立绘 / 遮幅 / Compose UI 之下）。要表达「画面被夹住」用它，别用黑色压边
+ * （世界层本来就是黑的，黑压黑等于没画，见 AGENTS.md §2.20）。
+ *
+ * 贴图按（颜色、falloff）缓存，四条边共用一张（靠旋转贴）。默认静态；`breatheMs` 给单程时长就呼吸
+ * （reduced 下保持静态）。返回的 Image 由调用方 `destroy()`。
+ */
+export function addEdgeLight(
+  scene: Phaser.Scene,
+  opts: {
+    edge: 'top' | 'bottom' | 'left' | 'right';
+    /** 冷光 / 暖光：传主题色或 `cinematic.ts` 的色常量。 */
+    color?: number;
+    /** 峰值不透明度（贴边处），默认 0.5。 */
+    alpha?: number;
+    /** 渐变带宽（设计 px），默认 220。 */
+    size?: number;
+    /** 衰减指数：越大越贴边。默认 1.6。 */
+    falloff?: number;
+    /** 呼吸的单程时长（ms）；省略 = 静态。 */
+    breatheMs?: number;
+    reduced?: boolean;
+    depth?: number;
+  },
+): Phaser.GameObjects.Image {
+  const plan = getViewportPlan();
+  const size = clampPositive(opts.size, 220);
+  const color = opts.color ?? PAPER;
+  const alpha = clamp01(finiteOr(opts.alpha, 0.5));
+  const falloff = clampPositive(opts.falloff, 1.6);
+  const key = ensureLinearTexture(scene, 'edge', color, falloff);
+
+  // 贴图原点在左上角、顶边不透明：按边选好「贴图 x 轴指向哪、y 轴（渐变方向）指向哪」。
+  const horizontal = opts.edge === 'top' || opts.edge === 'bottom';
+  const image = scene.add
+    .image(0, 0, key)
+    .setOrigin(0, 0)
+    .setDisplaySize(horizontal ? plan.designWidth : plan.designHeight, size)
+    .setAlpha(alpha)
+    .setScrollFactor(0)
+    .setDepth(opts.depth ?? SCREEN_LAYERS.questArrow);
+  switch (opts.edge) {
+    case 'top':
+      image.setPosition(0, 0);
+      break;
+    case 'bottom':
+      image.setPosition(plan.designWidth, plan.designHeight).setRotation(Math.PI);
+      break;
+    case 'left':
+      image.setPosition(0, plan.designHeight).setRotation(-Math.PI / 2);
+      break;
+    case 'right':
+      image.setPosition(plan.designWidth, 0).setRotation(Math.PI / 2);
+      break;
+  }
+  tieBreathing(scene, image, alpha, opts.breatheMs, isReduced(opts.reduced));
+  return image;
 }
 
 // ---------------------------------------------------------------- 镜头

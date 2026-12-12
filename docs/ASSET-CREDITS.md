@@ -113,11 +113,12 @@
 
 | 文件 | 生成方式 | 说明 |
 | --- | --- | --- |
-| `public/assets/img/title/logo_mark.png` | Pillow 绘制 | 徽记占位；M1 换成正式 logo |
+| `public/assets/img/title/logo_mark.png` | Seedream 5.5 原生 Alpha（2026-12-12 换正式 logo，见 §26） | 正式徽记：墨黑圆章 + 鎏金细边 + 白色裂隙与匕首 + 猩红光点，512×512 透明底 |
 | `public/assets/img/core/white.png` | Pillow 绘制 | 1×1 白纹理，资源框架自检用 |
 | `public/assets/img/ch00/bg.png` | Pillow 绘制 | 序章占位背景；M1 换正式场景图 |
 | `public/assets/img/ui/icon_auto.png` | Pillow 绘制（`tools/make-ui-icons.py`） | 开幕「自动播放」图标（▶▶，96×96，纯白 + 透明底，运行时 `setTint` 染色） |
 | `public/assets/img/ui/icon_skip.png` | Pillow 绘制（`tools/make-ui-icons.py`） | 开幕「跳过剧情」图标（▶|，96×96，同上） |
+| `public/assets/img/core/icon_*.png`（15 枚） | Pillow 绘制（`tools/make-avm-icons.py`） | 线性图标集，见 §25 |
 
 ## 6. 逐字提示音与角色声线（程序合成）
 
@@ -171,8 +172,35 @@
 
 ## 8. 字体
 
-- 当前：系统字体（PingFang SC / Noto Sans CJK / 微软雅黑），未随包分发。
-- 计划：方舟像素字体（Ark Pixel，OFL 1.1）用于标题/数字；思源黑体（Source Han Sans，OFL）子集用于正文。引入时把 OFL 文本放到 `docs/licenses/`。
+### 8.1 方舟像素字体（2026-12-12 接入，基座）
+
+- 文件：`public/fonts/ark-pixel-12px.woff2`（**132,984 B / 129.8 KB**，WOFF2 子集）+ `public/fonts/OFL.txt`（许可全文）。
+  放在 `public/fonts/` 而不是 `public/assets/`：`pnpm assets:scan` 只扫 `public/assets`，放进去会被 `assets:check` 报成未引用资源。
+- 来源：GitHub [`TakWolf/ark-pixel-font`](https://github.com/TakWolf/ark-pixel-font) release **`2026.11.10`**（2026-11-09 发布），
+  资产 `ark-pixel-font-12px-proportional-ttf.woff2-v2026.11.10.zip` 里的
+  `ark-pixel-12px-proportional-zh_hans.ttf.woff2`（25,648 glyphs，内部版本号 `2026.11.10`）。
+  原始包只放 `.tmp/fonts/`（已 gitignore），不进仓库。
+- 许可：**SIL Open Font License 1.1**（字体本体；Copyright (c) 2021, TakWolf）。子集保留了全部 name 记录
+  （`--name-IDs='*'`：版权 / 许可 / 版本号都在字体元数据里），并随包附带 `OFL.txt`。
+  上游版权声明没有声明「保留字体名（Reserved Font Name）」，所以子集沿用原字体名不违规；CSS 家族名按项目约定固定为 `"Ark Pixel 12px"`。
+- 子集化步骤（fonttools 4.63.0 + brotli，`python3 .tmp/fonts/subset-ark.py`）：
+  1. 字符集 = `src/**/*.ts` + `index.html` 里出现的全部字符（1956 个）+ 可打印 ASCII + **GB2312 一级汉字 3755 个**
+     + CJK 标点 / 全角 / 通用标点，合计 4153 个码位；
+  2. 与源字体 cmap 求交：源字体覆盖 4016 个（缺 137 个，见下），输出 **4054 glyphs / 4016 码位**；
+  3. `fontTools.subset`：`flavor=woff2`、`layout_features=['*']`、`name_IDs=['*']`、`notdef_outline=True`、`drop_tables=['DSIG']`。
+- 接入：`index.html` 的 `@font-face { font-family: "Ark Pixel 12px"; src: url("./fonts/ark-pixel-12px.woff2") format("woff2"); font-display: block; }`；
+  `boot-scene` 进标题 / `launchStage` 前 `document.fonts.load('24px "Ark Pixel 12px"', '刺客大战矿工')` 最多等 1.5s（try/catch）；
+  `loader-scene` 建成后等字体到位，把自己的标题/提示文本 `setFontFamily` + `updateText`。取不到 / 超时 → 系统字体栈兜底。
+- **已知缺口**：Ark Pixel 12px 仍在积极开发（上游 README 明说「仍然缺少大量字符」），12px 比例版缺 114 个 GB2312 一级汉字，
+  其中 40 个出现在当前源码文案里（势即垫奖嵌廊徽恐惑执拖拳掰搬摇擎斜施旋既梁概毁滚热然瞬稽窗筑紧纵缘警蹙陛隙雾餐骰）——
+  这些字由浏览器逐字回落到系统字体栈（PingFang SC / Noto Sans CJK / 微软雅黑），不会变成豆腐块，但同一行里会混两种字形。
+  2026.10.25 / 2026.09.25 两个旧版本缺的也是同一批字，不是新版回退。上游建议的过渡方案是
+  [缝合像素字体](https://github.com/TakWolf/fusion-pixel-font)（本次未采用，按计划只用方舟）。
+- 计划（未做）：思源黑体（Source Han Sans，OFL）子集用于正文。
+
+### 8.2 历史
+
+- 接入前：系统字体（PingFang SC / Noto Sans CJK / 微软雅黑），未随包分发。
 
 ## 9. 剧情蓝本
 
@@ -1386,3 +1414,70 @@ v2 起改成每人一张、纯绿幕底（方便抠像），替换原来的 2×2
 - 用途：战斗**判定战败那一刻**停战斗曲、播本曲，随后弹失败结算卡；回御膳房 / 重开战斗 / 回标题时
   由下一个场景的 `enterScene` 交叉淡出收掉。资源在 `battle.common`（`audio.bgm.ch01_defeat`，`required:false`）。
 - 复核：上架前按谱乐 AI / Suno 条款复核，商店页注明「AI 生成音乐」。
+
+## 25. 线性图标集（2026-12-12，程序绘制）
+
+- 文件：`public/assets/img/core/icon_{save,load,settings,volume,credits,back,interact,backstab,sneak,map,attack,move,guard,item,wait}.png`（15 枚，合计约 45 KB）
+- key：`img.ui.icon.<name>`（唯一真值 `UI_ICON_KEYS`，`src/assets/keys.ts`）；bundle `core`（常驻）；全部 `required: false`
+- 来源：本仓库脚本 `python3 tools/make-avm-icons.py`（Pillow，4× 超采样后 Lanczos 缩回 96×96），**不走 AI**，可复现
+- 规格：96×96 RGBA、纯白 #F2EFE6 线条/图形、透明底、四周留 8px、线宽 6px、**圆头端点与转角**；
+  透明像素的 RGB 预填成线条色（Lanczos 不预乘 alpha，RGB 恒定才不会在边缘留暗边）
+- 审阅拼图：`.evidence/beautify/base/icons-sheet.png`（深色底 #05060A，每格 96px 原尺寸 + 32px 缩小对照）
+- 设计取舍（看图后改过一轮）：
+  - `settings`：第一版「中心环 + 八根放射短线」缩到 32px 像太阳 → 改成一条连续的梯形齿描边 + 中心孔；
+  - `credits`：第一版「上下两根轴 + 矩形」像「目」字框 → 改成 24 网格经典卷轴图标按 3.8 倍放大（右上 / 右下 / 左下三处卷边）；
+  - `sneak`：描边脚印缩到 32px 像数字 8 → 改成实心脚掌 + 实心脚跟，留一道足弓空隙。
+- 用法：运行时 `setTint` 染色、LINEAR 采样、按 26–40 设计 px 显示（与 `tools/make-ui-icons.py` 的播放图标同一套）。
+
+## 26. 正式 logo 徽记（2026-12-12，AI 生成）
+
+- 文件：`public/assets/img/title/logo_mark.png`（512×512 RGBA 透明底，**258,557 B**）；key `img.title.logo`（`title` bundle）。
+  路径 / 文件名 / key 都没变，替换掉原来的 Pillow 几何占位。
+- 来源：游戏素材大师 · 图片生成（火山方舟 `doubao-seedream-5-5-261028`，`keyBackdrop=transparent` 原生 Alpha，
+  `keying.enabled=false`、`watermark:false`、1024×1024、auto 审核）
+- 任务：`imxjxvdt2f955b4`（avm-logo-mark-512），**2 个候选，采用第 1 张**（`out/img-00.png`）。
+  第 2 张裂纹铺满整个圆章、缩到 64px 会糊成一团，弃用。原始件：`~/.dsh/game-material-master/image-jobs/imxjxvdt2f955b4/`。
+- 提示词（完整）：
+
+  ```text
+  游戏徽记 logo，纯图形、无文字。墨黑（#05060A）圆形印章为底，外圈一道细鎏金（#D8B76A）描边；圆章正中是一道自上而下的纯白裂隙，裂隙里插着一把纯白短匕首（刃尖朝下、造型极简）；圆章底部边缘有一颗猩红（#C0392B）发光小圆点。国风 HD-2D 像素艺术，16-bit 像素 + 电影光效，硬边像素、造型极简、对称、干净克制，缩小到 64 像素仍清晰可辨。主体是完整的圆章，居中占画面 85%，背景必须完全透明（PNG alpha 通道），不要绿幕、不要纯色底、不要投影、不要渐变背景。不要文字、不要水印、不要圆章以外的边框。
+  ```
+
+- 后期（Pillow，命令行内联脚本，未抠像、未改色）：
+  1. 按 `alpha > 200` 求实心圆盘包围盒（直径 801px、圆心 (515, 522.5)）；
+  2. 以圆心为中心裁正方形 → 预乘 alpha（`RGBa`）Lanczos 缩到 512×512，圆盘直径 468px（与旧占位一致，四周留约 20px）；
+  3. PNG `optimize=True`。
+- 验收：`.evidence/beautify/base/logo-check.png`（墨黑底 / 品红底查白边 / 64px 放大 4 倍）——
+  品红底上只有深色边缘、**没有白边**；64px 下圆章、金边、裂隙匕首、红点都认得出。
+- 复核：上架前按火山方舟商用条款复核，商店页注明「AI 生成美术」。
+
+## 27. 卡片插画：被发现了 / 养心殿待续（2026-12-12，AI 生成）
+
+- 文件：`public/assets/img/core/card_kitchen_fail.webp`（**39,088 B**）、`public/assets/img/core/card_kitchen_end.webp`（**61,820 B**）；
+  720×360（2:1）WebP 带 alpha，主体压在中央 60%、四周透明、无文字
+- key：`img.ui.card.kitchenFail` / `img.ui.card.kitchenEnd`（唯一真值 `UI_CARD_KEYS`）；bundle `core`（常驻）；`required: false`
+- 来源：与 §26 同一后端（火山方舟 `doubao-seedream-5-5-261028`，`keyBackdrop=transparent` 原生 Alpha，
+  `keying.enabled=false`、`watermark:false`、1536×768、2 张/次、auto 审核）
+- 任务（**每个任务 2 个候选，均采用第 1 张**）：
+  - `imxjxvdtd0fe082`（avm-card-kitchen-fail-720x360）→ `card_kitchen_fail.webp`；第 2 张机位更近但火把抢在前景、眼睛太隐，弃用
+  - `imxjxvdtl520084`（avm-card-kitchen-end-720x360）→ `card_kitchen_end.webp`；第 2 张云雾太多、画面更乱，弃用
+  - 原始件：`~/.dsh/game-material-master/image-jobs/<jobId>/out/img-0{0,1}.png`
+- 提示词（完整）：
+
+  ```text
+  国风 HD-2D 像素艺术，16-bit 像素 + 电影光效，横向 2:1 宽幅插画，透明背景（PNG alpha 通道），主体集中在画面中央 60%，四周完全透明留白，无文字、无水印。画面：深夜漆黑的宫墙走廊，墨黑（#05060A）与暗红（#C0392B）两色为主；一支火把的暖光从左侧扫过斑驳的宫墙与廊柱，照出一个僵在原地不动的背影（深色短打刺客装束、背对观众、肩膀绷紧），背影右侧的黑暗里有一双警觉发亮的眼睛（只露出眼睛，冷白高光）。光影强烈，边缘用暗红色光晕收边，画面外轮廓自然消隐到透明。不要文字、不要水印、不要边框。
+  ```
+
+  ```text
+  国风 HD-2D 像素艺术，16-bit 像素 + 电影光效，横向 2:1 宽幅插画，透明背景（PNG alpha 通道），主体集中在画面中央 60%，四周完全透明留白，无文字、无水印。画面：清晨，远处是宫殿与宫门的剪影（层层屋檐、宫门半掩），鎏金（#D8B76A）晨光从宫门方向透出、洒在墨黑（#05060A）的宫道上；一个提着食盒的背影（深色短打、低头、步子很小）正沿着长长的宫道走向宫门，脚下拖出细长的影子。暖金与墨黑两色为主，边缘用金色晨雾收边，画面外轮廓自然消隐到透明。不要文字、不要水印、不要边框。
+  ```
+
+- 后期（Pillow，命令行内联脚本，两个文件同一套；未改色）：
+  1. 椭圆羽化遮罩：`d` = 归一化椭圆距离（半轴 = 画布半宽 / 半高），`m = smoothstep(clip((1 − d) / 0.38, 0, 1))`，`alpha *= m`
+     —— 不透明核心约 468×234（画布中央 65%），到画布边缘归零；
+  2. 预乘 alpha（`RGBa`）Lanczos 缩到 720×360 → `alpha < 6` 归零（不让 WebP 存脏边）；
+  3. WebP `quality=90, method=6`。
+- 验收：`.evidence/beautify/base/card_kitchen_fail-check.png`、`card_kitchen_end-check.png`（墨黑底 + 品红底）——
+  四周透明、羽化边缘**没有白边**；墨黑底上边缘自然消隐。
+- 计费：本次共 3 个任务 × 2 张 = **6 次生图**，无重跑、无失败（插件未暴露具体金额）。
+- 复核：上架前按火山方舟商用条款复核，商店页注明「AI 生成美术」。

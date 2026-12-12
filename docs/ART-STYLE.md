@@ -95,3 +95,56 @@ AI 生成 → 选图 → Pillow/ffmpeg 裁切/压暗 → 像素化（可选）
 **播放控制**：右上角两个无边框图标按钮——▶▶「自动播放」（未开启为宣纸白，开启后按钮变鎏金底、图标转墨色）与 ▶|「跳过剧情」，都常驻 28px 图标、56×56 触控区；手动模式每句打完在底部显示「点击继续」的 65%–100% 呼吸提示，自动模式隐藏。逐字提示音为 G5/A5/B5 三档、30ms 的短促「哒」，只在自然逐字时跟随每个字，点「补全整句」不补声。
 
 **动效纪律**：所有动画在引擎内完成，不生成视频；`prefers-reduced-motion` 时关闭震屏、白闪、Ken Burns 与流星扫掠，只保留淡入淡出与文案。正文用固定 640×260 文本框，避免逐字时跳版；全屏图底部压暗到 0.86–0.97，保证亮色校园图上的白字可读。
+
+## 9. UI 卡片 / 字体 / 动效规范（2026-12-12「全面美化」基座）
+
+真值只有三处：令牌 `src/theme/avm-tokens.ts`、卡片件 `src/ui/card-kit.ts`、参考实现 `src/ui/history-modal.ts`。
+五个画面包（标题 / 菜单 / 任务 / 战斗 / 结算）照抄，不各写各的数值。
+
+### 9.1 卡片
+
+| 部件 | 规格 | 实现 |
+| --- | --- | --- |
+| 外壳 | `Panel({ padding: 0, gap: 0, variant: 'surface', radius: 10, elevation: 10 })`；卡头自己带内边距 | — |
+| 压边 | 高 **6**，全宽贴卡片上沿；`gold` = 奖励 / 常规，`danger` = 失败 / 警告 | `cardHeader(title, { tone })` |
+| 标题 | 鎏金（`colors.primary`），像素字体 **36** | 同上 |
+| 副标题 | 可选，xs 字号、muted | 同上 |
+| 分隔金线 | 厚 **2**，全宽，卡头与正文之间 | 同上 |
+| 卡内金线 | 1px 细线 + 四角 2px 短角标（造型同舞台框 `drawFrameRule`） | `goldRule(width)` |
+| 底衬 | 卡中卡用 `surfaceAlt`（结算卡的经验块同款） | `Panel({ variant: 'surfaceAlt' })` |
+| 进度条 | 轨道 `surfaceHover` + 填充（默认鎏金），填充宽度 = 轨道宽 × ratio | `progressBar(ratio, opts)` |
+| 图标按钮 | 图标是**纯白烘焙**；要染色就传现成 GameObject（`setTint`），别指望框架染色 | `iconButton(label, iconKey, opts)` |
+
+### 9.2 字体
+
+- **展示字体**（标题 / 卡头 / 数字）：方舟像素 Ark Pixel 12px（OFL），`DISPLAY_FONT_FAMILY`；
+  **只用 24 / 36 / 48 三档**——Ark Pixel 按 12px 美术字号设计，12 的整数倍才是一个美术像素落在整数个屏幕像素上。
+- **正文**：主题字体（思源黑体系），不拿像素字体排长句。
+- **缺字**：浏览器对缺字是逐字回落的，一个像素字标题里夹一个黑体字会非常显眼。
+  `displayFontFamily(text)` 命中缺字表 `DISPLAY_FONT_MISSING` 就**整串**回落系统黑体栈；
+  新增标题 / 标签文案后跑 `python3 tools/check-display-font-coverage.py` 重算缺字表。
+  Compose 的 `Text` 不支持函数式 `fontFamily`：静态标题直接把文案传进去；`Ref` / getter 文案先确认没有缺字。
+
+### 9.3 动效
+
+| 项 | 时长 | 说明 |
+| --- | --- | --- |
+| 入场 | **220ms** | 模态 / 卡片；只给 `mvvm.modal.open()` 的转场 |
+| 退场 | **160ms** | 同上 |
+| 呼吸 | **960ms** / **1180ms** | 单程时长（yoyo 一来一回 = 2×）；同屏两个会呼吸的元素必须错开周期 |
+
+- **reduced 降级是硬要求**：系统 `prefers-reduced-motion` 或游戏内「动效：减弱」下，全部退化成静态构图——
+  保留信息层，去掉位移 / 抖动 / 闪烁 / 呼吸。
+- **模态转场不手写 tween**：vendor 只读系统设置，所以每个 `modal.open()` 都套 `modalTransition()`
+  （游戏内「减弱」→ `false`，原地出现 / 消失）。
+
+### 9.4 氛围件与衬底
+
+- `addSoftGlow` / `addContactShadow` / `addEdgeLight`（`src/ui/fx-kit.ts`）：canvas 渐变贴图、按参数缓存 key；
+  **不要用 `fillCircle` 硬边冒充柔光**。边缘光走屏幕层（`setScrollFactor(0)` + `SCREEN_LAYERS`）。
+- **页眉衬底**：原生 Image，depth = `LAYERS.fog + 1`（夹在迷雾之上、角色之下）+ `setScrollFactor(0)`；
+  只压地图 / 家具 / 地面标记，不压角色、任务星标、出屏箭头、立绘和 Compose UI。
+- **舞台框**：寝室上下两条画框带用**按带归一化**的暖色渐变（`PALETTES.dorm.bands`，外沿略提亮偏暖、
+  贴地图那条边收暗），角标 / 金线不变；`drawFrameRule()` 可复用给开场视频画框。
+- **对话框**：高度按当前页实际行数自适应（1–5 行，300 为上限），始终贴底；说话人名牌 = 底衬 + 2px 金线，
+  旁白没有名牌；「继续 / 点击继续」呼吸（reduced 下静态）。

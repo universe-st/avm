@@ -661,6 +661,29 @@ pnpm android:release
       （追击曲在 `battleKitchen` 闭包、只登记在 `ch01.chase`；失败曲不是绑定）
       + `test/battle-victory-view.test.ts`（defeat 视图文案 / 共用公式）。
 
+55. **美化守则（2026-12-12「全面美化」基座）**：五个画面包共用同一套令牌与卡片件，别各写各的。
+    - **新动效必须 reduced 降级**：系统 `prefers-reduced-motion` 或游戏内「动效：减弱」
+      （`resolveReducedMotion()`）下退化成静态构图——保留信息层，去掉位移 / 抖动 / 闪烁 / 呼吸。
+      模态的入场 / 退场只交给 `mvvm.modal.open()`（套 `modalTransition()`，见 `src/ui/modal-guard.ts`），
+      **不手写 tween**：手写一份就绕过了 reduced 闸，还会和框架的关闭动画抢同一批属性。
+      时长只取 `src/theme/avm-tokens.ts` 的 `MOTION_TOKENS`（enter 220 / exit 160；
+      呼吸 960 与 1180 两个**错开**周期——同屏两个会呼吸的元素不许同周期，否则同步成「一起亮一起灭」）。
+    - **UI 颜色只取主题令牌**：鎏金 = `AVM_THEME.colors.primary`、危险 = `AVM_THEME.colors.danger`，
+      经 `CARD_TOKENS` / `cssColor()` 用；UI 里不写十六进制。
+    - **新 UI 素材进 `core` bundle**（常驻，不随场景释放）：登记 `src/assets/keys.ts` + `docs/RESOURCE-SPEC.md`，
+      跑 `assets:scan` + `assets:check`。
+    - **标记类（星标 / 箭头 / 气泡 / 旋涡）不引图片**：程序化绘制，depth 只取 `LAYERS` / `SCREEN_LAYERS` 常量加减。
+    - **暗角 / 颗粒 / 衬底不压 Compose UI**：氛围层永远在 Compose UI 之下。页眉衬底夹在 `LAYERS.fog + 1`
+      （只压地图 / 家具 / 地面标记，不压角色、任务星标、出屏箭头、立绘和 Compose UI），
+      屏幕层一律 `setScrollFactor(0)`。
+    - **像素字体只用 24 / 36 / 48 三档**（`displayFontStyle()` 编译期挡住其它字号），正文一律用主题字体。
+      **新增标题 / 标签文案后跑一次 `python3 tools/check-display-font-coverage.py`**：
+      方舟像素 12px 缺字时**整串回落系统字体**（`displayFontFamily(text)` 读 `DISPLAY_FONT_MISSING`），
+      不要让像素字里夹黑体字。
+    - 卡片件：`src/ui/card-kit.ts`（`cardHeader` / `goldRule` / `progressBar` / `iconButton`），
+      参考实现 `src/ui/history-modal.ts`；规范见 `docs/ART-STYLE.md` §9。护栏 `test/avm-tokens.test.ts`、
+      `test/card-kit.test.ts`。
+
 ## 3. 代码风格
 
 - TypeScript strict；`verbatimModuleSyntax`；类型导入用 `import type`。

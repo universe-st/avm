@@ -32,6 +32,7 @@ export class BootScene extends Phaser.Scene {
     } catch {
       // 字体 API 不可用时照常启动，系统字兜底。
     }
+    await this.whenPixelFontReady();
 
     const query = parseStageQuery(window.location.search);
     if (query.error) {
@@ -52,5 +53,25 @@ export class BootScene extends Phaser.Scene {
     }
 
     await enterModule(this, 'title');
+  }
+
+  /**
+   * 等方舟像素字体（`"Ark Pixel 12px"`，由 index.html 的 `@font-face` 声明）就绪，最久 1.5s。
+   *
+   * 进标题 / `launchStage` 之前等一次，避免「先用系统字画一遍、字体到了再跳一下」。
+   * 超时、字体没声明、API 不可用都照常启动：Phaser 文本会在字体到位后自己重排，
+   * 字体里缺的字由系统字体栈兜底（Ark Pixel 12px 仍在开发中，缺少量常用字）。
+   */
+  private async whenPixelFontReady(): Promise<void> {
+    try {
+      if (typeof document === 'undefined' || typeof document.fonts?.load !== 'function') return;
+      const loaded = document.fonts.load('24px "Ark Pixel 12px"', '刺客大战矿工');
+      const timeout = new Promise<void>((resolve) => {
+        window.setTimeout(resolve, 1500);
+      });
+      await Promise.race([loaded, timeout]);
+    } catch {
+      // 字体加载失败：照常启动，系统字兜底。
+    }
   }
 }
