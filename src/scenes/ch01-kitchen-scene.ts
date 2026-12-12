@@ -2756,7 +2756,8 @@ export class Ch01KitchenScene extends UIScene {
   /**
    * 把扇形（含脚下柔光 + 命中的整格墙）画到某个 2D 上下文里；擦除和重绘共用同一套几何。
    *
-   * `surface` 只影响直边羽化那一笔往哪边叠：暗幕上补墨色、探索遮罩上擦白（见 `featherVisionEdges`）。
+   * `surface` 只决定直边羽化要不要做：**只在暗幕上做**。探索遮罩是只增不减的累积层，
+   * 在它上面擦白会留下永久的放射状黑缝（2026-12-12 实机 bug，见 `featherVisionEdges`）。
    */
   private paintVision(
     ctx: CanvasRenderingContext2D,
@@ -2824,7 +2825,12 @@ export class Ch01KitchenScene extends UIScene {
     }
     // 两条直边羽化（2026-12-12 美化 WP4）：暗幕 1/8 分辨率下，直边被放大后是 8px 一级的台阶；
     // 这里沿直边往里铺一条 30px 的渐隐带，把台阶糊成一条软边。几何一个字没动（见 `featherVisionEdges`）。
-    this.featherVisionEdges(ctx, polygon, origin, surface);
+    //
+    // **只在暗幕上羽化，探索遮罩上不羽化**（2026-12-12 用户报「环顾四周出现黑色辐射状阴影」）：
+    // 遮罩是「只增不减」的累积层，在它上面 `destination-out` 擦白等于把「去过的地方」永久挖掉
+    // 一条 30px 的楔形缝 —— 每转一个方向留一条，最后就是一地从脚下放射出去的黑纹。
+    // 暗幕每帧整张重画，羽化不会累积，所以只有它能做这件事。
+    if (surface === 'fog') this.featherVisionEdges(ctx, polygon, origin);
     // 脚下环境光：径向渐变，边缘是渐隐的，不会转身时脚下忽明忽暗。
     if (polygon.ambient) {
       const r = polygon.ambient.radius / Ch01KitchenScene.FOG_RT_SCALE;
@@ -2839,28 +2845,29 @@ export class Ch01KitchenScene extends UIScene {
   }
 
   /**
-   * 扇形两条直边的羽化带（2026-12-12 美化 WP4）。
+   * 扇形两条直边的羽化带（2026-12-12 美化 WP4；同日用户报「黑色辐射状阴影」后修）。
    *
    * 为什么要它：暗幕是 1/8 分辨率（`FOG_RT_SCALE = 8`，4 倍实测超预算，见该常量注释），
    * 扇形的两条**直边**（从脚下射出的首/末两条射线）是任意角度的斜线，放大 8 倍后是
    * 8px 一级的台阶；墙边与射程弧不受影响（墙边贴着格线、弧是径向渐变）。
    *
-   * 做法：沿每条直边往扇形**内部**铺一条 `FOG_EDGE_FEATHER_PX` 宽的线性渐变——
-   * 暗幕上把墨色「补回」这条带（直边上全黑、往里收到 0），探索遮罩上把白「擦掉」一点。
-   * 结果是直边变成一条软边，台阶被糊掉。
+   * 做法：沿每条直边往扇形**内部**铺一条 `FOG_EDGE_FEATHER_PX` 宽的线性渐变，
+   * 直边上墨色最实、往里收到 0，把台阶糊成一条软边。
    *
-   * 三条口径：
+   * **只能在暗幕上做（`surface === 'fog'` 才会调到这里）**，三条口径：
+   * - **探索遮罩绝不羽化**：遮罩是「只增不减」的累积层，在它上面 `destination-out` 擦白
+   *   等于把去过的地方永久挖掉一条 30px 楔形缝；玩家每转一个方向留一条，最后就是
+   *   一地从脚下放射出去的黑纹（2026-12-12 用户实机截图）。暗幕每帧整张重画，不会累积。
+   * - **补的墨不能比「视野外」更黑**：已探索区域只是压暗 `EXPLORED_DIM`（黑度 0.28），
+   *   而扇形外面还是探索遮罩管着。所以补完墨后再用同一张遮罩 `destination-out`
+   *   把这条带按 `EXPLORED_DIM` 提回来 —— 直边处的终值刚好等于「已探索但看不见」的背景色，
+   *   过渡带从「背景暗度」平滑升到全亮，既不出黑线也不留台阶。
+   *   未探索区遮罩为 0，这一步不生效，直边外侧仍是全黑，软边照旧。
    * - **几何不动**：`points` / `floorPoints` / `wallTiles` 一个字没改，判定与填色仍同源；
-   *   羽化带**只往扇形里收**（直边外侧恒为全黑），所以渲染只会比判定「少亮一点」，不会多亮。
-   * - **不调亮暗幕**：只往暗幕上加墨色，底色与 `EXPLORED_DIM` 都没动，墙也没有自发光。
-   * - 裁剪在「扇形 ∪ 命中的墙格」里，墙后的像素永远碰不到。
+   *   羽化带**只往扇形里收**（直边外侧永远比扇形内暗），所以渲染只会比判定「少亮一点」。
+   *   裁剪在「扇形 ∪ 命中的墙格」里，墙后的像素永远碰不到。
    */
-  private featherVisionEdges(
-    ctx: CanvasRenderingContext2D,
-    polygon: VisionPolygon,
-    origin: MapPoint,
-    surface: 'fog' | 'mask',
-  ): void {
+  private featherVisionEdges(ctx: CanvasRenderingContext2D, polygon: VisionPolygon, origin: MapPoint): void {
     const points = polygon.floorPoints;
     const first = points[0];
     const last = points[points.length - 1];
@@ -2904,9 +2911,7 @@ export class Ch01KitchenScene extends UIScene {
       ctx.rect(wall.col * size, wall.row * size, size, size);
     }
     ctx.clip();
-    // 暗幕：墨色补回（source-over）；探索遮罩：擦掉一点白（destination-out，只看 alpha）。
-    ctx.globalCompositeOperation = surface === 'fog' ? 'source-over' : 'destination-out';
-    const color = surface === 'fog' ? '5,6,10' : '0,0,0';
+    ctx.globalCompositeOperation = 'source-over';
     for (const normal of normals) {
       const gradient = ctx.createLinearGradient(
         origin.x,
@@ -2915,10 +2920,19 @@ export class Ch01KitchenScene extends UIScene {
         origin.y + normal.y * band,
       );
       for (const [stop, alpha] of FOG_EDGE_FEATHER_STOPS) {
-        gradient.addColorStop(stop, `rgba(${color},${alpha})`);
+        gradient.addColorStop(stop, `rgba(5,6,10,${alpha})`);
       }
       ctx.fillStyle = gradient;
       ctx.fillRect(minX - 1, minY - 1, maxX - minX + 2, maxY - minY + 2);
+    }
+    // 按探索遮罩把这条带「提回」到已探索背景的暗度（见方法注释第 2 条）。
+    // 只削已经补上的墨：扇形内部是全透明（alpha 0），这里擦不到它，所以不会破坏「当前视野全亮」。
+    const mask = this.exploredCanvas;
+    if (mask) {
+      ctx.globalCompositeOperation = 'destination-out';
+      ctx.globalAlpha = Ch01KitchenScene.EXPLORED_DIM;
+      ctx.drawImage(mask.getSourceImage() as CanvasImageSource, 0, 0);
+      ctx.globalAlpha = 1;
     }
     ctx.restore();
   }

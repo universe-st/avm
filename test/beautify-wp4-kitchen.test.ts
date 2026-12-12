@@ -148,20 +148,45 @@ describe('任务 5 · 暗幕台阶', () => {
   it('FOG_RT_SCALE 保持 8（4 倍实测超预算），台阶改用直边羽化', () => {
     expect(scene).toContain('private static readonly FOG_RT_SCALE = 8;');
     expect(scene).toContain('private featherVisionEdges(');
-    expect(scene).toContain('this.featherVisionEdges(ctx, polygon, origin, surface);');
-    // 探索遮罩与暗幕共用同一支笔：遮罩上擦白、暗幕上补墨。
-    expect(scene).toContain("this.paintVision(mctx, polygon, '255,255,255', 'mask');");
+    // 只在暗幕上羽化：探索遮罩是只增不减的累积层（2026-12-12 实机「黑色辐射状阴影」）。
+    expect(scene).toContain("if (surface === 'fog') this.featherVisionEdges(ctx, polygon, origin);");
     const feather = code(method(scene, 'private featherVisionEdges(', 3200));
-    expect(feather).toContain("surface === 'fog' ? 'source-over' : 'destination-out'");
-    expect(feather).toContain("const color = surface === 'fog' ? '5,6,10' : '0,0,0';");
+    expect(feather).toContain("ctx.globalCompositeOperation = 'source-over';");
     expect(feather).toContain('ctx.clip();');
+  });
+
+  it('探索遮罩绝不羽化：`mask` 表面只写白，不擦白（只增不减）', () => {
+    // 唯一调用点：carveVision() 里写遮罩的那一笔，必须仍带 'mask'。
+    expect(scene).toContain("this.paintVision(mctx, polygon, '255,255,255', 'mask');");
+    const paint = code(method(scene, 'private paintVision(', 4200));
+    // 羽化那一笔必须在 `surface === 'fog'` 的分支里（旧代码对 mask 也做了 destination-out 擦白，
+    // 每转一个方向就在遮罩上留下一条 30px 楔形缝 → 暗幕里的一地放射状黑纹）。
+    expect(paint).toContain("if (surface === 'fog') this.featherVisionEdges(ctx, polygon, origin);");
+    // featherVisionEdges 里不许再出现「按 surface 决定 composite/颜色」的旧分支。
+    const feather = code(method(scene, 'private featherVisionEdges(', 3200));
+    expect(feather).not.toContain("surface === 'fog' ?");
+    expect(feather).not.toContain("surface: 'fog' | 'mask'");
+    expect(feather).not.toContain("rgba(${color}");
+  });
+
+  it('羽化补的墨不比「已探索但看不见」的背景更黑（否则就是一条地上黑线）', () => {
+    const feather = code(method(scene, 'private featherVisionEdges(', 3200));
+    // 补墨（source-over 全黑）之后必须用探索遮罩按 EXPLORED_DIM 把这条带提回来，
+    // 直边终值才会等于「已探索压暗」的 0.28，过渡带从背景暗度平滑升到全亮。
+    expect(feather).toContain('ctx.globalCompositeOperation = \'destination-out\';');
+    expect(feather).toContain('ctx.globalAlpha = Ch01KitchenScene.EXPLORED_DIM;');
+    expect(feather).toContain('ctx.drawImage(mask.getSourceImage() as CanvasImageSource, 0, 0);');
+    // 只削已经补上的墨：必须在补墨之后、且 clip 仍在（restore 之前）。
+    const restoreAt = feather.lastIndexOf('ctx.restore();');
+    expect(feather.indexOf('EXPLORED_DIM')).toBeLessThan(restoreAt);
+    expect(feather.indexOf('source-over')).toBeLessThan(feather.indexOf('EXPLORED_DIM'));
   });
 
   it('口径不动：points / floorPoints / wallTiles 的用法与底色、压暗档一个字没改', () => {
     expect(scene).toContain(
       'tilesInPolygon(this.room, player.position, polygon.points, polygon.wallTiles)',
     );
-    const paint = method(scene, 'private paintVision(', 2600);
+    const paint = method(scene, 'private paintVision(', 4200);
     expect(paint).toContain('for (const point of polygon.floorPoints)');
     expect(paint).toContain('for (const wall of polygon.wallTiles)');
     expect(paint).toContain('const size = this.room.tileSize / Ch01KitchenScene.FOG_RT_SCALE;');
