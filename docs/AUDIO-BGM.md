@@ -38,7 +38,7 @@ type SceneBinding =
 | `ch01-dorm` | 《午后小憩》`ch01Dorm` | 寝室日常 |
 | `ch01-kitchen` | 《梁上君子》`ch01Kitchen` | 2026-11-29 起的潜入曲（**106 BPM、欢快但鬼祟**：低音拨弦走句 + 短促断奏 + 留白；v3 频谱重心 917 Hz）。资源在 **`ch01.stealth`**（只有御膳房加载）；旧绑定《危机来临》仅保留给回忆段 |
 | `ch01-palace` | 《小皇帝的早朝》`ch01Palace` | 前半是荒诞早朝（诙谐宫廷古风）；太监裂皮那一刻由剧本 cue 硬切《清除协议》，进战斗切《刺王杀驾》并从 0 起播 |
-| `battle-ch01` | 《刺王杀驾》`ch01Battle` | 金殿剧情战/御膳房遭遇战共用；**开场卡期间不起播，intro 关闭/跳过开场后从 0 开始**，两场之间不续播 |
+| `battle-ch01` | 《刺王杀驾》`ch01Battle` | 金殿剧情战/御膳房遭遇战共用；**开场卡期间不起播，intro 关闭/跳过开场后从 0 开始**，两场之间不续播。例外全走场景内 cue（入口 cue / `play`）：被追击进入 → 《梁上君子 · 追击》（§3.0.1），胜利 → 《小赢一把》（§3.0.2），战败 → 《驱逐》（§3.0.3） |
 | `cg-stage` | 沿用（hold） | 调试用 CG 查看器，不要打断当前曲目 |
 | `battle-sandbox` | 沿用（hold） | 调试用战斗沙盒 |
 
@@ -48,6 +48,19 @@ type SceneBinding =
 （120 BPM、弦乐 tremolo + 急梆子 + 低频心跳，54.8s 循环）；追击结束 **1.2s 后** `applySceneBinding()` 切回潜入曲。
 两首曲子同响度（−16 LUFS），交叉淡化不跳。**不要**把追击曲写进 `SCENE_BGM`——它是一次场景内状态 cue，
 写进绑定会让读档/重进也从头放追击曲。
+
+**2026-12-12 起它也是「被追击进入战斗」的战斗曲**（邮件 uid=257）：「追击态进战斗」= 被追到
+（`enemy.caught`）或主动打「!」的怪（`resolveEngagement().reason === 'chase'`），御膳房把这件事写进
+`encounter.chase` → `BattleSetup.chase`，战斗场景在 `startBattleBgm()` 里用**入口 cue**：
+
+```ts
+bgmManager.enterScene(this, this.setup.chase === true ? sceneTrack('ch01KitchenChase') : undefined);
+```
+
+入口 cue 只覆盖这一次进入，**不写 `SCENE_BGM`、不 `bindScene`**（写绑定会让读档/重进战斗都顶着追击曲，
+并把跨场景解析污染成「战斗一律追击曲」）。「?」态/正面主动攻击不算追击进战斗，仍是《刺王杀驾》。
+资源在 **`ch01.chase`**（只装这一首的小包）：`ch01Kitchen` 与 `battleKitchen` 的 `requires` 都依赖它——
+原来它躺在 `ch01.stealth` 里，而战斗模块不依赖那个包，实机会静音。
 
 ### 3.0.2 战斗胜利曲《小赢一把》（场景内 cue，不是绑定）
 
@@ -60,6 +73,22 @@ type SceneBinding =
 - **回御膳房后不能还在响**：厨房场景 `create()` 的 `bgmManager.enterScene(this)` 按 `ch01Kitchen` 绑定从 0 起播，
   胜利曲随旧场景交叉淡出销毁。验收读 `__avmBgm.snapshot().currentId`：结算时 `ch01Victory`、回厨房 `ch01Kitchen`。
 - 白盒护栏：`test/battle-victory-wiring.test.ts`（源码级「播新曲 / 不叠 SFX / 回厨房换曲」）。
+
+### 3.0.3 战斗失败曲《驱逐》（场景内 cue，不是绑定）
+
+战斗场景在**判定战败的那一刻** `bgmManager.play('ch01Defeat')`：战斗曲淡出（fadeOut 500ms）、
+失败曲进来（fadeIn 320ms），随后才弹失败结算卡（倒地演出 160–520ms 已覆盖，预览 `phase=defeat` 同样起播）。
+用户口径（2026-12-12 邮件 uid=257）：「失败结算也生成一个失败音乐，名为《驱逐》，电子乐风格，绝境中带着希望。」
+
+- 曲子：**52.0s、−16.1 LUFS / TP −5.1 dBTP、MP3 128 kbps / 44.1 kHz 立体声、833,036 B**；可循环。
+  出处（任务 / Suno 模型 / 截取区间 / 提示词）见 `docs/ASSET-CREDITS.md` §24。
+- 资源在 **`battle.common`**（两场战斗 + 多怪沙盒都加载），不是 `ch01.bgm`——它只有战斗场景需要。
+- **不是场景绑定**：不要写进 `SCENE_BGM`，否则读档/重进战斗也会从头放失败曲。
+- **回御膳房/重开/回标题后不能还在响**：与胜利曲同一条路径——下一个场景 `create()` 的
+  `enterScene` 按自己的绑定从 0 起播，失败曲随旧场景交叉淡出销毁。
+  验收读 `__avmBgm.snapshot().currentId`：失败结算时 `ch01Defeat`，回厨房 `ch01Kitchen`、重开战斗 `ch01Battle`。
+- 只起一次：场景用 `defeatBgmStarted` 闩住（`animateDefeat` 与 `showDefeatOverlay` 两条路径都会提前调）。
+- 白盒护栏：`test/battle-defeat-wiring.test.ts`（曲目/闭包/不写绑定/只起一次）。
 
 ### 3.1 寝室开场的特例
 
@@ -122,8 +151,11 @@ bgmManager.clearSceneBinding(SCENE_KEYS.ch01Dorm);
 音频 key 只是登记在 bundle 里还不够——切换场景后 `AssetService.releaseExcept()` 会释放不属于目标场景的资源，
 `BgmManager.play()` 发现 `cache.audio` 不存在时只会 `console.warn` 并静音（不阻断流程），表现出来就是「场景没音乐」。
 
-第一章的共享曲子都在 **`ch01.bgm`**（《梁上君子》是例外：它在 `ch01.stealth`，见下）（`audio.bgm.ch01_dorm` / `ch01_crisis` / `ch01_dream` / `ch01_palace`，约 5.2 MB）；
-胜利曲《小赢一把》是第二个例外：它在 **`battle.common`**（只有战斗场景需要，见 §3.0.2）。
+第一章的共享曲子都在 **`ch01.bgm`**（`audio.bgm.ch01_dorm` / `ch01_crisis` / `ch01_dream` / `ch01_palace`，约 5.2 MB）；
+三个例外：
+- 《梁上君子》（潜入曲）在 **`ch01.stealth`**（只有御膳房加载）；
+- 《梁上君子 · 追击》在 **`ch01.chase`**（只装这一首的小包；御膳房探索与御膳房战斗都要用它，见 §3.0.1）；
+- 胜利曲《小赢一把》与失败曲《驱逐》在 **`battle.common`**（只有战斗场景需要，见 §3.0.2 / §3.0.3）。
 
 - `ch.01`、`battle.ch01` 通过 `dependsOn` 依赖它；
 - `ch01Kitchen` / `ch01Palace` 的 `MODULES.requires` 和舞台目录的 `requires` 都显式带上它；

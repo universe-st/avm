@@ -20,7 +20,7 @@ import { MODAL_NO_AUTOFOCUS } from './modal-guard';
  *   时长取主题 `motion.enter`，`prefers-reduced-motion` 下自动压成 0ms（`transitionFor()` 里判定）。
  *   这里**不再手写 tween**——手写一份就会绕过 reduced-motion，也会和框架的关闭动画抢同一批属性。
  * - **颜色只取主题与追踪语义色**：金色分隔线/状态点取 `AVM_THEME`；「追踪中」的标记与按钮发光
- *   取 `src/theme/track-colors.ts` 的天蓝（与脚下指引盘同一份）。
+ *   取 `src/theme/track-colors.ts` 的天蓝（与出屏边界箭头同一份）。
  * - **不引图片**：全部用 Compose 的形状/文字（框架的 ProceduralSkin 也零美术资源）。
  */
 export interface QuestPanelOptions {
@@ -208,9 +208,11 @@ function BranchBody(
           row.onActivate = () => openDetail(quest.id);
         }
       });
-      Text('追踪的任务脚下会出现蓝色指引圈；同一时刻只能追踪一个。', {
+      // 2026-12-12 邮件 256 第 2 条：脚下圆盘已退场，改成「屏内黄星 / 屏外蓝箭头」两态。
+      Text('追踪中的目标会闪黄色星标；目标在屏幕外时，屏幕边缘会出现指向它的蓝色箭头。同一时刻只能追踪一个。', {
         size: 'xs',
         tone: 'muted',
+        wrap: true,
         margin: { top: 4 },
       });
       Row({ width: 'fill', justifyContent: 'end', alignItems: 'center' }, () => {

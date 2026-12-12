@@ -137,6 +137,9 @@ pnpm android:release
     经验 / 暴击 / 意志 / 道具公式的唯一真值在 `src/rpg/`；`src/battle/core/` 只消费。
 31. **HP 战斗之间延续，不每场满血（2026-11-30 用户拍板）**：战斗开始用 RunState 当前 HP，胜利后写回；
     战败回满血（否则回遇敌点会 0 HP 重开）；升级时最大生命增加多少，当前生命加多少。
+    **战败也发经验**（2026-12-12 邮件 uid=257）：只发「本场本该获得的经验 ×10% 向下取整」，
+    且回满血按**结算后等级**的上限（升级→加满）。规则真值 `defeatExperience()`（`src/rpg/exp.ts`）+
+    `settleBattle()`（`src/rpg/run-state.ts`），口径与失败结算卡见 §54。
     **存档版本仍是 v1**，角色进度是 `SaveDataV1.run` 可选字段，不做 v1→v2 迁移；旧档没有 run 就按 Lv.1 新周目。
 32. **暴击必须走确定性随机**：`rollCrit()` 用 `battleRandom(seed, seq, attacker:target:skill:crit)`，
     禁止 `Math.random()`；闪避优先于暴击；AoE 每目标单独掷；`crit` 字段默认 0，旧数据/测试行为不变。
@@ -384,7 +387,7 @@ pnpm android:release
       颜色用淡青 `PAIR_CONE_COLOR`（0.13 / 描边 0.28）：暖金/琥珀是巡逻的锥，画面上必须分得开。
       只画 `pair.shown`（脚本可见且已淡入）的人——第四幕老肯已经 `hideNow()`，不能留幽灵锥。
       暂停语义跟敌人锥一致：都在 `updateCones()` 里画，对话/菜单/冻结时整块 Graphics 不重画。
-    - **指引盘**（`ui/kitchen-guide-disc.ts`）：天蓝发光圈 + 圈边缘的小三角形（2026-12-10 用户原话
+    - **指引盘**（`ui/kitchen-guide-disc.ts`；**2026-12-12 邮件 256 已整个删除，见 §53**）：天蓝发光圈 + 圈边缘的小三角形（2026-12-10 用户原话
       「把脚底下这个箭头美化一下，改成圈边缘的小三角形就可以，圈要变成天蓝色并且带发光效果且闪烁」）。
       一圈 12 枚小三角**按弧长等分**沿环边排开（按参数角 t 等分会左右两端挤成一堆、上下反而稀疏）；
       指向目标的是**更大的那枚三角**，落在真实朝向上，底边压在环线上、尖端沿**椭圆法线**朝外
@@ -502,19 +505,19 @@ pnpm android:release
     `.evidence/scripts/verify-mail-255b-stealth-engagement-detection-2026-12-11.mjs`（390×844，
     存 `/255b-*.png` 与 `report-b.json`）。
 
-51. **任务追踪只有一份真值：`src/story/quests.ts`；指引盘只画「追踪中的任务」的目标（2026-12-11 邮件 255 第 3、7 条）**。
+51. **任务追踪只有一份真值：`src/story/quests.ts`；标记只画「追踪中的任务」的目标（2026-12-11 邮件 255 第 3、7 条；表现层 2026-12-12 已换成 §53 的两态）**。
     用户原话（第 3 条）「新增“任务追踪”功能。左上角任务点击后，弹出任务列表窗口，显示任务详情。
     任务详情界面有追踪按钮，追踪按钮点击后亮起，再点熄灭。亮起时表示此时处于该任务的追踪状态。
     此时角色脚下蓝圈箭头出现，指向目标位置。同一时刻只能追踪一个任务。如果当前地图里没有该任务目标点，
     或者任务没有明确的目标点（如寻找出口、收集物资等），则无法进入追踪。之前的蓝圈箭头逻辑并入此逻辑。
     之前宿舍地图的剧情也如此处理。任务列表界面适当美化。」（第 7 条）「新增场景界面都要注意美化和动态效果。」
     - **规则全在 `src/story/quests.ts`**（纯函数、无 Phaser）：`canTrackQuest()` / `toggleTracked()` /
-      `questBearing()` / `primaryQuestId()` / `reconcileTracking()` / `withManualToggle()`。
+      `primaryQuestId()` / `reconcileTracking()` / `nextTrackableQuest()` / `withManualToggle()`。
       场景不许再写「同一时刻只能追一条」「换幕追哪条」这类 if——`syncQuestTracking()` 每帧只喂
       `phaseKey` + 解析好的目标点。
     - **两种「不可追踪」要分清**：`targetLabel === null` = 这条任务本来就没有位置（战斗/收尾/被吐出梦域），
       按钮置灰并在详情里写原因；`target === null` = **这一刻**解析不到（老肯还没出场、小白收起来了），
-      **追踪状态保留、盘先收起来**，目标回来盘就重新出现（面板显示「暂时不在场上」）。
+      **追踪状态保留、标记先收起来**，目标回来标记就重新出现（面板显示「暂时不在场上」）。
       **已完成的任务可以手动追**（回看「当时在哪」），但**自动追踪只挑 `active` 且可追踪**的第一条。
     - **自动追踪与手动停止的优先级**：换幕 → `trackedId = 自动目标`（`manual` 清零）；
       同一幕里玩家点过追踪按钮 → 完全听玩家的，包括「停止追踪」（不会再被下一帧的自动追踪点亮）。
@@ -525,17 +528,16 @@ pnpm android:release
       也搬到了 `KITCHEN_RUNTIME_PHASES`（场景只做别名）。任务表里目标点三种写法：`targetTile`（格坐标）、
       `targetRef`（地图物 id，坐标归 `src/map/rooms/`）、`targetActor`（会走的角色，每帧取）。
       **目标点坐标不要抄进剧情**——屏风/草堆/案台的位置只有房间数据一份。
-    - **指引盘是同一个组件**：`src/ui/guide-disc.ts`（原 `kitchen-guide-disc.ts`，`KitchenGuideDisc` →
-      `GuideDisc`），寝室与御膳房共用；目标 = 追踪任务的 `target`，朝向走 `questBearing()` 的真 `atan2`；
-      depth 仍是 `LAYERS.guide`（迷雾之上、角色之下）。寝室相机固定、御膳房跟随——盘用**世界坐标**
-      钉在脚下，所以两边都不用 `setScrollFactor`；弹窗（Compose 模态）反过来必须 `setScrollFactor(0)`。
+    - **表现层**：2026-12-12 邮件 256 起换成 §53 的「屏内黄色五角星 / 屏外边界蓝箭头」
+      （`src/ui/quest-marker.ts` + `quest-marker-geometry.ts`）；原来的脚下天蓝指引盘
+      （`guide-disc.ts`、`LAYERS.guide`、`questBearing()`）已整个删除，别按旧文档再建回来。
     - **面板 `src/ui/quest-panel.ts`**：Compose 模态，列表（进行中金点 / 已完成灰点 / 追踪中天蓝标记 +
       底衬）↔ 详情（标题、金色分隔线、详情、目标状态、追踪按钮）。入场 fade+scale **交给框架的
       `mvvm.modal.open()` 转场**（`prefers-reduced-motion` 自动压成 0ms），**不许手写 tween**；
-      金色只取主题 `colors.primary`，「追踪中」的天蓝只取 `src/theme/track-colors.ts`（与脚下盘同一份，
+      金色只取主题 `colors.primary`，「追踪中」的天蓝只取 `src/theme/track-colors.ts`（与出屏箭头同一份，
       `test/quests.test.ts` 守住）。`dismissible: true`（点遮罩/Esc 关），`MODAL_NO_AUTOFOCUS`。
     - **打开期间世界暂停**：两个场景都在 `update()` 最前面 `if (this.questPanel?.open === true) return;`，
-      `restoreControl()`/`syncControls()` 关摇杆，`syncGuideDisc()` 顺手收盘；E/K/Shift/空格 在键位处理器里
+      `restoreControl()`/`syncControls()` 关摇杆，`syncQuestMarkers()` 顺手收标记；E/K/Shift/空格 在键位处理器里
       各自早退（模态只挡指针，**键位要自己挡**）。对话/卡面/选项/演出/转场期间 `canOpenQuests()` 为假，
       左上角目标区那时退回普通文字（`objectiveClickable` 是 **`Ref<boolean>`**：可变区必须在 ref 里，
       用 getter 传给 `Branch` 不会随帧翻转——2026-12-11 实测踩过）。
@@ -585,6 +587,79 @@ pnpm android:release
       `test/settings.test.ts`（已读表归一化 + 预览不写盘）；实机
       `.evidence/scripts/verify-mail-255d-tutorials-2026-12-11.mjs`（390×844 四张卡 + 关闭后能走/能打 +
       同一次会话不重复弹 + 预览模式 localStorage 不被写，console 0 error，产物 `/255d-*.png` 与 `report-d.json`）。
+
+53. **追踪表现换成两态：屏内黄星 / 屏外蓝箭头；脚下盘整个退场；完成自动续追（2026-12-12 邮件 256）**。
+    用户原文（三条）：「1. 游戏开始时，追踪默认启动。2. 现在的蓝色圈加箭头在日常里出现画风太突兀，不要了。
+    追踪改成以下形式：如果追踪目标在屏幕显示范围，则追踪目标上黄色五角星闪烁。如果追踪目标不在屏幕显示范围内，
+    主角与追踪目标的连线和屏幕边界的交点上出现醒目的指向目标的蓝色三角荧光箭头并且闪烁。
+    3. 一个任务完成后，如果追踪处于启用状态，自动追踪下一个任务。」
+    - **脚下圆盘不是隐藏，是删除**：`src/ui/guide-disc.ts`、两个场景的 `guideDisc` 字段/创建/销毁、
+      `syncQuestGuide()` / `syncGuideDisc()` 的盘分支、`LAYERS.guide`、`questBearing()` /
+      `kitchenGuideBearing()` 全部删掉（`test/quests.test.ts` 有源码级护栏：文件不存在、场景里没有
+      `guideDisc`、`layers.ts` 里没有 `guide:`）。`kitchenGuideTarget()` 保留——它现在只回答
+      「这一幕自动追踪追哪一条」（`autoTrackQuestId()`），不再驱动渲染。
+    - **一个组件、两种形态**：`src/ui/quest-marker.ts`（`QuestMarkers` = 世界层 `QuestStar` + 屏幕层
+      `QuestEdgeArrow`）。判定拆到无 Phaser 的 `src/ui/quest-marker-geometry.ts`（`placeQuestMarker()`）：
+      星标锚点在 `camera.worldView` 内（留 `QUEST_MARKER_MARGIN=20`，否则星会被上边缘切半颗）→ 星标；
+      否则把「主角屏幕坐标 → 目标屏幕坐标」的连线与安全边界（`QUEST_EDGE_INSET=28`）求交，交点画箭头，
+      朝向是真 `atan2`。**判定只按 `worldView`**：被 HUD 挡住不算屏幕外；不读 `window.innerWidth`。
+      主角与目标屏幕距离 < `QUEST_MIN_PLAYER_DISTANCE=72` 时不出箭头（目标刚出屏、玩家贴着边时方向会乱抖）。
+    - **深度只取常量**：星标 `LAYERS.questMarker = 2600`（**压过迷雾** `fog=500`、又高于角色动画带顶端 1900，
+      低于 `effects=3000` 与所有屏幕层）；箭头 `SCREEN_LAYERS.questArrow = 6900`（屏幕层最低一档，
+      `setScrollFactor(0)`，低于立绘/遮幅）。**不要**再新建叫 `guide` 的层。
+    - **星标位置**：动态目标抬到头顶（`PairActor.topY` 取贴图与名字牌里更高的那个、`xiaobai.getBounds().top`，
+      再减 `QUEST_STAR_HEAD_PAD=24`），静态点（床/书桌/门/屏风/案台/草堆）浮在目标点上方
+      `QUEST_STAR_POINT_LIFT=42`。目标点本身（脚底/物件中心）仍然只用于判定与箭头方向。
+    - **闪烁**：两层错开的 alpha 呼吸（星 960/1180ms、箭头 900/1140ms），`prefers-reduced-motion` 下
+      不建 tween（静态、高对比）。对话/卡面/选项/菜单/任务面板/教程卡/演出/转场/`!isFreeRoam()`/
+      `expelled|failed|done` 时两种标记都收掉（语义与旧盘完全一致，收敛点仍在 `update()` 最前面）。
+    - **默认启动**：`NO_TRACKING` 的 `phaseKey=''`，第一帧必与当前幕不同 → `trackedId = autoId`。
+      三个入口都验过：寝室预览 explore、`标题 → 继续游戏`（检查点 `kitchen.explore`，`resume: 'explore'`）、
+      `标题 → 开始游戏`（寝室 intro 第一帧就是 `q.dorm.wake`）。
+    - **完成自动续追**：`src/story/quests.ts` 的 `TrackingState` 新增 `trackedActive`（开始追它时它还是进行中）；
+      `reconcileTracking()` 发现「追踪中的那条变 done 且 `trackedActive`」→ 用 `nextTrackableQuest()`
+      改追它**后面**第一条 active 且可追踪的任务（手动追踪也算），没有就 `trackedId = null`。
+      玩家手动点开一条**已完成**的任务回看（`trackedActive=false`）不会被顶走；手动停止追踪
+      （`trackedId=null`）之后不会被自动追踪点亮。跨幕仍以换幕规则优先。
+    - 护栏 `test/quests.test.ts`（规则 + 自动续追五条 + 两张任务表 + 源码接线 + 存档不写）、
+      `test/quest-marker.test.ts`（两态判定 / 边界内缩 / 抖动保护 / 层级排序 / reduced-motion 与
+      「不新增图片素材」源码契约）、`test/ch01-kitchen-guide.test.ts`（自动追踪目标 + 收敛点）、
+      `test/ch01-kitchen-pair-follow.test.ts`（锥与标记的接线没打架）；实机
+      `.evidence/scripts/verify-mail-256-quest-markers-2026-12-12.mjs`（390×844、`hud=0`、真 Chromium，
+      产物 `/256-*.png`、`256-star-blink.gif`、`256-arrow-blink.gif`、`report.json`，15 条断言 0 失败）。
+
+54. **战败 = 10% 经验 + 失败结算卡 + 失败曲《驱逐》；被追击进战斗换《梁上君子 · 追击》（2026-12-12 邮件 uid=257）**。
+    用户原话：「战斗中被怪物击败，触发失败结算，弹出失败结算窗口，只有10%的经验。失败结算也生成一个失败音乐，
+    名为《驱逐》，电子乐风格，绝境中带着希望。」「被敌人追击进入战斗时，战斗音乐改为《梁上君子·追击》。」
+    - **10% 的口径是「本场本该获得的经验 ×10% 向下取整」**（不是另按等级折算一套）：
+      `defeatExperience(base) = floor(base × 10 / 100)`，`59 → 5`、`9 → 0`（0 就是 0，不白送 1 点）。
+      战败**照常走 `grantExperience` / `levelUps`**（10% 也可能升级），回满血按结算后等级上限；
+      已用道具扣除、buff 场次 −1 等行为不变。护栏 `test/rpg-run-state.test.ts`（10% / 取整 / 升级回满 / 0 经验）。
+    - **失败卡也是结算卡**：`openBattleDefeat` 保留原标题/剧情文案/hint/按钮，另加
+      `经验 +N（战败 · 仅 10%）`、经验条从战前滚到战后、升级块、`生命 已恢复至 X/X`。数值与节拍只有一份
+      （`buildSettlementView(report, kind)` / `expSnapshotAt` / `victoryTimeline(reduced)`），
+      **不许复制第二套经验条公式**；`reduced` 下全部时长 0，入场交给 modal 转场，不手写 tween。
+      场景侧一份 `settlementReport()` 同时喂胜利/失败卡；预览 `phase=defeat` 也看得到这份演示结算，
+      **仍然不写 run/存档**。
+    - **失败曲《驱逐》是场景内 cue，不是绑定**：`BGM_TRACKS.ch01Defeat`（`audio.bgm.ch01_defeat`，
+      fadeIn 320 / fadeOut 500），资源在 **`battle.common`**（`required:false`）。战败判定那一刻
+      `bgmManager.play('ch01Defeat')`，只起一次（`defeatBgmStarted` 闩；`animateDefeat` 与
+      `showDefeatOverlay` 两条路径 + 预览 `defeat` 都覆盖）。回御膳房/重开/回标题由下一个场景的
+      `enterScene` 收掉。**不要写进 `SCENE_BGM`**。见 `docs/AUDIO-BGM.md` §3.0.3。
+    - **chase → 战斗曲**：「被追击进入战斗」= 发起时 `phase === 'chase'`——被追上（`enemy.caught`）
+      或主动打「!」的怪；「?」态（我方先手）与正面主动攻击**不算**。判定只在御膳房
+      `resolveEngagement()` / `enemy.caught` 一处，写成 `encounter.chase` → `BattleSetup.chase`；
+      战斗场景 `startBattleBgm()` 只读这个布尔：`chase` → `enterScene(this, sceneTrack('ch01KitchenChase'))`
+      （**入口 cue**，只覆盖这一次进入），否则 `enterScene(this)`。**不要改 `SCENE_BGM`、不要 `bindScene`**
+      （会把跨场景解析污染成「战斗一律追击曲」）。
+    - **追击曲的 bundle 归属**：单拎成 **`ch01.chase`**（只装这一首，budget 1 MB），
+      `ch01Kitchen` 与 `battleKitchen` 的 `requires` 都依赖它；从 `ch01.stealth` 移出（同一 key 不能重复登记，
+      战斗模块也不该为了追击曲背上整套下蹲/偷袭素材），`ch01.stealth` budget 6144→5376。
+      舞台目录的 `requires` 必须与模块一致（`test/stage-catalog.test.ts` 集合相等）。预览旋钮
+      `?stage=battle.ch01.kitchen&chase=1` 只用于验收 BGM。
+    - 护栏 `test/battle-defeat-wiring.test.ts`（面板接线 / 失败曲 / chase 三条）+ `test/bgm.test.ts`
+      （追击曲在 `battleKitchen` 闭包、只登记在 `ch01.chase`；失败曲不是绑定）
+      + `test/battle-victory-view.test.ts`（defeat 视图文案 / 共用公式）。
 
 ## 3. 代码风格
 

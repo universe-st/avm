@@ -1,7 +1,12 @@
 import { CHARACTER_TEMPLATES, templateFor, ZHOU_QUAN } from './characters';
 import { activeCritBonus, isItemId, planFieldUse, tickActiveBuffs, type ActiveBuff } from './items';
 import { expToNext, grantExperience, maxHpForLevel, statsForLevel, type LevelUpGain } from './level';
-import { battleExperience, partyCompositeLevel, type EnemyExpInput } from './exp';
+import {
+  battleExperience,
+  defeatExperience,
+  partyCompositeLevel,
+  type EnemyExpInput,
+} from './exp';
 
 /**
  * 当前周目的角色 / 背包 / 活跃 buff 状态。
@@ -240,9 +245,10 @@ export interface BattleSettlement {
  * 战斗结束结算：
  * - 先扣战斗内用掉的道具；
  * - 活跃 buff 场次 −1（胜败都算）；
- * - 胜利发经验；每个参战角色各拿一份；
- * - 升级时最大生命增加多少，当前生命也加多少（不直接满血）；
- * - 战败恢复满血（否则回遇敌点会以 0 HP 重开）。
+ * - 每个参战角色各拿一份：胜利拿本场全额经验，**战败只拿本场经验的 10%（向下取整）**；
+ * - 胜利时升级增加的最大生命差值加到当前生命（不直接满血）；
+ * - 战败回满血（否则回遇敌点会以 0 HP 重开）；若 10% 经验带来升级，
+ *   回满的是**新等级**的上限（升级→加满，不是「先加差值再满」）。
  */
 export function settleBattle(run: RunStateV1, input: BattleSettlementInput): BattleSettlement {
   let next: RunStateV1 = {
@@ -263,7 +269,9 @@ export function settleBattle(run: RunStateV1, input: BattleSettlementInput): Bat
 
   const enemies = input.enemies;
   const partyLevel = partyCompositeLevel(next.party.map((entry) => entry.level));
-  const expGained = input.victory ? battleExperience(enemies, partyLevel).total : 0;
+  const battleExp = battleExperience(enemies, partyLevel).total;
+  // 战败不是「不发经验」，而是「只发本场经验的 10%」（2026-12-12 邮件 uid=257）。
+  const expGained = input.victory ? battleExp : defeatExperience(battleExp);
   const levelUps: CharacterLevelUp[] = [];
   const beforeHp = characterOf(next).hp;
 
@@ -272,13 +280,13 @@ export function settleBattle(run: RunStateV1, input: BattleSettlementInput): Bat
     const oldMax = maxHpForLevel(character.level);
     const nextHp = outcome ? Math.max(0, Math.min(oldMax, Math.floor(outcome.hp))) : character.hp;
 
-    if (!input.victory) {
-      return { ...character, hp: oldMax };
-    }
-
+    // 战败也走同一条升级结算：10% 经验同样可能升级（用户 2026-12-12 的要求）。
     const granted = grantExperience(character.level, character.exp, expGained);
     const newMax = maxHpForLevel(granted.level);
-    const hpAfterLevel = Math.max(1, Math.min(newMax, nextHp + (newMax - oldMax)));
+    const hpAfterLevel = input.victory
+      ? Math.max(1, Math.min(newMax, nextHp + (newMax - oldMax)))
+      : // 战败回满血；按**结算后**等级的上限回满。
+        newMax;
     for (const gain of granted.gainedLevels) {
       levelUps.push({
         characterId: character.id,

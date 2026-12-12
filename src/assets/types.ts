@@ -12,6 +12,7 @@ export type BundleId =
   | 'ch01.portraits'
   | 'ch01.kitchen'
   | 'ch01.stealth'
+  | 'ch01.chase'
   | 'ch01.bgm'
   | 'battle.common'
   | 'battle.ch01'

@@ -12,6 +12,7 @@ import { restoreSaveFromScene } from '../app/save/load';
 import { audioDirector } from '../audio/audio-director';
 import { typeVoiceForSpeaker } from '../audio/type-voice';
 import { bgmManager } from '../audio/bgm-manager';
+import { sceneTrack } from '../audio/bgm-tracks';
 import {
   BATTLE_ASSET_KEYS,
   BATTLE_COOK_ART,
@@ -144,6 +145,7 @@ import { openGameMenu } from '../ui/game-menu';
 import { hashSeed } from '../dev/random';
 import {
   isStageLaunchContext,
+  stageBoolParam,
   stageParam,
   type StageLaunchContext,
 } from '../dev/stage-types';
@@ -262,6 +264,8 @@ export class BattleCh01Scene extends UIScene {
   private battleSettled = false;
   /** 胜利曲只起一次：`animateVictory` 与预览路径都可能在面板出现前触发。 */
   private victoryBgmStarted = false;
+  /** 失败曲《驱逐》同理：`animateDefeat` 与 `showDefeatOverlay` 两条路径都可能先到。 */
+  private defeatBgmStarted = false;
   private layout!: BattleLayout;
   private launchReturnTo: 'dorm' | 'kitchen' = 'dorm';
   private launchClearedEnemyId: string | null = null;
@@ -443,6 +447,15 @@ export class BattleCh01Scene extends UIScene {
         launch?.encounter && encounterId === CH01_KITCHEN_BATTLE_ID
           ? buildKitchenEncounter(launch.encounter)
           : resolveBattleSetup(encounterId);
+    }
+
+    /**
+     * 舞台预览旋钮 `chase=1`：把这场战斗标成「被追击进入」（BGM 验收用）。
+     * 正式流程没有这个参数——chase 由御膳房 `resolveEngagement()` / `enemy.caught`
+     * 判定后写进 payload，见 `src/map/core/stealth.ts`。
+     */
+    if (context && encounterId === CH01_KITCHEN_BATTLE_ID && stageBoolParam(context, 'chase', false)) {
+      this.setup = { ...this.setup, chase: true };
     }
 
     // 角色进度只从 RunState 来：等级 → 属性、当前 HP 延续、活跃 buff 加暴击。
@@ -678,6 +691,7 @@ export class BattleCh01Scene extends UIScene {
     this.runBeforeSettlement = null;
     this.battleSettled = false;
     this.victoryBgmStarted = false;
+    this.defeatBgmStarted = false;
     this.transitioning = false;
     this.introOpen = false;
     this.tutorial?.destroy();
@@ -1741,6 +1755,15 @@ export class BattleCh01Scene extends UIScene {
     this.time.delayedCall(this.reduced ? 140 : 420, () => this.runEnemyTurn());
   }
 
+  /**
+   * 战斗曲（2026-12-12 邮件 uid=257 第 2 条）：**从御膳房被追击进入战斗时改放《梁上君子 · 追击》**。
+   *
+   * 判定由御膳房场景给出（`encounter.chase` → `BattleSetup.chase`），这里只读一个布尔：
+   * 被追上、或主动打「!」的怪 → `chase: true`；「?」态/正面主动攻击 → `false`。
+   * 追击曲走**入口 cue**（`enterScene(scene, sceneTrack(...))`）：只覆盖这一次进入，
+   * **不改 `SCENE_BGM`、不 `bindScene`**——否则读档/重进战斗都会顶着追击曲，
+   * 而且会把跨场景的绑定污染成「战斗一律追击曲」。
+   */
   private startBattleBgm(): void {
     if (
       this.battleBgmStarted ||
@@ -1750,7 +1773,7 @@ export class BattleCh01Scene extends UIScene {
       return;
     }
     this.battleBgmStarted = true;
-    bgmManager.enterScene(this);
+    bgmManager.enterScene(this, this.setup.chase === true ? sceneTrack('ch01KitchenChase') : undefined);
   }
 
   private beginTurn(): void {
@@ -2952,6 +2975,8 @@ export class BattleCh01Scene extends UIScene {
   }
 
   private animateDefeat(next: () => void): void {
+    // 战败判定那一刻就换曲：战斗曲淡出、失败曲《驱逐》进来，随后才弹结算卡。
+    this.startDefeatBgm();
     this.playerActor?.die({ reduced: this.reduced, player: true });
     if (!this.reduced) this.cameras.main.flash(160, 192, 57, 43);
     this.time.delayedCall(this.reduced ? 160 : 480, next);
@@ -3512,8 +3537,13 @@ export class BattleCh01Scene extends UIScene {
     saveRunState(result.run);
   }
 
-  /** 面板要的结算数据：等级/经验/生命都取「战前」「战后」两份。 */
-  private victoryReport(): BattleVictoryReport | null {
+  /**
+   * 面板要的结算数据：等级/经验/生命都取「战前」「战后」两份。
+   *
+   * 胜利 / 失败共用一份（失败只是 `expGained` 是 10%、生命是回满后的值），
+   * 面板按 `kind` 换标签，**不在这里写第二套数值**。
+   */
+  private settlementReport(): BattleVictoryReport | null {
     const result = this.settlement;
     const before = this.runBeforeSettlement;
     if (!result || !before) return null;
@@ -3545,6 +3575,20 @@ export class BattleCh01Scene extends UIScene {
     bgmManager.play('ch01Victory');
   }
 
+  /**
+   * 失败曲《驱逐》（2026-12-12 邮件 uid=257）：停战斗曲、进失败结算。
+   *
+   * 用户口径：「失败结算也生成一个失败音乐，名为《驱逐》，电子乐风格，绝境中带着希望。」
+   * 与胜利曲同一条路径：**场景内 cue，不写进 `SCENE_BGM`**；回御膳房/重开/回标题时
+   * 由下一个场景的 `enterScene` 收掉。只起一次（`animateDefeat` 与
+   * `showDefeatOverlay` 都会提前调，预览 `phase=defeat` 也走这里）。
+   */
+  private startDefeatBgm(): void {
+    if (this.defeatBgmStarted) return;
+    this.defeatBgmStarted = true;
+    bgmManager.play('ch01Defeat');
+  }
+
   private showVictoryOverlay(): void {
     if (this.victoryModal) return;
     this.settleBattleOnce(true);
@@ -3556,7 +3600,7 @@ export class BattleCh01Scene extends UIScene {
       reduced: this.reduced,
       title: this.setup.title,
       lines: this.setup.victory.lines,
-      report: this.victoryReport(),
+      report: this.settlementReport(),
       preview: this.preview,
       returnLabel: this.isKitchen ? '回御膳房' : '继续',
       onReturn: () => {
@@ -3593,6 +3637,9 @@ export class BattleCh01Scene extends UIScene {
   private showDefeatOverlay(): void {
     if (this.defeatModal?.open === true) return;
     this.settleBattleOnce(false);
+    // 战败判定到面板之间有 160–520ms 的倒地演出，曲子从判定那一刻起播；
+    // 预览 `phase=defeat` 直接进这里，也照样能听到/验到失败曲。
+    this.startDefeatBgm();
     this.ended = true;
     this.busy = false;
     this.actionsDisabled.value = true;
@@ -3602,9 +3649,13 @@ export class BattleCh01Scene extends UIScene {
     }
 
     this.defeatModal = openBattleDefeat(this.mvvm, {
+      scene: this,
+      reduced: this.reduced,
       preview: this.preview,
       title: this.isKitchen ? '遭遇 · 战败' : '剧情战 · 战败',
       lines: this.setup.defeat.lines,
+      // 失败结算：经验（本场 10%）/ 升级 / 生命已恢复。预览只有演示数据，不写盘。
+      report: this.settlementReport(),
       hint: this.isKitchen
         ? '回到最近的落脚处，再来一次。'
         : '这不是游戏结束。你只是被踢出了梦域。',
@@ -3744,6 +3795,13 @@ export class BattleCh01Scene extends UIScene {
       activeId: state.activeId,
       /** 先手回合（偷袭/被偷袭）与援军队列，验收多怪编制用。 */
       initiative: this.setup.initiative ?? null,
+      /** 这场是不是「被追击进入」：决定战斗曲放《刺王杀驾》还是《梁上君子 · 追击》。 */
+      chase: this.setup.chase === true,
+      /**
+       * 面板拿到的结算数据（战前/战后）。预览里是只算不存的演示数据：
+       * 验收「战败只发 10% 经验、回满血」时直接读这里，不靠截图猜。
+       */
+      settlementReport: this.settlementReport(),
       surprise: state.surprise,
       surpriseActed: state.surpriseActed,
       reserve: state.reserve.map((unit) => unit.id),

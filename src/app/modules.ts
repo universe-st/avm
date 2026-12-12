@@ -89,6 +89,8 @@ export const MODULES: Record<ModuleId, GameModule> = {
       'ch01.char',
       'ch01.kitchen',
       'ch01.stealth',
+      // 追击曲单拎成小包：探索里的 chase cue 与「被追击进入战斗」的战斗曲共用同一份。
+      'ch01.chase',
       'ch01.bgm',
     ],
     gate: { title: '正在进入御膳房' },
@@ -122,7 +124,8 @@ export const MODULES: Record<ModuleId, GameModule> = {
     kind: 'battle',
     // 与 battleCh01 共用同一个战斗场景；只是资源闭包不同（御厨八向来自 ch01.kitchen）。
     sceneKey: SCENE_KEYS.battleCh01,
-    requires: ['core', 'ch01.portraits', 'battle.common', 'battle.kitchen', 'ch01.bgm'],
+    // `ch01.chase`：被追击进入战斗时战斗曲是《梁上君子 · 追击》——闭包里没有它就会静音。
+    requires: ['core', 'ch01.portraits', 'battle.common', 'battle.kitchen', 'ch01.chase', 'ch01.bgm'],
     gate: { title: '正在进入御膳房 · 遭遇' },
   },
 };

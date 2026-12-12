@@ -185,6 +185,15 @@ export interface BattleSetup {
    */
   readonly initiative?: BattleTeam;
   /**
+   * 这场战斗是不是「被追击进入」的（2026-12-12 邮件 uid=257）。
+   *
+   * 判定真值在御膳房场景：被追到（`enemy.caught`）或主动打「!」的怪 →
+   * `resolveEngagement().reason === 'chase'` → `true`；「?」态/正面主动攻击 → 省略。
+   * 战斗场景只消费：`chase` → 战斗曲用《梁上君子 · 追击》（入口 cue），否则《刺王杀驾》。
+   * **不是先手判定**（先手仍是 `initiative`），两件事分开存。
+   */
+  readonly chase?: boolean;
+  /**
    * 剧情脚本：第一场「清除协议」在第 N 次怪物行动后强制战败。
    * 不写 = 正常打到 HP 0。
    */

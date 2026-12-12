@@ -802,6 +802,8 @@ export const BATTLE_ASSET_KEYS = {
     battle: 'audio.bgm.ch01_battle',
     /** 战斗胜利结算《小赢一把》（2026-12-05，现代电子，可循环短曲）。 */
     victory: 'audio.bgm.ch01_victory',
+    /** 战斗失败结算《驱逐》（2026-12-12 邮件 uid=257，电子乐、绝境中带着希望）。 */
+    defeat: 'audio.bgm.ch01_defeat',
   },
 } as const;
 

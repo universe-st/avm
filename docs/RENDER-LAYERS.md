@@ -16,14 +16,17 @@
 ┌────────────────────────────────────────────┐
 │ Compose UI（HUD / 对话 / 按钮 / 模态）        │  UI_ROOT_DEPTH = 10000（MVVM 层）
 ├────────────────────────────────────────────┤
-│ screen（过场专用：立绘/遮幅/字卡/速度线/硬切） │  SCREEN_LAYERS = 7000–7050
+│ screen（立绘/遮幅/字卡/速度线/硬切）         │  SCREEN_LAYERS = 6900–7060
+│  └ 追踪的屏幕边界箭头                        │  SCREEN_LAYERS.questArrow = 6900
 ├────────────────────────────────────────────┤
 │ debug（碰撞/交互半径）                       │  LAYERS.debug = 6000
 │ CG（全屏剧情图）                             │  LAYERS.cg = 5000
 │ cinematic（章节卡/黑边）                     │  LAYERS.cinematic = 4000
 │ input（摇杆等原生输入）                      │  LAYERS.input = 3200
 │ effects（交互提示/飘字/HP 条/光效）          │  LAYERS.effects = 3000
+│ questMarker（追踪目标的黄色五角星）           │  LAYERS.questMarker = 2600
 │ characters（角色；depth = 1000 + 脚底 y）    │  LAYERS.characters = 1000
+│ fog（视野迷雾）                              │  LAYERS.fog = 500
 │ markers（交互点/地面箭头）                   │  LAYERS.markers = 200
 │ props（家具/地面贴花）                       │  LAYERS.props = 100
 │ background（房间/战斗背景）                  │  LAYERS.background = 0
@@ -36,6 +39,7 @@
 | props | `LAYERS.props` | `world/` / 战斗场景 | 家具、地面阴影、战斗尘埃底 |
 | markers | `LAYERS.markers` | `world/` | 交互点、`Zzz` |
 | characters | `LAYERS.characters + feetY`（小图）；大图用有界映射 | `actors/` | 周全、郑卿、小白、矿工 |
+| questMarker | `LAYERS.questMarker` | `ui/quest-marker.ts` | 追踪目标的黄色五角星（压过迷雾、在角色之上） |
 | effects | `LAYERS.effects` | 场景/UI 辅助 | `[E]` 提示、伤害数字、HP 条 |
 | input | `LAYERS.input` | `ui/joystick.ts` | 触屏摇杆 |
 | cinematic | `LAYERS.cinematic` | `ui/cinematic.ts` | 章节卡、过场 |
@@ -50,6 +54,11 @@
 3. **Compose UI 永远在原生层之上**：`MVVMPlugin.configure({ depth: UI_ROOT_DEPTH })`；HUD/对话/按钮不要用原生 `Text` 去画控制层。
 
 > **2026-10-31 大图**：`characterDepth` 改为有界映射 `characterDepth(feetY, mapHeight)` → `characters..characters+900`（1000–1900），御膳房 64 行 × 96 = **6144** 高时角色不会盖过 `effects`/`cinematic`/`cg`。
+>
+> **2026-12-12 追踪标记两态（邮件 256 第 2 条）**：脚下的天蓝指引盘整个退场（用户原话「画风太突兀，不要了」），
+> 换成「屏内黄星 / 屏外蓝箭头」。星标是世界层 `LAYERS.questMarker = 2600`——**压过迷雾**（目标常在没探索的黑处）、
+> 又在角色动画带（1000–1900）之上，不会被下一个角色盖住；箭头是屏幕层 `SCREEN_LAYERS.questArrow = 6900`，
+> `setScrollFactor(0)` 钉在屏幕上、在立绘/遮幅之下。旧的 `LAYERS.guide = 520` 已删除，别再建回来。
 >
 > **2026-10-31 迷雾下移（重要）**：`LAYERS.fog` 由 2500 改到 **500**，也就是 **在 `markers`(200) 之上、`characters`(1000) 之下**。
 > 原因：角色高 245px ≈ 2.5–3.5 格，脚所在格以北几格只要没探索，原本压在角色上面的黑幕就会把上半身整块吃掉，看起来像「人被切了一半」。
@@ -72,6 +81,9 @@ src/
     cg-overlay.ts            # 全屏 CG + 轻量特效
     emotion-bubble.ts        # 角色头顶表情气泡（原生 effects 层）
     cinematic.ts             # 章节卡/星空/震屏等通用视觉
+    quest-marker.ts          # 追踪标记：世界层黄星 + 屏幕层边界蓝箭头
+    quest-marker-geometry.ts # 上面两态的屏幕空间判定（纯函数，可单测）
+    quest-panel.ts           # 任务列表/详情（Compose 模态）
     joystick.ts              # 触屏摇杆（原生输入，非 Compose）
     pixel.ts                 # NEAREST 纹理
   render/

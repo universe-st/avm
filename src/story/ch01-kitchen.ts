@@ -384,7 +384,7 @@ export const KITCHEN_NODES: Readonly<Record<KitchenNodeId, KitchenNode>> = {
  * ------------------------------------------------------------------ */
 
 /**
- * 御膳房运行期的幕（任务表 / 指引盘按它分组）。
+ * 御膳房运行期的幕（任务表按它分组）。
  *
  * 与场景里的 `KitchenPhase` 同一份：场景那边**直接用这个别名**，别各写一份联合
  * （`KitchenPreviewPhase` 多一个预览用的 `fail`，那是舞台目录的东西，不进任务表）。

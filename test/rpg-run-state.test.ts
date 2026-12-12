@@ -80,5 +80,79 @@ describe('run state', () => {
     expect(result.run.party[0]!.hp).toBe(maxHpForLevel(1));
     expect(itemCount(result.run, 'bun')).toBe(1);
     expect(result.run.activeBuffs[0]!.battlesLeft).toBe(4);
+    // 战败不是 0 经验：本场 39（Lv.1 打 Lv.2）→ 10% 向下取整 = 3。
+    expect(result.expGained).toBe(3);
+    expect(result.run.party[0]).toMatchObject({ level: 1, exp: 3 });
+  });
+
+  /**
+   * 2026-12-12 邮件 uid=257：战败只发本场经验的 10%，但仍回满血。
+   * 用户原话「战斗中被怪物击败，触发失败结算，弹出失败结算窗口，只有10%的经验。」
+   */
+  it('awards exactly 10% of the battle exp on defeat (floored)', () => {
+    const result = settleBattle(starterRun(), {
+      victory: false,
+      party: [{ id: 'zhou-quan', hp: 0 }],
+      // Lv.1 打 Lv.2(39) + Lv.1(20) = 59 → 5.9 → 5（向下取整，绝不超过 10%）。
+      enemies: [{ level: 2 }, { level: 1 }],
+      itemsUsed: {},
+    });
+    expect(result.expGained).toBe(5);
+    expect(result.run.party[0]).toMatchObject({ level: 1, exp: 5 });
+    expect(result.run.party[0]!.hp).toBe(maxHpForLevel(1));
+    expect(result.hpAfter).toBe(maxHpForLevel(1));
+  });
+
+  it('floors the 10% : 39 exp → 3, never 4', () => {
+    const result = settleBattle(starterRun(), {
+      victory: false,
+      party: [{ id: 'zhou-quan', hp: 1 }],
+      enemies: [{ level: 2 }],
+      itemsUsed: {},
+    });
+    expect(result.expGained).toBe(3);
+  });
+
+  it('10% exp can still level up — defeat refills to the NEW max HP', () => {
+    const base = starterRun();
+    // Lv.1 差 1 点升级（expToNext(1) = 40）。
+    const run = { ...base, party: [{ ...base.party[0]!, level: 1, exp: 39, hp: 12 }] };
+    const result = settleBattle(run, {
+      victory: false,
+      party: [{ id: 'zhou-quan', hp: 0 }],
+      // Lv.1 打 Lv.1 = 20 → 10% = 2 → 39 + 2 = 41 → Lv.2 + 1。
+      enemies: [{ level: 1 }],
+      itemsUsed: {},
+    });
+    expect(result.expGained).toBe(2);
+    expect(result.run.party[0]).toMatchObject({ level: 2, exp: 1, hp: maxHpForLevel(2) });
+    expect(result.run.party[0]!.hp).toBeGreaterThan(maxHpForLevel(1));
+    expect(result.hpAfter).toBe(maxHpForLevel(2));
+    expect(result.levelUps).toEqual([expect.objectContaining({ from: 1, to: 2 })]);
+  });
+
+  it('0 exp on defeat does not crash and still refills HP', () => {
+    const base = starterRun();
+    const run = { ...base, party: [{ ...base.party[0]!, exp: 7, hp: 3 }] };
+    const result = settleBattle(run, {
+      victory: false,
+      party: [{ id: 'zhou-quan', hp: 0 }],
+      // 本场只有 5 点经验 → 10% = 0.5 → 0。
+      enemies: [{ level: 1, exp: 5 }],
+      itemsUsed: {},
+    });
+    expect(result.expGained).toBe(0);
+    expect(result.run.party[0]).toMatchObject({ level: 1, exp: 7, hp: maxHpForLevel(1) });
+    expect(result.levelUps).toEqual([]);
+  });
+
+  it('victory still grants the full battle exp (10% rule is defeat-only)', () => {
+    const result = settleBattle(starterRun(), {
+      victory: true,
+      party: [{ id: 'zhou-quan', hp: 40 }],
+      enemies: [{ level: 2 }, { level: 1 }],
+      itemsUsed: {},
+    });
+    expect(result.expGained).toBe(59);
   });
 });

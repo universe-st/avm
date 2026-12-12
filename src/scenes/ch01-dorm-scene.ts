@@ -69,7 +69,6 @@ import {
 import {
   NO_TRACKING,
   primaryQuestId,
-  questBearing,
   questView,
   reconcileTracking,
   trackedQuest,
@@ -78,7 +77,11 @@ import {
   type QuestView,
   type TrackingState,
 } from '../story/quests';
-import { GuideDisc } from '../ui/guide-disc';
+import {
+  QUEST_STAR_HEAD_PAD,
+  QUEST_STAR_POINT_LIFT,
+  QuestMarkers,
+} from '../ui/quest-marker';
 import { openQuestPanel, type QuestPanelHandle } from '../ui/quest-panel';
 import { TutorialPresenter } from '../ui/tutorial-tip';
 import type { TutorialId } from '../story/tutorials';
@@ -249,10 +252,10 @@ const XIAOBAI_FLOAT_ANCHOR_Y: Record<FloatActorStep['anchor'], (feetY: number) =
  */
 const PREP_XIAOBAI_SETTLE_MS = 260;
 /**
- * 任务指引盘指向小白时，从她的精灵中心下移多少（设计 px）。
+ * 任务目标点指向小白时，从她的精灵中心下移多少（设计 px）。
  *
  * 小白是浮空的（`img.char.xiaobai` 原点是中心、缩放 0.45），直接指精灵中心等于指她的脸；
- * 盘是地面上的东西，往下挪半个身子才像「去她脚下」。
+ * 追踪标记按目标点定位，往下挪半个身子才像「去她脚下」。
  */
 const XIAOBAI_GUIDE_FOOT_OFFSET = 42;
 
@@ -321,18 +324,22 @@ export class Ch01DormScene extends UIScene {
   /** 准备阶段床/桌的常驻小标记（未领取时显示，避免玩家不知道能翻找）。 */
   private prepMarkers: { id: 'bed' | 'desk'; text: Phaser.GameObjects.Text; tween: Phaser.Tweens.Tween | null }[] = [];
   /**
-   * 任务追踪 + 脚下指引盘（2026-12-11 邮件 uid=255 第 3 条：「之前宿舍地图的剧情也如此处理」）。
+   * 任务追踪 + 两种目标标记（2026-12-11 邮件 uid=255 第 3 条；2026-12-12 邮件 256 第 2 条换成星标/箭头）。
    *
    * 与御膳房同一套：`questViews` 每帧按当前进度重建（文案在 `src/story/ch01-dorm.ts`），
-   * `tracking` 是 `src/story/quests.ts` 的状态机，盘只画「正在追踪的任务」的目标。
+   * `tracking` 是 `src/story/quests.ts` 的状态机，标记只画「正在追踪的任务」的目标。
    */
   private questViews: readonly QuestView[] = [];
   private tracking: TrackingState = NO_TRACKING;
   private questPanel: QuestPanelHandle | null = null;
   /** 这一刻能不能开任务面板（HUD 用它决定左上角目标区是卡片还是普通文字）。 */
   private readonly questsAvailable = ref(false);
-  /** 脚下的指引盘（与御膳房共用 `src/ui/guide-disc.ts`；寝室相机固定，世界坐标即屏幕坐标）。 */
-  private guideDisc: GuideDisc | null = null;
+  /**
+   * 追踪标记（2026-12-12 邮件 256 第 2 条：目标在屏内 → 头顶黄色五角星；出屏 → 边界蓝箭头）。
+   *
+   * 与御膳房共用 `src/ui/quest-marker.ts`；寝室的星标是世界坐标，箭头自己钉屏幕。
+   */
+  private questMarkers: QuestMarkers | null = null;
   /**
    * 统一的新手指引卡片（2026-12-11 邮件 uid=255 第 4 条：「游戏开始时新手教程增加任务列表指引」、
    * 「进入御膳房前的宿舍自由活动期间增加物品栏、角色栏打开指引」）。
@@ -627,9 +634,9 @@ export class Ch01DormScene extends UIScene {
   override update(_time: number, delta: number): void {
     // 教程卡开关的那一帧收敛一次控制权（模态自己会冻世界，摇杆/提示要跟着收/还）。
     this.syncTutorialPause();
-    // 任务追踪 + 脚下指引盘每帧在这里收敛：后面所有暂停分支都提前 return，
-    // 只有放在最前面才能保证「任何一种暂停都一定收掉盘」。
-    this.syncQuestGuide();
+    // 任务追踪标记每帧在这里收敛：后面所有暂停分支都提前 return，
+    // 只有放在最前面才能保证「任何一种暂停都一定收掉标记」。
+    this.syncQuestMarkers();
     // 新手指引卡是模态：世界整块冻住（对话逐字/表演/移动都不走），关掉后从原状态继续。
     if (this.tutorial?.open === true) {
       this.player?.sync();
@@ -852,11 +859,11 @@ export class Ch01DormScene extends UIScene {
     this.cardActive.value = false;
     this.tutorialVisible.value = false;
     this.tutorialDismissed = false;
-    // 任务追踪/面板不跨轮：`create()` 会重建盘，但状态要回到「还没追」。
+    // 任务追踪/面板不跨轮：`create()` 会重建标记，但状态要回到「还没追」。
     this.questViews = [];
     this.tracking = NO_TRACKING;
     this.questPanel = null;
-    this.guideDisc = null;
+    this.questMarkers = null;
     // 教程卡也是场景级模态：重开/读档前先拆掉，别让上一轮的卡片挂在新一轮的 UI 上。
     this.tutorial?.destroy();
     this.tutorial = null;
@@ -975,8 +982,8 @@ export class Ch01DormScene extends UIScene {
     });
     this.cg = new CgOverlay(this, this.reduced);
     this.emotionBubble = new EmotionBubble(this, this.reduced);
-    // 指引盘：世界层（LAYERS.guide），寝室相机不滚动，所以不需要 setScrollFactor。
-    this.guideDisc = new GuideDisc(this, this.reduced);
+    // 追踪标记：星标是世界层（LAYERS.questMarker），出屏箭头自己钉屏幕（setScrollFactor(0)）。
+    this.questMarkers = new QuestMarkers(this, this.reduced);
 
     const phone = this.room.interactables.find((item) => item.id === 'phone');
     const xiaobaiKey = CH01_ASSET_KEYS.characters.xiaobai;
@@ -2329,16 +2336,22 @@ export class Ch01DormScene extends UIScene {
   }
 
   /**
-   * 任务追踪 + 脚下的指引盘（2026-12-11 邮件 uid=255 第 3 条）。
+   * 任务追踪标记（2026-12-12 邮件 uid=256 第 2 条）。
    *
-   * 用户原话：「之前的蓝圈箭头逻辑并入此逻辑。之前宿舍地图的剧情也如此处理。」
-   * 与御膳房同一套：**追踪中的任务 → 它的 `target` → 脚下的盘**，
-   * 没有第二条「剧情自动指路」的路径。
+   * 用户原话：「现在的蓝色圈加箭头在日常里出现画风太突兀，不要了。追踪改成以下形式：
+   * 如果追踪目标在屏幕显示范围，则追踪目标上黄色五角星闪烁。如果追踪目标不在屏幕显示范围内，
+   * 主角与追踪目标的连线和屏幕边界的交点上出现醒目的指向目标的蓝色三角荧光箭头并且闪烁。」
    *
-   * 每帧在 `update()` 最前面收敛：之后的暂停分支（菜单/卡面/对话/表演/转场/任务面板）
-   * 全部提前 return，所以盘一定跟着一起收掉。
+   * 所以这里只做两件事：
+   * 1. 每帧收敛任务表与追踪状态（规则在 `src/story/quests.ts`）；
+   * 2. 把「现在该不该显示、目标是谁、星标锚点在哪」交给 `QuestMarkers`——
+   *    「屏幕内还是屏幕外」由 `quest-marker-geometry.ts` 的纯函数按 `camera.worldView` 判定，
+   *    场景里不写这条 if。
+   *
+   * 每帧在 `update()` 最前面收敛：之后的暂停分支（菜单/卡面/对话/表演/转场/任务面板/教程）
+   * 全部提前 return，所以标记一定跟着一起收掉（与旧指引盘完全相同的语义）。
    */
-  private syncQuestGuide(): void {
+  private syncQuestMarkers(): void {
     /**
      * 教程卡开着时任务面板开不了（模态挡在前面），但左上角的「任务 ›」**标签要留着**：
      * `dorm.quests` 的正文正在教「点左上角『任务』」，这一拍把入口藏掉，玩家会对着空气找按钮。
@@ -2346,10 +2359,10 @@ export class Ch01DormScene extends UIScene {
      */
     this.questsAvailable.value = this.canOpenQuests() || this.tutorial?.open === true;
     this.syncQuestTracking();
-    const disc = this.guideDisc;
+    const markers = this.questMarkers;
     const player = this.player;
-    if (!disc || !player) {
-      disc?.hide();
+    if (!markers || !player) {
+      markers?.hide();
       return;
     }
     const blocked =
@@ -2364,15 +2377,41 @@ export class Ch01DormScene extends UIScene {
       this.questPanel?.open === true ||
       this.tutorial?.open === true ||
       // 只有自由活动（explore / prep）才有「走进目标」这件事：
-      // 战后征召、命名、黑场胁迫这些演出段落里收掉盘。
+      // 战后征召、命名、黑场胁迫这些演出段落里收掉标记。
       !this.isFreeRoam();
     const quest = blocked ? null : trackedQuest(this.questViews, this.tracking.trackedId);
     const point = quest?.target ?? null;
-    if (!point) {
-      disc.hide();
+    if (!quest || !point) {
+      markers.hide();
       return;
     }
-    disc.showAt(player.position, questBearing(player.position, point));
+    markers.sync({
+      player: player.position,
+      target: point,
+      anchor: this.questStarAnchor(quest, point),
+      camera: this.cameras.main,
+    });
+  }
+
+  /**
+   * 星标钉在哪：动态角色（小白）抬到**头顶上方**，静态点（床/书桌）浮在该点上方一点。
+   *
+   * 目标点本身是「脚底/物件中心」，星标直接画上去会糊在人物脸上，所以这里只负责把
+   * 世界坐标往上抬。**屏幕内/外的判定看星标锚点**（`quest-marker-geometry.ts`：
+   * 星被上边缘切掉时改画边界箭头），箭头方向仍指向目标点。
+   */
+  private questStarAnchor(quest: QuestView, point: MapPoint): MapPoint {
+    const headTop = this.questTargetTop(quest);
+    if (headTop !== null) return { x: point.x, y: headTop - QUEST_STAR_HEAD_PAD };
+    return { x: point.x, y: point.y - QUEST_STAR_POINT_LIFT };
+  }
+
+  /** 动态目标的头顶高度；静态目标返回 null。 */
+  private questTargetTop(quest: QuestView): number | null {
+    if (quest.targetActor === 'xiaobai' && this.xiaobai) {
+      return this.xiaobai.getBounds().top;
+    }
+    return null;
   }
 
   /** 每帧收敛任务快照与追踪状态（纯规则在 `src/story/quests.ts`）。 */
@@ -2400,7 +2439,7 @@ export class Ch01DormScene extends UIScene {
    * 任务目标 → 世界坐标。
    *
    * 寝室只有两种：格坐标（郑卿的床 / 书桌）和动态的小白。
-   * 小白没成形/已经收起来时返回 null——面板显示「暂时不在场上」，盘先收起来，
+   * 小白没成形/已经收起来时返回 null——面板显示「暂时不在场上」，标记先收起来，
    * 但**追踪状态保留**（与御膳房同一条取舍）。
    */
   private resolveQuestTarget(def: QuestDef): MapPoint | null {
@@ -2457,10 +2496,10 @@ export class Ch01DormScene extends UIScene {
   }
 
   /**
-   * DEV 验收后门：`__avmCh01()` 返回寝室当前的任务/追踪/指引盘状态。
+   * DEV 验收后门：`__avmCh01()` 返回寝室当前的任务/追踪/目标标记状态。
    *
    * 寝室此前没有后门（战斗/御膳房各有一个）；任务追踪必须能从读数断言
-   * 「追踪的是哪条、目标解析到没有、盘指哪」，不能只靠截图猜。
+   * 「追踪的是哪条、目标解析到没有、标记是星还是箭头」，不能只靠截图猜。
    */
   private installDebugHook(): void {
     if (!import.meta.env.DEV) return;
@@ -2489,14 +2528,12 @@ export class Ch01DormScene extends UIScene {
       tutorialQueue: this.tutorial?.queueLength ?? 0,
       questPanelView: this.questPanel?.view ?? null,
       questPanelSelected: this.questPanel?.selectedId ?? null,
-      guideDisc: this.guideDisc
-        ? {
-            visible: this.guideDisc.state.visible,
-            bearing: Number.isFinite(this.guideDisc.state.bearing)
-              ? Math.round(this.guideDisc.state.bearing * 1000) / 1000
-              : null,
-          }
-        : null,
+      /**
+       * 追踪标记（邮件 256 第 2 条）：`mode` = target（屏内星标）/ edge（屏外箭头）/ hidden。
+       * `star` 是世界坐标，`arrow` 是屏幕坐标 + 朝向，验收脚本据此断言两态，不靠截图猜。
+       */
+      questMarker: this.questMarkers?.state ?? null,
+      questMarkerHidden: this.questMarkers?.hiddenReason ?? null,
       player: this.player ? { x: this.player.position.x, y: this.player.position.y } : null,
       xiaobai: this.xiaobai ? { x: this.xiaobai.x, y: this.xiaobai.y, visible: this.xiaobai.visible } : null,
     });
@@ -3918,8 +3955,8 @@ export class Ch01DormScene extends UIScene {
     this.questPanel = null;
     this.tutorial?.destroy();
     this.tutorial = null;
-    this.guideDisc?.destroy();
-    this.guideDisc = null;
+    this.questMarkers?.destroy();
+    this.questMarkers = null;
     delete (window as unknown as { __avmCh01?: () => unknown }).__avmCh01;
     delete (window as unknown as { __avmCh01Interact?: (id: string) => unknown }).__avmCh01Interact;
     this.stageFrame?.destroy();

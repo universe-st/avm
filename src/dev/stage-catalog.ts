@@ -125,6 +125,7 @@ export const STAGE_CATALOG: readonly StageDef[] = [
       'ch01.char',
       'ch01.kitchen',
       'ch01.stealth',
+      'ch01.chase',
       'ch01.bgm',
     ],
     description:
@@ -193,7 +194,7 @@ export const STAGE_CATALOG: readonly StageDef[] = [
     sceneKey: SCENE_KEYS.battleCh01,
     title: '战斗 · 御膳房遭遇',
     status: 'ready',
-    requires: ['core', 'ch01.portraits', 'battle.common', 'battle.kitchen', 'ch01.bgm'],
+    requires: ['core', 'ch01.portraits', 'battle.common', 'battle.kitchen', 'ch01.chase', 'ch01.bgm'],
     description:
       '有「解」之后的第一场完整战斗：御厨·幻影（中心）+ 帮厨·幻影（右上追击），双怪先选技能再点选目标；' +
       '攻击先弹技能窗；非背袭命中进入落点选择（不再自动闪现），背袭 +50% 且无视一半防御；平减防御；只打相邻点位。' +
@@ -209,6 +210,11 @@ export const STAGE_CATALOG: readonly StageDef[] = [
       },
       { name: 'enemies', description: '动态编制总只数（4=场上 4；8=场上 4 + 援军 4）', example: '8' },
       { name: 'initiative', description: '先手：party（我方先动）/ enemy（敌方先动）', example: 'enemy' },
+      {
+        name: 'chase',
+        description: '1 = 按「被追击进入」演（战斗曲用《梁上君子 · 追击》），不传 = 普通遭遇战',
+        example: '1',
+      },
     ],
   },
   {

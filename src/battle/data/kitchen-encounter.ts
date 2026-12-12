@@ -29,6 +29,11 @@ export interface KitchenEncounterInput {
    * 被追到 = `enemy`；背刺成功根本不进战斗（不存在这个字段）。
    */
   readonly initiative?: 'party' | 'enemy' | null;
+  /**
+   * 这场是不是「被追击进入」的（2026-12-12 邮件 uid=257）；
+   * 只影响战斗曲（《梁上君子 · 追击》），与先手 `initiative` 无关。
+   */
+  readonly chase?: boolean;
   /** 场上同时最多几只；省略 4。 */
   readonly fieldCap?: number;
   /** 玩家队伍；省略 = Lv.1 默认队伍（预览/测试用）。 */
@@ -107,6 +112,7 @@ export function buildKitchenEncounter(input: KitchenEncounterInput): BattleSetup
     enemies: field,
     ...(reserve.length > 0 ? { reserve } : {}),
     ...(input.initiative ? { initiative: input.initiative } : {}),
+    ...(input.chase ? { chase: true } : {}),
     intro: {
       badge: 'ENCOUNTER / DREAM',
       title: CH01_KITCHEN_BATTLE_TITLE,

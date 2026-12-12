@@ -188,7 +188,7 @@ describe('邮件 254 · 老麦老肯的视锥与「屏幕内就显示」', () =>
     // 判定侧不许再有裸数字（2.5 格 / 50° 是邮件 254 之前的写法）。
     expect(spots).not.toContain('tileSize * 2.5');
     expect(spots).not.toContain('DegToRad(50)');
-    const cones = block('private drawPairCones(', 'private syncGuideDisc()');
+    const cones = block('private drawPairCones(', 'private syncQuestMarkers()');
     expect(cones).toContain('castVisionPolygon(');
     expect(cones).toContain('fovDeg: PAIR_VISION_FOV_DEG');
     expect(cones).toContain('range: PAIR_VISION_RANGE_TILES * this.room.tileSize');
@@ -196,7 +196,7 @@ describe('邮件 254 · 老麦老肯的视锥与「屏幕内就显示」', () =>
 
   it('只在第三幕跟随 / 草堆 / 回灶台 / 第四幕画锥，且跳过看不见的人', () => {
     expect(source).toContain("'pair',\n  'haystack',\n  'return',\n  'follow',");
-    const cones = block('private drawPairCones(', 'private syncGuideDisc()');
+    const cones = block('private drawPairCones(', 'private syncQuestMarkers()');
     expect(cones).toContain('PAIR_CONE_PHASES.has(this.phase)');
     expect(cones).toContain('pair.shown');
     // 锥跟着敌人锥一起在 updateCones 里重画（同一套暂停语义）。

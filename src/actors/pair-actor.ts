@@ -106,6 +106,18 @@ export class PairActor {
     return this.positionValue;
   }
 
+  /**
+   * 头顶最高点（世界 y）：名字牌与贴图里更靠上的那个。
+   *
+   * 任务星标要抬到「头顶上方」（2026-12-12 邮件 256 第 2 条），不能糊在脸上；
+   * 名字牌挂在 -246 一带，比贴图顶还高，所以两者取 min。
+   */
+  get topY(): number {
+    const spriteTop = this.sprite.getBounds().top;
+    if (!this.label.visible) return spriteTop;
+    return Math.min(spriteTop, this.label.getBounds().top);
+  }
+
   get walking(): boolean {
     return !this.done;
   }

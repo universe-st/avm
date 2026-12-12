@@ -1,16 +1,14 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import {
-  kitchenGuideBearing,
-  kitchenGuideTarget,
-  type KitchenGuideInput,
-} from '../src/story/ch01-kitchen-guide';
+import { kitchenGuideTarget, type KitchenGuideInput } from '../src/story/ch01-kitchen-guide';
 
 /**
- * 邮件 254 第 4 条：追踪段脚下指引盘的**目标选择**。
+ * 邮件 254 第 4 条 / 邮件 256 第 2 条：追踪段「剧情该指谁」的**目标选择**。
  *
- * 场景里那圈盘/箭头靠肉眼验收，但「指谁、什么时候改指、什么时候收起来」
- * 是规则，必须在这里守住——尤其是「跟随段不许指老麦」（AGENTS §44）。
+ * 脚下圆盘已整个退场（2026-12-12 邮件 256 用户原话「画风太突兀，不要了」），
+ * 但「自动追踪指谁、什么时候改指、什么时候收起来」仍是规则，必须在这里守住——
+ * 尤其是「跟随段不许指老麦」（AGENTS §44）。画面两态（星标/边界箭头）在
+ * `test/quest-marker.test.ts` 与实机证据里验。
  */
 const base: KitchenGuideInput = {
   phase: 'pair',
@@ -19,7 +17,7 @@ const base: KitchenGuideInput = {
   disguised: false,
 };
 
-describe('指引盘目标 · 纯函数', () => {
+describe('自动追踪目标 · 纯函数', () => {
   it('第三幕跟随 → 指向队尾的老肯', () => {
     expect(kitchenGuideTarget(base)).toBe('ken');
   });
@@ -53,14 +51,9 @@ describe('指引盘目标 · 纯函数', () => {
     }
   });
 
-  it('指针朝向：正东 ≈ 0、正南 ≈ π/2', () => {
-    expect(kitchenGuideBearing({ x: 0, y: 0 }, { x: 10, y: 0 })).toBeCloseTo(0, 6);
-    expect(kitchenGuideBearing({ x: 0, y: 0 }, { x: 0, y: 10 })).toBeCloseTo(Math.PI / 2, 6);
-    expect(kitchenGuideBearing({ x: 0, y: 0 }, { x: 0, y: -10 })).toBeCloseTo(-Math.PI / 2, 6);
-  });
 });
 
-describe('指引盘 · 场景接线（源码级）', () => {
+describe('追踪标记 · 场景接线（源码级）', () => {
   const source = readFileSync('src/scenes/ch01-kitchen-scene.ts', 'utf8');
 
   it('目标交给纯函数，不在场景里写 if', () => {
@@ -77,8 +70,8 @@ describe('指引盘 · 场景接线（源码级）', () => {
     expect(body).not.toContain('this.pairMai');
   });
 
-  it('对话/菜单/卡面/演出/转场期间一律收掉盘', () => {
-    const from = source.indexOf('private syncGuideDisc()');
+  it('对话/菜单/卡面/演出/转场期间一律收掉标记', () => {
+    const from = source.indexOf('private syncQuestMarkers()');
     expect(from).toBeGreaterThan(-1);
     const to = source.indexOf('private guideTargetPoint(', from);
     const body = source.slice(from, to);
@@ -93,7 +86,7 @@ describe('指引盘 · 场景接线（源码级）', () => {
       expect(body).toContain(flag);
     }
     // 收敛点必须在 update 的最前面（那之后的暂停分支都会提前 return）。
-    expect(source.indexOf('this.syncGuideDisc();')).toBeLessThan(
+    expect(source.indexOf('this.syncQuestMarkers();')).toBeLessThan(
       source.indexOf('this.syncDisguiseBody(dt);'),
     );
   });

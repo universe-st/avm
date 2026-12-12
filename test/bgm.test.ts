@@ -298,4 +298,37 @@ describe('御膳房追击曲（2026-11-29）', () => {
   it('场景绑定仍然只有潜行曲（追击曲是场景内 cue，不是绑定）', () => {
     expect(resolveSceneTrack(SCENE_KEYS.ch01Kitchen)).toEqual(sceneTrack('ch01Kitchen'));
   });
+
+  it('追击曲也在 battleKitchen 的 requires 闭包里（被追击进入战斗要放它）', () => {
+    // 2026-12-12 邮件 uid=257：从御膳房被追上/主动打「!」进战斗时，战斗曲就是这首。
+    // 闭包里没有它 → `BgmManager.play` 只 console.warn 然后静音，实机听起来像「战斗没音乐」。
+    const track = BGM_TRACKS.ch01KitchenChase;
+    const scope = expandBundleIds(MODULES.battleKitchen.requires);
+    const keys = new Set(
+      scope.flatMap((bundleId) => BUNDLES[bundleId].assets.map((asset) => asset.key)),
+    );
+    expect(keys.has(track.key)).toBe(true);
+  });
+
+  it('追击曲只登记在 ch01.chase 一个包里（搬出 ch01.stealth 后不许留副本）', () => {
+    const key = BGM_TRACKS.ch01KitchenChase.key;
+    const owners = Object.values(BUNDLES).filter((bundle) =>
+      bundle.assets.some((asset) => asset.key === key),
+    );
+    expect(owners.map((bundle) => bundle.id)).toEqual(['ch01.chase']);
+  });
+});
+
+describe('战斗失败曲《驱逐》（2026-12-12 邮件 uid=257）', () => {
+  it('曲目登记在 BGM_TRACKS，资源在 battle.common', () => {
+    const track = BGM_TRACKS.ch01Defeat;
+    expect(track.key).toBe('audio.bgm.ch01_defeat');
+    expect(track.label).toContain('驱逐');
+    const keys = BUNDLES['battle.common'].assets.map((asset) => asset.key);
+    expect(keys).toContain(track.key);
+  });
+
+  it('不是场景绑定：battle-ch01 仍然绑《刺王杀驾》', () => {
+    expect(resolveSceneTrack(SCENE_KEYS.battleCh01)).toEqual(sceneTrack('ch01Battle'));
+  });
 });

@@ -2,17 +2,27 @@ import { ATTRIBUTE_LABELS, ATTRIBUTE_ORDER, type AttributeKey } from '../rpg/att
 import { expToNext, grantExperience } from '../rpg/level';
 
 /**
- * 胜利结算面板的**纯展示逻辑**（无 Phaser 依赖，可 Node 单测）。
+ * 战斗结算（胜利 / 失败）面板的**纯展示逻辑**（无 Phaser 依赖，可 Node 单测）。
  *
  * 场景只负责把 `RunState` 结算前后的两份数据交进来；这里回答三件事：
  * 1. 结算文案（与 2026-12 之前的 `settlementLines()` 逐字一致，别在场景里再写一份）；
  * 2. 经验条从哪里滚到哪里（含跨级时归零重来）；
  * 3. 入场/数值滚动的节拍（`prefers-reduced-motion` 下全部落到 0 = 终态）。
+ *
+ * 2026-12-12 邮件 uid=257 起失败结算也吃这一份视图：**数值口径只有一套**
+ * （`expSnapshotAt` / `levelUpFraction` / `victoryTimeline`），失败面板只换文案标签
+ * （「经验 +N（战败 · 仅 10%）」「生命 已恢复至 X/X」），不许另写第二条经验条公式。
  */
 
 export type AttributeGain = Partial<Record<AttributeKey, number>>;
 
-/** 一次胜利结算，面板需要的全部数据。 */
+/** 结算类型：胜利走全额经验，战败只走 10%（规则在 `src/rpg/`，这里只管展示）。 */
+export type SettlementKind = 'victory' | 'defeat';
+
+/** 失败经验块上的徽标（用户口径：「只有10%的经验」）。 */
+export const DEFEAT_EXP_BADGE = '战败 · 仅 10%';
+
+/** 一次结算，面板需要的全部数据（胜利/失败共用一份结构）。 */
 export interface BattleVictoryReport {
   readonly expGained: number;
   readonly levelBefore: number;
@@ -27,6 +37,9 @@ export interface BattleVictoryReport {
     readonly gains: AttributeGain;
   }[];
 }
+
+/** 语义别名：失败结算复用的是同一个报告结构，不另造一份。 */
+export type BattleSettlementReport = BattleVictoryReport;
 
 /** 某一刻的经验条状态（`gained` 是「本次结算已经滚过的经验」）。 */
 export interface ExpSnapshot {
@@ -70,20 +83,52 @@ function gainsLine(gains: AttributeGain): string {
 }
 
 /**
- * 结算文案（旧 `settlementLines()`）：经验 → 未升级时的当前等级 → 每级一行 + 增益 → 当前生命。
+ * 经验块左侧标签（右侧是滚动的 `+N`）。
+ *
+ * 战败用「经验」而不是「获得经验」：这一行旁边会挂 `战败 · 仅 10%` 徽标，
+ * 合起来读作「经验 +5（战败 · 仅 10%）」；`rows` 里有逐字完整句给验收/兜底文本。
+ */
+export function settlementExpLabel(kind: SettlementKind): string {
+  return kind === 'defeat' ? '经验' : '获得经验';
+}
+
+/** 经验块右侧徽标；胜利没有。 */
+export function settlementExpBadge(kind: SettlementKind): string | null {
+  return kind === 'defeat' ? DEFEAT_EXP_BADGE : null;
+}
+
+/** 生命一行：战败是「已恢复至 X/X」（回满血），胜利是当前血量。 */
+export function settlementHpText(hp: number, hpMax: number, kind: SettlementKind): string {
+  return kind === 'defeat' ? `生命 已恢复至 ${hp}/${hpMax}` : `生命 ${hp}/${hpMax}`;
+}
+
+/**
+ * 结算文案：经验 → 未升级时的当前等级 → 每级一行 + 增益 → 当前生命。
  *
  * 面板把它当 `aria`/兜底文本与测试锚点；视觉上拆成了分块，但**信息一项不少**。
  */
-export function buildVictoryRows(report: BattleVictoryReport): readonly string[] {
-  const rows: string[] = [`获得经验 +${report.expGained}`];
+export function buildSettlementRows(
+  report: BattleVictoryReport,
+  kind: SettlementKind,
+): readonly string[] {
+  const head =
+    kind === 'defeat'
+      ? `经验 +${report.expGained}（${DEFEAT_EXP_BADGE}）`
+      : `获得经验 +${report.expGained}`;
+  const rows: string[] = [head];
   if (report.levelUps.length === 0) rows.push(`Lv.${report.levelAfter}`);
   for (const up of report.levelUps) {
     rows.push(`Lv.${up.from} → Lv.${up.to}`);
     const gains = gainsLine(up.gains);
     if (gains !== '') rows.push(gains);
   }
-  rows.push(`生命 ${report.hp}/${report.hpMax}`);
+  rows.push(settlementHpText(report.hp, report.hpMax, kind));
   return rows;
+}
+
+/** 胜利文案（旧 `settlementLines()`）：保持既有输出逐字不变。 */
+export function buildVictoryRows(report: BattleVictoryReport): readonly string[] {
+  return buildSettlementRows(report, 'victory');
 }
 
 /** 第一次升级发生在本次经验条的第几成（0..1）；不升级返回 null。 */
@@ -98,7 +143,7 @@ export interface VictoryLevelUpView {
   readonly chips: readonly { readonly label: string; readonly text: string }[];
 }
 
-/** 面板直接消费的视图模型。 */
+/** 面板直接消费的视图模型（胜利 / 失败共用）。 */
 export interface VictoryView {
   /** 旧文案，信息完整、逐字不变。 */
   readonly rows: readonly string[];
@@ -111,13 +156,32 @@ export interface VictoryView {
   readonly levelUpAt: number | null;
 }
 
-export function buildVictoryView(report: BattleVictoryReport): VictoryView {
+export interface SettlementView extends VictoryView {
+  readonly kind: SettlementKind;
+  /** 经验块左侧标签（胜利「获得经验」/ 失败「经验 +N」）。 */
+  readonly expLabel: string;
+  /** 经验块右侧徽标（失败「战败 · 仅 10%」，胜利 null）。 */
+  readonly expBadge: string | null;
+  /** 生命一行的完整文案（失败是「生命 已恢复至 X/X」）。 */
+  readonly hpText: string;
+  /** 生命条旁边那截数字（胜利 `80/112`、失败 `已恢复至 100/100`）。 */
+  readonly hpValueText: string;
+}
+
+export function buildSettlementView(
+  report: BattleVictoryReport,
+  kind: SettlementKind,
+): SettlementView {
   const start = expSnapshotAt(report.levelBefore, report.expBefore, 0);
   const end = expSnapshotAt(report.levelBefore, report.expBefore, report.expGained);
   const hpMax = Math.max(0, report.hpMax);
+  const hpText = settlementHpText(report.hp, report.hpMax, kind);
   return {
-    rows: buildVictoryRows(report),
+    kind,
+    rows: buildSettlementRows(report, kind),
     expGained: report.expGained,
+    expLabel: settlementExpLabel(kind),
+    expBadge: settlementExpBadge(kind),
     start,
     end,
     levelUps: report.levelUps.map((up) => ({
@@ -125,11 +189,18 @@ export function buildVictoryView(report: BattleVictoryReport): VictoryView {
       chips: gainChips(up.gains),
     })),
     hp: {
-      text: `生命 ${report.hp}/${report.hpMax}`,
+      text: hpText,
       ratio: hpMax > 0 ? Math.max(0, Math.min(1, report.hp / hpMax)) : 0,
     },
+    hpText,
+    hpValueText: hpText.replace(/^生命 /u, ''),
     levelUpAt: levelUpFraction(report),
   };
+}
+
+/** 胜利视图（旧 API 保留：内部就是 `buildSettlementView(report, 'victory')`）。 */
+export function buildVictoryView(report: BattleVictoryReport): SettlementView {
+  return buildSettlementView(report, 'victory');
 }
 
 /** 入场 / 数值滚动 / 高光的节拍（毫秒）。 */
@@ -152,7 +223,8 @@ export interface VictoryTimeline {
  * `reduced` 下全部为 0：所有进度直接落终态，不抖不闪。
  *
  * 节拍是 2026-12-05 在 390×844 上调的：整段约 1.2s，够看清经验条，
- * 又不至于让玩家在「回御膳房」按钮前干等。
+ * 又不至于让玩家在「回御膳房」按钮前干等。失败结算沿用同一套节拍
+ * （用户 2026-12-12 要求，不另写一条时间线）。
  */
 export function victoryTimeline(reduced: boolean): VictoryTimeline {
   if (reduced) {

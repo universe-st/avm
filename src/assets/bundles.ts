@@ -2076,6 +2076,18 @@ export const BUNDLES: Record<BundleId, BundleDef> = {
         label: '战斗胜利《小赢一把》',
         tags: ['battle', 'bgm'],
       },
+      {
+        // 失败结算《驱逐》（2026-12-12 邮件 uid=257）：电子乐、绝境中带着希望。
+        // 失败曲只在战斗场景用（战败 cue），放 battle.common 让两场战斗 + 沙盒都拿得到；
+        // 放 ch01.bgm 会让寝室/金殿为这 0.83 MB 多下一份。
+        key: 'audio.bgm.ch01_defeat',
+        kind: 'audio',
+        url: 'assets/audio/bgm/ch01_defeat.mp3',
+        // 音乐失败只静音，不阻断失败结算面板与「重来/醒来」。
+        required: false,
+        label: '战斗失败《驱逐》',
+        tags: ['battle', 'bgm'],
+      },
     ],
   },
   'battle.ch01': {
@@ -2346,6 +2358,30 @@ export const BUNDLES: Record<BundleId, BundleDef> = {
     ],
   },
   /**
+   * 御膳房追击曲《梁上君子 · 追击》（2026-12-12 邮件 uid=257 拆包）。
+   *
+   * 为什么单拎出来：这首曲子有两个「读者」——御膳房探索（chase 阶段 cue）与
+   * **御膳房战斗**（被追击进入时的战斗曲，入口 cue 指向它）。原来它躺在
+   * `ch01.stealth` 里，而战斗模块不依赖 `ch01.stealth`（下蹲/偷袭那几兆不该进战斗），
+   * 结果就是「战斗里放追击曲 = 资源闭包拿不到 = 静音」。现在抽成只装这一首的小包，
+   * `ch01Kitchen` 与 `battleKitchen` 都依赖它：探索不多背包（原先还在悄悄变大），
+   * 战斗只为这一首 0.86 MB 买单。**同一首曲子只能登记在一个 bundle**（assets:check 拦重复 key）。
+   */
+  'ch01.chase': {
+    id: 'ch01.chase',
+    budgetKB: 1024,
+    assets: [
+      {
+        key: 'audio.bgm.ch01_kitchen_chase',
+        kind: 'audio',
+        url: 'assets/audio/bgm/ch01_kitchen_chase.mp3',
+        required: false,
+        label: '御膳房追击《梁上君子 · 追击》（54.8s / −16 LUFS / 120 BPM）',
+        tags: ['bgm'],
+      },
+    ],
+  },
+  /**
    * 潜行与偷袭动作（2026-11-29）：**只有御膳房加载**。
    *
    * 拆成独立 bundle 而不是塞进 `ch01.char`：下蹲 8 静态 + 8 段潜行步 + 偷袭 8 帧
@@ -2356,7 +2392,8 @@ export const BUNDLES: Record<BundleId, BundleDef> = {
    */
   'ch01.stealth': {
     id: 'ch01.stealth',
-    budgetKB: 6144,
+    // 追击曲 0.86 MB 已搬到 `ch01.chase`（战斗也要用），这里跟着下调。
+    budgetKB: 5376,
     dependsOn: ['ui'],
     assets: [
       {
@@ -2365,14 +2402,6 @@ export const BUNDLES: Record<BundleId, BundleDef> = {
         url: 'assets/audio/bgm/ch01_kitchen.mp3',
         required: false,
         label: '御膳房潜入《梁上君子》（149.1s / −16 LUFS / 106 BPM）',
-        tags: ['bgm'],
-      },
-      {
-        key: 'audio.bgm.ch01_kitchen_chase',
-        kind: 'audio',
-        url: 'assets/audio/bgm/ch01_kitchen_chase.mp3',
-        required: false,
-        label: '御膳房追击《梁上君子 · 追击》（54.8s / −16 LUFS / 120 BPM）',
         tags: ['bgm'],
       },
       {

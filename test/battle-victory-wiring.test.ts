@@ -42,8 +42,8 @@ describe('胜利曲接进战斗场景', () => {
 
   it('结算面板拿到战前/战后两份数据（经验条/升级高光有依据）', () => {
     expect(battleScene).toContain('this.runBeforeSettlement = before');
-    expect(battleScene).toContain('private victoryReport()');
-    expect(battleScene).toContain('report: this.victoryReport()');
+    expect(battleScene).toContain('private settlementReport()');
+    expect(battleScene).toContain('report: this.settlementReport()');
     expect(victoryModal).toContain('buildVictoryView');
     expect(victoryModal).toContain('expSnapshotAt');
   });
@@ -51,7 +51,7 @@ describe('胜利曲接进战斗场景', () => {
   it('预览只算展示结算，不写 run/存档', () => {
     const settle = battleScene.slice(
       battleScene.indexOf('private settleBattleOnce'),
-      battleScene.indexOf('private victoryReport'),
+      battleScene.indexOf('private settlementReport'),
     );
     expect(settle).toContain('if (this.preview) {');
     const previewBranch = settle.slice(settle.indexOf('if (this.preview) {'));
@@ -109,6 +109,6 @@ describe('面板动效的 reduced-motion 契约', () => {
     expect(victoryModal).toContain('transition: reduced');
     expect(victoryModal).toContain('? false');
     // 所有 tween 都在 `if (!reduced)` / tween 分支里；reduced 直接写终态。
-    expect(victoryModal).toContain('if (reduced || !callbacks.report || view.expGained <= 0)');
+    expect(victoryModal).toContain('if (reduced || !report || view.expGained <= 0)');
   });
 });

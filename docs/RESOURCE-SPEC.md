@@ -39,8 +39,9 @@ interface AssetDef {
 | `cutscene.ch01palace.sfx` | 金殿音效 14 条（环境/脚步/跪地/裂皮/心跳…，mp3 24kHz 单声道，共约 300 KB） | 1 MB | `cutscene.ch01palace` | 过场音效；缺失时静默跳过，不阻断 |
 | `ch.01` | 33×54 寝室整图（重组窗光版）、郑卿睡床 4 帧、周全 Q 版八向/行走、小白/郑卿、沉睡症新闻 CG、呼噜/拳击/手机 SFX、寝室环境音与木地板脚步 A/B；`img.char.ch01.zhou_sit_right`（坐地朝右正式图 160×400）+ `img.char.ch01.zhou_stand_up`（起身 8 帧 × 160×400 横排）+ `img.char.ch01.zhou_idle_right`（正侧面站立 idle 160×400，t39 入库、暂未接场景）；依赖 `ch01.bgm`（寝室曲 + 回忆 cue） | 12 MB | — | 进入第一章 |
 | `ch01.bgm` | 第一章共享 BGM 五首：《午后小憩》`ch01_dorm`（寝室）、《危机来临》`ch01_crisis`（回忆/御膳房）、《清除协议》`ch01_dream`（裂皮之后/金殿过场）、《小皇帝的早朝》`ch01_palace`（金殿过场前半）、《刺王杀驾》`ch01_battle`（两场战斗，**完整 180s 版**），约 8.2 MB | 10 MB | — | `ch.01` / `battle.ch01` / `battle.kitchen` 依赖它；`ch01Kitchen` / `ch01Palace` 显式 requires |
-| `battle.common` | 战斗 v3.1 公共：周全起手式/格挡/解离突刺 12 帧横排（320×400）、行动表头像 `head_zhou`（128×128）、图鉴按钮 `head_xiaobai`（96×96，复用第一章小白图）、打击/背袭/格挡/闪现 SFX、**胜利曲《小赢一把》`audio.bgm.ch01_victory`（28.0s，439 KB）**；依赖 `ui` | 4 MB | — | 两场战斗共用（周全是两场都上场的角色，头像放公共包，避免同一 key 在两个包重复登记；小白图鉴按钮也两场共用；胜利曲两场 + 多怪沙盒都要放） |
+| `battle.common` | 战斗 v3.1 公共：周全起手式/格挡/解离突刺 12 帧横排（320×400）、行动表头像 `head_zhou`（128×128）、图鉴按钮 `head_xiaobai`（96×96，复用第一章小白图）、打击/背袭/格挡/闪现 SFX、**胜利曲《小赢一把》`audio.bgm.ch01_victory`（28.0s，439 KB）**、**失败曲《驱逐》`audio.bgm.ch01_defeat`（52.0s，833 KB）**；依赖 `ui` | 4 MB | — | 两场战斗共用（周全是两场都上场的角色，头像放公共包，避免同一 key 在两个包重复登记；小白图鉴按钮也两场共用；胜利曲/失败曲两场 + 多怪沙盒都要放） |
 | `battle.ch01` | 金殿战斗舞台 `miner_hall.webp`、矿工战斗八向（272×400 × 8）、矿工三技能左向 12 帧（272/336×400）、行动条头像 `head_miner`（128×128）、旧单面兜底、矿工技能/协议/胜利 SFX；依赖 `battle.common` + `ch01.bgm` | 6 MB | — | 金殿剧情战 |
+| `ch01.chase` | **只装御膳房追击曲《梁上君子 · 追击》`audio.bgm.ch01_kitchen_chase`（54.8s，857 KB）**：御膳房探索的 chase cue 与「被追击进入战斗」的战斗曲是同一首，`ch01Kitchen` / `battleKitchen` 的 `requires` 都依赖它（2026-12-12 邮件 uid=257 从 `ch01.stealth` 拆出：战斗模块不依赖 stealth，闭包里没有它就会静音） | 1 MB | — | 御膳房探索 + 御膳房战斗 |
 | `battle.kitchen` | 御膳房战斗舞台 `kitchen_hall.webp`（720×1280，本地从 `kitchen.webp` 合成）、御厨三技能左向 10 帧（400×400 → 4000×400）、行动表头像 `head_cook`（128×128）、**拿到「解」之后的匕首素材四张**（`zhou_dagger_idle_right.png` 160×400、`zhou_dagger_guard_right.png` 320×400、`zhou_attack_basic_right.webp` 8×320、`zhou_attack_jielitusi_right.webp` 12×320）、依赖 `battle.common` + `ch01.kitchen`（御厨八向）+ `ch01.bgm` | 3 MB | — | 御膳房双怪遭遇战；第二只帮厨复用同一套厨子八向/头像/技能帧，不新增 key；**匕首素材只进这个包**（金殿第一场必须一直是空手，不能多背这几兆） |
 
 后续：`ch.NN`（单章 ≤ 8 MB）、`battle.<id>`（≤ 5 MB）、`cutscene.<id>`（单段 ≤ 8 MB）。
@@ -62,6 +63,12 @@ interface AssetDef {
 - 2026-12-05：战斗胜利曲《小赢一把》`audio.bgm.ch01_victory` 入库 `battle.common`。规格 **28.0s / -16.3 LUFS /
   TP -5.0 dBFS / MP3 128 kbps 44.1 kHz 立体声 / 439 KB**，首尾 0.25s / 0.4s 淡化，可循环；它不是场景绑定，
   由战斗场景的胜利 cue 播放（见 `docs/AUDIO-BGM.md` §3.0.2）。
+- 2026-12-12（邮件 uid=257）：①失败曲《驱逐》`audio.bgm.ch01_defeat` 入库 `battle.common`
+  （**52.0s / −16.1 LUFS / TP −5.1 dBTP / 833,036 B**，战败 cue，见 `docs/AUDIO-BGM.md` §3.0.3、
+  出处 `docs/ASSET-CREDITS.md` §24）；②追击曲 `audio.bgm.ch01_kitchen_chase` 从 `ch01.stealth`
+  搬到新的 **`ch01.chase`**（`ch01.stealth` budget 6144→5376KB），`ch01Kitchen` / `battleKitchen` 两处
+  `requires` 与两个舞台条目都带上它——「被追击进入战斗」的战斗曲要用。
+  资源闭包护栏 `test/bgm.test.ts`、`test/battle-defeat-wiring.test.ts`。
 - 2026-11-21（黑场收尾趴姿）：`ch.01` 新增 `img.char.ch01.zhou_prone` → `assets/img/character/ch01/zhou_prone.png`
   （250×400 RGBA，人物横躺 225×100、底边 392、水平中心 125；人物长度≈站立高 228，所以画布比站立宽）。
   由游戏素材大师 `image` 模块生成（job `imwpx1zuvb80bfe`，带 `zhou_idle_right` / `zhou_sit_right` 参考图）后抠像 + 去绿边 + 等比缩放合成；见 `docs/ASSET-CREDITS.md` §14。
@@ -172,7 +179,7 @@ enterModule(from, module)
 
 ### 3.2 依赖闭包与常驻包
 
-- `requires: ['battle.ch01']` 自动包含 `battle.common`、`ch01.bgm`、`ui`、`core`；御膳房战斗走 `['battle.kitchen']`，闭包里带 `ch01.kitchen`。两个战斗模块共用场景 key `battle-ch01`，但资源闭包不同，别合并。
+- `requires: ['battle.ch01']` 自动包含 `battle.common`、`ch01.bgm`、`ui`、`core`；御膳房战斗走 `['battle.kitchen']`，闭包里带 `ch01.kitchen` 与 `ch01.chase`（追击曲）。两个战斗模块共用场景 key `battle-ch01`，但资源闭包不同，别合并。
 - `core` / `ui` 标 `persistent: true`：每个加载批次自动带上，切场景时永不释放。
 - 两个 bundle 共享同一个资源 key 时，只要还有一个 bundle 保留，该 key 就不删（`planRelease` 已处理）。
 - 运行时用 Canvas 生成的 UI 纹理（`__avm.scrim.*`、`__avm.cine.vignette` 等）是引擎级装饰，按设计常驻，不进入 bundle 账本；它们不含文件资源，体积极小。

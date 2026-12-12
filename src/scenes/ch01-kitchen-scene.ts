@@ -178,7 +178,6 @@ import { kitchenGuideTarget, type KitchenGuideTarget } from '../story/ch01-kitch
 import {
   NO_TRACKING,
   primaryQuestId,
-  questBearing,
   questView,
   reconcileTracking,
   trackedQuest,
@@ -188,7 +187,11 @@ import {
   type QuestView,
   type TrackingState,
 } from '../story/quests';
-import { GuideDisc } from '../ui/guide-disc';
+import {
+  QUEST_STAR_HEAD_PAD,
+  QUEST_STAR_POINT_LIFT,
+  QuestMarkers,
+} from '../ui/quest-marker';
 import { openQuestPanel, type QuestPanelHandle } from '../ui/quest-panel';
 import { TutorialPresenter } from '../ui/tutorial-tip';
 import type { TutorialId } from '../story/tutorials';
@@ -491,12 +494,10 @@ export class Ch01KitchenScene extends UIScene {
   private pairWaitText: Phaser.GameObjects.Text | null = null;
   private highlightRing: Phaser.GameObjects.Ellipse | null = null;
   /**
-   * 追踪任务脚下的指引盘（2026-12-09 邮件 254 第 4 条；2026-12-11 邮件 255 第 3 条并入任务系统）。
-   *
-   * 是**新建的专用元素**（`ui/guide-disc.ts`，寝室与御膳房共用），不是交互金圈：
-   * 金圈表示「这里能按 E」，指引盘表示「追踪的目标在这边」，语义不能混。
+   * 追踪标记（2026-12-12 邮件 256 第 2 条）：星标是世界层（`LAYERS.questMarker`），
+   * 出屏箭头是屏幕层（`SCREEN_LAYERS.questArrow`、`setScrollFactor(0)`）。
    */
-  private guideDisc: GuideDisc | null = null;
+  private questMarkers: QuestMarkers | null = null;
   /**
    * 任务追踪（2026-12-11 邮件 uid=255 第 3 条）。
    *
@@ -861,8 +862,8 @@ export class Ch01KitchenScene extends UIScene {
   override update(time: number, delta: number): void {
     // 每帧把「能不能动」收敛到当前状态：任何分支提前 return 也不会把摇杆留在禁用态。
     this.restoreControl();
-    // 脚下指引盘也在这里收敛：下面的暂停分支一律提前 return，盘跟着一起收掉。
-    this.syncGuideDisc();
+    // 追踪标记也在这里收敛：下面的暂停分支一律提前 return，标记跟着一起收掉。
+    this.syncQuestMarkers();
     // 新手指引卡是模态：世界整块冻住（对话逐字/巡逻/视锥/计时器都不走），关掉后从原状态继续。
     if (this.tutorial?.open === true) {
       this.player?.sync();
@@ -1149,7 +1150,7 @@ export class Ch01KitchenScene extends UIScene {
     this.screenVeil = null;
     this.pairWaitText = null;
     this.highlightRing = null;
-    this.guideDisc = null;
+    this.questMarkers = null;
     this.doorLight = null;
     this.joystick = null;
     this.keys = null;
@@ -1326,7 +1327,7 @@ export class Ch01KitchenScene extends UIScene {
       .setStrokeStyle(2, GOLD, 0.75)
       .setDepth(LAYERS.markers + 10)
       .setVisible(false);
-    this.guideDisc = new GuideDisc(this, this.reduced);
+    this.questMarkers = new QuestMarkers(this, this.reduced);
 
     this.enemies = this.room.patrols
       ? this.room.patrols
@@ -1608,15 +1609,12 @@ export class Ch01KitchenScene extends UIScene {
       questPanelView: this.questPanel?.view ?? null,
       questPanelSelected: this.questPanel?.selectedId ?? null,
       questsAvailable: this.questsAvailable.value,
-      /** 追踪段脚下指引盘（邮件 254 第 4 条）：visible + 箭尖朝向（弧度，隐藏时 null）。 */
-      guideDisc: this.guideDisc
-        ? {
-            visible: this.guideDisc.state.visible,
-            bearing: Number.isFinite(this.guideDisc.state.bearing)
-              ? Math.round(this.guideDisc.state.bearing * 1000) / 1000
-              : null,
-          }
-        : null,
+      /**
+       * 追踪标记（邮件 256 第 2 条）：`mode` = target（屏内星标）/ edge（屏外箭头）/ hidden；
+       * `star` 是世界坐标，`arrow` 是屏幕坐标 + 朝向，验收两态不靠截图猜。
+       */
+      questMarker: this.questMarkers?.state ?? null,
+      questMarkerHidden: this.questMarkers?.hiddenReason ?? null,
       /** 当前对话页原文（断言新台词真的上屏，不用 OCR）。 */
       dialogueText: this.dialogue?.pageText ?? '',
       dialogueLine: this.dialogue?.state.lineIndex ?? -1,
@@ -1934,6 +1932,14 @@ export class Ch01KitchenScene extends UIScene {
     readonly chasers: number;
     readonly kinds?: readonly KitchenEnemyKind[];
     readonly initiative?: 'party' | 'enemy' | null;
+    /**
+     * 这次战斗是不是「被追击进入」的（2026-12-12 邮件 uid=257）。
+     *
+     * 只有两条路是 `true`：被追到（`enemy.caught`）与主动打「!」的怪
+     * （`resolveEngagement().reason === 'chase'`）。「?」态与正面主动攻击是 `false`。
+     * 战斗场景据此选战斗曲，**不要在战斗场景里再猜一次**。
+     */
+    readonly chase?: boolean;
     /** 偷袭已经有了自己的演出，不要再叠一层红闪。 */
     readonly skipAlertFlash?: boolean;
   }): void {
@@ -1960,6 +1966,7 @@ export class Ch01KitchenScene extends UIScene {
     readonly chasers: number;
     readonly kinds?: readonly KitchenEnemyKind[];
     readonly initiative?: 'party' | 'enemy' | null;
+    readonly chase?: boolean;
   }): Record<string, unknown> {
     const point = this.player
       ? { x: this.player.position.x, y: this.player.position.y, heading: this.headingRad }
@@ -1970,6 +1977,7 @@ export class Ch01KitchenScene extends UIScene {
         chasers: Math.max(1, Math.floor(options.chasers)),
         ...(options.kinds && options.kinds.length > 0 ? { kinds: options.kinds } : {}),
         ...(options.initiative ? { initiative: options.initiative } : {}),
+        ...(options.chase ? { chase: true } : {}),
       },
       returnTo: 'kitchen',
       // 一律回「自由探索」：战斗回来必须落遇敌点。旧实现传 'gate' 会让打完一场
@@ -2903,6 +2911,8 @@ export class Ch01KitchenScene extends UIScene {
           chasers,
           kinds: chaserKinds,
           initiative: 'enemy',
+          // 被追上 = 追击态进战斗 → 战斗曲改用《梁上君子 · 追击》。
+          chase: true,
         });
         return;
       }
@@ -3182,25 +3192,29 @@ export class Ch01KitchenScene extends UIScene {
   }
 
   /**
-   * 任务追踪 + 脚下的指引盘（2026-12-11 邮件 255 第 3 条：旧「剧情自动指路」并入任务系统）。
+   * 任务追踪标记（2026-12-12 邮件 uid=256 第 2 条）。
    *
-   * 用户原话：「之前的蓝圈箭头逻辑并入此逻辑。」所以现在只有一条路径：
-   * 追踪中的任务 → 它的 `target` → 脚下的盘。`kitchenGuideTarget()` 不再是渲染入口，
-   * 只负责「这一幕该自动追踪哪一条」（见 `autoTrackQuestId()`）。
+   * 用户原话：「现在的蓝色圈加箭头在日常里出现画风太突兀，不要了。追踪改成以下形式：
+   * 如果追踪目标在屏幕显示范围，则追踪目标上黄色五角星闪烁。如果追踪目标不在屏幕显示范围内，
+   * 主角与追踪目标的连线和屏幕边界的交点上出现醒目的指向目标的蓝色三角荧光箭头并且闪烁。」
+   *
+   * 只有一条路径：追踪中的任务 → 它的 `target` → `QuestMarkers`（屏内星标 / 屏外边界箭头）。
+   * `kitchenGuideTarget()` 不再是渲染入口，只负责「这一幕该自动追踪哪一条」（见 `autoTrackQuestId()`）。
+   * 「屏幕内还是屏幕外」由 `quest-marker-geometry.ts` 按 `camera.worldView` 判定，场景不写这条 if。
    *
    * 每一帧在 `update()` 的最前面收敛一次（紧跟 `restoreControl()`）：
    * 那次之后有一串提前 return（菜单/卡面/对话/演出/转场/任务面板），
-   * 只有放在这里才能保证「任何一种暂停都一定收掉盘」，不用每处都补一行。
+   * 只有放在这里才能保证「任何一种暂停都一定收掉标记」，不用每处都补一行。
    */
-  private syncGuideDisc(): void {
+  private syncQuestMarkers(): void {
     // 教程卡开着时任务面板开不了，但左上角「任务 ›」标签留着（同寝室：正文就指着它）。
     this.questsAvailable.value = this.canOpenQuests() || this.tutorial?.open === true;
     // 任务表与追踪状态每帧收敛：换幕自动回主任务、目标点每帧重解析（老肯会走）。
     this.syncQuestTracking();
-    const disc = this.guideDisc;
+    const markers = this.questMarkers;
     const player = this.player;
-    if (!disc || !player) {
-      disc?.hide();
+    if (!markers || !player) {
+      markers?.hide();
       return;
     }
     const blocked =
@@ -3213,20 +3227,46 @@ export class Ch01KitchenScene extends UIScene {
       this.mapOpen ||
       this.answerModal?.open === true ||
       this.flightModal?.open === true ||
-      // 任务面板是模态：开着时盘必须收掉（面板里的「追踪中」就是盘的状态说明）。
+      // 任务面板是模态：开着时标记必须收掉（面板里的「追踪中」就是标记的状态说明）。
       this.questPanel?.open === true ||
-      // 教程卡同理：它盖住屏幕中段，盘留着只会从卡片下面探出来。
+      // 教程卡同理：它盖住屏幕中段，星标留着只会从卡片下面探出来。
       this.tutorial?.open === true ||
       this.phase === 'expelled' ||
       this.phase === 'failed' ||
       this.phase === 'done';
     const quest = blocked ? null : trackedQuest(this.questViews, this.tracking.trackedId);
     const point = quest?.target ?? null;
-    if (!point) {
-      disc.hide();
+    if (!quest || !point) {
+      markers.hide();
       return;
     }
-    disc.showAt(player.position, questBearing(player.position, point));
+    markers.sync({
+      player: player.position,
+      target: point,
+      anchor: this.questStarAnchor(quest, point),
+      camera: this.cameras.main,
+    });
+  }
+
+  /**
+   * 星标钉在哪：老麦/老肯这类会走的角色抬到**头顶上方**（名字牌之上），
+   * 静态点（传膳门/屏风/案台/草堆）浮在该点上方一点。
+   *
+   * 目标点本身是「脚底/物件中心」——直接画星会糊在脸上。屏幕内/外的判定看星标锚点
+   * （`quest-marker-geometry.ts`：星被上边缘切掉时改画边界箭头），箭头方向仍指向目标点。
+   */
+  private questStarAnchor(quest: QuestView, point: MapPoint): MapPoint {
+    const headTop = this.questTargetTop(quest);
+    if (headTop !== null) return { x: point.x, y: headTop - QUEST_STAR_HEAD_PAD };
+    return { x: point.x, y: point.y - QUEST_STAR_POINT_LIFT };
+  }
+
+  /** 动态目标的头顶高度；静态目标返回 null。 */
+  private questTargetTop(quest: QuestView): number | null {
+    if (quest.targetActor === 'ken') return this.pairKen?.topY ?? null;
+    if (quest.targetActor === 'mai') return this.pairMai?.topY ?? null;
+    if (quest.targetActor === 'xiaobai' && this.xiaobai) return this.xiaobai.getBounds().top;
+    return null;
   }
 
   /** 每帧收敛任务快照与追踪状态（纯规则在 `src/story/quests.ts`）。 */
@@ -3273,7 +3313,7 @@ export class Ch01KitchenScene extends UIScene {
    *
    * 三种写法：动态角色（老肯/老麦，每帧取）、地图物 id（屏风/草堆，坐标归房间数据）、
    * 格坐标（传膳门/案台/门前）。解析不到返回 null：面板显示「暂时不在场上」，
-   * 盘先收起来，但**追踪状态保留**——人走回来盘就重新出现（报告里的取舍）。
+   * 标记先收起来，但**追踪状态保留**——人走回来标记就重新出现（报告里的取舍）。
    */
   private resolveQuestTarget(def: QuestDef): MapPoint | null {
     if (def.targetActor === 'ken') return this.guideTargetPoint('ken');
@@ -4181,6 +4221,8 @@ export class Ch01KitchenScene extends UIScene {
         chasers: 1,
         kinds: [target.battleKind],
         initiative: engagement.initiative,
+        // 只有「!」追击中主动攻击才算追击态进战斗；「?」态/正面出手不是。
+        chase: engagement.reason === 'chase',
         skipAlertFlash: true,
       });
     };
@@ -5852,8 +5894,8 @@ export class Ch01KitchenScene extends UIScene {
     this.highlightRing = null;
     this.tutorial?.destroy();
     this.tutorial = null;
-    this.guideDisc?.destroy();
-    this.guideDisc = null;
+    this.questMarkers?.destroy();
+    this.questMarkers = null;
     this.doorLight?.destroy();
     this.doorLight = null;
     this.warp?.destroy();

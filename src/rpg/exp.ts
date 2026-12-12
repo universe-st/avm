@@ -48,6 +48,23 @@ export interface BattleExpResult {
   readonly breakdown: readonly EnemyExpBreakdown[];
 }
 
+/**
+ * 战败只能拿到「本场本该获得的经验」的 10%（2026-12-12 邮件 uid=257）。
+ *
+ * 用户原话：「战斗中被怪物击败，触发失败结算，弹出失败结算窗口，只有10%的经验。」
+ * 口径：**本场经验 × 10% 向下取整**（不是「按等级折算的另一种经验」），所以
+ * `defeatExperience(59) = 5`、`defeatExperience(9) = 0`；0 还是 0，不会因为战败白送 1 点。
+ *
+ * 用 `×10 /100` 而不是 `×0.1`：整数输入先放大成整数倍，避免二进制小数把
+ * 「刚好整成整十」的经验算成差一（例如 70 期望 7）。
+ */
+export const DEFEAT_EXP_PERCENT = 10;
+
+export function defeatExperience(baseExp: number): number {
+  const safe = Number.isFinite(baseExp) ? Math.max(0, baseExp) : 0;
+  return Math.floor((safe * DEFEAT_EXP_PERCENT) / 100);
+}
+
 /** 一场战斗的总经验；每个敌人分别 round 后相加，避免小数累积。 */
 export function battleExperience(
   enemies: readonly EnemyExpInput[],

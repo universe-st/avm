@@ -3,7 +3,7 @@ import {
   SCENE_KEYS,
   type ContentSceneKey,
 } from '../app/scene-keys';
-import { CH01_ASSET_KEYS } from '../assets/keys';
+import { BATTLE_ASSET_KEYS, CH01_ASSET_KEYS } from '../assets/keys';
 
 /**
  * BGM 曲目表与「场景 → 曲子」绑定（纯数据，不依赖 Phaser，便于单测）。
@@ -116,6 +116,22 @@ export const BGM_TRACKS = {
     label: '战斗胜利《小赢一把》',
     fadeInMs: 220,
     fadeOutMs: 420,
+  },
+  /**
+   * 战斗失败结算《驱逐》（2026-12-12 邮件 uid=257，用户点名）。
+   *
+   * 用户原话：「失败结算也生成一个失败音乐，名为《驱逐》，电子乐风格，绝境中带着希望。」
+   * **不是场景绑定，是场景内 cue**：战败判定那一刻 `bgmManager.play('ch01Defeat')`，
+   * 战斗曲淡出、失败曲进来，随后弹失败结算卡；回御膳房/重开/回标题时由下一个场景的
+   * `enterScene` 收掉（与胜利曲同一条路径，见 docs/AUDIO-BGM.md §3.0.3）。
+   * 资源在 `battle.common`（两场战斗 + 沙盒都加载），不让探索场景背这 0.83 MB。
+   * 不要写进 SCENE_BGM——否则读档/重进战斗也会从头放失败曲。
+   */
+  ch01Defeat: {
+    key: BATTLE_ASSET_KEYS.bgm.defeat,
+    label: '战斗失败《驱逐》',
+    fadeInMs: 320,
+    fadeOutMs: 500,
   },
 } as const satisfies Record<string, BgmTrack>;
 

@@ -412,3 +412,25 @@
 | 护栏 | `test/tutorials.test.ts`（文案宽度 / 与 §50 现行偷袭规则一致 / 队列语义 / 四场景源码接线）、`test/settings.test.ts`（已读表归一化 + 预览不写盘） |
 | 实机取证 | `.evidence/scripts/verify-mail-255d-tutorials-2026-12-11.mjs`：390×844 四张卡（`255d-01/03/04/07`）+ 关闭后能走/能打 + 同一次会话不重复弹 + 预览 localStorage 未被写，console 0 error，报告 `report-d.json` |
 | `pnpm check` | 通过（137 files / 1343 tests；`assets:check` 314 key；`assets:pass` 可走格 509/1782） |
+
+## 13. 任务追踪两态标记（2026-12-12 邮件 uid=256）
+
+用户原文：「1. 游戏开始时，追踪默认启动。2. 现在的蓝色圈加箭头在日常里出现画风太突兀，不要了。
+追踪改成以下形式：如果追踪目标在屏幕显示范围，则追踪目标上黄色五角星闪烁。如果追踪目标不在屏幕显示范围内，
+主角与追踪目标的连线和屏幕边界的交点上出现醒目的指向目标的蓝色三角荧光箭头并且闪烁。
+3. 一个任务完成后，如果追踪处于启用状态，自动追踪下一个任务。」
+
+| 项 | 结果 |
+| --- | --- |
+| 删掉的东西 | `src/ui/guide-disc.ts` 整文件、两个场景的 `guideDisc` 字段/创建/销毁/收敛分支、`LAYERS.guide`、`questBearing()` / `kitchenGuideBearing()`。用户原话「画风太突兀，不要了」→ **退场，不是隐藏** |
+| 屏内 | `src/ui/quest-marker.ts` 的 `QuestStar`：Graphics 画五角星（金色描边 + 亮金填充 + ADD 外发光 + 深色投影），钉在 `target` 上方（动态目标抬到头顶：`PairActor.topY` / `xiaobai.getBounds().top`；静态点 +42px）；两层 alpha 呼吸 960/1180ms，`prefers-reduced-motion` 静态 |
+| 屏外 | `QuestEdgeArrow`：屏幕层 `SCREEN_LAYERS.questArrow=6900`、`setScrollFactor(0)`；「主角屏幕坐标 → 目标屏幕坐标」与安全边界（内缩 28px）求交，ADD 三层荧光 + 亮边；900/1140ms 呼吸；主角↔目标 <72px 不出箭头（防方向抖） |
+| 判定 | `src/ui/quest-marker-geometry.ts`（纯函数）：只按 `camera.worldView`；星标锚点留 20px 余量（星被上边缘切半颗时改画箭头）；不读 `window.innerWidth` |
+| 深度 | 星标 `LAYERS.questMarker=2600`（压过 `fog=500`、高于角色动画带 1900、低于 `effects`）；箭头在屏幕层最低一档。Compose UI 仍在其上 |
+| 收起语义 | 对话/卡面/选项/菜单/任务面板/教程卡/演出/转场/`!isFreeRoam()`/`expelled|failed|done` —— 与旧盘完全一致，收敛点仍在 `update()` 最前面 |
+| 默认启动 | `NO_TRACKING.phaseKey=''` → 第一帧即 `trackedId=autoId`；三个入口实测：寝室预览 explore、标题「继续游戏」（`kitchen.explore`，`resume:'explore'`）、标题「开始游戏」（寝室 intro 首帧 `q.dorm.wake`） |
+| 完成续追 | `TrackingState.trackedActive` + `reconcileTracking()` + `nextTrackableQuest()`：追踪中的任务变 done 就改追它后面第一条 active 可追踪任务（手动追踪也算），没有就 null；点开已完成任务回看不会被顶走；手动停止后不自动点亮 |
+| 面板文案 | `src/ui/quest-panel.ts` 列表底部改成「追踪中的目标会闪黄色星标；目标在屏幕外时，屏幕边缘会出现指向它的蓝色箭头。同一时刻只能追踪一个。」 |
+| 护栏 | `test/quests.test.ts`（自动续追五条 + 源码接线 + 旧盘彻底删除）、`test/quest-marker.test.ts`（两态判定 / 内缩 / 抖动保护 / 层级 / reduced-motion / 无新增图片）、`test/ch01-kitchen-guide.test.ts`、`test/ch01-kitchen-pair-follow.test.ts` |
+| 实机取证 | `.evidence/scripts/verify-mail-256-quest-markers-2026-12-12.mjs`：390×844、真 Chromium、`hud=0`；15 条断言 0 失败、console 0 error；产物 `.evidence/email/256/`（9 张截图 + 两段 240 宽闪烁 GIF + `report.json` + `auto-advance.json`） |
+| `pnpm check` | 通过（见本轮报告：typecheck + vitest + assets:check + assets:pass） |

@@ -309,17 +309,21 @@ hitPointsFor(origin, aim, hit): SlotId[]
 2026-12-11 邮件 255 第 5 条起，探索侧的攻击结算只有一份真值
 `resolveEngagement()`（`src/map/core/stealth.ts`），战斗场景只消费 `initiative`：
 
-| 入口 | 判定（`resolveEngagement`） | 结果 |
-| --- | --- | --- |
-| 背后背刺（`canBackstab`：1.2 格内、背后 120°、警觉 < 0.6） | `mode:'stealth'` | **不进战斗**：敌人消失、玩家变成他的样子 10 秒（无经验） |
-| 「?」时攻击（`phase === 'suspicious'`） | `initiative:'party'` | 正常遭遇战，我方每个单位先行动一次 |
-| 「!」追击中主动攻击（`phase === 'chase'`） | `initiative:null` | 正常跑条，按 SPD 决定先手 |
-| 其余主动攻击（正面/侧面、目标还没发现你） | `initiative:'party'` | 我方先手 |
-| 被怪贴上（`enemy.caught`） | 场景固定 | `initiative:'enemy'`：敌方每个单位各行动一次 |
+| 入口 | 判定（`resolveEngagement`） | 结果 | 战斗曲（2026-12-12 邮件 uid=257） |
+| --- | --- | --- | --- |
+| 背后背刺（`canBackstab`：1.2 格内、背后 120°、警觉 < 0.6） | `mode:'stealth'` | **不进战斗**：敌人消失、玩家变成他的样子 10 秒（无经验） | — |
+| 「?」时攻击（`phase === 'suspicious'`） | `initiative:'party'` | 正常遭遇战，我方每个单位先行动一次 | 《刺王杀驾》 |
+| 「!」追击中主动攻击（`phase === 'chase'`） | `initiative:null` | 正常跑条，按 SPD 决定先手 | **《梁上君子 · 追击》** |
+| 其余主动攻击（正面/侧面、目标还没发现你） | `initiative:'party'` | 我方先手 | 《刺王杀驾》 |
+| 被怪贴上（`enemy.caught`） | 场景固定 | `initiative:'enemy'`：敌方每个单位各行动一次 | **《梁上君子 · 追击》** |
 
 - 主动攻击的搜索半径是 **2.2 格**（`ATTACK_RANGE_TILES`），比背刺的 1.2 格宽：被发现之后不需要先贴脸才能出手。
   键位仍是 K，按钮/头顶提示在可背刺时写「偷袭」、其余写「攻击」。
 - 被追到**不再按「贴你的那只在不在玩家视野里」分支**：被追上就是被追上，敌方先手。
+- **「被追击进入战斗」= 发起时 `phase === 'chase'`**：被追上、或主动打「!」的怪。场景把它写进
+  `encounter.chase` → `BattleSetup.chase`，战斗场景只读这个布尔选入口 cue：
+  `chase` → 《梁上君子 · 追击》，否则《刺王杀驾》。「?」态（我方先手）**不算**追击进战斗。
+  判定仍只在 `resolveEngagement()` / `enemy.caught` 一处，**战斗场景不许再猜**。
 - 纯逻辑：`nextSurpriseActor()`（按 SPD 降序、同速按 id）→ `beginTurn()`；`BattleState.surprise` / `surpriseActed`。
 - 先手回合**不动跑条**（gauge 保持 0）：先手用完后从同一基准开始，不会出现「先手方白赚一截量条」。
 - 场景侧只负责开场时给一句日志（「还没反应过来——你先出手。」/「抢在了你前面。」），不另算顺序。
@@ -351,7 +355,7 @@ hitPointsFor(origin, aim, hit): SlotId[]
 | 周全 | HP 90 / ATK 16 / SPD 14；**解离突刺**已解锁 |
 | 御厨·幻影 | HP 40 / ATK 10 / DEF 3 / SPD 12 / center / stationary |
 | 帮厨·幻影 | HP 24 / ATK 7 / DEF 2 / SPD 10 / upperRight / chaser |
-| 结束 | 两只都 HP 0 → 胜利，回御膳房并标记巡逻清除；玩家 HP 0 → 战败回检查点 |
+| 结束 | 两只都 HP 0 → 胜利，回御膳房并标记巡逻清除；玩家 HP 0 → 战败回检查点（**结算：本场经验 10% 向下取整 + 回满血**） |
 | 存档 | **不写** `dorm.after` |
 | 目标 | 4–6 次玩家行动，胜利 HP ≥20（`test/battle-balance.test.ts`） |
 
@@ -378,7 +382,8 @@ hitPointsFor(origin, aim, hit): SlotId[]
 
 1. **正式流程**：御膳房场景判定「被贴上 / 偷袭」→ 传 `encounter:{chasers, initiative, point}`，
    战斗场景调 `buildKitchenEncounter()`；胜利回御膳房的**遇敌点**（不是出生点）。
-2. **舞台预览**：`?stage=battle.ch01.kitchen&enemies=4|8&initiative=party|enemy` 直接造一场。
+2. **舞台预览**：`?stage=battle.ch01.kitchen&enemies=4|8&initiative=party|enemy&chase=1` 直接造一场
+   （`chase=1` = 按「被追击进入」演：战斗曲用《梁上君子 · 追击》）。
    不传 `enemies` 时仍是 `CH01_KITCHEN_BATTLE`（双怪静态配置，留给预览兜底/旧验收）。
 
 ## 8. 表现与音效
@@ -398,7 +403,7 @@ hitPointsFor(origin, aim, hit): SlotId[]
 | 怪物移动 | 260ms 弧线/踏步 + 落地尘 + 朝向切到移动方向；被堵则原地撞一下 + 「被挡住」 | `battle_blink`（低音量） |
 | 横扫/突进/震地 | 前冲/挥击/震地环 + 受击点火花 | `battle_sweep` / `battle_quake` |
 | 清除协议 | 压暗 + 红协议环 + 大字 + 震屏 | `battle_protocol` |
-| 胜利/战败 | 怪物碎裂 / 玩家倒地 → 结算面板（卡片上浮淡入、内容分块错峰、经验数字/进度条滚动、升级金色高光） | 胜利曲《小赢一把》（**不再叠 `battle_victory` SFX**）/ 命中音 |
+| 胜利/战败 | 怪物碎裂 / 玩家倒地 → **结算面板**（卡片上浮淡入、内容分块错峰、经验数字/进度条滚动、升级金色高光）；失败卡同样带经验（10%）、经验条、升级块与「生命 已恢复至 X/X」 | 胜利曲《小赢一把》（**不再叠 `battle_victory` SFX**）/ 失败曲《驱逐》（战败判定那一刻起播，场景内 cue，见 `docs/AUDIO-BGM.md` §3.0.3）/ 命中音 |
 
 - **战斗形态（2026-12-07 邮件 247）**：周全的待机/格挡/出招按**有没有「解」**换素材，判定在 `src/battle/core/player-form.ts`（纯逻辑 + 单测），
   场景只消费——**不许在场景里查场景名/关卡 id**。金殿第一场（`battle.ch01.first`）玩家技能表为空 → `bare`（空手那三张，`battle.common`）；
@@ -410,10 +415,14 @@ hitPointsFor(origin, aim, hit): SlotId[]
   - **周全的解离突刺是例外**：非背袭命中触发落点选择时，攻击后**停在目标身旁不回位**（`playerStrikeHold`），等玩家选点后从冲刺位借势落地；选「留在原地」才退回原点位。期间 `syncActorPositions()` 必须跳过玩家，否则会被拉回原点（2026-11-25 实测过一次）。
   - 背袭 / 闪避 / 没有可选落点：照常攻击完回位；全站位（核心脉冲/灶台震地）原地砸地不冲。
 - `prefers-reduced-motion`：去掉位移/震屏/白闪/残影，动画缩短；伤害数字/结果完整保留。**近身冲刺整段取消（原地出招），落点选择仍然成立、直接落位。**
-- BGM：战斗中共用《刺王杀驾》（`audio.bgm.ch01_battle`）；**判定胜利那一刻**切《小赢一把》
-  （`audio.bgm.ch01_victory`，场景内 cue，不是绑定），回御膳房后由场景绑定换回《梁上君子》。
-- 胜利结算面板：`src/ui/battle-ch01-modals.ts` 的 `openBattleVictory`；纯展示逻辑（经验条比例 / 升级判定 /
-  错峰节拍）在 `src/ui/battle-victory-view.ts`，`prefers-reduced-motion` 下所有时长归 0、直接落终态。
+- BGM：战斗中共用《刺王杀驾》（`audio.bgm.ch01_battle`）；**从御膳房被追击进入的那场**改放
+  《梁上君子 · 追击》（`audio.bgm.ch01_kitchen_chase`，入口 cue，见上表）；
+  **判定胜利那一刻**切《小赢一把》（`audio.bgm.ch01_victory`）、**判定战败那一刻**切《驱逐》
+  （`audio.bgm.ch01_defeat`）——两首都是场景内 cue，不是绑定；回御膳房后由场景绑定换回《梁上君子》。
+- 结算面板：`src/ui/battle-ch01-modals.ts` 的 `openBattleVictory`（胜）与 `openBattleDefeat`（败，
+  2026-12-12 起也是结算卡）；纯展示逻辑（经验条比例 / 升级判定 / 错峰节拍）只有一份
+  `src/ui/battle-victory-view.ts`（`buildSettlementView(report, kind)`），
+  `prefers-reduced-motion` 下所有时长归 0、直接落终态。
 - 音效在 `battle.common`（打击/闪现）与 `battle.ch01`（矿工技能/协议/胜利）分组；御膳房复用共享打击音 + 厨子八向。
 - **常驻无名牌/HP/方位文字/背袭楔形/朝向三角/目标白圈/静态点位环**；地面圈只在普通移动/落点选择时出现，选目标阶段另有可选黄圈/选中绿圈/非法红圈；**选中目标头顶名字/血条是唯一例外**。属性只在「小白」图鉴。
 - 双御厨同头像：只有行动表 chip 加 1/2 徽标。

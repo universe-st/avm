@@ -1,10 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import {
+  DEFEAT_EXP_BADGE,
+  buildSettlementRows,
+  buildSettlementView,
   buildVictoryRows,
   buildVictoryView,
   expSnapshotAt,
   gainChips,
   levelUpFraction,
+  settlementExpBadge,
+  settlementExpLabel,
+  settlementHpText,
   victoryTimeline,
   type BattleVictoryReport,
 } from '../src/ui/battle-victory-view';
@@ -172,5 +178,93 @@ describe('动画节拍（victoryTimeline）', () => {
     expect(t.fadeMs).toBeGreaterThan(0);
     expect(t.counterMs).toBeGreaterThan(0);
     expect(t.baseDelayMs + t.counterDelayMs + t.counterMs).toBeLessThan(1500);
+  });
+});
+
+/**
+ * 失败结算（2026-12-12 邮件 uid=257）。
+ *
+ * 失败卡与胜利卡共用同一份数值逻辑：`buildSettlementView(report, 'defeat')` 只换文案标签
+ * （「经验 +N（战败 · 仅 10%）」「生命 已恢复至 X/X」），经验条/升级块的算法完全一致。
+ */
+describe('失败结算视图（buildSettlementView · defeat）', () => {
+  /** Lv.1 打双怪 59 经验 → 战败只拿 5（5.9 向下取整），回满血 100/100。 */
+  const DEFEAT_SAMPLE: BattleVictoryReport = {
+    expGained: 5,
+    levelBefore: 1,
+    expBefore: 0,
+    levelAfter: 1,
+    expAfter: 5,
+    hp: 100,
+    hpMax: 100,
+    levelUps: [],
+  };
+
+  it('文案带「战败 · 仅 10%」与「生命 已恢复至」', () => {
+    expect(buildSettlementRows(DEFEAT_SAMPLE, 'defeat')).toEqual([
+      '经验 +5（战败 · 仅 10%）',
+      'Lv.1',
+      '生命 已恢复至 100/100',
+    ]);
+    expect(settlementExpLabel('defeat')).toBe('经验');
+    expect(settlementExpBadge('defeat')).toBe(DEFEAT_EXP_BADGE);
+    expect(settlementHpText(100, 100, 'defeat')).toBe('生命 已恢复至 100/100');
+  });
+
+  it('经验条仍然从战前滚到战后（与胜利同一套 expSnapshotAt）', () => {
+    const view = buildSettlementView(DEFEAT_SAMPLE, 'defeat');
+    expect(view.kind).toBe('defeat');
+    expect(view.start).toMatchObject({ level: 1, exp: 0, need: 40, ratio: 0 });
+    expect(view.end).toMatchObject({ level: 1, exp: 5, need: 40, ratio: 5 / 40 });
+    expect(view.expGained).toBe(5);
+    expect(view.hp).toEqual({ text: '生命 已恢复至 100/100', ratio: 1 });
+    expect(view.hpValueText).toBe('已恢复至 100/100');
+  });
+
+  it('10% 经验升级时照样出升级块，生命按新上限回满', () => {
+    const view = buildSettlementView(
+      {
+        expGained: 2,
+        levelBefore: 1,
+        expBefore: 39,
+        levelAfter: 2,
+        expAfter: 1,
+        hp: 112,
+        hpMax: 112,
+        levelUps: [{ from: 1, to: 2, gains: { hp: 12, atk: 2 } }],
+      },
+      'defeat',
+    );
+    expect(view.rows).toEqual([
+      '经验 +2（战败 · 仅 10%）',
+      'Lv.1 → Lv.2',
+      '生命 +12 · 攻击 +2',
+      '生命 已恢复至 112/112',
+    ]);
+    expect(view.levelUps).toEqual([
+      { text: 'Lv.1 → Lv.2', chips: [{ label: '生命', text: '生命 +12' }, { label: '攻击', text: '攻击 +2' }] },
+    ]);
+    expect(view.hpValueText).toBe('已恢复至 112/112');
+    expect(view.hp.ratio).toBe(1);
+  });
+
+  it('0 经验（本场 <10）不崩：经验条停在战前', () => {
+    const view = buildSettlementView(
+      { ...DEFEAT_SAMPLE, expGained: 0, expBefore: 7, expAfter: 7, hp: 100, hpMax: 100 },
+      'defeat',
+    );
+    expect(view.rows[0]).toBe('经验 +0（战败 · 仅 10%）');
+    expect(view.start).toEqual(view.end);
+    expect(view.levelUps).toEqual([]);
+  });
+
+  it('胜利视图与 settlement(victory) 完全一致（不复制第二套公式）', () => {
+    const victory = buildVictoryView(EMAIL_SAMPLE);
+    const settlement = buildSettlementView(EMAIL_SAMPLE, 'victory');
+    expect(settlement).toEqual(victory);
+    expect(settlement.kind).toBe('victory');
+    expect(settlement.expLabel).toBe('获得经验');
+    expect(settlement.expBadge).toBeNull();
+    expect(settlement.hpValueText).toBe('80/112');
   });
 });

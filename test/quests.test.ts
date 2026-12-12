@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { CH01_DORM_ROOM } from '../src/map/rooms/ch01-dorm';
 import { CH01_KITCHEN_ROOM } from '../src/map/rooms/ch01-kitchen';
@@ -22,8 +22,8 @@ import { kitchenGuideTarget } from '../src/story/ch01-kitchen-guide';
 import {
   NO_TRACKING,
   canTrackQuest,
+  nextTrackableQuest,
   primaryQuestId,
-  questBearing,
   questView,
   reconcileTracking,
   toggleTracked,
@@ -41,7 +41,7 @@ import {
  * 或者任务没有明确的目标点（如寻找出口、收集物资等），则无法进入追踪。之前的蓝圈箭头逻辑并入此逻辑。
  * 之前宿舍地图的剧情也如此处理。」
  *
- * 场景里那圈盘靠截图验收，但「哪条能追、追谁、换幕之后追哪条、手动停止算不算数」是规则，
+ * 标记画面靠截图验收，但「哪条能追、追谁、换幕之后追哪条、完成之后续追哪条、手动停止算不算数」是规则，
  * 必须在这里守住。
  */
 
@@ -91,12 +91,6 @@ describe('任务追踪 · 纯规则', () => {
     expect(toggleTracked('q.a', blocked)).toBe('q.a');
   });
 
-  it('朝向是真的 atan2（正东 0 / 正南 π/2）', () => {
-    expect(questBearing({ x: 0, y: 0 }, { x: 10, y: 0 })).toBeCloseTo(0, 6);
-    expect(questBearing({ x: 0, y: 0 }, { x: 0, y: 10 })).toBeCloseTo(Math.PI / 2, 6);
-    expect(questBearing({ x: 0, y: 0 }, { x: -10, y: 0 })).toBeCloseTo(Math.PI, 6);
-  });
-
   it('自动追随第一条「进行中且可追踪」的任务', () => {
     expect(primaryQuestId([quest('q.done', 'done'), quest('q.no', 'active', null), quest('q.x')]))
       .toBe('q.x');
@@ -105,11 +99,17 @@ describe('任务追踪 · 纯规则', () => {
 
   it('换幕 → 回到自动追踪（哪怕上一幕是手动选的）', () => {
     const quests = [quest('q.a'), quest('q.b')];
-    const manual: TrackingState = { phaseKey: 'explore', trackedId: 'q.b', manual: true };
+    const manual: TrackingState = {
+      phaseKey: 'explore',
+      trackedId: 'q.b',
+      manual: true,
+      trackedActive: true,
+    };
     expect(reconcileTracking(manual, 'gate', quests, 'q.a')).toEqual({
       phaseKey: 'gate',
       trackedId: 'q.a',
       manual: false,
+      trackedActive: true,
     });
   });
 
@@ -118,28 +118,46 @@ describe('任务追踪 · 纯规则', () => {
     let state = reconcileTracking(NO_TRACKING, 'explore', quests, 'q.a');
     expect(state.trackedId).toBe('q.a');
     state = withManualToggle(state, quests[0]!);
-    expect(state).toEqual({ phaseKey: 'explore', trackedId: null, manual: true });
+    expect(state).toEqual({
+      phaseKey: 'explore',
+      trackedId: null,
+      manual: true,
+      trackedActive: false,
+    });
     expect(reconcileTracking(state, 'explore', quests, 'q.a').trackedId).toBeNull();
   });
 
   it('已完成后手动选的任务保持追踪；手动追的那条从列表消失则回自动', () => {
     const done = quest('q.done', 'done');
-    const manual: TrackingState = { phaseKey: 'prep', trackedId: 'q.done', manual: true };
+    // 手动点开一条**已完成**的任务 = 回看：trackedActive 为 false，不会被「自动续追」顶走。
+    const manual: TrackingState = {
+      phaseKey: 'prep',
+      trackedId: 'q.done',
+      manual: true,
+      trackedActive: false,
+    };
     expect(reconcileTracking(manual, 'prep', [done, quest('q.next')], 'q.next').trackedId)
       .toBe('q.done');
     expect(reconcileTracking(manual, 'prep', [quest('q.next')], 'q.next')).toEqual({
       phaseKey: 'prep',
       trackedId: 'q.next',
       manual: false,
+      trackedActive: true,
     });
   });
 
   it('自动模式下跟着 autoId 走：目标变化就自动收回', () => {
-    const state: TrackingState = { phaseKey: 'haystack', trackedId: 'q.hay', manual: false };
+    const state: TrackingState = {
+      phaseKey: 'haystack',
+      trackedId: 'q.hay',
+      manual: false,
+      trackedActive: true,
+    };
     expect(reconcileTracking(state, 'haystack', [], null)).toEqual({
       phaseKey: 'haystack',
       trackedId: null,
       manual: false,
+      trackedActive: false,
     });
   });
 
@@ -148,6 +166,104 @@ describe('任务追踪 · 纯规则', () => {
     expect(trackedQuest(quests, 'q.a')?.id).toBe('q.a');
     expect(trackedQuest(quests, null)).toBeNull();
     expect(trackedQuest(quests, 'q.none' as QuestId)).toBeNull();
+  });
+});
+
+/**
+ * 2026-12-12 邮件 uid=256 第 3 条：「一个任务完成后，如果追踪处于启用状态，自动追踪下一个任务。」
+ *
+ * 三种必须分清的语义：
+ * - 追踪中的任务**刚刚完成**（`trackedActive`）→ 续追下一条，手动追踪也算；
+ * - 没有下一条 → 收起来（`null`），不再点亮；
+ * - 玩家**手动停止追踪**（`trackedId === null`）→ 不会被自动追踪悄悄点回来。
+ */
+describe('任务完成后自动续追（邮件 256 第 3 条）', () => {
+  const ladder = (statuses: ('active' | 'done')[]): QuestView[] =>
+    statuses.map((status, index) => quest(`q.${index + 1}`, status));
+
+  it('同一幕里当前任务完成 → 自动追下一条（自动模式）', () => {
+    const before = ladder(['active', 'active', 'active']);
+    const state = reconcileTracking(NO_TRACKING, 'explore', before, 'q.1');
+    expect(state.trackedId).toBe('q.1');
+    const after = ladder(['done', 'active', 'active']);
+    expect(reconcileTracking(state, 'explore', after, 'q.2')).toEqual({
+      phaseKey: 'explore',
+      trackedId: 'q.2',
+      manual: false,
+      trackedActive: true,
+    });
+  });
+
+  it('手动追踪的那条完成 → 也续追下一条（「含手动追踪」）', () => {
+    const before = ladder(['active', 'active', 'active']);
+    let state = reconcileTracking(NO_TRACKING, 'explore', before, 'q.1');
+    // 玩家手动换追第二条，然后它完成。
+    state = withManualToggle(state, before[1]!);
+    expect(state.trackedId).toBe('q.2');
+    const after = ladder(['active', 'done', 'active']);
+    const next = reconcileTracking(state, 'explore', after, 'q.1');
+    expect(next.trackedId).toBe('q.3');
+    expect(next.manual).toBe(true);
+    expect(next.trackedActive).toBe(true);
+  });
+
+  it('完成后没有下一条 → trackedId 变 null（不会回头点亮前面的）', () => {
+    const before = ladder(['done', 'active']);
+    const state = reconcileTracking(NO_TRACKING, 'haystack', before, 'q.2');
+    expect(state.trackedId).toBe('q.2');
+    const after = ladder(['done', 'done']);
+    expect(reconcileTracking(state, 'haystack', after, null)).toEqual({
+      phaseKey: 'haystack',
+      trackedId: null,
+      manual: false,
+      trackedActive: false,
+    });
+  });
+
+  it('玩家手动停止追踪之后，任务表再出现 active 也不会自动点亮', () => {
+    const before = ladder(['active', 'active']);
+    let state = reconcileTracking(NO_TRACKING, 'explore', before, 'q.1');
+    state = withManualToggle(state, before[0]!); // 点一下 → 停止追踪
+    expect(state.trackedId).toBeNull();
+    const after = ladder(['done', 'active']);
+    expect(reconcileTracking(state, 'explore', after, 'q.2').trackedId).toBeNull();
+  });
+
+  it('手动点开一条已完成的任务回看 → 不会被自动续追顶走', () => {
+    const done = quest('q.done', 'done');
+    const manual: TrackingState = {
+      phaseKey: 'prep',
+      trackedId: 'q.done',
+      manual: true,
+      trackedActive: false,
+    };
+    const quests = [done, quest('q.next')];
+    expect(reconcileTracking(manual, 'prep', quests, 'q.next').trackedId).toBe('q.done');
+  });
+
+  it('换幕那一帧同时完成 → 换幕优先，追新幕的自动目标（不把旧幕的下一条带过去）', () => {
+    const before = ladder(['active', 'active']);
+    const state = reconcileTracking(NO_TRACKING, 'explore', before, 'q.1');
+    const after = ladder(['done', 'active']);
+    expect(reconcileTracking(state, 'prep', after, 'q.2')).toEqual({
+      phaseKey: 'prep',
+      trackedId: 'q.2',
+      manual: false,
+      trackedActive: true,
+    });
+  });
+
+  it('nextTrackableQuest 跳过已完成 / 不可追踪的，且只看后面', () => {
+    const quests = [
+      quest('q.1', 'done'),
+      quest('q.2', 'active', null), // 不可追踪
+      quest('q.3', 'active'),
+      quest('q.4', 'active'),
+    ];
+    expect(nextTrackableQuest(quests, 'q.1')).toBe('q.3');
+    expect(nextTrackableQuest(quests, 'q.3')).toBe('q.4');
+    expect(nextTrackableQuest(quests, 'q.4')).toBeNull();
+    expect(nextTrackableQuest(quests, 'q.none' as QuestId)).toBeNull();
   });
 });
 
@@ -252,7 +368,7 @@ describe('御膳房任务表', () => {
     expect(KITCHEN_QUESTS[KITCHEN_QUEST_IDS.hide].targetRef).toBe('hide.screen');
     expect(KITCHEN_QUESTS[KITCHEN_QUEST_IDS.gate].targetRef).toBe('hide.screen');
     expect(KITCHEN_QUESTS[KITCHEN_QUEST_IDS.hay].targetRef).toBe('hide.hay');
-    // 与房间数据对拍：地图挪了位置，指引盘要自己跟上。
+    // 与房间数据对拍：地图挪了位置，星标要自己跟上。
     const gate = CH01_KITCHEN_ROOM.interactables.find((item) => item.id === 'gate');
     const tray = CH01_KITCHEN_ROOM.interactables.find((item) => item.id === 'stove.tray');
     expect(KITCHEN_QUESTS[KITCHEN_QUEST_IDS.explore].targetTile).toEqual(gate?.at);
@@ -299,12 +415,14 @@ describe('任务系统 · 场景接线（源码级）', () => {
   const hudKit = readFileSync('src/ui/hud-kit.ts', 'utf8');
   const panel = readFileSync('src/ui/quest-panel.ts', 'utf8');
 
-  it('指引盘只认「追踪中的任务」的 target（不再有第二条剧情指路）', () => {
-    const from = kitchen.indexOf('private syncGuideDisc()');
+  it('追踪标记只认「追踪中的任务」的 target（不再有第二条剧情指路）', () => {
+    const from = kitchen.indexOf('private syncQuestMarkers()');
     const to = kitchen.indexOf('private syncQuestTracking(', from);
     const body = kitchen.slice(from, to);
     expect(body).toContain('trackedQuest(this.questViews, this.tracking.trackedId)');
-    expect(body).toContain('questBearing(player.position, point)');
+    // 星标锚点由场景按「动态角色头顶 / 静态点上方」抬高，两态判定在纯函数里。
+    expect(body).toContain('anchor: this.questStarAnchor(quest, point)');
+    expect(body).toContain('markers.sync({');
     expect(body).toContain('this.questPanel?.open === true');
   });
 
@@ -315,22 +433,47 @@ describe('任务系统 · 场景接线（源码级）', () => {
     expect(body.indexOf('this.questPanel?.open === true')).toBeLessThan(
       body.indexOf('this.updateMovement(dt)'),
     );
-    // 寝室同样：syncQuestGuide 在 update 最前面。
+    // 寝室同样：syncQuestMarkers 在 update 最前面。
     const dormUpdate = dorm.indexOf('override update(_time: number, delta: number): void {');
     const dormBody = dorm.slice(dormUpdate, dormUpdate + 900);
-    expect(dormBody).toContain('this.syncQuestGuide();');
+    expect(dormBody).toContain('this.syncQuestMarkers();');
     expect(dormBody).toContain('if (this.questPanel?.open === true)');
   });
 
-  it('寝室与御膳房共用同一个指引盘组件', () => {
+  it('寝室与御膳房共用同一个追踪标记组件（屏内星标 + 屏外箭头）', () => {
     for (const source of [kitchen, dorm]) {
-      expect(source).toContain("import { GuideDisc } from '../ui/guide-disc';");
-      expect(source).toContain('new GuideDisc(this, this.reduced)');
+      expect(source).toContain('QuestMarkers');
+      expect(source).toContain('new QuestMarkers(this, this.reduced)');
+      // 两态标记由同一个组件画：星标世界层、箭头屏幕层。
+      expect(source).not.toContain('GuideDisc');
+      expect(source).not.toContain('guideDisc');
     }
-    expect(kitchen).not.toContain('KitchenGuideDisc');
   });
 
-  it('没有明确目标点的任务不会把盘点亮（面板按钮置灰）', () => {
+  it('脚下圆盘已整个退场：文件、字段、深度常量都不在了', () => {
+    expect(existsSync('src/ui/guide-disc.ts')).toBe(false);
+    for (const source of [kitchen, dorm]) {
+      expect(source).not.toContain('LAYERS.guide');
+    }
+    const layers = readFileSync('src/render/layers.ts', 'utf8');
+    expect(layers).not.toMatch(/^\s*guide:/m);
+    // 新语义的两档：星标盖过迷雾、箭头是屏幕层。
+    const marker = readFileSync('src/ui/quest-marker.ts', 'utf8');
+    expect(marker).toContain('LAYERS.questMarker');
+    expect(marker).toContain('SCREEN_LAYERS.questArrow');
+    expect(marker).toContain('.setScrollFactor(0)');
+  });
+
+  it('星标是 Graphics 画的五角星，不新增图片素材', () => {
+    const marker = readFileSync('src/ui/quest-marker.ts', 'utf8');
+    expect(marker).toContain('function starPath(');
+    expect(marker).toContain('AVM_THEME.colors.focusRing');
+    expect(marker).toContain('AVM_THEME.colors.primary');
+    expect(marker).not.toContain('add.image(');
+    expect(marker).not.toContain('this.load.');
+  });
+
+  it('没有明确目标点的任务不会把标记点亮（面板按钮置灰）', () => {
     expect(panel).toContain('canTrackQuest(quest)');
     expect(panel).toContain('disabled: !canTrack');
     expect(panel).toContain('这条任务没有明确的目标点，不能追踪。');
@@ -344,7 +487,7 @@ describe('任务系统 · 场景接线（源码级）', () => {
     expect(panel).toContain('modal.widget.setScrollFactor(0)');
   });
 
-  it('追踪中是天蓝发光，颜色取共享令牌（与脚下盘同一份）', () => {
+  it('追踪中是天蓝发光，颜色取共享令牌（与出屏箭头同一份）', () => {
     expect(panel).toContain("from '../theme/track-colors'");
     expect(panel).toContain('glowColor: TRACK_SKY');
     expect(panel).toContain('Divider({ color: GOLD_LINE');

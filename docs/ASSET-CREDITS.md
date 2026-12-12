@@ -1358,3 +1358,32 @@ v2 起改成每人一张、纯绿幕底（方便抠像），替换原来的 2×2
 - **取证**：`.evidence/scripts/verify-mail-255-turn-recut.mjs`（`TAG=before|after`，真 Chromium 390×844，
   8 方向 × 站 1 + 走 10 帧 + 前斜向特写），拼图 `.evidence/scripts/compose-mail-255.py`，
   产物 `.evidence/email/255/`。
+
+## 24. 战斗失败 BGM《驱逐》（2026-12-12，邮件 uid=257）
+
+- 用户原话：「战斗中被怪物击败，触发失败结算，弹出失败结算窗口，只有10%的经验。失败结算也生成一个失败音乐，
+  名为《驱逐》，电子乐风格，绝境中带着希望。」
+- 文件：`public/assets/audio/bgm/ch01_defeat.mp3`（**52.0s / 833,036 B**，MP3 128 kbps / 44.1 kHz 立体声；
+  实测 **−16.1 LUFS / TP −5.1 dBTP**）。可循环，不写场景绑定（见 `docs/AUDIO-BGM.md` §3.0.3）。
+- 出处：**游戏素材大师 · 音乐生成（Suno `chirp-v6`，纯音乐 `mode: prompt`）**
+  - 任务 `amxjqivsi660151`；采用歌曲 `06a54100-3c45-44d7-aa0d-ca3ca53ba703`
+    （Suno 标题《Rising Through Ash》，原始 **163.2s**）；
+  - 编辑版本 `vmxjqkadjbd897`：**截取 44–96s（52.0s）→ 淡入 0.4s / 淡出 0.6s → `loudnorm I=-16`** → MP3 128 kbps；
+  - 备选曲 `992dba8c-b0e9-4180-9e1b-6307c49f53b8`（168.0s，未采用）。
+- 原始件：163.2s 母曲留档在素材任务目录
+  `~/.dsh/game-material-master/music-jobs/amxjqivsi660151/archive/ch01_defeat_source.mp3`
+  （2026-12-12 起母曲不再进 git：单文件 3.9 MB，推 GitHub 时会把整次 push 拖到超时；
+  进包的成品是上面那首 52.0s 的 `public/assets/audio/bgm/ch01_defeat.mp3`，任务目录可随时取回母曲）。
+- 生成提示词（完整）：
+
+  ```text
+  Instrumental, no vocals. Dark cinematic electronic, despair with a glimmer of hope.
+  100 BPM, pulsing analog synth bass, airy evolving pad, sparse bell-like piano motif,
+  soft heartbeat kick, distant percussion. Minor-key harmony with a slowly rising hopeful
+  melody, tense but resilient, not tragic. Modern clean production. Short, loopable,
+  no long intro, no final cadence.
+  ```
+
+- 用途：战斗**判定战败那一刻**停战斗曲、播本曲，随后弹失败结算卡；回御膳房 / 重开战斗 / 回标题时
+  由下一个场景的 `enterScene` 交叉淡出收掉。资源在 `battle.common`（`audio.bgm.ch01_defeat`，`required:false`）。
+- 复核：上架前按谱乐 AI / Suno 条款复核，商店页注明「AI 生成音乐」。
