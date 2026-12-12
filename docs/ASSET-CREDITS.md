@@ -1370,10 +1370,9 @@ v2 起改成每人一张、纯绿幕底（方便抠像），替换原来的 2×2
     （Suno 标题《Rising Through Ash》，原始 **163.2s**）；
   - 编辑版本 `vmxjqkadjbd897`：**截取 44–96s（52.0s）→ 淡入 0.4s / 淡出 0.6s → `loudnorm I=-16`** → MP3 128 kbps；
   - 备选曲 `992dba8c-b0e9-4180-9e1b-6307c49f53b8`（168.0s，未采用）。
-- 原始件：163.2s 母曲留档在素材任务目录
-  `~/.dsh/game-material-master/music-jobs/amxjqivsi660151/archive/ch01_defeat_source.mp3`
-  （2026-12-12 起母曲不再进 git：单文件 3.9 MB，推 GitHub 时会把整次 push 拖到超时；
-  进包的成品是上面那首 52.0s 的 `public/assets/audio/bgm/ch01_defeat.mp3`，任务目录可随时取回母曲）。
+- 原始件：`assets-src/audio/ch01_defeat_source.mp3`（163.2s 母曲，3.9 MB，留档、不进包）。
+  2026-12-12 曾因单次 push 载荷超过代理能承受的大小（GitHub 回 408）而临时移出 git，
+  网络恢复后已重新入库；成品是 `public/assets/audio/bgm/ch01_defeat.mp3`（52.0s）。
 - 生成提示词（完整）：
 
   ```text
