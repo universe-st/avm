@@ -675,6 +675,14 @@ export class Ch01KitchenScene extends UIScene {
   private answerTimer: Phaser.Time.TimerEvent | null = null;
   private flightModal: ModalHandle | null = null;
   private flightTimer: Phaser.Time.TimerEvent | null = null;
+  /**
+   * 限时选项窗的剩余毫秒（A04）：选项层只读这个 ref，写它的只有 `syncChoiceCountdown()`。
+   *
+   * 数值来自**真正触发超时的那个 `TimerEvent.getRemaining()`**——显示与实际超时同源。
+   * 不要在 UI 里另算一条 `windowMs - elapsed`：两条计时线一有偏差，就会出现
+   * 「进度条见底却还没超时」或「已经超时进度条还剩一截」。
+   */
+  private readonly choiceRemainingMs = ref(0);
   private flightAttempt = 0;
   /** 善变剩余毫秒（只在世界推进时扣；对话/选项/演出冻结期间暂停）。 */
   private disguiseRemainingMs = 0;
@@ -921,6 +929,10 @@ export class Ch01KitchenScene extends UIScene {
     this.restoreControl();
     // 追踪标记也在这里收敛：下面的暂停分支一律提前 return，标记跟着一起收掉。
     this.syncQuestMarkers();
+    // 限时选项窗的读数同理：`TimerEvent` 不会因为教程 / 任务面板 / 对话而停，
+    // 所以显示也必须在**所有提前 return 之前**每帧收敛，否则那几帧里显示会冻住、
+    // 超时却照常触发——那就不是「同源」了。
+    this.syncChoiceCountdown();
     // 新手指引卡是模态：世界整块冻住（对话逐字/巡逻/视锥/计时器都不走），关掉后从原状态继续。
     if (this.tutorial?.open === true) {
       this.player?.sync();
@@ -1135,6 +1147,8 @@ export class Ch01KitchenScene extends UIScene {
     this.flightModal = null;
     this.flightTimer?.remove();
     this.flightTimer = null;
+    // 场景实例复用：限时选项窗的倒计时读数也归零，重进本段时不会先闪一帧旧读数。
+    this.choiceRemainingMs.value = 0;
     this.promptPending = false;
     this.flightAttempt = 0;
     this.disguiseRemainingMs = 0;
@@ -5158,10 +5172,18 @@ export class Ch01KitchenScene extends UIScene {
   }
 
   private showAnswerChoices(beat: FollowBeat): void {
+    // 首帧就是满格：先写读数再建选项层，避免第一帧闪一下空条。
+    this.choiceRemainingMs.value = FOLLOW_ANSWER_WINDOW_MS;
     this.answerModal = openStoryChoice(this.mvvm, {
       title: '老麦在等你搭话',
       hint: '三个词都算应声，随便应一声。',
       items: FOLLOW_ANSWER_WORDS.map((word) => ({ id: word, label: word })),
+      // 倒计时显示（A04）：分母与下面 `delayedCall` 是同一个常量，读数读同一个计时器。
+      timeLimit: {
+        totalMs: FOLLOW_ANSWER_WINDOW_MS,
+        remainingMs: () => this.choiceRemainingMs.value,
+        label: '限时应答',
+      },
       onPick: (id) => {
         this.answerTimer?.remove();
         this.answerTimer = null;
@@ -5262,10 +5284,17 @@ export class Ch01KitchenScene extends UIScene {
   }
 
   private showFlightPrompt(windowMs: number): void {
+    // 首帧满格（5 秒 / 错过一次后的 3 秒都走这里，`windowMs` 就是进度条分母）。
+    this.choiceRemainingMs.value = windowMs;
     this.flightModal = openStoryChoice(this.mvvm, {
       title: '老麦在等你接话',
       hint: '说点什么，别让他起疑。',
       items: [{ id: 'fly', label: '看，飞机！' }],
+      timeLimit: {
+        totalMs: windowMs,
+        remainingMs: () => this.choiceRemainingMs.value,
+        label: '限时接话',
+      },
       onPick: () => {
         this.flightTimer?.remove();
         this.flightTimer = null;
@@ -5275,6 +5304,27 @@ export class Ch01KitchenScene extends UIScene {
     });
     this.flightTimer?.remove();
     this.flightTimer = this.time.delayedCall(windowMs, () => this.onFlightTimeout());
+  }
+
+  /**
+   * 把限时选项窗的剩余毫秒写进 `choiceRemainingMs`（每帧，由 `update()` 在所有提前 return 之前调用）。
+   *
+   * **唯一写入点**，读数直接取真正触发超时的 `TimerEvent.getRemaining()`：
+   * - 应答窗读 `answerTimer`，看飞机窗读 `flightTimer`；按「哪个模态开着」选，不用 `??`
+   *   （两个字段在切换的那一帧可能都不为空）。
+   * - 计时器还没建 / 已清掉时写 0，选项层随即显示 0.0 与空条——不会留着上一窗的旧读数。
+   * - 放在 `update()` 最前面：`TimerEvent` 不会因为教程 / 任务面板 / 对话而停，
+   *   显示也就不能在那几个提前 return 的分支里冻住。
+   * 不要在这里用 `time.now - openedAt` 之类的第二条算法。
+   */
+  private syncChoiceCountdown(): void {
+    const timer =
+      this.answerModal?.open === true
+        ? this.answerTimer
+        : this.flightModal?.open === true
+          ? this.flightTimer
+          : null;
+    this.choiceRemainingMs.value = timer ? Math.max(0, timer.getRemaining()) : 0;
   }
 
   private onFlightTimeout(): void {
@@ -6120,6 +6170,7 @@ export class Ch01KitchenScene extends UIScene {
     this.flightModal = null;
     this.flightTimer?.remove();
     this.flightTimer = null;
+    this.choiceRemainingMs.value = 0;
     this.destroyMapOverlay();
     if (this.textures.exists(Ch01KitchenScene.MAP_PREVIEW_KEY)) {
       this.textures.remove(Ch01KitchenScene.MAP_PREVIEW_KEY);

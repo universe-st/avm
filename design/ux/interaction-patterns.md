@@ -74,3 +74,29 @@
 **验收契约**：`docs/CH01-ACCEPTANCE.md` §14；实机取证
 `.evidence/docs/screenshots/ui-20261213/A03/`（独立 Chromium，390×844 DPR2.2 + 1200×648，
 无进度 / 有进度 / 确认 / 取消 / 确认后开幕 / 无手动存档文案 / 预览不写盘，附 `report.json`）。
+
+## A04 · 限时选项的剩余时间与进度条（2026-12-14）
+
+**适用画面**：御膳房第四幕「搭话应答」（2.5 秒）、第五幕「看，飞机！」（5 秒；错过一次后补问 3 秒）。
+
+| 规则 | 约定 |
+| --- | --- |
+| 只在限时选项出现 | 选项层用可选 `timeLimit` 开关：传了才建「限时应答 / 限时接话 + 剩余 X.X 秒 + 进度条」；普通分支（寝室 prep 四选项、提问菜单）不传，**一个计时节点都不建** |
+| 显示与超时同源 | 读数读真正触发超时的那个计时器（Phaser `TimerEvent.getRemaining()`），进度条分母与超时时长是同一个常量 / 入参。**不要**在 UI 里另算 `windowMs - elapsed`：两条线一旦有半帧偏差，就会出现「进度条见底还没超时」或「已经超时还剩一截」 |
+| 三态可读 | 满格 → 中段 → 最后 30% 转警示色；读数保留一位小数（「2.5 秒」），`ceil` 到 0.1 秒（还剩几十毫秒显示 0.1，不提前假装 0.0）。不闪烁、不缩放、不做倒计时音效 |
+| 组件与配色 | 复用 `card-kit` 的 `progressBar`（轨道 `surfaceHover`、填充主题金、高 10）与 `AVM_THEME` 令牌；警示色用主题 `danger`，不在场景里写十六进制 |
+| 不抢交互 | 不改自动聚焦（限时应答 / 看飞机必须一键应声，规则 38）、不可关闭、0.22 淡遮罩、按钮不编号。模态开着时方向键 / 点画面 / 触屏都不穿透 |
+| 清理 | 选择或超时后窗口关闭，计时节点随退场移除；场景复用 / SHUTDOWN 把读数与计时器一起清零，不出现「新窗口第一帧还是上一窗的残数」 |
+| reduced motion | 静态数值 + 变色，没有动画；跟随项目设置（系统 `prefers-reduced-motion` / 游戏内「动效：减弱」）不需要额外分支 |
+
+**真值文件**：`src/ui/story-choice.ts`（`StoryChoiceTimeLimit` / 计时块的唯一渲染点）、
+`src/ui/choice-countdown.ts`（比例 / 钳位 / 文案 / 警示色纯函数）、
+`src/scenes/ch01-kitchen-scene.ts`（`choiceRemainingMs` + `syncChoiceCountdown()`，读 `getRemaining()`）。
+
+**护栏**：`test/ch01-choice-countdown.test.ts`（比例 / 边界 / 文案 / 警示色 / 普通选项无计时 /
+同源 / 清理）、`test/beautify-wp5-menus.test.ts`（选项层不自己起计时器）。
+
+**验收契约**：`docs/CH01-ACCEPTANCE.md` §15；实机取证
+`.evidence/docs/screenshots/ui-20261213/A04/`（390×844 DPR2.2 触屏 + 1200×648 桌面，
+2.5 / 5 / 3 秒的开始 / 中段 / 即将超时 / 超时结果 / 正常选择 / 普通四选项 / reduced-motion，
+`report.json` 77 / 77 断言，console 0 error）。

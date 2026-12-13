@@ -498,3 +498,43 @@ A02 把桌面第 1 条改成「移动时按住 R 跑步；视锥会被墙挡住�
 无进度点「开始游戏」直接进开幕；有进度时「继续游戏」在「新的游戏」上方且显示检查点；
 「新的游戏」→ 确认卡 → 取消后仍有检查点且 localStorage 不变 → 再确认 → prologue 启动、
 run 回 Lv.1、检查点被清除、手动槽字节不变；390 / 1200 宽度下按钮不越界；console 0 error。
+
+## 15. A04 限时选项窗倒计时（2026-12-14）
+
+用户目标：御膳房的限时应答（搭话 2.5 秒）与「看，飞机！」（5 秒，错过一次后补问 3 秒）
+要显示清晰的剩余时间 / 进度条；剩余时间必须与真正的超时同源；窗口关闭后不留旧计时；
+普通无时限选项保持不显示计时；不改现有时限、剧情、疑心、超时判定与存档格式。
+
+| 项 | 结果 |
+| --- | --- |
+| 选项层唯一入口 | `src/ui/story-choice.ts` 新增可选 `StoryChoiceOptions.timeLimit`（`totalMs` / `remainingMs()` / 可选 `label`、`warnAtMs`）。传了才在标题下建「限时应答 / 限时接话 + 剩余 X.X 秒 + 进度条」；不传时**一个计时节点都不建** |
+| 显示真值 | `syncChoiceCountdown()` 每帧把 `answerTimer` / `flightTimer` 的 `getRemaining()` 写进 `choiceRemainingMs`，选项层只读这个 ref。**唯一写入点**；进度条分母与 `delayedCall` 的时限是同一个常量 / 入参（2.5 / 5 / 3 秒），没有第二条 `windowMs - elapsed` 计时线 |
+| 读数格式 | `src/ui/choice-countdown.ts`（纯函数）：钳进 `0..总时长`（负数 / NaN→0，超界→满格，总时长非法→按 1ms 防除零）；文案 `ceil` 到 0.1 秒（还剩 40ms 显示 0.1，不提前显示 0.0）；≤ 总时长 30% 转 `danger` 色 |
+| 布局 | 复用 `card-kit` 的 `progressBar`（轨道 `surfaceHover`、填充主题金、高 10）与 `AVM_THEME` 令牌；读数节点命名 `choice-countdown-value`、填充块 `choice-countdown-fill`，验收脚本读名字与 `scaleX` 断言「显示值 = 比例 × 总时长」 |
+| 交互不变 | 未动 `autoFocus`（应答 / 飞机仍走缺省 `true`，一键应声；prep / 提问仍 `false`）、`dismissible: false`、`scrim: 0.22`、`modal.widget.setScrollFactor(0)`；按钮仍然不编号 |
+| 不穿透 | 模态开着时按方向键、点画面都不移动玩家、不点掉选项（取证断言）；选完 / 超时后窗口关闭，计时节点随退场从树上消失 |
+| 清理 | `resetState()` 与 SHUTDOWN 把读数归零并收掉两个模态 + 计时器；场景实例复用不会先闪一帧旧读数 |
+| 普通选项 | 寝室 prep 四选项实机走到（`?stage=scene.ch01.dorm&phase=naming` → prep → 小白交互）：计时节点数 = 0，菜单里没有「X.X 秒」 |
+| reduced motion | 倒计时只做数值更新 + 静态变色，**没有 tween / 闪烁 / 缩放**，所以 reduced 下不需要额外分支；另以 `prefers-reduced-motion: reduce` 单独跑了一遍（读数照常递减、触屏仍可选） |
+| 不改的东西 | 时限常量、剧情台词、疑心与超时判定、存档格式（无新增字段 / 未改版本） |
+| 护栏 | `test/ch01-choice-countdown.test.ts`（16 例：比例 / 边界 / 文案 / 警示色 / 普通选项无计时 / 同源 / 清理）；`test/beautify-wp5-menus.test.ts` 继续守「选项层不自己起计时器 / 不写 tween / 不写十六进制色」 |
+| 实机取证 | `.evidence/docs/screenshots/ui-20261213/A04/`：独立 Chromium + 脚本内动态 Vite；390×844 DPR2.2 触屏与 1200×648 桌面；23 张图 + `report.json` **77 / 77** 断言通过、console 0 error、预览 localStorage 前后一致。覆盖 2.5 / 5 / 3 秒的开始 / 中段 / 即将超时、正常选择（桌面 Enter、触屏真实点按）、超时结果、普通四选项、reduced-motion |
+| `pnpm check` | 通过：`pnpm typecheck`；vitest **157 files / 1613 tests**；`assets:check` **332 key / 332 url**；`assets:pass` 可走格 **509 / 1782** |
+
+验收 URL：`/?stage=scene.ch01.kitchen&phase=follow&hud=0`（2.5 秒应答）、
+`/?stage=scene.ch01.kitchen&phase=flight&hud=0`（5 秒 → 超时 → 3 秒）、
+`/?stage=scene.ch01.dorm&phase=naming&hud=0`（走到 prep 四选项，验普通选项无计时）。
+验收最低项：两处限时窗都显示读数 + 进度条且读数与比例一致；2.5 秒窗超时只 +1 疑心、
+5 秒窗超时后 `flightAttempt === 1` 并补开 3 秒窗；超时 / 选择后没有计时节点残留；
+prep 四选项没有计时；console 0 error；预览不写盘。
+
+**未验证 / 边界**：①没有单独取证空格键（Compose 的 Space 与 Enter 走同一个
+`Widget.activate()`，本次未改焦点 / 按键路径，只实测了 Enter 与触屏）；②只在桌面 Chromium
+的设备模拟（390×844 DPR2.2 / 1200×648）上跑，未上真机 APK / 原生 WebView；
+③倒计时读数在打开后的首帧可能读到 2.4（`getRemaining()` 已走掉 0.1 秒），断言按 2.3–2.5 取。
+
+**既有观察（不属于 A04、未修改）**：`resolveAnswer()` 只写 `this.followSuspicion`，
+而每帧的 `updateFollowSuspicion()` 用 `followSuspicionState.suspicion` 回写——超时 +1
+在超时对话期间可读（取证断言到 1），世界恢复的下一帧会被盖回 0。取证报告里
+`windows['*:answer:suspicion']` 记录了 `afterTimeout: 1 → afterPickResume: 0`。
+修它属于「疑心判定」范围，A04 明确不动，只如实记录。

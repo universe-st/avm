@@ -1,6 +1,12 @@
 import type { ModalHandle, MVVMPlugin } from '@phaser-mvvm/phaser';
 import { Button, Column, Divider, Panel, Row, Text } from '@phaser-mvvm/widgets/compose';
 import { audioDirector } from '../audio/audio-director';
+import { progressBar } from './card-kit';
+import {
+  choiceCountdownRatio,
+  choiceCountdownText,
+  choiceCountdownTone,
+} from './choice-countdown';
 import { MODAL_NO_AUTOFOCUS, modalTransition } from './modal-guard';
 
 /**
@@ -20,6 +26,30 @@ export interface StoryChoiceItem {
   readonly label: string;
 }
 
+/**
+ * 限时选项的倒计时读数（A04）。
+ *
+ * 只有**真正带时限**的选项才传这一项（御膳房第四幕的 2.5 秒应答、第五幕的 5/3 秒「看，飞机！」）；
+ * 普通分支（寝室 prep 四选项、提问菜单）不传，选项层就**一个计时节点都不建**。
+ */
+export interface StoryChoiceTimeLimit {
+  /** 时限总长（毫秒）：进度条满格 = 这个值，必须与真正起超时的那一次计时用同一个常量/入参。 */
+  readonly totalMs: number;
+  /**
+   * 剩余毫秒的**唯一真值**。
+   *
+   * 调用方必须读那个真正触发超时的计时器（Phaser `TimerEvent.getRemaining()`），
+   * 写进 `ref` 后由这里读取——不要传 `windowMs - 已过毫秒` 的平行算法：
+   * 显示和超时判定一旦不共用一个读数，就会出现半帧级的不一致。
+   * 传 `ref`（或读 `ref` 的 getter）时进度条与文字会自动跟着刷新。
+   */
+  readonly remainingMs: () => number;
+  /** 倒计时左侧的小字；缺省「限时应答」。 */
+  readonly label?: string;
+  /** 警示色阈值（毫秒）；缺省 = `totalMs × CHOICE_COUNTDOWN_WARN_RATIO`。 */
+  readonly warnAtMs?: number;
+}
+
 export interface StoryChoiceOptions {
   /** 面板标题（例如「提问」）。 */
   readonly title: string;
@@ -27,6 +57,13 @@ export interface StoryChoiceOptions {
   readonly hint?: string;
   readonly items: readonly StoryChoiceItem[];
   readonly onPick: (id: string) => void;
+  /**
+   * 限时选项的倒计时显示（A04）；普通无时限选项**不要传**。
+   *
+   * 显示值来自调用方传入的 `remainingMs()`，与真正触发超时的计时器同源；
+   * 选项层自己不建计时器（`test/beautify-wp5-menus.test.ts` 也断了这条）。
+   */
+  readonly timeLimit?: StoryChoiceTimeLimit;
   /**
    * 第一项是否自动拿到键盘焦点（缺省 `true`）。
    *
@@ -49,6 +86,7 @@ export function openStoryChoice(mvvm: MVVMPlugin, options: StoryChoiceOptions): 
     modal?.close();
     options.onPick(id);
   };
+  const timeLimit = options.timeLimit;
 
   modal = mvvm.modal.open(
     () => {
@@ -59,6 +97,27 @@ export function openStoryChoice(mvvm: MVVMPlugin, options: StoryChoiceOptions): 
             Text(`${options.items.length} 项`, { size: 'xs', tone: 'muted' });
           }
         });
+        // 限时选项（A04）：标题下方一条「剩余 2.4 秒」+ 进度条。普通选项不传 `timeLimit`，
+        // 这里整块不建节点——没有时限就不该出现任何计时元素。
+        if (timeLimit) {
+          const remaining = (): number => timeLimit.remainingMs();
+          const total = timeLimit.totalMs;
+          Column({ width: 'fill', gap: 6 }, () => {
+            Row({ width: 'fill', justifyContent: 'space-between', alignItems: 'center' }, () => {
+              Text(timeLimit.label ?? '限时应答', { size: 'xs', tone: 'muted' });
+              const value = Text(() => choiceCountdownText(remaining(), total), {
+                size: 'sm',
+                tone: () => choiceCountdownTone(remaining(), total, timeLimit.warnAtMs),
+              });
+              // 验收脚本按名字取这个节点（`value` 每秒都在变，截图之外还要能断言读数）。
+              value.name = 'choice-countdown-value';
+            });
+            const bar = progressBar(() => choiceCountdownRatio(remaining(), total), { height: 10 });
+            // 填充块的比例就是 `scaleX`：验收脚本读它，不必靠截图量像素。
+            bar.fill.name = 'choice-countdown-fill';
+            bar.track.name = 'choice-countdown-track';
+          });
+        }
         Divider({});
         Column({ width: 'fill', gap: 10, alignItems: 'stretch' }, () => {
           for (const item of options.items) {
