@@ -443,13 +443,45 @@ A02 把桌面第 1 条改成「移动时按住 R 跑步；视锥会被墙挡住�
 
 | 项 | 结果 |
 | --- | --- |
-| 输入合成纯函数 | `src/map/core/kitchen-movement.ts` 的 `kitchenMovement(keyX, keyY, runHeld, sneak, stick)`：返回 `direction / moving / running`。R 只修饰**有效键盘方向**；摇杆幅度 `> RUN_STICK_THRESHOLD(0.88)` 独立判跑；`sneak` 优先；方向对消 `moving=false` 时不跑 |
-| 场景接线 | `ch01-kitchen-scene.ts` 的 `updateMovement()` 只消费纯函数结果；速度映射唯一：`this.sneak ? SNEAK_SPEED : this.running ? RUN_SPEED : WALK_SPEED` = 130 / 380 / 250。`R` 与 WASD/方向一起 `addKeys`，只做轮询修饰键 |
+| 输入合成纯函数 | `src/map/core/kitchen-movement.ts` 的 `kitchenMovement(keyX, keyY, runHeld, sneak, stick, stickRunning)`：返回 `direction / moving / running / speedScale / zone / stickRunning`。R 只修饰**有效键盘方向**；A02 基线摇杆幅度 `> RUN_STICK_THRESHOLD(0.88)` 独立判跑，**A06 已改为 12% 死区 + 四段力度分区 + 90% 入跑 / 84% 出跑迟滞（见 §12.3）**；`sneak` 优先；方向对消 `moving=false` 时不跑 |
+| 场景接线 | `ch01-kitchen-scene.ts` 的 `updateMovement()` 只消费纯函数结果；A02 基线速度映射 `this.sneak ? SNEAK_SPEED : this.running ? RUN_SPEED : WALK_SPEED` = 130 / 380 / 250；**A06 起走路乘摇杆倍率 `WALK_SPEED * speedScale`，三档基速常量统一放在 `kitchen-movement.ts`**。`R` 与 WASD/方向一起 `addKeys`，只做轮询修饰键 |
 | 控制锁 | `restoreControl()` 每帧收敛：对话 / 卡面 / 地图 / 菜单 / 教程 / 应答 / 飞行选项 / 任务面板 / 演出 / 转场 / 躲藏 / 失焦等压着时 `running=false`，并 `key.reset()` 移动键。`this.keys` 只有 WASD/方向/R，E/K/Shift/回车走 `keydown-*` 事件，不会被每帧 reset 吞掉 |
 | 按键重复 | 四个 `keydown` 处理器（E / K / Shift / 回车·空格）先 `preventDefault()`，再 `event.repeat` 早退：按住 Shift 不会反复开关潜行，按住 E 不会一过 450ms 保护期就出藏，按住 K 不会连击，按住回车不会一路跳台词 |
 | 触屏文案 | 保持 A01 设备化：桌面第 1 条提示按住 R，手机第 1 条仍是「推方向看视锥；墙会挡住视线。」；手机只出现「偷袭」「攻击」「潜行」，**不出现 R/K/Shift** |
-| 护栏 | `test/kitchen-movement.test.ts`（纯函数 8 例 + 源码接线 5 例：速度映射 / addKeys / reset / repeat / running 快照）、`test/tutorials.test.ts`（两端文案）、`test/kitchen-input-bindings.test.ts` |
+| 护栏 | `test/kitchen-movement.test.ts`（A02 时纯函数 8 例 + 源码接线 5 例：速度映射 / addKeys / reset / repeat / running 快照；A06 扩到 18 例）、`test/tutorials.test.ts`（两端文案）、`test/kitchen-input-bindings.test.ts` |
 | 实机取证 | `.evidence/docs/screenshots/ui-20261213/A02/`：`report.json` + 桌面教程 R 提示、同起点同游戏时长走/跑对照、斜向、潜行、地图/失焦无粘键、390×844 DPR2.2 触屏教程；`verify-a02-movement-2026-12-13.mjs` |
+
+### 12.3 A06 摇杆中心死区 / 力度分区 / 精细移动（2026-12-14）
+
+验收 URL：`/?stage=scene.ch01.kitchen&phase=explore&hud=0`。目标：按用户最初 UI 优化计划
+（2026-12-13《游戏界面与操作优化分析》A06）给摇杆加**中心死区与力度分区**，
+让墙角探头、调整偷袭位、跟在老肯后面时能「小步挪」，同时不改敌人追击速度与平衡参数。
+
+| 推动幅度 | 行为 | 速度倍率（相对走 250） |
+| --- | --- | --- |
+| `0–12%` | 死区：不产生位移 | 0 |
+| `12–35%` | 小步挪动 | 0.2 → 1.0 连续 |
+| `35–75%` | 正常行走 | 1.0 |
+| `75–90%` | 逐渐加速 | 1.0 → 1.52 |
+| `90–100%` | 跑步 | 1.52（场景用 `RUN_SPEED=380`） |
+
+| 项 | 结果 |
+| --- | --- |
+| 纯函数真值 | `src/map/core/kitchen-movement.ts` 新增 `STICK_DEADZONE=0.12` / `STICK_FINE_MAX=0.35` / `STICK_WALK_MAX=0.75` / `RUN_STICK_THRESHOLD=0.90` / `RUN_STICK_EXIT_THRESHOLD=0.84`；`kitchenMovement` 返回 `speedScale / zone / stickRunning`。死区内的偏移不参与方向合成；键盘是数字输入，不吃摇杆模拟量 |
+| 迟滞 | 入跑 `>=0.90`、出跑 `>=0.84`（回差 6 个百分点）；`stickRunning` 锁存由场景逐帧回写，松手 / 回到死区自动清空。避免临界值「跑→走→跑」每帧抖 |
+| 速度 | 走 250 / 跑 380 / 潜行 130 **保持不变**；只有走路乘摇杆倍率，跑步仍走 `RUN_SPEED`，潜行固定 130（满摇杆也不跑）。三档常量从场景挪进 `kitchen-movement.ts`，场景只保留一处映射 |
+| 摇杆反馈 | `VirtualJoystick.setMode('walk'\|'run'\|'sneak')` 幂等收敛：跑步外圈 4px 焦点金 + 外扩细光圈、帽加一圈；潜行内外圈 / 刻度 / 帽芯切苔绿。正在推时按帽子原位重画，不弹回中心 |
+| 键盘 / 潜行契约 | 保留 A02：R 只修饰有效键盘方向，单按 R 与方向对消不跑；Shift 潜行优先；控制锁、失焦无粘键、四个 keydown 的 `repeat` 闸门不变 |
+| 调试快照 | `__avmKitchen()` 新增 `stick {x,y,magnitude}` / `stickZone` / `stickRunning` / `moveSpeed`，实机测速不靠截图猜 |
+| 护栏 | `test/kitchen-movement.test.ts` 18 例：死区 3 档、四段分区、倍率连续、90/84 迟滞、松手清锁存、键盘两档、斜向归一化、NaN、速度常量唯一、`setMode` 接线 |
+| 实机取证 | `.evidence/docs/screenshots/ui-20261213/A06/`：动态 Vite + 独立 Chromium（`finally` 关闭），390×844 DPR2.2 与 788×1288 DPR2 各一遍，CDP 真实触摸拖动；跑前 / 死区内 / 斜向微调 / 明显移动 / 跑步阈值 / 迟滞 / 释放停止 / 潜行配色；`report.json` **58 / 58** 断言通过、console 0 error、预览 localStorage 前后一致 |
+| 实测速度 | 手机：小步 154.5 / 走 250.0 / 跑 380.0 px/s；平板：154.2 / 250.0 / 380.0 px/s；死区 650ms 位移 < 0.5px；松手 420ms 位移 < 0.5px |
+| 自动检查 | `pnpm typecheck` 通过；vitest **158 files / 1625 tests**；`assets:check` **332 key / 332 url**；`assets:pass` 可走格 **509 / 1782**（`pnpm check` 全绿） |
+
+**边界（本轮未做）**：原计划「同时增加」里的**浮动摇杆中心**（在左下区域按下时以手指落点为临时中心）
+没有纳入 A06——它会改变底座位置与 `containsPointer` 命中语义，留到 A09「原地观察」/ A10
+「右下操作区布局」原型一起做真机对比。寝室场景仍直接读 `joystick.vector`，**本轮不改寝室移动曲线**；
+速度曲线是首版（0.2→1.0→1.52 线性），按原计划「具体速度曲线需要真机调整」保留调参空间。
 
 ## 13. 任务追踪两态标记（2026-12-12 邮件 uid=256）
 

@@ -31,7 +31,7 @@
 | 规则 | 约定 |
 | --- | --- |
 | 跑是修饰键 | 桌面按住 `R` 跑步、松开回到走；**单按 R 不产生方向、也不跑**。`R` 只修饰有效键盘方向，方向键对消（W+S / A+D）后 `moving=false`，同样不跑 |
-| 摇杆 | 触屏摇杆独立按幅度判跑：严格 `> 0.88` 才算跑，与 `R` 无关；没到阈值时按 R 也不会把它变成跑 |
+| 摇杆 | 触屏摇杆独立按幅度判跑：严格 `> 0.88` 才算跑，与 `R` 无关；没到阈值时按 R 也不会把它变成跑。**A06 起改为 90% 入跑 / 84% 出跑的力度分区，以 A06 一节为准** |
 | 潜行优先 | `Shift` 潜行优先于跑步：潜行中按 R、摇杆推满都只按潜行速度走，不算跑步暴露 |
 | 速度 | 走 250 / 跑 380 / 潜行 130（px/s）；速度映射只允许一处，场景不写第二套 if |
 | 控制锁 | 任一暂停源压着时每帧 `running=false` 并清移动键；`this.keys` 只含 WASD/方向/R，E/K/Shift/回车是事件键，**不能混进每帧 reset** |
@@ -41,7 +41,7 @@
 **真值文件**：`src/map/core/kitchen-movement.ts`（`kitchenMovement` + `RUN_STICK_THRESHOLD`）、
 `src/scenes/ch01-kitchen-scene.ts`（`updateMovement` / `restoreControl` / 四个 keydown 处理器）。
 
-**护栏**：`test/kitchen-movement.test.ts`（纯函数 8 例 + 源码接线 5 例）、
+**护栏**：`test/kitchen-movement.test.ts`（A02 时纯函数 8 例 + 源码接线 5 例；A06 扩到 18 例）、
 `test/tutorials.test.ts`、`test/kitchen-input-bindings.test.ts`。
 
 **验收契约**：`docs/CH01-ACCEPTANCE.md` §12.2；实机取证
@@ -129,3 +129,41 @@
 `.evidence/docs/screenshots/ui-20261213/A05/`（动态 Vite + 独立 Chromium + `finally` 关闭；
 390×844 DPR2.2 / 788×1288 DPR2 / 1200×648；标题、有进度标题、确认卡、探索、菜单、
 prep 四选项、2.5 秒应答、安全区模拟；`report.json` 215 / 215，console 0 error）。
+
+## A06 · 摇杆中心死区 / 力度分区 / 精细移动（2026-12-14）
+
+**适用画面**：御膳房探索的触屏摇杆（`VirtualJoystick`）与 `kitchenMovement` 输入合成；
+寝室仍是同一只摇杆组件，但**本轮不改寝室移动曲线**（寝室场景直接读 `joystick.vector`，
+A06 的力度分区只接在御膳房）。键盘移动不受影响。
+
+| 规则 | 约定 |
+| --- | --- |
+| 中心死区 | 幅度 `0–12%`（`STICK_DEADZONE=0.12`）不产生位移、不进入跑步；死区内的偏移也不参与方向合成，键盘直行不会被手指抖动带偏 |
+| 力度分区 | `12–35%` 小步挪动（速度倍率 0.2→1.0）、`35–75%` 正常走（倍率恒 1）、`75–90%` 加速（1.0→380/250）、`90–100%` 跑步。分区门槛是唯一真值，场景不写第二套 if |
+| 跑步迟滞 | 入跑 `>=0.90`、出跑 `>=0.84`（`RUN_STICK_EXIT_THRESHOLD`），中间 6 个百分点保持跑步；避免手指停在临界值上「跑→走→跑」每帧抖 |
+| 基速不变 | 仍是走 250 / 跑 380 / 潜行 130；摇杆只改走路的倍率，不新增档位、不改敌人追击速度 |
+| 键盘 | `R` 仍是修饰键：按住 R + 有效方向 = 跑（倍率 1.52），单按 R / 方向对消不跑；键盘是数字输入，**不吃摇杆模拟量**，走路恒为 250 |
+| 潜行优先 | `Shift` / 「潜行」按钮优先：潜行中满摇杆也不跑，速度固定 130；摇杆外圈切苔绿（`AVM_THEME.colors.success`） |
+| 视觉反馈 | 跑步时外圈加粗到 4px、改用焦点金（`focusRing`）并外扩一道细光圈，摇杆帽也加一圈；潜行时内外圈、刻度、帽芯切苔绿。`setMode` 幂等，只在状态变化时重画，正在推时按帽子原位重画 |
+| 松手 | 摇杆向量归零、跑步锁存清空、`moveSpeed=0`；没有粘键或惯性滑步 |
+| 预览 | 取证全程 `preview===true`，localStorage 前后一致 |
+
+**真值文件**：`src/map/core/kitchen-movement.ts`（`STICK_DEADZONE` / `STICK_FINE_MAX` /
+`STICK_WALK_MAX` / `RUN_STICK_THRESHOLD` / `RUN_STICK_EXIT_THRESHOLD` / `kitchenMovement`）、
+`src/ui/joystick.ts`（`JoystickMode` / `setMode` / 外圈与帽的绘制）、
+`src/scenes/ch01-kitchen-scene.ts`（`updateMovement` 传入 `stickRunning`、`setMode` 收敛、调试快照）。
+
+**护栏**：`test/kitchen-movement.test.ts`（18 例：死区 / 四段分区 / 倍率连续 / 迟滞 / 松手清锁存 /
+键盘两档 / 斜向归一化 / NaN / 源码接线）、`test/kitchen-input-bindings.test.ts`。
+
+**验收契约**：`docs/CH01-ACCEPTANCE.md` §12.3；实机取证
+`.evidence/docs/screenshots/ui-20261213/A06/`（动态 Vite + 独立 Chromium + `finally` 关闭；
+390×844 DPR2.2 / 788×1288 DPR2；真实 CDP 触摸拖动；跑前 / 死区内 / 斜向微调 / 明显移动 /
+跑步阈值 / 迟滞 / 释放停止 / 潜行配色，`report.json` 58 / 58，console 0 error）。
+
+**未纳入本轮（原规划里「同时增加」的浮动中心）**：在左下区域按下时以手指落点作为临时摇杆中心，
+涉及摇杆底座整体位移与 `containsPointer` 命中语义，改动面大于「中心死区 + 力度分区」；
+A06 保持现有固定中心契约，等 A09「原地观察」/ A10「右下操作区布局」原型时一起做真机对比。
+
+**与 A02 的关系**：A06 取代 A02 的「严格 > 0.88 判跑」单阈值；A02 的键盘 R、潜行优先、
+控制锁、三档速度与失焦无粘键契约全部保留。

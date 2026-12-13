@@ -62,7 +62,13 @@ import {
   type StealthCast,
 } from '../map/core/stealth';
 import { canStartSneak, canKeepSneak } from '../map/core/cover';
-import { kitchenMovement } from '../map/core/kitchen-movement';
+import {
+  kitchenMovement,
+  RUN_SPEED,
+  SNEAK_SPEED,
+  WALK_SPEED,
+  type StickZone,
+} from '../map/core/kitchen-movement';
 import { findAlarmTargets } from '../map/core/alarm';
 import {
   EXPOSURE_POSTURE,
@@ -204,10 +210,10 @@ const PLAYER_HEAD_OFFSET = 232;
  * 移动速度（2026-11-29 用户「移动太慢」）：
  * 走 250 / 跑 380 / 潜行 130。追击速度下限 265 卡在走与跑之间——
  * 走路甩不掉追兵，必须跑或断视线。
+ *
+ * 2026-12-14 A06 起三档常量挪进 `kitchen-movement.ts`（摇杆力度分区也要用），
+ * 场景只做「潜行 > 跑 > 走 × 力度倍率」这一处映射。
  */
-const WALK_SPEED = 250;
-const SNEAK_SPEED = 130;
-const RUN_SPEED = 380;
 /** 驱逐/战斗回来后的宽限：这段时间目光不涨警觉，免得刚落地就被二次盯上。 */
 const REENTRY_GRACE_MS = 2500;
 /** 「贴着墙才能潜行」提示停留时长。 */
@@ -733,6 +739,12 @@ export class Ch01KitchenScene extends UIScene {
   private lastAlert: 'calm' | 'suspicious' | 'chase' = 'calm';
   private sneak = false;
   private running = false;
+  /** 摇杆跑步迟滞锁存（A06）：上一帧是否已进入摇杆跑步。 */
+  private stickRunning = false;
+  /** 本帧摇杆力度分区（仅调试快照 / 验收用）。 */
+  private stickZone: StickZone = 'none';
+  /** 本帧实际移动速度（px/s），冻结/静止时为 0。 */
+  private moveSpeed = 0;
   private visionClock = 0;
   private coneClock = 0;
   private stepDistance = 0;
@@ -1162,6 +1174,10 @@ export class Ch01KitchenScene extends UIScene {
     this.promptPending = false;
     this.beatLock = false;
     this.attackTarget = null;
+    // A06：摇杆迟滞锁存 / 力度分区 / 实际速度都是「一次进入内有效」的输入态。
+    this.stickRunning = false;
+    this.stickZone = 'none';
+    this.moveSpeed = 0;
     // 背刺伪装的 10 秒与头顶电子屏都是「一次进入内有效」的状态（场景实例复用）。
     this.stealthDisguised = false;
     this.stealthRemainingMs = 0;
@@ -1617,6 +1633,18 @@ export class Ch01KitchenScene extends UIScene {
       sneaking: this.sneak,
       /** 这一帧是否进入跑步暴露（A02：R / 摇杆幅度 / 潜行优先级）。 */
       running: this.running,
+      /** A06：摇杆原始向量、力度分区、迟滞锁存与实际速度（验收不靠截图猜）。 */
+      stick: this.joystick
+        ? {
+            x: Math.round(this.joystick.vector.x * 1000) / 1000,
+            y: Math.round(this.joystick.vector.y * 1000) / 1000,
+            magnitude:
+              Math.round(Math.hypot(this.joystick.vector.x, this.joystick.vector.y) * 1000) / 1000,
+          }
+        : null,
+      stickZone: this.stickZone,
+      stickRunning: this.stickRunning,
+      moveSpeed: Math.round(this.moveSpeed * 10) / 10,
       crouching: player?.isCrouching ?? false,
       xiaobaiBob: Math.round(this.xiaobaiBob * 10) / 10,
       nearCover: player ? canStartSneak(this.room, player.position) : false,
@@ -2567,6 +2595,7 @@ export class Ch01KitchenScene extends UIScene {
     if (!player) return;
     // 演出锁（老麦踱过来这类没有台词的过场）：只锁玩家输入，世界照跑。
     if (this.beatLock) {
+      this.moveSpeed = 0;
       player.moveTo(player.position, player.facing, false, 0);
       return;
     }
@@ -2583,18 +2612,29 @@ export class Ch01KitchenScene extends UIScene {
       if (keys.W.isDown || keys.UP.isDown) iy -= 1;
       if (keys.S.isDown || keys.DOWN.isDown) iy += 1;
     }
-    const { direction, moving, running } = kitchenMovement(
-      ix, iy, keys?.R.isDown === true, this.sneak, this.joystick?.vector,
+    const { direction, moving, running, speedScale, zone, stickRunning } = kitchenMovement(
+      ix,
+      iy,
+      keys?.R.isDown === true,
+      this.sneak,
+      this.joystick?.vector,
+      this.stickRunning,
     );
     this.running = running;
+    this.stickRunning = stickRunning;
+    this.stickZone = zone;
+    this.joystick?.setMode(this.sneak ? 'sneak' : running ? 'run' : 'walk');
     if (!moving) {
+      this.moveSpeed = 0;
       player.moveTo(player.position, player.facing, false, 0);
       return;
     }
     // 扇形视野用连续朝向；8 向的 `facing` 只负责选贴图，会每 45° 跳一下。
     this.headingRad = Math.atan2(direction.y, direction.x);
 
-    const speed = this.sneak ? SNEAK_SPEED : this.running ? RUN_SPEED : WALK_SPEED;
+    // 速度唯一映射：潜行固定 130；跑步 380；走路按摇杆力度倍率（键盘恒为 1）。
+    const speed = this.sneak ? SNEAK_SPEED : this.running ? RUN_SPEED : WALK_SPEED * speedScale;
+    this.moveSpeed = speed;
     const step = (speed * deltaMs) / 1000;
     const result = moveWithCollision(
       this.room,
@@ -5638,6 +5678,7 @@ export class Ch01KitchenScene extends UIScene {
      */
     if (blocked) {
       this.running = false;
+      this.moveSpeed = 0;
       if (this.keys) {
         for (const key of Object.values(this.keys)) if (key.isDown) key.reset();
       }

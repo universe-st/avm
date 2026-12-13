@@ -23,6 +23,14 @@ const CARDINALS: readonly (readonly [number, number])[] = [
 ];
 
 /**
+ * 摇杆反馈状态（A06）：
+ * - `walk` 平常走路（鎏金外圈）；
+ * - `run` 已进入跑步（更亮的焦点金 + 更粗外圈 + 外扩光圈）；
+ * - `sneak` 潜行（苔绿外圈与帽芯，和跑步的暖金一眼分开）。
+ */
+export type JoystickMode = 'walk' | 'run' | 'sneak';
+
+/**
  * 触屏浮动摇杆；只在按下点附近激活，不占用整块屏幕。
  *
  * 2026-12-12「全面美化」：原来启用态也淡得像禁用态（底座墨色 0.34、外环金 0.28、内环 0.16、
@@ -45,6 +53,10 @@ export class VirtualJoystick {
   private readonly knob: Phaser.GameObjects.Graphics;
   private pointerId: number | null = null;
   private enabled = true;
+  /** 当前反馈状态；场景每帧幂等收敛（`setMode` 只在变化时重画）。 */
+  private modeValue: JoystickMode = 'walk';
+  /** 摇杆帽当前落点（模式切换时要按原位重画，不能把它弹回中心）。 */
+  private knobPoint: MapPoint;
   /** 只读：现在摇杆能不能推（DEV 验收 / 场景断言「对话结束控制权还回来了」）。 */
   get isEnabled(): boolean {
     return this.enabled;
@@ -61,6 +73,7 @@ export class VirtualJoystick {
     this.center = center;
     this.radius = radius;
     this.screenSpace = options.screenSpace === true;
+    this.knobPoint = { ...center };
 
     this.base = scene.add.graphics().setDepth(LAYERS.input);
     if (this.screenSpace) this.base.setScrollFactor(0);
@@ -82,6 +95,24 @@ export class VirtualJoystick {
 
   get active(): boolean {
     return this.pointerId !== null;
+  }
+
+  get mode(): JoystickMode {
+    return this.modeValue;
+  }
+
+  /**
+   * 收敛摇杆反馈状态（A06）：跑步外圈变化 / 潜行配色。
+   *
+   * 幂等：只有状态变化才重画，场景可以每帧调用；正在推时按帽子原位重画，
+   * 不会因为换色把帽子弹回中心。
+   */
+  setMode(mode: JoystickMode): void {
+    if (this.modeValue === mode) return;
+    this.modeValue = mode;
+    const active = this.pointerId !== null;
+    this.drawBase(active);
+    this.drawKnob(this.knobPoint, active);
   }
 
   /**
@@ -176,7 +207,8 @@ export class VirtualJoystick {
       dy = (dy / length) * this.radius;
     }
     this.vectorValue = { x: dx / this.radius, y: dy / this.radius };
-    this.drawKnob({ x: this.center.x + dx, y: this.center.y + dy }, true);
+    this.knobPoint = { x: this.center.x + dx, y: this.center.y + dy };
+    this.drawKnob(this.knobPoint, true);
   }
 
   /**
@@ -188,33 +220,53 @@ export class VirtualJoystick {
   private drawBase(active: boolean): void {
     const { center, radius } = this;
     const outer = radius + BASE_RIM;
+    const running = this.modeValue === 'run';
+    const sneaking = this.modeValue === 'sneak';
+    const accent = sneaking ? AVM_THEME.colors.success : CARD_TOKENS.gold;
     const base = this.base;
     base.clear();
-    base.fillStyle(AVM_THEME.colors.background, active ? 0.58 : 0.5);
+    base.fillStyle(AVM_THEME.colors.background, running ? 0.62 : active ? 0.58 : 0.5);
     base.fillCircle(center.x, center.y, outer);
-    base.lineStyle(2, CARD_TOKENS.gold, active ? 0.95 : 0.7);
+    base.lineStyle(running ? 4 : 2, running ? AVM_THEME.colors.focusRing : accent, active ? 0.95 : 0.7);
     base.strokeCircle(center.x, center.y, outer);
-    base.lineStyle(1, CARD_TOKENS.gold, active ? 0.5 : 0.34);
+    base.lineStyle(1, accent, active ? 0.5 : 0.34);
     base.strokeCircle(center.x, center.y, radius);
     // 四向刻度：画在内环与外环之间的带里，四道短金线。
-    base.lineStyle(3, CARD_TOKENS.gold, active ? 1 : 0.88);
+    base.lineStyle(running ? 4 : 3, running ? AVM_THEME.colors.focusRing : accent, active ? 1 : 0.88);
     for (const [dx, dy] of CARDINALS) {
       base.beginPath();
       base.moveTo(center.x + dx * (radius + 3), center.y + dy * (radius + 3));
       base.lineTo(center.x + dx * (outer - 4), center.y + dy * (outer - 4));
       base.strokePath();
     }
+    // 跑步：外圈再套一道细光圈，和「走」的粗细差拉开一档。
+    if (running) {
+      base.lineStyle(1, AVM_THEME.colors.focusRing, 0.36);
+      base.strokeCircle(center.x, center.y, outer + 4);
+    }
+    // 潜行：内圈加一道苔绿细环，颜色与速度都跟走路区分开。
+    if (sneaking) {
+      base.lineStyle(2, AVM_THEME.colors.success, 0.34);
+      base.strokeCircle(center.x, center.y, radius - 9);
+    }
   }
 
   private drawKnob(point: MapPoint, active: boolean): void {
     const knob = this.knob;
+    const running = this.modeValue === 'run';
+    const sneaking = this.modeValue === 'sneak';
+    const accent = sneaking ? AVM_THEME.colors.success : CARD_TOKENS.gold;
     knob.clear();
     knob.fillStyle(AVM_THEME.colors.text, active ? 0.36 : 0.28);
     knob.fillCircle(point.x, point.y, KNOB_RADIUS);
-    knob.lineStyle(3, CARD_TOKENS.gold, 0.95);
+    knob.lineStyle(3, accent, 0.95);
     knob.strokeCircle(point.x, point.y, KNOB_RADIUS);
-    knob.fillStyle(CARD_TOKENS.gold, active ? 0.46 : 0.32);
+    knob.fillStyle(sneaking ? AVM_THEME.colors.success : CARD_TOKENS.gold, active ? 0.46 : 0.32);
     knob.fillCircle(point.x, point.y, KNOB_CORE_RADIUS);
+    if (running) {
+      knob.lineStyle(2, AVM_THEME.colors.focusRing, 0.5);
+      knob.strokeCircle(point.x, point.y, KNOB_RADIUS + 4);
+    }
   }
 
   private reset(): void {
@@ -222,6 +274,7 @@ export class VirtualJoystick {
     this.pointerId = null;
     this.vectorValue = { x: 0, y: 0 };
     if (wasActive) this.drawBase(false);
-    this.drawKnob(this.center, false);
+    this.knobPoint = { ...this.center };
+    this.drawKnob(this.knobPoint, false);
   }
 }
