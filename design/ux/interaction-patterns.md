@@ -47,3 +47,30 @@
 **验收契约**：`docs/CH01-ACCEPTANCE.md` §12.2；实机取证
 `.evidence/docs/screenshots/ui-20261213/A02/`（真实键盘输入 + 游戏帧计时，同起点 / 同时长走跑对照，
 地图 / 失焦无粘键，390×844 DPR2.2 触屏教程保持 A01）。
+
+## A03 · 标题页「继续游戏 / 新的游戏」（2026-12-13）
+
+**适用画面**：标题主菜单、标题「新的游戏」确认卡。
+
+| 规则 | 约定 |
+| --- | --- |
+| 无进度 | 主按钮仍是「开始游戏」（primary），「继续游戏」禁用（secondary）并显示「还没有进度：从「开始游戏」进入第一章」；点击直接进开幕，**不弹确认** |
+| 有进度 | 主按钮变「继续游戏」（primary，排在最上），其下显示 `CHECKPOINT_LABELS` 的检查点文案；「开始游戏」降为「新的游戏」（secondary） |
+| 确认闸 | 只有存在自动检查点时「新的游戏」才弹确认；无进度直接开始，没有任何东西会被覆盖 |
+| 确认文案 | 第一行说明当前周目（等级 / 经验 / 背包）从头开始；第二行按 `hasReadableSave()` 分流：有手动存档才说「手动存档槽不会被清除…之前保存的进度」，没有就说「当前没有手动存档，之前周目的进度无法找回」，**不暗示能从「读取存档」找回不存在的东西** |
+| 取消 | 「取消」、点空白、Esc / 返回键都只关卡片：不 reset、不清检查点、不写任何 localStorage |
+| 确认落盘 | `startNewGame()` 先 `resetRunState()`（`avm.run.v1` → Lv.1），再 `clearProgress()` 清掉自动检查点；**3 个手动存档槽（`avm.save.v1.slot*`）原样保留**。清检查点的原因：否则在序章退出后重开，标题仍拿旧检查点提供「继续游戏」，但周目已被重置 |
+| 预览 | `preview === true` 时 `startNewGame()` 既不写周目也不清检查点；确认后仍进 prologue，但 localStorage 三项（progress / run / slot）全部不变 |
+| 读取存档 | 入口、槽位列表与读档路由都不动；只有「新的游戏」走确认卡 |
+| 排版 / 焦点 | 确认卡复用 `card-kit` 的 `cardHeader` + `modal-guard` 的 `MODAL_NO_AUTOFOCUS` / `modalTransition` / `dismissible`；390×844 与 1200×648 下四个标题按钮和两个确认按钮都在画布内、可点 |
+
+**真值文件**：`src/app/title-menu.ts`（`titleMenuLayout` / `newGameNeedsConfirm` / `newGameConfirmBody` / `startNewGame`）、
+`src/scenes/title-scene.ts`（按钮分流、`requestNewGame` / `beginNewGame` / `openNewGameConfirm`）、
+`src/app/progress.ts`（`CHECKPOINT_LABELS` / `clearProgress`）、`src/app/run-store.ts`（`resetRunState` 的 preview 护栏）。
+
+**护栏**：`test/title-new-game.test.ts`（布局 / 确认闸 / 新游戏落盘与预览不写盘 / 取消不 reset 的源码级断言）、
+`test/beautify-wp1-title.test.ts`（标题构图与像素字体契约同步 A03）。
+
+**验收契约**：`docs/CH01-ACCEPTANCE.md` §14；实机取证
+`.evidence/docs/screenshots/ui-20261213/A03/`（独立 Chromium，390×844 DPR2.2 + 1200×648，
+无进度 / 有进度 / 确认 / 取消 / 确认后开幕 / 无手动存档文案 / 预览不写盘，附 `report.json`）。

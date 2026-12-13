@@ -472,3 +472,29 @@ A02 把桌面第 1 条改成「移动时按住 R 跑步；视锥会被墙挡住�
 | 护栏 | `test/quests.test.ts`（自动续追五条 + 源码接线 + 旧盘彻底删除）、`test/quest-marker.test.ts`（两态判定 / 内缩 / 抖动保护 / 层级 / reduced-motion / 无新增图片）、`test/ch01-kitchen-guide.test.ts`、`test/ch01-kitchen-pair-follow.test.ts` |
 | 实机取证 | `.evidence/scripts/verify-mail-256-quest-markers-2026-12-12.mjs`：390×844、真 Chromium、`hud=0`；15 条断言 0 失败、console 0 error；产物 `.evidence/email/256/`（9 张截图 + 两段 240 宽闪烁 GIF + `report.json` + `auto-advance.json`） |
 | `pnpm check` | 通过（见本轮报告：typecheck + vitest + assets:check + assets:pass） |
+
+## 14. A03 标题页「继续游戏 / 新的游戏」（2026-12-13）
+
+用户目标：标题页有正式进度时默认主按钮变为「继续游戏」，「开始游戏」降为「新的游戏」；
+点「新的游戏」先确认（当前周目重置、手动存档槽保留）；首次无进度仍可直接「开始游戏」；
+「读取存档」不受影响；预览不写盘；不改剧情玩法与存档格式。
+
+| 项 | 结果 |
+| --- | --- |
+| 布局真值 | `src/app/title-menu.ts` 的 `titleMenuLayout(progress)`：无进度 → `start` / 「开始游戏」primary / 「继续游戏」禁用；有进度 → `continue` / 「继续游戏」primary / 「开始游戏」变「新的游戏」secondary。场景只按返回值建按钮，不另写 if |
+| 检查点文案 | 有进度时在「继续游戏」下方显示 `CHECKPOINT_LABELS[checkpoint]`（唯一真值，不新写一套文案） |
+| 确认闸 | `newGameNeedsConfirm(progress)`：有进度才弹卡；首次无进度直接开始，不弹确认 |
+| 确认文案 | `newGameConfirmBody(hasManualSave)`：有手动存档才说「手动存档槽不会被清除…之前保存的进度」；没有手动存档时明确「当前没有手动存档，之前周目的进度无法找回」，不暗示能读档找回 |
+| 取消 | 「取消」、点空白、Esc / 返回键只关卡片；不 reset、不清检查点、不写 localStorage |
+| 确认落盘 | `startNewGame()` = `resetRunState()` + `clearProgress()`：`avm.run.v1` 回 Lv.1，旧自动检查点 `avm.progress.v1` 清除（避免序章退出后「继续游戏」指向旧进度），3 个手动槽 `avm.save.v1.slot*` 原样保留；随后 `enterModule(this, 'prologue')` |
+| 读取存档 | 入口与槽位列表完全复用原 `openLoadSlotsModal` / `saveLoadRoute`，不经过确认卡 |
+| 预览 | `preview === true` 时 `startNewGame()` 不写周目、不清检查点；确认后仍进 prologue，localStorage 的 progress / run / slot 三项不变 |
+| 弹窗实现 | 复用 `cardHeader`、`Panel({ padding: 0, variant: 'surface' })`、`MODAL_NO_AUTOFOCUS`、`modalTransition()`、`dismissible: true`，未另造弹窗 / 手写 tween |
+| 护栏 | `test/title-new-game.test.ts`：无进度布局、有进度主次文案、确认闸、取消不 reset（源码级）、确认后 reset+clearProgress+进 prologue、手动槽未清、预览不写盘、无手动存档文案；`test/beautify-wp1-title.test.ts` 同步旧按钮契约，不掩盖 A03 行为 |
+| 实机取证 | `.evidence/docs/screenshots/ui-20261213/A03/`：独立 Chromium + 脚本内动态 Vite；390×844 DPR2.2 触屏与 1200×648 桌面各 5 张（无进度 / 有进度 / 确认 / 取消 / 确认后开幕），另有无手动存档确认卡与预览确认后开幕；`report.json` 85 / 85 断言通过，console 0 error，确认前后 localStorage 对比见报告；另以新 Chromium 上下文恢复持久存储并重新打开标题，确认旧「继续游戏」禁用、手动槽仍可读（未做原生应用强杀） |
+| `pnpm check` | 通过：`pnpm typecheck`；vitest **156 files / 1597 tests**；`assets:check` **332 key / 332 url**；`assets:pass` 可走格 **509 / 1782** |
+
+验收 URL：`/`（正式标题）、`/?stage=scene.title&hud=0`（预览标题）。验收最低项：
+无进度点「开始游戏」直接进开幕；有进度时「继续游戏」在「新的游戏」上方且显示检查点；
+「新的游戏」→ 确认卡 → 取消后仍有检查点且 localStorage 不变 → 再确认 → prologue 启动、
+run 回 Lv.1、检查点被清除、手动槽字节不变；390 / 1200 宽度下按钮不越界；console 0 error。

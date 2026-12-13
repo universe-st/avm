@@ -13,7 +13,7 @@ import {
   Text,
 } from '@phaser-mvvm/widgets/compose';
 import { settings, resetSettings, resolveReducedMotion } from '../app/settings';
-import { continueDestination, loadProgress } from '../app/progress';
+import { continueDestination, loadProgress, type ProgressV1 } from '../app/progress';
 import { SCENE_KEYS } from '../app/scene-keys';
 import { enterModule } from '../app/director';
 import { applyCamera, getViewportPlan } from '../app/viewport';
@@ -32,7 +32,15 @@ import { openStageListModal } from '../ui/stage-list-modal';
 import { openLoadSlotsModal } from '../ui/save-slots';
 import { hasReadableSave } from '../app/save/save-store';
 import { saveLoadRoute } from '../app/save/restore-plan';
-import { adoptRunState, resetRunState } from '../app/run-store';
+import { adoptRunState } from '../app/run-store';
+import {
+  NEW_GAME_CONFIRM_COPY,
+  TITLE_CONTINUE_LABEL,
+  newGameConfirmBody,
+  newGameNeedsConfirm,
+  startNewGame,
+  titleMenuLayout,
+} from '../app/title-menu';
 
 /** 标题三行（文案不动；只换字体 / 字号 / 颜色来源）。 */
 const TITLE_KICKER = '此刻，潜入谁的梦？';
@@ -89,6 +97,8 @@ export class TitleScene extends UIScene {
   private stageListModal: ModalHandle | null = null;
   /** 读档槽位弹窗。 */
   private loadModal: ModalHandle | null = null;
+  /** 「新的游戏」确认弹窗。 */
+  private newGameModal: ModalHandle | null = null;
 
   constructor() {
     super(SCENE_KEYS.title);
@@ -156,6 +166,8 @@ export class TitleScene extends UIScene {
     this.stageListModal = null;
     if (this.loadModal?.open === true) this.loadModal.close();
     this.loadModal = null;
+    if (this.newGameModal?.open === true) this.newGameModal.close();
+    this.newGameModal = null;
   }
 
   /**
@@ -195,6 +207,7 @@ export class TitleScene extends UIScene {
 
   protected content(): void {
     const progress = loadProgress();
+    const menu = titleMenuLayout(progress);
     const canLoad = hasReadableSave();
     // 颜色只取主题令牌：宣纸白 / 鎏金 / 墨底（描边用）。
     const paper = cssColor(AVM_THEME.colors.text);
@@ -269,34 +282,60 @@ export class TitleScene extends UIScene {
 
         /**
          * 四个按钮压成一列同族（主按钮鎏金 + 三个 secondary），贴底排。
-         * 说明文字**只在对应按钮禁用时出现**：有进度 / 有存档时整列就是四个按钮，
-         * 少盖住下半屏的矿工腿与学生背影。
+         * 说明文字只在需要时出现：无进度的提示、有进度的检查点、无存档的提示；
+         * 有进度 / 有存档时按钮列本身不再多挂说明，少盖住下半屏的矿工腿与学生背影。
          */
         Column({ width: 380, gap: 10, alignItems: 'stretch' }, () => {
-          pixelButton('开始游戏', {
-            variant: 'primary',
-            size: 'md',
-            onClick: () => {
-              audioDirector.playClick();
-              if (!this.preview) resetRunState();
-              void enterModule(this, 'prologue');
-            },
-          });
-          pixelButton('继续游戏', {
-            variant: 'secondary',
-            size: 'md',
-            disabled: progress === null,
-            onClick: () => {
-              if (!progress) return;
-              audioDirector.playClick();
-              const destination = continueDestination(progress.checkpoint);
-              void enterModule(this, destination.module, {
-                ...destination.data,
-                ...(this.preview ? { preview: true } : {}),
+          /**
+           * 有正式进度时，主按钮是「继续游戏」，「开始游戏」降为「新的游戏」；
+           * 无进度时维持旧版：主按钮「开始游戏」+ 禁用的「继续游戏」。
+           * 布局只读纯函数 `titleMenuLayout()`，不要在场景里另写一份 if。
+           */
+          const continueGame = (): void => {
+            if (!progress) return;
+            audioDirector.playClick();
+            const destination = continueDestination(progress.checkpoint);
+            void enterModule(this, destination.module, {
+              ...destination.data,
+              ...(this.preview ? { preview: true } : {}),
+            });
+          };
+          if (menu.main === 'continue') {
+            pixelButton(TITLE_CONTINUE_LABEL, {
+              name: 'title-continue',
+              variant: menu.continueVariant,
+              size: 'md',
+              onClick: continueGame,
+            });
+            if (menu.checkpointLabel !== null) {
+              Text(menu.checkpointLabel, {
+                size: 'xs',
+                tone: 'muted',
+                align: 'center',
               });
-            },
-          });
-          if (progress === null) {
+            }
+            pixelButton(menu.startLabel, {
+              name: 'title-start',
+              variant: menu.startVariant,
+              size: 'md',
+              onClick: () => this.requestNewGame(progress, canLoad),
+            });
+          } else {
+            pixelButton(menu.startLabel, {
+              name: 'title-start',
+              variant: menu.startVariant,
+              size: 'md',
+              onClick: () => this.requestNewGame(progress, canLoad),
+            });
+            pixelButton(TITLE_CONTINUE_LABEL, {
+              name: 'title-continue',
+              variant: menu.continueVariant,
+              size: 'md',
+              disabled: menu.continueDisabled,
+              onClick: continueGame,
+            });
+          }
+          if (menu.showNoProgressHint) {
             Text('还没有进度：从「开始游戏」进入第一章', {
               size: 'xs',
               tone: 'muted',
@@ -305,6 +344,7 @@ export class TitleScene extends UIScene {
           }
           // 正式存档的入口：和「继续游戏」并列，闭合「存档 → 退出 → 读档」这条路。
           pixelButton('读取存档', {
+            name: 'title-load',
             variant: 'secondary',
             size: 'md',
             disabled: !canLoad,
@@ -321,6 +361,7 @@ export class TitleScene extends UIScene {
             });
           }
           pixelButton('制作名单', {
+            name: 'title-credits',
             variant: 'secondary',
             size: 'md',
             onClick: () => {
@@ -396,6 +437,86 @@ export class TitleScene extends UIScene {
         this.loadModal = null;
       },
     });
+  }
+
+  /**
+   * 「开始游戏 / 新的游戏」的唯一入口。
+   *
+   * 首次没有正式进度：没有任何东西会被覆盖，直接开始（沿用 A03 之前的体验）；
+   * 已有进度：先弹确认，明确当前周目会重置；手动槽能不能找回旧进度按实际情况说明。
+   */
+  private requestNewGame(progress: ProgressV1 | null, hasManualSave: boolean): void {
+    audioDirector.playClick();
+    if (!newGameNeedsConfirm(progress)) {
+      this.beginNewGame();
+      return;
+    }
+    this.openNewGameConfirm(hasManualSave);
+  }
+
+  /**
+   * 真正开始新游戏：重置当前周目 → 进开幕。
+   *
+   * `startNewGame()` 自带预览护栏（`preview: true` 时既不写周目也不清检查点）；
+   * 手动存档槽不在它的写入范围内。
+   */
+  private beginNewGame(): void {
+    startNewGame({ preview: this.preview });
+    void enterModule(this, 'prologue', this.preview ? { preview: true } : undefined);
+  }
+
+  /**
+   * 「新的游戏」确认卡。
+   *
+   * 取消 / 点空白 / 返回键只关卡片，**不碰任何存储**；只有「开始新的游戏」才走
+   * `beginNewGame()`。卡片外壳与卡头复用 `card-kit` + `modal-guard`，不另造弹窗。
+   */
+  private openNewGameConfirm(hasManualSave: boolean): void {
+    let modal: ModalHandle | null = null;
+    modal = this.mvvm.modal.open(
+      () => {
+        Panel({ width: 600, padding: 0, gap: 0, variant: 'surface', radius: 10, elevation: 10 }, () => {
+          cardHeader(NEW_GAME_CONFIRM_COPY.title);
+          Column({ width: 'fill', padding: [22, 30, 26, 30], gap: 16 }, () => {
+            Text(NEW_GAME_CONFIRM_COPY.resetBody, { size: 'sm' });
+            Text(newGameConfirmBody(hasManualSave), { size: 'xs', tone: 'muted' });
+            Row({ width: 'fill', gap: 12, justifyContent: 'end' }, () => {
+              Button(NEW_GAME_CONFIRM_COPY.cancel, {
+                name: 'title-new-game-cancel',
+                variant: 'secondary',
+                size: 'md',
+                width: 160,
+                onClick: () => {
+                  audioDirector.playClick();
+                  modal?.close();
+                },
+              });
+              Button(NEW_GAME_CONFIRM_COPY.confirm, {
+                name: 'title-new-game-confirm',
+                variant: 'primary',
+                size: 'md',
+                width: 220,
+                onClick: () => {
+                  audioDirector.playClick();
+                  modal?.close();
+                  this.beginNewGame();
+                },
+              });
+            });
+          });
+        });
+      },
+      {
+        ...MODAL_NO_AUTOFOCUS,
+        transition: modalTransition(),
+        dismissible: true,
+        name: 'new-game-confirm',
+        onClose: () => {
+          this.newGameModal = null;
+        },
+      },
+    );
+    this.newGameModal = modal;
   }
 
   private openSettings(): void {
