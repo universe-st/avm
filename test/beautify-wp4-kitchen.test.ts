@@ -133,8 +133,9 @@ describe('任务 4 · 底部三键', () => {
 
   it('interactHint() 仍是唯一的世界提示文案入口：HUD 里不出现键位文案', () => {
     expect(hud).not.toContain('interactHint(');
-    expect(scene).toContain("interactHint('偷袭', BACKSTAB_KEY)");
-    expect(scene).toContain("backstab ? interactHint('偷袭', BACKSTAB_KEY) : interactHint('攻击', BACKSTAB_KEY)");
+    // A08：动作名由六态映射给出，键位仍由 interactHint() 拼；HUD 只渲染 ref。
+    expect(scene).toContain('interactHint(attackVerbFor(');
+    expect(scene).toContain('attackLabel.value = interactHint(attackVerbFor(');
   });
 
   it('HUD 颜色只取主题令牌（经 cssColor），不写十六进制', () => {

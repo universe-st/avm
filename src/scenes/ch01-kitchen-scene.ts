@@ -50,7 +50,6 @@ import {
   CH01_KITCHEN_ROOM,
   KITCHEN_ZONES,
 } from '../map/rooms/ch01-kitchen';
-import { canBackstab } from '../map/core/ambush';
 import {
   ATTACK_RANGE_TILES,
   STEALTH_DISGUISE_MS,
@@ -61,6 +60,14 @@ import {
   type Engagement,
   type StealthCast,
 } from '../map/core/stealth';
+import {
+  attackStateFromReason,
+  attackTargetHint,
+  attackToneAlpha,
+  attackToneColor,
+  attackVerbFor,
+  type AttackFeedbackState,
+} from '../ui/attack-target';
 import { canStartSneak, canKeepSneak } from '../map/core/cover';
 import {
   kitchenMovement,
@@ -219,6 +226,17 @@ const REENTRY_GRACE_MS = 2500;
 /** 「贴着墙才能潜行」提示停留时长。 */
 const SNEAK_HINT_MS = 1500;
 const BACKSTAB_KEY = 'K';
+/**
+ * 攻击目标反馈（2026-12-14 A08）。
+ *
+ * 头顶徽标只做「锁定了谁 + 当前状态」；脚底环是目标高亮（可偷袭最亮）。
+ * 动作名与键位在底部攻击键，两边不写同一句话。
+ */
+/** 徽标挂在目标头顶偏上；横向从名字两侧 56px 起，避开 `?`/`!` 气泡。 */
+const ATTACK_BADGE_OFFSET_X = 56;
+const ATTACK_BADGE_OFFSET_Y = 280;
+const ATTACK_RING_WIDTH = 156;
+const ATTACK_RING_HEIGHT = 64;
 /**
  * 第二幕「躲起来」的窗口长度。
  *
@@ -524,7 +542,19 @@ export class Ch01KitchenScene extends UIScene {
   private lastCarve = { x: Number.NaN, y: Number.NaN, heading: Number.NaN };
   private cones: Phaser.GameObjects.Graphics | null = null;
   private alertBorder: Phaser.GameObjects.Graphics | null = null;
-  private backstabText: Phaser.GameObjects.Text | null = null;
+  /**
+   * 攻击目标头顶徽标：`◆ 御厨 · 背袭`。
+   *
+   * 2026-12-14 A08 起它不再写 `[K] 偷袭` / `[K] 攻击`——那是底部攻击键的职责。
+   * 这里只保留目标定位（名字 + 位置）与状态（背袭/交战/先手/遭遇）。
+   */
+  private attackBadgeText: Phaser.GameObjects.Text | null = null;
+  /** 目标脚底高亮环：可偷袭金色微亮，普通攻击暗红，先手琥珀，遭遇朱红。 */
+  private attackTargetRing: Phaser.GameObjects.Ellipse | null = null;
+  /** 当前徽标签名（名字 + 状态），只在切换目标/状态时播一次短促放大。 */
+  private attackBadgeKey = '';
+  private attackBadgeTween: Phaser.Tweens.Tween | null = null;
+  private attackRingTween: Phaser.Tweens.Tween | null = null;
   /**
    * 躲藏窗口的指路标记（「◆ 躲到屏风后」+ 金圈）。
    *
@@ -769,8 +799,15 @@ export class Ch01KitchenScene extends UIScene {
    * 键位仍是 K，提示文案统一走 `interactHint('偷袭'|'攻击', BACKSTAB_KEY)`。
    */
   private readonly backstabAvailable = ref(false);
-  /** 攻击键文案：「偷袭」（可背刺）或「攻击」（其余情况）。 */
+  /**
+   * 攻击键文案（含键位）：桌面 `[K] 偷袭` / `[K] 攻击`，触屏只有动作名。
+   *
+   * 文案与状态都来自 `resolveEngagement()` 的同一个结果，避免「按钮说偷袭、
+   * 按下去却进战斗」的分叉（A08）。
+   */
   private readonly attackLabel = ref('攻击');
+  /** 攻击反馈六态里的可显示五态（伪装期仍由 `disguised` / `stealthDisguised` 隐藏按钮）。 */
+  private readonly attackState = ref<AttackFeedbackState>('none');
   /** 背刺变身的 10 秒伪装（HUD 只用来隐藏攻击键，不挂第四幕那个「善变」徽章）。 */
   private readonly stealthDisguisedFlag = ref(false);
   /** 伪装期：底部「偷袭/攻击」按钮隐藏（稿本 §4-1），玩家现在只有「跟住」这一件事。 */
@@ -1046,6 +1083,7 @@ export class Ch01KitchenScene extends UIScene {
       interactAvailable: this.interactAvailable,
       backstabAvailable: this.backstabAvailable,
       attackLabel: this.attackLabel,
+      attackState: this.attackState,
       stealthDisguised: this.stealthDisguisedFlag,
       disguised: this.disguisedFlag,
       disguiseVisible: this.disguiseVisible,
@@ -1232,7 +1270,11 @@ export class Ch01KitchenScene extends UIScene {
     this.fog = null;
     this.cones = null;
     this.alertBorder = null;
-    this.backstabText = null;
+    this.attackBadgeText = null;
+    this.attackTargetRing = null;
+    this.attackBadgeKey = '';
+    this.attackBadgeTween = null;
+    this.attackRingTween = null;
     this.hideMarkerText = null;
     this.hideMarkerRing = null;
     this.screenVeil = null;
@@ -1253,7 +1295,8 @@ export class Ch01KitchenScene extends UIScene {
     this.interactLabel.value = interactHint('交互');
     this.interactAvailable.value = false;
     this.backstabAvailable.value = false;
-    this.attackLabel.value = '攻击';
+    this.attackLabel.value = interactHint(attackVerbFor('none'), BACKSTAB_KEY);
+    this.attackState.value = 'none';
     this.stealthDisguisedFlag.value = false;
     this.disguisedFlag.value = false;
     this.disguiseVisible.value = false;
@@ -1355,12 +1398,19 @@ export class Ch01KitchenScene extends UIScene {
       .setScrollFactor(0)
       .setDepth(LAYERS.cinematic - 8);
 
-    this.backstabText = makeSceneText(this, 0, 0, '', {
-      size: 22,
-      color: 0xffd166,
+    this.attackTargetRing = this.add
+      .ellipse(0, 0, ATTACK_RING_WIDTH, ATTACK_RING_HEIGHT, 0x000000, 0)
+      .setStrokeStyle(2, attackToneColor('attack'), attackToneAlpha('attack'))
+      .setDepth(LAYERS.markers + 9)
+      .setVisible(false);
+    this.attackBadgeText = makeSceneText(this, 0, 0, '', {
+      size: 20,
+      color: attackToneColor('backstab'),
       depth: LAYERS.effects + 1,
-      stroke: 4,
-    }).setVisible(false);
+      stroke: 5,
+    })
+      .setOrigin(0, 0.5)
+      .setVisible(false);
     /**
      * 背刺变身的头顶电子屏（2026-12-11 邮件 uid=255 第 5 条）。
      *
@@ -1602,6 +1652,19 @@ export class Ch01KitchenScene extends UIScene {
         this.exposureStageValue.value = exposureStage(this.exposure);
         return this.debugSnapshot();
       },
+      /**
+       * DEV 验收：把玩家直接落到某一格（不改变任何判定，只省去长距离走位）。
+       * 用来稳定复现「背后 / 正面 / 两个目标切换 / 离开范围」四种锁定场景。
+       */
+      teleport: (col: number, row: number): unknown => {
+        if (!this.player) return null;
+        const at = tileCenter(this.room, Number(col), Number(row));
+        this.player.moveTo(at, this.player.facing, false, 0);
+        this.cameras.main.centerOn(at.x, at.y);
+        this.updateVision(16);
+        this.updateCones(16);
+        return this.debugSnapshot();
+      },
     });
     (window as unknown as { __avmKitchen?: typeof hook }).__avmKitchen = hook;
   }
@@ -1651,6 +1714,18 @@ export class Ch01KitchenScene extends UIScene {
       /** 攻击键当前文案与目标（验收「? 攻击 / ! 攻击」用）。 */
       attackLabel: this.attackLabel.value,
       attackTarget: this.attackTarget?.def.id ?? null,
+      attackTargetName:
+        this.attackTarget?.displayName ?? (this.haystackReady ? (this.pairKen?.name ?? null) : null),
+      /** A08 六态里的可显示五态（none/attack/backstab/suspicious/chase）。 */
+      attackState: this.attackState.value,
+      /** 头顶徽标的实际文字（世界层只应出现「◆ 目标 · 状态」，不应有 [K] 动作）。 */
+      attackBadgeText:
+        this.attackBadgeText?.visible === true ? this.attackBadgeText.text : '',
+      attackRingVisible: this.attackTargetRing?.visible === true,
+      /** A08 动效验收：减弱动效下徽标不放大、脚底环不呼吸。 */
+      reducedMotion: this.reduced,
+      attackBadgeScale: this.attackBadgeText?.scaleX ?? null,
+      attackRingAlpha: this.attackTargetRing?.alpha ?? null,
       /** 攻击键可不可按（背刺变身期/第四幕伪装期都必须是 false）。 */
       backstabAvailable: this.backstabAvailable.value,
       /** 第四幕那个「善变」徽章（背刺变身不挂它，只有头顶电子屏）。 */
@@ -2147,7 +2222,7 @@ export class Ch01KitchenScene extends UIScene {
     this.alertEye?.setVisible(false);
     this.chaseHints?.clear();
     this.alertBorder?.clear();
-    this.backstabText?.setVisible(false);
+    this.hideAttackFeedback();
     this.syncHideMarker();
     this.highlightRing?.setVisible(false);
     // 摇杆也是原生屏幕层（`setScrollFactor(0)`，相机一拧照样跟着歪），转场里整只藏掉。
@@ -3743,7 +3818,7 @@ export class Ch01KitchenScene extends UIScene {
     this.joystick?.setEnabled(false);
     this.interactAvailable.value = false;
     this.backstabAvailable.value = false;
-    this.backstabText?.setVisible(false);
+    this.hideAttackFeedback();
     this.highlightRing?.setVisible(false);
     audioDirector.stopLoop(CH01_KITCHEN_ASSET_KEYS.audio.heartbeat);
     this.heartbeatOn = false;
@@ -3868,12 +3943,13 @@ export class Ch01KitchenScene extends UIScene {
     if (!active || !this.player) {
       this.interactAvailable.value = false;
       this.backstabAvailable.value = false;
-      this.attackLabel.value = '攻击';
+      this.attackLabel.value = interactHint(attackVerbFor('none'), BACKSTAB_KEY);
+      this.attackState.value = 'none';
       this.sneakReady.value = false;
       // 按钮灰掉了，但文案不能留着上一幕的：第四幕底部挂着「端起黄金脆皮鸡」
       // 就是忘在这里复位（2026-12-11 邮件 255 实机截图发现）。
       this.interactLabel.value = interactHint('交互');
-      this.backstabText?.setVisible(false);
+      this.hideAttackFeedback();
       this.highlightRing?.setVisible(false);
       return;
     }
@@ -3881,7 +3957,17 @@ export class Ch01KitchenScene extends UIScene {
     if (this.hidden) {
       this.interactLabel.value = interactHint('离开');
       this.interactAvailable.value = true;
-      this.backstabText?.setVisible(false);
+      /**
+       * 草堆里等老肯走过来时，玩家仍然是「已躲藏」，但攻击键已经可以偷袭。
+       * 旧实现把这条路径整个跳过了，按钮挂着「攻击」却按 K 直接放倒老肯——
+       * A08 把状态、文案与头顶徽标一起补上（不改 `haystackReady` 的判定）。
+       */
+      const ken = this.haystackReady ? this.pairKen : null;
+      const state: AttackFeedbackState = ken ? 'backstab' : 'none';
+      this.backstabAvailable.value = ken !== null;
+      this.attackLabel.value = interactHint(attackVerbFor(state), BACKSTAB_KEY);
+      this.attackState.value = state;
+      this.syncAttackFeedback(ken?.name ?? null, state, ken?.position ?? null);
       this.syncHideMarker();
       this.highlightRing?.setVisible(false);
       return;
@@ -3897,13 +3983,18 @@ export class Ch01KitchenScene extends UIScene {
     const item = hide || this.phase === 'hide' ? null : this.findNearInteractable();
     this.attackTarget = this.findAttackTarget();
     /**
-     * 按钮可不可按、文案写什么（2026-12-11 邮件 255 第 5 条）：
-     * - 2.2 格内有目标就能按（不再只限背后）；
-     * - 只有 `canBackstab()` 为真时才写「偷袭」，其余写「攻击」；键位都是 K。
+     * 攻击反馈的唯一来源（A08）：先让 `resolveEngagement()` 算出「这一下会怎样」，
+     * 再把同一个 `reason` 同时喂给底部按钮（动作 + 颜色）和头顶徽标（目标 + 状态）。
+     * 不在 UI 侧重新判背后/警觉/先手，反馈与按下 K 的结算不会分叉。
      */
-    const backstab = this.attackTarget !== null && this.isBackstabTarget(this.attackTarget);
+    const engagement = this.attackTarget ? this.engagementFor(this.attackTarget) : null;
+    // 草堆偷袭老肯是剧本节拍（不经过 `findAttackTarget`），它固定是「可偷袭」。
+    const state: AttackFeedbackState = this.haystackReady
+      ? 'backstab'
+      : attackStateFromReason(engagement?.reason ?? null);
     this.backstabAvailable.value = this.attackTarget !== null || this.haystackReady;
-    this.attackLabel.value = this.haystackReady || backstab ? '偷袭' : '攻击';
+    this.attackLabel.value = interactHint(attackVerbFor(state), BACKSTAB_KEY);
+    this.attackState.value = state;
 
     if (hide) {
       const label = KITCHEN_HIDE_PROMPTS[hide.id as keyof typeof KITCHEN_HIDE_PROMPTS] ?? '躲藏';
@@ -3927,20 +4018,139 @@ export class Ch01KitchenScene extends UIScene {
       this.highlightRing?.setVisible(false);
     }
 
+    /**
+     * 头顶徽标：只写「锁定了谁 + 现在什么状态」。
+     *
+     * 动作名与键位已经由底部攻击键承担（桌面 `[K] 偷袭` / 触屏 `偷袭`），
+     * 世界层不再重复同一句动作文案。草堆偷袭老肯走剧本节拍，同样给老肯挂徽标。
+     */
     if (this.haystackReady && this.pairKen) {
-      this.backstabText
-        ?.setText(interactHint('偷袭', BACKSTAB_KEY))
-        .setPosition(this.pairKen.position.x + 69, this.pairKen.position.y - 144)
-        .setVisible(true);
-    } else if (this.attackTarget) {
-      // 可背刺 → 偷袭；否则 → 攻击（同一个键 K，语义由 `resolveEngagement()` 定）。
-      this.backstabText
-        ?.setText(backstab ? interactHint('偷袭', BACKSTAB_KEY) : interactHint('攻击', BACKSTAB_KEY))
-        .setPosition(this.attackTarget.position.x + 69, this.attackTarget.position.y - 144)
-        .setVisible(true);
+      this.syncAttackFeedback(this.pairKen.name, 'backstab', this.pairKen.position);
     } else {
-      this.backstabText?.setVisible(false);
+      this.syncAttackFeedback(
+        this.attackTarget?.displayName ?? null,
+        state,
+        this.attackTarget?.position ?? null,
+      );
     }
+  }
+
+  /**
+   * 这一只目标的结算预览（A08）。
+   *
+   * 只把场景已有的输入交给唯一判定 `resolveEngagement()`：UI 读它的 `reason`，
+   * 按下 K 时 `onAttack()` 也读同一个结果。**不要**在这里另写背后/警觉的 if。
+   */
+  private engagementFor(enemy: KitchenEnemy): Engagement | null {
+    const player = this.player;
+    if (!player) return null;
+    return resolveEngagement({
+      enemy: enemy.position,
+      enemyFacingRad: enemy.facingRad,
+      player: player.position,
+      alert: enemy.alertValue,
+      phase: enemy.phase,
+      tileSize: this.room.tileSize,
+    });
+  }
+
+  /**
+   * 头顶目标徽标 + 脚底高亮环（A08）。
+   *
+   * 徽标是目标定位（谁被锁定）与状态（背袭/交战/先手/遭遇）的唯一世界层出口；
+   * 动作名与键位不在这里出现。颜色与脉动只读主题令牌 / `prefers-reduced-motion`。
+   */
+  private syncAttackFeedback(
+    name: string | null,
+    state: AttackFeedbackState,
+    anchor: MapPoint | null,
+  ): void {
+    const text = this.attackBadgeText;
+    const ring = this.attackTargetRing;
+    if (!name || state === 'none' || !anchor || !text) {
+      this.hideAttackFeedback();
+      return;
+    }
+    const label = attackTargetHint(name, state);
+    const key = `${name}|${state}`;
+    const changed = key !== this.attackBadgeKey;
+
+    if (text.text !== label) text.setText(label);
+    // 徽标挂在目标头顶偏上、名字的左侧或右侧（避开 `?`/`!` 气泡）；不压角色胸口。
+    // 靠近屏幕边缘时换边 / 向内收，保证「锁定了谁」永远读得全。
+    const view = this.cameras.main.worldView;
+    const rightSide = anchor.x + ATTACK_BADGE_OFFSET_X + text.width <= view.right - 12;
+    text.setOrigin(rightSide ? 0 : 1, 0.5);
+    const rawX = rightSide
+      ? anchor.x + ATTACK_BADGE_OFFSET_X
+      : anchor.x - ATTACK_BADGE_OFFSET_X;
+    const minX = rightSide ? view.left + 12 : view.left + 12 + text.width;
+    const maxX = rightSide ? view.right - 12 - text.width : view.right - 12;
+    const x = Math.min(Math.max(rawX, minX), maxX);
+    const y = Math.max(anchor.y - ATTACK_BADGE_OFFSET_Y, view.top + 110);
+    text
+      .setColor(rgbaColor(attackToneColor(state), 1))
+      .setPosition(x, y)
+      .setVisible(true);
+
+    if (ring) {
+      ring
+        .setPosition(anchor.x, anchor.y + 8)
+        .setVisible(true);
+      if (changed) {
+        // `setStrokeStyle` 会重建描边几何，只在状态/目标切换时调，不逐帧调。
+        ring.setStrokeStyle(2, attackToneColor(state), attackToneAlpha(state));
+      }
+    }
+
+    if (changed) this.playAttackFeedbackSwitch(state);
+    this.attackBadgeKey = key;
+  }
+
+  /** 目标/状态切换的一次性反馈：徽标短促放大；可偷袭时脚底环呼吸。 */
+  private playAttackFeedbackSwitch(state: AttackFeedbackState): void {
+    const text = this.attackBadgeText;
+    const ring = this.attackTargetRing;
+    this.attackBadgeTween?.stop();
+    this.attackRingTween?.stop();
+    this.attackBadgeTween = null;
+    this.attackRingTween = null;
+    text?.setScale(1);
+    ring?.setAlpha(1);
+    if (!text) return;
+    if (this.reduced) {
+      // 减弱动效：只换色/换字，不做放大与呼吸。
+      return;
+    }
+    text.setScale(1.14);
+    this.attackBadgeTween = this.tweens.add({
+      targets: text,
+      scale: 1,
+      duration: 180,
+      ease: 'Quad.easeOut',
+    });
+    if (ring && state === 'backstab') {
+      ring.setAlpha(0.55);
+      this.attackRingTween = this.tweens.add({
+        targets: ring,
+        alpha: { from: 0.55, to: 1 },
+        duration: 780,
+        yoyo: true,
+        repeat: -1,
+        ease: 'Sine.easeInOut',
+      });
+    }
+  }
+
+  /** 收掉头顶徽标与脚底环：对话/卡面/转场/结束/失去目标时都要走这里。 */
+  private hideAttackFeedback(): void {
+    this.attackBadgeTween?.stop();
+    this.attackRingTween?.stop();
+    this.attackBadgeTween = null;
+    this.attackRingTween = null;
+    this.attackBadgeText?.setVisible(false).setScale(1);
+    this.attackTargetRing?.setVisible(false).setAlpha(1);
+    this.attackBadgeKey = '';
   }
 
   /**
@@ -4171,20 +4381,6 @@ export class Ch01KitchenScene extends UIScene {
       }
     }
     return best;
-  }
-
-  /** 这一只现在能不能背刺（决定按钮写「偷袭」还是「攻击」）。 */
-  private isBackstabTarget(enemy: KitchenEnemy): boolean {
-    const player = this.player;
-    if (!player) return false;
-    return canBackstab({
-      enemy: enemy.position,
-      enemyFacingRad: enemy.facingRad,
-      player: player.position,
-      alert: enemy.alertValue,
-      phase: enemy.phase,
-      tileSize: this.room.tileSize,
-    });
   }
 
   private onInteractKey(event: KeyboardEvent): void {
@@ -4464,18 +4660,14 @@ export class Ch01KitchenScene extends UIScene {
      * 结算方式：背后 + 未警觉 → stealth；「?」→ 战斗我方先手；「!」→ 按速度；
      * 其余（正面/侧面主动打一个还没发现你的）→ 我方先手。详见 `resolveEngagement()`。
      */
-    const engagement: Engagement = resolveEngagement({
-      enemy: target.position,
-      enemyFacingRad: target.facingRad,
-      player: player.position,
-      alert: target.alertValue,
-      phase: target.phase,
-      tileSize: this.room.tileSize,
-    });
+    const engagement = this.engagementFor(target);
+    if (!engagement) return;
     const stealth = engagement.mode === 'stealth';
     this.attackTarget = null;
     this.backstabAvailable.value = false;
-    this.attackLabel.value = '攻击';
+    this.attackState.value = 'none';
+    this.attackLabel.value = interactHint(attackVerbFor('none'), BACKSTAB_KEY);
+    this.hideAttackFeedback();
     const targetPos = { x: target.position.x, y: target.position.y };
     const from = { x: player.position.x, y: player.position.y };
     const angle = Math.atan2(targetPos.y - from.y, targetPos.x - from.x);
@@ -4652,8 +4844,9 @@ export class Ch01KitchenScene extends UIScene {
     // 攻击/背刺立刻失效（`findAttackTarget()` 在伪装期返回 null）。
     this.attackTarget = null;
     this.backstabAvailable.value = false;
-    this.attackLabel.value = '攻击';
-    this.backstabText?.setVisible(false);
+    this.attackState.value = 'none';
+    this.attackLabel.value = interactHint(attackVerbFor('none'), BACKSTAB_KEY);
+    this.hideAttackFeedback();
     this.ensureDisguiseBody(cast);
     this.syncStealthBadge();
     audioDirector.playSfxAt(CH01_KITCHEN_ASSET_KEYS.audio.transform, { volume: 0.35 });
@@ -5511,7 +5704,7 @@ export class Ch01KitchenScene extends UIScene {
     // `this.dialogue` 已经是非空，`restoreControl()` 会按状态收掉摇杆；
     // 不要在这里直接 setEnabled——直接调用会和统一判定打架（2026-11-29 锅盖卡人）。
     this.restoreControl();
-    this.backstabText?.setVisible(false);
+    this.hideAttackFeedback();
     // 幕标记（「◆ 躲到屏风后」/草堆点）跟着对话一起收：`syncHideMarker()` 自己的条件里就有
     // `!this.dialogue`，但以前没人在这里叫它，门开之后再按 E 看 `gate-repeat` 时金标会留在
     // 对话框背后（2026-12-06 邮件 243 实机截图里能看到）。
@@ -5724,7 +5917,7 @@ export class Ch01KitchenScene extends UIScene {
     const checkpoint = isTrackingPhase(phase) ? trackingCheckpointFor(phase) : this.retryPhase;
     const line = trackingSpotLine(spotter);
     this.joystick?.setEnabled(false);
-    this.backstabText?.setVisible(false);
+    this.hideAttackFeedback();
     this.highlightRing?.setVisible(false);
     this.startDialogue([line], () => {
       if (this.ended) return;
@@ -5744,7 +5937,7 @@ export class Ch01KitchenScene extends UIScene {
     this.dialogueVisible.value = false;
     this.syncHideMarker();
     this.pairWaitText?.setVisible(false);
-    this.backstabText?.setVisible(false);
+    this.hideAttackFeedback();
     this.alertText.value = '';
     this.alertBorder?.clear();
     this.failCard = openKitchenFailCard(this.mvvm, {
@@ -5801,7 +5994,7 @@ export class Ch01KitchenScene extends UIScene {
     saveProgress('kitchen.done', { preview: this.preview });
     this.clearActionHud();
     this.joystick?.setEnabled(false);
-    this.backstabText?.setVisible(false);
+    this.hideAttackFeedback();
     this.syncHideMarker();
     this.pairWaitText?.setVisible(false);
     this.alertBorder?.clear();
@@ -6253,8 +6446,14 @@ export class Ch01KitchenScene extends UIScene {
     this.hideMarkerTween = null;
     this.pairWaitText?.destroy();
     this.pairWaitText = null;
-    this.backstabText?.destroy();
-    this.backstabText = null;
+    this.attackBadgeTween?.stop();
+    this.attackBadgeTween = null;
+    this.attackRingTween?.stop();
+    this.attackRingTween = null;
+    this.attackBadgeText?.destroy();
+    this.attackBadgeText = null;
+    this.attackTargetRing?.destroy();
+    this.attackTargetRing = null;
     this.stealthBadge?.destroy();
     this.stealthBadge = null;
     this.stealthClockText?.destroy();

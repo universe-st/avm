@@ -9,6 +9,7 @@ import { iconButton } from './card-kit';
 import { UI_ICON_KEYS } from '../assets/keys';
 import { AVM_THEME } from '../theme/theme';
 import { cssColor } from '../theme/avm-tokens';
+import { attackToneColor, type AttackFeedbackState } from './attack-target';
 
 /**
  * 底部三键的统一几何（设计 px）。
@@ -45,11 +46,22 @@ function actionKey(
     readonly enabled?: () => boolean;
     /** 显不显示；省略 = 永远显示。 */
     readonly visible?: () => boolean;
+    /** 可用时的图标颜色；省略 = 按 variant 取主题文字色。 */
+    readonly tint?: () => number;
+    /** 颜色跟着这个 ref 变（攻击键的六态）；省略 = 只跟 enabled 变。 */
+    readonly tintSource?: Ref<AttackFeedbackState>;
+    /** 文字颜色；省略 = 按 variant/disabled 取主题色。 */
+    readonly labelColor?: () => number;
     readonly onClick: () => void;
   },
 ): ButtonWidget {
   const readEnabled = options.enabled ?? ((): boolean => true);
-  const icon = model.makeIcon(iconKey, KEY_ICON_SIZE, keyIconTint(options.variant, readEnabled()));
+  // 禁用时一律灰；可用时才让状态色参与（暗红/金色/琥珀/朱红）。
+  const readTint = (): number =>
+    readEnabled()
+      ? (options.tint?.() ?? keyIconTint(options.variant, true))
+      : AVM_THEME.colors.textDisabled;
+  const icon = model.makeIcon(iconKey, KEY_ICON_SIZE, readTint());
   const button = iconButton(label, icon, {
     name: options.name,
     variant: options.variant,
@@ -58,12 +70,19 @@ function actionKey(
     height: KEY_HEIGHT,
     padding: KEY_PADDING,
     disabled: () => !readEnabled(),
+    ...(options.labelColor ? { labelColor: options.labelColor } : {}),
     ...(options.visible ? { visible: options.visible } : {}),
     onClick: options.onClick,
   });
   if (options.enabled) {
-    bindValue(button, readEnabled, (enabled) => {
-      icon.setTint(keyIconTint(options.variant, enabled));
+    bindValue(button, readEnabled, () => {
+      icon.setTint(readTint());
+    });
+  }
+  if (options.tintSource) {
+    const readState = options.tintSource;
+    bindValue(button, () => readState.value, () => {
+      icon.setTint(readTint());
     });
   }
   return button;
@@ -87,8 +106,15 @@ export interface KitchenHudModel {
    * 不只限背后偷袭；键位仍是 K。
    */
   readonly backstabAvailable: Ref<boolean>;
-  /** 攻击键文案：「偷袭」（可背刺）或「攻击」（其余情况）。 */
+  /** 攻击键文案（含键位，场景写）：桌面 `[K] 偷袭` / `[K] 攻击`，触屏只有动作名。 */
   readonly attackLabel: Ref<string>;
+  /**
+   * 攻击反馈状态（A08）：none / attack / backstab / suspicious / chase。
+   *
+   * 按钮文字与图标颜色都由它驱动；颜色只取 `attackToneColor()` 里的主题令牌。
+   * 伪装期仍由 `disguised` / `stealthDisguised` 隐藏按钮并留占位。
+   */
+  readonly attackState: Ref<AttackFeedbackState>;
   /** 背刺变身的 10 秒伪装：底部攻击键隐藏（不挂第四幕那个「善变」徽章）。 */
   readonly stealthDisguised: Ref<boolean>;
   /** 伪装期：底部「偷袭」按钮隐藏（稿本 §4-1）。 */
@@ -264,16 +290,22 @@ export function buildKitchenHud(model: KitchenHudModel): void {
                 { name: 'kitchen-key-sneak', variant: 'secondary', onClick: model.onSneak },
               );
               /**
-               * 攻击键：伪装期（剧本「善变」/ 背刺变身）整键隐藏，语义不变。
+               * 攻击键（A08）：按钮文字是动作名 + 键位（场景写 `[K] 偷袭` / 触屏 `偷袭`），
+               * 颜色与图标表示「这一下会怎样」：灰=没有目标、暗红=普通攻击、金=可偷袭、
+               * 琥珀=先手、朱红=遭遇。目标是谁由头顶徽标与脚底环回答，按钮不重复那一层。
                *
+               * 伪装期（剧本「善变」/ 背刺变身）整键隐藏，语义不变。
                * 隐藏时留一个同尺寸的占位：另外两键不会跳到拇指底下——
                * 刚按完「偷袭」就误触「交互」是真实会发生的（按钮在手下换了位置）。
                */
               actionKey(model, () => model.attackLabel.value, UI_ICON_KEYS.backstab, {
                 name: 'kitchen-key-attack',
-                variant: 'primary',
+                variant: 'secondary',
                 enabled: () => model.backstabAvailable.value,
                 visible: () => !model.disguised.value && !model.stealthDisguised.value,
+                tint: () => attackToneColor(model.attackState.value),
+                tintSource: model.attackState,
+                labelColor: () => attackToneColor(model.attackState.value),
                 onClick: model.onBackstab,
               });
               Spacer({

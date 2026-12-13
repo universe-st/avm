@@ -103,7 +103,7 @@ export class KitchenEnemy {
     // 名字牌保留（`PairActor.topY` 的口径依赖它；这里也不动）。气泡整体挂在名字牌上方：
     // 尾巴尖（气泡中心 +34）落在名字牌上沿再往上 4px。
     this.bubbleOffsetY = labelY - 12 - 34 + 24;
-    this.label = makeSceneText(scene, 0, labelY, def.label ?? (this.guard ? '门卫' : this.cook ? '御厨' : '幻影'), {
+    this.label = makeSceneText(scene, 0, labelY, this.displayName, {
       size: 14,
       color: this.guard ? 0xff9a86 : this.cook ? 0xf0c070 : 0xe8d6b0,
       alpha: 0.8,
@@ -128,6 +128,11 @@ export class KitchenEnemy {
 
   get position(): MapPoint {
     return this.unit.position;
+  }
+
+  /** 头顶显示名（与名字牌同一套回退：门卫 / 御厨 / 幻影）。 */
+  get displayName(): string {
+    return this.def.label ?? (this.guard ? '门卫' : this.cook ? '御厨' : '幻影');
   }
 
   get facingRad(): number {

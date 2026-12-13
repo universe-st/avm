@@ -224,7 +224,7 @@ pnpm android:release
 
 41. **网页端滚轮默认行为关闭、键位唯一（2026-12-05 邮件 236）**：`main.ts` 的 `input.mouse.preventDefaultWheel`
    必须为 `true`（否则滚轮会滚动/缩放页面）；偷袭键 `BACKSTAB_KEY='K'`、潜行 `Shift`，提示文案必须走
-   `interactHint('偷袭', BACKSTAB_KEY)`，不要在场景里手写 `[J]`/`[K]`。护栏 `test/kitchen-input-bindings.test.ts`。
+   `interactHint(attackVerbFor(...), BACKSTAB_KEY)`，不要在场景里手写 `[J]`/`[K]`。护栏 `test/kitchen-input-bindings.test.ts`。
    **2026-12-12 交互提示去重（只做了寝室）**：寝室世界里那条同名提示文字整条删掉（`ch01-dorm-scene.ts` 不再有
    `promptText`——它和右下按钮重复，又必然压住 228 设计 px 高的主角），世界里只剩**金圈**（`highlightRing`）
    + §53 的追踪星标；键位提示全部放进**右下交互按钮**，文案走 `interactHint()`（`src/ui/interaction-hint.ts`：
@@ -232,10 +232,16 @@ pnpm android:release
    最长文案「[E] 翻找自己的床」实测 203px + 36px 图标 + 间距与两侧 6px 内缩 = 257，250 时图标被挤到 29px）。
    **2026-12-14 A07 起御膳房也跟进了通用交互提示**：世界里的 `promptText`（`showPrompt()`）已删，
    靠近交互物/躲藏点只留金圈；底部三键的 `interactLabel` 改由 `interactHint()` 写
-   （桌面 `[E] 查看传膳门`、触屏只动作名）。**仍保留** `backstabText`（攻击目标头顶的
-   `[K] 偷袭` / `[K] 攻击`）——它同时承担「选中了哪一只」的目标定位，留给 A08。
+   （桌面 `[E] 查看传膳门`、触屏只动作名）。
+   **2026-12-14 A08「偷袭与攻击状态强化」**：攻击目标头顶不再写 `[K] 偷袭` / `[K] 攻击`
+   （`backstabText` 已改名 `attackBadgeText`），只写 `◆ 目标名 · 背袭/交战/先手/遭遇`
+   + 脚底高亮环——它回答「锁定了谁、现在什么状态」；动作名与键位只在底部攻击键
+   （桌面 `[K] 偷袭` / `[K] 攻击`、触屏只动作名）。反馈与结算同源：`updateNear()` 与 `onAttack()`
+   都读 `engagementFor()`（内部唯一调用 `resolveEngagement()`），**不许**在 UI 侧另写背后/警觉判定；
+   颜色由 `attackToneColor()` 取主题令牌（灰/暗红/金/琥珀/朱红），伪装期仍是隐藏攻击键 + 同尺寸占位。
    护栏 `test/beautify-wp2-hud.test.ts` + `test/ch01-kitchen-interact-dedup.test.ts`；
-   契约见 `docs/CH01-ACCEPTANCE.md` §17。
+   A08 另加 `test/attack-target.test.ts` + `test/ch01-kitchen-attack-feedback.test.ts`；
+   契约见 `docs/CH01-ACCEPTANCE.md` §17（A07）/ §18（A08）。
 
 42. **切换场景期间加载页必须撑到新场景画完第一帧（2026-12-05 用户实机「跳过之后黑屏很久」）**：
     资源 `ready` 只代表**下载**完；新场景 `create()` 还要上传纹理、建房间/迷雾，桌面实测约 0.5s、
@@ -533,7 +539,8 @@ pnpm android:release
       归零恢复原样（短白闪 + `transform` 音效）。`prefers-reduced-motion` 只影响抖动/闪烁——本实现不做抖动。
       开局第一次背刺会 `dismissTutorial()`：新手指引面板挂在屏幕中段，正好盖住头顶电子屏。
     - **攻击距离 2.2 格**（`ATTACK_RANGE_TILES`）：不再要求贴身；键位仍是 K，提示统一
-      `interactHint('偷袭'|'攻击', BACKSTAB_KEY)`。底栏 `attackLabel` 在 `canBackstab` 时写「偷袭」、其余写「攻击」；
+      `interactHint(attackVerbFor(attackState), BACKSTAB_KEY)`（A08 见规则 41：六态色 + 头顶徽标）。
+      底栏 `attackLabel` 在可偷袭时写「偷袭」、其余写「攻击」；
       `backstabAvailable` 保留旧名但语义是「2.2 格内有目标」（注释里写明）。
     - **被追到一律 `initiative:'enemy'`**（`updatePatrols` 的 `enemy.caught` 分支），
       不再按「贴你的那只在不在玩家视野里」分支；`ambush.ts` 的 `contactInitiative()` 已不被御膳房调用。

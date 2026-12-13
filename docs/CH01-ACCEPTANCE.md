@@ -661,7 +661,7 @@ prep 四选项没有计时；console 0 error；预览不写盘。
    合法预览 phase（项目刻意不为验收扩 phase）；它由 `test/ch01-kitchen-interact-dedup.test.ts`
    的源码断言守 `KITCHEN_FETCH_FOOD_MARKER` / `syncHideMarker`，但本轮没有跑完整端菜流程。
 2. 攻击目标头顶 `[K] 偷袭` / `[K] 攻击` 文字保留（理由见上）；它仍与右下攻击按钮的动作名
-   有语义重叠，留给 A08 统一。
+   有语义重叠，留给 A08 统一（**已由 §18 落地**：头顶改为 `◆ 目标名 · 状态`，动作与键位只在底栏）。
 3. 只在桌面 Chromium 的设备模拟上跑（390×844 DPR2.2 / 788×1288 DPR2 / 1200×648），
    未上真机 APK / Android WebView / iPhone；触摸是 CDP `Input.dispatchTouchEvent`，
    不是真手指，未覆盖多点触控与滑动误触。
@@ -669,3 +669,71 @@ prep 四选项没有计时；console 0 error；预览不写盘。
    长按重复节奏差异；`interactHint()` 的 `isTouchUi()` 有进程级缓存，未测同页切换设备形态。
 5. 没有做完整的「标题→开幕→寝室→金殿→御膳房→跟踪→躲藏→端菜→应答→结束卡」全流程；
    本轮只从御膳房三个预览点进入，确认交互去重与单点/重复触发边界。
+
+## 18. A08 偷袭与攻击状态强化（2026-12-14）
+
+用户目标（2026-12-13《游戏界面与操作优化分析》A08，原文 530–556 行）：
+保留攻击目标定位，优化「可偷袭 / 普通攻击 / 目标选择」状态反馈，去掉头顶与底部动作文案重复；
+六态必须一眼可分：没有目标、可以攻击、可以偷袭、敌人起疑、正在追击、伪装期间；
+**不改变任何战斗判定规则**。
+
+验收 URL：`/?stage=scene.ch01.kitchen&phase=explore&spot=kitchen&hud=0`（无目标）、
+`...&spot=backstab`（背后）、`...&spot=larder`（库房侧面）、`...&spot=gate`（交互 E）。
+
+| 项 | 行为契约 |
+| --- | --- |
+| 头顶 | 只写 `◆ 目标名 · 背袭/交战/先手/遭遇`，挂在目标名字左/右侧（避开 `?`/`!` 气泡）；不再写 `[K] 偷袭` / `[K] 攻击`。名字保留，确保多怪贴身时仍能看出「选中了哪一只」 |
+| 目标高亮 | 目标脚底一圈高亮环：可偷袭金色最亮并呼吸，普通攻击暗红最克制，起疑琥珀、追击朱红；失去目标/伪装时与徽标一起收掉 |
+| 底部 | 动作名 + 键位的唯一出口：`interactHint(attackVerbFor(state), BACKSTAB_KEY)`，桌面 `[K] 偷袭` / `[K] 攻击`，触屏只动作名；按钮与图标颜色由 `attackState` 驱动（灰 / 暗红 / 金 / 琥珀 / 朱红） |
+| 判定同源 | `updateNear()` 与 `onAttack()` 都读 `engagementFor()`，内部唯一调 `resolveEngagement()`；`attackStateFromReason()` 只映射 `reason`（backstab/suspicious/chase/proactive），UI 不另写背后/警觉/先手判定。`resolveEngagement()`、`canBackstab()`、`ATTACK_RANGE_TILES` 一个字没改 |
+| 起疑 / 追击 | `?` → 琥珀 + `先手`；`!` → 朱红 + `遭遇`；动作名仍「攻击」，与实际结算（我方先手 / 按速度）一致 |
+| 伪装 | 背刺成功后的 10 秒 `stealthDisguised` 隐藏攻击键并保留同尺寸占位（潜行/交互不跳位），头顶电子屏倒计时照旧；第四幕「善变」60 秒是另一套，不混用 |
+| 草堆 | 已躲藏但老肯走到草堆（`haystackReady`）也给出可偷袭状态：底部「偷袭」、头顶 `◆ 老肯 · 背袭`（旧实现这条路径会挂着「攻击」） |
+| 目标切换 / 失范围 | 换到 2.2 格内另一只时徽标名字与状态立即更新；离开范围时徽标、高亮环、按钮可用态一起复位 |
+| 颜色 / 动效 | 颜色只取 `AVM_THEME` / `AVM_STATE_COLORS`；切换目标短促放大、可偷袭脚底环呼吸；`prefers-reduced-motion` 下只换字/换色（徽标 scale=1、环 alpha=1），不放大不呼吸 |
+| 不新增防抖 | 只沿用 `event.repeat` 早退与 `onAttack()` 既有闸门；本轮没有新增 debounce / throttle |
+| 音效 | 原文「可偷袭短促提示音」**本轮未做**，留给后续音频项；其余五态反馈已落地 |
+
+**真值文件**：`src/ui/attack-target.ts`（`AttackFeedbackState` / `attackStateFromReason()` /
+`attackTargetHint()` / `attackVerbFor()` / `attackToneColor()` / `attackToneAlpha()`）、
+`src/scenes/ch01-kitchen-scene.ts`（`engagementFor()` / `syncAttackFeedback()` /
+`playAttackFeedbackSwitch()` / `hideAttackFeedback()` / `updateNear()`）、
+`src/ui/ch01-kitchen-hud.ts`（`attackState` → `labelColor` / icon tint）、
+`src/theme/theme.ts`（`AVM_STATE_COLORS.attack/chase`）。
+
+**护栏**：`test/attack-target.test.ts`（5 例：reason 映射 / 动作词不混状态 / 徽标不含动作与键位 /
+五态颜色全不同且取主题令牌 / 环透明度）、`test/ch01-kitchen-attack-feedback.test.ts`
+（7 例：世界层无动作文案 / 底部唯一出口 / 判定同源且 `resolveEngagement` 只有一处调用 /
+六态接入 HUD / 目标定位与高亮环 / reduced-motion 与无防抖 / 草堆可偷袭态）。
+既有 `test/kitchen-input-bindings.test.ts`、`test/beautify-wp4-kitchen.test.ts`、
+`test/ch01-kitchen-interact-dedup.test.ts` 同步更新并通过。
+
+**实机取证**：`.evidence/docs/screenshots/ui-20261213/A08/`
+（`verify-a08-attack-feedback-2026-12-14.mjs`：动态 Vite + 独立 Chromium + `finally` 关闭；
+before 用 `453ca59` 独立 worktree，after 用当前工作树）。
+390×844 DPR2.2 触屏与 1200×648 桌面各跑一遍；真实传送只用于摆位（DEV `__avmKitchen().teleport`），
+攻击/交互仍走真实键位/按钮。覆盖无目标、可偷袭、普通攻击、起疑、追击、伪装、目标切换、失去范围；
+桌面 K / 手机点按攻击键背袭后进入 10 秒伪装（不进战斗），正面攻击仍进 `battle-ch01`，
+E / 手机点交互键仍能打开传膳门对话。另有 reduced-motion 393 宽一次。
+`report.json` **94 / 94** 断言通过、console 0 error、预览 localStorage 前后均为 `{}`；
+截图 21 张 after（含 gate/battle/reduced-motion）+ 6 张 before（手机/桌面 × 无目标/背袭/正面），共 27 张。
+
+修复前（`453ca59`）对照：手机头顶 `偷袭` 与右下按钮 `偷袭` 同名；桌面头顶 `[K] 偷袭` /
+`[K] 攻击` 与底部动作名重复，且没有任何「先手/遭遇」提示；攻击键固定鎏金底，三态无法一眼分开。
+
+**`pnpm check`**：通过（`pnpm typecheck`；vitest **161 files / 1643 tests**；
+`assets:check` **332 key / 332 url**；`assets:pass` 可走格 **509 / 1782**）。
+
+**未验证 / 边界**：
+
+1. 原文「可以偷袭：短促提示音」未做（lead 已明确音效可留后续）；目标「边缘微亮」以**脚底高亮环 +
+   头顶徽标**实现，没有给敌人 sprite 做描边/自发光（避免与受击红闪、溶解淡出抢 tint）。
+2. 只在桌面 Chromium 的设备模拟上跑（390×844 DPR2.2 / 1200×648），未上真机 APK / Android WebView /
+   iPhone；触摸是 CDP 触摸点按，不是真手指。
+3. 起疑 / 追击是让静止御厨真实看见玩家后等到 `?` / `!` 抓拍；窗口较短，取证脚本在抓拍瞬间暂停
+   Phaser loop，再恢复并传送离开，**没有**为了截图改 `PatrolUnit` 的 alert/phase。
+4. 目标切换用「御厨 → 库房站桩太监」两次传送验证（目标 id / 名字 / 颜色都换），没有覆盖
+   「两只怪同时在 2.2 格内反复抢最近目标」的极端站位。
+5. 没有做完整「标题→开幕→寝室→金殿→御膳房→跟踪→躲藏→端菜→应答→结束卡」全流程；
+   本轮从御膳房预览点进入，重点验证攻击状态与实际 K/E 行为。
+6. 背袭伪装只验了「攻击键隐藏 + 10 秒倒计时 + 不进战斗」，没有在伪装期继续走位/被视锥扫到的长流程。

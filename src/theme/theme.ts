@@ -39,6 +39,20 @@ export const AVM_THEME: Theme = {
   motion: { enter: 220, exit: 160 },
 };
 
+/**
+ * 攻击状态色（2026-12-14 A08「偷袭与攻击状态强化」）。
+ *
+ * 主题基础色里没有「暗红 / 朱红」两档，但这两个状态必须一眼分得开，
+ * 所以集中放在主题文件里，场景与 UI 只引用这里，不写十六进制。
+ *
+ * - `attack`：可以普通攻击（会进战斗）——暗红；
+ * - `chase`：正在被追击（按速度跑条）——朱红，比暗红更亮、更急。
+ */
+export const AVM_STATE_COLORS = {
+  attack: 0xc0453a,
+  chase: 0xf05446,
+} as const;
+
 export function applyTheme(): void {
   setTheme(AVM_THEME);
 }

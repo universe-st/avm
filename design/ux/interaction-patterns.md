@@ -180,7 +180,7 @@ A06 保持现有固定中心契约，等 A09「原地观察」/ A10「右下操�
 | 远距离指引 | 不随去重删除：`syncHideMarker()` 的「◆ 躲到屏风后」「◆ 端起黄金脆皮鸡」、任务星标、金圈都保留 |
 | 躲藏态 | 进藏后按钮切「离开」；出藏回到动作名；世界层不重复「离开」 |
 | 连续触发 | 键盘 `event.repeat` 早退；`interact()` 对对话/卡面/结束/转场/演出/待机锁早退；进藏 450ms 保护期，双击不会「进藏→立刻出藏」。**不新增全局防抖** |
-| 不纳入本轮 | 攻击目标头顶的 `[K] 偷袭` / `[K] 攻击` 世界文字保留（同时承担目标定位），留给 A08 |
+| 不纳入本轮 | 攻击目标头顶的 `[K] 偷袭` / `[K] 攻击` 世界文字保留（同时承担目标定位），留给 A08；**A08 已改为「目标名 + 状态」并去掉动作重复，见下节** |
 
 **真值文件**：`src/scenes/ch01-kitchen-scene.ts`（`updateNear` / `showInteractRing` /
 `onInteractKey` / `interact`）、`src/ui/interaction-hint.ts`、`src/ui/ch01-kitchen-hud.ts`。
@@ -193,3 +193,41 @@ A06 保持现有固定中心契约，等 A09「原地观察」/ A10「右下操�
 `.evidence/docs/screenshots/ui-20261213/A07/`（动态 Vite + 独立 Chromium + `finally` 关闭；
 390×844 DPR2.2 / 788×1288 DPR2 / 1200×648；`report.json` **55 / 55**，console 0 error，
 预览 localStorage 前后 `{}`）。
+
+## A08 · 偷袭与攻击状态强化（2026-12-14）
+
+**适用画面**：御膳房探索里按 K / 点底部攻击键之前的目标反馈；草堆偷袭老肯同样适用。
+
+| 状态 | 底部攻击键 | 头顶徽标（世界层） | 目标高亮 |
+| --- | --- | --- | --- |
+| 没有目标 | 灰、禁用；桌面仍显示 `[K] 攻击` | 不显示 | 收掉 |
+| 可以攻击 | 暗红图标 / 文字，动作「攻击」 | `◆ 目标名 · 交战` | 暗红脚底环（最克制） |
+| 可以偷袭 | 金色图标 / 文字，动作「偷袭」 | `◆ 目标名 · 背袭` | 金色脚底环 + 呼吸（reduced 静态） |
+| 敌人起疑 | 琥珀色，动作仍「攻击」 | `◆ 目标名 · 先手` | 琥珀脚底环 |
+| 正在追击 | 朱红色，动作仍「攻击」 | `◆ 目标名 · 遭遇` | 朱红脚底环 |
+| 伪装期间 | 隐藏攻击键，保留同尺寸占位 | 不显示（10 秒电子屏倒计时照旧） | 收掉 |
+
+| 规则 | 约定 |
+| --- | --- |
+| 职责分层 | **头顶=目标定位 + 状态**（谁被锁定、背袭/交战/先手/遭遇）；**底部=动作名 + 键位**（桌面 `[K] 偷袭` / `[K] 攻击`，触屏只动作名）。世界层不再写 `[K] 偷袭` / `[K] 攻击`，避免同一动作两份 |
+| 判定同源 | `updateNear()` 与 `onAttack()` 都调 `engagementFor()`，内部**唯一**调 `resolveEngagement()`；`attackStateFromReason()` 只映射 `reason`，UI 不另写背后/警觉/先手判定。战斗判定一个字没改 |
+| 目标定位 | 徽标含目标名（`KitchenEnemy.displayName` / `PairActor.name`），挂在目标名字左/右侧并避开 `?`/`!` 气泡；脚底环跟着目标。目标切换/离开 2.2 格时徽标与环一起更新/收掉 |
+| 设备差异 | 底部动作名与键位仍走 `interactHint(attackVerbFor(state), BACKSTAB_KEY)`；触屏不出现 `[K]` |
+| 颜色 | 只取主题令牌：`AVM_THEME.colors.focusRing`（金）/ `warning`（琥珀）/ `textDisabled`（灰）+ `AVM_STATE_COLORS.attack`（暗红）/ `chase`（朱红）；HUD 不写十六进制 |
+| 动效 | 切换目标/状态时徽标短促放大、可偷袭时脚底环呼吸；`prefers-reduced-motion` 下只换字/换色，不放大、不呼吸 |
+| 伪装 | 背刺成功后的 10 秒伪装隐藏攻击键并留同尺寸占位（另外两键不跳位），头顶电子屏倒计时照旧；第四幕「善变」60 秒是另一套，不混用 |
+| 不新增防抖 | 沿用 `event.repeat` 早退与 `onAttack()` 的对话/卡面/结束/演出闸门；本轮没有新增任何全局 debounce / throttle |
+
+**真值文件**：`src/ui/attack-target.ts`（状态映射 / 徽标文案 / 颜色 / 环透明度）、
+`src/scenes/ch01-kitchen-scene.ts`（`engagementFor()` / `syncAttackFeedback()` / `playAttackFeedbackSwitch()`）、
+`src/ui/ch01-kitchen-hud.ts`（`attackState` 驱动按钮文字/图标颜色）、
+`src/theme/theme.ts`（`AVM_STATE_COLORS`）。
+
+**护栏**：`test/attack-target.test.ts`（五态映射 / 动作词不混状态 / 色板可分 / 环透明度）、
+`test/ch01-kitchen-attack-feedback.test.ts`（世界层不再有动作文案 / 底部唯一出口 / 判定同源 /
+六态接线 / 目标定位 / reduced-motion 与无防抖 / 草堆可偷袭态）。
+
+**验收契约**：`docs/CH01-ACCEPTANCE.md` §18；实机取证
+`.evidence/docs/screenshots/ui-20261213/A08/`（动态 Vite + 独立 Chromium + `finally` 关闭；
+before = `453ca59` 独立 worktree，after = 当前工作树；390×844 DPR2.2 / 1200×648；
+`report.json` **94 / 94**，console 0 error，预览 localStorage 前后 `{}`）。

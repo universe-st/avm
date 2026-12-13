@@ -20,7 +20,9 @@ describe('御膳房输入绑定', () => {
   });
 
   it('提示文案用同一个 BACKSTAB_KEY，不在别处手写 J', () => {
-    expect(scene).toContain("interactHint('偷袭', BACKSTAB_KEY)");
+    // A08 起动作名由六态映射给出（偷袭/攻击），键位仍只认 BACKSTAB_KEY。
+    expect(scene).toContain('interactHint(attackVerbFor(');
+    expect(scene).toContain('BACKSTAB_KEY');
     expect(scene).not.toContain("keydown-J");
   });
 
