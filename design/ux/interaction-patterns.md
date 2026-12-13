@@ -167,3 +167,29 @@ A06 保持现有固定中心契约，等 A09「原地观察」/ A10「右下操�
 
 **与 A02 的关系**：A06 取代 A02 的「严格 > 0.88 判跑」单阈值；A02 的键盘 R、潜行优先、
 控制锁、三档速度与失焦无粘键契约全部保留。
+
+## A07 · 御膳房交互提示去重（2026-12-14）
+
+**适用画面**：御膳房探索的交互物 / 躲藏点靠近提示（传膳门、后门、灶台、案台、屏风、草堆、柜子）。
+
+| 规则 | 约定 |
+| --- | --- |
+| 一个动作一处文案 | 世界层不再画与右下按钮同名的交互文字；靠近目标只显示金圈，动作名与键位统一在右下交互按钮 |
+| 设备分层 | 场景写 `interactLabel.value = interactHint(label)`：桌面 `[E] 查看传膳门`，触屏只显示「查看传膳门」。HUD 只渲染 ref，不判设备、不手写键位 |
+| 职责分层 | 顶部任务=要做什么；场景星标 / 屏风 / 案台标记=目标在哪里；金圈=正在和哪个对象交互；右下按钮=按下之后会发生什么；临时提示=为什么现在不能操作 |
+| 远距离指引 | 不随去重删除：`syncHideMarker()` 的「◆ 躲到屏风后」「◆ 端起黄金脆皮鸡」、任务星标、金圈都保留 |
+| 躲藏态 | 进藏后按钮切「离开」；出藏回到动作名；世界层不重复「离开」 |
+| 连续触发 | 键盘 `event.repeat` 早退；`interact()` 对对话/卡面/结束/转场/演出/待机锁早退；进藏 450ms 保护期，双击不会「进藏→立刻出藏」。**不新增全局防抖** |
+| 不纳入本轮 | 攻击目标头顶的 `[K] 偷袭` / `[K] 攻击` 世界文字保留（同时承担目标定位），留给 A08 |
+
+**真值文件**：`src/scenes/ch01-kitchen-scene.ts`（`updateNear` / `showInteractRing` /
+`onInteractKey` / `interact`）、`src/ui/interaction-hint.ts`、`src/ui/ch01-kitchen-hud.ts`。
+
+**护栏**：`test/ch01-kitchen-interact-dedup.test.ts`（6 例）；既有
+`test/ch01-kitchen-fetch-food.test.ts` / `test/ch01-kitchen-hide-flow.test.ts` /
+`test/beautify-wp4-kitchen.test.ts` / `test/interaction-hint.test.ts` 同步通过。
+
+**验收契约**：`docs/CH01-ACCEPTANCE.md` §17；实机取证
+`.evidence/docs/screenshots/ui-20261213/A07/`（动态 Vite + 独立 Chromium + `finally` 关闭；
+390×844 DPR2.2 / 788×1288 DPR2 / 1200×648；`report.json` **55 / 55**，console 0 error，
+预览 localStorage 前后 `{}`）。

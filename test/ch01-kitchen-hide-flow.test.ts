@@ -140,7 +140,7 @@ describe('第二幕 · 先躲进屏风，两人再进门', () => {
   it('躲藏格上的标记钉在屏风左边沿、且不会被屏幕右缘裁掉', () => {
     const marker = scene.slice(
       scene.indexOf('private syncHideMarker()'),
-      scene.indexOf('private showPrompt('),
+      scene.indexOf('private showInteractRing('),
     );
     expect(marker).toContain('KITCHEN_HIDE_SCREEN_MARKER');
     expect(marker).toContain('this.hideMarkerAnchor(at)');

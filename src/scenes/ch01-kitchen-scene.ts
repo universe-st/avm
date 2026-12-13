@@ -524,7 +524,6 @@ export class Ch01KitchenScene extends UIScene {
   private lastCarve = { x: Number.NaN, y: Number.NaN, heading: Number.NaN };
   private cones: Phaser.GameObjects.Graphics | null = null;
   private alertBorder: Phaser.GameObjects.Graphics | null = null;
-  private promptText: Phaser.GameObjects.Text | null = null;
   private backstabText: Phaser.GameObjects.Text | null = null;
   /**
    * 躲藏窗口的指路标记（「◆ 躲到屏风后」+ 金圈）。
@@ -1233,7 +1232,6 @@ export class Ch01KitchenScene extends UIScene {
     this.fog = null;
     this.cones = null;
     this.alertBorder = null;
-    this.promptText = null;
     this.backstabText = null;
     this.hideMarkerText = null;
     this.hideMarkerRing = null;
@@ -1252,7 +1250,7 @@ export class Ch01KitchenScene extends UIScene {
     this.dialogueHint.value = '继续';
     this.dialoguePageIndex.value = 0;
     this.dialoguePageCount.value = 1;
-    this.interactLabel.value = '交互';
+    this.interactLabel.value = interactHint('交互');
     this.interactAvailable.value = false;
     this.backstabAvailable.value = false;
     this.attackLabel.value = '攻击';
@@ -1357,12 +1355,6 @@ export class Ch01KitchenScene extends UIScene {
       .setScrollFactor(0)
       .setDepth(LAYERS.cinematic - 8);
 
-    this.promptText = makeSceneText(this, 0, 0, '', {
-      size: 22,
-      color: GOLD,
-      depth: LAYERS.effects,
-      stroke: 4,
-    }).setVisible(false);
     this.backstabText = makeSceneText(this, 0, 0, '', {
       size: 22,
       color: 0xffd166,
@@ -2155,7 +2147,6 @@ export class Ch01KitchenScene extends UIScene {
     this.alertEye?.setVisible(false);
     this.chaseHints?.clear();
     this.alertBorder?.clear();
-    this.promptText?.setVisible(false);
     this.backstabText?.setVisible(false);
     this.syncHideMarker();
     this.highlightRing?.setVisible(false);
@@ -3752,7 +3743,6 @@ export class Ch01KitchenScene extends UIScene {
     this.joystick?.setEnabled(false);
     this.interactAvailable.value = false;
     this.backstabAvailable.value = false;
-    this.promptText?.setVisible(false);
     this.backstabText?.setVisible(false);
     this.highlightRing?.setVisible(false);
     audioDirector.stopLoop(CH01_KITCHEN_ASSET_KEYS.audio.heartbeat);
@@ -3882,17 +3872,15 @@ export class Ch01KitchenScene extends UIScene {
       this.sneakReady.value = false;
       // 按钮灰掉了，但文案不能留着上一幕的：第四幕底部挂着「端起黄金脆皮鸡」
       // 就是忘在这里复位（2026-12-11 邮件 255 实机截图发现）。
-      this.interactLabel.value = '交互';
-      this.promptText?.setVisible(false);
+      this.interactLabel.value = interactHint('交互');
       this.backstabText?.setVisible(false);
       this.highlightRing?.setVisible(false);
       return;
     }
 
     if (this.hidden) {
-      this.interactLabel.value = '离开';
+      this.interactLabel.value = interactHint('离开');
       this.interactAvailable.value = true;
-      this.promptText?.setVisible(false);
       this.backstabText?.setVisible(false);
       this.syncHideMarker();
       this.highlightRing?.setVisible(false);
@@ -3918,23 +3906,24 @@ export class Ch01KitchenScene extends UIScene {
     this.attackLabel.value = this.haystackReady || backstab ? '偷袭' : '攻击';
 
     if (hide) {
-      this.interactLabel.value = KITCHEN_HIDE_PROMPTS[hide.id as keyof typeof KITCHEN_HIDE_PROMPTS] ?? '躲藏';
+      const label = KITCHEN_HIDE_PROMPTS[hide.id as keyof typeof KITCHEN_HIDE_PROMPTS] ?? '躲藏';
+      this.interactLabel.value = interactHint(label);
       this.interactAvailable.value = true;
       const marker = hide.marker ?? hide.at;
       const at = tileCenter(this.room, marker[0], marker[1]);
-      this.showPrompt(at, this.interactLabel.value);
+      this.showInteractRing(at);
     } else if (item) {
-      this.interactLabel.value =
+      const label =
         item.id in KITCHEN_INTERACTABLE_PROMPTS
           ? KITCHEN_INTERACTABLE_PROMPTS[item.id as KitchenInteractableId]
           : '交互';
+      this.interactLabel.value = interactHint(label);
       this.interactAvailable.value = true;
       const at = interactableCenter(this.room, item);
-      this.showPrompt(at, this.interactLabel.value);
+      this.showInteractRing(at);
     } else {
-      this.interactLabel.value = '交互';
+      this.interactLabel.value = interactHint('交互');
       this.interactAvailable.value = false;
-      this.promptText?.setVisible(false);
       this.highlightRing?.setVisible(false);
     }
 
@@ -3960,7 +3949,7 @@ export class Ch01KitchenScene extends UIScene {
    * 只把地形照亮不够——「躲起来」三个字等于没说（2026-12-06 邮件 242 用户原话：
    * 「剧情没有明确提示让他躲哪里去」）。所以这里有**两件东西**：
    * 1. 屏风正面一条常驻的金色标记「◆ 躲到屏风后」（右对齐，不会被屏幕右缘裁掉）；
-   * 2. 躲藏格上一圈脉动的金圈——走近了还有 [E] 提示与金圈接管（`showPrompt`）。
+   * 2. 躲藏格上一圈脉动的金圈——走近了只剩金圈与右下交互按钮（A07 去重，世界文字已删）。
    *
    * 只在这一幕、还没躲进去、没有对话/卡面/演出时显示；其余状态一律收掉，
    * 免得它留在草堆幕或结束卡背后。
@@ -4102,11 +4091,15 @@ export class Ch01KitchenScene extends UIScene {
     return { x: at.x, y: at.y - 140 };
   }
 
-  private showPrompt(at: MapPoint, label: string): void {
-    this.promptText
-      ?.setText(interactHint(label))
-      .setPosition(at.x + 69, at.y - 108)
-      .setVisible(true);
+  /**
+   * 交互目标只留金圈：动作名与键位统一在右下交互按钮（A07 去重）。
+   *
+   * 2026-12-14 之前这里还会在世界坐标 `at + (69, -108)` 再画一行同名文字
+   * （桌面 `[E] 查看传膳门`）。它和右下按钮重复，而且叠在主角头/胸口；
+   * 寝室 2026-12-12 已按同一规则删掉世界文字，御膳房在 A07 补上。
+   * 远距离指引不走这里：屏风 / 案台的「◆ …」标记在 `syncHideMarker()`。
+   */
+  private showInteractRing(at: MapPoint): void {
     this.highlightRing
       ?.setPosition(at.x, at.y + 16)
       .setVisible(true);
@@ -4350,7 +4343,6 @@ export class Ch01KitchenScene extends UIScene {
     this.hideCooldownUntil = this.time.now + 450;
     this.haystackReady = false;
     this.backstabAvailable.value = false;
-    this.promptText?.setVisible(false);
     this.syncHideMarker();
     this.highlightRing?.setVisible(false);
     this.joystick?.setEnabled(false);
@@ -4853,7 +4845,6 @@ export class Ch01KitchenScene extends UIScene {
     if (this.phase !== 'return' || this.ended || this.foodTaken) return;
     this.foodTaken = true;
     this.joystick?.setEnabled(false);
-    this.promptText?.setVisible(false);
     this.highlightRing?.setVisible(false);
     this.syncHideMarker();
     this.startDialogue(FETCH_FOOD_LINES, () => {
@@ -5520,7 +5511,6 @@ export class Ch01KitchenScene extends UIScene {
     // `this.dialogue` 已经是非空，`restoreControl()` 会按状态收掉摇杆；
     // 不要在这里直接 setEnabled——直接调用会和统一判定打架（2026-11-29 锅盖卡人）。
     this.restoreControl();
-    this.promptText?.setVisible(false);
     this.backstabText?.setVisible(false);
     // 幕标记（「◆ 躲到屏风后」/草堆点）跟着对话一起收：`syncHideMarker()` 自己的条件里就有
     // `!this.dialogue`，但以前没人在这里叫它，门开之后再按 E 看 `gate-repeat` 时金标会留在
@@ -5734,7 +5724,6 @@ export class Ch01KitchenScene extends UIScene {
     const checkpoint = isTrackingPhase(phase) ? trackingCheckpointFor(phase) : this.retryPhase;
     const line = trackingSpotLine(spotter);
     this.joystick?.setEnabled(false);
-    this.promptText?.setVisible(false);
     this.backstabText?.setVisible(false);
     this.highlightRing?.setVisible(false);
     this.startDialogue([line], () => {
@@ -5755,7 +5744,6 @@ export class Ch01KitchenScene extends UIScene {
     this.dialogueVisible.value = false;
     this.syncHideMarker();
     this.pairWaitText?.setVisible(false);
-    this.promptText?.setVisible(false);
     this.backstabText?.setVisible(false);
     this.alertText.value = '';
     this.alertBorder?.clear();
@@ -5787,7 +5775,7 @@ export class Ch01KitchenScene extends UIScene {
   private clearActionHud(): void {
     this.runOver.value = true;
     this.interactAvailable.value = false;
-    this.interactLabel.value = '交互';
+    this.interactLabel.value = interactHint('交互');
     this.backstabAvailable.value = false;
     this.sneakOn.value = false;
     this.alertText.value = '';
@@ -5813,7 +5801,6 @@ export class Ch01KitchenScene extends UIScene {
     saveProgress('kitchen.done', { preview: this.preview });
     this.clearActionHud();
     this.joystick?.setEnabled(false);
-    this.promptText?.setVisible(false);
     this.backstabText?.setVisible(false);
     this.syncHideMarker();
     this.pairWaitText?.setVisible(false);
@@ -6256,8 +6243,6 @@ export class Ch01KitchenScene extends UIScene {
     this.cones = null;
     this.alertBorder?.destroy();
     this.alertBorder = null;
-    this.promptText?.destroy();
-    this.promptText = null;
     this.hideMarkerText?.destroy();
     this.hideMarkerText = null;
     this.hideMarkerRing?.destroy();

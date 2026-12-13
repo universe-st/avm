@@ -609,3 +609,63 @@ prep 四选项没有计时；console 0 error；预览不写盘。
 4. 战斗 HUD 的 `行动表` 等原生文字是 14–16 设计 px，低于主题 xs；不在 A05 的
    标题/选项/菜单/探索 HUD 范围，未改。
 5. 触屏热区用 Playwright `touchscreen.tap`（真实触摸事件，但不是真手指）；未做多点/滑动误触测试。
+
+## 17. A07 御膳房交互提示去重（2026-12-14）
+
+用户目标（2026-12-13《游戏界面与操作优化分析》A07「御膳房交互提示去重」）：
+寝室已经完成交互提示去重，御膳房仍然同时有「场景交互文字 / 交互金圈 / 右下操作按钮 /
+任务星标 / 顶部任务目标」在表达同一个动作。职责应分成：顶部任务=要做什么、场景星标=目标
+在哪里、物体金圈=正在和哪个对象交互、右下按钮=按下之后会发生什么、临时提示=为什么现在
+不能操作。原始例子：靠近传膳门时门口金圈亮起、右下按钮显示「查看传膳门」，场景里不再额外
+重复一行「查看传膳门」；但远距离指引（未靠近屏风时提示屏风、端菜前指出案台）必须保留。
+
+验收 URL：`/?stage=scene.ch01.kitchen&phase=explore&spot=gate&hud=0`（传膳门）、
+`/?stage=scene.ch01.kitchen&phase=explore&spot=hay&hud=0`（干草堆双击）、
+`/?stage=scene.ch01.kitchen&phase=hide&spot=gate&hud=0`（屏风远距离标记）。
+
+| 项 | 行为契约 |
+| --- | --- |
+| 世界层 | 御膳房世界里那条同名交互提示文字（`promptText`）整条删除；靠近交互物/躲藏点时只显示金圈（`highlightRing`），不再在 `at + (69, -108)` 画一行文字。金圈位置与打开时机不变 |
+| 右下按钮 | **动作名 + 键位的唯一出口**。场景在 `updateNear()` 里统一写 `interactLabel.value = interactHint(label)`：桌面 `[E] 查看传膳门`，手机/平板只显示「查看传膳门」；HUD 原样渲染，不自己判设备。`interactHint()` 仍是唯一键位文案入口，场景不手写 `[E]` |
+| 职责分层 | 顶部任务目标（`objective`）保留且不动；任务星标 / 屏风「◆ 躲到屏风后」/ 案台「◆ 端起黄金脆皮鸡」/ 交互金圈全部保留。被删的只有「和右下按钮同名的世界文字」 |
+| 躲藏态 | 进藏后按钮文案切到 `离开`（桌面 `[E] 离开`）；出藏后回到「躲进干草堆」等动作名。世界里不再出现第二行「离开」 |
+| 连续触发 | 键盘 `keydown-E` 先 `preventDefault()` 再 `event.repeat` 早退；`interact()` 对 `dialogue / cardVisible / ended / warping / strikePlaying / encountering / doorOpening / beatLock` 早退；进藏设 450ms `hideCooldownUntil`，双击交互不会「进藏→立刻出藏」。不新增全局防抖 |
+| 合法后续 | 单次 E / 触屏点按仍能推门、进藏；对话中 Enter 仍推进台词；双击保护期过后单点「离开」仍能出藏 |
+| 明确保留 | 攻击目标头顶的 `[K] 偷袭` / `[K] 攻击` 世界文字**本轮不删**：它同时承担「选中了哪一只」的目标定位，属于 A08「偷袭与攻击状态强化」的范围。A07 只去重通用交互提示，不宣称「御膳房世界层已无任何文字」 |
+| 不改的东西 | 剧情判定、怪物数值、存档格式、A01–A06 的教程/移动/控制锁/限时窗/热区字号契约均未动 |
+
+**真值文件**：`src/scenes/ch01-kitchen-scene.ts`（`updateNear()` 的按钮文案分流、
+`showInteractRing()` 只定位金圈、`onInteractKey()` 的 repeat 闸门、`interact()` 的
+`hideCooldownUntil`）、`src/ui/interaction-hint.ts`、`src/ui/ch01-kitchen-hud.ts`
+（`kitchen-key-interact` 只渲染 `model.interactLabel.value`）。
+
+**护栏**：`test/ch01-kitchen-interact-dedup.test.ts`（6 例：世界无提示文字 / 金圈只定位 /
+按钮唯一出口 / 远距离指引保留 / 连续触发三道闸门 / 不活跃幕复位）；既有
+`test/ch01-kitchen-fetch-food.test.ts`、`test/ch01-kitchen-hide-flow.test.ts`、
+`test/beautify-wp4-kitchen.test.ts`、`test/interaction-hint.test.ts` 同步更新并通过。
+
+**实机取证**：`.evidence/docs/screenshots/ui-20261213/A07/`
+（`verify-a07-interact-dedup-2026-12-14.mjs`：动态 Vite + 独立 Chromium + `finally` 关闭）。
+390×844 DPR2.2 触屏、788×1288 DPR2 平板、1200×648 桌面各跑一遍；真实键盘 E / Enter、
+真实 CDP 触摸点按与双击。`report.json` **55 / 55** 断言通过、console 0 error、
+预览 localStorage 前后均为 `{}`。截图 13 张（修复后）+ 2 张修复前对照：
+修复前手机世界文字「查看传膳门」与右下按钮同名、桌面世界文字为 `[E] 查看传膳门`；
+修复后世界层无同名文字，手机按钮「查看传膳门」、桌面按钮 `[E] 查看传膳门`。
+
+**`pnpm check`**：通过（`pnpm typecheck`；vitest **159 files / 1631 tests**；
+`assets:check` **332 key / 332 url**；`assets:pass` 可走格 **509 / 1782**）。
+
+**未验证 / 边界**：
+
+1. `phase=return` 的「◆ 端起黄金脆皮鸡」远距离标记没有在预览里单独直拍——`return` 不是
+   合法预览 phase（项目刻意不为验收扩 phase）；它由 `test/ch01-kitchen-interact-dedup.test.ts`
+   的源码断言守 `KITCHEN_FETCH_FOOD_MARKER` / `syncHideMarker`，但本轮没有跑完整端菜流程。
+2. 攻击目标头顶 `[K] 偷袭` / `[K] 攻击` 文字保留（理由见上）；它仍与右下攻击按钮的动作名
+   有语义重叠，留给 A08 统一。
+3. 只在桌面 Chromium 的设备模拟上跑（390×844 DPR2.2 / 788×1288 DPR2 / 1200×648），
+   未上真机 APK / Android WebView / iPhone；触摸是 CDP `Input.dispatchTouchEvent`，
+   不是真手指，未覆盖多点触控与滑动误触。
+4. 连续触发只用 Playwright 的快速重按与 CDP `autoRepeat` 模拟，未覆盖不同系统/键盘的
+   长按重复节奏差异；`interactHint()` 的 `isTouchUi()` 有进程级缓存，未测同页切换设备形态。
+5. 没有做完整的「标题→开幕→寝室→金殿→御膳房→跟踪→躲藏→端菜→应答→结束卡」全流程；
+   本轮只从御膳房三个预览点进入，确认交互去重与单点/重复触发边界。

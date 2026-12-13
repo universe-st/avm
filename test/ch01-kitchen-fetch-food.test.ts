@@ -102,7 +102,7 @@ describe('邮件 255 第 2 条 · 端菜必须是一次真交互', () => {
     expect(marker).toContain("this.phase === 'return'");
     expect(marker).toContain('!this.foodTaken');
     // 不活跃的幕把按钮文案复位：第四幕底部挂着「端起黄金脆皮鸡」是实机发现的问题。
-    expect(near).toContain("this.interactLabel.value = '交互'");
+    expect(near).toContain("this.interactLabel.value = interactHint('交互')");
   });
 
   it('案台边不会顺手把玩家塞进草堆/屏风（end 这一幕只做端菜）', () => {

@@ -228,9 +228,12 @@ pnpm android:release
    + §53 的追踪星标；键位提示全部放进**右下交互按钮**，文案走 `interactHint()`（`src/ui/interaction-hint.ts`：
    桌面 `[E] 翻看小说`、触屏只动作名）。按钮宽 `INTERACT_BUTTON_WIDTH=258`（`src/ui/ch01-hud.ts`；
    最长文案「[E] 翻找自己的床」实测 203px + 36px 图标 + 间距与两侧 6px 内缩 = 257，250 时图标被挤到 29px）。
-   **御膳房没有跟着删**：世界里的 `promptText`（`showPrompt()`）与 `backstabText` 仍在，底部三键读的
-   `interactLabel` 也**没有**包 `interactHint()`（只有动作名），桌面端的 `[E]`/`[K]` 现在只在御膳房的世界文字里。
-   别把寝室这套说成「全项目已统一」。护栏 `test/beautify-wp2-hud.test.ts`。
+   **2026-12-14 A07 起御膳房也跟进了通用交互提示**：世界里的 `promptText`（`showPrompt()`）已删，
+   靠近交互物/躲藏点只留金圈；底部三键的 `interactLabel` 改由 `interactHint()` 写
+   （桌面 `[E] 查看传膳门`、触屏只动作名）。**仍保留** `backstabText`（攻击目标头顶的
+   `[K] 偷袭` / `[K] 攻击`）——它同时承担「选中了哪一只」的目标定位，留给 A08。
+   护栏 `test/beautify-wp2-hud.test.ts` + `test/ch01-kitchen-interact-dedup.test.ts`；
+   契约见 `docs/CH01-ACCEPTANCE.md` §17。
 
 42. **切换场景期间加载页必须撑到新场景画完第一帧（2026-12-05 用户实机「跳过之后黑屏很久」）**：
     资源 `ready` 只代表**下载**完；新场景 `create()` 还要上传纹理、建房间/迷雾，桌面实测约 0.5s、
