@@ -50,16 +50,19 @@ describe('新手指引文案', () => {
 
   it('最多 5 条、每条一行装得下（620 宽卡片在 390 屏上不溢出）', () => {
     for (const id of TUTORIAL_IDS) {
-      const tip = TUTORIAL_TIPS[id];
-      expect(tip.title.length, `${id} 标题过长`).toBeGreaterThan(0);
-      expect(tip.title.length, `${id} 标题过长`).toBeLessThanOrEqual(20);
-      expect(tip.lines.length, `${id} 条数超出`).toBeGreaterThan(0);
-      expect(tip.lines.length, `${id} 条数超出`).toBeLessThanOrEqual(5);
-      for (const line of tip.lines) {
-        expect(line.trim(), `${id} 空行`).not.toBe('');
-        // `Label` 的 `maxLines: 2` 超了会**截断**（不加省略号）：一条必须一行装下，
-        // 否则长句被硬拆成「20 字 + 剩 N 字」再把后面的内容挤掉（2026-12-11 实测踩过）。
-        expect(emWidth(line), `${id} 的「${line}」超过一行（${emWidth(line)} em）`).toBeLessThanOrEqual(19.5);
+      for (const touch of [false, true]) {
+        const tip = tutorialTip(id, touch);
+        const tag = `${id}${touch ? '（触屏）' : ''}`;
+        expect(tip.title.length, `${tag} 标题过长`).toBeGreaterThan(0);
+        expect(tip.title.length, `${tag} 标题过长`).toBeLessThanOrEqual(20);
+        expect(tip.lines.length, `${tag} 条数超出`).toBeGreaterThan(0);
+        expect(tip.lines.length, `${tag} 条数超出`).toBeLessThanOrEqual(5);
+        for (const line of tip.lines) {
+          expect(line.trim(), `${tag} 空行`).not.toBe('');
+          // `Label` 的 `maxLines: 2` 超了会**截断**（不加省略号）：一条必须一行装下，
+          // 否则长句被硬拆成「20 字 + 剩 N 字」再把后面的内容挤掉（2026-12-11 实测踩过）。
+          expect(emWidth(line), `${tag} 的「${line}」超过一行（${emWidth(line)} em）`).toBeLessThanOrEqual(19.5);
+        }
       }
     }
   });
@@ -105,6 +108,40 @@ describe('新手指引文案', () => {
     const battle = TUTORIAL_TIPS['battle.kitchen'].lines.join('\n');
     for (const keyword of ['技能', '跑条', '意志', '防御']) {
       expect(battle).toContain(keyword);
+    }
+  });
+
+  /**
+   * 设备化变体（A01，2026-12-13）：只有 `kitchen.controls` 的第 3–5 条换说法，
+   * 第 1–2 条复用桌面文案，其他教程一个字都不动。
+   */
+  it('触屏变体：手机点「偷袭」「攻击」「潜行」，不出现 K / Shift', () => {
+    const desktop = TUTORIAL_TIPS['kitchen.controls'];
+    const touch = tutorialTip('kitchen.controls', true);
+    expect(touch.lines).toHaveLength(5);
+    expect(touch.lines[1]).toBe(desktop.lines[1]);
+    const lines = touch.lines.join('\n');
+    expect(lines).toContain('偷袭');
+    expect(lines).toContain('攻击');
+    expect(lines).toContain('潜行');
+    // 规则信息必须保留：不进战斗 / 变身 10 秒 / ? 先手 / ! 按速度 / 贴墙。
+    for (const keyword of ['不进战斗', '10 秒', '?', '!', '按速度', '贴墙']) {
+      expect(lines).toContain(keyword);
+    }
+    // 手机没有实体键：不能出现桌面键位。
+    expect(touch.lines[2]).not.toContain('K');
+    expect(touch.lines[3]).not.toContain('K');
+    expect(lines).not.toContain('Shift');
+    // 桌面三行保持原文（键位提示仍在）。
+    expect(desktop.lines[2]).toContain('K');
+    expect(desktop.lines[3]).toContain('K');
+    expect(desktop.lines[4]).toContain('Shift');
+  });
+
+  it('其他教程的两端文案完全一致（只有 kitchen.controls 做设备化）', () => {
+    for (const id of TUTORIAL_IDS) {
+      if (id === 'kitchen.controls') continue;
+      expect(tutorialTip(id, true), `${id} 不该有触屏变体`).toEqual(tutorialTip(id, false));
     }
   });
 });
@@ -173,6 +210,9 @@ describe('新手指引接线（源码级）', () => {
     expect(tip).toContain('AVM_THEME.colors.primaryHover');
     // 文案不在这里。
     expect(tip).not.toContain('点左上角');
+    // 设备化文案：开卡时用统一输入形态判定，显式传给纯解析函数。
+    expect(tip).toContain('isTouchUi');
+    expect(tip).toContain('tutorialTip(options.id, isTouchUi())');
   });
 
   it('寝室：任务指引在移动指引收起之后，菜单指引在进入 prep 时', () => {

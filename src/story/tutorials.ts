@@ -101,9 +101,39 @@ export const TUTORIAL_TIPS: Readonly<Record<TutorialId, TutorialTip>> = {
   },
 };
 
-/** 按 id 取文案；未知 id 由类型系统挡住（运行期只可能是被外部数据污染）。 */
-export function tutorialTip(id: TutorialId): TutorialTip {
-  return TUTORIAL_TIPS[id];
+/**
+ * 触屏设备上替换的正文条目（**只替换 `kitchen.controls` 的第 3–5 条**）。
+ *
+ * 手机没有实体键盘：`K` / `Shift` 会让玩家去找不存在的键。这里只把「按什么键」
+ * 换成底部操作条上真实存在的按钮名（「偷袭」「攻击」「潜行」），
+ * 规则信息（不进战斗、变身 10 秒、? 先手、! 按速度、贴墙）一个字都不删。
+ * 键是行下标：第 1–2 条（视锥 / 地图）两端共用，不做覆盖。
+ */
+const TOUCH_LINE_OVERRIDES: Readonly<
+  Partial<Record<TutorialId, Readonly<Record<number, string>>>>
+> = {
+  'kitchen.controls': {
+    2: '背后点「偷袭」：不进战斗，变身 10 秒。',
+    3: '被发现时点「攻击」；? 先手，! 按速度。',
+    4: '贴墙点「潜行」：更慢更隐蔽。',
+  },
+};
+
+/**
+ * 按 id 取文案；未知 id 由类型系统挡住（运行期只可能是被外部数据污染）。
+ *
+ * `touch` 是**显式入参**（不在这个纯函数里读设备）：调用方在开卡那一拍
+ * 用 `isTouchUi()` 判定后传进来，文案层因此仍可单测两端。
+ * `touch === false` 时原样返回 `TUTORIAL_TIPS[id]`。
+ */
+export function tutorialTip(id: TutorialId, touch = false): TutorialTip {
+  const tip = TUTORIAL_TIPS[id];
+  const overrides = touch ? TOUCH_LINE_OVERRIDES[id] : undefined;
+  if (overrides === undefined) return tip;
+  return {
+    ...tip,
+    lines: tip.lines.map((line, index) => overrides[index] ?? line),
+  };
 }
 
 /** 是不是已知教程 id（`parseSettings()` 用它清洗 localStorage 里的脏值）。 */

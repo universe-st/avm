@@ -401,17 +401,34 @@
 | 项 | 结果 |
 | --- | --- |
 | 组件 | `src/ui/tutorial-tip.ts`（`openTutorialTip` + `TutorialPresenter`）：620 宽 Compose 模态、`MODAL_NO_AUTOFOCUS`、`dismissible: false`（只有「知道了」能关）；入场 fade+scale 交给 `mvvm.modal.open()` 的转场（`prefers-reduced-motion` 自动 0ms），**没有手写 tween**；金色标题/分隔线只取 `AVM_THEME` |
-| 文案真值 | `src/story/tutorials.ts` 的 `TUTORIAL_IDS` / `TUTORIAL_TIPS`；场景只引用 id（`dorm.quests` / `dorm.menu` / `kitchen.controls` / `battle.kitchen`） |
+| 文案真值 | `src/story/tutorials.ts` 的 `TUTORIAL_IDS` / `TUTORIAL_TIPS`；场景只引用 id（`dorm.quests` / `dorm.menu` / `kitchen.controls` / `battle.kitchen`）；取文案走纯解析函数 `tutorialTip(id, touch)` |
+| 设备化文案 | 只有 `kitchen.controls` 做设备化：桌面原文（第 3–5 条含 `K` / `Shift`）；触屏用「偷袭」「攻击」「潜行」点名底部按钮，**第 1–2 条复用桌面文案**，不进战斗 / 变身 10 秒 / `?` 先手 / `!` 按速度 / 贴墙等信息全保留，不出现 `K` / `Shift`。其他三条教程两端完全一致 |
+| 设备判定 | `src/ui/tutorial-tip.ts` 在**开卡那一拍**调 `isTouchUi()`（`src/app/input-mode.ts`，唯一设备真值）并把结果显式传给 `tutorialTip`；文案层不读设备，场景 / 设置 / 剧情 / 玩法都没改 |
 | 触发点 | 寝室：移动指引被第一次推动方向收起之后（`dorm.quests`）；进入 prep 自由活动（`dorm.menu`）；御膳房：正式流程第一次 `beginExplore()`（`kitchen.controls`，`retried`/`restore` 不弹）；御膳房遭遇战开场卡关闭后、`beginTurn()` 之前（`battle.kitchen`，金殿剧情战与沙盒不弹） |
 | 一次只显示一条 | `TutorialQueueState`（`enqueueTutorial` / `closeShowingTutorial`）纯状态机；两个条件同帧命中时排队串行，UI 只负责开/关模态 |
 | 已读存储 | `settings.seenTutorials`（`avm.settings.v1`，`parseSettings()` 清洗未知 id + 去重）；`hasSeenTutorial()` / `markTutorialSeen()`；**打开即记已读**。取舍：与设备绑定、与存档无关，全局「见过就不再弹」，新周目也不重复——教程属于上手引导，不是剧情状态 |
 | 预览模式 | `markTutorialSeen(id, { preview: true })` 只写模块内内存集合，不碰 `settings`/localStorage（硬规则 14）；本次预览里仍然"同一次会话不重复弹" |
 | 世界暂停 | 寝室/御膳房 `update()` 早退、摇杆关闭、E/K/Shift/空格/回车早退、`canOpenQuests()` 为假；**左上角「任务 ›」标签保留**（卡片正文指着它，真正入口仍被 `openQuests()` 挡着） |
 | 旧面板 | 御膳房 HUD 里那张原生「新手指引」面板已删（`ch01-kitchen-hud.ts` 的 `tutorialVisible` / 场景 `tutorialDismissed`）：同一件事两个入口会同时挡屏，而且它不暂停世界。它的「推方向看视锥、墙会挡住视线」并入 `kitchen.controls` 第一行 |
-| 排版 | 最多 5 条、每条一行装得下（≤19.5 em）；`Label` 的 `maxLines: 2` 超了会**截断**（不加省略号），实测「…等级、属性、当前 HP 都能查」被切成「…属性、当前」，所以文案按"单行"设计，`test/tutorials.test.ts` 按 em 宽度守住 |
-| 护栏 | `test/tutorials.test.ts`（文案宽度 / 与 §50 现行偷袭规则一致 / 队列语义 / 四场景源码接线）、`test/settings.test.ts`（已读表归一化 + 预览不写盘） |
-| 实机取证 | `.evidence/scripts/verify-mail-255d-tutorials-2026-12-11.mjs`：390×844 四张卡（`255d-01/03/04/07`）+ 关闭后能走/能打 + 同一次会话不重复弹 + 预览 localStorage 未被写，console 0 error，报告 `report-d.json` |
-| `pnpm check` | 通过（137 files / 1343 tests；`assets:check` 314 key；`assets:pass` 可走格 509/1782） |
+| 排版 | 最多 5 条、每条一行装得下（≤19.5 em）；`Label` 的 `maxLines: 2` 超了会**截断**（不加省略号），实测「…等级、属性、当前 HP 都能查」被切成「…属性、当前」，所以文案按"单行"设计；**桌面与触屏两套文案都受同一上限约束**，`test/tutorials.test.ts` 按 em 宽度逐条守住 |
+| 护栏 | `test/tutorials.test.ts`（两端文案宽度 / 触屏不出现 K·Shift / 其他教程不变 / 与 §50 现行偷袭规则一致 / 队列语义 / 四场景源码接线）、`test/interaction-hint.test.ts`、`test/settings.test.ts`（已读表归一化 + 预览不写盘） |
+| 实机取证 | 2026-12-11：`.evidence/scripts/verify-mail-255d-tutorials-2026-12-11.mjs`（390×844 四张卡 + 关闭后能走/能打 + 预览不写盘）；A01 设备化：`.evidence/docs/screenshots/ui-20261213/A01/`（`report.json` + `mobile.png` / `desktop.png` + 360/394/430/788 竖屏，独立 Chromium） |
+| `pnpm check` | 通过（154 files / 1572 tests；`assets:check` 314 key；`assets:pass` 可走格 509/1782） |
+
+### 12.1 A01 设备化操作提示（2026-12-13）
+
+验收 URL：`/?stage=scene.ch01.kitchen&phase=explore&hud=0`。契约：
+
+| 项 | 桌面（1200×648，非触屏） | 手机（390×844，DPR 2.2，`isMobile`/`hasTouch`） |
+| --- | --- | --- |
+| 第 1–2 条 | 原样 | **复用** |
+| 第 3 条 | `背后按 K 偷袭：不进战斗，变身 10 秒。` | `背后点「偷袭」：不进战斗，变身 10 秒。` |
+| 第 4 条 | `被发现时按 K 攻击；? 先手，! 按速度。` | `被发现时点「攻击」；? 先手，! 按速度。` |
+| 第 5 条 | `贴墙按 Shift 潜行：更慢更隐蔽。` | `贴墙点「潜行」：更慢更隐蔽。` |
+| 硬性检查 | 三行保持原文、5 条一行装下 | 不出现 `K` / `Shift`；五条完整不截断；卡片与按钮在画布内；开着时输入不穿透；关闭后恢复移动；预览不写存档；console 0 error |
+
+排版上限与验收尺寸同样适用于 360 / 394 / 430 / 788 宽竖屏。交互规则沉淀在
+`design/ux/interaction-patterns.md`（A01 起逐项追加）。
 
 ## 13. 任务追踪两态标记（2026-12-12 邮件 uid=256）
 

@@ -2,6 +2,7 @@ import type { ModalCloseReason, ModalHandle, MVVMPlugin } from '@phaser-mvvm/pha
 import { currentUiScene } from '@phaser-mvvm/phaser';
 import { Button, Column, Image, Panel, Row, Text } from '@phaser-mvvm/widgets/compose';
 import { audioDirector } from '../audio/audio-director';
+import { isTouchUi } from '../app/input-mode';
 import { hasSeenTutorial, markTutorialSeen } from '../app/settings';
 import { UI_ICON_KEYS } from '../assets/keys';
 import { AVM_THEME } from '../theme/theme';
@@ -96,7 +97,8 @@ function buildIconTile(id: TutorialId): void {
  * （≤5 条、每条 ≤19.5em，最长一条实测 18em），所以每条仍是一行。
  */
 export function openTutorialTip(mvvm: MVVMPlugin, options: TutorialTipOptions): ModalHandle {
-  const tip = tutorialTip(options.id);
+  // 设备化文案：开卡这一拍判定一次，纯解析函数只认显式入参（不在文案层读设备）。
+  const tip = tutorialTip(options.id, isTouchUi());
   let modal: ModalHandle | null = null;
 
   const handle = mvvm.modal.open(
