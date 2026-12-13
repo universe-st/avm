@@ -22,3 +22,28 @@
 1200×648 非触屏，另附 360/394/430/788 竖屏）。
 
 **今后追加格式**：`## A0x · <交互主题>（日期）` → 适用画面 / 规则表 / 真值文件 / 护栏 / 取证路径。
+
+## A02 · 走 / 跑 / 潜行与暂停控制锁（2026-12-13）
+
+**适用画面**：御膳房探索的移动输入与所有会压住控制权的模态（对话、卡面、地图、菜单、
+任务面板、教程卡、应答 / 飞行选项、演出、转场、躲藏、失焦）。
+
+| 规则 | 约定 |
+| --- | --- |
+| 跑是修饰键 | 桌面按住 `R` 跑步、松开回到走；**单按 R 不产生方向、也不跑**。`R` 只修饰有效键盘方向，方向键对消（W+S / A+D）后 `moving=false`，同样不跑 |
+| 摇杆 | 触屏摇杆独立按幅度判跑：严格 `> 0.88` 才算跑，与 `R` 无关；没到阈值时按 R 也不会把它变成跑 |
+| 潜行优先 | `Shift` 潜行优先于跑步：潜行中按 R、摇杆推满都只按潜行速度走，不算跑步暴露 |
+| 速度 | 走 250 / 跑 380 / 潜行 130（px/s）；速度映射只允许一处，场景不写第二套 if |
+| 控制锁 | 任一暂停源压着时每帧 `running=false` 并清移动键；`this.keys` 只含 WASD/方向/R，E/K/Shift/回车是事件键，**不能混进每帧 reset** |
+| 按键重复 | `keydown-*` 处理器先 `preventDefault()` 再 `event.repeat` 早退；开关型（Shift）与一次性动作（E/K/回车）都不接受系统重复 |
+| 触屏文案 | 触屏不出现 `R` / `K` / `Shift`；移动提示只说「推方向」，动作只点名底部「偷袭」「攻击」「潜行」按钮 |
+
+**真值文件**：`src/map/core/kitchen-movement.ts`（`kitchenMovement` + `RUN_STICK_THRESHOLD`）、
+`src/scenes/ch01-kitchen-scene.ts`（`updateMovement` / `restoreControl` / 四个 keydown 处理器）。
+
+**护栏**：`test/kitchen-movement.test.ts`（纯函数 8 例 + 源码接线 5 例）、
+`test/tutorials.test.ts`、`test/kitchen-input-bindings.test.ts`。
+
+**验收契约**：`docs/CH01-ACCEPTANCE.md` §12.2；实机取证
+`.evidence/docs/screenshots/ui-20261213/A02/`（真实键盘输入 + 游戏帧计时，同起点 / 同时长走跑对照，
+地图 / 失焦无粘键，390×844 DPR2.2 触屏教程保持 A01）。

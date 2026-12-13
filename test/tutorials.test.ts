@@ -112,14 +112,16 @@ describe('新手指引文案', () => {
   });
 
   /**
-   * 设备化变体（A01，2026-12-13）：只有 `kitchen.controls` 的第 3–5 条换说法，
-   * 第 1–2 条复用桌面文案，其他教程一个字都不动。
+   * A02：桌面首条增加跑步键，触屏仍是 A01 原文；地图条目共用。
    */
   it('触屏变体：手机点「偷袭」「攻击」「潜行」，不出现 K / Shift', () => {
     const desktop = TUTORIAL_TIPS['kitchen.controls'];
     const touch = tutorialTip('kitchen.controls', true);
     expect(touch.lines).toHaveLength(5);
+    expect(desktop.lines[0]).toMatch(/按住 R 跑步.*视锥.*墙/);
+    expect(touch.lines[0]).toBe('推方向看视锥；墙会挡住视线。');
     expect(touch.lines[1]).toBe(desktop.lines[1]);
+    expect(touch.lines.join('')).not.toMatch(/R|K|Shift/);
     const lines = touch.lines.join('\n');
     expect(lines).toContain('偷袭');
     expect(lines).toContain('攻击');

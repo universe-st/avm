@@ -62,6 +62,7 @@ import {
   type StealthCast,
 } from '../map/core/stealth';
 import { canStartSneak, canKeepSneak } from '../map/core/cover';
+import { kitchenMovement } from '../map/core/kitchen-movement';
 import { findAlarmTargets } from '../map/core/alarm';
 import {
   EXPOSURE_POSTURE,
@@ -88,7 +89,6 @@ import { KITCHEN_PLAYER_FOOT } from '../map/player-foot';
 import {
   facingFromVector,
   moveWithCollision,
-  normalizeDirection,
 } from '../map/core/collision';
 import type { HideDef, InteractableDef, MapPoint, RoomDef } from '../map/types';
 import {
@@ -343,6 +343,7 @@ const FOG_EDGE_FEATHER_STOPS: readonly (readonly [number, number])[] = [
 ];
 
 interface MovementKeys {
+  readonly R: Phaser.Input.Keyboard.Key;
   readonly W: Phaser.Input.Keyboard.Key;
   readonly A: Phaser.Input.Keyboard.Key;
   readonly S: Phaser.Input.Keyboard.Key;
@@ -1523,7 +1524,7 @@ export class Ch01KitchenScene extends UIScene {
 
     const keyboard = this.input.keyboard;
     if (keyboard) {
-      this.keys = keyboard.addKeys('W,A,S,D,UP,DOWN,LEFT,RIGHT') as unknown as MovementKeys;
+      this.keys = keyboard.addKeys('W,A,S,D,UP,DOWN,LEFT,RIGHT,R') as unknown as MovementKeys;
       keyboard.on('keydown-E', this.onInteractKey, this);
       keyboard.on(`keydown-${BACKSTAB_KEY}`, this.onBackstabKey, this);
       keyboard.on('keydown-SHIFT', this.onSneakKey, this);
@@ -1600,6 +1601,8 @@ export class Ch01KitchenScene extends UIScene {
       exposureStage: this.exposureStageValue.value,
       grace: Math.max(0, Math.round(this.gazeGraceUntil - this.time.now)),
       sneaking: this.sneak,
+      /** 这一帧是否进入跑步暴露（A02：R / 摇杆幅度 / 潜行优先级）。 */
+      running: this.running,
       crouching: player?.isCrouching ?? false,
       xiaobaiBob: Math.round(this.xiaobaiBob * 10) / 10,
       nearCover: player ? canStartSneak(this.room, player.position) : false,
@@ -2566,13 +2569,11 @@ export class Ch01KitchenScene extends UIScene {
       if (keys.W.isDown || keys.UP.isDown) iy -= 1;
       if (keys.S.isDown || keys.DOWN.isDown) iy += 1;
     }
-    if (this.joystick) {
-      ix += this.joystick.vector.x;
-      iy += this.joystick.vector.y;
-      this.running = Math.hypot(this.joystick.vector.x, this.joystick.vector.y) > 0.88;
-    }
-    const direction = normalizeDirection(ix, iy);
-    if (Math.abs(direction.x) < 0.001 && Math.abs(direction.y) < 0.001) {
+    const { direction, moving, running } = kitchenMovement(
+      ix, iy, keys?.R.isDown === true, this.sneak, this.joystick?.vector,
+    );
+    this.running = running;
+    if (!moving) {
       player.moveTo(player.position, player.facing, false, 0);
       return;
     }
@@ -4140,6 +4141,9 @@ export class Ch01KitchenScene extends UIScene {
 
   private onInteractKey(event: KeyboardEvent): void {
     event.preventDefault();
+    // 系统按键重复（按住 E）不是新的一次交互：进藏后 450ms 保护期一过，
+    // 重复的 keydown 会立刻把人「出藏」，看起来像按键失灵。
+    if (event.repeat) return;
     if (this.menuModal?.open === true) return;
     // 任务面板 / 教程卡开着时 E/K/Shift 不能穿透到世界（模态只挡指针，键位要自己挡）。
     if (this.questPanel?.open === true || this.tutorial?.open === true) return;
@@ -4148,6 +4152,8 @@ export class Ch01KitchenScene extends UIScene {
 
   private onBackstabKey(event: KeyboardEvent): void {
     event.preventDefault();
+    // 按住 K 的系统重复不能变成连击/重复开战。
+    if (event.repeat) return;
     if (this.menuModal?.open === true) return;
     // 任务面板 / 教程卡开着时 E/K/Shift 不能穿透到世界（模态只挡指针，键位要自己挡）。
     if (this.questPanel?.open === true || this.tutorial?.open === true) return;
@@ -4156,6 +4162,9 @@ export class Ch01KitchenScene extends UIScene {
 
   private onSneakKey(event: KeyboardEvent): void {
     event.preventDefault();
+    // Shift 是开关：系统重复会把「按下」翻成「关掉→再打开」，
+    // 按住不放时潜行会来回闪；只认真正的第一次 keydown。
+    if (event.repeat) return;
     if (this.menuModal?.open === true) return;
     // 任务面板 / 教程卡开着时 E/K/Shift 不能穿透到世界（模态只挡指针，键位要自己挡）。
     if (this.questPanel?.open === true || this.tutorial?.open === true) return;
@@ -4164,6 +4173,8 @@ export class Ch01KitchenScene extends UIScene {
 
   private onAdvanceKey(event: KeyboardEvent): void {
     event.preventDefault();
+    // 按住回车/空格会按系统重复一路跳过台词与卡面；推进只认第一次按下。
+    if (event.repeat) return;
     if (this.menuModal?.open === true || this.mapOpen) return;
     if (this.questPanel?.open === true || this.tutorial?.open === true) return;
     if (this.cardVisible) {
@@ -5567,6 +5578,19 @@ export class Ch01KitchenScene extends UIScene {
       this.phase === 'expelled' ||
       this.phase === 'done' ||
       this.phase === 'failed';
+    /**
+     * Phaser 会在失焦时 resetKeys；场景内模态不触发 Phaser pause，单独清移动键。
+     *
+     * `this.keys` 只有 WASD / 方向 / R（移动轮询用）；E / K / Shift / 回车空格走
+     * `keydown-*` 事件，不在这张表里，所以每帧 reset 不会吞掉它们的按键事件。
+     * 反过来，如果模态期间不 reset，关闭后「按着 W 打开地图、再关地图」会继续滑出去。
+     */
+    if (blocked) {
+      this.running = false;
+      if (this.keys) {
+        for (const key of Object.values(this.keys)) if (key.isDown) key.reset();
+      }
+    }
     this.joystick.syncEnabled(!blocked);
   }
 

@@ -413,7 +413,7 @@
 | 排版 | 最多 5 条、每条一行装得下（≤19.5 em）；`Label` 的 `maxLines: 2` 超了会**截断**（不加省略号），实测「…等级、属性、当前 HP 都能查」被切成「…属性、当前」，所以文案按"单行"设计；**桌面与触屏两套文案都受同一上限约束**，`test/tutorials.test.ts` 按 em 宽度逐条守住 |
 | 护栏 | `test/tutorials.test.ts`（两端文案宽度 / 触屏不出现 K·Shift / 其他教程不变 / 与 §50 现行偷袭规则一致 / 队列语义 / 四场景源码接线）、`test/interaction-hint.test.ts`、`test/settings.test.ts`（已读表归一化 + 预览不写盘） |
 | 实机取证 | 2026-12-11：`.evidence/scripts/verify-mail-255d-tutorials-2026-12-11.mjs`（390×844 四张卡 + 关闭后能走/能打 + 预览不写盘）；A01 设备化：`.evidence/docs/screenshots/ui-20261213/A01/`（`report.json` + `mobile.png` / `desktop.png` + 360/394/430/788 竖屏，独立 Chromium） |
-| `pnpm check` | 通过（154 files / 1572 tests；`assets:check` 314 key；`assets:pass` 可走格 509/1782） |
+| `pnpm check` | 通过（A02 后：155 files / 1585 tests；`assets:check` 314 key；`assets:pass` 可走格 509/1782） |
 
 ### 12.1 A01 设备化操作提示（2026-12-13）
 
@@ -427,8 +427,29 @@
 | 第 5 条 | `贴墙按 Shift 潜行：更慢更隐蔽。` | `贴墙点「潜行」：更慢更隐蔽。` |
 | 硬性检查 | 三行保持原文、5 条一行装下 | 不出现 `K` / `Shift`；五条完整不截断；卡片与按钮在画布内；开着时输入不穿透；关闭后恢复移动；预览不写存档；console 0 error |
 
+**A01 首条分流（2026-12-13 A02）**：上表「第 1–2 条原样」只对 A01 当时成立。
+A02 把桌面第 1 条改成「移动时按住 R 跑步；视锥会被墙挡住。」，手机仍保持 A01 原文
+「推方向看视锥；墙会挡住视线。」；第 2 条（地图）仍两端复用。A01 的第 3–5 条设备化契约不变，
+新增的跑步 / 控制锁契约见 §12.2。
+
 排版上限与验收尺寸同样适用于 360 / 394 / 430 / 788 宽竖屏。交互规则沉淀在
 `design/ux/interaction-patterns.md`（A01 起逐项追加）。
+
+### 12.2 A02 走 / 跑 / 潜行与控制锁（2026-12-13）
+
+验收 URL：`/?stage=scene.ch01.kitchen&phase=explore&hud=0`。目标：WASD/方向移动，
+**按住 R 跑步、松开走**；`Shift` 潜行优先；R 单按、方向对消都不产生跑步暴露；
+地图 / 弹窗暂停与失焦后没有粘键；速度保持走 250 / 跑 380 / 潜行 130；触屏不出现 R/K/Shift。
+
+| 项 | 结果 |
+| --- | --- |
+| 输入合成纯函数 | `src/map/core/kitchen-movement.ts` 的 `kitchenMovement(keyX, keyY, runHeld, sneak, stick)`：返回 `direction / moving / running`。R 只修饰**有效键盘方向**；摇杆幅度 `> RUN_STICK_THRESHOLD(0.88)` 独立判跑；`sneak` 优先；方向对消 `moving=false` 时不跑 |
+| 场景接线 | `ch01-kitchen-scene.ts` 的 `updateMovement()` 只消费纯函数结果；速度映射唯一：`this.sneak ? SNEAK_SPEED : this.running ? RUN_SPEED : WALK_SPEED` = 130 / 380 / 250。`R` 与 WASD/方向一起 `addKeys`，只做轮询修饰键 |
+| 控制锁 | `restoreControl()` 每帧收敛：对话 / 卡面 / 地图 / 菜单 / 教程 / 应答 / 飞行选项 / 任务面板 / 演出 / 转场 / 躲藏 / 失焦等压着时 `running=false`，并 `key.reset()` 移动键。`this.keys` 只有 WASD/方向/R，E/K/Shift/回车走 `keydown-*` 事件，不会被每帧 reset 吞掉 |
+| 按键重复 | 四个 `keydown` 处理器（E / K / Shift / 回车·空格）先 `preventDefault()`，再 `event.repeat` 早退：按住 Shift 不会反复开关潜行，按住 E 不会一过 450ms 保护期就出藏，按住 K 不会连击，按住回车不会一路跳台词 |
+| 触屏文案 | 保持 A01 设备化：桌面第 1 条提示按住 R，手机第 1 条仍是「推方向看视锥；墙会挡住视线。」；手机只出现「偷袭」「攻击」「潜行」，**不出现 R/K/Shift** |
+| 护栏 | `test/kitchen-movement.test.ts`（纯函数 8 例 + 源码接线 5 例：速度映射 / addKeys / reset / repeat / running 快照）、`test/tutorials.test.ts`（两端文案）、`test/kitchen-input-bindings.test.ts` |
+| 实机取证 | `.evidence/docs/screenshots/ui-20261213/A02/`：`report.json` + 桌面教程 R 提示、同起点同游戏时长走/跑对照、斜向、潜行、地图/失焦无粘键、390×844 DPR2.2 触屏教程；`verify-a02-movement-2026-12-13.mjs` |
 
 ## 13. 任务追踪两态标记（2026-12-12 邮件 uid=256）
 
