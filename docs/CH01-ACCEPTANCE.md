@@ -538,3 +538,42 @@ prep 四选项没有计时；console 0 error；预览不写盘。
 在超时对话期间可读（取证断言到 1），世界恢复的下一帧会被盖回 0。取证报告里
 `windows['*:answer:suspicion']` 记录了 `afterTimeout: 1 → afterPickResume: 0`。
 修它属于「疑心判定」范围，A04 明确不动，只如实记录。
+
+## 16. A05 标题 / 剧情选择 / 探索 HUD：触控热区、字号、安全区与平板留白（2026-12-14）
+
+用户目标：检查按钮/交互点击热区、字体最小字号、安全区适配，以及 788×1288 平板竖屏的
+两侧留白；优先第一章标题、剧情选择、菜单/探索 HUD；不改玩法、存档格式与设计风格。
+
+验收 URL：`/?stage=scene.title&hud=0`、`/?stage=scene.ch01.kitchen&phase=explore&hud=0`、
+`/?stage=scene.ch01.dorm&phase=naming&hud=0`（走到 prep 四选项）、
+`/?stage=scene.ch01.kitchen&phase=follow&hud=0`（跟到 2.5 秒应答）。
+
+| 视口 | canvas（CSS） | 设计高 | 左右留白 | md 按钮高 | 菜单图标 | 最小可见字号（xs） | 结论 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 390×844 DPR2.2 | 390×843.9 | 1558 | 0 | 36.8（68 设计） | 30.3（56 设计） | 9.75（18 设计） | 铺满、热区边缘可用 |
+| 788×1288 DPR2 | 708.4×1288 | 1309 | 39.8×2 | 66.9 | 55.1 | 17.7 | 内容居中，侧留白为已知取舍 |
+| 1200×648 DPR1 | 356.4×648 | 1309 | 421.8×2 | 33.7 | 27.7 | 8.9 | 竖屏设计横屏居留边 |
+
+| 项 | 结果 |
+| --- | --- |
+| 热区 | Compose `Button` / `Panel` 的命中区 = 布局矩形（`enablePointerInput()` 用 `appliedRect` 建矩形）。实机：标题主按钮左上/右下内缩 4px 可点、外侧 6px 不触发；探索菜单图标左上/右下内缩 3px 都能开菜单。**不为了让 CSS 尺寸到 44/48 而放大既有按钮**：720 设计宽缩到 390 时 md=68 设计 px 就是 36.8 CSS px，这是整套 UI 的共同比例 |
+| 字号 | 标题、四选项、菜单、探索 HUD 的可见 Label 全部 ≥ 主题 `xs=18` 设计 px；按钮文字 24/26 设计 px；验收遍历 `Label.truncated` 与 Button label 宽度，0 截断、0 溢出。18 设计 px 只用于版权、版本、检查点与提示等次要信息 |
+| 安全区 | `MVVMPlugin.configure({ safeArea: true })` + `UIRoot` 把 `env(safe-area-inset-*)` 换成设计 px padding。Chromium 不支持 `Emulation.setSafeAreaInsets`，按同一路径给根节点写 47/34 CSS（手机，≈87/63 设计）与 24/20（平板）并 `flushLayout()`：标题/HUD 都在安全框内，底部操作键在底部安全边之上；原生摇杆底边余量 76 设计 px > 63 |
+| 平板 788×1288 | 理想设计高只有 1177，但固定镜头寝室要 1309（`MIN_DESIGN_HEIGHT` = 房间底边 1274.18 + 34）；FIT 后画布 708.4×1288、左右各 39.8px。**这是已知取舍，不把下限改回 1100**（会切南墙/门）。点击坐标按 `canvas.left` 映射，实测标题与菜单图标边缘点击都正确；所有命名控件与选项按钮都在画布内 |
+| 生产改动 | 只有一处：任务追踪的**边界箭头**是屏幕层、不经过 Compose padding，过去固定内缩 68 设计 px；顶部朝上的箭头尖端会落在刘海/状态栏里（模拟 47 CSS 安全区时箭头仍停在 y=68 设计）。现在 `placeQuestMarker()` 逐边加 `UIRoot.safeAreaInsets`（`QuestMarkerFrame.safeInsets`，寝室/御膳房每帧传入），模拟手机顶部箭头从 y=68 移到 y=155，整支箭头（含 66.6 设计 px 荧光）落在安全边内 |
+| 不改的东西 | 字号令牌、按钮尺寸、间距、选项层自动聚焦/时限、存档格式、任务目标选择与箭头样式；热区/字号检查没有发现其他需要改代码的真实问题 |
+| 护栏 | `test/quest-marker.test.ts`（安全区逐边推进 / 安全矩形反转不画 / 箭头本体内）；`test/ui-a05-viewport-letterbox.test.ts`（390/788/1200 的 FIT 几何、平板侧留白、安全区不重复内缩） |
+| 实机取证 | `.evidence/docs/screenshots/ui-20261213/A05/`：`verify-a05-ui-contract-2026-12-14.mjs`（动态 Vite + 独立 Chromium + `finally` 关闭），`report.json` **215 / 215** 断言通过、console 0 error、预览 localStorage 前后一致，24 张图（标题/有进度标题/确认卡/探索/菜单/四选项/限时应答/安全区模拟 × 三视口） |
+| `pnpm check` | 通过：`pnpm typecheck`；vitest **158 files / 1620 tests**；`assets:check` **332 key / 332 url**；`assets:pass` 可走格 **509 / 1782** |
+
+**未验证 / 边界**：
+
+1. Chromium 无法真正产生 `env(safe-area-inset-*)`（CDP `Emulation.setSafeAreaInsets` 不存在），
+   安全区只验证了「设计 px padding + insets 写进根节点后的布局/箭头位置」，没有上真机刘海屏；
+   原生 Android WebView / iPhone 仍未跑。
+2. 788×1288 的 39.8px 侧留白是 `MIN_DESIGN_HEIGHT=1309` 的既定代价，本轮只验证内容与点击不丢，
+   **没有**为了铺满而改设计高/相机（那会切寝室或改动整套 720 宽 UI）。
+3. 任务星标（目标在屏内）仍是世界坐标，可能落在刘海下；本轮只修了屏幕层边界箭头的安全区。
+4. 战斗 HUD 的 `行动表` 等原生文字是 14–16 设计 px，低于主题 xs；不在 A05 的
+   标题/选项/菜单/探索 HUD 范围，未改。
+5. 触屏热区用 Playwright `touchscreen.tap`（真实触摸事件，但不是真手指）；未做多点/滑动误触测试。

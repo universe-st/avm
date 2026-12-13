@@ -100,3 +100,32 @@
 `.evidence/docs/screenshots/ui-20261213/A04/`（390×844 DPR2.2 触屏 + 1200×648 桌面，
 2.5 / 5 / 3 秒的开始 / 中段 / 即将超时 / 超时结果 / 正常选择 / 普通四选项 / reduced-motion，
 `report.json` 77 / 77 断言，console 0 error）。
+
+## A05 · 触控热区、字号下限、安全区与平板留白（2026-12-14）
+
+**适用画面**：第一章标题、剧情选项（寝室 prep 四选项 / 御膳房限时应答）、游戏菜单、
+探索 HUD（页眉、底部操作键、摇杆）以及屏幕层的任务边界箭头。
+
+| 规则 | 约定 |
+| --- | --- |
+| 热区 = 布局矩形 | `Button` / 可点 `Panel` 的命中区由 `appliedRect` 生成（`enablePointerInput()`），没有额外的内缩或只命中文字。验收点四角内缩 3–4px 与矩形外 6px；不要为了让 CSS 尺寸凑 44/48 放大既有按钮——720 设计宽缩到 390 时 md=68 设计 px 就是 36.8 CSS px，这是全局比例 |
+| 字号下限 | 标题 / 选项 / 菜单 / 探索 HUD 的可见文字不小于主题 `xs=18` 设计 px；可操作按钮文字用 24 / 26 设计 px。`xs` 只给版本、版权、检查点、提示等次要信息；新增文案前先看 `AVM_THEME.fontSize`，不要写 14/15/16 |
+| 文字完整 | 按钮文字不能被截断：验收遍历 `Label.truncated === false` 与 Button label 宽度 ≤ 按钮矩形；`maxLines` 只能用于正文目标/卡片，不用于按钮标签 |
+| 安全区 | Compose UI 统一走 `UIRoot` 的 `safeArea` padding（`env()` → 设计 px），场景不再自己读 `window`/UA 做偏移；**屏幕层原生覆盖物**（如任务边界箭头）必须自己把 `mvvm.root.safeAreaInsets` 加进安全边界，否则会压进刘海/状态栏 |
+| 平板 788×1288 | 设计高由固定镜头寝室反推 1309，FIT 后画布 708.4×1288、左右各 39.8px。**这是已知取舍**：不要为了铺满把 `MIN_DESIGN_HEIGHT` 改回 1100（会切南墙/门），也不要按侧留白再推一次 Compose padding（`insetsInsideCanvas` 会扣掉画布外的安全区） |
+| 横屏桌面 | 1200×648 仍是竖屏设计居中留边（画布约 356×648），HUD 按 720 宽设计，不为横屏重排 |
+| 预览 | 所有验收走 `preview === true`；标题/HUD/选项交互前后 localStorage 必须完全一致 |
+
+**真值文件**：`src/app/viewport.ts`（`planViewport` / `MIN_DESIGN_HEIGHT`）、
+`src/ui/hud-kit.ts`（`MENU_ICON_SIZE` / 页眉按钮预算）、`src/ui/quest-marker-geometry.ts`
+（`QuestSafeInsets` / `placeQuestMarker`）、`src/ui/quest-marker.ts`（`QuestMarkerFrame.safeInsets`）、
+`src/scenes/ch01-dorm-scene.ts` / `ch01-kitchen-scene.ts`（`syncQuestMarkers` 传入 `safeAreaInsets`）。
+
+**护栏**：`test/quest-marker.test.ts`（安全区逐边推进 / 安全矩形反转 / 箭头本体内）、
+`test/ui-a05-viewport-letterbox.test.ts`（390/788/1200 的 FIT 几何、平板侧留白、安全区不重复内缩）、
+`test/viewport-content-fit.test.ts`（固定镜头房间装得下）。
+
+**验收契约**：`docs/CH01-ACCEPTANCE.md` §16；实机取证
+`.evidence/docs/screenshots/ui-20261213/A05/`（动态 Vite + 独立 Chromium + `finally` 关闭；
+390×844 DPR2.2 / 788×1288 DPR2 / 1200×648；标题、有进度标题、确认卡、探索、菜单、
+prep 四选项、2.5 秒应答、安全区模拟；`report.json` 215 / 215，console 0 error）。

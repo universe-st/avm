@@ -54,6 +54,24 @@ export interface QuestViewport {
 }
 
 /**
+ * 设备安全区（设计 px），直接取 `UIRoot.safeAreaInsets`。
+ *
+ * 边界箭头在**屏幕空间**绘制，不经过 Compose 的安全区 padding；只留 `QUEST_EDGE_INSET`
+ * 的话，刘海/状态栏占掉顶部 47 CSS px（390 宽下约 87 设计 px）时，朝上的箭头会整支
+ * 落在安全区里。这里把每个边的安全区**加到同一条内缩线上**：箭头锚点仍负责让
+ * `ARROW_TIP × ARROW_GLOW_MAX_SCALE` 的整支箭头留在屏幕内，安全区再负责把它推进可读区。
+ */
+export interface QuestSafeInsets {
+  readonly top: number;
+  readonly right: number;
+  readonly bottom: number;
+  readonly left: number;
+}
+
+/** 没有安全区（浏览器 / 无刘海设备）的默认值。 */
+export const NO_QUEST_SAFE_INSETS: QuestSafeInsets = { top: 0, right: 0, bottom: 0, left: 0 };
+
+/**
  * 追踪标记这一刻的形态：
  * - `target`：目标在屏幕内 → 星标钉在目标上（由世界层画，这里不给坐标）；
  * - `edge`：目标在屏幕外 → `at` 是屏幕（设计）坐标的交点，`angle` 是箭头朝向（弧度，指向目标）；
@@ -75,6 +93,12 @@ export interface QuestMarkerInput {
   readonly view: QuestViewport;
   /** 屏幕安全边界内缩，默认 `QUEST_EDGE_INSET`。 */
   readonly inset?: number;
+  /**
+   * 设备安全区（设计 px，来自 `UIRoot.safeAreaInsets`）。
+   *
+   * 逐边加到 `inset` 上，避免刘海/手势条盖住屏幕边缘的箭头；省略 = 无安全区。
+   */
+  readonly safeInsets?: QuestSafeInsets;
   /** 主角↔目标最小屏幕距离，默认 `QUEST_MIN_PLAYER_DISTANCE`。 */
   readonly minPlayerDistance?: number;
 }
@@ -106,14 +130,9 @@ export function isTargetOnScreen(view: QuestViewport, target: MapPoint): boolean
 function edgeIntersection(
   from: MapPoint,
   to: MapPoint,
-  width: number,
-  height: number,
-  inset: number,
+  bounds: { readonly left: number; readonly top: number; readonly right: number; readonly bottom: number },
 ): MapPoint | null {
-  const left = inset;
-  const top = inset;
-  const right = width - inset;
-  const bottom = height - inset;
+  const { left, top, right, bottom } = bounds;
   if (right <= left || bottom <= top) return null;
 
   const start = { x: clamp(from.x, left, right), y: clamp(from.y, top, bottom) };
@@ -155,6 +174,12 @@ export function placeQuestMarker(input: QuestMarkerInput): QuestMarkerPlacement 
   if (anchorInView) return { mode: 'target' };
 
   const inset = input.inset ?? QUEST_EDGE_INSET;
+  const safe = input.safeInsets ?? NO_QUEST_SAFE_INSETS;
+  const left = inset + safe.left;
+  const top = inset + safe.top;
+  const right = view.width - inset - safe.right;
+  const bottom = view.height - inset - safe.bottom;
+  if (right <= left || bottom <= top) return { mode: 'hidden', reason: 'invalid-view' };
   const minDistance = input.minPlayerDistance ?? QUEST_MIN_PLAYER_DISTANCE;
   const from = worldToScreen(view, player);
   /**
@@ -168,7 +193,7 @@ export function placeQuestMarker(input: QuestMarkerInput): QuestMarkerPlacement 
     return { mode: 'hidden', reason: 'too-close' };
   }
 
-  const at = edgeIntersection(from, to, view.width, view.height, inset);
+  const at = edgeIntersection(from, to, { left, top, right, bottom });
   if (at === null) return { mode: 'hidden', reason: 'invalid-view' };
   return { mode: 'edge', at, angle: Math.atan2(to.y - from.y, to.x - from.x) };
 }

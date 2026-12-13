@@ -98,6 +98,49 @@ describe('追踪标记 · 屏幕空间判定', () => {
     expect(result.angle).toBeCloseTo(0, 6);
   });
 
+  it('设备安全区逐边推进边界箭头（顶部刘海 / 底部手势条 / 左右）', () => {
+    // 390×844 DPR2.2 的顶部刘海约 47 CSS → 87 设计 px；底部手势条约 34 CSS → 63。
+    const safeInsets = { top: 87, right: 20, bottom: 63, left: 12 };
+    const cases = [
+      { target: { x: 360, y: -400 }, axis: 'y' as const, expected: QUEST_EDGE_INSET + safeInsets.top, angle: -Math.PI / 2 },
+      { target: { x: 1400, y: 779 }, axis: 'x' as const, expected: VIEW.width - QUEST_EDGE_INSET - safeInsets.right, angle: 0 },
+      { target: { x: 360, y: 2600 }, axis: 'y' as const, expected: VIEW.height - QUEST_EDGE_INSET - safeInsets.bottom, angle: Math.PI / 2 },
+      { target: { x: -400, y: 779 }, axis: 'x' as const, expected: QUEST_EDGE_INSET + safeInsets.left, angle: Math.PI },
+    ] as const;
+    for (const { target, axis, expected, angle } of cases) {
+      const result = place({ target, anchor: target, safeInsets });
+      expect(result.mode, JSON.stringify(target)).toBe('edge');
+      if (result.mode !== 'edge') continue;
+      expect(result.at[axis], JSON.stringify(target)).toBeCloseTo(expected, 6);
+      expect(result.angle).toBeCloseTo(angle, 6);
+    }
+  });
+
+  it('安全区把箭头推进去之后，箭头本体（含荧光）仍整支落在安全边内', () => {
+    // 与 `test/beautify-wp4-quest-arrow.test.ts` 同一条不变量：内缩 ≥ 尖端伸出长度。
+    const arrowReach = 36 * 1.85;
+    const safeTop = 87;
+    const result = place({
+      target: { x: 360, y: -400 },
+      anchor: { x: 360, y: -400 },
+      safeInsets: { top: safeTop, right: 0, bottom: 0, left: 0 },
+    });
+    expect(result.mode).toBe('edge');
+    if (result.mode !== 'edge') return;
+    expect(result.at.y - safeTop).toBeGreaterThanOrEqual(QUEST_EDGE_INSET);
+    expect(result.at.y - arrowReach).toBeGreaterThanOrEqual(safeTop);
+  });
+
+  it('安全区大到安全矩形反转时不画（不让箭头翻到另一侧）', () => {
+    expect(
+      place({
+        target: { x: 360, y: -400 },
+        anchor: { x: 360, y: -400 },
+        safeInsets: { top: 800, right: 0, bottom: 800, left: 0 },
+      }),
+    ).toEqual({ mode: 'hidden', reason: 'invalid-view' });
+  });
+
   it('目标刚出屏、玩家就站在旁边 → 不出箭头（防方向乱抖）', () => {
     const player = { x: 715, y: 779 };
     const close = { x: 760, y: 779 };

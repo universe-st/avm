@@ -3527,6 +3527,7 @@ export class Ch01KitchenScene extends UIScene {
       target: point,
       anchor: this.questStarAnchor(quest, point),
       camera: this.cameras.main,
+      safeInsets: this.mvvm.root.safeAreaInsets,
     });
   }
 

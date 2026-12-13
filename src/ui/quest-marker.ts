@@ -3,7 +3,11 @@ import type { MapPoint } from '../map/types';
 import { LAYERS, SCREEN_LAYERS } from '../render/layers';
 import { AVM_THEME } from '../theme/theme';
 import { TRACK_SKY, TRACK_SKY_DEEP, TRACK_SKY_LIGHT } from '../theme/track-colors';
-import { placeQuestMarker, type QuestMarkerPlacement } from './quest-marker-geometry';
+import {
+  placeQuestMarker,
+  type QuestMarkerPlacement,
+  type QuestSafeInsets,
+} from './quest-marker-geometry';
 
 /**
  * 任务追踪的两种标记（2026-12-12 邮件 256 第 2 条）。
@@ -320,6 +324,12 @@ export interface QuestMarkerFrame {
   readonly anchor: MapPoint;
   /** 主相机：只读 `worldView`（不读 window）。 */
   readonly camera: Phaser.Cameras.Scene2D.Camera;
+  /**
+   * 设备安全区（设计 px，取 `UIRoot.safeAreaInsets`）。
+   *
+   * 边界箭头是屏幕层，不经过 Compose 的安全区 padding；不传 = 无安全区（浏览器）。
+   */
+  readonly safeInsets?: QuestSafeInsets;
 }
 
 export type QuestMarkerMode = 'target' | 'edge' | 'hidden';
@@ -355,6 +365,7 @@ export class QuestMarkers {
       target: frame.target,
       anchor: frame.anchor,
       view: frame.camera.worldView,
+      ...(frame.safeInsets ? { safeInsets: frame.safeInsets } : {}),
     });
     this.placement = placement;
     if (placement.mode === 'target') {

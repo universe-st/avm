@@ -2424,6 +2424,7 @@ export class Ch01DormScene extends UIScene {
       target: point,
       anchor: this.questStarAnchor(quest, point),
       camera: this.cameras.main,
+      safeInsets: this.mvvm.root.safeAreaInsets,
     });
   }
 
