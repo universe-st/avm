@@ -17,10 +17,14 @@ export interface ControlSettings {
   layout: 'column' | 'arc';
   hand: 'right' | 'left';
   stick: 'fixed' | 'floating';
+  preselectTarget: boolean;
+  doubleTapAttack: boolean;
 }
 
 function normalizeControls(value?: Partial<ControlSettings>): ControlSettings {
   return {
+    preselectTarget: value?.preselectTarget === true,
+    doubleTapAttack: value?.doubleTapAttack === true,
     layout: value?.layout === 'arc' ? 'arc' : 'column',
     hand: value?.hand === 'left' ? 'left' : 'right',
     stick: value?.stick === 'floating' ? 'floating' : 'fixed',

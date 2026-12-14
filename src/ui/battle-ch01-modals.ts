@@ -1034,6 +1034,7 @@ function attackCard(
     traits?: string;
   },
   select: () => void,
+  recent = false,
 ): void {
   const { name, icon, badge, desc, disabled, traits } = model;
   const card = Panel({
@@ -1045,11 +1046,12 @@ function attackCard(
     if (traits) image.image.setTint(disabled ? AVM_THEME.colors.textMuted : AVM_THEME.colors.focusRing);
     Column({ width: 'fill', gap: 6 }, () => {
       Row({ width: 'fill', alignItems: 'center' }, () => {
-        Text(name, { size: 'lg', tone: disabled ? 'muted' : 'default' });
+        Text(name, { size: 'lg', tone: disabled ? 'muted' : recent ? 'primary' : 'default' });
+        if (recent && !traits) Text(' · 上次', { size: 'sm', tone: disabled ? 'muted' : 'primary' });
         Spacer({ grow: 1 });
         Text(badge, { size: 'md', tone: disabled ? 'warning' : 'primary' });
       });
-      if (traits) Text(traits, { size: 'sm', tone: disabled ? 'muted' : 'primary' });
+      if (traits) Text(recent ? `上次 · ${traits}` : traits, { size: 'sm', tone: disabled ? 'muted' : 'primary' });
       Text(desc, { size: 'sm', tone: disabled ? 'muted' : 'default', wrap: true });
     });
   });
@@ -1064,10 +1066,11 @@ export function openBattleSkill(
   options: {
     readonly will: number;
     readonly skills: readonly BattleSkillCard[];
+    readonly recent?: string | null;
     /** 攻击道具：和技能并列展示，但选中后走 attack-item，不算技能。 */
     readonly items?: readonly BattleItemOption[];
     readonly onSelect: (skillId: string) => void;
-    readonly onSelectItem?: (itemId: string) => void;
+    readonly onSelectItem?: (itemId: ItemId) => void;
     readonly onClose: () => void;
   },
 ): ModalHandle {
@@ -1075,7 +1078,7 @@ export function openBattleSkill(
   modal = mvvm.modal.open(
     () => {
       Panel({ width: 648, padding: 0, gap: 0, variant: 'surface', radius: 10, elevation: 10 }, () => {
-        cardHeader('选择技能', { subtitle: `当前意志 ${options.will}　·　选好后点敌人选择目标` });
+        cardHeader('选择技能', { subtitle: `当前意志 ${options.will}　·　选好后点底栏技能图标取消` });
         Column({ width: 'fill', padding: 24, gap: Math.max(14, TOUCH?.gap ?? 0) }, () => {
           if (options.skills.length === 0) {
             Text('没有可用技能。', { size: 'sm', tone: 'muted', align: 'center' });
@@ -1084,7 +1087,7 @@ export function openBattleSkill(
             attackCard(skill, () => {
               modal?.close();
               options.onSelect(skill.id);
-            });
+            }, options.recent === skill.id);
           }
           if (options.items?.length) {
             goldRule('fill');
@@ -1101,7 +1104,7 @@ export function openBattleSkill(
               }, () => {
                 modal?.close();
                 options.onSelectItem?.(item.id);
-              });
+              }, options.recent === `item:${item.id}`);
             }
           }
           goldRule('fill');

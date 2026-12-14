@@ -14,12 +14,15 @@ export function buildControlSettings(preview: boolean): void {
       ['layout', '御膳房', ['column', '纵排'], ['arc', '半环']],
       ['hand', '动作手', ['right', '右手'], ['left', '左手']],
       ['stick', '摇杆', ['fixed', '固定'], ['floating', '浮动']],
+      ['preselectTarget', '唯一目标', [false, '手选'], [true, '预选']],
+      ['doubleTapAttack', '双击确认', [false, '关闭'], [true, '开启']],
     ] as const) {
       Row({ width: 'fill', alignItems: 'center', gap: TOUCH?.gap ?? 10 }, () => {
         Text(label, { width: 128, size: 'sm' });
         for (const [value, text] of [first, second]) {
           Button(() => controls[key] === value ? `● ${text}` : text, {
-            name: `control-${value}`, size: 'md', variant: 'secondary', width: 180,
+            name: typeof value === 'boolean' ? `control-${key}-${value}` : `control-${value}`,
+            size: 'md', variant: 'secondary', width: 180,
             onClick: () => {
               audioDirector.playClick();
               Object.assign(controls, { [key]: value });
@@ -30,6 +33,7 @@ export function buildControlSettings(preview: boolean): void {
     }
     Text(() => controls.hand === 'right' ? '左手移动，右侧操作与观察' : '右手移动，左侧操作与观察', { size: 'sm' });
     Text('浮动时在移动侧下方按住并拖动', { size: 'sm', tone: 'muted' });
+    Text('预选仍需确认，双击只对已选敌人生效', { size: 'sm', tone: 'muted' });
     Text(preview ? '立即生效 · 仅本次预览' : '立即生效 · 自动保存', { size: 'xs', tone: 'muted' });
   });
 }

@@ -4,7 +4,7 @@ import { UIScene, type ModalHandle, type Widget } from '@phaser-mvvm/phaser';
 import { enterModule } from '../app/director';
 import { SCENE_KEYS } from '../app/scene-keys';
 import { applyCamera, getViewportPlan } from '../app/viewport';
-import { resolveReducedMotion, settings, textSpeedFactor } from '../app/settings';
+import { controlSettings, resolveReducedMotion, settings, textSpeedFactor } from '../app/settings';
 import { saveProgress } from '../app/progress';
 import { SceneLifecycle } from '../app/scene-lifecycle';
 import { evaluateSaveAvailability } from '../app/save/save-availability';
@@ -77,6 +77,8 @@ import { TutorialPresenter } from '../ui/tutorial-tip';
 import { CH01_FIRST_BATTLE_ID } from '../battle/data/ch01-first';
 import { CH01_KITCHEN_BATTLE_ID, resolveBattleSetup } from '../battle/data/ch01-kitchen';
 import { buildKitchenEncounter, type KitchenEncounterInput } from '../battle/data/kitchen-encounter';
+import { AttackDoubleTap, initialTarget } from '../ui/battle-shortcuts';
+import { ITEM_ICON_KEYS } from '../ui/rpg-menu-model';
 import { battleSkillCard } from '../ui/battle-skill-card';
 import { MINER_QUAKE_SKILL, resolveSkill } from '../battle/data/skills';
 import { loadKnownEnemies, markEnemyKnown } from '../battle/codex';
@@ -317,6 +319,9 @@ export class BattleCh01Scene extends UIScene {
   private hudHeader: Widget | null = null;
   private selectedTargetId: string | null = null;
   /** 选好技能后等待玩家点敌人选目标；null = 不在选目标阶段。 */
+  private readonly doubleTap = new AttackDoubleTap();
+  private recentSkill: string | null = null;
+  private readonly cancelIcon = ref<string | null>(null);
   private targetingSkillId: string | null = null;
   private knownEnemies: Set<string> = new Set();
 
@@ -559,6 +564,11 @@ export class BattleCh01Scene extends UIScene {
     // 对话期间「点屏幕任意位置 = 补全 / 继续」，与剧情对话同一套手感；
     // 顶栏按钮/弹窗由 `isPointerOnUiControl()` 先吃掉，不会把点按钮当成推进台词。
     this.input.on('pointerdown', this.onBattlePointerDown, this);
+    this.input.on('pointermove', this.trackTap, this);
+    window.addEventListener('touchstart', this.interruptMultiTouch, true);
+    this.input.on('pointerupoutside', this.resetTap, this);
+    this.input.keyboard?.on('keydown', this.resetTap, this);
+    this.game.events.on(Phaser.Core.Events.BLUR, this.resetTap, this);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.cleanup());
 
     // 有开场卡时，战斗曲等卡关掉再起播；开场卡期间沿用上一场景 BGM。
@@ -660,6 +670,7 @@ export class BattleCh01Scene extends UIScene {
       guarding: this.guarding,
       hintText: this.hintText,
       logText: this.logText,
+      cancelIcon: this.cancelIcon,
       attackLabel: this.attackLabel,
       confirming: this.confirming,
       reduced: this.reduced,
@@ -713,6 +724,8 @@ export class BattleCh01Scene extends UIScene {
     this.moveMode = false;
     this.battleBgmStarted = false;
     this.firstBattleAttackLocked = false;
+    this.recentSkill = null;
+    this.cancelIcon.value = null;
     this.firstBattleTalkRequested = null;
     this.firstBattleTalkPending = null;
     this.firstBattleMoveTalked = false;
@@ -1051,14 +1064,39 @@ export class BattleCh01Scene extends UIScene {
       .setOrigin(0.5, 1)
       .setDepth(LAYERS.input + 2)
       .setInteractive({ useHandCursor: true });
-    zone.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
+    const targetAt = (pointer: Phaser.Input.Pointer) => {
       // 斜邻敌人的身体热区可能压住上一排脚下标记，点标记时优先交给其主人。
       const feet = this.livingEnemies().find(enemy => {
         const at = this.enemyPoint(enemy);
         return Math.abs(pointer.worldX - at.x) <= size.halfWidth &&
           Math.abs(pointer.worldY - at.y) <= size.bottom;
       });
-      this.onEnemyPointer(feet?.id ?? unit.id);
+      return feet?.id ?? unit.id;
+    };
+    zone.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
+      const id = targetAt(pointer);
+      if (!this.singlePress(pointer)) {
+        this.resetTap();
+        return;
+      }
+      if (id === this.selectedTargetId && controlSettings(this.preview).doubleTapAttack &&
+          !this.hasBattleModal() && !this.menuModal?.open && !this.busy && !this.talkVisible.value &&
+          this.attackTarget()) {
+        this.doubleTap.begin(this.tapPoint(pointer, id));
+      } else {
+        this.resetTap();
+        this.onEnemyPointer(id);
+      }
+    });
+    zone.on('pointerup', (pointer: Phaser.Input.Pointer) => {
+      const id = targetAt(pointer);
+      if (pointer.wasCanceled || id !== this.selectedTargetId || !this.attackTarget() ||
+          this.menuModal?.open || this.talkVisible.value || !this.targetingSkillId ||
+          !controlSettings(this.preview).doubleTapAttack) {
+        this.resetTap();
+        return;
+      }
+      if (this.doubleTap.release(this.tapPoint(pointer, id))) this.onAttack();
     });
     this.enemyTargetZones.set(unit.id, zone);
   }
@@ -1435,6 +1473,8 @@ export class BattleCh01Scene extends UIScene {
   }
 
   private clearTargeting(): void {
+    this.resetTap();
+    this.cancelIcon.value = null;
     this.clearInvalidTarget();
     this.targetingSkillId = null;
     this.selectedTargetId = null;
@@ -1656,8 +1696,34 @@ export class BattleCh01Scene extends UIScene {
     done?.();
   }
 
+  private tapPoint(pointer: Phaser.Input.Pointer, id: string) {
+    return { id, x: pointer.x, y: pointer.y, touch: pointer.wasTouch, time: pointer.event.timeStamp };
+  }
+
+  // 第二指可能落在画布外，Phaser 不一定能收到它的按下事件。
+  private readonly interruptMultiTouch = (event: TouchEvent): void => {
+    if (event.touches.length > 1) this.resetTap();
+  };
+
+  private singlePress(pointer: Phaser.Input.Pointer): boolean {
+    const event = pointer.event;
+    return 'touches' in event ? event.touches.length === 1 : pointer.buttons === 1;
+  }
+
+  private resetTap(): void {
+    this.doubleTap.reset();
+  }
+
+  private trackTap(pointer: Phaser.Input.Pointer): void {
+    this.doubleTap.move(pointer.x, pointer.y);
+  }
+
   /** 点屏幕任意位置推进战斗对话（按钮/弹窗消费掉的点击不算）。 */
-  private onBattlePointerDown(pointer: Phaser.Input.Pointer): void {
+  private onBattlePointerDown(pointer: Phaser.Input.Pointer, over: Phaser.GameObjects.GameObject[]): void {
+    // Phaser 先派发 Zone 事件，再派发场景事件。空白、面板或另一根手指均中断连点。
+    if (this.targetingSkillId && ![...this.enemyTargetZones.values()].some(zone => over.includes(zone))) {
+      this.resetTap();
+    }
     if (!this.talkVisible.value) return;
     if (isPointerOnUiControl(this, pointer)) return;
     this.advanceBattleTalk();
@@ -2074,6 +2140,8 @@ export class BattleCh01Scene extends UIScene {
         return;
       }
       const targeting = this.targetingSkillId;
+      this.resetTap();
+      this.cancelIcon.value = null;
       this.targetingSkillId = null;
       this.clearInvalidTarget();
       if (targeting.startsWith('item:')) {
@@ -2088,6 +2156,11 @@ export class BattleCh01Scene extends UIScene {
       return;
     }
 
+    const legal = this.livingEnemies().filter(enemy => !this.targetInvalidReason(enemy)).map(enemy => enemy.id);
+    if (legal.length === 0) {
+      this.flashHint('没有可攻击的目标，请先移动到敌人旁边。', '请先移动');
+      return;
+    }
     const skillIds = this.playerSetup()?.skills ?? [];
     if (skillIds.length === 0) return;
     const will = this.playerUnit().will;
@@ -2100,24 +2173,22 @@ export class BattleCh01Scene extends UIScene {
         desc: def.desc,
         count: this.state.items[def.id] ?? 0,
       }));
+    const select = (id: string, icon: string) => {
+      this.skillModal = null;
+      this.resetTap();
+      this.cancelIcon.value = icon;
+      this.recentSkill = id;
+      this.targetingSkillId = id;
+      this.selectedTargetId = initialTarget(legal, controlSettings(this.preview).preselectTarget);
+      this.syncHud();
+    };
     this.skillModal = openBattleSkill(this.mvvm, {
       will,
       skills,
+      recent: this.recentSkill,
       items: attackItems,
-      onSelect: (skillId) => {
-        this.skillModal = null;
-        this.targetingSkillId = skillId;
-        this.selectedTargetId = null;
-        this.syncHud();
-        this.flashHint('请选择攻击目标：点敌人；点「取消」返回。', '选择目标');
-      },
-      onSelectItem: (itemId) => {
-        this.skillModal = null;
-        this.targetingSkillId = `item:${itemId}`;
-        this.selectedTargetId = null;
-        this.syncHud();
-        this.flashHint('请选择投掷目标：点相邻敌人；点「取消」返回。', '选择目标');
-      },
+      onSelect: skillId => select(skillId, battleSkillCard(skillId, will).icon),
+      onSelectItem: itemId => select(`item:${itemId}`, ITEM_ICON_KEYS[itemId]),
       onClose: () => {
         this.skillModal = null;
       },
@@ -2234,6 +2305,7 @@ export class BattleCh01Scene extends UIScene {
   }
 
   private openStatus(): void {
+    this.resetTap();
     if (this.busy || this.ended || this.transitioning || this.introOpen || this.actionsDisabled.value ||
         this.hasBattleModal() || this.menuModal?.open || this.tutorial?.open) return;
     audioDirector.playClick();
@@ -2248,6 +2320,7 @@ export class BattleCh01Scene extends UIScene {
   }
 
   private openCodex(): void {
+    this.resetTap();
     if (this.ended || this.busy || this.introOpen) return;
     if (this.hasBattleModal()) return;
     if (this.menuModal?.open === true) return;
@@ -3221,7 +3294,7 @@ export class BattleCh01Scene extends UIScene {
     }
     if (this.state.activeId !== this.playerUnit().id) return '等待它行动……';
 
-    // 新流程：先选技能，再点敌人选目标；可取消。目标不再自动预选。
+    // 新流程：先选技能，再点敌人选目标；可取消。唯一合法目标可按偏好预选。
     if (this.targetingSkillId) {
       const selected = this.selectedEnemyUnit();
       if (!selected) return '点敌人选择目标；点「取消」返回。';
@@ -3733,6 +3806,7 @@ export class BattleCh01Scene extends UIScene {
   }
 
   private openMenu(): void {
+    this.resetTap();
     if (this.menuModal?.open === true) return;
     this.menuModal = openGameMenu(this.mvvm, {
       preview: this.preview,
@@ -3906,6 +3980,12 @@ export class BattleCh01Scene extends UIScene {
     this.portrait?.destroy();
     this.portrait = null;
     this.input.off('pointerdown', this.onBattlePointerDown, this);
+    this.input.off('pointermove', this.trackTap, this);
+    window.removeEventListener('touchstart', this.interruptMultiTouch, true);
+    this.input.off('pointerupoutside', this.resetTap, this);
+    this.input.keyboard?.off('keydown', this.resetTap, this);
+    this.game.events.off(Phaser.Core.Events.BLUR, this.resetTap, this);
+    this.resetTap();
     this.defeatModal = null;
     this.victoryModal = null;
     this.exitModal = null;

@@ -30,6 +30,7 @@ export interface BattleHudModel {
   readonly guarding: Ref<boolean>;
   readonly hintText: Ref<string>;
   readonly logText: Ref<string>;
+  readonly cancelIcon: Ref<string | null>;
   readonly attackLabel: Ref<string>;
   /** 已选中有效目标：攻击键变成红色发光的「确认攻击」。 */
   readonly confirming: Ref<boolean>;
@@ -159,6 +160,10 @@ function buildAttackButton(model: BattleHudModel): void {
     disabled: () => model.attackDisabled.value,
     onClick: model.onAttack,
   });
+  // 普攻卡用双剑。选好普攻后只把双剑留在「取消」，避免同一图标同时表示确认和取消。
+  bindValue(button, () => model.cancelIcon.value, key => {
+    icon.setTexture(key === UI_ICON_KEYS.attack ? UI_ICON_KEYS.interact : UI_ICON_KEYS.attack);
+  });
   // 图标是现成 GameObject（不是纹理 key），框架不会替它染色，所以 tint 得自己跟 `confirming` 走。
   bindValue(button, () => model.confirming.value, (value) => icon.setTint(value ? CONFIRM_RED : AVM_THEME.colors.onPrimary));
 }
@@ -243,13 +248,14 @@ function buildStatus(model: BattleHudModel): void {
 function buildCommands(model: BattleHudModel): void {
   Row({ width: 'fill', gap: TOUCH?.gap ?? 6, justifyContent: 'center' }, () => {
     buildAttackButton(model);
-    iconButton(() => model.moveLabel.value, UI_ICON_KEYS.move, {
+    const move = iconButton(() => model.moveLabel.value, UI_ICON_KEYS.move, {
       size: 'md',
       ...ACTION_SIZE,
       width: () => commandWidth(model.moveLabel.value, 'move'),
       disabled: () => model.actionsDisabled.value,
       onClick: model.onMove,
     });
+    bindValue(move, () => model.cancelIcon.value, key => move.setIcon(key ?? UI_ICON_KEYS.move));
     iconButton('防御', UI_ICON_KEYS.guard, {
       size: 'md',
       ...ACTION_SIZE,
