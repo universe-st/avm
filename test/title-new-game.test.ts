@@ -161,11 +161,12 @@ describe('标题场景 · 源码护栏', () => {
   });
 
   it('主按钮按布局分流：有进度先「继续游戏」，无进度先「开始游戏」', () => {
-    const branch = SOURCE.slice(SOURCE.indexOf("if (menu.main === 'continue')"), SOURCE.indexOf('if (menu.showNoProgressHint)'));
-    const continueAt = branch.indexOf('pixelButton(TITLE_CONTINUE_LABEL');
-    const startAt = branch.indexOf('pixelButton(menu.startLabel');
-    expect(continueAt).toBeGreaterThanOrEqual(0);
-    expect(startAt).toBeGreaterThan(continueAt);
+    const branch = SOURCE.slice(SOURCE.indexOf('const start = () => pixelButton'), SOURCE.indexOf('if (menu.showNoProgressHint)'));
+    expect(branch).toContain('const resume = () => pixelButton(TITLE_CONTINUE_LABEL');
+    expect(branch).toContain('const start = () => pixelButton(menu.startLabel');
+    expect(branch).toContain("const hasProgress = menu.main === 'continue'");
+    expect(branch).toContain("Row({ width: 'fill' }, hasProgress ? resume : start)");
+    expect(branch).toMatch(/if \(hasProgress\) start\(\);\s*else resume\(\);/);
     expect(branch).toContain('if (menu.checkpointLabel !== null)');
     expect(branch).toContain('disabled: menu.continueDisabled');
     // 文案与变体都来自纯函数，不在场景里写死「新的游戏」。
@@ -179,8 +180,8 @@ describe('标题场景 · 源码护栏', () => {
     expect(request).toContain('if (!newGameNeedsConfirm(progress))');
     expect(request).toContain('this.beginNewGame();');
     expect(request).toContain('this.openNewGameConfirm(hasManualSave);');
-    // 两处分支的开始按钮都走同一个入口，并把「有没有手动存档」带进确认文案。
-    expect(SOURCE.match(/onClick: \(\) => this\.requestNewGame\(progress, canLoad\)/g)).toHaveLength(2);
+    // 两处分支共用唯一的开始按钮工厂，并把「有没有手动存档」带进确认文案。
+    expect(SOURCE.match(/onClick: \(\) => this\.requestNewGame\(progress, canLoad\)/g)).toHaveLength(1);
   });
 
   it('确认后重置周目并进入 prologue；预览随 data 继续传递', () => {

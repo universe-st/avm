@@ -71,18 +71,22 @@ describe('标题 · 构图', () => {
     expect(top + height).toBeLessThanOrEqual(328);
   });
 
-  it('四个按钮压成一列同族：主按钮 + 三个 secondary（「制作名单」不再是 ghost）', () => {
-    const column = SOURCE.slice(SOURCE.indexOf("Column({ width: 380"), SOURCE.indexOf('// 底部一行'));
+  it('首行单键，次行三键：主按钮 + 三个 secondary（「制作名单」不再是 ghost）', () => {
+    const column = SOURCE.slice(SOURCE.indexOf("Column({ width: 600, gap: menuGap"), SOURCE.indexOf('// 底部一行'));
     // A03：主按钮随进度切换（继续游戏 / 开始游戏），变体由 `titleMenuLayout()` 给；
-    // 读取存档 / 制作名单仍是固定的 secondary，整列保持同族。
+    // 读取存档 / 制作名单仍是固定的 secondary，两行保持同族。
     expect(column).toContain('variant: menu.continueVariant');
     expect(column).toContain('variant: menu.startVariant');
     expect(column.match(/variant: 'secondary'/g)).toHaveLength(2);
     expect(column).not.toContain("variant: 'ghost'");
+    expect(column.match(/Row\(\{ width: 'fill'/g)).toHaveLength(2);
+    expect(column.match(/grow: 1/g)).toHaveLength(4);
+    expect(SOURCE).toContain('minWidth: target.min, minHeight: target.min');
+    expect(SOURCE).toContain("gap: menuGap, justifyContent: 'end'");
   });
 
   it('说明文字只在对应按钮禁用时出现', () => {
-    const column = SOURCE.slice(SOURCE.indexOf("Column({ width: 380"), SOURCE.indexOf('// 底部一行'));
+    const column = SOURCE.slice(SOURCE.indexOf("Column({ width: 600, gap: menuGap"), SOURCE.indexOf('// 底部一行'));
     expect(column).toContain('if (menu.showNoProgressHint) {');
     expect(column).toContain('if (!canLoad) {');
     // 两句说明各只出现一次，且都在自己的 if 里（不传条件就是「永远盖住下半屏」）。

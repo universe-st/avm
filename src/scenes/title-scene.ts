@@ -1,5 +1,5 @@
 import { buildSettings } from '../ui/settings-panel';
-import { TOUCH } from '../theme/touch-layout';
+import { TOUCH, touchLayout } from '../theme/touch-layout';
 import Phaser from 'phaser';
 import { UIScene, currentUiScene, emitWidget, type ModalHandle } from '@phaser-mvvm/phaser';
 import { Button as ButtonWidget, type ButtonOptions } from '@phaser-mvvm/widgets';
@@ -52,6 +52,9 @@ const TITLE_LOGO_KEY = 'img.title.logo';
 const TITLE_LOGO_SIZE = 128;
 /** 按钮文字的像素字号（24 / 36 / 48 三档里的最小一档）。 */
 const BUTTON_FONT_SIZE = 24;
+// 桌面横窗经 FIT 后也可能只有约 0.5 CSS px / 设计单位。
+const target = TOUCH ?? touchLayout(getViewportPlan());
+const menuGap = Math.max(14, target.gap);
 /**
  * 标题衬底（墨底渐隐带）的位置：上沿 62、高 262 → 实心段约 99–235，正好托住 y=100–228 的标题组。
  * 设计高随视口变，标题组始终贴顶，所以这张贴图不随设计高变。
@@ -83,7 +86,7 @@ class PixelButton extends ButtonWidget {
 /** 在当前 UI 作用域里建一个像素字体按钮（等价于 Compose 的 `Button(label, options)`）。 */
 function pixelButton(label: string, options: ButtonOptions = {}): PixelButton {
   const scene = currentUiScene();
-  const button = new PixelButton(scene, { minWidth: TOUCH?.min ?? 0, ...options, text: label });
+  const button = new PixelButton(scene, { minWidth: target.min, minHeight: target.min, ...options, text: label });
   scene.add.existing(button);
   emitWidget(button);
   return button;
@@ -112,7 +115,7 @@ export class TitleScene extends UIScene {
   override create(): void {
     applyCamera(this);
     const cover = addCoverImage(this, 'img.title.bg');
-    addScrims(this);
+    addScrims(this, true);
     const plan = getViewportPlan();
     const reduced = resolveReducedMotion();
 
@@ -174,8 +177,8 @@ export class TitleScene extends UIScene {
   /**
    * 标题衬底：一条上下都渐隐的墨底带，托住标题组。
    *
-   * 标题组上移之后仍然落在星座线稿那一段（主视觉中心 4:5 安全区在它下面），
-   * 线稿直接从字缝里穿过去会花；这条带把线稿压下去，边缘渐隐所以读起来是「光晕」不是「色块」。
+   * 标题组在矿工头盔上沿，
+   * 压低夜雾亮度，边缘渐隐所以读起来是「光晕」不是「色块」。
    * 静态贴图，reduced 与非 reduced 一致。
    *
    * depth = `LAYERS.background + 0.5`：夹在背景图 / 上下压暗（都在 background 这一档）之上、
@@ -240,7 +243,7 @@ export class TitleScene extends UIScene {
 
         /**
          * 标题组：贴顶（y≈100–228），徽记在左、三行字在右。
-         * 上移之后整组落在主视觉中心 4:5 安全区之上，星座线稿由 `addTitlePlate()` 的墨底带压住。
+         * 上移之后整组落在主视觉中心 4:5 安全区之上，夜雾由 `addTitlePlate()` 的墨底带压住。
          */
         Row({ gap: 18, alignItems: 'center', justifyContent: 'center' }, () => {
           Image({
@@ -281,17 +284,8 @@ export class TitleScene extends UIScene {
 
         Spacer({ grow: 1 });
 
-        /**
-         * 四个按钮压成一列同族（主按钮鎏金 + 三个 secondary），贴底排。
-         * 说明文字只在需要时出现：无进度的提示、有进度的检查点、无存档的提示；
-         * 有进度 / 有存档时按钮列本身不再多挂说明，少盖住下半屏的矿工腿与学生背影。
-         */
-        Column({ width: 380, gap: TOUCH?.gap ?? 10, alignItems: 'stretch' }, () => {
-          /**
-           * 有正式进度时，主按钮是「继续游戏」，「开始游戏」降为「新的游戏」；
-           * 无进度时维持旧版：主按钮「开始游戏」+ 禁用的「继续游戏」。
-           * 布局只读纯函数 `titleMenuLayout()`，不要在场景里另写一份 if。
-           */
+        // 主动作占满首行，其余三键等宽。两行提示始终在对应动作之下，留出周全的背影。
+        Column({ width: 600, gap: menuGap, alignItems: 'stretch' }, () => {
           const continueGame = (): void => {
             if (!progress) return;
             audioDirector.playClick();
@@ -302,78 +296,60 @@ export class TitleScene extends UIScene {
               ...(this.preview ? { preview: true } : {}),
             });
           };
-          if (menu.main === 'continue') {
-            pixelButton(TITLE_CONTINUE_LABEL, {
-              name: 'title-continue',
-              variant: menu.continueVariant,
-              size: 'md',
-              onClick: continueGame,
-            });
-            if (menu.checkpointLabel !== null) {
-              Text(menu.checkpointLabel, {
-                size: 'xs',
-                tone: 'muted',
-                align: 'center',
-              });
-            }
-            pixelButton(menu.startLabel, {
-              name: 'title-start',
-              variant: menu.startVariant,
-              size: 'md',
-              onClick: () => this.requestNewGame(progress, canLoad),
-            });
-          } else {
-            pixelButton(menu.startLabel, {
-              name: 'title-start',
-              variant: menu.startVariant,
-              size: 'md',
-              onClick: () => this.requestNewGame(progress, canLoad),
-            });
-            pixelButton(TITLE_CONTINUE_LABEL, {
-              name: 'title-continue',
-              variant: menu.continueVariant,
-              size: 'md',
-              disabled: menu.continueDisabled,
-              onClick: continueGame,
-            });
+          const start = () => pixelButton(menu.startLabel, {
+            name: 'title-start',
+            variant: menu.startVariant,
+            grow: 1,
+            onClick: () => this.requestNewGame(progress, canLoad),
+          });
+          const resume = () => pixelButton(TITLE_CONTINUE_LABEL, {
+            name: 'title-continue',
+            variant: menu.continueVariant,
+            disabled: menu.continueDisabled,
+            grow: 1,
+            onClick: continueGame,
+          });
+          const hasProgress = menu.main === 'continue';
+          Row({ width: 'fill' }, hasProgress ? resume : start);
+          if (menu.checkpointLabel !== null) {
+            Text(menu.checkpointLabel, { size: 'xs', tone: 'muted', align: 'center' });
           }
+          Row({ width: 'fill', gap: menuGap }, () => {
+            if (hasProgress) start();
+            else resume();
+            pixelButton('读取存档', {
+              name: 'title-load',
+              variant: 'secondary',
+              grow: 1,
+              disabled: !canLoad,
+              onClick: () => {
+                audioDirector.playClick();
+                this.openLoadSlots();
+              },
+            });
+            pixelButton('制作名单', {
+              name: 'title-credits',
+              variant: 'secondary',
+              grow: 1,
+              onClick: () => {
+                audioDirector.playClick();
+                this.openCredits();
+              },
+            });
+          });
           if (menu.showNoProgressHint) {
             Text('还没有进度：从「开始游戏」进入第一章', {
-              size: 'xs',
-              tone: 'muted',
-              align: 'center',
+              size: 'xs', tone: 'muted', align: 'center',
             });
           }
-          // 正式存档的入口：和「继续游戏」并列，闭合「存档 → 退出 → 读档」这条路。
-          pixelButton('读取存档', {
-            name: 'title-load',
-            variant: 'secondary',
-            size: 'md',
-            disabled: !canLoad,
-            onClick: () => {
-              audioDirector.playClick();
-              this.openLoadSlots();
-            },
-          });
           if (!canLoad) {
             Text('还没有存档：在自由探索时点右上角菜单存档', {
-              size: 'xs',
-              tone: 'muted',
-              align: 'center',
+              size: 'xs', tone: 'muted', align: 'center',
             });
           }
-          pixelButton('制作名单', {
-            name: 'title-credits',
-            variant: 'secondary',
-            size: 'md',
-            onClick: () => {
-              audioDirector.playClick();
-              this.openCredits();
-            },
-          });
         });
 
-        Spacer({ height: 14 });
+        Spacer({ height: menuGap });
         // 底部一行：左下角是测试入口（直接跳到任意章节/场景），右下角是版权。
         Row({ width: 'fill', justifyContent: 'space-between', alignItems: 'center' }, () => {
           pixelButton('测试', {
@@ -474,8 +450,9 @@ export class TitleScene extends UIScene {
           Column({ width: 'fill', padding: [22, 30, 26, 30], gap: 16 }, () => {
             Text(NEW_GAME_CONFIRM_COPY.resetBody, { size: 'sm' });
             Text(newGameConfirmBody(hasManualSave), { size: 'xs', tone: 'muted' });
-            Row({ width: 'fill', gap: 12, justifyContent: 'end' }, () => {
+            Row({ width: 'fill', gap: menuGap, justifyContent: 'end' }, () => {
               Button(NEW_GAME_CONFIRM_COPY.cancel, {
+                minHeight: target.min,
                 name: 'title-new-game-cancel',
                 variant: 'secondary',
                 size: 'md',
@@ -486,6 +463,7 @@ export class TitleScene extends UIScene {
                 },
               });
               Button(NEW_GAME_CONFIRM_COPY.confirm, {
+                minHeight: target.min,
                 name: 'title-new-game-confirm',
                 variant: 'primary',
                 size: 'md',
