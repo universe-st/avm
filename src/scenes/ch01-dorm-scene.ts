@@ -19,6 +19,7 @@ import {
   CH01_ZHOU_STAND_FRAME,
   CH01_ZHOU_STAND_UP,
   PALACE_ASSET_KEYS,
+  UI_ICON_KEYS,
 } from '../assets/keys';
 import { PlayerActor } from '../actors/player-actor';
 import { Ch01DormRoomView } from '../world/ch01-dorm-room-view';
@@ -37,6 +38,8 @@ import { controlSettings, autoAdvanceDelay, shakeCamera, resolveReducedMotion, s
 import { saveProgress } from '../app/progress';
 import { loadRunState } from '../app/run-store';
 import { FieldBag } from '../app/field-bag';
+import { DormPickup } from '../ui/dorm-pickup';
+import { dormMark, pickupRows } from '../ui/dorm-feedback-model';
 import { grantPrepLoot } from '../rpg/run-state';
 import { SceneLifecycle } from '../app/scene-lifecycle';
 import { bgmManager } from '../audio/bgm-manager';
@@ -186,7 +189,7 @@ import { openDialogueHistory } from '../ui/history-modal';
 import { DialoguePortrait } from '../ui/dialogue-portrait';
 import { openGameMenu } from '../ui/game-menu';
 import { openStoryChoice } from '../ui/story-choice';
-import { TitleCard, GOLD, makeSceneText } from '../ui/cinematic';
+import { TitleCard, GOLD, INK, makeSceneText } from '../ui/cinematic';
 import {
   addContactShadow,
   addDustMotes,
@@ -335,8 +338,9 @@ export class Ch01DormScene extends UIScene {
   private suppressWakeCg = false;
   /** 靠近可交互物时套在地上的金圈（2026-12-12 起世界里的交互提示只剩这一圈）。 */
   private highlightRing: Phaser.GameObjects.Ellipse | null = null;
-  /** 准备阶段床/桌的常驻小标记（未领取时显示，避免玩家不知道能翻找）。 */
-  private prepMarkers: { id: 'bed' | 'desk'; text: Phaser.GameObjects.Text; tween: Phaser.Tweens.Tween | null }[] = [];
+  private pickup: DormPickup | null = null;
+  private readonly checked = new Set<string>();
+  private objectMarks: { id: string; at: MapPoint; diamond: Phaser.GameObjects.Text; repeat: Phaser.GameObjects.Container }[] = [];
   /**
    * 任务追踪 + 两种目标标记（2026-12-11 邮件 uid=255 第 3 条；2026-12-12 邮件 256 第 2 条换成星标/箭头）。
    *
@@ -644,7 +648,9 @@ export class Ch01DormScene extends UIScene {
   }
 
   override update(_time: number, delta: number): void {
-    const free = this.canOpenQuests() && this.joystick?.isEnabled && settings.dormHints;
+    const available = this.canOpenQuests();
+    const dt = Math.min(50, Math.max(0, delta));
+    const free = available && this.joystick?.isEnabled && settings.dormHints;
     if (!free) {
       if (!settings.dormHints) this.guide.dismiss();
       this.guideStep.value = null;
@@ -653,12 +659,16 @@ export class Ch01DormScene extends UIScene {
     // 任务追踪标记每帧在这里收敛：后面所有暂停分支都提前 return，
     // 只有放在最前面才能保证「任何一种暂停都一定收掉标记」。
     this.syncQuestMarkers();
+    this.pickup?.sync(dt, available, this.page, this.player?.position.y ?? 0);
+    if (!available) {
+      this.highlightRing?.setVisible(false);
+      this.syncPrepMarkers();
+    }
     // 任务面板是模态：世界整块冻住（对话逐字/表演/移动都不走），关掉后从原状态继续。
     if (this.questPanel?.open === true) {
       this.player?.sync();
       return;
     }
-    const dt = Math.min(50, Math.max(0, delta));
     // 菜单打开 = 游戏暂停：不推进逐字、不跑表演、不吃移动。
     if (this.menuModal?.open === true) {
       this.player?.sync();
@@ -859,11 +869,7 @@ export class Ch01DormScene extends UIScene {
     // 或者反过来永远等一个不会来的点击）。
     this.wakeCgHold = initialWakeCgHold(this.isWakeStart());
     this.highlightRing = null;
-    for (const marker of this.prepMarkers) {
-      marker.tween?.remove();
-      marker.text.destroy();
-    }
-    this.prepMarkers = [];
+    this.clearObjectFeedback();
     this.cg = null;
     this.emotionBubble = null;
     this.emotionHoldUntil = 0;
@@ -1050,7 +1056,8 @@ export class Ch01DormScene extends UIScene {
 
     this.highlightRing = this.add
       .ellipse(0, 0, 120, 52, GOLD, 0)
-      .setStrokeStyle(2, GOLD, 0.75)
+      .setFillStyle(GOLD, 0.12)
+      .setStrokeStyle(3, GOLD, 0.9)
       .setDepth(LAYERS.markers + 10)
       .setVisible(false);
     if (!this.reduced) {
@@ -1066,7 +1073,8 @@ export class Ch01DormScene extends UIScene {
       });
     }
 
-    this.createPrepMarkers();
+    this.createObjectMarks();
+    this.pickup = new DormPickup(this, this.reduced);
     this.card = new TitleCard(this, { depth: LAYERS.cinematic });
   }
 
@@ -1224,58 +1232,55 @@ export class Ch01DormScene extends UIScene {
     return Math.hypot(feet.x - at.x, feet.y - at.y) <= radius ? target : base;
   }
 
-  private createPrepMarkers(): void {
-    for (const id of ['bed', 'desk'] as const) {
-      const item = this.room.interactables.find((entry) => entry.id === id);
-      if (!item) continue;
+  private clearObjectFeedback(): void {
+    this.pickup?.destroy();
+    this.pickup = null;
+    this.checked.clear();
+    this.prepLootDone = { bed: false, desk: false };
+    for (const { diamond, repeat } of this.objectMarks) {
+      diamond.destroy();
+      repeat.destroy();
+    }
+    this.objectMarks = [];
+  }
+
+  private createObjectMarks(): void {
+    // 热区集中在床沿和桌沿，徽记挪到物件内侧，避开走道与相邻的目标星。
+    const offsets: Record<string, [number, number]> = {
+      bed: [-70, 0], desk: [-62, -36], window: [82, -102], phone: [36, -40],
+      zheng: [112, 80], door: [0, -46],
+    };
+    for (const item of this.room.interactables) {
       const at = interactableCenter(this.room, item);
-      const text = makeSceneText(this, at.x, at.y - 58, '◆ 翻找', {
-        size: 20,
-        color: GOLD,
-        depth: LAYERS.markers + 12,
-        stroke: 4,
-        bold: true,
-      })
-        .setOrigin(0.5, 0.5)
-        .setVisible(false);
-      let tween: Phaser.Tweens.Tween | null = null;
-      if (!this.reduced) {
-        tween = this.tweens.add({
-          targets: text,
-          alpha: 0.42,
-          duration: 760,
-          yoyo: true,
-          repeat: -1,
-          ease: 'Sine.easeInOut',
-        });
-      }
-      this.prepMarkers.push({ id, text, tween });
+      const [dx, dy] = offsets[item.id] ?? [0, 0];
+      const diamond = makeSceneText(this, at.x + dx, at.y + dy, '◆', {
+        size: 26, color: GOLD, depth: LAYERS.markers + 12, stroke: 4,
+      }).setVisible(false);
+      const repeat = this.add.container(diamond.x, diamond.y, [
+        this.add.circle(0, 0, 20, INK, 0.68),
+        this.add.image(0, 0, UI_ICON_KEYS.interact).setDisplaySize(32, 32),
+      ]).setDepth(LAYERS.markers + 12).setVisible(false);
+      this.objectMarks.push({ id: item.id, at, diamond, repeat });
     }
   }
 
-  /** 准备阶段的床/桌标记：只在自由活动、未领取、无对话/模态时显示。 */
   private syncPrepMarkers(): void {
-    const active =
-      this.flow?.state.phase === 'prep' &&
-      !this.dialogue &&
-      !this.cardVisible &&
-      !this.ended &&
-      !this.performing &&
-      // 出发前枢纽的选项菜单是模态：底下的「◆ 翻找」标记先收掉，别从面板背后探出来。
-      this.choiceModal?.open !== true;
-    for (const marker of this.prepMarkers) {
-      const visible = active && !this.prepLootDone[marker.id] && this.near?.id !== marker.id;
-      marker.text.setVisible(visible);
-      if (visible) marker.tween?.resume();
-      else marker.tween?.pause();
+    const active = this.choiceModal?.open !== true && this.canOpenQuests();
+    const target = trackedQuest(this.questViews, this.tracking.trackedId)?.target;
+    const flow = this.flow.state;
+    for (const { id, at, diamond, repeat } of this.objectMarks) {
+      const looted = (id === 'bed' || id === 'desk') && this.prepLootDone[id];
+      const tracked = target?.x === at.x && target.y === at.y;
+      const mark = active && dormMark(id, flow, this.checked.has(id), looted, tracked, this.near?.id === id);
+      diamond.setVisible(mark === 'diamond');
+      repeat.setVisible(mark === 'repeat');
     }
   }
 
   private updateNear(): void {
-    this.syncPrepMarkers();
-    // 准备阶段只有「跟小白对话」一处可交互，别让书桌/窗/门把提示抢走。
     if (this.flow?.state.phase === 'prep') {
       this.updateNearPrep();
+      this.syncPrepMarkers();
       return;
     }
     const active =
@@ -1286,6 +1291,7 @@ export class Ch01DormScene extends UIScene {
       !this.performing;
     const near = active && this.player ? this.pickNear(this.player.position) : null;
     this.near = near;
+    this.syncPrepMarkers();
     this.interactAvailable.value = near !== null;
 
     const id = near?.id;
@@ -1508,6 +1514,7 @@ export class Ch01DormScene extends UIScene {
     this.near = null;
     this.interactAvailable.value = false;
     const events = this.flow.interact(objectId);
+    if (events.length) this.checked.add(objectId);
     this.handleEvents(events);
     this.syncControls();
   }
@@ -1958,9 +1965,8 @@ export class Ch01DormScene extends UIScene {
     this.guide.loot(run, before);
     this.prepLootDone[id] = true;
     this.syncPrepMarkers();
-    this.showItemToast(
-      id === 'bed' ? '获得 乃龙辣条 ×3' : '获得 喵仔小馒头 ×10、方便面粉包 ×10',
-    );
+    const source = this.objectMarks.find(mark => mark.id === id)?.at;
+    if (source) this.pickup?.enqueue(source, pickupRows(before, run));
     this.updateNear();
     this.syncControls();
   }
@@ -3980,11 +3986,7 @@ export class Ch01DormScene extends UIScene {
     this.player = null;
     this.xiaobai = null;
     this.highlightRing = null;
-    for (const marker of this.prepMarkers) {
-      marker.tween?.remove();
-      marker.text.destroy();
-    }
-    this.prepMarkers = [];
+    this.clearObjectFeedback();
     this.cg = null;
     this.keys = null;
   }
