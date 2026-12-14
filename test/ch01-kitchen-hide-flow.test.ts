@@ -129,7 +129,7 @@ describe('第二幕 · 先躲进屏风，两人再进门', () => {
   });
 
   it('窗口到点也先开门：玩家没躲就是当着门卫的面站在走廊里', () => {
-    expect(scene).toContain("this.fail('门卫的红光扫到了你。', 'gate')");
+    expect(scene).toContain("this.fail('gate', 'gate')");
     const deadline = scene.slice(
       scene.indexOf("if (this.phase === 'hide' && time > this.hideDeadline)"),
       scene.indexOf('protected content()'),

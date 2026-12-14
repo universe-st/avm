@@ -100,11 +100,11 @@ describe('场景接线（源码级）', () => {
   it('failSpotted 播完台词再弹失败卡，且不进战斗', () => {
     const failSpotted = scene.slice(
       scene.indexOf('  private failSpotted(spotter: TrackingSpotter): void {'),
-      scene.indexOf('  private fail(reason: string, checkpoint: KitchenCheckpoint): void {'),
+      scene.indexOf('  private fail(cause: KitchenFailure, checkpoint: KitchenCheckpoint): void {'),
     );
     expect(failSpotted).toMatch(/trackingCheckpointFor\(phase\)/);
     expect(failSpotted).toMatch(/this\.startDialogue\(\[line\]/);
-    expect(failSpotted).toMatch(/this\.fail\(line\.text, checkpoint\)/);
+    expect(failSpotted).toMatch(/this\.fail\(\{ spotter \}, checkpoint\)/);
     expect(failSpotted).not.toMatch(/beginEncounter/);
   });
 

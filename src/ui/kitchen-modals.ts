@@ -1,5 +1,9 @@
 import type { ModalHandle, MVVMPlugin } from '@phaser-mvvm/phaser';
-import { Button, Column, Image, Panel, Rect, Row, Text } from '@phaser-mvvm/widgets/compose';
+import { Branch, Button, Column, Image, Panel, Rect, Row, Text } from '@phaser-mvvm/widgets/compose';
+import { ref } from '@phaser-mvvm/core';
+import { settings } from '../app/settings';
+import { isTouchUi } from '../app/input-mode';
+import { failureLesson, type kitchenFailure } from '../story/ch01-kitchen-failure';
 import { KITCHEN_END_CARD } from '../story/ch01-kitchen';
 import { UI_CARD_KEYS } from '../assets/keys';
 import { CARD_TOKENS, cardAccent, displayFontStyle } from '../theme/avm-tokens';
@@ -14,7 +18,7 @@ import { MODAL_NO_AUTOFOCUS, modalTransition } from './modal-guard';
  *   `mvvm.modal.open()`（`modalTransition()` 把游戏内「动效：减弱」也接进来），不手写 tween；
  * - 失败卡的标题与压边取主题危险色（`tone: 'danger'`）；结束卡保持鎏金；
  * - 插画用 `core` bundle 里的真实文件（`UI_CARD_KEYS`），**不**用运行时 canvas 纹理
- *   （真机上模态里只剩空框）；文案与回调一个字没动。
+ *   （真机上模态里只剩空框）。
  */
 
 /** 卡片插画的显示宽（设计 px）：720×360 的原图按 2:1 缩到 520×260，主体在中央 60%。 */
@@ -48,43 +52,56 @@ function cardArt(texture: string): void {
 
 export function openKitchenFailCard(
   mvvm: MVVMPlugin,
-  callbacks: { reason: string; onRetry: () => void; onTitle: () => void },
+  callbacks: {
+    failure: ReturnType<typeof kitchenFailure>;
+    attackKey: string;
+    onRetry: () => void;
+    onTitle: () => void;
+  },
 ): ModalHandle {
+  const { failure } = callbacks;
+  const lesson = failure.lesson && failureLesson(failure.lesson, isTouchUi(), callbacks.attackKey);
+  const reading = ref(false);
+  const size = settings.largeText ? 32 : 28;
+  // 保持三个命中区不动，教学只替换插画。盖住推进对白的尾触和转场中重复点击。
+  const opened = performance.now();
+  let leaving = false;
   let modal: ModalHandle | null = null;
+  function act(action: () => void, exit = true): void {
+    if (leaving || !modal?.open || performance.now() - opened < 220) return;
+    if (exit) {
+      leaving = true;
+      modal.close();
+    }
+    action();
+  }
   modal = mvvm.modal.open(
     () => {
-      // 零内边距：卡头的压边与金线要贴卡片边；正文块自己带内边距。
-      Panel({ width: 620, padding: 0, gap: 0, variant: 'surface', radius: 10, elevation: 10 }, () => {
+      Panel({ width: 640, padding: 0, gap: 0, variant: 'surface', radius: 10, elevation: 10 }, () => {
         dangerCardHeader('行踪暴露');
-
-        Column({ width: 'fill', padding: 22, gap: 12, alignItems: 'stretch' }, () => {
-          cardArt(UI_CARD_KEYS.kitchenFail);
-          Text(callbacks.reason, { size: 'md', align: 'center', tone: 'muted' });
-          Text('从本段检查点重新开始。', { size: 'sm', align: 'center', tone: 'muted' });
-
-          goldRule('fill');
-
-          Column({ width: 'fill', gap: 10, alignItems: 'center' }, () => {
-            Row({ width: 'fill', gap: 12, justifyContent: 'center' }, () => {
-              Button('重试', {
-                variant: 'primary',
-                size: 'md',
-                width: 190,
-                onClick: () => {
-                  modal?.close();
-                  callbacks.onRetry();
-                },
-              });
-              Button('返回标题', {
-                variant: 'secondary',
-                size: 'md',
-                width: 190,
-                onClick: () => {
-                  modal?.close();
-                  callbacks.onTitle();
-                },
-              });
+        Column({ width: 'fill', padding: 22, gap: 18, alignItems: 'stretch' }, () => {
+          Column({ width: 'fill', height: CARD_ART_WIDTH / 2, justifyContent: 'center' }, () => {
+            Branch(() => reading.value ? 'lesson' : 'art', {
+              art: () => cardArt(UI_CARD_KEYS.kitchenFail),
+              lesson: () => {
+                Column({ width: 'fill', gap: 14 }, () => {
+                  lesson?.forEach((line, i) => Text(`${i + 1}  ${line}`, { size, wrap: true, width: 'fill' }));
+                });
+              },
             });
+          });
+          Text(failure.reason, { size, wrap: true, width: 'fill', align: 'center' });
+          if (failure.hint) Text(failure.hint, { size, wrap: true, width: 'fill', align: 'center', tone: 'muted' });
+          goldRule('fill');
+          Text(failure.restart, { size, align: 'center', tone: 'primary' });
+          Row({ width: 'fill', gap: 16, justifyContent: 'center' }, () => {
+            const button = { width: lesson ? 188 : 260, height: 94, size: 'md' as const };
+            Button('重试', { ...button, name: 'fail-retry', variant: 'primary', onClick: () => act(callbacks.onRetry) });
+            if (lesson) Button(() => reading.value ? '收起教学' : '操作教学', {
+              ...button, name: 'fail-help', variant: 'secondary',
+              onClick: () => act(() => { reading.value = !reading.value; }, false),
+            });
+            Button('返回标题', { ...button, name: 'fail-title', variant: 'secondary', onClick: () => act(callbacks.onTitle) });
           });
         });
       });

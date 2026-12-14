@@ -114,15 +114,15 @@ describe('御膳房遭遇战的生命周期', () => {
     expect(patrols).toMatch(/this\.failSpotted\(trackingSpotterForKind\(enemy\.battleKind\)\)/);
     const failSpotted = blockOf(
       '  private failSpotted(spotter: TrackingSpotter): void {',
-      '  private fail(reason: string, checkpoint: KitchenCheckpoint): void {',
+      '  private fail(cause: KitchenFailure, checkpoint: KitchenCheckpoint): void {',
     );
     expect(failSpotted).toMatch(/trackingCheckpointFor\(phase\)/);
-    expect(failSpotted).toMatch(/this\.fail\(line\.text, checkpoint\)/);
+    expect(failSpotted).toMatch(/this\.fail\(\{ spotter \}, checkpoint\)/);
     expect(failSpotted).not.toMatch(/beginEncounter/);
   });
 
   it('行踪暴露重试携带原检查点、清怪记录和预览标记', () => {
-    const retry = blockOf('  private fail(reason: string, checkpoint: KitchenCheckpoint): void {', '  private clearActionHud');
+    const retry = blockOf('  private fail(cause: KitchenFailure, checkpoint: KitchenCheckpoint): void {', '  private clearActionHud');
     expect(retry).toContain('openKitchenFailCard(');
     expect(retry).toContain('retry: checkpoint');
     expect(retry).toContain('preview: this.preview');

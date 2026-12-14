@@ -50,7 +50,7 @@ describe('第三幕 · 跟随锚点在队尾', () => {
   });
 
   it('超到他们前面会判负，并回到「屏风后」重开点', () => {
-    expect(source).toContain("this.fail('你走到了他们前头。', 'pair')");
+    expect(source).toContain("this.fail('ahead', 'pair')");
     const overtake = block('private pairOvertookPlayer', 'private updatePair(');
     expect(overtake).toContain('PAIR_OVERTAKE_TILES');
     expect(overtake).toContain('PAIR_OVERTAKE_GRACE_MS');

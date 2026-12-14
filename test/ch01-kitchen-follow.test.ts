@@ -191,11 +191,11 @@ describe('御膳房第四、五幕 · 场景接线（源码级）', () => {
     expect(source).not.toContain('KITCHEN_NODES.takedown.lines, () => this.showDone()');
   });
 
-  it('时限耗尽落 follow，第五幕两次错过仍是「老麦起了疑心」', () => {
+  it('时限耗尽落 follow，第五幕两次错过单独标记接话超时', () => {
     expect(source).toContain(
-      "this.fail('善变时间耗尽——老麦看见了一张不该出现在这儿的脸。', 'follow')",
+      "this.fail('disguise', 'follow')",
     );
-    expect(source).toContain("this.fail('老麦起了疑心。', 'follow')");
+    expect(source).toContain("this.fail('missed', 'follow')");
     expect(source).toContain("this.retryPhase === 'follow'");
   });
 

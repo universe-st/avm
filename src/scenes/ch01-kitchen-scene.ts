@@ -124,6 +124,7 @@ import {
   type KitchenInteractableId,
   type KitchenRuntimePhase,
 } from '../story/ch01-kitchen';
+import { kitchenFailure, type FailureStreak, type KitchenFailure } from '../story/ch01-kitchen-failure';
 import {
   isTrackingPhase,
   trackingCheckpointFor,
@@ -419,6 +420,7 @@ type KitchenPreviewPhase =
   | 'fail';
 
 interface KitchenRetryData {
+  readonly failureStreak?: FailureStreak;
   readonly retry?: KitchenCheckpoint;
   /** 战斗里已经解决掉的巡逻 id：重开时不再生成。 */
   readonly cleared?: string;
@@ -633,6 +635,8 @@ export class Ch01KitchenScene extends UIScene {
   /** 打开地图的这一下 pointerdown 不能立刻把它关掉。 */
   private mapIgnorePointerUntil = 0;
   private static readonly MAP_PREVIEW_KEY = 'kitchen-map-preview';
+  private failureStreak: FailureStreak | null = null;
+  private lastFailReason = '';
   private failCard: ModalHandle | null = null;
   private endCard: ModalHandle | null = null;
   private exitModal: ModalHandle | null = null;
@@ -885,6 +889,8 @@ export class Ch01KitchenScene extends UIScene {
     this.preview = false;
     this.debug = false;
     this.previewPhase = 'intro';
+    this.failureStreak = null;
+    this.lastFailReason = '';
     this.retryPhase = 'explore';
     this.retried = false;
     this.previewSpot = null;
@@ -938,6 +944,7 @@ export class Ch01KitchenScene extends UIScene {
 
     if (isKitchenRetryData(data)) {
       this.retried = true;
+      this.failureStreak = data.failureStreak ?? null;
       this.retryPhase = data.retry ?? 'explore';
       // 已清怪：战斗回来带一个 id，失败重开带逗号分隔的一串（背刺变身不清场也说不过去）。
       if (data.cleared) {
@@ -1096,7 +1103,7 @@ export class Ch01KitchenScene extends UIScene {
       // 窗口到点：门照样开、两人照样进来——玩家没躲就是当着门卫的面站在走廊里。
       this.openDoorForPair(() => {
         if (this.hidden) this.beginPairDialogue();
-        else this.fail('门卫的红光扫到了你。', 'gate');
+        else this.fail('gate', 'gate');
       });
     }
   }
@@ -1825,6 +1832,8 @@ export class Ch01KitchenScene extends UIScene {
       trackedManual: this.tracking.manual,
       trackedTarget: trackedQuest(this.questViews, this.tracking.trackedId)?.target ?? null,
       questPanelOpen: this.questPanel?.open === true,
+      lastFailReason: this.lastFailReason,
+      failureCount: this.failureStreak?.count ?? 0,
       /** 新手指引卡：开着哪一条、队列还剩几条（验收"一次一条""同一次会话不重复弹"）。 */
       tutorialOpen: this.tutorial?.open === true,
       tutorialId: this.tutorial?.currentId ?? null,
@@ -1900,7 +1909,7 @@ export class Ch01KitchenScene extends UIScene {
         return;
       }
       if (this.previewPhase === 'fail') {
-        this.fail('跟踪时被发现了。', 'explore');
+        this.fail('preview', 'explore');
         return;
       }
     }
@@ -2317,6 +2326,7 @@ export class Ch01KitchenScene extends UIScene {
    */
   private beginPairDialogue(): void {
     if (this.phase !== 'hide') return;
+    this.failureStreak = null;
     this.phase = 'pair';
     this.objective.value = KITCHEN_OBJECTIVES.follow;
     this.actionHidden.value = false;
@@ -2478,6 +2488,7 @@ export class Ch01KitchenScene extends UIScene {
    */
   private onPairAtStove(): void {
     if (this.pairAtStove) return;
+    this.failureStreak = null;
     this.pairAtStove = true;
     this.pairWalking = false;
     this.pairWaitText?.setVisible(false);
@@ -2537,10 +2548,10 @@ export class Ch01KitchenScene extends UIScene {
       return;
     }
     if (this.hidden === 'hide.cabinet') {
-      this.fail('柜子里藏不住。', 'stove');
+      this.fail('cabinet', 'stove');
       return;
     }
-    this.fail('老肯看见了你。', 'stove');
+    this.fail('hay', 'stove');
   }
 
   /**
@@ -2680,7 +2691,7 @@ export class Ch01KitchenScene extends UIScene {
     this.pairOvertakeMs = ahead ? this.pairOvertakeMs + dt : 0;
     if (this.pairOvertakeMs >= PAIR_OVERTAKE_GRACE_MS) {
       this.pairOvertakeMs = 0;
-      this.fail('你走到了他们前头。', 'pair');
+      this.fail('ahead', 'pair');
     }
   }
 
@@ -5099,6 +5110,7 @@ export class Ch01KitchenScene extends UIScene {
    */
   private beginReturnToStove(): void {
     if (this.ended) return;
+    this.failureStreak = null;
     this.phase = 'return';
     this.beatLock = false;
     this.foodTaken = false;
@@ -5172,6 +5184,7 @@ export class Ch01KitchenScene extends UIScene {
    */
   private startFollow(): void {
     if (this.ended) return;
+    this.failureStreak = null;
     this.phase = 'follow';
     this.objective.value = KITCHEN_OBJECTIVES.followMai;
     this.disguised = true;
@@ -5310,13 +5323,13 @@ export class Ch01KitchenScene extends UIScene {
     if (this.disguiseRemainingMs <= 0) {
       this.disguiseRemainingMs = 0;
       this.syncDisguiseHud();
-      this.fail('善变时间耗尽——老麦看见了一张不该出现在这儿的脸。', 'follow');
+      this.fail('disguise', 'follow');
       return;
     }
     this.disguiseRemainingMs = Math.max(0, this.disguiseRemainingMs - Math.max(0, dt));
     this.syncDisguiseHud();
     if (this.disguiseRemainingMs <= 0) {
-      this.fail('善变时间耗尽——老麦看见了一张不该出现在这儿的脸。', 'follow');
+      this.fail('disguise', 'follow');
     }
   }
 
@@ -5439,6 +5452,7 @@ export class Ch01KitchenScene extends UIScene {
     this.followSuspicionState = { ...this.followSuspicionState, lostMs: 0, aheadMs: 0 };
     this.pairWaitText?.setVisible(false);
     this.joystick?.setEnabled(false);
+    this.failureStreak = null;
     this.phase = 'flight';
     this.objective.value = KITCHEN_OBJECTIVES.flight;
     this.startDialogue(flightArrivalLines(this.followSuspicion, true), () => {
@@ -5592,6 +5606,7 @@ export class Ch01KitchenScene extends UIScene {
    */
   private startFlightArrival(): void {
     if (this.ended) return;
+    if (this.phase === 'follow') this.failureStreak = null;
     this.phase = 'flight';
     this.followPhase = 'flight';
     this.objective.value = KITCHEN_OBJECTIVES.flight;
@@ -5682,7 +5697,7 @@ export class Ch01KitchenScene extends UIScene {
     this.flightModal = null;
     this.flightAttempt += 1;
     if (this.flightAttempt >= 2) {
-      this.fail('老麦起了疑心。', 'follow');
+      this.fail('missed', 'follow');
       return;
     }
     // 第一次错过：老麦起疑，但再给一次更短的窗口。
@@ -5690,6 +5705,7 @@ export class Ch01KitchenScene extends UIScene {
   }
 
   private playFlightWin(): void {
+    this.failureStreak = null;
     this.startDialogue(FLIGHT_WIN_LINES, () => this.playFlightKill());
   }
 
@@ -6055,14 +6071,15 @@ export class Ch01KitchenScene extends UIScene {
     this.highlightRing?.setVisible(false);
     this.startDialogue([line], () => {
       if (this.ended) return;
-      this.fail(line.text, checkpoint);
+      this.fail({ spotter }, checkpoint);
     });
   }
 
-  private fail(reason: string, checkpoint: KitchenCheckpoint): void {
+  private fail(cause: KitchenFailure, checkpoint: KitchenCheckpoint): void {
     if (this.ended) return;
-    // 调试用：`__AVM__` 里能读到最后一次判负原因，排查"莫名失败"时不用猜。
-    (this as unknown as { lastFailReason?: string }).lastFailReason = reason;
+    const failure = kitchenFailure(cause, checkpoint, this.phase, this.failureStreak);
+    this.lastFailReason = failure.reason;
+    this.failureStreak = failure.streak;
     this.ended = true;
     this.phase = 'failed';
     this.clearActionHud();
@@ -6075,13 +6092,15 @@ export class Ch01KitchenScene extends UIScene {
     this.alertText.value = '';
     this.alertBorder?.clear();
     this.failCard = openKitchenFailCard(this.mvvm, {
-      reason,
+      failure,
+      attackKey: BACKSTAB_KEY,
       onRetry: () => {
         this.failCard = null;
         // 「重生不复活」：把本次运行已经清掉的巡逻一起带回去（逗号分隔）。
         // 不传的话，重开点会把背刺过的怪重新刷出来，玩家得再杀一遍。
         this.scene.restart({
           retry: checkpoint,
+          failureStreak: failure.streak,
           preview: this.preview,
           ...(this.clearedEnemies.size > 0
             ? { cleared: [...this.clearedEnemies].join(',') }
