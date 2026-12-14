@@ -1,4 +1,6 @@
-import { Branch, Button, Column, Panel, Row, Spacer, Text } from '@phaser-mvvm/widgets/compose';
+import type { ControlSettings } from '../app/settings';
+import { actionLayout } from './control-layout';
+import { Absolute, Branch, Button, Column, Panel, Row, Spacer, Text } from '@phaser-mvvm/widgets/compose';
 import type { Ref } from '@phaser-mvvm/core';
 import { bindValue } from '@phaser-mvvm/phaser';
 import type { Button as ButtonWidget } from '@phaser-mvvm/widgets';
@@ -12,22 +14,13 @@ import { TOUCH } from '../theme/touch-layout';
 import { cssColor } from '../theme/avm-tokens';
 import { attackToneColor, type AttackFeedbackState } from './attack-target';
 
-/**
- * 底部三键的统一几何（设计 px）。
- *
- * 2026-12-12 美化（WP4）前的毛病：三个键三种宽度（148 / 116 / 168）、两种高度，
- * 图标是按钮外面 20px 的小图（两行之间对不齐，匕首那枚细得几乎看不见），
- * 伪装期攻击键一隐藏，「潜行 (需贴墙)」就被挤到右缘、文字顶出按钮。
- *
- * 现在：同宽同高、图标在按钮里面且同一尺寸，竖排一列、右对齐——
- * 左下角那只摇杆的激活区（半径 96 × 1.55）因此完全空出来。
- * 宽度按最长的文案「潜行 (需贴墙)」定：图标 28 + 间隙 6 + 文字 160 + 图标两侧留白 12 + 内边距 16。
- */
-const KEY_WIDTH = 224;
 const KEY_HEIGHT = TOUCH?.action ?? 64;
 const KEY_GAP = TOUCH?.gap ?? 8;
-const KEY_ICON_SIZE = 28;
-const KEY_PADDING = { top: 8, bottom: 8, left: 8, right: 8 } as const;
+
+export function kitchenSlots(controls: ControlSettings) {
+  return actionLayout(controls, KEY_HEIGHT, KEY_GAP, !TOUCH);
+}
+const KEY_PADDING = { top: 8, bottom: 8, left: 0, right: 0 } as const;
 
 /** 图标颜色跟着按钮的文字色走（图标是纯白烘焙的，按钮不会替它染色）。 */
 function keyIconTint(variant: 'primary' | 'secondary', enabled: boolean): number {
@@ -38,6 +31,7 @@ function keyIconTint(variant: 'primary' | 'secondary', enabled: boolean): number
 /** 一枚底部操作键：固定宽高 + 按钮内图标（随可用/禁用染色）。 */
 function actionKey(
   model: KitchenHudModel,
+  slot: ReturnType<typeof actionLayout>['attack'],
   label: () => string,
   iconKey: string,
   options: {
@@ -62,13 +56,12 @@ function actionKey(
     readEnabled()
       ? (options.tint?.() ?? keyIconTint(options.variant, true))
       : AVM_THEME.colors.textDisabled;
-  const icon = model.makeIcon(iconKey, KEY_ICON_SIZE, readTint());
+  const icon = model.makeIcon(iconKey, options.tintSource ? 48 : 36, readTint());
   const button = iconButton(label, icon, {
     name: options.name,
     variant: options.variant,
     size: 'md',
-    width: KEY_WIDTH,
-    height: KEY_HEIGHT,
+    position: 'absolute', ...slot,
     padding: KEY_PADDING,
     disabled: () => !readEnabled(),
     ...(options.labelColor ? { labelColor: options.labelColor } : {}),
@@ -90,6 +83,7 @@ function actionKey(
 }
 
 export interface KitchenHudModel {
+  readonly controls: ControlSettings;
   readonly objective: Ref<string>;
   readonly dialogueVisible: Ref<boolean>;
   readonly dialogueSpeaker: Ref<string>;
@@ -276,50 +270,57 @@ export function buildKitchenHud(model: KitchenHudModel): void {
             });
           },
           explore: () => {
-            Column({ name: 'kitchen-controls', width: 'fill', padding: 24, gap: KEY_GAP, alignItems: 'end' }, () => {
-              Text(() => model.sneakHint.value, {
-                size: 'sm',
-                align: 'right',
-                style: { color: cssColor(AVM_THEME.colors.focusRing) },
-                visible: () => model.sneakHint.value !== '',
+            const render = () => {
+              const slots = kitchenSlots(model.controls);
+              const left = model.controls.hand === 'left';
+              Column({ width: 'fill', padding: 24, gap: KEY_GAP, alignItems: left ? 'start' : 'end' }, () => {
+                Text(() => model.sneakHint.value, {
+                  size: 'sm', align: left ? 'left' : 'right',
+                  style: { color: cssColor(AVM_THEME.colors.focusRing) },
+                  visible: () => model.sneakHint.value !== '',
+                });
+                Absolute({ name: 'kitchen-controls', width: slots.width, height: slots.height }, () => {
+                  actionKey(
+                    model, slots.sneak,
+                    () =>
+                      model.sneakOn.value ? '潜行·开' : model.sneakReady.value ? '潜行·关' : '潜行·贴墙',
+                    UI_ICON_KEYS.sneak,
+                    { name: 'kitchen-key-sneak', variant: 'secondary', onClick: model.onSneak },
+                  );
+                  /**
+                   * 攻击键（A08）：按钮文字是动作名 + 键位（场景写 `[K] 偷袭` / 触屏 `偷袭`），
+                   * 颜色与图标表示「这一下会怎样」：灰=没有目标、暗红=普通攻击、金=可偷袭、
+                   * 琥珀=先手、朱红=遭遇。目标是谁由头顶徽标与脚底环回答，按钮不重复那一层。
+                   *
+                   * 伪装期（剧本「善变」/ 背刺变身）整键隐藏，语义不变。
+                   * 隐藏时留一个同尺寸的占位：另外两键不会跳到拇指底下——
+                   * 刚按完「偷袭」就误触「交互」是真实会发生的（按钮在手下换了位置）。
+                   */
+                  actionKey(model, slots.attack, () => model.attackLabel.value, UI_ICON_KEYS.backstab, {
+                    name: 'kitchen-key-attack',
+                    variant: 'secondary',
+                    enabled: () => model.backstabAvailable.value,
+                    visible: () => !model.disguised.value && !model.stealthDisguised.value,
+                    tint: () => attackToneColor(model.attackState.value),
+                    tintSource: model.attackState,
+                    labelColor: () => attackToneColor(model.attackState.value),
+                    onClick: model.onBackstab,
+                  });
+                  Spacer({
+                    position: 'absolute', ...slots.attack,
+                    visible: () => model.disguised.value || model.stealthDisguised.value,
+                  });
+                  actionKey(model, slots.interact, () => model.interactLabel.value, UI_ICON_KEYS.interact, {
+                    name: 'kitchen-key-interact',
+                    variant: 'primary',
+                    enabled: () => model.interactAvailable.value,
+                    onClick: model.onInteract,
+                  });
+                });
               });
-              actionKey(
-                model,
-                () =>
-                  model.sneakOn.value ? '潜行·开' : model.sneakReady.value ? '潜行' : '潜行 (需贴墙)',
-                UI_ICON_KEYS.sneak,
-                { name: 'kitchen-key-sneak', variant: 'secondary', onClick: model.onSneak },
-              );
-              /**
-               * 攻击键（A08）：按钮文字是动作名 + 键位（场景写 `[K] 偷袭` / 触屏 `偷袭`），
-               * 颜色与图标表示「这一下会怎样」：灰=没有目标、暗红=普通攻击、金=可偷袭、
-               * 琥珀=先手、朱红=遭遇。目标是谁由头顶徽标与脚底环回答，按钮不重复那一层。
-               *
-               * 伪装期（剧本「善变」/ 背刺变身）整键隐藏，语义不变。
-               * 隐藏时留一个同尺寸的占位：另外两键不会跳到拇指底下——
-               * 刚按完「偷袭」就误触「交互」是真实会发生的（按钮在手下换了位置）。
-               */
-              actionKey(model, () => model.attackLabel.value, UI_ICON_KEYS.backstab, {
-                name: 'kitchen-key-attack',
-                variant: 'secondary',
-                enabled: () => model.backstabAvailable.value,
-                visible: () => !model.disguised.value && !model.stealthDisguised.value,
-                tint: () => attackToneColor(model.attackState.value),
-                tintSource: model.attackState,
-                labelColor: () => attackToneColor(model.attackState.value),
-                onClick: model.onBackstab,
-              });
-              Spacer({
-                width: KEY_WIDTH,
-                height: KEY_HEIGHT,
-                visible: () => model.disguised.value || model.stealthDisguised.value,
-              });
-              actionKey(model, () => model.interactLabel.value, UI_ICON_KEYS.interact, {
-                name: 'kitchen-key-interact',
-                variant: 'primary',
-                enabled: () => model.interactAvailable.value,
-                onClick: model.onInteract,
-              });
+            };
+            Branch(() => `${model.controls.hand}-${model.controls.layout}`, {
+              'right-column': render, 'left-column': render, 'right-arc': render, 'left-arc': render,
             });
           },
         },

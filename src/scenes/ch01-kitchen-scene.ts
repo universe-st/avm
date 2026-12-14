@@ -22,7 +22,7 @@ import {
   fogMemoryFor,
   rememberFogMask,
 } from '../world/kitchen-fog-memory';
-import { buildKitchenHud } from '../ui/ch01-kitchen-hud';
+import { buildKitchenHud, kitchenSlots } from '../ui/ch01-kitchen-hud';
 import { interactHint } from '../ui/interaction-hint';
 import {
   openKitchenEndCard,
@@ -44,7 +44,7 @@ import { audioDirector } from '../audio/audio-director';
 import { bgmManager } from '../audio/bgm-manager';
 import { CH01_KITCHEN_ASSET_KEYS, KITCHEN_CAST } from '../assets/keys';
 import { typeVoiceForSpeaker } from '../audio/type-voice';
-import { autoAdvanceDelay, resolveReducedMotion, settings, textSpeedFactor } from '../app/settings';
+import { controlSettings, autoAdvanceDelay, resolveReducedMotion, settings, textSpeedFactor } from '../app/settings';
 import { isStageLaunchContext, stageBoolParam, stageParam, type StageLaunchContext } from '../dev/stage-types';
 import {
   CH01_KITCHEN_ROOM,
@@ -611,7 +611,7 @@ export class Ch01KitchenScene extends UIScene {
   private cardDone = false;
 
   private readonly look = new KitchenLook();
-  private readonly lookSide: 'left' | 'right' = 'right';
+  private get lookSide() { return controlSettings(this.preview).hand; }
   private joystick: VirtualJoystick | null = null;
   private keys: MovementKeys | null = null;
   private dialogue: DialoguePlayer | null = null;
@@ -1074,6 +1074,7 @@ export class Ch01KitchenScene extends UIScene {
 
   protected content(): void {
     buildKitchenHud({
+      controls: controlSettings(this.preview),
       objective: this.objective,
       dialogueVisible: this.dialogueVisible,
       dialogueSpeaker: this.dialogueSpeaker,
@@ -1590,13 +1591,8 @@ export class Ch01KitchenScene extends UIScene {
   }
 
   private installInput(): void {
-    const plan = getViewportPlan();
-    this.joystick = new VirtualJoystick(
-      this,
-      { x: 152, y: plan.designHeight - 190 },
-      96,
-      { screenSpace: true },
-    );
+    const controls = controlSettings(this.preview);
+    this.joystick = new VirtualJoystick(this, controls, () => kitchenSlots(controls).width);
 
     const keyboard = this.input.keyboard;
     if (keyboard) {
@@ -6256,6 +6252,7 @@ export class Ch01KitchenScene extends UIScene {
     if (this.menuModal?.open === true) return;
     this.cancelAutoAdvance();
     this.menuModal = openGameMenu(this.mvvm, {
+      preview: this.preview,
       availability: this.saveAvailability(),
       sceneLabel: '御膳房',
       onSave: (slot) => this.saveToSlot(slot),

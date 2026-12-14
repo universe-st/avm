@@ -1,3 +1,4 @@
+import { openControlSettings } from '../ui/control-settings';
 import { TOUCH } from '../theme/touch-layout';
 import Phaser from 'phaser';
 import { UIScene, currentUiScene, emitWidget, type ModalHandle } from '@phaser-mvvm/phaser';
@@ -573,7 +574,7 @@ export class TitleScene extends UIScene {
                 size: 'md',
                 onClick: () => {
                   audioDirector.playClick();
-                  resetSettings();
+                  resetSettings(this.preview);
                   bgmManager.setBgmVolume(settings.bgm);
                   audioDirector.setSfxVolume(settings.sfx);
                   bgmManager.syncVolume();
@@ -638,7 +639,13 @@ export class TitleScene extends UIScene {
             Text('动效设置在下一次进入场景时生效', { size: 'xs', tone: 'muted' });
 
             Divider({});
-            Row({ width: 'fill', justifyContent: 'end' }, () => {
+            Row({ width: 'fill', justifyContent: 'space-between' }, () => {
+              Button('操作设置', {
+                size: 'md', variant: 'secondary', onClick: () => {
+                  audioDirector.playClick();
+                  openControlSettings(this.mvvm, this.preview);
+                },
+              });
               Button('关闭', {
                 variant: 'primary',
                 size: 'md',

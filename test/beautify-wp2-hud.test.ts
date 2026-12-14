@@ -58,7 +58,7 @@ describe('摇杆：提对比 + 四向刻度，禁用只变暗', () => {
       'this.radius * JOYSTICK_ACTIVATION_FACTOR',
     );
     expect(bodyOf(JOYSTICK, 'private onPointerDown(pointer: Phaser.Input.Pointer): void')).toContain(
-      'this.radius * JOYSTICK_ACTIVATION_FACTOR',
+      'this.containsPointer(pointer)',
     );
   });
 

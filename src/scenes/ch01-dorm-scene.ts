@@ -19,7 +19,7 @@ import { PlayerActor } from '../actors/player-actor';
 import { Ch01DormRoomView } from '../world/ch01-dorm-room-view';
 import { CgOverlay } from '../ui/cg-overlay';
 import { EmotionBubble } from '../ui/emotion-bubble';
-import { buildCh01Hud } from '../ui/ch01-hud';
+import { buildCh01Hud, INTERACT_BUTTON_WIDTH } from '../ui/ch01-hud';
 import { interactHint } from '../ui/interaction-hint';
 import { openCh01EndCard, openCh01ExitConfirm } from '../ui/ch01-modals';
 import { LAYERS, SCREEN_LAYERS } from '../render/layers';
@@ -28,7 +28,7 @@ import { SCENE_KEYS } from '../app/scene-keys';
 import { applyCamera, getViewportPlan } from '../app/viewport';
 import { audioDirector, type LoopHandle } from '../audio/audio-director';
 import { typeVoiceForSpeaker } from '../audio/type-voice';
-import { autoAdvanceDelay, resolveReducedMotion, settings, textSpeedFactor } from '../app/settings';
+import { controlSettings, autoAdvanceDelay, resolveReducedMotion, settings, textSpeedFactor } from '../app/settings';
 import { saveProgress } from '../app/progress';
 import { loadRunState, saveRunState } from '../app/run-store';
 import { previewRun } from '../rpg/run-state';
@@ -688,6 +688,7 @@ export class Ch01DormScene extends UIScene {
 
   protected content(): void {
     buildCh01Hud({
+      controls: controlSettings(this.preview),
       objective: this.objective,
       dialogueVisible: this.dialogueVisible,
       dialogueSpeaker: this.dialogueSpeaker,
@@ -1083,8 +1084,8 @@ export class Ch01DormScene extends UIScene {
   }
 
   private installInput(): void {
-    const plan = getViewportPlan();
-    this.joystick = new VirtualJoystick(this, { x: 152, y: plan.designHeight - 190 }, 96);
+    const controls = controlSettings(this.preview);
+    this.joystick = new VirtualJoystick(this, controls, () => INTERACT_BUTTON_WIDTH);
     this.joystick.setEnabled(false);
 
     const keyboard = this.input.keyboard;
@@ -3783,6 +3784,7 @@ export class Ch01DormScene extends UIScene {
     if (this.menuModal?.open === true) return;
     this.cancelAutoAdvance();
     this.menuModal = openGameMenu(this.mvvm, {
+      preview: this.preview,
       availability: this.saveAvailability(),
       sceneLabel: '寝室',
       onSave: (slot) => this.saveToSlot(slot),

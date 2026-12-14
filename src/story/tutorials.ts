@@ -126,15 +126,18 @@ const TOUCH_LINE_OVERRIDES: Readonly<
  *
  * `touch` 是**显式入参**（不在这个纯函数里读设备）：调用方在开卡那一拍
  * 用 `isTouchUi()` 判定后传进来，文案层因此仍可单测两端。
- * `touch === false` 时原样返回 `TUTORIAL_TIPS[id]`。
+ * 默认右手布局下，桌面原样返回 `TUTORIAL_TIPS[id]`。左手布局只替换移动和观察的方向。
  */
-export function tutorialTip(id: TutorialId, touch = false): TutorialTip {
+export function tutorialTip(id: TutorialId, touch = false, hand: 'left' | 'right' = 'right'): TutorialTip {
   const tip = TUTORIAL_TIPS[id];
   const overrides = touch ? TOUCH_LINE_OVERRIDES[id] : undefined;
-  if (overrides === undefined) return tip;
+  if (!overrides && (hand === 'right' || id !== 'kitchen.controls')) return tip;
   return {
     ...tip,
-    lines: tip.lines.map((line, index) => overrides[index] ?? line),
+    lines: tip.lines.map((line, index) => {
+      const text = overrides?.[index] ?? line;
+      return hand === 'left' ? text.replace('左手推', '右手推').replace('右侧空白', '左侧空白') : text;
+    }),
   };
 }
 

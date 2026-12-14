@@ -13,7 +13,22 @@ export type TextSpeed = 'slow' | 'normal' | 'fast' | 'instant';
  */
 export type MotionPreference = 'system' | 'reduced' | 'full';
 
+export interface ControlSettings {
+  layout: 'column' | 'arc';
+  hand: 'right' | 'left';
+  stick: 'fixed' | 'floating';
+}
+
+function normalizeControls(value?: Partial<ControlSettings>): ControlSettings {
+  return {
+    layout: value?.layout === 'arc' ? 'arc' : 'column',
+    hand: value?.hand === 'left' ? 'left' : 'right',
+    stick: value?.stick === 'floating' ? 'floating' : 'fixed',
+  };
+}
+
 export interface GameSettings {
+  controls: ControlSettings;
   /** BGM 音量 0–1。 */
   bgm: number;
   /** 音效音量 0–1。 */
@@ -40,6 +55,7 @@ export interface GameSettings {
 export const SETTINGS_KEY = 'avm.settings.v1';
 
 const DEFAULTS: GameSettings = {
+  controls: normalizeControls(),
   bgm: 0.6,
   sfx: 0.8,
   muted: false,
@@ -87,15 +103,16 @@ function normalizeSeenTutorials(value: unknown): string[] {
  * 纯函数，方便单测（不读 window）。
  */
 export function parseSettings(raw: string | null): GameSettings {
-  if (!raw) return { ...DEFAULTS };
+  if (!raw) return { ...DEFAULTS, controls: normalizeControls() };
   let parsed: Partial<GameSettings>;
   try {
     parsed = JSON.parse(raw) as Partial<GameSettings>;
   } catch {
-    return { ...DEFAULTS };
+    return { ...DEFAULTS, controls: normalizeControls() };
   }
-  if (parsed === null || typeof parsed !== 'object') return { ...DEFAULTS };
+  if (parsed === null || typeof parsed !== 'object') return { ...DEFAULTS, controls: normalizeControls() };
   return {
+    controls: normalizeControls(parsed.controls),
     bgm: clamp01(parsed.bgm, DEFAULTS.bgm),
     sfx: clamp01(parsed.sfx, DEFAULTS.sfx),
     muted: parsed.muted === true,
@@ -174,13 +191,22 @@ export function resetPreviewSeenTutorials(): void {
   previewSeenTutorials.clear();
 }
 
+/** 预览跨舞台共用内存副本，永不挂到自动保存的响应式树上。 */
+let previewControls: ControlSettings | undefined;
+export function controlSettings(preview: boolean): ControlSettings {
+  if (!preview) return settings.controls;
+  return previewControls ??= reactive({ ...settings.controls });
+}
+
 /**
  * 恢复默认设置。
  *
  * **不动 `seenTutorials`**：那是"玩家已经学会的操作"记录，不是偏好；
  * 点「重置音效/动效」不该让新手卡片全部重新弹一遍。
  */
-export function resetSettings(): void {
+export function resetSettings(preview = false): void {
+  Object.assign(controlSettings(preview), DEFAULTS.controls);
+  if (preview) return;
   settings.bgm = DEFAULTS.bgm;
   settings.sfx = DEFAULTS.sfx;
   settings.muted = DEFAULTS.muted;

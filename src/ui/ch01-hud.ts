@@ -1,3 +1,4 @@
+import type { ControlSettings } from '../app/settings';
 import Phaser from 'phaser';
 import {
   Absolute,
@@ -23,6 +24,7 @@ import { buildDialoguePanel, buildStageHeader } from './hud-kit';
 import { iconButton } from './card-kit';
 
 export interface Ch01HudModel {
+  readonly controls: ControlSettings;
   readonly objective: Ref<string>;
   readonly dialogueVisible: Ref<boolean>;
   readonly dialogueSpeaker: Ref<string>;
@@ -81,7 +83,7 @@ export interface Ch01HudModel {
  * 两侧各 6px 的图标内缩 = 257，所以定 258（250 时图标会被挤到 29px，再宽的字体就掉出 26–40 的显示档）。
  * 720 宽里摇杆占左下约 40–266，按钮从右侧起算（x≈438–696），两者不重叠。
  */
-const INTERACT_BUTTON_WIDTH = 258;
+export const INTERACT_BUTTON_WIDTH = 258;
 /** 交互图标显示尺寸（设计 px；图标资源 96px 纯白，按 26–40 显示）。 */
 const INTERACT_ICON_SIZE = 36;
 /** 描边粗细（设计 px）。 */
@@ -261,12 +263,10 @@ export function buildCh01Hud(model: Ch01HudModel): void {
             Spacer({ grow: 0 });
           },
           explore: () => {
-            Column({ width: 'fill', padding: 24 }, () => {
-              Row({ width: 'fill', justifyContent: 'space-between', alignItems: 'end' }, () => {
-                Spacer({ grow: 1 });
-                buildInteractButton(model);
-              });
-            });
+            const render = () => Column({
+              width: 'fill', padding: 24, alignItems: model.controls.hand === 'left' ? 'start' : 'end',
+            }, () => buildInteractButton(model));
+            Branch(() => model.controls.hand, { left: render, right: render });
           },
         },
       );

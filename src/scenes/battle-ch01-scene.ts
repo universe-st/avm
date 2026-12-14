@@ -3784,6 +3784,7 @@ export class BattleCh01Scene extends UIScene {
   private openMenu(): void {
     if (this.menuModal?.open === true) return;
     this.menuModal = openGameMenu(this.mvvm, {
+      preview: this.preview,
       availability: evaluateSaveAvailability({
         preview: this.preview,
         module: this.isKitchen ? 'battleKitchen' : 'battleCh01',

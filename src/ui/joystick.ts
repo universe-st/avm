@@ -1,3 +1,8 @@
+import type { UIScene } from '@phaser-mvvm/phaser';
+import { watch } from '@phaser-mvvm/core';
+import type { ControlSettings } from '../app/settings';
+import { isPointerOnUiControl } from './ui-pointer-guard';
+import { stickArea } from './control-layout';
 import Phaser from 'phaser';
 import type { MapPoint } from '../map/types';
 import { LAYERS } from '../render/layers';
@@ -31,7 +36,7 @@ const CARDINALS: readonly (readonly [number, number])[] = [
 export type JoystickMode = 'walk' | 'run' | 'sneak';
 
 /**
- * 触屏浮动摇杆；只在按下点附近激活，不占用整块屏幕。
+ * 探索摇杆。固定模式按底座距离激活，浮动模式在移动侧下方按下时记录临时原点。
  *
  * 2026-12-12「全面美化」：原来启用态也淡得像禁用态（底座墨色 0.34、外环金 0.28、内环 0.16、
  * 帽面纸白 0.22），压在暖色木地板上几乎看不见。现在：
@@ -45,10 +50,9 @@ export type JoystickMode = 'walk' | 'run' | 'sneak';
  * 御膳房共用的这只摇杆观感只有对比度变化。
  */
 export class VirtualJoystick {
-  private readonly scene: Phaser.Scene;
-  private readonly center: MapPoint;
-  private readonly radius: number;
-  private readonly screenSpace: boolean;
+  private center: MapPoint;
+  private origin: MapPoint;
+  private readonly stopWatching: () => void;
   private readonly base: Phaser.GameObjects.Graphics;
   private readonly knob: Phaser.GameObjects.Graphics;
   private pointerId: number | null = null;
@@ -64,24 +68,20 @@ export class VirtualJoystick {
   private vectorValue: MapPoint = { x: 0, y: 0 };
 
   constructor(
-    scene: Phaser.Scene,
-    center: MapPoint,
-    radius = 96,
-    options: { screenSpace?: boolean } = {},
+    private readonly scene: UIScene,
+    private readonly controls: ControlSettings,
+    private readonly actionWidth: () => number,
+    private readonly radius = 96,
   ) {
-    this.scene = scene;
-    this.center = center;
-    this.radius = radius;
-    this.screenSpace = options.screenSpace === true;
-    this.knobPoint = { ...center };
-
+    this.center = this.origin = this.knobPoint = this.area().home;
+    this.stopWatching = watch(controls, () => this.reset(), { deep: true });
+    scene.scale.on('resize', this.reset, this);
     this.base = scene.add.graphics().setDepth(LAYERS.input);
-    if (this.screenSpace) this.base.setScrollFactor(0);
-    this.drawBase(false);
+    this.base.setScrollFactor(0);
 
     this.knob = scene.add.graphics().setDepth(LAYERS.input + 1);
-    if (this.screenSpace) this.knob.setScrollFactor(0);
-    this.drawKnob(center, false);
+    this.knob.setScrollFactor(0);
+    this.reset();
 
     scene.input.on('pointerdown', this.onPointerDown, this);
     scene.input.on('pointermove', this.onPointerMove, this);
@@ -89,6 +89,12 @@ export class VirtualJoystick {
     scene.input.on('pointerupoutside', this.onPointerUp, this);
     scene.input.on('gameout', this.onMouseOut, this);
     scene.game.events.on(Phaser.Core.Events.BLUR, this.reset, this);
+  }
+
+  private area() {
+    const { designWidth, designHeight } = getViewportPlan();
+    return stickArea(this.controls, designWidth, designHeight, this.scene.mvvm.root.safeAreaInsets,
+      this.actionWidth(), this.radius);
   }
 
   get vector(): MapPoint {
@@ -118,7 +124,7 @@ export class VirtualJoystick {
   }
 
   /**
-   * 这次 `pointerdown` 是否落在摇杆的激活区（按下点半径 1.55×radius）。
+   * 这次 `pointerdown` 是否落在摇杆的激活区（固定模式另限底座半径 1.55×radius）。
    *
    * 场景的「点屏幕任意处推进对话」会把摇杆那一下也收进来；探索场景用它区分
    * 「玩家在推摇杆」与「玩家在点画面推进」，避免摇杆按下时顺带触发推进/收卡。
@@ -127,6 +133,8 @@ export class VirtualJoystick {
   containsPointer(pointer: Phaser.Input.Pointer): boolean {
     if (!this.enabled) return false;
     const point = this.pointerPoint(pointer);
+    if (!this.area().accepts(point)) return false;
+    if (this.controls.stick === 'floating') return true;
     const limit = this.radius * JOYSTICK_ACTIVATION_FACTOR;
     return (
       Phaser.Math.Distance.Between(point.x, point.y, this.center.x, this.center.y) <= limit
@@ -160,6 +168,8 @@ export class VirtualJoystick {
   }
 
   destroy(): void {
+    this.stopWatching();
+    this.scene.scale.off('resize', this.reset, this);
     this.scene.input.off('pointerdown', this.onPointerDown, this);
     this.scene.input.off('pointermove', this.onPointerMove, this);
     this.scene.input.off('pointerup', this.onPointerUp, this);
@@ -172,14 +182,13 @@ export class VirtualJoystick {
 
   private onPointerDown(pointer: Phaser.Input.Pointer): void {
     if (!this.enabled || this.pointerId !== null) return;
-    const point = this.pointerPoint(pointer);
-    const distance = Phaser.Math.Distance.Between(
-      point.x,
-      point.y,
-      this.center.x,
-      this.center.y,
-    );
-    if (distance > this.radius * JOYSTICK_ACTIVATION_FACTOR) return;
+    if (!pointer.wasTouch && pointer.button !== 0) return;
+    if (!this.containsPointer(pointer) || isPointerOnUiControl(this.scene, pointer)) return;
+    if (this.controls.stick === 'floating') {
+      this.origin = this.pointerPoint(pointer);
+      this.center = this.area().visual(this.origin);
+    }
+    this.fitGraphics();
     this.pointerId = pointer.id;
     this.drawBase(true);
     this.updateFromPointer(pointer);
@@ -201,15 +210,14 @@ export class VirtualJoystick {
   }
 
   private pointerPoint(pointer: Phaser.Input.Pointer): MapPoint {
-    if (!this.screenSpace) return { x: pointer.worldX, y: pointer.worldY };
     const scale = getViewportPlan().scale || 1;
     return { x: pointer.x / scale, y: pointer.y / scale };
   }
 
   private updateFromPointer(pointer: Phaser.Input.Pointer): void {
     const point = this.pointerPoint(pointer);
-    let dx = point.x - this.center.x;
-    let dy = point.y - this.center.y;
+    let dx = point.x - this.origin.x;
+    let dy = point.y - this.origin.y;
     const length = Math.hypot(dx, dy);
     if (length > this.radius) {
       dx = (dx / length) * this.radius;
@@ -278,11 +286,19 @@ export class VirtualJoystick {
     }
   }
 
+  private fitGraphics(): void {
+    const { scale } = this.area();
+    for (const graphic of [this.base, this.knob]) {
+      graphic.setScale(scale).setPosition(this.center.x * (1 - scale), this.center.y * (1 - scale));
+    }
+  }
+
   private reset(): void {
-    const wasActive = this.pointerId !== null;
+    this.center = this.origin = this.area().home;
+    this.fitGraphics();
     this.pointerId = null;
     this.vectorValue = { x: 0, y: 0 };
-    if (wasActive) this.drawBase(false);
+    this.drawBase(false);
     this.knobPoint = { ...this.center };
     this.drawKnob(this.knobPoint, false);
   }

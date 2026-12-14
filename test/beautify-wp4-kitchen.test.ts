@@ -107,15 +107,14 @@ describe('任务 3 · NPC 脚影 + 头顶气泡', () => {
 });
 
 describe('任务 4 · 底部三键', () => {
-  it('三个键同一个组件、同宽同高；图标统一走基座 UI_ICON_KEYS', () => {
-    expect(hud).toContain('const KEY_WIDTH = 224;');
+  it('三个键同一个组件、热区按布局分配；图标统一走基座 UI_ICON_KEYS', () => {
+    expect(hud).toContain('actionLayout(controls, KEY_HEIGHT, KEY_GAP, !TOUCH)');
     expect(hud).toContain('const KEY_HEIGHT = TOUCH?.action ?? 64;');
     expect(hud).toContain('const KEY_GAP = TOUCH?.gap ?? 8;');
     // 三键都走 actionKey()（它在内部统一 width / height / padding / 图标尺寸）。
     expect(hud.match(/actionKey\(/g)?.length).toBe(4); // 1 处定义 + 3 处调用
     const helper = method(hud, 'function actionKey(', 1600);
-    expect(helper).toContain('width: KEY_WIDTH');
-    expect(helper).toContain('height: KEY_HEIGHT');
+    expect(helper).toContain("position: 'absolute', ...slot");
     expect(helper).toContain('iconButton(label, icon, {');
     for (const key of ['sneak', 'backstab', 'interact']) {
       expect(hud).toContain(`UI_ICON_KEYS.${key}`);
@@ -129,7 +128,7 @@ describe('任务 4 · 底部三键', () => {
   it('伪装期隐藏语义不变；隐藏时留同尺寸占位，另外两键不跳位', () => {
     expect(hud).toContain('visible: () => !model.disguised.value && !model.stealthDisguised.value');
     expect(hud).toContain('visible: () => model.disguised.value || model.stealthDisguised.value');
-    expect(hud).toContain('width: KEY_WIDTH,\n                height: KEY_HEIGHT,');
+    expect(hud).toContain("position: 'absolute', ...slots.attack");
   });
 
   it('interactHint() 仍是唯一的世界提示文案入口：HUD 里不出现键位文案', () => {

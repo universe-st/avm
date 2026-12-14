@@ -1,3 +1,4 @@
+import { buildControlSettings } from './control-settings';
 import type Phaser from 'phaser';
 import type { ModalHandle, MVVMPlugin } from '@phaser-mvvm/phaser';
 import { ref } from '@phaser-mvvm/core';
@@ -40,6 +41,7 @@ import { renderSaveSlotList } from './save-slots';
 
 type MenuView =
   | 'root'
+  | 'controls'
   | 'volume'
   | 'save'
   | 'load'
@@ -51,6 +53,7 @@ type MenuView =
 
 const MENU_TITLES: Readonly<Record<MenuView, string>> = {
   root: '菜单',
+  controls: '操作设置',
   volume: '音量设置',
   save: '保存存档',
   load: '读取存档',
@@ -106,6 +109,7 @@ function menuGroupLabel(label: string): void {
 }
 
 export interface GameMenuOptions {
+  readonly preview: boolean;
   /** 打开菜单那一刻的存档可用性（菜单期间游戏是暂停的，状态不会变）。 */
   readonly availability: SaveAvailability;
   /** 场景侧写盘；返回值决定成功/失败提示。 */
@@ -226,13 +230,15 @@ export function openGameMenu(mvvm: MVVMPlugin, options: GameMenuOptions): ModalH
                   });
                 }
                 menuGroupLabel('系统');
-                iconButton('音量设置', sizedIcon(scene, UI_ICON_KEYS.volume), {
-                  variant: 'secondary',
-                  size: 'md',
-                  onClick: () => {
-                    audioDirector.playClick();
-                    go('volume');
-                  },
+                Row({ width: 'fill', gap: TOUCH?.gap ?? 10 }, () => {
+                  iconButton('音量设置', sizedIcon(scene, UI_ICON_KEYS.volume), {
+                    variant: 'secondary', size: 'md', width: 'fill',
+                    onClick: () => { audioDirector.playClick(); go('volume'); },
+                  });
+                  Button('操作设置', {
+                    variant: 'secondary', size: 'md', width: 'fill',
+                    onClick: () => { audioDirector.playClick(); go('controls'); },
+                  });
                 });
                 iconButton('读取存档', sizedIcon(scene, UI_ICON_KEYS.load), {
                   variant: 'secondary',
@@ -332,6 +338,7 @@ export function openGameMenu(mvvm: MVVMPlugin, options: GameMenuOptions): ModalH
           },
 
           // ---------------------------------------------------------- 音量
+          controls: () => buildControlSettings(options.preview),
           volume: () => {
             Column({ width: 'fill', gap: 10, alignItems: 'stretch' }, () => {
               Text(() => `音乐音量  ${Math.round(settings.bgm * 100)}%`, {

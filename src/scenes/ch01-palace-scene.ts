@@ -1216,6 +1216,7 @@ export class Ch01PalaceScene extends UIScene {
     if (this.menuModal?.open === true) return;
     this.cancelAutoAdvance();
     this.menuModal = openGameMenu(this.mvvm, {
+      preview: this.preview,
       availability: evaluateSaveAvailability({
         preview: this.preview,
         module: 'ch01Palace',

@@ -3,7 +3,7 @@ import { currentUiScene } from '@phaser-mvvm/phaser';
 import { Button, Column, Image, Panel, Row, Text } from '@phaser-mvvm/widgets/compose';
 import { audioDirector } from '../audio/audio-director';
 import { isTouchUi } from '../app/input-mode';
-import { hasSeenTutorial, markTutorialSeen } from '../app/settings';
+import { controlSettings, hasSeenTutorial, markTutorialSeen } from '../app/settings';
 import { UI_ICON_KEYS } from '../assets/keys';
 import { AVM_THEME } from '../theme/theme';
 import {
@@ -36,6 +36,7 @@ import { MODAL_NO_AUTOFOCUS, modalTransition } from './modal-guard';
  *   点遮罩关掉会让玩家以为漏了什么；Esc 同理（模态自己吞掉）。
  */
 export interface TutorialTipOptions {
+  readonly preview?: boolean;
   readonly id: TutorialId;
   /** 关闭回调（按钮或场景销毁）。场景用它清句柄、恢复控制。 */
   readonly onClose?: () => void;
@@ -98,7 +99,7 @@ function buildIconTile(id: TutorialId): void {
  */
 export function openTutorialTip(mvvm: MVVMPlugin, options: TutorialTipOptions): ModalHandle {
   // 设备化文案：开卡这一拍判定一次，纯解析函数只认显式入参（不在文案层读设备）。
-  const tip = tutorialTip(options.id, isTouchUi());
+  const tip = tutorialTip(options.id, isTouchUi(), controlSettings(options.preview === true).hand);
   let modal: ModalHandle | null = null;
 
   const handle = mvvm.modal.open(
@@ -247,6 +248,7 @@ export class TutorialPresenter {
     markTutorialSeen(id, { preview: this.options.preview === true });
     this.modal = openTutorialTip(this.mvvm, {
       id,
+      preview: this.options.preview === true,
       onClose: () => this.handleClosed(id),
     });
   }
