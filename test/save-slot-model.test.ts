@@ -30,7 +30,7 @@ describe('C05 · 存档摘要', () => {
     expect(rows[0]!.save?.run).toBeUndefined();
     expect(slotDetails(rows[1]!)).toEqual({
       character: '周全 Lv.12', location: '第一章 · 第二节 · 御膳房', module: 'ch01Kitchen',
-      time: formatSavedAt(100), task: '任务：摸清御膳房，找到通往前殿的路',
+      time: formatSavedAt(100), duration: '游玩时长未记录', task: '任务：摸清御膳房，找到通往前殿的路',
     });
   });
   it('同一分钟按毫秒分先后，同刻只标较小槽号，不改变顺序', () => {

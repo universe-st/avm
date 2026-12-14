@@ -1,3 +1,4 @@
+import { playClock } from '../play-time';
 import type Phaser from 'phaser';
 import { enterModule } from '../director';
 import { MODULES } from '../modules';
@@ -32,11 +33,13 @@ export async function restoreSaveFromScene(
   const preview = options.preview === true;
   // 读档同时恢复当前周目；旧档没有 run 时回到 Lv.1 新周目。预览只读内存。
   adoptRunState(save.run, { preview });
+  if (!preview) playClock.begin(save);
   const data = {
     ...route.data,
     ...(preview ? { preview: true } : {}),
   };
   if (scene.scene.key === MODULES[route.module].sceneKey) {
+    if (!preview) scene.events.once('create', playClock.hold());
     scene.scene.restart(data);
     return true;
   }

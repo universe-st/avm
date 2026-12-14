@@ -41,7 +41,7 @@ describe('场景切换期间加载页不提前撤', () => {
 
   it('enterModule 起手压罩、切完等两帧再解压；失败也要解压', () => {
     expect(director).toContain('assetService.beginHandoff(');
-    expect(director).toContain('afterScenePainted(() => assetService.endHandoff())');
+    expect(director).toMatch(/afterScenePainted\(\(\) => \{\s*assetService\.endHandoff\(\);\s*void gateOverlay\.whenHidden\(\)\.then\(releaseClock\);/);
     expect(director).toContain('function afterScenePainted');
     // 两帧：第一帧 create+渲染，第二帧才是「已进合成器」。
     expect(director).toContain('requestAnimationFrame(() => window.requestAnimationFrame(run))');

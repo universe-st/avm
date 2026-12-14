@@ -1,3 +1,4 @@
+import type { PlayTime } from '../app/play-time';
 import type { SaveSlotSummary } from '../app/save/save-store';
 import type { SaveDataV1, SaveSlotId } from '../app/save/schema';
 import { ZHOU_QUAN } from '../rpg/characters';
@@ -26,5 +27,14 @@ export function slotDetails({ status, save, meta }: SaveSlotSummary) {
     character: `${ZHOU_QUAN.name} Lv.${hero.level}`,
     task: `任务：${meta.objective}`,
     time: meta.timeLabel,
+    duration: formatPlayTime(save),
   };
+}
+
+/** 总小时不按天回绕。未知历史明确标记，不用保存日期估算。 */
+export function formatPlayTime({ playTimeMs, partialPlayTime }: PlayTime): string {
+  if (playTimeMs === undefined) return '游玩时长未记录';
+  const seconds = Math.floor(playTimeMs / 1000);
+  const parts = [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, seconds % 60];
+  return `${partialPlayTime ? '计时以来' : '累计游玩'} ${parts.map(n => String(n).padStart(2, '0')).join(':')}`;
 }

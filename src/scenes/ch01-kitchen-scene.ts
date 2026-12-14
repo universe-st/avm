@@ -1,3 +1,4 @@
+import { playClock } from '../app/play-time';
 import Phaser from 'phaser';
 import { ref } from '@phaser-mvvm/core';
 import { UIScene, type ModalHandle } from '@phaser-mvvm/phaser';
@@ -6323,6 +6324,7 @@ export class Ch01KitchenScene extends UIScene {
     const player = this.player;
     if (!player) return { ok: false, slot, reason: 'serialize' };
     const save = createSaveData({
+      ...playClock.snapshot(),
       slot,
       module: 'ch01Kitchen',
       objective: this.objective.value,

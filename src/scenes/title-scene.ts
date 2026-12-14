@@ -31,8 +31,8 @@ import { launchStage } from '../dev/stage-runner';
 import { openStageListModal } from '../ui/stage-list-modal';
 import { openLoadSlotsModal } from '../ui/save-slots';
 import { hasReadableSave } from '../app/save/save-store';
-import { saveLoadRoute } from '../app/save/restore-plan';
-import { adoptRunState } from '../app/run-store';
+import { restoreSaveFromScene } from '../app/save/load';
+import { playClock } from '../app/play-time';
 import {
   NEW_GAME_CONFIRM_COPY,
   TITLE_CONTINUE_LABEL,
@@ -296,6 +296,7 @@ export class TitleScene extends UIScene {
             if (!progress) return;
             audioDirector.playClick();
             const destination = continueDestination(progress.checkpoint);
+            if (!this.preview) playClock.begin();
             void enterModule(this, destination.module, {
               ...destination.data,
               ...(this.preview ? { preview: true } : {}),
@@ -423,16 +424,7 @@ export class TitleScene extends UIScene {
     this.loadModal = openLoadSlotsModal(this.mvvm, {
       title: '读取存档',
       onPick: (save) => {
-        const route = saveLoadRoute(save);
-        if (!route) {
-          console.warn(`[title] 存档模块不可读档：${String(save.module)}`);
-          return;
-        }
-        adoptRunState(save.run, { preview: this.preview });
-        void enterModule(this, route.module, {
-          ...route.data,
-          ...(this.preview ? { preview: true } : {}),
-        });
+        void restoreSaveFromScene(this, save, { preview: this.preview });
       },
       onClose: () => {
         this.loadModal = null;
@@ -463,6 +455,7 @@ export class TitleScene extends UIScene {
    */
   private beginNewGame(): void {
     startNewGame({ preview: this.preview });
+    if (!this.preview) playClock.begin({ playTimeMs: 0 });
     void enterModule(this, 'prologue', this.preview ? { preview: true } : undefined);
   }
 

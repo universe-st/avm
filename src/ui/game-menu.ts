@@ -1,3 +1,4 @@
+import { playClock } from '../app/play-time';
 import { buildSettings } from './settings-panel';
 import Phaser from 'phaser';
 import type { ModalHandle, MVVMPlugin } from '@phaser-mvvm/phaser';
@@ -139,6 +140,8 @@ export interface GameMenuOptions {
 export function openGameMenu(mvvm: MVVMPlugin, options: GameMenuOptions): ModalHandle {
   // 图标是现建现挂的 GameObject：场景从 UI 根节点拿（`scene` 在 vendor 里是 protected）。
   const scene = mvvm.root.scene;
+  const resumeClock = playClock.hold();
+  scene.events.once('shutdown', resumeClock);
   const view = ref<MenuView>('root');
   const selected = ref<SaveSlotId | null>(null);
   const notice = ref('');
@@ -493,6 +496,8 @@ export function openGameMenu(mvvm: MVVMPlugin, options: GameMenuOptions): ModalH
       dismissible: true,
       name: 'stage-menu',
       onClose: () => {
+        scene.events.off('shutdown', resumeClock);
+        resumeClock();
         options.onClose?.();
         // 任务页和暂停菜单互斥，先让场景清掉菜单句柄再走原入口。
         if (showQuests) options.onQuests?.();

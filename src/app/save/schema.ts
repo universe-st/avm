@@ -1,3 +1,4 @@
+import { readPlayTime, type PlayTime } from '../play-time';
 import { BGM_TRACKS, type BgmId } from '../../audio/bgm-tracks';
 import type { Facing } from '../../map/types';
 import { CHECKPOINTS, type CheckpointId } from '../progress';
@@ -65,7 +66,7 @@ export interface SaveDormV1 {
   readonly phoneFound: boolean;
 }
 
-export interface SaveDataV1 {
+export interface SaveDataV1 extends PlayTime {
   readonly version: typeof SAVE_VERSION;
   /** 写入时刻（毫秒时间戳）。 */
   readonly savedAt: number;
@@ -246,6 +247,7 @@ export function parseSaveValue(value: unknown, expectedSlot?: SaveSlotId): SaveP
     save: {
       version: SAVE_VERSION,
       savedAt: Math.floor(savedAt),
+      ...readPlayTime(value),
       slot: slot as SaveSlotId,
       chapter: SAVE_CHAPTER,
       module: value.module as SaveModule,
@@ -287,6 +289,7 @@ export function serializeSave(save: SaveDataV1): string {
   const payload: SaveDataV1 = {
     version: SAVE_VERSION,
     savedAt: Math.floor(save.savedAt),
+    ...readPlayTime(save),
     slot: save.slot,
     chapter: SAVE_CHAPTER,
     module: save.module,
@@ -359,7 +362,7 @@ export function saveSlotMeta(save: SaveDataV1): SaveSlotMeta {
 }
 
 
-export interface CreateSaveInput {
+export interface CreateSaveInput extends PlayTime {
   readonly slot: SaveSlotId;
   readonly module: SaveModule;
   /** 写盘那一刻 HUD 上的目标文案。 */
@@ -393,6 +396,7 @@ export function createSaveData(input: CreateSaveInput): SaveDataV1 {
   const now = input.now ?? Date.now();
   return {
     version: SAVE_VERSION,
+    ...readPlayTime(input),
     savedAt: Number.isFinite(now) ? Math.floor(now) : Date.now(),
     slot: input.slot,
     chapter: SAVE_CHAPTER,

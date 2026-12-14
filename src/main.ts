@@ -3,6 +3,7 @@ import { MVVMPlugin, installFactories } from '@phaser-mvvm/phaser';
 import { installWidgetFactories } from '@phaser-mvvm/widgets';
 import { applyCamera, planViewport, setViewportPlan, watchViewport, type ViewportPlan } from './app/viewport';
 import { SCENE_KEYS } from './app/scene-keys';
+import { installPlayTime } from './app/play-time';
 import { preventCanvasGestures } from './app/canvas-touch';
 import { applyTheme } from './theme/theme';
 import { UI_ROOT_DEPTH } from './render/layers';
@@ -76,6 +77,7 @@ const game = new Phaser.Game({
     postBoot(game) {
       // Phaser 会跳过 defaultPrevented 的输入，必须让引擎先收到事件。
       game.events.once(Phaser.Core.Events.DESTROY, preventCanvasGestures(game.canvas));
+      game.events.once(Phaser.Core.Events.DESTROY, installPlayTime());
     },
   },
   dom: {

@@ -1,3 +1,4 @@
+import { playClock } from '../app/play-time';
 import { usePreviewSettings } from '../app/settings';
 import type Phaser from 'phaser';
 import { SCENE_KEYS } from '../app/scene-keys';
@@ -114,6 +115,7 @@ export async function launchStage(
 
   const context = createStageContext(stage, options);
   const token = (launchToken += 1);
+  playClock.leave();
 
   await loadSceneResources(stage.requires, {
     label: `预览 · ${stage.title}`,

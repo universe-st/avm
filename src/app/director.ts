@@ -1,3 +1,5 @@
+import { gateOverlay } from '../resource/gate-overlay';
+import { playClock } from './play-time';
 import type Phaser from 'phaser';
 import {
   loadSceneResources,
@@ -46,6 +48,7 @@ export async function enterModule(
     return;
   }
   transitioning = true;
+  const releaseClock = playClock.hold();
 
   try {
     const module = MODULES[id];
@@ -79,9 +82,15 @@ export async function enterModule(
 
     from.scene.start(module.sceneKey, data as object | undefined);
     // 等新场景真的画出一帧再撤罩：`scene.start()` 只是排队，`create()` 会在下一帧把主线程堵住。
-    afterScenePainted(() => assetService.endHandoff());
+    if (id === 'title') playClock.leave();
+    afterScenePainted(() => {
+      assetService.endHandoff();
+      void gateOverlay.whenHidden().then(releaseClock);
+    });
   } catch (error) {
     assetService.endHandoff();
+    if (from.scene.key === MODULES.title.sceneKey) playClock.leave();
+    releaseClock();
     throw error;
   } finally {
     transitioning = false;

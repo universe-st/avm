@@ -1,3 +1,4 @@
+import { playClock } from '../app/play-time';
 import Phaser from 'phaser';
 import { ref } from '@phaser-mvvm/core';
 import type { Label } from '@phaser-mvvm/widgets';
@@ -3837,6 +3838,7 @@ export class Ch01DormScene extends UIScene {
     const flow = this.flow;
     if (!player || !flow) return { ok: false, slot, reason: 'serialize' };
     const save = createSaveData({
+      ...playClock.snapshot(),
       slot,
       module: 'ch01Dorm',
       objective: this.objective.value,

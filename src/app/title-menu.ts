@@ -62,7 +62,7 @@ export function newGameNeedsConfirm(progress: ProgressV1 | null): boolean {
 /** 确认弹窗的全部文案（场景与测试共用）。 */
 export const NEW_GAME_CONFIRM_COPY = {
   title: '开始新的游戏？',
-  resetBody: '当前周目的等级、经验和背包会从头开始。',
+  resetBody: '当前周目的等级、经验、背包和游玩时长会重置。',
   /** 有手动存档时：明确只有手动槽能找回旧进度。 */
   keepBody: '手动存档槽不会被清除，之后仍可在标题「读取存档」里回到之前保存的进度。',
   /** 没有手动存档时：不要暗示还能找回旧进度。 */

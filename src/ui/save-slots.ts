@@ -54,6 +54,7 @@ export function renderSlotHead(scene: Phaser.Scene, summary: SaveSlotSummary, la
         Text(details.character, { size: 'xs' });
         if (latest) Text('最近保存', { size: 'xs', style: { color: cssColor(CARD_TOKENS.gold) } });
       });
+      Text(details.duration, { size: 'xs' });
       Text(details.task, { size: 'xs', tone: 'muted' });
     });
   });
