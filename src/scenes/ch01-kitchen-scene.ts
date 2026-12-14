@@ -1109,6 +1109,7 @@ export class Ch01KitchenScene extends UIScene {
       sneakReady: this.sneakReady,
       sneakHint: this.sneakHint,
       expelled: this.expelledFlag,
+      expelLabel: interactHint('跟小白说话'),
       actionHidden: this.actionHidden,
       alertText: this.alertText,
       cardActive: this.cardActive,
@@ -1863,7 +1864,7 @@ export class Ch01KitchenScene extends UIScene {
         return;
       }
       if (this.previewPhase === 'fail') {
-        this.fail('（白盒失败预览）', 'explore');
+        this.fail('跟踪时被发现了。', 'explore');
         return;
       }
     }
@@ -3855,9 +3856,9 @@ export class Ch01KitchenScene extends UIScene {
       duration: this.reduced ? 120 : 460,
       delay: this.reduced ? 0 : 140,
     });
-    this.expelHint = makeSceneText(this, 0, 0, '', {
-      size: 22,
-      color: 0x9be7c8,
+    this.expelHint = makeSceneText(this, 0, 0, '梦境排斥', {
+      size: 40,
+      color: GOLD,
       depth: SCREEN_LAYERS.letterbox + 10,
       stroke: 4,
     })
@@ -3874,8 +3875,7 @@ export class Ch01KitchenScene extends UIScene {
     if (!hint) return;
     const plan = getViewportPlan();
     hint
-      .setText(interactHint('跟小白说话'))
-      .setPosition(plan.designWidth / 2, plan.designHeight * 0.6)
+      .setPosition(plan.designWidth / 2, plan.designHeight / 2)
       .setVisible(true);
   }
 
@@ -5993,6 +5993,7 @@ export class Ch01KitchenScene extends UIScene {
         // 不传的话，重开点会把背刺过的怪重新刷出来，玩家得再杀一遍。
         this.scene.restart({
           retry: checkpoint,
+          preview: this.preview,
           ...(this.clearedEnemies.size > 0
             ? { cleared: [...this.clearedEnemies].join(',') }
             : {}),

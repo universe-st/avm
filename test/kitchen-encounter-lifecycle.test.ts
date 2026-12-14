@@ -121,6 +121,15 @@ describe('御膳房遭遇战的生命周期', () => {
     expect(failSpotted).not.toMatch(/beginEncounter/);
   });
 
+  it('行踪暴露重试携带原检查点、清怪记录和预览标记', () => {
+    const retry = blockOf('  private fail(reason: string, checkpoint: KitchenCheckpoint): void {', '  private clearActionHud');
+    expect(retry).toContain('openKitchenFailCard(');
+    expect(retry).toContain('retry: checkpoint');
+    expect(retry).toContain('preview: this.preview');
+    expect(retry).toContain('this.clearedEnemies');
+    expect(retry).not.toContain('this.expel()');
+  });
+
   it('警觉度满格走驱逐，不走失败卡', () => {
     const patrols = blockOf('  private updatePatrols(dt: number): void {', '  /** 喊人：');
     expect(patrols).toMatch(/this\.expel\(\)/);

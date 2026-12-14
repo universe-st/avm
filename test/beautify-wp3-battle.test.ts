@@ -190,7 +190,7 @@ describe('⑥ 模态', () => {
 
 describe('⑦ 结算卡', () => {
   it('数值与节拍仍只有一份（buildSettlementView / expSnapshotAt / victoryTimeline）', () => {
-    expect(modals).toContain("buildSettlementView(options.report, 'defeat')");
+    expect(modals).toContain('buildSettlementView(options.report, presentation.kind)');
     expect(modals).toContain('buildVictoryView(callbacks.report)');
     expect(modals).toContain('function composeSettlementBlock(');
     expect(modals).toContain('function animateSettlementValues(');
@@ -204,7 +204,9 @@ describe('⑦ 结算卡', () => {
     expect(modals).toContain('function ensureMeanderTexture(');
     expect(modals).toContain('function ensureCrestTexture(');
     expect(modals).toContain('rgbaColor(cardAccent(tone)');
-    expect(modals).toContain("composeMeander(options.scene, 'danger')");
+    expect(modals).toContain("const trim = story ? 'gold' : 'danger'");
+    expect(modals).toContain('composeMeander(options.scene, trim)');
+    expect(modals).toContain("if (!story) reveal(composeCrest(options.scene, 'danger'))");
     expect(modals).toContain("composeMeander(callbacks.scene, 'gold')");
   });
 

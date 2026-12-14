@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   DEFEAT_EXP_BADGE,
+  defeatPresentation,
   buildSettlementRows,
   buildSettlementView,
   buildVictoryRows,
@@ -199,6 +200,23 @@ describe('失败结算视图（buildSettlementView · defeat）', () => {
     hpMax: 100,
     levelUps: [],
   };
+
+  it('金殿按剧情呈现，经验条与回满生命和同一份败局报告一致', () => {
+    const story = defeatPresentation(true, true);
+    expect(story).toMatchObject({ kind: 'story', title: '清除协议启动', caption: '金殿 · 剧情事件' });
+    const view = buildSettlementView(DEFEAT_SAMPLE, story.kind);
+    expect(view.rows).toEqual(['经验 +5（剧情 · 10%）', 'Lv.1', '生命 已恢复至 100/100']);
+    expect(view.end).toEqual(buildSettlementView(DEFEAT_SAMPLE, 'defeat').end);
+    expect(view.hpValueText).toBe('已恢复至 100/100');
+    expect(JSON.stringify([story, view])).not.toMatch(/战败|失败|重试/);
+  });
+
+  it('提前耗尽生命不虚报协议，普通遭遇也不误套剧情', () => {
+    expect(defeatPresentation(true, false)).toMatchObject({ kind: 'story', title: '梦域连接中断' });
+    for (const protocol of [true, false]) {
+      expect(defeatPresentation(false, protocol)).toMatchObject({ kind: 'defeat', title: '遭遇战败' });
+    }
+  });
 
   it('文案带「战败 · 仅 10%」与「生命 已恢复至」', () => {
     expect(buildSettlementRows(DEFEAT_SAMPLE, 'defeat')).toEqual([

@@ -391,8 +391,9 @@ describe('WP5 · 失败卡 / 结束卡', () => {
     }
   });
 
-  it('文案与按钮没动', () => {
-    for (const text of ['被发现了', '梦域把你吐了出去。', '再进去', '重开本节', '返回标题？']) {
+  it('行踪暴露提示本段重试，保留章节去向', () => {
+    expect(KITCHEN_MODALS).not.toContain('梦域把你吐了出去。');
+    for (const text of ['行踪暴露', '从本段检查点重新开始。', '重试', '重开本节', '返回标题？']) {
       expect(KITCHEN_MODALS).toContain(text);
     }
     for (const text of ['进入第二节 · 御膳房', '重看本节', '继续本节', '返回标题？']) {

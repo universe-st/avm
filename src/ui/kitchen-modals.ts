@@ -55,18 +55,18 @@ export function openKitchenFailCard(
     () => {
       // 零内边距：卡头的压边与金线要贴卡片边；正文块自己带内边距。
       Panel({ width: 620, padding: 0, gap: 0, variant: 'surface', radius: 10, elevation: 10 }, () => {
-        dangerCardHeader('被发现了');
+        dangerCardHeader('行踪暴露');
 
         Column({ width: 'fill', padding: 22, gap: 12, alignItems: 'stretch' }, () => {
           cardArt(UI_CARD_KEYS.kitchenFail);
           Text(callbacks.reason, { size: 'md', align: 'center', tone: 'muted' });
-          Text('梦域把你吐了出去。', { size: 'sm', align: 'center', tone: 'muted' });
+          Text('从本段检查点重新开始。', { size: 'sm', align: 'center', tone: 'muted' });
 
           goldRule('fill');
 
           Column({ width: 'fill', gap: 10, alignItems: 'center' }, () => {
             Row({ width: 'fill', gap: 12, justifyContent: 'center' }, () => {
-              Button('再进去', {
+              Button('重试', {
                 variant: 'primary',
                 size: 'md',
                 width: 190,

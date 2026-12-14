@@ -28,6 +28,7 @@ import { cardAccent, cssColor, rgbaColor, type CardTone } from '../theme/avm-tok
 import { cardHeader, goldRule, iconButton } from './card-kit';
 import {
   buildSettlementView,
+  type defeatPresentation,
   buildVictoryView,
   expSnapshotAt,
   victoryTimeline,
@@ -416,7 +417,7 @@ function composeSettlementBlock(
                   border: true,
                 },
                 () => {
-                  Text(badge, { size: 'xs', tone: 'danger' });
+                  Text(badge, { size: 'xs', tone: view.kind === 'story' ? 'primary' : 'danger' });
                 },
               );
             }
@@ -524,7 +525,7 @@ function composeSettlementBlock(
           top: 0,
           width: 170,
           height: 10,
-          color: view.kind === 'defeat' ? theme.colors.success : theme.colors.danger,
+          color: view.kind !== 'victory' ? theme.colors.success : theme.colors.danger,
         });
         hpFill.setScale(view.hp.ratio, 1);
       });
@@ -732,9 +733,8 @@ export function openBattleDefeat(
     readonly scene: Phaser.Scene;
     readonly reduced: boolean;
     readonly preview: boolean;
-    readonly title?: string;
-    readonly lines?: readonly string[];
-    readonly hint?: string;
+    readonly presentation: ReturnType<typeof defeatPresentation>;
+    readonly lines: readonly string[];
     /** 失败结算：经验（本场 10%）/ 升级 / 生命已恢复。预览里是只算不存的演示数据。 */
     readonly report?: BattleVictoryReport | null;
     readonly wakeLabel?: string;
@@ -745,7 +745,11 @@ export function openBattleDefeat(
   },
 ): ModalHandle {
   const theme = getTheme();
-  const view = options.report ? buildSettlementView(options.report, 'defeat') : null;
+  const { presentation } = options;
+  const story = presentation.kind === 'story';
+  const tone = story ? 'primary' : 'danger';
+  const trim = story ? 'gold' : 'danger';
+  const view = options.report ? buildSettlementView(options.report, presentation.kind) : null;
   const timeline = victoryTimeline(options.reduced);
   const reduced = options.reduced;
   const motion: Phaser.Tweens.Tween[] = [];
@@ -767,41 +771,39 @@ export function openBattleDefeat(
         { width: 640, padding: 0, gap: 0, variant: 'surface', radius: 10, elevation: 10 },
         () => {
           Column({ width: 'fill', gap: 0 }, () => {
-            // 顶部一道血色压边：与胜利卡的金色压边区分「这不是奖励」。
-            reveal(Panel({ width: 'fill', height: 6, variant: 'danger', radius: 0 }));
+            // 金殿只留金色回纹和剧情题签，不挂碎裂或胜利徽章。
+            reveal(Panel({ width: 'fill', height: 6, variant: tone, radius: 0 }));
             // 压边下面一条回纹带（程序绘制），卡片底边再压一条：整张卡有一圈「印出来的边」。
-            composeMeander(options.scene, 'danger');
+            composeMeander(options.scene, trim);
             Column({ width: 'fill', padding: 28, gap: 14 }, () => {
               reveal(
                 Row({ width: 'fill', gap: 10, justifyContent: 'center', alignItems: 'center' }, () => {
-                  Rect({ width: 28, height: 2, color: theme.colors.danger });
-                  Text('战斗 · 战败', { size: 'xs', tone: 'muted', align: 'center' });
-                  Rect({ width: 28, height: 2, color: theme.colors.danger });
+                  Rect({ width: 28, height: 2, color: theme.colors[tone] });
+                  Text(presentation.caption, { size: 'xs', tone: 'muted', align: 'center' });
+                  Rect({ width: 28, height: 2, color: theme.colors[tone] });
                 }),
               );
-              reveal(composeCrest(options.scene, 'danger'));
+              if (!story) reveal(composeCrest(options.scene, 'danger'));
               titleNode = reveal(
-                Text(options.title ?? '剧情战 · 战败', {
+                Text(presentation.title, {
                   size: 'xl',
-                  tone: 'danger',
+                  tone,
                   align: 'center',
                   style: { fontStyle: 'bold' },
                 }),
               );
               if (!reduced) titleNode.setScale(0.94);
-              // 剧情文案 / hint：原有信息一项不删。
-              const storyLines = options.lines ?? CH01_BATTLE_BANNER.defeat;
+              const storyLines = options.lines;
               if (storyLines.length > 0) {
                 reveal(Text(storyLines.join('\n'), { size: 'md', align: 'center', tone: 'default' }));
               }
               if (view) composeSettlementBlock(view, refs, reveal, theme, skip);
-              const hint = options.hint ?? '这不是游戏结束。你只是被踢出了梦域。';
-              if (hint.trim() !== '') {
-                reveal(Text(hint, { size: 'sm', tone: 'muted', align: 'center' }));
+              if (presentation.kind === 'story') {
+                reveal(Text(presentation.hint, { size: 'sm', tone: 'primary', align: 'center' }));
               }
               if (options.preview) {
                 reveal(
-                  Text('预览：经验按本场战败只发 10%，不写入存档。', {
+                  Text('预览模式 · 结算不写入存档', {
                     size: 'xs',
                     tone: 'muted',
                     align: 'center',
@@ -846,7 +848,7 @@ export function openBattleDefeat(
                 }),
               );
             });
-            composeMeander(options.scene, 'danger');
+            composeMeander(options.scene, trim);
           });
         },
       );
@@ -959,13 +961,13 @@ export function openBattleVictory(
               reveal(
                 Row({ width: 'fill', gap: 10, justifyContent: 'center', alignItems: 'center' }, () => {
                   Rect({ width: 28, height: 2, color: theme.colors.primary });
-                  Text('战斗 · 解决', { size: 'xs', tone: 'muted', align: 'center' });
+                  Text(callbacks.title, { size: 'xs', tone: 'muted', align: 'center' });
                   Rect({ width: 28, height: 2, color: theme.colors.primary });
                 }),
               );
               reveal(composeCrest(callbacks.scene, 'gold'));
               titleNode = reveal(
-                Text(callbacks.title, {
+                Text('战斗胜利', {
                   size: 'xl',
                   tone: 'primary',
                   align: 'center',

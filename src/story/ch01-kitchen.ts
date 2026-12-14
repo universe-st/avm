@@ -60,7 +60,7 @@ export const KITCHEN_OBJECTIVES = {
   fetchFood: '去灶台端起黄金脆皮鸡',
   followMai: '跟住老麦，别露馅',
   flight: '看，飞机！',
-  expelled: '被梦域吐出来了 —— 跟小白说话',
+  expelled: '警觉已满 · 跟小白说话',
   // 结束卡就是收尾，HUD 不再挂任何目标（旧值「第二节 · 白盒到此」会露在卡背后）。
   done: '',
 } as const;

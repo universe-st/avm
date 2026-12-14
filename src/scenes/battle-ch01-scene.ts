@@ -128,7 +128,7 @@ import {
   openBattleLog,
   openBattleVictory,
 } from '../ui/battle-ch01-modals';
-import type { BattleVictoryReport } from '../ui/battle-victory-view';
+import { defeatPresentation, type BattleVictoryReport } from '../ui/battle-victory-view';
 import {
   afterimage,
   bladeTrail,
@@ -311,6 +311,8 @@ export class BattleCh01Scene extends UIScene {
   private invalidRingTween: Phaser.Tweens.Tween | null = null;
   private invalidPromptTween: Phaser.Tweens.Tween | null = null;
 
+  private railTitle: Phaser.GameObjects.Text | null = null;
+  private protocolStarted = false;
   private protocolText: Phaser.GameObjects.Text | null = null;
   /**
    * 战斗页眉（地点 / 目标 / 副标题）的 widget。
@@ -598,6 +600,9 @@ export class BattleCh01Scene extends UIScene {
     this.cameras.main.fadeIn(this.reduced ? 160 : 380, 5, 6, 10);
 
     if (this.preview && this.phaseParam === 'defeat') {
+      // 终局预览直接由防御推进，不经过事件演出。
+      this.protocolStarted = !!this.setup.script && this.state.enemyActions >= this.setup.script.protocolAfterEnemyActions;
+      this.hideSettlementHud();
       this.ended = true;
       this.actionsDisabled.value = true;
       this.playerActor?.die({ reduced: this.reduced, player: true });
@@ -605,6 +610,7 @@ export class BattleCh01Scene extends UIScene {
       return;
     }
     if (this.preview && this.phaseParam === 'victory') {
+      this.hideSettlementHud();
       this.ended = true;
       this.actionsDisabled.value = true;
       this.startVictoryBgm();
@@ -798,6 +804,8 @@ export class BattleCh01Scene extends UIScene {
     this.invalidPromptTween = null;
     this.invalidRingGraphics = null;
     this.selectionPrompt = null;
+    this.railTitle = null;
+    this.protocolStarted = false;
     this.protocolText = null;
     this.orderChips.length = 0;
     this.railTrack = null;
@@ -1046,7 +1054,7 @@ export class BattleCh01Scene extends UIScene {
   private createBarsAndRail(): void {
     const railTop = this.layout.railTop;
 
-    makeSceneText(this, RAIL_TITLE.x, railTop + 10, RAIL_TITLE.text, {
+    this.railTitle = makeSceneText(this, RAIL_TITLE.x, railTop + 10, RAIL_TITLE.text, {
       size: RAIL_TITLE.size,
       color: GOLD,
       align: 'left',
@@ -2553,6 +2561,7 @@ export class BattleCh01Scene extends UIScene {
       case 'dodge':
         return (next) => this.animateDodge(event, next);
       case 'protocol':
+        this.protocolStarted = true;
         return (next) => this.animateProtocol(next);
       case 'reinforce':
         return (next) => this.animateReinforce(event, next);
@@ -3759,12 +3768,28 @@ export class BattleCh01Scene extends UIScene {
     };
   }
 
+  /** 结算只留舞台与独立模态。关闭到切场期间也不恢复旧战况。 */
+  private hideSettlementHud(): void {
+    this.page?.setVisible(false);
+    this.playerHpBar?.setVisible(false);
+    this.playerHpFill?.setVisible(false);
+    this.targetHpBar?.setVisible(false);
+    this.targetHpFill?.setVisible(false);
+    this.targetNameText?.setVisible(false);
+    this.protocolText?.setVisible(false);
+    this.cancelRailTween();
+    this.railTitle?.setVisible(false);
+    this.railTrack?.setVisible(false);
+    for (const chip of this.orderChips) chip.container.setVisible(false);
+  }
+
   private showVictoryOverlay(): void {
     if (this.victoryModal) return;
     this.settleBattleOnce(true);
     this.startVictoryBgm();
     this.ended = true;
     this.actionsDisabled.value = true;
+    this.hideSettlementHud();
     this.victoryModal = openBattleVictory(this.mvvm, {
       scene: this,
       reduced: this.reduced,
@@ -3819,18 +3844,16 @@ export class BattleCh01Scene extends UIScene {
       saveProgress('dorm.after', { preview: this.preview });
     }
 
+    this.hideSettlementHud();
     this.defeatModal = openBattleDefeat(this.mvvm, {
       scene: this,
       reduced: this.reduced,
       preview: this.preview,
-      title: this.isKitchen ? '遭遇 · 战败' : '剧情战 · 战败',
+      presentation: defeatPresentation(this.isFirstBattle(), this.protocolStarted),
       lines: this.setup.defeat.lines,
       // 失败结算：经验（本场 10%）/ 升级 / 生命已恢复。预览只有演示数据，不写盘。
       report: this.settlementReport(),
       playback: this.settlementPlayback('defeat'),
-      hint: this.isKitchen
-        ? '回到最近的落脚处，再来一次。'
-        : '这不是游戏结束。你只是被踢出了梦域。',
       wakeLabel: this.isKitchen ? '重来' : '醒来',
       onRestart: () => {
         audioDirector.playClick();
@@ -4090,6 +4113,8 @@ export class BattleCh01Scene extends UIScene {
     this.selectionPrompt = null;
     this.enemyIndex.clear();
     this.enemyTargetZones.clear();
+    this.railTitle = null;
+    this.protocolStarted = false;
     this.protocolText = null;
     this.orderChips.length = 0;
     this.railTrack = null;

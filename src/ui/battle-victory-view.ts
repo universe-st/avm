@@ -17,7 +17,16 @@ import { expToNext, grantExperience } from '../rpg/level';
 export type AttributeGain = Partial<Record<AttributeKey, number>>;
 
 /** 结算类型：胜利走全额经验，战败只走 10%（规则在 `src/rpg/`，这里只管展示）。 */
-export type SettlementKind = 'victory' | 'defeat';
+export type SettlementKind = 'victory' | 'defeat' | 'story';
+
+/** 金殿可能在协议前耗尽生命。两者都继续剧情，只有协议实际启动时才点名。 */
+export function defeatPresentation(firstBattle: boolean, protocol: boolean) {
+  if (firstBattle) return {
+    kind: 'story', title: protocol ? '清除协议启动' : '梦域连接中断',
+    caption: '金殿 · 剧情事件', hint: '这是必经的剧情。醒来后，故事将继续。',
+  } as const;
+  return { kind: 'defeat', title: '遭遇战败', caption: '遭遇战 · 结算' } as const;
+}
 
 /** 失败经验块上的徽标（用户口径：「只有10%的经验」）。 */
 export const DEFEAT_EXP_BADGE = '战败 · 仅 10%';
@@ -89,17 +98,18 @@ function gainsLine(gains: AttributeGain): string {
  * 合起来读作「经验 +5（战败 · 仅 10%）」；`rows` 里有逐字完整句给验收/兜底文本。
  */
 export function settlementExpLabel(kind: SettlementKind): string {
-  return kind === 'defeat' ? '经验' : '获得经验';
+  return kind !== 'victory' ? '经验' : '获得经验';
 }
 
 /** 经验块右侧徽标；胜利没有。 */
 export function settlementExpBadge(kind: SettlementKind): string | null {
+  if (kind === 'story') return '剧情 · 10%';
   return kind === 'defeat' ? DEFEAT_EXP_BADGE : null;
 }
 
 /** 生命一行：战败是「已恢复至 X/X」（回满血），胜利是当前血量。 */
 export function settlementHpText(hp: number, hpMax: number, kind: SettlementKind): string {
-  return kind === 'defeat' ? `生命 已恢复至 ${hp}/${hpMax}` : `生命 ${hp}/${hpMax}`;
+  return kind !== 'victory' ? `生命 已恢复至 ${hp}/${hpMax}` : `生命 ${hp}/${hpMax}`;
 }
 
 /**
@@ -111,10 +121,8 @@ export function buildSettlementRows(
   report: BattleVictoryReport,
   kind: SettlementKind,
 ): readonly string[] {
-  const head =
-    kind === 'defeat'
-      ? `经验 +${report.expGained}（${DEFEAT_EXP_BADGE}）`
-      : `获得经验 +${report.expGained}`;
+  const badge = settlementExpBadge(kind);
+  const head = `${settlementExpLabel(kind)} +${report.expGained}${badge ? `（${badge}）` : ''}`;
   const rows: string[] = [head];
   if (report.levelUps.length === 0) rows.push(`Lv.${report.levelAfter}`);
   for (const up of report.levelUps) {

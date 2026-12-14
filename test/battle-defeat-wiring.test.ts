@@ -44,8 +44,8 @@ describe('A · 失败结算面板拿到战前/战后报告', () => {
     expect(overlay).toContain('report: this.settlementReport()');
     expect(overlay).toContain('scene: this,');
     expect(overlay).toContain('reduced: this.reduced,');
-    // 原有标题 / 剧情文案 / hint / 按钮全部保留。
-    expect(overlay).toContain("title: this.isKitchen ? '遭遇 · 战败' : '剧情战 · 战败'");
+    // 按场次与事件分流，剧情台词和去向仍由原路径提供。
+    expect(overlay).toContain("presentation: defeatPresentation(this.isFirstBattle(), this.protocolStarted)");
     expect(overlay).toContain('lines: this.setup.defeat.lines,');
     expect(overlay).toContain('wakeLabel:');
     expect(overlay).toContain('onRestart:');
@@ -54,13 +54,24 @@ describe('A · 失败结算面板拿到战前/战后报告', () => {
   });
 
   it('失败卡用 defeat 视图（经验 +N / 战败 · 仅 10% / 生命已恢复）', () => {
-    expect(modals).toContain("buildSettlementView(options.report, 'defeat')");
+    expect(modals).toContain("buildSettlementView(options.report, presentation.kind)");
     expect(modals).toContain("buildVictoryView(callbacks.report)");
     // 两块共用同一套结算区与节拍，不各写一套公式。
     expect(modals).toContain('function composeSettlementBlock(');
     expect(modals).toContain('function animateSettlementValues(');
     expect(modals).toContain('victoryTimeline(options.reduced)');
     expect(modals).toContain('victoryTimeline(callbacks.reduced)');
+  });
+
+  it('开卡前收起页面和原生血条，关闭回调不恢复旧战况', () => {
+    const overlays = battleScene.slice(battleScene.indexOf('private hideSettlementHud'), battleScene.indexOf('private openMenu'));
+    for (const part of ['page', 'playerHpBar', 'playerHpFill', 'railTitle', 'railTrack', 'protocolText']) {
+      expect(overlays).toContain(`this.${part}?.setVisible(false)`);
+    }
+    expect(overlays).toContain('this.cancelRailTween()');
+    expect(overlays).toMatch(/this\.hideSettlementHud\(\);\s*this\.defeatModal = openBattleDefeat/);
+    expect(overlays).not.toContain('setVisible(true)');
+    expect(modals).toContain("Text('战斗胜利'");
   });
 
   it('预览 phase=defeat 走同一条 showDefeatOverlay（只算不存盘）', () => {

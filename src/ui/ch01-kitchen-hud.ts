@@ -126,6 +126,7 @@ export interface KitchenHudModel {
   readonly sneakHint: Ref<string>;
   /** 被梦域驱逐：底部只留「跟小白说话」。 */
   readonly expelled: Ref<boolean>;
+  readonly expelLabel: string;
   /** 偷袭演出 / 扭曲转场期间：底部操作条整块收掉。 */
   readonly actionHidden: Ref<boolean>;
   readonly alertText: Ref<string>;
@@ -260,11 +261,11 @@ export function buildKitchenHud(model: KitchenHudModel): void {
           },
           expelled: () => {
             Column({ width: 'fill', padding: 24, gap: 8, alignItems: 'center' }, () => {
-              Text('被梦域吐出来了', { size: 'sm', tone: 'muted', align: 'center' });
-              Button('跟小白说话', {
+              Text('重新进入后，将回到御膳房入口。', { size: 'sm', tone: 'muted', align: 'center' });
+              Button(model.expelLabel, {
                 variant: 'primary',
                 size: 'lg',
-                width: 240,
+                width: 280,
                 onClick: model.onInteract,
               });
             });
