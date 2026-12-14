@@ -12,8 +12,8 @@
  *   队列在 `TutorialQueueState` 里，UI 只负责"开/关模态"，所以能单测（`test/tutorials.test.ts`）。
  *
  * 触发时机（场景里各一处）：
- * - `dorm.quests`：寝室探索的移动指引（原生 HUD 面板）被第一次移动收起之后；
- * - `dorm.menu`：命名段结束、进入准备阶段（prep）自由活动时；
+ * - `dorm.quests`：寝室首次移动后出现短提示，完整说明仅供回看；
+ * - `dorm.menu`：命名段结束、进入准备阶段时出现短提示，完整说明仅供回看；
  * - `kitchen.controls`：御膳房正式流程第一次 `beginExplore()`（读档/重打回来不弹）；
  * - `battle.kitchen`：御膳房遭遇战开场卡关闭、玩家第一次可操作之前
  *   （金殿剧情战 `battle.ch01.first` 与沙盒不弹）。
@@ -62,6 +62,7 @@ export const TUTORIAL_TIPS: Readonly<Record<TutorialId, TutorialTip>> = {
     id: 'dorm.quests',
     title: '任务追踪',
     lines: [
+      '方向键或 WASD 移动，靠近郑卿按 E。',
       '点左上角「任务」，打开任务列表。',
       '详情里点「追踪」，这条就点亮。',
       '目标头上有黄色五角星；出屏看蓝色箭头。',
@@ -75,7 +76,8 @@ export const TUTORIAL_TIPS: Readonly<Record<TutorialId, TutorialTip>> = {
       '右上角「菜单」里有「角色」和「物品」。',
       '「角色」页看等级、属性和当前 HP。',
       '「物品」页是背包：查看、使用道具。',
-      '床和桌子上还能翻找，别漏了。',
+      '点标有「新」的物品查看详情。',
+      '继续翻找床和桌子，或找小白出发。',
     ],
   },
   'kitchen.controls': {
@@ -102,7 +104,7 @@ export const TUTORIAL_TIPS: Readonly<Record<TutorialId, TutorialTip>> = {
 };
 
 /**
- * 触屏设备上替换的正文条目（只替换 `kitchen.controls` 的五条）。
+ * 触屏设备上替换的正文条目（寝室移动与交互、御膳房操作）。
  *
  * 手机没有实体键盘：`K` / `Shift` 会让玩家去找不存在的键。这里只把「按什么键」
  * 换成底部操作条上真实存在的按钮名（「偷袭」「攻击」「潜行」），
@@ -112,6 +114,7 @@ export const TUTORIAL_TIPS: Readonly<Record<TutorialId, TutorialTip>> = {
 const TOUCH_LINE_OVERRIDES: Readonly<
   Partial<Record<TutorialId, Readonly<Record<number, string>>>>
 > = {
+  'dorm.quests': { 0: '拖动摇杆，靠近郑卿点交互按钮。' },
   'kitchen.controls': {
     0: '左手推摇杆移动，墙会挡住视线。',
     1: '右侧空白滑动转向，右上看地图。',

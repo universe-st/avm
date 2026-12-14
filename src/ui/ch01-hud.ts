@@ -1,3 +1,5 @@
+import { dormHint, type DormHint } from '../story/dorm-guide';
+import { isTouchUi } from '../app/input-mode';
 import { settings, type ControlSettings } from '../app/settings';
 import Phaser from 'phaser';
 import {
@@ -5,10 +7,8 @@ import {
   Branch,
   Button,
   Column,
-  Image,
   Panel,
   Rect,
-  Row,
   Spacer,
   Text,
 } from '@phaser-mvvm/widgets/compose';
@@ -19,7 +19,7 @@ import type { SpeakerTone } from '../story/dialogue';
 import { UI_ICON_KEYS } from '../assets/keys';
 import { TOUCH } from '../theme/touch-layout';
 import { AVM_THEME } from '../theme/theme';
-import { CARD_TOKENS, cssColor } from '../theme/avm-tokens';
+import { CARD_TOKENS } from '../theme/avm-tokens';
 import { buildDialoguePanel, buildStageHeader } from './hud-kit';
 import { iconButton } from './card-kit';
 
@@ -58,8 +58,7 @@ export interface Ch01HudModel {
    * 让视线落在模态里的选项上。
    */
   readonly choiceActive: Ref<boolean>;
-  /** 新手指引：进入探索时出现，首次移动后消失。 */
-  readonly tutorialVisible: Ref<boolean>;
+  readonly guide: Ref<DormHint | null>;
   readonly onMenu: () => void;
   /** 左上角目标区点开任务面板（邮件 uid=255 第 3 条：只有寝室 / 御膳房有任务表）。 */
   readonly onQuests: () => void;
@@ -133,6 +132,8 @@ function buildInteractButton(model: Ch01HudModel): void {
   Absolute(
     { width: INTERACT_BUTTON_WIDTH, height: TOUCH?.action ?? AVM_THEME.controlHeight.lg, name: 'explore-interact-box' },
     () => {
+      Rect({ position: 'absolute', left: 0, top: 0, width: 'fill', height: 'fill',
+        color: CARD_TOKENS.gold, alpha: 0.32, visible: () => model.guide.value === 'dorm.zheng' });
       // 缺图标资源时退回纯文字按钮（`required: false` 的资源不该让按钮变成绿框）。
       const button = icon === null ? Button(label, options) : iconButton(label, icon, options);
 
@@ -186,50 +187,11 @@ export function buildCh01Hud(model: Ch01HudModel): void {
         onAuto: model.onAuto,
         onHistory: model.onHistory,
         onMenu: model.onMenu,
+        menuHint: () => model.guide.value === 'dorm.loot',
         questSummary: model.questSummary,
         onObjective: model.onQuests,
         objectiveClickable: model.questsAvailable,
       });
-
-      Panel(
-        {
-          width: 600,
-          padding: [18, 22, 20, 22],
-          gap: 10,
-          variant: 'surface',
-          alignSelf: 'center',
-          // 寝室图顶部固定（设计高 1280–1600 时房间都在 y≈96–160 起），
-          // 顶部横幅会压住桌前的周全和右上床的郑卿；margin 把指引压到两排床之间的空走廊。
-          margin: { top: 600 },
-          visible: () => model.tutorialVisible.value,
-          name: 'move-guide',
-        },
-        () => {
-          // 与教程卡同一套卡头语言：图标 + 鎏金标题 + 2px 金线；正文逐条带金点。
-          Row({ gap: 10, alignItems: 'center' }, () => {
-            if (currentUiScene().textures.exists(UI_ICON_KEYS.move)) {
-              const icon = Image({ texture: UI_ICON_KEYS.move, width: 30, height: 30 });
-              icon.image.setTint(AVM_THEME.colors.primary);
-            }
-            Text('新手指引', { size: 'sm', tone: 'primary' });
-          });
-          Rect({ width: 'fill', height: CARD_TOKENS.ruleThickness, color: CARD_TOKENS.gold });
-          Column({ width: 'fill', gap: 8, alignItems: 'stretch' }, () => {
-            for (const line of [
-              '移动：拖动左下摇杆，或按方向键',
-              '靠近目标后，按 E 或点右下「交互」',
-            ]) {
-              Row({ width: 'fill', gap: 10, alignItems: 'start' }, () => {
-                Text('●', { size: 'xs', style: { color: cssColor(AVM_THEME.colors.primaryHover) } });
-                Branch(() => settings.largeText ? 'large' : 'standard', {
-                  large: () => { Text(line, { size: 32, wrap: true, maxLines: 2 }); },
-                  standard: () => { Text(line, { size: 'md', wrap: true, maxLines: 2 }); },
-                });
-              });
-            }
-          });
-        },
-      );
 
       Spacer({ grow: 1 });
 
@@ -278,7 +240,17 @@ export function buildCh01Hud(model: Ch01HudModel): void {
           explore: () => {
             const render = () => Column({
               width: 'fill', padding: 24, alignItems: model.controls.hand === 'left' ? 'start' : 'end',
-            }, () => buildInteractButton(model));
+              gap: TOUCH?.gap ?? 12,
+            }, () => {
+              Panel({ width: 340, padding: 10, variant: 'surface', blockPointer: false,
+                name: 'dorm-hint', visible: () => model.guide.value !== null }, () => {
+                Text(() => dormHint(model.guide.value, isTouchUi()), {
+                  width: 'fill', size: settings.largeText ? 28 : 26, align: 'center',
+                  tone: 'primary', wrap: true, maxLines: 3,
+                });
+              });
+              buildInteractButton(model);
+            });
             Branch(() => model.controls.hand, { left: render, right: render });
           },
         },

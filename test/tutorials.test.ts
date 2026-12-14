@@ -141,8 +141,13 @@ describe('新手指引文案', () => {
     expect(desktop.lines[4]).toContain('Shift');
   });
 
-  it('其他教程的两端文案完全一致（只有 kitchen.controls 做设备化）', () => {
+  it('寝室任务和御膳房操作按设备调整，其余教程两端一致', () => {
     for (const id of TUTORIAL_IDS) {
+      if (id === 'dorm.quests') {
+        expect(tutorialTip(id, true).lines[0]).toContain('摇杆');
+        expect(tutorialTip(id, false).lines[0]).toContain('WASD');
+        continue;
+      }
       if (id === 'kitchen.controls') continue;
       expect(tutorialTip(id, true), `${id} 不该有触屏变体`).toEqual(tutorialTip(id, false));
     }
@@ -218,14 +223,10 @@ describe('新手指引接线（源码级）', () => {
     expect(tip).toContain('tutorialTip(options.id, isTouchUi(), controlSettings(options.preview === true).hand)');
   });
 
-  it('寝室：任务指引在移动指引收起之后，菜单指引在进入 prep 时', () => {
-    expect(dorm).toContain('this.queueTutorial(\'dorm.quests\')');
-    expect(dorm).toContain('this.queueTutorial(\'dorm.menu\')');
-    // 任务指引必须紧跟「第一次推动方向」那一拍（不是别的 dismiss 路径）。
-    const moveIndex = dorm.indexOf('this.queueTutorial(\'dorm.quests\')');
-    const dismissIndex = dorm.lastIndexOf('this.dismissTutorial();', moveIndex);
-    expect(dismissIndex).toBeGreaterThan(0);
-    expect(moveIndex - dismissIndex).toBeLessThan(400);
+  it('寝室只在移动成功与写入成功后引导，不再由模态打断', () => {
+    expect(dorm).not.toContain('new TutorialPresenter');
+    expect(dorm).toMatch(/if \(moved\) \{[^}]*this.guide.move\(\)/);
+    expect(dorm).toMatch(/if \(!this.bag.write\(run\)\)[^}]*return;\s*\}\s*this.guide.loot/);
   });
 
   it('御膳房：开始探索时讲一次，读档/战斗回来不重复', () => {

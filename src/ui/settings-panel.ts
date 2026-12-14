@@ -101,13 +101,21 @@ export function buildSettings(mvvm: MVVMPlugin, preview: boolean, initial: Tab):
       battle: () => buildControlSettings(preview, true),
       help: () => {
         Column({ width: 'fill', gap }, () => {
-          Button(() => `色彩辅助 · ${settings.colorAssist ? '开' : '关'}`, {
-            ...option, name: 'settings-color', onClick: () => {
-              settings.colorAssist = !settings.colorAssist;
-              audioDirector.playClick();
-            },
+          Row({ width: 'fill', gap }, () => {
+            Button(() => `色彩辅助 · ${settings.colorAssist ? '开' : '关'}`, {
+              ...option, name: 'settings-color', onClick: () => {
+                settings.colorAssist = !settings.colorAssist;
+                audioDirector.playClick();
+              },
+            });
+            Button(() => settings.dormHints ? '寝室提示 · 开' : '寝室提示 · 关', {
+              ...option, name: 'skip-dorm-guide', onClick: () => {
+                settings.dormHints = !settings.dormHints;
+                audioDirector.playClick();
+              },
+            });
           });
-          Text('强化警觉条纹与战斗目标标记', { size: 'sm', tone: 'muted' });
+          Text('色彩辅助强化警觉与目标 · 关闭提示可跳过教学', { size: 'sm', tone: 'muted' });
           Text('重新查看教程', { size: 'md' });
           for (const id of TUTORIAL_IDS) {
             Button(TUTORIAL_TIPS[id].title, {

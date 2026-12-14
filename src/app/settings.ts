@@ -1,7 +1,10 @@
+import { DORM_STEPS, type DormStep } from '../story/dorm-guide';
 import { normalizeReadStory } from '../story/story-playback';
 import { parseSeenBattles, type BattleSpeed } from '../battle/playback';
 import { reactive, watch } from '@phaser-mvvm/core';
 import { isTutorialId, type TutorialId } from '../story/tutorials';
+
+type LearnedId = TutorialId | DormStep;
 
 /** 逐字速度档位。`instant` = 整句一次显示，仍保留分页与手动推进。 */
 export type TextSpeed = 'slow' | 'normal' | 'fast' | 'instant';
@@ -41,6 +44,7 @@ export interface GameSettings {
   controls: ControlSettings;
   largeText: boolean;
   colorAssist: boolean;
+  dormHints: boolean;
   shake: 'normal' | 'reduced' | 'off';
   autoSpeed: Exclude<TextSpeed, 'instant'>;
   /** BGM 音量 0–1。 */
@@ -56,7 +60,7 @@ export interface GameSettings {
   /** 动效偏好。 */
   motion: MotionPreference;
   /**
-   * 已经看过的新手指引 id（`src/story/tutorials.ts` 的 `TutorialId`）。
+   * 已经看过的新手指引 id，包含完整教学卡和寝室操作提示。
    *
    * 与设备绑定、与存档无关：**全局「见过就不再弹」**，新周目也不重复。
    * 取舍：教程属于上手引导，不是剧情状态——玩家已经会了的东西，重开一遍再挡在屏幕中间
@@ -74,6 +78,7 @@ const DEFAULTS: GameSettings = {
   controls: normalizeControls(),
   largeText: false,
   colorAssist: false,
+  dormHints: true,
   shake: 'normal',
   autoSpeed: 'normal',
   bgm: 0.6,
@@ -113,7 +118,7 @@ function normalizeSeenTutorials(value: unknown): string[] {
   if (!Array.isArray(value)) return [];
   const seen: string[] = [];
   for (const item of value) {
-    if (isTutorialId(item) && !seen.includes(item)) seen.push(item);
+    if ((isTutorialId(item) || DORM_STEPS.includes(item)) && !seen.includes(item)) seen.push(item);
   }
   return seen;
 }
@@ -140,6 +145,7 @@ export function parseSettings(raw: string | null): GameSettings {
     controls: normalizeControls(parsed.controls),
     largeText: parsed.largeText === true,
     colorAssist: parsed.colorAssist === true,
+    dormHints: parsed.dormHints !== false,
     shake: parsed.shake === 'reduced' || parsed.shake === 'off' ? parsed.shake : 'normal',
     autoSpeed: wait === 'slow' || wait === 'fast' ? wait : 'normal',
     bgm: clamp01(parsed.bgm, DEFAULTS.bgm),
@@ -212,11 +218,11 @@ export function usePreviewSettings(preview: boolean): void {
  * 所以预览路径只写这个 Set：`hasSeenTutorial()` 读它、`settings.seenTutorials` 一个字不动，
  * 页面一刷新就回到"没看过"（截图脚本每次都从干净状态开始，正好）。
  */
-const previewSeenTutorials = new Set<TutorialId>();
+const previewSeenTutorials = new Set<LearnedId>();
 
 /** 这条新手指引看过没有（设置里存过，或本次预览会话里弹过）。 */
-export function hasSeenTutorial(id: TutorialId): boolean {
-  return previewSeenTutorials.has(id) || settings.seenTutorials.includes(id);
+export function hasSeenTutorial(id: LearnedId, preview = false): boolean {
+  return (preview && previewSeenTutorials.has(id)) || settings.seenTutorials.includes(id);
 }
 
 /**
@@ -225,7 +231,7 @@ export function hasSeenTutorial(id: TutorialId): boolean {
  * `preview: true` 时只写内存（不碰 `settings`，也就不会触发 localStorage 写入）。
  * 在**卡片打开的同一拍**调用：玩家哪怕立刻关掉/切场景，也算看过——不会下次再挡一次。
  */
-export function markTutorialSeen(id: TutorialId, options: { readonly preview?: boolean } = {}): void {
+export function markTutorialSeen(id: LearnedId, options: { readonly preview?: boolean } = {}): void {
   if (options.preview === true) {
     previewSeenTutorials.add(id);
     return;
@@ -273,7 +279,7 @@ export function resetSettings(preview = false): void {
   const target = preferences(preview);
   Object.assign(target.controls, DEFAULTS.controls);
   for (const key of ['bgm', 'sfx', 'muted', 'textSpeed', 'autoAdvance', 'motion',
-    'autoSpeed', 'largeText', 'shake', 'colorAssist'] as const) {
+    'autoSpeed', 'largeText', 'shake', 'colorAssist', 'dormHints'] as const) {
     Object.assign(target, { [key]: DEFAULTS[key] });
   }
 }

@@ -97,6 +97,32 @@ export class VirtualJoystick {
       this.actionWidth(), this.radius);
   }
 
+  private gesture: Phaser.GameObjects.Graphics | undefined;
+  private gestureProgress: number | null = null;
+
+  /** 指尖沿箭头拖动，仅绘图。按住时立即让位给真实摇杆。 */
+  showGesture(progress: number | null): void {
+    if (progress === null || this.active || !this.enabled) {
+      if (this.gestureProgress !== null) this.gesture?.clear();
+      this.gestureProgress = null;
+      return;
+    }
+    if (this.gestureProgress === progress) return;
+    this.gestureProgress = progress;
+    const g = this.gesture ??= this.scene.add.graphics().setScrollFactor(0).setDepth(LAYERS.input + 2);
+    const { focusRing, background, text } = AVM_THEME.colors;
+    g.clear().setPosition(this.center.x, this.center.y).setScale(this.knob.scaleX);
+    g.lineStyle(7, background).lineBetween(0, 0, 64, -64);
+    g.lineStyle(4, focusRing).lineBetween(0, 0, 64, -64);
+    g.fillStyle(focusRing).fillTriangle(76, -76, 47, -69, 69, -47);
+    const x = progress * 42;
+    g.fillStyle(background).fillCircle(x, -x, 17);
+    g.lineStyle(4, text).strokeCircle(x, -x, 15);
+    g.fillStyle(text).fillRoundedRect(x - 7, -x - 6, 14, 42, 7);
+    g.fillRoundedRect(x - 7, -x + 18, 42, 36, 11);
+    g.fillTriangle(x - 21, -x + 23, x + 3, -x + 30, x + 3, -x + 52);
+  }
+
   get vector(): MapPoint {
     return this.vectorValue;
   }
@@ -177,6 +203,7 @@ export class VirtualJoystick {
     this.scene.input.off('gameout', this.onMouseOut, this);
     this.scene.game.events.off(Phaser.Core.Events.BLUR, this.reset, this);
     this.base.destroy();
+    this.gesture?.destroy();
     this.knob.destroy();
   }
 
@@ -294,6 +321,7 @@ export class VirtualJoystick {
   }
 
   private reset(): void {
+    this.showGesture(null);
     this.center = this.origin = this.area().home;
     this.fitGraphics();
     this.pointerId = null;

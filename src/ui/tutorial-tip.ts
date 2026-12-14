@@ -216,7 +216,7 @@ export class TutorialPresenter {
    */
   enqueue(id: TutorialId): void {
     if (this.destroyed) return;
-    const next = enqueueTutorial(this.state, id, (candidate) => hasSeenTutorial(candidate));
+    const next = enqueueTutorial(this.state, id, (candidate) => hasSeenTutorial(candidate, this.options.preview === true));
     if (next === this.state) return;
     this.state = next;
     this.pump();

@@ -122,6 +122,9 @@ export interface GameMenuOptions {
   readonly onClose?: () => void;
   /** 这行小字显示当前场景，让玩家知道自己存的是哪一节。 */
   readonly sceneLabel?: string;
+  /** 根菜单强调物品入口，只有玩家主动进入物品页才取一次提示。 */
+  readonly itemGuide?: () => boolean;
+  readonly onOpenItems?: () => string;
   /** 是否显示「角色 / 物品」页（手机剧情之前隐藏）。 */
   readonly showRpg?: boolean;
   /** 当前周目；菜单打开时传一份，使用道具后由 `onUseItem` 返回更新。 */
@@ -166,6 +169,7 @@ export function openGameMenu(mvvm: MVVMPlugin, options: GameMenuOptions): ModalH
       attributeDetail.value = false;
     }
     if (next !== 'items') itemNotice.value = '';
+    else if (view.value !== 'items') itemNotice.value = options.onOpenItems?.() ?? '';
     view.value = next;
     refreshFocus();
   };
@@ -236,6 +240,7 @@ export function openGameMenu(mvvm: MVVMPlugin, options: GameMenuOptions): ModalH
                         width: 'fill', onClick: () => { audioDirector.playClick(); go('character'); },
                       });
                       iconButton('物品', sizedIcon(scene, UI_ICON_KEYS.item), {
+                        variant: () => options.itemGuide?.() ? 'primary' : 'secondary',
                         width: 'fill', onClick: () => { audioDirector.playClick(); go('items'); },
                       });
                     }

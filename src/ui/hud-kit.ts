@@ -75,6 +75,7 @@ export interface StageHeaderModel {
   readonly onAuto?: () => void;
   readonly onHistory?: () => void;
   readonly onMenu: () => void;
+  readonly menuHint?: () => boolean;
   /**
    * 可选：右上角「地图」按钮（只有御膳房传）。
    *
@@ -180,7 +181,7 @@ function ensureHeaderScrimTexture(scene: Phaser.Scene): string | null {
  * 而这里要的是图标 + 透明点击区。`label: '菜单'` 同时给无障碍镜像一个可读名字。
  * 点击/键盘激活都走 `onActivate`（Button 也是同一条路径，`isPointerOnUiControl()` 认得出它）。
  */
-function buildMenuIcon(onMenu: () => void): void {
+function buildMenuIcon(onMenu: () => void, hint?: () => boolean): void {
   const icon = Panel(
     {
       width: MENU_ICON_SIZE,
@@ -197,6 +198,7 @@ function buildMenuIcon(onMenu: () => void): void {
       name: 'stage-header-menu',
     },
     () => {
+      if (hint) Text('新', { visible: hint, size: 'xs', tone: 'primary' });
       Column({ gap: MENU_BAR_GAP, alignItems: 'center' }, () => {
         Rect({ width: MENU_BAR_WIDTH, height: MENU_BAR_HEIGHT, color: MENU_ICON_COLOR });
         Rect({ width: MENU_BAR_WIDTH, height: MENU_BAR_HEIGHT, color: MENU_ICON_COLOR });
@@ -419,7 +421,7 @@ export function buildStageHeader(model: StageHeaderModel): {
                 onClick: model.onMap,
               });
             }
-            buildMenuIcon(model.onMenu);
+            buildMenuIcon(model.onMenu, model.menuHint);
           },
         );
       });
