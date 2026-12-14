@@ -73,26 +73,26 @@ export const BATTLE_LAYOUT = {
 } as const;
 
 /**
- * 点位点击区：**圆形**，且必须盖住脚下的移动/落点黄圈（2026-11-25）。
+ * 点位点击区：**圆形**，且必须盖住脚下的移动/落点环（2026-11-25）。
  *
- * 黄圈是 `ui/battle-fx.ts` 的 `drawSlotRing` 默认椭圆：中心在 `脚底 + 4`、半径 46×15
- * （移动/落点高亮都用默认值）。旧版把圆心放在脚底正上方、圆底贴脚底，导致**黄圈下半圈
+ * 点位环是 `drawSlotRing` 的椭圆外框：中心在 `脚底 + 4`、半径 46×15
+ * （移动/落点高亮都用默认值）。旧版把圆心放在脚底正上方、圆底贴脚底，导致**点位环下半圈
  * 点不动、要往上点**（用户 2026-11-25 实测反馈）。
  *
  * 现在：半径随间距夹住（2r ≤ spacing，相邻点位点击区不重叠），圆心再下移，
- * 保证黄圈最宽处 `(46, 脚底+4)` 落在圆内：`(4 + offsetY)² + 46² ≤ radius²`。
- * 手机 172 → r=84 / offset=40（覆盖脚底 −124..+44），短屏 114 → r=55 / offset=26。
+ * 保证点位环最宽处 `(46, 脚底+4)` 落在圆内：`(4 + offsetY)² + 46² ≤ radius²`。
+ * 手机 172 → r=84 / offset=40（覆盖脚底 −124..+44），短屏 114 → r=55 / offset=24。
  */
 export const SLOT_HIT_RING = {
-  /** 黄圈椭圆的长半轴上限（`drawSlotRing` 默认 radiusX）。 */
+  /** 点位环椭圆的长半轴上限。 */
   radiusX: 46,
-  /** 黄圈椭圆的短半轴上限（默认 radiusY）。 */
+  /** 点位环椭圆的短半轴上限（默认 radiusY）。 */
   radiusY: 15,
-  /** 黄圈中心相对脚底的下移量（默认椭圆画在 point.y + 4）。 */
+  /** 点位环中心相对脚底的下移量（默认椭圆画在 point.y + 4）。 */
   dy: 4,
 } as const;
 
-/** 移动/落点黄圈的实际尺寸：短屏间距变小时等比收一点（否则 92px 宽的圈会挤在一起）。 */
+/** 移动/落点环的实际尺寸：短屏间距变小时等比收一点（否则 92px 宽的圈会挤在一起）。 */
 export function slotRingSize(spacing: number): { readonly radiusX: number; readonly radiusY: number; readonly dy: number } {
   return {
     radiusX: Math.min(SLOT_HIT_RING.radiusX, Math.round(spacing * 0.4)),
@@ -101,10 +101,16 @@ export function slotRingSize(spacing: number): { readonly radiusX: number; reado
   };
 }
 
+/** 短屏在长轴多留 2px，保证暗描边的法线外沿也在点击圆内。 */
+export function slotMarkerSize(spacing: number) {
+  const { radiusX, radiusY, dy } = slotRingSize(spacing);
+  return { radiusX: radiusX - 6, radiusY: radiusY - 4, dy, outline: 8, arrowRadius: 18 };
+}
+
 export function slotHitCircle(spacing: number): { readonly radius: number; readonly offsetY: number } {
   const radius = Math.max(40, Math.min(84, Math.floor(spacing * 0.49)));
   const ring = slotRingSize(spacing);
-  // 圆心从 40 往下试，取第一个「整个黄圈都在圆内」的位置（采样椭圆外围，够用且确定）。
+  // 圆心从 40 往下试，取第一个「整个点位环都在圆内」的位置（采样椭圆外围，够用且确定）。
   let offsetY = 0;
   for (let candidate = Math.min(40, radius); candidate >= 0; candidate -= 1) {
     if (ringFitsInCircle(radius, candidate, ring)) {
@@ -265,4 +271,13 @@ export function planBattleLayout(
     slots,
     playerHeadOffset: BATTLE_LAYOUT.playerHeight,
   };
+}
+
+/** 脚下标记含四角和背袭符号。热区保留身体上沿，向下包住整枚标记。 */
+export function enemyTargetSize(spacing: number) {
+  const halfWidth = Math.min(75, Math.floor(spacing * 0.46));
+  const radiusX = halfWidth - 12;
+  const radiusY = 18;
+  const bottom = radiusY + 12;
+  return { halfWidth, radiusX, radiusY, bottom, height: 175 + bottom };
 }

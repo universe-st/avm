@@ -69,7 +69,7 @@ import {
   meleeStrikePoint,
   planBattleLayout,
   slotHitCircle,
-  slotRingSize,
+  enemyTargetSize,
   type BattleLayout,
   type BattlePoint,
 } from '../battle/layout';
@@ -90,7 +90,8 @@ import {
 } from '../battle/core/player-form';
 import { maxHpForLevel } from '../rpg/level';
 import { settleBattle, type BattleSettlement, type RunStateV1 } from '../rpg/run-state';
-import { ITEM_DEFS, flourDamage } from '../rpg/items';
+import { attackHint, flourHint } from '../ui/battle-target';
+import { ITEM_DEFS } from '../rpg/items';
 import { BattleActor, type BattleActorArt, type BattleStrikeStrip } from '../actors/battle-actor';
 import {
   FIRST_BATTLE_ATTACK_BEATS,
@@ -127,6 +128,7 @@ import {
   afterimage,
   bladeTrail,
   drawSlotRing,
+  drawEnemyMarker,
   guardShield,
   hitBurst,
   lightBeam,
@@ -283,7 +285,7 @@ export class BattleCh01Scene extends UIScene {
   private readonly enemyIndex = new Map<string, number>();
   private readonly enemyTargetZones = new Map<string, Phaser.GameObjects.Zone>();
   private highlightGraphics: Phaser.GameObjects.Graphics | null = null;
-  /** 当前选中敌人的脚下绿圈：唯一常驻地面圈，独立脉冲层。 */
+  /** 选敌期间的绿色实线环和四角，独立脉冲层。 */
   private targetRingGraphics: Phaser.GameObjects.Graphics | null = null;
   private targetRingTween: Phaser.Tweens.Tween | null = null;
   /** 选中目标头顶的名字/血条；只有选中目标显示，取消/死亡/胜负后隐藏。 */
@@ -296,10 +298,10 @@ export class BattleCh01Scene extends UIScene {
   private playerHpFill: Phaser.GameObjects.Rectangle | null = null;
   private playerHpFillTween: Phaser.Tweens.Tween | null = null;
   private playerHpHideTimer: Phaser.Time.TimerEvent | null = null;
-  /** 选目标阶段：所有可选的相邻敌人脚下黄圈（闪烁）。 */
+  /** 选目标阶段：所有可选的相邻敌人脚下黄色虚线环（闪烁）。 */
   private validTargetsGraphics: Phaser.GameObjects.Graphics | null = null;
   private validTargetsTween: Phaser.Tweens.Tween | null = null;
-  /** 非法目标的红圈与理由闪烁（选目标阶段点距离不够的怪）。 */
+  /** 非法目标的红叉与理由闪烁（选目标阶段点距离不够的怪）。 */
   private invalidRingGraphics: Phaser.GameObjects.Graphics | null = null;
   private invalidRingTween: Phaser.Tweens.Tween | null = null;
   private invalidPromptTween: Phaser.Tweens.Tween | null = null;
@@ -875,7 +877,7 @@ export class BattleCh01Scene extends UIScene {
     } else {
       this.validTargetsTween = this.tweens.add({
         targets: this.validTargetsGraphics,
-        alpha: { from: 0.3, to: 1 },
+        alpha: { from: 0.72, to: 1 },
         duration: 650,
         yoyo: true,
         repeat: -1,
@@ -887,7 +889,7 @@ export class BattleCh01Scene extends UIScene {
     } else {
       this.targetRingTween = this.tweens.add({
         targets: this.targetRingGraphics,
-        alpha: { from: 0.3, to: 1 },
+        alpha: { from: 0.72, to: 1 },
         duration: 650,
         yoyo: true,
         repeat: -1,
@@ -1043,12 +1045,21 @@ export class BattleCh01Scene extends UIScene {
   private ensureTargetZone(unit: BattleUnit): void {
     if (this.enemyTargetZones.has(unit.id)) return;
     const point = this.layout.slots[unit.slot];
+    const size = enemyTargetSize(this.layout.spacing);
     const zone = this.add
-      .zone(point.x, point.y - 80, 150, 190)
-      .setOrigin(0.5)
+      .zone(point.x, point.y + size.bottom, size.halfWidth * 2, size.height)
+      .setOrigin(0.5, 1)
       .setDepth(LAYERS.input + 2)
       .setInteractive({ useHandCursor: true });
-    zone.on('pointerdown', () => this.onEnemyPointer(unit.id));
+    zone.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
+      // 斜邻敌人的身体热区可能压住上一排脚下标记，点标记时优先交给其主人。
+      const feet = this.livingEnemies().find(enemy => {
+        const at = this.enemyPoint(enemy);
+        return Math.abs(pointer.worldX - at.x) <= size.halfWidth &&
+          Math.abs(pointer.worldY - at.y) <= size.bottom;
+      });
+      this.onEnemyPointer(feet?.id ?? unit.id);
+    });
     this.enemyTargetZones.set(unit.id, zone);
   }
 
@@ -1429,7 +1440,7 @@ export class BattleCh01Scene extends UIScene {
     this.selectedTargetId = null;
   }
 
-  /** 非法目标：不写入 selectedTargetId；红圈闪 3 次、顶部闪原因，然后恢复未选中。 */
+  /** 非法目标：不写入 selectedTargetId；红叉闪 3 次、顶部闪原因，然后恢复未选中。 */
   private targetInvalidReason(enemy: BattleUnit): string | null {
     if (enemy.hp <= 0) return '目标已倒下';
     if (!isAdjacentSlot(this.playerUnit().slot, enemy.slot)) return '距离不够';
@@ -1449,25 +1460,17 @@ export class BattleCh01Scene extends UIScene {
   private playInvalidTarget(enemy: BattleUnit, reason: string): void {
     this.clearInvalidTarget();
     const point = this.layout.slots[enemy.slot];
+    const flash = this.reduced
+      ? { alpha: 1, duration: 720 }
+      : { alpha: { from: 1, to: 0.25 }, duration: 120, yoyo: true, repeat: 2 };
     const ring = this.invalidRingGraphics;
     if (ring) {
       ring.clear();
-      drawSlotRing(ring, point, {
-        color: DANGER,
-        alpha: 1,
-        fillColor: DANGER,
-        fillAlpha: 0.06,
-        radiusX: 62,
-        radiusY: 20,
-        lineWidth: 3,
-      });
+      drawEnemyMarker(ring, point, this.layout.spacing, 'invalid');
       ring.setVisible(true).setAlpha(1);
       this.invalidRingTween = this.tweens.add({
         targets: ring,
-        alpha: { from: 1, to: 0.12 },
-        duration: 120,
-        yoyo: true,
-        repeat: 2,
+        ...flash,
         onComplete: () => {
           this.invalidRingTween = null;
           ring.clear();
@@ -1481,10 +1484,7 @@ export class BattleCh01Scene extends UIScene {
       prompt.setText(reason).setVisible(true).setAlpha(1);
       this.invalidPromptTween = this.tweens.add({
         targets: prompt,
-        alpha: { from: 1, to: 0.12 },
-        duration: 120,
-        yoyo: true,
-        repeat: 2,
+        ...flash,
         onComplete: () => {
           this.invalidPromptTween = null;
           this.syncHud();
@@ -1979,6 +1979,9 @@ export class BattleCh01Scene extends UIScene {
     this.actionsDisabled.value = true;
     this.setMoveMode(false);
     this.state = result.state;
+    this.drawHighlights();
+    this.selectionPrompt?.setVisible(false);
+    this.syncTargetZones();
     this.playerStatus.value = this.playerUnit();
     this.guarding.value = this.playerStatus.value.guarding;
     this.playSteps(result.events, () => {
@@ -3189,7 +3192,7 @@ export class BattleCh01Scene extends UIScene {
       const zone = this.enemyTargetZones.get(enemy.id);
       if (!zone?.input) continue;
       const point = this.enemyPoint(enemy);
-      zone.setPosition(point.x, point.y - 80);
+      zone.setPosition(point.x, point.y + enemyTargetSize(this.layout.spacing).bottom);
       zone.input.enabled =
         enemy.hp > 0 &&
         !this.ended &&
@@ -3205,10 +3208,10 @@ export class BattleCh01Scene extends UIScene {
     const pending = this.state.pendingMove;
     if (pending) {
       const target = this.state.enemies.find((enemy) => enemy.id === pending.targetId);
-      return `选择${target?.name ?? '目标'}附近的点位落地，或按「留在原地」。`;
+      return `点${target?.name ?? '目标'}附近的箭头落地，或按「留在原地」。`;
     }
     if (this.moveMode) {
-      return '只能走到相邻空点位（点亮的格子）；再按「取消移动」回到指令。';
+      return '点空心蓝环移动，或按「取消移动」返回。';
     }
     if (!playerCanAttack(this.setup, this.playerUnit().id)) {
       if (this.isFirstBattle() && !this.firstBattleAttackLocked) {
@@ -3227,21 +3230,10 @@ export class BattleCh01Scene extends UIScene {
         return `目标${selected.name}不在相邻点位——点「取消」返回后先移动。`;
       }
       const skillId = this.targetingSkillId;
-      if (skillId.startsWith('item:')) {
-        const def = ITEM_DEFS[skillId.slice('item:'.length) as keyof typeof ITEM_DEFS];
-        const amount = flourDamage(this.playerUnit().atk, target.defense, target.guarding);
-        return `目标：${selected.name} · 投掷${def?.name ?? '道具'}（约 ${amount} 伤害、暴击 −3）；点「确认投掷」或「取消」。`;
-      }
+      const known = this.knownEnemies.has(this.codexKeyOf(target.id));
+      if (skillId === 'item:flour') return flourHint(this.playerUnit(), target, known);
       const preview = previewPlayerAttack(this.state, this.setup, skillId, target.id);
-      if (!preview) return `目标：${selected.name}；点「确认攻击」，点「取消」返回。`;
-      // 未知怪只给机制提示；已知怪（图鉴已解锁）才显示预计伤害。
-      const expected = this.knownEnemies.has(this.codexKeyOf(target.id))
-        ? ` 预计 ${preview.amount}。`
-        : '';
-      if (preview.backstab) {
-        return `目标：${selected.name} · 背袭穿半防、留在原地；点「确认攻击」，点「取消」返回。${expected}`;
-      }
-      return `目标：${selected.name} · 选落点；点「确认攻击」，点「取消」返回。${expected}`;
+      return preview ? attackHint(this.state, target, preview, known) : `目标：${selected.name}`;
     }
 
     return '点「攻击」选择技能；只打相邻点位。';
@@ -3269,112 +3261,49 @@ export class BattleCh01Scene extends UIScene {
     if (!graphics) return;
     graphics.clear();
 
+    if (this.busy || this.ended) return;
+    const { slots, spacing } = this.layout;
     const playerSlot = this.playerUnit().slot;
     const pending = this.state.pendingMove;
-
-    // 落点选择：当前点 + 目标相邻的空闲落点；其余时候一律不画。
     if (pending) {
-      this.drawMoveMarker(graphics, playerSlot, PAPER);
+      drawSlotRing(graphics, slots[playerSlot], spacing, 'stay');
       for (const slot of pending.slots) {
-        this.drawMoveMarker(graphics, slot, GOLD);
+        drawSlotRing(graphics, slots[slot], spacing, 'land', slots[pending.targetSlot]);
       }
-      return;
-    }
-
-    if (!this.moveMode) return;
-    this.drawMoveMarker(graphics, playerSlot, PAPER);
-    for (const slot of adjacentSlots(playerSlot)) {
-      if (isSlotOccupied(this.state, slot)) continue;
-      this.drawMoveMarker(graphics, slot, GOLD);
+    } else if (this.moveMode) {
+      for (const slot of adjacentSlots(playerSlot)) {
+        if (!isSlotOccupied(this.state, slot)) drawSlotRing(graphics, slots[slot], spacing, 'move');
+      }
     }
   }
 
-  /** 移动/落点选择的地面圈：只在这里出现，不画文字、不画朝向/背袭。 */
-  private drawMoveMarker(
-    graphics: Phaser.GameObjects.Graphics,
-    slot: SlotId,
-    color: number,
-  ): void {
-    // 圈的尺寸跟 `slotHitCircle` 共用一套（短屏间距变小时一起收），
-    // 否则会出现「圈画得比点击区还宽」——用户 2026-11-25 实测：点黄圈没反应、要往上点。
-    const ring = slotRingSize(this.layout.spacing);
-    drawSlotRing(graphics, this.layout.slots[slot], {
-      color,
-      alpha: 0.88,
-      fillColor: color,
-      fillAlpha: 0.08,
-      lineWidth: 3,
-      radiusX: ring.radiusX,
-      radiusY: ring.radiusY,
-    });
+  /** 投掷没有背袭。位置判定沿用技能预览，不按贴图朝向推断。 */
+  private canBackstab(enemy: BattleUnit): boolean {
+    const id = this.targetingSkillId;
+    return !!id && !id.startsWith('item:') &&
+      previewPlayerAttack(this.state, this.setup, id, enemy.id)?.backstab === true;
   }
 
-  /**
-   * 当前选中敌人脚下的闪烁绿圈。
-   *
-   * 这是 v3.1「地面圈只在移动/落点出现」的唯一例外：玩家点敌人身体选目标后，
-   * 场上没有名字/HP/白圈，必须有一个持续可见的选中指示。绿圈用独立 Graphics
-   * 叠 alpha 脉冲，不跟移动/落点高亮共用图层；reduced-motion 下只显示静态绿圈。
-   */
   private drawTargetRing(): void {
     const graphics = this.targetRingGraphics;
     if (!graphics) return;
-    graphics.clear();
+    graphics.clear().setVisible(false);
     const target = this.selectedEnemyUnit();
-    if (
-      !target ||
-      this.ended ||
-      this.state.phase === 'victory' ||
-      this.state.phase === 'defeat'
-    ) {
-      graphics.setVisible(false);
-      return;
-    }
-    drawSlotRing(graphics, this.layout.slots[target.slot], {
-      color: SUCCESS,
-      alpha: 0.95,
-      fillColor: SUCCESS,
-      fillAlpha: 0.06,
-      radiusX: 62,
-      radiusY: 20,
-      lineWidth: 3,
-    });
+    if (!target || !this.targetingSkillId || this.ended || this.busy) return;
+    drawEnemyMarker(graphics, this.enemyPoint(target), this.layout.spacing, 'selected', this.canBackstab(target));
     graphics.setVisible(true);
   }
 
-  /** 选目标阶段：所有可选的相邻敌人脚下黄圈闪烁；已选中的绿圈不重复画。 */
   private drawValidTargetRings(): void {
     const graphics = this.validTargetsGraphics;
     if (!graphics) return;
-    graphics.clear();
-    if (
-      !this.targetingSkillId ||
-      this.state.pendingMove ||
-      this.ended ||
-      this.state.phase === 'victory' ||
-      this.state.phase === 'defeat'
-    ) {
-      graphics.setVisible(false);
-      return;
-    }
-
-    const player = this.playerUnit();
-    let any = false;
+    graphics.clear().setVisible(false);
+    if (!this.targetingSkillId || this.state.pendingMove || this.ended || this.busy) return;
     for (const enemy of this.state.enemies) {
-      if (enemy.hp <= 0 || enemy.id === this.selectedTargetId) continue;
-      if (!isAdjacentSlot(player.slot, enemy.slot)) continue;
-      drawSlotRing(graphics, this.layout.slots[enemy.slot], {
-        color: GOLD,
-        alpha: 0.9,
-        fillColor: GOLD,
-        fillAlpha: 0.05,
-        radiusX: 58,
-        radiusY: 18,
-        lineWidth: 3,
-      });
-      any = true;
+      if (enemy.id === this.selectedTargetId || this.targetInvalidReason(enemy)) continue;
+      drawEnemyMarker(graphics, this.enemyPoint(enemy), this.layout.spacing, 'available', this.canBackstab(enemy));
+      graphics.setVisible(true);
     }
-    graphics.setVisible(any);
   }
 
   /** 选中目标头顶的名字 + 血条；只跟随当前选中目标，取消/死亡/胜负后隐藏。 */

@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
-import type { BattlePoint } from '../battle/layout';
-import { DANGER, GOLD, INK, PAPER } from './cinematic';
+import { enemyTargetSize, slotMarkerSize, type BattlePoint } from '../battle/layout';
+import { DANGER, GOLD, INK, PAPER, SUCCESS } from './cinematic';
 import { LAYERS } from '../render/layers';
 import { impactRing, sparkBurst } from './fx-kit';
 
@@ -44,30 +44,69 @@ export function arcPoints(
   return points;
 }
 
-/** 站位地面环（静态底环 / 当前站位 / 意图危险格都复用它）。 */
-export function drawSlotRing(
-  graphics: Phaser.GameObjects.Graphics,
-  point: { readonly x: number; readonly y: number },
-  options: {
-    readonly color?: number;
-    /** 填充色（默认与描边同色）；玩家站在危险格时用金填充 + 红描边。 */
-    readonly fillColor?: number;
-    readonly alpha?: number;
-    readonly fillAlpha?: number;
-    readonly radiusX?: number;
-    readonly radiusY?: number;
-    readonly lineWidth?: number;
-  } = {},
+/** 选择阶段共用暗色底线，亮砖与暗砖上都能看清轮廓。 */
+export function drawEnemyMarker(
+  g: Phaser.GameObjects.Graphics, point: BattlePoint, spacing: number,
+  kind: 'available' | 'selected' | 'invalid', backstab = false,
 ): void {
-  const color = options.color ?? GOLD;
-  const radiusX = options.radiusX ?? 46;
-  const radiusY = options.radiusY ?? 15;
-  if ((options.fillAlpha ?? 0) > 0) {
-    graphics.fillStyle(options.fillColor ?? color, options.fillAlpha ?? 0);
-    graphics.fillEllipse(point.x, point.y + 4, radiusX * 2, radiusY * 2);
+  const { radiusX: rx, radiusY: ry } = enemyTargetSize(spacing);
+  const x = point.x;
+  const y = point.y + 4;
+  const color = kind === 'invalid' ? 0xff544e : kind === 'selected' ? SUCCESS : 0xffdc54;
+  for (const shadow of [true, false]) {
+    g.lineStyle(shadow ? 8 : 4, shadow ? INK : color, 1);
+    if (kind === 'invalid') {
+      // 偏到脚旁，避免被角色挡住。
+      const cx = x + rx - 14;
+      g.lineBetween(cx - 15, y - 16, cx + 15, y + 16);
+      g.lineBetween(cx + 15, y - 16, cx - 15, y + 16);
+      continue;
+    }
+    if (kind === 'selected') {
+      g.strokeEllipse(x, y, rx * 2, ry * 2);
+      for (const dx of [-1, 1]) for (const dy of [-1, 1]) {
+        const cx = x + dx * (rx + 5);
+        const cy = y + dy * (ry + 3);
+        g.beginPath().moveTo(cx - dx * 14, cy).lineTo(cx, cy).lineTo(cx, cy - dy * 12).strokePath();
+      }
+    } else {
+      for (let i = 0; i < 16; i++) {
+        const a = (i + 0.18) * Math.PI / 8;
+        const b = (i + 0.82) * Math.PI / 8;
+        g.lineBetween(x + rx * Math.cos(a), y + ry * Math.sin(a), x + rx * Math.cos(b), y + ry * Math.sin(b));
+      }
+    }
   }
-  graphics.lineStyle(options.lineWidth ?? 2, color, options.alpha ?? 0.45);
-  graphics.strokeEllipse(point.x, point.y + 4, radiusX * 2, radiusY * 2);
+  if (backstab) {
+    const cx = x - rx + 12;
+    g.fillStyle(INK, 1).fillCircle(cx, y, 20);
+    g.lineStyle(4, color, 1);
+    for (const dx of [-9, 1]) {
+      g.beginPath().moveTo(cx + dx, y - 10).lineTo(cx + dx + 9, y).lineTo(cx + dx, y + 10).strokePath();
+    }
+  }
+}
+
+/** 普通移动为空心环，落点内画从被击点向外的箭头，原位只画白环。 */
+export function drawSlotRing(
+  g: Phaser.GameObjects.Graphics, point: BattlePoint, spacing: number,
+  kind: 'move' | 'stay' | 'land', origin?: BattlePoint,
+): void {
+  const { radiusX, radiusY, dy, outline, arrowRadius } = slotMarkerSize(spacing);
+  const x = point.x;
+  const y = point.y + dy;
+  const color = kind === 'move' ? 0x539aff : kind === 'stay' ? PAPER : 0x79eaff;
+  for (const shadow of [true, false]) {
+    g.lineStyle(shadow ? outline : 4, shadow ? INK : color, 1);
+    g.strokeEllipse(x, y, 2 * radiusX, 2 * radiusY);
+  }
+  if (origin) {
+    const angle = Math.atan2(point.y - origin.y, x - origin.x);
+    g.save().translateCanvas(x, y).rotateCanvas(angle);
+    g.fillStyle(INK, 1).fillCircle(0, 0, arrowRadius);
+    g.fillStyle(color, 1).fillTriangle(14, 0, -5, -11, -5, 11).fillRect(-14, -4, 10, 8);
+    g.restore();
+  }
 }
 
 /** 斩击弧：一次性的弧形刀光，命中帧播放。 */
