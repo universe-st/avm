@@ -69,6 +69,8 @@ export interface StageHeaderModel {
   readonly objective?: Ref<string>;
   /** 对话进行中：显示「跳过 / 自动 / 记录」。 */
   readonly dialogueVisible?: Ref<boolean>;
+  readonly story?: import('./story-controls').StoryControls;
+  readonly onFast?: () => void;
   readonly onSkip?: () => void;
   readonly onAuto?: () => void;
   readonly onHistory?: () => void;
@@ -264,7 +266,7 @@ export function buildStageHeader(model: StageHeaderModel): {
   readonly header: Widget;
 } {
   const actionsWidth = () => model.dialogueVisible?.value === true
-    ? HEADER_ACTIONS_DIALOGUE
+    ? HEADER_ACTIONS_DIALOGUE + (model.story?.read.value ? SMALL_BUTTON_WIDTH + HEADER_GAP : 0)
     : model.onMap ? HEADER_ACTIONS_MAP : HEADER_ACTIONS_MENU;
   const header = Column(
     {
@@ -290,18 +292,18 @@ export function buildStageHeader(model: StageHeaderModel): {
             Row({ gap: 8, alignItems: 'center' }, () => {
               const badge = Rect({ width: 8, height: 8, color: CARD_TOKENS.gold });
               badge.shape.setRotation(Math.PI / 4);
-              Text(model.location, {
+              Text(() => model.story?.read.value ? '已读剧情' : model.location, {
                 size: 24,
                 tone: 'muted',
                 maxLines: 1,
                 ellipsis: true,
-                style: displayFontStyle(24, model.location),
+                style: displayFontStyle(24, model.story ? model.location + '已读剧情' : model.location),
               });
             });
             if (model.objective) {
               // 目标正文只写一次：普通分支与「可点任务卡」分支共用，别在两处各抄一遍。
               const objectiveBody = (): void => {
-                Text(() => model.objective?.value ?? '', {
+                Text(() => model.story?.read.value ? model.location.split(' / ')[0] ?? '' : model.objective?.value ?? '', {
                   size: 'md',
                   tone: 'primary',
                   // 最宽也只有 272（对话时），长目标最多两行；三行会顶到右上角按钮。
@@ -344,7 +346,7 @@ export function buildStageHeader(model: StageHeaderModel): {
                 objectiveBody();
               }
             } else {
-              Text(model.chapter, { size: 'sm', tone: 'primary', maxLines: 1, ellipsis: true });
+              Text(() => model.story?.read.value ? model.location.split(' / ').at(-1) ?? '' : model.chapter, { size: 'sm', tone: 'primary', maxLines: 1, ellipsis: true });
             }
           },
         );
@@ -371,21 +373,31 @@ export function buildStageHeader(model: StageHeaderModel): {
           },
           () => {
             if (model.onSkip) {
-              Button('跳过', {
+              const skipButton = Button('跳过', {
                 variant: 'secondary',
                 size: 'sm',
                 width: SMALL_BUTTON_WIDTH,
                 visible: () => model.dialogueVisible?.value === true,
                 onClick: model.onSkip,
               });
+              if (model.story) model.story.skipButton = skipButton;
             }
             if (model.onAuto) {
-              Button(() => (settings.autoAdvance ? '自动·开' : '自动'), {
+              Button(() => (settings.autoAdvance && !model.story?.fast.value ? '自动·开' : '自动'), {
                 variant: 'ghost',
                 size: 'sm',
                 width: SMALL_BUTTON_WIDTH,
                 visible: () => model.dialogueVisible?.value === true,
                 onClick: model.onAuto,
+              });
+            }
+            if (model.onFast && model.story) {
+              const story = model.story;
+              Button(() => story.fast.value ? '暂停' : '快进', {
+                variant: () => story.fast.value ? 'primary' : 'secondary',
+                size: 'sm', width: SMALL_BUTTON_WIDTH,
+                visible: () => model.dialogueVisible?.value === true && story.read.value,
+                onClick: model.onFast,
               });
             }
             if (model.onHistory) {

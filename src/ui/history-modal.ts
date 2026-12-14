@@ -1,21 +1,46 @@
+import { currentUiScene } from '@phaser-mvvm/phaser';
+import { getViewportPlan } from '../app/viewport';
 import type { ModalHandle, MVVMPlugin } from '@phaser-mvvm/phaser';
 import { ref } from '@phaser-mvvm/core';
 import { TOUCH } from '../theme/touch-layout';
-import { Branch, Button, Column, Panel, Row, Text } from '@phaser-mvvm/widgets/compose';
+import { Branch, Button, Column, Image, Panel, Row, Text } from '@phaser-mvvm/widgets/compose';
 import type { HistoryEntry } from '../story/dialogue-history';
 import { NARRATION_COLOR, TONE_TEXT_COLOR } from './hud-kit';
 import { cardHeader, goldRule } from './card-kit';
 import { MODAL_NO_AUTOFOCUS, modalTransition } from './modal-guard';
 
-/** 每页条数：按 390×844 下 8 条刚好不溢出。 */
+/** 先按正文估行，再按高度分页，避免长句把翻页键挤出安全区。 */
 const PAGE_SIZE = 8;
 
-function chunk(entries: readonly HistoryEntry[], size: number): HistoryEntry[][] {
+function chunk(entries: readonly HistoryEntry[]): HistoryEntry[][] {
   const pages: HistoryEntry[][] = [];
-  for (let index = 0; index < entries.length; index += size) {
-    pages.push(entries.slice(index, index + size));
+  const budget = getViewportPlan().designHeight - 430;
+  let used = 0;
+  for (const entry of entries) {
+    const lines = entry.text.split('\n').reduce((n, line) => n + Math.max(1, Math.ceil(Array.from(line).length / 15)), 0);
+    const height = Math.max(88, 52 + 40 * lines);
+    if (!pages.length || used + height > budget || pages[pages.length - 1]?.length === PAGE_SIZE) {
+      pages.push([]);
+      used = 0;
+    }
+    pages[pages.length - 1]?.push(entry);
+    used += height;
   }
   return pages;
+}
+
+/** 在当前 bundle 的立绘上登记头肩帧，不创建额外纹理。 */
+function avatar(key: string | undefined): void {
+  const textures = currentUiScene().textures;
+  if (!key || !textures.exists(key)) return;
+  const texture = textures.get(key);
+  const frame = 'history-head';
+  if (!texture.has(frame)) {
+    const { width, height } = texture.get();
+    const side = Math.min(Math.round(width * 0.7), height);
+    texture.add(frame, 0, Math.floor((width - side) / 2), 0, side, side);
+  }
+  Image({ texture: key, frame, width: 76, height: 76 }).name = frame;
 }
 
 /**
@@ -34,7 +59,7 @@ export function openDialogueHistory(
   entries: readonly HistoryEntry[],
   callbacks: { onClose?: () => void } = {},
 ): ModalHandle {
-  const pages = chunk(entries, PAGE_SIZE);
+  const pages = chunk(entries);
   const lastPage = Math.max(0, pages.length - 1);
   const pageRef = ref(lastPage);
 
@@ -43,16 +68,19 @@ export function openDialogueHistory(
     branches[String(index)] = () => {
       Column({ width: 'fill', gap: 12, alignItems: 'stretch' }, () => {
         for (const entry of pageEntries) {
-          Column({ width: 'fill', gap: 3, alignItems: 'start' }, () => {
-            Text(entry.narration ? '旁白' : entry.speaker, {
-              size: 'xs',
-              tone: 'muted',
-              style: { color: entry.narration ? NARRATION_COLOR : TONE_TEXT_COLOR.zheng },
-            });
-            Text(entry.text, {
-              size: 'sm',
-              wrap: true,
-              style: { color: entry.narration ? NARRATION_COLOR : TONE_TEXT_COLOR.default },
+          Row({ width: 'fill', gap: 14, alignItems: 'start' }, () => {
+            if (!entry.narration) avatar(entry.avatar);
+            Column({ width: 'fill', gap: 3, alignItems: 'start' }, () => {
+              Text(entry.narration ? '旁白' : entry.speaker || '系统', {
+                size: 'xs',
+                tone: 'muted',
+                style: { color: entry.narration ? NARRATION_COLOR : TONE_TEXT_COLOR.zheng },
+              });
+              Text(entry.text, {
+                size: 'sm', width: 'fill',
+                wrap: true,
+                style: { color: entry.narration ? NARRATION_COLOR : TONE_TEXT_COLOR.default },
+              });
             });
           });
         }

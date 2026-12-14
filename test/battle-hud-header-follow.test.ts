@@ -33,7 +33,7 @@ function indexOfOrFail(source: string, needle: string): number {
 describe('战斗行动表跟着页眉实测底边（uid=237）', () => {
   it('页眉 widget 有三行，并且从 buildStageHeader 交出来', () => {
     // 页眉必须有「地点 / 目标 / 副标题」三行：叠字的前提就是三行都被安全区推下来。
-    expect(HUD_KIT).toMatch(/Text\(model\.location/);
+    expect(HUD_KIT).toMatch(/Text\(\(\) => model\.story\?\.read\.value \? '已读剧情' : model\.location/);
     expect(HUD_KIT).toMatch(/model\.objective\?\.value/);
     expect(HUD_KIT).toMatch(/Text\(model\.subtitle/);
     // 交出整块页眉（含上下内边距）：只有它自带的高度能算出 rail 该从哪一行开始。

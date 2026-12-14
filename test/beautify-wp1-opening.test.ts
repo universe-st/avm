@@ -83,7 +83,7 @@ describe('开场动画 · 既有硬约束', () => {
   it('<video> 仍是 DOM 直显，跳过按钮还在', () => {
     expect(SCENE).toContain('mountVideoSurface({');
     expect(CODE).not.toContain('this.add.video(');
-    expect(SCENE).toContain("Button('跳过', {");
+    expect(SCENE).toContain("Button('跳过视频', {");
   });
 
   it('起播时机与失败兜底没动', () => {

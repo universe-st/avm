@@ -153,6 +153,12 @@ export class Ch01OpeningScene extends UIScene {
     super(SCENE_KEYS.ch01Opening);
   }
 
+  private preview = false;
+
+  init(data?: { preview?: boolean }): void {
+    this.preview = data?.preview === true;
+  }
+
   override create(): void {
     applyCamera(this);
     // 透明：画面交给底下的 <video>，canvas 只留 UI。
@@ -527,7 +533,7 @@ export class Ch01OpeningScene extends UIScene {
               },
             });
           }
-          Button('跳过', {
+          Button('跳过视频', {
             minWidth: TOUCH?.min ?? 0,
             variant: 'secondary',
             size: 'sm',
@@ -596,7 +602,7 @@ export class Ch01OpeningScene extends UIScene {
        * 直到排队中的寝室门禁开跑才有反馈（慢网下能等好几秒）。
        */
       assetService.revealLoading();
-      void enterModule(this, 'ch01Dorm', undefined, { skipGateWhenReady: true }).catch(
+      void enterModule(this, 'ch01Dorm', this.preview ? { preview: true } : undefined, { skipGateWhenReady: true }).catch(
         (error: unknown) => {
           console.warn('[ch01-opening] 进入寝室失败', error);
         },
@@ -607,7 +613,7 @@ export class Ch01OpeningScene extends UIScene {
     void runCgHandoff({
       holdMs: plan.holdMs,
       fadeMs: plan.fadeMs,
-      enter: () => enterModule(this, 'ch01Dorm', undefined, { skipGateWhenReady: true }),
+      enter: () => enterModule(this, 'ch01Dorm', this.preview ? { preview: true } : undefined, { skipGateWhenReady: true }),
       afterPaint: (fn) => this.afterPaint(fn),
       isReady: () => assetService.isReady(MODULES.ch01Dorm.requires),
       reveal: () => {

@@ -1,3 +1,5 @@
+import { portraitForSpeaker } from '../story/portraits';
+import { StoryControls } from '../ui/story-controls';
 import { DialogueReading } from '../ui/dialogue-reading';
 import { STICK_DEADZONE, STICK_FINE_MAX, stickResponse } from '../map/core/kitchen-movement';
 import { playClock } from '../app/play-time';
@@ -58,6 +60,7 @@ import {
 import type { InteractableDef, MapPoint, RoomDef } from '../map/types';
 import {
   CH01_CHAPTER_CARD,
+  CH01_NODES,
   CH01_INTERACTABLE_PROMPTS,
   CH01_OBJECTIVES,
   CH01_PREP_LOOT_EMPTY,
@@ -544,6 +547,7 @@ export class Ch01DormScene extends UIScene {
 
   private readonly objective = ref<string>(CH01_OBJECTIVES.wakeZheng);
   private readonly dialogueVisible = ref(false);
+  private readonly story = new StoryControls();
   private readonly reading = new DialogueReading(
     this, () => this.dialogueVisible.value, () => this.advanceDialogue(), () => this.autoTimer,
   );
@@ -689,7 +693,11 @@ export class Ch01DormScene extends UIScene {
     }
     if (this.dialogue) {
       const holdingEmotion = this.time.now < this.emotionHoldUntil;
-      if (this.reading.pressed) return;
+      if (this.reading.pressed || this.story.blocked || this.historyModal?.open) return;
+      if (!holdingEmotion && this.wakeCgHold === 'idle' && this.story.due(dt)) {
+        this.advanceDialogue();
+        return;
+      }
       this.handleDialogueEvents(this.dialogue.tick(holdingEmotion ? 0 : dt));
       return;
     }
@@ -727,11 +735,20 @@ export class Ch01DormScene extends UIScene {
       },
       onSkipDialogue: () => {
         audioDirector.playClick();
-        this.skipDialogue();
+        if (this.performing) return;
+        this.cancelAutoAdvance();
+        this.story.request(this.mvvm, () => this.skipDialogue(), () => this.scheduleAutoAdvance());
+      },
+      story: this.story,
+      onFast: () => {
+        audioDirector.playClick();
+        this.story.toggle();
+        this.scheduleAutoAdvance();
       },
       onAuto: () => {
         audioDirector.playClick();
-        settings.autoAdvance = !settings.autoAdvance;
+        settings.autoAdvance = this.story.fast.value || !settings.autoAdvance;
+        this.story.fast.value = false;
         this.scheduleAutoAdvance();
       },
       onHistory: () => {
@@ -1586,7 +1603,7 @@ export class Ch01DormScene extends UIScene {
           } else {
             // 手机对白必须在坐姿下说：CG 已经放过的重入路径（或素材缺失）也要先钉构图。
             if (event.nodeId === 'phone') this.applyCompositionNow(CH01_DREAM_ENTRY_PERFORMANCE);
-            this.startDialogue(event.lines);
+            this.startDialogue(event.lines, !CH01_NODES[event.nodeId].repeatable && event.nodeId !== 'phone-locked');
           }
           break;
         case 'battle':
@@ -1655,13 +1672,14 @@ export class Ch01DormScene extends UIScene {
     });
   }
 
-  private startDialogue(lines: readonly DialogueLine[]): void {
+  private startDialogue(lines: readonly DialogueLine[], important = true): void {
     /**
      * 按字号同步调整分页和孤行控制。
      * 超出就分页，点一下翻下一页，避免长句被裁掉。
      * `typeMs` 由设置换算；`instant` 传 0，播放器一次显示整句。
      */
     this.largeDialogue.value = settings.largeText;
+    this.story.begin(this.sys.settings.key, lines, this.preview, important);
     this.dialogue = new DialoguePlayer(lines, {
       ...dialogueLayout(this.largeDialogue.value),
       balanceLines: true,
@@ -1882,7 +1900,7 @@ export class Ch01DormScene extends UIScene {
    */
   private startPrepZheng(): void {
     this.highlightRing?.setVisible(false);
-    this.startDialogue([...CH01_PREP_ZHENG_LINES]);
+    this.startDialogue([...CH01_PREP_ZHENG_LINES], false);
   }
 
   // ------------------------------------------------- 准备阶段「出发前枢纽」
@@ -1979,7 +1997,7 @@ export class Ch01DormScene extends UIScene {
     const run = this.bag.read();
     const flag = id === 'bed' ? 'loot.bed' : 'loot.desk';
     if (run.flags[flag]) {
-      this.startDialogue([...CH01_PREP_LOOT_EMPTY[id]]);
+      this.startDialogue([...CH01_PREP_LOOT_EMPTY[id]], false);
       return;
     }
     this.pendingPrepLoot = id;
@@ -2247,6 +2265,7 @@ export class Ch01DormScene extends UIScene {
         if (event.done) this.scheduleAutoAdvance();
         else this.cancelAutoAdvance();
       } else if (event.type === 'complete') {
+        this.story.complete();
         this.cancelAutoAdvance();
         this.finishDialogue();
         return;
@@ -2261,6 +2280,7 @@ export class Ch01DormScene extends UIScene {
     const narration = speakerToneForLine(event.line) === 'narration';
     this.history.push({
       speaker: speakerLabelForLine(event.line),
+      avatar: portraitForSpeaker(event.line.speaker, event.line.role, event.line.portraitEmotion)?.key,
       text: event.line.text,
       narration,
       at: this.time.now,
@@ -2280,6 +2300,7 @@ export class Ch01DormScene extends UIScene {
    */
   private scheduleAutoAdvance(): void {
     this.cancelAutoAdvance();
+    if (this.story.fast.value || this.historyModal?.open) return;
     if (this.menuModal?.open === true) return;
     // 醒来 CG 停帧期间**禁止**自动继续：自动播放（含中途点「自动」）也不能绕过「点击才走」。
     if (this.wakeCgHold === 'holding') return;
@@ -2289,6 +2310,7 @@ export class Ch01DormScene extends UIScene {
     const delay = autoAdvanceDelay(chars, settings.autoSpeed);
     this.autoTimer = this.time.delayedCall(delay, () => {
       this.autoTimer = null;
+      if (this.story.skipButton?.pressed) return this.scheduleAutoAdvance();
       if (!this.dialogue || this.historyModal?.open === true || this.menuModal?.open === true) return;
       this.advanceDialogue();
     });
@@ -2309,6 +2331,7 @@ export class Ch01DormScene extends UIScene {
   }
 
   private advanceDialogue(): void {
+    if (this.story.blocked || this.historyModal?.open) return;
     if (this.reading.pressed) return;
     if (!this.dialogue || this.performing) return;
     if (this.menuModal?.open === true) return;
@@ -3943,6 +3966,7 @@ export class Ch01DormScene extends UIScene {
   }
 
   private onShutdown(): void {
+    this.story.reset();
     this.lifecycle.close();
     this.cancelAutoAdvance();
     // 停帧门复位：场景实例会复用，下一轮 `create()` 的 `resetState()` 会按 `isWakeStart()` 重新初始化；

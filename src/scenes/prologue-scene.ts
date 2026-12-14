@@ -1,3 +1,4 @@
+import { StoryControls } from '../ui/story-controls';
 import Phaser from 'phaser';
 import { SCENE_KEYS } from '../app/scene-keys';
 import { ref } from '@phaser-mvvm/core';
@@ -93,7 +94,15 @@ export class PrologueScene extends UIScene {
     super(SCENE_KEYS.prologue);
   }
 
+  private readonly story = new StoryControls();
+  private preview = false;
+
+  init(data?: { preview?: boolean }): void {
+    this.preview = data?.preview === true;
+  }
+
   override create(): void {
+    this.story.begin(this.sys.settings.key, PROLOGUE_CUES, this.preview);
     this.resetState();
     applyCamera(this);
 
@@ -167,6 +176,9 @@ export class PrologueScene extends UIScene {
     this.sparks?.update(clamped);
     if (!this.started || this.leaving) return;
     if (!this.player) return;
+    if (this.story.blocked) return;
+    if (this.player.state.phase === 'awaiting-continue') this.story.fast.value = false;
+    else if (this.story.due(clamped)) this.advance();
     this.handleEvents(this.player.tick(clamped));
     this.syncHint();
   }
@@ -193,18 +205,23 @@ export class PrologueScene extends UIScene {
           onValueChange: (next) => this.applyAutoMode(next),
         });
 
+        Button(() => this.story.fast.value ? '暂停' : '快进', {
+          size: 'sm', width: 100, visible: () => this.story.read.value,
+          variant: () => this.story.fast.value ? 'primary' : 'secondary',
+          onClick: () => this.story.toggle(),
+        });
         const skipIcon = this.add
           .image(0, 0, 'img.ui.icon.skip')
           .setOrigin(0, 0)
           .setDisplaySize(28, 28)
           .setTint(PAPER);
-        Button('', {
+        this.story.skipButton = Button('', {
           icon: skipIcon,
           label: '跳过剧情',
           variant: 'secondary',
           size: 'sm',
           width: Math.max(56, TOUCH?.min ?? 0),
-          onClick: () => this.skip(),
+          onClick: () => this.story.request(this.mvvm, () => this.skip()),
         });
       });
     });
@@ -267,6 +284,7 @@ export class PrologueScene extends UIScene {
           this.showContinue();
           break;
         case 'complete':
+          this.story.complete();
           this.finish('ch01Opening');
           break;
       }
@@ -436,7 +454,7 @@ export class PrologueScene extends UIScene {
   }
 
   private advance(): void {
-    if (!this.player || this.leaving) return;
+    if (!this.player || this.leaving || this.story.blocked) return;
     this.handleEvents(this.player.requestAdvance());
     this.syncHint();
   }
@@ -445,6 +463,7 @@ export class PrologueScene extends UIScene {
   private applyAutoMode(next: boolean): void {
     if (this.leaving) return;
     audioDirector.playClick();
+    this.story.fast.value = false;
     this.player?.setAuto(next);
     this.syncAutoIcon(next);
     this.syncHint();
@@ -471,11 +490,12 @@ export class PrologueScene extends UIScene {
     this.startTimer = null;
     this.cameras.main.fadeOut(this.reduced ? 220 : 480, 5, 6, 10);
     this.cameras.main.once(Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE, () => {
-      void enterModule(this, destination);
+      void enterModule(this, destination, destination === 'ch01Opening' && this.preview ? { preview: true } : undefined);
     });
   }
 
   private onShutdown(): void {
+    this.story.reset();
     this.input.off('pointerdown', this.onPointerDown, this);
     this.input.keyboard?.off('keydown-SPACE', this.onAdvanceKey, this);
     this.startTimer?.remove();

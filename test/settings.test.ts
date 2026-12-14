@@ -23,6 +23,7 @@ describe('设置解析（旧存档兼容）', () => {
       autoAdvance: false,
       motion: 'system',
       seenBattles: [],
+      readStory: [],
       seenTutorials: [],
     });
     expect(parseSettings('not json')).toEqual(defaults);
@@ -42,6 +43,7 @@ describe('设置解析（旧存档兼容）', () => {
       autoAdvance: false,
       motion: 'system',
       seenBattles: [],
+      readStory: [],
       seenTutorials: [],
     });
   });
@@ -76,6 +78,7 @@ describe('设置解析（旧存档兼容）', () => {
       autoAdvance: true,
       motion: 'reduced',
       seenBattles: [],
+      readStory: [],
       seenTutorials: ['dorm.quests', 'kitchen.controls'],
     };
     expect(parseSettings(JSON.stringify(settings))).toEqual(settings);

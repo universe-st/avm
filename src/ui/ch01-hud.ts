@@ -68,6 +68,8 @@ export interface Ch01HudModel {
   readonly questsAvailable: Ref<boolean>;
   /** 跳过当前整段对话。 */
   readonly onSkipDialogue: () => void;
+  readonly story: import('./story-controls').StoryControls;
+  readonly onFast: () => void;
   readonly onAuto: () => void;
   readonly onHistory: () => void;
   readonly onInteract: () => void;
@@ -179,6 +181,8 @@ export function buildCh01Hud(model: Ch01HudModel): void {
         objective: model.objective,
         dialogueVisible: model.dialogueVisible,
         onSkip: model.onSkipDialogue,
+        story: model.story,
+        onFast: model.onFast,
         onAuto: model.onAuto,
         onHistory: model.onHistory,
         onMenu: model.onMenu,

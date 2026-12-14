@@ -1,3 +1,4 @@
+import { StoryControls } from '../ui/story-controls';
 import { DialogueReading } from '../ui/dialogue-reading';
 import { loadRunState } from '../app/run-store';
 import { previewRun } from '../rpg/run-state';
@@ -218,6 +219,7 @@ export class Ch01PalaceScene extends UIScene {
   }
 
   private readonly sayVisible = ref(false);
+  private readonly story = new StoryControls();
   private readonly reading = new DialogueReading(
     this, () => this.sayVisible.value, () => this.advance(), () => this.autoTimer,
   );
@@ -286,6 +288,7 @@ export class Ch01PalaceScene extends UIScene {
     this.createActors();
     this.installInput();
 
+    this.story.begin(this.sys.settings.key, PALACE_BEATS, this.preview);
     this.player = new PalacePlayer(PALACE_BEATS);
     this.history.clear();
     this.cancelAutoAdvance();
@@ -312,6 +315,11 @@ export class Ch01PalaceScene extends UIScene {
     if (this.transitioning) return;
     const dt = Math.min(80, Math.max(0, delta));
     if (this.reading.pressed) return;
+    if (this.story.blocked || this.historyModal?.open) return;
+    if (this.player.state.waiting && this.story.due(dt)) {
+      this.advance();
+      return;
+    }
     this.handleEvents(this.player.tick(dt));
     this.advanceTypewriter(dt);
   }
@@ -321,6 +329,7 @@ export class Ch01PalaceScene extends UIScene {
    * 那个方法名不会被调用，见 `create()` 的注释。
    */
   private onShutdown(): void {
+    this.story.reset();
     this.lifecycle.close();
     this.cancelAutoAdvance();
     this.typewriter.reset();
@@ -635,6 +644,7 @@ export class Ch01PalaceScene extends UIScene {
         // 屏幕上先只露出这一页的遮罩文本（全角空格占位，行数不变），逐字填。
         this.history.push({
           speaker: speakerLabel(event.speaker),
+          avatar: this.portrait?.currentKey ?? undefined,
           text: event.text,
           narration: tone === 'narration',
           at: this.time.now,
@@ -647,6 +657,7 @@ export class Ch01PalaceScene extends UIScene {
         this.sayPageCount.value = this.linePages.length;
         this.showLinePage(0);
       } else if (event.type === 'complete') {
+        this.story.complete();
         this.cancelAutoAdvance();
         this.typewriter.reset();
         this.lastTyped = 0;
@@ -781,6 +792,7 @@ export class Ch01PalaceScene extends UIScene {
   }
 
   private advance(): void {
+    if (this.story.blocked || this.historyModal?.open) return;
     if (this.reading.pressed) return;
     if (!this.player || this.transitioning) return;
     if (this.menuModal?.open === true) return;
@@ -829,6 +841,7 @@ export class Ch01PalaceScene extends UIScene {
   /** 金殿的台词逐字打完后再停留；停留时长按字数估算，从打完那一刻开始计时。 */
   private scheduleAutoAdvance(): void {
     this.cancelAutoAdvance();
+    if (this.story.fast.value || this.historyModal?.open) return;
     if (this.lifecycle.shuttingDown) return;
     if (!settings.autoAdvance || !this.player || this.transitioning) return;
     // 打字中不计时：打完那一帧会再次调到这里。
@@ -836,6 +849,7 @@ export class Ch01PalaceScene extends UIScene {
     const delay = autoAdvanceDelay(Array.from(this.sayText.value).length, settings.autoSpeed);
     this.autoTimer = this.time.delayedCall(delay, () => {
       this.autoTimer = null;
+      if (this.story.skipButton?.pressed) return this.scheduleAutoAdvance();
       if (this.historyModal?.open === true) return;
       if (this.player?.state.waiting) this.advance();
     });
@@ -1202,11 +1216,19 @@ export class Ch01PalaceScene extends UIScene {
       pageCount: this.sayPageCount,
       onSkip: () => {
         audioDirector.playClick();
-        this.skip();
+        this.cancelAutoAdvance();
+        this.story.request(this.mvvm, () => this.skip(), () => this.scheduleAutoAdvance());
+      },
+      story: this.story,
+      onFast: () => {
+        audioDirector.playClick();
+        this.story.toggle();
+        this.scheduleAutoAdvance();
       },
       onAuto: () => {
         audioDirector.playClick();
-        settings.autoAdvance = !settings.autoAdvance;
+        settings.autoAdvance = this.story.fast.value || !settings.autoAdvance;
+        this.story.fast.value = false;
         if (settings.autoAdvance && this.player?.state.waiting) this.scheduleAutoAdvance();
         else this.cancelAutoAdvance();
       },

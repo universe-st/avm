@@ -187,7 +187,7 @@ describe('场景接线护栏：prep 分派包含郑卿，且只借普通对话�
 
   it('startPrepZheng 只开普通对话：不推进流程、不发战利品、不起循环呼噜', () => {
     const body = bodyOf(text, 'private startPrepZheng(): void');
-    expect(body).toContain('startDialogue([...CH01_PREP_ZHENG_LINES])');
+    expect(body).toContain('startDialogue([...CH01_PREP_ZHENG_LINES], false)');
     for (const forbidden of [
       'flow.interact',
       'finishPrep',

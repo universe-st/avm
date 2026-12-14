@@ -1,3 +1,5 @@
+import { portraitForSpeaker } from '../story/portraits';
+import { StoryControls } from '../ui/story-controls';
 import { DialogueReading } from '../ui/dialogue-reading';
 import { playClock } from '../app/play-time';
 import Phaser from 'phaser';
@@ -802,6 +804,7 @@ export class Ch01KitchenScene extends UIScene {
 
   private readonly objective = ref<string>(KITCHEN_OBJECTIVES.explore);
   private readonly dialogueVisible = ref(false);
+  private readonly story = new StoryControls();
   private readonly reading = new DialogueReading(
     this, () => this.dialogueVisible.value, () => this.advanceDialogue(), () => this.autoTimer,
   );
@@ -1041,7 +1044,11 @@ export class Ch01KitchenScene extends UIScene {
       return;
     }
     if (this.dialogue) {
-      if (this.reading.pressed) return;
+      if (this.reading.pressed || this.story.blocked || this.historyModal?.open) return;
+      if (this.story.due(dt)) {
+        this.advanceDialogue();
+        return;
+      }
       this.handleDialogueEvents(this.dialogue.tick(dt));
       this.player?.sync();
       this.updateXiaobai();
@@ -1147,11 +1154,19 @@ export class Ch01KitchenScene extends UIScene {
       },
       onSkipDialogue: () => {
         audioDirector.playClick();
-        this.skipDialogue();
+        this.cancelAutoAdvance();
+        this.story.request(this.mvvm, () => this.skipDialogue(), () => this.scheduleAutoAdvance());
+      },
+      story: this.story,
+      onFast: () => {
+        audioDirector.playClick();
+        this.story.toggle();
+        this.scheduleAutoAdvance();
       },
       onAuto: () => {
         audioDirector.playClick();
-        settings.autoAdvance = !settings.autoAdvance;
+        settings.autoAdvance = this.story.fast.value || !settings.autoAdvance;
+        this.story.fast.value = false;
         this.scheduleAutoAdvance();
       },
       onHistory: () => {
@@ -5777,6 +5792,7 @@ export class Ch01KitchenScene extends UIScene {
 
   private startDialogue(lines: readonly DialogueLine[], onDone?: () => void): void {
     this.largeDialogue.value = settings.largeText;
+    this.story.begin(this.sys.settings.key, lines, this.preview, onDone !== undefined);
     this.dialogue = new DialoguePlayer(lines, {
       ...dialogueLayout(this.largeDialogue.value),
       balanceLines: true,
@@ -5867,6 +5883,7 @@ export class Ch01KitchenScene extends UIScene {
         if (event.done) this.scheduleAutoAdvance();
         else this.cancelAutoAdvance();
       } else if (event.type === 'complete') {
+        this.story.complete();
         this.finishDialogue();
       }
     }
@@ -5878,6 +5895,7 @@ export class Ch01KitchenScene extends UIScene {
     const narration = speakerToneForLine(event.line) === 'narration';
     this.history.push({
       speaker: speakerLabelForLine(event.line),
+      avatar: portraitForSpeaker(event.line.speaker, event.line.role, event.line.portraitEmotion)?.key,
       text: event.line.text,
       narration,
       at: this.time.now,
@@ -5885,6 +5903,7 @@ export class Ch01KitchenScene extends UIScene {
   }
 
   private advanceDialogue(): void {
+    if (this.story.blocked || this.historyModal?.open) return;
     if (this.reading.pressed) return;
     if (!this.dialogue) return;
     if (this.menuModal?.open === true) return;
@@ -5973,6 +5992,7 @@ export class Ch01KitchenScene extends UIScene {
 
   private scheduleAutoAdvance(): void {
     this.cancelAutoAdvance();
+    if (this.story.fast.value || this.historyModal?.open) return;
     if (this.menuModal?.open === true) return;
     if (!settings.autoAdvance || !this.dialogue) return;
     if (this.dialogue.state.phase !== 'waiting') return;
@@ -5980,6 +6000,7 @@ export class Ch01KitchenScene extends UIScene {
     const delay = autoAdvanceDelay(chars, settings.autoSpeed);
     this.autoTimer = this.time.delayedCall(delay, () => {
       this.autoTimer = null;
+      if (this.story.skipButton?.pressed) return this.scheduleAutoAdvance();
       if (!this.dialogue || this.historyModal?.open === true || this.menuModal?.open === true) return;
       this.advanceDialogue();
     });
@@ -6431,6 +6452,7 @@ export class Ch01KitchenScene extends UIScene {
   }
 
   private onShutdown(): void {
+    this.story.reset();
     if (import.meta.env.DEV) {
       delete (window as unknown as { __avmKitchen?: () => unknown }).__avmKitchen;
     }

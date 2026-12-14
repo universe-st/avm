@@ -14,6 +14,8 @@ export interface PalaceHudModel {
   readonly largeDialogue: Ref<boolean>;
   readonly pageCount: Ref<number>;
   readonly onSkip: () => void;
+  readonly story: import('./story-controls').StoryControls;
+  readonly onFast: () => void;
   readonly onAuto: () => void;
   readonly onHistory: () => void;
   readonly onMenu: () => void;
@@ -40,6 +42,8 @@ export function buildPalaceHud(model: PalaceHudModel): void {
         chapter: '第一章 · 权力之梦',
         dialogueVisible: model.sayVisible,
         onSkip: model.onSkip,
+        story: model.story,
+        onFast: model.onFast,
         onAuto: model.onAuto,
         onHistory: model.onHistory,
         onMenu: model.onMenu,

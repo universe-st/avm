@@ -32,8 +32,9 @@ describe('页眉右上角按钮行的显式宽度', () => {
     expect(HUD_KIT).toContain('width: actionsWidth,');
     const start = HUD_KIT.indexOf('const actionsWidth = () => model.dialogueVisible');
     expect(start).toBeGreaterThanOrEqual(0);
-    const block = HUD_KIT.slice(start, start + 220);
+    const block = HUD_KIT.slice(start, HUD_KIT.indexOf('const header = Column', start));
     expect(block).toMatch(/HEADER_ACTIONS_DIALOGUE/);
+    expect(block).toContain('model.story?.read.value ? SMALL_BUTTON_WIDTH + HEADER_GAP : 0');
     expect(block).toMatch(/HEADER_ACTIONS_MAP/);
     expect(block).toMatch(/HEADER_ACTIONS_MENU/);
   });

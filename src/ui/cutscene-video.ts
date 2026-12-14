@@ -25,7 +25,7 @@ export interface CutsceneVideoHandle {
 }
 
 export interface CutsceneVideoOptions {
-  /** 跳过按钮文字，默认「跳过」。 */
+  /** 跳过按钮文字，默认「跳过视频」。 */
   readonly skipLabel?: string;
 }
 
@@ -79,7 +79,7 @@ export function playCutsceneVideo(
     src,
     layout: 'fill',
     zIndex: 2,
-    skipLabel: options.skipLabel ?? '跳过',
+    skipLabel: options.skipLabel ?? '跳过视频',
     onEnded: () => {
       const element = surface?.element;
       finish(element?.ended === true ? 'ended' : 'skipped');

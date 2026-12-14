@@ -6,6 +6,7 @@
 export interface HistoryEntry {
   /** 显示用说话人名；旁白为空字符串。 */
   readonly speaker: string;
+  readonly avatar?: string | undefined;
   readonly text: string;
   /** 旁白：UI 不显示说话人、文字用天蓝。 */
   readonly narration: boolean;

@@ -1,3 +1,4 @@
+import { normalizeReadStory } from '../story/story-playback';
 import { parseSeenBattles, type BattleSpeed } from '../battle/playback';
 import { reactive, watch } from '@phaser-mvvm/core';
 import { isTutorialId, type TutorialId } from '../story/tutorials';
@@ -63,6 +64,7 @@ export interface GameSettings {
    * 旧版本没有这个字段，`parseSettings()` 归一化成空数组，不需要迁移脚本。
    */
   seenTutorials: string[];
+  readStory: string[];
   seenBattles: string[];
 }
 
@@ -81,6 +83,7 @@ const DEFAULTS: GameSettings = {
   autoAdvance: false,
   motion: 'system',
   seenTutorials: [],
+  readStory: [],
   seenBattles: [],
 };
 
@@ -147,6 +150,7 @@ export function parseSettings(raw: string | null): GameSettings {
     motion: normalizeMotion(parsed.motion),
     seenBattles: parseSeenBattles(parsed.seenBattles),
     seenTutorials: normalizeSeenTutorials(parsed.seenTutorials),
+    readStory: normalizeReadStory(parsed.readStory),
   };
 }
 
@@ -184,6 +188,16 @@ if (typeof window !== 'undefined') {
 function preferences(preview: boolean): GameSettings {
   if (!preview) return deviceSettings;
   return previewSettings ??= reactive(parseSettings(JSON.stringify(deviceSettings)));
+}
+
+/** 和 C07 使用同一个预览副本。即使从正式流程临时跳舞台也不污染设备。 */
+export function hasReadStory(id: string, preview: boolean): boolean {
+  return preferences(preview).readStory.includes(id);
+}
+
+export function markStoryRead(id: string, preview: boolean): void {
+  const prefs = preferences(preview);
+  if (!prefs.readStory.includes(id)) prefs.readStory = [...prefs.readStory.slice(-511), id];
 }
 
 /** 进入舞台时切到预览偏好，回到正式标题时切回设备偏好。 */

@@ -151,6 +151,8 @@ export interface KitchenHudModel {
   /** 右上角「地图」按钮：打开区域地图（只显示已探索区域）。 */
   readonly onMap: () => void;
   readonly onSkipDialogue: () => void;
+  readonly story: import('./story-controls').StoryControls;
+  readonly onFast: () => void;
   readonly onAuto: () => void;
   readonly onHistory: () => void;
   readonly onInteract: () => void;
@@ -180,6 +182,8 @@ export function buildKitchenHud(model: KitchenHudModel): void {
         objective: model.objective,
         dialogueVisible: model.dialogueVisible,
         onSkip: model.onSkipDialogue,
+        story: model.story,
+        onFast: model.onFast,
         onAuto: model.onAuto,
         onHistory: model.onHistory,
         onMenu: model.onMenu,
