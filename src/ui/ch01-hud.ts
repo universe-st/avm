@@ -1,4 +1,4 @@
-import type { ControlSettings } from '../app/settings';
+import { settings, type ControlSettings } from '../app/settings';
 import Phaser from 'phaser';
 import {
   Absolute,
@@ -33,6 +33,7 @@ export interface Ch01HudModel {
   readonly dialogueText: Ref<string>;
   readonly dialogueHint: Ref<string>;
   readonly dialoguePageIndex: Ref<number>;
+  readonly largeDialogue: Ref<boolean>;
   readonly dialoguePageCount: Ref<number>;
   /**
    * 右下交互按钮的文案。
@@ -215,7 +216,10 @@ export function buildCh01Hud(model: Ch01HudModel): void {
             ]) {
               Row({ width: 'fill', gap: 10, alignItems: 'start' }, () => {
                 Text('●', { size: 'xs', style: { color: cssColor(AVM_THEME.colors.primaryHover) } });
-                Text(line, { size: 'md', wrap: true, maxLines: 2 });
+                Branch(() => settings.largeText ? 'large' : 'standard', {
+                  large: () => { Text(line, { size: 32, wrap: true, maxLines: 2 }); },
+                  standard: () => { Text(line, { size: 'md', wrap: true, maxLines: 2 }); },
+                });
               });
             }
           });
@@ -248,6 +252,7 @@ export function buildCh01Hud(model: Ch01HudModel): void {
               text: model.dialogueText,
               hint: model.dialogueHint,
               pageIndex: model.dialoguePageIndex,
+              largeDialogue: model.largeDialogue,
               pageCount: model.dialoguePageCount,
               visible: model.dialogueVisible,
               ...(model.onSpeakerLabel ? { onSpeakerLabel: model.onSpeakerLabel } : {}),

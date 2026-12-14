@@ -1,3 +1,5 @@
+import { CH01_PREP_ALL_LINES } from '../src/story/ch01-prep';
+import * as battle from '../src/story/ch01-first-battle';
 import { describe, expect, it } from 'vitest';
 import { CH01_NODES } from '../src/story/ch01-dorm';
 import {
@@ -20,10 +22,11 @@ import {
 } from '../src/story/ch01-kitchen-follow';
 import { PALACE_BEATS } from '../src/story/ch01-palace';
 import { PROLOGUE_CUES } from '../src/story/prologue';
-import { balanceDialogueLine, isForbiddenLineStart, isTokenChar } from '../src/story/dialogue';
+import { dialogueLayout, balanceDialogueLine, isForbiddenLineStart, isTokenChar } from '../src/story/dialogue';
 import { paginateText } from '../src/story/dialogue-player';
 // 框架负责「渲染时按宽度折行」的那一半规则：两边的判定必须一致，否则剧情层合规、画面仍会翻车。
 import {
+  rewrapOverflowingLines,
   isForbiddenLineStart as isForbiddenLineStartInWidgets,
   isTokenChar as isTokenCharInWidgets,
 } from '../vendor/phaser-mvvm/packages/widgets/src/text-truncate';
@@ -98,6 +101,13 @@ function allStoryTexts(): { id: string; text: string }[] {
   PALACE_BEATS.forEach((beat, index) => {
     if (beat.kind === 'say') texts.push({ id: `palace/beat[${index}]`, text: beat.text });
   });
+  const extra = [
+    ...CH01_PREP_ALL_LINES, ...battle.FIRST_BATTLE_MOVE_PRE_LINES, ...battle.FIRST_BATTLE_MOVE_POST_LINES,
+    ...battle.FIRST_BATTLE_GUARD_PRE_LINES, ...battle.FIRST_BATTLE_GUARD_POST_LINES,
+    ...[...battle.FIRST_BATTLE_ENTER_BEATS, ...battle.FIRST_BATTLE_ATTACK_BEATS]
+      .flatMap(beat => beat.kind === 'line' ? [beat.line] : []),
+  ];
+  extra.forEach(({ text }, index) => texts.push({ id: `prep-battle/${index}`, text }));
   return texts;
 }
 
@@ -305,4 +315,22 @@ describe('全部剧本数据 · 换行合规', () => {
       });
     }
   });
+});
+
+it('C07 大字按保守宽度折行，页数可变但不截字、不漏字、不让标点起行', () => {
+  const { pageChars, lineChars, fontSize } = dialogueLayout(true);
+  for (const { id, text } of allStoryTexts()) {
+    const pages = paginateText(text, pageChars);
+    const lines = pages.flatMap(page => {
+      const balanced = balanceDialogueLine(page, lineChars);
+      const rendered = rewrapOverflowingLines(balanced.split('\n'), 628, str => Array.from(str).length * fontSize);
+      expect(rendered.length, id).toBeLessThanOrEqual(5);
+      return rendered;
+    });
+    expect(lines.join(''), id).toBe(text.replace(/\n/g, ''));
+    expectLegalLines(lines.join('\n'), id);
+    for (let i = 1; i < pages.length; i++) {
+      expect(isTokenChar(pages[i - 1]?.at(-1)) && isTokenChar(pages[i]?.[0]), id).toBe(false);
+    }
+  }
 });

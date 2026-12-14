@@ -422,6 +422,12 @@ export const DIALOGUE_PAGE_CHARS = 68;
  */
 export const DIALOGUE_LINE_CHARS = 19;
 
+/** 较大档 628px / 40px，每行 15 字，给标点、整词和孤行留余量。 */
+export function dialogueLayout(large: boolean) {
+  return large ? { pageChars: 44, lineChars: 15, fontSize: 40 }
+    : { pageChars: DIALOGUE_PAGE_CHARS, lineChars: DIALOGUE_LINE_CHARS, fontSize: 34 };
+}
+
 /** 尾行少于这么多字就算「太短」（只剩「了！」「。」这类），值得提前一个断点。 */
 const MIN_WRAP_TAIL = 5;
 

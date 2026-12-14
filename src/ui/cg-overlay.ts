@@ -1,3 +1,4 @@
+import { shakeCamera } from '../app/settings';
 import Phaser from 'phaser';
 import { getViewportPlan } from '../app/viewport';
 import { LAYERS } from '../render/layers';
@@ -298,7 +299,7 @@ export class CgOverlay {
       return;
     }
     if (fx === 'shake') {
-      if (!this.reduced) this.scene.cameras.main.shake(140, 0.004);
+      if (!this.reduced) shakeCamera(this.scene.cameras.main, 140, 0.004);
       return;
     }
     if (fx === 'glitch') this.glitch();

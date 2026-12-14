@@ -10,6 +10,7 @@ export interface PalaceHudModel {
   readonly sayText: Ref<string>;
   readonly sayHint: Ref<string>;
   readonly pageIndex: Ref<number>;
+  readonly largeDialogue: Ref<boolean>;
   readonly pageCount: Ref<number>;
   readonly onSkip: () => void;
   readonly onAuto: () => void;
@@ -51,6 +52,7 @@ export function buildPalaceHud(model: PalaceHudModel): void {
         text: model.sayText,
         hint: model.sayHint,
         pageIndex: model.pageIndex,
+        largeDialogue: model.largeDialogue,
         pageCount: model.pageCount,
         visible: model.sayVisible,
       });

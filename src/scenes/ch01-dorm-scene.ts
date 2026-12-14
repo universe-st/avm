@@ -1,3 +1,4 @@
+import { STICK_DEADZONE, STICK_FINE_MAX, stickResponse } from '../map/core/kitchen-movement';
 import { playClock } from '../app/play-time';
 import Phaser from 'phaser';
 import { ref } from '@phaser-mvvm/core';
@@ -29,7 +30,7 @@ import { SCENE_KEYS } from '../app/scene-keys';
 import { applyCamera, getViewportPlan } from '../app/viewport';
 import { audioDirector, type LoopHandle } from '../audio/audio-director';
 import { typeVoiceForSpeaker } from '../audio/type-voice';
-import { controlSettings, autoAdvanceDelay, resolveReducedMotion, settings, textSpeedFactor } from '../app/settings';
+import { controlSettings, autoAdvanceDelay, shakeCamera, resolveReducedMotion, settings, textSpeedFactor } from '../app/settings';
 import { saveProgress } from '../app/progress';
 import { loadRunState } from '../app/run-store';
 import { FieldBag } from '../app/field-bag';
@@ -165,7 +166,7 @@ import { DialoguePlayer, type DialogueEvent } from '../story/dialogue-player';
 import { playCutsceneVideo, type CutsceneVideoHandle } from '../ui/cutscene-video';
 import { mountFlashOverlay, type FlashOverlayHandle } from '../ui/flash-overlay';
 import {
-  DIALOGUE_PAGE_CHARS,
+  dialogueLayout,
   DIALOGUE_TYPE_MS,
   reduceStateCues,
   speakerLabelForLine,
@@ -549,6 +550,7 @@ export class Ch01DormScene extends UIScene {
   private readonly dialogueText = ref('');
   private readonly dialogueHint = ref('继续');
   private readonly dialoguePageIndex = ref(0);
+  private readonly largeDialogue = ref(false);
   private readonly dialoguePageCount = ref(1);
   private readonly interactLabel = ref('交互');
   private readonly interactAvailable = ref(false);
@@ -701,6 +703,7 @@ export class Ch01DormScene extends UIScene {
       dialogueText: this.dialogueText,
       dialogueHint: this.dialogueHint,
       dialoguePageIndex: this.dialoguePageIndex,
+      largeDialogue: this.largeDialogue,
       dialoguePageCount: this.dialoguePageCount,
       interactLabel: this.interactLabel,
       interactAvailable: this.interactAvailable,
@@ -1123,9 +1126,19 @@ export class Ch01DormScene extends UIScene {
       if (keys.W.isDown || keys.UP.isDown) iy -= 1;
       if (keys.S.isDown || keys.DOWN.isDown) iy += 1;
     }
+    let pace = 1;
     if (this.joystick) {
-      ix += this.joystick.vector.x;
-      iy += this.joystick.vector.y;
+      const { x, y } = this.joystick.vector;
+      const magnitude = Math.hypot(x, y);
+      if (magnitude > STICK_DEADZONE) {
+        // 寝室没有跑步档。只在小步区微调，正常行走仍按原速度。
+        const sensitivity = settings.controls.sensitivity;
+        if (!ix && !iy) {
+          pace = Math.min(1, stickResponse(magnitude, sensitivity) / STICK_FINE_MAX);
+        }
+        ix += x;
+        iy += y;
+      }
     }
 
     const direction = normalizeDirection(ix, iy);
@@ -1145,7 +1158,7 @@ export class Ch01DormScene extends UIScene {
      */
     if (this.flow?.state.phase === 'explore') this.queueTutorial('dorm.quests');
 
-    const step = (WALK_SPEED * deltaMs) / 1000;
+    const step = (WALK_SPEED * pace * deltaMs) / 1000;
     const result = moveWithCollision(
       this.room,
       player.position,
@@ -1637,12 +1650,13 @@ export class Ch01DormScene extends UIScene {
 
   private startDialogue(lines: readonly DialogueLine[]): void {
     /**
-     * 对话面板固定 300 高、字号 34（lg）、内容宽 628 —— 大约 4 行 × 17 字。
+     * 按字号同步调整分页和孤行控制。
      * 超出就分页，点一下翻下一页，避免长句被裁掉。
      * `typeMs` 由设置换算；`instant` 传 0，播放器一次显示整句。
      */
+    this.largeDialogue.value = settings.largeText;
     this.dialogue = new DialoguePlayer(lines, {
-      pageChars: DIALOGUE_PAGE_CHARS,
+      ...dialogueLayout(this.largeDialogue.value),
       balanceLines: true,
       typeMs: Math.round(DIALOGUE_TYPE_MS * textSpeedFactor(settings.textSpeed)),
     });
@@ -2262,7 +2276,7 @@ export class Ch01DormScene extends UIScene {
     if (this.performing || !settings.autoAdvance || !this.dialogue) return;
     if (this.dialogue.state.phase !== 'waiting') return;
     const chars = Array.from(this.dialogue.pageText).length;
-    const delay = autoAdvanceDelay(chars, settings.textSpeed);
+    const delay = autoAdvanceDelay(chars, settings.autoSpeed);
     this.autoTimer = this.time.delayedCall(delay, () => {
       this.autoTimer = null;
       if (!this.dialogue || this.historyModal?.open === true || this.menuModal?.open === true) return;
@@ -2732,7 +2746,7 @@ export class Ch01DormScene extends UIScene {
         if (!this.reduced) camera.flash(240, 255, 255, 255);
         return;
       case 'shake':
-        if (!this.reduced) camera.shake(140, 0.004);
+        if (!this.reduced) shakeCamera(camera, 140, 0.004);
         return;
       case 'chill': {
         // 冷风 ≠ 一闪就没的白光：冷蓝闪 + 一下轻震 **再加** 一层冷色暗角脉冲，
@@ -2748,7 +2762,7 @@ export class Ch01DormScene extends UIScene {
           return;
         }
         camera.flash(320, 150, 196, 255);
-        camera.shake(220, 0.0024);
+        shakeCamera(camera, 220, 0.0024);
         vignette.setAlpha(0);
         this.tweens.add({
           targets: vignette,
@@ -3575,7 +3589,7 @@ export class Ch01DormScene extends UIScene {
       this.tweens.add({ targets: prone, y: prone.y - 5, duration: brace, ease: 'Sine.easeOut' });
     }
     audioDirector.playSfxAt(PALACE_ASSET_KEYS.sfx.cloth, { volume: 0.26 });
-    if (!this.reduced) this.cameras.main.shake(140, 0.0022);
+    if (!this.reduced) shakeCamera(this.cameras.main, 140, 0.0022);
 
     const beginFade = (): void => {
       // 先钉成坐姿（站起序列第 0 帧），再用交叉淡入把趴姿换掉。

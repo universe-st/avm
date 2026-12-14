@@ -6,7 +6,7 @@ import { UIScene, type ModalHandle } from '@phaser-mvvm/phaser';
 import { enterModule } from '../app/director';
 import { SCENE_KEYS } from '../app/scene-keys';
 import { applyCamera, getViewportPlan } from '../app/viewport';
-import { autoAdvanceDelay, resolveReducedMotion, settings } from '../app/settings';
+import { autoAdvanceDelay, shakeCamera, resolveReducedMotion, settings } from '../app/settings';
 import { audioDirector } from '../audio/audio-director';
 import { bgmManager } from '../audio/bgm-manager';
 import { SceneLifecycle } from '../app/scene-lifecycle';
@@ -40,7 +40,7 @@ import { isPointerOnUiControl } from '../ui/ui-pointer-guard';
 import { DANGER, GOLD, INK, PAPER } from '../ui/cinematic';
 import { displayFontStyle } from '../theme/avm-tokens';
 import {
-  DIALOGUE_PAGE_CHARS,
+  dialogueLayout,
   balanceDialogueLine,
   speakerLabel,
   speakerTone,
@@ -222,6 +222,7 @@ export class Ch01PalaceScene extends UIScene {
   private readonly sayText = ref('');
   private readonly sayHint = ref('点击继续');
   private readonly sayPageIndex = ref(0);
+  private readonly largeDialogue = ref(false);
   private readonly sayPageCount = ref(1);
 
   constructor() {
@@ -632,8 +633,10 @@ export class Ch01PalaceScene extends UIScene {
           narration: tone === 'narration',
           at: this.time.now,
         });
-        this.linePages = paginateText(event.text, DIALOGUE_PAGE_CHARS).map((page) =>
-          balanceDialogueLine(page),
+        this.largeDialogue.value = settings.largeText;
+        const { pageChars, lineChars } = dialogueLayout(this.largeDialogue.value);
+        this.linePages = paginateText(event.text, pageChars).map((page) =>
+          balanceDialogueLine(page, lineChars),
         );
         this.sayPageCount.value = this.linePages.length;
         this.showLinePage(0);
@@ -822,7 +825,7 @@ export class Ch01PalaceScene extends UIScene {
     if (!settings.autoAdvance || !this.player || this.transitioning) return;
     // 打字中不计时：打完那一帧会再次调到这里。
     if (this.typewriter.typing) return;
-    const delay = autoAdvanceDelay(Array.from(this.sayText.value).length, settings.textSpeed);
+    const delay = autoAdvanceDelay(Array.from(this.sayText.value).length, settings.autoSpeed);
     this.autoTimer = this.time.delayedCall(delay, () => {
       this.autoTimer = null;
       if (this.historyModal?.open === true) return;
@@ -922,8 +925,8 @@ export class Ch01PalaceScene extends UIScene {
         if (this.reduced) return;
         if (action.fx === 'flash') this.cameras.main.flash(200, 255, 255, 255);
         else if (action.fx === 'flashRed') this.cameras.main.flash(220, 255, 80, 60);
-        else if (action.fx === 'shake') this.cameras.main.shake(220, 0.006);
-        else this.cameras.main.shake(600, 0.012);
+        else if (action.fx === 'shake') shakeCamera(this.cameras.main, 220, 0.006);
+        else shakeCamera(this.cameras.main, 600, 0.012);
         return;
       }
       case 'move': {
@@ -1186,6 +1189,7 @@ export class Ch01PalaceScene extends UIScene {
       sayText: this.sayText,
       sayHint: this.sayHint,
       pageIndex: this.sayPageIndex,
+      largeDialogue: this.largeDialogue,
       pageCount: this.sayPageCount,
       onSkip: () => {
         audioDirector.playClick();

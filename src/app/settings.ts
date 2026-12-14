@@ -15,6 +15,7 @@ export type TextSpeed = 'slow' | 'normal' | 'fast' | 'instant';
 export type MotionPreference = 'system' | 'reduced' | 'full';
 
 export interface ControlSettings {
+  sensitivity: 'low' | 'normal' | 'high';
   layout: 'column' | 'arc';
   hand: 'right' | 'left';
   stick: 'fixed' | 'floating';
@@ -25,6 +26,7 @@ export interface ControlSettings {
 
 function normalizeControls(value?: Partial<ControlSettings>): ControlSettings {
   return {
+    sensitivity: value?.sensitivity === 'low' || value?.sensitivity === 'high' ? value.sensitivity : 'normal',
     battleSpeed: value?.battleSpeed === 1.5 || value?.battleSpeed === 2 ? value.battleSpeed : 1,
     preselectTarget: value?.preselectTarget === true,
     doubleTapAttack: value?.doubleTapAttack === true,
@@ -36,6 +38,10 @@ function normalizeControls(value?: Partial<ControlSettings>): ControlSettings {
 
 export interface GameSettings {
   controls: ControlSettings;
+  largeText: boolean;
+  colorAssist: boolean;
+  shake: 'normal' | 'reduced' | 'off';
+  autoSpeed: Exclude<TextSpeed, 'instant'>;
   /** BGM 音量 0–1。 */
   bgm: number;
   /** 音效音量 0–1。 */
@@ -64,6 +70,10 @@ export const SETTINGS_KEY = 'avm.settings.v1';
 
 const DEFAULTS: GameSettings = {
   controls: normalizeControls(),
+  largeText: false,
+  colorAssist: false,
+  shake: 'normal',
+  autoSpeed: 'normal',
   bgm: 0.6,
   sfx: 0.8,
   muted: false,
@@ -120,8 +130,15 @@ export function parseSettings(raw: string | null): GameSettings {
     return { ...DEFAULTS, controls: normalizeControls() };
   }
   if (parsed === null || typeof parsed !== 'object') return { ...DEFAULTS, controls: normalizeControls() };
+  // 旧配置取最接近原停留时间的档位，之后打字速度独立变化。
+  const wait = parsed.autoSpeed === undefined
+    ? (parsed.textSpeed === 'instant' ? 'fast' : parsed.textSpeed) : parsed.autoSpeed;
   return {
     controls: normalizeControls(parsed.controls),
+    largeText: parsed.largeText === true,
+    colorAssist: parsed.colorAssist === true,
+    shake: parsed.shake === 'reduced' || parsed.shake === 'off' ? parsed.shake : 'normal',
+    autoSpeed: wait === 'slow' || wait === 'fast' ? wait : 'normal',
     bgm: clamp01(parsed.bgm, DEFAULTS.bgm),
     sfx: clamp01(parsed.sfx, DEFAULTS.sfx),
     muted: parsed.muted === true,
@@ -241,7 +258,8 @@ export function controlSettings(preview: boolean): ControlSettings {
 export function resetSettings(preview = false): void {
   const target = preferences(preview);
   Object.assign(target.controls, DEFAULTS.controls);
-  for (const key of ['bgm', 'sfx', 'muted', 'textSpeed', 'autoAdvance', 'motion'] as const) {
+  for (const key of ['bgm', 'sfx', 'muted', 'textSpeed', 'autoAdvance', 'motion',
+    'autoSpeed', 'largeText', 'shake', 'colorAssist'] as const) {
     Object.assign(target, { [key]: DEFAULTS[key] });
   }
 }
@@ -286,4 +304,10 @@ export function resolveReducedMotion(): boolean {
   if (settings.motion === 'reduced') return true;
   if (settings.motion === 'full') return false;
   return systemPrefersReducedMotion();
+}
+
+/** 仅控制相机震屏。即使画面选择完整动效，也尊重系统的减弱请求。 */
+export function shakeCamera(camera: { shake(ms: number, intensity: number): unknown }, ms: number, intensity: number): void {
+  if (settings.shake === 'off' || settings.motion === 'reduced' || systemPrefersReducedMotion()) return;
+  camera.shake(ms, intensity * (settings.shake === 'reduced' ? 0.35 : 1));
 }

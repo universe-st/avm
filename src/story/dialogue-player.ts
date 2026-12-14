@@ -176,6 +176,7 @@ function lastCutBefore(chars: readonly string[], from: number, floor: number): n
 export class DialoguePlayer {
   private readonly lines: readonly DialogueLine[];
   private readonly typeMs: number;
+  private readonly lineChars: number | undefined;
   /** 每页最多显示的字符数；`0` = 不分页（一整句一页）。 */
   private readonly pageChars: number;
   /** 是否在显示层按标点折行，避免第二行只剩标点。 */
@@ -190,7 +191,7 @@ export class DialoguePlayer {
 
   constructor(
     lines: readonly DialogueLine[],
-    options: { typeMs?: number; pageChars?: number; balanceLines?: boolean } = {},
+    options: { typeMs?: number; pageChars?: number; lineChars?: number; balanceLines?: boolean } = {},
   ) {
     this.lines = lines;
     // `typeMs: 0` 是显式「整句立即显示」；省略或负数才回退默认值。
@@ -200,6 +201,7 @@ export class DialoguePlayer {
         : Number.isFinite(options.typeMs) && (options.typeMs ?? 0) > 0
           ? Math.trunc(options.typeMs as number)
           : DIALOGUE_TYPE_MS;
+    this.lineChars = options.lineChars;
     this.pageChars = Number.isFinite(options.pageChars) && (options.pageChars ?? 0) > 0
       ? Math.trunc(options.pageChars as number)
       : 0;
@@ -297,7 +299,7 @@ export class DialoguePlayer {
     }
 
     this.pages = paginateText(line.text, this.pageChars).map((page) =>
-      this.balanceLines ? balanceDialogueLine(page) : page,
+      this.balanceLines ? balanceDialogueLine(page, this.lineChars) : page,
     );
     this.pageIndex = 0;
     const total = charsOf(this.pageText).length;

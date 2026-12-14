@@ -32,6 +32,15 @@ export function buildControlSettings(preview: boolean, battle: boolean): void {
       });
     }
     if (!battle) {
+      Row({ width: 'fill', alignItems: 'center', gap: TOUCH?.gap ?? 10 }, () => {
+        Text('灵敏度', { width: 128, size: 'sm' });
+        for (const [value, label] of [['low', '低'], ['normal', '中'], ['high', '高']] as const) {
+          Button(() => controls.sensitivity === value ? `● ${label}` : label, {
+            name: `control-${value}`, width: 114, size: 'md', variant: 'secondary',
+            onClick: () => { controls.sensitivity = value; audioDirector.playClick(); },
+          });
+        }
+      });
       Text(() => controls.hand === 'right' ? '左手移动，右侧操作与观察' : '右手移动，左侧操作与观察', { size: 'sm' });
       Text('浮动时在移动侧下方按住并拖动', { size: 'sm', tone: 'muted' });
       return;

@@ -1,3 +1,5 @@
+import { settings } from '../app/settings';
+import { ASSIST_COLORS } from '../theme/theme';
 import Phaser from 'phaser';
 import { enemyTargetSize, slotMarkerSize, type BattlePoint } from '../battle/layout';
 import { DANGER, GOLD, INK, PAPER, SUCCESS } from './cinematic';
@@ -52,9 +54,10 @@ export function drawEnemyMarker(
   const { radiusX: rx, radiusY: ry } = enemyTargetSize(spacing);
   const x = point.x;
   const y = point.y + 4;
-  const color = kind === 'invalid' ? 0xff544e : kind === 'selected' ? SUCCESS : 0xffdc54;
+  const assist = settings.colorAssist;
+  const color = assist ? ASSIST_COLORS[kind] : kind === 'invalid' ? 0xff544e : kind === 'selected' ? SUCCESS : 0xffdc54;
   for (const shadow of [true, false]) {
-    g.lineStyle(shadow ? 8 : 4, shadow ? INK : color, 1);
+    g.lineStyle((shadow ? 8 : 4) + (assist ? 2 : 0), shadow ? INK : color, 1);
     if (kind === 'invalid') {
       // 偏到脚旁，避免被角色挡住。
       const cx = x + rx - 14;
@@ -76,6 +79,13 @@ export function drawEnemyMarker(
         g.lineBetween(x + rx * Math.cos(a), y + ry * Math.sin(a), x + rx * Math.cos(b), y + ry * Math.sin(b));
       }
     }
+  }
+  if (assist && kind !== 'invalid') {
+    const cx = x + rx - 12;
+    g.fillStyle(INK, 1).fillCircle(cx, y, 20);
+    g.lineStyle(5, color, 1);
+    if (kind === 'available') g.strokeCircle(cx, y, 10);
+    else g.beginPath().moveTo(cx - 11, y).lineTo(cx - 3, y + 9).lineTo(cx + 12, y - 10).strokePath();
   }
   if (backstab) {
     const cx = x - rx + 12;

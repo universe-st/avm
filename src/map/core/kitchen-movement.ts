@@ -1,3 +1,4 @@
+import type { ControlSettings } from '../../app/settings';
 import type { MapPoint } from '../types';
 import { normalizeDirection } from './collision';
 
@@ -79,6 +80,7 @@ export function kitchenMovement(
   sneak: boolean,
   stick: MapPoint = { x: 0, y: 0 },
   stickRunning = false,
+  sensitivity: ControlSettings['sensitivity'] = 'normal',
 ): KitchenMovement {
   const safeKeyX = Number.isFinite(keyX) ? keyX : 0;
   const safeKeyY = Number.isFinite(keyY) ? keyY : 0;
@@ -94,23 +96,31 @@ export function kitchenMovement(
   const keyboardActive = safeKeyX !== 0 || safeKeyY !== 0;
   const keyboardRun = runHeld && keyboardActive;
   const runThreshold = stickRunning ? RUN_STICK_EXIT_THRESHOLD : RUN_STICK_THRESHOLD;
-  const nextStickRunning = rawStick >= runThreshold;
+  const strength = stickResponse(rawStick, sensitivity);
+  const nextStickRunning = strength >= runThreshold;
   const running = moving && !sneak && (keyboardRun || nextStickRunning);
 
   const speedScale = keyboardActive
     ? keyboardRun || nextStickRunning
       ? RUN_SPEED_SCALE
       : 1
-    : stickSpeedScale(rawStick, nextStickRunning);
+    : stickSpeedScale(strength, nextStickRunning);
 
   return {
     direction,
     moving,
     running,
     speedScale,
-    zone: stickZone(rawStick, nextStickRunning),
+    zone: stickZone(strength, nextStickRunning),
     stickRunning: nextStickRunning,
   };
+}
+
+/** 以物理死区和满杆为固定端点，单调改变中段的有效力度。 */
+export function stickResponse(raw: number, sensitivity: ControlSettings['sensitivity']): number {
+  if (raw <= STICK_DEADZONE || raw >= 1 || sensitivity === 'normal') return raw;
+  const t = (raw - STICK_DEADZONE) / (1 - STICK_DEADZONE);
+  return raw + (sensitivity === 'low' ? -0.65 : 0.65) * t * (1 - raw);
 }
 
 /** 摇杆幅度 → 相对 WALK_SPEED 的速度倍率。 */

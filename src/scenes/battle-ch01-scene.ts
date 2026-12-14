@@ -109,7 +109,7 @@ import {
 } from '../story/ch01-first-battle';
 import { DialoguePlayer, type DialogueEvent } from '../story/dialogue-player';
 import {
-  DIALOGUE_PAGE_CHARS,
+  dialogueLayout,
   DIALOGUE_TYPE_MS,
   speakerLabel,
   type SpeakerTone,
@@ -378,6 +378,7 @@ export class BattleCh01Scene extends UIScene {
   private readonly talkText = ref('');
   private readonly talkHint = ref('继续');
   private readonly talkPageIndex = ref(0);
+  private readonly largeDialogue = ref(false);
   private readonly talkPageCount = ref(1);
   private talkPlayer: DialoguePlayer | null = null;
   private talkDone: (() => void) | null = null;
@@ -722,6 +723,7 @@ export class BattleCh01Scene extends UIScene {
         text: this.talkText,
         hint: this.talkHint,
         pageIndex: this.talkPageIndex,
+        largeDialogue: this.largeDialogue,
         pageCount: this.talkPageCount,
         visible: this.talkVisible,
       },
@@ -1657,6 +1659,7 @@ export class BattleCh01Scene extends UIScene {
   private startBattleTalk(line: FirstBattleTalkLine, next: () => void): void {
     this.talkDone = next;
     this.talkTyped = 0;
+    this.largeDialogue.value = settings.largeText;
     this.talkPlayer = new DialoguePlayer(
       [
         {
@@ -1668,7 +1671,7 @@ export class BattleCh01Scene extends UIScene {
         },
       ],
       {
-        pageChars: DIALOGUE_PAGE_CHARS,
+        ...dialogueLayout(this.largeDialogue.value),
         balanceLines: true,
         typeMs: Math.round(DIALOGUE_TYPE_MS * textSpeedFactor(settings.textSpeed)),
       },

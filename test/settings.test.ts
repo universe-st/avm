@@ -14,7 +14,8 @@ describe('设置解析（旧存档兼容）', () => {
   it('空/损坏数据回退默认值', () => {
     const defaults = parseSettings(null);
     expect(defaults).toEqual({
-      controls: { layout: 'column', hand: 'right', stick: 'fixed', preselectTarget: false, doubleTapAttack: false, battleSpeed: 1 },
+      largeText: false, colorAssist: false, shake: 'normal', autoSpeed: 'normal',
+      controls: { layout: 'column', hand: 'right', stick: 'fixed', preselectTarget: false, doubleTapAttack: false, sensitivity: 'normal', battleSpeed: 1 },
       bgm: 0.6,
       sfx: 0.8,
       muted: false,
@@ -32,7 +33,8 @@ describe('设置解析（旧存档兼容）', () => {
   it('旧版只有音量字段时补齐新字段', () => {
     const parsed = parseSettings(JSON.stringify({ bgm: 0.2, sfx: 0.4, muted: true }));
     expect(parsed).toEqual({
-      controls: { layout: 'column', hand: 'right', stick: 'fixed', preselectTarget: false, doubleTapAttack: false, battleSpeed: 1 },
+      largeText: false, colorAssist: false, shake: 'normal', autoSpeed: 'normal',
+      controls: { layout: 'column', hand: 'right', stick: 'fixed', preselectTarget: false, doubleTapAttack: false, sensitivity: 'normal', battleSpeed: 1 },
       bgm: 0.2,
       sfx: 0.4,
       muted: true,
@@ -65,7 +67,8 @@ describe('设置解析（旧存档兼容）', () => {
 
   it('保留合法的新字段', () => {
     const settings: GameSettings = {
-      controls: { layout: 'column', hand: 'right', stick: 'fixed', preselectTarget: false, doubleTapAttack: false, battleSpeed: 1 },
+      largeText: false, colorAssist: false, shake: 'normal', autoSpeed: 'normal',
+      controls: { layout: 'column', hand: 'right', stick: 'fixed', preselectTarget: false, doubleTapAttack: false, sensitivity: 'normal', battleSpeed: 1 },
       bgm: 0.1,
       sfx: 0.9,
       muted: false,

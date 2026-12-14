@@ -22,6 +22,18 @@ const option = { width: 'fill', size: 'md', variant: 'secondary' } as const;
 /** 标题和暂停菜单只决定初始页和退出方式，其余偏好与反馈完全共用。 */
 export function buildSettings(mvvm: MVVMPlugin, preview: boolean, initial: Tab): void {
   const tab = ref<Tab | 'reset'>(initial);
+  function choices<T extends string | boolean>(
+    name: string, read: () => T, write: (value: T) => void, items: readonly (readonly [T, string])[],
+  ): void {
+    Row({ width: 'fill', gap }, () => {
+      for (const [value, label] of items) {
+        Button(() => read() === value ? `● ${label}` : label, {
+          ...option, name: `${name}-${value}`,
+          onClick: () => { write(value); audioDirector.playClick(); },
+        });
+      }
+    });
+  }
   function select(next: typeof tab.value): void {
     audioDirector.playClick();
     tab.value = next;
@@ -60,38 +72,42 @@ export function buildSettings(mvvm: MVVMPlugin, preview: boolean, initial: Tab):
       },
       display: () => {
         Column({ width: 'fill', gap }, () => {
-          Text('画面动效', { size: 'md' });
-          for (const [value, label] of [['system', '跟随系统'], ['reduced', '减弱动效'], ['full', '完整动效']] as const) {
-            Button(() => settings.motion === value ? `● ${label}` : label, {
-              ...option, name: `motion-${value}`,
-              onClick: () => { settings.motion = value; audioDirector.playClick(); },
-            });
-          }
-          Text('新播放的动效生效，场景特效重进后更新', { size: 'sm', tone: 'muted' });
+          Text('字号 · 新对话正文与新手指引', { size: 'md' });
+          choices('large', () => settings.largeText, v => settings.largeText = v,
+            [[false, '标准'], [true, '较大']]);
+          Text('画面动效 · 场景特效重进后更新', { size: 'sm' });
+          choices('motion', () => settings.motion, v => settings.motion = v,
+            [['system', '随系统'], ['reduced', '减弱'], ['full', '完整']]);
+          Text('震屏 · 系统或游戏减弱动效时停用', { size: 'sm' });
+          choices('shake', () => settings.shake, v => settings.shake = v,
+            [['normal', '正常'], ['reduced', '减弱'], ['off', '关闭']]);
         });
       },
       story: () => {
         Column({ width: 'fill', gap }, () => {
           Text('文字速度', { size: 'md' });
-          Row({ width: 'fill', gap }, () => {
-            for (const [value, label] of [['slow', '慢'], ['normal', '中'], ['fast', '快'], ['instant', '即显']] as const) {
-              Button(() => settings.textSpeed === value ? `● ${label}` : label, {
-                ...option, name: `text-${value}`,
-                onClick: () => { settings.textSpeed = value; audioDirector.playClick(); },
-              });
-            }
-          });
+          choices('text', () => settings.textSpeed, v => settings.textSpeed = v,
+            [['slow', '慢'], ['normal', '中'], ['fast', '快'], ['instant', '即显']]);
           Button(() => settings.autoAdvance ? '自动播放 · 开' : '自动播放 · 关', {
             ...option, name: 'settings-auto',
             onClick: () => { settings.autoAdvance = !settings.autoAdvance; audioDirector.playClick(); },
           });
-          Text('新对话生效，自动翻页随文字速度调整', { size: 'sm', tone: 'muted' });
+          Text('自动翻页速度 · 调整打完字后的停留时间', { size: 'sm' });
+          choices('wait', () => settings.autoSpeed, v => settings.autoSpeed = v,
+            [['slow', '慢'], ['normal', '中'], ['fast', '快']]);
         });
       },
       controls: () => buildControlSettings(preview, false),
       battle: () => buildControlSettings(preview, true),
       help: () => {
         Column({ width: 'fill', gap }, () => {
+          Button(() => `色彩辅助 · ${settings.colorAssist ? '开' : '关'}`, {
+            ...option, name: 'settings-color', onClick: () => {
+              settings.colorAssist = !settings.colorAssist;
+              audioDirector.playClick();
+            },
+          });
+          Text('强化警觉条纹与战斗目标标记', { size: 'sm', tone: 'muted' });
           Text('重新查看教程', { size: 'md' });
           for (const id of TUTORIAL_IDS) {
             Button(TUTORIAL_TIPS[id].title, {

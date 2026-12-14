@@ -3,7 +3,7 @@ import { currentUiScene } from '@phaser-mvvm/phaser';
 import { Button, Column, Image, Panel, Row, Text } from '@phaser-mvvm/widgets/compose';
 import { audioDirector } from '../audio/audio-director';
 import { isTouchUi } from '../app/input-mode';
-import { controlSettings, hasSeenTutorial, markTutorialSeen } from '../app/settings';
+import { settings, controlSettings, hasSeenTutorial, markTutorialSeen } from '../app/settings';
 import { UI_ICON_KEYS } from '../assets/keys';
 import { AVM_THEME } from '../theme/theme';
 import {
@@ -95,7 +95,7 @@ function buildIconTile(id: TutorialId): void {
  * 卡片 620 宽（与任务面板/开场卡同宽）：390×844 实机上约 335 CSS px。
  * 正文区 = 620 − 2×22（内边距）− 56（图标底衬）− 14（间距）= 506 设计 px，
  * 去掉圆点列（18 + 10）后每行约 478px ≈ 18.4 em；正文上限由 `tutorials.ts` 守着
- * （≤5 条、每条 ≤19.5em，最长一条实测 18em），所以每条仍是一行。
+ * （≤5 条、每条 ≤19.5em），较大档正文 32px，允许每条折成两行。
  */
 export function openTutorialTip(mvvm: MVVMPlugin, options: TutorialTipOptions): ModalHandle {
   // 设备化文案：开卡这一拍判定一次，纯解析函数只认显式入参（不在文案层读设备）。
@@ -126,7 +126,7 @@ export function openTutorialTip(mvvm: MVVMPlugin, options: TutorialTipOptions): 
                   Row({ width: 'fill', gap: 10, alignItems: 'start' }, () => {
                     // 小金点：纯文字标记（框架的主题里没有圆形 shape，`Rect` 是方块）。
                     Text('●', { size: 'xs', style: { color: BULLET_COLOR } });
-                    Text(line, { size: 'md', wrap: true, maxLines: 2 });
+                    Text(line, { size: settings.largeText ? 32 : 'md', wrap: true, maxLines: 2 });
                   });
                 }
               });

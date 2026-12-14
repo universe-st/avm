@@ -145,8 +145,8 @@ describe('金殿旁白行为不变', () => {
 
   it('金殿也走同一条排版规则：分页 + 孤行控制 + 点击翻页', () => {
     const say = methodBody(source(SCENE), 'private handleEvents(');
-    expect(say).toContain('paginateText(event.text, DIALOGUE_PAGE_CHARS)');
-    expect(say).toContain('balanceDialogueLine(page)');
+    expect(say).toContain('paginateText(event.text, pageChars)');
+    expect(say).toContain('balanceDialogueLine(page, lineChars)');
     const advance = methodBody(source(SCENE), 'private advance(): void {');
     expect(advance).toContain('this.linePageIndex + 1 < this.linePages.length');
     expect(advance).toContain('this.showLinePage(this.linePageIndex + 1)');

@@ -1,3 +1,4 @@
+import { shakeCamera } from '../app/settings';
 import Phaser from 'phaser';
 import { getViewportPlan } from '../app/viewport';
 import { CH01_ASSET_KEYS, PALACE_ASSET_KEYS } from '../assets/keys';
@@ -402,7 +403,7 @@ export class DarkPressureRig {
     this.setDrone(spec.drone);
 
     if (spec.shake && !this.reduced) {
-      this.scene.cameras.main.shake(spec.shake.ms, spec.shake.intensity);
+      shakeCamera(this.scene.cameras.main, spec.shake.ms, spec.shake.intensity);
     }
     if (spec.sealRing) this.spawnSealRing();
     if (spec.redPulse) this.flashBlood(0.16);
@@ -441,7 +442,7 @@ export class DarkPressureRig {
     const camera = this.scene.cameras.main;
     camera.flash(150, 34, 52, 96);
     for (let i = 1; i <= 3; i += 1) {
-      this.scene.time.delayedCall(i * 140, () => camera.shake(180, 0.008));
+      this.scene.time.delayedCall(i * 140, () => shakeCamera(camera, 180, 0.008));
     }
     const display = this.player.display;
     display?.setTint(0xffb4b4);

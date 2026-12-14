@@ -1,3 +1,4 @@
+import { shakeCamera } from '../app/settings';
 import Phaser from 'phaser';
 import { prefersReducedMotion } from '@phaser-mvvm/phaser';
 import { getViewportPlan } from '../app/viewport';
@@ -877,5 +878,5 @@ export function screenRumble(
   if (isReduced(opts.reduced)) return;
   const ms = Math.max(1, Math.abs(finiteOr(opts.ms, 260)));
   const intensity = Math.max(0, Math.abs(finiteOr(opts.intensity, 0.004)));
-  scene.cameras.main.shake(ms, intensity);
+  shakeCamera(scene.cameras.main, ms, intensity);
 }

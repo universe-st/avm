@@ -1,3 +1,4 @@
+import { dialogueLayout } from '../story/dialogue';
 import Phaser from 'phaser';
 import {
   Branch,
@@ -414,6 +415,7 @@ export interface DialoguePanelModel {
   /** `继续` / `补全` / `点击继续`。 */
   readonly hint: Ref<string>;
   readonly pageIndex: Ref<number>;
+  readonly largeDialogue: Ref<boolean>;
   readonly pageCount: Ref<number>;
   readonly visible: Ref<boolean>;
   /**
@@ -429,7 +431,7 @@ export interface DialoguePanelModel {
 /** 对话面板宽（设计 px，720 宽减左右各 24）。 */
 const DIALOGUE_PANEL_WIDTH = 672;
 /** 面板高度上限：正文最多 5 行，再高就吃掉立绘。 */
-const DIALOGUE_PANEL_MAX_HEIGHT = 300;
+const DIALOGUE_PANEL_MAX_HEIGHT = 370;
 /** 面板内容宽（672 − 两侧内边距）。 */
 const DIALOGUE_CONTENT_WIDTH = 628;
 /** 说话人行固定高：名牌在不在（旁白没有名牌）都不改变面板高度。 */
@@ -457,7 +459,7 @@ function startBreathing(target: Widget): void {
 }
 
 /**
- * 底部对话面板：宽 672、正文 34px / 最多 5 行，**高度按当前页的实际行数自适应**（1–5 行，300 为上限）。
+ * 底部对话面板：宽 672、正文 34 或 40px / 最多 5 行，**高度按当前页的实际行数自适应**（1–5 行，370 为上限）。
  *
  * 面板只展示；「点屏幕任意位置推进」由场景的全局指针处理，按钮/弹窗点击区域除外
  * （实现落点：`src/ui/ui-pointer-guard.ts` 的 `isPointerOnUiControl()`，场景推进处理器开头早退）。
@@ -538,55 +540,25 @@ export function buildDialoguePanel(model: DialoguePanelModel): void {
         },
       );
 
-      Branch(() => {
-        const tone = model.tone.value;
-        if (tone === 'narration') return 'narration';
-        if (tone === 'xiaobai') return 'xiaobai';
-        if (tone === 'miner') return 'miner';
-        if (tone === 'system') return 'system';
-        return 'speech';
-      }, {
-        narration: () => {
-          Text(() => model.text.value, {
-            size: 'lg',
-            wrap: true,
-            maxLines: 5,
-            style: { color: NARRATION_COLOR },
-          });
-        },
-        xiaobai: () => {
-          Text(() => model.text.value, {
-            size: 'lg',
-            wrap: true,
-            maxLines: 5,
-            style: { color: TONE_TEXT_COLOR.xiaobai },
-          });
-        },
-        miner: () => {
-          Text(() => model.text.value, {
-            size: 'lg',
-            wrap: true,
-            maxLines: 5,
-            style: { color: TONE_TEXT_COLOR.miner },
-          });
-        },
-        // 系统提示行：不画说话人名（`speakerLabel()` 已收成空串），正文用金色系黄字。
-        system: () => {
-          Text(() => model.text.value, {
-            size: 'lg',
-            wrap: true,
-            maxLines: 5,
-            style: { color: SYSTEM_NOTICE_COLOR },
-          });
-        },
-        speech: () => {
-          Text(() => model.text.value, {
-            size: 'lg',
-            wrap: true,
-            maxLines: 5,
-            style: { color: TONE_TEXT_COLOR.default },
-          });
-        },
+      // 开播时固定字号与分页，途中暂停改偏好不会挤掉本页末行。只刷新正文，保留名牌。
+      const body = (large: boolean) => {
+        const line = (color: string) => Text(() => model.text.value, {
+          size: dialogueLayout(large).fontSize, wrap: true, maxLines: 5, style: { color },
+        });
+        Branch(() => {
+          const tone = model.tone.value;
+          if (tone === 'system') return 'system';
+          return tone === 'narration' || tone === 'xiaobai' || tone === 'miner' ? tone : 'speech';
+        }, {
+          narration: () => line(NARRATION_COLOR),
+          xiaobai: () => line(TONE_TEXT_COLOR.xiaobai),
+          miner: () => line(TONE_TEXT_COLOR.miner),
+          system: () => line(SYSTEM_NOTICE_COLOR),
+          speech: () => line(TONE_TEXT_COLOR.default),
+        });
+      };
+      Branch(() => model.largeDialogue.value ? 'large' : 'standard', {
+        large: () => body(true), standard: () => body(false),
       });
     },
   );

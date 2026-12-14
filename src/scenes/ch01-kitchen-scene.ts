@@ -31,7 +31,7 @@ import {
   openKitchenFailCard,
 } from '../ui/kitchen-modals';
 import { LAYERS, SCREEN_LAYERS } from '../render/layers';
-import { AVM_THEME } from '../theme/theme';
+import { ASSIST_COLORS, AVM_THEME } from '../theme/theme';
 import { rgbaColor } from '../theme/avm-tokens';
 import { SCENE_KEYS } from '../app/scene-keys';
 import { applyCamera, getViewportPlan } from '../app/viewport';
@@ -44,7 +44,7 @@ import { audioDirector } from '../audio/audio-director';
 import { bgmManager } from '../audio/bgm-manager';
 import { CH01_KITCHEN_ASSET_KEYS, KITCHEN_CAST } from '../assets/keys';
 import { typeVoiceForSpeaker } from '../audio/type-voice';
-import { controlSettings, autoAdvanceDelay, resolveReducedMotion, settings, textSpeedFactor } from '../app/settings';
+import { controlSettings, autoAdvanceDelay, shakeCamera, resolveReducedMotion, settings, textSpeedFactor } from '../app/settings';
 import { isStageLaunchContext, stageBoolParam, stageParam, type StageLaunchContext } from '../dev/stage-types';
 import {
   CH01_KITCHEN_ROOM,
@@ -161,7 +161,7 @@ import {
 } from '../story/ch01-kitchen-follow';
 import { DialoguePlayer, type DialogueEvent } from '../story/dialogue-player';
 import {
-  DIALOGUE_PAGE_CHARS,
+  dialogueLayout,
   DIALOGUE_TYPE_MS,
   speakerLabel,
   speakerTone,
@@ -806,6 +806,7 @@ export class Ch01KitchenScene extends UIScene {
   private readonly dialogueText = ref('');
   private readonly dialogueHint = ref('继续');
   private readonly dialoguePageIndex = ref(0);
+  private readonly largeDialogue = ref(false);
   private readonly dialoguePageCount = ref(1);
   private readonly interactLabel = ref('交互');
   private readonly interactAvailable = ref(false);
@@ -1097,6 +1098,7 @@ export class Ch01KitchenScene extends UIScene {
       dialogueText: this.dialogueText,
       dialogueHint: this.dialogueHint,
       dialoguePageIndex: this.dialoguePageIndex,
+      largeDialogue: this.largeDialogue,
       dialoguePageCount: this.dialoguePageCount,
       interactLabel: this.interactLabel,
       interactAvailable: this.interactAvailable,
@@ -2709,6 +2711,7 @@ export class Ch01KitchenScene extends UIScene {
       this.sneak,
       this.joystick?.vector,
       this.stickRunning,
+      settings.controls.sensitivity,
     );
     this.running = running;
     this.stickRunning = stickRunning;
@@ -3480,16 +3483,17 @@ export class Ch01KitchenScene extends UIScene {
 
     const plan = getViewportPlan();
     const width = ALERT_BAR_WIDTH;
-    const height = ALERT_BAR_HEIGHT;
+    const assist = settings.colorAssist;
+    const height = assist ? 20 : ALERT_BAR_HEIGHT;
     const plateWidth = ALERT_PLATE_PAD_LEFT + ALERT_EYE_SIZE + ALERT_EYE_GAP + width + ALERT_PLATE_PAD_RIGHT;
     const plateX = plan.designWidth / 2 - plateWidth / 2;
     const x = plateX + ALERT_PLATE_PAD_LEFT + ALERT_EYE_SIZE + ALERT_EYE_GAP;
     const y = ALERT_PLATE_TOP + (ALERT_PLATE_HEIGHT - height) / 2;
     const ratio = Math.max(0, Math.min(1, this.exposureValue.value / 100));
     const stage = this.exposureStageValue.value;
-    const color =
+    const color = assist ? ASSIST_COLORS[stage] :
       stage === 'critical' ? 0xff5a4a : stage === 'alert' ? 0xff9d4d : stage === 'nervous' ? 0xffd166 : 0x9be7c8;
-    const pulse = stage === 'critical' && !this.reduced ? 0.55 + 0.45 * Math.abs(Math.sin(time / 220)) : 1;
+    const pulse = !assist && stage === 'critical' && !this.reduced ? 0.55 + 0.45 * Math.abs(Math.sin(time / 220)) : 1;
 
     graphics.clear();
     // 胶囊底衬：把警觉条和页眉隔开（颜色只取主题令牌）。
@@ -3509,6 +3513,19 @@ export class Ch01KitchenScene extends UIScene {
     if (ratio > 0) {
       graphics.fillStyle(color, 0.92 * pulse);
       graphics.fillRoundedRect(x, y, Math.max(6, width * ratio), height, 5);
+    }
+    if (assist) {
+      // 警觉升高时斜纹加密，危急阶段改为交叉网纹，关闭亮度脉冲。
+      const pitch = stage === 'nervous' ? 30 : 16;
+      graphics.lineStyle(4, AVM_THEME.colors.background, 1);
+      if (stage !== 'calm') {
+        for (let dx = 6; dx + 12 < width * ratio; dx += pitch) {
+          graphics.lineBetween(x + dx, y + height - 2, x + dx + 10, y + 2);
+          if (stage === 'critical') graphics.lineBetween(x + dx, y + 2, x + dx + 10, y + height - 2);
+        }
+      }
+      graphics.lineStyle(2, AVM_THEME.colors.text, 1);
+      graphics.strokeRoundedRect(x, y, width, height, 5);
     }
     for (const mark of [0.55, 0.8]) {
       graphics.lineStyle(1, AVM_THEME.colors.textMuted, 0.55);
@@ -5643,7 +5660,7 @@ export class Ch01KitchenScene extends UIScene {
     this.cameras.main.flash(this.reduced ? 80 : 160, 255, 255, 255);
     audioDirector.playSfxAt(CH01_KITCHEN_ASSET_KEYS.audio.backstab, { volume: 0.85 });
     // 按下的那一下要「重」：短震屏（reduced 取消）。
-    if (!this.reduced) this.cameras.main.shake(120, 0.004);
+    if (!this.reduced) shakeCamera(this.cameras.main, 120, 0.004);
     this.startDialogue(FLIGHT_KILL_LINES, () => {
       // 跳过时「立绘换脸」这句可能没被看见，但身份/时限是状态，必须照样生效。
       this.applyMaiTransform();
@@ -5752,8 +5769,9 @@ export class Ch01KitchenScene extends UIScene {
   }
 
   private startDialogue(lines: readonly DialogueLine[], onDone?: () => void): void {
+    this.largeDialogue.value = settings.largeText;
     this.dialogue = new DialoguePlayer(lines, {
-      pageChars: DIALOGUE_PAGE_CHARS,
+      ...dialogueLayout(this.largeDialogue.value),
       balanceLines: true,
       typeMs: Math.round(DIALOGUE_TYPE_MS * textSpeedFactor(settings.textSpeed)),
     });
@@ -5948,7 +5966,7 @@ export class Ch01KitchenScene extends UIScene {
     if (!settings.autoAdvance || !this.dialogue) return;
     if (this.dialogue.state.phase !== 'waiting') return;
     const chars = Array.from(this.dialogue.pageText).length;
-    const delay = autoAdvanceDelay(chars, settings.textSpeed);
+    const delay = autoAdvanceDelay(chars, settings.autoSpeed);
     this.autoTimer = this.time.delayedCall(delay, () => {
       this.autoTimer = null;
       if (!this.dialogue || this.historyModal?.open === true || this.menuModal?.open === true) return;

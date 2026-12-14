@@ -16,7 +16,7 @@ describe('C06 暂停和标题设置', () => {
   it('旧版三个操作偏好保留，后加的战斗选项各自补默认值', () => {
     const raw = { layout: 'arc', hand: 'left', stick: 'floating' };
     expect(parseSettings(JSON.stringify({ controls: raw })).controls).toEqual({
-      ...raw, battleSpeed: 1, preselectTarget: false, doubleTapAttack: false,
+      ...raw, sensitivity: 'normal', battleSpeed: 1, preselectTarget: false, doubleTapAttack: false,
     });
   });
 

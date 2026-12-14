@@ -91,6 +91,7 @@ export interface KitchenHudModel {
   readonly dialogueText: Ref<string>;
   readonly dialogueHint: Ref<string>;
   readonly dialoguePageIndex: Ref<number>;
+  readonly largeDialogue: Ref<boolean>;
   readonly dialoguePageCount: Ref<number>;
   readonly interactLabel: Ref<string>;
   readonly interactAvailable: Ref<boolean>;
@@ -251,6 +252,7 @@ export function buildKitchenHud(model: KitchenHudModel): void {
               text: model.dialogueText,
               hint: model.dialogueHint,
               pageIndex: model.dialoguePageIndex,
+              largeDialogue: model.largeDialogue,
               pageCount: model.dialoguePageCount,
               visible: model.dialogueVisible,
             });

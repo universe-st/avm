@@ -1,3 +1,4 @@
+import { shakeCamera } from '../app/settings';
 import Phaser from 'phaser';
 import { getTheme, prefersReducedMotion } from '@phaser-mvvm/phaser';
 import { getViewportPlan } from '../app/viewport';
@@ -536,7 +537,7 @@ export function flashScreen(
 
 export function shakeScreen(scene: Phaser.Scene, reduced = prefersReducedMotion()): void {
   if (reduced) return;
-  scene.cameras.main.shake(420, 0.0035);
+  shakeCamera(scene.cameras.main, 420, 0.0035);
 }
 
 /** 「无声的战争」叠加：红脉冲 + 扫描线 + 逐个亮起的电子眼。 */
