@@ -27,7 +27,7 @@ interface AssetDef {
 
 | bundle | 内容 | 预算 | 常驻 | 加载点 |
 | --- | --- | --- | --- | --- |
-| `core` | 基础纹理（白像素）、按钮点击音、逐字提示音（通用 ×3 + 角色声线 ×4）、播放控制图标 ×2、角色头像 ×1 + 道具图标 ×5、道具使用音、**线性图标集 ×15（`UI_ICON_KEYS`）+ 卡片插画 ×2（`UI_CARD_KEYS`，2026-12-12）**；实测 827 KB | 2 MB | ✅ | 冷启动（之后每批自动带上） |
+| `core` | 基础纹理（白像素）、按钮点击音、逐字提示音（通用 ×3 + 角色声线 ×4）、播放控制图标 ×2、角色头像 ×1 + 道具图标 ×5、道具使用音、**线性图标集 ×15（`UI_ICON_KEYS`）+ 卡片插画 ×2（`UI_CARD_KEYS`，2026-12-12）**、存档地图缩略图 ×2（`SAVE_THUMB_KEYS`，新增 8616 字节） | 2 MB | ✅ | 冷启动（之后每批自动带上） |
 | `ui` | 设置弹窗/通用 UI（本期为空，用主题绘制） | 1 MB | ✅ | 冷启动（之后每批自动带上） |
 | `title` | 标题主视觉、徽记（2026-12-12 换成正式 logo：512×512 透明底 PNG，259 KB）、标题 BGM | 6 MB | — | 进入标题 |
 | `ch.00` | 序章占位背景 | 2 MB | — | 进入占位页 |
@@ -315,3 +315,13 @@ UI 只认 `LoadState`（`src/assets/types.ts`）：
 - [ ] 预算未超；可选资源标了 `required: false`
 - [ ] 在 `ASSET-CREDITS.md` 登记来源
 - [ ] 验收：`__AVM__.assets.bundles()` 在进入/离开场景后符合预期
+
+
+### C05 存档地图缩略图
+
+`core` 常驻两张 96×96 WebP，标题和场景内三槽共用，按 `module` 查 `SAVE_THUMB_KEYS`。从现有探索地图裁切，坐标为左、上、右、下，右下不含。用 Pillow LANCZOS 缩至 96×96，WebP quality 94。无新生成美术，沿用原图来源。
+
+| key | `assets/img/core/` 文件 | `assets/img/map/ch01/` 原图 | 裁切框 | 字节 |
+| --- | --- | --- | --- | ---: |
+| `img.ui.save.dorm` | `save_dorm.webp` | `dorm_q.png` | (90,162,954,1026) | 4542 |
+| `img.ui.save.kitchen` | `save_kitchen.webp` | `kitchen.webp` | (192,1536,1104,2448) | 4074 |

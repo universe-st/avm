@@ -165,6 +165,12 @@ export const UI_CARD_KEYS = {
   kitchenEnd: 'img.ui.card.kitchenEnd',
 } as const;
 
+/** 存档列表共用的地图局部，标题也可用，无需加载章节。 */
+export const SAVE_THUMB_KEYS = {
+  ch01Dorm: 'img.ui.save.dorm',
+  ch01Kitchen: 'img.ui.save.kitchen',
+} as const;
+
 /** 梦域金殿（第一章殿上过场）的资源 key。 */
 export const PALACE_ASSET_KEYS = {
   map: {

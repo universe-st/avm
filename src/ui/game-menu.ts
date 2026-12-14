@@ -25,7 +25,7 @@ import { AVM_THEME } from '../theme/theme';
 import { CARD_TOKENS } from '../theme/avm-tokens';
 import { cardHeader, goldRule, iconButton } from './card-kit';
 import { MODAL_NO_AUTOFOCUS, modalTransition } from './modal-guard';
-import { renderSaveSlotList } from './save-slots';
+import { renderSaveSlotList, renderSlotHead } from './save-slots';
 
 /**
  * 右上角图标菜单（Compose 模态，四个阶段场景共用）。
@@ -168,11 +168,11 @@ export function openGameMenu(mvvm: MVVMPlugin, options: GameMenuOptions): ModalH
   const pickSlotForSave = (slot: SaveSlotId): void => {
     const summary = readSlot(slot);
     selected.value = slot;
-    if (summary.status === 'ok') {
+    if (summary.status !== 'empty') {
       go('save-confirm');
       return;
     }
-    // 空槽/损坏槽/旧版本槽都直接写：损坏槽允许覆盖。
+    // 仅空槽直接写，避免误覆盖无法读取的旧版本。
     commitSave(slot);
   };
 
@@ -415,6 +415,7 @@ export function openGameMenu(mvvm: MVVMPlugin, options: GameMenuOptions): ModalH
           // ---------------------------------------------------------- 存档位（保存）
           save: () => {
             renderSaveSlotList({
+              scene,
               mode: 'save',
               slots: readAllSlots(),
               blockedMessage: options.availability.allowed
@@ -427,6 +428,7 @@ export function openGameMenu(mvvm: MVVMPlugin, options: GameMenuOptions): ModalH
           // ---------------------------------------------------------- 存档位（读取）
           load: () => {
             renderSaveSlotList({
+              scene,
               mode: 'load',
               slots: readAllSlots(),
               onPick: pickSlotForLoad,
@@ -439,12 +441,7 @@ export function openGameMenu(mvvm: MVVMPlugin, options: GameMenuOptions): ModalH
             const summary = slot === null ? null : readSlot(slot);
             Column({ width: 'fill', gap: 10, alignItems: 'stretch' }, () => {
               Text(`覆盖第 ${slot ?? '?'} 槽？`, { size: 'md' });
-              Text(
-                summary?.meta
-                  ? `${summary.meta.timeLabel} · ${summary.meta.chapterLabel} · ${summary.meta.sceneLabel}`
-                  : '',
-                { size: 'sm', tone: 'muted' },
-              );
+              if (summary) renderSlotHead(scene, summary);
               Text('这一槽原来的存档会被替换。', { size: 'xs', tone: 'muted' });
               Row({ width: 'fill', gap: 12, justifyContent: 'end' }, () => {
                 Button('取消', {
@@ -472,19 +469,7 @@ export function openGameMenu(mvvm: MVVMPlugin, options: GameMenuOptions): ModalH
             const summary = slot === null ? null : readSlot(slot);
             Column({ width: 'fill', gap: 10, alignItems: 'stretch' }, () => {
               Text(`读取第 ${slot ?? '?'} 槽？`, { size: 'md' });
-              Text(
-                summary?.meta
-                  ? `${summary.meta.timeLabel} · ${summary.meta.chapterLabel} · ${summary.meta.sceneLabel}`
-                  : '',
-                { size: 'sm', tone: 'muted' },
-              );
-              if (summary?.meta) {
-                Text(`目标：${summary.meta.objective}`, {
-                  size: 'sm',
-                  maxLines: 2,
-                  ellipsis: true,
-                });
-              }
+              if (summary) renderSlotHead(scene, summary);
               Text('读档会离开当前场景，未保存的进度会丢失。', { size: 'xs', tone: 'muted' });
               Row({ width: 'fill', gap: 12, justifyContent: 'end' }, () => {
                 Button('取消', {

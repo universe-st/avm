@@ -1,9 +1,11 @@
 import type { ModalHandle, MVVMPlugin } from '@phaser-mvvm/phaser';
-import { Button, Column, Panel, Rect, Row, Text } from '@phaser-mvvm/widgets/compose';
+import { Button, Column, Image, Panel, Rect, Row, Text } from '@phaser-mvvm/widgets/compose';
 import { readAllSlots, slotLabel, type SaveSlotSummary } from '../app/save/save-store';
 import type { SaveSlotId } from '../app/save/schema';
 import { AVM_THEME } from '../theme/theme';
-import { CARD_TOKENS } from '../theme/avm-tokens';
+import { SAVE_THUMB_KEYS } from '../assets/keys';
+import { latestReadableSlot, slotDetails } from './save-slot-model';
+import { CARD_TOKENS, cssColor } from '../theme/avm-tokens';
 import { cardHeader, goldRule } from './card-kit';
 import { MODAL_NO_AUTOFOCUS, modalTransition } from './modal-guard';
 
@@ -17,6 +19,7 @@ import { MODAL_NO_AUTOFOCUS, modalTransition } from './modal-guard';
 export type SaveSlotMode = 'save' | 'load';
 
 export interface SaveSlotListOptions {
+  readonly scene: Phaser.Scene;
   readonly mode: SaveSlotMode;
   readonly slots: readonly SaveSlotSummary[];
   readonly onPick: (slot: SaveSlotId) => void;
@@ -27,40 +30,33 @@ export interface SaveSlotListOptions {
   readonly blockedMessage?: string | null;
 }
 
-function statusLine(summary: SaveSlotSummary): string {
-  switch (summary.status) {
-    case 'ok':
-      return '';
-    case 'unsupported-version':
-      return '存档版本不兼容，可用新存档覆盖';
-    case 'corrupt':
-      return '存档损坏，可用新存档覆盖';
-    default:
-      return '空档位';
-  }
-}
-
-/**
- * 一个槽位的两行元信息。
- *
- * - 有存档：`第 N 槽 · 时间` / `章节 · 场景 · 目标摘要`；
- * - 空槽/坏槽：`第 N 槽 · 状态`（`slotLabel()` 已带状态，别再重复一行）；
- *   坏槽多一句「可用新存档覆盖」，否则玩家会以为这槽废了。
- */
-function renderSlotHead(summary: SaveSlotSummary): void {
-  if (summary.status === 'ok' && summary.meta) {
-    const meta = summary.meta;
-    Text(`第 ${summary.slot} 槽 · ${meta.timeLabel}`, { size: 'xs', tone: 'muted' });
-    Text(`${meta.chapterLabel} · ${meta.sceneLabel}`, { size: 'sm', maxLines: 1, ellipsis: true });
-    // 目标单独一行：和「章节 · 场景」挤一行时，390 宽会被省略号吃掉半句。
-    Text(`目标：${meta.objective}`, { size: 'xs', tone: 'muted', maxLines: 1, ellipsis: true });
+/** 列表与确认页共用。图片和标记都不参与键盘焦点。 */
+export function renderSlotHead(scene: Phaser.Scene, summary: SaveSlotSummary, latest = false): void {
+  const details = slotDetails(summary);
+  if (!details) {
+    Text(slotLabel(summary), { size: 'sm' });
+    if (summary.status !== 'empty') {
+      Text(summary.status === 'unsupported-version'
+        ? '存档版本不兼容，可用新存档覆盖'
+        : '存档损坏，可用新存档覆盖', { size: 'xs', tone: 'muted' });
+    }
     return;
   }
-  Text(slotLabel(summary), { size: 'sm' });
-  // 空槽的第二行写「空档位」是重复信息（`slotLabel()` 已经写了），只留坏槽的解释。
-  if (summary.status !== 'empty') {
-    Text(statusLine(summary), { size: 'xs', tone: 'muted' });
-  }
+  Row({ width: 'fill', gap: 10, alignItems: 'center' }, () => {
+    const texture = SAVE_THUMB_KEYS[details.module];
+    if (scene.textures.exists(texture)) {
+      Image({ texture, width: 96, height: 96, fit: 'contain' });
+    }
+    Column({ grow: 1, shrink: 1, gap: 3, alignItems: 'stretch' }, () => {
+      Text(`第 ${summary.slot} 槽 · ${details.time}`, { size: 'xs', tone: 'muted' });
+      Text(details.location, { size: 'sm' });
+      Row({ gap: 16, alignItems: 'center' }, () => {
+        Text(details.character, { size: 'xs' });
+        if (latest) Text('最近保存', { size: 'xs', style: { color: cssColor(CARD_TOKENS.gold) } });
+      });
+      Text(details.task, { size: 'xs', tone: 'muted' });
+    });
+  });
 }
 
 /**
@@ -71,8 +67,12 @@ function renderSlotHead(summary: SaveSlotSummary): void {
  */
 export function renderSaveSlotList(options: SaveSlotListOptions): void {
   const { mode, slots, onPick } = options;
+  const latest = latestReadableSlot(slots);
   const blocked = options.blockedMessage ?? null;
   Column({ width: 'fill', gap: 10, alignItems: 'stretch' }, () => {
+    if (mode === 'load') {
+      Text('读取存档回到保存位置，继续游戏从剧情检查点开始。', { size: 'xs', tone: 'muted' });
+    }
     if (blocked !== null) {
       Text(blocked, { size: 'sm', tone: 'muted' });
     }
@@ -83,7 +83,7 @@ export function renderSaveSlotList(options: SaveSlotListOptions): void {
       const label =
         mode === 'load'
           ? `读取第 ${summary.slot} 槽`
-          : readable
+          : summary.status !== 'empty'
             ? `覆盖第 ${summary.slot} 槽`
             : `存入第 ${summary.slot} 槽`;
       Panel(
@@ -109,8 +109,8 @@ export function renderSaveSlotList(options: SaveSlotListOptions): void {
           });
           Row({ width: 'fill', gap: 12, alignItems: 'center', margin: { left: 12 } }, () => {
             // `shrink` 必须给：目标摘要可能比剩余宽度长，不给就会把行撑出面板（按钮压到边框上）。
-            Column({ grow: 1, shrink: 1, gap: 3, alignItems: 'start' }, () => {
-              renderSlotHead(summary);
+            Column({ grow: 1, shrink: 1, gap: 3, alignItems: 'stretch' }, () => {
+              renderSlotHead(options.scene, summary, latest === summary.slot);
             });
             Button(label, {
               variant: readable && mode === 'load' ? 'primary' : 'secondary',
@@ -148,11 +148,13 @@ export function openLoadSlotsModal(
   modal = mvvm.modal.open(
     () => {
       // 零内边距：卡头的压边与金线要贴卡片边；正文块自己带内边距。
-      Panel({ width: 620, padding: 0, gap: 0, variant: 'surface', radius: 10, elevation: 10 }, () => {
+      // 与菜单同宽，留给御膳房完整目标 312px，三槽操作列在两处对齐。
+      Panel({ width: 660, padding: 0, gap: 0, variant: 'surface', radius: 10, elevation: 10 }, () => {
         cardHeader(options.title ?? '读取存档');
 
         Column({ width: 'fill', padding: 22, gap: 14 }, () => {
           renderSaveSlotList({
+            scene: mvvm.root.scene,
             mode: 'load',
             slots,
             onPick: (slotId) => {

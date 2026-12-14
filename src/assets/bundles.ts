@@ -286,6 +286,20 @@ export const BUNDLES: Record<BundleId, BundleDef> = {
         required: false,
         label: '图标 · 待机',
       },
+      {
+        key: 'img.ui.save.dorm',
+        kind: 'image',
+        url: 'assets/img/core/save_dorm.webp',
+        required: false,
+        label: '存档缩略图 · 寝室',
+      },
+      {
+        key: 'img.ui.save.kitchen',
+        kind: 'image',
+        url: 'assets/img/core/save_kitchen.webp',
+        required: false,
+        label: '存档缩略图 · 御膳房',
+      },
       // 卡片插画（2026-12-12，Seedream 5.5 原生 Alpha）：720×360（2:1）WebP 带 alpha，
       // 主体压在中央 60%、四周羽化透明。key 的唯一真值是 `UI_CARD_KEYS`。
       {
