@@ -14,11 +14,10 @@ import {
 import type { SaveDataV1, SaveSlotId } from '../app/save/schema';
 import type { SaveAvailability } from '../app/save/save-availability';
 import type { RunStateV1 } from '../rpg/run-state';
-import { itemCount } from '../rpg/run-state';
-import { ITEM_ORDER, type ItemId } from '../rpg/items';
+import type { ItemId } from '../rpg/items';
 import type { AttributeKey } from '../rpg/attributes';
 import { buildCharacterPage, buildItemPage } from './rpg-menu';
-import { itemRows, type ItemFilter } from './rpg-menu-model';
+import { itemSelection, type ItemFilter } from './rpg-menu-model';
 import { audioDirector } from '../audio/audio-director';
 import { RPG_UI_ASSET_KEYS, UI_ICON_KEYS } from '../assets/keys';
 import { bgmManager } from '../audio/bgm-manager';
@@ -128,8 +127,9 @@ export interface GameMenuOptions {
   readonly run?: RunStateV1;
   /** 只有自由探索允许从菜单使用探索道具；战斗里的角色/物品页只读。 */
   readonly allowItemUse?: boolean;
+  readonly onViewItem?: (id: ItemId) => RunStateV1;
   /** 使用探索道具；返回新 run 与提示。 */
-  readonly onUseItem?: (itemId: string) => {
+  readonly onUseItem?: (itemId: ItemId) => {
     readonly ok: boolean;
     readonly message: string;
     readonly run?: RunStateV1;
@@ -146,16 +146,22 @@ export function openGameMenu(mvvm: MVVMPlugin, options: GameMenuOptions): ModalH
   const selectedCharacterId = ref<string | null>(options.run?.party[0]?.id ?? null);
   const attributeTooltip = ref<AttributeKey | null>(null);
   const attributeDetail = ref(false);
-  const initialItem: ItemId = (options.run && ITEM_ORDER.find((id) => itemCount(options.run!, id) > 0)) || 'spicy';
-  const selectedItemId = ref<ItemId>(initialItem);
+  const itemNotice = ref('');
+  const selectedItemId = ref<ItemId | null>(itemSelection(run.value, 'all', null));
   const itemFilter = ref<ItemFilter>('all');
   let modal: ModalHandle | null = null;
+
+  // 等到显隐和禁用绑定生效，再更新 Tab 顺序。
+  const refreshFocus = (): void => {
+    mvvm.root.scene.events.once(Phaser.Scenes.Events.RENDER, () => mvvm.focus.refresh());
+  };
 
   const go = (next: MenuView): void => {
     if (next !== 'character') {
       attributeTooltip.value = null;
       attributeDetail.value = false;
     }
+    if (next !== 'items') itemNotice.value = '';
     view.value = next;
   };
 
@@ -304,7 +310,7 @@ export function openGameMenu(mvvm: MVVMPlugin, options: GameMenuOptions): ModalH
                 // 说明窗是绝对定位的浮层：初次收集焦点时它还是隐藏的，直接刷新会赶在
                 // 可见性绑定生效之前，按钮仍然进不了 Tab 顺序（2026-12-15 C02 实测）。
                 // 等这一帧画完再重收焦点，开关才和属性卡一起可 Tab。
-                mvvm.root.scene.events.once(Phaser.Scenes.Events.RENDER, () => mvvm.focus.refresh());
+                refreshFocus();
               },
               onToggleDetail: (open) => {
                 audioDirector.playClick();
@@ -323,25 +329,31 @@ export function openGameMenu(mvvm: MVVMPlugin, options: GameMenuOptions): ModalH
               run,
               selectedItemId,
               filter: itemFilter,
-              notice,
+              notice: itemNotice,
               allowItemUse: options.allowItemUse === true,
               onSelectItem: (id) => {
                 audioDirector.playClick();
+                itemNotice.value = '';
                 selectedItemId.value = id;
+                refreshFocus();
+                if (options.allowItemUse && options.onViewItem) run.value = options.onViewItem(id);
               },
               onFilter: (filter) => {
                 audioDirector.playClick();
                 itemFilter.value = filter;
-                const rows = itemRows(run.value, filter);
-                if (!rows.some((row) => row.id === selectedItemId.value)) {
-                  selectedItemId.value = rows[0]?.id ?? 'phone';
-                }
+                refreshFocus();
+                itemNotice.value = '';
+                selectedItemId.value = itemSelection(run.value, filter, selectedItemId.value);
               },
               onUseItem: (id) => {
                 if (!options.onUseItem) return;
                 const result = options.onUseItem(id);
-                notice.value = result.message;
-                if (result.run) run.value = result.run;
+                itemNotice.value = result.message;
+                if (result.run) {
+                  selectedItemId.value = itemSelection(result.run, itemFilter.value, id, run.value);
+                  run.value = result.run;
+                  refreshFocus();
+                }
                 if (result.ok && id !== 'phone') {
                   audioDirector.playSfxAt(RPG_UI_ASSET_KEYS.sfx.itemUse, { volume: 0.7 });
                 }

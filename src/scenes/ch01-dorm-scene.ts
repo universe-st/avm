@@ -30,9 +30,9 @@ import { audioDirector, type LoopHandle } from '../audio/audio-director';
 import { typeVoiceForSpeaker } from '../audio/type-voice';
 import { controlSettings, autoAdvanceDelay, resolveReducedMotion, settings, textSpeedFactor } from '../app/settings';
 import { saveProgress } from '../app/progress';
-import { loadRunState, saveRunState } from '../app/run-store';
-import { previewRun } from '../rpg/run-state';
-import { grantPrepLoot, useFieldItem } from '../rpg/run-state';
+import { loadRunState } from '../app/run-store';
+import { FieldBag } from '../app/field-bag';
+import { grantPrepLoot } from '../rpg/run-state';
 import { SceneLifecycle } from '../app/scene-lifecycle';
 import { bgmManager } from '../audio/bgm-manager';
 import { SCENE_SILENT } from '../audio/bgm-tracks';
@@ -507,6 +507,7 @@ export class Ch01DormScene extends UIScene {
   private transitioning = false;
   private ended = false;
   private preview = false;
+  private bag!: FieldBag;
   private previewPhase: Ch01PreviewPhase = 'opening';
   private tutorialDismissed = false;
   private resumeMode: 'start' | 'afterBattle' | 'explore' | 'complete' = 'start';
@@ -742,6 +743,7 @@ export class Ch01DormScene extends UIScene {
   }
 
   private resetState(): void {
+    this.bag = new FieldBag(this.preview);
     /**
      * 每轮 `create()` 第一次调这里：先开一轮新的运行。
      *
@@ -1770,7 +1772,7 @@ export class Ch01DormScene extends UIScene {
     const xiaobai = this.xiaobai;
     const player = this.player;
     if (!xiaobai || !player) return;
-    const run = this.preview ? previewRun() : loadRunState();
+    const run = this.bag.read();
     this.prepLootDone = { bed: run.flags['loot.bed'] === true, desk: run.flags['loot.desk'] === true };
     this.tutorialVisible.value = false;
     /**
@@ -1901,7 +1903,7 @@ export class Ch01DormScene extends UIScene {
    * 不认识的 id 重开菜单，绝不把玩家卡死在空场景里。
    */
   private onPrepPicked(id: string): void {
-    const counts = prepSnackCounts(this.preview ? previewRun() : loadRunState());
+    const counts = prepSnackCounts(this.bag.read());
     const pick = pickPrepChoice(this.prepHub, id as Ch01PrepChoiceId, counts);
     if (pick === null) {
       // 分支/出发段里重复回调不是「坏 id」：什么都不做（菜单已经关了，再弹一次会叠在台词上）。
@@ -1944,7 +1946,7 @@ export class Ch01DormScene extends UIScene {
 
   /** 床/桌的翻找对话：说完由 `finishDialogue()` → `completePrepLoot()` 幂等发战利品。 */
   private startPrepLoot(id: 'bed' | 'desk'): void {
-    const run = this.preview ? previewRun() : loadRunState();
+    const run = this.bag.read();
     const flag = id === 'bed' ? 'loot.bed' : 'loot.desk';
     if (run.flags[flag]) {
       this.startDialogue([...CH01_PREP_LOOT_EMPTY[id]]);
@@ -1958,8 +1960,13 @@ export class Ch01DormScene extends UIScene {
     const id = this.pendingPrepLoot;
     if (!id) return;
     this.pendingPrepLoot = null;
-    const run = grantPrepLoot(this.preview ? previewRun() : loadRunState(), id);
-    if (!this.preview) saveRunState(run);
+    const run = grantPrepLoot(this.bag.read(), id);
+    if (!this.bag.write(run)) {
+      this.showItemToast('保存失败，请重新翻找。');
+      this.updateNear();
+      this.syncControls();
+      return;
+    }
     this.prepLootDone[id] = true;
     this.syncPrepMarkers();
     this.showItemToast(
@@ -3792,44 +3799,16 @@ export class Ch01DormScene extends UIScene {
         void this.loadSave(save);
       },
       onRequestTitle: () => this.openExitConfirm(),
-      run: this.preview ? previewRun() : loadRunState(),
+      run: this.bag.read(),
       showRpg: this.flow?.state.phoneFound === true || this.flow?.state.phase === 'prep',
       allowItemUse: this.flow?.state.phoneFound === true || this.flow?.state.phase === 'prep',
-      onUseItem: (itemId) => this.useFieldItemFromMenu(itemId),
+      onViewItem: (id) => this.bag.view(id),
+      onUseItem: (id) => this.bag.use(id),
       onClose: () => {
         this.menuModal = null;
         if (this.dialogue) this.scheduleAutoAdvance();
       },
     });
-  }
-
-  private useFieldItemFromMenu(itemId: string): {
-    readonly ok: boolean;
-    readonly message: string;
-    readonly run?: ReturnType<typeof loadRunState>;
-  } {
-    const current = this.preview ? previewRun() : loadRunState();
-    if (itemId === 'phone') {
-      return { ok: true, message: '屏幕裂了一道细纹。梦里没有信号，但时间还在走。' };
-    }
-    const result = useFieldItem(current, itemId);
-    if (!result.ok) {
-      const messages: Record<string, string> = {
-        'same-buff': '同名效果还没消失，不能再用。',
-        'too-many-buffs': '最多同时生效 3 个持续效果。',
-        'not-enough': '数量不够。',
-        'not-field': '这个道具只能在别的地方使用。',
-        'not-consumable': '剧情道具不能使用。',
-        'not-found': '没有这个道具。',
-      };
-      return { ok: false, message: messages[result.reason] ?? '现在不能用。' };
-    }
-    if (!this.preview) saveRunState(result.run);
-    return {
-      ok: true,
-      message: itemId === 'spicy' ? '使用乃龙辣条：暴击点数 +3，剩余 5 场。' : '使用成功。',
-      run: result.run,
-    };
   }
 
   /**

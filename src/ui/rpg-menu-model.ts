@@ -264,8 +264,7 @@ export function itemRows(run: RunStateV1 | null, filter: ItemFilter): ItemRow[] 
   if (!run) return [];
   return ITEM_ORDER.filter((id) => {
     const def = ITEM_DEFS[id];
-    if (filter === 'all') return true;
-    return def.kind === filter;
+    return itemCount(run, id) > 0 && (filter === 'all' || def.kind === filter);
   }).map((id) => {
     const def = ITEM_DEFS[id];
     return {
@@ -276,6 +275,23 @@ export function itemRows(run: RunStateV1 | null, filter: ItemFilter): ItemRow[] 
       iconKey: ITEM_ICON_KEYS[id],
     };
   });
+}
+
+/** 保留仍有效的选项。用尽时优先原位，末项退出时向前退一格。 */
+export function itemSelection(
+  run: RunStateV1 | null, filter: ItemFilter, selected: ItemId | null, previous?: RunStateV1 | null,
+): ItemId | null {
+  const rows = itemRows(run, filter);
+  if (rows.some(row => row.id === selected)) return selected;
+  const index = previous ? itemRows(previous, filter).findIndex(row => row.id === selected) : 0;
+  return rows[Math.max(0, Math.min(index, rows.length - 1))]?.id ?? null;
+}
+
+export function itemRoute(id: ItemId): string {
+  if (itemUsableIn(id, 'attack')) return '战斗 → 攻击 → 技能窗「攻击道具」区';
+  if (itemUsableIn(id, 'battle')) return '战斗 → 底部「物品」\n生命未满时可用';
+  if (itemUsableIn(id, 'story')) return '探索 → 物品 → 查看（不消耗）';
+  return '探索 → 物品 → 使用';
 }
 
 export interface ItemUseState {

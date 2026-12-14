@@ -1,12 +1,12 @@
 import { TOUCH } from '../theme/touch-layout';
-import { Branch, Button, Column, Image, Panel, Rect, Row, Spacer, Text } from '@phaser-mvvm/widgets/compose';
+import { Button, Column, Image, Panel, Rect, Row, Spacer, Text } from '@phaser-mvvm/widgets/compose';
 import type { Ref } from '@phaser-mvvm/core';
 import type { Length } from '@phaser-mvvm/layout';
 import type { AttributeKey } from '../rpg/attributes';
 import { RPG_UI_ASSET_KEYS } from '../assets/keys';
 import type { RunStateV1 } from '../rpg/run-state';
 import { ITEM_DEFS, ITEM_ORDER, type ItemId } from '../rpg/items';
-import { itemCount } from '../rpg/run-state';
+import { isNewItem, itemCount } from '../rpg/run-state';
 import { AVM_THEME } from '../theme/theme';
 import { CARD_TOKENS, cssColor, displayFontStyle } from '../theme/avm-tokens';
 import { goldRule, progressBar } from './card-kit';
@@ -14,6 +14,7 @@ import {
   attributeCards,
   characterSummary,
   itemRows,
+  itemRoute,
   itemUseState,
   ITEM_ICON_KEYS,
   characterUiInfo,
@@ -29,7 +30,6 @@ import {
  *
  * 2026-12-12 美化（WP5）：生命 / 经验换成 card-kit 的真进度条（原来是 `█░` 字符块）；
  * 属性卡坐在 `surfaceAlt` 底衬上；物品页左列表右详情都落在底衬 / 竖向细金线两侧。
- * 文案、数值、判定（`itemUseState` / `attributeCards`）一个字没动。
  */
 
 export type RpgTab = 'character' | 'items';
@@ -53,7 +53,7 @@ export interface CharacterPageModel extends RpgPageBase {
 }
 
 export interface ItemPageModel extends RpgPageBase {
-  readonly selectedItemId: Ref<ItemId>;
+  readonly selectedItemId: Ref<ItemId | null>;
   readonly filter: Ref<ItemFilter>;
   readonly notice: Ref<string>;
   readonly allowItemUse: boolean;
@@ -319,11 +319,14 @@ function itemRow(
   selected: () => boolean,
   onPick: () => void,
   getRun: () => RunStateV1 | null,
+  visible: () => boolean,
 ): void {
   const button = Button(() => {
     const current = getRun();
-    return `${row.def.name}\n×${current ? itemCount(current, row.id) : 0}`;
+    const badge = current && isNewItem(current, row.id) ? '  · 新' : '';
+    return `${row.def.name}\n×${current ? itemCount(current, row.id) : 0}${badge}`;
   }, {
+    visible,
     // 列表坐在底衬上：未选中 = 透明底（只有 hover 底），选中 = 鎏金。
     variant: () => (selected() ? 'primary' : 'ghost'),
     size: 'sm',
@@ -333,7 +336,7 @@ function itemRow(
     padding: [4, 10, 4, 8],
     onClick: onPick,
   });
-  // Button 的 icon 会按内容高度自动缩放；显式给一个 32×32 的 GameObject，
+  // Button 的 icon 会按内容高度自动缩放；显式给一个 38×38 的 GameObject，
   // 保证四个道具在列表里的图标框完全一致（透明留白不参与视觉尺寸）。
   const iconKey = RPG_UI_ASSET_KEYS.itemTile[row.id as keyof typeof RPG_UI_ASSET_KEYS.itemTile] ?? row.iconKey;
   const icon = button.scene.add.image(0, 0, iconKey).setOrigin(0, 0).setDisplaySize(38, 38);
@@ -348,7 +351,7 @@ function itemDetail(id: ItemId, model: ItemPageModel): void {
   Column({ width: 'fill', height: 'fill', gap: 6, alignItems: 'stretch' }, () => {
     // 图标底衬：居中一块 `surfaceAlt` 卡中卡（不用 alignSelf：grow 列里的 fill 基准会跑偏）。
     Row({ width: 'fill', justifyContent: 'center' }, () => {
-      Panel({ width: 150, height: 150, padding: 6, variant: 'surfaceAlt', radius: 8 }, () => {
+      Panel({ width: 96, height: 96, padding: 6, variant: 'surfaceAlt', radius: 8 }, () => {
         Image({ texture: ITEM_ICON_KEYS[id], width: 'fill', height: 'fill', fit: 'contain' });
       });
     });
@@ -360,9 +363,9 @@ function itemDetail(id: ItemId, model: ItemPageModel): void {
       const current = model.run.value;
       return `${def.useLabel} · 持有 ×${current ? itemCount(current, id) : 0}`;
     }, { size: 'xs', tone: 'muted', align: 'center' });
-    Text(def.desc, { size: 'sm', tone: 'muted', maxLines: 3, width: 'fill' });
+    Text(def.desc, { size: 'sm', tone: 'muted', maxLines: 4, width: 'fill' });
     goldRule('fill');
-    Text('介绍', { size: 'xs', tone: 'primary' });
+    Text(itemRoute(id), { size: 'xs', tone: 'primary', width: 'fill', wrap: true });
     Text(def.lore, { size: 'sm', tone: 'muted', maxLines: 4, width: 'fill' });
     Spacer({ grow: 1 });
     Button(() => (id === 'phone' ? '查看' : def.useLabel), {
@@ -372,7 +375,10 @@ function itemDetail(id: ItemId, model: ItemPageModel): void {
       disabled: () => !itemUseState(model.run.value, id, model.allowItemUse).enabled,
       onClick: () => model.onUseItem(id),
     });
-    Text(() => itemUseState(model.run.value, id, model.allowItemUse).reason, {
+    Text(() => {
+      const state = itemUseState(model.run.value, id, model.allowItemUse);
+      return state.enabled ? '' : state.reason;
+    }, {
       size: 'xs',
       tone: 'muted',
       align: 'center',
@@ -396,9 +402,9 @@ const ITEM_DETAIL_WIDTH =
   ITEM_CONTENT_WIDTH - ITEM_LIST_WIDTH - ITEM_COLUMN_GAP * 2 - ITEM_RULE_WIDTH;
 
 export function buildItemPage(model: ItemPageModel): void {
-  Column({ width: 'fill', height: TOUCH ? 'auto' : 650, gap: TOUCH?.gap ?? 8, alignItems: 'stretch' }, () => {
+  Column({ width: 'fill', height: 'auto', gap: TOUCH?.gap ?? 8, alignItems: 'stretch' }, () => {
     buildTabs('items', model.onGoTab);
-    Row({ width: 'fill', height: 575, gap: ITEM_COLUMN_GAP, alignItems: 'stretch' }, () => {
+    Row({ width: 'fill', height: 570, gap: ITEM_COLUMN_GAP, alignItems: 'stretch' }, () => {
       // 左：筛选 + 列表，坐在一块底衬上。
       Panel(
         {
@@ -431,28 +437,17 @@ export function buildItemPage(model: ItemPageModel): void {
             Text('没有物品数据。', { size: 'sm', tone: 'muted' });
             return;
           }
-          const buildList = (filter: ItemFilter): void => {
-            const rows = itemRows(run, filter);
-            if (rows.length === 0) {
-              Text('这个分类暂时没有物品。', { size: 'sm', tone: 'muted' });
-              return;
-            }
-            Column({ width: 'fill', gap: TOUCH?.gap ?? 0 }, () => {
-              for (const row of rows) {
-                itemRow(
-                  row,
-                  () => model.selectedItemId.value === row.id,
-                  () => model.onSelectItem(row.id),
-                  () => model.run.value,
-                );
-              }
-            });
-          };
-          Branch(() => model.filter.value, {
-            all: () => buildList('all'),
-            story: () => buildList('story'),
-            consumable: () => buildList('consumable'),
-          });
+          // 菜单内只会消耗。保持按钮实例，筛选或用尽时折叠行并退出键盘导航。
+          for (const row of itemRows(run, 'all')) {
+            itemRow(
+              row,
+              () => model.selectedItemId.value === row.id,
+              () => model.onSelectItem(row.id),
+              () => model.run.value,
+              () => !!model.run.value && itemCount(model.run.value, row.id) > 0 &&
+                (model.filter.value === 'all' || model.filter.value === row.def.kind),
+            );
+          }
         },
       );
       // 中缝：一条竖向细金线（比卡头那道 2px 全宽金线轻一档）。
@@ -470,8 +465,13 @@ export function buildItemPage(model: ItemPageModel): void {
             () => itemDetail(id, model),
           );
         }
-        Text(() => model.notice.value, { size: 'xs', tone: 'muted', wrap: true, maxLines: 2, width: 'fill' });
+        Text('这个分类暂时没有物品。', {
+          visible: () => model.selectedItemId.value === null, size: 'sm', tone: 'muted', width: 'fill', wrap: true,
+        });
       });
+    });
+    Text(() => model.notice.value, {
+      size: 'sm', tone: 'primary', align: 'center', wrap: true, maxLines: 2, width: 'fill', height: 60,
     });
   });
 }

@@ -157,22 +157,37 @@ export function itemCount(run: RunStateV1, itemId: string): number {
   return Math.max(0, Math.floor(run.inventory[itemId] ?? 0));
 }
 
+/** 旧档未记录的库存默认为已看。仅实际增加数量时重新亮标。 */
+export function isNewItem(run: RunStateV1, id: string): boolean {
+  return itemCount(run, id) > 0 && run.flags[`new.${id}`] === true;
+}
+
+export function markItemSeen(run: RunStateV1, id: string): RunStateV1 {
+  const key = `new.${id}`;
+  if (!run.flags[key]) return run;
+  const flags = { ...run.flags };
+  delete flags[key];
+  return { ...run, flags };
+}
+
 export function addItem(run: RunStateV1, itemId: string, count = 1): RunStateV1 {
-  if (count <= 0) return run;
-  const next = itemCount(run, itemId) + Math.floor(count);
-  if (next <= 0) return run;
+  const current = itemCount(run, itemId);
+  const next = Math.min(99, current + Math.floor(count));
+  if (!(next > current)) return run;
   return {
     ...run,
-    inventory: { ...run.inventory, [itemId]: Math.min(99, next) },
+    inventory: { ...run.inventory, [itemId]: next },
+    flags: { ...run.flags, [`new.${itemId}`]: true },
   };
 }
 
 export function removeItem(run: RunStateV1, itemId: string, count = 1): RunStateV1 {
   const next = itemCount(run, itemId) - Math.max(0, Math.floor(count));
+  if (next === itemCount(run, itemId)) return run;
   const inventory = { ...run.inventory };
   if (next > 0) inventory[itemId] = next;
   else delete inventory[itemId];
-  return { ...run, inventory };
+  return { ...markItemSeen(run, itemId), inventory };
 }
 
 export function characterOf(run: RunStateV1, id?: string): CharacterStateV1 {
@@ -207,8 +222,7 @@ export function useFieldItem(run: RunStateV1, itemId: string): FieldUseRunResult
   return {
     ok: true,
     run: {
-      ...run,
-      inventory: removeItem(run, itemId, 1).inventory,
+      ...removeItem(run, itemId),
       activeBuffs: plan.runBuffs,
     },
   };
@@ -252,17 +266,8 @@ export interface BattleSettlement {
  */
 export function settleBattle(run: RunStateV1, input: BattleSettlementInput): BattleSettlement {
   let next: RunStateV1 = {
-    ...run,
-    inventory: Object.entries(input.itemsUsed).reduce(
-      (inventory, [itemId, count]) => {
-        const current = inventory[itemId] ?? 0;
-        const left = current - Math.max(0, Math.floor(count));
-        if (left > 0) return { ...inventory, [itemId]: left };
-        const copy = { ...inventory };
-        delete copy[itemId];
-        return copy;
-      },
-      { ...run.inventory } as Record<string, number>,
+    ...Object.entries(input.itemsUsed).reduce(
+      (current, [id, count]) => removeItem(current, id, count), run,
     ),
     activeBuffs: tickActiveBuffs(run.activeBuffs),
   };
