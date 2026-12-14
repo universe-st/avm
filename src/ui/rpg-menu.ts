@@ -8,7 +8,7 @@ import type { RunStateV1 } from '../rpg/run-state';
 import { ITEM_DEFS, ITEM_ORDER, type ItemId } from '../rpg/items';
 import { itemCount } from '../rpg/run-state';
 import { AVM_THEME } from '../theme/theme';
-import { CARD_TOKENS, displayFontStyle } from '../theme/avm-tokens';
+import { CARD_TOKENS, cssColor, displayFontStyle } from '../theme/avm-tokens';
 import { goldRule, progressBar } from './card-kit';
 import {
   attributeCards,
@@ -92,7 +92,7 @@ function progressLine(
   Column({ width: 'fill', gap: 5 }, () => {
     Row({ width: 'fill', justifyContent: 'space-between' }, () => {
       Text(label, { size: 'xs', tone: 'muted' });
-      Text(valueText, { size: 'xs', tone: 'muted' });
+      Text(valueText, { size: 'sm', style: displayFontStyle(24, valueText) });
     });
     progressBar(
       ratio,
@@ -109,11 +109,15 @@ function progressLine(
 function statCard(
   card: ReturnType<typeof attributeCards>[number],
   width: Length,
+  accent: number,
   active: () => boolean,
   onOpen: () => void,
 ): void {
   Panel({ width, padding: 5, variant: 'surfaceAlt', radius: 8, blockPointer: false }, () => {
-    Button(() => `${card.label}  ${card.value}  ⓘ`, {
+    const gain = card.growth > 0 ? `  +${card.growth}` : '';
+    Button(`${card.label}  ${card.value}${gain}  ⓘ`, {
+      labelColor: () => (gain && !active() ? accent : null),
+      padding: [0, 8],
       variant: () => (active() ? 'primary' : 'ghost'),
       size: 'md',
       width: 'fill',
@@ -130,25 +134,29 @@ function buildCharacterBody(run: RunStateV1, characterId: string, model: Charact
   const cards = attributeCards(run, character);
 
   Column({ width: 'fill', gap: 8 }, () => {
-    Row({ width: 'fill', gap: 14, alignItems: 'center' }, () => {
-      Panel({ width: 140, height: 140, padding: 3, variant: 'surfaceAlt', radius: 8 }, () => {
-        Image({ texture: summary.avatarKey, width: 134, height: 134, fit: 'contain' });
+    const accent = summary.accent ?? CARD_TOKENS.gold;
+    const ink = { color: cssColor(accent) };
+    // 内容场景已有 ch01.portraits，随模块释放。保留旧角色的 core 头像兜底。
+    Panel({ width: 'fill', direction: 'horizontal', padding: 0, gap: 12, variant: 'surfaceAlt', radius: 8, alignItems: 'center' }, () => {
+      Column({ width: 224, gap: 0 }, () => {
+        Image({ texture: summary.portraitKey ?? summary.avatarKey, width: 224, height: 280, fit: 'contain' });
+        Rect({ width: 'fill', height: 4, color: accent });
       });
-      Column({ grow: 1, gap: 3 }, () => {
-        Row({ gap: 8, alignItems: 'end' }, () => {
-          // 名字与等级是展示字体（像素 48 / 24）：名字按当前文案过一遍缺字表。
+      Column({ width: 356, gap: 14 }, () => {
+        Row({ width: 'fill', justifyContent: 'space-between', alignItems: 'center' }, () => {
           Text(summary.name, { size: 'xl', style: displayFontStyle(48, summary.name) });
-          Text(`Lv.${summary.level}`, {
-            size: 'md',
-            tone: 'primary',
-            style: displayFontStyle(24, `Lv.${summary.level}`),
+          Panel({ padding: [4, 14], radius: 20, variant: 'primary' }, () => {
+            Text(`Lv.${summary.level}`, { style: { ...displayFontStyle(24), color: cssColor(AVM_THEME.colors.onPrimary) } });
           });
         });
-        Text(`${summary.role} · 队伍 ${run.party.length}/4`, { size: 'xs', tone: 'muted' });
+        Row({ gap: 8, alignItems: 'center' }, () => {
+          Rect({ width: 5, height: 22, color: accent });
+          Text(summary.role, { size: 'sm', style: ink });
+        });
+        progressLine('生命', summary.hp, summary.maxHp, 'danger', `${summary.hp} / ${summary.maxHp}`);
+        progressLine('经验', summary.expCurrent, summary.expNext, 'gold', `${summary.expCurrent} / ${summary.expNext}`);
       });
     });
-    progressLine('生命', summary.hp, summary.maxHp, 'danger', `${summary.hp} / ${summary.maxHp}`);
-    progressLine('经验', summary.expCurrent, summary.expNext, 'gold', `${summary.expCurrent} / ${summary.expNext}`);
     Row({ width: 'fill', gap: 8, alignItems: 'center' }, () => {
       for (const entry of run.party) {
         Button(() => characterUiInfo(entry.id).name, {
@@ -164,9 +172,12 @@ function buildCharacterBody(run: RunStateV1, characterId: string, model: Charact
 
     goldRule('fill');
 
-    Text('属性 · 点击查看说明', { size: 'xs', tone: 'muted' });
+    Row({ width: 'fill', justifyContent: 'space-between' }, () => {
+      Text('属性 · 点击查看说明', { size: 'xs', tone: 'muted' });
+      if (cards.some((card) => card.growth > 0)) Text('+ 本级成长', { size: 'xs', style: ink });
+    });
     const hp = cards.find((card) => card.key === 'hp')!;
-    statCard(hp, 'fill', () => model.tooltip.value === 'hp', () =>
+    statCard(hp, 'fill', accent, () => model.tooltip.value === 'hp', () =>
       model.onShowTooltip(model.tooltip.value === 'hp' ? null : 'hp'),
     );
 
@@ -179,25 +190,25 @@ function buildCharacterBody(run: RunStateV1, characterId: string, model: Charact
       Row({ width: 'fill', gap: 8 }, () => {
         for (const key of pair) {
           const card = cards.find((entry) => entry.key === key)!;
-          statCard(card, STAT_PAIR_WIDTH, () => model.tooltip.value === key, () =>
+          statCard(card, STAT_PAIR_WIDTH, accent, () => model.tooltip.value === key, () =>
             model.onShowTooltip(model.tooltip.value === key ? null : key),
           );
         }
       });
     }
 
-    if (run.activeBuffs.length > 0) {
-      Column({ width: 'fill', gap: 2 }, () => {
-        for (const buff of run.activeBuffs) {
-          Text(`${buff.name} · 暴击 +${buff.critBonus} · 剩余 ${buff.battlesLeft} 场`, {
-            size: 'sm',
-            tone: 'primary',
-          });
-        }
-      });
-    } else {
-      Text('持续效果：暂无', { size: 'xs', tone: 'muted' });
-    }
+    Panel({ width: 'fill', variant: 'surfaceAlt', padding: [8, 14], gap: 4, radius: 8 }, () => {
+      if (run.activeBuffs.length === 0) Text('持续效果：暂无', { size: 'sm', tone: 'muted' });
+      for (const buff of run.activeBuffs) {
+        Row({ width: 'fill', gap: 10, alignItems: 'center' }, () => {
+          Image({ texture: ITEM_ICON_KEYS[buff.itemId], width: 38, height: 38, fit: 'contain' });
+          Text(buff.name, { size: 'sm', tone: 'primary' });
+          Text(`暴击 +${buff.critBonus}`, { size: 'sm', style: ink });
+          Spacer({ grow: 1 });
+          Text(`剩余 ${buff.battlesLeft} 场`, { size: 'sm' });
+        });
+      }
+    });
   });
 
 }
@@ -211,7 +222,7 @@ function cardsForSelected(run: RunStateV1, model: CharacterPageModel): ReturnTyp
 }
 
 export function buildCharacterPage(model: CharacterPageModel): void {
-  Column({ width: 'fill', height: TOUCH ? 'auto' : 800, gap: 8, alignItems: 'stretch' }, () => {
+  Column({ width: 'fill', height: 'auto', gap: 8, alignItems: 'stretch' }, () => {
     buildTabs('character', model.onGoTab);
     const run = model.run.value;
     if (!run || run.party.length === 0) {

@@ -19,7 +19,8 @@ import {
   type ItemId,
 } from '../rpg/items';
 import { ZHOU_QUAN } from '../rpg/characters';
-import { RPG_UI_ASSET_KEYS } from '../assets/keys';
+import { CHARACTER_COLORS } from '../theme/character-colors';
+import { PORTRAIT_ASSET_KEYS, RPG_UI_ASSET_KEYS } from '../assets/keys';
 
 /**
  * 角色 / 物品菜单的派生数据（纯函数，供 UI 和单测共用）。
@@ -31,10 +32,14 @@ export interface CharacterUiInfo {
   readonly name: string;
   readonly role: string;
   readonly avatarKey: string;
+  readonly portraitKey?: string;
+  readonly accent?: number;
 }
 
 const CHARACTER_UI: Readonly<Record<string, CharacterUiInfo>> = {
-  'zhou-quan': {
+  [ZHOU_QUAN.id]: {
+    portraitKey: PORTRAIT_ASSET_KEYS.zhou,
+    accent: CHARACTER_COLORS.zhou,
     name: ZHOU_QUAN.name,
     role: '梦域行者',
     avatarKey: RPG_UI_ASSET_KEYS.avatar.zhouQuan,
@@ -53,6 +58,8 @@ export interface AttributeCard {
   readonly current: string;
   readonly formula: string;
   readonly emphasis: boolean;
+  /** 本级相对上一级的基础成长，不含持续效果和战损。 */
+  readonly growth: number;
 }
 
 const ATTRIBUTE_TEXT: Readonly<Record<AttributeKey, { readonly short: string; readonly formula: string }>> = {
@@ -92,6 +99,7 @@ function pct(value: number): string {
 
 export function attributeCards(run: RunStateV1, character: CharacterStateV1): AttributeCard[] {
   const stats = statsForLevel(character.level);
+  const previous = character.level > 1 ? statsForLevel(character.level - 1) : stats;
   const crit = totalCrit(run, character.id);
   return ATTRIBUTE_ORDER.map((key) => {
     const text = ATTRIBUTE_TEXT[key];
@@ -130,6 +138,7 @@ export function attributeCards(run: RunStateV1, character: CharacterStateV1): At
     return {
       key,
       label: ATTRIBUTE_LABELS[key],
+      growth: stats[key] - previous[key],
       value,
       short,
       current,
@@ -139,16 +148,13 @@ export function attributeCards(run: RunStateV1, character: CharacterStateV1): At
   });
 }
 
-export interface CharacterSummary {
+export interface CharacterSummary extends CharacterUiInfo {
   readonly id: string;
-  readonly name: string;
   readonly level: number;
   readonly expCurrent: number;
   readonly expNext: number;
   readonly hp: number;
   readonly maxHp: number;
-  readonly role: string;
-  readonly avatarKey: string;
   readonly crit: number;
   readonly critRate: number;
   readonly critMultiplier: number;
@@ -161,14 +167,12 @@ export function characterSummary(run: RunStateV1, character: CharacterStateV1): 
   const crit = totalCrit(run, character.id);
   return {
     id: character.id,
-    name: ui.name,
+    ...ui,
     level: character.level,
     expCurrent: progress.current,
     expNext: progress.next,
     hp: character.hp,
     maxHp: stats.hp,
-    role: ui.role,
-    avatarKey: ui.avatarKey,
     crit,
     critRate: critChance(crit),
     critMultiplier: 1 + critDamageBonus(crit),

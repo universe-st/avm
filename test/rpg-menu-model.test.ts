@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { starterRun } from '../src/rpg/run-state';
+import { PORTRAIT_ASSET_KEYS } from '../src/assets/keys';
+import { adoptRunState } from '../src/app/run-store';
+import { expToNext, LEVEL_CAP, statsForLevel } from '../src/rpg/level';
+import { starterRun, settleBattle, useFieldItem } from '../src/rpg/run-state';
 import { itemRows, itemUseState, attributeCards, characterSummary } from '../src/ui/rpg-menu-model';
 
 const run = {
@@ -32,6 +35,39 @@ describe('rpg menu model', () => {
     expect(summary.level).toBe(1);
     expect(summary.maxHp).toBe(100);
     expect(summary.critRate).toBeGreaterThan(0);
+  });
+
+  it('keeps the shared portrait and no growth on a legacy save without a run', () => {
+    const legacy = adoptRunState(undefined, { preview: true });
+    const hero = legacy.party[0]!;
+    expect(characterSummary(legacy, hero)).toMatchObject({
+      portraitKey: PORTRAIT_ASSET_KEYS.zhou, role: '梦域行者', level: 1, accent: expect.any(Number),
+    });
+    expect(attributeCards(legacy, hero).every((card) => card.growth === 0)).toBe(true);
+  });
+
+  it('matches every real level-up including milestone gains, excluding battle damage and buff bonuses', () => {
+    const resultOfUse = useFieldItem(run, 'spicy');
+    if (!resultOfUse.ok) throw new Error(resultOfUse.reason);
+    const boosted = resultOfUse.run;
+    for (let level = 1; level < LEVEL_CAP; level++) {
+      const current = { ...boosted, party: [{ ...zhou, level, hp: statsForLevel(level).hp }] };
+      const result = settleBattle(current, {
+        victory: true, party: [{ id: zhou.id, hp: 37 }], itemsUsed: {},
+        enemies: [{ level, exp: expToNext(level) + 1 }],
+      });
+      expect(result.levelUps).toHaveLength(1);
+      const hero = result.run.party[0]!;
+      const summary = characterSummary(result.run, hero);
+      const gains = result.levelUps[0]!.gains;
+      expect(summary.hp).toBe(37 + gains.hp!);
+      expect(summary.expCurrent).toBe(1);
+      expect(summary.expNext).toBe(expToNext(level + 1));
+      expect(summary.crit).toBe(statsForLevel(level + 1).crit + boosted.activeBuffs[0]!.critBonus);
+      for (const card of attributeCards(result.run, hero)) {
+        expect(card.growth).toBe(gains[card.key] ?? 0);
+      }
+    }
   });
 
   it('filters story and consumable rows', () => {

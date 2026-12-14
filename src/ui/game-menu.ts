@@ -60,7 +60,7 @@ const MENU_TITLES: Readonly<Record<MenuView, string>> = {
   'save-confirm': '覆盖存档',
   'load-confirm': '读取存档',
   done: '保存存档',
-  character: '角色',
+  character: '角色档案',
   items: '物品',
 };
 
