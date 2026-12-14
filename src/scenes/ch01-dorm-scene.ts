@@ -1,3 +1,4 @@
+import { DialogueReading } from '../ui/dialogue-reading';
 import { STICK_DEADZONE, STICK_FINE_MAX, stickResponse } from '../map/core/kitchen-movement';
 import { playClock } from '../app/play-time';
 import Phaser from 'phaser';
@@ -543,6 +544,9 @@ export class Ch01DormScene extends UIScene {
 
   private readonly objective = ref<string>(CH01_OBJECTIVES.wakeZheng);
   private readonly dialogueVisible = ref(false);
+  private readonly reading = new DialogueReading(
+    this, () => this.dialogueVisible.value, () => this.advanceDialogue(), () => this.autoTimer,
+  );
   private readonly dialogueSpeaker = ref('');
   /** 当前这句的稳定角色 id（小白的名字会变，声线与立绘认这个）。 */
   private dialogueRole: DialogueLine['role'] | null = null;
@@ -615,6 +619,7 @@ export class Ch01DormScene extends UIScene {
     // 读档的落点在玩家创建之后、第一次 `update()` 之前：不会有「先站在出生点再瞬移」的一帧。
     this.applyRestoredPlayer();
     super.create();
+    this.reading.bind(() => !this.cg?.currentKey && !this.blackoutRect && !this.dark?.isActive);
     audioDirector.attach(this);
     // 默认绑定是校园日常《午后小憩》（见 `bgm-tracks.ts` 的 SCENE_BGM）；只有「睡觉戏」开场
     // 明确静场（只有呼噜声），进探索时再由 startExploreAudio 切曲。
@@ -684,6 +689,7 @@ export class Ch01DormScene extends UIScene {
     }
     if (this.dialogue) {
       const holdingEmotion = this.time.now < this.emotionHoldUntil;
+      if (this.reading.pressed) return;
       this.handleDialogueEvents(this.dialogue.tick(holdingEmotion ? 0 : dt));
       return;
     }
@@ -698,6 +704,7 @@ export class Ch01DormScene extends UIScene {
       controls: controlSettings(this.preview),
       objective: this.objective,
       dialogueVisible: this.dialogueVisible,
+      autoRemaining: this.reading.remaining,
       dialogueSpeaker: this.dialogueSpeaker,
       dialogueTone: this.dialogueTone,
       dialogueText: this.dialogueText,
@@ -1444,7 +1451,7 @@ export class Ch01DormScene extends UIScene {
       return;
     }
     if (this.dialogueVisible.value) {
-      this.advanceDialogue();
+      this.reading.begin(pointer);
       return;
     }
     if (!this.cardVisible) return;
@@ -1666,6 +1673,8 @@ export class Ch01DormScene extends UIScene {
     // 「呼哧……」这一行说完自动起身；按行 cue 找，不写死行号（预览会切片）。
     this.getUpIndex = lines.findIndex((line) => line.getUp === true);
     this.getUpPending = this.getUpIndex >= 0;
+    this.highlightRing?.setVisible(false);
+    this.syncPrepMarkers();
     this.dialogueVisible.value = true;
     this.dialogueSpeaker.value = '';
     this.dialogueRole = null;
@@ -2259,6 +2268,7 @@ export class Ch01DormScene extends UIScene {
   }
 
   private cancelAutoAdvance(): void {
+    this.reading.cancel();
     this.autoTimer?.remove();
     this.autoTimer = null;
   }
@@ -2299,6 +2309,7 @@ export class Ch01DormScene extends UIScene {
   }
 
   private advanceDialogue(): void {
+    if (this.reading.pressed) return;
     if (!this.dialogue || this.performing) return;
     if (this.menuModal?.open === true) return;
     this.cancelAutoAdvance();
@@ -3817,6 +3828,7 @@ export class Ch01DormScene extends UIScene {
    * `isPointerOnUiControl()` 的「有弹窗 = 整块 UI」规则）。这就是 history-modal 的同一套模式。
    */
   private openMenu(): void {
+    this.reading.cancel();
     if (this.menuModal?.open === true) return;
     this.cancelAutoAdvance();
     this.menuModal = openGameMenu(this.mvvm, {

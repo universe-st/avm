@@ -15,7 +15,7 @@ import {
  * 于是同一个角色在不同场景里「有时有脸、有时没脸」。
  *
  * 现在的契约：
- * 1. 谁开口，屏幕上就只能是那个人的立绘；旁白不换脸（停在上一位说话人身上，避免每句闪一下）。
+ * 1. 谁开口，屏幕上就只能是那个人的立绘；旁白和系统提示都收脸。
  * 2. 角色明确没有立绘 → `null`，开口时**收脸**，不许顶上一张别人的脸。
  * 3. 未登记的新说话人 → `null`（同样收脸）+ 护栏测试报错：加角色必须在这张表里表态。
  * 4. 这一行带 CG / 黑场 / 压迫演出 / 趴地起身 → 不挂立绘：画面已经由 CG 或暗场承载，
@@ -188,11 +188,12 @@ export type PortraitStep =
     }
   | { readonly action: 'hide' };
 
-/** 这一行的画面已经被 CG / 黑场 / 压迫演出接管，不要再叠半身像。 */
+/** 系统行以及由 CG / 黑场 / 压迫演出接管的画面都不叠半身像。 */
 function lineSuppressesPortrait(
-  line: Pick<DialogueLine, 'cg' | 'blackout' | 'dark' | 'getUp'>,
+  line: Pick<DialogueLine, 'cg' | 'blackout' | 'dark' | 'getUp' | 'systemNote'>,
 ): boolean {
   return (
+    line.systemNote === true ||
     line.cg !== undefined ||
     line.blackout !== undefined ||
     line.dark !== undefined ||
@@ -213,7 +214,7 @@ function lineSuppressesPortrait(
 export function reducePortraitForLine(
   line: Pick<
     DialogueLine,
-    'speaker' | 'role' | 'cg' | 'blackout' | 'dark' | 'getUp' | 'portraitEmotion'
+    'speaker' | 'role' | 'cg' | 'blackout' | 'dark' | 'getUp' | 'systemNote' | 'portraitEmotion'
   >,
   current: { readonly key: string } | null,
 ): PortraitStep {

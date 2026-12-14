@@ -1,3 +1,4 @@
+import { DialogueReading } from '../ui/dialogue-reading';
 import { loadRunState } from '../app/run-store';
 import { previewRun } from '../rpg/run-state';
 import Phaser from 'phaser';
@@ -217,6 +218,9 @@ export class Ch01PalaceScene extends UIScene {
   }
 
   private readonly sayVisible = ref(false);
+  private readonly reading = new DialogueReading(
+    this, () => this.sayVisible.value, () => this.advance(), () => this.autoTimer,
+  );
   private readonly saySpeaker = ref('');
   private readonly sayTone = ref<SpeakerTone>('default');
   private readonly sayText = ref('');
@@ -246,6 +250,7 @@ export class Ch01PalaceScene extends UIScene {
 
   override create(): void {
     super.create();
+    this.reading.bind();
     /**
      * 收尾必须挂在 SHUTDOWN 事件上。
      *
@@ -306,6 +311,7 @@ export class Ch01PalaceScene extends UIScene {
     if (this.menuModal?.open === true) return;
     if (this.transitioning) return;
     const dt = Math.min(80, Math.max(0, delta));
+    if (this.reading.pressed) return;
     this.handleEvents(this.player.tick(dt));
     this.advanceTypewriter(dt);
   }
@@ -607,7 +613,7 @@ export class Ch01PalaceScene extends UIScene {
   private onPointerDown(pointer: Phaser.Input.Pointer): void {
     // 按在「跳过 / 自动 / 记录 / 菜单」或任意 Compose 弹窗上时，这次点击不属于对话推进。
     if (isPointerOnUiControl(this, pointer)) return;
-    this.advance();
+    this.reading.begin(pointer);
   }
 
   // ---------------------------------------------------------------- 时间线
@@ -775,6 +781,7 @@ export class Ch01PalaceScene extends UIScene {
   }
 
   private advance(): void {
+    if (this.reading.pressed) return;
     if (!this.player || this.transitioning) return;
     if (this.menuModal?.open === true) return;
     if (!this.player.state.waiting) return;
@@ -814,6 +821,7 @@ export class Ch01PalaceScene extends UIScene {
   }
 
   private cancelAutoAdvance(): void {
+    this.reading.cancel();
     this.autoTimer?.remove();
     this.autoTimer = null;
   }
@@ -1184,6 +1192,7 @@ export class Ch01PalaceScene extends UIScene {
   private palaceHud(): void {
     buildPalaceHud({
       sayVisible: this.sayVisible,
+      autoRemaining: this.reading.remaining,
       saySpeaker: this.saySpeaker,
       sayTone: this.sayTone,
       sayText: this.sayText,
@@ -1219,6 +1228,7 @@ export class Ch01PalaceScene extends UIScene {
    * SPACE/ENTER 与点屏推进也被 `menuModal` 挡住；关闭后从原状态继续。
    */
   private openMenu(): void {
+    this.reading.cancel();
     if (this.menuModal?.open === true) return;
     this.cancelAutoAdvance();
     this.menuModal = openGameMenu(this.mvvm, {

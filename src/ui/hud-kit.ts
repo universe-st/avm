@@ -1,3 +1,4 @@
+import { decorateDialogue } from './dialogue-ornament';
 import { dialogueLayout } from '../story/dialogue';
 import Phaser from 'phaser';
 import {
@@ -59,6 +60,7 @@ export const TONE_TEXT_COLOR: Readonly<Record<SpeakerTone, string>> = {
 };
 
 export interface StageHeaderModel {
+  readonly reading?: Ref<boolean>;
   /** 左上角地点：`寝室 / 群英高中`、`梦域 / 金殿`。 */
   readonly location: string;
   /** 左上角章节：`第一章 · 权力之梦`；有目标时只显示目标。 */
@@ -274,9 +276,10 @@ export function buildStageHeader(model: StageHeaderModel): {
     },
     () => {
       Row({ width: 'fill', gap: HEADER_GAP, alignItems: 'start' }, () => {
-        Column(
+        const info = Column(
           {
             gap: 2,
+            name: 'stage-info',
             alignItems: 'start',
             // 取安全区内的剩余宽度；固定宽再 shrink 会让任务卡子节点仍以旧宽命中。
             width: 'fill',
@@ -346,6 +349,14 @@ export function buildStageHeader(model: StageHeaderModel): {
           },
         );
 
+        const reading = model.reading ?? model.dialogueVisible;
+        if (reading) {
+          const events = info.scene.events;
+          const sync = () => info.setAlpha(reading.value ? 0.35 : 1);
+          events.on('postupdate', sync);
+          info.once('destroy', () => events.off('postupdate', sync));
+        }
+
         // 右上角按钮行的宽度**显式给**，不靠子节点
         // `visible` 切换后让 auto 容器自己量。2026-12-12 实测：auto 宽度 + 子节点 visible 翻转时，
         // 布局引擎的测量缓存会命中「按钮还藏着时」的旧条目（键 = 约束 + 基准尺寸，不含子节点可见性；
@@ -407,6 +418,7 @@ export function buildStageHeader(model: StageHeaderModel): {
 }
 
 export interface DialoguePanelModel {
+  readonly autoRemaining?: () => number;
   /** 说话人显示名；旁白传入空字符串。 */
   readonly speaker: Ref<string>;
   /** 当前句的语义色档位。 */
@@ -477,8 +489,9 @@ function startBreathing(target: Widget): void {
 export function buildDialoguePanel(model: DialoguePanelModel): void {
   /** 提示标签（「继续 / 补全 / 点击继续」）要呼吸，引用从内容 lambda 里带出来。 */
   const hintRef: { label: Widget | null } = { label: null };
+  let speakerLabel!: Label;
 
-  Panel(
+  const panel = Panel(
     {
       width: DIALOGUE_PANEL_WIDTH,
       maxHeight: DIALOGUE_PANEL_MAX_HEIGHT,
@@ -499,37 +512,15 @@ export function buildDialoguePanel(model: DialoguePanelModel): void {
         },
         () => {
           Row({ gap: 8, alignItems: 'center' }, () => {
-            // 名牌：底衬 + 说话人名 + 2px 金线。旁白 / 系统行没有名字 → 整块收掉（行高固定，不跳版）。
-            // 金线用 `width: 'fill'`：在自动宽的 Column 里它按内容盒（= 父 Row 给的 628）解析，
-            // 所以实际是「名牌行的分隔线」，横贯面板内容宽；名牌在它就在。
-            Column(
+            Panel(
               {
-                gap: 0,
-                alignItems: 'start',
+                padding: [3, 14, 5, 14], variant: 'surfaceAlt', radius: 4,
+                border: false, blockPointer: false,
                 visible: () => model.speaker.value.trim() !== '',
               },
               () => {
-                Panel(
-                  {
-                    padding: [2, 12, 4, 12],
-                    variant: 'surfaceAlt',
-                    radius: 4,
-                    border: false,
-                    blockPointer: false,
-                  },
-                  () => {
-                    // 说话人名固定金色（**刻意**）：`rename` 演出要往这个 Label 上挂子对象，
-                    // 它必须是整个面板生命周期里不重建的同一个实体；按 tone 走 Branch 会在换说话人时
-                    // 重建 Label，演出可能挂到已经被销毁的那一个上（2026-11-27 的命名段依赖它）。
-                    // 正文仍然按 tone 换色（见下方 Branch）。
-                    const speakerLabel = Text(() => model.speaker.value, {
-                      size: 'sm',
-                      style: { color: TONE_TEXT_COLOR.zheng },
-                    });
-                    model.onSpeakerLabel?.(speakerLabel);
-                  },
-                );
-                Rect({ width: 'fill', height: CARD_TOKENS.ruleThickness, color: CARD_TOKENS.gold });
+                speakerLabel = Text(() => model.speaker.value, { size: 'sm' });
+                model.onSpeakerLabel?.(speakerLabel);
               },
             );
             Text(() => (model.pageCount.value > 1
@@ -563,5 +554,6 @@ export function buildDialoguePanel(model: DialoguePanelModel): void {
     },
   );
 
+  decorateDialogue(panel, speakerLabel, model);
   if (hintRef.label !== null) startBreathing(hintRef.label);
 }

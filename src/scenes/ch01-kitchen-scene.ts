@@ -1,3 +1,4 @@
+import { DialogueReading } from '../ui/dialogue-reading';
 import { playClock } from '../app/play-time';
 import Phaser from 'phaser';
 import { ref } from '@phaser-mvvm/core';
@@ -163,8 +164,8 @@ import { DialoguePlayer, type DialogueEvent } from '../story/dialogue-player';
 import {
   dialogueLayout,
   DIALOGUE_TYPE_MS,
-  speakerLabel,
-  speakerTone,
+  speakerLabelForLine,
+  speakerToneForLine,
   type DialogueLine,
   type SpeakerTone,
 } from '../story/dialogue';
@@ -801,6 +802,9 @@ export class Ch01KitchenScene extends UIScene {
 
   private readonly objective = ref<string>(KITCHEN_OBJECTIVES.explore);
   private readonly dialogueVisible = ref(false);
+  private readonly reading = new DialogueReading(
+    this, () => this.dialogueVisible.value, () => this.advanceDialogue(), () => this.autoTimer,
+  );
   private readonly dialogueSpeaker = ref('');
   private readonly dialogueTone = ref<SpeakerTone>('default');
   private readonly dialogueText = ref('');
@@ -972,6 +976,7 @@ export class Ch01KitchenScene extends UIScene {
     // 读档落点：在玩家创建之后、第一帧 update 之前，避免「先出生再瞬移」的一帧。
     this.applyRestoredPlayer();
     super.create();
+    this.reading.bind();
     // 相机跟随玩家滚动；Compose 页面必须钉在屏幕上，否则 HUD 会跟着地图滚走。
     this.page?.setScrollFactor(0);
     /**
@@ -1036,6 +1041,7 @@ export class Ch01KitchenScene extends UIScene {
       return;
     }
     if (this.dialogue) {
+      if (this.reading.pressed) return;
       this.handleDialogueEvents(this.dialogue.tick(dt));
       this.player?.sync();
       this.updateXiaobai();
@@ -1093,6 +1099,7 @@ export class Ch01KitchenScene extends UIScene {
       controls: controlSettings(this.preview),
       objective: this.objective,
       dialogueVisible: this.dialogueVisible,
+      autoRemaining: this.reading.remaining,
       dialogueSpeaker: this.dialogueSpeaker,
       dialogueTone: this.dialogueTone,
       dialogueText: this.dialogueText,
@@ -4499,7 +4506,7 @@ export class Ch01KitchenScene extends UIScene {
       return;
     }
     if (this.dialogueVisible.value) {
-      this.advanceDialogue();
+      this.reading.begin(pointer);
       return;
     }
     if (this.cardVisible) {
@@ -5776,6 +5783,8 @@ export class Ch01KitchenScene extends UIScene {
       typeMs: Math.round(DIALOGUE_TYPE_MS * textSpeedFactor(settings.textSpeed)),
     });
     this.dialogueOnDone = onDone ?? null;
+    this.highlightRing?.setVisible(false);
+    this.pairWaitText?.setVisible(false);
     this.dialogueVisible.value = true;
     this.dialogueSpeaker.value = '';
     this.dialogueRole = null;
@@ -5818,10 +5827,10 @@ export class Ch01KitchenScene extends UIScene {
   private handleDialogueEvents(events: readonly DialogueEvent[]): void {
     for (const event of events) {
       if (event.type === 'line') {
-        const tone = speakerTone(event.speaker, event.line.role);
+        const tone = speakerToneForLine(event.line);
         this.dialogueRole = event.line.role ?? null;
         this.dialogueTone.value = tone;
-        this.dialogueSpeaker.value = speakerLabel(event.speaker);
+        this.dialogueSpeaker.value = speakerLabelForLine(event.line);
         this.dialoguePageIndex.value = event.pageIndex;
         this.dialoguePageCount.value = event.pageCount;
         // 一次性音效是表现型：只有这一行真的被看见才响（播了不补）。
@@ -5866,9 +5875,9 @@ export class Ch01KitchenScene extends UIScene {
   private recordHistory(event: DialogueEvent & { type: 'line' }): void {
     if (this.historyLineIndex === event.index) return;
     this.historyLineIndex = event.index;
-    const narration = speakerTone(event.speaker, event.line.role) === 'narration';
+    const narration = speakerToneForLine(event.line) === 'narration';
     this.history.push({
-      speaker: speakerLabel(event.speaker),
+      speaker: speakerLabelForLine(event.line),
       text: event.line.text,
       narration,
       at: this.time.now,
@@ -5876,6 +5885,7 @@ export class Ch01KitchenScene extends UIScene {
   }
 
   private advanceDialogue(): void {
+    if (this.reading.pressed) return;
     if (!this.dialogue) return;
     if (this.menuModal?.open === true) return;
     this.cancelAutoAdvance();
@@ -5956,6 +5966,7 @@ export class Ch01KitchenScene extends UIScene {
   }
 
   private cancelAutoAdvance(): void {
+    this.reading.cancel();
     this.autoTimer?.remove();
     this.autoTimer = null;
   }
@@ -6307,6 +6318,7 @@ export class Ch01KitchenScene extends UIScene {
   }
 
   private openMenu(): void {
+    this.reading.cancel();
     if (this.mapOpen) this.closeMap();
     if (this.menuModal?.open === true) return;
     this.cancelAutoAdvance();

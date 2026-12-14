@@ -1,3 +1,4 @@
+import { DialogueReading } from '../ui/dialogue-reading';
 import { battleSummary, strikeBadge } from '../ui/battle-log';
 import Phaser from 'phaser';
 import { ref, type Ref } from '@phaser-mvvm/core';
@@ -373,6 +374,9 @@ export class BattleCh01Scene extends UIScene {
    * 同样的 672×300、同样的语义色、同样的「补全 / 继续」，外侧再挂 `DialoguePortrait`。
    */
   private readonly talkVisible = ref(false);
+  private readonly reading = new DialogueReading(
+    this, () => this.talkVisible.value, () => this.advanceBattleTalk(),
+  );
   private readonly talkSpeaker = ref('');
   private readonly talkTone = ref<SpeakerTone>('default');
   private readonly talkText = ref('');
@@ -555,6 +559,7 @@ export class BattleCh01Scene extends UIScene {
     this.playerStatus = ref(this.playerUnit());
     this.guarding.value = this.playerUnit().guarding;
     super.create();
+    this.reading.bind();
     // 新手指引的呈现器要在 `super.create()`（挂载 mvvm/页面）之后建。
     this.tutorial = new TutorialPresenter(this.mvvm, {
       preview: this.preview,
@@ -679,6 +684,7 @@ export class BattleCh01Scene extends UIScene {
     if (this.tutorial?.open === true) return;
     if (!this.talkPlayer || this.menuModal?.open === true) return;
     const dt = Math.min(50, Math.max(0, delta));
+    if (this.reading.pressed) return;
     this.handleTalkEvents(this.talkPlayer.tick(dt));
   }
 
@@ -1712,12 +1718,14 @@ export class BattleCh01Scene extends UIScene {
   }
 
   private advanceBattleTalk(): void {
+    if (this.reading.pressed) return;
     if (!this.talkPlayer) return;
     if (this.menuModal?.open === true) return;
     this.handleTalkEvents(this.talkPlayer.requestAdvance());
   }
 
   private finishBattleTalk(): void {
+    this.reading.cancel();
     this.talkPlayer = null;
     this.talkVisible.value = false;
     this.talkText.value = '';
@@ -1761,7 +1769,7 @@ export class BattleCh01Scene extends UIScene {
     }
     if (!this.talkVisible.value) return;
     if (isPointerOnUiControl(this, pointer)) return;
-    this.advanceBattleTalk();
+    this.reading.begin(pointer);
   }
 
   private showFirstBattleBeats(
@@ -3894,6 +3902,7 @@ export class BattleCh01Scene extends UIScene {
   }
 
   private openMenu(): void {
+    this.reading.cancel();
     this.resetTap();
     if (this.menuModal?.open === true) return;
     this.menuModal = openGameMenu(this.mvvm, {

@@ -86,6 +86,7 @@ export interface KitchenHudModel {
   readonly controls: ControlSettings;
   readonly objective: Ref<string>;
   readonly dialogueVisible: Ref<boolean>;
+  readonly autoRemaining: () => number;
   readonly dialogueSpeaker: Ref<string>;
   readonly dialogueTone: Ref<SpeakerTone>;
   readonly dialogueText: Ref<string>;
@@ -255,6 +256,7 @@ export function buildKitchenHud(model: KitchenHudModel): void {
               largeDialogue: model.largeDialogue,
               pageCount: model.dialoguePageCount,
               visible: model.dialogueVisible,
+              autoRemaining: model.autoRemaining,
             });
           },
           card: () => {

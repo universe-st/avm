@@ -5,6 +5,7 @@ import { buildDialoguePanel, buildStageHeader } from './hud-kit';
 
 export interface PalaceHudModel {
   readonly sayVisible: Ref<boolean>;
+  readonly autoRemaining: () => number;
   readonly saySpeaker: Ref<string>;
   readonly sayTone: Ref<SpeakerTone>;
   readonly sayText: Ref<string>;
@@ -55,6 +56,7 @@ export function buildPalaceHud(model: PalaceHudModel): void {
         largeDialogue: model.largeDialogue,
         pageCount: model.pageCount,
         visible: model.sayVisible,
+        autoRemaining: model.autoRemaining,
       });
     },
   );

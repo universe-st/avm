@@ -27,6 +27,7 @@ export interface Ch01HudModel {
   readonly controls: ControlSettings;
   readonly objective: Ref<string>;
   readonly dialogueVisible: Ref<boolean>;
+  readonly autoRemaining: () => number;
   readonly dialogueSpeaker: Ref<string>;
   /** 当前句的语义色档位（旁白 / 小白 / 矿工 / 普通）。 */
   readonly dialogueTone: Ref<SpeakerTone>;
@@ -255,6 +256,7 @@ export function buildCh01Hud(model: Ch01HudModel): void {
               largeDialogue: model.largeDialogue,
               pageCount: model.dialoguePageCount,
               visible: model.dialogueVisible,
+              autoRemaining: model.autoRemaining,
               ...(model.onSpeakerLabel ? { onSpeakerLabel: model.onSpeakerLabel } : {}),
             });
           },
