@@ -9,7 +9,7 @@ import {
   Text,
 } from '@phaser-mvvm/widgets/compose';
 import { currentUiScene } from '@phaser-mvvm/phaser';
-import type { Ref } from '@phaser-mvvm/core';
+import { ref, type Ref } from '@phaser-mvvm/core';
 import type { Widget } from '@phaser-mvvm/phaser';
 import type { Label } from '@phaser-mvvm/widgets';
 import type { SpeakerTone } from '../story/dialogue';
@@ -85,6 +85,7 @@ export interface StageHeaderModel {
    * 只有寝室 / 御膳房传；金殿过场与战斗不传，行为与以前完全一致。
    * 传了之后目标区会带一个金色小标签「任务 ›」提示可点，无障碍名字也是「任务」。
    */
+  readonly questSummary?: Ref<string>;
   readonly onObjective?: () => void;
   /**
    * 目标区现在**能不能**点。
@@ -313,43 +314,26 @@ export function buildStageHeader(model: StageHeaderModel): {
                     Column({ gap: 2, alignItems: 'start' }, objectiveBody);
                   },
                   task: () => {
-                    const card = Panel(
-                      {
-                        width: 'fill',
-                        padding: [4, 8, 6, 8],
-                        minHeight: TOUCH?.min ?? 0,
-                        gap: 2,
-                        alignItems: 'start',
-                        variant: 'plain',
-                        border: false,
-                        radius: 6,
-                        interactive: true,
-                        // a11y：Panel 的可读名字只从 label 来（可见文字在子 Label 上）。
-                        label: '任务',
-                        name: 'stage-header-objective',
-                      },
-                      () => {
-                        objectiveBody();
-                        // 徽标样式的「任务 ›」：既是可点的暗示，也把点击区往下撑大（390 宽也好按）。
-                        // `blockPointer: false`：徽标只是装饰，命中要落回外层那张可点的卡。
-                        Panel(
-                          {
-                            padding: [2, 10, 2, 10],
-                            variant: 'surfaceAlt',
-                            radius: 999,
-                            border: true,
-                            blockPointer: false,
-                          },
-                          () => {
-                            Row({ gap: 4, alignItems: 'center' }, () => {
-                              Text('任务', { size: 'xs', tone: 'primary' });
-                              Text('›', { size: 'xs', tone: 'primary' });
-                            });
-                          },
-                        );
-                      },
-                    );
-                    card.onActivate = () => model.onObjective?.();
+                    const expanded = ref(false);
+                    const showing = () => expanded.value && !!model.questSummary?.value;
+                    Row({ width: 'fill', gap: HEADER_GAP, alignItems: 'center' }, () => {
+                      const card = Panel({
+                        width: 98, height: AVM_THEME.controlHeight.md, padding: 0,
+                        alignItems: 'center', justifyContent: 'center', variant: 'surfaceAlt',
+                        interactive: true, label: '任务', name: 'stage-header-objective',
+                      }, () => Text('任务 ›', { size: 'sm', tone: 'primary' }));
+                      card.onActivate = () => model.onObjective?.();
+                      const summary = Panel({
+                        width: 'fill', minHeight: AVM_THEME.controlHeight.md, padding: 4,
+                        justifyContent: 'center', variant: () => showing() ? 'surface' : 'plain',
+                        interactive: true, label: '目标说明', name: 'stage-header-summary',
+                      }, () => {
+                        Text(() => showing() ? `▴ ${model.questSummary?.value}` : `▾ ${model.objective?.value}`, {
+                          size: 'sm', tone: 'primary', wrap: true, width: 'fill',
+                        });
+                      });
+                      summary.onActivate = () => { expanded.value = !expanded.value; };
+                    });
                   },
                 });
               } else {

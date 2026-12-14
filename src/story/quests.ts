@@ -18,7 +18,7 @@ import type { MapPoint } from '../map/types';
  * - **不可追踪 ≠ 暂时不可用**：`targetLabel === null` 表示「这条任务本来就没有目标位置」
  *   （在梦里活下来 / 第一节完成），按钮置灰；而 `target === null` 只表示「这一刻解析不到目标」
  *   （老肯还没出场、小白不在画面里），追踪状态保留、目标标记先收起来，目标回来就重新出现。
- * - **自动追踪只在换幕时接管**：同一幕里玩家点过「停止追踪」就一直是停的，
+ * - **自动追踪只在换幕时接管**：本次进场玩家点过「停止追踪」就一直是停的，
  *   不会被下一帧的自动追踪又点亮（`TrackingState.manual`）。
  *
  * 2026-12-12 邮件 256 第 3 条补了第三条：
@@ -145,7 +145,7 @@ export function primaryQuestId(quests: readonly QuestView[]): QuestId | null {
  *
  * - `phaseKey`：当前幕的字符串（寝室的 `Ch01Phase` / 御膳房的 `KitchenPhase`）；
  * - `trackedId`：正在追踪的任务；
- * - `manual`：这一幕玩家自己点过追踪按钮；
+ * - `manual`：玩家手选目标或明确停追（自动完成后暂无目标不算停追）；
  * - `trackedActive`：开始追它的时候它还是「进行中」。
  *   用来区分「追踪中的任务刚刚完成 → 自动续追下一条」与「玩家点开一条已完成的
  *   任务回看」——后者不该被自动追踪顶走（2026-12-12 邮件 256 第 3 条）。
@@ -188,7 +188,7 @@ export function nextTrackableQuest(
  *
  * 规则（邮件 255 第 3 条「同一时刻只能追踪一个任务」+ 报告里的「自动追踪与手动停止的优先级」，
  * 以及 2026-12-12 邮件 256 第 3 条「一个任务完成后自动追踪下一个任务」）：
- * 1. **换幕就回到自动追踪**：`trackedId = autoId`。哪怕上一幕玩家手动选过别的，
+ * 1. **主动停止直到再次点亮或重进场景；其余换幕回到自动追踪**：`trackedId = autoId`。哪怕上一幕玩家手动选过别的，
  *    下一幕也重新按主任务来——剧情推进了，还吊着上一幕的目标没有意义。
  * 2. **追踪中的任务刚刚完成 → 自动续追下一条**（`trackedActive`）：改成它后面第一条
  *    「进行中且可追踪」的任务；没有下一条就 `trackedId = null`。手动追踪同样适用
@@ -207,6 +207,9 @@ export function reconcileTracking(
   quests: readonly QuestView[],
   autoId: QuestId | null,
 ): TrackingState {
+  if (state.manual && state.trackedId === null) {
+    return phaseKey === state.phaseKey ? state : { ...state, phaseKey };
+  }
   if (phaseKey !== state.phaseKey) {
     return { phaseKey, trackedId: autoId, manual: false, trackedActive: autoId !== null };
   }
@@ -217,10 +220,9 @@ export function reconcileTracking(
   // 「刚刚完成」：开始追它的时候它还在进行中，现在变 done 了。手动追踪也算。
   if (tracked !== null && state.trackedActive && tracked.status === 'done') {
     const next = nextTrackableQuest(quests, tracked.id);
-    return { phaseKey, trackedId: next, manual: state.manual, trackedActive: next !== null };
+    return { phaseKey, trackedId: next, manual: state.manual && next !== null, trackedActive: next !== null };
   }
   if (state.manual) {
-    if (state.trackedId === null) return state;
     if (tracked !== null && canTrackQuest(tracked)) return state;
     return { phaseKey, trackedId: autoId, manual: false, trackedActive: autoId !== null };
   }
@@ -252,4 +254,15 @@ export function trackedQuest(
 ): QuestView | null {
   if (trackedId === null) return null;
   return quests.find((quest) => quest.id === trackedId) ?? null;
+}
+
+/** 从相邻两次可操作快照识别向前推进。坐标移动、读档首帧、倒退和切换追踪不算。 */
+export function questProgress(before: readonly QuestView[], after: readonly QuestView[]) {
+  if (!before.length || after.length < before.length) return null;
+  if (!before.every((row, i) => row.id === after[i]?.id &&
+      (row.status !== 'done' || after[i]?.status === 'done'))) return null;
+  const completed = before.find((row, i) => row.status === 'active' && after[i]?.status === 'done');
+  const current = after.find(row => row.status === 'active');
+  if (!completed && (!current || before.some(row => row.id === current.id))) return null;
+  return { completed: completed?.title, current: current?.title };
 }

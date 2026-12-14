@@ -143,6 +143,7 @@ export interface KitchenHudModel {
   readonly makeIcon: (key: string, size: number, tint: number) => Phaser.GameObjects.Image;
   /** 左上角目标区点开任务面板（邮件 uid=255 第 3 条）。 */
   readonly onQuests: () => void;
+  readonly questSummary: Ref<string>;
   /** 这一刻能不能开任务面板（对话/卡面/演出/转场/失败/结束期间为 false）。 */
   readonly questsAvailable: Ref<boolean>;
   /** 右上角「地图」按钮：打开区域地图（只显示已探索区域）。 */
@@ -181,6 +182,7 @@ export function buildKitchenHud(model: KitchenHudModel): void {
         onHistory: model.onHistory,
         onMenu: model.onMenu,
         onMap: model.onMap,
+        questSummary: model.questSummary,
         onObjective: model.onQuests,
         objectiveClickable: model.questsAvailable,
       });

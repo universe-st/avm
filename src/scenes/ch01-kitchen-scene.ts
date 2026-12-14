@@ -207,6 +207,7 @@ import {
   QUEST_STAR_POINT_LIFT,
   QuestMarkers,
 } from '../ui/quest-marker';
+import { QuestFeedback } from '../ui/quest-feedback';
 import { openQuestPanel, type QuestPanelHandle } from '../ui/quest-panel';
 import { TutorialPresenter } from '../ui/tutorial-tip';
 import type { TutorialId } from '../story/tutorials';
@@ -599,6 +600,8 @@ export class Ch01KitchenScene extends UIScene {
   private questViews: readonly QuestView[] = [];
   private tracking: TrackingState = NO_TRACKING;
   private questPanel: QuestPanelHandle | null = null;
+  private readonly questSummary = ref('');
+  private questFeedback: QuestFeedback | null = null;
   /** 这一刻能不能开任务面板（HUD 用它决定左上角目标区是卡片还是普通文字）。 */
   private readonly questsAvailable = ref(false);
   /** 门被拉开时漏进走廊的那束暖光（表现型，一次性；见 `showDoorLight()`）。 */
@@ -1125,6 +1128,7 @@ export class Ch01KitchenScene extends UIScene {
         audioDirector.playClick();
         this.openQuests();
       },
+      questSummary: this.questSummary,
       questsAvailable: this.questsAvailable,
       onMap: () => {
         audioDirector.playClick();
@@ -1477,6 +1481,8 @@ export class Ch01KitchenScene extends UIScene {
       .setDepth(LAYERS.markers + 10)
       .setVisible(false);
     this.questMarkers = new QuestMarkers(this, this.reduced);
+    this.questFeedback = new QuestFeedback(this, this.reduced);
+    this.events.on(Phaser.Scenes.Events.POST_UPDATE, this.syncQuestFeedback, this);
 
     this.enemies = this.room.patrols
       ? this.room.patrols
@@ -3677,6 +3683,17 @@ export class Ch01KitchenScene extends UIScene {
     return null;
   }
 
+  private syncQuestFeedback(): void {
+    const ready = this.canOpenQuests();
+    const current = this.questViews.find(row => row.status === 'active');
+    this.questSummary.value = ready ? current?.detail ?? this.objective.value : '';
+    // 失败分支也会收起指路。起疑超时或误躲别处，不能把收起指路播成成功。
+    const missedHay = this.phase === 'haystack' && this.hidden !== 'hide.hay' &&
+      (this.hidden !== null || this.stoveSuspectStarted);
+    const rows = this.phase === 'expelled' || missedHay ? [] : this.questViews;
+    this.questFeedback?.sync(rows, ready, this.mvvm.root.safeAreaInsets.top);
+  }
+
   /** 每帧收敛任务快照与追踪状态（纯规则在 `src/story/quests.ts`）。 */
   private syncQuestTracking(): void {
     this.questViews = this.buildQuestViews();
@@ -3742,6 +3759,9 @@ export class Ch01KitchenScene extends UIScene {
   /** 现在能不能打开任务面板：对话/卡面/演出/转场/菜单/地图/结束一律不行（邮件第 3 条）。 */
   private canOpenQuests(): boolean {
     return (
+      // startFromPhase 延迟 180 ms，之前的 intro 占位不能当作已经玩过探索幕。
+      this.phase !== 'intro' &&
+      !this.promptPending && !this.beatLock && !this.doorOpening && !this.encountering &&
       this.dialogue === null &&
       !this.cardVisible &&
       !this.strikePlaying &&
@@ -3772,6 +3792,7 @@ export class Ch01KitchenScene extends UIScene {
     if (!this.canOpenQuests()) return;
     this.syncQuestTracking();
     this.questPanel = openQuestPanel(this.mvvm, {
+      location: '御膳房',
       quests: this.questViews,
       trackedId: this.tracking.trackedId,
       onToggleTrack: (id) => {
@@ -6488,6 +6509,10 @@ export class Ch01KitchenScene extends UIScene {
     this.highlightRing = null;
     this.tutorial?.destroy();
     this.tutorial = null;
+    this.events.off(Phaser.Scenes.Events.POST_UPDATE, this.syncQuestFeedback, this);
+    this.questFeedback?.clear();
+    this.questFeedback = null;
+    this.questSummary.value = '';
     this.questMarkers?.destroy();
     this.questMarkers = null;
     this.doorLight?.destroy();

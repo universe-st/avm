@@ -82,6 +82,7 @@ import {
   QUEST_STAR_POINT_LIFT,
   QuestMarkers,
 } from '../ui/quest-marker';
+import { QuestFeedback } from '../ui/quest-feedback';
 import { openQuestPanel, type QuestPanelHandle } from '../ui/quest-panel';
 import { TutorialPresenter } from '../ui/tutorial-tip';
 import type { TutorialId } from '../story/tutorials';
@@ -338,6 +339,8 @@ export class Ch01DormScene extends UIScene {
   private questViews: readonly QuestView[] = [];
   private tracking: TrackingState = NO_TRACKING;
   private questPanel: QuestPanelHandle | null = null;
+  private readonly questSummary = ref('');
+  private questFeedback: QuestFeedback | null = null;
   /** 这一刻能不能开任务面板（HUD 用它决定左上角目标区是卡片还是普通文字）。 */
   private readonly questsAvailable = ref(false);
   /**
@@ -732,6 +735,7 @@ export class Ch01DormScene extends UIScene {
         audioDirector.playClick();
         this.openQuests();
       },
+      questSummary: this.questSummary,
       questsAvailable: this.questsAvailable,
     });
   }
@@ -1006,6 +1010,8 @@ export class Ch01DormScene extends UIScene {
     this.emotionBubble = new EmotionBubble(this, this.reduced);
     // 追踪标记：星标是世界层（LAYERS.questMarker），出屏箭头自己钉屏幕（setScrollFactor(0)）。
     this.questMarkers = new QuestMarkers(this, this.reduced);
+    this.questFeedback = new QuestFeedback(this, this.reduced);
+    this.events.on(Phaser.Scenes.Events.POST_UPDATE, this.syncQuestFeedback, this);
 
     const phone = this.room.interactables.find((item) => item.id === 'phone');
     const xiaobaiKey = CH01_ASSET_KEYS.characters.xiaobai;
@@ -2457,6 +2463,13 @@ export class Ch01DormScene extends UIScene {
     return null;
   }
 
+  private syncQuestFeedback(): void {
+    const ready = this.canOpenQuests();
+    const current = this.questViews.find(row => row.status === 'active');
+    this.questSummary.value = ready ? current?.detail ?? this.objective.value : '';
+    this.questFeedback?.sync(this.questViews, ready, this.mvvm.root.safeAreaInsets.top);
+  }
+
   /** 每帧收敛任务快照与追踪状态（纯规则在 `src/story/quests.ts`）。 */
   private syncQuestTracking(): void {
     this.questViews = this.buildQuestViews();
@@ -2524,6 +2537,7 @@ export class Ch01DormScene extends UIScene {
     if (!this.canOpenQuests()) return;
     this.syncQuestTracking();
     this.questPanel = openQuestPanel(this.mvvm, {
+      location: '寝室',
       quests: this.questViews,
       trackedId: this.tracking.trackedId,
       onToggleTrack: (id) => {
@@ -3968,6 +3982,10 @@ export class Ch01DormScene extends UIScene {
     this.questPanel = null;
     this.tutorial?.destroy();
     this.tutorial = null;
+    this.events.off(Phaser.Scenes.Events.POST_UPDATE, this.syncQuestFeedback, this);
+    this.questFeedback?.clear();
+    this.questFeedback = null;
+    this.questSummary.value = '';
     this.questMarkers?.destroy();
     this.questMarkers = null;
     delete (window as unknown as { __avmCh01?: () => unknown }).__avmCh01;

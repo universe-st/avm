@@ -25,6 +25,7 @@ import {
   nextTrackableQuest,
   primaryQuestId,
   questView,
+  questProgress,
   reconcileTracking,
   toggleTracked,
   trackedQuest,
@@ -511,5 +512,54 @@ describe('任务系统 · 场景接线（源码级）', () => {
       kitchen.indexOf('private saveToSlot(') + 1200,
     );
     expect(save).not.toMatch(/quest/i);
+  });
+});
+
+describe('C04 卷宗只消费已知进展', () => {
+  const start = [quest('q.1')];
+  const finish = [quest('q.1', 'done')];
+  const next = [...finish, quest('q.2')];
+
+  it('启动占位、演出和限时选项前的等待期不建立进展基线', () => {
+    const scene = readFileSync('src/scenes/ch01-kitchen-scene.ts', 'utf8');
+    const gate = scene.slice(scene.indexOf('private canOpenQuests():'), scene.indexOf('private openQuests():'));
+    for (const flag of ["this.phase !== 'intro'", '!this.promptPending', '!this.beatLock', '!this.doorOpening']) {
+      expect(gate).toContain(flag);
+    }
+    expect(scene).toContain('this.questFeedback?.sync(rows, ready,');
+  });
+
+  it('开场、读档、同幕角色移动、重进与失败不报完成', () => {
+    expect(questProgress([], next)).toBeNull();
+    expect(questProgress(start, [{ ...start[0]!, target: { x: 18, y: 99 } }])).toBeNull();
+    expect(questProgress(next, start)).toBeNull();
+    expect(questProgress(finish, start)).toBeNull();
+    expect(questProgress(start, [quest('q.other')])).toBeNull();
+    expect(kitchenQuestRows('failed', kitchenState())).toEqual([]);
+  });
+
+  it('完成、稍后更新、同步续接和剧情连跳分别只报本次变化', () => {
+    expect(questProgress(start, finish)).toEqual({ completed: 'q.1' });
+    expect(questProgress(finish, next)).toEqual({ current: 'q.2' });
+    expect(questProgress(start, next)).toEqual({ completed: 'q.1', current: 'q.2' });
+    expect(questProgress(start, [...finish, quest('q.2', 'done'), quest('q.3')]))
+      .toEqual({ completed: 'q.1', current: 'q.3' });
+  });
+
+  it('主动停追换幕不点亮，手选新目标后恢复自动续追', () => {
+    const initial = reconcileTracking(NO_TRACKING, 'explore', start, 'q.1');
+    const off = withManualToggle(initial, start[0]!);
+    const moved = reconcileTracking(off, 'gate', next, 'q.2');
+    expect(moved.trackedId).toBeNull();
+    const on = withManualToggle(moved, next[1]!);
+    expect(reconcileTracking(on, 'hide', [...finish, quest('q.2', 'done'), quest('q.3')], 'q.3').trackedId)
+      .toBe('q.3');
+  });
+
+  it('手选目标完成且暂时没有下一步，后续新目标出现仍续追', () => {
+    const manual = withManualToggle(NO_TRACKING, start[0]!);
+    const paused = reconcileTracking(manual, '', finish, null);
+    expect(paused.trackedId).toBeNull();
+    expect(reconcileTracking(paused, '', next, 'q.2').trackedId).toBe('q.2');
   });
 });

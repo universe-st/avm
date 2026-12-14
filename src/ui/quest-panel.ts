@@ -4,7 +4,7 @@ import { TOUCH } from '../theme/touch-layout';
 import { Branch, Button, Column, Divider, Panel, Row, Spacer, Text } from '@phaser-mvvm/widgets/compose';
 import { audioDirector } from '../audio/audio-director';
 import { AVM_THEME } from '../theme/theme';
-import { TRACK_SKY, TRACK_SKY_LIGHT, trackSkyCss } from '../theme/track-colors';
+import { TRACK_SKY, trackSkyCss } from '../theme/track-colors';
 import { canTrackQuest, type QuestId, type QuestView } from '../story/quests';
 import { cardHeader } from './card-kit';
 import { MODAL_NO_AUTOFOCUS, modalTransition } from './modal-guard';
@@ -27,6 +27,7 @@ import { MODAL_NO_AUTOFOCUS, modalTransition } from './modal-guard';
  */
 export interface QuestPanelOptions {
   /** 打开那一刻的任务列表（世界已暂停，期间不会变）。 */
+  readonly location: string;
   readonly quests: readonly QuestView[];
   readonly trackedId: QuestId | null;
   /**
@@ -53,7 +54,7 @@ const css = (color: number): string => `#${color.toString(16).padStart(6, '0')}`
 const GOLD_LINE = AVM_THEME.colors.primary;
 /** 「进行中」的状态点：主题金；「已完成」：弱化的灰。 */
 const ACTIVE_DOT = css(AVM_THEME.colors.primary);
-const DONE_DOT = css(AVM_THEME.colors.textDisabled);
+const DONE_DOT = css(AVM_THEME.colors.textMuted);
 
 export function openQuestPanel(
   mvvm: MVVMPlugin,
@@ -83,7 +84,7 @@ export function openQuestPanel(
     () => {
       // 零内边距：卡头的压边与金线要贴卡片边；正文块自己带内边距。
       Panel({ width: 620, padding: 0, gap: 0, variant: 'surface', radius: 10, elevation: 10 }, () => {
-        BranchHeader(view, selected, questOf);
+        BranchHeader(view, selected, questOf, options.location);
 
         Column({ width: 'fill', padding: 22, gap: 14 }, () => {
           BranchBody(view, selected, tracked, questOf, options, openDetail, backToList, () => modal.close());
@@ -137,16 +138,17 @@ function BranchHeader(
   view: { value: 'list' | 'detail' },
   selected: { value: QuestId | null },
   questOf: (id: QuestId | null) => QuestView | null,
+  location: string,
 ): void {
   // 卡头（card-kit）：6px 压边 + 鎏金像素标题 + 副标题 + 2px 金线；原来的 2px 金线并进卡头。
   // 标题是 getter：像素字体在建卡那一刻按「任务」判定，任务表里的标题都不含缺字。
   cardHeader(
     () => {
-      if (view.value === 'list') return '任务';
+      if (view.value === 'list') return '任务卷宗';
       return questOf(selected.value)?.title ?? '任务';
     },
     {
-      subtitle: () => (view.value === 'list' ? '点一行看详情' : '任务详情'),
+      subtitle: () => (view.value === 'list' ? '点正文查看详情　·　点星标切换追踪' : `第一章 · 权力之梦　 /　${location}`),
     },
   );
 }
@@ -175,54 +177,39 @@ function BranchBody(
       Column({ width: 'fill', gap: TOUCH?.gap ?? 10, alignItems: 'stretch' }, () => {
         for (const quest of options.quests) {
           const isTracked = (): boolean => tracked.value === quest.id;
-          // 行是「可点的卡片」：Panel + onActivate（和顶栏菜单图标同一条路径，
-          // `isPointerOnUiControl()` 认得出它，点行不会漏到世界层）。
-          const row = Panel(
-            {
-              width: 'fill',
-              padding: [12, 14, 12, 14],
-              minHeight: TOUCH?.min ?? 0,
-              justifyContent: 'center',
-              gap: 4,
-              // 追踪中的一行有底衬（选中行底衬），其余是透明行——hover 时框架自己会给一层淡底。
-              variant: () => (isTracked() ? 'surfaceAlt' : 'plain'),
-              border: false,
-              radius: 6,
-              interactive: true,
-              name: `quest-row:${quest.id}`,
-              label: `${quest.title}${isTracked() ? '（追踪中）' : ''}`,
-            },
-            () => {
-              Row({ width: 'fill', justifyContent: 'space-between', alignItems: 'center', gap: 10 }, () => {
-                Row({ gap: 10, alignItems: 'center' }, () => {
-                  // 蓝色发光标记：只挂在当前追踪的那一行上（同一时刻只有一条）。
-                  Text('◉', {
-                    size: 'sm',
-                    style: { color: trackSkyCss(TRACK_SKY_LIGHT) },
-                    visible: isTracked,
-                  });
-                  Text(quest.title, { size: 'md', maxLines: 1, ellipsis: true });
-                });
-                Row({ gap: 8, alignItems: 'center' }, () => {
-                  Text(quest.status === 'active' ? '进行中' : '已完成', {
-                    size: 'xs',
-                    style: { color: quest.status === 'active' ? ACTIVE_DOT : DONE_DOT },
-                  });
-                  Text(quest.status === 'active' ? '●' : '○', {
-                    size: 'xs',
-                    style: { color: quest.status === 'active' ? ACTIVE_DOT : DONE_DOT },
-                  });
-                  Text('›', { size: 'sm', tone: 'muted' });
-                });
+          const canTrack = canTrackQuest(quest);
+          const current = quest.status === 'active';
+          // 两个同级热区，星标不嵌在可点击行内，键盘焦点也相互独立。
+          Row({ width: 'fill', gap: TOUCH?.gap ?? 12, alignItems: 'center' }, () => {
+            const row = Panel({
+              width: 'fill', height: AVM_THEME.controlHeight.md, padding: [0, 14],
+              justifyContent: 'center', variant: () => isTracked() ? 'surfaceAlt' : 'plain',
+              border: false, radius: 6, interactive: true,
+              name: `quest-row:${quest.id}`, label: quest.title,
+            }, () => {
+              Row({ width: 'fill', alignItems: 'center', gap: 10 }, () => {
+                Text(current ? '●' : '✓', { size: 'sm', style: { color: current ? ACTIVE_DOT : DONE_DOT } });
+                Text(quest.title, { size: 'md', tone: current ? 'primary' : 'default' });
+                Spacer({ grow: 1 });
+                Text('›', { size: 'md', tone: 'muted' });
               });
-            },
-          );
-          row.onActivate = () => openDetail(quest.id);
+            });
+            row.onActivate = () => openDetail(quest.id);
+            Button(() => isTracked() ? '★' : '☆', {
+              name: `quest-star:${quest.id}`, width: Math.max(92, AVM_THEME.controlHeight.md), size: 'md',
+              variant: () => isTracked() ? 'primary' : 'secondary', glow: isTracked, glowColor: TRACK_SKY,
+              disabled: !canTrack,
+              onClick: () => {
+                audioDirector.playClick();
+                tracked.value = options.onToggleTrack(quest.id);
+              },
+            });
+          });
         }
       });
       // 2026-12-12 邮件 256 第 2 条：脚下圆盘已退场，改成「屏内黄星 / 屏外蓝箭头」两态。
       Divider({ color: GOLD_LINE, name: 'quest-panel-rule' });
-      Text('追踪中的目标会闪黄色星标；目标在屏幕外时，屏幕边缘会出现指向它的蓝色箭头。同一时刻只能追踪一个。', {
+      Text('★ 仅追踪一个目标。屏内看金星，屏外看蓝色箭头。', {
         size: 'xs',
         tone: 'muted',
         wrap: true,
@@ -230,8 +217,8 @@ function BranchBody(
       Row({ width: 'fill', justifyContent: 'end', alignItems: 'center' }, () => {
         Button('关闭', {
           variant: 'ghost',
-          size: 'sm',
-          width: 108,
+          size: 'md',
+          width: 128,
           name: 'quest-close',
           onClick: close,
         });
@@ -251,6 +238,20 @@ function BranchBody(
       // 一个根 Column：正文 ↔ 分隔线 ↔ 目标状态之间各留 12px——折到第二行时字曾贴死在线上
       // （2026-12-12 实测；多个根被 Branch 包成零间距的盒子，所以间距必须在这里给）。
       Column({ width: 'fill', gap: 12, alignItems: 'stretch' }, () => {
+      // 只迭代开窗时已知的快照。查看旧页也能辨认当前步骤和所选条目。
+      Panel({ width: 'fill', padding: 16, gap: 8, variant: 'surfaceAlt' }, () => {
+        for (const step of options.quests) {
+          const current = step.status === 'active';
+          Row({ width: 'fill', gap: 14, alignItems: 'center' }, () => {
+            Text(current ? '● 当前' : '✓ 完成', { size: 'xs', tone: current ? 'primary' : 'muted' });
+            Text(step.title, { size: 'sm', tone: current ? 'primary' : 'default' });
+            if (step.id === quest.id) {
+              Spacer({ grow: 1 });
+              Text('本页', { size: 'xs', style: { color: trackSkyCss(TRACK_SKY) } });
+            }
+          });
+        }
+      });
       Text(quest.detail, { size: 'md', wrap: true, maxLines: 4 });
       Divider({ color: GOLD_LINE, name: 'quest-detail-rule' });
       Text(targetLine(quest, canTrack, targetAvailable), {

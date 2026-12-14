@@ -61,6 +61,7 @@ export interface Ch01HudModel {
   readonly onMenu: () => void;
   /** 左上角目标区点开任务面板（邮件 uid=255 第 3 条：只有寝室 / 御膳房有任务表）。 */
   readonly onQuests: () => void;
+  readonly questSummary: Ref<string>;
   /** 这一刻能不能开任务面板（对话/卡面/演出/转场期间为 false）。 */
   readonly questsAvailable: Ref<boolean>;
   /** 跳过当前整段对话。 */
@@ -179,6 +180,7 @@ export function buildCh01Hud(model: Ch01HudModel): void {
         onAuto: model.onAuto,
         onHistory: model.onHistory,
         onMenu: model.onMenu,
+        questSummary: model.questSummary,
         onObjective: model.onQuests,
         objectiveClickable: model.questsAvailable,
       });

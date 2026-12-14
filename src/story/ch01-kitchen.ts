@@ -539,8 +539,8 @@ export function kitchenQuestRows(
     ];
   }
   if (phase === 'failed') {
-    // 失败卡上本来就没有任务面板；这里只让「走过的」保持一致，失败的那条不做假完成标记。
-    return KITCHEN_QUEST_LADDER.map((id): QuestRow<KitchenQuestId> => ({ id, status: 'done' }));
+    // 失败态没有进度索引，不能把未经历的后续步骤标为已知。
+    return [];
   }
   if (phase === 'expelled') {
     // 被吐出去只发生在探索幕；重进之后又回到 `explore`（任务状态本来就不写盘）。
