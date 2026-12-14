@@ -103,7 +103,7 @@ describe('A08 · 偷袭与攻击状态强化', () => {
     expect(sync).toContain('anchor.x + ATTACK_BADGE_OFFSET_X');
     expect(sync).toContain('anchor.x - ATTACK_BADGE_OFFSET_X');
     expect(sync).toContain('text.setOrigin(rightSide ? 0 : 1, 0.5)');
-    expect(sync).toContain('view.top + 110');
+    expect(sync).toContain('view.top + this.mvvm.root.safeAreaInsets.top + ALERT_PLATE_TOP + ALERT_PLATE_HEIGHT + 22');
     expect(sync).toContain('setPosition(anchor.x, anchor.y + 8)');
     expect(sync).toContain('setStrokeStyle(2, attackToneColor(state), attackToneAlpha(state))');
     expect(SCENE).toContain('this.syncAttackFeedback(this.pairKen.name, \'backstab\', this.pairKen.position);');

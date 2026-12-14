@@ -1,3 +1,6 @@
+import { settings } from '../app/settings';
+import { AVM_THEME, ASSIST_COLORS } from '../theme/theme';
+import { SEARCH_ICON } from '../ui/kitchen-alert';
 import Phaser from 'phaser';
 import type { MapPoint, PatrolDef, RoomDef } from '../map/types';
 import { PatrolUnit, type PatrolPhase } from '../map/core/patrol';
@@ -32,7 +35,7 @@ const SHADOW_CORE = 0.4;
 const PINNED_HOLD_MS = 0;
 
 /** 头顶气泡此刻该画什么：`none` = 不画。 */
-type AlertBubbleState = 'none' | 'suspect' | 'alert';
+type AlertBubbleState = 'none' | 'suspect' | 'alert' | 'search';
 
 export class KitchenEnemy {
   readonly def: PatrolDef;
@@ -46,7 +49,7 @@ export class KitchenEnemy {
   /** 头顶 `?` / `!` 气泡（钉住模式）：状态不变就一直挂着。 */
   private readonly bubble: EmotionBubble;
   /** 气泡锚点离脚底多高（世界 y 的偏移，负数向上）：尾巴尖落在名字牌上沿。 */
-  private readonly bubbleOffsetY: number;
+  readonly bubbleOffsetY: number;
   /** 气泡当前在画哪一种（逻辑态；和 `bubble.visible` 分开，退场动画期间不会重复触发）。 */
   private bubbleKind: AlertBubbleState = 'none';
   private coneTilesValue: ReadonlySet<string> = new Set<string>();
@@ -197,12 +200,10 @@ export class KitchenEnemy {
       this.visibility = 0;
       this.container.setVisible(false);
       this.shadow.setVisible(false);
-      this.syncAlertBubble();
       return;
     }
     this.container.setVisible(true).setAlpha(this.visibility);
     this.shadow.setVisible(true).setAlpha(SHADOW_ALPHA * this.visibility);
-    this.syncAlertBubble();
   }
 
   sync(): void {
@@ -211,24 +212,22 @@ export class KitchenEnemy {
     this.container.setDepth(characterDepth(position.y, this.mapHeight));
     this.shadow.setPosition(position.x, position.y + 2);
     this.facingKey = directionFromRad(this.unit.facingRad);
-    this.syncAlertBubble();
   }
 
-  /**
-   * 头顶的 `?` / `!` 气泡（2026-12-12 美化：原来是 24px 的纯文字）。
-   *
-   * 只**读** `PatrolUnit` 的 phase / alert（不改 `PatrolUnit.alert`）：追击 = `!`（surprised），
-   * 起疑或 alert > 0.1 = `?`（confused）。状态不变气泡就钉着，状态结束收掉；
-   * 人不可见（淡出中）时不画——看不见的怪不该在黑处留一个气泡。
-   */
-  private syncAlertBubble(): void {
-    const state: AlertBubbleState =
-      this.unit.phase === 'chase'
-        ? 'alert'
-        : this.unit.phase === 'suspicious' || this.unit.alert > 0.1
-          ? 'suspect'
-          : 'none';
-    const want: AlertBubbleState = this.visibility > 0.01 ? state : 'none';
+  get seen(): boolean {
+    return this.targetVisibility > 0 && this.visibility > 0.01;
+  }
+
+  /** search 优先于残留警觉，回程不延续问号。 */
+  get suspicious(): boolean {
+    return this.unit.phase === 'suspicious' || (this.unit.phase === 'patrol' && this.unit.alert > 0.1);
+  }
+
+  syncAlertBubble(enabled: boolean): void {
+    const want: AlertBubbleState = !enabled || !this.seen ? 'none'
+      : this.unit.phase === 'chase' ? 'alert'
+      : this.unit.phase === 'search' ? 'search'
+      : this.suspicious ? 'suspect' : 'none';
     const position = this.unit.position;
     const x = position.x;
     const y = position.y + this.bubbleOffsetY;
@@ -239,6 +238,12 @@ export class KitchenEnemy {
       } else {
         this.bubble.show(want === 'alert' ? 'surprised' : 'confused', x, y, PINNED_HOLD_MS, {
           pinned: true,
+          signal: {
+            background: AVM_THEME.colors.background,
+            accent: want === 'alert' ? (settings.colorAssist ? ASSIST_COLORS.critical : 0xff6157)
+              : want === 'search' ? ASSIST_COLORS.calm : ASSIST_COLORS.nervous,
+            ...(want === 'search' ? { icon: SEARCH_ICON } : {}),
+          },
         });
       }
     }

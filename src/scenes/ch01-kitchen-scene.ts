@@ -1,3 +1,4 @@
+import { chasePointer } from '../ui/kitchen-alert';
 import { portraitForSpeaker } from '../story/portraits';
 import { StoryControls } from '../ui/story-controls';
 import { DialogueReading } from '../ui/dialogue-reading';
@@ -786,7 +787,8 @@ export class Ch01KitchenScene extends UIScene {
    */
   private attackTarget: KitchenEnemy | null = null;
   private heartbeatOn = false;
-  private lastAlert: 'calm' | 'suspicious' | 'chase' = 'calm';
+  private alarm: Phaser.Sound.BaseSound | null = null;
+  private expelWarning: Phaser.GameObjects.Text | null = null;
   private sneak = false;
   private running = false;
   /** 摇杆跑步迟滞锁存（A06）：上一帧是否已进入摇杆跑步。 */
@@ -1024,8 +1026,6 @@ export class Ch01KitchenScene extends UIScene {
     this.syncDisguiseBody(dt);
     // 头顶电子屏也每帧收敛一次：下面的暂停分支一律提前 return，倒计时牌不能留在半空。
     this.syncStealthBadge();
-    this.drawAlertMeter(time);
-    this.drawChaseHints();
     // 菜单打开 = 游戏暂停：对话逐字/巡逻/视锥全部停住，关闭后从原状态继续。
     if (this.menuModal?.open === true || this.mapOpen) {
       this.player?.sync();
@@ -1434,6 +1434,10 @@ export class Ch01KitchenScene extends UIScene {
       .setScrollFactor(0)
       .setDepth(SCREEN_LAYERS.stamp)
       .setVisible(false);
+    this.expelWarning = makeSceneText(this, 0, 0, '即将被梦域驱逐', {
+      size: 22, color: AVM_THEME.colors.text, depth: SCREEN_LAYERS.stamp + 1,
+    }).setScrollFactor(0).setVisible(false);
+    this.events.on(Phaser.Scenes.Events.POST_UPDATE, this.syncAlerts, this);
     this.alertMeter = this.add
       .graphics()
       .setScrollFactor(0)
@@ -2205,8 +2209,8 @@ export class Ch01KitchenScene extends UIScene {
      * 战斗场景据此选战斗曲，**不要在战斗场景里再猜一次**。
      */
     readonly chase?: boolean;
-    /** 偷袭已经有了自己的演出，不要再叠一层红闪。 */
-    readonly skipAlertFlash?: boolean;
+    /** 主动攻击已经有自己的演出，略过被抓的反应时间。 */
+    readonly skipCatchDelay?: boolean;
   }): void {
     if (this.ended || this.encountering || this.warping) return;
     this.encountering = true;
@@ -2216,10 +2220,8 @@ export class Ch01KitchenScene extends UIScene {
     audioDirector.stopLoop(CH01_KITCHEN_ASSET_KEYS.audio.heartbeat);
     this.heartbeatOn = false;
     const payload = this.buildBattlePayload(options);
-    if (options.skipAlertFlash !== true) {
-      // 被抓住：先红闪一下，再进扭曲（给「糟了」的反应窗口）。
-      this.cameras.main.flash(this.reduced ? 60 : 140, 180, 20, 20);
-      audioDirector.playSfxAt(CH01_KITCHEN_ASSET_KEYS.audio.alert, { volume: 0.55 });
+    if (options.skipCatchDelay !== true) {
+      // 保留原反应窗口，发现时已响过警报。
       this.time.delayedCall(this.reduced ? 60 : 220, () => this.enterBattleWithWarp(payload));
       return;
     }
@@ -2267,6 +2269,7 @@ export class Ch01KitchenScene extends UIScene {
     this.page?.setVisible(false);
     // 原生层（警觉条/追兵箭头/红边/提示）也要收掉：相机一旋转它们会跟着歪。
     this.alertMeter?.setVisible(false);
+    this.expelWarning?.setVisible(false);
     this.alertEye?.setVisible(false);
     this.chaseHints?.clear();
     this.alertBorder?.clear();
@@ -3303,7 +3306,7 @@ export class Ch01KitchenScene extends UIScene {
         // 回到巡逻以后可以再喊一次，避免「喊过一次就永远哑巴」。
         this.provoked.delete(enemy.def.id);
       }
-      if (enemy.phase === 'suspicious' || enemy.alertValue > 0.1) suspicious = true;
+      if (enemy.suspicious) suspicious = true;
       // 第四、五幕是剧本段（伪装/应答/门前）：巡逻只做视觉，不能把人拽进战斗。
       // 剧本幕（躲屏风/进门/跟随/门前）有各自的失败判定，巡逻只做视觉：
       // 让门卫在第二幕「看见」玩家直接进战斗，会把整个门开段落打断（2026-12-06）。
@@ -3360,10 +3363,13 @@ export class Ch01KitchenScene extends UIScene {
       }
     }
 
-    this.drawAlertBorder(chasing, suspicious);
-    this.updateHeartbeat(chasing || this.exposureStageValue.value === 'critical');
+    this.updateHeartbeat(!this.encountering && (chasing || (this.phase === 'explore' && this.exposureStageValue.value === 'critical')));
     // 刚甩掉的那一刻给一句「甩掉了」，否则玩家不知道警报解没解。
     if (this.wasChasing && !chasing) this.lostNoticeUntil = this.time.now + 1400;
+    // 以整队追击的上升沿为准，同伴响应、被抓和同帧多次发现都不叠声。
+    if (!this.wasChasing && chasing && !this.encountering && !this.alarm?.isPlaying) {
+      this.alarm = audioDirector.playSfxAt(CH01_KITCHEN_ASSET_KEYS.audio.alert, { volume: 0.55, rate: 1.25 });
+    }
     this.wasChasing = chasing;
     this.alertText.value = chasing
       ? '被看到了！'
@@ -3372,15 +3378,6 @@ export class Ch01KitchenScene extends UIScene {
         : this.time.now < this.lostNoticeUntil
           ? '甩掉了'
           : '';
-    const state: 'calm' | 'suspicious' | 'chase' = chasing
-      ? 'chase'
-      : suspicious
-        ? 'suspicious'
-        : 'calm';
-    if (state !== this.lastAlert) {
-      this.lastAlert = state;
-      if (state === 'chase') audioDirector.playSfxAt(CH01_KITCHEN_ASSET_KEYS.audio.alert, { volume: 0.55 });
-    }
     this.updateChaseBgm(chasing);
   }
 
@@ -3416,62 +3413,60 @@ export class Ch01KitchenScene extends UIScene {
       caller.def.id,
       caller.position,
     );
-    let called = 0;
     for (const id of targets) {
       const other = this.enemies.find((enemy) => enemy.def.id === id);
       if (!other || other.phase === 'chase' || other.caught) continue;
       other.unit.provoke(player.position);
       this.provoked.add(id);
-      called += 1;
-    }
-    if (called > 0) {
-      audioDirector.playSfxAt(CH01_KITCHEN_ASSET_KEYS.audio.alert, { volume: 0.25, rate: 1.15 });
     }
   }
 
-  /**
-   * 屏幕外追击者的小箭头（屏幕层边缘）。
-   *
-   * 只给 `phase === 'chase'` 的怪画，且只画在画面外的那些：
-   * 玩家视野是 120° 扇形，背后的追兵不上屏时很容易「莫名其妙被贴上」。
-   * `reduced` 也保留（信息层），只是不做呼吸。
-   */
+  /** 在所有世界推进和暂停分支之后绘制，切场/模态同帧撤掉原生层。 */
+  private syncAlerts(): void {
+    this.drawAlertMeter(this.time.now);
+    this.drawChaseHints();
+    if (!this.alertMeter?.visible || this.phase === 'expelled') this.alertText.value = '';
+  }
+
   private drawChaseHints(): void {
     const graphics = this.chaseHints;
     if (!graphics) return;
     graphics.clear();
-    // 转场期间同样要收（屏幕层；与警觉条同一个坑，见 `drawAlertMeter`）。
-    if (this.cardVisible || this.dialogue || this.ended || this.warping) return;
-    const player = this.player;
-    if (!player) return;
-    const cam = this.cameras.main;
+    const enabled = !this.warping && this.alertMeter?.visible === true && this.phase !== 'expelled';
+    const view = this.cameras.main.worldView;
     const plan = getViewportPlan();
-    const margin = 52;
-    const centerX = plan.designWidth / 2;
-    const centerY = plan.designHeight / 2;
+    const player = this.player;
+    const color = settings.colorAssist ? ASSIST_COLORS.critical : 0xff6157;
+    const safe = this.mvvm.root.safeAreaInsets;
+    const pointers: MapPoint[] = [];
     for (const enemy of this.enemies) {
-      if (enemy.phase !== 'chase') continue;
-      const sx = enemy.position.x - cam.worldView.x;
-      const sy = enemy.position.y - cam.worldView.y;
-      const onScreen = sx > 8 && sx < plan.designWidth - 8 && sy > 8 && sy < plan.designHeight - 8;
-      if (onScreen) continue;
-      const dx = sx - centerX;
-      const dy = sy - centerY;
-      const scale = Math.min(
-        (centerX - margin) / Math.max(1, Math.abs(dx)),
-        (centerY - margin) / Math.max(1, Math.abs(dy)),
+      const x = enemy.position.x - view.x;
+      const y = enemy.position.y - view.y;
+      const belowHeader = y + enemy.bubbleOffsetY > ALERT_PLATE_TOP + safe.top + ALERT_PLATE_HEIGHT + 60;
+      enemy.syncAlertBubble(enabled && belowHeader && x >= safe.left + 34 && x <= plan.designWidth - safe.right - 34);
+      if (!enabled || !player || enemy.phase !== 'chase') continue;
+      // 视野内脚下两枚向内的尖角，留出攻击环和脚底。雾中只提示方向。
+      if (enemy.seen && x > safe.left + 64 && x < plan.designWidth - safe.right - 64 &&
+          y > safe.top + 232 && y < plan.designHeight - safe.bottom - 360) {
+        graphics.fillStyle(color, 1);
+        for (const side of [-1, 1]) {
+          graphics.fillTriangle(x + side * 62, y - 5, x + side * 62, y + 19, x + side * 40, y + 7);
+        }
+        continue;
+      }
+      const hint = chasePointer(
+        { x: player.position.x - view.x, y: player.position.y - view.y }, { x, y },
+        plan.designWidth, plan.designHeight, safe,
       );
-      const px = centerX + dx * scale;
-      const py = centerY + dy * scale;
-      const angle = Math.atan2(dy, dx);
-      const pulse = this.reduced ? 1 : 0.7 + 0.3 * Math.abs(Math.sin(this.time.now / 200));
-      graphics.fillStyle(0xff4d4d, 0.9 * pulse);
-      graphics.beginPath();
-      graphics.moveTo(px + Math.cos(angle) * 20, py + Math.sin(angle) * 20);
-      graphics.lineTo(px + Math.cos(angle + 2.55) * 15, py + Math.sin(angle + 2.55) * 15);
-      graphics.lineTo(px + Math.cos(angle - 2.55) * 15, py + Math.sin(angle - 2.55) * 15);
-      graphics.closePath();
-      graphics.fillPath();
+      if (!hint || pointers.some(p => Math.hypot(p.x - hint.x, p.y - hint.y) < 46)) continue;
+      pointers.push(hint);
+      const { x: px, y: py, angle } = hint;
+      graphics.fillStyle(AVM_THEME.colors.background, 0.94);
+      graphics.fillCircle(px, py, 23);
+      graphics.fillStyle(color, 1);
+      graphics.fillTriangle(px + Math.cos(angle) * 18, py + Math.sin(angle) * 18,
+        px + Math.cos(angle + 2.3) * 17, py + Math.sin(angle + 2.3) * 17,
+        px + Math.cos(angle - 2.3) * 17, py + Math.sin(angle - 2.3) * 17);
     }
   }
 
@@ -3498,33 +3493,42 @@ export class Ch01KitchenScene extends UIScene {
       this.phase !== 'failed' &&
       !this.cardVisible &&
       !this.dialogue &&
-      !this.warping;
+      !this.warping && !this.encountering && !this.strikePlaying && !this.mapOpen &&
+      !this.menuModal?.open && !this.questPanel?.open && !this.tutorial?.open &&
+      !this.answerModal?.open && !this.flightModal?.open;
+    this.alertBorder?.clear();
+    this.expelWarning?.setVisible(false);
     graphics.setVisible(visible);
     eye.setVisible(visible);
     if (!visible) return;
 
     const plan = getViewportPlan();
+    const plateTop = ALERT_PLATE_TOP + this.mvvm.root.safeAreaInsets.top;
     const width = ALERT_BAR_WIDTH;
     const assist = settings.colorAssist;
-    const height = assist ? 20 : ALERT_BAR_HEIGHT;
-    const plateWidth = ALERT_PLATE_PAD_LEFT + ALERT_EYE_SIZE + ALERT_EYE_GAP + width + ALERT_PLATE_PAD_RIGHT;
+    const stage = this.exposureStageValue.value;
+    const height = assist ? 20 : stage === 'calm' ? ALERT_BAR_HEIGHT : 16;
+    const warn = this.phase === 'explore' && stage === 'critical';
+    const extra = warn ? (this.expelWarning?.width ?? 0) + 18 : 0;
+    const plateWidth = ALERT_PLATE_PAD_LEFT + ALERT_EYE_SIZE + ALERT_EYE_GAP + width + ALERT_PLATE_PAD_RIGHT + extra;
     const plateX = plan.designWidth / 2 - plateWidth / 2;
     const x = plateX + ALERT_PLATE_PAD_LEFT + ALERT_EYE_SIZE + ALERT_EYE_GAP;
-    const y = ALERT_PLATE_TOP + (ALERT_PLATE_HEIGHT - height) / 2;
+    const y = plateTop + (ALERT_PLATE_HEIGHT - height) / 2;
     const ratio = Math.max(0, Math.min(1, this.exposureValue.value / 100));
-    const stage = this.exposureStageValue.value;
     const color = assist ? ASSIST_COLORS[stage] :
       stage === 'critical' ? 0xff5a4a : stage === 'alert' ? 0xff9d4d : stage === 'nervous' ? 0xffd166 : 0x9be7c8;
     const pulse = !assist && stage === 'critical' && !this.reduced ? 0.55 + 0.45 * Math.abs(Math.sin(time / 220)) : 1;
 
     graphics.clear();
+    if (warn) this.expelWarning?.setPosition(x + width + extra / 2, plateTop + ALERT_PLATE_HEIGHT / 2).setVisible(true);
+    if (this.phase === 'explore' && (stage === 'alert' || warn)) this.drawAlertBorder(time, color, warn);
     // 胶囊底衬：把警觉条和页眉隔开（颜色只取主题令牌）。
     graphics.fillStyle(AVM_THEME.colors.surface, 0.88);
-    graphics.fillRoundedRect(plateX, ALERT_PLATE_TOP, plateWidth, ALERT_PLATE_HEIGHT, ALERT_PLATE_HEIGHT / 2);
+    graphics.fillRoundedRect(plateX, plateTop, plateWidth, ALERT_PLATE_HEIGHT, ALERT_PLATE_HEIGHT / 2);
     graphics.lineStyle(1, AVM_THEME.colors.border, 0.9);
     graphics.strokeRoundedRect(
       plateX + 0.5,
-      ALERT_PLATE_TOP + 0.5,
+      plateTop + 0.5,
       plateWidth - 1,
       ALERT_PLATE_HEIGHT - 1,
       ALERT_PLATE_HEIGHT / 2,
@@ -3554,7 +3558,7 @@ export class Ch01KitchenScene extends UIScene {
       graphics.lineBetween(x + width * mark, y - 2, x + width * mark, y + height + 2);
     }
     eye
-      .setPosition(plateX + ALERT_PLATE_PAD_LEFT + ALERT_EYE_SIZE / 2, ALERT_PLATE_TOP + ALERT_PLATE_HEIGHT / 2)
+      .setPosition(plateX + ALERT_PLATE_PAD_LEFT + ALERT_EYE_SIZE / 2, plateTop + ALERT_PLATE_HEIGHT / 2)
       .setAlpha(ratio > 0.01 ? 0.55 + 0.45 * pulse : 0.4)
       .setTint(stage === 'calm' ? 0xffffff : color);
   }
@@ -3863,15 +3867,20 @@ export class Ch01KitchenScene extends UIScene {
     return hay ? tileCenter(this.room, hay.at[0], hay.at[1]) : null;
   }
 
-  private drawAlertBorder(chasing: boolean, suspicious: boolean): void {
-    const graphics = this.alertBorder;
-    if (!graphics) return;
-    graphics.clear();
-    if (!chasing && !suspicious) return;
+  private drawAlertBorder(time: number, color: number, critical: boolean): void {
+    const g = this.alertBorder;
+    if (!g) return;
     const plan = getViewportPlan();
-    const color = chasing ? 0xff4d4d : 0xffb84d;
-    graphics.lineStyle(chasing ? 8 : 5, color, chasing ? 0.28 : 0.14);
-    graphics.strokeRect(4, 4, plan.designWidth - 8, plan.designHeight - 8);
+    const pulse = this.reduced || settings.colorAssist ? 1 : 0.65 + 0.35 * Math.sin(time / (critical ? 155 : 255));
+    for (const x of [6, plan.designWidth - 6]) {
+      const center = plan.designHeight / 2;
+      for (const side of [-1, 1]) {
+        const y = center + side * 12;
+        const end = y + side * (critical ? 112 : 72);
+        g.lineStyle(18, color, 0.16 * pulse).lineBetween(x, y, x, end);
+        g.lineStyle(5, color, 0.9 * pulse).lineBetween(x, y, x, end);
+      }
+    }
   }
 
   /* ------------------------------------------------------------------ *
@@ -3887,9 +3896,15 @@ export class Ch01KitchenScene extends UIScene {
    */
   private expel(): void {
     if (this.ended || this.phase !== 'explore') return;
-    // 已经在进战斗（红闪 220ms 延迟 + 扭曲 550ms）时不能再插一脚「被驱逐」：
+    // 已经在进战斗（被抓 220ms 延迟 + 扭曲 550ms）时不能再插一脚「被驱逐」：
     // 两者都会切场景，撞在一起会留下一个半死的场景（2026-11-29 实测）。
     if (this.encountering || this.warping || this.strikePlaying) return;
+    this.wasChasing = false;
+    this.lostNoticeUntil = 0;
+    this.chaseBgmReleaseAt = 0;
+    this.updateChaseBgm(false);
+    this.alarm?.destroy();
+    this.alarm = null;
     this.phase = 'expelled';
     this.expelledFlag.value = true;
     this.sneak = false;
@@ -4166,7 +4181,8 @@ export class Ch01KitchenScene extends UIScene {
     const minX = rightSide ? view.left + 12 : view.left + 12 + text.width;
     const maxX = rightSide ? view.right - 12 - text.width : view.right - 12;
     const x = Math.min(Math.max(rawX, minX), maxX);
-    const y = Math.max(anchor.y - ATTACK_BADGE_OFFSET_Y, view.top + 110);
+    const y = Math.max(anchor.y - ATTACK_BADGE_OFFSET_Y,
+      view.top + this.mvvm.root.safeAreaInsets.top + ALERT_PLATE_TOP + ALERT_PLATE_HEIGHT + 22);
     text
       .setColor(rgbaColor(attackToneColor(state), 1))
       .setPosition(x, y)
@@ -4831,7 +4847,7 @@ export class Ch01KitchenScene extends UIScene {
         this.beginStealthDisguise(target.battleKind);
         return;
       }
-      // 普通遭遇战：怪留着打。演出已经有冲刺/白光，转场只接扭曲，不要再叠红闪。
+      // 普通遭遇战：怪留着打。演出已经有冲刺/白光，转场只接扭曲。
       this.beginEncounter({
         clearedId: target.def.id,
         chasers: 1,
@@ -4839,7 +4855,7 @@ export class Ch01KitchenScene extends UIScene {
         initiative: engagement.initiative,
         // 只有「!」追击中主动攻击才算追击态进战斗；「?」态/正面出手不是。
         chase: engagement.reason === 'chase',
-        skipAlertFlash: true,
+        skipCatchDelay: true,
       });
     };
 
@@ -6457,6 +6473,8 @@ export class Ch01KitchenScene extends UIScene {
       delete (window as unknown as { __avmKitchen?: () => unknown }).__avmKitchen;
     }
     audioDirector.stopAllLoops();
+    this.alarm?.destroy();
+    this.alarm = null;
     this.heartbeatOn = false;
     this.cancelAutoAdvance();
     this.cardTimer?.remove();
@@ -6578,6 +6596,9 @@ export class Ch01KitchenScene extends UIScene {
     this.warp?.destroy();
     this.warp = null;
     this.warping = false;
+    this.events.off(Phaser.Scenes.Events.POST_UPDATE, this.syncAlerts, this);
+    this.expelWarning?.destroy();
+    this.expelWarning = null;
     this.alertMeter?.destroy();
     this.alertMeter = null;
     this.alertEye?.destroy();

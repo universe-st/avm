@@ -34,6 +34,8 @@ export interface EmotionBubbleShowOptions {
    * 所以调用方可以每帧 `follow()` 把气泡挪到新位置，不会和 tween 抢同一个属性。
    */
   readonly pinned?: boolean;
+  /** 巡逻气泡共用框架和笔画，改用深底亮符号，声音交给场景统一播。 */
+  readonly signal?: { accent: number; background: number; icon?: EmotionIcon };
 }
 
 /**
@@ -74,7 +76,7 @@ export class EmotionBubble {
   show(kind: EmotionKind, x: number, y: number, holdMs = 980, options?: EmotionBubbleShowOptions): void {
     const pinned = options?.pinned === true;
     this.pinned = pinned;
-    this.draw(EMOTION_ICONS[kind]);
+    this.draw(options?.signal?.icon ?? EMOTION_ICONS[kind], options?.signal);
 
     this.timer?.remove();
     this.timer = null;
@@ -90,7 +92,7 @@ export class EmotionBubble {
     // 走 audioDirector 而不是裸 scene.sound.add：静音/音量设置自动生效，
     // 未 attach 场景时 playSfxAt 返回 null，不会抛。
     const now = this.scene.time.now;
-    if (now - this.lastPopAt >= BUBBLE_POP_MIN_INTERVAL_MS) {
+    if (!options?.signal && now - this.lastPopAt >= BUBBLE_POP_MIN_INTERVAL_MS) {
       this.lastPopAt = now;
       audioDirector.playSfxAt(CH01_ASSET_KEYS.audio.bubblePop, {
         volume: BUBBLE_POP_VOLUME,
@@ -134,7 +136,7 @@ export class EmotionBubble {
     this.timer = null;
     if (!this.container.visible) return;
     this.scene.tweens.killTweensOf(this.container);
-    if (this.reduced) {
+    if (this.reduced || this.pinned) {
       this.container.setVisible(false);
       return;
     }
@@ -157,20 +159,20 @@ export class EmotionBubble {
     this.container.destroy(true);
   }
 
-  private draw(icon: EmotionIcon): void {
-    const accent = Phaser.Display.Color.HexStringToColor(icon.color).color;
+  private draw(icon: EmotionIcon, signal?: EmotionBubbleShowOptions['signal']): void {
+    const accent = signal?.accent ?? Phaser.Display.Color.HexStringToColor(icon.color).color;
     const g = this.graphics;
     g.clear();
-    this.drawFrame(accent);
+    this.drawFrame(accent, signal?.background, signal?.accent);
     this.drawIcon(icon, accent);
   }
 
   /** 圆角框 + 尾巴 + 底部一条 accent 短线。 */
-  private drawFrame(accent: number): void {
+  private drawFrame(accent: number, fill = BUBBLE_FILL, line = BUBBLE_LINE): void {
     const g = this.graphics;
     const { x, y, width, height, radius } = BUBBLE_FRAME;
-    g.fillStyle(BUBBLE_FILL, 0.98);
-    g.lineStyle(BUBBLE_LINE_WIDTH, BUBBLE_LINE, 0.96);
+    g.fillStyle(fill, 0.98);
+    g.lineStyle(BUBBLE_LINE_WIDTH, line, 0.96);
     g.fillRoundedRect(x, y, width, height, radius);
     g.strokeRoundedRect(x, y, width, height, radius);
     const [left, right, tip] = BUBBLE_TAIL;
