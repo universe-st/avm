@@ -29,6 +29,7 @@ export interface BattleHudModel {
   readonly onStatus: () => void;
   readonly guarding: Ref<boolean>;
   readonly hintText: Ref<string>;
+  readonly onLog: () => void;
   readonly logText: Ref<string>;
   readonly cancelIcon: Ref<string | null>;
   readonly attackLabel: Ref<string>;
@@ -175,9 +176,8 @@ function buildActions(model: BattleHudModel): void {
       {
         width: TOUCH ? 'fill' : 672,
         maxHeight: BATTLE_PANEL_MAX_HEIGHT,
-        // 桌面双行提示 + 三行日志时内容及间距共 276，留 12 + 12。
         padding: TOUCH ? [6, 8, 6, 8] : [12, 20, 12, 20],
-        gap: TOUCH ? 4 : 8,
+        gap: TOUCH?.gap ?? 8,
         variant: 'surface',
         alignSelf: 'center',
       },
@@ -190,20 +190,27 @@ function buildActions(model: BattleHudModel): void {
             onClick: model.onCodex,
           });
         });
-        Text(() => model.hintText.value, { size: 'sm', tone: 'muted', wrap: true, maxLines: 2 });
         buildCommands(model);
-        Text(() => model.logText.value, {
-          size: 'sm',
-          tone: 'muted',
-          wrap: true,
-          maxLines: 3,
+        // 提示和摘要共用一块完整触控区，避免单行文字只有约 12 CSS px 高。
+        const log = Panel({
+          name: 'battle-log', label: '展开战斗记录', interactive: true,
+          width: 'fill', height: Math.max(86, TOUCH?.min ?? 0),
+          padding: 0, gap: 2, variant: 'plain', justifyContent: 'center',
+        }, () => {
+          Text(() => model.hintText.value, { size: 'sm', wrap: true, maxLines: 2 });
+          Row({ width: 'fill', gap: 10, alignItems: 'center' }, () => {
+            Text(() => model.logText.value, { size: 'sm', tone: 'muted' });
+            Spacer({ grow: 1 });
+            Text('记录 ›', { size: 'sm', tone: 'primary' });
+          });
         });
+        log.onActivate = model.onLog;
       },
     );
   });
 }
 
-/** 与小白键等高，保留双行提示和三行日志的纵向预算。 */
+/** 与小白键等高。 */
 function buildStatus(model: BattleHudModel): void {
   const player = () => model.player.value;
   const max = player().willMax;

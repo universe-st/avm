@@ -15,7 +15,7 @@ import type {
   Zone,
 } from '../types';
 import { planEnemyIntent, planEnemyIntents, planScriptedSkillIntent } from './ai';
-import { computeDamage, zoneLabel } from './damage';
+import { backstabFactor, computeDamage, zoneLabel } from './damage';
 import { rollCrit } from './crit';
 import { recoverWill, spendWill } from './will';
 import { FLOUR_CRIT_DOWN, flourDamage, healAmount, itemDef } from '../../rpg/items';
@@ -36,15 +36,14 @@ import {
   zoneOfPoint,
 } from './slots';
 
-const MAX_LOG = 24;
-
 function appendLog(
   log: readonly BattleLogEntry[],
   seq: number,
   text: string,
   tone: BattleLogTone,
+  detail = false,
 ): BattleLogEntry[] {
-  return [...log, { seq, text, tone }].slice(-MAX_LOG);
+  return [...log, { seq, text, tone, ...(detail ? { detail } : {}) }];
 }
 
 function makeUnit(
@@ -370,6 +369,7 @@ function beginTurn(state: BattleState, setup: BattleSetup, actor: BattleUnit): B
       next.seq,
       updated.team === 'party' ? '你的回合。' : `${updated.name}的回合。`,
       updated.team === 'party' ? 'player' : 'enemy',
+      true,
     ),
   };
 
@@ -895,7 +895,7 @@ function applyPartyAction(
   const seq = state.seq + 1;
   const critText = critResult.crit ? ' · 暴击' : '';
   const text = backstab
-    ? `${skill.name}从背后扎进去（-${amount} · 背袭 ×1.5${critText}）。`
+    ? `${skill.name}从背后扎进去（-${amount} · 背袭 ×${backstabFactor(skill.backstabMultiplier)}${critText}）。`
     : `${skill.name}命中${zoneLabel(zone)}（-${amount}${critText}）。`;
 
   const enemies = state.enemies.map((unit) => (unit.id === target.id ? updatedTarget : unit));
@@ -931,6 +931,7 @@ function applyPartyAction(
       seq,
       `${target.name}转过身，面朝${slotLabel(from)}。`,
       'enemy',
+      true,
     );
   }
 

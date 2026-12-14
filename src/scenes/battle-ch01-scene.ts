@@ -1,3 +1,4 @@
+import { battleSummary, strikeBadge } from '../ui/battle-log';
 import Phaser from 'phaser';
 import { ref, type Ref } from '@phaser-mvvm/core';
 import { UIScene, type ModalHandle, type Widget } from '@phaser-mvvm/phaser';
@@ -123,6 +124,7 @@ import {
   openBattleSkill,
   openBattleItems,
   openBattleStatus,
+  openBattleLog,
   openBattleVictory,
 } from '../ui/battle-ch01-modals';
 import type { BattleVictoryReport } from '../ui/battle-victory-view';
@@ -396,6 +398,7 @@ export class BattleCh01Scene extends UIScene {
   private codexModal: ModalHandle | null = null;
 
   private readonly turnLabel = ref('战斗');
+  private logModal: ModalHandle | null = null;
   private statusModal: ModalHandle | null = null;
   private playerStatus!: Ref<BattleUnit>;
   private readonly guarding = ref(false);
@@ -670,6 +673,7 @@ export class BattleCh01Scene extends UIScene {
       guarding: this.guarding,
       hintText: this.hintText,
       logText: this.logText,
+      onLog: () => this.openLog(),
       cancelIcon: this.cancelIcon,
       attackLabel: this.attackLabel,
       confirming: this.confirming,
@@ -2300,14 +2304,26 @@ export class BattleCh01Scene extends UIScene {
   }
 
   private hasBattleModal(): boolean {
-    return this.statusModal !== null || this.skillModal?.open === true ||
+    return this.statusModal !== null || this.logModal !== null || this.skillModal?.open === true ||
       this.itemModal?.open === true || this.codexModal?.open === true;
+  }
+
+  private canInspect(): boolean {
+    return !this.busy && !this.ended && !this.transitioning && !this.introOpen &&
+      !this.actionsDisabled.value && !this.hasBattleModal() && !this.menuModal?.open &&
+      !this.tutorial?.open && !this.talkVisible.value;
+  }
+
+  private openLog(): void {
+    this.resetTap();
+    if (!this.canInspect()) return;
+    audioDirector.playClick();
+    this.logModal = openBattleLog(this.mvvm, this.state.log, () => { this.logModal = null; });
   }
 
   private openStatus(): void {
     this.resetTap();
-    if (this.busy || this.ended || this.transitioning || this.introOpen || this.actionsDisabled.value ||
-        this.hasBattleModal() || this.menuModal?.open || this.tutorial?.open) return;
+    if (!this.canInspect()) return;
     audioDirector.playClick();
     const player = this.playerUnit();
     const lines = statusLines(player, this.run.activeBuffs);
@@ -2665,19 +2681,9 @@ export class BattleCh01Scene extends UIScene {
             seed: this.seed + event.amount,
             depth: LAYERS.effects + 8,
           });
-          this.floatNumber(
-            `-${event.amount}`,
-            targetPoint.x,
-            targetPoint.y - 8,
-            event.backstab || event.crit ? GOLD : DANGER,
-            event.crit
-              ? '暴击'
-              : event.backstab
-                ? '背袭 ×1.5'
-                : event.zone === 'side'
-                  ? '侧面'
-                  : '正面',
-          );
+          const badge = strikeBadge(event.crit, event.backstab, resolveSkill(event.skillId).backstabMultiplier);
+          this.floatDamage(event.amount, targetPoint, badge ? GOLD : DANGER);
+          if (badge) this.showImpactBadge(badge, targetPoint.x);
           const enemy = this.state.enemies.find((unit) => unit.id === event.targetId);
           this.animateTargetHp(
             event.targetId,
@@ -2754,7 +2760,7 @@ export class BattleCh01Scene extends UIScene {
       return;
     }
     this.playSfx(BATTLE_ASSET_KEYS.sfx.blink, 0.35, 1.2);
-    this.floatLabel('闪避', to.x, to.y - 150, GOLD);
+    this.showImpactBadge('闪避', to.x);
     if (this.reduced) {
       actor.setPosition(to.x, to.y);
       if (isPlayer) actor.setMirror(this.playerFlipForSlot(event.to));
@@ -2978,13 +2984,9 @@ export class BattleCh01Scene extends UIScene {
       this.playerStatus.value = this.playerUnit();
       this.showPlayerHp(event.targetHp + event.amount, event.targetHp);
       this.playerActor?.flash(0xffffff, 90);
-      this.floatNumber(
-        `-${event.amount}`,
-        targetPoint.x,
-        targetPoint.y - 170,
-        event.crit ? GOLD : DANGER,
-        event.crit ? '暴击' : target?.guarding ? '防御减半' : event.skillName,
-      );
+      const head = this.playerActor?.headPoint ?? { x: targetPoint.x, y: targetPoint.y - 170 };
+      this.floatDamage(event.amount, head, event.crit ? GOLD : DANGER);
+      if (event.crit) this.showImpactBadge(strikeBadge(true), targetPoint.x);
       hitBurst(this, targetPoint.x, targetPoint.y - 96, {
         color: DANGER,
         reduced: this.reduced,
@@ -3163,10 +3165,7 @@ export class BattleCh01Scene extends UIScene {
     this.playerStatus.value = player;
     this.guarding.value = player.guarding === true;
     this.hintText.value = this.computeHint();
-    this.logText.value = this.state.log
-      .slice(-3)
-      .map((entry) => entry.text)
-      .join('\n');
+    this.logText.value = battleSummary(this.state.log);
     // 基础「攻击」；选中有效目标后变红色发光的「确认攻击」。
     const canConfirm = this.targetingSkillId !== null && this.attackTarget() !== null;
     this.attackLabel.value = canConfirm
@@ -3539,6 +3538,29 @@ export class BattleCh01Scene extends UIScene {
 
   // ------------------------------------------------------------------ 文本 / 音效
 
+  /** 借用上排头顶与行动表之间的空带，两侧避让中央回合横幅。 */
+  private showImpactBadge(text: string, targetX: number): void {
+    const x = targetX < 360 ? 114 : 606;
+    const label = makeSceneText(this, x, this.promptLaneY(), text, {
+      size: 32, color: GOLD, depth: LAYERS.effects + 60, stroke: 6, bold: true,
+    });
+    if (!this.reduced) {
+      label.setScale(0.8);
+      this.tweens.add({ targets: label, scale: 1, duration: 170, ease: 'Back.easeOut' });
+    }
+    this.tweens.add({
+      targets: label, alpha: 0, delay: this.reduced ? 300 : 520, duration: 160,
+      onComplete: () => label.destroy(),
+    });
+  }
+
+  /** 预留头顶名牌和血条。上排没有足够上浮空间时，改在内侧肩旁显示。 */
+  private floatDamage(amount: number, head: { x: number; y: number }, color: number): void {
+    const tight = head.y - 88 - 46 < this.layout.fieldTop + 32;
+    const x = tight ? head.x + (head.x < 360 ? 110 : -110) : head.x;
+    this.floatNumber(`-${amount}`, x, head.y - (tight ? 8 : 88), color);
+  }
+
   private floatNumber(
     text: string,
     x: number,
@@ -3566,7 +3588,7 @@ export class BattleCh01Scene extends UIScene {
     }
     this.tweens.add({
       targets: extras,
-      y: '-=46',
+      y: this.reduced ? '+=0' : '-=46',
       alpha: 0,
       duration: this.reduced ? 260 : 820,
       ease: 'Sine.easeOut',
@@ -3970,6 +3992,8 @@ export class BattleCh01Scene extends UIScene {
     this.skillModal = null;
     this.itemModal?.close('scene');
     this.itemModal = null;
+    this.logModal?.close('scene');
+    this.logModal = null;
     this.statusModal?.close('scene');
     this.statusModal = null;
     this.codexModal?.close('scene');

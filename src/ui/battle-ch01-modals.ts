@@ -1,3 +1,5 @@
+import type { BattleLogEntry } from '../battle/types';
+import { battleLogPage, LOG_PAGE_SIZE } from './battle-log';
 import Phaser from 'phaser';
 import type { ModalHandle, MVVMPlugin, Widget } from '@phaser-mvvm/phaser';
 import { getTheme } from '@phaser-mvvm/phaser';
@@ -1368,5 +1370,40 @@ export function openBattleStatus(
       });
     });
   }, { ...MODAL_NO_AUTOFOCUS, transition: modalTransition(), dismissible: true, name: 'battle-status-help', onClose });
+  return modal;
+}
+
+/** 只创建当前页的控件，打开时定位最新记录，翻页不重建模态或移动按钮。 */
+export function openBattleLog(
+  mvvm: MVVMPlugin, log: readonly BattleLogEntry[], onClose: () => void,
+): ModalHandle {
+  const view = ref(battleLogPage(log, Infinity));
+  const go = (page: number) => {
+    view.value = battleLogPage(log, page);
+    // 翻页会反转首尾按钮的可用性。等绑定生效后重新收集可聚焦按钮。
+    mvvm.root.scene.events.once(Phaser.Scenes.Events.RENDER, () => mvvm.focus.refresh());
+  };
+  const modal = mvvm.modal.open(() => {
+    Panel({ width: 644, padding: 0, variant: 'surface', elevation: 10 }, () => {
+      cardHeader('战斗记录', { subtitle: `本场共 ${log.length} 条` });
+      Column({ width: 'fill', padding: 20, gap: 10 }, () => {
+        for (let i = 0; i < Math.min(LOG_PAGE_SIZE, log.length); i++) {
+          Text(() => view.value.lines[i] ?? '', { size: 'sm', height: 60, wrap: true });
+        }
+        goldRule('fill');
+        Text(() => `第 ${view.value.page} / ${view.value.count} 页`, { alignSelf: 'center', size: 'sm' });
+        Row({ width: 'fill', gap: TOUCH?.gap ?? 8 }, () => {
+          const opts = { width: 'fill' as const, size: 'sm' as const, variant: 'secondary' as const };
+          const first = () => view.value.page === 1;
+          const last = () => view.value.page === view.value.count;
+          Button('首页', { ...opts, disabled: first, onClick: () => go(1) });
+          Button('上页', { ...opts, disabled: first, onClick: () => go(view.value.page - 1) });
+          Button('返回', { ...opts, variant: 'primary', onClick: () => modal.close() });
+          Button('下页', { ...opts, disabled: last, onClick: () => go(view.value.page + 1) });
+          Button('末页', { ...opts, disabled: last, onClick: () => go(Infinity) });
+        });
+      });
+    });
+  }, { ...MODAL_NO_AUTOFOCUS, transition: modalTransition(), dismissible: true, name: 'battle-log-view', onClose });
   return modal;
 }

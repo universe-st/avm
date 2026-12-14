@@ -33,10 +33,15 @@ export interface DamageInput {
   readonly critMultiplier?: number;
 }
 
+/** 技能的防御扣减前倍率，供结算与战斗反馈共用。 */
+export function backstabFactor(multiplier?: number): number {
+  return Math.max(1, multiplier ?? 1.5);
+}
+
 export function computeDamage(input: DamageInput): number {
   const atk = Math.max(0, input.atk);
   const power = Math.max(0, input.power);
-  const backstabMultiplier = Math.max(1, input.backstabMultiplier ?? 1.5);
+  const backstabMultiplier = backstabFactor(input.backstabMultiplier);
   const defense = Math.max(0, input.defense ?? 0);
   const pierce = Math.max(0, Math.min(1, input.backstabDefensePierce ?? 0));
 

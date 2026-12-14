@@ -304,7 +304,9 @@ export type EnemyIntent =
 export type BattleLogTone = 'normal' | 'player' | 'enemy' | 'danger' | 'system';
 
 export interface BattleLogEntry {
-  /** 第几个行动（从 0 开始，仅用于排序/去重）。 */
+  /** 仅在展开的记录中展示。 */
+  readonly detail?: boolean;
+  /** 第几个行动（同一行动可能有多条记录）。 */
   readonly seq: number;
   readonly text: string;
   readonly tone: BattleLogTone;
