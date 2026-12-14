@@ -4,6 +4,7 @@ import type { Ref } from '@phaser-mvvm/core';
 import { bindValue, type Widget } from '@phaser-mvvm/phaser';
 import { buildDialoguePanel, buildStageHeader, type DialoguePanelModel } from './hud-kit';
 import { BATTLE_HEAD_KEYS, UI_ICON_KEYS } from '../assets/keys';
+import { commandWidth } from './battle-command-width';
 import { iconButton } from './card-kit';
 import { AVM_THEME } from '../theme/theme';
 import { TOUCH } from '../theme/touch-layout';
@@ -12,18 +13,9 @@ import { BATTLE_LAYOUT } from '../battle/layout';
 /** 「确认攻击」的红色高亮/发光。 */
 const CONFIRM_RED = 0xff5c4d;
 
-/**
- * 底部指令面板的高度上限（设计 px）。
- *
- * 旧版把面板钉死 350，内容只占约 240，下半截约 110px 一直是空的。现在面板**跟着内容走**、
- * 封顶 300：一行提示时 274，两行提示时正好 300，底部不再留死空间。
- *
- * 与战场布局的关系：`BATTLE_LAYOUT.bottomHeight`（360）= 24 上边距 + 面板 + 24 下边距，
- * 是 `planBattleLayout` 给战场留的底部预算；300 在这个预算之内（少 12px，战场不会压到面板上）。
- */
-// 触屏把上侧留白归还给内容，仍保留 24 的底部手势边距；五键等分安全宽度。
+/** 沿用战场底部预算，触屏保留 24 的手势边距，桌面上下各留 24。 */
 export const BATTLE_PANEL_MAX_HEIGHT = TOUCH ? BATTLE_LAYOUT.bottomHeight - 24 : 300;
-const ACTION_SIZE = TOUCH ? { width: 'fill' as const, height: TOUCH.action } : { width: 120 };
+const ACTION_SIZE = { width: 'fill' as const, height: TOUCH?.action ?? AVM_THEME.controlHeight.md };
 
 /** 提示列宽（设计 px）：面板内容宽 632 − 意志一行 144 − 间距 10。 */
 const HINT_COLUMN_WIDTH = 478;
@@ -42,7 +34,7 @@ export interface BattleHudModel {
   /** 已选中有效目标：攻击键变成红色发光的「确认攻击」。 */
   readonly confirming: Ref<boolean>;
   readonly moveLabel: Ref<string>;
-  /** 非玩家回合/动画中：三个按钮都灰。 */
+  /** 非玩家回合/动画中：五个按钮都灰。 */
   readonly actionsDisabled: Ref<boolean>;
   /** 没有「解」/移动选择中/未选目标：只灰攻击。 */
   readonly attackDisabled: Ref<boolean>;
@@ -71,7 +63,7 @@ export interface BattleHudModel {
    * 战斗中插入对话：和剧情对话同一个 `buildDialoguePanel`。
    *
    * 可见时**整块替换**底部指令区（不是叠在上面）：战斗中对话期间按钮本来就全禁用，
-   * 留着只会露出三个灰按钮，破坏「过场对话」的观感。
+   * 留着只会露出灰按钮，破坏「过场对话」的观感。
    */
   readonly dialogue?: DialoguePanelModel;
 }
@@ -165,6 +157,7 @@ function buildAttackButton(model: BattleHudModel): void {
     glowColor: CONFIRM_RED,
     size: 'md',
     ...ACTION_SIZE,
+    width: () => commandWidth(model.moveLabel.value, 'attack'),
     disabled: () => model.attackDisabled.value,
     onClick: model.onAttack,
   });
@@ -179,7 +172,8 @@ function buildActions(model: BattleHudModel): void {
       {
         width: TOUCH ? 'fill' : 672,
         maxHeight: BATTLE_PANEL_MAX_HEIGHT,
-        padding: TOUCH ? [6, 8, 6, 8] : 20,
+        // 桌面双行提示 + 三行日志时内容及间距共 276，留 12 + 12。
+        padding: TOUCH ? [6, 8, 6, 8] : [12, 20, 12, 20],
         gap: TOUCH ? 4 : 8,
         variant: 'surface',
         alignSelf: 'center',
@@ -223,33 +217,7 @@ function buildActions(model: BattleHudModel): void {
           });
           Text(() => model.willText.value, { size: 'sm', tone: 'muted' });
         });
-        Row({ width: 'fill', gap: TOUCH?.gap ?? 6, justifyContent: 'center' }, () => {
-          buildAttackButton(model);
-          iconButton(() => model.moveLabel.value, UI_ICON_KEYS.move, {
-            size: 'md',
-            ...ACTION_SIZE,
-            disabled: () => model.actionsDisabled.value,
-            onClick: model.onMove,
-          });
-          iconButton('防御', UI_ICON_KEYS.guard, {
-            size: 'md',
-            ...ACTION_SIZE,
-            disabled: () => model.guardDisabled.value,
-            onClick: model.onGuard,
-          });
-          iconButton('物品', UI_ICON_KEYS.item, {
-            size: 'md',
-            ...ACTION_SIZE,
-            disabled: () => model.itemDisabled.value,
-            onClick: model.onItem,
-          });
-          iconButton('待机', UI_ICON_KEYS.wait, {
-            size: 'md',
-            ...ACTION_SIZE,
-            disabled: () => model.waitDisabled.value,
-            onClick: model.onWait,
-          });
-        });
+        buildCommands(model);
         Text(() => model.logText.value, {
           size: 'sm',
           tone: 'muted',
@@ -258,5 +226,39 @@ function buildActions(model: BattleHudModel): void {
         });
       },
     );
+  });
+}
+
+/** 单排五键，战场与上下信息行不参与主次切换。 */
+function buildCommands(model: BattleHudModel): void {
+  Row({ width: 'fill', gap: TOUCH?.gap ?? 6, justifyContent: 'center' }, () => {
+    buildAttackButton(model);
+    iconButton(() => model.moveLabel.value, UI_ICON_KEYS.move, {
+      size: 'md',
+      ...ACTION_SIZE,
+      width: () => commandWidth(model.moveLabel.value, 'move'),
+      disabled: () => model.actionsDisabled.value,
+      onClick: model.onMove,
+    });
+    iconButton('防御', UI_ICON_KEYS.guard, {
+      size: 'md',
+      ...ACTION_SIZE,
+      disabled: () => model.guardDisabled.value,
+      onClick: model.onGuard,
+    });
+    iconButton('物品', UI_ICON_KEYS.item, {
+      variant: 'ghost',
+      size: 'md',
+      ...ACTION_SIZE,
+      disabled: () => model.itemDisabled.value,
+      onClick: model.onItem,
+    });
+    iconButton('待机', UI_ICON_KEYS.wait, {
+      variant: 'ghost',
+      size: 'md',
+      ...ACTION_SIZE,
+      disabled: () => model.waitDisabled.value,
+      onClick: model.onWait,
+    });
   });
 }

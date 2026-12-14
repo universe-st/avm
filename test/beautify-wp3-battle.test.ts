@@ -107,6 +107,20 @@ describe('③ HUD', () => {
     expect(BATTLE_PANEL_MAX_HEIGHT + 48).toBeLessThanOrEqual(BATTLE_LAYOUT.bottomHeight);
   });
 
+  it('B01 单排保留按钮身份，攻击 / 移动按标签切换宽度，辅助键取 ghost', () => {
+    const commands = hud.slice(hud.indexOf('function buildCommands('));
+    expect(commands.match(/Row\(/g)).toHaveLength(1);
+    expect(commands).toContain('gap: TOUCH?.gap ?? 6');
+    expect(hud).toContain('height: TOUCH?.action ?? AVM_THEME.controlHeight.md');
+    for (const key of ['attack', 'move']) {
+      expect(hud).toContain(`width: () => commandWidth(model.moveLabel.value, '${key}')`);
+    }
+    expect(commands.match(/variant: 'ghost'/g)).toHaveLength(2);
+    for (const name of ['物品', '待机']) {
+      expect(commands).toMatch(new RegExp(`iconButton\\('${name}', [^{]+\\{\\s*variant: 'ghost'`));
+    }
+  });
+
   it('五个动作键走 card-kit 的 iconButton（图标），攻击键图标按确认态染色', () => {
     expect(hud).toContain("iconButton('防御', UI_ICON_KEYS.guard");
     expect(hud).toContain("iconButton('物品', UI_ICON_KEYS.item");
