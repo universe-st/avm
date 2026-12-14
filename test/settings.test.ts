@@ -14,13 +14,14 @@ describe('设置解析（旧存档兼容）', () => {
   it('空/损坏数据回退默认值', () => {
     const defaults = parseSettings(null);
     expect(defaults).toEqual({
-      controls: { layout: 'column', hand: 'right', stick: 'fixed', preselectTarget: false, doubleTapAttack: false },
+      controls: { layout: 'column', hand: 'right', stick: 'fixed', preselectTarget: false, doubleTapAttack: false, battleSpeed: 1 },
       bgm: 0.6,
       sfx: 0.8,
       muted: false,
       textSpeed: 'normal',
       autoAdvance: false,
       motion: 'system',
+      seenBattles: [],
       seenTutorials: [],
     });
     expect(parseSettings('not json')).toEqual(defaults);
@@ -31,13 +32,14 @@ describe('设置解析（旧存档兼容）', () => {
   it('旧版只有音量字段时补齐新字段', () => {
     const parsed = parseSettings(JSON.stringify({ bgm: 0.2, sfx: 0.4, muted: true }));
     expect(parsed).toEqual({
-      controls: { layout: 'column', hand: 'right', stick: 'fixed', preselectTarget: false, doubleTapAttack: false },
+      controls: { layout: 'column', hand: 'right', stick: 'fixed', preselectTarget: false, doubleTapAttack: false, battleSpeed: 1 },
       bgm: 0.2,
       sfx: 0.4,
       muted: true,
       textSpeed: 'normal',
       autoAdvance: false,
       motion: 'system',
+      seenBattles: [],
       seenTutorials: [],
     });
   });
@@ -63,13 +65,14 @@ describe('设置解析（旧存档兼容）', () => {
 
   it('保留合法的新字段', () => {
     const settings: GameSettings = {
-      controls: { layout: 'column', hand: 'right', stick: 'fixed', preselectTarget: false, doubleTapAttack: false },
+      controls: { layout: 'column', hand: 'right', stick: 'fixed', preselectTarget: false, doubleTapAttack: false, battleSpeed: 1 },
       bgm: 0.1,
       sfx: 0.9,
       muted: false,
       textSpeed: 'instant',
       autoAdvance: true,
       motion: 'reduced',
+      seenBattles: [],
       seenTutorials: ['dorm.quests', 'kitchen.controls'],
     };
     expect(parseSettings(JSON.stringify(settings))).toEqual(settings);

@@ -1,3 +1,4 @@
+import { BATTLE_SPEEDS } from '../battle/playback';
 import type { MVVMPlugin } from '@phaser-mvvm/phaser';
 import { cardHeader } from './card-kit';
 import { MODAL_NO_AUTOFOCUS, modalTransition } from './modal-guard';
@@ -31,9 +32,22 @@ export function buildControlSettings(preview: boolean): void {
         }
       });
     }
+    Row({ width: 'fill', alignItems: 'center', gap: TOUCH?.gap ?? 10 }, () => {
+      Text('遭遇战', { width: 128, size: 'sm' });
+      for (const speed of BATTLE_SPEEDS) {
+        Button(() => `${controls.battleSpeed === speed ? '● ' : ''}×${speed}`, {
+          name: `control-speed-${speed}`, width: 114, size: 'md', variant: 'secondary',
+          onClick: () => {
+            audioDirector.playClick();
+            controls.battleSpeed = speed;
+          },
+        });
+      }
+    });
     Text(() => controls.hand === 'right' ? '左手移动，右侧操作与观察' : '右手移动，左侧操作与观察', { size: 'sm' });
     Text('浮动时在移动侧下方按住并拖动', { size: 'sm', tone: 'muted' });
     Text('预选仍需确认，双击只对已选敌人生效', { size: 'sm', tone: 'muted' });
+    Text('加速时略过已看开场，首次技能原速', { size: 'sm', tone: 'muted' });
     Text(preview ? '立即生效 · 仅本次预览' : '立即生效 · 自动保存', { size: 'xs', tone: 'muted' });
   });
 }

@@ -183,7 +183,10 @@ export function openBattleIntro(
       transition: modalTransition(),
       dismissible: false,
       name: 'ch01-battle-intro',
-      onClose: callbacks.onClose,
+      // ModalHost 比场景 cleanup 更早销毁。切场不算迎战，不能在已释放的界面上开教程。
+      onClose: reason => {
+        if (reason !== 'scene') callbacks.onClose();
+      },
     },
   );
   return modal;
@@ -364,20 +367,44 @@ function composeCrest(scene: Phaser.Scene, tone: CardTone): Widget {
   return nodes.image;
 }
 
+interface SettlementPlayback {
+  readonly seen: boolean;
+  readonly finish: () => void;
+}
+
+/** 只操作本卡表现。返回键在可快进时也只消费一次激活。 */
+function settlementSkip(enabled: boolean) {
+  const pending = ref(enabled);
+  return {
+    pending,
+    panel: null as Widget | null,
+    finish: null as (() => void) | null,
+    consume(): boolean {
+      if (!pending.value || !this.finish) return false;
+      this.finish();
+      return true;
+    },
+  };
+}
+
+type SettlementSkip = ReturnType<typeof settlementSkip>;
+
 /** 经验块 + 升级块 + 生命一行。调用方负责「什么时候、放在哪」。 */
 function composeSettlementBlock(
   view: SettlementView,
   refs: SettlementRefs,
   reveal: RevealNode,
   theme: ReturnType<typeof getTheme>,
+  skip: SettlementSkip,
 ): void {
   const badge = view.expBadge;
-  reveal(
-    Panel({ width: 'fill', padding: 18, gap: 10, variant: 'surfaceAlt', radius: 8 }, () => {
+  const experience = reveal(
+    Panel({ width: 'fill', padding: 18, gap: 10, variant: 'surfaceAlt', radius: 8,
+      interactive: skip.pending.value, name: 'settlement-exp', label: '完成经验动画' }, () => {
       Row(
         { width: 'fill', gap: 12, justifyContent: 'space-between', alignItems: 'center' },
         () => {
-          Text(view.expLabel, { size: 'sm', tone: 'muted' });
+          Text(() => skip.pending.value ? `${view.expLabel} · 点按完成` : view.expLabel, { size: 'sm', tone: 'muted' });
           Row({ gap: 8, alignItems: 'center' }, () => {
             // 战败徽标单独一块，截图里要能一眼读到「仅 10%」。
             if (badge !== null) {
@@ -438,6 +465,10 @@ function composeSettlementBlock(
       });
     }),
   );
+  if (skip.pending.value) {
+    skip.panel = experience;
+    experience.onActivate = () => skip.consume();
+  }
   for (const levelUp of view.levelUps) {
     reveal(
       Stack({ width: 'fill' }, () => {
@@ -561,19 +592,42 @@ function animateSettlementValues(params: {
   readonly timeline: VictoryTimeline;
   readonly view: SettlementView | null;
   readonly report: BattleVictoryReport | null;
+  readonly playback?: SettlementPlayback;
+  readonly skip: SettlementSkip;
+  readonly revealed: readonly { node: Widget }[];
   readonly refs: SettlementRefs;
   readonly motion: Phaser.Tweens.Tween[];
 }): void {
   const { scene, reduced, timeline, view, report, refs, motion } = params;
   if (!view) return;
-  if (reduced || !report || view.expGained <= 0) {
+  const showEnd = () => {
     refs.gained.value = view.expGained;
     refs.level.value = view.end.level;
     refs.exp.value = view.end.exp;
     refs.need.value = view.end.need;
     refs.expFill.node?.setScale(view.end.ratio, 1);
+    refs.glint.node?.setAlpha(0);
+    params.skip.pending.value = false;
+    const panel = params.skip.panel;
+    if (panel) {
+      panel.onActivate = null;
+      panel.focusable = false;
+      panel.a11y = null;
+      panel.disableInteractive();
+    }
+  };
+  if (reduced || !report || view.expGained <= 0) {
+    showEnd();
     return;
   }
+  params.skip.finish = () => {
+    for (const tween of motion) tween.stop();
+    motion.length = 0;
+    for (const { node } of params.revealed) node.setAlpha(1).setScale(1);
+    for (const star of refs.levelStars) star.setScale(1);
+    for (const line of refs.levelUnderlines) line.setAlpha(0);
+    showEnd();
+  };
   const source = report;
   let lastLevel = view.start.level;
   motion.push(
@@ -602,12 +656,8 @@ function animateSettlementValues(params: {
         }
       },
       onComplete: () => {
-        refs.gained.value = view.expGained;
-        refs.level.value = view.end.level;
-        refs.exp.value = view.end.exp;
-        refs.need.value = view.end.need;
-        refs.expFill.node?.setScale(view.end.ratio, 1);
-        refs.glint.node?.setAlpha(0);
+        showEnd();
+        params.playback?.finish();
         // 落定那一下 `+N` 弹一下（只动 scale，不碰布局）。
         const gainedNode = refs.gainedNode.node;
         if (gainedNode) {
@@ -677,6 +727,7 @@ function revealSettlement(
 export function openBattleDefeat(
   mvvm: MVVMPlugin,
   options: {
+    readonly playback?: SettlementPlayback;
     /** 动画宿主（modal 本身在同一个场景里）；reduced 下不会用到 tween。 */
     readonly scene: Phaser.Scene;
     readonly reduced: boolean;
@@ -699,6 +750,7 @@ export function openBattleDefeat(
   const reduced = options.reduced;
   const motion: Phaser.Tweens.Tween[] = [];
   const refs = createSettlementRefs(view);
+  const skip = settlementSkip(!reduced && options.playback?.seen === true && (view?.expGained ?? 0) > 0);
 
   const revealed: { readonly node: Widget; readonly order: number }[] = [];
   const reveal: RevealNode = <T extends Widget>(node: T): T => {
@@ -742,7 +794,7 @@ export function openBattleDefeat(
               if (storyLines.length > 0) {
                 reveal(Text(storyLines.join('\n'), { size: 'md', align: 'center', tone: 'default' }));
               }
-              if (view) composeSettlementBlock(view, refs, reveal, theme);
+              if (view) composeSettlementBlock(view, refs, reveal, theme, skip);
               const hint = options.hint ?? '这不是游戏结束。你只是被踢出了梦域。';
               if (hint.trim() !== '') {
                 reveal(Text(hint, { size: 'sm', tone: 'muted', align: 'center' }));
@@ -764,6 +816,7 @@ export function openBattleDefeat(
                       size: 'md',
                       width: 200,
                       onClick: () => {
+                        if (skip.consume()) return;
                         modal?.close();
                         options.onRestart();
                       },
@@ -773,6 +826,7 @@ export function openBattleDefeat(
                       size: 'md',
                       width: 200,
                       onClick: () => {
+                        if (skip.consume()) return;
                         modal?.close();
                         options.onTitle();
                       },
@@ -783,6 +837,7 @@ export function openBattleDefeat(
                       size: 'lg',
                       width: 260,
                       onClick: () => {
+                        if (skip.consume()) return;
                         modal?.close();
                         options.onWake();
                       },
@@ -824,6 +879,9 @@ export function openBattleDefeat(
     view,
     report: options.report ?? null,
     refs,
+    playback: options.playback,
+    skip,
+    revealed,
     motion,
   });
   revealSettlement({
@@ -853,6 +911,7 @@ export function openBattleDefeat(
 export function openBattleVictory(
   mvvm: MVVMPlugin,
   callbacks: {
+    readonly playback?: SettlementPlayback;
     /** 动画宿主（modal 本身在同一个场景里）；reduced 下不会用到 tween。 */
     scene: Phaser.Scene;
     reduced: boolean;
@@ -874,6 +933,7 @@ export function openBattleVictory(
   const reduced = callbacks.reduced;
   const motion: Phaser.Tweens.Tween[] = [];
   const refs = createSettlementRefs(view);
+  const skip = settlementSkip(!reduced && callbacks.playback?.seen === true && (view?.expGained ?? 0) > 0);
 
   /** 分块出现的顺序 = 创建顺序；reduced 下不设透明，直接是终态。 */
   const revealed: { readonly node: Widget; readonly order: number }[] = [];
@@ -927,7 +987,7 @@ export function openBattleVictory(
                   );
                 }),
               );
-              if (view) composeSettlementBlock(view, refs, reveal, theme);
+              if (view) composeSettlementBlock(view, refs, reveal, theme, skip);
               if (callbacks.lines.length > 0) {
                 reveal(
                   Text(callbacks.lines.join('\n'), {
@@ -954,6 +1014,7 @@ export function openBattleVictory(
                       size: 'md',
                       width: 200,
                       onClick: () => {
+                        if (skip.consume()) return;
                         modal?.close();
                         callbacks.onRestart();
                       },
@@ -963,6 +1024,7 @@ export function openBattleVictory(
                       size: 'md',
                       width: 200,
                       onClick: () => {
+                        if (skip.consume()) return;
                         modal?.close();
                         callbacks.onTitle();
                       },
@@ -973,6 +1035,7 @@ export function openBattleVictory(
                       size: 'lg',
                       width: 280,
                       onClick: () => {
+                        if (skip.consume()) return;
                         modal?.close();
                         callbacks.onReturn();
                       },
@@ -1012,6 +1075,9 @@ export function openBattleVictory(
     view,
     report: callbacks.report ?? null,
     refs,
+    playback: callbacks.playback,
+    skip,
+    revealed,
     motion,
   });
   revealSettlement({

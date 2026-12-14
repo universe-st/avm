@@ -3,8 +3,8 @@ import { controlSettings, parseSettings, resetSettings, settings } from '../src/
 import { tutorialTip } from '../src/story/tutorials';
 import { actionLayout, stickArea } from '../src/ui/control-layout';
 
-const defaults = { layout: 'column', hand: 'right', stick: 'fixed', preselectTarget: false, doubleTapAttack: false } as const;
-const alternative = { layout: 'arc', hand: 'left', stick: 'floating', preselectTarget: false, doubleTapAttack: false } as const;
+const defaults = { layout: 'column', hand: 'right', stick: 'fixed', preselectTarget: false, doubleTapAttack: false, battleSpeed: 1 } as const;
+const alternative = { layout: 'arc', hand: 'left', stick: 'floating', preselectTarget: false, doubleTapAttack: false, battleSpeed: 1 } as const;
 
 describe('A10 探索操作偏好', () => {
   it('按字段归一化，缺字段与非法值不会影响其它设置', () => {

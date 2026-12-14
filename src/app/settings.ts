@@ -1,3 +1,4 @@
+import { parseSeenBattles, type BattleSpeed } from '../battle/playback';
 import { reactive, watch } from '@phaser-mvvm/core';
 import { isTutorialId, type TutorialId } from '../story/tutorials';
 
@@ -19,10 +20,12 @@ export interface ControlSettings {
   stick: 'fixed' | 'floating';
   preselectTarget: boolean;
   doubleTapAttack: boolean;
+  battleSpeed: BattleSpeed;
 }
 
 function normalizeControls(value?: Partial<ControlSettings>): ControlSettings {
   return {
+    battleSpeed: value?.battleSpeed === 1.5 || value?.battleSpeed === 2 ? value.battleSpeed : 1,
     preselectTarget: value?.preselectTarget === true,
     doubleTapAttack: value?.doubleTapAttack === true,
     layout: value?.layout === 'arc' ? 'arc' : 'column',
@@ -54,6 +57,7 @@ export interface GameSettings {
    * 旧版本没有这个字段，`parseSettings()` 归一化成空数组，不需要迁移脚本。
    */
   seenTutorials: string[];
+  seenBattles: string[];
 }
 
 export const SETTINGS_KEY = 'avm.settings.v1';
@@ -67,6 +71,7 @@ const DEFAULTS: GameSettings = {
   autoAdvance: false,
   motion: 'system',
   seenTutorials: [],
+  seenBattles: [],
 };
 
 const TEXT_SPEEDS: readonly TextSpeed[] = ['slow', 'normal', 'fast', 'instant'];
@@ -123,6 +128,7 @@ export function parseSettings(raw: string | null): GameSettings {
     textSpeed: normalizeTextSpeed(parsed.textSpeed),
     autoAdvance: parsed.autoAdvance === true,
     motion: normalizeMotion(parsed.motion),
+    seenBattles: parseSeenBattles(parsed.seenBattles),
     seenTutorials: normalizeSeenTutorials(parsed.seenTutorials),
   };
 }
@@ -193,6 +199,20 @@ export function markTutorialSeen(id: TutorialId, options: { readonly preview?: b
  */
 export function resetPreviewSeenTutorials(): void {
   previewSeenTutorials.clear();
+}
+
+/** 预览历史只活在本页，正式游戏不会读取预览记录。 */
+let previewBattles: string[] = [];
+export function seenBattles(preview: boolean): readonly string[] {
+  return preview ? previewBattles : settings.seenBattles;
+}
+
+export function rememberBattle(preview: boolean, ...keys: string[]): void {
+  const seen = seenBattles(preview);
+  const next = parseSeenBattles([...seen, ...keys]);
+  if (next.length === seen.length) return;
+  if (preview) previewBattles = next;
+  else settings.seenBattles = next;
 }
 
 /** 预览跨舞台共用内存副本，永不挂到自动保存的响应式树上。 */

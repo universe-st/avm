@@ -5,7 +5,8 @@ import { UIScene, type ModalHandle, type Widget } from '@phaser-mvvm/phaser';
 import { enterModule } from '../app/director';
 import { SCENE_KEYS } from '../app/scene-keys';
 import { applyCamera, getViewportPlan } from '../app/viewport';
-import { controlSettings, resolveReducedMotion, settings, textSpeedFactor } from '../app/settings';
+import { actionPlayback, enemyPauseMs, type BattleSpeed } from '../battle/playback';
+import { controlSettings, rememberBattle, seenBattles, resolveReducedMotion, settings, textSpeedFactor } from '../app/settings';
 import { saveProgress } from '../app/progress';
 import { SceneLifecycle } from '../app/scene-lifecycle';
 import { evaluateSaveAvailability } from '../app/save/save-availability';
@@ -420,6 +421,13 @@ export class BattleCh01Scene extends UIScene {
     return resolveReducedMotion();
   }
 
+  private actionSpeed: BattleSpeed = 1;
+  private previousEnemy = false;
+
+  private get encounterSpeed(): BattleSpeed {
+    return this.isKitchen ? controlSettings(this.preview).battleSpeed : 1;
+  }
+
   private get isKitchen(): boolean {
     return this.setup.arena === 'kitchen';
   }
@@ -618,6 +626,11 @@ export class BattleCh01Scene extends UIScene {
       return;
     }
 
+    if (this.encounterSpeed > 1 && seenBattles(this.preview).includes('opening')) {
+      this.startBattleBgm();
+      this.startKitchenBattleTutorial();
+      return;
+    }
     this.time.delayedCall(this.reduced ? 120 : 380, () => this.showBattleIntro());
   }
 
@@ -715,6 +728,8 @@ export class BattleCh01Scene extends UIScene {
     this.runId = this.lifecycle.beginRun();
     this.busy = false;
     this.ended = false;
+    this.actionSpeed = 1;
+    this.previousEnemy = false;
     this.settlement = null;
     this.runBeforeSettlement = null;
     this.battleSettled = false;
@@ -1558,6 +1573,7 @@ export class BattleCh01Scene extends UIScene {
     if (this.introOpen || this.ended) return;
     this.introOpen = true;
     this.actionsDisabled.value = true;
+    const run = this.runId;
     this.introModal = openBattleIntro(this.mvvm, {
       scene: this,
       badge: this.setup.intro.badge,
@@ -1567,12 +1583,16 @@ export class BattleCh01Scene extends UIScene {
       ruleText: this.setup.intro.ruleText,
       headKeys: this.introHeadKeys(),
       onClose: () => {
+        if (!this.lifecycle.isLive(run)) return;
         this.introOpen = false;
         this.introModal = null;
         if (!this.ended) {
           this.startBattleBgm();
           if (this.isFirstBattle()) this.startFirstBattleEnterTalk();
-          else this.startKitchenBattleTutorial();
+          else {
+            rememberBattle(this.preview, 'opening');
+            this.startKitchenBattleTutorial();
+          }
         }
       },
     });
@@ -1895,7 +1915,9 @@ export class BattleCh01Scene extends UIScene {
       });
       return;
     }
-    this.time.delayedCall(this.reduced ? 140 : 420, () => this.runEnemyTurn());
+    const pause = enemyPauseMs(this.reduced, this.isKitchen && this.previousEnemy, this.encounterSpeed);
+    this.previousEnemy = true;
+    this.time.delayedCall(pause, () => this.runEnemyTurn());
   }
 
   /**
@@ -2025,6 +2047,7 @@ export class BattleCh01Scene extends UIScene {
     if (this.busy || this.actionsDisabled.value) return;
     if (this.state.phase !== 'player' || this.state.activeId !== this.playerUnit().id) return;
 
+    this.previousEnemy = false;
     const beforeSlot = this.playerUnit().slot;
     // 落点选择（post-move）的收尾和普通行动不同：选「留在原地」时要先把角色
     // 从冲刺位退回原点位；选别的点由 `animateMove` 从冲刺位接下。
@@ -2469,7 +2492,7 @@ export class BattleCh01Scene extends UIScene {
     this.tweens.add({
       targets: clock,
       t: 1,
-      duration: ms,
+      duration: ms / this.actionSpeed,
       ease,
       onUpdate: () => {
         actor.setPosition(
@@ -2485,14 +2508,18 @@ export class BattleCh01Scene extends UIScene {
   }
 
   private playSteps(events: readonly BattleEvent[], done: () => void): void {
+    const runId = this.runId;
+    const playback = actionPlayback(events, this.encounterSpeed, seenBattles(this.preview));
+    this.actionSpeed = playback.speed;
     const steps: Step[] = [];
     for (const event of events) {
       const step = this.stepForEvent(event);
       if (step) steps.push(step);
     }
     const run = (index: number): void => {
-      if (!this.lifecycle.isLive(this.runId) || this.ended) return;
+      if (!this.lifecycle.isLive(runId) || this.ended) return;
       if (index >= steps.length) {
+        if (this.isKitchen && !this.reduced && playback.first.length) rememberBattle(this.preview, ...playback.first);
         done();
         return;
       }
@@ -2581,7 +2608,7 @@ export class BattleCh01Scene extends UIScene {
     this.tweens.add({
       targets: clock,
       t: 1,
-      duration: 340,
+      duration: 340 / this.actionSpeed,
       ease: 'Sine.easeInOut',
       onUpdate: () => {
         const t = clock.t;
@@ -2656,7 +2683,7 @@ export class BattleCh01Scene extends UIScene {
       this.playSfx(BATTLE_ASSET_KEYS.sfx.slash, 0.9);
       actor.playTrack(
         strip,
-        { reduced: this.reduced },
+        { reduced: this.reduced, speed: this.actionSpeed },
         () => {
           if (event.dodged) {
             // 目标在 dodge 事件里已经闪到相邻空位；攻击只落空，不结算伤害/图鉴。
@@ -2715,9 +2742,9 @@ export class BattleCh01Scene extends UIScene {
             });
           }
           if (event.targetHp <= 0 && this.state.enemies.some((enemy) => enemy.hp > 0)) {
-            this.time.delayedCall(this.reduced ? 60 : 220, () => {
+            this.time.delayedCall((this.reduced ? 60 : 220) / this.actionSpeed, () => {
               if (this.lifecycle.isLive(this.runId)) {
-                targetActor?.die({ reduced: this.reduced, player: false });
+                targetActor?.die({ reduced: this.reduced, speed: this.actionSpeed, player: false });
               }
             });
           }
@@ -2783,7 +2810,7 @@ export class BattleCh01Scene extends UIScene {
       reduced: this.reduced,
       depth: LAYERS.effects - 10,
     });
-    this.time.delayedCall(140, next);
+    this.time.delayedCall(140 / this.actionSpeed, next);
   }
 
   private animateGuard(next: () => void): void {
@@ -2796,13 +2823,13 @@ export class BattleCh01Scene extends UIScene {
       });
     }
     this.playSfx(BATTLE_ASSET_KEYS.sfx.guard, 0.75);
-    this.time.delayedCall(this.reduced ? 120 : 280, next);
+    this.time.delayedCall((this.reduced ? 120 : 280) / this.actionSpeed, next);
   }
 
   private animateWait(next: () => void): void {
     const actor = this.playerActor;
     if (actor) this.floatLabel('待机', actor.headPoint.x, actor.headPoint.y - 50, MUTED);
-    this.time.delayedCall(this.reduced ? 80 : 200, next);
+    this.time.delayedCall((this.reduced ? 80 : 200) / this.actionSpeed, next);
   }
 
   private animateHeal(
@@ -2818,7 +2845,7 @@ export class BattleCh01Scene extends UIScene {
     actor.flash(0x9cf0b0, 90);
     this.floatLabel(`+${event.amount}`, actor.headPoint.x, actor.headPoint.y - 46, SUCCESS);
     this.showPlayerHp(Math.max(0, event.hp - event.amount), event.hp);
-    this.time.delayedCall(this.reduced ? 100 : 300, next);
+    this.time.delayedCall((this.reduced ? 100 : 300) / this.actionSpeed, next);
   }
 
   private animateItemAttack(
@@ -2853,11 +2880,11 @@ export class BattleCh01Scene extends UIScene {
       enemy?.maxHp ?? event.targetHp + event.amount,
     );
     if (event.targetHp <= 0 && this.state.enemies.some((unit) => unit.hp > 0)) {
-      this.time.delayedCall(this.reduced ? 60 : 220, () => {
-        if (this.lifecycle.isLive(this.runId)) targetActor?.die({ reduced: this.reduced, player: false });
+      this.time.delayedCall((this.reduced ? 60 : 220) / this.actionSpeed, () => {
+        if (this.lifecycle.isLive(this.runId)) targetActor?.die({ reduced: this.reduced, speed: this.actionSpeed, player: false });
       });
     }
-    this.time.delayedCall(this.reduced ? 100 : 320, next);
+    this.time.delayedCall((this.reduced ? 100 : 320) / this.actionSpeed, next);
   }
 
   private animateEnemyFace(
@@ -2878,7 +2905,7 @@ export class BattleCh01Scene extends UIScene {
         depth: LAYERS.effects,
       });
     }
-    this.time.delayedCall(this.reduced ? 80 : 160, next);
+    this.time.delayedCall((this.reduced ? 80 : 160) / this.actionSpeed, next);
   }
 
   private animateEnemyMove(
@@ -2897,10 +2924,10 @@ export class BattleCh01Scene extends UIScene {
     if (event.blocked) {
       const dx = (to.x - from.x) * 0.18;
       const dy = (to.y - from.y) * 0.18;
-      actor.nudge(dx, dy, 130);
+      actor.nudge(dx, dy, 130 / this.actionSpeed);
       actor.setFacing(event.facing);
       this.floatLabel('被挡住', from.x, from.y - 190, MUTED);
-      this.time.delayedCall(this.reduced ? 80 : 180, next);
+      this.time.delayedCall((this.reduced ? 80 : 180) / this.actionSpeed, next);
       return;
     }
 
@@ -2916,7 +2943,7 @@ export class BattleCh01Scene extends UIScene {
     this.tweens.add({
       targets: clock,
       t: 1,
-      duration: 260,
+      duration: 260 / this.actionSpeed,
       ease: 'Sine.easeInOut',
       onUpdate: () => {
         actor.setPosition(
@@ -2961,7 +2988,7 @@ export class BattleCh01Scene extends UIScene {
       reduced: this.reduced,
       depth: LAYERS.effects,
     });
-    this.time.delayedCall(this.reduced ? 40 : 90, () => {
+    this.time.delayedCall((this.reduced ? 40 : 90) / this.actionSpeed, () => {
       impactRing(this, point.x, point.y - 28, {
         color: DANGER,
         radius: 380,
@@ -3027,7 +3054,7 @@ export class BattleCh01Scene extends UIScene {
         );
         actor.playStrike(
           strip,
-          { reduced: this.reduced },
+          { reduced: this.reduced, speed: this.actionSpeed },
           () => {
             if (!this.lifecycle.isLive(this.runId)) return;
             // 落地/震地的冲击圈仍画在它自己的点位上（判定是原地招式）。
@@ -3053,10 +3080,10 @@ export class BattleCh01Scene extends UIScene {
     if (isQuake) {
       this.playSfx(BATTLE_ASSET_KEYS.sfx.quake, 0.95);
       this.playEnemyImpactFx(true, point);
-      this.time.delayedCall(this.reduced ? 90 : 260, () => {
+      this.time.delayedCall((this.reduced ? 90 : 260) / this.actionSpeed, () => {
         this.resolveEnemyHit(event, targetPoint);
       });
-      this.time.delayedCall(this.reduced ? 180 : 780, next);
+      this.time.delayedCall((this.reduced ? 180 : 780) / this.actionSpeed, next);
       return;
     }
 
@@ -3066,17 +3093,17 @@ export class BattleCh01Scene extends UIScene {
       const dx = Math.cos((angle * Math.PI) / 180) * 42;
       const dy = -Math.sin((angle * Math.PI) / 180) * 42;
       const anchor = actor?.position ?? point;
-      actor?.nudge(dx, dy, 150);
+      actor?.nudge(dx, dy, 150 / this.actionSpeed);
       slashArc(this, { x: anchor.x, y: anchor.y - 90 }, angle, {
         radius: 130,
         color: DANGER,
         reduced: this.reduced,
         depth: LAYERS.effects + 6,
       });
-      this.time.delayedCall(this.reduced ? 90 : 180, () => {
+      this.time.delayedCall((this.reduced ? 90 : 180) / this.actionSpeed, () => {
         this.resolveEnemyHit(event, targetPoint);
       });
-      this.time.delayedCall(this.reduced ? 180 : 580, () => {
+      this.time.delayedCall((this.reduced ? 180 : 580) / this.actionSpeed, () => {
         // 兜底路径也要回位，否则缺帧动画时怪物会永远停在玩家身旁。
         if (melee && actor) this.returnToSlot(actor, event.from, next);
         else next();
@@ -3118,7 +3145,7 @@ export class BattleCh01Scene extends UIScene {
     });
     if (!this.reduced) this.cameras.main.flash(220, 192, 57, 43);
     screenRumble(this, { ms: 320, intensity: 0.012, reduced: this.reduced });
-    this.time.delayedCall(this.reduced ? 320 : 1000, next);
+    this.time.delayedCall((this.reduced ? 320 : 1000) / this.actionSpeed, next);
   }
 
   private animateVictory(next: () => void): void {
@@ -3127,7 +3154,7 @@ export class BattleCh01Scene extends UIScene {
     const dead = this.state.enemies.filter((enemy) => enemy.hp <= 0);
     for (const [id, actor] of this.enemyActors) {
       const enemy = this.state.enemies.find((unit) => unit.id === id);
-      if (!enemy || enemy.hp <= 0) actor.die({ reduced: this.reduced, player: false });
+      if (!enemy || enemy.hp <= 0) actor.die({ reduced: this.reduced, speed: this.actionSpeed, player: false });
     }
     const point = dead[0]
       ? this.layout.slots[dead[0].slot]
@@ -3139,15 +3166,15 @@ export class BattleCh01Scene extends UIScene {
       seed: this.seed + 99,
       depth: LAYERS.effects + 8,
     });
-    this.time.delayedCall(this.reduced ? 180 : 620, next);
+    this.time.delayedCall((this.reduced ? 180 : 620) / this.actionSpeed, next);
   }
 
   private animateDefeat(next: () => void): void {
     // 战败判定那一刻就换曲：战斗曲淡出、失败曲《驱逐》进来，随后才弹结算卡。
     this.startDefeatBgm();
-    this.playerActor?.die({ reduced: this.reduced, player: true });
+    this.playerActor?.die({ reduced: this.reduced, speed: this.actionSpeed, player: true });
     if (!this.reduced) this.cameras.main.flash(160, 192, 57, 43);
-    this.time.delayedCall(this.reduced ? 160 : 480, next);
+    this.time.delayedCall((this.reduced ? 160 : 480) / this.actionSpeed, next);
   }
 
   // ------------------------------------------------------------------ HUD / 绘制
@@ -3721,6 +3748,17 @@ export class BattleCh01Scene extends UIScene {
     bgmManager.play('ch01Defeat');
   }
 
+  private settlementPlayback(key: 'victory' | 'defeat') {
+    if (!this.isKitchen) return undefined;
+    const run = this.runId;
+    return {
+      seen: seenBattles(this.preview).includes(key),
+      finish: () => {
+        if (this.lifecycle.isLive(run)) rememberBattle(this.preview, key);
+      },
+    };
+  }
+
   private showVictoryOverlay(): void {
     if (this.victoryModal) return;
     this.settleBattleOnce(true);
@@ -3733,6 +3771,7 @@ export class BattleCh01Scene extends UIScene {
       title: this.setup.title,
       lines: this.setup.victory.lines,
       report: this.settlementReport(),
+      playback: this.settlementPlayback('victory'),
       preview: this.preview,
       returnLabel: this.isKitchen ? '回御膳房' : '继续',
       onReturn: () => {
@@ -3788,6 +3827,7 @@ export class BattleCh01Scene extends UIScene {
       lines: this.setup.defeat.lines,
       // 失败结算：经验（本场 10%）/ 升级 / 生命已恢复。预览只有演示数据，不写盘。
       report: this.settlementReport(),
+      playback: this.settlementPlayback('defeat'),
       hint: this.isKitchen
         ? '回到最近的落脚处，再来一次。'
         : '这不是游戏结束。你只是被踢出了梦域。',

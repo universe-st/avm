@@ -244,7 +244,7 @@ export class BattleActor {
 
   /** 播解离突刺帧序列；`onHit` 在命中帧触发，`onDone` 在整段结束触发。 */
   playAttack(
-    options: { readonly reduced: boolean },
+    options: { readonly reduced: boolean; readonly speed?: number },
     onHit: () => void,
     onDone: () => void,
   ): void {
@@ -259,7 +259,7 @@ export class BattleActor {
    */
   playTrack(
     strip: BattleStrikeStrip | undefined,
-    options: { readonly reduced: boolean },
+    options: { readonly reduced: boolean; readonly speed?: number },
     onHit: () => void,
     onDone: () => void,
   ): void {
@@ -273,15 +273,16 @@ export class BattleActor {
    */
   playStrike(
     strip: BattleStrikeStrip | undefined,
-    options: { readonly reduced: boolean },
+    options: { readonly reduced: boolean; readonly speed?: number },
     onHit: () => void,
     onDone: () => void,
     flip = false,
   ): void {
     this.stopAttackTimer();
+    const speed = options.speed ?? 1;
     if (!strip || options.reduced || !this.scene.textures.exists(strip.key)) {
       onHit();
-      this.scene.time.delayedCall(options.reduced ? 80 : 160, onDone);
+      this.scene.time.delayedCall((options.reduced ? 80 : 160) / speed, onDone);
       return;
     }
 
@@ -317,7 +318,7 @@ export class BattleActor {
           this.attackFrozenUntil = 0;
         }
 
-        this.attackElapsed += delta;
+        this.attackElapsed += delta * speed;
         const index = frameIndexAt(this.attackElapsed, strip.frameCount, strip.frameMs);
         if (index !== this.attackFrame) {
           this.attackFrame = index;
@@ -326,7 +327,7 @@ export class BattleActor {
         if (!this.attackHit && index >= strip.hitFrame) {
           this.attackHit = true;
           if ((strip.hitFreezeMs ?? 0) > 0) {
-            this.attackFrozenUntil = now + (strip.hitFreezeMs ?? 0);
+            this.attackFrozenUntil = now + (strip.hitFreezeMs ?? 0) / speed;
           }
           onHit();
         }
@@ -373,7 +374,7 @@ export class BattleActor {
     });
   }
 
-  die(options: { readonly reduced: boolean; readonly player: boolean }): void {
+  die(options: { readonly reduced: boolean; readonly player: boolean; readonly speed?: number }): void {
     this.stopAttackTimer();
     this.stopBreathing();
     this.setActive(false);
@@ -389,13 +390,13 @@ export class BattleActor {
       scaleX: this.baseScale * (options.player ? 1 : 0.92),
       scaleY: this.baseScale * (options.player ? 1 : 0.92),
       y: this.feet.y + (options.player ? 34 : 0),
-      duration: options.player ? 420 : 520,
+      duration: (options.player ? 420 : 520) / (options.speed ?? 1),
       ease: 'Quad.easeIn',
     });
     this.scene.tweens.add({
       targets: this.shadow,
       alpha: 0,
-      duration: options.player ? 420 : 520,
+      duration: (options.player ? 420 : 520) / (options.speed ?? 1),
     });
   }
 
