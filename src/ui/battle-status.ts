@@ -1,0 +1,40 @@
+import type { BattleSetup, BattleUnit } from '../battle/types';
+import { critChance, critDamageBonus, dodgeChance } from '../rpg/attributes';
+import type { ActiveBuff } from '../rpg/items';
+
+/** 面粉包降暴击只属于受影响的敌人。增援同样按实例 id 对照开场值。 */
+export function critLoss(setup: BattleSetup, enemy: BattleUnit): number {
+  const base = setup.enemies.find(unit => unit.id === enemy.id)
+    ?? setup.reserve?.find(unit => unit.id === enemy.id);
+  return Math.max(0, (base?.crit ?? 0) - enemy.crit);
+}
+
+/** 数值按战斗实时快照展示，避免用等级表覆盖道具效果。 */
+export function statusLines(player: BattleUnit, buffs: readonly ActiveBuff[]): string[] {
+  const percent = (ratio: number) => `${(ratio * 100).toFixed(1)}%`;
+  const lines = [
+    `生命 ${player.hp}/${player.maxHp}　降到 0 时无法继续战斗。`,
+    `攻击 ${player.atk}　影响攻击伤害。速度 ${player.spd}　影响行动顺序。`,
+    `防御 ${player.defense}　抵消伤害。${player.guarding ? '防御中，受到的伤害减半。' : '选择防御可使伤害减半。'}`,
+    `闪避 ${player.dodge}　闪避率 ${percent(dodgeChance(player.dodge))}。`,
+    `暴击 ${player.crit}　暴击率 ${percent(critChance(player.crit))}，增伤 ${percent(critDamageBonus(player.crit))}。`,
+  ];
+  if (player.willMax > 0) {
+    lines.push(`意志 ${player.will}/${player.willMax}　实心格可用于技能。移动、防御、待机、使用战斗物品或防御中受击各回复 1 格。`);
+  }
+  for (const buff of buffs) lines.push(`▲ ${buff.name}　暴击 +${buff.critBonus}，含本场还剩 ${buff.battlesLeft} 场。`);
+  return lines;
+}
+
+/** 受击立刻扣血，延迟一段再收残影。治疗只让新增部分从旧值向右长。 */
+export function lifeFrame(from: number, to: number, t: number) {
+  const healing = to > from;
+  const progress = healing ? t : Math.max(0, (t - 0.35) / 0.65);
+  return { solid: t === 1 ? to : Math.min(from, to), edge: from + (to - from) * progress, healing };
+}
+
+/** 只缩放发生变化的格子，消耗收缩，回复从空心长满。 */
+export function willFill(index: number, from: number, to: number, t: number): number {
+  const before = Number(index < from);
+  return before + (Number(index < to) - before) * t;
+}

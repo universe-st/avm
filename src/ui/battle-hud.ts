@@ -1,9 +1,11 @@
 import Phaser from 'phaser';
-import { Branch, Column, Panel, Row, Spacer, Text } from '@phaser-mvvm/widgets/compose';
+import { Branch, Column, Image, Panel, Row, Spacer, Text } from '@phaser-mvvm/widgets/compose';
 import type { Ref } from '@phaser-mvvm/core';
 import { bindValue, type Widget } from '@phaser-mvvm/phaser';
 import { buildDialoguePanel, buildStageHeader, type DialoguePanelModel } from './hud-kit';
 import { BATTLE_HEAD_KEYS, UI_ICON_KEYS } from '../assets/keys';
+import type { BattleUnit } from '../battle/types';
+import { lifeMeter, willMeter } from './battle-meters';
 import { commandWidth } from './battle-command-width';
 import { iconButton } from './card-kit';
 import { AVM_THEME } from '../theme/theme';
@@ -17,16 +19,14 @@ const CONFIRM_RED = 0xff5c4d;
 export const BATTLE_PANEL_MAX_HEIGHT = TOUCH ? BATTLE_LAYOUT.bottomHeight - 24 : 300;
 const ACTION_SIZE = { width: 'fill' as const, height: TOUCH?.action ?? AVM_THEME.controlHeight.md };
 
-/** 提示列宽（设计 px）：面板内容宽 632 − 意志一行 144 − 间距 10。 */
-const HINT_COLUMN_WIDTH = 478;
-
 export interface BattleHudModel {
   /** 场景实例：攻击键的图标要染色（纯白烘焙的图标压在鎏金主按钮上看不清），得自己 `make.image`。 */
   readonly scene: Phaser.Scene;
   /** 顶栏右上角的短信息（行动数 / 敌方数量）。 */
   readonly turnLabel: Ref<string>;
-  readonly playerLabel: Ref<string>;
-  /** 玩家是否处于「防御中」：拆成独立徽标，不再拼进 `playerLabel`（拼进去会把「小白」按钮顶出面板）。 */
+  readonly player: Ref<BattleUnit>;
+  readonly critBonus: number;
+  readonly onStatus: () => void;
   readonly guarding: Ref<boolean>;
   readonly hintText: Ref<string>;
   readonly logText: Ref<string>;
@@ -40,8 +40,6 @@ export interface BattleHudModel {
   readonly attackDisabled: Ref<boolean>;
   /** 移动选择中：灰防御（移动按钮保留为「取消移动」）。 */
   readonly guardDisabled: Ref<boolean>;
-  /** 意志圆点 / 上限；空字符串 = 不显示（第一场没有技能）。 */
-  readonly willText: Ref<string>;
   /** 战斗物品按钮（小馒头）是否可用。 */
   readonly itemDisabled: Ref<boolean>;
   /** 待机按钮是否可用（通常和行动禁用一致）。 */
@@ -179,44 +177,15 @@ function buildActions(model: BattleHudModel): void {
         alignSelf: 'center',
       },
       () => {
-        Row({ width: 'fill', gap: 8, alignItems: 'center' }, () => {
-          // 玩家名字 / 等级 / HP / 闪避：长度恒定，「防御中」不在这一行里。
-          Text(() => model.playerLabel.value, { size: 'md', tone: 'primary' });
-          // 「防御中」是状态、不是名字的一部分：单独一枚徽标，只在防御时占位。
-          Panel(
-            {
-              padding: [2, 10, 2, 10],
-              variant: 'surfaceAlt',
-              radius: 999,
-              border: true,
-              blockPointer: false,
-              visible: () => model.guarding.value,
-            },
-            () => {
-              Text('防御中', { size: 'xs', tone: 'primary' });
-            },
-          );
-          Spacer({ grow: 1 });
+        Row({ width: 'fill', gap: TOUCH?.gap ?? 8, alignItems: 'center' }, () => {
+          buildStatus(model);
           iconButton('小白', BATTLE_HEAD_KEYS.xiaobai, {
             size: 'sm',
             width: 104,
             onClick: model.onCodex,
           });
         });
-        // 提示与意志同一行：提示吃掉剩余宽度（最多两行），意志圆点靠右。
-        Row({ width: 'fill', gap: 10, alignItems: 'start' }, () => {
-          // 提示列给固定宽（面板内容宽 632 − 意志 144 − 间距 10 = 478）：只写 `grow: 1` 时
-          // 自动宽的折行标签会按整行宽去折，长提示会把右边的意志圆点顶出面板。
-          Column({ width: HINT_COLUMN_WIDTH }, () => {
-            Text(() => model.hintText.value, {
-              size: 'sm',
-              tone: 'muted',
-              wrap: true,
-              maxLines: 2,
-            });
-          });
-          Text(() => model.willText.value, { size: 'sm', tone: 'muted' });
-        });
+        Text(() => model.hintText.value, { size: 'sm', tone: 'muted', wrap: true, maxLines: 2 });
         buildCommands(model);
         Text(() => model.logText.value, {
           size: 'sm',
@@ -227,6 +196,47 @@ function buildActions(model: BattleHudModel): void {
       },
     );
   });
+}
+
+/** 与小白键等高，保留双行提示和三行日志的纵向预算。 */
+function buildStatus(model: BattleHudModel): void {
+  const player = () => model.player.value;
+  const max = player().willMax;
+  const height = AVM_THEME.controlHeight.sm;
+  const avatar = Math.min(height - 4, 68);
+  const panel = Panel({
+    name: 'battle-status', label: '查看战斗属性', interactive: true,
+    width: 'fill', height, direction: 'horizontal', alignItems: 'center',
+    variant: 'surfaceAlt', gap: 6, padding: [0, 6, 0, 2],
+  }, () => {
+    Image({ texture: BATTLE_HEAD_KEYS.zhou, width: avatar, height: avatar });
+    Column({ width: 'fill', gap: height > 70 ? 6 : 0 }, () => {
+      Row({ width: 'fill', gap: 8, alignItems: 'center' }, () => {
+        Text(() => `${player().name}  Lv.${player().level}`, { size: 'sm', tone: 'primary' });
+        Panel({
+          direction: 'horizontal', alignItems: 'center', gap: 3, padding: 0,
+          variant: 'plain', blockPointer: false, visible: () => model.guarding.value,
+        }, () => {
+          Image({ texture: UI_ICON_KEYS.guard, width: 22, height: 22 });
+          Text('防御中', { size: 'xs', tone: 'primary' });
+        });
+        if (model.critBonus > 0) Text(`▲ 暴击 +${model.critBonus}`, { size: 'xs', tone: 'primary' });
+        Spacer({ grow: 1 });
+        Text('属性 ›', { size: 'xs', tone: 'primary' });
+      });
+      Row({ width: 'fill', gap: 5, alignItems: 'center' }, () => {
+        Text('HP', { size: 'xs' });
+        lifeMeter(model.scene, () => player().hp / player().maxHp, max ? Math.min(176, 236 - max * 18) : 240);
+        Text(() => `${player().hp}/${player().maxHp}`, { size: 'sm' });
+        if (max > 0) {
+          Spacer({ grow: 1 });
+          Text('意志', { size: 'xs', tone: 'primary' });
+          willMeter(model.scene, () => player().will, max);
+        }
+      });
+    });
+  });
+  panel.onActivate = model.onStatus;
 }
 
 /** 单排五键，战场与上下信息行不参与主次切换。 */

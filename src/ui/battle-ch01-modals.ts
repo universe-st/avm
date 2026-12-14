@@ -1344,3 +1344,22 @@ export function openBattleExit(
   );
   return modal;
 }
+
+/** 纯展示，关闭后保留原来的选点、选敌和待落位状态。 */
+export function openBattleStatus(
+  mvvm: MVVMPlugin, title: string, lines: readonly string[], onClose: () => void,
+): ModalHandle {
+  const modal = mvvm.modal.open(() => {
+    Panel({ width: 620, padding: 0, variant: 'surface', elevation: 10 }, () => {
+      cardHeader(title);
+      Column({ width: 'fill', padding: 24, gap: 14 }, () => {
+        for (const line of lines) Text(line, { size: 'sm', wrap: true });
+        goldRule('fill');
+        iconButton('返回', UI_ICON_KEYS.back, {
+          width: 220, size: 'md', alignSelf: 'center', onClick: () => modal.close(),
+        });
+      });
+    });
+  }, { ...MODAL_NO_AUTOFOCUS, transition: modalTransition(), dismissible: true, name: 'battle-status-help', onClose });
+  return modal;
+}

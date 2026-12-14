@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { ref } from '@phaser-mvvm/core';
+import { ref, type Ref } from '@phaser-mvvm/core';
 import { UIScene, type ModalHandle, type Widget } from '@phaser-mvvm/phaser';
 import { enterModule } from '../app/director';
 import { SCENE_KEYS } from '../app/scene-keys';
@@ -47,7 +47,8 @@ import {
   startNextTurn,
 } from '../battle/core/battle';
 import { previewOrder } from '../battle/core/gauge';
-import { willLabel } from '../battle/core/will';
+import { critLoss, statusLines } from '../ui/battle-status';
+import { activeCritBonus } from '../rpg/items';
 import {
   railMotionAlpha,
   railTransition,
@@ -117,6 +118,7 @@ import {
   openBattleIntro,
   openBattleSkill,
   openBattleItems,
+  openBattleStatus,
   openBattleVictory,
 } from '../ui/battle-ch01-modals';
 import type { BattleVictoryReport } from '../ui/battle-victory-view';
@@ -386,8 +388,8 @@ export class BattleCh01Scene extends UIScene {
   private codexModal: ModalHandle | null = null;
 
   private readonly turnLabel = ref('战斗');
-  private readonly playerLabel = ref('');
-  /** 玩家是否「防御中」：HUD 上单独一枚徽标，不拼进 `playerLabel`。 */
+  private statusModal: ModalHandle | null = null;
+  private playerStatus!: Ref<BattleUnit>;
   private readonly guarding = ref(false);
   private readonly hintText = ref('');
   /** 选目标 / 落点选择时，与「你的回合」同位置的红色常驻提示。 */
@@ -397,7 +399,6 @@ export class BattleCh01Scene extends UIScene {
   /** 已选中有效目标：攻击键变「确认攻击」并红色发光。 */
   private readonly confirming = ref(false);
   private readonly moveLabel = ref('移动');
-  private readonly willText = ref('');
   private readonly itemDisabled = ref(true);
   private readonly waitDisabled = ref(true);
   private readonly actionsDisabled = ref(true);
@@ -529,6 +530,8 @@ export class BattleCh01Scene extends UIScene {
 
     this.prepareTextures();
     // HUD 先挂载：页眉的底边（安全区把它推下来多少）只能从排好的页面上读。
+    this.playerStatus = ref(this.playerUnit());
+    this.guarding.value = this.playerUnit().guarding;
     super.create();
     // 新手指引的呈现器要在 `super.create()`（挂载 mvvm/页面）之后建。
     this.tutorial = new TutorialPresenter(this.mvvm, {
@@ -648,7 +651,9 @@ export class BattleCh01Scene extends UIScene {
     this.hudHeader = buildBattleHud({
       scene: this,
       turnLabel: this.turnLabel,
-      playerLabel: this.playerLabel,
+      player: this.playerStatus,
+      critBonus: activeCritBonus(this.run.activeBuffs),
+      onStatus: () => this.openStatus(),
       guarding: this.guarding,
       hintText: this.hintText,
       logText: this.logText,
@@ -659,7 +664,6 @@ export class BattleCh01Scene extends UIScene {
       actionsDisabled: this.actionsDisabled,
       attackDisabled: this.attackDisabled,
       guardDisabled: this.guardDisabled,
-      willText: this.willText,
       itemDisabled: this.itemDisabled,
       waitDisabled: this.waitDisabled,
       railHeight: this.layout.railHeight,
@@ -1946,7 +1950,7 @@ export class BattleCh01Scene extends UIScene {
   private playerAction(action: BattleAction): void {
     if (this.ended || this.transitioning || !this.lifecycle.isLive(this.runId)) return;
     if (this.menuModal?.open === true) return;
-    if (this.skillModal?.open === true || this.itemModal?.open === true || this.codexModal?.open === true) return;
+    if (this.hasBattleModal()) return;
     if (this.busy || this.actionsDisabled.value) return;
     if (this.state.phase !== 'player' || this.state.activeId !== this.playerUnit().id) return;
 
@@ -1974,6 +1978,8 @@ export class BattleCh01Scene extends UIScene {
     this.actionsDisabled.value = true;
     this.setMoveMode(false);
     this.state = result.state;
+    this.playerStatus.value = this.playerUnit();
+    this.guarding.value = this.playerStatus.value.guarding;
     this.playSteps(result.events, () => {
       // 落点选了「留在原地」：没有 move 事件，从冲刺位（目标身旁）退回原点位；
       // 选了别的点则由 `animateMove` 从冲刺位接下，并把 hold 清掉。
@@ -2043,7 +2049,7 @@ export class BattleCh01Scene extends UIScene {
     audioDirector.playClick();
     if (this.busy || this.introOpen || this.actionsDisabled.value) return;
     if (this.state.pendingMove) return;
-    if (this.skillModal?.open === true || this.itemModal?.open === true || this.codexModal?.open === true) return;
+    if (this.hasBattleModal()) return;
     if (!playerCanAttack(this.setup, this.playerUnit().id)) {
       if (this.isFirstBattle() && !this.firstBattleAttackLocked) {
         this.startFirstBattleAttackTalk();
@@ -2126,7 +2132,7 @@ export class BattleCh01Scene extends UIScene {
   private onItem(): void {
     audioDirector.playClick();
     if (this.busy || this.ended || this.actionsDisabled.value) return;
-    if (this.skillModal?.open === true || this.itemModal?.open === true || this.codexModal?.open === true) return;
+    if (this.hasBattleModal()) return;
     if (this.state.activeId !== this.playerUnit().id) return;
     if (this.playerUnit().hp >= this.playerUnit().maxHp) {
       this.flashHint('生命已满，先别浪费小馒头。', '生命已满');
@@ -2161,7 +2167,7 @@ export class BattleCh01Scene extends UIScene {
   private onMove(): void {
     audioDirector.playClick();
     if (this.busy || this.ended || this.actionsDisabled.value) return;
-    if (this.skillModal?.open === true || this.itemModal?.open === true || this.codexModal?.open === true) return;
+    if (this.hasBattleModal()) return;
     if (this.state.activeId !== this.playerUnit().id) return;
     if (this.targetingSkillId) {
       this.clearTargeting();
@@ -2188,7 +2194,7 @@ export class BattleCh01Scene extends UIScene {
 
   private onSlotPointer(slot: SlotId): void {
     if (this.busy || this.ended || this.talkVisible.value) return;
-    if (this.skillModal?.open === true || this.itemModal?.open === true || this.codexModal?.open === true) return;
+    if (this.hasBattleModal()) return;
     if (this.state.activeId !== this.playerUnit().id) return;
 
     const pending = this.state.pendingMove;
@@ -2208,7 +2214,7 @@ export class BattleCh01Scene extends UIScene {
 
   private onEnemyPointer(id: string): void {
     if (this.ended || this.busy || this.talkVisible.value || this.state.pendingMove) return;
-    if (this.skillModal?.open === true || this.itemModal?.open === true || this.codexModal?.open === true) return;
+    if (this.hasBattleModal()) return;
     if (this.menuModal?.open === true) return;
     if (!this.targetingSkillId) {
       this.flashHint('先点「攻击」选择技能，再选目标。', '先选技能');
@@ -2227,9 +2233,28 @@ export class BattleCh01Scene extends UIScene {
     this.syncHud();
   }
 
+  private hasBattleModal(): boolean {
+    return this.statusModal !== null || this.skillModal?.open === true ||
+      this.itemModal?.open === true || this.codexModal?.open === true;
+  }
+
+  private openStatus(): void {
+    if (this.busy || this.ended || this.transitioning || this.introOpen || this.actionsDisabled.value ||
+        this.hasBattleModal() || this.menuModal?.open || this.tutorial?.open) return;
+    audioDirector.playClick();
+    const player = this.playerUnit();
+    const lines = statusLines(player, this.run.activeBuffs);
+    for (const enemy of this.livingEnemies()) {
+      const loss = critLoss(this.setup, enemy);
+      if (loss) lines.push(`▼ ${enemy.name}　暴击 −${loss}（本场）`);
+    }
+    this.statusModal = openBattleStatus(this.mvvm, `${player.name} Lv.${player.level} · 战斗属性`, lines,
+      () => { this.statusModal = null; });
+  }
+
   private openCodex(): void {
     if (this.ended || this.busy || this.introOpen) return;
-    if (this.skillModal?.open === true || this.itemModal?.open === true || this.codexModal?.open === true) return;
+    if (this.hasBattleModal()) return;
     if (this.menuModal?.open === true) return;
     audioDirector.playClick();
     const allSetupEnemies = [...this.setup.enemies, ...(this.setup.reserve ?? [])];
@@ -2882,6 +2907,7 @@ export class BattleCh01Scene extends UIScene {
     if (event.dodged) return;
     const target = this.state.party.find((unit) => unit.id === event.targetId);
     if (event.hit) {
+      this.playerStatus.value = this.playerUnit();
       this.showPlayerHp(event.targetHp + event.amount, event.targetHp);
       this.playerActor?.flash(0xffffff, 90);
       this.floatNumber(
@@ -3066,11 +3092,8 @@ export class BattleCh01Scene extends UIScene {
       this.state.activeId === player.id;
 
     this.turnLabel.value = `第 ${this.state.seq + 1} 动 · 敌方 ${living.length}`;
-    // 「防御中」不在这一行里（它会把这行顶长、把「小白」按钮挤出面板），HUD 上是单独一枚徽标。
-    this.playerLabel.value = `${player.name} Lv.${player.level}  HP ${player.hp}/${player.maxHp} · 闪避 ${player.dodge}`;
+    this.playerStatus.value = player;
     this.guarding.value = player.guarding === true;
-    const will = willLabel(player);
-    this.willText.value = will.length > 0 ? `意志 ${will}` : '';
     this.hintText.value = this.computeHint();
     this.logText.value = this.state.log
       .slice(-3)
@@ -3121,6 +3144,10 @@ export class BattleCh01Scene extends UIScene {
       this.moveMode ||
       this.state.pendingMove !== null ||
       this.targetingSkillId !== null;
+
+    // 在选择阶段打开说明会令焦点范围只包含当时可用的按钮。等本帧禁用绑定落地，
+    // 再收集一次，避免取消选择后 Tab 仍跳过恢复可用的指令。
+    this.events.once(Phaser.Scenes.Events.RENDER, () => this.mvvm.focus.refresh());
 
     const prompt = this.state.pendingMove
       ? '请选择移动位置'
@@ -3387,7 +3414,10 @@ export class BattleCh01Scene extends UIScene {
     const x = head.x - barWidth / 2;
     const y = head.y - 20;
 
-    name.setText(target.name).setPosition(head.x, head.y - 38).setVisible(true);
+    const loss = critLoss(this.setup, target);
+    name.setText(loss ? `${target.name} ▼暴击−${loss}` : target.name);
+    const margin = name.width / 2 + 4;
+    name.setPosition(Phaser.Math.Clamp(head.x, margin, 720 - margin), head.y - 38).setVisible(true);
     bar.clear();
     bar.fillStyle(INK, 0.82).fillRoundedRect(x, y, barWidth, barHeight, 3);
     bar.lineStyle(1, GOLD, 0.45).strokeRoundedRect(x, y, barWidth, barHeight, 3);
@@ -3945,6 +3975,8 @@ export class BattleCh01Scene extends UIScene {
     this.skillModal = null;
     this.itemModal?.close('scene');
     this.itemModal = null;
+    this.statusModal?.close('scene');
+    this.statusModal = null;
     this.codexModal?.close('scene');
     this.codexModal = null;
     this.talkPlayer = null;
