@@ -789,3 +789,26 @@ node "$E/report.mjs"                  # report.json，合并统计和 CSS 尺寸
 UIRoot padding/insets 模拟，不等同系统刘海。按钮检查不含音量滑杆、原生战场目标、字号或所有剧情分支；
 极小横屏窗口为避免挤坏同排控件，换算比例下限 0.48，不承诺这些窗口仍满足 44 CSS px。技能窗的攻击道具
 说明原本限制两行，六视口均测得三行描述末行被截断（非按钮标签，见 `report.json`），留给 B03。
+
+## 20. A09 御膳房原地观察原型（2026-12-14，基线 `80c5b8e`）
+
+仅在 `explore` 可自由移动时从右侧空白处滑动，桌面用鼠标左键拖动。移动与观察按不同指针分工，16 设计 px 内轻触不转向。触屏教程前两行现为「左手推摇杆移动，墙会挡住视线。」「右侧空白滑动转向，右上看地图。」桌面保留 R 跑步和墙体说明，第二行提示拖鼠标。此前 A01、A02 的首两行记录为历史版本。换手预留在手势层，未加设置。具体操作见 `design/ux/interaction-patterns.md` A09。
+
+**复跑**　在项目根目录执行 `node .evidence/docs/screenshots/ui-20261213/A09/check.mjs`。依赖本机 Playwright Chromium 与 Python Pillow，可用 `PLAYWRIGHT_CORE` 指定 `index.mjs` 路径。脚本启动本地 Vite 并读取实际端口，`finally` 中关闭 Chromium 与 Vite。入口 `?stage=scene.ch01.kitchen&phase=explore&hud=0&seed=7`，减弱动效开启。结果同目录 `report.json`，截图按 CSS 像素保存。
+
+Chromium 153.0.8010.12 共 131/131 项通过。触屏 390×844 DPR 2.2 主验 40 项，360×800 DPR 3、394×852 DPR 2.75、430×932 DPR 3、788×1288 DPR 2 各 17 项，桌面 1200×648 DPR 1 验 23 项。六组预览的 localStorage 均为空，未观察到 `setItem` 调用。
+
+| 390 宽实操 | 记录 |
+|---|---|
+| 原地环顾 | `390-00-start.png` 至 `390-07-hold.png`，上 → 右上 → 右 → 右下 → 下 → 左下 → 左，松手保持左。坐标始终 (624, 5328)，速度 0。上、右、下、左的当前可见格数分别为 52、254、95、29。 |
+| 双指并发 | 摇杆 id 1 向右，观察 id 2 向下，采样 (749.00, 5328.05)，速度 250。松开观察，采样 (899.00, 5328.11)，朝右，速度仍为 250。移动采样点随帧时变化。见 `390-08-dual.png`、`390-09-follow.png` 及上述十帧合成的 `look.gif`。反向按下且先松摇杆也通过。 |
+| 近墙 | 用 DEV `teleport(6,54)` 定位，实际滑动，坐标保持 (624, 5232)。背墙朝下可见 114 格，朝上可见 24 格，首层墙 (6,53) 可见，后排 (6,52) 不可见。见 `390-wall-away.png`、`390-wall-facing.png`。未改视距、墙面、迷雾、攻击、追击、剧情或存档格式。 |
+| 隔离和恢复 | 禁用攻击、底栏缝隙、顶栏缝隙、左侧空白拖入、滑入菜单、地图关闭手势均未抢输入。按住观察再用第二指开地图或菜单，关闭后旧指不能续拖。触屏加键盘、双指取消、派发窗口 blur、重入 follow 剧情通过。重入前后 blur 监听数 5、pointermove 监听数 2。桌面另测鼠标移出画布与 D 键并行。 |
+
+`pnpm check` 通过（164 文件、1656 用例及资源检查）。新增 `test/kitchen-look.test.ts`、`test/canvas-touch.test.ts`，调整 `test/tutorials.test.ts`。
+
+**触摸取消复测**　修复前 `report-before-touchcancel.json` 留有 1 条 Chromium error。Phaser `TouchManager.js:315` 对不可取消的 `touchcancel` 调用了 `preventDefault()`。现在配置 `input.touch.capture=false`，沿用画布 `touch-action: none`，在 Phaser 监听安装之后仅阻止可取消的开始、移动和结束事件的默认行为。引擎、依赖和浏览器控制台均未修改。复跑脚本已取消错误例外，任何 console error 都会令脚本失败。新 `report.json` 中 console error 和 pageerror 均为 0，保留 4 条 WebGL ReadPixels 性能警告。
+
+五个触屏视口各补 6 项检查。教程点击只有一次 Phaser 按下与释放，全程未收到合成 `mousedown`、`mouseup` 或 `click`。临时开放页面滚动并加一屏高度（390 宽可滚动 844 CSS px），在画布向上滑动没有滚动事件，`scrollY` 保持 0。CDP 真实双指取消时 `cancelable=false`，`defaultPrevented=false`，指针 1 和 2 均为 `wasCanceled=true`、`active=false`、`isDown=false`，摇杆与观察已释放，速度归零，等待后坐标不变。重新按下可正常转向、松开。
+
+**覆盖边界**　此次为浏览器模拟，未验 APK / WebView、真机手感、系统切后台、完整正式流程、伪装占位实按或换手设置。剧情跟踪等非 `explore` 阶段不开放观察。

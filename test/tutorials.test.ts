@@ -112,15 +112,16 @@ describe('新手指引文案', () => {
   });
 
   /**
-   * A02：桌面首条增加跑步键，触屏仍是 A01 原文；地图条目共用。
+   * A09：观察动作分设备，保留跑步、墙体和地图提示。
    */
   it('触屏变体：手机点「偷袭」「攻击」「潜行」，不出现 K / Shift', () => {
     const desktop = TUTORIAL_TIPS['kitchen.controls'];
     const touch = tutorialTip('kitchen.controls', true);
     expect(touch.lines).toHaveLength(5);
     expect(desktop.lines[0]).toMatch(/按住 R 跑步.*视锥.*墙/);
-    expect(touch.lines[0]).toBe('推方向看视锥；墙会挡住视线。');
-    expect(touch.lines[1]).toBe(desktop.lines[1]);
+    expect(touch.lines[0]).toBe('左手推摇杆移动，墙会挡住视线。');
+    expect(touch.lines[1]).toMatch(/右侧空白滑动转向.*地图/);
+    expect(desktop.lines[1]).toMatch(/右侧空白拖鼠标转向.*地图/);
     expect(touch.lines.join('')).not.toMatch(/R|K|Shift/);
     const lines = touch.lines.join('\n');
     expect(lines).toContain('偷袭');

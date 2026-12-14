@@ -276,7 +276,7 @@ export function buildKitchenHud(model: KitchenHudModel): void {
             });
           },
           explore: () => {
-            Column({ width: 'fill', padding: 24, gap: KEY_GAP, alignItems: 'end' }, () => {
+            Column({ name: 'kitchen-controls', width: 'fill', padding: 24, gap: KEY_GAP, alignItems: 'end' }, () => {
               Text(() => model.sneakHint.value, {
                 size: 'sm',
                 align: 'right',

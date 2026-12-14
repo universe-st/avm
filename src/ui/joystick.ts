@@ -86,7 +86,9 @@ export class VirtualJoystick {
     scene.input.on('pointerdown', this.onPointerDown, this);
     scene.input.on('pointermove', this.onPointerMove, this);
     scene.input.on('pointerup', this.onPointerUp, this);
-    scene.input.on('gameout', this.onPointerUp, this);
+    scene.input.on('pointerupoutside', this.onPointerUp, this);
+    scene.input.on('gameout', this.onMouseOut, this);
+    scene.game.events.on(Phaser.Core.Events.BLUR, this.reset, this);
   }
 
   get vector(): MapPoint {
@@ -161,7 +163,9 @@ export class VirtualJoystick {
     this.scene.input.off('pointerdown', this.onPointerDown, this);
     this.scene.input.off('pointermove', this.onPointerMove, this);
     this.scene.input.off('pointerup', this.onPointerUp, this);
-    this.scene.input.off('gameout', this.onPointerUp, this);
+    this.scene.input.off('pointerupoutside', this.onPointerUp, this);
+    this.scene.input.off('gameout', this.onMouseOut, this);
+    this.scene.game.events.off(Phaser.Core.Events.BLUR, this.reset, this);
     this.base.destroy();
     this.knob.destroy();
   }
@@ -184,6 +188,11 @@ export class VirtualJoystick {
   private onPointerMove(pointer: Phaser.Input.Pointer): void {
     if (!this.enabled || this.pointerId !== pointer.id) return;
     this.updateFromPointer(pointer);
+  }
+
+  private onMouseOut(): void {
+    // gameout 首参是时间戳，且鼠标移出不能打断触屏摇杆。
+    if (this.pointerId === 0) this.reset();
   }
 
   private onPointerUp(pointer: Phaser.Input.Pointer): void {

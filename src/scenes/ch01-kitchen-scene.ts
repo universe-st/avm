@@ -177,6 +177,7 @@ import { GOLD, TitleCard, makeSceneText } from '../ui/cinematic';
 import { addVignette, impactRing, sparkBurst } from '../ui/fx-kit';
 import { playDreamWarp, type DreamWarpHandle } from '../ui/dream-warp';
 import type { KitchenEnemyKind } from '../battle/data/kitchen-encounter';
+import { KitchenLook } from '../ui/kitchen-look';
 import { VirtualJoystick } from '../ui/joystick';
 import { isPointerOnUiControl } from '../ui/ui-pointer-guard';
 import { evaluateSaveAvailability, type SaveAvailability } from '../app/save/save-availability';
@@ -609,6 +610,8 @@ export class Ch01KitchenScene extends UIScene {
   private cardTimer: Phaser.Time.TimerEvent | null = null;
   private cardDone = false;
 
+  private readonly look = new KitchenLook();
+  private readonly lookSide: 'left' | 'right' = 'right';
   private joystick: VirtualJoystick | null = null;
   private keys: MovementKeys | null = null;
   private dialogue: DialoguePlayer | null = null;
@@ -1154,6 +1157,7 @@ export class Ch01KitchenScene extends UIScene {
   }
 
   private resetState(): void {
+    this.look.reset();
     this.phase = 'intro';
     this.ended = false;
     this.cardVisible = false;
@@ -1607,6 +1611,11 @@ export class Ch01KitchenScene extends UIScene {
     this.installDebugHook();
     this.input.once('pointerdown', () => audioDirector.unlock());
     this.input.on('pointerdown', this.onScenePointerDown, this);
+    this.input.on('pointermove', this.onLookMove, this);
+    this.input.on('pointerup', this.onLookUp, this);
+    this.input.on('pointerupoutside', this.onLookUp, this);
+    this.input.on('gameout', this.onLookMouseOut, this);
+    this.game.events.on(Phaser.Core.Events.BLUR, this.look.reset, this.look);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, this.onShutdown, this);
   }
 
@@ -2690,13 +2699,16 @@ export class Ch01KitchenScene extends UIScene {
     this.stickRunning = stickRunning;
     this.stickZone = zone;
     this.joystick?.setMode(this.sneak ? 'sneak' : running ? 'run' : 'walk');
+    // 观察只接管连续视角和贴图。碰撞、步速和脚步始终只读移动向量。
+    const gaze = this.look.sample(moving, this.lookSide);
+    const aim = gaze ?? direction;
+    if (moving || gaze) this.headingRad = Math.atan2(aim.y, aim.x);
+    const facing = facingFromVector(aim.x, aim.y, player.facing);
     if (!moving) {
       this.moveSpeed = 0;
-      player.moveTo(player.position, player.facing, false, 0);
+      player.moveTo(player.position, facing, false, 0);
       return;
     }
-    // 扇形视野用连续朝向；8 向的 `facing` 只负责选贴图，会每 45° 跳一下。
-    this.headingRad = Math.atan2(direction.y, direction.x);
 
     // 速度唯一映射：潜行固定 130；跑步 380；走路按摇杆力度倍率（键盘恒为 1）。
     const speed = this.sneak ? SNEAK_SPEED : this.running ? RUN_SPEED : WALK_SPEED * speedScale;
@@ -2708,7 +2720,6 @@ export class Ch01KitchenScene extends UIScene {
       { x: direction.x * step, y: direction.y * step },
       KITCHEN_PLAYER_FOOT,
     );
-    const facing = facingFromVector(direction.x, direction.y, player.facing);
     const moved =
       result.position.x !== player.position.x || result.position.y !== player.position.y;
     const distance = Math.hypot(
@@ -4445,7 +4456,27 @@ export class Ch01KitchenScene extends UIScene {
       this.advanceDialogue();
       return;
     }
-    if (this.cardVisible) this.finishCard();
+    if (this.cardVisible) {
+      this.finishCard();
+      return;
+    }
+    if (this.phase !== 'explore' || !this.joystick?.isEnabled || this.mapOpen) return;
+    if (!pointer.wasTouch && pointer.button !== 0) return;
+    // 连禁用键、伪装占位、按键间隙也隔离，布局和安全区变化时随容器走。
+    if (isPointerOnUiControl(this, pointer, ['stage-header', 'kitchen-controls'])) return;
+    this.look.begin(pointer, getViewportPlan().gameWidth, this.lookSide);
+  }
+
+  private onLookMove(pointer: Phaser.Input.Pointer): void {
+    if (pointer.isDown) this.look.move(pointer);
+  }
+
+  private onLookUp(pointer: Phaser.Input.Pointer): void {
+    this.look.release(pointer.id, pointer.wasCanceled);
+  }
+
+  private onLookMouseOut(): void {
+    this.look.release(0, true);
   }
 
   private toggleSneak(): void {
@@ -5866,6 +5897,7 @@ export class Ch01KitchenScene extends UIScene {
         for (const key of Object.values(this.keys)) if (key.isDown) key.reset();
       }
     }
+    if (blocked || this.phase !== 'explore' || this.mvvm.modal.top !== null) this.look.reset();
     this.joystick.syncEnabled(!blocked);
   }
 
@@ -6366,6 +6398,12 @@ export class Ch01KitchenScene extends UIScene {
     this.cardTimer?.remove();
     this.cardTimer = null;
     this.input.off('pointerdown', this.onScenePointerDown, this);
+    this.input.off('pointermove', this.onLookMove, this);
+    this.input.off('pointerup', this.onLookUp, this);
+    this.input.off('pointerupoutside', this.onLookUp, this);
+    this.input.off('gameout', this.onLookMouseOut, this);
+    this.game.events.off(Phaser.Core.Events.BLUR, this.look.reset, this.look);
+    this.look.reset();
     const keyboard = this.input.keyboard;
     keyboard?.off('keydown-E', this.onInteractKey, this);
     keyboard?.off(`keydown-${BACKSTAB_KEY}`, this.onBackstabKey, this);

@@ -83,7 +83,7 @@ export const TUTORIAL_TIPS: Readonly<Record<TutorialId, TutorialTip>> = {
     title: '探索 · 地图 / 偷袭 / 潜行',
     lines: [
       '移动时按住 R 跑步；视锥会被墙挡住。',
-      '右上角「地图」看已探索区域。',
+      '右侧空白拖鼠标转向，右上看地图。',
       '背后按 K 偷袭：不进战斗，变身 10 秒。',
       '被发现时按 K 攻击；? 先手，! 按速度。',
       '贴墙按 Shift 潜行：更慢更隐蔽。',
@@ -102,18 +102,19 @@ export const TUTORIAL_TIPS: Readonly<Record<TutorialId, TutorialTip>> = {
 };
 
 /**
- * 触屏设备上替换的正文条目（只替换 `kitchen.controls` 的第 1、3–5 条）。
+ * 触屏设备上替换的正文条目（只替换 `kitchen.controls` 的五条）。
  *
  * 手机没有实体键盘：`K` / `Shift` 会让玩家去找不存在的键。这里只把「按什么键」
  * 换成底部操作条上真实存在的按钮名（「偷袭」「攻击」「潜行」），
  * 规则信息（不进战斗、变身 10 秒、? 先手、! 按速度、贴墙）一个字都不删。
- * 键是行下标：首条保留摇杆指引，第 2 条（地图）两端共用。
+ * 键是行下标：移动与观察分别提示当前设备的操作。
  */
 const TOUCH_LINE_OVERRIDES: Readonly<
   Partial<Record<TutorialId, Readonly<Record<number, string>>>>
 > = {
   'kitchen.controls': {
-    0: '推方向看视锥；墙会挡住视线。',
+    0: '左手推摇杆移动，墙会挡住视线。',
+    1: '右侧空白滑动转向，右上看地图。',
     2: '背后点「偷袭」：不进战斗，变身 10 秒。',
     3: '被发现时点「攻击」；? 先手，! 按速度。',
     4: '贴墙点「潜行」：更慢更隐蔽。',

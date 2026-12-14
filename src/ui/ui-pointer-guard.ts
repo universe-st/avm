@@ -33,6 +33,7 @@ export const TOUCH_ACTION_STRIP = 'touch-action-strip';
 export function isPointerOnUiControl(
   scene: UIScene,
   pointer: Phaser.Input.Pointer,
+  reserved: readonly string[] = [],
 ): boolean {
   const mvvm = scene.mvvm;
   // 模态打开时 InputRouter 的 capture 已经挡住下层，但场景的全局 pointerdown 不经过它；
@@ -47,9 +48,9 @@ export function isPointerOnUiControl(
     findUiControlTarget<Widget>(
       root,
       (widget) => pointerInWidgetSpace(pointer, widget, camera),
-      (widget) => widget.name === TOUCH_ACTION_STRIP || (widget.input != null && widget.enabled !== false),
+      (widget) => reserved.includes(widget.name) || widget.name === TOUCH_ACTION_STRIP || (widget.input != null && widget.enabled !== false),
       (widget) => (widget.parentContainer instanceof Widget ? widget.parentContainer : null),
-      (widget) => widget.name === TOUCH_ACTION_STRIP || isControlLike(widget),
+      (widget) => reserved.includes(widget.name) || widget.name === TOUCH_ACTION_STRIP || isControlLike(widget),
     ) !== null
   );
 }

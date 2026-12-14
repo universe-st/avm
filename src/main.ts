@@ -3,6 +3,7 @@ import { MVVMPlugin, installFactories } from '@phaser-mvvm/phaser';
 import { installWidgetFactories } from '@phaser-mvvm/widgets';
 import { applyCamera, planViewport, setViewportPlan, watchViewport, type ViewportPlan } from './app/viewport';
 import { SCENE_KEYS } from './app/scene-keys';
+import { preventCanvasGestures } from './app/canvas-touch';
 import { applyTheme } from './theme/theme';
 import { UI_ROOT_DEPTH } from './render/layers';
 import { BootScene } from './scenes/boot-scene';
@@ -64,10 +65,18 @@ const game = new Phaser.Game({
   },
   input: {
     activePointers: 2,
+    // Phaser 的 capture 对不可取消的 touchcancel 也会调用 preventDefault。
+    touch: { capture: false },
     gamepad: true,
     // 网页端关闭滚轮操作（2026-12-05 邮件 236）：滚轮落在 canvas 上不再触发
     // 浏览器默认行为（页面滚动/触控板缩放），避免游玩时画面被滚走。
     mouse: { preventDefaultWheel: true },
+  },
+  callbacks: {
+    postBoot(game) {
+      // Phaser 会跳过 defaultPrevented 的输入，必须让引擎先收到事件。
+      game.events.once(Phaser.Core.Events.DESTROY, preventCanvasGestures(game.canvas));
+    },
   },
   dom: {
     createContainer: true,
