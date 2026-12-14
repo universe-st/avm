@@ -29,7 +29,7 @@ interface AssetDef {
 | --- | --- | --- | --- | --- |
 | `core` | 基础纹理（白像素）、按钮点击音、逐字提示音（通用 ×3 + 角色声线 ×4）、播放控制图标 ×2、角色头像 ×1 + 道具图标 ×5、道具使用音、**线性图标集 ×15（`UI_ICON_KEYS`）+ 卡片插画 ×2（`UI_CARD_KEYS`，2026-12-12）**、存档地图缩略图 ×2（`SAVE_THUMB_KEYS`，新增 8616 字节） | 2 MB | ✅ | 冷启动（之后每批自动带上） |
 | `ui` | 设置弹窗/通用 UI（本期为空，用主题绘制） | 1 MB | ✅ | 冷启动（之后每批自动带上） |
-| `title` | 标题主视觉 `img.title.bg`（D01 `assets/img/title/title_bg.webp`，1080×1920，WebP q94，236864 B）、徽记（2026-12-12 换成正式 logo：512×512 透明底 PNG，259 KB）、标题 BGM | 6 MB | — | 进入标题 |
+| `title` | 默认 `img.title.bg`（`title_bg.webp`，720×1280，120660 B），有进度用 `img.title.dream`（`title_dream.webp`，1080×1920，236864 B）及 `img.title.layers`（`title_layers.webp`，480×432，34064 B），均在 `assets/img/title/`、徽记（2026-12-12 换成正式 logo：512×512 透明底 PNG，259 KB）、标题 BGM | 6 MB | — | 进入标题 |
 | `ch.00` | 序章占位背景 | 2 MB | — | 进入占位页 |
 | `cutscene.prologue` | 开幕剧情 5 张配图 + 开幕曲《星夜梦境》 | 6 MB | — | 点击开始 / 进入开幕 |
 | `cutscene.ch01opening` | 开场动画 `ch01-opening.mp4`（720×1280、12.8s、带同轨声音） | 5 MB | — | 开幕结束 / 跳过 → 进开场动画 |
@@ -297,7 +297,7 @@ UI 只认 `LoadState`（`src/assets/types.ts`）：
 
 | 类别 | 规范 |
 | --- | --- |
-| 图像 | 2× 设计；WebP（含 alpha）优先，PNG 回退；单边 ≤ 2048；小图打图集，留 1px extrude + 2px padding。全屏过场图用 1080×1920（1.5× 设计）优先保证显存；标题主视觉同为 1080×1920，1440×2560 原稿仅保存在 assets-src/title |
+| 图像 | 2× 设计；WebP（含 alpha）优先，PNG 回退；单边 ≤ 2048；小图打图集，留 1px extrude + 2px padding。全屏过场图用 1080×1920（1.5× 设计）优先保证显存；标题梦境图同为 1080×1920，首版保留 720×1280，1440×2560 原稿仅保存在 assets-src/title |
 | 音频 | BGM 60–120s 可循环，-16 LUFS；**战斗胜利短曲 20–30s 是例外**（《小赢一把》28.0s）；SFX ≤ 2s；MP3 128k（BGM）/96k（SFX）。≤ 50ms 的连续触发音（逐字提示音）用 22.05kHz / 16bit 单声道 WAV，避免 MP3 编码前导静音拖拍 |
 | 字体 | WOFF2 子集；首屏前 `document.fonts.ready` 等待。现状：方舟像素字体 12px 比例版子集 `public/fonts/ark-pixel-12px.woff2`（OFL-1.1，家族名 `"Ark Pixel 12px"`，见 §2.1） |
 | 数据 | JSON UTF-8 无 BOM |

@@ -28,4 +28,4 @@ def compose(source):
 if __name__ == '__main__':
     root = Path(__file__).resolve().parents[1]
     with Image.open(root/'assets-src/title/title_bg_v2.png') as image:
-        compose(image).save(root/'public/assets/img/title/title_bg.webp', quality=94, method=6)
+        compose(image).save(root/'public/assets/img/title/title_dream.webp', quality=94, method=6)

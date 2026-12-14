@@ -1082,3 +1082,5 @@ export const BATTLE_COOK_ATTACKS: Readonly<Record<string, BattleAttackSheetMeta>
     originX: 0.2869,
   },
 };
+
+export const TITLE_ART = { background: 'img.title.bg', dream: 'img.title.dream', layers: 'img.title.layers' } as const;

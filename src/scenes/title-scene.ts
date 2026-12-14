@@ -12,7 +12,8 @@ import {
   Spacer,
   Text,
 } from '@phaser-mvvm/widgets/compose';
-import { usePreviewSettings, resolveReducedMotion } from '../app/settings';
+import { watch } from '@phaser-mvvm/core';
+import { usePreviewSettings, resolveReducedMotion, settings } from '../app/settings';
 import { continueDestination, loadProgress, type ProgressV1 } from '../app/progress';
 import { SCENE_KEYS } from '../app/scene-keys';
 import { enterModule } from '../app/director';
@@ -22,8 +23,10 @@ import { bgmManager } from '../audio/bgm-manager';
 import { LAYERS } from '../render/layers';
 import { AVM_THEME } from '../theme/theme';
 import { cssColor, displayFontStyle, rgbaColor } from '../theme/avm-tokens';
-import { addCoverImage, addScrims } from '../ui/background';
-import { addEmbers, addVignette } from '../ui/fx-kit';
+import { TITLE_ART } from '../assets/keys';
+import { addTitleBackdrop } from '../ui/title-backdrop';
+import { addScrims } from '../ui/background';
+import { addVignette } from '../ui/fx-kit';
 import { cardHeader } from '../ui/card-kit';
 import { MODAL_NO_AUTOFOCUS, modalTransition } from '../ui/modal-guard';
 import { isStageLaunchContext } from '../dev/stage-types';
@@ -93,9 +96,9 @@ function pixelButton(label: string, options: ButtonOptions = {}): PixelButton {
 }
 
 export class TitleScene extends UIScene {
-  private fx: Phaser.GameObjects.GameObject[] = [];
   /** 舞台预览启动的标题：继续游戏时要带 preview，避免写真实进度。 */
   private preview = false;
+  private progress: ProgressV1 | null = null;
   /** 测试入口的清单模态（保持引用，方便随场景关闭一起释放）。 */
   private stageListModal: ModalHandle | null = null;
   /** 读档槽位弹窗。 */
@@ -114,39 +117,28 @@ export class TitleScene extends UIScene {
 
   override create(): void {
     applyCamera(this);
-    const cover = addCoverImage(this, 'img.title.bg');
-    addScrims(this, true);
-    const plan = getViewportPlan();
+    this.progress = loadProgress();
+    const dream = this.progress !== null && this.textures.exists(TITLE_ART.dream);
     const reduced = resolveReducedMotion();
+    let backdrop = addTitleBackdrop(this, dream, reduced);
+    addScrims(this, dream);
+    this.addTitlePlate();
+    addVignette(this, { alpha: 0.34, depth: LAYERS.background + 2 });
 
-    // 主视觉轻微推近（Ken Burns）+ 下半区余烬：标题页不再是一张死图。
-    if (cover && !reduced) {
-      const base = cover.scale;
-      this.tweens.add({
-        targets: cover,
-        scale: base * 1.025,
-        duration: 14000,
-        yoyo: true,
-        repeat: -1,
-        ease: 'Sine.easeInOut',
-      });
-    }
-    const plate = this.addTitlePlate();
-    this.fx.push(
-      ...(plate ? [plate] : []),
-      addEmbers(this, {
-        x: 40,
-        y: plan.designHeight * 0.45,
-        width: plan.designWidth - 80,
-        height: plan.designHeight * 0.4,
-        count: 16,
-        seed: 7,
-        color: AVM_THEME.colors.primary,
-        reduced,
-        depth: 1,
-      }),
-      addVignette(this, { alpha: 0.34, depth: 2 }),
-    );
+    const media = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const refresh = () => {
+      const next = resolveReducedMotion();
+      if (backdrop.reduced === next) return;
+      backdrop.destroy();
+      backdrop = addTitleBackdrop(this, dream, next);
+    };
+    const unwatch = watch(() => settings.motion, refresh);
+    media.addEventListener('change', refresh);
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      unwatch();
+      media.removeEventListener('change', refresh);
+      this.shutdown();
+    });
 
     super.create();
     this.cameras.main.fadeIn(520, 5, 6, 10);
@@ -164,8 +156,6 @@ export class TitleScene extends UIScene {
   }
 
   shutdown(): void {
-    for (const object of this.fx) object.destroy();
-    this.fx = [];
     if (this.stageListModal?.open === true) this.stageListModal.close();
     this.stageListModal = null;
     if (this.loadModal?.open === true) this.loadModal.close();
@@ -210,7 +200,7 @@ export class TitleScene extends UIScene {
   }
 
   protected content(): void {
-    const progress = loadProgress();
+    const progress = this.progress;
     const menu = titleMenuLayout(progress);
     const canLoad = hasReadableSave();
     // 颜色只取主题令牌：宣纸白 / 鎏金 / 墨底（描边用）。

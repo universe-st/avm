@@ -330,6 +330,20 @@ export const BUNDLES: Record<BundleId, BundleDef> = {
         label: '标题主视觉',
       },
       {
+        key: 'img.title.dream',
+        kind: 'image',
+        url: 'assets/img/title/title_dream.webp',
+        label: '标题梦境裂缝',
+        required: false,
+      },
+      {
+        key: 'img.title.layers',
+        kind: 'image',
+        url: 'assets/img/title/title_layers.webp',
+        label: '标题近景与光效',
+        required: false,
+      },
+      {
         key: 'img.title.logo',
         kind: 'image',
         url: 'assets/img/title/logo_mark.png',

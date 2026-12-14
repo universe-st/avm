@@ -1288,8 +1288,16 @@
     "mtimeMs": 1797051450649
   },
   "assets/img/title/title_bg.webp": {
+    "bytes": 120660,
+    "mtimeMs": 1797290059121
+  },
+  "assets/img/title/title_dream.webp": {
     "bytes": 236864,
-    "mtimeMs": 1797289433925
+    "mtimeMs": 1797290059094
+  },
+  "assets/img/title/title_layers.webp": {
+    "bytes": 34064,
+    "mtimeMs": 1797290026546
   },
   "assets/img/ui/avatar/zhou_quan.png": {
     "bytes": 75580,
