@@ -77,7 +77,8 @@ import { TutorialPresenter } from '../ui/tutorial-tip';
 import { CH01_FIRST_BATTLE_ID } from '../battle/data/ch01-first';
 import { CH01_KITCHEN_BATTLE_ID, resolveBattleSetup } from '../battle/data/ch01-kitchen';
 import { buildKitchenEncounter, type KitchenEncounterInput } from '../battle/data/kitchen-encounter';
-import { MINER_QUAKE_SKILL, getSkill, resolveSkill } from '../battle/data/skills';
+import { battleSkillCard } from '../ui/battle-skill-card';
+import { MINER_QUAKE_SKILL, resolveSkill } from '../battle/data/skills';
 import { loadKnownEnemies, markEnemyKnown } from '../battle/codex';
 import { loadRunState, saveRunState } from '../app/run-store';
 import { previewRun, starterRun } from '../rpg/run-state';
@@ -2086,17 +2087,8 @@ export class BattleCh01Scene extends UIScene {
 
     const skillIds = this.playerSetup()?.skills ?? [];
     if (skillIds.length === 0) return;
-    const skills = skillIds.map((id) => {
-      const skill = getSkill(id);
-      const cost = skill?.willCost ?? 0;
-      return {
-        id,
-        name: skill?.name ?? id,
-        desc: skill?.desc ?? '',
-        cost,
-        disabled: cost > 0 && this.playerUnit().will < cost,
-      };
-    });
+    const will = this.playerUnit().will;
+    const skills = skillIds.map((id) => battleSkillCard(id, will));
     const attackItems = Object.values(ITEM_DEFS)
       .filter((def) => def.contexts.includes('attack') && (this.state.items[def.id] ?? 0) > 0)
       .map((def) => ({
@@ -2106,7 +2098,7 @@ export class BattleCh01Scene extends UIScene {
         count: this.state.items[def.id] ?? 0,
       }));
     this.skillModal = openBattleSkill(this.mvvm, {
-      scene: this,
+      will,
       skills,
       items: attackItems,
       onSelect: (skillId) => {

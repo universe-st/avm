@@ -11,11 +11,16 @@ import {
   Panel,
   Rect,
   Row,
+  Spacer,
   Stack,
   Text,
 } from '@phaser-mvvm/widgets/compose';
 import { CH01_BATTLE_BANNER } from '../story/ch01-dorm';
 import { UI_ICON_KEYS } from '../assets/keys';
+import type { ItemId } from '../rpg/items';
+import { TOUCH } from '../theme/touch-layout';
+import type { BattleSkillCard } from './battle-skill-card';
+import { ITEM_ICON_KEYS } from './rpg-menu-model';
 import { AVM_THEME } from '../theme/theme';
 import { cardAccent, cssColor, rgbaColor, type CardTone } from '../theme/avm-tokens';
 import { cardHeader, goldRule, iconButton } from './card-kit';
@@ -1017,23 +1022,48 @@ export function openBattleVictory(
   });
   return modal;
 }
-export interface BattleSkillOption {
-  readonly id: string;
-  readonly name: string;
-  readonly desc: string;
-  /** 意志消耗。 */
-  readonly cost?: number;
-  /** 意志不足时置灰。 */
-  readonly disabled?: boolean;
+
+/** 图文共用整卡热区。按下时和键盘聚焦时都绘制主题焦点框。 */
+function attackCard(
+  model: {
+    name: string;
+    icon: string;
+    badge: string;
+    desc: string;
+    disabled: boolean;
+    traits?: string;
+  },
+  select: () => void,
+): void {
+  const { name, icon, badge, desc, disabled, traits } = model;
+  const card = Panel({
+    name, label: [name, badge, traits, desc].filter(Boolean).join('，'),
+    width: 'fill', direction: 'horizontal', alignItems: 'center', padding: 18, gap: 18,
+    variant: 'surfaceAlt', interactive: true, radius: 8,
+  }, () => {
+    const image = Image({ texture: icon, width: 64, height: 64 });
+    if (traits) image.image.setTint(disabled ? AVM_THEME.colors.textMuted : AVM_THEME.colors.focusRing);
+    Column({ width: 'fill', gap: 6 }, () => {
+      Row({ width: 'fill', alignItems: 'center' }, () => {
+        Text(name, { size: 'lg', tone: disabled ? 'muted' : 'default' });
+        Spacer({ grow: 1 });
+        Text(badge, { size: 'md', tone: disabled ? 'warning' : 'primary' });
+      });
+      if (traits) Text(traits, { size: 'sm', tone: disabled ? 'muted' : 'primary' });
+      Text(desc, { size: 'sm', tone: disabled ? 'muted' : 'default', wrap: true });
+    });
+  });
+  card.focusRingOnPointer = true;
+  card.setEnabled(!disabled);
+  card.onActivate = select;
 }
 
 /** 点「攻击」先选技能；一个技能也走这个窗口。目标在技能选好后再点敌人选择。 */
 export function openBattleSkill(
   mvvm: MVVMPlugin,
   options: {
-    /** 场景实例：主按钮上的图标要染 `onPrimary`（纯白图标压在鎏金底上看不清）。 */
-    readonly scene: Phaser.Scene;
-    readonly skills: readonly BattleSkillOption[];
+    readonly will: number;
+    readonly skills: readonly BattleSkillCard[];
     /** 攻击道具：和技能并列展示，但选中后走 attack-item，不算技能。 */
     readonly items?: readonly BattleItemOption[];
     readonly onSelect: (skillId: string) => void;
@@ -1044,59 +1074,33 @@ export function openBattleSkill(
   let modal: ModalHandle | null = null;
   modal = mvvm.modal.open(
     () => {
-      Panel({ width: 620, padding: 0, gap: 0, variant: 'surface', radius: 10, elevation: 10 }, () => {
-        cardHeader('选择技能', { subtitle: '选好技能后，点敌人选择目标' });
-        Column({ width: 'fill', padding: 24, gap: 12 }, () => {
+      Panel({ width: 648, padding: 0, gap: 0, variant: 'surface', radius: 10, elevation: 10 }, () => {
+        cardHeader('选择技能', { subtitle: `当前意志 ${options.will}　·　选好后点敌人选择目标` });
+        Column({ width: 'fill', padding: 24, gap: Math.max(14, TOUCH?.gap ?? 0) }, () => {
           if (options.skills.length === 0) {
             Text('没有可用技能。', { size: 'sm', tone: 'muted', align: 'center' });
           }
           for (const skill of options.skills) {
-            Column({ width: 'fill', gap: 4 }, () => {
-              iconButton(
-                `${skill.name}${(skill.cost ?? 0) > 0 ? ` · 意志 ${skill.cost}` : ''}`,
-                tintedIcon(options.scene, UI_ICON_KEYS.attack, AVM_THEME.colors.onPrimary),
-                {
-                  variant: 'primary',
-                  size: 'md',
-                  width: 520,
-                  disabled: skill.disabled === true,
-                  onClick: () => {
-                    if (skill.disabled === true) return;
-                    modal?.close();
-                    options.onSelect(skill.id);
-                  },
-                },
-              );
-              Text(skill.desc, {
-                size: 'sm',
-                tone: 'muted',
-                wrap: true,
-                maxLines: 2,
-              });
+            attackCard(skill, () => {
+              modal?.close();
+              options.onSelect(skill.id);
             });
           }
-          if ((options.items ?? []).length > 0) {
+          if (options.items?.length) {
             goldRule('fill');
-            Text('攻击道具', { size: 'md', tone: 'muted', align: 'center' });
-            for (const item of options.items ?? []) {
-              Column({ width: 'fill', gap: 4 }, () => {
-                iconButton(`${item.name} ×${item.count}`, UI_ICON_KEYS.item, {
-                  variant: 'secondary',
-                  size: 'md',
-                  width: 520,
-                  disabled: item.count <= 0 || !options.onSelectItem,
-                  onClick: () => {
-                    if (item.count <= 0 || !options.onSelectItem) return;
-                    modal?.close();
-                    options.onSelectItem(item.id);
-                  },
-                });
-                Text(item.desc, {
-                  size: 'sm',
-                  tone: 'muted',
-                  wrap: true,
-                  maxLines: 2,
-                });
+            Row({ width: 'fill', gap: 10, alignItems: 'center', justifyContent: 'center' }, () => {
+              Image({ texture: UI_ICON_KEYS.item, width: 30, height: 30 });
+              Text('攻击道具', { size: 'md' });
+            });
+            for (const item of options.items) {
+              attackCard({
+                ...item,
+                icon: ITEM_ICON_KEYS[item.id],
+                badge: `×${item.count}`,
+                disabled: item.count <= 0 || !options.onSelectItem,
+              }, () => {
+                modal?.close();
+                options.onSelectItem?.(item.id);
               });
             }
           }
@@ -1127,7 +1131,7 @@ export function openBattleSkill(
 
 
 export interface BattleItemOption {
-  readonly id: string;
+  readonly id: ItemId;
   readonly name: string;
   readonly desc: string;
   readonly count: number;

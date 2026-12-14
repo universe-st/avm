@@ -899,3 +899,11 @@ Chromium 153.0.8010.12 共 131/131 项通过。触屏 390×844 DPR 2.2 主验 40
 - `max` 和 `budget` 只在独立 Vite 预览里注入 Lv.50 周目，通过 `useFieldItem` 使用乃龙辣条。实测 HP 688/688、7 格意志、▲ 暴击 +3 和防御徽标，模拟上 47、下 34、左右各 8 CSS px 安全区。满级可能立刻再次轮到玩家，`max` 放慢场景计时器以拍下防御。`budget` 通过待机、选择方便面粉包和点敌人拍下最满指令面板。
 - 证据在 `.evidence/docs/screenshots/ui-20261213/B02/`。仓库根设置 `D=.evidence/docs/screenshots/ui-20261213/B02`，执行 `for mode in final max budget; do node $D/check.mjs $mode; done`、`for mode in motion frames reuse; do ONLY=390 node $D/check.mjs $mode; done`、`python3 $D/report.py`。`frames` 放慢状态条补间和场景计时器，按进度采集实际画布，`B02.gif` 为 12 帧底栏裁切慢放，非原速。见 `report.json`、`final-390-{kitchen,palace,help-landing}.png`、`motion-390-{guard,debuff-selected}.png`、`max-360-max-guard.png` 和 `budget-1200-full.png`。
 - 六组浏览器检查合计 1165 项通过，报告收录 159 张画面，另有补间逐帧 PNG。`pnpm check` 通过 166 文件 / 1682 项，332 资源键、通行格一致。浏览器模拟范围内无预览进度、图鉴或存档写入，页面和 console 报错均为 0。未跑 APK、真机与正式全流程。探索 HUD 不增加 HP。技能窗攻击道具第三行问题沿用 §22，留给 B03。
+
+## 24. B03 攻击技能卡（2026-12-15，基线 `93b65b8`）
+
+- `battle.ch01.kitchen&phase=mid&facing=right&seed=42`，视口与 DPR 同 §22。交叉双剑的普通攻击标明意志 0，匕首的解离突刺标明意志 1。下方攻击道具分区用物品分类图和背包粉包图。说明随内容增高，完整显示「攻击时使用」「攻击力 50% 伤害（平减防御）」「目标暴击点 −3」。三段说明合计高 76 设计 px，末行下方剩 18 设计 px。
+- 移动下缘进入选择并取消。点攻击，分别点一次取消和按一次 Escape，战斗快照不变。选普通攻击后可取消选敌。连续两次解离突刺，每次手选御厨、确认攻击、选择留在原地。第一次未收录的御厨隐藏预计伤害，第二次已在内存图鉴中，显示预计伤害。意志 2→1→0，灰卡写「还缺 1 点」，点后无动作。零意志下仍可选普通攻击及粉包。触屏点粉包说明末行、手选御厨并确认投掷，库存 3→2，目标暴击点 10→7，意志仍为 0。
+- 390 宽按住突刺图标出现边框，松开进入选敌。桌面 Tab 聚焦攻击、Enter 打开卡窗，Tab 聚焦突刺、Enter 进入选敌。意志不足时 Tab 从普通攻击直接到粉包，Enter 进入投掷选敌。所有选敌入口都检查没有自动选中目标。六档另测金殿正常和模拟安全区，390 补测首击插话未弹技能窗。
+- 与 §23 比对六档起始、移动、首次选敌、确认、落点和金殿普通、安全区共 42 组。11 个点位坐标及底栏五键横坐标、宽高一致。触屏卡窗最小热区高度达 44 CSS px，最小间距 7 CSS px。逐张检查 27 张截图，另按卡片位置采样三行说明、图标和聚焦边框。六档减弱动效 793 项、390 正常动效 139 项均通过，未发现页面或控制台错误、预览存档或图鉴落盘。`pnpm check` 通过 167 文件 / 1686 项，332 资源键与通行格一致。仅 Chromium 模拟，未跑 APK、真机或正式全流程。
+- 仓库根设置 `D=.evidence/docs/screenshots/ui-20261213/B03`，依次执行 `node $D/check.mjs final`、`ONLY=390 node $D/check.mjs motion`、`python3 $D/report.py`（读取相邻 B02 的 `final.json`）。见 `report.json`、`final-390-{skill,pressed,empty,throw}.png` 与 `final-1200-focus.png`。`exploratory/` 为调试试跑，未计入上述统计。
