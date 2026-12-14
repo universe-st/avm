@@ -16,7 +16,8 @@ import json
 import re
 from pathlib import Path
 
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageFilter, ImageEnhance
+from kitchen_finish import contact, floor_details, pool, wall_details
 
 ROOT = Path(__file__).resolve().parents[1]
 ROOM = ROOT / "src" / "map" / "rooms" / "ch01-kitchen.ts"
@@ -32,7 +33,8 @@ cols = 32
 W, H = cols * TILE, len(rows) * TILE
 
 floor = Image.open(RAW / "floor-stone.png").convert("RGBA").resize((W, H), Image.LANCZOS)
-canvas = floor.copy()
+canvas = floor.filter(ImageFilter.UnsharpMask(radius=1.6, percent=105, threshold=3))
+floor_details(canvas, TILE)
 
 # A wall top tile from the B1 wall cap: crop the stone top, not the gold rim.
 wall_src = Image.open(RAW / "wall-cap.png").convert("RGBA")
@@ -64,37 +66,26 @@ for r, line in enumerate(rows):
         tile_img = face_tile if not is_wall(c, r + 1) else wall_tile
         wall_layer.alpha_composite(tile_img, (c * TILE, r * TILE))
 
-# A 1px cold-gold edge where a wall meets walkable floor.
-draw = ImageDraw.Draw(wall_layer)
-gold = (216, 183, 106, 90)
-for r, line in enumerate(rows):
-    for c, ch in enumerate(line):
-        if ch != "#":
-            continue
-        if r + 1 < len(rows) and rows[r + 1][c] not in "#o":
-            draw.line([(c * TILE, (r + 1) * TILE - 1), ((c + 1) * TILE - 1, (r + 1) * TILE - 1)], fill=gold)
-            # 墙脚再压一条更深的接缝，让墙"落地"
-            draw.line([(c * TILE, (r + 1) * TILE - 2), ((c + 1) * TILE - 1, (r + 1) * TILE - 2)], fill=(0, 0, 0, 120))
-        if c + 1 < cols and line[c + 1] not in "#o":
-            draw.line([((c + 1) * TILE - 1, r * TILE), ((c + 1) * TILE - 1, (r + 1) * TILE - 1)], fill=gold)
+wall_details(wall_layer, rows, TILE)
+contact(canvas, wall_layer.getchannel('A'), 0, 0, 9)
 canvas.alpha_composite(wall_layer)
 
 # name -> (x tiles, y tiles, w tiles, h tiles, anchor)
 placements = [
     ("gate.png", 14, 0, 4, 4, "bottom"),
     ("screen-1x2.png", 17, 5, 1, 2, "bottom"),
-    ("stove.png", 4, 29, 4, 2, "bottom"),
-    ("stove.png", 4, 35, 4, 2, "bottom"),
-    ("stove.png", 4, 40, 4, 2, "bottom"),
-    ("stove.png", 24, 29, 4, 2, "bottom"),
-    ("stove.png", 24, 35, 4, 2, "bottom"),
-    ("long-counter.png", 8, 26, 4, 2, "bottom"),
-    ("meat-rack.png", 18, 26, 2, 2, "bottom"),
+    ("stove.png", 3, 29, 3, 2, "bottom"),
+    ("stove.png", 3, 35, 3, 2, "bottom"),
+    ("stove.png", 3, 40, 3, 2, "bottom"),
+    ("stove.png", 26, 29, 3, 2, "bottom"),
+    ("stove.png", 26, 35, 3, 2, "bottom"),
+    ("long-counter.png", 8, 24, 4, 2, "bottom"),
+    ("meat-rack.png", 19, 24, 2, 2, "bottom"),
     ("shelf.png", 5, 5, 2, 2, "bottom"),
     ("cabinet.png", 27, 44, 2, 3, "bottom"),
     ("backdoor.png", 10, 62, 1, 2, "bottom"),
     ("haystack.png", 4, 44, 3, 3, "center"),
-    ("crate.png", 19, 55, 1, 1, "center"),
+    ("crate.png", 24, 53, 1, 1, "center"),
     ("basket.png", 20, 55, 1, 1, "center"),
     ("basket.png", 9, 58, 1, 1, "center"),
     ("jar.png", 10, 58, 1, 1, "center"),
@@ -105,6 +96,12 @@ for y in (32, 34, 36, 38, 40):
     placements.append(("long-island.png", 8, y, 4, 2, "center"))
     placements.append(("long-island.png", 20, y, 4, 2, "center"))
 
+# Each island has one continuous stone plinth instead of five detached boards.
+for col in (8, 20):
+    base = Image.new('L', (4*TILE, 10*TILE), 255)
+    contact(canvas, base, col*TILE, 32*TILE, 7)
+    canvas.paste((62, 43, 32, 255), (col*TILE, 32*TILE), base)
+
 manifest: list[dict[str, object]] = []
 for name, c, r, w, h, anchor in placements:
     src = Image.open(RAW / name).convert("RGBA")
@@ -114,12 +111,29 @@ for name, c, r, w, h, anchor in placements:
         continue
     obj = src.crop(bbox)
     target_w, target_h = w * TILE, h * TILE
-    scale = min(target_w / obj.width, target_h / obj.height)
+    # Only the outermost wall column is visible from the aisle. Keep the lid
+    # and firebox (right half of this stamp) on that column on both banks.
+    if name == 'stove.png':
+        if c >= cols // 2:
+            obj = obj.transpose(Image.Transpose.FLIP_LEFT_RIGHT)
+        scale = 2 * TILE / obj.width
+    else:
+        scale = min(target_w / obj.width, target_h / obj.height)
     new_w, new_h = max(1, round(obj.width * scale)), max(1, round(obj.height * scale))
     obj = obj.resize((new_w, new_h), Image.LANCZOS)
     x = c * TILE + (target_w - new_w) // 2
     y = r * TILE + (target_h - new_h) if anchor == "bottom" else r * TILE + (target_h - new_h) // 2
+    # Keep the hot edge flush against the interaction aisle. No artwork underfoot.
+    if name == 'stove.png':
+        x = 6*TILE-new_w if c < cols//2 else 26*TILE
+        pool(canvas, (6 if c < cols//2 else 26)*TILE, y+64, 174, 147, (255,109,28,255), 145)
+    if name != 'long-island.png':
+        contact(canvas, obj.getchannel('A'), x, y, 5)
+    obj = ImageEnhance.Color(obj).enhance(1.18)
+    obj = obj.filter(ImageFilter.UnsharpMask(radius=1, percent=85, threshold=4))
     canvas.alpha_composite(obj, (x, y))
+    if name == 'stove.png':
+        pool(canvas, x+(73 if c < cols//2 else 23), y+57, 43, 26, (255,119,25,255), 136)
     manifest.append({
         "file": name, "col": c, "row": r, "w": w, "h": h,
         "anchor": anchor, "x": x, "y": y, "renderW": new_w, "renderH": new_h,

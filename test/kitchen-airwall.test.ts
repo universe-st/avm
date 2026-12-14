@@ -1,3 +1,4 @@
+import manifest from '../assets-src/map/ch01/kitchen-map/map-manifest.json';
 import { describe, expect, it } from 'vitest';
 import { CH01_KITCHEN_ROOM } from '../src/map/rooms/ch01-kitchen';
 import { CH01_KITCHEN_VISUAL } from '../src/map/rooms/ch01-kitchen-visual.gen';
@@ -21,23 +22,52 @@ import { CH01_KITCHEN_VISUAL } from '../src/map/rooms/ch01-kitchen-visual.gen';
 const BLOCKING = new Set(['#', 'o']);
 const WALKABLE = new Set(['.', '~', 'P', '=']);
 
-/**
- * 「画着道具但脚下能走」的白名单：**不是空气墙**（不挡人），是 2.5D 道具压到行走格上的既有观感问题。
- * 列出来是为了让它不会悄悄变多：多出来的格会直接让下面的用例失败。
- */
-const WALK_OVER_PROPS: readonly string[] = [
-  // 灶房顶部靠墙的两件（长案 4×2 + 挂肉架 2×2）：2.5D 正面道具，比 ASCII 的墙带多探出一列。
-  '8,26', '9,26', '10,26', '11,26', '18,26', '19,26',
-  '8,27', '9,27', '10,27', '11,27', '18,27', '19,27',
-  // 6 组灶台探进灶房的那一列（贴墙摆放，只有最靠内的一列整格落在可走区）。
-  '6,29', '6,30', '25,29', '25,30',
-  '6,35', '6,36', '25,35', '25,36',
-  '6,40', '6,41',
-  // 干草堆：ASCII 就是 `~`（可走装饰），第三幕要站进去躲。
+// 只有第三幕的干草允许整格覆盖可行走地面。
+const WALK_OVER_PROPS = [
   '4,44', '5,44', '6,44', '4,45', '5,45', '6,45', '4,46', '5,46', '6,46',
-  // 柴房木箱（1×1，紧挨着已成 `o` 的筐）。
-  '19,55',
 ];
+
+describe('D03 贴片实际边界（独立于视觉格 60% 的阈值）', () => {
+  const { tile, placements } = manifest;
+  const room = CH01_KITCHEN_ROOM;
+
+  it('2048 格只留 1188 格可走，实图仍按 2× 展示', () => {
+    expect([manifest.cols, manifest.rows]).toEqual(room.size);
+    expect(tile * 2).toBe(room.tileSize);
+    expect([...room.ascii.join('')].filter(ch => WALKABLE.has(ch))).toHaveLength(1188);
+  });
+
+  it('硬物贴片不侵占通道，后门只保留原门槛，草堆可走', () => {
+    expect(placements).toHaveLength(28);
+    for (const { file, x, y, renderW, renderH } of placements) {
+      for (let r = Math.floor(y / tile); r * tile < y + renderH; r++) {
+        for (let c = Math.floor(x / tile); c * tile < x + renderW; c++) {
+          if (file === 'backdoor.png' && c === 10 && r === 62) {
+            expect((r + 1) * tile - y).toBeLessThanOrEqual(17);
+            continue;
+          }
+          const cell = cellAt(room.ascii, c, r);
+          expect(file === 'haystack.png' ? cell === '~' : BLOCKING.has(cell), `${file} (${c},${r})`).toBe(true);
+        }
+      }
+    }
+  });
+
+  it('五处灶口贴着交互格边沿，端菜点落在西案上', () => {
+    const stoves = placements.filter(p => p.file === 'stove.png');
+    expect(stoves).toHaveLength(5);
+    for (const { id, at: [c, r] } of room.interactables ?? []) {
+      if (id === 'stove.tray') {
+        expect(placements.some(p => p.file === 'long-island.png' &&
+          p.x <= (c + .5) * tile && p.x + p.renderW > (c + .5) * tile && p.row === r)).toBe(true);
+      } else if (id.startsWith('stove.')) {
+        const west = id.startsWith('stove.west.');
+        expect(stoves.some(p => p.y + p.renderH === (r + 1) * tile &&
+          (west ? p.x + p.renderW === c * tile : p.x === (c + 1) * tile)), id).toBe(true);
+      }
+    }
+  });
+});
 
 function cellAt(grid: readonly string[], col: number, row: number): string {
   return grid[row]?.[col] ?? '?';

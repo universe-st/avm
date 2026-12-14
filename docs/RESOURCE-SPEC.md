@@ -325,3 +325,8 @@ UI 只认 `LoadState`（`src/assets/types.ts`）：
 | --- | --- | --- | --- | ---: |
 | `img.ui.save.dorm` | `save_dorm.webp` | `dorm_q.png` | (90,162,954,1026) | 4542 |
 | `img.ui.save.kitchen` | `save_kitchen.webp` | `kitchen.webp` | (192,1536,1104,2448) | 4074 |
+
+
+### D03 御膳房探索底图（2026-12-15）
+
+`ch01.kitchen` 沿用 `assets/img/map/ch01/kitchen.webp`，1536×3072，48 px/格，2× 显示。Pillow 从仓内 28 个原贴片实例与石材合成，WebP q88 从 692058 B 增至 893146 B，增量 201088 B。原包超预算问题仍在。无新增键、纹理或动态光层。C05 存档缩略图沿用此前裁片，战场地板仍独立合成。复现见 [探索底图](DESIGN-KITCHEN-MAP.md#8-探索底图d032026-12-15)。
