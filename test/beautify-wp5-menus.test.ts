@@ -184,7 +184,7 @@ describe('WP5 · 角色页', () => {
     expect(codeOf(RPG_MENU)).not.toContain('关闭说明');
     expect(codeOf(RPG_MENU)).not.toContain("Button('关闭说明'");
     expect(RPG_MENU).toContain('onPointerEvent');
-    expect(RPG_MENU).toContain('点任意处关闭');
+    expect(RPG_MENU).toContain('点说明窗外收起');
     // 点击层必须在说明窗之前（下面），说明窗在最后（上面）。
     const clickLayer = RPG_MENU.indexOf('onPointerEvent');
     const lastPanel = RPG_MENU.lastIndexOf('position: \'absolute\'');
@@ -198,7 +198,7 @@ describe('WP5 · 角色页', () => {
       '属性 · 点击查看说明',
       '持续效果：暂无',
       '队伍 ${run.party.length}/4',
-      '点任意处关闭',
+      '点说明窗外收起',
     ]) {
       expect(RPG_MENU).toContain(text);
     }

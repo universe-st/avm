@@ -45,8 +45,11 @@ export interface RpgPageBase {
 export interface CharacterPageModel extends RpgPageBase {
   readonly selectedCharacterId: Ref<string | null>;
   readonly tooltip: Ref<AttributeKey | null>;
+  /** 属性说明里「详细规则」是否展开；切换属性 / 角色 / 页签时必须复位。 */
+  readonly detail: Ref<boolean>;
   readonly onSelectCharacter: (id: string) => void;
   readonly onShowTooltip: (key: AttributeKey | null) => void;
+  readonly onToggleDetail: (open: boolean) => void;
 }
 
 export interface ItemPageModel extends RpgPageBase {
@@ -256,6 +259,10 @@ export function buildCharacterPage(model: CharacterPageModel): void {
     );
 
     // 说明窗顶部一条 2px 金线（和卡头下面那道同款），把浮层和底下的属性卡分开。
+    //
+    // C02：默认只讲玩家能理解的实际影响 + 真实当前值/派生率；准确公式收进可展开的
+    // 「详细规则」。开关是普通 Button（Tab 可聚焦、Enter 可展开，触屏热区走主题 sm 高度），
+    // 点它不会穿透到下面的全页点击层，所以说明窗保持打开。
     Panel(
       {
         position: 'absolute',
@@ -275,17 +282,33 @@ export function buildCharacterPage(model: CharacterPageModel): void {
         }, { size: 'md', tone: 'primary', margin: { top: 8 } });
         Text(() => {
           const key = model.tooltip.value;
-          return key ? cardsForSelected(run, model).find((card) => card.key === key)?.short ?? '' : '';
+          return key ? cardsForSelected(run, model).find((card) => card.key === key)?.effect ?? '' : '';
         }, { size: 'sm', wrap: true, maxLines: 2, width: 'fill' });
         Text(() => {
           const key = model.tooltip.value;
           return key ? cardsForSelected(run, model).find((card) => card.key === key)?.current ?? '' : '';
-        }, { size: 'sm' });
+        }, { size: 'sm', wrap: true, maxLines: 2, width: 'fill' });
+        Row({ width: 'fill', gap: 10, alignItems: 'center' }, () => {
+          Button(() => (model.detail.value ? '收起详细规则' : '展开详细规则'), {
+            variant: 'secondary',
+            size: 'sm',
+            width: 240,
+            labelAlign: 'left',
+            onClick: () => model.onToggleDetail(!model.detail.value),
+          });
+          Spacer({ grow: 1 });
+        });
         Text(() => {
           const key = model.tooltip.value;
-          return key ? cardsForSelected(run, model).find((card) => card.key === key)?.formula ?? '' : '';
-        }, { size: 'xs', tone: 'muted', wrap: true, maxLines: 3, width: 'fill' });
-        Text('点任意处关闭', { size: 'xs', tone: 'muted', align: 'right' });
+          return key ? (cardsForSelected(run, model).find((card) => card.key === key)?.detail ?? []).join('\n') : '';
+        }, {
+          size: 'xs',
+          tone: 'muted',
+          wrap: true,
+          width: 'fill',
+          visible: () => model.detail.value,
+        });
+        Text('点说明窗外收起', { size: 'xs', tone: 'muted', align: 'right' });
       },
     );
   });

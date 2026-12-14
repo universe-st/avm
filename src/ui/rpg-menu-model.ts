@@ -9,6 +9,8 @@ import {
   dodgeChance,
   type AttributeKey,
 } from '../rpg/attributes';
+import { actionIntervalTicks } from '../battle/core/gauge';
+import { PLAYER_SKILL_JIELITUSI, SKILLS } from '../battle/data/skills';
 import {
   ITEM_DEFS,
   ITEM_ORDER,
@@ -54,42 +56,91 @@ export interface AttributeCard {
   readonly key: AttributeKey;
   readonly label: string;
   readonly value: string;
-  readonly short: string;
+  /** 默认展示：这个属性在实战里影响什么，不带开发者术语。 */
+  readonly effect: string;
+  /** 默认展示：真实当前值与派生率（暴击概率/倍率、闪避率、行动间隔、意志上限）。 */
   readonly current: string;
-  readonly formula: string;
+  /** 展开「详细规则」后才展示的准确公式与机制。 */
+  readonly detail: readonly string[];
   readonly emphasis: boolean;
   /** 本级相对上一级的基础成长，不含持续效果和战损。 */
   readonly growth: number;
 }
 
-const ATTRIBUTE_TEXT: Readonly<Record<AttributeKey, { readonly short: string; readonly formula: string }>> = {
+/** 技能消耗以战斗技能表为准，避免说明文案和数值各写一份。 */
+const JIELI_COST = SKILLS[PLAYER_SKILL_JIELITUSI]?.willCost ?? 1;
+/** 解离突刺的穿防比例（背袭时只折算多少防御），同样以技能表为准。 */
+const JIELI_PIERCE = SKILLS[PLAYER_SKILL_JIELITUSI]?.backstabDefensePierce ?? 0;
+
+const ATTRIBUTE_TEXT: Readonly<
+  Record<AttributeKey, { readonly effect: string; readonly detail: readonly string[] }>
+> = {
   hp: {
-    short: '归零则倒下；战斗之间的当前生命会延续，战败回满。',
-    formula: '当前 HP / 最大 HP；升级时最大生命 +12，当前生命同步增加。',
+    effect: '归零就倒下。战斗之间的当前生命会延续，战败后回满。',
+    detail: [
+      '生命上限 = 100 + 12 ×（等级 − 1）。',
+      '升级时最大生命与当前生命同步增加。',
+      '战斗之间生命延续；战败后按上限回满。',
+    ],
   },
   atk: {
-    short: '决定命中后的伤害基数。',
-    formula: '伤害 = 攻击 × 技能倍率 × 背袭 − 目标防御；防御动作再 ×0.5。',
+    effect: '攻击越高，命中后造成的伤害越高。',
+    detail: [
+      '伤害先算：攻击 × 技能倍率 × 背袭加成。',
+      '背袭加成默认 1.5，技能可以覆盖。',
+      '再减有效防御：防御 ×（1 − 穿防比例）。',
+      '只有背袭且该技能带穿防时才折算有效防御。',
+      `穿防比例由技能给出；解离突刺为 ${JIELI_PIERCE}。`,
+      '之后防御动作 ×0.5、暴击乘倍率。',
+      '最后四舍五入，至少造成 1 点伤害。',
+    ],
   },
   defense: {
-    short: '被击中时平减伤害，不是百分比。',
-    formula: '每点防御直接减伤；防御动作让最终伤害再减半。',
+    effect: '被击中时按点数抵消伤害，不是按百分比减。',
+    detail: [
+      '每点防御直接抵消伤害，不是按百分比减。',
+      '背袭且技能带穿防时，防御只按（1 − 穿防比例）折算。',
+      '穿防 0.5 = 只算一半防御。',
+      '防御动作让最终伤害再 ×0.5，结算后至少造成 1 点伤害。',
+    ],
   },
   dodge: {
-    short: '有相邻空位时，有一定概率闪开并免伤。',
-    formula: '闪避率 = 1 − 200/(3x+200)；100 点 = 60%，永不 100%。',
+    effect: '有概率闪开攻击并免伤，但身边要有相邻空位。',
+    detail: [
+      '闪避率 = 1 − 200 ÷（3 × 点数 + 200）。',
+      '必须存在相邻空位才会掷闪避。',
+      '闪开后移动到相邻空位。',
+      '100 点 = 60%，永远不会到 100%。',
+    ],
   },
   crit: {
-    short: '暴击点数决定暴击率与暴击伤害。',
-    formula: '10 点 = 10% / ×1.20；100 点 = 80% / ×2.00；暴伤之后线性增加。',
+    effect: '暴击点越高，越容易暴击，暴击也打得更疼。',
+    detail: [
+      '暴击率 = 9 × 点数² ÷（9 × 点数² + 160 × 点数 + 6500）。',
+      '暴击伤害加成 =（8 × 点数 + 100）÷ 900。',
+      '10 点 = +20%，100 点 = +100%。',
+      '倍率 = 1 + 加成：10 点 = ×1.20，100 点 = ×2.00。',
+      '之后继续线性增长。',
+    ],
   },
   spd: {
-    short: '跑条速度，越快行动越多。',
-    formula: '行动条 0..1000，每 tick 累加速度；先到 1000 行动。',
+    effect: '速度越高，两次行动之间等得越短（按「刻」计，数字越小越快）。',
+    detail: [
+      '行动条 0..1000，每一刻按速度累加。',
+      '先到 1000 的单位行动，行动后清零。',
+      '行动间隔 = 1000 ÷ 速度 后向上取整（刻）；速度 14 约 72 刻，速度 15 约 67 刻。',
+    ],
   },
   willpower: {
-    short: '战斗意志上限；技能消耗意志，非攻击行动回复。',
-    formula: '初始 2，每 10 级 +1；Lv.10 起为 3。',
+    effect: '决定意志上限。技能要花意志，移动、防御、待机和战斗道具会回复。',
+    detail: [
+      '意志上限 = 2 + 每 10 级 1 点。',
+      'Lv.1–9 为 2，Lv.10–19 为 3，Lv.20–29 为 4。',
+      '之后每 10 级 +1；战斗开始满格。',
+      `解离突刺消耗 ${JIELI_COST} 点；普通攻击不回复。`,
+      '移动/防御/待机/战斗物品各 +1。',
+      '防御中受击也 +1。',
+    ],
   },
 };
 
@@ -104,7 +155,7 @@ export function attributeCards(run: RunStateV1, character: CharacterStateV1): At
   return ATTRIBUTE_ORDER.map((key) => {
     const text = ATTRIBUTE_TEXT[key];
     let value = '';
-    let short = text.short;
+    const effect = text.effect;
     let current = '';
     switch (key) {
       case 'hp':
@@ -113,22 +164,27 @@ export function attributeCards(run: RunStateV1, character: CharacterStateV1): At
         break;
       case 'crit':
         value = `${crit}`;
-        short = `${pct(critChance(crit))} 暴击 · 伤害 ×${(1 + critDamageBonus(crit)).toFixed(2)}`;
-        current = `${crit} 点 → ${pct(critChance(crit))} · ×${(1 + critDamageBonus(crit)).toFixed(2)}`;
+        current = `当前 ${crit} 点：暴击率 ${pct(critChance(crit))}，暴击伤害 ×${(1 + critDamageBonus(crit)).toFixed(2)}`;
         break;
       case 'dodge':
         value = `${stats.dodge}`;
-        short = `${pct(dodgeChance(stats.dodge))} 闪避`;
-        current = `${stats.dodge} 点 → ${pct(dodgeChance(stats.dodge))}`;
+        current = `当前 ${stats.dodge} 点：闪避率 ${pct(dodgeChance(stats.dodge))}（需要相邻空位）`;
         break;
       case 'willpower':
         value = `${stats.willpower}`;
-        short = `意志上限 ${stats.willpower}`;
-        current = `意识强度 ${stats.willpower} → 意志上限 ${stats.willpower}`;
+        current = `当前意志上限 ${stats.willpower} 点：解离突刺消耗 ${JIELI_COST} 点，非攻击行动各回复 1 点`;
         break;
       case 'spd':
         value = `${stats.spd}`;
-        current = `${stats.spd} 点 · 每 tick 累加 ${stats.spd}`;
+        current = `当前 ${stats.spd} 点：行动间隔约 ${actionIntervalTicks(stats.spd)} 刻`;
+        break;
+      case 'atk':
+        value = `${stats.atk}`;
+        current = `当前 ${stats.atk} 点：普通攻击的伤害基数`;
+        break;
+      case 'defense':
+        value = `${stats.defense}`;
+        current = `当前 ${stats.defense} 点：通常先按点数抵消伤害\n背袭穿防时只折算一部分`;
         break;
       default:
         value = `${stats[key]}`;
@@ -140,9 +196,9 @@ export function attributeCards(run: RunStateV1, character: CharacterStateV1): At
       label: ATTRIBUTE_LABELS[key],
       growth: stats[key] - previous[key],
       value,
-      short,
+      effect,
       current,
-      formula: text.formula,
+      detail: text.detail,
       emphasis: key === 'crit',
     };
   });

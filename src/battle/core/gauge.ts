@@ -12,6 +12,23 @@ import type { BattleState, BattleUnit } from '../types';
 
 export const GAUGE_MAX = 1000;
 
+/**
+ * 从当前行动条到行动所需刻数（逻辑刻）。
+ *
+ * `gauge` 0、`spd` 14 → 72 刻。行动条满 1000 行动，行动后清零；速度按整数计。
+ * `ticksToFull()` 与角色档案的「行动间隔」共用这一条计算，别在 UI 侧另抄一份。
+ */
+export function ticksToFullFrom(gauge: number, spd: number): number {
+  const speed = Math.max(1, Math.floor(Number.isFinite(spd) ? spd : 1));
+  const current = Math.max(0, Math.min(GAUGE_MAX, Number.isFinite(gauge) ? gauge : 0));
+  return Math.max(1, Math.ceil((GAUGE_MAX - current) / speed));
+}
+
+/** 从空行动条到下一次行动的间隔（逻辑刻），角色档案用玩家能理解的「行动间隔」展示速度。 */
+export function actionIntervalTicks(spd: number): number {
+  return ticksToFullFrom(0, spd);
+}
+
 export interface GaugeAdvance {
   readonly actorId: string | null;
   /** 推进到本次行动所经过的 tick 数（调试用）。 */
@@ -30,8 +47,7 @@ interface GaugeActor {
 
 function ticksToFull(actor: GaugeActor): number {
   if (!actor.alive) return Number.POSITIVE_INFINITY;
-  const speed = Math.max(1, Math.floor(actor.spd));
-  return Math.max(1, Math.ceil((GAUGE_MAX - Math.min(GAUGE_MAX, actor.gauge)) / speed));
+  return ticksToFullFrom(actor.gauge, actor.spd);
 }
 
 /**

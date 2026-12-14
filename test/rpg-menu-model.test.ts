@@ -24,8 +24,10 @@ describe('rpg menu model', () => {
       'willpower',
     ]);
     expect(cards.find((card) => card.key === 'crit')?.value).toBe('10');
-    expect(cards.find((card) => card.key === 'crit')?.short).toContain('10%');
-    expect(cards.find((card) => card.key === 'dodge')?.short).toContain('1.5%');
+    expect(cards.find((card) => card.key === 'crit')?.current).toContain('10%');
+    expect(cards.find((card) => card.key === 'crit')?.current).toContain('×1.20');
+    expect(cards.find((card) => card.key === 'dodge')?.current).toContain('1.5%');
+    expect(cards.find((card) => card.key === 'dodge')?.current).toContain('相邻空位');
     expect(cards.find((card) => card.key === 'hp')?.value).toBe('100 / 100');
   });
 

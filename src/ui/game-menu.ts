@@ -1,5 +1,5 @@
 import { buildControlSettings } from './control-settings';
-import type Phaser from 'phaser';
+import Phaser from 'phaser';
 import type { ModalHandle, MVVMPlugin } from '@phaser-mvvm/phaser';
 import { ref } from '@phaser-mvvm/core';
 import { TOUCH } from '../theme/touch-layout';
@@ -145,13 +145,17 @@ export function openGameMenu(mvvm: MVVMPlugin, options: GameMenuOptions): ModalH
   const run = ref<RunStateV1 | null>(options.run ?? null);
   const selectedCharacterId = ref<string | null>(options.run?.party[0]?.id ?? null);
   const attributeTooltip = ref<AttributeKey | null>(null);
+  const attributeDetail = ref(false);
   const initialItem: ItemId = (options.run && ITEM_ORDER.find((id) => itemCount(options.run!, id) > 0)) || 'spicy';
   const selectedItemId = ref<ItemId>(initialItem);
   const itemFilter = ref<ItemFilter>('all');
   let modal: ModalHandle | null = null;
 
   const go = (next: MenuView): void => {
-    if (next !== 'character') attributeTooltip.value = null;
+    if (next !== 'character') {
+      attributeTooltip.value = null;
+      attributeDetail.value = false;
+    }
     view.value = next;
   };
 
@@ -285,14 +289,26 @@ export function openGameMenu(mvvm: MVVMPlugin, options: GameMenuOptions): ModalH
               run,
               selectedCharacterId,
               tooltip: attributeTooltip,
+              detail: attributeDetail,
               onSelectCharacter: (id) => {
                 audioDirector.playClick();
                 attributeTooltip.value = null;
+                attributeDetail.value = false;
                 selectedCharacterId.value = id;
               },
               onShowTooltip: (key) => {
                 audioDirector.playClick();
+                // 每次打开（或收起）都从收起态开始：换了属性不会沿用上一条的展开状态。
+                attributeDetail.value = false;
                 attributeTooltip.value = key;
+                // 说明窗是绝对定位的浮层：初次收集焦点时它还是隐藏的，直接刷新会赶在
+                // 可见性绑定生效之前，按钮仍然进不了 Tab 顺序（2026-12-15 C02 实测）。
+                // 等这一帧画完再重收焦点，开关才和属性卡一起可 Tab。
+                mvvm.root.scene.events.once(Phaser.Scenes.Events.RENDER, () => mvvm.focus.refresh());
+              },
+              onToggleDetail: (open) => {
+                audioDirector.playClick();
+                attributeDetail.value = open;
               },
               onGoTab: (tab) => {
                 audioDirector.playClick();
