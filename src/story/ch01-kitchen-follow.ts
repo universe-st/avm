@@ -411,6 +411,33 @@ export function nextFollowSuspicion(
   return { suspicion: next, lostMs, aheadMs, armed, behindSeen };
 }
 
+/**
+ * 应答收尾的疑心归约（2026-12-14 A04 补修）。
+ *
+ * **唯一权威状态 `FollowSuspicionState` 的唯一写入口之一**：应答走这里，
+ * 走位走 `nextFollowSuspicion()`，两者都返回新的整份状态。
+ *
+ * 2026-12-14 之前场景里除了这份状态还有一个独立的 `followSuspicion` 字段：
+ * 应答超时只写那个字段，而每帧 `nextFollowSuspicion(state)` 又用状态回写字段
+ * ——状态里的 `suspicion` 还是旧值，世界恢复的下一帧就把超时的 +1 冲成 0。
+ * 现在不再存在第二份可写计数，所以这里**必须**返回整份状态（含计时器复位），
+ * 不要退回「只算一个数字」的写法。
+ *
+ * 应答点都在停步处（玩家就在老麦身边），所以跟丢/领先的累计毫秒清零；
+ * `armed` / `behindSeen` 这类**走位历史保留**——应答不该让玩家重新「再跟到位一次」。
+ */
+export function applyFollowAnswer(
+  state: FollowSuspicionState,
+  missed: boolean,
+): FollowSuspicionState {
+  return {
+    ...state,
+    suspicion: nextSuspicion(state.suspicion, missed),
+    lostMs: 0,
+    aheadMs: 0,
+  };
+}
+
 /** 倒计时显示：`0:47`（只在 HUD 里用，角色嘴里不报数字）。 */
 export function formatDisguiseClock(remainingMs: number): string {
   const total = Math.max(0, Math.ceil(remainingMs / 1000));

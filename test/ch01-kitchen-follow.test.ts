@@ -18,6 +18,7 @@ import {
   FOLLOW_SUSPICION_INITIAL,
   FOLLOW_SUSPICION_MAX,
   addSuspicion,
+  applyFollowAnswer,
   flightArrivalLines,
   followAnswerLine,
   followStopAt,
@@ -221,7 +222,9 @@ describe('御膳房第四、五幕 · 场景接线（源码级）', () => {
     expect(source).toContain('FOLLOW_ANSWER_WORDS.map');
     expect(source).toContain('followAnswerLine(word)');
     expect(source).toContain('const missed = word === null');
-    expect(source).toContain('nextSuspicion(this.followSuspicion, missed)');
+    // 2026-12-14 A04 补修：应答只写唯一权威状态（`applyFollowAnswer` 返回整份状态）。
+    expect(source).toContain('applyFollowAnswer(this.followSuspicionState, missed)');
+    expect(source).not.toContain('nextSuspicion(this.followSuspicion');
   });
 
   it('疑心满提前进场：跳路点、不核验门卫、从「你以前」接', () => {
@@ -261,8 +264,10 @@ describe('御膳房第四、五幕 · 场景接线（源码级）', () => {
 
   it('场景实例复用：疑心/窗口/两处模态/时限必须在 resetState 里复位', () => {
     const resetBlock = source.slice(source.indexOf('private resetState()'), source.indexOf('private clearActionHud'));
-    expect(resetBlock).toContain('this.followSuspicion = 0');
+    // 2026-12-14 起疑心只有一个权威状态：复位就是整份状态归 FOLLOW_SUSPICION_INITIAL，
+    // 不再有第二个「= 0」的计数字段（那个字段正是超时 +1 被逐帧冲掉的原因）。
     expect(resetBlock).toContain('this.followSuspicionState = FOLLOW_SUSPICION_INITIAL');
+    expect(source).not.toMatch(/this\.followSuspicion\s*=\s*[0-9]/);
     // 端菜是「一次进入内一次性」的动作，也要复位。
     expect(resetBlock).toContain('this.foodTaken = false');
     expect(resetBlock).toContain('this.flightAttempt = 0');
@@ -385,5 +390,174 @@ describe('邮件 255 · 走位疑心只认「持续跟丢」与「持续领先�
     expect(stopIndexes[stopIndexes.length - 1]).toBeLessThan(
       FOLLOW_PATH_TILES.findIndex(([col, row]) => col === 15 && row === 8),
     );
+  });
+});
+
+/* ------------------------------------------------------------------ *
+ * A04 补修（2026-12-14）：疑心只有一个权威状态
+ *
+ * 缺陷（A04 报告里的既有观察）：`resolveAnswer()` 只写场景的 `followSuspicion`
+ * 字段，而每帧 `updateFollowSuspicion()` 又用 `followSuspicionState` 的返回值
+ * 回写这个字段 —— 状态里的 `suspicion` 还是旧值，于是超时 +1 在恢复世界后的
+ * 第一帧就被冲成 0（`afterTimeout: 1 → afterPickResume: 0`）。
+ *
+ * 修法：`FollowSuspicionState` 是唯一真值。走位走 `nextFollowSuspicion()`、
+ * 应答走 `applyFollowAnswer()`，两者都返回整份状态，场景里没有第二份可写计数。
+ * 下面用「真实帧步长」把状态逐帧喂回纯函数，复现并守住这条回归。
+ * ------------------------------------------------------------------ */
+describe('A04 补修 · 疑心只有一个权威状态', () => {
+  const TILE = 96;
+  const MAI = { x: 15.5 * TILE, y: 20.5 * TILE };
+  const source = readFileSync('src/scenes/ch01-kitchen-scene.ts', 'utf8');
+  const atFollow = (): FollowSuspicionState => ({
+    ...FOLLOW_SUSPICION_INITIAL,
+    armed: true,
+    behindSeen: true,
+  });
+
+  /** 逐帧走位（默认 16ms 一帧，模拟世界推进），玩家相对老麦的偏移由 `offset` 给。 */
+  function walk(
+    state: FollowSuspicionState,
+    ms: number,
+    offset: { x: number; y: number } = { x: 0, y: 1.5 * TILE },
+    overrides: Partial<FollowSuspicionInputs> = {},
+    stepMs = 16,
+  ): FollowSuspicionState {
+    let next = state;
+    for (let elapsed = 0; elapsed < ms; elapsed += stepMs) {
+      next = nextFollowSuspicion(next, {
+        player: { x: MAI.x + offset.x, y: MAI.y + offset.y },
+        mai: MAI,
+        tileSize: TILE,
+        maiWalking: true,
+        dtMs: stepMs,
+        ...overrides,
+      });
+    }
+    return next;
+  }
+
+  it('① 超时 +1 之后逐帧走位不再归零（缺陷本体）', () => {
+    const afterTimeout = applyFollowAnswer(atFollow(), true);
+    expect(afterTimeout.suspicion).toBe(1);
+    // 恢复世界：贴着老麦跟 3 秒（187 帧）——旧实现在这里第 1 帧就回到 0。
+    const walked = walk(afterTimeout, 3000);
+    expect(walked.suspicion).toBe(1);
+    // 再走 5 秒也不掉（疑心只增不减）。
+    expect(walk(walked, 5000).suspicion).toBe(1);
+  });
+
+  it('② 多轮交叉：超时 / 应声 / 走位来回喂，数值只按规则累加', () => {
+    let state = atFollow();
+    // 第一处应答超时 → 1。
+    state = applyFollowAnswer(state, true);
+    expect(state.suspicion).toBe(1);
+    // 跟 1.2 秒（正常跟随）不掉。
+    state = walk(state, 1200);
+    expect(state.suspicion).toBe(1);
+    // 第二处应声（任一应声都不加）。
+    state = applyFollowAnswer(state, false);
+    expect(state.suspicion).toBe(1);
+    // 只跟丢 1.9 秒（< 2 秒门槛）不涨，计时器在回到队尾时清零。
+    state = walk(state, 1900, { x: 0, y: 6 * TILE });
+    expect(state.suspicion).toBe(1);
+    state = walk(state, 200);
+    expect(state.lostMs).toBe(0);
+    // 第三处超时 → 2。
+    state = applyFollowAnswer(state, true);
+    expect(state.suspicion).toBe(2);
+    // 再跟丢累计满 2 秒 → 3（走位规则仍然有效，不被应答覆盖）。
+    state = walk(state, 1000, { x: 0, y: 6 * TILE });
+    expect(state.suspicion).toBe(2);
+    state = walk(state, 1100, { x: 0, y: 6 * TILE });
+    expect(state.suspicion).toBe(3);
+    expect(followTurnsEarly(state.suspicion)).toBe(true);
+  });
+
+  it('③ 应答保持走位历史：armed / behindSeen 不清、只清计时器', () => {
+    const overdue = { suspicion: 1, lostMs: 900, aheadMs: 400, armed: true, behindSeen: true };
+    expect(applyFollowAnswer(overdue, true)).toEqual({
+      suspicion: 2,
+      lostMs: 0,
+      aheadMs: 0,
+      armed: true,
+      behindSeen: true,
+    });
+    // 应声不加值，但同样把累计毫秒清零（应答点就在老麦身边）。
+    expect(applyFollowAnswer({ ...overdue, suspicion: 2 }, false)).toEqual({
+      suspicion: 2,
+      lostMs: 0,
+      aheadMs: 0,
+      armed: true,
+      behindSeen: true,
+    });
+    // 还没跟到位（armed=false）时也照原样保留，不会因为应答就「重新武装」。
+    const fresh = applyFollowAnswer(FOLLOW_SUSPICION_INITIAL, true);
+    expect(fresh).toEqual({ ...FOLLOW_SUSPICION_INITIAL, suspicion: 1 });
+  });
+
+  it('④ 满 3 封顶：再超时 / 再跟丢都不会超过 3，提前分支只有「满」这一个条件', () => {
+    let state = applyFollowAnswer({ ...atFollow(), suspicion: 2 }, true);
+    expect(state.suspicion).toBe(FOLLOW_SUSPICION_MAX);
+    // 满了以后再超时一次也不变 4。
+    state = applyFollowAnswer(state, true);
+    expect(state.suspicion).toBe(FOLLOW_SUSPICION_MAX);
+    // 满了以后再跟丢 3 秒也不变。
+    expect(walk(state, 3000, { x: 0, y: 6 * TILE }).suspicion).toBe(FOLLOW_SUSPICION_MAX);
+    expect(followTurnsEarly(FOLLOW_SUSPICION_MAX)).toBe(true);
+    expect(followTurnsEarly(FOLLOW_SUSPICION_MAX - 1)).toBe(false);
+    // 场景侧的一次性闩：`triggerFollowEarly()` 开头必须早退，`followEarlyTriggered` 才算「只触发一次」。
+    const trigger = source.slice(
+      source.indexOf('private triggerFollowEarly('),
+      source.indexOf('private updateFlightPromptApproach('),
+    );
+    expect(trigger).toContain('if (this.ended || this.phase !== \'follow\' || this.followEarlyTriggered) return;');
+    expect(trigger).toContain('this.followEarlyTriggered = true;');
+    // 数值没变就不再去试提前进场（每帧只在「疑心真的涨了」时判一次）。
+    const update = source.slice(
+      source.indexOf('private updateFollowSuspicion('),
+      source.indexOf('private triggerFollowEarly('),
+    );
+    expect(update).toContain('const previous = this.followSuspicionState.suspicion;');
+    expect(update).toContain('if (this.followSuspicionState.suspicion === previous) return;');
+  });
+
+  it('⑤ 重开清零：起手 / 失败重开 / resetState 都归整份状态，场景没有第二份计数', () => {
+    // 只读视图：`followSuspicion` 是 getter，不是可写字段。
+    expect(source).toContain('private get followSuspicion(): number');
+    expect(source).toContain('return this.followSuspicionState.suspicion;');
+    expect(source).not.toMatch(/private\s+followSuspicion\s*=/);
+    expect(source).not.toMatch(/this\.followSuspicion\s*=\s*[^=?]/);
+
+    const blockOf = (marker: string): string => {
+      const start = source.indexOf(marker);
+      expect(start, `${marker} 不在场景里`).toBeGreaterThan(-1);
+      const rest = source.slice(start + marker.length);
+      const end = rest.search(/\n  (?:private|protected|override)\s/);
+      return end === -1 ? rest : rest.slice(0, end);
+    };
+    for (const marker of ['private resetState()', 'private startFollow()', 'private beginFollowRetry()']) {
+      expect(blockOf(marker), `${marker} 没有复位权威状态`).toContain(
+        'this.followSuspicionState = FOLLOW_SUSPICION_INITIAL',
+      );
+    }
+  });
+
+  it('⑥ 走位与应答都从同一状态出发：场景只喂纯函数、只写回它的返回值', () => {
+    const update = source.slice(
+      source.indexOf('private updateFollowSuspicion('),
+      source.indexOf('private triggerFollowEarly('),
+    );
+    expect(update).toContain('this.followSuspicionState = nextFollowSuspicion(this.followSuspicionState');
+    expect(update).not.toContain('this.followSuspicion =');
+
+    const resolve = source.slice(
+      source.indexOf('private resolveAnswer('),
+      source.indexOf('private playGuardBeat('),
+    );
+    expect(resolve).toContain('this.followSuspicionState = applyFollowAnswer(this.followSuspicionState, missed);');
+    expect(resolve).not.toContain('this.followSuspicion =');
+    // 三次应答的判定仍是「满 3 才提前」，台词组一个字没动。
+    expect(resolve).toContain('if (followTurnsEarly(this.followSuspicionState.suspicion))');
   });
 });

@@ -147,13 +147,13 @@ import {
   FOLLOW_PATH_TILES,
   FOLLOW_START_LINES,
   FOLLOW_SUSPICION_INITIAL,
+  applyFollowAnswer,
   flightArrivalLines,
   followAnswerLine,
   followStopAt,
   followTurnsEarly,
   formatDisguiseClock,
   nextFollowSuspicion,
-  nextSuspicion,
   type FollowAnswerWord,
   type FollowBeat,
   type FollowStop,
@@ -708,7 +708,18 @@ export class Ch01KitchenScene extends UIScene {
   private followStep = 0;
   private followPhase: 'walk' | 'wait' | 'beat' | 'arrival' | 'flight' = 'walk';
   private followStop: FollowStop = 'none';
-  private followSuspicion = 0;
+  /**
+   * 疑心值只有一个权威状态：`followSuspicionState`（2026-12-14 A04 补修）。
+   *
+   * 这里是**只读**视图，不是第二份可写计数。旧实现里另有一个独立的
+   * `followSuspicion` 字段：应答超时写它、每帧 `nextFollowSuspicion()` 又用状态回写它，
+   * 而状态里的 `suspicion` 还是旧值 —— 于是超时的 +1 在世界恢复的下一帧被归零。
+   * 现在「应答」与「走位」都只通过纯函数（`applyFollowAnswer` / `nextFollowSuspicion`）
+   * 更新**同一份状态**，谁都不许再赋值一个独立的数。
+   */
+  private get followSuspicion(): number {
+    return this.followSuspicionState.suspicion;
+  }
   private answerModal: ModalHandle | null = null;
   private answerTimer: Phaser.Time.TimerEvent | null = null;
   private flightModal: ModalHandle | null = null;
@@ -1194,7 +1205,6 @@ export class Ch01KitchenScene extends UIScene {
     this.followStep = 0;
     this.followPhase = 'walk';
     this.followStop = 'none';
-    this.followSuspicion = 0;
     this.answerModal = null;
     this.answerTimer?.remove();
     this.answerTimer = null;
@@ -5109,7 +5119,6 @@ export class Ch01KitchenScene extends UIScene {
     this.followStep = 0;
     this.followPhase = 'walk';
     this.followStop = 'none';
-    this.followSuspicion = 0;
     this.flightAttempt = 0;
     this.answerModal = null;
     this.flightModal = null;
@@ -5307,16 +5316,22 @@ export class Ch01KitchenScene extends UIScene {
    * 疑心（稿本 §4-6）：不显示数字，靠老麦的回头频率/语气/脚步表现。
    *
    * 判定全部在 `nextFollowSuspicion()`（`src/story/ch01-kitchen-follow.ts`）里，
-   * 这里只做三件事：喂位置/阶段/帧间隔 → 写回状态 → 满 3 点就提前进第五幕。
+   * 这里只做三件事：喂位置/阶段/帧间隔 → 写回**唯一权威状态** → 满 3 点就提前进第五幕。
    * **不要在场景里加第二条规则**：2026-12-11 邮件 255 第 1 条就是
    * 「贴身跑 +1」「走到前头 +0.75 格就 +1」这两条散在场景里的规则叠加出来的
    * ——正常跟随 7.5 秒疑心就满，老麦还没到第一个应答点就提前进场。
+   *
+   * 2026-12-14 补修：这里**只**写回 `followSuspicionState`（纯函数的返回值），
+   * 不再有第二个可写字段。旧写法把返回值同时写进 `followSuspicion` 字段，
+   * 而应答那边只写字段不写状态 —— 状态带着旧的 `suspicion` 回来，
+   * 超时的 +1 在恢复世界后的下一帧就被冲掉（A04 记录的那条既有缺陷）。
    */
   private updateFollowSuspicion(dt: number): void {
     const player = this.player;
     const mai = this.pairMai;
     if (!player || !mai || this.ended || this.dialogue || this.followEarlyTriggered) return;
-    const next = nextFollowSuspicion(this.followSuspicionState, {
+    const previous = this.followSuspicionState.suspicion;
+    this.followSuspicionState = nextFollowSuspicion(this.followSuspicionState, {
       player: player.position,
       mai: mai.position,
       tileSize: this.room.tileSize,
@@ -5324,10 +5339,9 @@ export class Ch01KitchenScene extends UIScene {
       maiWalking: this.followPhase === 'walk',
       dtMs: dt,
     });
-    this.followSuspicionState = next;
-    if (next.suspicion === this.followSuspicion) return;
-    this.followSuspicion = next.suspicion;
-    if (followTurnsEarly(this.followSuspicion)) this.triggerFollowEarly();
+    // 数值没变就没有新事件：别每帧都去试一次提前进场（重复触发由纯函数数值变化拦下）。
+    if (this.followSuspicionState.suspicion === previous) return;
+    if (followTurnsEarly(this.followSuspicionState.suspicion)) this.triggerFollowEarly();
   }
 
   /**
@@ -5457,15 +5471,19 @@ export class Ch01KitchenScene extends UIScene {
   /**
    * 应答收尾（稿本 §4-2/3/4）：任一应声都行，只有超时算没接（疑心 +1）。
    * 每段的 `closer` 在**两条分支都播**，不是分支专属台词。
+   *
+   * 疑心只写**唯一权威状态**：`applyFollowAnswer()` 返回整份新状态
+   * （应答 +1 / 应声不加、计时器清零、走位历史保留）。不要退回
+   * 「给一个数赋值」的写法——那正是 2026-12-14 之前超时 +1 被逐帧归零的成因。
    */
   private resolveAnswer(beat: FollowBeat, word: FollowAnswerWord | null): void {
     const missed = word === null;
-    this.followSuspicion = nextSuspicion(this.followSuspicion, missed);
+    this.followSuspicionState = applyFollowAnswer(this.followSuspicionState, missed);
     const lines = missed
       ? [...beat.timeout, ...beat.closer]
       : [followAnswerLine(word), ...beat.reply, ...beat.closer];
     this.startDialogue(lines, () => {
-      if (followTurnsEarly(this.followSuspicion)) {
+      if (followTurnsEarly(this.followSuspicionState.suspicion)) {
         // 疑心满：老麦当场停步回头，跳过剩余路点。
         this.triggerFollowEarly();
         return;
@@ -5689,7 +5707,6 @@ export class Ch01KitchenScene extends UIScene {
     this.flightKillPlaying = false;
     this.syncDisguiseHud();
     this.objective.value = KITCHEN_OBJECTIVES.flight;
-    this.followSuspicion = 0;
     this.flightAttempt = 0;
     this.revealAround(15, 7, 4);
     this.updateVision(200);

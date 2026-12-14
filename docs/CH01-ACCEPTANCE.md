@@ -565,11 +565,39 @@ prep 四选项没有计时；console 0 error；预览不写盘。
 的设备模拟（390×844 DPR2.2 / 1200×648）上跑，未上真机 APK / 原生 WebView；
 ③倒计时读数在打开后的首帧可能读到 2.4（`getRemaining()` 已走掉 0.1 秒），断言按 2.3–2.5 取。
 
-**既有观察（不属于 A04、未修改）**：`resolveAnswer()` 只写 `this.followSuspicion`，
+**既有观察（A04 当时未修改，已由 §15-1 修复）**：`resolveAnswer()` 只写 `this.followSuspicion`，
 而每帧的 `updateFollowSuspicion()` 用 `followSuspicionState.suspicion` 回写——超时 +1
 在超时对话期间可读（取证断言到 1），世界恢复的下一帧会被盖回 0。取证报告里
 `windows['*:answer:suspicion']` 记录了 `afterTimeout: 1 → afterPickResume: 0`。
-修它属于「疑心判定」范围，A04 明确不动，只如实记录。
+A04 按授权范围只如实记录，修它在下一小节的补修里完成。
+
+### 15-1 A04 补修：疑心收敛为一个权威状态（2026-12-14）
+
+A04 验收发现的独立缺陷：`resolveAnswer` 超时 +1 后，恢复移动时被另一个旧状态回写归零。
+
+| 项 | 结果 |
+| --- | --- |
+| 根因 | 场景里有两份疑心：可写字段 `followSuspicion` 与 `FollowSuspicionState.suspicion`。应答只写字段；每帧 `nextFollowSuspicion(followSuspicionState)` 用**旧的** `suspicion`（0）算出 0 再写回字段——恢复世界的第一帧就把超时的 +1 冲掉 |
+| 修法 | 删除可写字段，改为只读 getter（`get followSuspicion() { return this.followSuspicionState.suspicion }`）。**应答**走新纯函数 `applyFollowAnswer(state, missed)`（内部仍用原 `nextSuspicion`，返回整份状态：计时器清零、`armed`/`behindSeen` 走位历史保留）；**走位**仍走原 `nextFollowSuspicion`。两处都只写同一个 `followSuspicionState`，没有第二份可写计数 |
+| 保持原语义 | 三次应答任一应声都行、只有超时 +1；满 3 提前进场且只触发一次（`followEarlyTriggered` 一次性闩不变）；跟丢 4.5 格/2 秒、领先 1.5 格/1.2 秒阈值不动；2.5/5/3 秒时限、台词、剧情、存档格式一个字没改；**不加调试 UI，也不向玩家显示疑心数值** |
+| 复位 | `resetState()` / `startFollow()` / `beginFollowRetry()` 都只做 `followSuspicionState = FOLLOW_SUSPICION_INITIAL`（原来那行 `this.followSuspicion = 0` 已删，避免「清零只清了一份」）|
+| 单测 | `test/ch01-kitchen-follow.test.ts` 新增 6 例（文件内「A04 补修 · 疑心只有一个权威状态」）：①超时 +1 后 3000ms×16ms 逐帧走位仍为 1（缺陷本体）②超时/应声/走位多轮交叉只按规则累加 ③应答保持 `armed`/`behindSeen`、只清计时器 ④满 3 封顶、提前分支一次性闩 ⑤起手/失败重开/`resetState` 都归零且场景无第二份可写计数 ⑥走位与应答同源接线。另把两条源码级断言更新到新写法（`applyFollowAnswer(this.followSuspicionState, missed)`、`not.toMatch(/this\.followSuspicion\s*=/`)）|
+| 实机取证 | `.evidence/docs/screenshots/ui-20261213/A04-suspicion/`（脚本 `verify-a04b-suspicion-2026-12-14.mjs` + `report.json`）：手机 390×844 DPR2.2 触屏与桌面 1200×648 各跑三条路径，**85 / 85** 断言通过、console **0** error、预览 localStorage 前后一致。28 张图。对话推进由脚本发回车（游戏自己的「补全 / 继续」键），选项仍是真实点按（触屏）/ 回车（桌面）；另用触屏点按面板复核过「补全 → 继续」正常推进 |
+| 恢复移动后跨帧采样 | 首次超时后跟到第二处应答点，手机采样 38 次、桌面 39 次，跨度 3.1–3.2 秒，疑心均为 1（`report.frames['*:resume-after-timeout']`）。正常应声后再走位，两端各采样 39 次仍全为 1（`*:resume-after-answer`）。脚本轮询间隔约 80ms，未采集每个渲染帧。 |
+| 三次超时提前分支 | 三次刷满 2.5 秒窗 → 疑心 1 → 2 → 3，`followEarlyTriggered === true`、`phase === 'flight'`、从「你以前从来不这么敷衍我」接（截图 `*-early-branch.png`）；满 3 后再跑 1.2 秒仍为 3 且只有这一条分支；整段没有出现过门卫核验台词（提前分支真的跳过了它）|
+| 重试 | 提前分支里两次错过「看，飞机！」（5 秒 → `flightAttempt === 1` → 3 秒）→ 失败卡「老麦起了疑心」→ 点「再进去」重开：`phase === 'flight'`、疑心 **0**、`followEarlyTriggered === false`、门前停步播的是 0 疑心版「怎么这么顺着我」（没有「魂不守舍」，截图 `*-retry-reset-0.png`）|
+| 正常三答走门卫 | 三处都不超时 → 疑心全程 0 → 老麦走到 (15,8) 播门卫核验（截图 `*-normal-guard.png` 停在「身份核验。御厨·老肯。」，说话人是门外「矿工」——门卫不出场），提前分支没被误触发 |
+| 不改的东西 | 时限常量 / 剧情台词 / 跟丢与领先阈值 / 应答窗口 / 存档格式（无新增字段）；疑心仍不显示数字，场景里也没有新增调试 UI |
+| `pnpm check` | 通过：`pnpm typecheck`；vitest **165 files / 1668 tests**；`assets:check` **332 key / 332 url**；`assets:pass` 可走格 **509 / 1782** |
+
+验收 URL：`/?stage=scene.ch01.kitchen&phase=follow&hud=0`（三处应答 → 门卫 → 门前）。
+验收最低项：超时 +1 在恢复移动的**实际游戏帧**里保持；正常应声不再把它归零或再加一；
+三次超时进入提前分支且只触发一次；失败重开清零；正常三答走门卫；console 0 error；预览不写盘。
+
+**未验证 / 边界**：①只在桌面 Chromium 的设备模拟（390×844 DPR2.2 / 1200×648）上跑，
+未上真机 APK / 原生 WebView；②走位采样只覆盖「跟丢 / 紧跟」两条常规路径，
+没有在真实对局里复现「跟丢 2 秒 + 领先 1.2 秒」同时满溢的极端帧（纯函数单测覆盖了交叉）；
+③门卫之后到「看，飞机！」成功刺杀这一段沿用 A04/邮件 255 的既有取证，本次没重跑完整收尾。
 
 ## 16. A05 标题 / 剧情选择 / 探索 HUD：触控热区、字号、安全区与平板留白（2026-12-14）
 
