@@ -1,3 +1,5 @@
+import { loadRunState } from '../app/run-store';
+import { previewRun } from '../rpg/run-state';
 import Phaser from 'phaser';
 import { ref } from '@phaser-mvvm/core';
 import { UIScene, type ModalHandle } from '@phaser-mvvm/phaser';
@@ -1226,6 +1228,7 @@ export class Ch01PalaceScene extends UIScene {
         ended: this.player?.state.done === true,
       }),
       sceneLabel: '梦域 · 金殿',
+      run: this.preview ? previewRun() : loadRunState(),
       // 保存按钮在这里恒为禁用（见上面的 module），这个回调只是兜底。
       onSave: (slot) => ({ ok: false, slot, reason: 'io' }),
       onLoad: (save) => {

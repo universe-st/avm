@@ -165,11 +165,11 @@ export function openKitchenExitConfirm(
         cardHeader('返回标题？');
 
         Column({ width: 'fill', padding: 22, gap: 14, alignItems: 'stretch' }, () => {
-          Text('当前是 P1 白盒，不写进度；下次从御膳房入口重来。', {
-            size: 'sm',
+          Text('返回不会自动存档。「继续游戏」从剧情检查点开始，「读取存档」回到手动保存的位置。', {
+            size: 'sm', wrap: true,
             tone: 'muted',
           });
-          Row({ width: 'fill', gap: 12, justifyContent: 'end' }, () => {
+          Row({ width: 'fill', gap: 16, justifyContent: 'end' }, () => {
             Button('继续潜入', {
               variant: 'secondary',
               size: 'md',

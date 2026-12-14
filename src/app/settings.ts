@@ -155,11 +155,23 @@ function save(value: GameSettings): void {
   }
 }
 
-/** 全局设置（响应式）；改动会自动写 localStorage。 */
-export const settings = reactive<GameSettings>(load());
+/** 只监听设备树。预览使用独立响应式副本，音频与剧情仍读同一活动绑定。 */
+const deviceSettings = reactive<GameSettings>(load());
+export let settings = deviceSettings;
+let previewSettings: GameSettings | undefined;
 
 if (typeof window !== 'undefined') {
-  watch(settings, () => save(settings), { deep: true });
+  watch(deviceSettings, () => save(deviceSettings), { deep: true });
+}
+
+function preferences(preview: boolean): GameSettings {
+  if (!preview) return deviceSettings;
+  return previewSettings ??= reactive(parseSettings(JSON.stringify(deviceSettings)));
+}
+
+/** 进入舞台时切到预览偏好，回到正式标题时切回设备偏好。 */
+export function usePreviewSettings(preview: boolean): void {
+  settings = preferences(preview);
 }
 
 /**
@@ -216,10 +228,8 @@ export function rememberBattle(preview: boolean, ...keys: string[]): void {
 }
 
 /** 预览跨舞台共用内存副本，永不挂到自动保存的响应式树上。 */
-let previewControls: ControlSettings | undefined;
 export function controlSettings(preview: boolean): ControlSettings {
-  if (!preview) return settings.controls;
-  return previewControls ??= reactive({ ...settings.controls });
+  return preferences(preview).controls;
 }
 
 /**
@@ -229,14 +239,11 @@ export function controlSettings(preview: boolean): ControlSettings {
  * 点「重置音效/动效」不该让新手卡片全部重新弹一遍。
  */
 export function resetSettings(preview = false): void {
-  Object.assign(controlSettings(preview), DEFAULTS.controls);
-  if (preview) return;
-  settings.bgm = DEFAULTS.bgm;
-  settings.sfx = DEFAULTS.sfx;
-  settings.muted = DEFAULTS.muted;
-  settings.textSpeed = DEFAULTS.textSpeed;
-  settings.autoAdvance = DEFAULTS.autoAdvance;
-  settings.motion = DEFAULTS.motion;
+  const target = preferences(preview);
+  Object.assign(target.controls, DEFAULTS.controls);
+  for (const key of ['bgm', 'sfx', 'muted', 'textSpeed', 'autoAdvance', 'motion'] as const) {
+    Object.assign(target, { [key]: DEFAULTS[key] });
+  }
 }
 
 /** 逐字间隔倍率：slow 1.6×、normal 1×、fast 0.55×、instant 0。 */

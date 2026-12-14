@@ -27,7 +27,7 @@
 
 - 四个阶段场景（寝室/御膳房/金殿/剧情战）右上角都有**汉堡图标**（`hud-kit.ts` 的
   `buildMenuIcon()`：56×56 的可交互 Panel + 三条矢量 `Rect`，a11y 名字「菜单」，不引 png、不写文字）；
-- 点开是 Compose 模态菜单：**音量设置 / 读取存档 / 保存存档 / 返回标题**（「返回标题」是破坏性操作，固定放最后）；
+- 暂停卡上方显示队伍摘要和当前可用的角色、物品、任务入口。系统区提供音量设置、操作设置、保存存档和读取存档。主按钮「继续游戏」关闭暂停卡，最下方「返回标题」保留确认。
 - 菜单打开期间**游戏暂停**：对话逐字与自动播放停住（`cancelAutoAdvance()` + `update()` 早退），
   SPACE/ENTER 与点屏推进被 `menuModal` 挡掉，点菜单面板不会顺带推进对话；
 - 「返回标题」沿用各场景原有的二次确认（`openCh01ExitConfirm` / `openKitchenExitConfirm` /
@@ -42,7 +42,7 @@
 | `src/app/save/save-availability.ts` | 「现在能不能存档」的规则表与中文提示 | 无 Phaser |
 | `src/app/save/restore-plan.ts` | 落点校验、BGM 恢复决策、寝室 flow 快照、读档路由 | 无 Phaser |
 | `src/app/save/load.ts` | 场景跳转胶水（同场景 `restart`，跨场景 `enterModule`） | 只 import 类型 |
-| `src/ui/game-menu.ts` | 菜单模态（Branch 切页：根/音量/存/读/确认/结果） | Compose |
+| `src/ui/game-menu.ts` | 菜单模态（Branch 切页：根/设置/存/读/确认/结果） | Compose |
 | `src/ui/save-slots.ts` | 三行槽位列表（标题页读档与场景内菜单共用） | Compose |
 | `src/scenes/*.ts` | 采集/恢复场景状态、暂停与输入屏蔽 | Phaser |
 
@@ -251,3 +251,10 @@ pnpm typecheck
 | 读档后「查看手机」：CG 播完不接小白台词，一直自由行动（小白也不出现） | `scene.restart()`（菜单读档走的就是它）复用同一个场景实例；`SHUTDOWN` 里置位的 `shuttingDown = true` 从未在下一轮 `create()` 复位 → 手机 CG 的 `onDone` 被 `if (this.shuttingDown) return` 永久吞掉。同一个闩还吞掉了战后「坐 → 站」起身表演（离开寝室去金殿时寝室已经 SHUTDOWN） | 生命周期闩改由 `src/app/scene-lifecycle.ts` 的 `SceneLifecycle` 管理：`create()`（寝室是 `resetState()`）里 `beginRun()` 换 runId、SHUTDOWN 里 `close()`、异步回调先 `isLive(runId)`；`phoneCutsceneSeen` 一并按轮清零（读档后重走手机节点要重新播 CG）。顺手修了金殿：清理原本写在场景子类 `shutdown()` 里（Phaser 只派发 SHUTDOWN 事件，不调用该方法，等于没写），现注册到 SHUTDOWN 事件。护栏 `test/scene-lifecycle.test.ts` |
 
 后续加"任意场景菜单"或新的跨帧回调（视频/CG/延时表演）时，这三条都会原样复现——尤其第二条：**`init()` 读到的启动数据不要在 `create()` 里清**；第三条：**重新 `create()` 之后，上一轮排的回调还该生效吗？**
+
+
+### C06 设置与存档隔离
+
+暂停卡「继续游戏」只恢复当前现场。标题「继续游戏」读取剧情检查点，「读取存档」恢复选中的手动槽。暂停、调整偏好和回看教程均不创建存档。
+
+`avm.settings.v1` 仍用原字段。旧数据仅有 `bgm`、`sfx`、`muted` 时由 `parseSettings` 补齐其余默认值，A10 三项操作偏好按字段保留。设备设置由深监听自动保存，存储不可用时仅当前会话生效。`launchStage` 切入独立的内存副本，预览间共享，回正式标题时切回设备对象。恢复默认只重置当前作用域的偏好，保留 `seenTutorials` 和 `seenBattles`。未改 `avm.run.v1`、手动槽、剧情进度或版本号。

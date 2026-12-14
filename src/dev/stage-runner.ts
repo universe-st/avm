@@ -1,3 +1,4 @@
+import { usePreviewSettings } from '../app/settings';
 import type Phaser from 'phaser';
 import { SCENE_KEYS } from '../app/scene-keys';
 import {
@@ -122,6 +123,7 @@ export async function launchStage(
 
   active = { stage, context };
   stopContentScenes(game);
+  usePreviewSettings(true);
   const hostScene = game.scene.getScene(hostSceneKey(stage));
   if (hostScene) releaseSceneResourcesAfterCreate(hostScene, stage.requires);
   game.scene.start(hostSceneKey(stage), context);

@@ -3807,6 +3807,7 @@ export class Ch01DormScene extends UIScene {
     this.menuModal = openGameMenu(this.mvvm, {
       preview: this.preview,
       availability: this.saveAvailability(),
+      ...(this.canOpenQuests() ? { onQuests: () => this.openQuests() } : {}),
       sceneLabel: '寝室',
       onSave: (slot) => this.saveToSlot(slot),
       onLoad: (save) => {

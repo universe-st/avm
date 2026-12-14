@@ -1,4 +1,4 @@
-import { openControlSettings } from '../ui/control-settings';
+import { buildSettings } from '../ui/settings-panel';
 import { TOUCH } from '../theme/touch-layout';
 import Phaser from 'phaser';
 import { UIScene, currentUiScene, emitWidget, type ModalHandle } from '@phaser-mvvm/phaser';
@@ -6,15 +6,13 @@ import { Button as ButtonWidget, type ButtonOptions } from '@phaser-mvvm/widgets
 import {
   Button,
   Column,
-  Divider,
   Image,
   Panel,
   Row,
-  Slider,
   Spacer,
   Text,
 } from '@phaser-mvvm/widgets/compose';
-import { settings, resetSettings, resolveReducedMotion } from '../app/settings';
+import { usePreviewSettings, resolveReducedMotion } from '../app/settings';
 import { continueDestination, loadProgress, type ProgressV1 } from '../app/progress';
 import { SCENE_KEYS } from '../app/scene-keys';
 import { enterModule } from '../app/director';
@@ -108,6 +106,7 @@ export class TitleScene extends UIScene {
 
   init(data: unknown): void {
     this.preview = isStageLaunchContext(data) && data.preview === true;
+    usePreviewSettings(this.preview);
   }
 
   override create(): void {
@@ -530,130 +529,10 @@ export class TitleScene extends UIScene {
         Panel({ width: 600, padding: 0, gap: 0, variant: 'surface', radius: 10, elevation: 10 }, () => {
           cardHeader('设置');
           Column({ width: 'fill', padding: [22, 30, 26, 30], gap: 18 }, () => {
-            Text(() => `音乐音量  ${Math.round(settings.bgm * 100)}%`, {
-              size: 'sm',
-              tone: 'muted',
-            });
-            Slider({
-              value: settings.bgm * 100,
-              min: 0,
-              max: 100,
-              step: 1,
-              width: 520,
-              trackThickness: 4,
-              knobRadius: 8,
-              onValueChange: (value) => bgmManager.setBgmVolume(value / 100),
-            });
-
-            Text(() => `音效音量  ${Math.round(settings.sfx * 100)}%`, {
-              size: 'sm',
-              tone: 'muted',
-            });
-            Slider({
-              value: settings.sfx * 100,
-              min: 0,
-              max: 100,
-              step: 1,
-              width: 520,
-              trackThickness: 4,
-              knobRadius: 8,
-              onValueChange: (value) => audioDirector.setSfxVolume(value / 100),
-            });
-
-            Row({ width: 'fill', gap: TOUCH?.gap ?? 10, alignItems: 'center' }, () => {
-              Button(() => (settings.muted ? '声音：关' : '声音：开'), {
-                variant: 'secondary',
-                size: 'md',
-                onClick: () => {
-                  audioDirector.playClick();
-                  bgmManager.setMuted(!settings.muted);
-                },
-              });
-              Button('恢复默认', {
-                variant: 'ghost',
-                size: 'md',
-                onClick: () => {
-                  audioDirector.playClick();
-                  resetSettings(this.preview);
-                  bgmManager.setBgmVolume(settings.bgm);
-                  audioDirector.setSfxVolume(settings.sfx);
-                  bgmManager.syncVolume();
-                },
-              });
-            });
-
-            Divider({});
-            Text('文字速度', { size: 'sm', tone: 'muted' });
-            Row({ width: 'fill', gap: TOUCH?.gap ?? 8, alignItems: 'center' }, () => {
-              const speeds = [
-                ['slow', '慢'],
-                ['normal', '正常'],
-                ['fast', '快'],
-                ['instant', '瞬间'],
-              ] as const;
-              for (const [value, label] of speeds) {
-                Button(() => (settings.textSpeed === value ? `● ${label}` : label), {
-                  variant: 'ghost',
-                  size: 'md',
-                  width: 120,
-                  onClick: () => {
-                    audioDirector.playClick();
-                    settings.textSpeed = value;
-                  },
-                });
-              }
-            });
-
-            Row({ width: 'fill', gap: 10, alignItems: 'center' }, () => {
-              Text('自动播放', { size: 'sm', tone: 'muted' });
-              Button(() => (settings.autoAdvance ? '开' : '关'), {
-                variant: 'ghost',
-                size: 'md',
-                width: 120,
-                onClick: () => {
-                  audioDirector.playClick();
-                  settings.autoAdvance = !settings.autoAdvance;
-                },
-              });
-            });
-
-            Text('动效', { size: 'sm', tone: 'muted' });
-            Row({ width: 'fill', gap: TOUCH?.gap ?? 8, alignItems: 'center' }, () => {
-              const motions = [
-                ['system', '跟随系统'],
-                ['reduced', '减弱'],
-                ['full', '完整'],
-              ] as const;
-              for (const [value, label] of motions) {
-                Button(() => (settings.motion === value ? `● ${label}` : label), {
-                  variant: 'ghost',
-                  size: 'md',
-                  width: 150,
-                  onClick: () => {
-                    audioDirector.playClick();
-                    settings.motion = value;
-                  },
-                });
-              }
-            });
-            Text('动效设置在下一次进入场景时生效', { size: 'xs', tone: 'muted' });
-
-            Divider({});
-            Row({ width: 'fill', justifyContent: 'space-between' }, () => {
-              Button('操作设置', {
-                size: 'md', variant: 'secondary', onClick: () => {
-                  audioDirector.playClick();
-                  openControlSettings(this.mvvm, this.preview);
-                },
-              });
-              Button('关闭', {
-                variant: 'primary',
-                size: 'md',
-                onClick: () => {
-                  audioDirector.playClick();
-                  modal?.close();
-                },
-              });
+            buildSettings(this.mvvm, this.preview, 'sound');
+            Button('关闭', {
+              variant: 'primary', size: 'md', width: 'fill',
+              onClick: () => { audioDirector.playClick(); modal?.close(); },
             });
           });
         });

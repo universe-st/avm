@@ -284,7 +284,7 @@ describe('WP5 · 菜单根页', () => {
     expect(GAME_MENU).toContain("iconButton('读取存档'");
     expect(GAME_MENU).toContain("iconButton('保存存档'");
     expect(GAME_MENU).toContain("iconButton('返回标题'");
-    expect(GAME_MENU).toContain("menuGroupLabel('队伍')");
+    expect(GAME_MENU).toContain("iconButton('任务'");
     expect(GAME_MENU).toContain("menuGroupLabel('系统')");
   });
 
@@ -294,11 +294,11 @@ describe('WP5 · 菜单根页', () => {
   });
 
   it('文案与存档可用性提示没动', () => {
-    expect(GAME_MENU).toContain("root: '菜单'");
+    expect(GAME_MENU).toContain("root: '暂停'");
     expect(GAME_MENU).toContain('自由探索时可随时存档');
     expect(GAME_MENU).toContain('options.availability.message');
     expect(GAME_MENU).toContain('disabled: !options.availability.allowed');
-    expect(GAME_MENU).toContain('音量改动会立刻生效并记住');
+    expect(GAME_MENU).toContain("buildSettings(mvvm, options.preview, 'sound')");
   });
 });
 
@@ -399,8 +399,8 @@ describe('WP5 · 失败卡 / 结束卡', () => {
     for (const text of ['进入第二节 · 御膳房', '重看本节', '继续本节', '返回标题？']) {
       expect(CH01_MODALS).toContain(text);
     }
-    expect(KITCHEN_MODALS).toContain('当前是 P1 白盒，不写进度；下次从御膳房入口重来。');
-    expect(CH01_MODALS).toContain('进度已记在「继续游戏」里，下次可以从这一段接着走。');
+    expect(KITCHEN_MODALS).toContain('返回不会自动存档。「继续游戏」从剧情检查点开始，「读取存档」回到手动保存的位置。');
+    expect(CH01_MODALS).toContain('返回不会自动存档。「继续游戏」从剧情检查点开始，「读取存档」回到手动保存的位置。');
   });
 });
 

@@ -6294,6 +6294,7 @@ export class Ch01KitchenScene extends UIScene {
     this.menuModal = openGameMenu(this.mvvm, {
       preview: this.preview,
       availability: this.saveAvailability(),
+      ...(this.canOpenQuests() ? { onQuests: () => this.openQuests() } : {}),
       sceneLabel: '御膳房',
       onSave: (slot) => this.saveToSlot(slot),
       onLoad: (save) => {
