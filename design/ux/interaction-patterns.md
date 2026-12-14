@@ -108,7 +108,7 @@
 
 | 规则 | 约定 |
 | --- | --- |
-| 热区 = 布局矩形 | `Button` / 可点 `Panel` 的命中区由 `appliedRect` 生成（`enablePointerInput()`），没有额外的内缩或只命中文字。验收点四角内缩 3–4px 与矩形外 6px；不要为了让 CSS 尺寸凑 44/48 放大既有按钮——720 设计宽缩到 390 时 md=68 设计 px 就是 36.8 CSS px，这是全局比例 |
+| 触屏命中区 | `src/theme/touch-layout.ts` 按实际 FIT 比例换算 CSS 尺寸，避免重复乘 DPR。菜单图标扩大外层透明 Panel，通用键至少 44 CSS px，御膳房与战斗操作键约 46，键距约 7。命中与指针守卫共用布局矩形，对话顶栏按钮间隙不推进台词。桌面保留原尺寸。复测原边界外新增区域、相邻间隙和双指操作，见 `A05-hit/`。 |
 | 字号下限 | 标题 / 选项 / 菜单 / 探索 HUD 的可见文字不小于主题 `xs=18` 设计 px；可操作按钮文字用 24 / 26 设计 px。`xs` 只给版本、版权、检查点、提示等次要信息；新增文案前先看 `AVM_THEME.fontSize`，不要写 14/15/16 |
 | 文字完整 | 按钮文字不能被截断：验收遍历 `Label.truncated === false` 与 Button label 宽度 ≤ 按钮矩形；`maxLines` 只能用于正文目标/卡片，不用于按钮标签 |
 | 安全区 | Compose UI 统一走 `UIRoot` 的 `safeArea` padding（`env()` → 设计 px），场景不再自己读 `window`/UA 做偏移；**屏幕层原生覆盖物**（如任务边界箭头）必须自己把 `mvvm.root.safeAreaInsets` 加进安全边界，否则会压进刘海/状态栏 |

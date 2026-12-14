@@ -1,3 +1,4 @@
+import { TOUCH } from '../theme/touch-layout';
 import Phaser from 'phaser';
 import { UIScene, currentUiScene, emitWidget, type ModalHandle } from '@phaser-mvvm/phaser';
 import { Button as ButtonWidget, type ButtonOptions } from '@phaser-mvvm/widgets';
@@ -83,7 +84,7 @@ class PixelButton extends ButtonWidget {
 /** 在当前 UI 作用域里建一个像素字体按钮（等价于 Compose 的 `Button(label, options)`）。 */
 function pixelButton(label: string, options: ButtonOptions = {}): PixelButton {
   const scene = currentUiScene();
-  const button = new PixelButton(scene, { ...options, text: label });
+  const button = new PixelButton(scene, { minWidth: TOUCH?.min ?? 0, ...options, text: label });
   scene.add.existing(button);
   emitWidget(button);
   return button;
@@ -285,7 +286,7 @@ export class TitleScene extends UIScene {
          * 说明文字只在需要时出现：无进度的提示、有进度的检查点、无存档的提示；
          * 有进度 / 有存档时按钮列本身不再多挂说明，少盖住下半屏的矿工腿与学生背影。
          */
-        Column({ width: 380, gap: 10, alignItems: 'stretch' }, () => {
+        Column({ width: 380, gap: TOUCH?.gap ?? 10, alignItems: 'stretch' }, () => {
           /**
            * 有正式进度时，主按钮是「继续游戏」，「开始游戏」降为「新的游戏」；
            * 无进度时维持旧版：主按钮「开始游戏」+ 禁用的「继续游戏」。
@@ -558,7 +559,7 @@ export class TitleScene extends UIScene {
               onValueChange: (value) => audioDirector.setSfxVolume(value / 100),
             });
 
-            Row({ width: 'fill', gap: 10, alignItems: 'center' }, () => {
+            Row({ width: 'fill', gap: TOUCH?.gap ?? 10, alignItems: 'center' }, () => {
               Button(() => (settings.muted ? '声音：关' : '声音：开'), {
                 variant: 'secondary',
                 size: 'md',
@@ -582,7 +583,7 @@ export class TitleScene extends UIScene {
 
             Divider({});
             Text('文字速度', { size: 'sm', tone: 'muted' });
-            Row({ width: 'fill', gap: 8, alignItems: 'center' }, () => {
+            Row({ width: 'fill', gap: TOUCH?.gap ?? 8, alignItems: 'center' }, () => {
               const speeds = [
                 ['slow', '慢'],
                 ['normal', '正常'],
@@ -616,7 +617,7 @@ export class TitleScene extends UIScene {
             });
 
             Text('动效', { size: 'sm', tone: 'muted' });
-            Row({ width: 'fill', gap: 8, alignItems: 'center' }, () => {
+            Row({ width: 'fill', gap: TOUCH?.gap ?? 8, alignItems: 'center' }, () => {
               const motions = [
                 ['system', '跟随系统'],
                 ['reduced', '减弱'],

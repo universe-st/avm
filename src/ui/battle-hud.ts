@@ -6,6 +6,8 @@ import { buildDialoguePanel, buildStageHeader, type DialoguePanelModel } from '.
 import { BATTLE_HEAD_KEYS, UI_ICON_KEYS } from '../assets/keys';
 import { iconButton } from './card-kit';
 import { AVM_THEME } from '../theme/theme';
+import { TOUCH } from '../theme/touch-layout';
+import { BATTLE_LAYOUT } from '../battle/layout';
 
 /** 「确认攻击」的红色高亮/发光。 */
 const CONFIRM_RED = 0xff5c4d;
@@ -19,7 +21,9 @@ const CONFIRM_RED = 0xff5c4d;
  * 与战场布局的关系：`BATTLE_LAYOUT.bottomHeight`（360）= 24 上边距 + 面板 + 24 下边距，
  * 是 `planBattleLayout` 给战场留的底部预算；300 在这个预算之内（少 12px，战场不会压到面板上）。
  */
-export const BATTLE_PANEL_MAX_HEIGHT = 300;
+// 触屏把上侧留白归还给内容，仍保留 24 的底部手势边距；五键等分安全宽度。
+export const BATTLE_PANEL_MAX_HEIGHT = TOUCH ? BATTLE_LAYOUT.bottomHeight - 24 : 300;
+const ACTION_SIZE = TOUCH ? { width: 'fill' as const, height: TOUCH.action } : { width: 120 };
 
 /** 提示列宽（设计 px）：面板内容宽 632 − 意志一行 144 − 间距 10。 */
 const HINT_COLUMN_WIDTH = 478;
@@ -160,7 +164,7 @@ function buildAttackButton(model: BattleHudModel): void {
     glow: () => model.confirming.value && !model.reduced,
     glowColor: CONFIRM_RED,
     size: 'md',
-    width: 120,
+    ...ACTION_SIZE,
     disabled: () => model.attackDisabled.value,
     onClick: model.onAttack,
   });
@@ -170,13 +174,13 @@ function buildAttackButton(model: BattleHudModel): void {
 
 /** 底部指令区（攻击 / 移动 / 防御 / 物品 / 待机 + 提示 + 日志）。 */
 function buildActions(model: BattleHudModel): void {
-  Column({ width: 'fill', padding: 24 }, () => {
+  Column({ width: 'fill', padding: TOUCH ? [0, 24, 24, 24] : 24 }, () => {
     Panel(
       {
-        width: 672,
+        width: TOUCH ? 'fill' : 672,
         maxHeight: BATTLE_PANEL_MAX_HEIGHT,
-        padding: 20,
-        gap: 8,
+        padding: TOUCH ? [6, 8, 6, 8] : 20,
+        gap: TOUCH ? 4 : 8,
         variant: 'surface',
         alignSelf: 'center',
       },
@@ -219,29 +223,29 @@ function buildActions(model: BattleHudModel): void {
           });
           Text(() => model.willText.value, { size: 'sm', tone: 'muted' });
         });
-        Row({ width: 'fill', gap: 6, justifyContent: 'center' }, () => {
+        Row({ width: 'fill', gap: TOUCH?.gap ?? 6, justifyContent: 'center' }, () => {
           buildAttackButton(model);
           iconButton(() => model.moveLabel.value, UI_ICON_KEYS.move, {
             size: 'md',
-            width: 120,
+            ...ACTION_SIZE,
             disabled: () => model.actionsDisabled.value,
             onClick: model.onMove,
           });
           iconButton('防御', UI_ICON_KEYS.guard, {
             size: 'md',
-            width: 120,
+            ...ACTION_SIZE,
             disabled: () => model.guardDisabled.value,
             onClick: model.onGuard,
           });
           iconButton('物品', UI_ICON_KEYS.item, {
             size: 'md',
-            width: 120,
+            ...ACTION_SIZE,
             disabled: () => model.itemDisabled.value,
             onClick: model.onItem,
           });
           iconButton('待机', UI_ICON_KEYS.wait, {
             size: 'md',
-            width: 120,
+            ...ACTION_SIZE,
             disabled: () => model.waitDisabled.value,
             onClick: model.onWait,
           });

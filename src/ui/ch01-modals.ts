@@ -1,4 +1,5 @@
 import type { ModalHandle, MVVMPlugin } from '@phaser-mvvm/phaser';
+import { TOUCH } from '../theme/touch-layout';
 import { Button, Column, Panel, Row, Text } from '@phaser-mvvm/widgets/compose';
 import { CH01_END_CARD } from '../story/ch01-dorm';
 import { cardHeader, goldRule } from './card-kit';
@@ -31,7 +32,7 @@ export function openCh01EndCard(
 
           goldRule('fill');
 
-          Column({ width: 'fill', gap: 10, alignItems: 'center' }, () => {
+          Column({ width: 'fill', gap: TOUCH?.gap ?? 10, alignItems: 'center' }, () => {
             // 第二节接好了：主按钮变成「进入第二节」，重看/返回降级为次要操作。
             if (callbacks.onNext) {
               Button('进入第二节 · 御膳房', {

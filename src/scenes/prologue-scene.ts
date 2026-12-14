@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { SCENE_KEYS } from '../app/scene-keys';
 import { ref } from '@phaser-mvvm/core';
 import { UIScene } from '@phaser-mvvm/phaser';
+import { TOUCH } from '../theme/touch-layout';
 import { Button, Column, Row } from '@phaser-mvvm/widgets/compose';
 import { enterModule } from '../app/director';
 import { applyCamera, getViewportPlan } from '../app/viewport';
@@ -172,7 +173,7 @@ export class PrologueScene extends UIScene {
 
   protected content(): void {
     Column({ width: 'fill', height: 'fill', padding: 24 }, () => {
-      Row({ width: 'fill', gap: 10, justifyContent: 'end', alignItems: 'center' }, () => {
+      Row({ width: 'fill', gap: TOUCH?.gap ?? 10, justifyContent: 'end', alignItems: 'center' }, () => {
         // 图标按钮：可见文字为空，读屏名与选中状态由 label/toggle 提供。
         this.autoIcon = this.add
           .image(0, 0, 'img.ui.icon.auto')
@@ -186,7 +187,7 @@ export class PrologueScene extends UIScene {
           label: '自动播放',
           variant: () => (this.autoMode.value ? 'primary' : 'secondary'),
           size: 'sm',
-          width: 56,
+          width: Math.max(56, TOUCH?.min ?? 0),
           toggle: true,
           value: this.autoMode,
           onValueChange: (next) => this.applyAutoMode(next),
@@ -202,7 +203,7 @@ export class PrologueScene extends UIScene {
           label: '跳过剧情',
           variant: 'secondary',
           size: 'sm',
-          width: 56,
+          width: Math.max(56, TOUCH?.min ?? 0),
           onClick: () => this.skip(),
         });
       });

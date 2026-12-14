@@ -1,4 +1,5 @@
 import type { ModalHandle, MVVMPlugin } from '@phaser-mvvm/phaser';
+import { TOUCH } from '../theme/touch-layout';
 import { Button, Column, Divider, Panel, Row, Text } from '@phaser-mvvm/widgets/compose';
 import { audioDirector } from '../audio/audio-director';
 import { progressBar } from './card-kit';
@@ -119,7 +120,7 @@ export function openStoryChoice(mvvm: MVVMPlugin, options: StoryChoiceOptions): 
           });
         }
         Divider({});
-        Column({ width: 'fill', gap: 10, alignItems: 'stretch' }, () => {
+        Column({ width: 'fill', gap: TOUCH?.gap ?? 10, alignItems: 'stretch' }, () => {
           for (const item of options.items) {
             Button(item.label, {
               variant: 'secondary',

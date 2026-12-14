@@ -109,7 +109,8 @@ describe('任务 3 · NPC 脚影 + 头顶气泡', () => {
 describe('任务 4 · 底部三键', () => {
   it('三个键同一个组件、同宽同高；图标统一走基座 UI_ICON_KEYS', () => {
     expect(hud).toContain('const KEY_WIDTH = 224;');
-    expect(hud).toContain('const KEY_HEIGHT = 64;');
+    expect(hud).toContain('const KEY_HEIGHT = TOUCH?.action ?? 64;');
+    expect(hud).toContain('const KEY_GAP = TOUCH?.gap ?? 8;');
     // 三键都走 actionKey()（它在内部统一 width / height / padding / 图标尺寸）。
     expect(hud.match(/actionKey\(/g)?.length).toBe(4); // 1 处定义 + 3 处调用
     const helper = method(hud, 'function actionKey(', 1600);

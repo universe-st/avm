@@ -1,5 +1,6 @@
 import type { ModalHandle, MVVMPlugin } from '@phaser-mvvm/phaser';
 import { ref } from '@phaser-mvvm/core';
+import { TOUCH } from '../theme/touch-layout';
 import { Branch, Button, Column, Panel, Row, Text } from '@phaser-mvvm/widgets/compose';
 import type { HistoryEntry } from '../story/dialogue-history';
 import { NARRATION_COLOR, TONE_TEXT_COLOR } from './hud-kit';
@@ -93,7 +94,7 @@ export function openDialogueHistory(
           goldRule('fill');
 
           Row({ width: 'fill', gap: 10, justifyContent: 'space-between', alignItems: 'center' }, () => {
-            Row({ gap: 10 }, () => {
+            Row({ gap: TOUCH?.gap ?? 10 }, () => {
               Button('上一页', {
                 variant: 'ghost',
                 size: 'md',

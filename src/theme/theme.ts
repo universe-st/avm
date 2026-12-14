@@ -1,4 +1,5 @@
 import { DARK_THEME, setTheme, type Theme } from '@phaser-mvvm/phaser';
+import { TOUCH } from './touch-layout';
 
 /**
  * 「刺客终端」主题：墨黑底、宣纸白字、鎏金主色、朱红警示。
@@ -33,7 +34,11 @@ export const AVM_THEME: Theme = {
   fontSize: { xs: 18, sm: 22, md: 26, lg: 34, xl: 48 },
   spacing: { xs: 6, sm: 10, md: 16, lg: 24, xl: 36 },
   radius: { sm: 0, md: 3, lg: 6, pill: 999 },
-  controlHeight: { sm: 56, md: 68, lg: 84 },
+  controlHeight: {
+    sm: Math.max(56, TOUCH?.min ?? 0),
+    md: Math.max(68, TOUCH?.min ?? 0),
+    lg: Math.max(84, TOUCH?.min ?? 0),
+  },
   borderWidth: 1,
   focusRingWidth: 2,
   motion: { enter: 220, exit: 160 },

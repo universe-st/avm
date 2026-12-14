@@ -8,6 +8,7 @@ import { buildDialoguePanel, buildStageHeader } from './hud-kit';
 import { iconButton } from './card-kit';
 import { UI_ICON_KEYS } from '../assets/keys';
 import { AVM_THEME } from '../theme/theme';
+import { TOUCH } from '../theme/touch-layout';
 import { cssColor } from '../theme/avm-tokens';
 import { attackToneColor, type AttackFeedbackState } from './attack-target';
 
@@ -23,8 +24,8 @@ import { attackToneColor, type AttackFeedbackState } from './attack-target';
  * 宽度按最长的文案「潜行 (需贴墙)」定：图标 28 + 间隙 6 + 文字 160 + 图标两侧留白 12 + 内边距 16。
  */
 const KEY_WIDTH = 224;
-const KEY_HEIGHT = 64;
-const KEY_GAP = 8;
+const KEY_HEIGHT = TOUCH?.action ?? 64;
+const KEY_GAP = TOUCH?.gap ?? 8;
 const KEY_ICON_SIZE = 28;
 const KEY_PADDING = { top: 8, bottom: 8, left: 8, right: 8 } as const;
 

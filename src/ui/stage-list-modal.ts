@@ -1,5 +1,6 @@
 import type { ModalHandle, MVVMPlugin } from '@phaser-mvvm/phaser';
 import { ref } from '@phaser-mvvm/core';
+import { TOUCH } from '../theme/touch-layout';
 import { Button, Column, Panel, Row, Scroll, Text } from '@phaser-mvvm/widgets/compose';
 import { listStages } from '../dev/stage-catalog';
 import { STAGE_KIND_LABEL, type StageDef, type StageKind } from '../dev/stage-types';
@@ -55,12 +56,12 @@ const STAGE_GROUP_LABEL_HEIGHT = 30;
 /** 场景区的行间距（按钮 ↔ 按钮、按钮 ↔ 小标题都是它）。 */
 const STAGE_ROW_GAP = 14;
 /** 音乐区：一屏能看到 5 首，其余滚动。 */
-const MUSIC_ROWS = 5;
+const MUSIC_ROWS = TOUCH ? 3 : 5;
 const MUSIC_BUTTON_HEIGHT = AVM_THEME.controlHeight.md;
-const MUSIC_ROW_GAP = 6;
+const MUSIC_ROW_GAP = TOUCH?.gap ?? 6;
 
 /** 场景区一屏最多露几条按钮（第一组不足就只露它有的，下一组的小标题整行被推出去）。 */
-const STAGE_VISIBLE_ROWS = 4;
+const STAGE_VISIBLE_ROWS = TOUCH ? 3 : 4;
 
 /** 「小标题 + n 条按钮」正好贴满的高度：标题 + 间距 + n×(按钮 + 间距) − 最后一条下面的间距。 */
 function stageListHeight(firstGroupCount: number): number {

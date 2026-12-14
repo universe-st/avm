@@ -16,6 +16,7 @@ import type { Ref } from '@phaser-mvvm/core';
 import type { Label } from '@phaser-mvvm/widgets';
 import type { SpeakerTone } from '../story/dialogue';
 import { UI_ICON_KEYS } from '../assets/keys';
+import { TOUCH } from '../theme/touch-layout';
 import { AVM_THEME } from '../theme/theme';
 import { CARD_TOKENS, cssColor } from '../theme/avm-tokens';
 import { buildDialoguePanel, buildStageHeader } from './hud-kit';
@@ -123,7 +124,7 @@ function buildInteractButton(model: Ch01HudModel): void {
   const label = () => model.interactLabel.value;
 
   Absolute(
-    { width: INTERACT_BUTTON_WIDTH, height: AVM_THEME.controlHeight.lg, name: 'explore-interact-box' },
+    { width: INTERACT_BUTTON_WIDTH, height: TOUCH?.action ?? AVM_THEME.controlHeight.lg, name: 'explore-interact-box' },
     () => {
       // 缺图标资源时退回纯文字按钮（`required: false` 的资源不该让按钮变成绿框）。
       const button = icon === null ? Button(label, options) : iconButton(label, icon, options);

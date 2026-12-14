@@ -1,6 +1,7 @@
 import type Phaser from 'phaser';
 import type { ModalHandle, MVVMPlugin } from '@phaser-mvvm/phaser';
 import { ref } from '@phaser-mvvm/core';
+import { TOUCH } from '../theme/touch-layout';
 import { Branch, Button, Column, Panel, Rect, Row, Slider, Text } from '@phaser-mvvm/widgets/compose';
 import { settings } from '../app/settings';
 import {
@@ -200,10 +201,10 @@ export function openGameMenu(mvvm: MVVMPlugin, options: GameMenuOptions): ModalH
           Branch(() => view.value, {
             // ---------------------------------------------------------- 根菜单
             root: () => {
-              Column({ width: 'fill', gap: 10, alignItems: 'stretch' }, () => {
+              Column({ width: 'fill', gap: TOUCH?.gap ?? 10, alignItems: 'stretch' }, () => {
                 if (options.showRpg !== false) {
                   menuGroupLabel('队伍');
-                  Row({ width: 'fill', gap: 10, alignItems: 'stretch' }, () => {
+                  Row({ width: 'fill', gap: TOUCH?.gap ?? 10, alignItems: 'stretch' }, () => {
                     iconButton('角色', personIcon(scene), {
                       variant: 'secondary',
                       size: 'md',

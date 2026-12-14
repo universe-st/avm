@@ -6,7 +6,6 @@ import {
   Panel,
   Rect,
   Row,
-  Spacer,
   Text,
 } from '@phaser-mvvm/widgets/compose';
 import { currentUiScene } from '@phaser-mvvm/phaser';
@@ -18,6 +17,8 @@ import { resolveReducedMotion, settings } from '../app/settings';
 import { getViewportPlan } from '../app/viewport';
 import { LAYERS } from '../render/layers';
 import { AVM_THEME } from '../theme/theme';
+import { TOUCH } from '../theme/touch-layout';
+import { TOUCH_ACTION_STRIP } from './ui-pointer-guard';
 import {
   CARD_TOKENS,
   MOTION_TOKENS,
@@ -97,30 +98,15 @@ export interface StageHeaderModel {
 
 const SMALL_BUTTON_WIDTH = 92;
 
-/**
- * 右上角「菜单」的图标按钮尺寸（设计 px）。
- *
- * 和 `theme.controlHeight.sm`（56）一致：正方形，比 92px 的文字按钮窄，
- * 视觉上仍与 ghost 按钮同一档高度，但不再占一整块文字宽度。
- */
-export const MENU_ICON_SIZE = 56;
+/** 图标本身不放大，只扩大外层透明 Panel。 */
+export const MENU_ICON_SIZE = AVM_THEME.controlHeight.sm;
+const HEADER_GAP = TOUCH?.gap ?? 8;
 /** 汉堡图标三条横线的宽/高/间距（设计 px）。 */
 const MENU_BAR_WIDTH = 28;
 const MENU_BAR_HEIGHT = 3;
 const MENU_BAR_GAP = 6;
 /** 与主题 `colors.text`（宣纸白）一致的图标色；不做 hover 变色，靠 Panel 的 hover 底衬反馈。 */
 const MENU_ICON_COLOR = AVM_THEME.colors.text;
-
-/**
- * 顶部左侧信息栏的宽度预算（设计 px，720 宽减左右各 24 的内边距 = 672）。
- *
- * 对话时右上角会同时出现「跳过 / 自动 / 记录」三个 92px 按钮 + 一个 56px 菜单图标
- * （3×92 + 56 + 3×8 = 356），左侧只剩 672 - 356 - 8 = 308。
- * 不收窄的话目标文字会把按钮顶出 390 宽屏幕：视线里就是「菜单」被切掉一半。
- */
-const HEADER_TEXT_WIDE = 672 - MENU_ICON_SIZE - 8;
-const HEADER_TEXT_DIALOGUE =
-  672 - (SMALL_BUTTON_WIDTH * 3 + MENU_ICON_SIZE + 8 * 3) - 8;
 
 /**
  * 右上角按钮行在三种状态下的宽度（设计 px），与上面左列的预算同源。
@@ -131,8 +117,8 @@ const HEADER_TEXT_DIALOGUE =
  * （2026-12-12 寝室探索期对话实测：x=632..988）。显式宽度走 `setLayoutParams` → `markDirty()`，
  * revision 一变旧条目全部失效。
  */
-const HEADER_ACTIONS_DIALOGUE = SMALL_BUTTON_WIDTH * 3 + MENU_ICON_SIZE + 8 * 3;
-const HEADER_ACTIONS_MAP = SMALL_BUTTON_WIDTH + 8 + MENU_ICON_SIZE;
+const HEADER_ACTIONS_DIALOGUE = (SMALL_BUTTON_WIDTH + HEADER_GAP) * 3 + MENU_ICON_SIZE;
+const HEADER_ACTIONS_MAP = SMALL_BUTTON_WIDTH + HEADER_GAP + MENU_ICON_SIZE;
 const HEADER_ACTIONS_MENU = MENU_ICON_SIZE;
 
 /** 页眉衬底贴图 key（按用途前缀；同一张贴图全项目复用，不重复生成）。 */
@@ -185,7 +171,7 @@ function ensureHeaderScrimTexture(scene: Phaser.Scene): string | null {
  * 右上角菜单图标：三条横线（矢量绘制，不引 png、不写「菜单」两个字）。
  *
  * 用 `Panel({ interactive: true })` 而不是 `Button`：Button 只会画文字，
- * 而这里要的是图标 + 56×56 的点击区。`label: '菜单'` 同时给无障碍镜像一个可读名字。
+ * 而这里要的是图标 + 透明点击区。`label: '菜单'` 同时给无障碍镜像一个可读名字。
  * 点击/键盘激活都走 `onActivate`（Button 也是同一条路径，`isPointerOnUiControl()` 认得出它）。
  */
 function buildMenuIcon(onMenu: () => void): void {
@@ -273,6 +259,9 @@ export function buildStageHeader(model: StageHeaderModel): {
    */
   readonly header: Widget;
 } {
+  const actionsWidth = () => model.dialogueVisible?.value === true
+    ? HEADER_ACTIONS_DIALOGUE
+    : model.onMap ? HEADER_ACTIONS_MAP : HEADER_ACTIONS_MENU;
   const header = Column(
     {
       width: 'fill',
@@ -282,17 +271,13 @@ export function buildStageHeader(model: StageHeaderModel): {
       name: 'stage-header',
     },
     () => {
-      Row({ width: 'fill', justifyContent: 'space-between', alignItems: 'start' }, () => {
+      Row({ width: 'fill', gap: HEADER_GAP, alignItems: 'start' }, () => {
         Column(
           {
             gap: 2,
             alignItems: 'start',
-            width: () => {
-              const talking = model.dialogueVisible?.value === true;
-              // 对话时右上角是「跳过/自动/记录 + 菜单」，平时是「地图 + 菜单」；
-              // 两种都要让出实际占位，否则右侧按钮会被顶出 390 宽屏幕。
-              return talking ? HEADER_TEXT_DIALOGUE : HEADER_TEXT_WIDE - (model.onMap ? SMALL_BUTTON_WIDTH + 8 : 0);
-            },
+            // 取安全区内的剩余宽度；固定宽再 shrink 会让任务卡子节点仍以旧宽命中。
+            width: 'fill',
           },
           () => {
             // 地点行：金色小徽标（菱形）+ 像素字体 24（`displayFontStyle` 只放行 24/36/48 三档，
@@ -332,6 +317,7 @@ export function buildStageHeader(model: StageHeaderModel): {
                       {
                         width: 'fill',
                         padding: [4, 8, 6, 8],
+                        minHeight: TOUCH?.min ?? 0,
                         gap: 2,
                         alignItems: 'start',
                         variant: 'plain',
@@ -375,20 +361,17 @@ export function buildStageHeader(model: StageHeaderModel): {
           },
         );
 
-        // 右上角按钮行的宽度**显式给**（对话 356 / 有地图 156 / 只有菜单 56），不靠子节点
+        // 右上角按钮行的宽度**显式给**，不靠子节点
         // `visible` 切换后让 auto 容器自己量。2026-12-12 实测：auto 宽度 + 子节点 visible 翻转时，
         // 布局引擎的测量缓存会命中「按钮还藏着时」的旧条目（键 = 约束 + 基准尺寸，不含子节点可见性；
         // 节点自己的 revision 也没变），整行被量成 56，三个对话按钮被推到屏幕外（x=632..988）。
         // 显式宽度走 `setLayoutParams` → `markDirty()` → revision 变 → 旧缓存条目全部失效。
         Row(
           {
-            gap: 8,
+            gap: HEADER_GAP,
             alignItems: 'center',
-            width: () => {
-              const talking = model.dialogueVisible?.value === true;
-              if (talking) return HEADER_ACTIONS_DIALOGUE;
-              return model.onMap ? HEADER_ACTIONS_MAP : HEADER_ACTIONS_MENU;
-            },
+            width: actionsWidth,
+            ...(TOUCH ? { name: TOUCH_ACTION_STRIP } : {}),
           },
           () => {
             if (model.onSkip) {
@@ -419,19 +402,13 @@ export function buildStageHeader(model: StageHeaderModel): {
               });
             }
             if (model.onMap) {
-              // 对话时这块必须**不占位**（不是 visible:false）：右上角三个对话按钮 + 菜单已经很挤。
-              Branch(() => (model.dialogueVisible?.value === true ? 'hidden' : 'map'), {
-                hidden: () => {
-                  Spacer({ grow: 0 });
-                },
-                map: () => {
-                  Button('地图', {
-                    variant: 'ghost',
-                    size: 'sm',
-                    width: SMALL_BUTTON_WIDTH,
-                    onClick: model.onMap,
-                  });
-                },
+              // 显式行宽已处理显隐缓存；这里不能放零宽 Spacer，它仍会产生一段 gap。
+              Button('地图', {
+                variant: 'ghost',
+                size: 'sm',
+                width: SMALL_BUTTON_WIDTH,
+                visible: () => model.dialogueVisible?.value !== true,
+                onClick: model.onMap,
               });
             }
             buildMenuIcon(model.onMenu);

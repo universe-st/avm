@@ -1,3 +1,4 @@
+import { TOUCH } from '../theme/touch-layout';
 import { Branch, Button, Column, Image, Panel, Rect, Row, Spacer, Text } from '@phaser-mvvm/widgets/compose';
 import type { Ref } from '@phaser-mvvm/core';
 import type { Length } from '@phaser-mvvm/layout';
@@ -59,7 +60,7 @@ export interface ItemPageModel extends RpgPageBase {
 }
 
 function buildTabs(active: RpgTab, onGo: (tab: RpgTab) => void): void {
-  Row({ width: 'fill', gap: 8, justifyContent: 'center' }, () => {
+  Row({ width: 'fill', gap: TOUCH?.gap ?? 8, justifyContent: 'center' }, () => {
     Button('角色', {
       variant: active === 'character' ? 'primary' : 'secondary',
       size: 'sm',
@@ -116,7 +117,7 @@ function statCard(
       variant: () => (active() ? 'primary' : 'ghost'),
       size: 'md',
       width: 'fill',
-      height: 62,
+      height: Math.max(62, TOUCH?.min ?? 0),
       onClick: onOpen,
     });
   });
@@ -210,7 +211,7 @@ function cardsForSelected(run: RunStateV1, model: CharacterPageModel): ReturnTyp
 }
 
 export function buildCharacterPage(model: CharacterPageModel): void {
-  Column({ width: 'fill', height: 800, gap: 8, alignItems: 'stretch' }, () => {
+  Column({ width: 'fill', height: TOUCH ? 'auto' : 800, gap: 8, alignItems: 'stretch' }, () => {
     buildTabs('character', model.onGoTab);
     const run = model.run.value;
     if (!run || run.party.length === 0) {
@@ -293,7 +294,7 @@ function itemRow(
     variant: () => (selected() ? 'primary' : 'ghost'),
     size: 'sm',
     width: 'fill',
-    height: 60,
+    height: Math.max(60, TOUCH?.min ?? 0),
     labelAlign: 'left',
     padding: [4, 10, 4, 8],
     onClick: onPick,
@@ -352,14 +353,16 @@ function itemDetail(id: ItemId, model: ItemPageModel): void {
  * （实测详情里的居中元素整体右移、按钮压到卡片右沿），定宽就没有这个歧义。
  */
 const ITEM_CONTENT_WIDTH = 616;
-const ITEM_LIST_WIDTH = 236;
+const FILTER_WIDTH = Math.max(64, TOUCH?.min ?? 0);
+const FILTER_GAP = TOUCH?.gap ?? 4;
+const ITEM_LIST_WIDTH = Math.max(236, 16 + 3 * FILTER_WIDTH + 2 * FILTER_GAP);
 const ITEM_COLUMN_GAP = 12;
 const ITEM_RULE_WIDTH = 1;
 const ITEM_DETAIL_WIDTH =
   ITEM_CONTENT_WIDTH - ITEM_LIST_WIDTH - ITEM_COLUMN_GAP * 2 - ITEM_RULE_WIDTH;
 
 export function buildItemPage(model: ItemPageModel): void {
-  Column({ width: 'fill', height: 650, gap: 8, alignItems: 'stretch' }, () => {
+  Column({ width: 'fill', height: TOUCH ? 'auto' : 650, gap: TOUCH?.gap ?? 8, alignItems: 'stretch' }, () => {
     buildTabs('items', model.onGoTab);
     Row({ width: 'fill', height: 575, gap: ITEM_COLUMN_GAP, alignItems: 'stretch' }, () => {
       // 左：筛选 + 列表，坐在一块底衬上。
@@ -368,13 +371,13 @@ export function buildItemPage(model: ItemPageModel): void {
           width: ITEM_LIST_WIDTH,
           height: 'fill',
           padding: 8,
-          gap: 6,
+          gap: TOUCH?.gap ?? 6,
           variant: 'surfaceAlt',
           radius: 8,
           blockPointer: false,
         },
         () => {
-          Row({ width: 'fill', gap: 4, alignItems: 'center', justifyContent: 'center' }, () => {
+          Row({ width: 'fill', gap: FILTER_GAP, alignItems: 'center', justifyContent: 'center' }, () => {
             const filters: readonly [ItemFilter, string][] = [
               ['all', '全部'],
               ['story', '剧情'],
@@ -384,7 +387,7 @@ export function buildItemPage(model: ItemPageModel): void {
               Button(label, {
                 variant: () => (model.filter.value === key ? 'primary' : 'secondary'),
                 size: 'sm',
-                width: 64,
+                width: FILTER_WIDTH,
                 onClick: () => model.onFilter(key),
               });
             }
@@ -400,14 +403,16 @@ export function buildItemPage(model: ItemPageModel): void {
               Text('这个分类暂时没有物品。', { size: 'sm', tone: 'muted' });
               return;
             }
-            for (const row of rows) {
-              itemRow(
-                row,
-                () => model.selectedItemId.value === row.id,
-                () => model.onSelectItem(row.id),
-                () => model.run.value,
-              );
-            }
+            Column({ width: 'fill', gap: TOUCH?.gap ?? 0 }, () => {
+              for (const row of rows) {
+                itemRow(
+                  row,
+                  () => model.selectedItemId.value === row.id,
+                  () => model.onSelectItem(row.id),
+                  () => model.run.value,
+                );
+              }
+            });
           };
           Branch(() => model.filter.value, {
             all: () => buildList('all'),

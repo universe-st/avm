@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { ref } from '@phaser-mvvm/core';
 import { UIScene } from '@phaser-mvvm/phaser';
+import { TOUCH } from '../theme/touch-layout';
 import { Branch, Button, Column, Row, Text } from '@phaser-mvvm/widgets/compose';
 import { SCENE_KEYS } from '../app/scene-keys';
 import { enterModule } from '../app/director';
@@ -511,7 +512,7 @@ export class Ch01OpeningScene extends UIScene {
           },
         );
 
-        Row({ width: 'fill', justifyContent: 'end', gap: 10, alignItems: 'end' }, () => {
+        Row({ width: 'fill', justifyContent: 'end', gap: TOUCH?.gap ?? 10, alignItems: 'end' }, () => {
           if (this.muted.value) {
             Button('开启声音', {
               variant: 'secondary',
@@ -527,6 +528,7 @@ export class Ch01OpeningScene extends UIScene {
             });
           }
           Button('跳过', {
+            minWidth: TOUCH?.min ?? 0,
             variant: 'secondary',
             size: 'sm',
             onClick: () => {

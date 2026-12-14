@@ -1,5 +1,6 @@
 import type { ModalCloseReason, ModalHandle, MVVMPlugin } from '@phaser-mvvm/phaser';
 import { ref } from '@phaser-mvvm/core';
+import { TOUCH } from '../theme/touch-layout';
 import { Branch, Button, Column, Divider, Panel, Row, Spacer, Text } from '@phaser-mvvm/widgets/compose';
 import { audioDirector } from '../audio/audio-director';
 import { AVM_THEME } from '../theme/theme';
@@ -171,7 +172,7 @@ function BranchBody(
         Text(`已完成 ${done}`, { size: 'xs', tone: 'muted' });
         Spacer({ grow: 1 });
       });
-      Column({ width: 'fill', gap: 10, alignItems: 'stretch' }, () => {
+      Column({ width: 'fill', gap: TOUCH?.gap ?? 10, alignItems: 'stretch' }, () => {
         for (const quest of options.quests) {
           const isTracked = (): boolean => tracked.value === quest.id;
           // 行是「可点的卡片」：Panel + onActivate（和顶栏菜单图标同一条路径，
@@ -180,6 +181,8 @@ function BranchBody(
             {
               width: 'fill',
               padding: [12, 14, 12, 14],
+              minHeight: TOUCH?.min ?? 0,
+              justifyContent: 'center',
               gap: 4,
               // 追踪中的一行有底衬（选中行底衬），其余是透明行——hover 时框架自己会给一层淡底。
               variant: () => (isTracked() ? 'surfaceAlt' : 'plain'),

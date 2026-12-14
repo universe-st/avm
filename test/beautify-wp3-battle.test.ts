@@ -28,7 +28,7 @@ const fx = read('src/ui/battle-fx.ts');
 const plate = read('tools/compose-kitchen-battle-plate.py');
 
 /** `battle-hud.ts` 会把 Phaser 拉进来（Node 里没有 window），所以常量从源码读，不 import 模块。 */
-const BATTLE_PANEL_MAX_HEIGHT = Number(/export const BATTLE_PANEL_MAX_HEIGHT = (\d+);/.exec(hud)?.[1] ?? NaN);
+const BATTLE_PANEL_MAX_HEIGHT = Number(/export const BATTLE_PANEL_MAX_HEIGHT = TOUCH \? BATTLE_LAYOUT.bottomHeight - 24 : (\d+);/.exec(hud)?.[1] ?? NaN);
 
 /** `private xxx(` 到下一个 `private`/`// ----` 之间的方法体。 */
 function methodBody(source: string, signature: string): string {
@@ -97,7 +97,9 @@ describe('③ HUD', () => {
     expect(hud).toContain('visible: () => model.guarding.value');
   });
 
-  it('面板收紧：maxHeight 封顶 300，不再钉死 350；且在 bottomHeight 预算内', () => {
+  it('桌面封顶 300，触屏让出上边距；都在 bottomHeight 预算内', () => {
+    expect(hud).toContain('padding: TOUCH ? [0, 24, 24, 24] : 24');
+    expect(hud.match(/\.\.\.ACTION_SIZE,/g)).toHaveLength(5);
     expect(hud).toContain('maxHeight: BATTLE_PANEL_MAX_HEIGHT');
     expect(hud).not.toMatch(/height: 350/);
     expect(BATTLE_PANEL_MAX_HEIGHT).toBe(300);

@@ -6,6 +6,9 @@ import {
 } from '@phaser-mvvm/phaser';
 import { findUiControlTarget, isControlLike } from './ui-pointer-hit';
 
+/** 只隔离紧贴按钮的缝隙，不给它绑定动作，也不吞掉其它空白处的推进。 */
+export const TOUCH_ACTION_STRIP = 'touch-action-strip';
+
 /**
  * 场景侧的唯一入口：这次 `pointerdown` 是不是按在 Compose UI（控件 / 弹窗）上。
  *
@@ -44,9 +47,9 @@ export function isPointerOnUiControl(
     findUiControlTarget<Widget>(
       root,
       (widget) => pointerInWidgetSpace(pointer, widget, camera),
-      (widget) => widget.input != null && widget.enabled !== false,
+      (widget) => widget.name === TOUCH_ACTION_STRIP || (widget.input != null && widget.enabled !== false),
       (widget) => (widget.parentContainer instanceof Widget ? widget.parentContainer : null),
-      (widget) => isControlLike(widget),
+      (widget) => widget.name === TOUCH_ACTION_STRIP || isControlLike(widget),
     ) !== null
   );
 }
