@@ -1246,3 +1246,10 @@ Chromium 153.0.8010.12 共 131/131 项通过。触屏 390×844 DPR 2.2 主验 40
 | 战斗 | 未改任何战斗布局、判定或输入。 |
 
 实现文件：`src/ui/control-layout.ts`、`src/ui/joystick.ts`、`src/ui/control-settings.ts`、`src/ui/ch01-kitchen-hud.ts`、`src/ui/ch01-hud.ts`、`src/story/tutorials.ts`、`src/ui/tutorial-tip.ts`、`src/scenes/ch01-kitchen-scene.ts`、`src/scenes/ch01-dorm-scene.ts`、`src/app/settings.ts`。新增 / 更新单测在 `test/control-layout.test.ts`（解析、偏好保留、固定摇杆、六档尺寸与左右镜像、间隙与不压轮盘、安全区锚点、教程镜像、源码接线）和 `test/tutorials.test.ts`、`test/beautify-wp2-hud.test.ts`。摇杆 `radius=96`、`BASE_RIM=18`，视觉外半径 114；固定模式激活半径为 `96×1.55=148.8`，落在按钮矩形内的按下归按钮（禁用/隐藏占位也不归摇杆）。浏览器验收（touch，360/390/394/430/788 五档触屏、DPR 2–3、含底部/顶部安全区模拟）共 350 项全部通过、0 console error，26 张截图在 `.evidence/docs/screenshots/one-hand-fan/`（`report.json`）；覆盖左右手与镜像、三键/轮盘/文字热区、按钮边缘不抢杆、持指切换、两侧观察、拖过按钮与同指点按、安全区同心、设置与寝室。五视口安全区模拟（底 34/34/34/34/20 CSS）下摇杆圆心 = 盒底−166 逐档成立（1342 / 1305.23 / 1304.87 / 1314.05 / 1098.67），外圈底均在安全边之上；交互键靠轮盘最近点按下均 `joystick.pointerId=null`、`lookOwner=null`、角色零位移；极角实测 77.0–77.1 / 139.9–140.0 / 177.0–177.1，最近距离 124.0–124.6，左右手镜像 dx=0；另留 `summary.json`、`mail-5-views.png`、`mail-390.png`。
+
+## 56. 0.1.95 打包发布（2026-12-16）
+
+版本递增至 `0.1.95` / `versionCode 96`（`f15ab89`，已推送 `origin/main`）。`pnpm check` 通过（typecheck、vitest、assets:check、assets:pass）。`pnpm android:release` 成功，`apksigner` 验证单一签名 CN=Universest，`aapt dump badging` 确认包名 `com.universest.avm`、versionCode 96、versionName 0.1.95。
+
+- 产物：`dist/android/assassins-vs-miners-0.1.95.apk`，90,400,046 字节，SHA-256 `e5a3af60cff60f950ebe38c3e9ca9df1291fe96df69535ad1142bc3057498837`。
+- 坚果云：`刺客大战矿工/刺客大战矿工-Android-v0.1.95-20261216-0706-单手扇形布局与交互优化.apk`，上传后大小 90,400,046 字节一致；按约定移除旧 0.1.94 APK，保留视频与素材压缩包。
