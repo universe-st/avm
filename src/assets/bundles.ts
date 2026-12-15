@@ -33,6 +33,14 @@ export const BUNDLES: Record<BundleId, BundleDef> = {
         label: '道具使用',
         tags: ['sfx'],
       },
+      {
+        key: 'audio.sfx.ch01_naming_confirm',
+        kind: 'audio',
+        url: 'assets/audio/sfx/ch01_naming_confirm.mp3',
+        required: false,
+        label: '命名段 · 代号更新确认 / 任务完成',
+        tags: ['sfx'],
+      },
       // 逐字提示音：三段音高轮流出现。刻意用 WAV，避免 MP3 编码前导静音
       // 让每 55ms 一次的「哒」听起来拖拍（生成脚本见 tools/make-type-blips.py）。
       {
@@ -1305,14 +1313,6 @@ export const BUNDLES: Record<BundleId, BundleDef> = {
         url: 'assets/audio/sfx/ch01_xiaobai_compute.mp3',
         required: false,
         label: '命名段 · 小白内部运算（光雾数据流）',
-        tags: ['sfx'],
-      },
-      {
-        key: 'audio.sfx.ch01_naming_confirm',
-        kind: 'audio',
-        url: 'assets/audio/sfx/ch01_naming_confirm.mp3',
-        required: false,
-        label: '命名段 · 代号更新确认',
         tags: ['sfx'],
       },
       // 战后黑场胁迫段（2026-11-21）：压迫底噪（10.55s 无缝循环）+ 攥紧 + 释压。

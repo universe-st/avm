@@ -5,7 +5,8 @@ import { resetSettings, settings } from '../app/settings';
 import { audioDirector } from '../audio/audio-director';
 import { bgmManager } from '../audio/bgm-manager';
 import { TUTORIAL_IDS, TUTORIAL_TIPS } from '../story/tutorials';
-import { TOUCH } from '../theme/touch-layout';
+import { getViewportPlan } from '../app/viewport';
+import { TOUCH, touchLayout } from '../theme/touch-layout';
 import { AVM_THEME } from '../theme/theme';
 import { goldRule } from './card-kit';
 import { buildControlSettings } from './control-settings';
@@ -52,21 +53,28 @@ export function buildSettings(mvvm: MVVMPlugin, preview: boolean, initial: Tab):
     goldRule('fill');
     Branch(() => tab.value, {
       sound: () => {
-        Column({ width: 'fill', gap }, () => {
+        const target = TOUCH ?? touchLayout(getViewportPlan());
+        const soundGap = Math.max(gap, target.gap);
+        Column({ width: 'fill', gap: soundGap }, () => {
           for (const [key, label] of [['bgm', '背景音乐'], ['sfx', '音效']] as const) {
             Text(() => `${label}　${Math.round(settings[key] * 100)}%`, { size: 'sm' });
             Slider({
               name: `settings-${key}`, label, value: () => settings[key] * 100,
-              width: 'fill', height: AVM_THEME.controlHeight.md, step: 1, knobRadius: 14,
+              width: 'fill', height: Math.max(target.min, AVM_THEME.controlHeight.md), step: 1, knobRadius: 14,
               onValueChange: value => key === 'bgm'
                 ? bgmManager.setBgmVolume(value / 100) : audioDirector.setSfxVolume(value / 100),
             });
           }
-          Button(() => settings.muted ? '静音 · 已开启' : '静音 · 已关闭', {
-            ...option, name: 'settings-mute', onClick: () => {
-              bgmManager.setMuted(!settings.muted);
-              audioDirector.playClick();
-            },
+          Row({ width: 'fill', gap: soundGap }, () => {
+            Button(() => settings.muted ? '静音 · 已开启' : '静音 · 已关闭', {
+              ...option, minHeight: target.min, name: 'settings-mute', onClick: () => {
+                bgmManager.setMuted(!settings.muted);
+                audioDirector.playClick();
+              },
+            });
+            Button(() => settings.haptics ? '触觉反馈 · 开' : '触觉反馈 · 关', {
+              ...option, minHeight: target.min, name: 'settings-haptics', onClick: () => { settings.haptics = !settings.haptics; },
+            });
           });
         });
       },

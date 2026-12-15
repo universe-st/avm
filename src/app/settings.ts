@@ -53,6 +53,7 @@ export interface GameSettings {
   sfx: number;
   /** 全局静音。 */
   muted: boolean;
+  haptics: boolean;
   /** 逐字速度。 */
   textSpeed: TextSpeed;
   /** 对话自动播放（地图对话与金殿过场共用）。 */
@@ -84,6 +85,7 @@ const DEFAULTS: GameSettings = {
   bgm: 0.6,
   sfx: 0.8,
   muted: false,
+  haptics: false,
   textSpeed: 'normal',
   autoAdvance: false,
   motion: 'system',
@@ -151,6 +153,7 @@ export function parseSettings(raw: string | null): GameSettings {
     bgm: clamp01(parsed.bgm, DEFAULTS.bgm),
     sfx: clamp01(parsed.sfx, DEFAULTS.sfx),
     muted: parsed.muted === true,
+    haptics: parsed.haptics === true,
     textSpeed: normalizeTextSpeed(parsed.textSpeed),
     autoAdvance: parsed.autoAdvance === true,
     motion: normalizeMotion(parsed.motion),
@@ -278,7 +281,7 @@ export function controlSettings(preview: boolean): ControlSettings {
 export function resetSettings(preview = false): void {
   const target = preferences(preview);
   Object.assign(target.controls, DEFAULTS.controls);
-  for (const key of ['bgm', 'sfx', 'muted', 'textSpeed', 'autoAdvance', 'motion',
+  for (const key of ['bgm', 'sfx', 'muted', 'haptics', 'textSpeed', 'autoAdvance', 'motion',
     'autoSpeed', 'largeText', 'shake', 'colorAssist', 'dormHints'] as const) {
     Object.assign(target, { [key]: DEFAULTS[key] });
   }
@@ -326,8 +329,13 @@ export function resolveReducedMotion(): boolean {
   return systemPrefersReducedMotion();
 }
 
-/** 仅控制相机震屏。即使画面选择完整动效，也尊重系统的减弱请求。 */
+/** 相机震屏与局部失败横震共用强度。即使画面选择完整动效，也尊重系统的减弱请求。 */
+export function shakeScale(): number {
+  if (settings.shake === 'off' || settings.motion === 'reduced' || systemPrefersReducedMotion()) return 0;
+  return settings.shake === 'reduced' ? 0.35 : 1;
+}
+
 export function shakeCamera(camera: { shake(ms: number, intensity: number): unknown }, ms: number, intensity: number): void {
-  if (settings.shake === 'off' || settings.motion === 'reduced' || systemPrefersReducedMotion()) return;
-  camera.shake(ms, intensity * (settings.shake === 'reduced' ? 0.35 : 1));
+  const scale = shakeScale();
+  if (scale) camera.shake(ms, intensity * scale);
 }

@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { MVVMPlugin, installFactories } from '@phaser-mvvm/phaser';
-import { installWidgetFactories } from '@phaser-mvvm/widgets';
+import { resolveReducedMotion, shakeScale } from './app/settings';
+import { Button, installWidgetFactories } from '@phaser-mvvm/widgets';
 import { applyCamera, planViewport, setViewportPlan, watchViewport, type ViewportPlan } from './app/viewport';
 import { SCENE_KEYS } from './app/scene-keys';
 import { installPlayTime } from './app/play-time';
@@ -29,6 +30,11 @@ setViewportPlan(plan);
 
 // 主题、工厂、插件默认值都要在 new Phaser.Game 之前配好。
 applyTheme();
+Button.feedback = {
+  reduced: resolveReducedMotion,
+  shakeScale,
+  activate: run => audioDirector.button(run),
+};
 installFactories();
 installWidgetFactories();
 MVVMPlugin.configure({

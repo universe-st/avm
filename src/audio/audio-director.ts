@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { settings } from '../app/settings';
-import { TYPE_BLIP_KEYS } from '../assets/keys';
+import { buttonAction, cueAction, pulse, type ActionCue } from '../app/feedback';
+import { TYPE_BLIP_KEYS, UI_CLICK_KEY } from '../assets/keys';
 import { LoopRegistry } from './loop-registry';
 import { TYPE_VOICE_GAIN, type TypeVoice } from './type-voice';
 
@@ -62,8 +63,27 @@ export class AudioDirector {
 
   /** 所有按钮的默认点击音。 */
   playClick(): void {
-    this.unlock();
-    this.playSfx('audio.sfx.click');
+    this.action('click');
+  }
+
+  playOpportunity(): void {
+    if (!settings.muted && settings.sfx > 0) this.playSfxAt(UI_CLICK_KEY, { volume: 0.72, rate: 1.85 });
+  }
+
+  action(cue: ActionCue): void {
+    cueAction(cue, value => this.emitAction(value));
+  }
+
+  button(run: () => void): 'accept' | 'reject' {
+    return buttonAction(run, value => this.emitAction(value)) === 'reject' ? 'reject' : 'accept';
+  }
+
+  private emitAction(cue: ActionCue): void {
+    if (this.suspended) return;
+    pulse(cue === 'reject' ? 30 : cue === 'interact' ? 18 : 10);
+    if (cue === 'custom' || settings.muted || !settings.sfx) return;
+    const sound = this.playSound(UI_CLICK_KEY, { rate: cue === 'interact' ? 1.28 : cue === 'reject' ? 0.76 : 1 });
+    sound?.once('complete', () => sound.destroy());
   }
 
   /**

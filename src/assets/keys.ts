@@ -14,6 +14,9 @@
  */
 import type { EnemyArtId, Facing8 } from '../battle/types';
 import type { Facing } from '../map/types';
+
+export const UI_CLICK_KEY = 'audio.sfx.click';
+
 /**
  * 全局逐字提示音（core bundle）。
  *

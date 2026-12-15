@@ -7,7 +7,8 @@ import { enterModule } from '../app/director';
 import { SCENE_KEYS } from '../app/scene-keys';
 import { applyCamera, getViewportPlan } from '../app/viewport';
 import { actionPlayback, enemyPauseMs, type BattleSpeed } from '../battle/playback';
-import { controlSettings, rememberBattle, seenBattles, resolveReducedMotion, settings, textSpeedFactor } from '../app/settings';
+import { pulse } from '../app/feedback';
+import { controlSettings, rememberBattle, seenBattles, resolveReducedMotion, shakeScale, settings, textSpeedFactor } from '../app/settings';
 import { saveProgress } from '../app/progress';
 import { SceneLifecycle } from '../app/scene-lifecycle';
 import { evaluateSaveAvailability } from '../app/save/save-availability';
@@ -1529,7 +1530,7 @@ export class BattleCh01Scene extends UIScene {
     this.invalidRingGraphics?.setVisible(false);
     this.invalidPromptTween?.stop();
     this.invalidPromptTween = null;
-    this.selectionPrompt?.setAlpha(1).setVisible(false);
+    this.selectionPrompt?.setX(getViewportPlan().designWidth / 2).setAlpha(1).setVisible(false);
   }
 
   private playInvalidTarget(enemy: BattleUnit, reason: string): void {
@@ -1560,6 +1561,7 @@ export class BattleCh01Scene extends UIScene {
       this.invalidPromptTween = this.tweens.add({
         targets: prompt,
         ...flash,
+        x: prompt.x + 6 * shakeScale(),
         onComplete: () => {
           this.invalidPromptTween = null;
           this.syncHud();
@@ -2220,6 +2222,7 @@ export class BattleCh01Scene extends UIScene {
         count: this.state.items[def.id] ?? 0,
       }));
     const select = (id: string, icon: string) => {
+      audioDirector.playClick();
       this.skillModal = null;
       this.resetTap();
       this.cancelIcon.value = icon;
@@ -2267,6 +2270,7 @@ export class BattleCh01Scene extends UIScene {
       items,
       onSelect: (itemId) => {
         this.itemModal = null;
+        audioDirector.action('custom');
         this.playSfx(RPG_UI_ASSET_KEYS.sfx.itemUse, 0.7);
         this.playerAction({ kind: 'use-item', itemId });
       },
@@ -2284,7 +2288,7 @@ export class BattleCh01Scene extends UIScene {
     if (this.targetingSkillId) {
       this.clearTargeting();
       this.syncHud();
-      this.flashHint('已取消选择目标；点「攻击」重新选择技能。', '已取消');
+      this.flashHint('已取消选择目标；点「攻击」重新选择技能。', '已取消', false);
       return;
     }
     if (this.state.pendingMove) {
@@ -2334,8 +2338,8 @@ export class BattleCh01Scene extends UIScene {
     }
     const enemy = this.state.enemies.find((unit) => unit.id === id && unit.hp > 0);
     if (!enemy) return;
-    audioDirector.playClick();
     const reason = this.targetInvalidReason(enemy);
+    audioDirector.action(reason ? 'reject' : 'click');
     if (reason) {
       this.playInvalidTarget(enemy, reason);
       return;
@@ -3031,6 +3035,19 @@ export class BattleCh01Scene extends UIScene {
       this.playerStatus.value = this.playerUnit();
       this.showPlayerHp(event.targetHp + event.amount, event.targetHp);
       this.playerActor?.flash(0xffffff, 90);
+      pulse(36);
+      // 近战角色已冲到身前，来向必须读事件原格；箭尖朝向受击者。
+      const origin = this.layout.slots[event.from];
+      const angle = Math.atan2(origin.y - targetPoint.y, origin.x - targetPoint.x);
+      const marker = this.add.graphics().setName('hit-direction').setDepth(LAYERS.effects + 9)
+        .setPosition(targetPoint.x + 64 * Math.cos(angle), targetPoint.y - 76 + 64 * Math.sin(angle))
+        .setRotation(angle);
+      marker.fillStyle(DANGER).fillTriangle(-18, 0, 16, -19, 16, 19)
+        .lineStyle(3, GOLD).strokeTriangle(-18, 0, 16, -19, 16, 19);
+      this.tweens.add({
+        targets: marker, delay: this.reduced ? 440 : 240, duration: this.reduced ? 1 : 200,
+        alpha: 0, onComplete: () => marker.destroy(),
+      });
       const head = this.playerActor?.headPoint ?? { x: targetPoint.x, y: targetPoint.y - 170 };
       this.floatDamage(event.amount, head, event.crit ? GOLD : DANGER);
       if (event.crit) this.showImpactBadge(strikeBadge(true), targetPoint.x);
@@ -3571,7 +3588,8 @@ export class BattleCh01Scene extends UIScene {
     }
   }
 
-  private flashHint(text: string, floatText = ''): void {
+  private flashHint(text: string, floatText = '', rejected = true): void {
+    if (rejected) audioDirector.action('reject');
     this.hintText.value = text;
     if (floatText) {
       this.floatLabel(

@@ -27,6 +27,9 @@
     <!-- App 图标：res/icon/android/*.png 由 tools/make-app-icon.py 生成（见 docs/APP-ICON.md）
          src = 传统 mipmap（Android 7 及以下）；foreground/background = 自适应图标（Android 8+） -->
     <platform name="android">
+        <config-file target="AndroidManifest.xml" parent="/manifest">
+            <uses-permission xmlns:android="http://schemas.android.com/apk/res/android" android:name="android.permission.VIBRATE" />
+        </config-file>
         <icon density="ldpi" src="res/icon/android/ic_launcher_ldpi.png"
               foreground="res/icon/android/ic_launcher_foreground_ldpi.png"
               background="res/icon/android/ic_launcher_background_ldpi.png" />

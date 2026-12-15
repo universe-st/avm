@@ -18,6 +18,7 @@ import {
   Text,
 } from '@phaser-mvvm/widgets/compose';
 import { CH01_BATTLE_BANNER } from '../story/ch01-dorm';
+import { resolveReducedMotion } from '../app/settings';
 import { UI_ICON_KEYS } from '../assets/keys';
 import type { ItemId } from '../rpg/items';
 import { TRACK_SKY } from '../theme/track-colors';
@@ -1120,7 +1121,19 @@ function attackCard(
         Text(name, { size: 'lg', tone: disabled ? 'muted' : recent ? 'primary' : 'default' });
         if (recent && !traits) Text(' · 上次', { size: 'sm', tone: disabled ? 'muted' : 'primary' });
         Spacer({ grow: 1 });
-        Text(badge, { size: 'md', tone: disabled ? 'warning' : 'primary' });
+        if (traits && disabled) {
+          const icon = Image({ texture: UI_ICON_KEYS.will, width: 28, height: 28 });
+          icon.image.setTint(AVM_THEME.colors.focusRing).setName('will-shortage');
+          if (!resolveReducedMotion()) {
+            const blink = icon.scene.tweens.add({
+              targets: icon.image, alpha: 0.3, duration: 180, yoyo: true, repeat: 1,
+            });
+            icon.once('destroy', () => blink.stop());
+          }
+        }
+        Text(traits && disabled ? badge.replace(/^◆ /, '') : badge, {
+          size: 'md', tone: disabled ? 'warning' : 'primary',
+        });
       });
       if (traits) Text(recent ? `上次 · ${traits}` : traits, { size: 'sm', tone: disabled ? 'muted' : 'primary' });
       Text(desc, { size: 'sm', tone: disabled ? 'muted' : 'default', wrap: true });

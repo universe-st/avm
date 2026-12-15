@@ -132,6 +132,59 @@ function iconInset(theme: Theme): number {
 }
 
 export class Button extends Widget {
+  /** Optional application feedback. Does not own routing, hit areas or activation decisions. */
+  static feedback?: {
+    reduced: () => boolean;
+    shakeScale: () => number;
+    activate: (run: () => void) => 'accept' | 'reject';
+  };
+  private feedbackTween?: Phaser.Tweens.Tween;
+  private feedbackBorder?: Phaser.GameObjects.Graphics;
+
+  override setPressed(value: boolean): void {
+    if (this.pressed === value) return;
+    super.setPressed(value);
+    if (!Button.feedback || !this.bodyGraphics?.scene) return;
+    this.stopFeedback();
+    if (value && this.enabled && !this.loading && !Button.feedback.reduced()) {
+      this.bodyGraphics.setPosition(3, 5).setScale(1 - 6 / Math.max(8, this.rect.width), 1 - 6 / Math.max(8, this.rect.height));
+    }
+  }
+
+  private stopFeedback(): void {
+    this.feedbackTween?.stop();
+    this.feedbackTween = undefined;
+    this.feedbackBorder?.destroy();
+    this.feedbackBorder = undefined;
+    this.bodyGraphics.setPosition(0, 0).setScale(1);
+  }
+
+  private showFeedback(rejected: boolean): void {
+    this.stopFeedback();
+    const { width, height } = this.rect;
+    if (width < 12 || height < 12) return;
+    const reduced = Button.feedback!.reduced();
+    const shake = rejected && !reduced ? Button.feedback!.shakeScale() : 0;
+    const border = this.feedbackBorder = new Phaser.GameObjects.Graphics(this.scene);
+    border.lineStyle(3, rejected ? this.theme.colors.danger : this.theme.colors.focusRing)
+      .strokeRoundedRect(3, 3, width - 6, height - 6, this.theme.radius.md);
+    this.add(border);
+    const body = this.bodyGraphics;
+    this.feedbackTween = this.scene.tweens.addCounter({
+      from: 0, to: 1, duration: rejected ? 250 : 180,
+      onUpdate: tween => {
+        const t = tween.getValue() ?? 1;
+        border.setAlpha(1 - t * t);
+        if (reduced) return;
+        const x = rejected ? Math.sin(t * Math.PI * 4) * 6 * shake * (1 - t) : 0;
+        const y = rejected ? 0 : 4 * Math.cos(t * Math.PI * 1.5) * (1 - t);
+        body.setPosition(x, y);
+        border.setPosition(x, y);
+      },
+      onComplete: () => { this.feedbackTween = undefined; this.stopFeedback(); },
+    });
+  }
+
   /** Label text as configured; the displayed text may carry a loading ellipsis. */
   readonly label: Phaser.GameObjects.Text;
 
@@ -335,12 +388,18 @@ export class Button extends Widget {
     if (this.loading === value) {
       return this;
     }
+    if (value && Button.feedback) this.stopFeedback();
     this.loading = value;
     this.applyThemeStyle();
     this.appearanceChanged();
     // The loading ellipsis changes the measured width of an auto-width button.
     this.markDirty();
     return this;
+  }
+
+  override setEnabled(value: boolean): this {
+    if (!value && this.enabled && Button.feedback && this.bodyGraphics?.scene) this.stopFeedback();
+    return super.setEnabled(value);
   }
 
   /** Convenience inverse of `setEnabled`. */
@@ -497,6 +556,7 @@ export class Button extends Widget {
   }
 
   override destroy(fromScene?: boolean): void {
+    this.stopFeedback();
     this.stopGlowTween();
     super.destroy(fromScene);
   }
@@ -513,15 +573,13 @@ export class Button extends Widget {
     if (decision.ignored) {
       return;
     }
-    if (decision.toggles) {
-      // `setValue` reports the change itself (`BUTTON_EVENTS.CHANGE`), so emitting here as well would
-      // fire twice for one click.
-      this.setValue(decision.value);
-      return;
-    }
-    if (decision.invokesClick) {
-      this.onClick?.(this);
-    }
+    const run = () => {
+      if (decision.toggles) this.setValue(decision.value);
+      else if (decision.invokesClick) this.onClick?.(this);
+    };
+    if (!Button.feedback) return run();
+    const result = Button.feedback.activate(run);
+    if (this.scene && this.enabled && !this.loading && this.bodyGraphics.scene) this.showFeedback(result === 'reject');
   }
 
   /**

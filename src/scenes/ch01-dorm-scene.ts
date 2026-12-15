@@ -35,7 +35,7 @@ import { SCENE_KEYS } from '../app/scene-keys';
 import { applyCamera, getViewportPlan } from '../app/viewport';
 import { audioDirector, type LoopHandle } from '../audio/audio-director';
 import { typeVoiceForSpeaker } from '../audio/type-voice';
-import { controlSettings, autoAdvanceDelay, shakeCamera, resolveReducedMotion, settings, textSpeedFactor } from '../app/settings';
+import { controlSettings, autoAdvanceDelay, shakeCamera, shakeScale, resolveReducedMotion, settings, textSpeedFactor } from '../app/settings';
 import { saveProgress } from '../app/progress';
 import { loadRunState } from '../app/run-store';
 import { FieldBag } from '../app/field-bag';
@@ -1416,6 +1416,7 @@ export class Ch01DormScene extends UIScene {
 
   private onInteractKey(event: KeyboardEvent): void {
     event.preventDefault();
+    if (event.repeat) return;
     if (this.menuModal?.open === true) return;
     // 任务面板开着时 E 不能穿透到世界（模态只挡指针，键位要自己挡）。
     if (this.questPanel?.open === true) return;
@@ -1484,6 +1485,7 @@ export class Ch01DormScene extends UIScene {
       return;
     }
     if (this.flow.state.phase === 'prep') {
+      if (this.near || this.nearPrepZheng || this.nearXiaobai) audioDirector.action('interact');
       if (this.near) {
         const id = this.near.id;
         this.near = null;
@@ -1512,7 +1514,10 @@ export class Ch01DormScene extends UIScene {
     this.near = null;
     this.interactAvailable.value = false;
     const events = this.flow.interact(objectId);
-    if (events.length) this.checked.add(objectId);
+    if (events.length) {
+      audioDirector.action('interact');
+      this.checked.add(objectId);
+    }
     this.handleEvents(events);
     this.syncControls();
   }
@@ -1955,6 +1960,7 @@ export class Ch01DormScene extends UIScene {
     const before = this.bag.read();
     const run = grantPrepLoot(before, id);
     if (!this.bag.write(run)) {
+      audioDirector.action('reject');
       this.showItemToast('保存失败，请重新翻找。');
       this.updateNear();
       this.syncControls();
@@ -1978,6 +1984,10 @@ export class Ch01DormScene extends UIScene {
       depth: SCREEN_LAYERS.stamp,
       stroke: 6,
       bold: true,
+    });
+    const offset = 6 * shakeScale();
+    if (offset) this.tweens.add({
+      targets: label, x: label.x + offset, duration: 55, yoyo: true, repeat: 1,
     });
     label.setAlpha(0);
     this.tweens.add({

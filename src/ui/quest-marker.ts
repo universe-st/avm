@@ -62,7 +62,7 @@ const ARROW_BLINK_MS = 900;
 const ARROW_GLOW_BLINK_MS = 1140;
 
 /** 五角星路径（默认一个尖角朝正上）。`Graphics` 的 y 轴向下，所以起点是 -π/2。 */
-function starPath(
+export function starPath(
   graphics: Phaser.GameObjects.Graphics,
   outer: number,
   inner: number,

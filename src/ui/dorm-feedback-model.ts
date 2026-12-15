@@ -22,8 +22,15 @@ export function pickupRows(before: RunStateV1, after: RunStateV1) {
     .filter(row => row.count > 0);
 }
 
+const PICKUP_RISE = 360;
+
+/** 图标落卡后 420ms 内滚到真实增量，余下阅读时间保持终值。 */
+export function pickupCount(count: number, age: number, reduced: boolean): number {
+  return reduced ? count : Math.max(0, Math.min(count, Math.floor((age - PICKUP_RISE) * count / 420)));
+}
+
 export function pickupFrame(age: number, reduced: boolean) {
-  const rise = reduced ? 0 : 360;
+  const rise = reduced ? 0 : PICKUP_RISE;
   const read = 1650;
   const fly = reduced ? 0 : 340;
   if (age < rise) return { phase: 'rise', progress: age / rise } as const;

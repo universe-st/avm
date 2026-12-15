@@ -49,6 +49,7 @@ import { audioDirector } from '../audio/audio-director';
 import { bgmManager } from '../audio/bgm-manager';
 import { CH01_KITCHEN_ASSET_KEYS, KITCHEN_CAST } from '../assets/keys';
 import { typeVoiceForSpeaker } from '../audio/type-voice';
+import { OpportunityCue } from '../app/feedback';
 import { controlSettings, autoAdvanceDelay, shakeCamera, resolveReducedMotion, settings, textSpeedFactor } from '../app/settings';
 import { isStageLaunchContext, stageBoolParam, stageParam, type StageLaunchContext } from '../dev/stage-types';
 import {
@@ -839,6 +840,7 @@ export class Ch01KitchenScene extends UIScene {
    */
   private readonly attackLabel = ref('攻击');
   /** 攻击反馈六态里的可显示五态（伪装期仍由 `disguised` / `stealthDisguised` 隐藏按钮）。 */
+  private readonly backstabCue = new OpportunityCue();
   private readonly attackState = ref<AttackFeedbackState>('none');
   /** 背刺变身的 10 秒伪装（HUD 只用来隐藏攻击键，不挂第四幕那个「善变」徽章）。 */
   private readonly stealthDisguisedFlag = ref(false);
@@ -1207,6 +1209,7 @@ export class Ch01KitchenScene extends UIScene {
   }
 
   private resetState(): void {
+    this.backstabCue.reset();
     this.bag = new FieldBag(this.preview);
     this.look.reset();
     this.phase = 'intro';
@@ -3749,6 +3752,8 @@ export class Ch01KitchenScene extends UIScene {
       (this.hidden !== null || this.stoveSuspectStarted);
     const rows = this.phase === 'expelled' || missedHay ? [] : this.questViews;
     this.questFeedback?.sync(rows, ready, this.mvvm.root.safeAreaInsets.top);
+    // 只消费可操作帧。菜单、对话、演出收掉徽标，不代表离开了偷袭条件。
+    if (this.backstabCue.update(ready, this.attackState.value === 'backstab')) audioDirector.playOpportunity();
   }
 
   /** 每帧收敛任务快照与追踪状态（纯规则在 `src/story/quests.ts`）。 */
@@ -4620,6 +4625,7 @@ export class Ch01KitchenScene extends UIScene {
   }
 
   private flashSneakHint(text: string): void {
+    audioDirector.action('reject');
     this.sneakHint.value = text;
     this.sneakHintUntil = this.time.now + SNEAK_HINT_MS;
   }
@@ -4641,16 +4647,21 @@ export class Ch01KitchenScene extends UIScene {
        * 然后 4 秒窗口到点判负，看起来就像按键失灵。给一个 450ms 保护期。
        */
       if (this.time.now < this.hideCooldownUntil) return;
+      audioDirector.action('interact');
       this.exitHide();
       return;
     }
     const hide = this.phase === 'return' ? null : this.findNearHide();
     if (hide) {
+      audioDirector.action('interact');
       this.enterHide(hide.id);
       return;
     }
     const item = this.findNearInteractable();
-    if (item) this.handleInteractable(item.id);
+    if (item) {
+      audioDirector.action('interact');
+      this.handleInteractable(item.id);
+    }
   }
 
   private handleInteractable(id: string): void {
