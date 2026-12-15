@@ -1,3 +1,4 @@
+import { readKitchenRecap, type KitchenRecap } from '../../story/kitchen-recap';
 import { readPlayTime, type PlayTime } from '../play-time';
 import { BGM_TRACKS, type BgmId } from '../../audio/bgm-tracks';
 import type { Facing } from '../../map/types';
@@ -88,6 +89,7 @@ export interface SaveDataV1 extends PlayTime {
   readonly flags: SaveFlags;
   /** 当前周目的角色进度快照；旧档没有这个字段时按 Lv.1 新周目处理（不升版本）。 */
   readonly run?: RunStateV1;
+  readonly kitchenRecap?: KitchenRecap;
 }
 
 // ------------------------------------------------------------------ 展示常量
@@ -261,6 +263,7 @@ export function parseSaveValue(value: unknown, expectedSlot?: SaveSlotId): SaveP
         talkedZheng: value.dorm.talkedZheng,
         phoneFound: value.dorm.phoneFound,
       },
+      ...(value.module === 'ch01Kitchen' ? readKitchenRecap(value.kitchenRecap) : {}),
       flags: sanitizeFlags(value.flags),
       ...(run === undefined ? {} : { run }),
     },
@@ -307,6 +310,7 @@ export function serializeSave(save: SaveDataV1): string {
       talkedZheng: save.dorm.talkedZheng === true,
       phoneFound: save.dorm.phoneFound === true,
     },
+    ...(save.module === 'ch01Kitchen' ? readKitchenRecap(save.kitchenRecap) : {}),
     flags: sanitizeFlags(save.flags),
     ...(save.run === undefined
       ? {}
@@ -382,6 +386,7 @@ export interface CreateSaveInput extends PlayTime {
   readonly flags?: SaveFlags;
   /** 当前周目的角色进度快照。 */
   readonly run?: RunStateV1;
+  readonly kitchenRecap?: KitchenRecap;
   readonly now?: number;
 }
 
@@ -415,6 +420,7 @@ export function createSaveData(input: CreateSaveInput): SaveDataV1 {
       talkedZheng: input.dorm.talkedZheng === true,
       phoneFound: input.dorm.phoneFound === true,
     },
+    ...(input.module === 'ch01Kitchen' ? readKitchenRecap(input.kitchenRecap) : {}),
     flags: sanitizeFlags(input.flags ?? {}),
     ...(input.run === undefined ? {} : { run: input.run }),
   };

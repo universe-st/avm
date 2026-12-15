@@ -1,3 +1,4 @@
+import { recapRows, type KitchenRecap } from '../story/kitchen-recap';
 import type { ModalHandle, MVVMPlugin } from '@phaser-mvvm/phaser';
 import { Branch, Button, Column, Image, Panel, Rect, Row, Text } from '@phaser-mvvm/widgets/compose';
 import { ref } from '@phaser-mvvm/core';
@@ -119,7 +120,7 @@ export function openKitchenFailCard(
 
 export function openKitchenEndCard(
   mvvm: MVVMPlugin,
-  callbacks: { onRestart: () => void; onTitle: () => void },
+  callbacks: { recap: KitchenRecap | null; preview: boolean; onRestart: () => void; onTitle: () => void },
 ): ModalHandle {
   let modal: ModalHandle | null = null;
   modal = mvvm.modal.open(
@@ -130,31 +131,35 @@ export function openKitchenEndCard(
 
         Column({ width: 'fill', padding: 22, gap: 12, alignItems: 'stretch' }, () => {
           cardArt(UI_CARD_KEYS.kitchenEnd);
-          Text(KITCHEN_END_CARD.subtitle, { size: 'md', align: 'center' });
-          Text(KITCHEN_END_CARD.hint, { size: 'sm', tone: 'muted', align: 'center' });
-
+          const size = settings.largeText ? 32 : 28;
+          Text(KITCHEN_END_CARD.hint, { size, align: 'center' });
           goldRule('fill');
-
-          Column({ width: 'fill', gap: 10, alignItems: 'center' }, () => {
-            Row({ width: 'fill', gap: 12, justifyContent: 'center' }, () => {
-              Button('重开本节', {
-                variant: 'secondary',
-                size: 'md',
-                width: 190,
-                onClick: () => {
-                  modal?.close();
-                  callbacks.onRestart();
-                },
-              });
-              Button('返回标题', {
-                variant: 'primary',
-                size: 'md',
-                width: 190,
-                onClick: () => {
-                  modal?.close();
-                  callbacks.onTitle();
-                },
-              });
+          const recap = callbacks.recap;
+          if (recap) {
+            const note = callbacks.preview ? '预览 · 仅记录本次体验' : recap.partial ? '旧档 · 仅统计恢复后的经历' : '本节回顾';
+            Text(note, { size, tone: 'primary', align: 'center' });
+            Column({ width: 'fill', padding: [0, 38], gap: 8 }, () => {
+              for (const [label, value] of recapRows(recap)) {
+                Row({ width: 'fill', justifyContent: 'space-between', alignItems: 'center' }, () => {
+                  Text(label, { size, tone: 'muted' });
+                  Text(value, { size, align: 'right' });
+                });
+              }
+            });
+          } else {
+            Text('旧档未记录本节经历', { size, tone: 'muted', align: 'center' });
+          }
+          goldRule('fill');
+          Text(KITCHEN_END_CARD.subtitle, { size, tone: 'primary', align: 'center' });
+          Row({ width: 'fill', gap: 16, justifyContent: 'center' }, () => {
+            const button = { width: 260, height: 94, size: 'md' as const };
+            Button('重开本节', {
+              ...button, variant: 'secondary',
+              onClick: () => { modal?.close(); callbacks.onRestart(); },
+            });
+            Button('返回标题', {
+              ...button, variant: 'primary',
+              onClick: () => { modal?.close(); callbacks.onTitle(); },
             });
           });
         });

@@ -283,6 +283,7 @@ export class TitleScene extends UIScene {
             if (!this.preview) playClock.begin();
             void enterModule(this, destination.module, {
               ...destination.data,
+              ...(progress.kitchenRecap ? { kitchenRecap: progress.kitchenRecap } : {}),
               ...(this.preview ? { preview: true } : {}),
             });
           };

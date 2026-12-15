@@ -1,3 +1,4 @@
+import type { KitchenRecap } from '../story/kitchen-recap';
 import { DialogueReading } from '../ui/dialogue-reading';
 import { battleSummary, strikeBadge } from '../ui/battle-log';
 import Phaser from 'phaser';
@@ -182,6 +183,7 @@ interface BattleLaunchData {
   readonly preview?: boolean;
   readonly returnTo?: 'dorm' | 'kitchen';
   readonly clearedEnemyId?: string;
+  readonly kitchenRecap?: KitchenRecap;
   readonly resumeAt?: 'explore' | 'gate';
   /**
    * 动态遭遇参数（只有御膳房会用）：追击数 → 场上 2×N（上限 4）+ 援军，以及先手。
@@ -281,6 +283,7 @@ export class BattleCh01Scene extends UIScene {
   private layout!: BattleLayout;
   private launchReturnTo: 'dorm' | 'kitchen' = 'dorm';
   private launchClearedEnemyId: string | null = null;
+  private kitchenRecap: KitchenRecap | undefined;
   private launchResumeAt: 'explore' | 'gate' = 'explore';
   private launchPoint: { readonly x: number; readonly y: number; readonly heading?: number } | null = null;
 
@@ -517,6 +520,7 @@ export class BattleCh01Scene extends UIScene {
 
     this.launchReturnTo = launch?.returnTo ?? (this.isKitchen ? 'kitchen' : 'dorm');
     this.launchClearedEnemyId = launch?.clearedEnemyId ?? null;
+    this.kitchenRecap = launch?.kitchenRecap;
     this.launchResumeAt = launch?.resumeAt ?? 'explore';
     this.launchPoint = launch?.point ?? null;
 
@@ -3726,6 +3730,12 @@ export class BattleCh01Scene extends UIScene {
     });
     this.runBeforeSettlement = before;
     this.settlement = result;
+    // 同一场的面板重绘不重复结算。重战复用 rawData，下一场继续累加。
+    if (this.isKitchen && this.kitchenRecap) {
+      this.kitchenRecap.battles++;
+      this.kitchenRecap.exp += result.expGained;
+      saveProgress('kitchen.explore', { preview: this.preview, kitchenRecap: this.kitchenRecap });
+    }
     if (this.preview) {
       // 预览只算一份展示用结算：不改 `run`、不落盘，但 `phase=victory` 也要看到奖励动效。
       return;
@@ -3837,6 +3847,7 @@ export class BattleCh01Scene extends UIScene {
             void enterModule(this, 'ch01Kitchen', {
               retry: this.launchResumeAt,
               cleared: this.launchClearedEnemyId ?? undefined,
+              kitchenRecap: this.kitchenRecap,
               preview: this.preview,
               ...(this.launchPoint ? { point: this.launchPoint } : {}),
             });
@@ -3905,6 +3916,7 @@ export class BattleCh01Scene extends UIScene {
           if (this.isKitchen) {
             void enterModule(this, 'ch01Kitchen', {
               retry: this.launchResumeAt,
+              kitchenRecap: this.kitchenRecap,
               preview: this.preview,
               ...(this.launchPoint ? { point: this.launchPoint } : {}),
             });

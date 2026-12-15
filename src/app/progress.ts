@@ -1,7 +1,7 @@
 /**
  * 单章节进度检查点（不是完整存档）。
  *
- * 只记「玩家走到第一章哪一段」，用来点亮标题的「继续游戏」。
+ * 记录第一章检查点，御膳房额外保留一份回顾快照，供标题「继续游戏」使用。
  * 不记录战斗内状态、道具、选项；战斗重进就从该段的开头开始。
  *
  * 设计约束：
@@ -10,6 +10,7 @@
  * - 存储读写与纯解析分离，解析函数可在 Node 里单测。
  */
 
+import { readKitchenRecap, type KitchenRecap } from '../story/kitchen-recap';
 import { defaultLocalStorage } from './local-storage';
 
 export const PROGRESS_KEY = 'avm.progress.v1';
@@ -30,6 +31,7 @@ export interface ProgressV1 {
   readonly chapter: 'ch01';
   readonly checkpoint: CheckpointId;
   readonly updatedAt: number;
+  readonly kitchenRecap?: KitchenRecap;
 }
 
 /** 标题「继续游戏」下面那行小字。 */
@@ -66,14 +68,16 @@ export function parseProgress(raw: string | null): ProgressV1 | null {
     chapter: 'ch01',
     checkpoint: value.checkpoint,
     updatedAt: value.updatedAt,
+    ...(value.checkpoint.startsWith('kitchen.') ? readKitchenRecap(value.kitchenRecap) : {}),
   };
 }
 
-export function serializeProgress(checkpoint: CheckpointId, now = Date.now()): string {
+export function serializeProgress(checkpoint: CheckpointId, now = Date.now(), kitchenRecap?: KitchenRecap): string {
   const value: ProgressV1 = {
     version: 1,
     chapter: 'ch01',
     checkpoint,
+    ...(checkpoint.startsWith('kitchen.') ? readKitchenRecap(kitchenRecap) : {}),
     updatedAt: Number.isFinite(now) ? Math.floor(now) : Date.now(),
   };
   return JSON.stringify(value);
@@ -123,6 +127,7 @@ export interface SaveProgressOptions {
   /** 舞台预览：不写盘，返回 false。 */
   readonly preview?: boolean;
   readonly now?: number;
+  readonly kitchenRecap?: KitchenRecap;
   readonly storage?: ProgressStorage | null;
 }
 
@@ -132,7 +137,7 @@ export function saveProgress(checkpoint: CheckpointId, options: SaveProgressOpti
   const store = options.storage === undefined ? defaultLocalStorage() : options.storage;
   if (!store) return false;
   try {
-    store.setItem(PROGRESS_KEY, serializeProgress(checkpoint, options.now));
+    store.setItem(PROGRESS_KEY, serializeProgress(checkpoint, options.now, options.kitchenRecap));
     return true;
   } catch {
     return false;

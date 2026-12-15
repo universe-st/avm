@@ -1,3 +1,4 @@
+import { discoveredOnFailure, newlySpotted, newKitchenRecap, readKitchenRecap, type KitchenRecap } from '../story/kitchen-recap';
 import { chasePointer } from '../ui/kitchen-alert';
 import { portraitForSpeaker } from '../story/portraits';
 import { StoryControls } from '../ui/story-controls';
@@ -487,7 +488,9 @@ function isKitchenRetryData(value: unknown): value is KitchenRetryData {
  */
 export class Ch01KitchenScene extends UIScene {
   private room: RoomDef = CH01_KITCHEN_ROOM;
-  /** 已经被战斗清掉的巡逻（本次运行内有效）。 */
+  private missingFinalRecap = false;
+  private recap: KitchenRecap = newKitchenRecap();
+  /** 已经被战斗或偷袭清掉的巡逻（本次运行内有效）。 */
   private clearedEnemies = new Set<string>();
   /** 正在跳去战斗，防重复触发。必须在每次进入场景时复位（实例是复用的）。 */
   private encountering = false;
@@ -891,6 +894,8 @@ export class Ch01KitchenScene extends UIScene {
     this.preview = false;
     this.debug = false;
     this.previewPhase = 'intro';
+    this.recap = newKitchenRecap();
+    this.missingFinalRecap = false;
     this.failureStreak = null;
     this.lastFailReason = '';
     this.retryPhase = 'explore';
@@ -962,6 +967,13 @@ export class Ch01KitchenScene extends UIScene {
     // 读档：`{ restore: SaveDataV1 }`（由 `restoreSaveFromScene()` 统一投递）。
     // 存档只写在自由探索，所以恢复目标就是「进入 explore」；位置/BGM 在 create 里落。
     this.restore = readRestorePayload(data);
+    if (this.restore || this.resumePhase || this.retried) {
+      const source = this.restore ?? data;
+      const previous = source && typeof source === 'object' && 'kitchenRecap' in source
+        ? readKitchenRecap(source.kitchenRecap).kitchenRecap : undefined;
+      this.missingFinalRecap = this.resumePhase === 'done' && !previous;
+      this.recap = previous ?? newKitchenRecap(true);
+    }
     // 读档不复活已经背刺掉的巡逻：`saveToSlot()` 把它们写进 flags['kitchen.cleared']。
     const carried = this.restore?.flags['kitchen.cleared'];
     if (typeof carried === 'string') {
@@ -1086,6 +1098,9 @@ export class Ch01KitchenScene extends UIScene {
 
     // 善变时限只随世界推进走：上面的对话/选项/菜单/地图/演出分支都已提前 return，
     // 所以这里扣时间天然就是「冻结期间暂停」。
+    if (!this.beatLock && !this.promptPending && !this.doorOpening && !this.encountering && this.phase !== 'intro') {
+      this.recap.exploreMs += dt;
+    }
     this.tickDisguise(dt);
     // 背刺伪装的 10 秒同理：只在世界推进段扣，读台词的时间不算。
     this.tickStealthDisguise(dt);
@@ -1697,6 +1712,7 @@ export class Ch01KitchenScene extends UIScene {
             : undefined;
         this.scene.restart({
           retry: 'explore',
+          kitchenRecap: this.recap,
           ...(at ? { point: at } : {}),
           preview: this.preview,
         });
@@ -1838,6 +1854,7 @@ export class Ch01KitchenScene extends UIScene {
       trackedManual: this.tracking.manual,
       trackedTarget: trackedQuest(this.questViews, this.tracking.trackedId)?.target ?? null,
       questPanelOpen: this.questPanel?.open === true,
+      kitchenRecap: { ...this.recap },
       lastFailReason: this.lastFailReason,
       failureCount: this.failureStreak?.count ?? 0,
       /** 新手指引卡：开着哪一条、队列还剩几条（验收"一次一条""同一次会话不重复弹"）。 */
@@ -1985,7 +2002,7 @@ export class Ch01KitchenScene extends UIScene {
   private beginExplore(): void {
     this.phase = 'explore';
     // 第二节正式开始：点亮「继续游戏」。预览模式不写盘（saveProgress 内部已挡）。
-    saveProgress('kitchen.explore', { preview: this.preview });
+    saveProgress('kitchen.explore', { preview: this.preview, kitchenRecap: this.recap });
     this.objective.value = KITCHEN_OBJECTIVES.explore;
     /**
      * 进入探索：讲「地图 / 偷袭 / 攻击 / 潜行」（2026-12-11 邮件第 4 条）。
@@ -2262,6 +2279,7 @@ export class Ch01KitchenScene extends UIScene {
         ...(options.chase ? { chase: true } : {}),
       },
       returnTo: 'kitchen',
+      kitchenRecap: this.recap,
       // 一律回「自由探索」：战斗回来必须落遇敌点。旧实现传 'gate' 会让打完一场
       // 就重播一遍门开/躲屏风（9s 窗口），玩家被卡在一段已经演过的过场里。
       resumeAt: 'explore',
@@ -3280,6 +3298,8 @@ export class Ch01KitchenScene extends UIScene {
         inCone &&
         hasLineOfSight(this.room, enemy.position, player.position);
 
+      // 只数亲眼看见并首次进入追击的巡逻。被同伴喊来的已处于 chase。
+      const before = enemy.phase;
       enemy.unit.update({
         player: player.position,
         playerVisible: visible,
@@ -3308,6 +3328,9 @@ export class Ch01KitchenScene extends UIScene {
         return;
       }
 
+      if (visible && this.phase === 'explore' && newlySpotted(before, enemy.phase)) {
+        this.recap.discoveries++;
+      }
       if (visible) {
         seenBy += 1;
         proximity = Math.max(proximity, Math.max(0, Math.min(1, 1 - distance / range)));
@@ -4884,6 +4907,7 @@ export class Ch01KitchenScene extends UIScene {
       if (stealth) {
         // 背刺成功 = 敌人从地图消失 + 变成他的样子 10 秒，**不进战斗、不给经验**。
         this.removeClearedEnemy(target);
+        this.recap.ambushes++;
         this.beginStealthDisguise(target.battleKind);
         return;
       }
@@ -5087,6 +5111,7 @@ export class Ch01KitchenScene extends UIScene {
   private doTakedown(): void {
     if (this.phase !== 'haystack') return;
     this.haystackReady = false;
+    this.recap.ambushes++;
     this.backstabAvailable.value = false;
     this.hidden = null;
     this.disguised = true;
@@ -5191,6 +5216,7 @@ export class Ch01KitchenScene extends UIScene {
   private takeFetchFood(): void {
     if (this.phase !== 'return' || this.ended || this.foodTaken) return;
     this.foodTaken = true;
+    this.recap.tray = true;
     this.joystick?.setEnabled(false);
     this.highlightRing?.setVisible(false);
     this.syncHideMarker();
@@ -5751,6 +5777,7 @@ export class Ch01KitchenScene extends UIScene {
     this.pairMai?.hideNow();
     if (this.transformedIntoMai) return;
     this.transformedIntoMai = true;
+    this.recap.ambushes++;
     this.disguiseLabel = '老麦';
     this.disguiseRemainingMs = FOLLOW_DISGUISE_MS;
     // 世界里的脸也要跟着换（旧实现只换 HUD 与立绘）。
@@ -6100,6 +6127,7 @@ export class Ch01KitchenScene extends UIScene {
   private fail(cause: KitchenFailure, checkpoint: KitchenCheckpoint): void {
     if (this.ended) return;
     const failure = kitchenFailure(cause, checkpoint, this.phase, this.failureStreak);
+    if (discoveredOnFailure(cause)) this.recap.discoveries++;
     this.lastFailReason = failure.reason;
     this.failureStreak = failure.streak;
     this.ended = true;
@@ -6123,6 +6151,7 @@ export class Ch01KitchenScene extends UIScene {
         this.scene.restart({
           retry: checkpoint,
           failureStreak: failure.streak,
+          kitchenRecap: this.recap,
           preview: this.preview,
           ...(this.clearedEnemies.size > 0
             ? { cleared: [...this.clearedEnemies].join(',') }
@@ -6167,7 +6196,7 @@ export class Ch01KitchenScene extends UIScene {
     if (this.ended) return;
     this.ended = true;
     this.phase = 'done';
-    saveProgress('kitchen.done', { preview: this.preview });
+    if (this.resumePhase !== 'done') saveProgress('kitchen.done', { preview: this.preview, kitchenRecap: this.recap });
     this.clearActionHud();
     this.joystick?.setEnabled(false);
     this.hideAttackFeedback();
@@ -6180,9 +6209,11 @@ export class Ch01KitchenScene extends UIScene {
     const tile = this.player ? worldToTile(this.room, this.player.position) : null;
     if (tile) this.revealAround(tile.col, tile.row, 5);
     this.endCard = openKitchenEndCard(this.mvvm, {
+      recap: this.missingFinalRecap ? null : this.recap,
+      preview: this.preview,
       onRestart: () => {
         this.endCard = null;
-        this.scene.restart({ retry: 'explore' });
+        this.scene.restart({ retry: 'explore', preview: this.preview, kitchenRecap: newKitchenRecap() });
       },
       onTitle: () => {
         void enterModule(this, 'title');
@@ -6450,6 +6481,7 @@ export class Ch01KitchenScene extends UIScene {
           ? { 'kitchen.cleared': [...this.clearedEnemies].join(',') }
           : {},
       run: loadRunState(),
+      kitchenRecap: this.recap,
     });
     return writeSlot(save);
   }
