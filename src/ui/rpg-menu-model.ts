@@ -22,7 +22,7 @@ import {
 } from '../rpg/items';
 import { ZHOU_QUAN } from '../rpg/characters';
 import { CHARACTER_COLORS } from '../theme/character-colors';
-import { PORTRAIT_ASSET_KEYS, RPG_UI_ASSET_KEYS, UI_ICON_KEYS } from '../assets/keys';
+import { RPG_UI_ASSET_KEYS, UI_ICON_KEYS } from '../assets/keys';
 
 /**
  * 角色 / 物品菜单的派生数据（纯函数，供 UI 和单测共用）。
@@ -40,7 +40,7 @@ export interface CharacterUiInfo {
 
 const CHARACTER_UI: Readonly<Record<string, CharacterUiInfo>> = {
   [ZHOU_QUAN.id]: {
-    portraitKey: PORTRAIT_ASSET_KEYS.zhou,
+    portraitKey: RPG_UI_ASSET_KEYS.profile.zhouQuan,
     accent: CHARACTER_COLORS.zhou,
     name: ZHOU_QUAN.name,
     role: '梦域行者',

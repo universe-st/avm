@@ -178,7 +178,7 @@ export function buildKitchenHud(model: KitchenHudModel): void {
     },
     () => {
       buildStageHeader({
-        location: '御膳房 / 梦域',
+        location: '御膳房 / 梦域', dream: true,
         chapter: '第一章 · 权力之梦',
         objective: model.objective,
         dialogueVisible: model.dialogueVisible,

@@ -1508,3 +1508,9 @@ v2 起改成每人一张、纯绿幕底（方便抠像），替换原来的 2×2
 ### C05 存档缩略图（2026-12-15）
 
 `public/assets/img/core/save_dorm.webp`、`save_kitchen.webp` 分别裁自仓内寝室 `dorm_q.png`、御膳房 `kitchen.webp`。沿用两张地图的素材来源和授权，未新增生成任务。裁切坐标和编码见 [资源规范](RESOURCE-SPEC.md#c05-存档地图缩略图)。
+
+### D05b 周全角色档案（2026-12-15）
+
+游戏素材大师 image 任务 `imxnybvpn99b67d`，`doubao-seedream-5-5-261028`，参考仓内 `public/assets/img/character/ch01/portrait_zhou_neutral.png`。仅一次 `runImageJob(count=1)`，取 `out/img-00.png`，1280×1600 原生 RGBA，自动审核模式下已验收。沿用同一人物、蓝白校服和赛璐璐画风，改为双臂交叠的档案构图。Pillow 裁框 `(152,-20,1192,1280)`（头顶补透明留白），等比 LANCZOS 到 448×560、WebP q94，存为 `public/assets/img/ui/avatar/zhou_profile.webp`。原头像和剧情立绘继续独立使用。
+
+菜单书签、卷宗轴头方印、小白电子眼与扫描框、梦域微光及战斗折角均由项目程序绘制，无新增外部素材。

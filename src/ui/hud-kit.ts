@@ -1,3 +1,4 @@
+import { TRACK_SKY } from '../theme/track-colors';
 import { decorateDialogue } from './dialogue-ornament';
 import { dialogueLayout } from '../story/dialogue';
 import Phaser from 'phaser';
@@ -60,6 +61,7 @@ export const TONE_TEXT_COLOR: Readonly<Record<SpeakerTone, string>> = {
 };
 
 export interface StageHeaderModel {
+  readonly dream?: boolean;
   readonly reading?: Ref<boolean>;
   /** 左上角地点：`寝室 / 群英高中`、`梦域 / 金殿`。 */
   readonly location: string;
@@ -292,7 +294,13 @@ export function buildStageHeader(model: StageHeaderModel): {
             // 地点行：金色小徽标（菱形）+ 像素字体 24（`displayFontStyle` 只放行 24/36/48 三档，
             // 并按地点文案过一遍缺字表：命中缺字就整串回落系统黑体，不让像素字里夹黑体字）。
             Row({ gap: 8, alignItems: 'center' }, () => {
-              const badge = Rect({ width: 8, height: 8, color: CARD_TOKENS.gold });
+              const badge = Rect({ width: 8, height: 8, color: model.dream ? TRACK_SKY : CARD_TOKENS.gold });
+              if (model.dream) {
+                const glow = badge.scene.add.graphics();
+                glow.fillStyle(TRACK_SKY, 0.12).fillCircle(4, 4, 13);
+                glow.lineStyle(2, TRACK_SKY, 0.65).strokeCircle(4, 4, 9);
+                badge.add(glow);
+              }
               badge.shape.setRotation(Math.PI / 4);
               Text(() => model.story?.read.value ? '已读剧情' : model.location, {
                 size: 24,

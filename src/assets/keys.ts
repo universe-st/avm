@@ -91,6 +91,7 @@ export const RPG_UI_ASSET_KEYS = {
   sfx: {
     itemUse: 'audio.sfx.item_use',
   },
+  profile: { zhouQuan: 'img.ui.profile.zhou_quan' },
   avatar: {
     zhouQuan: 'img.char.avatar.zhou_quan',
   },

@@ -1,4 +1,6 @@
 import type Phaser from 'phaser';
+import { TRACK_SKY } from '../theme/track-colors';
+import { headerOrnament, type HeaderOrnament } from './header-ornament';
 import { bindValue, type Widget } from '@phaser-mvvm/phaser';
 import { isRef, type Ref } from '@phaser-mvvm/core';
 import type { InsetsInput, Length } from '@phaser-mvvm/layout';
@@ -41,6 +43,7 @@ const clamp01 = (value: number): number =>
   Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : 0;
 
 export interface CardHeaderOptions {
+  readonly ornament?: HeaderOrnament;
   /** 强调色档位：`gold`（默认，奖励 / 常规）或 `danger`（失败 / 警告）。只影响压边色。 */
   readonly tone?: CardTone;
   /** 可选副标题（页码、来源、一句说明）；省略就不画。 */
@@ -72,8 +75,9 @@ export function cardHeader(title: Reactive<string>, opts: CardHeaderOptions = {}
   const align = opts.align ?? 'left';
   const titleSize = opts.titleSize ?? 36;
 
+  const scan = opts.ornament === 'scanner';
   // 压边：全宽、贴卡片上沿，先于标题出现，给「这张卡是什么」定调。
-  Rect({ width: 'fill', height: CARD_TOKENS.pressHeight, color: cardAccent(opts.tone) });
+  Rect({ width: 'fill', height: CARD_TOKENS.pressHeight, color: scan ? TRACK_SKY : cardAccent(opts.tone) });
 
   Column(
     {
@@ -99,7 +103,8 @@ export function cardHeader(title: Reactive<string>, opts: CardHeaderOptions = {}
   );
 
   // 2px 金线：卡头与正文之间的分隔。
-  Rect({ width: 'fill', height: CARD_TOKENS.ruleThickness, color: CARD_TOKENS.gold });
+  Rect({ width: 'fill', height: CARD_TOKENS.ruleThickness, color: scan ? TRACK_SKY : CARD_TOKENS.gold });
+  if (opts.ornament) headerOrnament(opts.ornament);
 }
 
 /** `goldRule` 的盒高：细线居中，四角角标向上下各伸出一点。 */

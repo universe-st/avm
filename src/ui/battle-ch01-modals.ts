@@ -20,6 +20,7 @@ import {
 import { CH01_BATTLE_BANNER } from '../story/ch01-dorm';
 import { UI_ICON_KEYS } from '../assets/keys';
 import type { ItemId } from '../rpg/items';
+import { TRACK_SKY } from '../theme/track-colors';
 import { TOUCH } from '../theme/touch-layout';
 import type { BattleSkillCard } from './battle-skill-card';
 import { ITEM_ICON_KEYS } from './rpg-menu-model';
@@ -1309,7 +1310,7 @@ export function openBattleCodex(
   modal = mvvm.modal.open(
     () => {
       Panel({ width: 640, padding: 0, gap: 0, variant: 'surface', radius: 10, elevation: 10 }, () => {
-        cardHeader('小白图鉴', { subtitle: '攻击过它一次，小白就能看出底细。' });
+        cardHeader('小白图鉴', { ornament: 'scanner', subtitle: '攻击过它一次，小白就能看出底细。' });
         Column({ width: 'fill', padding: 24, gap: 12 }, () => {
           options.entries.forEach((entry, index) => {
             if (index > 0) goldRule('fill');
@@ -1319,7 +1320,16 @@ export function openBattleCodex(
                 ? entry.headKey
                 : ensureUnknownSilhouette(options.scene);
             Row({ width: 'fill', gap: 14, alignItems: 'start' }, () => {
-              Image({ texture: portrait, width: 72, height: 72 });
+              const head = Image({ texture: portrait, width: 72, height: 72 });
+              // 图鉴只标记扫描范围，不改头像尺寸；未知剪影和已知头像沿用同一框。
+              const frame = head.scene.add.graphics().fillStyle(TRACK_SKY, 0.78);
+              for (const x of [0, 72]) {
+                for (const y of [0, 72]) {
+                  frame.fillRect(x ? 60 : 0, y ? 69 : 0, 12, 3);
+                  frame.fillRect(x ? 69 : 0, y ? 60 : 0, 3, 12);
+                }
+              }
+              head.add(frame);
               // 文字列给**固定宽**（卡内容宽 592 − 头像 72 − 间距 14 = 506）：
               // 只写 `grow: 1` 时自动宽的折行标签会按整行宽去折，数值那一行会顶出卡片右缘。
               Column({ width: 506, gap: 3 }, () => {

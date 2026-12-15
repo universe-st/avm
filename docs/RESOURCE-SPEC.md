@@ -331,3 +331,7 @@ UI 只认 `LoadState`（`src/assets/types.ts`）：
 ### D03 御膳房探索底图（2026-12-15）
 
 `ch01.kitchen` 沿用 `assets/img/map/ch01/kitchen.webp`，1536×3072，48 px/格，2× 显示。Pillow 从仓内 28 个原贴片实例与石材合成，WebP q88 从 692058 B 增至 893146 B，增量 201088 B。原包超预算问题仍在。无新增键、纹理或动态光层。C05 存档缩略图沿用此前裁片，战场地板仍独立合成。复现见 [探索底图](DESIGN-KITCHEN-MAP.md#8-探索底图d032026-12-15)。
+
+### D05b 角色档案（2026-12-15）
+
+`RPG_UI_ASSET_KEYS.profile.zhouQuan` → `img.ui.profile.zhou_quan` → `assets/img/ui/avatar/zhou_profile.webp`，`core` 常驻可选图片，448×560 RGBA，57,974 字节。在角色档案原 224×280 设计框等比显示。角色未配图或纹理不可用时回落 `avatarKey`。原头像与 `ch01.portraits` 对话贴图不变。生成与裁切见 `ASSET-CREDITS.md` D05b。装饰仅用 Compose 和 Phaser Graphics，不新增纹理文件。

@@ -148,6 +148,7 @@ function BranchHeader(
       return questOf(selected.value)?.title ?? '任务';
     },
     {
+      ornament: 'scroll',
       subtitle: () => (view.value === 'list' ? '点正文查看详情　·　点星标切换追踪' : `第一章 · 权力之梦　 /　${location}`),
     },
   );

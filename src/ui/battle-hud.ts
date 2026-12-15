@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { Branch, Column, Image, Panel, Row, Spacer, Text } from '@phaser-mvvm/widgets/compose';
+import { Absolute, Branch, Column, Image, Panel, Row, Spacer, Text } from '@phaser-mvvm/widgets/compose';
 import type { Ref } from '@phaser-mvvm/core';
 import { bindValue, type Widget } from '@phaser-mvvm/phaser';
 import { buildDialoguePanel, buildStageHeader, type DialoguePanelModel } from './hud-kit';
@@ -183,6 +183,16 @@ function buildActions(model: BattleHudModel): void {
         alignSelf: 'center',
       },
       () => {
+        // 折角沿面板上边缘，绝对定位不挤占指令或记录区。
+        for (const side of ['left', 'right'] as const) {
+          const corner = Absolute({ position: 'absolute', [side]: TOUCH ? -6 : -18,
+            top: TOUCH ? -5 : -11, width: 110, height: 18 });
+          const edge = corner.scene.add.graphics();
+          if (side === 'right') edge.setX(110).setScale(-1, 1);
+          edge.fillStyle(AVM_THEME.colors.danger).fillTriangle(0, 18, 0, 0, 18, 0);
+          edge.fillStyle(AVM_THEME.colors.primary).fillRect(22, 0, 88, 4);
+          corner.add(edge);
+        }
         Row({ width: 'fill', gap: TOUCH?.gap ?? 8, alignItems: 'center' }, () => {
           buildStatus(model);
           iconButton('小白', BATTLE_HEAD_KEYS.xiaobai, {

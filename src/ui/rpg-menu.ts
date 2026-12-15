@@ -1,6 +1,6 @@
 import { TOUCH } from '../theme/touch-layout';
 import { Button, Column, Image, Panel, Rect, Row, Spacer, Text } from '@phaser-mvvm/widgets/compose';
-import { bindValue } from '@phaser-mvvm/phaser';
+import { bindValue, currentUiScene } from '@phaser-mvvm/phaser';
 import type { Ref } from '@phaser-mvvm/core';
 import type { Length } from '@phaser-mvvm/layout';
 import type { AttributeKey } from '../rpg/attributes';
@@ -144,10 +144,12 @@ function buildCharacterBody(run: RunStateV1, characterId: string, model: Charact
   Column({ width: 'fill', gap: 8 }, () => {
     const accent = summary.accent ?? CARD_TOKENS.gold;
     const ink = { color: cssColor(accent) };
-    // 内容场景已有 ch01.portraits，随模块释放。保留旧角色的 core 头像兜底。
+    // 档案图与头像均在 core，档案图缺失时仍能显示原头像。
+    const portrait = summary.portraitKey && currentUiScene().textures.exists(summary.portraitKey)
+      ? summary.portraitKey : summary.avatarKey;
     Panel({ width: 'fill', direction: 'horizontal', padding: 0, gap: 12, variant: 'surfaceAlt', radius: 8, alignItems: 'center' }, () => {
       Column({ width: 224, gap: 0 }, () => {
-        Image({ texture: summary.portraitKey ?? summary.avatarKey, width: 224, height: 280, fit: 'contain' });
+        Image({ texture: portrait, width: 224, height: 280, fit: 'contain' });
         Rect({ width: 'fill', height: 4, color: accent });
       });
       Column({ width: 356, gap: 14 }, () => {

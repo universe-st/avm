@@ -23,7 +23,9 @@ describe('card-kit 的四个件', () => {
   it('卡头：6px 压边 + 像素字体 36 的鎏金标题 + 2px 金线，全部取令牌', () => {
     expect(CARD_KIT).toContain('height: CARD_TOKENS.pressHeight');
     expect(CARD_KIT).toContain('height: CARD_TOKENS.ruleThickness');
-    expect(CARD_KIT).toContain('color: cardAccent(opts.tone)');
+    expect(CARD_KIT).toContain("const scan = opts.ornament === 'scanner'");
+    expect(CARD_KIT).toContain('color: scan ? TRACK_SKY : cardAccent(opts.tone)');
+    expect(CARD_KIT).toContain('color: scan ? TRACK_SKY : CARD_TOKENS.gold');
     expect(CARD_KIT).toContain('color: CARD_TOKENS.gold');
     expect(CARD_KIT).toContain('style: displayFontStyle(titleSize, readReactive(title))');
     expect(CARD_KIT).toContain("tone: 'primary'");

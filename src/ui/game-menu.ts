@@ -217,7 +217,7 @@ export function openGameMenu(mvvm: MVVMPlugin, options: GameMenuOptions): ModalH
         // 卡头标题跟着页面换（`view`）；像素字体在建卡那一刻按「暂停」判定，别的标题都不含缺字。
         cardHeader(
           () => MENU_TITLES[view.value],
-          options.sceneLabel === undefined ? {} : { subtitle: options.sceneLabel },
+          { ornament: 'bookmark', subtitle: options.sceneLabel },
         );
 
         Column({ width: 'fill', padding: 22, gap: 14 }, () => {

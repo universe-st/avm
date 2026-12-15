@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { PORTRAIT_ASSET_KEYS } from '../src/assets/keys';
+import { RPG_UI_ASSET_KEYS } from '../src/assets/keys';
 import { adoptRunState } from '../src/app/run-store';
 import { expToNext, LEVEL_CAP, statsForLevel } from '../src/rpg/level';
 import { starterRun, settleBattle, useFieldItem } from '../src/rpg/run-state';
@@ -39,11 +39,11 @@ describe('rpg menu model', () => {
     expect(summary.critRate).toBeGreaterThan(0);
   });
 
-  it('keeps the shared portrait and no growth on a legacy save without a run', () => {
+  it('uses the dedicated profile portrait and no growth on a legacy save without a run', () => {
     const legacy = adoptRunState(undefined, { preview: true });
     const hero = legacy.party[0]!;
     expect(characterSummary(legacy, hero)).toMatchObject({
-      portraitKey: PORTRAIT_ASSET_KEYS.zhou, role: '梦域行者', level: 1, accent: expect.any(Number),
+      portraitKey: RPG_UI_ASSET_KEYS.profile.zhouQuan, role: '梦域行者', level: 1, accent: expect.any(Number),
     });
     expect(attributeCards(legacy, hero).every((card) => card.growth === 0)).toBe(true);
   });

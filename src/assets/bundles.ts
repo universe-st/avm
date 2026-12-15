@@ -109,6 +109,13 @@ export const BUNDLES: Record<BundleId, BundleDef> = {
       },
       // 角色 / 物品菜单（2026-12-01 生成；常驻，四个阶段都可能打开菜单）。
       {
+        key: 'img.ui.profile.zhou_quan',
+        kind: 'image',
+        url: 'assets/img/ui/avatar/zhou_profile.webp',
+        required: false,
+        label: '角色档案 · 周全',
+      },
+      {
         key: 'img.char.avatar.zhou_quan',
         kind: 'image',
         url: 'assets/img/ui/avatar/zhou_quan.png',
