@@ -72,6 +72,8 @@ pnpm android:release
 
 19. **台词换行遵守行首禁则（2026-11-21）**：一句台词太长要翻页时，**页与页之间优先在句末标点断开**；**任何换行（翻页、页内折行、渲染层按宽度折行）后，新行第一个字符不能是标点**——只有前引号 `「『“` 与前书名号 `《〈` 例外。判定唯一源 `isForbiddenLineStart()`（`src/story/dialogue.ts`，按 Unicode `\p{P}` 分类，不手写标点表）；翻页在 `paginateText()`（`src/story/dialogue-player.ts`），页内只做孤行控制 `balanceDialogueLine()`，真正按字宽折行在框架 `rewrapOverflowingLines()`（vendor 补丁，两边判定要对拍）。**数字/英文词（`32.47%`、`TEAR-27`）是不可拆 token**（`isTokenChar()`）：翻页时整词留在上一页，渲染折行时整词换行。**金殿过场也走同一套分页**（`PalacePlayer` 的 `say` 交给 `paginateText`/`balanceDialogueLine`，点击顺序=补全本页→翻页→推进时间线）。新增/改写台词不用手数行，护栏 `test/dialogue-linebreak.test.ts` 会把**全部剧本**逐页折一遍。规则与取舍见 [台词排版](docs/DIALOGUE-TYPOGRAPHY.md)。
 
+19a. **人名不要带方框（示亡号，2026-12-15）**。对话、改名、记录、金殿定格、战斗与伪装等界面都不许单独给人名加封闭框或矩形底。用文字颜色、字形描边、开放短线和独立菱形区分。多信息面板与操作按钮保留整体边框。公共对话栏沿用同一个姓名 `Label` 供小白改名使用。见 [台词排版](docs/DIALOGUE-TYPOGRAPHY.md) 和 `test/name-open.test.ts`。
+
 20. **暗场/黑场演出不要用黑色画「压边、暗角、遮挡」**：世界层已经是黑的，黑色压在黑色上等于没画
     （2026-11-21 黑场胁迫 v1 实测：黑边与分带暗角完全看不见）。要表达「画面被夹住」，用**亮的冷光软边**
     ——canvas 线性/径向渐变贴图，不要用 Graphics 同心圆或一叠矩形条（会露出色带/像相框）。

@@ -534,10 +534,10 @@ export function buildDialoguePanel(model: DialoguePanelModel): void {
         },
         () => {
           Row({ gap: 8, alignItems: 'center' }, () => {
-            Panel(
+            // 姓名单独留白，不加框或底色。改名演出持有内部 Label。
+            Row(
               {
-                padding: [3, 14, 5, 14], variant: 'surfaceAlt', radius: 4,
-                border: false, blockPointer: false,
+                padding: [3, 14, 5, 14],
                 visible: () => model.speaker.value.trim() !== '',
               },
               () => {

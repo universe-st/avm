@@ -98,10 +98,10 @@ const PALACE_COMPOSITION = {
 } as const;
 
 /**
- * 字卡（`stamp`）的样式：墨底 + 鎏金/朱红细框 + 左侧菱形徽记 + 像素字。
+ * 字卡（`stamp`）的样式：开放式菱形、短线与描边展示字。
  *
  * 旧版是「描边大字直接压在画面上」（`CinematicDirector.stamp`），「楚公公」三个字正好盖住龙椅。
- * 现在是一张有名牌质感的小卡，落在**对话面板上方的红毯上**：不压龙椅、不压角色。
+ * 现在落在**对话面板上方的红毯上**：不压龙椅、不压角色。
  */
 const NAME_CARD = {
   height: 68,
@@ -1064,7 +1064,7 @@ export class Ch01PalaceScene extends UIScene {
   }
 
   /**
-   * 定格字卡：一张有名牌质感的小卡（墨底 + 强调色细框 + 左侧菱形徽记 + 像素字）。
+   * 定格字卡：仅给字形描边，不用矩形围住人名。
    *
    * 旧版走 `CinematicDirector.stamp`：「描边大字直接压在画面上」，「楚公公」正好盖住龙椅。
    * 现在落在**对话面板上方的红毯上**（屏幕层 `SCREEN_LAYERS.stamp`，不随镜头推拉），
@@ -1079,19 +1079,11 @@ export class Ch01PalaceScene extends UIScene {
     const fontSize = 36;
     const textWidth = Array.from(text).length * fontSize;
     const width = Math.round(textWidth + NAME_CARD.paddingX * 2 + NAME_CARD.emblem);
-    const height = NAME_CARD.height;
     const halfW = width / 2;
-    const halfH = height / 2;
-
     const plate = this.add.graphics();
-    plate.fillStyle(INK, 0.9);
-    plate.fillRoundedRect(-halfW, -halfH, width, height, 6);
-    plate.lineStyle(1.5, color, 0.9);
-    plate.strokeRoundedRect(-halfW, -halfH, width, height, 6);
-    // 内侧一道更淡的线：两层线之间留 4px，像压出来的印边。
-    plate.lineStyle(1, color, 0.32);
-    plate.strokeRoundedRect(-halfW + 4, -halfH + 4, width - 8, height - 8, 4);
-    // 左侧菱形徽记 + 右侧小圆点：一头一尾把字夹住。
+    plate.lineStyle(2, color, 0.95);
+    plate.lineBetween(-halfW, 0, -halfW + 18, 0);
+    plate.lineBetween(halfW - 18, 0, halfW, 0);
     const emblemX = -halfW + NAME_CARD.paddingX - 4;
     plate.fillStyle(color, 0.95);
     plate.beginPath();
@@ -1103,10 +1095,12 @@ export class Ch01PalaceScene extends UIScene {
     plate.fillPath();
     plate.fillCircle(halfW - NAME_CARD.paddingX + 4, 0, 3);
 
-    // 字用主题正文色（`PAPER`）：鎏金 / 朱红只给边框与徽记——深色字压在墨底上读不清。
+    // 保留纸白色，墨色沿字形勾边，确保红毯和暗景上都清楚。
     const label = this.add
       .text(NAME_CARD.emblem / 2, 0, text, {
         ...displayFontStyle(fontSize, text),
+        stroke: `#${INK.toString(16).padStart(6, '0')}`,
+        strokeThickness: 5,
         color: `#${PAPER.toString(16).padStart(6, '0')}`,
         align: 'center',
       })

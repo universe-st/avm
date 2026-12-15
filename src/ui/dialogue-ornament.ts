@@ -12,15 +12,13 @@ const accents = {
 };
 const court = new Set(['楚公公', '侍卫', '太监', '禁军', '御厨', '帮厨', '老肯', '老麦']);
 
-/** 装饰只附着在原控件上，不占排版空间，不重建命名演出使用的 Label。 */
+/** 装饰只画在面板上，姓名不加框与底色，不占排版空间，不重建命名演出使用的 Label。 */
 export function decorateDialogue(panel: Widget, label: Label, model: DialoguePanelModel): void {
   const scene = panel.scene;
   const ink = scene.add.graphics();
-  const seal = scene.add.graphics();
   const wait = scene.add.rectangle(22, 0, 1, 3, colors.focusRing).setOrigin(0).setVisible(false)
     .setName('dialogue-wait');
   panel.add([ink, wait]);
-  label.add(seal);
   let last = '';
   const sync = () => {
     if (!model.visible.value) return;
@@ -32,12 +30,11 @@ export function decorateDialogue(panel: Widget, label: Label, model: DialoguePan
     const color = accents[tone];
     const electronic = tone === 'xiaobai';
     const frame = electronic && !resolveReducedMotion() ? Math.floor(scene.time.now / 70) % 36 : 0;
-    const { width, height } = label.appliedRect;
-    const key = `${tone}/${speaker}/${w}/${h}/${width}/${height}/${frame}`;
+    const { width } = label.appliedRect;
+    const key = `${tone}/${speaker}/${w}/${h}/${width}/${frame}`;
     if (last === key) return;
     last = key;
     ink.clear();
-    seal.clear();
     if (w < 80 || h < 80) return;
     const textColor = cssColor(color);
     if (label.textObject.style.color !== textColor) label.textObject.setColor(textColor);
@@ -49,7 +46,6 @@ export function decorateDialogue(panel: Widget, label: Label, model: DialoguePan
       return;
     }
     const edge = court.has(speaker) ? colors.primaryPressed : color;
-    seal.lineStyle(2, edge).strokeRoundedRect(-10, -2, width + 20, height + 4, electronic ? 1 : 4);
     ink.fillStyle(edge, 0.58).fillRect(22, 72, w - 44, CARD_TOKENS.ruleThickness);
     if (electronic) {
       ink.fillStyle(color).fillRect(22, 68, 34, 3).fillRect(w - 75, 68, 53, 3);
@@ -65,7 +61,6 @@ export function decorateDialogue(panel: Widget, label: Label, model: DialoguePan
       for (const x of [22, w - 40]) {
         ink.lineStyle(2, edge).strokeRect(x, 64, 18, 12).strokeRect(x + 5, 68, 8, 4);
       }
-      seal.lineStyle(1, edge).strokeRect(-7, 1, width + 14, height - 2);
     } else {
       ink.fillStyle(color).fillRect(22, 71, width + 22, 4);
     }
