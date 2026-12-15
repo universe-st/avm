@@ -1347,6 +1347,54 @@
     "bytes": 22601,
     "mtimeMs": 1793528195930
   },
+  "assets/img/ui/ch01/kitchen/fail_ahead.webp": {
+    "bytes": 40052,
+    "mtimeMs": 1797297448762
+  },
+  "assets/img/ui/ch01/kitchen/fail_cabinet.webp": {
+    "bytes": 41954,
+    "mtimeMs": 1797297450885
+  },
+  "assets/img/ui/ch01/kitchen/fail_cook.webp": {
+    "bytes": 39034,
+    "mtimeMs": 1797297463668
+  },
+  "assets/img/ui/ch01/kitchen/fail_disguise.webp": {
+    "bytes": 34906,
+    "mtimeMs": 1797297455174
+  },
+  "assets/img/ui/ch01/kitchen/fail_eunuch.webp": {
+    "bytes": 28526,
+    "mtimeMs": 1797297467902
+  },
+  "assets/img/ui/ch01/kitchen/fail_gate.webp": {
+    "bytes": 38484,
+    "mtimeMs": 1797297446648
+  },
+  "assets/img/ui/ch01/kitchen/fail_guard.webp": {
+    "bytes": 29448,
+    "mtimeMs": 1797297470002
+  },
+  "assets/img/ui/ch01/kitchen/fail_hay.webp": {
+    "bytes": 55854,
+    "mtimeMs": 1797297453052
+  },
+  "assets/img/ui/ch01/kitchen/fail_helper.webp": {
+    "bytes": 42412,
+    "mtimeMs": 1797297465806
+  },
+  "assets/img/ui/ch01/kitchen/fail_missed.webp": {
+    "bytes": 52236,
+    "mtimeMs": 1797297457300
+  },
+  "assets/img/ui/ch01/kitchen/fail_oldken.webp": {
+    "bytes": 38160,
+    "mtimeMs": 1797297459432
+  },
+  "assets/img/ui/ch01/kitchen/fail_oldmai.webp": {
+    "bytes": 40322,
+    "mtimeMs": 1797297461542
+  },
   "assets/img/ui/ch01/kitchen/footprints.png": {
     "bytes": 27290,
     "mtimeMs": 1793528195931

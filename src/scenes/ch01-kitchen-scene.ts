@@ -6143,6 +6143,7 @@ export class Ch01KitchenScene extends UIScene {
     this.alertBorder?.clear();
     this.failCard = openKitchenFailCard(this.mvvm, {
       failure,
+      hasTexture: key => this.textures.exists(key),
       attackKey: BACKSTAB_KEY,
       onRetry: () => {
         this.failCard = null;

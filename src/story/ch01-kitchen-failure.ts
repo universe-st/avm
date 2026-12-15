@@ -44,6 +44,7 @@ export function kitchenFailure(
     lesson = pair ? (challenge === 'pair' ? 'ahead' : 'hay') : 'patrol';
   }
   return {
+    cause,
     streak: { challenge, count },
     reason,
     restart: RESTART[checkpoint],

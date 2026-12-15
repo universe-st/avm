@@ -1514,3 +1514,9 @@ v2 起改成每人一张、纯绿幕底（方便抠像），替换原来的 2×2
 游戏素材大师 image 任务 `imxnybvpn99b67d`，`doubao-seedream-5-5-261028`，参考仓内 `public/assets/img/character/ch01/portrait_zhou_neutral.png`。仅一次 `runImageJob(count=1)`，取 `out/img-00.png`，1280×1600 原生 RGBA，自动审核模式下已验收。沿用同一人物、蓝白校服和赛璐璐画风，改为双臂交叠的档案构图。Pillow 裁框 `(152,-20,1192,1280)`（头顶补透明留白），等比 LANCZOS 到 448×560、WebP q94，存为 `public/assets/img/ui/avatar/zhou_profile.webp`。原头像和剧情立绘继续独立使用。
 
 菜单书签、卷宗轴头方印、小白电子眼与扫描框、梦域微光及战斗折角均由项目程序绘制，无新增外部素材。
+
+### D08 御膳房失败分镜（2026-12-15）
+
+- 交付物是仓内原画的离线合成。游戏素材大师 image 任务 `imxo057t5c88f93` 以本项目人物和旧卡为参考，按两列六行请求一张分镜。首次和仅重试该失败图均返回火山方舟 HTTP 429，产出 0 张，交付物没有使用该任务的生成内容。
+- 人物取 `public/assets/img/character/ch01/` 中的 `portrait_zhou_shocked.png`（`imwvhnl9x52e20a`）、`kitchen/portrait_laoken.png`（`imwvhnlbide10ea`）、`kitchen/portrait_laomai.png`（`imwvhnlbd29006a`）与周全、老肯、御厨、太监、禁军已有方向图。帮厨随地图共用御厨造型，改用斜角和菜篮。应答泡 `reply.png` 来自 `imvwau1iv631020`，旧失败图 `imxjxvdtd0fe082` 继续用于预览和缺图回退。
+- 场景取 D03 `map/ch01/kitchen.webp` 与 `assets-src/map/ch01/kitchen-map/raw/` 的 `gate`、`haystack`、`cabinet`、`basket`、`stove`。`python3 tools/compose-kitchen-failures.py` 用 Pillow 等比取景、镜面分割、绘制发光裂纹与折射碎片、羽化透明边缘，输出 12 张 720×360 WebP q84。无新增外部素材、文案、字体或游戏运行时绘图。

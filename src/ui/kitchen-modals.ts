@@ -1,12 +1,12 @@
 import { recapRows, type KitchenRecap } from '../story/kitchen-recap';
 import type { ModalHandle, MVVMPlugin } from '@phaser-mvvm/phaser';
-import { Branch, Button, Column, Image, Panel, Rect, Row, Text } from '@phaser-mvvm/widgets/compose';
+import { Branch, Button, Column, Image, Panel, Rect, Row, Spacer, Text } from '@phaser-mvvm/widgets/compose';
 import { ref } from '@phaser-mvvm/core';
 import { settings } from '../app/settings';
 import { isTouchUi } from '../app/input-mode';
 import { failureLesson, type kitchenFailure } from '../story/ch01-kitchen-failure';
 import { KITCHEN_END_CARD } from '../story/ch01-kitchen';
-import { UI_CARD_KEYS } from '../assets/keys';
+import { KITCHEN_FAILURE_KEYS, UI_CARD_KEYS } from '../assets/keys';
 import { CARD_TOKENS, cardAccent, displayFontStyle } from '../theme/avm-tokens';
 import { cardHeader, goldRule } from './card-kit';
 import { MODAL_NO_AUTOFOCUS, modalTransition } from './modal-guard';
@@ -18,7 +18,7 @@ import { MODAL_NO_AUTOFOCUS, modalTransition } from './modal-guard';
  * - 两张卡都套 card-kit 的卡头（6px 压边 + 像素 36 标题 + 2px 金线），入场 / 退场交给
  *   `mvvm.modal.open()`（`modalTransition()` 把游戏内「动效：减弱」也接进来），不手写 tween；
  * - 失败卡的标题与压边取主题危险色（`tone: 'danger'`）；结束卡保持鎏金；
- * - 插画用 `core` bundle 里的真实文件（`UI_CARD_KEYS`），**不**用运行时 canvas 纹理
+ * - 插画用章节包与常驻包里的真实文件，**不**用运行时 canvas 纹理
  *   （真机上模态里只剩空框）。
  */
 
@@ -55,12 +55,18 @@ export function openKitchenFailCard(
   mvvm: MVVMPlugin,
   callbacks: {
     failure: ReturnType<typeof kitchenFailure>;
+    hasTexture: (key: string) => boolean;
     attackKey: string;
     onRetry: () => void;
     onTitle: () => void;
   },
 ): ModalHandle {
-  const { failure } = callbacks;
+  const { failure, hasTexture } = callbacks;
+  // 教学会合并多个发现者，不能从 lesson 或中文文案反推画面。
+  const { cause } = failure;
+  const id = typeof cause === 'string' ? cause : cause.spotter;
+  const specific = id === 'preview' ? null : KITCHEN_FAILURE_KEYS[id];
+  const art = specific && hasTexture(specific) ? specific : UI_CARD_KEYS.kitchenFail;
   const lesson = failure.lesson && failureLesson(failure.lesson, isTouchUi(), callbacks.attackKey);
   const reading = ref(false);
   const size = settings.largeText ? 32 : 28;
@@ -83,7 +89,10 @@ export function openKitchenFailCard(
         Column({ width: 'fill', padding: 22, gap: 18, alignItems: 'stretch' }, () => {
           Column({ width: 'fill', height: CARD_ART_WIDTH / 2, justifyContent: 'center' }, () => {
             Branch(() => reading.value ? 'lesson' : 'art', {
-              art: () => cardArt(UI_CARD_KEYS.kitchenFail),
+              art: () => {
+                if (hasTexture(art)) cardArt(art);
+                else Spacer({ height: CARD_ART_WIDTH / 2 }); // Branch 即使双缺图也要有一个根节点。
+              },
               lesson: () => {
                 Column({ width: 'fill', gap: 14 }, () => {
                   lesson?.forEach((line, i) => Text(`${i + 1}  ${line}`, { size, wrap: true, width: 'fill' }));

@@ -176,6 +176,22 @@ export const UI_CARD_KEYS = {
   kitchenEnd: 'img.ui.card.kitchenEnd',
 } as const;
 
+/** 御膳房失败分镜随 ch01.kitchen 加载，预览仍用常驻通用图。 */
+export const KITCHEN_FAILURE_KEYS = {
+  gate: 'img.ui.card.fail.gate',
+  ahead: 'img.ui.card.fail.ahead',
+  cabinet: 'img.ui.card.fail.cabinet',
+  hay: 'img.ui.card.fail.hay',
+  disguise: 'img.ui.card.fail.disguise',
+  missed: 'img.ui.card.fail.missed',
+  oldKen: 'img.ui.card.fail.oldKen',
+  oldMai: 'img.ui.card.fail.oldMai',
+  cook: 'img.ui.card.fail.cook',
+  helper: 'img.ui.card.fail.helper',
+  eunuch: 'img.ui.card.fail.eunuch',
+  guard: 'img.ui.card.fail.guard',
+} as const;
+
 /** 存档列表共用的地图局部，标题也可用，无需加载章节。 */
 export const SAVE_THUMB_KEYS = {
   ch01Dorm: 'img.ui.save.dorm',

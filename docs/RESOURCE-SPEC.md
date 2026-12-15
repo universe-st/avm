@@ -335,3 +335,7 @@ UI 只认 `LoadState`（`src/assets/types.ts`）：
 ### D05b 角色档案（2026-12-15）
 
 `RPG_UI_ASSET_KEYS.profile.zhouQuan` → `img.ui.profile.zhou_quan` → `assets/img/ui/avatar/zhou_profile.webp`，`core` 常驻可选图片，448×560 RGBA，57,974 字节。在角色档案原 224×280 设计框等比显示。角色未配图或纹理不可用时回落 `avatarKey`。原头像与 `ch01.portraits` 对话贴图不变。生成与裁切见 `ASSET-CREDITS.md` D05b。装饰仅用 Compose 和 Phaser Graphics，不新增纹理文件。
+
+### D08 御膳房失败插画（2026-12-15）
+
+`KITCHEN_FAILURE_KEYS` 的 `img.ui.card.fail.*` 对应 `assets/img/ui/ch01/kitchen/fail_<小写原因或发现者>.webp`。`ch01.kitchen` 新增 12 张可选 720×360 RGBA 插画，共 481388 B，解码为 RGBA8 约 11.87 MiB。包内文件合计 20948822 B，仍超过既有 14336 KiB 预算，未上调预算。返回标题随章节释放。常驻包无新增文件。预览和专图缺失时用 `UI_CARD_KEYS.kitchenFail`，两者均缺时保留固定教学区和失败文字操作。来源见 [D08 分镜](ASSET-CREDITS.md#d08-御膳房失败分镜2026-12-15)。
