@@ -46,6 +46,21 @@ describe('御膳房观察手势', () => {
     }
   });
 
+  it('单手扇形两侧空白都能起拖，同侧按键上方也能滑动观察', () => {
+    for (const start of [origin, { ...origin, x: 170 }]) {
+      const look = new KitchenLook();
+      look.begin(start, 720, 'both');
+      look.move({ ...start, x: start.x + 80, y: start.y - 90 });
+      expect(look.sample(true, 'both')).toEqual({ x: 80, y: -90 });
+      look.release(start.id);
+    }
+    // 从两侧都可切回单侧限制，旧手势必须丢弃。
+    const look = new KitchenLook();
+    look.begin(origin, 720, 'both');
+    look.move(moved);
+    expect(look.sample(true, 'right')).toBeNull();
+  });
+
   it('换手后原手势失效，必须在另一半重新按下', () => {
     const look = new KitchenLook();
     look.begin(origin, 720, 'right');

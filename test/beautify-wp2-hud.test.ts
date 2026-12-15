@@ -98,7 +98,7 @@ describe('右下交互按钮：描边金 + 图标', () => {
   });
 
   it('描边与图标跟着 interactAvailable 变暗（绑定挂在按钮上）', () => {
-    const button = bodyOf(HUD, 'function buildInteractButton(model: Ch01HudModel): void {');
+    const button = bodyOf(HUD, 'function buildInteractButton(model: Ch01HudModel, slot?: ActionSlot): void {');
     expect(button).toContain('bindValue(button, () => model.interactAvailable.value');
     expect(button).toContain('INTERACT_DIM_ALPHA');
   });

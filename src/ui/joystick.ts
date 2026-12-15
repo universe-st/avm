@@ -2,7 +2,7 @@ import type { UIScene } from '@phaser-mvvm/phaser';
 import { watch } from '@phaser-mvvm/core';
 import type { ControlSettings } from '../app/settings';
 import { isPointerOnUiControl } from './ui-pointer-guard';
-import { stickArea } from './control-layout';
+import { effectiveStick, stickArea, type ActionSlot } from './control-layout';
 import Phaser from 'phaser';
 import type { MapPoint } from '../map/types';
 import { LAYERS } from '../render/layers';
@@ -66,12 +66,21 @@ export class VirtualJoystick {
     return this.enabled;
   }
   private vectorValue: MapPoint = { x: 0, y: 0 };
+  /** 上次对齐安全区所需的最少数字：只比较四边与视口尺寸，不逐帧重算按钮弧几何。 */
+  private layoutSafeTop = 0;
+  private layoutSafeBottom = 0;
+  private layoutSafeLeft = 0;
+  private layoutSafeRight = 0;
+  private layoutWidth = 0;
+  private layoutHeight = 0;
 
   constructor(
     private readonly scene: UIScene,
     private readonly controls: ControlSettings,
     private readonly actionWidth: () => number,
     private readonly radius = 96,
+    /** 屏幕设计坐标里属于按钮（含禁用/隐藏占位）的矩形；落在这里的按下不归摇杆。 */
+    private readonly blockedRects: () => readonly ActionSlot[] = () => [],
   ) {
     this.center = this.origin = this.knobPoint = this.area().home;
     this.stopWatching = watch(controls, () => this.reset(), { deep: true });
@@ -82,6 +91,8 @@ export class VirtualJoystick {
     this.knob = scene.add.graphics().setDepth(LAYERS.input + 1);
     this.knob.setScrollFactor(0);
     this.reset();
+    // 初始化时记下当前安全区与视口，首个 UPDATE 不会误把持指的摇杆清掉。
+    this.captureLayoutNumbers();
 
     scene.input.on('pointerdown', this.onPointerDown, this);
     scene.input.on('pointermove', this.onPointerMove, this);
@@ -89,6 +100,55 @@ export class VirtualJoystick {
     scene.input.on('pointerupoutside', this.onPointerUp, this);
     scene.input.on('gameout', this.onMouseOut, this);
     scene.game.events.on(Phaser.Core.Events.BLUR, this.reset, this);
+    // 安全区在运行中被容器重新排版（不总伴随 `scale.resize`）时，轮盘 home 也要跟着走。
+    scene.events.on(Phaser.Scenes.Events.UPDATE, this.syncLayout, this);
+  }
+
+  /** 记下当前安全区四边与设计尺寸（只在初始化 / 检测到变化时调用）。 */
+  private captureLayoutNumbers(): void {
+    const safe = this.scene.mvvm.root.safeAreaInsets;
+    const plan = getViewportPlan();
+    this.layoutSafeTop = safe.top;
+    this.layoutSafeBottom = safe.bottom;
+    this.layoutSafeLeft = safe.left;
+    this.layoutSafeRight = safe.right;
+    this.layoutWidth = plan.designWidth;
+    this.layoutHeight = plan.designHeight;
+  }
+
+  /**
+   * 每帧校验轮盘的锚点是否还和当前安全区 / 视口一致。
+   *
+   * `UIRoot` 在 resize 时更新 `safeAreaInsets`，但 HUD 盒的排布也可能在其它时机变化；
+   * 轮盘缓存了中心点，不校验就会和按钮弧错位（实测底部安全区 63px 时明显）。
+   * 这里只比较六个数字（四边 + 设计宽高），不重算 `area()` / 按钮弧；布局切换由
+   * `watch(controls)` 的 `reset()` 负责。平时是 6 次数值比较，无逐帧数组/字符串分配。
+   */
+  private syncLayout(): void {
+    const safe = this.scene.mvvm.root.safeAreaInsets;
+    const plan = getViewportPlan();
+    if (
+      safe.top === this.layoutSafeTop
+      && safe.bottom === this.layoutSafeBottom
+      && safe.left === this.layoutSafeLeft
+      && safe.right === this.layoutSafeRight
+      && plan.designWidth === this.layoutWidth
+      && plan.designHeight === this.layoutHeight
+    ) return;
+    this.captureLayoutNumbers();
+    this.reset();
+  }
+
+  /** 这次的按下点是否落在按钮（含禁用 / 隐藏占位）矩形里。 */
+  private onActionRect(point: MapPoint): boolean {
+    const rects = this.blockedRects();
+    for (const rect of rects) {
+      if (
+        point.x >= rect.left - 0.5 && point.x <= rect.left + rect.width + 0.5
+        && point.y >= rect.top - 0.5 && point.y <= rect.top + rect.height + 0.5
+      ) return true;
+    }
+    return false;
   }
 
   private area() {
@@ -160,7 +220,9 @@ export class VirtualJoystick {
     if (!this.enabled) return false;
     const point = this.pointerPoint(pointer);
     if (!this.area().accepts(point)) return false;
-    if (this.controls.stick === 'floating') return true;
+    // 扇形下按钮贴着轮盘、落进 1.55×半径的激活圈：按钮（含禁用/隐藏占位）优先于摇杆。
+    if (this.onActionRect(point)) return false;
+    if (effectiveStick(this.controls) === 'floating') return true;
     const limit = this.radius * JOYSTICK_ACTIVATION_FACTOR;
     return (
       Phaser.Math.Distance.Between(point.x, point.y, this.center.x, this.center.y) <= limit
@@ -202,6 +264,7 @@ export class VirtualJoystick {
     this.scene.input.off('pointerupoutside', this.onPointerUp, this);
     this.scene.input.off('gameout', this.onMouseOut, this);
     this.scene.game.events.off(Phaser.Core.Events.BLUR, this.reset, this);
+    this.scene.events.off(Phaser.Scenes.Events.UPDATE, this.syncLayout, this);
     this.base.destroy();
     this.gesture?.destroy();
     this.knob.destroy();
@@ -211,7 +274,7 @@ export class VirtualJoystick {
     if (!this.enabled || this.pointerId !== null) return;
     if (!pointer.wasTouch && pointer.button !== 0) return;
     if (!this.containsPointer(pointer) || isPointerOnUiControl(this.scene, pointer)) return;
-    if (this.controls.stick === 'floating') {
+    if (effectiveStick(this.controls) === 'floating') {
       this.origin = this.pointerPoint(pointer);
       this.center = this.area().visual(this.origin);
     }

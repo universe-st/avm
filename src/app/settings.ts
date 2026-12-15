@@ -18,9 +18,12 @@ export type TextSpeed = 'slow' | 'normal' | 'fast' | 'instant';
  */
 export type MotionPreference = 'system' | 'reduced' | 'full';
 
+/** 探索操作区的排布：纵排 / 半环 / 单手扇形。 */
+export type ControlLayout = 'column' | 'arc' | 'fan';
+
 export interface ControlSettings {
   sensitivity: 'low' | 'normal' | 'high';
-  layout: 'column' | 'arc';
+  layout: ControlLayout;
   hand: 'right' | 'left';
   stick: 'fixed' | 'floating';
   preselectTarget: boolean;
@@ -34,7 +37,7 @@ function normalizeControls(value?: Partial<ControlSettings>): ControlSettings {
     battleSpeed: value?.battleSpeed === 1.5 || value?.battleSpeed === 2 ? value.battleSpeed : 1,
     preselectTarget: value?.preselectTarget === true,
     doubleTapAttack: value?.doubleTapAttack === true,
-    layout: value?.layout === 'arc' ? 'arc' : 'column',
+    layout: value?.layout === 'arc' || value?.layout === 'fan' ? value.layout : 'column',
     hand: value?.hand === 'left' ? 'left' : 'right',
     stick: value?.stick === 'floating' ? 'floating' : 'fixed',
   };

@@ -129,17 +129,29 @@ const TOUCH_LINE_OVERRIDES: Readonly<
  *
  * `touch` 是**显式入参**（不在这个纯函数里读设备）：调用方在开卡那一拍
  * 用 `isTouchUi()` 判定后传进来，文案层因此仍可单测两端。
- * 默认右手布局下，桌面原样返回 `TUTORIAL_TIPS[id]`。左手布局只替换移动和观察的方向。
+ * 默认右手布局下，桌面原样返回 `TUTORIAL_TIPS[id]`。左手布局替换移动和观察方向；
+ * 单手扇形右手镜像移动、两侧空白都能观察。
  */
-export function tutorialTip(id: TutorialId, touch = false, hand: 'left' | 'right' = 'right'): TutorialTip {
+export function tutorialTip(
+  id: TutorialId,
+  touch = false,
+  hand: 'left' | 'right' = 'right',
+  layout: 'column' | 'arc' | 'fan' = 'column',
+): TutorialTip {
   const tip = TUTORIAL_TIPS[id];
   const overrides = touch ? TOUCH_LINE_OVERRIDES[id] : undefined;
-  if (!overrides && (hand === 'right' || id !== 'kitchen.controls')) return tip;
+  // 右手扇形把轮盘放到右侧（移动提示镜像）；单手扇形两侧空白都能观察，不写死某一侧。
+  const moveMirror = layout === 'fan' ? hand === 'right' : hand === 'left';
+  const blankSide = layout === 'fan' ? '两侧空白' : hand === 'left' ? '左侧空白' : null;
+  if (!overrides && id !== 'kitchen.controls') return tip;
+  if (!overrides && id === 'kitchen.controls' && !moveMirror && blankSide === null) return tip;
   return {
     ...tip,
     lines: tip.lines.map((line, index) => {
-      const text = overrides?.[index] ?? line;
-      return hand === 'left' ? text.replace('左手推', '右手推').replace('右侧空白', '左侧空白') : text;
+      let text = overrides?.[index] ?? line;
+      if (moveMirror) text = text.replace('左手推', '右手推');
+      if (blankSide !== null) text = text.replace('右侧空白', blankSide);
+      return text;
     }),
   };
 }

@@ -22,6 +22,7 @@ import { AVM_THEME } from '../theme/theme';
 import { CARD_TOKENS } from '../theme/avm-tokens';
 import { buildDialoguePanel, buildStageHeader } from './hud-kit';
 import { iconButton } from './card-kit';
+import { FAN_ANGLES, fanLayout, HUD_EDGE_INSET, type ActionSlot } from './control-layout';
 
 export interface Ch01HudModel {
   readonly controls: ControlSettings;
@@ -95,6 +96,18 @@ const INTERACT_FRAME = 2;
 /** 没有可交互物时描边与图标的亮度（按钮本体走 disabled 态，文字自动变灰）。 */
 const INTERACT_DIM_ALPHA = 0.38;
 
+/** 寝室在单手扇形下只保留交互键，弧位与御膳房的交互键共用同一套极角与间隙规则。 */
+export function dormFanLayout(controls: ControlSettings) {
+  if (controls.layout !== 'fan') return null;
+  return fanLayout(controls, {
+    interact: {
+      width: INTERACT_BUTTON_WIDTH,
+      height: TOUCH?.action ?? AVM_THEME.controlHeight.lg,
+      angle: FAN_ANGLES.interact,
+    },
+  });
+}
+
 /**
  * 右下交互按钮：`ghost` 透明底 + 鎏金文字 + 鎏金图标，外面套一圈 2px 描边金。
  *
@@ -102,7 +115,7 @@ const INTERACT_DIM_ALPHA = 0.38;
  * 所以描边用四条绝对定位的 `Rect` 叠在按钮上（颜色取 `CARD_TOKENS.gold`）。
  * 描边与图标跟着 `interactAvailable` 变暗——和按钮本体的 disabled 态一起读作「现在按不动」。
  */
-function buildInteractButton(model: Ch01HudModel): void {
+function buildInteractButton(model: Ch01HudModel, slot?: ActionSlot): void {
   const scene = currentUiScene();
   const iconKey = UI_ICON_KEYS.interact;
   // 图标是纯白烘焙的：要鎏金就传现成 GameObject（`setTint`），颜色仍只取主题令牌。
@@ -130,7 +143,12 @@ function buildInteractButton(model: Ch01HudModel): void {
   const label = () => model.interactLabel.value;
 
   Absolute(
-    { width: INTERACT_BUTTON_WIDTH, height: TOUCH?.action ?? AVM_THEME.controlHeight.lg, name: 'explore-interact-box' },
+    {
+      width: INTERACT_BUTTON_WIDTH,
+      height: TOUCH?.action ?? AVM_THEME.controlHeight.lg,
+      name: 'explore-interact-box',
+      ...(slot ? { position: 'absolute' as const, left: slot.left, top: slot.top } : {}),
+    },
     () => {
       Rect({ position: 'absolute', left: 0, top: 0, width: 'fill', height: 'fill',
         color: CARD_TOKENS.gold, alpha: 0.32, visible: () => model.guide.value === 'dorm.zheng' });
@@ -238,20 +256,32 @@ export function buildCh01Hud(model: Ch01HudModel): void {
             Spacer({ grow: 0 });
           },
           explore: () => {
-            const render = () => Column({
-              width: 'fill', padding: 24, alignItems: model.controls.hand === 'left' ? 'start' : 'end',
-              gap: TOUCH?.gap ?? 12,
-            }, () => {
-              Panel({ width: 340, padding: 10, variant: 'surface', blockPointer: false,
-                name: 'dorm-hint', visible: () => model.guide.value !== null }, () => {
-                Text(() => dormHint(model.guide.value, isTouchUi()), {
-                  width: 'fill', size: settings.largeText ? 28 : 26, align: 'center',
-                  tone: 'primary', wrap: true, maxLines: 3,
+            const render = () => {
+              const fan = dormFanLayout(model.controls);
+              return Column({
+                width: 'fill', padding: HUD_EDGE_INSET, alignItems: model.controls.hand === 'left' ? 'start' : 'end',
+                gap: TOUCH?.gap ?? 12,
+              }, () => {
+                Panel({ width: 340, padding: 10, variant: 'surface', blockPointer: false,
+                  name: 'dorm-hint', visible: () => model.guide.value !== null }, () => {
+                  Text(() => dormHint(model.guide.value, isTouchUi()), {
+                    width: 'fill', size: settings.largeText ? 28 : 26, align: 'center',
+                    tone: 'primary', wrap: true, maxLines: 3,
+                  });
                 });
+                if (fan) {
+                  Absolute({ name: 'dorm-controls', width: fan.width, height: fan.height }, () => {
+                    buildInteractButton(model, fan.slots.interact);
+                  });
+                } else {
+                  buildInteractButton(model);
+                }
               });
-              buildInteractButton(model);
+            };
+            Branch(() => `${model.controls.hand}-${model.controls.layout}`, {
+              'left-column': render, 'right-column': render, 'left-arc': render, 'right-arc': render,
+              'left-fan': render, 'right-fan': render,
             });
-            Branch(() => model.controls.hand, { left: render, right: render });
           },
         },
       );

@@ -26,13 +26,14 @@ import { PlayerActor } from '../actors/player-actor';
 import { Ch01DormRoomView } from '../world/ch01-dorm-room-view';
 import { CgOverlay } from '../ui/cg-overlay';
 import { EmotionBubble } from '../ui/emotion-bubble';
-import { buildCh01Hud, INTERACT_BUTTON_WIDTH } from '../ui/ch01-hud';
+import { buildCh01Hud, dormFanLayout, INTERACT_BUTTON_WIDTH } from '../ui/ch01-hud';
 import { interactHint } from '../ui/interaction-hint';
 import { openCh01EndCard, openCh01ExitConfirm } from '../ui/ch01-modals';
 import { LAYERS, SCREEN_LAYERS } from '../render/layers';
 import { enterModule } from '../app/director';
 import { SCENE_KEYS } from '../app/scene-keys';
 import { applyCamera, getViewportPlan } from '../app/viewport';
+import { actionBoxOrigin } from '../ui/control-layout';
 import { audioDirector, type LoopHandle } from '../audio/audio-director';
 import { typeVoiceForSpeaker } from '../audio/type-voice';
 import { controlSettings, autoAdvanceDelay, shakeCamera, shakeScale, resolveReducedMotion, settings, textSpeedFactor } from '../app/settings';
@@ -1120,7 +1121,24 @@ export class Ch01DormScene extends UIScene {
 
   private installInput(): void {
     const controls = controlSettings(this.preview);
-    this.joystick = new VirtualJoystick(this, controls, () => INTERACT_BUTTON_WIDTH);
+    this.joystick = new VirtualJoystick(
+      this, controls, () => dormFanLayout(controls)?.width ?? INTERACT_BUTTON_WIDTH, 96, () => {
+        const fan = dormFanLayout(controls);
+        if (!fan) return [];
+        const plan = getViewportPlan();
+        const origin = actionBoxOrigin(
+          controls, fan.width, fan.height, plan.designWidth, plan.designHeight,
+          this.mvvm.root.safeAreaInsets,
+        );
+        const slot = fan.slots.interact;
+        return [{
+          left: origin.left + slot.left,
+          top: origin.top + slot.top,
+          width: slot.width,
+          height: slot.height,
+        }];
+      },
+    );
     this.joystick.setEnabled(false);
 
     const keyboard = this.input.keyboard;

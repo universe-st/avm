@@ -8,8 +8,25 @@ import { TOUCH } from '../theme/touch-layout';
 export function buildControlSettings(preview: boolean, battle: boolean): void {
   const controls = controlSettings(preview);
   Column({ width: 'fill', gap: 18 }, () => {
+    if (!battle) {
+      Text('御膳房布局', { size: 'sm' });
+      Row({ width: 'fill', alignItems: 'center', gap: TOUCH?.gap ?? 10 }, () => {
+        for (const [value, text] of [['column', '纵排'], ['arc', '半环'], ['fan', '单手扇形']] as const) {
+          Button(() => controls.layout === value ? `● ${text}` : text, {
+            name: `control-${value}`,
+            size: 'md', variant: 'secondary', width: 'fill',
+            // 三选项并排后每格约 170 设计 px，「● 单手扇形」需要完整的字宽。
+            padding: { left: 0, right: 0, top: 0, bottom: 0 },
+            onClick: () => {
+              audioDirector.playClick();
+              controls.layout = value;
+            },
+          });
+        }
+      });
+      Text('单手扇形：轮盘与按键同在操作手一侧', { size: 'sm', tone: 'muted' });
+    }
     for (const [key, label, first, second] of [
-      ['layout', '御膳房', ['column', '纵排'], ['arc', '半环']],
       ['hand', '动作手', ['right', '右手'], ['left', '左手']],
       ['stick', '摇杆', ['fixed', '固定'], ['floating', '浮动']],
       ['preselectTarget', '唯一目标', [false, '手选'], [true, '预选']],
@@ -20,11 +37,16 @@ export function buildControlSettings(preview: boolean, battle: boolean): void {
       Row({ width: 'fill', alignItems: 'center', gap: TOUCH?.gap ?? 10 }, () => {
         Text(label, { width: 128, size: 'sm' });
         for (const [value, text] of [first, second]) {
-          Button(() => controls[key] === value ? `● ${text}` : text, {
+          const selected = () => key === 'stick' && controls.layout === 'fan'
+            ? value === 'fixed'
+            : controls[key] === value;
+          Button(() => selected() ? `● ${text}` : text, {
             name: typeof value === 'boolean' ? `control-${key}-${value}` : `control-${value}`,
             size: 'md', variant: 'secondary', width: 180,
+            disabled: () => key === 'stick' && controls.layout === 'fan' && value === 'floating',
             onClick: () => {
               audioDirector.playClick();
+              if (key === 'stick' && controls.layout === 'fan' && value === 'floating') return;
               Object.assign(controls, { [key]: value });
             },
           });
@@ -41,8 +63,17 @@ export function buildControlSettings(preview: boolean, battle: boolean): void {
           });
         }
       });
-      Text(() => controls.hand === 'right' ? '左手移动，右侧操作与观察' : '右手移动，左侧操作与观察', { size: 'sm' });
-      Text('浮动时在移动侧下方按住并拖动', { size: 'sm', tone: 'muted' });
+      Text(() => {
+        if (controls.layout === 'fan') {
+          return controls.hand === 'right'
+            ? '右手同操轮盘与按键，两侧空白观察'
+            : '左手同操轮盘与按键，两侧空白观察';
+        }
+        return controls.hand === 'right' ? '左手移动，右侧操作与观察' : '右手移动，左侧操作与观察';
+      }, { size: 'sm' });
+      Text(() => controls.layout === 'fan'
+        ? '单手扇形固定轮盘，切回后恢复原摇杆'
+        : '浮动时在移动侧下方按住并拖动', { size: 'sm', tone: 'muted' });
       return;
     }
     Row({ width: 'fill', alignItems: 'center', gap: TOUCH?.gap ?? 10 }, () => {

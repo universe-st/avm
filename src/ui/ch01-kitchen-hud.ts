@@ -1,5 +1,5 @@
 import type { ControlSettings } from '../app/settings';
-import { actionLayout } from './control-layout';
+import { actionLayout, HUD_EDGE_INSET } from './control-layout';
 import { Absolute, Branch, Button, Column, Panel, Row, Spacer, Text } from '@phaser-mvvm/widgets/compose';
 import type { Ref } from '@phaser-mvvm/core';
 import { bindValue } from '@phaser-mvvm/phaser';
@@ -285,7 +285,7 @@ export function buildKitchenHud(model: KitchenHudModel): void {
             const render = () => {
               const slots = kitchenSlots(model.controls);
               const left = model.controls.hand === 'left';
-              Column({ width: 'fill', padding: 24, gap: KEY_GAP, alignItems: left ? 'start' : 'end' }, () => {
+              Column({ width: 'fill', padding: HUD_EDGE_INSET, gap: KEY_GAP, alignItems: left ? 'start' : 'end' }, () => {
                 Text(() => model.sneakHint.value, {
                   size: 'sm', align: left ? 'left' : 'right',
                   style: { color: cssColor(AVM_THEME.colors.focusRing) },
@@ -333,6 +333,7 @@ export function buildKitchenHud(model: KitchenHudModel): void {
             };
             Branch(() => `${model.controls.hand}-${model.controls.layout}`, {
               'right-column': render, 'left-column': render, 'right-arc': render, 'left-arc': render,
+              'right-fan': render, 'left-fan': render,
             });
           },
         },

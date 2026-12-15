@@ -220,7 +220,8 @@ describe('新手指引接线（源码级）', () => {
     expect(tip).not.toContain('点左上角');
     // 设备化文案：开卡时用统一输入形态判定，显式传给纯解析函数。
     expect(tip).toContain('isTouchUi');
-    expect(tip).toContain('tutorialTip(options.id, isTouchUi(), controlSettings(options.preview === true).hand)');
+    expect(tip).toContain('controlSettings(options.preview === true)');
+    expect(tip).toContain('tutorialTip(options.id, isTouchUi(), controls.hand, controls.layout)');
   });
 
   it('寝室只在移动成功与写入成功后引导，不再由模态打断', () => {

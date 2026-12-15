@@ -99,7 +99,8 @@ function buildIconTile(id: TutorialId): void {
  */
 export function openTutorialTip(mvvm: MVVMPlugin, options: TutorialTipOptions): ModalHandle {
   // 设备化文案：开卡这一拍判定一次，纯解析函数只认显式入参（不在文案层读设备）。
-  const tip = tutorialTip(options.id, isTouchUi(), controlSettings(options.preview === true).hand);
+  const controls = controlSettings(options.preview === true);
+  const tip = tutorialTip(options.id, isTouchUi(), controls.hand, controls.layout);
   let modal: ModalHandle | null = null;
 
   const handle = mvvm.modal.open(

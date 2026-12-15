@@ -30,6 +30,7 @@ import {
   rememberFogMask,
 } from '../world/kitchen-fog-memory';
 import { buildKitchenHud, kitchenSlots } from '../ui/ch01-kitchen-hud';
+import { actionBoxOrigin, effectiveStick } from '../ui/control-layout';
 import { interactHint } from '../ui/interaction-hint';
 import {
   openKitchenEndCard,
@@ -626,7 +627,15 @@ export class Ch01KitchenScene extends UIScene {
   private cardDone = false;
 
   private readonly look = new KitchenLook();
-  private get lookSide() { return controlSettings(this.preview).hand; }
+  /**
+   * 观察手势的空白侧：旧布局在动作手同侧；单手扇形允许两侧空白（同侧按键组上方也能滑动），
+   * 轮盘、按钮、隐藏占位与按键区包围盒仍由 `onScenePointerDown()` 先行隔离，不会带动观察。
+   */
+  private get lookSide(): 'left' | 'right' | 'both' {
+    const controls = controlSettings(this.preview);
+    if (controls.layout === 'fan') return 'both';
+    return controls.hand;
+  }
   private joystick: VirtualJoystick | null = null;
   private keys: MovementKeys | null = null;
   private dialogue: DialoguePlayer | null = null;
@@ -1667,7 +1676,23 @@ export class Ch01KitchenScene extends UIScene {
 
   private installInput(): void {
     const controls = controlSettings(this.preview);
-    this.joystick = new VirtualJoystick(this, controls, () => kitchenSlots(controls).width);
+    this.joystick = new VirtualJoystick(
+      this, controls, () => kitchenSlots(controls).width, 96, () => {
+        // 按钮（含禁用 / 隐藏攻击占位）的屏幕矩形：扇形下它们贴着轮盘，按下归按钮不归摇杆。
+        const slots = kitchenSlots(controls);
+        const plan = getViewportPlan();
+        const origin = actionBoxOrigin(
+          controls, slots.width, slots.height, plan.designWidth, plan.designHeight,
+          this.mvvm.root.safeAreaInsets,
+        );
+        return [slots.sneak, slots.attack, slots.interact].map(slot => ({
+          left: origin.left + slot.left,
+          top: origin.top + slot.top,
+          width: slot.width,
+          height: slot.height,
+        }));
+      },
+    );
 
     const keyboard = this.input.keyboard;
     if (keyboard) {
@@ -1752,7 +1777,13 @@ export class Ch01KitchenScene extends UIScene {
 
   private debugSnapshot(): unknown {
     const player = this.player;
+    const controls = controlSettings(this.preview);
     return {
+      /** 当前操作布局与生效摇杆（单手扇形恒为固定）。 */
+      layout: controls.layout,
+      hand: controls.hand,
+      stickMode: effectiveStick(controls),
+      lookSide: this.lookSide,
       exploredCount: this.explored.size,
       mapOpen: this.mapOpen,
       controlEnabled: this.joystick?.isEnabled ?? null,
@@ -4603,6 +4634,7 @@ export class Ch01KitchenScene extends UIScene {
     if (this.phase !== 'explore' || !this.joystick?.isEnabled || this.mapOpen) return;
     if (!pointer.wasTouch && pointer.button !== 0) return;
     // 连禁用键、伪装占位、按键间隙也隔离，布局和安全区变化时随容器走。
+    // 单手扇形的观察空白侧在另一只手，按钮区包围盒仍整块隔离，隐藏占位/间隙不发起观察。
     if (isPointerOnUiControl(this, pointer, ['stage-header', 'kitchen-controls'])) return;
     this.look.begin(pointer, getViewportPlan().gameWidth, this.lookSide);
   }

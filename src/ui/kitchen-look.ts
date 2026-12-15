@@ -1,14 +1,19 @@
 import type { MapPoint } from '../map/types';
 
-/** 起点固定在观察手一侧。拖过中线仍归原指针，换手则丢弃旧手势。 */
+/** 观察手势允许起拖的区域：单侧半屏，或单手扇形下的两侧空白。 */
+export type LookSide = 'left' | 'right' | 'both';
+
+/** 起点固定在允许一侧；拖过中线仍归原指针，切换观察侧则丢弃旧手势。 */
 export class KitchenLook {
-  private origin: (MapPoint & { id: number; side: 'left' | 'right' }) | null = null;
+  private origin: (MapPoint & { id: number; side: LookSide }) | null = null;
   private vector: MapPoint | null = null;
   private pending: MapPoint | null = null;
 
-  begin(pointer: MapPoint & { id: number }, width: number, side: 'left' | 'right'): void {
+  begin(pointer: MapPoint & { id: number }, width: number, side: LookSide): void {
     const { id, x, y } = pointer;
-    if (this.origin || (side === 'right' ? x <= width / 2 : x >= width / 2)) return;
+    const accepts = side === 'both'
+      || (side === 'right' ? x > width / 2 : x < width / 2);
+    if (this.origin || !accepts) return;
     this.origin = { id, x, y, side };
   }
 
@@ -29,7 +34,7 @@ export class KitchenLook {
     this.vector = null;
   }
 
-  sample(moving: boolean, side: 'left' | 'right'): MapPoint | null {
+  sample(moving: boolean, side: LookSide): MapPoint | null {
     if (this.origin && this.origin.side !== side) this.reset();
     const direction = this.vector ?? (moving ? null : this.pending);
     this.pending = null;
