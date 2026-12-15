@@ -454,7 +454,8 @@ export const CH01_Q_WALK_SHEETS = {
 
 export const CH01_Q_FRAME = { width: 160, height: 400 } as const;
 
-/** Q 版行走 sheet 的帧数：`tools/make-ch01-q-walk20.py` 由 8 帧插值成 20 帧。 */
+/** 侧向跨步并集宽 163px，静帧仍为 160。行走帧留边，整体 3360×400。 */
+export const CH01_Q_WALK_FRAME = { width: 168, height: 400 } as const;
 export const CH01_Q_WALK_FRAME_COUNT = 20;
 
 /**

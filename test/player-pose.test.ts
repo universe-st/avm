@@ -25,15 +25,15 @@ import {
  */
 describe('PlayerPose：坐姿独占', () => {
   it('初始是站立姿态', () => {
-    expect(initialPose()).toEqual({ sitting: false, walking: false, walkClock: 0, sideIdle: false });
+    expect(initialPose()).toEqual({ sitting: false, walking: false, walkDistance: 0, sideIdle: false });
     expect(poseTextureKind(initialPose(), true)).toBe('standing');
   });
 
   it('站立行走会推进行走帧', () => {
     const walk = poseAfterMove(initialPose(), true, 65);
-    expect(walk).toEqual({ sitting: false, walking: true, walkClock: 65, sideIdle: false });
+    expect(walk).toEqual({ sitting: false, walking: true, walkDistance: 65, sideIdle: false });
     expect(poseTextureKind(walk, true)).toBe('walking');
-    expect(walkFrameIndex(walk, 65, 20)).toBe(1);
+    expect(walkFrameIndex(walk, 180, 20)).toBe(7);
   });
 
   it('坐下后 walk 的最后一帧（walking=true）不能把姿态改回行走', () => {
@@ -41,10 +41,10 @@ describe('PlayerPose：坐姿独占', () => {
     const afterStrayMove = poseAfterMove(sitting, true, 16);
     expect(afterStrayMove.sitting).toBe(true);
     expect(afterStrayMove.walking).toBe(false);
-    expect(afterStrayMove.walkClock).toBe(0);
+    expect(afterStrayMove.walkDistance).toBe(0);
     // 这就是 PlayerActor.sync() 读取的结论：贴图必须仍是坐姿。
     expect(poseTextureKind(afterStrayMove, true)).toBe('sitting');
-    expect(walkFrameIndex(afterStrayMove, 65, 20)).toBe(0);
+    expect(walkFrameIndex(afterStrayMove, 180, 20)).toBe(0);
   });
 
   it('坐下后反复 move（走位 tween 残余帧）也不会解除坐姿', () => {
@@ -56,9 +56,9 @@ describe('PlayerPose：坐姿独占', () => {
 
   it('只有 setSitting(false) 能起身，并清空行走时钟', () => {
     const sitting = poseAfterMove(poseAfterSetSitting(initialPose(), true), true, 100);
-    expect(sitting.walkClock).toBe(0);
+    expect(sitting.walkDistance).toBe(0);
     const standing = poseAfterSetSitting(sitting, false);
-    expect(standing).toEqual({ sitting: false, walking: false, walkClock: 0, sideIdle: false });
+    expect(standing).toEqual({ sitting: false, walking: false, walkDistance: 0, sideIdle: false });
     expect(poseTextureKind(standing, true)).toBe('standing');
   });
 

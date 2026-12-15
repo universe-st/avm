@@ -23,12 +23,13 @@
  * 标记立刻作废，回到八向静态/行走逻辑。
  */
 
+import { gaitFrame } from './gait';
 import type { Facing } from '../map/types';
 
 export interface PlayerPose {
   readonly sitting: boolean;
   readonly walking: boolean;
-  readonly walkClock: number;
+  readonly walkDistance: number;
   /**
    * 起身结束后的「侧面站立 idle」（素材是正侧面朝右）。
    *
@@ -40,7 +41,7 @@ export interface PlayerPose {
 export type PlayerTextureKind = 'sitting' | 'walking' | 'side-idle' | 'standing';
 
 export function initialPose(): PlayerPose {
-  return { sitting: false, walking: false, walkClock: 0, sideIdle: false };
+  return { sitting: false, walking: false, walkDistance: 0, sideIdle: false };
 }
 
 /**
@@ -56,22 +57,22 @@ export function initialPose(): PlayerPose {
 export function poseAfterMove(
   pose: PlayerPose,
   walking: boolean,
-  deltaMs: number,
+  distance: number,
   stirred = walking,
 ): PlayerPose {
   const effectiveWalking = pose.sitting ? false : walking;
-  const delta = Number.isFinite(deltaMs) && deltaMs > 0 ? deltaMs : 0;
+  const delta = Number.isFinite(distance) && distance > 0 ? distance : 0;
   return {
     sitting: pose.sitting,
     walking: effectiveWalking,
-    walkClock: effectiveWalking ? pose.walkClock + delta : 0,
+    walkDistance: effectiveWalking ? pose.walkDistance + delta : 0,
     // 玩家一动，起身后的侧面 idle 立刻作废（坐姿下本来就无效，也一并清掉）。
     sideIdle: pose.sideIdle && !stirred && !effectiveWalking,
   };
 }
 
 /**
- * 坐下/起身的唯一入口；会同时清掉行走帧时钟。
+ * 坐下/起身的唯一入口；会同时清掉行走累计距离。
  *
  * 坐下的那一刻侧面 idle 必须作废；**起身（`sitting: false`）保留已有标记**——
  * 起身表演把姿态钉成「站定 + 侧面 idle」之后，收尾回调还会再调一次
@@ -81,14 +82,14 @@ export function poseAfterSetSitting(pose: PlayerPose, sitting: boolean): PlayerP
   return {
     sitting,
     walking: false,
-    walkClock: 0,
+    walkDistance: 0,
     sideIdle: sitting ? false : pose.sideIdle,
   };
 }
 
 /** 起身结束的站立姿态：站着、不走、站立 idle 用侧面素材（朝向由 actor 自己核对）。 */
 export function poseAfterStandUpSettled(): PlayerPose {
-  return { sitting: false, walking: false, walkClock: 0, sideIdle: true };
+  return { sitting: false, walking: false, walkDistance: 0, sideIdle: true };
 }
 
 /** 当前该用哪张贴图：坐姿 > 行走 > 侧面 idle > 站立（坐姿素材缺失时才降级）。 */
@@ -150,8 +151,7 @@ export function planPlayerTexture(input: PlayerTexturePlanInput): PlayerTextureP
   return { kind: 'standing', key: input.statics[facing] };
 }
 
-/** 行走帧序号；非行走姿态一律 0（不读残留的 walkClock）。 */
-export function walkFrameIndex(pose: PlayerPose, frameMs: number, frameCount: number): number {
-  if (!pose.walking || frameMs <= 0 || frameCount <= 0) return 0;
-  return Math.floor(pose.walkClock / frameMs) % frameCount;
+/** 行走帧序号；非行走姿态一律 0（不读残留的 walkDistance）。 */
+export function walkFrameIndex(pose: PlayerPose, cycle: number, frameCount: number): number {
+  return pose.walking ? gaitFrame(pose.walkDistance, frameCount, cycle) : 0;
 }

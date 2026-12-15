@@ -278,6 +278,9 @@ v2 起改成每人一张、纯绿幕底（方便抠像），替换原来的 2×2
 
 ### 11.3 周全八方向与行走帧（sprite 模块）
 
+**2026-12-15 D04** 沿用 `pmvnrpn64691ee5` 的 front、right、downLeft、upLeft 视频和基线 `0ac866a` 已校正镜头推拉的背面走帧。`tools/align-zhou-walk.py` 做双步选段、同对逐帧镜像、并集等比缩放、脚底对齐和边缘去溢色，输出 8 张 3360×400 WebP q92。沿用原 key，无新生成或计费。下列 160 宽行走记录为历史版本。
+
+
 - 项目：`pmvn34v6h8e2773`（AVM 周全 八方向）
 - 源图：`assets-src/character/ch01/zhou-source-clean.png`（从 11.2 的周全正面裁切、合成到纯绿背景）
 - 阶段①：sprite 模块 · 转圈视频（MiniMax）→ 32 帧候选 → 八方向截帧（front/back/left/right/downLeft/downRight/upLeft/upRight）。

@@ -18,11 +18,7 @@ import {
   type PlayerPose,
   type SideIdleTexture,
 } from './player-pose';
-
-// 20 帧 × 65ms ≈ 一个 1.3s 的步态循环；旧的 8 帧 @95ms 只有 760ms，看着像抖。
-const WALK_FRAME_MS = 65;
-/** 潜行步只有 8 帧，且本来就慢：95ms/帧 ≈ 0.76s 一轮，走起来是「猫着挪」。 */
-const CROUCH_FRAME_MS = 95;
+import { CROUCH_CYCLE, WALK_CYCLE, gaitDistance } from './gait';
 
 export interface PlayerActorOptions {
   readonly spawn?: { readonly at: readonly [number, number]; readonly facing: Facing };
@@ -56,7 +52,7 @@ export interface PlayerActorOptions {
   /**
    * 下蹲 sheet 的帧宽；省略 = 与 `frameWidth` 相同。
    *
-   * 下蹲画布比站立宽（208 vs 160），帧宽不单独给的话切帧会切错、人看起来「被压窄」。
+   * 下蹲画布比站立宽（240 vs 168），帧宽不单独给的话切帧会切错、人看起来「被压窄」。
    */
   readonly crouchFrameWidth?: number;
   /**
@@ -188,7 +184,7 @@ export class PlayerActor {
     };
     registerFrames(this.walkSheets, this.walkFrameCount);
     if (this.crouchWalkSheets) {
-      // 下蹲 sheet 的帧宽和站立不同（208 vs 160），要单独切帧。
+      // 下蹲 sheet 的帧宽和站立不同（240 vs 168），要单独切帧。
       for (const key of Object.values(this.crouchWalkSheets)) {
         if (!scene.textures.exists(key)) continue;
         const texture = scene.textures.get(key);
@@ -303,6 +299,7 @@ export class PlayerActor {
   moveTo(position: MapPoint, facing: Facing, walking: boolean, deltaMs: number): void {
     // 每帧「原地站着」也会调进来（walking=false、坐标/朝向不变）；那不是「动了」，
     // 不能把起身后的侧面 idle 刷掉。只有真的位移或转向才作废。
+    const distance = walking && deltaMs > 0 ? gaitDistance(this.feetPoint, position) : 0;
     const stirred =
       walking ||
       position.x !== this.feetPoint.x ||
@@ -310,7 +307,7 @@ export class PlayerActor {
       facing !== this.facingValue;
     this.feetPoint = position;
     this.facingValue = facing;
-    this.pose = poseAfterMove(this.pose, walking, deltaMs, stirred);
+    this.pose = poseAfterMove(this.pose, distance > 0, distance, stirred);
     this.sync();
   }
 
@@ -387,7 +384,7 @@ export class PlayerActor {
         this.sprite.setTexture(
           crouchKey,
           this.pose.walking
-            ? walkFrameIndex(this.pose, CROUCH_FRAME_MS, this.crouchFrameCount)
+            ? walkFrameIndex(this.pose, CROUCH_CYCLE, this.crouchFrameCount)
             : 0,
         );
         this.sprite.setScale(this.spriteScale);
@@ -410,7 +407,7 @@ export class PlayerActor {
     this.sprite.setTexture(
       plan.key,
       plan.kind === 'walking'
-        ? walkFrameIndex(this.pose, WALK_FRAME_MS, this.walkFrameCount)
+        ? walkFrameIndex(this.pose, WALK_CYCLE, this.walkFrameCount)
         : 0,
     );
     // 坐姿素材画布尺寸和站立帧不同（96×160 vs 160×400），共用缩放会让人忽大忽小。

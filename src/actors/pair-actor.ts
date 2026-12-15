@@ -1,3 +1,4 @@
+import { gaitDistance, gaitFrame } from './gait';
 import Phaser from 'phaser';
 import type { MapPoint } from '../map/types';
 import { characterDepth } from '../render/layers';
@@ -48,14 +49,13 @@ export class PairActor {
   private targetVisibility = 0;
   private facingKey: PairDir = 'down';
   private readonly cast: KitchenCastKeys;
-  private walkClock = 0;
-  private walkFrame = 0;
+  private walkDistance = 0;
+  private pendingDistance = 0;
   /**
    * 木偶模式（2026-12-06）：当**玩家的替身**用——不沿路径走，也不做视线淡出，
    * 只按场景每帧喂进来的脚底坐标/朝向画。善变换皮走的就是这条。
    */
   private puppet = false;
-  private puppetWalking = false;
 
   constructor(
     scene: Phaser.Scene,
@@ -168,28 +168,14 @@ export class PairActor {
    * 帧表用 `texture.add` 注册（和 KitchenEnemy 同一套），否则 Phaser 会报 no frame。
    */
   updateAnimation(dtMs: number): void {
-    const walking = this.puppet ? this.puppetWalking : this.walking;
-    if (!walking) {
-      const stillKey = this.cast.still[castDir(this.cast, this.facingKey)];
-      if (this.sprite.texture.key !== stillKey) {
-        this.sprite.setTexture(stillKey);
-      }
-      this.sprite.setScale(castScale(this.cast, castDir(this.cast, this.facingKey)));
-      return;
-    }
-    const walkKey = this.cast.walk[castDir(this.cast, this.facingKey)];
-    if (this.sprite.texture.key !== walkKey) {
-      this.sprite.setTexture(walkKey);
-      this.sprite.setScale(castScale(this.cast, castDir(this.cast, this.facingKey), true));
-      this.walkFrame = 0;
-      this.walkClock = 0;
-    }
-    this.walkClock += dtMs;
-    if (this.walkClock >= PAIR_WALK_FRAME_MS) {
-      this.walkClock = 0;
-      this.walkFrame = (this.walkFrame + 1) % PAIR_WALK_FRAME_COUNT;
-      this.sprite.setFrame(this.walkFrame);
-    }
+    const distance = dtMs > 0 ? this.pendingDistance : 0;
+    this.pendingDistance = 0;
+    const walking = distance > 0 && (this.puppet || this.walking);
+    this.walkDistance = walking ? this.walkDistance + distance : 0;
+    const dir = castDir(this.cast, this.facingKey);
+    const key = walking ? this.cast.walk[dir] : this.cast.still[dir];
+    const frame = walking ? gaitFrame(this.walkDistance, CH01_KITCHEN_WALK_FRAME_COUNT) : undefined;
+    this.sprite.setTexture(key, frame).setScale(castScale(this.cast, dir, walking));
   }
 
   setVisible(visible: boolean): void {
@@ -244,9 +230,9 @@ export class PairActor {
    * 站着不动时也要跟玩家转身）。
    */
   poseAt(point: MapPoint, facing: PairDir, walking: boolean): void {
+    this.pendingDistance = walking ? gaitDistance(this.positionValue, point) : 0;
     this.positionValue = point;
     this.facingKey = facing;
-    this.puppetWalking = walking;
     this.container.setPosition(point.x, point.y).setDepth(characterDepth(point.y, this.mapHeight));
     this.container.setVisible(true).setAlpha(1);
     this.shadow.setPosition(point.x, point.y + 2).setVisible(true).setAlpha(SHADOW_ALPHA);
@@ -290,7 +276,9 @@ export class PairActor {
     const dy = target.y - this.positionValue.y;
     const remaining = Math.hypot(dx, dy);
     const step = (this.speed * Math.min(100, Math.max(0, dtMs))) / 1000;
-    if (remaining <= Math.max(4, step)) {
+    const arrived = remaining <= Math.max(4, step);
+    this.pendingDistance = arrived ? remaining : step;
+    if (arrived) {
       this.setPosition(target);
       this.index += 1;
       if (this.index >= this.path.length) {
@@ -311,10 +299,6 @@ export class PairActor {
   }
 }
 
-
-/** 行走帧播放速度：65ms/帧 ≈ 1.3s 一循环，和主角一致。 */
-const PAIR_WALK_FRAME_MS = 65;
-const PAIR_WALK_FRAME_COUNT = CH01_KITCHEN_WALK_FRAME_COUNT;
 
 type PairDir = 'down' | 'up' | 'left' | 'right' | 'downLeft' | 'downRight' | 'upLeft' | 'upRight';
 

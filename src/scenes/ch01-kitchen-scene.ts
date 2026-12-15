@@ -13,11 +13,12 @@ import {
   CH01_Q_CROUCH_FRAME_COUNT,
   CH01_Q_CROUCH_STATIC,
   CH01_Q_CROUCH_WALK_SHEETS,
-  CH01_Q_FRAME,
+  CH01_Q_WALK_FRAME,
   CH01_Q_STATIC_SPRITES,
   CH01_Q_WALK_FRAME_COUNT,
   CH01_Q_WALK_SHEETS,
 } from '../assets/keys';
+import { gaitDistance, WALK_CYCLE, CROUCH_CYCLE } from '../actors/gait';
 import { PlayerActor } from '../actors/player-actor';
 import { KitchenEnemy } from '../actors/kitchen-enemy';
 import { PairActor } from '../actors/pair-actor';
@@ -704,8 +705,6 @@ export class Ch01KitchenScene extends UIScene {
   /** 头顶电子屏：底屏（Graphics）+ 等宽数字（Text），世界坐标跟着玩家。 */
   private stealthBadge: Phaser.GameObjects.Graphics | null = null;
   private stealthClockText: Phaser.GameObjects.Text | null = null;
-  /** 上一帧的脚底坐标，用来判断「这一帧在不在走」。 */
-  private disguiseBodyLast: MapPoint | null = null;
   private disguised = false;
   private pairAtStove = false;
   private pairWalking = false;
@@ -1030,7 +1029,6 @@ export class Ch01KitchenScene extends UIScene {
       return;
     }
     const dt = Math.min(50, Math.max(0, delta));
-    this.syncDisguiseBody(dt);
     // 头顶电子屏也每帧收敛一次：下面的暂停分支一律提前 return，倒计时牌不能留在半空。
     this.syncStealthBadge();
     // 菜单打开 = 游戏暂停：对话逐字/巡逻/视锥全部停住，关闭后从原状态继续。
@@ -1090,6 +1088,8 @@ export class Ch01KitchenScene extends UIScene {
     this.tickStealthDisguise(dt);
     if (this.ended) return;
     if (!this.hidden) this.updateMovement(dt);
+    this.syncDisguiseBody(dt);
+    this.syncStealthBadge();
     this.updateVision(dt);
     this.updatePatrols(dt);
     this.updateCones(dt);
@@ -1384,8 +1384,8 @@ export class Ch01KitchenScene extends UIScene {
     this.player = new PlayerActor(this, this.room, {
       staticKeys: CH01_Q_STATIC_SPRITES,
       walkSheets: CH01_Q_WALK_SHEETS,
-      frameWidth: CH01_Q_FRAME.width,
-      frameHeight: CH01_Q_FRAME.height,
+      frameWidth: CH01_Q_WALK_FRAME.width,
+      frameHeight: CH01_Q_WALK_FRAME.height,
       walkFrameCount: CH01_Q_WALK_FRAME_COUNT,
       spriteScale: PLAYER_SCALE,
       headOffset: PLAYER_HEAD_OFFSET,
@@ -2697,13 +2697,15 @@ export class Ch01KitchenScene extends UIScene {
 
   private updatePair(dt: number): void {
     this.pairSpotsPlayer(dt);
-    // 行走帧必须每帧推进：卡在原地等玩家时也要能回到静态图，否则会冻在某一帧上。
+    const busy = this.pairWalking || this.pairMai?.walking || this.pairKen?.walking;
+    // 先沿路径走，再取本帧朝向与距离。到达路点的当帧就站定。
+    if (busy || this.pairWaiting) {
+      this.pairMai?.update(dt);
+      this.pairKen?.update(dt);
+    }
     this.pairMai?.updateAnimation(dt);
     this.pairKen?.updateAnimation(dt);
-    const busy = this.pairWalking || this.pairMai?.walking || this.pairKen?.walking;
     if (!busy && !this.pairWaiting) return;
-    this.pairMai?.update(dt);
-    this.pairKen?.update(dt);
     this.updatePairWaitMarker();
     if (!this.pairWalking || !this.pairWaiting) return;
     if (this.pairMai?.walking || this.pairKen?.walking) return;
@@ -2774,12 +2776,8 @@ export class Ch01KitchenScene extends UIScene {
       { x: direction.x * step, y: direction.y * step },
       KITCHEN_PLAYER_FOOT,
     );
-    const moved =
-      result.position.x !== player.position.x || result.position.y !== player.position.y;
-    const distance = Math.hypot(
-      result.position.x - player.position.x,
-      result.position.y - player.position.y,
-    );
+    const distance = gaitDistance(player.position, result.position);
+    const moved = distance > 0;
     player.moveTo(result.position, facing, moved, deltaMs);
     if (moved) this.advanceFootsteps(distance);
   }
@@ -2787,8 +2785,9 @@ export class Ch01KitchenScene extends UIScene {
   private advanceFootsteps(distance: number): void {
     if (!Number.isFinite(distance) || distance <= 0) return;
     this.stepDistance += distance;
-    if (this.stepDistance < 40) return;
-    this.stepDistance = 0;
+    const stride = (this.sneak ? CROUCH_CYCLE : WALK_CYCLE) / 2;
+    if (this.stepDistance < stride) return;
+    this.stepDistance %= stride;
     this.stepFlip = !this.stepFlip;
     audioDirector.playSfxAt(
       this.stepFlip ? CH01_KITCHEN_ASSET_KEYS.audio.stepB : CH01_KITCHEN_ASSET_KEYS.audio.stepA,
@@ -4662,6 +4661,7 @@ export class Ch01KitchenScene extends UIScene {
     const player = this.player;
     if (!hide || !player) return;
     this.hidden = id;
+    this.disguiseBody?.hideNow();
     this.hideCooldownUntil = this.time.now + 450;
     this.haystackReady = false;
     this.backstabAvailable.value = false;
@@ -4986,14 +4986,13 @@ export class Ch01KitchenScene extends UIScene {
   private tickStealthDisguise(dt: number): void {
     if (!this.stealthDisguised || this.ended) return;
     this.stealthRemainingMs = Math.max(0, this.stealthRemainingMs - Math.max(0, dt));
-    this.syncStealthBadge();
     if (this.stealthRemainingMs <= 0) this.endStealthDisguise();
   }
 
   /**
    * 头顶电子屏：世界坐标跟着玩家脚底往上 `STEALTH_BADGE_OFFSET`。
    *
-   * 每帧在 `update()` 最前面调用（和 `syncDisguiseBody` 同一位置）：
+   * 每帧在 `update()` 最前面及移动后调用：
    * 这样任何暂停分支提前 return 都不会把牌子留在上一个位置。
    */
   private syncStealthBadge(): void {
@@ -5048,7 +5047,6 @@ export class Ch01KitchenScene extends UIScene {
     this.disguiseBody?.destroy();
     this.disguiseBody = null;
     this.disguiseBodyCast = null;
-    this.disguiseBodyLast = null;
     this.player?.display?.setVisible(true);
     this.cameras.main.flash(this.reduced ? 40 : 110, 235, 250, 255);
     audioDirector.playSfxAt(CH01_KITCHEN_ASSET_KEYS.audio.transform, {
@@ -5271,7 +5269,6 @@ export class Ch01KitchenScene extends UIScene {
     body.poseAt(player.position, player.facing, false);
     body.updateAnimation(0);
     this.disguiseBody = body;
-    this.disguiseBodyLast = { x: player.position.x, y: player.position.y };
     // 本体保留（相机跟着它、脚下阴影也归它），只是不画。
     player.display?.setVisible(false);
   }
@@ -5286,13 +5283,9 @@ export class Ch01KitchenScene extends UIScene {
       body.hideNow();
       return;
     }
-    const last = this.disguiseBodyLast;
-    const moving = last
-      ? Math.hypot(player.position.x - last.x, player.position.y - last.y) > 0.2
-      : false;
+    const moving = gaitDistance(body.position, player.position) > 0;
     body.poseAt(player.position, player.facing, moving);
-    body.updateAnimation(Math.min(50, Math.max(0, dt)));
-    this.disguiseBodyLast = { x: player.position.x, y: player.position.y };
+    body.updateAnimation(dt);
   }
 
   /**
@@ -6544,7 +6537,6 @@ export class Ch01KitchenScene extends UIScene {
     this.pairKen = null;
     this.disguiseBody = null;
     this.disguiseBodyCast = null;
-    this.disguiseBodyLast = null;
     this.view?.destroy();
     this.view = null;
     this.player?.destroy();

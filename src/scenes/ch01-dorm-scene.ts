@@ -10,7 +10,7 @@ import { UIScene, type ModalHandle } from '@phaser-mvvm/phaser';
 
 import {
   CH01_ASSET_KEYS,
-  CH01_Q_FRAME,
+  CH01_Q_WALK_FRAME,
   CH01_Q_STATIC_SPRITES,
   CH01_Q_WALK_FRAME_COUNT,
   CH01_Q_WALK_SHEETS,
@@ -21,6 +21,7 @@ import {
   PALACE_ASSET_KEYS,
   UI_ICON_KEYS,
 } from '../assets/keys';
+import { gaitDistance, WALK_CYCLE } from '../actors/gait';
 import { PlayerActor } from '../actors/player-actor';
 import { Ch01DormRoomView } from '../world/ch01-dorm-room-view';
 import { CgOverlay } from '../ui/cg-overlay';
@@ -1002,8 +1003,8 @@ export class Ch01DormScene extends UIScene {
        */
       sideIdle: { key: CH01_ASSET_KEYS.characters.zhouIdleRight, facing: 'right' },
       walkSheets: CH01_Q_WALK_SHEETS,
-      frameWidth: CH01_Q_FRAME.width,
-      frameHeight: CH01_Q_FRAME.height,
+      frameWidth: CH01_Q_WALK_FRAME.width,
+      frameHeight: CH01_Q_WALK_FRAME.height,
       walkFrameCount: CH01_Q_WALK_FRAME_COUNT,
       spriteScale: PLAYER_SCALE,
       headOffset: PLAYER_HEAD_OFFSET,
@@ -1178,12 +1179,8 @@ export class Ch01DormScene extends UIScene {
     );
     const facing = facingFromVector(direction.x, direction.y, player.facing);
     // 撞墙（这一帧一像素都没挪动）就停在站立帧，别原地踏步。
-    const moved =
-      result.position.x !== player.position.x || result.position.y !== player.position.y;
-    const distance = Math.hypot(
-      result.position.x - player.position.x,
-      result.position.y - player.position.y,
-    );
+    const distance = gaitDistance(player.position, result.position);
+    const moved = distance > 0;
     player.moveTo(result.position, facing, moved, deltaMs);
     if (moved) {
       this.advanceFootsteps(distance);
@@ -1191,12 +1188,13 @@ export class Ch01DormScene extends UIScene {
     }
   }
 
-  /** 每走约 34 设计像素落一只脚；A/B 交替 + 轻微音高差，避免机械感。 */
+  /** 一轮步态落两次脚；A/B 交替 + 轻微音高差，避免机械感。 */
   private advanceFootsteps(distance: number): void {
     if (!Number.isFinite(distance) || distance <= 0) return;
     this.stepDistance += distance;
-    if (this.stepDistance < 34) return;
-    this.stepDistance = 0;
+    const stride = WALK_CYCLE / 2;
+    if (this.stepDistance < stride) return;
+    this.stepDistance %= stride;
     this.playFootstep();
   }
 
@@ -3056,9 +3054,7 @@ export class Ch01DormScene extends UIScene {
     const target = tileCenter(this.room, step.to[0], step.to[1]);
     const proxy = { x: player.position.x, y: player.position.y };
     /**
-     * 表演走位的速度比日常移动快（约 375px/s vs 140px/s），如果沿用 `advanceFootsteps`
-     * 的「每 34px 一步」，1.6 秒会踩出十几下，像打字机。
-     * 这里改成按时间踩点（约每 500ms 一步），和 20 帧步态的脚落地节奏接近。
+     * 表演走位保留原有的剧情音效踩点（约每 500ms 一步）。
      */
     let stepClock = 0;
     this.walkTween = this.tweens.add({

@@ -1,3 +1,4 @@
+import { gaitDistance, gaitFrame } from './gait';
 import { settings } from '../app/settings';
 import { AVM_THEME, ASSIST_COLORS } from '../theme/theme';
 import { SEARCH_ICON } from '../ui/kitchen-alert';
@@ -56,8 +57,7 @@ export class KitchenEnemy {
   private visibility = 0;
   private targetVisibility = 0;
   private facingKey: PhantomDir = 'down';
-  private walkClock = 0;
-  private walkFrame = 0;
+  private walkDistance = 0;
   private lastX = 0;
   private lastY = 0;
   private readonly guard: boolean;
@@ -253,28 +253,22 @@ export class KitchenEnemy {
   /** 每帧：脚底位移驱动 20 帧行走；停下回静态八向。 */
   updateAnimation(dtMs: number): void {
     const position = this.unit.position;
-    const moved = Math.hypot(position.x - this.lastX, position.y - this.lastY) > 0.18;
+    const distance = gaitDistance({ x: this.lastX, y: this.lastY }, position);
+    const moved = dtMs > 0 && distance > 0;
     this.lastX = position.x;
     this.lastY = position.y;
     // 以前这里还 `|| this.cook`：厨系怪永远不播行走帧。站桩时 `moved=false` 本来就回静态，
     // 加了这条件之后它们一旦会追人（2026-11-29）就变成「平移」。
     if (!moved) {
-      this.walkClock = 0;
-      this.walkFrame = 0;
-      this.sprite.setTexture(this.cast.still[castDir(this.cast, this.facingKey)]);
-      this.sprite.setScale(castScale(this.cast, castDir(this.cast, this.facingKey)));
-      this.sprite.setFrame(0);
+      this.walkDistance = 0;
+      const dir = castDir(this.cast, this.facingKey);
+      this.sprite.setTexture(this.cast.still[dir]).setScale(castScale(this.cast, dir));
       return;
     }
-    this.walkClock += Math.max(0, dtMs);
-    if (this.walkClock >= 65) {
-      this.walkClock %= 65;
-      this.walkFrame = (this.walkFrame + 1) % CH01_KITCHEN_WALK_FRAME_COUNT;
-    }
-    this.sprite.setTexture(this.cast.walk[castDir(this.cast, this.facingKey)]);
-    // 行走帧比静态图更矮（抽帧时宽度更容易被卡），要按行走身高单独补偿，否则一迈步就变矮。
-    this.sprite.setScale(castScale(this.cast, castDir(this.cast, this.facingKey), true));
-    this.sprite.setFrame(this.walkFrame);
+    this.walkDistance += distance;
+    const dir = castDir(this.cast, this.facingKey);
+    const frame = gaitFrame(this.walkDistance, CH01_KITCHEN_WALK_FRAME_COUNT);
+    this.sprite.setTexture(this.cast.walk[dir], frame).setScale(castScale(this.cast, dir, true));
   }
 
   /**
