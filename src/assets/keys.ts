@@ -112,11 +112,18 @@ export const RPG_UI_ASSET_KEYS = {
 /**
  * 线性图标集（2026-12-12，程序绘制 `tools/make-avm-icons.py`）。
  *
- * 96×96 RGBA、纯白 #F2EFE6 线条/图形、透明底、四周留 8px、线宽 6px、圆头端点与转角；
+ * 96×96 RGBA、纯白 #F2EFE6 线条/图形、透明底、四周留 8px、线宽 6–8px、圆头端点与转角；
  * 运行时按状态 `setTint` 染色（建议 LINEAR 采样，UI 里按 26–40 设计 px 显示）。
  * 全部登记在 `core` bundle（常驻），key 统一 `img.ui.icon.<name>`。
  */
 export const UI_ICON_KEYS = {
+  thrust: 'img.ui.icon.thrust',
+  life: 'img.ui.icon.life',
+  speed: 'img.ui.icon.speed',
+  dodge: 'img.ui.icon.dodge',
+  crit: 'img.ui.icon.crit',
+  will: 'img.ui.icon.will',
+  buff: 'img.ui.icon.buff',
   // 菜单
   /** 存档（软盘）。 */
   save: 'img.ui.icon.save',

@@ -75,7 +75,8 @@ function actionKey(
   }
   if (options.tintSource) {
     const readState = options.tintSource;
-    bindValue(button, () => readState.value, () => {
+    bindValue(button, () => readState.value, state => {
+      icon.setTexture(state === 'backstab' ? UI_ICON_KEYS.backstab : UI_ICON_KEYS.attack);
       icon.setTint(readTint());
     });
   }
@@ -307,7 +308,7 @@ export function buildKitchenHud(model: KitchenHudModel): void {
                    * 隐藏时留一个同尺寸的占位：另外两键不会跳到拇指底下——
                    * 刚按完「偷袭」就误触「交互」是真实会发生的（按钮在手下换了位置）。
                    */
-                  actionKey(model, slots.attack, () => model.attackLabel.value, UI_ICON_KEYS.backstab, {
+                  actionKey(model, slots.attack, () => model.attackLabel.value, UI_ICON_KEYS.attack, {
                     name: 'kitchen-key-attack',
                     variant: 'secondary',
                     enabled: () => model.backstabAvailable.value,

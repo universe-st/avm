@@ -1168,20 +1168,32 @@
     "mtimeMs": 1797051450652
   },
   "assets/img/core/icon_attack.png": {
-    "bytes": 2065,
-    "mtimeMs": 1797051357627
+    "bytes": 3382,
+    "mtimeMs": 1797293344477
   },
   "assets/img/core/icon_back.png": {
     "bytes": 1204,
     "mtimeMs": 1797051357620
   },
   "assets/img/core/icon_backstab.png": {
-    "bytes": 3161,
-    "mtimeMs": 1797051357623
+    "bytes": 3849,
+    "mtimeMs": 1797293049519
+  },
+  "assets/img/core/icon_buff.png": {
+    "bytes": 2297,
+    "mtimeMs": 1797293049607
   },
   "assets/img/core/icon_credits.png": {
     "bytes": 3504,
     "mtimeMs": 1797051357619
+  },
+  "assets/img/core/icon_crit.png": {
+    "bytes": 5835,
+    "mtimeMs": 1797293049585
+  },
+  "assets/img/core/icon_dodge.png": {
+    "bytes": 2258,
+    "mtimeMs": 1797293049573
   },
   "assets/img/core/icon_guard.png": {
     "bytes": 3408,
@@ -1194,6 +1206,10 @@
   "assets/img/core/icon_item.png": {
     "bytes": 4547,
     "mtimeMs": 1797051357631
+  },
+  "assets/img/core/icon_life.png": {
+    "bytes": 3957,
+    "mtimeMs": 1797293049551
   },
   "assets/img/core/icon_load.png": {
     "bytes": 2304,
@@ -1219,6 +1235,14 @@
     "bytes": 2811,
     "mtimeMs": 1797051357624
   },
+  "assets/img/core/icon_speed.png": {
+    "bytes": 3840,
+    "mtimeMs": 1797293049562
+  },
+  "assets/img/core/icon_thrust.png": {
+    "bytes": 3743,
+    "mtimeMs": 1797293049540
+  },
   "assets/img/core/icon_volume.png": {
     "bytes": 3699,
     "mtimeMs": 1797051357617
@@ -1226,6 +1250,10 @@
   "assets/img/core/icon_wait.png": {
     "bytes": 2588,
     "mtimeMs": 1797051357633
+  },
+  "assets/img/core/icon_will.png": {
+    "bytes": 4530,
+    "mtimeMs": 1797293049596
   },
   "assets/img/core/save_dorm.webp": {
     "bytes": 4542,

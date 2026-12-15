@@ -559,6 +559,7 @@ export class Ch01KitchenScene extends UIScene {
    */
   private attackBadgeText: Phaser.GameObjects.Text | null = null;
   /** 目标脚底高亮环：可偷袭金色微亮，普通攻击暗红，先手琥珀，遭遇朱红。 */
+  private attackLock: Phaser.GameObjects.Graphics | null = null;
   private attackTargetRing: Phaser.GameObjects.Ellipse | null = null;
   /** 当前徽标签名（名字 + 状态），只在切换目标/状态时播一次短促放大。 */
   private attackBadgeKey = '';
@@ -1324,6 +1325,7 @@ export class Ch01KitchenScene extends UIScene {
     this.cones = null;
     this.alertBorder = null;
     this.attackBadgeText = null;
+    this.attackLock = null;
     this.attackTargetRing = null;
     this.attackBadgeKey = '';
     this.attackBadgeTween = null;
@@ -1455,6 +1457,7 @@ export class Ch01KitchenScene extends UIScene {
       .setScrollFactor(0)
       .setDepth(LAYERS.cinematic - 8);
 
+    this.attackLock = this.add.graphics().setDepth(LAYERS.effects).setVisible(false);
     this.attackTargetRing = this.add
       .ellipse(0, 0, ATTACK_RING_WIDTH, ATTACK_RING_HEIGHT, 0x000000, 0)
       .setStrokeStyle(2, attackToneColor('attack'), attackToneAlpha('attack'))
@@ -4198,6 +4201,20 @@ export class Ch01KitchenScene extends UIScene {
       .setPosition(x, y)
       .setVisible(true);
 
+    // 锁定角标贴脚环下沿，随当前目标走。切换状态才重绘，独立于环的呼吸动效。
+    const lock = this.attackLock;
+    if (lock) {
+      lock.setPosition(anchor.x, anchor.y + 8 + ATTACK_RING_HEIGHT / 2).setVisible(true);
+      if (changed) {
+        const color = attackToneColor(state);
+        lock.clear().fillStyle(AVM_THEME.colors.background, 0.95).fillCircle(0, 0, 23);
+        lock.fillStyle(color).fillCircle(0, 0, 6).lineStyle(4, color);
+        for (const dx of [-1, 1]) for (const dy of [-1, 1]) {
+          lock.beginPath().moveTo(dx * 5, dy * 14).lineTo(dx * 14, dy * 14)
+            .lineTo(dx * 14, dy * 5).strokePath();
+        }
+      }
+    }
     if (ring) {
       ring
         .setPosition(anchor.x, anchor.y + 8)
@@ -4254,6 +4271,7 @@ export class Ch01KitchenScene extends UIScene {
     this.attackBadgeTween = null;
     this.attackRingTween = null;
     this.attackBadgeText?.setVisible(false).setScale(1);
+    this.attackLock?.setVisible(false);
     this.attackTargetRing?.setVisible(false).setAlpha(1);
     this.attackBadgeKey = '';
   }
@@ -6583,7 +6601,9 @@ export class Ch01KitchenScene extends UIScene {
     this.attackRingTween = null;
     this.attackBadgeText?.destroy();
     this.attackBadgeText = null;
+    this.attackLock?.destroy();
     this.attackTargetRing?.destroy();
+    this.attackLock = null;
     this.attackTargetRing = null;
     this.stealthBadge?.destroy();
     this.stealthBadge = null;

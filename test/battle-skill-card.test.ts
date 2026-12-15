@@ -22,7 +22,7 @@ describe('B03 攻击卡', () => {
     for (const will of [1, 2, 7]) {
       const thrust = battleSkillCard(PLAYER_SKILL_JIELITUSI, will);
       expect(thrust).toMatchObject({
-        disabled: false, badge: '◆ 意志 1', traits: '单体 · 相邻 · 位移', icon: UI_ICON_KEYS.backstab,
+        disabled: false, badge: '◆ 意志 1', traits: '单体 · 相邻 · 位移', icon: UI_ICON_KEYS.thrust,
       });
       expect(thrust.desc).toContain('非背袭命中后可选落点');
       expect(thrust.desc).toContain('背袭无视一半防御，留在原地');

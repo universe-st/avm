@@ -27,7 +27,7 @@ interface AssetDef {
 
 | bundle | 内容 | 预算 | 常驻 | 加载点 |
 | --- | --- | --- | --- | --- |
-| `core` | 基础纹理（白像素）、按钮点击音、逐字提示音（通用 ×3 + 角色声线 ×4）、播放控制图标 ×2、角色头像 ×1 + 道具图标 ×5、道具使用音、**线性图标集 ×15（`UI_ICON_KEYS`）+ 卡片插画 ×2（`UI_CARD_KEYS`，2026-12-12）**、存档地图缩略图 ×2（`SAVE_THUMB_KEYS`，新增 8616 字节） | 2 MB | ✅ | 冷启动（之后每批自动带上） |
+| `core` | 基础纹理（白像素）、按钮点击音、逐字提示音（通用 ×3 + 角色声线 ×4）、播放控制图标 ×2、角色头像 ×1 + 道具图标 ×5、道具使用音、**线性图标集 ×22（`UI_ICON_KEYS`）+ 卡片插画 ×2（`UI_CARD_KEYS`，2026-12-12）**、存档地图缩略图 ×2（`SAVE_THUMB_KEYS`，新增 8616 字节） | 2 MB | ✅ | 冷启动（之后每批自动带上） |
 | `ui` | 设置弹窗/通用 UI（本期为空，用主题绘制） | 1 MB | ✅ | 冷启动（之后每批自动带上） |
 | `title` | 默认 `img.title.bg`（`title_bg.webp`，720×1280，120660 B），有进度用 `img.title.dream`（`title_dream.webp`，1080×1920，236864 B）及 `img.title.layers`（`title_layers.webp`，480×432，34064 B），均在 `assets/img/title/`、徽记（2026-12-12 换成正式 logo：512×512 透明底 PNG，259 KB）、标题 BGM | 6 MB | — | 进入标题 |
 | `ch.00` | 序章占位背景 | 2 MB | — | 进入占位页 |
@@ -55,12 +55,13 @@ interface AssetDef {
 
 **线性图标集**（`UI_ICON_KEYS`，`src/assets/keys.ts`；全部在 `core`）：
 
-- 规格：96×96 RGBA、纯白 #F2EFE6 线条/图形、透明底、四周留 8px、线宽 6px、**圆头端点与转角**；
+- 规格：96×96 RGBA、纯白 #F2EFE6 线条/图形、透明底、四周留 8px、线宽 6–8px、**圆头端点与转角**；
   程序绘制 `tools/make-avm-icons.py`（4× 超采样后 Lanczos 缩回 96），不依赖 AI。
 - 用法：key `img.ui.icon.<name>`，url `assets/img/core/icon_<name>.png`；运行时 `setTint` 染色、
   LINEAR 采样、按 26–40 设计 px 显示。审阅拼图：`.evidence/beautify/base/icons-sheet.png`（96px + 32px 对照）。
 - 清单：菜单 `save` / `load` / `settings` / `volume` / `credits` / `back`；探索 `interact` / `backstab` / `sneak` / `map`；
-  战斗 `attack` / `move` / `guard` / `item` / `wait`。全部 `required: false`。
+  战斗 `attack` / `move` / `guard` / `item` / `wait`。上述 15 枚 `required: false`。
+- D05a（2026-12-15）同一脚本补 `thrust` / `life` / `speed` / `dodge` / `crit` / `will` / `buff`，并强化 `backstab` 和 `attack`。新增 7 张合计 26,460 字节，含两张改图后常驻净增 28,465 字节。七属性卡显示 40 设计 px，攻击键 48，技能卡 64，战斗状态 28–34。脚环锁定角标由 Graphics 绘制，不占用纹理。
 
 **卡片插画**（`UI_CARD_KEYS`；全部在 `core`）：
 

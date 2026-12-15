@@ -217,6 +217,8 @@ function buildStatus(model: BattleHudModel): void {
   const max = player().willMax;
   const height = AVM_THEME.controlHeight.sm;
   const avatar = Math.min(height - 4, 68);
+  // 桌面和宽屏触控只有 56 高，两行各占 28。小屏随热区增高，留出行间距。
+  const statusIcon = Math.min(34, Math.floor((height - (height > 70 ? 6 : 0)) / 2));
   const panel = Panel({
     name: 'battle-status', label: '查看战斗属性', interactive: true,
     width: 'fill', height, direction: 'horizontal', alignItems: 'center',
@@ -230,10 +232,13 @@ function buildStatus(model: BattleHudModel): void {
           direction: 'horizontal', alignItems: 'center', gap: 3, padding: 0,
           variant: 'plain', blockPointer: false, visible: () => model.guarding.value,
         }, () => {
-          Image({ texture: UI_ICON_KEYS.guard, width: 22, height: 22 });
+          Image({ texture: UI_ICON_KEYS.guard, width: statusIcon, height: statusIcon });
           Text('防御中', { size: 'xs', tone: 'primary' });
         });
-        if (model.critBonus > 0) Text(`▲ 暴击 +${model.critBonus}`, { size: 'xs', tone: 'primary' });
+        if (model.critBonus > 0) {
+          Image({ texture: UI_ICON_KEYS.buff, width: statusIcon, height: statusIcon });
+          Text(`暴击 +${model.critBonus}`, { size: 'xs', tone: 'primary' });
+        }
         Spacer({ grow: 1 });
         Text('属性 ›', { size: 'xs', tone: 'primary' });
       });
@@ -243,6 +248,7 @@ function buildStatus(model: BattleHudModel): void {
         Text(() => `${player().hp}/${player().maxHp}`, { size: 'sm' });
         if (max > 0) {
           Spacer({ grow: 1 });
+          Image({ texture: UI_ICON_KEYS.will, width: statusIcon, height: statusIcon });
           Text('意志', { size: 'xs', tone: 'primary' });
           willMeter(model.scene, () => player().will, max);
         }

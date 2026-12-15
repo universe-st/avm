@@ -10,7 +10,7 @@ export function battleSkillCard(id: string, will: number) {
   return {
     id,
     name: skill?.name ?? id,
-    icon: thrust ? UI_ICON_KEYS.backstab : UI_ICON_KEYS.attack,
+    icon: thrust ? UI_ICON_KEYS.thrust : UI_ICON_KEYS.attack,
     badge: `◆ 意志 ${cost}${missing ? ` · 还缺 ${missing} 点` : ''}`,
     disabled: missing > 0,
     traits: thrust ? '单体 · 相邻 · 位移' : '单体 · 相邻',

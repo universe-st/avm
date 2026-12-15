@@ -22,7 +22,7 @@ import {
 } from '../rpg/items';
 import { ZHOU_QUAN } from '../rpg/characters';
 import { CHARACTER_COLORS } from '../theme/character-colors';
-import { PORTRAIT_ASSET_KEYS, RPG_UI_ASSET_KEYS } from '../assets/keys';
+import { PORTRAIT_ASSET_KEYS, RPG_UI_ASSET_KEYS, UI_ICON_KEYS } from '../assets/keys';
 
 /**
  * 角色 / 物品菜单的派生数据（纯函数，供 UI 和单测共用）。
@@ -52,7 +52,18 @@ export function characterUiInfo(id: string): CharacterUiInfo {
   return CHARACTER_UI[id] ?? { name: id, role: '梦域行者', avatarKey: RPG_UI_ASSET_KEYS.avatar.zhouQuan };
 }
 
+const STAT_ICONS = {
+  hp: UI_ICON_KEYS.life,
+  atk: UI_ICON_KEYS.attack,
+  defense: UI_ICON_KEYS.guard,
+  crit: UI_ICON_KEYS.crit,
+  dodge: UI_ICON_KEYS.dodge,
+  spd: UI_ICON_KEYS.speed,
+  willpower: UI_ICON_KEYS.will,
+} satisfies Record<AttributeKey, string>;
+
 export interface AttributeCard {
+  readonly iconKey: string;
   readonly key: AttributeKey;
   readonly label: string;
   readonly value: string;
@@ -193,6 +204,7 @@ export function attributeCards(run: RunStateV1, character: CharacterStateV1): At
     }
     return {
       key,
+      iconKey: STAT_ICONS[key],
       label: ATTRIBUTE_LABELS[key],
       growth: stats[key] - previous[key],
       value,

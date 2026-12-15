@@ -1,5 +1,6 @@
 import { TOUCH } from '../theme/touch-layout';
 import { Button, Column, Image, Panel, Rect, Row, Spacer, Text } from '@phaser-mvvm/widgets/compose';
+import { bindValue } from '@phaser-mvvm/phaser';
 import type { Ref } from '@phaser-mvvm/core';
 import type { Length } from '@phaser-mvvm/layout';
 import type { AttributeKey } from '../rpg/attributes';
@@ -118,15 +119,19 @@ function statCard(
 ): void {
   Panel({ width, padding: 5, variant: 'surfaceAlt', radius: 8, blockPointer: false }, () => {
     const gain = card.growth > 0 ? `  +${card.growth}` : '';
-    Button(`${card.label}  ${card.value}${gain}  ⓘ`, {
+    const button = Button(`${card.label}  ${card.value}${gain}  ⓘ`, {
       labelColor: () => (gain && !active() ? accent : null),
-      padding: [0, 8],
+      // 满级「意识强度  7  +1  ⓘ」也为图标保留完整的 40px。
+      padding: [0, gain ? 4 : 8],
       variant: () => (active() ? 'primary' : 'ghost'),
       size: 'md',
       width: 'fill',
       height: Math.max(62, TOUCH?.min ?? 0),
       onClick: onOpen,
     });
+    const icon = button.scene.add.image(0, 0, card.iconKey).setOrigin(0).setDisplaySize(40, 40);
+    button.setIcon(icon);
+    bindValue(button, active, selected => icon.setTint(selected ? AVM_THEME.colors.onPrimary : accent));
   });
 }
 

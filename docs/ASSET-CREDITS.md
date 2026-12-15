@@ -1448,6 +1448,10 @@ v2 起改成每人一张、纯绿幕底（方便抠像），替换原来的 2×2
   - `sneak`：描边脚印缩到 32px 像数字 8 → 改成实心脚掌 + 实心脚跟，留一道足弓空隙。
 - 用法：运行时 `setTint` 染色、LINEAR 采样、按 26–40 设计 px 显示（与 `tools/make-ui-icons.py` 的播放图标同一套）。
 
+### D05a 手机线性图标补齐（2026-12-15）
+
+沿用 §25 的本仓库脚本与颜色、透明底和 96×96 输出。`public/assets/img/core/icon_{thrust,life,speed,dodge,crit,will,buff}.png` 分别为穿透菱形、心形、闪电、双折线、放射星、意志晶体与向上双箭头。`icon_backstab.png` 和 `icon_attack.png` 改为大轮廓短刃和实心交叉双剑。小图在超采样画布扩张 1 设计像素的 alpha，线宽约 8px。盾形沿用 `icon_guard.png`，物品继续用原物品图，锁定标由场景 Graphics 画四角与圆心。均为项目内程序几何图形，无外部素材、生成任务或新增许可。22 枚合计 75,403 字节。
+
 ## 26. 正式 logo 徽记（2026-12-12，AI 生成）
 
 - 文件：`public/assets/img/title/logo_mark.png`（512×512 RGBA 透明底，**258,557 B**）；key `img.title.logo`（`title` bundle）。

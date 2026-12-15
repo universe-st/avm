@@ -180,7 +180,13 @@ export const BUNDLES: Record<BundleId, BundleDef> = {
       },
       // 线性图标集（2026-12-12，程序绘制 `tools/make-avm-icons.py`）：96×96 RGBA、纯白 #F2EFE6、
       // 透明底，运行时 setTint 染色。key 的唯一真值是 `UI_ICON_KEYS`（src/assets/keys.ts）。
-      // 全部 `required:false`：画面包还没接完时缺一张不阻断启动。
+      { key: 'img.ui.icon.thrust', kind: 'image', url: 'assets/img/core/icon_thrust.png', label: '图标 · 解离突刺' },
+      { key: 'img.ui.icon.life', kind: 'image', url: 'assets/img/core/icon_life.png', label: '图标 · 生命' },
+      { key: 'img.ui.icon.speed', kind: 'image', url: 'assets/img/core/icon_speed.png', label: '图标 · 速度' },
+      { key: 'img.ui.icon.dodge', kind: 'image', url: 'assets/img/core/icon_dodge.png', label: '图标 · 闪避' },
+      { key: 'img.ui.icon.crit', kind: 'image', url: 'assets/img/core/icon_crit.png', label: '图标 · 暴击' },
+      { key: 'img.ui.icon.will', kind: 'image', url: 'assets/img/core/icon_will.png', label: '图标 · 意志' },
+      { key: 'img.ui.icon.buff', kind: 'image', url: 'assets/img/core/icon_buff.png', label: '图标 · 持续增益' },
       {
         key: 'img.ui.icon.save',
         kind: 'image',

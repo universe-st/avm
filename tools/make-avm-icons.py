@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""绘制《刺客大战矿工》的线性图标集（15 枚，程序绘制，不走 AI）。
+"""绘制《刺客大战矿工》的线性图标集（程序绘制，不走 AI）。
 
 用法：
     python3 tools/make-avm-icons.py
@@ -12,17 +12,18 @@
     - 96×96 RGBA、4× 超采样（384 画布）后 Lanczos 缩回 96；
     - 纯白 #F2EFE6 线条 / 图形，透明底，运行时由 UI `setTint` 染色；
     - 四周留 8px（笔画外沿落在 8..88 之间）；
-    - 线宽统一 6px @96；端点与转角**全部是圆头**（圆帽 + 圆角连接）。
+    - 常规线宽 6px，小尺寸强化图标 8px @96；端点与转角**全部是圆头**（圆帽 + 圆角连接）。
 
 透明像素的 RGB 预填成线条色：Lanczos 缩放不预乘 alpha，RGB 恒定才不会在边缘留下暗边。
 """
 
 from __future__ import annotations
 
+from io import BytesIO
 import math
 from pathlib import Path
 
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw, ImageFont, ImageFilter
 
 SIZE = 96
 SUPERSAMPLE = 4
@@ -220,10 +221,48 @@ def icon_interact(draw: ImageDraw.ImageDraw) -> None:
 
 def icon_backstab(draw: ImageDraw.ImageDraw) -> None:
     """背刺：斜向下的匕首。"""
-    stroke(draw, [(47, 39), (24, 72), (57, 49)], closed=True)
-    stroke(draw, [(42, 34), (62, 54)])
-    stroke(draw, [(52, 44), (66, 30)])
-    dot(draw, (70, 26), 5)
+    stroke(draw, [(47, 32), (14, 82), (64, 49)], closed=True)
+    stroke(draw, [(39, 24), (72, 57)])
+    stroke(draw, [(56, 40), (78, 18)])
+    dot(draw, (78, 18), 5)
+
+
+def icon_thrust(draw: ImageDraw.ImageDraw) -> None:
+    """解离突刺：水平穿出的长菱形和断开的速度线。"""
+    stroke(draw, [(33, 48), (50, 29), (83, 48), (50, 67)], closed=True)
+    for y in (24, 72):
+        stroke(draw, [(14, y), (31, y)])
+    stroke(draw, [(13, 48), (58, 48)])
+
+
+def icon_life(draw: ImageDraw.ImageDraw) -> None:
+    arc(draw, (31, 34), 18, 147, 342)
+    arc(draw, (65, 34), 18, 198, 393)
+    stroke(draw, [(16, 44), (48, 80), (80, 44)])
+
+
+def icon_speed(draw: ImageDraw.ImageDraw) -> None:
+    stroke(draw, [(55, 13), (19, 54), (44, 54), (38, 83), (77, 39), (51, 39)], closed=True)
+
+
+def icon_dodge(draw: ImageDraw.ImageDraw) -> None:
+    for x in (14, 45):
+        stroke(draw, [(x, 19), (x+28, 48), (x, 77)])
+
+
+def icon_crit(draw: ImageDraw.ImageDraw) -> None:
+    stroke(draw, [polar((48, 48), 35 if i % 2 == 0 else 16, i*30) for i in range(12)], closed=True)
+    dot(draw, (48, 48), 5)
+
+
+def icon_will(draw: ImageDraw.ImageDraw) -> None:
+    stroke(draw, [(48, 13), (79, 48), (48, 83), (17, 48)], closed=True)
+    draw.polygon(_pts([(48, 32), (60, 48), (48, 64), (36, 48)]), fill=(*COLOR, 255))
+
+
+def icon_buff(draw: ImageDraw.ImageDraw) -> None:
+    stroke(draw, [(15, 44), (48, 14), (81, 44)])
+    stroke(draw, [(15, 77), (48, 47), (81, 77)])
 
 
 def icon_sneak(draw: ImageDraw.ImageDraw) -> None:
@@ -247,12 +286,13 @@ def icon_map(draw: ImageDraw.ImageDraw) -> None:
 
 def icon_attack(draw: ImageDraw.ImageDraw) -> None:
     """攻击：交叉双剑。"""
-    stroke(draw, [(22, 74), (74, 22)])
-    stroke(draw, [(24, 60), (36, 72)])
-    stroke(draw, [(30, 66), (20, 76)])
-    stroke(draw, [(74, 74), (22, 22)])
-    stroke(draw, [(60, 72), (72, 60)])
-    stroke(draw, [(66, 66), (76, 76)])
+    for sign in (-1, 1):
+        def point(x, y):
+            return (48 + sign * x, y)
+        draw.polygon(_pts([point(34, 14), point(29, 31), point(-10, 70),
+                           point(-22, 58), point(17, 19)]), fill=(*COLOR, 255))
+        stroke(draw, [point(-30, 50), point(-2, 78)])
+        stroke(draw, [point(-16, 64), point(-33, 81)])
 
 
 def icon_move(draw: ImageDraw.ImageDraw) -> None:
@@ -288,6 +328,8 @@ def icon_wait(draw: ImageDraw.ImageDraw) -> None:
     stroke(draw, [(28, 80), (48, 48), (68, 80)])
 
 
+COMPACT = (icon_attack, icon_backstab, icon_thrust, icon_life, icon_speed, icon_dodge, icon_crit, icon_will, icon_buff)
+
 ICONS: tuple[tuple[str, str, object], ...] = (
     ("save", "菜单", icon_save),
     ("load", "菜单", icon_load),
@@ -304,12 +346,21 @@ ICONS: tuple[tuple[str, str, object], ...] = (
     ("guard", "战斗", icon_guard),
     ("item", "战斗", icon_item),
     ("wait", "战斗", icon_wait),
+    ("thrust", "解离突刺", icon_thrust),
+    ("life", "生命", icon_life),
+    ("speed", "速度", icon_speed),
+    ("dodge", "闪避", icon_dodge),
+    ("crit", "暴击", icon_crit),
+    ("will", "意志", icon_will),
+    ("buff", "持续增益", icon_buff),
 )
 
 
 def render(painter) -> Image.Image:
     image, draw = canvas()
     painter(draw)
+    if painter in COMPACT:
+        image.putalpha(image.getchannel("A").filter(ImageFilter.MaxFilter(2*K+1)))
     return image.resize((SIZE, SIZE), Image.Resampling.LANCZOS)
 
 
@@ -363,7 +414,10 @@ def main() -> None:
         image = render(painter)
         images[name] = image
         path = OUT_DIR / f"icon_{name}.png"
-        image.save(path, optimize=True)
+        encoded = BytesIO()
+        image.save(encoded, format="PNG", optimize=True)
+        if not path.exists() or path.read_bytes() != encoded.getvalue():
+            path.write_bytes(encoded.getvalue())
         left, top, right, bottom = content_bounds(image)
         margin = min(left, top, SIZE - right, SIZE - bottom)
         flag = "" if margin >= 8 else f"  ← 留白不足 8px（{margin}px）"
