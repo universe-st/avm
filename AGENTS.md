@@ -245,6 +245,10 @@ pnpm android:release
    A08 另加 `test/attack-target.test.ts` + `test/ch01-kitchen-attack-feedback.test.ts`；
    契约见 `docs/CH01-ACCEPTANCE.md` §17（A07）/ §18（A08）。
 
+41a. **探索目标交互点优先不能吃掉风味交互（2026-12-16）**：寝室交互点选择唯一真值是
+    `pickInteractableNear(room, feet, targetId)`（`src/map/core/room.ts`，场景 `pickNear` 只转调）。
+    「当前目标在半径内优先」要求目标半径不得覆盖其它交互点的有效站位：`zheng` 半径 75（150 会盖住书桌/窗前，
+    开局站在上面全部变成「叫醒郑卿」，用户实机反馈）。改半径先跑 `test/map-room.test.ts` 的目标优先护栏。
 42. **切换场景期间加载页必须撑到新场景画完第一帧（2026-12-05 用户实机「跳过之后黑屏很久」）**：
     资源 `ready` 只代表**下载**完；新场景 `create()` 还要上传纹理、建房间/迷雾，桌面实测约 0.5s、
     手机上更长。加载页按 `ready + 120ms` 撤掉，这段就是纯黑；CG → 场景的静默门禁

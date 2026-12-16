@@ -94,6 +94,29 @@ export function findInteractableNear(
   return best;
 }
 
+/**
+ * 带「当前目标优先」的交互点选择（寝室探索用）。
+ *
+ * 目标交互点在自身半径内就优先于更近的风味交互（例如找手机阶段站在书桌前，
+ * 手机比小说远一点但仍该命中手机）。**但这依赖数据上目标半径不覆盖其它交互点的
+ * 有效站位**：半径写大了会把整片书桌/窗前沿都抢走（2026-12-16 用户实机报的
+ * 「叫醒郑卿判定范围太大，上面的交互点都无法交互」）。改动半径必须跑
+ * `test/map-room.test.ts` 的「目标优先不抢书桌/窗前沿」护栏。
+ */
+export function pickInteractableNear(
+  room: RoomDef,
+  feet: MapPoint,
+  targetId?: string | null,
+): InteractableDef | null {
+  const base = findInteractableNear(room, feet);
+  if (!targetId) return base;
+  const target = room.interactables.find((item) => item.id === targetId);
+  if (!target) return base;
+  const at = interactableCenter(room, target);
+  const radius = target.radius ?? DEFAULT_INTERACT_RADIUS;
+  return distance(feet, at) <= radius ? target : base;
+}
+
 function walkableNeighbors(room: RoomDef, col: number, row: number): boolean {
   return (
     isWalkableTile(room, col - 1, row) ||

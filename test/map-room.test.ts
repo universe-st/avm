@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   canStandAt,
   findInteractableNear,
+  pickInteractableNear,
   isWalkableTile,
   reachableTiles,
   tileCenter,
@@ -146,5 +147,32 @@ describe('room validation rejects broken data', () => {
     rows[0] = '.' + '#'.repeat(48) + '#';
     const room = patch({ ascii: rows });
     expect(validateRoom(room).some((error) => error.includes('边界'))).toBe(true);
+  });
+});
+
+describe('ch01 dorm target-priority interaction picking', () => {
+  const COL_FRONTAGE = [14, 15, 16, 17, 18] as const;
+
+  it('keeps the whole desk/window frontage free while the objective is waking Zheng', () => {
+    for (const col of COL_FRONTAGE) {
+      const feet = tileCenter(CH01_DORM_ROOM, col, 12);
+      expect(canStandAt(CH01_DORM_ROOM, feet, FOOT)).toBe(true);
+      const picked = pickInteractableNear(CH01_DORM_ROOM, feet, 'zheng');
+      expect(picked?.id, `站在 col ${col} 行 12 被郑卿抢走了`).not.toBe('zheng');
+      expect(['desk', 'window']).toContain(picked?.id);
+    }
+  });
+
+  it('still wakes Zheng when standing beside his head', () => {
+    // 脚盒宽 72px，中央通道实际能站的是 col 14–18；col 18 紧贴床沿（距郑卿 65.5px）。
+    const feet = tileCenter(CH01_DORM_ROOM, 18, 14);
+    expect(canStandAt(CH01_DORM_ROOM, feet, FOOT)).toBe(true);
+    expect(pickInteractableNear(CH01_DORM_ROOM, feet, 'zheng')?.id).toBe('zheng');
+  });
+
+  it('keeps phone priority over the desk when standing in front of the phone', () => {
+    const feet = tileCenter(CH01_DORM_ROOM, 14, 12);
+    expect(pickInteractableNear(CH01_DORM_ROOM, feet, 'phone')?.id).toBe('phone');
+    expect(pickInteractableNear(CH01_DORM_ROOM, feet, 'zheng')?.id).toBe('desk');
   });
 });

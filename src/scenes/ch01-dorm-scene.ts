@@ -55,7 +55,7 @@ import {
 import {
   CH01_DORM_ROOM,
 } from '../map/rooms/ch01-dorm';
-import { findInteractableNear, interactableCenter, tileCenter } from '../map/core/room';
+import { interactableCenter, pickInteractableNear, tileCenter } from '../map/core/room';
 import { PLAYER_FOOT } from '../map/player-foot';
 import {
   facingFromVector,
@@ -1232,20 +1232,15 @@ export class Ch01DormScene extends UIScene {
    * 交互点选择：当前目标的交互点只要在半径内就优先，避免「站在书桌下按 E 却只翻到小说」。
    *
    * 目标完成后回落到「最近的可交互物」，书桌/窗/门这些风味交互不受影响。
+   * 判定本体在 `pickInteractableNear()`（`src/map/core/room.ts`），便于单测护栏。
    */
   private pickNear(feet: { x: number; y: number }): InteractableDef | null {
-    const base = findInteractableNear(this.room, feet);
     const targetId = this.flow?.state.talkedZheng === false
       ? 'zheng'
       : this.flow?.state.phoneFound === false
         ? 'phone'
         : null;
-    if (!targetId) return base;
-    const target = this.room.interactables.find((item) => item.id === targetId);
-    if (!target) return base;
-    const at = interactableCenter(this.room, target);
-    const radius = target.radius ?? 100;
-    return Math.hypot(feet.x - at.x, feet.y - at.y) <= radius ? target : base;
+    return pickInteractableNear(this.room, feet, targetId);
   }
 
   private clearObjectFeedback(): void {
@@ -2605,6 +2600,12 @@ export class Ch01DormScene extends UIScene {
       questMarkerHidden: this.questMarkers?.hiddenReason ?? null,
       player: this.player ? { x: this.player.position.x, y: this.player.position.y } : null,
       xiaobai: this.xiaobai ? { x: this.xiaobai.x, y: this.xiaobai.y, visible: this.xiaobai.visible } : null,
+      /** 当前命中的交互点与右下按钮文案（验收「书桌前不是叫醒郑卿」用）。 */
+      near: this.near?.id ?? null,
+      nearXiaobai: this.nearXiaobai,
+      nearPrepZheng: this.nearPrepZheng,
+      interactLabel: this.interactLabel.value,
+      interactAvailable: this.interactAvailable.value,
     });
     /**
      * DEV：走 `interact()` 的同一条入口，不必真的走到物件旁边。
