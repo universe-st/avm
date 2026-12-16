@@ -18,6 +18,7 @@ import {
   CH01_Q_STATIC_SPRITES,
   CH01_Q_WALK_FRAME_COUNT,
   CH01_Q_WALK_SHEETS,
+  GROWTH_UI_ASSET_KEYS,
 } from '../assets/keys';
 import { gaitDistance, WALK_CYCLE, CROUCH_CYCLE } from '../actors/gait';
 import { PlayerActor } from '../actors/player-actor';
@@ -54,6 +55,7 @@ import {
   type KitchenDropKind,
 } from '../rpg/drops';
 import { CH01_KITCHEN_BATTLE_ID } from '../battle/data/ch01-kitchen';
+import { dropBundleTint } from '../ui/growth-icons';
 import { audioDirector } from '../audio/audio-director';
 import { bgmManager } from '../audio/bgm-manager';
 import { CH01_KITCHEN_ASSET_KEYS, KITCHEN_CAST } from '../assets/keys';
@@ -507,8 +509,13 @@ interface GroundDrop {
   readonly drops: DropBundle;
   /** 世界层名称提示：`欢欣的残片 ×1 · 梦域结算晶片 ×1`。 */
   readonly labelText: Phaser.GameObjects.Text;
+  /** 名称提示的深色圆角底衬（压在文字下面一层，黑底上也能读清）。 */
+  readonly labelPlate: Phaser.GameObjects.Graphics;
   readonly ring: Phaser.GameObjects.Ellipse;
-  readonly gem: Phaser.GameObjects.Rectangle;
+  /** 星晶本体：`fragment_gem` 按主要碎片情绪染色。 */
+  readonly gem: Phaser.GameObjects.Image;
+  /** 柔和光晕：两层 ADD 椭圆，`reduced` 下仍静态保留。 */
+  readonly glow: readonly Phaser.GameObjects.Ellipse[];
   readonly tween: Phaser.Tweens.Tween | null;
 }
 
@@ -5137,14 +5144,22 @@ export class Ch01KitchenScene extends UIScene {
      * 所以不会被暗幕吃掉。
      */
     const depth = LAYERS.markers + 20;
+    // 星晶颜色跟着主要碎片走（同一份 `fragment-colors` 色表）；只有晶片时是晶片金。
+    const tint = dropBundleTint(drops);
+    // 柔和光晕：两层 ADD 椭圆（不用硬边 fillCircle 冒充柔光），压在地面上。
+    const glow = [
+      this.add.ellipse(at.x, at.y + 2, 136, 58, tint, 0.14).setBlendMode(Phaser.BlendModes.ADD).setDepth(depth),
+      this.add.ellipse(at.x, at.y + 2, 88, 36, tint, 0.22).setBlendMode(Phaser.BlendModes.ADD).setDepth(depth + 1),
+    ];
     const ring = this.add
-      .ellipse(at.x, at.y + 6, 104, 44, GOLD, 0)
-      .setStrokeStyle(2, GOLD, 0.8)
+      .ellipse(at.x, at.y + 6, 104, 44, tint, 0)
+      .setStrokeStyle(2, tint, 0.8)
       .setDepth(depth);
+    // 星晶：复用 core 的碎片宝石（不新增图片），按情绪/品格色染色。
     const gem = this.add
-      .rectangle(at.x, at.y - 26, 22, 22, GOLD, 0.92)
-      .setStrokeStyle(2, AVM_THEME.colors.focusRing, 0.65)
-      .setAngle(45)
+      .image(at.x, at.y - 30, GROWTH_UI_ASSET_KEYS.fragmentGem)
+      .setDisplaySize(52, 52)
+      .setTint(tint)
       .setDepth(depth + 2);
     /**
      * 名称提示挂在**头顶之上**、取 `questMarker` 深度（在角色之上）：
@@ -5153,18 +5168,38 @@ export class Ch01KitchenScene extends UIScene {
      */
     const labelText = makeSceneText(this, at.x, at.y - 250, `◆ ${summary}`, {
       size: 16,
-      color: GOLD,
+      color: tint,
       alpha: 0.95,
       originX: 0.5,
       originY: 0.5,
       depth: LAYERS.questMarker,
       stroke: 4,
     });
+    // 深色圆角底衬：名字压在暗幕/地砖上都能读；比文字低一层、比角色高（同属提示层）。
+    const padX = 12;
+    const padY = 5;
+    const labelPlate = this.add.graphics().setDepth(LAYERS.questMarker - 1);
+    labelPlate.fillStyle(AVM_THEME.colors.overlay, 0.72);
+    labelPlate.fillRoundedRect(
+      at.x - labelText.displayWidth / 2 - padX,
+      labelText.y - labelText.displayHeight / 2 - padY,
+      labelText.displayWidth + padX * 2,
+      labelText.displayHeight + padY * 2,
+      8,
+    );
+    labelPlate.lineStyle(1, tint, 0.45);
+    labelPlate.strokeRoundedRect(
+      at.x - labelText.displayWidth / 2 - padX,
+      labelText.y - labelText.displayHeight / 2 - padY,
+      labelText.displayWidth + padX * 2,
+      labelText.displayHeight + padY * 2,
+      8,
+    );
     // 呼吸光：减弱动效下完全不建 tween，只留静态标记。
     const tween = this.reduced
       ? null
       : this.tweens.add({
-          targets: [gem, ring],
+          targets: [gem, ring, ...glow],
           alpha: { from: 0.95, to: 0.4 },
           duration: 900,
           yoyo: true,
@@ -5176,8 +5211,10 @@ export class Ch01KitchenScene extends UIScene {
       position: { x: at.x, y: at.y },
       drops,
       labelText,
+      labelPlate,
       ring,
       gem,
+      glow,
       tween,
     });
   }
@@ -5227,8 +5264,10 @@ export class Ch01KitchenScene extends UIScene {
   private removeGroundDrop(drop: GroundDrop): void {
     this.groundDrops = this.groundDrops.filter((entry) => entry !== drop);
     drop.tween?.remove();
+    for (const glow of drop.glow) glow.destroy();
     drop.ring.destroy();
     drop.gem.destroy();
+    drop.labelPlate.destroy();
     drop.labelText.destroy();
   }
 

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { RPG_UI_ASSET_KEYS } from '../src/assets/keys';
+import { GROWTH_UI_ASSET_KEYS, RPG_UI_ASSET_KEYS, UI_ICON_KEYS } from '../src/assets/keys';
+import { CHIP_GEM_COLOR } from '../src/theme/fragment-colors';
 import { adoptRunState } from '../src/app/run-store';
 import { expToNext, LEVEL_CAP, statsForLevel } from '../src/rpg/level';
 import { previewRun, starterRun, settleBattle, useFieldItem, type RunStateV1 } from '../src/rpg/run-state';
@@ -13,12 +14,12 @@ import {
   attributeCards,
   characterSummary,
   chipExchangeState,
+  chipExchangePreview,
   moneyText,
+  moneyAmountText,
   skillRows,
   skillIdsFor,
 } from '../src/ui/rpg-menu-model';
-import { UI_ICON_KEYS } from '../src/assets/keys';
-
 const run = {
   ...starterRun(),
   inventory: { phone: 1, spicy: 3, bun: 10, flour: 10 },
@@ -118,6 +119,17 @@ describe('rpg menu model', () => {
       expect(skillRows(run, zhou).map((row) => row.name)).toEqual(['普通攻击', '解离突刺']);
     });
 
+    it('carries the skill-page paint: icon, 5 level pips and the unlock note', () => {
+      const [basic, jieli] = skillRows(run, zhou);
+      expect(basic!.iconKey).toBe(UI_ICON_KEYS.attack);
+      expect(jieli!.iconKey).toBe(UI_ICON_KEYS.thrust);
+      expect(basic!.levelPips).toEqual([true, false, false, false, false]);
+      expect(jieli!.levelPips).toEqual([true, false, false, false, false]);
+      // 不可升级：普通攻击没有心图出处；破釜突刺（心图解禁）才会带说明。
+      expect(basic!.unlockNote).toBeNull();
+      expect(jieli!.costs.every((cost) => typeof cost.color === 'number')).toBe(true);
+    });
+
     it('shows 普通攻击 as not upgradable and the tagged skill as short of shards', () => {
       const [basic, jieli] = skillRows(run, zhou);
       expect(basic).toMatchObject({
@@ -182,10 +194,13 @@ describe('rpg menu model', () => {
       expect(itemRows(withChip, 'all').find((row) => row.id === 'chip')).toMatchObject({
         count: 2,
         contextLabel: '兑换',
-        iconKey: UI_ICON_KEYS.crit,
+        iconKey: GROWTH_UI_ASSET_KEYS.fragmentGem,
+        tint: CHIP_GEM_COLOR,
       });
-      // 不新造资源 key：与主题里的暴击核心图标是同一张图。
-      expect(ITEM_ICON_KEYS.chip).toBe(UI_ICON_KEYS.crit);
+      // 其它物品不染色（原样显示烘焙好的色稿）。
+      expect(itemRows(withChip, 'all').find((row) => row.id === 'phone')!.tint).toBeUndefined();
+      // 不新造资源 key：与掉落块 / 技能消耗同一枚碎片宝石。
+      expect(ITEM_ICON_KEYS.chip).toBe(GROWTH_UI_ASSET_KEYS.fragmentGem);
     });
 
     it('兑换状态：有晶片 + 非战斗可换；数量/折算值与 1 枚 = 5 零钱一致', () => {
@@ -219,6 +234,18 @@ describe('rpg menu model', () => {
     it('零钱在物品页有可见文案', () => {
       expect(moneyText({ ...run, money: 25 })).toBe('零钱 ¥25');
       expect(moneyText(null)).toBe('零钱 ¥0');
+      expect(moneyAmountText({ ...run, money: 25 })).toBe('¥25');
+      expect(moneyAmountText(null)).toBe('¥0');
+    });
+
+    it('兑换预览：按晶片数算零钱，没有晶片时给空态文案', () => {
+      expect(chipExchangePreview(withChip)).toEqual({ chips: 2, value: 10, text: '可兑换 ¥10' });
+      expect(chipExchangePreview(run)).toMatchObject({
+        chips: 0,
+        value: 0,
+        text: '暂无可兑换的结算晶片',
+      });
+      expect(chipExchangePreview(null).text).toBe('暂无可兑换的结算晶片');
     });
   });
 });

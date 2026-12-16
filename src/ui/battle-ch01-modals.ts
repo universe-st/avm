@@ -25,6 +25,7 @@ import { TRACK_SKY } from '../theme/track-colors';
 import { TOUCH } from '../theme/touch-layout';
 import type { BattleSkillCard } from './battle-skill-card';
 import { ITEM_ICON_KEYS } from './rpg-menu-model';
+import { dropIconFor } from './growth-icons';
 import { AVM_THEME } from '../theme/theme';
 import { cardAccent, cssColor, rgbaColor, type CardTone } from '../theme/avm-tokens';
 import { cardHeader, goldRule, iconButton } from './card-kit';
@@ -556,10 +557,17 @@ function composeDropsBlock(
         Row({ width: 'fill', gap: 8, alignItems: 'center' }, () => {
           Rect({ width: 3, height: 18, color: theme.colors.focusRing });
           Text('掉落', { size: 'sm', tone: 'primary' });
+          Rect({ grow: 1, height: 1, color: theme.colors.primary, alpha: 0.3 });
+          Text(`◆ ${view.drops.length}`, { size: 'xs', tone: 'muted' });
         });
         for (const line of view.drops) {
-          Row({ width: 'fill', gap: 8, justifyContent: 'space-between', alignItems: 'center' }, () => {
+          // 每行一枚碎片宝石：碎片按情绪/品格色，结算晶片走金色（同一份主题色表）。
+          const paint = dropIconFor(line);
+          Row({ width: 'fill', gap: 10, alignItems: 'center' }, () => {
+            const icon = Image({ texture: paint.texture, width: 26, height: 26, fit: 'contain' });
+            icon.image.setTint(paint.tint);
             Text(line.name, { size: 'sm' });
+            Spacer({ grow: 1 });
             Text(`×${line.count}`, { size: 'sm', tone: 'primary' });
           });
         }

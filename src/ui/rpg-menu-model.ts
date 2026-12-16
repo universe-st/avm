@@ -38,7 +38,14 @@ import {
 } from '../rpg/items';
 import { ZHOU_QUAN } from '../rpg/characters';
 import { CHARACTER_COLORS } from '../theme/character-colors';
-import { RPG_UI_ASSET_KEYS, UI_ICON_KEYS } from '../assets/keys';
+import { GROWTH_UI_ASSET_KEYS, RPG_UI_ASSET_KEYS, UI_ICON_KEYS } from '../assets/keys';
+import { CHIP_GEM_COLOR } from '../theme/fragment-colors';
+import {
+  fragmentColor,
+  skillIconKey,
+  skillLevelPips,
+  skillUnlockNote,
+} from './growth-icons';
 
 /**
  * 角色 / 物品菜单的派生数据（纯函数，供 UI 和单测共用）。
@@ -274,6 +281,8 @@ export interface ItemRow {
   readonly count: number;
   readonly contextLabel: string;
   readonly iconKey: string;
+  /** 图标染色（结算晶片的金色）；其它物品为 undefined = 原样显示。 */
+  readonly tint?: number;
 }
 
 export const ITEM_ICON_KEYS: Readonly<Record<ItemId, string>> = {
@@ -281,9 +290,9 @@ export const ITEM_ICON_KEYS: Readonly<Record<ItemId, string>> = {
   spicy: RPG_UI_ASSET_KEYS.item.spicy,
   bun: RPG_UI_ASSET_KEYS.item.bun,
   flour: RPG_UI_ASSET_KEYS.item.flour,
-  // 结算晶片没有专属美术：复用主题里的暴击核心图标（同一枚发光菱形），
-  // 不新造资源 key、不跑生成素材（任务 2 的明确约束）。
-  chip: UI_ICON_KEYS.crit,
+  // 结算晶片没有专属美术：复用养成素材里的碎片宝石（与掉落块、技能消耗同一枚），
+  // 只按晶片金染色；不新造资源 key、不跑生成素材（任务 2 的明确约束）。
+  chip: GROWTH_UI_ASSET_KEYS.fragmentGem,
 };
 
 function contextLabel(def: ItemDef): string {
@@ -308,6 +317,7 @@ export function itemRows(run: RunStateV1 | null, filter: ItemFilter): ItemRow[] 
       count: itemCount(run, id),
       contextLabel: contextLabel(def),
       iconKey: ITEM_ICON_KEYS[id],
+      tint: id === CHIP_ITEM_ID ? CHIP_GEM_COLOR : undefined,
     };
   });
 }
@@ -384,9 +394,37 @@ export function chipExchangeState(run: RunStateV1 | null, allowExchange: boolean
   return { enabled: true, reason: `兑换全部 ${chips} 枚 · 得到 ¥${value}`, chips, value };
 }
 
+/** 详情面板里那行兑换预览：`可兑换 ¥10` / `暂无可兑换的结算晶片`。 */
+export interface ChipExchangePreview {
+  readonly chips: number;
+  readonly value: number;
+  readonly text: string;
+}
+
+/**
+ * 兑换预览（纯展示，不含「能不能换」的判定）。
+ *
+ * 与 `chipExchangeState` 同一份折算（`CHIP_EXCHANGE_VALUE`），
+ * 但**只回答「现在这批能换多少钱」**——按钮可用性与原因仍由上面那个状态函数给出。
+ */
+export function chipExchangePreview(run: RunStateV1 | null): ChipExchangePreview {
+  const chips = chipCount(run);
+  const value = chips * CHIP_EXCHANGE_VALUE;
+  return {
+    chips,
+    value,
+    text: chips > 0 ? `可兑换 ¥${value}` : '暂无可兑换的结算晶片',
+  };
+}
+
 /** 物品页的零钱行（`零钱 ¥N`）。场景/角色页也能复用同一句文案。 */
 export function moneyText(run: RunStateV1 | null): string {
   return `零钱 ¥${run ? Math.max(0, Math.floor(run.money)) : 0}`;
+}
+
+/** 钱袋条上的零钱数值（`¥25`）；标签「零钱」由版式单独给，避免同一行写两遍。 */
+export function moneyAmountText(run: RunStateV1 | null): string {
+  return `¥${run ? Math.max(0, Math.floor(run.money)) : 0}`;
 }
 
 /** 当前晶片数量（物品页摘要用；预览不写盘也照样显示）。 */
@@ -404,6 +442,8 @@ export interface SkillCostRow {
   readonly name: string;
   /** 情绪种类 key（`joy` / `angry` / `calm`）。 */
   readonly emotion: string;
+  /** 碎片代表色（主题色表；技能页小宝石按它上色）。 */
+  readonly color: number;
   readonly have: number;
   readonly need: number;
   readonly met: boolean;
@@ -413,8 +453,14 @@ export interface SkillRow {
   readonly id: string;
   readonly name: string;
   readonly desc: string;
+  /** 技能图标（`UI_ICON_KEYS` / `GROWTH_UI_ASSET_KEYS`，见 `growth-icons.ts`）。 */
+  readonly iconKey: string;
   readonly level: number;
   readonly maxLevel: number;
+  /** 等级刻痕：5 档里点亮到当前 Lv（未到为 false → 暗色）。 */
+  readonly levelPips: readonly boolean[];
+  /** 不可升级技能的信息行（`心图 · 勇敢瑰宝解锁`）；普通攻击等为 null。 */
+  readonly unlockNote: string | null;
   /** 当前威力倍率（Lv.1 = 1）。 */
   readonly powerMultiplier: number;
   /** `威力 ×1.00（基准）` / `威力 ×1.10（+10%）`。 */
@@ -459,8 +505,11 @@ export function skillRows(run: RunStateV1, character: CharacterStateV1): SkillRo
       id,
       name: def.name,
       desc: def.desc,
+      iconKey: skillIconKey(id),
       level: skillLevelOf(character, id),
       maxLevel: status.maxLevel,
+      levelPips: skillLevelPips(skillLevelOf(character, id), status.maxLevel),
+      unlockNote: skillUnlockNote(id),
       powerMultiplier: status.powerMultiplier,
       powerText: multiplierText(status.powerMultiplier),
       nextPowerText: next === null ? null : `下一级 ${multiplierText(next)}`,
@@ -470,6 +519,7 @@ export function skillRows(run: RunStateV1, character: CharacterStateV1): SkillRo
         id: cost.id,
         name: cost.name,
         emotion: cost.emotion,
+        color: fragmentColor(cost.id),
         have: cost.have,
         need: cost.need,
         met: cost.have >= cost.need,

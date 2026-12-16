@@ -5,12 +5,13 @@ import { ref, type Ref } from '@phaser-mvvm/core';
 import type Phaser from 'phaser';
 import type { Length } from '@phaser-mvvm/layout';
 import type { AttributeKey } from '../rpg/attributes';
-import { GROWTH_UI_ASSET_KEYS, RPG_UI_ASSET_KEYS } from '../assets/keys';
+import { GROWTH_UI_ASSET_KEYS, RPG_UI_ASSET_KEYS, UI_ICON_KEYS } from '../assets/keys';
 import type { RunStateV1 } from '../rpg/run-state';
-import { CHIP_ITEM_ID, ITEM_DEFS, ITEM_ORDER, type ItemId } from '../rpg/items';
+import { CHIP_EXCHANGE_VALUE, CHIP_ITEM_ID, ITEM_DEFS, ITEM_ORDER, type ItemId } from '../rpg/items';
 import { isNewItem, itemCount } from '../rpg/run-state';
 import { AVM_THEME } from '../theme/theme';
 import { CARD_TOKENS, cssColor, displayFontStyle } from '../theme/avm-tokens';
+import { CHIP_GEM_COLOR } from '../theme/fragment-colors';
 import { audioDirector } from '../audio/audio-director';
 import { goldRule, progressBar } from './card-kit';
 import {
@@ -43,8 +44,9 @@ import {
   itemRoute,
   itemUseState,
   chipExchangeState,
+  chipExchangePreview,
   chipCount,
-  moneyText,
+  moneyAmountText,
   ITEM_ICON_KEYS,
   characterUiInfo,
   skillRows,
@@ -428,6 +430,8 @@ function itemRow(
   // 保证四个道具在列表里的图标框完全一致（透明留白不参与视觉尺寸）。
   const iconKey = RPG_UI_ASSET_KEYS.itemTile[row.id as keyof typeof RPG_UI_ASSET_KEYS.itemTile] ?? row.iconKey;
   const icon = button.scene.add.image(0, 0, iconKey).setOrigin(0, 0).setDisplaySize(38, 38);
+  // 结算晶片与详情页同一枚宝石、同一个金色（列表/详情不能一金一白）。
+  if (row.tint !== undefined) icon.setTint(row.tint);
   button.setIcon(icon);
   // Button 按「图标 + 文本」整体居中，短名字会让图标右移；固定 label 宽度，
   // 让四个图标从同一个 x 开始。
@@ -441,7 +445,9 @@ function itemDetail(id: ItemId, model: ItemPageModel): void {
     // 图标底衬：居中一块 `surfaceAlt` 卡中卡（不用 alignSelf：grow 列里的 fill 基准会跑偏）。
     Row({ width: 'fill', justifyContent: 'center' }, () => {
       Panel({ width: 96, height: 96, padding: 6, variant: 'surfaceAlt', radius: 8 }, () => {
-        Image({ texture: ITEM_ICON_KEYS[id], width: 'fill', height: 'fill', fit: 'contain' });
+        const icon = Image({ texture: ITEM_ICON_KEYS[id], width: 'fill', height: 'fill', fit: 'contain' });
+        // 结算晶片走晶片金，与掉落块 / 列表行保持同一个色。
+        if (id === CHIP_ITEM_ID) icon.image.setTint(CHIP_GEM_COLOR);
       });
     });
     Row({ width: 'fill', gap: 8, alignItems: 'center', justifyContent: 'center' }, () => {
@@ -466,6 +472,14 @@ function itemDetail(id: ItemId, model: ItemPageModel): void {
        * 那条探索 buff 链（DESIGN-GROWTH §4.3）。按钮文案与不可用原因都来自
        * `chipExchangeState()`，与场景侧的 `FieldBag.exchangeChips()` 同一口径。
        */
+      // 兑换预览：1 枚 = 5 零钱，先把「现在能换多少」写在按钮上面。
+      Text(
+        () => {
+          const preview = chipExchangePreview(model.run.value);
+          return preview.chips > 0 ? `${preview.text} · 1 枚 = ¥${CHIP_EXCHANGE_VALUE}` : preview.text;
+        },
+        { size: 'xs', tone: 'primary', align: 'center', width: 'fill' },
+      );
       Button('兑换为零钱', {
         variant: 'primary',
         size: 'md',
@@ -516,11 +530,35 @@ const ITEM_DETAIL_WIDTH =
 export function buildItemPage(model: ItemPageModel): void {
   Column({ width: 'fill', height: 'auto', gap: TOUCH?.gap ?? 8, alignItems: 'stretch' }, () => {
     buildTabs('items', model.onGoTab);
-    // 零钱与结算晶片是「本周目的钱」：物品页顶部固定给一行，兑换前后立刻可见。
-    Row({ width: 'fill', gap: 12, justifyContent: 'space-between', alignItems: 'center' }, () => {
-      Text(() => moneyText(model.run.value), { size: 'sm', tone: 'primary' });
-      Text(() => `结算晶片 ×${chipCount(model.run.value)}`, { size: 'xs', tone: 'muted' });
-    });
+    // 零钱与结算晶片是「本周目的钱」：顶部一条带底衬的「钱袋条」，兑换前后立刻可见。
+    // 左 = 零钱（菱形核心图标 + 大字），右 = 结算晶片（碎片宝石 + 金标），中间留白。
+    Panel(
+      {
+        width: 'fill',
+        direction: 'horizontal',
+        alignItems: 'center',
+        gap: 12,
+        padding: [8, 14],
+        variant: 'surfaceAlt',
+        radius: 8,
+        blockPointer: false,
+      },
+      () => {
+        const moneyIcon = Image({ texture: UI_ICON_KEYS.crit, width: 30, height: 30 });
+        moneyIcon.image.setTint(CARD_TOKENS.gold);
+        Column({ gap: 0 }, () => {
+          Text('零钱', { size: 'xs', tone: 'muted' });
+          Text(() => moneyAmountText(model.run.value), { size: 'md', tone: 'primary' });
+        });
+        Spacer({ grow: 1 });
+        const chipIcon = Image({ texture: GROWTH_UI_ASSET_KEYS.fragmentGem, width: 26, height: 26 });
+        chipIcon.image.setTint(CHIP_GEM_COLOR);
+        Column({ gap: 0, alignItems: 'end' }, () => {
+          Text('结算晶片', { size: 'xs', tone: 'muted' });
+          Text(() => `×${chipCount(model.run.value)}`, { size: 'md', style: displayFontStyle(24) });
+        });
+      },
+    );
     Row({ width: 'fill', height: 570, gap: ITEM_COLUMN_GAP, alignItems: 'stretch' }, () => {
       // 左：筛选 + 列表，坐在一块底衬上。
       Panel(
@@ -610,37 +648,86 @@ function skillCard(characterId: string, initial: SkillRow, model: SkillPageModel
   const row = (): SkillRow => skillRowOf(model, characterId, initial.id) ?? initial;
   const accent = CARD_TOKENS.gold;
   Panel(
-    { width: 'fill', variant: 'surfaceAlt', radius: 8, padding: [10, 14], gap: 6, blockPointer: false },
+    { width: 'fill', variant: 'surfaceAlt', radius: 8, padding: [12, 14], gap: 8, blockPointer: false },
     () => {
-      Row({ width: 'fill', justifyContent: 'space-between', alignItems: 'center' }, () => {
-        Row({ gap: 8, alignItems: 'center' }, () => {
-          Rect({ width: 5, height: 22, color: accent });
-          Text(() => row().name, { size: 'md', tone: 'primary' });
-          Text(() => `Lv.${row().level}`, { size: 'sm', style: displayFontStyle(24) });
-          // 不可升级（普通攻击）不写「/ 5」：那会暗示它也能往上升。
-          Text(() => (row().upgradable ? `/ ${row().maxLevel}` : ''), { size: 'xs', tone: 'muted' });
+      // 纹章 + 文本两栏：图标进圆形底衬，右侧是名称 / 刻痕 / 描述 / 威力。
+      Row({ width: 'fill', gap: 12, alignItems: 'center' }, () => {
+        // 圆形纹章底衬：底色取 surface（比卡片高一档），图标按主题鎏金染色。
+        Panel(
+          { width: 62, height: 62, radius: 31, variant: 'surface', padding: 7, border: true, blockPointer: false },
+          () => {
+            const icon = Image({ texture: row().iconKey, width: 'fill', height: 'fill', fit: 'contain' });
+            // `icon_pofu` 本身就是鎏金成品图，再乘一层金会发暗，所以只染纯白线稿。
+            if (row().iconKey !== GROWTH_UI_ASSET_KEYS.pofu) icon.image.setTint(accent);
+          },
+        );
+        Column({ width: 'fill', gap: 4 }, () => {
+          Row({ width: 'fill', gap: 8, alignItems: 'center' }, () => {
+            Rect({ width: 5, height: 22, color: accent });
+            Text(() => row().name, { size: 'md', tone: 'primary' });
+            Text(() => `Lv.${row().level}`, { size: 'sm', style: displayFontStyle(24) });
+            // 不可升级不写「/ 5」（那会暗示它也能往上升）：破釜突刺标心图出处，普通攻击靠底部「不可升级」。
+            Text(() => (row().upgradable ? `/ ${row().maxLevel}` : (row().unlockNote ?? '')), {
+              size: 'xs',
+              tone: 'muted',
+            });
+            Spacer({ grow: 1 });
+            Text(() => row().emissionText, { size: 'xs', tone: 'muted', maxLines: 1 });
+          });
+          // 等级刻痕：5 颗 ◆，点亮到当前 Lv；不可升级的技能没有档位可爬，不画刻痕。
+          Row({
+            gap: 3,
+            alignItems: 'center',
+            visible: () => row().upgradable,
+          }, () => {
+            for (const [index] of initial.levelPips.entries()) {
+              Text('◆', {
+                size: 'xs',
+                tone: () => (row().levelPips[index] ? 'primary' : 'muted'),
+              });
+            }
+          });
         });
-        Text(() => row().emissionText, { size: 'xs', tone: 'muted', maxLines: 1 });
       });
+      Text(() => row().desc, { size: 'xs', tone: 'muted', width: 'fill', maxLines: 2 });
       Text(
         () => (row().nextPowerText ? `${row().powerText}　→　${row().nextPowerText}` : row().powerText),
         { size: 'sm', width: 'fill' },
       );
-      // 逐情绪一行：`欢欣的残片 1/1`；碎片不足的那项走危险色。
-      Row({ width: 'fill', gap: 14, alignItems: 'center' }, () => {
+      // 逐情绪一颗「碎片 chip」：小宝石（按情绪上色）+ 碎片名 + 持有/需要；
+      // 不够的那颗整行走危险色。窄屏放不下时自动换行。
+      Row({ width: 'fill', gap: 6, alignItems: 'center', wrap: true }, () => {
         for (const emotion of emotionsForSkill(initial.id)) {
-          Text(
-            () => {
-              const cost = row().costs.find((entry) => entry.emotion === emotion);
-              return cost ? `${cost.name} ${cost.have}/${cost.need}` : '';
-            },
+          const paint = initial.costs.find((entry) => entry.emotion === emotion);
+          Panel(
             {
-              size: 'xs',
-              tone: () => {
-                const cost = row().costs.find((entry) => entry.emotion === emotion);
-                if (!cost) return 'muted';
-                return cost.met ? 'primary' : 'danger';
-              },
+              padding: [2, 9],
+              radius: 999,
+              variant: 'surface',
+              border: true,
+              direction: 'horizontal',
+              gap: 6,
+              alignItems: 'center',
+              blockPointer: false,
+              visible: () => row().costs.some((entry) => entry.emotion === emotion),
+            },
+            () => {
+              const gem = Image({ texture: GROWTH_UI_ASSET_KEYS.fragmentGem, width: 18, height: 18 });
+              gem.image.setTint(paint?.color ?? CHIP_GEM_COLOR);
+              Text(
+                () => {
+                  const cost = row().costs.find((entry) => entry.emotion === emotion);
+                  return cost ? `${cost.name} ${cost.have}/${cost.need}` : '';
+                },
+                {
+                  size: 'xs',
+                  tone: () => {
+                    const cost = row().costs.find((entry) => entry.emotion === emotion);
+                    if (!cost) return 'muted';
+                    return cost.met ? 'primary' : 'danger';
+                  },
+                },
+              );
             },
           );
         }

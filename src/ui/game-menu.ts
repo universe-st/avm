@@ -19,7 +19,7 @@ import type { AttributeKey } from '../rpg/attributes';
 import { buildCharacterPage, buildHeartPage, buildItemPage, buildSkillPage } from './rpg-menu';
 import { characterUiInfo, itemSelection, type ItemFilter } from './rpg-menu-model';
 import { audioDirector } from '../audio/audio-director';
-import { RPG_UI_ASSET_KEYS, UI_ICON_KEYS } from '../assets/keys';
+import { GROWTH_UI_ASSET_KEYS, RPG_UI_ASSET_KEYS, UI_ICON_KEYS } from '../assets/keys';
 import { AVM_THEME } from '../theme/theme';
 import { CARD_TOKENS } from '../theme/avm-tokens';
 import { cardHeader, goldRule, iconButton } from './card-kit';
@@ -280,7 +280,9 @@ export function openGameMenu(mvvm: MVVMPlugin, options: GameMenuOptions): ModalH
                       iconButton('技能', sizedIcon(scene, UI_ICON_KEYS.thrust), {
                         width: 'fill', onClick: () => { audioDirector.playClick(); go('skills'); },
                       });
-                      iconButton('心图', sizedIcon(scene, UI_ICON_KEYS.will), {
+                      // 心图入口用「本心」徽记（256×256 新素材）：`sizedIcon` 直接按显示尺寸缩放，
+                      // 不假设源图是 96px 图标集，36px 下也不糊。
+                      iconButton('心图', sizedIcon(scene, GROWTH_UI_ASSET_KEYS.heartCore), {
                         width: 'fill', onClick: () => { audioDirector.playClick(); go('heart'); },
                       });
                       iconButton('物品', sizedIcon(scene, UI_ICON_KEYS.item), {
