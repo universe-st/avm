@@ -1,5 +1,6 @@
 import { ATTRIBUTE_LABELS, ATTRIBUTE_ORDER, type AttributeKey } from '../rpg/attributes';
 import { expToNext, grantExperience } from '../rpg/level';
+import type { DropLine } from '../rpg/drops';
 
 /**
  * 战斗结算（胜利 / 失败）面板的**纯展示逻辑**（无 Phaser 依赖，可 Node 单测）。
@@ -45,6 +46,13 @@ export interface BattleVictoryReport {
     readonly to: number;
     readonly gains: AttributeGain;
   }[];
+  /**
+   * 本场掉落（2026-12-16 任务 2）：胜利才有，战败 / 旧调用方省略。
+   *
+   * 单独一块渲染，**不进 `rows`**：`rows` 是旧结算文案的逐字契约（经验/等级/成长/生命），
+   * 掉落换了名字不该让那条契约跟着破。
+   */
+  readonly drops?: readonly DropLine[];
 }
 
 /** 语义别名：失败结算复用的是同一个报告结构，不另造一份。 */
@@ -174,6 +182,10 @@ export interface SettlementView extends VictoryView {
   readonly hpText: string;
   /** 生命条旁边那截数字（胜利 `80/112`、失败 `已恢复至 100/100`）。 */
   readonly hpValueText: string;
+  /** 掉落清单（名称 × 数量）；战败 / 没有掉落时为空数组。 */
+  readonly drops: readonly DropLine[];
+  /** 一行兜底文本：`欢欣的残片 ×1 · 梦域结算晶片 ×1`。 */
+  readonly dropsText: string;
 }
 
 export function buildSettlementView(
@@ -184,6 +196,7 @@ export function buildSettlementView(
   const end = expSnapshotAt(report.levelBefore, report.expBefore, report.expGained);
   const hpMax = Math.max(0, report.hpMax);
   const hpText = settlementHpText(report.hp, report.hpMax, kind);
+  const drops = report.drops ?? [];
   return {
     kind,
     rows: buildSettlementRows(report, kind),
@@ -203,6 +216,8 @@ export function buildSettlementView(
     hpText,
     hpValueText: hpText.replace(/^生命 /u, ''),
     levelUpAt: levelUpFraction(report),
+    drops,
+    dropsText: drops.map((line) => line.text).join(' · '),
   };
 }
 

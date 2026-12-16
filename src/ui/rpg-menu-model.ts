@@ -22,6 +22,8 @@ import {
   ITEM_DEFS,
   ITEM_ORDER,
   MAX_ACTIVE_BUFFS,
+  CHIP_EXCHANGE_VALUE,
+  CHIP_ITEM_ID,
   hasActiveBuff,
   itemUsableIn,
   type ItemDef,
@@ -269,9 +271,13 @@ export const ITEM_ICON_KEYS: Readonly<Record<ItemId, string>> = {
   spicy: RPG_UI_ASSET_KEYS.item.spicy,
   bun: RPG_UI_ASSET_KEYS.item.bun,
   flour: RPG_UI_ASSET_KEYS.item.flour,
+  // 结算晶片没有专属美术：复用主题里的暴击核心图标（同一枚发光菱形），
+  // 不新造资源 key、不跑生成素材（任务 2 的明确约束）。
+  chip: UI_ICON_KEYS.crit,
 };
 
 function contextLabel(def: ItemDef): string {
+  if (def.kind === 'exchange') return '兑换';
   if (def.contexts.includes('story')) return '剧情';
   if (def.contexts.includes('field')) return '探索';
   if (def.contexts.includes('battle')) return '战斗';
@@ -310,6 +316,7 @@ export function itemRoute(id: ItemId): string {
   if (itemUsableIn(id, 'attack')) return '战斗 → 攻击 → 技能窗「攻击道具」区';
   if (itemUsableIn(id, 'battle')) return '战斗 → 底部「物品」\n生命未满时可用';
   if (itemUsableIn(id, 'story')) return '探索 → 物品 → 查看（不消耗）';
+  if (ITEM_DEFS[id].kind === 'exchange') return '探索 / 准备 → 物品 → 详情「兑换」';
   return '探索 → 物品 → 使用';
 }
 
@@ -329,6 +336,9 @@ export function itemUseState(
   if (count <= 0) return { enabled: false, reason: '数量不足' };
   if (!allowItemUse) return { enabled: false, reason: '战斗中只读' };
   if (id === 'phone') return { enabled: true, reason: '查看剧情道具' };
+  // 兑换是独立动作（`chipExchangeState`）：这里只负责让通用「使用」按钮留在不可用态，
+  // 免得结算晶片混进 `planFieldUse` 的 buff 链。
+  if (def.kind === 'exchange') return { enabled: false, reason: '在详情里兑换' };
   if (!itemUsableIn(id, 'field')) {
     if (itemUsableIn(id, 'battle')) return { enabled: false, reason: '战斗中使用' };
     if (itemUsableIn(id, 'attack')) return { enabled: false, reason: '攻击时使用' };
@@ -339,6 +349,39 @@ export function itemUseState(
     return { enabled: false, reason: `持续效果已满 ${MAX_ACTIVE_BUFFS} 个` };
   }
   return { enabled: true, reason: def.useLabel };
+}
+
+/* ------------------------------------------------------------------ *
+ * 结算晶片兑换（任务 2）：独立于 `planFieldUse` 的一条路
+ * ------------------------------------------------------------------ */
+
+export interface ChipExchangeState {
+  /** 可以兑换（有晶片 + 非战斗只读）。 */
+  readonly enabled: boolean;
+  /** 不可兑换时给玩家看的原因；可兑换时是动作摘要。 */
+  readonly reason: string;
+  readonly chips: number;
+  /** 这批晶片能换到的零钱。 */
+  readonly value: number;
+}
+
+export function chipExchangeState(run: RunStateV1 | null, allowExchange: boolean): ChipExchangeState {
+  if (!run) return { enabled: false, reason: '没有角色数据', chips: 0, value: 0 };
+  const chips = Math.max(0, Math.floor(run.inventory[CHIP_ITEM_ID] ?? 0));
+  const value = chips * CHIP_EXCHANGE_VALUE;
+  if (chips <= 0) return { enabled: false, reason: '没有结算晶片', chips, value };
+  if (!allowExchange) return { enabled: false, reason: '战斗中只读', chips, value };
+  return { enabled: true, reason: `兑换全部 ${chips} 枚 · 得到 ¥${value}`, chips, value };
+}
+
+/** 物品页的零钱行（`零钱 ¥N`）。场景/角色页也能复用同一句文案。 */
+export function moneyText(run: RunStateV1 | null): string {
+  return `零钱 ¥${run ? Math.max(0, Math.floor(run.money)) : 0}`;
+}
+
+/** 当前晶片数量（物品页摘要用；预览不写盘也照样显示）。 */
+export function chipCount(run: RunStateV1 | null): number {
+  return run ? itemCount(run, CHIP_ITEM_ID) : 0;
 }
 
 /* ------------------------------------------------------------------ *

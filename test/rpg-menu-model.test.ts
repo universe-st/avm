@@ -5,13 +5,18 @@ import { expToNext, LEVEL_CAP, statsForLevel } from '../src/rpg/level';
 import { previewRun, starterRun, settleBattle, useFieldItem } from '../src/rpg/run-state';
 import { upgradeSkill } from '../src/rpg/skills-upgrade';
 import {
+  ITEM_ICON_KEYS,
   itemRows,
+  itemRoute,
   itemUseState,
   attributeCards,
   characterSummary,
+  chipExchangeState,
+  moneyText,
   skillRows,
   skillIdsFor,
 } from '../src/ui/rpg-menu-model';
+import { UI_ICON_KEYS } from '../src/assets/keys';
 
 const run = {
   ...starterRun(),
@@ -161,6 +166,58 @@ describe('rpg menu model', () => {
     it('keeps the character attribute card in sync with the same stats source', () => {
       const cards = attributeCards(run, zhou);
       expect(cards.find((card) => card.key === 'hp')?.value).toBe(`${zhou.hp} / 100`);
+    });
+  });
+
+  describe('结算晶片（任务 2）', () => {
+    const withChip = { ...run, inventory: { ...run.inventory, chip: 2 } };
+
+    it('chip 出现在「全部」里、归「兑换」，图标复用现有 core key', () => {
+      expect(itemRows(withChip, 'all').map((row) => row.id)).toEqual([
+        'phone', 'spicy', 'bun', 'flour', 'chip',
+      ]);
+      expect(itemRows(withChip, 'consumable').map((row) => row.id)).toEqual(['spicy', 'bun', 'flour']);
+      expect(itemRows(withChip, 'story').map((row) => row.id)).toEqual(['phone']);
+      expect(itemRows(withChip, 'all').find((row) => row.id === 'chip')).toMatchObject({
+        count: 2,
+        contextLabel: '兑换',
+        iconKey: UI_ICON_KEYS.crit,
+      });
+      // 不新造资源 key：与主题里的暴击核心图标是同一张图。
+      expect(ITEM_ICON_KEYS.chip).toBe(UI_ICON_KEYS.crit);
+    });
+
+    it('兑换状态：有晶片 + 非战斗可换；数量/折算值与 1 枚 = 5 零钱一致', () => {
+      expect(chipExchangeState(withChip, true)).toEqual({
+        enabled: true,
+        reason: '兑换全部 2 枚 · 得到 ¥10',
+        chips: 2,
+        value: 10,
+      });
+      expect(chipExchangeState(withChip, false)).toMatchObject({
+        enabled: false,
+        reason: '战斗中只读',
+        chips: 2,
+      });
+      expect(chipExchangeState(run, true)).toMatchObject({
+        enabled: false,
+        reason: '没有结算晶片',
+      });
+      expect(chipExchangeState(null, true).enabled).toBe(false);
+    });
+
+    it('兑换走独立路径：通用「使用」按钮不接管 chip', () => {
+      expect(itemUseState(withChip, 'chip', true)).toMatchObject({
+        enabled: false,
+        reason: '在详情里兑换',
+      });
+      // chip 没有任何 field/battle/attack 上下文 → 不会被 planFieldUse 当消耗品。
+      expect(itemRoute('chip')).toContain('兑换');
+    });
+
+    it('零钱在物品页有可见文案', () => {
+      expect(moneyText({ ...run, money: 25 })).toBe('零钱 ¥25');
+      expect(moneyText(null)).toBe('零钱 ¥0');
     });
   });
 });

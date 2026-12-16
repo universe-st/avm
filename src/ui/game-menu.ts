@@ -147,6 +147,17 @@ export interface GameMenuOptions {
     readonly message: string;
     readonly run?: RunStateV1;
   };
+  /**
+   * 兑换全部梦域结算晶片 → 零钱（2026-12-16 任务 2）。
+   *
+   * 独立于 `onUseItem`：结算晶片不是消耗品，别有任何人把它塞进 `planFieldUse` 那条链。
+   * 省略 = 物品页的兑换按钮只读。
+   */
+  readonly onExchangeChips?: () => {
+    readonly ok: boolean;
+    readonly message: string;
+    readonly run?: RunStateV1;
+  };
 }
 
 export function openGameMenu(mvvm: MVVMPlugin, options: GameMenuOptions): ModalHandle {
@@ -387,6 +398,7 @@ export function openGameMenu(mvvm: MVVMPlugin, options: GameMenuOptions): ModalH
               filter: itemFilter,
               notice: itemNotice,
               allowItemUse: options.allowItemUse === true,
+              allowExchange: options.allowItemUse === true && options.onExchangeChips !== undefined,
               onSelectItem: (id) => {
                 audioDirector.playClick();
                 itemNotice.value = '';
@@ -414,6 +426,22 @@ export function openGameMenu(mvvm: MVVMPlugin, options: GameMenuOptions): ModalH
                 if (result.ok && id !== 'phone') {
                   audioDirector.action('custom');
                   audioDirector.playSfxAt(RPG_UI_ASSET_KEYS.sfx.itemUse, { volume: 0.7 });
+                }
+              },
+              onExchangeChips: () => {
+                if (!options.onExchangeChips) return;
+                const result = options.onExchangeChips();
+                itemNotice.value = result.message;
+                if (result.run) {
+                  run.value = result.run;
+                  selectedItemId.value = itemSelection(result.run, itemFilter.value, selectedItemId.value);
+                  refreshFocus();
+                }
+                if (result.ok) {
+                  audioDirector.action('custom');
+                  audioDirector.playSfxAt(RPG_UI_ASSET_KEYS.sfx.itemUse, { volume: 0.7 });
+                } else {
+                  audioDirector.action('reject');
                 }
               },
               onGoTab: (tab) => {

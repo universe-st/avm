@@ -63,7 +63,8 @@ const PREVIEW_FRAGMENTS: Readonly<Record<string, number>> = {
 export function previewRun(): RunStateV1 {
   return {
     ...starterRun(),
-    inventory: { phone: 1, spicy: 1, bun: 3, flour: 3 },
+    // 结算晶片给 2 枚：物品页截图能同时看到「兑换」与零钱变化，兑换后归零。
+    inventory: { phone: 1, spicy: 1, bun: 3, flour: 3, chip: 2 },
     fragments: PREVIEW_FRAGMENTS,
     flags: { itemUnlocked: true },
   };

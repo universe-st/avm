@@ -97,6 +97,13 @@ import {
 } from '../battle/core/player-form';
 import { maxHpForLevel } from '../rpg/level';
 import { settleBattle, type BattleSettlement, type RunStateV1 } from '../rpg/run-state';
+import {
+  EMPTY_DROPS,
+  applyDrops,
+  dropLines,
+  dropsForEncounter,
+  type DropBundle,
+} from '../rpg/drops';
 import { attackHint, flourHint } from '../ui/battle-target';
 import { ITEM_DEFS } from '../rpg/items';
 import { BattleActor, type BattleActorArt, type BattleStrikeStrip } from '../actors/battle-actor';
@@ -276,6 +283,8 @@ export class BattleCh01Scene extends UIScene {
   /** 结算前的进度：经验条要从这里滚到战后（预览只算不写）。 */
   private runBeforeSettlement: RunStateV1 | null = null;
   private battleSettled = false;
+  /** 本场胜利掉落（战败为空）；面板与背包共用这一份，不各算一遍。 */
+  private settlementDrops: DropBundle = EMPTY_DROPS;
   /** 胜利曲只起一次：`animateVictory` 与预览路径都可能在面板出现前触发。 */
   private victoryBgmStarted = false;
   /** 失败曲《驱逐》同理：`animateDefeat` 与 `showDefeatOverlay` 两条路径都可能先到。 */
@@ -751,6 +760,7 @@ export class BattleCh01Scene extends UIScene {
     this.previousEnemy = false;
     this.settlement = null;
     this.runBeforeSettlement = null;
+    this.settlementDrops = EMPTY_DROPS;
     this.battleSettled = false;
     this.victoryBgmStarted = false;
     this.defeatBgmStarted = false;
@@ -3719,15 +3729,22 @@ export class BattleCh01Scene extends UIScene {
     if (this.battleSettled) return;
     this.battleSettled = true;
     const before = this.run;
+    /**
+     * 本场全部敌人（场上 + 援军）：经验按等级算，掉落按 `codexId ?? id` 查表。
+     * 同一份数组两处共用，避免「经验按 3 只算、掉落只发 2 只」这种分叉。
+     */
+    const enemies = [...this.setup.enemies, ...(this.setup.reserve ?? [])];
     const result = settleBattle(before, {
       victory,
       party: this.state.party.map((unit) => ({ id: unit.id, hp: unit.hp })),
-      enemies: [...this.setup.enemies, ...(this.setup.reserve ?? [])].map((enemy) => ({
+      enemies: enemies.map((enemy) => ({
         level: enemy.level ?? 1,
         ...(enemy.exp === undefined ? {} : { exp: enemy.exp }),
       })),
       itemsUsed: this.state.itemsUsed,
     });
+    // 掉落：胜利按本场全部参战汇总；战败没有掉落（`docs/DESIGN-GROWTH.md` §4.2）。
+    this.settlementDrops = victory ? dropsForEncounter(enemies) : EMPTY_DROPS;
     this.runBeforeSettlement = before;
     this.settlement = result;
     // 同一场的面板重绘不重复结算。重战复用 rawData，下一场继续累加。
@@ -3738,10 +3755,12 @@ export class BattleCh01Scene extends UIScene {
     }
     if (this.preview) {
       // 预览只算一份展示用结算：不改 `run`、不落盘，但 `phase=victory` 也要看到奖励动效。
+      // 演示掉落照常进报告（面板列出掉落），只是不写进任何 RunState / localStorage。
       return;
     }
-    this.run = result.run;
-    saveRunState(result.run);
+    const nextRun = applyDrops(result.run, this.settlementDrops);
+    this.run = nextRun;
+    saveRunState(nextRun);
   }
 
   /**
@@ -3766,6 +3785,8 @@ export class BattleCh01Scene extends UIScene {
       hp: afterCharacter.hp,
       hpMax: maxHpForLevel(afterCharacter.level),
       levelUps: result.levelUps.map((up) => ({ from: up.from, to: up.to, gains: up.gains })),
+      // 掉落清单：碎片名走 `fragmentName()`、晶片走物品名，UI 不认识 id。
+      drops: dropLines(this.settlementDrops),
     };
   }
 

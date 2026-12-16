@@ -12,8 +12,15 @@
  * - 每次战斗结束（胜或败）剩余场次 −1，到 0 移除。
  */
 
-export type ItemId = 'phone' | 'spicy' | 'bun' | 'flour';
-export type ItemKind = 'story' | 'consumable';
+export type ItemId = 'phone' | 'spicy' | 'bun' | 'flour' | 'chip';
+/**
+ * 物品大类。
+ *
+ * `exchange` 是 2026-12-16 加的一类：**不是战斗消耗品**，只在物品详情里兑换
+ * （梦域结算晶片 → 零钱）。它没有 field/battle/attack 任何一个上下文，
+ * 所以战斗物品窗与攻击道具窗天然拿不到它（两处都按上下文 + `consumable` 过滤）。
+ */
+export type ItemKind = 'story' | 'consumable' | 'exchange';
 export type ItemContext = 'field' | 'battle' | 'attack' | 'story';
 
 export interface ItemDef {
@@ -43,6 +50,10 @@ export const SPICY_CRIT_BONUS = 3;
 export const FLOUR_CRIT_DOWN = 3;
 /** 小馒头固定回复量（2026-12-01 用户要求：不要按最大生命百分比，前期太强）。 */
 export const BUN_HEAL = 20;
+/** 结算晶片的物品 id（掉落与兑换共用；不要在场景里再写一遍字符串）。 */
+export const CHIP_ITEM_ID = 'chip';
+/** 兑换价（`docs/DESIGN-GROWTH.md` §4.3：1 枚 = 5 零钱）。 */
+export const CHIP_EXCHANGE_VALUE = 5;
 
 export const ITEM_DEFS: Readonly<Record<ItemId, ItemDef>> = {
   phone: {
@@ -81,9 +92,19 @@ export const ITEM_DEFS: Readonly<Record<ItemId, ItemDef>> = {
     lore: '之所以会剩下这个，\n还不是因为你饿急的时候\n把方便面饼生啃了。',
     useLabel: '投掷',
   },
+  chip: {
+    id: 'chip',
+    name: '梦域结算晶片',
+    kind: 'exchange',
+    // 故意没有任何使用上下文：它不进战斗物品窗，也不进攻击道具窗（DESIGN-GROWTH §4.3）。
+    contexts: [],
+    desc: `梦域的一次性结算凭证\n1 枚 = ${CHIP_EXCHANGE_VALUE} 零钱\n在物品详情里兑换`,
+    lore: '矿工身上的信息态编号，\n解离即核销。\n梦醒之后，它只值一点零钱。',
+    useLabel: '兑换',
+  },
 };
 
-export const ITEM_ORDER: readonly ItemId[] = ['phone', 'spicy', 'bun', 'flour'];
+export const ITEM_ORDER: readonly ItemId[] = ['phone', 'spicy', 'bun', 'flour', 'chip'];
 
 export function itemDef(id: string): ItemDef | null {
   return Object.hasOwn(ITEM_DEFS, id) ? ITEM_DEFS[id as ItemId] : null;

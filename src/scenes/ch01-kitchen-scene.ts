@@ -46,6 +46,13 @@ import { enterModule } from '../app/director';
 import { saveProgress } from '../app/progress';
 import { loadRunState } from '../app/run-store';
 import { FieldBag } from '../app/field-bag';
+import {
+  dropSummaryText,
+  dropsForKitchenKind,
+  isEmptyDrops,
+  type DropBundle,
+  type KitchenDropKind,
+} from '../rpg/drops';
 import { CH01_KITCHEN_BATTLE_ID } from '../battle/data/ch01-kitchen';
 import { audioDirector } from '../audio/audio-director';
 import { bgmManager } from '../audio/bgm-manager';
@@ -237,6 +244,13 @@ const REENTRY_GRACE_MS = 2500;
 /** 「贴着墙才能潜行」提示停留时长。 */
 const SNEAK_HINT_MS = 1500;
 const BACKSTAB_KEY = 'K';
+/**
+ * 背刺掉落物的**主动拾取**半径（设计 px）。
+ *
+ * 走到东西旁边才亮「拾取」；不做自动吸附（DESIGN-GROWTH §4.2「需要主动拾取」）。
+ * 132 ≈ 1.4 格，比交互点的 170/195 紧一点：掉落物是「脚下这一摊」，不该隔着半条走廊就能捡。
+ */
+const DROP_PICK_RADIUS = 132;
 /**
  * 攻击目标反馈（2026-12-14 A08）。
  *
@@ -482,6 +496,23 @@ function isKitchenRetryData(value: unknown): value is KitchenRetryData {
 }
 
 /**
+ * 背刺掉落物：世界层上的那一摊东西 + 它的名称提示。
+ *
+ * 掉落数据本身是纯的（`src/rpg/drops.ts`）；这里只持有 Phaser 物件和拾取状态。
+ * `id` 用怪的 `def.id`，同一只怪不会掉第二次（`clearedEnemies` 防重之外再兜一层）。
+ */
+interface GroundDrop {
+  readonly id: string;
+  readonly position: MapPoint;
+  readonly drops: DropBundle;
+  /** 世界层名称提示：`欢欣的残片 ×1 · 梦域结算晶片 ×1`。 */
+  readonly labelText: Phaser.GameObjects.Text;
+  readonly ring: Phaser.GameObjects.Ellipse;
+  readonly gem: Phaser.GameObjects.Rectangle;
+  readonly tween: Phaser.Tweens.Tween | null;
+}
+
+/**
  * 第一章第二节《御膳房》P1 白盒。
  *
  * 一张 32×64 灰盒地图；玩家视野/迷雾、巡逻/警戒、背后偷袭、躲藏、
@@ -493,6 +524,13 @@ export class Ch01KitchenScene extends UIScene {
   private recap: KitchenRecap = newKitchenRecap();
   /** 已经被战斗或偷袭清掉的巡逻（本次运行内有效）。 */
   private clearedEnemies = new Set<string>();
+  /**
+   * 背刺留下的地面掉落物（2026-12-16 任务 2）。
+   *
+   * 背刺**不给经验**，只把同一张掉落表变成「地上的东西」，玩家走近按 [E] 主动拾取。
+   * 与 `clearedEnemies` 同一个生命周期：本次运行内有效，失败重开 / 重进本节都会清空。
+   */
+  private groundDrops: GroundDrop[] = [];
   /** 正在跳去战斗，防重复触发。必须在每次进入场景时复位（实例是复用的）。 */
   private encountering = false;
   /** 战斗回来要落的点（遇敌点）；null = 用出生点/检查点。 */
@@ -1319,6 +1357,8 @@ export class Ch01KitchenScene extends UIScene {
     // 已探索区域挂在房间级记忆里：战斗换场景回来仍然亮着（用户 2026-11-29 要求）。
     this.explored = fogMemoryFor(this.room.id).tiles;
     this.enemies = [];
+    // 背刺掉落物跟着本次进入一起重置（地面上的东西不跨场景实例；重进时旧的已被 Phaser 销毁）。
+    this.groundDrops = [];
     this.encountering = false;
     // 注意：`clearedEnemies` / `retryPoint` 由 `init()` 负责清（它先跑），
     // `create()` 里的 resetState 再清一次会把战斗带回来的遇敌点/已清怪擦掉
@@ -1920,6 +1960,18 @@ export class Ch01KitchenScene extends UIScene {
       })),
       chasers: this.enemies.filter((enemy) => enemy.phase === 'chase').map((enemy) => enemy.def.id),
       cleared: [...this.clearedEnemies],
+      /** 背刺掉落（任务 2 验收）：未拾取数量 / 最近一条 / 当前是否够得着。只读快照。 */
+      groundDropCount: this.groundDrops.length,
+      groundDrops: this.groundDrops.map((drop) => ({
+        id: drop.id,
+        x: Math.round(drop.position.x),
+        y: Math.round(drop.position.y),
+        text: dropSummaryText(drop.drops),
+      })),
+      nearestGroundDropId: this.findNearGroundDrop()?.id ?? null,
+      /** 零钱 / 结算晶片（兑换前后对比；预览读的是本次场景样本，不写盘）。 */
+      money: this.bag.read().money,
+      chips: this.bag.read().inventory['chip'] ?? 0,
     };
   }
 
@@ -4147,6 +4199,12 @@ export class Ch01KitchenScene extends UIScene {
     const hide = this.phase === 'return' ? null : this.findNearHide();
     // 躲藏窗口里只提示"躲哪"，别再叠一个"查看传膳门"——两个 [E] 同时挂在屏幕上只会让人犹豫。
     const item = hide || this.phase === 'hide' ? null : this.findNearInteractable();
+    /**
+     * 地面掉落物是**最低优先级**的交互目标（2026-12-16 任务 2）：
+     * 有躲藏点或地图交互物时先让它们（gate / stove / hide 的优先级一个字不动），
+     * 只有玩家站在「没有别的可互动的东西」的位置、且够得着掉落物时，才把它当交互目标。
+     */
+    const drop = hide || item || this.phase === 'hide' ? null : this.findNearGroundDrop();
     this.attackTarget = this.findAttackTarget();
     /**
      * 攻击反馈的唯一来源（A08）：先让 `resolveEngagement()` 算出「这一下会怎样」，
@@ -4178,6 +4236,11 @@ export class Ch01KitchenScene extends UIScene {
       this.interactAvailable.value = true;
       const at = interactableCenter(this.room, item);
       this.showInteractRing(at);
+    } else if (drop) {
+      // 名字 × 数量写在掉落物上方的世界层提示里（按钮那条 258px 放不下两种物品名）。
+      this.interactLabel.value = interactHint('拾取掉落');
+      this.interactAvailable.value = true;
+      this.showInteractRing({ x: drop.position.x, y: drop.position.y + 6 });
     } else {
       this.interactLabel.value = interactHint('交互');
       this.interactAvailable.value = false;
@@ -4716,6 +4779,17 @@ export class Ch01KitchenScene extends UIScene {
     if (item) {
       audioDirector.action('interact');
       this.handleInteractable(item.id);
+      return;
+    }
+    /**
+     * 地面掉落物：**主动拾取**（不是自动吸附）。地图交互物与躲藏点都排在它前面，
+     * 与 `updateNear()` 的高亮目标同一条优先级——按钮亮着「拾取掉落」时按 E 就一定拾取它。
+     */
+    // 「躲起来」那一幕掉落物不参与交互（与 `updateNear()` 的 drop 门槛同一个条件）。
+    const drop = this.phase === 'hide' ? null : this.findNearGroundDrop();
+    if (drop) {
+      audioDirector.action('interact');
+      this.pickUpGroundDrop(drop);
     }
   }
 
@@ -4940,6 +5014,9 @@ export class Ch01KitchenScene extends UIScene {
         // 背刺成功 = 敌人从地图消失 + 变成他的样子 10 秒，**不进战斗、不给经验**。
         this.removeClearedEnemy(target);
         this.recap.ambushes++;
+        // 掉落与胜利同表，但落在地上等玩家主动拾取（2026-12-16 任务 2）。
+        // 用命中前抓的 `targetPos`：淡出/摘怪之后 `target.position` 不再可靠。
+        this.spawnGroundDrop(target.battleKind, targetPos, target.def.id);
         this.beginStealthDisguise(target.battleKind);
         return;
       }
@@ -5036,6 +5113,129 @@ export class Ch01KitchenScene extends UIScene {
     this.time.delayedCall(this.reduced ? 60 : 240, () => {
       if (this.scene.isActive()) target.destroy();
     });
+  }
+
+  /* ------------------------------------------------------------------ *
+   * 背刺掉落：同一张掉落表，掉在地上等玩家主动拾取（2026-12-16 任务 2）
+   * ------------------------------------------------------------------ */
+
+  /**
+   * 在敌人消失处生成地面掉落物（可见的物件 + 名称提示）。
+   *
+   * 掉落数据走 `dropsForKitchenKind()`（= 胜利结算同一张表），**不发经验**、
+   * 不进战斗、不改 `beginStealthDisguise` 的 10 秒伪装。
+   * `sourceId` 用怪的 `def.id`：同一只怪只掉一次（`clearedEnemies` 之外再兜一层）。
+   */
+  private spawnGroundDrop(kind: KitchenDropKind, at: MapPoint, sourceId: string): void {
+    const drops = dropsForKitchenKind(kind);
+    if (isEmptyDrops(drops)) return;
+    if (this.groundDrops.some((drop) => drop.id === sourceId)) return;
+    const summary = dropSummaryText(drops);
+    /**
+     * 深度取 `markers`：掉落是「地上的东西」，角色走过去应该压住它。
+     * 它总出现在玩家刚看过的地方（背刺要求贴到背后 1.2 格），那格已经进探索遮罩，
+     * 所以不会被暗幕吃掉。
+     */
+    const depth = LAYERS.markers + 20;
+    const ring = this.add
+      .ellipse(at.x, at.y + 6, 104, 44, GOLD, 0)
+      .setStrokeStyle(2, GOLD, 0.8)
+      .setDepth(depth);
+    const gem = this.add
+      .rectangle(at.x, at.y - 26, 22, 22, GOLD, 0.92)
+      .setStrokeStyle(2, AVM_THEME.colors.focusRing, 0.65)
+      .setAngle(45)
+      .setDepth(depth + 2);
+    /**
+     * 名称提示挂在**头顶之上**、取 `questMarker` 深度（在角色之上）：
+     * 背刺的落点就在玩家脚边，写在脚下会被自己的贴图吃掉一半（实测截图只剩「宁静」两个字），
+     * 写在胸口又会撞上跟着飘的小白。250 刚好越过人物头顶、又在头顶电子屏（-300）之下。
+     */
+    const labelText = makeSceneText(this, at.x, at.y - 250, `◆ ${summary}`, {
+      size: 16,
+      color: GOLD,
+      alpha: 0.95,
+      originX: 0.5,
+      originY: 0.5,
+      depth: LAYERS.questMarker,
+      stroke: 4,
+    });
+    // 呼吸光：减弱动效下完全不建 tween，只留静态标记。
+    const tween = this.reduced
+      ? null
+      : this.tweens.add({
+          targets: [gem, ring],
+          alpha: { from: 0.95, to: 0.4 },
+          duration: 900,
+          yoyo: true,
+          repeat: -1,
+          ease: 'Sine.easeInOut',
+        });
+    this.groundDrops.push({
+      id: sourceId,
+      position: { x: at.x, y: at.y },
+      drops,
+      labelText,
+      ring,
+      gem,
+      tween,
+    });
+  }
+
+  /** 最近的可拾取掉落物（半径 `DROP_PICK_RADIUS`）；没有就 null。 */
+  private findNearGroundDrop(): GroundDrop | null {
+    const player = this.player;
+    if (!player || this.groundDrops.length === 0) return null;
+    let best: GroundDrop | null = null;
+    let bestDistance = DROP_PICK_RADIUS;
+    for (const drop of this.groundDrops) {
+      const distance = Phaser.Math.Distance.Between(
+        player.position.x,
+        player.position.y,
+        drop.position.x,
+        drop.position.y,
+      );
+      if (distance <= bestDistance) {
+        best = drop;
+        bestDistance = distance;
+      }
+    }
+    return best;
+  }
+
+  /**
+   * 拾取：掉落入包（预览只改本次场景样本）、掉落物消失、交互提示立刻复位。
+   *
+   * 只发一次：拿到的那一条先从 `groundDrops` 里摘掉，之后的按键找不到它。
+   */
+  private pickUpGroundDrop(drop: GroundDrop): void {
+    const summary = dropSummaryText(drop.drops);
+    const collected = this.bag.collect(drop.drops);
+    if (!collected.ok) {
+      audioDirector.action('reject');
+      this.flashKitchenNote('拾取失败：存档写入失败');
+      return;
+    }
+    this.removeGroundDrop(drop);
+    // 交互目标没了：按钮文案/可用态/金圈立刻复位（下一帧 `updateNear()` 再收敛一次）。
+    this.interactAvailable.value = false;
+    this.interactLabel.value = interactHint('交互');
+    this.highlightRing?.setVisible(false);
+    this.flashKitchenNote(`已拾取 ${summary}`);
+  }
+
+  private removeGroundDrop(drop: GroundDrop): void {
+    this.groundDrops = this.groundDrops.filter((entry) => entry !== drop);
+    drop.tween?.remove();
+    drop.ring.destroy();
+    drop.gem.destroy();
+    drop.labelText.destroy();
+  }
+
+  /** 一行临时提示（复用底部那条 note 槽位；到期由 `updateNear()` 清掉）。 */
+  private flashKitchenNote(text: string): void {
+    this.sneakHint.value = text;
+    this.sneakHintUntil = this.time.now + SNEAK_HINT_MS;
   }
 
   /**
@@ -6480,6 +6680,8 @@ export class Ch01KitchenScene extends UIScene {
       onUpgradeSkill: (characterId, skillId) => this.bag.upgradeSkill(characterId, skillId),
       onViewItem: (id) => this.bag.view(id),
       onUseItem: (id) => this.bag.use(id),
+      // 结算晶片兑换（任务 2）：探索/准备阶段可换，战斗中（本菜单）只读。
+      onExchangeChips: () => this.bag.exchangeChips(),
       onClose: () => {
         this.menuModal = null;
         if (this.dialogue) this.scheduleAutoAdvance();

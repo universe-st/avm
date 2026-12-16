@@ -6,7 +6,7 @@ import type { Length } from '@phaser-mvvm/layout';
 import type { AttributeKey } from '../rpg/attributes';
 import { RPG_UI_ASSET_KEYS } from '../assets/keys';
 import type { RunStateV1 } from '../rpg/run-state';
-import { ITEM_DEFS, ITEM_ORDER, type ItemId } from '../rpg/items';
+import { CHIP_ITEM_ID, ITEM_DEFS, ITEM_ORDER, type ItemId } from '../rpg/items';
 import { isNewItem, itemCount } from '../rpg/run-state';
 import { AVM_THEME } from '../theme/theme';
 import { CARD_TOKENS, cssColor, displayFontStyle } from '../theme/avm-tokens';
@@ -18,6 +18,9 @@ import {
   itemRows,
   itemRoute,
   itemUseState,
+  chipExchangeState,
+  chipCount,
+  moneyText,
   ITEM_ICON_KEYS,
   characterUiInfo,
   skillRows,
@@ -71,9 +74,13 @@ export interface ItemPageModel extends RpgPageBase {
   readonly filter: Ref<ItemFilter>;
   readonly notice: Ref<string>;
   readonly allowItemUse: boolean;
+  /** 探索/准备阶段才允许兑换结算晶片；战斗 / 金殿只读。 */
+  readonly allowExchange: boolean;
   readonly onSelectItem: (id: ItemId) => void;
   readonly onFilter: (filter: ItemFilter) => void;
   readonly onUseItem: (id: ItemId) => void;
+  /** 兑换全部结算晶片 → 零钱（独立于 `onUseItem` 的 use 路径）。 */
+  readonly onExchangeChips: () => void;
 }
 
 export interface SkillPageModel extends RpgPageBase {
@@ -378,7 +385,8 @@ function itemRow(
   button.setIcon(icon);
   // Button 按「图标 + 文本」整体居中，短名字会让图标右移；固定 label 宽度，
   // 让四个图标从同一个 x 开始。
-  button.label.setFixedSize(130, 0);
+  // 130 时「梦域结算晶片」会被切掉一个字（实测截图）；150 仍装得下图标 + 两行文本。
+  button.label.setFixedSize(150, 0);
 }
 
 function itemDetail(id: ItemId, model: ItemPageModel): void {
@@ -392,7 +400,10 @@ function itemDetail(id: ItemId, model: ItemPageModel): void {
     });
     Row({ width: 'fill', gap: 8, alignItems: 'center', justifyContent: 'center' }, () => {
       Text(def.name, { size: 'lg', maxLines: 1, ellipsis: true });
-      Text(def.kind === 'story' ? '剧情' : '消耗', { size: 'xs', tone: 'primary' });
+      Text(def.kind === 'story' ? '剧情' : def.kind === 'exchange' ? '兑换' : '消耗', {
+        size: 'xs',
+        tone: 'primary',
+      });
     });
     Text(() => {
       const current = model.run.value;
@@ -403,21 +414,41 @@ function itemDetail(id: ItemId, model: ItemPageModel): void {
     Text(itemRoute(id), { size: 'xs', tone: 'primary', width: 'fill', wrap: true });
     Text(def.lore, { size: 'sm', tone: 'muted', maxLines: 4, width: 'fill' });
     Spacer({ grow: 1 });
-    Button(() => (id === 'phone' ? '查看' : def.useLabel), {
-      variant: 'primary',
-      size: 'md',
-      width: 'fill',
-      disabled: () => !itemUseState(model.run.value, id, model.allowItemUse).enabled,
-      onClick: () => model.onUseItem(id),
-    });
-    Text(() => {
-      const state = itemUseState(model.run.value, id, model.allowItemUse);
-      return state.enabled ? '' : state.reason;
-    }, {
-      size: 'xs',
-      tone: 'muted',
-      align: 'center',
-    });
+    if (id === CHIP_ITEM_ID) {
+      /**
+       * 结算晶片走**独立的兑换动作**：它不是战斗消耗品，也不能借 `planFieldUse`
+       * 那条探索 buff 链（DESIGN-GROWTH §4.3）。按钮文案与不可用原因都来自
+       * `chipExchangeState()`，与场景侧的 `FieldBag.exchangeChips()` 同一口径。
+       */
+      Button('兑换为零钱', {
+        variant: 'primary',
+        size: 'md',
+        width: 'fill',
+        disabled: () => !chipExchangeState(model.run.value, model.allowExchange).enabled,
+        onClick: () => model.onExchangeChips(),
+      });
+      Text(() => chipExchangeState(model.run.value, model.allowExchange).reason, {
+        size: 'xs',
+        tone: 'muted',
+        align: 'center',
+      });
+    } else {
+      Button(() => (id === 'phone' ? '查看' : def.useLabel), {
+        variant: 'primary',
+        size: 'md',
+        width: 'fill',
+        disabled: () => !itemUseState(model.run.value, id, model.allowItemUse).enabled,
+        onClick: () => model.onUseItem(id),
+      });
+      Text(() => {
+        const state = itemUseState(model.run.value, id, model.allowItemUse);
+        return state.enabled ? '' : state.reason;
+      }, {
+        size: 'xs',
+        tone: 'muted',
+        align: 'center',
+      });
+    }
   });
 }
 
@@ -439,6 +470,11 @@ const ITEM_DETAIL_WIDTH =
 export function buildItemPage(model: ItemPageModel): void {
   Column({ width: 'fill', height: 'auto', gap: TOUCH?.gap ?? 8, alignItems: 'stretch' }, () => {
     buildTabs('items', model.onGoTab);
+    // 零钱与结算晶片是「本周目的钱」：物品页顶部固定给一行，兑换前后立刻可见。
+    Row({ width: 'fill', gap: 12, justifyContent: 'space-between', alignItems: 'center' }, () => {
+      Text(() => moneyText(model.run.value), { size: 'sm', tone: 'primary' });
+      Text(() => `结算晶片 ×${chipCount(model.run.value)}`, { size: 'xs', tone: 'muted' });
+    });
     Row({ width: 'fill', height: 570, gap: ITEM_COLUMN_GAP, alignItems: 'stretch' }, () => {
       // 左：筛选 + 列表，坐在一块底衬上。
       Panel(

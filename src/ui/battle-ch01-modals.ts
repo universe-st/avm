@@ -536,6 +536,38 @@ function composeSettlementBlock(
   );
 }
 
+/**
+ * 掉落块（2026-12-16 任务 2）：一块 `surfaceAlt` 面板，逐行「名称 ×数量」。
+ *
+ * 只在**胜利**有掉落时建（战败报告里 `drops` 为空 → 整块不出现）。
+ * 名称已经在 `src/rpg/drops.ts` 解析好（碎片走 `fragmentName()`，晶片走物品名），
+ * UI 不认识 id。
+ */
+function composeDropsBlock(
+  view: SettlementView,
+  reveal: RevealNode,
+  theme: ReturnType<typeof getTheme>,
+): void {
+  if (view.drops.length === 0) return;
+  reveal(
+    Panel(
+      { width: 'fill', padding: 16, gap: 8, variant: 'surfaceAlt', radius: 8, name: 'settlement-drops' },
+      () => {
+        Row({ width: 'fill', gap: 8, alignItems: 'center' }, () => {
+          Rect({ width: 3, height: 18, color: theme.colors.focusRing });
+          Text('掉落', { size: 'sm', tone: 'primary' });
+        });
+        for (const line of view.drops) {
+          Row({ width: 'fill', gap: 8, justifyContent: 'space-between', alignItems: 'center' }, () => {
+            Text(line.name, { size: 'sm' });
+            Text(`×${line.count}`, { size: 'sm', tone: 'primary' });
+          });
+        }
+      },
+    ),
+  );
+}
+
 /** 升级高光：星标回弹 + 升级标题下金光扫过。`reduced` 下不建任何 tween。 */
 function flashedLevel(
   scene: Phaser.Scene,
@@ -992,6 +1024,8 @@ export function openBattleVictory(
                 }),
               );
               if (view) composeSettlementBlock(view, refs, reveal, theme, skip);
+              // 掉落只挂在胜利卡上（战败没有掉落；DESIGN-GROWTH §4.2）。
+              if (view) composeDropsBlock(view, reveal, theme);
               if (callbacks.lines.length > 0) {
                 reveal(
                   Text(callbacks.lines.join('\n'), {

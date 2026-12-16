@@ -1,6 +1,7 @@
 import type { ItemId } from '../rpg/items';
 import { itemCount, markItemSeen, previewRun, useFieldItem, type RunStateV1 } from '../rpg/run-state';
 import { SKILL_UPGRADE_REASON_TEXT, skillPowerMultiplier, upgradeSkill } from '../rpg/skills-upgrade';
+import { applyDrops, exchangeChips, type DropBundle } from '../rpg/drops';
 import { SKILLS } from '../battle/data/skills';
 import { loadRunState, saveRunState } from './run-store';
 
@@ -40,6 +41,32 @@ export class FieldBag {
     return {
       ok: true,
       message: `${name} 升到 Lv.${result.level} · 威力 ×${skillPowerMultiplier(result.level).toFixed(2)}`,
+      run: result.run,
+    };
+  }
+
+  /** 掉落入包（战斗胜利 / 背刺拾取共用）：预览只改本次场景内的样本，不写盘。 */
+  collect(drops: DropBundle): { readonly ok: boolean; readonly run?: RunStateV1 } {
+    const current = this.read();
+    const next = applyDrops(current, drops);
+    if (next === current) return { ok: true, run: current };
+    return this.write(next) ? { ok: true, run: next } : { ok: false };
+  }
+
+  /**
+   * 物品页「兑换」：全部结算晶片 → 零钱（1 枚 = 5）。
+   *
+   * 走独立的归约路径，**不经过 `planFieldUse`**：结算晶片不是消耗品，
+   * 不能借用探索 buff 那条链（DESIGN-GROWTH §4.3）。
+   */
+  exchangeChips(): { readonly ok: boolean; readonly message: string; readonly run?: RunStateV1 } {
+    const current = this.read();
+    const result = exchangeChips(current);
+    if (!result.ok) return { ok: false, message: '没有可兑换的结算晶片。' };
+    if (!this.write(result.run)) return { ok: false, message: '保存失败，未兑换。' };
+    return {
+      ok: true,
+      message: `兑换 ${result.chips} 枚结算晶片 · 零钱 ¥${result.run.money}`,
       run: result.run,
     };
   }
