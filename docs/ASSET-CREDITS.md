@@ -1520,3 +1520,89 @@ v2 起改成每人一张、纯绿幕底（方便抠像），替换原来的 2×2
 - 交付物是仓内原画的离线合成。游戏素材大师 image 任务 `imxo057t5c88f93` 以本项目人物和旧卡为参考，按两列六行请求一张分镜。首次和仅重试该失败图均返回火山方舟 HTTP 429，产出 0 张，交付物没有使用该任务的生成内容。
 - 人物取 `public/assets/img/character/ch01/` 中的 `portrait_zhou_shocked.png`（`imwvhnl9x52e20a`）、`kitchen/portrait_laoken.png`（`imwvhnlbide10ea`）、`kitchen/portrait_laomai.png`（`imwvhnlbd29006a`）与周全、老肯、御厨、太监、禁军已有方向图。帮厨随地图共用御厨造型，改用斜角和菜篮。应答泡 `reply.png` 来自 `imvwau1iv631020`，旧失败图 `imxjxvdtd0fe082` 继续用于预览和缺图回退。
 - 场景取 D03 `map/ch01/kitchen.webp` 与 `assets-src/map/ch01/kitchen-map/raw/` 的 `gate`、`haystack`、`cabinet`、`basket`、`stove`。`python3 tools/compose-kitchen-failures.py` 用 Pillow 等比取景、镜面分割、绘制发光裂纹与折射碎片、羽化透明边缘，输出 12 张 720×360 WebP q84。无新增外部素材、文案、字体或游戏运行时绘图。
+
+## 28. UI · 心图素材（2026-12-16，AI 生成）
+
+- 文件（`public/assets/img/core/`，11 个，合计 **599,216 B**；全部 `required: false`）：
+  - `heart_sky.webp` 1232×1120（11:10，对应 616×560 设计 px），49,688 B
+  - `heart_core.png` 256×256 RGBA，84,769 B
+  - `heart_virtue_{kind,brave,loyal,humble,reason,diligent,temper}.png` 各 256×256 RGBA（64,541 / 47,608 / 59,897 / 42,041 / 76,113 / 35,501 / 50,176 B）
+  - `fragment_gem.png` 256×256 RGBA，49,952 B；`icon_pofu.png` 256×256 RGBA，38,930 B
+- key：`GROWTH_UI_ASSET_KEYS`（`src/assets/keys.ts`：`img.ui.heart.sky` / `img.ui.heart.core` / `img.ui.heart.virtue.<key>` / `img.ui.fragment.gem` / `img.ui.icon.pofu`）；
+  bundle `core`（常驻）。规格与显示尺寸见 [资源规范](RESOURCE-SPEC.md#22-养成系统心图-ui-素材2026-12-16ai-生成)。
+- 来源：游戏素材大师 · 图片生成（火山方舟 `doubao-seedream-5-5-261028`，`keyBackdrop=transparent` 原生 Alpha，
+  `keying.enabled=false`、`watermark:false`、auto 审核、每个任务 `count:1`）。插件未返回金额，按账号账单为准。
+- 设置：图标 **1024×1024**、星盘背景 **2048×2048**，`sizeMode: custom`、`watermark: false`。
+- 任务（**共 15 个任务 = 15 次生图，0 次失败**；每个任务只出 1 张，重跑见下）：
+  - `imxpv82kl47d4eb` AVM G01 心图星盘背景 → `heart_sky.webp`
+  - `imxpv8pond37614` AVM G02 心图核心徽记 → `heart_core.png`
+  - `imxpv8y715e14c6` AVM G03 心图品格-仁义 → `heart_virtue_kind.png`
+  - `imxpva33sf4ae26` AVM G04 心图品格-勇敢 → `heart_virtue_brave.png`
+  - `imxpva341c4afa8` AVM G05 心图品格-忠诚 → `heart_virtue_loyal.png`
+  - `imxpva34ee36c95` AVM G07 心图品格-理性 → `heart_virtue_reason.png`
+  - `imxpva6aw298614` AVM G09 心图品格-节制 → `heart_virtue_temper.png`
+  - `imxpva6b309a6d6` AVM G10 碎片宝石 → `fragment_gem.png`
+  - `imxpvd0hj1a555d` AVM G12 心图品格-勤奋（重跑）→ `heart_virtue_diligent.png`
+  - `imxpvd0hrd3b7f9` AVM G13 技能图标-破釜突刺（重跑）→ `icon_pofu.png`
+  - `imxpverjl267271` AVM G15 心图品格-谦逊（重跑 2）→ `heart_virtue_humble.png`
+  - 弃用（原始件仍在 `~/.dsh/game-material-master/image-jobs/<jobId>/out/`）：
+    `imxpva3471a6159`（G06 谦逊首版：麦穗直立，没画出「向下低垂」）、
+    `imxpva6aoaba549`（G08 勤奋首版：锤头变成一大块白色实心圆角矩形，缩到 48px 读成白团）、
+    `imxpva6b974297a`（G11 破釜首版：20.8% 半透明灰色柔光雾，深色底上是一团灰烟）、
+    `imxpvd0hx383d32`（G14 谦逊 v2：金色麦穗后面多出一层偏移的白色轮廓，缩到 48px 像重影）。
+- 原始件（保真，随仓库保存）：`assets-src/ui/heart/raw/{heart_sky,heart_core,virtue_<key>,fragment_gem,icon_pofu}.png`。
+- 提示词（完整，逐个）：
+
+  ```text
+  极暗的深空星盘背景图，墨蓝黑色夜空，中央一片非常淡的靛蓝与暗金星云微光，稀疏细小的金色星尘，极淡的弧形轨迹暗纹，中心区域留空且最暗，四周暗角，没有任何人物、图标、文字、数字、边框或 UI 元素，扁平 2D 游戏界面背景，柔和细腻不抢前景，1:1
+  ```
+
+  ```text
+  游戏 UI 徽记：一枚发光的『本心』星盘核心，中心是明亮菱形的星核，外面环绕细金圆环和七段对称的莲瓣与星弧，黄金与冷白双色，细线加柔和光晕，2D 扁平线性风格，透明背景 alpha，无文字无数字无边框无水印，居中占画面 78%
+  ```
+
+  ```text
+  游戏 UI 线性徽记图标：双手托起一颗心，象征仁义，纯白与暖金单色，线条均匀圆头，对称简洁，2D 扁平矢量风格，透明背景 alpha，无文字无数字无字母无边框无水印，图标居中占画面约 72%，适合深色界面。
+  ```
+
+  ```text
+  游戏 UI 线性徽记图标：一柄向上直立的短剑，剑身缠绕向上火焰，象征勇敢，纯白与暖金单色，线条均匀圆头，对称简洁，2D 扁平矢量风格，透明背景 alpha，无文字无数字无字母无边框无水印，图标居中占画面约 72%，适合深色界面。
+  ```
+
+  ```text
+  游戏 UI 线性徽记图标：一面厚重盾牌中央嵌一颗四芒星，象征忠诚，纯白与暖金单色，线条均匀圆头，对称简洁，2D 扁平矢量风格，透明背景 alpha，无文字无数字无字母无边框无水印，图标居中占画面约 72%，适合深色界面。
+  ```
+
+  ```text
+  游戏 UI 线性徽记图标：一枚圆环中悬浮多面菱形晶石与星盘指针，象征理性，纯白与暖金单色，线条均匀圆头，对称简洁，2D 扁平矢量风格，透明背景 alpha，无文字无数字无字母无边框无水印，图标居中占画面约 72%，适合深色界面。
+  ```
+
+  ```text
+  游戏 UI 线性徽记图标：一架对称的天平，象征节制，纯白与暖金单色，线条均匀圆头，对称简洁，2D 扁平矢量风格，透明背景 alpha，无文字无数字无字母无边框无水印，图标居中占画面约 72%，适合深色界面。
+  ```
+
+  ```text
+  游戏 UI 线性徽记图标：一枚多面切割的菱形晶石宝石，内部有细碎切面线条，象征梦域碎片，纯白与暖金单色，线条均匀圆头，对称简洁，2D 扁平矢量风格，透明背景 alpha，无文字无数字无字母无边框无水印，图标居中占画面约 72%，适合深色界面。
+  ```
+
+  ```text
+  游戏 UI 线性徽记图标：一把铁锤与半枚齿轮交叠，象征勤奋；锤子是简洁的长柄加梯形锤头，齿轮只露出上半圈齿，构图居中对称；只用金色描边、内部留空透明，不要白色填充块；线条均匀、圆头端点，纯白与暖金单色，2D 扁平矢量风格，透明背景 alpha，无投影无灰色雾，无文字无数字无字母无边框无水印，图标居中占画面约 72%，适合深色界面。
+  ```
+
+  ```text
+  游戏 UI 线性图标：一柄刀刃朝右上突刺的匕首，匕首后方是破风放射线，刃尖前方有一颗四芒闪光星，象征破釜突刺；纯白与暖金单色线稿，线条均匀圆头，简洁有力，2D 扁平矢量风格，透明背景 alpha；不要灰色柔光雾、不要投影、不要浅色背景块；无文字无数字无字母无边框无水印，图标居中占画面约 72%，适合深色界面。
+  ```
+
+  ```text
+  游戏 UI 线性徽记图标：一枝弯垂的麦穗，穗头自然向下低垂，穗子垂向右下方，茎秆弯成柔和弧线，象征谦逊；整幅只用暖金单色线条，线条均匀圆头，不填色；不要白色线条、不要白色描边、不要双重轮廓、不要灰色草稿线、不要投影、不要背景块；2D 扁平矢量风格，透明背景 alpha，无文字无数字无字母无边框无水印，图标居中占画面约 72%，适合深色界面。
+  ```
+
+- 后期（`python3 tools/make-heart-art.py`，Pillow，本地免费，可复跑）：
+  1. 图标：取 alpha 非零包围盒（阈值 8/255）→ 居中补成正方形（内容占 84%，四周各留 8%）→
+     透明像素 RGB 预填暖白 #FFFAEE（Lanczos 不预乘 alpha，RGB 恒定才不会留暗边）→ Lanczos 到 256×256 → PNG `optimize=True`；
+  2. 星盘背景：原生 alpha 的透明边先合成到墨黑 #05060A → 居中裁 11:10（源 2048×2048 取
+     `(0, 93, 2048, 1862)`）→ Lanczos 到 1232×1120 → 中心区（中间 50% 方框）平均亮度 28.9 高于 26/255，
+     整体乘 0.90 压到 **25.9** → WebP `quality=88, method=6`；
+  3. 拼图 `.evidence/growth/art/contact-sheet.png`：深色底按游戏内显示尺寸排版（品格 48 / 核心 104 / 宝石 36 / 技能 44
+     + 星盘背景 616×560 缩略），用于肉眼核对七个品格在 48px 下彼此可区分、深色底上无白边。
+- 复核：上架前按火山方舟商用条款复核，商店页注明「AI 生成美术」。

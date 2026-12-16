@@ -27,7 +27,7 @@ interface AssetDef {
 
 | bundle | 内容 | 预算 | 常驻 | 加载点 |
 | --- | --- | --- | --- | --- |
-| `core` | 基础纹理（白像素）、按钮点击音（交互与可偷袭复用变调）、命名确认音（D06 从 `ch.01` 移到 `core`，两场探索任务完成共用）、逐字提示音（通用 ×3 + 角色声线 ×4）、播放控制图标 ×2、角色头像 ×1 + 道具图标 ×5、道具使用音、**线性图标集 ×22（`UI_ICON_KEYS`）+ 卡片插画 ×2（`UI_CARD_KEYS`，2026-12-12）**、存档地图缩略图 ×2（`SAVE_THUMB_KEYS`，新增 8616 字节） | 2 MB | ✅ | 冷启动（之后每批自动带上） |
+| `core` | 基础纹理（白像素）、按钮点击音（交互与可偷袭复用变调）、命名确认音（D06 从 `ch.01` 移到 `core`，两场探索任务完成共用）、逐字提示音（通用 ×3 + 角色声线 ×4）、播放控制图标 ×2、角色头像 ×1 + 道具图标 ×5、道具使用音、**线性图标集 ×22（`UI_ICON_KEYS`）+ 卡片插画 ×2（`UI_CARD_KEYS`，2026-12-12）**、存档地图缩略图 ×2（`SAVE_THUMB_KEYS`，新增 8616 字节）、**养成系统「心图」UI ×11（`GROWTH_UI_ASSET_KEYS`，2026-12-16，10 图标 + 1 星盘背景，合计 599,216 字节）** | 2 MB | ✅ | 冷启动（之后每批自动带上） |
 | `ui` | 设置弹窗/通用 UI（本期为空，用主题绘制） | 1 MB | ✅ | 冷启动（之后每批自动带上） |
 | `title` | 默认 `img.title.bg`（`title_bg.webp`，720×1280，120660 B），有进度用 `img.title.dream`（`title_dream.webp`，1080×1920，236864 B）及 `img.title.layers`（`title_layers.webp`，480×432，34064 B），均在 `assets/img/title/`、徽记（2026-12-12 换成正式 logo：512×512 透明底 PNG，259 KB）、标题 BGM | 6 MB | — | 进入标题 |
 | `ch.00` | 序章占位背景 | 2 MB | — | 进入占位页 |
@@ -173,6 +173,35 @@ interface AssetDef {
   给准备阶段郑卿那句梦话（`portraitEmotion: 'sleeping'`）。该包实测约 6.1 MB，`budgetKB` 由 6144 调到 **7168**；
   寝室模块 `ch01Dorm` 已经依赖 `ch01.portraits`，**没有新增加载点**，也**不要**塞进 `cutscene.ch01palace`
   （6 MB 金殿包不该为寝室多背一张）。来源/任务/后期见 `docs/ASSET-CREDITS.md` §11.22。
+
+### 2.2 养成系统「心图」UI 素材（2026-12-16，AI 生成）
+
+**唯一真值** `GROWTH_UI_ASSET_KEYS`（`src/assets/keys.ts`）；全部在 `core` bundle（常驻），
+11 个文件合计 **599,216 字节**，`required: false`（缺图不阻断，心图 UI 自己兜底）。
+来源、提示词与任务号见 `docs/ASSET-CREDITS.md`「UI · 心图素材（2026-12-16）」。
+
+| key | url（`public/assets/` 下） | 规格 |
+| --- | --- | --- |
+| `img.ui.heart.sky` | `img/core/heart_sky.webp` | 1232×1120（11:10，对应 616×560 设计 px），WebP q88，49,688 B；中心区亮度 25.9/255 |
+| `img.ui.heart.core` | `img/core/heart_core.png` | 256×256 RGBA 透明 PNG，84,769 B |
+| `img.ui.heart.virtue.kind` | `img/core/heart_virtue_kind.png` | 256×256 RGBA，64,541 B（仁义） |
+| `img.ui.heart.virtue.brave` | `img/core/heart_virtue_brave.png` | 256×256 RGBA，47,608 B（勇敢） |
+| `img.ui.heart.virtue.loyal` | `img/core/heart_virtue_loyal.png` | 256×256 RGBA，59,897 B（忠诚） |
+| `img.ui.heart.virtue.humble` | `img/core/heart_virtue_humble.png` | 256×256 RGBA，42,041 B（谦逊） |
+| `img.ui.heart.virtue.reason` | `img/core/heart_virtue_reason.png` | 256×256 RGBA，76,113 B（理性） |
+| `img.ui.heart.virtue.diligent` | `img/core/heart_virtue_diligent.png` | 256×256 RGBA，35,501 B（勤奋） |
+| `img.ui.heart.virtue.temper` | `img/core/heart_virtue_temper.png` | 256×256 RGBA，50,176 B（节制） |
+| `img.ui.fragment.gem` | `img/core/fragment_gem.png` | 256×256 RGBA，49,952 B（碎片通用宝石） |
+| `img.ui.icon.pofu` | `img/core/icon_pofu.png` | 256×256 RGBA，38,930 B（技能「破釜突刺」） |
+
+- 图标规格：纯白 + 暖金线稿、透明底、内容占 84%（四周各留 8% 边距）、**不染色**（已是成品色），LINEAR 采样。
+  游戏内显示尺寸建议：核心徽记 ~104、品格徽记 ~48、碎片宝石 ~36、技能图标 ~44 设计 px。
+- 背景规格：极暗深空星盘，中心留空、四周暗角，用于压在 616×560 的设计框里做界面底，前景金色节点在其上；
+  **不是**全屏 CG，不要 `addCoverImage` 式等比铺满。
+- 后处理脚本 `tools/make-heart-art.py`（Pillow，可复跑）：图标取 alpha 非零包围盒 → 居中补正方形 →
+  Lanczos 到 256（透明像素 RGB 预填暖白 #FFFAEE，避免边缘暗边）；背景先合成到墨黑 #05060A → 居中裁 11:10 →
+  1232×1120 → 中心区亮度超 26/255 就整体压暗 → WebP q88。
+- 审阅拼图：`.evidence/growth/art/contact-sheet.png`（深色底，按游戏内显示尺寸排版）。
 
 ## 3. 场景资源作用域（核心机制）
 

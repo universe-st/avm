@@ -198,6 +198,30 @@ export const SAVE_THUMB_KEYS = {
   ch01Kitchen: 'img.ui.save.kitchen',
 } as const;
 
+/**
+ * 养成系统「心图」UI 素材（2026-12-16，Seedream 5.5 原生 Alpha；
+ * 后处理 `tools/make-heart-art.py`，生成记录见 `docs/ASSET-CREDITS.md`）。
+ *
+ * 全部登记在 `core` bundle（常驻）：桌面 256×256 RGBA 透明 PNG + 一张 1232×1120 WebP 星盘背景。
+ * 图标是纯白 + 暖金线稿，不需要 `setTint`；按显示尺寸 LINEAR 采样
+ * （核心 ~104、品格徽记 ~48、碎片宝石 ~36、技能图标 ~44 设计 px）。
+ */
+export const GROWTH_UI_ASSET_KEYS = {
+  heartSky: 'img.ui.heart.sky',
+  heartCore: 'img.ui.heart.core',
+  fragmentGem: 'img.ui.fragment.gem',
+  pofu: 'img.ui.icon.pofu',
+  virtue: {
+    kind: 'img.ui.heart.virtue.kind',
+    brave: 'img.ui.heart.virtue.brave',
+    loyal: 'img.ui.heart.virtue.loyal',
+    humble: 'img.ui.heart.virtue.humble',
+    reason: 'img.ui.heart.virtue.reason',
+    diligent: 'img.ui.heart.virtue.diligent',
+    temper: 'img.ui.heart.virtue.temper',
+  },
+} as const;
+
 /** 梦域金殿（第一章殿上过场）的资源 key。 */
 export const PALACE_ASSET_KEYS = {
   map: {

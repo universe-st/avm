@@ -1167,6 +1167,46 @@
     "bytes": 39088,
     "mtimeMs": 1797051450652
   },
+  "assets/img/core/fragment_gem.png": {
+    "bytes": 49952,
+    "mtimeMs": 1797409966426
+  },
+  "assets/img/core/heart_core.png": {
+    "bytes": 84769,
+    "mtimeMs": 1797409966238
+  },
+  "assets/img/core/heart_sky.webp": {
+    "bytes": 49688,
+    "mtimeMs": 1797409966616
+  },
+  "assets/img/core/heart_virtue_brave.png": {
+    "bytes": 47608,
+    "mtimeMs": 1797409966283
+  },
+  "assets/img/core/heart_virtue_diligent.png": {
+    "bytes": 35501,
+    "mtimeMs": 1797409966379
+  },
+  "assets/img/core/heart_virtue_humble.png": {
+    "bytes": 42041,
+    "mtimeMs": 1797409966334
+  },
+  "assets/img/core/heart_virtue_kind.png": {
+    "bytes": 64541,
+    "mtimeMs": 1797409966259
+  },
+  "assets/img/core/heart_virtue_loyal.png": {
+    "bytes": 59897,
+    "mtimeMs": 1797409966314
+  },
+  "assets/img/core/heart_virtue_reason.png": {
+    "bytes": 76113,
+    "mtimeMs": 1797409966360
+  },
+  "assets/img/core/heart_virtue_temper.png": {
+    "bytes": 50176,
+    "mtimeMs": 1797409966399
+  },
   "assets/img/core/icon_attack.png": {
     "bytes": 3382,
     "mtimeMs": 1797293344477
@@ -1222,6 +1262,10 @@
   "assets/img/core/icon_move.png": {
     "bytes": 2749,
     "mtimeMs": 1797051357628
+  },
+  "assets/img/core/icon_pofu.png": {
+    "bytes": 38930,
+    "mtimeMs": 1797409966442
   },
   "assets/img/core/icon_save.png": {
     "bytes": 1879,
