@@ -1253,3 +1253,10 @@ Chromium 153.0.8010.12 共 131/131 项通过。触屏 390×844 DPR 2.2 主验 40
 
 - 产物：`dist/android/assassins-vs-miners-0.1.95.apk`，90,400,046 字节，SHA-256 `e5a3af60cff60f950ebe38c3e9ca9df1291fe96df69535ad1142bc3057498837`。
 - 坚果云：`刺客大战矿工/刺客大战矿工-Android-v0.1.95-20261216-0706-单手扇形布局与交互优化.apk`，上传后大小 90,400,046 字节一致；按约定移除旧 0.1.94 APK，保留视频与素材压缩包。
+
+## 57. 0.1.96 打包发布（2026-12-16）
+
+版本递增至 `0.1.96` / `versionCode 97`（`e982463`，已推送 `origin/main`）。本版内容：`232181d` 修复寝室探索期「叫醒郑卿」交互半径过大——`zheng` 半径 `150 → 75`，交互选择抽成 `pickInteractableNear()` 纯函数并补 `test/map-room.test.ts` 目标优先护栏，书桌/窗前沿恢复 `desk` / `window` 提示。`pnpm check` 通过（typecheck、vitest、assets:check、assets:pass）。`pnpm android:release` 成功，`apksigner` 验证单一签名 CN=Universest，`aapt dump badging` 确认包名 `com.universest.avm`、versionCode 97、versionName 0.1.96。
+
+- 产物：`dist/android/assassins-vs-miners-0.1.96.apk`，90,400,038 字节，SHA-256 `af6e38b573caaf263acb3f1e19ec689d0f8787d565576542aa0cf0794741972f`。
+- 坚果云：`刺客大战矿工/刺客大战矿工-Android-v0.1.96-20261216-0810-寝室交互点修复.apk`，上传后大小 90,400,038 字节一致；按约定移除旧 0.1.95 APK，保留视频与素材压缩包。
