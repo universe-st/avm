@@ -1,4 +1,5 @@
 import type { SkillDef } from '../types';
+import { emotionsForSkill } from '../../rpg/skills-upgrade';
 
 /**
  * 战斗技能表（v3.1 唯一真值）。
@@ -22,6 +23,8 @@ export const SKILLS: Readonly<Record<string, SkillDef>> = {
     id: 'player.jielitusi',
     name: '解离突刺',
     power: 1,
+    // 升级用情绪标签（真值在 `src/rpg/skills-upgrade.ts`，这里只转发，避免两份表）。
+    emotions: emotionsForSkill('player.jielitusi'),
     positional: true,
     willCost: 1,
     backstabMultiplier: 1.5,

@@ -1,13 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import {
   grantPrepLoot,
+  maxHpForCharacter,
   normalizeRunState,
   itemCount,
+  previewRun,
   settleBattle,
   starterRun,
+  statsForRun,
   useFieldItem,
 } from '../src/rpg/run-state';
 import { maxHpForLevel } from '../src/rpg/level';
+import { saveRunState } from '../src/app/run-store';
 
 describe('run state', () => {
   it('drops malformed entries without discarding later valid buffs', () => {
@@ -27,6 +31,71 @@ describe('run state', () => {
     expect(run.party[0]).toMatchObject({ level: 1, exp: 0, hp: 100 });
     expect(itemCount(run, 'phone')).toBe(1);
     expect(run.activeBuffs).toEqual([]);
+    expect(run.fragments).toEqual({});
+    expect(run.money).toBe(0);
+    expect(run.party[0]!.skillLevels).toEqual({});
+  });
+
+  it('reads a legacy save without fragments / money / skillLevels', () => {
+    const legacy = {
+      version: 1 as const,
+      party: [{ id: 'zhou-quan', level: 2, exp: 3, hp: 50, skillIds: ['player.basic', 'player.jielitusi'] }],
+      inventory: { phone: 1 },
+      flags: {},
+      activeBuffs: [],
+    };
+    const run = normalizeRunState(legacy);
+    expect(run).not.toBeNull();
+    expect(run!.fragments).toEqual({});
+    expect(run!.money).toBe(0);
+    expect(run!.party[0]!.skillLevels).toEqual({});
+  });
+
+  it('normalizes untrusted fragments / money / skill levels', () => {
+    const run = normalizeRunState({
+      ...starterRun(),
+      fragments: { 'emo.joy.shard': 3, 'nope.x': 4, 'emo.calm.shard': 0 },
+      money: -5,
+      party: [{
+        ...starterRun().party[0]!,
+        skillLevels: { 'player.jielitusi': 9, 'player.basic': 1, '': 4, other: 0 },
+      }],
+    });
+    expect(run!.fragments).toEqual({ 'emo.joy.shard': 3 });
+    expect(run!.money).toBe(0);
+    // 上限 5；缺省 1 的条目不存。
+    expect(run!.party[0]!.skillLevels).toEqual({ 'player.jielitusi': 5 });
+  });
+
+  it('derives effective stats through statsForRun / maxHpForCharacter', () => {
+    const run = starterRun();
+    const character = run.party[0]!;
+    expect(statsForRun(run, character)).toEqual({
+      hp: maxHpForLevel(1),
+      atk: 16,
+      defense: 2,
+      dodge: 1,
+      crit: 10,
+      spd: 14,
+      willpower: 2,
+    });
+    expect(maxHpForCharacter(run, character)).toBe(maxHpForLevel(1));
+  });
+
+  it('preview carries demo fragments and never writes to storage', () => {
+    const run = previewRun();
+    expect(run.fragments['emo.joy.shard']).toBe(2);
+    expect(run.fragments['emo.angry.shard']).toBe(2);
+    expect(run.fragments['emo.calm.shard']).toBe(2);
+
+    const store = {
+      data: new Map<string, string>(),
+      getItem(key: string) { return this.data.get(key) ?? null; },
+      setItem(key: string, value: string) { this.data.set(key, value); },
+      removeItem(key: string) { this.data.delete(key); },
+    };
+    expect(saveRunState(run, { preview: true, storage: store })).toBe(false);
+    expect(store.data.size).toBe(0);
   });
 
   it('grants prep loot once', () => {

@@ -6476,6 +6476,8 @@ export class Ch01KitchenScene extends UIScene {
       onRequestTitle: () => this.openExitConfirm(),
       run: this.bag.read(),
       allowItemUse: true,
+      allowSkillUpgrade: true,
+      onUpgradeSkill: (characterId, skillId) => this.bag.upgradeSkill(characterId, skillId),
       onViewItem: (id) => this.bag.view(id),
       onUseItem: (id) => this.bag.use(id),
       onClose: () => {

@@ -1,5 +1,7 @@
 import type { ItemId } from '../rpg/items';
 import { itemCount, markItemSeen, previewRun, useFieldItem, type RunStateV1 } from '../rpg/run-state';
+import { SKILL_UPGRADE_REASON_TEXT, skillPowerMultiplier, upgradeSkill } from '../rpg/skills-upgrade';
+import { SKILLS } from '../battle/data/skills';
 import { loadRunState, saveRunState } from './run-store';
 
 /** 探索场景每次进入重新创建。预览变更仅在本次场景内有效。 */
@@ -23,6 +25,23 @@ export class FieldBag {
     const next = markItemSeen(current, id);
     if (current !== next && !this.write(next)) return current;
     return next;
+  }
+
+  /** 技能升级（探索 / 准备阶段）：预览只改本次场景内的样本，不写盘。 */
+  upgradeSkill(
+    characterId: string,
+    skillId: string,
+  ): { readonly ok: boolean; readonly message: string; readonly run?: RunStateV1 } {
+    const current = this.read();
+    const result = upgradeSkill(current, characterId, skillId);
+    if (!result.ok) return { ok: false, message: `升级失败：${SKILL_UPGRADE_REASON_TEXT[result.reason]}` };
+    if (!this.write(result.run)) return { ok: false, message: '保存失败，未升级技能。' };
+    const name = SKILLS[skillId]?.name ?? skillId;
+    return {
+      ok: true,
+      message: `${name} 升到 Lv.${result.level} · 威力 ×${skillPowerMultiplier(result.level).toFixed(2)}`,
+      run: result.run,
+    };
   }
 
   use(itemId: ItemId): {

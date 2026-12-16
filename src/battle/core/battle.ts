@@ -23,6 +23,7 @@ import { dodgeChance } from './dodge';
 import { battleRandom } from './rng';
 import { planNextActor } from './gauge';
 import { getSkill, resolveSkill } from '../data/skills';
+import { skillPowerMultiplier } from '../../rpg/skills-upgrade';
 import { placeUnits } from './placement';
 import { BATTLE_FIELD_CAP } from '../../map/core/alarm';
 import {
@@ -79,6 +80,7 @@ function makeUnit(
     slot: extras.slot,
     facing: extras.facing ?? null,
     cooldowns: {},
+    ...(setup.skillLevels === undefined ? {} : { skillLevels: setup.skillLevels }),
     turnsSinceAttack: 0,
     ...(extras.art === undefined ? {} : { art: extras.art }),
     ...(extras.behavior === undefined ? {} : { behavior: extras.behavior }),
@@ -870,9 +872,11 @@ function applyPartyAction(
   }
 
   const critResult = rollCrit(state, actor, target, skill.id);
+  // 技能等级只加玩家技能的威力（每级 +10%）；旧数据/没有 skillLevels 时 level = 1，倍率 1.0。
+  const skillLevel = actor.skillLevels?.[skill.id] ?? 1;
   const amount = computeDamage({
     atk: actor.atk,
-    power: skill.power,
+    power: skill.power * skillPowerMultiplier(skillLevel),
     backstab,
     ...(skill.backstabMultiplier === undefined
       ? {}

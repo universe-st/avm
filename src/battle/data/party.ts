@@ -1,7 +1,6 @@
 import type { BattlePartySetup } from '../types';
-import { statsForLevel } from '../../rpg/level';
 import { activeCritBonus } from '../../rpg/items';
-import { starterRun, type RunStateV1 } from '../../rpg/run-state';
+import { statsForRun, starterRun, type RunStateV1 } from '../../rpg/run-state';
 import { PLAYER_SKILL_BASIC } from './skills';
 import { templateFor } from '../../rpg/characters';
 
@@ -17,7 +16,7 @@ export function buildPartyFromRun(
 ): BattlePartySetup[] {
   const critBonus = activeCritBonus(run.activeBuffs);
   return run.party.map((character, index) => {
-    const stats = statsForLevel(character.level);
+    const stats = statsForRun(run, character);
     const skills = [...new Set([
       ...(options.includeBasic === false ? [] : [PLAYER_SKILL_BASIC]),
       ...character.skillIds.filter((id) => options.includeBasic !== false || id !== PLAYER_SKILL_BASIC),
@@ -35,6 +34,7 @@ export function buildPartyFromRun(
       spd: stats.spd,
       willMax: stats.willpower,
       skills,
+      skillLevels: character.skillLevels,
       ...(options.slot !== undefined && index === 0 ? { slot: options.slot } : {}),
     };
   });

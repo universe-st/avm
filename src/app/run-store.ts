@@ -24,6 +24,8 @@ export function serializeRunState(run: RunStateV1): string {
     version: RUN_VERSION,
     party: run.party,
     inventory: run.inventory,
+    fragments: run.fragments,
+    money: run.money,
     flags: run.flags,
     activeBuffs: run.activeBuffs,
   });

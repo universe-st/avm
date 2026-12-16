@@ -1,6 +1,13 @@
 import type { CharacterStateV1, RunStateV1 } from '../rpg/run-state';
-import { itemCount, totalCrit } from '../rpg/run-state';
+import { itemCount, statsForRun, totalCrit } from '../rpg/run-state';
 import { expProgress, statsForLevel } from '../rpg/level';
+import { emotionKindName } from '../rpg/fragments';
+import {
+  SKILL_UPGRADE_REASON_TEXT,
+  skillLevelOf,
+  skillUpgradeStatus,
+  type SkillUpgradeStatus,
+} from '../rpg/skills-upgrade';
 import {
   ATTRIBUTE_LABELS,
   ATTRIBUTE_ORDER,
@@ -10,7 +17,7 @@ import {
   type AttributeKey,
 } from '../rpg/attributes';
 import { actionIntervalTicks } from '../battle/core/gauge';
-import { PLAYER_SKILL_JIELITUSI, SKILLS } from '../battle/data/skills';
+import { PLAYER_SKILL_BASIC, PLAYER_SKILL_JIELITUSI, SKILLS } from '../battle/data/skills';
 import {
   ITEM_DEFS,
   ITEM_ORDER,
@@ -160,7 +167,7 @@ function pct(value: number): string {
 }
 
 export function attributeCards(run: RunStateV1, character: CharacterStateV1): AttributeCard[] {
-  const stats = statsForLevel(character.level);
+  const stats = statsForRun(run, character);
   const previous = character.level > 1 ? statsForLevel(character.level - 1) : stats;
   const crit = totalCrit(run, character.id);
   return ATTRIBUTE_ORDER.map((key) => {
@@ -229,7 +236,7 @@ export interface CharacterSummary extends CharacterUiInfo {
 }
 
 export function characterSummary(run: RunStateV1, character: CharacterStateV1): CharacterSummary {
-  const stats = statsForLevel(character.level);
+  const stats = statsForRun(run, character);
   const progress = expProgress(character.level, character.exp);
   const ui = characterUiInfo(character.id);
   const crit = totalCrit(run, character.id);
@@ -332,4 +339,88 @@ export function itemUseState(
     return { enabled: false, reason: `持续效果已满 ${MAX_ACTIVE_BUFFS} 个` };
   }
   return { enabled: true, reason: def.useLabel };
+}
+
+/* ------------------------------------------------------------------ *
+ * 技能页（任务 1）：等级 / 情绪标签 / 升级消耗 / 不可升级原因
+ * ------------------------------------------------------------------ */
+
+export interface SkillCostRow {
+  readonly id: string;
+  /** 碎片中文名：`欢欣的残片`。 */
+  readonly name: string;
+  /** 情绪种类 key（`joy` / `angry` / `calm`）。 */
+  readonly emotion: string;
+  readonly have: number;
+  readonly need: number;
+  readonly met: boolean;
+}
+
+export interface SkillRow {
+  readonly id: string;
+  readonly name: string;
+  readonly desc: string;
+  readonly level: number;
+  readonly maxLevel: number;
+  /** 当前威力倍率（Lv.1 = 1）。 */
+  readonly powerMultiplier: number;
+  /** `威力 ×1.00（基准）` / `威力 ×1.10（+10%）`。 */
+  readonly powerText: string;
+  /** 下一级倍率文案；满级或不可升级为 null。 */
+  readonly nextPowerText: string | null;
+  /** 情绪标签中文（`欢欣` / `愤怒` / `宁静`）；不可升级为空。 */
+  readonly emotionLabels: readonly string[];
+  readonly emissionText: string;
+  readonly costs: readonly SkillCostRow[];
+  /** 带情绪标签（可以升级）。 */
+  readonly upgradable: boolean;
+  readonly canUpgrade: boolean;
+  /** 不可升级时给玩家看的原因；可升级为空串。 */
+  readonly reason: string;
+  readonly status: SkillUpgradeStatus;
+}
+
+/** 当前角色的技能 id 列表（普通攻击在前，其后按存档里的 skillIds；去重、跳过未知技能）。 */
+export function skillIdsFor(_run: RunStateV1, character: CharacterStateV1): string[] {
+  const ids = [...new Set([PLAYER_SKILL_BASIC, ...character.skillIds])];
+  return ids.filter((id) => SKILLS[id] !== undefined);
+}
+
+function multiplierText(multiplier: number): string {
+  const percent = Math.round((multiplier - 1) * 100);
+  return percent <= 0 ? '威力 ×1.00（基准）' : `威力 ×${multiplier.toFixed(2)}（+${percent}%）`;
+}
+
+/** 技能页的每一行（等级、标签、消耗、能否升级、原因）。 */
+export function skillRows(run: RunStateV1, character: CharacterStateV1): SkillRow[] {
+  return skillIdsFor(run, character).map((id) => {
+    const def = SKILLS[id]!;
+    const status = skillUpgradeStatus(run, character.id, id);
+    const emotionLabels = (def.emotions ?? []).map((key) => emotionKindName(key));
+    const next = status.nextPowerMultiplier;
+    return {
+      id,
+      name: def.name,
+      desc: def.desc,
+      level: skillLevelOf(character, id),
+      maxLevel: status.maxLevel,
+      powerMultiplier: status.powerMultiplier,
+      powerText: multiplierText(status.powerMultiplier),
+      nextPowerText: next === null ? null : `下一级 ${multiplierText(next)}`,
+      emotionLabels,
+      emissionText: emotionLabels.length > 0 ? `情绪 · ${emotionLabels.join(' / ')}` : '情绪 · 无（不可升级）',
+      costs: status.costs.map((cost) => ({
+        id: cost.id,
+        name: cost.name,
+        emotion: cost.emotion,
+        have: cost.have,
+        need: cost.need,
+        met: cost.have >= cost.need,
+      })),
+      upgradable: status.upgradable,
+      canUpgrade: status.canUpgrade,
+      reason: status.reason ? SKILL_UPGRADE_REASON_TEXT[status.reason] : '',
+      status,
+    };
+  });
 }

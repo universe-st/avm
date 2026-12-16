@@ -81,6 +81,13 @@ export interface SkillDef {
   readonly willCost?: number;
   /** 给 HUD / 日志看的短描述。 */
   readonly desc: string;
+  /**
+   * 升级用的情绪标签（`src/rpg/fragments.ts` 的种类 key）。
+   *
+   * 缺省 = 不可升级（普通攻击）；真值表在 `src/rpg/skills-upgrade.ts` 的 `SKILL_EMOTION_TAGS`，
+   * 这里只是给战斗侧/菜单的一份只读视图。
+   */
+  readonly emotions?: readonly string[];
 }
 
 /** 战斗单位的数据来源（不含运行时 gauge）。 */
@@ -107,6 +114,12 @@ export interface BattleUnitSetup {
   readonly dodge?: number;
   /** 技能 id（来自 `data/skills.ts`）。 */
   readonly skills: readonly string[];
+  /**
+   * 技能等级快照（技能 id → 等级）；省略 = 全部 Lv.1（旧数据/测试行为不变）。
+   *
+   * 只影响**玩家技能**的威力倍率：`power × (1 + 0.1 × (level − 1))`。
+   */
+  readonly skillLevels?: Readonly<Record<string, number>>;
   /**
    * 小白图鉴用的「类型 id」；省略 = 用 `id`。
    *
@@ -255,6 +268,8 @@ export interface BattleUnit {
   readonly facing: Facing8 | null;
   /** 技能 id → 剩余冷却行动数。 */
   readonly cooldowns: Readonly<Record<string, number>>;
+  /** 技能等级（技能 id → 等级）；敌人恒为空。 */
+  readonly skillLevels?: Readonly<Record<string, number>>;
   /**
    * 自上次真正出手（技能）以来，自己已经行动过几次；移动/空等都算，出手即清零。
    *

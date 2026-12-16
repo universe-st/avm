@@ -1,6 +1,9 @@
 import { CHARACTER_TEMPLATES, templateFor, ZHOU_QUAN } from './characters';
 import { activeCritBonus, isItemId, planFieldUse, tickActiveBuffs, type ActiveBuff } from './items';
+import type { CharacterStats } from './attributes';
+import { sanitizeFragmentInventory } from './fragments';
 import { expToNext, grantExperience, maxHpForLevel, statsForLevel, type LevelUpGain } from './level';
+import { SKILL_BASE_LEVEL, SKILL_MAX_LEVEL } from './skills-upgrade';
 import {
   battleExperience,
   defeatExperience,
@@ -24,21 +27,44 @@ export interface CharacterStateV1 {
   /** 当前生命；战斗之间延续。 */
   readonly hp: number;
   readonly skillIds: readonly string[];
+  /** 技能 id → 等级（缺省 1；只存升过级的条目）。 */
+  readonly skillLevels: Readonly<Record<string, number>>;
 }
 
 export interface RunStateV1 {
   readonly version: typeof RUN_VERSION;
   readonly party: readonly CharacterStateV1[];
   readonly inventory: Readonly<Record<string, number>>;
+  /** 碎片库存（key = `emo.<kind>.<tier>` / `virtue.<kind>.<tier>`，0..99）。 */
+  readonly fragments: Readonly<Record<string, number>>;
+  /** 现实零钱（初始 0；兑换留给后续任务）。 */
+  readonly money: number;
   readonly flags: Readonly<Record<string, boolean>>;
   readonly activeBuffs: readonly ActiveBuff[];
 }
 
-/** 舞台预览用：Lv.1 + 一点道具，不写盘。 */
+/** 预览演示用：欢欣 / 愤怒 / 宁静 四档各 2 枚（够把解离突刺一路升到 Lv.5）。 */
+const PREVIEW_FRAGMENTS: Readonly<Record<string, number>> = {
+  'emo.joy.shard': 2,
+  'emo.joy.crystal': 2,
+  'emo.joy.bead': 2,
+  'emo.joy.treasure': 2,
+  'emo.angry.shard': 2,
+  'emo.angry.crystal': 2,
+  'emo.angry.bead': 2,
+  'emo.angry.treasure': 2,
+  'emo.calm.shard': 2,
+  'emo.calm.crystal': 2,
+  'emo.calm.bead': 2,
+  'emo.calm.treasure': 2,
+};
+
+/** 舞台预览用：Lv.1 + 一点道具 + 演示碎片，不写盘。 */
 export function previewRun(): RunStateV1 {
   return {
     ...starterRun(),
     inventory: { phone: 1, spicy: 1, bun: 3, flour: 3 },
+    fragments: PREVIEW_FRAGMENTS,
     flags: { itemUnlocked: true },
   };
 }
@@ -54,9 +80,12 @@ export function starterRun(): RunStateV1 {
         exp: 0,
         hp: maxHpForLevel(level),
         skillIds: [...ZHOU_QUAN.skillIds],
+        skillLevels: {},
       },
     ],
     inventory: { phone: 1 },
+    fragments: {},
+    money: 0,
     flags: {},
     activeBuffs: [],
   };
@@ -88,6 +117,28 @@ function sanitizeInventory(value: unknown): Record<string, number> {
     if (!isItemId(key)) continue;
     const count = clampInt(raw, 0, 99, 0);
     if (count > 0) out[key] = count;
+  }
+  return out;
+}
+
+/**
+ * 技能等级：白名单键长、夹在 1..5，缺省 1 的条目**不存**（旧档/新角色都按 1 读）。
+ *
+ * 不校验 id 是否还在技能表里：删掉的技能留一条无用的等级无害，
+ * 但反过来「技能表改名 → 玩家等级被清零」是坏事。
+ */
+function sanitizeSkillLevels(value: unknown): Record<string, number> {
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) return {};
+  const out: Record<string, number> = {};
+  let count = 0;
+  for (const [key, raw] of Object.entries(value as Record<string, unknown>)) {
+    if (count >= 32) break;
+    if (key.length === 0 || key.length > 60) continue;
+    const level = clampInt(raw, SKILL_BASE_LEVEL, SKILL_MAX_LEVEL, SKILL_BASE_LEVEL);
+    if (level > SKILL_BASE_LEVEL) {
+      out[key] = level;
+      count += 1;
+    }
   }
   return out;
 }
@@ -139,7 +190,14 @@ export function normalizeRunState(raw: unknown): RunStateV1 | null {
     const skills = Array.isArray(item.skillIds)
       ? item.skillIds.filter((id): id is string => typeof id === 'string' && id.length > 0).slice(0, 32)
       : [...(CHARACTER_TEMPLATES[item.id]?.skillIds ?? [])];
-    party.push({ id: item.id, level, exp, hp, skillIds: skills });
+    party.push({
+      id: item.id,
+      level,
+      exp,
+      hp,
+      skillIds: skills,
+      skillLevels: sanitizeSkillLevels(item.skillLevels),
+    });
     if (party.length >= 4) break;
   }
   if (party.length === 0) return null;
@@ -148,6 +206,8 @@ export function normalizeRunState(raw: unknown): RunStateV1 | null {
     version: RUN_VERSION,
     party,
     inventory: sanitizeInventory(value.inventory),
+    fragments: sanitizeFragmentInventory(value.fragments),
+    money: clampInt(value.money, 0, 99_999_999, 0),
     flags: sanitizeFlags(value.flags),
     activeBuffs: sanitizeBuffs(value.activeBuffs),
   };
@@ -198,6 +258,24 @@ export function characterOf(run: RunStateV1, id?: string): CharacterStateV1 {
 export function totalCrit(run: RunStateV1, id?: string): number {
   const character = characterOf(run, id);
   return statsForLevel(character.level).crit + activeCritBonus(run.activeBuffs);
+}
+
+/**
+ * 角色的**有效属性** = 等级基础 + 后续养成加成。
+ *
+ * 任务 1 只接等级基础（心图加成在任务 3 从这里接入口）；战斗队伍、菜单属性卡、
+ * 结算上限都走这一个函数，**不要再直接调 `statsForLevel`**，否则心图加成会漏掉某处。
+ */
+export function statsForRun(
+  _run: RunStateV1,
+  character: CharacterStateV1,
+): CharacterStats {
+  return statsForLevel(character.level);
+}
+
+/** 有效最大生命（升级加血、心图生命节点、战败回满都读它）。 */
+export function maxHpForCharacter(_run: RunStateV1, character: CharacterStateV1): number {
+  return statsForRun(_run, character).hp;
 }
 
 /** 准备阶段一次性战利品：床 / 桌子。重复调用不会重复发。 */

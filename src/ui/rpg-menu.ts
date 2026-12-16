@@ -11,6 +11,7 @@ import { isNewItem, itemCount } from '../rpg/run-state';
 import { AVM_THEME } from '../theme/theme';
 import { CARD_TOKENS, cssColor, displayFontStyle } from '../theme/avm-tokens';
 import { goldRule, progressBar } from './card-kit';
+import { emotionsForSkill } from '../rpg/skills-upgrade';
 import {
   attributeCards,
   characterSummary,
@@ -19,6 +20,8 @@ import {
   itemUseState,
   ITEM_ICON_KEYS,
   characterUiInfo,
+  skillRows,
+  type SkillRow,
   type ItemFilter,
 } from './rpg-menu-model';
 
@@ -33,10 +36,20 @@ import {
  * 属性卡坐在 `surfaceAlt` 底衬上；物品页左列表右详情都落在底衬 / 竖向细金线两侧。
  */
 
-export type RpgTab = 'character' | 'items';
+export type RpgTab = 'character' | 'skills' | 'items';
 
 /** 属性卡两列并排的宽度（设计 px）：菜单卡内容宽 616，扣掉 8 的列间距再对半分。 */
 const STAT_PAIR_WIDTH = 304;
+/**
+ * 页签宽度：按**最终 4 个页签**（角色 / 技能 / 心图 / 物品）分配内容宽 616。
+ *
+ * 2026-12-16 任务 1 只上三个页签，但先按 4 个算宽度 —— 任务 3 加「心图」时不用再动版式，
+ * 也不会出现 4×180 撑出 616 的横向溢出。
+ */
+const RPG_TAB_COUNT_MAX = 4;
+const RPG_TAB_WIDTH = Math.floor(
+  (616 - (TOUCH?.gap ?? 8) * (RPG_TAB_COUNT_MAX - 1)) / RPG_TAB_COUNT_MAX,
+);
 
 export interface RpgPageBase {
   readonly onGoTab: (tab: RpgTab) => void;
@@ -63,18 +76,33 @@ export interface ItemPageModel extends RpgPageBase {
   readonly onUseItem: (id: ItemId) => void;
 }
 
+export interface SkillPageModel extends RpgPageBase {
+  readonly selectedCharacterId: Ref<string | null>;
+  readonly notice: Ref<string>;
+  /** 探索/准备阶段才能升级；战斗/金殿只读。 */
+  readonly allowSkillUpgrade: boolean;
+  readonly onSelectCharacter: (id: string) => void;
+  readonly onUpgradeSkill: (skillId: string) => void;
+}
+
 function buildTabs(active: RpgTab, onGo: (tab: RpgTab) => void): void {
   Row({ width: 'fill', gap: TOUCH?.gap ?? 8, justifyContent: 'center' }, () => {
     Button('角色', {
       variant: active === 'character' ? 'primary' : 'secondary',
       size: 'sm',
-      width: 180,
+      width: RPG_TAB_WIDTH,
       onClick: () => onGo('character'),
+    });
+    Button('技能', {
+      variant: active === 'skills' ? 'primary' : 'secondary',
+      size: 'sm',
+      width: RPG_TAB_WIDTH,
+      onClick: () => onGo('skills'),
     });
     Button('物品', {
       variant: active === 'items' ? 'primary' : 'secondary',
       size: 'sm',
-      width: 180,
+      width: RPG_TAB_WIDTH,
       onClick: () => onGo('items'),
     });
   });
@@ -477,6 +505,127 @@ export function buildItemPage(model: ItemPageModel): void {
         });
       });
     });
+    Text(() => model.notice.value, {
+      size: 'sm', tone: 'primary', align: 'center', wrap: true, maxLines: 2, width: 'fill', height: 60,
+    });
+  });
+}
+
+/* ------------------------------------------------------------------ *
+ * 技能页（任务 1）
+ * ------------------------------------------------------------------ */
+
+/** 每次读取都从当前 RunState 重算：升级写回后等级/消耗/按钮会立刻跟着变。 */
+function skillRowOf(model: SkillPageModel, characterId: string, skillId: string): SkillRow | null {
+  const run = model.run.value;
+  if (!run) return null;
+  const character = run.party.find((entry) => entry.id === characterId);
+  if (!character) return null;
+  return skillRows(run, character).find((row) => row.id === skillId) ?? null;
+}
+
+function skillCard(characterId: string, initial: SkillRow, model: SkillPageModel): void {
+  const row = (): SkillRow => skillRowOf(model, characterId, initial.id) ?? initial;
+  const accent = CARD_TOKENS.gold;
+  Panel(
+    { width: 'fill', variant: 'surfaceAlt', radius: 8, padding: [10, 14], gap: 6, blockPointer: false },
+    () => {
+      Row({ width: 'fill', justifyContent: 'space-between', alignItems: 'center' }, () => {
+        Row({ gap: 8, alignItems: 'center' }, () => {
+          Rect({ width: 5, height: 22, color: accent });
+          Text(() => row().name, { size: 'md', tone: 'primary' });
+          Text(() => `Lv.${row().level}`, { size: 'sm', style: displayFontStyle(24) });
+          // 不可升级（普通攻击）不写「/ 5」：那会暗示它也能往上升。
+          Text(() => (row().upgradable ? `/ ${row().maxLevel}` : ''), { size: 'xs', tone: 'muted' });
+        });
+        Text(() => row().emissionText, { size: 'xs', tone: 'muted', maxLines: 1 });
+      });
+      Text(
+        () => (row().nextPowerText ? `${row().powerText}　→　${row().nextPowerText}` : row().powerText),
+        { size: 'sm', width: 'fill' },
+      );
+      // 逐情绪一行：`欢欣的残片 1/1`；碎片不足的那项走危险色。
+      Row({ width: 'fill', gap: 14, alignItems: 'center' }, () => {
+        for (const emotion of emotionsForSkill(initial.id)) {
+          Text(
+            () => {
+              const cost = row().costs.find((entry) => entry.emotion === emotion);
+              return cost ? `${cost.name} ${cost.have}/${cost.need}` : '';
+            },
+            {
+              size: 'xs',
+              tone: () => {
+                const cost = row().costs.find((entry) => entry.emotion === emotion);
+                if (!cost) return 'muted';
+                return cost.met ? 'primary' : 'danger';
+              },
+            },
+          );
+        }
+      });
+      Row({ width: 'fill', gap: 12, alignItems: 'center' }, () => {
+        Button('升级', {
+          variant: 'primary',
+          size: 'sm',
+          width: 180,
+          // 不可升级的技能（普通攻击）不放按钮，只留右侧原因——灰按钮看着像可点。
+          visible: () => row().upgradable,
+          disabled: () => !model.allowSkillUpgrade || !row().canUpgrade,
+          onClick: () => model.onUpgradeSkill(initial.id),
+        });
+        Text(() => {
+          const current = row();
+          // 「不可升级」优先于只读提示：普通攻击在战斗里也不是「等回探索就能升」。
+          if (!current.upgradable) return current.reason || '不可升级';
+          if (!model.allowSkillUpgrade) return '探索 / 准备阶段才能升级';
+          if (current.canUpgrade) return '';
+          if (current.reason) return current.reason;
+          return '不可升级';
+        }, { size: 'xs', tone: 'muted', wrap: true, maxLines: 2, width: 'fill' });
+      });
+    },
+  );
+}
+
+export function buildSkillPage(model: SkillPageModel): void {
+  Column({ width: 'fill', height: 'auto', gap: TOUCH?.gap ?? 8, alignItems: 'stretch' }, () => {
+    buildTabs('skills', model.onGoTab);
+    const run = model.run.value;
+    if (!run || run.party.length === 0) {
+      Text('没有角色数据。', { size: 'sm', tone: 'muted' });
+      return;
+    }
+    if (run.party.length > 1) {
+      Row({ width: 'fill', gap: 8, alignItems: 'center' }, () => {
+        for (const entry of run.party) {
+          Button(() => characterUiInfo(entry.id).name, {
+            variant: () => (model.selectedCharacterId.value === entry.id ? 'primary' : 'secondary'),
+            size: 'sm',
+            width: 150,
+            onClick: () => model.onSelectCharacter(entry.id),
+          });
+        }
+        Spacer({ grow: 1 });
+        Text(`队伍 ${run.party.length}/4`, { size: 'xs', tone: 'muted' });
+      });
+    }
+    Text(() => (model.allowSkillUpgrade
+      ? '情绪碎片升级技能 · 每级威力 +10%，上限 Lv.5'
+      : '战斗中只读 · 回探索或准备阶段才能升级'), { size: 'xs', tone: 'muted' });
+
+    for (const character of run.party) {
+      Column(
+        {
+          width: 'fill',
+          gap: TOUCH?.gap ?? 8,
+          visible: () => (model.selectedCharacterId.value ?? run.party[0]!.id) === character.id,
+        },
+        () => {
+          for (const entry of skillRows(run, character)) skillCard(character.id, entry, model);
+        },
+      );
+    }
+
     Text(() => model.notice.value, {
       size: 'sm', tone: 'primary', align: 'center', wrap: true, maxLines: 2, width: 'fill', height: 60,
     });

@@ -25,6 +25,22 @@ describe('save run state compatibility', () => {
     expect(parsed.save.run?.party[0]).toMatchObject({ level: 1, hp: 100 });
   });
 
+  it('round-trips fragments / money / skillLevels inside the v1 run', () => {
+    const base = starterRun();
+    const run = {
+      ...base,
+      fragments: { 'emo.joy.shard': 3, 'virtue.brave.crystal': 1 },
+      money: 25,
+      party: [{ ...base.party[0]!, skillLevels: { 'player.jielitusi': 3 } }],
+    };
+    const parsed = parseSave(serializeSave(createSaveData({ ...baseInput(), run })), 1);
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    expect(parsed.save.run?.fragments).toEqual({ 'emo.joy.shard': 3, 'virtue.brave.crystal': 1 });
+    expect(parsed.save.run?.money).toBe(25);
+    expect(parsed.save.run?.party[0]!.skillLevels).toEqual({ 'player.jielitusi': 3 });
+  });
+
   it('a run with a future version is reported as incompatible, not silently dropped', () => {
     const save = createSaveData({ ...baseInput(), run: starterRun() });
     const raw = JSON.parse(serializeSave(save)) as Record<string, unknown>;
