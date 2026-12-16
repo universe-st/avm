@@ -783,6 +783,7 @@ pnpm android:release
     - 掉落在 `src/rpg/drops.ts`：按敌人 `codexId ?? id` 查表；胜利与背刺**同一张表**。战斗胜利自动入包并在胜利结算列出掉落；战败无掉落；**背刺掉落落在地面、需主动拾取、不给经验**（与 10 秒伪装/`clearedEnemies` 生命周期一致，不跨场景保存）。结算晶片 `chip` 幻影也少量掉、矿工主掉；1 枚 = 5 零钱，物品页兑换；学校小卖部未做。
     - 当前剧情能打赢的只有御膳房幻影：**品格碎片与幸福/尴尬当前没有来源**（用户拍板心图只做界面/逻辑，来源留后续）；不要擅自给幻影加品格掉落。预览 `previewRun()` 带演示碎片，只用于验收，不写盘。
     - 存档仍是 v1：`RunStateV1` 扩展 `fragments` / `money`，`CharacterStateV1` 扩展 `skillLevels` / `heartNodes`；旧档缺字段补默认。护栏：`test/rpg-fragments.test.ts`、`test/rpg-skill-upgrade.test.ts`、`test/rpg-drops.test.ts`、`test/rpg-heart-map.test.ts`、`test/ch01-kitchen-backstab-drops.test.ts`、`test/battle-victory-drops.test.ts`。
+    - **心图 UI 是星盘（2026-12-16 用户要求：天赋分支图 / 原神命之座风格）**：几何/状态样式的真值在 `src/ui/heart-map-view.ts`（`heartMapLayout` / `heartNodeVisualState` / `heartLinkStyle`，单测 `test/heart-map-view.test.ts` 锁 28 节点不出界不重叠与标签不压节点）；`rpg-menu.ts` 只消费它，不要退回 7 行节点按钮。美化素材在 `GROWTH_UI_ASSET_KEYS`（core bundle），情绪/品格色表在 `src/theme/fragment-colors.ts`，技能/碎片图标映射在 `src/ui/growth-icons.ts`；模态内不写 tween（`test/beautify-wp5-menus.test.ts` 护栏），静态高亮即 reduced-motion 降级。
 
 ## 3. 代码风格
 

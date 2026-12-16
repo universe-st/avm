@@ -144,6 +144,10 @@
 - **心图页**：7 条分支 × 4 节点；显示节点状态（未解锁/可点亮/已点亮）、消耗、加成；点可用节点消耗品格碎片并即时刷新属性与角色页。
 - **物品页**：新增结算晶片（可兑换零钱）；显示当前零钱。
 - 所有升级/点亮后立即写回 RunState（探索/准备阶段）；预览模式不写盘；战斗/金殿菜单只读。
+- **2026-12-16 美化（用户要求做成天赋分支图 / 原神命之座风格）**：
+  - 心图页改为 616×560 星盘画布：7 条分支以「本心」核心徽记为中心放射排列，每条 4 节点沿射线由内向外（档位星点）；连线按子节点状态分为已点亮亮金 / 可点亮半亮 / 未解锁暗线；点节点先选中，下方详情面板再按「点亮」扣碎片。几何与状态样式真值在 `src/ui/heart-map-view.ts`（28 节点不出界/不重叠、标签不压节点有单测）；节点热区为圆形 Panel（可聚焦、回车选中），页面内不写 tween（静态高亮，天然满足 reduced-motion）。
+  - 技能页 / 物品页 / 胜利结算掉落 / 背刺地面掉落 / 根菜单心图入口一并美化：技能卡带纹章图标、5 颗等级刻痕、技能描述、情绪碎片彩色宝石 chip；物品页顶部有钱袋条、晶片详情带兑换预览；掉落行按情绪/品格着色；地面掉落换星晶 + 柔光 + 名称底衬。色表在 `src/theme/fragment-colors.ts`，映射在 `src/ui/growth-icons.ts`。
+  - 美术素材由游戏素材大师生成（Seedream 5.5 原生 Alpha，auto 审核），key 在 `src/assets/keys.ts` 的 `GROWTH_UI_ASSET_KEYS`（`img.ui.heart.sky` / `img.ui.heart.core` / `img.ui.heart.virtue.<key>` / `img.ui.fragment.gem` / `img.ui.icon.pofu`），全部进 `core` bundle，登记见 `docs/ASSET-CREDITS.md` §28 与 `docs/RESOURCE-SPEC.md` §2.2；后处理脚本 `tools/make-heart-art.py`。
 
 ## 8. 代码真值（实现约定）
 
@@ -157,6 +161,7 @@
 - `src/items` / `rpg/items.ts`：结算晶片物品定义。
 - 掉落接入：`battle-ch01-scene.ts`（胜利结算）、`ch01-kitchen-scene.ts`（背刺地面掉落 + 拾取）。
 - 菜单：`rpg-menu-model.ts` / `rpg-menu.ts` / `game-menu.ts`。
+- 美化（2026-12-16）：`src/ui/heart-map-view.ts`（星盘几何/状态）、`src/theme/fragment-colors.ts`（情绪/品格色表）、`src/ui/growth-icons.ts`（技能/碎片/掉落图标映射）。
 
 ## 9. 验收要点
 
