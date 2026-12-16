@@ -1,16 +1,40 @@
 import { TOUCH } from '../theme/touch-layout';
-import { Button, Column, Image, Panel, Rect, Row, Spacer, Text } from '@phaser-mvvm/widgets/compose';
-import { bindValue, currentUiScene } from '@phaser-mvvm/phaser';
-import type { Ref } from '@phaser-mvvm/core';
+import { Absolute, Button, Column, Image, Panel, Rect, Row, Spacer, Text } from '@phaser-mvvm/widgets/compose';
+import { WIDGET_EVENTS, bindValue, currentUiScene } from '@phaser-mvvm/phaser';
+import { ref, type Ref } from '@phaser-mvvm/core';
+import type Phaser from 'phaser';
 import type { Length } from '@phaser-mvvm/layout';
 import type { AttributeKey } from '../rpg/attributes';
-import { RPG_UI_ASSET_KEYS } from '../assets/keys';
+import { GROWTH_UI_ASSET_KEYS, RPG_UI_ASSET_KEYS } from '../assets/keys';
 import type { RunStateV1 } from '../rpg/run-state';
 import { CHIP_ITEM_ID, ITEM_DEFS, ITEM_ORDER, type ItemId } from '../rpg/items';
 import { isNewItem, itemCount } from '../rpg/run-state';
 import { AVM_THEME } from '../theme/theme';
 import { CARD_TOKENS, cssColor, displayFontStyle } from '../theme/avm-tokens';
+import { audioDirector } from '../audio/audio-director';
 import { goldRule, progressBar } from './card-kit';
+import {
+  HEART_CORE_SIZE,
+  HEART_LABEL_BOX,
+  HEART_LINK_PAINT,
+  HEART_MAP_CANVAS,
+  HEART_MAP_CENTER,
+  HEART_NODE_HIT_SIZE,
+  HEART_STARS,
+  HEART_TIER_COUNT,
+  HEART_TIER_RADII,
+  defaultHeartNodeId,
+  heartLinkStyle,
+  heartMapLayout,
+  heartNodeDiameter,
+  heartNodeIconRect,
+  heartNodePoint,
+  heartNodeSelection,
+  heartNodeVisualState,
+  type HeartBranchLayout,
+  type HeartNodeSelection,
+  type HeartNodeVisualState,
+} from './heart-map-view';
 import { emotionsForSkill } from '../rpg/skills-upgrade';
 import {
   attributeCards,
@@ -691,24 +715,265 @@ export function buildSkillPage(model: SkillPageModel): void {
 }
 
 /* ------------------------------------------------------------------ *
- * 心图页（任务 3）
+ * 心图页（2026-12-16 重做：星盘 / 天赋分支图）
  * ------------------------------------------------------------------ */
 
-/** 心图页版式（设计 px）：菜单内容宽 616，分支卡内左右各 12，四个节点均分。 */
-const HEART_CONTENT_WIDTH = 616;
-const HEART_PANEL_PADDING_X = 12;
-const HEART_NODE_GAP = 6;
-const HEART_NODE_WIDTH = Math.floor(
-  (HEART_CONTENT_WIDTH - HEART_PANEL_PADDING_X * 2 - HEART_NODE_GAP * 3) / 4,
-);
-/** 节点按钮统一高：三行小字（档位+加成 / 碎片名 / 持有·状态）在任何状态都装得下。 */
-const HEART_NODE_HEIGHT = 84;
+/**
+ * 心图页 = 一张 616×560 的星盘 + 一块固定高的选中详情面板。
+ *
+ * 版式与坐标全部来自 `heart-map-view.ts`（纯函数、有 `test/heart-map-view.test.ts` 把守），
+ * 这里只负责「画成什么样」：极淡的轨道与星点、从「本心」放射的 7 条分支、28 个节点徽章、
+ * 按状态分档的金色连线，以及底部详情面板的文案与「点亮」按钮。
+ * **不碰数值、不碰解锁规则**（真值在 `src/rpg/heart-map.ts`），选中节点也不扣碎片。
+ */
+
+/** 详情面板固定高（设计 px）：切换选中节点时整页不跳动。 */
+const HEART_DETAIL_HEIGHT = 160;
+
+/**
+ * 品格 key → 星盘上的徽记 texture。
+ *
+ * 只用 `GROWTH_UI_ASSET_KEYS.virtue`（唯一登记处），缺 key 时退回碎片宝石 ——
+ * 绝不让 `Image` 拿到 undefined（那会在运行时抛「texture not found」）。
+ */
+const VIRTUE_ICON_TEXTURE: Readonly<Record<string, string>> = GROWTH_UI_ASSET_KEYS.virtue;
+
+function virtueIconTexture(virtue: string): string {
+  return VIRTUE_ICON_TEXTURE[virtue] ?? GROWTH_UI_ASSET_KEYS.fragmentGem;
+}
+
+/** 四种节点状态的画法。颜色只取主题令牌（鎏金 / 底衬 / 描边），不写十六进制。 */
+interface HeartNodePaint {
+  readonly ring: number;
+  readonly ringAlpha: number;
+  readonly ringWidth: number;
+  readonly fill: number;
+  readonly fillAlpha: number;
+  /** 徽记图标的透明度：点亮 / 可点亮要「一眼看清」，未解锁则压暗。 */
+  readonly iconAlpha: number;
+  /** 档位星点（1–4 个）的透明度。 */
+  readonly pipAlpha: number;
+  /** 外圈柔光的透明度（0 = 不画）。 */
+  readonly haloAlpha: number;
+}
+
+const HEART_NODE_PAINT: Readonly<Record<HeartNodeVisualState, HeartNodePaint>> = {
+  unlocked: {
+    ring: CARD_TOKENS.gold,
+    ringAlpha: 0.95,
+    ringWidth: 2.4,
+    fill: AVM_THEME.colors.surface,
+    fillAlpha: 0.9,
+    iconAlpha: 1,
+    pipAlpha: 1,
+    haloAlpha: 0.16,
+  },
+  unlockable: {
+    ring: CARD_TOKENS.gold,
+    ringAlpha: 1,
+    ringWidth: 2.2,
+    fill: AVM_THEME.colors.surface,
+    fillAlpha: 0.86,
+    iconAlpha: 1,
+    pipAlpha: 0.95,
+    haloAlpha: 0.1,
+  },
+  short: {
+    ring: CARD_TOKENS.gold,
+    ringAlpha: 0.4,
+    ringWidth: 1.6,
+    fill: AVM_THEME.colors.surfaceAlt,
+    fillAlpha: 0.9,
+    iconAlpha: 0.55,
+    pipAlpha: 0.45,
+    haloAlpha: 0,
+  },
+  locked: {
+    ring: AVM_THEME.colors.border,
+    ringAlpha: 0.85,
+    ringWidth: 1.4,
+    fill: AVM_THEME.colors.surfaceAlt,
+    fillAlpha: 0.7,
+    iconAlpha: 0.3,
+    pipAlpha: 0.3,
+    haloAlpha: 0,
+  },
+};
+
+/** 一段虚线（Phaser Graphics 没有 dash，按长度自己切）。 */
+function dashedSegment(
+  ink: Phaser.GameObjects.Graphics,
+  x1: number,
+  y1: number,
+  x2: number,
+  y2: number,
+  dash: number,
+  gap: number,
+): void {
+  const length = Math.hypot(x2 - x1, y2 - y1);
+  if (length <= 0) return;
+  const ux = (x2 - x1) / length;
+  const uy = (y2 - y1) / length;
+  for (let offset = 0; offset < length; offset += dash + gap) {
+    const end = Math.min(offset + dash, length);
+    ink.lineBetween(x1 + ux * offset, y1 + uy * offset, x1 + ux * end, y1 + uy * end);
+  }
+}
+
+/** 节点底部的档位星点：残片 1 个 → 瑰宝 4 个，沿圆底排开（不压徽记）。 */
+function paintTierPips(
+  ink: Phaser.GameObjects.Graphics,
+  x: number,
+  y: number,
+  tier: number,
+  radius: number,
+  alpha: number,
+): void {
+  const count = tier + 1;
+  const pipRadius = Math.max(1.2, radius * 0.08);
+  const spacing = pipRadius * 2.5;
+  const pipRing = radius - pipRadius * 2.4;
+  ink.fillStyle(CARD_TOKENS.gold, alpha);
+  for (let index = 0; index < count; index += 1) {
+    const spread = (index - (count - 1) / 2) * spacing;
+    // 沿圆弧排开：圆心角 = 弦长 / 半径，保证 4 个点时也不会挤出圆形底座。
+    const angle = Math.PI / 2 + spread / Math.max(1, pipRing);
+    ink.fillCircle(x + Math.cos(angle) * pipRing, y + Math.sin(angle) * pipRing, pipRadius);
+  }
+}
+
+/**
+ * 重画整张星盘（只在状态真正变化时调用：签名绑定见 `heartCanvas`）。
+ *
+ * `halo` 是单独一层：可点亮节点的柔光画在这里，用 alpha 呼吸（reduced 下不建 tween），
+ * 这样呼吸不需要每帧重画几十条线。
+ */
+function paintHeartMap(
+  ink: Phaser.GameObjects.Graphics,
+  halo: Phaser.GameObjects.Graphics,
+  layout: readonly HeartBranchLayout[],
+  branches: readonly HeartBranchRow[],
+  selectedId: string | null,
+): void {
+  ink.clear();
+  halo.clear();
+  const centerX = HEART_MAP_CENTER.x;
+  const centerY = HEART_MAP_CENTER.y;
+
+  // 1) 极淡的同心轨道 + 星点：只给「星盘」定调，不参与任何判定。
+  for (const radius of HEART_TIER_RADII) {
+    ink.lineStyle(1, CARD_TOKENS.gold, 0.05).strokeCircle(centerX, centerY, radius);
+  }
+  for (const star of HEART_STARS) {
+    ink.fillStyle(CARD_TOKENS.gold, star.alpha).fillCircle(star.x, star.y, star.radius);
+  }
+
+  // 2) 「本心」的光晕：两圈同心环 + 一圈柔光底。
+  const coreRadius = HEART_CORE_SIZE / 2;
+  ink.fillStyle(CARD_TOKENS.gold, 0.05).fillCircle(centerX, centerY, coreRadius + 24);
+  ink.lineStyle(1, CARD_TOKENS.gold, 0.1).strokeCircle(centerX, centerY, coreRadius + 17);
+  ink.lineStyle(2, CARD_TOKENS.gold, 0.16).strokeCircle(centerX, centerY, coreRadius + 7);
+
+  // 3) 连线：中心 → 残片 → 结晶 → 凝珠 → 瑰宝（线段两端让开节点圆）。
+  branches.forEach((branch, index) => {
+    const geometry = layout[index];
+    if (!geometry) return;
+    let fromX: number = centerX;
+    let fromY: number = centerY;
+    let fromRadius: number = coreRadius;
+    branch.nodes.forEach((node, tier) => {
+      const point = geometry.nodes[tier];
+      if (!point) return;
+      const state = heartNodeVisualState(node);
+      const parentUnlocked = tier === 0 ? true : branch.nodes[tier - 1]!.unlocked;
+      const paint = HEART_LINK_PAINT[heartLinkStyle(parentUnlocked, state)];
+      const toRadius = heartNodeDiameter(tier) / 2;
+      const dx = point.x - fromX;
+      const dy = point.y - fromY;
+      const length = Math.hypot(dx, dy);
+      if (length > 0) {
+        const ux = dx / length;
+        const uy = dy / length;
+        // 两端只让开 1px：档间距 54、两圆半径和 42–50，缝本来就只有 4–12px，
+        // 多缩一点连线就整段藏到圆底下了。
+        const startX = fromX + ux * (fromRadius + 1);
+        const startY = fromY + uy * (fromRadius + 1);
+        const endX = point.x - ux * (toRadius + 1);
+        const endY = point.y - uy * (toRadius + 1);
+        if (paint.glow) {
+          // 点亮段的外发光：同一条线由宽到细、由淡到实画三层。
+          // 最宽那层比节点圆还宽，会在两圆之间晕出一圈，看上去是「一条亮起来的链」。
+          ink.lineStyle(18, CARD_TOKENS.gold, 0.07).lineBetween(startX, startY, endX, endY);
+          ink.lineStyle(10, CARD_TOKENS.gold, 0.12).lineBetween(startX, startY, endX, endY);
+          ink.lineStyle(5, CARD_TOKENS.gold, 0.2).lineBetween(startX, startY, endX, endY);
+        }
+        ink.lineStyle(paint.width, CARD_TOKENS.gold, paint.alpha);
+        if (paint.dashed) dashedSegment(ink, startX, startY, endX, endY, 7, 6);
+        else ink.lineBetween(startX, startY, endX, endY);
+      }
+      fromX = point.x;
+      fromY = point.y;
+      fromRadius = toRadius;
+    });
+  });
+
+  // 4) 节点徽章：底座 + 金环 + 档位星点；选中环最后画，永远在最上面。
+  branches.forEach((branch, index) => {
+    const geometry = layout[index];
+    if (!geometry) return;
+    branch.nodes.forEach((node, tier) => {
+      const point = geometry.nodes[tier];
+      if (!point) return;
+      const state = heartNodeVisualState(node);
+      const paint = HEART_NODE_PAINT[state];
+      const radius = heartNodeDiameter(tier) / 2;
+      if (paint.haloAlpha > 0) {
+        ink.fillStyle(CARD_TOKENS.gold, paint.haloAlpha * 0.5).fillCircle(point.x, point.y, radius + 6);
+      }
+      ink.fillStyle(paint.fill, paint.fillAlpha).fillCircle(point.x, point.y, radius);
+      // 已点亮的节点内部再压一层暖金：与「可点亮」（深底 + 亮环 + 外圈柔光）一眼分得开。
+      if (state === 'unlocked') {
+        ink.fillStyle(CARD_TOKENS.gold, 0.16).fillCircle(point.x, point.y, radius - 1);
+      }
+      ink.lineStyle(paint.ringWidth, paint.ring, paint.ringAlpha).strokeCircle(point.x, point.y, radius);
+      paintTierPips(ink, point.x, point.y, tier, radius, paint.pipAlpha);
+
+      if (state === 'unlockable') {
+        // 柔光层：可点亮节点的呼吸光环（reduced 下静止）。
+        halo.lineStyle(3, CARD_TOKENS.gold, 0.42).strokeCircle(point.x, point.y, radius + 5);
+        halo.lineStyle(1.5, CARD_TOKENS.gold, 0.2).strokeCircle(point.x, point.y, radius + 9);
+      }
+      if (node.id === selectedId) {
+        // 选中环：先铺一圈底（把环和星盘背景隔开），再压一条亮环 + 一圈很淡的外环。
+        ink.lineStyle(9, CARD_TOKENS.track, 0.85).strokeCircle(point.x, point.y, radius + 7);
+        ink.lineStyle(3, AVM_THEME.colors.focusRing, 1).strokeCircle(point.x, point.y, radius + 7);
+        ink.lineStyle(1.5, AVM_THEME.colors.focusRing, 0.32).strokeCircle(point.x, point.y, radius + 12);
+      }
+    });
+  });
+}
+
+/** 详情面板的「状态」字样（四种，与星盘上的四种视觉档一一对应）。 */
+function heartStatusText(node: HeartNodeRow): string {
+  if (node.unlocked) return '已点亮';
+  if (!node.available) return '前置未点亮';
+  return node.canUnlock ? '可点亮' : '碎片不足';
+}
+
+/** 详情面板最后一行那句「点下去会发生什么 / 为什么现在点不了」。 */
+function heartActionHint(node: HeartNodeRow, allowUnlock: boolean): string {
+  if (node.unlocked) return '加成已生效，同步到角色页与战斗';
+  if (!node.available) return '先点亮同分支的前一节点';
+  if (!allowUnlock) return '回探索或准备阶段才能点亮';
+  if (node.canUnlock) return `消耗 1 枚${node.fragmentName}`;
+  return `还差 ${Math.max(0, node.need - node.have)} 枚${node.fragmentName}`;
+}
 
 /**
  * 心图页只在「菜单打开 — 点亮 — 再渲染」之间读 RunState。
  *
- * 每帧有 28 个节点 × 多段文案要重算，所以按 `(角色, RunState 引用)` 记忆一份分支行；
- * 点亮后 `run.value` 换了新引用，缓存自动失效，属性 / 消耗 / 状态当帧刷新。
+ * 星盘有 28 个节点 × 多段文案要重算，所以按 `(角色, RunState 引用)` 记忆一份分支行；
+ * 点亮后 `run.value` 换了新引用，缓存自动失效，节点 / 徽记 / 连线当帧刷新。
  */
 function heartRowsMemo(model: HeartPageModel): (characterId: string) => HeartBranchRow[] {
   const cache = new Map<string, { run: RunStateV1; rows: HeartBranchRow[] }>();
@@ -723,81 +988,304 @@ function heartRowsMemo(model: HeartPageModel): (characterId: string) => HeartBra
   };
 }
 
-function heartNodeOf(
-  rowsFor: (characterId: string) => HeartBranchRow[],
+/**
+ * 星盘画布（616×560）。
+ *
+ * 层级（下 → 上）：透明点击按钮（ghost 的方形悬停块放在徽章下面，不会切掉圆形底座）→
+ * 星盘墨迹 → 中心徽记 → 品格徽记 → 分支标签 → 「本心」小字。
+ * 点击按钮只负责「选中」，点亮走详情面板的按钮 —— 点一下节点不会扣碎片。
+ */
+function heartCanvas(
   characterId: string,
-  nodeId: string,
-): HeartNodeRow | null {
-  for (const branch of rowsFor(characterId)) {
-    const hit = branch.nodes.find((node) => node.id === nodeId);
-    if (hit) return hit;
+  rowsFor: (characterId: string) => HeartBranchRow[],
+  selection: Ref<string | null>,
+): void {
+  const startRows = rowsFor(characterId);
+  if (startRows.length !== 7) {
+    Text('心图数据缺失。', { size: 'sm', tone: 'muted' });
+    return;
   }
-  return null;
-}
+  const layout = heartMapLayout(startRows.map((branch) => branch.virtue));
+  const selectedId = (): string | null => selection.value ?? defaultHeartNodeId(rowsFor(characterId));
 
-/** 一个节点按钮：档位 + 加成 / 消耗碎片 / 持有·状态；可点亮时是金色可点。 */
-function heartNodeButton(
-  characterId: string,
-  initial: HeartNodeRow,
-  rowsFor: (characterId: string) => HeartBranchRow[],
-  model: HeartPageModel,
-): void {
-  const current = (): HeartNodeRow =>
-    heartNodeOf(rowsFor, characterId, initial.id) ?? initial;
-  Button(() => {
-    const row = current();
-    const head = `${row.tierName} ${row.bonusText}`;
-    const mid = row.unlocked ? '已点亮' : row.fragmentName;
-    const tail = row.unlocked ? '加成已生效' : `${row.have}/${row.need} · ${row.statusText}`;
-    return `${head}\n${mid}\n${tail}`;
-  }, {
-    // 已点亮 = 常驻（secondary，不再可点）；可点亮 = 金色（唯一可点的状态）；其余 = ghost 灰。
-    variant: () => {
-      const row = current();
-      if (row.unlocked) return 'secondary';
-      return row.available && row.canUnlock ? 'primary' : 'ghost';
-    },
-    size: 'sm',
-    width: HEART_NODE_WIDTH,
-    height: HEART_NODE_HEIGHT,
-    disabled: () => !model.allowHeartUnlock || !current().canUnlock,
-    onClick: () => model.onUnlockHeartNode(initial.id),
+  // 墨迹由内容 lambda 里创建、外面绑定重绘（`Absolute()` 返回后才有 slot 引用）。
+  const brush: {
+    ink: Phaser.GameObjects.Graphics | null;
+    halo: Phaser.GameObjects.Graphics | null;
+  } = { ink: null, halo: null };
+
+  const slot = Absolute({ width: HEART_MAP_CANVAS.width, height: HEART_MAP_CANVAS.height }, () => {
+    // 0) 星盘画布本身：一块 surfaceAlt 底衬（radius 10 + 描边），星图铺在里面。
+    //    图比画布小 2px，让底衬的圆角与描边露一条边，画布边界才说得清。
+    Panel({
+      position: 'absolute',
+      left: 0,
+      top: 0,
+      width: HEART_MAP_CANVAS.width,
+      height: HEART_MAP_CANVAS.height,
+      padding: 0,
+      variant: 'surfaceAlt',
+      radius: 10,
+      blockPointer: false,
+    });
+
+    // 1) 背景星盘：铺满画布并压一点透明度，不抢前景的节点与文字。
+    const sky = Image({
+      texture: GROWTH_UI_ASSET_KEYS.heartSky,
+      position: 'absolute',
+      left: 1,
+      top: 1,
+      width: HEART_MAP_CANVAS.width - 2,
+      height: HEART_MAP_CANVAS.height - 2,
+      fit: 'fill',
+    });
+    sky.image.setAlpha(0.82);
+
+    // 2) 点击层先建：每个节点一颗 56×56 的圆形热区，只做「选中」（不扣碎片）。
+    //    用 `interactive` 的 Panel（radius = 半边长 → 正圆）而不是 Button：
+    //    Button 只有 primary/secondary/ghost/danger 四种皮肤，ghost 的悬停块是**方的**（radius 3），
+    //    在星盘上会露出一块方形底衬；Panel 能自己给半径，悬停 / 按下 / 焦点环都是圆形。
+    //    它同时是可聚焦控件：回车 = 选中同一颗星。
+    startRows.forEach((branch, branchIndex) => {
+      branch.nodes.forEach((node, tier) => {
+        const point = heartNodePoint(branchIndex, tier);
+        const hit = HEART_NODE_HIT_SIZE;
+        const pad = Panel({
+          position: 'absolute',
+          left: point.x - hit / 2,
+          top: point.y - hit / 2,
+          width: hit,
+          height: hit,
+          radius: hit / 2,
+          variant: 'plain',
+          border: false,
+          interactive: true,
+          focusOrder: 10 + branchIndex * HEART_TIER_COUNT + tier,
+          label: `${branch.name} · ${node.tierName}`,
+        });
+        pad.on(WIDGET_EVENTS.ACTIVATE, () => {
+          selection.value = node.id;
+          audioDirector.playClick();
+        });
+      });
+    });
+
+    // 3) 墨迹锚点：透明面板，`blockPointer: false` 不拦指针，只是给 Graphics 一个 z 位置
+    //    （在点击层之上、徽记与文字之下）。
+    const anchor = Panel({
+      position: 'absolute',
+      left: 0,
+      top: 0,
+      width: HEART_MAP_CANVAS.width,
+      height: HEART_MAP_CANVAS.height,
+      padding: 0,
+      variant: 'plain',
+      border: false,
+      blockPointer: false,
+    });
+    const ink = anchor.scene.add.graphics();
+    anchor.add(ink);
+    // 可点亮节点的柔光层：呼吸只动这一层的 alpha。
+    const halo = anchor.scene.add.graphics();
+    anchor.add(halo);
+    brush.ink = ink;
+    brush.halo = halo;
+
+    // 4) 中心徽记：heartCore 108px，下缘压一条暗底 + 「本心」小字。
+    const core = Image({
+      texture: GROWTH_UI_ASSET_KEYS.heartCore,
+      position: 'absolute',
+      left: HEART_MAP_CENTER.x - HEART_CORE_SIZE / 2,
+      top: HEART_MAP_CENTER.y - HEART_CORE_SIZE / 2,
+      width: HEART_CORE_SIZE,
+      height: HEART_CORE_SIZE,
+      fit: 'contain',
+    });
+    const captionWidth = 60;
+    // 小字的暗底**画在徽记自己的坐标系里**（原点 = 徽记左上角），否则会跑到画布右下角。
+    const captionInk = core.scene.add.graphics();
+    core.add(captionInk);
+    captionInk
+      .fillStyle(AVM_THEME.colors.surface, 0.72)
+      .fillRoundedRect(
+        HEART_CORE_SIZE / 2 - captionWidth / 2,
+        HEART_CORE_SIZE / 2 + 16,
+        captionWidth,
+        26,
+        13,
+      );
+    Text('本心', {
+      position: 'absolute',
+      left: HEART_MAP_CENTER.x - captionWidth / 2,
+      top: HEART_MAP_CENTER.y + 19,
+      width: captionWidth,
+      align: 'center',
+      size: 'xs',
+      tone: 'primary',
+    });
+
+    // 5) 28 个品格徽记：状态变化只改 alpha（图标是纯金线稿，不染色）。
+    startRows.forEach((branch, branchIndex) => {
+      branch.nodes.forEach((node, tier) => {
+        const point = heartNodePoint(branchIndex, tier);
+        const icon = heartNodeIconRect(point, tier);
+        const widget = Image({
+          texture: virtueIconTexture(branch.virtue),
+          position: 'absolute',
+          left: icon.left,
+          top: icon.top,
+          width: icon.size,
+          height: icon.size,
+          fit: 'contain',
+        });
+        bindValue(widget, () => {
+          const row = rowsFor(characterId)[branchIndex]?.nodes[tier] ?? node;
+          return HEART_NODE_PAINT[heartNodeVisualState(row)].iconAlpha;
+        }, (alpha) => {
+          widget.image.setAlpha(alpha);
+        });
+      });
+    });
+
+    // 6) 7 个分支标签：品格名 + 当前加成（锚点与框内对齐来自 `heart-map-view.ts`）。
+    for (const geometry of layout) {
+      const branch = startRows[geometry.index]!;
+      const accent = (): 'primary' | 'muted' =>
+        ((rowsFor(characterId)[geometry.index]?.unlocked ?? 0) > 0 ? 'primary' : 'muted');
+      Column(
+        {
+          position: 'absolute',
+          left: geometry.label.x - HEART_LABEL_BOX.width / 2,
+          top: geometry.label.y - HEART_LABEL_BOX.height / 2,
+          width: HEART_LABEL_BOX.width,
+          height: HEART_LABEL_BOX.height,
+          gap: 0,
+          alignItems: geometry.label.align === 'left'
+            ? 'start'
+            : geometry.label.align === 'right' ? 'end' : 'center',
+        },
+        () => {
+          Text(() => rowsFor(characterId)[geometry.index]?.name ?? branch.name, { size: 'sm', tone: accent });
+          Text(() => rowsFor(characterId)[geometry.index]?.bonusText ?? branch.bonusText, {
+            size: 'xs',
+            tone: accent,
+          });
+        },
+      );
+    }
   });
+
+  const ink = brush.ink;
+  const halo = brush.halo;
+  if (!ink || !halo) return;
+
+  // 7) 状态 → 墨迹：签名变了才重画（点亮 / 换选中 / 读档换角色）。
+  const signature = (): string => {
+    const states = rowsFor(characterId)
+      .map((branch) => branch.nodes.map((node) => {
+        const state = heartNodeVisualState(node);
+        return state === 'unlocked' ? 'u' : state === 'unlockable' ? 'a' : state === 'short' ? 's' : 'l';
+      }).join(''))
+      .join('');
+    return `${states}|${selectedId() ?? ''}`;
+  };
+  bindValue(slot, signature, () => {
+    paintHeartMap(ink, halo, layout, rowsFor(characterId), selectedId());
+  });
+
+  // 8) 可点亮节点的柔光**只做静态高亮**（题述允许「不建动画」）。
+  //    理由有两条硬约束：① AGENTS 规则 55「模态里的入场/退场只交给框架，不手写 tween」，
+  //    `test/beautify-wp5-menus.test.ts` 直接禁止本文件手写补间；
+  //    ② 呼吸必须在 reduced 下降级。两件事合成一条最稳的做法：静态，就一定不会在 reduced 下还动。
+  //    静态也一眼能看出「现在能点」——金色实心环 + 外圈双层柔光 + 满亮度徽记，与未解锁的暗环差得很远。
+  halo.setAlpha(0.62);
 }
 
-/** 一条分支：品格 + 属性总加成 + 进度，下面四个节点。 */
-function heartBranchPanel(
+/**
+ * 选中节点详情（宽 616、固定高）：标题 / 加成 / 消耗 / 原因 + 「点亮」。
+ *
+ * 「点亮」调用 `model.onUnlockHeartNode(nodeId)`（场景侧扣碎片、写 `heartNodes`）；
+ * 这里只决定按钮可不可点、点了做什么。选中节点本身**不扣碎片**。
+ */
+function heartDetailPanel(
   characterId: string,
-  initial: HeartBranchRow,
   rowsFor: (characterId: string) => HeartBranchRow[],
   model: HeartPageModel,
+  selection: Ref<string | null>,
 ): void {
-  const current = (): HeartBranchRow =>
-    rowsFor(characterId).find((row) => row.virtue === initial.virtue) ?? initial;
-  const grantName = initial.nodes.find((node) => node.grantSkillName)?.grantSkillName ?? null;
+  const picked = (): HeartNodeSelection | null =>
+    heartNodeSelection(rowsFor(characterId), selection.value ?? defaultHeartNodeId(rowsFor(characterId)));
+
   Panel(
     {
       width: 'fill',
+      height: HEART_DETAIL_HEIGHT,
+      padding: [12, 14],
+      gap: 4,
       variant: 'surfaceAlt',
       radius: 8,
-      padding: [8, HEART_PANEL_PADDING_X],
-      gap: 6,
       blockPointer: false,
     },
     () => {
       Row({ width: 'fill', justifyContent: 'space-between', alignItems: 'center' }, () => {
-        Row({ gap: 8, alignItems: 'center' }, () => {
-          Rect({ width: 5, height: 22, color: CARD_TOKENS.gold });
-          Text(() => current().name, { size: 'md', tone: 'primary' });
-          Text(() => current().bonusText, { size: 'sm', style: displayFontStyle(24) });
-          if (grantName) {
-            Text(`瑰宝解锁「${grantName}」`, { size: 'xs', tone: 'primary', maxLines: 1 });
-          }
+        Text(() => picked()?.title ?? '心图', { size: 'md', tone: 'primary' });
+        Text(() => {
+          const hit = picked();
+          return hit ? heartStatusText(hit.node) : '';
+        }, {
+          size: 'xs',
+          tone: () => {
+            const hit = picked();
+            if (!hit) return 'muted';
+            if (hit.node.unlocked || hit.node.canUnlock) return 'primary';
+            return hit.node.available ? 'danger' : 'muted';
+          },
         });
-        Text(() => current().progressText, { size: 'xs', tone: 'muted' });
       });
-      Row({ width: 'fill', gap: HEART_NODE_GAP }, () => {
-        for (const node of initial.nodes) heartNodeButton(characterId, node, rowsFor, model);
+      Row({ width: 'fill', gap: 12, alignItems: 'center' }, () => {
+        Text(() => {
+          const hit = picked();
+          return hit ? `${hit.node.attributeName} ${hit.node.bonusText}` : '';
+        }, { size: 'sm', style: displayFontStyle(24) });
+        Text(() => picked()?.node.grantSkillName ? `解锁 ${picked()!.node.grantSkillName}` : '', {
+          size: 'xs',
+          tone: 'primary',
+          maxLines: 1,
+        });
+      });
+      Text(() => {
+        const hit = picked();
+        if (!hit) return '';
+        // 已点亮的节点没有「持有/需要」这回事，直接写已消耗。
+        if (hit.node.unlocked) return `${hit.node.fragmentName} · 已消耗`;
+        return `${hit.node.fragmentName} · 持有 ${hit.node.have} / 需要 ${hit.node.need}`;
+      }, {
+        size: 'xs',
+        tone: () => {
+          const hit = picked();
+          if (!hit || hit.node.unlocked) return 'muted';
+          return hit.node.have >= hit.node.need ? 'primary' : 'danger';
+        },
+        maxLines: 1,
+      });
+      Row({ width: 'fill', gap: 12, alignItems: 'center' }, () => {
+        Button(() => (picked()?.node.unlocked ? '已点亮' : '点亮'), {
+          variant: () => (picked()?.node.unlocked ? 'secondary' : 'primary'),
+          size: 'sm',
+          width: 150,
+          disabled: () => !model.allowHeartUnlock || !(picked()?.node.canUnlock ?? false),
+          onClick: () => {
+            const hit = picked();
+            if (!hit) return;
+            // 先钉住选中：点亮后 `defaultHeartNodeId` 会往前挪，详情面板不该自己跳走。
+            selection.value = hit.node.id;
+            model.onUnlockHeartNode(hit.node.id);
+          },
+        });
+        Text(() => {
+          const hit = picked();
+          return hit ? heartActionHint(hit.node, model.allowHeartUnlock) : '';
+        }, { size: 'xs', tone: 'muted', width: 420, wrap: true, maxLines: 2 });
       });
     },
   );
@@ -851,6 +1339,8 @@ export function buildHeartPage(model: HeartPageModel): void {
     }
 
     for (const character of run.party) {
+      // 选中节点是页面内状态（不进存档）：每个角色一份，切页签回来还是同一颗星。
+      const selection = ref<string | null>(null);
       Column(
         {
           width: 'fill',
@@ -858,15 +1348,20 @@ export function buildHeartPage(model: HeartPageModel): void {
           visible: () => (model.selectedCharacterId.value ?? leader.id) === character.id,
         },
         () => {
-          for (const branch of rowsFor(character.id)) {
-            heartBranchPanel(character.id, branch, rowsFor, model);
-          }
+          heartCanvas(character.id, rowsFor, selection);
+          heartDetailPanel(character.id, rowsFor, model, selection);
         },
       );
     }
 
     Text(() => model.notice.value, {
-      size: 'sm', tone: 'primary', align: 'center', wrap: true, maxLines: 2, width: 'fill', height: 40,
+      size: 'sm',
+      tone: 'primary',
+      align: 'center',
+      wrap: true,
+      maxLines: 2,
+      width: 'fill',
+      height: 40,
     });
   });
 }
