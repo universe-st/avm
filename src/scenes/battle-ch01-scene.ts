@@ -95,8 +95,7 @@ import {
   playerStrikeTrack,
   type PlayerBattleForm,
 } from '../battle/core/player-form';
-import { maxHpForLevel } from '../rpg/level';
-import { settleBattle, type BattleSettlement, type RunStateV1 } from '../rpg/run-state';
+import { maxHpForCharacter, settleBattle, type BattleSettlement, type RunStateV1 } from '../rpg/run-state';
 import {
   EMPTY_DROPS,
   applyDrops,
@@ -3783,7 +3782,8 @@ export class BattleCh01Scene extends UIScene {
       levelAfter: afterCharacter.level,
       expAfter: afterCharacter.exp,
       hp: afterCharacter.hp,
-      hpMax: maxHpForLevel(afterCharacter.level),
+      // 心图生命节点抬高的上限也算：结算面板与菜单角色页必须同一个数。
+      hpMax: maxHpForCharacter(result.run, afterCharacter),
       levelUps: result.levelUps.map((up) => ({ from: up.from, to: up.to, gains: up.gains })),
       // 掉落清单：碎片名走 `fragmentName()`、晶片走物品名，UI 不认识 id。
       drops: dropLines(this.settlementDrops),

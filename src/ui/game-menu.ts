@@ -4,7 +4,7 @@ import Phaser from 'phaser';
 import type { ModalHandle, MVVMPlugin } from '@phaser-mvvm/phaser';
 import { ref } from '@phaser-mvvm/core';
 import { TOUCH } from '../theme/touch-layout';
-import { Branch, Button, Column, Image, Panel, Rect, Row, Text } from '@phaser-mvvm/widgets/compose';
+import { Branch, Button, Column, Image, Panel, Rect, Row, Spacer, Text } from '@phaser-mvvm/widgets/compose';
 import {
   SAVE_WRITE_MESSAGES,
   readAllSlots,
@@ -16,7 +16,7 @@ import type { SaveAvailability } from '../app/save/save-availability';
 import type { RunStateV1 } from '../rpg/run-state';
 import type { ItemId } from '../rpg/items';
 import type { AttributeKey } from '../rpg/attributes';
-import { buildCharacterPage, buildItemPage, buildSkillPage } from './rpg-menu';
+import { buildCharacterPage, buildHeartPage, buildItemPage, buildSkillPage } from './rpg-menu';
 import { characterUiInfo, itemSelection, type ItemFilter } from './rpg-menu-model';
 import { audioDirector } from '../audio/audio-director';
 import { RPG_UI_ASSET_KEYS, UI_ICON_KEYS } from '../assets/keys';
@@ -48,6 +48,7 @@ type MenuView =
   | 'done'
   | 'character'
   | 'skills'
+  | 'heart'
   | 'items';
 
 const MENU_TITLES: Readonly<Record<MenuView, string>> = {
@@ -61,6 +62,7 @@ const MENU_TITLES: Readonly<Record<MenuView, string>> = {
   done: '保存存档',
   character: '角色档案',
   skills: '技能',
+  heart: '心图',
   items: '物品',
 };
 
@@ -136,6 +138,13 @@ export interface GameMenuOptions {
     readonly message: string;
     readonly run?: RunStateV1;
   };
+  /** 探索/准备阶段才允许点亮心图节点；省略 = 只读（战斗 / 金殿）。 */
+  readonly allowHeartUnlock?: boolean;
+  readonly onUnlockHeartNode?: (characterId: string, nodeId: string) => {
+    readonly ok: boolean;
+    readonly message: string;
+    readonly run?: RunStateV1;
+  };
   /** 当前周目；菜单打开时传一份，使用道具后由 `onUseItem` 返回更新。 */
   readonly run?: RunStateV1;
   /** 只有自由探索允许从菜单使用探索道具；战斗里的角色/物品页只读。 */
@@ -174,6 +183,7 @@ export function openGameMenu(mvvm: MVVMPlugin, options: GameMenuOptions): ModalH
   const attributeDetail = ref(false);
   const itemNotice = ref('');
   const skillNotice = ref('');
+  const heartNotice = ref('');
   const selectedItemId = ref<ItemId | null>(itemSelection(run.value, 'all', null));
   const itemFilter = ref<ItemFilter>('all');
   let showQuests = false;
@@ -192,6 +202,7 @@ export function openGameMenu(mvvm: MVVMPlugin, options: GameMenuOptions): ModalH
     if (next !== 'items') itemNotice.value = '';
     else if (view.value !== 'items') itemNotice.value = options.onOpenItems?.() ?? '';
     if (next !== 'skills') skillNotice.value = '';
+    if (next !== 'heart') heartNotice.value = '';
     view.value = next;
     refreshFocus();
   };
@@ -257,6 +268,10 @@ export function openGameMenu(mvvm: MVVMPlugin, options: GameMenuOptions): ModalH
                   });
                 }
                 if (options.showRpg !== false || options.onQuests) {
+                  /**
+                   * 养成四入口一行（2026-12-16 任务 3 加「心图」）：616 内容宽按 4 等分，
+                   * 与菜单页签的 4 等分同宽，所以在 390×844 上不会挤成一团。
+                   */
                   Row({ width: 'fill', gap: TOUCH?.gap ?? 10 }, () => {
                     if (options.showRpg !== false) {
                       iconButton('角色', personIcon(scene), {
@@ -265,21 +280,28 @@ export function openGameMenu(mvvm: MVVMPlugin, options: GameMenuOptions): ModalH
                       iconButton('技能', sizedIcon(scene, UI_ICON_KEYS.thrust), {
                         width: 'fill', onClick: () => { audioDirector.playClick(); go('skills'); },
                       });
+                      iconButton('心图', sizedIcon(scene, UI_ICON_KEYS.will), {
+                        width: 'fill', onClick: () => { audioDirector.playClick(); go('heart'); },
+                      });
                       iconButton('物品', sizedIcon(scene, UI_ICON_KEYS.item), {
                         variant: () => options.itemGuide?.() ? 'primary' : 'secondary',
                         width: 'fill', onClick: () => { audioDirector.playClick(); go('items'); },
                       });
                     }
-                    if (options.onQuests) {
+                  });
+                  // 任务不是养成页签：单独一行占半宽，避免 5 个按钮挤在一行。
+                  if (options.onQuests) {
+                    Row({ width: 'fill', gap: TOUCH?.gap ?? 10 }, () => {
                       iconButton('任务', sizedIcon(scene, UI_ICON_KEYS.map), {
-                        width: 'fill', onClick: () => {
+                        width: 303, onClick: () => {
                           audioDirector.playClick();
                           showQuests = true;
                           modal?.close();
                         },
                       });
-                    }
-                  });
+                      Spacer({ grow: 1 });
+                    });
+                  }
                 }
                 menuGroupLabel('系统');
                 Row({ width: 'fill', gap: TOUCH?.gap ?? 10 }, () => {
@@ -376,6 +398,38 @@ export function openGameMenu(mvvm: MVVMPlugin, options: GameMenuOptions): ModalH
                 if (!characterId || !options.onUpgradeSkill) return;
                 const result = options.onUpgradeSkill(characterId, skillId);
                 skillNotice.value = result.message;
+                if (result.run) {
+                  run.value = result.run;
+                  refreshFocus();
+                }
+                if (result.ok) audioDirector.action('custom');
+                else audioDirector.action('reject');
+              },
+              onGoTab: (tab) => {
+                audioDirector.playClick();
+                go(tab);
+              },
+            });
+          },
+
+          // ---------------------------------------------------------- 心图（任务 3）
+          heart: () => {
+            buildHeartPage({
+              run,
+              selectedCharacterId,
+              notice: heartNotice,
+              allowHeartUnlock: options.allowHeartUnlock === true,
+              onSelectCharacter: (id) => {
+                audioDirector.playClick();
+                heartNotice.value = '';
+                selectedCharacterId.value = id;
+                refreshFocus();
+              },
+              onUnlockHeartNode: (nodeId) => {
+                const characterId = selectedCharacterId.value ?? run.value?.party[0]?.id;
+                if (!characterId || !options.onUnlockHeartNode) return;
+                const result = options.onUnlockHeartNode(characterId, nodeId);
+                heartNotice.value = result.message;
                 if (result.run) {
                   run.value = result.run;
                   refreshFocus();

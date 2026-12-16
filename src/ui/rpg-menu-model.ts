@@ -1,6 +1,13 @@
 import type { CharacterStateV1, RunStateV1 } from '../rpg/run-state';
-import { itemCount, statsForRun, totalCrit } from '../rpg/run-state';
-import { expProgress, statsForLevel } from '../rpg/level';
+import { effectiveSkillIds, itemCount, statsForRun, totalCrit } from '../rpg/run-state';
+import { expProgress } from '../rpg/level';
+import {
+  heartBranchSummaries,
+  heartNodeStatusOf,
+  heartStatsBonus,
+  HEART_NODES,
+  type HeartNodeDef,
+} from '../rpg/heart-map';
 import { emotionKindName } from '../rpg/fragments';
 import {
   SKILL_UPGRADE_REASON_TEXT,
@@ -170,7 +177,10 @@ function pct(value: number): string {
 
 export function attributeCards(run: RunStateV1, character: CharacterStateV1): AttributeCard[] {
   const stats = statsForRun(run, character);
-  const previous = character.level > 1 ? statsForLevel(character.level - 1) : stats;
+  // 「本级成长」= 同一份心图在上一级时的有效属性差：心图加成不算成长（否则点亮节点会被读成升级）。
+  const previous = character.level > 1
+    ? statsForRun(run, { ...character, level: character.level - 1 })
+    : stats;
   const crit = totalCrit(run, character.id);
   return ATTRIBUTE_ORDER.map((key) => {
     const text = ATTRIBUTE_TEXT[key];
@@ -423,9 +433,13 @@ export interface SkillRow {
   readonly status: SkillUpgradeStatus;
 }
 
-/** 当前角色的技能 id 列表（普通攻击在前，其后按存档里的 skillIds；去重、跳过未知技能）。 */
+/**
+ * 当前角色的技能 id 列表（普通攻击在前，其后按存档技能 + 心图解禁技能；去重、跳过未知技能）。
+ *
+ * 心图技能（`player.pofu`）没有情绪标签，所以默认 Lv.1、不可升级，但必须出现在技能页。
+ */
 export function skillIdsFor(_run: RunStateV1, character: CharacterStateV1): string[] {
-  const ids = [...new Set([PLAYER_SKILL_BASIC, ...character.skillIds])];
+  const ids = [...new Set([PLAYER_SKILL_BASIC, ...effectiveSkillIds(character)])];
   return ids.filter((id) => SKILLS[id] !== undefined);
 }
 
@@ -466,4 +480,119 @@ export function skillRows(run: RunStateV1, character: CharacterStateV1): SkillRo
       status,
     };
   });
+}
+
+/* ------------------------------------------------------------------ *
+ * 心图页（任务 3）：7 条分支 × 4 节点的状态、消耗与加成
+ * ------------------------------------------------------------------ */
+
+export interface HeartNodeRow {
+  readonly id: string;
+  readonly tierName: string;
+  /** `+10`（勇敢瑰宝另带 `解锁破釜突刺`）。 */
+  readonly bonusText: string;
+  readonly attributeName: string;
+  /** 解禁技能中文名；没有为 null。 */
+  readonly grantSkillName: string | null;
+  /** 消耗碎片中文名（`仁义的残片`）。 */
+  readonly fragmentName: string;
+  readonly have: number;
+  readonly need: number;
+  readonly unlocked: boolean;
+  /** 前置已满足（可以消耗碎片点亮）。 */
+  readonly available: boolean;
+  readonly canUnlock: boolean;
+  /** 节点状态文案：`已点亮` / `可点亮` / `未解锁` / `碎片不足`。 */
+  readonly statusText: string;
+}
+
+export interface HeartBranchRow {
+  readonly virtue: string;
+  readonly name: string;
+  readonly attribute: AttributeKey;
+  readonly attributeName: string;
+  /** 本分支已获得的加成合计。 */
+  readonly bonus: number;
+  /** `生命 +70`。 */
+  readonly bonusText: string;
+  readonly unlocked: number;
+  readonly total: number;
+  /** `2/4`。 */
+  readonly progressText: string;
+  readonly nodes: readonly HeartNodeRow[];
+}
+
+function heartNodeRow(run: RunStateV1, characterId: string, def: HeartNodeDef): HeartNodeRow {
+  const status = heartNodeStatusOf(run, characterId, def.id);
+  let statusText: string;
+  if (status.unlocked) statusText = '已点亮';
+  else if (status.reason === 'not-enough-fragments') statusText = '碎片不足';
+  else if (status.reason === 'missing-prerequisite') statusText = '未解锁';
+  else statusText = '可点亮';
+  return {
+    id: def.id,
+    tierName: def.tierName,
+    bonusText: `+${def.bonus}`,
+    attributeName: def.attributeName,
+    grantSkillName: def.grantedSkillName,
+    fragmentName: def.fragmentName,
+    have: status.have,
+    need: status.need,
+    unlocked: status.unlocked,
+    available: status.state === 'available',
+    canUnlock: status.canUnlock,
+    statusText,
+  };
+}
+
+/** 心图页的 7 条分支（每条 4 个节点）；没有角色数据时为空数组。 */
+export function heartRows(run: RunStateV1 | null, characterId: string): HeartBranchRow[] {
+  if (!run) return [];
+  const character = run.party.find((entry) => entry.id === characterId);
+  if (!character) return [];
+  const nodes = character.heartNodes;
+  const rows: HeartBranchRow[] = [];
+  for (const summary of heartBranchSummaries(nodes)) {
+    const branch = summary.branch;
+    rows.push({
+      virtue: branch.virtue,
+      name: branch.name,
+      attribute: branch.attribute,
+      attributeName: branch.attributeName,
+      bonus: summary.bonus,
+      bonusText: `${branch.attributeName} +${summary.bonus}`,
+      unlocked: summary.unlocked,
+      total: summary.total,
+      progressText: `${summary.unlocked}/${summary.total}`,
+      nodes: branch.nodes.map((def) => heartNodeRow(run, characterId, def)),
+    });
+  }
+  return rows;
+}
+
+/** 心图节点总数（页头「已点亮 3 / 28」用）。 */
+export const HEART_TOTAL_NODES = HEART_NODES.length;
+
+/** 当前已点亮节点数。 */
+export function heartUnlockedCount(run: RunStateV1 | null, characterId: string): number {
+  if (!run) return 0;
+  const character = run.party.find((entry) => entry.id === characterId);
+  if (!character) return 0;
+  return heartBranchSummaries(character.heartNodes).reduce((sum, row) => sum + row.unlocked, 0);
+}
+
+/**
+ * 页头那句「心图加成 · 生命 +70 · 攻击 +4」。
+ *
+ * 只由已点亮节点算出来（与 `statsForRun` 同一份 `heartStatsBonus`），
+ * 所以点亮/读档后即时刷新，不需要另存一份摘要。
+ */
+export function heartBonusLine(run: RunStateV1 | null, characterId: string): string {
+  const character = run?.party.find((entry) => entry.id === characterId);
+  if (!character) return '心图加成 · 暂无';
+  const bonus = heartStatsBonus(character.heartNodes);
+  const parts = ATTRIBUTE_ORDER
+    .filter((key) => (bonus[key] ?? 0) > 0)
+    .map((key) => `${ATTRIBUTE_LABELS[key]} +${bonus[key]}`);
+  return parts.length > 0 ? `心图加成 · ${parts.join(' · ')}` : '心图加成 · 暂无（点亮后直接进入战斗）';
 }

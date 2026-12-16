@@ -1,6 +1,6 @@
 import type { BattlePartySetup } from '../types';
 import { activeCritBonus } from '../../rpg/items';
-import { statsForRun, starterRun, type RunStateV1 } from '../../rpg/run-state';
+import { effectiveSkillIds, statsForRun, starterRun, type RunStateV1 } from '../../rpg/run-state';
 import { PLAYER_SKILL_BASIC } from './skills';
 import { templateFor } from '../../rpg/characters';
 
@@ -17,9 +17,12 @@ export function buildPartyFromRun(
   const critBonus = activeCritBonus(run.activeBuffs);
   return run.party.map((character, index) => {
     const stats = statsForRun(run, character);
+    // 存档技能 + 心图解禁技能（例如「破釜突刺」）：去重、保持顺序；普通攻击仍由这里补最前。
     const skills = [...new Set([
       ...(options.includeBasic === false ? [] : [PLAYER_SKILL_BASIC]),
-      ...character.skillIds.filter((id) => options.includeBasic !== false || id !== PLAYER_SKILL_BASIC),
+      ...effectiveSkillIds(character).filter(
+        (id) => options.includeBasic !== false || id !== PLAYER_SKILL_BASIC,
+      ),
     ])];
     return {
       id: character.id,

@@ -24,7 +24,13 @@ import {
   ITEM_ICON_KEYS,
   characterUiInfo,
   skillRows,
+  heartRows,
+  heartBonusLine,
+  heartUnlockedCount,
+  HEART_TOTAL_NODES,
   type SkillRow,
+  type HeartBranchRow,
+  type HeartNodeRow,
   type ItemFilter,
 } from './rpg-menu-model';
 
@@ -39,7 +45,7 @@ import {
  * 属性卡坐在 `surfaceAlt` 底衬上；物品页左列表右详情都落在底衬 / 竖向细金线两侧。
  */
 
-export type RpgTab = 'character' | 'skills' | 'items';
+export type RpgTab = 'character' | 'skills' | 'heart' | 'items';
 
 /** 属性卡两列并排的宽度（设计 px）：菜单卡内容宽 616，扣掉 8 的列间距再对半分。 */
 const STAT_PAIR_WIDTH = 304;
@@ -83,6 +89,16 @@ export interface ItemPageModel extends RpgPageBase {
   readonly onExchangeChips: () => void;
 }
 
+export interface HeartPageModel extends RpgPageBase {
+  readonly selectedCharacterId: Ref<string | null>;
+  readonly notice: Ref<string>;
+  /** 探索/准备阶段才能点亮；战斗/金殿只读。 */
+  readonly allowHeartUnlock: boolean;
+  readonly onSelectCharacter: (id: string) => void;
+  /** 点亮一个节点（扣对应品格碎片，即时刷新属性 / 消耗 / 状态）。 */
+  readonly onUnlockHeartNode: (nodeId: string) => void;
+}
+
 export interface SkillPageModel extends RpgPageBase {
   readonly selectedCharacterId: Ref<string | null>;
   readonly notice: Ref<string>;
@@ -105,6 +121,12 @@ function buildTabs(active: RpgTab, onGo: (tab: RpgTab) => void): void {
       size: 'sm',
       width: RPG_TAB_WIDTH,
       onClick: () => onGo('skills'),
+    });
+    Button('心图', {
+      variant: active === 'heart' ? 'primary' : 'secondary',
+      size: 'sm',
+      width: RPG_TAB_WIDTH,
+      onClick: () => onGo('heart'),
     });
     Button('物品', {
       variant: active === 'items' ? 'primary' : 'secondary',
@@ -664,6 +686,187 @@ export function buildSkillPage(model: SkillPageModel): void {
 
     Text(() => model.notice.value, {
       size: 'sm', tone: 'primary', align: 'center', wrap: true, maxLines: 2, width: 'fill', height: 60,
+    });
+  });
+}
+
+/* ------------------------------------------------------------------ *
+ * 心图页（任务 3）
+ * ------------------------------------------------------------------ */
+
+/** 心图页版式（设计 px）：菜单内容宽 616，分支卡内左右各 12，四个节点均分。 */
+const HEART_CONTENT_WIDTH = 616;
+const HEART_PANEL_PADDING_X = 12;
+const HEART_NODE_GAP = 6;
+const HEART_NODE_WIDTH = Math.floor(
+  (HEART_CONTENT_WIDTH - HEART_PANEL_PADDING_X * 2 - HEART_NODE_GAP * 3) / 4,
+);
+/** 节点按钮统一高：三行小字（档位+加成 / 碎片名 / 持有·状态）在任何状态都装得下。 */
+const HEART_NODE_HEIGHT = 84;
+
+/**
+ * 心图页只在「菜单打开 — 点亮 — 再渲染」之间读 RunState。
+ *
+ * 每帧有 28 个节点 × 多段文案要重算，所以按 `(角色, RunState 引用)` 记忆一份分支行；
+ * 点亮后 `run.value` 换了新引用，缓存自动失效，属性 / 消耗 / 状态当帧刷新。
+ */
+function heartRowsMemo(model: HeartPageModel): (characterId: string) => HeartBranchRow[] {
+  const cache = new Map<string, { run: RunStateV1; rows: HeartBranchRow[] }>();
+  return (characterId) => {
+    const run = model.run.value;
+    if (!run) return [];
+    const hit = cache.get(characterId);
+    if (hit && hit.run === run) return hit.rows;
+    const rows = heartRows(run, characterId);
+    cache.set(characterId, { run, rows });
+    return rows;
+  };
+}
+
+function heartNodeOf(
+  rowsFor: (characterId: string) => HeartBranchRow[],
+  characterId: string,
+  nodeId: string,
+): HeartNodeRow | null {
+  for (const branch of rowsFor(characterId)) {
+    const hit = branch.nodes.find((node) => node.id === nodeId);
+    if (hit) return hit;
+  }
+  return null;
+}
+
+/** 一个节点按钮：档位 + 加成 / 消耗碎片 / 持有·状态；可点亮时是金色可点。 */
+function heartNodeButton(
+  characterId: string,
+  initial: HeartNodeRow,
+  rowsFor: (characterId: string) => HeartBranchRow[],
+  model: HeartPageModel,
+): void {
+  const current = (): HeartNodeRow =>
+    heartNodeOf(rowsFor, characterId, initial.id) ?? initial;
+  Button(() => {
+    const row = current();
+    const head = `${row.tierName} ${row.bonusText}`;
+    const mid = row.unlocked ? '已点亮' : row.fragmentName;
+    const tail = row.unlocked ? '加成已生效' : `${row.have}/${row.need} · ${row.statusText}`;
+    return `${head}\n${mid}\n${tail}`;
+  }, {
+    // 已点亮 = 常驻（secondary，不再可点）；可点亮 = 金色（唯一可点的状态）；其余 = ghost 灰。
+    variant: () => {
+      const row = current();
+      if (row.unlocked) return 'secondary';
+      return row.available && row.canUnlock ? 'primary' : 'ghost';
+    },
+    size: 'sm',
+    width: HEART_NODE_WIDTH,
+    height: HEART_NODE_HEIGHT,
+    disabled: () => !model.allowHeartUnlock || !current().canUnlock,
+    onClick: () => model.onUnlockHeartNode(initial.id),
+  });
+}
+
+/** 一条分支：品格 + 属性总加成 + 进度，下面四个节点。 */
+function heartBranchPanel(
+  characterId: string,
+  initial: HeartBranchRow,
+  rowsFor: (characterId: string) => HeartBranchRow[],
+  model: HeartPageModel,
+): void {
+  const current = (): HeartBranchRow =>
+    rowsFor(characterId).find((row) => row.virtue === initial.virtue) ?? initial;
+  const grantName = initial.nodes.find((node) => node.grantSkillName)?.grantSkillName ?? null;
+  Panel(
+    {
+      width: 'fill',
+      variant: 'surfaceAlt',
+      radius: 8,
+      padding: [8, HEART_PANEL_PADDING_X],
+      gap: 6,
+      blockPointer: false,
+    },
+    () => {
+      Row({ width: 'fill', justifyContent: 'space-between', alignItems: 'center' }, () => {
+        Row({ gap: 8, alignItems: 'center' }, () => {
+          Rect({ width: 5, height: 22, color: CARD_TOKENS.gold });
+          Text(() => current().name, { size: 'md', tone: 'primary' });
+          Text(() => current().bonusText, { size: 'sm', style: displayFontStyle(24) });
+          if (grantName) {
+            Text(`瑰宝解锁「${grantName}」`, { size: 'xs', tone: 'primary', maxLines: 1 });
+          }
+        });
+        Text(() => current().progressText, { size: 'xs', tone: 'muted' });
+      });
+      Row({ width: 'fill', gap: HEART_NODE_GAP }, () => {
+        for (const node of initial.nodes) heartNodeButton(characterId, node, rowsFor, model);
+      });
+    },
+  );
+}
+
+export function buildHeartPage(model: HeartPageModel): void {
+  Column({ width: 'fill', height: 'auto', gap: TOUCH?.gap ?? 8, alignItems: 'stretch' }, () => {
+    buildTabs('heart', model.onGoTab);
+    const run = model.run.value;
+    if (!run || run.party.length === 0) {
+      Text('没有角色数据。', { size: 'sm', tone: 'muted' });
+      return;
+    }
+    const leader = run.party[0]!;
+    const characterId = (): string => model.selectedCharacterId.value ?? leader.id;
+    const rowsFor = heartRowsMemo(model);
+
+    Row({ width: 'fill', gap: 10, justifyContent: 'space-between', alignItems: 'start' }, () => {
+      // 全点亮时这一行会很长（七条属性都 >0）：给两行，别让 maxLines:1 把它截成「心图加成 ·」。
+      Text(() => heartBonusLine(model.run.value, characterId()), {
+        size: 'xs',
+        tone: 'primary',
+        maxLines: 2,
+        width: 452,
+      });
+      Text(
+        () => `已点亮 ${heartUnlockedCount(model.run.value, characterId())} / ${HEART_TOTAL_NODES}`,
+        { size: 'xs', tone: 'muted' },
+      );
+    });
+    Text(
+      () => (model.allowHeartUnlock
+        ? '品格碎片点亮节点 · 加成直接进入战斗，并同步角色页属性'
+        : '战斗中只读 · 回探索或准备阶段才能点亮'),
+      { size: 'xs', tone: 'muted', width: 'fill', maxLines: 1 },
+    );
+
+    if (run.party.length > 1) {
+      Row({ width: 'fill', gap: 8, alignItems: 'center' }, () => {
+        for (const entry of run.party) {
+          Button(() => characterUiInfo(entry.id).name, {
+            variant: () => (model.selectedCharacterId.value === entry.id ? 'primary' : 'secondary'),
+            size: 'sm',
+            width: 150,
+            onClick: () => model.onSelectCharacter(entry.id),
+          });
+        }
+        Spacer({ grow: 1 });
+        Text(`队伍 ${run.party.length}/4`, { size: 'xs', tone: 'muted' });
+      });
+    }
+
+    for (const character of run.party) {
+      Column(
+        {
+          width: 'fill',
+          gap: TOUCH?.gap ?? 8,
+          visible: () => (model.selectedCharacterId.value ?? leader.id) === character.id,
+        },
+        () => {
+          for (const branch of rowsFor(character.id)) {
+            heartBranchPanel(character.id, branch, rowsFor, model);
+          }
+        },
+      );
+    }
+
+    Text(() => model.notice.value, {
+      size: 'sm', tone: 'primary', align: 'center', wrap: true, maxLines: 2, width: 'fill', height: 40,
     });
   });
 }

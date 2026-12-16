@@ -1,5 +1,6 @@
 import type { SkillDef } from '../types';
 import { emotionsForSkill } from '../../rpg/skills-upgrade';
+import { POFU_SKILL_ID } from '../../rpg/heart-map';
 
 /**
  * 战斗技能表（v3.1 唯一真值）。
@@ -33,6 +34,24 @@ export const SKILLS: Readonly<Record<string, SkillDef>> = {
     backstabDefensePierce: 0.5,
     hit: 'single-front',
     desc: '攻击相邻目标。非背袭命中后可选择目标附近点位落地；背袭无视目标一半防御。',
+  },
+  /**
+   * 周全：破釜突刺（心图「勇敢 · 瑰宝」解禁）。
+   *
+   * 机制与解离突刺同路（位置判定 / 背袭穿半防 / 非背袭落点），威力与意志消耗更高。
+   * `id` 的真值在 `rpg/heart-map.ts`（心图负责解禁），这里只引用，避免两处写同一个字符串。
+   */
+  [POFU_SKILL_ID]: {
+    id: POFU_SKILL_ID,
+    name: '破釜突刺',
+    power: 1.25,
+    positional: true,
+    willCost: 2,
+    backstabMultiplier: 1.5,
+    postHitMove: 'near-target',
+    backstabDefensePierce: 0.5,
+    hit: 'single-front',
+    desc: '比解离突刺更重，消耗 2 点意志。\n非背袭命中后可选落点；背袭无视目标一半防御。',
   },
 
   /** 矿工·清除单元。atk 16 → 横扫 10 / 突进 18 / 震地 6。 */
@@ -153,6 +172,8 @@ export function resolveSkill(id: string): SkillDef {
 export const PLAYER_SKILL_BASIC = 'player.basic';
 /** 周全的解离突刺 = 「解」。拥有它才算拿到「解」，战斗形态才切匕首（`core/player-form.ts`）。 */
 export const PLAYER_SKILL_JIELITUSI = 'player.jielitusi';
+/** 心图「勇敢 · 瑰宝」解禁的破釜突刺（不加情绪标签：默认 Lv.1，不参与技能升级）。 */
+export const PLAYER_SKILL_POFU = POFU_SKILL_ID;
 /**
  * 矿工的全站位招式（核心脉冲）。
  *

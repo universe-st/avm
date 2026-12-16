@@ -3825,6 +3825,9 @@ export class Ch01DormScene extends UIScene {
       // 技能升级与探索道具同一道门：手机拿到手（角色页出现）之后的自由活动 / 准备阶段。
       allowSkillUpgrade: this.flow?.state.phoneFound === true || this.flow?.state.phase === 'prep',
       onUpgradeSkill: (characterId, skillId) => this.bag.upgradeSkill(characterId, skillId),
+      // 心图点亮与技能升级同一道门（手机到手后的自由活动 / 准备阶段）。
+      allowHeartUnlock: this.flow?.state.phoneFound === true || this.flow?.state.phase === 'prep',
+      onUnlockHeartNode: (characterId, nodeId) => this.bag.unlockHeartNode(characterId, nodeId),
       onViewItem: (id) => this.bag.view(id),
       onUseItem: (id) => this.bag.use(id),
       // 结算晶片兑换（2026-12-16 任务 2）：与使用道具同一道门（手机到手后的自由活动 / 准备阶段）。

@@ -1,4 +1,4 @@
-import { PLAYER_SKILL_JIELITUSI } from '../data/skills';
+import { PLAYER_SKILL_JIELITUSI, PLAYER_SKILL_POFU } from '../data/skills';
 
 /**
  * 周全的**战斗形态**：手里有没有「解」。
@@ -14,6 +14,13 @@ import { PLAYER_SKILL_JIELITUSI } from '../data/skills';
 
 /** 拥有它 = 已经拿到「解」。真值在 `data/skills.ts`，这里只引用。 */
 export const DAGGER_SKILL_ID = PLAYER_SKILL_JIELITUSI;
+/**
+ * 心图解禁的「破釜突刺」：同样要求手里有匕首。
+ *
+ * 它总是与解离突刺一起出现（同一份技能表），列进来只是为了让「只有心图技能」的
+ * 数据也别把玩家渲染成空手。
+ */
+const POFU_SKILL = PLAYER_SKILL_POFU;
 
 export type PlayerBattleForm = 'bare' | 'dagger';
 
@@ -26,7 +33,9 @@ export interface PlayerFormSource {
 
 /** 玩家单位是否已经拥有「解」（解离突刺）。空单位/旧数据一律当作没有。 */
 export function playerHasDagger(unit: PlayerFormSource | null | undefined): boolean {
-  return unit?.skills?.includes(DAGGER_SKILL_ID) === true;
+  return (
+    unit?.skills?.includes(DAGGER_SKILL_ID) === true || unit?.skills?.includes(POFU_SKILL) === true
+  );
 }
 
 /** 有「解」→ `dagger`（匕首素材），没有 → `bare`（空手素材）。 */
@@ -38,7 +47,7 @@ export function playerBattleForm(unit: PlayerFormSource | null | undefined): Pla
  * 这一刀用哪条动画。
  *
  * - 空手：只有一条（原先那条拳/突刺条），任何招式都退回它；
- * - 匕首：`player.jielitusi` 走专属的冲刺条（更长、更帅），
+ * - 匕首：`player.jielitusi` / `player.pofu`（心图解禁）走专属的冲刺条（更长、更帅），
  *   其余（`player.basic` / 未知招式）走短促的匕首刺击条 —— 两者**不共用**。
  *
  * 未知 skillId（数据漏项 / 道具攻击）按基础攻击处理，绝不因为查不到就播解离突刺。
@@ -48,5 +57,5 @@ export function playerStrikeTrack(
   skillId: string | null | undefined,
 ): PlayerStrikeTrack {
   if (form === 'bare') return 'bare-thrust';
-  return skillId === DAGGER_SKILL_ID ? 'dagger-dissolve' : 'dagger-jab';
+  return skillId === DAGGER_SKILL_ID || skillId === POFU_SKILL ? 'dagger-dissolve' : 'dagger-jab';
 }

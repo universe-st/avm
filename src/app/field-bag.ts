@@ -2,6 +2,8 @@ import type { ItemId } from '../rpg/items';
 import { itemCount, markItemSeen, previewRun, useFieldItem, type RunStateV1 } from '../rpg/run-state';
 import { SKILL_UPGRADE_REASON_TEXT, skillPowerMultiplier, upgradeSkill } from '../rpg/skills-upgrade';
 import { applyDrops, exchangeChips, type DropBundle } from '../rpg/drops';
+import { HEART_UNLOCK_REASON_TEXT, unlockHeartNode as applyHeartUnlock } from '../rpg/heart-map';
+import { templateFor } from '../rpg/characters';
 import { SKILLS } from '../battle/data/skills';
 import { loadRunState, saveRunState } from './run-store';
 
@@ -41,6 +43,28 @@ export class FieldBag {
     return {
       ok: true,
       message: `${name} 升到 Lv.${result.level} · 威力 ×${skillPowerMultiplier(result.level).toFixed(2)}`,
+      run: result.run,
+    };
+  }
+
+  /**
+   * 心图点亮（探索 / 准备阶段）：扣对应品格碎片、写回 `heartNodes`；
+   * 生命节点会同步抬高当前生命（见 `unlockHeartNode`）。预览只改样本，不写盘。
+   */
+  unlockHeartNode(
+    characterId: string,
+    nodeId: string,
+  ): { readonly ok: boolean; readonly message: string; readonly run?: RunStateV1 } {
+    const current = this.read();
+    const result = applyHeartUnlock(current, characterId, nodeId);
+    if (!result.ok) return { ok: false, message: `点亮失败：${HEART_UNLOCK_REASON_TEXT[result.reason]}` };
+    if (!this.write(result.run)) return { ok: false, message: '保存失败，未点亮心图节点。' };
+    const name = templateFor(characterId)?.name ?? characterId;
+    const node = result.node;
+    const gained = node.attribute === 'hp' && result.hpGained > 0 ? ` · 生命 +${result.hpGained}` : '';
+    return {
+      ok: true,
+      message: `${name} 点亮「${node.virtueName} · ${node.tierName}」· ${node.attributeName} +${node.bonus}${gained}`,
       run: result.run,
     };
   }

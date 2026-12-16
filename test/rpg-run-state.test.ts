@@ -10,7 +10,7 @@ import {
   statsForRun,
   useFieldItem,
 } from '../src/rpg/run-state';
-import { maxHpForLevel } from '../src/rpg/level';
+import { maxHpForLevel, statsForLevel } from '../src/rpg/level';
 import { saveRunState } from '../src/app/run-store';
 
 describe('run state', () => {
@@ -34,6 +34,7 @@ describe('run state', () => {
     expect(run.fragments).toEqual({});
     expect(run.money).toBe(0);
     expect(run.party[0]!.skillLevels).toEqual({});
+    expect(run.party[0]!.heartNodes).toEqual([]);
   });
 
   it('reads a legacy save without fragments / money / skillLevels', () => {
@@ -49,6 +50,9 @@ describe('run state', () => {
     expect(run!.fragments).toEqual({});
     expect(run!.money).toBe(0);
     expect(run!.party[0]!.skillLevels).toEqual({});
+    // 心图（任务 3）：旧档没有 `heartNodes` 就按空数组补默认。
+    expect(run!.party[0]!.heartNodes).toEqual([]);
+    expect(statsForRun(run!, run!.party[0]!)).toEqual(statsForLevel(2));
   });
 
   it('normalizes untrusted fragments / money / skill levels', () => {
@@ -87,6 +91,10 @@ describe('run state', () => {
     expect(run.fragments['emo.joy.shard']).toBe(2);
     expect(run.fragments['emo.angry.shard']).toBe(2);
     expect(run.fragments['emo.calm.shard']).toBe(2);
+    // 心图（任务 3）的演示品格碎片与情绪碎片并存，互不覆盖。
+    expect(run.fragments['virtue.kind.shard']).toBe(2);
+    expect(run.fragments['virtue.brave.treasure']).toBe(2);
+    expect(run.party[0]!.heartNodes).toEqual([]);
 
     const store = {
       data: new Map<string, string>(),

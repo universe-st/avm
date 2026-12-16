@@ -2,8 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { RPG_UI_ASSET_KEYS } from '../src/assets/keys';
 import { adoptRunState } from '../src/app/run-store';
 import { expToNext, LEVEL_CAP, statsForLevel } from '../src/rpg/level';
-import { previewRun, starterRun, settleBattle, useFieldItem } from '../src/rpg/run-state';
+import { previewRun, starterRun, settleBattle, useFieldItem, type RunStateV1 } from '../src/rpg/run-state';
 import { upgradeSkill } from '../src/rpg/skills-upgrade';
+import { unlockHeartNode } from '../src/rpg/heart-map';
 import {
   ITEM_ICON_KEYS,
   itemRows,
@@ -219,5 +220,40 @@ describe('rpg menu model', () => {
       expect(moneyText({ ...run, money: 25 })).toBe('零钱 ¥25');
       expect(moneyText(null)).toBe('零钱 ¥0');
     });
+  });
+});
+
+/* ------------------------------------------------------------------ *
+ * 心图（任务 3）：角色页 / 摘要与 statsForRun 同一份数
+ * ------------------------------------------------------------------ */
+
+describe('心图加成进角色页', () => {
+  function unlockPath(base: RunStateV1, virtue: string, tier: string): RunStateV1 {
+    let next = base;
+    const ids = [
+      'shard', 'crystal', 'bead', 'treasure',
+    ].map((entry) => `heart.${virtue}.${entry}`);
+    for (const id of ids) {
+      const result = unlockHeartNode(next, zhou.id, id);
+      if (!result.ok) throw new Error(result.reason);
+      next = result.run;
+      if (id.endsWith(tier)) break;
+    }
+    return next;
+  }
+
+  it('生命 / 攻击 / 暴击卡片与摘要都跟着心图变，且不算「本级成长」', () => {
+    const preview = previewRun();
+    const boosted = unlockPath(unlockPath(preview, 'kind', 'treasure'), 'reason', 'treasure');
+    const hero = boosted.party[0]!;
+    const cards = attributeCards(boosted, hero);
+    expect(cards.find((card) => card.key === 'hp')?.value).toBe(`${hero.hp} / 200`);
+    expect(cards.find((card) => card.key === 'crit')?.value).toBe('28');
+    expect(cards.find((card) => card.key === 'crit')?.current).toContain('暴击率');
+    // 心图不是升级：成长列保持 0，避免点亮节点被读成「升了一级」。
+    expect(cards.every((card) => card.growth === 0)).toBe(true);
+    const summary = characterSummary(boosted, hero);
+    expect(summary.maxHp).toBe(200);
+    expect(summary.crit).toBe(28);
   });
 });

@@ -1,7 +1,18 @@
 import { CHARACTER_TEMPLATES, templateFor, ZHOU_QUAN } from './characters';
 import { activeCritBonus, isItemId, planFieldUse, tickActiveBuffs, type ActiveBuff } from './items';
 import type { CharacterStats } from './attributes';
-import { sanitizeFragmentInventory } from './fragments';
+import {
+  FRAGMENT_TIER_ORDER,
+  VIRTUE_FRAGMENT_KINDS,
+  fragmentId,
+  sanitizeFragmentInventory,
+} from './fragments';
+import {
+  addHeartBonus,
+  heartGrantedSkills,
+  heartMaxHp,
+  sanitizeHeartNodes,
+} from './heart-map';
 import { expToNext, grantExperience, maxHpForLevel, statsForLevel, type LevelUpGain } from './level';
 import { SKILL_BASE_LEVEL, SKILL_MAX_LEVEL } from './skills-upgrade';
 import {
@@ -29,6 +40,8 @@ export interface CharacterStateV1 {
   readonly skillIds: readonly string[];
   /** 技能 id → 等级（缺省 1；只存升过级的条目）。 */
   readonly skillLevels: Readonly<Record<string, number>>;
+  /** 已点亮的心图节点 id（`heart.<virtue>.<tier>`；按分支/档位顺序，最多 28 条）。 */
+  readonly heartNodes: readonly string[];
 }
 
 export interface RunStateV1 {
@@ -59,13 +72,26 @@ const PREVIEW_FRAGMENTS: Readonly<Record<string, number>> = {
   'emo.calm.treasure': 2,
 };
 
+/**
+ * 预览演示用品格碎片：7 种 × 4 档各 2 枚（够点亮若干心图节点，包括勇敢瑰宝）。
+ *
+ * 当前剧情**没有可打赢的矿工**，品格碎片没有正常来源（2026-12-16 用户拍板），
+ * 所以心图只能靠预览/调试注入验收。这里不写盘，只服务舞台预览与截图。
+ */
+const PREVIEW_VIRTUE_FRAGMENTS: Readonly<Record<string, number>> = Object.fromEntries(
+  VIRTUE_FRAGMENT_KINDS.flatMap((kind) =>
+    FRAGMENT_TIER_ORDER.map((tier) => [fragmentId('virtue', kind.key, tier), 2]),
+  ),
+);
+
 /** 舞台预览用：Lv.1 + 一点道具 + 演示碎片，不写盘。 */
 export function previewRun(): RunStateV1 {
   return {
     ...starterRun(),
     // 结算晶片给 2 枚：物品页截图能同时看到「兑换」与零钱变化，兑换后归零。
     inventory: { phone: 1, spicy: 1, bun: 3, flour: 3, chip: 2 },
-    fragments: PREVIEW_FRAGMENTS,
+    // 情绪碎片（任务 1）与品格碎片（任务 3）都在：技能页、心图页同一份预览里都能演示。
+    fragments: { ...PREVIEW_FRAGMENTS, ...PREVIEW_VIRTUE_FRAGMENTS },
     flags: { itemUnlocked: true },
   };
 }
@@ -82,6 +108,7 @@ export function starterRun(): RunStateV1 {
         hp: maxHpForLevel(level),
         skillIds: [...ZHOU_QUAN.skillIds],
         skillLevels: {},
+        heartNodes: [],
       },
     ],
     inventory: { phone: 1 },
@@ -186,7 +213,9 @@ export function normalizeRunState(raw: unknown): RunStateV1 | null {
     const level = clampInt(item.level, 1, 50, 1);
     const expMax = Math.max(1, expToNext(level) - 1);
     const exp = clampInt(item.exp, 0, expMax, 0);
-    const maxHp = maxHpForLevel(level);
+    // 心图生命节点抬高的上限必须参与夹取：否则读一份带 `heartNodes` 的档会把生命压回基础上限。
+    const heartNodes = sanitizeHeartNodes(item.heartNodes);
+    const maxHp = heartMaxHp(level, heartNodes);
     const hp = clampInt(item.hp, 1, maxHp, maxHp);
     const skills = Array.isArray(item.skillIds)
       ? item.skillIds.filter((id): id is string => typeof id === 'string' && id.length > 0).slice(0, 32)
@@ -198,6 +227,7 @@ export function normalizeRunState(raw: unknown): RunStateV1 | null {
       hp,
       skillIds: skills,
       skillLevels: sanitizeSkillLevels(item.skillLevels),
+      heartNodes,
     });
     if (party.length >= 4) break;
   }
@@ -255,28 +285,43 @@ export function characterOf(run: RunStateV1, id?: string): CharacterStateV1 {
   return run.party.find((entry) => entry.id === id) ?? run.party[0]!;
 }
 
-/** 当前周目的玩家基础暴击 + 活跃 buff 暴击。 */
+/** 有效暴击点（等级基础 + 心图 + 活跃 buff）。战斗队伍与角色面板都从这里取。 */
 export function totalCrit(run: RunStateV1, id?: string): number {
   const character = characterOf(run, id);
-  return statsForLevel(character.level).crit + activeCritBonus(run.activeBuffs);
+  return statsForRun(run, character).crit + activeCritBonus(run.activeBuffs);
 }
 
 /**
- * 角色的**有效属性** = 等级基础 + 后续养成加成。
+ * 角色的**有效属性** = 等级基础 + 心图加成。
  *
- * 任务 1 只接等级基础（心图加成在任务 3 从这里接入口）；战斗队伍、菜单属性卡、
- * 结算上限都走这一个函数，**不要再直接调 `statsForLevel`**，否则心图加成会漏掉某处。
+ * 战斗队伍、菜单属性卡、战斗结算回血上限、读档生命夹取都走这一个函数，
+ * **不要再直接调 `statsForLevel`**，否则心图加成会漏掉某处。
+ * `statsForLevel` 只用于「等级基础 / 升级成长」口径，不改等级数值。
  */
 export function statsForRun(
   _run: RunStateV1,
   character: CharacterStateV1,
 ): CharacterStats {
-  return statsForLevel(character.level);
+  return addHeartBonus(statsForLevel(character.level), character.heartNodes);
 }
 
 /** 有效最大生命（升级加血、心图生命节点、战败回满都读它）。 */
-export function maxHpForCharacter(_run: RunStateV1, character: CharacterStateV1): number {
-  return statsForRun(_run, character).hp;
+export function maxHpForCharacter(run: RunStateV1, character: CharacterStateV1): number {
+  return statsForRun(run, character).hp;
+}
+
+/**
+ * 角色可用技能 = 存档 `skillIds` + 心图解禁技能（去重、保持顺序）。
+ *
+ * **不在这里加普通攻击**：战斗要能显式清空技能表（金殿第一场），
+ * 普通攻击由 `buildPartyFromRun` / 技能页按自己的规则补在最前面。
+ */
+export function effectiveSkillIds(character: CharacterStateV1): string[] {
+  const out: string[] = [];
+  for (const id of [...character.skillIds, ...heartGrantedSkills(character.heartNodes)]) {
+    if (!out.includes(id)) out.push(id);
+  }
+  return out;
 }
 
 /** 准备阶段一次性战利品：床 / 桌子。重复调用不会重复发。 */
@@ -361,12 +406,13 @@ export function settleBattle(run: RunStateV1, input: BattleSettlementInput): Bat
 
   const party = next.party.map((character) => {
     const outcome = input.party.find((entry) => entry.id === character.id);
-    const oldMax = maxHpForLevel(character.level);
+    // 心图生命节点抬高的上限也要算进去：否则每次战斗结算都会把有效上限当成基础上限。
+    const oldMax = maxHpForCharacter(next, character);
     const nextHp = outcome ? Math.max(0, Math.min(oldMax, Math.floor(outcome.hp))) : character.hp;
 
     // 战败也走同一条升级结算：10% 经验同样可能升级（用户 2026-12-12 的要求）。
     const granted = grantExperience(character.level, character.exp, expGained);
-    const newMax = maxHpForLevel(granted.level);
+    const newMax = maxHpForCharacter(next, { ...character, level: granted.level });
     const hpAfterLevel = input.victory
       ? Math.max(1, Math.min(newMax, nextHp + (newMax - oldMax)))
       : // 战败回满血；按**结算后**等级的上限回满。

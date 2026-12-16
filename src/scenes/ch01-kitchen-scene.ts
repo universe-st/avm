@@ -6678,6 +6678,9 @@ export class Ch01KitchenScene extends UIScene {
       allowItemUse: true,
       allowSkillUpgrade: true,
       onUpgradeSkill: (characterId, skillId) => this.bag.upgradeSkill(characterId, skillId),
+      // 心图点亮：探索阶段可点，战斗/金殿菜单只读（本场景的菜单只在探索里开）。
+      allowHeartUnlock: true,
+      onUnlockHeartNode: (characterId, nodeId) => this.bag.unlockHeartNode(characterId, nodeId),
       onViewItem: (id) => this.bag.view(id),
       onUseItem: (id) => this.bag.use(id),
       // 结算晶片兑换（任务 2）：探索/准备阶段可换，战斗中（本菜单）只读。
