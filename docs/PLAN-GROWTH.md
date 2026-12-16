@@ -2,6 +2,7 @@
 
 > 设计定稿：[DESIGN-GROWTH.md](DESIGN-GROWTH.md)。2026-12-16 用户要求：**落文档后排实现计划；局限于当前已完成剧情；不做学校/小卖部；每个任务交 DeepSeek 子代理执行，完成后向 kuangthree@qq.com 邮件汇报并附截图。**
 > 工作方式：每个任务由独立 DeepSeek 子代理实现（主代理不抢活）；主代理复核 diff、跑 `pnpm check`、看截图，验收通过后单独 commit + push，并发邮件汇报（一项一邮件）。子代理不 commit / 不 push。
+> 进度（2026-12-16）：任务 1 `530ce16` / 任务 2 `a50ad65` / 任务 3 `2ff8d16` 均已完成、验收、推送并邮件汇报；最终收尾已补 `AGENTS.md` 规则 56 与 `DESIGN-RPG.md` §10。
 
 ## 0. 共同约束（每个任务 brief 都要带上）
 

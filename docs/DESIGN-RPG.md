@@ -193,3 +193,8 @@ damage = max(1, round(afterGuard × (暴击 ? 暴击倍率 : 1)))
 - 战败：回满血（升级则到新上限）、按**本场经验 10% 向下取整**结算；已用道具按战斗内使用扣除。
 - 持续 buff：同名未消失不能再用；最多 3 个；每场战斗 −1。
 - 旧存档：无 `run` 仍能读；预览不写盘。
+
+## 10. 养成系统（2026-12-16 接入）
+
+碎片（情绪/品格）、掉落（战斗胜利 + 背刺地面主动拾取）、技能升级（情绪碎片）、心图（品格碎片）、结算晶片兑零钱已实现，见独立文档 [DESIGN-GROWTH.md](DESIGN-GROWTH.md) 与 [PLAN-GROWTH.md](PLAN-GROWTH.md)。
+要点：`statsForRun(run, character)` 是玩家有效属性唯一入口（等级基础 + 心图）；`RunStateV1` 仍是 v1，新增 `fragments` / `money` 与角色 `skillLevels` / `heartNodes`；当前剧情无品格碎片来源（心图预览验收），学校小卖部未做。
