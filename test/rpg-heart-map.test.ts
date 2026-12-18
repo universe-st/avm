@@ -30,6 +30,7 @@ import {
   type RunStateV1,
 } from '../src/rpg/run-state';
 import { statsForLevel } from '../src/rpg/level';
+import { ATTRIBUTE_LABELS, ATTRIBUTE_ORDER } from '../src/rpg/attributes';
 import { FRAGMENT_TIER_ORDER, VIRTUE_FRAGMENT_KINDS, fragmentId } from '../src/rpg/fragments';
 import { PLAYER_SKILL_BASIC, PLAYER_SKILL_POFU, SKILLS } from '../src/battle/data/skills';
 import { buildPartyFromRun } from '../src/battle/data/party';
@@ -540,5 +541,28 @@ describe('心图：菜单接线 / 预览样本', () => {
     expect(after.party[0]!.hp).toBe(before.party[0]!.hp + 10);
     expect(after.fragments['virtue.kind.shard']).toBe(1);
     expect(result.run).toBe(after);
+  });
+});
+
+describe('心图：属性中文名只有一份真值（ATTRIBUTE_LABELS）', () => {
+  it('7 条分支 / 28 个节点的 attributeName 与 ATTRIBUTE_LABELS 逐项一致', () => {
+    for (const branch of HEART_BRANCHES) {
+      expect(branch.attributeName).toBe(ATTRIBUTE_LABELS[branch.attribute]);
+      for (const node of branch.nodes) {
+        expect(node.attributeName).toBe(ATTRIBUTE_LABELS[node.attribute]);
+      }
+    }
+    // 边界：未知节点的兜底文案也走同一张表，不是硬编码的第二个字符串。
+    expect(heartNodeStatusOf(starterRun(), ZHOU, 'heart.nope.shard').attributeName).toBe(
+      ATTRIBUTE_LABELS.hp,
+    );
+  });
+
+  it('心图正好覆盖 7 个属性键，且每个键都有非空中文名', () => {
+    expect(new Set(HEART_NODES.map((node) => node.attribute))).toEqual(new Set(ATTRIBUTE_ORDER));
+    for (const branch of HEART_BRANCHES) {
+      expect(ATTRIBUTE_ORDER).toContain(branch.attribute);
+      expect(branch.attributeName.trim().length).toBeGreaterThan(0);
+    }
   });
 });

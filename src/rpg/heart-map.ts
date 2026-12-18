@@ -1,4 +1,4 @@
-import type { AttributeKey, CharacterStats } from './attributes';
+import { ATTRIBUTE_LABELS, type AttributeKey, type CharacterStats } from './attributes';
 import {
   FRAGMENT_TIER_ORDER,
   fragmentCount,
@@ -66,16 +66,6 @@ export interface HeartBranch {
   readonly nodes: readonly HeartNodeDef[];
 }
 
-const ATTRIBUTE_NAMES: Readonly<Record<AttributeKey, string>> = {
-  hp: '生命',
-  atk: '攻击',
-  defense: '防御',
-  dodge: '闪避',
-  crit: '暴击',
-  spd: '速度',
-  willpower: '意识强度',
-};
-
 interface BranchSpec {
   readonly virtue: string;
   readonly attribute: AttributeKey;
@@ -109,7 +99,7 @@ const BRANCH_SPECS: readonly BranchSpec[] = [
 function buildBranches(): HeartBranch[] {
   return BRANCH_SPECS.map((spec) => {
     const virtueName = virtueKindName(spec.virtue);
-    const attributeName = ATTRIBUTE_NAMES[spec.attribute];
+    const attributeName = ATTRIBUTE_LABELS[spec.attribute];
     let previous: string | null = null;
     const nodes = FRAGMENT_TIER_ORDER.map((tier, index) => {
       const fragment = fragmentId('virtue', spec.virtue, tier);
@@ -365,7 +355,7 @@ export function heartNodeStatusOf(
     have: 0,
     need: 1,
     attribute: 'hp',
-    attributeName: ATTRIBUTE_NAMES.hp,
+    attributeName: ATTRIBUTE_LABELS.hp,
     bonus: 0,
     requires: null,
   };

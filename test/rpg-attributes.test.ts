@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+  ATTRIBUTE_LABELS,
+  ATTRIBUTE_ORDER,
   critChance,
   critDamageBonus,
   critMultiplier,
@@ -41,5 +43,12 @@ describe('rpg attributes', () => {
     expect(willMaxForLevel(10)).toBe(3);
     expect(willMaxForLevel(19)).toBe(3);
     expect(willMaxForLevel(20)).toBe(4);
+  });
+
+  it('attribute labels cover every key exactly once with a non-empty name', () => {
+    expect(Object.keys(ATTRIBUTE_LABELS).sort()).toEqual([...ATTRIBUTE_ORDER].sort());
+    for (const key of ATTRIBUTE_ORDER) {
+      expect(ATTRIBUTE_LABELS[key].trim().length).toBeGreaterThan(0);
+    }
   });
 });
