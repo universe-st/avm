@@ -9,7 +9,7 @@ import { SCENE_KEYS } from '../app/scene-keys';
 import { applyCamera, getViewportPlan } from '../app/viewport';
 import { actionPlayback, enemyPauseMs, type BattleSpeed } from '../battle/playback';
 import { pulse } from '../app/feedback';
-import { controlSettings, rememberBattle, seenBattles, resolveReducedMotion, shakeScale, settings, textSpeedFactor } from '../app/settings';
+import { hasSeenTutorial, markTutorialSeen, controlSettings, rememberBattle, seenBattles, resolveReducedMotion, shakeScale, settings, textSpeedFactor } from '../app/settings';
 import { saveProgress } from '../app/progress';
 import { SceneLifecycle } from '../app/scene-lifecycle';
 import { evaluateSaveAvailability } from '../app/save/save-availability';
@@ -78,7 +78,8 @@ import {
   type BattleLayout,
   type BattlePoint,
 } from '../battle/layout';
-import { TutorialPresenter } from '../ui/tutorial-tip';
+import { Spotlight, type SpotlightStep } from '../ui/spotlight';
+import { battleGuideText, nextBattleGuide, type BattleLesson } from '../story/battle-guide';
 import { CH01_FIRST_BATTLE_ID } from '../battle/data/ch01-first';
 import { CH01_KITCHEN_BATTLE_ID, resolveBattleSetup } from '../battle/data/ch01-kitchen';
 import { buildKitchenEncounter, type KitchenEncounterInput } from '../battle/data/kitchen-encounter';
@@ -358,15 +359,8 @@ export class BattleCh01Scene extends UIScene {
   private ended = false;
   private transitioning = false;
   private introOpen = false;
-  /**
-   * 战斗新手指引（2026-12-11 邮件 uid=255 第 4 条：「御膳房第一场战斗增加战斗新手指引」）。
-   *
-   * 只在御膳房遭遇战（`battle.ch01.kitchen`）弹：开场卡关掉、第一回合开始之前。
-   * 金殿剧情战（`battle.ch01.first`）有自己的插入对话，沙盒不是玩法，都不弹。
-   */
-  private tutorial: TutorialPresenter | null = null;
-  /** 教程卡全部关掉之后要接的那一拍（御膳房遭遇战：开始第一回合）。 */
-  private tutorialResume: (() => void) | null = null;
+  private guide: Spotlight | null = null;
+  private guidePending = false;
   private moveMode = false;
   /**
    * 近身攻击冲出去之后**暂时不回位**的状态（只有周全的解离突刺会用到）。
@@ -573,15 +567,7 @@ export class BattleCh01Scene extends UIScene {
     this.guarding.value = this.playerUnit().guarding;
     super.create();
     this.reading.bind();
-    // 新手指引的呈现器要在 `super.create()`（挂载 mvvm/页面）之后建。
-    this.tutorial = new TutorialPresenter(this.mvvm, {
-      preview: this.preview,
-      onEmpty: () => {
-        const resume = this.tutorialResume;
-        this.tutorialResume = null;
-        resume?.();
-      },
-    });
+    this.guide = new Spotlight(this);
     this.layout = this.planLayoutForHudHeader(plan.designWidth, plan.designHeight);
 
     this.createBackdrop();
@@ -653,7 +639,7 @@ export class BattleCh01Scene extends UIScene {
 
     if (this.encounterSpeed > 1 && seenBattles(this.preview).includes('opening')) {
       this.startBattleBgm();
-      this.startKitchenBattleTutorial();
+      this.beginTurn();
       return;
     }
     this.time.delayedCall(this.reduced ? 120 : 380, () => this.showBattleIntro());
@@ -693,8 +679,11 @@ export class BattleCh01Scene extends UIScene {
   }
 
   override update(_time: number, delta: number): void {
-    // 菜单 / 新手指引卡打开 = 暂停：对话不推进，关闭后从原处继续。
-    if (this.tutorial?.open === true) return;
+    // 等 HUD 绑定和本次回合的 busy / 禁用状态一起落定，再看玩家实际能做什么。
+    if (this.guidePending) {
+      this.guidePending = false;
+      this.offerBattleGuide();
+    }
     if (!this.talkPlayer || this.menuModal?.open === true) return;
     const dt = Math.min(50, Math.max(0, delta));
     if (this.reading.pressed) return;
@@ -765,9 +754,9 @@ export class BattleCh01Scene extends UIScene {
     this.defeatBgmStarted = false;
     this.transitioning = false;
     this.introOpen = false;
-    this.tutorial?.destroy();
-    this.tutorial = null;
-    this.tutorialResume = null;
+    this.guide?.destroy();
+    this.guide = null;
+    this.guidePending = false;
     this.moveMode = false;
     this.battleBgmStarted = false;
     this.firstBattleAttackLocked = false;
@@ -1622,7 +1611,7 @@ export class BattleCh01Scene extends UIScene {
           if (this.isFirstBattle()) this.startFirstBattleEnterTalk();
           else {
             rememberBattle(this.preview, 'opening');
-            this.startKitchenBattleTutorial();
+            this.beginTurn();
           }
         }
       },
@@ -1643,31 +1632,81 @@ export class BattleCh01Scene extends UIScene {
     return keys;
   }
 
-  /**
-   * 御膳房遭遇战的战斗指引：开场卡关掉之后、`beginTurn()` 之前先讲一页。
-   *
-   * 为什么等在这里而不是 `create()` 里：开场卡本身就要读，两张卡叠在一起等于一张也没读。
-   * 教程卡开着时 `beginTurn()` 不调 → 行动条不推、按钮保持禁用 → 玩家不可能"漏看还挨打"。
-   * 金殿剧情战 / 沙盒直接 `beginTurn()`（它们各有自己的教学节拍）。
-   */
-  private startKitchenBattleTutorial(): void {
-    if (this.setup.id !== CH01_KITCHEN_BATTLE_ID || !this.tutorial) {
-      this.beginTurn();
-      return;
-    }
-    const resume = (): void => {
-      if (this.ended || !this.lifecycle.isLive(this.runId)) return;
-      this.beginTurn();
+  private learned(lesson: BattleLesson): boolean {
+    return hasSeenTutorial(lesson, this.preview);
+  }
+
+  private teach(target: SpotlightStep['target'], text: string, activate: (index: number) => void): void {
+    this.guide?.show({ target, text, onActivate: (_x, _y, index) => {
+      this.guide?.hide();
+      activate(index);
+    } });
+  }
+
+  private offerBattleGuide(): void {
+    if (!settings.dormHints || !this.canInspect() || this.state.phase !== 'player' ||
+        this.state.activeId !== this.playerUnit().id || this.targetingSkillId || this.moveMode) return;
+    const player = this.playerUnit();
+    const step = nextBattleGuide({
+      kitchen: this.isKitchen, pending: !!this.state.pendingMove,
+      will: player.willMax > 0,
+      attack: !this.attackDisabled.value && this.legalEnemies().length > 0,
+      move: adjacentSlots(player.slot).some(slot => !isSlotOccupied(this.state, slot)),
+      guard: !this.guardDisabled.value,
+    }, id => this.learned(id));
+    if (!step) return;
+    const acknowledge = () => {
+      markTutorialSeen(step, { preview: this.preview });
+      this.guidePending = true;
     };
-    this.actionsDisabled.value = true;
-    this.tutorialResume = resume;
-    this.tutorial.enqueue('battle.kitchen');
-    // 已看过（或本会话已经弹过）时 `enqueue` 是空操作，也不会走 `onEmpty`，
-    // 所以队列空着就当场放行——不会出现"玩家看着空战场等一张不存在的卡"。
-    if (!this.tutorial.open) {
-      this.tutorialResume = null;
-      resume();
+    switch (step) {
+      case 'battle.order':
+        this.teach({ x: RAIL_TITLE.x, y: this.layout.railTop,
+          width: this.orderChipX(5) + RAIL_CHIP.diameter / 2 - RAIL_TITLE.x,
+          height: this.layout.railHeight }, battleGuideText.order, acknowledge);
+        break;
+      case 'battle.will': this.teach('battle-status', battleGuideText.will, acknowledge); break;
+      case 'battle.guard': this.teach('battle-guard', battleGuideText.guard, () => this.playerAction({ kind: 'guard' })); break;
+      case 'battle.move':
+        this.teach('battle-move', this.isKitchen ? battleGuideText.approach : battleGuideText.move, () => {
+          this.onMove();
+          if (this.moveMode) this.teachSlots(false);
+        });
+        break;
+      case 'battle.landing': this.teachSlots(true); break;
+      case 'battle.attack': this.teach('battle-attack', battleGuideText.attack, () => this.onAttack()); break;
     }
+  }
+
+  /** 复用已启用的点位，落点还可直接点底栏「留在原地」。 */
+  private teachSlots(landing: boolean): void {
+    const slots = [...this.slotZones].filter(([, zone]) => zone.input?.enabled);
+    if (!slots.length) return;
+    const targets = slots.map(([, zone]) => zone.getBounds());
+    this.teach(landing ? [...targets, 'battle-move'] : targets,
+      landing ? battleGuideText.landing : battleGuideText.slot, index => {
+        const slot = slots[index];
+        if (slot) this.onSlotPointer(slot[0]);
+        else if (landing) this.onMove();
+      });
+  }
+
+  private legalEnemies(): BattleUnit[] {
+    return this.livingEnemies().filter(enemy => !this.targetInvalidReason(enemy));
+  }
+
+  private teachEnemy(): void {
+    const enemies = this.legalEnemies();
+    if (!enemies.length) return;
+    this.teach(enemies.map(enemy => this.enemyTargetZones.get(enemy.id)?.getBounds()),
+      battleGuideText.enemy, index => {
+        const enemy = enemies[index];
+        if (!enemy) return;
+        this.onEnemyPointer(enemy.id);
+        if (!this.attackTarget()) return;
+        this.teach(['battle-attack', 'battle-move'], battleGuideText.confirm,
+          choice => choice === 0 ? this.onAttack() : this.onMove());
+      });
   }
 
   /**
@@ -2088,6 +2127,11 @@ export class BattleCh01Scene extends UIScene {
     const resolvingLanding = action.kind === 'post-move';
     const result = applyBattleAction(this.state, action, this.setup);
     if (result.events.length === 0) return;
+    if (settings.dormHints) {
+      const lesson = action.kind === 'post-move' ? 'battle.landing' : action.kind === 'attack' ? 'battle.attack'
+        : action.kind === 'move' ? 'battle.move' : action.kind === 'guard' ? 'battle.guard' : null;
+      if (lesson && !this.learned(lesson)) markTutorialSeen(lesson, { preview: this.preview });
+    }
     if (this.isFirstBattle()) {
       const after = result.state.party.find((unit) => unit.id === this.playerUnit().id);
       if (
@@ -2217,7 +2261,7 @@ export class BattleCh01Scene extends UIScene {
       return;
     }
 
-    const legal = this.livingEnemies().filter(enemy => !this.targetInvalidReason(enemy)).map(enemy => enemy.id);
+    const legal = this.legalEnemies().map(enemy => enemy.id);
     if (legal.length === 0) {
       this.flashHint('没有可攻击的目标，请先移动到敌人旁边。', '请先移动');
       return;
@@ -2244,17 +2288,31 @@ export class BattleCh01Scene extends UIScene {
       this.selectedTargetId = initialTarget(legal, controlSettings(this.preview).preselectTarget);
       this.syncHud();
     };
+    const guided = settings.dormHints && !this.learned('battle.attack');
+    const selectSkill = (skillId: string) => {
+      select(skillId, battleSkillCard(skillId, will).icon);
+      if (guided) this.teachEnemy();
+    };
     this.skillModal = openBattleSkill(this.mvvm, {
       will,
       skills,
       recent: this.recentSkill,
       items: attackItems,
-      onSelect: skillId => select(skillId, battleSkillCard(skillId, will).icon),
+      onSelect: selectSkill,
       onSelectItem: itemId => select(`item:${itemId}`, ITEM_ICON_KEYS[itemId]),
       onClose: () => {
         this.skillModal = null;
       },
     });
+    if (guided) {
+      const available = skills.filter(skill => !skill.disabled);
+      if (available.length) this.teach(available.map(skill => skill.name), battleGuideText.skill, index => {
+        const skill = available[index];
+        if (!skill || !this.skillModal?.open) return;
+        this.skillModal.close();
+        selectSkill(skill.id);
+      });
+    }
   }
 
   private onItem(): void {
@@ -2370,7 +2428,7 @@ export class BattleCh01Scene extends UIScene {
   private canInspect(): boolean {
     return !this.busy && !this.ended && !this.transitioning && !this.introOpen &&
       !this.actionsDisabled.value && !this.hasBattleModal() && !this.menuModal?.open &&
-      !this.tutorial?.open && !this.talkVisible.value;
+      !this.guide?.active && !this.talkVisible.value;
   }
 
   private openLog(): void {
@@ -3230,6 +3288,7 @@ export class BattleCh01Scene extends UIScene {
   // ------------------------------------------------------------------ HUD / 绘制
 
   private syncHud(): void {
+    this.guidePending = true;
     const player = this.playerUnit();
     const living = this.livingEnemies();
     const playerTurn =
@@ -4112,8 +4171,8 @@ export class BattleCh01Scene extends UIScene {
     this.menuModal = null;
     this.introModal?.close('scene');
     this.introModal = null;
-    this.tutorial?.destroy();
-    this.tutorial = null;
+    this.guide?.destroy();
+    this.guide = null;
     this.skillModal?.close('scene');
     this.skillModal = null;
     this.itemModal?.close('scene');

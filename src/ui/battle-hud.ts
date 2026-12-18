@@ -152,6 +152,7 @@ function attackIcon(model: BattleHudModel): Phaser.GameObjects.Image {
 function buildAttackButton(model: BattleHudModel): void {
   const icon = attackIcon(model);
   const button = iconButton(() => model.attackLabel.value, icon, {
+    name: 'battle-attack',
     variant: () => (model.confirming.value ? 'secondary' : 'primary'),
     labelColor: () => (model.confirming.value ? CONFIRM_RED : null),
     glow: () => model.confirming.value && !model.reduced,
@@ -273,6 +274,7 @@ function buildCommands(model: BattleHudModel): void {
   Row({ width: 'fill', gap: TOUCH?.gap ?? 6, justifyContent: 'center' }, () => {
     buildAttackButton(model);
     const move = iconButton(() => model.moveLabel.value, UI_ICON_KEYS.move, {
+      name: 'battle-move',
       size: 'md',
       ...ACTION_SIZE,
       width: () => commandWidth(model.moveLabel.value, 'move'),
@@ -281,6 +283,7 @@ function buildCommands(model: BattleHudModel): void {
     });
     bindValue(move, () => model.cancelIcon.value, key => move.setIcon(key ?? UI_ICON_KEYS.move));
     iconButton('防御', UI_ICON_KEYS.guard, {
+      name: 'battle-guard',
       size: 'md',
       ...ACTION_SIZE,
       disabled: () => model.guardDisabled.value,
