@@ -4,7 +4,12 @@ import { parseSeenBattles, type BattleSpeed } from '../battle/playback';
 import { reactive, watch } from '@phaser-mvvm/core';
 import { isTutorialId, type TutorialId } from '../story/tutorials';
 
-type LearnedId = TutorialId | DormStep;
+const GUIDE_STEPS = [
+  'kitchen.map', 'kitchen.look', 'kitchen.sneak', 'kitchen.backstab', 'kitchen.attack',
+  'menu.character', 'menu.skills', 'menu.heart',
+  'battle.move', 'battle.guard', 'battle.attack', 'battle.landing', 'battle.order', 'battle.will',
+] as const;
+type LearnedId = TutorialId | DormStep | typeof GUIDE_STEPS[number];
 
 /** 逐字速度档位。`instant` = 整句一次显示，仍保留分页与手动推进。 */
 export type TextSpeed = 'slow' | 'normal' | 'fast' | 'instant';
@@ -64,9 +69,9 @@ export interface GameSettings {
   /** 动效偏好。 */
   motion: MotionPreference;
   /**
-   * 已经看过的新手指引 id，包含完整教学卡和寝室操作提示。
+   * 已实际完成的操作。历史说明卡的已读标记不能证明玩家已操作。
    *
-   * 与设备绑定、与存档无关：**全局「见过就不再弹」**，新周目也不重复。
+   * 与设备绑定、与存档无关：完成后新周目也不重复。
    * 取舍：教程属于上手引导，不是剧情状态——玩家已经会了的东西，重开一遍再挡在屏幕中间
    * 只会烦人（2026-12-11 邮件 uid=255 第 4 条；报告里写了这条判断）。
    * 旧版本没有这个字段，`parseSettings()` 归一化成空数组，不需要迁移脚本。
@@ -123,7 +128,7 @@ function normalizeSeenTutorials(value: unknown): string[] {
   if (!Array.isArray(value)) return [];
   const seen: string[] = [];
   for (const item of value) {
-    if ((isTutorialId(item) || DORM_STEPS.includes(item)) && !seen.includes(item)) seen.push(item);
+    if ((isTutorialId(item) || DORM_STEPS.includes(item) || GUIDE_STEPS.includes(item)) && !seen.includes(item)) seen.push(item);
   }
   return seen;
 }
@@ -134,9 +139,9 @@ function normalizeSeenTutorials(value: unknown): string[] {
  * 旧版本只存 `bgm/sfx/muted`，缺的字段一律取默认值，所以升级不需要迁移脚本。
  * 纯函数，方便单测（不读 window）。
  */
-export function parseSettings(raw: string | null): GameSettings {
+export function parseSettings(raw: string | null, source: 'snapshot' | 'device' = 'snapshot'): GameSettings {
   if (!raw) return { ...DEFAULTS, controls: normalizeControls() };
-  let parsed: Partial<GameSettings>;
+  let parsed: Partial<GameSettings> & { guideVersion?: number };
   try {
     parsed = JSON.parse(raw) as Partial<GameSettings>;
   } catch {
@@ -161,7 +166,8 @@ export function parseSettings(raw: string | null): GameSettings {
     autoAdvance: parsed.autoAdvance === true,
     motion: normalizeMotion(parsed.motion),
     seenBattles: parseSeenBattles(parsed.seenBattles),
-    seenTutorials: normalizeSeenTutorials(parsed.seenTutorials),
+    // 只有旧设备数据的「展示过」需要失效。内存副本和预览是当前版本的快照。
+    seenTutorials: source === 'device' && parsed.guideVersion !== 2 ? [] : normalizeSeenTutorials(parsed.seenTutorials),
     readStory: normalizeReadStory(parsed.readStory),
   };
 }
@@ -176,13 +182,13 @@ function readStorage(): string | null {
 }
 
 function load(): GameSettings {
-  return parseSettings(readStorage());
+  return parseSettings(readStorage(), 'device');
 }
 
 function save(value: GameSettings): void {
   if (typeof window === 'undefined') return;
   try {
-    window.localStorage.setItem(SETTINGS_KEY, JSON.stringify(value));
+    window.localStorage.setItem(SETTINGS_KEY, JSON.stringify({ ...value, guideVersion: 2 }));
   } catch {
     // 隐私模式/存储满：设置只在本次会话生效，不阻塞游戏。
   }
@@ -235,7 +241,7 @@ export function hasSeenTutorial(id: LearnedId, preview = false): boolean {
  * 记住一条新手指引已经看过。
  *
  * `preview: true` 时只写内存（不碰 `settings`，也就不会触发 localStorage 写入）。
- * 在**卡片打开的同一拍**调用：玩家哪怕立刻关掉/切场景，也算看过——不会下次再挡一次。
+ * 仅在目标动作成功后调用；展示、超时、切场景和设置回看均不算完成。
  */
 export function markTutorialSeen(id: LearnedId, options: { readonly preview?: boolean } = {}): void {
   if (options.preview === true) {

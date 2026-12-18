@@ -116,14 +116,14 @@ export function buildSettings(mvvm: MVVMPlugin, preview: boolean, initial: Tab):
                 audioDirector.playClick();
               },
             });
-            Button(() => settings.dormHints ? '寝室提示 · 开' : '寝室提示 · 关', {
+            Button(() => settings.dormHints ? '操作引导 · 开' : '操作引导 · 关', {
               ...option, name: 'skip-dorm-guide', onClick: () => {
                 settings.dormHints = !settings.dormHints;
                 audioDirector.playClick();
               },
             });
           });
-          Text('色彩辅助强化警觉与目标 · 关闭提示可跳过教学', { size: 'sm', tone: 'muted' });
+          Text('关闭操作引导可跳过教学，不会清除已完成的步骤', { size: 'sm', tone: 'muted' });
           Text('重新查看教程', { size: 'md' });
           for (const id of TUTORIAL_IDS) {
             Button(TUTORIAL_TIPS[id].title, {

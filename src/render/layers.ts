@@ -1,5 +1,5 @@
 /**
- * 原生 Phaser 渲染层级契约（Compose UI 永远在原生层之上）。
+ * 原生 Phaser 渲染层级契约（Compose UI 在世界与过场之上，教学遮罩覆盖 Compose）。
  *
  * 层次从下到上：
  *   background → props → markers → fog → characters → questMarker → effects → input → cinematic → cg → debug
@@ -10,7 +10,7 @@
  * - **迷雾必须在角色之下**（`fog < characters`）。曾经把 fog 放在角色之上（2500 > 1900），
  *   结果 245px 高的角色（≈3.5 格）头一伸进北边未探索格，整块黑幕就把上半身吃掉——
  *   看起来就是「人被切了一半」。敌人的隐蔽改由各自的 alpha（`npcSeen()`）负责，不需要雾来盖人。
- * - Compose UI（HUD/对话/按钮）由 MVVM 层负责；它的 UIRoot depth 固定为 `UI_ROOT_DEPTH`，高于所有原生层。
+ * - Compose UI（HUD/对话/按钮）由 MVVM 层负责；它的 UIRoot depth 固定为 `UI_ROOT_DEPTH`。
  */
 export const LAYERS = {
   /** 地图/战斗背景。 */
@@ -83,8 +83,10 @@ export const SCREEN_LAYERS = {
   cut: 7060,
 } as const;
 
-/** Compose UIRoot 的 depth；必须高于所有原生层。 */
+/** Compose UIRoot 的 depth；必须高于世界与过场。 */
 export const UI_ROOT_DEPTH = 10000;
+/** 强引导只露出指定的 HUD、模态控件或场景操作区。 */
+export const SPOTLIGHT_DEPTH = UI_ROOT_DEPTH + 1;
 
 export function characterDepth(feetY: number, maxFeetY = 1600): number {
   const max = Number.isFinite(maxFeetY) && maxFeetY > 0 ? maxFeetY : 1600;

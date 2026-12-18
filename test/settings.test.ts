@@ -96,6 +96,14 @@ describe('设置解析（旧存档兼容）', () => {
 });
 
 describe('新手指引已读表', () => {
+  it('旧设备的说明卡不算操作完成，保留其余偏好；新版完成记录可跨会话恢复', () => {
+    const old = { seenTutorials: ['dorm.move', 'kitchen.controls'], muted: true, dormHints: false };
+    expect(parseSettings(JSON.stringify(old), 'device')).toMatchObject({ muted: true, dormHints: false, seenTutorials: [] });
+    const done = ['dorm.move', 'kitchen.look', 'menu.skills'];
+    const raw = JSON.stringify({ guideVersion: 2, seenTutorials: [...done, 'menu.invalid', ...done] });
+    expect(parseSettings(raw, 'device').seenTutorials).toEqual(done);
+  });
+
   it('写盘路径：mark 之后 has 为真，且不重复堆同一条', () => {
     resetPreviewSeenTutorials();
     const before = settings.seenTutorials.length;
