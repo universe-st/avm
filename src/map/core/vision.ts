@@ -76,6 +76,10 @@ export function blocksSight(room: RoomDef, char: TileChar): boolean {
  *
  * 起点/终点所在的 tile 不算遮挡（墙面要能被看见；敌人站在墙后时，
  * 墙是中间格，仍会阻断）。4px 采样对 64px tile 足够，不会漏墙。
+ *
+ * 循环里逐样本的 tile 用局部整数求（与 `worldToTile()` 同式），并且连续落在同一格的
+ * 样本只查一次 `tileAt()`（同一格纯查询、无副作用，第一次没挡住则后面必然也没挡住）。
+ * 采样位置、越界与起点/终点格的判定口径都不变。
  */
 export function hasLineOfSight(
   room: RoomDef,
@@ -92,14 +96,24 @@ export function hasLineOfSight(
   if (!Number.isFinite(distance) || distance <= 0.0001) return true;
   const step = Math.max(2, sampleStep);
   const count = Math.ceil(distance / step);
+  const tileSize = room.tileSize;
+  const originX = room.origin.x;
+  const originY = room.origin.y;
+  const cols = room.size[0];
+  const rows = room.size[1];
+  let lastCol = -1;
+  let lastRow = -1;
   for (let index = 1; index < count; index += 1) {
     const t = index / count;
-    const sample = { x: from.x + dx * t, y: from.y + dy * t };
-    const tile = worldToTile(room, sample);
-    if (!tile) return false;
-    if (tile.col === start.col && tile.row === start.row) continue;
-    if (tile.col === end.col && tile.row === end.row) continue;
-    const cell = tileAt(room, tile.col, tile.row);
+    const col = Math.floor((from.x + dx * t - originX) / tileSize);
+    const row = Math.floor((from.y + dy * t - originY) / tileSize);
+    if (col < 0 || row < 0 || col >= cols || row >= rows) return false;
+    if (col === start.col && row === start.row) continue;
+    if (col === end.col && row === end.row) continue;
+    if (col === lastCol && row === lastRow) continue;
+    lastCol = col;
+    lastRow = row;
+    const cell = tileAt(room, col, row);
     if (cell !== null && blocksSight(room, cell.char)) return false;
   }
   return true;
