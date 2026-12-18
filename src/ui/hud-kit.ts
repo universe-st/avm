@@ -422,6 +422,7 @@ export function buildStageHeader(model: StageHeaderModel): {
             if (model.onMap) {
               // 显式行宽已处理显隐缓存；这里不能放零宽 Spacer，它仍会产生一段 gap。
               Button('地图', {
+                name: 'stage-header-map',
                 variant: 'ghost',
                 size: 'sm',
                 width: SMALL_BUTTON_WIDTH,

@@ -172,7 +172,7 @@ describe('A04 · 显示与实际超时同源', () => {
     const update = KITCHEN.slice(KITCHEN.indexOf('override update('));
     const syncAt = update.indexOf('this.syncChoiceCountdown();');
     expect(syncAt).toBeGreaterThan(update.indexOf('this.syncQuestMarkers();'));
-    expect(syncAt).toBeLessThan(update.indexOf('if (this.tutorial?.open === true)'));
+    expect(syncAt).toBeLessThan(update.indexOf('if (this.tutorial?.active === true)'));
     expect(syncAt).toBeLessThan(
       update.indexOf('if (this.answerModal?.open === true || this.flightModal?.open === true)'),
     );

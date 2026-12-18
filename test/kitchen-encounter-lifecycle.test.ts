@@ -222,13 +222,14 @@ describe('地图是可关闭的原生层（2026-11-29 真机「关不掉」返�
 
   it('至少三条关闭路径：点任意处 / 返回键 / 地图按钮再点一次', () => {
     const pointer = blockOf('  private onMapPointerDown(): void {', '  private closeMap(): void {');
+    expect(pointer).toContain('if (this.tutorial?.active) return;');
     expect(pointer).toMatch(/this\.closeMap\(\)/);
     const back = blockOf('  protected override onBack(): boolean {', '  private resetState(): void {');
     expect(back).toMatch(/if \(this\.mapOpen\) \{[\s\S]{0,80}?this\.closeMap\(\);/);
   });
 
   it('打开地图会收掉底部操作条并暂停世界', () => {
-    const open = blockOf('  private openMap(): void {', '  private onMapPointerDown(): void {');
+    const open = blockOf('  private openMap(', '  private onMapPointerDown(): void {');
     expect(open).toMatch(/this\.actionHidden\.value = true/);
     expect(open).toMatch(/this\.mapIgnorePointerUntil = this\.time\.now \+ 160/);
   });

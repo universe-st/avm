@@ -61,7 +61,7 @@ import { bgmManager } from '../audio/bgm-manager';
 import { CH01_KITCHEN_ASSET_KEYS, KITCHEN_CAST } from '../assets/keys';
 import { typeVoiceForSpeaker } from '../audio/type-voice';
 import { OpportunityCue } from '../app/feedback';
-import { controlSettings, autoAdvanceDelay, shakeCamera, resolveReducedMotion, settings, textSpeedFactor } from '../app/settings';
+import { controlSettings, autoAdvanceDelay, shakeCamera, resolveReducedMotion, settings, textSpeedFactor, hasSeenTutorial, markTutorialSeen } from '../app/settings';
 import { isStageLaunchContext, stageBoolParam, stageParam, type StageLaunchContext } from '../dev/stage-types';
 import {
   CH01_KITCHEN_ROOM,
@@ -228,8 +228,9 @@ import {
 } from '../ui/quest-marker';
 import { QuestFeedback } from '../ui/quest-feedback';
 import { openQuestPanel, type QuestPanelHandle } from '../ui/quest-panel';
-import { TutorialPresenter } from '../ui/tutorial-tip';
-import type { TutorialId } from '../story/tutorials';
+import { Spotlight } from '../ui/spotlight';
+import { isTouchUi } from '../app/input-mode';
+import { kitchenInstruction, kitchenLesson, MAP_LOCATE, type KitchenStep } from '../story/kitchen-tutorial';
 
 const PLAYER_SCALE = 0.6138;
 const PLAYER_HEAD_OFFSET = 232;
@@ -695,6 +696,7 @@ export class Ch01KitchenScene extends UIScene {
   /** 打开地图的这一下 pointerdown 不能立刻把它关掉。 */
   private mapIgnorePointerUntil = 0;
   private static readonly MAP_PREVIEW_KEY = 'kitchen-map-preview';
+  private static readonly MAP_TILE = 12;
   private failureStreak: FailureStreak | null = null;
   private lastFailReason = '';
   private failCard: ModalHandle | null = null;
@@ -723,14 +725,9 @@ export class Ch01KitchenScene extends UIScene {
   private resumePhase: 'explore' | 'done' | null = null;
   private ended = false;
   private cardVisible = false;
-  /**
-   * 统一的新手指引卡片（2026-12-11 邮件 uid=255 第 4 条）。
-   *
-   * 御膳房探索的「地图 / 偷袭 / 攻击 / 潜行」全部由它讲（文案在 `src/story/tutorials.ts`）：
-   * 原来挂在 HUD 里的那张原生面板已经删掉——两个入口讲同一件事会同时挡住画面，
-   * 而且面板不会暂停世界（玩家能一边读一边被怪看见）。
-   */
-  private tutorial: TutorialPresenter | null = null;
+  private tutorial: Spotlight | null = null;
+  private lesson: KitchenStep | null = null;
+  private readonly missingLessons = new Set<KitchenStep>();
   /** 第一幕末的推门演出已经演过（防重入；不再有任何按格子自动触发的路径）。 */
   private gatePlayed = false;
   private gateOpen = false;
@@ -1059,11 +1056,7 @@ export class Ch01KitchenScene extends UIScene {
     this.reading.bind();
     // 相机跟随玩家滚动；Compose 页面必须钉在屏幕上，否则 HUD 会跟着地图滚走。
     this.page?.setScrollFactor(0);
-    /**
-     * 新手指引的呈现器：必须在 `super.create()`（挂载 mvvm/页面）之后建。
-     * 弹窗自己是 `setScrollFactor(0)` 的，相机跟着玩家滚也不会把它滚出画面。
-     */
-    this.tutorial = new TutorialPresenter(this.mvvm, { preview: this.preview });
+    this.tutorial = new Spotlight(this);
     audioDirector.attach(this);
     // 场景绑定：潜入戏复用《危机来临》的冷脉冲；进战斗切《刺王杀驾》并从 0 起播。
     bgmManager.enterScene(this);
@@ -1085,8 +1078,9 @@ export class Ch01KitchenScene extends UIScene {
     // 所以显示也必须在**所有提前 return 之前**每帧收敛，否则那几帧里显示会冻住、
     // 超时却照常触发——那就不是「同源」了。
     this.syncChoiceCountdown();
-    // 新手指引卡是模态：世界整块冻住（对话逐字/巡逻/视锥/计时器都不走），关掉后从原状态继续。
-    if (this.tutorial?.open === true) {
+    // 引导只在自由探索中出现。世界暂停时也保留战后目光宽限（绝对时间）。
+    if (this.tutorial?.active === true) {
+      if (this.gazeGraceUntil > time - delta) this.gazeGraceUntil += delta;
       this.player?.sync();
       this.updateXiaobai();
       return;
@@ -1170,6 +1164,7 @@ export class Ch01KitchenScene extends UIScene {
     this.updateFollow(dt);
     this.updateFlightPromptApproach();
     this.updateNear();
+    this.offerLesson();
     this.updateXiaobai();
     if (this.phase === 'hide' && time > this.hideDeadline) {
       // 窗口到点：门照样开、两人照样进来——玩家没躲就是当着门卫的面站在走廊里。
@@ -1268,6 +1263,7 @@ export class Ch01KitchenScene extends UIScene {
   }
 
   protected override onBack(): boolean {
+    if (this.tutorial?.active) return true;
     if (this.mapOpen) {
       this.closeMap();
       return true;
@@ -1448,6 +1444,8 @@ export class Ch01KitchenScene extends UIScene {
     this.chaseBgmReleaseAt = 0;
     this.tutorial?.destroy();
     this.tutorial = null;
+    this.lesson = null;
+    this.missingLessons.clear();
     this.cardActive.value = false;
     this.runOver.value = false;
     this.objective.value = KITCHEN_OBJECTIVES.explore;
@@ -1935,10 +1933,9 @@ export class Ch01KitchenScene extends UIScene {
       kitchenRecap: { ...this.recap },
       lastFailReason: this.lastFailReason,
       failureCount: this.failureStreak?.count ?? 0,
-      /** 新手指引卡：开着哪一条、队列还剩几条（验收"一次一条""同一次会话不重复弹"）。 */
-      tutorialOpen: this.tutorial?.open === true,
-      tutorialId: this.tutorial?.currentId ?? null,
-      tutorialQueue: this.tutorial?.queueLength ?? 0,
+      /** 当前强引导目标；不预排尚不可操作的步骤。 */
+      tutorialOpen: this.tutorial?.active === true,
+      tutorialId: this.lesson,
       questPanelView: this.questPanel?.view ?? null,
       questPanelSelected: this.questPanel?.selectedId ?? null,
       questsAvailable: this.questsAvailable.value,
@@ -2094,13 +2091,6 @@ export class Ch01KitchenScene extends UIScene {
     // 第二节正式开始：点亮「继续游戏」。预览模式不写盘（saveProgress 内部已挡）。
     saveProgress('kitchen.explore', { preview: this.preview, kitchenRecap: this.recap });
     this.objective.value = KITCHEN_OBJECTIVES.explore;
-    /**
-     * 进入探索：讲「地图 / 偷袭 / 攻击 / 潜行」（2026-12-11 邮件第 4 条）。
-     *
-     * 只在**正式流程第一次进来**弹：战斗打回来（`retried`）与读档（`restore`）都算"已经在玩"，
-     * 卡片再挡一次没有意义（它们也是同一个会话里回来的）。跨会话/新周目靠已读表。
-     */
-    if (!this.retried && !this.restore) this.queueTutorial('kitchen.controls');
     this.joystick?.setEnabled(true);
   }
 
@@ -2834,7 +2824,7 @@ export class Ch01KitchenScene extends UIScene {
     this.advancePair();
   }
 
-  private updateMovement(deltaMs: number): void {
+  private updateMovement(deltaMs: number, guidedGaze?: MapPoint): void {
     const player = this.player;
     if (!player) return;
     // 演出锁（老麦踱过来这类没有台词的过场）：只锁玩家输入，世界照跑。
@@ -2870,7 +2860,7 @@ export class Ch01KitchenScene extends UIScene {
     this.stickZone = zone;
     this.joystick?.setMode(this.sneak ? 'sneak' : running ? 'run' : 'walk');
     // 观察只接管连续视角和贴图。碰撞、步速和脚步始终只读移动向量。
-    const gaze = this.look.sample(moving, this.lookSide);
+    const gaze = guidedGaze ?? this.look.sample(moving, this.lookSide);
     const aim = gaze ?? direction;
     if (moving || gaze) this.headingRad = Math.atan2(aim.y, aim.x);
     const facing = facingFromVector(aim.x, aim.y, player.facing);
@@ -3623,7 +3613,7 @@ export class Ch01KitchenScene extends UIScene {
       !this.cardVisible &&
       !this.dialogue &&
       !this.warping && !this.encountering && !this.strikePlaying && !this.mapOpen &&
-      !this.menuModal?.open && !this.questPanel?.open && !this.tutorial?.open &&
+      !this.menuModal?.open && !this.questPanel?.open && !this.tutorial?.active &&
       !this.answerModal?.open && !this.flightModal?.open;
     this.alertBorder?.clear();
     this.expelWarning?.setVisible(false);
@@ -3793,8 +3783,8 @@ export class Ch01KitchenScene extends UIScene {
    * 只有放在这里才能保证「任何一种暂停都一定收掉标记」，不用每处都补一行。
    */
   private syncQuestMarkers(): void {
-    // 教程卡开着时任务面板开不了，但左上角「任务 ›」标签留着（同寝室：正文就指着它）。
-    this.questsAvailable.value = this.canOpenQuests() || this.tutorial?.open === true;
+    // 教学期间保留任务标签，但不允许打开面板。
+    this.questsAvailable.value = this.canOpenQuests() || this.tutorial?.active === true;
     // 任务表与追踪状态每帧收敛：换幕自动回主任务、目标点每帧重解析（老肯会走）。
     this.syncQuestTracking();
     const markers = this.questMarkers;
@@ -3815,8 +3805,8 @@ export class Ch01KitchenScene extends UIScene {
       this.flightModal?.open === true ||
       // 任务面板是模态：开着时标记必须收掉（面板里的「追踪中」就是标记的状态说明）。
       this.questPanel?.open === true ||
-      // 教程卡同理：它盖住屏幕中段，星标留着只会从卡片下面探出来。
-      this.tutorial?.open === true ||
+      // 教学期间只突出操作目标，隐藏星标。
+      this.tutorial?.active === true ||
       this.phase === 'expelled' ||
       this.phase === 'failed' ||
       this.phase === 'done';
@@ -3947,8 +3937,8 @@ export class Ch01KitchenScene extends UIScene {
       this.answerModal?.open !== true &&
       this.flightModal?.open !== true &&
       this.questPanel?.open !== true &&
-      // 教程卡开着时不要再叠一个任务面板（一张卡挡一张卡）。
-      this.tutorial?.open !== true &&
+      // 教学期间不再打开任务面板。
+      this.tutorial?.active !== true &&
       // 被吐出梦域时仍可翻任务（那一条没有目标点，正好展示「置灰 + 原因」）；
       // 失败卡 / 结束卡盖在上面时不行——那时底部操作条都收掉了。
       this.phase !== 'failed' &&
@@ -3982,13 +3972,60 @@ export class Ch01KitchenScene extends UIScene {
     });
   }
 
-  /**
-   * 请求一张新手指引卡（文案/队列在 `src/story/tutorials.ts`）。
-   *
-   * 场景只声明"这一刻该讲什么"；已读过滤与"一次只显示一条"的排队都在呈现器里。
-   */
-  private queueTutorial(id: TutorialId): void {
-    this.tutorial?.enqueue(id);
+  /** 先更新目标判定再冻结；不打断剧情、躲藏、伪装或限时窗口。 */
+  private offerLesson(): void {
+    const guide = this.tutorial;
+    if (!guide || !settings.dormHints || this.phase !== 'explore' || this.hidden || this.stealthDisguisedFlag.value ||
+        !this.canOpenQuests() || this.mvvm.modal.top !== null) return;
+    const id = kitchenLesson({
+      opening: !this.retried && !this.restore,
+      moved: this.moveSpeed > 0, nearWall: this.sneakReady.value,
+      attack: this.attackState.value, chasing: this.wasChasing,
+    }, step => this.missingLessons.has(step) || hasSeenTutorial(step, this.preview));
+    if (!id) return;
+    this.lesson = id;
+    const text = kitchenInstruction(id, isTouchUi(), this.lookSide);
+    const end = (completed: boolean) => {
+      if (completed) markTutorialSeen(id, { preview: this.preview });
+      else this.missingLessons.add(id);
+      this.lesson = null;
+      guide.hide();
+      this.restoreControl();
+    };
+    const finish = () => end(true);
+    const onMissing = () => end(false);
+    if (id === 'kitchen.map') {
+      guide.show({ target: 'stage-header-map', text, onMissing, onActivate: () => {
+        this.openMap(finish);
+        if (!this.mapOpen) onMissing();
+      } });
+    } else if (id === 'kitchen.look') {
+      guide.show({ text, onMissing, target: () => {
+        const { designWidth, designHeight } = getViewportPlan();
+        const side = this.lookSide;
+        const half = designWidth / 2;
+        return { x: side === 'right' ? half + 8 : 24, y: designHeight * 0.35,
+          width: side === 'both' ? designWidth - 48 : half - 32, height: designHeight * 0.25 };
+      }, onDrag: (dx, dy) => {
+        this.updateMovement(0, { x: dx, y: dy });
+        this.updateVision(100);
+      }, onRelease: () => { if (guide.active) finish(); } });
+    } else if (id === 'kitchen.sneak') {
+      guide.show({ target: 'kitchen-key-sneak', text, onMissing, keys: ['ShiftLeft', 'ShiftRight'], onActivate: () => {
+        this.toggleSneak();
+        if (this.sneak) finish();
+      } });
+    } else {
+      // 只确认动作含义，不代玩家开战。保留遮罩吃掉双击，并让敌人继续停在原地。
+      let confirmed = false;
+      guide.show({ target: 'kitchen-key-attack', text, onMissing, keys: [`Key${BACKSTAB_KEY}`], onActivate: () => {
+        if (confirmed) return;
+        confirmed = true;
+        audioDirector.playClick();
+        this.time.delayedCall(450, finish);
+      } });
+    }
+    this.restoreControl();
   }
 
   /** 指引目标的世界坐标。`ken` 取**队尾的老肯**（AGENTS §44），`hay` 取草堆的躲藏格。 */
@@ -4641,8 +4678,8 @@ export class Ch01KitchenScene extends UIScene {
     // 重复的 keydown 会立刻把人「出藏」，看起来像按键失灵。
     if (event.repeat) return;
     if (this.menuModal?.open === true) return;
-    // 任务面板 / 教程卡开着时 E/K/Shift 不能穿透到世界（模态只挡指针，键位要自己挡）。
-    if (this.questPanel?.open === true || this.tutorial?.open === true) return;
+    // 任务面板或教学期间不处理世界快捷键。
+    if (this.questPanel?.open === true || this.tutorial?.active === true) return;
     this.interact();
   }
 
@@ -4651,8 +4688,8 @@ export class Ch01KitchenScene extends UIScene {
     // 按住 K 的系统重复不能变成连击/重复开战。
     if (event.repeat) return;
     if (this.menuModal?.open === true) return;
-    // 任务面板 / 教程卡开着时 E/K/Shift 不能穿透到世界（模态只挡指针，键位要自己挡）。
-    if (this.questPanel?.open === true || this.tutorial?.open === true) return;
+    // 任务面板或教学期间不处理世界快捷键。
+    if (this.questPanel?.open === true || this.tutorial?.active === true) return;
     this.onBackstab();
   }
 
@@ -4662,8 +4699,8 @@ export class Ch01KitchenScene extends UIScene {
     // 按住不放时潜行会来回闪；只认真正的第一次 keydown。
     if (event.repeat) return;
     if (this.menuModal?.open === true) return;
-    // 任务面板 / 教程卡开着时 E/K/Shift 不能穿透到世界（模态只挡指针，键位要自己挡）。
-    if (this.questPanel?.open === true || this.tutorial?.open === true) return;
+    // 任务面板或教学期间不处理世界快捷键。
+    if (this.questPanel?.open === true || this.tutorial?.active === true) return;
     this.toggleSneak();
   }
 
@@ -4672,7 +4709,7 @@ export class Ch01KitchenScene extends UIScene {
     // 按住回车/空格会按系统重复一路跳过台词与卡面；推进只认第一次按下。
     if (event.repeat) return;
     if (this.menuModal?.open === true || this.mapOpen) return;
-    if (this.questPanel?.open === true || this.tutorial?.open === true) return;
+    if (this.questPanel?.open === true || this.tutorial?.active === true) return;
     if (this.cardVisible) {
       this.finishCard();
       return;
@@ -4689,6 +4726,7 @@ export class Ch01KitchenScene extends UIScene {
   }
 
   private onScenePointerDown(pointer: Phaser.Input.Pointer): void {
+    if (this.tutorial?.active) return;
     // Compose 控件（顶栏按钮 / 底栏操作键 / 弹窗）和原生摇杆都不算“点画面推进”。
     if (isPointerOnUiControl(this, pointer) || this.joystick?.containsPointer(pointer) === true) {
       return;
@@ -6312,7 +6350,7 @@ export class Ch01KitchenScene extends UIScene {
       this.answerModal?.open === true ||
       this.flightModal?.open === true ||
       this.questPanel?.open === true ||
-      this.tutorial?.open === true ||
+      this.tutorial?.active === true ||
       this.promptPending ||
       this.beatLock ||
       this.phase === 'expelled' ||
@@ -6525,7 +6563,7 @@ export class Ch01KitchenScene extends UIScene {
    *
    * 不画敌人/视锥/巡逻（不做雷达）；对话/演出/转场期间不允许打开。
    */
-  private openMap(): void {
+  private openMap(onLocated?: () => void): void {
     if (this.mapOpen) return;
     if (this.menuModal?.open === true) return;
     if (this.ended || this.dialogue || this.cardVisible || this.warping || this.strikePlaying) return;
@@ -6549,7 +6587,8 @@ export class Ch01KitchenScene extends UIScene {
       .setScrollFactor(0)
       .setDepth(SCREEN_LAYERS.stamp + 2);
     const scrim = this.add.rectangle(width / 2, height / 2, width, height, 0x05060a, 0.88);
-    const mapHeight = this.room.size[1] * 12;
+    const tile = Ch01KitchenScene.MAP_TILE;
+    const mapHeight = this.room.size[1] * tile;
     const mapY = height / 2 + 18;
     const image = this.add.image(width / 2, mapY, texture);
     const title = makeSceneText(this, width / 2, mapY - mapHeight / 2 - 30, `${this.room.title} · 地图`, {
@@ -6580,9 +6619,22 @@ export class Ch01KitchenScene extends UIScene {
     for (const child of [scrim, image, title, hint, close]) child.setScrollFactor(0);
     container.add([scrim, image, title, hint, close]);
     this.mapOverlay = container;
+    if (onLocated && this.player) {
+      close.setVisible(false);
+      const { x, y } = this.player.position;
+      const px = (width - this.room.size[0] * tile) / 2 + x * tile / this.room.tileSize;
+      const py = mapY - mapHeight / 2 + y * tile / this.room.tileSize;
+      this.tutorial?.show({ text: MAP_LOCATE, target: () => ({ x: px - 48, y: py - 48, width: 96, height: 96 }),
+        onActivate: () => {
+          onLocated();
+          this.closeMap();
+        },
+      });
+    }
   }
 
   private onMapPointerDown(): void {
+    if (this.tutorial?.active) return;
     if (!this.mapOpen) return;
     if (this.time.now < this.mapIgnorePointerUntil) return;
     this.closeMap();
@@ -6616,7 +6668,7 @@ export class Ch01KitchenScene extends UIScene {
     const key = Ch01KitchenScene.MAP_PREVIEW_KEY;
     const mapKey = CH01_KITCHEN_ASSET_KEYS.map.kitchen;
     if (!this.textures.exists(mapKey)) return null;
-    const tile = 12;
+    const tile = Ch01KitchenScene.MAP_TILE;
     const width = this.room.size[0] * tile;
     const height = this.room.size[1] * tile;
     if (this.textures.exists(key)) this.textures.remove(key);

@@ -245,7 +245,7 @@ describe('御膳房移动接线（源码级）', () => {
       "this.menuModal?.open === true",
       "this.answerModal?.open === true",
       "this.flightModal?.open === true",
-      "this.tutorial?.open === true",
+      "this.tutorial?.active === true",
       'this.dialogue !== null',
       'this.beatLock',
       'this.hidden !== null',
