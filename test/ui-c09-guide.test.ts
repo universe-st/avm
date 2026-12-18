@@ -10,34 +10,46 @@ function setup() {
 }
 
 describe('C09 寝室操作引导', () => {
-  it('移动引导按设备区分，实际移动后让位给任务，靠近郑卿后让位给交互', () => {
-    const { guide, create } = setup();
-    const move = guide.tick(16, false, false);
-    expect(dormHint(move, true)).toContain('摇杆');
-    expect(dormHint(move, false)).toContain('WASD');
+  it('等待与中断不记已学：真实移动 → 读完任务 → 靠近并交互', () => {
+    const { guide, create, seen } = setup();
+    expect(guide.next(false, false)).toBe('dorm.move');
+    expect(dormHint('dorm.move', true)).toContain('摇杆');
+    expect(dormHint('dorm.move', false)).toContain('WASD');
+    expect(seen.size).toBe(0);
     guide.move();
-    expect(guide.tick(16, false, false)).toBe('dorm.quests');
-    expect(guide.tick(16, false, true)).toBe('dorm.zheng');
-    expect(guide.tick(16, false, false)).toBeNull();
-    expect(guide.tick(16, false, true)).toBeNull();
-    expect(create().tick(16, false, false)).toBeNull();
+    expect(guide.next(false, true)).toBe('dorm.quests');
+    expect(create().next(false, false)).toBe('dorm.quests');
+    expect([...seen]).toEqual(['dorm.move']);
+    expect(dormHint('quest.detail', false, false)).not.toContain('已自动追踪');
+    guide.complete('quest.detail');
+    expect(guide.next(false, false)).toBeNull();
+    expect(guide.next(false, true)).toBe('dorm.zheng');
+    expect(create().next(false, true)).toBe('dorm.zheng');
+    guide.complete('dorm.zheng');
+    expect(create().next(false, true)).toBeNull();
   });
-  it('准备提示可自然消失，空背包与初始库存不消耗拾取教学', () => {
+  it('确认打开准备菜单才完成，空背包与初始库存不消耗拾取教学', () => {
     const { guide, seen } = setup();
-    expect(guide.tick(16, true, false)).toBe('dorm.menu');
-    expect(guide.tick(8100, true, false)).toBeNull();
-    expect(guide.inspect(previewRun())).toBe('');
+    expect(guide.next(true, false)).toBe('dorm.menu');
+    expect(guide.item(previewRun())).toBeUndefined();
+    expect(seen.size).toBe(0);
+    guide.complete('dorm.menu');
+    expect(guide.next(true, false)).toBeNull();
     expect([...seen]).toEqual(['dorm.menu']);
   });
   it('首次打开物品提示最近新增行，未代看代用，旧档和重复领取无差量', () => {
-    const { guide } = setup();
+    const { guide, seen } = setup();
     const old = grantPrepLoot(previewRun(), 'bed');
     const run = grantPrepLoot(old, 'desk');
     guide.loot(run, old);
-    expect(guide.tick(16, true, false)).toBe('dorm.loot');
+    expect(guide.next(true, false)).toBe('dorm.loot');
     expect(guide.item(run)).toBe('bun');
-    expect(guide.inspect(run)).toContain('喵仔小馒头');
-    expect(guide.inspect(run)).toBe('');
+    guide.complete('dorm.loot');
+    expect(guide.next(true, false)).toBeNull();
+    expect(guide.item(run)).toBe('bun');
+    expect(guide.item(markItemSeen(run, 'bun'))).toBeUndefined();
+    seen.add('dorm.inspect');
+    expect(guide.item(run)).toBeUndefined();
     expect(run.flags['new.bun']).toBe(true);
     expect(guideItem(run, run)).toBeUndefined();
     expect(guideItem(markItemSeen(old, 'spicy'))).toBeUndefined();
@@ -52,9 +64,7 @@ describe('C09 寝室操作引导', () => {
       usePreviewSettings(true);
       settings.dormHints = true;
       const guide = new DormGuide(id => settings.seenTutorials.includes(id), () => {});
-      expect(guide.tick(16, false, false)).toBeNull();
-      guide.move();
-      expect(guide.tick(16, false, false)).toBe('dorm.quests');
+      expect(guide.next(false, false)).toBe('dorm.quests');
       usePreviewSettings(false);
       expect(settings.dormHints).toBe(false);
       resetSettings();

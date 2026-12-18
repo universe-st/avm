@@ -1,4 +1,7 @@
 import { playClock } from '../app/play-time';
+import { hasSeenTutorial, markTutorialSeen, settings } from '../app/settings';
+import { menuPlan, type MenuAnchors } from './menu-guide';
+import { Spotlight } from './spotlight';
 import { buildSettings } from './settings-panel';
 import Phaser from 'phaser';
 import type { ModalHandle, MVVMPlugin } from '@phaser-mvvm/phaser';
@@ -126,9 +129,9 @@ export interface GameMenuOptions {
   readonly onClose?: () => void;
   /** 这行小字显示当前场景，让玩家知道自己存的是哪一节。 */
   readonly sceneLabel?: string;
-  /** 根菜单强调物品入口，只有玩家主动进入物品页才取一次提示。 */
-  readonly itemGuide?: () => boolean;
-  readonly onOpenItems?: () => string;
+  /** 由拾取现场指定，不能用物品列表默认选中行代替。 */
+  readonly guideItemId?: ItemId;
+  readonly guideCharacter?: boolean;
   /** 是否显示「角色 / 物品」页（手机剧情之前隐藏）。 */
   readonly showRpg?: boolean;
   /** 探索/准备阶段才允许升级技能；省略 = 只读（战斗 / 金殿）。 */
@@ -188,6 +191,33 @@ export function openGameMenu(mvvm: MVVMPlugin, options: GameMenuOptions): ModalH
   const itemFilter = ref<ItemFilter>('all');
   let showQuests = false;
   let modal: ModalHandle | null = null;
+  const anchors: MenuAnchors = new Map();
+  const guide = new Spotlight(scene);
+  const guidePage = (): void => {
+    if (!settings.dormHints || guide.active) return;
+    const plan = menuPlan(view.value, run.value, selectedCharacterId.value, options,
+      id => hasSeenTutorial(id, options.preview));
+    if (!plan) return;
+    const show = (index: number): void => {
+      const step = plan.steps[index];
+      if (!step) {
+        guide.hide();
+        markTutorialSeen(plan.lesson, { preview: options.preview });
+        return;
+      }
+      guide.show({
+        target: () => anchors.get(step.target) ?? null,
+        text: step.text,
+        keys: ['Enter', 'Space'],
+        onActivate: () => {
+          // 复用原控件的激活逻辑，不把穿透点击交给正在重排的页面。
+          if (step.activate && !anchors.get(step.target)?.activate()) return;
+          show(index + 1);
+        },
+      });
+    };
+    show(0);
+  };
 
   // 等到显隐和禁用绑定生效，再更新 Tab 顺序。
   const refreshFocus = (): void => {
@@ -200,11 +230,11 @@ export function openGameMenu(mvvm: MVVMPlugin, options: GameMenuOptions): ModalH
       attributeDetail.value = false;
     }
     if (next !== 'items') itemNotice.value = '';
-    else if (view.value !== 'items') itemNotice.value = options.onOpenItems?.() ?? '';
     if (next !== 'skills') skillNotice.value = '';
     if (next !== 'heart') heartNotice.value = '';
     view.value = next;
     refreshFocus();
+    guidePage();
   };
 
   const pickSlotForSave = (slot: SaveSlotId): void => {
@@ -274,9 +304,10 @@ export function openGameMenu(mvvm: MVVMPlugin, options: GameMenuOptions): ModalH
                    */
                   Row({ width: 'fill', gap: TOUCH?.gap ?? 10 }, () => {
                     if (options.showRpg !== false) {
-                      iconButton('角色', personIcon(scene), {
+                      const character = iconButton('角色', personIcon(scene), {
                         width: 'fill', onClick: () => { audioDirector.playClick(); go('character'); },
                       });
+                      anchors.set('character', character);
                       iconButton('技能', sizedIcon(scene, UI_ICON_KEYS.thrust), {
                         width: 'fill', onClick: () => { audioDirector.playClick(); go('skills'); },
                       });
@@ -285,10 +316,10 @@ export function openGameMenu(mvvm: MVVMPlugin, options: GameMenuOptions): ModalH
                       iconButton('心图', sizedIcon(scene, GROWTH_UI_ASSET_KEYS.heartCore), {
                         width: 'fill', onClick: () => { audioDirector.playClick(); go('heart'); },
                       });
-                      iconButton('物品', sizedIcon(scene, UI_ICON_KEYS.item), {
-                        variant: () => options.itemGuide?.() ? 'primary' : 'secondary',
+                      const items = iconButton('物品', sizedIcon(scene, UI_ICON_KEYS.item), {
                         width: 'fill', onClick: () => { audioDirector.playClick(); go('items'); },
                       });
+                      anchors.set('items', items);
                     }
                   });
                   // 任务不是养成页签：单独一行占半宽，避免 5 个按钮挤在一行。
@@ -351,6 +382,7 @@ export function openGameMenu(mvvm: MVVMPlugin, options: GameMenuOptions): ModalH
           // ---------------------------------------------------------- 角色
           character: () => {
             buildCharacterPage({
+              anchors,
               run,
               selectedCharacterId,
               tooltip: attributeTooltip,
@@ -385,6 +417,7 @@ export function openGameMenu(mvvm: MVVMPlugin, options: GameMenuOptions): ModalH
           // ---------------------------------------------------------- 技能（任务 1）
           skills: () => {
             buildSkillPage({
+              anchors,
               run,
               selectedCharacterId,
               notice: skillNotice,
@@ -417,6 +450,7 @@ export function openGameMenu(mvvm: MVVMPlugin, options: GameMenuOptions): ModalH
           // ---------------------------------------------------------- 心图（任务 3）
           heart: () => {
             buildHeartPage({
+              anchors,
               run,
               selectedCharacterId,
               notice: heartNotice,
@@ -449,6 +483,7 @@ export function openGameMenu(mvvm: MVVMPlugin, options: GameMenuOptions): ModalH
           // ---------------------------------------------------------- 物品
           items: () => {
             buildItemPage({
+              anchors,
               run,
               selectedItemId,
               filter: itemFilter,
@@ -634,6 +669,8 @@ export function openGameMenu(mvvm: MVVMPlugin, options: GameMenuOptions): ModalH
       dismissible: true,
       name: 'stage-menu',
       onClose: () => {
+        guide.destroy();
+        anchors.clear();
         scene.events.off('shutdown', resumeClock);
         resumeClock();
         options.onClose?.();
@@ -645,5 +682,6 @@ export function openGameMenu(mvvm: MVVMPlugin, options: GameMenuOptions): ModalH
   // 地图场景（御膳房）的相机跟随玩家滚动，而模态层默认走 world 空间：
   // 不钉在屏幕上，菜单会画在屏幕外（玩家点开像「没反应」）。与 `kitchen-modals.ts` 同一处理。
   modal.widget.setScrollFactor(0);
+  guidePage();
   return modal;
 }

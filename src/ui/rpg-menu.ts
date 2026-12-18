@@ -1,4 +1,5 @@
 import { TOUCH } from '../theme/touch-layout';
+import type { MenuAnchors } from './menu-guide';
 import { Absolute, Button, Column, Image, Panel, Rect, Row, Spacer, Text } from '@phaser-mvvm/widgets/compose';
 import { WIDGET_EVENTS, bindValue, currentUiScene } from '@phaser-mvvm/phaser';
 import { ref, type Ref } from '@phaser-mvvm/core';
@@ -87,6 +88,7 @@ const RPG_TAB_WIDTH = Math.floor(
 );
 
 export interface RpgPageBase {
+  readonly anchors: MenuAnchors;
   readonly onGoTab: (tab: RpgTab) => void;
   readonly run: Ref<RunStateV1 | null>;
 }
@@ -199,6 +201,7 @@ function statCard(
   accent: number,
   active: () => boolean,
   onOpen: () => void,
+  register?: (button: ReturnType<typeof Button>) => void,
 ): void {
   Panel({ width, padding: 5, variant: 'surfaceAlt', radius: 8, blockPointer: false }, () => {
     const gain = card.growth > 0 ? `  +${card.growth}` : '';
@@ -212,6 +215,7 @@ function statCard(
       height: Math.max(62, TOUCH?.min ?? 0),
       onClick: onOpen,
     });
+    register?.(button);
     const icon = button.scene.add.image(0, 0, card.iconKey).setOrigin(0).setDisplaySize(40, 40);
     button.setIcon(icon);
     bindValue(button, active, selected => icon.setTint(selected ? AVM_THEME.colors.onPrimary : accent));
@@ -272,6 +276,7 @@ function buildCharacterBody(run: RunStateV1, characterId: string, model: Charact
     const hp = cards.find((card) => card.key === 'hp')!;
     statCard(hp, 'fill', accent, () => model.tooltip.value === 'hp', () =>
       model.onShowTooltip(model.tooltip.value === 'hp' ? null : 'hp'),
+      button => model.anchors.set(`hp:${characterId}`, button),
     );
 
     const rows: readonly (readonly [AttributeKey, AttributeKey])[] = [
@@ -379,13 +384,14 @@ export function buildCharacterPage(model: CharacterPageModel): void {
           return key ? cardsForSelected(run, model).find((card) => card.key === key)?.current ?? '' : '';
         }, { size: 'sm', wrap: true, maxLines: 2, width: 'fill' });
         Row({ width: 'fill', gap: 10, alignItems: 'center' }, () => {
-          Button(() => (model.detail.value ? '收起详细规则' : '展开详细规则'), {
+          const detail = Button(() => (model.detail.value ? '收起详细规则' : '展开详细规则'), {
             variant: 'secondary',
             size: 'sm',
             width: 240,
             labelAlign: 'left',
             onClick: () => model.onToggleDetail(!model.detail.value),
           });
+          model.anchors.set('detail', detail);
           Spacer({ grow: 1 });
         });
         Text(() => {
@@ -410,7 +416,7 @@ function itemRow(
   onPick: () => void,
   getRun: () => RunStateV1 | null,
   visible: () => boolean,
-): void {
+): ReturnType<typeof Button> {
   const button = Button(() => {
     const current = getRun();
     const badge = current && isNewItem(current, row.id) ? '  · 新' : '';
@@ -437,6 +443,7 @@ function itemRow(
   // 让四个图标从同一个 x 开始。
   // 130 时「梦域结算晶片」会被切掉一个字（实测截图）；150 仍装得下图标 + 两行文本。
   button.label.setFixedSize(150, 0);
+  return button;
 }
 
 function itemDetail(id: ItemId, model: ItemPageModel): void {
@@ -594,7 +601,7 @@ export function buildItemPage(model: ItemPageModel): void {
           }
           // 菜单内只会消耗。保持按钮实例，筛选或用尽时折叠行并退出键盘导航。
           for (const row of itemRows(run, 'all')) {
-            itemRow(
+            const button = itemRow(
               row,
               () => model.selectedItemId.value === row.id,
               () => model.onSelectItem(row.id),
@@ -602,6 +609,7 @@ export function buildItemPage(model: ItemPageModel): void {
               () => !!model.run.value && itemCount(model.run.value, row.id) > 0 &&
                 (model.filter.value === 'all' || model.filter.value === row.def.kind),
             );
+            model.anchors.set(`item:${row.id}`, button);
           }
         },
       );
@@ -651,7 +659,7 @@ function skillCard(characterId: string, initial: SkillRow, model: SkillPageModel
     { width: 'fill', variant: 'surfaceAlt', radius: 8, padding: [12, 14], gap: 8, blockPointer: false },
     () => {
       // 纹章 + 文本两栏：图标进圆形底衬，右侧是名称 / 刻痕 / 描述 / 威力。
-      Row({ width: 'fill', gap: 12, alignItems: 'center' }, () => {
+      const level = Row({ width: 'fill', gap: 12, alignItems: 'center' }, () => {
         // 圆形纹章底衬：底色取 surface（比卡片高一档），图标按主题鎏金染色。
         Panel(
           { width: 62, height: 62, radius: 31, variant: 'surface', padding: 7, border: true, blockPointer: false },
@@ -690,48 +698,52 @@ function skillCard(characterId: string, initial: SkillRow, model: SkillPageModel
         });
       });
       Text(() => row().desc, { size: 'xs', tone: 'muted', width: 'fill', maxLines: 2 });
-      Text(
-        () => (row().nextPowerText ? `${row().powerText}　→　${row().nextPowerText}` : row().powerText),
-        { size: 'sm', width: 'fill' },
-      );
-      // 逐情绪一颗「碎片 chip」：小宝石（按情绪上色）+ 碎片名 + 持有/需要；
-      // 不够的那颗整行走危险色。窄屏放不下时自动换行。
-      Row({ width: 'fill', gap: 6, alignItems: 'center', wrap: true }, () => {
-        for (const emotion of emotionsForSkill(initial.id)) {
-          const paint = initial.costs.find((entry) => entry.emotion === emotion);
-          Panel(
-            {
-              padding: [2, 9],
-              radius: 999,
-              variant: 'surface',
-              border: true,
-              direction: 'horizontal',
-              gap: 6,
-              alignItems: 'center',
-              blockPointer: false,
-              visible: () => row().costs.some((entry) => entry.emotion === emotion),
-            },
-            () => {
-              const gem = Image({ texture: GROWTH_UI_ASSET_KEYS.fragmentGem, width: 18, height: 18 });
-              gem.image.setTint(paint?.color ?? CHIP_GEM_COLOR);
-              Text(
-                () => {
-                  const cost = row().costs.find((entry) => entry.emotion === emotion);
-                  return cost ? `${cost.name} ${cost.have}/${cost.need}` : '';
-                },
-                {
-                  size: 'xs',
-                  tone: () => {
+      const costs = Column({ width: 'fill', gap: 8 }, () => {
+        Text(
+          () => (row().nextPowerText ? `${row().powerText}　→　${row().nextPowerText}` : row().powerText),
+          { size: 'sm', width: 'fill' },
+        );
+        // 逐情绪一颗「碎片 chip」：小宝石（按情绪上色）+ 碎片名 + 持有/需要；
+        // 不够的那颗整行走危险色。窄屏放不下时自动换行。
+        Row({ width: 'fill', gap: 6, alignItems: 'center', wrap: true }, () => {
+          for (const emotion of emotionsForSkill(initial.id)) {
+            const paint = initial.costs.find((entry) => entry.emotion === emotion);
+            Panel(
+              {
+                padding: [2, 9],
+                radius: 999,
+                variant: 'surface',
+                border: true,
+                direction: 'horizontal',
+                gap: 6,
+                alignItems: 'center',
+                blockPointer: false,
+                visible: () => row().costs.some((entry) => entry.emotion === emotion),
+              },
+              () => {
+                const gem = Image({ texture: GROWTH_UI_ASSET_KEYS.fragmentGem, width: 18, height: 18 });
+                gem.image.setTint(paint?.color ?? CHIP_GEM_COLOR);
+                Text(
+                  () => {
                     const cost = row().costs.find((entry) => entry.emotion === emotion);
-                    if (!cost) return 'muted';
-                    return cost.met ? 'primary' : 'danger';
+                    return cost ? `${cost.name} ${cost.have}/${cost.need}` : '';
                   },
-                },
-              );
-            },
-          );
-        }
+                  {
+                    size: 'xs',
+                    tone: () => {
+                      const cost = row().costs.find((entry) => entry.emotion === emotion);
+                      if (!cost) return 'muted';
+                      return cost.met ? 'primary' : 'danger';
+                    },
+                  },
+                );
+              },
+            );
+          }
+        });
       });
+      model.anchors.set(`level:${characterId}:${initial.id}`, level);
+      model.anchors.set(`costs:${characterId}:${initial.id}`, costs);
       Row({ width: 'fill', gap: 12, alignItems: 'center' }, () => {
         Button('升级', {
           variant: 'primary',
@@ -1086,6 +1098,7 @@ function heartCanvas(
   characterId: string,
   rowsFor: (characterId: string) => HeartBranchRow[],
   selection: Ref<string | null>,
+  anchors: MenuAnchors,
 ): void {
   const startRows = rowsFor(characterId);
   if (startRows.length !== 7) {
@@ -1150,6 +1163,7 @@ function heartCanvas(
           focusOrder: 10 + branchIndex * HEART_TIER_COUNT + tier,
           label: `${branch.name} · ${node.tierName}`,
         });
+        anchors.set(`node:${characterId}:${node.id}`, pad);
         pad.on(WIDGET_EVENTS.ACTIVATE, () => {
           selection.value = node.id;
           audioDirector.playClick();
@@ -1329,32 +1343,35 @@ function heartDetailPanel(
           },
         });
       });
-      Row({ width: 'fill', gap: 12, alignItems: 'center' }, () => {
+      const cost = Column({ width: 'fill', gap: 4 }, () => {
+        Row({ width: 'fill', gap: 12, alignItems: 'center' }, () => {
+          Text(() => {
+            const hit = picked();
+            return hit ? `${hit.node.attributeName} ${hit.node.bonusText}` : '';
+          }, { size: 'sm', style: displayFontStyle(24) });
+          Text(() => picked()?.node.grantSkillName ? `解锁 ${picked()!.node.grantSkillName}` : '', {
+            size: 'xs',
+            tone: 'primary',
+            maxLines: 1,
+          });
+        });
         Text(() => {
           const hit = picked();
-          return hit ? `${hit.node.attributeName} ${hit.node.bonusText}` : '';
-        }, { size: 'sm', style: displayFontStyle(24) });
-        Text(() => picked()?.node.grantSkillName ? `解锁 ${picked()!.node.grantSkillName}` : '', {
+          if (!hit) return '';
+          // 已点亮的节点没有「持有/需要」这回事，直接写已消耗。
+          if (hit.node.unlocked) return `${hit.node.fragmentName} · 已消耗`;
+          return `${hit.node.fragmentName} · 持有 ${hit.node.have} / 需要 ${hit.node.need}`;
+        }, {
           size: 'xs',
-          tone: 'primary',
+          tone: () => {
+            const hit = picked();
+            if (!hit || hit.node.unlocked) return 'muted';
+            return hit.node.have >= hit.node.need ? 'primary' : 'danger';
+          },
           maxLines: 1,
         });
       });
-      Text(() => {
-        const hit = picked();
-        if (!hit) return '';
-        // 已点亮的节点没有「持有/需要」这回事，直接写已消耗。
-        if (hit.node.unlocked) return `${hit.node.fragmentName} · 已消耗`;
-        return `${hit.node.fragmentName} · 持有 ${hit.node.have} / 需要 ${hit.node.need}`;
-      }, {
-        size: 'xs',
-        tone: () => {
-          const hit = picked();
-          if (!hit || hit.node.unlocked) return 'muted';
-          return hit.node.have >= hit.node.need ? 'primary' : 'danger';
-        },
-        maxLines: 1,
-      });
+      model.anchors.set(`bonus:${characterId}`, cost);
       Row({ width: 'fill', gap: 12, alignItems: 'center' }, () => {
         Button(() => (picked()?.node.unlocked ? '已点亮' : '点亮'), {
           variant: () => (picked()?.node.unlocked ? 'secondary' : 'primary'),
@@ -1435,7 +1452,7 @@ export function buildHeartPage(model: HeartPageModel): void {
           visible: () => (model.selectedCharacterId.value ?? leader.id) === character.id,
         },
         () => {
-          heartCanvas(character.id, rowsFor, selection);
+          heartCanvas(character.id, rowsFor, selection, model.anchors);
           heartDetailPanel(character.id, rowsFor, model, selection);
         },
       );

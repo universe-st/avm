@@ -30,6 +30,8 @@ export interface QuestPanelOptions {
   readonly location: string;
   readonly quests: readonly QuestView[];
   readonly trackedId: QuestId | null;
+  /** 教学只读当前详情，直接完成并返回场景，不改动追踪。 */
+  readonly guided?: boolean;
   /**
    * 点「追踪 / 停止追踪」。
    *
@@ -43,6 +45,7 @@ export interface QuestPanelOptions {
 
 /** 面板句柄：多两个只读字段，验收脚本可以断言「现在是不是详情页 / 选的是哪条」。 */
 export interface QuestPanelHandle extends ModalHandle {
+  readonly openDetail: (id: QuestId) => void;
   readonly view: 'list' | 'detail';
   readonly selectedId: QuestId | null;
   readonly trackedId: QuestId | null;
@@ -107,6 +110,7 @@ export function openQuestPanel(
   );
 
   modal = {
+    openDetail,
     id: modalHandle.id,
     widget: modalHandle.widget,
     content: modalHandle.content,
@@ -266,12 +270,12 @@ function BranchBody(
         style: { color: trackSkyCss(TRACK_SKY) },
       });
       Row({ width: 'fill', justifyContent: 'space-between', alignItems: 'center', gap: 12 }, () => {
-        Button('返回任务列表', {
+        Button(options.guided ? '关闭' : '返回任务列表', {
           variant: 'ghost',
           size: 'md',
           width: 200,
-          name: 'quest-back-to-list',
-          onClick: backToList,
+          name: options.guided ? 'quest-close' : 'quest-back-to-list',
+          onClick: options.guided ? close : backToList,
         });
         Button(
           () => (isTracked() ? '停止追踪' : '追踪'),

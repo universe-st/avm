@@ -187,6 +187,23 @@ export class VirtualJoystick {
     return this.vectorValue;
   }
 
+  /** 强引导只接收底座内开始的拖动。复用正常摇杆的限幅、视觉缩放和回中。 */
+  get guideBounds() {
+    const r = (this.radius + BASE_RIM) * this.knob.scaleX;
+    return { x: this.center.x - r, y: this.center.y - r, width: 2 * r, height: 2 * r };
+  }
+
+  guideDrag(dx: number, dy: number): void {
+    if (!this.enabled) return;
+    this.pointerId = -1;
+    this.drawBase(true);
+    this.updateVector(dx, dy);
+  }
+
+  guideRelease(): void {
+    if (this.pointerId === -1) this.reset();
+  }
+
   get active(): boolean {
     return this.pointerId !== null;
   }
@@ -306,8 +323,10 @@ export class VirtualJoystick {
 
   private updateFromPointer(pointer: Phaser.Input.Pointer): void {
     const point = this.pointerPoint(pointer);
-    let dx = point.x - this.origin.x;
-    let dy = point.y - this.origin.y;
+    this.updateVector(point.x - this.origin.x, point.y - this.origin.y);
+  }
+
+  private updateVector(dx: number, dy: number): void {
     const length = Math.hypot(dx, dy);
     if (length > this.radius) {
       dx = (dx / length) * this.radius;

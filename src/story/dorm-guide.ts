@@ -1,19 +1,20 @@
-import { ITEM_DEFS, ITEM_ORDER, type ItemId } from '../rpg/items';
+import { ITEM_ORDER, type ItemId } from '../rpg/items';
 import { isNewItem, itemCount, type RunStateV1 } from '../rpg/run-state';
 
-/** 说明卡仍供回看，短提示分别记已学，沿用任务和准备阶段的旧 id。 */
+/** 卷宗的三个画面是一项操作，只有读完详情并关闭才算完成。物品行由菜单记录。 */
 export const DORM_STEPS = ['dorm.move', 'dorm.quests', 'dorm.zheng', 'dorm.menu', 'dorm.loot', 'dorm.inspect'] as const;
 export type DormStep = typeof DORM_STEPS[number];
-export type DormHint = Exclude<DormStep, 'dorm.inspect'>;
+export type DormHint = Exclude<DormStep, 'dorm.inspect'> | 'quest.list' | 'quest.detail';
 
-export function dormHint(step: DormHint | null, touch: boolean): string {
+export function dormHint(step: DormHint, touch: boolean, tracked = true): string {
   switch (step) {
-    case 'dorm.move': return touch ? '按住摇杆，向外拖动' : '方向键或 WASD 移动';
-    case 'dorm.quests': return '左上角「任务」可追踪目标';
-    case 'dorm.zheng': return touch ? '点亮起的按钮叫醒郑卿' : '按 E 叫醒郑卿';
-    case 'dorm.menu': return '继续探索，或找小白出发\n菜单里可查看角色和物品';
-    case 'dorm.loot': return '右上角菜单 → 物品';
-    default: return '';
+    case 'dorm.move': return touch ? '按住摇杆，向外拖动一步。' : '用方向键或 WASD 移动一步。';
+    case 'dorm.quests': return '打开「任务」，看看接下来要做什么。';
+    case 'quest.list': return '点开进行中的任务，查看目标。';
+    case 'quest.detail': return tracked ? '已自动追踪。关闭卷宗，跟着金星找目标。' : '星标可切换追踪。先关闭卷宗。';
+    case 'dorm.zheng': return touch ? '点亮起的交互按钮，叫醒郑卿。' : '按 E 叫醒郑卿。';
+    case 'dorm.menu': return '出发前，打开菜单查看角色。';
+    case 'dorm.loot': return '捡到了新物品，打开菜单查看。';
   }
 }
 
@@ -22,54 +23,37 @@ export function guideItem(run: RunStateV1, before?: RunStateV1): ItemId | undefi
   return ITEM_ORDER.find(id => isNewItem(run, id) && (!before || itemCount(run, id) > itemCount(before, id)));
 }
 
-export function inspectHint(id: ItemId): string {
-  return `选中「${ITEM_DEFS[id].name}」查看刚获得的物品`;
-}
-
-/** 只在可操作帧调用。高优先级的实际目标替换旧提示，离开目标立即撤掉。 */
 export class DormGuide {
-  private current: DormHint | null = null;
-  private remaining = 0;
-  private moved = false;
   private latest: ItemId | undefined;
-  private acquired = false;
 
   constructor(private readonly seen: (id: DormStep) => boolean, private readonly learn: (id: DormStep) => void) {}
 
-  dismiss(): void { this.current = null; }
-
-  move(): void { this.moved = true; }
+  move(): void {
+    if (!this.seen('dorm.move')) this.learn('dorm.move');
+  }
 
   loot(run: RunStateV1, before?: RunStateV1): void {
     this.latest = guideItem(run, before);
-    this.acquired = !!this.latest;
   }
 
   item(run: RunStateV1): ItemId | undefined {
-    if (this.seen('dorm.inspect')) return;
-    return this.latest && isNewItem(run, this.latest) ? this.latest : guideItem(run);
+    if (!this.seen('dorm.inspect') && this.latest && isNewItem(run, this.latest)) return this.latest;
+    return undefined;
   }
 
-  inspect(run: RunStateV1): string {
-    const id = this.item(run);
-    if (!id) return '';
-    this.learn('dorm.inspect');
-    this.current = null;
-    this.acquired = false;
-    return inspectHint(id);
-  }
-
-  tick(ms: number, prep: boolean, zheng: boolean): DormHint | null {
-    this.remaining -= ms;
-    if (this.remaining <= 0 || (this.current === 'dorm.move' && this.moved) ||
-      (this.current === 'dorm.zheng' && !zheng)) this.current = null;
-    const next = prep ? this.acquired ? 'dorm.loot' : 'dorm.menu'
-      : zheng ? 'dorm.zheng' : this.moved ? 'dorm.quests' : 'dorm.move';
-    if (!this.seen(next)) {
-      this.learn(next);
-      this.current = next;
-      this.remaining = next === 'dorm.menu' ? 8000 : 5600;
+  /** 询问下一步不写已学；中断后从未完成的动作继续。 */
+  next(prep: boolean, zheng: boolean): DormHint | null {
+    if (prep) {
+      if (this.latest && !this.seen('dorm.loot') && !this.seen('dorm.inspect')) return 'dorm.loot';
+      return this.seen('dorm.menu') ? null : 'dorm.menu';
     }
-    return this.current;
+    if (!this.seen('dorm.move')) return 'dorm.move';
+    if (!this.seen('dorm.quests')) return 'dorm.quests';
+    return zheng && !this.seen('dorm.zheng') ? 'dorm.zheng' : null;
+  }
+
+  complete(step: 'quest.detail' | 'dorm.zheng' | 'dorm.menu' | 'dorm.loot'): void {
+    if (step === 'dorm.loot' && !this.seen('dorm.menu')) this.learn('dorm.menu');
+    this.learn(step === 'quest.detail' ? 'dorm.quests' : step);
   }
 }

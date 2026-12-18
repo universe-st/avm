@@ -95,7 +95,8 @@ import {
 } from '../ui/quest-marker';
 import { QuestFeedback } from '../ui/quest-feedback';
 import { openQuestPanel, type QuestPanelHandle } from '../ui/quest-panel';
-import { DormGuide, type DormHint } from '../story/dorm-guide';
+import { DormGuide, dormHint, type DormHint } from '../story/dorm-guide';
+import { Spotlight } from '../ui/spotlight';
 import { hasSeenTutorial, markTutorialSeen } from '../app/settings';
 import { isTouchUi } from '../app/input-mode';
 import {
@@ -363,7 +364,9 @@ export class Ch01DormScene extends UIScene {
    */
   private questMarkers: QuestMarkers | null = null;
   private guide!: DormGuide;
-  private readonly guideStep = ref<DormHint | null>(null);
+  private guideStep: DormHint | null = null;
+  private missingGuide: DormHint | null = null;
+  private spotlight!: Spotlight;
   private prepLootDone = { bed: false, desk: false };
   private cg: CgOverlay | null = null;
   private emotionBubble: EmotionBubble | null = null;
@@ -637,6 +640,7 @@ export class Ch01DormScene extends UIScene {
 
     this.installInput();
     this.installDebugHook();
+    this.spotlight = new Spotlight(this);
     this.guide = new DormGuide(
       id => hasSeenTutorial(id, this.preview),
       id => markTutorialSeen(id, { preview: this.preview }),
@@ -653,11 +657,7 @@ export class Ch01DormScene extends UIScene {
     const available = this.canOpenQuests();
     const dt = Math.min(50, Math.max(0, delta));
     const free = available && this.joystick?.isEnabled && settings.dormHints;
-    if (!free) {
-      if (!settings.dormHints) this.guide.dismiss();
-      this.guideStep.value = null;
-      this.joystick?.showGesture(null);
-    }
+    if (!free && !this.questPanel?.open) this.showGuide(null);
     // 任务追踪标记每帧在这里收敛：后面所有暂停分支都提前 return，
     // 只有放在最前面才能保证「任何一种暂停都一定收掉标记」。
     this.syncQuestMarkers();
@@ -702,15 +702,81 @@ export class Ch01DormScene extends UIScene {
       this.handleDialogueEvents(this.dialogue.tick(holdingEmotion ? 0 : dt));
       return;
     }
-    if (this.isFreeRoam() && !this.transitioning && !this.ended) {
+    if (this.isFreeRoam() && !this.transitioning && !this.ended && (!this.guideStep || this.guideStep === 'dorm.move')) {
       this.updateMovement(dt);
     }
     this.updateNear();
     if (free) {
-      this.guideStep.value = this.guide.tick(dt, this.flow.state.phase === 'prep',
+      const step = this.guide.next(this.flow.state.phase === 'prep',
         this.near?.id === 'zheng' && !this.flow.state.talkedZheng);
-      this.joystick?.showGesture(this.guideStep.value === 'dorm.move' && isTouchUi()
+      this.showGuide(step === this.missingGuide ? null : step);
+      this.joystick?.showGesture(this.guideStep === 'dorm.move' && isTouchUi()
         ? this.reduced ? 1 : Math.min(1, (this.time.now % 1450) / 1000) : null);
+    }
+  }
+
+  /** 只有目标接受输入。移动照常走碰撞；任务面板里的两步不依赖已暂停的世界更新。 */
+  private showGuide(step: DormHint | null): void {
+    if (step === this.guideStep) return;
+    this.guideStep = step;
+    if (!step) {
+      this.spotlight.hide();
+      this.joystick?.showGesture(null);
+      return;
+    }
+    const current = primaryQuestId(this.questViews);
+    const text = dormHint(step, isTouchUi(), this.tracking.trackedId === current);
+    const keys = ['Enter', 'Space'];
+    const onMissing = () => {
+      // 控件缺失时放行本轮，不把未完成的操作写入设备记录。
+      this.missingGuide = step === 'quest.list' || step === 'quest.detail' ? 'dorm.quests' : step;
+      this.showGuide(null);
+    };
+    switch (step) {
+      case 'dorm.move': {
+        const directions: Record<string, readonly [number, number]> = {
+          KeyW: [0, -1], ArrowUp: [0, -1], KeyS: [0, 1], ArrowDown: [0, 1],
+          KeyA: [-1, 0], ArrowLeft: [-1, 0], KeyD: [1, 0], ArrowRight: [1, 0],
+        };
+        this.spotlight.show({
+          target: () => this.joystick?.guideBounds ?? null, text, onMissing,
+          onDrag: (dx, dy) => this.joystick?.guideDrag(dx, dy),
+          onRelease: () => this.joystick?.guideRelease(),
+          keys: Object.keys(directions),
+          onKey: (code, down) => {
+            const direction = directions[code];
+            if (!direction || !down) return;
+            this.joystick?.guideDrag(direction[0] * 96, direction[1] * 96);
+            this.updateMovement(16);
+            this.joystick?.guideRelease();
+          },
+        });
+        break;
+      }
+      case 'dorm.quests':
+        this.spotlight.show({ target: 'stage-header-objective', text, keys, onMissing, onActivate: () => this.openQuests() });
+        break;
+      case 'quest.list':
+        this.spotlight.show({ target: `quest-row:${current}`, text, keys, onMissing, onActivate: () => {
+          if (!current || !this.questPanel?.open) return;
+          this.questPanel.openDetail(current);
+          this.showGuide('quest.detail');
+        } });
+        break;
+      case 'quest.detail':
+        this.spotlight.show({ target: 'quest-close', text, keys, onMissing, onActivate: () => {
+          if (this.questPanel?.view !== 'detail') return;
+          this.guide.complete('quest.detail');
+          this.questPanel.close();
+        } });
+        break;
+      case 'dorm.zheng':
+        this.spotlight.show({ target: 'explore-interact', text, keys: [...keys, 'KeyE'], onMissing, onActivate: () => this.interact() });
+        break;
+      case 'dorm.menu':
+      case 'dorm.loot':
+        this.spotlight.show({ target: 'stage-header-menu', text, keys, onMissing, onActivate: () => this.openMenu() });
+        break;
     }
   }
 
@@ -732,7 +798,6 @@ export class Ch01DormScene extends UIScene {
       cardActive: this.cardActive,
       performanceActive: this.performanceActive,
       choiceActive: this.choiceActive,
-      guide: this.guideStep,
       onSpeakerLabel: (label) => {
         this.speakerNameLabel = label;
       },
@@ -900,7 +965,8 @@ export class Ch01DormScene extends UIScene {
     this.interactLabel.value = interactHint('交互');
     this.interactAvailable.value = false;
     this.cardActive.value = false;
-    this.guideStep.value = null;
+    this.guideStep = null;
+    this.missingGuide = null;
     // 任务追踪/面板不跨轮：`create()` 会重建标记，但状态要回到「还没追」。
     this.questViews = [];
     this.tracking = NO_TRACKING;
@@ -1202,7 +1268,7 @@ export class Ch01DormScene extends UIScene {
     player.moveTo(result.position, facing, moved, deltaMs);
     if (moved) {
       this.advanceFootsteps(distance);
-      if (this.flow.state.phase === 'explore') this.guide.move();
+      if (this.flow.state.phase === 'explore' && settings.dormHints) this.guide.move();
     }
   }
 
@@ -1528,6 +1594,10 @@ export class Ch01DormScene extends UIScene {
     this.interactAvailable.value = false;
     const events = this.flow.interact(objectId);
     if (events.length) {
+      if (objectId === 'zheng' && this.guideStep === 'dorm.zheng') {
+        this.guide.complete('dorm.zheng');
+        this.showGuide(null);
+      }
       audioDirector.action('interact');
       this.checked.add(objectId);
     }
@@ -2545,7 +2615,9 @@ export class Ch01DormScene extends UIScene {
   private openQuests(): void {
     if (!this.canOpenQuests()) return;
     this.syncQuestTracking();
+    const guided = this.guideStep === 'dorm.quests';
     this.questPanel = openQuestPanel(this.mvvm, {
+      guided,
       location: '寝室',
       quests: this.questViews,
       trackedId: this.tracking.trackedId,
@@ -2557,8 +2629,10 @@ export class Ch01DormScene extends UIScene {
       },
       onClosed: () => {
         this.questPanel = null;
+        if (guided) this.showGuide(null);
       },
     });
+    if (guided) this.showGuide('quest.list');
   }
 
   /**
@@ -2588,8 +2662,7 @@ export class Ch01DormScene extends UIScene {
       questsAvailable: this.questsAvailable.value,
       trackedTarget: trackedQuest(this.questViews, this.tracking.trackedId)?.target ?? null,
       questPanelOpen: this.questPanel?.open === true,
-      /** 当前可见的非模态操作提示。 */
-      guide: this.guideStep.value,
+      guide: this.guideStep,
       questPanelView: this.questPanel?.view ?? null,
       questPanelSelected: this.questPanel?.selectedId ?? null,
       /**
@@ -3807,6 +3880,9 @@ export class Ch01DormScene extends UIScene {
     if (this.menuModal?.open === true) return;
     this.cancelAutoAdvance();
     const run = this.bag.read();
+    const step = this.guideStep;
+    const guideItemId = settings.dormHints ? this.guide.item(run) : undefined;
+    this.showGuide(null);
     this.menuModal = openGameMenu(this.mvvm, {
       preview: this.preview,
       availability: this.saveAvailability(),
@@ -3818,8 +3894,8 @@ export class Ch01DormScene extends UIScene {
       },
       onRequestTitle: () => this.openExitConfirm(),
       run,
-      itemGuide: () => settings.dormHints && !!this.guide.item(run),
-      onOpenItems: () => settings.dormHints ? this.guide.inspect(run) : '',
+      guideCharacter: step === 'dorm.menu',
+      ...(guideItemId ? { guideItemId } : {}),
       showRpg: this.flow?.state.phoneFound === true || this.flow?.state.phase === 'prep',
       allowItemUse: this.flow?.state.phoneFound === true || this.flow?.state.phase === 'prep',
       // 技能升级与探索道具同一道门：手机拿到手（角色页出现）之后的自由活动 / 准备阶段。
@@ -3837,6 +3913,7 @@ export class Ch01DormScene extends UIScene {
         if (this.dialogue) this.scheduleAutoAdvance();
       },
     });
+    if (this.menuModal.open && (step === 'dorm.menu' || step === 'dorm.loot')) this.guide.complete(step);
   }
 
   /**

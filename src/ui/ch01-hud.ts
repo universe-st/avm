@@ -1,16 +1,12 @@
-import { dormHint, type DormHint } from '../story/dorm-guide';
-import { isTouchUi } from '../app/input-mode';
-import { settings, type ControlSettings } from '../app/settings';
+import type { ControlSettings } from '../app/settings';
 import Phaser from 'phaser';
 import {
   Absolute,
   Branch,
   Button,
   Column,
-  Panel,
   Rect,
   Spacer,
-  Text,
 } from '@phaser-mvvm/widgets/compose';
 import { bindValue, currentUiScene } from '@phaser-mvvm/phaser';
 import type { Ref } from '@phaser-mvvm/core';
@@ -59,7 +55,6 @@ export interface Ch01HudModel {
    * 让视线落在模态里的选项上。
    */
   readonly choiceActive: Ref<boolean>;
-  readonly guide: Ref<DormHint | null>;
   readonly onMenu: () => void;
   /** 左上角目标区点开任务面板（邮件 uid=255 第 3 条：只有寝室 / 御膳房有任务表）。 */
   readonly onQuests: () => void;
@@ -150,8 +145,6 @@ function buildInteractButton(model: Ch01HudModel, slot?: ActionSlot): void {
       ...(slot ? { position: 'absolute' as const, left: slot.left, top: slot.top } : {}),
     },
     () => {
-      Rect({ position: 'absolute', left: 0, top: 0, width: 'fill', height: 'fill',
-        color: CARD_TOKENS.gold, alpha: 0.32, visible: () => model.guide.value === 'dorm.zheng' });
       // 缺图标资源时退回纯文字按钮（`required: false` 的资源不该让按钮变成绿框）。
       const button = icon === null ? Button(label, options) : iconButton(label, icon, options);
 
@@ -205,7 +198,6 @@ export function buildCh01Hud(model: Ch01HudModel): void {
         onAuto: model.onAuto,
         onHistory: model.onHistory,
         onMenu: model.onMenu,
-        menuHint: () => model.guide.value === 'dorm.loot',
         questSummary: model.questSummary,
         onObjective: model.onQuests,
         objectiveClickable: model.questsAvailable,
@@ -262,13 +254,6 @@ export function buildCh01Hud(model: Ch01HudModel): void {
                 width: 'fill', padding: HUD_EDGE_INSET, alignItems: model.controls.hand === 'left' ? 'start' : 'end',
                 gap: TOUCH?.gap ?? 12,
               }, () => {
-                Panel({ width: 340, padding: 10, variant: 'surface', blockPointer: false,
-                  name: 'dorm-hint', visible: () => model.guide.value !== null }, () => {
-                  Text(() => dormHint(model.guide.value, isTouchUi()), {
-                    width: 'fill', size: settings.largeText ? 28 : 26, align: 'center',
-                    tone: 'primary', wrap: true, maxLines: 3,
-                  });
-                });
                 if (fan) {
                   Absolute({ name: 'dorm-controls', width: fan.width, height: fan.height }, () => {
                     buildInteractButton(model, fan.slots.interact);
