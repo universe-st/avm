@@ -1,19 +1,12 @@
-import type { ModalCloseReason, ModalHandle, MVVMPlugin } from '@phaser-mvvm/phaser';
+import type { ModalHandle, MVVMPlugin } from '@phaser-mvvm/phaser';
 import { currentUiScene } from '@phaser-mvvm/phaser';
 import { Button, Column, Image, Panel, Row, Text } from '@phaser-mvvm/widgets/compose';
 import { audioDirector } from '../audio/audio-director';
 import { isTouchUi } from '../app/input-mode';
-import { settings, controlSettings, hasSeenTutorial, markTutorialSeen } from '../app/settings';
+import { settings, controlSettings } from '../app/settings';
 import { UI_ICON_KEYS } from '../assets/keys';
 import { AVM_THEME } from '../theme/theme';
-import {
-  closeShowingTutorial,
-  EMPTY_TUTORIAL_QUEUE,
-  enqueueTutorial,
-  tutorialTip,
-  type TutorialId,
-  type TutorialQueueState,
-} from '../story/tutorials';
+import { tutorialTip, type TutorialId } from '../story/tutorials';
 import { cardHeader } from './card-kit';
 import { MODAL_NO_AUTOFOCUS, modalTransition } from './modal-guard';
 
@@ -38,8 +31,6 @@ import { MODAL_NO_AUTOFOCUS, modalTransition } from './modal-guard';
 export interface TutorialTipOptions {
   readonly preview?: boolean;
   readonly id: TutorialId;
-  /** 关闭回调（按钮或场景销毁）。场景用它清句柄、恢复控制。 */
-  readonly onClose?: () => void;
 }
 
 const css = (color: number): string => `#${color.toString(16).padStart(6, '0')}`;
@@ -154,10 +145,6 @@ export function openTutorialTip(mvvm: MVVMPlugin, options: TutorialTipOptions): 
       dismissible: false,
       scrim: 0.5,
       name: 'tutorial-tip',
-      onClose: (_reason: ModalCloseReason) => {
-        // 任何路径（按钮 / 场景销毁）都会回到这里：场景据此清句柄、恢复控制。
-        options.onClose?.();
-      },
     },
   );
 
@@ -165,100 +152,4 @@ export function openTutorialTip(mvvm: MVVMPlugin, options: TutorialTipOptions): 
   handle.widget.setScrollFactor(0);
   modal = handle;
   return handle;
-}
-
-/** 队列驱动的呈现器：一次只显示一条，两条同时满足时串行。 */
-export interface TutorialPresenterOptions {
-  /** 预览模式：只写内存的"已读"，不碰 localStorage（硬规则 14）。 */
-  readonly preview?: boolean;
-  /** 每张卡关闭时回调（参数是刚关掉的那条）。 */
-  readonly onClosed?: (id: TutorialId) => void;
-  /** 队列排空时回调一次（战斗用它接回"第一回合"）。 */
-  readonly onEmpty?: () => void;
-}
-
-/**
- * 把 `TutorialQueueState` 接到真实模态上。
- *
- * 三个场景（寝室 / 御膳房 / 战斗）各持有一个实例：`enqueue(id)` 之后由这里决定
- * "现在开、排队等、还是根本不开（看过）"。**场景不要自己判断已读**——那会把
- * 「一次一条」「看过不弹」拆成三份各不相同的 if。
- */
-export class TutorialPresenter {
-  private state: TutorialQueueState = EMPTY_TUTORIAL_QUEUE;
-  private modal: ModalHandle | null = null;
-  private destroyed = false;
-
-  constructor(
-    private readonly mvvm: MVVMPlugin,
-    private readonly options: TutorialPresenterOptions = {},
-  ) {}
-
-  /** 界面上有没有教程卡（场景用它冻结世界 / 关摇杆 / 挡键位）。 */
-  get open(): boolean {
-    return this.modal?.open === true;
-  }
-
-  /** 正在显示/马上要显示的 id；`null` = 队列空了。 */
-  get currentId(): TutorialId | null {
-    return this.state.showing;
-  }
-
-  /** 队列长度（含正在显示的）；验收脚本用它断言"没有重复排队"。 */
-  get queueLength(): number {
-    return this.state.pending.length + (this.state.showing === null ? 0 : 1);
-  }
-
-  /**
-   * 请求显示一条教程。
-   *
-   * 已看过 / 已在队列里都是空操作；没有卡片在显示时会同步打开，所以调用方
-   * 在同一个 tick 里接着读 `open` 就是对的。
-   */
-  enqueue(id: TutorialId): void {
-    if (this.destroyed) return;
-    const next = enqueueTutorial(this.state, id, (candidate) => hasSeenTutorial(candidate, this.options.preview === true));
-    if (next === this.state) return;
-    this.state = next;
-    this.pump();
-  }
-
-  /** 主动关掉正在显示的那条（例如玩家在教程里按了某个全局返回键）。 */
-  close(reason: ModalCloseReason = 'api'): void {
-    this.modal?.close(reason);
-  }
-
-  /** 场景 SHUTDOWN：拆掉模态并把队列清空（场景实例会复用）。 */
-  destroy(): void {
-    if (this.destroyed) return;
-    this.destroyed = true;
-    this.state = EMPTY_TUTORIAL_QUEUE;
-    const modal = this.modal;
-    this.modal = null;
-    modal?.close('scene');
-  }
-
-  private pump(): void {
-    if (this.destroyed || this.modal !== null) return;
-    const id = this.state.showing;
-    if (id === null) {
-      this.options.onEmpty?.();
-      return;
-    }
-    // 打开的同一拍就记"看过"：玩家立刻关掉/切场景也算看过，不会下次再挡一次。
-    markTutorialSeen(id, { preview: this.options.preview === true });
-    this.modal = openTutorialTip(this.mvvm, {
-      id,
-      preview: this.options.preview === true,
-      onClose: () => this.handleClosed(id),
-    });
-  }
-
-  private handleClosed(id: TutorialId): void {
-    this.modal = null;
-    this.options.onClosed?.(id);
-    if (this.destroyed) return;
-    this.state = closeShowingTutorial(this.state);
-    this.pump();
-  }
 }

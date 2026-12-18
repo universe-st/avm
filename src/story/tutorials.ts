@@ -1,24 +1,4 @@
-/**
- * 新手指引的文案与「一次只显示一条」的队列（2026-12-11 邮件 uid=255 第 4、7 条）。
- *
- * 用户原话（第 4 条）：「游戏开始时新手教程增加任务列表指引。进入御膳房前的宿舍自由活动期间
- * 增加物品栏、角色栏打开指引。御膳房探索新手教程增加地图指引、偷袭指引、潜伏指引。
- * 御膳房第一场战斗增加战斗新手指引。」
- *
- * 两条设计判断（交付报告里也写了）：
- * - **文案只在这里**：场景只引用 `TutorialId`，卡片长什么样（`src/ui/tutorial-tip.ts`）不碰文字。
- *   台词/系统提示的既有约定见硬规则 11（`src/story/` 是文案唯一真值）。
- * - **"一次只显示一条"是纯状态机**：两个条件同时满足时排队串行，不叠两张卡。
- *   队列在 `TutorialQueueState` 里，UI 只负责"开/关模态"，所以能单测（`test/tutorials.test.ts`）。
- *
- * 触发时机（场景里各一处）：
- * - `dorm.quests`：寝室首次移动后出现短提示，完整说明仅供回看；
- * - `dorm.menu`：命名段结束、进入准备阶段时出现短提示，完整说明仅供回看；
- * - `kitchen.controls`：御膳房正式流程第一次 `beginExplore()`（读档/重打回来不弹）；
- * - `battle.kitchen`：御膳房遭遇战开场卡关闭、玩家第一次可操作之前
- *   （金殿剧情战 `battle.ch01.first` 与沙盒不弹）。
- */
-
+/** 设置中的手动回看资料。操作引导由各场景按玩法条件触发，回看不写完成记录。 */
 /** 教程 id：`<场景>.<主题>`。真值只有这一处，场景/设置/测试都引用它。 */
 export type TutorialId = 'dorm.quests' | 'dorm.menu' | 'kitchen.controls' | 'battle.kitchen';
 
@@ -159,52 +139,4 @@ export function tutorialTip(
 /** 是不是已知教程 id（`parseSettings()` 用它清洗 localStorage 里的脏值）。 */
 export function isTutorialId(value: unknown): value is TutorialId {
   return typeof value === 'string' && (TUTORIAL_IDS as readonly string[]).includes(value);
-}
-
-/* ------------------------------------------------------------------ *
- * 「一次只显示一条」的队列（纯状态机，UI 只照它开/关模态）
- * ------------------------------------------------------------------ */
-
-export interface TutorialQueueState {
-  /** 排队等待显示的 id（不含正在显示的那条）。 */
-  readonly pending: readonly TutorialId[];
-  /** 现在正在显示的 id；`null` = 界面上没有教程卡。 */
-  readonly showing: TutorialId | null;
-}
-
-export const EMPTY_TUTORIAL_QUEUE: TutorialQueueState = { pending: [], showing: null };
-
-/**
- * 请求显示一条教程。
- *
- * 三种情况原样返回（不产生"再弹一次"的副作用）：
- * - 已经看过（`hasSeen`）——全局「见过就不再弹」，新周目也不重复；
- * - 已经在排队或正在显示——同一帧里多次触发只算一次。
- *
- * 没有卡片在显示时立即出队（`showing` 变成它），否则排在队尾等前一条关掉。
- */
-export function enqueueTutorial(
-  state: TutorialQueueState,
-  id: TutorialId,
-  hasSeen: (id: TutorialId) => boolean,
-): TutorialQueueState {
-  if (hasSeen(id) || state.showing === id || state.pending.includes(id)) return state;
-  if (state.showing === null) return { pending: state.pending, showing: id };
-  return { pending: [...state.pending, id], showing: state.showing };
-}
-
-/**
- * 关掉正在显示的那条：队首补位（`showing` 变成下一条，没有就 `null`）。
- *
- * 幂等：没有卡片在显示时原样返回，所以"场景销毁时兜底关一次"不会把队列推进两次。
- */
-export function closeShowingTutorial(state: TutorialQueueState): TutorialQueueState {
-  if (state.showing === null) return state;
-  const [next, ...rest] = state.pending;
-  return { pending: rest, showing: next ?? null };
-}
-
-/** 队列里还剩多少条要显示（含正在显示的）。验收脚本用它断言"同一次会话不重复弹"。 */
-export function tutorialQueueLength(state: TutorialQueueState): number {
-  return state.pending.length + (state.showing === null ? 0 : 1);
 }

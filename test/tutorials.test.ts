@@ -1,15 +1,10 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
-  closeShowingTutorial,
-  EMPTY_TUTORIAL_QUEUE,
-  enqueueTutorial,
   isTutorialId,
   TUTORIAL_IDS,
   TUTORIAL_TIPS,
-  tutorialQueueLength,
   tutorialTip,
-  type TutorialId,
 } from '../src/story/tutorials';
 
 /**
@@ -18,8 +13,8 @@ import {
  * 三件事值得守：
  * 1. **文案排版上限**：卡片 620 宽、390×844 实机上每条最多 2 行、最多 5 条，
  *    超了就会溢出卡片（用户第 7 条要的是"美化和动态效果"，不是一张溢出的卡）；
- * 2. **"一次只显示一条"的队列**：两个触发条件同时命中时串行，且看过的不再进队；
- * 3. **接线**：每个场景的触发点唯一、且不会在"读档/重打回来"时重复弹。
+ * 2. 设置回看不能写入学习状态；
+ * 3. 场景不再自动弹说明卡。
  */
 describe('新手指引文案', () => {
   it('id 表与文案表一一对应', () => {
@@ -154,59 +149,12 @@ describe('新手指引文案', () => {
   });
 });
 
-describe('新手指引队列（一次只显示一条）', () => {
-  const never = (): boolean => false;
-
-  it('空队列：第一条立刻显示', () => {
-    const state = enqueueTutorial(EMPTY_TUTORIAL_QUEUE, 'dorm.quests', never);
-    expect(state.showing).toBe('dorm.quests');
-    expect(state.pending).toEqual([]);
-    expect(tutorialQueueLength(state)).toBe(1);
-  });
-
-  it('两条同时满足：第二条排队，关掉第一条才轮到它', () => {
-    let state = enqueueTutorial(EMPTY_TUTORIAL_QUEUE, 'dorm.quests', never);
-    state = enqueueTutorial(state, 'dorm.menu', never);
-    expect(state.showing).toBe('dorm.quests');
-    expect(state.pending).toEqual(['dorm.menu']);
-
-    state = closeShowingTutorial(state);
-    expect(state.showing).toBe('dorm.menu');
-    expect(state.pending).toEqual([]);
-
-    state = closeShowingTutorial(state);
-    expect(state.showing).toBeNull();
-    expect(tutorialQueueLength(state)).toBe(0);
-  });
-
-  it('已看过 / 已在队列里的 id 不再进队（同一次会话不重复弹）', () => {
-    const seen = new Set<TutorialId>(['dorm.menu']);
-    const hasSeen = (id: TutorialId): boolean => seen.has(id);
-    let state = enqueueTutorial(EMPTY_TUTORIAL_QUEUE, 'dorm.menu', hasSeen);
-    expect(state).toBe(EMPTY_TUTORIAL_QUEUE);
-
-    state = enqueueTutorial(state, 'dorm.quests', hasSeen);
-    const again = enqueueTutorial(state, 'dorm.quests', hasSeen);
-    expect(again).toBe(state);
-    seen.add('dorm.quests');
-    // 看过之后再触发：原样返回（不排队、不重弹）。
-    expect(enqueueTutorial(EMPTY_TUTORIAL_QUEUE, 'dorm.quests', hasSeen)).toBe(EMPTY_TUTORIAL_QUEUE);
-  });
-
-  it('关空队列是幂等的（场景销毁兜底关一次不会把队列推进两次）', () => {
-    const state = { pending: [], showing: null } as const;
-    expect(closeShowingTutorial(state)).toBe(state);
-    const one = enqueueTutorial(EMPTY_TUTORIAL_QUEUE, 'battle.kitchen', never);
-    expect(closeShowingTutorial(closeShowingTutorial(one))).toEqual({ pending: [], showing: null });
-  });
-});
-
 describe('新手指引接线（源码级）', () => {
   const dorm = readFileSync('src/scenes/ch01-dorm-scene.ts', 'utf8');
   const kitchen = readFileSync('src/scenes/ch01-kitchen-scene.ts', 'utf8');
   const battle = readFileSync('src/scenes/battle-ch01-scene.ts', 'utf8');
 
-  it('教程卡与队列只有一套实现（`src/ui/tutorial-tip.ts`）', () => {
+  it('设置回看沿用设备化说明卡（`src/ui/tutorial-tip.ts`）', () => {
     const tip = readFileSync('src/ui/tutorial-tip.ts', 'utf8');
     // 入场动画交给框架的 modal 转场，不手写 tween（否则会绕过 reduced-motion）。
     expect(tip).toContain('MODAL_NO_AUTOFOCUS');
@@ -230,26 +178,13 @@ describe('新手指引接线（源码级）', () => {
     expect(dorm).toMatch(/if \(!this.bag.write\(run\)\)[^}]*return;\s*\}\s*this.guide.loot/);
   });
 
-  it('御膳房：开始探索时讲一次，读档/战斗回来不重复', () => {
-    expect(kitchen).toContain('this.queueTutorial(\'kitchen.controls\')');
-    // `beginExplore()` 里必须先判「不是重打/读档回来」再触发。
-    const enqueueIndex = kitchen.indexOf('this.queueTutorial(\'kitchen.controls\')');
-    const guardIndex = kitchen.lastIndexOf('if (!this.retried && !this.restore)', enqueueIndex);
-    expect(guardIndex).toBeGreaterThan(0);
-    expect(enqueueIndex - guardIndex).toBeLessThan(400);
-    // 旧的原生 HUD 教学面板必须已经删掉（同一件事不能两个入口）。
-    expect(kitchen).not.toContain('tutorialVisible');
-    const hud = readFileSync('src/ui/ch01-kitchen-hud.ts', 'utf8');
-    expect(hud).not.toContain('tutorialVisible');
-  });
-
-  it('战斗：只有御膳房遭遇战弹战斗指引，开场卡关掉后才开始第一回合', () => {
-    expect(battle).toContain("this.tutorial.enqueue('battle.kitchen')");
-    expect(battle).toContain('this.setup.id !== CH01_KITCHEN_BATTLE_ID');
-    // 开场卡的关闭回调里必须走教程（而不是直接 beginTurn）。
-    expect(battle).toContain('this.startKitchenBattleTutorial();');
-    const introClose = battle.indexOf('onClose: () => {');
-    const tutorialCall = battle.indexOf('this.startKitchenBattleTutorial();', introClose);
-    expect(tutorialCall).toBeGreaterThan(introClose);
+  it('操作指引不弹旧卡，回看不写学习状态', () => {
+    for (const scene of [dorm, kitchen, battle]) {
+      expect(scene).not.toContain('openTutorialTip(');
+      expect(scene).not.toContain('TutorialPresenter');
+      expect(scene).toContain('new Spotlight(');
+    }
+    expect(readFileSync('src/ui/settings-panel.ts', 'utf8')).toContain('openTutorialTip(mvvm, { id, preview })');
+    expect(readFileSync('src/ui/tutorial-tip.ts', 'utf8')).not.toContain('markTutorialSeen');
   });
 });
