@@ -60,6 +60,15 @@
 
 ## 发布后工作区复验（非该 APK）
 
-以下为 0.1.99 发布后的当前工作区复验，非实体机验证，未重新打包或发布 APK，不替代上文 0.1.99 验收与安装记录。五项优化（地景立物、白雾、金吾卫走帧、两关宝箱、石狮转向）均在浏览器复验：地景立物 14 种 70 处与四向石狮 48 帧按新口径运行；白雾只下调已探索非当前视野档 0.42→0.26，格心 alpha 由 255/107/0 变为 255/66/0（.evidence/cining-polish/mist/）；金吾卫左右走实景 3/3 通过，右/左头肩带比 1.000、前斜向 0.9892、脚底全为 394（.evidence/cining-polish/guard/）；宝箱用真实 E 键开箱 5/5 通过，碎屑 +1，奖励图标飞入 (648,499) 徽记后自动隐藏且无残留（.evidence/cining-polish/baseline/verified/chest-live.log）；石狮四向和连转已纳入本次流程验证。
+以下为 0.1.99 发布后的当前工作区复验，非实体机验证，未重新打包或发布 APK，不替代上文 0.1.99 验收与安装记录。五项优化（地景立物、白雾、金吾卫走帧、两关宝箱、石狮转向）均在浏览器复验：地景立物 14 种 70 处（后经当日晚视觉复审调整为 61 处，见下节）与四向石狮 48 帧按新口径运行；白雾只下调已探索非当前视野档 0.42→0.26，格心 alpha 由 255/107/0 变为 255/66/0（.evidence/cining-polish/mist/）；金吾卫左右走实景 3/3 通过，右/左头肩带比 1.000、前斜向 0.9892、脚底全为 394（.evidence/cining-polish/guard/）；宝箱用真实 E 键开箱 5/5 通过，碎屑 +1，奖励图标飞入 (648,499) 徽记后自动隐藏且无残留（.evidence/cining-polish/baseline/verified/chest-live.log）；石狮四向和连转已纳入本次流程验证。
 
 综合实测见 `.evidence/cining-polish/baseline/verified/summary.md`：360×800、390×844、394×852、430×932、788×1700 五视口摇杆、按钮均落框且不重叠，0 报错，黑边最大 0.328 px；390×844 与 788×1700 各连续重进 3 轮，纹理 282、子节点 206、包装 283 均无增减，白雾稳定。该功能流程以 preview 起始，使用 teleport 定位配合真实 E/K 按键操作，不代表从正式入口无辅助徒步完成；21 步依次覆盖开箱去重、两侧机关、四狮转向至 `north-exit-completed`，箱子与状态保留，失败 0、警告 0。工程检查与构建见 `.evidence/cining-polish/final/{check,build}.log`：238 个测试文件 / 2534 条用例、409 个资源键与 URL 通过；构建 376 个模块，主脚本 2,848.27 kB（gzip 810.45 kB）。复验边界为桌面浏览器（非实体手机），本次未重新打包或发布 APK。
+
+## 视觉复审（2026-12-19 晚，工作区）
+
+本轮重新审查关卡路线、地图界面和 390×844 实机，无架构或路线改动；完整对照与结论见 [CINING-VISUAL-REVIEW.md](CINING-VISUAL-REVIEW.md)。四类修改：地面去掉逐砖“回纹”刻花（实机读成反复的 `T / 门 / 弓` 符号）并收小、减淡青灰水渍；宫门、四狮座、水槽由冷灰金属机械感改为暖汉白玉/青石方墩、莲瓣八角须弥座与分节石槽；8 丛芦苇仅留水内根格，不再长在断桥池石堤和池岸；4 座半截檐骑到宫墙下沿，删除可走草格上的高花与无花坛支撑的大花，立物从 70 处调整为 61 处。新增护栏 `test/cining-visual-coherence.test.ts`。
+
+- 同机位改前/改后见 `.evidence/cining-visual-review/compare/board-{a-ground-gate-lion,b-arch-pond}.jpg`，修改后六景联络板见 `after-contact.jpg`；机位与 0 console error 记录在 `.evidence/cining-visual-review/{before,after}/report-*.json`。
+- `pnpm check`：类型检查、239 个测试文件 / 2538 条用例、409 个资源键与 URL 全过（仅有既有未引用图片和 `.DS_Store` 提醒）。`pnpm build` 成功，376 个模块，主脚本 2,848.27 kB（gzip 810.68 kB）。
+- 浏览器集成回归 `.evidence/cining-visual-review/integration/summary.md`：五视口布局全过、黑边最大 0.328 px、0 报错；390×844 与 788×1700 各连续重进 3 轮，贴图 282 / 子对象 197 / 包装 283 无增减；21 步预览流程全过（`failures: 0, warnings: 0`）。
+- 本轮未重新打包 APK，也未做实体手机验收；复验边界仍是桌面浏览器。白雾、角色、石狮图集、战斗和存档结构未改。

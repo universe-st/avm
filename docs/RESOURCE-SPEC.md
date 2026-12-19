@@ -387,7 +387,7 @@ UI 只认 `LoadState`（`src/assets/types.ts`）：
 
 ### C06 慈宁宫宫苑美术（2026-12-19 美化版：Seedream 5.5 切片 + Pillow 合成）
 
-来源：Seedream 5.5 2048² 的 B/C 切片（A 仅底排 5 块材质作本地参考、不入库且生成器不读；任务与口径见 `docs/ASSET-CREDITS.md` §33）经 `tools/slice-cining-materials.py` → `tools/compose-cining-map.py` 合成；`tools/cining_art.py` 仍程序画地砖/墙檐/水面。现行非纯 Pillow：8 块底图、3 张倒影、4 帧红绸、14 张立物贴图（`CINING_MAP_STANDEES` 实摆 70 处/14 种）、1 张石狮转向图集（见 §34），lotus/petals 烘入底图。`tools/compose-cining-battle.py` 仍生成本地战斗地板。
+来源：Seedream 5.5 2048² 的 B/C 切片（A 仅底排 5 块材质作本地参考、不入库且生成器不读；任务与口径见 `docs/ASSET-CREDITS.md` §33）经 `tools/slice-cining-materials.py` → `tools/compose-cining-map.py` 合成；`tools/cining_art.py` 仍程序画地砖/墙檐/水面。现行非纯 Pillow：8 块底图、3 张倒影、4 帧红绸、14 张立物贴图（`CINING_MAP_STANDEES` 2026-12-19 视觉复审后实摆 61 处/14 种）、1 张石狮转向图集（见 §34），lotus/petals 烘入底图。`tools/compose-cining-battle.py` 仍生成本地战斗地板。
 
 **地图坐标**：48×72 格，96 设计 px/格；源图 48 px/格，游戏内整数 2× 显示 NEAREST。8 块分块 24×18 格 → 每块 **1152×864**（单边 < 2048 手机纹理上限），世界坐标 `(col×96, row×96)`。
 
@@ -406,6 +406,7 @@ UI 只认 `LoadState`（`src/assets/types.ts`）：
 - （首版历史）探索包原 15 张图共 1,445,892 字节（约 1.38 MiB），预算 12 MiB；美化版新增立物等，现行清单/预算以 `bundles.ts` 与 `catalog.gen.json` 为准。战斗包 `battle.cining` 依赖 `battle.kitchen`，含 1 张可选底图，预算 2 MiB。`core` 增加 1 张 96×96 缩略图（约 3.2 KB）。
 - **运行时（美化版）**：底图 `LAYERS.background`，水纹/落瓣 `props+1`，南/北池倒影 `props+2/+3`，红绸 `props+6` 或树层 `ciningPropDepth(y)+1`；立物 `ciningPropDepth(y)`（与角色同表，白雾三态由 `cining-garden-reveal` 收敛）；未探索剪影 `fog+1`；详见 `docs/RENDER-LAYERS.md`。
 - **石狮（C4 机关）**：`img.map.ch01.cining.lionTurn` → `assets/img/map/ch01/cining/lion-turn.webp`，1408×1056＝8×6×176²（48 帧，脚底 166），534,302 B；独立图集不烘底图，北起顺时针四向/连转、近身显形与减弱动效见 `docs/ASSET-CREDITS.md` §34。
-- **当前包体（磁盘实测）**：`ch01.cining` 30 张共 3,349,726 B（约 3.19 MiB），预算 12 MiB；`battle.cining` 1 张可选底图 38,424 B，预算 2 MiB；`core` 存档缩略图 96×96 4,134 B。
+- **视觉复审后的当前清单（2026-12-19 晚）**：底图 `terrain-0..7.webp` 为 341814 / 340834 / 247540 / 253256 / 316664 / 268004 / 294972 / 271172 B；立物 61 处（芦苇只在水内 8、半截檐骑墙 4、草格高花与 4 株无花坛支撑的大花移除）；机关石材改为暖汉白玉 / 青石，莲座、水槽、门框为程序绘制，不增删资源 key。说明与对照图见 [CINING-VISUAL-REVIEW.md](CINING-VISUAL-REVIEW.md)。
+- **当前包体（磁盘实测，视觉复审后）**：`ch01.cining` 30 张共 3,267,592 B（约 3.12 MiB），预算 12 MiB；`battle.cining` 1 张可选底图 38,424 B，预算 2 MiB；`core` 存档缩略图 96×96 3,942 B。
 - `src/audio/cining-sound.ts` 用 Web Audio 合成庭院环境声。`CiningGarden` 在创建和销毁时分别调用 `ciningSfx.startAmbience` 和 `stopAmbience`。探索场景沿用 `ch01Kitchen` 背景音乐和脚步声。
-- **复现/验收**：`python3 tools/slice-cining-materials.py` → `python3 tools/compose-cining-map.py`（约 6–10 s）→ `python3 tools/compose-cining-battle.py` → `pnpm assets:scan` → `pnpm assets:check`。专测见 `test/cining-garden*.test.ts`；美化版前后实测见 `.evidence/cining-polish/garden/`（`capture-evidence.mjs`、`evidence-report.json`、`before/after/`）。
+- **复现/验收**：`python3 tools/slice-cining-materials.py` → `python3 tools/compose-cining-map.py`（约 6–10 s）→ `python3 tools/compose-cining-battle.py` → `pnpm assets:scan` → `pnpm assets:check`。专测见 `test/cining-garden*.test.ts` 与 `test/cining-visual-coherence.test.ts`；美化版前后实测见 `.evidence/cining-polish/garden/`（`capture-evidence.mjs`、`evidence-report.json`、`before/after/`）；视觉复审前后实测见 `.evidence/cining-visual-review/`。
