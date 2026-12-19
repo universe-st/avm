@@ -2980,7 +2980,6 @@ export const BUNDLES: Record<BundleId, BundleDef> = {
       { key: 'img.map.ch01.cining.standee.rockery', kind: 'image', url: 'assets/img/map/ch01/cining/standees/rockery.webp', label: '立物 · 太湖石叠石', tags: ['map', 'cining', 'standee'] },
       { key: 'img.map.ch01.cining.standee.lantern', kind: 'image', url: 'assets/img/map/ch01/cining/standees/lantern.webp', label: '立物 · 青石宫灯', tags: ['map', 'cining', 'standee'] },
       { key: 'img.map.ch01.cining.standee.stele', kind: 'image', url: 'assets/img/map/ch01/cining/standees/stele.webp', label: '立物 · 残碑', tags: ['map', 'cining', 'standee'] },
-      { key: 'img.map.ch01.cining.standee.eave', kind: 'image', url: 'assets/img/map/ch01/cining/standees/eave.webp', label: '立物 · 半截金檐', tags: ['map', 'cining', 'standee'] },
       { key: 'img.map.ch01.cining.standee.reeds', kind: 'image', url: 'assets/img/map/ch01/cining/standees/reeds.webp', label: '立物 · 芦苇菖蒲', tags: ['map', 'cining', 'standee'] },
       { key: 'img.map.ch01.cining.standee.hosta', kind: 'image', url: 'assets/img/map/ch01/cining/standees/hosta.webp', label: '立物 · 玉簪蕨草', tags: ['map', 'cining', 'standee'] },
       { key: 'img.map.ch01.cining.standee.hedgeH', kind: 'image', url: 'assets/img/map/ch01/cining/standees/hedge-h.webp', label: '立物 · 矮绿篱横段', tags: ['map', 'cining', 'standee'] },

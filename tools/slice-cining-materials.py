@@ -35,10 +35,10 @@ OUT = ROOT / "public" / "assets" / "img" / "map" / "ch01" / "cining" / "standees
 REPORT = ROOT / ".evidence" / "cining-polish" / "garden" / "slice-report.json"
 MAT_REFS = ROOT / ".evidence" / "cining-polish" / "garden" / "assets-src" / "mat-swatches"
 
-# 运行时真正用到的 14 类立物（与 CINING_MAP_STANDEES 的唯一类型一致）。
+# 运行时真正用到的 13 类立物（与 CINING_MAP_STANDEES 的唯一类型一致；半截檐 eave 已按实机反馈移除）。
 # lotus / petals 只烘进底图，不发布 runtime 贴片；其余 4 件（potted/hedge-corner/bank/rock-small）不切也不发布。
 RUNTIME_SPRITES = {
-    "tree-bloom", "tree-bare", "peony-main", "rockery", "lantern", "stele", "eave",
+    "tree-bloom", "tree-bare", "peony-main", "rockery", "lantern", "stele",
     "reeds", "hosta", "hedge-h", "rail", "post", "peony-pink", "peony-white",
 }
 BAKED_ONLY_SPRITES = {"lotus", "petals"}
@@ -50,7 +50,6 @@ C_ITEM_BOXES = [
     # row 0
     ("lantern", (131, 53, 378, 476)),
     ("stele", (623, 56, 900, 472)),
-    ("eave", (1072, 96, 1484, 423)),
     # row 1
     ("reeds", (50, 573, 447, 969)),
     ("hosta", (549, 626, 982, 929)),
@@ -220,7 +219,7 @@ def main() -> None:
         "lantern": 140, "stele": 156, "post": 140, "peony-pink": 96, "peony-white": 98,
     }
     target_w = {
-        "eave": 220, "reeds": 120, "hosta": 124, "hedge-h": 148, "rail": 192,
+        "reeds": 120, "hosta": 124, "hedge-h": 148, "rail": 192,
         "lotus": 140, "petals": 104,
     }
     for name, box in C_ITEM_BOXES:

@@ -1,3 +1,5 @@
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('phaser', () => ({ default: {} }));
@@ -11,7 +13,8 @@ import { CINING_PUZZLE_COLORS } from '../src/world/cining-puzzles-art';
 
 /**
  * 慈宁宫视觉复审护栏（2026-12-19）：
- * 1. 高立物不要长在可走的石面/草格上 —— 玩家不能从芦苇、牡丹、半截檐里穿过去；
+ * 1. 高立物不要长在可走的石面/草格上 —— 玩家不能从芦苇、牡丹里穿过去；
+ *    半截檐屋顶拼贴按用户实机反馈整体移除，不留运行时贴图；
  * 2. 机关石材保持暖汉白玉 / 青石色系，避免再次漂回冷灰金属质感。
  */
 
@@ -45,15 +48,9 @@ describe('慈宁宫视觉复审 · 立物不得占可走格', () => {
     }
   });
 
-  it('半截檐骑在实体宫墙下沿，不落在可走石径或机关格上', () => {
-    const eaves = CINING_MAP_STANDEES.filter((s) => s.name === 'eave');
-    expect(eaves.length).toBe(4);
-    for (const eave of eaves) {
-      const ch = CINING_ROOM_ASCII[eave.row]?.[eave.col];
-      expect(ch, `半截檐 ${eave.col},${eave.row} 根格`).toBe('#');
-      expect(tileAt(CINING_TERRAIN, eave.col, eave.row), `半截檐 ${eave.col},${eave.row} 地表`).toBe('x');
-      expect(GATE.has(key(eave.col, eave.row)), `半截檐 ${eave.col},${eave.row} 压住机关`).toBe(false);
-    }
+  it('不再保留半截檐屋顶拼贴立物与它的运行时贴图', () => {
+    expect(CINING_MAP_STANDEES.some((s) => s.name === 'eave')).toBe(false);
+    expect(existsSync(join(process.cwd(), 'public/assets/img/map/ch01/cining/standees/eave.webp'))).toBe(false);
   });
 
   it('牡丹/玉簪只扎根在花坛、石座或树池（#/o），草格上不再插可穿行的高花', () => {

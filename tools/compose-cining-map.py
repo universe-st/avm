@@ -60,7 +60,6 @@ STANDEE_KEY = {
     "rockery": "img.map.ch01.cining.standee.rockery",
     "lantern": "img.map.ch01.cining.standee.lantern",
     "stele": "img.map.ch01.cining.standee.stele",
-    "eave": "img.map.ch01.cining.standee.eave",
     "reeds": "img.map.ch01.cining.standee.reeds",
     "hosta": "img.map.ch01.cining.standee.hosta",
     "hedge-h": "img.map.ch01.cining.standee.hedgeH",
@@ -773,7 +772,7 @@ def main() -> None:
     def center(c: int, r: int) -> tuple[float, float]:
         return c * S + S / 2, r * S + S / 2
 
-    # 先铺「大的」：树 / 假山 / 半截檐 / 影壁 / 碑 —— 再铺小的花 / 草 / 灯
+    # 先铺「大的」：树 / 假山 / 碑 —— 再铺小的花 / 草 / 灯
     silk_anchors: list[dict] = []
 
     if "--debug-art" in sys.argv:
@@ -938,16 +937,9 @@ def main() -> None:
             sx, sy = cx - 78, cy - 146
         silk_anchors.append({"id": t["id"], "x": round(sx * 2), "y": round(sy * 2), "kind": state})
 
-    # 5h) 半截檐（梦域碎片地标）：骑在宫墙下沿、向院内探出，不再落在可走的石径中央。
-    # 玩家可从檐影下穿过，但根脚有实体墙格，视觉上不再是「从地面长出来的一座完整屋顶」。
-    used_eave: set[tuple[int, int]] = set()
-    for c, r, flip in [(14, 58, False), (41, 47, True), (6, 36, False), (33, 14, True)]:
-        if not (0 <= c < COLS and 0 <= r < ROWS) or (c, r) not in walls or (c, r) in gate_door_cells:
-            continue
-        ex, ey = c * S + S / 2, (r + 0.94) * S
-        A.draw_contact_shadow(img, ex + 6, ey - 4, 74, 16, alpha=70)
-        add_standee("eave", ex, ey, flip=flip)
-        used_eave.add((c, r))
+    # 5h) 半截檐立物已删除（2026-12-19 视觉复审追加）：
+    # 大屋顶贴图无论落在路中还是宫墙下沿，都像从别处剪来摆在院子里的模型，
+    # 墙面/人物比例与落脚关系对不上。格外的宫墙金檐仍由底图 draw_walls 绘制。
 
     # 5i) 可走草格只保留底图里的低草与野花：
     # 旧版在每一格 `~` 上再竖 2.5 格高的玉簪/牡丹/芦苇，玩家能从花叶里直接穿过去；
@@ -1114,7 +1106,7 @@ def main() -> None:
     lines.append("  readonly weight: number;")
     lines.append("}")
     lines.append("")
-    lines.append("/** 宫苑立物（树/牡丹/叠石/石灯/残碑/半截檐/绿篱/白石栏/芦苇等）：根底锚点世界 px。 */")
+    lines.append("/** 宫苑立物（树/牡丹/叠石/石灯/残碑/绿篱/白石栏/芦苇等）：根底锚点世界 px。 */")
     lines.append("export interface CiningMapStandee {")
     lines.append("  readonly name: string;")
     lines.append("  readonly key: string;")
@@ -1200,7 +1192,7 @@ def main() -> None:
         "tile": S, "cols": COLS, "rows": ROWS, "blocks": blocks,
         "draft": draft, "trees": trees, "zones": [z["id"] for z in zones],
         "waterRects": water_rects, "reflection": reflection_meta, "northReflection": north["meta"], "silkAnchors": silk_anchors,
-        "halfEaves": sorted([f"{c},{r}" for (c, r) in used_eave]), "terrainSource": "draft" if draft else "C1",
+        "terrainSource": "draft" if draft else "C1",
         "standees": [{k: v for k, v in s.items() if not k.startswith("_")} for s in standees],
     }
     (PREVIEW / "cining-map-manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2))
