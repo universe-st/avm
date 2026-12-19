@@ -1,4 +1,5 @@
 import { gaitDistance, gaitFrame } from './gait';
+import { SpritePose } from './sprite-pose';
 import Phaser from 'phaser';
 import type { MapPoint } from '../map/types';
 import { characterDepth } from '../render/layers';
@@ -33,6 +34,7 @@ export class PairActor {
   readonly name: string;
   private readonly container: Phaser.GameObjects.Container;
   private readonly sprite: Phaser.GameObjects.Sprite;
+  private readonly pose: SpritePose;
   private readonly label: Phaser.GameObjects.Text;
   /** 脚底接触阴影（`addContactShadow`）：不在容器里——它要压在地面之上、角色与迷雾之下。 */
   private readonly shadow: Phaser.GameObjects.Image;
@@ -79,6 +81,7 @@ export class PairActor {
       .setOrigin(0.5, 394 / 400)
       // 同 KitchenEnemy：按方向补偿，转身不会忽大忽小。
       .setScale(castScale(cast, castDir(cast, 'down')));
+    this.pose = new SpritePose(this.sprite);
     // 新美术自带配色，不再染色（tint 会把小丑脸糊成一片橙）。
     const bodyScale = (KITCHEN_CAST_BASE_SCALE * KITCHEN_CAST_ADULT_BIAS) / cast.heightRatio;
     this.label = makeSceneText(scene, 0, Math.round(-246 * (bodyScale / KITCHEN_CAST_BASE_SCALE)), name, {
@@ -175,7 +178,7 @@ export class PairActor {
     const dir = castDir(this.cast, this.facingKey);
     const key = walking ? this.cast.walk[dir] : this.cast.still[dir];
     const frame = walking ? gaitFrame(this.walkDistance, CH01_KITCHEN_WALK_FRAME_COUNT) : undefined;
-    this.sprite.setTexture(key, frame).setScale(castScale(this.cast, dir, walking));
+    this.pose.apply(key, frame, castScale(this.cast, dir, walking));
   }
 
   setVisible(visible: boolean): void {

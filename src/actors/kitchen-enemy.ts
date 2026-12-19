@@ -1,4 +1,5 @@
 import { gaitDistance, gaitFrame } from './gait';
+import { SpritePose } from './sprite-pose';
 import { settings } from '../app/settings';
 import { AVM_THEME, ASSIST_COLORS } from '../theme/theme';
 import { SEARCH_ICON } from '../ui/kitchen-alert';
@@ -44,6 +45,7 @@ export class KitchenEnemy {
   private readonly mapHeight: number;
   private readonly container: Phaser.GameObjects.Container;
   private readonly sprite: Phaser.GameObjects.Sprite;
+  private readonly pose: SpritePose;
   private readonly label: Phaser.GameObjects.Text;
   /** 脚底接触阴影（`addContactShadow`）：不在容器里——它要压在地面之上、角色与迷雾之下。 */
   private readonly shadow: Phaser.GameObjects.Image;
@@ -101,6 +103,7 @@ export class KitchenEnemy {
       // 按"这个方向"的实际身高反算缩放：各方向被宽度卡的程度不同，
       // 用一个统一值会让怪物转身忽大忽小。
       .setScale(castScale(this.cast, castDir(this.cast, this.facingKey)));
+    this.pose = new SpritePose(this.sprite);
     const bodyScale = (KITCHEN_CAST_BASE_SCALE * KITCHEN_CAST_ADULT_BIAS) / this.cast.heightRatio;
     const labelY = Math.round(-246 * (bodyScale / KITCHEN_CAST_BASE_SCALE));
     // 名字牌保留（`PairActor.topY` 的口径依赖它；这里也不动）。气泡整体挂在名字牌上方：
@@ -262,13 +265,13 @@ export class KitchenEnemy {
     if (!moved) {
       this.walkDistance = 0;
       const dir = castDir(this.cast, this.facingKey);
-      this.sprite.setTexture(this.cast.still[dir]).setScale(castScale(this.cast, dir));
+      this.pose.apply(this.cast.still[dir], undefined, castScale(this.cast, dir));
       return;
     }
     this.walkDistance += distance;
     const dir = castDir(this.cast, this.facingKey);
     const frame = gaitFrame(this.walkDistance, CH01_KITCHEN_WALK_FRAME_COUNT);
-    this.sprite.setTexture(this.cast.walk[dir], frame).setScale(castScale(this.cast, dir, true));
+    this.pose.apply(this.cast.walk[dir], frame, castScale(this.cast, dir, true));
   }
 
   /**

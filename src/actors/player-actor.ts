@@ -19,6 +19,7 @@ import {
   type SideIdleTexture,
 } from './player-pose';
 import { CROUCH_CYCLE, WALK_CYCLE, gaitDistance } from './gait';
+import { SpritePose } from './sprite-pose';
 
 export interface PlayerActorOptions {
   readonly spawn?: { readonly at: readonly [number, number]; readonly facing: Facing };
@@ -125,6 +126,8 @@ export class PlayerActor {
   private readonly frameHeight: number;
   private readonly walkFrameCount: number;
   private readonly spriteScale: number;
+  /** 贴图/缩放的幂等缓存；偷袭串帧绕过它时必须 reset。 */
+  private readonly poseCache: SpritePose | null;
   private readonly headOffset: number;
   private readonly sittingHeadOffset: number;
   private readonly depthMaxY: number;
@@ -241,6 +244,7 @@ export class PlayerActor {
           .setScale(this.spriteScale)
           .setDepth(characterDepth(this.feetPoint.y, this.depthMaxY))
       : null;
+    this.poseCache = this.sprite ? new SpritePose(this.sprite) : null;
     // `sitting: true` 开局（战后回寝室）必须在这里就换成坐姿贴图；
     // 否则第一帧会先闪一张站着的图，等下一次 sync 才坐下。
     this.sync();
@@ -334,6 +338,7 @@ export class PlayerActor {
   setStrikeOverride(on: boolean): void {
     if (this.strikeOverride === on) return;
     this.strikeOverride = on;
+    this.poseCache?.reset();
     if (!on) {
       this.sprite?.setFlipX(false);
       this.sync();
@@ -344,6 +349,7 @@ export class PlayerActor {
   showStrikeFrame(key: string, frame: number, flipX: boolean): void {
     if (!this.sprite || !this.scene.textures.exists(key)) return;
     this.strikeOverride = true;
+    this.poseCache?.reset();
     this.sprite.setTexture(key, frame);
     this.sprite.setFlipX(flipX);
     this.sprite.setScale(this.spriteScale);
@@ -373,6 +379,8 @@ export class PlayerActor {
   /** 刷新 sprite（章节卡/对话时也可调用）。 */
   sync(): void {
     if (!this.sprite) return;
+    const poseCache = this.poseCache;
+    if (!poseCache) return;
     // 偷袭串帧期间贴图由场景接管，常规归属让位。
     if (this.strikeOverride) return;
     // 潜行：坐姿 > 下蹲 > 站立/行走；缺图时退回下面的常规链路。
@@ -381,13 +389,13 @@ export class PlayerActor {
         ? this.crouchWalkSheets?.[this.facingValue]
         : this.crouchStaticKeys?.[this.facingValue];
       if (crouchKey !== undefined && this.scene.textures.exists(crouchKey)) {
-        this.sprite.setTexture(
+        poseCache.apply(
           crouchKey,
           this.pose.walking
             ? walkFrameIndex(this.pose, CROUCH_CYCLE, this.crouchFrameCount)
             : 0,
+          this.spriteScale,
         );
-        this.sprite.setScale(this.spriteScale);
         this.sprite.setPosition(this.feetPoint.x, this.feetPoint.y);
         this.sprite.setDepth(characterDepth(this.feetPoint.y, this.depthMaxY));
         this.shadow?.setPosition(this.feetPoint.x, this.feetPoint.y + 2);
@@ -404,14 +412,14 @@ export class PlayerActor {
       ...(this.sideIdle === undefined ? {} : { sideIdle: this.sideIdle }),
       available: (key) => this.scene.textures.exists(key),
     });
-    this.sprite.setTexture(
+    poseCache.apply(
       plan.key,
       plan.kind === 'walking'
         ? walkFrameIndex(this.pose, WALK_CYCLE, this.walkFrameCount)
         : 0,
+      // 坐姿素材画布尺寸和站立帧不同（96×160 vs 160×400），共用缩放会让人忽大忽小。
+      this.displayScale,
     );
-    // 坐姿素材画布尺寸和站立帧不同（96×160 vs 160×400），共用缩放会让人忽大忽小。
-    this.sprite.setScale(this.displayScale);
     // 上下起伏已经烘进 20 帧序列里，这里不再叠一层随机相位的 bob（会和步态打架）。
     const sittingOffset = this.pose.sitting ? this.sittingOffsetY : 0;
     this.sprite.setPosition(this.feetPoint.x, this.feetPoint.y + sittingOffset);

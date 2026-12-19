@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { gaitDistance, gaitFrame } from './gait';
+import { SpritePose } from './sprite-pose';
 import { settings } from '../app/settings';
 import { AVM_THEME, ASSIST_COLORS } from '../theme/theme';
 import { SEARCH_ICON } from '../ui/kitchen-alert';
@@ -82,6 +83,7 @@ export class CiningEnemyActor {
   private readonly mapHeight: number;
   private readonly container: Phaser.GameObjects.Container;
   private readonly sprite: Phaser.GameObjects.Sprite;
+  private readonly pose: SpritePose;
   private readonly label: Phaser.GameObjects.Text;
   private readonly marker: Phaser.GameObjects.Graphics;
   private readonly shadow: Phaser.GameObjects.Image;
@@ -123,6 +125,7 @@ export class CiningEnemyActor {
       .sprite(0, 0, stillKey)
       .setOrigin(0.5, 394 / 400)
       .setScale(castScale(this.cast, castDir(this.cast, this.facingKey)));
+    this.pose = new SpritePose(this.sprite);
     if (this.ghost) this.sprite.setTint(0xbfe3ff);
     const bodyScale = (KITCHEN_CAST_BASE_SCALE * KITCHEN_CAST_ADULT_BIAS) / this.cast.heightRatio;
     const labelY = Math.round(-246 * (bodyScale / KITCHEN_CAST_BASE_SCALE));
@@ -273,7 +276,7 @@ export class CiningEnemyActor {
       const dir = castDir(this.cast, this.facingKey);
       const key = this.cast.still[dir];
       if (this.container.scene.textures.exists(key)) {
-        this.sprite.setTexture(key).setScale(castScale(this.cast, dir));
+        this.pose.apply(key, undefined, castScale(this.cast, dir));
       }
       return;
     }
@@ -282,7 +285,7 @@ export class CiningEnemyActor {
     const key = this.cast.walk[dir];
     if (!this.container.scene.textures.exists(key)) return;
     const frame = gaitFrame(this.walkDistance, CH01_KITCHEN_WALK_FRAME_COUNT);
-    this.sprite.setTexture(key, frame).setScale(castScale(this.cast, dir, true));
+    this.pose.apply(key, frame, castScale(this.cast, dir, true));
   }
 
   /** 背刺得手：淡出（不负责销毁，世界模块在演出结束后 `destroy()`）。 */

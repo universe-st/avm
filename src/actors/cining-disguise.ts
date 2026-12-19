@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { gaitDistance, gaitFrame } from './gait';
+import { SpritePose } from './sprite-pose';
 import type { MapPoint } from '../map/types';
 import { characterDepth } from '../render/layers';
 import { addContactShadow } from '../ui/fx-kit';
@@ -40,6 +41,7 @@ type CastDir =
 export class CiningDisguiseBody {
   private readonly cast: KitchenCastKeys;
   private readonly sprite: Phaser.GameObjects.Sprite;
+  private readonly pose: SpritePose;
   private readonly shadow: Phaser.GameObjects.Image;
   private readonly mapHeight: number;
   private facingKey: CastDir = 'down';
@@ -59,6 +61,7 @@ export class CiningDisguiseBody {
       .setOrigin(0.5, 394 / 400)
       .setScale(castScale(this.cast, castDir(this.cast, this.facingKey)))
       .setDepth(characterDepth(0, this.mapHeight));
+    this.pose = new SpritePose(this.sprite);
     this.shadow = addContactShadow(scene, {
       x: 0,
       y: 2,
@@ -93,7 +96,7 @@ export class CiningDisguiseBody {
       this.walkDistance = 0;
       const key = this.cast.still[dir];
       if (this.sprite.scene.textures.exists(key)) {
-        this.sprite.setTexture(key).setScale(castScale(this.cast, dir));
+        this.pose.apply(key, undefined, castScale(this.cast, dir));
       }
       return;
     }
@@ -101,7 +104,7 @@ export class CiningDisguiseBody {
     const key = this.cast.walk[dir];
     if (!this.sprite.scene.textures.exists(key)) return;
     const frame = gaitFrame(this.walkDistance, CH01_KITCHEN_WALK_FRAME_COUNT);
-    this.sprite.setTexture(key, frame).setScale(castScale(this.cast, dir, true));
+    this.pose.apply(key, frame, castScale(this.cast, dir, true));
   }
 
   destroy(): void {
