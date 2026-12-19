@@ -96,19 +96,24 @@ describe('战斗场景接线（源码级）', () => {
     expect(settle).toContain('this.settlementDrops = victory ? dropsForEncounter(enemies) : EMPTY_DROPS;');
   });
 
-  it('预览分支先 return（不写 run / 不落盘），演示掉落仍进报告', () => {
+  it('预览分支不落盘（慈宁宫只在内存里推进入包），演示掉落仍进报告', () => {
     const previewAt = settle.indexOf('if (this.preview) {');
-    const applyAt = settle.indexOf('applyDrops(result.run, this.settlementDrops)');
     expect(previewAt).toBeGreaterThanOrEqual(0);
+    // 非预览：结算后入包并写一份存档（只写一次）——原掉落行为不变。
+    const applyAt = settle.indexOf('const nextRun = applyDrops(result.run, this.settlementDrops);');
     expect(applyAt).toBeGreaterThan(previewAt);
-    // 预览分支内部只有 return，没有写盘。
-    const previewBranch = settle.slice(previewAt, settle.indexOf('}', settle.indexOf('return;', previewAt)));
-    expect(previewBranch).not.toContain('saveRunState');
-    expect(previewBranch).not.toContain('applyDrops');
-    // 非预览：结算后入包并写一份存档（只写一次）。
-    expect(settle).toContain('const nextRun = applyDrops(result.run, this.settlementDrops);');
     expect(settle).toContain('saveRunState(nextRun);');
     expect(settle.split('saveRunState').length - 1).toBe(1);
+    // 预览分支：一次存档都不写。
+    const previewBranch = settle.slice(previewAt, settle.indexOf('}', settle.indexOf('return;', previewAt)));
+    expect(previewBranch).toContain('return;');
+    expect(previewBranch).not.toContain('saveRunState');
+    /**
+     * 慈宁宫预览要把这份内存周目推进到战后（2026-12-19 复核：carry.run 要能带回探索预览），
+     * 但只限 `isCining`、只改内存；御膳房/金殿的预览行为保持原样（分支里没有别的 applyDrops）。
+     */
+    expect(previewBranch).toContain('if (this.isCining) this.run = applyDrops(result.run, this.settlementDrops);');
+    expect(previewBranch.split('applyDrops').length - 1).toBe(1);
   });
 
   it('掉落挂在 settlementReport 上（面板从报告取，不自己算第二遍）', () => {

@@ -25,7 +25,7 @@ import { KITCHEN_ENEMY_TEMPLATES } from '../src/battle/data/kitchen-battle';
  */
 
 describe('掉落表（按 codexId）', () => {
-  it('六种敌人的碎片与识能碎屑逐行对齐设计表', () => {
+  it('七种敌人的碎片与识能碎屑逐行对齐设计表', () => {
     const table = [
       ['cook-phantom', 'emo.calm.shard', 1],
       ['helper-phantom', 'emo.joy.shard', 1],
@@ -33,6 +33,8 @@ describe('掉落表（按 codexId）', () => {
       ['guard-phantom', 'emo.worry.shard', 1],
       ['shade-phantom', 'emo.sad.shard', 1],
       ['miner.clear-unit', 'virtue.diligent.crystal', 2],
+      // 慈宁宫 · 金吾卫（矿工伪造）：独立身份，矿工品格的首次可获得来源，按普通怪降到残片。
+      ['guard-forged', 'virtue.diligent.shard', 2],
     ] as const;
     for (const [codexId, fragmentId, chips] of table) {
       expect(dropsForEnemy(codexId)).toEqual({

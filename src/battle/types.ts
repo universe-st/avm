@@ -141,8 +141,14 @@ export type EnemyArtId = 'miner' | 'cook' | 'eunuch' | 'guard' | 'helper';
 /** 怪物行为：追击（默认）或站桩（第一场教程战）。 */
 export type BattleBehavior = 'chaser' | 'stationary';
 
-/** 战场舞台；场景/背景/返回目标不再靠 battle id 猜。 */
-export type BattleArena = 'palace' | 'kitchen';
+/**
+ * 战场舞台；场景/背景/返回目标不再靠 battle id 猜。
+ *
+ * - `palace`：金殿剧情战（矿工舞台图）；
+ * - `kitchen`：御膳房遭遇战（传膳廊舞台图）；
+ * - `cining`：慈宁宫庭院遭遇战（宫砖庭院舞台图，2026-12-19 C3）。
+ */
+export type BattleArena = 'palace' | 'kitchen' | 'cining';
 
 export interface BattlePartySetup extends BattleUnitSetup {
   /** 初始点位；不写时第 1 人默认 `left`。 */
