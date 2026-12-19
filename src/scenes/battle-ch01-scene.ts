@@ -53,7 +53,6 @@ import {
 } from '../battle/core/battle';
 import { previewOrder } from '../battle/core/gauge';
 import { critLoss, statusLines } from '../ui/battle-status';
-import { activeCritBonus } from '../rpg/items';
 import {
   railMotionAlpha,
   railTransition,
@@ -696,7 +695,7 @@ export class BattleCh01Scene extends UIScene {
       scene: this,
       turnLabel: this.turnLabel,
       player: this.playerStatus,
-      critBonus: activeCritBonus(this.run.activeBuffs),
+      buffs: this.run.activeBuffs,
       onStatus: () => this.openStatus(),
       guarding: this.guarding,
       hintText: this.hintText,

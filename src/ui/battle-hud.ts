@@ -5,6 +5,7 @@ import { bindValue, type Widget } from '@phaser-mvvm/phaser';
 import { buildDialoguePanel, buildStageHeader, type DialoguePanelModel } from './hud-kit';
 import { BATTLE_HEAD_KEYS, UI_ICON_KEYS } from '../assets/keys';
 import type { BattleUnit } from '../battle/types';
+import { buffHudLabel, type ActiveBuff } from '../rpg/items';
 import { lifeMeter, willMeter } from './battle-meters';
 import { commandWidth } from './battle-command-width';
 import { iconButton } from './card-kit';
@@ -25,7 +26,8 @@ export interface BattleHudModel {
   /** 顶栏右上角的短信息（行动数 / 敌方数量）。 */
   readonly turnLabel: Ref<string>;
   readonly player: Ref<BattleUnit>;
-  readonly critBonus: number;
+  /** 活跃持续效果（顶栏单一效果写加成、多个收成「增益 ×N」，明细细看状态窗）。 */
+  readonly buffs: readonly ActiveBuff[];
   readonly onStatus: () => void;
   readonly guarding: Ref<boolean>;
   readonly hintText: Ref<string>;
@@ -230,6 +232,7 @@ function buildStatus(model: BattleHudModel): void {
   const avatar = Math.min(height - 4, 68);
   // 桌面和宽屏触控只有 56 高，两行各占 28。小屏随热区增高，留出行间距。
   const statusIcon = Math.min(34, Math.floor((height - (height > 70 ? 6 : 0)) / 2));
+  const buffLabel = buffHudLabel(model.buffs);
   const panel = Panel({
     name: 'battle-status', label: '查看战斗属性', interactive: true,
     width: 'fill', height, direction: 'horizontal', alignItems: 'center',
@@ -246,9 +249,9 @@ function buildStatus(model: BattleHudModel): void {
           Image({ texture: UI_ICON_KEYS.guard, width: statusIcon, height: statusIcon });
           Text('防御中', { size: 'xs', tone: 'primary' });
         });
-        if (model.critBonus > 0) {
+        if (buffLabel.length > 0) {
           Image({ texture: UI_ICON_KEYS.buff, width: statusIcon, height: statusIcon });
-          Text(`暴击 +${model.critBonus}`, { size: 'xs', tone: 'primary' });
+          Text(buffLabel, { size: 'xs', tone: 'primary' });
         }
         Spacer({ grow: 1 });
         Text('属性 ›', { size: 'xs', tone: 'primary' });

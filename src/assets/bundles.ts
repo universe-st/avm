@@ -145,6 +145,20 @@ export const BUNDLES: Record<BundleId, BundleDef> = {
         label: '道具 · 乃龙辣条',
       },
       {
+        key: 'img.item.nuggets',
+        kind: 'image',
+        url: 'assets/img/ui/items/nuggets.png',
+        required: false,
+        label: '道具 · 麦乐鸡',
+      },
+      {
+        key: 'img.item.cola',
+        kind: 'image',
+        url: 'assets/img/ui/items/cola.png',
+        required: false,
+        label: '道具 · 可乐',
+      },
+      {
         key: 'img.item.bun',
         kind: 'image',
         url: 'assets/img/ui/items/bun.png',
@@ -178,6 +192,20 @@ export const BUNDLES: Record<BundleId, BundleDef> = {
         url: 'assets/img/ui/items/tiles/spicy.png',
         required: false,
         label: '道具槽 · 乃龙辣条',
+      },
+      {
+        key: 'img.item.tile.nuggets',
+        kind: 'image',
+        url: 'assets/img/ui/items/tiles/nuggets.png',
+        required: false,
+        label: '道具槽 · 麦乐鸡',
+      },
+      {
+        key: 'img.item.tile.cola',
+        kind: 'image',
+        url: 'assets/img/ui/items/tiles/cola.png',
+        required: false,
+        label: '道具槽 · 可乐',
       },
       {
         key: 'img.item.tile.bun',

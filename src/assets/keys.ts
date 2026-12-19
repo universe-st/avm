@@ -101,6 +101,8 @@ export const RPG_UI_ASSET_KEYS = {
   item: {
     phone: 'img.item.phone',
     spicy: 'img.item.spicy',
+    nuggets: 'img.item.nuggets',
+    cola: 'img.item.cola',
     bun: 'img.item.bun',
     flour: 'img.item.flour',
     bag: 'img.item.bag',
@@ -108,6 +110,8 @@ export const RPG_UI_ASSET_KEYS = {
   itemTile: {
     phone: 'img.item.tile.phone',
     spicy: 'img.item.tile.spicy',
+    nuggets: 'img.item.tile.nuggets',
+    cola: 'img.item.tile.cola',
     bun: 'img.item.tile.bun',
     flour: 'img.item.tile.flour',
   },

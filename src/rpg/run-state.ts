@@ -1,5 +1,15 @@
 import { CHARACTER_TEMPLATES, templateFor, ZHOU_QUAN } from './characters';
-import { activeCritBonus, isItemId, planFieldUse, tickActiveBuffs, type ActiveBuff } from './items';
+import {
+  MAX_ACTIVE_BUFFS,
+  activeCritBonus,
+  activeDefenseBonus,
+  activeSpdBonus,
+  isItemId,
+  itemDef,
+  planFieldUse,
+  tickActiveBuffs,
+  type ActiveBuff,
+} from './items';
 import type { CharacterStats } from './attributes';
 import {
   FRAGMENT_TIER_ORDER,
@@ -176,21 +186,31 @@ function sanitizeBuffs(value: unknown): ActiveBuff[] {
   const out: ActiveBuff[] = [];
   const seen = new Set<string>();
   for (const raw of value) {
-    if (out.length >= 3) break;
+    if (out.length >= MAX_ACTIVE_BUFFS) break;
     if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) continue;
     const item = raw as Partial<ActiveBuff>;
     if (typeof item.itemId !== 'string' || !isItemId(item.itemId)) continue;
-    // 当前只有辣条是探索型持续 buff；其它 itemId 即使合法也不当作 buff。
-    if (item.itemId !== 'spicy') continue;
+    /**
+     * 只恢复「物品定义里带 `fieldBuff`」的探索型持续效果。
+     *
+     * 数值与持续场次以 `ITEM_DEFS` 为准（不在存档里信任旧数值）：
+     * 旧档只有辣条，读档后仍按定义恢复成暴击 +3 / 5 场；
+     * 麦乐鸡、可乐加入后同样能按 itemId 恢复，不需要升存档版本。
+     */
+    const def = itemDef(item.itemId);
+    const spec = def?.fieldBuff;
+    if (!def || !spec) continue;
     if (seen.has(item.itemId)) continue;
-    const battlesLeft = clampInt(item.battlesLeft, 1, 5, 0);
-    const critBonus = clampInt(item.critBonus, 0, 99, 0);
+    // 最小 0（不是 1）：存档里已经到 0 的增益必须被过滤，不能夹成 1 场复活。
+    const battlesLeft = clampInt(item.battlesLeft, 0, spec.battles, 0);
     if (battlesLeft <= 0) continue;
     out.push({
       id: typeof item.id === 'string' && item.id.length > 0 ? item.id.slice(0, 80) : `${item.itemId}:legacy`,
       itemId: item.itemId,
-      name: typeof item.name === 'string' && item.name.length > 0 ? item.name.slice(0, 40) : '增益',
-      critBonus,
+      name: def.name,
+      critBonus: spec.critBonus,
+      defenseBonus: spec.defenseBonus,
+      spdBonus: spec.spdBonus,
       battlesLeft,
     });
     seen.add(item.itemId);
@@ -288,7 +308,7 @@ export function characterOf(run: RunStateV1, id?: string): CharacterStateV1 {
 /** 有效暴击点（等级基础 + 心图 + 活跃 buff）。战斗队伍与角色面板都从这里取。 */
 export function totalCrit(run: RunStateV1, id?: string): number {
   const character = characterOf(run, id);
-  return statsForRun(run, character).crit + activeCritBonus(run.activeBuffs);
+  return effectiveStatsForRun(run, character).crit;
 }
 
 /**
@@ -303,6 +323,30 @@ export function statsForRun(
   character: CharacterStateV1,
 ): CharacterStats {
   return addHeartBonus(statsForLevel(character.level), character.heartNodes);
+}
+
+/**
+ * 战斗中的**有效属性** = `statsForRun`（等级 + 心图）+ 活跃持续效果。
+ *
+ * 战斗队伍、角色页属性卡、战斗状态窗都走这一个函数；**不要再各加一次 buff**，
+ * 否则面板与实战会一边算两次、一边漏一项。
+ * 探索 buff 只加暴击 / 防御 / 速度，生命与攻击不受影响。
+ */
+export function effectiveStatsForRun(
+  run: RunStateV1,
+  character: CharacterStateV1,
+): CharacterStats {
+  const stats = statsForRun(run, character);
+  const crit = activeCritBonus(run.activeBuffs);
+  const defense = activeDefenseBonus(run.activeBuffs);
+  const spd = activeSpdBonus(run.activeBuffs);
+  if (crit === 0 && defense === 0 && spd === 0) return stats;
+  return {
+    ...stats,
+    crit: stats.crit + crit,
+    defense: stats.defense + defense,
+    spd: stats.spd + spd,
+  };
 }
 
 /** 有效最大生命（升级加血、心图生命节点、战败回满都读它）。 */

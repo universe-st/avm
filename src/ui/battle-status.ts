@@ -1,6 +1,6 @@
 import type { BattleSetup, BattleUnit } from '../battle/types';
 import { critChance, critDamageBonus, dodgeChance } from '../rpg/attributes';
-import type { ActiveBuff } from '../rpg/items';
+import { buffBonusText, type ActiveBuff } from '../rpg/items';
 
 /** 面粉包降暴击只属于受影响的敌人。增援同样按实例 id 对照开场值。 */
 export function critLoss(setup: BattleSetup, enemy: BattleUnit): number {
@@ -22,7 +22,10 @@ export function statusLines(player: BattleUnit, buffs: readonly ActiveBuff[]): s
   if (player.willMax > 0) {
     lines.push(`意志 ${player.will}/${player.willMax}　实心格可用于技能。移动、防御、待机、使用战斗物品或防御中受击各回复 1 格。`);
   }
-  for (const buff of buffs) lines.push(`▲ ${buff.name}　暴击 +${buff.critBonus}，含本场还剩 ${buff.battlesLeft} 场。`);
+  // 每个持续效果展开自己的加成（暴击 / 防御 / 速度），不要一律写成「暴击 +N」。
+  for (const buff of buffs) {
+    lines.push(`▲ ${buff.name}　${buffBonusText(buff)}，含本场还剩 ${buff.battlesLeft} 场。`);
+  }
   return lines;
 }
 

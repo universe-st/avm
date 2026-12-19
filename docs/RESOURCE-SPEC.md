@@ -27,7 +27,7 @@ interface AssetDef {
 
 | bundle | 内容 | 预算 | 常驻 | 加载点 |
 | --- | --- | --- | --- | --- |
-| `core` | 基础纹理（白像素）、按钮点击音（交互与可偷袭复用变调）、命名确认音（D06 从 `ch.01` 移到 `core`，两场探索任务完成共用）、逐字提示音（通用 ×3 + 角色声线 ×4）、播放控制图标 ×2、角色头像 ×1 + 道具图标 ×5、道具使用音、**线性图标集 ×22（`UI_ICON_KEYS`）+ 卡片插画 ×2（`UI_CARD_KEYS`，2026-12-12）**、存档地图缩略图 ×2（`SAVE_THUMB_KEYS`，新增 8616 字节）、**养成系统「心图」UI ×11（`GROWTH_UI_ASSET_KEYS`，2026-12-16，10 图标 + 1 星盘背景，合计 599,216 字节）** | 2 MB | ✅ | 冷启动（之后每批自动带上） |
+| `core` | 基础纹理（白像素）、按钮点击音（交互与可偷袭复用变调）、命名确认音（D06 从 `ch.01` 移到 `core`，两场探索任务完成共用）、逐字提示音（通用 ×3 + 角色声线 ×4）、播放控制图标 ×2、角色头像 ×1 + 道具图标 ×7 + 道具槽 ×6（2026-12-19 补麦乐鸡 / 可乐）、道具使用音、**线性图标集 ×22（`UI_ICON_KEYS`）+ 卡片插画 ×2（`UI_CARD_KEYS`，2026-12-12）**、存档地图缩略图 ×2（`SAVE_THUMB_KEYS`，新增 8616 字节）、**养成系统「心图」UI ×11（`GROWTH_UI_ASSET_KEYS`，2026-12-16，10 图标 + 1 星盘背景，合计 599,216 字节）**；实测 **1743 KB** | 2 MB | ✅ | 冷启动（之后每批自动带上） |
 | `ui` | 设置弹窗/通用 UI（本期为空，用主题绘制） | 1 MB | ✅ | 冷启动（之后每批自动带上） |
 | `title` | 默认 `img.title.bg`（`title_bg.webp`，720×1280，120660 B），有进度用 `img.title.dream`（`title_dream.webp`，1080×1920，236864 B）及 `img.title.layers`（`title_layers.webp`，480×432，34064 B），均在 `assets/img/title/`、徽记（2026-12-12 换成正式 logo：512×512 透明底 PNG，259 KB）、标题 BGM | 6 MB | — | 进入标题 |
 | `ch.00` | 序章占位背景 | 2 MB | — | 进入占位页 |
@@ -167,6 +167,15 @@ interface AssetDef {
   `img.item.{phone,spicy,bun,flour,bag}`（各 256×256 RGBA，透明 PNG），路径 `assets/img/ui/avatar/zhou_quan.png`
   与 `assets/img/ui/items/*.png`。头像/图标由游戏素材大师 Seedream 5.5 原生 Alpha 生成后缩到 256；
   道具图标走 `Button.icon`。同批新增通用道具使用音 `audio.sfx.item_use`（`assets/audio/sfx/item_use.mp3`，96k/24k 单声道）。详见 `docs/ASSET-CREDITS.md` §19/§20。
+
+- 2026-12-19（御膳房道具：麦乐鸡 / 可乐 / 木质鎏金开闭箱）：`core` 新增
+  `img.item.nuggets` / `img.item.cola` 与 `img.item.tile.nuggets` / `img.item.tile.cola`
+  （图标各 256×256 RGBA、道具槽各 256×256 RGBA，路径 `assets/img/ui/items/{nuggets,cola}.png` 与
+  `.../tiles/`）；对应 `RPG_UI_ASSET_KEYS.item` 和 `itemTile`。
+  四件道具来自**同一张 2048×2048 四宫格原生 Alpha 图**（任务 `imxtty6991f4519`，1 次计费），
+  切图与道具槽合成是本地 Pillow 处理。箱子交付图 `assets/img/ui/ch01/kitchen/chest_{closed,open}.png`
+  （96×100、主体宽 88、底边留 2、游戏内 1:1）随御膳房场景使用。
+  详见 `docs/ASSET-CREDITS.md` §29。
 
 - 2026-12-03（t61 郑卿「睡着」差分）：`ch01.portraits` 新增 `img.char.portrait.zheng_sleeping`
   → `assets/img/character/ch01/portrait_zheng_sleeping.png`（720×900 RGBA 透明底、约 668 KB），

@@ -1,5 +1,5 @@
 import type { CharacterStateV1, RunStateV1 } from '../rpg/run-state';
-import { effectiveSkillIds, itemCount, statsForRun, totalCrit } from '../rpg/run-state';
+import { effectiveSkillIds, effectiveStatsForRun, itemCount, statsForRun } from '../rpg/run-state';
 import { expProgress } from '../rpg/level';
 import {
   heartBranchSummaries,
@@ -183,12 +183,14 @@ function pct(value: number): string {
 }
 
 export function attributeCards(run: RunStateV1, character: CharacterStateV1): AttributeCard[] {
-  const stats = statsForRun(run, character);
+  // 面板与战斗共用 `effectiveStatsForRun`：防御 / 速度 / 暴击的持续效果都算进来。
+  const stats = effectiveStatsForRun(run, character);
+  const base = statsForRun(run, character);
   // 「本级成长」= 同一份心图在上一级时的有效属性差：心图加成不算成长（否则点亮节点会被读成升级）。
   const previous = character.level > 1
     ? statsForRun(run, { ...character, level: character.level - 1 })
-    : stats;
-  const crit = totalCrit(run, character.id);
+    : base;
+  const crit = stats.crit;
   return ATTRIBUTE_ORDER.map((key) => {
     const text = ATTRIBUTE_TEXT[key];
     let value = '';
@@ -232,7 +234,8 @@ export function attributeCards(run: RunStateV1, character: CharacterStateV1): At
       key,
       iconKey: STAT_ICONS[key],
       label: ATTRIBUTE_LABELS[key],
-      growth: stats[key] - previous[key],
+      // 持续效果是临时加成，不进入「本级成长」。
+      growth: base[key] - previous[key],
       value,
       effect,
       current,
@@ -255,10 +258,10 @@ export interface CharacterSummary extends CharacterUiInfo {
 }
 
 export function characterSummary(run: RunStateV1, character: CharacterStateV1): CharacterSummary {
-  const stats = statsForRun(run, character);
+  const stats = effectiveStatsForRun(run, character);
   const progress = expProgress(character.level, character.exp);
   const ui = characterUiInfo(character.id);
-  const crit = totalCrit(run, character.id);
+  const crit = stats.crit;
   return {
     id: character.id,
     ...ui,
@@ -288,6 +291,8 @@ export interface ItemRow {
 export const ITEM_ICON_KEYS: Readonly<Record<ItemId, string>> = {
   phone: RPG_UI_ASSET_KEYS.item.phone,
   spicy: RPG_UI_ASSET_KEYS.item.spicy,
+  nuggets: RPG_UI_ASSET_KEYS.item.nuggets,
+  cola: RPG_UI_ASSET_KEYS.item.cola,
   bun: RPG_UI_ASSET_KEYS.item.bun,
   flour: RPG_UI_ASSET_KEYS.item.flour,
   // 识能碎屑没有专属美术：复用养成素材里的碎片宝石（与掉落块、技能消耗同一枚），

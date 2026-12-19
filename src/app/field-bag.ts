@@ -1,4 +1,4 @@
-import { ITEM_DEFS, CHIP_ITEM_ID, type ItemId } from '../rpg/items';
+import { ITEM_DEFS, CHIP_ITEM_ID, buffBonusText, type ItemId } from '../rpg/items';
 import { itemCount, markItemSeen, previewRun, useFieldItem, type RunStateV1 } from '../rpg/run-state';
 import { SKILL_UPGRADE_REASON_TEXT, skillPowerMultiplier, upgradeSkill } from '../rpg/skills-upgrade';
 import { applyDrops, exchangeChips, type DropBundle } from '../rpg/drops';
@@ -120,7 +120,7 @@ export class FieldBag {
     const buff = result.run.activeBuffs.at(-1)!;
     return {
       ok: true,
-      message: `已使用${buff.name} · 剩余 ×${itemCount(result.run, itemId)}\n暴击点数 +${buff.critBonus}，持续 ${buff.battlesLeft} 场战斗`,
+      message: `已使用${buff.name} · 剩余 ×${itemCount(result.run, itemId)}\n${buffBonusText(buff)}，持续 ${buff.battlesLeft} 场战斗`,
       run: result.run,
     };
   }

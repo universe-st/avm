@@ -1,6 +1,6 @@
 import { TOUCH } from '../theme/touch-layout';
 import type { MenuAnchors } from './menu-guide';
-import { Absolute, Button, Column, Image, Panel, Rect, Row, Spacer, Text } from '@phaser-mvvm/widgets/compose';
+import { Absolute, Button, Column, Image, Panel, Rect, Row, Scroll, Spacer, Text } from '@phaser-mvvm/widgets/compose';
 import { WIDGET_EVENTS, bindValue, currentUiScene } from '@phaser-mvvm/phaser';
 import { ref, type Ref } from '@phaser-mvvm/core';
 import type Phaser from 'phaser';
@@ -8,7 +8,14 @@ import type { Length } from '@phaser-mvvm/layout';
 import type { AttributeKey } from '../rpg/attributes';
 import { GROWTH_UI_ASSET_KEYS, RPG_UI_ASSET_KEYS, UI_ICON_KEYS } from '../assets/keys';
 import type { RunStateV1 } from '../rpg/run-state';
-import { CHIP_EXCHANGE_VALUE, CHIP_ITEM_ID, ITEM_DEFS, ITEM_ORDER, type ItemId } from '../rpg/items';
+import {
+  CHIP_EXCHANGE_VALUE,
+  CHIP_ITEM_ID,
+  ITEM_DEFS,
+  ITEM_ORDER,
+  buffBonusText,
+  type ItemId,
+} from '../rpg/items';
 import { isNewItem, itemCount } from '../rpg/run-state';
 import { AVM_THEME } from '../theme/theme';
 import { CARD_TOKENS, cssColor, displayFontStyle } from '../theme/avm-tokens';
@@ -301,7 +308,7 @@ function buildCharacterBody(run: RunStateV1, characterId: string, model: Charact
         Row({ width: 'fill', gap: 10, alignItems: 'center' }, () => {
           Image({ texture: ITEM_ICON_KEYS[buff.itemId], width: 38, height: 38, fit: 'contain' });
           Text(buff.name, { size: 'sm', tone: 'primary' });
-          Text(`暴击 +${buff.critBonus}`, { size: 'sm', style: ink });
+          Text(buffBonusText(buff), { size: 'sm', style: ink });
           Spacer({ grow: 1 });
           Text(`剩余 ${buff.battlesLeft} 场`, { size: 'sm' });
         });
@@ -529,6 +536,16 @@ const ITEM_CONTENT_WIDTH = 616;
 const FILTER_WIDTH = Math.max(64, TOUCH?.min ?? 0);
 const FILTER_GAP = TOUCH?.gap ?? 4;
 const ITEM_LIST_WIDTH = Math.max(236, 16 + 3 * FILTER_WIDTH + 2 * FILTER_GAP);
+/** 物品页左列总高（与右列详情、中缝拉齐）。 */
+const ITEM_LIST_HEIGHT = 570;
+/**
+ * 列表滚动视口高度 = 左列总高 − 上下内边距 − 筛选行 − 与列表的间距。
+ *
+ * 七个物品（手机 / 辣条 / 麦乐鸡 / 可乐 / 馒头 / 面粉 / 碎屑）在触屏行的最小高度下
+ * 会比 570 高，必须滚动；桌面七行仍能一屏放下。
+ */
+const ITEM_LIST_VIEWPORT_HEIGHT =
+  ITEM_LIST_HEIGHT - 16 - AVM_THEME.controlHeight.sm - (TOUCH?.gap ?? 6);
 const ITEM_COLUMN_GAP = 12;
 const ITEM_RULE_WIDTH = 1;
 const ITEM_DETAIL_WIDTH =
@@ -566,7 +583,7 @@ export function buildItemPage(model: ItemPageModel): void {
         });
       },
     );
-    Row({ width: 'fill', height: 570, gap: ITEM_COLUMN_GAP, alignItems: 'stretch' }, () => {
+    Row({ width: 'fill', height: ITEM_LIST_HEIGHT, gap: ITEM_COLUMN_GAP, alignItems: 'stretch' }, () => {
       // 左：筛选 + 列表，坐在一块底衬上。
       Panel(
         {
@@ -599,18 +616,23 @@ export function buildItemPage(model: ItemPageModel): void {
             Text('没有物品数据。', { size: 'sm', tone: 'muted' });
             return;
           }
-          // 菜单内只会消耗。保持按钮实例，筛选或用尽时折叠行并退出键盘导航。
-          for (const row of itemRows(run, 'all')) {
-            const button = itemRow(
-              row,
-              () => model.selectedItemId.value === row.id,
-              () => model.onSelectItem(row.id),
-              () => model.run.value,
-              () => !!model.run.value && itemCount(model.run.value, row.id) > 0 &&
-                (model.filter.value === 'all' || model.filter.value === row.def.kind),
-            );
-            model.anchors.set(`item:${row.id}`, button);
-          }
+          // 七个物品在触屏行高下超过左列高度：列表放进滚动视口，筛选行保持固定。
+          Scroll({ width: 'fill', height: ITEM_LIST_VIEWPORT_HEIGHT }, () => {
+            Column({ width: 'fill', gap: TOUCH?.gap ?? 6 }, () => {
+              // 菜单内只会消耗。保持按钮实例，筛选或用尽时折叠行并退出键盘导航。
+              for (const row of itemRows(run, 'all')) {
+                const button = itemRow(
+                  row,
+                  () => model.selectedItemId.value === row.id,
+                  () => model.onSelectItem(row.id),
+                  () => model.run.value,
+                  () => !!model.run.value && itemCount(model.run.value, row.id) > 0 &&
+                    (model.filter.value === 'all' || model.filter.value === row.def.kind),
+                );
+                model.anchors.set(`item:${row.id}`, button);
+              }
+            });
+          });
         },
       );
       // 中缝：一条竖向细金线（比卡头那道 2px 全宽金线轻一档）。
