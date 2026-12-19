@@ -204,6 +204,16 @@ export class CiningEnemies {
   private keyDropRepaired = false;
   /** 一次性内存补偿闩：已清持钥者但 keyDrop 丢失/为空时只补一次并落盘（C5 sanitize 同点）。 */
   private keyDropCompensated = false;
+  /**
+   * 地面铜钥落点的缓存：`ciningKeyDropPoint()` 会遍历与 fallback 连通的整片区域，
+   * 输入只有房间引用与当前落点，几何不变时结果恒定。只在落点/房间变化时重算，
+   * 其余帧直接复用，避免落地期间每帧重跑整图 BFS。
+   */
+  private keyDropCache: {
+    readonly room: CiningContext['room'];
+    readonly at: MapPoint;
+    readonly position: MapPoint;
+  } | null = null;
   private strikeDeadline = 0;
   private battlePendingUntil = 0;
   private readonly provoked = new Set<string>();
@@ -715,6 +725,7 @@ export class CiningEnemies {
     if (removed) this.updateAttackLabel();
     // 钥匙：已登记就不再留地面物；掉落点被改（读档/换图）就重建在地面。
     if (this.ctx.state.hasKey) {
+      this.keyDropCache = null;
       for (const marker of this.markers.filter((entry) => entry.kind === 'key')) {
         this.destroyMarker(marker);
       }
@@ -725,15 +736,15 @@ export class CiningEnemies {
       return;
     }
     if (this.ctx.state.keyDrop !== null) {
-      const plan = ciningKeyDropPoint(this.ctx.room, this.ctx.state.keyDrop, this.fallbackPoint);
-      if (!samePoint(plan.position, this.ctx.state.keyDrop)) {
-        this.ctx.state.keyDrop = plan.position;
+      const position = this.keyDropPosition(this.ctx.state.keyDrop);
+      if (!samePoint(position, this.ctx.state.keyDrop)) {
+        this.ctx.state.keyDrop = position;
         if (!this.keyDropRepaired) {
           this.keyDropRepaired = true;
           this.ctx.changed();
         }
       }
-      this.ensureKeyMarker(plan.position);
+      this.ensureKeyMarker(position);
       return;
     }
     // 一次性内存补偿（C5 复核整改，与 `sanitizeCiningSnapshot()` 同点）：已清持钥者但没人持有、
@@ -752,9 +763,35 @@ export class CiningEnemies {
     }
   }
 
+  /**
+   * 取地面铜钥的合法落点（带缓存）。key 相同且房间引用未变时不重跑连通区 BFS；
+   * 房间几何变化会换 `ctx.room` 引用，自动失效；落点被外部读档改写会换坐标，也失效。
+   */
+  private keyDropPosition(at: MapPoint): MapPoint {
+    const room = this.ctx.room;
+    const cache = this.keyDropCache;
+    if (cache && cache.room === room
+      && ((cache.at.x === at.x && cache.at.y === at.y)
+        || (cache.position.x === at.x && cache.position.y === at.y))) {
+      return cache.position;
+    }
+    const plan = ciningKeyDropPoint(room, at, this.fallbackPoint);
+    this.keyDropCache = {
+      room,
+      at: { x: at.x, y: at.y },
+      position: plan.position,
+    };
+    return plan.position;
+  }
+
   private restoreKeyDrop(): void {
     if (this.ctx.state.hasKey || this.ctx.state.keyDrop === null) return;
     const plan = ciningKeyDropPoint(this.ctx.room, this.ctx.state.keyDrop, this.fallbackPoint);
+    this.keyDropCache = {
+      room: this.ctx.room,
+      at: { x: this.ctx.state.keyDrop.x, y: this.ctx.state.keyDrop.y },
+      position: plan.position,
+    };
     this.ensureKeyMarker(plan.position);
   }
 
@@ -1315,6 +1352,11 @@ export class CiningEnemies {
   private placeKeyDrop(at: MapPoint): void {
     if (this.ctx.state.hasKey) return;
     const plan = ciningKeyDropPoint(this.ctx.room, at, this.fallbackPoint);
+    this.keyDropCache = {
+      room: this.ctx.room,
+      at: { x: at.x, y: at.y },
+      position: plan.position,
+    };
     this.ctx.state.keyDrop = plan.position;
     this.ctx.changed();
     this.ensureKeyMarker(plan.position);

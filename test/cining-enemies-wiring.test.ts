@@ -277,6 +277,21 @@ describe('战斗返场 / 状态唯一真值', () => {
     expect(restore).toContain('this.ensureKeyMarker(plan.position);');
   });
 
+  it('地面钥匙每帧收敛走缓存落点，不在 syncSharedState 里重跑整图 BFS', () => {
+    const sync = blockOf(WORLD, '  private syncSharedState(): void {', '  private restoreKeyDrop(');
+    const branch = sync.slice(
+      sync.indexOf('if (this.ctx.state.keyDrop !== null) {'),
+      sync.indexOf('// 一次性内存补偿'),
+    );
+    expect(branch).toContain('const position = this.keyDropPosition(this.ctx.state.keyDrop);');
+    expect(branch).not.toContain('ciningKeyDropPoint(');
+    const helper = blockOf(WORLD, '  private keyDropPosition(', '  private restoreKeyDrop(');
+    expect(helper).toContain('const room = this.ctx.room;');
+    expect(helper).toContain('cache.room === room');
+    expect(helper).toContain('this.keyDropCache = {');
+    expect(helper).toContain('ciningKeyDropPoint(room, at, this.fallbackPoint)');
+  });
+
   it('主动拾取钥匙：写 hasKey + keyDrop=null + changed()，且不占背包/不进随机掉落', () => {
     const collect = blockOf(WORLD, '  private collectKey(marker: GroundMarker): void {', '  private collectLoot(');
     expect(collect).toContain('this.ctx.state.hasKey = true;');
