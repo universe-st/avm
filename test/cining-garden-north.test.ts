@@ -13,7 +13,7 @@ vi.mock('../src/audio/cining-sound', () => ({
 }));
 vi.mock('phaser', () => ({ default: {} }));
 
-import { CiningGarden } from '../src/world/cining-garden';
+import { CINING_GARDEN_FX_INTERVAL_MS, CiningGarden } from '../src/world/cining-garden';
 import { ciningSfx } from '../src/audio/cining-sound';
 import { CINING_MAP_NORTH_REFLECTION, CINING_MAP_SILK, CINING_MAP_SILK_ANCHORS, CINING_MAP_REFLECTION, CINING_MAP_STANDEES } from '../src/world/cining-map.gen';
 import { CINING_ASSET_KEYS } from '../src/assets/keys';
@@ -223,6 +223,30 @@ describe('CiningGarden 运行时行为（假场景）', () => {
     paused = true;
     garden.update(120);
     expect((garden.debug() as { time: number }).time).toBe(t1);
+  });
+
+  it('水纹/落瓣 30Hz 节流：常态 60fps 每 2–3 帧重绘一次；reduced 构造后不再重画', () => {
+    const normal = makeWorld([0, 0, 0, 0]);
+    const garden = new CiningGarden(normal.ctx as never);
+    expect(CINING_GARDEN_FX_INTERVAL_MS).toBeCloseTo(1000 / 30, 6);
+    const water = normal.graphics[0] as FakeGraphics & { clear: () => void };
+    let clears = 0;
+    const originalClear = water.clear;
+    water.clear = () => { clears += 1; originalClear(); };
+    for (let i = 0; i < 12; i += 1) garden.update(16);
+    // 未节流时 12 帧会重画 12 次；30Hz 下 192ms 只重画 5 次左右（构造首帧不算）。
+    expect(clears).toBeGreaterThanOrEqual(4);
+    expect(clears).toBeLessThanOrEqual(6);
+
+    const reduced = makeWorld([0, 0, 0, 0], true);
+    const staticGarden = new CiningGarden(reduced.ctx as never);
+    const staticWater = reduced.graphics[0] as FakeGraphics & { clear: () => void };
+    let reducedClears = 0;
+    const staticClear = staticWater.clear;
+    staticWater.clear = () => { reducedClears += 1; staticClear(); };
+    for (let i = 0; i < 30; i += 1) staticGarden.update(16);
+    // 常态水纹只在 buildWater() 画一次；减弱动效下静态水光保持，不参与每帧重绘。
+    expect(reducedClears).toBe(0);
   });
 
   it('未探索剪影：explored 为空时每区画双线+角标；某区踩过一格后立刻撤掉该区轮廓', async () => {

@@ -32,6 +32,12 @@ import {
 } from './cining-map.gen';
 
 /**
+ * 水纹/落瓣是慢速环境动效：30Hz 重绘在视觉上无差别，却能把
+ * 3 池 45 条水纹 + 26 片落瓣的 Graphics 指令重建次数砍掉一半。
+ */
+export const CINING_GARDEN_FX_INTERVAL_MS = 1000 / 30;
+
+/**
  * 慈宁宫 C6 · 宫苑地景（静态底图 + 独立装饰动效）。
  *
  * 边界（与 C4 `cining-puzzles` 对齐）
@@ -103,6 +109,7 @@ export class CiningGarden implements CiningGardenApi {
   private petals: Petal[] = [];
 
   private time = 0;
+  private fxAcc = 0;
   private silkFrame = 0;
   private silkAcc = 0;
   private exploredStamp = '';
@@ -537,8 +544,13 @@ export class CiningGarden implements CiningGardenApi {
           }
         }
       }
-      this.drawWater();
-      this.drawPetals();
+      // 水纹/落瓣只需要 30Hz：每帧 clear + 重建 71 个 Graphics 图元是无谓的 Canvas 压力。
+      this.fxAcc += dt;
+      if (this.fxAcc >= CINING_GARDEN_FX_INTERVAL_MS) {
+        this.fxAcc %= CINING_GARDEN_FX_INTERVAL_MS;
+        this.drawWater();
+        this.drawPetals();
+      }
     } else {
       // 减弱动效：两态直接切（保留解谜信息），不淡合、不轻摆
       const wantWhole = lionsAligned(this.ctx.state.lions);
