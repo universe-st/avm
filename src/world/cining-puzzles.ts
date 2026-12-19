@@ -57,6 +57,8 @@ import { audioDirector } from '../audio/audio-director';
 import { ciningSfx } from '../audio/cining-sound';
 import { CH01_ASSET_KEYS, CH01_KITCHEN_ASSET_KEYS, PALACE_ASSET_KEYS, UI_CLICK_KEY } from '../assets/keys';
 import type { CiningAction, CiningContext, CiningPuzzlesApi } from '../scenes/cining-context';
+import { CiningLionVisual } from './cining-lion-art';
+import { lionChannelEnds, lionHeading } from './cining-lion-turn';
 import {
   CINING_PUZZLE_TEXTURES,
   CiningBridgeSeatVisual,
@@ -65,7 +67,6 @@ import {
   CiningEchoWindowVisual,
   CiningExitVisual,
   CiningGateVisual,
-  CiningLionVisual,
   CiningLockVisual,
   CiningMirrorVisual,
   CiningWaterways,
@@ -96,20 +97,14 @@ export type CiningPuzzleContext = Pick<
   readonly now?: () => number;
 };
 
-/** 每尊石狮出口方向（= 正解朝向）：西北东、东北南、东南西、西南北。 */
-const LION_TARGET_DIRS = [
-  { x: 1, y: 0 },
-  { x: 0, y: 1 },
-  { x: -1, y: 0 },
-  { x: 0, y: -1 },
-] as const;
-
 const LION_INDEX: Partial<Record<CiningPuzzleActionId, 0 | 1 | 2 | 3>> = {
   lion0: 0,
   lion1: 1,
   lion2: 2,
   lion3: 3,
 };
+
+const LION_REACH_TILES = 1.85;
 
 function offset(point: MapPoint, dir: { readonly x: number; readonly y: number }, distance: number): MapPoint {
   return { x: point.x + dir.x * distance, y: point.y + dir.y * distance };
@@ -183,7 +178,6 @@ export class CiningPuzzles implements CiningPuzzlesApi {
 
     ensureCiningPuzzleTextures(this.scene);
 
-    const state = ctx.state;
     const tile = this.tileSize;
     const flowerOpening = ciningGateOpening(layout.gates.flower);
     const bellOpening = ciningGateOpening(layout.gates.bell);
@@ -306,18 +300,17 @@ export class CiningPuzzles implements CiningPuzzlesApi {
     // 水槽以 C1 的 CINING_WATERWORKS 为准（每段从上一尊槽尾到下一尊石钵）；
     // 没传水槽数据时才只按四尊基座与正解方向现场取线（同一份 C1 点位，不另存坐标）。
     const outlets = bases.map((base, index) =>
-      offset(base, LION_TARGET_DIRS[index]!, tile * 0.69),
+      offset(base, lionHeading(CINING_LION_TARGET[index]!), tile * 0.69),
     );
     const bowls = bases.map((base, index) =>
-      offset(base, LION_TARGET_DIRS[(index + 3) % 4]!, tile * 0.9),
+      offset(base, lionHeading(CINING_LION_TARGET[(index + 3) % 4]!), -tile * 0.9),
     );
     for (const work of layout.waterworks) {
-      const pts = work.tiles.map((entry) => this.tilePoint(entry));
-      const start = pts[0];
-      const end = pts[pts.length - 1];
-      if (!start || !end) continue;
-      if (work.from >= 0 && work.from < 4) outlets[work.from] = start;
-      if (work.to >= 0 && work.to < 4) bowls[work.to] = end;
+      const first = work.tiles[0];
+      const last = work.tiles.at(-1);
+      const source = bases[work.from];
+      if (!first || !last || !source || !bases[work.to]) continue;
+      [outlets[work.from], bowls[work.to]] = lionChannelEnds(source, this.tilePoint(first), this.tilePoint(last));
     }
     const waterLayout: CiningLionWaterLayout = {
       bases,
@@ -329,11 +322,18 @@ export class CiningPuzzles implements CiningPuzzlesApi {
       (base, index) =>
         new CiningLionVisual({
           scene: this.scene,
-          index,
           base,
-          direction: ciningLionDirection(state.lions, index),
+          cell: layout.lions[index]!,
+          visible: ctx.visible,
+          explored: ctx.explored,
+          // tilesInPolygon 不含近身环境光。只在已知、够得到且真能直视的格上补遮挡。
+          nearAndKnown: () => {
+            const feet = ctx.player.position;
+            return Math.hypot(feet.x - base.x, feet.y - base.y) <= tile * LION_REACH_TILES
+              && this.isAnchorKnown(`lion${index}` as CiningPuzzleActionId)
+              && hasLineOfSight(ctx.room, feet, base);
+          },
           targetAngle: (CINING_LION_TARGET[index] ?? 0) * (Math.PI / 2),
-          depth: 0,
           tileSize: tile,
         }),
     );
@@ -506,7 +506,7 @@ export class CiningPuzzles implements CiningPuzzlesApi {
         echo: this.tileSize * 1.55,
         lock: this.tileSize * 1.6,
         bridge: this.tileSize * 1.75,
-        lion: this.tileSize * 1.85,
+        lion: this.tileSize * LION_REACH_TILES,
         exit: this.tileSize * 1.7,
       },
     });
@@ -539,6 +539,7 @@ export class CiningPuzzles implements CiningPuzzlesApi {
     this.eastBridge.update(dtMs);
     this.bolts.update(dtMs, reduced);
     for (const lion of this.lions) lion.update(dtMs, reduced);
+    this.waterways.syncLions(this.lions);
     this.waterways.update(dtMs, reduced);
     this.westSeat.update(dtMs, reduced);
     this.eastSeat.update(dtMs, reduced);
@@ -717,7 +718,7 @@ export class CiningPuzzles implements CiningPuzzlesApi {
       const direction = ciningLionDirection(state.lions, i);
       this.lions[i]?.setState(direction, aligned[i] ?? false);
     }
-    this.waterways.setAligned(aligned);
+    this.waterways.syncLions(this.lions);
     if (state.completed) this.exitVisual.look(true);
     this.echoWindow.setAvailable(this.echoAvailable());
   }
@@ -725,8 +726,7 @@ export class CiningPuzzles implements CiningPuzzlesApi {
   /** 同步但不覆盖已经播开的动画（转动/升桥由各自事务直接驱动）。 */
   private refreshDerived(): void {
     const state = this.ctx.state;
-    const aligned = ciningLionAlignedFlags(state.lions);
-    this.waterways.setAligned(aligned);
+    this.waterways.syncLions(this.lions);
     this.bolts.setState(state.westBridge, state.eastBridge, true);
     this.stateSignature = this.signature();
   }

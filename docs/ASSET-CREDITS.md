@@ -1670,3 +1670,9 @@ v2 起改成每人一张、纯绿幕底（方便抠像），替换原来的 2×2
 - 来源：Seedream 5.5 2048×2048 各 1 图：B 主景 `imxublcu3c851eb`（海棠盛/枯、牡丹主景、叠石）、C 水岸小景 `imxudhdbg980c57`（4×4 透明小品）、A 材质 `imxudh4o2ad6b81`（仅底排 5 块材质）。`tools/slice-cining-materials.py` 从本地 job 原图切出 `assets-src/cining-polish/slices/` 16 张（14 张运行时立物 + lotus/petals 2 张仅供烘焙）；A 的 5 张 `mat-*.png` 只作参考存 `.evidence/cining-polish/garden/assets-src/mat-swatches/`，生成器不读、不入库，人物分镜不用。
 - 烘焙/独立：`tools/compose-cining-map.py` 只读上述切片。独立立物 `CINING_MAP_STANDEES` 实摆 70 处/14 种（B 4：海棠盛/枯、牡丹主景、叠石；C 10：宫灯、残碑、半檐、绿篱横段、玉簪、白石栏板、望柱、芦苇、粉/白牡丹），另 4 项未用切片已移除；8 块底图仍由 `cining_art.py` 程序画，lotus/petals 烘入底图，B 海棠另烘南/北池倒影。
 - 更新/复验：改材依次跑 `python3 tools/slice-cining-materials.py` → `python3 tools/compose-cining-map.py` → `pnpm assets:scan && pnpm assets:check`。前后实测用 `.evidence/cining-polish/garden/capture-evidence.mjs`（390×844、`?stage=scene.ch01.cining&hud=0`，旧 5195/新 5194 同 11 坐标；另测树冠下、陌生叶缘、善变树前/后，NPC 用 `capture-npc.mjs`），产物 `before/after/`、`evidence-report.json`、`npc-occlusion.json`。
+
+## 34. 慈宁宫石狮转向图集（2026-12-19，Seedream 5.5 2K 源图 + 转圈切图）
+
+- 来源：游戏素材大师图片 job `imxubzgpifd6206`（1 张 2048×2048，`doubao-seedream-5-5-261028`，原生 Alpha）；转圈使用项目 `pmxudlj65873e1d`（一段 `videos/turn.mp4`，64 张候选）。`tools/make-cining-lion-turn.py` 取北/东/南/西=23/36/52/8，每步 12 帧、48 帧北起顺时针；切图脚本不调用生成服务，`--check` 只读正式图集。
+- 产物：`public/assets/img/map/ch01/cining/lion-turn.webp`（key `img.map.ch01.cining.lionTurn`，归 `ch01.cining`，独立贴图不烘入底图）：**1408×1056、8×6 格、单帧 176×176、48 帧、脚底 y=166**，534,302 B；运行时惰性切 48 个子帧并设 NEAREST，不旋转/缩放整张图；深度 `ciningPropDepth(base.y+12)` 与角色/敌人/宝箱同表，基座/指针/水槽归 C4。
+- 实装：`CiningLionTurn` 12 帧/步、420ms/步；四向与连转共用单一时钟，连按只延长目标、不瞬移/反转/跳步，抵达正确方向才通水。显形按 `ciningRevealForCell` 三态（未知隐藏、已探索 `1-ciningFogAlpha`、可见全亮）；当格不可见但玩家 ≤1.85 格、狮位已知且视线无遮挡时按可见（alpha 1）。减弱动效/读档/重入直接落到目标相位、清余程不补播，水纹只留静态指向线。

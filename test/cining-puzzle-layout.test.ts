@@ -239,6 +239,7 @@ describe('慈宁宫 C4 · 源码护栏（职责边界）', () => {
   const CORE = readFileSync('src/map/core/cining-puzzle.ts', 'utf8');
   const WORLD = readFileSync('src/world/cining-puzzles.ts', 'utf8');
   const ART = readFileSync('src/world/cining-puzzles-art.ts', 'utf8');
+  const LION = readFileSync('src/world/cining-lion-art.ts', 'utf8');
   const STORY = readFileSync('src/story/cining-puzzle.ts', 'utf8');
 
   it('core 是纯逻辑：不引 Phaser、不读存档、不写随机', () => {
@@ -277,7 +278,7 @@ describe('慈宁宫 C4 · 源码护栏（职责边界）', () => {
     expect(STORY).toMatch(/[\u4e00-\u9fff]/);
   });
 
-  it('美术不是文字或矩形代替：程序纹理负责门/镜/锁/桥/狮/水槽/双闩，且不使用 load/image 资源加载', () => {
+  it('机关美术：门/镜/锁/桥/狮座/水槽/双闩用程序纹理，狮身用地图图集，不临时加载', () => {
     for (const fn of [
       'function bakeWoodLeaf',
       'function bakeStoneLeaf',
@@ -285,7 +286,6 @@ describe('慈宁宫 C4 · 源码护栏（职责边界）', () => {
       'function bakeLock',
       'function bakeBell',
       'function bakeStoneFlower',
-      'function bakeLion',
       'function bakeLionBase',
     ]) {
       expect(ART).toContain(fn);
@@ -294,8 +294,12 @@ describe('慈宁宫 C4 · 源码护栏（职责边界）', () => {
     expect(ART).not.toContain('scene.load.');
     expect(ART).not.toContain('add.text(');
     expect(ART).not.toContain('makeSceneText');
-    // 石狮是容器整步旋转（不是换贴图/换朝向键）。
-    expect(ART).toContain('targets: this.container,\n        rotation: (to * Math.PI) / 2');
+    // 狮身按真实竖轴朝向切帧，不能把平面图转倒。逐帧方向与指针见 cining-lion-turn.test.ts。
+    expect(ART).not.toContain('function bakeLion(');
+    expect(LION).toContain('CINING_ASSET_KEYS.map.lionTurn');
+    expect(LION).toContain('this.lionImage.setFrame(frame)');
+    expect(LION).toContain('lionHeading(frame / LION_TURN.framesPerStep)');
+    expect(LION).not.toMatch(/(?:this\.(?:container|lionImage)\.setRotation|tweens\.add|scene\.load\.)/);
     // 水流逐段：按对齐数组画亮水线与流动亮段。
     expect(ART).toContain('if (!this.aligned[i]) continue;');
     expect(ART).toContain('CINING_PUZZLE_COLORS.waterFoam');
@@ -314,8 +318,10 @@ describe('慈宁宫 C4 · 源码护栏（职责边界）', () => {
     expect(WORLD).toContain('rotateTo(rotation.to, rotation.aligned, this.reduced)');
     expect(WORLD).toContain('this.westBridge.raise(this.reduced)');
     expect(WORLD).toContain('this.eastBridge.raise(this.reduced)');
-    // 四狮在 reduced 下直接落终值，不播旋转 tween。
-    expect(ART).toContain('if (instant) {\n      this.container.setRotation((direction * Math.PI) / 2);');
+    // 已在转动时切换 reduced 也必须收敛到终值；水路跟随落位，不抢跑。
+    expect(LION).toContain('this.turn.rotateTo(direction, aligned, instant)');
+    expect(LION).toContain('this.turn.update(dtMs, reduced)');
+    expect(WORLD).toContain('this.waterways.syncLions(this.lions)');
   });
 
   it('world 不重复敌人/钥匙归属逻辑：只读 enemies 判定、只调 startEcho、只读 hasKey', () => {

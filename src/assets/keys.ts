@@ -1166,10 +1166,11 @@ export const TITLE_ART = { background: 'img.title.bg', dream: 'img.title.dream',
  * - `map.reflection`：南池（断桥池）海棠倒影（RGBA，半繁花半枯枝，单独一层供运行时低幅摆动）。
  * - `map.reflectionNorthHalf/Whole`：北侧四狮庭水池倒影两态——初始半繁花半枯枝，四狮全对后合为整树（运行时按 `state.lions` 与 `CINING_LION_TARGET` 对齐切换）。
  * - `map.silk`：红绸摆尾 4 帧（36×34 独立贴片，帧间隔 420ms；减弱动效停第 0 帧）。
+ * - `map.lionTurn`：青石狮竖轴转向图集，8 列 × 6 行，单帧 176²，北起顺时针。
  * - `battle.court`：慈宁宫庭院战斗舞台 720×1280（归 `battle.cining` 包）。
  * - 宫苑环境音由 `src/audio/cining-sound.ts` 实时合成。
  *
- * 动态机关（门扇/桥面/石狮/水槽流水）由 C4 的 `cining-puzzles-art.ts` 运行期绘制，不在这里。
+ * 门扇、桥面、石狮基座与水槽流水由 C4 的 `cining-puzzles-art.ts` 运行期绘制。
  */
 export const CINING_ASSET_KEYS = {
   map: {
@@ -1192,6 +1193,7 @@ export const CINING_ASSET_KEYS = {
       'img.map.ch01.cining.silk2',
       'img.map.ch01.cining.silk3',
     ] as const,
+    lionTurn: 'img.map.ch01.cining.lionTurn',
     /** 2026-12-19 美化：从 2K 素材切出的立物（根底锚点、2× NEAREST、与角色同表排序）。 */
     standees: {
       treeBloom: 'img.map.ch01.cining.standee.treeBloom',

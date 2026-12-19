@@ -2973,6 +2973,7 @@ export const BUNDLES: Record<BundleId, BundleDef> = {
       { key: 'img.map.ch01.cining.silk1', kind: 'image', url: 'assets/img/map/ch01/cining/silk-1.webp', label: '红绸摆尾 1/4', tags: ['map', 'cining', 'fx'] },
       { key: 'img.map.ch01.cining.silk2', kind: 'image', url: 'assets/img/map/ch01/cining/silk-2.webp', label: '红绸摆尾 2/4', tags: ['map', 'cining', 'fx'] },
       { key: 'img.map.ch01.cining.silk3', kind: 'image', url: 'assets/img/map/ch01/cining/silk-3.webp', label: '红绸摆尾 3/4', tags: ['map', 'cining', 'fx'] },
+      { key: 'img.map.ch01.cining.lionTurn', kind: 'image', url: 'assets/img/map/ch01/cining/lion-turn.webp', label: '四狮水庭 · 青石坐狮转向（48 帧）', tags: ['map', 'cining'] },
       { key: 'img.map.ch01.cining.standee.treeBloom', kind: 'image', url: 'assets/img/map/ch01/cining/standees/tree-bloom.webp', label: '立物 · 西府海棠盛花', tags: ['map', 'cining', 'standee'] },
       { key: 'img.map.ch01.cining.standee.treeBare', kind: 'image', url: 'assets/img/map/ch01/cining/standees/tree-bare.webp', label: '立物 · 西府海棠枯枝', tags: ['map', 'cining', 'standee'] },
       { key: 'img.map.ch01.cining.standee.peonyMain', kind: 'image', url: 'assets/img/map/ch01/cining/standees/peony-main.webp', label: '立物 · 牡丹主景', tags: ['map', 'cining', 'standee'] },

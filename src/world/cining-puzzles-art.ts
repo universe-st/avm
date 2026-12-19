@@ -2,8 +2,8 @@
  * 慈宁宫 C4 机关的程序美术（门扇 / 铜镜 / 锁 / 桥 / 石狮 / 水流 / 漏窗）。
  *
  * 本文件只画「会随机关状态变化」的物件，静态池水、岸线、宫墙与地面由 C6 的
- * `cining-garden.ts` 负责。所有图形都在运行时用 canvas 纹理 + Graphics 生成，
- * 不新增图片资源、不写文字贴图；四狮朝向用容器整步旋转，水流用逐帧虚线。
+ * `cining-garden.ts` 负责。石狮基座与水路留在这里；`cining-lion-art.ts`
+ * 用转圈图集表现狮身朝向。其余图形由 canvas 纹理 + Graphics 生成，不写文字贴图。
  *
  * 约定：
  * - 设计尺寸都从 `tileSize`（慈宁宫 96）派生，桥/门/狮按格取中心，换地图不用改常量；
@@ -59,7 +59,6 @@ export const CINING_PUZZLE_TEXTURES = {
   stoneFlower: '__avm.cining.c4.stone.flower',
   echoWindow: '__avm.cining.c4.echo.window',
   echoGlow: '__avm.cining.c4.echo.glow',
-  lion: '__avm.cining.c4.lion',
   lionBase: '__avm.cining.c4.lion.base',
   boltBar: '__avm.cining.c4.bolt.bar',
   plaque: '__avm.cining.c4.plaque',
@@ -593,176 +592,6 @@ function bakeEchoGlow(context: Ctx2D, size: number): void {
   context.fillRect(0, 0, size, size);
 }
 
-/** 石狮：朝上（北）绘制，运行时按 90° 整步旋转。 */
-function bakeLion(context: Ctx2D, size: number): void {
-  context.clearRect(0, 0, size, size);
-  const c = size / 2;
-  // 暗色托底：让浅石狮在浅地砖上也有一圈清楚的外轮廓
-  context.fillStyle = cssColor(CINING_PUZZLE_COLORS.stoneDeep, 0.92);
-  context.beginPath();
-  context.ellipse(c, size * 0.56, size * 0.34, size * 0.36, 0, 0, Math.PI * 2);
-  context.fill();
-  context.beginPath();
-  context.ellipse(c, size * 0.33, size * 0.24, size * 0.23, 0, 0, Math.PI * 2);
-  context.fill();
-  const stone = context.createLinearGradient(0, size * 0.2, 0, size);
-  stone.addColorStop(0, cssColor(CINING_PUZZLE_COLORS.stoneHigh, 1));
-  stone.addColorStop(0.4, cssColor(CINING_PUZZLE_COLORS.stoneLight, 1));
-  stone.addColorStop(0.75, cssColor(CINING_PUZZLE_COLORS.stone, 1));
-  stone.addColorStop(1, cssColor(CINING_PUZZLE_COLORS.stoneDark, 1));
-
-  // 后臀与身体
-  context.fillStyle = stone;
-  context.beginPath();
-  context.ellipse(c - size * 0.17, size * 0.67, size * 0.17, size * 0.15, -0.2, 0, Math.PI * 2);
-  context.ellipse(c + size * 0.17, size * 0.67, size * 0.17, size * 0.15, 0.2, 0, Math.PI * 2);
-  context.fill();
-  context.beginPath();
-  context.ellipse(c, size * 0.6, size * 0.25, size * 0.27, 0, 0, Math.PI * 2);
-  context.fill();
-  // 胸口
-  context.beginPath();
-  context.ellipse(c, size * 0.44, size * 0.2, size * 0.17, 0, 0, Math.PI * 2);
-  context.fill();
-
-  // 前腿与爪
-  for (const side of [-1, 1]) {
-    context.beginPath();
-    context.ellipse(c + side * size * 0.14, size * 0.38, size * 0.075, size * 0.15, side * 0.12, 0, Math.PI * 2);
-    context.fill();
-    context.beginPath();
-    context.ellipse(c + side * size * 0.14, size * 0.3, size * 0.085, size * 0.06, 0, 0, Math.PI * 2);
-    context.fill();
-    context.strokeStyle = cssColor(CINING_PUZZLE_COLORS.stoneDeep, 0.65);
-    context.lineWidth = 2;
-    for (let i = -1; i <= 1; i += 1) {
-      context.beginPath();
-      context.moveTo(c + side * size * 0.14 + i * size * 0.028, size * 0.29);
-      context.lineTo(c + side * size * 0.14 + i * size * 0.032, size * 0.33);
-      context.stroke();
-    }
-  }
-
-  // 鬃毛：一圈锯齿
-  const maneY = size * 0.34;
-  const maneR = size * 0.26;
-  context.fillStyle = cssColor(CINING_PUZZLE_COLORS.stoneHigh, 1);
-  context.beginPath();
-  const tufts = 18;
-  for (let i = 0; i < tufts; i += 1) {
-    const angle = (Math.PI * 2 * i) / tufts;
-    const outer = maneR * (i % 2 === 0 ? 1.06 : 0.92);
-    const x = c + Math.cos(angle) * outer;
-    const y = maneY + Math.sin(angle) * outer;
-    if (i === 0) context.moveTo(x, y);
-    else context.lineTo(x, y);
-  }
-  context.closePath();
-  context.fill();
-  context.strokeStyle = cssColor(CINING_PUZZLE_COLORS.stoneDeep, 0.85);
-  context.lineWidth = 6;
-  context.stroke();
-  // 鬃毛分层
-  context.strokeStyle = cssColor(CINING_PUZZLE_COLORS.stone, 0.75);
-  context.lineWidth = 1.5;
-  for (let i = 0; i < 12; i += 1) {
-    const angle = (Math.PI * 2 * i) / 12 + 0.2;
-    context.beginPath();
-    context.moveTo(c + Math.cos(angle) * maneR * 0.52, maneY + Math.sin(angle) * maneR * 0.52);
-    context.lineTo(c + Math.cos(angle) * maneR * 0.94, maneY + Math.sin(angle) * maneR * 0.94);
-    context.stroke();
-  }
-
-  // 头：方圆脸 + 上仰的鼻口
-  context.fillStyle = cssColor(CINING_PUZZLE_COLORS.stoneHigh, 1);
-  context.beginPath();
-  context.ellipse(c, size * 0.33, size * 0.16, size * 0.145, 0, 0, Math.PI * 2);
-  context.fill();
-  context.strokeStyle = cssColor(CINING_PUZZLE_COLORS.stoneDeep, 0.95);
-  context.lineWidth = 5;
-  context.stroke();
-  // 耳朵
-  for (const side of [-1, 1]) {
-    context.fillStyle = cssColor(CINING_PUZZLE_COLORS.stoneLight, 1);
-    context.beginPath();
-    context.ellipse(c + side * size * 0.155, size * 0.265, size * 0.062, size * 0.055, side * 0.5, 0, Math.PI * 2);
-    context.fill();
-    context.strokeStyle = cssColor(CINING_PUZZLE_COLORS.stoneDeep, 0.7);
-    context.stroke();
-  }
-  // 口鼻
-  context.fillStyle = cssColor(CINING_PUZZLE_COLORS.stoneLight, 1);
-  context.beginPath();
-  context.ellipse(c, size * 0.245, size * 0.075, size * 0.065, 0, 0, Math.PI * 2);
-  context.fill();
-  context.strokeStyle = cssColor(CINING_PUZZLE_COLORS.stoneDeep, 0.8);
-  context.stroke();
-  context.fillStyle = cssColor(CINING_PUZZLE_COLORS.stoneDeep, 0.9);
-  context.beginPath();
-  context.moveTo(c, size * 0.215);
-  context.lineTo(c - size * 0.032, size * 0.248);
-  context.lineTo(c + size * 0.032, size * 0.248);
-  context.closePath();
-  context.fill();
-  context.strokeStyle = cssColor(CINING_PUZZLE_COLORS.stoneDeep, 0.75);
-  context.lineWidth = 2;
-  context.beginPath();
-  context.moveTo(c, size * 0.248);
-  context.lineTo(c, size * 0.285);
-  context.stroke();
-  // 眼：刻进去的细线，不画可爱眼珠
-  for (const side of [-1, 1]) {
-    context.strokeStyle = cssColor(CINING_PUZZLE_COLORS.stoneDeep, 0.95);
-    context.lineWidth = 6;
-    context.beginPath();
-    context.moveTo(c + side * size * 0.08, size * 0.315);
-    context.quadraticCurveTo(c + side * size * 0.045, size * 0.305, c + side * size * 0.02, size * 0.315);
-    context.stroke();
-    context.fillStyle = cssColor(CINING_PUZZLE_COLORS.stoneHigh, 0.8);
-    context.beginPath();
-    context.arc(c + side * size * 0.05, size * 0.31, size * 0.012, 0, Math.PI * 2);
-    context.fill();
-  }
-
-  // 尾：从后臀向前卷
-  context.strokeStyle = cssColor(CINING_PUZZLE_COLORS.stoneLight, 1);
-  context.lineWidth = size * 0.048;
-  context.lineCap = 'round';
-  context.beginPath();
-  context.moveTo(c + size * 0.1, size * 0.78);
-  context.bezierCurveTo(c + size * 0.34, size * 0.82, c + size * 0.38, size * 0.62, c + size * 0.26, size * 0.6);
-  context.stroke();
-  context.fillStyle = cssColor(CINING_PUZZLE_COLORS.stoneLight, 1);
-  context.beginPath();
-  context.arc(c + size * 0.25, size * 0.58, size * 0.045, 0, Math.PI * 2);
-  context.fill();
-
-  // 石缝与苔痕
-  context.strokeStyle = cssColor(CINING_PUZZLE_COLORS.stoneDeep, 0.45);
-  context.lineWidth = 1.5;
-  context.beginPath();
-  context.moveTo(c - size * 0.16, size * 0.56);
-  context.lineTo(c - size * 0.1, size * 0.64);
-  context.lineTo(c - size * 0.14, size * 0.72);
-  context.stroke();
-  context.beginPath();
-  context.moveTo(c + size * 0.03, size * 0.48);
-  context.lineTo(c + size * 0.08, size * 0.55);
-  context.stroke();
-  context.fillStyle = cssColor(CINING_PUZZLE_COLORS.stoneMoss, 0.32);
-  context.beginPath();
-  context.ellipse(c - size * 0.2, size * 0.62, size * 0.05, size * 0.025, -0.5, 0, Math.PI * 2);
-  context.ellipse(c + size * 0.19, size * 0.71, size * 0.04, size * 0.02, 0.4, 0, Math.PI * 2);
-  context.fill();
-
-  // 顶光
-  context.strokeStyle = cssColor(0xffffff, 0.18);
-  context.lineWidth = 3;
-  context.beginPath();
-  context.ellipse(c, size * 0.34, size * 0.14, size * 0.12, 0, Math.PI * 0.9, Math.PI * 1.8);
-  context.stroke();
-}
-
 /** 狮基座：朝北画一个深槽（正解方向），运行时按目标方向旋转整张图。 */
 function bakeLionBase(context: Ctx2D, size: number): void {
   context.clearRect(0, 0, size, size);
@@ -945,7 +774,6 @@ export function ensureCiningPuzzleTextures(scene: Phaser.Scene): void {
   ensureCanvas(scene, CINING_PUZZLE_TEXTURES.stoneFlower, 160, 160, bakeStoneFlower);
   ensureCanvas(scene, CINING_PUZZLE_TEXTURES.echoWindow, 220, 220, bakeEchoWindow);
   ensureCanvas(scene, CINING_PUZZLE_TEXTURES.echoGlow, 256, 256, bakeEchoGlow);
-  ensureCanvas(scene, CINING_PUZZLE_TEXTURES.lion, 384, 384, bakeLion);
   ensureCanvas(scene, CINING_PUZZLE_TEXTURES.lionBase, 300, 300, bakeLionBase);
   ensureCanvas(scene, CINING_PUZZLE_TEXTURES.boltBar, 256, 56, bakeBoltBar);
   ensureCanvas(scene, CINING_PUZZLE_TEXTURES.plaque, 240, 92, bakePlaque);
@@ -1415,169 +1243,6 @@ export interface CiningLionWaterLayout {
   readonly bowls: readonly [MapPoint, MapPoint, MapPoint, MapPoint];
 }
 
-export class CiningLionVisual {
-  private readonly scene: Phaser.Scene;
-  private readonly container: Phaser.GameObjects.Container;
-  private readonly baseImage: Phaser.GameObjects.Image;
-  private readonly lionImage: Phaser.GameObjects.Image;
-  private readonly glint: Phaser.GameObjects.Graphics;
-  private readonly tweens: Phaser.Tweens.Tween[] = [];
-  private rotation = 0;
-  private water = 0;
-  private time = 0;
-  private readonly basePoint: MapPoint;
-  private readonly factor: number;
-
-  constructor(options: {
-    readonly scene: Phaser.Scene;
-    readonly index: number;
-    readonly base: MapPoint;
-    readonly direction: number;
-    /** 当前正确水槽的绝对角度（北=0，顺时针弧度）。 */
-    readonly targetAngle: number;
-    readonly depth: number;
-    readonly tileSize?: number;
-  }) {
-    const { scene, base, direction, targetAngle } = options;
-    this.scene = scene;
-    this.basePoint = base;
-    const factor = (options.tileSize ?? 96) / 96;
-    this.factor = factor;
-    // 基座比一格略大（150/96），石狮再大一圈（178），保证 390 宽手机屏上也能读出朝向。
-    this.baseImage = scene.add
-      .image(base.x, base.y, CINING_PUZZLE_TEXTURES.lionBase)
-      .setDisplaySize(150 * factor, 150 * factor)
-      .setRotation(targetAngle)
-      .setDepth(LAYERS.props + 5);
-    this.container = scene.add.container(base.x, base.y).setDepth(LAYERS.props + 6);
-    // 狮身朝北画；整步旋转由容器承担（不换贴图、不做镜像）。
-    this.lionImage = scene.add
-      .image(0, -4 * factor, CINING_PUZZLE_TEXTURES.lion)
-      .setDisplaySize(178 * factor, 178 * factor);
-    this.container.add(this.lionImage);
-    this.container.setRotation((direction * Math.PI) / 2);
-    this.rotation = direction;
-
-    this.glint = scene.add.graphics().setDepth(LAYERS.props + 7);
-    this.setWater(0, true);
-  }
-
-  get position(): MapPoint {
-    return this.basePoint;
-  }
-
-  /**
-   * 以 90° 为整步转向：旋转狮身容器，而不是换贴图。
-   * 返回本次转完后是否对准正确水槽。
-   */
-  rotateTo(direction: number, aligned: boolean, instant: boolean): void {
-    const from = this.rotation;
-    let to = direction;
-    // 始终顺时针转最近的一步（一次 +90°），避免反向回摆。
-    while (to <= from) to += 4;
-    this.rotation = direction;
-    if (instant) {
-      this.container.setRotation((direction * Math.PI) / 2);
-      this.setWater(aligned ? 1 : 0, true);
-      return;
-    }
-    this.tweens.push(
-      this.scene.tweens.add({
-        targets: this.container,
-        rotation: (to * Math.PI) / 2,
-        duration: 420,
-        ease: 'Back.Out',
-      }),
-    );
-    this.setWater(aligned ? 1 : 0, false);
-  }
-
-  /** 直接落位（读档/重进）：朝向、深槽、水光一次到位。 */
-  setState(direction: number, aligned: boolean): void {
-    this.rotation = direction;
-    this.container.setRotation((direction * Math.PI) / 2);
-    this.setWater(aligned ? 1 : 0, true);
-  }
-
-  private setWater(level: number, instant: boolean): void {
-    if (instant) {
-      this.water = level;
-      return;
-    }
-    this.scene.tweens.add({
-      targets: this,
-      water: level,
-      duration: 520,
-      ease: 'Quad.Out',
-    });
-  }
-
-  /**
-   * 每帧：兽头正前方画一枚朝向指针（未通水=象牙白，通水=金）；
-   * 通水时再加金环、兽口高光与向外扩散的涟漪。`reduced` 只留静态指针与亮线。
-   */
-  update(dtMs: number, reduced: boolean): void {
-    this.time += dtMs;
-    const g = this.glint;
-    g.clear();
-    const factor = this.factor;
-    const theta = (this.rotation * Math.PI) / 2;
-    const dirX = Math.sin(theta);
-    const dirY = -Math.cos(theta);
-    const nx = -dirY;
-    const ny = dirX;
-    const { x: bx, y: by } = this.basePoint;
-    const a = this.water;
-    const aligned = a > 0.02;
-
-    // 朝向指针：贴着兽头正前方，三角尖指向当前朝向。
-    const backR = 98 * factor;
-    const tipR = backR + 15 * factor;
-    const half = 11 * factor;
-    const tipX = bx + dirX * tipR;
-    const tipY = by + dirY * tipR;
-    const backX = bx + dirX * backR;
-    const backY = by + dirY * backR;
-    g.fillStyle(aligned ? CINING_PUZZLE_COLORS.gold : 0xfff3d6, 0.96);
-    g.fillTriangle(tipX, tipY, backX + nx * half, backY + ny * half, backX - nx * half, backY - ny * half);
-    g.lineStyle(2.5, CINING_PUZZLE_COLORS.stoneDeep, 0.92);
-    g.strokeTriangle(tipX, tipY, backX + nx * half, backY + ny * half, backX - nx * half, backY - ny * half);
-    if (!aligned) return;
-
-    // 通水：基座外沿金环 + 兽口高光/涟漪
-    g.lineStyle(4 * factor, CINING_PUZZLE_COLORS.gold, 0.82 * a);
-    g.strokeCircle(bx, by, 74 * factor);
-    g.lineStyle(2 * factor, CINING_PUZZLE_COLORS.waterLight, 0.6 * a);
-    g.strokeCircle(bx, by, 68 * factor);
-
-    const mouthR = 46 * factor;
-    const mx = bx + dirX * mouthR;
-    const my = by + dirY * mouthR;
-    g.fillStyle(CINING_PUZZLE_COLORS.waterFoam, 0.9 * a);
-    g.fillCircle(mx, my, 6 * factor);
-    g.lineStyle(3 * factor, CINING_PUZZLE_COLORS.waterLight, 0.85 * a);
-    g.lineBetween(mx, my, mx + dirX * 30 * factor, my + dirY * 30 * factor);
-    if (reduced) {
-      // 减弱动效：保留朝向指针、金环、兽口亮斑与静态水线，只停掉涟漪扩散。
-      return;
-    }
-    const phase = (this.time % 900) / 900;
-    for (let i = 0; i < 2; i += 1) {
-      const p = (phase + i * 0.5) % 1;
-      g.lineStyle(2.5 * factor, CINING_PUZZLE_COLORS.waterLight, (1 - p) * 0.8 * a);
-      g.strokeCircle(mx + dirX * p * 18 * factor, my + dirY * p * 18 * factor, (6 + p * 12) * factor);
-    }
-  }
-
-  destroy(): void {
-    for (const tween of this.tweens) tween.stop();
-    this.tweens.length = 0;
-    this.container.destroy();
-    this.baseImage.destroy();
-    this.glint.destroy();
-  }
-}
-
 /**
  * 四狮水槽与水流：四段长槽 + 四个石钵 + 逐段流动的水线。
  *
@@ -1661,8 +1326,10 @@ export class CiningWaterways {
     }
   }
 
-  setAligned(aligned: readonly boolean[]): void {
-    this.aligned = aligned;
+  /** 由狮身实际落位驱动，而非一按交互就把尚未转到的槽点亮。 */
+  syncLions(lions: readonly { readonly flowing: boolean }[]): void {
+    if (lions.every((lion, index) => lion.flowing === this.aligned[index])) return;
+    this.aligned = lions.map((lion) => lion.flowing);
     this.drawChannels();
   }
 
