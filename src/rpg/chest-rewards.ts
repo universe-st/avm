@@ -1,0 +1,53 @@
+import { hashSeed, mulberry32, randomInt } from '../dev/random';
+import { CHIP_ITEM_ID, ITEM_DEFS, type ItemId } from './items';
+import { addItem, itemCount, type RunStateV1 } from './run-state';
+
+/**
+ * 宝箱奖励的公共口径（御膳房 / 慈宁宫共用）。
+ *
+ * 拆出来的原因：两个区域的箱子规则完全相同（固定识能碎屑 + 种子抽取的随机额外物品、
+ * 99 件上限、整箱原子），但「已领取」的存法不同——
+ * - 御膳房 15 箱写 `run.flags['chest.<id>']`；
+ * - 慈宁宫 20 箱写 `run.cining.chests`（不占 `run.flags` 的 64 项上限，避免与其它 flag 抢桶）。
+ * 所以这里**只发奖励、不写标记**，标记由各自的调用方在成功之后一次写入。
+ */
+
+const EXTRAS = ['nuggets', 'bun', 'cola', 'flour', 'spicy'] as const satisfies readonly ItemId[];
+
+/** 20 等份，前 15 份每种占 3 份，最后 5 份只发碎屑。旧档缺种子固定按 0。 */
+export function chestExtra(seed: number, id: string): ItemId | undefined {
+  const next = mulberry32(hashSeed(`${seed}:${id}`));
+  return EXTRAS[Math.floor(randomInt(next, 0, 19) / 3)];
+}
+
+export type ChestResult =
+  | { readonly ok: true; readonly run: RunStateV1; readonly message: string }
+  | { readonly ok: false; readonly message: string };
+
+/**
+ * 发一箱奖励。**先在副本上校验整份增量**，避免 `addItem` 把超限物品截到 99 之后
+ * 仍然核销宝箱（那等于把奖励吞了）。任一物品会超过 99 就整箱失败、返回中文原因。
+ */
+export function grantChestRewards(
+  run: RunStateV1,
+  id: string,
+  chips: number,
+  seed = run.chestSeed ?? 0,
+): ChestResult {
+  const extra = chestExtra(seed, id);
+  const rewards: [ItemId, number][] = [[CHIP_ITEM_ID, chips]];
+  if (extra) rewards.push([extra, 1]);
+  let next = run;
+  for (const [key, count] of rewards) {
+    next = addItem(next, key, count);
+    if (itemCount(next, key) - itemCount(run, key) !== count) {
+      const action = key === CHIP_ITEM_ID ? '请先兑换' : '请先腾出容量';
+      return { ok: false, message: `${ITEM_DEFS[key].name}将超上限，${action}` };
+    }
+  }
+  return {
+    ok: true,
+    run: next,
+    message: '获得 ' + rewards.map(([key, count]) => `${ITEM_DEFS[key].name} ×${count}`).join(' · '),
+  };
+}

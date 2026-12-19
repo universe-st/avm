@@ -1,5 +1,6 @@
 import { normalizeRunState, RUN_VERSION, starterRun, type RunStateV1 } from '../rpg/run-state';
 import { defaultLocalStorage } from './local-storage';
+import { newCiningSnapshot } from './cining-state';
 
 /**
  * 当前周目的角色进度（等级 / 经验 / HP / 背包 / 活跃 buff）。
@@ -29,6 +30,8 @@ export function serializeRunState(run: RunStateV1): string {
     flags: run.flags,
     activeBuffs: run.activeBuffs,
     chestSeed: run.chestSeed,
+    // 慈宁宫进度：宝箱已开集合 / 门桥 / 四狮 / 已清目标 / 地面铜钥 / 探索记忆。
+    cining: run.cining ?? newCiningSnapshot(),
   });
 }
 

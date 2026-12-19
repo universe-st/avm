@@ -26,6 +26,11 @@ import {
 import { expToNext, grantExperience, maxHpForLevel, statsForLevel, type LevelUpGain } from './level';
 import { SKILL_BASE_LEVEL, SKILL_MAX_LEVEL } from './skills-upgrade';
 import {
+  newCiningSnapshot,
+  sanitizeCiningSnapshot,
+  type CiningSnapshotV1,
+} from '../app/cining-state';
+import {
   battleExperience,
   defeatExperience,
   partyCompositeLevel,
@@ -66,6 +71,14 @@ export interface RunStateV1 {
   /** 正式新周目生成一次，旧档缺省按 0。 */
   readonly chestSeed?: number;
   readonly activeBuffs: readonly ActiveBuff[];
+  /**
+   * 慈宁宫本区进度（宝箱 / 门桥 / 四狮 / 已清目标 / 铜钥 / 探索记忆）。
+   *
+   * **不进 `flags`**：御膳房 15 个箱子已经占了 15 个 flag，再加 20 个会把
+   * `sanitizeFlags()` 的 64 项上限顶掉；这里是有白名单的独立结构。
+   * 旧档没有这个字段时按「没打过」处理，不升 `RUN_VERSION`。
+   */
+  readonly cining?: CiningSnapshotV1;
 }
 
 /** 预览演示用：欢欣 / 愤怒 / 宁静 四档各 2 枚（够把解离突刺一路升到 Lv.5）。 */
@@ -128,6 +141,7 @@ export function starterRun(): RunStateV1 {
     money: 0,
     flags: {},
     activeBuffs: [],
+    cining: newCiningSnapshot(),
   };
 }
 
@@ -264,6 +278,8 @@ export function normalizeRunState(raw: unknown): RunStateV1 | null {
     flags: sanitizeFlags(value.flags),
     ...(Number.isInteger(value.chestSeed) ? { chestSeed: Number(value.chestSeed) >>> 0 } : {}),
     activeBuffs: sanitizeBuffs(value.activeBuffs),
+    // 慈宁宫进度是**字段级白名单**：读不懂就退化成「没打过」，绝不因此让整份周目不可读。
+    cining: sanitizeCiningSnapshot(value.cining),
   };
 }
 

@@ -7,6 +7,15 @@ import { templateFor } from '../rpg/characters';
 import { SKILLS } from '../battle/data/skills';
 import { openKitchenChest, type ChestResult } from '../rpg/kitchen-chests';
 import { loadRunState, saveRunState } from './run-store';
+import {
+  newCiningState,
+  openedCiningChests,
+  readCiningCarry,
+  readCiningState,
+  writeCiningState,
+  type CiningState,
+} from './cining-state';
+import { openCiningChest as applyCiningChest, type CiningChestDef } from '../rpg/cining-chests';
 
 /** 探索场景每次进入重新创建。预览变更仅在本次场景内有效。 */
 export class FieldBag {
@@ -30,6 +39,64 @@ export class FieldBag {
     if (!this.preview) return saveRunState(run);
     this.sample = run;
     return true;
+  }
+
+  // ------------------------------------------------------------------ 慈宁宫（C5）
+
+  /**
+   * 慈宁宫本区的可变工作状态（从周目桶读，缺失/损坏回默认）。
+   *
+   * 场景**每次读这一份**、改完立刻 `saveCining()`；不要缓存副本。
+   * 预览模式返回的是内存样本，改动只在本次场景内有效。
+   */
+  cining(): CiningState {
+    return readCiningState(this.read());
+  }
+
+  /** 原子提交整份慈宁宫状态（含宝箱已开集合与探索记忆）。失败返回 false，调用方提示即可。 */
+  saveCining(state: CiningState): boolean {
+    return this.write(writeCiningState(this.read(), state));
+  }
+
+  /** 新周目 / 「重开本节」：清空本区进度并写回。 */
+  resetCining(): CiningState {
+    const state = newCiningState();
+    this.write(writeCiningState(this.read(), state));
+    return state;
+  }
+
+  /** 已开宝箱集合（只读）。宝箱记录存在周目 `cining.chests`，不占 `run.flags` 的 64 项。 */
+  ciningChests(): ReadonlySet<string> {
+    return openedCiningChests(this.read());
+  }
+
+  ciningChestOpened(id: string): boolean {
+    return this.ciningChests().has(id);
+  }
+
+  /**
+   * 开慈宁宫宝箱：**一次提交**奖励、新品标记与「已领取」；任一步失败整箱保持未开。
+   * `chests` 是地图数据（C1 的 `CINING_CHESTS`），奖励数量只从它取，实测不会信任 UI。
+   */
+  openCiningChest(id: string, chests: readonly CiningChestDef[]): ChestResult {
+    const result = applyCiningChest(this.read(), id, chests);
+    if (!result.ok || this.write(result.run)) return result;
+    return { ok: false, message: '开箱保存失败，请重试' };
+  }
+
+  /**
+   * 战斗返场（或预览跨场景重放）：把进战时带走的整份本区快照接回周目（含已开箱集合）。
+   *
+   * `carry` 形状见 `cining-state.ts` 的 `CiningCarry`（`{ cining: CiningSnapshotV1 }`）；
+   * 读不懂返回 null，调用方保留周目里现有快照即可。预览只写内存样本，不落盘。
+   */
+  adoptCiningCarry(carry: unknown): CiningState | null {
+    const snapshot = readCiningCarry(carry);
+    if (snapshot === null) return null;
+    const run = this.read();
+    const next = { ...run, cining: snapshot };
+    if (!this.write(next)) return null;
+    return readCiningState(next);
   }
 
   view(id: ItemId): RunStateV1 {
