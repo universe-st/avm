@@ -1086,6 +1086,15 @@ pnpm android:release
   之后用 `requestVideoFrameCallback` / 两次 rAF 显形；`REVEAL_FALLBACK_MS`（1.5s）这个兜底**必须挂在
   「首帧已就绪」之后**——放在挂载时计时（早期版本 250ms）会在低端机首帧更慢时把占位图又放出来。
   跳过按钮在盾牌与视频之上，黑屏期间也要能点。细节与逐帧证据见 `docs/CG-VIDEO-PERFORMANCE.md` §10。
+  **过场 DOM 覆盖层必须隔离按到 Phaser 的指针事件（2026-12-19 用户实机反馈）**：Phaser 的
+  MouseManager / TouchManager 在 window 上监听 `mousedown` / `mouseup` / `touchstart` / `touchend`
+  （`inputWindowEvents` 默认开），对非 canvas 目标也会投进输入流程。手机 CG 的「跳过视频」是 DOM 按钮，
+  390×844 下跳过按钮 x≈265–376 正好压住右上角菜单图标 x≈333–377；只在 `click` 上 stopPropagation
+  太晚——松手那一刻按钮已销毁、HUD 已恢复，同一坐标的抬起就把菜单点开（暂停界面）。
+  现在 `video-surface.ts` 的跳过按钮在 pointer/mouse/touch 的按下、抬起、移动阶段 stopPropagation
+  （**不 preventDefault**，否则移动端不合成 click），视频上另挂透明输入隔离层（`video-input-guard`，
+  `z-index = zIndex + 1`、跳过按钮 `+2`）消费非跳过手势；打开场动画时 canvas 的 z-index 2 高于隔离层，
+  不受影响。护栏 `test/video-surface-pointer-isolation.test.ts`。细节见 `docs/CG-VIDEO-PERFORMANCE.md` §12。
 
 - **音效必须按「手机外放可闻」验收峰值（2026-11-29 实测）**：厨房那套 SFX 从没归一 ——
   背刺 −17.9 dBFS、脚步声 −43 dBFS（等于静音），用户只会得到「偷袭没有音效」。

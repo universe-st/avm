@@ -28,11 +28,15 @@
  *
  * ## 层叠契约（本模块只负责视频层）
  *
- * - 背景层 `z-index = zIndex`，前景层 `zIndex + 1`，跳过按钮 `zIndex + 2`（默认 0/1/2）。
+ * - 背景层 `z-index = zIndex`，前景层 / 输入隔离层 `zIndex + 1`，跳过按钮 `zIndex + 2`（默认 0/1/2）。
  * - **不碰 canvas 的 `position` / `z-index`**：canvas 是普通文档流元素，`<video>` 是 `fixed`，
  *   想让视频盖住 canvas / 想让 Compose 的关卡按钮挂在视频之上，由调用方自己抬 canvas 或传更大的
  *   `zIndex`（例如 canvas 设 `position: relative; z-index: 1` 时，这里传 `zIndex: 2`）。
- * - 两层都是 `pointer-events: none`，只有跳过按钮可点；点按钮不会把事件冒泡给游戏。
+ * - 两层都是 `pointer-events: none`，只有跳过按钮可点。Phaser 的 Mouse/TouchManager 在 window 上
+ *   监听按下/抬起，对非 canvas 目标也会投进输入流程（`inputWindowEvents` 默认开），所以**只拦 click 太晚**：
+ *   松手那一刻按钮已销毁、HUD 已恢复，同一坐标会命中底下的控件。
+ *   现在由输入隔离层吃掉视频上的其它指针事件，跳过按钮自己也拦住按下/抬起/点击的冒泡；
+ *   打开场动画时 canvas 的 z-index（2）高于隔离层（`zIndex + 1` = 1），不受影响。
  *
  * ## 生命周期
  *
@@ -116,6 +120,37 @@ export const VIDEO_SHIELD_COLOR = '#05060a';
 const SHIELD_STYLE =
   `position:fixed;inset:0;width:100%;height:100%;pointer-events:none;` +
   `background:${VIDEO_SHIELD_COLOR};`;
+
+/**
+ * 视频层上的透明输入隔离层：盖在视频之上、跳过按钮之下。
+ *
+ * 手机 CG 是视频压在 canvas 之上：视频自身 `pointer-events:none`，不隔离的话点在视频上的事件
+ * 会落到 canvas，并被 Phaser 的 window 级监听（`inputWindowEvents`）当成游戏输入。
+ */
+const INPUT_GUARD_STYLE =
+  'position:fixed;inset:0;width:100%;height:100%;pointer-events:auto;' +
+  'background:transparent;touch-action:none;';
+
+/** 隔离层要消费的完整手势：按下 / 移动 / 抬起 / 点击 / 滚轮 / 右键。 */
+const INPUT_GUARD_EVENTS = [
+  'pointerdown', 'pointerup', 'pointermove',
+  'mousedown', 'mouseup', 'mousemove',
+  'touchstart', 'touchmove', 'touchend', 'touchcancel',
+  'click', 'wheel', 'contextmenu',
+] as const;
+
+/**
+ * 跳过按钮必须自己拦住的「按下/抬起」事件。
+ *
+ * 不能 preventDefault（会阻止移动端合成 click），但必须 stopPropagation：
+ * Phaser 在 window（冒泡阶段）上收到同一次 mousedown/mouseup/touchstart/touchend。
+ */
+const SKIP_POINTER_EVENTS = [
+  'pointerdown', 'pointerup', 'pointermove',
+  'mousedown', 'mouseup', 'mousemove',
+  'touchstart', 'touchmove', 'touchend', 'touchcancel',
+  'wheel', 'contextmenu',
+] as const;
 
 /**
  * 首帧就绪前视频层保持不可见。
@@ -354,6 +389,24 @@ export function mountVideoSurface(options: VideoSurfaceOptions): VideoSurfaceHan
   revealOnFirstFrame(foreground);
   if (backdrop) revealOnFirstFrame(backdrop);
 
+  // ---------------------------------------------------------------- 输入隔离
+
+  /**
+   * 非跳过按钮的指针事件一律在这里吃掉，绝不冒泡到 window 交给 Phaser。
+   * 与前景同 z-index、DOM 在后 ⇒ 画在前景之上；跳过按钮 z-index +2 仍在它之上。
+   */
+  const guard = document.createElement('div');
+  guard.setAttribute('data-avm', 'video-input-guard');
+  guard.style.cssText = `${INPUT_GUARD_STYLE}z-index:${baseZIndex + 1};`;
+  const handleGuardEvent = (event: Event): void => {
+    if (event.cancelable) event.preventDefault();
+    event.stopPropagation();
+  };
+  for (const type of INPUT_GUARD_EVENTS) {
+    guard.addEventListener(type, handleGuardEvent, { passive: false });
+  }
+  document.body.appendChild(guard);
+
   // ---------------------------------------------------------------- 播放
 
   const playForeground = (): Promise<void> => {
@@ -402,6 +455,10 @@ export function mountVideoSurface(options: VideoSurfaceOptions): VideoSurfaceHan
     event.stopPropagation();
     finish();
   };
+  const stopSkipPointer = (event: Event): void => {
+    // 只拦冒泡，不 preventDefault：保留按钮的焦点/移动端 click 合成。
+    event.stopPropagation();
+  };
 
   if (skipLabel !== null) {
     const button = document.createElement('button');
@@ -409,6 +466,9 @@ export function mountVideoSurface(options: VideoSurfaceOptions): VideoSurfaceHan
     button.textContent = skipLabel;
     button.setAttribute('aria-label', skipLabel === '' ? '跳过' : skipLabel);
     button.style.cssText = `${SKIP_BUTTON_STYLE};z-index:${baseZIndex + 2};`;
+    for (const type of SKIP_POINTER_EVENTS) {
+      button.addEventListener(type, stopSkipPointer);
+    }
     button.addEventListener('click', handleSkipClick);
     document.body.appendChild(button);
     skipButton = button;
@@ -454,11 +514,20 @@ export function mountVideoSurface(options: VideoSurfaceOptions): VideoSurfaceHan
       foreground.removeEventListener('error', handleError);
       backdrop?.removeEventListener('error', handleBackdropError);
       skipButton?.removeEventListener('click', handleSkipClick);
+      if (skipButton) {
+        for (const type of SKIP_POINTER_EVENTS) {
+          skipButton.removeEventListener(type, stopSkipPointer);
+        }
+      }
+      for (const type of INPUT_GUARD_EVENTS) {
+        guard.removeEventListener(type, handleGuardEvent);
+      }
 
       releaseVideoElement(foreground);
       if (backdrop) releaseVideoElement(backdrop);
       skipButton?.remove();
       skipButton = null;
+      guard.remove();
       // 盾牌最后摘：视频层先消失，别在这一拍把 canvas 露出来。
       shield.remove();
     },

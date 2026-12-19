@@ -381,3 +381,43 @@ Android 上开场动画点「跳过」，画面先黑一下，然后**纯黑卡�
 
 - `ch01-dorm` 的 `create()` 本身仍是 0.5~0.6s（桌面）。这次用加载页把它盖住了，
   真要缩短得拆迷雾画布/房间视图的构造成本，属于另一件事。
+
+---
+
+## 12. 2026-12-19 修复：手机 CG 点「跳过」后弹出暂停菜单（指针穿透）
+
+### 现象
+
+「查看手机」的 CG 动画点右上角「跳过视频」后，过场结束进入对话的同时右上角菜单（暂停界面）被点开了。
+
+### 根因
+
+1. 手机 CG 是 DOM `<video>` 盖在 Phaser canvas 之上，「跳过视频」是右上角 DOM `<button>`；
+   390×844 下跳过按钮实际占 x≈265–376 / y=14–70，右上角 Compose 菜单图标占 x≈333–377 / y=13–57，
+   **跳过按钮右半部分正压在菜单图标上**。
+2. `src/ui/video-surface.ts` 原来只在按钮的 `click` 里 `preventDefault + stopPropagation`。
+   但 Phaser 的 `MouseManager` / `TouchManager` 在 `window`（冒泡阶段）监听
+   `mousedown` / `mouseup` / `touchstart` / `touchend`（`input.windowEvents` 默认 true），
+   且对「非 canvas 目标」同样调用 `manager.onMouseDown/onMouseUp/onTouchStart/onTouchEnd`。
+   一次点击的顺序是 `mousedown → mouseup → click`：`mouseup` 到达 window 时 Phaser 立刻做
+   Compose 命中判定并触发按钮 `onActivate`，之后才轮到 DOM 的 `click` 销毁视频层，**只拦 click 已经来不及**。
+3. 另外视频两层本身是 `pointer-events: none`，不隔离的话点在 CG 其它位置也会落到 canvas 被 Phaser 当成 HUD 输入。
+
+### 做法（`src/ui/video-surface.ts`）
+
+1. **跳过按钮自己拦按下/抬起**：对 `pointerdown/up/move`、`mousedown/up/move`、
+   `touchstart/move/end/cancel`、`wheel`、`contextmenu` 做 `stopPropagation`；
+   **不做 `preventDefault`**，保留按钮默认行为与移动端 click 合成；`click` 仍由 `handleSkipClick` 收尾。
+2. **视频层输入隔离层**：新增透明全屏 `div[data-avm="video-input-guard"]`，盖在视频之上、跳过按钮之下
+   （`z-index = baseZIndex + 1`，跳过按钮仍是 `+2`），对整组指针/触摸/点击/滚轮事件
+   `preventDefault + stopPropagation`，事件不会冒泡到 window 交给 Phaser。
+   `destroy()` 时一并摘掉监听与 DOM 层。
+3. 开场动画由调用方把 canvas 抬到 `z-index: 2`，高于隔离层（`baseZIndex + 1 = 1`），Compose 按钮不受影响。
+
+### 验证
+
+- 浏览器复现脚本 `.evidence/scripts/repro-skip-passthrough-2026-12-19.mjs`（390×844，鼠标 + 触摸）：
+  修复前点跳过按钮与菜单图标重叠处，`cutscene=false` 时 `menuOpen=true`；
+  修复后两种输入均为 `menuOpen=false`、`dialogueOpen=true`，console 0 error。
+- 护栏 `test/video-surface-pointer-isolation.test.ts`：假 DOM 走真实 `mountVideoSurface()`，
+  断言跳过按下/抬起不冒泡到 window、隔离层吃掉非跳过手势、跳过 click 仍能结束并清干净 DOM。
