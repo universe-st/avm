@@ -262,7 +262,7 @@ describe('UI 不再写死暴击', () => {
     expect(menu).not.toContain('暴击 +${buff.critBonus}');
   });
 
-  it('七个物品仍在同一张表里，物品页左列用滚动视口容纳触屏行高', () => {
+  it('七个物品仍在同一张表里，物品页左列按触控行高完整展开', () => {
     const run: RunStateV1 = {
       ...starterRun(),
       inventory: { phone: 1, spicy: 1, nuggets: 1, cola: 1, bun: 1, flour: 1, chip: 1 },
@@ -271,8 +271,8 @@ describe('UI 不再写死暴击', () => {
       'phone', 'spicy', 'nuggets', 'cola', 'bun', 'flour', 'chip',
     ]);
     const menu = readFileSync('src/ui/rpg-menu.ts', 'utf8');
-    expect(menu).toContain('Scroll({ width: \'fill\', height: ITEM_LIST_VIEWPORT_HEIGHT }');
-    // 视口高度按「总高 − 内边距 − 筛选行 − 间距」算，触屏七行靠滚动、桌面仍能一屏放下。
-    expect(menu).toContain('ITEM_LIST_HEIGHT - 16 - AVM_THEME.controlHeight.sm');
+    expect(menu).toContain('rows.length * (ITEM_ROW_HEIGHT + ITEM_ROW_GAP)');
+    expect(menu).toContain('height: ITEM_ROW_HEIGHT');
+    expect(menu).not.toContain('ITEM_LIST_VIEWPORT_HEIGHT');
   });
 });

@@ -1,6 +1,6 @@
 import { TOUCH } from '../theme/touch-layout';
 import type { MenuAnchors } from './menu-guide';
-import { Absolute, Button, Column, Image, Panel, Rect, Row, Scroll, Spacer, Text } from '@phaser-mvvm/widgets/compose';
+import { Absolute, Button, Column, Image, Panel, Rect, Row, Spacer, Text } from '@phaser-mvvm/widgets/compose';
 import { WIDGET_EVENTS, bindValue, currentUiScene } from '@phaser-mvvm/phaser';
 import { ref, type Ref } from '@phaser-mvvm/core';
 import type Phaser from 'phaser';
@@ -434,7 +434,7 @@ function itemRow(
     variant: () => (selected() ? 'primary' : 'ghost'),
     size: 'sm',
     width: 'fill',
-    height: Math.max(60, TOUCH?.min ?? 0),
+    height: ITEM_ROW_HEIGHT,
     labelAlign: 'left',
     padding: [4, 10, 4, 8],
     onClick: onPick,
@@ -536,22 +536,17 @@ const ITEM_CONTENT_WIDTH = 616;
 const FILTER_WIDTH = Math.max(64, TOUCH?.min ?? 0);
 const FILTER_GAP = TOUCH?.gap ?? 4;
 const ITEM_LIST_WIDTH = Math.max(236, 16 + 3 * FILTER_WIDTH + 2 * FILTER_GAP);
-/** 物品页左列总高（与右列详情、中缝拉齐）。 */
-const ITEM_LIST_HEIGHT = 570;
-/**
- * 列表滚动视口高度 = 左列总高 − 上下内边距 − 筛选行 − 与列表的间距。
- *
- * 七个物品（手机 / 辣条 / 麦乐鸡 / 可乐 / 馒头 / 面粉 / 碎屑）在触屏行的最小高度下
- * 会比 570 高，必须滚动；桌面七行仍能一屏放下。
- */
-const ITEM_LIST_VIEWPORT_HEIGHT =
-  ITEM_LIST_HEIGHT - 16 - AVM_THEME.controlHeight.sm - (TOUCH?.gap ?? 6);
+const ITEM_ROW_HEIGHT = Math.max(60, TOUCH?.min ?? 0);
+const ITEM_ROW_GAP = TOUCH?.gap ?? 6;
 const ITEM_COLUMN_GAP = 12;
 const ITEM_RULE_WIDTH = 1;
 const ITEM_DETAIL_WIDTH =
   ITEM_CONTENT_WIDTH - ITEM_LIST_WIDTH - ITEM_COLUMN_GAP * 2 - ITEM_RULE_WIDTH;
 
 export function buildItemPage(model: ItemPageModel): void {
+  // 按初始持有种类留足空间。筛选或消耗只会减少行数，避免操作时整张菜单移位。
+  const rows = model.run.value ? itemRows(model.run.value, 'all') : [];
+  const listHeight = Math.max(570, 16 + AVM_THEME.controlHeight.sm + rows.length * (ITEM_ROW_HEIGHT + ITEM_ROW_GAP));
   Column({ width: 'fill', height: 'auto', gap: TOUCH?.gap ?? 8, alignItems: 'stretch' }, () => {
     buildTabs('items', model.onGoTab);
     // 零钱与识能碎屑是「本周目的钱」：顶部一条带底衬的「钱袋条」，兑换前后立刻可见。
@@ -583,14 +578,14 @@ export function buildItemPage(model: ItemPageModel): void {
         });
       },
     );
-    Row({ width: 'fill', height: ITEM_LIST_HEIGHT, gap: ITEM_COLUMN_GAP, alignItems: 'stretch' }, () => {
+    Row({ width: 'fill', height: listHeight, gap: ITEM_COLUMN_GAP, alignItems: 'stretch' }, () => {
       // 左：筛选 + 列表，坐在一块底衬上。
       Panel(
         {
           width: ITEM_LIST_WIDTH,
           height: 'fill',
           padding: 8,
-          gap: TOUCH?.gap ?? 6,
+          gap: ITEM_ROW_GAP,
           variant: 'surfaceAlt',
           radius: 8,
           blockPointer: false,
@@ -616,23 +611,18 @@ export function buildItemPage(model: ItemPageModel): void {
             Text('没有物品数据。', { size: 'sm', tone: 'muted' });
             return;
           }
-          // 七个物品在触屏行高下超过左列高度：列表放进滚动视口，筛选行保持固定。
-          Scroll({ width: 'fill', height: ITEM_LIST_VIEWPORT_HEIGHT }, () => {
-            Column({ width: 'fill', gap: TOUCH?.gap ?? 6 }, () => {
-              // 菜单内只会消耗。保持按钮实例，筛选或用尽时折叠行并退出键盘导航。
-              for (const row of itemRows(run, 'all')) {
-                const button = itemRow(
-                  row,
-                  () => model.selectedItemId.value === row.id,
-                  () => model.onSelectItem(row.id),
-                  () => model.run.value,
-                  () => !!model.run.value && itemCount(model.run.value, row.id) > 0 &&
-                    (model.filter.value === 'all' || model.filter.value === row.def.kind),
-                );
-                model.anchors.set(`item:${row.id}`, button);
-              }
-            });
-          });
+          // 菜单内只会消耗。保持按钮实例，筛选或用尽时折叠行并退出键盘导航。
+          for (const row of rows) {
+            const button = itemRow(
+              row,
+              () => model.selectedItemId.value === row.id,
+              () => model.onSelectItem(row.id),
+              () => model.run.value,
+              () => !!model.run.value && itemCount(model.run.value, row.id) > 0 &&
+                (model.filter.value === 'all' || model.filter.value === row.def.kind),
+            );
+            model.anchors.set(`item:${row.id}`, button);
+          }
         },
       );
       // 中缝：一条竖向细金线（比卡头那道 2px 全宽金线轻一档）。
