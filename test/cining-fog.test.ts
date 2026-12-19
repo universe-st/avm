@@ -29,19 +29,16 @@ describe('慈宁宫白雾三态（未知完全遮盖 / 已探索浅雾 / 当前�
     expect(ciningFogState(false, false)).toBe('unknown');
   });
 
-  it('不透明度严格递减：未知 1 > 浅雾 > 当前 0', () => {
+  it('白雾不透明度：未知 1、已探索 0.26、当前 0', () => {
     expect(ciningFogAlpha('unknown')).toBe(1);
+    expect(ciningFogAlpha('explored')).toBe(0.26);
     expect(ciningFogAlpha('visible')).toBe(0);
-    expect(ciningFogAlpha('explored')).toBeGreaterThan(0);
-    expect(ciningFogAlpha('explored')).toBeLessThan(1);
-    expect(ciningFogAlpha('unknown')).toBeGreaterThan(ciningFogAlpha('explored'));
   });
 
-  it('未知区绝不完全透明（不能退回御膳房式黑色暗幕，也不能透出地形）', () => {
+  it('画布使用同一档浅雾，未知区仍由乳白雾完全遮盖', () => {
+    expect(CINING_FOG.exploredAlpha).toBe(ciningFogAlpha('explored'));
     expect(CINING_FOG.unknownAlpha).toBe(1);
-    expect(CINING_FOG.color.toLowerCase()).not.toBe('#05060a');
-    expect(CINING_FOG.exploredAlpha).toBeGreaterThan(0.3);
-    expect(CINING_FOG.exploredAlpha).toBeLessThan(0.6);
+    expect(CINING_FOG.color.toLowerCase()).toBe('#e9e5db');
   });
 
   it('地图面板只透探索过的格（未探索格不画地形）', () => {

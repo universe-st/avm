@@ -11,7 +11,7 @@ import { fogMemoryFor, rememberFogMask } from './kitchen-fog-memory';
  *
  * 与御膳房的黑色暗幕不是同一套观感，但底层口径必须同源：
  * - 未访问 = 高密度乳白雾，**完全遮住**地面与物件（alpha 1）；
- * - 走过但当前看不见 = 浅雾（`exploredAlpha` 0.42），仍读得出走过的路和地标；
+ * - 走过但当前看不见 = 浅雾（`exploredAlpha`），仍读得出走过的路和地标；
  * - 当前视野 = 清楚（alpha 0）。
  *
  * **几何由场景算**（`src/scenes/cining-context.ts` 的 `CiningFogView`）：
@@ -25,7 +25,7 @@ import { fogMemoryFor, rememberFogMask } from './kitchen-fog-memory';
  *    玩家每转一个方向留一条 —— 就是 2026-12-12 御膳房「放射状黑缝」的成因。
  *    白雾里更明显：遮罩被挖掉后，走过的地砖会重新变回乳白。
  * ② **补的雾不能和「视野外」不同色阶**。羽化带补完后，用同一张探索遮罩
- *    把带子提回背景档位（已探索 = 浅雾 0.42、未探索 = 全白 1），
+ *    把带子提回背景档位（已探索 = 浅雾、未探索 = 全白 1），
  *    直边外侧才和相邻格同一档，不会出现「一条比周围更亮/更暗的线」。
  *
  * 性能：暗幕与遮罩都是 1/8 分辨率的 CanvasTexture（48×72 × 96px → 576×864），
@@ -44,7 +44,7 @@ export const CINING_FOG = {
   /** 未访问完全遮盖。 */
   unknownAlpha: 1,
   /** 已探索浅雾：还能读地砖与地标，但明确「不是当前视野」。 */
-  exploredAlpha: 0.42,
+  exploredAlpha: 0.26,
   /** 暗幕/遮罩像素 = 多少设计像素。与御膳房同一档（4 倍实测超预算）。 */
   scale: 8,
   /** 扇形两条直边的羽化带宽（设计 px）。 */
@@ -63,7 +63,7 @@ export function ciningFogState(explored: boolean, visible: boolean): CiningFogSt
   return explored ? 'explored' : 'unknown';
 }
 
-/** 三态对应的白雾不透明度：未知全白 1、浅雾 0.42、当前清楚 0。 */
+/** 三态对应的白雾不透明度：未知全白 1、已探索浅雾、当前清楚 0。 */
 export function ciningFogAlpha(state: CiningFogState): number {
   switch (state) {
     case 'unknown':
@@ -469,9 +469,9 @@ export class CiningFog implements CiningFogApi {
    * 把 8 倍放大后的台阶糊成软边。
    *
    * 与御膳房黑幕的差别：这里补的是**白雾**，终点必须等于背景档位
-   * （已探索 0.42、未探索 1）。做法是先用满 alpha 的白铺带子，再用探索遮罩
-   * `destination-out` 把带子提回 `1 - exploredAlpha` —— 遮罩为 0（未探索）时
-   * 完全保留全白，遮罩为 1（已探索）时恰好剩 0.42。几何一个字没动，
+   * （已探索浅雾、未探索全白）。先用满 alpha 的白铺带子，再用探索遮罩
+   * 以 `1 - exploredAlpha` 做 `destination-out`：遮罩为 0（未探索）时
+   * 完全保留全白，遮罩为 1（已探索）时恰好剩 `exploredAlpha`。几何一个字没动，
    * 带子只往扇形里收，外侧永远比内侧更浓，不存在「转身漏光」。
    */
   private featherVisionEdges(
