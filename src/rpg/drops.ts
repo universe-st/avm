@@ -1,7 +1,7 @@
 /**
  * 掉落（纯函数，2026-12-16 设计定稿）。
  *
- * 每条掉落只有一份真值：**敌人 codexId → 情绪碎片 ×1 + 结算晶片 ×N**
+ * 每条掉落只有一份真值：**敌人 codexId → 情绪碎片 ×1 + 识能碎屑 ×N**
  * （`docs/DESIGN-GROWTH.md` §4.1）。两条投放路径共用同一张表：
  * - 战斗胜利：按本场全部参战（含援军）敌人汇总，`applyDrops()` 自动进包；
  * - 背刺成功：按目标 `battleKind` 取同一份掉落，落到地上等玩家主动拾取。
@@ -30,9 +30,9 @@ export interface DropBundle {
 export const EMPTY_DROPS: DropBundle = { fragments: {}, items: {} };
 
 interface EnemyDropEntry {
-  /** 情绪/品格碎片 id；没有碎片只有晶片的敌人写 null。 */
+  /** 情绪/品格碎片 id；没有碎片只有碎屑的敌人写 null。 */
   readonly fragmentId: string | null;
-  /** 结算晶片数量。 */
+  /** 识能碎屑数量。 */
   readonly chips: number;
 }
 
@@ -154,17 +154,17 @@ export interface ChipExchangeResult {
   readonly ok: boolean;
   /** 兑换后的 RunState；没兑换时原样返回。 */
   readonly run: RunStateV1;
-  /** 这次换掉的晶片数。 */
+  /** 这次换掉的碎屑数。 */
   readonly chips: number;
   /** 这次换到的零钱。 */
   readonly money: number;
 }
 
 /**
- * 把全部结算晶片兑成零钱（1 枚 = 5 零钱，一次全换）。
+ * 把全部识能碎屑兑成零钱（1 枚 = 5 零钱，一次全换）。
  *
  * 同时清掉 `new.chip` 亮标（`removeItem` 已经处理）：库存空了还挂着「新」是坏状态。
- * 没有晶片时不改任何东西，`ok: false`。
+ * 没有碎屑时不改任何东西，`ok: false`。
  */
 export function exchangeChips(run: RunStateV1): ChipExchangeResult {
   const chips = itemCount(run, CHIP_ITEM_ID);
@@ -206,7 +206,7 @@ export function dropLines(drops: DropBundle): DropLine[] {
   return out;
 }
 
-/** 一行文案（世界层提示 / 结算卡兜底文本）：`欢欣的残片 ×1 · 梦域结算晶片 ×1`。 */
+/** 一行文案（世界层提示 / 结算卡兜底文本）：`欢欣的残片 ×1 · 识能碎屑 ×1`。 */
 export function dropSummaryText(drops: DropBundle): string {
   return dropLines(drops)
     .map((line) => line.text)

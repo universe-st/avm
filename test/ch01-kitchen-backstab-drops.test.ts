@@ -40,10 +40,10 @@ describe('背刺掉落：纯逻辑', () => {
       expect(dropsForKitchenKind(kind)).toEqual(dropsForEnemy(KITCHEN_ENEMY_TEMPLATES[kind].type));
     }
     expect(dropSummaryText(dropsForKitchenKind('helper'))).toBe(
-      '欢欣的残片 ×1 · 梦域结算晶片 ×1',
+      '欢欣的残片 ×1 · 识能碎屑 ×1',
     );
     expect(dropSummaryText(dropsForKitchenKind('eunuch'))).toBe(
-      '愤怒的残片 ×1 · 梦域结算晶片 ×1',
+      '愤怒的残片 ×1 · 识能碎屑 ×1',
     );
   });
 });
@@ -139,7 +139,7 @@ describe('生命周期与 DEV 验收字段', () => {
     expect(resetState).toContain('this.groundDrops = [];');
   });
 
-  it('__avmKitchen() 暴露未拾取掉落数 / 最近掉落 id / 零钱与晶片（只读快照）', () => {
+  it('__avmKitchen() 暴露未拾取掉落数 / 最近掉落 id / 零钱与碎屑（只读快照）', () => {
     expect(debugSnapshot).toContain('groundDropCount: this.groundDrops.length');
     expect(debugSnapshot).toContain('nearestGroundDropId: this.findNearGroundDrop()?.id ?? null');
     expect(debugSnapshot).toContain('money: this.bag.read().money');

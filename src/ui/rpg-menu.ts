@@ -108,12 +108,12 @@ export interface ItemPageModel extends RpgPageBase {
   readonly filter: Ref<ItemFilter>;
   readonly notice: Ref<string>;
   readonly allowItemUse: boolean;
-  /** 探索/准备阶段才允许兑换结算晶片；战斗 / 金殿只读。 */
+  /** 探索/准备阶段才允许兑换识能碎屑；战斗 / 金殿只读。 */
   readonly allowExchange: boolean;
   readonly onSelectItem: (id: ItemId) => void;
   readonly onFilter: (filter: ItemFilter) => void;
   readonly onUseItem: (id: ItemId) => void;
-  /** 兑换全部结算晶片 → 零钱（独立于 `onUseItem` 的 use 路径）。 */
+  /** 兑换全部识能碎屑 → 零钱（独立于 `onUseItem` 的 use 路径）。 */
   readonly onExchangeChips: () => void;
 }
 
@@ -436,12 +436,12 @@ function itemRow(
   // 保证四个道具在列表里的图标框完全一致（透明留白不参与视觉尺寸）。
   const iconKey = RPG_UI_ASSET_KEYS.itemTile[row.id as keyof typeof RPG_UI_ASSET_KEYS.itemTile] ?? row.iconKey;
   const icon = button.scene.add.image(0, 0, iconKey).setOrigin(0, 0).setDisplaySize(38, 38);
-  // 结算晶片与详情页同一枚宝石、同一个金色（列表/详情不能一金一白）。
+  // 识能碎屑与详情页同一枚宝石、同一个金色（列表/详情不能一金一白）。
   if (row.tint !== undefined) icon.setTint(row.tint);
   button.setIcon(icon);
   // Button 按「图标 + 文本」整体居中，短名字会让图标右移；固定 label 宽度，
   // 让四个图标从同一个 x 开始。
-  // 130 时「梦域结算晶片」会被切掉一个字（实测截图）；150 仍装得下图标 + 两行文本。
+  // 150 仍装得下图标 + 两行文本。
   button.label.setFixedSize(150, 0);
   return button;
 }
@@ -453,7 +453,7 @@ function itemDetail(id: ItemId, model: ItemPageModel): void {
     Row({ width: 'fill', justifyContent: 'center' }, () => {
       Panel({ width: 96, height: 96, padding: 6, variant: 'surfaceAlt', radius: 8 }, () => {
         const icon = Image({ texture: ITEM_ICON_KEYS[id], width: 'fill', height: 'fill', fit: 'contain' });
-        // 结算晶片走晶片金，与掉落块 / 列表行保持同一个色。
+        // 识能碎屑走碎屑金，与掉落块 / 列表行保持同一个色。
         if (id === CHIP_ITEM_ID) icon.image.setTint(CHIP_GEM_COLOR);
       });
     });
@@ -475,7 +475,7 @@ function itemDetail(id: ItemId, model: ItemPageModel): void {
     Spacer({ grow: 1 });
     if (id === CHIP_ITEM_ID) {
       /**
-       * 结算晶片走**独立的兑换动作**：它不是战斗消耗品，也不能借 `planFieldUse`
+       * 识能碎屑走**独立的兑换动作**：它不是战斗消耗品，也不能借 `planFieldUse`
        * 那条探索 buff 链（DESIGN-GROWTH §4.3）。按钮文案与不可用原因都来自
        * `chipExchangeState()`，与场景侧的 `FieldBag.exchangeChips()` 同一口径。
        */
@@ -537,8 +537,8 @@ const ITEM_DETAIL_WIDTH =
 export function buildItemPage(model: ItemPageModel): void {
   Column({ width: 'fill', height: 'auto', gap: TOUCH?.gap ?? 8, alignItems: 'stretch' }, () => {
     buildTabs('items', model.onGoTab);
-    // 零钱与结算晶片是「本周目的钱」：顶部一条带底衬的「钱袋条」，兑换前后立刻可见。
-    // 左 = 零钱（菱形核心图标 + 大字），右 = 结算晶片（碎片宝石 + 金标），中间留白。
+    // 零钱与识能碎屑是「本周目的钱」：顶部一条带底衬的「钱袋条」，兑换前后立刻可见。
+    // 左 = 零钱（菱形核心图标 + 大字），右 = 识能碎屑（碎片宝石 + 金标），中间留白。
     Panel(
       {
         width: 'fill',
@@ -561,7 +561,7 @@ export function buildItemPage(model: ItemPageModel): void {
         const chipIcon = Image({ texture: GROWTH_UI_ASSET_KEYS.fragmentGem, width: 26, height: 26 });
         chipIcon.image.setTint(CHIP_GEM_COLOR);
         Column({ gap: 0, alignItems: 'end' }, () => {
-          Text('结算晶片', { size: 'xs', tone: 'muted' });
+          Text(ITEM_DEFS[CHIP_ITEM_ID].name, { size: 'xs', tone: 'muted' });
           Text(() => `×${chipCount(model.run.value)}`, { size: 'md', style: displayFontStyle(24) });
         });
       },

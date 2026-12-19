@@ -3906,7 +3906,7 @@ export class Ch01DormScene extends UIScene {
       onUnlockHeartNode: (characterId, nodeId) => this.bag.unlockHeartNode(characterId, nodeId),
       onViewItem: (id) => this.bag.view(id),
       onUseItem: (id) => this.bag.use(id),
-      // 结算晶片兑换（2026-12-16 任务 2）：与使用道具同一道门（手机到手后的自由活动 / 准备阶段）。
+      // 识能碎屑兑换（2026-12-16 任务 2）：与使用道具同一道门（手机到手后的自由活动 / 准备阶段）。
       onExchangeChips: () => this.bag.exchangeChips(),
       onClose: () => {
         this.menuModal = null;

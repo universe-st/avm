@@ -47,14 +47,14 @@ describe('技能页美化接线', () => {
 describe('物品页钱袋条与兑换预览', () => {
   const page = sliceBetween(RPG_MENU, 'export function buildItemPage(', '/* ----');
 
-  it('顶部是带底衬的钱袋条：零钱大字 + 结算晶片金标', () => {
+  it('顶部是带底衬的钱袋条：零钱大字 + 识能碎屑金标', () => {
     expect(page).toContain("variant: 'surfaceAlt'");
     expect(page).toContain('moneyAmountText(model.run.value)');
     expect(page).toContain('CHIP_GEM_COLOR');
     expect(page).toContain('chipCount(model.run.value)');
   });
 
-  it('结算晶片详情有兑换预览，按钮/原因仍是 chipExchangeState', () => {
+  it('识能碎屑详情有兑换预览，按钮/原因仍是 chipExchangeState', () => {
     expect(RPG_MENU).toContain('chipExchangePreview(model.run.value)');
     expect(RPG_MENU).toContain('chipExchangeState(model.run.value, model.allowExchange)');
     expect(RPG_MENU).toContain('1 枚 = ¥${CHIP_EXCHANGE_VALUE}');

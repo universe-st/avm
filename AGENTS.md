@@ -18,7 +18,7 @@ M1a。已交付：M0.9 的全部内容 + 第一章第一节《寝室》（单房
 
 **等级 / 属性 / 物品 v1（2026-11-30）已接入**：`RunState`（等级/经验/当前 HP/背包/持续 buff）→ 战斗队伍；经验曲线与反刷、暴击、意志、普通攻击/待机、战斗物品/攻击道具、床/桌一次性战利品、菜单角色/物品页。HP 战斗之间延续（战败回满），存档 v1 可选 `run` 字段。见 `docs/DESIGN-RPG.md`。
 
-**养成系统（2026-12-16）已接入**：碎片（情绪/品格各 7 种 × 4 档）、掉落（战斗胜利与背刺同表）、技能升级（情绪碎片，多情绪标签）、心图（品格碎片，7 分支 × 4 节点）、结算晶片兑零钱；菜单新增「技能 / 心图」页签。见 `docs/DESIGN-GROWTH.md`。**当前剧情不掉品格碎片**（心图靠预览演示验收）；学校地图与小卖部未做。
+**养成系统（2026-12-16）已接入**：碎片（情绪/品格各 7 种 × 4 档）、掉落（战斗胜利与背刺同表）、技能升级（情绪碎片，多情绪标签）、心图（品格碎片，7 分支 × 4 节点）、识能碎屑兑零钱；菜单新增「技能 / 心图」页签。见 `docs/DESIGN-GROWTH.md`。**当前剧情不掉品格碎片**（心图靠预览演示验收）；学校地图与小卖部未做。
 
 尚未接入：多个可操控角色（队伍 UI/换人）、EP/核心暴露/Boss、第三节。没有计划不要继续扩章节。
 
@@ -780,7 +780,7 @@ pnpm android:release
     - 技能升级在 `src/rpg/skills-upgrade.ts`：`SKILL_EMOTION_TAGS` 是技能情绪标签唯一真值（解离突刺 = 欢欣 / 愤怒 / 宁静）；每升一级对**每个情绪标签各交 1 枚**同档碎片（1→2 残片 … 4→5 瑰宝）；上限 Lv.5；威力 `power × (1 + 0.1 × (level − 1))`，**只作用于玩家技能**。普通攻击与无情绪标签技能不可升级。
     - 心图在 `src/rpg/heart-map.ts`：7 分支 × 4 节点（`heart.<virtue>.<tier>`），前置=同分支前一节点，消耗 1 枚同档品格碎片；**分支不互斥、28 节点可全部点满**；节点给属性（仁义→生命、勇敢→攻击、忠诚→防御、谦逊→闪避、理性→暴击、勤奋→速度、节制→意识强度），`heart.brave.treasure` 另解锁主动技能 `player.pofu`「破釜突刺」；生命节点点亮时当前生命同步 +同值。
     - **`statsForRun(run, character)` 是玩家有效属性唯一入口**（等级基础 + 心图加成）：战斗队伍、菜单属性卡/摘要、`totalCrit`、战斗结算回血上限、读档 hp 夹取全部走它；`statsForLevel` 只算等级基础/升级成长。别漏一处导致「面板有加成、战斗没有」或读档 HP 被基础值压低。
-    - 掉落在 `src/rpg/drops.ts`：按敌人 `codexId ?? id` 查表；胜利与背刺**同一张表**。战斗胜利自动入包并在胜利结算列出掉落；战败无掉落；**背刺掉落落在地面、需主动拾取、不给经验**（与 10 秒伪装/`clearedEnemies` 生命周期一致，不跨场景保存）。结算晶片 `chip` 幻影也少量掉、矿工主掉；1 枚 = 5 零钱，物品页兑换；学校小卖部未做。
+    - 掉落在 `src/rpg/drops.ts`：按敌人 `codexId ?? id` 查表；胜利与背刺**同一张表**。战斗胜利自动入包并在胜利结算列出掉落；战败无掉落；**背刺掉落落在地面、需主动拾取、不给经验**（与 10 秒伪装/`clearedEnemies` 生命周期一致，不跨场景保存）。识能碎屑 `chip` 幻影也少量掉、矿工主掉；1 枚 = 5 零钱，物品页兑换；学校小卖部未做。
     - 当前剧情能打赢的只有御膳房幻影：**品格碎片与幸福/尴尬当前没有来源**（用户拍板心图只做界面/逻辑，来源留后续）；不要擅自给幻影加品格掉落。预览 `previewRun()` 带演示碎片，只用于验收，不写盘。
     - 存档仍是 v1：`RunStateV1` 扩展 `fragments` / `money`，`CharacterStateV1` 扩展 `skillLevels` / `heartNodes`；旧档缺字段补默认。护栏：`test/rpg-fragments.test.ts`、`test/rpg-skill-upgrade.test.ts`、`test/rpg-drops.test.ts`、`test/rpg-heart-map.test.ts`、`test/ch01-kitchen-backstab-drops.test.ts`、`test/battle-victory-drops.test.ts`。
     - **心图 UI 是星盘（2026-12-16 用户要求：天赋分支图 / 原神命之座风格）**：几何/状态样式的真值在 `src/ui/heart-map-view.ts`（`heartMapLayout` / `heartNodeVisualState` / `heartLinkStyle`，单测 `test/heart-map-view.test.ts` 锁 28 节点不出界不重叠与标签不压节点）；`rpg-menu.ts` 只消费它，不要退回 7 行节点按钮。美化素材在 `GROWTH_UI_ASSET_KEYS`（core bundle），情绪/品格色表在 `src/theme/fragment-colors.ts`，技能/碎片图标映射在 `src/ui/growth-icons.ts`；模态内不写 tween（`test/beautify-wp5-menus.test.ts` 护栏），静态高亮即 reduced-motion 降级。

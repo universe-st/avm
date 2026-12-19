@@ -184,7 +184,7 @@ export interface SettlementView extends VictoryView {
   readonly hpValueText: string;
   /** 掉落清单（名称 × 数量）；战败 / 没有掉落时为空数组。 */
   readonly drops: readonly DropLine[];
-  /** 一行兜底文本：`欢欣的残片 ×1 · 梦域结算晶片 ×1`。 */
+  /** 一行兜底文本：`欢欣的残片 ×1 · 识能碎屑 ×1`。 */
   readonly dropsText: string;
 }
 

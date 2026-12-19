@@ -76,7 +76,7 @@ describe('碎片色表', () => {
     expect(virtue.size).toBe(VIRTUE_FRAGMENT_KINDS.length);
   });
 
-  it('颜色都是合法的 24 位色值，且不与晶片金撞色', () => {
+  it('颜色都是合法的 24 位色值，且不与碎屑金撞色', () => {
     const all: number[] = [
       ...Object.values(EMOTION_FRAGMENT_COLORS),
       ...Object.values(VIRTUE_FRAGMENT_COLORS),
@@ -89,7 +89,7 @@ describe('碎片色表', () => {
     expect(all.every((value) => value !== CHIP_GEM_COLOR)).toBe(true);
   });
 
-  it('碎片 id → 颜色：情绪走情绪色、品格走品格色、坏 id 回落晶片金', () => {
+  it('碎片 id → 颜色：情绪走情绪色、品格走品格色、坏 id 回落碎屑金', () => {
     expect(fragmentColor('emo.joy.shard')).toBe(EMOTION_FRAGMENT_COLORS.joy);
     expect(fragmentColor('emo.calm.treasure')).toBe(EMOTION_FRAGMENT_COLORS.calm);
     expect(fragmentColor('virtue.brave.treasure')).toBe(VIRTUE_FRAGMENT_COLORS.brave);
@@ -98,18 +98,18 @@ describe('碎片色表', () => {
 });
 
 describe('掉落图标 / 地面掉落颜色', () => {
-  it('碎片行用碎片宝石 + 情绪色；结算晶片行用宝石 + 晶片金', () => {
+  it('碎片行用碎片宝石 + 情绪色；识能碎屑行用宝石 + 碎屑金', () => {
     expect(dropIconFor(line({ id: 'emo.angry.shard' }))).toEqual({
       texture: GROWTH_UI_ASSET_KEYS.fragmentGem,
       tint: EMOTION_FRAGMENT_COLORS.angry,
     });
-    expect(dropIconFor(line({ id: 'chip', name: '梦域结算晶片', kind: 'item' }))).toEqual({
+    expect(dropIconFor(line({ id: 'chip', name: '识能碎屑', kind: 'item' }))).toEqual({
       texture: GROWTH_UI_ASSET_KEYS.fragmentGem,
       tint: CHIP_GEM_COLOR,
     });
   });
 
-  it('地面掉落取第一件碎片的颜色；只有晶片时是金色', () => {
+  it('地面掉落取第一件碎片的颜色；只有碎屑时是金色', () => {
     const withFragment: DropBundle = {
       fragments: { 'emo.calm.shard': 1 },
       items: { chip: 1 },

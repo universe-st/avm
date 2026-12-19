@@ -52,9 +52,9 @@ describe('胜利结算视图带掉落', () => {
     expect(view.drops.map((line) => line.text)).toEqual([
       '欢欣的残片 ×1',
       '宁静的残片 ×1',
-      '梦域结算晶片 ×2',
+      '识能碎屑 ×2',
     ]);
-    expect(view.dropsText).toBe('欢欣的残片 ×1 · 宁静的残片 ×1 · 梦域结算晶片 ×2');
+    expect(view.dropsText).toBe('欢欣的残片 ×1 · 宁静的残片 ×1 · 识能碎屑 ×2');
   });
 
   it('旧结算文案（rows）一个字都不变——掉落是独立的一块', () => {

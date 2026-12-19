@@ -182,7 +182,7 @@ describe('rpg menu model', () => {
     });
   });
 
-  describe('结算晶片（任务 2）', () => {
+  describe('识能碎屑（任务 2）', () => {
     const withChip = { ...run, inventory: { ...run.inventory, chip: 2 } };
 
     it('chip 出现在「全部」里、归「兑换」，图标复用现有 core key', () => {
@@ -203,7 +203,7 @@ describe('rpg menu model', () => {
       expect(ITEM_ICON_KEYS.chip).toBe(GROWTH_UI_ASSET_KEYS.fragmentGem);
     });
 
-    it('兑换状态：有晶片 + 非战斗可换；数量/折算值与 1 枚 = 5 零钱一致', () => {
+    it('兑换状态：有碎屑 + 非战斗可换；数量/折算值与 1 枚 = 5 零钱一致', () => {
       expect(chipExchangeState(withChip, true)).toEqual({
         enabled: true,
         reason: '兑换全部 2 枚 · 得到 ¥10',
@@ -217,7 +217,7 @@ describe('rpg menu model', () => {
       });
       expect(chipExchangeState(run, true)).toMatchObject({
         enabled: false,
-        reason: '没有结算晶片',
+        reason: '没有识能碎屑',
       });
       expect(chipExchangeState(null, true).enabled).toBe(false);
     });
@@ -238,14 +238,14 @@ describe('rpg menu model', () => {
       expect(moneyAmountText(null)).toBe('¥0');
     });
 
-    it('兑换预览：按晶片数算零钱，没有晶片时给空态文案', () => {
+    it('兑换预览：按碎屑数算零钱，没有碎屑时给空态文案', () => {
       expect(chipExchangePreview(withChip)).toEqual({ chips: 2, value: 10, text: '可兑换 ¥10' });
       expect(chipExchangePreview(run)).toMatchObject({
         chips: 0,
         value: 0,
-        text: '暂无可兑换的结算晶片',
+        text: '暂无可兑换的识能碎屑',
       });
-      expect(chipExchangePreview(null).text).toBe('暂无可兑换的结算晶片');
+      expect(chipExchangePreview(null).text).toBe('暂无可兑换的识能碎屑');
     });
   });
 });

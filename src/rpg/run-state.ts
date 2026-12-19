@@ -88,7 +88,7 @@ const PREVIEW_VIRTUE_FRAGMENTS: Readonly<Record<string, number>> = Object.fromEn
 export function previewRun(): RunStateV1 {
   return {
     ...starterRun(),
-    // 结算晶片给 2 枚：物品页截图能同时看到「兑换」与零钱变化，兑换后归零。
+    // 识能碎屑给 2 枚：物品页截图能同时看到「兑换」与零钱变化，兑换后归零。
     inventory: { phone: 1, spicy: 1, bun: 3, flour: 3, chip: 2 },
     // 情绪碎片（任务 1）与品格碎片（任务 3）都在：技能页、心图页同一份预览里都能演示。
     fragments: { ...PREVIEW_FRAGMENTS, ...PREVIEW_VIRTUE_FRAGMENTS },

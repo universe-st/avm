@@ -541,7 +541,7 @@ function composeSettlementBlock(
  * 掉落块（2026-12-16 任务 2）：一块 `surfaceAlt` 面板，逐行「名称 ×数量」。
  *
  * 只在**胜利**有掉落时建（战败报告里 `drops` 为空 → 整块不出现）。
- * 名称已经在 `src/rpg/drops.ts` 解析好（碎片走 `fragmentName()`，晶片走物品名），
+ * 名称已经在 `src/rpg/drops.ts` 解析好（碎片走 `fragmentName()`，碎屑走物品名），
  * UI 不认识 id。
  */
 function composeDropsBlock(
@@ -561,7 +561,7 @@ function composeDropsBlock(
           Text(`◆ ${view.drops.length}`, { size: 'xs', tone: 'muted' });
         });
         for (const line of view.drops) {
-          // 每行一枚碎片宝石：碎片按情绪/品格色，结算晶片走金色（同一份主题色表）。
+          // 每行一枚碎片宝石：碎片按情绪/品格色，识能碎屑走金色（同一份主题色表）。
           const paint = dropIconFor(line);
           Row({ width: 'fill', gap: 10, alignItems: 'center' }, () => {
             const icon = Image({ texture: paint.texture, width: 26, height: 26, fit: 'contain' });

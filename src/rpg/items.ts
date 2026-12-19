@@ -17,7 +17,7 @@ export type ItemId = 'phone' | 'spicy' | 'bun' | 'flour' | 'chip';
  * 物品大类。
  *
  * `exchange` 是 2026-12-16 加的一类：**不是战斗消耗品**，只在物品详情里兑换
- * （梦域结算晶片 → 零钱）。它没有 field/battle/attack 任何一个上下文，
+ * （识能碎屑 → 零钱）。它没有 field/battle/attack 任何一个上下文，
  * 所以战斗物品窗与攻击道具窗天然拿不到它（两处都按上下文 + `consumable` 过滤）。
  */
 export type ItemKind = 'story' | 'consumable' | 'exchange';
@@ -50,7 +50,7 @@ export const SPICY_CRIT_BONUS = 3;
 export const FLOUR_CRIT_DOWN = 3;
 /** 小馒头固定回复量（2026-12-01 用户要求：不要按最大生命百分比，前期太强）。 */
 export const BUN_HEAL = 20;
-/** 结算晶片的物品 id（掉落与兑换共用；不要在场景里再写一遍字符串）。 */
+/** 识能碎屑的物品 id（掉落与兑换共用；不要在场景里再写一遍字符串）。 */
 export const CHIP_ITEM_ID = 'chip';
 /** 兑换价（`docs/DESIGN-GROWTH.md` §4.3：1 枚 = 5 零钱）。 */
 export const CHIP_EXCHANGE_VALUE = 5;
@@ -94,7 +94,7 @@ export const ITEM_DEFS: Readonly<Record<ItemId, ItemDef>> = {
   },
   chip: {
     id: 'chip',
-    name: '梦域结算晶片',
+    name: '识能碎屑',
     kind: 'exchange',
     // 故意没有任何使用上下文：它不进战斗物品窗，也不进攻击道具窗（DESIGN-GROWTH §4.3）。
     contexts: [],

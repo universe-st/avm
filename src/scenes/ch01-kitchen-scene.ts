@@ -508,7 +508,7 @@ interface GroundDrop {
   readonly id: string;
   readonly position: MapPoint;
   readonly drops: DropBundle;
-  /** 世界层名称提示：`欢欣的残片 ×1 · 梦域结算晶片 ×1`。 */
+  /** 世界层名称提示：`欢欣的残片 ×1 · 识能碎屑 ×1`。 */
   readonly labelText: Phaser.GameObjects.Text;
   /** 名称提示的深色圆角底衬（压在文字下面一层，黑底上也能读清）。 */
   readonly labelPlate: Phaser.GameObjects.Graphics;
@@ -1973,7 +1973,7 @@ export class Ch01KitchenScene extends UIScene {
         text: dropSummaryText(drop.drops),
       })),
       nearestGroundDropId: this.findNearGroundDrop()?.id ?? null,
-      /** 零钱 / 结算晶片（兑换前后对比；预览读的是本次场景样本，不写盘）。 */
+      /** 零钱 / 识能碎屑（兑换前后对比；预览读的是本次场景样本，不写盘）。 */
       money: this.bag.read().money,
       chips: this.bag.read().inventory['chip'] ?? 0,
     };
@@ -5182,7 +5182,7 @@ export class Ch01KitchenScene extends UIScene {
      * 所以不会被暗幕吃掉。
      */
     const depth = LAYERS.markers + 20;
-    // 星晶颜色跟着主要碎片走（同一份 `fragment-colors` 色表）；只有晶片时是晶片金。
+    // 星晶颜色跟着主要碎片走（同一份 `fragment-colors` 色表）；只有碎屑时是碎屑金。
     const tint = dropBundleTint(drops);
     // 柔和光晕：两层 ADD 椭圆（不用硬边 fillCircle 冒充柔光），压在地面上。
     const glow = [
@@ -6774,7 +6774,7 @@ export class Ch01KitchenScene extends UIScene {
       onUnlockHeartNode: (characterId, nodeId) => this.bag.unlockHeartNode(characterId, nodeId),
       onViewItem: (id) => this.bag.view(id),
       onUseItem: (id) => this.bag.use(id),
-      // 结算晶片兑换（任务 2）：探索/准备阶段可换，战斗中（本菜单）只读。
+      // 识能碎屑兑换（任务 2）：探索/准备阶段可换，战斗中（本菜单）只读。
       onExchangeChips: () => this.bag.exchangeChips(),
       onClose: () => {
         this.menuModal = null;

@@ -25,7 +25,7 @@ import { KITCHEN_ENEMY_TEMPLATES } from '../src/battle/data/kitchen-battle';
  */
 
 describe('掉落表（按 codexId）', () => {
-  it('六种敌人的碎片与结算晶片逐行对齐设计表', () => {
+  it('六种敌人的碎片与识能碎屑逐行对齐设计表', () => {
     const table = [
       ['cook-phantom', 'emo.calm.shard', 1],
       ['helper-phantom', 'emo.joy.shard', 1],
@@ -42,7 +42,7 @@ describe('掉落表（按 codexId）', () => {
     }
   });
 
-  it('矿工的品格碎片是结晶档（不是残片），晶片是 2 枚', () => {
+  it('矿工的品格碎片是结晶档（不是残片），碎屑是 2 枚', () => {
     const drop = dropsForEnemy('miner.clear-unit');
     expect(drop.fragments).toEqual({ 'virtue.diligent.crystal': 1 });
     expect(drop.items.chip).toBe(2);
@@ -68,7 +68,7 @@ describe('掉落表（按 codexId）', () => {
 });
 
 describe('遭遇战汇总', () => {
-  it('逐只累加：两只御厨 = 两枚宁静残片 + 两枚结算晶片', () => {
+  it('逐只累加：两只御厨 = 两枚宁静残片 + 两枚识能碎屑', () => {
     const drop = dropsForEncounter([
       { codexId: 'cook-phantom', id: 'cook-phantom#1' },
       { codexId: 'cook-phantom', id: 'cook-phantom#2' },
@@ -121,7 +121,7 @@ describe('遭遇战汇总', () => {
 });
 
 describe('掉落入包（applyDrops）', () => {
-  it('碎片与晶片都进对应的库存，原 run 不被修改', () => {
+  it('碎片与碎屑都进对应的库存，原 run 不被修改', () => {
     const run = starterRun();
     const next = applyDrops(run, dropsForEnemy('cook-phantom'));
     expect(next).not.toBe(run);
@@ -140,7 +140,7 @@ describe('掉落入包（applyDrops）', () => {
     expect(twice.inventory.chip).toBe(2);
   });
 
-  it('上限 99：碎片与晶片都不会溢出', () => {
+  it('上限 99：碎片与碎屑都不会溢出', () => {
     const full = {
       ...starterRun(),
       fragments: { 'emo.joy.shard': 99 },
@@ -160,7 +160,7 @@ describe('掉落入包（applyDrops）', () => {
   });
 });
 
-describe('结算晶片兑换（exchangeChips）', () => {
+describe('识能碎屑兑换（exchangeChips）', () => {
   it('1 枚 = 5 零钱，一次全换，库存与 new 标记一起清掉', () => {
     const run = { ...starterRun(), inventory: { chip: 3 }, money: 7, flags: { 'new.chip': true } };
     const result = exchangeChips(run);
@@ -175,7 +175,7 @@ describe('结算晶片兑换（exchangeChips）', () => {
     expect(run.money).toBe(7);
   });
 
-  it('没有晶片时 ok=false、原样返回（不白扣零钱、不改存档）', () => {
+  it('没有碎屑时 ok=false、原样返回（不白扣零钱、不改存档）', () => {
     const run = starterRun();
     const result = exchangeChips(run);
     expect(result).toMatchObject({ ok: false, chips: 0, money: 0 });
@@ -185,8 +185,8 @@ describe('结算晶片兑换（exchangeChips）', () => {
   it('兑换价与物品定义对得上（1 枚 = 5 零钱）', () => {
     expect(CHIP_EXCHANGE_VALUE).toBe(5);
     expect(ITEM_DEFS[CHIP_ITEM_ID].kind).toBe('exchange');
-    expect(ITEM_DEFS[CHIP_ITEM_ID].name).toBe('梦域结算晶片');
-    // 结算晶片不是任何战斗入口的道具：它没有 field/battle/attack 上下文。
+    expect(ITEM_DEFS[CHIP_ITEM_ID].name).toBe('识能碎屑');
+    // 识能碎屑不是任何战斗入口的道具：它没有 field/battle/attack 上下文。
     expect(ITEM_DEFS[CHIP_ITEM_ID].contexts).toEqual([]);
     expect(ITEM_ORDER).toContain(CHIP_ITEM_ID);
     expect(itemDef(CHIP_ITEM_ID)?.useLabel).toBe('兑换');
@@ -196,10 +196,10 @@ describe('结算晶片兑换（exchangeChips）', () => {
 describe('掉落清单（dropLines / dropSummaryText）', () => {
   it('碎片在前、物品在后，文案是「名称 ×数量」', () => {
     const lines = dropLines(dropsForEnemy('miner.clear-unit'));
-    expect(lines.map((line) => line.text)).toEqual(['勤奋的结晶 ×1', '梦域结算晶片 ×2']);
+    expect(lines.map((line) => line.text)).toEqual(['勤奋的结晶 ×1', '识能碎屑 ×2']);
     expect(lines.map((line) => line.kind)).toEqual(['fragment', 'item']);
     expect(dropSummaryText(dropsForEnemy('helper-phantom'))).toBe(
-      '欢欣的残片 ×1 · 梦域结算晶片 ×1',
+      '欢欣的残片 ×1 · 识能碎屑 ×1',
     );
   });
 
@@ -234,7 +234,7 @@ describe('旧档与预览兼容', () => {
     expect(exchanged.run.money).toBe(5);
   });
 
-  it('预览 run 带 2 枚结算晶片（截图/兑换演示），但兑换只改样本', () => {
+  it('预览 run 带 2 枚识能碎屑（截图/兑换演示），但兑换只改样本', () => {
     const preview = previewRun();
     expect(preview.inventory.chip).toBe(2);
     const exchanged = exchangeChips(preview);

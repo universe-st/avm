@@ -9,7 +9,7 @@
  * - 只服务于**深色 UI**（卡片 `surface` / `surfaceAlt`），明度都压在 0.55–0.9，
  *   这样 `fragmentGem` 的鎏金线稿乘上颜色后仍然读得出来；
  * - 同族 7 色拉开色相，相邻色相之间至少差 40°（黄 / 橙 / 红 / 紫 / 青灰 / 亮黄 / 青绿）；
- * - 晶片是「钱」，不属于 56 件碎片，单独给一枚暖金。
+ * - 碎屑是「钱」，不属于 56 件碎片，单独给一枚暖金。
  *
  * 本文件**不 import 任何东西**：它是主题真值，UI / 场景 / 单测都能直接读，
  * 也不会把 Phaser 拉进 Node 测试。十六进制只允许出现在这里。
@@ -51,15 +51,15 @@ export const VIRTUE_FRAGMENT_COLORS = {
   diligent: 0xe3cf82,
 } as const;
 
-/** 结算晶片的「钱」色：与主题鎏金同族，但更亮一档，压得住卡面。 */
+/** 识能碎屑的「钱」色：与主题鎏金同族，但更亮一档，压得住卡面。 */
 export const CHIP_GEM_COLOR = 0xf0d79a;
 
-/** 情绪色；未知 key 回落到晶片金（坏数据也能显示，不抛错）。 */
+/** 情绪色；未知 key 回落到碎屑金（坏数据也能显示，不抛错）。 */
 export function emotionColor(key: string): number {
   return (EMOTION_FRAGMENT_COLORS as Readonly<Record<string, number>>)[key] ?? CHIP_GEM_COLOR;
 }
 
-/** 品格色；未知 key 回落到晶片金。 */
+/** 品格色；未知 key 回落到碎屑金。 */
 export function virtueColor(key: string): number {
   return (VIRTUE_FRAGMENT_COLORS as Readonly<Record<string, number>>)[key] ?? CHIP_GEM_COLOR;
 }

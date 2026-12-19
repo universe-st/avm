@@ -160,9 +160,9 @@ export interface GameMenuOptions {
     readonly run?: RunStateV1;
   };
   /**
-   * 兑换全部梦域结算晶片 → 零钱（2026-12-16 任务 2）。
+   * 兑换全部识能碎屑 → 零钱（2026-12-16 任务 2）。
    *
-   * 独立于 `onUseItem`：结算晶片不是消耗品，别有任何人把它塞进 `planFieldUse` 那条链。
+   * 独立于 `onUseItem`：识能碎屑不是消耗品，别有任何人把它塞进 `planFieldUse` 那条链。
    * 省略 = 物品页的兑换按钮只读。
    */
   readonly onExchangeChips?: () => {

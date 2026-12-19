@@ -69,7 +69,7 @@ export function skillUnlockNote(skillId: string): string | null {
   return `心图 · ${node.virtueName}${node.tierName}解锁`;
 }
 
-/** 碎片 id → 代表色（情绪 / 品格两族，未知 id 回落晶片金）。 */
+/** 碎片 id → 代表色（情绪 / 品格两族，未知 id 回落碎屑金）。 */
 export function fragmentColor(id: string): number {
   const def = fragmentDef(id);
   return familyColor(def?.family ?? null, def?.key ?? '');
@@ -81,7 +81,7 @@ function familyColor(family: FragmentFamily | null, key: string): number {
   return CHIP_GEM_COLOR;
 }
 
-/** 一行掉落的图标画法：碎片按情绪/品格色，结算晶片走金色。 */
+/** 一行掉落的图标画法：碎片按情绪/品格色，识能碎屑走金色。 */
 export interface DropIconPaint {
   readonly texture: string;
   readonly tint: number;
@@ -90,7 +90,7 @@ export interface DropIconPaint {
 /**
  * 掉落行图标：统一复用 `fragmentGem`（不新增图片资源）。
  *
- * 碎片：按碎片 id 上色；结算晶片 / 其它物品：晶片金。
+ * 碎片：按碎片 id 上色；识能碎屑 / 其它物品：碎屑金。
  */
 export function dropIconFor(line: DropLine): DropIconPaint {
   if (line.kind === 'fragment') {

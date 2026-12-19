@@ -281,7 +281,7 @@ export interface ItemRow {
   readonly count: number;
   readonly contextLabel: string;
   readonly iconKey: string;
-  /** 图标染色（结算晶片的金色）；其它物品为 undefined = 原样显示。 */
+  /** 图标染色（识能碎屑的金色）；其它物品为 undefined = 原样显示。 */
   readonly tint?: number;
 }
 
@@ -290,8 +290,8 @@ export const ITEM_ICON_KEYS: Readonly<Record<ItemId, string>> = {
   spicy: RPG_UI_ASSET_KEYS.item.spicy,
   bun: RPG_UI_ASSET_KEYS.item.bun,
   flour: RPG_UI_ASSET_KEYS.item.flour,
-  // 结算晶片没有专属美术：复用养成素材里的碎片宝石（与掉落块、技能消耗同一枚），
-  // 只按晶片金染色；不新造资源 key、不跑生成素材（任务 2 的明确约束）。
+  // 识能碎屑没有专属美术：复用养成素材里的碎片宝石（与掉落块、技能消耗同一枚），
+  // 只按碎屑金染色；不新造资源 key、不跑生成素材（任务 2 的明确约束）。
   chip: GROWTH_UI_ASSET_KEYS.fragmentGem,
 };
 
@@ -357,7 +357,7 @@ export function itemUseState(
   if (!allowItemUse) return { enabled: false, reason: '战斗中只读' };
   if (id === 'phone') return { enabled: true, reason: '查看剧情道具' };
   // 兑换是独立动作（`chipExchangeState`）：这里只负责让通用「使用」按钮留在不可用态，
-  // 免得结算晶片混进 `planFieldUse` 的 buff 链。
+  // 免得识能碎屑混进 `planFieldUse` 的 buff 链。
   if (def.kind === 'exchange') return { enabled: false, reason: '在详情里兑换' };
   if (!itemUsableIn(id, 'field')) {
     if (itemUsableIn(id, 'battle')) return { enabled: false, reason: '战斗中使用' };
@@ -372,16 +372,16 @@ export function itemUseState(
 }
 
 /* ------------------------------------------------------------------ *
- * 结算晶片兑换（任务 2）：独立于 `planFieldUse` 的一条路
+ * 识能碎屑兑换（任务 2）：独立于 `planFieldUse` 的一条路
  * ------------------------------------------------------------------ */
 
 export interface ChipExchangeState {
-  /** 可以兑换（有晶片 + 非战斗只读）。 */
+  /** 可以兑换（有碎屑 + 非战斗只读）。 */
   readonly enabled: boolean;
   /** 不可兑换时给玩家看的原因；可兑换时是动作摘要。 */
   readonly reason: string;
   readonly chips: number;
-  /** 这批晶片能换到的零钱。 */
+  /** 这批碎屑能换到的零钱。 */
   readonly value: number;
 }
 
@@ -389,12 +389,12 @@ export function chipExchangeState(run: RunStateV1 | null, allowExchange: boolean
   if (!run) return { enabled: false, reason: '没有角色数据', chips: 0, value: 0 };
   const chips = Math.max(0, Math.floor(run.inventory[CHIP_ITEM_ID] ?? 0));
   const value = chips * CHIP_EXCHANGE_VALUE;
-  if (chips <= 0) return { enabled: false, reason: '没有结算晶片', chips, value };
+  if (chips <= 0) return { enabled: false, reason: `没有${ITEM_DEFS[CHIP_ITEM_ID].name}`, chips, value };
   if (!allowExchange) return { enabled: false, reason: '战斗中只读', chips, value };
   return { enabled: true, reason: `兑换全部 ${chips} 枚 · 得到 ¥${value}`, chips, value };
 }
 
-/** 详情面板里那行兑换预览：`可兑换 ¥10` / `暂无可兑换的结算晶片`。 */
+/** 详情面板里那行兑换预览：`可兑换 ¥10` / `暂无可兑换的识能碎屑`。 */
 export interface ChipExchangePreview {
   readonly chips: number;
   readonly value: number;
@@ -413,7 +413,7 @@ export function chipExchangePreview(run: RunStateV1 | null): ChipExchangePreview
   return {
     chips,
     value,
-    text: chips > 0 ? `可兑换 ¥${value}` : '暂无可兑换的结算晶片',
+    text: chips > 0 ? `可兑换 ¥${value}` : `暂无可兑换的${ITEM_DEFS[CHIP_ITEM_ID].name}`,
   };
 }
 
@@ -427,7 +427,7 @@ export function moneyAmountText(run: RunStateV1 | null): string {
   return `¥${run ? Math.max(0, Math.floor(run.money)) : 0}`;
 }
 
-/** 当前晶片数量（物品页摘要用；预览不写盘也照样显示）。 */
+/** 当前碎屑数量（物品页摘要用；预览不写盘也照样显示）。 */
 export function chipCount(run: RunStateV1 | null): number {
   return run ? itemCount(run, CHIP_ITEM_ID) : 0;
 }
