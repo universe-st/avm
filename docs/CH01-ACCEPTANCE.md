@@ -1283,3 +1283,14 @@ Chromium 153.0.8010.12 共 131/131 项通过。触屏 390×844 DPR 2.2 主验 40
 
 - `dist/android/assassins-vs-miners-0.1.99.apk` 共 92,807,955 字节，SHA-256 为 `7ec08e134a120bce6ae0f408b8344a78c1b55ab1e3a757841e4b13f71d6f2d0a`。
 - 坚果云 `刺客大战矿工/刺客大战矿工-Android-v0.1.99-20261219-1804-慈宁宫.apk` 已回读并逐字节比对。核实新旧文件摘要后按约定移除云端 0.1.98，保留原视频和素材压缩包。
+
+## 61. 慈宁宫视觉复审与 0.1.100 发布（2026-12-19）
+
+发布前完成慈宁宫视觉复审并推送 `fa4e42d`、`87a2502`；用户贴实机图指出东石院半截檐仍不自然，随后 `aaac414`、`6de7409` 删除全部 4 座半截檐立物、运行时 `eave.webp`、资源键/bundle 与源切片，立物最终 57 处 / 13 类、资源键 408。完整记录见 [CINING-VISUAL-REVIEW.md](CINING-VISUAL-REVIEW.md) 与 [CINING-ACCEPTANCE.md](CINING-ACCEPTANCE.md) 的视觉复审及 0.1.100 发版节。
+
+版本递增提交 `5660968` 已推送 `origin/main`：`versionName 0.1.100 / versionCode 101`。`pnpm check` 通过（239 文件、2538 用例、408 资源键），`pnpm android:release` 成功（376 模块，主脚本 2,845.63 kB，gzip 810.19 kB）。`aapt` 确认包名 `com.universest.avm`、versionCode 101、versionName 0.1.100、minSdk 21 / target 36；`apksigner` 验证单一签名 `CN=Universest`，证书 SHA-256 与 `docs/ANDROID.md` 一致。APK 内 `assets/www/` 除构建期注入的 `cordova.js` 外与本地构建逐文件一致，`eave.webp` 不存在，私密文件扫描 0 命中。
+
+Android 36 模拟器上卸载旧签名测试包后安装成功，标题页显示 `v0.1.100`，从「测试」进入「第一章·皇城首区 慈宁宫」载入成功，重启段 logcat 无致命错误；仅做载入冒烟，未重走完整路线。
+
+- 产物：`dist/android/assassins-vs-miners-0.1.100.apk`，95,059,608 字节，SHA-256 `20529eaded847c5c2ffd5ed39b6c74adc7e675aca1e71bfd3463900a087d0bac`。
+- 坚果云：`刺客大战矿工/刺客大战矿工-Android-v0.1.100-20261219-2302-慈宁宫视觉复审.apk`，上传后回读 95,059,608 字节、SHA-256 与 `cmp` 均逐字节一致；核实后删除云端旧 0.1.99 APK，保留御膳房流程 MP4 与老麦八方向 ZIP。

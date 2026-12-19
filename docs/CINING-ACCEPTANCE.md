@@ -1,6 +1,6 @@
 # 慈宁宫验收记录
 
-2026-12-19 · 第一章第三节 · Android 0.1.99（versionCode 100）
+2026-12-19 · 第一章第三节 · Android 0.1.99（versionCode 100；视觉复审后的 0.1.100 见文末「0.1.100 发版」）
 
 六项开发任务均通过独立复验。御膳房传膳门直接通往慈宁宫南夹道。北出口记录探索完成，提示坤宁宫暂未开放，玩家仍可折返。坤宁宫的内容和跨区接线保留为 **UNRESOLVED**。
 
@@ -71,4 +71,16 @@
 - 同机位改前/改后见 `.evidence/cining-visual-review/compare/board-{a-ground-gate-lion,b-arch-pond}.jpg`，修改后六景联络板见 `after-contact.jpg`；机位与 0 console error 记录在 `.evidence/cining-visual-review/{before,after}/report-*.json`。
 - `pnpm check`：类型检查、239 个测试文件 / 2538 条用例、408 个资源键与 URL 全过（仅有既有未引用图片和 `.DS_Store` 提醒）。`pnpm build` 成功，376 个模块，主脚本 2,845.63 kB（gzip 810.19 kB）。
 - 浏览器集成回归 `.evidence/cining-visual-review/integration/summary.md`：五视口布局全过、黑边最大 0.328 px、0 报错；390×844 与 788×1700 各连续重进 3 轮，贴图 281 / 子对象 193 / 包装 282 无增减；21 步预览流程全过（`failures: 0, warnings: 0`）。
-- 本轮未重新打包 APK，也未做实体手机验收；复验边界仍是桌面浏览器。白雾、角色、石狮图集、战斗和存档结构未改。
+- 复审当时未重新打包 APK，也未做实体手机验收；随后的 0.1.100 发版见下节。白雾、角色、石狮图集、战斗和存档结构未改。
+
+## 0.1.100 发版（2026-12-19 晚）
+
+在视觉复审与半截檐删除后递增版本并重新打包。版本提交 `5660968`（versionCode 101 / versionName 0.1.100）已推送 `origin/main`。`pnpm check` 通过（239 个测试文件 / 2538 条用例、408 个资源键与 URL）；`pnpm android:release` 退出码 0，376 个模块，主脚本 2,845.63 kB（gzip 810.19 kB）。
+
+- 产物：`dist/android/assassins-vs-miners-0.1.100.apk`，**95,059,608 字节**，SHA-256 `20529eaded847c5c2ffd5ed39b6c74adc7e675aca1e71bfd3463900a087d0bac`。
+- `aapt dump badging`：包名 `com.universest.avm`，versionCode **101**，versionName **0.1.100**，minSdk 21 / target 36；标签「刺客vs矿工」。
+- `apksigner verify -v --print-certs`：v1、v2 均 true，单一签名者；证书 DN `CN=Universest, OU=Games, O=Universest, L=Shanghai, ST=Shanghai, C=CN`，SHA-256 `8e965642e1f0d78794024d225c7a5afd6b86b98182e4308aa4673a610fb7f6c5`，与 `docs/ANDROID.md` 一致。
+- APK 内容：901 个条目、`assets/www/` 421 条；除 Cordova 构建期注入的 `cordova.js` 外，与 `cordova/www` 逐文件 SHA-256 一致；慈宁宫 29 个文件，`eave.webp` 不存在；私密文件扫描 0 命中。
+- Android 36 模拟器（AVD `pmvvm_api36`，Android 16）冒烟：临时模拟器上先卸载旧签名测试包，`adb install` 成功，冷启动到标题页且左上显示 `v0.1.100`；从「测试」入口选择「第一章 · 皇城首区 慈宁宫」，等待后载入场景，进程存活；重启段 logcat 过滤 `FATAL EXCEPTION / AndroidRuntime / chromium ERROR` 为 0 行。仅做标题与慈宁宫载入冒烟，未在模拟器上重走完整路线。
+- 坚果云：`刺客大战矿工/刺客大战矿工-Android-v0.1.100-20261219-2302-慈宁宫视觉复审.apk` 已上传（90.7 MB）。`stat` 报 95,059,608 字节；重新下载后 SHA-256 与本地一致、`cmp` 逐字节一致。核实新包后按约定删除云端旧 `刺客大战矿工-Android-v0.1.99-20261219-1804-慈宁宫.apk`，目录保留新 APK、御膳房流程 MP4 与老麦八方向 ZIP。
+- 发版取证在 `.evidence/release-0.1.100/`（`check.log`、`android-release.log`、`aapt-badging.txt`、`apksigner.txt`、`apk-sha256.txt`、`cloud-*.log`、`adb-*.log`、`android-launch.png`、`android-cining.png`）。

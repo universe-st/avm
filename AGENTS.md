@@ -2,7 +2,7 @@
 
 ## 0. 当前阶段
 
-**2026-12-19 慈宁宫（第一章第三节）已交付并通过验收**：验收记录见 [慈宁宫验收](docs/CINING-ACCEPTANCE.md)，落地清单见 [CINING-IMPLEMENTATION.md](docs/CINING-IMPLEMENTATION.md)，关卡计划见 [PLAN-CINING-PALACE.md](docs/PLAN-CINING-PALACE.md)。C1–C6 六项全部通过；真机 / 788 宽全路线 / 正式零箱全流程等未覆盖范围见验收记录。全量 233 文件 / 2488 用例、typecheck、资源检查与构建通过；发布版本 0.1.99。当日晚间另做视觉复审（见 [CINING-VISUAL-REVIEW.md](docs/CINING-VISUAL-REVIEW.md)）：去掉台基逐砖回纹与大片青斑，机关改暖石方墩/莲瓣狮座/分节石槽；芦苇只留水内根格；4 座半截檐先挪到墙脚仍被用户实机图指出不自然，最终连同贴图/资源键/切片整体删除；立物 70→57 处、13 类，护栏 `test/cining-visual-coherence.test.ts` 禁止 `eave` 回归。
+**2026-12-19 慈宁宫（第一章第三节）已交付并通过验收**：验收记录见 [慈宁宫验收](docs/CINING-ACCEPTANCE.md)，落地清单见 [CINING-IMPLEMENTATION.md](docs/CINING-IMPLEMENTATION.md)，关卡计划见 [PLAN-CINING-PALACE.md](docs/PLAN-CINING-PALACE.md)。C1–C6 六项全部通过；真机 / 788 宽全路线 / 正式零箱全流程等未覆盖范围见验收记录。当日晚间另做视觉复审（见 [CINING-VISUAL-REVIEW.md](docs/CINING-VISUAL-REVIEW.md)）：去掉台基逐砖回纹与大片青斑，机关改暖石方墩/莲瓣狮座/分节石槽；芦苇只留水内根格；4 座半截檐先挪到墙脚仍被用户实机图指出不自然，最终连同贴图/资源键/切片整体删除；立物 70→57 处、13 类，护栏 `test/cining-visual-coherence.test.ts` 禁止 `eave` 回归。随后发版 **0.1.100**（versionCode 101，版本提交 `5660968`）：`pnpm check` 239 文件 / 2538 用例与 408 资源键通过，`pnpm android:release` 成功；签名包已上传坚果云并回读比对一致，旧 0.1.99 已清理，Android 36 模拟器完成安装、v0.1.100 标题页与慈宁宫载入冒烟（记录见 `docs/CINING-ACCEPTANCE.md`「0.1.100 发版」）。
 
 M1a。已交付：M0.9 的全部内容 + 第一章第一节《寝室》（单房间探索、小白登场、第一场剧情战、战后征召与命名、准备阶段；**正式流程没有结束卡**，收尾直接进第二节，结束卡只在预览里出现）
 + 第一章第二节《御膳房》（五幕探索：落点/门开躲屏风/草堆背刺变老肯/跟随应答/看飞机变老麦、约一屏半的有限射程扇形视野与三层暗幕、遭遇战）
