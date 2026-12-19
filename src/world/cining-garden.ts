@@ -5,6 +5,15 @@ import { CINING_ASSET_KEYS } from '../assets/keys';
 import { setPixelTextures } from '../ui/pixel';
 import { ciningSfx } from '../audio/cining-sound';
 import { CINING_LION_TARGET } from '../map/core/cining-puzzle';
+import { tileKey } from '../map/core/vision';
+import {
+  ciningPropDepth,
+  ciningRevealForPreparedCanopy,
+  prepareCanopyReveal,
+  type CiningCanopyActor,
+  type CiningReveal,
+  type PreparedCiningCanopy,
+} from './cining-garden-reveal';
 import {
   CINING_MAP_BLOCKS,
   CINING_MAP_COLS,
@@ -14,9 +23,12 @@ import {
   CINING_MAP_ROWS,
   CINING_MAP_SILK,
   CINING_MAP_SILK_ANCHORS,
+  CINING_MAP_STANDEES,
   CINING_MAP_TILE,
+  CINING_MAP_TREES,
   CINING_MAP_WATER_RECTS,
   CINING_MAP_ZONES,
+  type CiningMapStandee,
 } from './cining-map.gen';
 
 /**
@@ -43,6 +55,15 @@ import {
  * - 底图块 `LAYERS.background`；倒影/水纹/红绸/落瓣 `LAYERS.props + 2..+40`；
  * - 未探索剪影 `LAYERS.fog + 1`（只有墙/院落双线轮廓，不含敌人/箱子/金圈）。
  *
+ * 美化分层（2026-12-19）
+ * ----------------------
+ * - ground 底图仍烘在 8 块 terrain（雾下、角色下）：地砖/水面基底/墙檐/地面落瓣等。
+ * - standees：树、牡丹、叠石、石灯、残碑、半截檐、绿篱/白石栏、芦苇等独立立物；深度走
+ *   `ciningPropDepth(根底 y)`（与玩家/敌人/宝箱同一 `characterDepth` 表），能正确前后遮挡；显隐/透明度走
+ *   `ciningRevealForCanopy`（`1 - ciningFogAlpha(state)` 同源）：未知全隐、已探索按雾常量淡出、
+ *   可见/人在树冠下时 alpha=1（整件不透明，绝不把身后角色漏出来）。
+ * - 水纹/落瓣运行时 Graphics 调至 `props + 1`：在倒影与 C4 桥面/水槽/门扇之下，不再压住机关。
+ *
  * 减弱动效（`ctx.reduced`）
  * ------------------------
  * 全部动效退化为静态：红绸停第 0 帧、倒影不摆、水纹只留固定微光、落瓣只靠地面已烘焙的落花
@@ -56,8 +77,16 @@ export class CiningGarden implements CiningGardenApi {
   private readonly ctx: CiningContext;
   private readonly scene: Phaser.Scene;
   private readonly objects: Phaser.GameObjects.GameObject[] = [];
-  private readonly silks: { sprite: Phaser.GameObjects.Image; anchorIndex: number }[] = [];
+  private readonly silks: SilkSprite[] = [];
   private readonly terrainKeys: readonly string[] = CINING_ASSET_KEYS.map.terrain;
+  private readonly standees: Standee[] = [];
+  // 立物雾态收敛闸门：场景视野内容变化时递增 ctx.visionRevision（同大小换格也 +1）；explored 只增。
+  private standeeVisionRevision = -1;
+  private standeeExploredRef: ReadonlySet<string> | null = null;
+  private standeeExploredSize = -1;
+  private standeeActorCol = Number.NaN;
+  private standeeActorRow = Number.NaN;
+  private standeePasses = 0;
 
   private reflection: Phaser.GameObjects.Image | null = null;
   private reflectionBaseY = 0;
@@ -88,9 +117,10 @@ export class CiningGarden implements CiningGardenApi {
     this.hasTerrain = this.objects.length > 0;
     this.buildReflection();
     this.buildNorthReflection();
-    this.buildSilk();
     this.buildWater();
     this.buildPetals();
+    this.buildStandees();
+    this.buildSilk();
     this.buildSilhouettes();
     // 露天环境床（风过树叶的柔和底噪，程序 WebAudio、无新资源）：由 garden 持有生命周期，
     // `ciningSfx` 自己乘 settings.sfx / 静音 / 页面隐藏，并自挂 SHUTDOWN 兜底；失败静默不阻断画面。
@@ -203,19 +233,31 @@ export class CiningGarden implements CiningGardenApi {
     setPixelTextures(scene, available);
     CINING_MAP_SILK_ANCHORS.forEach((anchor, index) => {
       if (!available.includes(CINING_MAP_SILK.keys[0])) return;
+      // 树上的红绸要压在立物树之上（否则在 props+6 会被 1000–1900 的树冠盖住），并跟随树的雾态显隐；
+      // 北池倒影上的红绸仍留在雾下的 props+6（跟着水面/倒影）。
+      const tree = CINING_MAP_TREES.find((t) => t.id === anchor.id);
+      const host = anchor.kind === 'reflection' || !tree
+        ? null
+        : this.standees.find((s) => s.meta.x === tree.x && s.meta.y === tree.y) ?? null;
+      const hostMeta = host ? host.meta : null;
+      const prepared = host?.prepared
+        ?? (tree && hostMeta ? prepareCanopyReveal(hostMeta.col, hostMeta.row, hostMeta.probes) : null);
+      const depth = prepared && tree ? ciningPropDepth(tree.y) + 1 : LAYERS.props + 6;
       const sprite = scene.add
         .image(anchor.x, anchor.y, CINING_MAP_SILK.keys[0])
         .setOrigin(0.5, 0.29)
         .setScale(2) // 36×34 源贴片 → 72×68 设计 px（整数 2×）
-        .setDepth(LAYERS.props + 6);
-      this.silks.push({ sprite, anchorIndex: index });
+        .setDepth(depth);
+      if (prepared) sprite.setAlpha(0).setVisible(false);
+      this.silks.push({ sprite, anchorIndex: index, prepared, reveal: null });
       this.objects.push(sprite);
     });
   }
 
   private buildWater(): void {
     if (!CINING_MAP_WATER_RECTS.length) return;
-    const g = this.scene.add.graphics().setDepth(LAYERS.props + 30);
+    // 水纹在倒影与 C4 桥面/水槽之下（props+1），不再画到浮桥/机关上面。
+    const g = this.scene.add.graphics().setDepth(LAYERS.props + 1);
     this.waterGraphics = g;
     this.objects.push(g);
     const rng = mulberry(0x51a7c1);
@@ -279,7 +321,7 @@ export class CiningGarden implements CiningGardenApi {
   private buildPetals(): void {
     if (this.ctx.reduced) return; // 减弱动效：地面烘焙的落瓣已经足够作线索
     if (!CINING_MAP_PETAL_SOURCES.length) return;
-    const g = this.scene.add.graphics().setDepth(LAYERS.props + 32);
+    const g = this.scene.add.graphics().setDepth(LAYERS.props + 1);
     this.petalGraphics = g;
     this.objects.push(g);
     const rng = mulberry(0x9e3779b1);
@@ -319,6 +361,77 @@ export class CiningGarden implements CiningGardenApi {
       const a = 0.55 + 0.35 * Math.sin(this.time * 0.002 + p.phase);
       g.fillStyle(p.color, Math.max(0.15, a));
       g.fillRect(Math.round(x), Math.round(y), p.size, Math.max(2, p.size - 2));
+    }
+  }
+
+  // ------------------------------------------------------------------ 立物（与角色同表纵深 + 白雾三态）
+  private buildStandees(): void {
+    const scene = this.scene;
+    if (!CINING_MAP_STANDEES.length) return;
+    const keys = [...new Set(CINING_MAP_STANDEES.map((s) => s.key))].filter((key) => scene.textures.exists(key));
+    if (!keys.length) return;
+    setPixelTextures(scene, keys);
+    for (const meta of CINING_MAP_STANDEES) {
+      if (!scene.textures.exists(meta.key)) continue;
+      const image = scene.add
+        .image(meta.x, meta.y, meta.key)
+        .setOrigin(0.5, 1)
+        .setDisplaySize(meta.w, meta.h)
+        .setDepth(ciningPropDepth(meta.y))
+        .setAlpha(0)
+        .setVisible(false);
+      if (meta.flip) {
+        const flippable = image as Phaser.GameObjects.Image & { setFlipX?: (value: boolean) => unknown };
+        if (typeof flippable.setFlipX === 'function') flippable.setFlipX(true);
+      }
+      // 预计算一次：覆盖格 tileKey/权重、根脚邻域格与总权重，运行期不再分配。
+      const prepared = prepareCanopyReveal(meta.col, meta.row, meta.probes);
+      this.standees.push({ image, meta, prepared, reveal: null });
+      this.objects.push(image);
+    }
+    this.syncStandees(true);
+  }
+
+  /**
+   * 白雾三态 → 立物显隐/透明度：只读 `ctx.visible / ctx.explored / ctx.player`，不改任何状态。
+   * 闸门：静止（视野 revision 未变、explored 未增、玩家未跨格）直接返回，不分配、不重画；
+   * `ctx.visionRevision` 由场景在 visible 内容变化（含同大小集合换内容）时递增，故不会过期。
+   * 玩家跨格单独比较 actorCol/actorRow：即使 visible 恰好相同也要刷新贴树/树冠下 alpha=1。
+   * 变化时用预计算数据求值，仅当返回的冻结结果与上次不同才 setAlpha/setVisible。
+   */
+  private syncStandees(force = false): void {
+    if (!this.standees.length) return;
+    const visible = this.ctx.visible;
+    const explored = this.ctx.explored;
+    const revision = this.ctx.visionRevision ?? 0;
+    const pos = this.ctx.player?.position;
+    const actorCol = pos ? Math.floor(pos.x / CINING_MAP_TILE) : -1;
+    const actorRow = pos ? Math.floor(pos.y / CINING_MAP_TILE) : -1;
+    if (!force
+      && this.standeeVisionRevision === revision
+      && this.standeeExploredRef === explored && this.standeeExploredSize === explored.size
+      && this.standeeActorCol === actorCol && this.standeeActorRow === actorRow) {
+      return;
+    }
+    this.standeeVisionRevision = revision;
+    this.standeeExploredRef = explored;
+    this.standeeExploredSize = explored.size;
+    this.standeeActorCol = actorCol;
+    this.standeeActorRow = actorRow;
+    this.standeePasses += 1;
+    const actor: CiningCanopyActor | undefined = pos ? { col: actorCol, row: actorRow, key: tileKey(actorCol, actorRow) } : undefined;
+    for (const standee of this.standees) {
+      const reveal = ciningRevealForPreparedCanopy(standee.prepared, visible, explored, actor);
+      if (standee.reveal === reveal) continue;
+      standee.reveal = reveal;
+      standee.image.setAlpha(reveal.alpha).setVisible(reveal.visible);
+    }
+    for (const silk of this.silks) {
+      if (!silk.prepared) continue;
+      const reveal = ciningRevealForPreparedCanopy(silk.prepared, visible, explored, actor);
+      if (silk.reveal === reveal) continue;
+      silk.reveal = reveal;
+      silk.sprite.setAlpha(reveal.alpha).setVisible(reveal.visible);
     }
   }
 
@@ -384,6 +497,8 @@ export class CiningGarden implements CiningGardenApi {
   // ------------------------------------------------------------------ 帧循环
   update(dtMs: number): void {
     if (this.destroyed) return;
+    // 立物雾态只需只读比较，世界暂停时也保持收敛；动画时间下面才推进。
+    this.syncStandees();
     const dt = Number.isFinite(dtMs) && dtMs > 0 ? Math.min(dtMs, 120) : 0;
     if (this.ctx.isWorldPaused?.()) return;
     this.time += dt;
@@ -439,7 +554,12 @@ export class CiningGarden implements CiningGardenApi {
   /** 只读调试快照（预览/测试用；不改变任何状态）。 */
   debug(): unknown {
     return {
-      terrainBlocks: this.objects.length,
+      terrainBlocks: CINING_MAP_BLOCKS.length,
+      standees: this.standees.length,
+      standeesVisible: this.standees.filter((s) => s.reveal?.state === 'visible').length,
+      standeesExplored: this.standees.filter((s) => s.reveal?.state === 'explored').length,
+      standeesUnknown: this.standees.filter((s) => s.reveal?.state === 'unknown').length,
+      standeePasses: this.standeePasses,
       silkCount: this.silks.length,
       ripples: this.ripples.length,
       petals: this.petals.length,
@@ -465,6 +585,11 @@ export class CiningGarden implements CiningGardenApi {
     this.silks.length = 0;
     this.ripples = [];
     this.petals = [];
+    this.standees.length = 0;
+    this.standeeVisionRevision = -1;
+    this.standeeExploredRef = null;
+    this.standeeActorCol = Number.NaN;
+    this.standeeActorRow = Number.NaN;
     this.reflection = null;
     this.northHalf = null;
     this.northWhole = null;
@@ -475,6 +600,21 @@ export class CiningGarden implements CiningGardenApi {
 }
 
 // ------------------------------------------------------------------ 内部工具（确定性）
+
+interface Standee {
+  readonly image: Phaser.GameObjects.Image;
+  readonly meta: CiningMapStandee;
+  readonly prepared: PreparedCiningCanopy;
+  reveal: CiningReveal | null;
+}
+
+interface SilkSprite {
+  readonly sprite: Phaser.GameObjects.Image;
+  readonly anchorIndex: number;
+  /** 树上的红绸：# 跟随该树的立物雾态；北池倒影红绸为 null（留在雾下）。 */
+  readonly prepared: PreparedCiningCanopy | null;
+  reveal: CiningReveal | null;
+}
 
 interface Ripple {
   readonly x: number;

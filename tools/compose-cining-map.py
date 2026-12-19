@@ -43,6 +43,7 @@ ROOT = Path(__file__).resolve().parents[1]
 ROOM_TS = ROOT / "src" / "map" / "rooms" / "ch01-cining.ts"
 DRAFT_ASCII = ROOT / ".evidence" / "cining" / "C1" / "ascii.txt"
 OUT_DIR = ROOT / "public" / "assets" / "img" / "map" / "ch01" / "cining"
+SLICES = ROOT / "assets-src" / "cining-polish" / "slices"
 PREVIEW = ROOT / ".tmp" / "cining-inspect"
 GEN_TS = ROOT / "src" / "world" / "cining-map.gen.ts"
 
@@ -50,6 +51,31 @@ COLS, ROWS = 48, 72
 BLOCK_COLS, BLOCK_ROWS = 2, 4
 BLOCK_W, BLOCK_H = 24, 18  # 每块 24×18 格 → 1152×864 px
 S = TILE  # 源像素/格
+
+# 美术切片名 → 运行时资源 key（与 src/assets/keys.ts / bundles.ts 同表）
+STANDEE_KEY = {
+    "tree-bloom": "img.map.ch01.cining.standee.treeBloom",
+    "tree-bare": "img.map.ch01.cining.standee.treeBare",
+    "peony-main": "img.map.ch01.cining.standee.peonyMain",
+    "rockery": "img.map.ch01.cining.standee.rockery",
+    "lantern": "img.map.ch01.cining.standee.lantern",
+    "stele": "img.map.ch01.cining.standee.stele",
+    "eave": "img.map.ch01.cining.standee.eave",
+    "reeds": "img.map.ch01.cining.standee.reeds",
+    "hosta": "img.map.ch01.cining.standee.hosta",
+    "hedge-h": "img.map.ch01.cining.standee.hedgeH",
+    "rail": "img.map.ch01.cining.standee.rail",
+    "post": "img.map.ch01.cining.standee.post",
+    "peony-pink": "img.map.ch01.cining.standee.peonyPink",
+    "peony-white": "img.map.ch01.cining.standee.peonyWhite",
+}
+_SPRITE_CACHE: dict[str, Image.Image] = {}
+
+
+def sprite(name: str) -> Image.Image:
+    if name not in _SPRITE_CACHE:
+        _SPRITE_CACHE[name] = Image.open(SLICES / f"{name}.png").convert("RGBA")
+    return _SPRITE_CACHE[name]
 
 # ------------------------------------------------------------------ 解析 C1
 
@@ -348,8 +374,11 @@ def make_reflection(pond: set[tuple[int, int]], parts: list[dict], *, seed: int)
     pond_w = (max_c - min_c + 1) * S
     pond_h = (max_r - min_r + 1) * S
     for part in parts:
-        tmp = Image.new("RGBA", (460, 420), (0, 0, 0, 0))
-        A.draw_tree(tmp, 230, 400, part["state"], seed=seed + part["seed"], scale=part["scale"])
+        src_tree = sprite("tree-bloom" if part["state"] == "bloom" else "tree-bare")
+        sc = float(part["scale"])
+        tree = src_tree.resize((max(1, round(src_tree.width * sc)), max(1, round(src_tree.height * sc))), Image.LANCZOS)
+        tmp = Image.new("RGBA", (560, 480), (0, 0, 0, 0))
+        tmp.alpha_composite(tree, (int(round(280 - tree.width / 2)), int(round(450 - tree.height))))
         bbox = tmp.getbbox()
         if not bbox:
             continue
@@ -365,7 +394,7 @@ def make_reflection(pond: set[tuple[int, int]], parts: list[dict], *, seed: int)
             row = crop.crop((0, y, crop.width, y + 1))
             wob.paste(row, (shift, y))
         alpha = wob.getchannel("A").point(lambda v: int(v * part.get("alpha", 0.8)))
-        tinted = Image.new("RGBA", wob.size, (34, 66, 72, 255))
+        tinted = Image.new("RGBA", wob.size, (22, 68, 78, 255))
         tinted.putalpha(alpha)
         mix = Image.blend(tinted, wob, part.get("tint", 0.6))
         mix.putalpha(alpha)
@@ -469,6 +498,70 @@ def main() -> None:
     def cell_xy(c: int, r: int) -> tuple[int, int]:
         return c * S, r * S
 
+    standees: list[dict] = []
+    standee_dedupe: set[tuple[str, int, int]] = set()
+
+    def add_standee(name: str, x_src: float, y_src: float, *, flip: bool = False) -> dict:
+        """登记一个立物（源图坐标：根底锚点）；自动计算不透明覆盖格权重供白雾/遮挡用。"""
+        sp = sprite(name)
+        key = (name, int(round(x_src)), int(round(y_src)))
+        if key in standee_dedupe:
+            return next(s for s in standees if (s["_name"], s["_xs"], s["_ys"]) == (name, int(round(x_src)), int(round(y_src))))
+        standee_dedupe.add(key)
+        alpha_src = sp.getchannel("A")
+        if flip:
+            alpha_src = alpha_src.transpose(Image.Transpose.FLIP_LEFT_RIGHT)
+        aw, ah = alpha_src.size
+        left, top = x_src - aw / 2, y_src - ah
+        import numpy as _np
+        am = _np.array(alpha_src)
+        probes: list[dict] = []
+        for rr in range(max(0, int(top // S)), min(ROWS - 1, int((y_src - 1) // S)) + 1):
+            for cc in range(max(0, int(left // S)), min(COLS - 1, int((left + aw - 1) // S)) + 1):
+                lx0 = max(0, int(round(cc * S - left)))
+                lx1 = min(aw, int(round((cc + 1) * S - left)))
+                ly0 = max(0, int(round(rr * S - top)))
+                ly1 = min(ah, int(round((rr + 1) * S - top)))
+                if lx1 <= lx0 or ly1 <= ly0:
+                    continue
+                cell = am[ly0:ly1, lx0:lx1]
+                wgt = float((cell > 24).sum()) / float(S * S)
+                if wgt >= 0.05:
+                    probes.append({"col": cc, "row": rr, "weight": round(min(1.5, wgt), 3)})
+        probes.sort(key=lambda p: p["weight"], reverse=True)
+        probes = probes[:36]
+        anchor_col = min(COLS - 1, max(0, int(x_src // S)))
+        anchor_row = min(ROWS - 1, max(0, int((y_src - 1) // S)))
+        rec = {
+            "_name": name, "_xs": int(round(x_src)), "_ys": int(round(y_src)),
+            "name": name, "key": STANDEE_KEY[name],
+            "x": int(round(x_src * 2)), "y": int(round(y_src * 2)),
+            "w": aw * 2, "h": ah * 2,
+            "col": anchor_col, "row": anchor_row,
+            "flip": bool(flip),
+            "probes": [{"col": p["col"], "row": p["row"], "weight": p["weight"]} for p in probes],
+        }
+        standees.append(rec)
+        return rec
+
+    def bake_sprite(name: str, x_src: float, y_src: float, *, width: int | None = None,
+                    flip: bool = False, tint: tuple[int, int, int] | None = None, alpha: int = 255) -> None:
+        """把透明小贴片烘进底图（根底锚点）；用于荷叶/落瓣堆等贴地装饰。"""
+        sp = sprite(name)
+        if width is not None and width != sp.width:
+            sp = sp.resize((width, max(1, round(sp.height * width / sp.width))), Image.LANCZOS)
+        if flip:
+            sp = sp.transpose(Image.Transpose.FLIP_LEFT_RIGHT)
+        if tint is not None:
+            t = Image.new("RGBA", sp.size, (*tint, 255))
+            a = sp.getchannel("A")
+            sp = Image.blend(t, sp, 0.6)
+            sp.putalpha(a)
+        if alpha < 255:
+            a = sp.getchannel("A").point(lambda v: int(v * alpha / 255))
+            sp.putalpha(a)
+        img.alpha_composite(sp, (int(round(x_src - sp.width / 2)), int(round(y_src - sp.height))))
+
     walls: set[tuple[int, int]] = set()
     water: set[tuple[int, int]] = set()
     bridge_cells: set[tuple[int, int]] = set()
@@ -522,24 +615,7 @@ def main() -> None:
                 t = 'o'
             x, y = cell_xy(c, r)
             seed = 1000 + r * 97 + c * 31
-            rng = rng_for(seed, 1)
-            if t == 's':
-                tile = A.brick_tile(seed, bw=24, bh=24, moss=rng.random() < 0.22)
-            elif t == 'o':
-                tile = A.old_brick_tile(seed)
-            elif t == 'g':
-                tile = A.grass_tile(seed)
-            elif t == 'f':
-                tile = A.flower_path_tile(seed)
-            elif t == 't':
-                tile = A.terrace_tile(seed)
-            elif t == 'm':
-                tile = A.corridor_tile(seed)
-            elif t == 'd':
-                tile = A.threshold_tile(seed)
-            else:
-                # 未知码按青砖兜底
-                tile = A.brick_tile(seed, bw=24, bh=24)
+            tile = A.ground_tile(t if t in 'sotgfmdb' else 's', c, r, seed)
             img.alpha_composite(tile, (x, y))
 
     # ---- 2) 地面细节：路缘、苔、落花带、草花
@@ -630,6 +706,16 @@ def main() -> None:
         A.draw_water_region(img, comp, S)
         A.draw_bank_edges(img, comp, S)
     A.draw_bridge_stubs(img, bridge_cells, S, water=water, walls=walls)
+    # 荷叶/莲苞（水面贴饰，烘进底图；避开桥格行）与地面落瓣堆
+    for (lx, ly, lw) in [
+        (18.0 * S, 41.7 * S, 126), (21.2 * S, 46.2 * S, 112),
+        (28.0 * S, 41.7 * S, 126), (31.1 * S, 46.2 * S, 112),
+        (23.4 * S, 24.5 * S, 104), (26.5 * S, 22.9 * S, 96),
+    ]:
+        if 0 <= lx < COLS * S and 0 <= ly < ROWS * S and water:
+            cell = (int(lx // S), int((ly - 4) // S))
+            if cell in water:
+                bake_sprite("lotus", lx, ly, width=lw)
 
     if "--debug-art" in sys.argv:
         img.convert("RGB").crop((14*S,37*S,24*S,49*S)).save(PREVIEW / "dbg-after-water.png")
@@ -714,9 +800,9 @@ def main() -> None:
         cy = (maxy + 1) * S - 10
         h = (maxy - miny + 1) * S
         A.draw_contact_shadow(img, cx, cy + 2, (maxx - minx + 1) * S * 0.42, 22, alpha=100)
-        A.draw_rockery(img, cx, cy - h * 0.48, seed=4100 + len(comp), size=1.35 + 0.07 * (maxy - miny))
-        A.draw_rockery(img, cx - 30, cy - h * 0.86, seed=4200 + len(comp), size=0.95)
-        A.draw_rockery(img, cx + 34, cy - h * 0.16, seed=4300 + len(comp), size=0.9)
+        # 叠石主体改为独立立物（随脚底 y 与角色前后遮挡）；底图只留苔脚与柔影
+        add_standee("rockery", cx - 2, cy - 4)
+        A.draw_contact_shadow(img, cx + 8, cy + 6, 70, 22, alpha=58)
         # 石脚苔与落瓣
         dr = ImageDraw.Draw(img)
         rngr = rng_for(4400, len(comp))
@@ -747,23 +833,24 @@ def main() -> None:
         d.rounded_rectangle((bx0 - 2, by0 - 2, bx1 + 2, by1 + 2), radius=10, outline=rgba(P["plinth"]), width=4)
         d.line((bx0 + 6, by0 + 1, bx1 - 6, by0 + 1), fill=rgba(P["white_stone_light"], 190), width=2)
         d.rounded_rectangle((bx0 + 8, by0 + 9, bx1 - 8, by1 - 8), radius=7, fill=rgba(P["soil"]))
-        # 沿宽边排牡丹，避开树格
+        # 牡丹改独立立物（石沿/土面留底图，花丛随 y 排序）；树池由树本体占据，不排牡丹
         bw, bh = bx1 - bx0, by1 - by0
-        if bw >= bh:
-            n = max(2, int(bw / 46))
-            for i in range(n):
-                fx = bx0 + (i + 0.5) * bw / n + rng.uniform(-4, 4)
-                fy = cy + rng.uniform(-2, 6)
-                if any(abs(fx - (tc * S + S / 2)) < 20 and abs(fy - (tr * S + S * 0.7)) < 20 for (tc, tr) in tree_cells):
-                    continue
-                A.draw_peony_bush(img, fx, fy, seed=500 + int(fx), size=min(1.15, 0.72 + bh / 260))
-        else:
-            n = max(2, int(bh / 46))
-            for i in range(n):
-                fy = by0 + (i + 0.5) * bh / n
-                if any(abs(cx - (tc * S + S / 2)) < 20 and abs(fy - (tr * S + S * 0.7)) < 20 for (tc, tr) in tree_cells):
-                    continue
-                A.draw_peony_bush(img, cx + rng.uniform(-3, 3), fy, seed=520 + int(fy), size=0.9)
+        has_tree = any(min(xs) <= tc <= max(xs) and min(ys) <= tr <= max(ys) for (tc, tr) in tree_cells)
+        # 土面内侧加柔和植被暗影，供立物压住
+        d.ellipse((bx0 + 12, cy - 2, bx1 - 12, cy + bh * 0.28), fill=rgba((36, 52, 40), 78))
+        if not has_tree:
+            variants = ["peony-pink", "peony-main", "peony-white"]
+            if bw >= bh:
+                n = max(1, int(bw / 62))
+                for i in range(n):
+                    fx = bx0 + (i + 0.5) * bw / n + rng.uniform(-5, 5)
+                    fy = by1 - 5 + rng.uniform(-2, 3)
+                    add_standee(variants[(i + minx) % len(variants)], fx, fy)
+            else:
+                n = max(1, int(bh / 62))
+                for i in range(n):
+                    fy = by0 + (i + 0.55) * bh / n + rng.uniform(-2, 2)
+                    add_standee(variants[(i + miny) % len(variants)], cx + rng.uniform(-4, 4), fy)
 
     # 5d) 其余被挡住的 planter（南岸 / 前庭 / 西院花台）：石沿花坛，按连通块成组
     for comp in biggest_components(planter_rest, min_size=1):
@@ -779,19 +866,22 @@ def main() -> None:
         d.rounded_rectangle((bx0 + 1, by0 + 1, bx0 + bw - 2, by0 + bh - 2), radius=9, outline=rgba(P["plinth"]), width=3)
         d.line((bx0 + 6, by0 + 4, bx0 + bw - 7, by0 + 4), fill=rgba(P["white_stone_light"], 190), width=2)
         d.rounded_rectangle((bx0 + 7, by0 + 7, bx0 + bw - 8, by0 + bh - 8), radius=6, fill=rgba(P["soil"]))
+        # 花坛土面柔影 + 独立牡丹立物（大花坛错落排两排）
+        d.ellipse((bx0 + 10, cy - 4, bx0 + bw - 10, cy + bh * 0.3), fill=rgba((34, 50, 38), 80))
+        variants = ["peony-main", "peony-pink", "peony-white"]
         if bw >= bh:
-            n = max(2, int(bw / 44))
+            n = max(1, int(bw / 58))
             for i in range(n):
-                fx = bx0 + (i + 0.5) * bw / n + rng.uniform(-4, 4)
-                fy = cy + rng.uniform(-3, 4)
-                A.draw_peony_bush(img, fx, fy, seed=560 + int(fx) + int(fy), size=min(1.1, 0.7 + bh / 240))
-                if rng.random() < 0.5:
-                    A.draw_peony_bush(img, fx + rng.uniform(-9, 9), fy - bh * 0.18, seed=590 + int(fx), size=0.62)
+                fx = bx0 + (i + 0.5) * bw / n + rng.uniform(-5, 5)
+                fy = by1 - 5 + rng.uniform(-2, 3)
+                add_standee(variants[(i + minx) % 3], fx, fy - (0 if i % 2 else 4))
+                if bw > 150 and i % 2 == 1:
+                    add_standee(variants[(i + 1) % 3], fx + rng.uniform(-12, 12), by0 + bh * 0.55)
         else:
-            n = max(2, int(bh / 44))
+            n = max(1, int(bh / 58))
             for i in range(n):
-                fy = by0 + (i + 0.5) * bh / n
-                A.draw_peony_bush(img, cx + rng.uniform(-4, 4), fy, seed=580 + int(fy) + minx, size=0.88)
+                fy = by0 + (i + 0.55) * bh / n + rng.uniform(-2, 2)
+                add_standee(variants[(i + miny) % 3], cx + rng.uniform(-4, 4), fy)
 
     # 5e) 矮墙（CINING_PROPS kind=lowwall）：西院花障（绿篱 + 攀花）/ 东院低石栏（白石栏板 + 望柱）
     for comp in biggest_components(lowwall_cells, min_size=1):
@@ -800,76 +890,29 @@ def main() -> None:
         minx, maxx, miny, maxy = min(xs), max(xs), min(ys), max(ys)
         z = zone_of(zones, minx, miny)
         title = z["title"] if z else ""
+        bx0, by0 = minx * S, miny * S
+        bw, bh = (maxx - minx + 1) * S, (maxy - miny + 1) * S
+        A.draw_contact_shadow(img, bx0 + bw / 2, by0 + bh + 2, bw / 2 + 8, 24, alpha=96)
+        A.draw_contact_shadow(img, bx0 + bw / 2 + 6, by0 + bh - 4, bw / 2 - 4, 18, alpha=64)
         if "西" in title:
-            d = ImageDraw.Draw(img)
-            rng2 = rng_for(7100 + minx * 31 + miny * 7)
-            for (c, r) in cells_sorted:
-                hx0, hy0 = c * S, r * S
-                d.ellipse((hx0 - 8, hy0 + 2, hx0 + S + 8, hy0 + S + 10), fill=rgba(P["leaf_dark"]))
-                d.ellipse((hx0 + 1, hy0 - 4, hx0 + S - 1, hy0 + S - 2), fill=rgba(P["leaf_dark"]))
-                d.ellipse((hx0 + 4, hy0 - 2, hx0 + S - 6, hy0 + S - 12), fill=rgba(P["leaf"], 200))
-            for (c, r) in cells_sorted:
-                for _ in range(11):
-                    px = c * S + rng2.uniform(2, S - 2)
-                    py = r * S + rng2.uniform(-2, S - 8)
-                    rr = rng2.uniform(4.5, 9.5)
-                    d.ellipse((px - rr, py - rr * 0.7, px + rr, py + rr * 0.7), fill=rgba(rng2.choice([P["leaf"], P["leaf_light"], P["leaf_dark"], P["leaf"]]), 240))
-                    if rng2.random() < 0.2:
-                        d.ellipse((px - 3, py - 3, px + 3, py + 3), fill=rgba(rng2.choice([P["peony"], P["blossom"], P["peony_light"]]), 245))
-                        d.point((px, py), fill=rgba(P["peony_white"], 240))
+            # 西院花障：矮绿篱横段 + 转角（独立立物，底图只留地面柔影）
+            add_standee("hedge-h", bx0 + bw / 2 - 4, by0 + bh + 4)
+            add_standee("hosta", bx0 + bw / 2 + 16, by0 + bh - 2)
         else:
-            # 东院低石栏：连续白石栏板 + 浅刻回纹 + 望柱 + 苔（不是一根根钢琴键）
-            bx0, by0 = minx * S, miny * S
-            bw, bh = (maxx - minx + 1) * S, (maxy - miny + 1) * S
-            A.draw_contact_shadow(img, bx0 + bw / 2, by0 + bh - 2, bw / 2 + 4, 20, alpha=100)
-            d = ImageDraw.Draw(img)
-            # 下槛（深色石基）
-            d.rounded_rectangle((bx0 + 2, by0 + 2, bx0 + bw - 3, by0 + bh - 4), radius=5, fill=rgba(P["plinth"]))
-            # 栏板主体（白石）
-            d.rounded_rectangle((bx0 + 5, by0 + 6, bx0 + bw - 6, by0 + bh - 12), radius=4, fill=rgba(P["white_stone"]))
-            # 上扶手（受光）
-            d.rectangle((bx0 + 4, by0 + 2, bx0 + bw - 5, by0 + 10), fill=rgba(P["white_stone_light"]))
-            d.line((bx0 + 6, by0 + 3, bx0 + bw - 7, by0 + 3), fill=rgba((226, 224, 208), 190), width=1)
-            d.line((bx0 + 5, by0 + 10, bx0 + bw - 6, by0 + 10), fill=rgba(P["plinth"], 190), width=1)
-            # 望柱：列间等距 48px，细柱 + 小莲苞头
-            posts = list(range(int(bx0 + 4), int(bx0 + bw - 10), 48))
-            for px in posts:
-                d.rectangle((px, by0 + 2, px + 9, by0 + bh - 6), fill=rgba(P["white_stone_light"]))
-                d.line((px + 8, by0 + 3, px + 8, by0 + bh - 7), fill=rgba(P["plinth"], 170), width=1)
-                d.ellipse((px - 1, by0 - 2, px + 10, by0 + 6), fill=rgba(P["white_stone_light"]))
-                d.line((px - 1, by0 + 2, px + 10, by0 + 2), fill=rgba(P["white_stone"], 190), width=1)
-            # 浅刻回纹（每两柱之间一枚）
-            for i in range(len(posts)):
-                px = posts[i] + 13
-                nx = posts[i + 1] - 4 if i + 1 < len(posts) else int(bx0 + bw - 12)
-                if nx - px < 14:
-                    continue
-                mx = (px + nx) / 2
-                my = by0 + bh * 0.5
-                col = rgba(P["plinth"], 150)
-                d.rectangle((px, by0 + 18, nx, by0 + bh - 22), outline=col, width=1)
-                d.line((mx - 8, my, mx + 8, my), fill=col, width=1)
-                d.line((mx, my - 7, mx, my + 7), fill=col, width=1)
-                d.arc((mx - 9, my - 8, mx + 9, my + 8), 30, 150, fill=col, width=1)
-                d.arc((mx - 9, my - 8, mx + 9, my + 8), 210, 330, fill=col, width=1)
-            # 石缝苔与落瓣
-            rngr = rng_for(7200, minx * 13 + miny)
-            for _ in range(12):
-                px, py = rngr.uniform(bx0 + 8, bx0 + bw - 16), rngr.uniform(by0 + bh - 20, by0 + bh - 8)
-                d.ellipse((px, py, px + rngr.uniform(5, 12), py + rngr.uniform(2, 4)), fill=rgba(P["moss"], 130))
-            for _ in range(8):
-                px, py = rngr.uniform(bx0 + 10, bx0 + bw - 10), rngr.uniform(by0 + 6, by0 + 12)
-                d.ellipse((px, py, px + 3, py + 2), fill=rgba(rngr.choice([P["blossom"], P["peony_light"]]), 200))
+            # 东院低石栏：预制白石栏板整段（回纹/望柱/莲苞头），按组件底边锚定
+            add_standee("rail", bx0 + bw / 2, by0 + bh - 2)
+            add_standee("post", bx0 + bw + 10, by0 + bh - 2)
 
     # 5f) 残碑（stele）与石灯（lantern）
     for (c, r) in sorted(stele_cells):
         cx, cy = center(c, r)
-        A.draw_stele(img, cx, cy + 24, seed=600 + c * 7 + r)
+        A.draw_contact_shadow(img, cx + 4, cy + 34, 30, 11, alpha=84)
+        add_standee("stele", cx, cy + 34)
 
     for (c, r) in sorted(lantern_cells):
         cx, cy = center(c, r)
-        A.draw_contact_shadow(img, cx, cy + 18, 18, 8, alpha=80)
-        A.draw_lantern(img, cx, cy + 20, seed=1300 + c * 7 + r)
+        A.draw_contact_shadow(img, cx + 4, cy + 34, 26, 10, alpha=88)
+        add_standee("lantern", cx, cy + 34)
 
     # 5g) 海棠树（西盛花 / 东枯枝；北庭只有池中倒影）
     for t in trees:
@@ -878,15 +921,21 @@ def main() -> None:
         state = t["state"]
         if state == "reflection":
             continue
-        A.draw_contact_shadow(img, cx, cy, 44, 20, alpha=100)
+        # 树冠大柔影投在树根右下（暮春午后左上光）+ 根脚接触影
+        A.draw_contact_shadow(img, cx + 18, cy + 10, 118, 38, alpha=68)
+        A.draw_contact_shadow(img, cx, cy + 2, 50, 20, alpha=96)
         if (c, r) not in bed_member:
             d = ImageDraw.Draw(img)
             d.ellipse((cx - 34, cy - 14, cx + 34, cy + 12), fill=rgba(P["white_stone"]))
             d.ellipse((cx - 34, cy - 14, cx + 34, cy + 12), outline=rgba(P["plinth"]), width=3)
             d.ellipse((cx - 24, cy - 9, cx + 24, cy + 8), fill=rgba(P["soil"]))
-        A.draw_tree(img, cx, cy - 4, state, seed=300 + c * 7 + r, scale=1.0)
-        # 红绸锚点（源 px）：两树同一处断枝位置（花树被花瓣遮一点仍可见红绸）
-        sx, sy = cx + 44, cy - 4 - 128 * 0.68
+        flip_tree = state == "bare"
+        add_standee("tree-bloom" if state == "bloom" else "tree-bare", cx, cy, flip=flip_tree)
+        # 红绸锚点（源 px）：挂在新海棠右侧/枯枝外侧低枝上（花瓣不遮住结）
+        if state == "bloom":
+            sx, sy = cx + 76, cy - 156
+        else:
+            sx, sy = cx - 78, cy - 146
         silk_anchors.append({"id": t["id"], "x": round(sx * 2), "y": round(sy * 2), "kind": state})
 
     # 5h) 半截檐（梦域碎片地标）：只放在可走、无水、非道具的院子格上
@@ -909,30 +958,31 @@ def main() -> None:
             else:
                 continue
         ex, ey = c * S + S / 2, r * S + S * 0.88
-        A.draw_half_eave(img, ex, ey, seed=900 + i * 13, size=0.95, flip=flip)
+        A.draw_contact_shadow(img, ex + 6, ey + 2, 78, 18, alpha=82)
+        add_standee("eave", ex, ey, flip=flip)
         used_eave.add((c, r))
 
-    # 5i) 花境：草格上的牡丹（西半/南夹道花圃）+ 芦苇（东半/水边）
+    # 5i) 花境：草格上的玉簪/牡丹/芦苇（全部独立立物，底图不再画椭圆花丛）
+    grass_rng = rng_for(0xC17A, 1)
     for (c, r) in sorted(grass_cells):
+        if (c, r) in prop_kind or (c, r) in bed_member or (c, r) in used_eave or (c, r) in planter_cells:
+            continue
         z = zone_of(zones, c, r)
         title = z["title"] if z else ""
-        if (c, r) in prop_kind or (c, r) in bed_member or (c, r) in used_eave:
-            pass
-        cx = c * S + rng.uniform(6, S - 6)
-        cy = r * S + rng.uniform(10, S - 4)
+        cx = c * S + S * 0.5 + grass_rng.uniform(-10, 10)
+        cy = (r + 0.9) * S + grass_rng.uniform(-5, 4)
         if "西" in title or c < 20:
-            if rng.random() < 0.78:
-                A.draw_peony_bush(img, cx, cy - 6, seed=900 + c * 13 + r, size=rng.uniform(0.72, 1.05))
-            else:
-                d = ImageDraw.Draw(img)
-                for _ in range(7):
-                    px, py = cx + rng.uniform(-10, 10), cy + rng.uniform(-8, 4)
-                    d.ellipse((px - 6, py - 4, px + 6, py + 4), fill=rgba(rng.choice([P["leaf"], P["leaf_dark"], P["leaf_light"]]), 230))
+            pick = grass_rng.random()
+            if pick < 0.42:
+                add_standee("peony-pink" if grass_rng.random() < 0.5 else "peony-white", cx, cy)
+            elif pick < 0.8:
+                add_standee("hosta", cx, cy)
         else:
-            if rng.random() < 0.5:
-                A.draw_reed(img, cx, cy, seed=1000 + c * 13 + r, count=rng.randrange(4, 8))
-            elif rng.random() < 0.5:
-                A.draw_peony_bush(img, cx, cy - 6, seed=1100 + c * 13 + r, size=rng.uniform(0.6, 0.85), palette=[P["peony_light"], P["peony_white"], (252, 244, 236)])
+            pick = grass_rng.random()
+            if pick < 0.38:
+                add_standee("hosta", cx, cy)
+            elif pick < 0.6:
+                add_standee("reeds", cx, cy)
 
     # 5j) 水边芦苇
     for (c, r) in sorted(water):
@@ -940,11 +990,15 @@ def main() -> None:
             nc, nr = c + dc, r + dr
             if (nc, nr) in water or (nc, nr) in walls:
                 continue
-            if 0 <= nc < COLS and 0 <= nr < ROWS and rng.random() < 0.16:
+            if 0 <= nc < COLS and 0 <= nr < ROWS and (nc, nr) not in gate_door_cells and rng.random() < 0.12:
                 px = nc * S + (S - 6 if dc == -1 else 4 if dc == 1 else rng.randrange(8, S - 8))
                 py = nr * S + (S - 6 if dr == -1 else 6 if dr == 1 else rng.randrange(8, S - 8))
-                A.draw_reed(img, px, py, seed=1200 + nc * 7 + nr, count=rng.randrange(4, 7))
+                add_standee("reeds", px, py)
                 break
+
+    # 落瓣堆（贴地烘进底图，雾下）：西树根系南侧、东石院、南花圃
+    for (px_, py_, pw_) in [(9.0 * S, 57.0 * S, 98), (43.2 * S, 59.2 * S, 86), (15.0 * S, 61.4 * S, 82), (30.6 * S, 61.2 * S, 82)]:
+        bake_sprite("petals", px_, py_, width=pw_, alpha=220)
 
     if "--debug-art" in sys.argv:
         img.convert("RGB").crop((14*S,37*S,24*S,49*S)).save(PREVIEW / "dbg-after-decor.png")
@@ -972,7 +1026,7 @@ def main() -> None:
     refl_silk = north_silk
 
     # ---- 9) 整体淡淡日光/冷影（不盖字、不加黑角——白雾/战斗层各自处理）
-    pass
+    img = A.draw_light_wash(img, alpha=16)
 
     # ---- 10) 切块导出 8 块（24×18 格 @48px = 1152×864）
     blocks = []
@@ -982,7 +1036,7 @@ def main() -> None:
             idx = br * BLOCK_COLS + bc
             box = (bc * BLOCK_W * S, br * BLOCK_H * S, (bc + 1) * BLOCK_W * S, (br + 1) * BLOCK_H * S)
             block = full_rgb.crop(box)
-            save_webp_atomic(block, OUT_DIR / f"terrain-{idx}.webp", quality=88, method=6)
+            save_webp_atomic(block, OUT_DIR / f"terrain-{idx}.webp", quality=92, method=6)
             blocks.append({
                 "index": idx, "key": f"img.map.ch01.cining.terrain{idx}",
                 "url": f"assets/img/map/ch01/cining/terrain-{idx}.webp",
@@ -1074,6 +1128,27 @@ def main() -> None:
     lines.append("  readonly h: number;")
     lines.append("}")
     lines.append("")
+    lines.append("/** 立物不透明覆盖格（col/row 零基格，weight=该格被不透明像素覆盖的比例），供白雾/遮挡收敛。 */")
+    lines.append("export interface CiningMapStandeeProbe {")
+    lines.append("  readonly col: number;")
+    lines.append("  readonly row: number;")
+    lines.append("  readonly weight: number;")
+    lines.append("}")
+    lines.append("")
+    lines.append("/** 宫苑立物（树/牡丹/叠石/石灯/残碑/半截檐/绿篱/白石栏/芦苇等）：根底锚点世界 px。 */")
+    lines.append("export interface CiningMapStandee {")
+    lines.append("  readonly name: string;")
+    lines.append("  readonly key: string;")
+    lines.append("  readonly x: number;")
+    lines.append("  readonly y: number;")
+    lines.append("  readonly w: number;")
+    lines.append("  readonly h: number;")
+    lines.append("  readonly col: number;")
+    lines.append("  readonly row: number;")
+    lines.append("  readonly flip: boolean;")
+    lines.append("  readonly probes: readonly CiningMapStandeeProbe[];")
+    lines.append("}")
+    lines.append("")
     lines.append("export const CINING_MAP_BLOCKS: readonly CiningMapBlock[] = [")
     for b in blocks:
         lines.append("  { " + ", ".join(f"{k}: {json.dumps(v)}" for k, v in b.items()) + " },")
@@ -1124,6 +1199,16 @@ def main() -> None:
         lines.append("  { " + ", ".join(f"{k}: {json.dumps(round(v) if isinstance(v, float) else v)}" for k, v in p.items()) + " },")
     lines.append("];")
     lines.append("")
+    lines.append("/** 立物清单（按根底 y 由 garden 用 characterDepth 与角色同表排序；贴图源像素 = w/2 × h/2，整数 2× 显示）。 */")
+    lines.append("export const CINING_MAP_STANDEES: readonly CiningMapStandee[] = [")
+    for s in standees:
+        probes_s = ", ".join(f"{{ col: {p['col']}, row: {p['row']}, weight: {p['weight']} }}" for p in s["probes"])
+        lines.append(
+            f"  {{ name: {json.dumps(s['name'])}, key: {json.dumps(s['key'])}, x: {s['x']}, y: {s['y']}, w: {s['w']}, h: {s['h']}, "
+            f"col: {s['col']}, row: {s['row']}, flip: {'true' if s['flip'] else 'false'}, probes: [{probes_s}] }},"
+        )
+    lines.append("];")
+    lines.append("")
     lines.append("/** 每格地表码（与 CINING_TERRAIN 同源，写进生成物方便测试对拍）。 */")
     lines.append("export const CINING_MAP_TERRAIN: readonly string[] = [")
     for line in terrain:
@@ -1137,12 +1222,14 @@ def main() -> None:
         "draft": draft, "trees": trees, "zones": [z["id"] for z in zones],
         "waterRects": water_rects, "reflection": reflection_meta, "northReflection": north["meta"], "silkAnchors": silk_anchors,
         "halfEaves": sorted([f"{c},{r}" for (c, r) in used_eave]), "terrainSource": "draft" if draft else "C1",
+        "standees": [{k: v for k, v in s.items() if not k.startswith("_")} for s in standees],
     }
     (PREVIEW / "cining-map-manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2))
     total = sum((OUT_DIR / f"terrain-{i}.webp").stat().st_size for i in range(8))
     print(f"[cining] {'DRAFT' if draft else 'C1'} terrain -> 8 blocks {BLOCK_W * S}x{BLOCK_H * S}, total {total / 1024:.0f} KB (webp)")
     print(f"[cining] reflection south {reflection.size} -> {reflection_meta}")
     print(f"[cining] reflection north half/whole {north['half'].size} -> {north['meta']}")
+    print(f"[cining] standees {len(standees)}: " + ", ".join(f"{s['name']}@{s['col']},{s['row']}" for s in standees))
     print(f"[cining] meta -> {GEN_TS.relative_to(ROOT)}")
 
 

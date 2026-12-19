@@ -15,7 +15,7 @@ vi.mock('phaser', () => ({ default: {} }));
 
 import { CiningGarden } from '../src/world/cining-garden';
 import { ciningSfx } from '../src/audio/cining-sound';
-import { CINING_MAP_NORTH_REFLECTION, CINING_MAP_SILK, CINING_MAP_SILK_ANCHORS, CINING_MAP_REFLECTION } from '../src/world/cining-map.gen';
+import { CINING_MAP_NORTH_REFLECTION, CINING_MAP_SILK, CINING_MAP_SILK_ANCHORS, CINING_MAP_REFLECTION, CINING_MAP_STANDEES } from '../src/world/cining-map.gen';
 import { CINING_ASSET_KEYS } from '../src/assets/keys';
 
 interface FakeImage {
@@ -112,8 +112,8 @@ describe('CiningGarden 运行时行为（假场景）', () => {
   it('构造：贴底图块 / 南池倒影 / 北池 half+whole / 红绸三处 / 环境床启动', () => {
     const { ctx, images } = makeWorld([0, 0, 0, 0]);
     const garden = new CiningGarden(ctx as never);
-    // 8 底图 + 1 南池倒影 + 2 北池倒影 + 3 红绸
-    expect(images.length).toBe(8 + 1 + 2 + CINING_MAP_SILK_ANCHORS.length);
+    // 8 底图 + 1 南池倒影 + 2 北池倒影 + 3 红绸 + 独立立物（树/牡丹/叠石/石灯/残碑/半截檐/绿篱等）
+    expect(images.length).toBe(8 + 1 + 2 + CINING_MAP_SILK_ANCHORS.length + CINING_MAP_STANDEES.length);
     const half = byKey(images, CINING_ASSET_KEYS.map.reflectionNorthHalf)!;
     const whole = byKey(images, CINING_ASSET_KEYS.map.reflectionNorthWhole)!;
     expect(half).toBeTruthy();

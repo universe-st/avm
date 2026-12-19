@@ -1192,6 +1192,23 @@ export const CINING_ASSET_KEYS = {
       'img.map.ch01.cining.silk2',
       'img.map.ch01.cining.silk3',
     ] as const,
+    /** 2026-12-19 美化：从 2K 素材切出的立物（根底锚点、2× NEAREST、与角色同表排序）。 */
+    standees: {
+      treeBloom: 'img.map.ch01.cining.standee.treeBloom',
+      treeBare: 'img.map.ch01.cining.standee.treeBare',
+      peonyMain: 'img.map.ch01.cining.standee.peonyMain',
+      rockery: 'img.map.ch01.cining.standee.rockery',
+      lantern: 'img.map.ch01.cining.standee.lantern',
+      stele: 'img.map.ch01.cining.standee.stele',
+      eave: 'img.map.ch01.cining.standee.eave',
+      reeds: 'img.map.ch01.cining.standee.reeds',
+      hosta: 'img.map.ch01.cining.standee.hosta',
+      hedgeH: 'img.map.ch01.cining.standee.hedgeH',
+      rail: 'img.map.ch01.cining.standee.rail',
+      post: 'img.map.ch01.cining.standee.post',
+      peonyPink: 'img.map.ch01.cining.standee.peonyPink',
+      peonyWhite: 'img.map.ch01.cining.standee.peonyWhite',
+    } as const,
   },
   battle: {
     court: 'img.battle.ch01.cining_court',

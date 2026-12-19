@@ -1639,14 +1639,16 @@ v2 起改成每人一张、纯绿幕底（方便抠像），替换原来的 2×2
 - 证据/原始件：原始四宫格 `2048×2048` 原生 Alpha 存 `.evidence/props-4grid-2026-12-19/source-4grid.webp`；
   完整原图仍在 `~/.dsh/game-material-master/image-jobs/imxtty6991f4519/out/img-00.png`。
 
-## 30. 慈宁宫宫苑美术（2026-12-19，C6，程序绘制，无 AI 生成、无付费生成）
+## 30. 慈宁宫宫苑美术·首版（历史，2026-12-19，程序绘制，无 AI 生成、无付费生成）
+
+> 历史首版记录；现行来源、烘焙/独立口径见 §33。
 
 - 来源方式：**本地 Pillow 程序化像素画 + 合成，未调用游戏素材大师、未调用任何付费/AI 生成、未删除既有素材**。固定 seed（20261219 等，见脚本），同源可完全复现。
 - 脚本：
   - `tools/cining_art.py` 绘制地砖、旧砖、花径、台基、廊下、草土、门槛、池水、波纹、荷叶、落瓣、池岸、断桥残桩、朱墙金琉璃檐、海棠（盛花和枯枝共用树形）、牡丹丛、假山、半截檐、石灯、残碑、芦苇、盆栽和红绸结。
   - `tools/compose-cining-map.py`：读 C1 `src/map/rooms/ch01-cining.ts`（`CINING_ROOM_ASCII`、`CINING_TERRAIN`、`CINING_TREES`、`CINING_GATES`、`CINING_POINTS`、`CINING_ZONES`、`CINING_PROPS`、`CINING_WATERWORKS`），生成 8 块 1152×864 底图、南池倒影 912×528、北池倒影两态 432×288、红绸 4 帧 36×34、`core` 存档缩略图 96×96，并写 `src/world/cining-map.gen.ts`。所有 webp 为临时文件 + `os.replace` 原子写。
   - `tools/compose-cining-battle.py`：720×1280 庭院战斗舞台（中央 x∈[80,640] y∈[380,940] 硬净空；无人物/点位圈/文字）。
-- 输出与 key 见 [RESOURCE-SPEC C06](RESOURCE-SPEC.md#c06-慈宁宫宫苑美术2026-12-19程序贴片无-ai-生成)。
+- 输出与 key 见 [RESOURCE-SPEC C06](RESOURCE-SPEC.md) 当前「慈宁宫宫苑美术」条目。
 - 版权/授权：以上全部为本仓库内程序生成的原创位图，不含第三方图片、字体或模型输出；使用 Pillow（HPND 许可证，已为项目现有工具依赖）。
 - 证据（`.evidence/cining/C6/`）：`map-full-preview.png`、`map-pond-reflection.png`、`north-reflection-half-vs-whole.png`、`battle-court-plate.png`、真实场景 `shot-01-south-entrance.png` … `shot-08-north-exit.png`、`shot-07b-north-pool-half.png`、`garden-run-report.json`、`capture-garden.mjs`。
 - 验证：`test/cining-garden.test.ts`（16）+ `test/cining-garden-north.test.ts`（7）通过；`pnpm assets:check` 通过（390 key / 390 url）。
@@ -1662,3 +1664,9 @@ v2 起改成每人一张、纯绿幕底（方便抠像），替换原来的 2×2
 - 来源：游戏素材大师 · 图片生成（Seedream 5.5 `doubao-seedream-5-5-261028`，原生透明 Alpha，2048×2048，`count:1`，`keying.enabled=false`、`watermark:false`）；**1 个任务 / 1 张图 / 1 次计费**，任务 `imxub4pz70d70b7`（「AVM 慈宁宫国风像素宝箱四态」）：严格 2×2 四格、同一只宫廷木箱同机位/同光源，左上闭箱、右上约 30°、左下约 70°、右下约 100° 全开露暗红锦缎内胆，国风 HD-2D 像素，无文字/地面/阴影/奖品（完整提示词见该 job 的 `job.json`）。
 - 入库源图与离线后处理：源图为 **`assets-src/ui/ch01/chest/chest_4grid.webp`**（实际 WebP 编码，2048×2048 RGBA，2,096,650 B，SHA-256 `18c58a19…826870b88`；由获批 job 原图无损转码、逐像素一致，唯一真值，不再从 `.evidence` 或主目录取源图）。`tools/compose-chest-assets.py` 只依赖本地 Pillow（HPND）、NumPy（BSD-3-Clause）与 **opencv-python-headless（Apache-2.0，新增依赖）**，不访问网络、不调用生成、不读取主目录或 `.evidence` 源图；流程为四等分、左上/左下镜像及最大 alpha 连通域清理 → SIFT/RANSAC 对齐右下全开帧并脚底平移 → Farneback 单侧光流跨四关键帧生成 11 逻辑帧（箱身 `y≥590` 锁定）→ 56×56 美术像素、硬 alpha、k-means 44 色、2× 最近邻为 112×112。
 - 产物与证据：**开盖中间帧只存单图集，不是 11 张独立文件**——`public/assets/img/ui/ch01/chest/chest_open_sheet.png`（1008×112＝9×112 格 `f01..f09`，33,642 B），第 0/10 帧复用 `public/assets/img/ui/ch01/kitchen/chest_closed.png` / `chest_open.png`（各 112×112，3,196 / 4,120 B）；同目录另有 `chest_liner_glow.png`（112×112）、`chest_glow.png`（128×128）、`chest_badge.png`（96×96）三张表现件。6 个 key 归 `CH01_KITCHEN_ASSET_KEYS.chest`（`ch01.kitchen`），慈宁宫依赖复用。本地验收输出目录 `.evidence/cining-polish/chest/` 仅存验收产物（非源图）：`manifest.json` 的源图路径/字节/哈希与入库文件一致，另有四态与 11 帧接触表及两关实机截图/GIF；定向宝箱表现、奖励与世界层测试全部通过。本项替代 §29 的 96×100 两态旧箱皮（§29 保留为首版道具来源），运行时规范见 `docs/RESOURCE-SPEC.md`。
+
+## 33. 慈宁宫地景与立物（2026-12-19，Seedream 5.5 2K 三图 + Pillow 合成；不含石狮）
+
+- 来源：Seedream 5.5 2048×2048 各 1 图：B 主景 `imxublcu3c851eb`（海棠盛/枯、牡丹主景、叠石）、C 水岸小景 `imxudhdbg980c57`（4×4 透明小品）、A 材质 `imxudh4o2ad6b81`（仅底排 5 块材质）。`tools/slice-cining-materials.py` 从本地 job 原图切出 `assets-src/cining-polish/slices/` 16 张（14 张运行时立物 + lotus/petals 2 张仅供烘焙）；A 的 5 张 `mat-*.png` 只作参考存 `.evidence/cining-polish/garden/assets-src/mat-swatches/`，生成器不读、不入库，人物分镜不用。
+- 烘焙/独立：`tools/compose-cining-map.py` 只读上述切片。独立立物 `CINING_MAP_STANDEES` 实摆 70 处/14 种（B 4：海棠盛/枯、牡丹主景、叠石；C 10：宫灯、残碑、半檐、绿篱横段、玉簪、白石栏板、望柱、芦苇、粉/白牡丹），另 4 项未用切片已移除；8 块底图仍由 `cining_art.py` 程序画，lotus/petals 烘入底图，B 海棠另烘南/北池倒影。
+- 更新/复验：改材依次跑 `python3 tools/slice-cining-materials.py` → `python3 tools/compose-cining-map.py` → `pnpm assets:scan && pnpm assets:check`。前后实测用 `.evidence/cining-polish/garden/capture-evidence.mjs`（390×844、`?stage=scene.ch01.cining&hud=0`，旧 5195/新 5194 同 11 坐标；另测树冠下、陌生叶缘、善变树前/后，NPC 用 `capture-npc.mjs`），产物 `before/after/`、`evidence-report.json`、`npc-occlusion.json`。
