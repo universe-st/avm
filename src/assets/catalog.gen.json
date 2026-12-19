@@ -1447,17 +1447,33 @@
     "bytes": 75580,
     "mtimeMs": 1796079495669
   },
+  "assets/img/ui/ch01/chest/chest_badge.png": {
+    "bytes": 924,
+    "mtimeMs": 1797685667204
+  },
+  "assets/img/ui/ch01/chest/chest_glow.png": {
+    "bytes": 3535,
+    "mtimeMs": 1797685667204
+  },
+  "assets/img/ui/ch01/chest/chest_liner_glow.png": {
+    "bytes": 951,
+    "mtimeMs": 1797685667198
+  },
+  "assets/img/ui/ch01/chest/chest_open_sheet.png": {
+    "bytes": 33642,
+    "mtimeMs": 1797685667167
+  },
   "assets/img/ui/ch01/kitchen/alert.png": {
     "bytes": 6788,
     "mtimeMs": 1793528195930
   },
   "assets/img/ui/ch01/kitchen/chest_closed.png": {
-    "bytes": 13348,
-    "mtimeMs": 1797649533684
+    "bytes": 3196,
+    "mtimeMs": 1797685667152
   },
   "assets/img/ui/ch01/kitchen/chest_open.png": {
-    "bytes": 15422,
-    "mtimeMs": 1797649533689
+    "bytes": 4120,
+    "mtimeMs": 1797685667154
   },
   "assets/img/ui/ch01/kitchen/dagger.png": {
     "bytes": 6610,

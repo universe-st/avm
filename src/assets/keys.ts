@@ -586,6 +586,11 @@ export const CH01_KITCHEN_ASSET_KEYS = {
   chest: {
     closed: 'img.ui.ch01.kitchen.chest.closed',
     open: 'img.ui.ch01.kitchen.chest.open',
+    /** 第 1..9 中间帧横排 sheet（9×112×112）；第 0/10 帧复用 closed/open。 */
+    sheet: 'img.ui.ch01.kitchen.chest.sheet',
+    linerGlow: 'img.ui.ch01.kitchen.chest.linerGlow',
+    glow: 'img.ui.ch01.kitchen.chest.glow',
+    badge: 'img.ui.ch01.kitchen.chest.badge',
   },
   map: {
     kitchen: 'img.map.ch01.kitchen',

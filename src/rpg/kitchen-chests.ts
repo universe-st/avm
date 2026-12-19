@@ -11,7 +11,7 @@ import { grantChestRewards, type ChestResult } from './chest-rewards';
  *   慈宁宫 20 箱不走 flags，见 `rpg/cining-chests.ts`）。
  */
 
-export { chestExtra, type ChestResult } from './chest-rewards';
+export { chestExtra, type ChestResult, type ChestReward } from './chest-rewards';
 
 export function chestOpened(run: RunStateV1, id: string): boolean {
   return run.flags[`chest.${id}`] === true;
@@ -27,5 +27,6 @@ export function openKitchenChest(run: RunStateV1, id: string): ChestResult {
     ok: true,
     run: { ...granted.run, flags: { ...granted.run.flags, [`chest.${id}`]: true } },
     message: granted.message,
+    rewards: granted.rewards,
   };
 }

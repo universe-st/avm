@@ -4,6 +4,7 @@ import { ciningChestOpened, readCiningSnapshot } from '../src/app/cining-state';
 import { loadRunState, resetRunState, serializeRunState } from '../src/app/run-store';
 import { chestExtra } from '../src/rpg/chest-rewards';
 import { openCiningChest, type CiningChestDef } from '../src/rpg/cining-chests';
+import { ITEM_DEFS, type ItemId } from '../src/rpg/items';
 import { isNewItem, itemCount, normalizeRunState, starterRun, type RunStateV1 } from '../src/rpg/run-state';
 
 afterEach(() => vi.unstubAllGlobals());
@@ -97,6 +98,37 @@ describe('慈宁宫 20 个宝箱', () => {
     // 腾到 96 → 99 刚好装得下。
     const fits = open({ ...starterRun(), inventory: { chip: 96 }, chestSeed: 0 }, large.id);
     expect(itemCount(fits, 'chip')).toBe(99);
+  });
+
+  it('ChestResult.rewards 给出真实发放的逐项奖励且失败不带 rewards', () => {
+    const box = CHESTS[0]!;
+    let sawExtra = false;
+    let sawChipsOnly = false;
+    for (let seed = 0; seed < 60; seed += 1) {
+      const run = { ...starterRun(), chestSeed: seed };
+      const result = openCiningChest(run, box.id, CHESTS);
+      expect(result.ok).toBe(true);
+      if (!result.ok) continue;
+      const extra = chestExtra(seed, box.id);
+      const expected: { id: ItemId; count: number }[] = [
+        { id: 'chip', count: box.chips },
+        ...(extra ? [{ id: extra, count: 1 }] : []),
+      ];
+      expect(result.rewards).toEqual(expected);
+      expect(result.message).toBe(
+        '获得 ' + expected.map((reward) => `${ITEM_DEFS[reward.id].name} ×${reward.count}`).join(' · '),
+      );
+      for (const reward of result.rewards) {
+        expect(itemCount(result.run, reward.id) - itemCount(run, reward.id)).toBe(reward.count);
+      }
+      if (extra) sawExtra = true;
+      else sawChipsOnly = true;
+    }
+    expect(sawExtra).toBe(true);
+    expect(sawChipsOnly).toBe(true);
+    const failed = openCiningChest({ ...starterRun(), inventory: { chip: 99 } }, box.id, CHESTS);
+    expect(failed.ok).toBe(false);
+    expect('rewards' in failed).toBe(false);
   });
 
   it('额外物品到 99 也整箱失败（不能只吞掉额外那份）', () => {

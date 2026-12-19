@@ -61,6 +61,7 @@ import {
 import type { RunStateV1 } from '../rpg/run-state';
 import { makeCiningCarry, setCiningExplored } from '../app/cining-state';
 import { buildCiningHud, ciningSlots } from '../ui/cining-hud';
+import { destroyChestRewardFx } from '../ui/chest-reward-fx';
 import { CiningMapOverlay, drawCiningMap } from '../ui/cining-map';
 import { actionBoxOrigin, effectiveStick } from '../ui/control-layout';
 import { interactHint } from '../ui/interaction-hint';
@@ -1439,6 +1440,8 @@ export class Ch01CiningScene extends UIScene {
     this.warp?.destroy();
     this.warp = null;
     this.warping = false;
+    // 宝箱奖励飞入的屏幕层图标/徽记/缓动统一收尾（与场景实例复用解耦）。
+    destroyChestRewardFx(this);
     // 逆序销毁模块；每个模块只销毁自己的 GameObject。
     this.chests?.destroy();
     this.chests = null;

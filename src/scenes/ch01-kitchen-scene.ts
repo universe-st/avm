@@ -31,6 +31,7 @@ import {
   rememberFogMask,
 } from '../world/kitchen-fog-memory';
 import { buildKitchenHud, kitchenSlots } from '../ui/ch01-kitchen-hud';
+import { destroyChestRewardFx } from '../ui/chest-reward-fx';
 import { actionBoxOrigin, effectiveStick } from '../ui/control-layout';
 import { interactHint } from '../ui/interaction-hint';
 import {
@@ -40,6 +41,7 @@ import {
 } from '../ui/kitchen-modals';
 import { KITCHEN_CHESTS, canReachKitchenChest, type KitchenChest } from '../map/rooms/ch01-kitchen-chests';
 import { chestOpened } from '../rpg/kitchen-chests';
+import { ChestView } from '../world/chest-view';
 import { characterDepth, LAYERS, SCREEN_LAYERS } from '../render/layers';
 import { ASSIST_COLORS, AVM_THEME } from '../theme/theme';
 import { rgbaColor } from '../theme/avm-tokens';
@@ -546,7 +548,7 @@ export class Ch01KitchenScene extends UIScene {
   private chests: Array<{
     def: KitchenChest;
     position: MapPoint;
-    image: Phaser.GameObjects.Image;
+    view: ChestView;
     opened: boolean;
   }> = [];
   /** 正在跳去战斗，防重复触发。必须在每次进入场景时复位（实例是复用的）。 */
@@ -1467,16 +1469,20 @@ export class Ch01KitchenScene extends UIScene {
     this.room = CH01_KITCHEN_ROOM;
     this.view = new Ch01KitchenRoomView(this, this.room, this.debug);
     const run = this.bag.read();
-    const textures = CH01_KITCHEN_ASSET_KEYS.chest;
     this.chests = KITCHEN_CHESTS.map(def => {
       const position = tileCenter(this.room, ...def.at);
       const feetY = position.y + this.room.tileSize / 2;
       const opened = chestOpened(run, def.id);
-      const image = this.add.image(position.x, feetY, opened ? textures.open : textures.closed)
-        .setOrigin(0.5, 1)
-        .setDepth(characterDepth(feetY, this.room.size[1] * this.room.tileSize))
-        .setVisible(false);
-      return { def, position, image, opened };
+      const view = new ChestView({
+        scene: this,
+        x: position.x,
+        y: feetY,
+        depth: characterDepth(feetY, this.room.size[1] * this.room.tileSize),
+        opened,
+        reduced: this.reduced,
+        id: def.id,
+      });
+      return { def, position, view, opened };
     });
     const spawnAt: readonly [number, number] = this.resolveSpawnAt();
     this.player = new PlayerActor(this, this.room, {
@@ -1989,7 +1995,7 @@ export class Ch01KitchenScene extends UIScene {
       chasers: this.enemies.filter((enemy) => enemy.phase === 'chase').map((enemy) => enemy.def.id),
       cleared: [...this.clearedEnemies],
       /** 背刺掉落（任务 2 验收）：未拾取数量 / 最近一条 / 当前是否够得着。只读快照。 */
-      chests: this.chests.map(({ def, opened, image }) => ({ ...def, opened, visible: image.visible })),
+      chests: this.chests.map(({ def, opened, view }) => ({ ...def, opened, visible: view.image.visible })),
       nearestChestId: this.findNearChest()?.def.id ?? null,
       inventory: this.bag.read().inventory,
       groundDropCount: this.groundDrops.length,
@@ -2957,11 +2963,9 @@ export class Ch01KitchenScene extends UIScene {
     for (const key of tiles) this.explored.add(key);
     // 脚底排序层在暗幕之上，按同一批视野格同步箱子，未探索时绝不透出轮廓。
     const dim = Math.round(Ch01KitchenScene.EXPLORED_DIM * 255) * 0x010101;
-    for (const { image, def } of this.chests) {
+    for (const { view, def } of this.chests) {
       const key = tileKey(...def.at);
-      image.setVisible(this.explored.has(key));
-      if (tiles.has(key)) image.clearTint();
-      else image.setTint(dim);
+      view.setVision(this.explored.has(key), tiles.has(key) ? null : dim);
     }
     this.carveVision(polygon);
   }
@@ -4884,14 +4888,18 @@ export class Ch01KitchenScene extends UIScene {
     this.flashKitchenNote(result.message);
     if (!result.ok) return;
     chest.opened = true;
-    chest.image.setTexture(CH01_KITCHEN_ASSET_KEYS.chest.open);
+    // 提交成功后才播：连续开盖 + 光效 + 真实奖励图标飞入收纳徽记（纯表现，不改数值）。
+    const started = chest.view.playOpen(result.rewards, { reduced: this.reduced });
+    if (started && !this.reduced) {
+      audioDirector.playSfxAt(CH01_KITCHEN_ASSET_KEYS.audio.latch, { volume: 0.3, rate: 1.12 });
+    }
     this.updateNear();
   }
 
   private findNearChest() {
     const player = this.player;
     if (!player || this.phase !== 'explore' || this.tutorial?.active || this.questPanel?.open) return null;
-    return this.chests.find(({ opened, position, image }) => !opened && image.visible &&
+    return this.chests.find(({ opened, position, view }) => !opened && view.image.visible &&
       canReachKitchenChest(this.room, player.position, position)) ?? null;
   }
 
@@ -6934,6 +6942,8 @@ export class Ch01KitchenScene extends UIScene {
   }
 
   private onShutdown(): void {
+    destroyChestRewardFx(this);
+    for (const chest of this.chests) chest.view.destroy();
     this.chests = [];
     this.story.reset();
     if (import.meta.env.DEV) {

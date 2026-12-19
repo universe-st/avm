@@ -20,8 +20,19 @@ export function chestExtra(seed: number, id: string): ItemId | undefined {
   return EXTRAS[Math.floor(randomInt(next, 0, 19) / 3)];
 }
 
+/** 一箱里真实发到背包的奖励条目（表现层据此播真实物品图标，不再解析提示文案）。 */
+export interface ChestReward {
+  readonly id: ItemId;
+  readonly count: number;
+}
+
 export type ChestResult =
-  | { readonly ok: true; readonly run: RunStateV1; readonly message: string }
+  | {
+      readonly ok: true;
+      readonly run: RunStateV1;
+      readonly message: string;
+      readonly rewards: readonly ChestReward[];
+    }
   | { readonly ok: false; readonly message: string };
 
 /**
@@ -35,19 +46,22 @@ export function grantChestRewards(
   seed = run.chestSeed ?? 0,
 ): ChestResult {
   const extra = chestExtra(seed, id);
-  const rewards: [ItemId, number][] = [[CHIP_ITEM_ID, chips]];
-  if (extra) rewards.push([extra, 1]);
+  const rewards: ChestReward[] = [{ id: CHIP_ITEM_ID, count: chips }];
+  if (extra) rewards.push({ id: extra, count: 1 });
   let next = run;
-  for (const [key, count] of rewards) {
-    next = addItem(next, key, count);
-    if (itemCount(next, key) - itemCount(run, key) !== count) {
-      const action = key === CHIP_ITEM_ID ? '请先兑换' : '请先腾出容量';
-      return { ok: false, message: `${ITEM_DEFS[key].name}将超上限，${action}` };
+  for (const reward of rewards) {
+    next = addItem(next, reward.id, reward.count);
+    if (itemCount(next, reward.id) - itemCount(run, reward.id) !== reward.count) {
+      const action = reward.id === CHIP_ITEM_ID ? '请先兑换' : '请先腾出容量';
+      return { ok: false, message: `${ITEM_DEFS[reward.id].name}将超上限，${action}` };
     }
   }
   return {
     ok: true,
     run: next,
-    message: '获得 ' + rewards.map(([key, count]) => `${ITEM_DEFS[key].name} ×${count}`).join(' · '),
+    message:
+      '获得 ' +
+      rewards.map((reward) => `${ITEM_DEFS[reward.id].name} ×${reward.count}`).join(' · '),
+    rewards,
   };
 }

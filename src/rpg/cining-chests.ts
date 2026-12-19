@@ -34,5 +34,6 @@ export function openCiningChest(
     ok: true,
     run: withCiningChestOpened(granted.run, id),
     message: granted.message,
+    rewards: granted.rewards,
   };
 }

@@ -1,10 +1,10 @@
 import type Phaser from 'phaser';
-import { CH01_KITCHEN_ASSET_KEYS } from '../assets/keys';
 import { distance, tileCenter } from '../map/core/room';
 import { hasLineOfSight, tileKey } from '../map/core/vision';
 import { CINING_CHESTS, type CiningChest } from '../map/rooms/ch01-cining';
 import { characterDepth } from '../render/layers';
 import type { CiningAction, CiningContext } from '../scenes/cining-context';
+import { ChestView } from './chest-view';
 
 /**
  * 慈宁宫 C5：20 个可选宝箱（世界层表现 + 交互动作）。
@@ -40,6 +40,8 @@ export interface CiningChestView {
   /** 世界设计像素：宝箱中心。 */
   readonly center: { readonly x: number; readonly y: number };
   readonly tileKey: string;
+  /** 共享表现层（开盖帧序列/光效/奖励飞入/清理）；`image` 是它的常态合成图。 */
+  readonly view: ChestView;
   readonly image: Phaser.GameObjects.Image;
 }
 
@@ -64,19 +66,28 @@ export class CiningChests {
   private destroyed = false;
 
   constructor(private readonly ctx: CiningContext) {
-    const textures = CH01_KITCHEN_ASSET_KEYS.chest;
     const room = ctx.room;
     const maxFeetY = room.size[1] * room.tileSize;
     this.opened = new Set(ctx.bag.ciningChests());
     for (const def of CINING_CHESTS) {
       const center = tileCenter(room, def.at[0], def.at[1]);
       const feetY = chestFeetY(center.y, room.tileSize);
-      const image = ctx.scene.add
-        .image(center.x, feetY, this.opened.has(def.id) ? textures.open : textures.closed)
-        .setOrigin(0.5, 1)
-        .setDepth(characterDepth(feetY, maxFeetY))
-        .setVisible(false);
-      this.views.push({ def, center, tileKey: tileKey(def.at[0], def.at[1]), image });
+      const view = new ChestView({
+        scene: ctx.scene,
+        x: center.x,
+        y: feetY,
+        depth: characterDepth(feetY, maxFeetY),
+        opened: this.opened.has(def.id),
+        reduced: ctx.reduced,
+        id: def.id,
+      });
+      this.views.push({
+        def,
+        center,
+        tileKey: tileKey(def.at[0], def.at[1]),
+        view,
+        image: view.image,
+      });
     }
     this.sync();
   }
@@ -93,13 +104,13 @@ export class CiningChests {
     for (const view of this.views) {
       const opened = this.opened.has(view.def.id);
       const show = ciningChestVisible(view.tileKey, opened, visible, explored);
-      view.image.setVisible(show);
-      if (!show) continue;
-      const texture =
-        opened ? CH01_KITCHEN_ASSET_KEYS.chest.open : CH01_KITCHEN_ASSET_KEYS.chest.closed;
-      if (view.image.texture.key !== texture) view.image.setTexture(texture);
       // 当前视野：全亮；只在探索记忆里（已开箱）：半透明压亮。
-      view.image.setAlpha(visible.has(view.tileKey) ? 1 : CINING_CHEST_EXPLORED_ALPHA);
+      // 动画进行中由 ChestView 保持连续帧；`syncState` 不会用 open 静帧覆盖它。
+      view.view.syncState(opened, {
+        visible: show,
+        alpha: visible.has(view.tileKey) ? 1 : CINING_CHEST_EXPLORED_ALPHA,
+        tint: null,
+      });
     }
   }
 
@@ -142,7 +153,8 @@ export class CiningChests {
     this.ctx.notify(result.message);
     if (!result.ok) return;
     this.opened.add(view.def.id);
-    view.image.setTexture(CH01_KITCHEN_ASSET_KEYS.chest.open);
+    // 提交成功后才有表现：连续开盖 + 光效 + 真实奖励图标飞入收纳徽记。
+    view.view.playOpen(result.rewards, { reduced: this.ctx.reduced });
     // 雾/房间/存档一起刷新（预览模式 FieldBag 只写内存样本）。
     this.ctx.changed();
     this.sync();
@@ -156,7 +168,7 @@ export class CiningChests {
   destroy(): void {
     if (this.destroyed) return;
     this.destroyed = true;
-    for (const view of this.views) view.image.destroy();
+    for (const view of this.views) view.view.destroy();
     this.views.length = 0;
   }
 }

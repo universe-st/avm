@@ -6,6 +6,7 @@ import { CH01_KITCHEN_ROOM as room } from '../src/map/rooms/ch01-kitchen';
 import { KITCHEN_CHESTS as boxes, KITCHEN_CHEST_RADIUS, canReachKitchenChest } from '../src/map/rooms/ch01-kitchen-chests';
 import { CH01_KITCHEN_VISUAL } from '../src/map/rooms/ch01-kitchen-visual.gen';
 import { chestExtra, chestOpened, openKitchenChest } from '../src/rpg/kitchen-chests';
+import { ITEM_DEFS, type ItemId } from '../src/rpg/items';
 import { isNewItem, itemCount, normalizeRunState, starterRun, type RunStateV1 } from '../src/rpg/run-state';
 
 afterEach(() => vi.unstubAllGlobals());
@@ -86,6 +87,37 @@ describe('御膳房宝箱', () => {
     expect(full.inventory.chip).toBeUndefined();
     expect(chestOpened(full, first)).toBe(false);
     expect(open({ ...full, inventory: { [key]: 98 } }, first).inventory[key]).toBe(99);
+  });
+
+  it('ChestResult.rewards 给出真实发放的逐项奖励（与背包增量/message 一致），失败不带 rewards', () => {
+    let sawExtra = false;
+    let sawChipsOnly = false;
+    const box = boxes[0]!;
+    for (let seed = 0; seed < 100; seed++) {
+      const run = { ...starterRun(), chestSeed: seed };
+      const result = openKitchenChest(run, first);
+      expect(result.ok).toBe(true);
+      if (!result.ok) continue;
+      const extra = chestExtra(seed, first);
+      const expected: { id: ItemId; count: number }[] = [
+        { id: 'chip', count: box.chips },
+        ...(extra ? [{ id: extra, count: 1 }] : []),
+      ];
+      expect(result.rewards).toEqual(expected);
+      expect(result.message).toBe(
+        '获得 ' + expected.map((reward) => `${ITEM_DEFS[reward.id].name} ×${reward.count}`).join(' · '),
+      );
+      for (const reward of result.rewards) {
+        expect(itemCount(result.run, reward.id) - itemCount(run, reward.id)).toBe(reward.count);
+      }
+      if (extra) sawExtra = true;
+      else sawChipsOnly = true;
+    }
+    expect(sawExtra).toBe(true);
+    expect(sawChipsOnly).toBe(true);
+    const failed = openKitchenChest({ ...starterRun(), inventory: { chip: 99 } }, first);
+    expect(failed.ok).toBe(false);
+    expect('rewards' in failed).toBe(false);
   });
 
   it('正式存档单次写入，失败可重试，槽位和预览隔离，新周目复位', () => {

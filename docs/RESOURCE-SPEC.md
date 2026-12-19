@@ -178,6 +178,11 @@ interface AssetDef {
   （96×100、主体宽 88、底边留 2、游戏内 1:1）通过 `ch01.kitchen` 加载，键为
   `img.ui.ch01.kitchen.chest.closed` 和 `img.ui.ch01.kitchen.chest.open`，15 个宝箱共用。
   详见 `docs/ASSET-CREDITS.md` §29。
+- 2026-12-19（宝箱最终版，替换上条 96×100 两态旧皮，旧条仅留作首版道具来源）：两关 15+20 箱共用 `CH01_KITCHEN_ASSET_KEYS.chest`（全在 `ch01.kitchen`，`ch01.cining` 依赖复用）；源图为入库资产 `assets-src/ui/ch01/chest/chest_4grid.webp`（job `imxub4pz70d70b7`，2048² 原生透明 Alpha；来源见 `docs/ASSET-CREDITS.md` §32）。
+  - **资源/缩放**：`closed/open` 静态 112×112（`assets/img/ui/ch01/kitchen/chest_{closed,open}.png`）；中间帧只存**单图集** `assets/img/ui/ch01/chest/chest_open_sheet.png`（1008×112＝9×112，切 `f01..f09`），逻辑 11 帧＝`closed`→图集 9 帧→`open`，**不是 11 张独立文件**；另有 `chest_liner_glow.png` / `chest_glow.png` / `chest_badge.png` 三张表现件（112×112 / 128×128 / 96×96）。56×56 美术像素 2× 最近邻预放大为 112×112，游戏内 **1:1**、`origin(0.5,1)`、`depth=characterDepth(feetY,maxFeetY)`；开盖只换帧，不缩放/旋转/拉伸（屏幕层徽记 0.79＝76px、奖励图标 48px、柔光 190px 为光效/UI 例外）。
+  - **奖励**：`grantChestRewards()` 共用；每箱保底识能碎屑 1–3（御膳房 15 箱共 20、慈宁宫 20 箱共 29），另按 `chestSeed`+稳定 id 至多 1 件零食（五种各 3/20、无额外 5/20；旧档 seed=0，开箱顺序无关）。成功带 `rewards: {id,count}[]`；任一增量超 99 整箱失败、周目不动；已领御膳房写 `run.flags['chest.<id>']`，慈宁宫写 `run.cining.chests`。
+  - **收纳**：`ChestRewardFx` 只消费已提交的 `rewards`，逐枚（最多 4 枚）用真实图标（碎屑 `img.ui.fragment.gem` 暖金 tint、零食 `img.item.*` 原色）从箱口屏幕坐标飞入屏幕右侧唯一徽记（`x=648`、`SCREEN_LAYERS.questArrow`，配「收纳」字）；430ms 起错峰 130ms、飞行 500ms、全部入袋后停留 680ms 淡出；多箱排队共用徽记，减弱动效不飞入、不建徽记。
+  - **生命周期**：纯表现不写数值/存档；先 `FieldBag.openChest/openCiningChest` 提交成功再 `ChestView.playOpen(result.rewards)`，失败/重复/已开不播且贴图不变。常态 35 箱各 1 张合成图；开盖 660ms 过 11 帧并叠 `linerGlow`/`glow` ADD 光效，结束回单张 `open` 并清光效；`syncState()` 动画中不覆盖当前帧；读档已开直接 `open` 不重播；减弱动效或无 tween 直接切 `open`；`destroy()`/`destroyChestRewardFx(scene)` 清 tween、光效、飞行图标与徽记，幂等。
 
 - 2026-12-03（t61 郑卿「睡着」差分）：`ch01.portraits` 新增 `img.char.portrait.zheng_sleeping`
   → `assets/img/character/ch01/portrait_zheng_sleeping.png`（720×900 RGBA 透明底、约 668 KB），

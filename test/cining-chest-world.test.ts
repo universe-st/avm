@@ -1,4 +1,32 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+
+/**
+ * `CiningChests → ChestView → ChestRewardFx` 直接读取 `AVM_THEME` / `cssColor`；
+ * 与 `test/avm-tokens.test.ts` / `test/attack-target.test.ts` 同套挡法 mock `@phaser-mvvm/phaser`
+ * 的 `DARK_THEME` / `setTheme`，避免 Node 里拉起 Phaser 浏览器入口。
+ */
+vi.mock('@phaser-mvvm/phaser', () => ({
+  DARK_THEME: {
+    name: 'dark',
+    colors: {
+      background: 0x000000, surface: 0x000000, surfaceAlt: 0x000000, surfaceHover: 0x000000,
+      overlay: 0x000000, primary: 0x000000, primaryHover: 0x000000, primaryPressed: 0x000000,
+      onPrimary: 0x000000, text: 0x000000, textMuted: 0x000000, textDisabled: 0x000000,
+      border: 0x000000, borderStrong: 0x000000, focusRing: 0x000000, danger: 0x000000,
+      success: 0x000000, warning: 0x000000,
+    },
+    fontFamily: 'mock',
+    fontSize: { xs: 12, sm: 14, md: 16, lg: 20, xl: 24 },
+    spacing: { xs: 4, sm: 8, md: 12, lg: 16, xl: 24 },
+    radius: { sm: 0, md: 3, lg: 6, pill: 999 },
+    controlHeight: { sm: 32, md: 40, lg: 48 },
+    borderWidth: 1,
+    focusRingWidth: 2,
+    motion: { enter: 160, exit: 120 },
+  },
+  setTheme: () => {},
+}));
+
 import type Phaser from 'phaser';
 import type { RoomDef } from '../src/map/types';
 import type { CiningContext } from '../src/scenes/cining-context';
@@ -15,6 +43,7 @@ import { tileKey } from '../src/map/core/vision';
 import { CINING_CHESTS, ciningRoom } from '../src/map/rooms/ch01-cining';
 import { openCiningChest } from '../src/rpg/cining-chests';
 import { starterRun, type RunStateV1 } from '../src/rpg/run-state';
+import { FakeScene } from './helpers/chest-fake-scene';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -43,18 +72,6 @@ const WALL_ROOM: RoomDef = {
   interactables: [],
 };
 
-interface FakeImage {
-  x: number;
-  y: number;
-  originX: number;
-  originY: number;
-  depth: number;
-  visible: boolean;
-  alpha: number;
-  texture: { key: string };
-  destroyed: boolean;
-}
-
 function memoryLocal() {
   const map = new Map<string, string>();
   return {
@@ -73,50 +90,8 @@ function harness() {
   vi.stubGlobal('localStorage', memoryLocal());
   resetRunState();
   const bag = new FieldBag(false);
-  const images: FakeImage[] = [];
-  const scene = {
-    add: {
-      image: (x: number, y: number, key: string) => {
-        const img: FakeImage & Record<string, unknown> = {
-          x,
-          y,
-          originX: 0.5,
-          originY: 0.5,
-          depth: 0,
-          visible: true,
-          alpha: 1,
-          texture: { key },
-          destroyed: false,
-        };
-        img.setOrigin = function (ox: number, oy: number) {
-          this.originX = ox;
-          this.originY = oy;
-          return this;
-        };
-        img.setDepth = function (depth: number) {
-          this.depth = depth;
-          return this;
-        };
-        img.setVisible = function (visible: boolean) {
-          this.visible = visible;
-          return this;
-        };
-        img.setAlpha = function (alpha: number) {
-          this.alpha = alpha;
-          return this;
-        };
-        img.setTexture = function (key: string) {
-          this.texture = { key };
-          return this;
-        };
-        img.destroy = function () {
-          this.destroyed = true;
-        };
-        images.push(img);
-        return img;
-      },
-    },
-  };
+  const scene = new FakeScene();
+  const images = scene.images;
   const state = newCiningState();
   const visible = new Set<string>();
   const explored = new Set<string>();
@@ -139,7 +114,15 @@ function harness() {
     isWorldPaused: () => false,
     now: () => 0,
   };
-  return { ctx, bag, images, visible, explored, player, notify, changed };
+  return { ctx, bag, images, visible, explored, player, notify, changed, scene };
+}
+
+/** 推进假时钟/假 tween：开盖帧 → 奖励图标起飞/飞入 → 徽记停留淡出全部走完。 */
+function settleChestFx(scene: FakeScene): void {
+  scene.time.runAll();
+  scene.tweens.finishAll();
+  scene.time.runAll();
+  scene.tweens.finishAll();
 }
 
 describe('慈宁宫宝箱世界层（CiningChests）', () => {
@@ -255,7 +238,7 @@ describe('慈宁宫宝箱世界层（CiningChests）', () => {
     expect(canReachCiningChest(WALL_ROOM, tileCenter(WALL_ROOM, 1, 2), tileCenter(WALL_ROOM, 2, 2))).toBe(true);
   });
 
-  it('开箱：一次提交、贴图切 opened、changed 刷新、notify 结果；重复触发不重复发奖', () => {
+  it('开箱：一次提交 → 连续开盖 11 帧 → 最终 open；sync 不覆盖动画，重复触发不重复发奖', () => {
     const h = harness();
     const chests = new CiningChests(h.ctx);
     const box = CINING_CHESTS[0]!;
@@ -266,10 +249,24 @@ describe('慈宁宫宝箱世界层（CiningChests）', () => {
     action.run();
     expect(h.bag.ciningChestOpened(box.id)).toBe(true);
     expect(itemCount(h.bag.read(), 'chip')).toBe(box.chips);
-    expect(h.images[0]!.texture.key).toBe(CH01_KITCHEN_ASSET_KEYS.chest.open);
     expect(h.notify).toHaveBeenCalledTimes(1);
     expect(h.notify.mock.calls[0]![0]).toContain('获得');
     expect(h.changed).toHaveBeenCalledTimes(1);
+    // 起始帧复用旧 closed key；动画进行中。
+    expect(h.images[0]!.texture.key).toBe(CH01_KITCHEN_ASSET_KEYS.chest.closed);
+    expect(h.scene.tweens.activeCount).toBeGreaterThan(0);
+    // 中途是单张 sheet 的中间帧 f04；每帧 sync() 不得把它覆盖成 open 静帧。
+    h.scene.tweens.advance(0.4);
+    expect(h.images[0]!.texture.key).toBe(CH01_KITCHEN_ASSET_KEYS.chest.sheet);
+    expect(h.images[0]!.frame.name).toBe('f04');
+    chests.update();
+    expect(h.images[0]!.texture.key).toBe(CH01_KITCHEN_ASSET_KEYS.chest.sheet);
+    expect(h.images[0]!.frame.name).toBe('f04');
+    expect(h.scene.textureFrames.get(CH01_KITCHEN_ASSET_KEYS.chest.sheet)?.has('f04')).toBe(true);
+    // 时间线走完 → 最终 open 合成图，奖励飞入/徽记全部收尾。
+    settleChestFx(h.scene);
+    expect(h.images[0]!.texture.key).toBe(CH01_KITCHEN_ASSET_KEYS.chest.open);
+    expect(h.images[0]!.frame.name).toBe('__BASE');
     // 再次触发同一个 action 不重复发奖、不再提示。
     action.run();
     expect(itemCount(h.bag.read(), 'chip')).toBe(box.chips);
@@ -296,12 +293,16 @@ describe('慈宁宫宝箱世界层（CiningChests）', () => {
     expect(h.notify).toHaveBeenCalledTimes(1);
     expect(h.notify.mock.calls[0]![0]).toContain('超上限');
     expect(h.changed).not.toHaveBeenCalled();
+    expect(h.scene.tweens.activeCount).toBe(0);
+    expect(h.images).toHaveLength(20);
     // 腾出一格：同一动作重试成功，奖励足额。
     const freed = h.bag.read();
     expect(h.bag.write({ ...freed, inventory: { ...freed.inventory, chip: 90 } })).toBe(true);
     action.run();
     expect(h.bag.ciningChestOpened(box.id)).toBe(true);
     expect(itemCount(h.bag.read(), 'chip')).toBe(90 + box.chips);
+    expect(h.images[0]!.texture.key).toBe(CH01_KITCHEN_ASSET_KEYS.chest.closed);
+    settleChestFx(h.scene);
     expect(h.images[0]!.texture.key).toBe(CH01_KITCHEN_ASSET_KEYS.chest.open);
     expect(h.changed).toHaveBeenCalledTimes(1);
     chests.destroy();
