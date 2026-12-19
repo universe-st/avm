@@ -1267,3 +1267,10 @@ Chromium 153.0.8010.12 共 131/131 项通过。触屏 390×844 DPR 2.2 主验 40
 
 - 产物：`dist/android/assassins-vs-miners-0.1.97.apk`，91,022,120 字节，SHA-256 `d4eae13f0e9953c8ff474cc7d2cbd484cf2ff570fb6f21e8281272c97cc1b7d5`。
 - 坚果云：`刺客大战矿工/刺客大战矿工-Android-v0.1.97-20261219-0938-养成系统与新手引导.apk`，上传后大小 91,022,120 字节一致；按约定移除旧 0.1.96 APK，保留视频与素材压缩包。
+
+## 59. 0.1.98 打包发布（2026-12-19）
+
+版本递增至 `0.1.98` / `versionCode 99`（`4ae94e4`，已推送 `origin/main`）。本版修复：手机 CG 点「跳过视频」后弹出暂停菜单（指针穿透）。根因是 Phaser Mouse/TouchManager 在 window 上监听 `mousedown/mouseup/touchstart/touchend` 且对非 canvas 目标同样进入输入流程，而跳过按钮只在 `click` 上 stopPropagation 太晚；390×844 下跳过按钮右半正好压住右上角菜单图标。`src/ui/video-surface.ts` 现在在跳过按钮的按下/抬起/移动阶段拦截冒泡（不 preventDefault），并加全屏透明输入隔离层消费非跳过手势；修复提交 `483209d` 已推送。`pnpm check` 通过（207 文件 / 2028 用例），`pnpm build` 成功；Chromium 390×844 真鼠标与真触摸复验修复前 `menuOpen=true`、修复后 `menuOpen=false` 且正常进对话、0 console error。`pnpm android:release` 成功，`apksigner` 验证单一签名 CN=Universest，`aapt dump badging` 确认包名 `com.universest.avm`、versionCode 99、versionName 0.1.98。
+
+- 产物：`dist/android/assassins-vs-miners-0.1.98.apk`，91,022,339 字节，SHA-256 `8aa9382f317f989bbf01347fb75504bf1552c79f5dbac02a5e8fb58db0ac7d87`。
+- 坚果云：`刺客大战矿工/刺客大战矿工-Android-v0.1.98-20261219-1011-手机CG跳过修复.apk`，上传后大小 91,022,339 字节一致；按约定移除旧 0.1.97 APK，保留视频与素材压缩包。
