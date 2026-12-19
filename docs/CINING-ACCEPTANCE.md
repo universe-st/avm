@@ -57,3 +57,9 @@
 - 浏览器耗时不代表手机性能。实体手机上的音频解锁、静音实时切换、低端设备帧率及旧版 WebView 兼容性尚未验证。
 
 本地截图、动图和运行记录保存在 `.evidence/cining/`。`QA-route`、`QA-input`、`QA-collect`、`QA-motion` 和 `QA-review` 分别对应路线、战斗、收集、动效与代码复核。详见[任务清单](CINING-IMPLEMENTATION.md)、[地图维护说明](CINING-MAP-C1.md)和[关卡计划](PLAN-CINING-PALACE.md)。
+
+## 发布后工作区复验（非该 APK）
+
+以下为 0.1.99 发布后的当前工作区复验，非实体机验证，未重新打包或发布 APK，不替代上文 0.1.99 验收与安装记录。五项优化（地景立物、白雾、金吾卫走帧、两关宝箱、石狮转向）均在浏览器复验：地景立物 14 种 70 处与四向石狮 48 帧按新口径运行；白雾只下调已探索非当前视野档 0.42→0.26，格心 alpha 由 255/107/0 变为 255/66/0（.evidence/cining-polish/mist/）；金吾卫左右走实景 3/3 通过，右/左头肩带比 1.000、前斜向 0.9892、脚底全为 394（.evidence/cining-polish/guard/）；宝箱用真实 E 键开箱 5/5 通过，碎屑 +1，奖励图标飞入 (648,499) 徽记后自动隐藏且无残留（.evidence/cining-polish/baseline/verified/chest-live.log）；石狮四向和连转已纳入本次流程验证。
+
+综合实测见 `.evidence/cining-polish/baseline/verified/summary.md`：360×800、390×844、394×852、430×932、788×1700 五视口摇杆、按钮均落框且不重叠，0 报错，黑边最大 0.328 px；390×844 与 788×1700 各连续重进 3 轮，纹理 282、子节点 206、包装 283 均无增减，白雾稳定。该功能流程以 preview 起始，使用 teleport 定位配合真实 E/K 按键操作，不代表从正式入口无辅助徒步完成；21 步依次覆盖开箱去重、两侧机关、四狮转向至 `north-exit-completed`，箱子与状态保留，失败 0、警告 0。工程检查与构建见 `.evidence/cining-polish/final/{check,build}.log`：238 个测试文件 / 2534 条用例、409 个资源键与 URL 通过；构建 376 个模块，主脚本 2,848.27 kB（gzip 810.45 kB）。复验边界为桌面浏览器（非实体手机），本次未重新打包或发布 APK。
