@@ -88,8 +88,8 @@ function moveToward(
 
 export class PatrolUnit {
   readonly def: PatrolDef;
-  private readonly room: RoomDef;
-  private readonly pathPoints: readonly MapPoint[];
+  private room: RoomDef;
+  private pathPoints: readonly MapPoint[];
   private positionValue: MapPoint;
   private facingValue: number;
   private phaseValue: PatrolPhase = 'patrol';
@@ -186,6 +186,21 @@ export class PatrolUnit {
       searchMs: this.searchValue,
       caught: this.caughtValue,
     };
+  }
+
+  /**
+   * 动态换房（慈宁宫开门/升桥等只改 ascii 通行格的场景）：
+   * 只把内部 `room` 引用换成新的（`advanceChase` 的 `isWalkableAt`、路径点 `tileCenter`
+   * 随之读新房间），**不重置** position / phase / alert / facing / waypoint / wait /
+   * scanClock / lostMs / searchValue / caughtHoldMs / caught / lastSeen。
+   *
+   * 只改 ascii 时重算出的路径点与旧值逐像素相同；waypoint 索引、当前朝向、追击目标原样保留。
+   * 正在追击的怪换房后继续追，不会回到起点、不会清警觉（2026-12-19 P1 复核）。
+   */
+  rebindRoom(room: RoomDef): void {
+    if (room === this.room) return;
+    this.room = room;
+    this.pathPoints = this.def.path.map(([col, row]) => tileCenter(room, col, row));
   }
 
   /** 供失败重开/预览快照用。 */
