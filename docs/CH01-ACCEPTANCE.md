@@ -1294,3 +1294,12 @@ Android 36 模拟器上卸载旧签名测试包后安装成功，标题页显示
 
 - 产物：`dist/android/assassins-vs-miners-0.1.100.apk`，95,059,608 字节，SHA-256 `20529eaded847c5c2ffd5ed39b6c74adc7e675aca1e71bfd3463900a087d0bac`。
 - 坚果云：`刺客大战矿工/刺客大战矿工-Android-v0.1.100-20261219-2302-慈宁宫视觉复审.apk`，上传后回读 95,059,608 字节、SHA-256 与 `cmp` 均逐字节一致；核实后删除云端旧 0.1.99 APK，保留御膳房流程 MP4 与老麦八方向 ZIP。
+
+## 62. 慈宁宫/室外探索 BGM《梁上君子 · 变调》与 0.1.101 发布（2026-12-19 深夜）
+
+用户选定候选 B（Suno job `amxul0hk93b9677`）后接入。慈宁宫 `SCENE_BGM` 改为 `ch01Outdoor`（`audio.bgm.ch01_outdoor`，资源在新增的 `ch01.outdoor` 单曲包；`MODULES.ch01Cining` 与舞台 `scene.ch01.cining` 的 requires 已补）；御膳房仍用原《梁上君子》，追击仍走 `ch01KitchenChase`。后续权力之梦室外地图沿用 `ch01Outdoor`。完整来源、prompt、母带与实测见 `docs/ASSET-CREDITS.md` §36 与 `docs/AUDIO-BGM.md` §3.0.4。
+
+`pnpm check` 通过（239 文件、2542 用例、409 资源键）；`pnpm android:release` 成功。`aapt`：`com.universest.avm`，versionCode 102，versionName 0.1.101，minSdk 21 / target 36；`apksigner` 签名证书同 `docs/ANDROID.md`。390×844 浏览器 DEV 实测慈宁宫 currentId=`ch01Outdoor`、时长 174013ms 且在播，切御膳房回 `ch01Kitchen`，0 console error。Android 36 模拟器从测试入口载入慈宁宫成功、标题显示 v0.1.101、无致命日志。
+
+- APK：`dist/android/assassins-vs-miners-0.1.101.apk`，97,845,145 字节，SHA-256 `db39066f720657a18080024b7ad8639a4cc0fb7a23854a4f2dbb924bfe046e61`。
+- 坚果云：`刺客大战矿工/刺客大战矿工-Android-v0.1.101-20261219-2347-梁上君子变调.apk`，回读 97,845,145 字节、SHA-256 一致、`cmp` 通过；旧 0.1.100 已删。取证 `.evidence/release-0.1.101/`。

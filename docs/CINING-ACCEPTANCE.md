@@ -84,3 +84,17 @@
 - Android 36 模拟器（AVD `pmvvm_api36`，Android 16）冒烟：临时模拟器上先卸载旧签名测试包，`adb install` 成功，冷启动到标题页且左上显示 `v0.1.100`；从「测试」入口选择「第一章 · 皇城首区 慈宁宫」，等待后载入场景，进程存活；重启段 logcat 过滤 `FATAL EXCEPTION / AndroidRuntime / chromium ERROR` 为 0 行。仅做标题与慈宁宫载入冒烟，未在模拟器上重走完整路线。
 - 坚果云：`刺客大战矿工/刺客大战矿工-Android-v0.1.100-20261219-2302-慈宁宫视觉复审.apk` 已上传（90.7 MB）。`stat` 报 95,059,608 字节；重新下载后 SHA-256 与本地一致、`cmp` 逐字节一致。核实新包后按约定删除云端旧 `刺客大战矿工-Android-v0.1.99-20261219-1804-慈宁宫.apk`，目录保留新 APK、御膳房流程 MP4 与老麦八方向 ZIP。
 - 发版取证在 `.evidence/release-0.1.100/`（`check.log`、`android-release.log`、`aapt-badging.txt`、`apksigner.txt`、`apk-sha256.txt`、`cloud-*.log`、`adb-*.log`、`android-launch.png`、`android-cining.png`）。
+
+## 0.1.101 发版（2026-12-19 深夜 · BGM《梁上君子 · 变调》）
+
+用户选定候选 B 后接入：慈宁宫与权力之梦后续室外地图探索改为宫苑曲《梁上君子 · 变调》（`ch01Outdoor`）。原《梁上君子》仍留给御膳房；慈宁宫追击仍走 `ch01KitchenChase`。详见 [AUDIO-BGM.md](AUDIO-BGM.md) §3.0.4 与 [ASSET-CREDITS.md](ASSET-CREDITS.md) §36。
+
+- 曲目：`public/assets/audio/bgm/ch01_outdoor.mp3`（174.013s 完整、2,785,152 B、MP3 128k CBR / 48k 立体声、−16.0 LUFS / TP −2.7 dBFS / LRA 4.7 LU，SHA-256 `06a7e2956993a0c34fa8316ea54fe0bffce7a3ae48ce642127621b2753349638`）；源文件 `assets-src/audio/ch01_outdoor_source.mp3`（4,273,686 B，候选 B 原始生成文件）。
+- 资源：新增 `ch01.outdoor` 单曲包（预算 3072 KB，实测 2.66 MiB）；`CH01_ASSET_KEYS.audio.outdoorBgm` / `BGM_TRACKS.ch01Outdoor`；`SCENE_BGM[ch01Cining] = sceneTrack('ch01Outdoor')`；`MODULES.ch01Cining` 与 `STAGE_CATALOG scene.ch01.cining` 的 `requires` 增补 `ch01.outdoor`。`ch01Kitchen` 仍绑 `ch01Kitchen`，其资源闭包不含新包。
+- 测试：`pnpm check` 通过——239 个测试文件 / 2542 条用例、409 key / 409 url（BGM 相关新增 4 条；`bgm.test.ts` 35 条、`cining-flow.test.ts` 12 条）。
+- 浏览器实测（DEV，390×844 Chromium）：`?stage=scene.ch01.cining&hud=0` → `__avmBgm.snapshot()` 为 `currentId=ch01Outdoor`、`binding={kind:'track',id:'ch01Outdoor'}`、`isPlaying:true`、`durationMs:174013`，positionMs 1328→2928（1600ms 增 1600ms），`audio.bgm.ch01_outdoor` 已进缓存；切到 `?stage=scene.ch01.kitchen` 后 `currentId=ch01Kitchen`，新曲已从缓存释放；console 0 error。取证 `.evidence/release-0.1.101/browser-bgm-report.json`、`browser-cining-bgm.png`。
+- 发版：`pnpm android:release` 成功（376 modules；主脚本 `index-CV5r7vUJ.js` 2,846.14 kB / gzip 810.34 kB）。产物 `dist/android/assassins-vs-miners-0.1.101.apk`，**97,845,145 字节**，SHA-256 `db39066f720657a18080024b7ad8639a4cc0fb7a23854a4f2dbb924bfe046e61`。
+- `aapt dump badging`：`com.universest.avm` / versionCode **102** / versionName **0.1.101** / minSdk 21 / target 36；`apksigner` v1、v2 均 true，证书 DN 与 SHA-256 同 `docs/ANDROID.md`。APK 共 902 个条目、`assets/www` 422 条（除 `cordova.js` 外与 `cordova/www` 逐文件 SHA-256 一致，0 差异），包含 `assets/www/assets/audio/bgm/ch01_outdoor.mp3`（SHA-256 与本地一致）。
+- Android 36 模拟器（AVD `pmvvm_api36`，Android 16）冒烟：卸载旧签名测试包后安装成功，冷启动到标题页左上显示 **v0.1.101**；从「测试」入口进入「第一章 · 皇城首区 慈宁宫」并载入成功（进程存活，pid 2550），logcat 过滤 `FATAL EXCEPTION / AndroidRuntime / chromium ERROR / Uncaught` 为 0 行。仅做标题与慈宁宫载入冒烟，未在模拟器重走路线。
+- 坚果云：`刺客大战矿工/刺客大战矿工-Android-v0.1.101-20261219-2347-梁上君子变调.apk` 上传成功（93.3 MB；`stat` 报 97,845,145 字节）。首次回读下载被截断到 14.0 MB（HTTP 200 提前结束），重试后 97,845,145 字节、SHA-256 与本地一致且 `cmp` 逐字节一致。核实后删除云端旧 0.1.100 APK，目录保留 0.1.101 APK、御膳房流程 MP4、老麦八方向 ZIP。
+- 发版取证 `.evidence/release-0.1.101/`（`check.log`、`android-release.log`、`aapt-badging.txt`、`apksigner.txt`、`apk-sha256.txt`、`browser-*`、`adb-*`、`cloud-*`、`android-*.png`）。
