@@ -1,6 +1,6 @@
-import { spawnSync } from 'node:child_process';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { CH01_KITCHEN_WALK_FRAME_COUNT, KITCHEN_CAST } from '../src/assets/keys';
+import { runCachedPython } from './helpers/asset-cli-cache';
 
 /**
  * 老麦行走 sheet 的三条铁律护栏（2026-12-07 邮件 uid=246）。
@@ -16,7 +16,6 @@ import { CH01_KITCHEN_WALK_FRAME_COUNT, KITCHEN_CAST } from '../src/assets/keys'
  * 而在 TS 里手写 VP8L 解码不划算。断言阈值仍写在这个文件里，改标准必须同时改说明。
  */
 
-const ROOT = process.cwd();
 const DIRECTIONS = ['down', 'up', 'left', 'right', 'down_left', 'down_right', 'up_left', 'up_right'] as const;
 
 /** 与 `tools/repair-kitchen-walk-assets.py` 顶部常量保持一致。 */
@@ -70,14 +69,15 @@ interface CheckOutput {
 }
 
 function runTool(args: string[]): { status: number | null; stdout: string; stderr: string } {
-  const result = spawnSync('python3', ['tools/repair-kitchen-walk-assets.py', ...args], {
-    cwd: ROOT,
-    encoding: 'utf8',
+  return runCachedPython({
+    script: 'tools/repair-kitchen-walk-assets.py',
+    args,
+    inputs: [
+      'tools/repair-kitchen-walk-assets.py',
+      'tools/walk_sheet_common.py',
+      'public/assets/img/character/ch01/kitchen',
+    ],
   });
-  if (result.error) {
-    throw new Error(`跑不动 python3（pnpm check 的 assets:pass 也依赖它）：${String(result.error)}`);
-  }
-  return { status: result.status, stdout: result.stdout ?? '', stderr: result.stderr ?? '' };
 }
 
 let cached: CheckOutput | null = null;

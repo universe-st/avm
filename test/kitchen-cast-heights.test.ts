@@ -1,6 +1,6 @@
-import { spawnSync } from 'node:child_process';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { KITCHEN_CAST, KITCHEN_CAST_DIRS, type KitchenCastDir } from '../src/assets/keys';
+import { runCachedPython } from './helpers/asset-cli-cache';
 
 /**
  * `KITCHEN_CAST.<slug>.walkHeightByDir` 必须等于行走 sheet 的**实测**身高（2026-12-08 邮件 253）。
@@ -15,7 +15,6 @@ import { KITCHEN_CAST, KITCHEN_CAST_DIRS, type KitchenCastDir } from '../src/ass
  * 容差 ±3px：量的是 alpha>128 的内容高度，和当初抄数时的取整差 1–2px 是正常的。
  */
 
-const ROOT = process.cwd();
 /** 表 vs 实测的容差（像素）。 */
 const HEIGHT_TOLERANCE = 3;
 
@@ -44,18 +43,20 @@ const SLUG_TO_CAST: Record<string, keyof typeof KITCHEN_CAST> = {
 let cached: CheckOutput | null = null;
 function check(): CheckOutput {
   if (cached) return cached;
-  const result = spawnSync('python3', ['tools/repair-kitchen-walk-assets.py', '--check', '--all', '--json'], {
-    cwd: ROOT,
-    encoding: 'utf8',
+  const result = runCachedPython({
+    script: 'tools/repair-kitchen-walk-assets.py',
+    args: ['--check', '--all', '--json'],
+    inputs: [
+      'tools/repair-kitchen-walk-assets.py',
+      'tools/walk_sheet_common.py',
+      'public/assets/img/character/ch01/kitchen',
+    ],
   });
-  if (result.error) {
-    throw new Error(`跑不动 python3（pnpm check 的 assets:pass 也依赖它）：${String(result.error)}`);
-  }
-  const line = (result.stdout ?? '').trim().split('\n').at(-1) ?? '';
+  const line = result.stdout.trim().split('\n').at(-1) ?? '';
   try {
     cached = JSON.parse(line) as CheckOutput;
   } catch {
-    throw new Error(`--check --all --json 没吐出 JSON：stdout=${(result.stdout ?? '').slice(0, 400)}`);
+    throw new Error(`--check --all --json 没吐出 JSON：stdout=${result.stdout.slice(0, 400)}`);
   }
   return cached;
 }

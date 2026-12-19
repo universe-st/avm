@@ -1,5 +1,5 @@
-import { spawnSync } from 'node:child_process';
 import { beforeAll, describe, expect, it } from 'vitest';
+import { runCachedPython } from './helpers/asset-cli-cache';
 
 /**
  * 八方向素材的「朝向正确性」护栏（2026-12-08 邮件 uid=252 / 253）。
@@ -20,8 +20,6 @@ import { beforeAll, describe, expect, it } from 'vitest';
  * 阈值写在这里 —— 改标准必须同时改 `tools/calibrate-kitchen-dirs.py` 与
  * `docs/ASSET-PIPELINE.md`「方向校准」。
  */
-
-const ROOT = process.cwd();
 
 /** 相邻档位脸面积的下限倍数（1 = 只要不倒退；最浅的一档是御厨 down_diag→down 1.02）。 */
 const LADDER_STEP = 1.0;
@@ -93,14 +91,14 @@ interface SelfTestOutput {
 }
 
 function runTool(args: string[]): { status: number | null; stdout: string; stderr: string } {
-  const result = spawnSync('python3', ['tools/calibrate-kitchen-dirs.py', ...args], {
-    cwd: ROOT,
-    encoding: 'utf8',
+  return runCachedPython({
+    script: 'tools/calibrate-kitchen-dirs.py',
+    args,
+    inputs: [
+      'tools/calibrate-kitchen-dirs.py',
+      'public/assets/img/character/ch01/kitchen',
+    ],
   });
-  if (result.error) {
-    throw new Error(`跑不动 python3（pnpm check 的 assets:pass 也依赖它）：${String(result.error)}`);
-  }
-  return { status: result.status, stdout: result.stdout ?? '', stderr: result.stderr ?? '' };
 }
 
 function lastJson<T>(stdout: string, stderr: string): T {
