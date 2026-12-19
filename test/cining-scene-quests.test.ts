@@ -255,11 +255,26 @@ describe('慈宁宫任务接线 · 源码护栏', () => {
   });
 
   it('星标只指向追踪中的已知目标（quest.target 为 null 时隐藏）', () => {
-    const markers = SCENE.slice(SCENE.indexOf('  private syncMarkersAndBar(): void {'), SCENE.indexOf('  private syncExposureBar(): void {'));
+    const markers = SCENE.slice(SCENE.indexOf('  private syncMarkersAndBar('), SCENE.indexOf('  private syncExposureBar(): void {'));
     expect(markers).toMatch(/const marker = trackedQuest\(this\.questViews, this\.tracking\.trackedId\)\?\.target \?\? null/);
     expect(markers).toMatch(/else \{\s*this\.questMarkers\?\.hide\(\);/);
     // 不再用临时断言读旧 marker 方法
     expect(SCENE).not.toMatch(/puzzles as unknown as \{ marker/);
+  });
+
+  it('每帧只构建一次任务视图：顶部 syncQuests 后，两处 syncMarkersAndBar 复用同一份', () => {
+    const update = SCENE.slice(
+      SCENE.indexOf('  override update(_time: number, delta: number): void {'),
+      SCENE.indexOf('  // ------------------------------------------------------------------ 上下文回调'),
+    );
+    expect(update.match(/this\.syncQuests\(\)/g) ?? []).toHaveLength(1);
+    expect(update.match(/this\.syncMarkersAndBar\(false\)/g) ?? []).toHaveLength(2);
+    expect(update).not.toContain('this.syncMarkersAndBar();');
+    const markers = SCENE.slice(
+      SCENE.indexOf('  private syncMarkersAndBar('),
+      SCENE.indexOf('  private syncExposureBar(): void {'),
+    );
+    expect(markers).toContain('if (syncQuests) this.syncQuests();');
   });
 
   it('任务面板打开期间世界/控件冻结且不可重复打开；SHUTDOWN 关面板', () => {

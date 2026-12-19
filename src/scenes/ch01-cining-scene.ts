@@ -608,7 +608,8 @@ export class Ch01CiningScene extends UIScene {
     }
     if (this.hardPaused()) {
       this.updateNear();
-      this.syncMarkersAndBar();
+      // 本帧顶部已经 syncQuests()，标记刷新直接复用这份 questViews，别为同一状态再建一遍。
+      this.syncMarkersAndBar(false);
       return;
     }
 
@@ -634,7 +635,7 @@ export class Ch01CiningScene extends UIScene {
     // 机关改了 state 可能没自己 changed()（例如纯表现阶段）；room 引用变了就补一次同步。
     this.flushExploreSave();
     this.updateNear();
-    this.syncMarkersAndBar();
+    this.syncMarkersAndBar(false);
   }
 
   // ------------------------------------------------------------------ 上下文回调
@@ -967,7 +968,7 @@ export class Ch01CiningScene extends UIScene {
   }
 
   /** 目标星标 / 屏幕边缘箭头 + 攻击锁定环 + 交互金圈 + 警觉条。 */
-  private syncMarkersAndBar(): void {
+  private syncMarkersAndBar(syncQuests = true): void {
     const player = this.player;
     if (!player) return;
     const blocked = this.hardPaused() || this.enemies?.busy === true;
@@ -979,7 +980,7 @@ export class Ch01CiningScene extends UIScene {
       return;
     }
     // 任务追踪：只指向玩家追踪且目标已知的那条；目标在雾外时 quest.target 为 null，不画。
-    this.syncQuests();
+    if (syncQuests) this.syncQuests();
     const marker = trackedQuest(this.questViews, this.tracking.trackedId)?.target ?? null;
     if (marker && this.questMarkers) {
       this.questMarkers.sync({
