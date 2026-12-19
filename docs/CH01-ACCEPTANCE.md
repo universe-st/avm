@@ -1260,3 +1260,10 @@ Chromium 153.0.8010.12 共 131/131 项通过。触屏 390×844 DPR 2.2 主验 40
 
 - 产物：`dist/android/assassins-vs-miners-0.1.96.apk`，90,400,038 字节，SHA-256 `af6e38b573caaf263acb3f1e19ec689d0f8787d565576542aa0cf0794741972f`。
 - 坚果云：`刺客大战矿工/刺客大战矿工-Android-v0.1.96-20261216-0810-寝室交互点修复.apk`，上传后大小 90,400,038 字节一致；按约定移除旧 0.1.95 APK，保留视频与素材压缩包。
+
+## 58. 0.1.97 打包发布（2026-12-19）
+
+版本递增至 `0.1.97` / `versionCode 98`（`8c733f9`，已推送 `origin/main`）。本版内容：`e982463..bfdb108` 共 18 个提交——养成系统（情绪/品格碎片、战斗与背刺掉落、技能升级、心图 7 分支×4 节点、结算晶片、菜单技能/心图页签）、成长界面与心图星盘美化、新手引导（寝室/御膳房/战斗分步教学、聚光输入隔离、完成动作持久化）、视线采样合并性能优化。`pnpm check` 通过（typecheck、vitest、assets:check、assets:pass）。`pnpm android:release` 成功，`apksigner` 验证单一签名 CN=Universest，`aapt dump badging` 确认包名 `com.universest.avm`、versionCode 98、versionName 0.1.97。
+
+- 产物：`dist/android/assassins-vs-miners-0.1.97.apk`，91,022,120 字节，SHA-256 `d4eae13f0e9953c8ff474cc7d2cbd484cf2ff570fb6f21e8281272c97cc1b7d5`。
+- 坚果云：`刺客大战矿工/刺客大战矿工-Android-v0.1.97-20261219-0938-养成系统与新手引导.apk`，上传后大小 91,022,120 字节一致；按约定移除旧 0.1.96 APK，保留视频与素材压缩包。
