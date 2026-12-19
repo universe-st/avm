@@ -283,6 +283,10 @@
     "bytes": 1454,
     "mtimeMs": 1793527488411
   },
+  "assets/img/battle/ch01/cining_court.webp": {
+    "bytes": 38424,
+    "mtimeMs": 1797658283978
+  },
   "assets/img/battle/ch01/kitchen_hall.webp": {
     "bytes": 196290,
     "mtimeMs": 1797054352768
@@ -1299,6 +1303,10 @@
     "bytes": 4530,
     "mtimeMs": 1797293049596
   },
+  "assets/img/core/save_cining.webp": {
+    "bytes": 3210,
+    "mtimeMs": 1797666704172
+  },
   "assets/img/core/save_dorm.webp": {
     "bytes": 4542,
     "mtimeMs": 1797279328242
@@ -1318,6 +1326,66 @@
   "assets/img/map/ch01/chair.png": {
     "bytes": 42161,
     "mtimeMs": 1792894765792
+  },
+  "assets/img/map/ch01/cining/reflection-north-half.webp": {
+    "bytes": 25468,
+    "mtimeMs": 1797666652540
+  },
+  "assets/img/map/ch01/cining/reflection-north-whole.webp": {
+    "bytes": 43822,
+    "mtimeMs": 1797666689819
+  },
+  "assets/img/map/ch01/cining/reflection.webp": {
+    "bytes": 57966,
+    "mtimeMs": 1797666626815
+  },
+  "assets/img/map/ch01/cining/silk-0.webp": {
+    "bytes": 442,
+    "mtimeMs": 1797666689921
+  },
+  "assets/img/map/ch01/cining/silk-1.webp": {
+    "bytes": 426,
+    "mtimeMs": 1797666689976
+  },
+  "assets/img/map/ch01/cining/silk-2.webp": {
+    "bytes": 442,
+    "mtimeMs": 1797666690000
+  },
+  "assets/img/map/ch01/cining/silk-3.webp": {
+    "bytes": 454,
+    "mtimeMs": 1797666690061
+  },
+  "assets/img/map/ch01/cining/terrain-0.webp": {
+    "bytes": 192252,
+    "mtimeMs": 1797666691761
+  },
+  "assets/img/map/ch01/cining/terrain-1.webp": {
+    "bytes": 189656,
+    "mtimeMs": 1797666693253
+  },
+  "assets/img/map/ch01/cining/terrain-2.webp": {
+    "bytes": 137672,
+    "mtimeMs": 1797666694820
+  },
+  "assets/img/map/ch01/cining/terrain-3.webp": {
+    "bytes": 135058,
+    "mtimeMs": 1797666696438
+  },
+  "assets/img/map/ch01/cining/terrain-4.webp": {
+    "bytes": 175324,
+    "mtimeMs": 1797666698304
+  },
+  "assets/img/map/ch01/cining/terrain-5.webp": {
+    "bytes": 154530,
+    "mtimeMs": 1797666699272
+  },
+  "assets/img/map/ch01/cining/terrain-6.webp": {
+    "bytes": 173928,
+    "mtimeMs": 1797666700148
+  },
+  "assets/img/map/ch01/cining/terrain-7.webp": {
+    "bytes": 158452,
+    "mtimeMs": 1797666701680
   },
   "assets/img/map/ch01/dorm_q.png": {
     "bytes": 2409805,

@@ -378,3 +378,24 @@ UI 只认 `LoadState`（`src/assets/types.ts`）：
 ### D08 御膳房失败插画（2026-12-15）
 
 `KITCHEN_FAILURE_KEYS` 的 `img.ui.card.fail.*` 对应 `assets/img/ui/ch01/kitchen/fail_<小写原因或发现者>.webp`。`ch01.kitchen` 新增 12 张可选 720×360 RGBA 插画，共 481388 B，解码为 RGBA8 约 11.87 MiB。包内文件合计 20948822 B，仍超过既有 14336 KiB 预算，未上调预算。返回标题随章节释放。常驻包无新增文件。预览和专图缺失时用 `UI_CARD_KEYS.kitchenFail`，两者均缺时保留固定教学区和失败文字操作。来源见 [D08 分镜](ASSET-CREDITS.md#d08-御膳房失败分镜2026-12-15)。
+
+### C06 慈宁宫宫苑美术（2026-12-19，程序贴片，无 AI 生成）
+
+来源：`tools/cining_art.py`（程序化像素画库）+ `tools/compose-cining-map.py`（读 C1 `src/map/rooms/ch01-cining.ts` 的 `CINING_ROOM_ASCII` / `CINING_TERRAIN` / `CINING_TREES` / `CINING_GATES` / `CINING_POINTS` / `CINING_ZONES` / `CINING_PROPS` 合成）+ `tools/compose-cining-battle.py`（庭院战斗地板）。**全部纯 Pillow、固定 seed、可复现；未调用游戏素材大师/付费生成，未使用 AI 图**。写盘为临时文件 + `os.replace` 原子替换，合成中途不会留下 0 字节正式贴片。运行时元数据 `src/world/cining-map.gen.ts` 由合成脚本生成，key 表在 `src/assets/keys.ts` 的 `CINING_ASSET_KEYS`。详见 `docs/ASSET-CREDITS.md` §30。
+
+**地图坐标**：48×72 格，96 设计 px/格；源图 48 px/格，游戏内整数 2× 显示 NEAREST。8 块分块 24×18 格 → 每块 **1152×864**（单边 < 2048 手机纹理上限），世界坐标 `(col×96, row×96)`。
+
+| key | `assets/img/map/ch01/cining/` | 尺寸（RGBA） | 字节 | 用途 |
+| --- | --- | --- | ---: | --- |
+| `img.map.ch01.cining.terrain0..7` | `terrain-0..7.webp` | 1152×864 ×8 | 192252 / 189656 / 137672 / 135058 / 175324 / 154530 / 173928 / 158452 | 正交底图：青灰宫砖/旧暖砖/花径/台基/廊下/草土/水面/朱墙金琉璃檐/断桥残桩/花池/牡丹/假山/半截檐/石灯/残碑/水岸 |
+| `img.map.ch01.cining.reflection` | `reflection.webp` | 912×528 | 57966 | 断桥池倒影：左半繁花右半枯枝（RGBA，独立层） |
+| `img.map.ch01.cining.reflectionNorthHalf` | `reflection-north-half.webp` | 432×288 | 25468 | 北侧四狮庭水池倒影·初始：半繁花半枯枝同树 + 红绸（与 whole 同矩形） |
+| `img.map.ch01.cining.reflectionNorthWhole` | `reflection-north-whole.webp` | 432×288 | 43822 | 北侧四狮庭水池倒影·四狮全对后合为整树（garden 按 `state.lions == CINING_LION_TARGET` 切换） |
+| `img.map.ch01.cining.silk0..3` | `silk-0..3.webp` | 36×34 ×4 | 442 / 426 / 442 / 454 | 同一截打两个结的红绸摆尾 4 帧（420ms/帧；减弱动效停第 0 帧）。锚点：西花树 / 东枯枝 / 北池倒影（`CINING_MAP_SILK_ANCHORS`） |
+| `img.ui.save.cining` | `assets/img/core/save_cining.webp` | 96×96 | 3210 | `core` 常驻存档缩略图（`SAVE_THUMB_KEYS.ch01Cining`）；取全图最大水面为中心 26 格正方形 LANCZOS 缩至 96×96，WebP q94 |
+| `img.battle.ch01.cining_court` | `assets/img/battle/ch01/cining_court.webp` | 720×1280 RGB | 38424 | 庭院战斗舞台（`battle.cining`，`required:false`）；中央 x∈[80,640] y∈[380,940] 硬净空，上空宫墙金檐月洞、下空台阶牡丹假山；无人物/点位圈/文字。生成 `tools/compose-cining-battle.py` |
+
+- 探索包 `ch01.cining` 依赖 `ch01.char` 和 `ch01.kitchen`，15 张图共 1,445,892 字节（约 1.38 MiB），预算 12 MiB。战斗包 `battle.cining` 依赖 `battle.kitchen`，含 1 张可选底图，预算 2 MiB。`core` 增加 1 张 96×96 缩略图（约 3.2 KB）。
+- **运行时**：`src/world/cining-garden.ts` 的 `CiningGarden(ctx)`：8 块底图 `LAYERS.background`；南池倒影 / 北池两态倒影 / 水面微光 / 落瓣 / 红绸均 `LAYERS.props + 2..+32`（压在 `LAYERS.fog` 之下、角色之下）；未探索分区建筑剪影 `LAYERS.fog + 1`。水面波纹与落瓣为 Phaser Graphics 运行时绘制（对象预算：8 底图 + 3 倒影 + ≤3 红绸 + ≤3 Graphics），不新增序列帧。减弱动效：红绸停首帧、倒影不摆、水纹只留固定微光、无粒子（底图已烘焙落瓣线索）；狮谜两态直接切换不淡合。
+- `src/audio/cining-sound.ts` 用 Web Audio 合成庭院环境声。`CiningGarden` 在创建和销毁时分别调用 `ciningSfx.startAmbience` 和 `stopAmbience`。探索场景沿用 `ch01Kitchen` 背景音乐和脚步声。
+- **复现**：`python3 tools/compose-cining-map.py`（约 6–10 s）、`python3 tools/compose-cining-battle.py` → `pnpm assets:scan` → `pnpm assets:check`。专测：`test/cining-garden.test.ts`（16 条：尺寸/同源/水格/登记/缩略图/三态红绸两态倒影/源码纪律）、`test/cining-garden-north.test.ts`（7 条：假场景驱动真实类，验证 half→whole、reduced、红绸循环、剪影、destroy）。实景证据：`.evidence/cining/C6/garden-run-report.json` 与 `shot-01..08`、`shot-07b`。

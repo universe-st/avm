@@ -349,6 +349,13 @@ export const BUNDLES: Record<BundleId, BundleDef> = {
         required: false,
         label: '存档缩略图 · 御膳房',
       },
+      {
+        key: 'img.ui.save.cining',
+        kind: 'image',
+        url: 'assets/img/core/save_cining.webp',
+        required: false,
+        label: '存档缩略图 · 慈宁宫',
+      },
       // 卡片插画（2026-12-12，Seedream 5.5 原生 Alpha）：720×360（2:1）WebP 带 alpha，
       // 主体压在中央 60%、四周羽化透明。key 的唯一真值是 `UI_CARD_KEYS`。
       {
@@ -2910,6 +2917,53 @@ export const BUNDLES: Record<BundleId, BundleDef> = {
         required: false,
         label: '周全 · 偷袭突刺（右向 8 帧，320×400）',
         tags: ['character', 'q', 'sequence'],
+      },
+    ],
+  },
+  /**
+   * 慈宁宫探索包含 8 块正交底图、南池倒影、北池两态倒影和 4 帧红绸。
+   * 全部由 `tools/compose-cining-map.py` 从 C1 地图数据程序合成（`CINING_ASSET_KEYS.map`）。
+   * 复用 `ch01.kitchen` 的太监/禁军八向与行走（不重复登记 key）。
+   */
+  'ch01.cining': {
+    id: 'ch01.cining',
+    budgetKB: 12288,
+    dependsOn: ['ch01.char', 'ch01.kitchen'],
+    assets: [
+      { key: 'img.map.ch01.cining.terrain0', kind: 'image', url: 'assets/img/map/ch01/cining/terrain-0.webp', label: '慈宁宫底图块 0（24×18 格）', tags: ['map', 'cining'] },
+      { key: 'img.map.ch01.cining.terrain1', kind: 'image', url: 'assets/img/map/ch01/cining/terrain-1.webp', label: '慈宁宫底图块 1（24×18 格）', tags: ['map', 'cining'] },
+      { key: 'img.map.ch01.cining.terrain2', kind: 'image', url: 'assets/img/map/ch01/cining/terrain-2.webp', label: '慈宁宫底图块 2（24×18 格）', tags: ['map', 'cining'] },
+      { key: 'img.map.ch01.cining.terrain3', kind: 'image', url: 'assets/img/map/ch01/cining/terrain-3.webp', label: '慈宁宫底图块 3（24×18 格）', tags: ['map', 'cining'] },
+      { key: 'img.map.ch01.cining.terrain4', kind: 'image', url: 'assets/img/map/ch01/cining/terrain-4.webp', label: '慈宁宫底图块 4（24×18 格）', tags: ['map', 'cining'] },
+      { key: 'img.map.ch01.cining.terrain5', kind: 'image', url: 'assets/img/map/ch01/cining/terrain-5.webp', label: '慈宁宫底图块 5（24×18 格）', tags: ['map', 'cining'] },
+      { key: 'img.map.ch01.cining.terrain6', kind: 'image', url: 'assets/img/map/ch01/cining/terrain-6.webp', label: '慈宁宫底图块 6（24×18 格）', tags: ['map', 'cining'] },
+      { key: 'img.map.ch01.cining.terrain7', kind: 'image', url: 'assets/img/map/ch01/cining/terrain-7.webp', label: '慈宁宫底图块 7（24×18 格）', tags: ['map', 'cining'] },
+      { key: 'img.map.ch01.cining.reflection', kind: 'image', url: 'assets/img/map/ch01/cining/reflection.webp', label: '断桥池海棠倒影（左繁花右枯枝）', tags: ['map', 'cining', 'fx'] },
+      { key: 'img.map.ch01.cining.reflectionNorthHalf', kind: 'image', url: 'assets/img/map/ch01/cining/reflection-north-half.webp', label: '四狮庭水池倒影 · 半繁花半枯枝（初始）', tags: ['map', 'cining', 'fx'] },
+      { key: 'img.map.ch01.cining.reflectionNorthWhole', kind: 'image', url: 'assets/img/map/ch01/cining/reflection-north-whole.webp', label: '四狮庭水池倒影 · 合为整树（狮谜全通）', tags: ['map', 'cining', 'fx'] },
+      { key: 'img.map.ch01.cining.silk0', kind: 'image', url: 'assets/img/map/ch01/cining/silk-0.webp', label: '红绸摆尾 0/4', tags: ['map', 'cining', 'fx'] },
+      { key: 'img.map.ch01.cining.silk1', kind: 'image', url: 'assets/img/map/ch01/cining/silk-1.webp', label: '红绸摆尾 1/4', tags: ['map', 'cining', 'fx'] },
+      { key: 'img.map.ch01.cining.silk2', kind: 'image', url: 'assets/img/map/ch01/cining/silk-2.webp', label: '红绸摆尾 2/4', tags: ['map', 'cining', 'fx'] },
+      { key: 'img.map.ch01.cining.silk3', kind: 'image', url: 'assets/img/map/ch01/cining/silk-3.webp', label: '红绸摆尾 3/4', tags: ['map', 'cining', 'fx'] },
+    ],
+  },
+  /**
+   * 慈宁宫庭院战斗舞台。`dependsOn: ['battle.kitchen']` 复用太监/禁军八向、
+   * 行动表头像与匕首素材；底图 `required: false`，缺图时场景回退纯色 + 光束。
+   * 底图由 `tools/compose-cining-battle.py` 合成（720×1280，中央 560×560 硬净空）。
+   */
+  'battle.cining': {
+    id: 'battle.cining',
+    budgetKB: 2048,
+    dependsOn: ['battle.kitchen'],
+    assets: [
+      {
+        key: 'img.battle.ch01.cining_court',
+        kind: 'image',
+        url: 'assets/img/battle/ch01/cining_court.webp',
+        required: false,
+        label: '战斗舞台 · 慈宁宫庭院',
+        tags: ['battle'],
       },
     ],
   },

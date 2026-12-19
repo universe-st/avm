@@ -200,6 +200,7 @@ export const KITCHEN_FAILURE_KEYS = {
 export const SAVE_THUMB_KEYS = {
   ch01Dorm: 'img.ui.save.dorm',
   ch01Kitchen: 'img.ui.save.kitchen',
+  ch01Cining: 'img.ui.save.cining',
 } as const;
 
 /**
@@ -898,6 +899,13 @@ export const BATTLE_ASSET_KEYS = {
     minerHall: CH01_ASSET_KEYS.battle.minerHall,
     /** 御膳房战斗舞台（本地从 kitchen.webp 合成）。 */
     kitchenHall: 'img.battle.ch01.kitchen_hall',
+    /**
+     * 慈宁宫庭院战斗舞台（2026-12-19 C3 / C6 供图，720×1280）。
+     *
+     * 由 garden 在 `battle.cining` bundle 里登记；缺图时场景回退纯色 + 光束，
+     * 所以这里只写 key，不写文件路径（路径的唯一真值在 `bundles.ts`）。
+     */
+    ciningCourt: 'img.battle.ch01.cining_court',
   },
   monsterAttacks: {
     minerSweep: 'img.char.battle.miner_attack_sweep',
@@ -1144,3 +1152,43 @@ export const BATTLE_COOK_ATTACKS: Readonly<Record<string, BattleAttackSheetMeta>
 };
 
 export const TITLE_ART = { background: 'img.title.bg', dream: 'img.title.dream', layers: 'img.title.layers' } as const;
+
+/**
+ * 慈宁宫宫苑美术（C6，2026-12-19，`tools/compose-cining-map.py` 纯 Pillow 程序贴片合成）。
+ *
+ * - `map.terrain`：8 块正交底图（24×18 格 @48px 源像素 → 1152×864，游戏内 2× 显示 = 2304×1728 设计 px 一块）；
+ *   每块 < 2048 纹理上限，按整数格贴到世界坐标 (col×96, row×96)。
+ * - `map.reflection`：南池（断桥池）海棠倒影（RGBA，半繁花半枯枝，单独一层供运行时低幅摆动）。
+ * - `map.reflectionNorthHalf/Whole`：北侧四狮庭水池倒影两态——初始半繁花半枯枝，四狮全对后合为整树（运行时按 `state.lions` 与 `CINING_LION_TARGET` 对齐切换）。
+ * - `map.silk`：红绸摆尾 4 帧（36×34 独立贴片，帧间隔 420ms；减弱动效停第 0 帧）。
+ * - `battle.court`：慈宁宫庭院战斗舞台 720×1280（归 `battle.cining` 包）。
+ * - 宫苑环境音由 `src/audio/cining-sound.ts` 实时合成。
+ *
+ * 动态机关（门扇/桥面/石狮/水槽流水）由 C4 的 `cining-puzzles-art.ts` 运行期绘制，不在这里。
+ */
+export const CINING_ASSET_KEYS = {
+  map: {
+    terrain: [
+      'img.map.ch01.cining.terrain0',
+      'img.map.ch01.cining.terrain1',
+      'img.map.ch01.cining.terrain2',
+      'img.map.ch01.cining.terrain3',
+      'img.map.ch01.cining.terrain4',
+      'img.map.ch01.cining.terrain5',
+      'img.map.ch01.cining.terrain6',
+      'img.map.ch01.cining.terrain7',
+    ] as const,
+    reflection: 'img.map.ch01.cining.reflection',
+    reflectionNorthHalf: 'img.map.ch01.cining.reflectionNorthHalf',
+    reflectionNorthWhole: 'img.map.ch01.cining.reflectionNorthWhole',
+    silk: [
+      'img.map.ch01.cining.silk0',
+      'img.map.ch01.cining.silk1',
+      'img.map.ch01.cining.silk2',
+      'img.map.ch01.cining.silk3',
+    ] as const,
+  },
+  battle: {
+    court: 'img.battle.ch01.cining_court',
+  },
+} as const;

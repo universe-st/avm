@@ -1638,3 +1638,15 @@ v2 起改成每人一张、纯绿幕底（方便抠像），替换原来的 2×2
   4. 箱子：从四宫格取闭箱 / 开盖两格，等比缩到主体宽 88，画布 96×100、水平居中、底边压在 y=98。
 - 证据/原始件：原始四宫格 `2048×2048` 原生 Alpha 存 `.evidence/props-4grid-2026-12-19/source-4grid.webp`；
   完整原图仍在 `~/.dsh/game-material-master/image-jobs/imxtty6991f4519/out/img-00.png`。
+
+## 30. 慈宁宫宫苑美术（2026-12-19，C6，程序绘制，无 AI 生成、无付费生成）
+
+- 来源方式：**本地 Pillow 程序化像素画 + 合成，未调用游戏素材大师、未调用任何付费/AI 生成、未删除既有素材**。固定 seed（20261219 等，见脚本），同源可完全复现。
+- 脚本：
+  - `tools/cining_art.py` 绘制地砖、旧砖、花径、台基、廊下、草土、门槛、池水、波纹、荷叶、落瓣、池岸、断桥残桩、朱墙金琉璃檐、海棠（盛花和枯枝共用树形）、牡丹丛、假山、半截檐、石灯、残碑、芦苇、盆栽和红绸结。
+  - `tools/compose-cining-map.py`：读 C1 `src/map/rooms/ch01-cining.ts`（`CINING_ROOM_ASCII`、`CINING_TERRAIN`、`CINING_TREES`、`CINING_GATES`、`CINING_POINTS`、`CINING_ZONES`、`CINING_PROPS`、`CINING_WATERWORKS`），生成 8 块 1152×864 底图、南池倒影 912×528、北池倒影两态 432×288、红绸 4 帧 36×34、`core` 存档缩略图 96×96，并写 `src/world/cining-map.gen.ts`。所有 webp 为临时文件 + `os.replace` 原子写。
+  - `tools/compose-cining-battle.py`：720×1280 庭院战斗舞台（中央 x∈[80,640] y∈[380,940] 硬净空；无人物/点位圈/文字）。
+- 输出与 key 见 [RESOURCE-SPEC C06](RESOURCE-SPEC.md#c06-慈宁宫宫苑美术2026-12-19程序贴片无-ai-生成)。
+- 版权/授权：以上全部为本仓库内程序生成的原创位图，不含第三方图片、字体或模型输出；使用 Pillow（HPND 许可证，已为项目现有工具依赖）。
+- 证据（`.evidence/cining/C6/`）：`map-full-preview.png`、`map-pond-reflection.png`、`north-reflection-half-vs-whole.png`、`battle-court-plate.png`、真实场景 `shot-01-south-entrance.png` … `shot-08-north-exit.png`、`shot-07b-north-pool-half.png`、`garden-run-report.json`、`capture-garden.mjs`。
+- 验证：`test/cining-garden.test.ts`（16）+ `test/cining-garden-north.test.ts`（7）通过；`pnpm assets:check` 通过（390 key / 390 url）。
