@@ -1,5 +1,12 @@
 #!/usr/bin/env python3
-"""把行走 sheet 的比例拉回静态图的水平，并消掉逐帧的大小抖动。
+"""【历史工具 · 2026-12-19 起默认拒绝运行】把行走 sheet 的比例拉回静态图的水平，并消掉逐帧的大小抖动。
+
+> ⚠️ **不要用它处理侧向/斜向新角色**：本工具按「静态图整张 bbox 宽 / 行走帧整张 bbox 宽中位数」
+> 做**非等比** `sx/sy`。侧向迈步时 bbox 被腿/甩臂/红缨撑宽，bbox 压回静态宽的同时会把刚性身体压瘦
+> （2026-12-19 金吾卫右走变瘦：right 头肩带 67 vs 静态 86 = ×0.779，bbox 却 116.5≈117）。
+> 新角色请用 `tools/rebuild-guard-walk.py` 的「保留比例解码 + 整向 body_width（头肩带）系数」；
+> 比例判定统一走 `tools/walk_sheet_common.py`（`sheet_ratio_metrics` / `ratio_violations`）。
+> 本文件只为复现旧素材保留；确要运行旧路径必须显式加 `--allow-bbox-width`（写前请先确认目标方向不是侧向/斜向）。
 
 背景两件事：
 
@@ -137,7 +144,18 @@ def main() -> None:
     parser.add_argument("--slug", required=True)
     parser.add_argument("--frame-size", default="224x400")
     parser.add_argument("--only", default=None, help="只处理这几个方向")
+    parser.add_argument(
+        "--allow-bbox-width",
+        action="store_true",
+        help="显式承认要用旧的 bbox 宽归一化（侧向/斜向会压瘦，2026-12-19 金吾卫事故；新素材请改用 body_width 方案）",
+    )
     args = parser.parse_args()
+    if not args.allow_bbox_width:
+        parser.error(
+            "历史工具默认拒绝运行：bbox 宽归一化会把侧向/斜向走帧压瘦（金吾卫 right/left ×0.779）。"
+            "请改用 tools/rebuild-guard-walk.py（保留比例解码 + body_width 整向系数）；"
+            "确要复现旧行为请显式加 --allow-bbox-width。"
+        )
 
     frame_w, frame_h = (int(v) for v in args.frame_size.lower().split("x"))
     dirs = [d for d in (args.only.split(",") if args.only else DIRS) if d]

@@ -43,6 +43,17 @@ interface DirectionReport {
   readonly heightDev: number | null;
   readonly minMargin: number | null;
   readonly width: number;
+  readonly stillBodyWidth?: number | null;
+  readonly stillTorsoWidth?: number | null;
+  readonly torsoWidth?: number;
+  readonly widthRatio?: number | null;
+  readonly torsoRatio?: number | null;
+  readonly frameWidthRatioMin?: number | null;
+  readonly frameWidthRatioMax?: number | null;
+  readonly frameWidthOutOfBand?: number[];
+  readonly footBottomMin?: number | null;
+  readonly footBottomMax?: number | null;
+  readonly footOutOfBand?: number[];
 }
 
 interface Report {
@@ -72,7 +83,7 @@ function runTool(args: string[]): { status: number | null; stdout: string; stder
 let cached: CheckOutput | null = null;
 function check(): CheckOutput {
   if (cached) return cached;
-  const { stdout, stderr } = runTool(['--check', '--json']);
+  const { stdout, stderr } = runTool(['--check', '--all', '--json']);
   const line = stdout.trim().split('\n').at(-1) ?? '';
   try {
     cached = JSON.parse(line) as CheckOutput;
@@ -171,7 +182,7 @@ describe('老麦行走 sheet（old_mai_walk_*）', () => {
     }
   });
 
-  it('工具自检：白边 + 「帧宽装不下最宽方向」两套判定都会变红', () => {
+  it('工具自检：白边 + 帧宽装不下 + 走/站压瘦拉胖 + 单帧异常，各判定都会变红', () => {
     const { stdout } = runTool(['--self-test', '--json']);
     const parsed = JSON.parse(stdout.trim().split('\n').at(-1) ?? '{}') as {
       cleanWhiteRim?: number;
@@ -180,6 +191,14 @@ describe('老麦行走 sheet（old_mai_walk_*）', () => {
       oldGeometryHeight?: number;
       oldGeometryHeightDev?: number;
       detectedHeight?: boolean;
+      cleanWidthRatio?: number;
+      thinWidthRatio?: number;
+      fatWidthRatio?: number;
+      oneFrameWidthRatio?: number;
+      oneFrameOutOfBand?: number[];
+      detectedWidthThin?: boolean;
+      detectedWidthFat?: boolean;
+      detectedFrameOutlier?: boolean;
     };
     expect(parsed.detected, `干净 ${parsed.cleanWhiteRim} / 坏素材 ${parsed.dirtyWhiteRim}`).toBe(true);
     expect(parsed.dirtyWhiteRim ?? 0).toBeGreaterThan(WHITE_RIM_MAX);
@@ -191,7 +210,31 @@ describe('老麦行走 sheet（old_mai_walk_*）', () => {
       `帧宽不够时身高 ${parsed.oldGeometryHeight}、偏差 ${((parsed.oldGeometryHeightDev ?? 0) * 100).toFixed(1)}%`,
     ).toBe(true);
     expect(parsed.oldGeometryHeightDev ?? 0).toBeGreaterThan(HEIGHT_DEV_MAX);
+    // 2026-12-19 金吾卫右走变瘦：压瘦/拉胖/只坏一帧 三种负例都必须被同一套 width_violations 抓到。
+    expect(parsed.detectedWidthThin, `thin=${parsed.thinWidthRatio}`).toBe(true);
+    expect(parsed.detectedWidthFat, `fat=${parsed.fatWidthRatio}`).toBe(true);
+    expect(parsed.thinWidthRatio ?? 1).toBeLessThan(0.88);
+    expect(parsed.fatWidthRatio ?? 0).toBeGreaterThan(1.25);
+    expect(parsed.detectedFrameOutlier, `one=${parsed.oneFrameOutOfBand?.join(',')}`).toBe(true);
+    expect(parsed.oneFrameOutOfBand).toContain(1);
   }, 60_000);
+
+  it('全角色（--check --all）：走/站头肩带比、躯干比、逐帧体宽与脚底全部达标', () => {
+    const reports = check().reports;
+    expect(reports.map((r) => r.slug).sort()).toEqual(['cook', 'eunuch', 'guard', 'old_ken', 'old_mai']);
+    for (const report of reports) {
+      for (const direction of DIRECTIONS) {
+        const entry = report.directions[direction]!;
+        expect(entry.widthRatio, `${report.slug}_${direction} widthRatio=${entry.widthRatio}`).toBeGreaterThanOrEqual(0.88);
+        expect(entry.widthRatio, `${report.slug}_${direction} widthRatio=${entry.widthRatio}`).toBeLessThanOrEqual(1.25);
+        expect(entry.torsoRatio, `${report.slug}_${direction} torsoRatio=${entry.torsoRatio}`).toBeGreaterThanOrEqual(0.76);
+        expect(entry.torsoRatio, `${report.slug}_${direction} torsoRatio=${entry.torsoRatio}`).toBeLessThanOrEqual(1.45);
+        expect(entry.frameWidthOutOfBand, `${report.slug}_${direction} 逐帧体宽越界`).toEqual([]);
+        expect(entry.footOutOfBand, `${report.slug}_${direction} 脚底越界`).toEqual([]);
+      }
+    }
+    expect(check().violations, check().violations.join('\n')).toEqual([]);
+  });
 
   it('--check 整体零违规', () => {
     expect(check().violations, check().violations.join('\n')).toEqual([]);

@@ -91,6 +91,7 @@ interface AssetDef {
   东北向并集 184 宽，放大到静态图的 371 高要 193px，192 装不下。帧宽改为**按角色声明**
   （`KITCHEN_CAST.<slug>.walkFrameWidth`：老麦 200、其余 192），单帧高与脚底基线不变（400 / 394）。
   细节见 `docs/ASSET-PIPELINE.md`「行走 sheet」铁律④，来源与实验见 `docs/ASSET-CREDITS.md` §23。
+- 2026-12-19：`guard_walk_{right,left,down_right,down_left}.webp` 原地重抽替换，规格仍 **20×192×400 = 3840×400**、WebP q92，key/url/bundle 与 `KITCHEN_CAST.guard.walkHeightByDir` 不变；`right/down_right` 对齐静态头肩带、脚底 394，另一侧 20 帧逐帧镜像。慈宁宫善变替身、金吾卫巡逻/敌人与战斗静态共用 `KITCHEN_CAST.guard`（`ch01.cining` 依赖 `ch01.kitchen`），来源见 `docs/ASSET-CREDITS.md` §31，比例护栏见 `docs/ASSET-PIPELINE.md`「金吾卫走帧侧向压扁」。
 - 2026-10-29 新增：沉睡症新闻回忆 CG `img.cg.ch01.news`（1080×1920 黑白 WebP，257 KB）与回忆 BGM `audio.bgm.ch01_crisis`（84s，1.34 MB）。Q 版 8 向 20 帧行走 sheet 占约 3.2 MB，章节包实际约 10.2 MB；`budgetKB` 已按实际登记为 12 MB，后续压缩行走帧时再回收。
 - BGM/SFX 标 `required:false`：音频失败只静音，不阻断剧情。
 - 2026-12-05：战斗胜利曲《小赢一把》`audio.bgm.ch01_victory` 入库 `battle.common`。规格 **28.0s / -16.3 LUFS /

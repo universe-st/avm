@@ -391,6 +391,18 @@ pnpm android:release
       **镜像只能用在同一对方向内部**（基准 + 逐像素镜像），不能用来补缺失的角度。
       完整数据与两个新坑（行走比静图宽 15–25%、缩放基准要用帧高中位数）见
       [`docs/ASSET-PIPELINE.md`](docs/ASSET-PIPELINE.md)「转圈截帧重切」。
+    - **侧向/斜向走帧不得按 bbox 宽归一（2026-12-19 金吾卫右走变瘦）**：截图里的金吾卫是慈宁宫善变替身
+      （与巡逻/敌人/战斗静态共用 `KITCHEN_CAST.guard`）。旧 `normalize-walk-sheet.py` 把含跨步腿的
+      行走 bbox 宽中位数拉成静态 bbox 宽，侧向 `left/right` 头肩带被压成 67 vs 静态 86（`down_left/down_right`
+      73 vs 93）。修法用 `tools/rebuild-guard-walk.py` 从既有 v2 `pmvx6m43lfd5e4a` 的 `right`/`downRight`
+      视频按周期重抽 20 帧（解码须保留比例 `scale=768:-2`，别用旧 `768:768`）；纵向统一缩到静态 371、
+      脚底 394，横向用**整向一个系数**对齐刚性头肩带 `body_width`（内容上 5%–30% 行宽中位数，alpha>128），
+      192 帧宽不够时整向微钳、不逐帧；另一侧 20 帧逐帧镜像。现状 `right/left` 86=86（widthRatio 1.000）、
+      `down_right/down_left` 92 vs 93（0.989），四向脚底全 394、留白 2–3px。护栏唯一源
+      `tools/walk_sheet_common.py`：`rebuild-guard-walk.py --check`（只读入库素材）与
+      `repair-kitchen-walk-assets.py --check`（五角色全量；widthRatio 0.88–1.25、torsoRatio 0.76–1.45、
+      逐帧 0.86–1.25、脚底 394±2 均为 violation），护栏 `test/kitchen-guard-proportions.test.ts`；
+      `make-kitchen-walk20.py` 的 bbox 系数与方形解码只保老麦历史成品，不要套到侧向/斜向新角色。
 
 47. **视野渲染的多边形必须盖住「被命中的第一层墙格」（2026-12-08 邮件 249）**。
     用户原话「目光投向墙的时候，虽然不能看到墙壁后面，但是墙至少得显示出来。不能靠近了才发现是墙。」

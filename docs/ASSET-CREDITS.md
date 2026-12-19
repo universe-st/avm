@@ -902,7 +902,7 @@ v2 起改成每人一张、纯绿幕底（方便抠像），替换原来的 2×2
 | 老肯 | 圆黑框老花镜 + 国字脸 + 白山羊胡 + 黛青长袍深灰外褂 | `imvx1ta7w921859` | `pmvx29apcbf8766` |
 | 御厨 | 白厨帽 + 蓝围裙 + 八字胡胖厨子 | `imvx25yuybc833a` | `pmvx29apnec8bef` |
 | 太监 | 瓜皮官帽 + 白面无须 + 深蓝团领袍补子 | `imvx25yv872d32a` | `pmvx29apx5002be` |
-| 门卫 | 红缨铁盔 + 暗红棉甲护心镜（人形，铁皮只在战斗里） | `imvx25yvh7eeadd` | `pmvx29aq4de8122` |
+| 门卫 | 红缨铁盔 + 暗红棉甲护心镜（人形，铁皮只在战斗里） | `imvx25yvh7eeadd` | `pmvx29aq4de8122`（v1；v2 大头版见 §31） |
 
 - 每套：8 静态（160×400 PNG）+ 8 行走 sheet（20 帧 × 160×400，WebP q78）。产物在 `public/assets/img/character/ch01/kitchen/<slug>/`。
 - 提示词要点（第一版失败教训）：只说「Q 版」会得到半写实厚涂 + 成人头身比。必须写死「头高 ≈ 全身 1/3、脖子短、四肢短粗、单层硬阴影赛璐璐平涂、禁止渐变/照片纹理/厚涂/精细织锦」，并把主角设定图 `assets-src/character/ch01/q/zhou-qchibi-green.png` 作为 ref 上传（`game_material action:"upload" kind:"ref"`）。
@@ -1650,3 +1650,9 @@ v2 起改成每人一张、纯绿幕底（方便抠像），替换原来的 2×2
 - 版权/授权：以上全部为本仓库内程序生成的原创位图，不含第三方图片、字体或模型输出；使用 Pillow（HPND 许可证，已为项目现有工具依赖）。
 - 证据（`.evidence/cining/C6/`）：`map-full-preview.png`、`map-pond-reflection.png`、`north-reflection-half-vs-whole.png`、`battle-court-plate.png`、真实场景 `shot-01-south-entrance.png` … `shot-08-north-exit.png`、`shot-07b-north-pool-half.png`、`garden-run-report.json`、`capture-garden.mjs`。
 - 验证：`test/cining-garden.test.ts`（16）+ `test/cining-garden-north.test.ts`（7）通过；`pnpm assets:check` 通过（390 key / 390 url）。
+
+## 31. 金吾卫走帧比例修复（2026-12-19，零生成重抽）
+
+慈宁宫截图里变瘦的金吾卫是背刺善变后的玩家替身（`CiningDisguiseBody`），与巡逻/金吾卫敌人、战斗静态共用 `KITCHEN_CAST.guard`。旧 `normalize-walk-sheet.py` 把含跨步腿/甩臂/红缨的行走 bbox 宽中位数拉成静态 bbox 宽，头肩带反被压瘦：`left/right` 67 vs 静态 86（×0.779），`down_left/down_right` 73 vs 93（×0.785）。本次**未调用游戏素材大师生成、无新 job**，只用既有本地 v2 项目 `pmvx6m43lfd5e4a`（`videos/right.mp4`、`videos/downRight.mp4`；2026-11-01 门卫大头版重出项目，见 `docs/PLAYTEST-CH01-KITCHEN.md` §15.7–15.8）与 `tools/rebuild-guard-walk.py --apply` 重抽：保留 3:4 比例解码（`scale=768:-2`）→ 绿度软键/despill → 按步态周期取 20 帧（`right` f37+33 closure 3.298、`down_right` f23+31 closure 2.749）→ 整向统一缩到静态身高 371、脚底 394，并用刚性头肩带 `body_width`（内容上 5%–30% 行宽中位数，alpha>128）对齐横向。`right` raw 87 → 静态 86，整向系数 ×0.9885；`down_right` raw 91 → 静态 93，理想 ×1.022 受 192 帧宽留白约束整向钳到 ×1.0053（不逐帧）。`left`/`down_left` 分别是新 `right`/`down_right` 的 20 帧逐帧镜像。
+- 成品仍为 `guard_walk_{right,left,down_right,down_left}.webp`（20×192×400 = 3840×400，WebP q92）；另四向 sheet 与 8 张静态 PNG 未动。当前 `rebuild-guard-walk.py --check` 实测：`right/left` 走帧头肩带 86 = 静态 86（widthRatio 1.000），身高 371（367–377），留白 3px；`down_right/down_left` 92 vs 93（0.9892），身高 371（365–376），留白 2px；四向脚底全 394，三对镜像翻转后 alpha 平均差 0.0，零违规（仅余 `down/up/up_left/up_right` 的旧身高预警，由 `walkHeightByDir` 等比补偿）。
+- 护栏/工具：`tools/rebuild-guard-walk.py`（`--check` 只读已入库素材、`--self-test` 负例、`--apply` 仅维护者本机需 raw+ffmpeg）、`tools/walk_sheet_common.py`（量法/阈值唯一源）、`tools/repair-kitchen-walk-assets.py --check`（五角色全量：widthRatio 0.88–1.25、torsoRatio 0.76–1.45、逐帧体宽 0.86–1.25、脚底 394±2 均为 violation）；测试 `test/kitchen-guard-proportions.test.ts`、`test/kitchen-walk-assets.test.ts`。证据：`.evidence/cining-polish/guard/rebuild-apply.json`、`rebuild-check.json`、`guard-selftest.json`；流程细节见 `docs/ASSET-PIPELINE.md`「金吾卫走帧侧向压扁」。

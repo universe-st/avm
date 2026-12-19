@@ -36,13 +36,25 @@ from __future__ import annotations
 import argparse
 import json
 import os
-import shutil
-import subprocess
+import sys
 import tempfile
 from pathlib import Path
 
 import numpy as np
-from PIL import Image, ImageDraw
+from PIL import Image
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from walk_sheet_common import (  # noqa: E402
+    FIGURE_BOTTOM,
+    FRAME_H,
+    content_bbox,
+    find_cycle,
+    head_center_x,
+    is_clipped,
+    key_frame,
+    load_frames,
+    thumb,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "public/assets/img/character/ch01/kitchen/old_mai"
@@ -68,165 +80,14 @@ VIDEO_KEYS = {
 BASE_DIRS = ("down", "left", "up", "down_left")
 MIRROR_OF = {"right": "left", "up_right": "up_left", "down_right": "down_left"}
 
-FRAME_W, FRAME_H = 200, 400
+FRAME_W = 200
 FRAMES = 20
-FIGURE_BOTTOM = 394
 MARGIN = 1
-WORK_SIZE = 768
-ALPHA_CUTOFF = 60
-EDGE_IGNORE = 4
-#: 步态周期搜索范围（24fps：0.8–1.5 秒）。
-LAG_RANGE = range(19, 37)
-KEY_LOW, KEY_HIGH = 14.0, 80.0
-DESPILL = 0.65
 
 
-# ---------------------------------------------------------------- 抠像
-
-
-def load_frames(video: Path, workdir: Path) -> list[Path]:
-    target = workdir / "src"
-    if target.exists():
-        shutil.rmtree(target)
-    target.mkdir(parents=True)
-    subprocess.run(
-        ["ffmpeg", "-y", "-loglevel", "error", "-i", str(video), "-vf", f"scale={WORK_SIZE}:{WORK_SIZE}", str(target / "f%03d.png")],
-        check=True,
-    )
-    return sorted(target.glob("f*.png"))
-
-
-def key_frame(path: Path) -> np.ndarray:
-    rgb = np.asarray(Image.open(path).convert("RGB"), dtype=np.float32)
-    corners = np.concatenate(
-        [
-            rgb[:6, :6].reshape(-1, 3),
-            rgb[:6, -6:].reshape(-1, 3),
-            rgb[-6:, :6].reshape(-1, 3),
-            rgb[-6:, -6:].reshape(-1, 3),
-        ]
-    )
-    bg = np.median(corners, axis=0)
-    is_green = bool(bg[1] - max(bg[0], bg[2]) > 40)
-    working = rgb.copy()
-    r, g, b = working[..., 0], working[..., 1], working[..., 2]
-    if is_green:
-        greenness = g - np.maximum(r, b)
-        alpha = np.clip((KEY_HIGH - greenness) / (KEY_HIGH - KEY_LOW) * 255.0, 0, 255)
-        working[..., 1] = np.clip(g - np.clip(greenness, 0, None) * DESPILL, 0, 255)
-    else:
-        dist = np.sqrt(((rgb - bg) ** 2).sum(axis=-1))
-        tmp = Image.fromarray(rgb.astype(np.uint8)).copy()
-        ImageDraw.floodfill(tmp, (1, 1), (255, 0, 255), thresh=26)
-        filled = np.asarray(tmp).astype(int)
-        bgmask = (filled[..., 0] > 250) & (filled[..., 1] < 6) & (filled[..., 2] > 250)
-        alpha = np.where(bgmask, 0.0, 255.0)
-        fringe = (~bgmask) & (dist < 34)
-        alpha[fringe] = np.clip((dist[fringe] - 26.0) / 8.0 * 255.0, 0, 255)
-    rgba = np.dstack([working, alpha]).astype(np.uint8)
-    return despill_edges(rgba)
-
-
-def despill_edges(rgba: np.ndarray, max_dist: int = 4) -> np.ndarray:
-    alpha = rgba[..., 3]
-    solid = alpha >= 200
-    if not solid.any():
-        return rgba
-    height, width = solid.shape
-    color = np.zeros((height, width, 3), dtype=np.int16)
-    dist = np.full((height, width), 255, dtype=np.int16)
-    queue: list[tuple[int, int]] = []
-    for y, x in zip(*np.nonzero(solid)):
-        dist[y, x] = 0
-        color[y, x] = rgba[y, x, :3]
-        queue.append((int(x), int(y)))
-    head = 0
-    while head < len(queue):
-        x, y = queue[head]
-        head += 1
-        distance = int(dist[y, x])
-        if distance >= max_dist:
-            continue
-        current = color[y, x]
-        for nx, ny in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):
-            if 0 <= nx < width and 0 <= ny < height and dist[ny, nx] > distance + 1:
-                dist[ny, nx] = distance + 1
-                color[ny, nx] = current
-                queue.append((nx, ny))
-    out = rgba.copy()
-    edge = (alpha > 0) & (alpha < 200)
-    out[edge, :3] = color[edge]
-    out[edge & (dist > max_dist), 3] = 0
-    return out
-
-
-# ---------------------------------------------------------------- 版式
-
-
-def content_bbox(alpha: np.ndarray) -> tuple[int, int, int, int] | None:
-    work = alpha.copy()
-    work[:EDGE_IGNORE] = 0
-    work[-EDGE_IGNORE:] = 0
-    work[:, :EDGE_IGNORE] = 0
-    work[:, -EDGE_IGNORE:] = 0
-    ys, xs = np.where(work > ALPHA_CUTOFF)
-    if len(ys) < 100:
-        return None
-    return int(xs.min()), int(ys.min()), int(xs.max()) + 1, int(ys.max()) + 1
-
-
-def is_clipped(rgba: np.ndarray, margin: int = 2) -> bool:
-    alpha = rgba[..., 3]
-    return bool((alpha[:, :margin] > ALPHA_CUTOFF).any() or (alpha[:, -margin:] > ALPHA_CUTOFF).any())
-
-
-def head_center_x(rgba: np.ndarray) -> float | None:
-    box = content_bbox(rgba[..., 3])
-    if box is None:
-        return None
-    x0, y0, x1, y1 = box
-    band = int((y1 - y0) * 0.18)
-    strip = rgba[y0 : y0 + band, :, 3] > ALPHA_CUTOFF
-    xs = np.where(strip)[1]
-    if len(xs) == 0:
-        return None
-    return float(xs.min() + xs.max()) / 2.0
-
-
-def thumb(rgba: np.ndarray) -> np.ndarray | None:
-    box = content_bbox(rgba[..., 3])
-    if box is None:
-        return None
-    crop = Image.fromarray(rgba).crop(box).resize((64, 96), Image.LANCZOS)
-    return np.asarray(crop.convert("L"), dtype=np.float32)
-
-
-def find_cycle(thumbs: list[np.ndarray | None], usable: list[bool]) -> tuple[int, int, float]:
-    best: tuple[float, int, int] | None = None
-    for lag in LAG_RANGE:
-        for start in range(0, len(thumbs) - lag):
-            if not all(usable[start : start + lag + 1]):
-                continue
-            a, b = thumbs[start], thumbs[start + lag]
-            if a is None or b is None:
-                continue
-            score = float(np.abs(a - b).mean())
-            if best is None or score < best[0]:
-                best = (score, start, lag)
-    if best is None:
-        print("  [warn] 找不到完整窗口，退回全区间")
-        for lag in LAG_RANGE:
-            for start in range(0, len(thumbs) - lag):
-                a, b = thumbs[start], thumbs[start + lag]
-                if a is None or b is None:
-                    continue
-                score = float(np.abs(a - b).mean())
-                if best is None or score < best[0]:
-                    best = (score, start, lag)
-    if best is None:
-        return 0, max(1, len(thumbs) // 3), float("nan")
-    return best[1], best[2], best[0]
-
+# 抠像 / 周期 / 版式 / 帧高(FRAME_H) / 脚底(FIGURE_BOTTOM) 全部来自 `walk_sheet_common.py`
+# （与 `rebuild-guard-walk.py` 共用）；本文件只保留老麦自有的
+# `fit_sheet` 宽度系数（bbox 基准，历史成品逻辑，勿套到侧向新角色）。
 
 def static_geometry(direction: str) -> tuple[int, int]:
     """静态图的（内容宽, 内容高）—— 行走帧的高度与宽度都以它为基准。"""

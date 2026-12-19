@@ -58,18 +58,29 @@ alpha 不动（抗锯齿保留）。做完用 `--check` 量「轮廓上近白/�
 - 工具里同一份声明在 `tools/repair-kitchen-walk-assets.py` 顶部的 `SHEET_FRAME_W` / `SHEET_MARGIN`
   （老麦留白 1px：`left` 并集放到 371 高要 197px，200 里只剩 1px；居中贴图，`minMargin ≥ 1` 仍是硬约束）。
 - 20×200 = 4000 < 4096，老麦这一套还能再宽 4px；**再加宽就要先想包体与纹理上限**。
+- **整向横向归一化的目标必须是刚性体宽（`body_width`：内容上 5%–30% 行宽中位数；或整身比例带），
+  绝不能是整张 bbox 宽**。侧向/斜向行走时 bbox 被跨步的腿、甩臂、红缨撑宽（金吾卫 right 旧 sheet：
+  bbox 116.5×371 ≈ 静态 117×371，看似一致；但头肩带 67 vs 静态 86、头盔 75 vs 95、躯干 80.5 vs 115）。
+  按 bbox 宽压回静态宽会把身体一起压瘦（2026-12-19 金吾卫「右走变瘦」根因，见下文专节）。
+- **解码 3:4 视频不能用 `scale=768:768`**：1440×1920 源被 `scale=768:768` 缩成正方形时，会把横向相对纵向
+  拉宽 4/3（人物变胖；旧 `make-kitchen-walk20.py` 的历史默认）；新工具用 `scale=768:-2`（768×1024）。
+  旧工具保留 `preserve_aspect=False` 仅为了复现老麦历史成品，**不要拿它的 square 解码结果量原始宽高比**。
 
 ### 2. 自检：`--check`
 
 ```bash
-python3 tools/repair-kitchen-walk-assets.py --check        # 只报告；超标 exit 1
+python3 tools/repair-kitchen-walk-assets.py --check        # 五个角色全部报告；比例类超标 exit 1
 python3 tools/repair-kitchen-walk-assets.py --check --json  # 给 vitest / CI 读
-python3 tools/repair-kitchen-walk-assets.py --self-test     # 用合成坏图证明检查真的会红
-python3 tools/repair-kitchen-walk-assets.py --check --all   # 连带报告其它角色（只 warn）
+python3 tools/repair-kitchen-walk-assets.py --self-test     # 用合成坏图证明检查真的会红（含压瘦/拉胖/单帧坏）
+python3 tools/repair-kitchen-walk-assets.py --check --all   # 兼容旧命令（现在 --check 默认即五角色全覆盖）
+python3 tools/rebuild-guard-walk.py --check --json          # 金吾卫八向比例/逐帧/脚底/留白/镜像只读验收（CI 不读本机视频）
+python3 tools/rebuild-guard-walk.py --self-test --json      # 合成负例：压瘦/拉胖/只坏一帧/脚底移位/镜像坏
 ```
 
-护栏用例 `test/kitchen-walk-assets.test.ts` 直接消费 `--check --json`，所以**测试和工具是同一套判定**，
-不会出现「工具说好、测试说坏」。
+护栏用例 `test/kitchen-walk-assets.test.ts`、`test/kitchen-guard-proportions.test.ts` 直接消费工具的
+`--check/--self-test --json`，所以**测试和工具是同一套判定**。2026-12-19 起 `--check` 默认报告全部五个角色
+（老麦/老肯/御厨/太监/禁军），新增的走/站比例、逐帧越界、脚底护栏对**所有角色**都是 violation；
+老角色历史遗留的白边/留白/身高（由 `walkHeightByDir` 运行时补偿）仍按旧口径只 warn，不在本次扩权范围。
 
 | 指标 | 含义 | 上限 | 坏素材实测 |
 | --- | --- | --- | --- |
@@ -81,6 +92,10 @@ python3 tools/repair-kitchen-walk-assets.py --check --all   # 连带报告其它
 | `bodyHeightDev` | 帧间身高波动 | **12%** | — |
 | `heightDev` | **行走帧身高 vs 静态图身高**（中位数比） | **2%** | 旧 192 帧宽下 upRight 354 vs 371 = **4.6%** |
 | `minMargin` | 内容到帧边的最小留白 | ≥ 1 px | 顶到边会在 NEAREST 采样时蹭到隔壁帧 |
+| `widthRatio` | 走/站**头肩带**（`body_width`）比，按运行时等比折算：`walkBW × stillH / (walkH × stillBW)` | **0.88–1.25** | 金吾卫旧 right/left **0.779**、down_left/right **0.785** |
+| `torsoRatio` | 走/站躯干（25%–62% 高度带最大行宽，中位数）比，同口径折算 | 0.76–1.45 | 金吾卫旧 left/right **0.686**（老肯 0.797、太监 1.353 为合法极值） |
+| `frameWidthOutOfBand` | 逐帧单独折算后的体宽比越出 `0.86–1.25` 的帧号 | 空 | 旧金吾卫四向 20/20 帧越界（0.767–0.796）；单帧坏也会命中 |
+| `footOutOfBand` | 逐帧脚底偏离 394 超过 ±2 px 的帧号 | 空 | 单帧整体移位/漂脚 |
 
 干净素材的实测参考（老麦 8 方向，2026-12-08 改 200 帧宽后）：白边 0.9–3.1%、绿边 0%、
 空洞 0–117 px、体宽波动 2.5–3.5%、身高波动 0–1.6%、**身高 vs 静态 0–1.6%**（八向全部 ≈371）。
@@ -143,6 +158,65 @@ despill → 整张统一缩放 → `quality=92` 存盘。**已经通过自检的
 - 源视频里人物**往远处走**（同一段动画里先小后大）→ 逐帧等高只是把症状抹平；
 - 一个方向根本不是这个角色/混进了第二个人（残影）；
 - 重出时必须：**单人、全身、纯色底、8 方向/步态周期**，且帧宽 × 帧数 < 4096。
+
+**比例「瘦/胖」不要先重出**：先分清是 ① 解码/归一化把素材压瘦（用 `body_width` 重算整向系数即可，零生成），
+还是 ② 静态图宽高比本身错（见「老麦比例」）；只有 ③ 源视频里人物转向漂移/走远变小/混入第二人才重出。
+### 金吾卫走帧侧向压扁（2026-12-19「右走变瘦」）
+
+**现象**：用户截图里慈宁宫右上金吾卫右走明显变瘦（左上「善变 金吾卫 02」→ 它其实是背刺后的玩家替身，
+由 `CiningDisguiseBody` 每帧按玩家位置同步；与 4 个金吾卫敌人、战斗静态共用 `KITCHEN_CAST.guard`）。
+
+**根因（两层叠加，都在生成/归一化端，不在运行时）**：
+1. `tools/normalize-walk-sheet.py` 对行走帧做**非等比** `sx/sy`，把行走帧 **bbox 宽中位数**硬拉成静态图 **bbox 宽**
+   （`aspect=static_w/static_h; target_w=target_h*aspect; sx=target_w/w_med`）。金吾卫侧向迈步时 bbox 被跨步腿/甩臂/红缨
+   撑宽，bbox 回到 117 的同时刚性部位被压扁：`guard_walk_right.webp` 中位 116.5×371 vs 静态 117×371，
+   但 **头肩带 67 vs 86（×0.779）、头盔段 75 vs 95（−21%）、躯干 80.5 vs 115（−30%）**；`left` 是它的逐帧镜像同样瘦；
+   `down_left/down_right` 头肩带 73 vs 93（×0.785）。运行时 `castScale()` 是纯等比（right 站/走同 scale 0.6384），
+   没有渲染拉伸 → 瘦完全来自素材。
+2. 旧 `tools/make-kitchen-walk20.py` 的 `load_frames()` 用 `ffmpeg -vf scale=768:768` 解码 1440×1920（3:4）源视频，
+   把横向相对纵向**拉宽 4/3**；再用 `factor=min(1, static_bbox_width/median_bbox_width)` 按 bbox 缩回，
+   对侧向瘦角色同样按含迈步的 bbox 压身体（且 `max(0.68, factor)` 下限不够时压不回去）。
+   该工具历史默认保留给老麦复现；新工具必须 `preserve_aspect=True`（`scale=768:-2`）+ `body_width` 基准。
+
+**零生成修法（`tools/rebuild-guard-walk.py`，只写 4 张 guard webp）**：
+- 基准方向 `right` ← 本地 raw v2 项目 `pmvx6m43lfd5e4a/videos/right.mp4`（保留 3:4 解码 → 768×1024）：
+  绿度软键 → 步态周期 `f37+33`（closure 3.298）抽 20 帧 → 仅这 20 帧 despill → 纵向按 20 帧内容高中位数等比缩到
+  静态高 371、脚底 394、头心居中；原始 `body_width` 中位 87 vs 静态 86 → **整向横向系数 ×0.9885**（头肩一起缩）；
+  成品 `walkHeight 371 [367–377]`、`bodyWidth 86 = 静态 86`（widthRatio 1.0）、`torsoRatio 0.905`、
+  最低留白 3px、脚底全 394。
+- `down_right` ← `videos/downRight.mp4`（周期 `f23+31`，closure 2.749）：原始 `body_width` 91 vs 静态 93 →
+  理想系数 ×1.022；但 192 帧宽半宽 96，最大迈步帧内容相对中心已到 94px，理想系数会贴边 → 按留白 1.5px
+  把**整向统一系数**钳到 ×1.0053（非逐帧；`widthFactorClampedForMargin=true`）；
+  成品 `walkHeight 371 [365–376]`、`bodyWidth 92 vs 93`（widthRatio 0.9892）、`torsoRatio 1.097`、最低留白 2px、脚底全 394。
+- `left` = 新 `right` 逐帧 `FLIP_LEFT_RIGHT`；`down_left` = 新 `down_right` 逐帧镜像（`mirror_sheet_frames`，禁止整张翻）。
+  三对镜像翻转后 alpha 平均差 0.0（≤1.0），`calibrate-kitchen-dirs.py --check` 朝向仍全 OK（镜像=1.0）。
+- 尺寸仍 20×192×400 = 3840×400 WebP q92（<4096）；`KITCHEN_CAST.guard.walkHeightByDir` 不变（371/371/371/371 等）；
+  静态 PNG、down/up/up_left/up_right 四张 sheet 不动；`keys.ts`/bundle/catalog 不需改（除非重跑 `pnpm assets:scan` 更新 bytes）。
+- **`--check` 不读本机视频**：CI/vitest 只读入库 webp+静态 PNG；只有维护者 `--apply` 才需要本地
+  `~/.dsh/game-material-master/projects/pmvx6m43lfd5e4a/videos/{right,downRight}.mp4` + ffmpeg。
+
+**实测对照（修复前 → 后，`body_width`=头肩带 5–30% 行宽中位数；`widthRatio` 已按运行时等比折算）**：
+
+| 方向 | 静态头肩带 | 旧走帧头肩带 | 旧 widthRatio | 新走帧头肩带 | 新 widthRatio | 新 torsoRatio | 新高 [min–max] | 新留白 | 新脚底 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| right / left | 86 | 67 | **0.779** | **86** | **1.000** | 0.905 | 371 [367–377] | 3px | 394 |
+| down_right / down_left | 93 | 73 | **0.785** | **92** | **0.989** | 1.097 | 371 [365–376] | 2px | 394 |
+| down | 90 | 80 | 0.979 | 不变 | 0.979 | 0.997 | 337 [335–337] | 6px | 394 |
+| up | 89 | 84 | 1.163 | 不变 | 1.163 | 0.958 | 301 [297–301] | 6px | 393–394 |
+| up_left / up_right | 91 | 79 | 0.956 | 不变 | 0.956 | 0.993 | 337 [335–337] | 6px | 393–394 |
+
+**护栏与测试**：
+- `tools/repair-kitchen-walk-assets.py` 增 `widthRatio`（0.88–1.25）、`torsoRatio`（0.76–1.45）、
+  `frameWidthOutOfBand`（逐帧 0.86–1.25）、`footOutOfBand`（394±2），对**五个角色全部**是 violation；
+  `--self-test` 增压瘦 ×0.80 / 拉胖 ×1.30 / 只坏一帧三类负例。
+- `tools/rebuild-guard-walk.py --check/--self-test` 专查金吾卫八向走/站比例、逐帧、脚底、留白、镜像；
+  负例覆盖压瘦/拉胖/第 7 帧单独压扁/第 3 帧脚底移位/镜像坏。
+- 测试：`test/kitchen-guard-proportions.test.ts`（新）、`test/kitchen-walk-assets.test.ts`（扩）以及既有
+  `kitchen-cast-heights / kitchen-dir-facing / kitchen-sheet-size / kitchen-oldmai-proportions` 全部进 `pnpm check`。
+- 同身份复用：`CiningDisguiseBody`（善变替身）、`CiningEnemyActor`（guard.west/key/guard.east/guard.north）、
+  `battle-ch01-scene.enemyArt`（仅 still）、`KitchenEnemy.resolveCast`（guard → KITCHEN_CAST.guard）共用同一组贴图；
+  测试源码级断言它们都取 `KITCHEN_CAST.guard` 且走等比 `castScale`、没有 `scaleX` 非等比补偿。
+
 ## 方向校准（八方向素材会整批错位）
 
 **用户原话（2026-12-08 邮件 uid=252）**：「你这里明显人物的姿态是往左上走而不是右上走的。」
@@ -479,6 +553,9 @@ sprite 模块默认把转圈视频**按时间等分**成 N 张候选帧，再取
 - **行走视频比静图整体宽 15–25%**：模型画行走时人物会「变矮变宽」（老坑），
   这批更狠 —— `down` 中位 228 / 静图 169。整向**一个**横向系数（不是逐帧）拉回静图宽度，
   头部也一起缩；逐帧归一化只用来消残差（clamp 0.85–1.20、肩线以上不碰）。
+  **2026-12-19 补注**：这条经验来自正面胖角色，且旧 `load_frames(scale=768:768)` 把 3:4 视频横向拉宽了 4/3；
+  对侧向/斜向必须改用保留宽高比解码（`scale=768:-2`）并以刚性 `body_width`（头肩带）而非 bbox 宽做基准——
+  否则会把迈步的腿/红缨当身体宽度压扁（金吾卫 right 事故）。
 - **缩放基准要用帧高中位数**：用并集最大高当 371，其余帧整体偏矮
   （`up_left` 中位只有 362，踩到 364 的护栏下限）。
 

@@ -48,6 +48,13 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageFilter
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from walk_sheet_common import (  # noqa: E402
+    PROPORTION_THRESHOLDS,
+    ratio_violations,
+    sheet_ratio_metrics,
+)
+
 ROOT = Path(__file__).resolve().parents[1]
 CAST_DIR = ROOT / "public/assets/img/character/ch01/kitchen"
 DIRS = ("down", "up", "left", "right", "down_left", "down_right", "up_left", "up_right")
@@ -97,13 +104,14 @@ WHITE_RIM_MAX = 0.08
 GREEN_RIM_MAX = 0.03
 #: 头部内部空洞上限（像素）。脸谱被整块抠掉时一帧约 2900。
 FACE_HOLE_MAX = 400
-#: 单方向内各帧「人体宽度」（肩胸带）相对中位数的最大偏差。
-BODY_WIDTH_MAX = 0.12
 #: 老麦脸谱白：头部区域白色不透明像素的中位数下限（一帧约 2000+）。
 FACE_WHITE_MIN = 1200
 #: 行走帧身高 vs 静态图身高的偏差上限（2026-12-08 邮件 251）。
 #: 迈步时人物不该比站着矮/高一截 —— 192 帧宽装不下 371 高的东北向就是这么暴露的。
 HEIGHT_DEV_MAX = 0.02
+# 走/站比例、逐帧越界、脚底容差等阈值与判定统一在 `walk_sheet_common.py`
+# （`PROPORTION_THRESHOLDS` / `sheet_ratio_metrics()` / `ratio_violations()`），
+# 检查端 `repair-kitchen-walk-assets.py` 与生成端 `rebuild-guard-walk.py` 共用同一份，别在这里再写第二套。
 
 
 # ---------------------------------------------------------------- 基础工具
@@ -126,28 +134,7 @@ def frame_bbox(alpha: np.ndarray, threshold: int = 128) -> tuple[int, int, int, 
     return int(xs.min()), int(ys.min()), int(xs.max()) + 1, int(ys.max()) + 1
 
 
-def body_width(alpha: np.ndarray) -> int | None:
-    """「人体宽度」＝头肩带（内容上 5%–30%）逐行宽度的**中位数**。
-
-    用头肩带而不是整张 bbox：bbox 会被甩出去的袖子/下摆带着走（同一组帧 ±20%+，那是姿势不是缩放），
-    头肩带是刚性锚——**逐帧按各自 bbox 缩放**（或横向压扁）时它会跟着变，姿势摆动时它不动。
-    干净素材实测帧间波动 2.5–3.6%，所以 12% 的上限能抓「忽胖忽瘦」而不误报。
-    """
-    box = frame_bbox(alpha)
-    if box is None:
-        return None
-    _, y0, _, y1 = box
-    height = y1 - y0
-    rows: list[int] = []
-    for frac in (0.05, 0.075, 0.10, 0.125, 0.15, 0.175, 0.20, 0.225, 0.25, 0.275, 0.30):
-        row = alpha[min(y1 - 1, y0 + int(frac * (height - 1)))]
-        xs = np.where(row > 128)[0]
-        if len(xs):
-            rows.append(int(xs.max() - xs.min() + 1))
-    if not rows:
-        return None
-    rows.sort()
-    return rows[len(rows) // 2]
+# `body_width` / `torso_width` 已抽到 `walk_sheet_common.py`（生成端与检查端同一口径）。
 
 
 def head_white_count(frame: np.ndarray) -> int:
@@ -481,15 +468,23 @@ def still_face_white(slug: str, direction: str) -> int | None:
     return head_white_count(frame)
 
 
+def _still_alpha(slug: str, direction: str) -> np.ndarray | None:
+    path = CAST_DIR / slug / f"{slug}_{direction}.png"
+    if not path.exists():
+        return None
+    return np.asarray(Image.open(path).convert("RGBA"))[:, :, 3].astype(np.int16)
+
+
 def sheet_metrics(slug: str, direction: str, frames: list[np.ndarray], deep: bool) -> dict:
-    """一张 sheet 的全部度量（`--check` 与 `--apply` 的「要不要重写」共用这一份）。"""
+    """一张 sheet 的全部度量（`--check` 与 `--apply` 共用）。
+
+    比例 / 逐帧 / 脚底部分直接调用 `walk_sheet_common.sheet_ratio_metrics()`（与生成端同源）；
+    这里只保留旧有白边/脸谱/身高/留白的 deep 量法。
+    """
     white_rim = 0.0
     green_rim = 0.0
     holes = 0
     whites: list[int] = []
-    widths: list[int] = []
-    heights: list[int] = []
-    margins: list[int] = []
     for frame in frames:
         white, green, _ = rim_stats(frame)
         white_rim = max(white_rim, white)
@@ -497,39 +492,35 @@ def sheet_metrics(slug: str, direction: str, frames: list[np.ndarray], deep: boo
         if deep:
             holes = max(holes, int(interior_holes(frame, head_only=True).sum()))
             whites.append(head_white_count(frame))
-        width = body_width(frame[..., 3])
-        box = frame_bbox(frame[..., 3])
-        if width:
-            widths.append(width)
-        if box:
-            heights.append(box[3] - box[1])
-            # 并集 bbox 的最小留白（内容不许顶到帧边）
-            margins.append(min(box[0], FRAME_W - box[2]))
-    widths.sort()
-    median_w = widths[len(widths) // 2] if widths else 0
-    median_h = int(np.median(heights)) if heights else 0
+    still_alpha = _still_alpha(slug, direction)
+    if still_alpha is None:
+        raise FileNotFoundError(f"缺静态图：{slug}_{direction}.png")
+    shared = sheet_ratio_metrics(still_alpha, [frame[..., 3] for frame in frames], FRAME_W, FRAME_H, FIGURE_BOTTOM)
+    static_h = shared["stillHeight"]
     face_white = int(np.median(whites)) if whites else None
     still_white = still_face_white(slug, direction) if deep and slug == "old_mai" else None
-    static_h = still_height(slug, direction)
     return {
         "whiteRim": round(white_rim, 4),
         "greenRim": round(green_rim, 4),
         "faceHole": holes,
         "faceWhite": face_white,
         "faceWhiteMin": int(still_white * 0.55) if still_white and still_white >= 800 else None,
-        "bodyWidth": median_w,
-        "bodyWidthDev": round(max((abs(width - median_w) / median_w for width in widths), default=0.0), 4),
-        "bodyHeight": median_h,
-        "bodyHeightDev": round(max((abs(height - median_h) / median_h for height in heights), default=0.0), 4),
-        # 行走帧身高 vs **静态图**身高（不是帧间波动）：这是「走起来比站着矮一截」的护栏。
+        # 兼容旧字段名（JSON/旧测试读这些）
+        "bodyWidth": int(round(shared["walkBodyWidth"])),
+        "bodyWidthDev": shared["frameBodyWidthDevMax"],
+        "torsoWidth": int(round(shared["walkTorsoWidth"])),
+        "bodyHeight": shared["walkHeight"],
+        "bodyHeightDev": shared["frameHeightDevMax"],
         "stillHeight": static_h,
-        "heightDev": round(abs(median_h - static_h) / static_h, 4) if static_h and median_h else None,
-        "minMargin": min(margins) if margins else None,
+        "heightDev": shared["heightDev"],
+        "minMargin": shared["minMargin"],
+        # 统一比例护栏字段（与 rebuild-guard-walk.py 同口径）
+        **shared,
     }
 
 
-def metric_violations(slug: str, direction: str, entry: dict) -> list[str]:
-    """把度量翻成人话；空列表 = 这张 sheet 合格。"""
+def metric_violations(slug: str, direction: str, entry: dict, *, height_strict: bool = True) -> list[str]:
+    """旧有自检（白边/脸谱/帧间波动/身高/留白）—— `old_mai` 严判，其余角色按旧历史只 warn。"""
     problems: list[str] = []
     if entry["whiteRim"] > WHITE_RIM_MAX:
         problems.append(f"{slug}_{direction}: 白边 {entry['whiteRim'] * 100:.1f}% > {WHITE_RIM_MAX * 100:.0f}%")
@@ -539,15 +530,7 @@ def metric_violations(slug: str, direction: str, entry: dict) -> list[str]:
         problems.append(f"{slug}_{direction}: 头部空洞 {entry['faceHole']}px > {FACE_HOLE_MAX}")
     if entry["faceWhiteMin"] is not None and entry["faceWhite"] is not None and entry["faceWhite"] < entry["faceWhiteMin"]:
         problems.append(f"{slug}_{direction}: 脸谱白只剩 {entry['faceWhite']}px < {entry['faceWhiteMin']}")
-    if entry["bodyWidthDev"] > BODY_WIDTH_MAX:
-        problems.append(
-            f"{slug}_{direction}: 帧间人体宽度波动 {entry['bodyWidthDev'] * 100:.1f}% > {BODY_WIDTH_MAX * 100:.0f}%"
-        )
-    if entry["bodyHeightDev"] > BODY_WIDTH_MAX:
-        problems.append(
-            f"{slug}_{direction}: 帧间身高波动 {entry['bodyHeightDev'] * 100:.1f}% > {BODY_WIDTH_MAX * 100:.0f}%"
-        )
-    if entry.get("heightDev") is not None and entry["heightDev"] > HEIGHT_DEV_MAX:
+    if height_strict and entry.get("heightDev") is not None and entry["heightDev"] > HEIGHT_DEV_MAX:
         problems.append(
             f"{slug}_{direction}: 行走帧高 {entry['bodyHeight']} ≠ 静态 {entry['stillHeight']}"
             f"（偏差 {entry['heightDev'] * 100:.1f}% > {HEIGHT_DEV_MAX * 100:.0f}%，帧宽 {FRAME_W} 可能不够）"
@@ -565,7 +548,7 @@ def check_slug(slug: str, deep: bool, strict: bool = True) -> dict:
         entry: dict = {"file": str(path.relative_to(ROOT)), "missing": not path.exists()}
         if entry["missing"]:
             result["directions"][direction] = entry
-            result["violations" if strict else "warnings"].append(f"{slug}_{direction}: 缺文件")
+            result["violations"].append(f"{slug}_{direction}: 缺文件")
             continue
         sheet = Image.open(path)
         frames = sheet_frames(sheet)
@@ -574,7 +557,15 @@ def check_slug(slug: str, deep: bool, strict: bool = True) -> dict:
             bucket.append(f"{slug}_{direction}: sheet 宽 {sheet.width} ≠ {FRAME_W * FRAMES}")
         entry.update({"width": sheet.width})
         entry.update(sheet_metrics(slug, direction, frames, deep))
-        bucket.extend(metric_violations(slug, direction, entry))
+        legacy = metric_violations(slug, direction, entry, height_strict=(slug == "old_mai"))
+        bucket.extend(legacy)
+        # 新比例护栏（含逐帧波动/脚底）对所有角色任何时候都是 violation（不再只对 old_mai 严判）
+        result["violations"].extend(ratio_violations(slug, direction, entry))
+        if slug != "old_mai" and entry.get("heightDev") is not None and entry["heightDev"] > HEIGHT_DEV_MAX:
+            result["warnings"].append(
+                f"{slug}_{direction}: 行走帧高 {entry['bodyHeight']} ≠ 静态 {entry['stillHeight']}"
+                f"（偏差 {entry['heightDev'] * 100:.1f}% > {HEIGHT_DEV_MAX * 100:.0f}%，由 walkHeightByDir 运行时等比补偿）"
+            )
         result["directions"][direction] = entry
     return result
 
@@ -625,21 +616,69 @@ def self_test() -> dict:
     narrow_w = max(64, union_w - 20)
     old_frames, old_scale = fit_sheet(frames, target_height_for("old_mai", widest), frame_w=narrow_w, margin=MARGIN)
     old_metrics = sheet_metrics("old_mai", widest, old_frames, True)
+
+    # ---- 2026-12-19 走/站比例护栏负例（金吾卫右走变瘦） ----------------------------
+    # 用一张干净 sheet 做两件事：
+    # ① 每帧绕中心横向压 0.80 / 拉 1.30 → 中位数 widthRatio 必须越界；
+    # ② 只把第 1 帧横向压 0.80（其余 19 帧原样）→ 中位数仍合格，必须由逐帧检查抓到。
+    def squash_frames(source: list[np.ndarray], factor: float, only: int | None = None) -> list[np.ndarray]:
+        out_frames: list[np.ndarray] = []
+        for index, frame in enumerate(source):
+            if only is not None and index != only:
+                out_frames.append(frame)
+                continue
+            img = Image.fromarray(frame.astype(np.uint8), "RGBA")
+            nw = max(1, round(FRAME_W * factor))
+            resized = img.resize((nw, FRAME_H), Image.LANCZOS)
+            cell = Image.new("RGBA", (FRAME_W, FRAME_H), (0, 0, 0, 0))
+            if nw >= FRAME_W:
+                left = (nw - FRAME_W) // 2
+                cell.alpha_composite(resized.crop((left, 0, left + FRAME_W, FRAME_H)), (0, 0))
+            else:
+                cell.alpha_composite(resized, ((FRAME_W - nw) // 2, 0))
+            out_frames.append(np.array(cell).astype(np.int16))
+        return out_frames
+
+    clean_width = sheet_metrics("old_mai", widest, frames, False)
+    thin_metrics = sheet_metrics("old_mai", widest, squash_frames(frames, 0.80), False)
+    fat_metrics = sheet_metrics("old_mai", widest, squash_frames(frames, 1.30), False)
+    one_frame = sheet_metrics("old_mai", widest, squash_frames(frames, 0.80, only=1), False)
+    thin_problems = ratio_violations("old_mai", widest, thin_metrics)
+    fat_problems = ratio_violations("old_mai", widest, fat_metrics)
+    one_problems = ratio_violations("old_mai", widest, one_frame)
+    detected_width_thin = any("走/站头肩带比" in item for item in thin_problems) and not any(
+        "走/站头肩带比" in item for item in ratio_violations("old_mai", widest, clean_width)
+    )
+    detected_width_fat = any("走/站头肩带比" in item for item in fat_problems)
+    detected_frame_outlier = 1 in (one_frame.get("frameWidthOutOfBand") or []) and not any(
+        "走/站头肩带比" in item for item in one_problems
+    )
+    detected_white = dirty_white > WHITE_RIM_MAX > clean_white
+    detected_height = bool(old_metrics["heightDev"] is not None and old_metrics["heightDev"] > HEIGHT_DEV_MAX)
     return {
         "widestDirection": widest,
         "cleanWhiteRim": round(clean_white, 4),
         "dirtyWhiteRim": round(dirty_white, 4),
         "threshold": WHITE_RIM_MAX,
-        "detected": dirty_white > WHITE_RIM_MAX > clean_white,
+        "detected": bool(detected_white and detected_height and detected_width_thin and detected_width_fat and detected_frame_outlier),
+        "detectedWhite": detected_white,
         "oldGeometryFrameWidth": narrow_w,
         "oldGeometryUnionWidth": union_w,
         "oldGeometryScale": round(old_scale, 4),
         "oldGeometryHeight": old_metrics["bodyHeight"],
         "oldGeometryHeightDev": old_metrics["heightDev"],
         "heightThreshold": HEIGHT_DEV_MAX,
-        "detectedHeight": bool(
-            old_metrics["heightDev"] is not None and old_metrics["heightDev"] > HEIGHT_DEV_MAX
-        ),
+        "detectedHeight": detected_height,
+        "cleanWidthRatio": clean_width.get("widthRatio"),
+        "thinWidthRatio": thin_metrics.get("widthRatio"),
+        "fatWidthRatio": fat_metrics.get("widthRatio"),
+        "oneFrameWidthRatio": one_frame.get("widthRatio"),
+        "oneFrameOutOfBand": one_frame.get("frameWidthOutOfBand"),
+        "widthThreshold": PROPORTION_THRESHOLDS["bodyWidthRatio"],
+        "frameWidthThreshold": PROPORTION_THRESHOLDS["frameWidthRatio"],
+        "detectedWidthThin": detected_width_thin,
+        "detectedWidthFat": detected_width_fat,
+        "detectedFrameOutlier": detected_frame_outlier,
     }
 
 
@@ -652,7 +691,7 @@ def main() -> int:
     parser.add_argument("--source-dir", default=None, help="从目录取干净基线（默认就地加工 public/）")
     parser.add_argument("--json", action="store_true", help="机器可读输出")
     parser.add_argument("--self-test", action="store_true", help="用合成坏素材验证检查会失败")
-    parser.add_argument("--all", action="store_true", help="连带报告其它角色（只 warn，不算失败）")
+    parser.add_argument("--all", action="store_true", help="兼容旧命令（现在 --check 默认已覆盖全部五个角色）")
     args = parser.parse_args()
 
     if not CAST_DIR.exists():
@@ -679,9 +718,10 @@ def main() -> int:
         if not args.check:
             return 0
 
+    # 2026-12-19 起 `--check` 默认覆盖全部五个角色；新比例护栏对所有角色都是 violation
+    # （`--all` 保留为兼容旧命令的别名，不再有「只 warn」的差别）。
     reports = [check_slug("old_mai", deep=True, strict=True)]
-    if args.all:
-        reports += [check_slug(slug, deep=False, strict=False) for slug in ("eunuch", "old_ken", "cook", "guard")]
+    reports += [check_slug(slug, deep=False, strict=False) for slug in ("eunuch", "old_ken", "cook", "guard")]
     violations = [item for report in reports for item in report["violations"]]
     warnings = [item for report in reports for item in report["warnings"]]
     if args.json:
@@ -698,6 +738,7 @@ def main() -> int:
                     f" 脸谱白 {str(entry['faceWhite']):>5s}(>={entry['faceWhiteMin']})"
                     f" 体宽 {entry['bodyWidth']:3d} 波动 {entry['bodyWidthDev'] * 100:4.1f}%"
                     f" 身高 {entry['bodyHeight']:3d} 波动 {entry['bodyHeightDev'] * 100:4.1f}%"
+                    f" 走/站宽比 {entry.get('widthRatio')} 躯干比 {entry.get('torsoRatio')}"
                     f" 留白 {entry['minMargin']}px"
                 )
         if warnings:
