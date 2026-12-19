@@ -938,63 +938,42 @@ def main() -> None:
             sx, sy = cx - 78, cy - 146
         silk_anchors.append({"id": t["id"], "x": round(sx * 2), "y": round(sy * 2), "kind": state})
 
-    # 5h) 半截檐（梦域碎片地标）：只放在可走、无水、非道具的院子格上
+    # 5h) 半截檐（梦域碎片地标）：骑在宫墙下沿、向院内探出，不再落在可走的石径中央。
+    # 玩家可从檐影下穿过，但根脚有实体墙格，视觉上不再是「从地面长出来的一座完整屋顶」。
     used_eave: set[tuple[int, int]] = set()
-    for i, (c, r, flip) in enumerate([(14, 56, False), (41, 49, True), (6, 35, False), (33, 13, True)]):
-        if not (0 <= c < COLS and 0 <= r < ROWS):
+    for c, r, flip in [(14, 58, False), (41, 47, True), (6, 36, False), (33, 14, True)]:
+        if not (0 <= c < COLS and 0 <= r < ROWS) or (c, r) not in walls or (c, r) in gate_door_cells:
             continue
-        if (c, r) in walls or (c, r) in water or (c, r) in prop_kind or (c, r) in bed_member or (c, r) in tree_cells:
-            # 找附近一个空的可走格
-            fixed = False
-            for dr in (-1, 1, -2, 2):
-                for dc in (-1, 1, 0):
-                    nc, nr = c + dc, r + dr
-                    if 0 <= nc < COLS and 0 <= nr < ROWS and (nc, nr) not in walls and (nc, nr) not in water and (nc, nr) not in prop_kind and (nc, nr) not in tree_cells and terrain[nr][nc] in ('o', 'f', 's', 't', 'g'):
-                        c, r = nc, nr
-                        fixed = True
-                        break
-                if fixed:
-                    break
-            else:
-                continue
-        ex, ey = c * S + S / 2, r * S + S * 0.88
-        A.draw_contact_shadow(img, ex + 6, ey + 2, 78, 18, alpha=82)
+        ex, ey = c * S + S / 2, (r + 0.94) * S
+        A.draw_contact_shadow(img, ex + 6, ey - 4, 74, 16, alpha=70)
         add_standee("eave", ex, ey, flip=flip)
         used_eave.add((c, r))
 
-    # 5i) 花境：草格上的玉簪/牡丹/芦苇（全部独立立物，底图不再画椭圆花丛）
-    grass_rng = rng_for(0xC17A, 1)
-    for (c, r) in sorted(grass_cells):
-        if (c, r) in prop_kind or (c, r) in bed_member or (c, r) in used_eave or (c, r) in planter_cells:
-            continue
-        z = zone_of(zones, c, r)
-        title = z["title"] if z else ""
-        cx = c * S + S * 0.5 + grass_rng.uniform(-10, 10)
-        cy = (r + 0.9) * S + grass_rng.uniform(-5, 4)
-        if "西" in title or c < 20:
-            pick = grass_rng.random()
-            if pick < 0.42:
-                add_standee("peony-pink" if grass_rng.random() < 0.5 else "peony-white", cx, cy)
-            elif pick < 0.8:
-                add_standee("hosta", cx, cy)
-        else:
-            pick = grass_rng.random()
-            if pick < 0.38:
-                add_standee("hosta", cx, cy)
-            elif pick < 0.6:
-                add_standee("reeds", cx, cy)
+    # 5i) 可走草格只保留底图里的低草与野花：
+    # 旧版在每一格 `~` 上再竖 2.5 格高的玉簪/牡丹/芦苇，玩家能从花叶里直接穿过去；
+    # 这里删除这批高立物。真正的花坛（o/#）仍由上方的牡丹立物覆盖。
 
-    # 5j) 水边芦苇
-    for (c, r) in sorted(water):
-        for dc, dr in ((1, 0), (-1, 0), (0, 1), (0, -1)):
-            nc, nr = c + dc, r + dr
-            if (nc, nr) in water or (nc, nr) in walls:
-                continue
-            if 0 <= nc < COLS and 0 <= nr < ROWS and (nc, nr) not in gate_door_cells and rng.random() < 0.12:
-                px = nc * S + (S - 6 if dc == -1 else 4 if dc == 1 else rng.randrange(8, S - 8))
-                py = nr * S + (S - 6 if dr == -1 else 6 if dr == 1 else rng.randrange(8, S - 8))
-                add_standee("reeds", px, py)
-                break
+    # 5j) 芦苇只长在水里：根格必须是水面（不是桥面、门槛、石堤或池岸）。
+    # 位置沿三处水池的南北岸内侧错开，避开桥格与荷叶聚落。
+    for gx, gy in [
+        (17.2, 40.8), (20.8, 46.1), (16.9, 45.7),
+        (30.8, 40.8), (28.2, 46.2), (31.9, 45.7),
+        (21.7, 23.1), (26.2, 24.3),
+    ]:
+        px, py = gx * S, gy * S
+        cell = (int(px // S), int(py // S))
+        if cell not in water or cell in bridge_cells or cell in gate_door_cells:
+            continue
+        add_standee("reeds", px, py)
+
+    # 5k) 兜底：高花立物的根格若落在可走通的普通地面（脚下没有 'o' 花坛/石座/树座），
+    # 不发布为会遮人的立物；否则玩家可以穿进花丛。贴地草叶和落瓣仍保留在底图。
+    blocked_cells = {(c, r) for r in range(ROWS) for c in range(COLS) if rows[r][c] in '#o'} | water
+    standees = [
+        s for s in standees
+        if s["name"] not in ("hosta", "peony-main", "peony-white", "peony-pink")
+        or (s["col"], s["row"]) in blocked_cells
+    ]
 
     # 落瓣堆（贴地烘进底图，雾下）：西树根系南侧、东石院、南花圃
     for (px_, py_, pw_) in [(9.0 * S, 57.0 * S, 98), (43.2 * S, 59.2 * S, 86), (15.0 * S, 61.4 * S, 82), (30.6 * S, 61.2 * S, 82)]:

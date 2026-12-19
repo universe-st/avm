@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """慈宁宫宫苑的程序化材质/水面/墙体画库（纯 Pillow，确定性）。
 
-2026-12-19 美化版：
+2026-12-19 美化版（同日视觉复审后微调）：
 * 地面在 96px 超采样上绘制后 LANCZOS 降到 48px/格（游戏内 2× NEAREST），
   砖缝/卵石/草叶更细腻；全局坐标排砖，跨格接缝连续；每块砖按 seed 做色差与磨损，控制重复感。
+  复盘实机时删掉了大石板上的「回纹」刻花（小尺寸下像重复的 T/门/弓 符号），
+  并把成片的青灰/苔色水渍收成小块、低对比的磨损，避免整片露台像发霉或贴了符文。
 * 墙体：深黛瓦海退后（低对比坡面 + 脊线），贴院墙带才用蜂蜜金琉璃筒瓦；
   南/东/西开口侧保留窄立面（朱墙灰泥 + 白石下碱 + 瓦当），檐下投影到地面。
 * 水面：玉青深浅渐变 + 大波纹/水光/浮沫；池岸白石压顶 + 湿边；断桥残桩更精细。
@@ -191,31 +193,31 @@ def _paving_tile(seed: int, c: int, r: int) -> Image.Image:
             # 右下暗边
             d.line((lx + 6, oy + bh - 5, lx + bw - 6, oy + bh - 5), fill=rgba((50, 66, 69), 150), width=3)
             d.line((lx + bw - 5, oy + 7, lx + bw - 5, oy + bh - 6), fill=rgba((48, 64, 68), 120), width=2)
-            # 石面水渍/磨痕（块内）
-            for _ in range(brng.randrange(1, 4)):
+            # 石面水渍/磨痕：小块低对比，不做成覆盖两三层砖的大型水洼
+            for _ in range(brng.randrange(1, 3)):
                 px = lx + brng.randrange(10, max(11, bw - 20))
                 py = oy + brng.randrange(9, bh - 12)
-                rx = brng.randrange(6, 20)
-                d.ellipse((px, py, px + rx, py + brng.randrange(3, 8)), fill=rgba(brng.choice([(70, 92, 96), (156, 166, 158), (92, 114, 112)]), brng.randrange(16, 36)))
+                rx = brng.randrange(6, 14)
+                d.ellipse((px, py, px + rx, py + brng.randrange(2, 5)), fill=rgba(brng.choice([(78, 96, 99), (158, 167, 159), (98, 116, 114)]), brng.randrange(8, 18)))
             # 缺角/崩边偶发
             if brng.random() < 0.16:
                 cx0 = lx + brng.choice([4, bw - 15])
                 cy0 = oy + brng.choice([4, bh - 13])
                 d.ellipse((cx0, cy0, cx0 + brng.randrange(8, 15), cy0 + brng.randrange(5, 9)), fill=rgba((72, 88, 90), 170))
-    # 跨砖缝的青苔/水渍：沿整格低透明度，不切断接缝
-    _blotch(d, rng, W, P["moss"], 2, alpha=(18, 42), r=(8, 22))
-    for _ in range(rng.randrange(0, 3)):
+    # 跨砖缝的青苔/水渍：只在个别格出现小块，不把整格压成一团青灰斑
+    _blotch(d, rng, W, P["moss"], 1, alpha=(8, 17), r=(5, 11))
+    for _ in range(rng.randrange(0, 2)):
         # 苔从砖缝冒出
         jx = rng.choice([2, 28, 54, 82, 96]) + rng.randrange(-3, 4)
         jy = rng.choice([2, 48, 94]) + rng.randrange(-2, 3)
-        for _ in range(rng.randrange(2, 5)):
+        for _ in range(rng.randrange(2, 4)):
             px, py = jx + rng.randrange(-7, 8), jy + rng.randrange(-3, 4)
-            d.ellipse((px, py, px + rng.randrange(3, 9), py + rng.randrange(2, 5)), fill=rgba(rng.choice([P["moss"], P["moss_light"]]), rng.randrange(90, 165)))
+            d.ellipse((px, py, px + rng.randrange(3, 7), py + rng.randrange(2, 4)), fill=rgba(rng.choice([P["moss"], P["moss_light"]]), rng.randrange(72, 125)))
     return _down(img)
 
 
 def _terrace_tile(seed: int, c: int, r: int) -> Image.Image:
-    """殿前露台：暖灰白大石板，柔光倒角、隐约回纹浅刻。"""
+    """殿前露台：暖灰白大石板，柔光倒角、细石纹与少量磨痕；不再逐砖刻纹样。"""
     W = TILE * SS
     img, d = _new_ss((104, 102, 88))
     rng = _hash(seed, 303)
@@ -236,24 +238,13 @@ def _terrace_tile(seed: int, c: int, r: int) -> Image.Image:
             d.line((lx + 4, oy + 6, lx + 4, oy + bh - 6), fill=rgba(P["terrace_light"], 66), width=2)
             d.line((lx + 6, oy + bh - 5, lx + bw - 6, oy + bh - 5), fill=rgba((74, 80, 72), 150), width=3)
             d.line((lx + bw - 5, oy + 6, lx + bw - 5, oy + bh - 6), fill=rgba((78, 82, 76), 120), width=2)
-            # 石板内的淡花纹/石纹
+            # 石板内的淡石纹：细而短，不要把每一块砖都画成同一种图案
             for _ in range(brng.randrange(1, 3)):
                 px = lx + brng.randrange(12, max(13, bw - 36))
                 py = oy + brng.randrange(9, bh - 12)
-                d.ellipse((px, py, px + brng.randrange(14, 34), py + brng.randrange(3, 8)), fill=rgba(brng.choice([(120, 112, 94), (196, 188, 164), (132, 140, 130)]), brng.randrange(16, 38)))
-            # 浅刻回纹（只在部分石板，低对比，不破坏整体安静）
-            if brng.random() < 0.24:
-                x0 = lx + 24
-                y0 = oy + 13
-                colr = rgba((92, 91, 78), 86)
-                hi = rgba(P["terrace_light"], 80)
-                for i in range(3):
-                    xx = x0 + i * 14
-                    d.line((xx, y0, xx + 10, y0), fill=colr, width=2)
-                    d.line((xx + 10, y0, xx + 10, y0 + 14), fill=colr, width=2)
-                    d.line((xx + 10, y0 + 14, xx + 3, y0 + 14), fill=colr, width=2)
-                    d.line((xx + 1, y0 + 2, xx + 10, y0 + 2), fill=hi, width=1)
-    _blotch(d, rng, W, (110, 106, 84), 2, alpha=(10, 26), r=(10, 26))
+                d.ellipse((px, py, px + brng.randrange(12, 24), py + brng.randrange(2, 5)), fill=rgba(brng.choice([(124, 116, 98), (194, 186, 162), (136, 142, 132)]), brng.randrange(9, 20)))
+    # 只在整格偶发一块很小的风化斑；不再用大直径青斑铺满每一格
+    _blotch(d, rng, W, (116, 112, 92), 1, alpha=(6, 13), r=(5, 10))
     return _down(img)
 
 
@@ -291,7 +282,7 @@ def _corridor_tile(seed: int, c: int, r: int) -> Image.Image:
             a = math.pi / 4 + k * math.pi / 2
             px, py = cx0 + math.cos(a) * 20, cy0 + math.sin(a) * 20
             d.ellipse((px - 5, py - 5, px + 5, py + 5), fill=rgba(P["corridor_light"], 95))
-    _blotch(d, rng, W, P["moss"], 1, alpha=(18, 44), r=(8, 20))
+    _blotch(d, rng, W, P["moss"], 1, alpha=(10, 20), r=(5, 11))
     return _down(img)
 
 
@@ -316,20 +307,20 @@ def _old_tile(seed: int, c: int, r: int) -> Image.Image:
             d.line((lx + 5, oy + 4, lx + bw - 7, oy + 4), fill=rgba(P["old_light"], 84), width=2)
             d.line((lx + 4, oy + 7, lx + 4, oy + bh - 7), fill=rgba(P["old_light"], 46), width=2)
             d.line((lx + 6, oy + bh - 5, lx + bw - 6, oy + bh - 5), fill=rgba((62, 54, 44), 150), width=2)
-            if brng.random() < 0.22:
+            if brng.random() < 0.16:
                 px, py = lx + brng.choice([4, bw - 13]), oy + brng.choice([4, bh - 12])
-                d.ellipse((px, py, px + brng.randrange(8, 14), py + brng.randrange(5, 8)), fill=rgba((88, 78, 64), 170))
+                d.ellipse((px, py, px + brng.randrange(8, 14), py + brng.randrange(4, 7)), fill=rgba((92, 82, 68), 122))
             if brng.random() < 0.12:
                 px = lx + brng.randrange(8, bw - 14)
                 py = oy + brng.randrange(8, bh - 12)
                 d.line((px, py, px + brng.randrange(5, 13), py + brng.randrange(-4, 5)), fill=rgba((78, 68, 56), 130), width=1)
-    _blotch(d, rng, W, P["moss"], 2, alpha=(22, 48), r=(8, 22))
-    for _ in range(rng.randrange(0, 3)):
+    _blotch(d, rng, W, P["moss"], 1, alpha=(10, 21), r=(5, 11))
+    for _ in range(rng.randrange(0, 2)):
         jx = rng.choice([2, 32, 64, 96]) + rng.randrange(-4, 5)
         jy = rng.choice([2, 48, 96]) + rng.randrange(-3, 4)
         for _ in range(rng.randrange(2, 5)):
             px, py = jx + rng.randrange(-7, 8), jy + rng.randrange(-3, 4)
-            d.ellipse((px, py, px + rng.randrange(3, 9), py + rng.randrange(2, 5)), fill=rgba(rng.choice([P["moss"], P["moss_light"]]), rng.randrange(95, 170)))
+            d.ellipse((px, py, px + rng.randrange(3, 7), py + rng.randrange(2, 4)), fill=rgba(rng.choice([P["moss"], P["moss_light"]]), rng.randrange(72, 128)))
     return _down(img)
 
 

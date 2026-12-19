@@ -24,12 +24,13 @@ import {
  * ------------------------------------------------------------------ */
 
 export const CINING_PUZZLE_COLORS = {
-  stoneDeep: 0x3d444b,
-  stoneDark: 0x59616a,
-  stone: 0x7d858d,
-  stoneLight: 0xa6aeb4,
-  stoneHigh: 0xc9d0d4,
-  stoneMoss: 0x66765a,
+  // 暖汉白玉 / 青石：与宫苑地砖、白石池沿同一色系，避免冷灰金属感
+  stoneDeep: 0x4b4337,
+  stoneDark: 0x6d604e,
+  stone: 0x998a71,
+  stoneLight: 0xbeaf94,
+  stoneHigh: 0xdfd1b2,
+  stoneMoss: 0x74815d,
   woodDeep: 0x4d1e1b,
   woodDark: 0x6f2a24,
   wood: 0x8f3a30,
@@ -592,14 +593,19 @@ function bakeEchoGlow(context: Ctx2D, size: number): void {
   context.fillRect(0, 0, size, size);
 }
 
-/** 狮基座：朝北画一个深槽（正解方向），运行时按目标方向旋转整张图。 */
+/**
+ * 狮座：暖汉白玉八角须弥座。
+ * 旧版是冷灰分级八角台 + 粗金属感水槽，实机看像机械底座；现改为
+ * 石质倒角、交叠八角星、十六瓣莲纹、青铜嵌线与莲子水槽。
+ * 朝北仍画「正解深槽」，运行时按目标方向旋转整张图。
+ */
 function bakeLionBase(context: Ctx2D, size: number): void {
   context.clearRect(0, 0, size, size);
   const c = size / 2;
-  const octagon = (radius: number): void => {
+  const octPath = (radius: number, offset = Math.PI / 8): void => {
     context.beginPath();
     for (let i = 0; i < 8; i += 1) {
-      const angle = (Math.PI / 4) * i + Math.PI / 8;
+      const angle = (Math.PI / 4) * i + offset;
       const x = c + Math.cos(angle) * radius;
       const y = c + Math.sin(angle) * radius;
       if (i === 0) context.moveTo(x, y);
@@ -607,110 +613,174 @@ function bakeLionBase(context: Ctx2D, size: number): void {
     }
     context.closePath();
   };
-
-  // 外沿暗影 + 厚石台
-  context.fillStyle = cssColor(CINING_PUZZLE_COLORS.stoneDeep, 0.98);
-  octagon(size * 0.485);
-  context.fill();
-  const stone = context.createLinearGradient(0, 0, 0, size);
-  stone.addColorStop(0, cssColor(CINING_PUZZLE_COLORS.stoneHigh, 1));
-  stone.addColorStop(0.45, cssColor(CINING_PUZZLE_COLORS.stoneLight, 1));
-  stone.addColorStop(1, cssColor(CINING_PUZZLE_COLORS.stoneDark, 1));
-  context.fillStyle = stone;
-  octagon(size * 0.45);
-  context.fill();
-  context.strokeStyle = cssColor(CINING_PUZZLE_COLORS.stoneHigh, 0.7);
-  context.lineWidth = 5;
-  octagon(size * 0.45);
-  context.stroke();
-
-  // 内台：略暗一档，让上面的石狮剪影跳出来
-  context.fillStyle = cssColor(CINING_PUZZLE_COLORS.stone, 1);
-  octagon(size * 0.36);
-  context.fill();
-  context.strokeStyle = cssColor(CINING_PUZZLE_COLORS.stoneDeep, 0.75);
-  context.lineWidth = 5;
-  octagon(size * 0.36);
-  context.stroke();
-
-  // 莲瓣刻纹一圈
-  context.strokeStyle = cssColor(CINING_PUZZLE_COLORS.stoneDeep, 0.55);
-  context.lineWidth = 4;
-  for (let i = 0; i < 16; i += 1) {
-    const angle = (Math.PI * 2 * i) / 16;
+  const discPath = (radius: number): void => {
     context.beginPath();
-    context.arc(
-      c + Math.cos(angle) * size * 0.405,
-      c + Math.sin(angle) * size * 0.405,
-      size * 0.028,
-      angle,
-      angle + Math.PI,
-    );
+    context.arc(c, c, radius, 0, Math.PI * 2);
+  };
+
+  // 落影、暗边、受光石盘
+  context.fillStyle = cssColor(CINING_PUZZLE_COLORS.shadow, 0.26);
+  octPath(size * 0.49);
+  context.fill();
+  context.fillStyle = cssColor(CINING_PUZZLE_COLORS.stoneDeep, 1);
+  octPath(size * 0.468);
+  context.fill();
+  const rim = context.createLinearGradient(0, size * 0.04, size * 0.42, size * 0.98);
+  rim.addColorStop(0, cssColor(CINING_PUZZLE_COLORS.stoneHigh, 1));
+  rim.addColorStop(0.46, cssColor(CINING_PUZZLE_COLORS.stoneLight, 1));
+  rim.addColorStop(1, cssColor(CINING_PUZZLE_COLORS.stone, 1));
+  context.fillStyle = rim;
+  octPath(size * 0.445);
+  context.fill();
+  context.strokeStyle = cssColor(CINING_PUZZLE_COLORS.stoneHigh, 0.72);
+  context.lineWidth = 4;
+  octPath(size * 0.445);
+  context.stroke();
+
+  // 反向八角形成压叠星纹；金线只做细嵌边，不做黑色粗槽
+  context.fillStyle = cssColor(CINING_PUZZLE_COLORS.stoneDark, 0.7);
+  octPath(size * 0.402, 0);
+  context.fill();
+  context.fillStyle = cssColor(CINING_PUZZLE_COLORS.stoneLight, 0.98);
+  octPath(size * 0.376);
+  context.fill();
+  context.strokeStyle = cssColor(CINING_PUZZLE_COLORS.goldDeep, 0.58);
+  context.lineWidth = 3;
+  octPath(size * 0.402);
+  context.stroke();
+  context.strokeStyle = cssColor(CINING_PUZZLE_COLORS.gold, 0.46);
+  context.lineWidth = 1.5;
+  octPath(size * 0.392);
+  context.stroke();
+
+  // 内盘
+  context.fillStyle = cssColor(CINING_PUZZLE_COLORS.stone, 1);
+  octPath(size * 0.34);
+  context.fill();
+  context.strokeStyle = cssColor(CINING_PUZZLE_COLORS.stoneDeep, 0.56);
+  context.lineWidth = 3;
+  octPath(size * 0.34);
+  context.stroke();
+  context.strokeStyle = cssColor(CINING_PUZZLE_COLORS.stoneDeep, 0.32);
+  context.lineWidth = 2;
+  for (let i = 0; i < 8; i += 1) {
+    const angle = (Math.PI / 4) * i + Math.PI / 8;
+    context.beginPath();
+    context.moveTo(c + Math.cos(angle) * size * 0.34, c + Math.sin(angle) * size * 0.34);
+    context.lineTo(c + Math.cos(angle) * size * 0.376, c + Math.sin(angle) * size * 0.376);
     context.stroke();
   }
 
-  // 四个正方向的短槽：北向是「正解深槽」——亮青水色 + 金边 + 金箭头。
+  // 莲瓣一圈：16 瓣，瓣内有叶脉高光
+  for (let i = 0; i < 16; i += 1) {
+    const angle = (Math.PI * 2 * i) / 16 - Math.PI / 2;
+    context.save();
+    context.translate(c + Math.cos(angle) * size * 0.274, c + Math.sin(angle) * size * 0.274);
+    context.rotate(angle + Math.PI / 2);
+    context.fillStyle = cssColor(CINING_PUZZLE_COLORS.stoneHigh, 0.78);
+    context.beginPath();
+    context.ellipse(0, 0, size * 0.037, size * 0.073, 0, 0, Math.PI * 2);
+    context.fill();
+    context.strokeStyle = cssColor(CINING_PUZZLE_COLORS.stoneDeep, 0.44);
+    context.lineWidth = 2;
+    context.stroke();
+    context.strokeStyle = cssColor(CINING_PUZZLE_COLORS.stoneHigh, 0.86);
+    context.lineWidth = 1.5;
+    context.beginPath();
+    context.moveTo(0, -size * 0.046);
+    context.lineTo(0, size * 0.028);
+    context.stroke();
+    context.restore();
+  }
+
+  // 中心石鼓
+  context.fillStyle = cssColor(CINING_PUZZLE_COLORS.stoneLight, 1);
+  discPath(size * 0.155);
+  context.fill();
+  context.strokeStyle = cssColor(CINING_PUZZLE_COLORS.stoneDeep, 0.6);
+  context.lineWidth = 3;
+  discPath(size * 0.155);
+  context.stroke();
+  context.fillStyle = cssColor(CINING_PUZZLE_COLORS.stone, 0.86);
+  discPath(size * 0.124);
+  context.fill();
+  context.strokeStyle = cssColor(CINING_PUZZLE_COLORS.stoneHigh, 0.6);
+  context.lineWidth = 2;
+  discPath(size * 0.12);
+  context.stroke();
+
+  // 四向石槽：北向为正解深槽（青水、金边、三枚金莲子），其余为浅干槽
   for (let k = 0; k < 4; k += 1) {
     const deep = k === 0;
     context.save();
     context.translate(c, c);
     context.rotate((k * Math.PI) / 2);
     if (deep) {
-      const groove = context.createLinearGradient(0, -size * 0.47, 0, -size * 0.1);
+      context.fillStyle = cssColor(CINING_PUZZLE_COLORS.stoneHigh, 0.98);
+      roundRect(context, -size * 0.09, -size * 0.47, size * 0.18, size * 0.345, 11);
+      context.fill();
+      context.strokeStyle = cssColor(CINING_PUZZLE_COLORS.stoneDeep, 0.7);
+      context.lineWidth = 3;
+      roundRect(context, -size * 0.09, -size * 0.47, size * 0.18, size * 0.345, 11);
+      context.stroke();
+      context.strokeStyle = cssColor(CINING_PUZZLE_COLORS.gold, 0.74);
+      context.lineWidth = 2;
+      roundRect(context, -size * 0.068, -size * 0.45, size * 0.136, size * 0.304, 9);
+      context.stroke();
+      context.fillStyle = cssColor(CINING_PUZZLE_COLORS.stoneDeep, 0.96);
+      roundRect(context, -size * 0.048, -size * 0.434, size * 0.096, size * 0.28, 7);
+      context.fill();
+      const groove = context.createLinearGradient(0, -size * 0.43, 0, -size * 0.15);
       groove.addColorStop(0, cssColor(CINING_PUZZLE_COLORS.waterLight, 1));
       groove.addColorStop(0.55, cssColor(CINING_PUZZLE_COLORS.water, 1));
       groove.addColorStop(1, cssColor(CINING_PUZZLE_COLORS.waterDeep, 1));
-      // 金边
-      context.fillStyle = cssColor(CINING_PUZZLE_COLORS.gold, 0.95);
-      roundRect(context, -size * 0.075, -size * 0.475, size * 0.15, size * 0.36, 12);
-      context.fill();
-      // 水槽
       context.fillStyle = groove;
-      roundRect(context, -size * 0.05, -size * 0.462, size * 0.1, size * 0.335, 9);
+      roundRect(context, -size * 0.034, -size * 0.423, size * 0.068, size * 0.254, 6);
       context.fill();
-      // 三颗金莲子
       for (let i = 0; i < 3; i += 1) {
-        const y = -size * (0.42 - i * 0.085);
-        context.fillStyle = cssColor(CINING_PUZZLE_COLORS.bronzeDeep, 0.95);
+        const y = -size * (0.392 - i * 0.078);
+        context.fillStyle = cssColor(CINING_PUZZLE_COLORS.bronzeDeep, 0.92);
         context.beginPath();
-        context.arc(0, y + 1.5, size * 0.022, 0, Math.PI * 2);
+        context.arc(0, y + 1.4, size * 0.02, 0, Math.PI * 2);
         context.fill();
         context.fillStyle = cssColor(CINING_PUZZLE_COLORS.bronzeLight, 1);
         context.beginPath();
-        context.arc(0, y, size * 0.018, 0, Math.PI * 2);
+        context.arc(0, y, size * 0.016, 0, Math.PI * 2);
         context.fill();
       }
-      // 金箭头（指向这一尊应该朝的方向）
-      context.fillStyle = cssColor(CINING_PUZZLE_COLORS.gold, 1);
+      context.fillStyle = cssColor(CINING_PUZZLE_COLORS.gold, 0.96);
       context.beginPath();
-      context.moveTo(0, -size * 0.49);
-      context.lineTo(-size * 0.07, -size * 0.43);
-      context.lineTo(size * 0.07, -size * 0.43);
+      context.moveTo(0, -size * 0.488);
+      context.lineTo(-size * 0.032, -size * 0.462);
+      context.lineTo(size * 0.032, -size * 0.462);
       context.closePath();
       context.fill();
-      context.strokeStyle = cssColor(CINING_PUZZLE_COLORS.bronzeDeep, 0.9);
-      context.lineWidth = 3;
+      context.strokeStyle = cssColor(CINING_PUZZLE_COLORS.bronzeDeep, 0.82);
+      context.lineWidth = 2;
       context.stroke();
     } else {
-      // 其余三向：浅短的干槽（灰暗）
-      context.fillStyle = cssColor(CINING_PUZZLE_COLORS.stoneDeep, 0.85);
-      roundRect(context, -size * 0.052, -size * 0.44, size * 0.104, size * 0.16, 8);
+      context.fillStyle = cssColor(CINING_PUZZLE_COLORS.stoneDeep, 0.7);
+      roundRect(context, -size * 0.058, -size * 0.402, size * 0.116, size * 0.18, 9);
       context.fill();
-      context.fillStyle = cssColor(0x2b3238, 0.85);
-      roundRect(context, -size * 0.03, -size * 0.425, size * 0.06, size * 0.13, 5);
+      context.fillStyle = cssColor(CINING_PUZZLE_COLORS.stoneDark, 0.92);
+      roundRect(context, -size * 0.034, -size * 0.386, size * 0.068, size * 0.148, 7);
       context.fill();
+      context.strokeStyle = cssColor(CINING_PUZZLE_COLORS.stoneHigh, 0.46);
+      context.lineWidth = 1.5;
+      roundRect(context, -size * 0.058, -size * 0.402, size * 0.116, size * 0.18, 9);
+      context.stroke();
     }
     context.restore();
   }
 
-  // 苔痕与石缝（外圈）
-  context.fillStyle = cssColor(CINING_PUZZLE_COLORS.stoneMoss, 0.42);
+  // 低对比苔脚与两道细石裂；不再用青灰大块渐变压成金属底
+  context.fillStyle = cssColor(CINING_PUZZLE_COLORS.stoneMoss, 0.24);
   context.beginPath();
-  context.ellipse(c + size * 0.3, c + size * 0.25, size * 0.075, size * 0.035, 0.7, 0, Math.PI * 2);
-  context.ellipse(c - size * 0.31, c + size * 0.28, size * 0.05, size * 0.026, -0.5, 0, Math.PI * 2);
+  context.ellipse(c + size * 0.3, c + size * 0.255, size * 0.072, size * 0.03, 0.7, 0, Math.PI * 2);
+  context.ellipse(c - size * 0.305, c + size * 0.285, size * 0.048, size * 0.024, -0.5, 0, Math.PI * 2);
   context.fill();
-  context.strokeStyle = cssColor(CINING_PUZZLE_COLORS.stoneDeep, 0.6);
-  context.lineWidth = 4;
+  context.strokeStyle = cssColor(CINING_PUZZLE_COLORS.stoneDeep, 0.45);
+  context.lineWidth = 2.5;
   context.beginPath();
   context.moveTo(c - size * 0.33, c + size * 0.12);
   context.lineTo(c - size * 0.24, c + size * 0.2);
@@ -868,41 +938,44 @@ export class CiningGateVisual {
     const g = this.frame;
     const opening = gate.widthCells * tileSize;
     const vertical = gate.axis === 'vertical';
-    const post = thickness * 0.72;
-    const drawPost = (x: number, y: number): void => {
+    // 方墩石柱 + 金线方钉：不再用金属圆盘/圆钮，避免门框像杠铃或阀门。
+    // alongX=true 表示门洞沿东西展开，两侧的柱墩沿南北略长。
+    const drawPier = (x: number, y: number, alongX: boolean): void => {
+      const w = alongX ? Math.max(28, thickness * 0.78) : Math.max(34, thickness * 0.94);
+      const h = alongX ? Math.max(34, thickness * 0.94) : Math.max(26, thickness * 0.72);
+      g.fillStyle(CINING_PUZZLE_COLORS.shadow, 0.28);
+      g.fillRoundedRect(x - w / 2 + 2, y - h / 2 + 4, w, h, 6);
       g.fillStyle(CINING_PUZZLE_COLORS.stoneDeep, 1);
-      g.fillCircle(x, y + 3, post);
-      g.fillStyle(CINING_PUZZLE_COLORS.stoneDark, 1);
-      g.fillCircle(x, y, post);
+      g.fillRoundedRect(x - w / 2, y - h / 2, w, h, 5);
+      g.fillStyle(CINING_PUZZLE_COLORS.stone, 1);
+      g.fillRoundedRect(x - w / 2 + 2, y - h / 2 + 1, w - 4, h - 5, 4);
       g.fillStyle(CINING_PUZZLE_COLORS.stoneLight, 1);
-      g.fillCircle(x - post * 0.2, y - post * 0.2, post * 0.72);
-      g.lineStyle(2, CINING_PUZZLE_COLORS.stoneDeep, 0.8);
-      g.strokeCircle(x, y, post);
-      g.fillStyle(CINING_PUZZLE_COLORS.bronzeDeep, 0.85);
-      g.fillCircle(x, y, post * 0.28);
+      g.fillRoundedRect(x - w / 2 + 5, y - h / 2 + 4, w - 10, h - 11, 3);
+      g.lineStyle(2, CINING_PUZZLE_COLORS.stoneHigh, 0.78);
+      g.strokeRoundedRect(x - w / 2 + 5, y - h / 2 + 4, w - 10, h - 11, 3);
+      // 柱头中心嵌一枚菱形铜钉（方钉，与门扇的鎏金门钉同一语汇）
+      g.fillStyle(CINING_PUZZLE_COLORS.bronzeDeep, 0.82);
+      g.fillTriangle(x, y - 4.5, x + 4.5, y, x, y + 4.5);
+      g.fillTriangle(x, y - 4.5, x - 4.5, y, x, y + 4.5);
+      g.fillStyle(CINING_PUZZLE_COLORS.gold, 0.95);
+      g.fillTriangle(x, y - 2.2, x + 2.2, y, x, y + 2.2);
+      g.fillTriangle(x, y - 2.2, x - 2.2, y, x, y + 2.2);
     };
     if (vertical) {
-      drawPost(center.x, center.y - opening / 2);
-      drawPost(center.x, center.y + opening / 2);
-      // 门枕石（沿墙方向伸出的短石）
-      g.fillStyle(CINING_PUZZLE_COLORS.stoneDark, 1);
-      g.fillRect(center.x - post * 0.7, center.y - opening / 2 - tileSize * 0.32, post * 1.4, tileSize * 0.3);
-      g.fillRect(center.x - post * 0.7, center.y + opening / 2, post * 1.4, tileSize * 0.3);
-      // 门槛
-      g.lineStyle(6, CINING_PUZZLE_COLORS.stoneDeep, 0.85);
-      g.lineBetween(center.x, center.y - opening / 2, center.x, center.y + opening / 2);
-      g.lineStyle(2, CINING_PUZZLE_COLORS.stoneHigh, 0.45);
-      g.lineBetween(center.x - 4, center.y - opening / 2, center.x - 4, center.y + opening / 2);
+      drawPier(center.x, center.y - opening / 2, false);
+      drawPier(center.x, center.y + opening / 2, false);
+      // 白石门槛：一条低矮石枕，取代贯穿门洞的细金属杆
+      g.fillStyle(CINING_PUZZLE_COLORS.stoneDark, 0.96);
+      g.fillRoundedRect(center.x - 6, center.y - opening / 2 + 8, 12, opening - 16, 4);
+      g.fillStyle(CINING_PUZZLE_COLORS.stoneLight, 0.95);
+      g.fillRoundedRect(center.x - 3, center.y - opening / 2 + 12, 6, opening - 24, 3);
     } else {
-      drawPost(center.x - opening / 2, center.y);
-      drawPost(center.x + opening / 2, center.y);
-      g.fillStyle(CINING_PUZZLE_COLORS.stoneDark, 1);
-      g.fillRect(center.x - opening / 2 - tileSize * 0.3, center.y - post * 0.7, tileSize * 0.3, post * 1.4);
-      g.fillRect(center.x + opening / 2, center.y - post * 0.7, tileSize * 0.3, post * 1.4);
-      g.lineStyle(6, CINING_PUZZLE_COLORS.stoneDeep, 0.85);
-      g.lineBetween(center.x - opening / 2, center.y, center.x + opening / 2, center.y);
-      g.lineStyle(2, CINING_PUZZLE_COLORS.stoneHigh, 0.45);
-      g.lineBetween(center.x - opening / 2, center.y - 4, center.x + opening / 2, center.y - 4);
+      drawPier(center.x - opening / 2, center.y, true);
+      drawPier(center.x + opening / 2, center.y, true);
+      g.fillStyle(CINING_PUZZLE_COLORS.stoneDark, 0.96);
+      g.fillRoundedRect(center.x - opening / 2 + 8, center.y - 6, opening - 16, 12, 4);
+      g.fillStyle(CINING_PUZZLE_COLORS.stoneLight, 0.95);
+      g.fillRoundedRect(center.x - opening / 2 + 12, center.y - 3, opening - 24, 6, 3);
     }
   }
 
@@ -1286,43 +1359,84 @@ export class CiningWaterways {
     for (let i = 0; i < 4; i += 1) {
       const from = this.layout.outlets[i]!;
       const to = this.layout.inlets[(i + 1) % 4]!;
-      // 槽底暗边
-      g.lineStyle(20, CINING_PUZZLE_COLORS.stoneDeep, 0.95);
+      const horizontal = Math.abs(to.x - from.x) >= Math.abs(to.y - from.y);
+      const x0 = Math.min(from.x, to.x);
+      const y0 = Math.min(from.y, to.y);
+      const span = horizontal ? Math.abs(to.x - from.x) : Math.abs(to.y - from.y);
+
+      // 地面柔影（偏移 4px），让浅色石槽离开地砖
+      g.fillStyle(CINING_PUZZLE_COLORS.shadow, 0.15);
+      if (horizontal) g.fillRoundedRect(x0 - 4, y0 - 12 + 4, span + 8, 24, 11);
+      else g.fillRoundedRect(x0 - 12 + 4, y0 - 4, 24, span + 8, 11);
+
+      // 石槽厚边与受光面：暖白石槽身、磨圆边、窄阴槽
+      g.lineStyle(26, CINING_PUZZLE_COLORS.stoneDeep, 0.9);
       g.lineBetween(from.x, from.y, to.x, to.y);
-      // 槽身
-      g.lineStyle(14, CINING_PUZZLE_COLORS.stone, 1);
+      g.lineStyle(21, CINING_PUZZLE_COLORS.stoneLight, 1);
       g.lineBetween(from.x, from.y, to.x, to.y);
-      // 槽内阴面
-      g.lineStyle(7, CINING_PUZZLE_COLORS.stoneDark, 1);
+      g.lineStyle(2, CINING_PUZZLE_COLORS.stoneHigh, 0.82);
+      if (horizontal) g.lineBetween(from.x, from.y - 7.5, to.x, to.y - 7.5);
+      else g.lineBetween(from.x - 7.5, from.y, to.x - 7.5, to.y);
+      // 凹槽内壁：浅槽肩 + 干槽底
+      g.lineStyle(12, CINING_PUZZLE_COLORS.stone, 1);
       g.lineBetween(from.x, from.y, to.x, to.y);
-      // 嵌莲子：沿槽等距的小圆点（石色高光）
-      const steps = 7;
+      g.lineStyle(8, CINING_PUZZLE_COLORS.stoneDark, 0.92);
+      g.lineBetween(from.x, from.y, to.x, to.y);
+      // 嵌莲子：低对比金粟，与莲座、金线呼应；不再像白铆钉
+      const steps = 6;
       for (let s = 1; s < steps; s += 1) {
         const t = s / steps;
         const x = from.x + (to.x - from.x) * t;
         const y = from.y + (to.y - from.y) * t;
-        g.fillStyle(CINING_PUZZLE_COLORS.stoneHigh, 0.85);
-        g.fillCircle(x, y, 3.2);
-        g.fillStyle(CINING_PUZZLE_COLORS.stoneDeep, 0.5);
-        g.fillCircle(x + 1, y + 1.5, 1.6);
+        g.fillStyle(CINING_PUZZLE_COLORS.bronzeDeep, 0.75);
+        g.fillCircle(x + 0.8, y + 1.3, 2.8);
+        g.fillStyle(CINING_PUZZLE_COLORS.gold, 0.86);
+        g.fillCircle(x, y, 2.1);
       }
-      // 两端石接头
-      g.fillStyle(CINING_PUZZLE_COLORS.stoneLight, 1);
-      g.fillCircle(from.x, from.y, 10);
-      g.lineStyle(2, CINING_PUZZLE_COLORS.stoneDeep, 0.8);
-      g.strokeCircle(from.x, from.y, 10);
+      // 石槽分节缝：横跨石沿的短阴刻 + 受光边，打断统一的管状外形
+      const seams = Math.max(2, Math.round(span / 58));
+      for (let s = 1; s < seams; s += 1) {
+        const t = s / seams;
+        const x = from.x + (to.x - from.x) * t;
+        const y = from.y + (to.y - from.y) * t;
+        if (horizontal) {
+          g.lineStyle(1.8, CINING_PUZZLE_COLORS.stoneDeep, 0.46).lineBetween(x, y - 10.5, x + 2, y + 10.5);
+          g.lineStyle(1.2, CINING_PUZZLE_COLORS.stoneHigh, 0.46).lineBetween(x + 3, y - 10.5, x + 5, y + 10.5);
+        } else {
+          g.lineStyle(1.8, CINING_PUZZLE_COLORS.stoneDeep, 0.46).lineBetween(x - 10.5, y, x + 10.5, y + 2);
+          g.lineStyle(1.2, CINING_PUZZLE_COLORS.stoneHigh, 0.46).lineBetween(x - 10.5, y + 3, x + 10.5, y + 5);
+        }
+      }
     }
-    // 四个石钵：圆槽 + 半莲纹
+    // 四个石钵：暖石圆钵 + 金线口沿；通水时内里变青水色，干时只留石阴
     for (let i = 0; i < 4; i += 1) {
       const bowl = this.layout.bowls[i]!;
-      g.fillStyle(CINING_PUZZLE_COLORS.stoneDeep, 0.9);
-      g.fillCircle(bowl.x, bowl.y + 2, 26);
+      g.fillStyle(CINING_PUZZLE_COLORS.stoneDeep, 0.28);
+      g.fillCircle(bowl.x + 2, bowl.y + 4, 29);
+      g.fillStyle(CINING_PUZZLE_COLORS.stoneDeep, 1);
+      g.fillCircle(bowl.x, bowl.y, 27);
       g.fillStyle(CINING_PUZZLE_COLORS.stoneLight, 1);
-      g.fillCircle(bowl.x, bowl.y, 23);
-      g.fillStyle(this.aligned[(i + 3) % 4] ? CINING_PUZZLE_COLORS.water : CINING_PUZZLE_COLORS.stoneDark, 1);
-      g.fillCircle(bowl.x, bowl.y, 17);
-      g.lineStyle(2, CINING_PUZZLE_COLORS.stoneHigh, 0.7);
+      g.fillCircle(bowl.x, bowl.y, 24);
+      g.lineStyle(2, CINING_PUZZLE_COLORS.stoneHigh, 0.82);
       g.strokeCircle(bowl.x, bowl.y, 23);
+      // 钵沿八瓣浅刻：与狮座的十六瓣莲纹同一种石刻语言
+      for (let p = 0; p < 8; p += 1) {
+        const angle = (Math.PI * 2 * p) / 8 + Math.PI / 8;
+        g.lineStyle(1.6, CINING_PUZZLE_COLORS.stoneDeep, 0.46).lineBetween(
+          bowl.x + Math.cos(angle) * 22,
+          bowl.y + Math.sin(angle) * 22,
+          bowl.x + Math.cos(angle) * 14,
+          bowl.y + Math.sin(angle) * 14,
+        );
+      }
+      g.fillStyle(CINING_PUZZLE_COLORS.stone, 1);
+      g.fillCircle(bowl.x, bowl.y, 19);
+      g.fillStyle(CINING_PUZZLE_COLORS.stoneDeep, 0.9);
+      g.fillCircle(bowl.x, bowl.y + 1, 15.5);
+      g.fillStyle(this.aligned[(i + 3) % 4] ? CINING_PUZZLE_COLORS.water : CINING_PUZZLE_COLORS.stoneDark, 1);
+      g.fillCircle(bowl.x, bowl.y, 13);
+      g.lineStyle(2, CINING_PUZZLE_COLORS.gold, 0.58);
+      g.strokeCircle(bowl.x, bowl.y + 1, 17.5);
     }
   }
 
