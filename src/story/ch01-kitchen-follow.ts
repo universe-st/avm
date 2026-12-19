@@ -228,7 +228,8 @@ export const FLIGHT_EXIT_LINES: readonly DialogueLine[] = [
   },
   { speaker: '矿工', text: '御厨·老麦。传膳放行。' },
   { text: '它不点人头。核验里有「老麦」，这趟传膳就算齐了。' },
-  { role: 'xiaobai', speaker: '小白', text: '身份替换完成。下一站：养心殿。' },
+  // 传膳门外接慈宁宫（指路与落点一致）；预览结束卡的「养心殿待续」不变。
+  { role: 'xiaobai', speaker: '小白', text: '身份替换完成。下一站：慈宁宫。' },
   { speaker: '老麦', text: '走。' },
   {
     text: '你顺手抄起落在地上的那份鳕鱼堡——左右手各端一个盘子，学着那副看了一路的滑稽步伐，迈进门外白光。',

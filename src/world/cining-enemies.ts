@@ -1,0 +1,1538 @@
+import Phaser from 'phaser';
+import type { MapPoint } from '../map/types';
+import type { CiningAction, CiningBattleRequest, CiningContext } from '../scenes/cining-context';
+import { CiningEnemyActor } from '../actors/cining-enemy';
+import { CiningDisguiseBody } from '../actors/cining-disguise';
+import {
+  CINING_FLOWER_ID,
+  CINING_KEY_ID,
+  ciningDisguiseDisplayLabel,
+  ciningEchoSpec,
+  ciningPatrolDefSignature,
+  ciningSpecById,
+  ciningSpecsFrom,
+  type CiningEnemyKind,
+  type CiningEnemySpec,
+} from '../map/core/cining-enemy-roles';
+import { planCiningRoomReconcile } from '../map/core/cining-enemy-reconcile';
+import {
+  CINING_ATTACK_KEY,
+  CINING_ECHO_COOLDOWN_MS,
+  CINING_ECHO_END_TEXT,
+  CINING_ECHO_MAX_MS,
+  CINING_ECHO_SILHOUETTE_TILES,
+  CINING_ECHO_VISION_SCALE,
+  CINING_EXPOSURE_GRACE_MS,
+  CINING_PICKUP_TILES,
+  ciningEchoAvailability,
+  ciningKeyDropPoint,
+  ciningReveal,
+  disguiseActive,
+  disguiseIsFlower,
+  isCiningCleared,
+  noDisguise,
+  pickCiningPickup,
+  startDisguise,
+  tickDisguise,
+  type CiningDisguiseState,
+  type CiningEchoBlock,
+  type CiningEchoEndReason,
+  type CiningReveal,
+} from '../map/core/cining-enemy-rules';
+import { CiningEchoWalker } from '../map/core/cining-enemy-echo';
+import { CINING_ROOM } from '../map/rooms/ch01-cining';
+import { PatrolUnit, type PatrolPhase } from '../map/core/patrol';
+import {
+  ATTACK_RANGE_TILES,
+  formatStealthCountdown,
+  resolveEngagement,
+  stealthCountdownCritical,
+  type Engagement,
+} from '../map/core/stealth';
+import { gradeAmbush } from '../map/core/ambush';
+import {
+  EXPOSURE_POSTURE,
+  initialExposure,
+  isExposureFull,
+  stepExposure,
+  type ExposureState,
+} from '../map/core/exposure';
+import { findAlarmTargets } from '../map/core/alarm';
+import {
+  angleOf,
+  castVisionPolygon,
+  facingToRadians,
+  hasLineOfSight,
+  isAngleInCone,
+  tileKey,
+} from '../map/core/vision';
+import { tileCenter, worldToTile } from '../map/core/room';
+import {
+  dropsForCiningKind,
+  dropSummaryText,
+  isEmptyDrops,
+  type DropBundle,
+} from '../rpg/drops';
+import { CH01_KITCHEN_ASSET_KEYS, GROWTH_UI_ASSET_KEYS } from '../assets/keys';
+import { dropBundleTint } from '../ui/growth-icons';
+import { attackStateFromReason, attackVerbFor, type AttackFeedbackState } from '../ui/attack-target';
+import { interactHint } from '../ui/interaction-hint';
+import { LAYERS } from '../render/layers';
+import { AVM_THEME } from '../theme/theme';
+import { makeSceneText } from '../ui/cinematic';
+import { audioDirector } from '../audio/audio-director';
+
+/**
+ * C3 · 慈宁宫探索侧的敌人总控（唯一入口 `CiningEnemies`）。
+ *
+ * 职责（`docs/CINING-IMPLEMENTATION.md` C3）：
+ * - 5 太监·幻影 + 4 金吾卫（C1 的 `CINING_ROOM.patrols`）的巡逻/视锥/`?`/`!`/追击；
+ * - 背刺 = 不进战斗 + 10 秒善变（头顶倒计时）+ 无战斗经验；
+ * - 「?」主动攻击 = 我方先手、「!」= 按速度、被追上 = 敌方先手（唯一判定 `resolveEngagement()`）；
+ * - 暴露满格 → 送回地图入口（事件交给 C2 做转场/落点）；
+ * - 背刺掉落与持钥者的双齿铜钥（地面主动拾取、落点随存档保存、失效回东院固定点）；
+ * - 掌花太监重映（`startEcho()`）：只复现走位与背刺窗口，不产生敌人/经验/掉落；
+ * - 非可视不得露怪：当前视野 → 本体+视锥；4 格内有视线 → 淡剪影 + `?`/`!`；其余不画。
+ *
+ * 战斗场景与掉落表归 battle 侧：这里只通过 `ctx.battle(request)` 交出战况，
+ * 返场的清怪/钥匙由 C2 写进 `state`；本模块每次 `update()` 读 `state.cleared/hasKey/keyDrop`
+ * 收敛自己的场上表现（`state` 是唯一真值）。
+ */
+
+/** 视野内视锥颜色（与御膳房同一套暖色；起疑/追击逐级变实）。 */
+const CONE_PATROL = 0xffc96b;
+const CONE_SUSPICIOUS = 0xff9d4d;
+const CONE_CHASE = 0xff4d4d;
+/** 映影的视锥用冷色，避免和真巡逻混在一起（它只展示、不会真的抓你）。 */
+const CONE_ECHO = 0xbfe3ff;
+
+/** 头顶电子屏位置（与御膳房同一口径：脚底往上 300）。 */
+const DISGUISE_BADGE_OFFSET = 300;
+
+/** 地面标记的可见判定距离（格）：当前视野外，已探索 + 有视线 + 这个距离内仍可辨认。 */
+const MARKER_READ_TILES = 6;
+/** 背刺演出墙钟兜底的余量（毫秒）：超过 `durationMs + 余量` 还没被 update 推完就强制收尾。 */
+const STRIKE_STALE_SLACK_MS = 400;
+/** 战斗交接的墙钟超时（毫秒）：场景没接走（转场失败/被取消）时自动解除 busy。 */
+const BATTLE_HANDOFF_STALE_MS = 1_500;
+
+export interface CiningEnemiesOptions {
+  /** 曝光满格/被送回入口时回调（C2 负责黑幕、落点、宽限）。只回调一次。 */
+  readonly onExpel?: () => void;
+  /** 钥匙落点失效时的东院固定可达点（C1 的 `CINING_POINTS.keyFallback`）；省略用持钥者巡逻起点。 */
+  readonly keyFallback?: MapPoint;
+}
+
+/** 本模块交给场景的一次性事件（`takeEvents()` 取走后清空）。 */
+export type CiningEnemyEvent =
+  | { readonly type: 'expel' }
+  | { readonly type: 'battle'; readonly request: CiningBattleRequest };
+
+interface LiveEnemy {
+  readonly spec: CiningEnemySpec;
+  readonly unit: PatrolUnit;
+  readonly actor: CiningEnemyActor;
+}
+
+interface EchoRuntime {
+  readonly spec: CiningEnemySpec;
+  readonly walker: CiningEchoWalker;
+  readonly actor: CiningEnemyActor;
+  elapsedMs: number;
+}
+
+interface StrikeRuntime {
+  readonly live: LiveEnemy | null;
+  readonly echo: EchoRuntime | null;
+  elapsedMs: number;
+  hit: boolean;
+  readonly durationMs: number;
+  readonly hitAtMs: number;
+}
+
+interface GroundMarker {
+  readonly id: string;
+  readonly kind: 'key' | 'loot';
+  at: MapPoint;
+  readonly drops: DropBundle;
+  readonly container: Phaser.GameObjects.Container;
+}
+
+interface AttackTarget {
+  readonly live: LiveEnemy | null;
+  readonly echo: EchoRuntime | null;
+  readonly engagement: Engagement;
+}
+
+/**
+ * 慈宁宫探索侧的唯一敌人模块。
+ *
+ * 场景每帧（只在自由探索时）调 `update(dtMs)`；攻击键调 `attack()`；
+ * 交互选择里把 `pickup()` 排在机关之后、宝箱之前。
+ */
+export class CiningEnemies {
+  private readonly ctx: CiningContext;
+  private readonly options: CiningEnemiesOptions;
+  private alive = true;
+  private roomRef: CiningContext['room'];
+  private roomSignatureValue = '';
+  private readonly specCache = new Map<string, CiningEnemySpec>();
+  private specs: CiningEnemySpec[] = [];
+  private live: LiveEnemy[] = [];
+  private echo: EchoRuntime | null = null;
+  private strike: StrikeRuntime | null = null;
+  private disguise: CiningDisguiseState = noDisguise();
+  private disguiseBody: CiningDisguiseBody | null = null;
+  private disguiseKind: CiningEnemyKind | null = null;
+  private exposureState: ExposureState = initialExposure();
+  private graceMs = 0;
+  private strikeBusy = false;
+  private battlePending = false;
+  private elapsedMs = 0;
+  private posture: number = EXPOSURE_POSTURE.walk;
+  private hiddenByScene = false;
+  private attackLabelValue: string | null = null;
+  private attackStateValue: AttackFeedbackState = 'none';
+  private lastEchoEndAt = Number.NEGATIVE_INFINITY;
+  private expelledCount = 0;
+  private readonly coneGraphics: Phaser.GameObjects.Graphics;
+  private readonly badge: Phaser.GameObjects.Graphics;
+  private readonly badgeText: Phaser.GameObjects.Text;
+  private readonly markers: GroundMarker[] = [];
+  private coneClock = 0;
+  private readonly fallbackPoint: MapPoint;
+  private keyDropRepaired = false;
+  /** 一次性内存补偿闩：已清持钥者但 keyDrop 丢失/为空时只补一次并落盘（C5 sanitize 同点）。 */
+  private keyDropCompensated = false;
+  private strikeDeadline = 0;
+  private battlePendingUntil = 0;
+  private readonly provoked = new Set<string>();
+  private readonly events: CiningEnemyEvent[] = [];
+
+  constructor(ctx: CiningContext, options: CiningEnemiesOptions = {}) {
+    this.ctx = ctx;
+    this.options = options;
+    this.roomRef = ctx.room;
+    this.roomSignatureValue = ciningRoomSignature(ctx.room);
+    this.specs = this.collectSpecs(ciningSpecsFrom(ctx.room.patrols));
+    this.fallbackPoint = options.keyFallback ?? this.defaultKeyFallback();
+    this.coneGraphics = ctx.scene.add.graphics().setDepth(LAYERS.markers + 20).setVisible(false);
+    this.badge = ctx.scene.add.graphics().setDepth(LAYERS.effects).setVisible(false);
+    this.badgeText = makeSceneText(ctx.scene, 0, 0, '10', {
+      size: 26,
+      color: 0x9ffbff,
+      depth: LAYERS.effects + 1,
+      originX: 0.5,
+      originY: 0.5,
+      stroke: 3,
+    }).setVisible(false);
+    this.rebuildLive();
+    this.restoreKeyDrop();
+  }
+
+  // ------------------------------------------------------------------ 只读接口（C2 / C4）
+
+  /** 10 秒善变伪装中的身份（被冒充的巡逻 id）；不在伪装期返回 null。 */
+  get disguiseId(): string | null {
+    return disguiseActive(this.disguise) ? this.disguise.enemyId : null;
+  }
+
+  /**
+   * 善变 HUD 的显示名：读 `CINING_ROOM.patrols` 的 `label`（重映按掌花太监查）。
+   * 没有标签返回 null —— 不把内部 id（flower / key / echo:flower）显示给玩家。
+   */
+  get disguiseLabel(): string | null {
+    return ciningDisguiseDisplayLabel(this.disguiseId, CINING_ROOM.patrols ?? []);
+  }
+
+  /** 铜镜身份判定：当前伪装是不是「掌花太监」这一只。 */
+  get flowerIdentity(): boolean {
+    return disguiseIsFlower(this.disguise, CINING_FLOWER_ID);
+  }
+
+  /** 伪装剩余毫秒（HUD/验收用；不在伪装为 0）。 */
+  get disguiseRemainingMs(): number {
+    return disguiseActive(this.disguise) ? this.disguise.remainingMs : 0;
+  }
+
+  /** 重映能不能再开（C4 的漏窗只读它 + `startEcho()`）。 */
+  get echoAvailable(): boolean {
+    return ciningEchoAvailability({
+      flowerCleared: isCiningCleared(this.ctx.state.cleared, CINING_FLOWER_ID),
+      westDoorOpen: this.ctx.state.westDoor === true,
+      echoRunning: this.echo !== null,
+      disguised: disguiseActive(this.disguise),
+    }).available && ciningSpecById(this.specs, CINING_FLOWER_ID) !== null;
+  }
+
+  /** 当前重映为什么开不了（提示文案/验收用）。 */
+  get echoBlock(): CiningEchoBlock | null {
+    return ciningEchoAvailability({
+      flowerCleared: isCiningCleared(this.ctx.state.cleared, CINING_FLOWER_ID),
+      westDoorOpen: this.ctx.state.westDoor === true,
+      echoRunning: this.echo !== null,
+      disguised: disguiseActive(this.disguise),
+    }).reason;
+  }
+
+  /** 底部攻击键文案：没有目标/伪装/演出中返回 null。 */
+  get attackLabel(): string | null {
+    return this.attackLabelValue;
+  }
+
+  /** 攻击反馈状态（`attack-target.ts` 同一套词）；场景若自己画徽标可直接读。 */
+  get attackState(): AttackFeedbackState {
+    return this.attackStateValue;
+  }
+
+  /** 当前瞄着的目标名（没有目标为 null）。 */
+  get attackTargetName(): string | null {
+    if (!this.canAct()) return null;
+    const target = this.resolveTarget();
+    if (!target) return null;
+    return target.live?.spec.label ?? target.echo?.spec.label ?? null;
+  }
+
+  /**
+   * 演出/战斗交接期间为真（C2 冻结世界与控制）。
+   *
+   * 自带超时：即使场景在 `busy` 时**不再调用 `update()`**，也不会把控制永久冻住
+   * （背刺演出按 `ctx.now()` 的墙钟到点自动失效、战斗交接 1.5s 无进展自动放手）。
+   * 场景仍应在 explore 每帧都调 `update(dtMs)`，让命中帧/变形真正播出来。
+   */
+  get busy(): boolean {
+    if (this.strike !== null && this.ctx.now() < this.strikeDeadline) return true;
+    if (this.battlePending && this.ctx.now() < this.battlePendingUntil) return true;
+    return false;
+  }
+
+  /** 当前瞄着的目标位置（场景画脚底锁定环用）；没有目标为 null。 */
+  get attackTargetPosition(): MapPoint | null {
+    if (!this.canAct()) return null;
+    const target = this.resolveTarget();
+    if (!target) return null;
+    return target.live?.unit.position ?? target.echo?.walker.position ?? null;
+  }
+
+  /** 地图级警觉度 0–100（`map/core/exposure` 同源）。 */
+  get exposure(): number {
+    return this.exposureState.value;
+  }
+
+  /** 只读：当前还活着的巡逻 id（验收/调试用）。 */
+  get liveIds(): readonly string[] {
+    return this.live.map((entry) => entry.spec.id);
+  }
+
+  /** 只读：重映是否正在播。 */
+  get echoRunning(): boolean {
+    return this.echo !== null;
+  }
+
+  // ------------------------------------------------------------------ 场景输入
+
+  /**
+   * 玩家姿态（`EXPOSURE_POSTURE`）：走 1 / 潜行 0.55 / 跑 1.35。
+   *
+   * 躲藏与伪装由本模块自己判断（伪装期自动 0），场景不必再传。
+   */
+  setPosture(posture: number): void {
+    const value = Number.isFinite(posture) ? posture : EXPOSURE_POSTURE.walk;
+    this.posture = Math.max(0, Math.min(2, value));
+  }
+
+  /** 躲藏点/演出里玩家不该被看见。 */
+  setHidden(hidden: boolean): void {
+    this.hiddenByScene = hidden === true;
+  }
+
+  // ------------------------------------------------------------------ 主循环
+
+  update(dtMs: number): void {
+    if (!this.alive) return;
+    const dt = Math.max(0, Math.min(200, Number.isFinite(dtMs) ? dtMs : 0));
+    this.elapsedMs += dt;
+    if (this.ctx.room !== this.roomRef) this.handleRoomChange();
+    this.syncSharedState();
+    this.syncDisguiseVisual(dt);
+    this.releaseStaleBattle();
+    this.updateBadge();
+
+    if (this.strike) {
+      this.updateStrike(dt);
+      return;
+    }
+    if (this.battlePending) return;
+    if (this.ctx.isWorldPaused()) return;
+    // 伪装倒计时只在世界推进段扣（菜单/地图/暂停不扣秒）。
+    this.tickDisguiseState(dt);
+
+    if (this.graceMs > 0) this.graceMs = Math.max(0, this.graceMs - dt);
+
+    const seen = this.stepPatrols(dt);
+    this.updateEcho(dt);
+    this.stepExposure(dt, seen.seenBy, seen.proximity);
+    this.updateMarkers(dt);
+    this.updateAttackLabel();
+    this.updateCones(dt);
+  }
+
+  /**
+   * 攻击键入口。判定唯一真值 `resolveEngagement()`：
+   * - 背后 + 未警觉 → 背刺变身（不进战斗、不发经验）；
+   * - `?` → 战斗我方先手；`!` → 战斗按速度；正面主动 → 我方先手；
+   * - 被追上（`PatrolUnit.caught`）由 `stepPatrols()` 直接发起，敌方先手。
+   *
+   * 映影不吃战斗：正面碰它只散场（设计：正面不触发战斗，也不给身份）。
+   */
+  attack(): void {
+    if (!this.alive || !this.canAct()) return;
+    const target = this.resolveTarget();
+    if (!target) return;
+    if (target.echo) {
+      if (target.engagement.mode !== 'stealth') {
+        const grade = gradeAmbush({
+          enemy: target.echo.walker.position,
+          enemyFacingRad: target.echo.walker.facingRad,
+          player: this.ctx.player.position,
+          alert: 0,
+          phase: 'patrol',
+          tileSize: this.ctx.room.tileSize,
+        });
+        if (grade === 'back') {
+          this.ctx.notify('还差半步——贴到背后再动手。');
+          return;
+        }
+        // 正面/侧面：映影散场，不进战斗、不给身份。
+        this.endEcho('spotted');
+        return;
+      }
+      this.beginStrike(null, target.echo);
+      return;
+    }
+    const live = target.live;
+    if (!live) return;
+    if (target.engagement.mode !== 'stealth') {
+      this.requestBattle({
+        chasers: 1,
+        kinds: [live.spec.kind],
+        initiative: target.engagement.initiative,
+        chase: target.engagement.reason === 'chase',
+        keyHolder: live.spec.keyCarrier,
+        clearedIds: [live.spec.id],
+        point: this.battlePoint(),
+      });
+      return;
+    }
+    this.beginStrike(live, null);
+  }
+
+  /**
+   * 地面拾取（契约优先级：机关 10 < 地面拾取 20 < 宝箱 30）。
+   *
+   * 双齿铜钥优先于普通战利品；都只在这件东西脚下 1.15 格内**且与玩家之间无遮挡**
+   * （`pickCiningPickup` 带房间跑 `hasLineOfSight`，隔墙/隔墙角落拿不到）才给动作。
+   */
+  pickup(): CiningAction | null {
+    if (!this.alive || this.busy) return null;
+    const candidates: { kind: 'key' | 'loot'; at: MapPoint; ref: GroundMarker }[] = [];
+    for (const marker of this.markers) {
+      candidates.push({ kind: marker.kind, at: marker.at, ref: marker });
+    }
+    if (candidates.length === 0) return null;
+    const pick = pickCiningPickup(
+      candidates,
+      this.ctx.player.position,
+      this.ctx.room.tileSize,
+      CINING_PICKUP_TILES,
+      this.ctx.room,
+    );
+    if (!pick) return null;
+    const marker = pick.ref;
+    if (pick.kind === 'key') {
+      return {
+        label: '拾取双齿铜钥',
+        at: marker.at,
+        priority: 20,
+        run: () => this.collectKey(marker),
+      };
+    }
+    return {
+      label: '拾取掉落',
+      at: marker.at,
+      priority: 20,
+      run: () => this.collectLoot(marker),
+    };
+  }
+
+  /**
+   * 重映（C4 漏窗交互触发）。
+   *
+   * 可用条件与非可用原因都走 `ciningEchoAvailability()`；这里只负责生成映影、
+   * 播它走一圈。没有新敌人、没有经验、没有掉落、不写 `state.cleared`。
+   */
+  startEcho(): void {
+    if (!this.alive || this.echo !== null) return;
+    const flower = ciningSpecById(this.specs, CINING_FLOWER_ID);
+    if (!flower) {
+      this.ctx.notify('漏窗里没有可映出的人影。');
+      return;
+    }
+    const availability = ciningEchoAvailability({
+      flowerCleared: isCiningCleared(this.ctx.state.cleared, CINING_FLOWER_ID),
+      westDoorOpen: this.ctx.state.westDoor === true,
+      echoRunning: false,
+      disguised: disguiseActive(this.disguise),
+    });
+    if (!availability.available) {
+      this.ctx.notify(echoBlockText(availability.reason));
+      return;
+    }
+    if (this.elapsedMs - this.lastEchoEndAt < CINING_ECHO_COOLDOWN_MS) return;
+    const walker = new CiningEchoWalker(this.ctx.room, flower.def);
+    const spec = ciningEchoSpec(flower);
+    const actor = new CiningEnemyActor(this.ctx.scene, this.ctx.room, spec, walker, {
+      reduced: this.ctx.reduced,
+      ghost: true,
+    });
+    this.echo = { spec, walker, actor, elapsedMs: 0 };
+    audioDirector.playSfxAt(CH01_KITCHEN_ASSET_KEYS.audio.transform, { volume: 0.22, rate: 0.85 });
+    this.ctx.notify('漏窗里，他又走了一遍。');
+  }
+
+  /**
+   * 战斗/驱逐返回后的复位（场景在返场落点后调用一次）。
+   *
+   * 清掉「在等战斗」的闩、把没被清掉的巡逻复位、给一段不涨警觉的宽限。
+   * `state.cleared` 不在这里改：它已经是唯一真值，`syncSharedState()` 会按它收敛。
+   */
+  resumeAfterReturn(graceMs = CINING_EXPOSURE_GRACE_MS): void {
+    this.battlePending = false;
+    this.strikeBusy = false;
+    this.strike = null;
+    this.graceMs = Math.max(this.graceMs, Math.max(0, graceMs));
+    for (const entry of this.live) entry.unit.reset();
+    this.syncSharedState();
+    this.restoreKeyDrop();
+  }
+
+  /** 曝光满格被送回入口后调用：警觉清零、怪复位、宽限重给。 */
+  resumeAfterExpel(): void {
+    this.exposureState = initialExposure();
+    this.graceMs = CINING_EXPOSURE_GRACE_MS;
+    for (const entry of this.live) entry.unit.reset();
+  }
+
+  /**
+   * 取走一次性事件（场景每帧 `update()` 之后调用）。
+   *
+   * `expel` = 曝光满格，场景负责黑幕/送回入口并调 `resumeAfterExpel()`；
+   * `battle` = 需要切战斗（其实 `attack()` / 被追上时已经调过 `ctx.battle()`，
+   * 这里只是给不想用回调的调用方一份记录）。
+   */
+  takeEvents(): CiningEnemyEvent[] {
+    if (this.events.length === 0) return [];
+    return this.events.splice(0, this.events.length);
+  }
+
+  destroy(): void {
+    if (!this.alive) return;
+    this.alive = false;
+    for (const entry of this.live) entry.actor.destroy();
+    this.live = [];
+    this.echo?.actor.destroy();
+    this.echo = null;
+    this.strike = null;
+    this.endDisguise(false);
+    for (const marker of [...this.markers]) this.destroyMarker(marker);
+    this.coneGraphics.destroy();
+    this.badge.destroy();
+    this.badgeText.destroy();
+  }
+
+  /** `__avmCining()` 的调试快照（只读，不参与判定）。 */
+  debug(): unknown {
+    return {
+      exposure: Math.round(this.exposureState.value),
+      graceMs: Math.round(this.graceMs),
+      busy: this.busy,
+      disguiseId: this.disguiseId,
+      disguiseLabel: this.disguiseLabel,
+      flowerIdentity: this.flowerIdentity,
+      disguiseRemainingMs: Math.round(this.disguiseRemainingMs),
+      attackLabel: this.attackLabel,
+      attackState: this.attackState,
+      echoAvailable: this.echoAvailable,
+      echoBlock: this.echoBlock,
+      echoRunning: this.echo !== null,
+      expelled: this.expelledCount,
+      keyDrop: this.ctx.state.keyDrop,
+      hasKey: this.ctx.state.hasKey,
+      markers: this.markers.map((marker) => ({ id: marker.id, kind: marker.kind, at: marker.at })),
+      enemies: this.live.map((entry) => ({
+        id: entry.spec.id,
+        kind: entry.spec.kind,
+        role: entry.spec.role,
+        label: entry.spec.label,
+        phase: entry.unit.phase,
+        alert: Number(entry.unit.alert.toFixed(3)),
+        facing: Math.round(entry.unit.facingRad * 1000) / 1000,
+        position: {
+          x: Math.round(entry.unit.position.x),
+          y: Math.round(entry.unit.position.y),
+        },
+        reveal: entry.actor.reveal,
+      })),
+    };
+  }
+
+  // ------------------------------------------------------------------ 场上构建 / 状态收敛
+
+  private rebuildLive(): void {
+    for (const entry of this.live) entry.actor.destroy();
+    this.live = [];
+    const cleared = this.ctx.state.cleared;
+    for (const spec of this.specs) {
+      if (isCiningCleared(cleared, spec.id)) continue;
+      const unit = new PatrolUnit(this.ctx.room, spec.def);
+      const actor = new CiningEnemyActor(this.ctx.scene, this.ctx.room, spec, unit, {
+        reduced: this.ctx.reduced,
+      });
+      this.live.push({ spec, unit, actor });
+    }
+  }
+
+  /**
+   * 场景可能因为任何 `changed()`（开箱/拾钥匙/开门）都替换 `ctx.room` 对象：
+   * 只有**几何/巡逻数据真的变了**（开门、升桥这类通行变化）才处理，单纯换个同内容引用什么都不做。
+   *
+   * **动态换房不重建场上单位（P1 复核）**：`ciningRoom(state)` 只改 ascii 通行格，巡逻 `path`
+   * 的格中心一个都没变 —— 对定义未变的每个 `PatrolUnit` 只调 `rebindRoom(next)`（换内部 room 引用，
+   * 位置 / 阶段 / 警觉 / 朝向 / 追击目标全部保留），正在追你的怪不会因为开一扇门被「洗掉」。
+   * 只有定义变了 / 被移除 / 新出现 / 已清除的 id 才增删单位，且旧演员一律销毁（不悬挂）。
+   * 映影走位器同样 `rebindRoom(next)`（保留当前位置/朝向/进度，演员不孤儿、不幽灵）。
+   * 正在演出/战斗交接时延后到空闲再处理（strike 目标引用不能被换掉）。
+   */
+  private handleRoomChange(): void {
+    const next = this.ctx.room;
+    const signature = ciningRoomSignature(next);
+    if (signature === this.roomSignatureValue) {
+      this.roomRef = next;
+      return;
+    }
+    if (this.strike || this.battlePending) return;
+    this.roomRef = next;
+    this.roomSignatureValue = signature;
+    const freshSpecs = ciningSpecsFrom(next.patrols);
+    this.specs = this.collectSpecs(freshSpecs);
+    this.echo?.walker.rebindRoom(next);
+    // 阵容归约吃**新房间实际的巡逻表**（freshSpecs）：被移出地图的巡逻要移除，
+    // 而 `this.specs` 缓存只用于重映 / 钥匙回退点查找（旧的掌花/持钥定义仍可用）。
+    this.reconcileLive(next, freshSpecs);
+    this.restoreKeyDrop();
+  }
+
+  /**
+   * 换房后的阵容收敛（纯计划由 `planCiningRoomReconcile()` 给出，可单测）：
+   * - `keep`：`unit.rebindRoom(room)`，保留同一 `LiveEnemy`（同一个 unit + 同一个 actor，不重建、不闪回）；
+   * - `remove`：演员淡出后销毁（与清怪同款收尾）；
+   * - `rebuild`：旧演员立即销毁（定义已变，不能留双影），随后按 `add` 新建；
+   * - `add`：新建 `PatrolUnit` + `CiningEnemyActor`；
+   * - `provoked`：只保留仍被 `keep` 的 id（被移除/被清/被重建的 id 放掉）。
+   */
+  private reconcileLive(
+    room: CiningContext['room'],
+    nextSpecs: readonly CiningEnemySpec[],
+  ): void {
+    const plan = planCiningRoomReconcile(
+      this.live,
+      nextSpecs,
+      this.ctx.state.cleared,
+      this.provoked,
+    );
+    const keptById = new Map<string, LiveEnemy>();
+    for (const { entry, spec } of plan.keep) {
+      entry.unit.rebindRoom(room);
+      keptById.set(spec.id, { spec, unit: entry.unit, actor: entry.actor });
+    }
+    const removedIds = new Set(plan.remove);
+    for (const entry of this.live) {
+      if (keptById.has(entry.spec.id)) continue;
+      if (removedIds.has(entry.spec.id)) {
+        // 被移除/被清：与清怪同款淡出收尾，随后真正 destroy（不留悬挂演员）。
+        entry.actor.dissolve(this.ctx.reduced ? 60 : 200);
+        const actor = entry.actor;
+        this.ctx.scene.time.delayedCall(this.ctx.reduced ? 80 : 240, () => {
+          if (this.alive) actor.destroy();
+        });
+      } else {
+        // 定义已变要重建：旧演员立即销毁，避免旧贴图/旧名字留成幽灵。
+        entry.actor.destroy();
+      }
+    }
+    const order = new Map(this.specs.map((spec, index) => [spec.id, index]));
+    const nextLive: LiveEnemy[] = [...keptById.values()];
+    for (const spec of plan.add) {
+      const unit = new PatrolUnit(room, spec.def);
+      const actor = new CiningEnemyActor(this.ctx.scene, room, spec, unit, {
+        reduced: this.ctx.reduced,
+      });
+      nextLive.push({ spec, unit, actor });
+    }
+    nextLive.sort((a, b) => (order.get(a.spec.id) ?? Number.MAX_SAFE_INTEGER)
+      - (order.get(b.spec.id) ?? Number.MAX_SAFE_INTEGER));
+    this.live = nextLive;
+    const keepProvoked = new Set(plan.provokedKeep);
+    for (const id of [...this.provoked]) if (!keepProvoked.has(id)) this.provoked.delete(id);
+  }
+
+  /** 巡逻规格只增不减：即使 C1 的 `ciningRoom()` 把已清怪从 patrols 里过滤掉，
+   *  掌花太监/持钥者的定义也还留着（重映、钥匙回退点都靠它）。 */
+  private collectSpecs(next: readonly CiningEnemySpec[]): CiningEnemySpec[] {
+    for (const spec of next) {
+      if (!this.specCache.has(spec.id)) this.specCache.set(spec.id, spec);
+    }
+    return [...this.specCache.values()];
+  }
+
+  /**
+   * `state` 是唯一真值：战斗胜利（场景累加 `cleared`）、读档、钥匙被登记，
+   * 都在这里收敛到场上表现。场景不需要额外通知本模块。
+   */
+  private syncSharedState(): void {
+    const cleared = this.ctx.state.cleared;
+    let removed = false;
+    for (const entry of [...this.live]) {
+      if (!isCiningCleared(cleared, entry.spec.id)) continue;
+      removed = true;
+      this.live = this.live.filter((candidate) => candidate !== entry);
+      entry.actor.dissolve(this.ctx.reduced ? 60 : 200);
+      const actor = entry.actor;
+      this.ctx.scene.time.delayedCall(this.ctx.reduced ? 80 : 240, () => {
+        if (this.alive) actor.destroy();
+      });
+    }
+    if (removed) this.updateAttackLabel();
+    // 钥匙：已登记就不再留地面物；掉落点被改（读档/换图）就重建在地面。
+    if (this.ctx.state.hasKey) {
+      for (const marker of this.markers.filter((entry) => entry.kind === 'key')) {
+        this.destroyMarker(marker);
+      }
+      if (this.ctx.state.keyDrop !== null) {
+        this.ctx.state.keyDrop = null;
+        this.ctx.changed();
+      }
+      return;
+    }
+    if (this.ctx.state.keyDrop !== null) {
+      const plan = ciningKeyDropPoint(this.ctx.room, this.ctx.state.keyDrop, this.fallbackPoint);
+      if (!samePoint(plan.position, this.ctx.state.keyDrop)) {
+        this.ctx.state.keyDrop = plan.position;
+        if (!this.keyDropRepaired) {
+          this.keyDropRepaired = true;
+          this.ctx.changed();
+        }
+      }
+      this.ensureKeyMarker(plan.position);
+      return;
+    }
+    // 一次性内存补偿（C5 复核整改，与 `sanitizeCiningSnapshot()` 同点）：已清持钥者但没人持有、
+    // 落点也丢了（读档/坏档/旧档）→ 在东院固定可达点补一份地面铜钥并落盘一次。
+    // 用独立闩只触发一次；`ciningKeyDropPoint` 会再校验「真实可站 + 与固定点连通」。
+    if (!this.keyDropCompensated && isCiningCleared(cleared, CINING_KEY_ID)) {
+      this.keyDropCompensated = true;
+      const plan = ciningKeyDropPoint(this.ctx.room, this.fallbackPoint, this.fallbackPoint);
+      this.ctx.state.keyDrop = plan.position;
+      this.ensureKeyMarker(plan.position);
+      this.ctx.changed();
+      return;
+    }
+    for (const marker of this.markers.filter((entry) => entry.kind === 'key')) {
+      this.destroyMarker(marker);
+    }
+  }
+
+  private restoreKeyDrop(): void {
+    if (this.ctx.state.hasKey || this.ctx.state.keyDrop === null) return;
+    const plan = ciningKeyDropPoint(this.ctx.room, this.ctx.state.keyDrop, this.fallbackPoint);
+    this.ensureKeyMarker(plan.position);
+  }
+
+  private defaultKeyFallback(): MapPoint {
+    const key = ciningSpecById(this.specs, CINING_KEY_ID);
+    const first = key?.def.path[0];
+    if (first) return tileCenter(this.ctx.room, first[0], first[1]);
+    return { x: this.ctx.room.origin.x, y: this.ctx.room.origin.y };
+  }
+
+  // ------------------------------------------------------------------ 巡逻 AI / 视锥
+
+  /**
+   * 巡逻/守卫推进 + 看见判定。
+   *
+   * 与御膳房同一套：`isAngleInCone` + `hasLineOfSight()` 判「真的看见」，
+   * `PatrolUnit` 自己积警戒；伪装期姿态 0（看不见你）。
+   * 被追上的那一下 → 直接发起「敌方先手」的战斗。
+   */
+  private stepPatrols(dt: number): { seenBy: number; proximity: number } {
+    const player = this.ctx.player.position;
+    const disguiseOn = disguiseActive(this.disguise);
+    const posture = this.hiddenByScene || disguiseOn ? 0 : this.posture;
+    const canSee = posture > 0 && this.graceMs <= 0;
+    let seenBy = 0;
+    let proximity = 0;
+    let caughtBy: LiveEnemy | null = null;
+
+    for (const entry of this.live) {
+      const distance = Math.hypot(
+        player.x - entry.unit.position.x,
+        player.y - entry.unit.position.y,
+      );
+      const range = entry.spec.def.vision.rangeTiles * this.ctx.room.tileSize;
+      const inCone = distance <= range && isAngleInCone(
+        angleOf(player.x - entry.unit.position.x, player.y - entry.unit.position.y),
+        entry.unit.facingRad,
+        entry.spec.def.vision.fovDeg,
+      );
+      const visible = canSee && inCone &&
+        hasLineOfSight(this.ctx.room, entry.unit.position, player);
+      entry.unit.update({
+        player,
+        playerVisible: visible,
+        playerPosture: posture,
+        dtMs: dt,
+      });
+      entry.actor.sync();
+      entry.actor.setReveal(this.revealFor(entry.unit.position));
+      entry.actor.syncAlertBubble(entry.actor.reveal !== 'hidden');
+      entry.actor.updateVisibility(dt);
+      entry.actor.updateAnimation(dt);
+      if (visible) {
+        seenBy += 1;
+        proximity = Math.max(proximity, Math.max(0, Math.min(1, 1 - distance / Math.max(1, range))));
+      }
+      if (entry.unit.phase === 'chase') this.callForHelp(entry);
+      if (entry.unit.caught && caughtBy === null) caughtBy = entry;
+    }
+
+    if (caughtBy) this.startCatchBattle(caughtBy);
+    return { seenBy, proximity };
+  }
+
+  /** 一只怪喊人：7.5 格内同伴（不判视线），同一只只喊一次（回到巡逻后可再喊）。 */
+  private callForHelp(caller: LiveEnemy): void {
+    if (caller.unit.phase !== 'chase') {
+      this.provoked.delete(caller.spec.id);
+      return;
+    }
+    if (this.provoked.has(caller.spec.id)) return;
+    this.provoked.add(caller.spec.id);
+    const player = this.ctx.player.position;
+    const targets = findAlarmTargets(
+      this.live.map((entry) => ({ id: entry.spec.id, position: entry.unit.position })),
+      caller.spec.id,
+      caller.unit.position,
+    );
+    for (const id of targets) {
+      const other = this.live.find((entry) => entry.spec.id === id);
+      if (!other || other.unit.phase === 'chase' || other.unit.caught) continue;
+      other.unit.provoke(player);
+      this.provoked.add(id);
+    }
+  }
+
+  /** 被追到 = 被动进战斗，敌方全体先手（与御膳房同一口径）。 */
+  private startCatchBattle(caught: LiveEnemy): void {
+    if (this.battlePending || this.strikeBusy || this.ended) return;
+    const chasers = this.live
+      .filter((entry) => entry.unit.phase === 'chase')
+      .sort((a, b) => (a === caught ? -1 : b === caught ? 1 : 0));
+    const ids = chasers.map((entry) => entry.spec.id);
+    if (ids.length === 0) ids.push(caught.spec.id);
+    this.requestBattle({
+      chasers: Math.max(1, chasers.length || 1),
+      kinds: chasers.length > 0
+        ? chasers.map((entry) => entry.spec.kind)
+        : [caught.spec.kind],
+      initiative: 'enemy',
+      chase: true,
+      keyHolder: ids.includes(CINING_KEY_ID),
+      clearedIds: ids,
+      point: this.battlePoint(),
+    });
+  }
+
+  private requestBattle(request: CiningBattleRequest): boolean {
+    if (this.battlePending) return false;
+    // 先交请求再置 busy：C2 的 `ctx.battle()` 在途期间若读 `enemies.busy`，不能把自己挡在门外。
+    const ok = this.ctx.battle(request);
+    if (!ok) {
+      this.ctx.notify('现在还不能进入战斗。');
+      return false;
+    }
+    this.battlePending = true;
+    this.battlePendingUntil = this.ctx.now() + BATTLE_HANDOFF_STALE_MS;
+    this.events.push({ type: 'battle', request });
+    this.updateAttackLabel();
+    return true;
+  }
+
+  /** 场景如果在忙（菜单/转场）没接走战斗请求，别把模块永久卡在 busy。 */
+  private releaseStaleBattle(): void {
+    if (!this.battlePending) return;
+    if (this.ctx.now() < this.battlePendingUntil) return;
+    this.battlePending = false;
+  }
+
+  private get ended(): boolean {
+    return !this.alive;
+  }
+
+  private battlePoint(): { x: number; y: number; heading: number } {
+    const position = this.ctx.player.position;
+    return {
+      x: position.x,
+      y: position.y,
+      heading: facingToRadians(this.ctx.player.facing),
+    };
+  }
+
+  /** 它在当前帧该怎么被画（非可视不得露怪的唯一判定）。 */
+  private revealFor(position: MapPoint): CiningReveal {
+    const tile = worldToTile(this.ctx.room, position);
+    const nowVisible = tile !== null && this.ctx.visible.has(tileKey(tile.col, tile.row));
+    const distanceTiles = Math.hypot(
+      position.x - this.ctx.player.position.x,
+      position.y - this.ctx.player.position.y,
+    ) / Math.max(1, this.ctx.room.tileSize);
+    return ciningReveal({
+      inVisibleTile: nowVisible,
+      lineOfSight: hasLineOfSight(this.ctx.room, this.ctx.player.position, position),
+      distanceTiles,
+    });
+  }
+
+  /** 地面标记的可读度：视野内 1，走过且近处有视线 0.45，其余 0。 */
+  private markerAlpha(at: MapPoint): number {
+    const tile = worldToTile(this.ctx.room, at);
+    if (tile && this.ctx.visible.has(tileKey(tile.col, tile.row))) return 1;
+    const distanceTiles = Math.hypot(
+      at.x - this.ctx.player.position.x,
+      at.y - this.ctx.player.position.y,
+    ) / Math.max(1, this.ctx.room.tileSize);
+    if (distanceTiles > MARKER_READ_TILES) return 0;
+    if (!hasLineOfSight(this.ctx.room, this.ctx.player.position, at)) return 0;
+    return 0.45;
+  }
+
+  // ------------------------------------------------------------------ 曝光 / 驱逐
+
+  private stepExposure(dt: number, seenBy: number, proximity: number): void {
+    const posture = this.hiddenByScene || disguiseActive(this.disguise)
+      ? EXPOSURE_POSTURE.hidden
+      : this.posture;
+    this.exposureState = stepExposure(this.exposureState, {
+      seenBy: this.graceMs > 0 ? 0 : seenBy,
+      proximity,
+      posture,
+      dtMs: dt,
+    });
+    if (isExposureFull(this.exposureState)) this.expel();
+  }
+
+  /**
+   * 曝光满格：送回地图入口（不是失败卡、也不进战斗）。
+   *
+   * 场景负责黑幕/落点（`onExpel`）；即使没人接，也会复位自己的怪与警觉，
+   * 不会把玩家卡在一个「永远被看着」的循环里。
+   */
+  private expel(): void {
+    if (this.ctx.isWorldPaused() || this.busy) return;
+    this.expelledCount += 1;
+    this.exposureState = initialExposure();
+    this.graceMs = CINING_EXPOSURE_GRACE_MS;
+    for (const entry of this.live) entry.unit.reset();
+    this.clearEcho(false);
+    this.ctx.notify('梦境排斥：你被送回了入口。');
+    this.events.push({ type: 'expel' });
+    this.options.onExpel?.();
+  }
+
+  // ------------------------------------------------------------------ 攻击 / 背刺
+
+  private canAct(): boolean {
+    if (!this.alive || this.busy || this.ctx.isWorldPaused()) return false;
+    if (disguiseActive(this.disguise)) return false;
+    // 光影演出没被 update 推进完（场景冻结了世界）时不放行攻击：下一帧 update 会补完。
+    if (this.strike !== null) return false;
+    return true;
+  }
+
+  private findLiveTarget(): LiveEnemy | null {
+    const player = this.ctx.player.position;
+    const limit = ATTACK_RANGE_TILES * this.ctx.room.tileSize;
+    let best: LiveEnemy | null = null;
+    let bestDistance = Number.POSITIVE_INFINITY;
+    for (const entry of this.live) {
+      const distance = Math.hypot(
+        entry.unit.position.x - player.x,
+        entry.unit.position.y - player.y,
+      );
+      if (distance > limit || distance >= bestDistance) continue;
+      best = entry;
+      bestDistance = distance;
+    }
+    return best;
+  }
+
+  private findEchoTarget(): EchoRuntime | null {
+    if (!this.echo) return null;
+    const player = this.ctx.player.position;
+    const limit = ATTACK_RANGE_TILES * this.ctx.room.tileSize;
+    const distance = Math.hypot(
+      this.echo.walker.position.x - player.x,
+      this.echo.walker.position.y - player.y,
+    );
+    return distance <= limit ? this.echo : null;
+  }
+
+  /** 最近的可攻击目标（真实巡逻或映影），并给出 `resolveEngagement()` 的结算。 */
+  private resolveTarget(): AttackTarget | null {
+    const live = this.findLiveTarget();
+    const echo = this.findEchoTarget();
+    if (live && echo) {
+      const liveDistance = distanceTo(live.unit.position, this.ctx.player.position);
+      const echoDistance = distanceTo(echo.walker.position, this.ctx.player.position);
+      if (echoDistance < liveDistance) {
+        return { live: null, echo, engagement: this.engagementForEcho(echo) };
+      }
+    }
+    if (live) return { live, echo: null, engagement: this.engagementFor(live) };
+    if (echo) return { live: null, echo, engagement: this.engagementForEcho(echo) };
+    return null;
+  }
+
+  private engagementFor(entry: LiveEnemy): Engagement {
+    return resolveEngagement({
+      enemy: entry.unit.position,
+      enemyFacingRad: entry.unit.facingRad,
+      player: this.ctx.player.position,
+      alert: entry.unit.alert,
+      phase: entry.unit.phase,
+      tileSize: this.ctx.room.tileSize,
+    });
+  }
+
+  private engagementForEcho(echo: EchoRuntime): Engagement {
+    return resolveEngagement({
+      enemy: echo.walker.position,
+      enemyFacingRad: echo.walker.facingRad,
+      player: this.ctx.player.position,
+      alert: 0,
+      phase: 'patrol',
+      tileSize: this.ctx.room.tileSize,
+    });
+  }
+
+  private updateAttackLabel(): void {
+    if (!this.canAct()) {
+      this.attackLabelValue = null;
+      this.attackStateValue = 'none';
+      return;
+    }
+    const target = this.resolveTarget();
+    if (!target) {
+      this.attackLabelValue = null;
+      this.attackStateValue = 'none';
+      return;
+    }
+    const state = attackStateFromReason(target.engagement.reason);
+    this.attackStateValue = state;
+    this.attackLabelValue = state === 'none'
+      ? null
+      : interactHint(attackVerbFor(state), CINING_ATTACK_KEY);
+  }
+
+  /** 背刺演出：白闪 + 斜斩 + 目标红闪，命中帧后崩解/变身。 */
+  private beginStrike(live: LiveEnemy | null, echo: EchoRuntime | null): void {
+    const targetPosition = live?.unit.position ?? echo?.walker.position;
+    if (!targetPosition) return;
+    this.strikeBusy = true;
+    this.attackLabelValue = null;
+    this.attackStateValue = 'none';
+    audioDirector.playSfxAt(CH01_KITCHEN_ASSET_KEYS.audio.backstab, { volume: 0.85 });
+    const durationMs = this.ctx.reduced ? 180 : 320;
+    this.strike = {
+      live,
+      echo,
+      elapsedMs: 0,
+      hit: false,
+      durationMs,
+      hitAtMs: this.ctx.reduced ? 60 : 130,
+    };
+    this.strikeDeadline = this.ctx.now() + durationMs + STRIKE_STALE_SLACK_MS;
+  }
+
+  private updateStrike(dt: number): void {
+    const strike = this.strike;
+    if (!strike) return;
+    strike.elapsedMs += dt;
+    const targetPosition = strike.live?.unit.position ?? strike.echo?.walker.position;
+    if (!strike.hit && targetPosition && strike.elapsedMs >= strike.hitAtMs) {
+      strike.hit = true;
+      strike.live?.actor.flash(0xff3b30, this.ctx.reduced ? 60 : 90);
+      this.playStrikeFlash(targetPosition);
+    }
+    if (strike.elapsedMs >= strike.durationMs || this.ctx.now() >= this.strikeDeadline) {
+      this.finishStrike();
+    }
+  }
+
+  private finishStrike(): void {
+    const strike = this.strike;
+    this.strike = null;
+    this.strikeBusy = false;
+    this.strikeDeadline = 0;
+    if (!strike) return;
+    if (strike.echo) {
+      const spec = strike.echo.spec;
+      this.clearEcho(true);
+      this.beginDisguise({ ...spec, id: CINING_FLOWER_ID, kind: 'eunuch' });
+      this.ctx.notify(CINING_ECHO_END_TEXT.backstabbed);
+      return;
+    }
+    const live = strike.live;
+    if (!live) return;
+    const position = { x: live.unit.position.x, y: live.unit.position.y };
+    this.live = this.live.filter((entry) => entry !== live);
+    live.actor.dissolve(this.ctx.reduced ? 60 : 180);
+    const actor = live.actor;
+    this.ctx.scene.time.delayedCall(this.ctx.reduced ? 80 : 240, () => {
+      if (this.alive) actor.destroy();
+    });
+    this.addCleared([live.spec.id]);
+    if (live.spec.keyCarrier) this.placeKeyDrop(position);
+    this.spawnLoot(live.spec, position);
+    this.beginDisguise(live.spec);
+    this.updateAttackLabel();
+  }
+
+  private playStrikeFlash(at: MapPoint): void {
+    const scene = this.ctx.scene;
+    this.ctx.scene.cameras.main.flash(this.ctx.reduced ? 40 : 70, 255, 244, 220);
+    const slash = scene.add.graphics().setDepth(LAYERS.effects + 3);
+    slash.lineStyle(this.ctx.reduced ? 8 : 11, 0xffffff, 0.95);
+    slash.beginPath();
+    slash.moveTo(at.x - 96, at.y - 156);
+    slash.lineTo(at.x + 64, at.y - 42);
+    slash.strokePath();
+    scene.tweens.add({
+      targets: slash,
+      alpha: 0,
+      duration: this.ctx.reduced ? 120 : 260,
+      onComplete: () => slash.destroy(),
+    });
+  }
+
+  private addCleared(ids: readonly string[]): void {
+    for (const id of ids) {
+      if (id.length === 0 || isCiningCleared(this.ctx.state.cleared, id)) continue;
+      this.ctx.state.cleared.push(id);
+    }
+    this.ctx.changed();
+  }
+
+  // ------------------------------------------------------------------ 善变伪装（10 秒）
+
+  private beginDisguise(source: CiningEnemySpec): void {
+    this.disguise = startDisguise(source.id, source.kind);
+    if (this.disguiseBody && this.disguiseKind !== source.kind) {
+      this.disguiseBody.destroy();
+      this.disguiseBody = null;
+    }
+    if (!this.disguiseBody) {
+      this.disguiseBody = new CiningDisguiseBody(
+        this.ctx.scene,
+        source.kind,
+        this.ctx.room.size[1] * this.ctx.room.tileSize,
+      );
+    }
+    this.disguiseKind = source.kind;
+    this.disguiseBody.setVisible(true);
+    this.ctx.player.display?.setVisible(false);
+    this.attackLabelValue = null;
+    this.attackStateValue = 'none';
+    audioDirector.playSfxAt(CH01_KITCHEN_ASSET_KEYS.audio.transform, { volume: 0.32 });
+    this.ctx.scene.cameras.main.flash(this.ctx.reduced ? 60 : 140, 150, 240, 255);
+  }
+
+  private tickDisguiseState(dt: number): void {
+    if (!disguiseActive(this.disguise)) return;
+    this.disguise = tickDisguise(this.disguise, dt);
+    if (disguiseActive(this.disguise)) return;
+    this.endDisguise(true);
+  }
+
+  private endDisguise(restoreBody: boolean): void {
+    const wasActive = disguiseActive(this.disguise);
+    this.disguise = noDisguise();
+    this.disguiseKind = null;
+    this.disguiseBody?.destroy();
+    this.disguiseBody = null;
+    if (restoreBody && this.alive) this.ctx.player.display?.setVisible(true);
+    this.badge.setVisible(false);
+    this.badgeText.setVisible(false);
+    if (wasActive && restoreBody && this.alive) {
+      this.ctx.scene.cameras.main.flash(this.ctx.reduced ? 40 : 110, 235, 250, 255);
+      audioDirector.playSfxAt(CH01_KITCHEN_ASSET_KEYS.audio.transform, { volume: 0.28, rate: 1.2 });
+      this.updateAttackLabel();
+    }
+  }
+
+  /** 替身跟脚 + 头顶电子屏倒计时（最后 3 秒转琥珀）。 */
+  private syncDisguiseVisual(dt: number): void {
+    if (!disguiseActive(this.disguise)) return;
+    const position = this.ctx.player.position;
+    this.disguiseBody?.update(dt, position);
+  }
+
+  private updateBadge(): void {
+    const active = disguiseActive(this.disguise) && this.alive;
+    this.badge.setVisible(active);
+    this.badgeText.setVisible(active);
+    if (!active) return;
+    const x = this.ctx.player.position.x;
+    const y = this.ctx.player.position.y - DISGUISE_BADGE_OFFSET;
+    const width = 112;
+    const height = 50;
+    const amber = stealthCountdownCritical(this.disguise.remainingMs);
+    const rim = amber ? 0xffc35b : 0x35e6ff;
+    this.badge.clear();
+    this.badge.fillStyle(0x06161c, 0.82);
+    this.badge.fillRoundedRect(x - width / 2, y - height / 2, width, height, 10);
+    this.badge.lineStyle(7, rim, 0.16);
+    this.badge.strokeRoundedRect(x - width / 2, y - height / 2, width, height, 10);
+    this.badge.lineStyle(2, rim, 0.95);
+    this.badge.strokeRoundedRect(x - width / 2, y - height / 2, width, height, 10);
+    this.badge.fillStyle(rim, 0.5);
+    this.badge.fillRect(x - width / 2 + 10, y - height / 2 + 7, 12, 2);
+    this.badge.fillRect(x + width / 2 - 22, y - height / 2 + 7, 12, 2);
+    const clock = formatStealthCountdown(this.disguise.remainingMs);
+    if (this.badgeText.text !== clock) this.badgeText.setText(clock);
+    const color = amber ? '#ffd79a' : '#9ffbff';
+    if (this.badgeText.style.color !== color) this.badgeText.setColor(color);
+    this.badgeText.setPosition(x, y + 1);
+  }
+
+  // ------------------------------------------------------------------ 重映
+
+  private updateEcho(dt: number): void {
+    const echo = this.echo;
+    if (!echo) return;
+    echo.elapsedMs += dt;
+    echo.walker.update(dt);
+    echo.actor.sync();
+    echo.actor.setReveal(this.revealForEcho(echo.walker.position));
+    echo.actor.syncAlertBubble(false);
+    echo.actor.updateVisibility(dt);
+    echo.actor.updateAnimation(dt);
+
+    if (echo.elapsedMs > CINING_ECHO_MAX_MS || echo.walker.finished) {
+      this.endEcho('finished');
+      return;
+    }
+    if (disguiseActive(this.disguise) || this.hiddenByScene) return;
+    const player = this.ctx.player.position;
+    const range = echo.spec.def.vision.rangeTiles * CINING_ECHO_VISION_SCALE *
+      this.ctx.room.tileSize;
+    const distance = distanceTo(echo.walker.position, player);
+    if (distance > range) return;
+    const inCone = isAngleInCone(
+      angleOf(player.x - echo.walker.position.x, player.y - echo.walker.position.y),
+      echo.walker.facingRad,
+      echo.spec.def.vision.fovDeg,
+    );
+    if (!inCone) return;
+    if (!hasLineOfSight(this.ctx.room, echo.walker.position, player)) return;
+    this.endEcho('spotted');
+  }
+
+  private revealForEcho(position: MapPoint): CiningReveal {
+    const tile = worldToTile(this.ctx.room, position);
+    const nowVisible = tile !== null && this.ctx.visible.has(tileKey(tile.col, tile.row));
+    const distanceTiles = distanceTo(position, this.ctx.player.position) /
+      Math.max(1, this.ctx.room.tileSize);
+    return ciningReveal({
+      inVisibleTile: nowVisible,
+      lineOfSight: hasLineOfSight(this.ctx.room, this.ctx.player.position, position),
+      distanceTiles,
+      silhouetteTiles: CINING_ECHO_SILHOUETTE_TILES,
+    });
+  }
+
+  private endEcho(reason: CiningEchoEndReason): void {
+    const echo = this.echo;
+    if (!echo) return;
+    this.echo = null;
+    this.lastEchoEndAt = this.elapsedMs;
+    echo.actor.dissolve(this.ctx.reduced ? 80 : 220);
+    const actor = echo.actor;
+    this.ctx.scene.time.delayedCall(this.ctx.reduced ? 100 : 260, () => {
+      if (this.alive) actor.destroy();
+    });
+    this.ctx.notify(CINING_ECHO_END_TEXT[reason]);
+  }
+
+  private clearEcho(keepActor: boolean): void {
+    const echo = this.echo;
+    if (!echo) return;
+    this.echo = null;
+    this.lastEchoEndAt = this.elapsedMs;
+    if (keepActor) echo.actor.dissolve(this.ctx.reduced ? 60 : 160);
+    const actor = echo.actor;
+    this.ctx.scene.time.delayedCall(this.ctx.reduced ? 80 : 220, () => {
+      if (this.alive) actor.destroy();
+    });
+  }
+
+  // ------------------------------------------------------------------ 掉落 / 钥匙
+
+  private spawnLoot(spec: CiningEnemySpec, at: MapPoint): void {
+    if (this.markers.some((marker) => marker.id === spec.id && marker.kind === 'loot')) return;
+    const drops = dropsForCiningKind(spec.kind);
+    if (isEmptyDrops(drops)) return;
+    const id = `loot:${spec.id}`;
+    const container = this.buildMarkerContainer('loot', at, drops, dropSummaryText(drops));
+    this.markers.push({ id, kind: 'loot', at: { x: at.x, y: at.y }, drops, container });
+  }
+
+  /**
+   * 背刺持钥者：双齿铜钥留在脚边，必须**主动拾取**。
+   *
+   * 落点走 `ciningKeyDropPoint()`（可站格 → 最近可站格 → 东院固定点），
+   * 并立刻写进 `state.keyDrop` 由 C5 持久化（存档不丢）。
+   */
+  private placeKeyDrop(at: MapPoint): void {
+    if (this.ctx.state.hasKey) return;
+    const plan = ciningKeyDropPoint(this.ctx.room, at, this.fallbackPoint);
+    this.ctx.state.keyDrop = plan.position;
+    this.ctx.changed();
+    this.ensureKeyMarker(plan.position);
+    this.ctx.notify(plan.fallback
+      ? '双齿铜钥掉在了东院，得走回去捡。'
+      : '双齿铜钥掉在了地上。');
+  }
+
+  private ensureKeyMarker(at: MapPoint): void {
+    const existing = this.markers.find((marker) => marker.kind === 'key');
+    if (existing) {
+      existing.at = { x: at.x, y: at.y };
+      existing.container.setPosition(at.x, at.y);
+      return;
+    }
+    const container = this.buildMarkerContainer('key', at, {
+      fragments: {},
+      items: {},
+    }, '双齿铜钥');
+    this.markers.push({
+      id: 'key',
+      kind: 'key',
+      at: { x: at.x, y: at.y },
+      drops: { fragments: {}, items: {} },
+      container,
+    });
+  }
+
+  private collectKey(marker: GroundMarker): void {
+    if (this.ctx.state.hasKey) {
+      this.destroyMarker(marker);
+      return;
+    }
+    this.ctx.state.hasKey = true;
+    this.ctx.state.keyDrop = null;
+    this.destroyMarker(marker);
+    this.ctx.changed();
+    this.ctx.notify('已取得双齿铜钥。');
+  }
+
+  private collectLoot(marker: GroundMarker): void {
+    const summary = dropSummaryText(marker.drops);
+    const result = this.ctx.bag.collect(marker.drops);
+    if (!result.ok) {
+      this.ctx.notify('拾取失败：存档写入失败');
+      return;
+    }
+    this.destroyMarker(marker);
+    this.ctx.notify(`已拾取 ${summary}`);
+  }
+
+  private destroyMarker(marker: GroundMarker): void {
+    this.markers.splice(this.markers.indexOf(marker), 1);
+    marker.container.destroy(true);
+  }
+
+  /**
+   * 地面标记的表现：柔光 + 环 + 宝石（普通掉落）/ 钥匙线稿（关键物）+ 名称。
+   * 全部塞进一个 Container，按 `markerAlpha()` 统一淡出（未知区不露标记）。
+   */
+  private buildMarkerContainer(
+    kind: 'key' | 'loot',
+    at: MapPoint,
+    drops: DropBundle,
+    label: string,
+  ): Phaser.GameObjects.Container {
+    const scene = this.ctx.scene;
+    const tint = kind === 'key'
+      ? AVM_THEME.colors.focusRing
+      : dropBundleTint(drops);
+    const container = scene.add.container(at.x, at.y).setDepth(LAYERS.markers + 20);
+    const glow = scene.add.ellipse(0, 2, 136, 58, tint, 0.14)
+      .setBlendMode(Phaser.BlendModes.ADD);
+    const inner = scene.add.ellipse(0, 2, 88, 36, tint, 0.22)
+      .setBlendMode(Phaser.BlendModes.ADD);
+    const ring = scene.add.ellipse(0, 6, 104, 44, tint, 0).setStrokeStyle(2, tint, 0.8);
+    container.add([glow, inner, ring]);
+    if (kind === 'key') {
+      const glyph = scene.add.graphics();
+      glyph.lineStyle(3, tint, 0.95);
+      glyph.strokeCircle(0, -38, 9);
+      glyph.beginPath();
+      glyph.moveTo(0, -29);
+      glyph.lineTo(0, -4);
+      glyph.moveTo(0, -4);
+      glyph.lineTo(-11, -4);
+      glyph.moveTo(0, -11);
+      glyph.lineTo(-8, -11);
+      glyph.strokePath();
+      container.add(glyph);
+    } else if (scene.textures.exists(GROWTH_UI_ASSET_KEYS.fragmentGem)) {
+      const gem = scene.add.image(0, -30, GROWTH_UI_ASSET_KEYS.fragmentGem)
+        .setDisplaySize(52, 52)
+        .setTint(tint);
+      container.add(gem);
+    }
+    const text = makeSceneText(scene, 0, -92, label, {
+      size: 13,
+      color: tint,
+      alpha: 0.92,
+      originX: 0.5,
+      originY: 0.5,
+      depth: LAYERS.questMarker,
+    });
+    container.add(text);
+    container.setAlpha(this.markerAlpha(at));
+    return container;
+  }
+
+  private updateMarkers(dt: number): void {
+    void dt;
+    for (const marker of this.markers) {
+      const target = this.markerAlpha(marker.at);
+      marker.container.setAlpha(target);
+      marker.container.setVisible(target > 0.01);
+    }
+  }
+
+  // ------------------------------------------------------------------ 视锥绘制
+
+  /**
+   * 视锥：只画「当前视野内」的怪（未知区不露锥）。
+   *
+   * 与判定同一套 `castVisionPolygon`（几何）与 `def.vision.fovDeg/rangeTiles`（参数）；
+   * 颜色/描边沿用御膳房：巡逻 0.09/0.32、起疑 0.14/0.46、追击 0.2/0.6。
+   * 映影用冷色、略放大的视锥（只展示它「要是真的会看见哪」，不会抓人）。
+   */
+  private updateCones(dt: number): void {
+    this.coneClock += dt;
+    if (this.coneClock < 100) return;
+    this.coneClock = 0;
+    const graphics = this.coneGraphics;
+    graphics.clear();
+    let drawn = false;
+    for (const entry of this.live) {
+      if (entry.actor.reveal !== 'full') continue;
+      const phase: PatrolPhase = entry.unit.phase;
+      const color = phase === 'chase' ? CONE_CHASE
+        : phase === 'suspicious' ? CONE_SUSPICIOUS : CONE_PATROL;
+      const alpha = phase === 'chase' ? 0.2 : phase === 'suspicious' ? 0.14 : 0.09;
+      const edge = phase === 'chase' ? 0.6 : phase === 'suspicious' ? 0.46 : 0.32;
+      this.drawCone(graphics, entry.unit.position, entry.unit.facingRad,
+        entry.spec.def.vision.fovDeg,
+        entry.spec.def.vision.rangeTiles * this.ctx.room.tileSize,
+        color, alpha, edge);
+      drawn = true;
+    }
+    const echo = this.echo;
+    if (echo && echo.actor.reveal !== 'hidden') {
+      this.drawCone(graphics, echo.walker.position, echo.walker.facingRad,
+        echo.spec.def.vision.fovDeg,
+        echo.spec.def.vision.rangeTiles * CINING_ECHO_VISION_SCALE * this.ctx.room.tileSize,
+        CONE_ECHO, 0.12, 0.38);
+      drawn = true;
+    }
+    graphics.setVisible(drawn);
+  }
+
+  private drawCone(
+    graphics: Phaser.GameObjects.Graphics,
+    origin: MapPoint,
+    facingRad: number,
+    fovDeg: number,
+    range: number,
+    color: number,
+    alpha: number,
+    edgeAlpha: number,
+  ): void {
+    // 用多边形顶点（`points`）画扇形：与判定同一套射线，画出来的锥就是真会认出你的范围。
+    const cone = castVisionPolygon(this.ctx.room, origin, facingRad, {
+      fovDeg,
+      range,
+      rays: 40,
+    });
+    if (cone.points.length < 3) return;
+    graphics.fillStyle(color, alpha);
+    graphics.lineStyle(2, color, edgeAlpha);
+    graphics.beginPath();
+    graphics.moveTo(origin.x, origin.y);
+    for (const point of cone.points) graphics.lineTo(point.x, point.y);
+    graphics.closePath();
+    graphics.fillPath();
+    graphics.strokePath();
+  }
+}
+
+/** 房间的「通行 + 巡逻」签名：只有它变了才重建场上单位。 */
+function ciningRoomSignature(room: CiningContext['room']): string {
+  const patrols = (room.patrols ?? []).map((def) => ciningPatrolDefSignature(def)).join(';');
+  return [
+    room.id,
+    room.tileSize,
+    room.size.join('x'),
+    `${room.origin.x},${room.origin.y}`,
+    room.ascii.join('/'),
+    patrols,
+  ].join('#');
+}
+
+function samePoint(a: MapPoint, b: MapPoint): boolean {
+  return Math.abs(a.x - b.x) <= 1 && Math.abs(a.y - b.y) <= 1;
+}
+
+function distanceTo(a: MapPoint, b: MapPoint): number {
+  return Math.hypot(a.x - b.x, a.y - b.y);
+}
+
+function echoBlockText(reason: CiningEchoBlock | null): string {
+  switch (reason) {
+    case 'alive':
+      return '漏窗里还没有可映出的影子。';
+    case 'door-open':
+      return '花门已经开了，漏窗不再映人。';
+    case 'running':
+      return '映影还在走。';
+    case 'disguised':
+      return '你现在顶着他的样子，不必再看。';
+    default:
+      return '漏窗里没有动静。';
+  }
+}

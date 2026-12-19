@@ -182,6 +182,10 @@ export const SCENE_BGM: Readonly<Record<ContentSceneKey, SceneBinding>> = {
   [SCENE_KEYS.ch01Dorm]: sceneTrack('ch01Dorm'),
   // 御膳房是潜入戏：复用《危机来临》的冷脉冲/心跳底子，进战斗切《刺王杀驾》并从 0 起播。
   [SCENE_KEYS.ch01Kitchen]: sceneTrack('ch01Kitchen'),
+  // 慈宁宫是同一段潜入的延续（传膳门白闪之后直接可走）：先复用御膳房的潜入曲
+  // 《梁上君子》做 bed，不单独做长曲。追击仍由场景内 cue 切 `ch01KitchenChase`。
+  // 若首轮实机发现灶房气质与露天宫苑冲突，再按计划单独生成宫苑环境循环。
+  [SCENE_KEYS.ch01Cining]: sceneTrack('ch01Kitchen'),
   // 金殿过场前半段是荒诞早朝，配诙谐宫廷古风；太监裂皮翻脸那一刻由剧本 cue 硬切
   // 到《清除协议》，随后进战斗切《刺王杀驾》并从 0 起播。
   [SCENE_KEYS.ch01Palace]: sceneTrack('ch01Palace'),

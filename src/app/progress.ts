@@ -22,6 +22,7 @@ export const CHECKPOINTS = [
   'ch01.complete',
   'kitchen.explore',
   'kitchen.done',
+  'cining.explore',
 ] as const;
 
 export type CheckpointId = (typeof CHECKPOINTS)[number];
@@ -42,6 +43,7 @@ export const CHECKPOINT_LABELS: Readonly<Record<CheckpointId, string>> = {
   'ch01.complete': '第一章 · 第一节 完',
   'kitchen.explore': '御膳房 · 摸清通往传膳门的路',
   'kitchen.done': '第一章 · 第二节 完',
+  'cining.explore': '慈宁宫 · 寻找入宫的路',
 };
 
 function isCheckpoint(value: unknown): value is CheckpointId {
@@ -84,7 +86,7 @@ export function serializeProgress(checkpoint: CheckpointId, now = Date.now(), ki
 }
 
 export interface ContinueDestination {
-  readonly module: 'ch01Dorm' | 'ch01Palace' | 'ch01Kitchen';
+  readonly module: 'ch01Dorm' | 'ch01Palace' | 'ch01Kitchen' | 'ch01Cining';
   readonly data: Record<string, unknown>;
 }
 
@@ -100,7 +102,14 @@ export function continueDestination(checkpoint: CheckpointId): ContinueDestinati
     case 'kitchen.explore':
       return { module: 'ch01Kitchen', data: { resume: 'explore' } };
     case 'kitchen.done':
-      return { module: 'ch01Kitchen', data: { resume: 'done' } };
+      /**
+       * 旧档的「第一节 · 第二节 完」现在**直达慈宁宫**（2026-12-19 用户批准的慈宁宫计划：
+       * 正式通路不再有「养心殿待续」中断）。`kitchenRecap` 数据仍然照旧保存，
+       * 只是标题「继续游戏」不再回御膳房回放收尾卡。
+       */
+      return { module: 'ch01Cining', data: { resume: 'explore' } };
+    case 'cining.explore':
+      return { module: 'ch01Cining', data: { resume: 'explore' } };
     default:
       return { module: 'ch01Dorm', data: { resume: 'explore' } };
   }

@@ -29,7 +29,7 @@ export type SaveSlotId = (typeof SAVE_SLOT_IDS)[number];
  * 金殿（纯演出）与剧情战（回合制）不在这张表里：它们的状态不是「自由活动」，
  * 读一半的战斗/过场既没法存也没法恢复（见 `docs/SAVE-SYSTEM.md` §3）。
  */
-export const SAVE_MODULES = ['ch01Dorm', 'ch01Kitchen'] as const;
+export const SAVE_MODULES = ['ch01Dorm', 'ch01Kitchen', 'ch01Cining'] as const;
 export type SaveModule = (typeof SAVE_MODULES)[number];
 
 export const SAVE_CHAPTER = 'ch01';
@@ -115,6 +115,11 @@ export const SAVE_SCENES: Readonly<Record<SaveModule, SaveSceneInfo>> = {
     sceneLabel: '御膳房',
     chapterLabel: '第一章 · 第二节',
     checkpoint: 'kitchen.explore',
+  },
+  ch01Cining: {
+    sceneLabel: '慈宁宫',
+    chapterLabel: '第一章 · 第三节',
+    checkpoint: 'cining.explore',
   },
 };
 

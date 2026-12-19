@@ -6575,6 +6575,11 @@ export class Ch01KitchenScene extends UIScene {
     // 结算画面背后别是钥匙孔：把玩家周围摊开，结束卡压在一整片看得清的御膳房上。
     const tile = this.player ? worldToTile(this.room, this.player.position) : null;
     if (tile) this.revealAround(tile.col, tile.row, 5);
+    // 正式流程：沿用 finishKitchen 的白闪，不弹结束卡，直接进慈宁宫；预览保留原卡。
+    if (!this.preview) {
+      void enterModule(this, 'ch01Cining', { resume: 'explore' });
+      return;
+    }
     this.endCard = openKitchenEndCard(this.mvvm, {
       recap: this.missingFinalRecap ? null : this.recap,
       preview: this.preview,

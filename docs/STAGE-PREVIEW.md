@@ -383,8 +383,10 @@ CG 构图要求见 `docs/ART-STYLE.md`：主体放中心 4:5 安全区；查看�
 | `scene.placeholder` | 场景 | 序章占位页（仅预览；正常流程不再进入） |
 | `scene.ch01.dorm` | 场景 | 第一章 · 第一节 寝室；phase=opening/explore/after/dark/naming/complete，debug=1 显示碰撞（`dark` 从战后黑场胁迫那一拍开始；`naming` 从「行吧。不过，你得答应我三个条件。」开始，含光雾运算与定名） |
 | `scene.ch01.kitchen` | 场景 | 第一章 · 第二节 御膳房；phase=intro/explore/gate/hide/haystack/follow/flight/expelled/done/fail；`spot=kitchen\|backstab\|hay\|gate` 定位；`alert=0..100` 直接设警觉度（验 HUD / 驱逐）；`chasers=N` 让前 N 只怪直接进入追击（验追击 / 召唤 / 编制）；`debug=1` 显示碰撞格/巡逻/触发区。`__avmKitchen()` 读探索状态快照 |
+| `scene.ch01.cining` | 场景 | 第一章 · 皇城首区 慈宁宫（2026-12-19）：48×72 露天宫苑、96 设计像素一格；南夹道落点、断桥池、西花院/东石院双线、四狮北庭、北出口。白雾三态（未访问乳白 / 走过浅雾 / 当前清楚）与视野同源，墙段整格补齐；地图面板只透探索过的格。正式流程从御膳房传膳门白闪后直接可走、无对白。`phase=explore`；`spot=entrance\|junction\|pool\|west\|east\|court\|north\|exit` 为验收落点；`debug=1` 画碰撞格。`__avmCining()` 读状态快照 |
 | `battle.ch01.first` | 战斗 | 第一章剧情战 v3.3（11 点位四三四/行动表 64）；phase=opening/mid/defeat（victory 回退 mid）；进入战斗插入教程对话（机器人先攻一次），攻击按钮可点一次（一拳 0 伤害、对话后灰、无技能窗），首次移动/防御各有插入对话；第 4 次怪物行动清除协议必败；场上无圈/无名牌；`facing=` 预览第一只怪八向 |
 | `battle.ch01.kitchen` | 战斗 | 御膳房遭遇战 v3.4（动态编制）：`enemies=4\|8` + `initiative=party\|enemy` 预览「追击数×2 / 场上 4 + 援军 / 先手回合」；`chase=1` 预览「被追击进入」（战斗曲《梁上君子 · 追击》）；不传 `enemies` 时仍是双怪静态配置。phase=opening/mid/victory/defeat（`defeat` 是带经验的失败结算卡：经验 +N（战败 · 仅 10%）/ 经验条 / 升级块 / 生命已恢复）；「攻击」基础只显示攻击，先弹技能窗、再点敌人选目标（顶部红字「请选择攻击目标」、可取消；可选相邻敌人脚下黄圈闪烁；非法目标红圈闪 3 次 + 「距离不够」后消失不选中），选中有效目标后变红色发光「确认攻击」，选中目标头顶名字/血条（受击有下降动画）；玩家闪避 1（约 1.5%）、御厨 2（约 2.9%）、闪到相邻空位、AoE 也可闪；敌人执行时重选目标/不空放；站桩的御厨·幻影够不着时**最多空等一拍**、之后必挪步（站到 `upperFarLeft` 一直防御可验，`test/battle-antistall.test.ts`）；11 点位四三四按等距六边形网格布置；战场纯地面无墙；未知怪不显示预计伤害、非背袭命中进入落点选择（红色「请选择移动位置」）、背袭留在原地、平减防御、只杀一只不结束、全灭胜利；「小白」图鉴在底部 HP 行右侧、显示闪避；`facing=` 预览第一只厨子八向 |
+| `battle.ch01.cining` | 战斗 | 慈宁宫遭遇战（2026-12-19）：太监·幻影 / 金吾卫（矿工伪造）两类，动态编制同御膳房（`enemies=4\|8`、`initiative=party\|enemy`、`chase=1`）；`kinds=eunuch,guard` 只认这两种（逗号分隔），每个追击来源 2 只同种、按顺序循环：配 `enemies=4` 得场上 2 太监 + 2 金吾卫，配 `enemies=8` 得场上 2+2、援军 2+2；不传 `enemies` 时只有一个来源（2 只同种）。庭院战斗底图来自 `battle.cining`（缺图回退纯色）；`facing=` 预览第一只怪八向。显式 `phase=victory` 是慈宁宫预览专用：换 Lv6 演示队伍（`CINING_VICTORY_PREVIEW_LEVEL=6`）经真实 reducer 演算获胜，打不赢退回重算的 `mid`（不伪造胜利）；正常流程与其它 phase 的取值不变。背刺不入战，主动攻击的先手沿用现有判定。 |
 | `cg.ch01.phone` | CG | 第一章 · 手机白光 |
 | `cg.ch01.xiaobai` | CG | 第一章 · 小白登场 |
 | `cg.ch01.wake` | CG | 第一章 · 醒来 |
@@ -417,6 +419,12 @@ open 'http://localhost:5173/?stage=battle.ch01.kitchen&phase=defeat&hud=0'   # �
 open 'http://localhost:5173/?stage=battle.ch01.kitchen&phase=mid&chase=1&hud=0' # 被追击进入 → 追击曲
 open 'http://localhost:5173/?stage=battle.sandbox.multi&phase=mid&hud=0'
 open 'http://localhost:5173/?stage=battle.ch01.first&phase=opening&facing=upRight&hud=0'
+# 慈宁宫（2026-12-19）：探索三态白雾 / 地图不可透 / 庭院遭遇
+open 'http://localhost:5173/?stage=scene.ch01.cining&phase=explore&hud=0'
+open 'http://localhost:5173/?stage=scene.ch01.cining&phase=explore&spot=pool&hud=0'
+open 'http://localhost:5173/?stage=battle.ch01.cining&phase=mid&hud=0'
+open 'http://localhost:5173/?stage=battle.ch01.cining&phase=mid&enemies=4&kinds=eunuch,guard&hud=0' # 混合编制：场上 2 太监 + 2 金吾卫
+open 'http://localhost:5173/?stage=battle.ch01.cining&phase=victory&hud=0' # 显式 victory：Lv6 演示队伍真实演算（仅预览；打不赢退回 mid）
 # 3) 干净 CG 截图
 open 'http://localhost:5173/?stage=cg.prologue.disaster&hud=0'
 # 4) CG 连播跳到第 4 张
@@ -550,6 +558,13 @@ pnpm check   # typecheck + vitest + assets:check
 ---
 
 ## 15. 变更记录
+
+- v1.9（2026-12-19）：新增 `scene.ch01.cining`（慈宁宫探索：白雾三态、地图不可透、`spot` 落点）
+  与 `battle.ch01.cining`（慈宁宫遭遇：太监/金吾卫两类，动态编制与御膳房同旋钮；
+  新增 `kinds=eunuch,guard` 混合编制旋钮，显式 `phase=victory` 为 Lv6 预览用队伍真实演算、正常流程不变）；
+  御膳房正式完成改为白闪直接进慈宁宫（`kitchen.done` 检查点保留、预览仍弹原结束卡），
+  小白出门台词由「下一站：养心殿」改为「下一站：慈宁宫」。
+  白雾独立渲染取证台只在 `.evidence/cining/C2-flow/cining-fog-harness.html`（取证用，不入 `src/`），不依赖地图数据。
 
 - v1.8（2026-12-12）：`battle.ch01.kitchen` 新增 `chase=1` 旋钮（被追击进入 → 战斗曲《梁上君子 · 追击》）；
   `phase=defeat` 升级成**失败结算卡**（经验 +N（战败 · 仅 10%）/ 经验条 / 升级块 / 生命已恢复至 X/X，

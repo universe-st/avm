@@ -1,0 +1,1600 @@
+import Phaser from 'phaser';
+import { ref } from '@phaser-mvvm/core';
+import { UIScene, type ModalHandle } from '@phaser-mvvm/phaser';
+import {
+  CH01_KITCHEN_ASSET_KEYS,
+  CH01_Q_BACKSTAB,
+  CH01_Q_CROUCH_FRAME,
+  CH01_Q_CROUCH_FRAME_COUNT,
+  CH01_Q_CROUCH_STATIC,
+  CH01_Q_CROUCH_WALK_SHEETS,
+  CH01_Q_STATIC_SPRITES,
+  CH01_Q_WALK_FRAME,
+  CH01_Q_WALK_FRAME_COUNT,
+  CH01_Q_WALK_SHEETS,
+} from '../assets/keys';
+import { gaitDistance, WALK_CYCLE, CROUCH_CYCLE } from '../actors/gait';
+import { PlayerActor } from '../actors/player-actor';
+import { audioDirector } from '../audio/audio-director';
+import { bgmManager } from '../audio/bgm-manager';
+import { enterModule } from '../app/director';
+import { FieldBag } from '../app/field-bag';
+import { controlSettings, resolveReducedMotion, settings } from '../app/settings';
+import { applyCamera, getViewportPlan } from '../app/viewport';
+import { SCENE_KEYS } from '../app/scene-keys';
+import { saveProgress } from '../app/progress';
+import { isStageLaunchContext, stageBoolParam, stageParam, type StageLaunchContext } from '../dev/stage-types';
+import { canKeepSneak, canStartSneak } from '../map/core/cover';
+import { formatStealthCountdown, stealthCountdownCritical } from '../map/core/stealth';
+import { facingFromVector, moveWithCollision } from '../map/core/collision';
+import { kitchenMovement } from '../map/core/kitchen-movement';
+import { KITCHEN_PLAYER_FOOT } from '../map/player-foot';
+import { castVisionPolygon, facingToRadians, tileKey, tilesInPolygon } from '../map/core/vision';
+import { canStandAt, tileCenter, worldToTile } from '../map/core/room';
+import type { Facing, MapPoint, RoomDef } from '../map/types';
+import {
+  CINING_GATES,
+  CINING_POINTS,
+  CINING_WATERWORKS,
+  CINING_ZONES,
+  ciningRoom,
+  type CiningTile,
+} from '../map/rooms/ch01-cining';
+import { CiningFog } from '../world/cining-fog';
+import { CiningEnemies } from '../world/cining-enemies';
+import { CiningPuzzles } from '../world/cining-puzzles';
+import { ciningPuzzleLayoutFromPoints } from '../map/core/cining-puzzle';
+import { CiningChests } from '../world/cining-chests';
+import { CiningGarden } from '../world/cining-garden';
+import { clearFogMemory, fogMemoryFor } from '../world/kitchen-fog-memory';
+import {
+  CINING_BATTLE_ID,
+  applyCiningReturn,
+  toCiningBattleLaunch,
+  type CiningBattleLaunch,
+  type CiningCarry,
+  type CiningBattleRequest,
+  type CiningContext,
+  type CiningReturnData,
+  type CiningState,
+} from './cining-context';
+import type { RunStateV1 } from '../rpg/run-state';
+import { makeCiningCarry, setCiningExplored } from '../app/cining-state';
+import { buildCiningHud, ciningSlots } from '../ui/cining-hud';
+import { CiningMapOverlay, drawCiningMap } from '../ui/cining-map';
+import { actionBoxOrigin, effectiveStick } from '../ui/control-layout';
+import { interactHint } from '../ui/interaction-hint';
+import { attackToneColor, attackToneAlpha, type AttackFeedbackState } from '../ui/attack-target';
+import { VirtualJoystick } from '../ui/joystick';
+import { KitchenLook } from '../ui/kitchen-look';
+import { isPointerOnUiControl } from '../ui/ui-pointer-guard';
+import { QuestMarkers } from '../ui/quest-marker';
+import { openQuestPanel, type QuestPanelHandle } from '../ui/quest-panel';
+import {
+  NO_TRACKING,
+  primaryQuestId,
+  reconcileTracking,
+  trackedQuest,
+  withManualToggle,
+  type QuestView,
+  type TrackingState,
+} from '../story/quests';
+import { openGameMenu } from '../ui/game-menu';
+import { openKitchenExitConfirm } from '../ui/kitchen-modals';
+import { playDreamWarp, type DreamWarpHandle } from '../ui/dream-warp';
+import { LAYERS, SCREEN_LAYERS } from '../render/layers';
+import { AVM_THEME } from '../theme/theme';
+import { evaluateSaveAvailability, type SaveAvailability } from '../app/save/save-availability';
+import { readRestorePayload, type SaveDataV1, type SaveSlotId } from '../app/save/schema';
+import type { SaveWriteResult } from '../app/save/save-store';
+import { saveCiningSlot } from '../app/save/cining-save';
+import { resolvePlayerRestore } from '../app/save/restore-plan';
+import { restoreSaveFromScene } from '../app/save/load';
+
+/**
+ * 慈宁宫 · 探索场景（C2 主整合，`docs/CINING-IMPLEMENTATION.md`）。
+ *
+ * 本区没有剧情/对白/过场：传膳门白闪后直接落在南夹道自由活动。
+ * 场景是唯一的调度者与状态提交者（`changed()`）；敌人/机关/宝箱/宫苑/白雾都是
+ * `CiningContext` 上的只读消费者（`src/scenes/cining-context.ts`）。
+ *
+ * 输入：触屏虚拟摇杆（力度分区：走/跑/潜行）、WASD/方向键、R 跑、Shift 切换潜行、
+ * E 交互、K 攻击、空格/回车交互、拖动空白区转身（`KitchenLook`）。
+ * 预览：`?stage=scene.ch01.cining&hud=0&spot=<落点>`；`spot` 只在预览生效，
+ * 生产流程没有传送/加资源的作弊入口；DEV 的 `__avmCining()` 只读快照用于验收。
+ */
+
+interface MovementKeys {
+  readonly W: Phaser.Input.Keyboard.Key;
+  readonly A: Phaser.Input.Keyboard.Key;
+  readonly S: Phaser.Input.Keyboard.Key;
+  readonly D: Phaser.Input.Keyboard.Key;
+  readonly UP: Phaser.Input.Keyboard.Key;
+  readonly DOWN: Phaser.Input.Keyboard.Key;
+  readonly LEFT: Phaser.Input.Keyboard.Key;
+  readonly RIGHT: Phaser.Input.Keyboard.Key;
+  readonly R: Phaser.Input.Keyboard.Key;
+}
+
+const PLAYER_SCALE = 0.6138;
+const PLAYER_HEAD_OFFSET = 232;
+const BACKSTAB_KEY = 'K';
+const DEFAULT_OBJECTIVE = '在慈宁宫中自由探索';
+const SNEAK_HINT_MS = 1500;
+const NOTICE_MS = 2600;
+/** 交互动作的最大有效站距（设计 px）；各模块已按自身半径判过一次，这里只兜底。 */
+const ACTION_REACH = 195;
+/** 探索记忆写盘的防抖（ms）：不必每 100ms 写一次 localStorage。 */
+const EXPLORE_SAVE_DEBOUNCE_MS = 1200;
+const REENTRY_GRACE_MS = 2500;
+const MAP_IGNORE_POINTER_MS = 160;
+const MAP_TEXTURE_KEY = 'cining-map-preview';
+/** 只给预览 `spot` 用的定位参考（计划 §2 的定位点）；落在墙上时会自动找最近可站格。 */
+const PREVIEW_SPOT_TILES: Readonly<Record<string, readonly [number, number]>> = {
+  // stage-catalog 文档里的落点名（flow）
+  junction: [24, 53],
+  pool: [24, 43],
+  west: [15, 43],
+  east: [33, 43],
+  court: [24, 23],
+  north: [24, 38],
+  exit: [28, 4],
+  // 兼容别名
+  crossroad: [24, 53],
+  westBank: [15, 43],
+  eastBank: [33, 43],
+  lionCourt: [24, 23],
+  arch: [24, 14],
+};
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+/** 战斗中原样带回的 carry：`cining` 归 C5 的白名单规整；预览时另带整份 `run` 内存样本。 */
+interface CiningSceneCarry extends Readonly<Record<string, unknown>> {
+  readonly run?: RunStateV1;
+}
+
+function isCiningSceneCarry(value: unknown): value is CiningSceneCarry {
+  if (!isRecord(value)) return false;
+  return value.run === undefined || (isRecord(value.run) && typeof value.run.version === 'number');
+}
+
+/** 读档/返场 payload 的守卫（宽松收，严格用）。 */
+function readReturnPayload(data: unknown): CiningReturnData | null {
+  if (!isRecord(data)) return null;
+  if (data.retry !== 'explore' && typeof data.victory !== 'boolean') return null;
+  if (typeof data.victory !== 'boolean') return null;
+  const cleared = Array.isArray(data.cleared)
+    ? data.cleared.filter((id): id is string => typeof id === 'string' && id.length > 0)
+    : [];
+  const point = isRecord(data.point) && Number.isFinite(data.point.x) && Number.isFinite(data.point.y)
+    ? {
+        x: data.point.x as number,
+        y: data.point.y as number,
+        ...(Number.isFinite(data.point.heading) ? { heading: data.point.heading as number } : {}),
+      }
+    : undefined;
+  return {
+    retry: 'explore',
+    victory: data.victory === true,
+    cleared,
+    keyEarned: data.keyEarned === true,
+    ...(point ? { point } : {}),
+    preview: data.preview === true,
+    ...(isRecord(data.carry) ? { carry: data.carry } : {}),
+  };
+}
+
+/** 从 (col,row) 出发 BFS 找最近的可站格（只在预览落点/失效返场点时用）。 */
+function nearestStandable(room: RoomDef, col: number, row: number): readonly [number, number] {
+  const start: readonly [number, number] = [col, row];
+  const seen = new Set<string>([tileKey(col, row)]);
+  const queue: Array<readonly [number, number]> = [start];
+  while (queue.length > 0) {
+    const next = queue.shift() as readonly [number, number];
+    if (canStandAt(room, tileCenter(room, next[0], next[1]), KITCHEN_PLAYER_FOOT)) return next;
+    for (const [dc, dr] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+      const c = next[0] + dc;
+      const r = next[1] + dr;
+      if (c < 0 || r < 0 || c >= room.size[0] || r >= room.size[1]) continue;
+      const key = tileKey(c, r);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      queue.push([c, r]);
+    }
+  }
+  return room.spawn.at;
+}
+
+export class Ch01CiningScene extends UIScene {
+  // ------------------------------------------------------------------ 进入参数
+  private preview = false;
+  private debug = false;
+  private seed = 1;
+  private previewSpot: string | null = null;
+  private restore: SaveDataV1 | null = null;
+  private returnData: CiningReturnData | null = null;
+  private freshEntry = true;
+  /** 战斗返场带回的整份周目快照（`carry`）；开局先恢复它，再建状态/敌人。 */
+  private carry: CiningSceneCarry | null = null;
+
+  // ------------------------------------------------------------------ 世界
+  private bag!: FieldBag;
+  private room!: RoomDef;
+  private state!: CiningState;
+  private player!: PlayerActor;
+  private ctx!: CiningContext;
+  private fog: CiningFog | null = null;
+  private enemies: CiningEnemies | null = null;
+  private puzzles: CiningPuzzles | null = null;
+  private chests: CiningChests | null = null;
+  private garden: CiningGarden | null = null;
+  private visible = new Set<string>();
+  private explored = new Set<string>();
+  private visionClock = 0;
+  private exploreDirty = false;
+  private exploreSaveAt = 0;
+  private headingRad = -Math.PI / 2;
+
+  // ------------------------------------------------------------------ 输入 / 操作
+  private joystick: VirtualJoystick | null = null;
+  private keys: MovementKeys | null = null;
+  private readonly look = new KitchenLook();
+  private sneak = false;
+  private running = false;
+  private stickRunning = false;
+  private moveSpeed = 0;
+  private stepDistance = 0;
+  private stepFlip = false;
+  private sneakHintUntil = 0;
+  private noticeUntil = 0;
+  private currentAction: { readonly label: string; readonly at: MapPoint; readonly run: () => void } | null = null;
+  private lastNotice = '';
+  private lastActionSource: 'puzzle' | 'pickup' | 'chest' | null = null;
+
+  // ------------------------------------------------------------------ 状态 / 模态 / 转场
+  private ready = false;
+  private warping = false;
+  private warp: DreamWarpHandle | null = null;
+  private pendingBattle: CiningBattleLaunch | null = null;
+  private expelling = false;
+  private mapOpen = false;
+  private mapOverlay: CiningMapOverlay | null = null;
+  private mapIgnorePointerUntil = 0;
+  private menuModal: ModalHandle | null = null;
+  private exitModal: ModalHandle | null = null;
+  private lastBattleReturn: { victory: boolean; cleared: string[]; keyEarned: boolean } | null = null;
+  /** 任务追踪（`src/story/quests.ts` 的三件套：快照、追踪状态、任务面板）。 */
+  private questViews: readonly QuestView[] = [];
+  private tracking: TrackingState = NO_TRACKING;
+  private questPanel: QuestPanelHandle | null = null;
+
+  // ------------------------------------------------------------------ 原生 HUD 标记
+  private questMarkers: QuestMarkers | null = null;
+  private attackRing: Phaser.GameObjects.Ellipse | null = null;
+  private exposureBar: Phaser.GameObjects.Graphics | null = null;
+  private highlightRing: Phaser.GameObjects.Ellipse | null = null;
+
+  // ------------------------------------------------------------------ HUD refs
+  private readonly objective = ref(DEFAULT_OBJECTIVE);
+  private readonly notice = ref('');
+  private readonly interactLabel = ref(interactHint('交互'));
+  private readonly interactAvailable = ref(false);
+  private readonly attackLabel = ref(interactHint('攻击', BACKSTAB_KEY));
+  private readonly attackAvailable = ref(false);
+  private readonly attackState = ref<AttackFeedbackState>('none');
+  private readonly sneakOn = ref(false);
+  private readonly sneakReady = ref(false);
+  private readonly sneakHint = ref('');
+  private readonly disguiseVisible = ref(false);
+  private readonly disguiseName = ref('');
+  private readonly disguiseClock = ref('0:10');
+  private readonly disguiseCritical = ref(false);
+  private readonly actionHidden = ref(false);
+  private readonly overlayOpen = ref(false);
+  private readonly questSummary = ref('');
+  private readonly questsAvailable = ref(false);
+
+  constructor() {
+    super(SCENE_KEYS.ch01Cining);
+  }
+
+  private get reduced(): boolean {
+    return resolveReducedMotion();
+  }
+
+  /** 观察手势的空白侧（与御膳房同口径：扇形两侧都收，其余在动作手一侧）。 */
+  private get lookSide(): 'left' | 'right' | 'both' {
+    const controls = controlSettings(this.preview);
+    return controls.layout === 'fan' ? 'both' : controls.hand;
+  }
+
+  // ------------------------------------------------------------------ 生命周期
+
+  init(data: unknown): void {
+    this.preview = false;
+    this.debug = false;
+    this.seed = 1;
+    this.previewSpot = null;
+    this.restore = null;
+    this.returnData = null;
+    this.freshEntry = true;
+    this.carry = null;
+    // 场景实例复用：这些一次性闩必须在每次进入时清零（AGENTS §23）。
+    this.warping = false;
+    this.warp = null;
+    this.pendingBattle = null;
+    this.expelling = false;
+    this.mapOpen = false;
+    this.mapOverlay = null;
+    this.menuModal = null;
+    this.exitModal = null;
+    this.questViews = [];
+    this.tracking = NO_TRACKING;
+    this.questPanel = null;
+    this.questSummary.value = '';
+    this.questsAvailable.value = false;
+    this.ready = false;
+    this.currentAction = null;
+    this.lastActionSource = null;
+    this.lastBattleReturn = null;
+    this.sneak = false;
+    this.running = false;
+    this.stickRunning = false;
+    this.moveSpeed = 0;
+    this.sneakHintUntil = 0;
+    this.noticeUntil = 0;
+    this.lastNotice = '';
+    this.actionHidden.value = false;
+    this.overlayOpen.value = false;
+    this.sneakOn.value = false;
+    this.sneakReady.value = false;
+    this.sneakHint.value = '';
+    this.notice.value = '';
+    this.objective.value = DEFAULT_OBJECTIVE;
+
+    if (isStageLaunchContext(data)) {
+      const context: StageLaunchContext = data;
+      this.preview = true;
+      this.debug = stageBoolParam(context, 'debug', false);
+      this.seed = context.seed;
+      this.previewSpot = stageParam(context, 'spot') ?? null;
+      return;
+    }
+    if (isRecord(data) && data.preview === true) this.preview = true;
+    this.restore = readRestorePayload(data);
+    this.returnData = readReturnPayload(data);
+    if (this.returnData?.preview === true) this.preview = true;
+    if (isRecord(data) && Number.isFinite(data.seed)) this.seed = Number(data.seed);
+    // 战斗把进战时拿到的 carry 原样带回；预览/正式同一条路。
+    if (this.returnData?.carry && isCiningSceneCarry(this.returnData.carry)) this.carry = this.returnData.carry;
+    this.freshEntry = this.restore === null && this.returnData === null && !this.preview;
+  }
+
+  override create(): void {
+    applyCamera(this);
+    this.cameras.main.setBackgroundColor('#e9e5db');
+    this.bag = new FieldBag(this.preview, this.seed);
+    // 战斗返场：先恢复 carry，再取 state / 建敌人。
+    // - 预览：carry.run 是整份 RunStateV1 内存样本（含箱子奖励/碎屑/零钱），先写回样本；
+    // - 正式：不拿 carry.run 覆盖当前周目（战斗已把 HP/经验结算写进同一份周目）；
+    // - `adoptCiningCarry` 用白名单把 `{ cining }`（含 chests）规整后写回周目/预览样本。
+    if (this.preview && this.carry?.run) this.bag.write(this.carry.run);
+    const carried = this.carry ? this.bag.adoptCiningCarry(this.carry) : null;
+    // C5：`bag.cining()` 每次返回新对象 —— 只在进入时取一次，之后只改这一份工作副本。
+    this.state = carried ?? this.bag.cining();
+    this.room = ciningRoom(this.state);
+    this.cameras.main.setBounds(0, 0, this.room.size[0] * this.room.tileSize, this.room.size[1] * this.room.tileSize);
+
+    // 探索记忆：正式首次进入清空；战斗回来/读档/预览之外保留并合并存档里的格集合。
+    const memoryId = this.room.id;
+    // 换档/读档（restore）也清掉内存里的旧遮罩，再按该槽 state.explored 重建，避免混用上一槽的探索记忆。
+    if (this.freshEntry || this.preview || this.restore !== null) clearFogMemory(memoryId);
+    const memory = fogMemoryFor(memoryId);
+    this.explored = memory.tiles;
+    if (this.preview) this.explored.clear();
+    for (const key of this.state.explored) this.explored.add(key);
+    this.visible = new Set<string>();
+
+    this.createPlayer();
+    this.createLayersAndModules();
+    this.applyEntryPosition();
+
+    super.create();
+    this.page?.setScrollFactor(0);
+    audioDirector.attach(this);
+    bgmManager.enterScene(this);
+    // 露天宫苑只保留 BGM 与脚步；不播御膳房的灶火/室内环境循环。
+    this.installInput();
+    this.cameras.main.fadeIn(this.reduced ? 160 : 320, 233, 229, 220);
+    this.ready = true;
+    // 检查点 `cining.explore`：进入自由探索即写（预览由 saveProgress 内部直接返回 false，不落盘）。
+    saveProgress('cining.explore', { preview: this.preview });
+    this.updateVision(0, true);
+    this.syncHud();
+    this.installDebugHook();
+  }
+
+  private createPlayer(): void {
+    const spawnAt = this.spawnTile();
+    this.player = new PlayerActor(this, this.room, {
+      staticKeys: CH01_Q_STATIC_SPRITES,
+      walkSheets: CH01_Q_WALK_SHEETS,
+      frameWidth: CH01_Q_WALK_FRAME.width,
+      frameHeight: CH01_Q_WALK_FRAME.height,
+      walkFrameCount: CH01_Q_WALK_FRAME_COUNT,
+      spriteScale: PLAYER_SCALE,
+      headOffset: PLAYER_HEAD_OFFSET,
+      linearTextures: true,
+      depthMaxY: this.room.size[1] * this.room.tileSize,
+      spawn: { at: spawnAt, facing: this.room.spawn.facing },
+      crouchStaticKeys: CH01_Q_CROUCH_STATIC,
+      crouchWalkSheets: CH01_Q_CROUCH_WALK_SHEETS,
+      crouchFrameCount: CH01_Q_CROUCH_FRAME_COUNT,
+      crouchFrameWidth: CH01_Q_CROUCH_FRAME.width,
+      strikeStrip: {
+        key: CH01_Q_BACKSTAB.key,
+        frameCount: CH01_Q_BACKSTAB.frameCount,
+        frameWidth: CH01_Q_BACKSTAB.frameWidth,
+        frameHeight: CH01_Q_BACKSTAB.frameHeight,
+      },
+    });
+    const plan = getViewportPlan();
+    this.cameras.main.setZoom(plan.scale);
+    if (this.player.display) this.cameras.main.startFollow(this.player.display, true, 0.12, 0.12);
+    this.cameras.main.setDeadzone(180, 270);
+    this.cameras.main.centerOn(this.player.position.x, this.player.position.y);
+    this.headingRad = facingToRadians(this.player.facing);
+  }
+
+  private spawnTile(): readonly [number, number] {
+    if (this.preview && this.previewSpot) {
+      const spot = this.resolvePreviewSpot(this.previewSpot);
+      if (spot) return nearestStandable(this.room, spot[0], spot[1]);
+    }
+    return this.room.spawn.at;
+  }
+
+  /** 预览 `spot` → 格坐标（命名落点 / `CINING_POINTS` 点位 / `lion0..3` / `col,row`）。 */
+  private resolvePreviewSpot(spot: string): CiningTile | null {
+    const named = PREVIEW_SPOT_TILES[spot];
+    if (named) return named;
+    const lionMatch = /^lion([0-3])$/.exec(spot);
+    if (lionMatch) return CINING_POINTS.lions[Number(lionMatch[1])] ?? null;
+    if (spot !== 'lions') {
+      const point: unknown = CINING_POINTS[spot as keyof typeof CINING_POINTS];
+      if (Array.isArray(point) && point.length === 2 && typeof point[0] === 'number' && typeof point[1] === 'number') {
+        return [point[0], point[1]];
+      }
+    }
+    const pair = /^(-?\d+),(-?\d+)$/.exec(spot);
+    if (pair) return [Number(pair[1]), Number(pair[2])];
+    return null;
+  }
+
+  private createLayersAndModules(): void {
+    const ctx: CiningContext = {
+      scene: this,
+      room: this.room,
+      state: this.state,
+      bag: this.bag,
+      player: this.player,
+      preview: this.preview,
+      reduced: this.reduced,
+      visible: this.visible,
+      explored: this.explored,
+      notify: (text: string) => this.notify(text),
+      changed: () => this.changed(),
+      battle: (request: CiningBattleRequest) => this.requestBattle(request),
+      isWorldPaused: () => this.hardPaused() || this.enemies?.busy === true,
+      now: () => this.time.now,
+    };
+    if (this.preview || this.debug) {
+      ctx.debugTeleport = (col: number, row: number) => this.teleportTo(col, row);
+    }
+    this.ctx = ctx;
+
+    this.garden = new CiningGarden(this.ctx);
+    // 白雾只在自由探索里画：构造时传当前 room 与记忆 id；几何由场景喂。
+    this.fog = new CiningFog(this, this.room, {
+      memoryId: this.room.id,
+      reduced: this.reduced,
+      preview: this.preview,
+      clearMemory: false,
+    });
+    const keyFallback = tileCenter(this.room, CINING_POINTS.keyFallback[0], CINING_POINTS.keyFallback[1]);
+    this.enemies = new CiningEnemies(this.ctx, { onExpel: () => this.handleExpel(), keyFallback });
+    // C1 的冻结数据直接喂给 C4（缺点位/闸格由布局函数抛错，场景不保留兜底坐标）。
+    const layout = ciningPuzzleLayoutFromPoints(CINING_POINTS, CINING_GATES, CINING_WATERWORKS);
+    this.puzzles = new CiningPuzzles(this.ctx, this.enemies, layout);
+    this.chests = new CiningChests(this.ctx);
+
+    this.questMarkers = new QuestMarkers(this, this.reduced);
+    this.highlightRing = this.add
+      .ellipse(0, 0, 72, 36, 0x000000, 0)
+      .setStrokeStyle(3, 0xffd166, 0.92)
+      .setDepth(LAYERS.markers + 8)
+      .setVisible(false);
+    this.attackRing = this.add
+      .ellipse(0, 0, 106, 54, 0x000000, 0)
+      .setStrokeStyle(2.4, attackToneColor('attack'), attackToneAlpha('attack'))
+      .setDepth(LAYERS.markers + 9)
+      .setVisible(false);
+    this.exposureBar = this.add.graphics().setScrollFactor(0).setDepth(SCREEN_LAYERS.stamp).setVisible(false);
+  }
+
+  private applyEntryPosition(): void {
+    const player = this.player;
+    let facing: Facing = this.room.spawn.facing;
+    if (this.restore) {
+      const plan = resolvePlayerRestore(this.room, KITCHEN_PLAYER_FOOT, this.restore.player);
+      player.moveTo(plan.position, plan.facing, false, 0);
+      facing = plan.facing;
+      this.cameras.main.centerOn(plan.position.x, plan.position.y);
+    } else if (this.returnData) {
+      const ret = this.returnData;
+      // 1) 先归约：胜利累加已清目标；keyEarned 只在这里置钥匙。失败不动已清/机关/箱子。
+      // 预览与正式同一条归约：胜利累加 cleared、keyEarned 才置钥匙；失败保持原样。
+      // 正式在保存前 commit、预览只写内存样本（由 FieldBag 的 preview 分支挡住）。
+      const applied = applyCiningReturn(this.state, ret);
+      this.lastBattleReturn = { victory: ret.victory, cleared: [...applied.cleared], keyEarned: applied.keyEarned };
+      if (ret.victory) {
+        this.notify(applied.keyEarned ? '取得双齿铜钥。' : '已清除交战的守卫。');
+      } else {
+        this.notify('败退，回到遇敌前的位置。');
+      }
+      // 2) 落点：遇敌点（世界像素）；不可站则找最近可站格。
+      const point = ret.point;
+      if (point && Number.isFinite(point.x) && Number.isFinite(point.y)) {
+        const heading = Number.isFinite(point.heading) ? (point.heading as number) : -Math.PI / 2;
+        let pos: MapPoint = { x: point.x, y: point.y };
+        if (!canStandAt(this.room, pos, KITCHEN_PLAYER_FOOT)) {
+          const tile = worldToTile(this.room, pos);
+          if (tile) {
+            const near = nearestStandable(this.room, tile.col, tile.row);
+            pos = tileCenter(this.room, near[0], near[1]);
+          } else {
+            pos = tileCenter(this.room, this.room.spawn.at[0], this.room.spawn.at[1]);
+          }
+        }
+        facing = facingFromVector(Math.cos(heading), Math.sin(heading), 'up');
+        this.headingRad = heading;
+        player.moveTo(pos, facing, false, 0);
+        this.cameras.main.centerOn(pos.x, pos.y);
+      } else {
+        const spawnPos = tileCenter(this.room, this.room.spawn.at[0], this.room.spawn.at[1]);
+        player.moveTo(spawnPos, this.room.spawn.facing, false, 0);
+        this.cameras.main.centerOn(spawnPos.x, spawnPos.y);
+      }
+      this.headingRad = facingToRadians(facing);
+      // 3) 保存归约结果（预览不写盘；FieldBag 在 preview 下只写内存样本）。
+      this.commitStateNow();
+      this.enemies?.resumeAfterReturn(Math.max(REENTRY_GRACE_MS, 0));
+    } else if (this.preview && this.previewSpot) {
+      const tile = this.spawnTile();
+      const pos = tileCenter(this.room, tile[0], tile[1]);
+      player.moveTo(pos, this.room.spawn.facing, false, 0);
+      this.cameras.main.centerOn(pos.x, pos.y);
+    } else {
+      const spawnPos = tileCenter(this.room, this.room.spawn.at[0], this.room.spawn.at[1]);
+      this.cameras.main.centerOn(spawnPos.x, spawnPos.y);
+    }
+    this.headingRad = facingToRadians(facing);
+  }
+
+  override update(_time: number, delta: number): void {
+    if (!this.ctx) return;
+    this.syncControl();
+    if (!this.ready) return;
+
+    // 顶部目标与 HUD 读数：即便世界被菜单/地图冻住，读数也跟着当前状态收敛。
+    this.objective.value = this.puzzles?.objective() ?? DEFAULT_OBJECTIVE;
+    this.syncNotice();
+    this.syncQuests();
+    this.syncHud();
+
+    // pendingBattle 必须在 hardPaused() 早退**之前**消费：玩家在帧间按 K / 点攻击键时
+    // `requestBattle()` 已把 pendingBattle 置上，而 `hardPaused()` 包含它——
+    // 若先判 hardPaused 就会永远卡在 pendingBattle=true、不切战斗（C3 2026-12-19 实测）。
+    if (this.pendingBattle && !this.warping) {
+      const launch = this.pendingBattle;
+      this.pendingBattle = null;
+      this.enterBattleWithWarp(launch);
+      return;
+    }
+    if (this.hardPaused()) {
+      this.updateNear();
+      this.syncMarkersAndBar();
+      return;
+    }
+
+    if (this.enemies?.busy !== true) {
+      this.updateMovement(Math.min(delta, 100));
+    } else {
+      this.moveSpeed = 0;
+      this.player.moveTo(this.player.position, this.player.facing, false, 0);
+    }
+    this.updateVision(delta);
+    this.enemies?.setPosture(this.sneak ? 0.55 : this.running ? 1.35 : 1);
+    this.enemies?.update(delta);
+    // 帧内触发（被追上 / 警戒中主动攻击）：enemies.update() 里调 ctx.battle() 设上 pending。
+    if (this.pendingBattle && !this.warping) {
+      const launch = this.pendingBattle;
+      this.pendingBattle = null;
+      this.enterBattleWithWarp(launch);
+      return;
+    }
+    this.puzzles?.update(delta);
+    this.chests?.update();
+    this.garden?.update(delta);
+    // 机关改了 state 可能没自己 changed()（例如纯表现阶段）；room 引用变了就补一次同步。
+    this.flushExploreSave();
+    this.updateNear();
+    this.syncMarkersAndBar();
+  }
+
+  // ------------------------------------------------------------------ 上下文回调
+
+  private notify(text: string): void {
+    if (typeof text !== 'string' || text.length === 0) return;
+    this.lastNotice = text;
+    this.notice.value = text;
+    this.noticeUntil = this.time.now + NOTICE_MS;
+  }
+
+  private syncNotice(): void {
+    if (this.notice.value !== '' && this.time.now > this.noticeUntil) this.notice.value = '';
+  }
+
+  /**
+   * `ctx.changed()`：唯一的状态提交口。
+   *
+   * 只有**真正改变通行几何**（开门/升桥/北拱门/完成改写房间 ASCII）时才换 `room` 引用、
+   * 重建白雾并重算视野；开宝箱/转狮/重映这类不改碰撞的变更只写盘 + 收敛标记，
+   * 避免每次开箱都重建房间与迷雾（也让 C3 的巡逻不会因 `ctx.room` 换引用被无谓重建）。
+   */
+  private changed(): void {
+    const geometryChanged = this.refreshRoom();
+    if (geometryChanged) {
+      if (this.fog) this.fog.rebuild(this.room);
+      this.commitStateNow();
+      // 动态房间换引用后，当前视野/金圈/攻击环立刻按新墙算一次。
+      if (this.ready) {
+        this.updateVision(0, true);
+        this.syncMarkersAndBar();
+      }
+      return;
+    }
+    this.commitStateNow();
+    if (this.ready) this.syncMarkersAndBar();
+  }
+
+  /** 重算 `ciningRoom(state)`；ASCII 完全一致时保留旧 `room` 引用（返回 false = 几何未变）。 */
+  private refreshRoom(): boolean {
+    if (!this.state || !this.ctx || !this.room) return false;
+    const next = ciningRoom(this.state);
+    const same = next.size[0] === this.room.size[0] && next.size[1] === this.room.size[1]
+      && next.tileSize === this.room.tileSize
+      && next.ascii.length === this.room.ascii.length
+      && next.ascii.every((line, index) => line === this.room.ascii[index]);
+    if (same) return false;
+    this.room = next;
+    this.ctx.room = next;
+    return true;
+  }
+
+  /** 把当前状态（含探索格）写回周目；失败只提示，不回滚内存状态。 */
+  private commitStateNow(): void {
+    if (!this.state || !this.bag || !this.ctx) return;
+    setCiningExplored(this.state, this.explored);
+    this.exploreDirty = false;
+    this.exploreSaveAt = 0;
+    const ok = this.bag.saveCining(this.state);
+    if (!ok) this.notify('进度保存失败');
+  }
+
+  private flushExploreSave(): void {
+    if (!this.exploreDirty) return;
+    if (this.time.now < this.exploreSaveAt) return;
+    this.commitStateNow();
+  }
+
+  private requestBattle(request: CiningBattleRequest): boolean {
+    if (this.hardPaused()) return false;
+    if (this.pendingBattle || this.warping) return false;
+    // 进战前把已探索格一起落盘；预览不写盘（FieldBag 只写内存样本）。
+    this.commitStateNow();
+    // carry：C5 的 `makeCiningCarry(run)` = `{ cining: 完整快照（含 20 箱已开记录） }`；
+    // 预览再附整份 RunStateV1 内存样本（返场不退回初始周目），战斗只存不读、原样带回。
+    const run = this.bag.read();
+    const base = makeCiningCarry(run);
+    const carry: CiningCarry = this.preview ? { ...base, run } : { ...base };
+    const launch = toCiningBattleLaunch(request, { preview: this.preview, seed: this.seed, carry });
+    this.pendingBattle = launch;
+    return true;
+  }
+
+  private hardPaused(): boolean {
+    return !this.ready
+      || this.warping
+      || this.expelling
+      || this.pendingBattle !== null
+      || this.mapOpen
+      || this.menuModal?.open === true
+      || this.exitModal?.open === true
+      || this.questPanel?.open === true;
+  }
+
+  // ------------------------------------------------------------------ 移动 / 视野
+
+  private setSneak(on: boolean): void {
+    if (this.sneak === on) return;
+    this.sneak = on;
+    this.sneakOn.value = on;
+    this.player?.setCrouch(on);
+    audioDirector.playSfxAt(CH01_KITCHEN_ASSET_KEYS.audio.stepB, {
+      volume: on ? 0.32 : 0.28,
+      rate: on ? 1.15 : 1.05,
+    });
+  }
+
+  private flashSneakHint(text: string): void {
+    this.sneakHint.value = text;
+    this.sneakHintUntil = this.time.now + SNEAK_HINT_MS;
+  }
+
+  private toggleSneak(): void {
+    if (this.hardPaused() || this.enemies?.busy === true) return;
+    if (this.sneak) {
+      this.setSneak(false);
+      return;
+    }
+    if (!canStartSneak(this.room, this.player.position)) {
+      this.flashSneakHint('贴着墙才能潜行');
+      return;
+    }
+    this.setSneak(true);
+  }
+
+  private updateMovement(deltaMs: number): void {
+    const player = this.player;
+    if (!player) return;
+    if (this.sneak && !canKeepSneak(this.room, player.position, true)) this.setSneak(false);
+    const keys = this.keys;
+    let ix = 0;
+    let iy = 0;
+    if (keys) {
+      if (keys.A.isDown || keys.LEFT.isDown) ix -= 1;
+      if (keys.D.isDown || keys.RIGHT.isDown) ix += 1;
+      if (keys.W.isDown || keys.UP.isDown) iy -= 1;
+      if (keys.S.isDown || keys.DOWN.isDown) iy += 1;
+    }
+    const { direction, moving, running, speedScale, stickRunning } = kitchenMovement(
+      ix,
+      iy,
+      keys?.R.isDown === true,
+      this.sneak,
+      this.joystick?.vector,
+      this.stickRunning,
+      settings.controls.sensitivity,
+    );
+    this.running = running;
+    this.stickRunning = stickRunning;
+    this.joystick?.setMode(this.sneak ? 'sneak' : running ? 'run' : 'walk');
+    const gaze = this.look.sample(moving, this.lookSide);
+    const aim = gaze ?? direction;
+    if (moving || gaze) this.headingRad = Math.atan2(aim.y, aim.x);
+    const facing = facingFromVector(aim.x, aim.y, player.facing);
+    if (!moving) {
+      this.moveSpeed = 0;
+      player.moveTo(player.position, facing, false, 0);
+      return;
+    }
+    const speed = this.sneak ? 130 : running ? 380 : 250 * speedScale;
+    this.moveSpeed = speed;
+    const step = (speed * deltaMs) / 1000;
+    const result = moveWithCollision(this.room, player.position, { x: direction.x * step, y: direction.y * step }, KITCHEN_PLAYER_FOOT);
+    const distance = gaitDistance(player.position, result.position);
+    const moved = distance > 0;
+    player.moveTo(result.position, facing, moved, deltaMs);
+    if (moved) this.advanceFootsteps(distance);
+  }
+
+  private advanceFootsteps(distance: number): void {
+    if (!Number.isFinite(distance) || distance <= 0) return;
+    this.stepDistance += distance;
+    const stride = (this.sneak ? CROUCH_CYCLE : WALK_CYCLE) / 2;
+    if (this.stepDistance < stride) return;
+    this.stepDistance %= stride;
+    this.stepFlip = !this.stepFlip;
+    audioDirector.playSfxAt(
+      this.stepFlip ? CH01_KITCHEN_ASSET_KEYS.audio.stepB : CH01_KITCHEN_ASSET_KEYS.audio.stepA,
+      { volume: 0.16, rate: this.stepFlip ? 1.02 : 0.98 },
+    );
+  }
+
+  /** 与御膳房同一套有限射程：比视口设计高度远一点，屏幕内全亮、一屏外分段揭开。 */
+  private visionRange(): number {
+    return getViewportPlan().designHeight * 1.2;
+  }
+
+  private updateVision(dt: number, force = false): void {
+    this.visionClock += dt;
+    if (!force && this.visionClock < 100) return;
+    if (!this.player || !this.room) return;
+    this.visionClock = 0;
+    const polygon = castVisionPolygon(this.room, this.player.position, this.headingRad, {
+      fovDeg: 120,
+      range: this.visionRange(),
+      ambientRange: 2.5 * this.room.tileSize,
+      rays: 96,
+    });
+    const tiles = tilesInPolygon(this.room, this.player.position, polygon.points, polygon.wallTiles);
+    this.visible.clear();
+    let added = false;
+    for (const key of tiles) {
+      this.visible.add(key);
+      if (!this.explored.has(key)) {
+        this.explored.add(key);
+        added = true;
+      }
+    }
+    this.fog?.update({
+      polygon,
+      visible: this.visible,
+      explored: this.explored,
+      at: this.player.position,
+      facing: this.player.facing,
+      heading: this.headingRad,
+    });
+    if (added) {
+      this.exploreDirty = true;
+      this.exploreSaveAt = this.time.now + EXPLORE_SAVE_DEBOUNCE_MS;
+    }
+  }
+
+  // ------------------------------------------------------------------ 交互 / 攻击
+
+  /** 交互动作选择：机关 > 地面拾取 > 宝箱（契约顺序，不按距离抢）。 */
+  private pickAction(): { action: { readonly label: string; readonly at: MapPoint; readonly run: () => void }; source: 'puzzle' | 'pickup' | 'chest' } | null {
+    if (!this.player) return null;
+    const feet = this.player.position;
+    const inReach = (at: MapPoint): boolean => Math.hypot(at.x - feet.x, at.y - feet.y) <= ACTION_REACH;
+    const puzzle = this.puzzles?.action() ?? null;
+    if (puzzle && inReach(puzzle.at)) return { action: puzzle, source: 'puzzle' };
+    const pickup = this.enemies?.pickup() ?? null;
+    if (pickup && inReach(pickup.at)) return { action: pickup, source: 'pickup' };
+    const chest = this.chests?.action() ?? null;
+    if (chest && inReach(chest.at)) return { action: chest, source: 'chest' };
+    return null;
+  }
+
+  private updateNear(): void {
+    if (this.hardPaused() || this.enemies?.busy === true) {
+      this.currentAction = null;
+      this.lastActionSource = null;
+      this.interactAvailable.value = false;
+      this.interactLabel.value = interactHint('交互');
+      return;
+    }
+    const picked = this.pickAction();
+    this.currentAction = picked?.action ?? null;
+    this.lastActionSource = picked?.source ?? null;
+    if (this.currentAction) {
+      this.interactAvailable.value = true;
+      this.interactLabel.value = interactHint(this.currentAction.label);
+    } else {
+      this.interactAvailable.value = false;
+      this.interactLabel.value = interactHint('交互');
+    }
+  }
+
+  private interact(): void {
+    if (this.hardPaused() || this.enemies?.busy === true) return;
+    const picked = this.pickAction();
+    if (!picked) {
+      this.updateNear();
+      return;
+    }
+    this.currentAction = picked.action;
+    this.lastActionSource = picked.source;
+    audioDirector.playClick();
+    picked.action.run();
+    // 模块在 run() 里已经改了 state 并（应当）调了 ctx.changed()；这里再收敛一次 HUD/环。
+    if (this.ready) {
+      this.updateNear();
+      this.syncMarkersAndBar();
+    }
+  }
+
+  private attack(): void {
+    if (this.hardPaused() || this.enemies?.busy === true) return;
+    if (this.enemies?.attackLabel === null || this.enemies === null) return;
+    this.enemies.attack();
+  }
+
+  private syncHud(): void {
+    const enemies = this.enemies;
+    if (enemies) {
+      const state = enemies.attackState;
+      this.attackState.value = state;
+      this.attackAvailable.value = enemies.attackLabel !== null && !enemies.busy && !this.hardPaused();
+      this.attackLabel.value = enemies.attackLabel ?? interactHint('攻击', BACKSTAB_KEY);
+      const id = enemies.disguiseId;
+      this.disguiseVisible.value = id !== null && !this.hardPaused();
+      // 只显示巡逻表里的 label（重映按掌花太监）；没有标签就留空，绝不把内部 id 写进 HUD。
+      this.disguiseName.value = enemies.disguiseLabel ?? '';
+      const remain = Math.max(0, enemies.disguiseRemainingMs);
+      this.disguiseClock.value = formatStealthCountdown(remain);
+      this.disguiseCritical.value = stealthCountdownCritical(remain);
+    }
+    this.sneakOn.value = this.sneak;
+    const ready = this.ready && !this.hardPaused() && this.enemies?.busy !== true
+      && canStartSneak(this.room, this.player.position);
+    this.sneakReady.value = ready;
+    if (this.sneakHint.value !== '' && this.time.now > this.sneakHintUntil) this.sneakHint.value = '';
+    this.actionHidden.value = this.warping || this.expelling || this.pendingBattle !== null;
+    this.overlayOpen.value = this.mapOpen || this.menuModal?.open === true || this.exitModal?.open === true
+      || this.questPanel?.open === true;
+  }
+
+  private syncControl(): void {
+    const blocked = this.hardPaused() || this.enemies?.busy === true;
+    if (blocked) {
+      this.running = false;
+      this.moveSpeed = 0;
+      if (this.keys) {
+        for (const key of Object.values(this.keys)) if (key.isDown) key.reset();
+      }
+      this.look.reset();
+    }
+    this.joystick?.syncEnabled(!blocked);
+  }
+
+  /** 目标星标 / 屏幕边缘箭头 + 攻击锁定环 + 交互金圈 + 警觉条。 */
+  private syncMarkersAndBar(): void {
+    const player = this.player;
+    if (!player) return;
+    const blocked = this.hardPaused() || this.enemies?.busy === true;
+    if (blocked) {
+      this.questMarkers?.hide();
+      this.attackRing?.setVisible(false);
+      this.highlightRing?.setVisible(false);
+      this.exposureBar?.setVisible(false);
+      return;
+    }
+    // 任务追踪：只指向玩家追踪且目标已知的那条；目标在雾外时 quest.target 为 null，不画。
+    this.syncQuests();
+    const marker = trackedQuest(this.questViews, this.tracking.trackedId)?.target ?? null;
+    if (marker && this.questMarkers) {
+      this.questMarkers.sync({
+        player: player.position,
+        target: marker,
+        anchor: { x: marker.x, y: marker.y - 40 },
+        camera: this.cameras.main,
+        safeInsets: this.mvvm.root.safeAreaInsets,
+      });
+    } else {
+      this.questMarkers?.hide();
+    }
+    const target = this.enemies?.attackTargetPosition ?? null;
+    if (target && this.attackRing) {
+      this.attackRing.setPosition(target.x, target.y).setVisible(true);
+      const state = this.attackState.value;
+      this.attackRing.setStrokeStyle(2.4, attackToneColor(state), attackToneAlpha(state));
+    } else {
+      this.attackRing?.setVisible(false);
+    }
+    const action = this.currentAction;
+    if (action && this.highlightRing) {
+      this.highlightRing.setPosition(action.at.x, action.at.y).setVisible(true);
+    } else {
+      this.highlightRing?.setVisible(false);
+    }
+    this.syncExposureBar();
+  }
+
+  private syncExposureBar(): void {
+    const g = this.exposureBar;
+    const enemies = this.enemies;
+    if (!g) return;
+    const value = enemies?.exposure ?? 0;
+    if (!enemies || value < 0.5) {
+      g.setVisible(false);
+      g.clear();
+      return;
+    }
+    const plan = getViewportPlan();
+    const safeTop = this.mvvm.root.safeAreaInsets.top;
+    const width = 220;
+    const height = 10;
+    const x = 26;
+    const y = safeTop + 150;
+    g.setVisible(true);
+    g.clear();
+    g.fillStyle(AVM_THEME.colors.background, 0.72);
+    g.fillRoundedRect(x - 8, y - 8, width + 16, height + 20, 8);
+    g.fillStyle(AVM_THEME.colors.surfaceAlt, 1);
+    g.fillRoundedRect(x, y, width, height, 5);
+    const ratio = Math.max(0, Math.min(1, value / 100));
+    const color = ratio >= 0.8 ? AVM_THEME.colors.danger : AVM_THEME.colors.focusRing;
+    g.fillStyle(color, 1);
+    g.fillRoundedRect(x, y, Math.max(height, width * ratio), height, 5);
+    void plan;
+  }
+
+  // ------------------------------------------------------------------ 任务追踪
+
+  /** 现在能不能打开任务面板：转场/菜单/地图/战斗交接/敌人演出期间都不行。 */
+  private canOpenQuests(): boolean {
+    return this.ready && !this.warping && !this.expelling && this.pendingBattle === null
+      && !this.mapOpen && this.menuModal?.open !== true && this.exitModal?.open !== true
+      && this.questPanel?.open !== true && this.enemies?.busy !== true;
+  }
+
+  /**
+   * 每帧收敛任务快照与追踪状态（规则在 `src/story/quests.ts`，这里只转调）。
+   * - 当前机关阶段只有一条进行中；默认自动追踪它（`primaryQuestId`）；
+   * - 玩家点「停止追踪」后保持关闭，直到再次点亮或重进场景；
+   * - 当前条完成后自动续追下一条（东院先开时：铃门 → 东桥 → 西线）。
+   */
+  private syncQuests(): void {
+    const views = this.puzzles?.questViews() ?? [];
+    this.questViews = views;
+    const autoId = primaryQuestId(views);
+    this.tracking = reconcileTracking(this.tracking, 'cining', views, autoId);
+    const available = this.canOpenQuests();
+    this.questsAvailable.value = available;
+    const current = trackedQuest(views, this.tracking.trackedId) ?? views.find((row) => row.status === 'active') ?? null;
+    this.questSummary.value = available ? current?.detail ?? this.objective.value : this.objective.value;
+  }
+
+  /** 左上角目标区 → 任务面板（完成项可回看；只读快照，追踪改动交回 `withManualToggle`）。 */
+  private openQuests(): void {
+    if (!this.canOpenQuests()) return;
+    this.look.reset();
+    this.syncQuests();
+    this.questPanel = openQuestPanel(this.mvvm, {
+      location: '慈宁宫',
+      quests: this.questViews,
+      trackedId: this.tracking.trackedId,
+      onToggleTrack: (id) => {
+        const quest = this.questViews.find((item) => item.id === id);
+        if (!quest) return this.tracking.trackedId;
+        this.tracking = withManualToggle(this.tracking, quest);
+        return this.tracking.trackedId;
+      },
+      onClosed: () => {
+        this.questPanel = null;
+        this.syncHud();
+      },
+    });
+    this.syncHud();
+  }
+
+  // ------------------------------------------------------------------ 输入安装
+
+  private installInput(): void {
+    const controls = controlSettings(this.preview);
+    this.joystick = new VirtualJoystick(this, controls, () => ciningSlots(controls).width, 96, () => {
+      const slots = ciningSlots(controls);
+      const plan = getViewportPlan();
+      const origin = actionBoxOrigin(controls, slots.width, slots.height, plan.designWidth, plan.designHeight, this.mvvm.root.safeAreaInsets);
+      return [slots.sneak, slots.attack, slots.interact].map((slot) => ({
+        left: origin.left + slot.left,
+        top: origin.top + slot.top,
+        width: slot.width,
+        height: slot.height,
+      }));
+    });
+
+    const keyboard = this.input.keyboard;
+    if (keyboard) {
+      this.keys = keyboard.addKeys('W,A,S,D,UP,DOWN,LEFT,RIGHT,R') as unknown as MovementKeys;
+      keyboard.on('keydown-E', this.onInteractKey, this);
+      keyboard.on(`keydown-${BACKSTAB_KEY}`, this.onAttackKey, this);
+      keyboard.on('keydown-SHIFT', this.onSneakKey, this);
+      keyboard.on('keydown-SPACE', this.onAdvanceKey, this);
+      keyboard.on('keydown-ENTER', this.onAdvanceKey, this);
+    }
+    this.input.once('pointerdown', () => audioDirector.unlock());
+    this.input.on('pointerdown', this.onScenePointerDown, this);
+    this.input.on('pointermove', this.onLookMove, this);
+    this.input.on('pointerup', this.onLookUp, this);
+    this.input.on('pointerupoutside', this.onLookUp, this);
+    this.input.on('gameout', this.onLookMouseOut, this);
+    this.game.events.on(Phaser.Core.Events.BLUR, this.look.reset, this.look);
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, this.onShutdown, this);
+  }
+
+  protected override content(): void {
+    buildCiningHud({
+      controls: controlSettings(this.preview),
+      objective: this.objective,
+      questSummary: this.questSummary,
+      questsAvailable: this.questsAvailable,
+      onQuests: () => this.openQuests(),
+      notice: this.notice,
+      interactLabel: this.interactLabel,
+      interactAvailable: this.interactAvailable,
+      attackLabel: this.attackLabel,
+      attackAvailable: this.attackAvailable,
+      attackState: this.attackState,
+      sneakOn: this.sneakOn,
+      sneakReady: this.sneakReady,
+      sneakHint: this.sneakHint,
+      disguiseVisible: this.disguiseVisible,
+      disguiseName: this.disguiseName,
+      disguiseClock: this.disguiseClock,
+      disguiseCritical: this.disguiseCritical,
+      actionHidden: this.actionHidden,
+      overlayOpen: this.overlayOpen,
+      onMenu: () => {
+        audioDirector.playClick();
+        this.openMenu();
+      },
+      onMap: () => {
+        audioDirector.playClick();
+        if (this.mapOpen) this.closeMap();
+        else this.openMap();
+      },
+      onInteract: () => this.interact(),
+      onAttack: () => this.attack(),
+      onSneak: () => this.toggleSneak(),
+      makeIcon: (key, size, tint) => this.add.image(0, 0, key).setOrigin(0, 0).setDisplaySize(size, size).setTint(tint),
+    });
+  }
+
+  private onInteractKey(event: KeyboardEvent): void {
+    if (event.repeat) return;
+    if (this.hardPaused() || this.mvvm.modal.top !== null) return;
+    event.preventDefault();
+    this.interact();
+  }
+
+  private onAttackKey(event: KeyboardEvent): void {
+    if (event.repeat) return;
+    if (this.hardPaused() || this.mvvm.modal.top !== null) return;
+    event.preventDefault();
+    this.attack();
+  }
+
+  private onSneakKey(event: KeyboardEvent): void {
+    if (event.repeat) return;
+    if (this.hardPaused() || this.mvvm.modal.top !== null) return;
+    event.preventDefault();
+    this.toggleSneak();
+  }
+
+  private onAdvanceKey(event: KeyboardEvent): void {
+    if (event.repeat) return;
+    if (this.mapOpen) {
+      event.preventDefault();
+      this.closeMap();
+      return;
+    }
+    if (this.hardPaused() || this.mvvm.modal.top !== null) return;
+    event.preventDefault();
+    if (this.interactAvailable.value) this.interact();
+  }
+
+  private onScenePointerDown(pointer: Phaser.Input.Pointer): void {
+    if (this.mapOpen || this.hardPaused() || this.mvvm.modal.top !== null) return;
+    if (isPointerOnUiControl(this, pointer) || this.joystick?.containsPointer(pointer) === true) return;
+    if (!this.joystick?.isEnabled) return;
+    if (!pointer.wasTouch && pointer.button !== 0) return;
+    if (isPointerOnUiControl(this, pointer, ['stage-header', 'cining-controls'])) return;
+    this.look.begin(pointer, getViewportPlan().gameWidth, this.lookSide);
+  }
+
+  private onLookMove(pointer: Phaser.Input.Pointer): void {
+    if (pointer.isDown) this.look.move(pointer);
+  }
+
+  private onLookUp(pointer: Phaser.Input.Pointer): void {
+    this.look.release(pointer.id, pointer.wasCanceled);
+  }
+
+  private onLookMouseOut(): void {
+    this.look.release(0, true);
+  }
+
+  protected override onBack(): boolean | void {
+    if (this.mapOpen) {
+      this.closeMap();
+      return true;
+    }
+    return undefined;
+  }
+
+  // ------------------------------------------------------------------ 地图
+
+  private openMap(): void {
+    if (this.mapOpen || this.hardPaused() || this.enemies?.busy === true) return;
+    const view = {
+      room: this.room,
+      state: this.state,
+      explored: this.explored,
+      visible: this.visible,
+      player: this.player.position,
+      facing: this.player.facing,
+      gates: CINING_GATES,
+      zones: CINING_ZONES,
+      lions: CINING_POINTS.lions,
+      exit: CINING_POINTS.exit,
+    };
+    const texture = drawCiningMap(this, view, MAP_TEXTURE_KEY);
+    if (!texture) {
+      this.notify('地图绘制失败');
+      return;
+    }
+    this.mapOpen = true;
+    this.mapIgnorePointerUntil = this.time.now + MAP_IGNORE_POINTER_MS;
+    this.look.reset();
+    this.mapOverlay = new CiningMapOverlay(this, view, texture);
+    this.input.on('pointerdown', this.onMapPointerDown, this);
+    this.syncHud();
+  }
+
+  private onMapPointerDown(): void {
+    if (!this.mapOpen) return;
+    if (this.time.now < this.mapIgnorePointerUntil) return;
+    this.closeMap();
+  }
+
+  private closeMap(): void {
+    if (!this.mapOpen) return;
+    this.mapOpen = false;
+    this.input.off('pointerdown', this.onMapPointerDown, this);
+    this.mapOverlay?.destroy();
+    this.mapOverlay = null;
+    if (this.textures.exists(MAP_TEXTURE_KEY)) this.textures.remove(MAP_TEXTURE_KEY);
+    this.syncHud();
+  }
+
+  // ------------------------------------------------------------------ 菜单 / 存读档
+
+  private saveAvailability(): SaveAvailability {
+    return evaluateSaveAvailability({
+      preview: this.preview,
+      module: 'ch01Cining',
+      phase: 'explore',
+      dialogue: false,
+      performance: false,
+      transition: this.warping || this.expelling || this.pendingBattle !== null,
+      cutscene: false,
+      card: false,
+      ended: false,
+      modalOpen: this.menuModal?.open === true || this.mapOpen,
+    });
+  }
+
+  private openMenu(): void {
+    if (this.mapOpen) this.closeMap();
+    if (this.menuModal?.open === true || this.questPanel?.open === true) return;
+    if (!this.ready || this.warping || this.expelling || this.pendingBattle !== null) return;
+    this.look.reset();
+    // 打开存档菜单前把当前周目（含 explored）落一次盘。
+    this.commitStateNow();
+    this.menuModal = openGameMenu(this.mvvm, {
+      preview: this.preview,
+      availability: this.saveAvailability(),
+      sceneLabel: '慈宁宫',
+      onSave: (slot) => this.saveToSlot(slot),
+      onLoad: (save) => {
+        void this.loadSave(save);
+      },
+      onRequestTitle: () => this.openExitConfirm(),
+      run: this.bag.read(),
+      allowItemUse: true,
+      allowSkillUpgrade: true,
+      onUpgradeSkill: (characterId, skillId) => this.bag.upgradeSkill(characterId, skillId),
+      allowHeartUnlock: true,
+      onUnlockHeartNode: (characterId, nodeId) => this.bag.unlockHeartNode(characterId, nodeId),
+      onViewItem: (id) => this.bag.view(id),
+      onUseItem: (id) => this.bag.use(id),
+      onExchangeChips: () => this.bag.exchangeChips(),
+      onClose: () => {
+        this.menuModal = null;
+        this.syncHud();
+      },
+    });
+    this.syncHud();
+  }
+
+  private saveToSlot(slot: SaveSlotId): SaveWriteResult {
+    const player = this.player;
+    if (!player) return { ok: false, slot, reason: 'serialize' };
+    this.commitStateNow();
+    return saveCiningSlot({
+      slot,
+      objective: this.objective.value || DEFAULT_OBJECTIVE,
+      bgmId: bgmManager.currentBgmId,
+      player: {
+        x: player.position.x - this.room.origin.x,
+        y: player.position.y - this.room.origin.y,
+        facing: player.facing,
+      },
+      run: this.bag.read(),
+    });
+  }
+
+  private async loadSave(save: SaveDataV1): Promise<void> {
+    audioDirector.stopAllLoops();
+    await restoreSaveFromScene(this, save, { preview: this.preview });
+  }
+
+  private openExitConfirm(): void {
+    if (this.exitModal?.open === true) return;
+    this.exitModal = openKitchenExitConfirm(this.mvvm, {
+      onTitle: () => {
+        void enterModule(this, 'title');
+      },
+      onClose: () => {
+        this.exitModal = null;
+        this.syncHud();
+      },
+    });
+    this.syncHud();
+  }
+
+  // ------------------------------------------------------------------ 转场：进战斗 / 被逐
+
+  private enterBattleWithWarp(launch: CiningBattleLaunch): void {
+    if (this.warping || this.warp) return;
+    this.warping = true;
+    this.look.reset();
+    this.setSneak(false);
+    this.actionHidden.value = true;
+    this.page?.setVisible(false);
+    this.questMarkers?.hide();
+    this.attackRing?.setVisible(false);
+    this.highlightRing?.setVisible(false);
+    this.exposureBar?.setVisible(false);
+    this.setJoystickVisible(false);
+    this.warp = playDreamWarp(this, {
+      reduced: this.reduced,
+      onComplete: () => {
+        void enterModule(this, 'battleCining', launch).catch((error: unknown) => {
+          console.warn('[ch01-cining] 进入战斗失败', error);
+          this.warping = false;
+          this.warp = null;
+          this.page?.setVisible(true);
+          this.setJoystickVisible(true);
+          this.enemies?.resumeAfterReturn(800);
+          this.syncHud();
+        });
+      },
+    });
+  }
+
+  private setJoystickVisible(visible: boolean): void {
+    const joystick = this.joystick as unknown as {
+      base?: Phaser.GameObjects.Graphics;
+      knob?: Phaser.GameObjects.Graphics;
+    } | null;
+    joystick?.base?.setVisible(visible);
+    joystick?.knob?.setVisible(visible);
+  }
+
+  /** C3 回调：警觉满格被梦域吐回南夹道入口（无对白；短白闪 + 短提示）。 */
+  private handleExpel(): void {
+    if (this.warping || this.pendingBattle || this.expelling || !this.ready) return;
+    this.expelling = true;
+    this.setSneak(false);
+    this.look.reset();
+    const finish = (): void => {
+      const spawn = tileCenter(this.room, this.room.spawn.at[0], this.room.spawn.at[1]);
+      this.player.moveTo(spawn, this.room.spawn.facing, false, 0);
+      this.headingRad = facingToRadians(this.room.spawn.facing);
+      this.cameras.main.centerOn(spawn.x, spawn.y);
+      this.enemies?.resumeAfterExpel();
+      this.expelling = false;
+      this.notify('被梦域吐了出去，回到南夹道入口。');
+      this.updateVision(0, true);
+      this.syncHud();
+    };
+    if (this.reduced) {
+      finish();
+      return;
+    }
+    this.cameras.main.flash(180, 233, 229, 220);
+    this.time.delayedCall(180, finish);
+  }
+
+  // ------------------------------------------------------------------ 关停
+
+  private onShutdown(): void {
+    this.ready = false;
+    this.mapOverlay?.destroy();
+    this.mapOverlay = null;
+    this.mapOpen = false;
+    this.input.off('pointerdown', this.onMapPointerDown, this);
+    this.input.off('pointerdown', this.onScenePointerDown, this);
+    this.input.off('pointermove', this.onLookMove, this);
+    this.input.off('pointerup', this.onLookUp, this);
+    this.input.off('pointerupoutside', this.onLookUp, this);
+    this.input.off('gameout', this.onLookMouseOut, this);
+    this.game.events.off(Phaser.Core.Events.BLUR, this.look.reset, this.look);
+    this.look.reset();
+    const keyboard = this.input.keyboard;
+    if (keyboard) {
+      keyboard.off('keydown-E', this.onInteractKey, this);
+      keyboard.off(`keydown-${BACKSTAB_KEY}`, this.onAttackKey, this);
+      keyboard.off('keydown-SHIFT', this.onSneakKey, this);
+      keyboard.off('keydown-SPACE', this.onAdvanceKey, this);
+      keyboard.off('keydown-ENTER', this.onAdvanceKey, this);
+    }
+    this.keys = null;
+    this.joystick?.destroy();
+    this.joystick = null;
+    this.menuModal?.close('scene');
+    this.menuModal = null;
+    this.exitModal?.close('scene');
+    this.exitModal = null;
+    this.questPanel?.close('scene');
+    this.questPanel = null;
+    this.warp?.destroy();
+    this.warp = null;
+    this.warping = false;
+    // 逆序销毁模块；每个模块只销毁自己的 GameObject。
+    this.chests?.destroy();
+    this.chests = null;
+    this.puzzles?.destroy();
+    this.puzzles = null;
+    this.enemies?.destroy();
+    this.enemies = null;
+    this.fog?.destroy();
+    this.fog = null;
+    this.garden?.destroy();
+    this.garden = null;
+    this.questMarkers?.destroy();
+    this.questMarkers = null;
+    this.attackRing?.destroy();
+    this.attackRing = null;
+    this.highlightRing?.destroy();
+    this.highlightRing = null;
+    this.exposureBar?.destroy();
+    this.exposureBar = null;
+    if (this.textures.exists(MAP_TEXTURE_KEY)) this.textures.remove(MAP_TEXTURE_KEY);
+    if (this.preview) clearFogMemory(this.room?.id ?? 'ch01-cining');
+    audioDirector.stopAllLoops();
+    if (import.meta.env.DEV) {
+      delete (window as unknown as { __avmCining?: unknown }).__avmCining;
+    }
+  }
+
+  // ------------------------------------------------------------------ DEV / 预览验收
+
+  private teleportTo(col: number, row: number): void {
+    if (!this.preview && !this.debug) return;
+    const tile = nearestStandable(this.room, Math.round(col), Math.round(row));
+    const pos = tileCenter(this.room, tile[0], tile[1]);
+    this.player.moveTo(pos, this.player.facing, false, 0);
+    this.cameras.main.centerOn(pos.x, pos.y);
+    this.updateVision(0, true);
+    this.syncMarkersAndBar();
+  }
+
+  private installDebugHook(): void {
+    if (!import.meta.env.DEV) return;
+    const hook = Object.assign(() => this.debugSnapshot(), this.preview
+      ? {
+          teleport: (col: number, row: number): unknown => {
+            this.teleportTo(Number(col), Number(row));
+            return this.debugSnapshot();
+          },
+          interact: (): unknown => {
+            this.interact();
+            return this.debugSnapshot();
+          },
+          attack: (): unknown => {
+            this.attack();
+            return this.debugSnapshot();
+          },
+          openMap: (): unknown => {
+            this.openMap();
+            return this.debugSnapshot();
+          },
+          closeMap: (): unknown => {
+            this.closeMap();
+            return this.debugSnapshot();
+          },
+        }
+      : {});
+    (window as unknown as { __avmCining?: typeof hook }).__avmCining = hook;
+  }
+
+  private debugSnapshot(): unknown {
+    const player = this.player;
+    const controls = controlSettings(this.preview);
+    const tile = player ? worldToTile(this.room, player.position) : null;
+    const dbg = this.enemies?.debug() as Record<string, unknown> | undefined;
+    return {
+      module: 'ch01Cining',
+      sceneKey: SCENE_KEYS.ch01Cining,
+      preview: this.preview,
+      reduced: this.reduced,
+      phase: 'explore',
+      ready: this.ready,
+      roomId: this.room?.id ?? null,
+      roomSize: this.room ? [...this.room.size] : null,
+      tileSize: this.room?.tileSize ?? null,
+      player: player
+        ? {
+            x: Math.round(player.position.x * 100) / 100,
+            y: Math.round(player.position.y * 100) / 100,
+            col: tile?.col ?? null,
+            row: tile?.row ?? null,
+            facing: player.facing,
+            heading: Math.round(this.headingRad * 1000) / 1000,
+            crouching: player.isCrouching,
+          }
+        : null,
+      state: this.state ? { ...this.state, lions: [...this.state.lions], cleared: [...this.state.cleared] } : null,
+      explored: this.explored.size,
+      visible: this.visible.size,
+      fogRevision: this.fog?.revision ?? 0,
+      objective: this.objective.value,
+      notice: this.notice.value,
+      lastNotice: this.lastNotice,
+      lastActionSource: this.lastActionSource,
+      questMarker: this.questMarkers?.state ?? null,
+      puzzleMarker: this.puzzles?.marker() ?? null,
+      questSummary: this.questSummary.value,
+      questsAvailable: this.questsAvailable.value,
+      trackedQuestId: this.tracking.trackedId,
+      tracking: { ...this.tracking },
+      quests: this.questViews.map((quest) => ({
+        id: quest.id,
+        title: quest.title,
+        status: quest.status,
+        targetLabel: quest.targetLabel,
+        target: quest.target,
+      })),
+      questPanelOpen: this.questPanel?.open === true,
+      questPanelView: this.questPanel?.view ?? null,
+      questPanelSelected: this.questPanel?.selectedId ?? null,
+      questPanelTracked: this.questPanel?.trackedId ?? null,
+      interactLabel: this.interactLabel.value,
+      interactAvailable: this.interactAvailable.value,
+      attackLabel: this.attackLabel.value,
+      attackAvailable: this.attackAvailable.value,
+      attackState: this.attackState.value,
+      sneak: this.sneak,
+      sneakReady: this.sneakReady.value,
+      sneakHint: this.sneakHint.value,
+      running: this.running,
+      moveSpeed: Math.round(this.moveSpeed),
+      stickRunning: this.stickRunning,
+      stickVector: this.joystick ? { x: Math.round(this.joystick.vector.x * 1000) / 1000, y: Math.round(this.joystick.vector.y * 1000) / 1000 } : null,
+      layout: controls.layout,
+      hand: controls.hand,
+      stickMode: effectiveStick(controls),
+      controlEnabled: this.joystick?.isEnabled ?? null,
+      mapOpen: this.mapOpen,
+      menuOpen: this.menuModal?.open === true,
+      warping: this.warping,
+      pendingBattle: this.pendingBattle !== null,
+      expelling: this.expelling,
+      lastBattleReturn: this.lastBattleReturn,
+      exposure: this.enemies?.exposure ?? 0,
+      disguiseId: this.enemies?.disguiseId ?? null,
+      disguiseLabel: this.enemies?.disguiseLabel ?? null,
+      disguiseName: this.disguiseName.value,
+      disguiseVisible: this.disguiseVisible.value,
+      disguiseClock: this.disguiseClock.value,
+      enemies: dbg?.enemies ?? null,
+      keyDrop: this.state?.keyDrop ?? null,
+      hasKey: this.state?.hasKey ?? false,
+      battleId: CINING_BATTLE_ID,
+      camera: {
+        scrollX: Math.round(this.cameras.main.scrollX),
+        scrollY: Math.round(this.cameras.main.scrollY),
+        zoom: this.cameras.main.zoom,
+      },
+    };
+  }
+}

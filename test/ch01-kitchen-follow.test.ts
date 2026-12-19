@@ -169,7 +169,9 @@ describe('御膳房第五幕 · 台词与收束（v1.5）', () => {
     const texts = FLIGHT_EXIT_LINES.map((line) => line.text).join('\n');
     expect(texts).toContain('御厨·老麦。传膳放行。');
     expect(texts).toContain('它不点人头');
-    expect(texts).toContain('下一站：养心殿');
+    // 2026-12-19 慈宁宫接线：正式通路出门就进慈宁宫，指路文案必须与落点一致；
+    // 「养心殿待续」只留在预览结束卡上（下一条用例仍然断言卡面文案没变）。
+    expect(texts).toContain('下一站：慈宁宫');
     expect(texts).toContain('左右手各端一个盘子');
   });
 

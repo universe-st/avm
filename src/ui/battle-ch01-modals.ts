@@ -775,6 +775,8 @@ export function openBattleDefeat(
     readonly scene: Phaser.Scene;
     readonly reduced: boolean;
     readonly preview: boolean;
+    /** 预览也允许「回场景」（见胜利卡同名字段）。 */
+    readonly allowReturn?: boolean;
     readonly presentation: ReturnType<typeof defeatPresentation>;
     readonly lines: readonly string[];
     /** 失败结算：经验（本场 10%）/ 升级 / 生命已恢复。预览里是只算不存的演示数据。 */
@@ -854,7 +856,7 @@ export function openBattleDefeat(
               }
               reveal(
                 Row({ width: 'fill', gap: 12, justifyContent: 'center' }, () => {
-                  if (options.preview) {
+                  if (options.preview && options.allowReturn !== true) {
                     Button('重开战斗', {
                       variant: 'secondary',
                       size: 'md',
@@ -873,6 +875,28 @@ export function openBattleDefeat(
                         if (skip.consume()) return;
                         modal?.close();
                         options.onTitle();
+                      },
+                    });
+                  } else if (options.preview) {
+                    // 探索预览里战败：回场景接着走（结算仍是内存演示，不写盘）。
+                    Button('重开战斗', {
+                      variant: 'secondary',
+                      size: 'md',
+                      width: 200,
+                      onClick: () => {
+                        if (skip.consume()) return;
+                        modal?.close();
+                        options.onRestart();
+                      },
+                    });
+                    Button(options.wakeLabel ?? '回慈宁宫', {
+                      variant: 'primary',
+                      size: 'md',
+                      width: 200,
+                      onClick: () => {
+                        if (skip.consume()) return;
+                        modal?.close();
+                        options.onWake();
                       },
                     });
                   } else {
@@ -964,6 +988,11 @@ export function openBattleVictory(
     /** 战斗结算：经验 / 升级 / 当前生命。预览里是只算不存的演示数据。 */
     report?: BattleVictoryReport | null;
     preview: boolean;
+    /**
+     * 预览也允许「回场景」（2026-12-19 复核）：从慈宁宫**探索预览**进战斗时，
+     * 打完要能接着走，不能只剩「重开/返回标题」。只换按钮组，不改变 preview 的「不写盘」语义。
+     */
+    allowReturn?: boolean;
     returnLabel?: string;
     onReturn: () => void;
     onRestart: () => void;
@@ -1054,7 +1083,7 @@ export function openBattleVictory(
               }
               reveal(
                 Row({ width: 'fill', gap: 12, justifyContent: 'center' }, () => {
-                  if (callbacks.preview) {
+                  if (callbacks.preview && callbacks.allowReturn !== true) {
                     Button('重开战斗', {
                       variant: 'secondary',
                       size: 'md',
@@ -1073,6 +1102,28 @@ export function openBattleVictory(
                         if (skip.consume()) return;
                         modal?.close();
                         callbacks.onTitle();
+                      },
+                    });
+                  } else if (callbacks.preview) {
+                    // 探索预览进战斗：能回场景接着走（仍然不写盘，结算只在内存里）。
+                    Button('重开战斗', {
+                      variant: 'secondary',
+                      size: 'md',
+                      width: 200,
+                      onClick: () => {
+                        if (skip.consume()) return;
+                        modal?.close();
+                        callbacks.onRestart();
+                      },
+                    });
+                    Button(callbacks.returnLabel ?? '回慈宁宫', {
+                      variant: 'primary',
+                      size: 'md',
+                      width: 200,
+                      onClick: () => {
+                        if (skip.consume()) return;
+                        modal?.close();
+                        callbacks.onReturn();
                       },
                     });
                   } else {

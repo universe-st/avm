@@ -81,7 +81,9 @@ describe('继续游戏的目标映射', () => {
       'dorm.after': { module: 'ch01Dorm', resume: 'afterBattle' },
       'ch01.complete': { module: 'ch01Dorm', resume: 'complete' },
       'kitchen.explore': { module: 'ch01Kitchen', resume: 'explore' },
-      'kitchen.done': { module: 'ch01Kitchen', resume: 'done' },
+      // 2026-12-19 慈宁宫计划：旧档的「第二节 完」标题继续直达慈宁宫，不再回御膳房回放收尾卡。
+      'kitchen.done': { module: 'ch01Cining', resume: 'explore' },
+      'cining.explore': { module: 'ch01Cining', resume: 'explore' },
     };
     for (const checkpoint of CHECKPOINTS) {
       const destination = continueDestination(checkpoint);

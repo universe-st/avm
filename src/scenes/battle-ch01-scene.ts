@@ -82,6 +82,16 @@ import { battleGuideText, nextBattleGuide, type BattleLesson } from '../story/ba
 import { CH01_FIRST_BATTLE_ID } from '../battle/data/ch01-first';
 import { CH01_KITCHEN_BATTLE_ID, resolveBattleSetup } from '../battle/data/ch01-kitchen';
 import { buildKitchenEncounter, type KitchenEncounterInput } from '../battle/data/kitchen-encounter';
+import {
+  buildCiningEncounter,
+  ciningReturnPayload,
+  ciningVictoryPreviewRun,
+  readCiningCarryRun,
+  CH01_CINING_BATTLE_ID,
+  type CiningBattleLaunch,
+  type CiningEnemyKind,
+  type CiningEncounterInput,
+} from '../battle/data/cining-encounter';
 import { AttackDoubleTap, initialTarget } from '../ui/battle-shortcuts';
 import { ITEM_ICON_KEYS } from '../ui/rpg-menu-model';
 import { battleSkillCard } from '../ui/battle-skill-card';
@@ -178,6 +188,22 @@ const FACING_VALUES: readonly Facing8[] = [
 
 const PREVIEW_PHASES: readonly BattlePreviewPhase[] = ['opening', 'mid', 'victory', 'defeat'];
 
+/**
+ * 舞台预览旋钮 `kinds=eunuch,guard` 的解析（慈宁宫专用）。
+ *
+ * 正式流程的种类由探索侧 `battleKind` 给，只有验收需要在 URL 里直接造「混合怪」，
+ * 所以这里只认两种允许值，别的一律丢掉（防止打出 `kinds=cook` 这种串味组合）。
+ */
+function parseCiningKinds(value: string | undefined): CiningEnemyKind[] | undefined {
+  if (value === undefined) return undefined;
+  const out: CiningEnemyKind[] = [];
+  for (const raw of value.split(',')) {
+    const kind = raw.trim();
+    if (kind === 'eunuch' || kind === 'guard') out.push(kind);
+  }
+  return out.length > 0 ? out : undefined;
+}
+
 function normalizePhase(value: string | undefined): BattlePreviewPhase {
   if (value === 'mid' || value === 'victory' || value === 'defeat') return value;
   return 'opening';
@@ -187,17 +213,46 @@ interface BattleLaunchData {
   readonly encounterId?: string;
   readonly seed?: number;
   readonly preview?: boolean;
-  readonly returnTo?: 'dorm' | 'kitchen';
+  /**
+   * 战斗结束后回哪里。
+   *
+   * `dorm` = 第一章寝室剧情战；`kitchen` = 御膳房遭遇战；`cining` = 慈宁宫遭遇战
+   * （2026-12-19 C3，返场发 `enterModule('ch01Cining', CiningBattleReturn)`）。
+   */
+  readonly returnTo?: 'dorm' | 'kitchen' | 'cining';
   readonly clearedEnemyId?: string;
   readonly kitchenRecap?: KitchenRecap;
   readonly resumeAt?: 'explore' | 'gate';
   /**
-   * 动态遭遇参数（只有御膳房会用）：追击数 → 场上 2×N（上限 4）+ 援军，以及先手。
+   * 动态遭遇参数：追击数 → 场上 2×N（上限 4）+ 援军，以及先手。
+   * 御膳房与慈宁宫共用这个字段（两边的字段语义一致，具体模板由 `encounterId` 分派）；
    * 静态舞台预览不传，走 `resolveBattleSetup`。
    */
-  readonly encounter?: KitchenEncounterInput;
+  readonly encounter?: KitchenEncounterInput | CiningEncounterInput;
+  /**
+   * 参战巡逻 id（慈宁宫用）：允许放在顶层，`encounter.clearedIds` 优先。
+   *
+   * 与御膳房的 `clearedEnemyId` 并存而不是替换：御膳房只清「被攻击的那一只」，
+   * 慈宁宫一场可能同时清掉几只（被追上时全部追击者都参战）。
+   */
+  readonly clearedIds?: readonly string[];
   /** 战斗结束后回御膳房的落点（遇敌点，不是出生点）。 */
   readonly point?: { readonly x: number; readonly y: number; readonly heading?: number };
+  /**
+   * 慈宁宫探索侧的整份周目快照（机关 / 箱子 / 已清怪 / 探索记录）。
+   *
+   * 战斗不解读它，返场时原样送回——C2 每次 `create()` 都会 `new FieldBag()`，
+   * 只回归清怪 id 与钥匙会把机关和 20 箱清空（2026-12-19 lead 复核）。
+   */
+  readonly carry?: Readonly<Record<string, unknown>>;
+  /**
+   * 预览也允许「回场景」（2026-12-19 复核）。
+   *
+   * 从慈宁宫**探索预览**进战斗时，玩家打完要能回去接着走；standalone 舞台预览仍只给
+   * 「重开战斗 / 返回标题」。这个开关**只换按钮组**，不改变 preview 的「不写盘」语义
+   * （永远不能靠传 `preview: false` 来换取返场——那会真的落盘）。
+   */
+  readonly allowReturn?: boolean;
 }
 
 function isBattleLaunchData(value: unknown): value is BattleLaunchData {
@@ -289,8 +344,17 @@ export class BattleCh01Scene extends UIScene {
   /** 失败曲《驱逐》同理：`animateDefeat` 与 `showDefeatOverlay` 两条路径都可能先到。 */
   private defeatBgmStarted = false;
   private layout!: BattleLayout;
-  private launchReturnTo: 'dorm' | 'kitchen' = 'dorm';
+  private launchReturnTo: 'dorm' | 'kitchen' | 'cining' = 'dorm';
   private launchClearedEnemyId: string | null = null;
+  /**
+   * 慈宁宫本场的进战事实（编制 + 参战巡逻 id + 持钥标记）。
+   *
+   * 返场的「清哪些怪 / 给不给铜钥」只从这里算（`ciningReturnPayload`），
+   * 场景不另记一份布尔——否则钥匙会在「预览打了一场」之后凭空出现。
+   */
+  private ciningLaunch: CiningBattleLaunch | null = null;
+  /** 预览是否允许回场景（见 `BattleLaunchData.allowReturn`）。 */
+  private launchAllowReturn = false;
   private kitchenRecap: KitchenRecap | undefined;
   private launchResumeAt: 'explore' | 'gate' = 'explore';
   private launchPoint: { readonly x: number; readonly y: number; readonly heading?: number } | null = null;
@@ -437,11 +501,27 @@ export class BattleCh01Scene extends UIScene {
   private previousEnemy = false;
 
   private get encounterSpeed(): BattleSpeed {
-    return this.isKitchen ? controlSettings(this.preview).battleSpeed : 1;
+    return this.isEncounterBattle ? controlSettings(this.preview).battleSpeed : 1;
   }
 
   private get isKitchen(): boolean {
     return this.setup.arena === 'kitchen';
+  }
+
+  /** 慈宁宫庭院遭遇战（2026-12-19 C3）：与御膳房共用这个战斗场景，只换舞台/返场/结算归属。 */
+  private get isCining(): boolean {
+    return this.setup.arena === 'cining';
+  }
+
+  /**
+   * 「动态遭遇战」的共用口径：御膳房与慈宁宫都要战斗速度设置、追击曲、`approach` 引导文案、
+   * 「回XX」的返场按钮与失败重来。
+   *
+   * 金殿第一场是剧情战，没有这些东西——所以判断收在这里一处，别再散落
+   * `isKitchen || isCining` 到十几个分支里（那正是「加第三个 arena 就漏一处」的来源）。
+   */
+  private get isEncounterBattle(): boolean {
+    return this.isKitchen || this.isCining;
   }
 
   constructor() {
@@ -450,6 +530,8 @@ export class BattleCh01Scene extends UIScene {
 
   init(data: unknown): void {
     this.rawData = data;
+    // 场景实例会被复用：上一场慈宁宫的进战事实（含 carry 快照）不能带进别的战斗。
+    this.ciningLaunch = null;
     const context = isStageLaunchContext(data) ? data : null;
     this.context = context;
     const launch = isBattleLaunchData(data) ? data : null;
@@ -466,14 +548,44 @@ export class BattleCh01Scene extends UIScene {
     // 舞台预览旋钮：`enemies=4|8` + `initiative=party|enemy`，直接造一场动态遭遇。
     const previewEnemies = context ? Number(stageParam(context, 'enemies')) : Number.NaN;
     const previewInitiative = context ? stageParam(context, 'initiative') : undefined;
-    if (
-      context &&
-      encounterId === CH01_KITCHEN_BATTLE_ID &&
-      Number.isFinite(previewEnemies) &&
-      previewEnemies > 0
-    ) {
+    const isCiningEncounter = encounterId === CH01_CINING_BATTLE_ID;
+    const previewChasers =
+      Number.isFinite(previewEnemies) && previewEnemies > 0
+        ? Math.max(1, Math.ceil(previewEnemies / 2))
+        : null;
+    /**
+     * 慈宁宫的进战事实：正式流程用 payload 里的 `encounter`；舞台预览只要给了 `enemies/kinds/initiative`
+     * 就造一份同构 input（预览与正式共用 `ciningReturnPayload`，返场判定只有一份）。
+     * 什么都没给的静态舞台仍走 `resolveBattleSetup`（太监 + 金吾卫各一只的对照双怪）。
+     */
+    if (isCiningEncounter) {
+      const previewKinds = context ? parseCiningKinds(stageParam(context, 'kinds')) : undefined;
+      const hasPreviewKnobs =
+        previewChasers !== null || previewKinds !== undefined || previewInitiative !== undefined;
+      const input: CiningEncounterInput | null = launch?.encounter
+        ? (launch.encounter as CiningEncounterInput)
+        : hasPreviewKnobs
+          ? {
+              chasers: previewChasers ?? 1,
+              ...(previewKinds ? { kinds: previewKinds } : {}),
+              ...(previewInitiative === 'party' || previewInitiative === 'enemy'
+                ? { initiative: previewInitiative }
+                : {}),
+            }
+          : null;
+      this.ciningLaunch = {
+        encounterId: CH01_CINING_BATTLE_ID,
+        encounter: input ?? { chasers: 1 },
+        returnTo: 'cining',
+        preview: this.preview,
+        ...(launch?.clearedIds ? { clearedIds: launch.clearedIds } : {}),
+        ...(launch?.point ? { point: launch.point } : {}),
+        ...(launch?.carry ? { carry: launch.carry } : {}),
+      };
+      this.setup = input ? buildCiningEncounter(input) : resolveBattleSetup(encounterId);
+    } else if (context && encounterId === CH01_KITCHEN_BATTLE_ID && previewChasers !== null) {
       this.setup = buildKitchenEncounter({
-        chasers: Math.max(1, Math.ceil(previewEnemies / 2)),
+        chasers: previewChasers,
         ...(previewInitiative === 'party' || previewInitiative === 'enemy'
           ? { initiative: previewInitiative }
           : {}),
@@ -481,7 +593,7 @@ export class BattleCh01Scene extends UIScene {
     } else {
       this.setup =
         launch?.encounter && encounterId === CH01_KITCHEN_BATTLE_ID
-          ? buildKitchenEncounter(launch.encounter)
+          ? buildKitchenEncounter(launch.encounter as KitchenEncounterInput)
           : resolveBattleSetup(encounterId);
     }
 
@@ -490,13 +602,31 @@ export class BattleCh01Scene extends UIScene {
      * 正式流程没有这个参数——chase 由御膳房 `resolveEngagement()` / `enemy.caught`
      * 判定后写进 payload，见 `src/map/core/stealth.ts`。
      */
-    if (context && encounterId === CH01_KITCHEN_BATTLE_ID && stageBoolParam(context, 'chase', false)) {
+    if (
+      context &&
+      (encounterId === CH01_KITCHEN_BATTLE_ID || isCiningEncounter) &&
+      stageBoolParam(context, 'chase', false)
+    ) {
       this.setup = { ...this.setup, chase: true };
     }
 
-    // 角色进度只从 RunState 来：等级 → 属性、当前 HP 延续、活跃 buff 加暴击。
-    // 预览模式用内存里的 Lv.1 周目，绝不写盘。
-    this.run = this.preview ? previewRun() : loadRunState();
+    /**
+     * 角色进度只从 RunState 来：等级 → 属性、当前 HP 延续、活跃 buff 加暴击。
+     *
+     * 预览模式的取值优先级（2026-12-19 复核）：
+     * 1. `carry.run`：从慈宁宫探索预览带着背包/等级/HP 进来的那份**内存周目**——战斗要真的读它，
+     *    否则预览里换了装备/升了级打一场就退回 Lv.1 样本；
+     * 2. 显式 `phase=victory` 的慈宁宫预览：换 `CINING_VICTORY_PREVIEW_LEVEL` 的演示队伍，
+     *    靠正常 reducer 实打获胜（打不赢就退回重算的 mid）；
+     * 3. 其余预览仍是 Lv.1 样本。
+     * 三条都**不写盘**；正式流程的取值一个字没改。
+     */
+    const carriedRun = this.preview ? readCiningCarryRun(launch?.carry) : null;
+    const wantsCiningVictoryPreview =
+      this.preview && this.phaseParam === 'victory' && isCiningEncounter;
+    this.run = this.preview
+      ? (carriedRun ?? (wantsCiningVictoryPreview ? ciningVictoryPreviewRun() : previewRun()))
+      : loadRunState();
     const party = buildPartyFromRun(this.run, { slot: 'left' });
     this.setup = {
       ...this.setup,
@@ -519,17 +649,32 @@ export class BattleCh01Scene extends UIScene {
       }
     }
 
-    this.launchReturnTo = launch?.returnTo ?? (this.isKitchen ? 'kitchen' : 'dorm');
+    this.launchReturnTo =
+      launch?.returnTo ?? (this.isCining ? 'cining' : this.isKitchen ? 'kitchen' : 'dorm');
     this.launchClearedEnemyId = launch?.clearedEnemyId ?? null;
     this.kitchenRecap = launch?.kitchenRecap;
     this.launchResumeAt = launch?.resumeAt ?? 'explore';
     this.launchPoint = launch?.point ?? null;
+    /**
+     * 预览返场的判定：显式 `allowReturn`，或者「带 carry 的预览」——后者正是
+     * `ch01-cining-scene` 从探索进战斗时发的那一份（standalone 舞台预览没有 carry）。
+     * 这样即使调用方还没补新字段，探索预览也能立刻接着走；正式流程本来就走返场分支。
+     */
+    this.launchAllowReturn = launch?.allowReturn === true || (this.preview && launch?.carry !== undefined);
 
     if (this.preview && this.phaseParam !== 'opening') {
       this.state = buildPreviewState(this.setup, this.phaseParam, this.seed);
       if (this.phaseParam === 'victory' && this.state.phase !== 'victory') {
-        console.warn('[battle-ch01] 该战斗不可能胜利，phase=victory 回退 mid');
+        /**
+         * 预览 victory 没打赢就**退回重算的 mid**——不把失败画成胜利（2026-12-19 复核）。
+         *
+         * 慈宁宫显式 victory 预览用的是演示等级队伍（`CINING_VICTORY_PREVIEW_LEVEL`），
+         * 正常情况下能真赢；这里留兜底是给「换编制/换种子仍打不过」的将来兜底。
+         * 金殿第一场没有「解」，`buildPreviewState` 本来就只会给中局。
+         */
+        console.warn('[battle-ch01] phase=victory 预览未能取胜，回退重算的 mid');
         this.phaseParam = 'mid';
+        this.state = buildPreviewState(this.setup, 'mid', this.seed);
       }
     } else {
       this.state = createBattle(this.setup, this.seed);
@@ -722,8 +867,12 @@ export class BattleCh01Scene extends UIScene {
         audioDirector.playClick();
         this.openMenu();
       },
-      location: this.isKitchen ? '梦域 / 御膳房' : '梦域 / 金殿',
-      subtitle: this.isKitchen ? '遭遇战 · 十一点位' : '剧情战 · 十一点位',
+      location: this.isCining
+        ? '梦域 / 慈宁宫'
+        : this.isKitchen
+          ? '梦域 / 御膳房'
+          : '梦域 / 金殿',
+      subtitle: this.isEncounterBattle ? '遭遇战 · 十一点位' : '剧情战 · 十一点位',
       dialogue: {
         speaker: this.talkSpeaker,
         tone: this.talkTone,
@@ -839,6 +988,7 @@ export class BattleCh01Scene extends UIScene {
       BATTLE_PLAYER_STRIKES['dagger-jab'].key,
       BATTLE_PLAYER_STRIKES['dagger-dissolve'].key,
       BATTLE_ASSET_KEYS.stage.kitchenHall,
+      BATTLE_ASSET_KEYS.stage.ciningCourt,
     ]);
     // 新八向是 HD 插画（不是 2× 像素图），按 LINEAR 采样；旧单面兜底保持 NEAREST。
     setLinearTextures(this, [
@@ -863,12 +1013,16 @@ export class BattleCh01Scene extends UIScene {
 
   private createBackdrop(): void {
     const plan = getViewportPlan();
-    const hallKey = this.isKitchen
-      ? BATTLE_ASSET_KEYS.stage.kitchenHall
-      : BATTLE_ASSET_KEYS.stage.minerHall;
+    const hallKey = this.isCining
+      ? BATTLE_ASSET_KEYS.stage.ciningCourt
+      : this.isKitchen
+        ? BATTLE_ASSET_KEYS.stage.kitchenHall
+        : BATTLE_ASSET_KEYS.stage.minerHall;
     if (!addCoverImage(this, hallKey)) {
+      // 底图缺失时的兜底：慈宁宫是露天青砖庭院，用冷一点的石灰底，别退回灶房的暖褐。
+      const fallbackColor = this.isCining ? 0x2a2d28 : this.isKitchen ? 0x211812 : 0x1a1012;
       this.add
-        .rectangle(0, 0, plan.designWidth, plan.designHeight, this.isKitchen ? 0x211812 : 0x1a1012)
+        .rectangle(0, 0, plan.designWidth, plan.designHeight, fallbackColor)
         .setOrigin(0, 0)
         .setDepth(LAYERS.background);
     }
@@ -886,8 +1040,9 @@ export class BattleCh01Scene extends UIScene {
         y: 40,
         width: 440,
         height: 980,
-        angleDeg: this.isKitchen ? -6 : 8,
-        color: this.isKitchen ? 0xffc98a : 0xffdfa0,
+        angleDeg: this.isCining ? -10 : this.isKitchen ? -6 : 8,
+        // 慈宁宫是日光（暖白）；御膳房是灶火（暖橙）；金殿是月光（淡金）。
+        color: this.isCining ? 0xffe8c4 : this.isKitchen ? 0xffc98a : 0xffdfa0,
         alpha: 0.34,
         reduced: this.reduced,
         depth: LAYERS.props + 2,
@@ -900,7 +1055,7 @@ export class BattleCh01Scene extends UIScene {
         height: plan.designHeight * 0.46,
         count: 24,
         seed: this.seed ^ hashSeed('battle.v3.arena'),
-        color: this.isKitchen ? 0xd8a76a : 0xd8b76a,
+        color: this.isCining ? 0xd9d2be : this.isKitchen ? 0xd8a76a : 0xd8b76a,
         alpha: 0.5,
         reduced: this.reduced,
         depth: LAYERS.effects - 40,
@@ -1647,7 +1802,7 @@ export class BattleCh01Scene extends UIScene {
         this.state.activeId !== this.playerUnit().id || this.targetingSkillId || this.moveMode) return;
     const player = this.playerUnit();
     const step = nextBattleGuide({
-      kitchen: this.isKitchen, pending: !!this.state.pendingMove,
+      kitchen: this.isEncounterBattle, pending: !!this.state.pendingMove,
       will: player.willMax > 0,
       attack: !this.attackDisabled.value && this.legalEnemies().length > 0,
       move: adjacentSlots(player.slot).some(slot => !isSlotOccupied(this.state, slot)),
@@ -1667,7 +1822,7 @@ export class BattleCh01Scene extends UIScene {
       case 'battle.will': this.teach('battle-status', battleGuideText.will, acknowledge); break;
       case 'battle.guard': this.teach('battle-guard', battleGuideText.guard, () => this.playerAction({ kind: 'guard' })); break;
       case 'battle.move':
-        this.teach('battle-move', this.isKitchen ? battleGuideText.approach : battleGuideText.move, () => {
+        this.teach('battle-move', this.isEncounterBattle ? battleGuideText.approach : battleGuideText.move, () => {
           this.onMove();
           if (this.moveMode) this.teachSlots(false);
         });
@@ -1987,7 +2142,7 @@ export class BattleCh01Scene extends UIScene {
       });
       return;
     }
-    const pause = enemyPauseMs(this.reduced, this.isKitchen && this.previousEnemy, this.encounterSpeed);
+    const pause = enemyPauseMs(this.reduced, this.isEncounterBattle && this.previousEnemy, this.encounterSpeed);
     this.previousEnemy = true;
     this.time.delayedCall(pause, () => this.runEnemyTurn());
   }
@@ -2015,6 +2170,20 @@ export class BattleCh01Scene extends UIScene {
 
   private beginTurn(): void {
     if (this.ended || !this.lifecycle.isLive(this.runId)) return;
+    /**
+     * 终局护栏（2026-12-19 实测）：`startNextTurn` 在战斗已结束时返回空事件，
+     * 旧写法让它 `refreshTurnState()` → 没有 active → `beginTurn()` 互调，
+     * 「预览 victory 实际打成 defeat」时直接 `Maximum call stack size exceeded`（整场预览崩掉）。
+     * 终局只许落到结算面板，永远不要再排下一动。
+     */
+    if (this.state.phase === 'victory') {
+      this.showVictoryOverlay();
+      return;
+    }
+    if (this.state.phase === 'defeat') {
+      this.showDefeatOverlay();
+      return;
+    }
     if (this.state.pendingMove) {
       this.busy = false;
       this.syncHud();
@@ -2054,6 +2223,14 @@ export class BattleCh01Scene extends UIScene {
 
   private refreshTurnState(): void {
     const active = this.unitById(this.state.activeId);
+    if (!active && this.state.phase === 'victory') {
+      this.showVictoryOverlay();
+      return;
+    }
+    if (!active && this.state.phase === 'defeat') {
+      this.showDefeatOverlay();
+      return;
+    }
     if (active?.team === 'party') {
       this.clearTargeting();
       this.syncHud();
@@ -3811,8 +3988,13 @@ export class BattleCh01Scene extends UIScene {
       saveProgress('kitchen.explore', { preview: this.preview, kitchenRecap: this.kitchenRecap });
     }
     if (this.preview) {
-      // 预览只算一份展示用结算：不改 `run`、不落盘，但 `phase=victory` 也要看到奖励动效。
-      // 演示掉落照常进报告（面板列出掉落），只是不写进任何 RunState / localStorage。
+      /**
+       * 预览只算不落盘，但**内存周目要跟着走**（2026-12-19 复核）：
+       * 从慈宁宫探索预览带着 `carry.run` 进来，打完一场要能把经验/HP/掉落带回返场 payload，
+       * 下次 `create()` 才有东西可恢复；这里只改内存，**不落盘**。
+       * 只给慈宁宫做——御膳房/金殿的预览行为保持原样。
+       */
+      if (this.isCining) this.run = applyDrops(result.run, this.settlementDrops);
       return;
     }
     const nextRun = applyDrops(result.run, this.settlementDrops);
@@ -3901,6 +4083,58 @@ export class BattleCh01Scene extends UIScene {
     for (const chip of this.orderChips) chip.container.setVisible(false);
   }
 
+  /**
+   * 返场：胜利与失败走**同一条**路由，payload 由 `victory` 决定（不在两个模态里各写一遍）。
+   *
+   * - 慈宁宫：`ch01Cining` + `CiningBattleReturn`。`cleared` 是本次真实参战的巡逻 id，
+   *   `keyEarned` 只在「真实持钥来源 + 胜利」为 true；失败/预览一律空，
+   *   C2 据此只落点、不清怪、不给钥（失败回满血 + 10% 经验已在 `settleBattle` 里算完）。
+   * - 御膳房：`ch01Kitchen`，只清被主动攻击的那一只（沿用 `clearedEnemyId`）。
+   * - 金殿剧情战：回寝室 `afterBattle`。
+   */
+  private returnToOrigin(victory: boolean): void {
+    if (this.launchReturnTo === 'cining' || this.isCining) {
+      void enterModule(
+        this,
+        'ch01Cining',
+        ciningReturnPayload(this.ciningLaunch?.encounter ?? null, {
+          victory,
+          preview: this.preview,
+          ...(this.launchPoint ? { point: this.launchPoint } : {}),
+          ...(this.ciningLaunch?.clearedIds
+            ? { fallbackClearedIds: this.ciningLaunch.clearedIds }
+            : {}),
+          /**
+           * 整份周目快照送回：机关、20 箱、已清怪、探索记录由 C2 先恢复再归约。
+           * 预览额外把 `run` 换成这份**已结算的内存周目**（经验/HP/掉落都在里面），
+           * C2 只写回预览样本、不碰正式周目（2026-12-19 复核）。
+           */
+          ...(this.ciningLaunch?.carry
+            ? {
+                carry: {
+                  ...this.ciningLaunch.carry,
+                  ...(this.preview && this.battleSettled ? { run: this.run } : {}),
+                },
+              }
+            : {}),
+        }),
+      );
+      return;
+    }
+    if (this.launchReturnTo === 'kitchen' || this.isKitchen) {
+      void enterModule(this, 'ch01Kitchen', {
+        retry: this.launchResumeAt,
+        // 战败不清怪：与原实现一致（`cleared` 只在胜利时带）。
+        ...(victory && this.launchClearedEnemyId ? { cleared: this.launchClearedEnemyId } : {}),
+        kitchenRecap: this.kitchenRecap,
+        preview: this.preview,
+        ...(this.launchPoint ? { point: this.launchPoint } : {}),
+      });
+      return;
+    }
+    void enterModule(this, 'ch01Dorm', { resume: 'afterBattle' });
+  }
+
   private showVictoryOverlay(): void {
     if (this.victoryModal) return;
     this.settleBattleOnce(true);
@@ -3916,23 +4150,14 @@ export class BattleCh01Scene extends UIScene {
       report: this.settlementReport(),
       playback: this.settlementPlayback('victory'),
       preview: this.preview,
-      returnLabel: this.isKitchen ? '回御膳房' : '继续',
+      returnLabel: this.isEncounterBattle ? (this.isCining ? '回慈宁宫' : '回御膳房') : '继续',
+      allowReturn: this.launchAllowReturn,
       onReturn: () => {
         audioDirector.playClick();
         this.transitioning = true;
         this.cameras.main.fadeOut(this.reduced ? 160 : 320, 8, 10, 16);
         this.cameras.main.once(Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE, () => {
-          if (this.isKitchen) {
-            void enterModule(this, 'ch01Kitchen', {
-              retry: this.launchResumeAt,
-              cleared: this.launchClearedEnemyId ?? undefined,
-              kitchenRecap: this.kitchenRecap,
-              preview: this.preview,
-              ...(this.launchPoint ? { point: this.launchPoint } : {}),
-            });
-            return;
-          }
-          void enterModule(this, 'ch01Dorm', { resume: 'afterBattle' });
+          this.returnToOrigin(true);
         });
       },
       onRestart: () => {
@@ -3973,7 +4198,13 @@ export class BattleCh01Scene extends UIScene {
       // 失败结算：经验（本场 10%）/ 升级 / 生命已恢复。预览只有演示数据，不写盘。
       report: this.settlementReport(),
       playback: this.settlementPlayback('defeat'),
-      wakeLabel: this.isKitchen ? '重来' : '醒来',
+      /**
+       * 慈宁宫战败的按钮就是「回慈宁宫」——正式流程与探索预览都一样（2026-12-19 复核）：
+       * 它的去向本来就是 `ch01Cining`，写「重来」会让人以为要重打这一场。
+       * 御膳房仍是「重来」（失利回到遇敌点），金殿剧情战仍是「醒来」。
+       */
+      wakeLabel: this.isCining ? '回慈宁宫' : this.isEncounterBattle ? '重来' : '醒来',
+      allowReturn: this.launchAllowReturn,
       onRestart: () => {
         audioDirector.playClick();
         this.scene.restart(this.rawData as object | undefined);
@@ -3987,21 +4218,13 @@ export class BattleCh01Scene extends UIScene {
         this.transitioning = true;
         this.cameras.main.fadeOut(
           this.reduced ? 160 : 360,
-          this.isKitchen ? 8 : 255,
-          this.isKitchen ? 10 : 255,
-          this.isKitchen ? 16 : 255,
+          // 遭遇战（御膳房/慈宁宫）黑场收；金殿剧情战是「醒来」，走白场。
+          this.isEncounterBattle ? 8 : 255,
+          this.isEncounterBattle ? 10 : 255,
+          this.isEncounterBattle ? 16 : 255,
         );
         this.cameras.main.once(Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE, () => {
-          if (this.isKitchen) {
-            void enterModule(this, 'ch01Kitchen', {
-              retry: this.launchResumeAt,
-              kitchenRecap: this.kitchenRecap,
-              preview: this.preview,
-              ...(this.launchPoint ? { point: this.launchPoint } : {}),
-            });
-            return;
-          }
-          void enterModule(this, 'ch01Dorm', { resume: 'afterBattle' });
+          this.returnToOrigin(false);
         });
       },
       onClose: () => {
@@ -4018,11 +4241,15 @@ export class BattleCh01Scene extends UIScene {
       preview: this.preview,
       availability: evaluateSaveAvailability({
         preview: this.preview,
-        module: this.isKitchen ? 'battleKitchen' : 'battleCh01',
+        module: this.isCining ? 'battleCining' : this.isKitchen ? 'battleKitchen' : 'battleCh01',
         phase: this.state.phase,
         ended: this.ended,
       }),
-      sceneLabel: this.isKitchen ? '御膳房 · 遭遇战' : '梦域 · 遭遇战',
+      sceneLabel: this.isCining
+        ? '慈宁宫 · 遭遇战'
+        : this.isKitchen
+          ? '御膳房 · 遭遇战'
+          : '梦域 · 遭遇战',
       onSave: (slot) => ({ ok: false, slot, reason: 'io' }),
       onLoad: (save) => {
         void restoreSaveFromScene(this, save, { preview: this.preview });
@@ -4109,6 +4336,43 @@ export class BattleCh01Scene extends UIScene {
     }));
     return {
       encounterId: state.encounterId,
+      /**
+       * 开场卡原文（canvas 画的，DOM 里读不到）：验收「只留目标、无介绍/操作说明」用它，
+       * 不用 OCR、也不靠截图猜。
+       */
+      intro: this.setup.intro,
+      /** 舞台归属（`palace`/`kitchen`/`cining`）与返场目标：验收「同一场景三个 arena」。 */
+      arena: this.setup.arena,
+      returnTo: this.launchReturnTo,
+      /** 预览是否允许「回场景」（探索预览为 true；standalone 舞台预览为 false）。 */
+      allowReturn: this.launchAllowReturn,
+      preview: this.preview,
+      /**
+       * 进战随行快照的**键名**（只读回显）：探索预览应能看到 `run`（背包/等级/HP）。
+       * 不把整份 run 打出来——那是玩家的进度，验收只需要确认它被带上了。
+       */
+      carryKeys: this.ciningLaunch?.carry ? Object.keys(this.ciningLaunch.carry) : [],
+      hasCarryRun: this.ciningLaunch?.carry?.run !== undefined,
+      /**
+       * 慈宁宫的进战事实快照：参战巡逻 id / 持钥标记 / 当前预览开关。
+       * 返场「清哪些怪、给不给铜钥」只由 `ciningReturnPayload` 算，这里只是只读回显。
+       */
+      cining: this.isCining
+        ? {
+            chasers: this.ciningLaunch?.encounter.chasers ?? null,
+            kinds: this.ciningLaunch?.encounter.kinds ?? null,
+            keyHolder: this.ciningLaunch?.encounter.keyHolder === true,
+            clearedIds: [...(this.ciningLaunch?.encounter.clearedIds ?? [])],
+            // 先手/追击口径回显（只读）：`?`→party、`!` 追击中主动→null（按速度）、被追上→enemy。
+            // `null` 同时表示「按速度」与「未传」，场内可由 chase/编制辅助区分。
+            initiative: this.ciningLaunch?.encounter.initiative ?? null,
+            chase: this.ciningLaunch?.encounter.chase === true,
+            keyEarned: ciningReturnPayload(this.ciningLaunch?.encounter ?? null, {
+              victory: state.phase === 'victory',
+              preview: this.preview,
+            }).keyEarned,
+          }
+        : null,
       phase: state.phase,
       activeId: state.activeId,
       /** 先手回合（偷袭/被偷袭）与援军队列，验收多怪编制用。 */

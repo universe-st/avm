@@ -17,6 +17,7 @@
 | --- | --- |
 | 第一章第一节《寝室》· 自由探索（`explore`）与准备阶段（`prep`，命名后、还没跟小白开口） | 寝室的开场演出/对话/梦域入梦/战后征召/收尾与切场 |
 | 第一章第二节《御膳房》· 自由探索（`explore` 幕） | 御膳房的门卫/躲藏/配对/草堆/结束与失败 |
+| 第一章第三节《慈宁宫》· 自由探索（`explore` 相位，2026-12-19 C5） | 慈宁宫的转场/战斗/菜单/弹窗中（见 §12） |
 | — | 金殿（纯演出）、剧情战（回合制） |
 
 **为什么不做「任意时刻存档」**：存档要能恢复成一个*可玩的局面*。对话/表演进行到一半时没有
@@ -56,7 +57,7 @@ Phaser 侧只剩「把字段抄出来 / 抄回去」。
 | 顺序 | 原因 | 触发条件 | 菜单提示 |
 | --- | --- | --- | --- |
 | 1 | `preview` | `StageLaunchContext.preview === true`（预览一律不写盘） | 预览模式不写存档 |
-| 2 | `unsupported-module` | 模块不是 `ch01Dorm` / `ch01Kitchen`（金殿、战斗、标题） | 纯剧情演出 / 战斗不能存档 |
+| 2 | `unsupported-module` | 模块不是 `ch01Dorm` / `ch01Kitchen` / `ch01Cining`（金殿、战斗、标题） | 纯剧情演出 / 战斗不能存档 |
 | 3 | `ended` | 本节结束（结束卡/失败卡/收尾后切场，正式流程也置 `ended`） | 本节已结束，不能存档 |
 | 4 | `card` | 章节字卡在播 | 章节卡播放中不能存档 |
 | 5 | `transition` | 正在切场景（入梦白场/进战斗） | 场景切换中不能存档 |
@@ -72,9 +73,11 @@ Phaser 侧只剩「把字段抄出来 / 抄回去」。
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | `ch01Dorm`（寝室） | ❌ | ✅ | ✅ | ❌ | ❌ | — | ❌ |
 | `ch01Kitchen`（御膳房） | ❌ | ✅ | — | — | ❌ | ❌ |
+| `ch01Cining`（慈宁宫） | — | ✅ | — | — | — | — |
 | `ch01Palace`（金殿） | ❌（模块级拒绝，与 phase 无关） | | | | | |
 | `battleCh01`（金殿剧情战） | ❌（同上） | | | | | |
 | `battleKitchen`（御膳房遭遇战） | ❌（同上） | | | | | |
+| `battleCining`（慈宁宫遭遇战） | ❌（同上） | | | | | |
 
 再叠加：对话 ✕ / 表演 ✕ / 过场 ✕ / 切场 ✕ / 章节卡 ✕ / 结束 ✕ / 弹窗 ✕ / 预览 ✕。
 
@@ -97,7 +100,7 @@ Phaser 侧只剩「把字段抄出来 / 抄回去」。
 | `partialPlayTime?` | boolean | 旧档开始计时之前的时长未知 | 仅有合法时长且为 true 时保留 |
 | `slot` | `1｜2｜3` | 防串档：槽位号必须与 key 一致 | 与存储位置不符 → `corrupt` |
 | `chapter` | `'ch01'` | 章节维度（为多章节预留） | 校验；不合法 → `corrupt` |
-| `module` | `'ch01Dorm'｜'ch01Kitchen'` | 读档进哪个场景 | `saveLoadRoute()` → `enterModule` / `scene.restart` |
+| `module` | `'ch01Dorm'｜'ch01Kitchen'｜'ch01Cining'` | 读档进哪个场景 | `saveLoadRoute()` → `enterModule` / `scene.restart` |
 | `checkpoint` | `CheckpointId` | 写盘那一刻的检查点，与标题「继续游戏」对齐 | 只展示/校验；读档走 `restore` 数据，不改进度 |
 | `sceneLabel` | string | 列表第二行「寝室 / 御膳房」 | 只展示 |
 | `chapterLabel` | string | 列表第一行「第一章 · 第一节」 | 只展示 |
@@ -109,6 +112,7 @@ Phaser 侧只剩「把字段抄出来 / 抄回去」。
 | `dorm.phoneFound` | boolean | 寝室：手机是否已找到（决定目标/结局推进） | 同上 |
 | `flags` | `Record<string, string｜number｜boolean>` | 预留通用桶；寝室准备阶段写 `{ prep: true }` | `flowSnapshotFromSave()` 读 `flags.prep` → 恢复成 `prep`（否则回 `explore`）；解析只放行标量 |
 | `run`（可选） | `RunStateV1` | 2026-11-30 起的角色进度快照：等级 / 经验 / 当前 HP / 背包 / 持续 buff | `readRestorePayload()` 校验后由 `adoptRunState()` 写回当前周目；**旧档没有这个字段就按 Lv.1 新周目，不升版本、不做 v1→v2 迁移**；字段存在但版本/形状读不懂 → 整档按坏档处理（不再静默降成 Lv.1） |
+| `run.cining?`（可选） | `CiningSnapshotV1`（白名单） | 慈宁宫本区进度：门桥/四狮/已清目标/铜钥/探索记忆/已开宝箱（2026-12-19 C5） | `sanitizeCiningSnapshot()` 字段级规整，旧档缺失按「没打过」；**不进 `flags`**（见 §12） |
 
 **为什么坐标存房间局部**：设计高度随设备比例变化（`app/viewport.ts` 的 `designHeight`），寝室的
 `room.origin.y` 会跟着变。存世界坐标会在换视口/换设备后整体偏移，局部坐标与视口无关。
@@ -290,3 +294,72 @@ C07 在设备偏好新增 `largeText` 和 `colorAssist`（默认 `false`）、`s
 - `src/rpg/kitchen-chests.ts` 以种子和稳定 ID 独立抽取每箱奖励。开箱顺序、读档及失败重试不改变结果。`run.flags['chest.ch01.kitchen.01']` 至 `run.flags['chest.ch01.kitchen.15']` 对应已领取的箱子，缺省视作未领取。
 - `FieldBag.openChest` 一次提交库存、新品标记及开箱状态。任一物品将超过 99 件时整箱保留，先兑换碎屑或消耗对应物品后重试。写入失败不切换贴图，重复激活不重复发奖。
 - 战斗返回、被逐重进与继续游戏从当前周目恢复，手动读档恢复该槽状态。新周目清空已领取标记。回归见 `test/kitchen-chests.test.ts`。
+
+## 12. 慈宁宫持续进度（2026-12-19 · C5）
+
+`docs/CINING-IMPLEMENTATION.md` 的 C5。慈宁宫**不改 `SAVE_VERSION` / `RUN_VERSION`**：进度挂在周目快照的可选字段 `run.cining`（`CiningSnapshotV1`，`src/app/cining-state.ts` 白名单），手动三槽、标题「继续游戏」、战斗重进都从同一份周目读取。
+
+### 12.1 为什么不进 `run.flags`
+
+`rpg/run-state.ts` 的 `sanitizeFlags()` 有 **64 项**上限（`MAX_FLAGS`），它和御膳房 15 个箱子的 `chest.ch01.kitchen.*`、`new.*` 物品亮标以及其它系统共用同一个桶。御膳房 15 项 + 慈宁宫 20 项 = 35 项，**本身并不会超过 64**；但继续叠加其它 flag 时存在触顶风险，且箱子/机关/铜钥/探索属于同一份本区进度，拆开放两个桶也不便校验。所以慈宁宫的进度是独立白名单结构 `run.cining`，**不占 flags**；旧档没有 `cining` 字段按「没打过」处理，`cining` 读不懂时只丢本区进度，不影响等级/背包/其它 flag。
+
+### 12.2 字段（`CiningState` + `chests`）
+
+| 字段 | 类型 | 含义 / 谁写 |
+| --- | --- | --- |
+| `westDoor` / `eastDoor` | boolean | 花门 / 铃门（身份门）已开；C4 置位 |
+| `westBridge` / `eastBridge` | boolean | 两座半桥已升起；C4 在桥座交互后置位。双闩门由 C4 的 `syncCiningDoubleBolts()` 按 `westBridge && eastBridge` 派生 |
+| `northOpen` | boolean | **双闩门（两桥双闩）**：恒等于 `westBridge && eastBridge`，与 C4 `syncCiningDoubleBolts()` 同口径；`sanitizeCiningSnapshot()` 每次读写都按两桥归约（坏档写 `true` 但不满足两桥会被归约掉）。北拱门由「双闩 && 四狮全对齐」派生，不另存字段 |
+| `completed` | boolean | 玩家主动查看过北出口 = 本区完成；只置位不切场景 |
+| `hasKey` | boolean | 双齿铜钥已取得（不占背包）；正面战胜持钥者或拾取地面钥匙后为真 |
+| `lions` | number[4] | 四狮朝向，顺序 NW/NE/SE/SW，值 0 北 1 东 2 南 3 西；初始/正解/转动/是否全对齐的**唯一真值**在 C4 的 `src/map/core/cining-puzzle.ts`（`CINING_LION_INITIAL [0,3,1,2]`、`CINING_LION_TARGET [1,2,3,0]`、`rotateCiningLion`、`areCiningLionsAligned`），C5 只做白名单持久化 |
+| `cleared` | string[] | 已确认清除的敌人稳定 id（≤64，去重） |
+| `keyDrop` | `{x,y} \| null` | 背刺持钥者后**留在地上未拾取**的铜钥世界像素；拾取/正面战胜后 null。退出、读档、战斗重进都不丢。`hasKey=true` 时恒为 null；越出世界矩形（48×96 × 72×96）或非有限数视为损坏 |
+| `explored` | string[] | 已探索格键（`"列,行"`，≤4096，只增不减） |
+| `chests` | string[] | 已领取宝箱稳定 id（`ch01.cining.01`…`20`，≤20，去重）；只通过 `FieldBag.openCiningChest()` 写 |
+
+**单一真值**：`RunStateV1.cining`。场景持有 `bag.cining()` 返回的可变工作副本，改动后调 `ctx.changed()` → `setCiningExplored()` + `bag.saveCining(state)` 整份写回（`writeCiningState()` 保留 `chests` 不动）。恢复/重进时 `FieldBag.cining()` **每次返回新对象**（不缓存旧引用）。
+
+#### 12.2.1 sanitize 异常恢复（坏档不跳门 / 铜钥永远可再获取）
+
+`sanitizeCiningSnapshot()`（`src/app/cining-state.ts`）对**所有入口**（旧档、手动槽、继续、carry、`writeCiningState`/`readCiningSnapshot`、`adoptCiningCarry`）统一做以下规整：
+
+| 输入异常 | 规整结果 | 理由 |
+| --- | --- | --- |
+| `eastDoor: true` 但 `hasKey: false` | `eastDoor=false` | 铃门只有拿到铜钥才开（C4 `unlockCiningBellGate()` 要求 `hasKey`），坏档不能跳过铃门 |
+| `westBridge: true` 但 `westDoor: false` | `westBridge=false` | 半桥只能在各自门后升起（C4 `raiseCiningBridge()` 要求门已开），坏档不能先升桥再等开门 |
+| `eastBridge: true` 但 `eastDoor=false`（或 `hasKey=false`） | `eastBridge=false` | 同上，东桥须东门已开 |
+| `northOpen: true` 但两桥不都为真 | `northOpen = westBridge && eastBridge` | 双闩门 = 两桥与；与 C4 `syncCiningDoubleBolts()` 一致，坏档不能凭空开双闩 |
+| `hasKey: true` 且 `keyDrop` 非空 | `keyDrop=null` | 已登记的钥匙不留地面物，避免重复拾取 |
+| `cleared` 含持钥者 `'key'`、`hasKey=false`、`keyDrop` 缺失/非有限数/越出世界界 | `keyDrop = CINING_KEY_FALLBACK_POINT` = `{3504, 4752}` | 持钥者已从场上消失，钥匙若同时丢失会软锁；恢复到东院固定可达点（`tileCenter(CINING_ROOM, CINING_POINTS.keyFallback=[36,49])`，与 C3 `options.keyFallback` 同点） |
+| `cleared` 含 `'key'`、`hasKey=false`、`keyDrop` 为界内合法点 | 原样保留 | 真实掉落位置不被覆盖；压墙/不可站的迁移仍由 C3 `ciningKeyDropPoint()` 负责 |
+| 持钥者未清除、`hasKey=false`、`keyDrop` 为空 | 保持 null | 钥匙还在持钥者身上，不凭空补发 |
+| 布尔字段为 `'yes'`/`1` 等非 `true` 值、数组超长、id 不合白名单 | 分别回落 `false`/截到上限（探索 4096、已清 64、箱子仅 01–20）/丢弃 | 只认严格类型与白名单；`cining` 整块读不懂只丢本区，不影响角色/背包/其它 flag |
+
+与 C3 协作：`CiningEnemies.syncSharedState()` 另加**一次性内存补偿**——若运行中 `!hasKey && keyDrop===null && isCiningCleared(cleared,'key')`，把 `keyDrop` 设为同一个东院固定点（经 `ciningKeyDropPoint()` 校验可站与连通，失败回退固定点）、`ensureKeyMarker()`、`ctx.changed()` 落盘一次（独立布尔闩只触发一次）。读档/写盘路径由 sanitize 恢复，内存路径由 enemies 补一次，两边落点一致、不双发。
+
+### 12.3 20 个宝箱
+
+- 地图数据 `CINING_CHESTS`（C1，`src/map/rooms/ch01-cining.ts`）：稳定 id `ch01.cining.01`–`20`、格坐标 `at`、保底碎屑 `chips`。奖励沿用御膳房口径（`src/rpg/chest-rewards.ts`：`run.chestSeed` + 稳定 id 独立抽取五种额外零食之一或只发碎屑；旧档缺种子按 0）。开箱顺序、读档、失败重试都不改变结果。
+- `src/rpg/cining-chests.ts` 的 `openCiningChest()` 是纯函数：**先在副本上校验整份奖励增量**，任一物品会超过 99 就整箱失败（不写标记、不吞奖励）；成功才把 id 写进 `cining.chests`。`FieldBag.openCiningChest(id, CINING_CHESTS)` 再单次写周目，写盘失败返回「开箱保存失败，请重试」、内存状态不前进。
+- 世界层 `src/world/cining-chests.ts` 的 `CiningChests(ctx)`：宝箱只在当前视野（`ctx.visible`）内画本体/可交互；已走过但当前不可见的**已开箱**以半透明保留在记忆里，未开箱与未知区不透视轮廓；深度 `characterDepth(feetY, mapHeight)` 走脚底排序层；交互半径 120 设计 px + `hasLineOfSight()`。动作优先级 30（机关 10 / 地面钥匙 20 先于开箱）。
+- 预览（`preview === true`）：`FieldBag` 只改内存样本（`previewSeed` 定种子），不写 `avm.run.v1` / 手动槽 / 进度。
+
+### 12.4 检查点与继续
+
+- `CHECKPOINTS` 新增 `'cining.explore'`（标签「慈宁宫 · 寻找入宫的路」）；`continueDestination('cining.explore')` → `{ module: 'ch01Cining', data: { resume: 'explore' } }`。场景进入自由探索时 `saveProgress('cining.explore', { preview })`。
+- **旧 `kitchen.done` 直达**：`continueDestination('kitchen.done')` 从 `ch01Kitchen` 改为 `{ module: 'ch01Cining', data: { resume: 'explore' } }`；`ProgressV1.kitchenRecap` 仍照旧保存、解析（不删旧档回顾数据），只是继续不再回御膳房回放结束卡。`kitchen.explore` 仍回御膳房原检查点。
+- 手动三槽：`SAVE_MODULES` 增 `'ch01Cining'`；`SAVE_SCENES.ch01Cining = { sceneLabel: '慈宁宫', chapterLabel: '第一章 · 第三节', checkpoint: 'cining.explore' }`；`saveLoadRoute()` 接受它。**唯一写槽入口**是 `src/app/save/cining-save.ts` 的 `saveCiningSlot(input)`：场景 `saveToSlot(slot)` 先 `commitStateNow()` 再调它（`dorm` 写 `{ talkedZheng: true, phoneFound: true }` 状态事实，`module:'ch01Cining'`，`run: bag.read()`，`player` 房间局部坐标，`bgmId` 当前曲目）。2026-12-19 复核后已删掉未被使用的 `readCiningStateFromSave()` 封装，`createCiningSave` 收为模块内部函数，场景不再自行 `createSaveData(...)` 拼第二份分支（`test/cining-save.test.ts` 有源码护栏）。
+- 读档：`restoreSaveFromScene()` 先 `adoptRunState(save.run)` 把 `cining` 写回当前周目，场景 `create()` 再 `bag.cining()`（旧档没有 `run` 时 `adoptRunState` 回 `starterRun()`，`bag.cining()` 给新周目默认值）。落点仍走 `resolvePlayerRestore()`。
+- 可用性：`FREE_ROAM_PHASES.ch01Cining = ['explore']`；`SaveContextModule` 增 `'battleCining'`（战斗中一律 `unsupported-module`）。预览恒 `preview`。
+
+### 12.5 战斗 / 背刺往返
+
+- 战斗返场 payload 为 `CiningBattleReturn { retry:'explore', victory, cleared, keyEarned, point }`（C3 的 `ciningReturnPayload()` 算）。场景 `src/scenes/ch01-cining-scene.ts` 的 `applyEntryPosition()` 调唯一归约 `applyCiningReturn(state, ret)`（`src/scenes/cining-context.ts`）：胜利把参战 id 累加进 `state.cleared`，`victory && keyEarned` 才置 `hasKey` 并清 `keyDrop`；战败 `cleared` 为空、不清已有名单、不动 `hasKey/keyDrop`。随后 `commitStateNow()` → `bag.saveCining(state)` 把整份（含 `cleared/keyDrop/explored`）写进周目。C5 不再另写第二套战斗归约。
+- **carry**：C2 进战时把 `makeCiningCarry(bag.read())`（`{ cining: CiningSnapshotV1 }`，含 `chests/explored/keyDrop`）放进 `CiningBattleLaunch.carry`，战斗只存不读、胜败两条返场原样带回；C2 `create()` 里先 `bag.adoptCiningCarry(ret.carry)` 恢复整份快照、再 `applyCiningReturn()` 叠胜利结果。正式流程即使不靠 carry 也能从 `avm.run.v1` 恢复（进战前已 commit；战斗 `settleBattle/applyDrops` 都展开 `run`，`saveRunState` 保留 `run.cining`），carry 兜底存储写失败与预览内存样本两条路。
+- 背刺持钥者不回执 `keyWon`：场景/C3 把地面落点写进 `state.keyDrop` 后 `ctx.changed()` 落盘。界内落点在 C5 侧原样持久化；压墙/不可站的迁移由 C3 的 `ciningKeyDropPoint(room, keyDrop, fallback)`（`src/map/core/cining-enemy-rules.ts`）就近挪到可站邻格或回退东院固定可达点。持钥者已清除但地面落点丢失/损坏/越界时，`sanitizeCiningSnapshot()` 恢复为东院固定点 `CINING_KEY_FALLBACK_POINT`（§12.2.1），`CiningEnemies` 在运行中再补一次一次性内存补偿。
+- 已清目标在战斗返场与手动读档都保留（`cleared` 在周目里）；新周目 `resetRunState()` / `FieldBag.resetCining()` 清空。
+
+### 12.6 测试
+
+`test/cining-save-state.test.ts`（24 项：契约默认值/四狮持久化喂给 C4 转动与正解/格键/白名单/周目往返/flags 满 64 项仍不丢/旧档/`applyCiningReturn` 战斗往返/未取铜钥不丢/预览隔离/写失败重试/§12.2.1 的 sanitize 异常恢复——清除持钥者后坏 keyDrop 恢复到 (3504,4752)、坏门桥不跳门、northOpen 按两桥归约并喂给 `ciningRoom` 验证门格仍不可走/Try carry 恢复）、`test/cining-chests.test.ts`（20 箱稳定 id、种子、99 上限、额外物品超限整箱失败、单次写盘原子、新周目清空）、`test/cining-save.test.ts`（10 项：`saveCiningSlot` 实际入口写三槽互不影响、读档 `adoptRunState` → `bag.cining()` 接管、旧档无 cining、存储不可用、`cining.explore`、旧 `kitchen.done` 直达、可用性、源码护栏「场景确实调用 `saveCiningSlot` 且不再自行 `createSaveData`」）。`test/progress.test.ts` 同步更新检查点映射。实测见 `.evidence/cining/C5/`。

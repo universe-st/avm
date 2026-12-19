@@ -143,17 +143,34 @@ describe('御膳房遭遇战的生命周期', () => {
 
 describe('战斗侧：回来要带遇敌点', () => {
   it('胜利/战败回御膳房都带 point（遇敌点）', () => {
-    const returns = BATTLE_SOURCE.split("enterModule(this, 'ch01Kitchen'").slice(1);
-    expect(returns).toHaveLength(2);
-    for (const block of returns) {
-      // 每段取到下一个 `});` 为止，确认里面带了 point。
-      const slice = block.slice(0, block.indexOf('});') + 3);
-      expect(slice).toMatch(/point: this\.launchPoint/);
-    }
+    /**
+     * 2026-12-19 慈宁宫 C3 把「胜利/失败各写一份返场 payload」收进了一个 `returnToOrigin(victory)`：
+     * 两份手写 payload 是「加第三个 arena 就漏一处」的来源（慈宁宫就是这么被判出来的）。
+     * 覆盖没有削弱，反而更死：胜利与失败都必须走同一个出口，且那个出口的御膳房分支必须带 point。
+     */
+    const victory = BATTLE_SOURCE.slice(
+      BATTLE_SOURCE.indexOf('private showVictoryOverlay'),
+      BATTLE_SOURCE.indexOf('private showDefeatOverlay'),
+    );
+    const defeat = BATTLE_SOURCE.slice(
+      BATTLE_SOURCE.indexOf('private showDefeatOverlay'),
+      BATTLE_SOURCE.indexOf('private openMenu'),
+    );
+    expect(victory).toContain('this.returnToOrigin(true);');
+    expect(defeat).toContain('this.returnToOrigin(false);');
+    const helper = BATTLE_SOURCE.slice(
+      BATTLE_SOURCE.indexOf('private returnToOrigin'),
+      BATTLE_SOURCE.indexOf('private showVictoryOverlay'),
+    );
+    expect(helper).toContain("enterModule(this, 'ch01Kitchen'");
+    expect(helper).toMatch(/point: this\.launchPoint/);
+    // 返场目标由 arena 决定：御膳房回厨房，不能被慈宁宫分支吃掉。
+    expect(helper).toContain("if (this.launchReturnTo === 'kitchen' || this.isKitchen)");
   });
 
   it('动态遭遇由 buildKitchenEncounter 生成，而不是复用写死的双怪', () => {
-    expect(BATTLE_SOURCE).toMatch(/buildKitchenEncounter\(launch\.encounter\)/);
+    // `as KitchenEncounterInput`：`encounter` 字段是「御膳房 | 慈宁宫」的联合，收窄后才交给建造器。
+    expect(BATTLE_SOURCE).toMatch(/buildKitchenEncounter\(launch\.encounter as KitchenEncounterInput\)/);
     // 预览旋钮：enemies / initiative。
     expect(BATTLE_SOURCE).toMatch(/stageParam\(context, 'enemies'\)/);
   });

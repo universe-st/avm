@@ -12,8 +12,10 @@ export type ModuleId =
   | 'ch01Dorm'
   | 'ch01Kitchen'
   | 'ch01Palace'
+  | 'ch01Cining'
   | 'battleCh01'
-  | 'battleKitchen';
+  | 'battleKitchen'
+  | 'battleCining';
 
 export interface GameModule {
   readonly id: ModuleId;
@@ -110,6 +112,30 @@ export const MODULES: Record<ModuleId, GameModule> = {
     ],
     gate: { title: '正在进入梦域 · 金殿' },
   },
+  /**
+   * 慈宁宫（皇城首区）探索场景。
+   *
+   * 资源闭包：`ch01.cining`（C6 的宫苑地景/装饰/水面，资源随场景走）+
+   * `ch01.char`（主角站走）+ `ch01.kitchen`（太监/禁军复用）+ `ch01.stealth`
+   * （主角潜行/背刺素材、脚步与偷袭音）+ `ch01.chase`（追击曲）。白雾是运行时
+   * canvas，不占资源包。
+   */
+  ch01Cining: {
+    id: 'ch01Cining',
+    kind: 'scene',
+    sceneKey: SCENE_KEYS.ch01Cining,
+    requires: [
+      'core',
+      'ui',
+      'ch01.char',
+      'ch01.kitchen',
+      'ch01.stealth',
+      'ch01.chase',
+      'ch01.bgm',
+      'ch01.cining',
+    ],
+    gate: { title: '正在进入慈宁宫' },
+  },
   battleCh01: {
     id: 'battleCh01',
     kind: 'battle',
@@ -127,5 +153,25 @@ export const MODULES: Record<ModuleId, GameModule> = {
     // `ch01.chase`：被追击进入战斗时战斗曲是《梁上君子 · 追击》——闭包里没有它就会静音。
     requires: ['core', 'ch01.portraits', 'battle.common', 'battle.kitchen', 'ch01.chase', 'ch01.bgm'],
     gate: { title: '正在进入御膳房 · 遭遇' },
+  },
+  /**
+   * 慈宁宫遭遇战：与 `battleCh01` 共用战斗场景，资源闭包额外带 `battle.cining`
+   * （庭院战斗底图；缺图时战斗场景回退纯色）。怪种类/编制由战斗侧数据决定，
+   * 探索场景只透传 `chasers/kinds/initiative/chase`。
+   */
+  battleCining: {
+    id: 'battleCining',
+    kind: 'battle',
+    sceneKey: SCENE_KEYS.battleCh01,
+    requires: [
+      'core',
+      'ch01.portraits',
+      'battle.common',
+      'battle.kitchen',
+      'ch01.chase',
+      'ch01.bgm',
+      'battle.cining',
+    ],
+    gate: { title: '正在进入慈宁宫 · 遭遇' },
   },
 };

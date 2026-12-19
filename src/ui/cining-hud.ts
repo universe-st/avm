@@ -1,0 +1,237 @@
+import type { Ref } from '@phaser-mvvm/core';
+import type { Button as ButtonWidget } from '@phaser-mvvm/widgets';
+import { Absolute, Branch, Column, Panel, Row, Spacer, Text } from '@phaser-mvvm/widgets/compose';
+import { bindValue } from '@phaser-mvvm/phaser';
+import type Phaser from 'phaser';
+import type { ControlSettings } from '../app/settings';
+import { UI_ICON_KEYS } from '../assets/keys';
+import { AVM_THEME } from '../theme/theme';
+import { cssColor } from '../theme/avm-tokens';
+import { TOUCH } from '../theme/touch-layout';
+import { attackToneColor, type AttackFeedbackState } from './attack-target';
+import { actionLayout, HUD_EDGE_INSET } from './control-layout';
+import { buildStageHeader } from './hud-kit';
+import { iconButton } from './card-kit';
+
+const KEY_HEIGHT = TOUCH?.action ?? 64;
+const KEY_GAP = TOUCH?.gap ?? 8;
+const KEY_PADDING = { top: 8, bottom: 8, left: 0, right: 0 } as const;
+
+/** 慈宁宫底部三键的屏幕槽位（与摇杆命中矩形共用同一份）。 */
+export function ciningSlots(controls: ControlSettings) {
+  return actionLayout(controls, KEY_HEIGHT, KEY_GAP, !TOUCH);
+}
+
+function keyIconTint(variant: 'primary' | 'secondary', enabled: boolean): number {
+  if (!enabled) return AVM_THEME.colors.textDisabled;
+  return variant === 'primary' ? AVM_THEME.colors.onPrimary : AVM_THEME.colors.text;
+}
+
+/** 一枚底部操作键；`enabled/visible/tint` 都按帧读 ref。 */
+function actionKey(
+  model: CiningHudModel,
+  slot: ReturnType<typeof actionLayout>['attack'],
+  label: () => string,
+  iconKey: string,
+  options: {
+    readonly name: string;
+    readonly variant: 'primary' | 'secondary';
+    readonly enabled?: () => boolean;
+    readonly visible?: () => boolean;
+    readonly tint?: () => number;
+    readonly tintSource?: Ref<AttackFeedbackState>;
+    readonly labelColor?: () => number;
+    readonly onClick: () => void;
+  },
+): ButtonWidget {
+  const readEnabled = options.enabled ?? ((): boolean => true);
+  const readTint = (): number =>
+    readEnabled() ? (options.tint?.() ?? keyIconTint(options.variant, true)) : AVM_THEME.colors.textDisabled;
+  const icon = model.makeIcon(iconKey, options.tintSource ? 48 : 36, readTint());
+  const button = iconButton(label, icon, {
+    name: options.name,
+    variant: options.variant,
+    size: 'md',
+    position: 'absolute',
+    ...slot,
+    padding: KEY_PADDING,
+    disabled: () => !readEnabled(),
+    ...(options.labelColor ? { labelColor: options.labelColor } : {}),
+    ...(options.visible ? { visible: options.visible } : {}),
+    onClick: options.onClick,
+  });
+  if (options.enabled) {
+    bindValue(button, readEnabled, () => {
+      icon.setTint(readTint());
+    });
+  }
+  if (options.tintSource) {
+    const readState = options.tintSource;
+    bindValue(button, () => readState.value, state => {
+      icon.setTexture(state === 'backstab' ? UI_ICON_KEYS.backstab : UI_ICON_KEYS.attack);
+      icon.setTint(readTint());
+    });
+  }
+  return button;
+}
+
+export interface CiningHudModel {
+  readonly controls: ControlSettings;
+  /** 顶部目标行（C4 的 `objective()`）。 */
+  readonly objective: Ref<string>;
+  /** 短提示（取得钥匙、门开了……）；空字符串表示不显示。 */
+  readonly notice: Ref<string>;
+  /** 左上角任务区：可点开任务面板；`questSummary` 是展开后的当前任务说明。 */
+  readonly questSummary: Ref<string>;
+  readonly questsAvailable: Ref<boolean>;
+  readonly onQuests: () => void;
+  readonly interactLabel: Ref<string>;
+  readonly interactAvailable: Ref<boolean>;
+  readonly attackLabel: Ref<string>;
+  readonly attackAvailable: Ref<boolean>;
+  readonly attackState: Ref<AttackFeedbackState>;
+  readonly sneakOn: Ref<boolean>;
+  readonly sneakReady: Ref<boolean>;
+  readonly sneakHint: Ref<string>;
+  /** 善变伪装：名牌 + 电子屏倒计时。 */
+  readonly disguiseVisible: Ref<boolean>;
+  readonly disguiseName: Ref<string>;
+  readonly disguiseClock: Ref<string>;
+  readonly disguiseCritical: Ref<boolean>;
+  /** 演出/转场/战斗交接：底部操作条整块收掉。 */
+  readonly actionHidden: Ref<boolean>;
+  /** 菜单/地图打开：底部也收掉（覆盖层自己有关闭方式）。 */
+  readonly overlayOpen: Ref<boolean>;
+  readonly onMenu: () => void;
+  readonly onMap: () => void;
+  readonly onInteract: () => void;
+  readonly onAttack: () => void;
+  readonly onSneak: () => void;
+  readonly makeIcon: (key: string, size: number, tint: number) => Phaser.GameObjects.Image;
+}
+
+/**
+ * 慈宁宫探索 HUD（无剧情、无对话面板）。
+ *
+ * 布局复用御膳房的基座：顶部 `buildStageHeader`（地点 / 目标 / 地图 / 菜单），
+ * 底部「潜行 / 攻击 / 交互」三键，摇杆仍是原生 `VirtualJoystick`。
+ * 没有 `dialogueVisible`，也没有结束卡分支——本区没有对白与过场。
+ */
+export function buildCiningHud(model: CiningHudModel): void {
+  Column(
+    { width: 'fill', height: 'fill', padding: 0, gap: 0, alignItems: 'stretch' },
+    () => {
+      buildStageHeader({
+        location: '慈宁宫 / 宫苑',
+        chapter: '第一章 · 权力之梦',
+        dream: true,
+        objective: model.objective,
+        questSummary: model.questSummary,
+        onObjective: model.onQuests,
+        objectiveClickable: model.questsAvailable,
+        onMenu: model.onMenu,
+        onMap: model.onMap,
+      });
+
+      // 短提示（取得钥匙 / 门开了）：金色一行，压在目标行下面。
+      Text(() => model.notice.value, {
+        size: 'sm',
+        align: 'center',
+        alignSelf: 'center',
+        style: { color: cssColor(AVM_THEME.colors.focusRing) },
+        visible: () => model.notice.value !== '',
+      });
+
+      // 善变 HUD：名字 + 10 秒倒计时（数字只在 HUD 出现）。
+      Row(
+        {
+          width: 'fill',
+          padding: { left: 24, right: 24, top: 8 },
+          justifyContent: 'start',
+          visible: () => model.disguiseVisible.value,
+        },
+        () => {
+          Panel({ variant: 'surfaceAlt', padding: [6, 12, 6, 12], radius: 10 }, () => {
+            Row({ gap: 10, alignItems: 'center' }, () => {
+              Text('善变', { size: 'xs', tone: 'muted' });
+              Text(() => model.disguiseName.value, { size: 'sm', tone: 'primary' });
+              Text(() => model.disguiseClock.value, {
+                size: 'sm',
+                visible: () => !model.disguiseCritical.value,
+              });
+              Text(() => model.disguiseClock.value, {
+                size: 'sm',
+                style: { color: cssColor(AVM_THEME.colors.danger) },
+                visible: () => model.disguiseCritical.value,
+              });
+            });
+          });
+        },
+      );
+
+      Spacer({ grow: 1 });
+
+      Branch(
+        () => (model.overlayOpen.value ? 'overlay' : model.actionHidden.value ? 'hidden' : 'explore'),
+        {
+          overlay: () => {
+            Spacer({ grow: 0 });
+          },
+          hidden: () => {
+            Spacer({ grow: 0 });
+          },
+          explore: () => {
+            const render = () => {
+              const slots = ciningSlots(model.controls);
+              const left = model.controls.hand === 'left';
+              Column(
+                { width: 'fill', padding: HUD_EDGE_INSET, gap: KEY_GAP, alignItems: left ? 'start' : 'end' },
+                () => {
+                  Text(() => model.sneakHint.value, {
+                    size: 'sm',
+                    align: left ? 'left' : 'right',
+                    style: { color: cssColor(AVM_THEME.colors.focusRing) },
+                    visible: () => model.sneakHint.value !== '',
+                  });
+                  Absolute({ name: 'cining-controls', width: slots.width, height: slots.height }, () => {
+                    actionKey(
+                      model,
+                      slots.sneak,
+                      () =>
+                        model.sneakOn.value ? '潜行·开' : model.sneakReady.value ? '潜行·关' : '潜行·贴墙',
+                      UI_ICON_KEYS.sneak,
+                      { name: 'cining-key-sneak', variant: 'secondary', onClick: model.onSneak },
+                    );
+                    actionKey(model, slots.attack, () => model.attackLabel.value, UI_ICON_KEYS.attack, {
+                      name: 'cining-key-attack',
+                      variant: 'secondary',
+                      enabled: () => model.attackAvailable.value,
+                      tint: () => attackToneColor(model.attackState.value),
+                      tintSource: model.attackState,
+                      labelColor: () => attackToneColor(model.attackState.value),
+                      onClick: model.onAttack,
+                    });
+                    actionKey(model, slots.interact, () => model.interactLabel.value, UI_ICON_KEYS.interact, {
+                      name: 'cining-key-interact',
+                      variant: 'primary',
+                      enabled: () => model.interactAvailable.value,
+                      onClick: model.onInteract,
+                    });
+                  });
+                },
+              );
+            };
+            Branch(() => `${model.controls.hand}-${model.controls.layout}`, {
+              'right-column': render,
+              'left-column': render,
+              'right-arc': render,
+              'left-arc': render,
+              'right-fan': render,
+              'left-fan': render,
+            });
+          },
+        },
+      );
+    },
+  );
+}

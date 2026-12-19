@@ -144,6 +144,38 @@ export const STAGE_CATALOG: readonly StageDef[] = [
     ],
   },
   {
+    id: 'scene.ch01.cining',
+    kind: 'scene',
+    sceneKey: SCENE_KEYS.ch01Cining,
+    title: '第一章 · 皇城首区 慈宁宫',
+    status: 'ready',
+    requires: [
+      'core',
+      'ui',
+      'ch01.char',
+      'ch01.kitchen',
+      'ch01.stealth',
+      'ch01.chase',
+      'ch01.bgm',
+      'ch01.cining',
+    ],
+    description:
+      '48×72 露天宫苑（96 设计 px 一格）：南夹道落点、断桥池、西花院/东石院双路、四狮北庭与坤宁宫门前出口。'
+      + '白雾三态（未访问乳白 / 走过浅雾 / 当前清楚、墙段整格同源），'
+      + '地图面板只透探索过的格。正式流程从御膳房传膳门白闪后直接可走、无对白。'
+      + 'phase=explore（默认）；spot 为验收落点；debug=1 画碰撞格。',
+    tags: ['ch01', 'cining', 'map'],
+    options: [
+      { name: 'phase', description: 'explore（默认）', example: 'explore' },
+      {
+        name: 'spot',
+        description: '预览落点：entrance / junction / pool / west / east / court / north / exit',
+        example: 'pool',
+      },
+      { name: 'debug', description: '1 = 画碰撞格与机关锚点', example: '1' },
+    ],
+  },
+  {
     id: 'scene.ch01.palace',
     kind: 'scene',
     sceneKey: SCENE_KEYS.ch01Palace,
@@ -210,6 +242,53 @@ export const STAGE_CATALOG: readonly StageDef[] = [
       },
       { name: 'enemies', description: '动态编制总只数（4=场上 4；8=场上 4 + 援军 4）', example: '8' },
       { name: 'initiative', description: '先手：party（我方先动）/ enemy（敌方先动）', example: 'enemy' },
+      {
+        name: 'chase',
+        description: '1 = 按「被追击进入」演（战斗曲用《梁上君子 · 追击》），不传 = 普通遭遇战',
+        example: '1',
+      },
+    ],
+  },
+  {
+    id: 'battle.ch01.cining',
+    kind: 'battle',
+    sceneKey: SCENE_KEYS.battleCh01,
+    title: '战斗 · 慈宁宫遭遇',
+    status: 'ready',
+    requires: [
+      'core',
+      'ch01.portraits',
+      'battle.common',
+      'battle.kitchen',
+      'ch01.chase',
+      'ch01.bgm',
+      'battle.cining',
+    ],
+    description:
+      '慈宁宫遭遇战：太监·幻影 / 金吾卫（矿工伪造）两类，追击数×2（场上上限 4，其余援军）。'
+      + 'phase=opening|mid|victory|defeat；enemies=4|8 只影响怪数（arena 不变）、'
+      + 'kinds=eunuch,guard 指定每个追击来源（2 只同种）的种类并按顺序循环、initiative=party|enemy、'
+      + 'chase=1 用追击曲。背刺不入战，主动攻击的先手沿用现有判定。',
+    tags: ['ch01', 'encounter', 'cining'],
+    options: [
+      { name: 'seed', description: '确定性种子（默认 1）', example: '7' },
+      {
+        name: 'phase',
+        description: 'opening / mid / victory / defeat；显式 victory（慈宁宫预览专用）换 Lv6 演示队伍用真实 reducer 演算，打不赢退回重算的 mid；正常流程与其它 phase 不变',
+        example: 'mid',
+      },
+      {
+        name: 'facing',
+        description: '预览怪物初始朝向：up/upRight/right/downRight/down/downLeft/left/upLeft',
+        example: 'left',
+      },
+      { name: 'enemies', description: '动态编制总只数（4=场上 4；8=场上 4 + 援军 4）', example: '8' },
+      {
+        name: 'kinds',
+        description: '预览编制种类（慈宁宫专用，逗号分隔）：eunuch=太监·幻影 / guard=金吾卫（矿工伪造）；每个追击来源 2 只同种、按顺序循环，需配合 enemies=4|8 得混合编成',
+        example: 'eunuch,guard',
+      },
+      { name: 'initiative', description: '先手：party（我方先动）/ enemy（敌方先动）', example: 'party' },
       {
         name: 'chase',
         description: '1 = 按「被追击进入」演（战斗曲用《梁上君子 · 追击》），不传 = 普通遭遇战',

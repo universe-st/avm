@@ -61,6 +61,8 @@ describe('BGM 场景绑定表', () => {
     expect(resolveSceneTrack(SCENE_KEYS.ch01Opening)).toEqual(SCENE_HOLD);
     expect(resolveSceneTrack(SCENE_KEYS.ch01Dorm)).toEqual(sceneTrack('ch01Dorm'));
     expect(resolveSceneTrack(SCENE_KEYS.ch01Kitchen)).toEqual(sceneTrack('ch01Kitchen'));
+    // 慈宁宫先复用御膳房潜入曲（同一条潜入线的延续），追击由场景内 cue 切。
+    expect(resolveSceneTrack(SCENE_KEYS.ch01Cining)).toEqual(sceneTrack('ch01Kitchen'));
     expect(resolveSceneTrack(SCENE_KEYS.ch01Palace)).toEqual(sceneTrack('ch01Palace'));
     expect(resolveSceneTrack(SCENE_KEYS.battleCh01)).toEqual(sceneTrack('ch01Battle'));
     expect(resolveSceneTrack(SCENE_KEYS.cgStage)).toEqual(SCENE_HOLD);
@@ -232,7 +234,10 @@ describe('「继续游戏」检查点 → BGM（防回归）', () => {
     'dorm.after': 'ch01Dorm',
     'ch01.complete': 'ch01Dorm',
     'kitchen.explore': 'ch01Kitchen',
+    // 旧档 `kitchen.done` 的继续目的地改为慈宁宫（ch01Cining），它复用潜入曲
+    // 《梁上君子》（sceneTrack('ch01Kitchen')），所以曲目 id 仍是 ch01Kitchen。
     'kitchen.done': 'ch01Kitchen',
+    'cining.explore': 'ch01Kitchen',
   };
 
   it('每个检查点都有明确的曲目，标题曲绝不会被带进去', () => {

@@ -16,6 +16,7 @@ export type SaveContextModule =
   | 'ch01Palace'
   | 'battleCh01'
   | 'battleKitchen'
+  | 'battleCining'
   | 'title'
   | 'other';
 
@@ -78,6 +79,7 @@ export const SAVE_BLOCK_ORDER: readonly SaveBlockReason[] = [
 export const FREE_ROAM_PHASES: Readonly<Record<SaveModule, readonly string[]>> = {
   ch01Dorm: ['explore', 'prep'],
   ch01Kitchen: ['explore'],
+  ch01Cining: ['explore'],
 };
 
 export function isSaveModuleId(value: string): value is SaveModule {
