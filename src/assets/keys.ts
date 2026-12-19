@@ -414,6 +414,11 @@ export const CH01_ASSET_KEYS = {
     kitchenBgm: 'audio.bgm.ch01_kitchen',
     /** 被发现后切过去的追击曲（50s 循环，紧张急促）。 */
     kitchenChaseBgm: 'audio.bgm.ch01_kitchen_chase',
+    /**
+     * 宫苑室外探索专用：《梁上君子·变调》（2026-12-19，定稿候选 B，上翻 D 宫）。
+     * 慈宁宫与权力之梦后续室外地图共用；资源在 `ch01.outdoor`（单曲小包）。
+     */
+    outdoorBgm: 'audio.bgm.ch01_outdoor',
     punch: 'audio.sfx.ch01_punch',
     metal: 'audio.sfx.ch01_metal',
     phone: 'audio.sfx.ch01_phone',

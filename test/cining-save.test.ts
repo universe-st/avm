@@ -98,7 +98,7 @@ describe('慈宁宫手动三槽', () => {
     const result = saveCiningSlot({
       slot: 1,
       objective: '寻找入宫的路',
-      bgmId: 'ch01Kitchen',
+      bgmId: 'ch01Outdoor',
       player: { x: 720, y: 6336, facing: FACE },
       run: ciningRun(),
       now: 1_700_000_100_000,
@@ -265,7 +265,7 @@ describe('慈宁宫存档可用性', () => {
     const result = saveCiningSlot({
       slot: 2,
       objective: '目标',
-      bgmId: 'ch01Kitchen',
+      bgmId: 'ch01Outdoor',
       player: { x: 12.345, y: 67.891, facing: 'upLeft' },
       run: starterRun(),
     });
@@ -275,7 +275,7 @@ describe('慈宁宫存档可用性', () => {
     expect(save.dorm).toEqual({ talkedZheng: true, phoneFound: true });
     expect(save.checkpoint).toBe('cining.explore');
     expect(save.module).toBe('ch01Cining');
-    expect(save.bgmId).toBe('ch01Kitchen');
+    expect(save.bgmId).toBe('ch01Outdoor');
     // 落盘字节与 parseSave 往返一致。
     expect(parseSave(storage.getItem(slotKey(2))!, 2)).toEqual({ ok: true, save });
   });

@@ -61,8 +61,8 @@ describe('BGM 场景绑定表', () => {
     expect(resolveSceneTrack(SCENE_KEYS.ch01Opening)).toEqual(SCENE_HOLD);
     expect(resolveSceneTrack(SCENE_KEYS.ch01Dorm)).toEqual(sceneTrack('ch01Dorm'));
     expect(resolveSceneTrack(SCENE_KEYS.ch01Kitchen)).toEqual(sceneTrack('ch01Kitchen'));
-    // 慈宁宫先复用御膳房潜入曲（同一条潜入线的延续），追击由场景内 cue 切。
-    expect(resolveSceneTrack(SCENE_KEYS.ch01Cining)).toEqual(sceneTrack('ch01Kitchen'));
+    // 慈宁宫是露天宫苑：绑《梁上君子 · 变调》（2026-12-19 定稿候选 B），追击仍由场景内 cue 切。
+    expect(resolveSceneTrack(SCENE_KEYS.ch01Cining)).toEqual(sceneTrack('ch01Outdoor'));
     expect(resolveSceneTrack(SCENE_KEYS.ch01Palace)).toEqual(sceneTrack('ch01Palace'));
     expect(resolveSceneTrack(SCENE_KEYS.battleCh01)).toEqual(sceneTrack('ch01Battle'));
     expect(resolveSceneTrack(SCENE_KEYS.cgStage)).toEqual(SCENE_HOLD);
@@ -234,10 +234,10 @@ describe('「继续游戏」检查点 → BGM（防回归）', () => {
     'dorm.after': 'ch01Dorm',
     'ch01.complete': 'ch01Dorm',
     'kitchen.explore': 'ch01Kitchen',
-    // 旧档 `kitchen.done` 的继续目的地改为慈宁宫（ch01Cining），它复用潜入曲
-    // 《梁上君子》（sceneTrack('ch01Kitchen')），所以曲目 id 仍是 ch01Kitchen。
-    'kitchen.done': 'ch01Kitchen',
-    'cining.explore': 'ch01Kitchen',
+    // 旧档 `kitchen.done` 的继续目的地改为慈宁宫（ch01Cining），绑宫苑变奏曲
+    // 《梁上君子 · 变调》（sceneTrack('ch01Outdoor')）。
+    'kitchen.done': 'ch01Outdoor',
+    'cining.explore': 'ch01Outdoor',
   };
 
   it('每个检查点都有明确的曲目，标题曲绝不会被带进去', () => {
@@ -335,5 +335,38 @@ describe('战斗失败曲《驱逐》（2026-12-12 邮件 uid=257）', () => {
 
   it('不是场景绑定：battle-ch01 仍然绑《刺王杀驾》', () => {
     expect(resolveSceneTrack(SCENE_KEYS.battleCh01)).toEqual(sceneTrack('ch01Battle'));
+  });
+});
+
+describe('宫苑室外探索曲《梁上君子 · 变调》（2026-12-19，定稿候选 B）', () => {
+  it('曲目登记在 BGM_TRACKS，且是慈宁宫与后续室外地图的绑定曲', () => {
+    const track = BGM_TRACKS.ch01Outdoor;
+    expect(track.key).toBe('audio.bgm.ch01_outdoor');
+    expect(track.label).toContain('梁上君子 · 变调');
+    expect(resolveSceneTrack(SCENE_KEYS.ch01Cining)).toEqual(sceneTrack('ch01Outdoor'));
+  });
+
+  it('资源只登记在 ch01.outdoor 一个包里', () => {
+    const key = BGM_TRACKS.ch01Outdoor.key;
+    const owners = Object.values(BUNDLES).filter((bundle) =>
+      bundle.assets.some((asset) => asset.key === key),
+    );
+    expect(owners.map((bundle) => bundle.id)).toEqual(['ch01.outdoor']);
+    expect(owners[0]!.assets[0]!.url).toBe('assets/audio/bgm/ch01_outdoor.mp3');
+  });
+
+  it('ch01Cining 的 requires 闭包含新曲；ch01Kitchen 不背这个包', () => {
+    const ciningKeys = new Set(
+      expandBundleIds(MODULES.ch01Cining.requires).flatMap((id) =>
+        BUNDLES[id].assets.map((asset) => asset.key),
+      ),
+    );
+    expect(ciningKeys.has(BGM_TRACKS.ch01Outdoor.key)).toBe(true);
+    const kitchenScope = expandBundleIds(MODULES.ch01Kitchen.requires);
+    expect(kitchenScope).not.toContain('ch01.outdoor');
+  });
+
+  it('御膳房仍绑《梁上君子》，不被宫苑变奏曲改掉', () => {
+    expect(resolveSceneTrack(SCENE_KEYS.ch01Kitchen)).toEqual(sceneTrack('ch01Kitchen'));
   });
 });

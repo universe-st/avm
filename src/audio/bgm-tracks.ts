@@ -90,6 +90,20 @@ export const BGM_TRACKS = {
     fadeOutMs: 420,
   },
   /**
+   * 宫苑室外探索《梁上君子 · 变调》（2026-12-19 定稿候选 B，用户指定）。
+   *
+   * 御膳房《梁上君子》的姊妹曲：保留拨弦走句、琵琶短促断奏与木鱼/梆子脚步，
+   * 五声骨架整体上翻纯五度（G 宫 → D 宫），加古筝刮奏、云锣/磬长尾与隔院笛声，
+   * 露天宫苑的开阔混响代替厨房的干近声场。**绑定 `ch01Cining` 与权力之梦后续室外地图**；
+   * 资源在 `ch01.outdoor` 单曲小包（不进 `ch01.bgm` / `ch01.stealth`）。
+   */
+  ch01Outdoor: {
+    key: CH01_ASSET_KEYS.audio.outdoorBgm,
+    label: '宫苑探索《梁上君子 · 变调》',
+    fadeInMs: 1200,
+    fadeOutMs: 900,
+  },
+  /**
    * 第一章战斗曲《刺王杀驾》。
    *
    * 金殿剧情战与御膳房遭遇战共用：节奏轻快激动的中国古风战斗曲。
@@ -182,10 +196,10 @@ export const SCENE_BGM: Readonly<Record<ContentSceneKey, SceneBinding>> = {
   [SCENE_KEYS.ch01Dorm]: sceneTrack('ch01Dorm'),
   // 御膳房是潜入戏：复用《危机来临》的冷脉冲/心跳底子，进战斗切《刺王杀驾》并从 0 起播。
   [SCENE_KEYS.ch01Kitchen]: sceneTrack('ch01Kitchen'),
-  // 慈宁宫是同一段潜入的延续（传膳门白闪之后直接可走）：先复用御膳房的潜入曲
-  // 《梁上君子》做 bed，不单独做长曲。追击仍由场景内 cue 切 `ch01KitchenChase`。
-  // 若首轮实机发现灶房气质与露天宫苑冲突，再按计划单独生成宫苑环境循环。
-  [SCENE_KEYS.ch01Cining]: sceneTrack('ch01Kitchen'),
+  // 慈宁宫是露天宫苑：2026-12-19 起绑《梁上君子 · 变调》（ch01Outdoor，定稿候选 B）。
+  // 原《梁上君子》留给御膳房；追击仍由场景内 cue 切 `ch01KitchenChase`。
+  // 权力之梦后续室外地图沿用这条绑定，资源在 `ch01.outdoor` 单曲小包。
+  [SCENE_KEYS.ch01Cining]: sceneTrack('ch01Outdoor'),
   // 金殿过场前半段是荒诞早朝，配诙谐宫廷古风；太监裂皮翻脸那一刻由剧本 cue 硬切
   // 到《清除协议》，随后进战斗切《刺王杀驾》并从 0 起播。
   [SCENE_KEYS.ch01Palace]: sceneTrack('ch01Palace'),

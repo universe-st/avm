@@ -2949,6 +2949,27 @@ export const BUNDLES: Record<BundleId, BundleDef> = {
     ],
   },
   /**
+   * 宫苑室外探索曲《梁上君子 · 变调》（2026-12-19，定稿候选 B）。
+   *
+   * 单独成包：只装这一首（174.0s / −16 LUFS / 约 107.7 BPM），慈宁宫与权力之梦后续
+   * 室外地图共用。御膳房不需要它——不改 `ch01Kitchen` 绑定，也不塞进 `ch01.stealth` /
+   * `ch01.bgm`（后者会让寝室/金殿也跟着多下近 2.7 MB）。
+   */
+  'ch01.outdoor': {
+    id: 'ch01.outdoor',
+    budgetKB: 3072,
+    assets: [
+      {
+        key: 'audio.bgm.ch01_outdoor',
+        kind: 'audio',
+        url: 'assets/audio/bgm/ch01_outdoor.mp3',
+        required: false,
+        label: '宫苑室外探索《梁上君子 · 变调》（174.0s / −16 LUFS / 107.7 BPM）',
+        tags: ['bgm'],
+      },
+    ],
+  },
+  /**
    * 慈宁宫探索包含 8 块正交底图、南池倒影、北池两态倒影和 4 帧红绸。
    * 全部由 `tools/compose-cining-map.py` 从 C1 地图数据程序合成（`CINING_ASSET_KEYS.map`）。
    * 复用 `ch01.kitchen` 的太监/禁军八向与行走（不重复登记 key）。

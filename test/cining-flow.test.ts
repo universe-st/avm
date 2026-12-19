@@ -30,14 +30,15 @@ describe('慈宁宫接入注册（C2）', () => {
     expect(module.requires).toContain('ch01.char');
     expect(module.requires).toContain('ch01.kitchen');
     expect(module.requires).toContain('ch01.stealth');
+    expect(module.requires).toContain('ch01.outdoor');
     // 每首 requires 里的音频都真实存在（占位包不能塞不存在的 key）。
     const keys = collectAssets(module.requires).map((asset) => asset.key);
     expect(keys.length).toBeGreaterThan(0);
-    expect(keys).toContain(BGM_TRACKS.ch01Kitchen.key);
+    expect(keys).toContain(BGM_TRACKS.ch01Outdoor.key);
   });
 
-  it('慈宁宫先复用御膳房潜入曲（场景绑定四态显式表态）', () => {
-    expect(resolveSceneTrack(SCENE_KEYS.ch01Cining)).toEqual(sceneTrack('ch01Kitchen'));
+  it('慈宁宫绑宫苑探索曲《梁上君子 · 变调》（四态显式表态）', () => {
+    expect(resolveSceneTrack(SCENE_KEYS.ch01Cining)).toEqual(sceneTrack('ch01Outdoor'));
   });
 
   it('舞台目录有探索与战斗两条，且资源列表覆盖绑定曲目', () => {
@@ -56,7 +57,7 @@ describe('慈宁宫接入注册（C2）', () => {
     expect(battleStage?.status).toBe('ready');
     expect(battleStage?.requires).toContain('battle.cining');
     const sceneKeys = collectAssets(sceneStage?.requires ?? []).map((asset) => asset.key);
-    expect(sceneKeys).toContain(BGM_TRACKS.ch01Kitchen.key);
+    expect(sceneKeys).toContain(BGM_TRACKS.ch01Outdoor.key);
     // 战斗舞台绑定的是第一章战斗曲（与 battle.ch01.kitchen 同曲），不绑潜入曲。
     expect(resolveSceneTrack(SCENE_KEYS.battleCh01)).toEqual(sceneTrack('ch01Battle'));
     const battleKeys = collectAssets(battleStage?.requires ?? []).map((asset) => asset.key);

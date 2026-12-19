@@ -156,6 +156,7 @@ export const STAGE_CATALOG: readonly StageDef[] = [
       'ch01.kitchen',
       'ch01.stealth',
       'ch01.chase',
+      'ch01.outdoor',
       'ch01.bgm',
       'ch01.cining',
     ],

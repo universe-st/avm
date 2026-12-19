@@ -37,6 +37,7 @@ type SceneBinding =
 | `ch01-opening` | 沿用（hold） | 开场 CG 自带同轨环境声，且可能在标题页单点预览；沿用当前曲目，正常流程里是开幕曲的尾巴 |
 | `ch01-dorm` | 《午后小憩》`ch01Dorm` | 寝室日常 |
 | `ch01-kitchen` | 《梁上君子》`ch01Kitchen` | 2026-11-29 起的潜入曲（**106 BPM、欢快但鬼祟**：低音拨弦走句 + 短促断奏 + 留白；v3 频谱重心 917 Hz）。资源在 **`ch01.stealth`**（只有御膳房加载）；旧绑定《危机来临》仅保留给回忆段 |
+| `ch01-cining` | 《梁上君子 · 变调》`ch01Outdoor` | 2026-12-19 用户选定候选 B 后接入的宫苑室外探索曲（约 107.7 BPM、174.0s、−16.0 LUFS；拨弦走句/琵琶断奏/木鱼保留，五声上翻纯五度到 D 宫，加古筝、云锣/磬、隔院笛声与宫苑混响，见 §3.0.4）。资源在 **`ch01.outdoor`** 单曲小包；追击仍走场景内 cue `ch01KitchenChase` |
 | `ch01-palace` | 《小皇帝的早朝》`ch01Palace` | 前半是荒诞早朝（诙谐宫廷古风）；太监裂皮那一刻由剧本 cue 硬切《清除协议》，进战斗切《刺王杀驾》并从 0 起播 |
 | `battle-ch01` | 《刺王杀驾》`ch01Battle` | 金殿剧情战/御膳房遭遇战共用；**开场卡期间不起播，intro 关闭/跳过开场后从 0 开始**，两场之间不续播。例外全走场景内 cue（入口 cue / `play`）：被追击进入 → 《梁上君子 · 追击》（§3.0.1），胜利 → 《小赢一把》（§3.0.2），战败 → 《驱逐》（§3.0.3） |
 | `cg-stage` | 沿用（hold） | 调试用 CG 查看器，不要打断当前曲目 |
@@ -89,6 +90,23 @@ bgmManager.enterScene(this, this.setup.chase === true ? sceneTrack('ch01KitchenC
   验收读 `__avmBgm.snapshot().currentId`：失败结算时 `ch01Defeat`，回厨房 `ch01Kitchen`、重开战斗 `ch01Battle`。
 - 只起一次：场景用 `defeatBgmStarted` 闩住（`animateDefeat` 与 `showDefeatOverlay` 两条路径都会提前调）。
 - 白盒护栏：`test/battle-defeat-wiring.test.ts`（曲目/闭包/不写绑定/只起一次）。
+
+### 3.0.4 宫苑室外探索曲《梁上君子 · 变调》（场景绑定）
+
+2026-12-19 用户选定候选 B 后接入：慈宁宫（`ch01-cining`）与权力之梦后续室外地图的探索 bed，
+是御膳房《梁上君子》的姊妹曲——保留拨弦八分走句、琵琶短促断奏与木鱼/梆子脚步；五声骨架从
+G–A–B–D–E（G 宫）上翻纯五度到 D–E–F♯–A–B（D 宫），加古筝刮奏、云锣/磬一两记长尾与隔院笛声，
+露天宫苑的开阔混响代替厨房的干近声场。完整 174.0s 不裁，−16.0 LUFS / TP −2.7 dBFS。
+出处、prompt 与实测见 `docs/ASSET-CREDITS.md` §36。
+
+- 绑定：`SCENE_BGM[ch01Cining] = sceneTrack('ch01Outdoor')`；御膳房仍是 `ch01Kitchen`。
+  **不要把原曲写回慈宁宫**，也不要把 `ch01KitchenChase` 写进绑定（它只是场景内 cue）。
+  权力之梦后续室外地图沿用 `ch01Outdoor` 这一绑定。
+- 资源：**`ch01.outdoor`**（只装这一首的 2.66 MB 小包），`ch01Cining` 与舞台
+  `scene.ch01.cining` 的 `requires` 都带上它；`ch01.bgm` / `ch01.stealth` 不重复登记。
+- 读档/检查点：`kitchen.done` 与 `cining.explore` 的继续目的地都是慈宁宫，解析出的曲目是
+  `ch01Outdoor`（`test/bgm.test.ts` 的检查点表已更新）。
+- 回归：`test/bgm.test.ts`（绑定/唯一 bundle/闭包）、`test/cining-flow.test.ts`（模块与舞台闭包）。
 
 ### 3.1 寝室开场的特例
 
@@ -152,8 +170,9 @@ bgmManager.clearSceneBinding(SCENE_KEYS.ch01Dorm);
 `BgmManager.play()` 发现 `cache.audio` 不存在时只会 `console.warn` 并静音（不阻断流程），表现出来就是「场景没音乐」。
 
 第一章的共享曲子都在 **`ch01.bgm`**（`audio.bgm.ch01_dorm` / `ch01_crisis` / `ch01_dream` / `ch01_palace`，约 5.2 MB）；
-三个例外：
+四个例外：
 - 《梁上君子》（潜入曲）在 **`ch01.stealth`**（只有御膳房加载）；
+- 《梁上君子 · 变调》（宫苑室外探索曲）在 **`ch01.outdoor`**（只装这一首的小包；慈宁宫与权力之梦后续室外地图共用，见 §3.0.4）；
 - 《梁上君子 · 追击》在 **`ch01.chase`**（只装这一首的小包；御膳房探索与御膳房战斗都要用它，见 §3.0.1）；
 - 胜利曲《小赢一把》与失败曲《驱逐》在 **`battle.common`**（只有战斗场景需要，见 §3.0.2 / §3.0.3）。
 
