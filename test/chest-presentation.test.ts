@@ -173,6 +173,34 @@ describe('ChestView · 两关共享开盖表现', () => {
     expect(view.currentKey).toBe(KEYS.open);
   });
 
+  it('视野状态未变时 syncState 幂等，不重复写显隐 / alpha / tint / 贴图', () => {
+    const { view } = viewHarness();
+    view.syncState(false, { visible: true, alpha: 1, tint: null });
+    const image = view.image;
+    const setVisible = vi.spyOn(image, 'setVisible');
+    const setAlpha = vi.spyOn(image, 'setAlpha');
+    const setTint = vi.spyOn(image, 'setTint');
+    const clearTint = vi.spyOn(image, 'clearTint');
+    const setTexture = vi.spyOn(image, 'setTexture');
+    for (let frame = 0; frame < 60; frame += 1) {
+      view.syncState(false, { visible: true, alpha: 1, tint: null });
+    }
+    expect(setVisible).not.toHaveBeenCalled();
+    expect(setAlpha).not.toHaveBeenCalled();
+    expect(setTint).not.toHaveBeenCalled();
+    expect(clearTint).not.toHaveBeenCalled();
+    expect(setTexture).not.toHaveBeenCalled();
+    view.syncState(false, { visible: true, alpha: 0.55, tint: 0x333333 });
+    expect(setAlpha).toHaveBeenCalledTimes(1);
+    expect(setTint).toHaveBeenCalledTimes(1);
+    expect([image.alpha, image.tint]).toEqual([0.55, 0x333333]);
+    view.syncState(false, { visible: true, alpha: 1, tint: null });
+    expect(setAlpha).toHaveBeenCalledTimes(2);
+    expect(clearTint).toHaveBeenCalledTimes(1);
+    expect([image.alpha, image.tint]).toEqual([1, null]);
+    vi.restoreAllMocks();
+  });
+
   it('开盖时间线：11 帧（闭→sheet f01..f09→开）连续单调，结束回 open 合成并销毁光效子图', () => {
     const { scene, view, rewards, presenter } = viewHarness();
     view.syncState(false, { visible: true, alpha: 1 });

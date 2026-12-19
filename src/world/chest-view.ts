@@ -137,6 +137,15 @@ export class ChestView {
   private tint: number | null = null;
   private linerAlpha = 0;
   private haloAlpha = 0;
+  /** 已写入 Phaser 的显隐/透明/染色；相同就跳过每帧重复 setter（20 箱 × 3 次/帧）。 */
+  private appliedVisible = false;
+  private appliedAlpha = 1;
+  private appliedTint: number | null = null;
+  /** 光效子图每次重建后重新记录；tween 期间 alpha 连续变化，只在真变时写。 */
+  private readonly overlayApplied = new Map<
+    Phaser.GameObjects.Image,
+    { readonly visible: boolean; readonly alpha: number; readonly tint: number | null }
+  >();
 
   constructor(options: ChestViewOptions) {
     this.scene = options.scene;
@@ -268,10 +277,19 @@ export class ChestView {
     if (this.destroyed) return;
     const image = this.image;
     if (image.active === false) return;
-    image.setVisible(this.visible);
-    image.setAlpha(this.baseAlpha);
-    if (this.tint === null) image.clearTint();
-    else image.setTint(this.tint);
+    if (this.appliedVisible !== this.visible) {
+      image.setVisible(this.visible);
+      this.appliedVisible = this.visible;
+    }
+    if (this.appliedAlpha !== this.baseAlpha) {
+      image.setAlpha(this.baseAlpha);
+      this.appliedAlpha = this.baseAlpha;
+    }
+    if (this.appliedTint !== this.tint) {
+      if (this.tint === null) image.clearTint();
+      else image.setTint(this.tint);
+      this.appliedTint = this.tint;
+    }
     this.applyOverlay(this.overlay, this.linerAlpha);
     this.applyOverlay(this.halo, this.haloAlpha);
   }
@@ -280,10 +298,15 @@ export class ChestView {
     if (!image) return;
     if (image.active === false) return;
     const alpha = Math.max(0, Math.min(1, effectAlpha * this.baseAlpha));
-    image.setAlpha(alpha);
-    image.setVisible(this.visible && alpha > 0.001);
-    if (this.tint === null) image.clearTint();
-    else image.setTint(this.tint);
+    const visible = this.visible && alpha > 0.001;
+    const applied = this.overlayApplied.get(image);
+    if (!applied || applied.alpha !== alpha) image.setAlpha(alpha);
+    if (!applied || applied.visible !== visible) image.setVisible(visible);
+    if (!applied || applied.tint !== this.tint) {
+      if (this.tint === null) image.clearTint();
+      else image.setTint(this.tint);
+    }
+    this.overlayApplied.set(image, { alpha, visible, tint: this.tint });
   }
 
   private syncStaticTexture(): void {
@@ -410,6 +433,7 @@ export class ChestView {
     if (this.halo && this.halo.active !== false) this.halo.destroy();
     this.overlay = null;
     this.halo = null;
+    this.overlayApplied.clear();
     this.linerAlpha = 0;
     this.haloAlpha = 0;
   }
