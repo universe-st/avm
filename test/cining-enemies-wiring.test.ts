@@ -180,6 +180,17 @@ describe('背刺 = 不进战斗 + 10 秒善变 + 无战斗经验', () => {
       .toContain('export const CINING_DISGUISE_MS = STEALTH_DISGUISE_MS;');
   });
 
+  it('伪装电子屏：常态不逐帧写 setVisible，位置与临界色不变不重建 Graphics', () => {
+    const badge = blockOf(WORLD, '  private updateBadge(): void {', '  // ------------------------------------------------------------------ 重映');
+    expect(badge).toContain('if (!this.badgeShown) return;');
+    expect(badge).toContain(
+      'if (x !== this.badgeDrawnX || y !== this.badgeDrawnY || amber !== this.badgeDrawnAmber) {',
+    );
+    expect(badge).toContain('this.badgeDrawnX = x;');
+    expect(badge).not.toContain('this.badge.setVisible(active)');
+    expect(badge).toContain('if (this.badgeText.x !== x || this.badgeText.y !== y + 1)');
+  });
+
   it('伪装到期：放开攻击、恢复本体贴图', () => {
     const end = blockOf(WORLD, '  private endDisguise(restoreBody: boolean): void {', '  /** 替身跟脚');
     expect(end).toContain('this.disguise = noDisguise();');

@@ -198,6 +198,12 @@ export class CiningEnemies {
   private readonly coneGraphics: Phaser.GameObjects.Graphics;
   private readonly badge: Phaser.GameObjects.Graphics;
   private readonly badgeText: Phaser.GameObjects.Text;
+  /** 电子屏当前是否显示；常态不每帧重复 setVisible(false)。 */
+  private badgeShown = false;
+  /** 已画进 Graphics 的位置/临界色；没变就不 clear+重画。 */
+  private badgeDrawnX = Number.NaN;
+  private badgeDrawnY = Number.NaN;
+  private badgeDrawnAmber: boolean | null = null;
   private readonly markers: GroundMarker[] = [];
   private coneClock = 0;
   private readonly fallbackPoint: MapPoint;
@@ -1219,6 +1225,7 @@ export class CiningEnemies {
     if (restoreBody && this.alive) this.ctx.player.display?.setVisible(true);
     this.badge.setVisible(false);
     this.badgeText.setVisible(false);
+    this.badgeShown = false;
     if (wasActive && restoreBody && this.alive) {
       this.ctx.scene.cameras.main.flash(this.ctx.reduced ? 40 : 110, 235, 250, 255);
       audioDirector.playSfxAt(CH01_KITCHEN_ASSET_KEYS.audio.transform, { volume: 0.28, rate: 1.2 });
@@ -1235,30 +1242,44 @@ export class CiningEnemies {
 
   private updateBadge(): void {
     const active = disguiseActive(this.disguise) && this.alive;
-    this.badge.setVisible(active);
-    this.badgeText.setVisible(active);
-    if (!active) return;
+    if (!active) {
+      if (!this.badgeShown) return;
+      this.badge.setVisible(false);
+      this.badgeText.setVisible(false);
+      this.badgeShown = false;
+      return;
+    }
+    if (!this.badgeShown) {
+      this.badge.setVisible(true);
+      this.badgeText.setVisible(true);
+      this.badgeShown = true;
+    }
     const x = this.ctx.player.position.x;
     const y = this.ctx.player.position.y - DISGUISE_BADGE_OFFSET;
     const width = 112;
     const height = 50;
     const amber = stealthCountdownCritical(this.disguise.remainingMs);
-    const rim = amber ? 0xffc35b : 0x35e6ff;
-    this.badge.clear();
-    this.badge.fillStyle(0x06161c, 0.82);
-    this.badge.fillRoundedRect(x - width / 2, y - height / 2, width, height, 10);
-    this.badge.lineStyle(7, rim, 0.16);
-    this.badge.strokeRoundedRect(x - width / 2, y - height / 2, width, height, 10);
-    this.badge.lineStyle(2, rim, 0.95);
-    this.badge.strokeRoundedRect(x - width / 2, y - height / 2, width, height, 10);
-    this.badge.fillStyle(rim, 0.5);
-    this.badge.fillRect(x - width / 2 + 10, y - height / 2 + 7, 12, 2);
-    this.badge.fillRect(x + width / 2 - 22, y - height / 2 + 7, 12, 2);
+    if (x !== this.badgeDrawnX || y !== this.badgeDrawnY || amber !== this.badgeDrawnAmber) {
+      this.badgeDrawnX = x;
+      this.badgeDrawnY = y;
+      this.badgeDrawnAmber = amber;
+      const rim = amber ? 0xffc35b : 0x35e6ff;
+      this.badge.clear();
+      this.badge.fillStyle(0x06161c, 0.82);
+      this.badge.fillRoundedRect(x - width / 2, y - height / 2, width, height, 10);
+      this.badge.lineStyle(7, rim, 0.16);
+      this.badge.strokeRoundedRect(x - width / 2, y - height / 2, width, height, 10);
+      this.badge.lineStyle(2, rim, 0.95);
+      this.badge.strokeRoundedRect(x - width / 2, y - height / 2, width, height, 10);
+      this.badge.fillStyle(rim, 0.5);
+      this.badge.fillRect(x - width / 2 + 10, y - height / 2 + 7, 12, 2);
+      this.badge.fillRect(x + width / 2 - 22, y - height / 2 + 7, 12, 2);
+    }
     const clock = formatStealthCountdown(this.disguise.remainingMs);
     if (this.badgeText.text !== clock) this.badgeText.setText(clock);
     const color = amber ? '#ffd79a' : '#9ffbff';
     if (this.badgeText.style.color !== color) this.badgeText.setColor(color);
-    this.badgeText.setPosition(x, y + 1);
+    if (this.badgeText.x !== x || this.badgeText.y !== y + 1) this.badgeText.setPosition(x, y + 1);
   }
 
   // ------------------------------------------------------------------ 重映
