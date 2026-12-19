@@ -3,6 +3,7 @@ import { computeDamage, formatDamagePreview } from '../src/battle/core/damage';
 import { CH01_KITCHEN_BATTLE as KITCHEN_BATTLE_DATA } from '../src/battle/data/ch01-kitchen';
 import { pinnedKitchenBattle } from './helpers/battle-fixtures';
 import {
+  applyBattleAction,
   createBattle,
   previewPlayerAttack,
   startNextTurn,
@@ -124,6 +125,28 @@ describe('battle damage (flat defense)', () => {
     expect(
       previewPlayerAttack(firstState, firstBattle, 'player.jielitusi', target.id),
     ).toBeNull();
+  });
+
+  it.each([2, 3, 5])('keeps the predicted damage equal to the real hit at skill Lv.%i', (level) => {
+    const active = startNextTurn(createBattle(CH01_KITCHEN_BATTLE), CH01_KITCHEN_BATTLE).state;
+    const state = {
+      ...active,
+      party: active.party.map((unit) => ({
+        ...unit,
+        crit: 0,
+        skillLevels: { ...unit.skillLevels, 'player.jielitusi': level },
+      })),
+      enemies: active.enemies.map((unit) => ({ ...unit, dodge: 0 })),
+    };
+    const target = state.enemies.find((enemy) => enemy.id === 'cook-phantom-a')!;
+    const preview = previewPlayerAttack(state, CH01_KITCHEN_BATTLE, 'player.jielitusi', target.id)!;
+    const result = applyBattleAction(
+      state,
+      { kind: 'attack', skillId: 'player.jielitusi', targetId: target.id },
+      CH01_KITCHEN_BATTLE,
+    );
+    const hit = result.state.enemies.find((enemy) => enemy.id === target.id)!;
+    expect(preview.amount).toBe(target.hp - hit.hp);
   });
 
   it('formats the preview label', () => {

@@ -11,6 +11,7 @@ import type {
   BattleUnitSetup,
   Facing8,
   PendingMove,
+  SkillDef,
   SlotId,
   Zone,
 } from '../types';
@@ -873,10 +874,9 @@ function applyPartyAction(
 
   const critResult = rollCrit(state, actor, target, skill.id);
   // 技能等级只加玩家技能的威力（每级 +10%）；旧数据/没有 skillLevels 时 level = 1，倍率 1.0。
-  const skillLevel = actor.skillLevels?.[skill.id] ?? 1;
   const amount = computeDamage({
     atk: actor.atk,
-    power: skill.power * skillPowerMultiplier(skillLevel),
+    power: playerSkillPower(actor, skill),
     backstab,
     ...(skill.backstabMultiplier === undefined
       ? {}
@@ -1349,6 +1349,14 @@ export interface PlayerAttackPreview {
   readonly from: SlotId;
 }
 
+/** 玩家技能的实际威力（已乘技能等级倍率）；预览与结算必须共用这一份，不能各算各的。 */
+function playerSkillPower(
+  actor: Pick<BattleUnit, 'skillLevels'>,
+  skill: Pick<SkillDef, 'id' | 'power'>,
+): number {
+  return skill.power * skillPowerMultiplier(actor.skillLevels?.[skill.id] ?? 1);
+}
+
 /** HUD 用的攻击预览。技能没解锁/目标不存在/不相邻时返回 null。 */
 export function previewPlayerAttack(
   state: BattleState,
@@ -1373,7 +1381,7 @@ export function previewPlayerAttack(
   const backstab = skill.positional && isBackstabPoint(from, target.slot, targetFacing);
   const amount = computeDamage({
     atk: actor.atk,
-    power: skill.power,
+    power: playerSkillPower(actor, skill),
     backstab,
     ...(skill.backstabMultiplier === undefined
       ? {}
