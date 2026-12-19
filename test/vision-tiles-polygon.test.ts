@@ -17,7 +17,8 @@ import type { MapPoint, RoomDef } from '../src/map/types';
  *
  * 实现把「圆心 + 弧顶点」的多边形边预处理一次，逐格查询复用同一份边数据，
  * 并在 `touches` 前做严格安全的包围盒排除。`referenceTilesInPolygon()` 是优化前
- * 的朴素写法，作为真值；随机/边缘场景的 Set 内容与迭代顺序都必须逐项一致。
+ * 的朴素写法（原点换算按与 `worldToTile()` 同口径修正），作为真值；随机/边缘场景
+ * 的 Set 内容与迭代顺序都必须逐项一致。
  */
 function referenceTilesInPolygon(
   room: RoomDef,
@@ -46,10 +47,10 @@ function referenceTilesInPolygon(
     if (p.x > maxX) maxX = p.x;
     if (p.y > maxY) maxY = p.y;
   }
-  const minCol = Math.max(0, Math.floor(minX / tile));
-  const maxCol = Math.min(room.size[0] - 1, Math.floor(maxX / tile));
-  const minRow = Math.max(0, Math.floor(minY / tile));
-  const maxRow = Math.min(room.size[1] - 1, Math.floor(maxY / tile));
+  const minCol = Math.max(0, Math.floor((minX - room.origin.x) / tile));
+  const maxCol = Math.min(room.size[0] - 1, Math.floor((maxX - room.origin.x) / tile));
+  const minRow = Math.max(0, Math.floor((minY - room.origin.y) / tile));
+  const maxRow = Math.min(room.size[1] - 1, Math.floor((maxY - room.origin.y) / tile));
   for (let row = minRow; row <= maxRow; row += 1) {
     for (let col = minCol; col <= maxCol; col += 1) {
       const center = tileCenter(room, col, row);

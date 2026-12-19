@@ -156,10 +156,14 @@ export function visibleTiles(
   const ambient = Math.max(0, config.ambientRange ?? 0);
   const outer = Math.max(range, ambient);
   const tileSize = room.tileSize;
-  const minCol = Math.max(0, Math.floor((origin.x - outer) / tileSize));
-  const maxCol = Math.min(room.size[0] - 1, Math.floor((origin.x + outer) / tileSize));
-  const minRow = Math.max(0, Math.floor((origin.y - outer) / tileSize));
-  const maxRow = Math.min(room.size[1] - 1, Math.floor((origin.y + outer) / tileSize));
+  // 扫描范围按房间局部坐标求（世界坐标先减 room.origin），再交给 tileCenter 还原。
+  // 寝室 origin.y=96，漏减会把整段行号扫偏。
+  const originX = room.origin.x;
+  const originY = room.origin.y;
+  const minCol = Math.max(0, Math.floor((origin.x - outer - originX) / tileSize));
+  const maxCol = Math.min(room.size[0] - 1, Math.floor((origin.x + outer - originX) / tileSize));
+  const minRow = Math.max(0, Math.floor((origin.y - outer - originY) / tileSize));
+  const maxRow = Math.min(room.size[1] - 1, Math.floor((origin.y + outer - originY) / tileSize));
 
   const tiles = new Set<string>();
   const ordered: { col: number; row: number; distance: number }[] = [];
@@ -255,14 +259,21 @@ export function castRayHit(
   const dy = Math.sin(angleRad);
   const maxRange = Math.max(0, range);
 
-  let col = Math.floor(origin.x / tile);
-  let row = Math.floor(origin.y / tile);
+  // 射线与所有其他地图函数共用一套坐标系：格坐标 = (世界 - room.origin) / tile。
+  const originX = room.origin.x;
+  const originY = room.origin.y;
+  let col = Math.floor((origin.x - originX) / tile);
+  let row = Math.floor((origin.y - originY) / tile);
   const stepCol = dx > 0 ? 1 : dx < 0 ? -1 : 0;
   const stepRow = dy > 0 ? 1 : dy < 0 ? -1 : 0;
 
   // 到下一条竖直/水平格线的距离（都取绝对值，方向由 step 决定）
-  const nextColEdge = stepCol === 0 ? 0 : Math.abs((col + (stepCol > 0 ? 1 : 0)) * tile - origin.x);
-  const nextRowEdge = stepRow === 0 ? 0 : Math.abs((row + (stepRow > 0 ? 1 : 0)) * tile - origin.y);
+  const nextColEdge = stepCol === 0
+    ? 0
+    : Math.abs(originX + (col + (stepCol > 0 ? 1 : 0)) * tile - origin.x);
+  const nextRowEdge = stepRow === 0
+    ? 0
+    : Math.abs(originY + (row + (stepRow > 0 ? 1 : 0)) * tile - origin.y);
   // t 的单位是「格」：t * tile = 实际走过的像素
   let tCol = stepCol === 0 ? Number.POSITIVE_INFINITY : nextColEdge / (Math.abs(dx) * tile);
   let tRow = stepRow === 0 ? Number.POSITIVE_INFINITY : nextRowEdge / (Math.abs(dy) * tile);
@@ -788,13 +799,13 @@ export function tilesInPolygon(
   if (origin.y > box.maxY) box.maxY = origin.y;
   const vertices: MapPoint[] = [origin, ...points];
   const edges = buildPolygonEdges(vertices);
-  const minCol = Math.max(0, Math.floor(box.minX / tile));
-  const maxCol = Math.min(room.size[0] - 1, Math.floor(box.maxX / tile));
-  const minRow = Math.max(0, Math.floor(box.minY / tile));
-  const maxRow = Math.min(room.size[1] - 1, Math.floor(box.maxY / tile));
-  const half = tile * 0.45;
   const originX = room.origin.x;
   const originY = room.origin.y;
+  const minCol = Math.max(0, Math.floor((box.minX - originX) / tile));
+  const maxCol = Math.min(room.size[0] - 1, Math.floor((box.maxX - originX) / tile));
+  const minRow = Math.max(0, Math.floor((box.minY - originY) / tile));
+  const maxRow = Math.min(room.size[1] - 1, Math.floor((box.maxY - originY) / tile));
+  const half = tile * 0.45;
   for (let row = minRow; row <= maxRow; row += 1) {
     for (let col = minCol; col <= maxCol; col += 1) {
       // 与 `tileCenter()` 同式（运算顺序保持一致，避免浮点末位漂移）。
