@@ -6,16 +6,16 @@
 
 ## 结论
 
-关卡骨架是成立的：南夹道 → 断桥池 → 西花院 / 东石院两条支线 → 南露台 → 四狮水庭 → 北夹道。地图界面能把这条路线、分区和玩家金点读清楚；屏内 7.5 格宽的主路也能看清下一处地标。问题不在路线，而在**贴图语汇和立物占格**上，集中在四处：
+关卡骨架是成立的：南夹道 → 断桥池 → 西花院 / 东石院两条支线 → 南露台 → 四狮水庭 → 北夹道。地图界面能把这条路线、分区和玩家金点读清楚；屏内 7.5 格宽的主路也能看清下一处地标。问题不在路线，而在**贴图语汇和立物占格**上，集中在四类：
 
 | 问题 | 为什么看起来不自然 | 本轮修改 |
 | --- | --- | --- |
 | 台基地砖刻花 | 小尺寸的“回纹”实机里读成反复出现的 `T / 门 / 弓` 状符号，配大直径青灰斑，像霉渍和符文贴满地面 | `tools/cining_art.py` 删掉大石板上的逐砖回纹，把所有地面的大水渍改成小块、低对比磨痕；重新生成 8 张底图 |
 | 宫门、狮座、水槽 | 冷灰石材配同心圆墩、细金属杆和圆盘接头，像阀门、管线与机械底座，与朱墙金瓦、暖石花坛不在一个世界 | 机关石材换成暖汉白玉 / 青石；门框改方墩石柱 + 菱钉 + 石门槛；狮座改莲瓣八角须弥座；水槽改分节暖石槽、石钵与细金线 |
 | 芦苇和花草占路 | 8 丛芦苇全落在石堤、池岸或可走地面，5 处草格高花可穿行；200px 级立物挡视线却没有脚下实体 | 芦苇只从水内根格长出；删掉草格高花和 4 株无花坛支撑的大花；高花立物根格统一要求在 `#/o` |
-| 半截檐落在路中央 | 4 座大屋檐从可行走石径上“长出来”，像整座屋顶落在地上，玩家能从檐里穿过 | 保留“梦域半截檐”的构想，全部改为骑在宫墙下沿、向院内探出；并在回归测试中锁住根格必须是墙 |
+| 半截檐立物 | 4 座大屋檐原落在可走石径，像整座屋顶从地上“长出来”；上一轮仅把根脚移到宫墙下沿，用户随后贴出实机图追问「这玩意儿它自然么？」——屋顶仍像从别处剪来摆在院里的模型，透视、比例、落脚都对不上 | **按反馈彻底删除** 4 座半截檐立物、运行时贴图 `eave.webp`、资源 key/bundle 与源切片 `eave.png`；不再保留这种屋顶拼贴，宫墙本身的琉璃檐仍由底图绘制 |
 
-立物总数由 70 调整为 61（详见 [地图生成脚本](../tools/compose-cining-map.py) 与 [运行元数据](../src/world/cining-map.gen.ts)）；这是删掉无碰撞支撑的花草并移动屋檐，不是缩减关卡内容。
+立物总数由 70 调整为 **57**（详见 [地图生成脚本](../tools/compose-cining-map.py) 与 [运行元数据](../src/world/cining-map.gen.ts)）：删除可走草格上的 5 处高花、4 株无花坛支撑的大花与 4 座半截檐；运行时立物类型由 14 类变为 13 类。删的是无碰撞支撑或不合画风的装饰，不是缩减关卡内容。
 
 ## 1. 地面与台基
 
@@ -38,8 +38,8 @@
 - **芦苇**：旧 `5j` 从池岸邻格随机放置，导致 8 丛全部落在石堤、池岸或可走石面上；现改为 8 个明确的水内根格，生成时检查 `cell in water` 且不在桥面 / 门槛上。中央石道和池岸不再有高草挡路。
 - **草格高花**：旧 `5i` 在每个 `~` 草格上再插 2.5 格高的牡丹 / 玉簪 / 芦苇，玩家可穿过；整段删除，草格只保留底图里的低草、野花和落瓣。正式花坛（`#`/`o` 的 planter）仍保留牡丹。
 - **无花坛支撑的 4 株大花**：生成后过滤，高花立物根格必须落在 `#` 或 `o` 上，避免玩家从花丛中穿过。
-- **半截檐**：4 个根脚从 `(14,56)/(41,49)/(6,35)/(33,13)` 移到各自南侧宫墙下沿 `(14,58)/(41,47)/(6,36)/(33,14)`。屋檐仍向院内探出，保留梦域错位感；因此仍可从檐影下走过，但它不再像一座完整屋顶压在石道中央。`CINING_MAP_STANDEES` 中可查 `eave` 根格的 `col,row`。
-- 新增护栏 [cining-visual-coherence.test.ts](../test/cining-visual-coherence.test.ts)：锁住芦苇根格为水（非桥/非门槛）、半截檐根格为墙、高花根格只允许 `#/o`，并校验机关石材仍为暖色。
+- **半截檐（追加删除）**：第一轮把 4 个根脚从 `(14,56)/(41,49)/(6,35)/(33,13)` 移到各自南侧宫墙下沿 `(14,58)/(41,47)/(6,36)/(33,14)`，以为“骑墙”就自然了；用户贴出东石院实机图后复核确认这仍是无效修补——屋顶和宫墙两套金瓦/梁柱叠在一起，比例和透视仍像剪贴模型。最终整体删除：生成器的 `5h` 段、`STANDEE_KEY.eave`、切片配置、`CINING_ASSET_KEYS.map.standees.eave`、bundle 资源、`standees/eave.webp` 与 `assets-src/cining-polish/slices/eave.png` 全部移除。`CINING_MAP_STANDEES` 现在为 57 处 / 13 类，不再含 `eave`。
+- 新增护栏 [cining-visual-coherence.test.ts](../test/cining-visual-coherence.test.ts)：锁住芦苇根格为水（非桥/非门槛）、高花根格只允许 `#/o`、校验机关石材仍为暖色，并断言 `eave` 立物与 `standees/eave.webp` 已不存在（防止再被加回来）。
 
 ## 4. 实机对照
 
@@ -53,23 +53,23 @@
 
 ![修改后实机六景](images/cining-visual-review/after-contact.jpg)
 
-关键单图：[西花门](images/cining-visual-review/west-door.jpg) · [北拱门开启](images/cining-visual-review/axis-terrace-open.jpg) · [四狮通水](images/cining-visual-review/north-lion-solved.jpg) · [断桥石堤](images/cining-visual-review/south-pond.jpg) · [东石院墙沿半截檐](images/cining-visual-review/eave-east.jpg) · [南露台地面](images/cining-visual-review/axis-forecourt.jpg) · [地图界面](images/cining-visual-review/map-overlay.jpg)。
+关键单图：[西花门](images/cining-visual-review/west-door.jpg) · [北拱门开启](images/cining-visual-review/axis-terrace-open.jpg) · [四狮通水](images/cining-visual-review/north-lion-solved.jpg) · [断桥石堤](images/cining-visual-review/south-pond.jpg) · [东石院原半截檐机位（已清空）](images/cining-visual-review/east-wall.jpg) · [南露台地面](images/cining-visual-review/axis-forecourt.jpg) · [地图界面](images/cining-visual-review/map-overlay.jpg)。
 
 原图与逐机位 JSON 在 `.evidence/cining-visual-review/{before,after}/`，脚本是 `.evidence/cining-visual-review/capture-review.mjs`；拼板脚本为 `.evidence/cining-visual-review/build-boards.py`。前后两轮均 0 console error。
 
 ## 5. 验证结果
 
 - `pnpm exec vitest run test/cining-visual-coherence.test.ts test/cining-*.test.ts`：28 文件 / 466 用例全绿（含新增 4 条视觉护栏）。
-- `pnpm check`：类型检查、239 个测试文件 / 2538 条用例、资源键与 URL 校验全部通过（`409 key(s), 409 url(s)`；仅有既有未引用图片和 `.DS_Store` 警告）。
-- `pnpm build`：成功，376 个模块，主脚本 2,848.27 kB（gzip 810.68 kB）；既有像素字体运行时与 chunk 体积提示仍在。
-- 浏览器集成回归（[summary.md](../.evidence/cining-visual-review/integration/summary.md)）：360×800、390×844@2.75、394×852、430×932、788×1700 五视口摇杆和按钮全部落框、无重叠、0 报错，黑边最大 0.328 px；390×844 与 788×1700 各连续重进 3 轮，贴图 282 / 子对象 197 / 包装 283 不增减；预览流程 21 步（开箱去重 → 两院 → 两条半桥与双闩 → 四狮 → 北出口 → 折返保留）全过；`failures: 0, warnings: 0`。
+- `pnpm check`：类型检查、239 个测试文件 / 2538 条用例、资源键与 URL 校验全部通过（`408 key(s), 408 url(s)`；仅有既有未引用图片和 `.DS_Store` 警告）。
+- `pnpm build`：成功，376 个模块，主脚本 2,845.63 kB（gzip 810.19 kB）；既有像素字体运行时与 chunk 体积提示仍在。
+- 浏览器集成回归（[summary.md](../.evidence/cining-visual-review/integration/summary.md)）：360×800、390×844@2.75、394×852、430×932、788×1700 五视口摇杆和按钮全部落框、无重叠、0 报错，黑边最大 0.328 px；390×844 与 788×1700 各连续重进 3 轮，贴图 281 / 子对象 193 / 包装 282 不增减；预览流程 21 步（开箱去重 → 两院 → 两条半桥与双闩 → 四狮 → 北出口 → 折返保留）全过；`failures: 0, warnings: 0`。
 - 复验范围为桌面浏览器与预览流程（沿用既有集成脚本的 teleport 定位）；不代表实体手机或新 APK。白雾几何、角色贴图、石狮转圈图集、战斗系统本轮未改。
 
 ## 6. 本轮未动
 
 - 48×72 路线、9 个巡逻点、20 个宝箱、门/桥/四狮判定与数值；
 - 乳白雾三态、探索遮罩、`CINING_FOG` 透明度、屏幕地图算法；
-- 既有 14 类立物 PNG 切片、海棠三态、石狮 48 帧转向图集与角色行走表；
+- 其余 13 类立物 PNG 切片、海棠三态、石狮 48 帧转向图集与角色行走表；
 - 机关音效、BGM、存档结构、剧情文本。
 
 若后续继续打磨，优先看“立物与底图光源是否完全一致”和“实体手机上的画面观感”；这两项本轮没有改动也没有真机结论。

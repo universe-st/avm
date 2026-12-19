@@ -1668,7 +1668,7 @@ v2 起改成每人一张、纯绿幕底（方便抠像），替换原来的 2×2
 ## 33. 慈宁宫地景与立物（2026-12-19，Seedream 5.5 2K 三图 + Pillow 合成；不含石狮）
 
 - 来源：Seedream 5.5 2048×2048 各 1 图：B 主景 `imxublcu3c851eb`（海棠盛/枯、牡丹主景、叠石）、C 水岸小景 `imxudhdbg980c57`（4×4 透明小品）、A 材质 `imxudh4o2ad6b81`（仅底排 5 块材质）。`tools/slice-cining-materials.py` 从本地 job 原图切出 `assets-src/cining-polish/slices/` 16 张（14 张运行时立物 + lotus/petals 2 张仅供烘焙）；A 的 5 张 `mat-*.png` 只作参考存 `.evidence/cining-polish/garden/assets-src/mat-swatches/`，生成器不读、不入库，人物分镜不用。
-- 烘焙/独立：`tools/compose-cining-map.py` 只读上述切片。独立立物 `CINING_MAP_STANDEES` 实摆 70 处/14 种（B 4：海棠盛/枯、牡丹主景、叠石；C 10：宫灯、残碑、半檐、绿篱横段、玉簪、白石栏板、望柱、芦苇、粉/白牡丹），另 4 项未用切片已移除；8 块底图仍由 `cining_art.py` 程序画，lotus/petals 烘入底图，B 海棠另烘南/北池倒影。**2026-12-19 晚视觉复审后为 61 处/14 种**，见 §35。
+- 烘焙/独立：`tools/compose-cining-map.py` 只读上述切片。独立立物 `CINING_MAP_STANDEES` 实摆 70 处/14 种（B 4：海棠盛/枯、牡丹主景、叠石；C 10：宫灯、残碑、半檐、绿篱横段、玉簪、白石栏板、望柱、芦苇、粉/白牡丹），另 4 项未用切片已移除；8 块底图仍由 `cining_art.py` 程序画，lotus/petals 烘入底图，B 海棠另烘南/北池倒影。**2026-12-19 晚视觉复审后为 57 处/13 种（半截檐 eave 已删除）**，见 §35。
 - 更新/复验：改材依次跑 `python3 tools/slice-cining-materials.py` → `python3 tools/compose-cining-map.py` → `pnpm assets:scan && pnpm assets:check`。前后实测用 `.evidence/cining-polish/garden/capture-evidence.mjs`（390×844、`?stage=scene.ch01.cining&hud=0`，旧 5195/新 5194 同 11 坐标；另测树冠下、陌生叶缘、善变树前/后，NPC 用 `capture-npc.mjs`），产物 `before/after/`、`evidence-report.json`、`npc-occlusion.json`。
 
 ## 34. 慈宁宫石狮转向图集（2026-12-19，Seedream 5.5 2K 源图 + 转圈切图）
@@ -1681,4 +1681,4 @@ v2 起改成每人一张、纯绿幕底（方便抠像），替换原来的 2×2
 
 - 本轮**未调用游戏素材大师或任何付费生成**。全部是本地程序美术与生成脚本调整：`tools/cining_art.py` 删去台基逐砖“回纹”刻花（实机像 `T / 门 / 弓` 符号）并缩小、减淡地面青灰水渍；重跑 `tools/compose-cining-map.py` 重生成 8 张底图与存档缩略图。
 - 机关程序美术 `src/world/cining-puzzles-art.ts`：石材改暖汉白玉/青石；`bakeLionBase()`、`CiningGateVisual.drawFrame()`、`CiningWaterways.drawChannels()` 重绘方墩石柱/石门槛、莲瓣八角须弥座、分节暖石槽与八瓣石钵；仍用原有程序纹理 key，不新增第三方素材。
-- 立物摆位：8 丛芦苇只保留水内根格（避开桥/门槛）；4 座半截檐根格移到宫墙下沿；删除可走草格上的 5 处高花和 4 株无花坛支撑的大花，共由 70 处变为 61 处。新增护栏 `test/cining-visual-coherence.test.ts`；对照板与实测见 `docs/CINING-VISUAL-REVIEW.md`、`.evidence/cining-visual-review/`。
+- 立物摆位：8 丛芦苇只保留水内根格（避开桥/门槛）；删除可走草格上的 5 处高花、4 株无花坛支撑的大花与 4 座半截檐立物，共由 70 处变为 57 处（14→13 类）。半截檐先在首轮移到宫墙下沿，用户贴实机图指出仍不自然，随后整体删除 `standees/eave.webp`、`assets-src/cining-polish/slices/eave.png`、`CINING_ASSET_KEYS.map.standees.eave`、bundle 项与切片配置/生成器段落。新增护栏 `test/cining-visual-coherence.test.ts`（含禁止 `eave` 回归的断言）；对照板与实测见 `docs/CINING-VISUAL-REVIEW.md`、`.evidence/cining-visual-review/`。
