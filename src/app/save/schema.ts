@@ -290,10 +290,18 @@ export function parseSave(raw: string | null, expectedSlot?: SaveSlotId): SavePa
 /**
  * 序列化。字段顺序固定（diff/人工排查时稳定），数值先取整再落盘。
  *
- * 序列化**不做校验**：调用方拿到的 `SaveDataV1` 已经是构造期校验过的结构；
- * 想验证往返就用 `parseSave(serializeSave(x))`。
+ * 普通字段不再二次校验：调用方拿到的 `SaveDataV1` 已经是构造期校验过的结构。
+ * **唯一例外是 `run`**：它若在内存里已损坏，宁可抛错让 `writeSlot()` 返回
+ * `serialize` 失败，也绝不能静默产出一份缺 `run` 的「成功」存档（读回来会变成
+ * Lv.1 新周目，等级/背包/慈宁宫进度全丢）。想验证往返用 `parseSave(serializeSave(x))`。
  */
 export function serializeSave(save: SaveDataV1): string {
+  let run: RunStateV1 | undefined;
+  if (save.run !== undefined) {
+    const normalized = normalizeRunState(save.run);
+    if (normalized === null) throw new Error('[save] run 数据无法规整，拒绝写出缺少周目的存档');
+    run = normalized;
+  }
   const payload: SaveDataV1 = {
     version: SAVE_VERSION,
     savedAt: Math.floor(save.savedAt),
@@ -317,12 +325,7 @@ export function serializeSave(save: SaveDataV1): string {
     },
     ...(save.module === 'ch01Kitchen' ? readKitchenRecap(save.kitchenRecap) : {}),
     flags: sanitizeFlags(save.flags),
-    ...(save.run === undefined
-      ? {}
-      : (() => {
-          const run = normalizeRunState(save.run);
-          return run === null ? {} : { run };
-        })()),
+    ...(run === undefined ? {} : { run }),
   };
   return JSON.stringify(payload);
 }

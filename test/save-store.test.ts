@@ -88,6 +88,18 @@ describe('存档槽位 · 读取', () => {
   });
 });
 
+describe('存档槽位 · 写入失败不静默丢周目', () => {
+  it('内存中的 run 已损坏时 writeSlot 明确失败，不写入缺 run 的伪成功存档', () => {
+    const storage = memoryStorage();
+    const broken = {
+      ...sample(1),
+      run: { version: 1, party: [] },
+    } as unknown as SaveDataV1;
+    expect(writeSlot(broken, { storage })).toEqual({ ok: false, slot: 1, reason: 'serialize' });
+    expect(storage.data[slotKey(1)]).toBeUndefined();
+  });
+});
+
 describe('存档槽位 · 写入', () => {
   it('写入后可读回，覆盖旧档不需要先删', () => {
     const storage = memoryStorage();
