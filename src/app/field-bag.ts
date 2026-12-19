@@ -5,13 +5,22 @@ import { applyDrops, exchangeChips, type DropBundle } from '../rpg/drops';
 import { HEART_UNLOCK_REASON_TEXT, unlockHeartNode as applyHeartUnlock } from '../rpg/heart-map';
 import { templateFor } from '../rpg/characters';
 import { SKILLS } from '../battle/data/skills';
+import { openKitchenChest, type ChestResult } from '../rpg/kitchen-chests';
 import { loadRunState, saveRunState } from './run-store';
 
 /** 探索场景每次进入重新创建。预览变更仅在本次场景内有效。 */
 export class FieldBag {
   private sample?: RunStateV1;
 
-  constructor(private readonly preview: boolean) {}
+  constructor(private readonly preview: boolean, previewSeed?: number) {
+    if (preview && previewSeed !== undefined) this.sample = { ...previewRun(), chestSeed: previewSeed };
+  }
+
+  openChest(id: string): ChestResult {
+    const result = openKitchenChest(this.read(), id);
+    if (!result.ok || this.write(result.run)) return result;
+    return { ok: false, message: '开箱保存失败，请重试' };
+  }
 
   read(): RunStateV1 {
     return this.preview ? this.sample ?? previewRun() : loadRunState();

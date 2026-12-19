@@ -28,6 +28,7 @@ export function serializeRunState(run: RunStateV1): string {
     money: run.money,
     flags: run.flags,
     activeBuffs: run.activeBuffs,
+    chestSeed: run.chestSeed,
   });
 }
 
@@ -64,7 +65,7 @@ export function saveRunState(run: RunStateV1, options: SaveRunOptions = {}): boo
 
 /** 新游戏时清掉当前周目；手动存档槽不受影响。 */
 export function resetRunState(options: SaveRunOptions = {}): RunStateV1 {
-  const run = starterRun();
+  const run = options.preview ? starterRun() : { ...starterRun(), chestSeed: Date.now() >>> 0 };
   saveRunState(run, options);
   return run;
 }

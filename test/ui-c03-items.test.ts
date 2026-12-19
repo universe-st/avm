@@ -72,7 +72,7 @@ describe('C03 backpack', () => {
     expect(bag.use('spicy').ok).toBe(false);
     expect(loadRunState().inventory.spicy).toBe(2);
     resetRunState();
-    expect(loadRunState()).toEqual(starterRun());
+    expect(loadRunState()).toEqual({ ...starterRun(), chestSeed: expect.any(Number) });
     adoptRunState(snapshot);
     expect(loadRunState()).toEqual(snapshot);
     expect(adoptRunState(undefined)).toEqual(starterRun());

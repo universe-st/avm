@@ -174,7 +174,8 @@ interface AssetDef {
   `.../tiles/`）；对应 `RPG_UI_ASSET_KEYS.item` 和 `itemTile`。
   四件道具来自**同一张 2048×2048 四宫格原生 Alpha 图**（任务 `imxtty6991f4519`，1 次计费），
   切图与道具槽合成是本地 Pillow 处理。箱子交付图 `assets/img/ui/ch01/kitchen/chest_{closed,open}.png`
-  （96×100、主体宽 88、底边留 2、游戏内 1:1）随御膳房场景使用。
+  （96×100、主体宽 88、底边留 2、游戏内 1:1）通过 `ch01.kitchen` 加载，键为
+  `img.ui.ch01.kitchen.chest.closed` 和 `img.ui.ch01.kitchen.chest.open`，15 个宝箱共用。
   详见 `docs/ASSET-CREDITS.md` §29。
 
 - 2026-12-03（t61 郑卿「睡着」差分）：`ch01.portraits` 新增 `img.char.portrait.zheng_sleeping`

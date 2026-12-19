@@ -63,6 +63,8 @@ export interface RunStateV1 {
   /** 现实零钱（初始 0；兑换留给后续任务）。 */
   readonly money: number;
   readonly flags: Readonly<Record<string, boolean>>;
+  /** 正式新周目生成一次，旧档缺省按 0。 */
+  readonly chestSeed?: number;
   readonly activeBuffs: readonly ActiveBuff[];
 }
 
@@ -260,6 +262,7 @@ export function normalizeRunState(raw: unknown): RunStateV1 | null {
     fragments: sanitizeFragmentInventory(value.fragments),
     money: clampInt(value.money, 0, 99_999_999, 0),
     flags: sanitizeFlags(value.flags),
+    ...(Number.isInteger(value.chestSeed) ? { chestSeed: Number(value.chestSeed) >>> 0 } : {}),
     activeBuffs: sanitizeBuffs(value.activeBuffs),
   };
 }

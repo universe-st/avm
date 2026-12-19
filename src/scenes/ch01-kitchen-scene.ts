@@ -38,7 +38,9 @@ import {
   openKitchenExitConfirm,
   openKitchenFailCard,
 } from '../ui/kitchen-modals';
-import { LAYERS, SCREEN_LAYERS } from '../render/layers';
+import { KITCHEN_CHESTS, canReachKitchenChest, type KitchenChest } from '../map/rooms/ch01-kitchen-chests';
+import { chestOpened } from '../rpg/kitchen-chests';
+import { characterDepth, LAYERS, SCREEN_LAYERS } from '../render/layers';
 import { ASSIST_COLORS, AVM_THEME } from '../theme/theme';
 import { rgbaColor } from '../theme/avm-tokens';
 import { SCENE_KEYS } from '../app/scene-keys';
@@ -539,6 +541,14 @@ export class Ch01KitchenScene extends UIScene {
    * 与 `clearedEnemies` 同一个生命周期：本次运行内有效，失败重开 / 重进本节都会清空。
    */
   private groundDrops: GroundDrop[] = [];
+  /** 仅用于舞台预览，正式种子来自当前周目。 */
+  private previewChestSeed = 1;
+  private chests: Array<{
+    def: KitchenChest;
+    position: MapPoint;
+    image: Phaser.GameObjects.Image;
+    opened: boolean;
+  }> = [];
   /** 正在跳去战斗，防重复触发。必须在每次进入场景时复位（实例是复用的）。 */
   private encountering = false;
   /** 战斗回来要落的点（遇敌点）；null = 用出生点/检查点。 */
@@ -943,6 +953,7 @@ export class Ch01KitchenScene extends UIScene {
 
   init(data: unknown): void {
     this.preview = false;
+    this.previewChestSeed = 1;
     this.debug = false;
     this.previewPhase = 'intro';
     this.recap = newKitchenRecap();
@@ -977,6 +988,7 @@ export class Ch01KitchenScene extends UIScene {
       const context: StageLaunchContext = data;
       this.preview = true;
       this.debug = stageBoolParam(context, 'debug', false);
+      this.previewChestSeed = context.seed;
       this.previewSpot = stageParam(context, 'spot') ?? null;
       const rawAlert = Number(stageParam(context, 'alert'));
       this.previewAlert = Number.isFinite(rawAlert) ? Math.max(0, Math.min(100, rawAlert)) : null;
@@ -1275,7 +1287,7 @@ export class Ch01KitchenScene extends UIScene {
 
   private resetState(): void {
     this.backstabCue.reset();
-    this.bag = new FieldBag(this.preview);
+    this.bag = new FieldBag(this.preview, this.previewChestSeed);
     this.look.reset();
     this.phase = 'intro';
     this.ended = false;
@@ -1454,6 +1466,18 @@ export class Ch01KitchenScene extends UIScene {
   private createWorld(): void {
     this.room = CH01_KITCHEN_ROOM;
     this.view = new Ch01KitchenRoomView(this, this.room, this.debug);
+    const run = this.bag.read();
+    const textures = CH01_KITCHEN_ASSET_KEYS.chest;
+    this.chests = KITCHEN_CHESTS.map(def => {
+      const position = tileCenter(this.room, ...def.at);
+      const feetY = position.y + this.room.tileSize / 2;
+      const opened = chestOpened(run, def.id);
+      const image = this.add.image(position.x, feetY, opened ? textures.open : textures.closed)
+        .setOrigin(0.5, 1)
+        .setDepth(characterDepth(feetY, this.room.size[1] * this.room.tileSize))
+        .setVisible(false);
+      return { def, position, image, opened };
+    });
     const spawnAt: readonly [number, number] = this.resolveSpawnAt();
     this.player = new PlayerActor(this, this.room, {
       staticKeys: CH01_Q_STATIC_SPRITES,
@@ -1965,6 +1989,9 @@ export class Ch01KitchenScene extends UIScene {
       chasers: this.enemies.filter((enemy) => enemy.phase === 'chase').map((enemy) => enemy.def.id),
       cleared: [...this.clearedEnemies],
       /** 背刺掉落（任务 2 验收）：未拾取数量 / 最近一条 / 当前是否够得着。只读快照。 */
+      chests: this.chests.map(({ def, opened, image }) => ({ ...def, opened, visible: image.visible })),
+      nearestChestId: this.findNearChest()?.def.id ?? null,
+      inventory: this.bag.read().inventory,
       groundDropCount: this.groundDrops.length,
       groundDrops: this.groundDrops.map((drop) => ({
         id: drop.id,
@@ -2928,6 +2955,14 @@ export class Ch01KitchenScene extends UIScene {
     const tiles = tilesInPolygon(this.room, player.position, polygon.points, polygon.wallTiles);
     this.visible = tiles;
     for (const key of tiles) this.explored.add(key);
+    // 脚底排序层在暗幕之上，按同一批视野格同步箱子，未探索时绝不透出轮廓。
+    const dim = Math.round(Ch01KitchenScene.EXPLORED_DIM * 255) * 0x010101;
+    for (const { image, def } of this.chests) {
+      const key = tileKey(...def.at);
+      image.setVisible(this.explored.has(key));
+      if (tiles.has(key)) image.clearTint();
+      else image.setTint(dim);
+    }
     this.carveVision(polygon);
   }
 
@@ -4244,11 +4279,12 @@ export class Ch01KitchenScene extends UIScene {
     // 躲藏窗口里只提示"躲哪"，别再叠一个"查看传膳门"——两个 [E] 同时挂在屏幕上只会让人犹豫。
     const item = hide || this.phase === 'hide' ? null : this.findNearInteractable();
     /**
-     * 地面掉落物是**最低优先级**的交互目标（2026-12-16 任务 2）：
+     * 地面掉落物优先于宝箱，低于剧情交互：
      * 有躲藏点或地图交互物时先让它们（gate / stove / hide 的优先级一个字不动），
      * 只有玩家站在「没有别的可互动的东西」的位置、且够得着掉落物时，才把它当交互目标。
      */
     const drop = hide || item || this.phase === 'hide' ? null : this.findNearGroundDrop();
+    const chest = hide || item || drop ? null : this.findNearChest();
     this.attackTarget = this.findAttackTarget();
     /**
      * 攻击反馈的唯一来源（A08）：先让 `resolveEngagement()` 算出「这一下会怎样」，
@@ -4285,6 +4321,10 @@ export class Ch01KitchenScene extends UIScene {
       this.interactLabel.value = interactHint('拾取掉落');
       this.interactAvailable.value = true;
       this.showInteractRing({ x: drop.position.x, y: drop.position.y + 6 });
+    } else if (chest) {
+      this.interactLabel.value = interactHint('打开宝箱');
+      this.interactAvailable.value = true;
+      this.showInteractRing(chest.position);
     } else {
       this.interactLabel.value = interactHint('交互');
       this.interactAvailable.value = false;
@@ -4835,7 +4875,24 @@ export class Ch01KitchenScene extends UIScene {
     if (drop) {
       audioDirector.action('interact');
       this.pickUpGroundDrop(drop);
+      return;
     }
+    const chest = this.findNearChest();
+    if (!chest) return;
+    const result = this.bag.openChest(chest.def.id);
+    audioDirector.action(result.ok ? 'interact' : 'reject');
+    this.flashKitchenNote(result.message);
+    if (!result.ok) return;
+    chest.opened = true;
+    chest.image.setTexture(CH01_KITCHEN_ASSET_KEYS.chest.open);
+    this.updateNear();
+  }
+
+  private findNearChest() {
+    const player = this.player;
+    if (!player || this.phase !== 'explore' || this.tutorial?.active || this.questPanel?.open) return null;
+    return this.chests.find(({ opened, position, image }) => !opened && image.visible &&
+      canReachKitchenChest(this.room, player.position, position)) ?? null;
   }
 
   private handleInteractable(id: string): void {
@@ -6872,6 +6929,7 @@ export class Ch01KitchenScene extends UIScene {
   }
 
   private onShutdown(): void {
+    this.chests = [];
     this.story.reset();
     if (import.meta.env.DEV) {
       delete (window as unknown as { __avmKitchen?: () => unknown }).__avmKitchen;

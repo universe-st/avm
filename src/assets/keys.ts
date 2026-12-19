@@ -582,6 +582,10 @@ export const CH01_ZHOU_STAND_FRAME = {
 
 /** 第一章第二节（御膳房）P2 资源；地图先进，角色/UI/音效随后补。 */
 export const CH01_KITCHEN_ASSET_KEYS = {
+  chest: {
+    closed: 'img.ui.ch01.kitchen.chest.closed',
+    open: 'img.ui.ch01.kitchen.chest.open',
+  },
   map: {
     kitchen: 'img.map.ch01.kitchen',
   },

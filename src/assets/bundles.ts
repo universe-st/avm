@@ -2153,6 +2153,20 @@ export const BUNDLES: Record<BundleId, BundleDef> = {
         tags: ['ui', 'icon', 'kitchen'],
       },
       {
+        key: 'img.ui.ch01.kitchen.chest.closed',
+        kind: 'image',
+        url: 'assets/img/ui/ch01/kitchen/chest_closed.png',
+        label: '御膳房宝箱 · 未开启',
+        tags: ['prop', 'kitchen'],
+      },
+      {
+        key: 'img.ui.ch01.kitchen.chest.open',
+        kind: 'image',
+        url: 'assets/img/ui/ch01/kitchen/chest_open.png',
+        label: '御膳房宝箱 · 已开启',
+        tags: ['prop', 'kitchen'],
+      },
+      {
         key: 'img.ui.ch01.kitchen.dagger',
         kind: 'image',
         url: 'assets/img/ui/ch01/kitchen/dagger.png',

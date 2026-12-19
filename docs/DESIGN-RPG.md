@@ -34,6 +34,7 @@ interface RunStateV1 {
   inventory: Record<string, number>;
   flags: Record<string, boolean>;
   activeBuffs: ActiveBuff[];
+  chestSeed?: number; // 御膳房宝箱随机种子，旧档缺省为 0
 }
 
 interface ActiveBuff {
@@ -111,6 +112,7 @@ damage = max(1, round(afterGuard × (暴击 ? 暴击倍率 : 1)))
 `planFieldUse()` 与读档 `sanitizeBuffs()` 都读它；旧档不存新数值，按 `itemId` 恢复。
 
 获取：
+- 御膳房自由探索有 15 个一次性宝箱，固定共 20 份识能碎屑。每箱有 25% 概率只给碎屑，其余五种零食各有 15% 概率额外获得一件。详见 [御膳房地图](DESIGN-KITCHEN-MAP.md)。
 - 手机：初始 RunState 持有；背包在手机剧情后开放（`showRpg`）。
 - 准备阶段跟自己的床对话：辣条 ×3；跟桌子对话：小馒头 ×10 + 面粉 ×10。
 - 床 / 桌走 `grantPrepLoot()` 纯函数，一次性旗标 `loot.bed` / `loot.desk`；跳过对话也会发。
