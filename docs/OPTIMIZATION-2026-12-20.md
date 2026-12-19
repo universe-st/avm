@@ -7,7 +7,7 @@
 | 项 | 改动前（a7cde21） | 改动后（244 文件） |
 | --- | --- | --- |
 | `pnpm check` 测试 | 239 文件 / 2542 用例，vitest 19.49 s | 244 文件 / 2571 用例，热跑 vitest 约 7.4 s |
-| 生产构建 | 376 模块，主脚本 2,846.54 kB（gzip 810.51 kB） | 见文末发版记录 |
+| 生产构建 | 376 模块，主脚本 2,846.54 kB（gzip 810.51 kB） | 377 模块，主脚本 `index-Cw4sd8QC.js` 2,849.00 kB（gzip 811.36 kB） |
 | 性能基准（73 个真实玩家站位，视野多边形 + `tilesInPolygon`） | 中位数 47.20 ms / 73 tick（0.647 ms/tick） | 三次独立测量 17.34 / 16.76 / 16.55 ms，取中位 16.76 ms（0.230 ms/tick，约 2.8×） |
 | 同基准：22 条敌人/同伴视锥 | 0.47 ms | 0.24 ms |
 | 测试工程 | 三份重型 Python 素材护栏各起进程、重复全量解码约 10–14 s | 同一 `(脚本, 素材)` 内容指纹只算一次；热跑三文件 118 ms |
@@ -104,3 +104,14 @@
 - `battle-actor.ts` 仍有自己的贴图/缩放同步路径，未纳入 `SpritePose`（战斗有独立串帧/动画时序，留待单独验证）。
 - 发布工具尚无「`package.json` 版本 == `cordova/config.xml` 版本、`android-versionCode` 递增」自动护栏；本轮由人工核对。
 - 本轮不改：预览伤害是否计入暴击/闪避（既有设计：预计伤害按未暴击未闪避展示，Lv.1 兼容性不变）。
+
+## 6. 0.1.102 发版记录（2026-12-20 凌晨）
+
+- 版本递增提交 `3ff083d`（`versionName 0.1.102 / versionCode 103`）；之前 11 个优化/修复提交均已单独推送 `origin/main`。
+- `pnpm check`：244 文件 / 2571 用例、资源键/URL 与 `assets:pass` 全过（`.evidence/release-0.1.102/check-final.log`）。
+- `pnpm android:release`：退出码 0，377 模块；主脚本 `dist/assets/index-Cw4sd8QC.js` 2,849.00 kB（gzip 811.36 kB）。产物 `dist/android/assassins-vs-miners-0.1.102.apk`，**97,846,156 字节**，SHA-256 `52f365ea7de1ba36c57db7afca078a0d4f5b18ee6876557df003a20a278c5c66`。
+- `aapt dump badging`：包名 `com.universest.avm`，versionCode **103**，versionName **0.1.102**，minSdk 21 / target 36，标签「刺客vs矿工」。`apksigner`：v1/v2 均 true，单一签名 `CN=Universest, OU=Games, O=Universest, L=Shanghai, ST=Shanghai, C=CN`，证书 SHA-256 `8e965642e1f0d78794024d225c7a5afd6b86b98182e4308aa4673a610fb7f6c5`（与 `docs/ANDROID.md` 一致）。
+- APK 内容：902 个条目；`assets/www/` 421 个文件（排除 Cordova 注入的 `cordova.js`）与 `cordova/www` 逐文件 SHA-256 一致，0 差异；`keystore/build.json/.dsh/.env/.git/.evidence` 私密文件扫描 0 命中。
+- Android 36 模拟器（`pmvvm_api36`，Android 16）：卸载旧包后安装成功；冷启动标题页左上显示 **v0.1.102**；从「测试」入口选择「第一章 · 皇城首区 慈宁宫」，等待载入成功（应用 pid 7074 存活），截图 `.evidence/release-0.1.102/android-cining-loaded.png`；应用致命/未捕获/控制台错误过滤 0 行。仅做标题、测试菜单与慈宁宫载入冒烟，未在模拟器重走完整路线。
+- 坚果云：`刺客大战矿工/刺客大战矿工-Android-v0.1.102-20261220-0030-全量审查优化.apk` 上传成功（97,846,156 字节）；重新下载后 SHA-256 与本地一致、`cmp` 逐字节一致（`.evidence/release-0.1.102/cloud-*`）。核实新包后删除云端旧 `刺客大战矿工-Android-v0.1.101-20261219-2347-梁上君子变调.apk`；目录最终保留 0.1.102 APK、御膳房流程 MP4、老麦八方向 ZIP。
+- 发版取证：`.evidence/release-0.1.102/`（`android-release.log`、`aapt-badging.txt`、`apksigner.txt`、`apk-sha256.txt`、`cloud-*`、`adb-*`、`android-*.png`）。

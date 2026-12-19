@@ -98,3 +98,15 @@
 - Android 36 模拟器（AVD `pmvvm_api36`，Android 16）冒烟：卸载旧签名测试包后安装成功，冷启动到标题页左上显示 **v0.1.101**；从「测试」入口进入「第一章 · 皇城首区 慈宁宫」并载入成功（进程存活，pid 2550），logcat 过滤 `FATAL EXCEPTION / AndroidRuntime / chromium ERROR / Uncaught` 为 0 行。仅做标题与慈宁宫载入冒烟，未在模拟器重走路线。
 - 坚果云：`刺客大战矿工/刺客大战矿工-Android-v0.1.101-20261219-2347-梁上君子变调.apk` 上传成功（93.3 MB；`stat` 报 97,845,145 字节）。首次回读下载被截断到 14.0 MB（HTTP 200 提前结束），重试后 97,845,145 字节、SHA-256 与本地一致且 `cmp` 逐字节一致。核实后删除云端旧 0.1.100 APK，目录保留 0.1.101 APK、御膳房流程 MP4、老麦八方向 ZIP。
 - 发版取证 `.evidence/release-0.1.101/`（`check.log`、`android-release.log`、`aapt-badging.txt`、`apksigner.txt`、`apk-sha256.txt`、`browser-*`、`adb-*`、`cloud-*`、`android-*.png`）。
+
+## 0.1.102 发版（2026-12-20 凌晨 · 全量代码审查优化）
+
+本轮对全部 `src/` 模块做了只读审计、热点基准与回归，按一项一提交修复/优化 11 项；完整报告见 [OPTIMIZATION-2026-12-20.md](OPTIMIZATION-2026-12-20.md)。要点：战斗预计伤害乘技能等级倍率；`castRayHit` / `tilesInPolygon` / `visibleTiles` 统一 `room.origin` 坐标；损坏 `run` 存档拒绝写入；视野多边形查询与视线格栅缓存（73 站位视野 tick 47.20 → 16.76 ms）；铜钥落点连通区缓存；演员贴图/缩放幂等；宝箱视野状态幂等；宫苑水纹/落瓣 30Hz 与 reduced 静态；慈宁宫任务视图每帧只建一次、伪装电子屏按变化重画；重型素材护栏内容指纹缓存与跨 worker 单飞（热跑 `pnpm check` 约 11.6 s）。玩法数值、剧情、地图与美术资源未变。
+
+- 版本递增提交 `3ff083d`（versionName **0.1.102** / versionCode **103**）。`pnpm check` 通过：244 文件 / 2571 用例；`pnpm android:release` 成功：377 模块，主脚本 `index-Cw4sd8QC.js` 2,849.00 kB（gzip 811.36 kB）。
+- 产物：`dist/android/assassins-vs-miners-0.1.102.apk`，**97,846,156 字节**，SHA-256 `52f365ea7de1ba36c57db7afca078a0d4f5b18ee6876557df003a20a278c5c66`。
+- `aapt dump badging`：`com.universest.avm` / versionCode **103** / versionName **0.1.102** / minSdk 21 / target 36；`apksigner` v1/v2 均 true，单一签名 `CN=Universest`，证书 SHA-256 与 `docs/ANDROID.md` 一致。APK 共 902 条目；`assets/www/` 421 个文件（除 `cordova.js`）与 `cordova/www` 逐文件一致，私密文件扫描 0 命中。
+- 浏览器回归（DEV，390×844、DPR 2、真实 CDP 键鼠）：20/20 通过，console error 0、未捕获异常 0；覆盖慈宁宫加载/地图开关/真实 W 键移动/白雾重画/任务视图去重、寝室非零原点加载、御膳房传送后真实 `updateVision` 重新探索（310→353）与战斗 mid 舞台加载。证据 `.evidence/opt-review/browser-verify.json`、`browser-*.png`。
+- Android 36 模拟器（AVD `pmvvm_api36`，Android 16）：卸载旧包后安装成功；冷启动标题页显示 **v0.1.102**；从「测试」入口进入「第一章 · 皇城首区 慈宁宫」并载入成功（pid 7074 存活）；过滤应用致命/未捕获/控制台错误 0 行。仅做标题、测试菜单与慈宁宫载入冒烟，未在模拟器重走完整路线。
+- 坚果云：`刺客大战矿工/刺客大战矿工-Android-v0.1.102-20261220-0030-全量审查优化.apk` 上传成功（97,846,156 字节），回读下载 SHA-256 与本地一致、`cmp` 逐字节一致；核实后删除旧 0.1.101 APK，目录保留 0.1.102 APK、御膳房流程 MP4 与老麦八方向 ZIP。
+- 发版取证 `.evidence/release-0.1.102/`（`check-final.log`、`android-release.log`、`aapt-badging.txt`、`apksigner.txt`、`apk-sha256.txt`、`cloud-*`、`adb-*`、`android-*.png`）。
