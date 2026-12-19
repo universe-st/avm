@@ -485,6 +485,7 @@ export class Ch01CiningScene extends UIScene {
       preview: this.preview,
       reduced: this.reduced,
       visible: this.visible,
+      visionRevision: 0,
       explored: this.explored,
       notify: (text: string) => this.notify(text),
       changed: () => this.changed(),
@@ -833,6 +834,16 @@ export class Ch01CiningScene extends UIScene {
       rays: 96,
     });
     const tiles = tilesInPolygon(this.room, this.player.position, polygon.points, polygon.wallTiles);
+    // 先对比旧 visible 再 clear/add：同大小但换格（同一格内微移/转向）也算变化 → visionRevision +1。
+    let visibleChanged = tiles.size !== this.visible.size;
+    if (!visibleChanged) {
+      for (const key of tiles) {
+        if (!this.visible.has(key)) {
+          visibleChanged = true;
+          break;
+        }
+      }
+    }
     this.visible.clear();
     let added = false;
     for (const key of tiles) {
@@ -842,6 +853,7 @@ export class Ch01CiningScene extends UIScene {
         added = true;
       }
     }
+    if (visibleChanged) this.ctx.visionRevision = (this.ctx.visionRevision ?? 0) + 1;
     this.fog?.update({
       polygon,
       visible: this.visible,

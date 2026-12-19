@@ -245,3 +245,7 @@ HUD 的坐标和屏幕对不上，越靠边越明显（摇杆在角落，所以�
 顺带把 `MAX_DESIGN_HEIGHT` 从 1600 提到 **1700**：19.5:9 的手机要 1613，卡在 1600 会留 13 设计像素黑边。
 
 验收：360×780 / 390×844 / 394×644 / 428×960 / 430×932 五个视口，canvas 全部等于视口、黑边 0。
+
+## 慈宁宫地景与立物层（2026-12-19 美化版）
+
+- 底图 `LAYERS.background`(0)；水纹/落瓣 `props+1`，南池倒影 `props+2`、北池 half/whole `props+3`，池中红绸 `props+6`；树上红绸 `ciningPropDepth(tree.y)+1`。立物 `CINING_MAP_STANDEES`（14 种/70 处；lotus/petals 已烘入底图，不在本层）用 `ciningPropDepth(y)=characterDepth(y,mapHeight)`（1000–1900，在 `fog` 之上，与角色/敌人/宝箱同表），按根脚 y 前后遮挡；显隐/alpha 由 `cining-garden-reveal` 按白雾三态收敛（unknown 隐、explored=`1−ciningFogAlpha`、visible/人在树冠下=1），不是压在雾下。未探索剪影 `fog+1`。地景不接管 C4 的门/桥/四狮/水槽。

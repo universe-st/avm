@@ -221,6 +221,11 @@ export interface CiningContext {
   readonly reduced: boolean;
   /** 本帧当前可见格（`col,row`）；场景每 100ms 更新，模块只读。 */
   visible: Set<string>;
+  /**
+   * 视野版本号：场景 `updateVision()` 每次发现 visible 集合内容变化（含同大小换格）后 +1；
+   * 其他模块只读，用来缓存立物雾态/遮挡，避免每帧重复计算，也不会被复用同一个 Set 的 clear/add 骗过。
+   */
+  visionRevision?: number;
   /** 探索记忆（只增不减）；场景与地图共用同一份。 */
   readonly explored: Set<string>;
   /** HUD 顶部/提示行短消息（不改目标行）。 */
