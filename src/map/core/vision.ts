@@ -72,6 +72,32 @@ export function blocksSight(room: RoomDef, char: TileChar): boolean {
 }
 
 /**
+ * 每张 `RoomDef` 的挡视线格栅（按对象引用缓存）。
+ *
+ * 房间对象在几何变化时整张换引用（见 `ciningRoom()` / `refreshRoom()`），所以
+ * 以对象为键不会读到旧几何。建表只做一次，之后 `hasLineOfSight` / `castRayHit`
+ * / `isSightBlockedTile` 查一格不再分配 `tileAt()` 的 `{col,row,char}` 对象。
+ * 建表口径与 `tileAt() !== null && blocksSight(char)` 完全一致。
+ */
+const sightGrids = new WeakMap<RoomDef, Uint8Array>();
+
+function sightGrid(room: RoomDef): Uint8Array {
+  const cached = sightGrids.get(room);
+  if (cached) return cached;
+  const cols = room.size[0];
+  const rows = room.size[1];
+  const grid = new Uint8Array(cols * rows);
+  for (let row = 0; row < rows; row += 1) {
+    for (let col = 0; col < cols; col += 1) {
+      const cell = tileAt(room, col, row);
+      if (cell !== null && blocksSight(room, cell.char)) grid[row * cols + col] = 1;
+    }
+  }
+  sightGrids.set(room, grid);
+  return grid;
+}
+
+/**
  * 两点之间是否无遮挡。
  *
  * 起点/终点所在的 tile 不算遮挡（墙面要能被看见；敌人站在墙后时，
@@ -101,6 +127,7 @@ export function hasLineOfSight(
   const originY = room.origin.y;
   const cols = room.size[0];
   const rows = room.size[1];
+  const grid = sightGrid(room);
   let lastCol = -1;
   let lastRow = -1;
   for (let index = 1; index < count; index += 1) {
@@ -113,8 +140,7 @@ export function hasLineOfSight(
     if (col === lastCol && row === lastRow) continue;
     lastCol = col;
     lastRow = row;
-    const cell = tileAt(room, col, row);
-    if (cell !== null && blocksSight(room, cell.char)) return false;
+    if (grid[row * cols + col] === 1) return false;
   }
   return true;
 }
@@ -243,9 +269,12 @@ export function castRayHit(
   const tColStep = stepCol === 0 ? Number.POSITIVE_INFINITY : Math.abs(1 / dx);
   const tRowStep = stepRow === 0 ? Number.POSITIVE_INFINITY : Math.abs(1 / dy);
 
+  const cols = room.size[0];
+  const rows = room.size[1];
+  const grid = sightGrid(room);
   const blocked = (c: number, r: number): boolean => {
-    if (c < 0 || r < 0 || c >= room.size[0] || r >= room.size[1]) return true;
-    return isSightBlockedTile(room, c, r);
+    if (c < 0 || r < 0 || c >= cols || r >= rows) return true;
+    return grid[r * cols + c] === 1;
   };
 
   const rangeEnd = (): MapPoint => ({ x: origin.x + dx * maxRange, y: origin.y + dy * maxRange });
@@ -306,8 +335,7 @@ export function castRay(
 /** 某格是否挡视线（越界算挡）。 */
 export function isSightBlockedTile(room: RoomDef, col: number, row: number): boolean {
   if (col < 0 || row < 0 || col >= room.size[0] || row >= room.size[1]) return true;
-  const cell = tileAt(room, col, row);
-  return cell !== null && blocksSight(room, cell.char);
+  return sightGrid(room)[row * room.size[0] + col] === 1;
 }
 
 /**
@@ -663,6 +691,62 @@ export function pointInPolygon(points: readonly MapPoint[], x: number, y: number
 }
 
 /**
+ * 预处理后的多边形边。
+ *
+ * `tilesInPolygon()` 会在同一张多边形上查询数百个格心：之前每个格心都把
+ * 「圆心 + 全部顶点」抄成一个新数组，再让 `pointInPolygon` / `touchesPolygon`
+ * 各自遍历一遍并重复计算边向量。边是循环不变量，这里只算一次，逐格查询只读。
+ */
+interface PolygonEdge {
+  readonly ax: number;
+  readonly ay: number;
+  readonly bx: number;
+  readonly by: number;
+  readonly dx: number;
+  readonly dy: number;
+  readonly len2: number;
+  readonly minX: number;
+  readonly maxX: number;
+  readonly minY: number;
+  readonly maxY: number;
+}
+
+function buildPolygonEdges(vertices: readonly MapPoint[]): PolygonEdge[] {
+  const edges: PolygonEdge[] = [];
+  for (let i = 0, j = vertices.length - 1; i < vertices.length; j = i, i += 1) {
+    const a = vertices[i]!;
+    const b = vertices[j]!;
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    edges.push({
+      ax: a.x,
+      ay: a.y,
+      bx: b.x,
+      by: b.y,
+      dx,
+      dy,
+      len2: dx * dx + dy * dy,
+      minX: Math.min(a.x, b.x),
+      maxX: Math.max(a.x, b.x),
+      minY: Math.min(a.y, b.y),
+      maxY: Math.max(a.y, b.y),
+    });
+  }
+  return edges;
+}
+
+/** 与导出的 `pointInPolygon()` 同一判定式，只是复用预处理边。 */
+function pointInPreparedPolygon(edges: readonly PolygonEdge[], x: number, y: number): boolean {
+  let inside = false;
+  for (const edge of edges) {
+    if (edge.ay > y !== edge.by > y && x < (edge.dx * (y - edge.ay)) / (edge.by - edge.ay) + edge.ax) {
+      inside = !inside;
+    }
+  }
+  return inside;
+}
+
+/**
  * 扇形多边形覆盖到的格子（按格心判定，外加贴着边界的那一圈）。
  *
  * 无限射程时 `visibleTiles` 要做「全房间 × 每格一条 LOS 采样」，代价爆炸；
@@ -697,23 +781,33 @@ export function tilesInPolygon(
   }
   // 只给了弧上的点：先补上圆心，才是「扇形」而不是「弓形」。
   // 少了这一步，靠近玩家的那块会被判成"外面"（渲染时踩过同一个坑）。
-  const pie: MapPoint[] = [origin, ...points];
-  const box = polygonBounds(pie);
+  const box = polygonBounds(points);
+  if (origin.x < box.minX) box.minX = origin.x;
+  if (origin.y < box.minY) box.minY = origin.y;
+  if (origin.x > box.maxX) box.maxX = origin.x;
+  if (origin.y > box.maxY) box.maxY = origin.y;
+  const vertices: MapPoint[] = [origin, ...points];
+  const edges = buildPolygonEdges(vertices);
   const minCol = Math.max(0, Math.floor(box.minX / tile));
   const maxCol = Math.min(room.size[0] - 1, Math.floor(box.maxX / tile));
   const minRow = Math.max(0, Math.floor(box.minY / tile));
   const maxRow = Math.min(room.size[1] - 1, Math.floor(box.maxY / tile));
+  const half = tile * 0.45;
+  const originX = room.origin.x;
+  const originY = room.origin.y;
   for (let row = minRow; row <= maxRow; row += 1) {
     for (let col = minCol; col <= maxCol; col += 1) {
-      const center = tileCenter(room, col, row);
-      if (pointInPolygon(pie, center.x, center.y)) {
+      // 与 `tileCenter()` 同式（运算顺序保持一致，避免浮点末位漂移）。
+      const x = originX + col * tile + tile / 2;
+      const y = originY + row * tile + tile / 2;
+      if (pointInPreparedPolygon(edges, x, y)) {
         tiles.add(tileKey(col, row));
         continue;
       }
       // 扇形外面那圈墙本身也要算"看见"（否则墙面会一直黑着），
       // 但必须是「贴边且看得见」的第一层，不能借这圈缝隙看到墙后。
-      if (!touchesPolygon(pie, center, tile * 0.45)) continue;
-      if (!hasLineOfSight(room, origin, center)) continue;
+      if (!touchesPreparedPolygon(edges, x, y, half)) continue;
+      if (!hasLineOfSight(room, origin, { x, y })) continue;
       tiles.add(tileKey(col, row));
     }
   }
@@ -722,20 +816,31 @@ export function tilesInPolygon(
   return tiles;
 }
 
-/** 格心到多边形的最近边距离 ≤ `half` = 这格贴着视野边界，算看见。 */
-function touchesPolygon(points: readonly MapPoint[], center: MapPoint, half: number): boolean {
-  for (let i = 0, j = points.length - 1; i < points.length; j = i, i += 1) {
-    const a = points[i]!;
-    const b = points[j]!;
-    const dx = b.x - a.x;
-    const dy = b.y - a.y;
-    const len2 = dx * dx + dy * dy;
-    if (len2 <= 0.0001) continue;
-    let t = ((center.x - a.x) * dx + (center.y - a.y) * dy) / len2;
+/**
+ * 格心到多边形的最近边距离 ≤ `half` = 这格贴着视野边界，算看见。
+ *
+ * 先做「边包围盒向外扩 `half`」的严格排除：圆与线段相交必然落在该盒内，
+ * 盒外的边无需除法和开方；留下候选仍用原来的 `t` 夹取与 `Math.hypot` 判定。
+ */
+function touchesPreparedPolygon(
+  edges: readonly PolygonEdge[],
+  x: number,
+  y: number,
+  half: number,
+): boolean {
+  // 只做「绝不漏掉候选」的粗排除：留 1e-7 吸收浮点末位误差，
+  // 命中候选仍走原来的夹取与 hypot，判定口径不变。
+  const reach = half + 1e-7;
+  for (const edge of edges) {
+    if (edge.len2 <= 0.0001) continue;
+    if (x < edge.minX - reach || x > edge.maxX + reach || y < edge.minY - reach || y > edge.maxY + reach) {
+      continue;
+    }
+    let t = ((x - edge.ax) * edge.dx + (y - edge.ay) * edge.dy) / edge.len2;
     t = Math.max(0, Math.min(1, t));
-    const px = a.x + dx * t;
-    const py = a.y + dy * t;
-    if (Math.hypot(center.x - px, center.y - py) <= half) return true;
+    const px = edge.ax + edge.dx * t;
+    const py = edge.ay + edge.dy * t;
+    if (Math.hypot(x - px, y - py) <= half) return true;
   }
   return false;
 }
