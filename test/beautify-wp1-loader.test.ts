@@ -98,7 +98,9 @@ describe('加载页 · 时序与零资源依赖', () => {
     expect(SOURCE).toContain('private handoffHold = false');
     expect(SOURCE).toContain('if (this.handoffHold) return;');
     expect(SOURCE).toContain('gateOverlay.setReleaseHandler(() => this.flushHeldHide());');
-    expect(bodyOf('endStandby(): void')).toContain('if (this.overlayVisible) this.hideNow();');
+    expect(bodyOf('endStandby(): void')).toContain(
+      'if (shouldHideAfterStandby(this.overlayVisible, gateOverlay.isHeld)) this.hideNow();',
+    );
   });
 
   it('零资源依赖：不用 this.load、不直接挂外部纹理', () => {
