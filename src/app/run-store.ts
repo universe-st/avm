@@ -1,6 +1,7 @@
 import { normalizeRunState, RUN_VERSION, starterRun, type RunStateV1 } from '../rpg/run-state';
 import { defaultLocalStorage } from './local-storage';
 import { newCiningSnapshot } from './cining-state';
+import { forgetActiveSlot } from './save/active-slot';
 
 /**
  * 当前周目的角色进度（等级 / 经验 / HP / 背包 / 活跃 buff）。
@@ -98,6 +99,8 @@ export function saveRunState(run: RunStateV1, options: SaveRunOptions = {}): boo
 export function resetRunState(options: SaveRunOptions = {}): RunStateV1 {
   const run = options.preview ? starterRun() : { ...starterRun(), chestSeed: Date.now() >>> 0 };
   saveRunState(run, options);
+  // 新游戏不再属于任何手动槽（旧槽还在，只是最近使用槽位记录清空）。
+  if (!options.preview) forgetActiveSlot(options.storage);
   return run;
 }
 

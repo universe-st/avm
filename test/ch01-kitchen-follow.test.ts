@@ -250,7 +250,9 @@ describe('御膳房第四、五幕 · 场景接线（源码级）', () => {
 
   it('伪装期「偷袭」按钮隐藏、HUD 出现名牌与倒计时徽章', () => {
     const hud = readFileSync('src/ui/ch01-kitchen-hud.ts', 'utf8');
-    expect(hud).toContain('visible: () => !model.disguised.value');
+    // 邮件 265：第四幕剧本善变仍由公共攻击槽映射判为 hidden（不是背刺 10 秒的「恢复」态）。
+    expect(hud).toContain('scriptDisguise: model.disguised.value');
+    expect(hud).toContain("visible: () => attackSlot().mode === 'hidden'");
     expect(hud).toContain('model.disguiseName.value');
     expect(hud).toContain('model.disguiseClock.value');
     expect(hud).toContain('model.disguiseCritical.value');

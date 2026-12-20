@@ -30,8 +30,6 @@ import { addVignette } from '../ui/fx-kit';
 import { cardHeader } from '../ui/card-kit';
 import { MODAL_NO_AUTOFOCUS, modalTransition } from '../ui/modal-guard';
 import { isStageLaunchContext } from '../dev/stage-types';
-import { launchStage } from '../dev/stage-runner';
-import { openStageListModal } from '../ui/stage-list-modal';
 import { openLoadSlotsModal } from '../ui/save-slots';
 import { hasReadableSave } from '../app/save/save-store';
 import { restoreSaveFromScene } from '../app/save/load';
@@ -342,15 +340,22 @@ export class TitleScene extends UIScene {
 
         Spacer({ height: menuGap });
         // 底部一行：左下角是测试入口（直接跳到任意章节/场景），右下角是版权。
+        // 2026-12-20 邮件 264：测试入口只编进金手指版（__AVM_GOLDENFINGER__）；
+        // 发布版连按钮、面板模块与舞台启动器都不进产物（构建期常量 + 动态 import 摇树）。
         Row({ width: 'fill', justifyContent: 'space-between', alignItems: 'center' }, () => {
-          pixelButton('测试', {
-            variant: 'ghost',
-            size: 'sm',
-            onClick: () => {
-              audioDirector.playClick();
-              this.openStageList();
-            },
-          });
+          if (__AVM_GOLDENFINGER__) {
+            pixelButton('测试', {
+              variant: 'ghost',
+              size: 'sm',
+              onClick: () => {
+                audioDirector.playClick();
+                this.openStageList();
+              },
+            });
+          } else {
+            // 发布版没有左下按钮：同宽占位保持版权居中。
+            Spacer({ width: 56 });
+          }
           Text('© 2026 Universest', { size: 18, tone: 'muted' });
           Spacer({ width: 56 });
         });
@@ -371,14 +376,22 @@ export class TitleScene extends UIScene {
    * （见 docs/STAGE-PREVIEW.md §11），不要在这里手写第二份列表。
    */
   private openStageList(): void {
-    const { modal } = openStageListModal(this.mvvm, {
-      onPick: (stage) => {
-        void launchStage(this.game, stage.id, { origin: 'hud' }).catch((error: unknown) => {
-          console.warn('[title] 打开舞台失败', error);
+    if (!__AVM_GOLDENFINGER__) return;
+    // 动态 import：发布版里这个分支被 define 成 `if (false)`，这两个模块不会进产物。
+    void Promise.all([import('../ui/stage-list-modal'), import('../dev/stage-runner')])
+      .then(([{ openStageListModal }, { launchStage }]) => {
+        const { modal } = openStageListModal(this.mvvm, {
+          onPick: (stage) => {
+            void launchStage(this.game, stage.id, { origin: 'hud' }).catch((error: unknown) => {
+              console.warn('[title] 打开舞台失败', error);
+            });
+          },
         });
-      },
-    });
-    this.stageListModal = modal;
+        this.stageListModal = modal;
+      })
+      .catch((error: unknown) => {
+        console.warn('[title] 加载测试入口失败', error);
+      });
   }
 
   /**

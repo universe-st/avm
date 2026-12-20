@@ -292,6 +292,8 @@ export class Ch01CiningScene extends UIScene {
   private readonly attackLabel = ref(interactHint('攻击', BACKSTAB_KEY));
   private readonly attackAvailable = ref(false);
   private readonly attackState = ref<AttackFeedbackState>('none');
+  /** 背刺后的 10 秒探索变身（可主动恢复）：底部攻击槽据此变成「恢复」键。 */
+  private readonly backstabDisguised = ref(false);
   /** 「攻击 → 偷袭」提示音（与御膳房共用同一边沿判定与音效）。 */
   private readonly backstabCue = new AttackOpportunityCue();
   private readonly sneakOn = ref(false);
@@ -941,7 +943,10 @@ export class Ch01CiningScene extends UIScene {
 
   private attack(): void {
     if (this.hardPaused() || this.enemies?.busy === true) return;
-    if (this.enemies?.attackLabel === null || this.enemies === null) return;
+    if (this.enemies === null) return;
+    // 邮件 uid=265：背刺 10 秒变身期间，同一颗 K / 底部「恢复」键立刻恢复原样并恢复攻击能力。
+    if (this.enemies.restoreDisguise()) return;
+    if (this.enemies.attackLabel === null) return;
     this.enemies.attack();
   }
 
@@ -953,6 +958,7 @@ export class Ch01CiningScene extends UIScene {
       this.attackAvailable.value = enemies.attackLabel !== null && !enemies.busy && !this.hardPaused();
       this.attackLabel.value = enemies.attackLabel ?? interactHint('攻击', BACKSTAB_KEY);
       const id = enemies.disguiseId;
+      this.backstabDisguised.value = id !== null;
       this.disguiseVisible.value = id !== null && !this.hardPaused();
       // 只显示巡逻表里的 label（重映按掌花太监）；没有标签就留空，绝不把内部 id 写进 HUD。
       this.disguiseName.value = enemies.disguiseLabel ?? '';
@@ -1156,6 +1162,7 @@ export class Ch01CiningScene extends UIScene {
       attackLabel: this.attackLabel,
       attackAvailable: this.attackAvailable,
       attackState: this.attackState,
+      backstabDisguised: this.backstabDisguised,
       sneakOn: this.sneakOn,
       sneakReady: this.sneakReady,
       sneakHint: this.sneakHint,
@@ -1613,6 +1620,8 @@ export class Ch01CiningScene extends UIScene {
       attackLabel: this.attackLabel.value,
       attackAvailable: this.attackAvailable.value,
       attackState: this.attackState.value,
+      backstabDisguised: this.backstabDisguised.value,
+      attackSlot: this.enemies?.attackSlot ?? 'attack',
       /** 攻击锁定反馈 / 出招时间线快照（公共控制器；验收只读）。 */
       attackBadgeText: attackFx?.badgeText ?? '',
       attackRingVisible: attackFx?.ringVisible === true,

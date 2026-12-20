@@ -1,7 +1,7 @@
 import type { ModalHandle, MVVMPlugin } from '@phaser-mvvm/phaser';
 import { ref } from '@phaser-mvvm/core';
 import { TOUCH } from '../theme/touch-layout';
-import { Button, Column, Grid, Panel, Row, Scroll, Text } from '@phaser-mvvm/widgets/compose';
+import { Branch, Button, Column, Grid, Panel, Row, Scroll, Spacer, Text } from '@phaser-mvvm/widgets/compose';
 import { listStages } from '../dev/stage-catalog';
 import { STAGE_KIND_LABEL, type StageDef, type StageKind } from '../dev/stage-types';
 import { audioDirector } from '../audio/audio-director';
@@ -14,6 +14,8 @@ import {
   BGM_MENU_IDLE_NOTICE,
   bgmItemLabel,
   bgmMenuItems,
+  bgmMusicViewportRows,
+  bgmSectionToggleLabel,
   createBgmMenu,
   type BgmMenuView,
 } from '../audio/bgm-menu-model';
@@ -32,6 +34,10 @@ import {
  *   key → bundle 由 `bundlesForTrack()` 从 `BUNDLES` 反查，这里不写 mp3 路径；
  * - 交互与提示的判定全在 `bgm-menu-model.ts`（可单测），本文件只负责渲染与接线；
  * - 这是 dev 面板：不写存档/进度，关掉就回到标题曲。
+ *
+ * 2026-12-20 邮件 uid=264：音乐不再一次性铺开（12 首两列会把面板挤得很长/遮住下方），
+ * 默认折叠成一条「音乐 · 共 N 首 · 展开」按钮；点开后所有曲目在音乐区自己的 Scroll 里，
+ * 12 首按 2 列 × 6 行全部落在面板内（390×844 可逐首点击），再点「收起」回到只有按钮。
  */
 export interface StageListModalCallbacks {
   readonly onPick: (stage: StageDef) => void;
@@ -56,16 +62,18 @@ const STAGE_GROUP_LABEL_HEIGHT = 30;
 /** 场景区的行间距（按钮 ↔ 按钮、按钮 ↔ 小标题都是它）。 */
 const STAGE_ROW_GAP = 14;
 /**
- * 音乐区：全部曲目一次展开，不再装进固定高度的内层滚动窗。
+ * 音乐区：默认折叠成按钮（uid=264）；展开后两列 Grid，全部曲目都渲染。
  *
- * 2026-12-20 邮件 uid=262：12 首曲子里慈宁宫的《梁上君子 · 变调》排第 9，旧版
- * `MUSIC_ROWS = TOUCH ? 3 : 5` 的滚动窗让它在 390×844 只露前 3 首时完全不可见，
- * 用户以为没加。现在两列铺满全部条目（加新曲子自动多一行），播放/加载前缀与下方状态行
- * 共同标出当前曲目；按钮短标题由 `bgmItemLabel(…, { compact: true })` 从 BGM_TRACKS 派生。
+ * 2026-12-20 邮件 uid=262 修过「固定 3/5 行内滚窗让第 9 首《梁上君子 · 变调》不可见」；
+ * 现在展开时按 `bgmMusicViewportRows()` 算 Scroll 高度：12 首 × 2 列 = 6 行（上限
+ * `MUSIC_MAX_ROWS`）整行对齐全部可见，曲子更多才在音乐区自己的 Scroll 里滚动。
+ * 播放/加载前缀与下方状态行共同标出当前曲目；按钮短标题由 `bgmItemLabel(…, { compact: true })` 派生。
  */
 const MUSIC_COLUMNS = 2;
 const MUSIC_BUTTON_HEIGHT = AVM_THEME.controlHeight.md;
 const MUSIC_ROW_GAP = TOUCH?.gap ?? 6;
+/** 展开时音乐列表最多露出的整行数；再多就在音乐区自己的 Scroll 里滚。 */
+const MUSIC_MAX_ROWS = 6;
 
 /** 场景区一屏最多露几条按钮（第一组不足就只露它有的，下一组的小标题整行被推出去）。 */
 const STAGE_VISIBLE_ROWS = TOUCH ? 2 : 4;
@@ -98,6 +106,12 @@ export function openStageListModal(
   const playingId = ref(initialBgm.playingId);
   const loadingId = ref(initialBgm.loadingId);
   const notice = ref(initialBgm.notice);
+  /** 音乐区默认折叠；只影响本地 UI，不碰播放状态（收起时试听的曲子继续播）。 */
+  const musicOpen = ref(false);
+  const musicViewportHeight =
+    bgmMusicViewportRows(tracks.length, MUSIC_COLUMNS, MUSIC_MAX_ROWS) *
+      (MUSIC_BUTTON_HEIGHT + MUSIC_ROW_GAP) -
+    MUSIC_ROW_GAP;
 
   const bgmMenu = createBgmMenu({
     initialId: initialBgm.playingId,
@@ -156,43 +170,62 @@ export function openStageListModal(
             });
           });
           goldRule('fill');
-          Row({ width: 'fill', justifyContent: 'space-between', alignItems: 'center' }, () => {
-            Text('音乐', { size: 'sm', tone: 'muted' });
-            Text(`共 ${tracks.length} 首`, { size: 'xs', tone: 'muted' });
-          });
-          Grid(
-            {
-              width: 'fill',
-              columns: MUSIC_COLUMNS,
-              columnGap: MUSIC_ROW_GAP,
-              rowGap: MUSIC_ROW_GAP,
+          // 折叠按钮：默认只露这一条（「音乐 · 共 12 首 · 展开」），点开/收起全部曲目。
+          Button(() => bgmSectionToggleLabel(tracks.length, musicOpen.value), {
+            name: 'stage-music-toggle',
+            variant: 'secondary',
+            size: 'md',
+            width: 'fill',
+            height: MUSIC_BUTTON_HEIGHT,
+            onClick: () => {
+              audioDirector.playClick();
+              musicOpen.value = !musicOpen.value;
+              // 展开/收起会重建曲目按钮：重建后刷新焦点顺序，收起时焦点不会留在已销毁的条目上。
+              mvvm.root.scene.events.once('render', () => mvvm.focus.refresh());
             },
-            () => {
-              for (const track of tracks) {
-                // 文案来自 BGM_TRACKS（紧凑标题也由 bgmItemLabel 自动派生）；
-                // 播放/加载前缀只挂在对应那条上。
-                Button(
-                  () =>
-                    bgmItemLabel(
-                      track.id,
-                      { playingId: playingId.value, loadingId: loadingId.value },
-                      { compact: true },
-                    ),
+          });
+          Branch(() => (musicOpen.value ? 'open' : 'closed'), {
+            open: () => {
+              Scroll({ height: musicViewportHeight, width: 'fill', name: 'stage-music-list' }, () => {
+                Grid(
                   {
-                    variant: () => (playingId.value === track.id ? 'secondary' : 'ghost'),
-                    size: 'md',
                     width: 'fill',
-                    height: MUSIC_BUTTON_HEIGHT,
-                    disabled: () => loadingId.value !== null,
-                    onClick: () => {
-                      audioDirector.playClick();
-                      void bgmMenu.select(track.id);
-                    },
+                    columns: MUSIC_COLUMNS,
+                    columnGap: MUSIC_ROW_GAP,
+                    rowGap: MUSIC_ROW_GAP,
+                  },
+                  () => {
+                    for (const track of tracks) {
+                      // 文案来自 BGM_TRACKS（紧凑标题也由 bgmItemLabel 自动派生）；
+                      // 播放/加载前缀只挂在对应那条上。
+                      Button(
+                        () =>
+                          bgmItemLabel(
+                            track.id,
+                            { playingId: playingId.value, loadingId: loadingId.value },
+                            { compact: true },
+                          ),
+                        {
+                          variant: () => (playingId.value === track.id ? 'secondary' : 'ghost'),
+                          size: 'md',
+                          width: 'fill',
+                          height: MUSIC_BUTTON_HEIGHT,
+                          disabled: () => loadingId.value !== null,
+                          onClick: () => {
+                            audioDirector.playClick();
+                            void bgmMenu.select(track.id);
+                          },
+                        },
+                      );
+                    }
                   },
                 );
-              }
+              });
             },
-          );
+            closed: () => {
+              Spacer({ height: 0 });
+            },
+          });
           Text(() => notice.value || BGM_MENU_IDLE_NOTICE, { size: 'xs', tone: 'muted' });
           goldRule('fill');
           Row({ width: 'fill', justifyContent: 'center' }, () => {

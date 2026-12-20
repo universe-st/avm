@@ -363,3 +363,12 @@ C07 在设备偏好新增 `largeText` 和 `colorAssist`（默认 `false`）、`s
 ### 12.6 测试
 
 `test/cining-save-state.test.ts`（24 项：契约默认值/四狮持久化喂给 C4 转动与正解/格键/白名单/周目往返/flags 满 64 项仍不丢/旧档/`applyCiningReturn` 战斗往返/未取铜钥不丢/预览隔离/写失败重试/§12.2.1 的 sanitize 异常恢复——清除持钥者后坏 keyDrop 恢复到 (3504,4752)、坏门桥不跳门、northOpen 按两桥归约并喂给 `ciningRoom` 验证门格仍不可走/Try carry 恢复）、`test/cining-chests.test.ts`（20 箱稳定 id、种子、99 上限、额外物品超限整箱失败、单次写盘原子、新周目清空）、`test/cining-save.test.ts`（10 项：`saveCiningSlot` 实际入口写三槽互不影响、读档 `adoptRunState` → `bag.cining()` 接管、旧档无 cining、存储不可用、`cining.explore`、旧 `kitchen.done` 直达、可用性、源码护栏「场景确实调用 `saveCiningSlot` 且不再自行 `createSaveData`」）。`test/progress.test.ts` 同步更新检查点映射。实测见 `.evidence/cining/C5/`。
+
+## 13. 金手指版属性修改与最近使用槽位（2026-12-20 邮件 uid=264）
+
+- **只在金手指版**（`edition=goldenfinger`）的「设置 → 金手指」出现；发布版构建产物里没有页签、没有面板代码（详见 [BUILD-EDITIONS.md](BUILD-EDITIONS.md) §6）。入口不可达，存档格式不变（仍 `SaveDataV1` v1，不新增字段）。
+- 可改：当前角色等级（1..50）、当前等级内经验、当前 HP、零钱、全部背包道具数量。每次修改都走 `src/rpg/goldenfinger.ts` 的不可变规约（`setRunLevel/setRunExp/setRunHp/setRunMoney/setRunItemCount`），派生属性永远由 `statsForRun()` / `maxHpForCharacter()` 现算、不写进存档；等级变化时当前 HP 按新旧有效最大生命差值调整（与 `settleBattle()` 升级同口径），经验夹在新等级上限内。
+- **最近使用槽位**：新增 `src/app/save/active-slot.ts`，存储键 `avm.activeSlot.v1`（值为 `1|2|3`）。`writeSlot()` 成功时、`restoreSaveFromScene()` 非预览读档成功时记录；`resetRunState()` 新游戏时清除。它只是「金手指修改该同步哪个手动槽」的 UI 辅助指针，不是存档数据、不进 `SaveDataV1`、不改版本号，旧版本/损坏值按「没有最近槽位」处理。
+- **每次修改立即落盘**（`src/app/goldenfinger-store.ts` 的 `persistGoldenFingerRun()`）：① 写当前周目 `avm.run.v1`（`saveRunState`）；② 最近槽位可读时 `writeSlot({ ...save, run })`，只替换该槽的 `run` 快照，落点/目标/检查点/`savedAt` 等其它字段原样保留；③ 没有最近槽位 / 槽为空或损坏：当前周目照写，界面提示明确写「未同步」，不伪造存档。
+- **预览模式不写存档**（硬规则 14）：`preview === true` 时面板控件全部禁用、提示「预览模式不写存档：金手指属性修改已停用」，`persistGoldenFingerRun()` 直接返回且不碰 `avm.run.v1`、`avm.activeSlot.v1` 与任何槽。
+- 护栏：`test/goldenfinger.test.ts`（等级/HP 派生与升级规则、经验/零钱/背包夹取、存档往返、最近槽同步、空/坏槽提示、预览零写入）、`test/build-edition.test.ts`（金手指页仅金手指版注册/动态 import）、`test/save-store.test.ts`（写槽行为不变）。实机取证 `.evidence/email/264/`。

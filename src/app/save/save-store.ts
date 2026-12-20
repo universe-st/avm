@@ -20,6 +20,7 @@ import {
  */
 
 import { defaultLocalStorage } from '../local-storage';
+import { rememberActiveSlot } from './active-slot';
 
 export const SAVE_KEY_PREFIX = 'avm.save.v1.slot';
 
@@ -149,6 +150,8 @@ export function writeSlot(
   }
   try {
     store.setItem(slotKey(save.slot), raw);
+    // 保存成功 = 这个槽成为「最近使用的存档槽」（金手指版修改属性时同步它）。
+    rememberActiveSlot(save.slot, store);
     return { ok: true, slot: save.slot };
   } catch (error) {
     return { ok: false, slot: save.slot, reason: isQuotaError(error) ? 'quota' : 'io' };

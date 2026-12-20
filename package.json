@@ -1,12 +1,14 @@
 {
   "name": "assassins-vs-miners",
-  "version": "0.1.107",
+  "version": "0.1.108",
   "private": true,
   "type": "module",
   "description": "《刺客大战矿工》—— 竖屏回合制 RPG（Phaser 4 + phaser-mvvm）",
   "scripts": {
     "dev": "vite",
     "build": "vite build",
+    "build:goldenfinger": "AVM_EDITION=goldenfinger vite build",
+    "build:releaseedition": "AVM_EDITION=release vite build",
     "preview": "vite preview --port 4173 --strictPort",
     "typecheck": "tsc -p tsconfig.json",
     "test": "vitest run",
@@ -19,6 +21,10 @@
     "android:sync": "node tools/sync-cordova.mjs",
     "android:debug": "node tools/build-android.mjs --debug",
     "android:release": "node tools/build-android.mjs --release",
+    "android:debug:goldenfinger": "node tools/build-android.mjs --debug --edition=goldenfinger",
+    "android:release:goldenfinger": "node tools/build-android.mjs --release --edition=goldenfinger",
+    "android:debug:both": "node tools/build-android.mjs --debug --both-editions",
+    "android:release:both": "node tools/build-android.mjs --release --both-editions",
     "smoke:lifecycle": "node tools/lifecycle-smoke.mjs",
     "smoke:prep-layout": "node tools/prep-layout-smoke.mjs"
   },

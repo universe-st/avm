@@ -6,6 +6,8 @@ import {
   BGM_LOAD_TIMEOUT_MS,
   bgmItemLabel,
   bgmMenuItems,
+  bgmMusicViewportRows,
+  bgmSectionToggleLabel,
   bundlesForAssetKey,
   bundlesForTrack,
   createBgmMenu,
@@ -185,6 +187,24 @@ describe('点击播放的行为', () => {
     expect(bgmItemLabel('title', menu.view())).toContain('▶');
   });
 
+  it('音乐区折叠按钮文案（uid=264）：默认收起显示「展开」，点开后显示「收起」，数量来自曲目表', () => {
+    const items = bgmMenuItems();
+    expect(bgmSectionToggleLabel(items.length, false)).toBe(`音乐 · 共 ${items.length} 首 · 展开`);
+    expect(bgmSectionToggleLabel(items.length, true)).toBe(`音乐 · 共 ${items.length} 首 · 收起`);
+    expect(bgmSectionToggleLabel(0, false)).toBe('音乐 · 共 0 首 · 展开');
+    expect(bgmSectionToggleLabel(Number.NaN, true)).toBe('音乐 · 共 0 首 · 收起');
+  });
+
+  it('展开后可视行数：当前 12 首 × 2 列 = 6 行全部可见；更多曲子封顶 6 行、各自整行对齐', () => {
+    const count = bgmMenuItems().length;
+    expect(bgmMusicViewportRows(count, 2, 6)).toBe(Math.min(6, Math.ceil(count / 2)));
+    expect(bgmMusicViewportRows(12, 2, 6)).toBe(6);
+    expect(bgmMusicViewportRows(14, 2, 6)).toBe(6);
+    expect(bgmMusicViewportRows(8, 2, 6)).toBe(4);
+    expect(bgmMusicViewportRows(1, 2, 6)).toBe(1);
+    expect(bgmMusicViewportRows(0, 2, 6)).toBe(1);
+  });
+
   it('再点一次同一首 = 停止（不再 play），标记清空', async () => {
     const { deps, calls } = fakeDeps({ initialId: 'title' });
     const menu = createBgmMenu(deps);
@@ -301,13 +321,22 @@ describe('UI 不写第二份清单', () => {
     expect(source).toContain('assetService.ensure(');
   });
 
-  it('音乐区全量铺开（不再有固定行数内滚窗），BGM_TRACKS 里每一首自动出现且可达', () => {
-    // 2026-12-20 邮件 uid=262：旧版 MUSIC_ROWS = TOUCH ? 3 : 5 把第 9 首《梁上君子 · 变调》藏出视口。
+  it('音乐区默认折叠成按钮（uid=264），展开后全量渲染且整行对齐（uid=262 的 12 首可见不许回退）', () => {
     const code = source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+    // 不再有旧的固定 MUSIC_ROWS 内滚窗常量。
     expect(code).not.toContain('MUSIC_ROWS');
     expect(code).not.toContain('MUSIC_LIST_HEIGHT');
-    // 只剩场景目录那一个 Scroll；音乐区不套内层滚动窗。
-    expect((code.match(/Scroll\(\{/g) ?? []).length).toBe(1);
+    // 默认折叠：musicOpen 初值 false；按钮文案走纯函数；折叠/展开用 Branch 重建曲目列表。
+    expect(code).toMatch(/const musicOpen = ref\(false\)/);
+    expect(code).toContain("name: 'stage-music-toggle'");
+    expect(code).toContain('bgmSectionToggleLabel(tracks.length, musicOpen.value)');
+    expect(code).toMatch(/musicOpen\.value = !musicOpen\.value/);
+    expect(code).toContain("Branch(() => (musicOpen.value ? 'open' : 'closed')");
+    expect(code).toContain('mvvm.focus.refresh()');
+    // 两个 Scroll：场景目录 + 展开后的音乐列表（定高按整行计算，12 首 = 6 行全可见）。
+    expect((code.match(/Scroll\(\{/g) ?? []).length).toBe(2);
+    expect(code).toContain('bgmMusicViewportRows(tracks.length, MUSIC_COLUMNS, MUSIC_MAX_ROWS)');
+    expect(code).toContain('const MUSIC_MAX_ROWS = 6;');
     expect(code).toContain('Grid(');
     expect(code).toContain('columns: MUSIC_COLUMNS');
     // 清单整表遍历，不截断、不分页——后续加新 BGM 自动多一行。

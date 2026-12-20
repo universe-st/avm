@@ -64,7 +64,9 @@ describe('A08 · 偷袭与攻击状态强化（260-A 后：真值在公共控制
     expect(SCENE).toContain('interactHint(attackVerbFor(');
     expect(SCENE).not.toContain("attackLabel.value = '攻击'");
     expect(SCENE).not.toContain("attackLabel.value = '偷袭'");
-    expect(HUD).toContain('() => model.attackLabel.value');
+    // 邮件 265：HUD 的普通攻击文案来自公共 attackSlotPresentation，恢复文案也由它给出。
+    expect(HUD).toContain('attackLabel: model.attackLabel.value');
+    expect(HUD).toContain('attackSlotPresentation({');
     expect(HUD).not.toContain('interactHint(');
   });
 
@@ -98,20 +100,24 @@ describe('A08 · 偷袭与攻击状态强化（260-A 后：真值在公共控制
     expect(CONTROLLER).not.toContain('canBackstab');
   });
 
-  it('六态全部接上：没有目标灰、攻击暗红、偷袭金、先手琥珀、遭遇朱红、伪装隐藏', () => {
+  it('六态全部接上：没有目标灰、攻击暗红、偷袭金、先手琥珀、遭遇朱红、伪装恢复/隐藏', () => {
     expect(HUD).toContain('readonly attackState: Ref<AttackFeedbackState>;');
-    expect(HUD).toContain('tint: () => attackToneColor(model.attackState.value)');
+    expect(HUD).toContain('presentation: attackSlot');
+    expect(HUD).toContain('attackSlotPresentation(');
     expect(HUD).toContain('tintSource: model.attackState');
-    expect(HUD).toContain('labelColor: () => attackToneColor(model.attackState.value)');
     // 攻击键改 secondary 深底，状态色才不会被金底吃掉。
     expect(HUD).toContain("variant: 'secondary'");
     // 没有目标时按钮 disabled 自动灰；可用时颜色由 attackState 驱动。
     expect(HUD).toContain('disabled: () => !readEnabled()');
     expect(HUD).toContain('(options.tint?.() ?? keyIconTint(options.variant, true))');
     expect(HUD).toContain('AVM_THEME.colors.textDisabled');
-    // 伪装期：隐藏攻击键并保留同尺寸占位（不换位、不误触）。
-    expect(HUD).toContain('visible: () => !model.disguised.value && !model.stealthDisguised.value');
-    expect(HUD).toContain('visible: () => model.disguised.value || model.stealthDisguised.value');
+    // 颜色映射唯一来源是公共 attack-slot.ts（消费 attack-tone）。
+    const slot = code(readFileSync('src/ui/attack-slot.ts', 'utf8'));
+    expect(slot).toContain('attackToneColor(input.attackState)');
+    // 邮件 265：背刺 10 秒变身同一槽位变成「恢复」；第四幕剧本善变仍隐藏并留同尺寸占位。
+    expect(HUD).toContain('backstabDisguise: model.stealthDisguised.value');
+    expect(HUD).toContain('scriptDisguise: model.disguised.value');
+    expect(HUD).toContain("visible: () => attackSlot().mode === 'hidden'");
   });
 
   it('目标定位仍有效：头顶徽标 + 脚底高亮环 + 锁定角标都由公共控制器跟着目标走', () => {

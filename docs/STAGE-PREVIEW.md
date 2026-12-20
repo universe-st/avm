@@ -473,11 +473,17 @@ await __AVM__.stages.hud(false)
 
 ## 11. 构建、发布与安全边界
 
-- **当前策略：后门随包编译，始终可用。** 项目是单机、无联网排行/交易/成就；知道 ID 最多提前看到内容，不构成作弊收益。
+- **按构建版本区分（2026-12-20 邮件 uid=264）**：测试后门与属性修改只编进**金手指版**
+  （`--edition=goldenfinger` / `AVM_EDITION=goldenfinger`）；**发布版**（`--edition=release`，`vite build`
+  与 `build-android.mjs` 的默认值）在构建期用 `__AVM_GOLDENFINGER__ = false` 把标题「测试」按钮、
+  `stage-list-modal`、`dev/stage-*`、`?stage=` 分支与 `__AVM__.stages` 控制台整个摇掉，产物里没有这些模块，
+  也不存在「隐藏但仍可调用」的入口。`pnpm dev` 默认金手指版，作者验收不受影响。
+  完整参数矩阵/产物命名/发版流程见 [BUILD-EDITIONS.md](BUILD-EDITIONS.md)。
 - 普通玩家不会看到入口：只有显式 `?stage=`、控制台或 HUD 目录触发。
 - 预览不写存档/进度；不会污染玩家数据（存档系统接入后必须继续遵守）。
 - 目录标题随包分发，存在剧透风险；标题保持克制，具体内容放场景内。
-- 若未来上架版本需要剥离：在构建期定义开关，并在 `BootScene` 的 query 分支和 `installStageConsole()` 处短路；**当前没有实现这个开关，文档不承诺**。实现时要同步更新本节和 ADR。
+- 发布版的分发包只给玩家，不含测试入口/属性修改；金手指版只给作者/验收（传坚果云时按
+  BUILD-EDITIONS §4 两版都传并写清身份）。
 - 不要把测试专用参数（如 `phase=victory`）当作正式玩法入口；玩家侧入口仍应由章节流程控制。
 
 ---
@@ -502,8 +508,9 @@ pnpm check   # typecheck + vitest + assets:check
 
 ## 13. 游戏内测试入口（标题页左下角）
 
-标题页左下角有个「测试」按钮。它是给作者/验收用的**游戏内跳板**，装成 APK 也能用
-（Android 没有地址栏，这正是补上的那个入口）。
+标题页左下角有个「测试」按钮（**只在金手指版编译**；发布版没有它，也没有下面的面板与 `?stage=`，
+见 §11 与 [BUILD-EDITIONS.md](BUILD-EDITIONS.md)）。它是给作者/验收用的**游戏内跳板**，
+装成金手指版 APK 也能用（Android 没有地址栏，这正是补上的那个入口）。
 
 - 点开是一个可滚动的清单，按 **场景 → CG → 战斗** 分组，条目来自 `STAGE_CATALOG`；
 - 点任意一条 = 用 `launchStage(game, id, { origin: 'hud' })` 直接跳过去，等价于 `?stage=`；
@@ -520,16 +527,22 @@ pnpm check   # typecheck + vitest + assets:check
    不要为了「先藏起来」而不登记——不登记会被 `pnpm check` 的目录覆盖测试判失败。
 4. 小组件只有 `openStageListModal()` 一个入口，改样式只改 `src/ui/stage-list-modal.ts`。
 
-### 音乐区块（2026-12-07 邮件 248；2026-12-20 邮件 262 改为全量两列展示）
+### 音乐区块（2026-12-07 邮件 248；2026-12-20 邮件 262 全量两列；2026-12-20 邮件 264 折叠成按钮）
 
 清单下面还有一块「音乐」，列出游戏里出现过的全部 BGM，点一下就能试听。
+**默认折叠成一条按钮**（「音乐 · 共 N 首 · 展开」），不再一次性把全部曲目铺开；
+点开后所有曲目都渲染、可试听，再点「收起」回到只有按钮（默认 `musicOpen = ref(false)`）。
 
 - **曲目只从 `BGM_TRACKS` 生成**（`src/audio/bgm-menu-model.ts` 的 `bgmMenuItems()`）：加一首曲子这里
   自动多一条，**不要**在 `stage-list-modal.ts` 里手写第二份曲名/清单。
-- **全量铺开、不再套固定高度的内层滚动窗**（2026-12-20 邮件 uid=262）：旧版
-  `MUSIC_ROWS = TOUCH ? 3 : 5` 的滚动窗在 390×844 只露前 3 首（桌面 5 首），12 首里排第 9 的
-  《梁上君子 · 变调》完全在视口外，用户以为没加。现在用 2 列 `Grid` 一次展示 `bgmMenuItems()`
-  **全部条目**——390×844 首屏即可看到并点播慈宁宫曲，后续新增 BGM 自动多一行，无需改 UI。
+- **默认折叠，展开后全量整行对齐**（2026-12-20 邮件 uid=264 接 uid=262）：按 uid=262 修过
+  「固定 3/5 行内滚窗让第 9 首《梁上君子 · 变调》不可见」后 12 首全铺又把面板挤得很长；
+  现在按钮文案走 `bgmSectionToggleLabel(count, expanded)`，展开状态 `musicOpen` 用
+  `Branch` 重建列表；展开时按 `bgmMusicViewportRows(tracks.length, 2, 6)` 算音乐区 `Scroll` 高度——
+  **12 首 × 2 列 = 6 行全部整行落在面板内**（390×844 可逐首点击，行高按 `controlHeight.md`
+  整行算、视口不落在按钮中缝），以后曲子更多才在音乐区自己的 `Scroll` 里滚动；不再用
+  `MUSIC_ROWS = TOUCH ? 3 : 5` 那种固定 3/5 行藏掉后面的曲子。收起/展开都调用 `mvvm.focus.refresh()`
+  刷新焦点顺序；按钮动效沿用主题 Button 反馈（支持 reduced motion），无自写 tween。
 - 按钮上的短标题由 `bgmItemLabel(id, view, { compact: true })` 从 `BGM_TRACKS[id].label` 的《…》
   自动截出（两首重名时退回完整曲名）；只是显示省略，不是第二份曲名清单。完整曲名仍用于状态行/无障碍文案。
   两列按钮的半宽约容纳 10 个汉字（当前最长：《梁上君子 · 变调》/《梁上君子 · 追击》）；新增曲目的
@@ -543,9 +556,11 @@ pnpm check   # typecheck + vitest + assets:check
 - 这是 dev 面板：**不写存档/进度**，也不改正式流程。
 - 护栏 `test/bgm-menu-model.test.ts`（条目数 === `BGM_TRACKS` 条数、短标题唯一且来自曲名真值、
   点击 play 的 id、播放标记只挂当前曲目、失败/超时/关面板后迟到完成、音乐区全量 `Grid` 且无
-  `MUSIC_ROWS`/无内层 `Scroll`）；实机取证
+  `MUSIC_ROWS`、默认折叠 + 含 `musicOpen = ref(false)` / `Branch` / `bgmSectionToggleLabel` /
+  `bgmMusicViewportRows` 源码护栏）；实机取证
   `.evidence/scripts/verify-mail-248-bgm-panel-2026-12-08.mjs`（旧版基线）与
-  `.evidence/scripts/verify-mail-262-bgm-panel-cining-2026-12-20.mjs`（390×844 全量可见 + 点播慈宁宫）。
+  `.evidence/scripts/verify-mail-262-bgm-panel-cining-2026-12-20.mjs`（390×844 全量可见 + 点播慈宁宫）；
+  折叠版取证 `.evidence/email/264/` 与 `.evidence/scripts/verify-mail-264-editions-2026-12-20.mjs`。
 
 ### 和正常流程的关系
 
@@ -570,6 +585,11 @@ pnpm check   # typecheck + vitest + assets:check
 ---
 
 ## 15. 变更记录
+
+- v1.11（2026-12-20）：按邮件 uid=264 拆「金手指版 / 发布版」构建开关（`__AVM_GOLDENFINGER__`）：
+  发布版无标题「测试」入口、无测试面板、无 `?stage=`/`__AVM__.stages`；测试入口音乐区默认折叠成
+  「音乐 · 共 N 首 · 展开」按钮，展开后 12 首两列 6 行全部可见可点；金手指版设置新增「金手指」页
+  可改当前周目等级/经验/HP/零钱/背包并同步当前周目与最近存档槽。详见 `docs/BUILD-EDITIONS.md`。
 
 - v1.10（2026-12-20）：测试入口「音乐」区改为 2 列全量展示（邮件 uid=262）——不再用固定 3/5 行的
   内层滚动窗；390×844 首屏可见全部 12 首（含慈宁宫《梁上君子 · 变调》）并可直接点播；

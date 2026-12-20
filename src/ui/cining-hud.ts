@@ -4,12 +4,14 @@ import { Absolute, Branch, Column, Panel, Row, Spacer, Text } from '@phaser-mvvm
 import { bindValue } from '@phaser-mvvm/phaser';
 import type Phaser from 'phaser';
 import type { ControlSettings } from '../app/settings';
+import { isTouchUi } from '../app/input-mode';
 import { UI_ICON_KEYS } from '../assets/keys';
 import { AVM_THEME } from '../theme/theme';
 import { cssColor } from '../theme/avm-tokens';
 import { TOUCH } from '../theme/touch-layout';
-import { attackToneColor, type AttackFeedbackState } from './attack-target';
+import type { AttackFeedbackState } from './attack-target';
 import { decorateAttackButton } from './attack-button-fx';
+import { attackSlotPresentation, type AttackSlotPresentation } from './attack-slot';
 import { sneakActionLabel, sneakActionVisible } from './sneak-action';
 import { actionLayout, HUD_EDGE_INSET } from './control-layout';
 import { buildStageHeader } from './hud-kit';
@@ -43,14 +45,28 @@ function actionKey(
     readonly tint?: () => number;
     readonly tintSource?: Ref<AttackFeedbackState>;
     readonly labelColor?: () => number;
+    /** 攻击槽完整呈现（攻击 / 恢复 / 隐藏）：提供后文案、图标、可用态、显隐都以它为准。 */
+    readonly presentation?: () => AttackSlotPresentation;
     readonly onClick: () => void;
   },
 ): ButtonWidget {
-  const readEnabled = options.enabled ?? ((): boolean => true);
-  const readTint = (): number =>
-    readEnabled() ? (options.tint?.() ?? keyIconTint(options.variant, true)) : AVM_THEME.colors.textDisabled;
-  const icon = model.makeIcon(iconKey, options.tintSource ? 48 : 36, readTint());
-  const button = iconButton(label, icon, {
+  const readPresentation = options.presentation;
+  const readEnabled = readPresentation
+    ? (): boolean => readPresentation().enabled
+    : (options.enabled ?? ((): boolean => true));
+  const readTint = (): number => {
+    if (readPresentation) return readPresentation().tint;
+    return readEnabled() ? (options.tint?.() ?? keyIconTint(options.variant, true)) : AVM_THEME.colors.textDisabled;
+  };
+  const readLabel = readPresentation ? (): string => readPresentation().label : label;
+  const readVisible = readPresentation ? (): boolean => readPresentation().visible : options.visible;
+  const readLabelColor = readPresentation ? (): number => readPresentation().labelColor : options.labelColor;
+  const icon = model.makeIcon(
+    readPresentation ? readPresentation().iconKey : iconKey,
+    options.tintSource || readPresentation ? 48 : 36,
+    readTint(),
+  );
+  const button = iconButton(readLabel, icon, {
     name: options.name,
     variant: options.variant,
     size: 'md',
@@ -58,21 +74,34 @@ function actionKey(
     ...slot,
     padding: KEY_PADDING,
     disabled: () => !readEnabled(),
-    ...(options.labelColor ? { labelColor: options.labelColor } : {}),
-    ...(options.visible ? { visible: options.visible } : {}),
+    ...(readLabelColor ? { labelColor: readLabelColor } : {}),
+    ...(readVisible ? { visible: readVisible } : {}),
     onClick: options.onClick,
   });
-  if (options.enabled) {
+  if (options.enabled || readPresentation) {
     bindValue(button, readEnabled, () => {
       icon.setTint(readTint());
     });
   }
+  if (readPresentation) {
+    // 图标也由攻击槽呈现决定：普通攻击/偷袭两枚匕首，恢复态换成返回箭头。
+    bindValue(button, () => {
+      const view = readPresentation();
+      return `${view.iconKey}|${view.tint}`;
+    }, () => {
+      const view = readPresentation();
+      icon.setTexture(view.iconKey);
+      icon.setTint(view.tint);
+    });
+  }
   if (options.tintSource) {
     const readState = options.tintSource;
-    bindValue(button, () => readState.value, state => {
-      icon.setTexture(state === 'backstab' ? UI_ICON_KEYS.backstab : UI_ICON_KEYS.attack);
-      icon.setTint(readTint());
-    });
+    if (!readPresentation) {
+      bindValue(button, () => readState.value, state => {
+        icon.setTexture(state === 'backstab' ? UI_ICON_KEYS.backstab : UI_ICON_KEYS.attack);
+        icon.setTint(readTint());
+      });
+    }
     // 攻击键从「攻击」变「偷袭」时：按钮下方出现阴影、边缘彩灯流光（两套 HUD 共用同一份装饰）。
     decorateAttackButton(button, readState);
   }
@@ -94,6 +123,8 @@ export interface CiningHudModel {
   readonly attackLabel: Ref<string>;
   readonly attackAvailable: Ref<boolean>;
   readonly attackState: Ref<AttackFeedbackState>;
+  /** 背刺后的 10 秒探索变身（可以主动恢复）：底部攻击槽变成「恢复」键。 */
+  readonly backstabDisguised: Ref<boolean>;
   readonly sneakOn: Ref<boolean>;
   readonly sneakReady: Ref<boolean>;
   readonly sneakHint: Ref<string>;
@@ -209,13 +240,18 @@ export function buildCiningHud(model: CiningHudModel): void {
                       position: 'absolute', ...slots.sneak,
                       visible: () => !sneakActionVisible(model.sneakOn.value, model.sneakReady.value),
                     });
-                    actionKey(model, slots.attack, () => model.attackLabel.value, UI_ICON_KEYS.attack, {
+                    const attackSlot = (): AttackSlotPresentation => attackSlotPresentation({
+                      backstabDisguise: model.backstabDisguised.value,
+                      attackState: model.attackState.value,
+                      attackLabel: model.attackLabel.value,
+                      attackAvailable: model.attackAvailable.value,
+                      touch: isTouchUi(),
+                    });
+                    actionKey(model, slots.attack, () => attackSlot().label, UI_ICON_KEYS.attack, {
                       name: 'cining-key-attack',
                       variant: 'secondary',
-                      enabled: () => model.attackAvailable.value,
-                      tint: () => attackToneColor(model.attackState.value),
+                      presentation: attackSlot,
                       tintSource: model.attackState,
-                      labelColor: () => attackToneColor(model.attackState.value),
                       onClick: model.onAttack,
                     });
                     actionKey(model, slots.interact, () => model.interactLabel.value, UI_ICON_KEYS.interact, {

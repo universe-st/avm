@@ -16,9 +16,35 @@ const tabs = [
   [['sound', '声音'], ['display', '显示'], ['story', '剧情']],
   [['controls', '操作'], ['battle', '战斗'], ['help', '辅助']],
 ] as const;
-type Tab = typeof tabs[number][number][0];
+type Tab = typeof tabs[number][number][0] | 'goldenfinger';
 const gap = TOUCH?.gap ?? 12;
 const option = { width: 'fill', size: 'md', variant: 'secondary' } as const;
+
+/**
+ * 金手指面板（设置 →「金手指」）只在金手指版按需加载。
+ *
+ * `import('./goldenfinger-panel')` 写在 `__AVM_GOLDENFINGER__`（构建期常量）分支里：
+ * 发布版被替换成 false 后整段被摇掉，不会为它生成 chunk；页面入口同样不存在。
+ */
+type GoldenPage = (mvvm: MVVMPlugin, preview: boolean) => void;
+let goldenPage: GoldenPage | null = null;
+let goldenLoading: Promise<void> | null = null;
+function loadGoldenPage(): Promise<void> {
+  if (__AVM_GOLDENFINGER__ && !goldenPage) {
+    if (!goldenLoading) {
+      goldenLoading = import('./goldenfinger-panel')
+        .then((mod) => {
+          goldenPage = mod.buildGoldenFinger;
+        })
+        .catch((error: unknown) => {
+          goldenLoading = null;
+          console.warn('[goldfinger] 加载金手指面板失败', error);
+        });
+    }
+    return goldenLoading;
+  }
+  return Promise.resolve();
+}
 
 /** 标题和暂停菜单只决定初始页和退出方式，其余偏好与反馈完全共用。 */
 export function buildSettings(mvvm: MVVMPlugin, preview: boolean, initial: Tab): void {
@@ -41,17 +67,34 @@ export function buildSettings(mvvm: MVVMPlugin, preview: boolean, initial: Tab):
     mvvm.root.scene.events.once('render', () => mvvm.focus.refresh());
   }
   Column({ width: 'fill', gap }, () => {
+    const tabButton = (id: Tab, label: string): void => {
+      Button(() => (tab.value === id ? `● ${label}` : label), {
+        ...option,
+        name: `settings-${id}`,
+        onClick: () => {
+          // 2026-12-20 邮件 uid=264：金手指页只在金手指版存在，先加载面板模块再切页。
+          if (__AVM_GOLDENFINGER__ && id === 'goldenfinger') {
+            audioDirector.playClick();
+            void loadGoldenPage().then(() => {
+              if (!goldenPage) return;
+              tab.value = 'goldenfinger';
+              mvvm.root.scene.events.once('render', () => mvvm.focus.refresh());
+            });
+            return;
+          }
+          select(id);
+        },
+      });
+    };
     for (const row of tabs) {
       Row({ width: 'fill', gap }, () => {
-        for (const [id, label] of row) {
-          Button(() => tab.value === id ? `● ${label}` : label, {
-            ...option, name: `settings-${id}`, onClick: () => select(id),
-          });
-        }
+        for (const [id, label] of row) tabButton(id, label);
+        // 金手指版第一排多一个「金手指」页；发布版连按钮文案都不存在。
+        if (__AVM_GOLDENFINGER__ && row === tabs[0]) tabButton('goldenfinger', '金手指');
       });
     }
     goldRule('fill');
-    Branch(() => tab.value, {
+    const pages: Record<string, () => void> = {
       sound: () => {
         const target = TOUCH ?? touchLayout(getViewportPlan());
         const soundGap = Math.max(gap, target.gap);
@@ -150,7 +193,14 @@ export function buildSettings(mvvm: MVVMPlugin, preview: boolean, initial: Tab):
           });
         });
       },
-    });
+    };
+    if (__AVM_GOLDENFINGER__) {
+      pages.goldenfinger = () => {
+        if (goldenPage) goldenPage(mvvm, preview);
+        else Text(preview ? '预览模式不写存档。' : '正在加载金手指面板…', { size: 'sm', tone: 'muted' });
+      };
+    }
+    Branch(() => tab.value, pages);
     Text(preview ? '仅本次预览有效' : '更改自动保存到本机', { size: 'xs', tone: 'muted' });
   });
 }

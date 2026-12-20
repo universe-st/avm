@@ -46,23 +46,43 @@ cordova/
 ## 3. 构建
 
 ```bash
-pnpm android:debug    # 调试包
-pnpm android:release  # 签名包 + apksigner 校验
+pnpm android:debug                   # 调试包（发布版 edition）
+pnpm android:release                 # 签名包 + apksigner 校验（发布版 edition）
+pnpm android:debug:goldenfinger      # 金手指版调试包（带「测试」入口 + 设置属性修改）
+pnpm android:release:goldenfinger    # 金手指版签名包
+pnpm android:release:both            # 一条命令连续出「金手指版 + 发布版」两版签名包（发版默认用这条）
 ```
+
+> **金手指版 vs 发布版**（2026-12-20 邮件 uid=264）：`--debug` / `--release` 只表示调试包还是
+> Cordova 签名发布构建；「金手指版 / 发布版」是另一个独立维度（是否包含标题左下角「测试」入口
+> 与设置里的「金手指」属性修改）。默认 edition = `release`（发布版，安全）；显式
+> `--edition=goldenfinger`（或脚本里带 `goldenfinger` 的那几条）才会编入测试入口与属性修改。
+> 参数矩阵、默认值、产物命名、发版与「打包传坚果云默认传两版」的规则见
+> [BUILD-EDITIONS.md](BUILD-EDITIONS.md)。
 
 脚本做的事：
 
-1. `vite build`（sourcemap 默认关闭）
+1. `vite build`（sourcemap 默认关闭；通过环境变量 `AVM_EDITION=goldenfinger|release` 把版本开关透传给
+   `vite.config.ts` 的构建期常量 `__AVM_GOLDENFINGER__`）
 2. `dist/` → `cordova/www/`
 3. release 时 `tools/make-build-json.mjs` 从 `keystore.properties` 生成 `build.json`
 4. `cordova build android [--release --buildConfig build.json]`；release 的 `build.json` 里带 `packageType: 'apk'`（Cordova 15 默认出 AAB）
-5. APK 复制到 `dist/android/assassins-vs-miners-<version>[-debug].apk`
+5. APK 复制到 `dist/android/assassins-vs-miners-<version>-<goldenfinger|releaseedition>[-debug].apk`
+   （`--both-editions` 时两版各复制一份；命令末尾会列出本次产物）
 6. release 时 `apksigner verify --print-certs`
 
 产物（原始）：
 
 - `cordova/platforms/android/app/build/outputs/apk/debug/app-debug.apk`
 - `cordova/platforms/android/app/build/outputs/apk/release/app-release.apk`
+
+产物（`dist/android/`，两版可区分）：
+
+- `assassins-vs-miners-<ver>-goldenfinger.apk` / `assassins-vs-miners-<ver>-goldenfinger-debug.apk`
+- `assassins-vs-miners-<ver>-releaseedition.apk` / `assassins-vs-miners-<ver>-releaseedition-debug.apk`
+
+脚本参数：`node tools/build-android.mjs [--debug|--release] [--edition=goldenfinger|release] [--both-editions]`；
+非法 edition、重复 `--edition`、`--both-editions` 与 `--edition` 同用都会报错退出。
 
 ## 4. 签名
 

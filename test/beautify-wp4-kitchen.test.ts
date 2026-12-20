@@ -113,9 +113,9 @@ describe('任务 4 · 底部三键', () => {
     expect(hud).toContain('const KEY_GAP = TOUCH?.gap ?? 8;');
     // 三键都走 actionKey()（它在内部统一 width / height / padding / 图标尺寸）。
     expect(hud.match(/actionKey\(/g)?.length).toBe(4); // 1 处定义 + 3 处调用
-    const helper = method(hud, 'function actionKey(', 1600);
+    const helper = method(hud, 'function actionKey(', 3400);
     expect(helper).toContain("position: 'absolute', ...slot");
-    expect(helper).toContain('iconButton(label, icon, {');
+    expect(helper).toContain('iconButton(readLabel, icon, {');
     for (const key of ['sneak', 'backstab', 'interact']) {
       expect(hud).toContain(`UI_ICON_KEYS.${key}`);
     }
@@ -125,9 +125,11 @@ describe('任务 4 · 底部三键', () => {
     expect(hud).not.toContain('CH01_KITCHEN_ASSET_KEYS.ui.screen');
   });
 
-  it('伪装期隐藏语义不变；隐藏时留同尺寸占位，另外两键不跳位', () => {
-    expect(hud).toContain('visible: () => !model.disguised.value && !model.stealthDisguised.value');
-    expect(hud).toContain('visible: () => model.disguised.value || model.stealthDisguised.value');
+  it('邮件 265：背刺 10 秒变身同一槽位变成「恢复」；第四幕剧本善变仍隐藏并留同尺寸占位，另外两键不跳位', () => {
+    expect(hud).toContain('attackSlotPresentation(');
+    expect(hud).toContain('backstabDisguise: model.stealthDisguised.value');
+    expect(hud).toContain('scriptDisguise: model.disguised.value');
+    expect(hud).toContain("visible: () => attackSlot().mode === 'hidden'");
     expect(hud).toContain("position: 'absolute', ...slots.attack");
   });
 

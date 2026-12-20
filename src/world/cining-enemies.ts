@@ -47,6 +47,7 @@ import {
 import { CiningEchoWalker } from '../map/core/cining-enemy-echo';
 import { CINING_ROOM } from '../map/rooms/ch01-cining';
 import { getExplorePickup } from '../ui/explore-pickup';
+import { attackSlotMode, type AttackSlotMode } from '../ui/attack-slot';
 import { PatrolUnit, type PatrolPhase } from '../map/core/patrol';
 import {
   ATTACK_RANGE_TILES,
@@ -315,6 +316,11 @@ export class CiningEnemies {
     return this.attackLabelValue;
   }
 
+  /** 底部攻击槽形态（邮件 uid=265）：背刺 10 秒变身 → restore；否则 attack。 */
+  get attackSlot(): AttackSlotMode {
+    return attackSlotMode({ backstabDisguise: disguiseActive(this.disguise) });
+  }
+
   /** 攻击反馈状态（`attack-target.ts` 同一套词）；场景若自己画徽标可直接读。 */
   get attackState(): AttackFeedbackState {
     return this.attackStateValue;
@@ -489,6 +495,17 @@ export class CiningEnemies {
   }
 
   /**
+   * 主动「恢复」（邮件 uid=265）：与倒计时到点走同一个 `endDisguise(true)` 收尾
+   * （白闪 + 音效、恢复本体贴图、销毁替身、收电子屏、重算攻击键）。
+   * 幂等：不在背刺变身态返回 false，不闪不响。
+   */
+  restoreDisguise(): boolean {
+    if (!this.alive || !disguiseActive(this.disguise)) return false;
+    this.endDisguise(true);
+    return true;
+  }
+
+  /**
    * 地面拾取（契约优先级：机关 10 < 地面拾取 20 < 宝箱 30）。
    *
    * 双齿铜钥优先于普通战利品；都只在这件东西脚下 1.15 格内**且与玩家之间无遮挡**
@@ -628,6 +645,7 @@ export class CiningEnemies {
       disguiseRemainingMs: Math.round(this.disguiseRemainingMs),
       attackLabel: this.attackLabel,
       attackState: this.attackState,
+      attackSlot: this.attackSlot,
       /** 公共控制器的锁定反馈 / 出招快照（验收用；不参与判定）。 */
       attackFx: this.attackFx.snapshot,
       echoAvailable: this.echoAvailable,

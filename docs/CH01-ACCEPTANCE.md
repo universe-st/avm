@@ -1399,3 +1399,98 @@ console 0 error、预览 localStorage `{}` 前后一致。证据 `.evidence/emai
 - 复核用 DEV `teleport` 摆位（御膳房 `spot=backstab` 进场景并点一次教学按钮），状态仍由真实 `updateNear()` /
   `syncHud()` 产生；未在正式整章流程里从标题一路走到偷袭，也未在正式流程中反复开关菜单验证提示音不重播
   （该行为仍由 `OpportunityCue` / `ui-d06-feedback.test.ts` 单测和公共件的 ready 口径保证）。
+
+## 65. 背刺 10 秒变身时底部攻击键变「恢复」（2026-12-20 邮件 uid=265）
+
+用户原话：
+
+> 当周全处于变身状态下时，攻击按钮变成恢复按钮，点击后变回原本样子并恢复攻击能力。
+
+### 范围判断
+
+- **覆盖**：两处探索场景的**背刺 10 秒变身**——御膳房 `stealthDisguised`（`beginStealthDisguise` / `tickStealthDisguise` /
+  `endStealthDisguise`）与慈宁宫 `disguiseActive(disguise)`（`beginDisguise` / `tickDisguiseState` / `endDisguise`）。
+- **不覆盖**：御膳房第四幕 60 秒剧本善变（`disguised`，老麦 / 老肯在场、跟住 / 应答 / 疑心与过场节拍）。它不是玩家可
+  随时中断的普通战斗变身：中途「恢复原样」会拆掉跟随、应答、疑心与过场节拍，除非同时重新设计暴露 / 判负 /
+  重试点 / 计时 / 重进状态；本轮**不把恢复键接进第四幕**，它仍整键隐藏并留同尺寸占位。
+- **理论重叠分支**：若 `disguised` 与 `stealthDisguised` 同时为真，`attackSlotMode()` 以剧本善变为先判为 `hidden`；
+  御膳房 `endStealthDisguise()` 保留 `if (this.disguised) return;`——到点只清 10 秒状态与头顶电子屏，不销毁剧本替身、
+  不放出本体贴图。
+
+### 公共机制与改动
+
+- 新增 `src/ui/attack-slot.ts`（无 Phaser 的纯逻辑）：
+  - `attackSlotMode({ backstabDisguise, scriptDisguise })`：`scriptDisguise → hidden`，否则 `backstabDisguise → restore`，
+    否则 `attack`。
+  - `attackSlotPresentation()`：统一给出可见 / 可点 / 文案 / 图标 / 主题色 / 是否接入机会音效与霓虹装饰。
+    恢复态同一槽位（不挪位、同宽高、不叠第二键），可点；文案 `formatKeyHint('恢复','K',touch)`（桌面 `[K] 恢复`、
+    触屏 `恢复`）；图标用常驻 `UI_ICON_KEYS.back`（`img.ui.icon.back`）；主题色 `AVM_THEME.colors.focusRing`；
+    `opportunity=false`（`AttackOpportunityCue` 与 `decorateAttackButton` 仍只看 `attackState`，变身中保持 `none`）。
+- 两套 HUD（`src/ui/ch01-kitchen-hud.ts`、`src/ui/cining-hud.ts`）的 `actionKey()` 新增 `presentation` 选项：
+  普通攻击态的文案 / 图标 / 颜色 / enabled 仍走原 `attackState` 口径；恢复态由公共呈现驱动；隐藏态保留同尺寸 `Spacer`。
+  HUD 里不写变身判断，也不写死 `'恢复'`。
+- 御膳房 `src/scenes/ch01-kitchen-scene.ts`：新增 `restoreStealthDisguise()`（幂等：非 `restore` 模式返回 `false`）；
+  `onAttack()` 在守卫之后、草堆 / 目标分支之前先调用它（底部按钮与 K 键同一入口）。它与 `tickStealthDisguise()` 到点
+  共用 `endStealthDisguise()`：清 `stealthDisguised` / `stealthRemainingMs=0` / `stealthCastKind=null`、收电子屏、
+  销毁 `disguiseBody`、恢复 `player.display` 可见、白闪 + 变形音效；随后 `updateNear()` 立刻重算目标与攻击态。
+- 慈宁宫 `src/world/cining-enemies.ts`：新增 `restoreDisguise()`（只在 `disguiseActive` 时为真）与只读 `attackSlot`；
+  `restoreDisguise()` 与到点共用 `endDisguise(true)`（`wasActive` 在清状态前抓、白闪 / 音效 / `updateAttackLabel()`
+  同一收尾）；`src/scenes/ch01-cining-scene.ts` 的 `attack()` 先调 `enemies.restoreDisguise()`，再走
+  `attackLabel` / `attack()`；`syncHud()` 把 `backstabDisguised` 喂给 HUD。
+- 调试快照：御膳房 / 慈宁宫都新增 `attackSlot`（`attack` / `restore` / `hidden`），仅供验收读，不参与判定。
+
+### 护栏与测试
+
+- 新增 `test/attack-slot.test.ts`（8 条）：纯逻辑映射（普通 / 背刺 / 剧本 / 两者同时为真）、恢复文案与桌面 / 触屏格式、
+  图标 / 主题色 / 不触发机会音、攻击态口径不变；两套 HUD 公共接线；两场景恢复入口 / 幂等 / 同槽位 / 理论重叠分支。
+- 更新源码级旧断言（原「伪装期隐藏攻击键」改为「背刺恢复、剧本隐藏」）：
+  `test/ch01-kitchen-attack-feedback.test.ts`、`test/beautify-wp4-kitchen.test.ts`、`test/ch01-kitchen-follow.test.ts`。
+- 回归：`test/attack-slot.test.ts`、`test/attack-button-fx.test.ts`、`test/explore-attack-shared.test.ts`、
+  `test/cining-enemies-wiring.test.ts`、`test/beautify-wp2-hud.test.ts` 等全部通过。
+- `pnpm check` exit 0：typecheck；主 vitest **275 文件 / 2791 用例**（含新增 8 条），vendor 4 包 281 / 314 / 426 / 404 用例全过；
+  `assets:check` 通过；可走格 509 / 1782 与 `RoomDef.ascii`、`pass-grid.json` 一致。日志 `.evidence/email/265/check.log`。
+
+### 真 Chromium 实机验收（390×844 触屏 + 1200×648 桌面）
+
+脚本：`.evidence/scripts/verify-mail-265-disguise-restore-2026-12-20.mjs`；数据：`.evidence/email/265/report.json`。
+**58 / 58** 项断言通过、8 个场景全部 `console 0 error`、预览态 localStorage 前后逐字节一致、28 张截图。两场景都是
+用真实 `K` 键打出背刺（公共出招时间线 + 结算 → 变身），只有「传送到另一只怪附近」用 DEV 摆位省走位。
+
+- **① 变身前**：御膳房 / 慈宁宫底部攻击槽分别是 `偷袭`（触屏）与 `[K] 偷袭`（桌面），`enabled=true`、
+  `attackSlot='attack'`。
+- **② 变身中**（真正背刺后）：同一槽位 rect 逐字节相同（390×844 御膳房 `x=438 y=1319 w=258 h=109`；
+  桌面前后 `x=438 y=1085 w=258 h=104`），label 变 `恢复` / `[K] 恢复`、`enabled=true`、图标换 `img.ui.icon.back`、
+  霓虹叠加层 `active=false`；`attackSlot='restore'`、无攻击目标；替身存在（御膳房 `cook` / 慈宁宫金吾卫替身可见）、
+  本体 `display.visible=false`、头顶电子屏与倒计时可见（剩余 ~9.5s）；慈宁宫顶部「善变 金吾卫 10」仍在。
+- **③ 点击「恢复」/ 再按 K**：`stealthDisguised=false`、剩余 0、cast=null、替身已销毁、电子屏隐藏、本体显示、
+  `attackSlot='attack'`；慈宁宫 `disguiseId=null`、`disguiseRemainingMs=0`、替身 / 电子屏消失。之后世界继续走 1.2s
+  状态不回跳。底部按钮回到 `攻击/偷袭`（无目标时按原规则禁用）；传送到另一只活怪附近后重新锁定
+  （`attackTarget` / `attackLabel` 非 null、`enabled=true`、label `攻击/偷袭`），按 K 真正出手：公共出招时间线
+  `strikePlaying` 被观察到，随后结算进战斗（两场景移动端 / 桌面端均 `settlement='battle'`）。
+- **④ 不点恢复（自动到期）**：御膳房 **10056 ms**、慈宁宫 **10035 ms** 到点自动恢复（`stealthDisguised=false` /
+  `disguiseId=null`、剩余 0、替身与电子屏消失、本体显示、按钮回攻击/偷袭）；再等 1.2s 状态不回跳。
+- **⑤ 键位文案**：桌面流程中变身中按钮 label 为 `[K] 恢复`；触屏流程为 `恢复`；桌面「变身中再按一次 K」独立场景
+  验证 K 与点击走同一条恢复收尾（两场景都过）。
+- 截图（绝对路径，均为 390×844 或 1200×648 实拍）：
+
+  - `/Users/kuangshensheng/codes/assassins-vs-miners/.evidence/email/265/mobile-kitchen-01-before.png`
+  - `/Users/kuangshensheng/codes/assassins-vs-miners/.evidence/email/265/mobile-kitchen-02-disguise.png`
+  - `/Users/kuangshensheng/codes/assassins-vs-miners/.evidence/email/265/mobile-kitchen-03-restored.png`
+  - `/Users/kuangshensheng/codes/assassins-vs-miners/.evidence/email/265/mobile-kitchen-04-relocked.png`
+  - `/Users/kuangshensheng/codes/assassins-vs-miners/.evidence/email/265/mobile-kitchen-07-auto-expired.png`
+  - `/Users/kuangshensheng/codes/assassins-vs-miners/.evidence/email/265/mobile-cining-01-before.png`
+  - `/Users/kuangshensheng/codes/assassins-vs-miners/.evidence/email/265/mobile-cining-02-disguise.png`
+  - `/Users/kuangshensheng/codes/assassins-vs-miners/.evidence/email/265/mobile-cining-03-restored.png`
+  - `/Users/kuangshensheng/codes/assassins-vs-miners/.evidence/email/265/mobile-cining-04-relocked.png`
+  - `/Users/kuangshensheng/codes/assassins-vs-miners/.evidence/email/265/mobile-cining-05-attack-settlement.png`
+  - `/Users/kuangshensheng/codes/assassins-vs-miners/.evidence/email/265/mobile-cining-07-auto-expired.png`
+  - `/Users/kuangshensheng/codes/assassins-vs-miners/.evidence/email/265/desktop-kitchen-02-disguise.png`
+  - `/Users/kuangshensheng/codes/assassins-vs-miners/.evidence/email/265/desktop-cining-02-disguise.png`
+  - 其余桌面 / 再次变身 / K 键恢复截图共 28 张，完整清单见 `report.json` 的 `screenshots`。
+
+### 未覆盖 / 边界
+
+- 未接第四幕剧本善变的恢复（理由见上），未改任何玩法数值 / 剧情文案。
+- 390×844 两种变身的实机截图里，御膳房变身后场景原本就允许拾取掉落（交互键显示「拾取掉落」），与本机制无关；
+  慈宁宫变身后潜行键与交互键按原规则显示。
+- 仅在真实 Chromium（Playwright Chromium，390×844 DPR2 触屏 + 1200×648 桌面）验证，未打 APK、未做实体触控设备验收。

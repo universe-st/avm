@@ -87,6 +87,7 @@ import {
   attackVerbFor,
   type AttackFeedbackState,
 } from '../ui/attack-target';
+import { attackSlotMode } from '../ui/attack-slot';
 import { canStartSneak, canKeepSneak } from '../map/core/cover';
 import {
   kitchenMovement,
@@ -1875,6 +1876,8 @@ export class Ch01KitchenScene extends UIScene {
       disguised: this.disguised,
       /** 背刺变身的 10 秒伪装（与第四幕 `disguised` 是两套，见字段注释）。 */
       stealthDisguised: this.stealthDisguised,
+      /** 底部攻击槽当前形态（邮件 265）：attack / restore / hidden。 */
+      attackSlot: attackSlotMode({ backstabDisguise: this.stealthDisguised, scriptDisguise: this.disguised }),
       stealthRemainingMs: Math.round(this.stealthRemainingMs),
       stealthClock: formatStealthCountdown(this.stealthRemainingMs),
       stealthCast: this.stealthCastKind,
@@ -4913,6 +4916,12 @@ export class Ch01KitchenScene extends UIScene {
     if (this.menuModal?.open === true || this.mapOpen) return;
     if (this.ended || this.dialogue || this.cardVisible || this.strikePlaying) return;
     if (this.phase === 'expelled') return;
+    // 邮件 uid=265：背刺后的 10 秒变身里，同一颗 K / 底部「恢复」键立刻恢复原样并恢复攻击能力。
+    // 第四幕剧本善变（disguised）不归这里：`attackSlotMode()` 把它判为 hidden（不可中途恢复）。
+    if (attackSlotMode({ backstabDisguise: this.stealthDisguised, scriptDisguise: this.disguised }) === 'restore') {
+      this.restoreStealthDisguise();
+      return;
+    }
     // 草堆偷袭老肯是剧本节拍（秒杀 + 善变），不走普通遭遇战。
     if (this.haystackReady) {
       this.doTakedown();
@@ -5288,6 +5297,21 @@ export class Ch01KitchenScene extends UIScene {
       volume: 0.3,
       rate: 1.2,
     });
+  }
+
+  /**
+   * 主动恢复（邮件 uid=265）：与 10 秒到点走同一个 `endStealthDisguise()` 收尾
+   * （清状态 / 停表 / 收电子屏 / 销毁替身 / 放出本体 / 白闪 + 音效）。
+   * 幂等：不在可恢复的背刺变身态时不做事并返回 false；收起后立刻重算攻击目标，
+   * 让底部按钮在同一个点击 / 按键帧就回到「偷袭 / 攻击」。
+   */
+  private restoreStealthDisguise(): boolean {
+    if (attackSlotMode({ backstabDisguise: this.stealthDisguised, scriptDisguise: this.disguised }) !== 'restore') {
+      return false;
+    }
+    this.endStealthDisguise();
+    this.updateNear();
+    return true;
   }
 
   private doTakedown(): void {

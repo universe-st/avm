@@ -9,11 +9,13 @@ import type { SpeakerTone } from '../story/dialogue';
 import { buildDialoguePanel, buildStageHeader } from './hud-kit';
 import { iconButton } from './card-kit';
 import { UI_ICON_KEYS } from '../assets/keys';
+import { isTouchUi } from '../app/input-mode';
 import { AVM_THEME } from '../theme/theme';
 import { TOUCH } from '../theme/touch-layout';
 import { cssColor } from '../theme/avm-tokens';
-import { attackToneColor, type AttackFeedbackState } from './attack-target';
+import type { AttackFeedbackState } from './attack-target';
 import { decorateAttackButton } from './attack-button-fx';
+import { attackSlotPresentation, type AttackSlotPresentation } from './attack-slot';
 import { sneakActionLabel, sneakActionVisible } from './sneak-action';
 
 const KEY_HEIGHT = TOUCH?.action ?? 64;
@@ -49,38 +51,65 @@ function actionKey(
     readonly tintSource?: Ref<AttackFeedbackState>;
     /** 文字颜色；省略 = 按 variant/disabled 取主题色。 */
     readonly labelColor?: () => number;
+    /** 攻击槽完整呈现（攻击 / 恢复 / 隐藏）：提供后文案、图标、可用态、显隐都以它为准。 */
+    readonly presentation?: () => AttackSlotPresentation;
     readonly onClick: () => void;
   },
 ): ButtonWidget {
-  const readEnabled = options.enabled ?? ((): boolean => true);
+  const readPresentation = options.presentation;
+  const readEnabled = readPresentation
+    ? (): boolean => readPresentation().enabled
+    : (options.enabled ?? ((): boolean => true));
   // 禁用时一律灰；可用时才让状态色参与（暗红/金色/琥珀/朱红）。
-  const readTint = (): number =>
-    readEnabled()
+  const readTint = (): number => {
+    if (readPresentation) return readPresentation().tint;
+    return readEnabled()
       ? (options.tint?.() ?? keyIconTint(options.variant, true))
       : AVM_THEME.colors.textDisabled;
-  const icon = model.makeIcon(iconKey, options.tintSource ? 48 : 36, readTint());
-  const button = iconButton(label, icon, {
+  };
+  const readLabel = readPresentation ? (): string => readPresentation().label : label;
+  const readVisible = readPresentation ? (): boolean => readPresentation().visible : options.visible;
+  const readLabelColor = readPresentation ? (): number => readPresentation().labelColor : options.labelColor;
+  const icon = model.makeIcon(
+    readPresentation ? readPresentation().iconKey : iconKey,
+    options.tintSource || readPresentation ? 48 : 36,
+    readTint(),
+  );
+  const button = iconButton(readLabel, icon, {
     name: options.name,
     variant: options.variant,
     size: 'md',
     position: 'absolute', ...slot,
     padding: KEY_PADDING,
     disabled: () => !readEnabled(),
-    ...(options.labelColor ? { labelColor: options.labelColor } : {}),
-    ...(options.visible ? { visible: options.visible } : {}),
+    ...(readLabelColor ? { labelColor: readLabelColor } : {}),
+    ...(readVisible ? { visible: readVisible } : {}),
     onClick: options.onClick,
   });
-  if (options.enabled) {
+  if (options.enabled || readPresentation) {
     bindValue(button, readEnabled, () => {
       icon.setTint(readTint());
     });
   }
+  if (readPresentation) {
+    // 图标也由攻击槽呈现决定：普通攻击/偷袭两枚匕首，恢复态换成返回箭头。
+    bindValue(button, () => {
+      const view = readPresentation();
+      return `${view.iconKey}|${view.tint}`;
+    }, () => {
+      const view = readPresentation();
+      icon.setTexture(view.iconKey);
+      icon.setTint(view.tint);
+    });
+  }
   if (options.tintSource) {
     const readState = options.tintSource;
-    bindValue(button, () => readState.value, state => {
-      icon.setTexture(state === 'backstab' ? UI_ICON_KEYS.backstab : UI_ICON_KEYS.attack);
-      icon.setTint(readTint());
-    });
+    if (!readPresentation) {
+      bindValue(button, () => readState.value, state => {
+        icon.setTexture(state === 'backstab' ? UI_ICON_KEYS.backstab : UI_ICON_KEYS.attack);
+        icon.setTint(readTint());
+      });
+    }
     // 攻击键从「攻击」变「偷袭」时：按钮下方出现阴影、边缘彩灯流光（两套 HUD 共用同一份装饰）。
     decorateAttackButton(button, readState);
   }
@@ -114,10 +143,10 @@ export interface KitchenHudModel {
    * 攻击反馈状态（A08）：none / attack / backstab / suspicious / chase。
    *
    * 按钮文字与图标颜色都由它驱动；颜色只取 `attackToneColor()` 里的主题令牌。
-   * 伪装期仍由 `disguised` / `stealthDisguised` 隐藏按钮并留占位。
+   * 背刺 10 秒变身改由公共 `attackSlotPresentation()` 呈现「恢复」；第四幕 `disguised` 仍隐藏并留占位。
    */
   readonly attackState: Ref<AttackFeedbackState>;
-  /** 背刺变身的 10 秒伪装：底部攻击键隐藏（不挂第四幕那个「善变」徽章）。 */
+  /** 背刺变身的 10 秒伪装：同一槽位变成「恢复」键（不挂第四幕那个「善变」徽章）。 */
   readonly stealthDisguised: Ref<boolean>;
   /** 伪装期：底部「偷袭」按钮隐藏（稿本 §4-1）。 */
   readonly disguised: Ref<boolean>;
@@ -312,23 +341,29 @@ export function buildKitchenHud(model: KitchenHudModel): void {
                    * 颜色与图标表示「这一下会怎样」：灰=没有目标、暗红=普通攻击、金=可偷袭、
                    * 琥珀=先手、朱红=遭遇。目标是谁由头顶徽标与脚底环回答，按钮不重复那一层。
                    *
-                   * 伪装期（剧本「善变」/ 背刺变身）整键隐藏，语义不变。
-                   * 隐藏时留一个同尺寸的占位：另外两键不会跳到拇指底下——
-                   * 刚按完「偷袭」就误触「交互」是真实会发生的（按钮在手下换了位置）。
+                   * 邮件 uid=265：背刺后的 10 秒探索变身期间，同一槽位变成「恢复」键
+                   * （桌面 `[K] 恢复` / 触屏 `恢复`），点击走 `onBackstab` → 场景同一收尾。
+                   * 第四幕剧本「善变」仍整键隐藏并留同尺寸占位（不提供中途恢复）。
+                   * 槽位形态只来自公共 `attackSlotPresentation()`，HUD 不另写变身判断。
                    */
-                  actionKey(model, slots.attack, () => model.attackLabel.value, UI_ICON_KEYS.attack, {
+                  const attackSlot = (): AttackSlotPresentation => attackSlotPresentation({
+                    backstabDisguise: model.stealthDisguised.value,
+                    scriptDisguise: model.disguised.value,
+                    attackState: model.attackState.value,
+                    attackLabel: model.attackLabel.value,
+                    attackAvailable: model.backstabAvailable.value,
+                    touch: isTouchUi(),
+                  });
+                  actionKey(model, slots.attack, () => attackSlot().label, UI_ICON_KEYS.attack, {
                     name: 'kitchen-key-attack',
                     variant: 'secondary',
-                    enabled: () => model.backstabAvailable.value,
-                    visible: () => !model.disguised.value && !model.stealthDisguised.value,
-                    tint: () => attackToneColor(model.attackState.value),
+                    presentation: attackSlot,
                     tintSource: model.attackState,
-                    labelColor: () => attackToneColor(model.attackState.value),
                     onClick: model.onBackstab,
                   });
                   Spacer({
                     position: 'absolute', ...slots.attack,
-                    visible: () => model.disguised.value || model.stealthDisguised.value,
+                    visible: () => attackSlot().mode === 'hidden',
                   });
                   actionKey(model, slots.interact, () => model.interactLabel.value, UI_ICON_KEYS.interact, {
                     name: 'kitchen-key-interact',

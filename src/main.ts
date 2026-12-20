@@ -23,7 +23,7 @@ import { TitleScene } from './scenes/title-scene';
 import { LoaderScene } from './resource/loader-scene';
 import { assetService } from './resource/asset-service';
 import { audioDirector } from './audio/audio-director';
-import { installStageConsole, type StageConsoleApi } from './dev/stage-runner';
+import type { StageConsoleApi } from './dev/stage-runner';
 import { bgmManager, type BgmDebugApi } from './audio/bgm-manager';
 
 const plan = planViewport();
@@ -184,7 +184,13 @@ document.addEventListener('deviceready', () => {
 export interface AvmDebugApi {
   readonly game: Phaser.Game;
   readonly plan: ViewportPlan;
-  readonly stages: StageConsoleApi;
+  /**
+   * 舞台预览 / 测试入口 API。
+   *
+   * 2026-12-20 邮件 uid=264：只在金手指版安装；发布版构建里舞台控制台模块不会进产物，
+   * 这里恒为 null（`?stage=` 与 `__AVM__.stages` 在发布版都不可达）。
+   */
+  readonly stages: StageConsoleApi | null;
   /** 资源验收：当前场景持有的 bundle 与真实存在的 cache key。 */
   readonly assets: {
     readonly bundles: () => readonly string[];
@@ -196,11 +202,13 @@ export interface AvmDebugApi {
   };
 }
 
-const stageConsole = installStageConsole(game);
+let stageConsole: StageConsoleApi | null = null;
 const debugApi: AvmDebugApi = {
   game,
   plan,
-  stages: stageConsole,
+  get stages() {
+    return stageConsole;
+  },
   assets: {
     bundles: () => assetService.loadedBundleIds(),
     keys: () => assetService.loadedAssetKeys(),
@@ -209,7 +217,21 @@ const debugApi: AvmDebugApi = {
     loops: () => audioDirector.activeLoopKeys,
   },
 };
-(window as unknown as { __AVM__: AvmDebugApi }).__AVM__ = debugApi;
+if (__AVM_GOLDENFINGER__) {
+  // 金手指版：等舞台控制台装好再把完整 __AVM__ 挂出去（脚本等到它时 stages 一定可用）。
+  void import('./dev/stage-runner')
+    .then(({ installStageConsole }) => {
+      stageConsole = installStageConsole(game);
+      (window as unknown as { __AVM__: AvmDebugApi }).__AVM__ = debugApi;
+    })
+    .catch((error: unknown) => {
+      console.warn('[stage] 安装舞台控制台失败', error);
+      (window as unknown as { __AVM__: AvmDebugApi }).__AVM__ = debugApi;
+    });
+} else {
+  // 发布版：只有只读诊断 API；没有舞台目录、没有 ?stage=、没有测试面板。
+  (window as unknown as { __AVM__: AvmDebugApi }).__AVM__ = debugApi;
+}
 
 // BGM 验收后门（只读）：当前曲目 / 实例编号（同曲续播时不变）/ 播放进度。
 // Playwright 里用 `window.__avmBgm.snapshot()` 一行读全。只在 DEV 构建里挂。

@@ -2,6 +2,8 @@
 
 ## 0. 当前阶段
 
+**2026-12-20 邮件 264/265 发版 0.1.108（versionCode 109）**：①打包新增金手指版/发布版：`--edition=goldenfinger|release`、`--both-editions`（`pnpm android:release:both` 一条命令两版签名包）；金手指版带标题左下角「测试」入口和设置「金手指」可改当前周目等级/经验/HP/零钱/背包，发布版构建期摇掉测试与修改入口；测试面板音乐区折叠成「音乐 · 共 N 首」按钮，展开两列六行全部可点。详见 [构建版本](docs/BUILD-EDITIONS.md)。②两场景背刺 10 秒变身时，底部攻击槽变「恢复」（桌面 `[K] 恢复` / 触屏「恢复」），点击或按 K 立刻变回周全本体、清替身与倒计时、恢复攻击；映射/文案/图标唯一真值 `src/ui/attack-slot.ts`，第四幕 60 秒剧本善变仍隐藏不接恢复。护栏 `test/attack-slot.test.ts`。两版签名 APK 已上传坚果云；以后打包传坚果云默认传两版，上传返回 OK 即完成，不再默认下载回读（用户 2026-12-20 指示）。
+
 **2026-12-19 慈宁宫（第一章第三节）已交付并通过验收**：验收记录见 [慈宁宫验收](docs/CINING-ACCEPTANCE.md)，落地清单见 [CINING-IMPLEMENTATION.md](docs/CINING-IMPLEMENTATION.md)，关卡计划见 [PLAN-CINING-PALACE.md](docs/PLAN-CINING-PALACE.md)。C1–C6 六项全部通过；真机 / 788 宽全路线 / 正式零箱全流程等未覆盖范围见验收记录。当日晚间另做视觉复审（见 [CINING-VISUAL-REVIEW.md](docs/CINING-VISUAL-REVIEW.md)）：去掉台基逐砖回纹与大片青斑，机关改暖石方墩/莲瓣狮座/分节石槽；芦苇只留水内根格；4 座半截檐先挪到墙脚仍被用户实机图指出不自然，最终连同贴图/资源键/切片整体删除；立物 70→57 处、13 类，护栏 `test/cining-visual-coherence.test.ts` 禁止 `eave` 回归。随后发版 **0.1.100**（versionCode 101，版本提交 `5660968`）：`pnpm check` 239 文件 / 2538 用例与 408 资源键通过，`pnpm android:release` 成功；签名包已上传坚果云并回读比对一致，旧 0.1.99 已清理，Android 36 模拟器完成安装、v0.1.100 标题页与慈宁宫载入冒烟（记录见 `docs/CINING-ACCEPTANCE.md`「0.1.100 发版」）。随后 2026-12-19 深夜发版 **0.1.101**（versionCode 102）：按用户选定接入宫苑探索曲《梁上君子 · 变调》（候选 B，Suno job `amxul0hk93b9677`，`audio.bgm.ch01_outdoor` / `ch01.outdoor` 单曲包 / `ch01Outdoor`），慈宁宫与后续室外地图改绑新曲、御膳房仍用原曲；`pnpm check` 239 文件 / 2542 用例 / 409 资源键，签名 APK 97,845,145 字节已上传坚果云并回读一致（记录见 `docs/CINING-ACCEPTANCE.md`「0.1.101 发版」）。
 
 **2026-12-20 全量审查优化 0.1.102**：11 个独立提交修掉战斗预计伤害漏乘技能等级、视野几何忽略 `room.origin`、损坏 `run` 静默丢档三个正确性问题，并优化视野查询/视线格栅、铜钥落点 BFS 缓存、演员贴图幂等、宝箱/宫苑/电子屏逐帧空转、任务视图去重与重型素材测试缓存。详见 [OPTIMIZATION-2026-12-20.md](docs/OPTIMIZATION-2026-12-20.md)；本轮不改玩法数值、剧情、地图与美术，新的性能/正确性护栏随各提交入库。
@@ -282,6 +284,24 @@ pnpm android:release
       `tools/make-opportunity-sfx.py`），**不再复用点击音变调**；静音 / 音量设置照旧生效。
     - 护栏 `test/attack-button-fx.test.ts`（纯函数 + 两 HUD/两场景公共接线 + 资源 key）；实机数据、截图与 GIF
       见 `docs/CH01-ACCEPTANCE.md` §64；证据 `.evidence/attack-fx/`。
+
+41c. **背刺 10 秒变身时攻击槽变「恢复」（2026-12-20 邮件 uid=265）**：用户原话「当周全处于变身状态下时，
+    攻击按钮变成恢复按钮，点击后变回原本样子并恢复攻击能力。」
+    - **唯一映射** `src/ui/attack-slot.ts` 的 `attackSlotMode({ backstabDisguise, scriptDisguise })`：
+      剧本善变（御膳房第四幕 `disguised`，60 秒）优先 → `hidden`；否则背刺 10 秒变身
+      （御膳房 `stealthDisguised` / 慈宁宫 `disguiseActive(disguise)`）→ `restore`；否则 `attack`。
+      两套 HUD 都只调 `attackSlotPresentation()` 取文案 / 图标 / enabled / tint：
+      恢复态同一槽位、同尺寸、可点，桌面 `[K] 恢复`（`formatKeyHint('恢复','K',touch)`）、触屏 `恢复`，
+      图标用常驻 `UI_ICON_KEYS.back`，不挂偷袭霓虹流光 / 机会音效（`AttackOpportunityCue` 只看 `attackState`，
+      变身中仍为 `none`）。**禁止**在 HUD 里再写一套变身判断或写死 `'恢复'`。
+    - **恢复入口**：御膳房 `onAttack()` 在守卫之后先走 `restoreStealthDisguise()`，与 `tickStealthDisguise()` 到点
+      共用 `endStealthDisguise()`（幂等：先判状态，清 `stealthDisguised` / `stealthRemainingMs=0` / `stealthCastKind=null`、
+      收电子屏、销毁 `disguiseBody`、放出本体贴图、白闪 + 变形音效）；`this.disguised` 为真时只清 10 秒状态、
+      不拆第四幕剧本替身（理论重叠分支）。慈宁宫 `CiningEnemies.restoreDisguise()` 与到点共用
+      `endDisguise(true)`（`wasActive` 在清状态前抓；幂等）；场景 `attack()` 先调 `restoreDisguise()`
+      再走 `attackLabel` / `attack()`。**不要**把恢复键接进第四幕剧本善变（会破坏跟随 / 应答 / 疑心 / 过场节拍）。
+    - 护栏 `test/attack-slot.test.ts`（纯逻辑 + 两 HUD 公共接线 + 两场景恢复入口 / 幂等 / 理论重叠分支）；
+      实机证据与说明见 `docs/CH01-ACCEPTANCE.md` §65、`.evidence/email/265/`。
 42. **切换场景期间加载页必须撑到新场景画完第一帧（2026-12-05 用户实机「跳过之后黑屏很久」）**：
     资源 `ready` 只代表**下载**完；新场景 `create()` 还要上传纹理、建房间/迷雾，桌面实测约 0.5s、
     手机上更长。加载页按 `ready + 120ms` 撤掉，这段就是纯黑；CG → 场景的静默门禁
@@ -886,6 +906,14 @@ pnpm android:release
     - 北池两态倒影（邮件 260）与南池 `reflection.webp` 均已整套删除：不得再生成/发布 `reflection*.webp`，`CINING_MAP_REFLECTION`、`CINING_ASSET_KEYS.map.reflection`、`compose-cining-map.py` 的 `make_reflection`/`draw_reflection`、`CiningGarden.buildReflection`/`reflection` 字段都不得回归（`CINING_GATES.reflection` 只是桥格集合，保留）。
     - 断桥池池中生气由 8 条锦鲤承担：`CINING_ASSET_KEYS.map.koi[0..3]` → `koi/koi-swim-{0..3}.webp`（每张 3072×176 = 24 帧 ×128×176，单帧 90ms 循环；红白/橙金/三色/墨鲤）。素材链：Seedream 5.5 静图（`tools/build-cining-koi-assets.py`，存 `assets-src/cining-polish/koi/`）→ 4 个 MiniMax-H3 5s 1080P 纯绿幕俯视游动 sequence job（`smxvkqehy7e68a6` / `smxvkqei56646fc` / `smxvkqeicffdb3f` / `smxvkqeii490073`）→ `runSequenceFrames({count:24})` 抠像帧 → `tools/build-cining-koi-anim.py`（整条统一缩放、按包围盒中心对齐去漂移、轻调色、拼 24 帧横条 q92）。**用户明确说「不缺视频生成额度，不用给我省」——鱼要会自己摆动，不许只靠静态图平移/转向冒充。**
     - 运行期：`src/world/cining-koi.ts` 纯逻辑（`CINING_KOI_BANDS` 四条永久水带，不含 rows42–44 桥面；`CINING_KOI_PLAN` 8 条每带 2 条；`ciningKoiPose(spec,tMs)` 利萨如轨迹+朝向+±0.05rad 摆尾；`CINING_KOI_ANIM={frameW:128,frameH:176,frames:24,frameMs:90}`）；`CiningGarden.prepareKoiFrames/buildKoi/update` 注册 24 个帧切片、深度 `LAYERS.props+2`（水纹之上、桥面/白雾/角色之下）、按 `this.time` 同时更新轨迹与帧号（错开相位、帧号不变不重复 setFrame）、`reduced` 停 t=0+第 0 帧。护栏 `test/cining-koi.test.ts`、`test/cining-garden*.test.ts`；对照/GIF 见 `docs/CINING-VISUAL-REVIEW.md` §12、来源 `docs/ASSET-CREDITS.md` §43。
+
+63. **金手指版 vs 发布版是独立的构建版本开关（2026-12-20 邮件 uid=264）**：用户原话「打包相关流程新增参数，可以决定打包是否包含左下角测试入口。含有测试入口的版本叫金手指版，反之叫发布版。」「以后说打包传坚果云默认是传两个版本，除非特别提。」
+    - 两个维度别混：`build-android.mjs --release` 一直是「Cordova 签名发布构建」；edition 才决定带不带标题左下角「测试」入口（舞台清单 + 音乐试听）与设置里的「金手指」属性修改。两种 edition 都能走 debug / 签名 release。
+    - 真值 `tools/build-edition.mjs` + `vite.config.ts` 的构建期常量 `__AVM_GOLDENFINGER__` / `__AVM_EDITION__`：`resolveEdition()` 顺序为 `--edition` > `AVM_EDITION` > 默认（`pnpm dev`/serve = 金手指版；`pnpm build` 与 `build-android.mjs` = **发布版，默认安全**）。脚本：`build:goldenfinger`、`build:releaseedition`、`android:debug:goldenfinger`、`android:release:goldenfinger`、`android:debug:both`、`android:release:both`；原 `android:debug` / `android:release` 保留（默认发布版 edition）。
+    - 发布版必须**构建期摇掉**：标题「测试」按钮、`stage-list-modal`、`boot-scene` 的 `?stage=`、`main.ts` 的 `installStageConsole`、设置「金手指」页与 `goldenfinger-panel` 全在 `if (__AVM_GOLDENFINGER__)` 里并用动态 `import()`，不得在标题/设置顶部静态 import。发布产物里没有这些模块，`__AVM__.stages` 恒 `null`，不存在「隐藏但可调用」的入口。
+    - APK 产物名由 `androidApkFileName()` 生成：`assassins-vs-miners-<ver>-goldenfinger[-debug].apk` / `assassins-vs-miners-<ver>-releaseedition[-debug].apk`。**「打包传坚果云」默认传两版**（`pnpm android:release:both` → 两 APK 都上传并写清身份），除非用户明确只要一版；规则与矩阵见 `docs/BUILD-EDITIONS.md`、`docs/ANDROID.md`。
+    - 金手指版「设置 → 金手指」改当前周目：等级/当前等级内经验/当前 HP/零钱/全部背包道具（`src/rpg/goldenfinger.ts` 不可变规约；派生值只由 `statsForRun()` / `maxHpForCharacter()` 现算，不写死；升级按新、旧有效最大生命差值加当前 HP 再夹 `1..新上限`；背包走 `addItem/removeItem`）。每次修改 `persistGoldenFingerRun()` 写 `avm.run.v1` 并同步「最近使用槽位」（`avm.activeSlot.v1`：`writeSlot` 成功/非预览读档成功时记录、`resetRunState()` 清掉；只替换该槽 `run` 快照，不改存档版本/其它字段；无/空/坏槽给提示不伪造）。**预览模式不写任何存储**（控件禁用 + store 直接拒绝）。
+    - 测试入口音乐区（uid=264 接 262）：默认折叠成「音乐 · 共 N 首 · 展开」按钮（`musicOpen = ref(false)` + `Branch`），展开后两列 `Grid` 放进按 `bgmMusicViewportRows(12, 2, 6) = 6` 行整行对齐的 `Scroll`，12 首全部可见可点、更多曲子区内滚动；不得退回固定 3/5 行藏曲子的 `MUSIC_ROWS`，也不得再默认全铺。护栏 `test/build-edition.test.ts`、`test/goldenfinger.test.ts`、`test/bgm-menu-model.test.ts`；细节 `docs/BUILD-EDITIONS.md`、`docs/SAVE-SYSTEM.md` §13、`docs/STAGE-PREVIEW.md` §11/§13；证据 `.evidence/email/264/`。
 
 ## 3. 代码风格
 

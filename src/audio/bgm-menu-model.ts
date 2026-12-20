@@ -83,6 +83,30 @@ export interface BgmMenuView {
 /** 没有提示时的常态文案（也是交互说明）。 */
 export const BGM_MENU_IDLE_NOTICE = '点击试听；再点一次停止。关闭面板会恢复标题曲。';
 
+/**
+ * 测试窗口音乐区折叠按钮的文案（2026-12-20 邮件 uid=264）。
+ *
+ * 默认收起时只显示这一条按钮（「音乐 · 共 N 首 · 展开」）；点开后展开全部曲目，
+ * 按钮变成「… · 收起」。数量来自 `bgmMenuItems()`，不写死。
+ */
+export function bgmSectionToggleLabel(count: number, expanded: boolean): string {
+  const safe = Math.max(0, Math.floor(Number.isFinite(count) ? count : 0));
+  return `音乐 · 共 ${safe} 首 · ${expanded ? '收起' : '展开'}`;
+}
+
+/**
+ * 展开后音乐列表的可视行数（按列数向上取整，封顶 maxRows）。
+ *
+ * 当前 12 首 × 2 列 = 6 行，`maxRows=6` 时 6 行全部直接可见；以后曲子更多，
+ * 超出部分只在音乐区自己的 Scroll 里滚动，面板不会被撑出屏幕（390×844）。
+ */
+export function bgmMusicViewportRows(trackCount: number, columns: number, maxRows: number): number {
+  const cols = Math.max(1, Math.floor(columns));
+  const cap = Math.max(1, Math.floor(maxRows));
+  const count = Math.max(0, Math.floor(Number.isFinite(trackCount) ? trackCount : 0));
+  return Math.max(1, Math.min(cap, Math.ceil(count / cols)));
+}
+
 /** 加载超时上限：超过就告诉玩家，而不是让按钮一直停在「加载中」。 */
 export const BGM_LOAD_TIMEOUT_MS = 15_000;
 

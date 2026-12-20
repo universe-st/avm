@@ -8,6 +8,7 @@ import {
   captureRunStateBackup,
   restoreRunStateBackup,
 } from '../run-store';
+import { rememberActiveSlot } from './active-slot';
 import type { SaveDataV1 } from './schema';
 
 /**
@@ -43,6 +44,7 @@ export async function restoreSaveFromScene(
     if (!preview) {
       // 同一场景 restart：先恢复周目再重启，目标场景 create() 直接读到新周目；restart 本身同步入队不会失败。
       adoptRunState(save.run, { preview });
+      rememberActiveSlot(save.slot);
       playClock.begin(save);
       scene.events.once('create', playClock.hold());
     }
@@ -60,6 +62,9 @@ export async function restoreSaveFromScene(
     throw error;
   }
   // 切场成功后再切游玩时钟；失败路径完全不碰它。
-  if (!preview) playClock.begin(save);
+  if (!preview) {
+    rememberActiveSlot(save.slot);
+    playClock.begin(save);
+  }
   return true;
 }
