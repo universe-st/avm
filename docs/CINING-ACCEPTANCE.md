@@ -110,3 +110,23 @@
 - Android 36 模拟器（AVD `pmvvm_api36`，Android 16）：卸载旧包后安装成功；冷启动标题页显示 **v0.1.102**；从「测试」入口进入「第一章 · 皇城首区 慈宁宫」并载入成功（pid 7074 存活）；过滤应用致命/未捕获/控制台错误 0 行。仅做标题、测试菜单与慈宁宫载入冒烟，未在模拟器重走完整路线。
 - 坚果云：`刺客大战矿工/刺客大战矿工-Android-v0.1.102-20261220-0030-全量审查优化.apk` 上传成功（97,846,156 字节），回读下载 SHA-256 与本地一致、`cmp` 逐字节一致；核实后删除旧 0.1.101 APK，目录保留 0.1.102 APK、御膳房流程 MP4 与老麦八方向 ZIP。
 - 发版取证 `.evidence/release-0.1.102/`（`check-final.log`、`android-release.log`、`aapt-badging.txt`、`apksigner.txt`、`apk-sha256.txt`、`cloud-*`、`adb-*`、`android-*.png`）。
+
+## 0.1.103 发版（2026-12-20 · 邮件 258–260：慈宁宫立物、探索攻击共用与战斗攻击帧）
+
+处理 2026-12-20 上午的三封邮件（uid 258/259/260）以及用户随后要求的「探索攻击表现抽公共控制器」。三封回信均已带截图/GIF 发出，水位推进到 `2026-12-20T08:45:58+08:00`。分项提交：
+
+- `1dbfc1a` 邮件 258：删除慈宁宫 4 处石碑立物与发布资源、原格改可走、分区改「西廊 / 东廊」；牡丹三张切片整体等比缩到 0.55（单朵花头为主角头宽的 0.55–0.76）、5c/5d 摆花加密并修 5d 残留 `by1` 把花堆向北墙的旧 bug。见本文件 §7。
+- `6b13ad0` 邮件 259：删除东院白石栏/望柱（rail/post）立物与资源，原 8 格改可走；西院绿篱保留。
+- `957b6cf` 邮件 260-A：新增 `src/world/explore-attack-controller.ts` + `explore-attack-plan.ts`，御膳房与慈宁宫共用脚底环、锁定角标、`◆ 目标名 · 状态` 徽标、冲刺 + `CH01_Q_BACKSTAB` 8 帧刺击（命中帧 3）+ 命中特效；慈宁宫偷袭/普通攻击都会先播角色动作再结算。审计见 `docs/EXPLORE-ATTACK-REUSE.md`。
+- `f0d5434` 邮件 260-B：太监 `eunuch.sweep` / `eunuch.oil`、金吾卫 `guard.sweep` / `guard.oil` 四条左向 10 帧 × 400×400 攻击条（frameMs 55，hitFrame 4/4/4/6，originX 0.61053/0.66998/0.51398/0.4527），登记进 `battle.kitchen`，按 `enemyAttackStripFor(art, skillId)` 公共查表，缺失仍程序化兜底；删除北池两态树倒影与红绸倒影（tree.north、CINING_MAP_NORTH_REFLECTION、两张 reflection-north 贴图、运行期绘制），南池倒影字节不变；四狮谜的文字提示/音效/北拱门反馈保留。素材记录见 `docs/ASSET-CREDITS.md` §15.6.1 / §39。
+- 版本递增提交 `ff5e66c`（versionName **0.1.103** / versionCode **104**）。
+
+验证与产物：
+
+- `pnpm check` 退出码 0：**246 文件 / 2604 用例 / 408 资源键与 URL**，`assets:pass` 通过（`assets:pass` 行输出为可走格 509 / 1782）。
+- 浏览器取证（390×844、DPR2、真 Chromium、`hud=0`）：`.evidence/email/258/`、`259/`、`260-a/`、`260-b/`；含石碑/白栏前后对照、花头与主角头宽实测、两场景锁定反馈对照、偷袭/普通攻击逐帧 GIF、四技能实机逐帧条、北池前后对照。console 0 error；预览 localStorage 未写入进度。
+- `pnpm android:release` 退出码 0：379 模块；主脚本 `dist/assets/index-DzOzDnKr.js` 2,852.32 kB（gzip 811.98 kB）。产物 `dist/android/assassins-vs-miners-0.1.103.apk`，**98,384,609 字节**，SHA-256 `ee261f43c3e052b48a085f326733edcc79a2278ffb0ae25ac0eb1dc3dd9ebedf`。
+- `aapt dump badging`：`com.universest.avm` / versionCode **104** / versionName **0.1.103** / minSdk 21 / target 36。`apksigner` 退出码 0；V2 Signer 证书 `CN=Universest, OU=Games, O=Universest, L=Shanghai, ST=Shanghai, C=CN`，证书 SHA-256 `8e965642e1f0d78794024d225c7a5afd6b86b98182e4308aa4673a610fb7f6c5`。
+- 坚果云：`刺客大战矿工/刺客大战矿工-Android-v0.1.103-20261220-1005-慈宁宫立物与攻击动画.apk` 上传成功（93.8 MB）；回读下载 98,384,609 字节、SHA-256 与本地一致、`cmp` 逐字节一致。核实后删除旧 `刺客大战矿工-Android-v0.1.102-20261220-0030-全量审查优化.apk`，目录保留 0.1.103 APK、御膳房流程 MP4 与老麦八方向 ZIP。
+- 发版取证 `.evidence/release-0.1.103/`（`check-final.log`、`android-release.log`、`aapt-badging.txt`、`apksigner.txt`、`apk-sha256.txt`、`cloud-ls.txt`、`cloud-readback.txt`）。
+- 本轮只做了真 Chromium 竖屏预览与 APK 构建/签名核验；未做实体手机验收。
