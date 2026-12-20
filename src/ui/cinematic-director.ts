@@ -1,4 +1,4 @@
-import Phaser from 'phaser';
+import type Phaser from 'phaser';
 import { getViewportPlan } from '../app/viewport';
 import { SCREEN_LAYERS } from '../render/layers';
 import { DANGER, GOLD, INK, PAPER } from './cinematic';
@@ -22,6 +22,8 @@ export class CinematicDirector {
   private letterboxBottom: Phaser.GameObjects.Rectangle | null = null;
   private letterboxRatio = 0.09;
   private effects: Phaser.GameObjects.GameObject[] = [];
+  /** hitstop 的真实时间还原句柄：不能用被自己缩放到 0.05 的场景 Clock。 */
+  private hitstopTimer: ReturnType<typeof setTimeout> | null = null;
 
   private readonly worldRoot: Phaser.GameObjects.Container | null;
 
@@ -325,14 +327,27 @@ export class CinematicDirector {
     const time = this.scene.time;
     tweens.timeScale = 0.05;
     time.timeScale = 0.05;
-    this.scene.time.delayedCall(ms, () => {
-      tweens.timeScale = 1;
-      time.timeScale = 1;
-    });
+    if (this.hitstopTimer !== null) clearTimeout(this.hitstopTimer);
+    // Phaser Clock 会先把 delta 乘以 time.timeScale，用 delayedCall(ms) 会变成 ms / 0.05；
+    // 走真实时间 setTimeout，到点立即还原；场景销毁 / 重开也由 destroy 兜底还原。
+    this.hitstopTimer = setTimeout(() => {
+      this.hitstopTimer = null;
+      this.restoreTimeScale();
+    }, Math.max(0, ms));
+  }
+
+  private restoreTimeScale(): void {
+    if (this.hitstopTimer !== null) {
+      clearTimeout(this.hitstopTimer);
+      this.hitstopTimer = null;
+    }
+    this.scene.tweens.timeScale = 1;
+    this.scene.time.timeScale = 1;
   }
 
   /** 场景关闭时清干净：镜头回位、遮幅与临时特效销毁。 */
   destroy(): void {
+    this.restoreTimeScale();
     this.resetCamera();
     this.letterboxTop?.destroy();
     this.letterboxBottom?.destroy();
