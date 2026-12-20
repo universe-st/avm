@@ -115,3 +115,68 @@
 - Android 36 模拟器（`pmvvm_api36`，Android 16）：卸载旧包后安装成功；冷启动标题页左上显示 **v0.1.102**；从「测试」入口选择「第一章 · 皇城首区 慈宁宫」，等待载入成功（应用 pid 7074 存活），截图 `.evidence/release-0.1.102/android-cining-loaded.png`；应用致命/未捕获/控制台错误过滤 0 行。仅做标题、测试菜单与慈宁宫载入冒烟，未在模拟器重走完整路线。
 - 坚果云：`刺客大战矿工/刺客大战矿工-Android-v0.1.102-20261220-0030-全量审查优化.apk` 上传成功（97,846,156 字节）；重新下载后 SHA-256 与本地一致、`cmp` 逐字节一致（`.evidence/release-0.1.102/cloud-*`）。核实新包后删除云端旧 `刺客大战矿工-Android-v0.1.101-20261219-2347-梁上君子变调.apk`；目录最终保留 0.1.102 APK、御膳房流程 MP4、老麦八方向 ZIP。
 - 发版取证：`.evidence/release-0.1.102/`（`android-release.log`、`aapt-badging.txt`、`apksigner.txt`、`apk-sha256.txt`、`cloud-*`、`adb-*`、`android-*.png`）。
+
+## 7. 第二轮全量审查与优化（2026-12-20 · 0.1.107）
+
+第一轮后仓库已推进到 `0.1.106`（`69efbd8`）。本轮以它为基线，重新按战斗/RPG/地图核心/存档、UI/音频/资源、构建工具/冗余素材、剧情/对话、寝室/金殿/开场、御膳房/慈宁宫/world 七路做只读审计，主代理逐条复核后按“一项一提交”落地。共 26 个代码/测试提交并单独推送，随后版本递增到 `0.1.107` / `versionCode 108`。
+
+### 7.1 基线
+
+| 项 | 改动前（`69efbd8`） | 改动后（`0.1.107`） |
+| --- | --- | --- |
+| 根 `pnpm test` | 253 文件 / 2683 用例 | **272 文件 / 2751 用例** |
+| vendor 四包单测 | 未纳入 `pnpm check` | **70 文件 / 1425 用例**（`281 + 314 + 426 + 404`） |
+| `assets:check` / `assets:pass` | 415 key/url；`.DS_Store` 被 catalog 收录 | 415 key/url；catalog 423 文件与磁盘逐项一致；可走格 509/1782 |
+| `pnpm build` | 387 模块，2,864.02 kB（gzip 817.22 kB） | 387 模块，2,860.67 kB（gzip 816.58 kB） |
+| 准备阶段冒烟 | `tools/prep-layout-smoke.mjs` 仍引用已删 `promptText`、三选项与结束卡 | 现行四选项/直进御膳房路径 **PASS**（390×844） |
+
+### 7.2 正确性与生命周期修复
+
+| 提交 | 问题与修复 | 护栏 |
+| --- | --- | --- |
+| `f0f8757` | **援军入场后永远不攻击**：AI 只从 `setup.enemies` 查技能表；改为同时查 `setup.reserve`，御膳房/慈宁宫援军相邻可出招并扣血。 | `test/battle-reinforcement-ai.test.ts`（6 条） |
+| `5bf60c6` | **敌方先手行动表顺序错**：预览按数组顺序，实际按 SPD 降序；抽出 `compareSurpriseOrder()` 共用。 | `test/battle-surprise-preview.test.ts`（4 条，混速对拍） |
+| `1dc6902` | **战斗演员**：reduced 仍启动呼吸；同朝向/姿态重复重建补间；攻击结束回创建时朝向而非当前朝向；死亡后重启呼吸。 | `test/battle-actor-idle.test.ts`（4 条，Phaser stub） |
+| `dfd5997` | **巡逻搜寻/回岗穿墙**：search/return 不再用直线 `moveToward`；return 用可走格 BFS；站桩守卫 `speed:0` 能回岗；`pauseMs:0` 多路点不再卡死。追击保留既有封路语义。 | `test/patrol-navigation.test.ts`（3 条）；既有慈宁宫封路/换房测试保持绿 |
+| `35181f9` | **开场场景二次进入黑场**：`init()` 复位 `leaving/hasStarted/看门狗计数/needsTap/muted/statusText`，收尾局部持有本轮过渡层，旧 handoff 不误删新层。 | `test/opening-reentry.test.ts` |
+| `18467ea` | **金殿 hitstop 慢 20 倍且切场后永久 0.05 慢放**：还原改用真实时间 `setTimeout`（不经过被自己缩放的 Clock），`destroy()` 复位两套 timeScale。 | `test/cinematic-hitstop.test.ts`（3 条，假时钟） |
+| `9f773eb` / `3b0c93a` | **加载页提前撤罩**：`endStandby()` 遇到 CG 首帧 `gateOverlay.isHeld` 时不再 `hideNow()`，交给 `release()`/超时；抽出纯函数 `shouldHideAfterStandby()`。 | `test/gate-overlay.test.ts`、`test/cg-reveal.test.ts`、两条 loader 护栏同步 |
+| `2bb810f` | **御膳房退出确认窗不暂停世界、模态快捷键穿透**：`exitModal` 纳入 update 暂停、restoreControl、任务/拾取/存档入口；四个世界快捷键先查 `mvvm.modal.top`，interact/onAttack/advanceDialogue 同步拦截。 | `test/kitchen-exit-modal-guard.test.ts`（2 条） |
+| `afb2f69` | **对话分页边界与大字档重复表现**：token 回拉与行首禁则交替到稳定；寝室/御膳房/战斗只在本行第一页做换脸、一次性音效、特效等表现型副作用。 | `test/dialogue-pagination-edge.test.ts`（4 条，44/68 字档） |
+| `43c98c5` | **跨场景读档失败污染周目 / 预览读档丢进度**：切场失败逐字节回滚 `avm.run.v1` 且不碰 playClock；预览读档不再靠写盘，把存档 run 作为 FieldBag 内存样本传入三场景。 | `test/restore-save-failure.test.ts`（5 条） |
+| `47a1e9e` | **寝室表演/章节卡计时器在菜单背后继续走**：在 `performing/cardVisible/transitioning/cutscene` 期间拒绝 openMenu/openExitConfirm（Android 返回键同样走此门）。 | `test/dorm-menu-timing-guard.test.ts` |
+| `fabff55` | **起身 90ms 撑地窗口可被点击推进**：加 `getUpLock`，advanceDialogue 锁期间不推进；计时器在失效/跳过/重置/关停时统一清理。 | `test/dorm-getup-lock.test.ts` |
+| `baf5f3b` | **序幕 reduced 只读缓存**：改 getter，设置或系统偏好变更后重进立即生效。 | `test/beautify-wp1-prologue.test.ts` 更新 |
+| `cf3bc95` | **预览设置副本脱离最新设备值**：回到正式界面后设备设置若变化，再进预览重建副本；未变化时仍保留跨舞台预览共享修改。 | `test/ui-c06-settings.test.ts` 新增用例 |
+| `e1d3abd` | **存档空白 objective 写入成功却读回损坏**：`text()` 对空白串回落 fallback，`createSaveData` 写入 `sceneLabel`；读档仍拒绝空白字段。 | `test/save-schema.test.ts` 新增往返用例 |
+| `396c07b` | **C4 石狮缺 lions 抛 TypeError**：先归一数组再判已解；`ciningLionDirection` 对缺失数组回落初始值。 | `test/cining-puzzle-guards.test.ts`（4 条） |
+| `7025f40` | **准备阶段单状态机存在直接完成后门**：`flow.interact('xiaobai')` 不再直接 `finishPrep()`；只允许出发前枢纽 ready 段播完显式完成。 | 同步三份旧测试断言 |
+
+### 7.3 性能与工程清理
+
+| 提交 | 内容 | 验证 |
+| --- | --- | --- |
+| `2bdbd98` | 慈宁宫屏幕地图纹理按 `ciningMapSignature()`（探索/视野/玩家/朝向/门桥/石狮/出口）缓存；关闭地图只销毁覆盖层、纹理留到 shutdown。 | `test/cining-map-cache.test.ts`（5 条） |
+| `e9499d5` | 御膳房伪装电子屏、慈宁宫警觉条按状态签名重画；C4 reduced 下石狮水流/水槽静态只画一次，双闩未开不再逐帧 clear；漏窗 `flash()` 改真实时间包络，不再被 pulse 每帧覆盖。 | `test/frame-idle-cache.test.ts`（4 条） |
+| `8c62dd5` | 新增 `tools/check-release-version.mjs`：构建前校验 package 与 config.xml 版本一致、versionCode 为正整数；`build-android.mjs` 在 vite build 前调用。 | `test/release-version.test.ts`（4 条） |
+| `1a87721` | `sync-cordova.mjs` 过滤 `dist/android/`、`*.apk/*.aab`、点文件，独立执行 `android:sync` 不会把 95MB 安装包塞进 `cordova/www`；清掉工程里的 `.DS_Store`。 | `test/sync-cordova.test.ts`（2 条） |
+| `f3ce797` | catalog 不再写易变的 `mtimeMs`、跳过 `.DS_Store`；`assets:check` 校验 catalog 与磁盘文件/字节完全一致，并识别非 bundle 的宫殿阴影标定素材（不再刷 8 条假警告）。 | `test/assets-tools.test.ts`（3 条） |
+| `eb58182` | `gen-pass-grid.py --check` 读不到 RoomDef 或 `pass-grid.json` 过期时非零退出并说明原因，不再静默假绿。 | `test/assets-pass-tool.test.ts`（4 条） |
+| `18893a8` | 更新 `tools/prep-layout-smoke.mjs`：按交互按钮/小白邻近读提示、按实际按钮矩形点标题、跳引导后走四选项、最后等待 `ch01-kitchen`（不再等结束卡）；脚本已实际 PASS。 | `test/prep-layout-smoke.test.ts`（2 条） |
+| `8d1f713` | 根 `package.json` 新增 `vendor:test`，四包单测接入 `pnpm check`，保护本地 `@phaser-mvvm` 补丁。 | vendor 70 文件 / 1425 用例 |
+
+### 7.4 验收与发版记录（0.1.107）
+
+- **全量检查**（`.evidence/opt-2026-12-20-round2/check-final.log`）：`pnpm check` 退出码 0；root vitest **272 文件 / 2751 用例**；vendor **13+11+28+18 = 70 文件 / 1425 用例**；`assets:check` 415 key/url 通过；`assets:pass` 可走格 509/1782，与 RoomDef.ascii 与 pass-grid.json 均一致。
+- **浏览器冒烟**（`.evidence/opt-2026-12-20-round2/prep-layout-smoke.log`）：`pnpm smoke:prep-layout` **PASS**。390×844：标题继续 → 寝室 prep；A 正式流程、B 原地存读、C 走到书桌再读档，小白相对坐标 A/B/C 一致且 C 不贴玩家头顶；回走交互→四选项（4 项原序）→选「准备好了。」→播完出发句→`ch01-kitchen` 激活；console error 0。脚本在测试上下文预置引导已读标记，避免引导层挡住移动；不改正式行为。
+- **签名 APK**（`.evidence/opt-2026-12-20-round2/android-release.log`）：`pnpm android:release` 退出码 0；Vite 387 模块、主脚本 `index-CjKozOHO.js` 2,860.67 kB（gzip 816.58 kB）；产物 `dist/android/assassins-vs-miners-0.1.107.apk`，**99,312,660 字节**，SHA-256 `2142681a3cec7b39b1a46e4ed94f63a89f0038e6788f152687724cda490c35e7`。
+- **APK 元数据与内容**：`aapt dump badging` 包名 `com.universest.avm`、versionCode `108`、versionName `0.1.107`、minSdk 21 / target 36；`apksigner verify --print-certs` 通过，签名者 `CN=Universest, OU=Games, O=Universest, L=Shanghai, ST=Shanghai, C=CN`，证书 SHA-256 `8e965642e1f0d78794024d225c7a5afd6b86b98182e4308aa4673a610fb7f6c5`；包内 908 条目，`assets/www/` 428 文件（排除 cordova.js）与本地 `cordova/www` 427 文件逐文件 SHA-256 0 差异、0 缺失/多余，密钥/构建配置/证据误入扫描 0 命中。
+- **Android 模拟器冒烟**（`.evidence/opt-2026-12-20-round2/adb-*.txt`、`android-title.png`）：`pmvvm_api36` 安装成功；`am start -W -n com.universest.avm/.MainActivity` 冷启动 1409ms、进程存活（pid 7605），截图显示标题页 `v0.1.107`；logcat 未见 `FATAL EXCEPTION`/`Process: com.universest` 崩溃。仅做安装与标题启动冒烟，未在模拟器重走完整路线或实体手机验收。
+- **坚果云**：远端 `刺客大战矿工/刺客大战矿工-Android-v0.1.107-20261220-1816-全量审查第二轮优化.apk`；首次上传遇临时 HTTP 100，`jgy.py check` 全过后重试成功（94.7MB / 99,312,660 字节）；下载回读 SHA-256 与本地一致、`cmp` 逐字节一致；随后清理旧 `刺客大战矿工-Android-v0.1.106-...apk`，目录剩余 0.1.107 APK、御膳房 MP4、老麦 ZIP。证据在 `.evidence/opt-2026-12-20-round2/cloud-*`。
+
+### 7.5 本轮未改的低优先项（已核实，留待后续专项）
+
+- 御膳房 `drawAlertMeter()` 与 `drawChaseHints()` 在警觉为 0/无追兵时仍每帧重绘；本轮已缓存伪装电子屏与慈宁宫警觉条，但这两处保持原样，避免在发版前改动警觉条视觉。
+- `PortraitLayer.ensureFadedTexture()` 生成的渐隐 canvas 纹理随源立绘/视口存在到页面结束，未做按源 bundle 回收。
+- `stage-runner.restartActiveStage()` 不保留原 `hud:false`；`make-build-json.mjs` 注释仍提“CI 用环境变量覆盖”而实现只读本地 keystore 文件；均属低优先工具体验。
+- 预览模式 `battle-ch01-scene.ts` 某条不可达返场分支的 `preview` 传递、`CiningEnemies.takeEvents()` 的微小数组累积，以及来源管线的若干重复源图（按文档保留，不建议清理）。
