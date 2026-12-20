@@ -24,6 +24,10 @@ import {
   rotateCiningLion,
 } from '../src/map/core/cining-puzzle';
 import { normalizeRunState, starterRun, type RunStateV1 } from '../src/rpg/run-state';
+import {
+  CINING_FLOWER_PRESENT_MS,
+  CINING_FLOWER_RESPAWN_MS,
+} from '../src/map/core/cining-enemy-rules';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -139,6 +143,35 @@ describe('慈宁宫快照白名单（旧档/坏数据不让周目不可读）', 
       cleared: Array.from({ length: 80 }, (_, i) => `p${i}`),
     });
     expect(cleared.cleared).toHaveLength(64);
+  });
+
+  it('掌花太监重刷时钟：默认 -1（在场）；已清除但缺字段/非法 → 30 秒整；合法剩余值夹在 0..30000', () => {
+    expect(newCiningState().flowerRespawnMs).toBe(CINING_FLOWER_PRESENT_MS);
+    expect(newCiningSnapshot().flowerRespawnMs).toBe(CINING_FLOWER_PRESENT_MS);
+    // 旧档没有这个字段：已清 flower → 从 30 秒起算，不至于读档后永远不回来。
+    expect(sanitizeCiningSnapshot({ cleared: ['flower'] }).flowerRespawnMs).toBe(30_000);
+    // 未清除（不管脏数据写了什么）→ 一律回到在场哨兵。
+    expect(sanitizeCiningSnapshot({ flowerRespawnMs: 12_345 }).flowerRespawnMs).toBe(-1);
+    expect(sanitizeCiningSnapshot({ cleared: ['key'], flowerRespawnMs: 4000 }).flowerRespawnMs).toBe(-1);
+    // 已清除 + 合法剩余值：保留（暂停/存档不清零倒计时）。
+    expect(sanitizeCiningSnapshot({ cleared: ['flower'], flowerRespawnMs: 15_000 }).flowerRespawnMs).toBe(15_000);
+    expect(sanitizeCiningSnapshot({ cleared: ['flower'], flowerRespawnMs: 0 }).flowerRespawnMs).toBe(0);
+    // 超上限夹回 30 秒；负数/NaN/非数字 → 视为缺失，给 30 秒整。
+    expect(sanitizeCiningSnapshot({ cleared: ['flower'], flowerRespawnMs: 999_999 }).flowerRespawnMs).toBe(30_000);
+    expect(sanitizeCiningSnapshot({ cleared: ['flower'], flowerRespawnMs: -1 }).flowerRespawnMs).toBe(30_000);
+    expect(sanitizeCiningSnapshot({ cleared: ['flower'], flowerRespawnMs: Number.NaN }).flowerRespawnMs).toBe(30_000);
+    expect(sanitizeCiningSnapshot({ cleared: ['flower'], flowerRespawnMs: 'soon' }).flowerRespawnMs).toBe(30_000);
+  });
+
+  it('重刷时钟随周目序列化往返：剩余值、到 0、回到在场哨兵都不丢', () => {
+    for (const ms of [CINING_FLOWER_RESPAWN_MS, 18_750, 0, CINING_FLOWER_PRESENT_MS]) {
+      const state = newCiningState();
+      state.cleared = ms === CINING_FLOWER_PRESENT_MS ? [] : ['flower', 'key'];
+      state.flowerRespawnMs = ms;
+      const run = roundTrip(writeCiningState(starterRun(), state));
+      expect(readCiningState(run).flowerRespawnMs).toBe(ms);
+      expect(readCiningSnapshot(run).cleared).toEqual(state.cleared);
+    }
   });
 });
 

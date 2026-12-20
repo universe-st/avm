@@ -3,7 +3,12 @@ import {
   CINING_LION_TARGET,
   CINING_LION_COUNT,
 } from '../map/core/cining-puzzle';
-import { CINING_KEY_ID } from '../map/core/cining-enemy-roles';
+import { CINING_FLOWER_ID, CINING_KEY_ID } from '../map/core/cining-enemy-roles';
+import {
+  CINING_FLOWER_PRESENT_MS,
+  CINING_FLOWER_RESPAWN_MS,
+  ensureFlowerRespawnClock,
+} from '../map/core/cining-enemy-rules';
 import { CINING_POINTS, CINING_ROOM } from '../map/rooms/ch01-cining';
 import type { MapPoint } from '../map/types';
 import type { RunStateV1 } from '../rpg/run-state';
@@ -44,6 +49,11 @@ export interface CiningState {
   lions: number[];
   /** 已确认清除的敌人稳定 id（巡逻/门卫/持钥者）。 */
   cleared: string[];
+  /**
+   * 掌花太监重刷时钟（毫秒）：`-1` = 本人在场（无需重刷），`0..30000` = 已消失、距重新刷出的剩余时间。
+   * 只在世界推进段扣；随快照持久化，读档/战斗返场不丢倒计时。由 `ensureFlowerRespawnClock` 规整。
+   */
+  flowerRespawnMs: number;
   /** 背刺后留在地上、尚未拾取的铜钥世界像素坐标；已拾取或未掉落为 null。 */
   keyDrop: MapPoint | null;
   /** 已探索格键（`"列,行"`，与 C2 的雾记忆共用同一套键）。 */
@@ -91,6 +101,7 @@ export function newCiningState(): CiningState {
     hasKey: false,
     lions: [...CINING_LIONS_INITIAL],
     cleared: [],
+    flowerRespawnMs: CINING_FLOWER_PRESENT_MS,
     keyDrop: null,
     explored: [],
   };
@@ -227,6 +238,14 @@ export function sanitizeCiningSnapshot(value: unknown): CiningSnapshotV1 {
     // 持钥者已清除但钥匙在地面丢失/损坏：放回东院固定可达点，玩家仍可拾取后开铃门。
     keyDrop = { ...CINING_KEY_FALLBACK_POINT };
   }
+  // 掌花太监重刷时钟：写档/读档都走同一支规整（旧档没有这个字段 → 若已清除则从 30 秒起算；
+  // 未清除的档一律回到 -1，修过的/invalid 值与花门状态无关）。
+  const flowerRespawnMs = ensureFlowerRespawnClock(
+    cleared.includes(CINING_FLOWER_ID),
+    typeof raw.flowerRespawnMs === 'number' && raw.flowerRespawnMs >= 0
+      ? Math.min(raw.flowerRespawnMs, CINING_FLOWER_RESPAWN_MS)
+      : CINING_FLOWER_PRESENT_MS,
+  );
   return {
     westDoor,
     eastDoor,
@@ -237,6 +256,7 @@ export function sanitizeCiningSnapshot(value: unknown): CiningSnapshotV1 {
     hasKey,
     lions: sanitizeLions(raw.lions),
     cleared,
+    flowerRespawnMs,
     keyDrop,
     explored: sanitizeExplored(raw.explored),
     chests: sanitizeIds(raw.chests, MAX_CHESTS, CINING_CHEST_ID_PATTERN),
@@ -263,6 +283,7 @@ export function readCiningState(run: RunStateV1): CiningState {
     hasKey: snapshot.hasKey,
     lions: [...snapshot.lions],
     cleared: [...snapshot.cleared],
+    flowerRespawnMs: snapshot.flowerRespawnMs,
     keyDrop: snapshot.keyDrop === null ? null : { ...snapshot.keyDrop },
     explored: [...snapshot.explored],
   };
@@ -279,6 +300,7 @@ function snapshotOf(state: CiningState, chests: readonly string[]): CiningSnapsh
     hasKey: state.hasKey,
     lions: state.lions,
     cleared: state.cleared,
+    flowerRespawnMs: state.flowerRespawnMs,
     keyDrop: state.keyDrop,
     explored: state.explored,
     chests,

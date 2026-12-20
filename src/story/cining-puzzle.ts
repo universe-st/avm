@@ -53,7 +53,7 @@ export function ciningPuzzleActionLabel(id: CiningPuzzleActionId): string {
 export const CINING_PUZZLE_NOTICES = {
   mirrorOpened: '镜中缺瓣归位，花门开了。',
   mirrorNotDisguised: '镜里映出的不是掌花太监。',
-  mirrorWrongDisguise: '拂尘坠子不缺角，镜纹对不上。',
+  mirrorWrongDisguise: '帽上金花不缺角，镜纹对不上。',
   echoStarted: '漏窗里又映出他走过的最后几步。',
   echoUnavailable: '漏窗里没有映出什么。',
   lockNoKey: '锁孔有两道齿，身上没有铜钥。',

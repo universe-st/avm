@@ -4,6 +4,7 @@ import { SpritePose } from './sprite-pose';
 import type { MapPoint } from '../map/types';
 import { characterDepth } from '../render/layers';
 import { addContactShadow } from '../ui/fx-kit';
+import { drawCiningRoleMarker } from './cining-role-marker';
 import {
   CH01_KITCHEN_FRAME,
   CH01_KITCHEN_WALK_FRAME_COUNT,
@@ -43,13 +44,20 @@ export class CiningDisguiseBody {
   private readonly sprite: Phaser.GameObjects.Sprite;
   private readonly pose: SpritePose;
   private readonly shadow: Phaser.GameObjects.Image;
+  /** 冒充掌花太监时帽上别同一枚缺瓣金花（冒充普通太监/金吾卫时为 null）。 */
+  private readonly roleMarker: Phaser.GameObjects.Graphics | null;
   private readonly mapHeight: number;
   private facingKey: CastDir = 'down';
   private walkDistance = 0;
   private lastX = 0;
   private lastY = 0;
 
-  constructor(scene: Phaser.Scene, kind: CiningEnemyKind, mapHeight: number) {
+  constructor(
+    scene: Phaser.Scene,
+    kind: CiningEnemyKind,
+    mapHeight: number,
+    markerRole: 'flower' | null = null,
+  ) {
     this.cast = kind === 'guard' ? KITCHEN_CAST.guard : KITCHEN_CAST.eunuch;
     this.mapHeight = Math.max(1, mapHeight);
     this.ensureWalkFrames(scene);
@@ -70,11 +78,18 @@ export class CiningDisguiseBody {
       alpha: SHADOW_ALPHA,
       core: SHADOW_CORE,
     });
+    if (markerRole === 'flower') {
+      this.roleMarker = scene.add.graphics().setDepth(characterDepth(0, this.mapHeight));
+      drawCiningRoleMarker(this.roleMarker, 'flower');
+    } else {
+      this.roleMarker = null;
+    }
   }
 
   setVisible(visible: boolean): void {
     this.sprite.setVisible(visible);
     this.shadow.setVisible(visible);
+    this.roleMarker?.setVisible(visible);
   }
 
   /** 每帧：跟着玩家脚底，按位移播行走帧。 */
@@ -91,6 +106,8 @@ export class CiningDisguiseBody {
     this.sprite.setPosition(position.x, position.y);
     this.sprite.setDepth(characterDepth(position.y, this.mapHeight));
     this.shadow.setPosition(position.x, position.y + 2);
+    this.roleMarker?.setPosition(position.x, position.y)
+      .setDepth(characterDepth(position.y, this.mapHeight));
     const dir = castDir(this.cast, this.facingKey);
     if (!moved) {
       this.walkDistance = 0;
@@ -110,6 +127,7 @@ export class CiningDisguiseBody {
   destroy(): void {
     this.sprite.destroy();
     this.shadow.destroy();
+    this.roleMarker?.destroy();
   }
 
   private ensureWalkFrames(scene: Phaser.Scene): void {

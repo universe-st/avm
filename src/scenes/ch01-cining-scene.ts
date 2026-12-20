@@ -1626,6 +1626,8 @@ export class Ch01CiningScene extends UIScene {
       disguiseName: this.disguiseName.value,
       disguiseVisible: this.disguiseVisible.value,
       disguiseClock: this.disguiseClock.value,
+      /** 掌花太监重刷时钟：-1 = 在场；0..30000 = 已消失、距重刷的剩余毫秒（验收只读）。 */
+      flowerRespawnMs: this.state?.flowerRespawnMs ?? -1,
       enemies: dbg?.enemies ?? null,
       keyDrop: this.state?.keyDrop ?? null,
       hasKey: this.state?.hasKey ?? false,

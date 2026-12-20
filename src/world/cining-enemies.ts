@@ -23,16 +23,21 @@ import {
   CINING_ECHO_SILHOUETTE_TILES,
   CINING_ECHO_VISION_SCALE,
   CINING_EXPOSURE_GRACE_MS,
+  CINING_FLOWER_RESPAWN_NOTICE,
+  CINING_FLOWER_PRESENT_MS,
   CINING_PICKUP_TILES,
   ciningEchoAvailability,
   ciningKeyDropPoint,
   ciningReveal,
   disguiseActive,
   disguiseIsFlower,
+  ensureFlowerRespawnClock,
+  isFlowerRespawnReady,
   isCiningCleared,
   noDisguise,
   pickCiningPickup,
   startDisguise,
+  tickFlowerRespawn,
   tickDisguise,
   type CiningDisguiseState,
   type CiningEchoBlock,
@@ -94,6 +99,8 @@ import { ExploreAttackController, exploreStrikeDurationMs } from './explore-atta
  * - 暴露满格 → 送回地图入口（事件交给 C2 做转场/落点）；
  * - 背刺掉落与持钥者的双齿铜钥（地面主动拾取、落点随存档保存、失效回东院固定点）；
  * - 掌花太监重映（`startEcho()`）：只复现走位与背刺窗口，不产生敌人/经验/掉落；
+ * - 掌花太监被清除后 30 秒（世界推进时间）重新刷出本体：`flowerRespawnMs` 随快照保存，
+ *   到点时清掉 `cleared` 里的 flower 并按巡逻定义重建一只；玩家正在冒充他时等伪装结束再刷；
  * - 非可视不得露怪：当前视野 → 本体+视锥；4 格内有视线 → 淡剪影 + `?`/`!`；其余不画。
  *
  * 战斗场景与掉落表归 battle 侧：这里只通过 `ctx.battle(request)` 交出战况，
@@ -191,6 +198,7 @@ export class CiningEnemies {
   private disguise: CiningDisguiseState = noDisguise();
   private disguiseBody: CiningDisguiseBody | null = null;
   private disguiseKind: CiningEnemyKind | null = null;
+  private disguiseMarker: 'flower' | null = null;
   private exposureState: ExposureState = initialExposure();
   private graceMs = 0;
   private strikeBusy = false;
@@ -409,6 +417,8 @@ export class CiningEnemies {
     }
     // 伪装倒计时只在世界推进段扣（菜单/地图/暂停不扣秒）。
     this.tickDisguiseState(dt);
+    // 掌花太监重刷时钟同样只在世界推进段扣（到点后若还在冒充他，就等伪装结束再刷）。
+    this.tickFlowerRespawn(dt);
 
     if (this.graceMs > 0) this.graceMs = Math.max(0, this.graceMs - dt);
 
@@ -623,6 +633,8 @@ export class CiningEnemies {
       echoAvailable: this.echoAvailable,
       echoBlock: this.echoBlock,
       echoRunning: this.echo !== null,
+      flowerRespawnMs: this.ctx.state.flowerRespawnMs,
+      flowerAlive: this.live.some((entry) => entry.spec.id === CINING_FLOWER_ID),
       expelled: this.expelledCount,
       keyDrop: this.ctx.state.keyDrop,
       hasKey: this.ctx.state.hasKey,
@@ -759,6 +771,15 @@ export class CiningEnemies {
    */
   private syncSharedState(): void {
     const cleared = this.ctx.state.cleared;
+    // 掌花太监的重刷时钟：已清除但没时钟（背刺首帧/战斗返场/旧档）从 30 秒起算；在场则回到 -1。
+    const clock = ensureFlowerRespawnClock(
+      isCiningCleared(cleared, CINING_FLOWER_ID),
+      this.ctx.state.flowerRespawnMs,
+    );
+    if (clock !== this.ctx.state.flowerRespawnMs) {
+      this.ctx.state.flowerRespawnMs = clock;
+      this.ctx.changed();
+    }
     let removed = false;
     for (const entry of [...this.live]) {
       if (!isCiningCleared(cleared, entry.spec.id)) continue;
@@ -841,6 +862,72 @@ export class CiningEnemies {
       position: plan.position,
     };
     this.ensureKeyMarker(plan.position);
+  }
+
+  // ------------------------------------------------------------------ 掌花太监 30 秒重刷
+
+  /**
+   * 每帧（世界推进段）推进重刷时钟；到点且没在冒充「掌花太监」时把本体刷回场上。
+   * 只在 `update()` 过了 `isWorldPaused()` 闸门后调用：菜单/地图/暂停/对话/出招/战斗交接都不扣秒。
+   */
+  private tickFlowerRespawn(dt: number): void {
+    const cleared = isCiningCleared(this.ctx.state.cleared, CINING_FLOWER_ID);
+    if (!cleared) return;
+    const remaining = tickFlowerRespawn(true, this.ctx.state.flowerRespawnMs, dt);
+    if (remaining !== this.ctx.state.flowerRespawnMs) this.ctx.state.flowerRespawnMs = remaining;
+    if (!isFlowerRespawnReady(true, remaining, this.flowerIdentity)) return;
+    this.respawnFlower();
+  }
+
+  /**
+   * 掌花太监到点重刷：收掉还挂着的映影 → 清掉 `cleared` 里的 flower → 按原巡逻定义重建一只。
+   * 经验/掉落不补发；下一次再背刺/战胜他仍照常结算；花门已开也照常回场（世界状态不回流）。
+   */
+  private respawnFlower(): void {
+    const spec = ciningSpecById(this.specs, CINING_FLOWER_ID);
+    if (!spec) return;
+    // 映影不是本体：到点先让它散场，避免屏幕上同时出现两个「掌花太监」。
+    if (this.echo) this.clearEcho(false);
+    this.ctx.state.cleared = this.ctx.state.cleared.filter((id) => id !== CINING_FLOWER_ID);
+    this.ctx.state.flowerRespawnMs = CINING_FLOWER_PRESENT_MS;
+    this.provoked.delete(CINING_FLOWER_ID);
+    if (!this.live.some((entry) => entry.spec.id === CINING_FLOWER_ID)) {
+      const unit = new PatrolUnit(this.ctx.room, spec.def);
+      const actor = new CiningEnemyActor(this.ctx.scene, this.ctx.room, spec, unit, {
+        reduced: this.ctx.reduced,
+      });
+      this.live.push({ spec, unit, actor });
+      this.sortLive();
+      this.playRespawnRing(unit.position);
+    }
+    this.updateAttackLabel();
+    this.ctx.changed();
+    this.ctx.notify(CINING_FLOWER_RESPAWN_NOTICE);
+  }
+
+  /** 阵容顺序与副本规格表一致（flower 在第二位），不在列表尾追加。 */
+  private sortLive(): void {
+    const order = new Map(this.specs.map((spec, index) => [spec.id, index]));
+    this.live.sort((a, b) => (order.get(a.spec.id) ?? Number.MAX_SAFE_INTEGER)
+      - (order.get(b.spec.id) ?? Number.MAX_SAFE_INTEGER));
+  }
+
+  /** 重刷登场的一圈淡金扩散环（纯表现，不写盘、不参与判定）。 */
+  private playRespawnRing(at: MapPoint): void {
+    const scene = this.ctx.scene;
+    const ring = scene.add.graphics().setDepth(LAYERS.markers + 21);
+    ring.lineStyle(4, 0xf0d79a, 0.9);
+    ring.strokeCircle(0, 0, 26);
+    ring.setPosition(at.x, at.y - 46);
+    scene.tweens.add({
+      targets: ring,
+      scaleX: 1.9,
+      scaleY: 1.9,
+      alpha: 0,
+      duration: this.ctx.reduced ? 120 : 420,
+      ease: 'Quad.easeOut',
+      onComplete: () => ring.destroy(),
+    });
   }
 
   private defaultKeyFallback(): MapPoint {
@@ -1228,7 +1315,9 @@ export class CiningEnemies {
 
   private beginDisguise(source: CiningEnemySpec): void {
     this.disguise = startDisguise(source.id, source.kind);
-    if (this.disguiseBody && this.disguiseKind !== source.kind) {
+    const markerRole: 'flower' | null = source.role === 'flower' ? 'flower' : null;
+    if (this.disguiseBody
+      && (this.disguiseKind !== source.kind || this.disguiseMarker !== markerRole)) {
       this.disguiseBody.destroy();
       this.disguiseBody = null;
     }
@@ -1237,9 +1326,11 @@ export class CiningEnemies {
         this.ctx.scene,
         source.kind,
         this.ctx.room.size[1] * this.ctx.room.tileSize,
+        markerRole,
       );
     }
     this.disguiseKind = source.kind;
+    this.disguiseMarker = markerRole;
     this.disguiseBody.setVisible(true);
     this.ctx.player.display?.setVisible(false);
     this.attackLabelValue = null;
@@ -1260,6 +1351,7 @@ export class CiningEnemies {
     const wasActive = disguiseActive(this.disguise);
     this.disguise = noDisguise();
     this.disguiseKind = null;
+    this.disguiseMarker = null;
     this.disguiseBody?.destroy();
     this.disguiseBody = null;
     if (restoreBody && this.alive) this.ctx.player.display?.setVisible(true);

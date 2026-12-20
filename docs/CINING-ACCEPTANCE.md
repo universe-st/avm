@@ -155,3 +155,11 @@
 - 坚果云：`刺客大战矿工/刺客大战矿工-Android-v0.1.104-20261220-1312-花坛纹理、BGM试听与探索开箱音效.apk` 上传成功；远端 stat 98,438,595 字节；回读下载（`/tmp/avm-0.1.104-readback2.apk`）SHA-256 与本地一致、`cmp` 逐字节一致。核实后删除旧 0.1.103 APK，目录保留 0.1.104 APK、御膳房流程 MP4 与老麦八方向 ZIP。
 - 发版取证 `.evidence/release-0.1.104/`（`check-final.log`、`android-release.log`、`aapt-badging.txt`、`apksigner.txt`、`apk-sha256.txt`、`cloud-readback.txt`）。
 - 本轮只做真 Chromium 竖屏预览与 APK 构建/签名核验；未做实体手机听感/实机验收。
+
+## 2026-12-20 后续：掌花太监记号与 30 秒重刷
+
+- 需求原话：「慈宁宫的掌花太监身上有特殊的方便辨认的标记。并且，消失30秒后会重新刷出来。」
+- 改动与机制见 [CINING-IMPLEMENTATION.md](CINING-IMPLEMENTATION.md) 末节。要点：记号改为帽檐右侧一枚缺右上角一瓣的亮金花（旧腰侧小圆点既没真缺瓣，又被落花砖南侧海棠树冠挡住），几何与缺口角度和花门铜镜共用 `src/map/core/cining-role-marker.ts`，伪装替身冒充掌花太监时也挂同一枚；被清除后 30 秒（只在世界推进时计时，读档/战斗返场保留剩余时间，冒充他时等伪装结束再刷）自动回巡逻起点重新刷出。
+- 自动化：`pnpm check` exit 0（typecheck + 250 文件 / 2654 用例 + 409 资源键 + 通行格 509/1782）；`pnpm build` exit 0。新增护栏 `test/cining-role-marker.test.ts` 及 rules / save-state / enemies-wiring 用例。
+- 实机（真 Chromium 390×844 CSS / DPR 2 / 触屏 / 预览，不写 localStorage）：`report.json` 全过、console 0 error。第一轮从 (8,51) 背刺 → 649ms 收势后 `cleared=['flower']`、时钟 29945.66、`disguiseId='flower'`；开地图 1.3s 时钟完全不动，关地图继续；30.87s 墙钟（含暂停 1.44s）后回到 (8,50) 附近朝西开始原巡逻，`cleared=[]`、时钟 -1、提示「掌花太监又出现在了西花院。」、重映不可用；第二轮在 (5,50) 背后再背刺，同样约 30s 后回场。证据 `.evidence/cining-flower-respawn/report.json`、脚本 `.evidence/scripts/verify-cining-flower-respawn-2026-12-20.mjs`，成品四格图 [evidence-board.png](images/cining-flower-marker/evidence-board.png)。
+- 边界：未重打 APK、未做实体手机验收；未覆盖「到点时玩家正在冒充掌花太监」的实机等待（规则/源码护栏覆盖：时钟停在 0，伪装结束后再刷）。

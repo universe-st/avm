@@ -122,6 +122,52 @@ export function disguiseIsFlower(
   return disguiseActive(state) && state.enemyId === flowerId;
 }
 
+/* ------------------------------------------------------------------ 掌花太监重刷 */
+
+/**
+ * 掌花太监被清除（背刺 / 战斗胜利）后多久重新刷出来（毫秒）。
+ *
+ * 只在游戏世界推进时扣（菜单 / 地图 / 暂停 / 对话 / 出招与战斗交接不扣），
+ * 与善变 10 秒同一条口径。玩家正在冒充他（或映影还在走）时到点先等着，
+ * 不会出现「两个掌花太监同时在场」。
+ */
+export const CINING_FLOWER_RESPAWN_MS = 30_000;
+
+/** `flowerRespawnMs` 的哨兵：掌花太监在场，无需重刷。 */
+export const CINING_FLOWER_PRESENT_MS = -1;
+
+/**
+ * 重刷时钟的规整 / 启动（`CiningState.flowerRespawnMs` 的唯一口径）：
+ * - 掌花太监在场（`cleared` 不含 flower）→ `-1`；
+ * - 已清除但时钟缺失/非法/为 `-1`（旧档、战斗返场首帧、背刺后首帧）→ 从 30 秒整开始；
+ * - 已清除且有合法剩余值 → 原样保留（夹在 0..30000），暂停/存档不会把倒计时清零。
+ */
+export function ensureFlowerRespawnClock(cleared: boolean, remainingMs: number): number {
+  if (!cleared) return CINING_FLOWER_PRESENT_MS;
+  if (!Number.isFinite(remainingMs) || remainingMs < 0) return CINING_FLOWER_RESPAWN_MS;
+  return Math.min(Math.floor(remainingMs), CINING_FLOWER_RESPAWN_MS);
+}
+
+/** 推进重刷时钟一帧：只在世界推进段调用；`dtMs` 非法/负数按 0 处理，不会扣成负数。 */
+export function tickFlowerRespawn(cleared: boolean, remainingMs: number, dtMs: number): number {
+  if (!cleared) return CINING_FLOWER_PRESENT_MS;
+  const current = ensureFlowerRespawnClock(true, remainingMs);
+  const dt = Number.isFinite(dtMs) ? Math.max(0, dtMs) : 0;
+  return Math.max(0, current - dt);
+}
+
+/** 这一刻能不能把本体刷回场上：已清除 + 倒计时到 0 + 玩家不在冒充他（映影由调用方先收掉）。 */
+export function isFlowerRespawnReady(
+  cleared: boolean,
+  remainingMs: number,
+  disguisedAsFlower: boolean,
+): boolean {
+  return cleared && remainingMs === 0 && !disguisedAsFlower;
+}
+
+/** 掌花太监重刷回场时的短提示（`ctx.notify` 一行说完，不占对话框）。 */
+export const CINING_FLOWER_RESPAWN_NOTICE = '掌花太监又出现在了西花院。';
+
 /* ------------------------------------------------------------------ 重映 */
 
 /** 重映为什么开不了。 */

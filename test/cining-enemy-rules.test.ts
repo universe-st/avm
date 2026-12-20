@@ -5,6 +5,8 @@ import {
   CINING_DISGUISE_MS,
   CINING_ECHO_SILHOUETTE_TILES,
   CINING_EXPOSURE_GRACE_MS,
+  CINING_FLOWER_PRESENT_MS,
+  CINING_FLOWER_RESPAWN_MS,
   CINING_SILHOUETTE_TILES,
   ciningEchoAvailability,
   ciningIsReachableFrom,
@@ -14,12 +16,15 @@ import {
   ciningStandableAnchor,
   disguiseActive,
   disguiseIsFlower,
+  ensureFlowerRespawnClock,
+  isFlowerRespawnReady,
   isCiningCleared,
   mergeCiningCleared,
   noDisguise,
   pickCiningPickup,
   startDisguise,
   tickDisguise,
+  tickFlowerRespawn,
 } from '../src/map/core/cining-enemy-rules';
 import { STEALTH_DISGUISE_MS } from '../src/map/core/stealth';
 import { canStandAt } from '../src/map/core/room';
@@ -163,6 +168,51 @@ describe('重映可用性（C4 漏窗只读这个判定）', () => {
       echoRunning: true,
       disguised: true,
     }).reason).toBe('running');
+  });
+});
+
+describe('掌花太监 30 秒重刷时钟（纯规则）', () => {
+  it('时长 = 30 秒；在场哨兵 = -1', () => {
+    expect(CINING_FLOWER_RESPAWN_MS).toBe(30_000);
+    expect(CINING_FLOWER_PRESENT_MS).toBe(-1);
+  });
+
+  it('在场（未清除）→ 时钟恒为 -1，不受传入值影响', () => {
+    expect(ensureFlowerRespawnClock(false, 12_345)).toBe(CINING_FLOWER_PRESENT_MS);
+    expect(ensureFlowerRespawnClock(false, CINING_FLOWER_PRESENT_MS)).toBe(CINING_FLOWER_PRESENT_MS);
+    expect(tickFlowerRespawn(false, 12_345, 16)).toBe(CINING_FLOWER_PRESENT_MS);
+  });
+
+  it('已清除但时钟缺失/为 -1/非法 → 从 30 秒整起算（旧档、背刺首帧、战斗返场）', () => {
+    expect(ensureFlowerRespawnClock(true, CINING_FLOWER_PRESENT_MS)).toBe(30_000);
+    expect(ensureFlowerRespawnClock(true, Number.NaN)).toBe(30_000);
+    expect(ensureFlowerRespawnClock(true, -50)).toBe(30_000);
+    expect(ensureFlowerRespawnClock(true, 999_999)).toBe(30_000);
+    expect(tickFlowerRespawn(true, CINING_FLOWER_PRESENT_MS, 16)).toBe(29_984);
+  });
+
+  it('合法剩余值原样保留并逐帧扣秒；1 秒 × 30 帧（约 16.67ms）正好到 0', () => {
+    let ms = ensureFlowerRespawnClock(true, CINING_FLOWER_RESPAWN_MS);
+    expect(ms).toBe(30_000);
+    for (let i = 0; i < 1800; i += 1) ms = tickFlowerRespawn(true, ms, 1000 / 60);
+    expect(ms).toBeCloseTo(0, 6);
+    expect(ensureFlowerRespawnClock(true, 15_000)).toBe(15_000);
+    expect(tickFlowerRespawn(true, 15_000, 250)).toBe(14_750);
+  });
+
+  it('不会扣成负数；到 0 后停住等条件（暂停/冒充期不归零重来）；非法 dt 不推进', () => {
+    expect(tickFlowerRespawn(true, 100, 500)).toBe(0);
+    expect(tickFlowerRespawn(true, 0, 16)).toBe(0);
+    expect(tickFlowerRespawn(true, 5000, Number.NaN)).toBe(5000);
+    expect(tickFlowerRespawn(true, 5000, -50)).toBe(5000);
+    expect(tickFlowerRespawn(true, 5000, 0)).toBe(5000);
+  });
+
+  it('到 0 且不在冒充掌花太监时才算 ready；冒充中继续等（不会两个掌花太监同时在场）', () => {
+    expect(isFlowerRespawnReady(true, 0, false)).toBe(true);
+    expect(isFlowerRespawnReady(true, 0, true)).toBe(false);
+    expect(isFlowerRespawnReady(true, 1, false)).toBe(false);
+    expect(isFlowerRespawnReady(false, 0, false)).toBe(false);
   });
 });
 

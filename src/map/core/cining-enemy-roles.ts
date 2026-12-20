@@ -4,7 +4,7 @@ import type { PatrolDef } from '../types';
  * 慈宁宫敌人的「身份层」（纯逻辑，无 Phaser）。
  *
  * `docs/PLAN-CINING-PALACE.md` §3/§4.1 规定本区只有两种敌人，但**其中两只有唯一性**：
- * - `flower`：掌花太监，花门铜镜认的就是这一只（缺右上角一瓣的拂尘坠子）；
+ * - `flower`：掌花太监，花门铜镜认的就是这一只（帽上别着缺右上角一瓣的金花）；
  * - `key`：持钥金吾卫，腰上是双齿铜钥，铃门只认它身上的钥匙。
  *
  * C1 的 `CINING_ROOM.patrols` 只给通用 `PatrolDef`（id/kind/path/vision…），

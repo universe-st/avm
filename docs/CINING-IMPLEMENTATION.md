@@ -13,7 +13,7 @@
 
 ## 计划中有不同表述的地方按以下规则实现
 
-- 普通探索采用 10 秒善变。西线必须冒充掌花太监，镜前按交互时判身份。提前击败、超时或读档失去身份，在漏窗主动重映原来的绕背机会，无额外掉落、无刷经验、无强制罚站。打倒门卫不能跳过验身。
+- 普通探索采用 10 秒善变。西线必须冒充掌花太监，镜前按交互时判身份。**掌花太监被清除（背刺或战斗胜利）后 30 秒（只在世界推进时计时）自动回到巡逻起点重新刷出**，读档/战斗返场保留剩余时间；玩家正冒充掌花太监时到点先等伪装结束。等待的 30 秒里仍可在漏窗主动重映映影练绕背（可选），本体回来时映影散场；两者都不额外给掉落/经验，不强制罚站。打倒门卫不能跳过验身。
 - 持钥金吾卫背刺后留下需主动拾取的关键物，落点随进度保存，失效时回东院固定可达点。正面战胜该目标则直接登记。钥匙不占背包，其他同型怪和增援不掉钥匙。普通战利品遵照现行规则。
 - 各半桥从门后分别开启，合起来开双闩。四狮按西北、东北、东南、西南顺序记方向，初始北、西、东、南，目标东、南、西、北。每次顺时针转 90°，正确水槽当场通水。红绸仅作地标。北庭无实体海棠（2026-12-20 邮件 260 第 2 条已删旧水中树倒影），巡逻在外围。狮谜不用记前院暗号。坤宁宫只保留出口提示。
 - 乳白雾遮住敌人本体、视锥、宝箱和金圈。按计划 §4.3，四格内无遮挡的近身敌人可露淡剪影及警觉符号，墙后始终不可见。任务只标已知目标。御膳房预览保留结束卡，正式完成和旧 `kitchen.done` 都能继续入园，无新增对白。
@@ -109,3 +109,32 @@
 - 实机 390×844 DPR2 触屏真 Chromium 证据 `.evidence/email/263/`：`report.json`（采样 / 峰值 / 断言全过，四个场景 console 0 error）；关键帧 `cining-chest-01-rise.png`、`cining-chest-02-card-roll.png`、`cining-chest-03-card-full.png`、`cining-chest-04-read.png`、`cining-chest-05-fly.png`、`cining-chest-06-after.png`、`cining-reduced-card.png`、`kitchen-chest-01..04-*.png`、`kitchen-muted-card.png`、`cining-lion-before/turning/after/water.png`；脚本 `.evidence/scripts/verify-mail-263-chest-sfx-pickup-2026-12-20.mjs`（另有探查脚本 `probe-263*.mjs`）。
 - 实机要点：慈宁宫按 E 开箱 → `__avmCiningSfx.last=chest`（count 2 = `attach()` 的 ambient-stop + chest）、probe 峰值 0.1687、卡片 `(360,930)` scrollFactor 0、图标从箱口屏幕坐标 (360,1126) 升起、数量 ×0→×1、飞向右上菜单 `(632,112)` 后清零；减弱动效卡片直接 `识能碎屑 ×1` 静态可见 1650ms 且开箱音仍响（last=chest）；御膳房开箱同 trace + 卡片（「喵仔小馒头 ×1」→「识能碎屑 ×1」，多件排队），静音对照箱 count 不变但卡片照出；石狮按 E 状态 `[0,3,1,2]→[1,3,1,2]`、`last=stone-aligned`、峰值 0.088，第二次转 `last=stone`、状态 `[2,3,1,2]`；全部预览场景 localStorage 前后一致、console 0 error。
 - 未覆盖：未重打包 APK、未做实体手机听感验收（听感结论基于合成参数量化与 Chromium headless 输出峰值）；未在正式整章自然流程里重走开箱（沿用预览 + 单测同一条 `interact → FieldBag → ChestView` 路径）。
+
+## 2026-12-20 掌花太监：帽上缺瓣金花 + 消失 30 秒后重刷
+
+用户原话：「慈宁宫的掌花太监身上有特殊的方便辨认的标记。并且，消失30秒后会重新刷出来。」
+
+### 记号：帽上缺瓣金花
+
+- 排查发现两件事：旧版「缺瓣拂尘坠子」程序标记虽然注释说缺右上角一瓣，**实际五颗小圆点画满了五瓣**（与花门铜镜的缺口不一致）；并且它挂在高约 -108 的腰侧，而掌花太监停步的落花砖 (8,50) 正被南侧海棠树冠按脚底 y 纵深压住下半身（只剩帽子和脸露在花冠上方），实机根本看不到腰侧记号。
+- 现在记号是**别在帽檐右侧（x=14, y=-214）的一枚五瓣亮金花**：深色圆底 + 金色外圈、四片亮金花瓣、**右上角那一瓣只留淡轮廓（空瓣）**、朱红花心、三缕红穗。颜色用亮金 + 深底而不是粉/珊瑚红（西花院满树海棠就是粉白 + 珊瑚色，粉花会混进花冠）。
+- 几何/配色唯一真值 `src/map/core/cining-role-marker.ts`：`CINING_FLOWER_PETAL_ANGLES` 与 `CINING_FLOWER_MISSING_PETAL`（索引 1，角度 1.9π ≈ -18°，右上）同时被花门铜镜（`src/world/cining-puzzles-art.ts` 改为直接 import 同一组常量）和两处绘制共用；可见即可比对「敌人身上的缺口 == 镜上的缺口」。
+- 绘制唯一真值 `src/actors/cining-role-marker.ts`：`CiningEnemyActor` 的 `drawRoleMarker()` 只转调 `drawCiningRoleMarker(this.marker, this.spec.role, this.ghost)`（剪影/映影不画）；`CiningDisguiseBody` 在冒充掌花太监时也挂同一枚金花（`beginDisguise` 传 `markerRole`，换成别的身份会重建替身不残留）。「持钥金吾卫」的双齿铜钥观感不变；铜镜「错身份」提示改为「帽上金花不缺角，镜纹对不上。」（`src/story/cining-puzzle.ts`）。
+
+### 30 秒重刷
+
+- 纯规则 `src/map/core/cining-enemy-rules.ts`：`CINING_FLOWER_RESPAWN_MS = 30_000`、`CINING_FLOWER_PRESENT_MS = -1`、`ensureFlowerRespawnClock` / `tickFlowerRespawn` / `isFlowerRespawnReady`、`CINING_FLOWER_RESPAWN_NOTICE = '掌花太监又出现在了西花院。'`。
+- 存档状态 `CiningState.flowerRespawnMs`（`src/app/cining-state.ts`）：`-1` = 本人在场；`0..30000` = 已消失、剩余毫秒。进快照白名单，`sanitizeCiningSnapshot` 走同一支 `ensureFlowerRespawnClock`：旧档/缺字段已清 flower → 从 30 秒整起算；未清除一律回到 -1；合法剩余值夹在 0..30000 原样保留（暂停/存档不清零倒计时）。
+- `CiningEnemies`：`update()` 在 `isWorldPaused()` 闸门之后依次 `tickDisguiseState(dt)` → `tickFlowerRespawn(dt)`（菜单/地图/暂停/对话/出招/战斗交接不扣秒）；`syncSharedState()` 每帧规整时钟（背刺首帧、战斗返场、旧档、回场都由它收敛，不再有第二份内存计时）；到点且没在冒充掌花太监时 `respawnFlower()`：收掉映影 → 从 `state.cleared` 去掉 `flower` → 时钟回 -1 → 按原巡逻定义重建 `PatrolUnit` + `CiningEnemyActor` → 淡金扩散环 + 短提示 → `ctx.changed()`。若到点还在冒充他（例如刚背刺了映影），时钟停在 0 等 10 秒伪装结束再刷，不会同屏出现两个掌花太监。
+- 花门已开也照常重刷；不补发经验/掉落/钥匙，`addCleared` 仍只在活怪背刺分支调用一次。调试快照 `__avmCining()` 新增 `flowerRespawnMs`（`state.flowerRespawnMs`）与 `enemies.debug().flowerAlive`。
+
+### 护栏与验证
+
+- 新增/更新单测：`test/cining-role-marker.test.ts`（8 条：五瓣只缺右上、与铜镜同源、尺寸与帽上位置、亮金/深底对比、演员/替身接线与旧标记已删）；`test/cining-enemy-rules.test.ts` +6 条（30 秒时钟/旧档起算/不扣成负/冒充中等待）；`test/cining-save-state.test.ts` +2 条（快照白名单夹取与周目往返）；`test/cining-enemies-wiring.test.ts` +3 条（更新顺序/时钟规整/重刷不改收益与状态归位）。
+- `pnpm check` exit 0：typecheck + **250 文件 / 2654 用例** + `assets:check` 409 key/409 url + 通行格 509/1782 通过；`pnpm build` exit 0（主脚本 2,861.76 kB，gzip 816.33 kB）。
+- 实机（真 Chromium headless，390×844 CSS / DPR 2 / 触屏 / 预览 `?stage=scene.ch01.cining&phase=explore&hud=0&spot=24,66`）脚本 `.evidence/scripts/verify-cining-flower-respawn-2026-12-20.mjs`，报告 `.evidence/cining-flower-respawn/report.json`，全过、console 0 error、localStorage 前后一致（预览不写盘）：
+  - 等到掌花太监在 (8,50) 朝北停步，传送到 (8,51)：帽子上的亮金缺瓣花在树冠上方完整可见，攻击键为「偷袭」；按 K 背刺后 649ms 收势：场上不再有 `flower`、`cleared=['flower']`、`flowerRespawnMs=29945.66`、`disguiseId='flower'`（HUD 名「掌花太监」），替身在入口空地截图也挂同一枚金花。
+  - 打开地图 1.3 秒：`flowerRespawnMs` 28998.32 → 28998.32（完全不动）；关地图后继续递减（→28638.34）。
+  - 第一次重刷：清怪到回场墙钟 30.87s（其中地图暂停 1.44s；计时按帧 delta 累加，轮次里两次截图阻塞 rAF 使墙钟略短于 30s，属正常）；回场后 `flower` 在 (8,50) 附近朝西开始原巡逻、`cleared=[]`、时钟 -1、提示「掌花太监又出现在了西花院。」、`echoAvailable=false/echoBlock='alive'`（本体回来不再显示重映）。
+  - 第二轮：本体重生后约 3.6s 走到 (5,50) 朝西停步，从 (6,50) 背后再背刺 → 第二次同样在 ~30s 后回场（墙钟 29.36s、状态同样归位），证明可反复重刷。
+- 成品图：`docs/images/cining-flower-marker/evidence-board.png`（记号放大 / 落花砖现场 / 伪装替身 / 重刷回场四格）与 `marker-hat-zoom.png`。

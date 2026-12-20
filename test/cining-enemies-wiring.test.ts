@@ -275,6 +275,59 @@ describe('重映不刷收益（C4 漏窗触发 startEcho）', () => {
 });
 
 describe('战斗返场 / 状态唯一真值', () => {
+  it('掌花太监 30 秒重刷：时钟只在世界推进段扣，到点且没在冒充他才刷回本体', () => {
+    const update = blockOf(WORLD, '  update(dtMs: number): void {', '  /**\n   * 攻击键入口');
+    const pauseAt = update.indexOf('if (this.ctx.isWorldPaused()) {');
+    const tickDisguiseAt = update.indexOf('this.tickDisguiseState(dt);');
+    const tickFlowerAt = update.indexOf('this.tickFlowerRespawn(dt);');
+    expect(pauseAt).toBeGreaterThan(0);
+    expect(tickDisguiseAt).toBeGreaterThan(pauseAt);
+    expect(tickFlowerAt).toBeGreaterThan(tickDisguiseAt);
+    const rules = readFileSync(resolve(process.cwd(), 'src/map/core/cining-enemy-rules.ts'), 'utf8');
+    expect(rules).toContain('export const CINING_FLOWER_RESPAWN_MS = 30_000;');
+    expect(WORLD).toContain('ensureFlowerRespawnClock,');
+    expect(WORLD).toContain('isFlowerRespawnReady,');
+    expect(WORLD).toContain('tickFlowerRespawn,');
+    const tick = blockOf(WORLD, '  private tickFlowerRespawn(dt: number): void {', '  private respawnFlower(): void {');
+    expect(tick).toContain('const remaining = tickFlowerRespawn(true, this.ctx.state.flowerRespawnMs, dt);');
+    expect(tick).toContain('if (!isFlowerRespawnReady(true, remaining, this.flowerIdentity)) return;');
+    expect(tick).toContain('this.respawnFlower();');
+  });
+
+  it('syncSharedState 规整整时钟：背刺首帧/战斗返场/旧档从 30 秒起算，在场回到 -1，并写盘', () => {
+    const sync = blockOf(WORLD, '  private syncSharedState(): void {', '  private restoreKeyDrop(');
+    expect(sync).toContain('const clock = ensureFlowerRespawnClock(');
+    expect(sync).toContain('isCiningCleared(cleared, CINING_FLOWER_ID),');
+    expect(sync).toContain('this.ctx.state.flowerRespawnMs,');
+    expect(sync).toContain('if (clock !== this.ctx.state.flowerRespawnMs) {');
+    expect(sync).toContain('this.ctx.state.flowerRespawnMs = clock;');
+    expect(sync).toContain('this.ctx.changed();');
+  });
+
+  it('到点重刷：清掉 cleared 里的 flower、时钟回 -1、收映影、按原巡逻定义重建本体并发通知', () => {
+    const respawn = blockOf(WORLD, '  private respawnFlower(): void {', '  private sortLive(): void {');
+    expect(respawn).toContain('const spec = ciningSpecById(this.specs, CINING_FLOWER_ID);');
+    expect(respawn).toContain('if (this.echo) this.clearEcho(false);');
+    expect(respawn).toContain("this.ctx.state.cleared = this.ctx.state.cleared.filter((id) => id !== CINING_FLOWER_ID);");
+    expect(respawn).toContain('this.ctx.state.flowerRespawnMs = CINING_FLOWER_PRESENT_MS;');
+    expect(respawn).toContain('new PatrolUnit(this.ctx.room, spec.def)');
+    expect(respawn).toContain('new CiningEnemyActor(this.ctx.scene, this.ctx.room, spec, unit, {');
+    expect(respawn).toContain('this.sortLive();');
+    expect(respawn).toContain('this.playRespawnRing(unit.position);');
+    expect(respawn).toContain('this.ctx.changed();');
+    expect(respawn).toContain('this.ctx.notify(CINING_FLOWER_RESPAWN_NOTICE);');
+    // 重刷不补发收益、不走 addCleared（addCleared 仍只在活怪背刺里出现一次）。
+    expect(respawn).not.toContain('addCleared');
+    expect(respawn).not.toContain('spawnLoot');
+    expect(respawn).not.toContain('placeKeyDrop');
+    expect(respawn).not.toContain('gainExp');
+    // 不重复造同 id 的第二只：live 里已有 flower 时不会再压一只。
+    expect(respawn).toContain('if (!this.live.some((entry) => entry.spec.id === CINING_FLOWER_ID)) {');
+    // 时钟 / 在场状态进只读调试快照（实机验收读它）。
+    expect(WORLD).toContain('flowerRespawnMs: this.ctx.state.flowerRespawnMs,');
+    expect(WORLD).toContain('flowerAlive: this.live.some((entry) => entry.spec.id === CINING_FLOWER_ID),');
+  });
+
   it('state.cleared 是清怪唯一真值：每次 update 收敛（战斗胜利返场不用额外通知）', () => {
     expect(WORLD).toContain('this.syncSharedState();');
     const sync = blockOf(WORLD, '  private syncSharedState(): void {', '  private restoreKeyDrop(');

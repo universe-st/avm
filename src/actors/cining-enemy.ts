@@ -9,6 +9,7 @@ import { characterDepth } from '../render/layers';
 import { makeSceneText } from '../ui/cinematic';
 import { EmotionBubble } from '../ui/emotion-bubble';
 import { addContactShadow } from '../ui/fx-kit';
+import { drawCiningRoleMarker } from './cining-role-marker';
 import {
   CH01_KITCHEN_FRAME,
   CH01_KITCHEN_WALK_FRAME_COUNT,
@@ -31,8 +32,9 @@ import type { CiningReveal } from '../map/core/cining-enemy-rules';
  * 三条来自需求的硬约束：
  * 1. **非可视不得露怪**：`setReveal('hidden')` 时整只（含名字/气泡/阴影）都收掉；
  *    `silhouette` 只留淡剪影 + `?`/`!`（`PLAN-CINING-PALACE.md` §4.3）。
- * 2. **身份目标要能认出来**：掌花太监腰上挂「缺右上角一瓣」的拂尘坠子，
+ * 2. **身份目标要能认出来**：掌花太监**帽上**别「缺右上角一瓣」的金花，
  *    持钥金吾卫腰上挂双齿铜钥；加上名字牌「掌花太监 / 持钥金吾卫」。
+ *    （记号要露在树冠之上：他停步的落花砖被南侧海棠树冠挡到胸口，腰侧记号会看不见。）
  * 3. 重映射影是半透明映影，不挂 `?`/`!`（它不是真的警戒）。
  */
 
@@ -319,42 +321,12 @@ export class CiningEnemyActor {
   /**
    * 身份/钥匙标记画在腰侧。
    *
-   * 不依赖新素材：缺瓣拂尘坠子 = 五个小圆缺右上角那一个；
-   * 双齿铜钥 = 环 + 柄 + 两个齿。两者都用主题金色，剪影态不画。
+   * 不依赖新素材：掌花太监 = 帽上缺右上角一瓣的金花（四片亮金花瓣 + 空瓣轮廓 + 红穗，
+   * 与花门铜镜同一个缺口）；持钥金吾卫 = 双齿铜钥。剪影态/映影不画。
+   * 画法唯一真值在 `actors/cining-role-marker.ts`，伪装替身也用同一支笔。
    */
   private drawRoleMarker(): void {
-    const graphics = this.marker;
-    graphics.clear();
-    if (this.ghost) return;
-    const gold = AVM_THEME.colors.focusRing;
-    const x = 34;
-    const y = -118;
-    if (this.spec.role === 'key') {
-      graphics.lineStyle(3, gold, 0.95);
-      graphics.strokeCircle(x, y - 10, 6);
-      graphics.beginPath();
-      graphics.moveTo(x, y - 4);
-      graphics.lineTo(x, y + 14);
-      graphics.moveTo(x, y + 14);
-      graphics.lineTo(x - 8, y + 14);
-      graphics.moveTo(x, y + 8);
-      graphics.lineTo(x - 6, y + 8);
-      graphics.strokePath();
-      graphics.fillStyle(gold, 0.18).fillCircle(x, y + 2, 16);
-    } else if (this.spec.role === 'flower') {
-      const petals: readonly (readonly [number, number])[] = [
-        [0, -7],
-        [7, -2],
-        [4, 7],
-        [-4, 7],
-        [-7, -2],
-      ];
-      // 右上角那一瓣故意不画：铜镜上缺的就是这一瓣。
-      for (const [dx, dy] of petals) {
-        graphics.fillStyle(gold, 0.9).fillCircle(x + dx, y + dy, 3.2);
-      }
-      graphics.lineStyle(1.5, gold, 0.7).strokeCircle(x, y, 5);
-    }
+    drawCiningRoleMarker(this.marker, this.spec.role, this.ghost);
   }
 
   /** 行走 sheet 在 bundle 里没有切帧时补上（与 `KitchenEnemy` 同一套）。 */

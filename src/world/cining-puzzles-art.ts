@@ -18,6 +18,10 @@ import {
   type CiningBridgeSpan,
   type CiningGateOpening,
 } from '../map/core/cining-puzzle';
+import {
+  CINING_FLOWER_MISSING_PETAL,
+  CINING_FLOWER_PETAL_ANGLES,
+} from '../map/core/cining-role-marker';
 
 /* ------------------------------------------------------------------ *
  * 配色与纹理键
@@ -302,12 +306,13 @@ function bakeMirror(context: Ctx2D, size: number): void {
   context.arc(c, c, outer * 0.8, 0, Math.PI * 2);
   context.fill();
 
-  // 五瓣花刻纹：右上缺一瓣（只留很淡的刻线）
+  // 五瓣花刻纹：右上缺一瓣（只留很淡的刻线）。
+  // 角度表与缺口索引和掌花太监腰侧坠子是同一份（`map/core/cining-role-marker.ts`），
+  // 改任何一边都会同时改到镜上的花纹与敌人身上的记号。
   const petalRadius = outer * 0.46;
   const petalW = outer * 0.28;
   const petalH = outer * 0.4;
-  const angles = [Math.PI * 1.5, Math.PI * 1.9, Math.PI * 0.3, Math.PI * 0.7, Math.PI * 1.1];
-  angles.forEach((angle, index) => {
+  CINING_FLOWER_PETAL_ANGLES.forEach((angle, index) => {
     const px = c + Math.cos(angle) * petalRadius;
     const py = c + Math.sin(angle) * petalRadius;
     context.save();
@@ -315,7 +320,7 @@ function bakeMirror(context: Ctx2D, size: number): void {
     context.rotate(angle + Math.PI / 2);
     context.beginPath();
     context.ellipse(0, 0, petalW * 0.5, petalH * 0.5, 0, 0, Math.PI * 2);
-    if (index === 1) {
+    if (index === CINING_FLOWER_MISSING_PETAL) {
       context.strokeStyle = cssColor(CINING_PUZZLE_COLORS.bronzeLight, 0.42);
       context.lineWidth = 2;
       context.stroke();
