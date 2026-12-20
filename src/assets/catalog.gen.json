@@ -1,1698 +1,1271 @@
 {
-  "assets/.DS_Store": {
-    "bytes": 6148,
-    "mtimeMs": 1795831065363
-  },
   "assets/audio/bgm/ch01_battle.mp3": {
-    "bytes": 2881559,
-    "mtimeMs": 1795446375622
+    "bytes": 2881559
   },
   "assets/audio/bgm/ch01_crisis.mp3": {
-    "bytes": 1345036,
-    "mtimeMs": 1793527488408
+    "bytes": 1345036
   },
   "assets/audio/bgm/ch01_defeat.mp3": {
-    "bytes": 833036,
-    "mtimeMs": 1797038917383
+    "bytes": 833036
   },
   "assets/audio/bgm/ch01_dorm.mp3": {
-    "bytes": 1281273,
-    "mtimeMs": 1792891870489
+    "bytes": 1281273
   },
   "assets/audio/bgm/ch01_dream.mp3": {
-    "bytes": 640941,
-    "mtimeMs": 1792886910801
+    "bytes": 640941
   },
   "assets/audio/bgm/ch01_kitchen.mp3": {
-    "bytes": 2386944,
-    "mtimeMs": 1795943710872
+    "bytes": 2386944
   },
   "assets/audio/bgm/ch01_kitchen_chase.mp3": {
-    "bytes": 877824,
-    "mtimeMs": 1795943710874
+    "bytes": 877824
   },
   "assets/audio/bgm/ch01_outdoor.mp3": {
-    "bytes": 2785152,
-    "mtimeMs": 1797695053136
+    "bytes": 2785152
   },
   "assets/audio/bgm/ch01_palace.mp3": {
-    "bytes": 1902281,
-    "mtimeMs": 1794704935453
+    "bytes": 1902281
   },
   "assets/audio/bgm/ch01_victory.mp3": {
-    "bytes": 449037,
-    "mtimeMs": 1796485750580
+    "bytes": 449037
   },
   "assets/audio/bgm/prologue.mp3": {
-    "bytes": 986845,
-    "mtimeMs": 1792884477824
+    "bytes": 986845
   },
   "assets/audio/bgm/title.mp3": {
-    "bytes": 1409089,
-    "mtimeMs": 1792843174325
+    "bytes": 1409089
   },
   "assets/audio/sfx/battle_backstab.mp3": {
-    "bytes": 8109,
-    "mtimeMs": 1795272014601
+    "bytes": 8109
   },
   "assets/audio/sfx/battle_blink.mp3": {
-    "bytes": 5229,
-    "mtimeMs": 1795272721758
+    "bytes": 5229
   },
   "assets/audio/sfx/battle_guard.mp3": {
-    "bytes": 5517,
-    "mtimeMs": 1795272014745
+    "bytes": 5517
   },
   "assets/audio/sfx/battle_hit.mp3": {
-    "bytes": 5229,
-    "mtimeMs": 1795272014473
+    "bytes": 5229
   },
   "assets/audio/sfx/battle_protocol.mp3": {
-    "bytes": 16173,
-    "mtimeMs": 1795272105019
+    "bytes": 16173
   },
   "assets/audio/sfx/battle_quake.mp3": {
-    "bytes": 12141,
-    "mtimeMs": 1795272342709
+    "bytes": 12141
   },
   "assets/audio/sfx/battle_slash.mp3": {
-    "bytes": 6381,
-    "mtimeMs": 1795272014328
+    "bytes": 6381
   },
   "assets/audio/sfx/battle_sweep.mp3": {
-    "bytes": 10701,
-    "mtimeMs": 1795272015161
+    "bytes": 10701
   },
   "assets/audio/sfx/battle_turn.mp3": {
-    "bytes": 9261,
-    "mtimeMs": 1795272015018
+    "bytes": 9261
   },
   "assets/audio/sfx/battle_victory.mp3": {
-    "bytes": 16749,
-    "mtimeMs": 1795272721892
+    "bytes": 16749
   },
   "assets/audio/sfx/ch01_ambience_day.mp3": {
-    "bytes": 361197,
-    "mtimeMs": 1793528194381
+    "bytes": 361197
   },
   "assets/audio/sfx/ch01_bubble_pop.mp3": {
-    "bytes": 4223,
-    "mtimeMs": 1794717358910
+    "bytes": 4223
   },
   "assets/audio/sfx/ch01_chapter_chime.mp3": {
-    "bytes": 27316,
-    "mtimeMs": 1793528194854
+    "bytes": 27316
   },
   "assets/audio/sfx/ch01_cold_wind.mp3": {
-    "bytes": 48945,
-    "mtimeMs": 1795704083071
+    "bytes": 48945
   },
   "assets/audio/sfx/ch01_dark_grip.mp3": {
-    "bytes": 17901,
-    "mtimeMs": 1795231189382
+    "bytes": 17901
   },
   "assets/audio/sfx/ch01_dark_heartbeat.mp3": {
-    "bytes": 16173,
-    "mtimeMs": 1795231841968
+    "bytes": 16173
   },
   "assets/audio/sfx/ch01_dark_pressure.mp3": {
-    "bytes": 127629,
-    "mtimeMs": 1795231189382
+    "bytes": 127629
   },
   "assets/audio/sfx/ch01_dark_release.mp3": {
-    "bytes": 23949,
-    "mtimeMs": 1795231189383
+    "bytes": 23949
   },
   "assets/audio/sfx/ch01_kitchen_alert.mp3": {
-    "bytes": 20013,
-    "mtimeMs": 1795948323100
+    "bytes": 20013
   },
   "assets/audio/sfx/ch01_kitchen_ambience.mp3": {
-    "bytes": 540909,
-    "mtimeMs": 1793528195495
+    "bytes": 540909
   },
   "assets/audio/sfx/ch01_kitchen_backstab.mp3": {
-    "bytes": 14253,
-    "mtimeMs": 1795948347516
+    "bytes": 14253
   },
   "assets/audio/sfx/ch01_kitchen_door.mp3": {
-    "bytes": 55053,
-    "mtimeMs": 1793528195915
+    "bytes": 55053
   },
   "assets/audio/sfx/ch01_kitchen_heartbeat.mp3": {
-    "bytes": 25101,
-    "mtimeMs": 1793528195916
+    "bytes": 25101
   },
   "assets/audio/sfx/ch01_kitchen_latch.mp3": {
-    "bytes": 37293,
-    "mtimeMs": 1795948323212
+    "bytes": 37293
   },
   "assets/audio/sfx/ch01_kitchen_step_a.mp3": {
-    "bytes": 8877,
-    "mtimeMs": 1795948322911
+    "bytes": 8877
   },
   "assets/audio/sfx/ch01_kitchen_step_b.mp3": {
-    "bytes": 8877,
-    "mtimeMs": 1795948323002
+    "bytes": 8877
   },
   "assets/audio/sfx/ch01_kitchen_transform.mp3": {
-    "bytes": 16941,
-    "mtimeMs": 1795948323312
+    "bytes": 16941
   },
   "assets/audio/sfx/ch01_kitchen_warp.mp3": {
-    "bytes": 20397,
-    "mtimeMs": 1795948347576
+    "bytes": 20397
   },
   "assets/audio/sfx/ch01_metal.mp3": {
-    "bytes": 6627,
-    "mtimeMs": 1792886910856
+    "bytes": 6627
   },
   "assets/audio/sfx/ch01_naming_confirm.mp3": {
-    "bytes": 41133,
-    "mtimeMs": 1795948887528
+    "bytes": 41133
   },
   "assets/audio/sfx/ch01_phone.mp3": {
-    "bytes": 10076,
-    "mtimeMs": 1792886910883
+    "bytes": 10076
   },
   "assets/audio/sfx/ch01_punch.mp3": {
-    "bytes": 3493,
-    "mtimeMs": 1792886910830
+    "bytes": 3493
   },
   "assets/audio/sfx/ch01_snore.mp3": {
-    "bytes": 97581,
-    "mtimeMs": 1793527488409
+    "bytes": 97581
   },
   "assets/audio/sfx/ch01_step_wood_a.mp3": {
-    "bytes": 8877,
-    "mtimeMs": 1793528194381
+    "bytes": 8877
   },
   "assets/audio/sfx/ch01_step_wood_b.mp3": {
-    "bytes": 8877,
-    "mtimeMs": 1793528194381
+    "bytes": 8877
   },
   "assets/audio/sfx/ch01_xiaobai_compute.mp3": {
-    "bytes": 66499,
-    "mtimeMs": 1795704083072
+    "bytes": 66499
   },
   "assets/audio/sfx/item_use.mp3": {
-    "bytes": 25101,
-    "mtimeMs": 1796098518867
+    "bytes": 25101
   },
   "assets/audio/sfx/palace_blade_spin.mp3": {
-    "bytes": 19053,
-    "mtimeMs": 1793527488409
+    "bytes": 19053
   },
   "assets/audio/sfx/palace_cloth_rustle.mp3": {
-    "bytes": 9549,
-    "mtimeMs": 1793527488409
+    "bytes": 9549
   },
   "assets/audio/sfx/palace_crack_metal.mp3": {
-    "bytes": 17901,
-    "mtimeMs": 1793527488409
+    "bytes": 17901
   },
   "assets/audio/sfx/palace_gasp.mp3": {
-    "bytes": 11853,
-    "mtimeMs": 1793527488409
+    "bytes": 11853
   },
   "assets/audio/sfx/palace_hall_ambience.mp3": {
-    "bytes": 97101,
-    "mtimeMs": 1793527488410
+    "bytes": 97101
   },
   "assets/audio/sfx/palace_heartbeat.mp3": {
-    "bytes": 36909,
-    "mtimeMs": 1793527488410
+    "bytes": 36909
   },
   "assets/audio/sfx/palace_kneel_thud.mp3": {
-    "bytes": 13005,
-    "mtimeMs": 1793527488410
+    "bytes": 13005
   },
   "assets/audio/sfx/palace_knock_head.mp3": {
-    "bytes": 15309,
-    "mtimeMs": 1793527488410
+    "bytes": 15309
   },
   "assets/audio/sfx/palace_led_power.mp3": {
-    "bytes": 10701,
-    "mtimeMs": 1793527488410
+    "bytes": 10701
   },
   "assets/audio/sfx/palace_rumble_hall.mp3": {
-    "bytes": 31149,
-    "mtimeMs": 1793527488410
+    "bytes": 31149
   },
   "assets/audio/sfx/palace_servo_whir.mp3": {
-    "bytes": 19053,
-    "mtimeMs": 1793527488411
+    "bytes": 19053
   },
   "assets/audio/sfx/palace_stamp_hit.mp3": {
-    "bytes": 10701,
-    "mtimeMs": 1793527488411
+    "bytes": 10701
   },
   "assets/audio/sfx/palace_step_stone.mp3": {
-    "bytes": 7533,
-    "mtimeMs": 1793527488411
+    "bytes": 7533
   },
   "assets/audio/sfx/palace_whoosh_heavy.mp3": {
-    "bytes": 20205,
-    "mtimeMs": 1793527488411
+    "bytes": 20205
   },
   "assets/audio/sfx/type_blip_1.wav": {
-    "bytes": 1366,
-    "mtimeMs": 1793276198088
+    "bytes": 1366
   },
   "assets/audio/sfx/type_blip_2.wav": {
-    "bytes": 1366,
-    "mtimeMs": 1793276198089
+    "bytes": 1366
   },
   "assets/audio/sfx/type_blip_3.wav": {
-    "bytes": 1366,
-    "mtimeMs": 1793276198089
+    "bytes": 1366
   },
   "assets/audio/sfx/ui_click.mp3": {
-    "bytes": 7149,
-    "mtimeMs": 1792843100336
+    "bytes": 7149
   },
   "assets/audio/sfx/ui_opportunity.mp3": {
-    "bytes": 10075,
-    "mtimeMs": 1797745941673
+    "bytes": 10075
   },
   "assets/audio/sfx/voice_blip_narrator.wav": {
-    "bytes": 2028,
-    "mtimeMs": 1793527488411
+    "bytes": 2028
   },
   "assets/audio/sfx/voice_blip_xiaobai.wav": {
-    "bytes": 1278,
-    "mtimeMs": 1793527488411
+    "bytes": 1278
   },
   "assets/audio/sfx/voice_blip_zheng.wav": {
-    "bytes": 1896,
-    "mtimeMs": 1793527488411
+    "bytes": 1896
   },
   "assets/audio/sfx/voice_blip_zhou.wav": {
-    "bytes": 1454,
-    "mtimeMs": 1793527488411
+    "bytes": 1454
   },
   "assets/img/battle/ch01/cining_court.webp": {
-    "bytes": 38424,
-    "mtimeMs": 1797658283978
+    "bytes": 38424
   },
   "assets/img/battle/ch01/kitchen_hall.webp": {
-    "bytes": 196290,
-    "mtimeMs": 1797054352768
+    "bytes": 196290
   },
   "assets/img/battle/ch01/miner_hall.webp": {
-    "bytes": 69108,
-    "mtimeMs": 1793528194382
+    "bytes": 69108
   },
   "assets/img/cg/ch01/news.webp": {
-    "bytes": 257370,
-    "mtimeMs": 1793527488412
+    "bytes": 257370
   },
   "assets/img/cg/ch01/phone.webp": {
-    "bytes": 135344,
-    "mtimeMs": 1792891975607
+    "bytes": 135344
   },
   "assets/img/cg/ch01/wake.webp": {
-    "bytes": 158258,
-    "mtimeMs": 1796277548457
+    "bytes": 158258
   },
   "assets/img/cg/ch01/xiaobai.webp": {
-    "bytes": 124512,
-    "mtimeMs": 1792891976082
+    "bytes": 124512
   },
   "assets/img/ch00/bg.png": {
-    "bytes": 20708,
-    "mtimeMs": 1792839029269
+    "bytes": 20708
   },
   "assets/img/character/battle/cook_attack_oil.webp": {
-    "bytes": 219042,
-    "mtimeMs": 1795304505297
+    "bytes": 219042
   },
   "assets/img/character/battle/cook_attack_quake.webp": {
-    "bytes": 214442,
-    "mtimeMs": 1795304512720
+    "bytes": 214442
   },
   "assets/img/character/battle/cook_attack_sweep.webp": {
-    "bytes": 228316,
-    "mtimeMs": 1795304498352
+    "bytes": 228316
   },
   "assets/img/character/battle/eunuch_attack_oil.webp": {
-    "bytes": 163548,
-    "mtimeMs": 1797731114422
+    "bytes": 163548
   },
   "assets/img/character/battle/eunuch_attack_sweep.webp": {
-    "bytes": 148422,
-    "mtimeMs": 1797731108250
+    "bytes": 148422
   },
   "assets/img/character/battle/guard_attack_oil.webp": {
-    "bytes": 166006,
-    "mtimeMs": 1797731128080
+    "bytes": 166006
   },
   "assets/img/character/battle/guard_attack_sweep.webp": {
-    "bytes": 181336,
-    "mtimeMs": 1797731121926
+    "bytes": 181336
   },
   "assets/img/character/battle/heads/cook.png": {
-    "bytes": 23948,
-    "mtimeMs": 1795943994682
+    "bytes": 23948
   },
   "assets/img/character/battle/heads/eunuch.png": {
-    "bytes": 18065,
-    "mtimeMs": 1795943994688
+    "bytes": 18065
   },
   "assets/img/character/battle/heads/guard.png": {
-    "bytes": 21293,
-    "mtimeMs": 1795943994692
+    "bytes": 21293
   },
   "assets/img/character/battle/heads/miner.png": {
-    "bytes": 28140,
-    "mtimeMs": 1795943994677
+    "bytes": 28140
   },
   "assets/img/character/battle/heads/xiaobai.png": {
-    "bytes": 14040,
-    "mtimeMs": 1795335963950
+    "bytes": 14040
   },
   "assets/img/character/battle/heads/zhou.png": {
-    "bytes": 16238,
-    "mtimeMs": 1795943994672
+    "bytes": 16238
   },
   "assets/img/character/battle/miner/miner_down.png": {
-    "bytes": 154093,
-    "mtimeMs": 1795273195056
+    "bytes": 154093
   },
   "assets/img/character/battle/miner/miner_down_left.png": {
-    "bytes": 138252,
-    "mtimeMs": 1795273195179
+    "bytes": 138252
   },
   "assets/img/character/battle/miner/miner_down_right.png": {
-    "bytes": 129484,
-    "mtimeMs": 1795273195211
+    "bytes": 129484
   },
   "assets/img/character/battle/miner/miner_left.png": {
-    "bytes": 95607,
-    "mtimeMs": 1795273195120
+    "bytes": 95607
   },
   "assets/img/character/battle/miner/miner_right.png": {
-    "bytes": 89831,
-    "mtimeMs": 1795273195146
+    "bytes": 89831
   },
   "assets/img/character/battle/miner/miner_up.png": {
-    "bytes": 146038,
-    "mtimeMs": 1795273195092
+    "bytes": 146038
   },
   "assets/img/character/battle/miner/miner_up_left.png": {
-    "bytes": 117912,
-    "mtimeMs": 1795273195243
+    "bytes": 117912
   },
   "assets/img/character/battle/miner/miner_up_right.png": {
-    "bytes": 127435,
-    "mtimeMs": 1795273195277
+    "bytes": 127435
   },
   "assets/img/character/battle/miner_attack_quake.webp": {
-    "bytes": 309356,
-    "mtimeMs": 1795303304165
+    "bytes": 309356
   },
   "assets/img/character/battle/miner_attack_sweep.webp": {
-    "bytes": 296534,
-    "mtimeMs": 1795303290184
+    "bytes": 296534
   },
   "assets/img/character/battle/miner_attack_thrust.webp": {
-    "bytes": 321036,
-    "mtimeMs": 1795303297403
+    "bytes": 321036
   },
   "assets/img/character/battle/zhou_attack_basic_right.webp": {
-    "bytes": 155252,
-    "mtimeMs": 1796661240932
+    "bytes": 155252
   },
   "assets/img/character/battle/zhou_attack_jielitusi_right.webp": {
-    "bytes": 219300,
-    "mtimeMs": 1796661456634
+    "bytes": 219300
   },
   "assets/img/character/battle/zhou_attack_right.webp": {
-    "bytes": 245070,
-    "mtimeMs": 1795274434595
+    "bytes": 245070
   },
   "assets/img/character/battle/zhou_dagger_guard_right.png": {
-    "bytes": 89023,
-    "mtimeMs": 1796661147352
+    "bytes": 89023
   },
   "assets/img/character/battle/zhou_dagger_idle_right.png": {
-    "bytes": 82983,
-    "mtimeMs": 1796661147497
+    "bytes": 82983
   },
   "assets/img/character/battle/zhou_guard_right.png": {
-    "bytes": 64798,
-    "mtimeMs": 1795272274113
+    "bytes": 64798
   },
   "assets/img/character/battle/zhou_idle_right.png": {
-    "bytes": 71740,
-    "mtimeMs": 1795272084370
+    "bytes": 71740
   },
   "assets/img/character/ch01/kitchen/cook/cook_down.png": {
-    "bytes": 106161,
-    "mtimeMs": 1796694761725
+    "bytes": 106161
   },
   "assets/img/character/ch01/kitchen/cook/cook_down_left.png": {
-    "bytes": 108349,
-    "mtimeMs": 1796694761710
+    "bytes": 108349
   },
   "assets/img/character/ch01/kitchen/cook/cook_down_right.png": {
-    "bytes": 108331,
-    "mtimeMs": 1796694761724
+    "bytes": 108331
   },
   "assets/img/character/ch01/kitchen/cook/cook_left.png": {
-    "bytes": 81889,
-    "mtimeMs": 1796694761720
+    "bytes": 81889
   },
   "assets/img/character/ch01/kitchen/cook/cook_right.png": {
-    "bytes": 81887,
-    "mtimeMs": 1796694761725
+    "bytes": 81887
   },
   "assets/img/character/ch01/kitchen/cook/cook_up.png": {
-    "bytes": 98498,
-    "mtimeMs": 1796694761715
+    "bytes": 98498
   },
   "assets/img/character/ch01/kitchen/cook/cook_up_left.png": {
-    "bytes": 90333,
-    "mtimeMs": 1796694761723
+    "bytes": 90333
   },
   "assets/img/character/ch01/kitchen/cook/cook_up_right.png": {
-    "bytes": 90562,
-    "mtimeMs": 1796694761713
+    "bytes": 90562
   },
   "assets/img/character/ch01/kitchen/cook/cook_walk_down.webp": {
-    "bytes": 326578,
-    "mtimeMs": 1796694761727
+    "bytes": 326578
   },
   "assets/img/character/ch01/kitchen/cook/cook_walk_down_left.webp": {
-    "bytes": 333204,
-    "mtimeMs": 1796694761711
+    "bytes": 333204
   },
   "assets/img/character/ch01/kitchen/cook/cook_walk_down_right.webp": {
-    "bytes": 315516,
-    "mtimeMs": 1796694761709
+    "bytes": 315516
   },
   "assets/img/character/ch01/kitchen/cook/cook_walk_left.webp": {
-    "bytes": 355918,
-    "mtimeMs": 1796694761726
+    "bytes": 355918
   },
   "assets/img/character/ch01/kitchen/cook/cook_walk_right.webp": {
-    "bytes": 336672,
-    "mtimeMs": 1796694761721
+    "bytes": 336672
   },
   "assets/img/character/ch01/kitchen/cook/cook_walk_up.webp": {
-    "bytes": 309188,
-    "mtimeMs": 1796694761719
+    "bytes": 309188
   },
   "assets/img/character/ch01/kitchen/cook/cook_walk_up_left.webp": {
-    "bytes": 317134,
-    "mtimeMs": 1796694761716
+    "bytes": 317134
   },
   "assets/img/character/ch01/kitchen/cook/cook_walk_up_right.webp": {
-    "bytes": 300238,
-    "mtimeMs": 1796694761722
+    "bytes": 300238
   },
   "assets/img/character/ch01/kitchen/eunuch/eunuch_down.png": {
-    "bytes": 78892,
-    "mtimeMs": 1796694761755
+    "bytes": 78892
   },
   "assets/img/character/ch01/kitchen/eunuch/eunuch_down_left.png": {
-    "bytes": 79726,
-    "mtimeMs": 1796694761751
+    "bytes": 79726
   },
   "assets/img/character/ch01/kitchen/eunuch/eunuch_down_right.png": {
-    "bytes": 79766,
-    "mtimeMs": 1796694761749
+    "bytes": 79766
   },
   "assets/img/character/ch01/kitchen/eunuch/eunuch_left.png": {
-    "bytes": 60085,
-    "mtimeMs": 1796694761752
+    "bytes": 60085
   },
   "assets/img/character/ch01/kitchen/eunuch/eunuch_right.png": {
-    "bytes": 59902,
-    "mtimeMs": 1796694761747
+    "bytes": 59902
   },
   "assets/img/character/ch01/kitchen/eunuch/eunuch_up.png": {
-    "bytes": 67665,
-    "mtimeMs": 1796694761749
+    "bytes": 67665
   },
   "assets/img/character/ch01/kitchen/eunuch/eunuch_up_left.png": {
-    "bytes": 66909,
-    "mtimeMs": 1796694761748
+    "bytes": 66909
   },
   "assets/img/character/ch01/kitchen/eunuch/eunuch_up_right.png": {
-    "bytes": 66794,
-    "mtimeMs": 1796694761743
+    "bytes": 66794
   },
   "assets/img/character/ch01/kitchen/eunuch/eunuch_walk_down.webp": {
-    "bytes": 303574,
-    "mtimeMs": 1796694761746
+    "bytes": 303574
   },
   "assets/img/character/ch01/kitchen/eunuch/eunuch_walk_down_left.webp": {
-    "bytes": 345680,
-    "mtimeMs": 1796694761744
+    "bytes": 345680
   },
   "assets/img/character/ch01/kitchen/eunuch/eunuch_walk_down_right.webp": {
-    "bytes": 346406,
-    "mtimeMs": 1796694761757
+    "bytes": 346406
   },
   "assets/img/character/ch01/kitchen/eunuch/eunuch_walk_left.webp": {
-    "bytes": 357196,
-    "mtimeMs": 1796694761750
+    "bytes": 357196
   },
   "assets/img/character/ch01/kitchen/eunuch/eunuch_walk_right.webp": {
-    "bytes": 357088,
-    "mtimeMs": 1796694761754
+    "bytes": 357088
   },
   "assets/img/character/ch01/kitchen/eunuch/eunuch_walk_up.webp": {
-    "bytes": 316990,
-    "mtimeMs": 1796694761745
+    "bytes": 316990
   },
   "assets/img/character/ch01/kitchen/eunuch/eunuch_walk_up_left.webp": {
-    "bytes": 322992,
-    "mtimeMs": 1796694761753
+    "bytes": 322992
   },
   "assets/img/character/ch01/kitchen/eunuch/eunuch_walk_up_right.webp": {
-    "bytes": 321138,
-    "mtimeMs": 1796694761757
+    "bytes": 321138
   },
   "assets/img/character/ch01/kitchen/guard/guard_down.png": {
-    "bytes": 111150,
-    "mtimeMs": 1796694761738
+    "bytes": 111150
   },
   "assets/img/character/ch01/kitchen/guard/guard_down_left.png": {
-    "bytes": 87191,
-    "mtimeMs": 1796694761731
+    "bytes": 87191
   },
   "assets/img/character/ch01/kitchen/guard/guard_down_right.png": {
-    "bytes": 87279,
-    "mtimeMs": 1796694761729
+    "bytes": 87279
   },
   "assets/img/character/ch01/kitchen/guard/guard_left.png": {
-    "bytes": 77142,
-    "mtimeMs": 1796694761732
+    "bytes": 77142
   },
   "assets/img/character/ch01/kitchen/guard/guard_right.png": {
-    "bytes": 76909,
-    "mtimeMs": 1796694761732
+    "bytes": 76909
   },
   "assets/img/character/ch01/kitchen/guard/guard_up.png": {
-    "bytes": 98135,
-    "mtimeMs": 1796694761728
+    "bytes": 98135
   },
   "assets/img/character/ch01/kitchen/guard/guard_up_left.png": {
-    "bytes": 93415,
-    "mtimeMs": 1796694761737
+    "bytes": 93415
   },
   "assets/img/character/ch01/kitchen/guard/guard_up_right.png": {
-    "bytes": 93310,
-    "mtimeMs": 1796694761740
+    "bytes": 93310
   },
   "assets/img/character/ch01/kitchen/guard/guard_walk_down.webp": {
-    "bytes": 358588,
-    "mtimeMs": 1796694761734
+    "bytes": 358588
   },
   "assets/img/character/ch01/kitchen/guard/guard_walk_down_left.webp": {
-    "bytes": 418486,
-    "mtimeMs": 1797682508213
+    "bytes": 418486
   },
   "assets/img/character/ch01/kitchen/guard/guard_walk_down_right.webp": {
-    "bytes": 430594,
-    "mtimeMs": 1797682494596
+    "bytes": 430594
   },
   "assets/img/character/ch01/kitchen/guard/guard_walk_left.webp": {
-    "bytes": 385454,
-    "mtimeMs": 1797682502445
+    "bytes": 385454
   },
   "assets/img/character/ch01/kitchen/guard/guard_walk_right.webp": {
-    "bytes": 397720,
-    "mtimeMs": 1797682476262
+    "bytes": 397720
   },
   "assets/img/character/ch01/kitchen/guard/guard_walk_up.webp": {
-    "bytes": 267218,
-    "mtimeMs": 1796694761739
+    "bytes": 267218
   },
   "assets/img/character/ch01/kitchen/guard/guard_walk_up_left.webp": {
-    "bytes": 319898,
-    "mtimeMs": 1796694761736
+    "bytes": 319898
   },
   "assets/img/character/ch01/kitchen/guard/guard_walk_up_right.webp": {
-    "bytes": 306448,
-    "mtimeMs": 1796694761742
+    "bytes": 306448
   },
   "assets/img/character/ch01/kitchen/old_ken/old_ken_down.png": {
-    "bytes": 94625,
-    "mtimeMs": 1796694761695
+    "bytes": 94625
   },
   "assets/img/character/ch01/kitchen/old_ken/old_ken_down_left.png": {
-    "bytes": 102470,
-    "mtimeMs": 1796694761696
+    "bytes": 102470
   },
   "assets/img/character/ch01/kitchen/old_ken/old_ken_down_right.png": {
-    "bytes": 102478,
-    "mtimeMs": 1796694761699
+    "bytes": 102478
   },
   "assets/img/character/ch01/kitchen/old_ken/old_ken_left.png": {
-    "bytes": 83447,
-    "mtimeMs": 1796694761707
+    "bytes": 83447
   },
   "assets/img/character/ch01/kitchen/old_ken/old_ken_right.png": {
-    "bytes": 83847,
-    "mtimeMs": 1796694761697
+    "bytes": 83847
   },
   "assets/img/character/ch01/kitchen/old_ken/old_ken_up.png": {
-    "bytes": 69453,
-    "mtimeMs": 1796694761708
+    "bytes": 69453
   },
   "assets/img/character/ch01/kitchen/old_ken/old_ken_up_left.png": {
-    "bytes": 71796,
-    "mtimeMs": 1796694761698
+    "bytes": 71796
   },
   "assets/img/character/ch01/kitchen/old_ken/old_ken_up_right.png": {
-    "bytes": 71723,
-    "mtimeMs": 1796694761702
+    "bytes": 71723
   },
   "assets/img/character/ch01/kitchen/old_ken/old_ken_walk_down.webp": {
-    "bytes": 305886,
-    "mtimeMs": 1796694761699
+    "bytes": 305886
   },
   "assets/img/character/ch01/kitchen/old_ken/old_ken_walk_down_left.webp": {
-    "bytes": 284972,
-    "mtimeMs": 1796694761700
+    "bytes": 284972
   },
   "assets/img/character/ch01/kitchen/old_ken/old_ken_walk_down_right.webp": {
-    "bytes": 272066,
-    "mtimeMs": 1796694761705
+    "bytes": 272066
   },
   "assets/img/character/ch01/kitchen/old_ken/old_ken_walk_left.webp": {
-    "bytes": 345322,
-    "mtimeMs": 1796694761703
+    "bytes": 345322
   },
   "assets/img/character/ch01/kitchen/old_ken/old_ken_walk_right.webp": {
-    "bytes": 326850,
-    "mtimeMs": 1796694761706
+    "bytes": 326850
   },
   "assets/img/character/ch01/kitchen/old_ken/old_ken_walk_up.webp": {
-    "bytes": 219778,
-    "mtimeMs": 1796694761701
+    "bytes": 219778
   },
   "assets/img/character/ch01/kitchen/old_ken/old_ken_walk_up_left.webp": {
-    "bytes": 259646,
-    "mtimeMs": 1796694761706
+    "bytes": 259646
   },
   "assets/img/character/ch01/kitchen/old_ken/old_ken_walk_up_right.webp": {
-    "bytes": 252884,
-    "mtimeMs": 1796694761704
+    "bytes": 252884
   },
   "assets/img/character/ch01/kitchen/old_mai/old_mai_down.png": {
-    "bytes": 110473,
-    "mtimeMs": 1796778917138
+    "bytes": 110473
   },
   "assets/img/character/ch01/kitchen/old_mai/old_mai_down_left.png": {
-    "bytes": 93178,
-    "mtimeMs": 1796778917139
+    "bytes": 93178
   },
   "assets/img/character/ch01/kitchen/old_mai/old_mai_down_right.png": {
-    "bytes": 93381,
-    "mtimeMs": 1796778917139
+    "bytes": 93381
   },
   "assets/img/character/ch01/kitchen/old_mai/old_mai_left.png": {
-    "bytes": 76653,
-    "mtimeMs": 1796778917140
+    "bytes": 76653
   },
   "assets/img/character/ch01/kitchen/old_mai/old_mai_right.png": {
-    "bytes": 76418,
-    "mtimeMs": 1796778917141
+    "bytes": 76418
   },
   "assets/img/character/ch01/kitchen/old_mai/old_mai_up.png": {
-    "bytes": 93530,
-    "mtimeMs": 1796778917141
+    "bytes": 93530
   },
   "assets/img/character/ch01/kitchen/old_mai/old_mai_up_left.png": {
-    "bytes": 90438,
-    "mtimeMs": 1796778917142
+    "bytes": 90438
   },
   "assets/img/character/ch01/kitchen/old_mai/old_mai_up_right.png": {
-    "bytes": 89930,
-    "mtimeMs": 1796778917142
+    "bytes": 89930
   },
   "assets/img/character/ch01/kitchen/old_mai/old_mai_walk_down.webp": {
-    "bytes": 586084,
-    "mtimeMs": 1796778917143
+    "bytes": 586084
   },
   "assets/img/character/ch01/kitchen/old_mai/old_mai_walk_down_left.webp": {
-    "bytes": 455996,
-    "mtimeMs": 1796778917146
+    "bytes": 455996
   },
   "assets/img/character/ch01/kitchen/old_mai/old_mai_walk_down_right.webp": {
-    "bytes": 444672,
-    "mtimeMs": 1796778917147
+    "bytes": 444672
   },
   "assets/img/character/ch01/kitchen/old_mai/old_mai_walk_left.webp": {
-    "bytes": 432552,
-    "mtimeMs": 1796778917149
+    "bytes": 432552
   },
   "assets/img/character/ch01/kitchen/old_mai/old_mai_walk_right.webp": {
-    "bytes": 423416,
-    "mtimeMs": 1796778917151
+    "bytes": 423416
   },
   "assets/img/character/ch01/kitchen/old_mai/old_mai_walk_up.webp": {
-    "bytes": 473872,
-    "mtimeMs": 1796778917152
+    "bytes": 473872
   },
   "assets/img/character/ch01/kitchen/old_mai/old_mai_walk_up_left.webp": {
-    "bytes": 419604,
-    "mtimeMs": 1796778917154
+    "bytes": 419604
   },
   "assets/img/character/ch01/kitchen/old_mai/old_mai_walk_up_right.webp": {
-    "bytes": 413656,
-    "mtimeMs": 1796778917156
+    "bytes": 413656
   },
   "assets/img/character/ch01/kitchen/portrait_laoken.png": {
-    "bytes": 763755,
-    "mtimeMs": 1795573484341
+    "bytes": 763755
   },
   "assets/img/character/ch01/kitchen/portrait_laomai.png": {
-    "bytes": 833800,
-    "mtimeMs": 1795573484584
+    "bytes": 833800
   },
   "assets/img/character/ch01/miner.png": {
-    "bytes": 35653,
-    "mtimeMs": 1792892581679
+    "bytes": 35653
   },
   "assets/img/character/ch01/portrait_zheng_sleeping.png": {
-    "bytes": 683706,
-    "mtimeMs": 1796300545085
+    "bytes": 683706
   },
   "assets/img/character/ch01/portrait_zhou_awkward.png": {
-    "bytes": 705956,
-    "mtimeMs": 1795573482999
+    "bytes": 705956
   },
   "assets/img/character/ch01/portrait_zhou_frown.png": {
-    "bytes": 686523,
-    "mtimeMs": 1795573483275
+    "bytes": 686523
   },
   "assets/img/character/ch01/portrait_zhou_happy.png": {
-    "bytes": 714106,
-    "mtimeMs": 1795573483535
+    "bytes": 714106
   },
   "assets/img/character/ch01/portrait_zhou_neutral.png": {
-    "bytes": 690378,
-    "mtimeMs": 1795573483809
+    "bytes": 690378
   },
   "assets/img/character/ch01/portrait_zhou_shocked.png": {
-    "bytes": 705837,
-    "mtimeMs": 1795573484064
+    "bytes": 705837
   },
   "assets/img/character/ch01/q/crouch/zhou_crouch_down.png": {
-    "bytes": 60055,
-    "mtimeMs": 1795945255836
+    "bytes": 60055
   },
   "assets/img/character/ch01/q/crouch/zhou_crouch_down_left.png": {
-    "bytes": 77987,
-    "mtimeMs": 1795945255915
+    "bytes": 77987
   },
   "assets/img/character/ch01/q/crouch/zhou_crouch_down_right.png": {
-    "bytes": 60214,
-    "mtimeMs": 1795945255933
+    "bytes": 60214
   },
   "assets/img/character/ch01/q/crouch/zhou_crouch_left.png": {
-    "bytes": 70199,
-    "mtimeMs": 1795945255876
+    "bytes": 70199
   },
   "assets/img/character/ch01/q/crouch/zhou_crouch_right.png": {
-    "bytes": 56419,
-    "mtimeMs": 1795945255895
+    "bytes": 56419
   },
   "assets/img/character/ch01/q/crouch/zhou_crouch_up.png": {
-    "bytes": 59745,
-    "mtimeMs": 1795945255856
+    "bytes": 59745
   },
   "assets/img/character/ch01/q/crouch/zhou_crouch_up_left.png": {
-    "bytes": 56826,
-    "mtimeMs": 1795945255951
+    "bytes": 56826
   },
   "assets/img/character/ch01/q/crouch/zhou_crouch_up_right.png": {
-    "bytes": 66447,
-    "mtimeMs": 1795945255970
+    "bytes": 66447
   },
   "assets/img/character/ch01/q/crouch/zhou_crouch_walk_down.png": {
-    "bytes": 416293,
-    "mtimeMs": 1795945256100
+    "bytes": 416293
   },
   "assets/img/character/ch01/q/crouch/zhou_crouch_walk_down_left.png": {
-    "bytes": 552071,
-    "mtimeMs": 1795945256621
+    "bytes": 552071
   },
   "assets/img/character/ch01/q/crouch/zhou_crouch_walk_down_right.png": {
-    "bytes": 464134,
-    "mtimeMs": 1795945256753
+    "bytes": 464134
   },
   "assets/img/character/ch01/q/crouch/zhou_crouch_walk_left.png": {
-    "bytes": 484264,
-    "mtimeMs": 1795945256358
+    "bytes": 484264
   },
   "assets/img/character/ch01/q/crouch/zhou_crouch_walk_right.png": {
-    "bytes": 457064,
-    "mtimeMs": 1795945256490
+    "bytes": 457064
   },
   "assets/img/character/ch01/q/crouch/zhou_crouch_walk_up.png": {
-    "bytes": 452409,
-    "mtimeMs": 1795945256228
+    "bytes": 452409
   },
   "assets/img/character/ch01/q/crouch/zhou_crouch_walk_up_left.png": {
-    "bytes": 388697,
-    "mtimeMs": 1795945256881
+    "bytes": 388697
   },
   "assets/img/character/ch01/q/crouch/zhou_crouch_walk_up_right.png": {
-    "bytes": 367048,
-    "mtimeMs": 1795945257013
+    "bytes": 367048
   },
   "assets/img/character/ch01/q/zhou_backstab.png": {
-    "bytes": 431301,
-    "mtimeMs": 1795929569564
+    "bytes": 431301
   },
   "assets/img/character/ch01/q/zhou_q_down.png": {
-    "bytes": 68452,
-    "mtimeMs": 1792933584575
+    "bytes": 68452
   },
   "assets/img/character/ch01/q/zhou_q_down_left.png": {
-    "bytes": 63049,
-    "mtimeMs": 1792934861837
+    "bytes": 63049
   },
   "assets/img/character/ch01/q/zhou_q_down_right.png": {
-    "bytes": 63073,
-    "mtimeMs": 1792934861985
+    "bytes": 63073
   },
   "assets/img/character/ch01/q/zhou_q_left.png": {
-    "bytes": 48765,
-    "mtimeMs": 1792933584583
+    "bytes": 48765
   },
   "assets/img/character/ch01/q/zhou_q_right.png": {
-    "bytes": 52337,
-    "mtimeMs": 1792933584590
+    "bytes": 52337
   },
   "assets/img/character/ch01/q/zhou_q_up.png": {
-    "bytes": 50946,
-    "mtimeMs": 1793527488412
+    "bytes": 50946
   },
   "assets/img/character/ch01/q/zhou_q_up_left.png": {
-    "bytes": 51024,
-    "mtimeMs": 1792934862066
+    "bytes": 51024
   },
   "assets/img/character/ch01/q/zhou_q_up_right.png": {
-    "bytes": 51155,
-    "mtimeMs": 1792934862133
+    "bytes": 51155
   },
   "assets/img/character/ch01/q/zhou_q_walk_down.webp": {
-    "bytes": 376802,
-    "mtimeMs": 1797292224788
+    "bytes": 376802
   },
   "assets/img/character/ch01/q/zhou_q_walk_down_left.webp": {
-    "bytes": 351866,
-    "mtimeMs": 1797292361351
+    "bytes": 351866
   },
   "assets/img/character/ch01/q/zhou_q_walk_down_right.webp": {
-    "bytes": 350560,
-    "mtimeMs": 1797292361353
+    "bytes": 350560
   },
   "assets/img/character/ch01/q/zhou_q_walk_left.webp": {
-    "bytes": 360056,
-    "mtimeMs": 1797292224788
+    "bytes": 360056
   },
   "assets/img/character/ch01/q/zhou_q_walk_right.webp": {
-    "bytes": 359726,
-    "mtimeMs": 1797292224789
+    "bytes": 359726
   },
   "assets/img/character/ch01/q/zhou_q_walk_up.webp": {
-    "bytes": 296072,
-    "mtimeMs": 1797292224789
+    "bytes": 296072
   },
   "assets/img/character/ch01/q/zhou_q_walk_up_left.webp": {
-    "bytes": 301566,
-    "mtimeMs": 1797292224790
+    "bytes": 301566
   },
   "assets/img/character/ch01/q/zhou_q_walk_up_right.webp": {
-    "bytes": 304212,
-    "mtimeMs": 1797292224790
+    "bytes": 304212
   },
   "assets/img/character/ch01/xiaobai.png": {
-    "bytes": 14040,
-    "mtimeMs": 1792892581673
+    "bytes": 14040
   },
   "assets/img/character/ch01/zheng.png": {
-    "bytes": 8291,
-    "mtimeMs": 1792892581681
+    "bytes": 8291
   },
   "assets/img/character/ch01/zhou_down.png": {
-    "bytes": 6377,
-    "mtimeMs": 1792892582657
+    "bytes": 6377
   },
   "assets/img/character/ch01/zhou_idle_right.png": {
-    "bytes": 50277,
-    "mtimeMs": 1794023684708
+    "bytes": 50277
   },
   "assets/img/character/ch01/zhou_left.png": {
-    "bytes": 4707,
-    "mtimeMs": 1792892582661
+    "bytes": 4707
   },
   "assets/img/character/ch01/zhou_prone.png": {
-    "bytes": 32557,
-    "mtimeMs": 1795256798074
+    "bytes": 32557
   },
   "assets/img/character/ch01/zhou_right.png": {
-    "bytes": 5414,
-    "mtimeMs": 1792892582663
+    "bytes": 5414
   },
   "assets/img/character/ch01/zhou_sit.png": {
-    "bytes": 21962,
-    "mtimeMs": 1792895610513
+    "bytes": 21962
   },
   "assets/img/character/ch01/zhou_sit_right.png": {
-    "bytes": 29159,
-    "mtimeMs": 1794014687748
+    "bytes": 29159
   },
   "assets/img/character/ch01/zhou_stand_up.webp": {
-    "bytes": 68314,
-    "mtimeMs": 1794014687748
+    "bytes": 68314
   },
   "assets/img/character/ch01/zhou_up.png": {
-    "bytes": 5998,
-    "mtimeMs": 1792892582659
+    "bytes": 5998
   },
   "assets/img/character/ch01/zhou_walk_down.png": {
-    "bytes": 21694,
-    "mtimeMs": 1792893621532
+    "bytes": 21694
   },
   "assets/img/character/ch01/zhou_walk_left.png": {
-    "bytes": 23060,
-    "mtimeMs": 1792893624153
+    "bytes": 23060
   },
   "assets/img/character/ch01/zhou_walk_right.png": {
-    "bytes": 25943,
-    "mtimeMs": 1792893625468
+    "bytes": 25943
   },
   "assets/img/character/ch01/zhou_walk_up.png": {
-    "bytes": 21411,
-    "mtimeMs": 1792893622835
+    "bytes": 21411
   },
   "assets/img/character/palace/chu_gonggong_down.png": {
-    "bytes": 76783,
-    "mtimeMs": 1793527488415
+    "bytes": 76783
   },
   "assets/img/character/palace/chu_gonggong_down_left.png": {
-    "bytes": 77544,
-    "mtimeMs": 1793527488415
+    "bytes": 77544
   },
   "assets/img/character/palace/chu_gonggong_down_right.png": {
-    "bytes": 77658,
-    "mtimeMs": 1793527488415
+    "bytes": 77658
   },
   "assets/img/character/palace/chu_gonggong_kneel.png": {
-    "bytes": 68287,
-    "mtimeMs": 1793527488415
+    "bytes": 68287
   },
   "assets/img/character/palace/chu_gonggong_left.png": {
-    "bytes": 59256,
-    "mtimeMs": 1793527488415
+    "bytes": 59256
   },
   "assets/img/character/palace/chu_gonggong_right.png": {
-    "bytes": 59379,
-    "mtimeMs": 1793527488415
+    "bytes": 59379
   },
   "assets/img/character/palace/chu_gonggong_up.png": {
-    "bytes": 66076,
-    "mtimeMs": 1793527488416
+    "bytes": 66076
   },
   "assets/img/character/palace/chu_gonggong_up_left.png": {
-    "bytes": 62082,
-    "mtimeMs": 1793527488416
+    "bytes": 62082
   },
   "assets/img/character/palace/chu_gonggong_up_right.png": {
-    "bytes": 62075,
-    "mtimeMs": 1793527488416
+    "bytes": 62075
   },
   "assets/img/character/palace/chu_walk_down.webp": {
-    "bytes": 349372,
-    "mtimeMs": 1793527488416
+    "bytes": 349372
   },
   "assets/img/character/palace/chu_walk_down_left.webp": {
-    "bytes": 335332,
-    "mtimeMs": 1793527488417
+    "bytes": 335332
   },
   "assets/img/character/palace/chu_walk_down_right.webp": {
-    "bytes": 345248,
-    "mtimeMs": 1793527488417
+    "bytes": 345248
   },
   "assets/img/character/palace/chu_walk_left.webp": {
-    "bytes": 304496,
-    "mtimeMs": 1793527488417
+    "bytes": 304496
   },
   "assets/img/character/palace/chu_walk_right.webp": {
-    "bytes": 320406,
-    "mtimeMs": 1793527488418
+    "bytes": 320406
   },
   "assets/img/character/palace/chu_walk_up.webp": {
-    "bytes": 317360,
-    "mtimeMs": 1793527488418
+    "bytes": 317360
   },
   "assets/img/character/palace/chu_walk_up_left.webp": {
-    "bytes": 176138,
-    "mtimeMs": 1793527488418
+    "bytes": 176138
   },
   "assets/img/character/palace/chu_walk_up_right.webp": {
-    "bytes": 300142,
-    "mtimeMs": 1793527488419
+    "bytes": 300142
   },
   "assets/img/character/palace/eunuch_crack.png": {
-    "bytes": 96675,
-    "mtimeMs": 1793527488419
+    "bytes": 96675
   },
   "assets/img/character/palace/eunuch_down.png": {
-    "bytes": 104875,
-    "mtimeMs": 1793527488419
+    "bytes": 104875
   },
   "assets/img/character/palace/miner.png": {
-    "bytes": 71225,
-    "mtimeMs": 1793527488419
+    "bytes": 71225
   },
   "assets/img/character/palace/portrait_chu.png": {
-    "bytes": 687806,
-    "mtimeMs": 1795573484804
+    "bytes": 687806
   },
   "assets/img/character/palace/portrait_miner.png": {
-    "bytes": 825025,
-    "mtimeMs": 1795573485035
+    "bytes": 825025
   },
   "assets/img/character/palace/portrait_shiwei.png": {
-    "bytes": 718457,
-    "mtimeMs": 1795574077256
+    "bytes": 718457
   },
   "assets/img/character/palace/portrait_xiaobai.png": {
-    "bytes": 677644,
-    "mtimeMs": 1795573485595
+    "bytes": 677644
   },
   "assets/img/character/palace/portrait_xiaobai_thinking.png": {
-    "bytes": 691958,
-    "mtimeMs": 1795729685460
+    "bytes": 691958
   },
   "assets/img/character/palace/portrait_zheng.png": {
-    "bytes": 886425,
-    "mtimeMs": 1795573485816
+    "bytes": 886425
   },
   "assets/img/character/palace/portrait_zheng_awkward.png": {
-    "bytes": 866950,
-    "mtimeMs": 1795573486032
+    "bytes": 866950
   },
   "assets/img/character/palace/portrait_zheng_happy.png": {
-    "bytes": 881815,
-    "mtimeMs": 1795573486253
+    "bytes": 881815
   },
   "assets/img/character/palace/portrait_zheng_shocked.png": {
-    "bytes": 925100,
-    "mtimeMs": 1795573486476
+    "bytes": 925100
   },
   "assets/img/character/palace/portrait_zhou_panic.png": {
-    "bytes": 704720,
-    "mtimeMs": 1795573486753
+    "bytes": 704720
   },
   "assets/img/character/palace/zheng_emperor_down.png": {
-    "bytes": 108995,
-    "mtimeMs": 1793527488421
+    "bytes": 108995
   },
   "assets/img/character/palace/zheng_emperor_down_left.png": {
-    "bytes": 108216,
-    "mtimeMs": 1793527488421
+    "bytes": 108216
   },
   "assets/img/character/palace/zheng_emperor_down_right.png": {
-    "bytes": 109698,
-    "mtimeMs": 1793527488421
+    "bytes": 109698
   },
   "assets/img/character/palace/zheng_emperor_left.png": {
-    "bytes": 87159,
-    "mtimeMs": 1793527488421
+    "bytes": 87159
   },
   "assets/img/character/palace/zheng_emperor_right.png": {
-    "bytes": 89223,
-    "mtimeMs": 1793527488422
+    "bytes": 89223
   },
   "assets/img/character/palace/zheng_emperor_up.png": {
-    "bytes": 89468,
-    "mtimeMs": 1793527488422
+    "bytes": 89468
   },
   "assets/img/character/palace/zheng_emperor_up_left.png": {
-    "bytes": 79034,
-    "mtimeMs": 1793527488422
+    "bytes": 79034
   },
   "assets/img/character/palace/zheng_emperor_up_right.png": {
-    "bytes": 76933,
-    "mtimeMs": 1793527488422
+    "bytes": 76933
   },
   "assets/img/character/palace/zheng_walk_down.webp": {
-    "bytes": 450202,
-    "mtimeMs": 1793527488422
+    "bytes": 450202
   },
   "assets/img/character/palace/zheng_walk_down_left.webp": {
-    "bytes": 503212,
-    "mtimeMs": 1793527488423
+    "bytes": 503212
   },
   "assets/img/character/palace/zheng_walk_down_right.webp": {
-    "bytes": 441592,
-    "mtimeMs": 1793527488423
+    "bytes": 441592
   },
   "assets/img/character/palace/zheng_walk_left.webp": {
-    "bytes": 412774,
-    "mtimeMs": 1793527488424
+    "bytes": 412774
   },
   "assets/img/character/palace/zheng_walk_right.webp": {
-    "bytes": 407802,
-    "mtimeMs": 1793527488424
+    "bytes": 407802
   },
   "assets/img/character/palace/zheng_walk_up.webp": {
-    "bytes": 379660,
-    "mtimeMs": 1793527488424
+    "bytes": 379660
   },
   "assets/img/character/palace/zheng_walk_up_left.webp": {
-    "bytes": 362530,
-    "mtimeMs": 1793527488425
+    "bytes": 362530
   },
   "assets/img/character/palace/zheng_walk_up_right.webp": {
-    "bytes": 448212,
-    "mtimeMs": 1793527488425
+    "bytes": 448212
   },
   "assets/img/character/palace/zhou_kneel_down.png": {
-    "bytes": 48596,
-    "mtimeMs": 1793527488425
+    "bytes": 48596
   },
   "assets/img/character/palace/zhou_kneel_up.png": {
-    "bytes": 41033,
-    "mtimeMs": 1793527488425
+    "bytes": 41033
   },
   "assets/img/core/card_kitchen_end.webp": {
-    "bytes": 61820,
-    "mtimeMs": 1797051450655
+    "bytes": 61820
   },
   "assets/img/core/card_kitchen_fail.webp": {
-    "bytes": 39088,
-    "mtimeMs": 1797051450652
+    "bytes": 39088
   },
   "assets/img/core/fragment_gem.png": {
-    "bytes": 49952,
-    "mtimeMs": 1797409966426
+    "bytes": 49952
   },
   "assets/img/core/heart_core.png": {
-    "bytes": 84769,
-    "mtimeMs": 1797409966238
+    "bytes": 84769
   },
   "assets/img/core/heart_sky.webp": {
-    "bytes": 49688,
-    "mtimeMs": 1797409966616
+    "bytes": 49688
   },
   "assets/img/core/heart_virtue_brave.png": {
-    "bytes": 47608,
-    "mtimeMs": 1797409966283
+    "bytes": 47608
   },
   "assets/img/core/heart_virtue_diligent.png": {
-    "bytes": 35501,
-    "mtimeMs": 1797409966379
+    "bytes": 35501
   },
   "assets/img/core/heart_virtue_humble.png": {
-    "bytes": 42041,
-    "mtimeMs": 1797409966334
+    "bytes": 42041
   },
   "assets/img/core/heart_virtue_kind.png": {
-    "bytes": 64541,
-    "mtimeMs": 1797409966259
+    "bytes": 64541
   },
   "assets/img/core/heart_virtue_loyal.png": {
-    "bytes": 59897,
-    "mtimeMs": 1797409966314
+    "bytes": 59897
   },
   "assets/img/core/heart_virtue_reason.png": {
-    "bytes": 76113,
-    "mtimeMs": 1797409966360
+    "bytes": 76113
   },
   "assets/img/core/heart_virtue_temper.png": {
-    "bytes": 50176,
-    "mtimeMs": 1797409966399
+    "bytes": 50176
   },
   "assets/img/core/icon_attack.png": {
-    "bytes": 3382,
-    "mtimeMs": 1797293344477
+    "bytes": 3382
   },
   "assets/img/core/icon_back.png": {
-    "bytes": 1204,
-    "mtimeMs": 1797051357620
+    "bytes": 1204
   },
   "assets/img/core/icon_backstab.png": {
-    "bytes": 3849,
-    "mtimeMs": 1797293049519
+    "bytes": 3849
   },
   "assets/img/core/icon_buff.png": {
-    "bytes": 2297,
-    "mtimeMs": 1797293049607
+    "bytes": 2297
   },
   "assets/img/core/icon_credits.png": {
-    "bytes": 3504,
-    "mtimeMs": 1797051357619
+    "bytes": 3504
   },
   "assets/img/core/icon_crit.png": {
-    "bytes": 5835,
-    "mtimeMs": 1797293049585
+    "bytes": 5835
   },
   "assets/img/core/icon_dodge.png": {
-    "bytes": 2258,
-    "mtimeMs": 1797293049573
+    "bytes": 2258
   },
   "assets/img/core/icon_guard.png": {
-    "bytes": 3408,
-    "mtimeMs": 1797051357630
+    "bytes": 3408
   },
   "assets/img/core/icon_interact.png": {
-    "bytes": 3357,
-    "mtimeMs": 1797051357621
+    "bytes": 3357
   },
   "assets/img/core/icon_item.png": {
-    "bytes": 4547,
-    "mtimeMs": 1797051357631
+    "bytes": 4547
   },
   "assets/img/core/icon_life.png": {
-    "bytes": 3957,
-    "mtimeMs": 1797293049551
+    "bytes": 3957
   },
   "assets/img/core/icon_load.png": {
-    "bytes": 2304,
-    "mtimeMs": 1797051357613
+    "bytes": 2304
   },
   "assets/img/core/icon_map.png": {
-    "bytes": 2677,
-    "mtimeMs": 1797051357625
+    "bytes": 2677
   },
   "assets/img/core/icon_move.png": {
-    "bytes": 2749,
-    "mtimeMs": 1797051357628
+    "bytes": 2749
   },
   "assets/img/core/icon_pofu.png": {
-    "bytes": 38930,
-    "mtimeMs": 1797409966442
+    "bytes": 38930
   },
   "assets/img/core/icon_save.png": {
-    "bytes": 1879,
-    "mtimeMs": 1797051357611
+    "bytes": 1879
   },
   "assets/img/core/icon_settings.png": {
-    "bytes": 6985,
-    "mtimeMs": 1797051357615
+    "bytes": 6985
   },
   "assets/img/core/icon_sneak.png": {
-    "bytes": 2811,
-    "mtimeMs": 1797051357624
+    "bytes": 2811
   },
   "assets/img/core/icon_speed.png": {
-    "bytes": 3840,
-    "mtimeMs": 1797293049562
+    "bytes": 3840
   },
   "assets/img/core/icon_thrust.png": {
-    "bytes": 3743,
-    "mtimeMs": 1797293049540
+    "bytes": 3743
   },
   "assets/img/core/icon_volume.png": {
-    "bytes": 3699,
-    "mtimeMs": 1797051357617
+    "bytes": 3699
   },
   "assets/img/core/icon_wait.png": {
-    "bytes": 2588,
-    "mtimeMs": 1797051357633
+    "bytes": 2588
   },
   "assets/img/core/icon_will.png": {
-    "bytes": 4530,
-    "mtimeMs": 1797293049596
+    "bytes": 4530
   },
   "assets/img/core/save_cining.webp": {
-    "bytes": 3974,
-    "mtimeMs": 1797754399390
+    "bytes": 3974
   },
   "assets/img/core/save_dorm.webp": {
-    "bytes": 4542,
-    "mtimeMs": 1797279328242
+    "bytes": 4542
   },
   "assets/img/core/save_kitchen.webp": {
-    "bytes": 4074,
-    "mtimeMs": 1797279328289
+    "bytes": 4074
   },
   "assets/img/core/white.png": {
-    "bytes": 79,
-    "mtimeMs": 1792839029269
+    "bytes": 79
   },
   "assets/img/map/ch01/bed_zheng.png": {
-    "bytes": 868884,
-    "mtimeMs": 1792933634594
+    "bytes": 868884
   },
   "assets/img/map/ch01/chair.png": {
-    "bytes": 42161,
-    "mtimeMs": 1792894765792
+    "bytes": 42161
   },
   "assets/img/map/ch01/cining/koi/koi-swim-0.webp": {
-    "bytes": 162680,
-    "mtimeMs": 1797755059540
+    "bytes": 162680
   },
   "assets/img/map/ch01/cining/koi/koi-swim-1.webp": {
-    "bytes": 152512,
-    "mtimeMs": 1797755063632
+    "bytes": 152512
   },
   "assets/img/map/ch01/cining/koi/koi-swim-2.webp": {
-    "bytes": 167796,
-    "mtimeMs": 1797755067811
+    "bytes": 167796
   },
   "assets/img/map/ch01/cining/koi/koi-swim-3.webp": {
-    "bytes": 138266,
-    "mtimeMs": 1797755072205
+    "bytes": 138266
   },
   "assets/img/map/ch01/cining/lion-turn.webp": {
-    "bytes": 534302,
-    "mtimeMs": 1797685541659
+    "bytes": 534302
   },
   "assets/img/map/ch01/cining/puzzle/bell-seat.webp": {
-    "bytes": 70044,
-    "mtimeMs": 1797754911873
+    "bytes": 70044
   },
   "assets/img/map/ch01/cining/puzzle/bridge.webp": {
-    "bytes": 168744,
-    "mtimeMs": 1797754909606
+    "bytes": 168744
   },
   "assets/img/map/ch01/cining/puzzle/stone-seat.webp": {
-    "bytes": 71946,
-    "mtimeMs": 1797754914143
+    "bytes": 71946
   },
   "assets/img/map/ch01/cining/silk-0.webp": {
-    "bytes": 518,
-    "mtimeMs": 1797754397626
+    "bytes": 518
   },
   "assets/img/map/ch01/cining/silk-1.webp": {
-    "bytes": 506,
-    "mtimeMs": 1797754397634
+    "bytes": 506
   },
   "assets/img/map/ch01/cining/silk-2.webp": {
-    "bytes": 518,
-    "mtimeMs": 1797754397641
+    "bytes": 518
   },
   "assets/img/map/ch01/cining/silk-3.webp": {
-    "bytes": 532,
-    "mtimeMs": 1797754397649
+    "bytes": 532
   },
   "assets/img/map/ch01/cining/standees/hedge-h.webp": {
-    "bytes": 8180,
-    "mtimeMs": 1797729214241
+    "bytes": 8180
   },
   "assets/img/map/ch01/cining/standees/hosta.webp": {
-    "bytes": 9110,
-    "mtimeMs": 1797729214041
+    "bytes": 9110
   },
   "assets/img/map/ch01/cining/standees/lantern.webp": {
-    "bytes": 6842,
-    "mtimeMs": 1797729213392
+    "bytes": 6842
   },
   "assets/img/map/ch01/cining/standees/peony-main.webp": {
-    "bytes": 5470,
-    "mtimeMs": 1797729212091
+    "bytes": 5470
   },
   "assets/img/map/ch01/cining/standees/peony-pink.webp": {
-    "bytes": 3894,
-    "mtimeMs": 1797729214331
+    "bytes": 3894
   },
   "assets/img/map/ch01/cining/standees/peony-white.webp": {
-    "bytes": 3958,
-    "mtimeMs": 1797729214417
+    "bytes": 3958
   },
   "assets/img/map/ch01/cining/standees/reeds.webp": {
-    "bytes": 12900,
-    "mtimeMs": 1797729213768
+    "bytes": 12900
   },
   "assets/img/map/ch01/cining/standees/rockery.webp": {
-    "bytes": 21912,
-    "mtimeMs": 1797729213142
+    "bytes": 21912
   },
   "assets/img/map/ch01/cining/standees/tree-bare.webp": {
-    "bytes": 53572,
-    "mtimeMs": 1797729211936
+    "bytes": 53572
   },
   "assets/img/map/ch01/cining/standees/tree-bloom.webp": {
-    "bytes": 57222,
-    "mtimeMs": 1797729209804
+    "bytes": 57222
   },
   "assets/img/map/ch01/cining/terrain-0.webp": {
-    "bytes": 346496,
-    "mtimeMs": 1797754397901
+    "bytes": 346496
   },
   "assets/img/map/ch01/cining/terrain-1.webp": {
-    "bytes": 343950,
-    "mtimeMs": 1797754398091
+    "bytes": 343950
   },
   "assets/img/map/ch01/cining/terrain-2.webp": {
-    "bytes": 244808,
-    "mtimeMs": 1797754398248
+    "bytes": 244808
   },
   "assets/img/map/ch01/cining/terrain-3.webp": {
-    "bytes": 250320,
-    "mtimeMs": 1797754398408
+    "bytes": 250320
   },
   "assets/img/map/ch01/cining/terrain-4.webp": {
-    "bytes": 325752,
-    "mtimeMs": 1797754398591
+    "bytes": 325752
   },
   "assets/img/map/ch01/cining/terrain-5.webp": {
-    "bytes": 275778,
-    "mtimeMs": 1797754398758
+    "bytes": 275778
   },
   "assets/img/map/ch01/cining/terrain-6.webp": {
-    "bytes": 312500,
-    "mtimeMs": 1797754398958
+    "bytes": 312500
   },
   "assets/img/map/ch01/cining/terrain-7.webp": {
-    "bytes": 292892,
-    "mtimeMs": 1797754399194
+    "bytes": 292892
   },
   "assets/img/map/ch01/dorm_q.png": {
-    "bytes": 2409805,
-    "mtimeMs": 1793528194384
+    "bytes": 2409805
   },
   "assets/img/map/ch01/dorm_room.png": {
-    "bytes": 68328,
-    "mtimeMs": 1792894765574
+    "bytes": 68328
   },
   "assets/img/map/ch01/kitchen.webp": {
-    "bytes": 893146,
-    "mtimeMs": 1797290856937
+    "bytes": 893146
   },
   "assets/img/map/palace/hall.png": {
-    "bytes": 2544329,
-    "mtimeMs": 1793528194385
+    "bytes": 2544329
   },
   "assets/img/prologue/01_night_sky.webp": {
-    "bytes": 222848,
-    "mtimeMs": 1792850849106
+    "bytes": 222848
   },
   "assets/img/prologue/02_dream_root.webp": {
-    "bytes": 157642,
-    "mtimeMs": 1792850849460
+    "bytes": 157642
   },
   "assets/img/prologue/03_dreamfall.webp": {
-    "bytes": 327300,
-    "mtimeMs": 1792850849919
+    "bytes": 327300
   },
   "assets/img/prologue/04_hidden_war.webp": {
-    "bytes": 97866,
-    "mtimeMs": 1792850850226
+    "bytes": 97866
   },
   "assets/img/prologue/05_qunying_school.webp": {
-    "bytes": 406306,
-    "mtimeMs": 1794912297575
+    "bytes": 406306
   },
   "assets/img/title/logo_mark.png": {
-    "bytes": 258557,
-    "mtimeMs": 1797051450649
+    "bytes": 258557
   },
   "assets/img/title/title_bg.webp": {
-    "bytes": 120660,
-    "mtimeMs": 1797290059121
+    "bytes": 120660
   },
   "assets/img/title/title_dream.webp": {
-    "bytes": 236864,
-    "mtimeMs": 1797290059094
+    "bytes": 236864
   },
   "assets/img/title/title_layers.webp": {
-    "bytes": 34064,
-    "mtimeMs": 1797290026546
+    "bytes": 34064
   },
   "assets/img/ui/avatar/zhou_profile.webp": {
-    "bytes": 57974,
-    "mtimeMs": 1797293914111
+    "bytes": 57974
   },
   "assets/img/ui/avatar/zhou_quan.png": {
-    "bytes": 75580,
-    "mtimeMs": 1796079495669
+    "bytes": 75580
   },
   "assets/img/ui/ch01/chest/chest_badge.png": {
-    "bytes": 924,
-    "mtimeMs": 1797685667204
+    "bytes": 924
   },
   "assets/img/ui/ch01/chest/chest_glow.png": {
-    "bytes": 3535,
-    "mtimeMs": 1797685667204
+    "bytes": 3535
   },
   "assets/img/ui/ch01/chest/chest_liner_glow.png": {
-    "bytes": 951,
-    "mtimeMs": 1797685667198
+    "bytes": 951
   },
   "assets/img/ui/ch01/chest/chest_open_sheet.png": {
-    "bytes": 33642,
-    "mtimeMs": 1797685667167
+    "bytes": 33642
   },
   "assets/img/ui/ch01/kitchen/alert.png": {
-    "bytes": 6788,
-    "mtimeMs": 1793528195930
+    "bytes": 6788
   },
   "assets/img/ui/ch01/kitchen/chest_closed.png": {
-    "bytes": 3196,
-    "mtimeMs": 1797685667152
+    "bytes": 3196
   },
   "assets/img/ui/ch01/kitchen/chest_open.png": {
-    "bytes": 4120,
-    "mtimeMs": 1797685667154
+    "bytes": 4120
   },
   "assets/img/ui/ch01/kitchen/dagger.png": {
-    "bytes": 6610,
-    "mtimeMs": 1793528195930
+    "bytes": 6610
   },
   "assets/img/ui/ch01/kitchen/eye.png": {
-    "bytes": 22601,
-    "mtimeMs": 1793528195930
+    "bytes": 22601
   },
   "assets/img/ui/ch01/kitchen/fail_ahead.webp": {
-    "bytes": 40052,
-    "mtimeMs": 1797297448762
+    "bytes": 40052
   },
   "assets/img/ui/ch01/kitchen/fail_cabinet.webp": {
-    "bytes": 41954,
-    "mtimeMs": 1797297450885
+    "bytes": 41954
   },
   "assets/img/ui/ch01/kitchen/fail_cook.webp": {
-    "bytes": 39034,
-    "mtimeMs": 1797297463668
+    "bytes": 39034
   },
   "assets/img/ui/ch01/kitchen/fail_disguise.webp": {
-    "bytes": 34906,
-    "mtimeMs": 1797297455174
+    "bytes": 34906
   },
   "assets/img/ui/ch01/kitchen/fail_eunuch.webp": {
-    "bytes": 28526,
-    "mtimeMs": 1797297467902
+    "bytes": 28526
   },
   "assets/img/ui/ch01/kitchen/fail_gate.webp": {
-    "bytes": 38484,
-    "mtimeMs": 1797297446648
+    "bytes": 38484
   },
   "assets/img/ui/ch01/kitchen/fail_guard.webp": {
-    "bytes": 29448,
-    "mtimeMs": 1797297470002
+    "bytes": 29448
   },
   "assets/img/ui/ch01/kitchen/fail_hay.webp": {
-    "bytes": 55854,
-    "mtimeMs": 1797297453052
+    "bytes": 55854
   },
   "assets/img/ui/ch01/kitchen/fail_helper.webp": {
-    "bytes": 42412,
-    "mtimeMs": 1797297465806
+    "bytes": 42412
   },
   "assets/img/ui/ch01/kitchen/fail_missed.webp": {
-    "bytes": 52236,
-    "mtimeMs": 1797297457300
+    "bytes": 52236
   },
   "assets/img/ui/ch01/kitchen/fail_oldken.webp": {
-    "bytes": 38160,
-    "mtimeMs": 1797297459432
+    "bytes": 38160
   },
   "assets/img/ui/ch01/kitchen/fail_oldmai.webp": {
-    "bytes": 40322,
-    "mtimeMs": 1797297461542
+    "bytes": 40322
   },
   "assets/img/ui/ch01/kitchen/footprints.png": {
-    "bytes": 27290,
-    "mtimeMs": 1793528195931
+    "bytes": 27290
   },
   "assets/img/ui/ch01/kitchen/reply.png": {
-    "bytes": 24659,
-    "mtimeMs": 1793528195931
+    "bytes": 24659
   },
   "assets/img/ui/ch01/kitchen/screen.png": {
-    "bytes": 30585,
-    "mtimeMs": 1793528195931
+    "bytes": 30585
   },
   "assets/img/ui/icon_auto.png": {
-    "bytes": 976,
-    "mtimeMs": 1792883469405
+    "bytes": 976
   },
   "assets/img/ui/icon_skip.png": {
-    "bytes": 665,
-    "mtimeMs": 1792883469406
+    "bytes": 665
   },
   "assets/img/ui/items/bag.png": {
-    "bytes": 83038,
-    "mtimeMs": 1796112221048
+    "bytes": 83038
   },
   "assets/img/ui/items/bun.png": {
-    "bytes": 75991,
-    "mtimeMs": 1796112221066
+    "bytes": 75991
   },
   "assets/img/ui/items/cola.png": {
-    "bytes": 44282,
-    "mtimeMs": 1797649377395
+    "bytes": 44282
   },
   "assets/img/ui/items/flour.png": {
-    "bytes": 82400,
-    "mtimeMs": 1796112221081
+    "bytes": 82400
   },
   "assets/img/ui/items/nuggets.png": {
-    "bytes": 75391,
-    "mtimeMs": 1797649377372
+    "bytes": 75391
   },
   "assets/img/ui/items/phone.png": {
-    "bytes": 60777,
-    "mtimeMs": 1796112221095
+    "bytes": 60777
   },
   "assets/img/ui/items/spicy.png": {
-    "bytes": 74366,
-    "mtimeMs": 1796112221105
+    "bytes": 74366
   },
   "assets/img/ui/items/tiles/bun.png": {
-    "bytes": 52678,
-    "mtimeMs": 1796119224691
+    "bytes": 52678
   },
   "assets/img/ui/items/tiles/cola.png": {
-    "bytes": 30544,
-    "mtimeMs": 1797649377436
+    "bytes": 30544
   },
   "assets/img/ui/items/tiles/flour.png": {
-    "bytes": 56921,
-    "mtimeMs": 1796119224700
+    "bytes": 56921
   },
   "assets/img/ui/items/tiles/nuggets.png": {
-    "bytes": 52286,
-    "mtimeMs": 1797649377420
+    "bytes": 52286
   },
   "assets/img/ui/items/tiles/phone.png": {
-    "bytes": 42311,
-    "mtimeMs": 1796119224711
+    "bytes": 42311
   },
   "assets/img/ui/items/tiles/spicy.png": {
-    "bytes": 50291,
-    "mtimeMs": 1796119224719
+    "bytes": 50291
   },
   "assets/video/ch01-opening.mp4": {
-    "bytes": 3526548,
-    "mtimeMs": 1793527488432
+    "bytes": 3526548
   },
   "assets/video/ch01-phone.mp4": {
-    "bytes": 4419386,
-    "mtimeMs": 1793527488435
+    "bytes": 4419386
   }
 }

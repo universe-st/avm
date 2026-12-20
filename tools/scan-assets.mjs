@@ -4,6 +4,8 @@
  *
  * 只做一件事：把磁盘上的真实文件与字节数记下来，供资源管理器算权重、CI 算体积。
  * 资源清单的「真值」是 src/assets/bundles.ts；这个文件是派生产物。
+ * 不写 mtime 等易随 checkout 变化的时间戳，保证扫描结果只随素材内容差异变化；
+ * `.DS_Store` / `._*` 等系统点文件不收录。
  */
 import { readdir, stat, writeFile, mkdir } from 'node:fs/promises';
 import { join, relative, sep } from 'node:path';
@@ -16,6 +18,7 @@ const OUT = join(ROOT, 'src/assets/catalog.gen.json');
 async function walk(dir) {
   const out = [];
   for (const entry of await readdir(dir, { withFileTypes: true })) {
+    if (entry.name.startsWith('.')) continue;
     const abs = join(dir, entry.name);
     if (entry.isDirectory()) out.push(...(await walk(abs)));
     else if (entry.isFile()) out.push(abs);
@@ -28,7 +31,7 @@ const catalog = {};
 for (const abs of files) {
   const url = relative(PUBLIC_DIR, abs).split(sep).join('/');
   const info = await stat(abs);
-  catalog[url] = { bytes: info.size, mtimeMs: Math.round(info.mtimeMs) };
+  catalog[url] = { bytes: info.size };
 }
 
 await mkdir(join(ROOT, 'src/assets'), { recursive: true });
