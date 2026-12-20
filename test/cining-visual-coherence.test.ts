@@ -22,6 +22,10 @@ import { CINING_PUZZLE_COLORS } from '../src/world/cining-puzzles-art';
  * 2026-12-20 邮件 258 追加：
  * 3. 残碑立物整体删除（40 处立物里 4 处），不得再出现在数据/元数据/运行期资源里；
  * 4. 花坛牡丹的花头不得超过主角头宽，整丛不得高过主角肩线太多。
+ *
+ * 2026-12-20 邮件 259 追加：
+ * 5. 东院白石栏/望柱（rail/post）整体删除，原 8 个 `o` 挡路格改回可走 `.`；
+ *    西院花障（lowwall 2 格 + hedge-h/hosta）必须保留，运行期不再发布 rail/post 贴图或资源键。
  */
 
 const key = (c: number, r: number): string => `${c},${r}`;
@@ -148,5 +152,44 @@ describe('慈宁宫视觉复审 · 花坛牡丹不得大过主角头（2026-12-2
       // 「不能压过肩线太多」：整丛显示高允许略高于肩线，但不许达到主角站立身高（228）。
       expect(peony.h, `${peony.name}@${peony.col},${peony.row} 整丛高`).toBeLessThanOrEqual(PLAYER_SHOULDER_H + 8);
     }
+  });
+});
+
+describe('慈宁宫视觉复审 · 东院白石栏/望柱不得回归（2026-12-20 邮件 259）', () => {
+  it('东院 8 格改为可走 `.`，CINING_PROPS 只保留西院 2 格 lowwall', () => {
+    for (let r = 55; r <= 56; r += 1) {
+      for (let c = 36; c <= 39; c += 1) {
+        expect(CINING_ROOM_ASCII[r]?.[c], `东院原白石栏 ${c},${r} 应可走`).toBe('.');
+      }
+    }
+    const lowwalls = CINING_PROPS.filter((p) => p.kind === 'lowwall')
+      .map((p) => `${p.at[0]},${p.at[1]}`)
+      .sort();
+    expect(lowwalls).toEqual(['7,48', '7,49']);
+    for (const [c, r] of [[7, 48], [7, 49]] as const) {
+      expect(CINING_ROOM_ASCII[r]?.[c], `西院花障 ${c},${r} 仍应挡路`).toBe('o');
+      expect(CINING_PROPS.some((p) => p.kind === 'lowwall' && p.at[0] === c && p.at[1] === r)).toBe(true);
+    }
+  });
+
+  it('CINING_PROPS 与 CINING_MAP_STANDEES 不再有 rail/post，西院绿篱保留', () => {
+    for (const kind of ['rail', 'post']) {
+      expect(CINING_PROPS.some((p) => (p as { kind: string }).kind === kind), `CINING_PROPS 仍有 ${kind}`).toBe(false);
+      expect(CINING_MAP_STANDEES.some((s) => s.name === kind), `CINING_MAP_STANDEES 仍有 ${kind}`).toBe(false);
+    }
+    expect(CINING_MAP_STANDEES.some((s) => s.name === 'hedge-h')).toBe(true);
+  });
+
+  it('运行期不再发布 rail/post 贴图、资源键与 catalog 条目', () => {
+    for (const name of ['rail', 'post']) {
+      expect(existsSync(join(process.cwd(), `public/assets/img/map/ch01/cining/standees/${name}.webp`)), `${name}.webp 仍存在`).toBe(false);
+      expect(name in CINING_ASSET_KEYS.map.standees, `keys.ts 仍有 standees.${name}`).toBe(false);
+    }
+    for (const file of ['src/assets/keys.ts', 'src/assets/bundles.ts']) {
+      const text = readFileSync(join(process.cwd(), file), 'utf8');
+      expect(text, `${file} 仍在引用 standee.rail/post`).not.toMatch(/standee\.(?:rail|post)\b|standees\/(?:rail|post)\.webp/);
+    }
+    const catalog = readFileSync(join(process.cwd(), 'src/assets/catalog.gen.json'), 'utf8');
+    expect(catalog, 'catalog.gen.json 仍登记 rail/post 贴图').not.toMatch(/standees\/(?:rail|post)\.webp/);
   });
 });

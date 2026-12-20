@@ -1209,8 +1209,6 @@ export const CINING_ASSET_KEYS = {
       reeds: 'img.map.ch01.cining.standee.reeds',
       hosta: 'img.map.ch01.cining.standee.hosta',
       hedgeH: 'img.map.ch01.cining.standee.hedgeH',
-      rail: 'img.map.ch01.cining.standee.rail',
-      post: 'img.map.ch01.cining.standee.post',
       peonyPink: 'img.map.ch01.cining.standee.peonyPink',
       peonyWhite: 'img.map.ch01.cining.standee.peonyWhite',
     } as const,

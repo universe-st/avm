@@ -35,13 +35,13 @@ OUT = ROOT / "public" / "assets" / "img" / "map" / "ch01" / "cining" / "standees
 REPORT = ROOT / ".evidence" / "cining-polish" / "garden" / "slice-report.json"
 MAT_REFS = ROOT / ".evidence" / "cining-polish" / "garden" / "assets-src" / "mat-swatches"
 
-# 运行时真正用到的 12 类立物（与 CINING_MAP_STANDEES 的唯一类型一致）。
-# 半截檐 eave（2026-12-19）与残碑 stele（2026-12-20 邮件 258）已按实机反馈移除；
-# stele 的源切片 assets-src/cining-polish/slices/stele.png 仅作历史存档，不再切、不再发布。
+# 运行时真正用到的 10 类立物（与 CINING_MAP_STANDEES 的唯一类型一致）。
+# 半截檐 eave（2026-12-19）、残碑 stele（2026-12-20 邮件 258）与东院白石栏/望柱
+# rail/post（2026-12-20 邮件 259）已按实机反馈移除；它们的源切片仅作历史存档，不再切、不再发布。
 # lotus / petals 只烘进底图，不发布 runtime 贴片；其余 4 件（potted/hedge-corner/bank/rock-small）不切也不发布。
 RUNTIME_SPRITES = {
     "tree-bloom", "tree-bare", "peony-main", "rockery", "lantern",
-    "reeds", "hosta", "hedge-h", "rail", "post", "peony-pink", "peony-white",
+    "reeds", "hosta", "hedge-h", "peony-pink", "peony-white",
 }
 BAKED_ONLY_SPRITES = {"lotus", "petals"}
 
@@ -56,8 +56,6 @@ C_ITEM_BOXES = [
     ("hosta", (549, 626, 982, 929)),
     ("hedge-h", (1069, 670, 1488, 873)),
     # row 2
-    ("rail", (51, 1137, 463, 1427)),
-    ("post", (674, 1073, 853, 1491)),
     ("lotus", (1574, 1116, 2006, 1448)),
     # row 3
     ("petals", (55, 1712, 455, 1886)),
@@ -220,10 +218,10 @@ def main() -> None:
     # ---------- C 小品水岸（4×4 透明） ----------
     # 牡丹两色同样按 0.55 整体缩：pink 96→53（最大花头 56→31 源px），white 98→54（48→26）。
     target_h = {
-        "lantern": 140, "post": 140, "peony-pink": 53, "peony-white": 54,
+        "lantern": 140, "peony-pink": 53, "peony-white": 54,
     }
     target_w = {
-        "reeds": 120, "hosta": 124, "hedge-h": 148, "rail": 192,
+        "reeds": 120, "hosta": 124, "hedge-h": 148,
         "lotus": 140, "petals": 104,
     }
     for name, box in C_ITEM_BOXES:

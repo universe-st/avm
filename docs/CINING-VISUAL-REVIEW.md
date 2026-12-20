@@ -108,3 +108,29 @@ AGENTS.md 新增硬规则 57（立物删改要同时管画面/资源/碰撞、`o
 - `pnpm check`：244 文件 / 2575 用例 / 408 资源键全绿。
 - 390×844、`hud=0` 真机截图（`.evidence/email/258/after/`，9 张，0 console error）：原石碑 4 机位均无石碑；5c 北墙花池与 5d 南夹道/南露台花坛都有花且花头小于主角头；信箱图 `.evidence/email/258/img0.jpg` 为改前对照。
 - 花头尺寸护栏：`PEONY_HEAD_RATIO`（实测最大花头 ÷ 切片宽）× 生成物 `w` ≤ 主角头宽 76.7 设计 px；整丛高 ≤ 肩线 + 8。
+
+## 8. 2026-12-20 用户反馈：东院白石栏板与望柱（邮件 259）
+
+用户邮件 259（2026-12-20 08:42，「avm-慈宁宫修改2」）原文：「这种透视明显有问题，和周围场景格格不入的物件（那个莫名其妙的白扶手），还是去掉吧。」截图 `.evidence/email/259/img0.jpg`（530×1188）显示东石院叠石下方、宝箱旁边有一段白石栏板 + 望柱，横向摆在青砖上，与周围透视/比例不协调；玩家站在它左侧。本轮**未调用任何 AI 生成、无计费**，也没有保留替代物件——按用户原话直接去掉、恢复可走石面。
+
+### 8.1 彻底移除与 8 个挡路格改可走
+
+- 立物：`CINING_PROPS` 删除东院 8 条 `kind: 'lowwall'`（`[36,55]`–`[39,55]`、`[36,56]`–`[39,56]`）；**西院 2 条 `lowwall`（`[7,48]`、`[7,49]`）与其 `hedge-h` + `hosta` 立物保留不动**。
+- 碰撞：`CINING_ROOM_ASCII` 两行 `cols 36–39` 的 8 个 `o` 全部改为 `.`（`o` 192→184，`.` 1530→1538），不再留下隐形障碍；20 个宝箱、9 条巡逻路径坐标、门/桥/四狮/双闩判定均未改，既有全状态 BFS 与宝箱/巡逻可达性测试全绿。
+- 生成链：`tools/compose-cining-map.py` 删 `STANDEE_KEY.rail/post`，`5e` 段只保留「分区标题含西」的绿篱 + 玉簪分支（东院石栏分支删除），并更新注释与生成物注释；`tools/slice-cining-materials.py` 的 `RUNTIME_SPRITES` 12→10、`C_ITEM_BOXES`/`target_h`/`target_w` 移除 `rail`/`post`，`assets-src/cining-polish/slices/{rail,post}.png` 仅留作历史源文件，不再切、不再发布。
+- 运行期资源：`src/assets/keys.ts` 的 `CINING_ASSET_KEYS.map.standees` 与 `src/assets/bundles.ts` 的 `ch01.cining` 删除 `rail`（白石栏板）/`post`（白石望柱）；删除 `public/assets/img/map/ch01/cining/standees/{rail,post}.webp`；`pnpm assets:scan` 重算 `src/assets/catalog.gen.json`，资源键 408→406。
+
+### 8.2 重生成与差异核对
+
+- `python3 tools/slice-cining-materials.py`：`sprites=12`（10 类运行时立物 + 只烘底图的 lotus/petals），10 张运行时 webp 与既有切片文件均无内容变化。
+- `python3 tools/compose-cining-map.py`：立物 86→84 处（唯一类型 12→10 类）；产物中只有 `public/assets/img/map/ch01/cining/terrain-7.webp`（271172→271302 B）与 `src/world/cining-map.gen.ts`（删除 `rail`/`post` 两条 + 注释）变化。其余 7 块底图、3 张倒影、4 帧红绸与存档缩略图逐字节不变（sha256 对拍一致），合成确定性正常，258 的牡丹缩尺/5d 修复/石碑删除全部保留。
+- `terrain-7.webp` 像素差（阈值 >24）集中在块内 `x 577–771, y 118–171`，换算为图块 `cols ≈36–40, rows ≈56–57`，即原白石栏的地面投影区域；没有别处的立物残影。
+
+### 8.3 护栏与实机复验
+
+- `test/cining-visual-coherence.test.ts` 新增 describe「东院白石栏/望柱不得回归（2026-12-20 邮件 259）」3 条：① 东院 8 格为 `.`、`lowwall` 只剩 `[7,48]`/`[7,49]` 且西院 2 格仍为 `o`；② `CINING_PROPS`/`CINING_MAP_STANDEES` 不再有 `rail`/`post`、`hedge-h` 仍保留；③ 运行期无 `rail`/`post` 贴图、资源键、`keys.ts`/`bundles.ts` 引用与 catalog 条目。原有 stele、花头尺寸、`o` 格必须有道具等断言全部保留。
+- `pnpm check`：**244 文件 / 2578 用例 / 406 资源键全绿**（原 2575 用例 + 新增 3 条；资源键 408→406）。
+- 390×844 CSS、DPR 2、`hud=0` 真 Chromium 实机取证（`.evidence/email/259/after/` 6 张，0 console error；报告 `report-after.json`）：`east-original-view` 为原白栏信箱同机位（玩家在左侧，石栏/望柱消失）；`east-walk-through` 用真实键盘从 `(35,55)` 按住 D 走到 `(37,55)`、再按住 S 到 `(37,56)`，证明原两行栏格都能实际走入；`east-stand-upper`/`east-stand-lower` 分别站到原上/下排栏格；`west-hedge-retained`/`west-hedge-front` 为西院绿篱 + 玉簪保留对照。每张快照均记录 `standeeCount=84`、`railPostStandees=0`、`eastRows` 两行 `....`、`spotRowsWalkable=true`。
+- 对照板：`.evidence/email/259/board-before-after.jpg`（左信箱原图、中改后同机位、右真键盘穿行）与 `.evidence/email/259/board-east-west.jpg`（6 张实机联络板）；脚本 `capture-259.mjs` / `build-boards.py`，dev server 为临时 5173 端口，取证后已停止。
+
+遗留：本轮只做代码/素材/测试/文档与浏览器实机；未重打 APK、未提交/推送、未发邮件；`rail.png`/`post.png` 源切片按 258 对 stele 的口径保留为历史文件（不参与切图与发布）。

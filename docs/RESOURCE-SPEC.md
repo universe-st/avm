@@ -388,7 +388,7 @@ UI 只认 `LoadState`（`src/assets/types.ts`）：
 
 ### C06 慈宁宫宫苑美术（2026-12-19 美化版：Seedream 5.5 切片 + Pillow 合成）
 
-来源：Seedream 5.5 2048² 的 B/C 切片（A 仅底排 5 块材质作本地参考、不入库且生成器不读；任务与口径见 `docs/ASSET-CREDITS.md` §33）经 `tools/slice-cining-materials.py` → `tools/compose-cining-map.py` 合成；`tools/cining_art.py` 仍程序画地砖/墙檐/水面。现行非纯 Pillow：8 块底图、3 张倒影、4 帧红绸、13 张立物贴图（`CINING_MAP_STANDEES` 2026-12-19 视觉复审后实摆 57 处/13 种）、1 张石狮转向图集（见 §34），lotus/petals 烘入底图。半截檐 `eave` 已按用户实机反馈从运行时与切片源中删除。`tools/compose-cining-battle.py` 仍生成本地战斗地板。
+来源：Seedream 5.5 2048² 的 B/C 切片（A 仅底排 5 块材质作本地参考、不入库且生成器不读；任务与口径见 `docs/ASSET-CREDITS.md` §33）经 `tools/slice-cining-materials.py` → `tools/compose-cining-map.py` 合成；`tools/cining_art.py` 仍程序画地砖/墙檐/水面。现行非纯 Pillow：8 块底图、3 张倒影、4 帧红绸、10 张立物贴图（`CINING_MAP_STANDEES` 2026-12-20 邮件 259 后实摆 84 处/10 种）、1 张石狮转向图集（见 §34），lotus/petals 烘入底图。半截檐 `eave`（2026-12-19）、残碑 `stele`（2026-12-20 邮件 258）与东院白石栏板/望柱 `rail`/`post`（2026-12-20 邮件 259）已按用户实机反馈从运行时删除。`tools/compose-cining-battle.py` 仍生成本地战斗地板。
 
 **地图坐标**：48×72 格，96 设计 px/格；源图 48 px/格，游戏内整数 2× 显示 NEAREST。8 块分块 24×18 格 → 每块 **1152×864**（单边 < 2048 手机纹理上限），世界坐标 `(col×96, row×96)`。
 
@@ -396,7 +396,7 @@ UI 只认 `LoadState`（`src/assets/types.ts`）：
 
 | key | `assets/img/map/ch01/cining/` | 尺寸（RGBA） | 字节 | 用途 |
 | --- | --- | --- | ---: | --- |
-| `img.map.ch01.cining.terrain0..7` | `terrain-0..7.webp` | 1152×864 ×8 | 192252 / 189656 / 137672 / 135058 / 175324 / 154530 / 173928 / 158452 | 正交底图：青灰宫砖/旧暖砖/花径/台基/廊下/草土/水面/朱墙金琉璃檐/断桥残桩/花池/牡丹/假山/石灯/水岸（半截檐、残碑立物已于 2026-12-19/20 删除） |
+| `img.map.ch01.cining.terrain0..7` | `terrain-0..7.webp` | 1152×864 ×8 | 192252 / 189656 / 137672 / 135058 / 175324 / 154530 / 173928 / 158452 | 正交底图：青灰宫砖/旧暖砖/花径/台基/廊下/草土/水面/朱墙金琉璃檐/断桥残桩/花池/牡丹/假山/石灯/水岸（半截檐、残碑、东院白石栏/望柱立物已于 2026-12-19/20 删除） |
 | `img.map.ch01.cining.reflection` | `reflection.webp` | 912×528 | 57966 | 断桥池倒影：左半繁花右半枯枝（RGBA，独立层） |
 | `img.map.ch01.cining.reflectionNorthHalf` | `reflection-north-half.webp` | 432×288 | 25468 | 北侧四狮庭水池倒影·初始：半繁花半枯枝同树 + 红绸（与 whole 同矩形） |
 | `img.map.ch01.cining.reflectionNorthWhole` | `reflection-north-whole.webp` | 432×288 | 43822 | 北侧四狮庭水池倒影·四狮全对后合为整树（garden 按 `state.lions == CINING_LION_TARGET` 切换） |
@@ -409,6 +409,7 @@ UI 只认 `LoadState`（`src/assets/types.ts`）：
 - **石狮（C4 机关）**：`img.map.ch01.cining.lionTurn` → `assets/img/map/ch01/cining/lion-turn.webp`，1408×1056＝8×6×176²（48 帧，脚底 166），534,302 B；独立图集不烘底图，北起顺时针四向/连转、近身显形与减弱动效见 `docs/ASSET-CREDITS.md` §34。
 - **视觉复审后的当前清单（2026-12-19 晚，追加删除半截檐后）**：底图 `terrain-0..7.webp` 为 341814 / 340718 / 247540 / 253256 / 317030 / 272696 / 294580 / 271172 B；立物 57 处/13 类（芦苇只在水内 8、草格高花 5 与无花坛支撑的大花 4 移除、半截檐 4 全删）；机关石材改为暖汉白玉 / 青石，莲座、水槽、门框为程序绘制；`standees/eave.webp`、keys/bundles 对应项与源切片 `eave.png` 已删，资源 key 409→408。说明与对照图见 [CINING-VISUAL-REVIEW.md](CINING-VISUAL-REVIEW.md)。
 - **当前包体（磁盘实测，视觉复审后）**：`ch01.cining` 29 张共 3,253,150 B（约 3.10 MiB），预算 12 MiB；`battle.cining` 1 张可选底图 38,424 B，预算 2 MiB；`core` 存档缩略图 96×96 3,926 B。
+- **邮件 259 后的当前清单（2026-12-20 东院白石栏/望柱删除后）**：8 块底图字节为 341670 / 340780 / 247540 / 253256 / 317030 / 272696 / 294580 / 271302 B（相对上一提交仅 `terrain-7.webp` 变化：271172→271302 B，去掉原石栏地面投影）；立物 84 处/10 类（`rail`/`post` 已从 `keys.ts`/`bundles.ts`/`catalog.gen.json`/发布贴图与生成物删除）。`ch01.cining` 26 张共 3,208,398 B（约 3.06 MiB），预算 12 MiB；`battle.cining` 1 张可选底图 38,424 B，预算 2 MiB。资源 key 408→406。说明与对照图见 [CINING-VISUAL-REVIEW.md](CINING-VISUAL-REVIEW.md) §8。
 
 - **2026-12-19 接入宫苑探索曲**：新增 `ch01.outdoor` 单曲包（`audio.bgm.ch01_outdoor`，`public/assets/audio/bgm/ch01_outdoor.mp3`，2,785,152 B ≈ 2.66 MiB，预算 3 MiB）；原始文件 `assets-src/audio/ch01_outdoor_source.mp3`（4,273,686 B，候选 B）。`ch01Cining` 与舞台 `scene.ch01.cining` 的 `requires` 增补 `ch01.outdoor`；`ch01.cining` 的 29 图清单未变。`ch01.stealth` 仍含御膳房原曲《梁上君子》，慈宁宫因潜行素材仍会带上旧曲，但绑定与播放的是新曲——后续若拆 `ch01.stealth` 时记得到时再瘦身。
 - `src/audio/cining-sound.ts` 用 Web Audio 合成庭院环境声。`CiningGarden` 在创建和销毁时分别调用 `ciningSfx.startAmbience` 和 `stopAmbience`。探索场景沿用 `ch01Kitchen` 背景音乐和脚步声。

@@ -64,7 +64,7 @@ export const CINING_GARDEN_FX_INTERVAL_MS = 1000 / 30;
  * 美化分层（2026-12-19）
  * ----------------------
  * - ground 底图仍烘在 8 块 terrain（雾下、角色下）：地砖/水面基底/墙檐/地面落瓣等。
- * - standees：树、牡丹、叠石、石灯、绿篱/白石栏、芦苇等独立立物；深度走
+ * - standees：树、牡丹、叠石、石灯、绿篱、芦苇等独立立物；深度走
  *   `ciningPropDepth(根底 y)`（与玩家/敌人/宝箱同一 `characterDepth` 表），能正确前后遮挡；显隐/透明度走
  *   `ciningRevealForCanopy`（`1 - ciningFogAlpha(state)` 同源）：未知全隐、已探索按雾常量淡出、
  *   可见/人在树冠下时 alpha=1（整件不透明，绝不把身后角色漏出来）。

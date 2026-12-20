@@ -62,8 +62,6 @@ STANDEE_KEY = {
     "reeds": "img.map.ch01.cining.standee.reeds",
     "hosta": "img.map.ch01.cining.standee.hosta",
     "hedge-h": "img.map.ch01.cining.standee.hedgeH",
-    "rail": "img.map.ch01.cining.standee.rail",
-    "post": "img.map.ch01.cining.standee.post",
     "peony-pink": "img.map.ch01.cining.standee.peonyPink",
     "peony-white": "img.map.ch01.cining.standee.peonyWhite",
 }
@@ -886,7 +884,9 @@ def main() -> None:
                 fy = by0 + (i + 0.55) * bh / n + rng.uniform(-2, 2)
                 add_standee(variants[(i + miny) % 3], cx + rng.uniform(-4, 4), fy)
 
-    # 5e) 矮墙（CINING_PROPS kind=lowwall）：西院花障（绿篱 + 攀花）/ 东院低石栏（白石栏板 + 望柱）
+    # 5e) 矮墙（CINING_PROPS kind=lowwall）：西院花障（绿篱 + 攀花）。
+    # 东院白石栏 + 望柱已按 2026-12-20 邮件 259 整体删除：与周围场景透视/比例不协调，
+    # 其 lowwall 道具与 8 个 `o` 挡路格一并移除（改回可走石面），这里不再生成任何石栏立物。
     for comp in biggest_components(lowwall_cells, min_size=1):
         cells_sorted = sorted(comp)
         xs = [c for c, _ in comp]; ys = [r for _, r in comp]
@@ -897,14 +897,11 @@ def main() -> None:
         bw, bh = (maxx - minx + 1) * S, (maxy - miny + 1) * S
         A.draw_contact_shadow(img, bx0 + bw / 2, by0 + bh + 2, bw / 2 + 8, 24, alpha=96)
         A.draw_contact_shadow(img, bx0 + bw / 2 + 6, by0 + bh - 4, bw / 2 - 4, 18, alpha=64)
-        if "西" in title:
-            # 西院花障：矮绿篱横段 + 转角（独立立物，底图只留地面柔影）
-            add_standee("hedge-h", bx0 + bw / 2 - 4, by0 + bh + 4)
-            add_standee("hosta", bx0 + bw / 2 + 16, by0 + bh - 2)
-        else:
-            # 东院低石栏：预制白石栏板整段（回纹/望柱/莲苞头），按组件底边锚定
-            add_standee("rail", bx0 + bw / 2, by0 + bh - 2)
-            add_standee("post", bx0 + bw + 10, by0 + bh - 2)
+        if "西" not in title:
+            continue
+        # 西院花障：矮绿篱横段 + 转角（独立立物，底图只留地面柔影）
+        add_standee("hedge-h", bx0 + bw / 2 - 4, by0 + bh + 4)
+        add_standee("hosta", bx0 + bw / 2 + 16, by0 + bh - 2)
 
     # 5f) 石灯（lantern）。残碑立物已按 2026-12-20 邮件 258 整体删除：
     # 石碑与宫苑氛围、人物比例都不合（用户实机图「很突兀」），这里不再生成、不再发布贴图。
@@ -1107,7 +1104,7 @@ def main() -> None:
     lines.append("  readonly weight: number;")
     lines.append("}")
     lines.append("")
-    lines.append("/** 宫苑立物（树/牡丹/叠石/石灯/绿篱/白石栏/芦苇等）：根底锚点世界 px。 */")
+    lines.append("/** 宫苑立物（树/牡丹/叠石/石灯/绿篱/芦苇等）：根底锚点世界 px。 */")
     lines.append("export interface CiningMapStandee {")
     lines.append("  readonly name: string;")
     lines.append("  readonly key: string;")

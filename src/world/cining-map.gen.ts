@@ -25,7 +25,7 @@ export interface CiningMapStandeeProbe {
   readonly weight: number;
 }
 
-/** 宫苑立物（树/牡丹/叠石/石灯/绿篱/白石栏/芦苇等）：根底锚点世界 px。 */
+/** 宫苑立物（树/牡丹/叠石/石灯/绿篱/芦苇等）：根底锚点世界 px。 */
 export interface CiningMapStandee {
   readonly name: string;
   readonly key: string;
@@ -176,8 +176,6 @@ export const CINING_MAP_STANDEES: readonly CiningMapStandee[] = [
   { name: "peony-pink", key: "img.map.ch01.cining.standee.peonyPink", x: 3604, y: 3355, w: 124, h: 106, col: 37, row: 34, flip: false, probes: [{ col: 37, row: 34, weight: 0.701 }] },
   { name: "hedge-h", key: "img.map.ch01.cining.standee.hedgeH", x: 712, y: 4808, w: 296, h: 144, col: 7, row: 50, flip: false, probes: [{ col: 7, row: 49, weight: 0.957 }, { col: 8, row: 49, weight: 0.86 }, { col: 6, row: 49, weight: 0.812 }, { col: 6, row: 48, weight: 0.336 }, { col: 7, row: 48, weight: 0.315 }, { col: 8, row: 48, weight: 0.214 }] },
   { name: "hosta", key: "img.map.ch01.cining.standee.hosta", x: 752, y: 4796, w: 248, h: 174, col: 7, row: 49, flip: false, probes: [{ col: 7, row: 49, weight: 0.84 }, { col: 7, row: 48, weight: 0.684 }, { col: 8, row: 49, weight: 0.684 }, { col: 8, row: 48, weight: 0.551 }, { col: 6, row: 49, weight: 0.242 }, { col: 6, row: 48, weight: 0.089 }] },
-  { name: "rail", key: "img.map.ch01.cining.standee.rail", x: 3648, y: 5468, w: 384, h: 270, col: 38, row: 56, flip: false, probes: [{ col: 39, row: 55, weight: 0.859 }, { col: 39, row: 56, weight: 0.852 }, { col: 36, row: 55, weight: 0.848 }, { col: 37, row: 55, weight: 0.831 }, { col: 38, row: 56, weight: 0.789 }, { col: 38, row: 55, weight: 0.764 }, { col: 37, row: 56, weight: 0.648 }, { col: 36, row: 56, weight: 0.504 }, { col: 36, row: 54, weight: 0.398 }, { col: 39, row: 54, weight: 0.304 }] },
-  { name: "post", key: "img.map.ch01.cining.standee.post", x: 3860, y: 5468, w: 120, h: 280, col: 40, row: 56, flip: false, probes: [{ col: 40, row: 56, weight: 0.664 }, { col: 40, row: 55, weight: 0.625 }, { col: 40, row: 54, weight: 0.467 }, { col: 39, row: 56, weight: 0.254 }, { col: 39, row: 55, weight: 0.167 }, { col: 39, row: 54, weight: 0.054 }] },
   { name: "lantern", key: "img.map.ch01.cining.standee.lantern", x: 528, y: 2996, w: 164, h: 280, col: 5, row: 31, flip: false, probes: [{ col: 5, row: 29, weight: 1.0 }, { col: 5, row: 30, weight: 0.798 }, { col: 5, row: 28, weight: 0.405 }, { col: 5, row: 31, weight: 0.148 }, { col: 6, row: 29, weight: 0.069 }, { col: 4, row: 29, weight: 0.067 }, { col: 6, row: 30, weight: 0.059 }, { col: 4, row: 30, weight: 0.057 }, { col: 6, row: 28, weight: 0.053 }] },
   { name: "lantern", key: "img.map.ch01.cining.standee.lantern", x: 1008, y: 5972, w: 164, h: 280, col: 10, row: 62, flip: false, probes: [{ col: 10, row: 60, weight: 1.0 }, { col: 10, row: 61, weight: 0.798 }, { col: 10, row: 59, weight: 0.405 }, { col: 10, row: 62, weight: 0.148 }, { col: 11, row: 60, weight: 0.069 }, { col: 9, row: 60, weight: 0.067 }, { col: 11, row: 61, weight: 0.059 }, { col: 9, row: 61, weight: 0.057 }, { col: 11, row: 59, weight: 0.053 }] },
   { name: "lantern", key: "img.map.ch01.cining.standee.lantern", x: 1008, y: 6644, w: 164, h: 280, col: 10, row: 69, flip: false, probes: [{ col: 10, row: 67, weight: 1.0 }, { col: 10, row: 68, weight: 0.798 }, { col: 10, row: 66, weight: 0.405 }, { col: 10, row: 69, weight: 0.148 }, { col: 11, row: 67, weight: 0.069 }, { col: 9, row: 67, weight: 0.067 }, { col: 11, row: 68, weight: 0.059 }, { col: 9, row: 68, weight: 0.057 }, { col: 11, row: 66, weight: 0.053 }] },

@@ -3003,8 +3003,6 @@ export const BUNDLES: Record<BundleId, BundleDef> = {
       { key: 'img.map.ch01.cining.standee.reeds', kind: 'image', url: 'assets/img/map/ch01/cining/standees/reeds.webp', label: '立物 · 芦苇菖蒲', tags: ['map', 'cining', 'standee'] },
       { key: 'img.map.ch01.cining.standee.hosta', kind: 'image', url: 'assets/img/map/ch01/cining/standees/hosta.webp', label: '立物 · 玉簪蕨草', tags: ['map', 'cining', 'standee'] },
       { key: 'img.map.ch01.cining.standee.hedgeH', kind: 'image', url: 'assets/img/map/ch01/cining/standees/hedge-h.webp', label: '立物 · 矮绿篱横段', tags: ['map', 'cining', 'standee'] },
-      { key: 'img.map.ch01.cining.standee.rail', kind: 'image', url: 'assets/img/map/ch01/cining/standees/rail.webp', label: '立物 · 白石栏板', tags: ['map', 'cining', 'standee'] },
-      { key: 'img.map.ch01.cining.standee.post', kind: 'image', url: 'assets/img/map/ch01/cining/standees/post.webp', label: '立物 · 白石望柱', tags: ['map', 'cining', 'standee'] },
       { key: 'img.map.ch01.cining.standee.peonyPink', kind: 'image', url: 'assets/img/map/ch01/cining/standees/peony-pink.webp', label: '立物 · 粉牡丹副丛', tags: ['map', 'cining', 'standee'] },
       { key: 'img.map.ch01.cining.standee.peonyWhite', kind: 'image', url: 'assets/img/map/ch01/cining/standees/peony-white.webp', label: '立物 · 白牡丹副丛', tags: ['map', 'cining', 'standee'] },
     ],
