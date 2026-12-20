@@ -3,7 +3,6 @@ import type { CiningContext, CiningGardenApi } from '../scenes/cining-context';
 import { LAYERS } from '../render/layers';
 import { CINING_ASSET_KEYS } from '../assets/keys';
 import { setPixelTextures } from '../ui/pixel';
-import { ciningSfx } from '../audio/cining-sound';
 import { tileKey } from '../map/core/vision';
 import {
   ciningPropDepth,
@@ -46,7 +45,9 @@ export const CINING_GARDEN_FX_INTERVAL_MS = 1000 / 30;
  *   水面微光、南池倒影轻摆、红绸 4 帧摆尾、花树与花径的落瓣。北庭无树，不画北池倒影。
  * - C4 画：门扇/门框、桥面栏杆与浮桥动画、四狮与旋转、水槽槽体与水流、漏窗灯影。本文件从不画它们。
  * - 不碰输入、不写存档、不持可变 state；只读 `ctx.explored`（剪影显隐）与 `ctx.reduced`（减弱动效）。
- * - 声音：只通过 `ciningSfx.startAmbience/stopAmbience` 持有露天环境床（audio 的 `src/audio/cining-sound.ts`，程序 WebAudio、零新增资源）；BGM/脚步仍归 C2。
+ * - 声音：**不放任何环境底噪**。2026-12-20 邮件 uid=262「慈宁宫的雾气噪声去掉」后，宫苑不再启动
+ *   `ciningSfx.startAmbience`（原「风过树叶」合成床）；机关短音仍由 `cining-puzzles` 走 `ciningSfx`，
+ *   BGM 归 `bgmManager`（`ch01Outdoor`）、脚步归 C2。`cining-sound.ts` 的环境床 API 保留给其它场景复用。
  *
  * 纹理与预算
  * ----------
@@ -120,13 +121,6 @@ export class CiningGarden implements CiningGardenApi {
     this.buildStandees();
     this.buildSilk();
     this.buildSilhouettes();
-    // 露天环境床（风过树叶的柔和底噪，程序 WebAudio、无新资源）：由 garden 持有生命周期，
-    // `ciningSfx` 自己乘 settings.sfx / 静音 / 页面隐藏，并自挂 SHUTDOWN 兜底；失败静默不阻断画面。
-    try {
-      ciningSfx.startAmbience(this.scene, { level: 0.55 });
-    } catch {
-      /* 环境音只是氛围，WebAudio 不可用时静默 */
-    }
   }
 
   // ------------------------------------------------------------------ 静态底图
@@ -497,11 +491,6 @@ export class CiningGarden implements CiningGardenApi {
   destroy(): void {
     if (this.destroyed) return;
     this.destroyed = true;
-    try {
-      ciningSfx.stopAmbience();
-    } catch {
-      /* 幂等：已停/未启动都安全 */
-    }
     for (const object of this.objects) {
       if (object && typeof object.destroy === 'function') object.destroy();
     }

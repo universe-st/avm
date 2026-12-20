@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -12,7 +12,11 @@ import { join } from 'node:path';
 
 vi.mock('../src/ui/pixel', () => ({ setPixelTextures: vi.fn() }));
 vi.mock('../src/audio/cining-sound', () => ({
-  ciningSfx: { startAmbience: vi.fn(() => true), setLevel: vi.fn(), stopAmbience: vi.fn() },
+  ciningSfx: {
+    startAmbience: vi.fn(() => true),
+    setAmbienceLevel: vi.fn(),
+    stopAmbience: vi.fn(),
+  },
 }));
 vi.mock('phaser', () => ({ default: {} }));
 
@@ -26,6 +30,10 @@ const ROOT = process.cwd();
 const GARDEN_SRC = readFileSync(join(ROOT, 'src/world/cining-garden.ts'), 'utf8');
 const GARDEN_CODE = GARDEN_SRC.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
 const PUZZLES_SRC = readFileSync(join(ROOT, 'src/world/cining-puzzles.ts'), 'utf8');
+
+beforeEach(() => {
+  vi.clearAllMocks();
+});
 
 interface FakeImage {
   x: number;
@@ -118,7 +126,7 @@ function makeWorld(lions: number[], reduced = false) {
 const byKey = (images: FakeImage[], key: string) => images.find((i) => i.key === key);
 
 describe('CiningGarden 运行时行为（假场景，北池无树倒影）', () => {
-  it('构造：只贴 8 底图 / 1 南池倒影 / 2 处红绸 / 立物，不再建任何北池倒影，环境床启动', () => {
+  it('构造：只贴 8 底图 / 1 南池倒影 / 2 处红绸 / 立物，不再建任何北池倒影，也不启动环境床', () => {
     const { ctx, images } = makeWorld([0, 0, 0, 0]);
     const garden = new CiningGarden(ctx as never);
     // 8 底图 + 1 南池倒影 + 2 处实体树红绸（西花树 / 东枯枝）+ 独立立物。
@@ -136,9 +144,10 @@ describe('CiningGarden 运行时行为（假场景，北池无树倒影）', () 
     const debug = garden.debug() as Record<string, unknown>;
     expect(debug).not.toHaveProperty('northReflectionWhole');
     expect(debug).not.toHaveProperty('northReflectionBlend');
-    // 环境床由 garden 持有。
-    expect(ciningSfx.startAmbience).toHaveBeenCalledTimes(1);
-    expect(ciningSfx.startAmbience).toHaveBeenCalledWith(ctx.scene, { level: 0.55 });
+    // 2026-12-20 邮件 uid=262：慈宁宫去掉「雾气噪声」（原风/树叶合成环境床），宫苑不再启动它。
+    expect(ciningSfx.startAmbience).not.toHaveBeenCalled();
+    expect(ciningSfx.setAmbienceLevel).not.toHaveBeenCalled();
+    expect(ciningSfx.stopAmbience).not.toHaveBeenCalled();
   });
 
   it('四狮全对 / 读档已解也不会变出整树倒影：图像清单与未解时一致，南池照常保留', () => {
@@ -157,7 +166,7 @@ describe('CiningGarden 运行时行为（假场景，北池无树倒影）', () 
     expect(g2.debug()).not.toHaveProperty('northReflectionBlend');
   });
 
-  it('reduced：南池倒影不摆、红绸停第 0 帧、不做粒子；环境音不停', () => {
+  it('reduced：南池倒影不摆、红绸停第 0 帧、不做粒子；不碰环境床', () => {
     const { ctx, images, graphics } = makeWorld([0, 0, 0, 0], true);
     const garden = new CiningGarden(ctx as never);
     // reduced 下不建落瓣 Graphics（少 1 个对象），仍保留水纹 Graphics 与剪影 Graphics。
@@ -167,6 +176,7 @@ describe('CiningGarden 运行时行为（假场景，北池无树倒影）', () 
     const silks = images.filter((i) => CINING_MAP_SILK.keys.includes(i.key as never));
     expect(silks.every((s) => s.key === CINING_MAP_SILK.keys[0])).toBe(true);
     expect(byKey(images, CINING_ASSET_KEYS.map.reflection)!.y).toBe(CINING_MAP_REFLECTION.y);
+    expect(ciningSfx.startAmbience).not.toHaveBeenCalled();
     expect(ciningSfx.stopAmbience).not.toHaveBeenCalled();
   });
 
@@ -256,11 +266,12 @@ describe('CiningGarden 运行时行为（假场景，北池无树倒影）', () 
     expect(silhouettes!.strokes).toBe(0);
   });
 
-  it('destroy()：停环境床、销毁全部对象、重复调用安全', () => {
+  it('destroy()：不持有/不停止环境床、销毁全部对象、重复调用安全', () => {
     const { ctx, images, graphics } = makeWorld([0, 0, 0, 0]);
     const garden = new CiningGarden(ctx as never);
     garden.destroy();
-    expect(ciningSfx.stopAmbience).toHaveBeenCalled();
+    expect(ciningSfx.startAmbience).not.toHaveBeenCalled();
+    expect(ciningSfx.stopAmbience).not.toHaveBeenCalled();
     expect(images.every((i) => i.destroyed)).toBe(true);
     expect(graphics.every((g) => g.destroyed)).toBe(true);
     expect(() => garden.destroy()).not.toThrow();

@@ -108,6 +108,25 @@ G–A–B–D–E（G 宫）上翻纯五度到 D–E–F♯–A–B（D 宫）�
   `ch01Outdoor`（`test/bgm.test.ts` 的检查点表已更新）。
 - 回归：`test/bgm.test.ts`（绑定/唯一 bundle/闭包）、`test/cining-flow.test.ts`（模块与舞台闭包）。
 
+### 3.0.5 慈宁宫去掉「雾气噪声」（2026-12-20 邮件 uid=262）
+
+用户原话（邮件标题「avm-音频修改」）：「慈宁宫的雾气噪声去掉。」
+
+- 判断：指 `CiningGarden` 构造时启动的露天环境床——`ciningSfx.startAmbience(scene, { level: 0.55 })`，
+  由 `CiningSoundGraph.startBed` 用白噪声缓冲 + 带通/LFO 合成「风过树叶」的持续底噪。它是慈宁宫里
+  唯一常驻的噪声床（石子/水/铜铃都是瞬态机关短音，BGM 是 `ch01Outdoor`）。
+- 改法：`CiningGarden` **不再启动也不再停止**环境床（不 import `cining-sound`、不调 `startAmbience /
+  setAmbienceLevel / stopAmbience`）。场景反复进出、销毁都不会留残留循环；`docs/CINING-ACCEPTANCE.md` 里
+  旧验收记录的「庭院环境声」按本条作废。
+- 保留：宫苑 BGM `ch01Outdoor`（`SCENE_BGM[ch01Cining] = sceneTrack('ch01Outdoor')`）与机关短音
+  `stoneTenon` / `bronzeBell` / `waterIntake`（`cining-puzzles` 调 `ciningSfx`）不变。
+- `src/audio/cining-sound.ts` 的环境床合成能力（`startAmbience` / `startBed` 等）**保留**给其它场景复用，
+  单测继续覆盖「复用宿主 context / 不叠第二张床 / stop 断开 / shutdown 收尾」；
+  但生产代码里不再有任何 `ciningSfx.startAmbience` 调用点。
+- 护栏：`test/cining-garden.test.ts`（源码无环境床引用）、`test/cining-garden-north.test.ts`
+  （构造 / update / destroy 都不调用环境床）、`test/cining-sound.test.ts`（环境床 API 保留 +
+  生产代码零调用点）。
+
 ### 3.1 寝室开场的特例
 
 寝室「睡觉戏」要求**只有呼噜声、不播 BGM**（`CH01-ACCEPTANCE.md` 的截图口径），但 `dorm.explore / dorm.after / ch01.complete` 三个检查点又要求进场景立刻有寝室曲。

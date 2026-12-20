@@ -130,3 +130,9 @@
 - 坚果云：`刺客大战矿工/刺客大战矿工-Android-v0.1.103-20261220-1005-慈宁宫立物与攻击动画.apk` 上传成功（93.8 MB）；回读下载 98,384,609 字节、SHA-256 与本地一致、`cmp` 逐字节一致。核实后删除旧 `刺客大战矿工-Android-v0.1.102-20261220-0030-全量审查优化.apk`，目录保留 0.1.103 APK、御膳房流程 MP4 与老麦八方向 ZIP。
 - 发版取证 `.evidence/release-0.1.103/`（`check-final.log`、`android-release.log`、`aapt-badging.txt`、`apksigner.txt`、`apk-sha256.txt`、`cloud-ls.txt`、`cloud-readback.txt`）。
 - 本轮只做了真 Chromium 竖屏预览与 APK 构建/签名核验；未做实体手机验收。
+
+## 2026-12-20 邮件 262 调整（慈宁宫去雾气噪声 · 测试窗口宫苑 BGM）
+
+- 邮件 uid=262 原文两行：「慈宁宫的bgm在首页测试窗口看不到，加进去。后续加新bgm一律在这里添加。」「慈宁宫的雾气噪声去掉。」
+- 音频：`CiningGarden` 不再启动/停止合成环境床（`ciningSfx.startAmbience/stopAmbience`），上方 C6 验收表里「庭院环境声」一项按此作废；机关短音（石榫/铜铃/接水）与 BGM `ch01Outdoor` 保留。口径见 `docs/AUDIO-BGM.md` §3.0.5、`docs/CINING-IMPLEMENTATION.md`「262」。
+- 测试入口：音乐区从固定 3/5 行内滚窗改为 2 列全量展示（390×844 首屏可见并点播《梁上君子 · 变调》），新 BGM 只登记 `BGM_TRACKS` 自动出现；口径见 `docs/STAGE-PREVIEW.md` §13。

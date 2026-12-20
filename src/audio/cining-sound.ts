@@ -1,7 +1,11 @@
 import { settings } from '../app/settings';
 
 /**
- * 慈宁宫 · 露天环境与机关专用音色（C6 音效）。
+ * 慈宁宫 · 机关专用音色（C6 音效；原露天环境床保留为可选能力）。
+ *
+ * 2026-12-20 邮件 uid=262「慈宁宫的雾气噪声去掉」：慈宁宫宫苑不再启动环境床
+ * （`CiningGarden` 已移除 `startAmbience/stopAmbience` 调用），只剩 `cining-puzzles` 的机关短音。
+ * 下面的环境床合成图（风/树叶噪声）**不删**，留给其它露天场景复用；本文件不得被宫苑再次自动启动。
  *
  * 为什么是合成而不是新素材
  * ------------------------
@@ -565,9 +569,9 @@ interface SfxTrace {
 /**
  * 慈宁宫音效引擎（单例）。
  *
- * 调用顺序建议：宿主场景 `create()` 里 `ciningSfx.attach(scene)`，
- * 进露天区 `startAmbience(level)`，每帧 `setAmbienceLevel(level)`，离开/销毁 `stopAmbience()`。
  * 短音可以在任何时刻直接调（会自己 `attach` 一次，拿不到 WebAudio 就静默）。
+ * 环境床（`startAmbience` / `setAmbienceLevel` / `stopAmbience`）作为可选能力保留给其它场景，
+ * 慈宁宫宫苑自 2026-12-20 起不再调用（`docs/AUDIO-BGM.md` §3.0.5）。
  */
 export class CiningSoundEngine {
   private context: AudioContext | null = null;
@@ -621,8 +625,8 @@ export class CiningSoundEngine {
   /**
    * 起（或改）环境床；重复调用不会叠第二张。返回是否真的挂上了。
    *
-   * 两种调用形态都支持（宿主侧写法不需要改）：
-   * - `startAmbience(scene, { level })`：顺手 attach 这个场景（garden 用的就是这条）；
+   * 两种调用形态都支持：
+   * - `startAmbience(scene, { level })`：顺手 attach 这个场景；
    * - `startAmbience(level)`：宿主已经 attach 过。
    */
   startAmbience(levelOrHost?: number | CiningSoundHost, options?: { readonly level?: number }): boolean {

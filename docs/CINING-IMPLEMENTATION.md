@@ -70,3 +70,10 @@
 - 新增 `tools/cining_soil.py`：256×256 可无缝平铺的频域噪声土纹 + 卵石 / 土块 / 碎叶 / 细枝 / 砂砾 / 苔点，`paint_soil_bed()` 裁进石沿内侧圆角矩形并叠沿边遮蔽、暖反光、湿痕苔点与高斯软植被暗影，`paint_soil_ellipse()` 用于 5g 树池；`--check` / `--selftest` 自检。
 - `tools/compose-cining-map.py` 5c / 5d / 5g 三处土面去掉平涂 `P["soil"]` 与两块不透明深绿椭圆，土面范围、石沿、牡丹摆位与碰撞不变；重跑后只 8 张 `terrain-*.webp` 与 `core/save_cining.webp` 字节变化（`ch01.cining` 24 张 3,131,992→3,185,634 B），`cining-map.gen.ts` / `reflection.webp` / `silk-*.webp` / 立物 / 石狮图集不变；`pnpm assets:scan` 后资源 key 仍 408。
 - 护栏 `test/cining-soil-texture.test.ts`（4 条）；`python3 tools/cining_soil.py --check` 14 块花坛内圈 std 11.8–21.8、梯度 4.24–6.18、纹理接缝 5.39/6.04 与内部中位 5.30/5.56 同量级。实机 390×844 CSS DPR2 `hud=0` 真 Chromium：改前 / 改后各 14 机位（覆盖全部花坛），standees=84、console 0 error；证据 `.evidence/email/261/`（`board-before-after-email.jpg`、`board-bed-closeups.jpg`、`board-after-beds.jpg`、`after/`、`before/`、`report-*.json`）。说明见 [CINING-VISUAL-REVIEW.md](CINING-VISUAL-REVIEW.md) §10。
+
+## 262 去掉「雾气噪声」+ 测试入口宫苑 BGM 可见（2026-12-20）
+
+- 用户邮件 uid=262：「慈宁宫的雾气噪声去掉。」判断为 `CiningGarden` 构造时启动的露天环境床（`ciningSfx.startAmbience(scene, { level: 0.55 })`，`CiningSoundGraph.startBed` 风/树叶白噪 + 带通/LFO 合成），是宫里唯一常驻噪声底床。
+- 改法：`CiningGarden` 移除 `cining-sound` import、`startAmbience` 启动与 `destroy()` 里的 `stopAmbience`；进出/重进/销毁都不再创建或停止环境床。**保留** BGM `ch01Outdoor` 与机关短音（`stoneTenon/bronzeBell/waterIntake`，由 `cining-puzzles` 调 `ciningSfx`）；`cining-sound.ts` 的环境床 API 保留给其它场景复用（`docs/AUDIO-BGM.md` §3.0.5）。
+- 护栏：`test/cining-garden.test.ts` 源码无 `startAmbience/setAmbienceLevel/stopAmbience/ciningSfx`；`test/cining-garden-north.test.ts` 构造/update/destroy 均不调用环境床；`test/cining-sound.test.ts` 生产代码零 `ciningSfx.startAmbience` 等调用点且 API 仍在。
+- 同封邮件前半「慈宁宫的 bgm 在首页测试窗口看不到」：真 Chromium 复现为测试入口音乐区固定 3 行（390×844 触屏）/5 行（桌面）的内滚窗把排第 9 的《梁上君子 · 变调》藏在视口外；改为 2 列 `Grid` 全量展示 `bgmMenuItems()`（短标题由 `BGM_TRACKS.label` 的《…》派生，播放中 ▶ 前缀 + 高亮 + 状态行），触屏场景区可见行数 3→2。证据 `.evidence/email/262/`、`docs/STAGE-PREVIEW.md` §13。

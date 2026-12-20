@@ -71,6 +71,22 @@ describe('音乐区块的清单与资源推导', () => {
     }
   });
 
+  it('每首曲子都有唯一紧凑标题，且由 BGM_TRACKS.label 自动派生（邮件 262：两列全量展示）', () => {
+    const items = bgmMenuItems();
+    const shortcuts = items.map((item) => item.shortLabel);
+    expect(new Set(shortcuts).size).toBe(shortcuts.length);
+    for (const item of items) {
+      expect(item.shortLabel.length).toBeGreaterThan(0);
+      expect(item.shortLabel.length).toBeLessThanOrEqual(item.label.length);
+      if (item.label.includes('《')) expect(item.label).toContain(item.shortLabel);
+    }
+    // 2026-12-20：慈宁宫的宫苑曲必须在测试窗口清单里，且短标题就是《梁上君子 · 变调》。
+    const cining = items.find((item) => item.id === 'ch01Outdoor');
+    expect(cining).toBeDefined();
+    expect(cining?.label).toBe(BGM_TRACKS.ch01Outdoor.label);
+    expect(cining?.shortLabel).toBe('《梁上君子 · 变调》');
+  });
+
   it('每首曲子都能从 BUNDLES 反查到所在 bundle，且该 bundle 里确实是这首音频', () => {
     for (const item of bgmMenuItems()) {
       const bundles = bundlesForTrack(item.id);
@@ -128,6 +144,22 @@ describe('「播放中」标记', () => {
     expect(label).toContain('加载中');
     expect(label).not.toContain('播放中');
     expect(bgmItemLabel(loading, idle)).toBe(BGM_TRACKS[loading].label);
+  });
+
+  it('两列按钮的紧凑文案：只显示《…》短标题，播放/加载用 ▶ / … 前缀（完整曲名留给状态行）', () => {
+    for (const item of bgmMenuItems()) {
+      expect(bgmItemLabel(item.id, idle, { compact: true })).toBe(item.shortLabel);
+    }
+    expect(
+      bgmItemLabel('ch01Outdoor', { playingId: 'ch01Outdoor', loadingId: null }, { compact: true }),
+    ).toBe('▶ 《梁上君子 · 变调》');
+    expect(
+      bgmItemLabel('ch01Outdoor', { playingId: null, loadingId: 'ch01Outdoor' }, { compact: true }),
+    ).toBe('… 《梁上君子 · 变调》');
+    // 默认（完整）模式口径不变：仍带「（播放中）」，状态行与旧测试继续可用。
+    expect(bgmItemLabel('ch01Outdoor', { playingId: 'ch01Outdoor', loadingId: null })).toBe(
+      '▶ 宫苑探索《梁上君子 · 变调》（播放中）',
+    );
   });
 });
 
@@ -267,5 +299,27 @@ describe('UI 不写第二份清单', () => {
     expect(source).toContain('bgmMenu.select(');
     expect(source).toContain('bgmManager.applySceneBinding()');
     expect(source).toContain('assetService.ensure(');
+  });
+
+  it('音乐区全量铺开（不再有固定行数内滚窗），BGM_TRACKS 里每一首自动出现且可达', () => {
+    // 2026-12-20 邮件 uid=262：旧版 MUSIC_ROWS = TOUCH ? 3 : 5 把第 9 首《梁上君子 · 变调》藏出视口。
+    const code = source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+    expect(code).not.toContain('MUSIC_ROWS');
+    expect(code).not.toContain('MUSIC_LIST_HEIGHT');
+    // 只剩场景目录那一个 Scroll；音乐区不套内层滚动窗。
+    expect((code.match(/Scroll\(\{/g) ?? []).length).toBe(1);
+    expect(code).toContain('Grid(');
+    expect(code).toContain('columns: MUSIC_COLUMNS');
+    // 清单整表遍历，不截断、不分页——后续加新 BGM 自动多一行。
+    expect(code).toContain('bgmMenuItems()');
+    expect(code).toContain('for (const track of tracks)');
+    expect(code).not.toMatch(/tracks\.slice\(/);
+    // 紧凑标题仍通过 bgmItemLabel 的 compact 开关从 BGM_TRACKS 派生。
+    expect(code).toMatch(/bgmItemLabel\([\s\S]*?compact:\s*true/);
+    // 每个条目都有一条 shortLabel，且数量等于 BGM_TRACKS（含 ch01Outdoor）。
+    const items = bgmMenuItems();
+    expect(items).toHaveLength(Object.keys(BGM_TRACKS).length);
+    expect(items.every((item) => item.shortLabel.length > 0)).toBe(true);
+    expect(items.some((item) => item.id === 'ch01Outdoor')).toBe(true);
   });
 });

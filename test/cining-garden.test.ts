@@ -256,7 +256,7 @@ describe('C6 cining-garden.ts 运行时纪律（源码级）', () => {
   it('不写存档 / 不播声音 / 不改 state / 不用 Math.random / 不写魔法 depth', () => {
     expect(GARDEN_CODE).not.toMatch(/Math\.random\s*\(/);
     expect(GARDEN_CODE).not.toMatch(/localStorage|saveProgress|saveSlot|writeSlot/);
-    // 声音只走 ciningSfx 的环境床：不直接碰 Phaser sound / audioDirector / bgmManager
+    // 宫苑自己不播任何声音（环境床已按邮件 262 移除；机关短音归 cining-puzzles，BGM 归 bgmManager）
     expect(GARDEN_CODE).not.toMatch(/\.sound\.|audioDirector|bgmManager|\.play\(/);
     expect(GARDEN_CODE).not.toMatch(/state\.\w+\s*=|state\.lions\.push/);
     // depth 只从 LAYERS 取
@@ -264,6 +264,15 @@ describe('C6 cining-garden.ts 运行时纪律（源码级）', () => {
     expect(GARDEN_SRC).toContain('LAYERS.background');
     expect(GARDEN_SRC).toContain('LAYERS.fog + 1');
     expect(GARDEN_SRC).toContain('LAYERS.props + 2');
+  });
+
+  it('不启动、不持有「雾气噪声」环境床（2026-12-20 邮件 uid=262）', () => {
+    // 慈宁宫宫苑不得再引用环境床 API 或 cining-sound；机关短音仍由 cining-puzzles 走 ciningSfx。
+    expect(GARDEN_CODE).not.toContain('startAmbience');
+    expect(GARDEN_CODE).not.toContain('setAmbienceLevel');
+    expect(GARDEN_CODE).not.toContain('stopAmbience');
+    expect(GARDEN_CODE).not.toContain('ciningSfx');
+    expect(GARDEN_CODE).not.toMatch(/audio\/cining-sound/);
   });
 
   it('暴露 CiningGarden(ctx) / update(dtMs) / destroy()，并有 reduced 降级与非暂停守卫', () => {

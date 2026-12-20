@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { settings } from '../src/app/settings';
@@ -411,5 +411,49 @@ describe('慈宁宫音效 · puzzles 接线', () => {
     expect(body).toContain('>= 0.8');
     const onLion = source.slice(source.indexOf('private onLion('), source.indexOf('private onExit('));
     expect(onLion).toContain('rate: rotation.aligned ? 0.82 : 0.62');
+  });
+});
+
+/**
+ * 2026-12-20 邮件 uid=262「慈宁宫的雾气噪声去掉」：
+ * 环境床合成能力保留（上面的单测仍证明它能起/能停/能复用），但生产代码里**不许任何场景**
+ * 再自动启动它；慈宁宫宫苑只保留机关短音走 `ciningSfx`。
+ */
+describe('慈宁宫音效 · 环境床不再被场景启动（邮件 262）', () => {
+  const root = join(process.cwd(), 'src');
+  const sources: { path: string; body: string }[] = [];
+  const walk = (dir: string): void => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const path = join(dir, entry.name);
+      if (entry.isDirectory()) walk(path);
+      else if (entry.name.endsWith('.ts')) {
+        sources.push({ path, body: readFileSync(path, 'utf8') });
+      }
+    }
+  };
+  walk(root);
+
+  it('生产代码没有 ciningSfx.startAmbience / setAmbienceLevel / stopAmbience 调用点', () => {
+    const callers = sources
+      .filter(({ path }) => !path.endsWith(join('src', 'audio', 'cining-sound.ts')))
+      .filter(({ body }) => /ciningSfx\s*\.\s*(startAmbience|setAmbienceLevel|stopAmbience)\s*\(/.test(body))
+      .map(({ path }) => path);
+    expect(callers).toEqual([]);
+  });
+
+  it('慈宁宫宫苑不再 import cining-sound，也不出现任何环境床字样', () => {
+    const garden = readFileSync(join(root, 'world', 'cining-garden.ts'), 'utf8');
+    const code = garden.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+    expect(code).not.toContain('cining-sound');
+    expect(code).not.toContain('ciningSfx');
+    expect(code).not.toMatch(/startAmbience|setAmbienceLevel|stopAmbience/);
+  });
+
+  it('环境床 API 保留给其它场景复用（start/stop 仍是 CiningSoundEngine 的方法）', () => {
+    const engine = readFileSync(join(root, 'audio', 'cining-sound.ts'), 'utf8');
+    expect(engine).toContain('startAmbience(levelOrHost');
+    expect(engine).toContain('setAmbienceLevel(level: number)');
+    expect(engine).toContain('stopAmbience(): void');
+    expect(engine).toContain('startBed(level: number)');
   });
 });

@@ -20,13 +20,39 @@ import { BGM_TRACKS, type BgmId } from './bgm-tracks';
 
 export interface BgmMenuItem {
   readonly id: BgmId;
+  /** 完整曲名（含场景/用途前缀），用作状态行与无障碍文案。 */
   readonly label: string;
+  /**
+   * 测试窗口按钮上的紧凑标题：从 `label` 的《…》里自动截出（不手写第二份曲名）。
+   * 两首曲子的《…》重名时退回完整 `label`，保证按钮仍然可区分。
+   */
+  readonly shortLabel: string;
+}
+
+/** 从完整曲名取《…》里的曲名；没有书名号就原样返回。 */
+export function compactBgmLabel(label: string): string {
+  const start = label.indexOf('《');
+  const end = label.lastIndexOf('》');
+  return start >= 0 && end > start ? label.slice(start, end + 1) : label;
 }
 
 /** 曲目清单：唯一真值是 `BGM_TRACKS`，顺序就是表里的书写顺序。 */
 export function bgmMenuItems(): readonly BgmMenuItem[] {
-  return (Object.keys(BGM_TRACKS) as BgmId[]).map((id) => ({ id, label: BGM_TRACKS[id].label }));
+  const items = (Object.keys(BGM_TRACKS) as BgmId[]).map((id) => {
+    const label = BGM_TRACKS[id].label;
+    return { id, label, shortLabel: compactBgmLabel(label) };
+  });
+  const counts = new Map<string, number>();
+  for (const item of items) counts.set(item.shortLabel, (counts.get(item.shortLabel) ?? 0) + 1);
+  // 重名的紧凑标题退回完整曲名，避免两首曲子抢同一个按钮文案。
+  return items.map((item) =>
+    (counts.get(item.shortLabel) ?? 0) > 1 ? { ...item, shortLabel: item.label } : item,
+  );
 }
+
+const BGM_SHORT_LABELS: ReadonlyMap<BgmId, string> = new Map(
+  bgmMenuItems().map((item) => [item.id, item.shortLabel]),
+);
 
 /** 某个资源 key 登记在哪些 bundle 里（正常只有一个；`BUNDLES` 是资源清单的唯一真值）。 */
 export function bundlesForAssetKey(key: string): readonly BundleId[] {
@@ -60,14 +86,22 @@ export const BGM_MENU_IDLE_NOTICE = '点击试听；再点一次停止。关闭�
 /** 加载超时上限：超过就告诉玩家，而不是让按钮一直停在「加载中」。 */
 export const BGM_LOAD_TIMEOUT_MS = 15_000;
 
-/** 一条曲目按钮上的文案。播放标记只可能出现在当前曲目上。 */
+/**
+ * 一条曲目按钮上的文案。播放标记只可能出现在当前曲目上。
+ *
+ * - 默认返回完整曲名（状态行/旧版长列表文案）；
+ * - `compact: true` 给测试窗口的两列按钮用：只显示《…》短标题，播放/加载用前缀 ▶ / … 标记，
+ *   「（播放中）/（加载中）」由下方状态行给出——两列按钮的半宽装不下完整前缀 + 完整曲名。
+ */
 export function bgmItemLabel(
   id: BgmId,
   view: Pick<BgmMenuView, 'playingId' | 'loadingId'>,
+  options: { readonly compact?: boolean } = {},
 ): string {
-  const label = BGM_TRACKS[id].label;
-  if (view.loadingId === id) return `… ${label}（加载中）`;
-  if (view.playingId === id) return `▶ ${label}（播放中）`;
+  const compact = options.compact === true;
+  const label = compact ? (BGM_SHORT_LABELS.get(id) ?? BGM_TRACKS[id].label) : BGM_TRACKS[id].label;
+  if (view.loadingId === id) return compact ? `… ${label}` : `… ${label}（加载中）`;
+  if (view.playingId === id) return compact ? `▶ ${label}` : `▶ ${label}（播放中）`;
   return label;
 }
 

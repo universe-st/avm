@@ -1,7 +1,7 @@
 import type { ModalHandle, MVVMPlugin } from '@phaser-mvvm/phaser';
 import { ref } from '@phaser-mvvm/core';
 import { TOUCH } from '../theme/touch-layout';
-import { Button, Column, Panel, Row, Scroll, Text } from '@phaser-mvvm/widgets/compose';
+import { Button, Column, Grid, Panel, Row, Scroll, Text } from '@phaser-mvvm/widgets/compose';
 import { listStages } from '../dev/stage-catalog';
 import { STAGE_KIND_LABEL, type StageDef, type StageKind } from '../dev/stage-types';
 import { audioDirector } from '../audio/audio-director';
@@ -55,21 +55,26 @@ const STAGE_BUTTON_HEIGHT = AVM_THEME.controlHeight.md;
 const STAGE_GROUP_LABEL_HEIGHT = 30;
 /** 场景区的行间距（按钮 ↔ 按钮、按钮 ↔ 小标题都是它）。 */
 const STAGE_ROW_GAP = 14;
-/** 音乐区：一屏能看到 5 首，其余滚动。 */
-const MUSIC_ROWS = TOUCH ? 3 : 5;
+/**
+ * 音乐区：全部曲目一次展开，不再装进固定高度的内层滚动窗。
+ *
+ * 2026-12-20 邮件 uid=262：12 首曲子里慈宁宫的《梁上君子 · 变调》排第 9，旧版
+ * `MUSIC_ROWS = TOUCH ? 3 : 5` 的滚动窗让它在 390×844 只露前 3 首时完全不可见，
+ * 用户以为没加。现在两列铺满全部条目（加新曲子自动多一行），播放/加载前缀与下方状态行
+ * 共同标出当前曲目；按钮短标题由 `bgmItemLabel(…, { compact: true })` 从 BGM_TRACKS 派生。
+ */
+const MUSIC_COLUMNS = 2;
 const MUSIC_BUTTON_HEIGHT = AVM_THEME.controlHeight.md;
 const MUSIC_ROW_GAP = TOUCH?.gap ?? 6;
 
 /** 场景区一屏最多露几条按钮（第一组不足就只露它有的，下一组的小标题整行被推出去）。 */
-const STAGE_VISIBLE_ROWS = TOUCH ? 3 : 4;
+const STAGE_VISIBLE_ROWS = TOUCH ? 2 : 4;
 
 /** 「小标题 + n 条按钮」正好贴满的高度：标题 + 间距 + n×(按钮 + 间距) − 最后一条下面的间距。 */
 function stageListHeight(firstGroupCount: number): number {
   const rows = Math.max(1, Math.min(STAGE_VISIBLE_ROWS, firstGroupCount));
   return STAGE_GROUP_LABEL_HEIGHT + rows * (STAGE_BUTTON_HEIGHT + STAGE_ROW_GAP);
 }
-
-const MUSIC_LIST_HEIGHT = MUSIC_ROWS * (MUSIC_BUTTON_HEIGHT + MUSIC_ROW_GAP) - MUSIC_ROW_GAP;
 
 export function openStageListModal(
   mvvm: MVVMPlugin,
@@ -155,16 +160,24 @@ export function openStageListModal(
             Text('音乐', { size: 'sm', tone: 'muted' });
             Text(`共 ${tracks.length} 首`, { size: 'xs', tone: 'muted' });
           });
-          Scroll({ height: MUSIC_LIST_HEIGHT, width: 'fill' }, () => {
-            Column({ width: 'fill', gap: MUSIC_ROW_GAP }, () => {
+          Grid(
+            {
+              width: 'fill',
+              columns: MUSIC_COLUMNS,
+              columnGap: MUSIC_ROW_GAP,
+              rowGap: MUSIC_ROW_GAP,
+            },
+            () => {
               for (const track of tracks) {
-                // label 来自 BGM_TRACKS；播放/加载标记只挂在对应那条上（bgmItemLabel 的判定）。
+                // 文案来自 BGM_TRACKS（紧凑标题也由 bgmItemLabel 自动派生）；
+                // 播放/加载前缀只挂在对应那条上。
                 Button(
                   () =>
-                    bgmItemLabel(track.id, {
-                      playingId: playingId.value,
-                      loadingId: loadingId.value,
-                    }),
+                    bgmItemLabel(
+                      track.id,
+                      { playingId: playingId.value, loadingId: loadingId.value },
+                      { compact: true },
+                    ),
                   {
                     variant: () => (playingId.value === track.id ? 'secondary' : 'ghost'),
                     size: 'md',
@@ -178,8 +191,8 @@ export function openStageListModal(
                   },
                 );
               }
-            });
-          });
+            },
+          );
           Text(() => notice.value || BGM_MENU_IDLE_NOTICE, { size: 'xs', tone: 'muted' });
           goldRule('fill');
           Row({ width: 'fill', justifyContent: 'center' }, () => {
