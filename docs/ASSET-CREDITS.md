@@ -1044,6 +1044,33 @@ v2 起改成每人一张、纯绿幕底（方便抠像），替换原来的 2×2
 - **兜底**：`battle-ch01-scene` 在 strip 缺失/加载失败时退回程序化 `nudge + slashArc`，不阻断回合；`test/battle-assets.test.ts` 守住 sheet 宽度 <4096、帧数/帧宽/`originX`。
 - 复核：上架前按火山方舟/游戏素材大师条款复核。
 
+#### 15.6.1 太监·幻影 / 金吾卫四技能攻击帧（2026-12-20 邮件 260-B）
+
+- 需求：用户邮件 uid=260（2026-12-20，「avm-慈宁宫修改」）第 1 条「慈宁宫的怪在战斗中的攻击动画也没生成」；本轮补齐太监与金吾卫（御膳房同 art 复用）的四个战斗技能帧条，不改战斗数值/技能表/行动规则。只生成这 4 条；两次按 lead 授权的同条重跑见下表。
+- 目的：敌人按 `art + skillId` 播自己的左向帧条，不再用程序化 nudge/斩击弧冒充；`eunuch` / `guard` / `cook+helper` / `miner` 都走公共纯查表 `enemyAttackStripFor()`（`src/assets/keys.ts`），未知技能或素材缺失仍回落。
+- 来源与首帧：复用左向透明静态图 `public/assets/img/character/ch01/kitchen/eunuch/eunuch_left.png`（bbox (59,23)-(165,394)）与 `guard/guard_left.png`（bbox (53,23)-(170,394)），各经 `tools/make-eunuch-guard-attack.py first-frame` 放到 **1080×1440 纯绿 `#00FF00`** 3:4 首帧（太监图占 x489–712 / y380–1160、金吾卫 x477–723 / y380–1160，人物高 780、脚底 y=1160）。首帧 PNG 只在 `.evidence/email/260-b/first-frames/`，不进仓库。
+- 生成方式：`game_material` sequence，先用 `guide({topic:"sequence"})` 确认流程：`createSequenceJob` → `uploadSequenceRef(firstFrame)` → `saveSequenceJob`（prompt + settings）→ `runSequenceVideo`（真实计费）→ `runSequenceFrames(count=10)` 本地抽帧 → 本地 Pillow 绿度软键/连通块清噪/去污染/并集归一/WebP q92/联络表/manifest。settings：MiniMax-H3 优云智算、duration 4、1080P、frameCount 10、cell 400×400、longEdge 1080；抽出的源帧为 816×1080（不是 810×1080）。
+- prompt 要点：每条写死「角色与首帧同脸同服饰同比例、单人全身、固定机位不推拉、侧视朝左、纯绿幕 #00FF00、无地面/影子/尘土/文字水印/第二人；动作从起势→发力→收势回到站姿」。v2 重跑把 `promptOptimizer` 关掉：拂尘横扫要求「小巧短尘尾（不超过身高一半）、肘部贴身、只到身前左侧一臂、不许甩过头顶或变成长白带」；袖里阴风在最前与最后反复强调「纯绿幕特效素材，严禁宫殿/室内/墙/地板/影子，只留人物+袖子+一小缕淡青气流」。
+- **作废记录（不删，供审计）**：
+  - `smxv6hcs7712929`（太监·拂尘横扫 v1）**discarded**：白拂尘被模型甩得过大，并集 782×641，400×400 宽受限整体压到人物站定高约 298（约 80%），不能保 371；按 lead 授权仅重跑一次。
+  - `smxv6hlv399c92e`（太监·袖里阴风 v1）**discarded**：模型把纯绿幕变成宫殿墙+地面投影，无法作为绿幕素材抠像；按 lead 授权仅重跑一次。
+- **最终入库 4 条**（全部 `battle.kitchen`，`battle.cining` 经 dependsOn 复用；`battle.common` / `battle.ch01` 不加载。均为 10 帧、10×400×400=4000×400、<4096、frameMs 55、WebP quality=92 RGBA）：
+
+  | 技能 | 文件 | jobId | hitFrame | originX | 站定高 / 全帧高范围 | 底边范围 | 成品并集宽（帧内宽范围） | 体积 B |
+  | --- | --- | --- | ---: | ---: | --- | --- | --- | ---: |
+  | `eunuch.sweep` 拂尘横扫 | `eunuch_attack_sweep.webp` | `smxv6lweg78d28c`（v2） | 4 | 0.61053 | 371 / 370–371 | 394 | 580（108–303） | 148422 |
+  | `eunuch.oil` 袖里阴风 | `eunuch_attack_oil.webp` | `smxv6lweo1445cc`（v2） | 4 | 0.66998 | 371 / 336–371 | 394 | 594（105–369） | 163548 |
+  | `guard.sweep` 铁臂横扫 | `guard_attack_sweep.webp` | `smxv6hlvc00d706` | 4 | 0.51398 | 372 / 355–372 | 390–394 | 496（118–301） | 181336 |
+  | `guard.oil` 禁军冲撞 | `guard_attack_oil.webp` | `smxv6hlvlcf5bc5` | 6 | 0.4527 | 371 / 339–371 | 393–394 | 454（119–289） | 166006 |
+
+  - 共同基准：首帧站定 bbox 高按统一系数缩到 371（四条 `scaleLimit=figure`；guard.sweep 落盘后 WebP 有损 alpha 阈值使首帧高 372，在 ±2 容差内）；**全片只用一个缩放系数、按并集 bbox 一次性等比摆放**，底边 394，绝不逐帧缩放/横纵压扁/裁切；动作中的蹲、前倾、抬袖是姿态降低，不是整体缩小。四条并集宽均 <400（无需因宽压矮）。
+  - `hitFrame` 取最大前伸/接触帧：eunuch.sweep f04、eunuch.oil f04、guard.sweep f04 的并集内容最左达 x=1；guard.oil f06 身体压得最低且最前伸（h=339、x0=1）。`originX` 是首帧脚底重心在成品帧内的实际 x / 400（太监 244.2、268.0；金吾卫 205.6、181.1），不是拍脑袋 0.5；右向镜像时 `BattleActor` 用 `1-originX`（实机采样 eunuch sweep 0.38947、oil 0.33002、guard sweep 0.48602、oil 0.5473，符合）。
+  - 实测检查（`python3 tools/make-eunuch-guard-attack.py verify` → `.evidence/email/260-b/attack-verify.json`）：四张均 `WEBP/RGBA`、尺寸 4000×400；每帧最外圈 1px alpha 最大 0，内容最小留白 1px，无肢体/拂尘/袖风顶边；半透明轮廓（alpha 1–128）剩余绿度 p95 = 6 / 16 / 6 / 5，最大值 23 / 34 / 24 / 34，绿度 >32 的像素占比分别 0 / 0.004% / 0 / 0.006%，无明显绿边。manifest 的逐帧 bbox 范围与落盘 WebP 解码一致。
+  - 动作观感：eunuch.oil 明确是抬宽袖向左推出淡青袖风；guard.oil 为沉身左前冲一步再回位；eunuch.sweep v2 读作抽尘蓄力→胸前向左短扫→回收（白尘尾紧凑、不再甩出长带）；guard.sweep 为装甲臂向左横抡。四条均为同一角色本体逐帧，无第二人/残影/背景。小限制：eunuch.sweep 是短促左右清理动作，不是长距离大刀光；eunuch.oil 的袖风只有一小缕，命中感靠战斗场景原有受击白闪/伤害数字补充。
+- 产出与复验工具：`python3 tools/make-eunuch-guard-attack.py first-frame|sheet|manifest|verify`；联络表 `assets-src/character/battle/eunuch-guard-attack-contact.png`（4×10 行，标 `★` 命中帧、底边绿线、originX 蓝线）；manifest `assets-src/character/battle/eunuch-guard-attack-manifest.json`（含 jobId、逐帧 bbox/帧源/摘要）；护栏 `test/battle-cining-attacks.test.ts`（文件头/WebP 尺寸/元数据与 manifest 对齐/全部慈宁宫技能有条/纯查表未知回落/资源闭包/像素 alpha·despill·留白·高度）。
+- 实机取证（390×844、DPR2、hud=0、真 Chromium CDP）：`battle.ch01.cining&phase=mid&hud=0&enemies=4&kinds=eunuch,guard&seed=1`，用真实待机动作推进回合（临时 QA profile 关 `dormHints` 防教学聚光遮挡；预览不写进度），四个技能各截一条实机逐帧条/GIF：`.evidence/email/260-b/attacks/attack-overview.jpg`、`attacks/strips/*-strip.jpg`、`attacks/gifs/*-{zoom,full}.gif`、`attack-report.json`（各技能实机 10 帧计时、key、flip/originX、console 0 error/0 exception）。御膳房资源闭包实机另证：`battle.ch01.kitchen` 内四 key 均已加载且以 `BattleLaunchData(kinds:eunuch,guard)` 构造时两 actor 的 `attacks` 表正确（`.evidence/email/260-b/kitchen-shared-report.json`）。
+- 复核：上架前按火山方舟/游戏素材大师条款复核，商店页注明「AI 生成美术」。
+
 ### 15.7 周全·拿到「解」之后的匕首战斗素材（2026-12-07 邮件 247）
 
 - 需求原话：「在御膳房获得“解”之后，周全的待机姿态就应该改成手握匕首的。（确保在皇宫第一场战斗里没有带匕首的动画）」「“普通攻击”和“解离突刺”的攻击动画应该做区分，后者应该更帅一些」「防御姿态也应该手持匕首」。
@@ -1646,7 +1673,7 @@ v2 起改成每人一张、纯绿幕底（方便抠像），替换原来的 2×2
 - 来源方式：**本地 Pillow 程序化像素画 + 合成，未调用游戏素材大师、未调用任何付费/AI 生成、未删除既有素材**。固定 seed（20261219 等，见脚本），同源可完全复现。
 - 脚本：
   - `tools/cining_art.py` 绘制地砖、旧砖、花径、台基、廊下、草土、门槛、池水、波纹、荷叶、落瓣、池岸、断桥残桩、朱墙金琉璃檐、海棠（盛花和枯枝共用树形）、牡丹丛、假山、半截檐、石灯、残碑、芦苇、盆栽和红绸结。
-  - `tools/compose-cining-map.py`：读 C1 `src/map/rooms/ch01-cining.ts`（`CINING_ROOM_ASCII`、`CINING_TERRAIN`、`CINING_TREES`、`CINING_GATES`、`CINING_POINTS`、`CINING_ZONES`、`CINING_PROPS`、`CINING_WATERWORKS`），生成 8 块 1152×864 底图、南池倒影 912×528、北池倒影两态 432×288、红绸 4 帧 36×34、`core` 存档缩略图 96×96，并写 `src/world/cining-map.gen.ts`。所有 webp 为临时文件 + `os.replace` 原子写。
+  - `tools/compose-cining-map.py`：读 C1 `src/map/rooms/ch01-cining.ts`（`CINING_ROOM_ASCII`、`CINING_TERRAIN`、`CINING_TREES`、`CINING_GATES`、`CINING_POINTS`、`CINING_ZONES`、`CINING_PROPS`、`CINING_WATERWORKS`），生成 8 块 1152×864 底图、南池倒影 912×528、北池倒影两态 432×288、红绸 4 帧 36×34、`core` 存档缩略图 96×96，并写 `src/world/cining-map.gen.ts`。所有 webp 为临时文件 + `os.replace` 原子写。**（历史：北池两态倒影于 2026-12-20 邮件 260-B 已删，见 §39；南池倒影保留。）**
   - `tools/compose-cining-battle.py`：720×1280 庭院战斗舞台（中央 x∈[80,640] y∈[380,940] 硬净空；无人物/点位圈/文字）。
 - 输出与 key 见 [RESOURCE-SPEC C06](RESOURCE-SPEC.md) 当前「慈宁宫宫苑美术」条目。
 - 版权/授权：以上全部为本仓库内程序生成的原创位图，不含第三方图片、字体或模型输出；使用 Pillow（HPND 许可证，已为项目现有工具依赖）。
@@ -1668,7 +1695,7 @@ v2 起改成每人一张、纯绿幕底（方便抠像），替换原来的 2×2
 ## 33. 慈宁宫地景与立物（2026-12-19，Seedream 5.5 2K 三图 + Pillow 合成；不含石狮）
 
 - 来源：Seedream 5.5 2048×2048 各 1 图：B 主景 `imxublcu3c851eb`（海棠盛/枯、牡丹主景、叠石）、C 水岸小景 `imxudhdbg980c57`（4×4 透明小品）、A 材质 `imxudh4o2ad6b81`（仅底排 5 块材质）。`tools/slice-cining-materials.py` 从本地 job 原图切出 `assets-src/cining-polish/slices/` 16 张（14 张运行时立物 + lotus/petals 2 张仅供烘焙）；A 的 5 张 `mat-*.png` 只作参考存 `.evidence/cining-polish/garden/assets-src/mat-swatches/`，生成器不读、不入库，人物分镜不用。
-- 烘焙/独立：`tools/compose-cining-map.py` 只读上述切片。独立立物 `CINING_MAP_STANDEES` 实摆 70 处/14 种（B 4：海棠盛/枯、牡丹主景、叠石；C 10：宫灯、残碑、半檐、绿篱横段、玉簪、白石栏板、望柱、芦苇、粉/白牡丹），另 4 项未用切片已移除；8 块底图仍由 `cining_art.py` 程序画，lotus/petals 烘入底图，B 海棠另烘南/北池倒影。**2026-12-19 晚视觉复审后为 57 处/13 种（半截檐 eave 已删除，见 §35）；2026-12-20 邮件 258 再删残碑、牡丹切片缩到 0.55 并加密，见 §37；同日邮件 259 再删东院白石栏/望柱，实摆 84 处/10 种，见 §38。**
+- 烘焙/独立：`tools/compose-cining-map.py` 只读上述切片。独立立物 `CINING_MAP_STANDEES` 实摆 70 处/14 种（B 4：海棠盛/枯、牡丹主景、叠石；C 10：宫灯、残碑、半檐、绿篱横段、玉簪、白石栏板、望柱、芦苇、粉/白牡丹），另 4 项未用切片已移除；8 块底图仍由 `cining_art.py` 程序画，lotus/petals 烘入底图，B 海棠另烘南池倒影（**历史：北池倒影两态 2026-12-20 邮件 260-B 已删，见 §39**）。**2026-12-19 晚视觉复审后为 57 处/13 种（半截檐 eave 已删除，见 §35）；2026-12-20 邮件 258 再删残碑、牡丹切片缩到 0.55 并加密，见 §37；同日邮件 259 再删东院白石栏/望柱，实摆 84 处/10 种，见 §38。**
 - 更新/复验：改材依次跑 `python3 tools/slice-cining-materials.py` → `python3 tools/compose-cining-map.py` → `pnpm assets:scan && pnpm assets:check`。前后实测用 `.evidence/cining-polish/garden/capture-evidence.mjs`（390×844、`?stage=scene.ch01.cining&hud=0`，旧 5195/新 5194 同 11 坐标；另测树冠下、陌生叶缘、善变树前/后，NPC 用 `capture-npc.mjs`），产物 `before/after/`、`evidence-report.json`、`npc-occlusion.json`。
 
 ## 34. 慈宁宫石狮转向图集（2026-12-19，Seedream 5.5 2K 源图 + 转圈切图）
@@ -1704,4 +1731,13 @@ v2 起改成每人一张、纯绿幕底（方便抠像），替换原来的 2×2
 
 - 用户邮件 259（kuangthree@qq.com，「avm-慈宁宫修改2」）：「这种透视明显有问题，和周围场景格格不入的物件（那个莫名其妙的白扶手），还是去掉吧。」截图 `.evidence/email/259/img0.jpg` 为东石院叠石下方、宝箱旁的白石栏板 + 望柱（530×1188）；本轮**无新增 AI 生成、无计费**，不保留替代物件。
 - 删除：`CINING_PROPS` 东院 8 条 `kind: 'lowwall'`（`[36,55]`–`[39,55]`、`[36,56]`–`[39,56]`），西院 `[7,48]`/`[7,49]` 两条与 `hedge-h`/`hosta` 保留；ASCII 同 8 个 `o` 改 `.`（`o` 192→184、`.` 1530→1538，不留下隐形障碍）。`tools/compose-cining-map.py` 删 `STANDEE_KEY.rail/post` 与 `5e` 东院分支；`tools/slice-cining-materials.py` 的 `RUNTIME_SPRITES` 12→10、`C_ITEM_BOXES`/`target_h`/`target_w` 移除 rail/post；`assets-src/cining-polish/slices/{rail,post}.png` 仅留历史，不再切/发布。`CINING_ASSET_KEYS.map.standees.rail/post`、`ch01.cining` bundle 对应项、`public/.../standees/{rail,post}.webp` 与 catalog 条目删除。
-- 复验：切片脚本 `sprites=12`（10 运行时 + lotus/petals 仅烘焙），既有切片无变化；`compose-cining-map.py` 立物 86→84 处（12→10 类），只改 `public/assets/img/map/ch01/cining/terrain-7.webp`（271172→271302 B，像素差集中于 cols ≈36–40/rows ≈56–57 的原栏板投影区）与 `src/world/cining-map.gen.ts`，其余 7 块底图、3 张倒影、4 帧红绸 sha256 不变。`pnpm check` 244 文件 / 2578 用例 / 406 资源键全绿；`test/cining-visual-coherence.test.ts` 新增 3 条防止 rail/post 回归的断言（保留 stele/花头/`o` 格必须有道具）。390×844 DPR2 `hud=0` 实机 6 张、0 console error；真实键盘从 `(35,55)` 走到 `(37,55)` 再到 `(37,56)`，证明原栏格可走。证据 `.evidence/email/259/`（`after/`、`board-before-after.jpg`、`board-east-west.jpg`、`report-after.json`），说明见 `docs/CINING-VISUAL-REVIEW.md` §8。
+- 复验：切片脚本 `sprites=12`（10 运行时 + lotus/petals 仅烘焙），既有切片无变化；`compose-cining-map.py` 立物 86→84 处（12→10 类），只改 `public/assets/img/map/ch01/cining/terrain-7.webp`（271172→271302 B，像素差集中于 cols ≈36–40/rows ≈56–57 的原栏板投影区）与 `src/world/cining-map.gen.ts`，其余 7 块底图、3 张倒影（**当时数量；北池两张于同日邮件 260-B 已删，见 §39**）、4 帧红绸 sha256 不变。`pnpm check` 244 文件 / 2578 用例 / 406 资源键全绿；`test/cining-visual-coherence.test.ts` 新增 3 条防止 rail/post 回归的断言（保留 stele/花头/`o` 格必须有道具）。390×844 DPR2 `hud=0` 实机 6 张、0 console error；真实键盘从 `(35,55)` 走到 `(37,55)` 再到 `(37,56)`，证明原栏格可走。证据 `.evidence/email/259/`（`after/`、`board-before-after.jpg`、`board-east-west.jpg`、`report-after.json`），说明见 `docs/CINING-VISUAL-REVIEW.md` §8。
+
+## 39. 慈宁宫北池树倒影删除（2026-12-20 邮件 260-B，零付费生成）
+
+- 需求：用户邮件 uid=260 第 2 条「这里就没有这个树，水上显示倒影干什么？」截图 `.evidence/email/260/img0.jpg` 显示四狮水庭水面有一棵大棠树倒影，池边无实体树；用户随后要求「确保别的地方没这个问题，该交给公共的逻辑交给公共」。
+- 结论：北庭本来就没有实体海棠，北池两态树倒影为多余旧表现，**整套删除，不保留替代贴图**；本轮无新增 AI 生成/计费，只删除旧资源并重生成地图元数据。南池（断桥池）两岸有实体海棠（西 `tree.west(bloom)` / 东 `tree.east(bare)`），`reflection.webp` 必须保留。
+- 生成链：`CINING_TREES` / `CINING_MAP_TREES` 只保留西/东两棵；`CINING_MAP_SILK_ANCHORS` 只留两处实体树红绸；`tools/compose-cining-map.py` 的 `draw_reflection(water, seed)` 只画南池，不再生成 `half_parts`/`whole_parts`、`north_pond`、`north_silk`、`CINING_MAP_NORTH_REFLECTION` 或 `reflection-north-{half,whole}.webp`。重跑 compose：未改写任何既有地图/缩略图输出——重生成后、删除前，地图目录 26 个文件（8 地形、3 张旧倒影、4 红绸、10 立物、石狮图集）与 `core/save_cining.webp` 的 sha256 全部与改前一致，只有 `src/world/cining-map.gen.ts` 去掉北池导出/两株外树/倒影锚点；随后手动删除两张 north，现存 24 个地图资产字节不变。
+- 运行时与资源（**2026-12-20 已删**）：删除 `CINING_ASSET_KEYS.map.reflectionNorthHalf/Whole`；`ch01.cining` bundle 两条发布资源（当前发布文件 31,188 B / 45,218 B）与 `public/assets/img/map/ch01/cining/reflection-north-{half,whole}.webp` 一并删除，`assets:scan` 后 catalog 不再登记；资源键 408 条（406→408 来自同时新增 4 条攻击帧，北池倒影占用的 2 key 已去掉）。`CiningGarden` 删除 `northHalf/northWhole/northWholeShown/northBlend/northBaseY`、`buildNorthReflection/applyNorthReflection`、update 的两态/轻摆分支、debug 的 `northReflection*`、`lionsAligned` 与 `CINING_LION_TARGET` 依赖；只留南池倒影轻摆、两处红绸 4 帧与其余环境动效。
+- 狮谜反馈核实：`CiningPuzzles.onLion()` 的 `rotation.solved` 仍发 `CINING_PUZZLE_NOTICES.lionsSolved` 通知；`archOpenedNow` 仍 `archGate.setOpen(true, reduced)`，排 `latch`/`door` 音效并通知 `lionsSolved`/`northArchOpened`；对齐/错位各有 `water`/`stoneWrong` 音效，`ctx.changed()` 照常。删掉的只是额外倒影，不是解谜判定、存档或唯一反馈。护栏 `test/cining-garden-north.test.ts` 断言纯逻辑 `rotateCiningLion` 返回 `solved/archOpenedNow`，并锁源码里的通知/开门/音效；`test/cining-garden.test.ts` / `test/cining-map.test.ts` 锁两株/两锚点/无残留。
+- 实机与说明：390×844 DPR2 `hud=0` 真 Chromium，`scene.ch01.cining&spot=22,26/24,26/26,26` 朝北看北池，池水可见且无倒影/红绸残留（`pondLit=28/28` 两个机位；`northImages=0`、`reflectionImageCount=1`、`silkCount=2`，console 0 error）。图见 `docs/CINING-VISUAL-REVIEW.md` §9 与 `.evidence/email/260-b/board-north-{before-after,after}.jpg`。

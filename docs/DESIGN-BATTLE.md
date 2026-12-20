@@ -402,8 +402,10 @@ hitPointsFor(origin, aim, hit): SlotId[]
 | 第 3 只起的分身 | `cook` | 幻影·残影 | `shade-phantom` | 菜刀横扫 |
 
 - 场景侧 `beginEncounter` 传 `kinds`（第一个 = 你偷袭的那只 / 贴你的那只），`buildKitchenEncounter` 按它出第一只。
-- 攻击帧目前只有 cook/miner 两套：太监/禁军走 `playStrike` 的**程序化回落**（斩击弧/前冲），不阻断回合；
-  实机看效果后若要更像样，再补 2 条 eunuch strip。
+- 敌人技能帧统一按 `art + skillId` 走公共纯查表 `enemyAttackStripFor()`（`src/assets/keys.ts`）；`enemyArt()` 也挂对应 `attacks` 表。
+  2026-12-20 邮件 260-B 起：太监 `eunuch.sweep` 拂尘横扫 / `eunuch.oil` 袖里阴风、金吾卫 `guard.sweep` 铁臂横扫 /
+  `guard.oil` 禁军冲撞各有左向 10×400×400 帧条（`BATTLE_EUNUCH_ATTACKS` / `BATTLE_GUARD_ATTACKS`，`battle.kitchen` 共用，御膳房同 art 也自动生效）。
+  素材缺失 / 未知技能返回 `undefined`，仍走 `playStrike` 的**程序化回落**（斩击弧/前冲），不阻断回合；本轮不改战斗数值、技能表或行动规则。
 - 行动条头像：`head_eunuch` / `head_guard` 由 `tools/make-battle-heads.py` 从对应 down 静态图派生。
 
 ### 7.3 御膳房·动态遭遇（2026-11-29 起，替代写死的双怪）

@@ -833,6 +833,23 @@ pnpm android:release
     - 护栏 `test/explore-attack-shared.test.ts`；同类表现审计（交互金圈、10 秒伪装替身/倒计时、地面拾取等
       已共用/规则不同/后续项）见 `docs/EXPLORE-ATTACK-REUSE.md`。改慈宁宫/御膳房攻击表现先读该文，别再把公共逻辑抄回场景。
 
+59. **敌人技能攻击条按 art + skillId 走公共查表（2026-12-20 邮件 260-B）**：
+    - 唯一查表入口 `enemyAttackStripFor(art, skillId)`（`src/assets/keys.ts`）：`miner`、`cook/helper`、`eunuch`、`guard`
+      分别映射到自己的 `BATTLE_*_ATTACKS`；战斗场景 `enemyArt()` 同时挂对应的 `attacks` 表，`enemyStrikeStrip()` 只转调它。
+      未知技能 / 未配条的新 art 返回 `undefined`，走程序化 `nudge + slashArc` 兜底、不阻断回合；**新增敌人 art 无条 = 缺陷**，要补表、补护栏。
+    - 太监（拂尘横扫 `eunuch.sweep` / 袖里阴风 `eunuch.oil`）与金吾卫/禁军（铁臂横扫 `guard.sweep` / 禁军冲撞 `guard.oil`）
+      四条左向 10×400×400 帧条随 `battle.kitchen` 发布（金殿 `battle.ch01` 不加载）；御膳房与慈宁宫同 art 共用这一份。
+      制作/复验工具 `tools/make-eunuch-guard-attack.py`（first-frame / sheet / manifest / verify），数据见
+      `assets-src/character/battle/eunuch-guard-attack-manifest.json`，护栏 `test/battle-cining-attacks.test.ts`。
+
+60. **慈宁宫北庭无树、不得再有树倒影（2026-12-20 邮件 260 第 2 条）**：
+    - 实体海棠只有西院盛花 `tree.west(bloom)` 与东院枯枝 `tree.east(bare)`，`CINING_TREES` / `CINING_MAP_TREES` /
+      `CINING_MAP_SILK_ANCHORS` 只保留这两处；北池 `tree.north`、`reflection` 状态/锚点、`CINING_MAP_NORTH_REFLECTION`
+      及 `reflection-north-{half,whole}.webp` 全部已删。`CiningGarden` 不得再读 `state.lions` 画两态倒影。
+    - 南池 `reflection.webp` 是断桥池两岸实体海棠的倒影，**保留不动**。狮谜解开仍有通知 `lionsSolved`、石转/通水/门闩音效、
+      开北拱门与 `northArchOpened` 通知；不要误以为倒影是唯一反馈。护栏 `test/cining-garden*.test.ts`、`test/cining-map.test.ts`，
+      变更说明见 `docs/CINING-VISUAL-REVIEW.md` §9 / `docs/CINING-IMPLEMENTATION.md`。
+
 ## 3. 代码风格
 
 - TypeScript strict；`verbatimModuleSyntax`；类型导入用 `import type`。

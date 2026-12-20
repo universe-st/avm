@@ -1,10 +1,13 @@
 import { describe, expect, it, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 
 /**
  * C6 `CiningGarden` 行为单测：用最小假场景对象驱动真实类代码。
- * 重点验证两件实景里不易逐帧抓的事：
- *  1) 北侧四狮庭水池倒影按 `state.lions`（与 C4 同一张 `CINING_LION_TARGET`）从「半繁花半枯枝」合为「整树」；
- *  2) `reduced` 下直接切态、不淡合、不摆红绸；红绸 4 帧循环只改 texture。
+ * 重点验证：
+ *  1) 北池已无树倒影（2026-12-20 邮件 260 第 2 条）——无论四狮是否全对，都只建 8 底图 + 南池倒影 + 2 处红绸 + 立物；
+ *  2) `reduced` 下南池倒影不摆、红绸停第 0 帧；常态轻摆/红绸 4 帧循环只改 texture；
+ *  3) 狮谜解开的反馈仍由公共机关逻辑承担（通知 lionsSolved / 音效 / 开北拱门），不依赖被删掉的倒影。
  */
 
 vi.mock('../src/ui/pixel', () => ({ setPixelTextures: vi.fn() }));
@@ -15,8 +18,14 @@ vi.mock('phaser', () => ({ default: {} }));
 
 import { CINING_GARDEN_FX_INTERVAL_MS, CiningGarden } from '../src/world/cining-garden';
 import { ciningSfx } from '../src/audio/cining-sound';
-import { CINING_MAP_NORTH_REFLECTION, CINING_MAP_SILK, CINING_MAP_SILK_ANCHORS, CINING_MAP_REFLECTION, CINING_MAP_STANDEES } from '../src/world/cining-map.gen';
+import { CINING_MAP_SILK, CINING_MAP_SILK_ANCHORS, CINING_MAP_REFLECTION, CINING_MAP_STANDEES, CINING_MAP_ZONES } from '../src/world/cining-map.gen';
 import { CINING_ASSET_KEYS } from '../src/assets/keys';
+import { rotateCiningLion } from '../src/map/core/cining-puzzle';
+
+const ROOT = process.cwd();
+const GARDEN_SRC = readFileSync(join(ROOT, 'src/world/cining-garden.ts'), 'utf8');
+const GARDEN_CODE = GARDEN_SRC.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+const PUZZLES_SRC = readFileSync(join(ROOT, 'src/world/cining-puzzles.ts'), 'utf8');
 
 interface FakeImage {
   x: number;
@@ -108,102 +117,60 @@ function makeWorld(lions: number[], reduced = false) {
 
 const byKey = (images: FakeImage[], key: string) => images.find((i) => i.key === key);
 
-describe('CiningGarden 运行时行为（假场景）', () => {
-  it('构造：贴底图块 / 南池倒影 / 北池 half+whole / 红绸三处 / 环境床启动', () => {
+describe('CiningGarden 运行时行为（假场景，北池无树倒影）', () => {
+  it('构造：只贴 8 底图 / 1 南池倒影 / 2 处红绸 / 立物，不再建任何北池倒影，环境床启动', () => {
     const { ctx, images } = makeWorld([0, 0, 0, 0]);
     const garden = new CiningGarden(ctx as never);
-    // 8 底图 + 1 南池倒影 + 2 北池倒影 + 3 红绸 + 独立立物（树/牡丹/叠石/石灯/绿篱等）
-    expect(images.length).toBe(8 + 1 + 2 + CINING_MAP_SILK_ANCHORS.length + CINING_MAP_STANDEES.length);
-    const half = byKey(images, CINING_ASSET_KEYS.map.reflectionNorthHalf)!;
-    const whole = byKey(images, CINING_ASSET_KEYS.map.reflectionNorthWhole)!;
-    expect(half).toBeTruthy();
-    expect(whole).toBeTruthy();
-    // 两态同矩形、压在北池上、初始只显示 half
-    expect([half.x, half.y, half.displayW, half.displayH]).toEqual([CINING_MAP_NORTH_REFLECTION.x, CINING_MAP_NORTH_REFLECTION.y, CINING_MAP_NORTH_REFLECTION.w, CINING_MAP_NORTH_REFLECTION.h]);
-    expect([whole.x, whole.y, whole.displayW, whole.displayH]).toEqual([half.x, half.y, half.displayW, half.displayH]);
-    expect(half.visible).toBe(true);
-    expect(half.alpha).toBeGreaterThan(0.9);
-    expect(whole.visible).toBe(false);
-    expect(whole.alpha).toBe(0);
-    // 南池倒影独立
+    // 8 底图 + 1 南池倒影 + 2 处实体树红绸（西花树 / 东枯枝）+ 独立立物。
+    expect(CINING_MAP_SILK_ANCHORS).toHaveLength(2);
+    expect(images.length).toBe(8 + 1 + CINING_MAP_SILK_ANCHORS.length + CINING_MAP_STANDEES.length);
+    expect(images.some((i) => i.key.includes('reflectionNorth') || i.key.includes('reflection-north'))).toBe(false);
+    // 南池倒影仍在且位置/尺寸不变。
     const south = byKey(images, CINING_ASSET_KEYS.map.reflection)!;
     expect([south.x, south.y, south.displayW, south.displayH]).toEqual([CINING_MAP_REFLECTION.x, CINING_MAP_REFLECTION.y, CINING_MAP_REFLECTION.w, CINING_MAP_REFLECTION.h]);
-    // 红绸：3 处，第 0 帧
+    // 红绸只剩两处实体树，挂第 0 帧、整数 2×。
     const silks = images.filter((i) => CINING_MAP_SILK.keys.includes(i.key as never));
-    expect(silks.length).toBe(3);
+    expect(silks.length).toBe(2);
     expect(silks.every((s) => s.key === CINING_MAP_SILK.keys[0] && s.scale === 2)).toBe(true);
-    // 环境床由 garden 持有
+    // 调试快照不再声称存在北池两态。
+    const debug = garden.debug() as Record<string, unknown>;
+    expect(debug).not.toHaveProperty('northReflectionWhole');
+    expect(debug).not.toHaveProperty('northReflectionBlend');
+    // 环境床由 garden 持有。
     expect(ciningSfx.startAmbience).toHaveBeenCalledTimes(1);
     expect(ciningSfx.startAmbience).toHaveBeenCalledWith(ctx.scene, { level: 0.55 });
-    expect((garden.debug() as { northReflectionWhole: boolean }).northReflectionWhole).toBe(false);
   });
 
-  it('四狮未全对（[1,2,3,1] / 初始）保持半繁花半枯枝；全对（[1,2,3,0]）480ms 内淡合成整树', () => {
-    const { ctx, images } = makeWorld([1, 2, 3, 1]);
-    const garden = new CiningGarden(ctx as never);
-    const half = byKey(images, CINING_ASSET_KEYS.map.reflectionNorthHalf)!;
-    const whole = byKey(images, CINING_ASSET_KEYS.map.reflectionNorthWhole)!;
-    garden.update(120);
-    garden.update(120);
-    expect(whole.visible).toBe(false);
-    expect(half.visible).toBe(true);
-    expect(half.alpha).toBeCloseTo(0.92, 2);
-    // 第四尊转对 → 全通
-    ctx.state.lions = [1, 2, 3, 0];
-    garden.update(120);
-    // 中途：两态同时存在（交叉淡化）
-    expect(whole.visible).toBe(true);
-    expect(whole.alpha).toBeGreaterThan(0);
-    expect(whole.alpha).toBeLessThan(0.5);
-    expect(half.visible).toBe(true);
-    expect(half.alpha).toBeLessThan(0.92);
-    for (let i = 0; i < 5; i += 1) garden.update(120);
-    expect(whole.visible).toBe(true);
-    expect(whole.alpha).toBeGreaterThan(0.93);
-    expect(half.visible).toBe(false);
-    expect((garden.debug() as { northReflectionWhole: boolean }).northReflectionWhole).toBe(true);
-    // 反向：狮子又被转乱 → 回到 half
-    ctx.state.lions = [0, 2, 3, 0];
-    for (let i = 0; i < 6; i += 1) garden.update(120);
-    expect(half.visible).toBe(true);
-    expect(half.alpha).toBeGreaterThan(0.9);
-    expect(whole.visible).toBe(false);
+  it('四狮全对 / 读档已解也不会变出整树倒影：图像清单与未解时一致，南池照常保留', () => {
+    const unsolved = makeWorld([1, 2, 3, 1]);
+    const solved = makeWorld([1, 2, 3, 0]);
+    const g1 = new CiningGarden(unsolved.ctx as never);
+    const g2 = new CiningGarden(solved.ctx as never);
+    for (let i = 0; i < 8; i += 1) {
+      g1.update(120);
+      g2.update(120);
+    }
+    expect(solved.images.map((i) => i.key).sort()).toEqual(unsolved.images.map((i) => i.key).sort());
+    expect(solved.images.filter((i) => i.key.includes('reflection')).length).toBe(1);
+    expect(byKey(solved.images, CINING_ASSET_KEYS.map.reflection)).toBeTruthy();
+    expect(g2.debug()).not.toHaveProperty('northReflectionWhole');
+    expect(g2.debug()).not.toHaveProperty('northReflectionBlend');
   });
 
-  it('读档回来已经全通：构造即整树（不需要等一次淡合）', () => {
-    const { ctx, images } = makeWorld([1, 2, 3, 0]);
-    new CiningGarden(ctx as never);
-    const half = byKey(images, CINING_ASSET_KEYS.map.reflectionNorthHalf)!;
-    const whole = byKey(images, CINING_ASSET_KEYS.map.reflectionNorthWhole)!;
-    expect(whole.visible).toBe(true);
-    expect(whole.alpha).toBeGreaterThan(0.9);
-    expect(half.visible).toBe(false);
-  });
-
-  it('reduced：全通时直接切整树、不淡合；红绸停第 0 帧、不做粒子；环境音不停', () => {
+  it('reduced：南池倒影不摆、红绸停第 0 帧、不做粒子；环境音不停', () => {
     const { ctx, images, graphics } = makeWorld([0, 0, 0, 0], true);
     const garden = new CiningGarden(ctx as never);
-    const half = byKey(images, CINING_ASSET_KEYS.map.reflectionNorthHalf)!;
-    const whole = byKey(images, CINING_ASSET_KEYS.map.reflectionNorthWhole)!;
-    // reduced 下不建落瓣 Graphics（少 1 个对象），仍保留水纹 Graphics 与剪影 Graphics
+    // reduced 下不建落瓣 Graphics（少 1 个对象），仍保留水纹 Graphics 与剪影 Graphics。
     expect(graphics.length).toBeGreaterThanOrEqual(2);
     expect(byKey(images, CINING_ASSET_KEYS.map.reflection)!.y).toBe(CINING_MAP_REFLECTION.y);
-    ctx.state.lions = [1, 2, 3, 0];
-    garden.update(16);
-    expect(whole.visible).toBe(true);
-    expect(whole.alpha).toBeGreaterThan(0.93);
-    expect(half.visible).toBe(false);
-    // 红绸始终第 0 帧
-    ctx.state.lions = [0, 0, 0, 0];
     for (let i = 0; i < 10; i += 1) garden.update(120);
     const silks = images.filter((i) => CINING_MAP_SILK.keys.includes(i.key as never));
     expect(silks.every((s) => s.key === CINING_MAP_SILK.keys[0])).toBe(true);
-    // 倒影不摆
     expect(byKey(images, CINING_ASSET_KEYS.map.reflection)!.y).toBe(CINING_MAP_REFLECTION.y);
     expect(ciningSfx.stopAmbience).not.toHaveBeenCalled();
   });
 
-  it('常态动效：红绸每 420ms 换一帧循环 4 帧；倒影竖向轻摆；世界暂停时不推进时间', () => {
+  it('常态动效：红绸每 420ms 换一帧循环 4 帧；南池倒影竖向轻摆；世界暂停时不推进时间', () => {
     const { ctx, images } = makeWorld([0, 0, 0, 0]);
     let paused = false;
     ctx.isWorldPaused = () => paused;
@@ -249,8 +216,7 @@ describe('CiningGarden 运行时行为（假场景）', () => {
     expect(reducedClears).toBe(0);
   });
 
-  it('未探索剪影：explored 为空时每区画双线+角标；某区踩过一格后立刻撤掉该区轮廓', async () => {
-    const { CINING_MAP_ZONES } = await import('../src/world/cining-map.gen');
+  it('未探索剪影：explored 为空时每区画双线+角标；某区踩过一格后立刻撤掉该区轮廓', () => {
     const { ctx } = makeWorld([0, 0, 0, 0]);
     const graphicsList: (FakeGraphics & { strokes: number })[] = [];
     const scene2 = {
@@ -302,5 +268,39 @@ describe('CiningGarden 运行时行为（假场景）', () => {
     const before = images.length;
     garden.update(120);
     expect(images.length).toBe(before);
+  });
+});
+
+describe('狮谜反馈不依赖北池倒影（2026-12-20 邮件 260 第 2 条）', () => {
+  it('最后一尊转对时纯逻辑仍返回 solved/archOpenedNow；C4 仍通知 lionsSolved、开北拱门并通知、播音效', () => {
+    const state = {
+      westDoor: true,
+      eastDoor: true,
+      westBridge: true,
+      eastBridge: true,
+      northOpen: true,
+      completed: false,
+      hasKey: true,
+      lions: [1, 2, 3, 3],
+      cleared: [] as string[],
+      keyDrop: null,
+    };
+    const result = rotateCiningLion(state, 3);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.rotation.solved).toBe(true);
+    expect(result.rotation.archOpenedNow).toBe(true);
+    expect(state.lions).toEqual([1, 2, 3, 0]);
+    // 反馈在公共机关控制器里：通知 + 石转/通水/门闩音效 + 拱门打开，而非靠 garden 的贴片。
+    expect(PUZZLES_SRC).toContain('this.ctx.notify(CINING_PUZZLE_NOTICES.lionsSolved)');
+    expect(PUZZLES_SRC).toContain('this.archGate?.setOpen(true, this.reduced)');
+    expect(PUZZLES_SRC).toContain('this.ctx.notify(CINING_PUZZLE_NOTICES.northArchOpened)');
+    expect(PUZZLES_SRC).toContain("this.play('water'");
+    expect(PUZZLES_SRC).toContain("this.play('latch'");
+    expect(PUZZLES_SRC).toContain("this.play('door'");
+    // 被删的 garden 层不再读写四狮状态或引用两态贴片。
+    for (const forbidden of ['state.lions', 'northHalf', 'northWhole', 'northBlend', 'lionsAligned', 'CINING_LION_TARGET', 'CINING_MAP_NORTH_REFLECTION', 'reflectionNorth']) {
+      expect(GARDEN_CODE, forbidden).not.toContain(forbidden);
+    }
   });
 });

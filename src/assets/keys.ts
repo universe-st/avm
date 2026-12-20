@@ -924,6 +924,10 @@ export const BATTLE_ASSET_KEYS = {
     cookSweep: 'img.char.battle.cook_attack_sweep',
     cookOil: 'img.char.battle.cook_attack_oil',
     cookQuake: 'img.char.battle.cook_attack_quake',
+    eunuchSweep: 'img.char.battle.eunuch_attack_sweep',
+    eunuchOil: 'img.char.battle.eunuch_attack_oil',
+    guardSweep: 'img.char.battle.guard_attack_sweep',
+    guardOil: 'img.char.battle.guard_attack_oil',
   },
   sfx: {
     slash: 'audio.sfx.battle_slash',
@@ -1161,6 +1165,81 @@ export const BATTLE_COOK_ATTACKS: Readonly<Record<string, BattleAttackSheetMeta>
   },
 };
 
+/**
+ * 太监·幻影的两个技能帧条（`battle.kitchen`，慈宁宫与御膳房共用）。
+ * 数据来自 `assets-src/character/battle/eunuch-guard-attack-manifest.json`；左向、镜像由 BattleActor 按 originX 翻转。
+ */
+export const BATTLE_EUNUCH_ATTACKS: Readonly<Record<string, BattleAttackSheetMeta>> = {
+  'eunuch.sweep': {
+    key: BATTLE_ASSET_KEYS.monsterAttacks.eunuchSweep,
+    frameCount: 10,
+    frameWidth: 400,
+    frameHeight: 400,
+    frameMs: 55,
+    // 拂尘第一次扫到画面最左（bbox x0=1）的帧。
+    hitFrame: 4,
+    originX: 0.61053,
+  },
+  'eunuch.oil': {
+    key: BATTLE_ASSET_KEYS.monsterAttacks.eunuchOil,
+    frameCount: 10,
+    frameWidth: 400,
+    frameHeight: 400,
+    frameMs: 55,
+    // 宽袖与袖风向左推至最远（bbox x0=1）的帧。
+    hitFrame: 4,
+    originX: 0.66998,
+  },
+};
+
+/** 金吾卫（御膳房禁军同 art）的两个技能帧条（`battle.kitchen`，两场战斗共用）。 */
+export const BATTLE_GUARD_ATTACKS: Readonly<Record<string, BattleAttackSheetMeta>> = {
+  'guard.sweep': {
+    key: BATTLE_ASSET_KEYS.monsterAttacks.guardSweep,
+    frameCount: 10,
+    frameWidth: 400,
+    frameHeight: 400,
+    frameMs: 55,
+    // 铁臂横扫到画面最左（bbox x0=1）的帧；后续为收势。
+    hitFrame: 4,
+    originX: 0.51398,
+  },
+  'guard.oil': {
+    key: BATTLE_ASSET_KEYS.monsterAttacks.guardOil,
+    frameCount: 10,
+    frameWidth: 400,
+    frameHeight: 400,
+    frameMs: 55,
+    // 冲撞最深、身体压得最低的一帧（bbox x0=1、h=339）。
+    hitFrame: 6,
+    originX: 0.4527,
+  },
+};
+
+/**
+ * 敌人 art + 技能 → 左向攻击帧条的唯一查表入口。
+ *
+ * `helper`（帮厨）复用厨子两套，未知技能 / 未配条的新 art 返回 undefined，
+ * 由战斗场景退回程序化表现，不阻断回合。新增敌人 art 必须在这里和 `enemyArt` 表态。
+ */
+export function enemyAttackStripFor(
+  art: EnemyArtId | undefined,
+  skillId: string,
+): BattleAttackSheetMeta | undefined {
+  const table =
+    art === 'miner'
+      ? BATTLE_MINER_ATTACKS
+      : art === 'cook' || art === 'helper'
+        ? BATTLE_COOK_ATTACKS
+        : art === 'eunuch'
+          ? BATTLE_EUNUCH_ATTACKS
+          : art === 'guard'
+            ? BATTLE_GUARD_ATTACKS
+            : undefined;
+  if (!table) return undefined;
+  return Object.prototype.hasOwnProperty.call(table, skillId) ? table[skillId] : undefined;
+}
+
 export const TITLE_ART = { background: 'img.title.bg', dream: 'img.title.dream', layers: 'img.title.layers' } as const;
 
 /**
@@ -1169,7 +1248,7 @@ export const TITLE_ART = { background: 'img.title.bg', dream: 'img.title.dream',
  * - `map.terrain`：8 块正交底图（24×18 格 @48px 源像素 → 1152×864，游戏内 2× 显示 = 2304×1728 设计 px 一块）；
  *   每块 < 2048 纹理上限，按整数格贴到世界坐标 (col×96, row×96)。
  * - `map.reflection`：南池（断桥池）海棠倒影（RGBA，半繁花半枯枝，单独一层供运行时低幅摆动）。
- * - `map.reflectionNorthHalf/Whole`：北侧四狮庭水池倒影两态——初始半繁花半枯枝，四狮全对后合为整树（运行时按 `state.lions` 与 `CINING_LION_TARGET` 对齐切换）。
+ *   北庭无实体树，不设北池倒影（2026-12-20 邮件 260 第 2 条）。
  * - `map.silk`：红绸摆尾 4 帧（36×34 独立贴片，帧间隔 420ms；减弱动效停第 0 帧）。
  * - `map.lionTurn`：青石狮竖轴转向图集，8 列 × 6 行，单帧 176²，北起顺时针。
  * - `battle.court`：慈宁宫庭院战斗舞台 720×1280（归 `battle.cining` 包）。
@@ -1190,8 +1269,6 @@ export const CINING_ASSET_KEYS = {
       'img.map.ch01.cining.terrain7',
     ] as const,
     reflection: 'img.map.ch01.cining.reflection',
-    reflectionNorthHalf: 'img.map.ch01.cining.reflectionNorthHalf',
-    reflectionNorthWhole: 'img.map.ch01.cining.reflectionNorthWhole',
     silk: [
       'img.map.ch01.cining.silk0',
       'img.map.ch01.cining.silk1',

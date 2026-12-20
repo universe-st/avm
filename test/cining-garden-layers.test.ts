@@ -94,9 +94,11 @@ function makeWorld() {
 
 const bloomKey = CINING_ASSET_KEYS.map.standees.treeBloom;
 const bloomMeta = CINING_MAP_STANDEES.find((s) => s.key === bloomKey)!;
+const bareKey = CINING_ASSET_KEYS.map.standees.treeBare;
+const bareMeta = CINING_MAP_STANDEES.find((s) => s.key === bareKey)!;
 
 describe('CiningGarden 立物分层：与角色同表纵深 + 雾态不漏人/不穿雾', () => {
-  it('立物按根底 y 使用 characterDepth；初始未知全隐；丝带在树冠之上、倒影丝带留在雾下', () => {
+  it('立物按根底 y 使用 characterDepth；初始未知全隐；两处丝带都在各自树冠之上、未探索隐藏', () => {
     const { ctx, images, graphics } = makeWorld();
     const garden = new CiningGarden(ctx as never);
     const tree = images.find((i) => i.key === bloomKey)!;
@@ -113,13 +115,19 @@ describe('CiningGarden 立物分层：与角色同表纵深 + 雾态不漏人/�
     expect(dbg.standees).toBe(CINING_MAP_STANDEES.length);
     expect(dbg.standeesUnknown).toBe(CINING_MAP_STANDEES.length);
     const passesAfterBuild = dbg.standeePasses as number;
-    // 树上红绸：#1（tree.west）在树层之上，并初始隐藏；#3（北池倒影）仍在 props+6 可见。
+    // 两处红绸（tree.west / tree.east）都挂实体树：在各自树层之上，并随未探索的树一起隐藏。
+    // 北池倒影红绸已随 2026-12-20 邮件 260-B 整套删除，不存在第三处 props+6 丝带。
     const silks = images.filter((i) => CINING_MAP_SILK.keys.includes(i.key as never));
     expect(silks.length).toBe(CINING_MAP_SILK_ANCHORS.length);
+    expect(silks.length).toBe(2);
     expect(silks[0]!.depth).toBe(tree.depth + 1);
     expect(silks[0]!.alpha).toBe(0);
-    expect(silks[2]!.depth).toBe(LAYERS.props + 6);
-    expect(silks[2]!.visible).toBe(true);
+    const eastTree = images.find((i) => i.key === bareKey)!;
+    expect(bareMeta).toBeTruthy();
+    expect(silks[1]!.depth).toBe(eastTree.depth + 1);
+    expect(silks[1]!.alpha).toBe(0);
+    expect(silks[1]!.visible).toBe(false);
+    expect(silks.some((s) => s.depth === LAYERS.props + 6)).toBe(false);
     // 水纹/落瓣运行层降到 C4 桥面/门扇之下（props+1）。
     expect(graphics.filter((g) => g.depth === LAYERS.props + 1).length).toBeGreaterThanOrEqual(2);
     expect(graphics.some((g) => g.depth === LAYERS.props + 30 || g.depth === LAYERS.props + 32)).toBe(false);

@@ -2761,6 +2761,38 @@ export const BUNDLES: Record<BundleId, BundleDef> = {
         label: '御厨技能 · 灶台震地（左向 12 帧）',
         tags: ['battle', 'character', 'attack'],
       },
+      {
+        key: 'img.char.battle.eunuch_attack_sweep',
+        kind: 'image',
+        url: 'assets/img/character/battle/eunuch_attack_sweep.webp',
+        required: false,
+        label: '太监幻影技能 · 拂尘横扫（左向 10 帧）',
+        tags: ['battle', 'character', 'attack', 'eunuch'],
+      },
+      {
+        key: 'img.char.battle.eunuch_attack_oil',
+        kind: 'image',
+        url: 'assets/img/character/battle/eunuch_attack_oil.webp',
+        required: false,
+        label: '太监幻影技能 · 袖里阴风（左向 10 帧）',
+        tags: ['battle', 'character', 'attack', 'eunuch'],
+      },
+      {
+        key: 'img.char.battle.guard_attack_sweep',
+        kind: 'image',
+        url: 'assets/img/character/battle/guard_attack_sweep.webp',
+        required: false,
+        label: '金吾卫 / 禁军技能 · 铁臂横扫（左向 10 帧）',
+        tags: ['battle', 'character', 'attack', 'guard'],
+      },
+      {
+        key: 'img.char.battle.guard_attack_oil',
+        kind: 'image',
+        url: 'assets/img/character/battle/guard_attack_oil.webp',
+        required: false,
+        label: '金吾卫 / 禁军技能 · 禁军冲撞（左向 10 帧）',
+        tags: ['battle', 'character', 'attack', 'guard'],
+      },
     ],
   },
   /**
@@ -2970,7 +3002,7 @@ export const BUNDLES: Record<BundleId, BundleDef> = {
     ],
   },
   /**
-   * 慈宁宫探索包含 8 块正交底图、南池倒影、北池两态倒影和 4 帧红绸。
+   * 慈宁宫探索包含 8 块正交底图、南池倒影和 4 帧红绸（北庭无树，不放北池倒影）。
    * 全部由 `tools/compose-cining-map.py` 从 C1 地图数据程序合成（`CINING_ASSET_KEYS.map`）。
    * 复用 `ch01.kitchen` 的太监/禁军八向与行走（不重复登记 key）。
    */
@@ -2988,8 +3020,6 @@ export const BUNDLES: Record<BundleId, BundleDef> = {
       { key: 'img.map.ch01.cining.terrain6', kind: 'image', url: 'assets/img/map/ch01/cining/terrain-6.webp', label: '慈宁宫底图块 6（24×18 格）', tags: ['map', 'cining'] },
       { key: 'img.map.ch01.cining.terrain7', kind: 'image', url: 'assets/img/map/ch01/cining/terrain-7.webp', label: '慈宁宫底图块 7（24×18 格）', tags: ['map', 'cining'] },
       { key: 'img.map.ch01.cining.reflection', kind: 'image', url: 'assets/img/map/ch01/cining/reflection.webp', label: '断桥池海棠倒影（左繁花右枯枝）', tags: ['map', 'cining', 'fx'] },
-      { key: 'img.map.ch01.cining.reflectionNorthHalf', kind: 'image', url: 'assets/img/map/ch01/cining/reflection-north-half.webp', label: '四狮庭水池倒影 · 半繁花半枯枝（初始）', tags: ['map', 'cining', 'fx'] },
-      { key: 'img.map.ch01.cining.reflectionNorthWhole', kind: 'image', url: 'assets/img/map/ch01/cining/reflection-north-whole.webp', label: '四狮庭水池倒影 · 合为整树（狮谜全通）', tags: ['map', 'cining', 'fx'] },
       { key: 'img.map.ch01.cining.silk0', kind: 'image', url: 'assets/img/map/ch01/cining/silk-0.webp', label: '红绸摆尾 0/4', tags: ['map', 'cining', 'fx'] },
       { key: 'img.map.ch01.cining.silk1', kind: 'image', url: 'assets/img/map/ch01/cining/silk-1.webp', label: '红绸摆尾 1/4', tags: ['map', 'cining', 'fx'] },
       { key: 'img.map.ch01.cining.silk2', kind: 'image', url: 'assets/img/map/ch01/cining/silk-2.webp', label: '红绸摆尾 2/4', tags: ['map', 'cining', 'fx'] },

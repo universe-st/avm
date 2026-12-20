@@ -382,18 +382,17 @@ export const CINING_TERRAIN: readonly string[] = [
   'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx',
 ];
 
-export type CiningTreeState = 'bloom' | 'bare' | 'reflection';
+export type CiningTreeState = 'bloom' | 'bare';
 export interface CiningTree {
-  readonly id: 'tree.west' | 'tree.east' | 'tree.north';
+  readonly id: 'tree.west' | 'tree.east';
   readonly at: CiningTile;
   readonly state: CiningTreeState;
 }
 
-/** 三处同一株海棠：西院盛花、东院枯枝、北庭只有水中倒影。 */
+/** 西院盛花、东院枯枝；北庭无树。 */
 export const CINING_TREES: readonly CiningTree[] = [
   { id: 'tree.west', at: [8, 54], state: 'bloom' },
   { id: 'tree.east', at: [43, 56], state: 'bare' },
-  { id: 'tree.north', at: [24, 23], state: 'reflection' },
 ];
 
 export interface CiningWaterwork {

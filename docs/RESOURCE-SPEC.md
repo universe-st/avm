@@ -47,7 +47,7 @@ interface AssetDef {
 | `battle.ch01` | 金殿战斗舞台 `miner_hall.webp`、矿工战斗八向（272×400 × 8）、矿工三技能左向 12 帧（272/336×400）、行动条头像 `head_miner`（128×128）、旧单面兜底、矿工技能/协议/胜利 SFX；依赖 `battle.common` + `ch01.bgm` | 6 MB | — | 金殿剧情战 |
 | `ch01.chase` | **只装御膳房追击曲《梁上君子 · 追击》`audio.bgm.ch01_kitchen_chase`（54.8s，857 KB）**：御膳房探索的 chase cue 与「被追击进入战斗」的战斗曲是同一首，`ch01Kitchen` / `battleKitchen` 的 `requires` 都依赖它（2026-12-12 邮件 uid=257 从 `ch01.stealth` 拆出：战斗模块不依赖 stealth，闭包里没有它就会静音） | 1 MB | — | 御膳房探索 + 御膳房战斗 |
 | `ch01.outdoor` | **只装宫苑室外探索曲《梁上君子 · 变调》`audio.bgm.ch01_outdoor`（174.0s，2,785,152 B，约 107.7 BPM，−16.0 LUFS / TP −2.7 dBFS）**：御膳房《梁上君子》的变奏曲（D 宫、古筝/云锣/隔院笛声、宫苑混响）。`ch01Cining` 与舞台 `scene.ch01.cining` 的 `requires` 显式带上它；御膳房不依赖本包 | 3 MB（`budgetKB: 3072`） | — | 慈宁宫 + 权力之梦后续室外地图探索（2026-12-19 用户选定候选 B） |
-| `battle.kitchen` | 御膳房战斗舞台 `kitchen_hall.webp`（720×1280，本地从 `kitchen.webp` 合成）、御厨三技能左向 10 帧（400×400 → 4000×400）、行动表头像 `head_cook`（128×128）、**拿到「解」之后的匕首素材四张**（`zhou_dagger_idle_right.png` 160×400、`zhou_dagger_guard_right.png` 320×400、`zhou_attack_basic_right.webp` 8×320、`zhou_attack_jielitusi_right.webp` 12×320）、依赖 `battle.common` + `ch01.kitchen`（御厨八向）+ `ch01.bgm` | 3 MB | — | 御膳房双怪遭遇战；第二只帮厨复用同一套厨子八向/头像/技能帧，不新增 key；**匕首素材只进这个包**（金殿第一场必须一直是空手，不能多背这几兆） |
+| `battle.kitchen` | 御膳房战斗舞台 `kitchen_hall.webp`（720×1280，本地从 `kitchen.webp` 合成）、御厨三技能左向 10 帧（400×400 → 4000×400）、行动表头像 `head_cook`/`head_eunuch`/`head_guard`（128×128）、**拿到「解」之后的匕首素材四张**（`zhou_dagger_idle_right.png` 160×400、`zhou_dagger_guard_right.png` 320×400、`zhou_attack_basic_right.webp` 8×320、`zhou_attack_jielitusi_right.webp` 12×320）、**太监/金吾卫四技能左向 10 帧**（`eunuch_attack_{sweep,oil}.webp`、`guard_attack_{sweep,oil}.webp`，各 400×400 → 4000×400）、依赖 `battle.common` + `ch01.kitchen`（御厨/太监/禁军八向）+ `ch01.bgm` | 3 MB（`budgetKB: 3072`；实测直接资源 15 个共 2,127,266 B ≈2.03 MiB，未超预算） | — | 御膳房双怪遭遇战；帮厨复用厨子，慈宁宫太监/金吾卫经 `battle.cining → battle.kitchen` 复用同套攻击帧；**匕首与四条新攻击帧只进这个包**（金殿第一场不能带匕首/御膳房美术） |
 
 后续：`ch.NN`（单章 ≤ 8 MB）、`battle.<id>`（≤ 5 MB）、`cutscene.<id>`（单段 ≤ 8 MB）。
 章节包不得互相依赖；公共资源上移到 `ui` / `battle.common`。
@@ -120,6 +120,12 @@ interface AssetDef {
   - 怪物技能帧：`battle.ch01` 的 `img.char.battle.miner_attack_{sweep,thrust,quake}`（12 帧，272/336/272×400），
     `battle.kitchen` 的 `img.char.battle.cook_attack_{sweep,oil,quake}`（10 帧，400×400）；都只做**左向**，
     右侧三方位运行时 `flipX` 镜像，帧元数据在 `BATTLE_MINER_ATTACKS` / `BATTLE_COOK_ATTACKS`。
+  - **2026-12-20（邮件 260-B · 太监/金吾卫四技能攻击帧）**：`battle.kitchen` 新增
+    `img.char.battle.eunuch_attack_{sweep,oil}`、`img.char.battle.guard_attack_{sweep,oil}`，各 **10 帧 × 400×400 = 4000×400**
+    （<4096；WebP q92 RGBA，frameMs 55），文件 `public/assets/img/character/battle/{eunuch,guard}_attack_{sweep,oil}.webp`。
+    元数据在 `BATTLE_EUNUCH_ATTACKS` / `BATTLE_GUARD_ATTACKS`（`hitFrame` 4/4/4/6，`originX` 0.61053/0.66998/0.51398/0.4527）；
+    公共纯查表 `enemyAttackStripFor(art, skillId)`，`battleKitchen`/`battleCining` 闭包含这 4 个资源，`battle.ch01`/`battle.common` 不含。
+    实测体积 148,422 / 163,548 / 181,336 / 166,006 B；来源、prompt、作废旧 job 与实测见 `ASSET-CREDITS.md` §15.6.1。
   - 2026-11-22（战斗 v3.1 小白图鉴）：`battle.common` 新增 `img.char.battle.head_xiaobai`（96×96 RGBA），URL 为 `assets/img/character/battle/heads/xiaobai.png`；它是 `assets/img/character/ch01/xiaobai.png` 的**逐字节副本**（避免同一 URL 在两个 key 重复登记被 `assets:check` 拒绝），不算新增美术。`head_xiaobai` 只用作底部 HUD「小白」按钮图标，图鉴窗文字由场景传入。
   - 2026-11-22（战斗 v3 双怪）：御膳房新增的「帮厨·幻影」**不新增任何资源 key**——复用 `battle.kitchen` 的 `head_cook`、`ch01.kitchen` 的厨子八向与 `cook_attack_{sweep,oil,quake}` 技能帧；行动表 chip 用 1/2 数字徽标区分（场上已不再显示名牌）。
   - 2026-12-07（邮件 247 · 拿到「解」之后手持匕首）：`battle.kitchen` 新增四个 key ——
@@ -388,7 +394,7 @@ UI 只认 `LoadState`（`src/assets/types.ts`）：
 
 ### C06 慈宁宫宫苑美术（2026-12-19 美化版：Seedream 5.5 切片 + Pillow 合成）
 
-来源：Seedream 5.5 2048² 的 B/C 切片（A 仅底排 5 块材质作本地参考、不入库且生成器不读；任务与口径见 `docs/ASSET-CREDITS.md` §33）经 `tools/slice-cining-materials.py` → `tools/compose-cining-map.py` 合成；`tools/cining_art.py` 仍程序画地砖/墙檐/水面。现行非纯 Pillow：8 块底图、3 张倒影、4 帧红绸、10 张立物贴图（`CINING_MAP_STANDEES` 2026-12-20 邮件 259 后实摆 84 处/10 种）、1 张石狮转向图集（见 §34），lotus/petals 烘入底图。半截檐 `eave`（2026-12-19）、残碑 `stele`（2026-12-20 邮件 258）与东院白石栏板/望柱 `rail`/`post`（2026-12-20 邮件 259）已按用户实机反馈从运行时删除。`tools/compose-cining-battle.py` 仍生成本地战斗地板。
+来源：Seedream 5.5 2048² 的 B/C 切片（A 仅底排 5 块材质作本地参考、不入库且生成器不读；任务与口径见 `docs/ASSET-CREDITS.md` §33）经 `tools/slice-cining-materials.py` → `tools/compose-cining-map.py` 合成；`tools/cining_art.py` 仍程序画地砖/墙檐/水面。现行非纯 Pillow：8 块底图、**1 张南池倒影**、4 帧红绸、10 张立物贴图（`CINING_MAP_STANDEES` 2026-12-20 邮件 259 后实摆 84 处/10 种）、1 张石狮转向图集（见 §34），lotus/petals 烘入底图。半截檐 `eave`（2026-12-19）、残碑 `stele`（2026-12-20 邮件 258）、东院白石栏板/望柱 `rail`/`post`（2026-12-20 邮件 259）与**北池两态树倒影**（2026-12-20 邮件 260 第 2 条）已按用户实机反馈从运行时删除。`tools/compose-cining-battle.py` 仍生成本地战斗地板。
 
 **地图坐标**：48×72 格，96 设计 px/格；源图 48 px/格，游戏内整数 2× 显示 NEAREST。8 块分块 24×18 格 → 每块 **1152×864**（单边 < 2048 手机纹理上限），世界坐标 `(col×96, row×96)`。
 
@@ -398,18 +404,18 @@ UI 只认 `LoadState`（`src/assets/types.ts`）：
 | --- | --- | --- | ---: | --- |
 | `img.map.ch01.cining.terrain0..7` | `terrain-0..7.webp` | 1152×864 ×8 | 192252 / 189656 / 137672 / 135058 / 175324 / 154530 / 173928 / 158452 | 正交底图：青灰宫砖/旧暖砖/花径/台基/廊下/草土/水面/朱墙金琉璃檐/断桥残桩/花池/牡丹/假山/石灯/水岸（半截檐、残碑、东院白石栏/望柱立物已于 2026-12-19/20 删除） |
 | `img.map.ch01.cining.reflection` | `reflection.webp` | 912×528 | 57966 | 断桥池倒影：左半繁花右半枯枝（RGBA，独立层） |
-| `img.map.ch01.cining.reflectionNorthHalf` | `reflection-north-half.webp` | 432×288 | 25468 | 北侧四狮庭水池倒影·初始：半繁花半枯枝同树 + 红绸（与 whole 同矩形） |
-| `img.map.ch01.cining.reflectionNorthWhole` | `reflection-north-whole.webp` | 432×288 | 43822 | 北侧四狮庭水池倒影·四狮全对后合为整树（garden 按 `state.lions == CINING_LION_TARGET` 切换） |
-| `img.map.ch01.cining.silk0..3` | `silk-0..3.webp` | 36×34 ×4 | 442 / 426 / 442 / 454 | 同一截打两个结的红绸摆尾 4 帧（420ms/帧；减弱动效停第 0 帧）。锚点：西花树 / 东枯枝 / 北池倒影（`CINING_MAP_SILK_ANCHORS`） |
+| `img.map.ch01.cining.silk0..3` | `silk-0..3.webp` | 36×34 ×4 | 442 / 426 / 442 / 454 | 同一截打两个结的红绸摆尾 4 帧（420ms/帧；减弱动效停第 0 帧）。锚点只剩西花树 / 东枯枝两处（`CINING_MAP_SILK_ANCHORS`） |
 | `img.ui.save.cining` | `assets/img/core/save_cining.webp` | 96×96 | 3210 | `core` 常驻存档缩略图（`SAVE_THUMB_KEYS.ch01Cining`）；取全图最大水面为中心 26 格正方形 LANCZOS 缩至 96×96，WebP q94 |
 | `img.battle.ch01.cining_court` | `assets/img/battle/ch01/cining_court.webp` | 720×1280 RGB | 38424 | 庭院战斗舞台（`battle.cining`，`required:false`）；中央 x∈[80,640] y∈[380,940] 硬净空，上空宫墙金檐月洞、下空台阶牡丹假山；无人物/点位圈/文字。生成 `tools/compose-cining-battle.py` |
 
+- **历史条目已删（2026-12-20 邮件 260 第 2 条）**：`img.map.ch01.cining.reflectionNorthHalf` / `reflectionNorthWhole`（`reflection-north-half.webp` / `reflection-north-whole.webp`，432×288）整条移除，不再生成/登记/发布。原因：北庭没有实体海棠，水面不应出现树倒影；对应 `CINING_MAP_NORTH_REFLECTION`、`tree.north`、北池红绸倒影锚点与 `CiningGarden` 的 half/whole 切换一并删除。现行 2 株实体海棠、2 处红绸、仅 1 张南池倒影，说明/对照图见 [CINING-VISUAL-REVIEW.md](CINING-VISUAL-REVIEW.md) §9；狮谜反馈仍由 `lionsSolved` 通知、通水/门音效与北拱门承担。
 - （首版历史）探索包原 15 张图共 1,445,892 字节（约 1.38 MiB），预算 12 MiB；美化版新增立物等，现行清单/预算以 `bundles.ts` 与 `catalog.gen.json` 为准。战斗包 `battle.cining` 依赖 `battle.kitchen`，含 1 张可选底图，预算 2 MiB。`core` 增加 1 张 96×96 缩略图（约 3.2 KB）。
-- **运行时（美化版）**：底图 `LAYERS.background`，水纹/落瓣 `props+1`，南/北池倒影 `props+2/+3`，红绸 `props+6` 或树层 `ciningPropDepth(y)+1`；立物 `ciningPropDepth(y)`（与角色同表，白雾三态由 `cining-garden-reveal` 收敛）；未探索剪影 `fog+1`；详见 `docs/RENDER-LAYERS.md`。
+- **运行时（美化版，2026-12-20 邮件 260-B 后）**：底图 `LAYERS.background`，水纹/落瓣 `props+1`，**仅南池倒影 `props+2`**，两处实体树红绸在树层 `ciningPropDepth(y)+1`（兜底 `props+6`）；立物 `ciningPropDepth(y)`（与角色同表，白雾三态由 `cining-garden-reveal` 收敛）；未探索剪影 `fog+1`；详见 `docs/RENDER-LAYERS.md`。北池不再有倒影对象。
 - **石狮（C4 机关）**：`img.map.ch01.cining.lionTurn` → `assets/img/map/ch01/cining/lion-turn.webp`，1408×1056＝8×6×176²（48 帧，脚底 166），534,302 B；独立图集不烘底图，北起顺时针四向/连转、近身显形与减弱动效见 `docs/ASSET-CREDITS.md` §34。
 - **视觉复审后的当前清单（2026-12-19 晚，追加删除半截檐后）**：底图 `terrain-0..7.webp` 为 341814 / 340718 / 247540 / 253256 / 317030 / 272696 / 294580 / 271172 B；立物 57 处/13 类（芦苇只在水内 8、草格高花 5 与无花坛支撑的大花 4 移除、半截檐 4 全删）；机关石材改为暖汉白玉 / 青石，莲座、水槽、门框为程序绘制；`standees/eave.webp`、keys/bundles 对应项与源切片 `eave.png` 已删，资源 key 409→408。说明与对照图见 [CINING-VISUAL-REVIEW.md](CINING-VISUAL-REVIEW.md)。
 - **当前包体（磁盘实测，视觉复审后）**：`ch01.cining` 29 张共 3,253,150 B（约 3.10 MiB），预算 12 MiB；`battle.cining` 1 张可选底图 38,424 B，预算 2 MiB；`core` 存档缩略图 96×96 3,926 B。
 - **邮件 259 后的当前清单（2026-12-20 东院白石栏/望柱删除后）**：8 块底图字节为 341670 / 340780 / 247540 / 253256 / 317030 / 272696 / 294580 / 271302 B（相对上一提交仅 `terrain-7.webp` 变化：271172→271302 B，去掉原石栏地面投影）；立物 84 处/10 类（`rail`/`post` 已从 `keys.ts`/`bundles.ts`/`catalog.gen.json`/发布贴图与生成物删除）。`ch01.cining` 26 张共 3,208,398 B（约 3.06 MiB），预算 12 MiB；`battle.cining` 1 张可选底图 38,424 B，预算 2 MiB。资源 key 408→406。说明与对照图见 [CINING-VISUAL-REVIEW.md](CINING-VISUAL-REVIEW.md) §8。
+- **邮件 260-B 后的当前清单（2026-12-20 北池倒影整套删除后）**：`ch01.cining` 24 张共 3,131,992 B（约 2.987 MiB，预算 12 MiB；较 259 后少的 2 张正是 `reflection-north-half.webp` 31,188 B 与 `reflection-north-whole.webp` 45,218 B）；重跑 compose 后 8 块地形、南池 `reflection.webp`、4 帧红绸、10 张立物、石狮图集与 96×96 存档缩略图 sha256 全部未变，只 `src/world/cining-map.gen.ts` 少了北池导出与 tree.north。`battle.kitchen` 因新增 4 条太监/金吾卫攻击帧变为 15 个直接资源共 2,127,266 B（≈2.03 MiB，预算 3072 KB 未超）；`battle.cining` 仍只直接登记 1 张可选底图 38,424 B（预算 2 MiB），经 dependsOn 拿到同套攻击帧。catalog 资源键 408 条（406 - 2 北池 + 4 攻击帧）。说明与对照图见 [CINING-VISUAL-REVIEW.md](CINING-VISUAL-REVIEW.md) §9、[ASSET-CREDITS.md](ASSET-CREDITS.md) §15.6.1/§39。
 
 - **2026-12-19 接入宫苑探索曲**：新增 `ch01.outdoor` 单曲包（`audio.bgm.ch01_outdoor`，`public/assets/audio/bgm/ch01_outdoor.mp3`，2,785,152 B ≈ 2.66 MiB，预算 3 MiB）；原始文件 `assets-src/audio/ch01_outdoor_source.mp3`（4,273,686 B，候选 B）。`ch01Cining` 与舞台 `scene.ch01.cining` 的 `requires` 增补 `ch01.outdoor`；`ch01.cining` 的 29 图清单未变。`ch01.stealth` 仍含御膳房原曲《梁上君子》，慈宁宫因潜行素材仍会带上旧曲，但绑定与播放的是新曲——后续若拆 `ch01.stealth` 时记得到时再瘦身。
 - `src/audio/cining-sound.ts` 用 Web Audio 合成庭院环境声。`CiningGarden` 在创建和销毁时分别调用 `ciningSfx.startAmbience` 和 `stopAmbience`。探索场景沿用 `ch01Kitchen` 背景音乐和脚步声。

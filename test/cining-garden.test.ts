@@ -6,11 +6,11 @@ import {
   SAVE_THUMB_KEYS,
 } from '../src/assets/keys';
 import { BUNDLES, collectAssets } from '../src/assets/bundles';
-import { CINING_ROOM_ASCII, CINING_TERRAIN, CINING_TREES, CINING_LION_TARGET, CINING_GATES } from '../src/map/rooms/ch01-cining';
+import { CINING_ROOM_ASCII, CINING_TERRAIN, CINING_TREES, CINING_GATES } from '../src/map/rooms/ch01-cining';
+import * as CINING_MAP from '../src/world/cining-map.gen';
 import {
   CINING_MAP_BLOCKS,
   CINING_MAP_COLS,
-  CINING_MAP_NORTH_REFLECTION,
   CINING_MAP_PETAL_SOURCES,
   CINING_MAP_ROWS,
   CINING_MAP_SILK,
@@ -107,8 +107,6 @@ describe('C6 资源：尺寸预算 / 登记 / 存档缩略图', () => {
   it('倒影与红绸贴片全部 ≤ 2048、按整数倍显示；红绸 4 帧独立贴片', () => {
     const sizes: Record<string, [number, number]> = {
       [CINING_ASSET_KEYS.map.reflection]: [912, 528],
-      [CINING_ASSET_KEYS.map.reflectionNorthHalf]: [432, 288],
-      [CINING_ASSET_KEYS.map.reflectionNorthWhole]: [432, 288],
     };
     for (const [key, [w, h]] of Object.entries(sizes)) {
       const url = urlOf(key);
@@ -136,8 +134,6 @@ describe('C6 资源：尺寸预算 / 登记 / 存档缩略图', () => {
     for (const key of [
       ...CINING_ASSET_KEYS.map.terrain,
       CINING_ASSET_KEYS.map.reflection,
-      CINING_ASSET_KEYS.map.reflectionNorthHalf,
-      CINING_ASSET_KEYS.map.reflectionNorthWhole,
       ...CINING_ASSET_KEYS.map.silk,
       CINING_ASSET_KEYS.battle.court,
     ]) {
@@ -172,21 +168,23 @@ describe('C6 资源：尺寸预算 / 登记 / 存档缩略图', () => {
   });
 });
 
-describe('C6 海棠三态 / 红绸 / 倒影（含北侧四狮庭合树）', () => {
-  it('C1 三株海棠：西 bloom、东 bare、北 reflection；底图元数据同源', () => {
+describe('C6 两株海棠 / 红绸两处 / 仅南池倒影（北庭无树，2026-12-20 邮件 260）', () => {
+  it('C1 只有两株实体海棠：西 bloom、东 bare；底图元数据同源，不得再有 tree.north/reflection', () => {
     const states = Object.fromEntries(CINING_TREES.map((t) => [t.id, t.state]));
+    expect(CINING_TREES).toHaveLength(2);
     expect(states['tree.west']).toBe('bloom');
     expect(states['tree.east']).toBe('bare');
-    expect(states['tree.north']).toBe('reflection');
+    expect(CINING_TREES.some((t) => (t.id as string) === 'tree.north' || (t.state as string) === 'reflection')).toBe(false);
     expect(CINING_MAP_TREES.map((t) => `${t.id}:${t.state}`).sort()).toEqual([
       'tree.east:bare',
-      'tree.north:reflection',
       'tree.west:bloom',
     ]);
+    expect(CINING_MAP_TREES.some((t) => t.id === 'tree.north' || t.state === 'reflection')).toBe(false);
   });
 
-  it('红绸三处落点：西花树 / 东枯枝 / 北池倒影（都在世界坐标范围内）', () => {
-    expect(CINING_MAP_SILK_ANCHORS.map((a) => a.id).sort()).toEqual(['tree.east', 'tree.north', 'tree.west']);
+  it('红绸只剩两处落点：西花树 / 东枯枝（都在世界坐标范围内，无 reflection 状态）', () => {
+    expect(CINING_MAP_SILK_ANCHORS.map((a) => a.id).sort()).toEqual(['tree.east', 'tree.west']);
+    expect(CINING_MAP_SILK_ANCHORS.map((a) => a.kind).sort()).toEqual(['bare', 'bloom']);
     const maxX = 48 * CINING_MAP_TILE;
     const maxY = 72 * CINING_MAP_TILE;
     for (const anchor of CINING_MAP_SILK_ANCHORS) {
@@ -195,61 +193,50 @@ describe('C6 海棠三态 / 红绸 / 倒影（含北侧四狮庭合树）', () =
       expect(anchor.y).toBeGreaterThan(0);
       expect(anchor.y).toBeLessThan(maxY);
     }
-    const north = CINING_MAP_SILK_ANCHORS.find((a) => a.id === 'tree.north')!;
-    expect(north.kind).toBe('reflection');
-    // 北池倒影锚点必须落在狮庭水池矩形里
-    expect(north.x).toBeGreaterThanOrEqual(CINING_MAP_NORTH_REFLECTION.x);
-    expect(north.x).toBeLessThanOrEqual(CINING_MAP_NORTH_REFLECTION.x + CINING_MAP_NORTH_REFLECTION.w);
-    expect(north.y).toBeGreaterThanOrEqual(CINING_MAP_NORTH_REFLECTION.y);
-    expect(north.y).toBeLessThanOrEqual(CINING_MAP_NORTH_REFLECTION.y + CINING_MAP_NORTH_REFLECTION.h);
+    expect(CINING_MAP_SILK_ANCHORS.some((a) => a.id === 'tree.north' || a.kind === 'reflection')).toBe(false);
   });
 
-  it('北池倒影两态贴片同矩形且都压在四狮庭水面内（不是只在南池）', () => {
-    const meta = CINING_MAP_NORTH_REFLECTION;
-    expect(meta.w).toBeGreaterThan(0);
-    expect(meta.h).toBeGreaterThan(0);
-    // 狮庭水池的包围盒（世界 px）按 C1 terrain 现场算，不写死坐标
-    const pool = new Set<string>();
-    for (let r = 0; r < 72; r += 1) {
-      for (let c = 0; c < 48; c += 1) if (CINING_TERRAIN[r]![c] === 'w' && r < 30) pool.add(`${c},${r}`);
-    }
-    expect(pool.size).toBeGreaterThan(0);
-    const xs = [...pool].map((k) => Number(k.split(',')[0]));
-    const ys = [...pool].map((k) => Number(k.split(',')[1]));
-    const x0 = Math.min(...xs) * CINING_MAP_TILE;
-    const x1 = (Math.max(...xs) + 1) * CINING_MAP_TILE;
-    const y0 = Math.min(...ys) * CINING_MAP_TILE;
-    const y1 = (Math.max(...ys) + 1) * CINING_MAP_TILE;
-    // 贴片含 1 格 padding（每边 96 设计 px）
-    expect(meta.x).toBeLessThanOrEqual(x0);
-    expect(meta.x + meta.w).toBeGreaterThanOrEqual(x1);
-    expect(meta.y).toBeLessThanOrEqual(y0);
-    expect(meta.y + meta.h).toBeGreaterThanOrEqual(y1);
-    const urlHalf = urlOf(CINING_ASSET_KEYS.map.reflectionNorthHalf)!;
-    const urlWhole = urlOf(CINING_ASSET_KEYS.map.reflectionNorthWhole)!;
-    expect(webpSize(readFileSync(join(PUBLIC, urlHalf)))).toEqual(webpSize(readFileSync(join(PUBLIC, urlWhole))));
-  });
-
-  it('倒影半枯半盛 / 合为整树两态：合成脚本有 half 与 whole 两套 parts，运行时就 CINING_LION_TARGET 切换', () => {
+  it('北池倒影整套已删除：keys/bundles/catalog/gen/脚本/运行期/发布贴图均无残留，南池倒影保留', () => {
+    expect(CINING_ASSET_KEYS.map).not.toHaveProperty('reflectionNorthHalf');
+    expect(CINING_ASSET_KEYS.map).not.toHaveProperty('reflectionNorthWhole');
+    expect('CINING_MAP_NORTH_REFLECTION' in CINING_MAP).toBe(false);
+    const keysSrc = readFileSync(join(ROOT, 'src/assets/keys.ts'), 'utf8');
+    const bundlesSrc = readFileSync(join(ROOT, 'src/assets/bundles.ts'), 'utf8');
+    const catalog = readFileSync(join(ROOT, 'src/assets/catalog.gen.json'), 'utf8');
+    const mapGenSrc = readFileSync(join(ROOT, 'src/world/cining-map.gen.ts'), 'utf8');
     const script = readFileSync(join(ROOT, 'tools/compose-cining-map.py'), 'utf8');
-    expect(script).toContain('half_parts');
-    expect(script).toContain('whole_parts');
-    expect(script).toContain('reflection-north-half.webp');
-    expect(script).toContain('reflection-north-whole.webp');
-    // half 是 bloom + bare 各半边；whole 是三团 bloom 合成整树（不再含 bare）
-    const halfBlock = script.slice(script.indexOf('half_parts = ['), script.indexOf('whole_parts = ['));
-    const wholeBlock = script.slice(script.indexOf('whole_parts = ['), script.indexOf('north_half, north_meta'));
-    expect(halfBlock).toContain('"bloom"');
-    expect(halfBlock).toContain('"bare"');
-    expect(wholeBlock).not.toContain('"bare"');
-    expect(wholeBlock.match(/"bloom"/g)?.length ?? 0).toBeGreaterThanOrEqual(2);
-    // 运行时：按 C4 同一张目标表判全通 + half/whole 两图层 + 减弱动效直接切
-    expect(GARDEN_SRC).toContain('CINING_LION_TARGET');
-    expect(GARDEN_SRC).toContain('lionsAligned(this.ctx.state.lions)');
-    expect(GARDEN_SRC).toContain('reflectionNorthHalf');
-    expect(GARDEN_SRC).toContain('reflectionNorthWhole');
-    expect(GARDEN_SRC).toContain('northBlend');
-    expect(CINING_LION_TARGET).toEqual([1, 2, 3, 0]);
+    for (const forbidden of [
+      'reflectionNorthHalf',
+      'reflectionNorthWhole',
+      'reflection-north-half',
+      'reflection-north-whole',
+    ]) {
+      expect(keysSrc, `keys.ts 不得引用 ${forbidden}`).not.toContain(forbidden);
+      expect(bundlesSrc, `bundles.ts 不得引用 ${forbidden}`).not.toContain(forbidden);
+      expect(catalog, `catalog 不得登记 ${forbidden}`).not.toContain(forbidden);
+    }
+    for (const forbidden of [
+      'CINING_MAP_NORTH_REFLECTION',
+      'tree.north',
+      'kind: "reflection"',
+      'half_parts',
+      'whole_parts',
+      'north_pond',
+      'north_silk',
+      'reflection-north-half.webp',
+      'reflection-north-whole.webp',
+    ]) {
+      expect(mapGenSrc, `gen 不得含 ${forbidden}`).not.toContain(forbidden);
+      expect(script, `compose 不得再生成 ${forbidden}`).not.toContain(forbidden);
+    }
+    for (const forbidden of ['northHalf', 'northWhole', 'northBlend', 'northBaseY', 'CINING_MAP_NORTH_REFLECTION', 'reflectionNorthHalf', 'reflectionNorthWhole']) {
+      expect(GARDEN_CODE, `garden 运行期不得引用 ${forbidden}`).not.toContain(forbidden);
+    }
+    // 两张北池发布贴图必须从 public 删除，南池 reflection.webp 保留且规格不变。
+    expect(existsSync(join(PUBLIC, 'assets/img/map/ch01/cining/reflection-north-half.webp'))).toBe(false);
+    expect(existsSync(join(PUBLIC, 'assets/img/map/ch01/cining/reflection-north-whole.webp'))).toBe(false);
+    const southUrl = urlOf(CINING_ASSET_KEYS.map.reflection)!;
+    expect(webpSize(readFileSync(join(PUBLIC, southUrl)))).toEqual({ width: 912, height: 528 });
   });
 
   it('落瓣源在范围内：花树树冠下 + 花径带（减弱动效靠底图烘焙落瓣，不靠粒子）', () => {

@@ -22,6 +22,8 @@ import {
   BATTLE_ASSET_KEYS,
   BATTLE_COOK_ART,
   BATTLE_COOK_ATTACKS,
+  BATTLE_EUNUCH_ATTACKS,
+  BATTLE_GUARD_ATTACKS,
   BATTLE_HEAD_FOR_ART,
   BATTLE_HEAD_KEYS,
   BATTLE_MINER_ART,
@@ -33,6 +35,7 @@ import {
   KITCHEN_CAST,
   castDir,
   castScale,
+  enemyAttackStripFor,
 } from '../assets/keys';
 import type {
   BattleAction,
@@ -1590,10 +1593,13 @@ export class BattleCh01Scene extends UIScene {
         idleKey: dirs[facing],
         dirKeys: dirs,
         facing,
-        // 攻击帧只有厨子一套；太监/禁军没有自己的 strip → 走 `playStrike` 的程序化回落。
-        ...(enemy.art === 'cook' || enemy.art === 'helper'
-          ? { attacks: BATTLE_COOK_ATTACKS }
-          : {}),
+        // 按 art 挂技能帧条；太监/禁军与御膳房同 art 共用，同一套数据也由公共查表消费。
+        attacks:
+          enemy.art === 'eunuch'
+            ? BATTLE_EUNUCH_ATTACKS
+            : enemy.art === 'guard'
+              ? BATTLE_GUARD_ATTACKS
+              : BATTLE_COOK_ATTACKS,
         displayScale: scaleForFacing(facing),
         figureHeight: 371,
         scaleForFacing,
@@ -3241,10 +3247,8 @@ export class BattleCh01Scene extends UIScene {
     art: BattleUnit['art'] | undefined,
     skillId: string,
   ): BattleStrikeStrip | undefined {
-    if (art === 'miner') return BATTLE_MINER_ATTACKS[skillId];
-    if (art === 'cook' || art === 'helper') return BATTLE_COOK_ATTACKS[skillId];
-    // 太监/禁军：暂时没有自己的攻击条，返回 undefined → 程序化斩击弧/前冲。
-    return undefined;
+    // 唯一查表入口：未知技能 / 未配条的新 art 返回 undefined，由下方程序化表现兜底，不阻断回合。
+    return enemyAttackStripFor(art, skillId);
   }
 
   private playEnemyImpactFx(

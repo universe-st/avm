@@ -1332,4 +1332,4 @@ Android 36 模拟器上卸载旧签名测试包后安装成功，标题页显示
 锁定反馈同屏截图、御膳房偷袭 14 帧 GIF/帧条、慈宁宫背刺（变「金吾卫」10 秒伪装）与普通攻击（进 `battle-ch01`）
 各 14 帧 GIF/帧条；三段出招 `playing` 实测 570–586ms、帧 0..7 全部出现、命中帧 3 首次出现在 +316~334ms（≈ 冲刺 140ms + 3×55ms + 采样粒度）；
 console 0 error、预览 localStorage `{}` 前后一致。证据 `.evidence/email/260-a/`（`report.json` / `screens/` /
-`gifs/` / `boards/`）。本轮不改战斗敌人攻击帧素材与北池倒影（260-B 另行处理），无 APK、无 commit。
+`gifs/` / `boards/`）。260-A 本轮不改战斗敌人攻击帧素材与北池倒影（**后续 260-B 已完成：四条太监/金吾卫攻击帧接入 + 北池倒影整套删除，见 `CINING-IMPLEMENTATION.md`「260-B」**），无 APK、无 commit。

@@ -4,7 +4,7 @@
 读 C1 的 `src/map/rooms/ch01-cining.ts`：
   - `CINING_ROOM.ascii`（48×72 碰撞字符，用作「哪格能站 / 哪格是墙/水」）
   - `CINING_TERRAIN`（48×72 地表码，**只看这个决定地面材质**）
-  - `CINING_TREES`（海棠三态 + 红绸落点）
+  - `CINING_TREES`（西院盛花、东院枯枝两株海棠 + 红绸落点；北庭无树、不画倒影）
   - `CINING_GATES`（门/桥/倒影动态格 → 静态底图只留门槛与断桥桩）
   - `CINING_POINTS`（四狮基座等）
   - `CINING_ZONES`（分区，用来判「院内」的假山/花障）
@@ -287,7 +287,6 @@ def draft_data() -> dict:
         "ascii": rows, "terrain": terrain, "trees": [
             {"id": "tree.west", "at": [9, 55], "state": "bloom"},
             {"id": "tree.east", "at": [42, 56], "state": "bare"},
-            {"id": "tree.north", "at": [24, 23], "state": "reflection"},
         ],
         "zones": zones,
         "gates": {
@@ -415,10 +414,10 @@ def make_reflection(pond: set[tuple[int, int]], parts: list[dict], *, seed: int)
     return sliced, meta
 
 
-def draw_reflection(water: set[tuple[int, int]], trees: list[dict], seed: int) -> tuple[Image.Image, dict, set[tuple[int, int]], dict]:
-    """断桥池（南池）倒影 + 北侧四狮庭水池的两态倒影（半枯半盛 / 狮谜全通后的整树）。
+def draw_reflection(water: set[tuple[int, int]], seed: int) -> tuple[Image.Image, dict]:
+    """只画断桥池（南池）两岸海棠的倒影（左繁花右枯枝），返回 (贴片, 世界矩形)。
 
-    返回 (南池贴片, 南池矩形, 北池格, 北池结果字典)。
+    北庭没有实体海棠，不生成任何北池倒影（2026-12-20 邮件 260 第 2 条）。
     """
     comps = sorted(biggest_components(water), key=len, reverse=True)
     main = comps[0]
@@ -433,31 +432,7 @@ def draw_reflection(water: set[tuple[int, int]], trees: list[dict], seed: int) -
         {"state": "bare", "fx": 0.22, "fy": -0.02, "scale": 1.1, "widen": 1.08, "squash": 0.74, "seed": 23},
     ]
     south, south_meta = make_reflection(pond, south_parts, seed=seed)
-
-    # 北池：含 tree.north 格（[24,23]）的那一片水面
-    north_tree = next((t for t in trees if t["state"] == "reflection"), None)
-    north_cell = tuple(north_tree["at"]) if north_tree else None
-    north_pond: set[tuple[int, int]] = set()
-    if north_cell:
-        for comp in comps:
-            if north_cell in comp:
-                north_pond = set(comp)
-                break
-    if not north_pond:
-        north_pond = comps[-1] if len(comps) > 1 else pond
-    half_parts = [
-        {"state": "bloom", "fx": -0.21, "fy": 0.06, "scale": 0.68, "widen": 1.04, "squash": 0.62, "seed": 31, "alpha": 0.86, "tint": 0.62},
-        {"state": "bare", "fx": 0.21, "fy": 0.06, "scale": 0.68, "widen": 1.04, "squash": 0.62, "seed": 43, "alpha": 0.86, "tint": 0.62},
-    ]
-    whole_parts = [
-        {"state": "bloom", "fx": -0.17, "fy": 0.04, "scale": 0.82, "widen": 1.12, "squash": 0.68, "seed": 31, "alpha": 0.88, "tint": 0.64},
-        {"state": "bloom", "fx": 0.0, "fy": 0.02, "scale": 0.94, "widen": 1.16, "squash": 0.7, "seed": 55, "alpha": 0.92, "tint": 0.66},
-        {"state": "bloom", "fx": 0.17, "fy": 0.04, "scale": 0.82, "widen": 1.12, "squash": 0.68, "seed": 43, "alpha": 0.88, "tint": 0.64},
-    ]
-    north_half, north_meta = make_reflection(north_pond, half_parts, seed=seed + 100)
-    north_whole, whole_meta = make_reflection(north_pond, whole_parts, seed=seed + 200)
-    north = {"pond": north_pond, "half": north_half, "whole": north_whole, "meta": north_meta, "wholeMeta": whole_meta}
-    return south, south_meta, north_pond, north
+    return south, south_meta
 
 
 def main() -> None:
@@ -911,13 +886,11 @@ def main() -> None:
         A.draw_contact_shadow(img, cx + 4, cy + 34, 26, 10, alpha=88)
         add_standee("lantern", cx, cy + 34)
 
-    # 5g) 海棠树（西盛花 / 东枯枝；北庭只有池中倒影）
+    # 5g) 海棠树（只有西院盛花 / 东院枯枝两株；北庭无树，不画水面倒影）
     for t in trees:
         c, r = t["at"]
         cx, cy = c * S + S / 2, r * S + S * 0.72
         state = t["state"]
-        if state == "reflection":
-            continue
         # 树冠大柔影投在树根右下（暮春午后左上光）+ 根脚接触影
         A.draw_contact_shadow(img, cx + 18, cy + 10, 118, 38, alpha=68)
         A.draw_contact_shadow(img, cx, cy + 2, 50, 20, alpha=96)
@@ -971,17 +944,11 @@ def main() -> None:
 
     if "--debug-art" in sys.argv:
         img.convert("RGB").crop((14*S,37*S,24*S,49*S)).save(PREVIEW / "dbg-after-decor.png")
-    # ---- 6) 水面倒影（南池断桥池 + 北侧四狮庭水池两态）
-    reflection, reflection_meta, north_pond, north = draw_reflection(water, trees, 20261219)
+    # ---- 6) 水面倒影（只画南池断桥池；北庭无树，不生成北池倒影）
+    reflection, reflection_meta = draw_reflection(water, 20261219)
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     PREVIEW.mkdir(parents=True, exist_ok=True)
     save_webp_atomic(reflection, OUT_DIR / "reflection.webp", quality=90, method=6)
-    save_webp_atomic(north["half"], OUT_DIR / "reflection-north-half.webp", quality=90, method=6)
-    save_webp_atomic(north["whole"], OUT_DIR / "reflection-north-whole.webp", quality=92, method=6)
-    # 北池红绸倒影锚点：右侧枯枝那一半（整树态时落在同一枝位）
-    nc = (min(c for c, _ in north_pond) + max(c for c, _ in north_pond) + 1) / 2
-    nr = (min(r for _, r in north_pond) + max(r for _, r in north_pond) + 1) / 2
-    north_silk = {"x": round((nc + 1.6) * S * 2), "y": round((nr + 0.25) * S * 2), "kind": "reflection"}
 
     # ---- 7) 红绸 4 帧（36×34 独立贴片；运行时整帧换 texture，减弱动效停第 0 帧）
     FRAME_W, FRAME_H = 36, 34
@@ -991,13 +958,10 @@ def main() -> None:
         frame.alpha_composite(patch, ((FRAME_W - patch.width) // 2, 2))
         save_webp_atomic(frame, OUT_DIR / f"silk-{f}.webp", quality=92, method=6)
 
-    # ---- 8) 北庭池中红绸倒影锚点（北池右半、枯枝倒影上）
-    refl_silk = north_silk
-
-    # ---- 9) 整体淡淡日光/冷影（不盖字、不加黑角——白雾/战斗层各自处理）
+    # ---- 8) 整体淡淡日光/冷影（不盖字、不加黑角——白雾/战斗层各自处理）
     img = A.draw_light_wash(img, alpha=16)
 
-    # ---- 10) 切块导出 8 块（24×18 格 @48px = 1152×864）
+    # ---- 9) 切块导出 8 块（24×18 格 @48px = 1152×864）
     blocks = []
     full_rgb = img.convert("RGB")
     for br in range(BLOCK_ROWS):
@@ -1136,9 +1100,6 @@ def main() -> None:
     lines.append("/** 南池（断桥池）海棠倒影贴片（RGBA，世界像素矩形；左半繁花右半枯枝）。 */")
     lines.append(f"export const CINING_MAP_REFLECTION = {json.dumps(reflection_meta)} as const;")
     lines.append("")
-    lines.append("/** 北侧四狮庭水池倒影：`half` = 半繁花半枯枝（初始）；`whole` = 狮谜全通后合为整树。同一矩形。 */")
-    lines.append(f"export const CINING_MAP_NORTH_REFLECTION = {{ ...{json.dumps(north['meta'])}, silk: {{ x: {refl_silk['x']}, y: {refl_silk['y']} }} }} as const;")
-    lines.append("")
     lines.append("/** 红绸 4 帧独立贴片：每帧 36×34，4 帧循环（减弱动效停第 0 帧）。 */")
     lines.append("export const CINING_MAP_SILK = { keys: ['img.map.ch01.cining.silk0', 'img.map.ch01.cining.silk1', 'img.map.ch01.cining.silk2', 'img.map.ch01.cining.silk3'] as const, frameW: 36, frameH: 34, frames: 4, frameMs: 420 } as const;")
     lines.append("")
@@ -1149,14 +1110,13 @@ def main() -> None:
         lines.append(f"  {{ id: {json.dumps(z['id'])}, title: {json.dumps(z['title'])}, rect: [{c0 * S * 2}, {r0 * S * 2}, {(c1 + 1) * S * 2}, {(r1 + 1) * S * 2}] }},")
     lines.append("];")
     lines.append("")
-    lines.append("/** 红绸锚点（世界像素；含北庭池中倒影的落点）。 */")
+    lines.append("/** 红绸锚点（世界像素；只挂西院花树与东院枯枝两处）。 */")
     lines.append("export const CINING_MAP_SILK_ANCHORS: readonly { readonly id: string; readonly x: number; readonly y: number; readonly kind: string }[] = [")
     for a in silk_anchors:
         lines.append("  { " + ", ".join(f"{k}: {json.dumps(v)}" for k, v in a.items()) + " },")
-    lines.append("  { " + ", ".join(f"{k}: {json.dumps(v)}" for k, v in {**refl_silk, "id": "tree.north"}.items()) + " },")
     lines.append("];")
     lines.append("")
-    lines.append("/** 海棠树世界坐标（x/y = 树根脚底）；北庭只有倒影无实体树。 */")
+    lines.append("/** 海棠树世界坐标（x/y = 树根脚底）；只有西院盛花、东院枯枝，北庭无树。 */")
     lines.append("export const CINING_MAP_TREES: readonly { readonly id: string; readonly state: string; readonly col: number; readonly row: number; readonly x: number; readonly y: number }[] = [")
     for t in trees_meta:
         lines.append("  { " + ", ".join(f"{k}: {json.dumps(v)}" for k, v in t.items()) + " },")
@@ -1189,7 +1149,7 @@ def main() -> None:
     manifest = {
         "tile": S, "cols": COLS, "rows": ROWS, "blocks": blocks,
         "draft": draft, "trees": trees, "zones": [z["id"] for z in zones],
-        "waterRects": water_rects, "reflection": reflection_meta, "northReflection": north["meta"], "silkAnchors": silk_anchors,
+        "waterRects": water_rects, "reflection": reflection_meta, "silkAnchors": silk_anchors,
         "terrainSource": "draft" if draft else "C1",
         "standees": [{k: v for k, v in s.items() if not k.startswith("_")} for s in standees],
     }
@@ -1197,7 +1157,7 @@ def main() -> None:
     total = sum((OUT_DIR / f"terrain-{i}.webp").stat().st_size for i in range(8))
     print(f"[cining] {'DRAFT' if draft else 'C1'} terrain -> 8 blocks {BLOCK_W * S}x{BLOCK_H * S}, total {total / 1024:.0f} KB (webp)")
     print(f"[cining] reflection south {reflection.size} -> {reflection_meta}")
-    print(f"[cining] reflection north half/whole {north['half'].size} -> {north['meta']}")
+    print("[cining] reflection north: none (北庭无树，不生成倒影)")
     print(f"[cining] standees {len(standees)}: " + ", ".join(f"{s['name']}@{s['col']},{s['row']}" for s in standees))
     print(f"[cining] meta -> {GEN_TS.relative_to(ROOT)}")
 

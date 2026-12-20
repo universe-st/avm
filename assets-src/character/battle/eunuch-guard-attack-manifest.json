@@ -1,0 +1,1101 @@
+{
+  "characters": [
+    {
+      "id": "eunuch",
+      "label": "太监·幻影",
+      "sharedWith": "御膳房太监·幻影 / 慈宁宫掌花太监与巡逻太监"
+    },
+    {
+      "id": "guard",
+      "label": "金吾卫（矿工伪造）",
+      "sharedWith": "御膳房禁军·幻影 / 慈宁宫金吾卫"
+    }
+  ],
+  "facing": "left（游戏内右向由代码镜像；镜像时按 originX 翻转，脚底/身体位置不变）",
+  "canvas": {
+    "frameCount": 10,
+    "frameWidth": 400,
+    "frameHeight": 400,
+    "frameMs": 55,
+    "sheetWidth": 4000
+  },
+  "baseline": {
+    "figureHeight": 371,
+    "bottom": 394,
+    "roles": {
+      "eunuch": {
+        "source": "public/assets/img/character/ch01/kitchen/eunuch/eunuch_left.png",
+        "sourceCenterX": 112.0,
+        "feetCenterX": 114.0
+      },
+      "guard": {
+        "source": "public/assets/img/character/ch01/kitchen/guard/guard_left.png",
+        "sourceCenterX": 111.5,
+        "feetCenterX": 98.5
+      }
+    }
+  },
+  "scaling": {
+    "rule": "全片一个系数：首帧站定姿势的 alpha bbox 高 → 371；拂尘举过头 / 冲撞压低时，并集整体挤进 400×400（底边 394、四周至少 1px），实在装不下才整体等比缩小",
+    "firstFrame": {
+      "note": "太监两条共用 eunuch_left.png、金吾卫两条共用 guard_left.png，各自合成到纯绿 #00FF00 的 3:4 画布（1080×1440，人物高 780 / 脚底 1160），由 `first-frame` 子命令生成，不进仓库",
+      "generator": "python3 tools/make-eunuch-guard-attack.py first-frame --skill <eunuch.sweep|eunuch.oil|guard.sweep|guard.oil> --out <png>"
+    }
+  },
+  "contact": "assets-src/character/battle/eunuch-guard-attack-contact.png",
+  "animations": [
+    {
+      "skill": "eunuch.sweep",
+      "role": "eunuch",
+      "roleLabel": "太监·幻影",
+      "label": "拂尘横扫",
+      "jobId": "smxv6lweg78d28c",
+      "file": "public/assets/img/character/battle/eunuch_attack_sweep.webp",
+      "frames": 10,
+      "frameCount": 10,
+      "frameWidth": 400,
+      "frameHeight": 400,
+      "frameMs": 55,
+      "hitFrame": 4,
+      "originX": 0.61053,
+      "anchorX": 244.2,
+      "sheet": [
+        4000,
+        400
+      ],
+      "baseline": {
+        "figureHeight": 371,
+        "bottom": 394,
+        "feetCenterX": 114.0,
+        "sourceCenterX": 112.0,
+        "maxFigureWidth": 398
+      },
+      "placement": {
+        "unionBox": [
+          64,
+          286,
+          644,
+          871
+        ],
+        "unionW": 580,
+        "unionH": 585,
+        "scale": 0.63419,
+        "scaledW": 368,
+        "scaledH": 371,
+        "drawX": 1,
+        "drawY": 23,
+        "anchorX": 244.2,
+        "originX": 0.61053,
+        "widthLimited": false,
+        "scaleLimit": "figure",
+        "bodyHeight": 371.0,
+        "removedNoise": []
+      },
+      "measured": {
+        "bodyHeight": 371.0,
+        "figureHMin": 370,
+        "figureHMax": 371,
+        "bottomMin": 394,
+        "bottomMax": 394,
+        "widthMin": 108,
+        "widthMax": 303,
+        "centerXMin": 148.5,
+        "centerXMax": 279.5,
+        "centerXDrift": 131.0,
+        "feetCxMin": 229.0,
+        "feetCxMax": 244.2,
+        "touchEdges": []
+      },
+      "cells": [
+        {
+          "index": 0,
+          "source": "f00.png",
+          "bbox": [
+            194,
+            23,
+            302,
+            394
+          ],
+          "h": 371,
+          "w": 108,
+          "bottom": 394,
+          "cx": 248.0,
+          "feetCx": 244.2,
+          "touchLeft": false,
+          "touchRight": false,
+          "touchTop": false,
+          "touchBottom": false
+        },
+        {
+          "index": 1,
+          "source": "f01.png",
+          "bbox": [
+            83,
+            23,
+            300,
+            394
+          ],
+          "h": 371,
+          "w": 217,
+          "bottom": 394,
+          "cx": 191.5,
+          "feetCx": 229.0,
+          "touchLeft": false,
+          "touchRight": false,
+          "touchTop": false,
+          "touchBottom": false
+        },
+        {
+          "index": 2,
+          "source": "f02.png",
+          "bbox": [
+            75,
+            23,
+            302,
+            394
+          ],
+          "h": 371,
+          "w": 227,
+          "bottom": 394,
+          "cx": 188.5,
+          "feetCx": 230.9,
+          "touchLeft": false,
+          "touchRight": false,
+          "touchTop": false,
+          "touchBottom": false
+        },
+        {
+          "index": 3,
+          "source": "f03.png",
+          "bbox": [
+            174,
+            24,
+            369,
+            394
+          ],
+          "h": 370,
+          "w": 195,
+          "bottom": 394,
+          "cx": 271.5,
+          "feetCx": 231.5,
+          "touchLeft": false,
+          "touchRight": false,
+          "touchTop": false,
+          "touchBottom": false
+        },
+        {
+          "index": 4,
+          "source": "f04.png",
+          "bbox": [
+            1,
+            23,
+            296,
+            394
+          ],
+          "h": 371,
+          "w": 295,
+          "bottom": 394,
+          "cx": 148.5,
+          "feetCx": 230.9,
+          "touchLeft": false,
+          "touchRight": false,
+          "touchTop": false,
+          "touchBottom": false
+        },
+        {
+          "index": 5,
+          "source": "f05.png",
+          "bbox": [
+            153,
+            23,
+            361,
+            394
+          ],
+          "h": 371,
+          "w": 208,
+          "bottom": 394,
+          "cx": 257.0,
+          "feetCx": 229.6,
+          "touchLeft": false,
+          "touchRight": false,
+          "touchTop": false,
+          "touchBottom": false
+        },
+        {
+          "index": 6,
+          "source": "f06.png",
+          "bbox": [
+            4,
+            23,
+            307,
+            394
+          ],
+          "h": 371,
+          "w": 303,
+          "bottom": 394,
+          "cx": 155.5,
+          "feetCx": 229.0,
+          "touchLeft": false,
+          "touchRight": false,
+          "touchTop": false,
+          "touchBottom": false
+        },
+        {
+          "index": 7,
+          "source": "f07.png",
+          "bbox": [
+            194,
+            23,
+            365,
+            394
+          ],
+          "h": 371,
+          "w": 171,
+          "bottom": 394,
+          "cx": 279.5,
+          "feetCx": 243.9,
+          "touchLeft": false,
+          "touchRight": false,
+          "touchTop": false,
+          "touchBottom": false
+        },
+        {
+          "index": 8,
+          "source": "f08.png",
+          "bbox": [
+            194,
+            23,
+            315,
+            394
+          ],
+          "h": 371,
+          "w": 121,
+          "bottom": 394,
+          "cx": 254.5,
+          "feetCx": 243.6,
+          "touchLeft": false,
+          "touchRight": false,
+          "touchTop": false,
+          "touchBottom": false
+        },
+        {
+          "index": 9,
+          "source": "f09.png",
+          "bbox": [
+            194,
+            23,
+            302,
+            394
+          ],
+          "h": 371,
+          "w": 108,
+          "bottom": 394,
+          "cx": 248.0,
+          "feetCx": 243.6,
+          "touchLeft": false,
+          "touchRight": false,
+          "touchTop": false,
+          "touchBottom": false
+        }
+      ],
+      "generatedAt": "2026-12-20T09:45:08+08:00"
+    },
+    {
+      "skill": "eunuch.oil",
+      "role": "eunuch",
+      "roleLabel": "太监·幻影",
+      "label": "袖里阴风",
+      "jobId": "smxv6lweo1445cc",
+      "file": "public/assets/img/character/battle/eunuch_attack_oil.webp",
+      "frames": 10,
+      "frameCount": 10,
+      "frameWidth": 400,
+      "frameHeight": 400,
+      "frameMs": 55,
+      "hitFrame": 4,
+      "originX": 0.66998,
+      "anchorX": 268.0,
+      "sheet": [
+        4000,
+        400
+      ],
+      "baseline": {
+        "figureHeight": 371,
+        "bottom": 394,
+        "feetCenterX": 114.0,
+        "sourceCenterX": 112.0,
+        "maxFigureWidth": 398
+      },
+      "placement": {
+        "unionBox": [
+          26,
+          286,
+          620,
+          871
+        ],
+        "unionW": 594,
+        "unionH": 585,
+        "scale": 0.63419,
+        "scaledW": 377,
+        "scaledH": 371,
+        "drawX": 1,
+        "drawY": 23,
+        "anchorX": 268.0,
+        "originX": 0.66998,
+        "widthLimited": false,
+        "scaleLimit": "figure",
+        "bodyHeight": 371.0,
+        "removedNoise": [
+          {
+            "frame": "f05.png",
+            "dropped": 1,
+            "droppedArea": 4
+          }
+        ]
+      },
+      "measured": {
+        "bodyHeight": 371.0,
+        "figureHMin": 336,
+        "figureHMax": 371,
+        "bottomMin": 394,
+        "bottomMax": 394,
+        "widthMin": 105,
+        "widthMax": 369,
+        "centerXMin": 179.0,
+        "centerXMax": 278.0,
+        "centerXDrift": 99.0,
+        "feetCxMin": 255.2,
+        "feetCxMax": 272.4,
+        "touchEdges": []
+      },
+      "cells": [
+        {
+          "index": 0,
+          "source": "f00.png",
+          "bbox": [
+            218,
+            23,
+            326,
+            394
+          ],
+          "h": 371,
+          "w": 108,
+          "bottom": 394,
+          "cx": 272.0,
+          "feetCx": 268.0,
+          "touchLeft": false,
+          "touchRight": false,
+          "touchTop": false,
+          "touchBottom": false
+        },
+        {
+          "index": 1,
+          "source": "f01.png",
+          "bbox": [
+            159,
+            39,
+            326,
+            394
+          ],
+          "h": 355,
+          "w": 167,
+          "bottom": 394,
+          "cx": 242.5,
+          "feetCx": 255.2,
+          "touchLeft": false,
+          "touchRight": false,
+          "touchTop": false,
+          "touchBottom": false
+        },
+        {
+          "index": 2,
+          "source": "f02.png",
+          "bbox": [
+            190,
+            58,
+            366,
+            394
+          ],
+          "h": 336,
+          "w": 176,
+          "bottom": 394,
+          "cx": 278.0,
+          "feetCx": 272.4,
+          "touchLeft": false,
+          "touchRight": false,
+          "touchTop": false,
+          "touchBottom": false
+        },
+        {
+          "index": 3,
+          "source": "f03.png",
+          "bbox": [
+            9,
+            51,
+            378,
+            394
+          ],
+          "h": 343,
+          "w": 369,
+          "bottom": 394,
+          "cx": 193.5,
+          "feetCx": 269.5,
+          "touchLeft": false,
+          "touchRight": false,
+          "touchTop": false,
+          "touchBottom": false
+        },
+        {
+          "index": 4,
+          "source": "f04.png",
+          "bbox": [
+            1,
+            52,
+            357,
+            394
+          ],
+          "h": 342,
+          "w": 356,
+          "bottom": 394,
+          "cx": 179.0,
+          "feetCx": 269.1,
+          "touchLeft": false,
+          "touchRight": false,
+          "touchTop": false,
+          "touchBottom": false
+        },
+        {
+          "index": 5,
+          "source": "f05.png",
+          "bbox": [
+            5,
+            51,
+            357,
+            394
+          ],
+          "h": 343,
+          "w": 352,
+          "bottom": 394,
+          "cx": 181.0,
+          "feetCx": 269.6,
+          "touchLeft": false,
+          "touchRight": false,
+          "touchTop": false,
+          "touchBottom": false
+        },
+        {
+          "index": 6,
+          "source": "f06.png",
+          "bbox": [
+            110,
+            47,
+            354,
+            394
+          ],
+          "h": 347,
+          "w": 244,
+          "bottom": 394,
+          "cx": 232.0,
+          "feetCx": 268.0,
+          "touchLeft": false,
+          "touchRight": false,
+          "touchTop": false,
+          "touchBottom": false
+        },
+        {
+          "index": 7,
+          "source": "f07.png",
+          "bbox": [
+            213,
+            24,
+            318,
+            394
+          ],
+          "h": 370,
+          "w": 105,
+          "bottom": 394,
+          "cx": 265.5,
+          "feetCx": 259.1,
+          "touchLeft": false,
+          "touchRight": false,
+          "touchTop": false,
+          "touchBottom": false
+        },
+        {
+          "index": 8,
+          "source": "f08.png",
+          "bbox": [
+            218,
+            23,
+            327,
+            394
+          ],
+          "h": 371,
+          "w": 109,
+          "bottom": 394,
+          "cx": 272.5,
+          "feetCx": 268.3,
+          "touchLeft": false,
+          "touchRight": false,
+          "touchTop": false,
+          "touchBottom": false
+        },
+        {
+          "index": 9,
+          "source": "f09.png",
+          "bbox": [
+            218,
+            23,
+            326,
+            394
+          ],
+          "h": 371,
+          "w": 108,
+          "bottom": 394,
+          "cx": 272.0,
+          "feetCx": 268.3,
+          "touchLeft": false,
+          "touchRight": false,
+          "touchTop": false,
+          "touchBottom": false
+        }
+      ],
+      "generatedAt": "2026-12-20T09:45:14+08:00"
+    },
+    {
+      "skill": "guard.sweep",
+      "role": "guard",
+      "roleLabel": "金吾卫（矿工伪造）",
+      "label": "铁臂横扫",
+      "jobId": "smxv6hlvc00d706",
+      "file": "public/assets/img/character/battle/guard_attack_sweep.webp",
+      "frames": 10,
+      "frameCount": 10,
+      "frameWidth": 400,
+      "frameHeight": 400,
+      "frameMs": 55,
+      "hitFrame": 4,
+      "originX": 0.51398,
+      "anchorX": 205.6,
+      "sheet": [
+        4000,
+        400
+      ],
+      "baseline": {
+        "figureHeight": 371,
+        "bottom": 394,
+        "feetCenterX": 98.5,
+        "sourceCenterX": 111.5,
+        "maxFigureWidth": 398
+      },
+      "placement": {
+        "unionBox": [
+          112,
+          286,
+          608,
+          874
+        ],
+        "unionW": 496,
+        "unionH": 588,
+        "scale": 0.63636,
+        "scaledW": 316,
+        "scaledH": 374,
+        "drawX": 1,
+        "drawY": 20,
+        "anchorX": 205.6,
+        "originX": 0.51398,
+        "widthLimited": false,
+        "scaleLimit": "figure",
+        "bodyHeight": 371.0,
+        "removedNoise": [
+          {
+            "frame": "f00.png",
+            "dropped": 1,
+            "droppedArea": 1
+          },
+          {
+            "frame": "f01.png",
+            "dropped": 1,
+            "droppedArea": 1
+          },
+          {
+            "frame": "f03.png",
+            "dropped": 1,
+            "droppedArea": 1
+          }
+        ]
+      },
+      "measured": {
+        "bodyHeight": 371.0,
+        "figureHMin": 355,
+        "figureHMax": 372,
+        "bottomMin": 390,
+        "bottomMax": 394,
+        "widthMin": 118,
+        "widthMax": 301,
+        "centerXMin": 151.0,
+        "centerXMax": 218.5,
+        "centerXDrift": 67.5,
+        "feetCxMin": 199.2,
+        "feetCxMax": 210.8,
+        "touchEdges": []
+      },
+      "cells": [
+        {
+          "index": 0,
+          "source": "f00.png",
+          "bbox": [
+            159,
+            20,
+            278,
+            392
+          ],
+          "h": 372,
+          "w": 119,
+          "bottom": 392,
+          "cx": 218.5,
+          "feetCx": 205.6,
+          "touchLeft": false,
+          "touchRight": false,
+          "touchTop": false,
+          "touchBottom": false
+        },
+        {
+          "index": 1,
+          "source": "f01.png",
+          "bbox": [
+            159,
+            20,
+            278,
+            392
+          ],
+          "h": 372,
+          "w": 119,
+          "bottom": 392,
+          "cx": 218.5,
+          "feetCx": 205.6,
+          "touchLeft": false,
+          "touchRight": false,
+          "touchTop": false,
+          "touchBottom": false
+        },
+        {
+          "index": 2,
+          "source": "f02.png",
+          "bbox": [
+            107,
+            35,
+            317,
+            394
+          ],
+          "h": 359,
+          "w": 210,
+          "bottom": 394,
+          "cx": 212.0,
+          "feetCx": 210.8,
+          "touchLeft": false,
+          "touchRight": false,
+          "touchTop": false,
+          "touchBottom": false
+        },
+        {
+          "index": 3,
+          "source": "f03.png",
+          "bbox": [
+            107,
+            34,
+            317,
+            394
+          ],
+          "h": 360,
+          "w": 210,
+          "bottom": 394,
+          "cx": 212.0,
+          "feetCx": 210.8,
+          "touchLeft": false,
+          "touchRight": false,
+          "touchTop": false,
+          "touchBottom": false
+        },
+        {
+          "index": 4,
+          "source": "f04.png",
+          "bbox": [
+            1,
+            35,
+            301,
+            390
+          ],
+          "h": 355,
+          "w": 300,
+          "bottom": 390,
+          "cx": 151.0,
+          "feetCx": 200.9,
+          "touchLeft": false,
+          "touchRight": false,
+          "touchTop": false,
+          "touchBottom": false
+        },
+        {
+          "index": 5,
+          "source": "f05.png",
+          "bbox": [
+            14,
+            35,
+            315,
+            390
+          ],
+          "h": 355,
+          "w": 301,
+          "bottom": 390,
+          "cx": 164.5,
+          "feetCx": 202.0,
+          "touchLeft": false,
+          "touchRight": false,
+          "touchTop": false,
+          "touchBottom": false
+        },
+        {
+          "index": 6,
+          "source": "f06.png",
+          "bbox": [
+            14,
+            35,
+            315,
+            390
+          ],
+          "h": 355,
+          "w": 301,
+          "bottom": 390,
+          "cx": 164.5,
+          "feetCx": 202.0,
+          "touchLeft": false,
+          "touchRight": false,
+          "touchTop": false,
+          "touchBottom": false
+        },
+        {
+          "index": 7,
+          "source": "f07.png",
+          "bbox": [
+            14,
+            35,
+            315,
+            390
+          ],
+          "h": 355,
+          "w": 301,
+          "bottom": 390,
+          "cx": 164.5,
+          "feetCx": 202.0,
+          "touchLeft": false,
+          "touchRight": false,
+          "touchTop": false,
+          "touchBottom": false
+        },
+        {
+          "index": 8,
+          "source": "f08.png",
+          "bbox": [
+            22,
+            31,
+            312,
+            390
+          ],
+          "h": 359,
+          "w": 290,
+          "bottom": 390,
+          "cx": 167.0,
+          "feetCx": 199.2,
+          "touchLeft": false,
+          "touchRight": false,
+          "touchTop": false,
+          "touchBottom": false
+        },
+        {
+          "index": 9,
+          "source": "f09.png",
+          "bbox": [
+            159,
+            20,
+            277,
+            392
+          ],
+          "h": 372,
+          "w": 118,
+          "bottom": 392,
+          "cx": 218.0,
+          "feetCx": 205.6,
+          "touchLeft": false,
+          "touchRight": false,
+          "touchTop": false,
+          "touchBottom": false
+        }
+      ],
+      "generatedAt": "2026-12-20T09:45:21+08:00"
+    },
+    {
+      "skill": "guard.oil",
+      "role": "guard",
+      "roleLabel": "金吾卫（矿工伪造）",
+      "label": "禁军冲撞",
+      "jobId": "smxv6hlvlcf5bc5",
+      "file": "public/assets/img/character/battle/guard_attack_oil.webp",
+      "frames": 10,
+      "frameCount": 10,
+      "frameWidth": 400,
+      "frameHeight": 400,
+      "frameMs": 55,
+      "hitFrame": 6,
+      "originX": 0.4527,
+      "anchorX": 181.1,
+      "sheet": [
+        4000,
+        400
+      ],
+      "baseline": {
+        "figureHeight": 371,
+        "bottom": 394,
+        "feetCenterX": 98.5,
+        "sourceCenterX": 111.5,
+        "maxFigureWidth": 398
+      },
+      "placement": {
+        "unionBox": [
+          150,
+          288,
+          604,
+          870
+        ],
+        "unionW": 454,
+        "unionH": 582,
+        "scale": 0.63746,
+        "scaledW": 289,
+        "scaledH": 371,
+        "drawX": 1,
+        "drawY": 23,
+        "anchorX": 181.1,
+        "originX": 0.4527,
+        "widthLimited": false,
+        "scaleLimit": "figure",
+        "bodyHeight": 371.0,
+        "removedNoise": [
+          {
+            "frame": "f01.png",
+            "dropped": 1,
+            "droppedArea": 1
+          }
+        ]
+      },
+      "measured": {
+        "bodyHeight": 371.0,
+        "figureHMin": 339,
+        "figureHMax": 371,
+        "bottomMin": 393,
+        "bottomMax": 394,
+        "widthMin": 119,
+        "widthMax": 289,
+        "centerXMin": 141.0,
+        "centerXMax": 193.5,
+        "centerXDrift": 52.5,
+        "feetCxMin": 168.9,
+        "feetCxMax": 205.9,
+        "touchEdges": []
+      },
+      "cells": [
+        {
+          "index": 0,
+          "source": "f00.png",
+          "bbox": [
+            134,
+            23,
+            253,
+            394
+          ],
+          "h": 371,
+          "w": 119,
+          "bottom": 394,
+          "cx": 193.5,
+          "feetCx": 181.1,
+          "touchLeft": false,
+          "touchRight": false,
+          "touchTop": false,
+          "touchBottom": false
+        },
+        {
+          "index": 1,
+          "source": "f01.png",
+          "bbox": [
+            78,
+            37,
+            287,
+            394
+          ],
+          "h": 357,
+          "w": 209,
+          "bottom": 394,
+          "cx": 182.5,
+          "feetCx": 200.3,
+          "touchLeft": false,
+          "touchRight": false,
+          "touchTop": false,
+          "touchBottom": false
+        },
+        {
+          "index": 2,
+          "source": "f02.png",
+          "bbox": [
+            43,
+            45,
+            270,
+            394
+          ],
+          "h": 349,
+          "w": 227,
+          "bottom": 394,
+          "cx": 156.5,
+          "feetCx": 205.9,
+          "touchLeft": false,
+          "touchRight": false,
+          "touchTop": false,
+          "touchBottom": false
+        },
+        {
+          "index": 3,
+          "source": "f03.png",
+          "bbox": [
+            8,
+            46,
+            290,
+            393
+          ],
+          "h": 347,
+          "w": 282,
+          "bottom": 393,
+          "cx": 149.0,
+          "feetCx": 174.3,
+          "touchLeft": false,
+          "touchRight": false,
+          "touchTop": false,
+          "touchBottom": false
+        },
+        {
+          "index": 4,
+          "source": "f04.png",
+          "bbox": [
+            6,
+            47,
+            290,
+            393
+          ],
+          "h": 346,
+          "w": 284,
+          "bottom": 393,
+          "cx": 148.0,
+          "feetCx": 177.2,
+          "touchLeft": false,
+          "touchRight": false,
+          "touchTop": false,
+          "touchBottom": false
+        },
+        {
+          "index": 5,
+          "source": "f05.png",
+          "bbox": [
+            3,
+            49,
+            290,
+            393
+          ],
+          "h": 344,
+          "w": 287,
+          "bottom": 393,
+          "cx": 146.5,
+          "feetCx": 175.0,
+          "touchLeft": false,
+          "touchRight": false,
+          "touchTop": false,
+          "touchBottom": false
+        },
+        {
+          "index": 6,
+          "source": "f06.png",
+          "bbox": [
+            1,
+            54,
+            290,
+            393
+          ],
+          "h": 339,
+          "w": 289,
+          "bottom": 393,
+          "cx": 145.5,
+          "feetCx": 177.6,
+          "touchLeft": false,
+          "touchRight": false,
+          "touchTop": false,
+          "touchBottom": false
+        },
+        {
+          "index": 7,
+          "source": "f07.png",
+          "bbox": [
+            4,
+            50,
+            278,
+            394
+          ],
+          "h": 344,
+          "w": 274,
+          "bottom": 394,
+          "cx": 141.0,
+          "feetCx": 168.9,
+          "touchLeft": false,
+          "touchRight": false,
+          "touchTop": false,
+          "touchBottom": false
+        },
+        {
+          "index": 8,
+          "source": "f08.png",
+          "bbox": [
+            106,
+            23,
+            240,
+            394
+          ],
+          "h": 371,
+          "w": 134,
+          "bottom": 394,
+          "cx": 173.0,
+          "feetCx": 177.3,
+          "touchLeft": false,
+          "touchRight": false,
+          "touchTop": false,
+          "touchBottom": false
+        },
+        {
+          "index": 9,
+          "source": "f09.png",
+          "bbox": [
+            134,
+            23,
+            253,
+            394
+          ],
+          "h": 371,
+          "w": 119,
+          "bottom": 394,
+          "cx": 193.5,
+          "feetCx": 181.7,
+          "touchLeft": false,
+          "touchRight": false,
+          "touchTop": false,
+          "touchBottom": false
+        }
+      ],
+      "generatedAt": "2026-12-20T09:45:28+08:00"
+    }
+  ],
+  "generatedAt": "2026-12-20T09:45:28+08:00"
+}

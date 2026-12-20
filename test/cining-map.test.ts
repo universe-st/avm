@@ -308,24 +308,19 @@ describe('C1 慈宁宫地图：点位、门格与机关数据', () => {
     }
   });
 
-  it('树三态 / 定向水槽 / 分区', () => {
+  it('只有西 bloom、东 bare 两株海棠（北庭无树）/ 定向水槽 / 分区', () => {
     expect(CINING_TREES.map((t) => [t.id, t.state])).toEqual([
       ['tree.west', 'bloom'],
       ['tree.east', 'bare'],
-      ['tree.north', 'reflection'],
     ]);
     expect(CINING_TREES[0]!.at).toEqual([8, 54]);
     expect(CINING_TREES[1]!.at).toEqual([43, 56]);
-    expect(CINING_TREES[2]!.at).toEqual([24, 23]);
-    // 北庭只有水中倒影：没有实体树 —— 树座仅在池水/花圃 `o` 里
+    expect(CINING_TREES).toHaveLength(2);
+    expect(CINING_TREES.some((t) => (t.id as string) === 'tree.north' || (t.state as string) === 'reflection')).toBe(false);
+    // 两株都是实体树：树座在花圃 `o` 里；不得再出现北池倒影状态。
     for (const t of CINING_TREES) {
       expect(tileAt(CINING_ROOM, t.at[0], t.at[1])?.char).toBe('o');
     }
-    // 北树倒影在庭心池内
-    expect(CINING_TREES[2]!.at[0]).toBeGreaterThanOrEqual(21);
-    expect(CINING_TREES[2]!.at[0]).toBeLessThanOrEqual(27);
-    expect(CINING_TREES[2]!.at[1]).toBeGreaterThanOrEqual(22);
-    expect(CINING_TREES[2]!.at[1]).toBeLessThanOrEqual(25);
 
     expect(CINING_WATERWORKS.map((w) => [w.from, w.to])).toEqual([[0, 1], [1, 2], [2, 3], [3, 0]]);
     const all = new Set<string>();

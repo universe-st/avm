@@ -134,3 +134,17 @@ AGENTS.md 新增硬规则 57（立物删改要同时管画面/资源/碰撞、`o
 - 对照板：`.evidence/email/259/board-before-after.jpg`（左信箱原图、中改后同机位、右真键盘穿行）与 `.evidence/email/259/board-east-west.jpg`（6 张实机联络板）；脚本 `capture-259.mjs` / `build-boards.py`，dev server 为临时 5173 端口，取证后已停止。
 
 遗留：本轮只做代码/素材/测试/文档与浏览器实机；未重打 APK、未提交/推送、未发邮件；`rail.png`/`post.png` 源切片按 258 对 stele 的口径保留为历史文件（不参与切图与发布）。
+
+## 9. 2026-12-20 用户反馈：北池无实体树却画树倒影（邮件 260 第 2 条）
+
+- 用户邮件 uid=260 第 2 条原话「这里就没有这个树，水上显示倒影干什么？」；邮件截图 `.evidence/email/260/img0.jpg` 中北池水面有一棵很大的倒立海棠树影和红绸倒影，池边没有实体树。核实：北庭设计本来就没有树，只有四狮与水池。**本轮无新增 AI 生成/计费**，直接把错误倒影整套删除、不加替代。
+- 删除范围：
+  - 数据：`CINING_TREES` 从三株变两株——只留 `tree.west(bloom,[8,54])`、`tree.east(bare,[43,56])`，`CiningTreeState` 收紧为 `'bloom'|'bare'`；`CINING_MAP_TREES`、`CINING_MAP_SILK_ANCHORS` 同步只剩两棵/两处（西花树、东枯枝）。
+  - 生成：`tools/compose-cining-map.py` 的 `draw_reflection(water, seed)` 只生成南池 `reflection.webp`；删掉 `half_parts`/`whole_parts`/`north_pond`/`north_silk`、`CINING_MAP_NORTH_REFLECTION`、两张 `reflection-north-*.webp` 保存与预览日志。南池解析/参数/seed 未改。
+  - 运行期：`CiningGarden` 删 `northHalf/northWhole/northBaseY/northWholeShown/northBlend`、`buildNorthReflection/applyNorthReflection`、update 的两态淡合与轻摆分支、debug 的 `northReflectionWhole/Blend`、`lionsAligned` 与 `CINING_LION_TARGET` import；`buildSilk` 不再分倒影红绸，所有红绸都挂实体树并跟随树的雾态。南池倒影轻摆保留。
+  - 资源：`CINING_ASSET_KEYS.map.reflectionNorthHalf/Whole`、`ch01.cining` bundle 两条、public 两张 webp（当前 31,188 / 45,218 B）删除；`pnpm assets:scan` 后 catalog 不再登记。`ch01.cining` 现 24 个文件 3,131,992 B。
+- **南池不受影响**：重跑 `python3 tools/compose-cining-map.py` 未改写任何既有地图/缩略图输出——重生成后、删除前对拍地图目录 26 个文件（8 地形、3 张旧倒影含南池 `reflection.webp` 58b5369f…、4 红绸、10 立物、lion-turn）与 `core/save_cining.webp` 的 sha256 全部一致；只 `src/world/cining-map.gen.ts` 变化（少 `CINING_MAP_NORTH_REFLECTION`、tree.north/红绸锚点）。随后删 north 两张，现存 24 个地图资产字节不变。258 的牡丹缩尺、5d 修复、石碑删除与 259 的东栏删除逻辑全部保留（立物仍 84 处/10 类）。
+- **狮谜反馈仍有其它来源（不是删掉唯一反馈）**：`CiningPuzzles.onLion()` 在 `rotation.solved` 时仍 `ctx.notify(CINING_PUZZLE_NOTICES.lionsSolved)`；`rotation.archOpenedNow` 时仍 `archGate?.setOpen(true, reduced)`、排 `latch`/`door` 音效并通知 `northArchOpened`；另有 `stoneTurn`、对齐时 `water`、错位时 `stoneWrong`。纯逻辑 `rotateCiningLion` 从 `[1,2,3,3]` 转最后一尊返回 `solved:true, archOpenedNow:true`。不影响解谜判定、存档、出口。
+- 护栏：`test/cining-garden.test.ts`（两株/两锚点；keys/bundles/catalog/gen/脚本/garden 不引用北池符号；public 两文件不存在；南池 912×528 保留）、`test/cining-garden-north.test.ts`（四狮全对/已解/未解都不生成北池对象；纯逻辑+源码锁狮谜通知/开门/音效）、`test/cining-map.test.ts`（两株，无 tree.north/reflection）。同时新增 4 条攻击帧护栏见 `test/battle-cining-attacks.test.ts`。
+- 实机复验：390×844 DPR2 `hud=0` 真 Chromium，`scene.ch01.cining&spot=24,26` 朝上看、`spot=22,26 upRight`、`spot=26,26 upLeft`：三张都清楚显示北池水面（荷叶/芦苇/水纹/落瓣，无树影，无红绸倒影残留），`northImages=0`、`reflectionImageCount=1`（仅南池）、`silkCount=2`、`gardenDebug.standees=84`；后两个机位北池 28/28 格已探索，非白雾遮挡。console 0 error。证据 `.evidence/email/260-b/after/*.png`、`board-north-before-after.jpg`（左邮件原图/右实机 after）、`board-north-after.jpg`、`report-cining-after.json`、`capture-cining-map.mjs`。
+- 本轮未提交/推送/发邮件/改 APK。

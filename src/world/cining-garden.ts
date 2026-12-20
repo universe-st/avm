@@ -4,7 +4,6 @@ import { LAYERS } from '../render/layers';
 import { CINING_ASSET_KEYS } from '../assets/keys';
 import { setPixelTextures } from '../ui/pixel';
 import { ciningSfx } from '../audio/cining-sound';
-import { CINING_LION_TARGET } from '../map/core/cining-puzzle';
 import { tileKey } from '../map/core/vision';
 import {
   ciningPropDepth,
@@ -17,7 +16,6 @@ import {
 import {
   CINING_MAP_BLOCKS,
   CINING_MAP_COLS,
-  CINING_MAP_NORTH_REFLECTION,
   CINING_MAP_PETAL_SOURCES,
   CINING_MAP_REFLECTION,
   CINING_MAP_ROWS,
@@ -43,17 +41,17 @@ export const CINING_GARDEN_FX_INTERVAL_MS = 1000 / 30;
  * 边界（与 C4 `cining-puzzles` 对齐）
  * ----------------------------------
  * - 我画：正交地面（48×72、96 设计 px/格、源图 48px/格 2× 显示）、朱墙金琉璃檐、池底/池岸/水面基底、
- *   断桥残桩、桥座与四狮基座的石台基底、门洞门槛、海棠三态（西盛花 / 东枯枝 / 池中倒影）、
+ *   断桥残桩、桥座与四狮基座的石台基底、门洞门槛、两株实体海棠（西院盛花 / 东院枯枝）、
  *   牡丹/假山/盆栽/石灯、未探索建筑双线剪影；以及**不改变通行与状态**的局部动效：
- *   水面微光、池面倒影轻摆、红绸 4 帧摆尾、花树与花径的落瓣。
+ *   水面微光、南池倒影轻摆、红绸 4 帧摆尾、花树与花径的落瓣。北庭无树，不画北池倒影。
  * - C4 画：门扇/门框、桥面栏杆与浮桥动画、四狮与旋转、水槽槽体与水流、漏窗灯影。本文件从不画它们。
- * - 不碰输入、不写存档、不持可变 state；只读 `ctx.explored`（剪影显隐）与 `ctx.state.lions`（北池倒影两态）。
+ * - 不碰输入、不写存档、不持可变 state；只读 `ctx.explored`（剪影显隐）与 `ctx.reduced`（减弱动效）。
  * - 声音：只通过 `ciningSfx.startAmbience/stopAmbience` 持有露天环境床（audio 的 `src/audio/cining-sound.ts`，程序 WebAudio、零新增资源）；BGM/脚步仍归 C2。
  *
  * 纹理与预算
  * ----------
  * - 8 块 1152×864 底图（单边 < 2048 纹理上限，整数 2× 显示 NEAREST），合计约 1.2–2 MB WebP。
- * - 倒影贴片：南池 912×528、北池 half/whole 各 432×288、红绸 4×(36×34)，都是 RGBA 独立贴片（NEAREST）。
+ * - 倒影贴片：只有南池 912×528；红绸 4×(36×34) 挂西院花树与东院枯枝；都是 RGBA 独立贴片（NEAREST）。
  * - 水面波纹与落瓣用 Phaser Graphics 运行时绘制（对象预算：8 底图 + 1 倒影 + ≤4 红绸 + 3 Graphics）。
  *
  * 层级（全部取 `LAYERS`，压在 `fog` 之下、角色之下）
@@ -72,8 +70,8 @@ export const CINING_GARDEN_FX_INTERVAL_MS = 1000 / 30;
  *
  * 减弱动效（`ctx.reduced`）
  * ------------------------
- * 全部动效退化为静态：红绸停第 0 帧、倒影不摆、水纹只留固定微光、落瓣只靠地面已烘焙的落花
- * （树冠落瓣/花径落瓣都在底图里）。「同一截红绸」「半繁花半枯枝」「花径落瓣」这些线索不丢。
+ * 全部动效退化为静态：红绸停第 0 帧、南池倒影不摆、水纹只留固定微光、落瓣只靠地面已烘焙的落花
+ * （树冠落瓣/花径落瓣都在底图里）。「同一截红绸」「南池左繁花右枯枝」「花径落瓣」这些线索不丢。
  *
  * 资源缺失兜底
  * ------------
@@ -96,12 +94,6 @@ export class CiningGarden implements CiningGardenApi {
 
   private reflection: Phaser.GameObjects.Image | null = null;
   private reflectionBaseY = 0;
-  /** 北侧四狮庭水池倒影两态：初始半繁花半枯枝（half），四狮全对后合为整树（whole）。 */
-  private northHalf: Phaser.GameObjects.Image | null = null;
-  private northWhole: Phaser.GameObjects.Image | null = null;
-  private northBaseY = 0;
-  private northWholeShown = false;
-  private northBlend = 0;
   private waterGraphics: Phaser.GameObjects.Graphics | null = null;
   private petalGraphics: Phaser.GameObjects.Graphics | null = null;
   private silhouetteGraphics: Phaser.GameObjects.Graphics | null = null;
@@ -123,7 +115,6 @@ export class CiningGarden implements CiningGardenApi {
     this.buildTerrain();
     this.hasTerrain = this.objects.length > 0;
     this.buildReflection();
-    this.buildNorthReflection();
     this.buildWater();
     this.buildPetals();
     this.buildStandees();
@@ -177,61 +168,6 @@ export class CiningGarden implements CiningGardenApi {
     this.objects.push(img);
   }
 
-  /**
-   * 北侧四狮庭水池倒影：两态同矩形叠放。`state.lions` 全对（== CINING_LION_TARGET）时
-   * 由 `half` 淡成 `whole`（合为整树）；减弱动效直接切换；不写 state、不碰机关逻辑。
-   */
-  private buildNorthReflection(): void {
-    const scene = this.scene;
-    const meta = CINING_MAP_NORTH_REFLECTION;
-    if (meta.w <= 0 || meta.h <= 0) return;
-    const halfKey = CINING_ASSET_KEYS.map.reflectionNorthHalf;
-    const wholeKey = CINING_ASSET_KEYS.map.reflectionNorthWhole;
-    const haveHalf = scene.textures.exists(halfKey);
-    const haveWhole = scene.textures.exists(wholeKey);
-    if (!haveHalf && !haveWhole) return;
-    const keys = [halfKey, wholeKey].filter((k) => scene.textures.exists(k));
-    setPixelTextures(scene, keys);
-    this.northBaseY = meta.y;
-    if (haveHalf) {
-      this.northHalf = scene.add
-        .image(meta.x, meta.y, halfKey)
-        .setOrigin(0, 0)
-        .setDisplaySize(meta.w, meta.h)
-        .setDepth(LAYERS.props + 3)
-        .setAlpha(0.92);
-      this.objects.push(this.northHalf);
-    }
-    if (haveWhole) {
-      this.northWhole = scene.add
-        .image(meta.x, meta.y, wholeKey)
-        .setOrigin(0, 0)
-        .setDisplaySize(meta.w, meta.h)
-        .setDepth(LAYERS.props + 3)
-        .setAlpha(0)
-        .setVisible(false);
-      this.objects.push(this.northWhole);
-    }
-    // 进入时按当前周目状态收敛（读档回来狮谜已解的，直接显示整树）
-    this.northWholeShown = lionsAligned(this.ctx.state.lions);
-    this.northBlend = this.northWholeShown ? 1 : 0;
-    this.applyNorthReflection();
-  }
-
-  private applyNorthReflection(): void {
-    const b = this.ctx.reduced ? (this.northWholeShown ? 1 : 0) : this.northBlend;
-    if (this.northHalf) {
-      const a = 0.92 * (1 - b);
-      this.northHalf.setAlpha(a);
-      this.northHalf.setVisible(a > 0.01);
-    }
-    if (this.northWhole) {
-      const a = 0.96 * b;
-      this.northWhole.setAlpha(a);
-      this.northWhole.setVisible(a > 0.01);
-    }
-  }
-
   private buildSilk(): void {
     const scene = this.scene;
     if (!CINING_MAP_SILK_ANCHORS.length) return;
@@ -240,12 +176,12 @@ export class CiningGarden implements CiningGardenApi {
     setPixelTextures(scene, available);
     CINING_MAP_SILK_ANCHORS.forEach((anchor, index) => {
       if (!available.includes(CINING_MAP_SILK.keys[0])) return;
-      // 树上的红绸要压在立物树之上（否则在 props+6 会被 1000–1900 的树冠盖住），并跟随树的雾态显隐；
-      // 北池倒影上的红绸仍留在雾下的 props+6（跟着水面/倒影）。
+      // 两处红绸都挂在实体海棠上：要压在立物树之上（否则在 props+6 会被 1000–1900 的树冠盖住），
+      // 并跟随树的雾态显隐。北庭无树，不再有池中倒影红绸。
       const tree = CINING_MAP_TREES.find((t) => t.id === anchor.id);
-      const host = anchor.kind === 'reflection' || !tree
-        ? null
-        : this.standees.find((s) => s.meta.x === tree.x && s.meta.y === tree.y) ?? null;
+      const host = tree
+        ? this.standees.find((s) => s.meta.x === tree.x && s.meta.y === tree.y) ?? null
+        : null;
       const hostMeta = host ? host.meta : null;
       const prepared = host?.prepared
         ?? (tree && hostMeta ? prepareCanopyReveal(hostMeta.col, hostMeta.row, hostMeta.probes) : null);
@@ -516,20 +452,6 @@ export class CiningGarden implements CiningGardenApi {
         this.reflection.y = this.reflectionBaseY + Math.sin(this.time / 1650) * 3;
         this.reflection.setAlpha(0.86 + 0.06 * Math.sin(this.time / 2100 + 0.8));
       }
-      // 北池倒影：狮谜全通后 half → whole 淡合（约 480ms）；未全通时保持半繁花半枯枝
-      const wantWhole = lionsAligned(this.ctx.state.lions);
-      if (wantWhole !== this.northWholeShown) this.northWholeShown = wantWhole;
-      const target = this.northWholeShown ? 1 : 0;
-      if (this.northBlend !== target) {
-        const step = dt / 480;
-        this.northBlend = target > this.northBlend ? Math.min(1, this.northBlend + step) : Math.max(0, this.northBlend - step);
-        this.applyNorthReflection();
-      }
-      if (this.northHalf || this.northWhole) {
-        const ny = this.northBaseY + Math.sin(this.time / 1500 + 0.6) * 2;
-        this.northHalf?.setY(ny);
-        this.northWhole?.setY(ny);
-      }
       // 红绸 4 帧循环（420ms/帧）
       if (this.silks.length && this.ctx.scene.textures.exists(CINING_MAP_SILK.keys[1])) {
         this.silkAcc += dt;
@@ -551,14 +473,6 @@ export class CiningGarden implements CiningGardenApi {
         this.drawWater();
         this.drawPetals();
       }
-    } else {
-      // 减弱动效：两态直接切（保留解谜信息），不淡合、不轻摆
-      const wantWhole = lionsAligned(this.ctx.state.lions);
-      if (wantWhole !== this.northWholeShown || this.northBlend !== (wantWhole ? 1 : 0)) {
-        this.northWholeShown = wantWhole;
-        this.northBlend = wantWhole ? 1 : 0;
-        this.applyNorthReflection();
-      }
     }
     this.refreshSilhouettes();
   }
@@ -575,8 +489,6 @@ export class CiningGarden implements CiningGardenApi {
       silkCount: this.silks.length,
       ripples: this.ripples.length,
       petals: this.petals.length,
-      northReflectionWhole: this.northWholeShown,
-      northReflectionBlend: Number(this.northBlend.toFixed(2)),
       time: Math.round(this.time),
       reduced: this.ctx.reduced,
     };
@@ -603,8 +515,6 @@ export class CiningGarden implements CiningGardenApi {
     this.standeeActorCol = Number.NaN;
     this.standeeActorRow = Number.NaN;
     this.reflection = null;
-    this.northHalf = null;
-    this.northWhole = null;
     this.waterGraphics = null;
     this.petalGraphics = null;
     this.silhouetteGraphics = null;
@@ -623,7 +533,7 @@ interface Standee {
 interface SilkSprite {
   readonly sprite: Phaser.GameObjects.Image;
   readonly anchorIndex: number;
-  /** 树上的红绸：# 跟随该树的立物雾态；北池倒影红绸为 null（留在雾下）。 */
+  /** 树上的红绸：跟随该树的立物雾态显隐。 */
   readonly prepared: PreparedCiningCanopy | null;
   reveal: CiningReveal | null;
 }
@@ -652,12 +562,6 @@ interface Petal {
   readonly ry: number;
   readonly cx: number;
   readonly cy: number;
-}
-
-/** 四狮是否全对：与 C4 的解谜判据同表（CINING_LION_TARGET，顺序 NW/NE/SE/SW）。 */
-function lionsAligned(lions: readonly number[]): boolean {
-  if (!Array.isArray(lions) || lions.length !== CINING_LION_TARGET.length) return false;
-  return CINING_LION_TARGET.every((want, index) => lions[index] === want);
 }
 
 /** mulberry32：固定 seed 的确定性随机（不用 Math.random，预览/重进画面一致）。 */

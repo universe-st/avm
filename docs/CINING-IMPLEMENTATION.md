@@ -15,7 +15,7 @@
 
 - 普通探索采用 10 秒善变。西线必须冒充掌花太监，镜前按交互时判身份。提前击败、超时或读档失去身份，在漏窗主动重映原来的绕背机会，无额外掉落、无刷经验、无强制罚站。打倒门卫不能跳过验身。
 - 持钥金吾卫背刺后留下需主动拾取的关键物，落点随进度保存，失效时回东院固定可达点。正面战胜该目标则直接登记。钥匙不占背包，其他同型怪和增援不掉钥匙。普通战利品遵照现行规则。
-- 各半桥从门后分别开启，合起来开双闩。四狮按西北、东北、东南、西南顺序记方向，初始北、西、东、南，目标东、南、西、北。每次顺时针转 90°，正确水槽当场通水。红绸仅作地标。北庭只有水中海棠，巡逻在外围。狮谜不用记前院暗号。坤宁宫只保留出口提示。
+- 各半桥从门后分别开启，合起来开双闩。四狮按西北、东北、东南、西南顺序记方向，初始北、西、东、南，目标东、南、西、北。每次顺时针转 90°，正确水槽当场通水。红绸仅作地标。北庭无实体海棠（2026-12-20 邮件 260 第 2 条已删旧水中树倒影），巡逻在外围。狮谜不用记前院暗号。坤宁宫只保留出口提示。
 - 乳白雾遮住敌人本体、视锥、宝箱和金圈。按计划 §4.3，四格内无遮挡的近身敌人可露淡剪影及警觉符号，墙后始终不可见。任务只标已知目标。御膳房预览保留结束卡，正式完成和旧 `kitchen.done` 都能继续入园，无新增对白。
 
 ## 协作接口
@@ -45,3 +45,21 @@
 - 同类表现审计（已共用 / 同规则漂移已合 / 规则不同不硬合 / 后续项）见 [EXPLORE-ATTACK-REUSE.md](EXPLORE-ATTACK-REUSE.md)。
 护栏 `test/explore-attack-shared.test.ts`；`pnpm check` 全绿（245 文件 / 2599 用例 / 406 资源键）；实机证据
 `.evidence/email/260-a/`（锁环同屏截图、御膳房偷袭 + 慈宁宫背刺/进战各 14 帧 GIF/帧条、console 0 error）。
+
+## 260-B 慈宁宫敌人攻击帧与北池倒影删除（2026-12-20）
+
+### 敌人攻击帧接入
+
+- 新增 `tools/make-eunuch-guard-attack.py`（first-frame / sheet / manifest / verify），生成四条左向 10×400×400 WebP q92：`eunuch_attack_sweep`、`eunuch_attack_oil`、`guard_attack_sweep`、`guard_attack_oil`，全部归 `battle.kitchen`（`battle.cining` dependsOn 复用，御膳房同 art 共用；`battle.ch01`/`battle.common` 不加载）。
+- `src/assets/keys.ts` 新增 `BATTLE_EUNUCH_ATTACKS`（拂尘横扫 / 袖里阴风）与 `BATTLE_GUARD_ATTACKS`（铁臂横扫 / 禁军冲撞）及唯一纯查表 `enemyAttackStripFor(art, skillId)`；`battle-ch01-scene.ts` 的 `enemyArt()` 按 art 挂表，`enemyStrikeStrip()` 只调用公共查表，保留缺条/缺素材时的程序化回落，不改战斗数值/技能表/行动规则。
+- 四个技能都有独立帧条，`hitFrame` 4/4/4/6（按最大前伸/接触帧实测），`originX` 按首帧脚底重心在成品帧内量得；帧条均 4000×400<4096、无裁切/裁边、站定高 371（guard.sweep 落盘 372 在 ±2 内）、边框 alpha=0。护栏 `test/battle-cining-attacks.test.ts`，来源与作废旧 job 见 `docs/ASSET-CREDITS.md` §15.6.1。
+- 实机 390×844 DPR2 `hud=0`：`battle.ch01.cining&phase=mid&hud=0&enemies=4&kinds=eunuch,guard&seed=1`，真实待机推进回合，四个技能各 10 帧全部由角色本体帧条播放（texture key = `img.char.battle.*_attack_*`，右向 flip 时 `originX=1-基础originX`），console 0 error/0 exception。证据 `.evidence/email/260-b/attack-report.json`、`attacks/attack-overview.jpg`、`attacks/gifs/*.gif`、`attacks/strips/*.jpg`。御膳房资源闭包另证：同 4 key 已载入，`BattleLaunchData(kinds:eunuch,guard)` 下两 actor 的 `attacks` 表正确（`kitchen-shared-report.json`）。
+
+### 北池树倒影整套删除（邮件 260 第 2 条）
+
+- 2026-12-20 邮件 uid=260 原话「这里就没有这个树，水上显示倒影干什么？」——北庭没有实体海棠，北池两态树倒影（含北池红绸倒影）是多余旧表现，整套删除、不保留替代贴图；南池断桥池两岸有实体海棠，`reflection.webp` 保留不动。
+- 数据/生成：`CINING_TREES` 只剩 `tree.west(bloom, [8,54])` 与 `tree.east(bare, [43,56])`，类型/字面量去掉 `north`/`reflection`；`CINING_MAP_TREES`/`CINING_MAP_SILK_ANCHORS` 同源只剩两株/两处。`tools/compose-cining-map.py` 的 `draw_reflection(water, seed)` 只生成南池；移除 `north_pond`/`half_parts`/`whole_parts`/`north_silk`、`CINING_MAP_NORTH_REFLECTION` 与两张 north webp 输出。重跑 compose 未改写任何既有地图/缩略图输出：重生成后、手动删除 north 两张前，地图目录 26 个文件与 `core/save_cining.webp` 的 sha256 全部与改前相同；除 `src/world/cining-map.gen.ts` 外无内容变化。随后删 north 两张，现存 24 个地图资产（8 地形+南池 reflection+4 红绸+10 立物+石狮图集）字节不变。
+- 运行期/资源：`CiningGarden` 删除全部北池倒影字段/方法/update 分支/debug 字段/lionsAligned 依赖，只保留南池倒影轻摆与两处实体树红绸；`CINING_ASSET_KEYS.map` 删除 `reflectionNorthHalf/Whole`，`ch01.cining` bundle 删除两条，public 两张 webp 删除，`assets:scan` 后 catalog 不登记；`ch01.cining` 24 张共 3,131,992 B。
+- **狮谜反馈仍在（非只靠倒影）**：`CiningPuzzles.onLion()` 在 solved 时 `ctx.notify(CINING_PUZZLE_NOTICES.lionsSolved)`；`archGate.setOpen(true, reduced)` 打开北拱门并排 `latch`/`door` 音效，随后通知 `northArchOpened`；对齐/错位另有 `water`/`stoneWrong` 音效，石转有 `stoneTurn`。删掉的只是 garden 的额外倒影表现，不影响解谜判定/存档/UI/开门反馈。
+- 护栏：`test/cining-garden.test.ts` 改为两株/两处锚点/无北池残留，并断言 keys/bundles/catalog/gen/脚本/运行期不引用、public 两文件不存在；`test/cining-garden-north.test.ts` 改为假场景「四狮解/未解都不生成北池对象、南池照旧」+ 纯逻辑 `rotateCiningLion` 返回 `solved/archOpenedNow` 且 C4 通知/开门/音效源码护栏；`test/cining-map.test.ts` 同步两株断言。
+- 实机：390×844 DPR2 `hud=0` 真 Chromium 于北池南岸 (24,26)/(22,26)/(26,26) 朝北看，池水可见、无树影/红绸影残留；`northImages=0`、`reflectionImageCount=1`（仅南池）、`silkCount=2`，两个机位北池 28/28 格已探索，console 0 error。证据 `.evidence/email/260-b/after/*.png`、`board-north-before-after.jpg`、`board-north-after.jpg`、`report-cining-after.json`。说明见 `docs/CINING-VISUAL-REVIEW.md` §9。
