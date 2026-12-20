@@ -37,6 +37,7 @@ from PIL import Image, ImageDraw, ImageFilter
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import cining_art as A  # noqa: E402
+import cining_soil as SO  # noqa: E402
 from cining_art import P, rgba, rng_for, TILE  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -802,12 +803,21 @@ def main() -> None:
         d.rounded_rectangle((bx0 - 2, by0 - 2, bx1 + 2, by1 + 2), radius=10, fill=rgba(P["white_stone"]))
         d.rounded_rectangle((bx0 - 2, by0 - 2, bx1 + 2, by1 + 2), radius=10, outline=rgba(P["plinth"]), width=4)
         d.line((bx0 + 6, by0 + 1, bx1 - 6, by0 + 1), fill=rgba(P["white_stone_light"], 190), width=2)
-        d.rounded_rectangle((bx0 + 8, by0 + 9, bx1 - 8, by1 - 8), radius=7, fill=rgba(P["soil"]))
+        # 2026-12-20 邮件 261：花池/树池土面不再是平涂灰褐。
+        # 范围仍是原圆角矩形 (bx0+8, by0+9, bx1-8, by1-8, r=7)，只换填充：
+        # 无缝程序土纹（腐殖土干湿色块/团粒/砂砾/卵石/碎叶/细枝）+ 沿边遮蔽与湿痕苔点
+        # + 模糊软植被暗影（裁进土面；旧写法是直接往 RGBA 画布填不透明深绿椭圆，把土面盖成一块纯色）。
         # 牡丹改独立立物（石沿/土面留底图，花丛随 y 排序）；树池由树本体占据，不排牡丹
         bw, bh = bx1 - bx0, by1 - by0
         has_tree = any(min(xs) <= tc <= max(xs) and min(ys) <= tr <= max(ys) for (tc, tr) in tree_cells)
-        # 土面内侧加柔和植被暗影，供立物压住
-        d.ellipse((bx0 + 12, cy - 2, bx1 - 12, cy + bh * 0.28), fill=rgba((36, 52, 40), 78))
+        soil_rect = (bx0 + 8, by0 + 9, bx1 - 8, by1 - 8)
+        sw = soil_rect[2] - soil_rect[0] + 1
+        SO.paint_soil_bed(
+            img, soil_rect, 7,
+            seed=261_000 + minx * 31 + miny * 97,
+            # 与原植被暗影同一位置/大小（椭圆 (bx0+12, cy-2)-(bx1-12, cy+bh*0.28)），换成高斯软影
+            shade=(sw / 2 - 0.5, bh * 0.64 - 10.0, max(6.0, sw / 2 - 4.5), max(3.0, bh * 0.14 + 1.0), 92),
+        )
         if not has_tree:
             variants = ["peony-pink", "peony-main", "peony-white"]
             # 2026-12-20 邮件 258：牡丹切片整体缩到 0.55（花头 <= 主角头宽），
@@ -840,9 +850,17 @@ def main() -> None:
         d.rounded_rectangle((bx0 + 1, by0 + 1, bx0 + bw - 2, by0 + bh - 2), radius=9, fill=rgba(P["white_stone"]))
         d.rounded_rectangle((bx0 + 1, by0 + 1, bx0 + bw - 2, by0 + bh - 2), radius=9, outline=rgba(P["plinth"]), width=3)
         d.line((bx0 + 6, by0 + 4, bx0 + bw - 7, by0 + 4), fill=rgba(P["white_stone_light"], 190), width=2)
-        d.rounded_rectangle((bx0 + 7, by0 + 7, bx0 + bw - 8, by0 + bh - 8), radius=6, fill=rgba(P["soil"]))
-        # 花坛土面柔影 + 独立牡丹立物（大花坛错落排两排）
-        d.ellipse((bx0 + 10, cy - 4, bx0 + bw - 10, cy + bh * 0.3), fill=rgba((34, 50, 38), 80))
+        # 2026-12-20 邮件 261：土面换无缝程序土纹 + 沿边遮蔽/湿痕苔点 + 模糊软植被暗影。
+        # 范围仍是原圆角矩形 (bx0+7, by0+7, bx0+bw-8, by0+bh-8, r=6)，石沿/碰撞/摆花都不动。
+        # 独立牡丹立物（大花坛错落排两排）
+        soil_rect = (bx0 + 7, by0 + 7, bx0 + bw - 8, by0 + bh - 8)
+        sw = soil_rect[2] - soil_rect[0] + 1
+        SO.paint_soil_bed(
+            img, soil_rect, 6,
+            seed=261_500 + minx * 31 + miny * 97,
+            # 与原植被暗影同一位置/大小（椭圆 (bx0+10, cy-4)-(bx0+bw-10, cy+bh*0.3)），换成高斯软影
+            shade=(sw / 2, bh * 0.65 - 9.0, max(6.0, sw / 2 - 3.0), max(3.0, bh * 0.15 + 2.0), 92),
+        )
         variants = ["peony-main", "peony-pink", "peony-white"]
         # 与 5c 同一口径：切片缩小后加密摆花，花坛不空。
         if bw >= bh:
@@ -898,7 +916,8 @@ def main() -> None:
             d = ImageDraw.Draw(img)
             d.ellipse((cx - 34, cy - 14, cx + 34, cy + 12), fill=rgba(P["white_stone"]))
             d.ellipse((cx - 34, cy - 14, cx + 34, cy + 12), outline=rgba(P["plinth"]), width=3)
-            d.ellipse((cx - 24, cy - 9, cx + 24, cy + 8), fill=rgba(P["soil"]))
+            # 树池小椭圆土面也铺同一张无缝土纹（2026-12-20 邮件 261）
+            SO.paint_soil_ellipse(img, (cx - 24, cy - 9, cx + 24, cy + 8), seed=261_900 + c * 31 + r * 97)
         flip_tree = state == "bare"
         add_standee("tree-bloom" if state == "bloom" else "tree-bare", cx, cy, flip=flip_tree)
         # 红绸锚点（源 px）：挂在新海棠右侧/枯枝外侧低枝上（花瓣不遮住结）

@@ -63,3 +63,10 @@
 - **狮谜反馈仍在（非只靠倒影）**：`CiningPuzzles.onLion()` 在 solved 时 `ctx.notify(CINING_PUZZLE_NOTICES.lionsSolved)`；`archGate.setOpen(true, reduced)` 打开北拱门并排 `latch`/`door` 音效，随后通知 `northArchOpened`；对齐/错位另有 `water`/`stoneWrong` 音效，石转有 `stoneTurn`。删掉的只是 garden 的额外倒影表现，不影响解谜判定/存档/UI/开门反馈。
 - 护栏：`test/cining-garden.test.ts` 改为两株/两处锚点/无北池残留，并断言 keys/bundles/catalog/gen/脚本/运行期不引用、public 两文件不存在；`test/cining-garden-north.test.ts` 改为假场景「四狮解/未解都不生成北池对象、南池照旧」+ 纯逻辑 `rotateCiningLion` 返回 `solved/archOpenedNow` 且 C4 通知/开门/音效源码护栏；`test/cining-map.test.ts` 同步两株断言。
 - 实机：390×844 DPR2 `hud=0` 真 Chromium 于北池南岸 (24,26)/(22,26)/(26,26) 朝北看，池水可见、无树影/红绸影残留；`northImages=0`、`reflectionImageCount=1`（仅南池）、`silkCount=2`，两个机位北池 28/28 格已探索，console 0 error。证据 `.evidence/email/260-b/after/*.png`、`board-north-before-after.jpg`、`board-north-after.jpg`、`report-cining-after.json`。说明见 `docs/CINING-VISUAL-REVIEW.md` §9。
+
+## 261 慈宁宫花坛土面程序纹理（2026-12-20）
+
+- 用户邮件 uid=261：「花坛的泥土太单调了，想办法用生成素材或者别的方法让它更真实一点。」无 AI 生成 / 无计费。
+- 新增 `tools/cining_soil.py`：256×256 可无缝平铺的频域噪声土纹 + 卵石 / 土块 / 碎叶 / 细枝 / 砂砾 / 苔点，`paint_soil_bed()` 裁进石沿内侧圆角矩形并叠沿边遮蔽、暖反光、湿痕苔点与高斯软植被暗影，`paint_soil_ellipse()` 用于 5g 树池；`--check` / `--selftest` 自检。
+- `tools/compose-cining-map.py` 5c / 5d / 5g 三处土面去掉平涂 `P["soil"]` 与两块不透明深绿椭圆，土面范围、石沿、牡丹摆位与碰撞不变；重跑后只 8 张 `terrain-*.webp` 与 `core/save_cining.webp` 字节变化（`ch01.cining` 24 张 3,131,992→3,185,634 B），`cining-map.gen.ts` / `reflection.webp` / `silk-*.webp` / 立物 / 石狮图集不变；`pnpm assets:scan` 后资源 key 仍 408。
+- 护栏 `test/cining-soil-texture.test.ts`（4 条）；`python3 tools/cining_soil.py --check` 14 块花坛内圈 std 11.8–21.8、梯度 4.24–6.18、纹理接缝 5.39/6.04 与内部中位 5.30/5.56 同量级。实机 390×844 CSS DPR2 `hud=0` 真 Chromium：改前 / 改后各 14 机位（覆盖全部花坛），standees=84、console 0 error；证据 `.evidence/email/261/`（`board-before-after-email.jpg`、`board-bed-closeups.jpg`、`board-after-beds.jpg`、`after/`、`before/`、`report-*.json`）。说明见 [CINING-VISUAL-REVIEW.md](CINING-VISUAL-REVIEW.md) §10。

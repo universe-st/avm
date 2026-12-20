@@ -148,3 +148,41 @@ AGENTS.md 新增硬规则 57（立物删改要同时管画面/资源/碰撞、`o
 - 护栏：`test/cining-garden.test.ts`（两株/两锚点；keys/bundles/catalog/gen/脚本/garden 不引用北池符号；public 两文件不存在；南池 912×528 保留）、`test/cining-garden-north.test.ts`（四狮全对/已解/未解都不生成北池对象；纯逻辑+源码锁狮谜通知/开门/音效）、`test/cining-map.test.ts`（两株，无 tree.north/reflection）。同时新增 4 条攻击帧护栏见 `test/battle-cining-attacks.test.ts`。
 - 实机复验：390×844 DPR2 `hud=0` 真 Chromium，`scene.ch01.cining&spot=24,26` 朝上看、`spot=22,26 upRight`、`spot=26,26 upLeft`：三张都清楚显示北池水面（荷叶/芦苇/水纹/落瓣，无树影，无红绸倒影残留），`northImages=0`、`reflectionImageCount=1`（仅南池）、`silkCount=2`、`gardenDebug.standees=84`；后两个机位北池 28/28 格已探索，非白雾遮挡。console 0 error。证据 `.evidence/email/260-b/after/*.png`、`board-north-before-after.jpg`（左邮件原图/右实机 after）、`board-north-after.jpg`、`report-cining-after.json`、`capture-cining-map.mjs`。
 - 本轮未提交/推送/发邮件/改 APK。
+
+## 10. 2026-12-20 用户反馈：花坛泥土平涂单调（邮件 261）
+
+用户邮件 uid=261（2026-12-20 11:41，「avm-场景修改」）原文：「花坛的泥土太单调了，想办法用生成素材或者别的方法让它更真实一点。」截图 `.evidence/email/261/img0.jpg`（530×1188）显示南岸三岔的方形花坛与左侧竖长花池：石框里是平坦灰褐色土面。**本轮未调用任何 AI 生成、无计费**，用纯 Pillow + numpy 程序纹理完成，不新增运行时资源 key、不改碰撞/地图数据/遮挡/摆位。
+
+### 10.1 改了什么
+
+- 新增 `tools/cining_soil.py`（固定种子 `20261220`，确定性）：
+  - `soil_tile()`：256×256 可无缝平铺土纹。频域整形高斯噪声（天然周期边界）叠出暗湿腐殖土 → 褐土 → 干土 → 暖赭的大色块，再叠中频团粒、细砂颗粒、暗土隙 / 干土碎块、卵石（受光 + 落影）、半埋石屑、碎落叶、细枝与极稀疏苔点；所有元素用环绕坐标绘制，四边无接缝。
+  - `paint_soil_bed()`：按原石沿内侧圆角矩形把纹理裁进土面；按花坛坐标给每块土面独立相位 + 独有的大卵石 / 碎叶 / 细枝（不参与平铺，避免重复）；沿边做石沿环境遮蔽（上 / 左重、右 / 下轻）、底缘暖反光、沿边湿痕与零星苔点（随土纹明暗变化，不是规则描边）；植被暗影改为高斯模糊软椭圆（两团错位），裁进土面。
+  - `paint_soil_ellipse()`：5g 树池小椭圆土面同源铺纹，同样带沿边遮蔽与湿痕。
+  - `--check` 读取已生成 8 块底图，实测 14 块花坛内圈（距土面边 7px）亮度标准差 / 相邻像素梯度 / 颜色数，并验证 256 纹理四边环绕差；`--selftest` 用「平涂土色 + 不透明深绿椭圆」对照证明会判负。
+- `tools/compose-cining-map.py`：
+  - 5c 花池 / 树池：`rounded_rectangle(..., fill=rgba(P["soil"]))` → `SO.paint_soil_bed(...)`；旧的不透明深绿椭圆 `fill=rgba((36,52,40), 78)`（直接画在 RGBA 画布上，最终 `convert("RGB")` 丢 alpha 后就是一块实心深绿，把土面盖成纯色）→ 同一位置的模糊软植被暗影。
+  - 5d 其余 planter（南岸 / 露台 / 南夹道 / 西花院）：同样替换平涂 `P["soil"]` 与 `fill=rgba((34,50,38), 80)` 椭圆。
+  - 5g 树池椭圆：`fill=rgba(P["soil"])` → `SO.paint_soil_ellipse(...)`。
+  - 土面圆角矩形范围、半径、石沿、牡丹立物摆位 / 数量全部未动（5c `(bx0+8, by0+9, bx1-8, by1-8, r=7)`；5d `(bx0+7, by0+7, bx0+bw-8, by0+bh-8, r=6)`）。
+
+### 10.2 实测（before vs after）
+
+| 指标（14 块花坛内圈） | 改前（平涂 + 深绿椭圆） | 改后（程序土纹） |
+| --- | --- | --- |
+| 亮度 std | 2.78–6.92（多数 3–6） | 11.8–21.8（均值 ≈15.8） |
+| 相邻像素梯度（横向 / 纵向均值） | 0.08–0.37 | 4.24–6.18 |
+| 内圈颜色数 | 96–314 | 420–2331 |
+| 内圈平均色 | 约 (80–88, 79–85, 66–71) 灰绿褐 | 约 (69–106, 60–92, 46–70) 暖褐，逐块不同 |
+| 256 纹理环绕接缝 / 内部相邻列中位 | — | 5.39 / 5.30（行 6.04 / 5.56）同量级 |
+
+- 重生成：`python3 tools/compose-cining-map.py` 4.5s；产物仅 8 张 `terrain-*.webp`、`core/save_cining.webp`（3926→3974 B）变化；`reflection.webp`、4 帧 `silk-*.webp`、10 张立物、石狮图集、`src/world/cining-map.gen.ts` 内容逐字节不变（立物仍 84 处 / 10 类，`pnpm assets:scan` 后 catalog 仅字节 / 修改时间变化）。
+- 底图像素差（8 块拼接后 2304×3456，对改前快照）：花坛土面 mask 内平均差 20.55 / max 135（>8 的像素 165,982）；mask 外平均 1.75 / max 21（>8 占 0.18%），仅 WebP 有损重编码的整体细噪（改前 / 改后都经同一 q92 编码），无新增物件、无立物残影。三处旧土面代码（5c/5d/5g）全部替换，不存在漏网平涂。
+- 资源：`ch01.cining` 24 张 3,131,992 → 3,185,634 B（+53,642 B，约 3.04 MiB，预算 12 MiB）；8 块底图 346,496 / 343,950 / 244,808 / 250,320 / 325,752 / 275,778 / 312,500 / 292,892 B；资源 key 仍 408 条（未增删任何 key / URL）。
+
+### 10.3 护栏与实机
+
+- 新增 `test/cining-soil-texture.test.ts`（4 条）：合成脚本不再填 `P["soil"]` / 不透明深绿椭圆、5c/5d/5g 三处走纹理且土面范围不变、纹理生成确定性且不联网；`--check` 14 块花坛（5c×7 + 5d×7）内圈 std≥9、梯度≥1.2、颜色数≥按面积下限且明显高于改前上限；纹理环绕接缝不高于内部相邻行列同量级；`--selftest` 反向识别旧平涂并验证同尺寸铺纹通过。
+- 实机：390×844 CSS / DPR2 / `hud=0` 真 Chromium，`?stage=scene.ch01.cining&spot=<col,row>&hud=0`，14 个机位覆盖全部 14 块花坛；改前（临时换回旧 8 张 terrain）与改后各 14 张，全部 standees=84、立物 / 花位一致、console 0 error；截图后已换回改后底图并核对 sha256（`RESTORED_OK`）。
+- 证据：`.evidence/email/261/after/` 14 张（780×1688）、`before/` 14 张同机位；`board-before-after-email.jpg`（左邮件截图 / 中改前 / 右改后）；`board-bed-closeups.jpg`（4 块代表花坛改前 / 改后特写）；`board-after-beds.jpg`（改后 6 机位联络板）；`after/zoom-email-view-bed.png`（改后实机原像素特写）；脚本 `capture-261.mjs`、`build-boards.py`；`report-before.json` / `report-after.json`、`capture-before.log` / `capture-after.log`；改前底图快照 `before-assets/`。
+- 未动：`src/map/rooms/ch01-cining.ts`（ASCII / 地形 / 道具 / 宝箱 / 巡逻）、`src/world/cining-*.ts`、`src/assets/keys.ts`、`bundles.ts`、白雾 / 遮挡 / 碰撞 / 存档、牡丹立物切片。
