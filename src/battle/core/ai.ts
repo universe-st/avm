@@ -56,7 +56,7 @@ export function planEnemyIntent(
   const target = nearestPartyTarget(state, enemy);
   if (!target) return null;
 
-  const setupEnemy = setup.enemies.find((candidate) => candidate.id === enemyId);
+  const setupEnemy = setupEnemyById(setup, enemyId);
   const skills = (setupEnemy?.skills ?? []).map((id) => resolveSkill(id));
   const ready = (skill: SkillDef): boolean => (enemy.cooldowns[skill.id] ?? 0) <= 0;
   const single = skills.find((skill) => skill.hit === 'single-front' && ready(skill));
@@ -105,11 +105,20 @@ export function planScriptedSkillIntent(
 ): EnemyIntent | null {
   const enemy = state.enemies.find((unit) => unit.id === enemyId);
   if (!enemy || enemy.hp <= 0) return null;
-  const setupEnemy = setup.enemies.find((candidate) => candidate.id === enemyId);
+  const setupEnemy = setupEnemyById(setup, enemyId);
   if (!(setupEnemy?.skills ?? []).includes(skillId)) return null;
   const target = nearestPartyTarget(state, enemy);
   if (!target) return null;
   return skillIntent(resolveSkill(skillId), enemy, target, target.slot);
+}
+
+/**
+ * 按实例 id 取敌方静态配置；援军从 `reserve` 入场后仍要能查到自己的技能与行为。
+ * 不能只查 `setup.enemies`，否则增援在场上永远没有可用招式（相邻也会一直空等）。
+ */
+function setupEnemyById(setup: BattleSetup, enemyId: string) {
+  return setup.enemies.find((candidate) => candidate.id === enemyId)
+    ?? setup.reserve?.find((candidate) => candidate.id === enemyId);
 }
 
 function nearestPartyTarget(state: BattleState, enemy: BattleUnit): BattleUnit | null {
