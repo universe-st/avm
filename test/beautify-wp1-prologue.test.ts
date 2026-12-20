@@ -87,7 +87,9 @@ describe('开幕 · 表现层', () => {
 
   it('动效偏好走 resolveReducedMotion()', () => {
     expect(SCENE).toContain("import { resolveReducedMotion, settings, textSpeedFactor } from '../app/settings';");
-    expect(SCENE).toContain('private readonly reduced = resolveReducedMotion();');
+    expect(SCENE).toContain('private get reduced(): boolean {');
+    expect(SCENE).toContain('return resolveReducedMotion();');
+    expect(SCENE).not.toContain('private readonly reduced = resolveReducedMotion();');
     expect(SCENE).not.toContain('prefersReducedMotion()');
   });
 });

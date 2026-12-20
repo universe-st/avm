@@ -87,8 +87,13 @@ export class PrologueScene extends UIScene {
   private started = false;
   private leaving = false;
   private readonly autoMode = ref(false);
-  /** 系统 `prefers-reduced-motion` 与游戏内「动效：减弱」的合成结果。 */
-  private readonly reduced = resolveReducedMotion();
+  /**
+   * 系统 `prefers-reduced-motion` 与游戏内「动效：减弱」的合成结果。
+   * 每次读取：场景实例在游戏启动时就创建，设置面板里后来改为「减弱」也必须立刻生效。
+   */
+  private get reduced(): boolean {
+    return resolveReducedMotion();
+  }
 
   constructor() {
     super(SCENE_KEYS.prologue);
