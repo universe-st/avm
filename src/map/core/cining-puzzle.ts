@@ -60,7 +60,8 @@ export function rotateCiningDirection(value: number): CiningDirection {
 
 /** 取某尊狮子的朝向；数组缺项时回落到初始值。 */
 export function ciningLionDirection(lions: readonly number[], index: number): CiningDirection {
-  const raw = lions[index] ?? CINING_LION_INITIAL[index] ?? 0;
+  const list = Array.isArray(lions) ? lions : CINING_LION_INITIAL;
+  const raw = list[index] ?? CINING_LION_INITIAL[index] ?? 0;
   return normalizeCiningDirection(raw);
 }
 
@@ -290,13 +291,12 @@ export function rotateCiningLion(
   if (!Number.isInteger(index) || index < 0 || index >= CINING_LION_COUNT) {
     return { ok: false, reason: 'invalid-lion' };
   }
-  const wasSolved = areCiningLionsAligned(state.lions);
-  if (wasSolved) return { ok: false, reason: 'lions-locked' };
-
   if (!Array.isArray(state.lions)) state.lions = [...CINING_LION_INITIAL];
   while (state.lions.length < CINING_LION_COUNT) {
     state.lions.push(CINING_LION_INITIAL[state.lions.length] ?? 0);
   }
+  const wasSolved = areCiningLionsAligned(state.lions);
+  if (wasSolved) return { ok: false, reason: 'lions-locked' };
 
   const from = ciningLionDirection(state.lions, index);
   const to = rotateCiningDirection(from);
