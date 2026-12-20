@@ -1,5 +1,5 @@
 import type { MapPoint, PatrolDef, RoomDef } from '../types';
-import { isWalkableAt, tileCenter } from './room';
+import { isWalkableAt, isWalkableTile, tileCenter, worldToTile } from './room';
 import { angleOf, normalizeAngle } from './vision';
 
 /**
@@ -327,6 +327,11 @@ export class PatrolUnit {
       this.waitValue = Math.max(0, this.def.pauseMs);
       this.scanClock = 0;
       this.scanBaseFacing = this.facingValue;
+      // pauseMs=0 的多路点巡逻：到达当帧就转向下一个路点，否则下一帧又盯回当前路点，
+      // waitValue 始终为 0，会永远卡在第一段（`updatePatrol` 旧逻辑只在等待结束才推进）。
+      if (this.waitValue <= 0) {
+        this.waypointValue = (this.waypointValue + 1) % this.pathPoints.length;
+      }
     }
   }
 
@@ -347,18 +352,62 @@ export class PatrolUnit {
   }
 
   /**
-   * 追击时的「不穿墙」步进。
+   * 可走格步进（回岗用）：先直奔目标；直线下一步会踩墙时，用四邻域 BFS 找下一格并朝它走。
    *
-   * 原来的追击是纯直线平移：怪会从灶台/墙里穿过去追你（视觉上非常穿帮）。
-   * 这里按「先直奔 → 再按主轴绕」的顺序挑一个能站的方向，撞死了就停住。
-   * 不做 A*（那是另一件事）：地图是短追逐，主轴绕行足够，也不会突然拐进死胡同。
+   * 回岗必须回到岗位，所以允许绕路；追击/搜寻仍走 `advanceGreedy`，保留「被折墙挡住」的玩法语义。
+   * 步长必须小于一格（速度上限与 100ms dt 封顶保证），因此先走一步再检查落点不会跨墙。
    */
-  private advanceChase(target: MapPoint, dtSeconds: number): boolean {
+  private advanceWalk(target: MapPoint, dtSeconds: number, speed: number): boolean {
+    const dx = target.x - this.positionValue.x;
+    const dy = target.y - this.positionValue.y;
+    const remaining = Math.hypot(dx, dy);
+    if (remaining <= ARRIVE_DISTANCE) {
+      if (isWalkableAt(this.room, target)) this.positionValue = target;
+      return true;
+    }
+    const step = Math.max(0, speed) * dtSeconds;
+    if (step <= 0) return false;
+
+    const directStep = Math.min(step, remaining);
+    const direct = {
+      x: this.positionValue.x + (dx / remaining) * directStep,
+      y: this.positionValue.y + (dy / remaining) * directStep,
+    };
+    if (isWalkableAt(this.room, direct)) {
+      this.positionValue = direct;
+      this.facingValue = angleOf(dx, dy);
+      return remaining <= Math.max(ARRIVE_DISTANCE, step);
+    }
+
+    // 直线被墙/家具挡住：按可走格做 BFS，只取通往目标格的下一步。
+    const from = worldToTile(this.room, this.positionValue);
+    const goal = worldToTile(this.room, target);
+    if (!from || !goal) return false;
+    const nextTile = nextWalkableTile(this.room, from, goal);
+    if (!nextTile) return false;
+    const waypoint = tileCenter(this.room, nextTile.col, nextTile.row);
+    const wx = waypoint.x - this.positionValue.x;
+    const wy = waypoint.y - this.positionValue.y;
+    const toWaypoint = Math.hypot(wx, wy);
+    if (toWaypoint <= 0.0001) return false;
+    const tileStep = Math.min(step, toWaypoint);
+    const next = {
+      x: this.positionValue.x + (wx / toWaypoint) * tileStep,
+      y: this.positionValue.y + (wy / toWaypoint) * tileStep,
+    };
+    if (!isWalkableAt(this.room, next)) return false;
+    this.positionValue = next;
+    this.facingValue = angleOf(wx, wy);
+    return distance(this.positionValue, target) <= ARRIVE_DISTANCE;
+  }
+
+  /** 「先直奔 → 主轴绕行」的可走格步进：撞墙就停住，不做绕远路（追击/搜寻共用）。 */
+  private advanceGreedy(target: MapPoint, dtSeconds: number, speed: number): boolean {
     const dx = target.x - this.positionValue.x;
     const dy = target.y - this.positionValue.y;
     const distance = Math.hypot(dx, dy);
     if (distance <= ARRIVE_DISTANCE) return true;
-    const step = Math.max(0, this.chaseSpeed) * dtSeconds;
+    const step = Math.max(0, speed) * dtSeconds;
     if (step <= 0) return false;
     const ux = dx / distance;
     const uy = dy / distance;
@@ -381,8 +430,11 @@ export class PatrolUnit {
       this.facingValue = angleOf(direction.x, direction.y);
       return false;
     }
-    // 三个方向都被挡：原地顶住（别硬挤进墙里）。
     return false;
+  }
+
+  private advanceChase(target: MapPoint, dtSeconds: number): boolean {
+    return this.advanceGreedy(target, dtSeconds, this.chaseSpeed);
   }
 
   private updateChase(context: PatrolUpdateContext, dtSeconds: number): void {
@@ -403,10 +455,9 @@ export class PatrolUnit {
   private updateSearch(dtSeconds: number): void {
     this.searchValue += dtSeconds * 1000;
     if (this.lastSeen) {
-      const result = moveToward(this.positionValue, this.lastSeen, this.def.speed, dtSeconds);
-      this.positionValue = result.position;
-      if (result.facingRad !== null) this.facingValue = result.facingRad;
-      if (result.arrived) {
+      // 站桩怪 speed=0 不能原地「搜寻」：给非零速度，才能走到最后目击点而不是卡死。
+      const speed = this.def.speed > 0 ? this.def.speed : this.chaseSpeed;
+      if (this.advanceGreedy(this.lastSeen, dtSeconds, speed)) {
         this.scanClock += dtSeconds;
         this.facingValue = normalizeAngle(
           this.scanBaseFacing + Math.sin(this.scanClock * 2.6) * (Math.PI / 3),
@@ -430,10 +481,9 @@ export class PatrolUnit {
       this.phaseValue = 'patrol';
       return;
     }
-    const result = moveToward(this.positionValue, target, this.def.speed, dtSeconds);
-    this.positionValue = result.position;
-    if (result.facingRad !== null) this.facingValue = result.facingRad;
-    if (result.arrived) {
+    // 站桩守卫 speed=0 被引走后也必须能回岗（否则永远停在 return，不能背刺）。
+    const speed = this.def.speed > 0 ? this.def.speed : this.chaseSpeed;
+    if (this.advanceWalk(target, dtSeconds, speed)) {
       this.phaseValue = 'patrol';
       this.waypointValue = this.nearestWaypoint();
       this.waitValue = 0;
@@ -442,4 +492,35 @@ export class PatrolUnit {
       this.alertValue = 0;
     }
   }
+}
+
+/** BFS 四邻域：返回从 from 向 goal 的第一步可走格；不可达返回 null。 */
+function nextWalkableTile(
+  room: RoomDef,
+  from: { col: number; row: number },
+  goal: { col: number; row: number },
+): { col: number; row: number } | null {
+  if (from.col === goal.col && from.row === goal.row) return null;
+  const width = room.size[0];
+  const height = room.size[1];
+  const key = (col: number, row: number): number => row * width + col;
+  const queue: Array<{ col: number; row: number; first: { col: number; row: number } | null }> = [
+    { col: from.col, row: from.row, first: null },
+  ];
+  const seen = new Set<number>([key(from.col, from.row)]);
+  for (let head = 0; head < queue.length; head += 1) {
+    const current = queue[head]!;
+    for (const [dc, dr] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+      const col = current.col + dc;
+      const row = current.row + dr;
+      if (col < 0 || row < 0 || col >= width || row >= height) continue;
+      const id = key(col, row);
+      if (seen.has(id) || !isWalkableTile(room, col, row)) continue;
+      seen.add(id);
+      const first = current.first ?? { col, row };
+      if (col === goal.col && row === goal.row) return first;
+      queue.push({ col, row, first });
+    }
+  }
+  return null;
 }
