@@ -53,6 +53,34 @@ export interface SaveRunOptions {
   readonly storage?: RunStorage | null;
 }
 
+/** 一次读档失败后的回滚快照（保留原始 JSON，连「原本没有这个 key」也要能还原）。 */
+export interface RunStateBackup {
+  readonly raw: string | null;
+}
+
+export function captureRunStateBackup(storage?: RunStorage | null): RunStateBackup {
+  const store = storage === undefined ? defaultLocalStorage() : storage;
+  try {
+    return { raw: store?.getItem(RUN_STORAGE_KEY) ?? null };
+  } catch {
+    return { raw: null };
+  }
+}
+
+export function restoreRunStateBackup(
+  backup: RunStateBackup,
+  storage?: RunStorage | null,
+): void {
+  const store = storage === undefined ? defaultLocalStorage() : storage;
+  if (!store) return;
+  try {
+    if (backup.raw === null) store.removeItem(RUN_STORAGE_KEY);
+    else store.setItem(RUN_STORAGE_KEY, backup.raw);
+  } catch {
+    /* 存储不可用时没有可回滚的落盘状态。 */
+  }
+}
+
 /** 返回是否真的写入了（预览/不可用存储返回 false）。 */
 export function saveRunState(run: RunStateV1, options: SaveRunOptions = {}): boolean {
   if (options.preview === true) return false;

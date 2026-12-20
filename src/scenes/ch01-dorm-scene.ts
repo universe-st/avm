@@ -847,7 +847,7 @@ export class Ch01DormScene extends UIScene {
   }
 
   private resetState(): void {
-    this.bag = new FieldBag(this.preview);
+    this.bag = new FieldBag(this.preview, undefined, this.restore?.run);
     /**
      * 每轮 `create()` 第一次调这里：先开一轮新的运行。
      *

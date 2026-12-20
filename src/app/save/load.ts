@@ -3,7 +3,11 @@ import type Phaser from 'phaser';
 import { enterModule } from '../director';
 import { MODULES } from '../modules';
 import { saveLoadRoute } from './restore-plan';
-import { adoptRunState } from '../run-store';
+import {
+  adoptRunState,
+  captureRunStateBackup,
+  restoreRunStateBackup,
+} from '../run-store';
 import type { SaveDataV1 } from './schema';
 
 /**
@@ -31,18 +35,31 @@ export async function restoreSaveFromScene(
     return false;
   }
   const preview = options.preview === true;
-  // 读档同时恢复当前周目；旧档没有 run 时回到 Lv.1 新周目。预览只读内存。
-  adoptRunState(save.run, { preview });
-  if (!preview) playClock.begin(save);
   const data = {
     ...route.data,
     ...(preview ? { preview: true } : {}),
   };
   if (scene.scene.key === MODULES[route.module].sceneKey) {
-    if (!preview) scene.events.once('create', playClock.hold());
+    if (!preview) {
+      // 同一场景 restart：先恢复周目再重启，目标场景 create() 直接读到新周目；restart 本身同步入队不会失败。
+      adoptRunState(save.run, { preview });
+      playClock.begin(save);
+      scene.events.once('create', playClock.hold());
+    }
     scene.scene.restart(data);
     return true;
   }
-  await enterModule(scene, route.module, data);
+  // 跨场景读档：目标场景 create() 会从当前周目读进度，因此正式模式要先写周目；
+  // 但资源加载 / 切场可能失败——保留原始 JSON，失败时逐字节回滚，避免标题还停着、周目已被换掉。
+  const backup = preview ? null : captureRunStateBackup();
+  if (!preview) adoptRunState(save.run, { preview });
+  try {
+    await enterModule(scene, route.module, data);
+  } catch (error) {
+    if (backup) restoreRunStateBackup(backup);
+    throw error;
+  }
+  // 切场成功后再切游玩时钟；失败路径完全不碰它。
+  if (!preview) playClock.begin(save);
   return true;
 }

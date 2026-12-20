@@ -1278,7 +1278,7 @@ export class Ch01KitchenScene extends UIScene {
 
   private resetState(): void {
     this.backstabCue.reset();
-    this.bag = new FieldBag(this.preview, this.previewChestSeed);
+    this.bag = new FieldBag(this.preview, this.previewChestSeed, this.restore?.run);
     this.look.reset();
     this.phase = 'intro';
     this.ended = false;

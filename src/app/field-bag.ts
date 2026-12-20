@@ -1,5 +1,12 @@
 import { ITEM_DEFS, CHIP_ITEM_ID, buffBonusText, type ItemId } from '../rpg/items';
-import { itemCount, markItemSeen, previewRun, useFieldItem, type RunStateV1 } from '../rpg/run-state';
+import {
+  itemCount,
+  markItemSeen,
+  normalizeRunState,
+  previewRun,
+  useFieldItem,
+  type RunStateV1,
+} from '../rpg/run-state';
 import { SKILL_UPGRADE_REASON_TEXT, skillPowerMultiplier, upgradeSkill } from '../rpg/skills-upgrade';
 import { applyDrops, exchangeChips, type DropBundle } from '../rpg/drops';
 import { HEART_UNLOCK_REASON_TEXT, unlockHeartNode as applyHeartUnlock } from '../rpg/heart-map';
@@ -21,8 +28,12 @@ import { openCiningChest as applyCiningChest, type CiningChestDef } from '../rpg
 export class FieldBag {
   private sample?: RunStateV1;
 
-  constructor(private readonly preview: boolean, previewSeed?: number) {
-    if (preview && previewSeed !== undefined) this.sample = { ...previewRun(), chestSeed: previewSeed };
+  constructor(private readonly preview: boolean, previewSeed?: number, initialRun?: RunStateV1) {
+    if (!preview) return;
+    // 预览里从菜单读取已有存档：周目快照只进内存样本，不落盘，场景进度/背包/门桥都要按存档恢复。
+    const restored = initialRun ? normalizeRunState(initialRun) : null;
+    if (restored) this.sample = restored;
+    else if (previewSeed !== undefined) this.sample = { ...previewRun(), chestSeed: previewSeed };
   }
 
   openChest(id: string): ChestResult {

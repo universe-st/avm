@@ -386,7 +386,7 @@ export class Ch01CiningScene extends UIScene {
   override create(): void {
     applyCamera(this);
     this.cameras.main.setBackgroundColor('#e9e5db');
-    this.bag = new FieldBag(this.preview, this.seed);
+    this.bag = new FieldBag(this.preview, this.seed, this.restore?.run);
     // 战斗返场：先恢复 carry，再取 state / 建敌人。
     // - 预览：carry.run 是整份 RunStateV1 内存样本（含箱子奖励/碎屑/零钱），先写回样本；
     // - 正式：不拿 carry.run 覆盖当前周目（战斗已把 HP/经验结算写进同一份周目）；

@@ -391,7 +391,10 @@ export class TitleScene extends UIScene {
     this.loadModal = openLoadSlotsModal(this.mvvm, {
       title: '读取存档',
       onPick: (save) => {
-        void restoreSaveFromScene(this, save, { preview: this.preview });
+        void restoreSaveFromScene(this, save, { preview: this.preview }).catch((error: unknown) => {
+          // 加载/切场失败时 restoreSaveFromScene 已回滚周目；这里只负责吞掉 rejection，标题保持可再次读档。
+          console.warn('[title] 读取存档失败', error);
+        });
       },
       onClose: () => {
         this.loadModal = null;
