@@ -139,6 +139,11 @@ pnpm android:release
     （离挡视线的 `#` ≤0.9 格才能进、≤1.25 格才保持；`o` 不算掩体）。场景只调
     `player.setCrouch()` + `canStartSneak/canKeepSneak`，不要在场景里另算距离；
     缺下蹲素材时 `PlayerActor` 静默退回站立（只保留降速），不阻断玩法。
+    **底部「潜行」键不可用时不显示（2026-12-20 用户原话：「潜行不可用时，按钮应该不显示。」）**：
+    显隐 / 文案唯一真值 `src/ui/sneak-action.ts`（`sneakActionVisible(on, ready)` = 潜行中或墙边可开始；
+    `sneakActionLabel`：潜行中「潜行·开」、可开始时「潜行」）。御膳房 / 慈宁宫两套探索 HUD 都只在
+    `visible` 为真时显示按键，并在原槽位留同尺寸 `Spacer` 占位（另外两键不跳到拇指底下）；
+    不再出现「潜行·贴墙」死键。护栏 `test/sneak-button-visibility.test.ts`。
 
 27. **`init()` 与 `resetState()` 的分工（2026-11-29 实机 bug）**：`create()` 里会先 `resetState()`，
     所以**任何从 `init(data)` 读进来的 retry payload（遇敌点 `point`、已清怪 `cleared`）都不能在

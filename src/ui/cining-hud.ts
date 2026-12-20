@@ -10,6 +10,7 @@ import { cssColor } from '../theme/avm-tokens';
 import { TOUCH } from '../theme/touch-layout';
 import { attackToneColor, type AttackFeedbackState } from './attack-target';
 import { decorateAttackButton } from './attack-button-fx';
+import { sneakActionLabel, sneakActionVisible } from './sneak-action';
 import { actionLayout, HUD_EDGE_INSET } from './control-layout';
 import { buildStageHeader } from './hud-kit';
 import { iconButton } from './card-kit';
@@ -197,14 +198,17 @@ export function buildCiningHud(model: CiningHudModel): void {
                     visible: () => model.sneakHint.value !== '',
                   });
                   Absolute({ name: 'cining-controls', width: slots.width, height: slots.height }, () => {
-                    actionKey(
-                      model,
-                      slots.sneak,
-                      () =>
-                        model.sneakOn.value ? '潜行·开' : model.sneakReady.value ? '潜行·关' : '潜行·贴墙',
-                      UI_ICON_KEYS.sneak,
-                      { name: 'cining-key-sneak', variant: 'secondary', onClick: model.onSneak },
-                    );
+                    // 潜行不可用时整键隐藏（留同尺寸占位，另外两键不跳到拇指底下）。
+                    actionKey(model, slots.sneak, () => sneakActionLabel(model.sneakOn.value), UI_ICON_KEYS.sneak, {
+                      name: 'cining-key-sneak',
+                      variant: 'secondary',
+                      visible: () => sneakActionVisible(model.sneakOn.value, model.sneakReady.value),
+                      onClick: model.onSneak,
+                    });
+                    Spacer({
+                      position: 'absolute', ...slots.sneak,
+                      visible: () => !sneakActionVisible(model.sneakOn.value, model.sneakReady.value),
+                    });
                     actionKey(model, slots.attack, () => model.attackLabel.value, UI_ICON_KEYS.attack, {
                       name: 'cining-key-attack',
                       variant: 'secondary',

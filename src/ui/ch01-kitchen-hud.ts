@@ -14,6 +14,7 @@ import { TOUCH } from '../theme/touch-layout';
 import { cssColor } from '../theme/avm-tokens';
 import { attackToneColor, type AttackFeedbackState } from './attack-target';
 import { decorateAttackButton } from './attack-button-fx';
+import { sneakActionLabel, sneakActionVisible } from './sneak-action';
 
 const KEY_HEIGHT = TOUCH?.action ?? 64;
 const KEY_GAP = TOUCH?.gap ?? 8;
@@ -295,13 +296,17 @@ export function buildKitchenHud(model: KitchenHudModel): void {
                   visible: () => model.sneakHint.value !== '',
                 });
                 Absolute({ name: 'kitchen-controls', width: slots.width, height: slots.height }, () => {
-                  actionKey(
-                    model, slots.sneak,
-                    () =>
-                      model.sneakOn.value ? '潜行·开' : model.sneakReady.value ? '潜行·关' : '潜行·贴墙',
-                    UI_ICON_KEYS.sneak,
-                    { name: 'kitchen-key-sneak', variant: 'secondary', onClick: model.onSneak },
-                  );
+                  // 潜行不可用时整键隐藏（留同尺寸占位，另外两键不跳到拇指底下）。
+                  actionKey(model, slots.sneak, () => sneakActionLabel(model.sneakOn.value), UI_ICON_KEYS.sneak, {
+                    name: 'kitchen-key-sneak',
+                    variant: 'secondary',
+                    visible: () => sneakActionVisible(model.sneakOn.value, model.sneakReady.value),
+                    onClick: model.onSneak,
+                  });
+                  Spacer({
+                    position: 'absolute', ...slots.sneak,
+                    visible: () => !sneakActionVisible(model.sneakOn.value, model.sneakReady.value),
+                  });
                   /**
                    * 攻击键（A08）：按钮文字是动作名 + 键位（场景写 `[K] 偷袭` / 触屏 `偷袭`），
                    * 颜色与图标表示「这一下会怎样」：灰=没有目标、暗红=普通攻击、金=可偷袭、
