@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { GateOverlaySignal } from '../src/resource/gate-overlay';
+import { GateOverlaySignal, shouldHideAfterStandby } from '../src/resource/gate-overlay';
 
 /**
  * 加载页遮罩信号。
@@ -71,5 +71,25 @@ describe('加载页遮罩信号', () => {
     signal.setReleaseHandler(null);
     expect(() => signal.release()).not.toThrow();
     expect(signal.isHeld).toBe(false);
+  });
+
+  it('endStandby 的撤罩判定必须让位给 CG 首帧 hold', () => {
+    expect(shouldHideAfterStandby(true, false)).toBe(true);
+    expect(shouldHideAfterStandby(true, true)).toBe(false);
+    expect(shouldHideAfterStandby(false, false)).toBe(false);
+    expect(shouldHideAfterStandby(false, true)).toBe(false);
+
+    const signal = new GateOverlaySignal();
+    const hide = vi.fn();
+    signal.setReleaseHandler(() => {
+      if (shouldHideAfterStandby(signal.isVisible, signal.isHeld)) hide();
+    });
+    signal.markShown();
+    signal.hold();
+    // 模拟 enterModule 两帧后调用 endStandby：held 时不能撤；release 才补撤一次。
+    if (shouldHideAfterStandby(signal.isVisible, signal.isHeld)) hide();
+    expect(hide).not.toHaveBeenCalled();
+    signal.release();
+    expect(hide).toHaveBeenCalledTimes(1);
   });
 });

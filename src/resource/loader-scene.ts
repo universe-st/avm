@@ -8,7 +8,7 @@ import { MOTION_TOKENS, cssColor } from '../theme/avm-tokens';
 import { addSoftGlow } from '../ui/fx-kit';
 import { assetService } from './asset-service';
 import { loaderVisibility } from './gate';
-import { gateOverlay } from './gate-overlay';
+import { gateOverlay, shouldHideAfterStandby } from './gate-overlay';
 
 const FONT = '"PingFang SC", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif';
 /** 方舟像素字体的家族名：index.html 的 `@font-face` 声明，boot-scene / theme 按同一个名字引用。 */
@@ -466,8 +466,8 @@ export class LoaderScene extends Phaser.Scene {
     this.barFill.setAlpha(1);
     this.handoffHold = false;
     // 无论 ready 事件有没有在压罩期间到过，这里都必须撤：备用态是我们自己亮起来的，
-    // 不撤就会永远停在加载页上。
-    if (this.overlayVisible) this.hideNow();
+    // 不撤就会永远停在加载页上。但 CG 首帧还没就绪时会 hold 门禁，这时由 release 接管撤罩。
+    if (shouldHideAfterStandby(this.overlayVisible, gateOverlay.isHeld)) this.hideNow();
   }
 
   /**

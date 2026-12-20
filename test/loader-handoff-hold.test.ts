@@ -27,7 +27,7 @@ describe('场景切换期间加载页不提前撤', () => {
 
   it('备用态一定撤得掉（否则会永远停在加载页）', () => {
     const body = loader.slice(loader.indexOf('endStandby('), loader.indexOf('private flushHeldHide'));
-    expect(body).toContain('if (this.overlayVisible) this.hideNow();');
+    expect(body).toContain('if (shouldHideAfterStandby(this.overlayVisible, gateOverlay.isHeld)) this.hideNow();');
     // 不能只在「压罩期间到过 ready」时才撤：静默切换根本没有 ready→hide 这条路。
     expect(body).not.toContain('hideWhileHeld');
   });

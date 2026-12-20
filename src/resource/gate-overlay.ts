@@ -80,3 +80,12 @@ export class GateOverlaySignal {
 
 /** 全局单例：`LoaderScene` 上报，过场场景消费。 */
 export const gateOverlay = new GateOverlaySignal();
+
+/**
+ * `LoaderScene.endStandby()` 是否应该立即撤罩：
+ * 切换完成只说明新场景画完第一帧；如果 CG 场景已经 hold 住门禁等视频首帧解码，
+ * 必须把遮罩留到 `release()`（flushHeldHide）或首帧超时，不能在这里提前撤掉露出黑底。
+ */
+export function shouldHideAfterStandby(overlayVisible: boolean, gateHeld: boolean): boolean {
+  return overlayVisible && !gateHeld;
+}
