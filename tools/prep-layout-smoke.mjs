@@ -13,6 +13,7 @@
  *   C. 先走到下方（书桌旁/床尾）再存档 → 读档：玩家回到下方，小白必须还在 A 的位置。
  * A / B / C 的小白坐标必须一致（横向完全一致、纵向在浮动幅度 ±8px 内），
  * 且 C 里她不能出现在「玩家头顶」——2026-11-29 的 bug 就是按玩家位置算锚点，她跟着玩家走。
+ * 最后走现行正式流程：四选项 → 「准备好了。」→ 出发句 → 直接进入御膳房（不再弹结束卡）。
  *
  * 用法：
  *   pnpm smoke:prep-layout
@@ -141,9 +142,14 @@ const readPrep = () => {
     ready: true,
     phase,
     dialogue: s.dialogue !== null,
-    // 2026-12-03（邮件 uid=233）：准备阶段开口后是先出「开场句 → 三选项」菜单，不再直接进结束卡。
+    // 2026-12-03（邮件 uid=233）：准备阶段开口后是先出「开场句 → 四选项」菜单，不再直接进结束卡。
     menuOpen: s.choiceModal?.open === true,
-    promptVisible: s.promptText ? s.promptText.visible === true : false,
+    hubStage: s.prepHub?.stage ?? null,
+    // 现行交互提示只在右下按钮（世界中那条 promptText 已删除）：以 nearXiaobai/按钮可用且文案匹配为准。
+    promptVisible:
+      s.nearXiaobai === true &&
+      s.interactAvailable?.value === true &&
+      s.interactLabel?.value === '跟小白对话',
     ended: s.ended === true,
     xiaobai: { x: s.xiaobai.x, y: s.xiaobai.y, visible: s.xiaobai.visible === true },
     player: { x: s.player.position.x, y: s.player.position.y },
@@ -243,6 +249,58 @@ function assertPrepComposition(label, s) {
   assert(s.xiaobai.visible === true, `${label}：小白不可见`);
 }
 
+/** 在 Compose 选项弹窗里按文案定位并选择；autoFocus:false 所以用方向键走到目标项再回车。 */
+async function pickMenuOption(page, label) {
+  const index = await page.evaluate((want) => {
+    const dialog = document.querySelector('[role=dialog]');
+    if (!dialog) return -1;
+    return [...dialog.querySelectorAll('[role=button]')].findIndex(
+      (el) => (el.getAttribute('aria-label') || el.textContent || '') === want,
+    );
+  }, label);
+  assert(index >= 0, `菜单里找不到选项：${label}`);
+  for (let step = 0; step < index + 2; step += 1) {
+    const focused = await page.evaluate(() => {
+      const el = document.activeElement;
+      return (el?.getAttribute('aria-label') || el?.textContent || '').trim();
+    });
+    if (focused === label) break;
+    await page.keyboard.press('ArrowDown');
+    await sleep(90);
+  }
+  await page.keyboard.press('Enter');
+  await sleep(340);
+}
+
+/** 按无障碍镜像的按钮文案 + Compose 实际矩形点击标题按钮（不依赖固定坐标）。 */
+async function clickTitleButton(page, label) {
+  const info = await page.evaluate(() => {
+    const scene = window.__AVM__.game.scene.getScenes(true).find((s) => s.mvvm && s.page);
+    const rects = [];
+    const walk = (node, ox, oy) => {
+      const x = ox + (node.x || 0);
+      const y = oy + (node.y || 0);
+      if (/Button/.test(node.constructor?.name ?? '') && (node.appliedRect?.width ?? 0) > 0) {
+        rects.push({ x, y, w: node.appliedRect.width, h: node.appliedRect.height });
+      }
+      for (const child of node.getWidgetChildren?.() ?? []) walk(child, x, y);
+    };
+    walk(scene.mvvm.root, 0, 0);
+    const labels = [...document.querySelectorAll('[role=button]')].map((el) => el.getAttribute('aria-label'));
+    const canvas = document.querySelector('canvas').getBoundingClientRect();
+    return { rects, labels, canvas: { x: canvas.x, y: canvas.y, width: canvas.width } };
+  });
+  const index = info.labels.indexOf(label);
+  assert(index >= 0 && Boolean(info.rects[index]), `标题上找不到按钮「${label}」：${JSON.stringify(info.labels)}`);
+  const rect = info.rects[index];
+  const scale = info.canvas.width / 720;
+  await page.mouse.click(
+    info.canvas.x + (rect.x + rect.w / 2) * scale,
+    info.canvas.y + (rect.y + rect.h / 2) * scale,
+  );
+  await sleep(600);
+}
+
 // ---------------------------------------------------------------- 主流程
 
 async function main() {
@@ -267,6 +325,14 @@ async function main() {
         'avm.progress.v1',
         JSON.stringify({ version: 1, chapter: 'ch01', checkpoint: 'dorm.after', updatedAt: Date.now() }),
       );
+      // 这份冒烟验的是构图与读档，不验新手引导；先把引导标记置为已学，避免 prep 菜单引导锁住行走。
+      localStorage.setItem(
+        'avm.settings.v1',
+        JSON.stringify({
+          guideVersion: 2,
+          seenTutorials: ['dorm.move', 'dorm.quests', 'dorm.zheng', 'dorm.menu', 'dorm.loot', 'dorm.inspect'],
+        }),
+      );
       localStorage.removeItem('avm.save.v1.slot3');
     });
     const page = await context.newPage();
@@ -279,8 +345,7 @@ async function main() {
     await page.goto(`${base}/`, { waitUntil: 'load' });
     await page.waitForFunction(() => Boolean(window.__AVM__?.game?.scene.isActive('title')), null, { timeout: 30000 });
     await sleep(2500);
-    // 标题按钮列固定居中：390×844 下「继续游戏」在 (195, 570)。
-    await page.mouse.click(195, 570);
+    await clickTitleButton(page, '继续游戏');
     await page.waitForFunction(
       () => Boolean(window.__AVM__?.game?.scene.isActive('ch01-dorm')),
       null,
@@ -325,8 +390,8 @@ async function main() {
     await sleep(400);
     walked = await page.evaluate(readPrep);
     assert(
-      walked.player.y > 860,
-      `C 准备：没有走到下方（player.y=${walked.player.y.toFixed(1)}），这条用例没覆盖到`,
+      walked.player.y > normal.player.y + 40,
+      `C 准备：没有走到下方（起始 y=${normal.player.y.toFixed(1)}，现在 y=${walked.player.y.toFixed(1)}），这条用例没覆盖到`,
     );
     const c = await saveAndReload(page, 3);
     assertPrepComposition('C 读档（存档在下方）', c.settled);
@@ -346,7 +411,7 @@ async function main() {
     );
     await page.screenshot({ path: join(shotDir, 'smoke-C-desk.png') });
 
-    // 走回小白身边 → 提示出现 → 开口 → 结束卡（读档后这条路必须还能走通）
+    // 走回小白身边 → 提示出现 → 开口 → 四选项 → 直接进御膳房（读档后这条路必须还能走通）
     let back = null;
     for (let attempt = 0; attempt < 2; attempt += 1) {
       await page.keyboard.down('ArrowUp');
@@ -364,9 +429,8 @@ async function main() {
     assert(back.promptVisible === true, 'C：走回原处后交互提示没有出现');
     await page.evaluate(() => window.__AVM__.game.scene.getScene('ch01-dorm').interact());
     /**
-     * 2026-12-03（邮件 uid=233）：开口不再直接进结束卡——先播小白开场句，再出三选项菜单。
-     * 这里的目的是「读档后这条路还能走通」，所以按玩家路径走：点完开场句 → 键盘选第三项（出发）
-     * （菜单打开时焦点在第一项，方向键两次到「准备好了。」）→ 点完出发句 → 白闪 → 结束卡。
+     * 现行流程：开口先播小白开场句，再出四选项菜单（autoFocus:false）。
+     * 按玩家路径选最后一项「准备好了。」→ 播完出发句 → 白闪 → 直接进入御膳房。
      */
     const menuStarted = Date.now();
     let menu = null;
@@ -376,22 +440,32 @@ async function main() {
       if (menu.ready && menu.dialogue === true) await page.mouse.click(195, 560);
       await sleep(110);
     }
-    assert(menu.menuOpen === true, 'C：开口后没有出三选项菜单');
-    await page.keyboard.press('ArrowDown');
-    await page.keyboard.press('ArrowDown');
-    await page.keyboard.press('Enter');
-    const ended = await (async () => {
-      const started = Date.now();
-      let last = null;
-      while (Date.now() - started < 10000) {
-        last = await page.evaluate(readPrep);
-        if (last.ready && last.ended === true) return last;
-        if (last.ready && last.dialogue === true) await page.mouse.click(195, 560);
-        await sleep(110);
-      }
-      return last;
-    })();
-    assert(ended.ended === true, 'C：选「准备好了。」播完后没有进结束卡');
+    const menuLabels = await page.evaluate(() => {
+      const dialog = document.querySelector('[role=dialog]');
+      if (!dialog) return null;
+      return [...dialog.querySelectorAll('[role=button]')].map(
+        (el) => el.getAttribute('aria-label') || el.textContent || '',
+      );
+    });
+    assert(
+      JSON.stringify(menuLabels) === JSON.stringify([
+        '我可以做什么准备？', '郑卿现在怎么样了？', '我再去准备一下。', '准备好了。',
+      ]),
+      `C：四选项菜单不匹配（${JSON.stringify(menuLabels)}）`,
+    );
+    await pickMenuOption(page, '准备好了。');
+    const started = Date.now();
+    let ready = null;
+    let departed = false;
+    while (Date.now() - started < 45000) {
+      ready = await page.evaluate(readPrep);
+      if (ready.dialogue === true) await page.mouse.click(195, 560);
+      departed = await page.evaluate(() => window.__AVM__?.game?.scene?.isActive('ch01-kitchen') === true);
+      if (departed) break;
+      await sleep(110);
+    }
+    assert(departed === true, 'C：选「准备好了。」播完后没有进入御膳房');
+    await page.screenshot({ path: join(shotDir, 'smoke-D-kitchen.png') });
 
     assert(errors.length === 0, `console error ${errors.length} 条：${errors.slice(0, 3).join(' | ')}`);
     console.log(
@@ -400,6 +474,7 @@ async function main() {
           A: { player: normal.player, dx: normal.dx, dy: normal.dy },
           B: { player: b.settled.player, dx: b.settled.dx, dy: b.settled.dy },
           C: { player: c.settled.player, dx: c.settled.dx, dy: c.settled.dy },
+          departed: 'ch01-kitchen',
         },
         null,
         2,
