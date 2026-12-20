@@ -33,6 +33,17 @@ describe('C06 暂停和标题设置', () => {
     expect(settings).toMatchObject({ muted: true, motion: 'reduced', textSpeed: 'fast', autoAdvance: true });
   });
 
+  it('回到正式界面后修改设备设置，再进预览会读取最新设备值', () => {
+    usePreviewSettings(true);
+    settings.bgm = 0.2;
+    usePreviewSettings(false);
+    device.bgm = 0;
+    device.muted = true;
+    usePreviewSettings(true);
+    expect(settings.bgm).toBe(0);
+    expect(settings.muted).toBe(true);
+  });
+
   it.each([true, false])('恢复默认保留已读、战斗历史和控制对象，preview=%s', preview => {
     usePreviewSettings(preview);
     const controls = controlSettings(preview);

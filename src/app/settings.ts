@@ -198,6 +198,9 @@ function save(value: GameSettings): void {
 const deviceSettings = reactive<GameSettings>(load());
 export let settings = deviceSettings;
 let previewSettings: GameSettings | undefined;
+/** 上次为预览同步时的设备设置快照：回到正式界面后设备设置若被改动，再进预览必须重建。 */
+let previewDeviceRaw = '';
+let activeIsPreview = false;
 
 if (typeof window !== 'undefined') {
   watch(deviceSettings, () => save(deviceSettings), { deep: true });
@@ -205,7 +208,15 @@ if (typeof window !== 'undefined') {
 
 function preferences(preview: boolean): GameSettings {
   if (!preview) return deviceSettings;
-  return previewSettings ??= reactive(parseSettings(JSON.stringify(deviceSettings)));
+  if (!activeIsPreview) {
+    const deviceRaw = JSON.stringify(deviceSettings);
+    // 设备设置在正式界面改过 → 重新取设备值；没改过则保留同一预览会话里各舞台共享的修改。
+    if (!previewSettings || deviceRaw !== previewDeviceRaw) {
+      previewSettings = reactive(parseSettings(deviceRaw));
+      previewDeviceRaw = deviceRaw;
+    }
+  }
+  return previewSettings!;
 }
 
 /** 和 C07 使用同一个预览副本。即使从正式流程临时跳舞台也不污染设备。 */
@@ -221,6 +232,7 @@ export function markStoryRead(id: string, preview: boolean): void {
 /** 进入舞台时切到预览偏好，回到正式标题时切回设备偏好。 */
 export function usePreviewSettings(preview: boolean): void {
   settings = preferences(preview);
+  activeIsPreview = preview;
 }
 
 /**
