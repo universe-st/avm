@@ -136,3 +136,22 @@
 - 邮件 uid=262 原文两行：「慈宁宫的bgm在首页测试窗口看不到，加进去。后续加新bgm一律在这里添加。」「慈宁宫的雾气噪声去掉。」
 - 音频：`CiningGarden` 不再启动/停止合成环境床（`ciningSfx.startAmbience/stopAmbience`），上方 C6 验收表里「庭院环境声」一项按此作废；机关短音（石榫/铜铃/接水）与 BGM `ch01Outdoor` 保留。口径见 `docs/AUDIO-BGM.md` §3.0.5、`docs/CINING-IMPLEMENTATION.md`「262」。
 - 测试入口：音乐区从固定 3/5 行内滚窗改为 2 列全量展示（390×844 首屏可见并点播《梁上君子 · 变调》），新 BGM 只登记 `BGM_TRACKS` 自动出现；口径见 `docs/STAGE-PREVIEW.md` §13。
+
+## 0.1.104 发版（2026-12-20 · 邮件 261–263：花坛土纹、测试窗口 BGM 与慈宁宫环境噪声、探索开箱音效与获得物品动画）
+
+处理 2026-12-20 中午的三封邮件（uid 261/262/263），三封回信均已带截图发出，水位推进到 `2026-12-20T11:43:41+08:00`。分项提交：
+
+- `a22e5de` 邮件 261：慈宁宫 14 块花坛/花池/树池土面由纯色平涂改为 `tools/cining_soil.py`（Pillow + numpy，固定种子）生成的写实土纹并铺进 `tools/compose-cining-map.py`，旧的深绿实心椭圆植被影改为柔和模糊影；8 张地形底图与缩略图重生成，碰撞/石沿/花位未动。护栏 `test/cining-soil-texture.test.ts`。
+- `ecef831` 邮件 262：标题页「测试入口」音乐区去掉固定 3/5 行窄滚动窗，改为两列全量展示 `BGM_TRACKS` 全部 12 首（390×844 直接可见并点播慈宁宫 `ch01Outdoor`）；新增 BGM 只登记曲目表即自动出现。`CiningGarden` 不再启动合成风声/树叶环境床，BGM 与机关短音保留。
+- `fa7f7b7` 邮件 263：`ChestView.playOpen()` 统一触发新做的开箱合成音（御膳房/慈宁宫共用，减弱动效仍响、静音仍静音）；石狮转动音本已接线但仅低频（手机听不见），补中高频石磨/清响/砂砾层并提高音量；探索开箱、地面掉落与战利品领取统一改用寝室同款 `DormPickup` 动画（经 `src/ui/explore-pickup.ts` 适配屏幕层与 `sync`），旧 `src/ui/chest-reward-fx.ts` 移除。
+- 本提交含版本递增（versionName **0.1.104** / versionCode **105**）与发版记录。
+
+验证与产物：
+
+- `pnpm check` 退出码 0：**248 测试文件 / 2626 用例**全过，`assets:check` 408 key / 408 URL 通过，`assets:pass` 通过（可走格 509 / 1782）。
+- 浏览器取证（真 Chromium、390×844 触屏/桌面等）：`.evidence/email/261/`（改前改后各 14 机位 + 对照板）、`262/`（测试窗口 12 首全显与点播慈宁宫曲、320–1200 多尺寸）、`263/`（两关开箱关键帧、石狮转动帧、`__avmCiningSfx` 触发与峰值记录、0 console error、预览不写存档）。
+- `pnpm android:release` 退出码 0：379 模块；主脚本 `dist/assets/index-CL8jv_MJ.js` 2,852.35 kB（gzip 812.23 kB）。产物 `dist/android/assassins-vs-miners-0.1.104.apk`，**98,438,595 字节**，SHA-256 `02f48e5a92eca96ddb84ff578fa1460e3d77251dee3d548ccb8b2ca60483306b`。
+- `aapt dump badging`：`com.universest.avm` / versionCode **105** / versionName **0.1.104** / minSdk 21 / target 36。`apksigner` 退出码 0；V2 Signer 证书 `CN=Universest, OU=Games, O=Universest, L=Shanghai, ST=Shanghai, C=CN`，证书 SHA-256 `8e965642e1f0d78794024d225c7a5afd6b86b98182e4308aa4673a610fb7f6c5`。
+- 坚果云：`刺客大战矿工/刺客大战矿工-Android-v0.1.104-20261220-1312-花坛纹理、BGM试听与探索开箱音效.apk` 上传成功；远端 stat 98,438,595 字节；回读下载（`/tmp/avm-0.1.104-readback2.apk`）SHA-256 与本地一致、`cmp` 逐字节一致。核实后删除旧 0.1.103 APK，目录保留 0.1.104 APK、御膳房流程 MP4 与老麦八方向 ZIP。
+- 发版取证 `.evidence/release-0.1.104/`（`check-final.log`、`android-release.log`、`aapt-badging.txt`、`apksigner.txt`、`apk-sha256.txt`、`cloud-readback.txt`）。
+- 本轮只做真 Chromium 竖屏预览与 APK 构建/签名核验；未做实体手机听感/实机验收。
