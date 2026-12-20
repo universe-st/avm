@@ -751,6 +751,8 @@ export class Ch01KitchenScene extends UIScene {
   private stealthDisguised = false;
   private stealthRemainingMs = 0;
   private stealthCastKind: StealthCast | null = null;
+  /** 伪装电子屏上次绘制的签名；位置/危急档未变时不重建 Graphics 与文本位置。 */
+  private stealthBadgeKey = '';
   /** 头顶电子屏：底屏（Graphics）+ 等宽数字（Text），世界坐标跟着玩家。 */
   private stealthBadge: Phaser.GameObjects.Graphics | null = null;
   private stealthClockText: Phaser.GameObjects.Text | null = null;
@@ -1344,6 +1346,7 @@ export class Ch01KitchenScene extends UIScene {
     this.stealthDisguised = false;
     this.stealthRemainingMs = 0;
     this.stealthCastKind = null;
+    this.stealthBadgeKey = '';
     this.stealthBadge = null;
     this.stealthClockText = null;
     this.sneak = false;
@@ -5227,33 +5230,39 @@ export class Ch01KitchenScene extends UIScene {
     const player = this.player;
     if (!badge || !text) return;
     const visible = this.stealthDisguised && !this.ended && player !== null;
-    badge.setVisible(visible);
-    text.setVisible(visible);
-    if (!visible || !player) return;
-    const x = player.position.x;
-    const y = player.position.y - STEALTH_BADGE_OFFSET;
-    const width = 112;
-    const height = 50;
     const amber = stealthCountdownCritical(this.stealthRemainingMs);
-    const rim = amber ? 0xffc35b : 0x35e6ff;
-    badge.clear();
-    // 暗底 + 双层发光描边：读起来是「一块电子屏」，不是普通白字。
-    badge.fillStyle(0x06161c, 0.82);
-    badge.fillRoundedRect(x - width / 2, y - height / 2, width, height, 10);
-    badge.lineStyle(7, rim, 0.16);
-    badge.strokeRoundedRect(x - width / 2, y - height / 2, width, height, 10);
-    badge.lineStyle(2, rim, 0.95);
-    badge.strokeRoundedRect(x - width / 2, y - height / 2, width, height, 10);
-    // 屏内两角的小刻度：数码管/仪表观感（静态，不做闪烁）。
-    badge.fillStyle(rim, 0.5);
-    badge.fillRect(x - width / 2 + 10, y - height / 2 + 7, 12, 2);
-    badge.fillRect(x + width / 2 - 22, y - height / 2 + 7, 12, 2);
+    const x = player?.position.x ?? 0;
+    const y = player ? player.position.y - STEALTH_BADGE_OFFSET : 0;
+    const key = visible ? `${x.toFixed(1)}|${y.toFixed(1)}|${amber ? 1 : 0}` : 'hidden';
+    if (key !== this.stealthBadgeKey) {
+      this.stealthBadgeKey = key;
+      badge.setVisible(visible);
+      text.setVisible(visible);
+      if (visible && player) {
+        const width = 112;
+        const height = 50;
+        const rim = amber ? 0xffc35b : 0x35e6ff;
+        badge.clear();
+        // 暗底 + 双层发光描边：读起来是「一块电子屏」，不是普通白字。
+        badge.fillStyle(0x06161c, 0.82);
+        badge.fillRoundedRect(x - width / 2, y - height / 2, width, height, 10);
+        badge.lineStyle(7, rim, 0.16);
+        badge.strokeRoundedRect(x - width / 2, y - height / 2, width, height, 10);
+        badge.lineStyle(2, rim, 0.95);
+        badge.strokeRoundedRect(x - width / 2, y - height / 2, width, height, 10);
+        // 屏内两角的小刻度：数码管/仪表观感（静态，不做闪烁）。
+        badge.fillStyle(rim, 0.5);
+        badge.fillRect(x - width / 2 + 10, y - height / 2 + 7, 12, 2);
+        badge.fillRect(x + width / 2 - 22, y - height / 2 + 7, 12, 2);
+        text.setPosition(x, y + 1);
+      }
+    }
+    if (!visible) return;
     // 数字一秒才变一次：每帧 setText/setColor 都会重生成文本纹理，白白吃手机 GPU。
     const clock = formatStealthCountdown(this.stealthRemainingMs);
     if (text.text !== clock) text.setText(clock);
     const color = amber ? '#ffd79a' : '#9ffbff';
     if (text.style.color !== color) text.setColor(color);
-    text.setPosition(x, y + 1);
   }
 
   /**

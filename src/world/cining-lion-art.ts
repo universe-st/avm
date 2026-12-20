@@ -25,6 +25,8 @@ export class CiningLionVisual {
   private readonly stream: Phaser.GameObjects.Graphics;
   private readonly pointer: Phaser.GameObjects.Graphics;
   private time = 0;
+  /** reduced 下同一份静水纹只画一次；换姿势/状态才失效重画。 */
+  private staticStreamDrawn = false;
 
   constructor(private readonly options: {
     readonly scene: Phaser.Scene;
@@ -61,12 +63,14 @@ export class CiningLionVisual {
   setState(direction: number, aligned: boolean): void {
     this.turn.setState(direction, aligned);
     this.time = 0;
+    this.staticStreamDrawn = false;
     this.drawPose();
     this.drawStream(true);
   }
 
   rotateTo(direction: number, aligned: boolean, instant: boolean): void {
     this.turn.rotateTo(direction, aligned, instant);
+    this.staticStreamDrawn = false;
     this.drawPose();
     this.drawStream(instant);
   }
@@ -85,8 +89,15 @@ export class CiningLionVisual {
     this.turn.update(dtMs, reduced);
     if (oldFrame !== this.turn.frame || wasFlowing !== this.flowing) this.drawPose();
     if (!this.flowing || !this.container.visible) return;
-    if (!reduced) this.time += dtMs;
-    this.drawStream(reduced);
+    if (reduced) {
+      if (this.staticStreamDrawn) return;
+      this.staticStreamDrawn = true;
+      this.drawStream(true);
+      return;
+    }
+    this.staticStreamDrawn = false;
+    this.time += dtMs;
+    this.drawStream(false);
   }
 
   private drawPose(): void {

@@ -268,6 +268,8 @@ export class Ch01CiningScene extends UIScene {
   private mapOpen = false;
   private mapOverlay: CiningMapOverlay | null = null;
   private mapSignature: string | null = null;
+  /** 警觉条上次绘制的签名；常态隐藏或数值未变时不重复 clear / 重建。 */
+  private exposureBarKey = '';
   private mapIgnorePointerUntil = 0;
   private menuModal: ModalHandle | null = null;
   private exitModal: ModalHandle | null = null;
@@ -337,6 +339,7 @@ export class Ch01CiningScene extends UIScene {
     this.mapOpen = false;
     this.mapOverlay = null;
     this.mapSignature = null;
+    this.exposureBarKey = '';
     this.menuModal = null;
     this.exitModal = null;
     this.questViews = [];
@@ -1027,8 +1030,11 @@ export class Ch01CiningScene extends UIScene {
     if (!g) return;
     const value = enemies?.exposure ?? 0;
     if (!enemies || value < 0.5) {
-      g.setVisible(false);
-      g.clear();
+      if (this.exposureBarKey !== 'hidden') {
+        this.exposureBarKey = 'hidden';
+        g.setVisible(false);
+        g.clear();
+      }
       return;
     }
     const plan = getViewportPlan();
@@ -1037,6 +1043,9 @@ export class Ch01CiningScene extends UIScene {
     const height = 10;
     const x = 26;
     const y = safeTop + 150;
+    const key = `${value.toFixed(2)}|${safeTop}`;
+    if (key === this.exposureBarKey) return;
+    this.exposureBarKey = key;
     g.setVisible(true);
     g.clear();
     g.fillStyle(AVM_THEME.colors.background, 0.72);

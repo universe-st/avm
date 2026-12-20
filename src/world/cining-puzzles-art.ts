@@ -1189,6 +1189,7 @@ export class CiningWaterways {
   private readonly layout: CiningLionWaterLayout;
   private aligned: readonly boolean[] = [false, false, false, false];
   private time = 0;
+  private staticFlowKey = '';
 
   constructor(options: {
     readonly scene: Phaser.Scene;
@@ -1309,6 +1310,13 @@ export class CiningWaterways {
 
   update(dtMs: number, reduced: boolean): void {
     this.time += dtMs;
+    if (reduced) {
+      const key = `${this.aligned.join(',')}|${this.sparkles.length}`;
+      if (key === this.staticFlowKey) return;
+      this.staticFlowKey = key;
+    } else {
+      this.staticFlowKey = '';
+    }
     const g = this.flow;
     g.clear();
     for (let i = 0; i < 4; i += 1) {
@@ -1365,6 +1373,7 @@ export class CiningDoubleBoltsVisual {
   private west = false;
   private east = false;
   private time = 0;
+  private glintKey = '';
 
   constructor(options: {
     readonly scene: Phaser.Scene;
@@ -1424,13 +1433,23 @@ export class CiningDoubleBoltsVisual {
       }
     }
     this.time = 0;
+    this.glintKey = '';
   }
 
   update(dtMs: number, reduced: boolean): void {
     this.time += dtMs;
-    this.glint.clear();
     const bothOpen = this.west && this.east;
-    if (!bothOpen) return;
+    const key = `${bothOpen ? 1 : 0}|${reduced ? 1 : 0}|${this.west ? 1 : 0}|${this.east ? 1 : 0}`;
+    if (!bothOpen) {
+      if (this.glintKey !== key) {
+        this.glintKey = key;
+        this.glint.clear();
+      }
+      return;
+    }
+    if (reduced && this.glintKey === key) return;
+    this.glintKey = key;
+    this.glint.clear();
     // 双闩都退开，门缝中央透出一线冷光
     const pulse = reduced ? 0.85 : 0.7 + 0.3 * Math.sin(this.time / 360);
     const home = this.bars[0]?.home;
@@ -1798,15 +1817,15 @@ export class CiningBridgeSeatVisual {
 
 /** 漏窗：石框菱格窗；可重映时窗里泛暖光，花门开了就熄。 */
 export class CiningEchoWindowVisual {
-  private readonly scene: Phaser.Scene;
   private readonly frame: Phaser.GameObjects.Image;
   private readonly glow: Phaser.GameObjects.Image;
   private available = false;
   private time = 0;
+  /** 重映触发后的真实时间包络（毫秒）；由 update 与基础脉冲合成，不能被每帧脉冲覆盖。 */
+  private flashRemainingMs = 0;
 
   constructor(options: { readonly scene: Phaser.Scene; readonly at: MapPoint; readonly scale: number }) {
     const { scene, at, scale } = options;
-    this.scene = scene;
     this.glow = scene.add
       .image(at.x, at.y, CINING_PUZZLE_TEXTURES.echoGlow)
       .setDisplaySize(scale * 1.6, scale * 1.6)
@@ -1821,24 +1840,29 @@ export class CiningEchoWindowVisual {
   setAvailable(available: boolean): void {
     if (this.available === available) return;
     this.available = available;
-    if (!available) this.glow.setAlpha(0);
+    if (!available) {
+      this.flashRemainingMs = 0;
+      this.glow.setAlpha(0);
+    }
   }
 
   /** 重映触发：窗里亮一下（表现型）。 */
   flash(): void {
-    this.scene.tweens.add({
-      targets: this.glow,
-      alpha: { from: 0.95, to: 0.35 },
-      duration: 700,
-      ease: 'Quad.Out',
-    });
+    this.flashRemainingMs = 700;
+    this.glow.setAlpha(0.95);
   }
 
   update(dtMs: number, reduced: boolean): void {
     if (!this.available) return;
     this.time += dtMs;
     const pulse = reduced ? 0.4 : 0.3 + 0.24 * Math.sin(this.time / 430);
-    this.glow.setAlpha(pulse);
+    let alpha = pulse;
+    if (this.flashRemainingMs > 0) {
+      this.flashRemainingMs = Math.max(0, this.flashRemainingMs - dtMs);
+      const progress = 1 - this.flashRemainingMs / 700;
+      alpha = Math.max(alpha, 0.95 - 0.6 * Math.min(1, Math.max(0, progress)));
+    }
+    this.glow.setAlpha(alpha);
   }
 
   destroy(): void {
