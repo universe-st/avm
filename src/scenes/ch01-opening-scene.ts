@@ -157,6 +157,20 @@ export class Ch01OpeningScene extends UIScene {
 
   init(data?: { preview?: boolean }): void {
     this.preview = data?.preview === true;
+    // 场景实例会复用：每次进入必须把上一轮的收尾/看门狗/音频 UI 状态清干净，
+    // 否则第二次进入时 leaving 仍为 true，startPlayback() 与 finish() 全部早退，页面停在黑场。
+    this.leaving = false;
+    this.hasStarted = false;
+    this.lastVideoTime = -1;
+    this.stalledChecks = 0;
+    this.resumeAttempts = 0;
+    this.chapterShown = false;
+    this.needsTap.value = false;
+    this.muted.value = false;
+    this.statusText.value = '正在载入开场动画…';
+    // 若上一轮的过渡层尚未被旧 handoff 的定时器收走，重新进入时先移除，避免全屏遮挡。
+    this.transition?.remove();
+    this.transition = null;
   }
 
   override create(): void {
@@ -575,10 +589,11 @@ export class Ch01OpeningScene extends UIScene {
     const plan = planCgExit({ reason, frameReady: canCaptureFrame(video) });
 
     // 抓帧必须早于 pause / hide：暂停之后的帧不一定已经画进 video 元素。
-    this.transition = mountPixelTransition(video, {
+    const transition = mountPixelTransition(video, {
       mode: plan.mosaic ? 'mosaic' : 'frame',
       fadeMs: plan.fadeMs,
     });
+    this.transition = transition;
 
     if (!plan.mosaic) {
       /**
@@ -595,7 +610,7 @@ export class Ch01OpeningScene extends UIScene {
     surface?.element.pause();
     this.cameras.main.fadeOut(240, 5, 6, 10);
 
-    if (!this.transition) {
+    if (!transition) {
       /**
        * 连过渡层都建不出来（DOM 缺失 / 极端 WebView）：直接进寝室，不为了转场多等。
        * 但预取可能还在跑——把进行中的批次亮成加载页，否则玩家会盯着黑屏干等，
@@ -610,6 +625,7 @@ export class Ch01OpeningScene extends UIScene {
       return;
     }
 
+    const oldTransition = transition;
     void runCgHandoff({
       holdMs: plan.holdMs,
       fadeMs: plan.fadeMs,
@@ -619,10 +635,10 @@ export class Ch01OpeningScene extends UIScene {
       reveal: () => {
         assetService.revealLoading();
       },
-      fadeOut: () => this.transition?.fadeOut(),
+      fadeOut: () => transition.fadeOut(),
       remove: () => {
-        this.transition?.remove();
-        this.transition = null;
+        oldTransition.remove();
+        if (this.transition === oldTransition) this.transition = null;
       },
       // 场景 shutdown 之后 this.time 会停，收尾必须用窗口计时器。
       schedule: (fn, ms) => {
