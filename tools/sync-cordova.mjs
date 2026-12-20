@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /** 把 Vite 构建产物同步到 Cordova 的 www/（清空旧文件，保留目录）。 */
 import { cpSync, existsSync, mkdirSync, rmSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, relative, sep } from 'node:path';
 
 const ROOT = process.cwd();
 const DIST = join(ROOT, 'dist');
@@ -14,5 +14,15 @@ if (!existsSync(join(DIST, 'index.html'))) {
 
 rmSync(WWW, { recursive: true, force: true });
 mkdirSync(WWW, { recursive: true });
-cpSync(DIST, WWW, { recursive: true });
+// dist 在 release 后还会保留 dist/android/*.apk；独立执行 android:sync 时不能把安装包、
+// 系统点文件或其它非 Web 产物一起复制进 Cordova 的 www/。
+const isWebArtifact = (source) => {
+  const rel = relative(DIST, source);
+  if (!rel) return true;
+  const parts = rel.split(sep);
+  if (parts.some((part) => part.startsWith('.') || part === 'Thumbs.db')) return false;
+  if (parts[0] === 'android') return false;
+  return !/\.(apk|aab)$/i.test(parts[parts.length - 1] ?? '');
+};
+cpSync(DIST, WWW, { recursive: true, filter: isWebArtifact });
 console.log('[android] dist → cordova/www 完成');
