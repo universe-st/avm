@@ -37,6 +37,14 @@ export interface GaugeAdvance {
   readonly gauges: Readonly<Record<string, number>>;
 }
 
+/** 先手回合的顺序：SPD 降序，同速按 id 字典序（实际回合与行动表共用这一条）。 */
+export function compareSurpriseOrder(
+  a: Readonly<{ id: string; spd: number }>,
+  b: Readonly<{ id: string; spd: number }>,
+): number {
+  return b.spd - a.spd || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+}
+
 interface GaugeActor {
   readonly id: string;
   readonly team: 'party' | 'enemy';
@@ -129,6 +137,7 @@ export function previewOrder(state: BattleState, count: number): string[] {
       ? []
       : units
           .filter((unit) => unit.team === state.surprise && !state.surpriseActed.includes(unit.id))
+          .sort(compareSurpriseOrder)
           .map((unit) => unit.id);
   let surpriseCursor = 0;
 

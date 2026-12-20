@@ -22,7 +22,7 @@ import { recoverWill, spendWill } from './will';
 import { FLOUR_CRIT_DOWN, flourDamage, healAmount, itemDef } from '../../rpg/items';
 import { dodgeChance } from './dodge';
 import { battleRandom } from './rng';
-import { planNextActor } from './gauge';
+import { compareSurpriseOrder, planNextActor } from './gauge';
 import { getSkill, resolveSkill } from '../data/skills';
 import { skillPowerMultiplier } from '../../rpg/skills-upgrade';
 import { placeUnits } from './placement';
@@ -397,7 +397,7 @@ export function nextSurpriseActor(state: BattleState): BattleUnit | null {
     (unit) => unit.team === state.surprise && unit.hp > 0 && !acted.has(unit.id),
   );
   if (pool.length === 0) return null;
-  return [...pool].sort((a, b) => b.spd - a.spd || (a.id < b.id ? -1 : 1))[0]!;
+  return [...pool].sort(compareSurpriseOrder)[0]!;
 }
 
 /* ------------------------------------------------------------------ *
