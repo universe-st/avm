@@ -430,6 +430,9 @@ export class Ch01DormScene extends UIScene {
   /** 这一轮对话里有没有「说完就起身」的行，以及它的行号。 */
   private getUpPending = false;
   private getUpIndex = -1;
+  /** 起身前的 90ms「撑地」窗口到整段起身演出结束前，锁住对话推进。 */
+  private getUpLock = false;
+  private getUpTimer: Phaser.Time.TimerEvent | null = null;
   /** 预览 `phase=dark`：直接从黑场胁迫那一拍开始，方便单点看这段演出。 */
   private previewDark = false;
   /** 预览 `phase=naming`：直接从「行吧。不过，你得答应我三个条件。」开始。 */
@@ -925,6 +928,9 @@ export class Ch01DormScene extends UIScene {
     this.collapseTimer = null;
     this.proneSprite?.destroy();
     this.proneSprite = null;
+    this.getUpTimer?.remove();
+    this.getUpTimer = null;
+    this.getUpLock = false;
     this.getUpPending = false;
     this.getUpIndex = -1;
     // 注意：不要清 `previewDark`——它由 `init()` 从舞台参数读入，而 `create()` 先调 `resetState()`；
@@ -2375,7 +2381,7 @@ export class Ch01DormScene extends UIScene {
   private advanceDialogue(): void {
     if (this.story.blocked || this.historyModal?.open) return;
     if (this.reading.pressed) return;
-    if (!this.dialogue || this.performing) return;
+    if (!this.dialogue || this.performing || this.getUpLock) return;
     if (this.menuModal?.open === true) return;
     this.cancelAutoAdvance();
     /**
@@ -3607,6 +3613,9 @@ export class Ch01DormScene extends UIScene {
   private clearPronePose(): void {
     this.collapseTimer?.remove();
     this.collapseTimer = null;
+    this.getUpTimer?.remove();
+    this.getUpTimer = null;
+    this.getUpLock = false;
     const prone = this.proneSprite;
     const had = prone !== null || this.getUpPending || this.getUpIndex >= 0;
     // 先把贴图收掉再清引用：跳过黑场段时 `beginFade` 的延时器可能还没跑，
@@ -3634,7 +3643,8 @@ export class Ch01DormScene extends UIScene {
    */
   private startGetUp(): void {
     const player = this.player;
-    if (!player || this.performing) return;
+    if (!player || this.performing || this.getUpLock) return;
+    this.getUpLock = true;
     this.suppressWakeCg = true;
     this.cg?.hide();
 
@@ -3682,9 +3692,11 @@ export class Ch01DormScene extends UIScene {
         this.proneTween = fadeTween;
       }
       this.startPerformance(CH01_GETUP_PERFORMANCE, () => {
+        this.getUpLock = false;
         this.player?.setSitting(false);
         if (settings.autoAdvance) this.scheduleAutoAdvance();
       });
+      if (!this.performing) this.getUpLock = false;
     };
     if (brace > 0) {
       // 这 90ms 里 `performing` 还没置位：玩家点「跳过」会先走 `finishDialogue()`，
@@ -3692,8 +3704,12 @@ export class Ch01DormScene extends UIScene {
       // 再播一遍 1.4s 的起身表演。
       const runId = this.lifecycle.runId;
       const dialogue = this.dialogue;
-      this.time.delayedCall(brace, () => {
-        if (!this.lifecycle.isLive(runId) || this.dialogue !== dialogue) return;
+      this.getUpTimer = this.time.delayedCall(brace, () => {
+        this.getUpTimer = null;
+        if (!this.lifecycle.isLive(runId) || this.dialogue !== dialogue) {
+          this.getUpLock = false;
+          return;
+        }
         beginFade();
       });
     } else beginFade();
@@ -4043,6 +4059,9 @@ export class Ch01DormScene extends UIScene {
     this.collapseTimer = null;
     this.proneSprite?.destroy();
     this.proneSprite = null;
+    this.getUpTimer?.remove();
+    this.getUpTimer = null;
+    this.getUpLock = false;
     // 光雾运算的原生图层（表现型）不能跟着场景实例留到下一轮。
     this.namingFx?.destroy();
     this.namingFx = null;
