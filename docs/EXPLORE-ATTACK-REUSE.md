@@ -236,3 +236,17 @@
 - inline GIF 在取证目录（`.evidence/` 不入库）；本轮无 APK、无 git commit/push、无邮件发送。
 - 审计表中列为「报告后续」的几项（交互金圈样式、10 秒伪装电子屏/替身/变身闪光音效的公共化、地面掉落视觉）
   未在本轮合，原因与边界见 §4。
+
+## 9. HUD 层：攻击键「可偷袭」的视觉与提示音（2026-12-20）
+
+用户原话：「当按钮从攻击变成偷袭时，增加音效提示，并且按钮出现阴影，以及边缘有类似霓虹彩灯的光照流转。」
+
+- **公共装饰** `decorateAttackButton(button, state)`（`src/ui/attack-button-fx.ts`）：两套 HUD 的 `actionKey()`
+  `tintSource` 分支各调一次。纯参数 `attack-button-plan.ts`（圆角矩形周界取点、等弧长彩灯、1800ms 相位、
+  减弱动效静态、7 层柔边阴影 + 深影、240ms 入场）；色带 `src/theme/attack-neon-colors.ts`；
+  每帧读 `button.appliedRect`，按钮销毁时摘 UPDATE 监听。
+- **公共提示音** `AttackOpportunityCue`（`src/ui/attack-opportunity.ts`）：两场景各自
+  `this.backstabCue = new AttackOpportunityCue()`，在可操作帧 `sync(ready, attackState.value)`；
+  内部复用 `OpportunityCue` 的边沿判定，只在进入 `backstab` 的那一帧调 `audioDirector.playOpportunity()`；
+  专属资源 `audio.sfx.opportunity`（core bundle），不再用点击音变调。
+- 护栏 `test/attack-button-fx.test.ts`（9 条）；实机证据与截图见 `docs/CH01-ACCEPTANCE.md` §64。

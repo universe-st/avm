@@ -65,7 +65,7 @@ import { audioDirector } from '../audio/audio-director';
 import { bgmManager } from '../audio/bgm-manager';
 import { CH01_KITCHEN_ASSET_KEYS, KITCHEN_CAST } from '../assets/keys';
 import { typeVoiceForSpeaker } from '../audio/type-voice';
-import { OpportunityCue } from '../app/feedback';
+import { AttackOpportunityCue } from '../ui/attack-opportunity';
 import { controlSettings, autoAdvanceDelay, shakeCamera, resolveReducedMotion, settings, textSpeedFactor, hasSeenTutorial, markTutorialSeen } from '../app/settings';
 import { isStageLaunchContext, stageBoolParam, stageParam, type StageLaunchContext } from '../dev/stage-types';
 import {
@@ -887,7 +887,7 @@ export class Ch01KitchenScene extends UIScene {
    */
   private readonly attackLabel = ref('攻击');
   /** 攻击反馈六态里的可显示五态（伪装期仍由 `disguised` / `stealthDisguised` 隐藏按钮）。 */
-  private readonly backstabCue = new OpportunityCue();
+  private readonly backstabCue = new AttackOpportunityCue();
   private readonly attackState = ref<AttackFeedbackState>('none');
   /** 背刺变身的 10 秒伪装（HUD 只用来隐藏攻击键，不挂第四幕那个「善变」徽章）。 */
   private readonly stealthDisguisedFlag = ref(false);
@@ -3871,7 +3871,7 @@ export class Ch01KitchenScene extends UIScene {
     const rows = this.phase === 'expelled' || missedHay ? [] : this.questViews;
     this.questFeedback?.sync(rows, ready, this.mvvm.root.safeAreaInsets.top);
     // 只消费可操作帧。菜单、对话、演出收掉徽标，不代表离开了偷袭条件。
-    if (this.backstabCue.update(ready, this.attackState.value === 'backstab')) audioDirector.playOpportunity();
+    this.backstabCue.sync(ready, this.attackState.value);
   }
 
   /** 每帧收敛任务快照与追踪状态（纯规则在 `src/story/quests.ts`）。 */

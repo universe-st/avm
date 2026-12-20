@@ -1747,3 +1747,14 @@ v2 起改成每人一张、纯绿幕底（方便抠像），替换原来的 2×2
 - 需求：用户邮件 uid=261「花坛的泥土太单调了，想办法用生成素材或者别的方法让它更真实一点。」本轮**未调用游戏素材大师 / 任何 AI 生成，无新 job、无费用**；土纹由 `tools/cining_soil.py`（Pillow + numpy，固定种子 `20261220`，256×256 频域周期噪声 + 程序卵石 / 土块 / 碎叶 / 细枝 / 苔点）现场绘制并烘进既有 8 张 `terrain-*.webp`，不新增 / 删改资源 key 或图片文件，无外部素材来源需要授权。生成链：`python3 tools/compose-cining-map.py` → `pnpm assets:scan` → `pnpm assets:check`。
 - 改动：`tools/compose-cining-map.py` 5c / 5d 平涂 `P["soil"]` 与两块不透明深绿椭圆改为 `SO.paint_soil_bed(...)`；5g 树池椭圆 `fill=rgba(P["soil"])` 改为 `SO.paint_soil_ellipse(...)`；土面矩形 / 石沿 / 立物 / 碰撞不变。
 - 实测：14 块花坛内圈亮度 std 11.8–21.8（改前 2.78–6.92）、相邻像素梯度 4.24–6.18（改前 0.08–0.37）；`ch01.cining` 24 张 3,131,992→3,185,634 B；只 8 张 terrain 与 `core/save_cining.webp` 字节变化。护栏 `test/cining-soil-texture.test.ts`；说明与对照图 [CINING-VISUAL-REVIEW.md](CINING-VISUAL-REVIEW.md) §10、`.evidence/email/261/`。
+
+## 41. 「可偷袭」提示音（2026-12-20，程序合成，零付费生成）
+
+- 文件：`public/assets/audio/sfx/ui_opportunity.mp3`（0.55s，单声道 44.1kHz 128kbps，10,075 B，
+  sha256 `99e5bef42af3e128b4b037d2189f753571947c1d94c6c40127d996733d7da50a`）
+- 来源：本地脚本合成（`tools/make-opportunity-sfx.py`，numpy + ffmpeg/libmp3lame），非 AI 生成、不占生成额度、无第三方素材。
+- 音色：E6（1318.51Hz）→ B6（1975.53Hz）五度上行两声钟铃（快起音 + 指数衰减，叠少量二次/三次泛音），
+  另叠 E7（2637.02Hz）高音闪烁与 E5（659.26Hz）弱托底；峰值归一 −3.5 dBFS，编码后 `volumedetect`
+  max −4.0 dB / mean −16.8 dB；首 4ms 淡入、尾 60ms 淡出防爆音。
+- 用途：`audioDirector.playOpportunity()` 在攻击键变为可偷袭时播放一次（`UI_OPPORTUNITY_KEY = 'audio.sfx.opportunity'`，
+  `core` bundle，`volume 0.82 × settings.sfx`）；触发口径见 `docs/CH01-ACCEPTANCE.md` §64。

@@ -16,6 +16,8 @@ import type { EnemyArtId, Facing8 } from '../battle/types';
 import type { Facing } from '../map/types';
 
 export const UI_CLICK_KEY = 'audio.sfx.click';
+/** 「攻击 → 偷袭」切换提示音（core bundle，2026-12-20）。 */
+export const UI_OPPORTUNITY_KEY = 'audio.sfx.opportunity';
 
 /**
  * 全局逐字提示音（core bundle）。

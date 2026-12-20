@@ -1333,3 +1333,69 @@ Android 36 模拟器上卸载旧签名测试包后安装成功，标题页显示
 各 14 帧 GIF/帧条；三段出招 `playing` 实测 570–586ms、帧 0..7 全部出现、命中帧 3 首次出现在 +316~334ms（≈ 冲刺 140ms + 3×55ms + 采样粒度）；
 console 0 error、预览 localStorage `{}` 前后一致。证据 `.evidence/email/260-a/`（`report.json` / `screens/` /
 `gifs/` / `boards/`）。260-A 本轮不改战斗敌人攻击帧素材与北池倒影（**后续 260-B 已完成：四条太监/金吾卫攻击帧接入 + 北池倒影整套删除，见 `CINING-IMPLEMENTATION.md`「260-B」**），无 APK、无 commit。
+
+## 64. 攻击键变「偷袭」的提示音、阴影与霓虹流光（2026-12-20）
+
+用户原话：「当按钮从攻击变成偷袭时，增加音效提示，并且按钮出现阴影，以及边缘有类似霓虹彩灯的光照流转。」
+
+### 实现（两场景共用一份）
+
+- **公共装饰层** `src/ui/attack-button-fx.ts` 的 `decorateAttackButton(button, state)`：御膳房与慈宁宫
+  `actionKey()` 的 `tintSource` 分支各只调一次（两套 HUD 不再各写一套）。按钮子节点最底插入阴影 `Graphics`，
+  最上叠灯晕（ADD）与彩灯灯芯（普通混合）；只按 `attackState === 'backstab'` 显隐，离开立即收掉，不占位、不改命中区。
+- **纯参数** `src/ui/attack-button-plan.ts`：内缩 2.5px 的圆角矩形周界按弧长取点（角点也用圆弧）、
+  彩灯按周长 /15px 等弧长排布（258×109 键 48 颗、258×104 键 47 颗；随键尺寸变）、每帧相位
+  `elapsed/1800ms` 推进颜色与双亮头波峰、`reduced` 冻结相位为静态彩灯、7 层柔边阴影 + 下沿深影、
+  入场 240ms smoothstep。色带只在 `src/theme/attack-neon-colors.ts`（鎏金/琥珀/霓虹粉/紫/天蓝/青绿 6 色）。
+- **布局自适应**：每帧读 `button.appliedRect` 重算，换手 / 换布局（column / arc / fan）/ 换尺寸 / 旋转都贴合；
+  `button` 销毁时摘掉场景 UPDATE 监听（Compose `Branch` 重建 explore 区、场景 shutdown 不泄漏）。
+- **提示音**：`src/ui/attack-opportunity.ts` 的 `AttackOpportunityCue` 包住原 `OpportunityCue` 边沿判定：
+  两场景都只在「可操作帧 + 状态进入 backstab」时调用 `audioDirector.playOpportunity()` 一次；
+  菜单/地图/对话/教学/演出/出招中 `ready=false` 不消耗不重置，关闭后不重播；离开再进才再次提示。
+  `audioDirector.playOpportunity()` 改为播专属 `UI_OPPORTUNITY_KEY = 'audio.sfx.opportunity'`
+  （core bundle `assets/audio/sfx/ui_opportunity.mp3`，0.55s，`volume 0.82 × settings.sfx`），不再复用点击音变调。
+
+### 改动文件
+
+新增 `src/ui/attack-button-plan.ts`、`src/ui/attack-button-fx.ts`、`src/ui/attack-opportunity.ts`、
+`src/theme/attack-neon-colors.ts`、`public/assets/audio/sfx/ui_opportunity.mp3`、`tools/make-opportunity-sfx.py`、
+`test/attack-button-fx.test.ts`；修改 `src/ui/ch01-kitchen-hud.ts`、`src/ui/cining-hud.ts`、
+`src/scenes/ch01-kitchen-scene.ts`、`src/scenes/ch01-cining-scene.ts`、`src/audio/audio-director.ts`、
+`src/assets/keys.ts`、`src/assets/bundles.ts`、`src/assets/catalog.gen.json`、`test/ui-d06-feedback.test.ts`、
+`AGENTS.md`、`docs/RESOURCE-SPEC.md`、`docs/ASSET-CREDITS.md`、`docs/EXPLORE-ATTACK-REUSE.md`。
+
+### 验证
+
+- `pnpm check` exit 0：typecheck；vitest **249 文件 / 2635 用例**（新增 `test/attack-button-fx.test.ts` 9 条 +
+  更新 `test/ui-d06-feedback.test.ts`）；`assets:check` **409 key / 409 url**；可走格 509 / 1782。
+- 真 Chromium（脚本 `.evidence/scripts/verify-attack-fx-2026-12-20.mjs`，数据 `.evidence/attack-fx/report.json`）：
+  **78 / 78** 项断言通过、所有场景 console 0 error、预览 localStorage 前后均 `{}`。
+  - 390×844 DPR2 触屏：御膳房 攻击 → 偷袭 → 正面对照 → 再偷袭；慈宁宫 正面攻击 → 背后偷袭 → 离开 → 再进入；
+    两场景按钮 `label` 同步 `攻击`→`偷袭`（桌面 `[K] 攻击`→`[K] 偷袭`），三层叠加（shadow / glow / neon）
+    只在本帧进入可偷袭后 `visible=true` 且有命令，离开/正面攻击态 `visible=false`、`commands=0`。
+  - 音效：每次进入可操作背袭态 `__avmSfx.last === 'audio.sfx.opportunity'`、`count` 恰好 +1、
+    `volume=0.656`（0.8×0.82）、`cache.audio.exists('audio.sfx.opportunity') === true`；教学/遮挡期间不提前响，
+    教学结束回到可操作帧才响；离开再进再响；普通攻击态不响。御膳房点击偷袭键仍触发 10 秒变身而不进战斗。
+  - 多视口：360×800、390×844、394×852、430×932、788×1288 触屏与 1200×648 桌面 ——
+    按钮 + 阴影扩散（左右 16、下沿 25 设计 px）都在设计画布内；按钮 258×104/109 两种视觉高度、
+    桌面键位文案、居中画布（788 宽左右留边、1200 宽居中）全部贴合。
+  - 减弱动效：`fx.reduced=true`、两次采样（间隔 460ms）`phase` 恒 0、`lampCount` 相同，阴影/彩灯仍显示，
+    提示音照常触发（`audio.sfx.opportunity`）。
+  - 流转证据：连拍 16 帧（80ms 间隔）按钮区域相邻帧平均像素差 **4–28 / 255**（御膳房、慈宁宫各一组）；
+    攻击态 3 帧差≈0（御膳房 0.0，慈宁宫 1.07 为宫苑环境自身细微动画）。
+- 成品图（入库 `docs/images/attack-fx/`）：
+  `kitchen-backstab-390.png`、`cining-backstab-390.png`、`kitchen-attack-to-backstab.gif`（17 帧 188KB）、
+  `cining-attack-to-backstab.gif`（19 帧 205KB）；完整取证在 `.evidence/attack-fx/`（截图 18 张、连拍帧、`report.json`、`check.log`）。
+
+![御膳房偷袭键：阴影 + 霓虹边](images/attack-fx/kitchen-backstab-390.png)
+![慈宁宫偷袭键：浅色地面上可见阴影 + 彩灯](images/attack-fx/cining-backstab-390.png)
+![御膳房 攻击→偷袭 连拍](images/attack-fx/kitchen-attack-to-backstab.gif)
+![慈宁宫 攻击→偷袭 连拍](images/attack-fx/cining-attack-to-backstab.gif)
+
+### 未覆盖 / 边界
+
+- 未打 APK、未做实体手机外放听感与触感验收；音效为本地程序合成（峰值 −3.5 dBFS、编码后 volumedetect max −4.0 dB / mean −16.8 dB），
+  Chromium 验证的是触发次数、缓存加载与音量链路，不是人耳听感。
+- 复核用 DEV `teleport` 摆位（御膳房 `spot=backstab` 进场景并点一次教学按钮），状态仍由真实 `updateNear()` /
+  `syncHud()` 产生；未在正式整章流程里从标题一路走到偷袭，也未在正式流程中反复开关菜单验证提示音不重播
+  （该行为仍由 `OpportunityCue` / `ui-d06-feedback.test.ts` 单测和公共件的 ready 口径保证）。

@@ -27,7 +27,7 @@ interface AssetDef {
 
 | bundle | 内容 | 预算 | 常驻 | 加载点 |
 | --- | --- | --- | --- | --- |
-| `core` | 基础纹理（白像素）、按钮点击音（交互与可偷袭复用变调）、命名确认音（D06 从 `ch.01` 移到 `core`，两场探索任务完成共用）、逐字提示音（通用 ×3 + 角色声线 ×4）、播放控制图标 ×2、角色头像 ×1 + 道具图标 ×7 + 道具槽 ×6（2026-12-19 补麦乐鸡 / 可乐）、道具使用音、**线性图标集 ×22（`UI_ICON_KEYS`）+ 卡片插画 ×2（`UI_CARD_KEYS`，2026-12-12）**、存档地图缩略图 ×2（`SAVE_THUMB_KEYS`，新增 8616 字节）、**养成系统「心图」UI ×11（`GROWTH_UI_ASSET_KEYS`，2026-12-16，10 图标 + 1 星盘背景，合计 599,216 字节）**；实测 **1743 KB** | 2 MB | ✅ | 冷启动（之后每批自动带上） |
+| `core` | 基础纹理（白像素）、按钮点击音、**「可偷袭」专属提示音（`audio.sfx.opportunity`，`ui_opportunity.mp3`，2026-12-20 补；不再复用点击音变调）**、命名确认音（D06 从 `ch.01` 移到 `core`，两场探索任务完成共用）、逐字提示音（通用 ×3 + 角色声线 ×4）、播放控制图标 ×2、角色头像 ×1 + 道具图标 ×7 + 道具槽 ×6（2026-12-19 补麦乐鸡 / 可乐）、道具使用音、**线性图标集 ×22（`UI_ICON_KEYS`）+ 卡片插画 ×2（`UI_CARD_KEYS`，2026-12-12）**、存档地图缩略图 ×2（`SAVE_THUMB_KEYS`，新增 8616 字节）、**养成系统「心图」UI ×11（`GROWTH_UI_ASSET_KEYS`，2026-12-16，10 图标 + 1 星盘背景，合计 599,216 字节）**；实测 **1743 KB** | 2 MB | ✅ | 冷启动（之后每批自动带上） |
 | `ui` | 设置弹窗/通用 UI（本期为空，用主题绘制） | 1 MB | ✅ | 冷启动（之后每批自动带上） |
 | `title` | 默认 `img.title.bg`（`title_bg.webp`，720×1280，120660 B），有进度用 `img.title.dream`（`title_dream.webp`，1080×1920，236864 B）及 `img.title.layers`（`title_layers.webp`，480×432，34064 B），均在 `assets/img/title/`、徽记（2026-12-12 换成正式 logo：512×512 透明底 PNG，259 KB）、标题 BGM | 6 MB | — | 进入标题 |
 | `ch.00` | 序章占位背景 | 2 MB | — | 进入占位页 |
@@ -48,6 +48,8 @@ interface AssetDef {
 | `ch01.chase` | **只装御膳房追击曲《梁上君子 · 追击》`audio.bgm.ch01_kitchen_chase`（54.8s，857 KB）**：御膳房探索的 chase cue 与「被追击进入战斗」的战斗曲是同一首，`ch01Kitchen` / `battleKitchen` 的 `requires` 都依赖它（2026-12-12 邮件 uid=257 从 `ch01.stealth` 拆出：战斗模块不依赖 stealth，闭包里没有它就会静音） | 1 MB | — | 御膳房探索 + 御膳房战斗 |
 | `ch01.outdoor` | **只装宫苑室外探索曲《梁上君子 · 变调》`audio.bgm.ch01_outdoor`（174.0s，2,785,152 B，约 107.7 BPM，−16.0 LUFS / TP −2.7 dBFS）**：御膳房《梁上君子》的变奏曲（D 宫、古筝/云锣/隔院笛声、宫苑混响）。`ch01Cining` 与舞台 `scene.ch01.cining` 的 `requires` 显式带上它；御膳房不依赖本包 | 3 MB（`budgetKB: 3072`） | — | 慈宁宫 + 权力之梦后续室外地图探索（2026-12-19 用户选定候选 B） |
 | `battle.kitchen` | 御膳房战斗舞台 `kitchen_hall.webp`（720×1280，本地从 `kitchen.webp` 合成）、御厨三技能左向 10 帧（400×400 → 4000×400）、行动表头像 `head_cook`/`head_eunuch`/`head_guard`（128×128）、**拿到「解」之后的匕首素材四张**（`zhou_dagger_idle_right.png` 160×400、`zhou_dagger_guard_right.png` 320×400、`zhou_attack_basic_right.webp` 8×320、`zhou_attack_jielitusi_right.webp` 12×320）、**太监/金吾卫四技能左向 10 帧**（`eunuch_attack_{sweep,oil}.webp`、`guard_attack_{sweep,oil}.webp`，各 400×400 → 4000×400）、依赖 `battle.common` + `ch01.kitchen`（御厨/太监/禁军八向）+ `ch01.bgm` | 3 MB（`budgetKB: 3072`；实测直接资源 15 个共 2,127,266 B ≈2.03 MiB，未超预算） | — | 御膳房双怪遭遇战；帮厨复用厨子，慈宁宫太监/金吾卫经 `battle.cining → battle.kitchen` 复用同套攻击帧；**匕首与四条新攻击帧只进这个包**（金殿第一场不能带匕首/御膳房美术） |
+
+- **2026-12-20 新资源**：`audio.sfx.opportunity`（`assets/audio/sfx/ui_opportunity.mp3`，0.55s 单声道 44.1kHz 128kbps，10,075 B，sha256 `99e5bef42af3e128b4b037d2189f753571947c1d94c6c40127d996733d7da50a`，`required:false`，`core` 常驻）；`audioDirector.playOpportunity()` 播这一条专属提示音（音量 0.82 × `settings.sfx`）。来源与合成参数见 `docs/ASSET-CREDITS.md` §41，生成脚本 `tools/make-opportunity-sfx.py`。
 
 后续：`ch.NN`（单章 ≤ 8 MB）、`battle.<id>`（≤ 5 MB）、`cutscene.<id>`（单段 ≤ 8 MB）。
 章节包不得互相依赖；公共资源上移到 `ui` / `battle.common`。

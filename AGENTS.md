@@ -255,6 +255,24 @@ pnpm android:release
     `pickInteractableNear(room, feet, targetId)`（`src/map/core/room.ts`，场景 `pickNear` 只转调）。
     「当前目标在半径内优先」要求目标半径不得覆盖其它交互点的有效站位：`zheng` 半径 75（150 会盖住书桌/窗前，
     开局站在上面全部变成「叫醒郑卿」，用户实机反馈）。改半径先跑 `test/map-room.test.ts` 的目标优先护栏。
+
+41b. **攻击键从「攻击」变「偷袭」的提示只走公共件（2026-12-20）**：用户原话「当按钮从攻击变成偷袭时，
+    增加音效提示，并且按钮出现阴影，以及边缘有类似霓虹彩灯的光照流转。」
+    - **视觉**：两套探索 HUD 的 `actionKey()` 在 `tintSource` 分支统一调
+      `decorateAttackButton(button, state)`（`src/ui/attack-button-fx.ts`）：阴影 Graphics 插在 Button 子节点最底、
+      灯晕（ADD）与彩灯灯芯（普通混合）叠在最上；沿圆角矩形周长等弧长排一圈彩灯，相位推进时颜色与亮度波峰
+      一起绕边。几何/时长纯函数在 `src/ui/attack-button-plan.ts`，彩灯色带只在
+      `src/theme/attack-neon-colors.ts`（十六进制只允许出现在该主题文件）。每帧读 `button.appliedRect`，
+      换手 / 换布局 / 旋转自动贴合；`prefers-reduced-motion` 下相位冻结为静态彩灯 + 静态阴影；
+      **禁止**在 HUD / 场景里再写私有阴影 / 流光 Graphics。离开背袭态立即收掉，不占位、不改命中区。
+    - **音效**：两场景统一 `this.backstabCue = new AttackOpportunityCue()`，在可操作帧
+      `sync(ready, attackState.value)`（`src/ui/attack-opportunity.ts`，内部仍是 `OpportunityCue` 的边沿判定）。
+      只在「可操作且进入背袭」的那一帧响一次；菜单 / 对话 / 教学 / 演出期间 `ready=false` 不消耗不重置，
+      返回后不重播；真正离开背袭条件再回来才再次提示。`audioDirector.playOpportunity()` 播专属
+      `UI_OPPORTUNITY_KEY = 'audio.sfx.opportunity'`（`core` bundle 的 `ui_opportunity.mp3`，合成脚本
+      `tools/make-opportunity-sfx.py`），**不再复用点击音变调**；静音 / 音量设置照旧生效。
+    - 护栏 `test/attack-button-fx.test.ts`（纯函数 + 两 HUD/两场景公共接线 + 资源 key）；实机数据、截图与 GIF
+      见 `docs/CH01-ACCEPTANCE.md` §64；证据 `.evidence/attack-fx/`。
 42. **切换场景期间加载页必须撑到新场景画完第一帧（2026-12-05 用户实机「跳过之后黑屏很久」）**：
     资源 `ready` 只代表**下载**完；新场景 `create()` 还要上传纹理、建房间/迷雾，桌面实测约 0.5s、
     手机上更长。加载页按 `ready + 120ms` 撤掉，这段就是纯黑；CG → 场景的静默门禁

@@ -26,6 +26,14 @@ export const BUNDLES: Record<BundleId, BundleDef> = {
         tags: ['sfx'],
       },
       {
+        key: 'audio.sfx.opportunity',
+        kind: 'audio',
+        url: 'assets/audio/sfx/ui_opportunity.mp3',
+        required: false,
+        label: '可偷袭提示（攻击键变为偷袭）',
+        tags: ['sfx'],
+      },
+      {
         key: 'audio.sfx.item_use',
         kind: 'audio',
         url: 'assets/audio/sfx/item_use.mp3',

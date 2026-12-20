@@ -66,6 +66,7 @@ import { CiningMapOverlay, drawCiningMap } from '../ui/cining-map';
 import { actionBoxOrigin, effectiveStick } from '../ui/control-layout';
 import { interactHint } from '../ui/interaction-hint';
 import type { AttackFeedbackState } from '../ui/attack-target';
+import { AttackOpportunityCue } from '../ui/attack-opportunity';
 import { VirtualJoystick } from '../ui/joystick';
 import { KitchenLook } from '../ui/kitchen-look';
 import { isPointerOnUiControl } from '../ui/ui-pointer-guard';
@@ -287,6 +288,8 @@ export class Ch01CiningScene extends UIScene {
   private readonly attackLabel = ref(interactHint('攻击', BACKSTAB_KEY));
   private readonly attackAvailable = ref(false);
   private readonly attackState = ref<AttackFeedbackState>('none');
+  /** 「攻击 → 偷袭」提示音（与御膳房共用同一边沿判定与音效）。 */
+  private readonly backstabCue = new AttackOpportunityCue();
   private readonly sneakOn = ref(false);
   private readonly sneakReady = ref(false);
   private readonly sneakHint = ref('');
@@ -338,6 +341,7 @@ export class Ch01CiningScene extends UIScene {
     this.questPanel = null;
     this.questSummary.value = '';
     this.questsAvailable.value = false;
+    this.backstabCue.reset();
     this.ready = false;
     this.currentAction = null;
     this.lastActionSource = null;
@@ -958,6 +962,11 @@ export class Ch01CiningScene extends UIScene {
     this.actionHidden.value = this.warping || this.expelling || this.pendingBattle !== null;
     this.overlayOpen.value = this.mapOpen || this.menuModal?.open === true || this.exitModal?.open === true
       || this.questPanel?.open === true;
+    // 「可偷袭」提示音只在可操作帧沿消费：菜单/地图/演出/出招中遮住按钮不消耗也不重置，
+    // 回到可操作且仍是背袭态时不重播；真正离开背袭条件再回来才再次提示。
+    const hudReady = !this.hardPaused() && !this.actionHidden.value && !this.overlayOpen.value
+      && this.enemies?.busy !== true;
+    this.backstabCue.sync(hudReady, this.attackState.value);
   }
 
   private syncControl(): void {

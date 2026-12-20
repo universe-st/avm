@@ -13,6 +13,7 @@ import { AVM_THEME } from '../theme/theme';
 import { TOUCH } from '../theme/touch-layout';
 import { cssColor } from '../theme/avm-tokens';
 import { attackToneColor, type AttackFeedbackState } from './attack-target';
+import { decorateAttackButton } from './attack-button-fx';
 
 const KEY_HEIGHT = TOUCH?.action ?? 64;
 const KEY_GAP = TOUCH?.gap ?? 8;
@@ -79,6 +80,8 @@ function actionKey(
       icon.setTexture(state === 'backstab' ? UI_ICON_KEYS.backstab : UI_ICON_KEYS.attack);
       icon.setTint(readTint());
     });
+    // 攻击键从「攻击」变「偷袭」时：按钮下方出现阴影、边缘彩灯流光（两套 HUD 共用同一份装饰）。
+    decorateAttackButton(button, readState);
   }
   return button;
 }

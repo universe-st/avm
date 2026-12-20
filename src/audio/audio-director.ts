@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { settings } from '../app/settings';
 import { buttonAction, cueAction, pulse, type ActionCue } from '../app/feedback';
-import { TYPE_BLIP_KEYS, UI_CLICK_KEY } from '../assets/keys';
+import { TYPE_BLIP_KEYS, UI_CLICK_KEY, UI_OPPORTUNITY_KEY } from '../assets/keys';
 import { LoopRegistry } from './loop-registry';
 import { TYPE_VOICE_GAIN, type TypeVoice } from './type-voice';
 
@@ -67,7 +67,7 @@ export class AudioDirector {
   }
 
   playOpportunity(): void {
-    if (!settings.muted && settings.sfx > 0) this.playSfxAt(UI_CLICK_KEY, { volume: 0.72, rate: 1.85 });
+    if (!settings.muted && settings.sfx > 0) this.playSfxAt(UI_OPPORTUNITY_KEY, { volume: 0.82 });
   }
 
   action(cue: ActionCue): void {

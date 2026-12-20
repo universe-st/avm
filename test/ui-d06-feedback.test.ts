@@ -69,7 +69,7 @@ describe('D06 · 同步按钮反馈', () => {
 
   it('提示只读可操作快照，任务完成星与音同步，命中方向从事件原格取', () => {
     const kitchen = source('src/scenes/ch01-kitchen-scene.ts');
-    expect(kitchen).toContain("this.backstabCue.update(ready, this.attackState.value === 'backstab')");
+    expect(kitchen).toContain('this.backstabCue.sync(ready, this.attackState.value);');
     const quest = source('src/ui/quest-feedback.ts');
     expect(quest).toMatch(/if \(progress.completed\) \{[^]*quest-complete-star[^]*audio.namingConfirm/);
     const battle = source('src/scenes/battle-ch01-scene.ts');
