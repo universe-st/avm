@@ -41,7 +41,7 @@ import { newCiningState } from '../src/app/cining-state';
 import { characterDepth } from '../src/render/layers';
 import { tileCenter } from '../src/map/core/room';
 import { tileKey } from '../src/map/core/vision';
-import { CINING_CHESTS, ciningRoom } from '../src/map/rooms/ch01-cining';
+import { CINING_CHESTS, ciningRoom, type CiningChest } from '../src/map/rooms/ch01-cining';
 import { openCiningChest } from '../src/rpg/cining-chests';
 import { starterRun, type RunStateV1 } from '../src/rpg/run-state';
 import { FakeScene } from './helpers/chest-fake-scene';
@@ -193,9 +193,14 @@ describe('慈宁宫宝箱世界层（CiningChests）', () => {
 
   it('动作：120px 内 + 视线畅通 + 当前视野内 + 未开，近者优先，优先级 30', () => {
     const h = harness();
-    const chests = new CiningChests(h.ctx);
-    const box3 = CINING_CHESTS[2]!; // [24,49]
-    const box5 = CINING_CHESTS[4]!; // [22,50]
+    // 正式地图 20 箱已分散到至少相隔 6 格；这里注入两口相邻合成箱，覆盖「多箱同时可选取最近」。
+    const boxes: readonly CiningChest[] = [
+      { id: 'ch01.cining.03', at: [24, 49], chips: 1 },
+      { id: 'ch01.cining.05', at: [25, 49], chips: 2 },
+    ];
+    const chests = new CiningChests(h.ctx, boxes);
+    const box3 = boxes[0]!;
+    const box5 = boxes[1]!;
     const c3 = tileCenter(ROOM, box3.at[0], box3.at[1]);
     const c5 = tileCenter(ROOM, box5.at[0], box5.at[1]);
     expect(CINING_CHEST_RADIUS).toBe(120);
@@ -212,16 +217,16 @@ describe('慈宁宫宝箱世界层（CiningChests）', () => {
     expect(action!.priority).toBe(30);
     expect(action!.at).toEqual(c3);
 
-    // 超过 120 → null；正好 120 → 可交互（向右仍在本格/相邻空地）。
-    h.player.position = { x: c3.x + 121, y: c3.y };
+    // 超过 120 → null；正好 120 → 可交互（向左远离相邻的 box5）。
+    h.player.position = { x: c3.x - 121, y: c3.y };
     expect(chests.action()).toBeNull();
-    h.player.position = { x: c3.x + 120, y: c3.y };
+    h.player.position = { x: c3.x - 120, y: c3.y };
     expect(chests.action()).not.toBeNull();
 
-    // 近者优先：两箱相距 2 格（192px），中点离两箱各 96px。
-    h.player.position = { x: c3.x + 60, y: c3.y };
+    // 近者优先：两箱相距 1 格（96px），站在两箱之间时都 <= 120px，取更近的一口。
+    h.player.position = { x: c3.x + 30, y: c3.y };
     expect(chests.action()?.at).toEqual(c3);
-    h.player.position = { x: c5.x + 30, y: c5.y };
+    h.player.position = { x: c3.x + 70, y: c3.y };
     expect(chests.action()?.at).toEqual(c5);
     chests.destroy();
 

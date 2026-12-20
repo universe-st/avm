@@ -844,28 +844,60 @@ describe('C1 慈宁宫地图：20 宝箱与点位冲突', () => {
     expect(new Set(CINING_CHESTS.map((c) => c.at.join(','))).size).toBe(20);
     // 顺序/位置稳定：这份表就是存档 ID 的真值
     expect(CINING_CHESTS.map((c) => c.at.join(','))).toEqual([
-      '30,67', '18,56', '24,49', '30,48', '22,50',
-      '15,49', '10,48', '4,57', '11,56', '12,51',
-      '35,52', '43,50', '40,48', '42,57', '43,53',
-      '5,20', '42,20', '5,33', '40,34', '25,16',
+      '8,60', '40,69', '8,69', '18,48', '25,39',
+      '4,48', '15,57', '11,41', '43,48', '33,57',
+      '37,41', '4,35', '43,35', '4,17', '43,17',
+      '31,17', '14,11', '34,11', '8,4', '40,9',
     ]);
   });
 
-  it('区域分布 1 / 4 / 5 / 5 / 5（南夹道 / 中轴断桥池 / 西花院 / 东石院 / 北院前庭）', () => {
-    const by = (c0: number, r0: number, c1: number, r1: number): string[] =>
-      CINING_CHESTS.filter((ch) => ch.at[0] >= c0 && ch.at[0] <= c1 && ch.at[1] >= r0 && ch.at[1] <= r1).map((ch) => ch.id);
-    expect(by(8, 60, 40, 69)).toEqual(['ch01.cining.01']);
-    expect(by(16, 39, 32, 57)).toEqual(['ch01.cining.02', 'ch01.cining.03', 'ch01.cining.04', 'ch01.cining.05']);
-    expect(by(4, 48, 15, 57)).toEqual(['ch01.cining.06', 'ch01.cining.07', 'ch01.cining.08', 'ch01.cining.09', 'ch01.cining.10']);
-    expect(by(33, 48, 43, 57)).toEqual(['ch01.cining.11', 'ch01.cining.12', 'ch01.cining.13', 'ch01.cining.14', 'ch01.cining.15']);
-    expect(by(4, 4, 43, 35)).toEqual(['ch01.cining.16', 'ch01.cining.17', 'ch01.cining.18', 'ch01.cining.19', 'ch01.cining.20']);
+  it('摆放：13 分区全覆盖、每区 1–3 箱、任意两箱 ≥6 格、全部两面靠墙/水/门边', () => {
+    // 殿后夹道 row4 的两处死巷壁龛在 CINING_ZONES 的分区矩形之外，归属仍算殿后夹道。
+    const zoneOf = (c: number, r: number): string | undefined => {
+      const hit = CINING_ZONES.find(
+        (z) => c >= z.rect[0] && c <= z.rect[2] && r >= z.rect[1] && r <= z.rect[3],
+      );
+      if (hit) return hit.id;
+      if (r === 4 && ((c >= 8 && c <= 10) || (c >= 37 && c <= 39))) return 'backLane';
+      return undefined;
+    };
+    const counts = new Map<string, number>();
+    for (const chest of CINING_CHESTS) {
+      const id = zoneOf(chest.at[0], chest.at[1]);
+      expect(id, `${chest.id} 未归入任何分区`).toBeDefined();
+      counts.set(id!, (counts.get(id!) ?? 0) + 1);
+    }
+    // 除坤宁宫出口外，每个分区都至少有一箱、且任何分区不超过 3 箱
+    for (const zone of CINING_ZONES) {
+      if (zone.id === 'exit') continue;
+      expect(counts.get(zone.id), `${zone.id} 缺宝箱`).toBeGreaterThanOrEqual(1);
+      expect(counts.get(zone.id), `${zone.id} 宝箱过密`).toBeLessThanOrEqual(3);
+    }
+    expect(counts.has('exit')).toBe(false);
+    // 任意两箱直线距离至少 6 格，不再出现三四箱挤在一处
+    for (let i = 0; i < CINING_CHESTS.length; i += 1) {
+      for (let j = i + 1; j < CINING_CHESTS.length; j += 1) {
+        const a = CINING_CHESTS[i]!;
+        const b = CINING_CHESTS[j]!;
+        const dist = Math.hypot(a.at[0] - b.at[0], a.at[1] - b.at[1]);
+        expect(dist, `${a.id} 与 ${b.id} 过近`).toBeGreaterThanOrEqual(6);
+      }
+    }
+    // 每箱至少两面（正交邻格）是墙 / 水 / 门格：全部靠墙角、水边或门边，不摆在开阔地中央
+    for (const chest of CINING_CHESTS) {
+      const [c, r] = chest.at;
+      const blocked = ([[1, 0], [-1, 0], [0, 1], [0, -1]] as const).filter(([dc, dr]) =>
+        ['#', 'o', '='].includes(CINING_ROOM_ASCII[r + dr]?.[c + dc] ?? '#'),
+      ).length;
+      expect(blocked, `${chest.id} 应贴墙角/水边/门边`).toBeGreaterThanOrEqual(2);
+    }
     // 入口第一箱不挡传膳门落点：与出生点距离 >= 3 格
     const first = CINING_CHESTS[0]!;
     const d = Math.hypot(first.at[0] - 24, first.at[1] - 66);
     expect(d).toBeGreaterThanOrEqual(3);
   });
 
-  it('所有机关状态下 20 箱格都保持可站；全开+四狮解时全部可达', () => {
+  it('所有机关状态下 20 箱格都保持可站；按门/双闩/北拱门分阶段可达', () => {
     const full = ciningRoom(ALL_OPEN_SOLVED);
     const reach = reachableTiles(full);
     for (const chest of CINING_CHESTS) {
@@ -880,18 +912,24 @@ describe('C1 慈宁宫地图：20 宝箱与点位冲突', () => {
         }
       }
     }
-    // 初始状态（一门未开）：01–15 全部可达；北院 16–20 需过双闩（前庭可达后 16–19 可达，20 需北拱门）
-    const closed = reachableTiles(ciningRoom(CLOSED));
-    for (const chest of CINING_CHESTS.slice(0, 15)) {
-      expect(closed.has(tileKey(chest.at[0], chest.at[1])), `${chest.id} 初始可达`).toBe(true);
-    }
-    // 两桥开、四狮未解：16–19 可达，20（北拱门前）不可达
-    const afterLatch = reachableTiles(ciningRoom({ ...ALL_OPEN_SOLVED, northOpen: false, lions: UNSOLVED }));
-    for (const chest of CINING_CHESTS.slice(15, 20)) {
-      expect(afterLatch.has(tileKey(chest.at[0], chest.at[1])), `${chest.id} 过双闩可达`).toBe(true);
-    }
-    // 20 在北拱门南侧门道（北拱门前），过双闩即可拿；不需先进北夹道
-    expect(closed.has(tileKey(25, 16))).toBe(false); // 未过双闩时不可达
+    const reachableIds = (state: CiningRoomState & { lions: readonly number[] }): string[] => {
+      const tiles = reachableTiles(ciningRoom(state));
+      return CINING_CHESTS.filter((ch) => tiles.has(tileKey(ch.at[0], ch.at[1]))).map((ch) => ch.id);
+    };
+    const ids = (from: number, to: number): string[] =>
+      CINING_CHESTS.slice(from, to).map((ch) => ch.id);
+    // 初始（门未开）：南夹道 01–03、南岸 04、石堤 05、西花院 06–07、东石院 09–10 共 9 箱可达
+    expect(reachableIds(CLOSED)).toEqual([...ids(0, 7), ...ids(8, 10)]);
+    // 两门打开、半桥未升：两处桥座室内 08 / 11 加入，共 11 箱；北庭仍不可达
+    expect(
+      reachableIds({ westDoor: true, eastDoor: true, westBridge: false, eastBridge: false, northOpen: false, lions: UNSOLVED }),
+    ).toEqual(ids(0, 11));
+    // 两桥与门都开（双闩开、四狮未解）：南露台 12–13、两廊 14–15、四狮水庭 16 加入，共 16 箱
+    expect(
+      reachableIds({ westDoor: true, eastDoor: true, westBridge: true, eastBridge: true, northOpen: true, lions: UNSOLVED }),
+    ).toEqual(ids(0, 16));
+    // 四狮对齐 + 双闩开：北拱门后的北夹道 17–18、殿后夹道 19–20 加入，20 箱全可达
+    expect(reachableIds(ALL_OPEN_SOLVED)).toEqual(ids(0, 20));
   });
 
   it('20 箱每一只都有从开局起、按真实巡逻时序绕开全部视锥的可达路线', () => {

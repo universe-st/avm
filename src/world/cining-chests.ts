@@ -65,11 +65,18 @@ export class CiningChests {
   private readonly opened = new Set<string>();
   private destroyed = false;
 
-  constructor(private readonly ctx: CiningContext) {
+  /**
+   * `defs` 默认读地图真值 `CINING_CHESTS`；只有单测会注入两口相邻的合成箱，
+   * 用来覆盖「多箱同时在 120px 内时取最近」的交互优先级（正式地图 20 箱已分散到至少相隔 6 格）。
+   */
+  constructor(
+    private readonly ctx: CiningContext,
+    defs: readonly CiningChest[] = CINING_CHESTS,
+  ) {
     const room = ctx.room;
     const maxFeetY = room.size[1] * room.tileSize;
     this.opened = new Set(ctx.bag.ciningChests());
-    for (const def of CINING_CHESTS) {
+    for (const def of defs) {
       const center = tileCenter(room, def.at[0], def.at[1]);
       const feetY = chestFeetY(center.y, room.tileSize);
       const view = new ChestView({

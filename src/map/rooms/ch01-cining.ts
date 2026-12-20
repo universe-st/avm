@@ -651,26 +651,30 @@ export interface CiningChest {
 }
 
 export const CINING_CHESTS: readonly CiningChest[] = [
-  { id: 'ch01.cining.01', at: [30, 67], chips: 1 },
-  { id: 'ch01.cining.02', at: [18, 56], chips: 1 },
-  { id: 'ch01.cining.03', at: [24, 49], chips: 1 },
-  { id: 'ch01.cining.04', at: [30, 48], chips: 1 },
-  { id: 'ch01.cining.05', at: [22, 50], chips: 2 },
-  { id: 'ch01.cining.06', at: [15, 49], chips: 1 },
-  { id: 'ch01.cining.07', at: [10, 48], chips: 1 },
-  { id: 'ch01.cining.08', at: [4, 57], chips: 2 },
-  { id: 'ch01.cining.09', at: [11, 56], chips: 1 },
-  { id: 'ch01.cining.10', at: [12, 51], chips: 2 },
-  { id: 'ch01.cining.11', at: [35, 52], chips: 1 },
-  { id: 'ch01.cining.12', at: [43, 50], chips: 1 },
-  { id: 'ch01.cining.13', at: [40, 48], chips: 2 },
-  { id: 'ch01.cining.14', at: [42, 57], chips: 1 },
-  { id: 'ch01.cining.15', at: [43, 53], chips: 2 },
-  { id: 'ch01.cining.16', at: [5, 20], chips: 1 },
-  { id: 'ch01.cining.17', at: [42, 20], chips: 2 },
-  { id: 'ch01.cining.18', at: [5, 33], chips: 1 },
-  { id: 'ch01.cining.19', at: [40, 34], chips: 2 },
-  { id: 'ch01.cining.20', at: [25, 16], chips: 3 },
+  // 2026-12-20 按「墙角优先 + 全图分散」重排（chips 与 ID 一一对应，不变）：
+  // - 全部贴墙/贴水/贴门边角落，不摆在开阔地正中；
+  // - 覆盖全部 13 个可放箱分区，每区 1–3 个，任意两箱至少隔 6 格；
+  // - 01–07/09–10 开局可达，08/11 需各自门开，12–16 需双闩，17–20 需北拱门。
+  { id: 'ch01.cining.01', at: [8, 60], chips: 1 }, // 南夹道西北角
+  { id: 'ch01.cining.02', at: [40, 69], chips: 1 }, // 南夹道东南角
+  { id: 'ch01.cining.03', at: [8, 69], chips: 1 }, // 南夹道西南角
+  { id: 'ch01.cining.04', at: [18, 48], chips: 1 }, // 南岸西北角（贴墙临水）
+  { id: 'ch01.cining.05', at: [25, 39], chips: 2 }, // 石堤北端东角（临水靠双闩门）
+  { id: 'ch01.cining.06', at: [4, 48], chips: 1 }, // 西花院西北角
+  { id: 'ch01.cining.07', at: [15, 57], chips: 1 }, // 西花院东南角
+  { id: 'ch01.cining.08', at: [11, 41], chips: 2 }, // 西桥座室内西北角（花门后）
+  { id: 'ch01.cining.09', at: [43, 48], chips: 1 }, // 东石院东北角
+  { id: 'ch01.cining.10', at: [33, 57], chips: 2 }, // 东石院西南角
+  { id: 'ch01.cining.11', at: [37, 41], chips: 1 }, // 东桥座室内东北角（铃门后）
+  { id: 'ch01.cining.12', at: [4, 35], chips: 1 }, // 南露台西南角
+  { id: 'ch01.cining.13', at: [43, 35], chips: 2 }, // 南露台东南角
+  { id: 'ch01.cining.14', at: [4, 17], chips: 1 }, // 西廊西北角
+  { id: 'ch01.cining.15', at: [43, 17], chips: 2 }, // 东廊东北角
+  { id: 'ch01.cining.16', at: [31, 17], chips: 1 }, // 四狮水庭东北角
+  { id: 'ch01.cining.17', at: [14, 11], chips: 2 }, // 北夹道西室西北角（北拱门后）
+  { id: 'ch01.cining.18', at: [34, 11], chips: 1 }, // 北夹道东室东北角（北拱门后）
+  { id: 'ch01.cining.19', at: [8, 4], chips: 2 }, // 殿后夹道西端壁龛角
+  { id: 'ch01.cining.20', at: [40, 9], chips: 3 }, // 殿后夹道东南角
 ];
 
 /** 稳定九怪 ID：5 太监·幻影（south / flower / west.patrol / east.patrol / north.patrol）+ 4 金吾卫（guard.west / key / guard.east / guard.north）。 */
