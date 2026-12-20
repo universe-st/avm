@@ -3882,6 +3882,9 @@ export class Ch01DormScene extends UIScene {
   private openMenu(): void {
     this.reading.cancel();
     if (this.menuModal?.open === true) return;
+    // 表演 / 章节卡 / 切场 / 视频演出各自有独立的延时收尾，不能在这些计时器运行中叠菜单：
+    // 菜单挡不住场景 Clock（见 `update()` 早退只停逐字与移动），到点的表演会在菜单背后自动切场。
+    if (this.performing || this.cardVisible || this.transitioning || this.cutscene !== null) return;
     this.cancelAutoAdvance();
     const run = this.bag.read();
     const step = this.guideStep;
@@ -3996,6 +3999,7 @@ export class Ch01DormScene extends UIScene {
 
   private openExitConfirm(): void {
     if (this.exitModal?.open === true) return;
+    if (this.performing || this.cardVisible || this.transitioning || this.cutscene !== null) return;
     this.exitModal = openCh01ExitConfirm(this.mvvm, {
       onTitle: () => {
         audioDirector.playClick();
