@@ -1303,3 +1303,33 @@ Android 36 模拟器上卸载旧签名测试包后安装成功，标题页显示
 
 - APK：`dist/android/assassins-vs-miners-0.1.101.apk`，97,845,145 字节，SHA-256 `db39066f720657a18080024b7ad8639a4cc0fb7a23854a4f2dbb924bfe046e61`。
 - 坚果云：`刺客大战矿工/刺客大战矿工-Android-v0.1.101-20261219-2347-梁上君子变调.apk`，回读 97,845,145 字节、SHA-256 一致、`cmp` 通过；旧 0.1.100 已删。取证 `.evidence/release-0.1.101/`。
+
+## 63. 探索攻击反馈公共控制器（2026-12-20 邮件 260-A）
+
+针对邮件 260 第 1 条「御膳房偷袭有动画、慈宁宫偷袭无动画、慈宁宫靠近怪时脚下没提示」：规则层早已共用
+（`resolveEngagement()` / `attack-target.ts` / `meleeStrikePoint()` / `facingFromVector()` / `interactHint()`），
+但表现层是两套私有实现。现抽出唯一真值 `src/world/explore-attack-controller.ts`
+（`ExploreAttackController`，纯参数/几何在 `explore-attack-plan.ts`）：
+
+- **锁定反馈**：脚底环（156×64，`attackToneColor/attackToneAlpha`）、环下沿锁定角标、头顶 `◆ 目标名 · 状态`
+  徽标、相机 `worldView` 边缘收拢 + 顶部避让、可偷袭呼吸/切换放大、`reduced` 静态——两场景同一份；
+- **出招时间线**：冲刺（140ms，reduced 0ms）、镜像、`CH01_Q_BACKSTAB` 8 帧逐帧（`showStrikeFrame`，帧 3 命中）、
+  目标红闪/相机白闪/斜斩/`impactRing`/`sparkBurst`、收势 `setStrikeOverride(false)`、背刺音效、缺帧条降级、
+  异常/销毁复位。
+
+御膳房 `onAttack()` 只保留目标选择 + 结算分支（草堆特判、`beginEncounter` 参数逐字不动），旧
+`attackTargetRing` / `syncAttackFeedback` / `playAttackFeedbackSwitch` / `hideAttackFeedback` / `flashStrikeHit` 已删；
+慈宁宫 `world/cining-enemies.ts` 的旧 `beginStrike/updateStrike/finishStrike/playStrikeFlash` 已删，四个 `attack()`
+分支统一经 `playStrike` → 控制器：活怪非 stealth 先播冲刺+帧条（命中帧红闪/火花），收势后再 `requestBattle`
+（`CiningBattleRequest` 在冲刺前按原位置算好，字段逐字保留）；映影正面/侧面也走同一时间线，收势后再
+`endEcho('spotted')`（提示文案不变）；背刺映影/活怪的结果分支（10 秒变身、`CINING_FLOWER_ID`、掉钥/战利品、清怪）逐字保留。
+`ch01-cining-scene.ts` 的私有 `attackRing` 已删，场景冻结分支改 `player.sync()` 以免抹掉冲刺行走帧。
+
+同类表现审计（锁定反馈、命中反馈、交互金圈、10 秒伪装、宝箱、地面拾取、出口/门、视野雾等）见
+[EXPLORE-ATTACK-REUSE.md](EXPLORE-ATTACK-REUSE.md)，含「已处理 / 报告后续 / 规则不同不硬合」。
+护栏 `test/explore-attack-shared.test.ts`（21 条）+ 更新后的 `ch01-kitchen-attack-feedback.test.ts` 等。
+`pnpm check`：通过（245 文件 / 2599 用例 / 406 资源键 / 可走格 509/1782）。实机 390×844 DPR2 `hud=0` 真 Chromium：
+锁定反馈同屏截图、御膳房偷袭 14 帧 GIF/帧条、慈宁宫背刺（变「金吾卫」10 秒伪装）与普通攻击（进 `battle-ch01`）
+各 14 帧 GIF/帧条；三段出招 `playing` 实测 570–586ms、帧 0..7 全部出现、命中帧 3 首次出现在 +316~334ms（≈ 冲刺 140ms + 3×55ms + 采样粒度）；
+console 0 error、预览 localStorage `{}` 前后一致。证据 `.evidence/email/260-a/`（`report.json` / `screens/` /
+`gifs/` / `boards/`）。本轮不改战斗敌人攻击帧素材与北池倒影（260-B 另行处理），无 APK、无 commit。

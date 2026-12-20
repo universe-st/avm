@@ -31,3 +31,17 @@
 ## 验收顺序
 
 每项先跑专测并保留真实截图。整合后独立复验两种开门顺序、无箱通关、20 箱全收集、伪装失效、战胜或背刺持钥者、失败和连续战斗、查看出口后回走、标题继续与读档。检验 360、390、394、430、788 宽，含高 DPR、触屏、减动效和预览零写盘。全量检查、构建通过后提交推送，打签名 APK，核对包名、版本、证书、远端文件和摘要。
+
+## 260-A 探索攻击反馈公共控制器（2026-12-20）
+
+慈宁宫探索层的攻击锁定反馈与出招演出已并入公共 `ExploreAttackController`
+（`src/world/explore-attack-controller.ts` + 纯函数 `explore-attack-plan.ts`），与御膳房同一份实现：
+- 脚底环（156×64）+ 环下沿锁定角标 + 头顶 `◆ 目标名 · 状态` 徽标（相机边缘收拢/顶部避让）现在两场景一致；
+- 出招走公共时间线：140ms 冲刺（reduced 0ms）→ `CH01_Q_BACKSTAB` 8 帧逐帧刺击（帧 3 命中）→ 目标红闪/斜斩/
+  冲击环/火花 → 收势复位；旧私有 `beginStrike/updateStrike/finishStrike/playStrikeFlash` 与场景私有 `attackRing` 已删；
+- `attack()` 只保留目标选择 + 结算分支：活怪非 stealth 先播动画再 `requestBattle`（请求字段与出手前的 `point`
+  逐字保留）；映影正面/侧面先播动画再 `endEcho('spotted')`；映影/活怪背刺结果不变（10 秒伪装、`CINING_FLOWER_ID`、
+  掉钥/战利品/清怪）；`CiningBattleRequest` 在冲刺前构造，冲刺不会带偏返场点；
+- 同类表现审计（已共用 / 同规则漂移已合 / 规则不同不硬合 / 后续项）见 [EXPLORE-ATTACK-REUSE.md](EXPLORE-ATTACK-REUSE.md)。
+护栏 `test/explore-attack-shared.test.ts`；`pnpm check` 全绿（245 文件 / 2599 用例 / 406 资源键）；实机证据
+`.evidence/email/260-a/`（锁环同屏截图、御膳房偷袭 + 慈宁宫背刺/进战各 14 帧 GIF/帧条、console 0 error）。

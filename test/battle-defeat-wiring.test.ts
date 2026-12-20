@@ -155,9 +155,11 @@ describe('C · 被追击进入战斗 → 《梁上君子 · 追击》', () => {
     );
     expect(caught).toContain('chase: true');
 
+    // 出招时间线已收进公共控制器；御膳房的结算分支仍在 onAttack() 的 onComplete 里。
+    const attackStart = kitchenScene.indexOf('private onAttack(): void {');
     const attack = kitchenScene.slice(
-      kitchenScene.indexOf('const finish = (): void => {'),
-      kitchenScene.indexOf('const dash = (): void => {'),
+      attackStart,
+      kitchenScene.indexOf('private removeClearedEnemy(', attackStart),
     );
     expect(attack).toContain("chase: engagement.reason === 'chase'");
   });

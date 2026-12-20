@@ -41,9 +41,10 @@ for path in sys.argv[1:]:
   it('攻击键跟随状态换纹理，失去目标和场景销毁时收回锁定标', () => {
     const hud = readFileSync('src/ui/ch01-kitchen-hud.ts', 'utf8');
     expect(hud).toContain("icon.setTexture(state === 'backstab' ? UI_ICON_KEYS.backstab : UI_ICON_KEYS.attack)");
-    const scene = readFileSync('src/scenes/ch01-kitchen-scene.ts', 'utf8');
-    expect(scene).toContain('lock.setPosition(anchor.x, anchor.y + 8 + ATTACK_RING_HEIGHT / 2)');
-    expect(scene).toContain('this.attackLock?.setVisible(false)');
-    expect(scene).toContain('this.attackLock?.destroy()');
+    // 2026-12-20 邮件 260-A：锁定角标/脚底环随锁定反馈一起收进公共控制器。
+    const controller = readFileSync('src/world/explore-attack-controller.ts', 'utf8');
+    expect(controller).toContain('lock.setPosition(pose.lockX, pose.lockY).setVisible(true)');
+    expect(controller).toContain('this.lock?.setVisible(false)');
+    expect(controller).toContain('this.lock?.destroy()');
   });
 });

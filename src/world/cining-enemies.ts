@@ -81,6 +81,7 @@ import { LAYERS } from '../render/layers';
 import { AVM_THEME } from '../theme/theme';
 import { makeSceneText } from '../ui/cinematic';
 import { audioDirector } from '../audio/audio-director';
+import { ExploreAttackController, exploreStrikeDurationMs } from './explore-attack-controller';
 
 /**
  * C3 · 慈宁宫探索侧的敌人总控（唯一入口 `CiningEnemies`）。
@@ -111,8 +112,13 @@ const DISGUISE_BADGE_OFFSET = 300;
 
 /** 地面标记的可见判定距离（格）：当前视野外，已探索 + 有视线 + 这个距离内仍可辨认。 */
 const MARKER_READ_TILES = 6;
-/** 背刺演出墙钟兜底的余量（毫秒）：超过 `durationMs + 余量` 还没被 update 推完就强制收尾。 */
+/** 出招演出墙钟兜底的余量（毫秒）：超过公共时间线时长 + 余量还没收势就强制收尾。 */
 const STRIKE_STALE_SLACK_MS = 400;
+/**
+ * 锁定徽标顶部避让（设计 px，不含安全区）：慈宁宫页眉（`buildStageHeader`）+ 短提示行之下。
+ * 与御膳房 `ALERT_PLATE_TOP + ALERT_PLATE_HEIGHT + 22` 同一口径，只避让各自顶部的 HUD。
+ */
+const ATTACK_BADGE_TOP_RESERVE = 184;
 /** 战斗交接的墙钟超时（毫秒）：场景没接走（转场失败/被取消）时自动解除 busy。 */
 const BATTLE_HANDOFF_STALE_MS = 1_500;
 
@@ -139,15 +145,6 @@ interface EchoRuntime {
   readonly walker: CiningEchoWalker;
   readonly actor: CiningEnemyActor;
   elapsedMs: number;
-}
-
-interface StrikeRuntime {
-  readonly live: LiveEnemy | null;
-  readonly echo: EchoRuntime | null;
-  elapsedMs: number;
-  hit: boolean;
-  readonly durationMs: number;
-  readonly hitAtMs: number;
 }
 
 interface GroundMarker {
@@ -180,7 +177,16 @@ export class CiningEnemies {
   private specs: CiningEnemySpec[] = [];
   private live: LiveEnemy[] = [];
   private echo: EchoRuntime | null = null;
-  private strike: StrikeRuntime | null = null;
+  /**
+   * 探索攻击反馈 / 演出（2026-12-20 邮件 260-A）：公共控制器唯一实例。
+   *
+   * 脚底环、锁定角标、头顶 `◆ 目标名 · 状态` 徽标与出招时间线（冲刺/帧条/命中特效/收势）
+   * 都在 `ExploreAttackController`；本模块只保留「目标选择 + 结算分支」（背袭变身 /
+   * 映影散场 / 进战斗 / 掉钥匙与战利品）。
+   */
+  private readonly attackFx: ExploreAttackController;
+  /** 当前出招的收势回调（自然收势或被墙钟兜底取消时执行一次；用于复原下蹲与结算分支）。 */
+  private strikeResult: (() => void) | null = null;
   private disguise: CiningDisguiseState = noDisguise();
   private disguiseBody: CiningDisguiseBody | null = null;
   private disguiseKind: CiningEnemyKind | null = null;
@@ -242,6 +248,10 @@ export class CiningEnemies {
       originY: 0.5,
       stroke: 3,
     }).setVisible(false);
+    this.attackFx = new ExploreAttackController(ctx.scene, {
+      reduced: () => this.ctx.reduced,
+      topReserve: () => (this.ctx.safeAreaTop?.() ?? 0) + ATTACK_BADGE_TOP_RESERVE,
+    });
     this.rebuildLive();
     this.restoreKeyDrop();
   }
@@ -317,7 +327,7 @@ export class CiningEnemies {
    * 场景仍应在 explore 每帧都调 `update(dtMs)`，让命中帧/变形真正播出来。
    */
   get busy(): boolean {
-    if (this.strike !== null && this.ctx.now() < this.strikeDeadline) return true;
+    if (this.strikeBusy && this.ctx.now() < this.strikeDeadline) return true;
     if (this.battlePending && this.ctx.now() < this.battlePendingUntil) return true;
     return false;
   }
@@ -328,6 +338,11 @@ export class CiningEnemies {
     const target = this.resolveTarget();
     if (!target) return null;
     return target.live?.unit.position ?? target.echo?.walker.position ?? null;
+  }
+
+  /** 场景在菜单/地图/转场等硬暂停时收掉世界层锁定反馈（由公共控制器 `hide()` 统一收）。 */
+  hideAttackFeedback(): void {
+    this.attackFx.hide();
   }
 
   /** 地图级警觉度 0–100（`map/core/exposure` 同源）。 */
@@ -374,12 +389,23 @@ export class CiningEnemies {
     this.releaseStaleBattle();
     this.updateBadge();
 
-    if (this.strike) {
-      this.updateStrike(dt);
+    if (this.strikeBusy) {
+      // 出招时间线由公共控制器的场景 tween 推进（冲刺/帧条/命中/收势）；
+      // 这里只做墙钟兜底：场景停步导致缓动没跑完时，到点强制收势并执行结算分支。
+      if (this.ctx.now() >= this.strikeDeadline) {
+        this.attackFx.cancel();
+        this.finishStrikeResult();
+      }
       return;
     }
-    if (this.battlePending) return;
-    if (this.ctx.isWorldPaused()) return;
+    if (this.battlePending) {
+      this.attackFx.hide();
+      return;
+    }
+    if (this.ctx.isWorldPaused()) {
+      this.attackFx.hide();
+      return;
+    }
     // 伪装倒计时只在世界推进段扣（菜单/地图/暂停不扣秒）。
     this.tickDisguiseState(dt);
 
@@ -419,17 +445,22 @@ export class CiningEnemies {
           this.ctx.notify('还差半步——贴到背后再动手。');
           return;
         }
-        // 正面/侧面：映影散场，不进战斗、不给身份。
-        this.endEcho('spotted');
+        // 正面/侧面：映影散场，不进战斗、不给身份。同样先播公共出招演出，收势后再散场。
+        const echo = target.echo;
+        this.playStrike(null, echo, () => this.endEcho('spotted'));
         return;
       }
-      this.beginStrike(null, target.echo);
+      const echo = target.echo;
+      this.playStrike(null, echo, () => this.finishBackstabEcho(echo));
       return;
     }
     const live = target.live;
     if (!live) return;
     if (target.engagement.mode !== 'stealth') {
-      this.requestBattle({
+      // 普通/先手/遭遇攻击：先播冲刺 + 刺击帧条（命中帧红闪/火花），收势后再请求进战斗。
+      // 战况在出手这一刻按原位置/朝向算好（与旧同步实现逐字一致）：冲刺会把玩家挪到目标身旁，
+      // 若收势后才取 `battlePoint()`，战败返场落点会被冲刺位置带偏。
+      const request: CiningBattleRequest = {
         chasers: 1,
         kinds: [live.spec.kind],
         initiative: target.engagement.initiative,
@@ -437,10 +468,13 @@ export class CiningEnemies {
         keyHolder: live.spec.keyCarrier,
         clearedIds: [live.spec.id],
         point: this.battlePoint(),
+      };
+      this.playStrike(live, null, () => {
+        this.requestBattle(request);
       });
       return;
     }
-    this.beginStrike(live, null);
+    this.playStrike(live, null, () => this.finishBackstabLive(live));
   }
 
   /**
@@ -525,7 +559,9 @@ export class CiningEnemies {
   resumeAfterReturn(graceMs = CINING_EXPOSURE_GRACE_MS): void {
     this.battlePending = false;
     this.strikeBusy = false;
-    this.strike = null;
+    this.strikeDeadline = 0;
+    this.strikeResult = null;
+    this.attackFx.cancel();
     this.graceMs = Math.max(this.graceMs, Math.max(0, graceMs));
     for (const entry of this.live) entry.unit.reset();
     this.syncSharedState();
@@ -558,8 +594,11 @@ export class CiningEnemies {
     this.live = [];
     this.echo?.actor.destroy();
     this.echo = null;
-    this.strike = null;
+    this.strikeBusy = false;
+    this.strikeDeadline = 0;
+    this.strikeResult = null;
     this.endDisguise(false);
+    this.attackFx.destroy();
     for (const marker of [...this.markers]) this.destroyMarker(marker);
     this.coneGraphics.destroy();
     this.badge.destroy();
@@ -578,6 +617,8 @@ export class CiningEnemies {
       disguiseRemainingMs: Math.round(this.disguiseRemainingMs),
       attackLabel: this.attackLabel,
       attackState: this.attackState,
+      /** 公共控制器的锁定反馈 / 出招快照（验收用；不参与判定）。 */
+      attackFx: this.attackFx.snapshot,
       echoAvailable: this.echoAvailable,
       echoBlock: this.echoBlock,
       echoRunning: this.echo !== null,
@@ -636,7 +677,7 @@ export class CiningEnemies {
       this.roomRef = next;
       return;
     }
-    if (this.strike || this.battlePending) return;
+    if (this.strikeBusy || this.battlePending) return;
     this.roomRef = next;
     this.roomSignatureValue = signature;
     const freshSpecs = ciningSpecsFrom(next.patrols);
@@ -1006,8 +1047,8 @@ export class CiningEnemies {
   private canAct(): boolean {
     if (!this.alive || this.busy || this.ctx.isWorldPaused()) return false;
     if (disguiseActive(this.disguise)) return false;
-    // 光影演出没被 update 推进完（场景冻结了世界）时不放行攻击：下一帧 update 会补完。
-    if (this.strike !== null) return false;
+    // 出招演出/收势还没完成时不放行攻击：下一帧 update 会补完（或墙钟兜底收势）。
+    if (this.strikeBusy) return false;
     return true;
   }
 
@@ -1081,12 +1122,14 @@ export class CiningEnemies {
     if (!this.canAct()) {
       this.attackLabelValue = null;
       this.attackStateValue = 'none';
+      this.attackFx.hide();
       return;
     }
     const target = this.resolveTarget();
     if (!target) {
       this.attackLabelValue = null;
       this.attackStateValue = 'none';
+      this.attackFx.hide();
       return;
     }
     const state = attackStateFromReason(target.engagement.reason);
@@ -1094,58 +1137,70 @@ export class CiningEnemies {
     this.attackLabelValue = state === 'none'
       ? null
       : interactHint(attackVerbFor(state), CINING_ATTACK_KEY);
+    // 锁定反馈（脚底环 + 锁定角标 + 头顶徽标）走公共控制器；目标/状态的唯一来源仍是
+    // `resolveTarget()` 的 `resolveEngagement()` 结果，与按下攻击键的结算同源。
+    const anchor = target.live?.unit.position ?? target.echo?.walker.position ?? null;
+    const name = target.live?.spec.label ?? target.echo?.spec.label ?? null;
+    this.attackFx.sync(name, state, anchor);
   }
 
-  /** 背刺演出：白闪 + 斜斩 + 目标红闪，命中帧后崩解/变身。 */
-  private beginStrike(live: LiveEnemy | null, echo: EchoRuntime | null): void {
+  /**
+   * 发起一次出招演出：冲刺 / 逐帧刺击 / 命中帧红闪+斜斩+冲击环+火花 / 收势复位，
+   * 全部交给公共控制器 `ExploreAttackController.play()`（与御膳房同一份时间线）。
+   *
+   * 本模块只传「玩家、目标、目标演员」与收势后的结算分支（`onComplete`）；
+   * `reduced` 下冲刺 0ms、命中特效缩短，帧条仍按 `CH01_Q_BACKSTAB` 逐帧播完。
+   */
+  private playStrike(live: LiveEnemy | null, echo: EchoRuntime | null, onComplete: () => void): void {
     const targetPosition = live?.unit.position ?? echo?.walker.position;
     if (!targetPosition) return;
+    const player = this.ctx.player;
     this.strikeBusy = true;
+    this.strikeDeadline = this.ctx.now() + exploreStrikeDurationMs(this.ctx.reduced) + STRIKE_STALE_SLACK_MS;
+    // 下蹲只是贴图姿态（潜行判定/曝光姿态由场景与 stepExposure 管）：出招时先切回站姿
+    // 让冲刺/刺击帧条正常显示（与御膳房一致），收势后恢复。
+    const wasCrouching = player.isCrouching;
+    player.setCrouch(false);
+    this.strikeResult = () => {
+      player.setCrouch(wasCrouching);
+      onComplete();
+    };
     this.attackLabelValue = null;
     this.attackStateValue = 'none';
-    audioDirector.playSfxAt(CH01_KITCHEN_ASSET_KEYS.audio.backstab, { volume: 0.85 });
-    const durationMs = this.ctx.reduced ? 180 : 320;
-    this.strike = {
-      live,
-      echo,
-      elapsedMs: 0,
-      hit: false,
-      durationMs,
-      hitAtMs: this.ctx.reduced ? 60 : 130,
-    };
-    this.strikeDeadline = this.ctx.now() + durationMs + STRIKE_STALE_SLACK_MS;
+    this.attackFx.hide();
+    this.attackFx.play({
+      player,
+      from: { x: player.position.x, y: player.position.y },
+      target: { x: targetPosition.x, y: targetPosition.y },
+      tileSize: this.ctx.room.tileSize,
+      targetActor: live?.actor ?? null,
+      volume: 0.85,
+      onComplete: () => {
+        if (!this.alive) return;
+        this.finishStrikeResult();
+      },
+    });
   }
 
-  private updateStrike(dt: number): void {
-    const strike = this.strike;
-    if (!strike) return;
-    strike.elapsedMs += dt;
-    const targetPosition = strike.live?.unit.position ?? strike.echo?.walker.position;
-    if (!strike.hit && targetPosition && strike.elapsedMs >= strike.hitAtMs) {
-      strike.hit = true;
-      strike.live?.actor.flash(0xff3b30, this.ctx.reduced ? 60 : 90);
-      this.playStrikeFlash(targetPosition);
-    }
-    if (strike.elapsedMs >= strike.durationMs || this.ctx.now() >= this.strikeDeadline) {
-      this.finishStrike();
-    }
-  }
-
-  private finishStrike(): void {
-    const strike = this.strike;
-    this.strike = null;
+  /** 收势：清掉出招状态，执行一次事先存好的结算分支。 */
+  private finishStrikeResult(): void {
     this.strikeBusy = false;
     this.strikeDeadline = 0;
-    if (!strike) return;
-    if (strike.echo) {
-      const spec = strike.echo.spec;
-      this.clearEcho(true);
-      this.beginDisguise({ ...spec, id: CINING_FLOWER_ID, kind: 'eunuch' });
-      this.ctx.notify(CINING_ECHO_END_TEXT.backstabbed);
-      return;
-    }
-    const live = strike.live;
-    if (!live) return;
+    const finish = this.strikeResult;
+    this.strikeResult = null;
+    finish?.();
+  }
+
+  /** 映影背刺得手：映影散场 → 变成掌花太监 10 秒（不进战斗、不写 cleared）。 */
+  private finishBackstabEcho(echo: EchoRuntime): void {
+    const spec = echo.spec;
+    this.clearEcho(true);
+    this.beginDisguise({ ...spec, id: CINING_FLOWER_ID, kind: 'eunuch' });
+    this.ctx.notify(CINING_ECHO_END_TEXT.backstabbed);
+  }
+
+  /** 活怪背刺得手：摘怪 → 写 cleared → 掉普通战利品/铜钥 → 10 秒变身（不进战斗、不给经验）。 */
+  private finishBackstabLive(live: LiveEnemy): void {
     const position = { x: live.unit.position.x, y: live.unit.position.y };
     this.live = this.live.filter((entry) => entry !== live);
     live.actor.dissolve(this.ctx.reduced ? 60 : 180);
@@ -1158,23 +1213,6 @@ export class CiningEnemies {
     this.spawnLoot(live.spec, position);
     this.beginDisguise(live.spec);
     this.updateAttackLabel();
-  }
-
-  private playStrikeFlash(at: MapPoint): void {
-    const scene = this.ctx.scene;
-    this.ctx.scene.cameras.main.flash(this.ctx.reduced ? 40 : 70, 255, 244, 220);
-    const slash = scene.add.graphics().setDepth(LAYERS.effects + 3);
-    slash.lineStyle(this.ctx.reduced ? 8 : 11, 0xffffff, 0.95);
-    slash.beginPath();
-    slash.moveTo(at.x - 96, at.y - 156);
-    slash.lineTo(at.x + 64, at.y - 42);
-    slash.strokePath();
-    scene.tweens.add({
-      targets: slash,
-      alpha: 0,
-      duration: this.ctx.reduced ? 120 : 260,
-      onComplete: () => slash.destroy(),
-    });
   }
 
   private addCleared(ids: readonly string[]): void {
@@ -1205,6 +1243,7 @@ export class CiningEnemies {
     this.ctx.player.display?.setVisible(false);
     this.attackLabelValue = null;
     this.attackStateValue = 'none';
+    this.attackFx.hide();
     audioDirector.playSfxAt(CH01_KITCHEN_ASSET_KEYS.audio.transform, { volume: 0.32 });
     this.ctx.scene.cameras.main.flash(this.ctx.reduced ? 60 : 140, 150, 240, 255);
   }

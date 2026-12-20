@@ -65,7 +65,7 @@ import { destroyChestRewardFx } from '../ui/chest-reward-fx';
 import { CiningMapOverlay, drawCiningMap } from '../ui/cining-map';
 import { actionBoxOrigin, effectiveStick } from '../ui/control-layout';
 import { interactHint } from '../ui/interaction-hint';
-import { attackToneColor, attackToneAlpha, type AttackFeedbackState } from '../ui/attack-target';
+import type { AttackFeedbackState } from '../ui/attack-target';
 import { VirtualJoystick } from '../ui/joystick';
 import { KitchenLook } from '../ui/kitchen-look';
 import { isPointerOnUiControl } from '../ui/ui-pointer-guard';
@@ -274,7 +274,6 @@ export class Ch01CiningScene extends UIScene {
 
   // ------------------------------------------------------------------ 原生 HUD 标记
   private questMarkers: QuestMarkers | null = null;
-  private attackRing: Phaser.GameObjects.Ellipse | null = null;
   private exposureBar: Phaser.GameObjects.Graphics | null = null;
   private highlightRing: Phaser.GameObjects.Ellipse | null = null;
 
@@ -492,6 +491,7 @@ export class Ch01CiningScene extends UIScene {
       battle: (request: CiningBattleRequest) => this.requestBattle(request),
       isWorldPaused: () => this.hardPaused() || this.enemies?.busy === true,
       now: () => this.time.now,
+      safeAreaTop: () => this.mvvm.root.safeAreaInsets.top,
     };
     if (this.preview || this.debug) {
       ctx.debugTeleport = (col: number, row: number) => this.teleportTo(col, row);
@@ -518,11 +518,6 @@ export class Ch01CiningScene extends UIScene {
       .ellipse(0, 0, 72, 36, 0x000000, 0)
       .setStrokeStyle(3, 0xffd166, 0.92)
       .setDepth(LAYERS.markers + 8)
-      .setVisible(false);
-    this.attackRing = this.add
-      .ellipse(0, 0, 106, 54, 0x000000, 0)
-      .setStrokeStyle(2.4, attackToneColor('attack'), attackToneAlpha('attack'))
-      .setDepth(LAYERS.markers + 9)
       .setVisible(false);
     this.exposureBar = this.add.graphics().setScrollFactor(0).setDepth(SCREEN_LAYERS.stamp).setVisible(false);
   }
@@ -617,7 +612,10 @@ export class Ch01CiningScene extends UIScene {
       this.updateMovement(Math.min(delta, 100));
     } else {
       this.moveSpeed = 0;
-      this.player.moveTo(this.player.position, this.player.facing, false, 0);
+      // 冻结期间只让贴图跟随当前姿态：出招冲刺由公共控制器的 tween 在 UPDATE 阶段推进
+      // （先于 scene.update），这里不能再 `moveTo(..., false, 0)` 把 pose.walking 清掉，
+      // 否则冲刺中的行走帧会被每帧重置成立姿（只影响表现，不改判定）。
+      this.player.sync();
     }
     this.updateVision(delta);
     this.enemies?.setPosture(this.sneak ? 0.55 : this.running ? 1.35 : 1);
@@ -967,14 +965,15 @@ export class Ch01CiningScene extends UIScene {
     this.joystick?.syncEnabled(!blocked);
   }
 
-  /** 目标星标 / 屏幕边缘箭头 + 攻击锁定环 + 交互金圈 + 警觉条。 */
+  /** 目标星标 / 屏幕边缘箭头 + 交互金圈 + 警觉条（攻击锁定反馈归公共控制器）。 */
   private syncMarkersAndBar(syncQuests = true): void {
     const player = this.player;
     if (!player) return;
     const blocked = this.hardPaused() || this.enemies?.busy === true;
     if (blocked) {
       this.questMarkers?.hide();
-      this.attackRing?.setVisible(false);
+      // 攻击锁定反馈（脚底环/角标/徽标）由公共控制器统一收掉（菜单/地图/转场/演出冻结时）。
+      this.enemies?.hideAttackFeedback();
       this.highlightRing?.setVisible(false);
       this.exposureBar?.setVisible(false);
       return;
@@ -992,14 +991,6 @@ export class Ch01CiningScene extends UIScene {
       });
     } else {
       this.questMarkers?.hide();
-    }
-    const target = this.enemies?.attackTargetPosition ?? null;
-    if (target && this.attackRing) {
-      this.attackRing.setPosition(target.x, target.y).setVisible(true);
-      const state = this.attackState.value;
-      this.attackRing.setStrokeStyle(2.4, attackToneColor(state), attackToneAlpha(state));
-    } else {
-      this.attackRing?.setVisible(false);
     }
     const action = this.currentAction;
     if (action && this.highlightRing) {
@@ -1364,7 +1355,7 @@ export class Ch01CiningScene extends UIScene {
     this.actionHidden.value = true;
     this.page?.setVisible(false);
     this.questMarkers?.hide();
-    this.attackRing?.setVisible(false);
+    this.enemies?.hideAttackFeedback();
     this.highlightRing?.setVisible(false);
     this.exposureBar?.setVisible(false);
     this.setJoystickVisible(false);
@@ -1468,8 +1459,6 @@ export class Ch01CiningScene extends UIScene {
     this.garden = null;
     this.questMarkers?.destroy();
     this.questMarkers = null;
-    this.attackRing?.destroy();
-    this.attackRing = null;
     this.highlightRing?.destroy();
     this.highlightRing = null;
     this.exposureBar?.destroy();
@@ -1528,6 +1517,15 @@ export class Ch01CiningScene extends UIScene {
     const controls = controlSettings(this.preview);
     const tile = player ? worldToTile(this.room, player.position) : null;
     const dbg = this.enemies?.debug() as Record<string, unknown> | undefined;
+    const attackFx = (dbg?.attackFx ?? null) as {
+      badgeText?: string;
+      ringVisible?: boolean;
+      ringAlpha?: number | null;
+      lockVisible?: boolean;
+      badgeScale?: number | null;
+      strikePlaying?: boolean;
+      strikeFrame?: number;
+    } | null;
     return {
       module: 'ch01Cining',
       sceneKey: SCENE_KEYS.ch01Cining,
@@ -1579,6 +1577,14 @@ export class Ch01CiningScene extends UIScene {
       attackLabel: this.attackLabel.value,
       attackAvailable: this.attackAvailable.value,
       attackState: this.attackState.value,
+      /** 攻击锁定反馈 / 出招时间线快照（公共控制器；验收只读）。 */
+      attackBadgeText: attackFx?.badgeText ?? '',
+      attackRingVisible: attackFx?.ringVisible === true,
+      attackRingAlpha: attackFx?.ringAlpha ?? null,
+      attackLockVisible: attackFx?.lockVisible === true,
+      attackBadgeScale: attackFx?.badgeScale ?? null,
+      attackStrikePlaying: attackFx?.strikePlaying === true,
+      attackStrikeFrame: attackFx?.strikeFrame ?? -1,
       sneak: this.sneak,
       sneakReady: this.sneakReady.value,
       sneakHint: this.sneakHint.value,

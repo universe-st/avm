@@ -238,6 +238,8 @@ export interface CiningContext {
   isWorldPaused(): boolean;
   /** 场景时间（毫秒）。 */
   now(): number;
+  /** 顶部安全区（设计 px，只读）：公共攻击控制器的锁定徽标避让用；省略按 0。 */
+  readonly safeAreaTop?: () => number;
   /** 调试传送（仅预览/DEV 取证用；正式流程不接线）。 */
   debugTeleport?(col: number, row: number): void;
 }

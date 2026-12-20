@@ -816,6 +816,23 @@ pnpm android:release
       生成脚本段、切片配置、发布贴图、资源键与 catalog 一并清理；原 8 个 `o` 挡路格改回 `.` 可走。
       西院 `lowwall` 2 格（花障 `hedge-h` + `hosta`）保留不动。
 
+58. **探索攻击反馈 / 演出只有一份真值（2026-12-20 邮件 260-A）**：
+    - 唯一实现在 `src/world/explore-attack-controller.ts`（`ExploreAttackController`），纯参数/几何在
+      `src/world/explore-attack-plan.ts`（无 Phaser，可单测）。它同时拥有：锁定反馈（脚底椭圆环 156×64、环下沿锁定角标、
+      头顶 `◆ 目标名 · 状态` 徽标、相机 `worldView` 边缘收拢 + `topReserve` 顶部避让、可偷袭呼吸、切换放大；
+      `reduced` 下不放大不呼吸不建 tween）与出招时间线（冲刺 140ms / reduced 0ms、`setStrikeOverride` + 逐帧
+      `showStrikeFrame(CH01_Q_BACKSTAB)` 8×55ms、命中帧 3 红闪/相机白闪/斜斩/`impactRing`/`sparkBurst`、收势复位 +
+      `onComplete`、缺帧条降级、背刺音效一处）。状态词/颜色只来自 `ui/attack-target.ts`（由 `resolveEngagement()`
+      的 reason 驱动），控制器不重新判定。
+    - 御膳房 `ch01-kitchen-scene.ts` 与慈宁宫 `world/cining-enemies.ts` 只保留各自「目标选择 + 结算分支」
+      （草堆/飞行剧本、背袭变身、进战斗、映影散场、掉钥匙/战利品）；不许再自建脚环/角标/徽标/斩击/帧条时间线，
+      `src/` 里除控制器外不得调用 `.showStrikeFrame(` / `.setStrikeOverride(` / `attackTargetHint(`。
+      新增探索场景必须复用本控制器。
+    - 进战/结算参数要在冲刺前抓取（慈宁宫 `CiningBattleRequest.point = battlePoint()` 曾会被冲刺位移带偏）；
+      场景/模块在 `resumeAfterReturn` / `destroy` 要 `attackFx.cancel()/destroy()`。
+    - 护栏 `test/explore-attack-shared.test.ts`；同类表现审计（交互金圈、10 秒伪装替身/倒计时、地面拾取等
+      已共用/规则不同/后续项）见 `docs/EXPLORE-ATTACK-REUSE.md`。改慈宁宫/御膳房攻击表现先读该文，别再把公共逻辑抄回场景。
+
 ## 3. 代码风格
 
 - TypeScript strict；`verbatimModuleSyntax`；类型导入用 `import type`。

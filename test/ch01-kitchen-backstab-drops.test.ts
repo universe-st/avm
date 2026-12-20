@@ -27,7 +27,7 @@ function sliceBetween(source: string, start: string, end: string): string {
   return source.slice(from, to);
 }
 
-const onAttack = sliceBetween(kitchenScene, 'private onAttack(): void {', 'private flashStrikeHit(');
+const onAttack = sliceBetween(kitchenScene, 'private onAttack(): void {', 'private removeClearedEnemy(');
 const spawnDrop = sliceBetween(kitchenScene, 'private spawnGroundDrop(', 'private findNearGroundDrop(');
 const updateNear = sliceBetween(kitchenScene, 'private updateNear(): void {', 'private syncHideMarker(');
 const interact = sliceBetween(kitchenScene, 'private interact(): void {', 'private handleInteractable(');

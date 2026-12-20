@@ -86,7 +86,7 @@ describe('攻击结算唯一真值 resolveEngagement（瞄准反馈同源）', (
   });
 
   it('attackLabel 读同一个 resolveTarget() 的 reason → attackStateFromReason / attackVerbFor', () => {
-    const fn = blockOf(WORLD, '  private updateAttackLabel(): void {', '  /** 背刺演出：');
+    const fn = blockOf(WORLD, '  private updateAttackLabel(): void {', '  /**\n   * 发起一次出招演出');
     expect(fn).toContain('const target = this.resolveTarget();');
     expect(fn).toContain('attackStateFromReason(target.engagement.reason)');
     expect(fn).toContain('interactHint(attackVerbFor(state), CINING_ATTACK_KEY)');
@@ -94,16 +94,28 @@ describe('攻击结算唯一真值 resolveEngagement（瞄准反馈同源）', (
     expect(fn).not.toMatch(/canBackstab|gradeAmbush/);
   });
 
-  it('attack(): 非 stealth 才进战斗，stealth 走背刺演出', () => {
+  it('attack(): 所有出招都经公共控制器的 playStrike()；只有非 stealth 活怪分支在收势回调里 requestBattle', () => {
     const fn = blockOf(WORLD, '  attack(): void {', '  /**\n   * 地面拾取');
-    const battleAt = fn.indexOf('this.requestBattle({');
-    const stealthAt = fn.indexOf('this.beginStrike(live, null);');
-    expect(battleAt).toBeGreaterThan(0);
-    expect(stealthAt).toBeGreaterThan(0);
-    // 战斗请求在背刺演出之前（非 stealth 分支），背刺分支（beginStrike 之后）不再出现 requestBattle
-    expect(battleAt).toBeLessThan(stealthAt);
-    const stealthBlock = fn.slice(stealthAt);
-    expect(stealthBlock).not.toContain('requestBattle');
+    // 四个分支（映影正面/映影背刺/活怪非 stealth/活怪背刺）全部走同一条出招时间线。
+    expect(fn.match(/this\.playStrike\(/g)?.length).toBe(4);
+    // 活怪非 stealth 分支：先在出手位置/朝向算好战况（request），再 playStrike，
+    // requestBattle 只在收势回调里调用——冲刺不会带偏战败返场点（point）。
+    const liveAt = fn.indexOf('const live = target.live;');
+    expect(liveAt).toBeGreaterThan(0);
+    const liveBranch = fn.slice(liveAt);
+    const requestAt = liveBranch.indexOf('const request: CiningBattleRequest = {');
+    const playAt = liveBranch.indexOf('this.playStrike(live, null, () => {');
+    const battleAt = liveBranch.indexOf('this.requestBattle(request);');
+    expect(requestAt).toBeGreaterThan(0);
+    expect(playAt).toBeGreaterThan(requestAt);
+    expect(battleAt).toBeGreaterThan(playAt);
+    const requestBlock = liveBranch.slice(requestAt, playAt);
+    expect(requestBlock).toContain('point: this.battlePoint(),');
+    expect(requestBlock).toContain('initiative: target.engagement.initiative,');
+    // 背刺（stealth）分支不出现 requestBattle。
+    const stealthAt = liveBranch.indexOf('this.playStrike(live, null, () => this.finishBackstabLive(live));');
+    expect(stealthAt).toBeGreaterThan(battleAt);
+    expect(liveBranch.slice(stealthAt)).not.toContain('requestBattle');
   });
 
   it('被追上 → 敌方先手；? → 我方先手（team party）；! → 按速度（null）', () => {
@@ -143,7 +155,7 @@ describe('攻击结算唯一真值 resolveEngagement（瞄准反馈同源）', (
 });
 
 describe('背刺 = 不进战斗 + 10 秒善变 + 无战斗经验', () => {
-  const finish = blockOf(WORLD, '  private finishStrike(): void {', '  private playStrikeFlash(');
+  const finish = blockOf(WORLD, '  private finishBackstabLive(live: LiveEnemy): void {', '  private addCleared(');
 
   it('背刺成功：摘怪 → 写 cleared → 掉普通战利品 → 变身（不调 requestBattle / 不算经验）', () => {
     expect(finish).toContain('this.addCleared([live.spec.id]);');
@@ -200,7 +212,7 @@ describe('背刺 = 不进战斗 + 10 秒善变 + 无战斗经验', () => {
 
   it('伪装倒计时只在世界推进段扣（暂停不减秒），并显示头顶两位电子屏数字', () => {
     const update = blockOf(WORLD, '  update(dtMs: number): void {', '  /**\n   * 攻击键入口');
-    const pauseAt = update.indexOf('if (this.ctx.isWorldPaused()) return;');
+    const pauseAt = update.indexOf('if (this.ctx.isWorldPaused()) {');
     const tickAt = update.indexOf('this.tickDisguiseState(dt);');
     expect(pauseAt).toBeGreaterThan(0);
     expect(tickAt).toBeGreaterThan(pauseAt);
@@ -215,6 +227,7 @@ describe('背刺 = 不进战斗 + 10 秒善变 + 无战斗经验', () => {
 
 describe('重映不刷收益（C4 漏窗触发 startEcho）', () => {
   const start = blockOf(WORLD, '  startEcho(): void {', '  /**\n   * 战斗/驱逐返回后的复位');
+  const finishEcho = blockOf(WORLD, '  private finishBackstabEcho(echo: EchoRuntime): void {', '  private finishBackstabLive(live: LiveEnemy): void {');
 
   it('只建映影走位器 + 半透明演员，不碰 cleared / bag / 掉落', () => {
     expect(start).toContain('new CiningEchoWalker(this.ctx.room, flower.def)');
@@ -236,22 +249,18 @@ describe('重映不刷收益（C4 漏窗触发 startEcho）', () => {
   });
 
   it('映影背刺得手 → 只给 10 秒掌花太监身份，不走战斗', () => {
-    const finishFn = blockOf(WORLD, '  private finishStrike(): void {', '  private playStrikeFlash(');
-    const echoBranch = finishFn.slice(
-      finishFn.indexOf('if (strike.echo) {'),
-      finishFn.indexOf('const live = strike.live;'),
-    );
-    expect(echoBranch).toContain("id: CINING_FLOWER_ID");
-    expect(echoBranch).toContain('this.beginDisguise(');
-    expect(echoBranch).not.toContain('requestBattle');
-    expect(echoBranch).not.toContain('addCleared');
-    expect(echoBranch).not.toContain('spawnLoot');
+    expect(finishEcho).toContain('this.clearEcho(true);');
+    expect(finishEcho).toContain("id: CINING_FLOWER_ID, kind: 'eunuch'");
+    expect(finishEcho).toContain('this.beginDisguise(');
+    expect(finishEcho).not.toContain('requestBattle');
+    expect(finishEcho).not.toContain('addCleared');
+    expect(finishEcho).not.toContain('spawnLoot');
   });
 
   it('映影正面/侧面被碰 → 散场，不进战斗、不给身份', () => {
     const attack = blockOf(WORLD, '  attack(): void {', '  /**\n   * 地面拾取');
     const echoBlock = attack.slice(attack.indexOf('if (target.echo) {'), attack.indexOf('const live = target.live;'));
-    expect(echoBlock).toContain("this.endEcho('spotted');");
+    expect(echoBlock).toContain("this.endEcho('spotted')");
     expect(echoBlock).not.toContain('requestBattle');
     expect(echoBlock).not.toContain('beginDisguise');
   });
@@ -432,7 +441,7 @@ describe('房间变化（门/桥开关）不打断巡逻、不丢规格（P1 复
     const change = blockOf(WORLD, '  private handleRoomChange(): void {', '  /** 巡逻规格只增不减');
     expect(change).toContain('if (signature === this.roomSignatureValue) {');
     expect(change).toContain('this.roomRef = next;');
-    expect(change).toContain('if (this.strike || this.battlePending) return;');
+    expect(change).toContain('if (this.strikeBusy || this.battlePending) return;');
     expect(change).not.toContain('this.rebuildLive()');
     expect(change).not.toContain('this.echo = null');
     expect(change).toContain('this.echo?.walker.rebindRoom(next);');

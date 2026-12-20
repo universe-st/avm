@@ -78,9 +78,12 @@ describe('御膳房遭遇战的生命周期', () => {
     expect(attack).toMatch(/this\.removeClearedEnemy\(target\)/);
     expect(attack).toMatch(/this\.beginStealthDisguise\(target\.battleKind\)/);
     expect(attack).toMatch(/if \(stealth\) \{[\s\S]*?return;/);
-    // 战斗分支仍复用冲刺/串帧，但不播「崩解」（人还要打）。
-    expect(attack).toMatch(/setStrikeOverride/);
+    // 战斗分支仍走公共出招演出（冲刺/串帧在 ExploreAttackController 里），但不播「崩解」（人还要打）。
+    expect(attack).toMatch(/this\.attackFx\?\.play\(/);
     expect(attack).toMatch(/if \(stealth\) target\.dissolve/);
+    const controller = readFileSync('src/world/explore-attack-controller.ts', 'utf8');
+    expect(controller).toContain('setStrikeOverride(true)');
+    expect(controller).toContain('showStrikeFrame(CH01_Q_BACKSTAB.key');
     // 剧本秒杀（草堆老肯）必须仍走 doTakedown，不能变成普通攻击。
     expect(attack).toMatch(/this\.doTakedown\(\)/);
   });
