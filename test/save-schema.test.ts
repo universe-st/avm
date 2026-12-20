@@ -143,6 +143,25 @@ describe('正式存档 · 构造与元信息', () => {
     expect(parseSave(serializeSave(save), 1).ok).toBe(true);
   });
 
+  it('空白 objective 回落到场景标签，写出的存档一定能读回', () => {
+    for (const objective of ['', '   ', '\t\n']) {
+      const save = createSaveData({
+        slot: 1,
+        module: 'ch01Dorm',
+        objective,
+        bgmId: null,
+        dorm: { talkedZheng: false, phoneFound: false },
+        player: { x: 100, y: 200, facing: 'down' },
+        now: 1_000,
+      });
+      expect(save.objective).toBe('寝室');
+      const parsed = parseSave(serializeSave(save), 1);
+      expect(parsed.ok).toBe(true);
+    }
+    // 读档仍拒绝磁盘上真的被篡改成空白 objective 的记录。
+    expect(parseSave(JSON.stringify({ ...sample(), objective: '   ' }), 2)).toEqual({ ok: false, reason: 'shape' });
+  });
+
   it('元信息给列表用：时间/章节/场景/目标', () => {
     const meta = saveSlotMeta(sample());
     expect(meta.slot).toBe(2);

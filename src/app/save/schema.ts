@@ -165,6 +165,7 @@ function finiteNumber(value: unknown): number | null {
 function text(value: unknown, fallback = ''): string {
   if (typeof value !== 'string') return fallback;
   const trimmed = value.trim();
+  if (trimmed.length === 0) return fallback;
   return trimmed.length > MAX_TEXT ? trimmed.slice(0, MAX_TEXT) : trimmed;
 }
 
