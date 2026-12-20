@@ -205,12 +205,12 @@ AGENTS.md 新增硬规则 57（立物删改要同时管画面/资源/碰撞、`o
 
 | 用途 | job | 有效区 | 入库文件（WebP q92） |
 | --- | --- | --- | --- |
-| 两座半桥共用 | `imxvj6d2if3fc0c` 汉白玉石桥（正交俯视） | 1901×711 | `puzzle/bridge.webp` 1432×576（设计 716×288 的 2×：7×3 格 + 每端 0.23 格搭接；最终版，见 §11.6），212,362 B |
-| 东桥座（按铃） | `imxvj6d2o70233c` 须弥座钟架 + 青铜古钟 | 1438×1842 | `puzzle/bell-seat.webp` 400×512，72,236 B |
-| 西桥座（对仗） | `imxvj6d2u7c5978` 须弥座 + 石雕莲花按压机关 | 1666×1480 | `puzzle/stone-seat.webp` 504×448，73,714 B |
+| 两座半桥共用 | `imxvj6d2if3fc0c` 汉白玉石桥（正交俯视） | 1901×711 | `puzzle/bridge.webp` 1432×576（设计 716×288 的 2×：7×3 格 + 每端 0.23 格搭接；见 §11.6；已调色，见 §11.7），191,480 B |
+| 东桥座（按铃） | `imxvj6d2o70233c` 须弥座钟架 + 青铜古钟 | 1438×1842 | `puzzle/bell-seat.webp` 400×512（已调色），70,044 B |
+| 西桥座（对仗） | `imxvj6d2u7c5978` 须弥座 + 石雕莲花按压机关 | 1666×1480 | `puzzle/stone-seat.webp` 504×448（已调色），71,946 B |
 
 - 来源与完整提示词见 `docs/ASSET-CREDITS.md` §42；本地后处理脚本 `tools/build-cining-puzzle-assets.py`（清 1px alpha 噪 → 裁边 → LANCZOS 等比缩放 → 透明画布 → q92 WebP；`--check` 校验），不联网、不重绘内容。
-- 资源：`CINING_ASSET_KEYS.map.puzzle.{bridge,bellSeat,stoneSeat}` → `ch01.cining` 三条（`img.map.ch01.cining.puzzle.*`，tags `map/cining/puzzle`），`pnpm assets:scan` 后 catalog 418→421 文件；资源键 409→412，`ch01.cining` 24→27 张（3,185,634→3,543,946 B，约 3.38 MiB / 预算 12 MiB）。
+- 资源：`CINING_ASSET_KEYS.map.puzzle.{bridge,bellSeat,stoneSeat}` → `ch01.cining` 三条（`img.map.ch01.cining.puzzle.*`，tags `map/cining/puzzle`），`pnpm assets:scan` 后 catalog 418→421 文件；资源键 409→412，`ch01.cining` 24→27 张（3,185,634→3,519,104 B，约 3.36 MiB / 预算 12 MiB；调色后字节）。
 
 ### 11.3 运行期改动
 
@@ -232,10 +232,10 @@ AGENTS.md 新增硬规则 57（立物删改要同时管画面/资源/碰撞、`o
 
 ### 11.5 护栏与复验
 
-- `test/cining-puzzle-art-assets.test.ts`（9 条）：三个 key 进 `ch01.cining` 且 URL/文件存在；WebP 带透明通道、尺寸 1432×576 / 400×512 / 504×448、体积上限、单边 < 2048；桥 = 716×288 设计的 2×（7 格 + 每端 0.23 格搭接，`CINING_BRIDGE_OVERLAP_RATIO=0.23`）；两桥座显示尺寸 1–2 格高 / 0.9–1.5 格宽；源码断言 `CiningBridgeVisual` 用 `map.puzzle.bridge` 且不再 `ensureCanvas` 烘焙桥面、`CiningBridgeSeatVisual` 用 `CINING_BRIDGE_SEAT_ART`、无旧 60px 图标与 `fillEllipse`、声纹 `setDepth(LAYERS.effects)`；旧 `bakeStoneFlower`/`stoneFlower` 已删但门锁用的小铃保留；脚本登记 3 个 job 与 q92。
+- `test/cining-puzzle-art-assets.test.ts`（10 条）：三个 key 进 `ch01.cining` 且 URL/文件存在；WebP 带透明通道、尺寸 1432×576 / 400×512 / 504×448、体积上限、单边 < 2048；桥 = 716×288 设计的 2×（7 格 + 每端 0.23 格搭接，`CINING_BRIDGE_OVERLAP_RATIO=0.23`）；两桥座显示尺寸 1–2 格高 / 0.9–1.5 格宽；源码断言 `CiningBridgeVisual` 用 `map.puzzle.bridge` 且不再 `ensureCanvas` 烘焙桥面、`CiningBridgeSeatVisual` 用 `CINING_BRIDGE_SEAT_ART`、无旧 60px 图标与 `fillEllipse`、声纹 `setDepth(LAYERS.effects)`；旧 `bakeStoneFlower`/`stoneFlower` 已删但门锁用的小铃保留；脚本登记 3 个 job、q92 与 `GRADE`/`grade_image` 调色。
 - `test/cining-puzzle-layout.test.ts` 的「机关美术」清单同步：不再要求 `bakeStoneFlower`，改断言 `CINING_ASSET_KEYS.map.puzzle.bridge` / `CINING_BRIDGE_SEAT_ART` 已接入。
 - `test/cining-puzzle-bridge-visual.test.ts` 原 15 条行为护栏不改仍全绿（沉 34px / alpha 0.22 / 760ms / reduced / 同步）。
-- `pnpm check`：类型检查通过；251 个测试文件 / 2663 条用例全绿；`assets:check` 412 key / 412 url 通过。`pnpm build` 成功（Vite 产物，既有 chunk 体积提示仍在）。
+- `pnpm check`：类型检查通过；251 个测试文件 / 2664 条用例全绿；`assets:check` 412 key / 412 url 通过。`pnpm build` 成功（Vite 产物，既有 chunk 体积提示仍在）。
 - 本轮未动：48×72 路线、九巡逻点、20 箱、门/桥/铃/四狮判定与音效、白雾三态、碰撞与角色素材、存档结构。未重打 APK。
 
 ### 11.6 追加修复：桥边缘与池塘边上的缝隙（2026-12-20 实机反馈）
@@ -244,7 +244,19 @@ AGENTS.md 新增硬规则 57（立物删改要同时管画面/资源/碰撞、`o
 
 - **根因（量过贴图 alpha）**：初版 `bridge.webp` 是把裁边后的 1901×711 桥图等比塞进 1344×576 画布后显示的（设计 672×288 的 2×）。艺术区只占中间 1344×503——上下各留 18 / 18.5 设计 px 透明边；左右两端又各有约 18 设计 px 的斜切圆角（alpha 覆盖从端点的几十 px 渐增到整列）。结果：桥格高 288px 里只有 251px 有画，北/南两侧各露一条水；两端实体桥面比格线缩进约 18px，桥端与岸沿（col 15/33 边框石）及中轴石沿（cols 23/25）之间各露出一条水缝。
 - **修法**：`tools/build-cining-puzzle-assets.py` 的桥规格改为把裁边后的艺术区直接铺满 **1432×576**（相对等比横向收窄约 7%，可接受）；运行期 `CiningBridgeVisual` 新增 `CINING_BRIDGE_OVERLAP_RATIO = 0.23`，以 `setDisplaySize(length + 2 × 0.23 × tile, deckH)` 显示——即 672×288 的 7×3 格带每端再向外铺 22px。竖直方向艺术区正好铺满 3 格高；水平方向实体桥面抵到格线（每端还压过约 3px），斜切端叠在岸沿 / 中轴石沿上，透明角露出的是岸石而不是水。
-- **产物更新**：`public/assets/img/map/ch01/cining/puzzle/bridge.webp` → 1432×576，212,362 B，sha256 `aa63ed60b37f50d98dda8d153319ef8ea7832ebca57a4625cbb28ad3f4e07498`（`bell-seat.webp`/`stone-seat.webp` 未变）；`ch01.cining` 27 张共 3,543,946 B（约 3.38 MiB）；资源键仍 412。
+- **产物更新**：`public/assets/img/map/ch01/cining/puzzle/bridge.webp` → 1432×576（尺寸沿用至今；色调与最终字节/哈希见 §11.7）；资源键仍 412。
 - **护栏**：`test/cining-puzzle-art-assets.test.ts` 更新为 1432×576、`CINING_BRIDGE_OVERLAP_RATIO === 0.23`、源码必须 `setDisplaySize(artLength, deckH)`（`test/cining-puzzle-bridge-visual.test.ts` 原 15 条行为测试不改仍全绿）。
 - **实机复验**（390×844 DPR 2、`hud=0`，`.evidence/cining-bridge-bell/after/` 已替换为修后 10 张）：`pond-bridges-up` 两桥从北岸铺到南岸、两端搭在中轴/岸沿石上；`west-bridge-seat`/`east-bridge-close` 同机位放大后岸沿、中轴、桥端之间不再见水缝；`east-bridge-close` 放大图 `.evidence/cining-bridge-bell/zoom-after2-join-east-bank.png`、中轴放大 `zoom-after2-join-causeway.png` 可直接对照。真实 E 键验证东侧摇铃/西侧石莲升起仍 `pass=true`、console 0 error；动态 GIF 与对照板已同步重生成（`docs/images/cining-bridge-bell/`）。
 - 未改判定、碰撞、交互半径、上浮/下沉/泡沫/减弱动效与两桥座素材。
+
+### 11.7 调色：让桥与桥座融入场景（2026-12-20 实机反馈）
+
+用户原话：「你调一下色调，感觉在场景里有点突兀。」
+
+- **量化偏差**（390×844 实机截图采样）：调色前桥面受光区约 RGB(219,202,182) / 饱和度 0.24 / 亮度 0.80，东桥 deck 约 (245,220,191) / 0.22 / 0.88；而周边青灰宫砖约 (108,122,122) / 0.12 / 0.47、岸沿石约 (176,156,143) / 0.19 / 0.63、石莲座约 (148,140,126) / 0.17 / 0.55。桥是画面里最大块的亮暖色，确实比宫苑石材亮 1.3–1.7 倍、也更黄。
+- **修法**：`tools/build-cining-puzzle-assets.py` 新增确定性 `grade_image()`（只动 RGB，alpha 不动；sRGB 空间：保亮度去饱和 → 冷白平衡乘子 → gamma/gain 压高光）与 `GRADE` 表；在裁切/缩放之后、存 WebP 之前执行，不调用生成、不重绘内容。
+  - 桥 `desat 0.58, cool (0.985, 1.0, 1.03), gamma 1.2, gain 0.86` → 调色后实机桥面约 RGB(180,173,167) / sat 0.16 / lum 0.68，东桥 deck 约 (199,188,177) / 0.12 / 0.74，回到「略亮于周边、但同属一套石材」的范围。
+  - 铜铃桥座 `desat 0.8, cool (0.99, 1.0, 1.025), gamma 1.05, gain 0.96`，石莲桥座 `desat 0.82, cool (0.99, 1.0, 1.025), gamma 1.03, gain 0.97`：轻压艳度、统一略冷的白平衡，保留朱漆钟架、鎏金古钟与石莲的材质辨识度。
+- **产物**（同 job、同尺寸、已入库）：`bridge.webp` 191,480 B（sha256 `e6fe3d68a5309855a51aae0b2a0ec3e7bc822086cd38f1580a65c4cb3d33e6d2`）；`bell-seat.webp` 70,044 B（`da71418330a48d9b28d4a4e1b24aa4730f4a77cd6cf9444e602b8419120609f9`）；`stone-seat.webp` 71,946 B（`abbd3ce90f8185d4eebdbae566a4ae4f26a87ab93bff0b6b23d7c8cc634cd436`）；`ch01.cining` 27 张共 3,519,104 B（约 3.36 MiB）。`--check` 校验产物 sha256。
+- **复验**：390×844 DPR 2 `hud=0` 实机同机位（`after/` 替换为调色后 10 张，`after-pregrade/` 保留调色前 10 张）：`west-bridge-seat`、`east-bridge-bell`、`pond-bridges-up` 的桥面/栏杆/桥座与周边砖地、池沿、铜钟的冷暖关系明显靠拢，桥不再是最亮最黄的一块；`east-bridge-bell` 里铜钟仍是最醒目的可交互物件。真实 E 键摇铃/按石莲升起仍 `pass=true`、console 0 error；动态 GIF 与两张 before/after 对照板已同步重生成。护栏：`test/cining-puzzle-art-assets.test.ts` 追加「脚本登记 GRADE/grade_image 调色」1 条（共 10 条），`pnpm check` 全绿。
+- 未动：桥/桥座的几何/尺寸/搭接、判定、碰撞、交互半径、动画与音效。

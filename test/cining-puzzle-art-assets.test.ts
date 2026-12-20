@@ -150,6 +150,15 @@ describe('慈宁宫机关美化素材 · 运行期接线（源码护栏）', () 
     expect('bell' in CINING_PUZZLE_TEXTURES).toBe(true);
   });
 
+  it('调色：生成物走确定性色调匹配（桥降饱和/压高光/略偏冷白，桥座轻调），脚本登记 GRADE', () => {
+    const script = readFileSync('tools/build-cining-puzzle-assets.py', 'utf8');
+    expect(script).toContain('def grade_image');
+    expect(script).toContain('"bridge": {"desat": 0.58');
+    expect(script).toContain('"bell": {"desat": 0.8');
+    expect(script).toContain('"stone": {"desat": 0.82');
+    expect(script).toMatch(/out = grade_image\(out, GRADE\.get\(name/);
+  });
+
   it('素材生成脚本登记了三个 Seedream job 与 q92 WebP 输出（确定性、不联网、不重绘内容）', () => {
     const script = readFileSync('tools/build-cining-puzzle-assets.py', 'utf8');
     for (const job of ['imxvj6d2if3fc0c', 'imxvj6d2o70233c', 'imxvj6d2u7c5978']) expect(script).toContain(job);

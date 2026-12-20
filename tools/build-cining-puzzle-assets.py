@@ -17,7 +17,11 @@
 运行期桥图按 716×288 显示、居中放回桥心：实体桥面抵到桥格边线，斜切端搭在岸/中轴石沿上。
   .evidence/cining-bridge-bell/manifest.json
 
-确定性：只做 alpha 裁边、等比缩放、居中贴到透明画布、q92 WebP 编码；不重绘内容。
+确定性：alpha 裁边、等比缩放/铺满、**色调匹配（调色）**、q92 WebP 编码；不重绘内容。
+调色（2026-12-20 用户反馈「你调一下色调，感觉在场景里有点突兀」）：生成图比宫苑场景更亮更暖
+（桥面受光区实测 lum≈0.80 / sat≈0.24，周边青灰宫砖 lum≈0.47 / sat≈0.12、岸沿石 0.63 / 0.19）。
+GRADE 表对三张图做确定性调色：亮度不变式去饱和 → 轻微冷白平衡 → gamma/增益压高光；
+桥的力度最大（降饱和到 ~55%、压暗高光约 12%、略偏冷白），桥座只轻调，保留铜钟朱漆/铜绿与石莲的材质辨识度。
 用法：python3 tools/build-cining-puzzle-assets.py [--check] [--src-root <dir>]
 """
 from __future__ import annotations
@@ -58,6 +62,31 @@ def alpha_bbox(alpha: np.ndarray) -> tuple[int, int, int, int]:
     return int(xs.min()), int(ys.min()), int(xs.max()) + 1, int(ys.max()) + 1
 
 
+# 调色参数（2026-12-20 色调融入场景）：desat=保留的色度比例；cool=RGB 冷白平衡乘子；
+# gamma/gain=压高光的色调曲线（sRGB 空间，out = (in^gamma) * gain）；lift=暗部轻微抬升。
+GRADE = {
+    "bridge": {"desat": 0.58, "cool": (0.985, 1.0, 1.03), "gamma": 1.2, "gain": 0.86, "lift": 0.0},
+    "bell": {"desat": 0.8, "cool": (0.99, 1.0, 1.025), "gamma": 1.05, "gain": 0.96, "lift": 0.0},
+    "stone": {"desat": 0.82, "cool": (0.99, 1.0, 1.025), "gamma": 1.03, "gain": 0.97, "lift": 0.0},
+}
+
+
+def grade_image(im: Image.Image, params: dict) -> Image.Image:
+    """对 RGBA 图做确定性调色（只动 RGB，alpha 不动）。"""
+    arr = np.asarray(im.convert("RGBA")).astype(np.float32) / 255.0
+    rgb = arr[..., :3]
+    lum = rgb @ np.array([0.2126, 0.7152, 0.0722], dtype=np.float32)
+    desat = float(params.get("desat", 1.0))
+    rgb = lum[..., None] + (rgb - lum[..., None]) * desat
+    rgb = np.clip(rgb * np.array(params.get("cool", (1.0, 1.0, 1.0)), dtype=np.float32), 0.0, 1.0)
+    gamma = float(params.get("gamma", 1.0))
+    gain = float(params.get("gain", 1.0))
+    lift = float(params.get("lift", 0.0))
+    rgb = np.power(rgb, gamma) * gain + lift * (1.0 - rgb)
+    out = np.concatenate([np.clip(rgb, 0.0, 1.0), arr[..., 3:4]], axis=-1)
+    return Image.fromarray((out * 255.0 + 0.5).astype(np.uint8), "RGBA")
+
+
 def build_one(name: str, spec: dict, src_root: Path) -> dict:
     src = src_root / spec["job"] / "out" / "img-00.png"
     if not src.exists():
@@ -90,6 +119,7 @@ def build_one(name: str, spec: dict, src_root: Path) -> dict:
         resized = crop.resize((w, h), Image.LANCZOS)
         out = Image.new("RGBA", (W, H), (0, 0, 0, 0))
         out.alpha_composite(resized, ((W - w) // 2, (H - h) // 2))
+    out = grade_image(out, GRADE.get(name, {}))
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     dst = OUT_DIR / spec["file"]
     out.save(dst, "WEBP", quality=92, method=6, lossless=False)
@@ -99,6 +129,7 @@ def build_one(name: str, spec: dict, src_root: Path) -> dict:
         "name": name,
         "jobId": spec["job"],
         "label": spec["label"],
+        "grade": GRADE.get(name, {}),
         "source": str(src),
         "sourceSha256": sha256(src),
         "sourceSize": [im.width, im.height],
