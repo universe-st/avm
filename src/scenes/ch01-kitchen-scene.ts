@@ -32,7 +32,7 @@ import {
   rememberFogMask,
 } from '../world/kitchen-fog-memory';
 import { buildKitchenHud, kitchenSlots } from '../ui/ch01-kitchen-hud';
-import { destroyChestRewardFx } from '../ui/chest-reward-fx';
+import { destroyExplorePickup, getExplorePickup, type ExplorePickup } from '../ui/explore-pickup';
 import { actionBoxOrigin, effectiveStick } from '../ui/control-layout';
 import { interactHint } from '../ui/interaction-hint';
 import {
@@ -530,6 +530,8 @@ export class Ch01KitchenScene extends UIScene {
   private groundDrops: GroundDrop[] = [];
   /** 仅用于舞台预览，正式种子来自当前周目。 */
   private previewChestSeed = 1;
+  /** 探索获得物品（寝室同款 DormPickup 卡片）：每帧 sync、SHUTDOWN 清理。 */
+  private explorePickup: ExplorePickup | null = null;
   private chests: Array<{
     def: KitchenChest;
     position: MapPoint;
@@ -951,6 +953,7 @@ export class Ch01KitchenScene extends UIScene {
     // 场景实例会被复用：这些「一次运行内有效」的闩必须在每次进入时清零，
     // 否则打完一场回来 `encountering` 永远是 true —— 再遇怪也不触发战斗（2026-11-29 实测）。
     this.encountering = false;
+    this.explorePickup = null;
     this.clearedEnemies.clear();
     this.retryPoint = null;
     this.exposure = initialExposure();
@@ -1071,6 +1074,13 @@ export class Ch01KitchenScene extends UIScene {
     // 所以显示也必须在**所有提前 return 之前**每帧收敛，否则那几帧里显示会冻住、
     // 超时却照常触发——那就不是「同源」了。
     this.syncChoiceCountdown();
+    // 获得物品卡片：与寝室一样每帧最前面推进，模态/暂停时隐藏并停表；
+    // 后面的提前 return 不会留下悬在半空的卡片。
+    this.explorePickup?.sync(
+      Math.min(50, Math.max(0, delta)),
+      this.pickupAvailable(),
+      this.page,
+    );
     // 引导只在自由探索中出现。世界暂停时也保留战后目光宽限（绝对时间）。
     if (this.tutorial?.active === true) {
       if (this.gazeGraceUntil > time - delta) this.gazeGraceUntil += delta;
@@ -1458,6 +1468,8 @@ export class Ch01KitchenScene extends UIScene {
       });
       return { def, position, view, opened };
     });
+    // 寝室同款「获得物品」表现（2026-12-20 邮件 uid=263）：开箱 / 地面掉落共用一条队列。
+    this.explorePickup = getExplorePickup(this, this.reduced);
     const spawnAt: readonly [number, number] = this.resolveSpawnAt();
     this.player = new PlayerActor(this, this.room, {
       staticKeys: CH01_Q_STATIC_SPRITES,
@@ -4737,11 +4749,9 @@ export class Ch01KitchenScene extends UIScene {
     this.flashKitchenNote(result.message);
     if (!result.ok) return;
     chest.opened = true;
-    // 提交成功后才播：连续开盖 + 光效 + 真实奖励图标飞入收纳徽记（纯表现，不改数值）。
-    const started = chest.view.playOpen(result.rewards, { reduced: this.reduced });
-    if (started && !this.reduced) {
-      audioDirector.playSfxAt(CH01_KITCHEN_ASSET_KEYS.audio.latch, { volume: 0.3, rate: 1.12 });
-    }
+    // 提交成功后才播：连续开盖 + 光效 + 开箱音 + 寝室同款「获得物品」卡片
+    // （`ChestView.playOpen` 一处统一触发，御膳房与慈宁宫同源；减弱动效只跳视觉位移）。
+    chest.view.playOpen(result.rewards, { reduced: this.reduced });
     this.updateNear();
   }
 
@@ -5099,6 +5109,28 @@ export class Ch01KitchenScene extends UIScene {
   }
 
   /**
+   * 「获得物品」卡片何时可见并推进：只在自由探索、没有对话/选项/菜单/地图/演出时
+   * （与寝室 `DormPickup.sync(available)` 的模态隐藏语义一致）；隐藏时停表不丢进度。
+   */
+  private pickupAvailable(): boolean {
+    return this.phase === 'explore'
+      && !this.ended
+      && !this.dialogue
+      && !this.cardVisible
+      && this.tutorial?.active !== true
+      && this.questPanel?.open !== true
+      && this.menuModal?.open !== true
+      && !this.mapOpen
+      && this.answerModal?.open !== true
+      && this.flightModal?.open !== true
+      && !this.strikePlaying
+      && !this.warping
+      && !this.encountering
+      && !this.doorOpening
+      && !this.beatLock;
+  }
+
+  /**
    * 拾取：掉落入包（预览只改本次场景样本）、掉落物消失、交互提示立刻复位。
    *
    * 只发一次：拿到的那一条先从 `groundDrops` 里摘掉，之后的按键找不到它。
@@ -5111,6 +5143,8 @@ export class Ch01KitchenScene extends UIScene {
       this.flashKitchenNote('拾取失败：存档写入失败');
       return;
     }
+    // 背包物品（含识能碎屑）走寝室同款「获得物品」卡片，图标从掉落点升起；碎片仍由提示承载。
+    getExplorePickup(this, this.reduced).showDrops(drop.drops, drop.position);
     this.removeGroundDrop(drop);
     // 交互目标没了：按钮文案/可用态/金圈立刻复位（下一帧 `updateNear()` 再收敛一次）。
     this.interactAvailable.value = false;
@@ -6697,7 +6731,8 @@ export class Ch01KitchenScene extends UIScene {
   }
 
   private onShutdown(): void {
-    destroyChestRewardFx(this);
+    destroyExplorePickup(this);
+    this.explorePickup = null;
     for (const chest of this.chests) chest.view.destroy();
     this.chests = [];
     this.story.reset();

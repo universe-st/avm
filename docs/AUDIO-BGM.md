@@ -127,6 +127,15 @@ G–A–B–D–E（G 宫）上翻纯五度到 D–E–F♯–A–B（D 宫）�
   （构造 / update / destroy 都不调用环境床）、`test/cining-sound.test.ts`（环境床 API 保留 +
   生产代码零调用点）。
 
+### 3.0.6 宝箱开启 / 石狮转动音效（2026-12-20 邮件 uid=263）
+
+用户原话：「宝箱打开时、石狮子转动时应该有音效。」
+
+- **宝箱**：`ciningSfx.chestOpen({ volume: 0.5 })`（`CiningSoundEngine` / `CiningSoundGraph.chestOpen`）由共享 `ChestView.playOpen()` 在打开瞬间调一次——御膳房 15 箱与慈宁宫 20 箱同源；在 `reduced` 短路之前调用，**减弱动效仍播**、只跳视觉位移；`settings.muted` / `sfx=0` 时引擎直接返回 false（不建节点、不记录 trace、不占节流）。合成层：盖板弹开带通噪声 + 下滑正弦托底 + 锁扣窄带噪声 + 三颗上行清亮音（880 / 1174.66 / 1568Hz，轻八度泛音），不新增资源、不新建 AudioContext、仍接 `masterMuteNode`。
+- **石狮**：`CiningPuzzles.onLion()` 仍在 `rotateTo(...)` 同一拍调 `play('stoneTurn')` → `ciningSfx.stoneTenon({ aligned, volume })`（`aligned = rate >= 0.8`）。旧版仅在代码上接通但三段全低频（58–260Hz）在手机外放几乎不可闻；本次 `stoneTenon` 增补石磨扫频（1150→520Hz）与 430/520Hz 撞击层、对位加 780Hz 清响，`onLion` 音量 0.36/0.5→0.46/0.6。不改机关判定 / 存档 / 提示。
+- 节流：`stone` 与 `chest` 是两个独立 slot（各 90ms），互不抢占也不与铃 / 水共用 slot；DEV 后门 `__avmCiningSfx.last` 分别是 `chest` / `stone` / `stone-aligned`。
+- 护栏：`test/cining-sound.test.ts`（chestOpen 节点数 / 静音 / 独立节流 / DEV trace；石榫增强源数与 onLion 音量接线）、`test/chest-presentation.test.ts`（`ChestView.playOpen` 触发一次、含 reduced；两关源码接线且无 `!reduced` 音效闸门）、`test/cining-chest-world.test.ts`（慈宁宫减弱动效 ctx 仍触发）。
+
 ### 3.1 寝室开场的特例
 
 寝室「睡觉戏」要求**只有呼噜声、不播 BGM**（`CH01-ACCEPTANCE.md` 的截图口径），但 `dorm.explore / dorm.after / ch01.complete` 三个检查点又要求进场景立刻有寝室曲。

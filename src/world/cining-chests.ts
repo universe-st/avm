@@ -40,7 +40,7 @@ export interface CiningChestView {
   /** 世界设计像素：宝箱中心。 */
   readonly center: { readonly x: number; readonly y: number };
   readonly tileKey: string;
-  /** 共享表现层（开盖帧序列/光效/奖励飞入/清理）；`image` 是它的常态合成图。 */
+  /** 共享表现层（开盖帧序列/光效/开箱音/寝室同款获得物品卡片/清理）；`image` 是它的常态合成图。 */
   readonly view: ChestView;
   readonly image: Phaser.GameObjects.Image;
 }
@@ -153,7 +153,7 @@ export class CiningChests {
     this.ctx.notify(result.message);
     if (!result.ok) return;
     this.opened.add(view.def.id);
-    // 提交成功后才有表现：连续开盖 + 光效 + 真实奖励图标飞入收纳徽记。
+    // 提交成功后才有表现：连续开盖 + 光效 + 开箱音 + 寝室同款「获得物品」卡片（多件排队）。
     view.view.playOpen(result.rewards, { reduced: this.ctx.reduced });
     // 雾/房间/存档一起刷新（预览模式 FieldBag 只写内存样本）。
     this.ctx.changed();

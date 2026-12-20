@@ -203,6 +203,7 @@ beforeEach(() => {
 
 afterEach(() => {
   engine.destroy();
+  vi.unstubAllGlobals();
   vi.useRealTimers();
   settings.sfx = 1;
   settings.muted = false;
@@ -366,6 +367,66 @@ describe('慈宁宫音效 · 短音', () => {
     expect(engine.probe().state).toBe('none');
   });
 
+  it('石榫增强可听度：至少 4 个源（撞击/闷响/石磨/砂砾），对位再加 2 个（空腔/清响）', () => {
+    const context = new FakeContext();
+    const fake = makeHost(context);
+    engine.attach(fake.host);
+    expect(engine.stoneTenon()).toBe(true);
+    expect(context.sources.length).toBeGreaterThanOrEqual(4);
+    const plain = context.sources.length;
+    vi.advanceTimersByTime(120);
+    expect(engine.stoneTenon({ aligned: true })).toBe(true);
+    expect(context.sources.length - plain).toBeGreaterThanOrEqual(6);
+  });
+
+  it('chestOpen：建盖板/锁扣/三颗提示音节点，播完断开；与石狮/铃/水各自节流互不抢占', () => {
+    const context = new FakeContext();
+    const fake = makeHost(context);
+    engine.attach(fake.host);
+    expect(engine.chestOpen()).toBe(true);
+    const afterChest = context.sources.length;
+    // 三颗提示音各 2 个振荡器 + 盖板噪声 + 锁扣噪声 + 托底正弦 = 9 个源。
+    expect(afterChest).toBeGreaterThanOrEqual(9);
+    // 同一时刻石狮仍可响（独立 slot），但 chest 自身 90ms 内连点被闸住。
+    expect(engine.chestOpen()).toBe(false);
+    expect(engine.stoneTenon()).toBe(true);
+    expect(context.sources.length).toBeGreaterThan(afterChest);
+    vi.advanceTimersByTime(120);
+    expect(engine.chestOpen()).toBe(true);
+    vi.advanceTimersByTime(1200);
+    expect(context.sources.every((source) => source.stopped)).toBe(true);
+  });
+
+  it('chestOpen 静音/零音量不建节点也不吃节流名额；解除静音后第一下就响', () => {
+    const context = new FakeContext();
+    const fake = makeHost(context);
+    engine.attach(fake.host);
+    settings.muted = true;
+    expect(engine.chestOpen()).toBe(false);
+    expect(context.sources.length).toBe(0);
+    settings.muted = false;
+    expect(engine.chestOpen()).toBe(true);
+    expect(context.sources.length).toBeGreaterThan(0);
+    // 音量按 settings.sfx × relative 归一：0.5 相对量 → 总线增益 0.25@sfx 0.5。
+    settings.sfx = 0.5;
+    vi.advanceTimersByTime(120);
+    const before = context.gains.length;
+    expect(engine.chestOpen({ volume: 0.5 })).toBe(true);
+    expect(context.gains[before]?.gain.value).toBeCloseTo(0.25, 5);
+  });
+
+  it('DEV 验收后门记录 chest 触发（__avmCiningSfx.last=chest）', () => {
+    const context = new FakeContext();
+    const fake = makeHost(context);
+    engine.attach(fake.host);
+    vi.stubGlobal('window', {});
+    expect(engine.stoneTenon()).toBe(true);
+    expect(engine.chestOpen()).toBe(true);
+    const trace = (globalThis as unknown as { window: { __avmCiningSfx: { last: string; count: number } } }).window.__avmCiningSfx;
+    expect(trace.last).toBe('chest');
+    expect(trace.count).toBe(2);
+  });
+
   it('probe 读得到输出峰值（DEV 验收后门）', () => {
     const context = new FakeContext();
     const fake = makeHost(context);
@@ -411,6 +472,9 @@ describe('慈宁宫音效 · puzzles 接线', () => {
     expect(body).toContain('>= 0.8');
     const onLion = source.slice(source.indexOf('private onLion('), source.indexOf('private onExit('));
     expect(onLion).toContain('rate: rotation.aligned ? 0.82 : 0.62');
+    // 邮件 263：提高石狮转动可听度（对位 0.6 / 错位 0.46），且仍在 rotateTo 同一拍触发。
+    expect(onLion).toContain('volume: rotation.aligned ? 0.6 : 0.46');
+    expect(onLion.indexOf("this.play('stoneTurn'")).toBeLessThan(onLion.indexOf("this.play('water'"));
   });
 });
 

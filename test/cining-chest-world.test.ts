@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 /**
- * `CiningChests → ChestView → ChestRewardFx` 直接读取 `AVM_THEME` / `cssColor`；
+ * `CiningChests → ChestView → ExplorePickup/DormPickup` 直接读取 `AVM_THEME` / `cssColor`；
  * 与 `test/avm-tokens.test.ts` / `test/attack-target.test.ts` 同套挡法 mock `@phaser-mvvm/phaser`
  * 的 `DARK_THEME` / `setTheme`，避免 Node 里拉起 Phaser 浏览器入口。
  */
@@ -32,6 +32,7 @@ import type { RoomDef } from '../src/map/types';
 import type { CiningContext } from '../src/scenes/cining-context';
 
 import { CH01_KITCHEN_ASSET_KEYS } from '../src/assets/keys';
+import { ciningSfx } from '../src/audio/cining-sound';
 import { CiningChests, CINING_CHEST_EXPLORED_ALPHA, CINING_CHEST_RADIUS, canReachCiningChest, ciningChestVisible } from '../src/world/cining-chests';
 import { FieldBag } from '../src/app/field-bag';
 import { resetRunState } from '../src/app/run-store';
@@ -86,7 +87,7 @@ function memoryLocal() {
   };
 }
 
-function harness() {
+function harness(reduced = false) {
   vi.stubGlobal('localStorage', memoryLocal());
   resetRunState();
   const bag = new FieldBag(false);
@@ -105,7 +106,7 @@ function harness() {
     bag,
     player: player as unknown as CiningContext['player'],
     preview: false,
-    reduced: false,
+    reduced,
     visible,
     explored,
     notify,
@@ -321,6 +322,25 @@ describe('慈宁宫宝箱世界层（CiningChests）', () => {
     expect(run.cining?.chests).toHaveLength(20);
     expect(Object.keys(run.flags).filter((k) => k.startsWith('chest.'))).toEqual([]);
     expect(itemCount(run, 'chip')).toBe(CINING_CHESTS.reduce((sum, b) => sum + b.chips, 0));
+  });
+
+  it('开箱触发开箱音（含减弱动效 ctx）：CiningChests → 共享 ChestView.playOpen → ciningSfx.chestOpen', () => {
+    const spy = vi.spyOn(ciningSfx, 'chestOpen');
+    const h = harness(true); // 减弱动效：只切静帧，声音照常
+    const chests = new CiningChests(h.ctx);
+    const box = CINING_CHESTS[0]!;
+    h.visible.add(tileKey(box.at[0], box.at[1]));
+    h.player.position = tileCenter(ROOM, box.at[0], box.at[1]);
+    const action = chests.action()!;
+    action.run();
+    expect(spy).toHaveBeenCalledTimes(1);
+    expect(spy.mock.calls[0]![0]).toEqual({ volume: 0.5 });
+    expect(itemCount(h.bag.read(), 'chip')).toBe(box.chips);
+    // 已开箱重复动作：不再提交也不再响。
+    action.run();
+    expect(spy).toHaveBeenCalledTimes(1);
+    chests.destroy();
+    spy.mockRestore();
   });
 
   it('destroy 后 update/action 都是 no-op，不抛错', () => {

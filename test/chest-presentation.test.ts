@@ -1,7 +1,9 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 /**
- * `ChestRewardFx` 直接读取 `AVM_THEME` / `cssColor`；`theme.ts` 会 import `@phaser-mvvm/phaser`
+ * `ChestView` / `ExplorePickup`（经 `dorm-pickup.ts`）会读到 `AVM_THEME` / `cssColor`；`theme.ts` 会 import `@phaser-mvvm/phaser`
  * （Node 里拉起 Phaser 浏览器入口会炸）。与 `test/avm-tokens.test.ts` / `test/attack-target.test.ts`
  * 同一套挡法：只替换 `DARK_THEME` / `setTheme`，`AVM_THEME` 自身覆盖值保持真实。
  */
@@ -29,10 +31,6 @@ vi.mock('@phaser-mvvm/phaser', () => ({
 
 import type Phaser from 'phaser';
 import { CH01_KITCHEN_ASSET_KEYS } from '../src/assets/keys';
-import { CHIP_GEM_COLOR } from '../src/theme/fragment-colors';
-import { AVM_THEME } from '../src/theme/theme';
-import { cssColor } from '../src/theme/avm-tokens';
-import { ITEM_ICON_KEYS } from '../src/ui/rpg-menu-model';
 import {
   CHEST_GLOW_MS,
   CHEST_LAST_FRAME,
@@ -43,13 +41,8 @@ import {
   chestGlowEnvelope,
   type ChestRewardPresenter,
 } from '../src/world/chest-view';
-import {
-  CHEST_REWARD_TIMING,
-  ChestRewardFx,
-  chestRewardIcons,
-  destroyChestRewardFx,
-  getChestRewardFx,
-} from '../src/ui/chest-reward-fx';
+import { ciningSfx } from '../src/audio/cining-sound';
+import { chestPickupRows, dropPickupRows } from '../src/ui/dorm-feedback-model';
 import { FakeScene } from './helpers/chest-fake-scene';
 
 const KEYS = CH01_KITCHEN_ASSET_KEYS.chest;
@@ -105,32 +98,6 @@ describe('宝箱开盖纯时间函数', () => {
     expect(chestGlowEnvelope(0.175)).toBeGreaterThan(0);
     expect(chestGlowEnvelope(0.675)).toBeGreaterThan(0);
     expect(chestGlowEnvelope(1.4)).toBe(0);
-  });
-});
-
-describe('奖励 → 真实图标映射', () => {
-  it('识能碎屑逐枚复用心图碎片宝石并带暖金 tint；零食复用背包原图标', () => {
-    const icons = chestRewardIcons([
-      { id: 'chip', count: 3 },
-      { id: 'nuggets', count: 1 },
-      { id: 'bun', count: 1 },
-      { id: 'cola', count: 1 },
-      { id: 'flour', count: 1 },
-      { id: 'spicy', count: 1 },
-    ]);
-    expect(icons).toHaveLength(8);
-    expect(icons.map((icon) => icon.serial)).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
-    for (const icon of icons.slice(0, 3)) {
-      expect(icon.iconKey).toBe(ITEM_ICON_KEYS.chip);
-      expect(icon.tint).toBe(CHIP_GEM_COLOR);
-    }
-    for (const id of ['nuggets', 'bun', 'cola', 'flour', 'spicy'] as const) {
-      const icon = icons.find((entry) => entry.id === id)!;
-      expect(icon.iconKey).toBe(ITEM_ICON_KEYS[id]);
-      expect(icon.tint).toBeUndefined();
-    }
-    expect(chestRewardIcons([])).toEqual([]);
-    expect(chestRewardIcons([{ id: 'chip', count: 0 }])).toEqual([]);
   });
 });
 
@@ -278,7 +245,7 @@ describe('ChestView · 两关共享开盖表现', () => {
     expect(presenter!.show).toHaveBeenCalledTimes(1);
   });
 
-  it('减弱动效：直接切 open 合成静帧，不建 tween/光效、不飞奖励', () => {
+  it('减弱动效：直接切 open 合成静帧，不建 tween/光效；仍把奖励交给寝室同款卡片（静态阅读）', () => {
     const { scene, view, rewards, presenter } = viewHarness({ reduced: true });
     expect(view.playOpen(rewards)).toBe(true);
     expect(view.isAnimating).toBe(false);
@@ -286,12 +253,23 @@ describe('ChestView · 两关共享开盖表现', () => {
     expect(view.image.visible).toBe(false); // 显隐仍由场景视野决定
     expect(scene.images).toHaveLength(1);
     expect(scene.tweens.entries).toHaveLength(0);
-    expect(presenter!.show).not.toHaveBeenCalled();
+    // 减弱动效不再吞掉奖励表现：卡片队列照常收到 {reduced:true}（DormPickup 展示静态卡片）。
+    expect(presenter!.show).toHaveBeenCalledTimes(1);
+    expect(presenter!.show).toHaveBeenCalledWith(
+      rewards,
+      { x: 500 + CHEST_REWARD_EMIT.dx, y: 900 + CHEST_REWARD_EMIT.dy },
+      { reduced: true },
+    );
     // 即使构造未标 reduced，playOpen 传入 reduced 也走同一短路。
     const second = viewHarness();
     expect(second.view.playOpen(second.rewards, { reduced: true })).toBe(true);
     expect(second.view.image.texture.key).toBe(KEYS.open);
-    expect(second.presenter!.show).not.toHaveBeenCalled();
+    expect(second.presenter!.show).toHaveBeenCalledTimes(1);
+    expect(second.presenter!.show).toHaveBeenCalledWith(
+      second.rewards,
+      { x: 500 + CHEST_REWARD_EMIT.dx, y: 900 + CHEST_REWARD_EMIT.dy },
+      { reduced: true },
+    );
   });
 
   it('视野压暗/探索记忆 alpha 在动画中仍生效于底图与光效，且不会覆盖当前帧', () => {
@@ -351,180 +329,92 @@ describe('ChestView · 两关共享开盖表现', () => {
   });
 });
 
-describe('ChestRewardFx · 真实奖励依次飞入收纳徽记', () => {
-  function fxHarness() {
-    const scene = new FakeScene();
-    const anchor = { x: 600, y: 300 };
-    const world = { x: 420, y: 700 };
-    const fx = new ChestRewardFx(asScene(scene));
-    return { scene, anchor, world, fx };
-  }
 
-  it('延迟起飞时按当时的相机位置换算屏幕坐标（不是 show 那一刻的旧镜头）', () => {
-    const { scene, anchor, world, fx } = fxHarness();
-    scene.time.now = 1000;
-    scene.cameras.main.scrollX = 40;
-    scene.cameras.main.scrollY = 100;
-    fx.show([{ id: 'chip', count: 1 }], world, { badgeAnchor: anchor });
-    // show 当下不创建图标（只显示徽记），计时器仍待触发。
-    expect(scene.time.pending).toBe(1);
-    expect(scene.images.filter((img) => img.texture.key === ITEM_ICON_KEYS.chip)).toHaveLength(0);
-    // 430ms 内玩家/镜头移动了 280px。
-    scene.cameras.main.scrollX = 320;
-    scene.cameras.main.scrollY = 200;
-    scene.time.runAll();
-    const icon = scene.images.find((img) => img.texture.key === ITEM_ICON_KEYS.chip)!;
-    expect(icon).toBeDefined();
-    // serial 0 的散开 dx = -9；屏幕 x = (420-320)-9；y 初值 = (700-200)-2+6。
-    expect(icon.x).toBe(420 - 320 - 9);
-    expect(icon.y).toBe(700 - 200 - 2 + 6);
-    expect(icon.tint).toBe(CHIP_GEM_COLOR);
-    expect(icon.scrollFactor).toBe(0);
+
+describe('开箱音效 · 两关共用 ChestView（邮件 uid=263）', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it('打开瞬间触发一次 ciningSfx.chestOpen；重复/已开不再响，减弱动效仍播', () => {
+    const spy = vi.spyOn(ciningSfx, 'chestOpen');
+    const { view, rewards } = viewHarness();
+    expect(view.playOpen(rewards)).toBe(true);
+    expect(spy).toHaveBeenCalledTimes(1);
+    expect(spy.mock.calls[0]![0]).toEqual({ volume: 0.5 });
+    // 动画中 / 已开重复调用：幂等返回 false，不重复出声。
+    expect(view.playOpen(rewards)).toBe(false);
+    expect(view.playOpen(rewards)).toBe(false);
+    expect(spy).toHaveBeenCalledTimes(1);
+    // 已开箱构造：不开盖也不响。
+    const opened = viewHarness({ opened: true });
+    expect(opened.view.playOpen(opened.rewards)).toBe(false);
+    expect(spy).toHaveBeenCalledTimes(1);
+    // 减弱动效：只跳视觉位移，开箱音照常触发（音效不归 motion 管）。
+    const reduced = viewHarness({ reduced: true });
+    expect(reduced.view.playOpen(reduced.rewards)).toBe(true);
+    expect(spy).toHaveBeenCalledTimes(2);
+    // 即使构造未标 reduced、playOpen 传 reduced，也照常响。
+    const second = viewHarness();
+    expect(second.view.playOpen(second.rewards, { reduced: true })).toBe(true);
+    expect(spy).toHaveBeenCalledTimes(3);
   });
 
-  it('徽记明显可见：金环挎包图 + 主题色「收纳」字；真实图标按数量错峰起飞并收进徽记', () => {
-    const { scene, anchor, world, fx } = fxHarness();
-    fx.show(
-      [{ id: 'chip', count: 2 }, { id: 'nuggets', count: 1 }],
-      world,
-      { badgeAnchor: anchor },
-    );
-    // 3 个奖励单位 → 3 个错峰 timer：430 / 560 / 690。
-    const delays = scene.time.timers.map((timer) => timer.delay);
-    expect(delays).toEqual([430, 560, 690]);
-    const badge = scene.images.find((img) => img.texture.key === KEYS.badge)!;
-    expect(badge).toBeDefined();
-    expect(badge.visible).toBe(true);
-    expect(badge.scrollFactor).toBe(0);
-    expect(badge.depth).toBe(scene.images[0]!.depth);
-    expect(badge.scaleX).toBeCloseTo(CHEST_REWARD_TIMING.badgeScale, 6);
-    const label = scene.texts.find((entry) => entry.text === '收纳')!;
-    expect(label).toBeDefined();
-    expect(label.visible).toBe(true);
-    expect(label.scrollFactor).toBe(0);
-    expect(label.style.color).toBe(cssColor(AVM_THEME.colors.focusRing));
-    expect(label.style.stroke).toBe(cssColor(AVM_THEME.colors.background));
-    expect(label.style.fontFamily).toBe(AVM_THEME.fontFamily);
-    // 徽记淡入中：尚未完全显示前 timer 已排好。
-    scene.tweens.finishAll(); // 让徽记淡入/脉冲完成（此时奖励 timer 还没触发）
-    expect(badge.alpha).toBe(1);
-    expect(label.alpha).toBe(1);
-
-    scene.time.runAll(); // 依次触发三枚图标生成
-    const iconImages = scene.images.filter(
-      (img) => img.texture.key === ITEM_ICON_KEYS.chip || img.texture.key === ITEM_ICON_KEYS.nuggets,
-    );
-    expect(iconImages).toHaveLength(3);
-    expect(iconImages.filter((img) => img.tint === CHIP_GEM_COLOR)).toHaveLength(2);
-    expect(iconImages.filter((img) => img.tint === null && img.texture.key === ITEM_ICON_KEYS.nuggets)).toHaveLength(1);
-    expect(iconImages.every((img) => img.scrollFactor === 0 && img.alpha === 0)).toBe(true);
-    expect(fx.inFlightCount).toBe(3);
-
-    // 推进弹起/飞行：图标向徽记落点靠近、缩小，随后被销毁收纳。
-    scene.tweens.finishAll();
-    expect(fx.inFlightCount).toBe(0);
-    expect(fx.pendingCount).toBe(0);
-    expect(iconImages.every((img) => img.destroyed)).toBe(true);
-    // 全部落袋后停留 680ms 再淡出。
-    expect(scene.time.pending).toBe(1);
-    expect(scene.time.timers.filter((t) => !t.removed && !t.fired)[0]!.delay).toBe(
-      CHEST_REWARD_TIMING.lingerMs,
-    );
-    expect(badge.visible).toBe(true);
-    scene.time.runAll();
-    scene.tweens.finishAll();
-    expect(badge.visible).toBe(false);
-    expect(label.visible).toBe(false);
-    expect(badge.alpha).toBe(0);
-    expect(scene.tweens.activeCount).toBe(0);
+  it('合成器不可用（HTML5/无音频宿主）时静默降级，不抛错、不影响开箱', () => {
+    const { view, rewards } = viewHarness();
+    // FakeScene 没有 sound.context → ciningSfx.attach 失败、chestOpen 返回 false，不应抛出。
+    expect(() => view.playOpen(rewards)).not.toThrow();
+    expect(view.isAnimating).toBe(true);
   });
 
-  it('徽记淡出中再开一箱：撤掉旧淡出 tween、恢复完全不透明并继续吸收新奖励，不残图不漂移', () => {
-    const { scene, anchor, world, fx } = fxHarness();
-    fx.show([{ id: 'chip', count: 1 }], world, { badgeAnchor: anchor });
-    // 第一箱全部收完并进入 680ms 停留 → 触发隐藏 timer → 淡出 tween 进行中。
-    scene.time.runAll();
-    scene.tweens.finishAll();
-    scene.time.runAll();
-    const badge = scene.images.find((img) => img.texture.key === KEYS.badge)!;
-    const label = scene.texts.find((entry) => entry.text === '收纳')!;
-    scene.tweens.advance(0.5);
-    expect(badge.alpha).toBeGreaterThan(0);
-    expect(badge.alpha).toBeLessThan(1);
-    const oldActive = scene.tweens.activeCount;
-    expect(oldActive).toBeGreaterThan(0);
+  it('慈宁宫与御膳房开箱接线同源：都调 ChestView.playOpen，无一侧被 reduced 闸掉声音', () => {
+    const cining = readFileSync(join(process.cwd(), 'src/world/cining-chests.ts'), 'utf8');
+    const kitchen = readFileSync(join(process.cwd(), 'src/scenes/ch01-kitchen-scene.ts'), 'utf8');
+    const view = readFileSync(join(process.cwd(), 'src/world/chest-view.ts'), 'utf8');
+    expect(cining).toContain('view.view.playOpen(result.rewards, { reduced: this.ctx.reduced })');
+    expect(kitchen).toContain('chest.view.playOpen(result.rewards, { reduced: this.reduced })');
+    // 开箱音在 ChestView 里、在 reduced 短路之前触发。
+    const playOpen = view.slice(view.indexOf('playOpen(rewards: readonly ChestReward[]'));
+    const soundAt = playOpen.indexOf('ciningSfx.chestOpen(');
+    const reducedBranch = playOpen.indexOf('if (reduced || !hasTweens)');
+    expect(soundAt).toBeGreaterThan(-1);
+    expect(reducedBranch).toBeGreaterThan(soundAt);
+    // 旧的御膳房专属 latch 音被 reduced 闸住（`if (started && !this.reduced)`）已移除。
+    expect(kitchen).not.toContain('if (started && !this.reduced)');
+  });
+});
 
-    // 第二箱此时打开（新的奖励、新的来源点）。
-    fx.show([{ id: 'bun', count: 1 }], { x: 150, y: 420 }, { badgeAnchor: anchor });
-    // 旧淡出 tween 必须被移除；只保留新的淡入/脉冲 tween。
-    expect(scene.tweens.entries.filter((entry) => !entry.removed && !entry.fired).length).toBeLessThan(oldActive + 2);
-    scene.time.runAll();
-    scene.tweens.finishAll();
-    // 徽记保持唯一且完整显示，新图标已收纳销毁，没有残图。
-    expect(scene.images.filter((img) => img.texture.key === KEYS.badge)).toHaveLength(1);
-    expect(badge.visible).toBe(true);
-    expect(badge.alpha).toBeCloseTo(1, 6);
-    expect(badge.scaleX).toBeCloseTo(CHEST_REWARD_TIMING.badgeScale, 5);
-    expect(label.alpha).toBeCloseTo(1, 6);
-    expect(fx.inFlightCount).toBe(0);
-    expect(fx.pendingCount).toBe(0);
-    expect(scene.images.find((img) => img.texture.key === ITEM_ICON_KEYS.bun)?.destroyed).toBe(true);
-    // 第二次停留结束后才隐藏。
-    expect(scene.time.pending).toBe(1);
-    scene.time.runAll();
-    scene.tweens.finishAll();
-    expect(badge.visible).toBe(false);
-    expect(scene.tweens.activeCount).toBe(0);
+describe('宝箱/掉落奖励 → 寝室同款卡片行（邮件 uid=263）', () => {
+  it('ChestReward[] 按 ITEM_ORDER 排、同 id 合并、非法/零/负数丢弃', () => {
+    expect(chestPickupRows([{ id: 'chip', count: 2 }, { id: 'nuggets', count: 1 }])).toEqual([
+      { id: 'nuggets', count: 1 },
+      { id: 'chip', count: 2 },
+    ]);
+    expect(chestPickupRows([
+      { id: 'chip', count: 1 },
+      { id: 'spicy', count: 1 },
+      { id: 'chip', count: 2 },
+      { id: 'cola', count: 0 },
+      { id: 'bun', count: -3 },
+      { id: 'phantom' as never, count: 5 },
+    ])).toEqual([
+      { id: 'spicy', count: 1 },
+      { id: 'chip', count: 3 },
+    ]);
+    expect(chestPickupRows([])).toEqual([]);
+    // 真实一箱的口径：碎屑 ×1–3 + 零食 ×0/1。
+    expect(chestPickupRows([{ id: 'chip', count: 3 }, { id: 'bun', count: 1 }])).toEqual([
+      { id: 'bun', count: 1 },
+      { id: 'chip', count: 3 },
+    ]);
   });
 
-  it('减弱动效直接跳过奖励飞入/徽记（不建 timer、不建对象）', () => {
-    const { scene, anchor, world, fx } = fxHarness();
-    fx.show([{ id: 'chip', count: 1 }], world, { badgeAnchor: anchor, reduced: true });
-    expect(scene.time.timers).toHaveLength(0);
-    expect(scene.images).toHaveLength(0);
-    expect(scene.texts).toHaveLength(0);
-    expect(fx.pendingCount).toBe(0);
-    expect(fx.hasBadge).toBe(false);
-  });
-
-  it('离场清理：飞行中途/计时器待触发时 destroyChestRewardFx 清掉全部 timer、tween、图标、徽记与字', () => {
-    const scene = new FakeScene();
-    const fx = getChestRewardFx(asScene(scene));
-    const world = { x: 420, y: 700 };
-    fx.show([{ id: 'chip', count: 2 }, { id: 'cola', count: 1 }], world, { badgeAnchor: { x: 600, y: 300 } });
-    scene.time.runAll(); // 三枚图标均已创建，pop tween 待跑
-    scene.tweens.advance(0.5); // 弹起中途
-    const badge = scene.images.find((img) => img.texture.key === KEYS.badge)!;
-    const liveIcons = scene.images.filter(
-      (img) => img.texture.key === ITEM_ICON_KEYS.chip || img.texture.key === ITEM_ICON_KEYS.cola,
-    );
-    expect(liveIcons.length).toBe(3);
-    destroyChestRewardFx(asScene(scene));
-    expect(badge.destroyed).toBe(true);
-    expect(scene.texts.every((entry) => entry.destroyed)).toBe(true);
-    expect(liveIcons.every((img) => img.destroyed)).toBe(true);
-    expect(scene.tweens.activeCount).toBe(0);
-    expect(scene.time.pending).toBe(0);
-    // 再调用与旧实例后续操作都安全；同场景可重新懒建一个干净实例。
-    expect(() => destroyChestRewardFx(asScene(scene))).not.toThrow();
-    expect(() => fx.show([{ id: 'chip', count: 1 }], world)).not.toThrow();
-    expect(scene.images.filter((img) => img.active).length).toBe(0);
-    const fresh = getChestRewardFx(asScene(scene));
-    expect(fresh).not.toBe(fx);
-    fresh.show([{ id: 'chip', count: 1 }], world, { badgeAnchor: { x: 600, y: 300 } });
-    expect(scene.time.pending).toBe(1);
-    destroyChestRewardFx(asScene(scene));
-  });
-
-  it('计时器待触发（图标尚未生成）时离场也能被 destroy 清干净', () => {
-    const scene = new FakeScene();
-    const fx = getChestRewardFx(asScene(scene));
-    fx.show([{ id: 'spicy', count: 1 }], { x: 420, y: 700 }, { badgeAnchor: { x: 600, y: 300 } });
-    expect(scene.time.pending).toBe(1);
-    destroyChestRewardFx(asScene(scene));
-    expect(scene.time.pending).toBe(0);
-    scene.time.runAll();
-    expect(scene.images.some((img) => img.active && img.texture.key === ITEM_ICON_KEYS.spicy)).toBe(false);
-    expect(scene.tweens.activeCount).toBe(0);
+  it('DropBundle 只取背包物品（含识能碎屑），碎片不进物品卡片', () => {
+    expect(dropPickupRows({
+      fragments: { 'emo.calm.shard': 1 },
+      items: { chip: 2, spicy: 1, ghost: 9 },
+    })).toEqual([
+      { id: 'spicy', count: 1 },
+      { id: 'chip', count: 2 },
+    ]);
+    expect(dropPickupRows({ fragments: { 'emo.calm.shard': 1 }, items: {} })).toEqual([]);
   });
 });

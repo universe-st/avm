@@ -1,7 +1,8 @@
 import type Phaser from 'phaser';
 import { CH01_KITCHEN_ASSET_KEYS } from '../assets/keys';
+import { ciningSfx } from '../audio/cining-sound';
 import type { ChestReward } from '../rpg/chest-rewards';
-import { getChestRewardFx } from '../ui/chest-reward-fx';
+import { getExplorePickup } from '../ui/explore-pickup';
 
 /**
  * 两关共用的宝箱表现组件（御膳房 15 箱 / 慈宁宫 20 箱）。
@@ -10,7 +11,12 @@ import { getChestRewardFx } from '../ui/chest-reward-fx';
  * - **常态只有一张合成图**（closed/open）：不增加 35 个静态箱的 draw call；
  * - 开箱成功才 `playOpen()`：同一张 `Image` 依次换 11 帧同一箱身铰链开盖像素画
  *   （`CH01_KITCHEN_ASSET_KEYS.chest.frames[0..10]`），绝不缩放/旋转/拉伸整图；
- * - 盖开到位过程叠加暖金内胆发光遮罩（ADD）与柔光，奖励真实图标交给 `ChestRewardFx` 飞入收纳徽记；
+ * - 盖开到位过程叠加暖金内胆发光遮罩（ADD）与柔光；
+ * - 开箱瞬间播一记开箱音（`ciningSfx.chestOpen`，2026-12-20 邮件 uid=263）：两关同源；
+ *   减弱动效**仍播**（只跳过视觉位移），`settings.muted` / 零音量时由引擎收成 0；
+ * - 奖励表现交给场景级 `ExplorePickup`（寝室 `DormPickup` 同一套「获得物品」卡片：
+ *   真实图标从箱口升起 → 落到卡片、数量滚动 → 飞向右上菜单，多件排队）；
+ *   减弱动效下仍显示静态卡片（同寝室语义），不再有旧的「飞入收纳徽记」；
  * - 只有纯表现：不读写 `RunState`/存档/奖励；提交成功由场景/`CiningChests` 负责；
  * - `syncState()` 是每帧收敛（显隐/压暗/探索记忆 alpha/已开最终态）的唯一入口；
  *   动画进行中不会被慈宁宫 `sync()` 的“已开即切 open”覆盖成静帧；
@@ -98,7 +104,7 @@ export interface ChestViewOptions {
   /** 减弱动效：playOpen 直接切 open 合成静帧（仍可省略传入，由 playOpen 参数决定）。 */
   readonly reduced?: boolean;
   readonly id?: string;
-  /** 单测注入奖励表现器；省略则用场景级共享 `ChestRewardFx`。 */
+  /** 单测注入奖励表现器；省略则用场景级共享 `ExplorePickup`（寝室同款卡片）。 */
   readonly rewardPresenter?: ChestRewardPresenter | null;
 }
 
@@ -214,6 +220,22 @@ export class ChestView {
     if (this.destroyed || this.openedState || this.animating) return false;
     this.openedState = true;
     const reduced = options.reduced ?? this.reduced;
+    // 开箱瞬间的音效：两关共用，减弱动效也不禁（只跳视觉位移）；静音/零音量由引擎收成 0。
+    // 合成器不可用（HTML5 音频/无音频宿主）时静默降级，不阻断开箱表现。
+    try {
+      if (!ciningSfx.ready) ciningSfx.attach(this.scene);
+      ciningSfx.chestOpen({ volume: 0.5 });
+    } catch {
+      /* 音效只是表现，失败不阻断开箱 */
+    }
+    // 奖励表现只消费已发放的 rewards；寝室同款卡片（含减弱动效的静态卡片语义）。
+    const presenter =
+      this.rewardPresenter === undefined ? getExplorePickup(this.scene, reduced) : this.rewardPresenter;
+    presenter?.show(
+      rewards,
+      { x: this.x + CHEST_REWARD_EMIT.dx, y: this.y + CHEST_REWARD_EMIT.dy },
+      { reduced },
+    );
     const tweens = this.scene?.tweens;
     const hasTweens = !!tweens && typeof tweens.add === 'function';
     if (reduced || !hasTweens) {
@@ -231,14 +253,6 @@ export class ChestView {
     this.createOverlays();
     this.startFrameTween();
     this.startGlowTween();
-    // 奖励图标只消费已发放的 rewards；表现失败应显式暴露，不得悄悄吞掉核心动画。
-    const presenter =
-      this.rewardPresenter === undefined ? getChestRewardFx(this.scene) : this.rewardPresenter;
-    presenter?.show(
-      rewards,
-      { x: this.x + CHEST_REWARD_EMIT.dx, y: this.y + CHEST_REWARD_EMIT.dy },
-      { reduced },
-    );
     return true;
   }
 

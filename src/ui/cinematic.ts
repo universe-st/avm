@@ -1,5 +1,5 @@
 import { shakeCamera } from '../app/settings';
-import Phaser from 'phaser';
+import type Phaser from 'phaser';
 import { getTheme, prefersReducedMotion } from '@phaser-mvvm/phaser';
 import { getViewportPlan } from '../app/viewport';
 import { SCREEN_LAYERS } from '../render/layers';

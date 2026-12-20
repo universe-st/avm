@@ -41,6 +41,7 @@ import {
 } from '../map/core/cining-enemy-rules';
 import { CiningEchoWalker } from '../map/core/cining-enemy-echo';
 import { CINING_ROOM } from '../map/rooms/ch01-cining';
+import { getExplorePickup } from '../ui/explore-pickup';
 import { PatrolUnit, type PatrolPhase } from '../map/core/patrol';
 import {
   ATTACK_RANGE_TILES,
@@ -1464,6 +1465,10 @@ export class CiningEnemies {
       this.ctx.notify('拾取失败：存档写入失败');
       return;
     }
+    // 探索获得物品（2026-12-20 邮件 uid=263）：背包物品走寝室同款「获得物品」卡片
+    // （图标从掉落点升起 → 落到卡片、数量滚动 → 飞向右上菜单）；碎片不是背包物品，
+    // 仍由原有通知承载。提交成功后才入队，纯表现不改数值/存档。
+    getExplorePickup(this.ctx.scene, this.ctx.reduced).showDrops(marker.drops, marker.at);
     this.destroyMarker(marker);
     this.ctx.notify(`已拾取 ${summary}`);
   }

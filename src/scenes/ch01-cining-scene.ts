@@ -61,7 +61,7 @@ import {
 import type { RunStateV1 } from '../rpg/run-state';
 import { makeCiningCarry, setCiningExplored } from '../app/cining-state';
 import { buildCiningHud, ciningSlots } from '../ui/cining-hud';
-import { destroyChestRewardFx } from '../ui/chest-reward-fx';
+import { destroyExplorePickup, getExplorePickup, type ExplorePickup } from '../ui/explore-pickup';
 import { CiningMapOverlay, drawCiningMap } from '../ui/cining-map';
 import { actionBoxOrigin, effectiveStick } from '../ui/control-layout';
 import { interactHint } from '../ui/interaction-hint';
@@ -254,6 +254,8 @@ export class Ch01CiningScene extends UIScene {
   private currentAction: { readonly label: string; readonly at: MapPoint; readonly run: () => void } | null = null;
   private lastNotice = '';
   private lastActionSource: 'puzzle' | 'pickup' | 'chest' | null = null;
+  /** 探索获得物品（寝室同款 DormPickup 卡片）：每帧 sync、SHUTDOWN 清理。 */
+  private explorePickup: ExplorePickup | null = null;
 
   // ------------------------------------------------------------------ 状态 / 模态 / 转场
   private ready = false;
@@ -339,6 +341,7 @@ export class Ch01CiningScene extends UIScene {
     this.ready = false;
     this.currentAction = null;
     this.lastActionSource = null;
+    this.explorePickup = null;
     this.lastBattleReturn = null;
     this.sneak = false;
     this.running = false;
@@ -512,6 +515,8 @@ export class Ch01CiningScene extends UIScene {
     const layout = ciningPuzzleLayoutFromPoints(CINING_POINTS, CINING_GATES, CINING_WATERWORKS);
     this.puzzles = new CiningPuzzles(this.ctx, this.enemies, layout);
     this.chests = new CiningChests(this.ctx);
+    // 寝室同款「获得物品」表现（2026-12-20 邮件 uid=263）：开箱 / 战利品共用一条队列。
+    this.explorePickup = getExplorePickup(this, this.reduced);
 
     this.questMarkers = new QuestMarkers(this, this.reduced);
     this.highlightRing = this.add
@@ -591,6 +596,9 @@ export class Ch01CiningScene extends UIScene {
     this.syncNotice();
     this.syncQuests();
     this.syncHud();
+    // 获得物品卡片每帧推进：模态/转场时隐藏并暂停（同寝室 available 语义），
+    // 放在 hardPaused() 早退之前，任何暂停都不会留下悬着的卡片。
+    this.explorePickup?.sync(Math.min(50, Math.max(0, delta)), !this.hardPaused(), this.page);
 
     // pendingBattle 必须在 hardPaused() 早退**之前**消费：玩家在帧间按 K / 点攻击键时
     // `requestBattle()` 已把 pendingBattle 置上，而 `hardPaused()` 包含它——
@@ -1444,8 +1452,9 @@ export class Ch01CiningScene extends UIScene {
     this.warp?.destroy();
     this.warp = null;
     this.warping = false;
-    // 宝箱奖励飞入的屏幕层图标/徽记/缓动统一收尾（与场景实例复用解耦）。
-    destroyChestRewardFx(this);
+    // 获得物品卡片/图标/排队统一收尾（寝室同款 DormPickup；与场景实例复用解耦）。
+    destroyExplorePickup(this);
+    this.explorePickup = null;
     // 逆序销毁模块；每个模块只销毁自己的 GameObject。
     this.chests?.destroy();
     this.chests = null;

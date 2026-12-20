@@ -2,8 +2,8 @@
  * 宝箱表现层单测用的最小假 Phaser 场景。
  *
  * 不运行真实 Phaser；记录 `add.image/add.text` 创建的对象，提供可手动推进的
- * `FakeTweens` / `FakeTime`，用来验证 `ChestView` 与 `ChestRewardFx` 的帧序、收纳飞行、
- * 清理与并发语义。只实现表现层实际用到的链式方法。
+ * `FakeTweens` / `FakeTime`，用来验证 `ChestView` 的帧序与开箱表现，以及
+ * `DormPickup` / `ExplorePickup` 的卡片升起、数量滚动、飞行与清理语义。只实现表现层实际用到的链式方法。
  */
 
 export class FakeImage {
@@ -25,11 +25,19 @@ export class FakeImage {
   scaleY = 1;
   displayWidth = 0;
   displayHeight = 0;
+  width = 256;
+  height = 256;
+  name = '';
 
   constructor(x: number, y: number, key: string) {
     this.x = x;
     this.y = y;
     this.texture = { key };
+  }
+
+  setName(name: string): this {
+    this.name = name;
+    return this;
   }
 
   get scale(): number {
@@ -128,12 +136,39 @@ export class FakeText {
   scrollFactor = 1;
   scaleX = 1;
   scaleY = 1;
+  name = '';
+  width = 0;
+  height = 0;
 
   constructor(x: number, y: number, text: string, style: Record<string, unknown> = {}) {
     this.x = x;
     this.y = y;
     this.text = text;
     this.style = style;
+  }
+
+  setName(name: string): this {
+    this.name = name;
+    return this;
+  }
+
+  setText(text: string): this {
+    this.text = text;
+    return this;
+  }
+
+  setResolution(_value: number): this {
+    return this;
+  }
+
+  setLetterSpacing(_value: number): this {
+    return this;
+  }
+
+  setFixedSize(width: number, height: number): this {
+    this.width = width;
+    this.height = height;
+    return this;
   }
 
   get scale(): number {
@@ -336,9 +371,121 @@ export class FakeTime {
   }
 }
 
+
+/** 最小 Graphics 替身：`DormPickup` 只链式调样式与圆角矩形，不读回像素。 */
+export class FakeGraphics {
+  active = true;
+  destroyed = false;
+  depth = 0;
+  name = '';
+
+  fillStyle(..._args: unknown[]): this {
+    return this;
+  }
+
+  lineStyle(..._args: unknown[]): this {
+    return this;
+  }
+
+  fillRoundedRect(..._args: unknown[]): this {
+    return this;
+  }
+
+  strokeRoundedRect(..._args: unknown[]): this {
+    return this;
+  }
+
+  fillRect(..._args: unknown[]): this {
+    return this;
+  }
+
+  clear(): this {
+    return this;
+  }
+
+  setDepth(depth: number): this {
+    this.depth = depth;
+    return this;
+  }
+
+  setName(name: string): this {
+    this.name = name;
+    return this;
+  }
+
+  destroy(): void {
+    if (!this.active) return;
+    this.active = false;
+    this.destroyed = true;
+  }
+}
+
+/** 最小 Container 替身：记录子物件、x/y/显隐/深度/滚动因子。 */
+export class FakeContainer {
+  x: number;
+  y: number;
+  depth = 0;
+  visible = true;
+  active = true;
+  destroyed = false;
+  scrollFactor = 1;
+  name = '';
+  alpha = 1;
+  readonly list: unknown[];
+
+  constructor(x: number, y: number, children: unknown[] = []) {
+    this.x = x;
+    this.y = y;
+    this.list = children;
+  }
+
+  setName(name: string): this {
+    this.name = name;
+    return this;
+  }
+
+  setDepth(depth: number): this {
+    this.depth = depth;
+    return this;
+  }
+
+  setScrollFactor(factor: number): this {
+    this.scrollFactor = factor;
+    return this;
+  }
+
+  setVisible(visible: boolean): this {
+    this.visible = visible;
+    return this;
+  }
+
+  setAlpha(alpha: number): this {
+    this.alpha = alpha;
+    return this;
+  }
+
+  setPosition(x: number, y: number): this {
+    this.x = x;
+    this.y = y;
+    return this;
+  }
+
+  setScale(_scale: number): this {
+    return this;
+  }
+
+  destroy(): void {
+    if (!this.active) return;
+    this.active = false;
+    this.destroyed = true;
+  }
+}
+
 export class FakeScene {
   readonly images: FakeImage[] = [];
   readonly texts: FakeText[] = [];
+  readonly containers: FakeContainer[] = [];
+  readonly graphicsList: FakeGraphics[] = [];
   readonly tweens = new FakeTweens();
   readonly time = new FakeTime();
   /** 记录运行时注册的 sheet 子帧（key → 帧名集合）。 */
@@ -374,6 +521,16 @@ export class FakeScene {
       const label = new FakeText(x, y, text, style);
       this.texts.push(label);
       return label;
+    },
+    graphics: (): FakeGraphics => {
+      const graphics = new FakeGraphics();
+      this.graphicsList.push(graphics);
+      return graphics;
+    },
+    container: (x: number, y: number, children: unknown[] = []): FakeContainer => {
+      const container = new FakeContainer(x, y, children);
+      this.containers.push(container);
+      return container;
     },
   };
 }

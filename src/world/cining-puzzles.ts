@@ -871,8 +871,10 @@ export class CiningPuzzles implements CiningPuzzlesApi {
     const rotation = result.rotation;
     this.lions[index]?.rotateTo(rotation.to, rotation.aligned, this.reduced);
     this.refreshDerived();
+    // 石狮转动与机关同步：与 `rotateTo` 同一拍触发；2026-12-20 邮件 uid=263 起提高可听度
+    // （`stoneTenon` 补中高频石磨/石落层，音量 0.6/0.46；减弱动效仍播，静音由 settings 管）。
     this.play('stoneTurn', {
-      volume: rotation.aligned ? 0.5 : 0.36,
+      volume: rotation.aligned ? 0.6 : 0.46,
       rate: rotation.aligned ? 0.82 : 0.62,
     });
     if (rotation.aligned) {

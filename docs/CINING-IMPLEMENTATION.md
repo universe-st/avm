@@ -77,3 +77,35 @@
 - 改法：`CiningGarden` 移除 `cining-sound` import、`startAmbience` 启动与 `destroy()` 里的 `stopAmbience`；进出/重进/销毁都不再创建或停止环境床。**保留** BGM `ch01Outdoor` 与机关短音（`stoneTenon/bronzeBell/waterIntake`，由 `cining-puzzles` 调 `ciningSfx`）；`cining-sound.ts` 的环境床 API 保留给其它场景复用（`docs/AUDIO-BGM.md` §3.0.5）。
 - 护栏：`test/cining-garden.test.ts` 源码无 `startAmbience/setAmbienceLevel/stopAmbience/ciningSfx`；`test/cining-garden-north.test.ts` 构造/update/destroy 均不调用环境床；`test/cining-sound.test.ts` 生产代码零 `ciningSfx.startAmbience` 等调用点且 API 仍在。
 - 同封邮件前半「慈宁宫的 bgm 在首页测试窗口看不到」：真 Chromium 复现为测试入口音乐区固定 3 行（390×844 触屏）/5 行（桌面）的内滚窗把排第 9 的《梁上君子 · 变调》藏在视口外；改为 2 列 `Grid` 全量展示 `bgmMenuItems()`（短标题由 `BGM_TRACKS.label` 的《…》派生，播放中 ▶ 前缀 + 高亮 + 状态行），触屏场景区可见行数 3→2。证据 `.evidence/email/262/`、`docs/STAGE-PREVIEW.md` §13。
+
+
+## 263 探索开箱 / 石狮音效与寝室同款「获得物品」动画（2026-12-20）
+
+用户邮件 uid=263：「宝箱打开时、石狮子转动时应该有音效。探索中获得物品时，出现的动画效果应该照搬寝室里获取物品时的动画效果。」
+
+### 宝箱开箱音（御膳房 15 箱 + 慈宁宫 20 箱共用）
+
+- 新增 `CiningSoundGraph.chestOpen` / `CiningSoundEngine.chestOpen`（`src/audio/cining-sound.ts`）：盖板弹开带通噪声 + 下滑正弦托底 + 锁扣轻响 + 三颗上行清亮音（880 / 1174.66 / 1568 Hz，含很轻的八度泛音），不新增资源、不新建 AudioContext，走 `settings.sfx` 与 `settings.muted`，独立 `chest` 节流 slot（与 `stone` / `bell` / `water` 互不抢占）。
+- `ChestView.playOpen()` 在打开瞬间调 `ciningSfx.chestOpen({ volume: 0.5 })`，位置在 `reduced` 短路**之前**：减弱动效仍播开箱音、只跳视觉位移；重复 / 已开 / 动画中调用仍 `return false` 不重复响。御膳房原先只在 `!this.reduced` 下播的 `latch` 已移除，慈宁宫此前无开箱音；现在两关同源、由共享 `ChestView` 一处触发。合成器不可用（HTML5 / 无音频宿主）静默降级，不阻断开箱。
+- DEV 可观测：`window.__avmCiningSfx.last === 'chest'`、`count` 递增、`probe().peak` 可测；`settings.muted` / 零音量时 `chestOpen()` 返回 false，不建节点、不占节流名额、不记录 trace。
+
+### 石狮转动音（此前已接线，本次增强可听度）
+
+- 审计：`CiningPuzzles.onLion()`（`src/world/cining-puzzles.ts`）在 `lions[index].rotateTo(...)` 同一拍调 `play('stoneTurn')` → `ciningSfx.stoneTenon({ aligned, volume })`；`CiningLionVisual.update → CiningLionTurn.update` 驱动 48 帧转动（420ms/90°）；对齐 / 错位后 180 / 240ms 再补 `stoneWrong` / `water`。实机探查证明旧版已触发（`__avmCiningSfx.last=stone/stone-aligned`），但旧合成分是三段低频（96→58Hz 闷响、222/260Hz 带通噪声、900Hz 细砂砾），手机扬声器几乎放不出（实测输出峰值仅 ~0.04–0.13）——这就是「石狮子转动时没听到」的原因。
+- 改法：`stoneTenon` 补「石磨」扫频带通噪声（1150→520Hz、0.34 增益）与 430/520Hz 撞击层，砂砾提到 0.24；对位再加一记 780Hz 清响；`onLion` 音量 0.36/0.5 → 0.46/0.6（`aligned = rate >= 0.8` 约定不变、仍与 `rotateTo` 同拍）。不新增素材、不改机关判定 / 存档。
+
+### 探索「获得物品」动画（寝室同款 `DormPickup`）
+
+- 抽取 / 扩展：`DormPickup`（`src/ui/dorm-pickup.ts`）增加可选 `PickupDisplayOptions`（`cardY` 固定屏幕 y、`toScreen` 入队时世界→屏幕换算）；**不传时寝室行为/观感完全不变**（仍 `feetY > 830` 让到 440、默认 930；图标起点不扣相机）。识能碎屑卡片图标补 `CHIP_GEM_COLOR` 暖金 tint（寝室原有物品不涉及）。
+- 新增 `src/ui/explore-pickup.ts`：`ExplorePickup` 直接包 `DormPickup`——同一张「获得物品 / 物品名 ×数量 / 用途」卡片、同一套 360ms 升起 → 420ms 数量滚动 → 1650ms 阅读 → 340ms 飞向右上菜单（`stage-header-menu` 中心）的节奏；减弱动效下直接静态显示终值 1650ms（同寝室语义）。`cardY` 设计 930（矮屏 `min(930, height−140)`）；入队时按相机 `getWorldPoint(0,0)` 与 zoom 换算屏幕坐标（卡片 / 图标都是 `scrollFactor 0`，相机滚动后仍在屏幕层正确位置）；每场景一个实例（`getExplorePickup(scene, reduced)` / `destroyExplorePickup(scene)`），`sync(dt, available, page)` 每帧推进，`available=false`（模态 / 暂停）隐藏并停表。
+- 适配：`src/ui/dorm-feedback-model.ts` 新增 `chestPickupRows(ChestReward[])`（按 `ITEM_ORDER` 排、同 id 合并、≤0 / 非物品丢弃）与 `dropPickupRows(DropBundle)`（只取背包物品，含碎屑；情绪 / 品格碎片仍走原提示，不是背包物品）；`pickupRows` 返回类型收成 `PickupRow[]`。
+- 接入：慈宁宫 `CiningChests.open → ChestView.playOpen → getExplorePickup`（`reduced` 仍把奖励入队为静态卡片）；`CiningEnemies.collectLoot` 拾取战利品时 `showDrops`（图标从掉落点升起）；御膳房 `chest.view.playOpen` 同上，`pickUpGroundDrop` 调 `showDrops`。两场景 `update()` 最前 `explorePickup.sync(...)`（御膳房仅 `phase==='explore'` 且无对话 / 选项 / 菜单 / 地图 / 教学 / 演出时 available；慈宁宫 `!hardPaused()`）；`create()` 取实例并重置，`SHUTDOWN` 调 `destroyExplorePickup(this)` 并置空（场景实例复用）。
+- 删除旧 `src/ui/chest-reward-fx.ts`（`ChestRewardFx` / 飞入「收纳」徽记，已无任何 `src/` 调用）；`test/chest-presentation.test.ts` 改为覆盖共享开箱音、`chestPickupRows/dropPickupRows` 与两关接线，旧 `ChestRewardFx` 单测移除；新增 `test/explore-pickup.test.ts`（升起 / 数量滚动 / 飞行 / 多件排队 / 减弱动效 / available 暂停 / 相机换算 / 离场清理 / 不写存储 / 寝室原有观感回归）。
+- 资源：`CH01_KITCHEN_ASSET_KEYS.chest.badge` / `chest_badge.png` 保留登记但当前无运行期引用（不删 key / 资源，避免牵动 bundles / catalog / 资源计数）。
+
+### 验证（2026-12-20）
+
+- `pnpm check` exit 0：typecheck + **248 文件 / 2626 用例** + `assets:check` 408 key / 408 url + 通行格（509 / 1782）全部通过。定向新增 / 更新：`test/chest-presentation.test.ts`、`test/explore-pickup.test.ts`、`test/cining-sound.test.ts`、`test/cining-chest-world.test.ts`、`test/ui-c10-dorm-feedback.test.ts`。
+- 实机 390×844 DPR2 触屏真 Chromium 证据 `.evidence/email/263/`：`report.json`（采样 / 峰值 / 断言全过，四个场景 console 0 error）；关键帧 `cining-chest-01-rise.png`、`cining-chest-02-card-roll.png`、`cining-chest-03-card-full.png`、`cining-chest-04-read.png`、`cining-chest-05-fly.png`、`cining-chest-06-after.png`、`cining-reduced-card.png`、`kitchen-chest-01..04-*.png`、`kitchen-muted-card.png`、`cining-lion-before/turning/after/water.png`；脚本 `.evidence/scripts/verify-mail-263-chest-sfx-pickup-2026-12-20.mjs`（另有探查脚本 `probe-263*.mjs`）。
+- 实机要点：慈宁宫按 E 开箱 → `__avmCiningSfx.last=chest`（count 2 = `attach()` 的 ambient-stop + chest）、probe 峰值 0.1687、卡片 `(360,930)` scrollFactor 0、图标从箱口屏幕坐标 (360,1126) 升起、数量 ×0→×1、飞向右上菜单 `(632,112)` 后清零；减弱动效卡片直接 `识能碎屑 ×1` 静态可见 1650ms 且开箱音仍响（last=chest）；御膳房开箱同 trace + 卡片（「喵仔小馒头 ×1」→「识能碎屑 ×1」，多件排队），静音对照箱 count 不变但卡片照出；石狮按 E 状态 `[0,3,1,2]→[1,3,1,2]`、`last=stone-aligned`、峰值 0.088，第二次转 `last=stone`、状态 `[2,3,1,2]`；全部预览场景 localStorage 前后一致、console 0 error。
+- 未覆盖：未重打包 APK、未做实体手机听感验收（听感结论基于合成参数量化与 Chromium headless 输出峰值）；未在正式整章自然流程里重走开箱（沿用预览 + 单测同一条 `interact → FieldBag → ChestView` 路径）。

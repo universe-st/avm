@@ -249,45 +249,63 @@ class CiningSoundGraph {
   /**
    * 石榫转动（石狮底盘）。
    *
-   * 三层：石头撞击（带通噪声）、低频闷响（下滑正弦）、砂砾摩擦（第二记短噪声）。
-   * `aligned` 时多一层空腔余音 —— 对位的狮子「坐进槽里」，听感要更实。
+   * 2026-12-20 邮件 uid=263「石狮子转动时应该有音效」：原实现只有 58–96Hz 闷响 +
+   * 222Hz 带通噪声，手机扬声器几乎放不出来（实测输出峰值 ~0.04–0.13）。现在补上
+   * 中高频的「石面磨过石槽」与石落清响，四层：石头撞击（带通噪声）、低频托底（下滑正弦）、
+   * 石磨（1150→520Hz 带通噪声扫频）、砂砾（窄带噪声）。`aligned` 时多一层空腔余音 ——
+   * 对位的狮子「坐进槽里」，听感更实、更亮。
    */
   stoneTenon(options: { aligned?: boolean; volume?: number } = {}): void {
-    const scale = ciningSfxGain(settings.sfx, settings.muted, options.volume ?? 0.34);
+    const scale = ciningSfxGain(settings.sfx, settings.muted, options.volume ?? 0.42);
     if (scale <= 0.001 || this.disposed) return;
     const context = this.context;
     const t = context.currentTime + 0.01;
     const bus = this.busFor(scale);
     if (!bus) return;
 
-    // 1) 撞击：0.2s 噪声切片过 220Hz 带通，8ms 起音、150ms 指数衰减。
+    // 1) 撞击：0.2s 噪声切片过中频带通，6ms 起音、170ms 指数衰减。
     const burst = context.createBufferSource();
     burst.buffer = this.noise();
     const burstFilter = context.createBiquadFilter();
     burstFilter.type = 'bandpass';
-    burstFilter.frequency.value = options.aligned === true ? 260 : 222;
-    burstFilter.Q.value = 1.1;
+    burstFilter.frequency.value = options.aligned === true ? 520 : 430;
+    burstFilter.Q.value = 1.0;
     const burstGain = context.createGain();
     burstGain.gain.setValueAtTime(0, t);
-    burstGain.gain.linearRampToValueAtTime(0.85, t + 0.008);
-    burstGain.gain.exponentialRampToValueAtTime(0.0008, t + 0.16);
+    burstGain.gain.linearRampToValueAtTime(0.95, t + 0.006);
+    burstGain.gain.exponentialRampToValueAtTime(0.0008, t + 0.18);
     burst.connect(burstFilter).connect(burstGain).connect(bus.node);
     burst.start(t, 0.31, 0.2);
 
-    // 2) 闷响：96 → 58Hz，石头压在石槽上的「咚」。
+    // 2) 闷响：96 → 58Hz，石头压在石槽上的「咚」（托底，不单独承担可听度）。
     const thump = context.createOscillator();
     thump.type = 'sine';
     thump.frequency.setValueAtTime(96, t);
     thump.frequency.exponentialRampToValueAtTime(58, t + 0.18);
     const thumpGain = context.createGain();
     thumpGain.gain.setValueAtTime(0, t);
-    thumpGain.gain.linearRampToValueAtTime(0.3, t + 0.012);
+    thumpGain.gain.linearRampToValueAtTime(0.32, t + 0.012);
     thumpGain.gain.exponentialRampToValueAtTime(0.0006, t + 0.24);
     thump.connect(thumpGain).connect(bus.node);
     thump.start(t);
     thump.stop(t + 0.26);
 
-    // 3) 砂砾：+45ms 的一记窄带噪声，给出「磨」的质感。
+    // 3) 石磨：带通噪声从 1150Hz 扫到 520Hz，0.3s 收尾 —— 手机外放也能听到「转」的质感。
+    const slide = context.createBufferSource();
+    slide.buffer = this.noise();
+    const slideFilter = context.createBiquadFilter();
+    slideFilter.type = 'bandpass';
+    slideFilter.frequency.setValueAtTime(1150, t + 0.015);
+    slideFilter.frequency.exponentialRampToValueAtTime(520, t + 0.26);
+    slideFilter.Q.value = 0.8;
+    const slideGain = context.createGain();
+    slideGain.gain.setValueAtTime(0, t + 0.015);
+    slideGain.gain.linearRampToValueAtTime(0.34, t + 0.05);
+    slideGain.gain.exponentialRampToValueAtTime(0.0005, t + 0.32);
+    slide.connect(slideFilter).connect(slideGain).connect(bus.node);
+    slide.start(t + 0.015, 0.12, 0.33);
+
+    // 4) 砂砾：+45ms 的一记窄带噪声，给出「磨」的颗粒感。
     const grit = context.createBufferSource();
     grit.buffer = this.noise();
     const gritFilter = context.createBiquadFilter();
@@ -296,31 +314,135 @@ class CiningSoundGraph {
     gritFilter.Q.value = 2.2;
     const gritGain = context.createGain();
     gritGain.gain.setValueAtTime(0, t + 0.045);
-    gritGain.gain.linearRampToValueAtTime(0.16, t + 0.055);
+    gritGain.gain.linearRampToValueAtTime(0.24, t + 0.055);
     gritGain.gain.exponentialRampToValueAtTime(0.0005, t + 0.17);
     grit.connect(gritFilter).connect(gritGain).connect(bus.node);
     grit.start(t + 0.045, 0.72, 0.14);
 
-    const nodes: AudioNode[] = [burst, burstFilter, burstGain, thump, thumpGain, grit, gritFilter, gritGain];
-    const sources: AudioScheduledSourceNode[] = [burst, thump, grit];
+    const nodes: AudioNode[] = [
+      burst, burstFilter, burstGain, thump, thumpGain,
+      slide, slideFilter, slideGain, grit, gritFilter, gritGain,
+    ];
+    const sources: AudioScheduledSourceNode[] = [burst, thump, slide, grit];
 
     if (options.aligned === true) {
-      // 4) 对位余音：190Hz 短腔体，比撞击长一倍，像石头落进凹槽。
+      // 5) 对位余音：210Hz 短腔体 + 一记 780Hz 石落清响，比撞击长，像石头落进凹槽。
       const cavity = context.createOscillator();
       cavity.type = 'sine';
-      cavity.frequency.setValueAtTime(190, t + 0.02);
+      cavity.frequency.setValueAtTime(210, t + 0.02);
       const cavityGain = context.createGain();
       cavityGain.gain.setValueAtTime(0, t + 0.02);
-      cavityGain.gain.linearRampToValueAtTime(0.12, t + 0.04);
+      cavityGain.gain.linearRampToValueAtTime(0.16, t + 0.04);
       cavityGain.gain.exponentialRampToValueAtTime(0.0004, t + 0.42);
       cavity.connect(cavityGain).connect(bus.node);
       cavity.start(t + 0.02);
       cavity.stop(t + 0.44);
-      nodes.push(cavityGain);
-      sources.push(cavity);
+      const clack = context.createOscillator();
+      clack.type = 'sine';
+      clack.frequency.setValueAtTime(780, t + 0.03);
+      const clackGain = context.createGain();
+      clackGain.gain.setValueAtTime(0, t + 0.03);
+      clackGain.gain.linearRampToValueAtTime(0.14, t + 0.042);
+      clackGain.gain.exponentialRampToValueAtTime(0.0004, t + 0.3);
+      clack.connect(clackGain).connect(bus.node);
+      clack.start(t + 0.03);
+      clack.stop(t + 0.32);
+      nodes.push(cavityGain, clackGain);
+      sources.push(cavity, clack);
     }
 
-    this.finishVoice({ nodes, sources }, 520, bus);
+    this.finishVoice({ nodes, sources }, 620, bus);
+  }
+
+  /**
+   * 宝箱开启（2026-12-20 邮件 uid=263）：御膳房 15 箱 / 慈宁宫 20 箱共用。
+   *
+   * 三层：箱盖弹开的木石闷响（带通噪声 + 下滑正弦）、锁扣轻响、三颗上行的清亮音
+   * （880 → 1174.7 → 1568Hz，刻意放在手机扬声器最敏感的频段，不靠低频）。
+   * 纯短音、不建循环、不改 `VOICE_CAP` 口径；静音/零音量时直接不算一次触发。
+   */
+  chestOpen(options: { volume?: number } = {}): void {
+    const scale = ciningSfxGain(settings.sfx, settings.muted, options.volume ?? 0.5);
+    if (scale <= 0.001 || this.disposed) return;
+    const context = this.context;
+    const t = context.currentTime + 0.01;
+    const bus = this.busFor(scale);
+    if (!bus) return;
+    const nodes: AudioNode[] = [];
+    const sources: AudioScheduledSourceNode[] = [];
+
+    // 1) 盖板弹开：「咔」的带通噪声（620Hz，Q 1.1）+ 下滑正弦托底。
+    const pop = context.createBufferSource();
+    pop.buffer = this.noise();
+    const popFilter = context.createBiquadFilter();
+    popFilter.type = 'bandpass';
+    popFilter.frequency.value = 620;
+    popFilter.Q.value = 1.1;
+    const popGain = context.createGain();
+    popGain.gain.setValueAtTime(0, t);
+    popGain.gain.linearRampToValueAtTime(0.8, t + 0.006);
+    popGain.gain.exponentialRampToValueAtTime(0.0008, t + 0.14);
+    pop.connect(popFilter).connect(popGain).connect(bus.node);
+    pop.start(t, 0.18, 0.16);
+    nodes.push(pop, popFilter, popGain);
+    sources.push(pop);
+
+    const thunk = context.createOscillator();
+    thunk.type = 'sine';
+    thunk.frequency.setValueAtTime(180, t);
+    thunk.frequency.exponentialRampToValueAtTime(96, t + 0.16);
+    const thunkGain = context.createGain();
+    thunkGain.gain.setValueAtTime(0, t);
+    thunkGain.gain.linearRampToValueAtTime(0.3, t + 0.01);
+    thunkGain.gain.exponentialRampToValueAtTime(0.0005, t + 0.22);
+    thunk.connect(thunkGain).connect(bus.node);
+    thunk.start(t);
+    thunk.stop(t + 0.24);
+    nodes.push(thunkGain);
+    sources.push(thunk);
+
+    // 2) 锁扣：+40ms 的一记窄带「嗒」。
+    const latch = context.createBufferSource();
+    latch.buffer = this.noise();
+    const latchFilter = context.createBiquadFilter();
+    latchFilter.type = 'bandpass';
+    latchFilter.frequency.value = 1800;
+    latchFilter.Q.value = 3.0;
+    const latchGain = context.createGain();
+    latchGain.gain.setValueAtTime(0, t + 0.04);
+    latchGain.gain.linearRampToValueAtTime(0.22, t + 0.048);
+    latchGain.gain.exponentialRampToValueAtTime(0.0004, t + 0.12);
+    latch.connect(latchFilter).connect(latchGain).connect(bus.node);
+    latch.start(t + 0.04, 0.6, 0.1);
+    nodes.push(latchFilter, latchGain);
+    sources.push(latch);
+
+    // 3) 三颗上行的「获得」提示音（固定音符，不掷随机）。
+    const notes: readonly { readonly at: number; readonly freq: number; readonly gain: number; readonly decay: number }[] = [
+      { at: 0.1, freq: 880, gain: 0.2, decay: 0.34 },
+      { at: 0.19, freq: 1174.66, gain: 0.18, decay: 0.38 },
+      { at: 0.28, freq: 1568, gain: 0.16, decay: 0.5 },
+    ];
+    for (const note of notes) {
+      const start = t + note.at;
+      // 基音 + 一个很轻的八度泛音：像小铜片/木片，而不是电子蜂鸣。
+      for (const [ratio, level] of [[1, 1], [2, 0.22]] as const) {
+        const osc = context.createOscillator();
+        osc.type = 'sine';
+        osc.frequency.value = note.freq * ratio;
+        const gain = context.createGain();
+        gain.gain.setValueAtTime(0, start);
+        gain.gain.linearRampToValueAtTime(note.gain * level, start + 0.008);
+        gain.gain.exponentialRampToValueAtTime(0.0003, start + note.decay);
+        osc.connect(gain).connect(bus.node);
+        osc.start(start);
+        osc.stop(start + note.decay + 0.02);
+        nodes.push(gain);
+        sources.push(osc);
+      }
+    }
+
+    this.finishVoice({ nodes, sources }, 1000, bus);
   }
 
   /**
@@ -657,7 +779,7 @@ export class CiningSoundEngine {
 
   /** 石狮石榫。 */
   stoneTenon(options: { aligned?: boolean; volume?: number } = {}): boolean {
-    const level = ciningSfxGain(settings.sfx, settings.muted, options.volume ?? 0.34);
+    const level = ciningSfxGain(settings.sfx, settings.muted, options.volume ?? 0.42);
     // 静音/零音量直接算「没播」，也不占节流名额：解除静音后第一下仍然要响。
     if (level <= 0.001) return false;
     const graph = this.ensureGraph();
@@ -665,6 +787,20 @@ export class CiningSoundEngine {
     if (!this.gate('stone')) return false;
     graph.stoneTenon(options);
     this.record(options.aligned === true ? 'stone-aligned' : 'stone', level);
+    return true;
+  }
+
+  /** 宝箱开启（御膳房 / 慈宁宫共用；每口箱一次）。 */
+  chestOpen(options: { volume?: number } = {}): boolean {
+    const level = ciningSfxGain(settings.sfx, settings.muted, options.volume ?? 0.5);
+    // 静音/零音量直接算「没播」，也不占节流名额：解除静音后第一下仍然要响。
+    if (level <= 0.001) return false;
+    const graph = this.ensureGraph();
+    if (!graph) return false;
+    // 独立 slot：与石狮 / 铃 / 水互不抢占节流；同箱连点 90ms 内只响一次且 ChestView 本身幂等。
+    if (!this.gate('chest')) return false;
+    graph.chestOpen(options);
+    this.record('chest', level);
     return true;
   }
 
