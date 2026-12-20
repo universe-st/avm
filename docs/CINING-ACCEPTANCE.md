@@ -203,3 +203,17 @@
 - 改动文件：`src/map/rooms/ch01-cining.ts`（20 个 `at` 与注释）、`src/world/cining-chests.ts`（构造器加仅测试用的可选箱子列表注入，用于「多箱同时候选取最近」）、`test/cining-map.test.ts`、`test/cining-chest-world.test.ts`、`docs/CINING-MAP-C1.md`、`docs/PLAN-CINING-PALACE.md`、本文件与 `docs/images/cining-chests/before-after-overview.png`。碰撞、地形、机关、巡逻、奖励与资源均未改。
 - 护栏：`test/cining-map.test.ts` 固化新坐标表、13 区全覆盖 / 每区 1–3 箱 / 任意两箱 ≥6 格 / 每箱 ≥2 面贴墙水门，以及按门 → 双闩 → 北拱门的分阶段可达；时空 BFS（避开全部实时视锥）与点位互不踩格照旧覆盖全部 20 箱。`test/cining-chest-world.test.ts` 用相邻合成箱继续覆盖近者优先。
 - 验证与证据：`pnpm check` exit 0（typecheck + 250 文件 / 2654 用例，assets:check/assets:pass 全过）；新旧对照全图 [before-after-overview.png](images/cining-chests/before-after-overview.png)（脚本 `.evidence/cining-chests-rework/render-overview.py` 从真值生成，日志 `.evidence/cining-chests-rework-check.log`，均只作验收证据）。本轮未重打 APK、未做实体手机验收。
+
+## 0.1.106 发版（2026-12-20 · 桥端拉直贴合、断桥池倒影换 24 帧游动锦鲤）
+
+纳入 0.1.105 之后的视觉改动：`f558047`（桥与桥座生成物调色：降饱和 / 压高光 / 略偏冷白，实机桥面受光区 lum 0.80→0.68、sat 0.24→0.16）；`d70886f`（① `straighten_ends()` 把桥左右端拉直成垂直边，桥图 1344×576 整格贴合池岸；② 南池 `reflection.webp` 整套删除，断桥池换 8 条 24 帧游动锦鲤：4 张 3072×176 sprite strip，Seedream 静图 + 4 段 MiniMax-H3 5s 游动序列 → 24 帧绿幕抠像 → 统一缩放拼条，运行期 `prepareKoiFrames` / `CINING_KOI_ANIM` 帧动画 + 水带轨迹）。详见 `docs/CINING-VISUAL-REVIEW.md` §11.8 / §12、`docs/ASSET-CREDITS.md` §42–43。
+
+- 版本递增提交 `1905de8`（versionName **0.1.106** / versionCode **107**）。
+- `pnpm check` 退出码 0：**252 测试文件 / 2672 用例**全过，`assets:check` 415 key / 415 URL 通过，`assets:pass` 通过（可走格 509 / 1782）。
+- `pnpm android:release` 退出码 0：主脚本 `dist/assets/index-DH3rt-Xc.js` 2,863.77 kB（gzip 817.23 kB）。产物 `dist/android/assassins-vs-miners-0.1.106.apk`，**99,313,150 字节**，SHA-256 `b1afc0f8d1a7a2b0ff01a950e2cf357ff0f569dee5ca0f879418246edce4f6ab`。
+- `aapt dump badging`：`com.universest.avm` / versionCode **107** / versionName **0.1.106** / minSdk 21 / target 36。`apksigner verify -v --print-certs` 退出码 0，v1、v2 均 true；签名者 `CN=Universest, OU=Games, O=Universest, L=Shanghai, ST=Shanghai, C=CN`，证书 SHA-256 `8e965642e1f0d78794024d225c7a5afd6b86b98182e4308aa4673a610fb7f6c5`。
+- APK 内容：908 个条目；`assets/www/assets/img/map/ch01/cining/koi/koi-swim-0..3.webp`（162,680 / 152,512 / 167,796 / 138,266 B）与 `puzzle/bridge.webp` 168,744 B 均在包内；`koi-swim-0.webp` 解包 SHA-256 与入库一致（`fe9987a830755a095088…`）；包内无 `reflection.webp`。
+- 坚果云：`刺客大战矿工/刺客大战矿工-Android-v0.1.106-20261220-1639-桥端贴合与断桥池锦鲤游动.apk` 上传成功；远端 stat 99,313,150 字节；回读下载（`/tmp/avm-readback-0.1.106/`）SHA-256 与本地一致、`cmp` 逐字节一致。核实后删除云端旧 0.1.105 APK，目录保留 0.1.106 APK、御膳房流程 MP4 与老麦八方向 ZIP。
+- 汇报邮件：已发 `kuangthree@qq.com`（messageId `<fd018161-7a75-4558-1abc-a9c319c48ace@qq.com>`），主题「慈宁宫：桥端拉直贴合 + 断桥池倒影改 24 帧游动锦鲤（含截图）」，附 4 张截图（board-pond-before-after.jpg / koi-contact.jpg / board-bridge-before-after.jpg / join-after.jpg）。
+- 发版取证 `.evidence/release-0.1.106/`（check-final.log、android-release.log、aapt-badging.txt、apksigner.txt、apk-sha256.txt、cloud-stat.txt、cloud-readback.txt、cloud-ls.txt、apk-content-koi.txt）。
+- 本轮只做全量检查、APK 构建 / 签名 / 内容核验与云端回读；未做实体手机安装或操作验收。
