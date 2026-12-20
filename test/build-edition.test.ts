@@ -1,12 +1,15 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
+  ANDROID_EDITIONS,
   DEFAULT_EDITION,
   DEFAULT_SERVE_EDITION,
   EDITIONS,
+  androidEditionProfile,
   androidApkFileName,
   editionTag,
   parseEditionArg,
+  renderCordovaConfig,
   resolveEdition,
 } from '../tools/build-edition.mjs';
 
@@ -116,6 +119,71 @@ describe('APK 产物命名（两版必须能区分）', () => {
     ];
     expect(new Set(names).size).toBe(4);
     for (const name of names) expect(name).toMatch(/^assassins-vs-miners-\d+\.\d+\.\d+-(goldenfinger|releaseedition)(-debug)?\.apk$/);
+  });
+});
+
+describe('安装身份（2026-12-20：两版不同包名 + 不同签名 + 同装）', () => {
+  it('金手指版与发布版的包名、显示名、图标目录、签名配置全部不同', () => {
+    const gf = androidEditionProfile('goldenfinger');
+    const rel = androidEditionProfile('release');
+    expect(gf).toBe(ANDROID_EDITIONS.goldenfinger);
+    expect(rel).toBe(ANDROID_EDITIONS.release);
+    expect(gf.packageId).toBe('com.universest.avm.goldenfinger');
+    expect(rel.packageId).toBe('com.universest.avm');
+    expect(gf.packageId).not.toBe(rel.packageId);
+    expect(gf.displayName).toBe('刺客vs矿工·金手指版');
+    expect(rel.displayName).toBe('刺客vs矿工');
+    expect(gf.iconDir).toBe('res/icon/android-goldenfinger');
+    expect(rel.iconDir).toBe('res/icon/android');
+    expect(gf.signingProperties).toBe('keystore.goldenfinger.properties');
+    expect(rel.signingProperties).toBe('keystore.properties');
+    expect(gf.signingProperties).not.toBe(rel.signingProperties);
+    expect(() => androidEditionProfile('turbo' as never)).toThrow(/未知 edition/);
+  });
+
+  it('renderCordovaConfig：只换 widget 包名、name 与图标目录，版本与平台设置不动', () => {
+    const base = read('cordova/config.xml');
+    expect(renderCordovaConfig(base, 'release')).toBe(base);
+    const gf = renderCordovaConfig(base, 'goldenfinger');
+    expect(gf).toMatch(/<widget id="com\.universest\.avm\.goldenfinger" version="[^"]+" android-versionCode="\d+"/);
+    expect(gf).toContain('<name>刺客vs矿工·金手指版</name>');
+    expect(gf).not.toContain('src="res/icon/android/');
+    expect(gf).not.toContain('foreground="res/icon/android/');
+    expect(gf).not.toContain('background="res/icon/android/');
+    for (const density of ['ldpi', 'mdpi', 'hdpi', 'xhdpi', 'xxhdpi', 'xxxhdpi']) {
+      expect(gf).toContain(`src="res/icon/android-goldenfinger/ic_launcher_${density}.png"`);
+      expect(gf).toContain(`foreground="res/icon/android-goldenfinger/ic_launcher_foreground_${density}.png"`);
+      expect(gf).toContain(`background="res/icon/android-goldenfinger/ic_launcher_background_${density}.png"`);
+    }
+    expect(gf.match(/<name>/g)?.length).toBe(1);
+    expect(gf).toContain('<preference name="Orientation" value="portrait" />');
+  });
+
+  it('make-build-json 按 edition 读对应签名配置，不打印密码', () => {
+    const make = read('tools/make-build-json.mjs');
+    expect(make).toContain("androidEditionProfile(resolved.edition)");
+    expect(make).toContain("join(ROOT, 'cordova/keys', profile.signingProperties)");
+    expect(make).toContain('resolveEdition({ argv: process.argv.slice(2)');
+    expect(make).not.toContain("console.log(props");
+    expect(make).not.toContain('console.log(config');
+  });
+
+  it('build-android 每版构建前临时渲染配置，finally 原样恢复发布版基准', () => {
+    const build = read('tools/build-android.mjs');
+    expect(build).toContain("const baseCordovaConfig = readFileSync(cordovaConfigPath, 'utf-8')");
+    expect(build).toContain('renderCordovaConfig(baseCordovaConfig, edition)');
+    expect(build).toContain("`--edition=${edition}`");
+    // Cordova prepare 不会去旧包名目录找 MainActivity.java；切换包名后首次构建前必须先迁移。
+    expect(build).toContain('function relocateCordovaActivity(packageId)');
+    expect(build).toContain('relocateCordovaActivity(androidEditionProfile(edition).packageId)');
+    const write = build.indexOf("writeFileSync(cordovaConfigPath, renderCordovaConfig(baseCordovaConfig, edition)");
+    const tryBlock = build.indexOf('try {', write);
+    const restore = build.indexOf('writeFileSync(cordovaConfigPath, baseCordovaConfig,', tryBlock);
+    const relocate = build.indexOf('relocateCordovaActivity(androidEditionProfile(edition).packageId)', tryBlock);
+    expect(write).toBeGreaterThan(0);
+    expect(tryBlock).toBeGreaterThan(write);
+    expect(relocate).toBeGreaterThan(tryBlock);
+    expect(restore).toBeGreaterThan(tryBlock);
   });
 });
 

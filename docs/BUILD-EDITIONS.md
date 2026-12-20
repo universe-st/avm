@@ -1,9 +1,9 @@
 # 构建版本：金手指版 vs 发布版
 
 > 来源：2026-12-20 邮件 uid=264「avm-打包流程及测试修改」。
-> 代码真值：`tools/build-edition.mjs`（参数解析/APK 命名）、`vite.config.ts`（构建期 define）、
-> `tools/build-android.mjs`（Android 打包）、`package.json`（脚本）。
-> 护栏：`test/build-edition.test.ts`、`test/goldenfinger.test.ts`、`test/bgm-menu-model.test.ts`。
+> 代码真值：`tools/build-edition.mjs`（参数解析/APK 命名/Android 安装身份/配置渲染）、
+> `vite.config.ts`（构建期 define）、`tools/build-android.mjs`（Android 打包）、`package.json`（脚本）。
+> 护栏：`test/build-edition.test.ts`、`test/app-icon.test.ts`、`test/goldenfinger.test.ts`、`test/bgm-menu-model.test.ts`。
 
 ## 1. 定义
 
@@ -12,6 +12,10 @@
 | 标题左下角「测试」入口 | 有（点开舞台清单 + 音乐试听） | **没有**（按钮、`stage-list-modal`、`dev/stage-*` 全部不进产物） |
 | 设置里的「金手指」页 | 有：可改当前周目等级/经验/当前 HP/零钱/背包道具 | **没有**（页签与面板代码都不在产物里） |
 | `?stage=` / `__AVM__.stages` | 可用（验收后门） | 不可用（BootScene 不解析 `stage`，`__AVM__.stages` 恒为 `null`） |
+| Android 包名 | `com.universest.avm.goldenfinger` | `com.universest.avm`（不变） |
+| Android 显示名 | `刺客vs矿工·金手指版` | `刺客vs矿工`（不变） |
+| Android 图标 | `cordova/res/icon/android-goldenfinger/`（左下角金手指角标） | `cordova/res/icon/android/`（原图标） |
+| Android 签名 | `cordova/keys/avm-goldenfinger.keystore`（独立） | `cordova/keys/avm-release.keystore`（原 key） |
 | 用途 | 作者/验收/调试（含 Android 可装「金手指包」） | 发给玩家/上传分发的正式包 |
 
 **不要和 `--release` 混淆**：`tools/build-android.mjs --release` 一直表示「Cordova 签名发布构建」，
@@ -54,6 +58,29 @@ APK 统一放 `dist/android/`，文件名由 `androidApkFileName()` 生成：
 
 （Web 构建产物仍是 `dist/`；`pnpm build` 默认发布版，`pnpm build:goldenfinger` 默认金手指版。）
 
+### 3.1 两版可同时安装（2026-12-20 追加）
+
+金手指版与发布版是两个独立 Android App，同一台手机可同时安装、各自更新：
+
+- **包名不同**（Android 安装身份由 applicationId 决定）：金手指版 `com.universest.avm.goldenfinger`，
+  发布版保持 `com.universest.avm`。这是「能同时安装」的根本；
+- **签名不同**：金手指版用独立 keystore `cordova/keys/avm-goldenfinger.keystore`（alias `avm-goldenfinger`，
+  RSA 4096，证书 SHA-256 `C3:96:31:AA:CA:B9:1B:1A:18:17:59:05:BC:54:7D:A7:82:5F:CE:13:85:C2:84:17:93:8F:AF:C8:0D:CD:EA:50`）；
+  发布版继续用原 `avm-release.keystore`（alias `avm`、原包名、原签名），所以已装 0.1.108 发布版的玩家
+  可以正常覆盖升级到 0.1.109，不会因换签名被迫卸载；
+- **显示名不同**：`刺客vs矿工·金手指版` / `刺客vs矿工`，桌面上能区分两份；
+- **图标不同**：金手指版六密度传统图标与自适应前景层左下角叠一枚原创金手指角标（墨黑圆底 + 鎏金环 +
+  金色上指食指），不依赖第三方 emoji 字体；生成器 `python3 tools/make-goldenfinger-icon.py`，
+  输出 `cordova/res/icon/android-goldenfinger/`，预览板 `docs/images/build-editions/goldenfinger-icon.png`。
+
+实现方式：`ANDROID_EDITIONS`（`tools/build-edition.mjs`）是包名/显示名/图标目录/签名配置名的唯一真值；
+`cordova/config.xml` 仍是发布版基准模板，`build-android.mjs` 每版 `cordova build` 前用
+`renderCordovaConfig()` 临时改写 widget `id`、`<name>` 与三处图标目录，`finally` 原样恢复；
+`make-build-json.mjs --edition=<edition>` 按版本选择 `cordova/keys/keystore.properties`（发布版）或
+`cordova/keys/keystore.goldenfinger.properties`（金手指版）。两个 properties 与 keystore 都在 gitignored 的
+`cordova/keys/`，发布版 properties 已单独离线备份；**金手指版的新 keystore 与密码也需要另做离线备份**，
+丢失后已装的金手指版无法覆盖升级。
+
 ## 4. 发版 /「打包传坚果云」默认规则
 
 **以后说「打包传坚果云」默认传两个版本（金手指版 + 发布版），除非用户明确说只要一个。**
@@ -65,7 +92,9 @@ pnpm android:release:both
 # → dist/android/assassins-vs-miners-<ver>-releaseedition.apk
 ```
 
-- 两个 APK 都用同一版号/同一签名密钥，都要 `apksigner verify --print-certs`（脚本对两版各自执行）。
+- 两个 APK 用**同一版号**（`0.1.109+`），但包名、显示名、图标与**签名密钥各自独立**（见 §3.1）；
+  两版都要 `apksigner verify --print-certs`（脚本对两版各自执行），核验发布版仍是原证书、
+  金手指版是新证书。
 - 上传坚果云时文件名带上版本名与版本身份，例如
   `刺客大战矿工-Android-v<ver>-<YYYYMMDD-HHmm>-金手指版.apk` 与 `…-发布版.apk`；
   回给用户/领队的清单里写清哪个是金手指版、哪个是发布版。
@@ -158,3 +187,30 @@ pnpm build:goldenfinger          # 金手指版 → dist/（覆盖；验证完�
 - **实机证据**：uid=264 见 `.evidence/email/264/report.json`（两版 390×844，真实 Chromium，通过）；
   uid=265 见 `.evidence/email/265/report.json`（58/58，两场景手动/自动/K 键恢复，通过）。
   本版本未做实体手机或 Android 模拟器安装冒烟。
+
+## 9. 0.1.109 发版记录（2026-12-20：两版独立包名、签名、图标）
+
+按用户追加要求「金手指版和发布版用不同的包名和签名，两个可以同时安装，金手指版图标左下角有个金手指图标」
+完成安装身份拆分（versionName `0.1.109` / versionCode `110`）。
+
+- **首次构建踩坑（已修 + 护栏）**：换包名后 Cordova 第一次构建报
+  `No Java files found that extend CordovaActivity.`——`cordova-android/lib/prepare.js` 只在**新包名目录**
+  里找既有 `MainActivity.java`，不会先去旧目录找。`build-android.mjs` 新增 `relocateCordovaActivity()`，
+  在 `cordova build` 前把现有 `MainActivity.java` 迁到目标包名目录并改写 `package` 行；两版来回构建自动迁回。
+  失败时 `finally` 仍会把 `cordova/config.xml` 恢复为发布版基准。
+- **两版 APK 实测（`pnpm android:release:both` exit 0）**：
+
+| 版本 | 包名 | 显示名 / Activity | 签名证书 SHA-256 | 字节数 / SHA-256 |
+| --- | --- | --- | --- | --- |
+| 金手指版 | `com.universest.avm.goldenfinger` | `刺客vs矿工·金手指版` / `…goldenfinger.MainActivity` | `c39631aacab91b1a18175905bc547da7825fce1385c28417938fafc80dcdea50`（`CN=Universest GoldenFinger`） | 99,314,863 / `8b241b25af2e93c6ec7e2fd5d63e2938f73ef4af1b10b1be40ed8338cf227323` |
+| 发布版 | `com.universest.avm` | `刺客vs矿工` / `…avm.MainActivity` | `8e965642e1f0d78794024d225c7a5afd6b86b98182e4308aa4673a610fb7f6c5`（`CN=Universest`，原 key） | 99,310,484 / `50b61e35cba5d0423fa82ee11b08e94452373bc0ae61c082cd0e1fe923e02f01` |
+
+  - 两版 `aapt dump badging` 均为 versionCode 110 / versionName 0.1.109；包名与签名证书均不同；
+    发布版仍是原包名 + 原签名，旧发布版可覆盖升级；金手指版是独立 applicationId，可与发布版同装。
+  - 图标：`python3 tools/verify-app-icon.py <apk> --edition=goldenfinger|release` 两版均通过——APK 内
+    六密度传统图标、自适应前景/背景与各自源图逐像素一致，`application-label` 与包名符合各自身份；
+    金手指版源图标左下角带原创金手指角标（`docs/images/build-editions/goldenfinger-icon.png`），发布版图标未改。
+  - 发布版 APK 仍无 `goldenfinger-panel`/`stage-list-modal` 分包（0 个），金手指版有 2 个。
+- **文档**：`docs/ANDROID.md`（两套签名/包名/显示名、MainActivity 迁移、模拟器双装命令）、
+  `docs/APP-ICON.md` §10（金手指版图标生成器/几何/护栏）、`AGENTS.md` 顶部 0.1.109 条。
+- **未做**：实体手机 / Android 模拟器安装冒烟；可同装由包名不同 + 两份 APK 签名独立 + Android 安装语义确认。

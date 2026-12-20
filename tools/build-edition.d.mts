@@ -8,6 +8,15 @@ export declare const BOTH_EDITIONS_FLAG: string;
 export declare const EDITION_FLAG: string;
 export declare const EDITION_TAGS: Readonly<Record<Edition, string>>;
 
+export interface AndroidEditionProfile {
+  readonly packageId: string;
+  readonly displayName: string;
+  readonly iconDir: string;
+  readonly signingProperties: string;
+}
+
+export declare const ANDROID_EDITIONS: Readonly<Record<Edition, AndroidEditionProfile>>;
+
 export interface EditionArg {
   edition: Edition | null;
   both: boolean;
@@ -35,6 +44,8 @@ export declare function isEdition(value: unknown): value is Edition;
 export declare function parseEditionArg(argv?: readonly string[]): EditionArg;
 export declare function resolveEdition(input?: ResolveEditionInput): ResolveEditionResult;
 export declare function editionTag(edition: Edition): string;
+export declare function androidEditionProfile(edition: Edition): AndroidEditionProfile;
+export declare function renderCordovaConfig(baseXml: string, edition: Edition): string;
 export declare function androidApkFileName(
   version: string,
   options?: { edition?: Edition; debug?: boolean },

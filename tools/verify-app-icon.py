@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """校验 APK 里的 App 显示名与图标不是 Cordova 默认图。
 
-用法：python3 tools/verify-app-icon.py dist/android/assassins-vs-miners-0.1.9.apk
+用法：python3 tools/verify-app-icon.py dist/android/assassins-vs-miners-0.1.9.apk [--edition=goldenfinger|release]
 
 检查项：
-  1. aapt2 dump badging → application-label 必须是「刺客vs矿工」；
+  1. aapt2 dump badging → package 必须是该版本身份，application-label 必须是「刺客vs矿工」或「刺客vs矿工·金手指版」；
   2. APK 内 mipmap/ic_launcher（六个密度）逐个与 cordova/res/icon/android/ 源图逐像素一致；
   3. 同一批图标与 cordova-android 模板默认图对比：字节 hash 必须不同、像素必须有差异；
   4. mipmap/ic_launcher_foreground / _background 与源图逐像素一致；
@@ -25,9 +25,18 @@ from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "cordova" / "res" / "icon" / "android"
+GOLDENFINGER_SRC = ROOT / "cordova" / "res" / "icon" / "android-goldenfinger"
 TEMPLATE = ROOT / "cordova" / "node_modules" / "cordova-android" / "templates" / "project" / "res"
 DENSITIES = ["ldpi", "mdpi", "hdpi", "xhdpi", "xxhdpi", "xxxhdpi"]
 EXPECTED_LABEL = "刺客vs矿工"
+EDITIONS = {
+    "release": {"label": "刺客vs矿工", "package": "com.universest.avm", "src": SRC},
+    "goldenfinger": {
+        "label": "刺客vs矿工·金手指版",
+        "package": "com.universest.avm.goldenfinger",
+        "src": GOLDENFINGER_SRC,
+    },
+}
 
 
 def find_aapt2() -> str:
@@ -59,10 +68,28 @@ def pixel_match(a: Image.Image, b: Image.Image, tol: int = 2) -> tuple[bool, str
 
 
 def main() -> int:
-    if len(sys.argv) < 2:
+    raw_args = sys.argv[1:]
+    edition = "release"
+    paths: list[str] = []
+    i = 0
+    while i < len(raw_args):
+        a = raw_args[i]
+        if a.startswith("--edition="):
+            edition = a.split("=", 1)[1]
+        elif a == "--edition" and i + 1 < len(raw_args):
+            edition = raw_args[i + 1]
+            i += 1
+        elif not a.startswith("--"):
+            paths.append(a)
+        i += 1
+    if edition not in EDITIONS or len(paths) != 1:
         print(__doc__)
         return 2
-    apk = Path(sys.argv[1])
+    profile = EDITIONS[edition]
+    expected_label = profile["label"]
+    expected_package = profile["package"]
+    src_dir = profile["src"]
+    apk = Path(paths[0])
     if not apk.exists():
         print(f"APK 不存在：{apk}")
         return 2
@@ -73,14 +100,19 @@ def main() -> int:
     badging = subprocess.run([aapt2, "dump", "badging", str(apk)],
                              capture_output=True, text=True, check=True).stdout
     labels = sorted({m for m in re.findall(r"application-label(?:-[a-zA-Z-]+)?:'([^']*)'", badging)})
+    package_match = re.search(r"package: name='([^']+)'", badging)
+    package_name = package_match.group(1) if package_match else ""
     print("== aapt2 dump badging ==")
     for line in badging.splitlines():
         if re.match(r"(package:|application-label:|application-icon-\d+:|launchable-activity:)", line):
             if line.startswith("application-label:"):
                 print(line)
     print(f"  application-label 出现的取值：{labels}")
-    if labels != [EXPECTED_LABEL]:
-        problems.append(f"application-label 不是唯一的「{EXPECTED_LABEL}」：{labels}")
+    print(f"  package={package_name}  edition={edition}")
+    if package_name != expected_package:
+        problems.append(f"package 不是「{expected_package}」：{package_name}")
+    if labels != [expected_label]:
+        problems.append(f"application-label 不是唯一的「{expected_label}」：{labels}")
 
     # 2. resource table → 文件映射
     dump = subprocess.run([aapt2, "dump", "resources", str(apk)],
@@ -120,10 +152,10 @@ def main() -> int:
             continue
         raw = zf.read(apk_path)
         a = Image.open(io.BytesIO(raw))
-        s = Image.open(SRC / f"ic_launcher_{d}.png")
+        s = Image.open(src_dir / f"ic_launcher_{d}.png")
         t = Image.open(template_files[d])
         ha = hashlib.sha256(raw).hexdigest()[:16]
-        hs = hashlib.sha256((SRC / f"ic_launcher_{d}.png").read_bytes()).hexdigest()[:16]
+        hs = hashlib.sha256((src_dir / f"ic_launcher_{d}.png").read_bytes()).hexdigest()[:16]
         ht = hashlib.sha256(template_files[d].read_bytes()).hexdigest()[:16]
         same_src, same_src_note = pixel_match(a, s)
         diff_tpl_px = int((px(a)[..., :3] != px(t.resize(a.size))[..., :3]).sum())
@@ -143,7 +175,7 @@ def main() -> int:
                 problems.append(f"APK 里没有 mipmap-{d}-v26/{prefix}")
                 continue
             a = apk_img(apk_path)
-            s = Image.open(SRC / f"{prefix}_{d}.png")
+            s = Image.open(src_dir / f"{prefix}_{d}.png")
             ok, note = pixel_match(a, s)
             print(f"  {prefix:<24}{d:<8}{f'{a.width}×{a.height}':<10}{note}")
             if not ok:

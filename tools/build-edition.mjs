@@ -28,6 +28,30 @@ export const EDITION_TAGS = {
   release: 'releaseedition',
 };
 
+/**
+ * Android 安装身份（2026-12-20 追加要求：两版要能同时安装）：
+ * - 包名不同：金手指版 `com.universest.avm.goldenfinger`，发布版保持 `com.universest.avm`；
+ * - 显示名不同：`刺客vs矿工·金手指版` / `刺客vs矿工`；
+ * - 金手指版用独立的图标目录（左下角带金手指角标）与独立签名配置文件（`cordova/keys/` 下，
+ *   密钥与密码不入库）；发布版继续用原包名、原图标、原签名密钥，已装玩家可正常覆盖升级。
+ * `cordova/config.xml` 是发布版基准模板；金手指版构建前由 `renderCordovaConfig()` 临时改写，
+ * 构建结束后原样恢复（见 `tools/build-android.mjs`）。
+ */
+export const ANDROID_EDITIONS = {
+  goldenfinger: {
+    packageId: 'com.universest.avm.goldenfinger',
+    displayName: '刺客vs矿工·金手指版',
+    iconDir: 'res/icon/android-goldenfinger',
+    signingProperties: 'keystore.goldenfinger.properties',
+  },
+  release: {
+    packageId: 'com.universest.avm',
+    displayName: '刺客vs矿工',
+    iconDir: 'res/icon/android',
+    signingProperties: 'keystore.properties',
+  },
+};
+
 export function isEdition(value) {
   return typeof value === 'string' && EDITIONS.includes(value);
 }
@@ -123,6 +147,26 @@ export function resolveEdition({ argv = [], env = {}, command = 'build' } = {}) 
 export function editionTag(edition) {
   if (!isEdition(edition)) throw new Error(`未知 edition "${edition}"`);
   return EDITION_TAGS[edition];
+}
+
+/** Android 安装身份（包名/显示名/图标目录/签名配置文件名）；未知 edition 直接报错。 */
+export function androidEditionProfile(edition) {
+  if (!isEdition(edition)) throw new Error(`未知 edition "${edition}"`);
+  return ANDROID_EDITIONS[edition];
+}
+
+/**
+ * 把 `cordova/config.xml`（发布版基准）渲染成指定 edition 的构建配置：
+ * 只改 widget 包名、`<name>` 显示名与三处图标目录（src/foreground/background），
+ * 其余平台设置与版本字段原样保留。纯字符串函数，供打包脚本与单测共用。
+ */
+export function renderCordovaConfig(baseXml, edition) {
+  const profile = androidEditionProfile(edition);
+  let out = String(baseXml);
+  out = out.replace(/<widget\b([^>]*?)\bid="[^"]*"/, `<widget$1id="${profile.packageId}"`);
+  out = out.replace(/<name>[^<]*<\/name>/, `<name>${profile.displayName}</name>`);
+  out = out.replaceAll('res/icon/android/', `${profile.iconDir}/`);
+  return out;
 }
 
 /**

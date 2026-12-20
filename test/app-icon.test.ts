@@ -16,6 +16,7 @@ import { describe, expect, it } from 'vitest';
  */
 
 const ICON_DIR = join('cordova', 'res', 'icon', 'android');
+const GOLDENFINGER_ICON_DIR = join('cordova', 'res', 'icon', 'android-goldenfinger');
 const DEFAULT_TEMPLATE = join(
   'cordova',
   'node_modules',
@@ -122,6 +123,28 @@ describe('App 图标', () => {
       const ours = sha256(join(ICON_DIR, `ic_launcher_${density}.png`));
       const template = sha256(join(DEFAULT_TEMPLATE, `mipmap-${density}`, 'ic_launcher.png'));
       expect(ours, `${density} 仍是模板默认图`).not.toBe(template);
+    }
+  });
+
+  // 2026-12-20 追加：金手指版与发布版同装，金手指版使用左下角带金手指角标的独立图标资源。
+  it('金手指版图标六密度齐全、尺寸/alpha 合规，且与发布版图标不同（角标生效）', () => {
+    for (const [density, size] of Object.entries(LEGACY_SIZES)) {
+      const rel = join(ICON_DIR, `ic_launcher_${density}.png`);
+      const gf = join(GOLDENFINGER_ICON_DIR, `ic_launcher_${density}.png`);
+      const header = pngHeader(gf);
+      expect([header.width, header.height], `金手指传统图标 ${density}`).toEqual([size, size]);
+      expect(sha256(gf), `金手指传统图标 ${density} 与发布版相同`).not.toBe(sha256(rel));
+    }
+    for (const [density, size] of Object.entries(ADAPTIVE_SIZES)) {
+      const relFg = join(ICON_DIR, `ic_launcher_foreground_${density}.png`);
+      const gfFg = join(GOLDENFINGER_ICON_DIR, `ic_launcher_foreground_${density}.png`);
+      const header = pngHeader(gfFg);
+      expect([header.width, header.height], `金手指前景层 ${density}`).toEqual([size, size]);
+      expect(header.colorType, `金手指前景层 ${density} 颜色类型`).toBe(6);
+      expect(sha256(gfFg), `金手指前景层 ${density} 与发布版相同`).not.toBe(sha256(relFg));
+      // 背景层与发布版一致（只在前景层叠角标）。
+      expect(sha256(join(GOLDENFINGER_ICON_DIR, `ic_launcher_background_${density}.png`)))
+        .toBe(sha256(join(ICON_DIR, `ic_launcher_background_${density}.png`)));
     }
   });
 });

@@ -25,9 +25,11 @@ export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/build-tools/36.0.0:$JAVA
 
 ```
 cordova/
-  config.xml          # 包名、竖屏、minSdk21、target36、状态栏
+  config.xml          # 发布版基准模板：发布版包名/显示名/图标；金手指版构建时临时渲染（见下）
   build.json          # 由 tools/make-build-json.mjs 生成（gitignore，含密码）
   keys/               # 签名密钥与密码（gitignore，绝不入库）
+  res/icon/android/              # 发布版图标（tools/make-app-icon.py）
+  res/icon/android-goldenfinger/ # 金手指版图标：左下角金手指角标（tools/make-goldenfinger-icon.py）
   www/                # 由 dist 同步（gitignore）
   platforms/android/  # 生成物（gitignore）
 ```
@@ -42,6 +44,18 @@ cordova/
 <preference name="android-targetSdkVersion" value="36" />
 <preference name="android-compileSdkVersion" value="36" />
 ```
+
+`config.xml` 本身永远是**发布版**基准（`com.universest.avm` / `刺客vs矿工` / `res/icon/android/`），
+单测与 `check-release-version` 读它。金手指版的安装身份（2026-12-20 追加，两者可同时安装）由
+`tools/build-edition.mjs` 的 `ANDROID_EDITIONS` 定义，`build-android.mjs` 在每次 `cordova build` 前用
+`renderCordovaConfig()` 临时改写 widget `id`、`<name>` 与三处图标目录，构建结束（无论成败）`finally` 恢复：
+
+| | 金手指版 | 发布版 |
+| --- | --- | --- |
+| 包名（applicationId） | `com.universest.avm.goldenfinger` | `com.universest.avm`（不变） |
+| 显示名 | `刺客vs矿工·金手指版` | `刺客vs矿工` |
+| 图标目录 | `res/icon/android-goldenfinger/`（左下角金手指角标） | `res/icon/android/` |
+| 签名配置 | `keys/keystore.goldenfinger.properties` | `keys/keystore.properties` |
 
 ## 3. 构建
 
@@ -65,11 +79,17 @@ pnpm android:release:both            # 一条命令连续出「金手指版 + �
 1. `vite build`（sourcemap 默认关闭；通过环境变量 `AVM_EDITION=goldenfinger|release` 把版本开关透传给
    `vite.config.ts` 的构建期常量 `__AVM_GOLDENFINGER__`）
 2. `dist/` → `cordova/www/`
-3. release 时 `tools/make-build-json.mjs` 从 `keystore.properties` 生成 `build.json`
-4. `cordova build android [--release --buildConfig build.json]`；release 的 `build.json` 里带 `packageType: 'apk'`（Cordova 15 默认出 AAB）
-5. APK 复制到 `dist/android/assassins-vs-miners-<version>-<goldenfinger|releaseedition>[-debug].apk`
+3. 临时按 edition 渲染 `cordova/config.xml`（包名、显示名、图标目录）；同时把
+   `platforms/android/app/src/main/java/.../MainActivity.java` 迁到目标包名目录并改写 `package` 行
+   （Cordova prepare 只在**新包名目录**里找 MainActivity，不先迁移会报
+   `No Java files found that extend CordovaActivity.`，2026-12-20 实跑踩坑）
+4. release 时 `tools/make-build-json.mjs --edition=<edition>` 读取该版的签名配置生成 `build.json`：
+   金手指版读 `keystore.goldenfinger.properties`，发布版读 `keystore.properties`
+5. `cordova build android [--release --buildConfig build.json]`；release 的 `build.json` 里带 `packageType: 'apk'`（Cordova 15 默认出 AAB）；
+   执行结束后 `finally` 把 `cordova/config.xml` 恢复为发布版基准
+6. APK 复制到 `dist/android/assassins-vs-miners-<version>-<goldenfinger|releaseedition>[-debug].apk`
    （`--both-editions` 时两版各复制一份；命令末尾会列出本次产物）
-6. release 时 `apksigner verify --print-certs`
+7. release 时 `apksigner verify --print-certs`（两版各自校验）
 
 产物（原始）：
 
@@ -86,20 +106,31 @@ pnpm android:release:both            # 一条命令连续出「金手指版 + �
 
 ## 4. 签名
 
-- keystore：`cordova/keys/avm-release.keystore`（PKCS#12，alias `avm`，RSA 4096，至 2054-03-11）
-- 密码：`cordova/keys/keystore.properties`（权限 600）
-- SHA-256：`8E:96:56:42:E1:F0:D7:87:94:02:4D:22:5C:7A:5A:FD:6B:86:B9:81:82:E4:30:8A:A4:67:3A:61:0F:B7:F6:C5`
+2026-12-20 起两版使用**不同包名 + 不同签名密钥**（可同时安装）；两套 keystore/properties 都在
+gitignored 的 `cordova/keys/`，密码不入库、不打印：
+
+| | 发布版（保持原样，可覆盖升级） | 金手指版（新增独立身份） |
+| --- | --- | --- |
+| 包名 | `com.universest.avm` | `com.universest.avm.goldenfinger` |
+| keystore | `cordova/keys/avm-release.keystore`（PKCS#12，alias `avm`，RSA 4096，至 2054-03-11） | `cordova/keys/avm-goldenfinger.keystore`（PKCS#12，alias `avm-goldenfinger`，RSA 4096，至 2054-03-11 左右） |
+| 配置 | `cordova/keys/keystore.properties` | `cordova/keys/keystore.goldenfinger.properties` |
+| 签名者 / 证书 SHA-256 | `CN=Universest, OU=Games, O=Universest, L=Shanghai, ST=Shanghai, C=CN` / `8E:96:56:42:E1:F0:D7:87:94:02:4D:22:5C:7A:5A:FD:6B:86:B9:81:82:E4:30:8A:A4:67:3A:61:0F:B7:F6:C5` | `CN=Universest GoldenFinger, OU=Games, O=Universest, L=Shanghai, ST=Shanghai, C=CN` / `C3:96:31:AA:CA:B9:1B:1A:18:17:59:05:BC:54:7D:A7:82:5F:CE:13:85:C2:84:17:93:8F:AF:C8:0D:CD:EA:50` |
+
+- 发布版保留原包名与原签名，0.1.108 及更早的正式包可正常覆盖升级到新版；金手指版是新的 applicationId，不会覆盖发布版。
+- **金手指版 keystore 与密码也要像发布版一样离线备份**；丢失后已装的金手指版无法覆盖升级（只能卸载重装）。
 - `cordova/build.json` 由脚本生成，**不要手写进仓库**；release 必须带 `packageType: 'apk'`，否则只会产出 `.aab`。
 - `index.html` 里的 `cordova.js` 必须**同步**加载（`document.write`，仅在 `window._cordovaNative` 存在时）。异步加载会让 Cordova 的 `backbutton` 订阅包装晚于应用监听，返回键就不会被接管。
-- 备份：keystore 与密码分开两处离线保存；丢失后无法覆盖升级。
 - 上架前把 `android-versionCode` 递增（`cordova/config.xml` 的 widget 属性）。
 
 ## 5. 模拟器 / 真机
 
 ```bash
 $ANDROID_HOME/emulator/emulator -avd pmvvm_api36 &
-adb install -r dist/android/assassins-vs-miners-0.1.0-debug.apk
+adb install -r dist/android/assassins-vs-miners-0.1.109-releaseedition.apk
 adb shell am start -n com.universest.avm/.MainActivity
+# 金手指版包名不同，可同时安装：
+adb install -r dist/android/assassins-vs-miners-0.1.109-goldenfinger.apk
+adb shell am start -n com.universest.avm.goldenfinger/.MainActivity
 ```
 
 调试：Chrome 打开 `chrome://inspect`，选中 WebView；或 `adb logcat | grep -i chromium`。

@@ -13,6 +13,9 @@
  *   --edition=release           发布版（两者都不进产物；省略时的默认值）
  *   --both-editions             一条命令连续构建两版（各自一个 APK）
  *
+ * 两版安装身份不同（见 build-edition.mjs 的 ANDROID_EDITIONS）：包名、显示名、图标、签名各自独立，
+ * 可以装在同一台手机上；`cordova/config.xml` 是发布版基准，金手指版构建前后临时改写并恢复。
+ *
  * 环境：JAVA_HOME / ANDROID_HOME 未设置时用 macOS 默认路径兜底。
  */
 import { execFileSync } from 'node:child_process';
@@ -21,16 +24,20 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
   statSync,
+  writeFileSync,
 } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
 import { validateReleaseVersion } from './check-release-version.mjs';
 import {
   EDITIONS,
+  androidEditionProfile,
   androidApkFileName,
+  renderCordovaConfig,
   resolveEdition,
 } from './build-edition.mjs';
 
@@ -50,6 +57,9 @@ if (args.includes('--debug') && release) {
   process.exit(1);
 }
 const editions = resolved.both ? EDITIONS : [resolved.edition];
+const cordovaConfigPath = join(ROOT, 'cordova/config.xml');
+// 先留存发布版基准配置：两版构建分别需要不同的 widget 包名/显示名/图标目录，构建后必须原样恢复。
+const baseCordovaConfig = readFileSync(cordovaConfigPath, 'utf-8');
 
 const env = { ...process.env };
 env.JAVA_HOME ||= '/opt/homebrew/opt/openjdk@21';
@@ -70,6 +80,44 @@ const run = (command, argv, cwd = ROOT, extraEnv = {}) => {
   execFileSync(command, argv, { cwd, env: { ...env, ...extraEnv }, stdio: 'inherit' });
 };
 
+/**
+ * Cordova 的 prepare 只在「新包名对应的源码目录」里找 existing MainActivity.java，
+ * 不会先去旧包名目录找——所以切换包名后的第一次构建会报
+ * `No Java files found that extend CordovaActivity.`（2026-12-20 实跑踩坑）。
+ * 这里在 cordova build 前把现有 MainActivity.java 迁到目标包名目录并改写 package 行，
+ * 让 prepare 能正常继续；两版来回构建时每版都会自动迁回自己的包名。
+ */
+function relocateCordovaActivity(packageId) {
+  const javaRoot = join(ROOT, 'cordova/platforms/android/app/src/main/java');
+  if (!existsSync(javaRoot)) return;
+  const targetFile = join(javaRoot, ...packageId.split('.'), 'MainActivity.java');
+  if (existsSync(targetFile)) return;
+  let sourceFile = null;
+  let sourceText = '';
+  const walk = (dir) => {
+    if (sourceFile) return;
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      if (sourceFile) return;
+      const full = join(dir, entry.name);
+      if (entry.isDirectory()) {
+        walk(full);
+      } else if (entry.name.endsWith('.java')) {
+        const text = readFileSync(full, 'utf-8');
+        if (/extends\s+CordovaActivity/.test(text)) {
+          sourceFile = full;
+          sourceText = text;
+        }
+      }
+    }
+  };
+  walk(javaRoot);
+  if (!sourceFile) return; // 让 Cordova 按原逻辑报错
+  mkdirSync(join(javaRoot, ...packageId.split('.')), { recursive: true });
+  writeFileSync(targetFile, sourceText.replace(/package [\w.]*;/, `package ${packageId};`), 'utf-8');
+  rmSync(sourceFile);
+  console.log(`[android] MainActivity.java → ${packageId}`);
+}
+
 const outDir = join(ROOT, 'dist/android');
 // vite build 默认清空 dist/：两版 APK 先暂存到系统临时目录，全部构建结束后再一起复制进
 // dist/android。否则「金手指版」刚复制就被第二遍 vite build 清掉，或复制目标目录当场消失。
@@ -85,11 +133,18 @@ function buildEdition(edition) {
   run(join(ROOT, 'node_modules/.bin/vite'), ['build'], ROOT, { AVM_EDITION: edition });
   run(process.execPath, [join(ROOT, 'tools/sync-cordova.mjs')]);
 
-  if (release) {
-    run(process.execPath, [join(ROOT, 'tools/make-build-json.mjs')]);
-    run('cordova', ['build', 'android', '--release', '--buildConfig', 'build.json'], join(ROOT, 'cordova'));
-  } else {
-    run('cordova', ['build', 'android'], join(ROOT, 'cordova'));
+  // 只在这一步临时替换 Cordova 配置（包名/显示名/图标目录）；无论成功失败都在 finally 恢复基准模板。
+  writeFileSync(cordovaConfigPath, renderCordovaConfig(baseCordovaConfig, edition), 'utf-8');
+  try {
+    relocateCordovaActivity(androidEditionProfile(edition).packageId);
+    if (release) {
+      run(process.execPath, [join(ROOT, 'tools/make-build-json.mjs'), `--edition=${edition}`]);
+      run('cordova', ['build', 'android', '--release', '--buildConfig', 'build.json'], join(ROOT, 'cordova'));
+    } else {
+      run('cordova', ['build', 'android'], join(ROOT, 'cordova'));
+    }
+  } finally {
+    writeFileSync(cordovaConfigPath, baseCordovaConfig, 'utf-8');
   }
 
   const apk = join(

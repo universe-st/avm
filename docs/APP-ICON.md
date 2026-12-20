@@ -276,3 +276,27 @@ python3 tools/verify-app-icon.py dist/android/assassins-vs-miners-0.1.9.apk
 - 未设 `android:roundIcon`：自适应图标已覆盖圆形/超椭圆/圆角三种遮罩，不需要额外圆形图。
 - 自适应前景用的是「圆形安全区」母版，传统 mipmap 用的是「满幅方形」母版，两者构图略有差别
   （人物相对大小不同），这是为了让圆形遮罩不切刀/镐而刻意分开的；同一台设备只会命中其中一套。
+
+## 10. 金手指版专用图标（2026-12-20 追加：两版同装）
+
+金手指版使用独立包名 `com.universest.avm.goldenfinger` 与独立签名，桌面显示名
+`刺客vs矿工·金手指版`；图标是发布版图标左下角叠一枚原创「金手指」角标（墨黑圆底 + 鎏金环 +
+金色上指食指，几何绘制、无文字、不依赖第三方 emoji 字体）。发布版图标与 `cordova/res/icon/android/` 完全不动。
+
+- 生成器：`python3 tools/make-goldenfinger-icon.py`（依赖已由 `tools/make-app-icon.py` 生成的发布版图标；
+  只写 `cordova/res/icon/android-goldenfinger/`，不改发布版目录）。
+- 产出：六密度传统图标（36–192px）+ 六密度自适应前景（81–432px，RGBA；背景层与发布版相同），
+  共 18 个 PNG；另输出预览板 [goldenfinger-icon.png](images/build-editions/goldenfinger-icon.png)。
+- 角标位置：
+  - 传统图标（48dp 基准）：圆心在画布 `(0.285, 0.715)`、边长 `0.29×画布`（左下角，圆形/圆角遮罩均不裁到）；
+  - 自适应前景（108dp 画布）：圆心 `(0.34, 0.665)`、边长 `0.18×画布`，在 72dp 可见视口内，
+    圆心距 0.2298 + 可见半径 0.0872 = 0.317 < 0.3333，圆形遮罩仍留约 1.6% 边长余量；
+    圆角方形遮罩下角标落在左下角。
+- 构建接线：`tools/build-edition.mjs` 的 `ANDROID_EDITIONS.goldenfinger.iconDir` 指向
+  `res/icon/android-goldenfinger`；`cordova/config.xml` 仍存发布版基准图标路径，金手指版构建前由
+  `renderCordovaConfig()` 临时替换图标目录，构建后恢复。
+- 护栏：`test/app-icon.test.ts` 增加金手指版六密度尺寸/alpha、与发布版图标不同、背景层一致；
+  `test/build-edition.test.ts` 断言两版安装身份与配置渲染。
+- APK 出包后可逐像素校验：
+  `python3 tools/verify-app-icon.py dist/android/assassins-vs-miners-<ver>-goldenfinger.apk --edition=goldenfinger`
+  与 `...-releaseedition.apk`（默认 edition=release）；脚本会核对包名、显示名、六密度图标与自适应层。
