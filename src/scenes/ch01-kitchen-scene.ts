@@ -1098,7 +1098,7 @@ export class Ch01KitchenScene extends UIScene {
     // 头顶电子屏也每帧收敛一次：下面的暂停分支一律提前 return，倒计时牌不能留在半空。
     this.syncStealthBadge();
     // 菜单打开 = 游戏暂停：对话逐字/巡逻/视锥全部停住，关闭后从原状态继续。
-    if (this.menuModal?.open === true || this.mapOpen) {
+    if (this.menuModal?.open === true || this.mapOpen || this.exitModal?.open === true) {
       this.player?.sync();
       this.updateXiaobai();
       return;
@@ -3951,6 +3951,7 @@ export class Ch01KitchenScene extends UIScene {
       !this.mapOpen &&
       this.answerModal?.open !== true &&
       this.flightModal?.open !== true &&
+      this.exitModal?.open !== true &&
       this.questPanel?.open !== true &&
       // 教学期间不再打开任务面板。
       this.tutorial?.active !== true &&
@@ -4582,6 +4583,7 @@ export class Ch01KitchenScene extends UIScene {
     // 系统按键重复（按住 E）不是新的一次交互：进藏后 450ms 保护期一过，
     // 重复的 keydown 会立刻把人「出藏」，看起来像按键失灵。
     if (event.repeat) return;
+    if (this.mvvm.modal.top !== null) return;
     if (this.menuModal?.open === true) return;
     // 任务面板或教学期间不处理世界快捷键。
     if (this.questPanel?.open === true || this.tutorial?.active === true) return;
@@ -4592,6 +4594,7 @@ export class Ch01KitchenScene extends UIScene {
     event.preventDefault();
     // 按住 K 的系统重复不能变成连击/重复开战。
     if (event.repeat) return;
+    if (this.mvvm.modal.top !== null) return;
     if (this.menuModal?.open === true) return;
     // 任务面板或教学期间不处理世界快捷键。
     if (this.questPanel?.open === true || this.tutorial?.active === true) return;
@@ -4603,6 +4606,7 @@ export class Ch01KitchenScene extends UIScene {
     // Shift 是开关：系统重复会把「按下」翻成「关掉→再打开」，
     // 按住不放时潜行会来回闪；只认真正的第一次 keydown。
     if (event.repeat) return;
+    if (this.mvvm.modal.top !== null) return;
     if (this.menuModal?.open === true) return;
     // 任务面板或教学期间不处理世界快捷键。
     if (this.questPanel?.open === true || this.tutorial?.active === true) return;
@@ -4613,6 +4617,7 @@ export class Ch01KitchenScene extends UIScene {
     event.preventDefault();
     // 按住回车/空格会按系统重复一路跳过台词与卡面；推进只认第一次按下。
     if (event.repeat) return;
+    if (this.mvvm.modal.top !== null) return;
     if (this.menuModal?.open === true || this.mapOpen) return;
     if (this.questPanel?.open === true || this.tutorial?.active === true) return;
     if (this.cardVisible) {
@@ -4700,6 +4705,7 @@ export class Ch01KitchenScene extends UIScene {
 
   private interact(): void {
     if (this.menuModal?.open === true || this.mapOpen) return;
+    if (this.exitModal?.open === true || this.answerModal?.open === true || this.flightModal?.open === true) return;
     if (this.ended || this.dialogue || this.cardVisible) return;
     // 演出/转场期间世界是冻结的：`restoreControl()` 已经把这些状态算作「压着」，
     // 交互入口也要用同一套闸门，否则串帧/扭曲里还能进藏、开对话。
@@ -4899,6 +4905,9 @@ export class Ch01KitchenScene extends UIScene {
   }
 
   private onAttack(): void {
+    if (this.mvvm.modal.top !== null) return;
+    if (this.exitModal?.open === true || this.answerModal?.open === true || this.flightModal?.open === true) return;
+    if (this.menuModal?.open === true || this.mapOpen) return;
     if (this.ended || this.dialogue || this.cardVisible || this.strikePlaying) return;
     if (this.phase === 'expelled') return;
     // 草堆偷袭老肯是剧本节拍（秒杀 + 善变），不走普通遭遇战。
@@ -5123,6 +5132,7 @@ export class Ch01KitchenScene extends UIScene {
       && !this.mapOpen
       && this.answerModal?.open !== true
       && this.flightModal?.open !== true
+      && this.exitModal?.open !== true
       && !this.strikePlaying
       && !this.warping
       && !this.encountering
@@ -6154,7 +6164,7 @@ export class Ch01KitchenScene extends UIScene {
     if (this.story.blocked || this.historyModal?.open) return;
     if (this.reading.pressed) return;
     if (!this.dialogue) return;
-    if (this.menuModal?.open === true) return;
+    if (this.mvvm.modal.top !== null || this.menuModal?.open === true || this.mapOpen || this.exitModal?.open === true) return;
     this.cancelAutoAdvance();
     this.handleDialogueEvents(this.dialogue.requestAdvance());
   }
@@ -6205,6 +6215,7 @@ export class Ch01KitchenScene extends UIScene {
       this.doorOpening ||
       this.mapOpen ||
       this.menuModal?.open === true ||
+      this.exitModal?.open === true ||
       this.answerModal?.open === true ||
       this.flightModal?.open === true ||
       this.questPanel?.open === true ||
@@ -6408,7 +6419,7 @@ export class Ch01KitchenScene extends UIScene {
       cutscene: false,
       card: this.cardVisible,
       ended: this.ended || this.phase === 'done' || this.phase === 'failed',
-      modalOpen: this.menuModal?.open === true || this.mapOpen,
+      modalOpen: this.menuModal?.open === true || this.mapOpen || this.exitModal?.open === true,
     });
   }
 
