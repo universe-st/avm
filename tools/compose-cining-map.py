@@ -16,7 +16,6 @@
 输出
 ----
   public/assets/img/map/ch01/cining/terrain-0..7.webp   2×4 块，每块 1152×864（24×18 格 @48px）
-  public/assets/img/map/ch01/cining/reflection.webp      池面海棠倒影（半繁花半枯枝，RGBA）
   public/assets/img/map/ch01/cining/silk.webp            红绸摆尾 4 帧横排（每帧 36×34）
   src/world/cining-map.gen.ts                            运行时元数据（块/水面/树/红绸/落花）
   .tmp/cining-inspect/cining-full.png / cining-zoom-*.png 预览
@@ -343,97 +342,6 @@ def biggest_components(cells: set[tuple[int, int]], min_size: int = 1) -> list[s
         if len(comp) >= min_size:
             out.append(comp)
     return out
-
-
-def make_reflection(pond: set[tuple[int, int]], parts: list[dict], *, seed: int) -> tuple[Image.Image, dict]:
-    """把若干倒立海棠（先正画再上下翻转、压扁、逐行错位）烘进指定水面，返回 (RGBA 贴片, 世界矩形)。
-
-    `parts`：`{state, fx, fy, scale, widen, squash, seed}`，`fx/fy` 是相对池中心的比例。
-    """
-    if not pond:
-        return Image.new("RGBA", (8, 8), (0, 0, 0, 0)), {"x": 0, "y": 0, "w": 0, "h": 0}
-    min_c = min(c for c, _ in pond); max_c = max(c for c, _ in pond)
-    min_r = min(r for _, r in pond); max_r = max(r for _, r in pond)
-    pad = 1
-    c0, r0, c1, r1 = min_c - pad, min_r - pad, max_c + 1 + pad, max_r + 1 + pad
-    w, h = (c1 - c0) * S, (r1 - r0) * S
-    ox, oy = -c0 * S, -r0 * S
-    mask = Image.new("L", (w, h), 0)
-    md = ImageDraw.Draw(mask)
-    for (c, r) in pond:
-        md.rectangle((c * S + ox, r * S + oy, (c + 1) * S + ox - 1, (r + 1) * S + oy - 1), fill=255)
-    mask = mask.filter(ImageFilter.GaussianBlur(1.1))
-
-    refl = Image.new("RGBA", (w, h), (0, 0, 0, 0))
-    pcx = (min_c + max_c + 1) / 2 * S
-    pcy = (min_r + max_r + 1) / 2 * S
-    pond_w = (max_c - min_c + 1) * S
-    pond_h = (max_r - min_r + 1) * S
-    for part in parts:
-        src_tree = sprite("tree-bloom" if part["state"] == "bloom" else "tree-bare")
-        sc = float(part["scale"])
-        tree = src_tree.resize((max(1, round(src_tree.width * sc)), max(1, round(src_tree.height * sc))), Image.LANCZOS)
-        tmp = Image.new("RGBA", (560, 480), (0, 0, 0, 0))
-        tmp.alpha_composite(tree, (int(round(280 - tree.width / 2)), int(round(450 - tree.height))))
-        bbox = tmp.getbbox()
-        if not bbox:
-            continue
-        crop = tmp.crop(bbox).transpose(Image.Transpose.FLIP_TOP_BOTTOM)
-        rw = max(1, int(crop.width * part.get("widen", 1.08)))
-        rh = max(1, int(crop.height * part.get("squash", 0.72)))
-        crop = crop.resize((rw, rh), Image.LANCZOS).filter(ImageFilter.GaussianBlur(0.7))
-        # 逐行小幅水平错位（被水波轻轻打断）
-        rng = rng_for(seed, part["seed"], 7)
-        wob = Image.new("RGBA", crop.size, (0, 0, 0, 0))
-        for y in range(crop.height):
-            shift = int(round(math.sin(y / (6.0 if crop.height > 110 else 4.0)) * 2.0 + rng.uniform(-0.4, 0.4)))
-            row = crop.crop((0, y, crop.width, y + 1))
-            wob.paste(row, (shift, y))
-        alpha = wob.getchannel("A").point(lambda v: int(v * part.get("alpha", 0.8)))
-        tinted = Image.new("RGBA", wob.size, (22, 68, 78, 255))
-        tinted.putalpha(alpha)
-        mix = Image.blend(tinted, wob, part.get("tint", 0.6))
-        mix.putalpha(alpha)
-        target_x = pcx + part.get("fx", 0) * pond_w
-        target_y = pcy + part.get("fy", 0) * pond_h
-        px = int(round(target_x - rw / 2 + ox))
-        py = int(round(target_y - rh / 2 + oy))
-        refl.alpha_composite(mix, (max(0, px), max(0, py)))
-
-    # 水平细带错位，像倒影被池面的波纹切成一条条
-    sliced = Image.new("RGBA", (w, h), (0, 0, 0, 0))
-    rng = rng_for(seed, 31)
-    y = 0
-    while y < h:
-        band_h = rng.randrange(3, 6)
-        shift = rng.choice([-2, -1, 0, 0, 1, 2]) if h > 240 else rng.choice([-1, 0, 0, 1])
-        row = refl.crop((0, y, w, min(h, y + band_h)))
-        sliced.alpha_composite(row, (shift, y))
-        y += band_h
-    sliced.putalpha(Image.composite(sliced.getchannel("A"), Image.new("L", (w, h), 0), mask))
-    meta = {"x": c0 * S * 2, "y": r0 * S * 2, "w": w * 2, "h": h * 2}
-    return sliced, meta
-
-
-def draw_reflection(water: set[tuple[int, int]], seed: int) -> tuple[Image.Image, dict]:
-    """只画断桥池（南池）两岸海棠的倒影（左繁花右枯枝），返回 (贴片, 世界矩形)。
-
-    北庭没有实体海棠，不生成任何北池倒影（2026-12-20 邮件 260 第 2 条）。
-    """
-    comps = sorted(biggest_components(water), key=len, reverse=True)
-    main = comps[0]
-    m_min_r = min(r for _, r in main); m_max_r = max(r for _, r in main)
-    pond = set(main)
-    for comp in comps[1:]:
-        c_min_r = min(r for _, r in comp); c_max_r = max(r for _, r in comp)
-        if c_max_r >= m_min_r and c_min_r <= m_max_r:
-            pond |= comp
-    south_parts = [
-        {"state": "bloom", "fx": -0.22, "fy": -0.02, "scale": 1.1, "widen": 1.08, "squash": 0.74, "seed": 11},
-        {"state": "bare", "fx": 0.22, "fy": -0.02, "scale": 1.1, "widen": 1.08, "squash": 0.74, "seed": 23},
-    ]
-    south, south_meta = make_reflection(pond, south_parts, seed=seed)
-    return south, south_meta
 
 
 def main() -> None:
@@ -963,11 +871,10 @@ def main() -> None:
 
     if "--debug-art" in sys.argv:
         img.convert("RGB").crop((14*S,37*S,24*S,49*S)).save(PREVIEW / "dbg-after-decor.png")
-    # ---- 6) 水面倒影（只画南池断桥池；北庭无树，不生成北池倒影）
-    reflection, reflection_meta = draw_reflection(water, 20261219)
+    # ---- 6) （2026-12-20 已删）南池树倒影：用户反馈「池子里有树的倒影却没有树，很突兀。把倒影删了换点别的东西。」
+    # 倒影贴片不再生成；断桥池改由运行时 CiningGarden 的锦鲤（CINING_KOI_PLAN）承担池中生气。
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     PREVIEW.mkdir(parents=True, exist_ok=True)
-    save_webp_atomic(reflection, OUT_DIR / "reflection.webp", quality=90, method=6)
 
     # ---- 7) 红绸 4 帧（36×34 独立贴片；运行时整帧换 texture，减弱动效停第 0 帧）
     FRAME_W, FRAME_H = 36, 34
@@ -1116,9 +1023,6 @@ def main() -> None:
         lines.append(f"  [{w[0]}, {w[1]}, {w[2]}, {w[3]}],")
     lines.append("];")
     lines.append("")
-    lines.append("/** 南池（断桥池）海棠倒影贴片（RGBA，世界像素矩形；左半繁花右半枯枝）。 */")
-    lines.append(f"export const CINING_MAP_REFLECTION = {json.dumps(reflection_meta)} as const;")
-    lines.append("")
     lines.append("/** 红绸 4 帧独立贴片：每帧 36×34，4 帧循环（减弱动效停第 0 帧）。 */")
     lines.append("export const CINING_MAP_SILK = { keys: ['img.map.ch01.cining.silk0', 'img.map.ch01.cining.silk1', 'img.map.ch01.cining.silk2', 'img.map.ch01.cining.silk3'] as const, frameW: 36, frameH: 34, frames: 4, frameMs: 420 } as const;")
     lines.append("")
@@ -1168,15 +1072,13 @@ def main() -> None:
     manifest = {
         "tile": S, "cols": COLS, "rows": ROWS, "blocks": blocks,
         "draft": draft, "trees": trees, "zones": [z["id"] for z in zones],
-        "waterRects": water_rects, "reflection": reflection_meta, "silkAnchors": silk_anchors,
+        "waterRects": water_rects, "silkAnchors": silk_anchors,
         "terrainSource": "draft" if draft else "C1",
         "standees": [{k: v for k, v in s.items() if not k.startswith("_")} for s in standees],
     }
     (PREVIEW / "cining-map-manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2))
     total = sum((OUT_DIR / f"terrain-{i}.webp").stat().st_size for i in range(8))
     print(f"[cining] {'DRAFT' if draft else 'C1'} terrain -> 8 blocks {BLOCK_W * S}x{BLOCK_H * S}, total {total / 1024:.0f} KB (webp)")
-    print(f"[cining] reflection south {reflection.size} -> {reflection_meta}")
-    print("[cining] reflection north: none (北庭无树，不生成倒影)")
     print(f"[cining] standees {len(standees)}: " + ", ".join(f"{s['name']}@{s['col']},{s['row']}" for s in standees))
     print(f"[cining] meta -> {GEN_TS.relative_to(ROOT)}")
 

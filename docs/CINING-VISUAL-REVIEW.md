@@ -260,3 +260,49 @@ AGENTS.md 新增硬规则 57（立物删改要同时管画面/资源/碰撞、`o
 - **产物**（同 job、同尺寸、已入库）：`bridge.webp` 191,480 B（sha256 `e6fe3d68a5309855a51aae0b2a0ec3e7bc822086cd38f1580a65c4cb3d33e6d2`）；`bell-seat.webp` 70,044 B（`da71418330a48d9b28d4a4e1b24aa4730f4a77cd6cf9444e602b8419120609f9`）；`stone-seat.webp` 71,946 B（`abbd3ce90f8185d4eebdbae566a4ae4f26a87ab93bff0b6b23d7c8cc634cd436`）；`ch01.cining` 27 张共 3,519,104 B（约 3.36 MiB）。`--check` 校验产物 sha256。
 - **复验**：390×844 DPR 2 `hud=0` 实机同机位（`after/` 替换为调色后 10 张，`after-pregrade/` 保留调色前 10 张）：`west-bridge-seat`、`east-bridge-bell`、`pond-bridges-up` 的桥面/栏杆/桥座与周边砖地、池沿、铜钟的冷暖关系明显靠拢，桥不再是最亮最黄的一块；`east-bridge-bell` 里铜钟仍是最醒目的可交互物件。真实 E 键摇铃/按石莲升起仍 `pass=true`、console 0 error；动态 GIF 与两张 before/after 对照板已同步重生成。护栏：`test/cining-puzzle-art-assets.test.ts` 追加「脚本登记 GRADE/grade_image 调色」1 条（共 10 条），`pnpm check` 全绿。
 - 未动：桥/桥座的几何/尺寸/搭接、判定、碰撞、交互半径、动画与音效。
+
+### 11.8 追加：桥两端拉直，桥边与池塘边完美贴合（2026-12-20 实机反馈）
+
+用户原话：「还有，可以用一下变形拉伸工具，把桥的左右两边拉竖直，让桥边和池塘边完美贴合起来。」
+
+- **背景**：§11.6 的做法是「桥图铺满 3 格高 + 每端向外多铺 0.23 格（22px）」，把斜切端搭在岸沿/中轴石沿上——缝没了，但桥边仍是斜切端压在石沿上，不是垂直直边。用户要求把左右端拉直、正好贴合池岸边线。
+- **做法**（`tools/build-cining-puzzle-assets.py` 新增 `straighten_ends()`，2026-12-20）：逐行取 alpha>16 的横向范围 [l, r]；若该行横向覆盖 ≥72% 画宽（桥面/栏杆的主体行；顶部望柱尖与底部零碎装饰行保持原样），把该行内容沿 x 线性重采样铺满 [0, W-1]，两端 alpha 置 255。共 554 行被拉直（左/右两列各 554 行不透明）。桥图改为 **1344×576**（= 7×3 格 672×288 的 2×，铺满整格、不再搭接、无上下透明边）；`CiningBridgeVisual` 恢复 `setDisplaySize(length, deckH)`，删除 `CINING_BRIDGE_OVERLAP_RATIO`。
+- **产物**：`puzzle/bridge.webp` 1344×576，168,744 B，sha256 `6ac1391fce373f685092bf1df9003a8547900f70d2b78d004f25c171a8437d09`（`bell-seat`/`stone-seat` 未动）；`--check` 对桥改验左右列不透明（左/右各 554 行）。护栏 `test/cining-puzzle-art-assets.test.ts` 同步。
+- **实机**：390×844 DPR 2、`hud=0` 同机位（`.evidence/cining-bridge-bell/after/` 已替换）：`pond-bridges-up`、`west-bridge-close`、`east-bridge-close` 放大后岸沿、中轴石沿与桥端之间无可见水缝；桥端为垂直直边正好落在格线。放大对照见下图。真实 E 键摇铃/按石莲仍 `pass=true`、console 0 error。
+
+![拉直后桥端与岸沿/中轴衔接放大](images/cining-bridge-bell/join-after.jpg)
+
+## 12. 2026-12-20 用户反馈：断桥池树倒影删掉，换会游动的锦鲤
+
+用户原话一：「这个池子里有树的倒影却没有树，很突兀。把倒影删了换点别的东西。」（南池/断桥池 `reflection.webp` 是两张海棠倒影合成的大贴片，位置在池心桥两侧，而两株实体海棠远在西南院角 (8,54) 与东南院角 (43,56)，池边看不到树。）
+用户原话二：「你这鱼要是不会动可以生成序列帧，我不缺视频生成额度，不用给我省。」（第一版锦鲤只有静态图沿轨迹平移/转向，鱼身不会摆。）
+
+### 12.1 删掉的东西
+
+- 南池 `reflection.webp`（912×528，73,702 B）整套删除：`CINING_ASSET_KEYS.map.reflection`、`ch01.cining` bundle 条、`public/.../reflection.webp`、`CINING_MAP_REFLECTION`（`cining-map.gen.ts`）、`tools/compose-cining-map.py` 的 `make_reflection`/`draw_reflection`/生成/导出/打印、`CiningGarden` 的 `reflection` 字段/`buildReflection()`/倒影轻摆/`destroy` 复位全部移除；`debug()` 改为 `koi: 8`。`CINING_GATES.reflection`（桥格集合，与贴图无关）保留。北池两态倒影早于邮件 260 已删——**现在南北池都没有树倒影**。`compose-cining-map.py` 重跑只改 `cining-map.gen.ts`（少 3 行），8 块底图/红绸/立物/缩略图字节不变。
+- 复原口径（护栏已改）：`test/cining-garden.test.ts` 断言 keys/bundle/catalog/gen/脚本/运行期/public 均无 `reflection` 残留；`test/cining-garden-north.test.ts` 构造图像清单 = 8 底图 + 8 锦鲤 + 2 红绸 + 立物。
+
+### 12.2 换上的东西：8 条锦鲤 + 4 段真实游动序列
+
+- **静图源**：Seedream 5.5 原生 Alpha 2×2 四色（`imxvkhayp55e7b6`，1 张 / 1 次计费）→ `tools/build-cining-koi-assets.py` 切成 4 张（`assets-src/cining-polish/koi/koi-{0..3}.png`，高 200px），作序列首帧的源素材。
+- **游动序列**：用户点名「不用给我省」视频额度 → 红白/橙金/三色/墨鲤**各 1 个 MiniMax-H3 序列 job**（5s、1080P、纯绿幕首帧 1080²、俯视原地游动：尾柄左右摆带动尾鳍扇动、胸鳍划水、鱼身轻微 S 形扭动、头始终朝上、镜头固定）：`smxvkqehy7e68a6` / `smxvkqei56646fc` / `smxvkqeicffdb3f` / `smxvkqeii490073`（4 段视频均 succeeded，5.17s）→ `runSequenceFrames({count:24})` 抽 24 帧 + 抠像（1080×1080，`keyed/f00..f23.png`）。提示词、keying 参数与帧数据见 `docs/ASSET-CREDITS.md` §43。
+- **sprite strip**：`tools/build-cining-koi-anim.py` 逐帧取 alpha 包围盒 → **整条统一缩放**（s=0.2538/0.2370/0.2515/0.2500，不逐帧改大小）→ 按包围盒中心对齐（去掉视频平移漂移、保留摆尾扭身）→ 轻微调色 → 24 帧拼成 **单帧 128×176、整张 3072×176** 的 4 张 WebP（`koi/koi-swim-0..3.webp`，162,680 / 152,512 / 167,796 / 138,266 B，合计 621,254 B）。`CINING_ASSET_KEYS.map.koi` 4 个 key 不变、URL 指向 swim strip。
+- **运行期**：`src/world/cining-koi.ts` 纯逻辑（`CINING_KOI_BANDS` 4 条永久水带不含桥面 rows42–44；`CINING_KOI_PLAN` 8 条：每条水带 2 条、4 花色交错、72–92 设计 px；`ciningKoiPose(spec,tMs)` 利萨如轨迹+朝向+±0.05rad 摆尾；`CINING_KOI_ANIM = {frameW:128, frameH:176, frames:24, frameMs:90}`）。`CiningGarden.prepareKoiFrames()` 给 4 张 strip 登记 24 个帧切片（`texture.add` 只做一次）；`buildKoi()` 按 plan 摆 8 条（深度 `LAYERS.props+2`，水纹之上、桥面/白雾/角色之下）；`update()` 在非 reduced 时按 `this.time` 同时更新轨迹位置、朝向和帧号（`Math.floor(this.time/90 + 各鱼错开相位) % 24`，帧号不变不重复 setFrame）；`reduced` 停在 t=0 姿态 + 第 0 帧；世界暂停不推进。
+- **资源/包**：`ch01.cining` 24→30 张（−reflection、+4 锦鲤 strips、桥/铜铃/石莲三张换新）；最终 4,043,920 B（约 3.86 MiB / 预算 12 MiB）；资源键 412→415，catalog 421→424 文件。
+
+### 12.3 实机对照与动态
+
+![断桥池：删掉树倒影，换成会游动的锦鲤（左改前 / 右改后）](images/cining-koi/board-pond-before-after.jpg)
+
+![两桥未升水位同机位（左改前有树倒影 / 右改后干净水面 + 锦鲤）](images/cining-koi/board-pond-down-before-after.jpg)
+
+![改后四机位实拍：北池视角 / 南池视角 / 西岸 / 东岸](images/cining-koi/koi-contact.jpg)
+
+- 动态 GIF：[锦鲤在池中游动（游戏实机 12 帧，约 8s）](images/cining-koi/koi-swim.gif) · [单条锦鲤 24 帧游动循环（2× 放大，条图直出）](images/cining-koi/koi-cycle.gif)。sprite strip 预览（4 条鱼 × 6 个关键帧）：[koi-assets.jpg](images/cining-koi/koi-assets.jpg)。
+- 取证（`.evidence/cining-koi/`，390×844 CSS / DPR 2 / `hud=0` 真 Chromium）：`capture.mjs --tag=after` 六机位（pond-bridges-down / pond-center-up / pond-center-down / pond-bridges-up / west-bank-look-pond / east-bank-look-pond，全部 `koi=8`、`koiImages=8`、`reflectionImages=0`、console 0 error）；`capture-frames.mjs` 12 帧游动 GIF；`seq-contact.jpg` 4 条鱼各 5 个关键帧的抠像序列对照；`anim-preview.png` / `koi-cycle.gif` 单条 24 帧；改前同机位在 `.evidence/cining-bridge-bell/after-pregrade/`（有树倒影）。
+- 未动：水带以外的通行/碰撞（锦鲤只是表现层，不参与判定）、桥/门/铃/四狮判定、交互半径、音效与存档。`reduced` 下锦鲤静止、红绸停第 0 帧。
+
+### 12.4 复验
+
+- `test/cining-koi.test.ts` + `test/cining-garden.test.ts` / `-north` / `-layers` 更新全绿；`pnpm check`：**252 个测试文件 / 2672 条用例全绿，`assets:check` 415 key / 415 url 通过**；`pnpm build` 成功。
+- 实机：见 §12.3；真实 E 键摇铃/按石莲仍 `pass=true`。

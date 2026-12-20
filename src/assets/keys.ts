@@ -1249,12 +1249,15 @@ export const TITLE_ART = { background: 'img.title.bg', dream: 'img.title.dream',
  *
  * - `map.terrain`：8 块正交底图（24×18 格 @48px 源像素 → 1152×864，游戏内 2× 显示 = 2304×1728 设计 px 一块）；
  *   每块 < 2048 纹理上限，按整数格贴到世界坐标 (col×96, row×96)。
- * - `map.reflection`：南池（断桥池）海棠倒影（RGBA，半繁花半枯枝，单独一层供运行时低幅摆动）。
- *   北庭无实体树，不设北池倒影（2026-12-20 邮件 260 第 2 条）。
+ * - `map.koi`：断桥池锦鲤游动序列 4 张 sprite strip（`koi/koi-swim-0..3.webp`，每张 24 帧横排、
+ *   单帧 128×176；红白/橙金/三色/墨鲤）。静图源 Seedream 5.5（`tools/build-cining-koi-assets.py`）→
+ *   MiniMax-H3 俯视游动 5s 视频（4 个 sequence job）→ 绿幕抠像帧 → `tools/build-cining-koi-anim.py`。
+ *   2026-12-20 起取代树倒影：南池 `reflection.webp` 与北池两态倒影均已整套删除（用户原话「这个池子里有
+ *   树的倒影却没有树，很突兀。把倒影删了换点别的东西。」；随后「你这鱼要是不会动可以生成序列帧」）。
  * - `map.silk`：红绸摆尾 4 帧（36×34 独立贴片，帧间隔 420ms；减弱动效停第 0 帧）。
  * - `map.lionTurn`：青石狮竖轴转向图集，8 列 × 6 行，单帧 176²，北起顺时针。
  * - `map.puzzle`：2026-12-20 机关美化（Seedream 5.5 原生 Alpha，`tools/build-cining-puzzle-assets.py`）——
- *   `bridge` 为两座半桥共用的 7×3 格俯视汉白玉石桥（1344×576 = 设计 2×，上下透明留边）；
+ *   `bridge` 为两座半桥共用的俯视汉白玉石桥（1432×576 = 设计 716×288 的 2×：7×3 格 + 每端 0.23 格搭接）；
  *   `bellSeat`（400×512）铜铃桥座、`stoneSeat`（504×448）石莲桥座。
  * - `battle.court`：慈宁宫庭院战斗舞台 720×1280（归 `battle.cining` 包）。
  * - 宫苑环境音由 `src/audio/cining-sound.ts` 实时合成。
@@ -1274,7 +1277,6 @@ export const CINING_ASSET_KEYS = {
       'img.map.ch01.cining.terrain6',
       'img.map.ch01.cining.terrain7',
     ] as const,
-    reflection: 'img.map.ch01.cining.reflection',
     silk: [
       'img.map.ch01.cining.silk0',
       'img.map.ch01.cining.silk1',
@@ -1282,6 +1284,13 @@ export const CINING_ASSET_KEYS = {
       'img.map.ch01.cining.silk3',
     ] as const,
     lionTurn: 'img.map.ch01.cining.lionTurn',
+    /** 2026-12-20 断桥池锦鲤（替代已删除的树倒影）：红白 / 橙金 / 三色 / 墨鲤 4 张 24 帧游动 sprite strip。 */
+    koi: [
+      'img.map.ch01.cining.koi0',
+      'img.map.ch01.cining.koi1',
+      'img.map.ch01.cining.koi2',
+      'img.map.ch01.cining.koi3',
+    ] as const,
     /** 2026-12-20 机关美化：两座半桥共用的俯视汉白玉石桥 + 东西桥座（铜铃 / 石莲）。 */
     puzzle: {
       bridge: 'img.map.ch01.cining.puzzle.bridge',

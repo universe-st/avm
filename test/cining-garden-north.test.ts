@@ -22,9 +22,11 @@ vi.mock('phaser', () => ({ default: {} }));
 
 import { CINING_GARDEN_FX_INTERVAL_MS, CiningGarden } from '../src/world/cining-garden';
 import { ciningSfx } from '../src/audio/cining-sound';
-import { CINING_MAP_SILK, CINING_MAP_SILK_ANCHORS, CINING_MAP_REFLECTION, CINING_MAP_STANDEES, CINING_MAP_ZONES } from '../src/world/cining-map.gen';
+import { CINING_MAP_SILK, CINING_MAP_SILK_ANCHORS, CINING_MAP_STANDEES, CINING_MAP_ZONES } from '../src/world/cining-map.gen';
 import { CINING_ASSET_KEYS } from '../src/assets/keys';
 import { rotateCiningLion } from '../src/map/core/cining-puzzle';
+import { CINING_KOI_BANDS } from '../src/world/cining-koi';
+import { LAYERS } from '../src/render/layers';
 
 const ROOT = process.cwd();
 const GARDEN_SRC = readFileSync(join(ROOT, 'src/world/cining-garden.ts'), 'utf8');
@@ -47,6 +49,8 @@ interface FakeImage {
   originY: number;
   displayW: number;
   displayH: number;
+  rotation: number;
+  frame: number;
   destroyed: boolean;
   setOrigin(x: number, y: number): FakeImage;
   setDisplaySize(w: number, h: number): FakeImage;
@@ -56,6 +60,9 @@ interface FakeImage {
   setScale(s: number): FakeImage;
   setTexture(k: string): FakeImage;
   setY(y: number): FakeImage;
+  setPosition(x: number, y: number): FakeImage;
+  setRotation(r: number): FakeImage;
+  setFrame(f: number): FakeImage;
   destroy(): void;
 }
 interface FakeGraphics {
@@ -76,7 +83,7 @@ interface FakeGraphics {
 
 function makeImage(key: string, x: number, y: number): FakeImage {
   const img: FakeImage = {
-    x, y, key, alpha: 1, visible: true, depth: 0, scale: 1, originX: 0.5, originY: 0.5, displayW: 0, displayH: 0, destroyed: false,
+    x, y, key, alpha: 1, visible: true, depth: 0, scale: 1, originX: 0.5, originY: 0.5, displayW: 0, displayH: 0, rotation: 0, destroyed: false, frame: 0,
     setOrigin(ox: number, oy: number) { img.originX = ox; img.originY = oy; return img; },
     setDisplaySize(w: number, h: number) { img.displayW = w; img.displayH = h; return img; },
     setDepth(d: number) { img.depth = d; return img; },
@@ -85,6 +92,9 @@ function makeImage(key: string, x: number, y: number): FakeImage {
     setScale(s: number) { img.scale = s; return img; },
     setTexture(k: string) { img.key = k; return img; },
     setY(yy: number) { img.y = yy; return img; },
+    setPosition(xx: number, yy: number) { img.x = xx; img.y = yy; return img; },
+    setRotation(r: number) { img.rotation = r; return img; },
+    setFrame(f: number) { (img as unknown as { frame: number }).frame = f; return img; },
     destroy() { img.destroyed = true; },
   };
   return img;
@@ -126,16 +136,19 @@ function makeWorld(lions: number[], reduced = false) {
 const byKey = (images: FakeImage[], key: string) => images.find((i) => i.key === key);
 
 describe('CiningGarden 运行时行为（假场景，北池无树倒影）', () => {
-  it('构造：只贴 8 底图 / 1 南池倒影 / 2 处红绸 / 立物，不再建任何北池倒影，也不启动环境床', () => {
+  it('构造：8 底图 / 8 锦鲤 / 2 处红绸 / 立物，无任何树倒影贴片，也不启动环境床', () => {
     const { ctx, images } = makeWorld([0, 0, 0, 0]);
     const garden = new CiningGarden(ctx as never);
-    // 8 底图 + 1 南池倒影 + 2 处实体树红绸（西花树 / 东枯枝）+ 独立立物。
+    // 8 底图 + 8 锦鲤 + 2 处实体树红绸（西花树 / 东枯枝）+ 独立立物；南池 reflection.webp 已于 2026-12-20 删除。
     expect(CINING_MAP_SILK_ANCHORS).toHaveLength(2);
-    expect(images.length).toBe(8 + 1 + CINING_MAP_SILK_ANCHORS.length + CINING_MAP_STANDEES.length);
-    expect(images.some((i) => i.key.includes('reflectionNorth') || i.key.includes('reflection-north'))).toBe(false);
-    // 南池倒影仍在且位置/尺寸不变。
-    const south = byKey(images, CINING_ASSET_KEYS.map.reflection)!;
-    expect([south.x, south.y, south.displayW, south.displayH]).toEqual([CINING_MAP_REFLECTION.x, CINING_MAP_REFLECTION.y, CINING_MAP_REFLECTION.w, CINING_MAP_REFLECTION.h]);
+    expect(images.length).toBe(8 + 8 + CINING_MAP_SILK_ANCHORS.length + CINING_MAP_STANDEES.length);
+    expect(images.some((i) => i.key.includes('reflection'))).toBe(false);
+    // 锦鲤：8 条都来自锦鲤贴图 key、覆盖 4 种花色、深度 props+2（水纹之上、桥面/白雾/角色之下）。
+    const koiKeys = CINING_ASSET_KEYS.map.koi as readonly string[];
+    const kois = images.filter((i) => koiKeys.includes(i.key));
+    expect(kois.length).toBe(8);
+    expect(new Set(kois.map((k) => k.key))).toEqual(new Set([...koiKeys]));
+    expect(kois.every((k) => k.depth === LAYERS.props + 2)).toBe(true);
     // 红绸只剩两处实体树，挂第 0 帧、整数 2×。
     const silks = images.filter((i) => CINING_MAP_SILK.keys.includes(i.key as never));
     expect(silks.length).toBe(2);
@@ -144,13 +157,14 @@ describe('CiningGarden 运行时行为（假场景，北池无树倒影）', () 
     const debug = garden.debug() as Record<string, unknown>;
     expect(debug).not.toHaveProperty('northReflectionWhole');
     expect(debug).not.toHaveProperty('northReflectionBlend');
+    expect(debug.koi).toBe(8);
     // 2026-12-20 邮件 uid=262：慈宁宫去掉「雾气噪声」（原风/树叶合成环境床），宫苑不再启动它。
     expect(ciningSfx.startAmbience).not.toHaveBeenCalled();
     expect(ciningSfx.setAmbienceLevel).not.toHaveBeenCalled();
     expect(ciningSfx.stopAmbience).not.toHaveBeenCalled();
   });
 
-  it('四狮全对 / 读档已解也不会变出整树倒影：图像清单与未解时一致，南池照常保留', () => {
+  it('四狮全对 / 读档已解也不会变出整树倒影：图像清单与未解时一致，锦鲤照常', () => {
     const unsolved = makeWorld([1, 2, 3, 1]);
     const solved = makeWorld([1, 2, 3, 0]);
     const g1 = new CiningGarden(unsolved.ctx as never);
@@ -160,33 +174,37 @@ describe('CiningGarden 运行时行为（假场景，北池无树倒影）', () 
       g2.update(120);
     }
     expect(solved.images.map((i) => i.key).sort()).toEqual(unsolved.images.map((i) => i.key).sort());
-    expect(solved.images.filter((i) => i.key.includes('reflection')).length).toBe(1);
-    expect(byKey(solved.images, CINING_ASSET_KEYS.map.reflection)).toBeTruthy();
+    expect(solved.images.filter((i) => i.key.includes('reflection')).length).toBe(0);
+    expect(byKey(solved.images, CINING_ASSET_KEYS.map.koi[0])).toBeTruthy();
     expect(g2.debug()).not.toHaveProperty('northReflectionWhole');
     expect(g2.debug()).not.toHaveProperty('northReflectionBlend');
   });
 
-  it('reduced：南池倒影不摆、红绸停第 0 帧、不做粒子；不碰环境床', () => {
+  it('reduced：锦鲤停在 t=0 静态姿态、红绸停第 0 帧、不做粒子；不碰环境床', () => {
     const { ctx, images, graphics } = makeWorld([0, 0, 0, 0], true);
     const garden = new CiningGarden(ctx as never);
     // reduced 下不建落瓣 Graphics（少 1 个对象），仍保留水纹 Graphics 与剪影 Graphics。
     expect(graphics.length).toBeGreaterThanOrEqual(2);
-    expect(byKey(images, CINING_ASSET_KEYS.map.reflection)!.y).toBe(CINING_MAP_REFLECTION.y);
+    const koiKeys = CINING_ASSET_KEYS.map.koi as readonly string[];
+    const kois = images.filter((i) => koiKeys.includes(i.key));
+    const before = kois.map((k) => [k.x, k.y, k.rotation, (k as unknown as { frame: number }).frame]);
     for (let i = 0; i < 10; i += 1) garden.update(120);
     const silks = images.filter((i) => CINING_MAP_SILK.keys.includes(i.key as never));
     expect(silks.every((s) => s.key === CINING_MAP_SILK.keys[0])).toBe(true);
-    expect(byKey(images, CINING_ASSET_KEYS.map.reflection)!.y).toBe(CINING_MAP_REFLECTION.y);
+    expect(kois.map((k) => [k.x, k.y, k.rotation, (k as unknown as { frame: number }).frame])).toEqual(before);
+    expect(kois.every((k) => (k as unknown as { frame: number }).frame === 0)).toBe(true);
     expect(ciningSfx.startAmbience).not.toHaveBeenCalled();
     expect(ciningSfx.stopAmbience).not.toHaveBeenCalled();
   });
 
-  it('常态动效：红绸每 420ms 换一帧循环 4 帧；南池倒影竖向轻摆；世界暂停时不推进时间', () => {
+  it('常态动效：红绸每 420ms 换一帧循环 4 帧；锦鲤游动（位置/朝向变化、不出水带）；世界暂停时不推进时间', () => {
     const { ctx, images } = makeWorld([0, 0, 0, 0]);
     let paused = false;
     ctx.isWorldPaused = () => paused;
     const garden = new CiningGarden(ctx as never);
-    const refl = byKey(images, CINING_ASSET_KEYS.map.reflection)!;
-    const baseY = refl.y;
+    const koiKeys = CINING_ASSET_KEYS.map.koi as readonly string[];
+    const kois = images.filter((i) => koiKeys.includes(i.key));
+    const before = kois.map((k) => [k.x, k.y]);
     for (let i = 0; i < 4; i += 1) garden.update(120); // 480ms → 第 1 帧
     const silks = images.filter((i) => CINING_MAP_SILK.keys.includes(i.key as never));
     expect(silks.every((s) => s.key === CINING_MAP_SILK.keys[1])).toBe(true);
@@ -194,12 +212,24 @@ describe('CiningGarden 运行时行为（假场景，北池无树倒影）', () 
     expect(silks.every((s) => s.key === CINING_MAP_SILK.keys[2])).toBe(true);
     for (let i = 0; i < 20; i += 1) garden.update(120);
     expect(silks.every((s) => CINING_MAP_SILK.keys.includes(s.key as never))).toBe(true);
-    // 倒影有轻摆（y 离开基线）但幅度不超过 ±3px
-    expect(Math.abs(refl.y - baseY)).toBeLessThanOrEqual(3.01);
+    // 锦鲤真的游起来了：至少一条位移 > 1px，朝向各不相同，且全都还在自己的水带内。
+    expect(kois.some((k, i) => Math.hypot(k.x - before[i]![0]!, k.y - before[i]![1]!) > 1)).toBe(true);
+    expect(new Set(kois.map((k) => k.rotation.toFixed(3))).size).toBeGreaterThan(1);
+    // 帧动画：游动 2.9s 后至少一条鱼已切过帧，帧号都在 0..23，且不是全员同一帧（错相位）。
+    const framesNow = kois.map((k) => (k as unknown as { frame: number }).frame);
+    expect(framesNow.some((f) => f > 0)).toBe(true);
+    expect(framesNow.every((f) => Number.isInteger(f) && f >= 0 && f < 24)).toBe(true);
+    expect(new Set(framesNow).size).toBeGreaterThan(1);
+    for (const k of kois) {
+      const inBand = CINING_KOI_BANDS.some((b) => k.x > b.x0 && k.x < b.x1 && k.y > b.y0 && k.y < b.y1);
+      expect(inBand, `koi (${k.x.toFixed(1)},${k.y.toFixed(1)})`).toBe(true);
+    }
     const t1 = (garden.debug() as { time: number }).time;
+    const posBeforePause = kois.map((k) => [k.x, k.y]);
     paused = true;
     garden.update(120);
     expect((garden.debug() as { time: number }).time).toBe(t1);
+    expect(kois.map((k) => [k.x, k.y])).toEqual(posBeforePause);
   });
 
   it('水纹/落瓣 30Hz 节流：常态 60fps 每 2–3 帧重绘一次；reduced 构造后不再重画', () => {
@@ -310,7 +340,7 @@ describe('狮谜反馈不依赖北池倒影（2026-12-20 邮件 260 第 2 条）
     expect(PUZZLES_SRC).toContain("this.play('latch'");
     expect(PUZZLES_SRC).toContain("this.play('door'");
     // 被删的 garden 层不再读写四狮状态或引用两态贴片。
-    for (const forbidden of ['state.lions', 'northHalf', 'northWhole', 'northBlend', 'lionsAligned', 'CINING_LION_TARGET', 'CINING_MAP_NORTH_REFLECTION', 'reflectionNorth']) {
+    for (const forbidden of ['state.lions', 'northHalf', 'northWhole', 'northBlend', 'lionsAligned', 'CINING_LION_TARGET', 'CINING_MAP_NORTH_REFLECTION', 'CINING_MAP_REFLECTION', 'reflectionNorth', 'buildReflection', 'reflectionBaseY']) {
       expect(GARDEN_CODE, forbidden).not.toContain(forbidden);
     }
   });

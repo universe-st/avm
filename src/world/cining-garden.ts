@@ -16,7 +16,6 @@ import {
   CINING_MAP_BLOCKS,
   CINING_MAP_COLS,
   CINING_MAP_PETAL_SOURCES,
-  CINING_MAP_REFLECTION,
   CINING_MAP_ROWS,
   CINING_MAP_SILK,
   CINING_MAP_SILK_ANCHORS,
@@ -27,6 +26,25 @@ import {
   CINING_MAP_ZONES,
   type CiningMapStandee,
 } from './cining-map.gen';
+import {
+  CINING_KOI_ANIM,
+  CINING_KOI_ASPECTS,
+  CINING_KOI_PLAN,
+  ciningKoiPose,
+  type CiningKoiSpec,
+} from './cining-koi';
+
+/** 为 4 张锦鲤 sprite strip（24 帧横排、单帧 128×176）登记帧切片；同一张贴图只登记一次，重进/重载安全。 */
+function prepareKoiFrames(scene: Phaser.Scene): void {
+  const { frameW, frameH, frames } = CINING_KOI_ANIM;
+  for (const key of CINING_ASSET_KEYS.map.koi) {
+    if (!scene.textures.exists(key)) continue;
+    const texture = scene.textures.get(key);
+    if (!texture || typeof texture.add !== 'function' || typeof texture.has !== 'function') continue;
+    if (texture.has('0')) continue;
+    for (let i = 0; i < frames; i += 1) texture.add(i, 0, i * frameW, 0, frameW, frameH);
+  }
+}
 
 /**
  * 水纹/落瓣是慢速环境动效：30Hz 重绘在视觉上无差别，却能把
@@ -42,7 +60,7 @@ export const CINING_GARDEN_FX_INTERVAL_MS = 1000 / 30;
  * - 我画：正交地面（48×72、96 设计 px/格、源图 48px/格 2× 显示）、朱墙金琉璃檐、池底/池岸/水面基底、
  *   断桥残桩、桥座与四狮基座的石台基底、门洞门槛、两株实体海棠（西院盛花 / 东院枯枝）、
  *   牡丹/假山/盆栽/石灯、未探索建筑双线剪影；以及**不改变通行与状态**的局部动效：
- *   水面微光、南池倒影轻摆、红绸 4 帧摆尾、花树与花径的落瓣。北庭无树，不画北池倒影。
+ *   水面微光、断桥池锦鲤游动（24 帧序列帧动画 + 水带轨迹）、红绸 4 帧摆尾、花树与花径的落瓣。2026-12-20 起南/北池的树倒影均已删除。
  * - C4 画：门扇/门框、桥面栏杆与浮桥动画、四狮与旋转、水槽槽体与水流、漏窗灯影。本文件从不画它们。
  * - 不碰输入、不写存档、不持可变 state；只读 `ctx.explored`（剪影显隐）与 `ctx.reduced`（减弱动效）。
  * - 声音：**不放任何环境底噪**。2026-12-20 邮件 uid=262「慈宁宫的雾气噪声去掉」后，宫苑不再启动
@@ -52,12 +70,12 @@ export const CINING_GARDEN_FX_INTERVAL_MS = 1000 / 30;
  * 纹理与预算
  * ----------
  * - 8 块 1152×864 底图（单边 < 2048 纹理上限，整数 2× 显示 NEAREST），合计约 1.2–2 MB WebP。
- * - 倒影贴片：只有南池 912×528；红绸 4×(36×34) 挂西院花树与东院枯枝；都是 RGBA 独立贴片（NEAREST）。
- * - 水面波纹与落瓣用 Phaser Graphics 运行时绘制（对象预算：8 底图 + 1 倒影 + ≤4 红绸 + 3 Graphics）。
+ * - 锦鲤贴片：4 张 sprite strip（3072×176 = 24 帧 × 128×176，红白/橙金/三色/墨鲤，MiniMax-H3 原生游动序列）；红绸 4×(36×34) 挂西院花树与东院枯枝；都是 RGBA 独立贴片。
+ * - 水面波纹与落瓣用 Phaser Graphics 运行时绘制（对象预算：8 底图 + 8 锦鲤 + ≤4 红绸 + 3 Graphics）。
  *
  * 层级（全部取 `LAYERS`，压在 `fog` 之下、角色之下）
  * ------------------------------------------------
- * - 底图块 `LAYERS.background`；倒影/水纹/红绸/落瓣 `LAYERS.props + 2..+40`；
+ * - 底图块 `LAYERS.background`；水纹/锦鲤 `props+1..+2`，红绸/落瓣 `LAYERS.props + 2..+40`；
  * - 未探索剪影 `LAYERS.fog + 1`（只有墙/院落双线轮廓，不含敌人/箱子/金圈）。
  *
  * 美化分层（2026-12-19）
@@ -67,12 +85,12 @@ export const CINING_GARDEN_FX_INTERVAL_MS = 1000 / 30;
  *   `ciningPropDepth(根底 y)`（与玩家/敌人/宝箱同一 `characterDepth` 表），能正确前后遮挡；显隐/透明度走
  *   `ciningRevealForCanopy`（`1 - ciningFogAlpha(state)` 同源）：未知全隐、已探索按雾常量淡出、
  *   可见/人在树冠下时 alpha=1（整件不透明，绝不把身后角色漏出来）。
- * - 水纹/落瓣运行时 Graphics 调至 `props + 1`：在倒影与 C4 桥面/水槽/门扇之下，不再压住机关。
+ * - 水纹/落瓣运行时 Graphics 调至 `props + 1`：在锦鲤（`props+2`）与 C4 桥面/水槽/门扇之下，不再压住机关。
  *
  * 减弱动效（`ctx.reduced`）
  * ------------------------
- * 全部动效退化为静态：红绸停第 0 帧、南池倒影不摆、水纹只留固定微光、落瓣只靠地面已烘焙的落花
- * （树冠落瓣/花径落瓣都在底图里）。「同一截红绸」「南池左繁花右枯枝」「花径落瓣」这些线索不丢。
+ * 全部动效退化为静态：红绸停第 0 帧、锦鲤停在第 0 帧+t=0 静态姿态、水纹只留固定微光、落瓣只靠地面已烘焙的落花
+ * （树冠落瓣/花径落瓣都在底图里）。「同一截红绸」「锦鲤仍在池中」「花径落瓣」这些线索不丢。
  *
  * 资源缺失兜底
  * ------------
@@ -93,8 +111,7 @@ export class CiningGarden implements CiningGardenApi {
   private standeeActorRow = Number.NaN;
   private standeePasses = 0;
 
-  private reflection: Phaser.GameObjects.Image | null = null;
-  private reflectionBaseY = 0;
+  private readonly kois: KoiSprite[] = [];
   private waterGraphics: Phaser.GameObjects.Graphics | null = null;
   private petalGraphics: Phaser.GameObjects.Graphics | null = null;
   private silhouetteGraphics: Phaser.GameObjects.Graphics | null = null;
@@ -115,8 +132,8 @@ export class CiningGarden implements CiningGardenApi {
     this.scene = ctx.scene;
     this.buildTerrain();
     this.hasTerrain = this.objects.length > 0;
-    this.buildReflection();
     this.buildWater();
+    this.buildKoi();
     this.buildPetals();
     this.buildStandees();
     this.buildSilk();
@@ -144,22 +161,37 @@ export class CiningGarden implements CiningGardenApi {
     }
   }
 
-  private buildReflection(): void {
+  /**
+   * 断桥池锦鲤（2026-12-20，替代已删除的南池树倒影）。
+   * 八条鱼只在 CINING_KOI_BANDS 四条永久水带里游（不进桥面/中轴/岸边），
+   * 位置/朝向来自纯函数 ciningKoiPose；深度 props+2：在水纹(101)之上、桥面(103)/白雾(500)/角色之下。
+   * `reduced` 时停在 t=0 的静态姿态（构造时据此摆位），不推进移动。
+   */
+  private buildKoi(): void {
     const scene = this.scene;
-    const key = CINING_ASSET_KEYS.map.reflection;
-    if (!scene.textures.exists(key)) return;
-    const meta = CINING_MAP_REFLECTION;
-    if (meta.w <= 0 || meta.h <= 0) return;
-    setPixelTextures(scene, [key]);
-    const img = scene.add
-      .image(meta.x, meta.y, key)
-      .setOrigin(0, 0)
-      .setDisplaySize(meta.w, meta.h)
-      .setDepth(LAYERS.props + 2)
-      .setAlpha(this.ctx.reduced ? 0.94 : 0.88);
-    this.reflection = img;
-    this.reflectionBaseY = meta.y;
-    this.objects.push(img);
+    const keys = CINING_ASSET_KEYS.map.koi;
+    const available = keys.map((key) => scene.textures.exists(key));
+    if (!available.some(Boolean)) return;
+    setPixelTextures(scene, keys.filter((_, i) => available[i]));
+    prepareKoiFrames(scene);
+    CINING_KOI_PLAN.forEach((spec, index) => {
+      const key = keys[spec.texture];
+      if (!key || !available[spec.texture]) return;
+      const aspect = CINING_KOI_ASPECTS[spec.texture];
+      const pose = ciningKoiPose(spec, 0);
+      const image = scene.add
+        .image(pose.x, pose.y, key)
+        .setOrigin(0.5, 0.5)
+        .setDisplaySize(spec.size * aspect, spec.size)
+        .setDepth(LAYERS.props + 2)
+        .setRotation(pose.rotation);
+      this.kois.push({
+        image, spec,
+        frameOffset: (index * 7) % CINING_KOI_ANIM.frames,
+        lastFrame: 0,
+      });
+      this.objects.push(image);
+    });
   }
 
   private buildSilk(): void {
@@ -193,7 +225,7 @@ export class CiningGarden implements CiningGardenApi {
 
   private buildWater(): void {
     if (!CINING_MAP_WATER_RECTS.length) return;
-    // 水纹在倒影与 C4 桥面/水槽之下（props+1），不再画到浮桥/机关上面。
+    // 水纹在锦鲤与 C4 桥面/水槽之下（props+1），不再画到浮桥/机关上面。
     const g = this.scene.add.graphics().setDepth(LAYERS.props + 1);
     this.waterGraphics = g;
     this.objects.push(g);
@@ -441,10 +473,17 @@ export class CiningGarden implements CiningGardenApi {
     this.time += dt;
 
     if (!this.ctx.reduced) {
-      // 倒影轻摆：竖向 ±3px + 极轻透明度呼吸（不会让红绸/花枝方向读错）
-      if (this.reflection) {
-        this.reflection.y = this.reflectionBaseY + Math.sin(this.time / 1650) * 3;
-        this.reflection.setAlpha(0.86 + 0.06 * Math.sin(this.time / 2100 + 0.8));
+      // 锦鲤沿四条水带缓慢游动（纯函数 ciningKoiPose，位置/朝向/摆尾都随 this.time 走）
+      for (const koi of this.kois) {
+        const pose = ciningKoiPose(koi.spec, this.time);
+        koi.image.setPosition(pose.x, pose.y);
+        koi.image.setRotation(pose.rotation);
+        // 游动帧动画：24 帧按 frameMs 循环，各条错开相位；帧号不变就不重复 setFrame。
+        const frame = Math.floor(this.time / CINING_KOI_ANIM.frameMs + koi.frameOffset) % CINING_KOI_ANIM.frames;
+        if (frame !== koi.lastFrame) {
+          koi.lastFrame = frame;
+          koi.image.setFrame(frame);
+        }
       }
       // 红绸 4 帧循环（420ms/帧）
       if (this.silks.length && this.ctx.scene.textures.exists(CINING_MAP_SILK.keys[1])) {
@@ -481,6 +520,7 @@ export class CiningGarden implements CiningGardenApi {
       standeesUnknown: this.standees.filter((s) => s.reveal?.state === 'unknown').length,
       standeePasses: this.standeePasses,
       silkCount: this.silks.length,
+      koi: this.kois.length,
       ripples: this.ripples.length,
       petals: this.petals.length,
       time: Math.round(this.time),
@@ -503,7 +543,7 @@ export class CiningGarden implements CiningGardenApi {
     this.standeeExploredRef = null;
     this.standeeActorCol = Number.NaN;
     this.standeeActorRow = Number.NaN;
-    this.reflection = null;
+    this.kois.length = 0;
     this.waterGraphics = null;
     this.petalGraphics = null;
     this.silhouetteGraphics = null;
@@ -511,6 +551,13 @@ export class CiningGarden implements CiningGardenApi {
 }
 
 // ------------------------------------------------------------------ 内部工具（确定性）
+
+interface KoiSprite {
+  readonly image: Phaser.GameObjects.Image;
+  readonly spec: CiningKoiSpec;
+  readonly frameOffset: number;
+  lastFrame: number;
+}
 
 interface Standee {
   readonly image: Phaser.GameObjects.Image;

@@ -61,9 +61,6 @@ export const CINING_MAP_WATER_RECTS: readonly (readonly [number, number, number,
   [26, 39, 33, 48],
 ];
 
-/** 南池（断桥池）海棠倒影贴片（RGBA，世界像素矩形；左半繁花右半枯枝）。 */
-export const CINING_MAP_REFLECTION = {"x": 1440, "y": 3648, "w": 1824, "h": 1056} as const;
-
 /** 红绸 4 帧独立贴片：每帧 36×34，4 帧循环（减弱动效停第 0 帧）。 */
 export const CINING_MAP_SILK = { keys: ['img.map.ch01.cining.silk0', 'img.map.ch01.cining.silk1', 'img.map.ch01.cining.silk2', 'img.map.ch01.cining.silk3'] as const, frameW: 36, frameH: 34, frames: 4, frameMs: 420 } as const;
 

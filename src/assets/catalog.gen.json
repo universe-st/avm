@@ -1329,7 +1329,7 @@
   },
   "assets/img/core/save_cining.webp": {
     "bytes": 3974,
-    "mtimeMs": 1797741696289
+    "mtimeMs": 1797754399390
   },
   "assets/img/core/save_dorm.webp": {
     "bytes": 4542,
@@ -1351,41 +1351,53 @@
     "bytes": 42161,
     "mtimeMs": 1792894765792
   },
+  "assets/img/map/ch01/cining/koi/koi-swim-0.webp": {
+    "bytes": 162680,
+    "mtimeMs": 1797755059540
+  },
+  "assets/img/map/ch01/cining/koi/koi-swim-1.webp": {
+    "bytes": 152512,
+    "mtimeMs": 1797755063632
+  },
+  "assets/img/map/ch01/cining/koi/koi-swim-2.webp": {
+    "bytes": 167796,
+    "mtimeMs": 1797755067811
+  },
+  "assets/img/map/ch01/cining/koi/koi-swim-3.webp": {
+    "bytes": 138266,
+    "mtimeMs": 1797755072205
+  },
   "assets/img/map/ch01/cining/lion-turn.webp": {
     "bytes": 534302,
     "mtimeMs": 1797685541659
   },
   "assets/img/map/ch01/cining/puzzle/bell-seat.webp": {
     "bytes": 70044,
-    "mtimeMs": 1797753840618
+    "mtimeMs": 1797754911873
   },
   "assets/img/map/ch01/cining/puzzle/bridge.webp": {
-    "bytes": 191480,
-    "mtimeMs": 1797753838359
+    "bytes": 168744,
+    "mtimeMs": 1797754909606
   },
   "assets/img/map/ch01/cining/puzzle/stone-seat.webp": {
     "bytes": 71946,
-    "mtimeMs": 1797753842878
-  },
-  "assets/img/map/ch01/cining/reflection.webp": {
-    "bytes": 73702,
-    "mtimeMs": 1797741694835
+    "mtimeMs": 1797754914143
   },
   "assets/img/map/ch01/cining/silk-0.webp": {
     "bytes": 518,
-    "mtimeMs": 1797741694842
+    "mtimeMs": 1797754397626
   },
   "assets/img/map/ch01/cining/silk-1.webp": {
     "bytes": 506,
-    "mtimeMs": 1797741694847
+    "mtimeMs": 1797754397634
   },
   "assets/img/map/ch01/cining/silk-2.webp": {
     "bytes": 518,
-    "mtimeMs": 1797741694852
+    "mtimeMs": 1797754397641
   },
   "assets/img/map/ch01/cining/silk-3.webp": {
     "bytes": 532,
-    "mtimeMs": 1797741694858
+    "mtimeMs": 1797754397649
   },
   "assets/img/map/ch01/cining/standees/hedge-h.webp": {
     "bytes": 8180,
@@ -1429,35 +1441,35 @@
   },
   "assets/img/map/ch01/cining/terrain-0.webp": {
     "bytes": 346496,
-    "mtimeMs": 1797741956158
+    "mtimeMs": 1797754397901
   },
   "assets/img/map/ch01/cining/terrain-1.webp": {
     "bytes": 343950,
-    "mtimeMs": 1797741956159
+    "mtimeMs": 1797754398091
   },
   "assets/img/map/ch01/cining/terrain-2.webp": {
     "bytes": 244808,
-    "mtimeMs": 1797741956161
+    "mtimeMs": 1797754398248
   },
   "assets/img/map/ch01/cining/terrain-3.webp": {
     "bytes": 250320,
-    "mtimeMs": 1797741956162
+    "mtimeMs": 1797754398408
   },
   "assets/img/map/ch01/cining/terrain-4.webp": {
     "bytes": 325752,
-    "mtimeMs": 1797741956164
+    "mtimeMs": 1797754398591
   },
   "assets/img/map/ch01/cining/terrain-5.webp": {
     "bytes": 275778,
-    "mtimeMs": 1797741956166
+    "mtimeMs": 1797754398758
   },
   "assets/img/map/ch01/cining/terrain-6.webp": {
     "bytes": 312500,
-    "mtimeMs": 1797741956167
+    "mtimeMs": 1797754398958
   },
   "assets/img/map/ch01/cining/terrain-7.webp": {
     "bytes": 292892,
-    "mtimeMs": 1797741956169
+    "mtimeMs": 1797754399194
   },
   "assets/img/map/ch01/dorm_q.png": {
     "bytes": 2409805,

@@ -104,18 +104,21 @@ describe('C6 慈宁宫宫苑底图：生成元数据与 C1 网格同源', () => 
 });
 
 describe('C6 资源：尺寸预算 / 登记 / 存档缩略图', () => {
-  it('倒影与红绸贴片全部 ≤ 2048、按整数倍显示；红绸 4 帧独立贴片', () => {
-    const sizes: Record<string, [number, number]> = {
-      [CINING_ASSET_KEYS.map.reflection]: [912, 528],
-    };
-    for (const [key, [w, h]] of Object.entries(sizes)) {
+  it('锦鲤游动条与红绸贴片全部 ≤ 4096、单边 < 2048；锦鲤 4 张 3072×176、红绸 4 帧独立贴片', () => {
+    // 2026-12-20 起锦鲤是 24 帧游动 sprite strip（单帧 128×176 → 整张 3072×176）。
+    const koiSizes: readonly [number, number][] = [[3072, 176], [3072, 176], [3072, 176], [3072, 176]];
+    expect(CINING_ASSET_KEYS.map.koi.length).toBe(4);
+    CINING_ASSET_KEYS.map.koi.forEach((key, i) => {
       const url = urlOf(key);
       expect(url, key).toBeTruthy();
       const size = webpSize(readFileSync(join(PUBLIC, url!)));
-      expect(size, key).toEqual({ width: w, height: h });
-      expect(size!.width).toBeLessThanOrEqual(2048);
+      expect(size, key).toEqual({ width: koiSizes[i]![0], height: koiSizes[i]![1] });
+      expect(size!.width).toBeLessThanOrEqual(4096); // 24 帧横排 strip：3072×176（单帧 128×176）
       expect(size!.height).toBeLessThanOrEqual(2048);
-    }
+    });
+    // 树倒影贴片整套删除（南池 reflection.webp 也已删）。
+    expect('reflection' in CINING_ASSET_KEYS.map).toBe(false);
+    expect(existsSync(join(PUBLIC, 'assets/img/map/ch01/cining/reflection.webp'))).toBe(false);
     expect(CINING_MAP_SILK.frames).toBe(4);
     expect(CINING_MAP_SILK.keys.length).toBe(4);
     for (const key of CINING_MAP_SILK.keys) {
@@ -133,7 +136,7 @@ describe('C6 资源：尺寸预算 / 登记 / 存档缩略图', () => {
     const keys = [...new Set(all.map((asset) => asset.key))];
     for (const key of [
       ...CINING_ASSET_KEYS.map.terrain,
-      CINING_ASSET_KEYS.map.reflection,
+      ...CINING_ASSET_KEYS.map.koi,
       ...CINING_ASSET_KEYS.map.silk,
       CINING_ASSET_KEYS.battle.court,
     ]) {
@@ -168,7 +171,7 @@ describe('C6 资源：尺寸预算 / 登记 / 存档缩略图', () => {
   });
 });
 
-describe('C6 两株海棠 / 红绸两处 / 仅南池倒影（北庭无树，2026-12-20 邮件 260）', () => {
+describe('C6 两株海棠 / 红绸两处 / 锦鲤替代树倒影（2026-12-20）', () => {
   it('C1 只有两株实体海棠：西 bloom、东 bare；底图元数据同源，不得再有 tree.north/reflection', () => {
     const states = Object.fromEntries(CINING_TREES.map((t) => [t.id, t.state]));
     expect(CINING_TREES).toHaveLength(2);
@@ -196,9 +199,11 @@ describe('C6 两株海棠 / 红绸两处 / 仅南池倒影（北庭无树，2026
     expect(CINING_MAP_SILK_ANCHORS.some((a) => a.id === 'tree.north' || a.kind === 'reflection')).toBe(false);
   });
 
-  it('北池倒影整套已删除：keys/bundles/catalog/gen/脚本/运行期/发布贴图均无残留，南池倒影保留', () => {
+  it('南北池树倒影整套删除（keys/bundles/catalog/gen/脚本/运行期/发布贴图均无残留），断桥池改用 4 张锦鲤贴图', () => {
+    expect(CINING_ASSET_KEYS.map).not.toHaveProperty('reflection');
     expect(CINING_ASSET_KEYS.map).not.toHaveProperty('reflectionNorthHalf');
     expect(CINING_ASSET_KEYS.map).not.toHaveProperty('reflectionNorthWhole');
+    expect('CINING_MAP_REFLECTION' in CINING_MAP).toBe(false);
     expect('CINING_MAP_NORTH_REFLECTION' in CINING_MAP).toBe(false);
     const keysSrc = readFileSync(join(ROOT, 'src/assets/keys.ts'), 'utf8');
     const bundlesSrc = readFileSync(join(ROOT, 'src/assets/bundles.ts'), 'utf8');
@@ -215,8 +220,17 @@ describe('C6 两株海棠 / 红绸两处 / 仅南池倒影（北庭无树，2026
       expect(bundlesSrc, `bundles.ts 不得引用 ${forbidden}`).not.toContain(forbidden);
       expect(catalog, `catalog 不得登记 ${forbidden}`).not.toContain(forbidden);
     }
+    // 南池倒影也整套移除：资源键 / bundle / catalog / 生成元数据 / compose 脚本均无倒影。
+    expect(keysSrc).not.toContain("'img.map.ch01.cining.reflection'");
+    expect(bundlesSrc).not.toContain('img.map.ch01.cining.reflection');
+    expect(bundlesSrc).not.toContain('reflection.webp');
+    expect(catalog).not.toContain('cining/reflection.webp');
+    expect(catalog).not.toContain('reflection-north');
+    expect(mapGenSrc).not.toContain('CINING_MAP_REFLECTION');
+    expect(mapGenSrc).not.toContain('CINING_MAP_NORTH_REFLECTION');
     for (const forbidden of [
       'CINING_MAP_NORTH_REFLECTION',
+      'CINING_MAP_REFLECTION',
       'tree.north',
       'kind: "reflection"',
       'half_parts',
@@ -225,18 +239,27 @@ describe('C6 两株海棠 / 红绸两处 / 仅南池倒影（北庭无树，2026
       'north_silk',
       'reflection-north-half.webp',
       'reflection-north-whole.webp',
+      'draw_reflection',
+      'make_reflection',
+      'reflection.webp',
     ]) {
       expect(mapGenSrc, `gen 不得含 ${forbidden}`).not.toContain(forbidden);
       expect(script, `compose 不得再生成 ${forbidden}`).not.toContain(forbidden);
     }
-    for (const forbidden of ['northHalf', 'northWhole', 'northBlend', 'northBaseY', 'CINING_MAP_NORTH_REFLECTION', 'reflectionNorthHalf', 'reflectionNorthWhole']) {
+    for (const forbidden of ['northHalf', 'northWhole', 'northBlend', 'northBaseY', 'CINING_MAP_NORTH_REFLECTION', 'reflectionNorthHalf', 'reflectionNorthWhole', 'buildReflection', 'reflectionBaseY']) {
       expect(GARDEN_CODE, `garden 运行期不得引用 ${forbidden}`).not.toContain(forbidden);
     }
-    // 两张北池发布贴图必须从 public 删除，南池 reflection.webp 保留且规格不变。
+    expect(GARDEN_CODE).not.toMatch(/\breflection\b/i);
+    // 三张旧倒影贴图与南池 reflection.webp 必须从 public 删除。
     expect(existsSync(join(PUBLIC, 'assets/img/map/ch01/cining/reflection-north-half.webp'))).toBe(false);
     expect(existsSync(join(PUBLIC, 'assets/img/map/ch01/cining/reflection-north-whole.webp'))).toBe(false);
-    const southUrl = urlOf(CINING_ASSET_KEYS.map.reflection)!;
-    expect(webpSize(readFileSync(join(PUBLIC, southUrl)))).toEqual({ width: 912, height: 528 });
+    expect(existsSync(join(PUBLIC, 'assets/img/map/ch01/cining/reflection.webp'))).toBe(false);
+    // 替代品：断桥池锦鲤 4 张透明贴图在 keys / bundle / public 都齐全。
+    expect(CINING_ASSET_KEYS.map.koi).toHaveLength(4);
+    for (const key of CINING_ASSET_KEYS.map.koi) {
+      expect(urlOf(key), key).toBeTruthy();
+      expect(existsSync(join(PUBLIC, urlOf(key)!))).toBe(true);
+    }
   });
 
   it('落瓣源在范围内：花树树冠下 + 花径带（减弱动效靠底图烘焙落瓣，不靠粒子）', () => {

@@ -7,14 +7,16 @@
   stone   imxvj6d2u7c5978  AVM 慈宁宫石花桥座（须弥座石莲）
 
 输出：
-  public/assets/img/map/ch01/cining/puzzle/bridge.webp      1432×576（两桥共用；艺术区铺满 3 格高、横向每端另含 0.23 格搭接）
+  public/assets/img/map/ch01/cining/puzzle/bridge.webp      1344×576（两桥共用；7×3 格设计 672×288 的 2×）
   public/assets/img/map/ch01/cining/puzzle/bell-seat.webp   400×512
   public/assets/img/map/ch01/cining/puzzle/stone-seat.webp  504×448
 
-2026-12-20 修「桥边缘和池塘边上有缝隙」：原桥图放在 1344×576（设计 672×288 的 2×）里，
-上下透明留边 36/37px + 左右端约 18px 的斜切圆角 → 北/南各露 18 设计 px 的水、两端各露约 18px 水缝。
-现在把裁边后的桥图直接铺满 1432×576（= 设计 716×288 的 2×：7×3 格 672px + 每端 22px 搭接），
-运行期桥图按 716×288 显示、居中放回桥心：实体桥面抵到桥格边线，斜切端搭在岸/中轴石沿上。
+2026-12-20 修「桥边缘和池塘边上有缝隙」：原桥图放在 1344×576 里时上下有 18px 透明留边、左右端有斜切圆角，
+桥格四周露水；先改为 1432×576 铺满并每端搭接 0.23 格；用户再指出「可以用一下变形拉伸工具，把桥的左右两边
+拉竖直，让桥边和池塘边完美贴合起来」→ 现在裁边图直接铺满 1344×576（7×3 格 672×288 的 2×），并对桥做
+**端头拉直变形**：对每一行（主体/栏杆所在、横向覆盖 ≥72% 画宽的行），把该行的不透明范围 [l,r] 线性
+重采样到整行 [0,W-1]——两端的波浪边/圆角被拉成垂直直边、正好落在桥格边线，运行期按 672×288 整格铺，
+不再需要搭接。
   .evidence/cining-bridge-bell/manifest.json
 
 确定性：alpha 裁边、等比缩放/铺满、**色调匹配（调色）**、q92 WebP 编码；不重绘内容。
@@ -44,7 +46,7 @@ MANIFEST = ROOT / ".evidence" / "cining-bridge-bell" / "manifest.json"
 #   fill  = 等比缩放到目标宽度后居中贴进画布（bridge：保留长宽比，上下透明留边）
 #   height= 等比缩放到目标高度（bell / stone：画布即裁边后的等比尺寸）
 SPECS = {
-    "bridge": {"job": "imxvj6d2if3fc0c", "file": "bridge.webp", "canvas": (1432, 576), "stretch": True, "label": "汉白玉石桥（俯视，铺满 7×3 格并每端搭接 0.23 格；两侧云纹石栏 + 望柱）"},
+    "bridge": {"job": "imxvj6d2if3fc0c", "file": "bridge.webp", "canvas": (1344, 576), "stretch": True, "warp_ends": True, "label": "汉白玉石桥（俯视，7×3 格铺满 + 端头拉直；两侧云纹石栏 + 望柱）"},
     "bell": {"job": "imxvj6d2o70233c", "file": "bell-seat.webp", "canvas": (400, 512), "height": 512, "label": "铜铃桥座（须弥座 + 朱漆钟架 + 青铜古钟）"},
     "stone": {"job": "imxvj6d2u7c5978", "file": "stone-seat.webp", "canvas": (504, 448), "height": 448, "label": "石莲桥座（须弥座 + 石雕莲花按压机关）"},
 }
@@ -71,6 +73,38 @@ GRADE = {
 }
 
 
+def straighten_ends(im: Image.Image, *, min_span: float = 0.72) -> tuple[Image.Image, int]:
+    """端头拉直变形（2026-12-20 用户要求「把桥的左右两边拉竖直，让桥边和池塘边完美贴合起来」）。
+
+    对每一行：取 alpha>16 的横向范围 [l, r]；若该行横向覆盖 ≥ min_span×画宽（桥面/栏杆所在的主体行，
+    跳过顶部望柱尖与底部零碎装饰行），把这一行的内容沿 x 线性重采样铺满 [0, W-1]，两端 alpha 置 255。
+    这样每行的桥体都抵到画布左右边界 → 桥的左右两端变成垂直直边，正好落在桥格的池岸边线上（无需搭接）。
+    返回 (拉直后的图, 被拉直的行数)。
+    """
+    arr = np.asarray(im.convert("RGBA")).astype(np.float32)
+    H, W = arr.shape[:2]
+    alpha = arr[:, :, 3]
+    out = arr.copy()
+    rows = 0
+    for y in range(H):
+        xs = np.where(alpha[y] > ALPHA_TRIM)[0]
+        if xs.size == 0:
+            continue
+        l, r = int(xs.min()), int(xs.max())
+        if (r - l + 1) < min_span * W:
+            continue
+        src_x = np.linspace(l, r, W).astype(np.float32)
+        x0 = np.floor(src_x).astype(int)
+        x1 = np.minimum(x0 + 1, W - 1)
+        f = (src_x - x0)[:, None]
+        row = arr[y, x0] * (1.0 - f) + arr[y, x1] * f
+        row[0, 3] = 255.0
+        row[-1, 3] = 255.0
+        out[y] = row
+        rows += 1
+    return Image.fromarray(np.clip(out, 0.0, 255.0).astype(np.uint8), "RGBA"), rows
+
+
 def grade_image(im: Image.Image, params: dict) -> Image.Image:
     """对 RGBA 图做确定性调色（只动 RGB，alpha 不动）。"""
     arr = np.asarray(im.convert("RGBA")).astype(np.float32) / 255.0
@@ -88,6 +122,7 @@ def grade_image(im: Image.Image, params: dict) -> Image.Image:
 
 
 def build_one(name: str, spec: dict, src_root: Path) -> dict:
+    extra: dict = {}
     src = src_root / spec["job"] / "out" / "img-00.png"
     if not src.exists():
         raise SystemExit(f"缺少源图：{src}")
@@ -101,8 +136,11 @@ def build_one(name: str, spec: dict, src_root: Path) -> dict:
     cw, ch = crop.size
     W, H = spec["canvas"]
     if spec.get("stretch"):
-        # 桥：裁边后的艺术区直接铺满目标画布（横向 0.93 收窄，换掉上下 18px 透明留边并带端头搭接）。
+        # 桥：裁边后的艺术区直接铺满目标画布（7×3 格 1344×576 = 设计 672×288 的 2×）。
         out = crop.resize((W, H), Image.LANCZOS)
+        if spec.get("warp_ends"):
+            out, warped_rows = straighten_ends(out)
+            extra["warpedRows"] = warped_rows
     elif "width" in spec:
         w = spec["width"]
         h = round(ch * w / cw)
@@ -130,6 +168,7 @@ def build_one(name: str, spec: dict, src_root: Path) -> dict:
         "jobId": spec["job"],
         "label": spec["label"],
         "grade": GRADE.get(name, {}),
+        **extra,
         "source": str(src),
         "sourceSha256": sha256(src),
         "sourceSize": [im.width, im.height],
@@ -161,8 +200,15 @@ def check(manifest: dict) -> bool:
         dims_ok = im.size == tuple(spec["canvas"])
         hash_ok = rec.get("outputSha256") == sha256(dst)
         opaque = float((a > 250).mean())
-        good = dims_ok and corners_clear and hash_ok and opaque > 0.12 and im.format == "WEBP"
-        print(f"[check] {name}: size={im.size} format={im.format} corners_clear={corners_clear} opaque={opaque:.3f} hash={hash_ok} -> {'OK' if good else 'FAIL'}")
+        if name == "bridge":
+            # 桥：端头拉直后左右两列在主体行必须不透明（垂直直边抵到桥格线），不再要求四角透明。
+            left_opaque = int((a[:, 0] > 128).sum()); right_opaque = int((a[:, -1] > 128).sum())
+            edges_ok = left_opaque >= 300 and right_opaque >= 300
+            good = dims_ok and edges_ok and hash_ok and opaque > 0.12 and im.format == "WEBP"
+            print(f"[check] {name}: size={im.size} format={im.format} left_opaque={left_opaque} right_opaque={right_opaque} opaque={opaque:.3f} hash={hash_ok} -> {'OK' if good else 'FAIL'}")
+        else:
+            good = dims_ok and corners_clear and hash_ok and opaque > 0.12 and im.format == "WEBP"
+            print(f"[check] {name}: size={im.size} format={im.format} corners_clear={corners_clear} opaque={opaque:.3f} hash={hash_ok} -> {'OK' if good else 'FAIL'}")
         ok = ok and good
     return ok
 

@@ -29,6 +29,9 @@ interface FakeImage {
   setScale(s: number): FakeImage;
   setTexture(k: string): FakeImage;
   setY(y: number): FakeImage;
+  setPosition(x: number, y: number): FakeImage;
+  setRotation(r: number): FakeImage;
+  setFrame(f: number): FakeImage;
   setFlipX(v: boolean): FakeImage;
   destroy(): void;
 }
@@ -51,6 +54,9 @@ function makeImage(key: string, x: number, y: number): FakeImage {
     setScale(s) { img.scale = s; return img; },
     setTexture(k) { img.key = k; return img; },
     setY(yy) { img.y = yy; return img; },
+    setPosition(xx, yy) { img.x = xx; img.y = yy; return img; },
+    setRotation(r) { (img as unknown as { rotation: number }).rotation = r; return img; },
+    setFrame(f) { (img as unknown as { frame: number }).frame = f; return img; },
     setFlipX(v) { (img as unknown as { flipped: boolean }).flipped = v; return img; },
     destroy() { img.destroyed = true; },
   };
