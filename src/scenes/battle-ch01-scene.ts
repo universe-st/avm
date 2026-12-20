@@ -1913,7 +1913,7 @@ export class BattleCh01Scene extends UIScene {
         this.talkSpeaker.value = speakerLabel(event.speaker);
         this.talkPageIndex.value = event.pageIndex;
         this.talkPageCount.value = event.pageCount;
-        this.portrait?.alignForLine(event.line);
+        if (event.pageIndex === 0) this.portrait?.alignForLine(event.line);
       } else if (event.type === 'type') {
         this.talkText.value = event.text;
         this.talkHint.value = event.done ? '继续' : '补全';

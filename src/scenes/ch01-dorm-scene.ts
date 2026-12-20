@@ -2243,6 +2243,7 @@ export class Ch01DormScene extends UIScene {
   private handleDialogueEvents(events: readonly DialogueEvent[]): void {
     for (const event of events) {
       if (event.type === 'line') {
+        const firstPage = event.pageIndex === 0;
         // 旁白不显示「旁白」两个字，文字改用天蓝色；说话人变化也要反映在逐字音上。
         // 系统提示行（`systemNote`）走 `speakerToneForLine()`：不画名字、正文用系统黄。
         const tone = speakerToneForLine(event.line);
@@ -2251,11 +2252,14 @@ export class Ch01DormScene extends UIScene {
         this.dialogueSpeaker.value = speakerLabelForLine(event.line);
         this.dialoguePageIndex.value = event.pageIndex;
         this.dialoguePageCount.value = event.pageCount;
-        // 谁开口谁上脸：旁白保持、没立绘的角色收脸、CG/黑场行不叠立绘。
-        this.portrait?.alignForLine(event.line);
         // 状态型 cue 走游标（跨行也要生效）；表现型 cue 才挂在这一行的显示上。
         this.applyStateCueAt(event.index, event.line);
-        this.applyLineCue(event.line);
+        // 大字档一句分成多页时每页都会重新派发 line；换脸、一次性音效与画面特效只在本行第一页做一次。
+        if (firstPage) {
+          // 谁开口谁上脸：旁白保持、没立绘的角色收脸、CG/黑场行不叠立绘。
+          this.portrait?.alignForLine(event.line);
+          this.applyLineCue(event.line);
+        }
         this.recordHistory(event);
         if (this.dialogueRole === 'xiaobai' || event.speaker === '小白') this.showXiaobai();
       } else if (event.type === 'type') {

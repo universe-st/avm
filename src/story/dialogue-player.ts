@@ -77,8 +77,14 @@ export function paginateText(text: string, pageChars: number): readonly string[]
     if (chars.length - start <= pageChars) break;
     const limit = start + pageChars;
     let cut = chooseCut(chars, start, limit);
-    cut = snapPastForbiddenStart(chars, cut, chars.length);
-    cut = snapPastToken(chars, cut, start, pageChars);
+    // token 回拉与行首禁则必须交替到稳定：先补 token 尾可能停在「%。」的句号前，
+    // 下一轮再补行首禁则可能推进到下一个 token 中间；只按固定顺序各做一次会漏掉后者。
+    for (let pass = 0; pass < 32; pass += 1) {
+      const before = cut;
+      cut = snapPastToken(chars, cut, start, pageChars);
+      cut = snapPastForbiddenStart(chars, cut, chars.length);
+      if (cut === before) break;
+    }
     if (cut <= start) cut = limit;
     // 句末标点后面的右引号可能刚好把这一页推到末尾：那就不再单开一页。
     if (cut >= chars.length) break;

@@ -6087,31 +6087,35 @@ export class Ch01KitchenScene extends UIScene {
   private handleDialogueEvents(events: readonly DialogueEvent[]): void {
     for (const event of events) {
       if (event.type === 'line') {
+        const firstPage = event.pageIndex === 0;
         const tone = speakerToneForLine(event.line);
         this.dialogueRole = event.line.role ?? null;
         this.dialogueTone.value = tone;
         this.dialogueSpeaker.value = speakerLabelForLine(event.line);
         this.dialoguePageIndex.value = event.pageIndex;
         this.dialoguePageCount.value = event.pageCount;
-        // 一次性音效是表现型：只有这一行真的被看见才响（播了不补）。
-        if (event.line.sfx !== undefined) {
-          audioDirector.playSfxAt(event.line.sfx, { volume: 0.55, rate: 0.95 });
-        }
-        if (this.flightKillPlaying && event.index === FLIGHT_KILL_TRANSFORM_INDEX) {
-          // 得手那一拍：画面还在演变化，立绘停在老肯；同时收掉真老麦的身体、
-          // 把 HUD 名牌换成老麦，并按「每次解离+善变成功都重计」刷新时限。
-          // 下一句老麦开口时由下面的分支原地 soft 换脸（同一侧，不滑入）。
-          const dropAt = this.pairMai?.position;
-          if (dropAt) this.playKillDrop(dropAt);
-          this.applyMaiTransform();
-          this.softPortraitSwitch = '老麦';
-        } else if (this.softPortraitSwitch !== null && event.line.speaker === this.softPortraitSwitch) {
-          const side = this.portrait?.currentSide ?? 'right';
-          this.portrait?.alignForLine(event.line, { soft: true, side });
-          this.softPortraitSwitch = null;
-        } else {
-          // 谁开口谁上脸（老麦/老肯/小白/周全都有立绘；旁白收脸）。
-          this.portrait?.alignForLine(event.line);
+        // 大字档一句分成多页时每页都会重新派发 line；音效、变身和换脸只在本行第一页做一次。
+        if (firstPage) {
+          // 一次性音效是表现型：只有这一行真的被看见才响（播了不补）。
+          if (event.line.sfx !== undefined) {
+            audioDirector.playSfxAt(event.line.sfx, { volume: 0.55, rate: 0.95 });
+          }
+          if (this.flightKillPlaying && event.index === FLIGHT_KILL_TRANSFORM_INDEX) {
+            // 得手那一拍：画面还在演变化，立绘停在老肯；同时收掉真老麦的身体、
+            // 把 HUD 名牌换成老麦，并按「每次解离+善变成功都重计」刷新时限。
+            // 下一句老麦开口时由下面的分支原地 soft 换脸（同一侧，不滑入）。
+            const dropAt = this.pairMai?.position;
+            if (dropAt) this.playKillDrop(dropAt);
+            this.applyMaiTransform();
+            this.softPortraitSwitch = '老麦';
+          } else if (this.softPortraitSwitch !== null && event.line.speaker === this.softPortraitSwitch) {
+            const side = this.portrait?.currentSide ?? 'right';
+            this.portrait?.alignForLine(event.line, { soft: true, side });
+            this.softPortraitSwitch = null;
+          } else {
+            // 谁开口谁上脸（老麦/老肯/小白/周全都有立绘；旁白收脸）。
+            this.portrait?.alignForLine(event.line);
+          }
         }
         this.recordHistory(event);
       } else if (event.type === 'type') {
