@@ -35,10 +35,12 @@ OUT = ROOT / "public" / "assets" / "img" / "map" / "ch01" / "cining" / "standees
 REPORT = ROOT / ".evidence" / "cining-polish" / "garden" / "slice-report.json"
 MAT_REFS = ROOT / ".evidence" / "cining-polish" / "garden" / "assets-src" / "mat-swatches"
 
-# 运行时真正用到的 13 类立物（与 CINING_MAP_STANDEES 的唯一类型一致；半截檐 eave 已按实机反馈移除）。
+# 运行时真正用到的 12 类立物（与 CINING_MAP_STANDEES 的唯一类型一致）。
+# 半截檐 eave（2026-12-19）与残碑 stele（2026-12-20 邮件 258）已按实机反馈移除；
+# stele 的源切片 assets-src/cining-polish/slices/stele.png 仅作历史存档，不再切、不再发布。
 # lotus / petals 只烘进底图，不发布 runtime 贴片；其余 4 件（potted/hedge-corner/bank/rock-small）不切也不发布。
 RUNTIME_SPRITES = {
-    "tree-bloom", "tree-bare", "peony-main", "rockery", "lantern", "stele",
+    "tree-bloom", "tree-bare", "peony-main", "rockery", "lantern",
     "reeds", "hosta", "hedge-h", "rail", "post", "peony-pink", "peony-white",
 }
 BAKED_ONLY_SPRITES = {"lotus", "petals"}
@@ -49,7 +51,6 @@ C_ROWS = [(53, 476), (573, 969), (1073, 1491), (1608, 1980)]
 C_ITEM_BOXES = [
     # row 0
     ("lantern", (131, 53, 378, 476)),
-    ("stele", (623, 56, 900, 472)),
     # row 1
     ("reeds", (50, 573, 447, 969)),
     ("hosta", (549, 626, 982, 929)),
@@ -199,9 +200,11 @@ def main() -> None:
         clean = alpha_cleanup(im, 10)
         out = sharpen(fit_height(clean, 304))
         save_slice(name, out, report["sprites"])
-    # 牡丹主景
+    # 牡丹主景：2026-12-20 邮件 258 反馈花头比主角头还大。
+    # 主角头宽 125 源px × 0.6138 ≈ 76.7 设计px；本图最大花头 39 源px，
+    # 按 0.55 整体缩到 66 高（显示 132 设计px、花头 43）后不超过头宽。
     peony = B.crop((40, 1124, 984, 1932))
-    out = sharpen(fit_height(alpha_cleanup(peony, 10), 120))
+    out = sharpen(fit_height(alpha_cleanup(peony, 10), 66))
     save_slice("peony-main", out, report["sprites"])
     # 叠石主景：右下格，显式清除右缘残线与右下角杂点（alpha>32 主体 bbox 102..929 / 119..913）
     br = B.crop((1024 + 88, 1024 + 104, 1024 + 944, 1024 + 928))
@@ -215,8 +218,9 @@ def main() -> None:
     cleaned.save(ev / "b-BR-clean.png")
 
     # ---------- C 小品水岸（4×4 透明） ----------
+    # 牡丹两色同样按 0.55 整体缩：pink 96→53（最大花头 56→31 源px），white 98→54（48→26）。
     target_h = {
-        "lantern": 140, "stele": 156, "post": 140, "peony-pink": 96, "peony-white": 98,
+        "lantern": 140, "post": 140, "peony-pink": 53, "peony-white": 54,
     }
     target_w = {
         "reeds": 120, "hosta": 124, "hedge-h": 148, "rail": 192,

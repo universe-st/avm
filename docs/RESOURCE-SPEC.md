@@ -396,7 +396,7 @@ UI 只认 `LoadState`（`src/assets/types.ts`）：
 
 | key | `assets/img/map/ch01/cining/` | 尺寸（RGBA） | 字节 | 用途 |
 | --- | --- | --- | ---: | --- |
-| `img.map.ch01.cining.terrain0..7` | `terrain-0..7.webp` | 1152×864 ×8 | 192252 / 189656 / 137672 / 135058 / 175324 / 154530 / 173928 / 158452 | 正交底图：青灰宫砖/旧暖砖/花径/台基/廊下/草土/水面/朱墙金琉璃檐/断桥残桩/花池/牡丹/假山/半截檐/石灯/残碑/水岸 |
+| `img.map.ch01.cining.terrain0..7` | `terrain-0..7.webp` | 1152×864 ×8 | 192252 / 189656 / 137672 / 135058 / 175324 / 154530 / 173928 / 158452 | 正交底图：青灰宫砖/旧暖砖/花径/台基/廊下/草土/水面/朱墙金琉璃檐/断桥残桩/花池/牡丹/假山/石灯/水岸（半截檐、残碑立物已于 2026-12-19/20 删除） |
 | `img.map.ch01.cining.reflection` | `reflection.webp` | 912×528 | 57966 | 断桥池倒影：左半繁花右半枯枝（RGBA，独立层） |
 | `img.map.ch01.cining.reflectionNorthHalf` | `reflection-north-half.webp` | 432×288 | 25468 | 北侧四狮庭水池倒影·初始：半繁花半枯枝同树 + 红绸（与 whole 同矩形） |
 | `img.map.ch01.cining.reflectionNorthWhole` | `reflection-north-whole.webp` | 432×288 | 43822 | 北侧四狮庭水池倒影·四狮全对后合为整树（garden 按 `state.lions == CINING_LION_TARGET` 切换） |

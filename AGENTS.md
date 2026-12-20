@@ -801,6 +801,17 @@ pnpm android:release
     - 存档仍是 v1：`RunStateV1` 扩展 `fragments` / `money`，`CharacterStateV1` 扩展 `skillLevels` / `heartNodes`；旧档缺字段补默认。护栏：`test/rpg-fragments.test.ts`、`test/rpg-skill-upgrade.test.ts`、`test/rpg-drops.test.ts`、`test/rpg-heart-map.test.ts`、`test/ch01-kitchen-backstab-drops.test.ts`、`test/battle-victory-drops.test.ts`。
     - **心图 UI 是星盘（2026-12-16 用户要求：天赋分支图 / 原神命之座风格）**：几何/状态样式的真值在 `src/ui/heart-map-view.ts`（`heartMapLayout` / `heartNodeVisualState` / `heartLinkStyle`，单测 `test/heart-map-view.test.ts` 锁 28 节点不出界不重叠与标签不压节点）；`rpg-menu.ts` 只消费它，不要退回 7 行节点按钮。美化素材在 `GROWTH_UI_ASSET_KEYS`（core bundle），情绪/品格色表在 `src/theme/fragment-colors.ts`，技能/碎片图标映射在 `src/ui/growth-icons.ts`；模态内不写 tween（`test/beautify-wp5-menus.test.ts` 护栏），静态高亮即 reduced-motion 降级。
 
+57. **慈宁宫立物删改必须同时管「画面 / 资源 / 碰撞」三件事（2026-12-20 邮件 258）**：
+    - 删一种立物（如 `stele`）要一起改生成脚本（`tools/compose-cining-map.py` 的 `STANDEE_KEY` + 5x 段）、
+      切片脚本、`CINING_PROPS`、`keys.ts` / `bundles.ts` / `RESOURCE-SPEC` / `ASSET-CREDITS`，并重跑合成；
+      运行期贴图与 `page` 里不再有它，`assets-src` 的源切片可留作历史但不得再被切/发布。
+    - **`o` 挡路格必须有可见道具**：只删立物不改 ASCII 会留下「有碰撞、没画面」的隐形障碍。删完把对应格改回 `.`，
+      `test/cining-visual-coherence.test.ts` 现在会遍历全部 `o` 格断言「每格都有 prop」。
+    - **花坛立物要按主角尺寸验收**：主角站立帧头宽 125 源px × `PLAYER_SCALE 0.6138` ≈ 77 设计 px、肩线 ≈143。
+      牡丹切片按 0.55 等比缩小（不许横向/纵向压扁），单朵花头 ≤ 头宽、整丛 ≤ 肩线+8，护栏同一文件。
+    - **`5c` / `5d` 两条摆花路径都要看**：`5d` 曾误用 `5c` 残留的 `by1`，把其余花坛的花全堆到北墙最后一块花池；
+      改摆花密度/锚点后必须分别截北墙花池与南夹道/前庭花坛的实机图确认。
+
 ## 3. 代码风格
 
 - TypeScript strict；`verbatimModuleSyntax`；类型导入用 `import type`。

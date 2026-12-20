@@ -9,7 +9,7 @@ import { areCiningLionsAligned } from '../core/cining-puzzle';
  * - `#` 墙/建筑/叠石 —— 挡路、挡视线
  * - `.` 可走石面（主路/院落/台基）
  * - `~` 可走草土/苔地（不挡视线）
- * - `o` 挡路不挡视线：池水、花坛、花圃、低石栏、狮座、残碑、石灯、树座（`sightBlockers` 只含 `#`）
+ * - `o` 挡路不挡视线：池水、花坛、花圃、低石栏、狮座、石灯、树座（`sightBlockers` 只含 `#`）
  * - `=` 门洞门槛（动态：门关时 ciningRoom() 变回 `#`）
  * - `P` 出生点（全图唯一，(24,66)，朝上）
  *
@@ -63,15 +63,15 @@ export const CINING_ROOM_ASCII: readonly string[] = [
   '################################################',
   '################################################',
   '################################################',
-  '########.o.################...#######.o.########',
+  '########...################...#######...########',
   '########..............####..............########',
   '########..............####..............########',
   '########...########...#########...####...#######',
   '######...................................#######',
   '######...................................#######',
   '################...###########...###############',
-  '##############.o....###............#############',
-  '##############......###..........o.#############',
+  '##############......###............#############',
+  '##############......###............#############',
   '##############.....................#############',
   '#######################===######################',
   '#######################...######################',
@@ -196,7 +196,7 @@ export const CINING_ROOM: RoomDef = {
       vision: { fovDeg: 100, rangeTiles: 4.5 },
     },
     {
-      // 北院金吾卫：东碑廊 (42,31) 面向北守望狮庭外围（避开狮庭内部）
+      // 北院金吾卫：东廊 (42,31) 面向北守望狮庭外围（避开狮庭内部）
       id: 'guard.north', kind: 'guard', label: '金吾卫',
       path: [[42, 31], [42, 29]], speed: 0, pauseMs: 60000, scanDeg: 60,
       vision: { fovDeg: 100, rangeTiles: 4.5 },
@@ -429,15 +429,16 @@ export const CINING_ZONES: readonly CiningZone[] = [
   { id: 'westSeat', title: '石花桥座', rect: [11, 41, 15, 46] },
   { id: 'eastSeat', title: '铜铃桥座', rect: [33, 41, 37, 46] },
   { id: 'forecourt', title: '南露台', rect: [4, 31, 43, 35] },
-  { id: 'westStele', title: '西碑廊', rect: [4, 17, 14, 30] },
-  { id: 'eastStele', title: '东碑廊', rect: [34, 17, 43, 30] },
+  // 2026-12-20 用户反馈石碑突兀，立物整体删除；廊名同步改回「西廊 / 东廊」，地图分区不再暗示有碑。
+  { id: 'westStele', title: '西廊', rect: [4, 17, 14, 30] },
+  { id: 'eastStele', title: '东廊', rect: [34, 17, 43, 30] },
   { id: 'lionCourt', title: '四狮水庭', rect: [17, 17, 31, 30] },
   { id: 'northLane', title: '北夹道', rect: [14, 11, 34, 13] },
   { id: 'backLane', title: '殿后夹道', rect: [6, 5, 40, 9] },
   { id: 'exit', title: '往坤宁宫', rect: [27, 4, 29, 4] },
 ];
 
-export type CiningPropKind = 'water' | 'lion' | 'tree' | 'rock' | 'planter' | 'lowwall' | 'stele' | 'lantern';
+export type CiningPropKind = 'water' | 'lion' | 'tree' | 'rock' | 'planter' | 'lowwall' | 'lantern';
 export interface CiningProp {
   readonly kind: CiningPropKind;
   readonly at: CiningTile;
@@ -641,10 +642,6 @@ export const CINING_PROPS: readonly CiningProp[] = [
   { kind: 'lowwall', at: [37, 56] },
   { kind: 'lowwall', at: [38, 56] },
   { kind: 'lowwall', at: [39, 56] },
-  { kind: 'stele', at: [9, 4] },
-  { kind: 'stele', at: [38, 4] },
-  { kind: 'stele', at: [15, 11] },
-  { kind: 'stele', at: [33, 12] },
   { kind: 'lantern', at: [13, 21] },
   { kind: 'lantern', at: [5, 30] },
   { kind: 'lantern', at: [35, 21] },

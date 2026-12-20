@@ -59,7 +59,6 @@ STANDEE_KEY = {
     "peony-main": "img.map.ch01.cining.standee.peonyMain",
     "rockery": "img.map.ch01.cining.standee.rockery",
     "lantern": "img.map.ch01.cining.standee.lantern",
-    "stele": "img.map.ch01.cining.standee.stele",
     "reeds": "img.map.ch01.cining.standee.reeds",
     "hosta": "img.map.ch01.cining.standee.hosta",
     "hedge-h": "img.map.ch01.cining.standee.hedgeH",
@@ -237,8 +236,8 @@ def draft_data() -> dict:
         {"id": "eastGarden", "title": "东石院", "rect": [33, 48, 43, 57]},
         {"id": "frontCourt", "title": "前庭", "rect": [8, 31, 40, 35]},
         {"id": "lionCourt", "title": "四狮水庭", "rect": [17, 17, 31, 28]},
-        {"id": "westCorridor", "title": "西碑廊", "rect": [4, 17, 14, 35]},
-        {"id": "eastCorridor", "title": "东碑廊", "rect": [34, 17, 43, 35]},
+        {"id": "westCorridor", "title": "西廊", "rect": [4, 17, 14, 35]},
+        {"id": "eastCorridor", "title": "东廊", "rect": [34, 17, 43, 35]},
         {"id": "northLane", "title": "北夹道", "rect": [14, 9, 34, 13]},
         {"id": "backLane", "title": "殿后夹道", "rect": [9, 5, 39, 7]},
         {"id": "exit", "title": "往坤宁宫", "rect": [27, 4, 29, 4]},
@@ -487,7 +486,6 @@ def main() -> None:
     rock_cells = {cell for cell, kind in prop_kind.items() if kind == "rock"}
     planter_cells = {cell for cell, kind in prop_kind.items() if kind == "planter"}
     lowwall_cells = {cell for cell, kind in prop_kind.items() if kind == "lowwall"}
-    stele_cells = {cell for cell, kind in prop_kind.items() if kind == "stele"}
     lantern_cells = {cell for cell, kind in prop_kind.items() if kind == "lantern"}
     assert len(rows) == ROWS and all(len(r) == COLS for r in rows), "ascii must be 48x72"
     assert len(terrain) == ROWS and all(len(r) == COLS for r in terrain), "terrain must be 48x72"
@@ -683,7 +681,7 @@ def main() -> None:
                     cx0, cy0 = x + rng.randrange(6, S - 18), y + rng.randrange(4, S - 10)
                     dd.arc((cx0, cy0, cx0 + rng.randrange(8, 16), cy0 + rng.randrange(5, 10)), 190, 350, fill=rgba(P["terrace_light"], 120), width=1)
             elif t == 'm':
-                # 碑廊地面：每四行隔一段刻一枚团花纹，竖向错开
+                # 西廊/东廊地面：每四行隔一段刻一枚团花纹，竖向错开
                 if r % 4 == 0 and (c + r // 4) % 2 == 0:
                     cx0, cy0 = x + S / 2, y + S / 2
                     dd.ellipse((cx0 - 13, cy0 - 13, cx0 + 13, cy0 + 13), outline=rgba(P["corridor_light"], 140), width=2)
@@ -756,7 +754,7 @@ def main() -> None:
             img.alpha_composite(tile, (x, y))
 
     # ---- 5) 装饰：按分区与对象类型 ----
-    # 收集被 ASCII 'o' 挡住但又不是水的格子（矮座/花坛/树座/石座/残碑/柱础）
+    # 收集被 ASCII 'o' 挡住但又不是水的格子（矮座/花坛/树座/石座/柱础）
     low_obstacles: set[tuple[int, int]] = set()
     for r in range(ROWS):
         for c in range(COLS):
@@ -772,7 +770,7 @@ def main() -> None:
     def center(c: int, r: int) -> tuple[float, float]:
         return c * S + S / 2, r * S + S / 2
 
-    # 先铺「大的」：树 / 假山 / 碑 —— 再铺小的花 / 草 / 灯
+    # 先铺「大的」：树 / 假山 —— 再铺小的花 / 草 / 灯
     silk_anchors: list[dict] = []
 
     if "--debug-art" in sys.argv:
@@ -839,14 +837,16 @@ def main() -> None:
         d.ellipse((bx0 + 12, cy - 2, bx1 - 12, cy + bh * 0.28), fill=rgba((36, 52, 40), 78))
         if not has_tree:
             variants = ["peony-pink", "peony-main", "peony-white"]
+            # 2026-12-20 邮件 258：牡丹切片整体缩到 0.55（花头 <= 主角头宽），
+            # 花坛靠更密的错落保持饱满；62px 的旧密度会露出大片土面。
             if bw >= bh:
-                n = max(1, int(bw / 62))
+                n = max(1, int(bw / 36))
                 for i in range(n):
                     fx = bx0 + (i + 0.5) * bw / n + rng.uniform(-5, 5)
                     fy = by1 - 5 + rng.uniform(-2, 3)
                     add_standee(variants[(i + minx) % len(variants)], fx, fy)
             else:
-                n = max(1, int(bh / 62))
+                n = max(1, int(bh / 36))
                 for i in range(n):
                     fy = by0 + (i + 0.55) * bh / n + rng.uniform(-2, 2)
                     add_standee(variants[(i + miny) % len(variants)], cx + rng.uniform(-4, 4), fy)
@@ -858,6 +858,9 @@ def main() -> None:
         minx, maxx, miny, maxy = min(xs), max(xs), min(ys), max(ys)
         bx0, by0 = minx * S, miny * S
         bw, bh = (maxx - minx + 1) * S, (maxy - miny + 1) * S
+        # 2026-12-20 修 5d 的 by1：旧代码误用 5c 循环残留的 by1，把南岸/前庭/西院花坛的花
+        # 全堆到北墙最后一块花池（row 7）上，自己的花坛反而空着。
+        by1 = by0 + bh
         cx, cy = bx0 + bw / 2, by0 + bh / 2
         A.draw_contact_shadow(img, cx, by0 + bh - 6, bw / 2 + 2, 12, alpha=90)
         d = ImageDraw.Draw(img)
@@ -868,8 +871,9 @@ def main() -> None:
         # 花坛土面柔影 + 独立牡丹立物（大花坛错落排两排）
         d.ellipse((bx0 + 10, cy - 4, bx0 + bw - 10, cy + bh * 0.3), fill=rgba((34, 50, 38), 80))
         variants = ["peony-main", "peony-pink", "peony-white"]
+        # 与 5c 同一口径：切片缩小后加密摆花，花坛不空。
         if bw >= bh:
-            n = max(1, int(bw / 58))
+            n = max(1, int(bw / 36))
             for i in range(n):
                 fx = bx0 + (i + 0.5) * bw / n + rng.uniform(-5, 5)
                 fy = by1 - 5 + rng.uniform(-2, 3)
@@ -877,7 +881,7 @@ def main() -> None:
                 if bw > 150 and i % 2 == 1:
                     add_standee(variants[(i + 1) % 3], fx + rng.uniform(-12, 12), by0 + bh * 0.55)
         else:
-            n = max(1, int(bh / 58))
+            n = max(1, int(bh / 36))
             for i in range(n):
                 fy = by0 + (i + 0.55) * bh / n + rng.uniform(-2, 2)
                 add_standee(variants[(i + miny) % 3], cx + rng.uniform(-4, 4), fy)
@@ -902,11 +906,8 @@ def main() -> None:
             add_standee("rail", bx0 + bw / 2, by0 + bh - 2)
             add_standee("post", bx0 + bw + 10, by0 + bh - 2)
 
-    # 5f) 残碑（stele）与石灯（lantern）
-    for (c, r) in sorted(stele_cells):
-        cx, cy = center(c, r)
-        A.draw_contact_shadow(img, cx + 4, cy + 34, 30, 11, alpha=84)
-        add_standee("stele", cx, cy + 34)
+    # 5f) 石灯（lantern）。残碑立物已按 2026-12-20 邮件 258 整体删除：
+    # 石碑与宫苑氛围、人物比例都不合（用户实机图「很突兀」），这里不再生成、不再发布贴图。
 
     for (c, r) in sorted(lantern_cells):
         cx, cy = center(c, r)
@@ -1106,7 +1107,7 @@ def main() -> None:
     lines.append("  readonly weight: number;")
     lines.append("}")
     lines.append("")
-    lines.append("/** 宫苑立物（树/牡丹/叠石/石灯/残碑/绿篱/白石栏/芦苇等）：根底锚点世界 px。 */")
+    lines.append("/** 宫苑立物（树/牡丹/叠石/石灯/绿篱/白石栏/芦苇等）：根底锚点世界 px。 */")
     lines.append("export interface CiningMapStandee {")
     lines.append("  readonly name: string;")
     lines.append("  readonly key: string;")

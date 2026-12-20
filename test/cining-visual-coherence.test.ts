@@ -1,13 +1,15 @@
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('phaser', () => ({ default: {} }));
 import {
   CINING_GATES,
+  CINING_PROPS,
   CINING_ROOM_ASCII,
   CINING_TERRAIN,
 } from '../src/map/rooms/ch01-cining';
+import { CINING_ASSET_KEYS } from '../src/assets/keys';
 import { CINING_MAP_STANDEES } from '../src/world/cining-map.gen';
 import { CINING_PUZZLE_COLORS } from '../src/world/cining-puzzles-art';
 
@@ -16,6 +18,10 @@ import { CINING_PUZZLE_COLORS } from '../src/world/cining-puzzles-art';
  * 1. 高立物不要长在可走的石面/草格上 —— 玩家不能从芦苇、牡丹里穿过去；
  *    半截檐屋顶拼贴按用户实机反馈整体移除，不留运行时贴图；
  * 2. 机关石材保持暖汉白玉 / 青石色系，避免再次漂回冷灰金属质感。
+ *
+ * 2026-12-20 邮件 258 追加：
+ * 3. 残碑立物整体删除（40 处立物里 4 处），不得再出现在数据/元数据/运行期资源里；
+ * 4. 花坛牡丹的花头不得超过主角头宽，整丛不得高过主角肩线太多。
  */
 
 const key = (c: number, r: number): string => `${c},${r}`;
@@ -79,5 +85,68 @@ describe('慈宁宫视觉复审 · 机关石材色系', () => {
     expect(high.r + high.g + high.b).toBeGreaterThan(light.r + light.g + light.b);
     const moss = rgb(CINING_PUZZLE_COLORS.stoneMoss);
     expect(moss.g).toBeGreaterThan(moss.b + 12);
+  });
+});
+
+
+/**
+ * 主角头宽 / 肩线（设计 px）。
+ *
+ * 站立静态帧 `public/assets/img/character/ch01/q/zhou_q_down.png`（160×400 画布，人物高 371、
+ * 底边 394）逐行量 alpha>24 的剪影：头部最宽 125 源 px（y≈71，含头顶发束），肩线在 y≈152–171。
+ * 场景 `PLAYER_SCALE = 0.6138`：头宽 125×0.6138 ≈ 76.7 设计 px，肩线离脚底 (394−160)×0.6138 ≈ 143.6。
+ */
+const PLAYER_HEAD_W = 125 * 0.6138; // ≈ 76.7
+const PLAYER_SHOULDER_H = (394 - 160) * 0.6138; // ≈ 143.6
+
+/**
+ * 每种牡丹切片「最大单朵花头宽 ÷ 切片画布宽」，由 alpha/色相分割实测（2026-12-20）：
+ * peony-main 21/77、peony-pink 29/62、peony-white 26/61（源 2K 切图按 0.55 等比缩后）。
+ * 切片若再被缩放，这个比例不变，护栏仍按实际显示宽换算单朵花头。
+ */
+const PEONY_HEAD_RATIO: Record<string, number> = {
+  'peony-main': 21 / 77,
+  'peony-pink': 29 / 62,
+  'peony-white': 26 / 61,
+};
+
+describe('慈宁宫视觉复审 · 残碑不得回归（2026-12-20 邮件 258）', () => {
+  it('CINING_PROPS 与生成元数据里不再有 stele 立物', () => {
+    expect(CINING_PROPS.some((p) => (p as { kind: string }).kind === 'stele')).toBe(false);
+    expect(CINING_MAP_STANDEES.some((s) => s.name === 'stele')).toBe(false);
+  });
+
+  it('`o` 挡路格都有可见道具（删石碑后不得留下只有碰撞没有画面的隐形障碍）', () => {
+    const propCells = new Set(CINING_PROPS.map((p) => `${p.at[0]},${p.at[1]}`));
+    const blockers: string[] = [];
+    CINING_ROOM_ASCII.forEach((row, r) => {
+      for (let c = 0; c < row.length; c += 1) {
+        if (row[c] === 'o' && !propCells.has(`${c},${r}`)) blockers.push(`${c},${r}`);
+      }
+    });
+    expect(blockers, `这些 o 格没有对应道具（隐形障碍）：${blockers.join(' ')}`).toEqual([]);
+  });
+
+  it('运行期不再发布 stele 贴图/资源键', () => {
+    expect(existsSync(join(process.cwd(), 'public/assets/img/map/ch01/cining/standees/stele.webp'))).toBe(false);
+    expect('stele' in CINING_ASSET_KEYS.map.standees).toBe(false);
+    for (const file of ['src/assets/keys.ts', 'src/assets/bundles.ts']) {
+      const text = readFileSync(join(process.cwd(), file), 'utf8');
+      expect(text, `${file} 仍在引用 standee.stele`).not.toMatch(/standee\.stele|standees\/stele\.webp/);
+    }
+  });
+});
+
+describe('慈宁宫视觉复审 · 花坛牡丹不得大过主角头（2026-12-20 邮件 258）', () => {
+  it('任何一朵牡丹花头都不超过主角头宽，整丛不高过肩线太多', () => {
+    const peonies = CINING_MAP_STANDEES.filter((s) => s.name in PEONY_HEAD_RATIO);
+    expect(peonies.length).toBeGreaterThan(0);
+    for (const peony of peonies) {
+      const ratio = PEONY_HEAD_RATIO[peony.name]!;
+      const headW = peony.w * ratio;
+      expect(headW, `${peony.name}@${peony.col},${peony.row} 花头 ${headW.toFixed(1)} 设计px`).toBeLessThanOrEqual(PLAYER_HEAD_W);
+      // 「不能压过肩线太多」：整丛显示高允许略高于肩线，但不许达到主角站立身高（228）。
+      expect(peony.h, `${peony.name}@${peony.col},${peony.row} 整丛高`).toBeLessThanOrEqual(PLAYER_SHOULDER_H + 8);
+    }
   });
 });
