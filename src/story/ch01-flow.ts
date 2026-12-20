@@ -249,8 +249,9 @@ export class Ch01Flow {
 
   /** 自由探索时与地图对象交互；对话中/非探索阶段一律忽略。 */
   interact(objectId: string): Ch01Event[] {
-    // 准备阶段（命名完的自由活动）只有「找小白开口」这一件事：它直接推进到结束卡。
-    if (this.phase === 'prep') return objectId === 'xiaobai' ? this.finishPrep() : [];
+    // 准备阶段（命名完的自由活动）跟小白开口只是进入「出发前枢纽」，由场景播开场句与四选项；
+    // 只有选「准备好了。」并播完出发句后才显式调用 `finishPrep()`，纯状态机不能再留一条直接完成捷径。
+    if (this.phase === 'prep') return [];
     if (this.phase !== 'explore' || this.currentNodeId !== null) return [];
     if (!(objectId in CH01_INTERACTABLE_NODES)) return [];
 

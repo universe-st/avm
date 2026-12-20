@@ -71,9 +71,11 @@ describe('Ch01Flow · 可序列化快照（正式存档用）', () => {
     expect(flow.state.phase).toBe('prep');
     expect(flow.state.currentNode).toBeNull();
     expect(flow.state.objective).toBe(CH01_OBJECTIVES.prepare);
-    // 准备阶段只有小白可交互，其它对象不响应。
+    // 准备阶段地图交互全部不推进；只有出发前枢纽播完 ready 段后显式 finishPrep() 才完成。
     expect(flow.interact('zheng')).toEqual([]);
-    expect(types(flow.interact('xiaobai'))).toEqual(['complete']);
+    expect(flow.interact('xiaobai')).toEqual([]);
+    expect(flow.state.phase).toBe('prep');
+    expect(types(flow.finishPrep())).toEqual(['complete']);
     expect(flow.state.phase).toBe('complete');
   });
 

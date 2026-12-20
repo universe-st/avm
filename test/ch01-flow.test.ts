@@ -108,12 +108,15 @@ describe('Ch01Flow', () => {
     expect(flow.state.phase).toBe('prep');
     expect(flow.state.objective).toBe(CH01_OBJECTIVES.prepare);
     expect(flow.state.currentNode).toBeNull();
-    // 准备阶段只有「跟小白对话」这一件事，其它交互一律忽略。
+    // 准备阶段所有地图交互都忽略：找小白开口只进入出发前枢纽，完成必须由枢纽 ready 段显式调 finishPrep()。
     expect(flow.interact('zheng')).toEqual([]);
     expect(flow.interact('phone')).toEqual([]);
-    const complete = flow.interact('xiaobai');
+    expect(flow.interact('xiaobai')).toEqual([]);
+    expect(flow.state.phase).toBe('prep');
+    const complete = flow.finishPrep();
     expect(types(complete)).toEqual(['complete']);
     expect(flow.state.phase).toBe('complete');
+    expect(flow.finishPrep()).toEqual([]);
   });
 
   it('starts directly at the after-battle node when resuming', () => {

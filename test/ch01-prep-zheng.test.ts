@@ -136,8 +136,11 @@ describe('prep 流程语义：郑卿不是节点，小白仍是唯一出口', ()
     expect(state.currentNode).toBeNull();
     expect(state.objective).toBe('准备好后，跟小白对话');
 
-    // 唯一出口还是「跟小白开口」。
-    expect(flow.interact('xiaobai')).toEqual([{ type: 'complete' }]);
+    // 跟小白开口不直接完成：先走出发前枢纽，ready 段播完才由场景显式 finishPrep()。
+    expect(flow.interact('xiaobai')).toEqual([]);
+    expect(flow.state.phase).toBe('prep');
+    expect(flow.finishPrep()).toEqual([{ type: 'complete' }]);
+    expect(flow.state.phase).toBe('complete');
   });
 
   it('探索阶段的「叫醒郑卿」节点不受影响：第一次进必须节点，第二次才 repeat', () => {
