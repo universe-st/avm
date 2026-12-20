@@ -8,7 +8,7 @@
 用法：
   python3 tools/gen-pass-grid.py              # 写 pass-grid.json 并打印 ASCII
   python3 tools/gen-pass-grid.py --ascii      # 只打印，不落盘
-  python3 tools/gen-pass-grid.py --check      # 与 src/map/rooms/ch01-dorm.ts 对比，不一致则退出码 1
+  python3 tools/gen-pass-grid.py --check      # 与 RoomDef.ascii 及已入库 pass-grid.json 对比，不一致则退出码 1
 
 规则：地板整图全 1；墙/床/桌全 0；门洞 1；出生点 'P'，门写 '='。
 """
@@ -112,11 +112,11 @@ def main() -> None:
     walkable = sum(sum(row) for row in grid)
     print(f"\n[pass] 可走格 {walkable} / {len(grid) * len(grid[0])}")
 
-    if args.check or not args.ascii:
+    if args.check:
         room = read_room_ascii()
         if room is None:
-            print("[pass] 读不到 RoomDef.ascii，跳过对比", file=sys.stderr)
-            return
+            print("[pass] 读不到 RoomDef.ascii，无法完成校验", file=sys.stderr)
+            sys.exit(1)
         diffs = [
             (i, room[i] if i < len(room) else "<缺行>", lines[i])
             for i in range(max(len(room), len(lines)))
@@ -127,10 +127,26 @@ def main() -> None:
             for i, a, b in diffs[:12]:
                 print(f"  {i:2d} room: {a}")
                 print(f"     gen : {b}")
-            if args.check:
-                sys.exit(1)
+            sys.exit(1)
         else:
             print("[pass] 与 RoomDef.ascii 完全一致")
+
+        if not PASS_GRID.exists():
+            print(f"[pass] 缺少 {PASS_GRID.relative_to(ROOT)}，无法完成校验", file=sys.stderr)
+            sys.exit(1)
+        try:
+            committed = json.loads(PASS_GRID.read_text())
+        except (OSError, json.JSONDecodeError) as exc:
+            print(f"[pass] 读取 {PASS_GRID.relative_to(ROOT)} 失败：{exc}", file=sys.stderr)
+            sys.exit(1)
+        if committed != grid:
+            print(
+                f"[pass] {PASS_GRID.relative_to(ROOT)} 与 manifest 生成结果不一致；"
+                "先跑 python3 tools/gen-pass-grid.py 更新再入库",
+                file=sys.stderr,
+            )
+            sys.exit(1)
+        print("[pass] 与 pass-grid.json 完全一致")
 
 
 if __name__ == "__main__":
