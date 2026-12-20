@@ -8,6 +8,8 @@
 
 **2026-12-20 掌花太监记号与 30 秒重刷**：用户原话「慈宁宫的掌花太监身上有特殊的方便辨认的标记。并且，消失30秒后会重新刷出来。」记号改为**帽檐右侧一枚缺右上角一瓣的亮金花**（旧版腰侧小圆点既没真缺瓣、又被落花砖南侧海棠树冠挡住；几何/缺口角度唯一真值 `src/map/core/cining-role-marker.ts`，花门铜镜与敌人/伪装替身共用，画法 `src/actors/cining-role-marker.ts`）。被清除后 `CiningState.flowerRespawnMs`（-1 在场，0..30000 剩余毫秒）只在世界推进段倒数，到 0 且不在冒充掌花太监时 `CiningEnemies.respawnFlower()` 清掉 `cleared` 里的 flower、按原巡逻重建并回场；读档/战斗返场保留剩余时间，等待期间漏窗重映仍可选、本体回来时收掉映影。护栏 `test/cining-role-marker.test.ts` + rules/save/wiring 新用例；`pnpm check` 250 文件 / 2654 用例通过；实机报告 `.evidence/cining-flower-respawn/report.json`，说明与图见 `docs/CINING-IMPLEMENTATION.md` 末节、`docs/images/cining-flower-marker/evidence-board.png`。
 
+**2026-12-20 慈宁宫两桥与桥座机关美化**：按用户原话「把慈宁宫两座桥还有按铃的机关美化一下，可以生成素材」，两座半桥改用 Seedream 5.5 原生 Alpha 的 7×3 格俯视汉白玉石桥贴图（`img.map.ch01.cining.puzzle.bridge`，两桥共用），东桥座改为须弥座钟架 + 青铜古钟（`map.puzzle.bellSeat`），西桥座对仗改为须弥座石雕莲花（`map.puzzle.stoneSeat`）；上浮/下沉/泡沫/水光/减弱动效与桥判定、交互半径不变，铜钟摇铃新增摆铃 + 暖金声纹（`LAYERS.effects`）。素材生成 `tools/build-cining-puzzle-assets.py`，护栏 `test/cining-puzzle-art-assets.test.ts`；说明、前后对照板与动态 GIF 见 [CINING-VISUAL-REVIEW.md](docs/CINING-VISUAL-REVIEW.md) §11、来源见 [ASSET-CREDITS.md](docs/ASSET-CREDITS.md) §42。
+
 M1a。已交付：M0.9 的全部内容 + 第一章第一节《寝室》（单房间探索、小白登场、第一场剧情战、战后征召与命名、准备阶段；**正式流程没有结束卡**，收尾直接进第二节，结束卡只在预览里出现）
 + 第一章第二节《御膳房》（五幕探索：落点/门开躲屏风/草堆背刺变老肯/跟随应答/看飞机变老麦、约一屏半的有限射程扇形视野与三层暗幕、遭遇战）
 + 第一章第三节《慈宁宫》（48×72 露天宫苑：白雾三态、西花院/东石院双线潜入、背刺善变与 10 秒伪装、身份门/铃门/双闩/四狮/北出口、20 个可选宝箱、慈宁宫遭遇战与胜败返场；无新增剧情与过场，坤宁宫只留出口提示）。
@@ -869,6 +871,11 @@ pnpm android:release
     - 南池 `reflection.webp` 是断桥池两岸实体海棠的倒影，**保留不动**。狮谜解开仍有通知 `lionsSolved`、石转/通水/门闩音效、
       开北拱门与 `northArchOpened` 通知；不要误以为倒影是唯一反馈。护栏 `test/cining-garden*.test.ts`、`test/cining-map.test.ts`，
       变更说明见 `docs/CINING-VISUAL-REVIEW.md` §9 / `docs/CINING-IMPLEMENTATION.md`。
+
+61. **慈宁宫两座半桥与桥座机关用入库贴图，不在运行期烘焙/拉伸（2026-12-20）**：
+    - 桥：`CiningBridgeVisual` 直接显示 `CINING_ASSET_KEYS.map.puzzle.bridge`（`puzzle/bridge.webp`，1344×576 = 7×3 格设计 672×288 的 2×，上下透明留边，两座半桥共用）；不要退回运行期 `ensureCanvas` 拉伸石板/栏板，也不要改 `ciningBridgeVisualState` 的沉 34px / alpha 0.22 / 760ms 等行为常数。
+    - 桥座：`CiningBridgeSeatVisual` 的参数唯一真值 `CINING_BRIDGE_SEAT_ART`（东 `bellSeat` 400×512，高 1.72 格；西 `stoneSeat` 504×448，高 1.06 格）；旧的 60px 小铃/小石花图标、椭圆石台与 `bakeStoneFlower`/`stoneFlower` 已删（`CiningLockVisual` 门锁上的小铜铃 `bakeBell` 保留）。立物/光晕/接地影在 `LAYERS.props+2..4`（低于白雾与角色，探索遮罩照旧），只有摇铃的瞬时声纹在 `LAYERS.effects`（否则站在铃正南按 E 会被自己的角色贴图挡住）。`reduced` 下只落静态终值。
+    - 素材：Seedream 5.5 原生 Alpha 2K 源图 3 张（job 见 `docs/ASSET-CREDITS.md` §42），只经 `tools/build-cining-puzzle-assets.py` 裁边/等比缩放/q92 WebP（`--check` 可复核）；登记 `CINING_ASSET_KEYS.map.puzzle.*` → `ch01.cining` → `pnpm assets:scan`。**`ch01.cining` 依赖的 `ch01.kitchen` 等包里的资产不能挪进别的包**；桥/桥座不新增玩法判定，不改交互格点 `[15,43]`/`[33,43]` 与 160px 半径。护栏 `test/cining-puzzle-art-assets.test.ts`、`test/cining-puzzle-bridge-visual.test.ts`、`test/cining-puzzle-layout.test.ts`；实机对照/动态 GIF 见 `docs/CINING-VISUAL-REVIEW.md` §11。
 
 ## 3. 代码风格
 

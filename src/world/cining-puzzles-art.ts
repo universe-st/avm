@@ -13,6 +13,7 @@
 import Phaser from 'phaser';
 import type { MapPoint } from '../map/types';
 import { LAYERS } from '../render/layers';
+import { CINING_ASSET_KEYS } from '../assets/keys';
 import {
   ciningBridgeVisualState,
   type CiningBridgeSpan,
@@ -61,7 +62,6 @@ export const CINING_PUZZLE_TEXTURES = {
   lock: '__avm.cining.c4.lock',
   key: '__avm.cining.c4.key',
   bell: '__avm.cining.c4.bell',
-  stoneFlower: '__avm.cining.c4.stone.flower',
   echoWindow: '__avm.cining.c4.echo.window',
   echoGlow: '__avm.cining.c4.echo.glow',
   lionBase: '__avm.cining.c4.lion.base',
@@ -512,45 +512,6 @@ function bakeBell(context: Ctx2D, size: number): void {
   context.fill();
 }
 
-function bakeStoneFlower(context: Ctx2D, size: number): void {
-  context.clearRect(0, 0, size, size);
-  const c = size / 2;
-  const stone = context.createLinearGradient(0, 0, size, size);
-  stone.addColorStop(0, cssColor(CINING_PUZZLE_COLORS.stoneHigh, 1));
-  stone.addColorStop(0.5, cssColor(CINING_PUZZLE_COLORS.stoneLight, 1));
-  stone.addColorStop(1, cssColor(CINING_PUZZLE_COLORS.stoneDark, 1));
-  const petals = 5;
-  for (let i = 0; i < petals; i += 1) {
-    const angle = (Math.PI * 2 * i) / petals - Math.PI / 2;
-    context.save();
-    context.translate(c + Math.cos(angle) * size * 0.19, c + Math.sin(angle) * size * 0.19);
-    context.rotate(angle + Math.PI / 2);
-    context.fillStyle = stone;
-    context.beginPath();
-    context.ellipse(0, 0, size * 0.15, size * 0.22, 0, 0, Math.PI * 2);
-    context.fill();
-    context.strokeStyle = cssColor(CINING_PUZZLE_COLORS.stoneDeep, 0.7);
-    context.lineWidth = 2;
-    context.stroke();
-    context.strokeStyle = cssColor(CINING_PUZZLE_COLORS.stoneHigh, 0.8);
-    context.lineWidth = 1.5;
-    context.beginPath();
-    context.moveTo(0, -size * 0.1);
-    context.lineTo(0, size * 0.12);
-    context.stroke();
-    context.restore();
-  }
-  context.fillStyle = cssColor(CINING_PUZZLE_COLORS.stoneDark, 1);
-  context.beginPath();
-  context.arc(c, c, size * 0.13, 0, Math.PI * 2);
-  context.fill();
-  context.strokeStyle = cssColor(CINING_PUZZLE_COLORS.stoneHigh, 0.8);
-  context.lineWidth = 2;
-  context.beginPath();
-  context.arc(c, c, size * 0.13, 0, Math.PI * 2);
-  context.stroke();
-}
-
 function bakeEchoWindow(context: Ctx2D, size: number): void {
   context.clearRect(0, 0, size, size);
   const pad = size * 0.08;
@@ -846,7 +807,6 @@ export function ensureCiningPuzzleTextures(scene: Phaser.Scene): void {
   ensureCanvas(scene, CINING_PUZZLE_TEXTURES.lock, 180, 220, bakeLock);
   ensureCanvas(scene, CINING_PUZZLE_TEXTURES.key, 160, 72, bakeKey);
   ensureCanvas(scene, CINING_PUZZLE_TEXTURES.bell, 128, 128, bakeBell);
-  ensureCanvas(scene, CINING_PUZZLE_TEXTURES.stoneFlower, 160, 160, bakeStoneFlower);
   ensureCanvas(scene, CINING_PUZZLE_TEXTURES.echoWindow, 220, 220, bakeEchoWindow);
   ensureCanvas(scene, CINING_PUZZLE_TEXTURES.echoGlow, 256, 256, bakeEchoGlow);
   ensureCanvas(scene, CINING_PUZZLE_TEXTURES.lionBase, 300, 300, bakeLionBase);
@@ -1030,14 +990,16 @@ export interface CiningBridgeVisualOptions {
   readonly origin: { readonly x: number; readonly y: number };
   /** 桥面的「水位」基准 y（设计坐标）；桥板从水下一点点升到这里。 */
   readonly surfaceY: number;
-  /** 纹理键后缀（west/east）：同一场景重进时复用缓存，不重复烘焙。 */
+  /** 历史参数（west/east）：两侧现在共用同一张入库石桥素材，保留字段兼容既有调用。 */
   readonly keySuffix: 'west' | 'east';
 }
 
 /**
  * 半桥：从 `from`（桥座）铺到 `to`（池心边缘）。
  *
- * 每块桥板独立一张小纹理（石面、边沿、苔线），连同栏杆柱一起装在容器里；
+ * 2026-12-20 机关美化：桥面与两侧石栏改为一张 Seedream 5.5 原生 Alpha 入库贴图
+ * （`CINING_ASSET_KEYS.map.puzzle.bridge`，1344×576 = 7×3 格设计的 2×，上下透明留边），
+ * 东西两座半桥共用（同一光源、同一石作），不再在运行期用 canvas 拉伸平涂石板与横条栏杆；
  * 升起时容器从水面下 y+30 浮到 y 并淡入，同时打一层波纹圈；
  * `reduced` 时直接落位，只留静态水面亮边。
  */
@@ -1060,8 +1022,6 @@ export class CiningBridgeVisual {
     const { scene, bridge, tileSize, origin } = options;
     this.scene = scene;
     this.tileSize = tileSize;
-    const deckKey = `__avm.cining.c4.bridge.deck.${options.keySuffix}`;
-    const edgeKey = `__avm.cining.c4.bridge.edge.${options.keySuffix}`;
 
     const half = bridge.widthCells / 2;
     const a = { x: origin.x + (bridge.from[0] + 0.5) * tileSize, y: origin.y + (bridge.from[1] + 0.5) * tileSize };
@@ -1073,120 +1033,13 @@ export class CiningBridgeVisual {
     const length = Math.abs(this.toX - this.fromX) + tileSize;
     const deckH = this.halfWidth * 2;
 
-    ensureCanvas(scene, deckKey, 512, 160, (ctx, w, h) => {
-      ctx.clearRect(0, 0, w, h);
-      // 石板桥面（俯视略带侧边）：上亮下暗的灰石
-      const grad = ctx.createLinearGradient(0, 0, 0, h);
-      grad.addColorStop(0, cssColor(CINING_PUZZLE_COLORS.stoneHigh, 1));
-      grad.addColorStop(0.25, cssColor(CINING_PUZZLE_COLORS.stoneLight, 1));
-      grad.addColorStop(0.7, cssColor(CINING_PUZZLE_COLORS.stone, 1));
-      grad.addColorStop(1, cssColor(CINING_PUZZLE_COLORS.stoneDark, 1));
-      ctx.fillStyle = grad;
-      roundRect(ctx, 4, 26, w - 8, h - 44, 6);
-      ctx.fill();
-      // 石板分缝（纵向）
-      ctx.strokeStyle = cssColor(CINING_PUZZLE_COLORS.stoneDeep, 0.55);
-      ctx.lineWidth = 2;
-      for (let i = 1; i < 10; i += 1) {
-        const x = (w * i) / 10;
-        ctx.beginPath();
-        ctx.moveTo(x, 28);
-        ctx.lineTo(x + 2, h - 20);
-        ctx.stroke();
-      }
-      // 横向石缝
-      for (const ratio of [0.42, 0.7]) {
-        ctx.beginPath();
-        ctx.moveTo(6, 26 + (h - 44) * ratio);
-        ctx.lineTo(w - 6, 26 + (h - 44) * ratio);
-        ctx.stroke();
-      }
-      // 石纹
-      ctx.strokeStyle = cssColor(CINING_PUZZLE_COLORS.stoneHigh, 0.35);
-      ctx.lineWidth = 1.5;
-      for (let i = 0; i < 8; i += 1) {
-        const x = (w * (i + 0.5)) / 8;
-        ctx.beginPath();
-        ctx.moveTo(x - 14, h * 0.42);
-        ctx.lineTo(x + 12, h * 0.46);
-        ctx.stroke();
-      }
-      // 苔痕
-      ctx.fillStyle = cssColor(CINING_PUZZLE_COLORS.stoneMoss, 0.25);
-      ctx.beginPath();
-      ctx.ellipse(w * 0.22, h * 0.78, 36, 8, 0.1, 0, Math.PI * 2);
-      ctx.ellipse(w * 0.68, h * 0.34, 28, 6, -0.1, 0, Math.PI * 2);
-      ctx.fill();
-      // 水渍暗边
-      ctx.fillStyle = cssColor(CINING_PUZZLE_COLORS.waterDeep, 0.32);
-      roundRect(ctx, 4, h - 30, w - 8, 22, 6);
-      ctx.fill();
-    });
-
-    ensureCanvas(scene, edgeKey, 320, 48, (ctx, w, h) => {
-      ctx.clearRect(0, 0, w, h);
-      // 栏板：石条 + 望柱
-      const grad = ctx.createLinearGradient(0, 0, 0, h);
-      grad.addColorStop(0, cssColor(CINING_PUZZLE_COLORS.stoneHigh, 1));
-      grad.addColorStop(0.5, cssColor(CINING_PUZZLE_COLORS.stoneLight, 1));
-      grad.addColorStop(1, cssColor(CINING_PUZZLE_COLORS.stoneDark, 1));
-      ctx.fillStyle = grad;
-      roundRect(ctx, 3, 10, w - 6, h * 0.62, 5);
-      ctx.fill();
-      ctx.strokeStyle = cssColor(CINING_PUZZLE_COLORS.stoneDeep, 0.75);
-      ctx.lineWidth = 2;
-      roundRect(ctx, 3, 10, w - 6, h * 0.62, 5);
-      ctx.stroke();
-      // 镂空栏眼
-      ctx.fillStyle = cssColor(CINING_PUZZLE_COLORS.stoneDeep, 0.72);
-      for (let i = 1; i <= 9; i += 1) {
-        const x = (w * i) / 10;
-        roundRect(ctx, x - 8, 19, 16, 10, 4);
-        ctx.fill();
-      }
-      // 望柱
-      for (let i = 0; i <= 2; i += 1) {
-        const x = i === 0 ? 12 : i === 1 ? w / 2 : w - 12;
-        ctx.fillStyle = cssColor(CINING_PUZZLE_COLORS.stoneDark, 1);
-        roundRect(ctx, x - 9, 2, 18, h - 6, 5);
-        ctx.fill();
-        ctx.fillStyle = cssColor(CINING_PUZZLE_COLORS.stoneHigh, 1);
-        ctx.beginPath();
-        ctx.arc(x, 8, 8, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.strokeStyle = cssColor(CINING_PUZZLE_COLORS.stoneDeep, 0.7);
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.arc(x, 8, 8, 0, Math.PI * 2);
-        ctx.stroke();
-      }
-    });
-
     const container = scene.add.container((this.fromX + this.toX) / 2, this.centerY);
     container.setDepth(LAYERS.props + 3);
-    const deck = scene.add.image(0, 0, deckKey).setOrigin(0.5, 0.5).setDisplaySize(length, deckH);
+    const deck = scene.add
+      .image(0, 0, CINING_ASSET_KEYS.map.puzzle.bridge)
+      .setOrigin(0.5, 0.5)
+      .setDisplaySize(length, deckH);
     container.add(deck);
-    // 两侧栏杆（沿桥长方向铺）
-    for (const side of [-1, 1]) {
-      const rail = scene.add
-        .image(0, side * (deckH / 2 - 10), edgeKey)
-        .setOrigin(0.5, 0.5)
-        .setDisplaySize(length, 46);
-      container.add(rail);
-    }
-    // 桥头石阶：靠桥座一侧略宽
-    const whichLeft = this.fromX < this.toX ? -1 : 1;
-    const steps = scene.add.graphics();
-    steps.fillStyle(CINING_PUZZLE_COLORS.stoneDark, 0.9);
-    steps.fillRect(whichLeft * (length / 2 - 26) - 26, -deckH / 2 - 4, 52, deckH + 8);
-    steps.fillStyle(CINING_PUZZLE_COLORS.stoneLight, 0.95);
-    steps.fillRect(whichLeft * (length / 2 - 26) - 20, -deckH / 2 + 2, 40, deckH - 4);
-    steps.lineStyle(2, CINING_PUZZLE_COLORS.stoneDeep, 0.6);
-    for (let i = 1; i < 4; i += 1) {
-      const y = -deckH / 2 + (deckH * i) / 4;
-      steps.lineBetween(whichLeft * (length / 2 - 26) - 18, y, whichLeft * (length / 2 - 26) + 18, y);
-    }
-    container.add(steps);
 
     this.container = container;
     this.foam = scene.add.graphics().setDepth(LAYERS.props + 2).setAlpha(0);
@@ -1754,14 +1607,70 @@ export class CiningLockVisual {
   }
 }
 
-/** 桥座饰件：西 = 石花（可按下），东 = 铜铃（可摇响）。 */
+/**
+ * 桥座饰件的素材与摆放参数（2026-12-20 机关美化，Seedream 5.5 原生 Alpha 入库贴图）。
+ *
+ * 两个桥座都从「贴在格子里的 60px 小图标」换成带须弥座的立物：
+ * 西 = 汉白玉须弥座 + 石雕莲花按压机关（`stoneSeat` 504×448）；
+ * 东 = 同款须弥座 + 朱漆钟架 + 青铜古钟（`bellSeat` 400×512）。
+ * 尺寸按 `tileSize` 派生：底座下沿落在桥座格中心偏下一点，显示高度控制在 1–1.5 格，
+ * 宽度 ≈ 1 格，不越到旁边的水面上；深度仍走 `LAYERS.props`（低于白雾与角色层，
+ * 探索态由雾统一遮罩，不改变既有遮挡/碰撞/交互半径）。
+ */
+export interface CiningBridgeSeatArt {
+  /** 运行时贴图 key（`CINING_ASSET_KEYS.map.puzzle`）。 */
+  readonly key: string;
+  /** 贴图宽 ÷ 高（与入库 webp 实测一致）。 */
+  readonly aspect: number;
+  /** 显示高度 = tileSize × heightRatio。 */
+  readonly heightRatio: number;
+  /** 底座下沿相对桥座 `at.y` 的偏移 = tileSize × footOffsetRatio。 */
+  readonly footOffsetRatio: number;
+  /** 光晕 / 声纹中心：从底座下沿往上数的高度比例（0..1）。 */
+  readonly glowHeightRatio: number;
+  /** 光晕直径 = 显示高度 × glowSizeRatio。 */
+  readonly glowSizeRatio: number;
+  readonly tint: number;
+}
+
+export const CINING_BRIDGE_SEAT_ART: Record<'west' | 'east', CiningBridgeSeatArt> = {
+  west: {
+    key: CINING_ASSET_KEYS.map.puzzle.stoneSeat,
+    aspect: 504 / 448,
+    heightRatio: 1.06,
+    footOffsetRatio: 0.3,
+    glowHeightRatio: 0.52,
+    glowSizeRatio: 1.22,
+    tint: 0xdff4ff,
+  },
+  east: {
+    key: CINING_ASSET_KEYS.map.puzzle.bellSeat,
+    aspect: 400 / 512,
+    heightRatio: 1.72,
+    footOffsetRatio: 0.36,
+    glowHeightRatio: 0.58,
+    glowSizeRatio: 1.05,
+    tint: 0xffe6ad,
+  },
+};
+
+/** 桥座立物：西 = 石莲（可按下），东 = 铜钟（可摇响）。 */
 export class CiningBridgeSeatVisual {
   private readonly scene: Phaser.Scene;
   private readonly image: Phaser.GameObjects.Image;
   private readonly glow: Phaser.GameObjects.Image;
+  private readonly shadow: Phaser.GameObjects.Image;
+  private readonly rings: Phaser.GameObjects.Graphics;
   private readonly center: MapPoint;
+  private readonly side: 'west' | 'east';
+  private readonly restY: number;
+  private readonly ringX: number;
+  private readonly ringY: number;
+  private readonly ringRx: number;
+  private readonly ringRy: number;
   private raised = false;
   private time = 0;
+  private ringTime = -1;
 
   constructor(options: {
     readonly scene: Phaser.Scene;
@@ -1771,68 +1680,111 @@ export class CiningBridgeSeatVisual {
   }) {
     const { scene, at, side, scale } = options;
     this.scene = scene;
+    this.side = side;
     this.center = at;
+    const art = CINING_BRIDGE_SEAT_ART[side];
+    const height = scale * art.heightRatio;
+    const width = height * art.aspect;
+    const footY = at.y + scale * art.footOffsetRatio;
+    const midY = footY - height / 2;
+    const glowY = footY - height * art.glowHeightRatio;
+    this.restY = midY;
+    this.ringX = at.x;
+    this.ringY = glowY;
+    this.ringRx = width * 0.4;
+    this.ringRy = width * 0.12;
+    // 接地软影：立物有了底座后需要一点接触阴影，避免像浮在地砖上。
+    this.shadow = scene.add
+      .image(at.x, footY - 3, CINING_PUZZLE_TEXTURES.echoGlow)
+      .setDisplaySize(width * 0.98, height * 0.16)
+      .setTint(CINING_PUZZLE_COLORS.shadow)
+      .setAlpha(0.4)
+      .setDepth(LAYERS.props + 2);
     this.glow = scene.add
-      .image(at.x, at.y, CINING_PUZZLE_TEXTURES.echoGlow)
-      .setDisplaySize(scale * 1.5, scale * 1.5)
-      .setTint(side === 'west' ? 0xdff4ff : 0xffe3a6)
+      .image(at.x, glowY, CINING_PUZZLE_TEXTURES.echoGlow)
+      .setDisplaySize(height * art.glowSizeRatio, height * art.glowSizeRatio)
+      .setTint(art.tint)
       .setAlpha(0.22)
       .setDepth(LAYERS.props + 3);
+    // 声纹是瞬时世界特效：压在角色之上（否则站在铃前摇铃时声纹会被自己的贴图挡住）。
+    this.rings = scene.add.graphics().setDepth(LAYERS.effects);
     this.image = scene.add
-      .image(at.x, at.y, side === 'west' ? CINING_PUZZLE_TEXTURES.stoneFlower : CINING_PUZZLE_TEXTURES.bell)
-      .setDisplaySize(scale * 0.62, scale * 0.62)
+      .image(at.x, midY, art.key)
+      .setDisplaySize(width, height)
       .setDepth(LAYERS.props + 4);
-    // 桥座石台：低矮的圆石，饰件压在上面
-    const seat = scene.add.graphics().setDepth(LAYERS.props + 2);
-    seat.fillStyle(CINING_PUZZLE_COLORS.stoneDeep, 0.95);
-    seat.fillEllipse(at.x, at.y + 4, scale * 0.82, scale * 0.62);
-    seat.fillStyle(CINING_PUZZLE_COLORS.stone, 1);
-    seat.fillEllipse(at.x, at.y, scale * 0.76, scale * 0.56);
-    seat.lineStyle(3, CINING_PUZZLE_COLORS.stoneHigh, 0.55);
-    seat.strokeEllipse(at.x, at.y, scale * 0.76, scale * 0.56);
-    this.image.setData('seat', seat);
   }
 
   setRaised(instant: boolean): void {
     if (this.raised) return;
     this.raised = true;
+    this.ringTime = -1;
+    this.rings.clear();
     if (instant) {
-      this.glow.setAlpha(0.18);
+      this.glow.setAlpha(0.16);
       return;
     }
-    // 石花/铜铃按下：沉一下再弹回；铜铃左右摇
-    this.scene.tweens.add({
-      targets: this.image,
-      scaleX: '*=0.9',
-      scaleY: '*=0.9',
-      duration: 110,
-      yoyo: true,
-    });
-    if (this.image.texture.key === CINING_PUZZLE_TEXTURES.bell) {
+    if (this.side === 'east') {
+      // 铜钟：钟架轻摆回位（2.5px 横摆 + 铜钟声纹一圈圈外扩）。
+      this.ringTime = 0;
       this.scene.tweens.add({
         targets: this.image,
-        angle: { from: -18, to: 0 },
-        duration: 620,
+        x: { from: this.center.x - 2.5, to: this.center.x },
+        duration: 720,
         ease: 'Elastic.Out',
+      });
+    } else {
+      // 石莲：按下沉 5px 再弹回。
+      this.scene.tweens.add({
+        targets: this.image,
+        y: { from: this.restY + 5, to: this.restY },
+        duration: 300,
+        ease: 'Back.Out',
       });
     }
     this.scene.tweens.add({
       targets: this.glow,
-      alpha: { from: 0.85, to: 0.18 },
+      alpha: { from: 0.85, to: 0.16 },
       duration: 900,
     });
   }
 
   update(dtMs: number, reduced: boolean): void {
-    if (this.raised || reduced) return;
-    this.time += dtMs;
-    // 未按下的桥座微微呼吸，提示可交互
-    this.glow.setAlpha(0.18 + 0.16 * Math.sin(this.time / 520));
+    if (!this.raised) {
+      if (reduced) return;
+      this.time += dtMs;
+      // 未按下的桥座光晕微微呼吸，提示可交互
+      this.glow.setAlpha(0.18 + 0.14 * Math.sin(this.time / 520));
+      return;
+    }
+    if (this.ringTime < 0) return;
+    if (reduced) {
+      this.ringTime = -1;
+      this.rings.clear();
+      return;
+    }
+    this.ringTime += dtMs;
+    const t = Math.min(1, this.ringTime / 820);
+    const g = this.rings;
+    g.clear();
+    if (this.side === 'east' && t < 1) {
+      for (let i = 0; i < 2; i += 1) {
+        const p = Math.max(0, t - i * 0.22);
+        if (p <= 0) continue;
+        const grow = 1 + p * 0.9;
+        const fade = (1 - p) * (1 - p);
+        g.lineStyle(4 * (0.4 + fade), 0xffe6ad, 0.85 * fade);
+        g.strokeEllipse(this.ringX, this.ringY, this.ringRx * 2 * grow, this.ringRy * 2 * grow);
+      }
+    }
+    if (t >= 1) {
+      this.ringTime = -1;
+      g.clear();
+    }
   }
 
   destroy(): void {
-    const seat = this.image.getData('seat') as Phaser.GameObjects.Graphics | undefined;
-    seat?.destroy();
+    this.shadow.destroy();
+    this.rings.destroy();
     this.glow.destroy();
     this.image.destroy();
   }

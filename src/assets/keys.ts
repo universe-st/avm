@@ -1253,10 +1253,14 @@ export const TITLE_ART = { background: 'img.title.bg', dream: 'img.title.dream',
  *   北庭无实体树，不设北池倒影（2026-12-20 邮件 260 第 2 条）。
  * - `map.silk`：红绸摆尾 4 帧（36×34 独立贴片，帧间隔 420ms；减弱动效停第 0 帧）。
  * - `map.lionTurn`：青石狮竖轴转向图集，8 列 × 6 行，单帧 176²，北起顺时针。
+ * - `map.puzzle`：2026-12-20 机关美化（Seedream 5.5 原生 Alpha，`tools/build-cining-puzzle-assets.py`）——
+ *   `bridge` 为两座半桥共用的 7×3 格俯视汉白玉石桥（1344×576 = 设计 2×，上下透明留边）；
+ *   `bellSeat`（400×512）铜铃桥座、`stoneSeat`（504×448）石莲桥座。
  * - `battle.court`：慈宁宫庭院战斗舞台 720×1280（归 `battle.cining` 包）。
  * - 宫苑环境音由 `src/audio/cining-sound.ts` 实时合成。
  *
- * 门扇、桥面、石狮基座与水槽流水由 C4 的 `cining-puzzles-art.ts` 运行期绘制。
+ * 门扇、锁、石狮基座与水槽流水由 C4 的 `cining-puzzles-art.ts` 运行期绘制；
+ * 桥面/栏杆与两座桥座（铜铃、石莲）改用上面的 `map.puzzle` 入库贴图。
  */
 export const CINING_ASSET_KEYS = {
   map: {
@@ -1278,6 +1282,12 @@ export const CINING_ASSET_KEYS = {
       'img.map.ch01.cining.silk3',
     ] as const,
     lionTurn: 'img.map.ch01.cining.lionTurn',
+    /** 2026-12-20 机关美化：两座半桥共用的俯视汉白玉石桥 + 东西桥座（铜铃 / 石莲）。 */
+    puzzle: {
+      bridge: 'img.map.ch01.cining.puzzle.bridge',
+      bellSeat: 'img.map.ch01.cining.puzzle.bellSeat',
+      stoneSeat: 'img.map.ch01.cining.puzzle.stoneSeat',
+    } as const,
     /** 2026-12-19 美化：从 2K 素材切出的立物（根底锚点、2× NEAREST、与角色同表排序）。 */
     standees: {
       treeBloom: 'img.map.ch01.cining.standee.treeBloom',

@@ -278,18 +278,22 @@ describe('慈宁宫 C4 · 源码护栏（职责边界）', () => {
     expect(STORY).toMatch(/[\u4e00-\u9fff]/);
   });
 
-  it('机关美术：门/镜/锁/桥/狮座/水槽/双闩用程序纹理，狮身用地图图集，不临时加载', () => {
+  it('机关美术：门/镜/锁/狮座/水槽/双闩用程序纹理，桥与桥座用入库贴图，狮身用地图图集，不临时加载', () => {
     for (const fn of [
       'function bakeWoodLeaf',
       'function bakeStoneLeaf',
       'function bakeMirror',
       'function bakeLock',
       'function bakeBell',
-      'function bakeStoneFlower',
       'function bakeLionBase',
     ]) {
       expect(ART).toContain(fn);
     }
+    // 2026-12-20 美化：桥面/栏杆与两座桥座改为 Seedream 5.5 原生 Alpha 入库贴图；
+    // 旧程序石花（bakeStoneFlower）随 60px 小石花图标一起删除，石桥/铜铃/石莲由素材测试护栏看护。
+    expect(ART).toContain('CINING_ASSET_KEYS.map.puzzle.bridge');
+    expect(ART).toContain('CINING_BRIDGE_SEAT_ART');
+    expect(ART).not.toContain('function bakeStoneFlower');
     expect(ART).not.toContain('this.load.');
     expect(ART).not.toContain('scene.load.');
     expect(ART).not.toContain('add.text(');

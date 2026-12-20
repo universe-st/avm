@@ -410,6 +410,14 @@ UI 只认 `LoadState`（`src/assets/types.ts`）：
 | `img.ui.save.cining` | `assets/img/core/save_cining.webp` | 96×96 | 3210 | `core` 常驻存档缩略图（`SAVE_THUMB_KEYS.ch01Cining`）；取全图最大水面为中心 26 格正方形 LANCZOS 缩至 96×96，WebP q94 |
 | `img.battle.ch01.cining_court` | `assets/img/battle/ch01/cining_court.webp` | 720×1280 RGB | 38424 | 庭院战斗舞台（`battle.cining`，`required:false`）；中央 x∈[80,640] y∈[380,940] 硬净空，上空宫墙金檐月洞、下空台阶牡丹假山；无人物/点位圈/文字。生成 `tools/compose-cining-battle.py` |
 
+- **机关美化（2026-12-20，`ch01.cining` 新增 3 张）**：Seedream 5.5 原生 Alpha 2048² 源图（job 与提示词见 `docs/ASSET-CREDITS.md` §42）经 `tools/build-cining-puzzle-assets.py` 裁边/等比缩放/q92 WebP 落盘；`CiningBridgeVisual` 与 `CiningBridgeSeatVisual` 显示这些入库贴图（旧的运行期拉伸石面与 60px 小图标/椭圆石台已删除）。
+
+| key | `assets/img/map/ch01/cining/` | 尺寸（RGBA） | 字节 | 用途 |
+| --- | --- | --- | ---: | --- |
+| `img.map.ch01.cining.puzzle.bridge` | `puzzle/bridge.webp` | 1344×576 | 182638 | 两座半桥共用：7×3 格汉白玉石桥俯视图（设计 672×288 的 2×，艺术区 1344×503 上下透明留边 36/37px；3 排石板 + 云纹/回纹石栏与望柱） |
+| `img.map.ch01.cining.puzzle.bellSeat` | `puzzle/bell-seat.webp` | 400×512 | 72236 | 东桥座立物：六角汉白玉须弥座 + 朱漆描金钟架 + 青铜鎏金古钟（显示 165×129 设计 px，底座下沿 at.y+0.36 格） |
+| `img.map.ch01.cining.puzzle.stoneSeat` | `puzzle/stone-seat.webp` | 504×448 | 73714 | 西桥座立物：同款须弥座 + 八瓣石雕莲花按压机关（显示 102×115 设计 px，底座下沿 at.y+0.30 格） |
+
 - **历史条目已删（2026-12-20 邮件 260 第 2 条）**：`img.map.ch01.cining.reflectionNorthHalf` / `reflectionNorthWhole`（`reflection-north-half.webp` / `reflection-north-whole.webp`，432×288）整条移除，不再生成/登记/发布。原因：北庭没有实体海棠，水面不应出现树倒影；对应 `CINING_MAP_NORTH_REFLECTION`、`tree.north`、北池红绸倒影锚点与 `CiningGarden` 的 half/whole 切换一并删除。现行 2 株实体海棠、2 处红绸、仅 1 张南池倒影，说明/对照图见 [CINING-VISUAL-REVIEW.md](CINING-VISUAL-REVIEW.md) §9；狮谜反馈仍由 `lionsSolved` 通知、通水/门音效与北拱门承担。
 - （首版历史）探索包原 15 张图共 1,445,892 字节（约 1.38 MiB），预算 12 MiB；美化版新增立物等，现行清单/预算以 `bundles.ts` 与 `catalog.gen.json` 为准。战斗包 `battle.cining` 依赖 `battle.kitchen`，含 1 张可选底图，预算 2 MiB。`core` 增加 1 张 96×96 缩略图（约 3.2 KB）。
 - **运行时（美化版，2026-12-20 邮件 260-B 后）**：底图 `LAYERS.background`，水纹/落瓣 `props+1`，**仅南池倒影 `props+2`**，两处实体树红绸在树层 `ciningPropDepth(y)+1`（兜底 `props+6`）；立物 `ciningPropDepth(y)`（与角色同表，白雾三态由 `cining-garden-reveal` 收敛）；未探索剪影 `fog+1`；详见 `docs/RENDER-LAYERS.md`。北池不再有倒影对象。
@@ -420,6 +428,7 @@ UI 只认 `LoadState`（`src/assets/types.ts`）：
 - **邮件 260-B 后的当前清单（2026-12-20 北池倒影整套删除后）**：`ch01.cining` 24 张共 3,131,992 B（约 2.987 MiB，预算 12 MiB；较 259 后少的 2 张正是 `reflection-north-half.webp` 31,188 B 与 `reflection-north-whole.webp` 45,218 B）；重跑 compose 后 8 块地形、南池 `reflection.webp`、4 帧红绸、10 张立物、石狮图集与 96×96 存档缩略图 sha256 全部未变，只 `src/world/cining-map.gen.ts` 少了北池导出与 tree.north。`battle.kitchen` 因新增 4 条太监/金吾卫攻击帧变为 15 个直接资源共 2,127,266 B（≈2.03 MiB，预算 3072 KB 未超）；`battle.cining` 仍只直接登记 1 张可选底图 38,424 B（预算 2 MiB），经 dependsOn 拿到同套攻击帧。catalog 资源键 408 条（406 - 2 北池 + 4 攻击帧）。说明与对照图见 [CINING-VISUAL-REVIEW.md](CINING-VISUAL-REVIEW.md) §9、[ASSET-CREDITS.md](ASSET-CREDITS.md) §15.6.1/§39。
 
 - **邮件 261 后的当前清单（2026-12-20 花坛土面程序纹理后）**：8 块底图字节为 346496 / 343950 / 244808 / 250320 / 325752 / 275778 / 312500 / 292892 B（只换土面纹理，尺寸仍 1152×864）；`ch01.cining` 24 张共 3,185,634 B（约 3.04 MiB，预算 12 MiB；较 260-B +53,642 B），`core/save_cining.webp` 3974 B；`reflection.webp`、4 帧红绸、10 张立物、石狮图集、`cining-map.gen.ts` 内容不变，资源 key 仍 408 条，立物 84 处 / 10 类。说明与对照图见 [CINING-VISUAL-REVIEW.md](CINING-VISUAL-REVIEW.md) §10、[ASSET-CREDITS.md](ASSET-CREDITS.md) §40。
+- **2026-12-20 机关美化后的当前清单**：`ch01.cining` 27 张共 3,514,222 B（约 3.35 MiB，预算 12 MiB；24 张 3,185,634 B + `puzzle/` 三张 182,638 / 72,236 / 73,714 B）；资源键 409→412，catalog 418→421 文件。两座桥仍走 `LAYERS.props+3` 容器（未升起沉 34px/alpha 0.22），桥座接地影/光晕/立物为 `LAYERS.props+2..4`（低于白雾与角色层），只有摇铃的瞬时声纹画在 `LAYERS.effects`，不影响遮挡与判定。护栏 `test/cining-puzzle-art-assets.test.ts`；说明与前后对照/动态 GIF 见 [CINING-VISUAL-REVIEW.md](CINING-VISUAL-REVIEW.md) §11。
 
 - **2026-12-19 接入宫苑探索曲**：新增 `ch01.outdoor` 单曲包（`audio.bgm.ch01_outdoor`，`public/assets/audio/bgm/ch01_outdoor.mp3`，2,785,152 B ≈ 2.66 MiB，预算 3 MiB）；原始文件 `assets-src/audio/ch01_outdoor_source.mp3`（4,273,686 B，候选 B）。`ch01Cining` 与舞台 `scene.ch01.cining` 的 `requires` 增补 `ch01.outdoor`；`ch01.cining` 的 29 图清单未变。`ch01.stealth` 仍含御膳房原曲《梁上君子》，慈宁宫因潜行素材仍会带上旧曲，但绑定与播放的是新曲——后续若拆 `ch01.stealth` 时记得到时再瘦身。
 - `src/audio/cining-sound.ts` 用 Web Audio 合成机关短音（石榫/铜铃/接水）。**2026-12-20 邮件 uid=262 起**：`CiningGarden` 不再启动或停止合成环境床（原 `startAmbience/stopAmbience` 调用已删，用户要求去掉「雾气噪声」）；环境床 API 保留给其它场景复用。慈宁宫探索的 BGM 为 `ch01Outdoor`（`ch01.outdoor` 单曲包，见上），脚步归 C2，机关短音仍由 `cining-puzzles` 调 `ciningSfx`。

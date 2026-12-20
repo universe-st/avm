@@ -1758,3 +1758,24 @@ v2 起改成每人一张、纯绿幕底（方便抠像），替换原来的 2×2
   max −4.0 dB / mean −16.8 dB；首 4ms 淡入、尾 60ms 淡出防爆音。
 - 用途：`audioDirector.playOpportunity()` 在攻击键变为可偷袭时播放一次（`UI_OPPORTUNITY_KEY = 'audio.sfx.opportunity'`，
   `core` bundle，`volume 0.82 × settings.sfx`）；触发口径见 `docs/CH01-ACCEPTANCE.md` §64。
+
+## 42. 慈宁宫两座半桥与桥座机关美化（2026-12-20，Seedream 5.5 原生 Alpha，3 任务 3 张）
+
+- 需求：用户原话「把慈宁宫两座桥还有按铃的机关美化一下，可以生成素材。」本轮用游戏素材大师 · 图片生成（`imageProvider=ark`、`doubao-seedream-5-5-261028`、`sizeMode=custom` `2048x2048`、`count:1`、`watermark:false`、原生透明 Alpha、`keying.enabled=false`）生成 3 张：**3 个任务 / 3 张 / 各 1 次计费，未重跑、未删除**。插件未返回金额，以账号账单为准。需求与实现说明见 [CINING-VISUAL-REVIEW.md](CINING-VISUAL-REVIEW.md) §11。
+- 任务与提示词要点：
+  - `imxvj6d2if3fc0c`「AVM 慈宁宫汉白玉石桥（俯视）」：横向长方形汉白玉桥段，严格正交俯视（无透视灭点），横向占画宽约 88%；3 排错缝石板（中排略宽稍亮、极淡云纹浮雕），上下两条石栏带镂空云纹/回纹雕花与方形望柱（莲瓣云头），栏杆窄影落在桥面上；左右端平齐开放不封口，无台阶、无桥墩、无水面/地面/人物/文字。产物 2048² RGBA，alpha 有效区 1901×711（bbox 73..1973 × 638..1348）。
+  - `imxvj6d2o70233c`「AVM 慈宁宫铜铃桥座（须弥座钟架）」：正面略俯视 3/4、竖向占高约 82%；低矮六角汉白玉须弥座（莲瓣浮雕、石阶收边）+ 深朱红漆木钟架（方木立柱、云头横梁、描金）+ 横梁正中悬青铜古钟（鎏金边框、云雷纹与莲花纹、青绿铜锈、花瓣弧形下缘、铜钟舌、双龙钟纽、铜钩短链、侧垂朱红穗子）。产物 1438×1842 有效区（bbox 302..1739 × 116..1957）。
+  - `imxvj6d2u7c5978`「AVM 慈宁宫石花桥座（须弥座石莲）」：同款六角汉白玉须弥座（与东侧铜铃桥座成对）+ 八瓣石雕莲花轮盘（花瓣高低层次/浮雕叶脉、中央可按压凸起石芯带一圈浅金线嵌饰、轻微风化与苔痕），正面略俯视、竖向约 75%。产物 1666×1480 有效区（bbox 191..1856 × 285..1764）。西桥座原为「石花」（按下），本轮给它与铜钟同一套立物规格，避免只美东边。
+- 后处理：`tools/build-cining-puzzle-assets.py`（只读各 job 的 `out/img-00.png`）：清掉 Seedream 原生 Alpha 在右/下边缘 alpha≈8–14 的 1px 编码残噪 → 按 alpha 裁边 → LANCZOS 等比缩放 → 透明画布居中 → WebP q92 / method=6；确定性、不联网、不重绘内容。`--check` 校验尺寸/角落透明/不透明占比/sha256。
+- 入库产物（`public/assets/img/map/ch01/cining/puzzle/`）：
+
+| key | 文件 | 源 job | 裁边后 | 入库尺寸 | 字节 | sha256 |
+| --- | --- | --- | --- | --- | ---: | --- |
+| `img.map.ch01.cining.puzzle.bridge` | `bridge.webp` | `imxvj6d2if3fc0c` | 1901×711 | 1344×576（7×3 格设计 672×288 的 2×；艺术区 1344×503，上下留透明 36/37px） | 182,638 | `f74edd61bfbc002dccfc0a8aa2ef4a11fc83bd87f8333933d845ee884abceedb` |
+| `img.map.ch01.cining.puzzle.bellSeat` | `bell-seat.webp` | `imxvj6d2o70233c` | 1438×1842 | 400×512 | 72,236 | `da5b343daf994149651eb3126cc31f8dfeca0fd02374b12a4d01873848e09895` |
+| `img.map.ch01.cining.puzzle.stoneSeat` | `stone-seat.webp` | `imxvj6d2u7c5978` | 1666×1480 | 504×448 | 73,714 | `aeb3c2371891121f0eb0ad72ba16f4ad3980b33036ab1cf119ca77ffc5b0a32f` |
+
+- 登记：`CINING_ASSET_KEYS.map.puzzle.{bridge,bellSeat,stoneSeat}`（key `img.map.ch01.cining.puzzle.*`）→ `ch01.cining` 三条（tags `map/cining/puzzle`）→ `pnpm assets:scan` 更新 `catalog.gen.json`（418→421 文件）；资源键 409→412、`ch01.cining` 24→27 张（3,185,634→3,514,222 B，+328,588 B，约 3.35 MiB / 预算 12 MiB）。本地验收清单 `.evidence/cining-bridge-bell/manifest.json`（gitignore，不提交）含源/产物 sha256 与裁边框。
+- 运行期：`src/world/cining-puzzles-art.ts` 的 `CiningBridgeVisual` 改为显示 `map.puzzle.bridge` 单张贴图（`setDisplaySize(length, deckH)`，两座半桥共用同一光源），上浮 760ms/下沉 34px/alpha 0.22/水光/泡沫/减弱动效全部仍由 `ciningBridgeVisualState` 原逻辑驱动；`CiningBridgeSeatVisual` 的参数表 `CINING_BRIDGE_SEAT_ART` 给出：石莲高 1.06 格×宽高比 1.125（≈102×115 设计 px，底座下沿 at.y+0.30 格），铜钟高 1.72 格×0.78125（≈165×129 设计 px，底座下沿 at.y+0.36 格）。新增接地软影、待交互呼吸光；触发时铜钟横摆 2.5px + 820ms 暖金声纹（画在 `LAYERS.effects`，站在铃前不会被角色挡住）、石莲按下沉 5px 再 Back.Out 弹回；`reduced` 只留静态亮光。旧「60px 小图标 + 椭圆石台」、`bakeStoneFlower` 与 `stoneFlower` 纹理删除；`CiningLockVisual` 门锁上的小铜铃沿用 `bakeBell`，未动。
+- 护栏：`test/cining-puzzle-art-assets.test.ts`（9 条：bundle/URL/webp 尺寸/透明通道/体积/桥 7:3/立物显示尺寸区间/源码接线/旧纹理删除/脚本 job 与 q92）+ `test/cining-puzzle-bridge-visual.test.ts`（15 条原行为不变）；`test/cining-puzzle-layout.test.ts` 的程序美术清单同步（不再要求 `bakeStoneFlower`，改断言入库贴图接线）。
+- 未改：48×72 路线、桥/门/铃/狮判定、交互半径（西 `[15,43]`/东 `[33,43]` 格点 160px）、音效、存档、白雾、碰撞与角色素材。

@@ -186,3 +186,54 @@ AGENTS.md 新增硬规则 57（立物删改要同时管画面/资源/碰撞、`o
 - 实机：390×844 CSS / DPR2 / `hud=0` 真 Chromium，`?stage=scene.ch01.cining&spot=<col,row>&hud=0`，14 个机位覆盖全部 14 块花坛；改前（临时换回旧 8 张 terrain）与改后各 14 张，全部 standees=84、立物 / 花位一致、console 0 error；截图后已换回改后底图并核对 sha256（`RESTORED_OK`）。
 - 证据：`.evidence/email/261/after/` 14 张（780×1688）、`before/` 14 张同机位；`board-before-after-email.jpg`（左邮件截图 / 中改前 / 右改后）；`board-bed-closeups.jpg`（4 块代表花坛改前 / 改后特写）；`board-after-beds.jpg`（改后 6 机位联络板）；`after/zoom-email-view-bed.png`（改后实机原像素特写）；脚本 `capture-261.mjs`、`build-boards.py`；`report-before.json` / `report-after.json`、`capture-before.log` / `capture-after.log`；改前底图快照 `before-assets/`。
 - 未动：`src/map/rooms/ch01-cining.ts`（ASCII / 地形 / 道具 / 宝箱 / 巡逻）、`src/world/cining-*.ts`、`src/assets/keys.ts`、`bundles.ts`、白雾 / 遮挡 / 碰撞 / 存档、牡丹立物切片。
+
+## 11. 2026-12-20 用户反馈：两座桥与按铃机关美化
+
+用户原话：「把慈宁宫两座桥还有按铃的机关美化一下，可以生成素材。」
+
+### 11.1 改前实机判断
+
+390×844 CSS / DPR 2 / `hud=0` 实机（`.evidence/cining-bridge-bell/before/`）确认三处明显偏平：
+
+- 两座半桥由 `CiningBridgeVisual` 在运行期把 512×160 石板纹理与 320×48 栏板纹理直接拉伸到 672×288 / 672×46，只有平涂渐变、直线分缝与两根横条栏杆，放在细腻的池水/宫墙/砖地之间像矢量色块；
+- 东桥座铜铃只有 `scale*0.62 ≈ 60` 设计 px，压在一块椭圆程序石台上；
+- 西桥座的石花也是同尺寸的 60px 小图标，与铜铃是一对，单改东边会一头新一头旧。
+
+判定、碰撞、交互半径（西 `[15,43]` / 东 `[33,43]` 格点 160px）、音效、存档、白雾均属既有契约，**本轮一律不改**。
+
+### 11.2 素材（Seedream 5.5 原生 Alpha，3 任务 3 张）
+
+| 用途 | job | 有效区 | 入库文件（WebP q92） |
+| --- | --- | --- | --- |
+| 两座半桥共用 | `imxvj6d2if3fc0c` 汉白玉石桥（正交俯视） | 1901×711 | `puzzle/bridge.webp` 1344×576（7×3 格设计 672×288 的 2×，艺术区上下透明留边），182,638 B |
+| 东桥座（按铃） | `imxvj6d2o70233c` 须弥座钟架 + 青铜古钟 | 1438×1842 | `puzzle/bell-seat.webp` 400×512，72,236 B |
+| 西桥座（对仗） | `imxvj6d2u7c5978` 须弥座 + 石雕莲花按压机关 | 1666×1480 | `puzzle/stone-seat.webp` 504×448，73,714 B |
+
+- 来源与完整提示词见 `docs/ASSET-CREDITS.md` §42；本地后处理脚本 `tools/build-cining-puzzle-assets.py`（清 1px alpha 噪 → 裁边 → LANCZOS 等比缩放 → 透明画布 → q92 WebP；`--check` 校验），不联网、不重绘内容。
+- 资源：`CINING_ASSET_KEYS.map.puzzle.{bridge,bellSeat,stoneSeat}` → `ch01.cining` 三条（`img.map.ch01.cining.puzzle.*`，tags `map/cining/puzzle`），`pnpm assets:scan` 后 catalog 418→421 文件；资源键 409→412，`ch01.cining` 24→27 张（3,185,634→3,514,222 B，约 3.35 MiB / 预算 12 MiB）。
+
+### 11.3 运行期改动
+
+- **两座半桥**：`CiningBridgeVisual` 不再运行期烘焙石板/栏板纹理，直接显示 `map.puzzle.bridge`（`setDisplaySize(length, deckH)`），东西两半桥共用同一张（同一光源）；`ciningBridgeVisualState` 决定的沉 34px / alpha 0.22 / 升起原位 alpha 1、760ms `Cubic.Out` 上浮、泡沫环、水光与 `reduced` 直接落位全部保持原实现。旧 `__avm.cining.c4.bridge.deck/edge` 纹理不再生成。
+- **铜钟桥座**：`CINING_BRIDGE_SEAT_ART.east` 高 1.72 格（≈165 设计 px）、宽高比 400/512≈0.781（≈129 设计 px）、底座下沿在 `at.y+0.36` 格；`CINING_BRIDGE_SEAT_ART.west` 石莲高 1.06 格（≈102 设计 px）、宽高比 504/448=1.125（≈115 设计 px）、底座下沿 `at.y+0.30` 格。两者都在 `LAYERS.props+2..4`（接地软影 / 呼吸光晕 / 立物），低于白雾与角色层；旧椭圆石台、`bakeStoneFlower`、`stoneFlower` 纹理删除。
+- **反馈**：未触发时暖金光晕呼吸；真实按 E 摇铃 → 铜钟整座横摆 2.5px（Elastic.Out 720ms）+ 两圈 820ms 暖金椭圆声纹自钟身外扩（画在 `LAYERS.effects`，站在铃正南被角色挡住时也不会丢反馈）+ 光晕 0.85→0.16；按石莲 → 立物下沉 5px 后 `Back.Out` 弹回。`reduced` 不摆不动、只留静态光。门锁上的小铜铃（`CiningLockVisual`，`bakeBell`）保留未动。
+
+### 11.4 实机对照与动态证据
+
+![两桥与桥座前后对照（左改前 / 右改后）](images/cining-bridge-bell/board-bridge-before-after.jpg)
+
+![东桥与铜铃桥座前后对照（左改前 / 右改后）](images/cining-bridge-bell/board-bell-before-after.jpg)
+
+![改后实机六景](images/cining-bridge-bell/after-contact.jpg)
+
+- 动态 GIF（240 宽、96 色）：[铜铃摇响（真实 E 键，约每 130ms 一帧）](images/cining-bridge-bell/bell-ring.gif) · [石莲按下后西桥从水下升起（为 GIF 取证把 tween 放慢到 0.3×；游戏内仍是 760ms）](images/cining-bridge-bell/bridge-raise.gif)；逐帧条：[铃](images/cining-bridge-bell/frames-bell-ring.png) / [桥](images/cining-bridge-bell/frames-bridge-raise.png)。深色底素材原件：[assets-preview.jpg](images/cining-bridge-bell/assets-preview.jpg)。
+- 真实交互复验（`.evidence/cining-bridge-bell/verify-ring.mjs`，390×844 DPR 2 `hud=0` 真 Chromium，真实 `KeyE` 按下/抬起）：东侧 `eastDoor=true` → 站 `(34,43)` 朝左按 E → `eastBridge=true`，出现摆铃/声纹；西侧 `westDoor=true` → 站 `(14,43)` 朝右按 E → `westBridge=true`；`checks.pass=true`、console `errors=[]`。位置选取原因：交互判定仍用格点 `[33,43]`/`[15,43]` 中心 160px，`(34,43)`/`(14,43)` 在半径内且角色不遮住大半座桥座，便于同图看到铃/石莲本体。
+- 实机截图（`.evidence/cining-bridge-bell/after/`，10 张，0 console error）：两桥未升/已升、西桥近景+石莲、东桥近景+铜铃、铃门关闭/开启、铃座升起后；改前同机位在 `before/`（10 张）。动态帧在 `.evidence/cining-bridge-bell/frames/`（`ring/` 12 帧、`raise/` 18 帧，`timing.json`）。
+
+### 11.5 护栏与复验
+
+- `test/cining-puzzle-art-assets.test.ts`（9 条）：三个 key 进 `ch01.cining` 且 URL/文件存在；WebP 带透明通道、尺寸 1344×576 / 400×512 / 504×448、体积上限、单边 < 2048；桥宽高比 = 7:3；两桥座显示尺寸 1–2 格高 / 0.9–1.5 格宽；源码断言 `CiningBridgeVisual` 用 `map.puzzle.bridge` 且不再 `ensureCanvas` 烘焙桥面、`CiningBridgeSeatVisual` 用 `CINING_BRIDGE_SEAT_ART`、无旧 60px 图标与 `fillEllipse`、声纹 `setDepth(LAYERS.effects)`；旧 `bakeStoneFlower`/`stoneFlower` 已删但门锁用的小铃保留；脚本登记 3 个 job 与 q92。
+- `test/cining-puzzle-layout.test.ts` 的「机关美术」清单同步：不再要求 `bakeStoneFlower`，改断言 `CINING_ASSET_KEYS.map.puzzle.bridge` / `CINING_BRIDGE_SEAT_ART` 已接入。
+- `test/cining-puzzle-bridge-visual.test.ts` 原 15 条行为护栏不改仍全绿（沉 34px / alpha 0.22 / 760ms / reduced / 同步）。
+- `pnpm check`：类型检查通过；251 个测试文件 / 2663 条用例全绿；`assets:check` 412 key / 412 url 通过。`pnpm build` 成功（Vite 产物，既有 chunk 体积提示仍在）。
+- 本轮未动：48×72 路线、九巡逻点、20 箱、门/桥/铃/四狮判定与音效、白雾三态、碰撞与角色素材、存档结构。未重打 APK。
