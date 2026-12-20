@@ -117,9 +117,13 @@ export class BattleActor {
   private readonly maxFeetY: number;
   private feet: { x: number; y: number };
   private baseScale: number;
+  private readonly reduced: boolean;
+  private facing: Facing8;
+  private textureKey: string;
   private mirror = false;
   private pose: 'idle' | 'guard' = 'idle';
   private active = false;
+  private dead = false;
   private idleTween: Phaser.Tweens.Tween | null = null;
   private attackTimer: Phaser.Time.TimerEvent | null = null;
   private attackElapsed = 0;
@@ -136,6 +140,8 @@ export class BattleActor {
   ) {
     this.scene = scene;
     this.art = art;
+    this.reduced = options.reduced;
+    this.facing = art.facing ?? 'left';
     this.feet = { x: feet.x, y: feet.y };
     this.maxFeetY = options.maxFeetY;
     ensureBattlePlaceholderTextures(scene);
@@ -143,6 +149,7 @@ export class BattleActor {
     this.baseScale = art.displayScale;
     const textureKey = this.resolveIdleKey();
     this.baseScale = this.resolveScale();
+    this.textureKey = textureKey;
 
     // 接触阴影：软边暗斑（`core` 留一点实心核心），压在地面之上、角色与地面圈之下。
     this.shadow = addContactShadow(scene, {
@@ -179,7 +186,7 @@ export class BattleActor {
       .setDepth(characterDepth(this.feet.y, this.maxFeetY));
 
     this.setPose('idle');
-    if (!options.reduced) this.startBreathing();
+    this.restartIdle();
   }
 
   get display(): Phaser.GameObjects.Image {
@@ -220,26 +227,28 @@ export class BattleActor {
 
   setFacing(facing: Facing8): void {
     if (!this.art.dirKeys) return;
+    const previousFacing = this.facing;
+    const previousScale = this.baseScale;
+    this.facing = facing;
     const key = this.art.dirKeys[facing] ?? this.resolveIdleKey();
     this.baseScale = this.resolveScale(facing);
-    if (this.scene.textures.exists(key)) {
-      this.sprite.setTexture(key);
-    }
+    const textureChanged = this.applyIdleTexture(key);
     this.sprite.setScale(this.baseScale);
-    this.restartIdle();
+    if (textureChanged || previousFacing !== facing || previousScale !== this.baseScale) {
+      this.restartIdle();
+    }
   }
 
   setPose(pose: 'idle' | 'guard'): void {
+    const previousPose = this.pose;
     this.pose = pose;
     const key =
       pose === 'guard' && this.art.guardKey && this.scene.textures.exists(this.art.guardKey)
         ? this.art.guardKey
         : this.resolveIdleKey();
-    if (this.scene.textures.exists(key)) {
-      this.sprite.setTexture(key);
-    }
+    const textureChanged = this.applyIdleTexture(key);
     this.sprite.setScale(this.baseScale);
-    this.restartIdle();
+    if (textureChanged || previousPose !== pose) this.restartIdle();
   }
 
   /** 播解离突刺帧序列；`onHit` 在命中帧触发，`onDone` 在整段结束触发。 */
@@ -288,6 +297,7 @@ export class BattleActor {
 
     this.ensureAttackFrames(strip);
     this.sprite.setTexture(strip.key, 0);
+    this.textureKey = strip.key;
     // 镜像时 origin 也要镜像：setFlipX 是绕 origin 翻，1-originX 才能让身体中心不横跳。
     const originX = strip.originX ?? 0.5;
     this.sprite.setOrigin(flip ? 1 - originX : originX, 0.985);
@@ -375,6 +385,7 @@ export class BattleActor {
   }
 
   die(options: { readonly reduced: boolean; readonly player: boolean; readonly speed?: number }): void {
+    this.dead = true;
     this.stopAttackTimer();
     this.stopBreathing();
     this.setActive(false);
@@ -413,8 +424,7 @@ export class BattleActor {
 
   private resolveIdleKey(): string {
     if (this.art.dirKeys) {
-      const facing = this.art.facing ?? 'left';
-      const dirKey = this.art.dirKeys[facing];
+      const dirKey = this.art.dirKeys[this.facing];
       if (dirKey && this.scene.textures.exists(dirKey)) return dirKey;
     }
     if (this.scene.textures.exists(this.art.idleKey)) return this.art.idleKey;
@@ -424,13 +434,21 @@ export class BattleActor {
   private resolveScale(facing?: Facing8): number {
     if (facing && this.art.scaleForFacing) return this.art.scaleForFacing(facing);
     if (this.art.dirKeys) {
-      const key = this.art.dirKeys[facing ?? this.art.facing ?? 'left'];
+      const key = this.art.dirKeys[facing ?? this.facing];
       if (!key || !this.scene.textures.exists(key)) {
         // 八向缺图时退回旧单面图的放大比例。
         return this.art.displayScale;
       }
     }
     return this.art.displayScale;
+  }
+
+  /** 只在贴图 key 真正变化且资源存在时写回；返回是否换了图。 */
+  private applyIdleTexture(key: string): boolean {
+    if (this.textureKey === key || !this.scene.textures.exists(key)) return false;
+    this.sprite.setTexture(key);
+    this.textureKey = key;
+    return true;
   }
 
   private ensureAttackFrames(strip: BattleStrikeStrip): void {
@@ -469,7 +487,7 @@ export class BattleActor {
   }
 
   private startBreathing(): void {
-    if (this.destroyed) return;
+    if (this.destroyed || this.dead || this.reduced || this.idleTween) return;
     this.stopBreathing();
     this.idleTween = this.scene.tweens.add({
       targets: this.sprite,
@@ -491,6 +509,6 @@ export class BattleActor {
   private restartIdle(): void {
     this.stopBreathing();
     this.sprite.setScale(this.baseScale);
-    this.startBreathing();
+    if (!this.reduced && !this.dead && !this.destroyed) this.startBreathing();
   }
 }
