@@ -13,8 +13,10 @@ import { execFileSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
+import { validateReleaseVersion } from './check-release-version.mjs';
 
 const ROOT = process.cwd();
+validateReleaseVersion(ROOT);
 const pkg = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf-8'));
 const release = process.argv.includes('--release');
 
