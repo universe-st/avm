@@ -63,6 +63,7 @@ import { makeCiningCarry, setCiningExplored } from '../app/cining-state';
 import { buildCiningHud, ciningSlots } from '../ui/cining-hud';
 import { destroyExplorePickup, getExplorePickup, type ExplorePickup } from '../ui/explore-pickup';
 import { CiningMapOverlay, drawCiningMap } from '../ui/cining-map';
+import { ciningMapSignature } from '../ui/cining-map-model';
 import { actionBoxOrigin, effectiveStick } from '../ui/control-layout';
 import { interactHint } from '../ui/interaction-hint';
 import type { AttackFeedbackState } from '../ui/attack-target';
@@ -266,6 +267,7 @@ export class Ch01CiningScene extends UIScene {
   private expelling = false;
   private mapOpen = false;
   private mapOverlay: CiningMapOverlay | null = null;
+  private mapSignature: string | null = null;
   private mapIgnorePointerUntil = 0;
   private menuModal: ModalHandle | null = null;
   private exitModal: ModalHandle | null = null;
@@ -334,6 +336,7 @@ export class Ch01CiningScene extends UIScene {
     this.expelling = false;
     this.mapOpen = false;
     this.mapOverlay = null;
+    this.mapSignature = null;
     this.menuModal = null;
     this.exitModal = null;
     this.questViews = [];
@@ -1247,10 +1250,15 @@ export class Ch01CiningScene extends UIScene {
       lions: CINING_POINTS.lions,
       exit: CINING_POINTS.exit,
     };
-    const texture = drawCiningMap(this, view, MAP_TEXTURE_KEY);
-    if (!texture) {
-      this.notify('地图绘制失败');
-      return;
+    const signature = ciningMapSignature(view);
+    let texture: string | null = MAP_TEXTURE_KEY;
+    if (this.mapSignature !== signature || !this.textures.exists(MAP_TEXTURE_KEY)) {
+      texture = drawCiningMap(this, view, MAP_TEXTURE_KEY);
+      if (!texture) {
+        this.notify('地图绘制失败');
+        return;
+      }
+      this.mapSignature = signature;
     }
     this.mapOpen = true;
     this.mapIgnorePointerUntil = this.time.now + MAP_IGNORE_POINTER_MS;
@@ -1272,7 +1280,7 @@ export class Ch01CiningScene extends UIScene {
     this.input.off('pointerdown', this.onMapPointerDown, this);
     this.mapOverlay?.destroy();
     this.mapOverlay = null;
-    if (this.textures.exists(MAP_TEXTURE_KEY)) this.textures.remove(MAP_TEXTURE_KEY);
+    // 纹理保留到场景关停：同一状态反复开关地图直接复用，世界变化后签名失配再重画。
     this.syncHud();
   }
 
@@ -1482,6 +1490,7 @@ export class Ch01CiningScene extends UIScene {
     this.exposureBar?.destroy();
     this.exposureBar = null;
     if (this.textures.exists(MAP_TEXTURE_KEY)) this.textures.remove(MAP_TEXTURE_KEY);
+    this.mapSignature = null;
     if (this.preview) clearFogMemory(this.room?.id ?? 'ch01-cining');
     audioDirector.stopAllLoops();
     if (import.meta.env.DEV) {

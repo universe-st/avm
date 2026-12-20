@@ -137,6 +137,23 @@ export function ciningMapMarkers(view: CiningMapView): CiningMapMarker[] {
   return markers;
 }
 
+/**
+ * 屏幕地图的重绘签名：只有会影响画布像素的输入变化时才需要重建纹理。
+ *
+ * 探索/视野集合按字典序归一，集合插入顺序不同不会触发无谓重绘；
+ * 门/桥/狮/出口直接用 `ciningMapMarkers` 的输出，保证签名与画法同源。
+ */
+export function ciningMapSignature(view: CiningMapView): string {
+  return JSON.stringify({
+    room: view.room.id,
+    explored: [...view.explored].sort(),
+    visible: [...view.visible].sort(),
+    player: [view.player.x, view.player.y],
+    facing: view.facing,
+    markers: ciningMapMarkers(view),
+  });
+}
+
 /** 当前朝向上的一枚金色扇形（地图上的朝向，不画整只角色）。 */
 export function ciningMapFacingWedge(facing: Facing): number {
   switch (facing) {
