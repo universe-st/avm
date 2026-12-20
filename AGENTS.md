@@ -873,7 +873,7 @@ pnpm android:release
       变更说明见 `docs/CINING-VISUAL-REVIEW.md` §9 / `docs/CINING-IMPLEMENTATION.md`。
 
 61. **慈宁宫两座半桥与桥座机关用入库贴图，不在运行期烘焙/拉伸（2026-12-20）**：
-    - 桥：`CiningBridgeVisual` 直接显示 `CINING_ASSET_KEYS.map.puzzle.bridge`（`puzzle/bridge.webp`，1344×576 = 7×3 格设计 672×288 的 2×，上下透明留边，两座半桥共用）；不要退回运行期 `ensureCanvas` 拉伸石板/栏板，也不要改 `ciningBridgeVisualState` 的沉 34px / alpha 0.22 / 760ms 等行为常数。
+    - 桥：`CiningBridgeVisual` 直接显示 `CINING_ASSET_KEYS.map.puzzle.bridge`（`puzzle/bridge.webp`，1432×576 = 设计 716×288 的 2×：7×3 格 672px + 每端 0.23 格搭接 22px、铺满 3 格高；两座半桥共用，显示 `setDisplaySize(length + 2×CINING_BRIDGE_OVERLAP_RATIO×tile, deckH)`，桥端叠在岸沿/中轴石沿上不得露水缝）；不要退回运行期 `ensureCanvas` 拉伸石板/栏板，也不要改 `ciningBridgeVisualState` 的沉 34px / alpha 0.22 / 760ms 等行为常数。
     - 桥座：`CiningBridgeSeatVisual` 的参数唯一真值 `CINING_BRIDGE_SEAT_ART`（东 `bellSeat` 400×512，高 1.72 格；西 `stoneSeat` 504×448，高 1.06 格）；旧的 60px 小铃/小石花图标、椭圆石台与 `bakeStoneFlower`/`stoneFlower` 已删（`CiningLockVisual` 门锁上的小铜铃 `bakeBell` 保留）。立物/光晕/接地影在 `LAYERS.props+2..4`（低于白雾与角色，探索遮罩照旧），只有摇铃的瞬时声纹在 `LAYERS.effects`（否则站在铃正南按 E 会被自己的角色贴图挡住）。`reduced` 下只落静态终值。
     - 素材：Seedream 5.5 原生 Alpha 2K 源图 3 张（job 见 `docs/ASSET-CREDITS.md` §42），只经 `tools/build-cining-puzzle-assets.py` 裁边/等比缩放/q92 WebP（`--check` 可复核）；登记 `CINING_ASSET_KEYS.map.puzzle.*` → `ch01.cining` → `pnpm assets:scan`。**`ch01.cining` 依赖的 `ch01.kitchen` 等包里的资产不能挪进别的包**；桥/桥座不新增玩法判定，不改交互格点 `[15,43]`/`[33,43]` 与 160px 半径。护栏 `test/cining-puzzle-art-assets.test.ts`、`test/cining-puzzle-bridge-visual.test.ts`、`test/cining-puzzle-layout.test.ts`；实机对照/动态 GIF 见 `docs/CINING-VISUAL-REVIEW.md` §11。
 

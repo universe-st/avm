@@ -7,6 +7,7 @@ vi.mock('phaser', () => ({ default: { Textures: { FilterMode: { LINEAR: 1 } } } 
 import { BUNDLES, collectAssets } from '../src/assets/bundles';
 import { CINING_ASSET_KEYS } from '../src/assets/keys';
 import {
+  CINING_BRIDGE_OVERLAP_RATIO,
   CINING_BRIDGE_SEAT_ART,
   CINING_PUZZLE_TEXTURES,
 } from '../src/world/cining-puzzles-art';
@@ -51,7 +52,7 @@ const urlOf = (key: string): string | undefined =>
   collectAssets(['ch01.cining']).find((asset) => asset.key === key)?.url;
 
 const SPECS = [
-  { name: 'bridge', key: CINING_ASSET_KEYS.map.puzzle.bridge, file: 'bridge.webp', size: [1344, 576], maxBytes: 320_000 },
+  { name: 'bridge', key: CINING_ASSET_KEYS.map.puzzle.bridge, file: 'bridge.webp', size: [1432, 576], maxBytes: 360_000 },
   { name: 'bellSeat', key: CINING_ASSET_KEYS.map.puzzle.bellSeat, file: 'bell-seat.webp', size: [400, 512], maxBytes: 160_000 },
   { name: 'stoneSeat', key: CINING_ASSET_KEYS.map.puzzle.stoneSeat, file: 'stone-seat.webp', size: [504, 448], maxBytes: 160_000 },
 ] as const;
@@ -78,12 +79,16 @@ describe('慈宁宫机关美化素材 · 资源登记与文件', () => {
     expect(new Set(all.map((a) => a.key)).size).toBe(all.length);
   });
 
-  it('石桥贴图是 7×3 格（672×288 设计 px）的 2×：1344×576，横向比例与桥面一致', () => {
+  it('石桥贴图铺满 3 格高并含两端搭接：1432×576 = 设计 716×288 的 2×（7×3 格 672 + 每端 22px），不再有上下透明留边', () => {
     const url = urlOf(CINING_ASSET_KEYS.map.puzzle.bridge)!;
     const info = webpInfo(readFileSync(join(PUBLIC, url)))!;
-    expect(info.width).toBe(1344);
+    expect(info.width).toBe(1432);
     expect(info.height).toBe(576);
-    expect(info.width / info.height).toBeCloseTo(7 / 3, 5);
+    // 用户 2026-12-20 反馈「桥边缘和池塘边上有缝隙」：桥图必须比 7 格略宽（搭到岸沿/中轴石沿上），
+    // 且艺术区铺满整张图（不再有 36/37px 透明留边），否则上下/两端又会露水。
+    expect(CINING_BRIDGE_OVERLAP_RATIO).toBe(0.23);
+    expect(info.width / 2).toBeCloseTo(672 + 96 * CINING_BRIDGE_OVERLAP_RATIO * 2, 0);
+    expect(info.width / info.height).toBeGreaterThan(7 / 3);
   });
 
   it('两座桥座是立物尺寸而不是 60px 小图标：显示高度 1–2 格、宽度约 1 格，比例取自入库贴图', () => {
@@ -117,6 +122,9 @@ describe('慈宁宫机关美化素材 · 运行期接线（源码护栏）', () 
     expect(body).not.toContain('ensureCanvas');
     // 升起/下沉档位的视觉逻辑仍走同一真值（不因换图而绕过）。
     expect(body).toContain('ciningBridgeVisualState');
+    // 桥面显示尺寸必须带两端搭接（否则斜切端又在岸沿前露出水缝）。
+    expect(body).toContain('CINING_BRIDGE_OVERLAP_RATIO');
+    expect(body).toContain('setDisplaySize(artLength, deckH)');
   });
 
   it('CiningBridgeSeatVisual 用 map.puzzle.bellSeat / stoneSeat，旧的 60px 小铃/小石花与椭圆石台已移除', () => {

@@ -995,10 +995,20 @@ export interface CiningBridgeVisualOptions {
 }
 
 /**
+ * 桥图每端向岸 / 中轴多铺的比例（× tileSize）。
+ *
+ * 2026-12-20 用户实机反馈「桥边缘和池塘边上有缝隙」：素材两端各约 18 设计 px 的斜切圆角
+ * 落在桥格内时，桥端与岸沿 / 中轴石沿之间会露出一条水。入库贴图已改为铺满 3 格高
+ * （设计 716×288：7 格 672 + 每端 0.23 格 = 22px），运行时居中显示 716×288，
+ * 实体桥面刚好抵到格线、斜切端叠在岸沿石上——缝隙消失且桥面不再比 3 格窄。
+ */
+export const CINING_BRIDGE_OVERLAP_RATIO = 0.23;
+
+/**
  * 半桥：从 `from`（桥座）铺到 `to`（池心边缘）。
  *
  * 2026-12-20 机关美化：桥面与两侧石栏改为一张 Seedream 5.5 原生 Alpha 入库贴图
- * （`CINING_ASSET_KEYS.map.puzzle.bridge`，1344×576 = 7×3 格设计的 2×，上下透明留边），
+ * （`CINING_ASSET_KEYS.map.puzzle.bridge`，1432×576 = 716×288 设计的 2×，含每端 0.23 格搭接），
  * 东西两座半桥共用（同一光源、同一石作），不再在运行期用 canvas 拉伸平涂石板与横条栏杆；
  * 升起时容器从水面下 y+30 浮到 y 并淡入，同时打一层波纹圈；
  * `reduced` 时直接落位，只留静态水面亮边。
@@ -1032,13 +1042,14 @@ export class CiningBridgeVisual {
     this.halfWidth = half * tileSize;
     const length = Math.abs(this.toX - this.fromX) + tileSize;
     const deckH = this.halfWidth * 2;
+    const artLength = length + tileSize * CINING_BRIDGE_OVERLAP_RATIO * 2;
 
     const container = scene.add.container((this.fromX + this.toX) / 2, this.centerY);
     container.setDepth(LAYERS.props + 3);
     const deck = scene.add
       .image(0, 0, CINING_ASSET_KEYS.map.puzzle.bridge)
       .setOrigin(0.5, 0.5)
-      .setDisplaySize(length, deckH);
+      .setDisplaySize(artLength, deckH);
     container.add(deck);
 
     this.container = container;

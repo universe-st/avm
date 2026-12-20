@@ -7,9 +7,14 @@
   stone   imxvj6d2u7c5978  AVM 慈宁宫石花桥座（须弥座石莲）
 
 输出：
-  public/assets/img/map/ch01/cining/puzzle/bridge.webp      1344×576（7×3 格设计像素的 2×，透明留边）
+  public/assets/img/map/ch01/cining/puzzle/bridge.webp      1432×576（两桥共用；艺术区铺满 3 格高、横向每端另含 0.23 格搭接）
   public/assets/img/map/ch01/cining/puzzle/bell-seat.webp   400×512
   public/assets/img/map/ch01/cining/puzzle/stone-seat.webp  504×448
+
+2026-12-20 修「桥边缘和池塘边上有缝隙」：原桥图放在 1344×576（设计 672×288 的 2×）里，
+上下透明留边 36/37px + 左右端约 18px 的斜切圆角 → 北/南各露 18 设计 px 的水、两端各露约 18px 水缝。
+现在把裁边后的桥图直接铺满 1432×576（= 设计 716×288 的 2×：7×3 格 672px + 每端 22px 搭接），
+运行期桥图按 716×288 显示、居中放回桥心：实体桥面抵到桥格边线，斜切端搭在岸/中轴石沿上。
   .evidence/cining-bridge-bell/manifest.json
 
 确定性：只做 alpha 裁边、等比缩放、居中贴到透明画布、q92 WebP 编码；不重绘内容。
@@ -35,7 +40,7 @@ MANIFEST = ROOT / ".evidence" / "cining-bridge-bell" / "manifest.json"
 #   fill  = 等比缩放到目标宽度后居中贴进画布（bridge：保留长宽比，上下透明留边）
 #   height= 等比缩放到目标高度（bell / stone：画布即裁边后的等比尺寸）
 SPECS = {
-    "bridge": {"job": "imxvj6d2if3fc0c", "file": "bridge.webp", "canvas": (1344, 576), "width": 1344, "label": "汉白玉石桥（7×3 格俯视，两侧云纹石栏 + 望柱）"},
+    "bridge": {"job": "imxvj6d2if3fc0c", "file": "bridge.webp", "canvas": (1432, 576), "stretch": True, "label": "汉白玉石桥（俯视，铺满 7×3 格并每端搭接 0.23 格；两侧云纹石栏 + 望柱）"},
     "bell": {"job": "imxvj6d2o70233c", "file": "bell-seat.webp", "canvas": (400, 512), "height": 512, "label": "铜铃桥座（须弥座 + 朱漆钟架 + 青铜古钟）"},
     "stone": {"job": "imxvj6d2u7c5978", "file": "stone-seat.webp", "canvas": (504, 448), "height": 448, "label": "石莲桥座（须弥座 + 石雕莲花按压机关）"},
 }
@@ -66,7 +71,10 @@ def build_one(name: str, spec: dict, src_root: Path) -> dict:
     crop = im.crop((x0, y0, x1, y1))
     cw, ch = crop.size
     W, H = spec["canvas"]
-    if "width" in spec:
+    if spec.get("stretch"):
+        # 桥：裁边后的艺术区直接铺满目标画布（横向 0.93 收窄，换掉上下 18px 透明留边并带端头搭接）。
+        out = crop.resize((W, H), Image.LANCZOS)
+    elif "width" in spec:
         w = spec["width"]
         h = round(ch * w / cw)
         if h > H:
