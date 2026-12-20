@@ -230,7 +230,7 @@ describe('重映不刷收益（C4 漏窗触发 startEcho）', () => {
   const finishEcho = blockOf(WORLD, '  private finishBackstabEcho(echo: EchoRuntime): void {', '  private finishBackstabLive(live: LiveEnemy): void {');
 
   it('只建映影走位器 + 半透明演员，不碰 cleared / bag / 掉落', () => {
-    expect(start).toContain('new CiningEchoWalker(this.ctx.room, flower.def)');
+    expect(start).toContain('new CiningEchoWalker(this.ctx.room, flower.def, { foot: CINING_ENEMY_FOOT })');
     expect(start).toContain('ghost: true');
     expect(start).toContain('ciningEchoAvailability({');
     expect(start).not.toContain('addCleared');
@@ -310,7 +310,7 @@ describe('战斗返场 / 状态唯一真值', () => {
     expect(respawn).toContain('if (this.echo) this.clearEcho(false);');
     expect(respawn).toContain("this.ctx.state.cleared = this.ctx.state.cleared.filter((id) => id !== CINING_FLOWER_ID);");
     expect(respawn).toContain('this.ctx.state.flowerRespawnMs = CINING_FLOWER_PRESENT_MS;');
-    expect(respawn).toContain('new PatrolUnit(this.ctx.room, spec.def)');
+    expect(respawn).toContain('new PatrolUnit(this.ctx.room, spec.def, CINING_ENEMY_FOOT)');
     expect(respawn).toContain('new CiningEnemyActor(this.ctx.scene, this.ctx.room, spec, unit, {');
     expect(respawn).toContain('this.sortLive();');
     expect(respawn).toContain('this.playRespawnRing(unit.position);');

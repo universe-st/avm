@@ -28,7 +28,7 @@
 `state` 至少含 `{ westDoor, eastDoor, westBridge, eastBridge, northOpen }`，并带 `lions: number[]`（完整 `CiningState` 自带；场景传整个 state）。`northOpen` **统一只表示双闩门（两桥接通）**的缓存状态，不参与任何开门判定；`ciningRoom` 的双闩始终现场按两桥与（且各自门开）推出，不读 `northOpen`。
 
 - `westDeck = state.westBridge && state.westDoor`；`eastDeck = state.eastBridge && state.eastDoor`（半桥只在各自门开后才算数；各桥只能从各自门后升起）。
-- **半桥可行走带**：桥格仍是 rows 42–44 的 21 格 `.`，但两侧石栏烘焙在贴图内——`ciningRoom(state)` 在桥升起且各自门开时附带 `footBlockers`（按 `src/map/core/cining-bridge-geometry.ts` 同一份几何，贴图 1344×576 = 7×3 格 2×，源图上栏底沿 y=138、下栏顶沿 y=444 → 设计桥面 y 69–222px）；`canStandAt()` 用脚盒（66×24 + padding 6）拒压两条石栏矩形，脚底 y 被限制在 `[4131, 4248]`（两桥一致，row 43 中心 y=4176 在带内；row 42/44 格心在带外）。未升起/门未开时桥格仍是水 `o`、`footBlockers=[]`，照旧不可走；`CiningBridgeVisual` 摆放读同一几何。
+- **半桥可行走带**：桥格仍是 rows 42–44 的 21 格 `.`，但两侧石栏烘焙在贴图内——`ciningRoom(state)` 在桥升起且各自门开时附带 `footBlockers`（按 `src/map/core/cining-bridge-geometry.ts` 同一份几何，贴图 1344×576 = 7×3 格 2×，源图上栏底沿 y=138、下栏顶沿 y=444 → 设计桥面 y 69–222px）；`canStandAt()` 用玩家脚盒 `KITCHEN_PLAYER_FOOT`（66×24 + padding 6）拒压两条石栏矩形，敌人（`PatrolUnit` / `CiningEchoWalker`）经 `enemy-motion.ts` 用统一敌人脚盒 `CINING_ENEMY_FOOT`（同尺寸）做同一 `blockerAtPoint()` AABB 判定；二者脚底 y 都限制在 `[4131, 4248]`（两桥一致，row 43 中心 y=4176 在带内；row 42/44 格心在带外）。未升起/门未开时桥格仍是水 `o`、`footBlockers=[]`，照旧不可走；`CiningBridgeVisual` 摆放读同一几何。敌人全部移动入口（巡逻/追击/`provoke`/搜寻/回岗 BFS/重映影）都走同一几何：巡逻/回声路点经 `enemyWaypoint()` 清洗，被挡时 `slideAroundFootBlockers()` 滑向安全带，回岗/回声 BFS 经 `nextEnemyWalkTile()` 只把放得下脚盒的格当节点。
 - **双闩门**（`latch` / `northGate`，cols 23–25 × rows 36–38 九格）开 = `westDeck && eastDeck`（两桥与）。
 - **北拱门**（`northArch`，cols 23–25 × row 14 三格）开 = `双闩开 && areCiningLionsAligned(state.lions)`。四狮正解为 NW/NE/SE/SW = 东/南/西/北；**没有 `lions`（或为空、长度不足、未对齐）一律按四狮未解处理，北拱门保持关闭**，不再用 `northOpen` 当「四狮已解」兜底。
 - 四狮正解方向的唯一真值是 [`src/map/core/cining-puzzle.ts`](../src/map/core/cining-puzzle.ts) 的 `CINING_LION_TARGET`；本文件只 `export { CINING_LION_TARGET } from '../core/cining-puzzle'`，**不重复定义**（无循环依赖：`cining-puzzle.ts` 只 import 类型）。
@@ -62,6 +62,7 @@
 - 20 箱：固定 ID/坐标/`chips`；摆放护栏（除 `exit` 外 13 区全覆盖、每区 1–3 箱、任意两箱 ≥6 格、每箱 ≥2 面贴 `#`/`o`/`=`）；所有状态下可站、按门/双闩/北拱门分阶段可达、全开可达、从开局按真实巡逻时序存在一条避开全部视锥的可达路线（时空 BFS）、点位互不踩格。
 - 复跑：`npx vitest run test/cining-map*.test.ts`（当前 28 用例全绿）。
 - 半桥栏杆碰撞：`test/cining-bridge-walkband.test.ts`（12 条，纯几何/脚盒安全带/上下栏杆钳位/两桥/降桥仍水/其它地面/过桥路线/`tools/check-cining-bridge-band.py` 像素护栏/美术与碰撞同源），跑 `npx vitest run test/cining-bridge-walkband.test.ts` 全绿。
+- 敌人桥栏约束：`test/cining-bridge-walkband-enemies.test.ts`（16 条：巡逻/追击/`provoke`/搜寻/回岗 BFS/echo 栏杆阻挡与安全带过桥、现有 9 巡逻路点与整段不在栏杆带、非桥面与其它地图逐帧不变、主角不回归、源码级同一约束真值），跑 `npx vitest run test/cining-bridge-walkband-enemies.test.ts` 全绿。
 
 ## 7. 屏幕地图（邮件 uid=271 起，与御膳房共用）
 

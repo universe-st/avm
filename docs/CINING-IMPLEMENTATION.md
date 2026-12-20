@@ -204,27 +204,38 @@
 - `src/map/types.ts` 新增 `FootBlockerRect` 与 `RoomDef.footBlockers?`；`src/map/core/room.ts` 的 `canStandAt()` 在原有格探针通过后，再对 `room.footBlockers` 做脚盒（含 padding）AABB 相交判定（边界相接不算压入），因此 `moveWithCollision()` 真正挡住走向栏杆，而非只改贴图或表现。
 - `src/map/rooms/ch01-cining.ts` 的 `ciningRoom(state)` 仅在各自 `westDeck = westBridge && westDoor` / `eastDeck = eastBridge && eastDoor` 成立时注入对应桥的两条栏杆禁区（`ciningBridgeBlockers()`，每桥 2 条，双开共 4 条）；桥未升起或门未开时桥格仍是水 `o`、`footBlockers=[]`，照旧不可走。其它地图无 `footBlockers`，不受影响；桥外桥座/池心台/南岸等普通石面也不受影响。
 - `src/world/cining-puzzles-art.ts` 的 `CiningBridgeVisual` 不再自己按 `bridge.from/to` 算摆放，改为 `ciningBridgeGeometry(bridge, tileSize, origin)` 取中心/长度/高度（`setDisplaySize(length, deckH)` 仍铺满 7×3 格），与碰撞禁区读同一份几何。
+- **敌人同样受桥栏约束（2026-12-21 追加，用户原话「267：敌人也需要约束。」）**：
+  - 新增统一敌人脚盒常量 `CINING_ENEMY_FOOT = ENEMY_FOOT = { width: 66, height: 24, padding: 6 }`（`src/map/player-foot.ts`，与主角 `KITCHEN_PLAYER_FOOT` 同尺寸；上探 30、下探 6，半桥安全脚底带同为 `y∈[4131,4248]`）。
+  - `src/map/core/room.ts` 抽出 `blockerAtPoint(room, feet, foot)`：`canStandAt()`（主角）与敌人移动共用同一 AABB 判定；`src/map/core/patrol.ts`、`src/map/core/cining-enemy-echo.ts` 通过新增纯模块 `src/map/core/enemy-motion.ts` 共用 `enemyWaypoint()`（落在栏杆带的路点推回安全带内沿：row42 格心→4131、row44 格心→4248）、`enemyCanOccupy()`、`enemyTileOpen()`、`slideAroundFootBlockers()`（横向被挡沿竖直滑向栏杆内侧安全带；纵向被挡沿水平滑向最近桥端）、`nextEnemyWalkTile()`（BFS 节点须放得下敌人脚盒）；两模块都不复制 `cining-bridge-geometry.ts` 的任何像素/坐标常数。
+  - **全部敌人移动入口已覆盖**：① `PatrolUnit.updatePatrol → moveToward → slideAroundFootBlockers`（巡逻；`pathPoints` 构造/`rebindRoom`/`reset` 时经 `enemyWaypoint` 清洗，不会生成/停在栏杆上）；② `PatrolUnit.updateChase → advanceChase → advanceGreedy`（追击/被挑衅 `provoke()` 的同一条路；候选步先查 `blockerAtPoint` 再查 `isWalkableAt`，被桥栏挡住时 `stepOffFootBlocker()` 沿垂直方向滑向栏杆内侧安全带，例如目标在对岸 row42/44 桥座也能绕下安全带过桥）；③ `PatrolUnit.updateSearch → advanceGreedy`（搜寻最后目击点）；④ `PatrolUnit.updateReturn → advanceWalk`（回岗：直线改 `enemyCanOccupy`，被挡改 `nextEnemyWalkTile` 的脚盒感知 BFS，只把放得下脚盒的 tile 当节点，row42/44 桥格被绕开，row43 安全带可过桥，路点步进再经 `slideAroundFootBlockers` 滑行）；⑤ `CiningEchoWalker.update`（重映影：路点同样 `enemyWaypoint` 清洗；下一步会压栏杆时改 `nextEnemyWalkTile` 沿安全带走，再 `slideAroundFootBlockers` 兜底，仍到达原路点）；⑥ `src/world/cining-enemies.ts` 的 3 处 `new PatrolUnit(..., CINING_ENEMY_FOOT)`（`rebuildLive` / `reconcileLive` add / `respawnFlower`）与 `new CiningEchoWalker(..., { foot: CINING_ENEMY_FOOT })`（`startEcho`）。`CiningEnemyActor` / `CiningDisguiseBody` 只消费上述位置或跟随玩家（走主角 `canStandAt`），无独立位移入口。
+  - 现有 9 个 Cining 巡逻配置（5 太监 + 4 金吾卫）的路点、整段与生成位置均不在桥栏带；开桥/闭桥房间中这 9 只巡逻与重映影的逐帧位置完全一致（非桥面路径不变）。无 `footBlockers` 的其它地图（御膳房等）仍按原 `isWalkableAt`/BFS 口径逐位一致。
 
 ### 行为
 
 - 桥中央（row 43 的 7 格中心、两桥中心 `(1872,4176)` / `(2832,4176)`）可站，脚底 y 被上下栏杆钳在 `[4131, 4248]`；上栏挡在脚盒（含 padding）上沿 ≥4101，下栏挡在脚盒（含 padding）下沿 ≤4254，脚不压栏杆。
 - 从桥座 row 43 中心可顺畅走过桥端、桥中央、池心台到对岸；若从桥座 row 42 直接冲桥面会在桥端被栏杆禁区挡住（脚盒右沿贴住桥左端 1536），下移到 row 43 安全带后即可正常上桥。
+- 敌人（金吾卫 / 太监·幻影）同样在 row 43 沿安全带跨两桥巡逻、追击、搜寻、回岗；从 row 42/44 追对岸目标时会自动滑到安全带再过桥，贴栏杆时脚底被钳在 `[4131, 4248]`，不压在石栏上。
 
 ### 护栏
 
 - 新增 `test/cining-bridge-walkband.test.ts`（12 条）：几何矩形/安全带/两桥一致；脚盒 AABB；桥中可行、上下栏杆被挡并钳位（西/东各一）；仅西桥/仅东桥/双桥生效；未升桥或门未开仍为水 `o` 且 21 格不可走；其它地图与桥外普通石面不受影响；过桥路线（含 row 42 被挡后下到安全带再过桥）；`tools/check-cining-bridge-band.py` 读取 `bridge.webp` 实测栏杆内沿（上栏暗缝行/望柱顶行）与 `CINING_BRIDGE_ART` 常量互校；源码护栏确认 `CiningBridgeVisual` 与 `ciningRoom` 都调用同源几何函数。
-- 既有 `test/cining-map*.test.ts`、`test/cining-puzzle-bridge-visual.test.ts`、`test/cining-puzzle-art-assets.test.ts`、`test/map-collision.test.ts` 等保持全绿。
+- 新增 `test/cining-bridge-walkband-enemies.test.ts`（16 条）：敌人脚盒常量与双桥安全带；`blockerAtPoint`/`enemyCanOccupy`/`enemyWaypoint`；9 个巡逻路点/整段/生成/24s 轨迹不在栏杆带；开桥/闭桥与普通无 `footBlockers` 房间逐帧位置一致；巡逻沿 row43 过桥、栏杆带路点被推到安全带后仍过桥；`provoke` 追击跨两桥并追上；row42 对岸目标自动下滑安全带到东桥座追上；search 沿安全带追最后目击点；return 的 advanceWalk BFS 从池心台绕 row42 栏杆带沿安全带回西桥座岗位；`nextEnemyWalkTile` 跳过 row42/44 桥格；EchoWalker 沿安全带跨两桥、row42 自动绕行到对岸路点、row44 路点被推回带内；主角行为不回归；源码断言 `patrol.ts`/`cining-enemy-echo.ts`/`enemy-motion.ts` 共用同源判定且不含栏杆像素/坐标常数，`cining-enemies.ts` 全部构造点都传 `CINING_ENEMY_FOOT`。
+- 更新 `test/cining-enemies-wiring.test.ts`（`startEcho` / `respawnFlower` 源码断言补上 `CINING_ENEMY_FOOT` 参数）；既有 `test/cining-map*.test.ts`、`test/cining-puzzle-bridge-visual.test.ts`、`test/cining-puzzle-art-assets.test.ts`、`test/map-collision.test.ts` 等保持全绿。
 
 ### 验证（2026-12-20）
 
-- `pnpm typecheck` exit 0；`pnpm check` exit 0：主 vitest **277 文件 / 2824 用例**全过（新增 12 条），vendor 四包 281/314/426/404 用例全过，`assets:check` 415 key / 415 URL，`assets:pass` 可走格 509 / 1782。日志 `.evidence/email/267/check.log`。
+- `pnpm typecheck` exit 0；`pnpm check` exit 0：主 vitest **280 文件 / 2877 用例**全过（含玩家 12 条 + 敌人 16 条），vendor 四包 281/314/426/404 用例全过，`assets:check` 419 key / 419 URL，`assets:pass` 可走格 509 / 1782。日志 `.evidence/email/267/check-enemies.log`（玩家轮日志 `check.log`）。
 - 真 Chromium headless 390×844 CSS / DPR 2 / 触屏，dev server 新端口 5201，脚本 `.evidence/email/267/verify-mail-267.mjs`，报告 `.evidence/email/267/report.json`，`ok=true`、console errors=0、预览全程不写 `avm.progress.v1 / avm.run.v1 / avm.save.v1.slot*`：
   - 全开门桥后 `scene.room.footBlockers` 四条与几何逐字段一致；西桥座 `[15,43]` 向右真键盘走到桥中央 `(1862.97,4176)` row 43；东桥中央 `[29,43]` 可站 `(2832,4176)`。
   - 真键盘按住上/下：西桥上栏 `y=4134.33`（脚盒上沿 4104.33 ≥ 上栏内沿 4101）、下栏 `y=4246.84`（脚盒下沿 4252.84 ≤ 下栏内沿 4254）；东桥上栏 `y=4132.25`、下栏 `y=4246.83`——均停在安全带内一帧步长（≤6px）处，脚不压栏杆。
   - 从西桥座一路按住右：71 个轨迹采样 x 1517→3608.75 单调递增、全程 y=4176（row 43），依次经过西桥中央 `(≈1872)`、池心台 cols 23–25、东桥中央 `(≈2832)`，最终到东桥座 col 37。
   - 仅开西门、桥未升：桥格 `o`、`footBlockers=[]`，从西桥座向右被挡在池边 `x=1496.34 col15`；升起西桥后同位置按右可走上桥到 `x=1746.32 col18`、y 仍 4176。
-- 截图（390×844 CSS，780×1688 px，位于 `.evidence/email/267/`）：`01-west-bridge-center-390x844.png`（西桥中央可行走）、`02-west-bridge-top-rail-blocked-390x844.png`（西桥上栏被挡、脚不压栏杆）、`03-west-bridge-bottom-rail-blocked-390x844.png`（西桥下栏被挡）、`04-east-bridge-center-390x844.png`、`05-east-bridge-top-rail-blocked-390x844.png`、`06-east-bridge-bottom-rail-blocked-390x844.png`、`07-crossed-west-to-east-seat-390x844.png`（过桥到东桥座）、`08-west-bridge-lowered-blocked-390x844.png`（桥降下/水面挡住）、`09-west-bridge-raised-walkable-390x844.png`（升桥后可走上桥）。
-- 遗留：只约束玩家脚盒；敌人追击仍按 tile 中心 `isWalkableAt`，未给其加桥栏脚盒禁区。旧存档若恰停在 row 42/44 栏杆带（旧版可站位置），`resolvePlayerRestore` 会按既有 `blocked` 兜底回 `[24,70]` 出生点；未改通用读档恢复语义。
+- 敌人实机验证（2026-12-21，真 Chromium 390×844 / DPR 2 / 触屏 / 预览，dev server 新端口 5209）：脚本 `.evidence/email/267/verify-mail-267-enemies.mjs`，报告 `.evidence/email/267/report-enemies.json`，`ok=true`、console errors=0、预览不写 `avm.progress.v1 / avm.run.v1 / avm.save.v1.slot*`：
+  - 金吾卫 `guard.east` 摆到西桥座 `(1488,4176)` 并 `provoke()` 追击：60 个采样全部脚盒不压栏杆/在桥 x 范围内时 y 恒为 4176；西桥中央截图 `x=1821.45,y=4176`，东桥中央截图 `x=2767.46,y=4176`，最终越到东桥座 `x=3224.13,y=4176`，全程 `phase=chase`、`reveal=full`。
+  - 太监·幻影 `east.patrol` 从西桥中央 `(1872,4176)` 追西桥座 row42 的玩家：被上侧石栏挡住停在 `(1720.44, 4137.65)`，脚盒上沿 `4107.65 ≥ 4101`（不压栏杆）；再摆回西桥座沿 row43 追击，61 个采样全程 y=4176，西桥截图 `x=1807.75`、东桥截图 `x=2768.78`，最终到东桥座 `x=3228.10,y=4176`，全程 `phase=chase`。
+  - 最终快照全部 9 只存活敌人脚盒均不压栏杆；预览 `avm.progress.v1 / avm.run.v1 / avm.save.v1.slot*` 一字不变。
+- 截图（390×844 CSS，780×1688 px，位于 `.evidence/email/267/`）：玩家轮 `01-west-bridge-center-390x844.png`（西桥中央可行走）、`02-west-bridge-top-rail-blocked-390x844.png`（西桥上栏被挡、脚不压栏杆）、`03-west-bridge-bottom-rail-blocked-390x844.png`（西桥下栏被挡）、`04-east-bridge-center-390x844.png`、`05-east-bridge-top-rail-blocked-390x844.png`、`06-east-bridge-bottom-rail-blocked-390x844.png`、`07-crossed-west-to-east-seat-390x844.png`（过桥到东桥座）、`08-west-bridge-lowered-blocked-390x844.png`（桥降下/水面挡住）、`09-west-bridge-raised-walkable-390x844.png`（升桥后可走上桥）；敌人轮 `guard-west-bridge-center-390x844.png`、`guard-east-bridge-center-390x844.png`、`eunuch-blocked-at-top-rail-390x844.png`、`eunuch-west-bridge-center-390x844.png`、`eunuch-east-bridge-center-390x844.png`，对照板 `board-enemies.jpg`。
+- 遗留：旧存档若恰停在 row 42/44 栏杆带（旧版可站位置），`resolvePlayerRestore` 会按既有 `blocked` 兜底回 `[24,70]` 出生点；未改通用读档恢复语义。敌人只约束脚盒栏杆禁区，未改原有 tile 级墙体/水格寻路能力；未重打 APK、未做实体手机验收。
 
 ## 268 慈宁宫水域遮挡：游鱼沉在半透明水面下 + 荷叶/芦苇盖在鱼上（2026-12-20）
 

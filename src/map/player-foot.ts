@@ -23,3 +23,19 @@ export const PLAYER_FOOT: FootBox = { width: 56, height: 18, padding: 8 };
  * 2026-10-31 地图放大到 `tileSize 96` 后整组按 1.5 同步放大（66+2*6=78px，仍是 0.81 格）。
  */
 export const KITCHEN_PLAYER_FOOT: FootBox = { width: 66, height: 24, padding: 6 };
+
+/**
+ * 探索地图上敌人的统一脚盒（设计 px）。
+ *
+ * 慈宁宫敌人与主角同处 96px 格、同一套 2.5D 比例（`CiningEnemyActor` 脚底锚点与主角一致，
+ * 接触阴影同为 96×28），因此采用与 `KITCHEN_PLAYER_FOOT` 相同的 66×24 + padding 6：
+ * - 宽 66 + 2×6 = 78px < 一格 96px，桥面两栏间 153px 可过；
+ * - 上探 24+6=30px、下探 6px，半桥安全带与主角同为脚底 y∈[4131,4248]（世界坐标）。
+ *
+ * 仅用于 `RoomDef.footBlockers` 的脚盒禁区判定（如半桥两侧石栏），不改变敌人原有的
+ * tile 级寻路/追击/视锥/警戒规则。
+ */
+export const ENEMY_FOOT: FootBox = { width: 66, height: 24, padding: 6 };
+
+/** 慈宁宫敌人的显式脚盒名（与 `ENEMY_FOOT` 同一对象、同一份尺寸真值）。 */
+export const CINING_ENEMY_FOOT: FootBox = ENEMY_FOOT;

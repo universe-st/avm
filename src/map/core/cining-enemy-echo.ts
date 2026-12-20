@@ -1,5 +1,11 @@
-import type { MapPoint, PatrolDef, RoomDef } from '../types';
-import { tileCenter } from './room';
+import type { FootBox, MapPoint, PatrolDef, RoomDef } from '../types';
+import { ENEMY_FOOT } from '../player-foot';
+import { blockerAtPoint, tileCenter, worldToTile } from './room';
+import {
+  enemyWaypoint,
+  nextEnemyWalkTile,
+  slideAroundFootBlockers,
+} from './enemy-motion';
 import { angleOf, normalizeAngle } from './vision';
 
 /**
@@ -16,6 +22,7 @@ import { angleOf, normalizeAngle } from './vision';
 export class CiningEchoWalker {
   private room: RoomDef;
   private readonly def: PatrolDef;
+  private readonly foot: FootBox;
   private points: readonly MapPoint[];
   private readonly speedScale: number;
   private positionValue: MapPoint;
@@ -27,10 +34,16 @@ export class CiningEchoWalker {
   private arrivals = 0;
   private finishedValue = false;
 
-  constructor(room: RoomDef, def: PatrolDef, options?: { readonly speedScale?: number }) {
+  constructor(
+    room: RoomDef,
+    def: PatrolDef,
+    options?: { readonly speedScale?: number; readonly foot?: FootBox },
+  ) {
     this.room = room;
     this.def = def;
+    this.foot = options?.foot ?? ENEMY_FOOT;
     this.points = def.path.map(([col, row]) => tileCenter(room, col, row));
+    this.points = this.points.map((point) => enemyWaypoint(room, point, this.foot));
     this.speedScale = Math.max(0.1, options?.speedScale ?? 1);
     const first = this.points[0] ?? { x: room.origin.x, y: room.origin.y };
     this.positionValue = first;
@@ -72,6 +85,7 @@ export class CiningEchoWalker {
     if (room === this.room) return;
     this.room = room;
     this.points = this.def.path.map(([col, row]) => tileCenter(room, col, row));
+    this.points = this.points.map((point) => enemyWaypoint(room, point, this.foot));
   }
 
   reset(): void {
@@ -130,11 +144,51 @@ export class CiningEchoWalker {
       }
       return;
     }
-    this.positionValue = {
+    const desired = {
       x: this.positionValue.x + (dx / remaining) * step,
       y: this.positionValue.y + (dy / remaining) * step,
     };
-    this.facingValue = angleOf(dx, dy);
+    if (blockerAtPoint(this.room, desired, this.foot) === null) {
+      this.positionValue = desired;
+      this.facingValue = angleOf(dx, dy);
+      return;
+    }
+    // 直线下一步会压进 footBlockers（半桥两侧石栏）：按「放得下脚盒的可行格」做 BFS，
+    // 先朝下一格中心走（沿桥面安全带过桥/绕开行 42/44 栏杆带），再回到原路点。
+    // 没有 footBlockers 的地图不会进入这个分支，原走位逐像素不变。
+    const fromTile = worldToTile(this.room, this.positionValue);
+    const goalTile = worldToTile(this.room, target);
+    if (fromTile && goalTile) {
+      const nextTile = nextEnemyWalkTile(this.room, fromTile, goalTile, this.foot);
+      if (nextTile) {
+        const waypoint = tileCenter(this.room, nextTile.col, nextTile.row);
+        const wx = waypoint.x - this.positionValue.x;
+        const wy = waypoint.y - this.positionValue.y;
+        const toWaypoint = Math.hypot(wx, wy);
+        if (toWaypoint > 0.0001) {
+          const routeStep = Math.min(step, toWaypoint);
+          const next = {
+            x: this.positionValue.x + (wx / toWaypoint) * routeStep,
+            y: this.positionValue.y + (wy / toWaypoint) * routeStep,
+          };
+          const allowed = slideAroundFootBlockers(this.room, this.positionValue, next, this.foot);
+          if (allowed.x !== this.positionValue.x || allowed.y !== this.positionValue.y) {
+            const movedX = allowed.x - this.positionValue.x;
+            const movedY = allowed.y - this.positionValue.y;
+            this.positionValue = allowed;
+            this.facingValue = angleOf(movedX, movedY);
+            return;
+          }
+        }
+      }
+    }
+    const slid = slideAroundFootBlockers(this.room, this.positionValue, desired, this.foot);
+    if (slid.x !== this.positionValue.x || slid.y !== this.positionValue.y) {
+      const movedX = slid.x - this.positionValue.x;
+      const movedY = slid.y - this.positionValue.y;
+      this.positionValue = slid;
+      this.facingValue = angleOf(movedX, movedY);
+    }
   }
 
   private scanAtStop(dt: number): void {

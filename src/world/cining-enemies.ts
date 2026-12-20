@@ -49,6 +49,7 @@ import { CINING_ROOM } from '../map/rooms/ch01-cining';
 import { getExplorePickup } from '../ui/explore-pickup';
 import { attackSlotMode, type AttackSlotMode } from '../ui/attack-slot';
 import { PatrolUnit, type PatrolPhase } from '../map/core/patrol';
+import { CINING_ENEMY_FOOT } from '../map/player-foot';
 import {
   ATTACK_RANGE_TILES,
   formatStealthCountdown,
@@ -567,7 +568,7 @@ export class CiningEnemies {
       return;
     }
     if (this.elapsedMs - this.lastEchoEndAt < CINING_ECHO_COOLDOWN_MS) return;
-    const walker = new CiningEchoWalker(this.ctx.room, flower.def);
+    const walker = new CiningEchoWalker(this.ctx.room, flower.def, { foot: CINING_ENEMY_FOOT });
     const spec = ciningEchoSpec(flower);
     const actor = new CiningEnemyActor(this.ctx.scene, this.ctx.room, spec, walker, {
       reduced: this.ctx.reduced,
@@ -682,7 +683,7 @@ export class CiningEnemies {
     const cleared = this.ctx.state.cleared;
     for (const spec of this.specs) {
       if (isCiningCleared(cleared, spec.id)) continue;
-      const unit = new PatrolUnit(this.ctx.room, spec.def);
+      const unit = new PatrolUnit(this.ctx.room, spec.def, CINING_ENEMY_FOOT);
       const actor = new CiningEnemyActor(this.ctx.scene, this.ctx.room, spec, unit, {
         reduced: this.ctx.reduced,
       });
@@ -761,7 +762,7 @@ export class CiningEnemies {
     const order = new Map(this.specs.map((spec, index) => [spec.id, index]));
     const nextLive: LiveEnemy[] = [...keptById.values()];
     for (const spec of plan.add) {
-      const unit = new PatrolUnit(room, spec.def);
+      const unit = new PatrolUnit(room, spec.def, CINING_ENEMY_FOOT);
       const actor = new CiningEnemyActor(this.ctx.scene, room, spec, unit, {
         reduced: this.ctx.reduced,
       });
@@ -910,7 +911,7 @@ export class CiningEnemies {
     this.ctx.state.flowerRespawnMs = CINING_FLOWER_PRESENT_MS;
     this.provoked.delete(CINING_FLOWER_ID);
     if (!this.live.some((entry) => entry.spec.id === CINING_FLOWER_ID)) {
-      const unit = new PatrolUnit(this.ctx.room, spec.def);
+      const unit = new PatrolUnit(this.ctx.room, spec.def, CINING_ENEMY_FOOT);
       const actor = new CiningEnemyActor(this.ctx.scene, this.ctx.room, spec, unit, {
         reduced: this.ctx.reduced,
       });

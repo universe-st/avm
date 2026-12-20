@@ -226,7 +226,16 @@
 - 自动化：`pnpm typecheck` exit 0；`pnpm check` exit 0（主 vitest 277 文件 / 2824 用例，vendor 四包 281/314/426/404，`assets:check` 415 key/URL，`assets:pass` 可走格 509/1782），日志 `.evidence/email/267/check.log`。
 - 实机（真 Chromium 390×844 CSS / DPR 2 / 触屏 / 预览，新端口 5201，不写 localStorage）：`.evidence/email/267/report.json` `ok=true`、console 0 error。西桥座→桥中央 `(1862.97,4176)`；按住上/下分别停在 `y=4134.33`/`4246.84`（西桥）与 `4132.25`/`4246.83`（东桥），脚盒上下沿分别不越过栏杆内沿 4101/4254；真键盘一路向右 71 个采样点从西桥座 `x=1488` 走到东桥座 col37 `x=3608.75`，全程 y=4176 经过两桥中央与池心台；未升桥从西桥座被挡在 `x=1496.34 col15`，升桥后同位置可走到 `x=1746.32 col18`。
 - 截图（390×844，780×1688 px）：`.evidence/email/267/01-west-bridge-center-390x844.png`、`02-west-bridge-top-rail-blocked-390x844.png`、`03-west-bridge-bottom-rail-blocked-390x844.png`、`04-east-bridge-center-390x844.png`、`05-east-bridge-top-rail-blocked-390x844.png`、`06-east-bridge-bottom-rail-blocked-390x844.png`、`07-crossed-west-to-east-seat-390x844.png`、`08-west-bridge-lowered-blocked-390x844.png`、`09-west-bridge-raised-walkable-390x844.png`。
-- 遗留：只约束玩家脚盒（敌人追击仍按 tile 中心）；旧档恰停在 row42/44 栏杆带时按既有 blocked 兜底回 `[24,70]`；未重打 APK、未做实体手机验收。
+- 遗留：旧档恰停在 row42/44 栏杆带时按既有 blocked 兜底回 `[24,70]`；未重打 APK、未做实体手机验收。（敌人也受桥栏约束的追加记录见本节末「2026-12-21 追加」。）
+
+### 追加：敌人也需要约束（2026-12-21，uid=267 用户原话「267：敌人也需要约束。」）
+
+- 改动：`src/map/player-foot.ts` 新增统一敌人脚盒 `CINING_ENEMY_FOOT = ENEMY_FOOT = {66,24,padding6}`（与主角同尺寸，半桥安全带同为 y∈[4131,4248]）；`src/map/core/room.ts` 抽出 `blockerAtPoint()` 供主角 `canStandAt()` 与敌人移动共用；新增 `src/map/core/enemy-motion.ts`（`enemyWaypoint` / `enemyCanOccupy` / `enemyTileOpen` / `slideAroundFootBlockers` / `nextEnemyWalkTile`），`PatrolUnit`、`CiningEchoWalker` 全部接上；`src/world/cining-enemies.ts` 3 处 `new PatrolUnit(..., CINING_ENEMY_FOOT)`（rebuildLive/reconcileLive/respawnFlower）与 `new CiningEchoWalker(..., { foot: CINING_ENEMY_FOOT })` 全部显式传同一脚盒。覆盖入口：巡逻、追击（含 `provoke()` 助战/挑衅）、搜寻、回岗 `advanceWalk`（BFS 只把放得下脚盒的格当节点，row42/44 桥格绕开、row43 安全带可过）、`CiningEchoWalker` 重映影。现有 9 个巡逻路点/整段/生成位置均不在栏杆带；非桥面路径和无 `footBlockers` 地图逐帧不变。详见 [CINING-IMPLEMENTATION.md](CINING-IMPLEMENTATION.md)「267」节敌人小节与 [CINING-MAP-C1.md](CINING-MAP-C1.md) §3/§6。
+- 护栏：新增 `test/cining-bridge-walkband-enemies.test.ts`（16 条，覆盖巡逻/追击/`provoke`/搜寻/回岗/echo 的栏杆阻挡与安全带过桥、9 巡逻配置、非桥面与其它地图不变、主角不回归、源码级共用同一约束真值且不复制常数、全部构造点显式传 `CINING_ENEMY_FOOT`）；更新 `test/cining-enemies-wiring.test.ts` 的 2 条源码断言补上 `CINING_ENEMY_FOOT` 参数。
+- 自动化：`pnpm typecheck` exit 0；相关 vitest 6 文件 / 122 用例全过；完整 `pnpm check` exit 0（主 vitest **280 文件 / 2877 用例**，vendor 四包 281/314/426/404，`assets:check` 419 key/URL，`assets:pass` 可走格 509/1782），日志 `.evidence/email/267/check-enemies.log`。
+- 实机（真 Chromium 390×844 CSS / DPR 2 / 触屏 / 预览，新端口 5209，不写 localStorage）：脚本 `.evidence/email/267/verify-mail-267-enemies.mjs`，报告 `.evidence/email/267/report-enemies.json`，`ok=true`、console 0 error。金吾卫 `guard.east` 从西桥座 `(1488,4176)` 追击跨两桥：60 个采样全程 y=4176 不压栏杆，西桥截图 `x=1821.45`、东桥截图 `x=2767.46`、终点东桥座 `x=3224.13`，全程 `phase=chase / reveal=full`；太监·幻影 `east.patrol` 追 row42 玩家被上栏挡在 `(1720.44,4137.65)`（脚盒上沿 4107.65 ≥ 4101），再沿 row43 跨两桥 61 个采样全程 y=4176，西桥 `x=1807.75`、东桥 `x=2768.78`、终点 `x=3228.10`；最终 9 只存活敌人均不压栏杆。
+- 截图（390×844，780×1688 px）：`.evidence/email/267/guard-west-bridge-center-390x844.png`、`guard-east-bridge-center-390x844.png`、`eunuch-blocked-at-top-rail-390x844.png`、`eunuch-west-bridge-center-390x844.png`、`eunuch-east-bridge-center-390x844.png`；对照板 `board-enemies.jpg`。
+- 遗留：旧档恰停在 row42/44 栏杆带时仍按既有 blocked 兜底回 `[24,70]`；敌人仅增加脚盒栏杆禁区，未改原有 tile 级墙体/水格寻路能力；未重打 APK、未做实体手机验收。
 
 ## 邮件 269 慈宁宫已探索白雾再减半（2026-12-20）
 

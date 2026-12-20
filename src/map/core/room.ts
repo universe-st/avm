@@ -1,5 +1,6 @@
 import {
   DEFAULT_INTERACT_RADIUS,
+  type FootBlockerRect,
   type FootBox,
   type InteractableDef,
   type MapPoint,
@@ -45,6 +46,33 @@ export function isWalkableAt(room: RoomDef, point: MapPoint): boolean {
   return tile !== null && isWalkableTile(room, tile.col, tile.row);
 }
 
+/**
+ * 脚盒（含 padding）压进的第一块 `room.footBlockers` 矩形；没有返回 null。
+ *
+ * 与 `canStandAt()`、敌人移动（`enemy-motion.ts`）共用这一份 AABB 判定：
+ * 慈宁宫半桥两侧石栏的禁区来自 `cining-bridge-geometry.ts`，判定与美术摆放同源。
+ */
+export function blockerAtPoint(
+  room: RoomDef,
+  feet: MapPoint,
+  foot: FootBox,
+): FootBlockerRect | null {
+  const blockers = room.footBlockers;
+  if (!blockers || blockers.length === 0) return null;
+  const pad = foot.padding ?? 0;
+  const half = foot.width / 2;
+  const left = feet.x - half - pad;
+  const right = feet.x + half + pad;
+  const top = feet.y - foot.height - pad;
+  const bottom = feet.y + pad;
+  for (const blocker of blockers) {
+    if (right > blocker.left && left < blocker.right && bottom > blocker.top && top < blocker.bottom) {
+      return blocker;
+    }
+  }
+  return null;
+}
+
 /** 四角 + 底边中点；脚底盒完全落在可走格上才算站得住。 */
 export function canStandAt(room: RoomDef, feet: MapPoint, foot: FootBox): boolean {
   const pad = foot.padding ?? 0;
@@ -65,12 +93,7 @@ export function canStandAt(room: RoomDef, feet: MapPoint, foot: FootBox): boolea
     if (!isWalkableAt(room, probe)) return false;
   }
   // 格子可走但地面有不可踩的视觉结构（慈宁宫半桥两侧石栏）：整个脚盒（含 padding）不得压入。
-  for (const blocker of room.footBlockers ?? []) {
-    if (right > blocker.left && left < blocker.right && bottom > blocker.top && top < blocker.bottom) {
-      return false;
-    }
-  }
-  return true;
+  return blockerAtPoint(room, feet, foot) === null;
 }
 
 export function interactableCenter(room: RoomDef, item: InteractableDef): MapPoint {

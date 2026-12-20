@@ -1,5 +1,12 @@
-import type { MapPoint, PatrolDef, RoomDef } from '../types';
-import { isWalkableAt, isWalkableTile, tileCenter, worldToTile } from './room';
+import type { FootBlockerRect, FootBox, MapPoint, PatrolDef, RoomDef } from '../types';
+import { ENEMY_FOOT } from '../player-foot';
+import { blockerAtPoint, isWalkableAt, tileCenter, worldToTile } from './room';
+import {
+  enemyCanOccupy,
+  enemyWaypoint,
+  nextEnemyWalkTile,
+  slideAroundFootBlockers,
+} from './enemy-motion';
 import { angleOf, normalizeAngle } from './vision';
 
 /**
@@ -89,6 +96,7 @@ function moveToward(
 export class PatrolUnit {
   readonly def: PatrolDef;
   private room: RoomDef;
+  private readonly foot: FootBox;
   private pathPoints: readonly MapPoint[];
   private positionValue: MapPoint;
   private facingValue: number;
@@ -104,10 +112,12 @@ export class PatrolUnit {
   private caughtValue = false;
   private lastSeen: MapPoint | null = null;
 
-  constructor(room: RoomDef, def: PatrolDef) {
+  constructor(room: RoomDef, def: PatrolDef, foot: FootBox = ENEMY_FOOT) {
     this.room = room;
     this.def = def;
+    this.foot = foot;
     this.pathPoints = def.path.map(([col, row]) => tileCenter(room, col, row));
+    this.pathPoints = this.pathPoints.map((point) => enemyWaypoint(room, point, this.foot));
     const first = this.pathPoints[0] ?? { x: 0, y: 0 };
     this.positionValue = first;
     this.waypointValue = this.pathPoints.length > 1 ? 1 : 0;
@@ -201,6 +211,7 @@ export class PatrolUnit {
     if (room === this.room) return;
     this.room = room;
     this.pathPoints = this.def.path.map(([col, row]) => tileCenter(room, col, row));
+    this.pathPoints = this.pathPoints.map((point) => enemyWaypoint(room, point, this.foot));
   }
 
   /** 供失败重开/预览快照用。 */
@@ -321,9 +332,11 @@ export class PatrolUnit {
       this.def.speed,
       dtSeconds,
     );
-    this.positionValue = result.position;
+    const next = slideAroundFootBlockers(this.room, this.positionValue, result.position, this.foot);
+    const reached = result.arrived && next.x === result.position.x && next.y === result.position.y;
+    this.positionValue = next;
     if (result.facingRad !== null) this.facingValue = result.facingRad;
-    if (result.arrived) {
+    if (reached) {
       this.waitValue = Math.max(0, this.def.pauseMs);
       this.scanClock = 0;
       this.scanBaseFacing = this.facingValue;
@@ -362,7 +375,7 @@ export class PatrolUnit {
     const dy = target.y - this.positionValue.y;
     const remaining = Math.hypot(dx, dy);
     if (remaining <= ARRIVE_DISTANCE) {
-      if (isWalkableAt(this.room, target)) this.positionValue = target;
+      if (enemyCanOccupy(this.room, target, this.foot)) this.positionValue = target;
       return true;
     }
     const step = Math.max(0, speed) * dtSeconds;
@@ -373,7 +386,7 @@ export class PatrolUnit {
       x: this.positionValue.x + (dx / remaining) * directStep,
       y: this.positionValue.y + (dy / remaining) * directStep,
     };
-    if (isWalkableAt(this.room, direct)) {
+    if (enemyCanOccupy(this.room, direct, this.foot)) {
       this.positionValue = direct;
       this.facingValue = angleOf(dx, dy);
       return remaining <= Math.max(ARRIVE_DISTANCE, step);
@@ -383,7 +396,7 @@ export class PatrolUnit {
     const from = worldToTile(this.room, this.positionValue);
     const goal = worldToTile(this.room, target);
     if (!from || !goal) return false;
-    const nextTile = nextWalkableTile(this.room, from, goal);
+    const nextTile = nextEnemyWalkTile(this.room, from, goal, this.foot);
     if (!nextTile) return false;
     const waypoint = tileCenter(this.room, nextTile.col, nextTile.row);
     const wx = waypoint.x - this.positionValue.x;
@@ -395,8 +408,9 @@ export class PatrolUnit {
       x: this.positionValue.x + (wx / toWaypoint) * tileStep,
       y: this.positionValue.y + (wy / toWaypoint) * tileStep,
     };
-    if (!isWalkableAt(this.room, next)) return false;
-    this.positionValue = next;
+    const allowed = slideAroundFootBlockers(this.room, this.positionValue, next, this.foot);
+    if (!enemyCanOccupy(this.room, allowed, this.foot)) return false;
+    this.positionValue = allowed;
     this.facingValue = angleOf(wx, wy);
     return distance(this.positionValue, target) <= ARRIVE_DISTANCE;
   }
@@ -419,18 +433,61 @@ export class PatrolUnit {
         ? [{ x: signX, y: 0 }, { x: 0, y: signY }]
         : [{ x: 0, y: signY }, { x: signX, y: 0 }]),
     ];
-    for (const direction of candidates) {
-      if (Math.abs(direction.x) < 0.0001 && Math.abs(direction.y) < 0.0001) continue;
+    let footBlocker: FootBlockerRect | null = null;
+    const stepDirection = (direction: MapPoint): boolean => {
+      if (Math.abs(direction.x) < 0.0001 && Math.abs(direction.y) < 0.0001) return false;
       const next = {
         x: this.positionValue.x + direction.x * step,
         y: this.positionValue.y + direction.y * step,
       };
-      if (!isWalkableAt(this.room, next)) continue;
+      const hit = blockerAtPoint(this.room, next, this.foot);
+      if (hit) {
+        footBlocker ??= hit;
+        return false;
+      }
+      if (!isWalkableAt(this.room, next)) return false;
       this.positionValue = next;
       this.facingValue = angleOf(direction.x, direction.y);
-      return false;
+      return true;
+    };
+    // 按原顺序尝试「直奔 → 主轴 → 次轴」；没有 footBlockers 时与原实现逐帧一致。
+    // 若「直奔/主轴」被半桥栏杆挡住（目标在桥对岸 row42/44 的桥座），先沿垂直方向滑向
+    // 栏杆内侧的安全带，再试次轴，避免朝目标微调 y 的次轴步在栏杆边来回震荡。
+    for (let index = 0; index < candidates.length; index += 1) {
+      if (index === 2 && footBlocker) {
+        if (this.stepOffFootBlocker(ux, uy, step, footBlocker)) return false;
+      }
+      if (stepDirection(candidates[index]!)) return false;
     }
+    if (footBlocker && this.stepOffFootBlocker(ux, uy, step, footBlocker)) return false;
     return false;
+  }
+
+  /** 被半桥栏杆挡住的追击/搜寻：沿垂直于主方向的一侧滑向栏杆内沿（只踏可走地面）。 */
+  private stepOffFootBlocker(
+    ux: number,
+    uy: number,
+    step: number,
+    blocker: FootBlockerRect,
+  ): boolean {
+    const horizontal = Math.abs(ux) >= Math.abs(uy);
+    const direction: MapPoint = horizontal
+      ? {
+          x: 0,
+          y: this.positionValue.y >= (blocker.top + blocker.bottom) / 2 ? 1 : -1,
+        }
+      : {
+          x: this.positionValue.x >= (blocker.left + blocker.right) / 2 ? 1 : -1,
+          y: 0,
+        };
+    const next = {
+      x: this.positionValue.x + direction.x * step,
+      y: this.positionValue.y + direction.y * step,
+    };
+    if (!enemyCanOccupy(this.room, next, this.foot)) return false;
+    this.positionValue = next;
+    this.facingValue = angleOf(direction.x, direction.y);
+    return true;
   }
 
   private advanceChase(target: MapPoint, dtSeconds: number): boolean {
@@ -492,35 +549,4 @@ export class PatrolUnit {
       this.alertValue = 0;
     }
   }
-}
-
-/** BFS 四邻域：返回从 from 向 goal 的第一步可走格；不可达返回 null。 */
-function nextWalkableTile(
-  room: RoomDef,
-  from: { col: number; row: number },
-  goal: { col: number; row: number },
-): { col: number; row: number } | null {
-  if (from.col === goal.col && from.row === goal.row) return null;
-  const width = room.size[0];
-  const height = room.size[1];
-  const key = (col: number, row: number): number => row * width + col;
-  const queue: Array<{ col: number; row: number; first: { col: number; row: number } | null }> = [
-    { col: from.col, row: from.row, first: null },
-  ];
-  const seen = new Set<number>([key(from.col, from.row)]);
-  for (let head = 0; head < queue.length; head += 1) {
-    const current = queue[head]!;
-    for (const [dc, dr] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
-      const col = current.col + dc;
-      const row = current.row + dr;
-      if (col < 0 || row < 0 || col >= width || row >= height) continue;
-      const id = key(col, row);
-      if (seen.has(id) || !isWalkableTile(room, col, row)) continue;
-      seen.add(id);
-      const first = current.first ?? { col, row };
-      if (col === goal.col && row === goal.row) return first;
-      queue.push({ col, row, first });
-    }
-  }
-  return null;
 }
