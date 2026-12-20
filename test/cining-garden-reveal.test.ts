@@ -45,10 +45,19 @@ describe('cining-garden-reveal：纵深与白雾同源', () => {
     expect(explored.visible).toBe(true);
     const visible = ciningRevealForCell(8, 54, set('8,54'), set('8,54'));
     expect(visible).toMatchObject({ state: 'visible', alpha: 1, visible: true });
-    // 三态透明度全部由 ciningFogAlpha 推出，不写死 0.42 / 0.26。
+    // 三态透明度全部由 ciningFogAlpha 推出，不写死 0.13 / 0.87 等数值。
     expect(ciningRevealFromState('unknown').alpha).toBeCloseTo(1 - ciningFogAlpha('unknown'), 6);
     expect(ciningRevealFromState('explored').alpha).toBeCloseTo(1 - ciningFogAlpha('explored'), 6);
     expect(ciningRevealFromState('visible').alpha).toBeCloseTo(1 - ciningFogAlpha('visible'), 6);
+  });
+
+  it('邮件 269：立物/石狮三态淡出由 0.13 派生为未知 0、已探索 0.87、当前 1', () => {
+    expect(CINING_FOG.exploredAlpha).toBe(0.13);
+    expect(ciningRevealFromState('unknown').alpha).toBe(0);
+    expect(ciningRevealFromState('explored').alpha).toBeCloseTo(0.87, 12);
+    expect(ciningRevealFromState('visible').alpha).toBe(1);
+    expect(ciningRevealForCell(8, 54, set(), set('8,54')).alpha).toBeCloseTo(0.87, 12);
+    expect(ciningRevealForCell(8, 54, set('8,54'), set('8,54')).alpha).toBe(1);
   });
 
   it('预计算探针/邻域：热路径每次返回同一冻结结果，无新对象', () => {

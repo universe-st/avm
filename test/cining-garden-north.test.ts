@@ -22,11 +22,11 @@ vi.mock('phaser', () => ({ default: {} }));
 
 import { CINING_GARDEN_FX_INTERVAL_MS, CiningGarden } from '../src/world/cining-garden';
 import { ciningSfx } from '../src/audio/cining-sound';
-import { CINING_MAP_SILK, CINING_MAP_SILK_ANCHORS, CINING_MAP_STANDEES, CINING_MAP_ZONES } from '../src/world/cining-map.gen';
+import { CINING_MAP_SILK, CINING_MAP_SILK_ANCHORS, CINING_MAP_STANDEES, CINING_MAP_WATER_DECORS, CINING_MAP_ZONES } from '../src/world/cining-map.gen';
 import { CINING_ASSET_KEYS } from '../src/assets/keys';
 import { rotateCiningLion } from '../src/map/core/cining-puzzle';
 import { CINING_KOI_BANDS } from '../src/world/cining-koi';
-import { LAYERS } from '../src/render/layers';
+import { CINING_WATER_LAYERS } from '../src/world/cining-water';
 
 const ROOT = process.cwd();
 const GARDEN_SRC = readFileSync(join(ROOT, 'src/world/cining-garden.ts'), 'utf8');
@@ -139,16 +139,16 @@ describe('CiningGarden 运行时行为（假场景，北池无树倒影）', () 
   it('构造：8 底图 / 8 锦鲤 / 2 处红绸 / 立物，无任何树倒影贴片，也不启动环境床', () => {
     const { ctx, images } = makeWorld([0, 0, 0, 0]);
     const garden = new CiningGarden(ctx as never);
-    // 8 底图 + 8 锦鲤 + 2 处实体树红绸（西花树 / 东枯枝）+ 独立立物；南池 reflection.webp 已于 2026-12-20 删除。
+    // 8 底图 + 8 锦鲤 + 2 处实体树红绸（西花树 / 东枯枝）+ 独立立物 + 4 块拆出的荷叶水面装饰层；南池 reflection.webp 已于 2026-12-20 删除。
     expect(CINING_MAP_SILK_ANCHORS).toHaveLength(2);
-    expect(images.length).toBe(8 + 8 + CINING_MAP_SILK_ANCHORS.length + CINING_MAP_STANDEES.length);
+    expect(images.length).toBe(8 + 8 + CINING_MAP_SILK_ANCHORS.length + CINING_MAP_STANDEES.length + CINING_MAP_WATER_DECORS.length);
     expect(images.some((i) => i.key.includes('reflection'))).toBe(false);
-    // 锦鲤：8 条都来自锦鲤贴图 key、覆盖 4 种花色、深度 props+2（水纹之上、桥面/白雾/角色之下）。
+    // 锦鲤：8 条都来自锦鲤贴图 key、覆盖 4 种花色、深度 CINING_WATER_LAYERS.koi（水纹之上、半透明水面/荷叶/桥面/白雾/角色之下）。
     const koiKeys = CINING_ASSET_KEYS.map.koi as readonly string[];
     const kois = images.filter((i) => koiKeys.includes(i.key));
     expect(kois.length).toBe(8);
     expect(new Set(kois.map((k) => k.key))).toEqual(new Set([...koiKeys]));
-    expect(kois.every((k) => k.depth === LAYERS.props + 2)).toBe(true);
+    expect(kois.every((k) => k.depth === CINING_WATER_LAYERS.koi)).toBe(true);
     // 红绸只剩两处实体树，挂第 0 帧、整数 2×。
     const silks = images.filter((i) => CINING_MAP_SILK.keys.includes(i.key as never));
     expect(silks.length).toBe(2);

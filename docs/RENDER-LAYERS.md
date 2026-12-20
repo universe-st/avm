@@ -248,4 +248,19 @@ HUD 的坐标和屏幕对不上，越靠边越明显（摇杆在角落，所以�
 
 ## 慈宁宫地景与立物层（2026-12-19 美化版）
 
-- 底图 `LAYERS.background`(0)；水纹/落瓣 `props+1`，南池倒影 `props+2`、北池 half/whole `props+3`，池中红绸 `props+6`；树上红绸 `ciningPropDepth(tree.y)+1`。立物 `CINING_MAP_STANDEES`（13 种/57 处；lotus/petals 已烘入底图，不在本层；半截檐 `eave` 已删除）用 `ciningPropDepth(y)=characterDepth(y,mapHeight)`（1000–1900，在 `fog` 之上，与角色/敌人/宝箱同表），按根脚 y 前后遮挡；显隐/alpha 由 `cining-garden-reveal` 按白雾三态收敛（unknown 隐、explored=`1−ciningFogAlpha`、visible/人在树冠下=1），不是压在雾下。未探索剪影 `fog+1`。地景不接管 C4 的门/桥/四狮/水槽。
+- **水域（2026-12-20 邮件 268 起，唯一真值 `src/world/cining-water.ts`）**：从下到上严格递增——
+  `background(0)` 地形底图（水底渐变/水纹/浮瓣/池岸；荷叶已拆出不再烘焙）
+  `< CINING_WATER_LAYERS.ripples(101)` 水纹/落瓣 Graphics
+  `< koi(102)` 8 条锦鲤（`buildKoi()`，`setDepth(CINING_WATER_LAYERS.koi)`，不改鱼 alpha/tint）
+  `< surface(102.2)` 整池半透明水面罩层 Graphics（`buildWaterSurface()`，按 `CINING_MAP_WATER_RECTS` 的 3 个矩形铺同一 `CINING_WATER_SURFACE = { color: 0x4c7b74, alpha: 0.30 }`：南池西/东水带 + 北池一致）
+  `< decor(102.4)` 拆出的荷叶/莲苞装饰层 `CINING_MAP_WATER_DECORS`（`water-deco-{2,3,4,5}.webp`，RGBA 透明底、与地形同块同坐标，`buildWaterDecor()`）
+  `< C4 bridgeDeck(103)` 桥面容器（`cining-puzzles-art.ts` `CiningBridgeVisual`，未升起沉 34px/alpha 0.22）与 C4 水槽/门扇 `props+3..+7`
+  `< LAYERS.fog(500)` 白雾三态
+  `< LAYERS.characters(1000–1900)` 角色/敌人/宝箱/立物。
+  因此大顺序恒为 **鱼 < 半透明水面/荷叶 < 桥面 < 白雾 < 角色/芦苇**；`CiningGarden` 的 `debug()` 暴露 `waterSurfaceRects: 3`、`waterDecorBlocks: 4`、`koi: 8`。`test/cining-water-occlusion.test.ts` 断言 `ciningWaterDepthOrder()` / `ciningWaterLayersOrdered()` 与 C4 桥面 `LAYERS.props+3`、白雾 `500`、角色 `1000` 的交叉顺序。
+- **立物与装饰分类**：8 丛芦苇仍是独立 standee（`CINING_MAP_STANDEES` 中 `name:'reeds'`，根格都在水内：西 3 / 东 3 / 北 2），深度 `ciningPropDepth(y)` = 1289–1577（>500 白雾、>102.4 荷叶），显隐/alpha 仍由 `cining-garden-reveal` 按白雾三态收敛，本次未改其逻辑；6 簇荷叶（南池西/东各 2、北池 2）由底图拆成 decor 层（`CINING_MAP_WATER_LOTUS` 记录根底中心与包围盒供验收），同样在 `fog` 之下随底图一起被白雾遮罩。其余树/牡丹/叠石/石灯/绿篱/玉簪共 84 处/10 类仍走原 `ciningPropDepth(y)` 前后遮挡；`petals` 落瓣堆仍烘底图，半截檐 `eave`/残碑 `stele`/白石栏 `rail`/望柱 `post` 已删除。未探索剪影 `fog+1`(501)。地景不接管 C4 的门/桥/四狮/水槽。
+- 历史记录：2026-12-19 美化版曾写「lotus/petals 已烘入底图、南池倒影 props+2、北池倒影 props+3」；北池倒影于 260-B 删除、南池倒影于邮件 263/锦鲤替换删除；邮件 268 起荷叶不再烘入底图，改走 `decor 102.4`。`docs/CINING-VISUAL-REVIEW.md` §13 记录对照、GIF 与像素证据。
+
+## 区域地图面板屏幕层（2026-12-21 邮件 271 起，两关共用）
+
+- 御膳房与慈宁宫的「地图」面板都由公共 `src/ui/area-map.ts` 的 `AreaMapOverlay` 建在**原生屏幕层**：容器 `setScrollFactor(0).setDepth(SCREEN_LAYERS.stamp + 2)`（=7042，压在 `stamp` 字卡 7040 之上、`cut` 7060 与 Compose `UI_ROOT_DEPTH` 10000 之下；不写魔法 depth），遮罩 `AREA_MAP_SCRIM = { color: 0x05060a, alpha: 0.88 }` 铺满设计画面，地图画布纹理由 `src/ui/area-map-draw.ts` 的 `drawAreaMap()` 现场绘制（整图或 8 块分块贴图 → 未探索 `#05060a` → 网格/分区名/可选标记 → 金点/外环/可选朝向扇形），标题/提示/关闭提示用 `makeSceneText` 并逐个 `setScrollFactor(0)`；纹理读的 key 只从 `CH01_KITCHEN_ASSET_KEYS.map.kitchen` / `CINING_ASSET_KEYS.map.terrain` 分组取。打开时两个场景都靠各自既有的 `mapOpen`（现在委托给 `AreaMapController.isOpen`）把世界更新与输入冻结，`hardPaused()` / `restoreControl()` 不改分层；`pointerdown` 监听与 160ms 防误触由 `AreaMapController` 统一收放，场景销毁时 `destroy()` 一并释放 `kitchen-map-preview` / `cining-map-preview` 纹理。护栏：`test/area-map.test.ts`、`test/kitchen-encounter-lifecycle.test.ts`、`test/cining-map-cache.test.ts`、`test/cining-scene.test.ts`。

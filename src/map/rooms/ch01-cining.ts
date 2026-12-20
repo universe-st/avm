@@ -1,5 +1,8 @@
 import type { PatrolDef, RoomDef } from '../types';
-import { areCiningLionsAligned } from '../core/cining-puzzle';
+import { areCiningLionsAligned, ciningBridgeSpan } from '../core/cining-puzzle';
+import { ciningBridgeFootBlockers } from '../core/cining-bridge-geometry';
+import { CINING_KITCHEN_DOOR_TILE } from '../core/cining-kitchen-door';
+import type { FootBlockerRect } from '../types';
 
 /**
  * 第一章 · 慈宁宫（C1 地图与路线，48×72 正交格，96 设计 px/格，原点 (0,0) 左上）。
@@ -11,7 +14,8 @@ import { areCiningLionsAligned } from '../core/cining-puzzle';
  * - `~` 可走草土/苔地（不挡视线）
  * - `o` 挡路不挡视线：池水、花坛、花圃、西院花障、狮座、石灯、树座（`sightBlockers` 只含 `#`）
  * - `=` 门洞门槛（动态：门关时 ciningRoom() 变回 `#`）
- * - `P` 出生点（全图唯一，(24,66)，朝上）
+ * - `P` 出生点（全图唯一，(24,70)，朝上；即南夹道最南端通御膳房的三格门洞中央格，
+ *   与 `CINING_POINTS.kitchenReturn` / `CINING_KITCHEN_DOOR_TILE` 同格，邮件 uid=266）
  *
  * ## 动态通行（ciningRoom(state)）
  * - `westDoor`：花门 cols 11–13 × row 47 三格；`eastDoor`：铃门 cols 35–37 × row 47 三格。
@@ -125,11 +129,11 @@ export const CINING_ROOM_ASCII: readonly string[] = [
   '########......oooooo.........oooooo......#######',
   '########......oooooo.........oooooo......#######',
   '########......oooooo.........oooooo......#######',
-  '########................P................#######',
+  '########.................................#######',
   '########.................................#######',
   '########..o...........................o..#######',
   '########.................................#######',
-  '#######################...######################',
+  '#######################.P.######################',
   '################################################',
 ];
 
@@ -141,7 +145,7 @@ export const CINING_ROOM: RoomDef = {
   tileSize: 96,
   origin: { x: 0, y: 0 },
   ascii: CINING_ROOM_ASCII,
-  spawn: { at: [24, 66], facing: 'up' },
+  spawn: { at: CINING_KITCHEN_DOOR_TILE, facing: 'up' },
   sightBlockers: ['#'],
   // 机关/宝箱/拾取都走各自模块（C4/C5）与 CINING_POINTS，不混进通用交互表，避免重复金圈。
   interactables: [],
@@ -248,7 +252,24 @@ export function ciningRoom(state: CiningRoomState): RoomDef {
     }
     return out;
   });
-  return { ...CINING_ROOM, ascii };
+  return { ...CINING_ROOM, ascii, footBlockers: ciningBridgeBlockers(westDeck, eastDeck) };
+}
+
+/**
+ * 半桥两侧石栏的脚盒禁区（与 `CiningBridgeVisual` 共用 `cining-bridge-geometry.ts` 的同一份几何）。
+ * 只在桥升起且各自门已开（桥格可走）时注入；未升起时桥格本身是水 `o`，仍不可走。
+ */
+function ciningBridgeBlockers(westDeck: boolean, eastDeck: boolean): readonly FootBlockerRect[] {
+  const out: FootBlockerRect[] = [];
+  const add = (active: boolean, tiles: readonly CiningTile[]) => {
+    if (!active) return;
+    const span = ciningBridgeSpan(tiles);
+    if (!span) return;
+    out.push(...ciningBridgeFootBlockers(span, CINING_ROOM.tileSize, CINING_ROOM.origin));
+  };
+  add(westDeck, CINING_GATES.westBridge);
+  add(eastDeck, CINING_GATES.eastBridge);
+  return out;
 }
 
 /** 可站交互格（世界锚点由场景/C4 用 tileCenter 换算）与四狮基座格。形状：裸 `[col,row]`。 */
@@ -261,6 +282,8 @@ export interface CiningPoints {
   readonly northGate: CiningTile;
   readonly exit: CiningTile;
   readonly keyFallback: CiningTile;
+  /** 南夹道最南端通御膳房的门洞中央格（也是出生点；交互「返回御膳房」的锚点，邮件 uid=266）。 */
+  readonly kitchenReturn: CiningTile;
   readonly lions: readonly [CiningTile, CiningTile, CiningTile, CiningTile];
 }
 
@@ -273,6 +296,7 @@ export const CINING_POINTS: CiningPoints = {
   northGate: [24, 39],
   exit: [28, 5],
   keyFallback: [36, 49],
+  kitchenReturn: CINING_KITCHEN_DOOR_TILE,
   lions: [[20, 19], [28, 19], [28, 27], [20, 27]],
 };
 
@@ -701,7 +725,7 @@ export function validateCiningData(): string[] {
   if (CINING_ROOM.ascii.length !== 72) errs.push('ascii rows');
   if (CINING_TERRAIN.length !== 72) errs.push('terrain rows');
   const walk = new Set(['.', '~', 'P', '=']);
-  for (const key of ['mirror', 'echo', 'lock', 'westBridge', 'eastBridge', 'northGate', 'exit', 'keyFallback'] as const) {
+  for (const key of ['mirror', 'echo', 'lock', 'westBridge', 'eastBridge', 'northGate', 'exit', 'keyFallback', 'kitchenReturn'] as const) {
     const [c, r] = CINING_POINTS[key];
     const ch = CINING_ROOM.ascii[r]?.[c];
     if (!ch || !walk.has(ch)) errs.push(`point ${key} not standable: ${c},${r} ${ch}`);

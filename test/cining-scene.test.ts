@@ -5,9 +5,9 @@ import {
   CINING_MAP_TILE,
   ciningMapFacingWedge,
   ciningMapMarkers,
-  ciningMapTileStyle,
   type CiningMapView,
 } from '../src/ui/cining-map-model';
+import { CINING_MAP_TERRAIN_BLOCKS, ciningAreaMapDrawSpec } from '../src/ui/cining-map';
 import {
   CINING_BATTLE_ID,
   applyCiningReturn,
@@ -52,34 +52,39 @@ function view(overrides: Partial<CiningMapView> = {}): CiningMapView {
   };
 }
 
-describe('慈宁宫屏幕地图：三态地形', () => {
-  it('当前视野清楚、走过压暗、未知乳白（不泄露地形）', () => {
-    const visible = ciningMapTileStyle('.', true, true);
-    const explored = ciningMapTileStyle('.', true, false);
-    const unknownFloor = ciningMapTileStyle('.', false, false);
-    const unknownWall = ciningMapTileStyle('#', false, false);
-
-    expect(visible.veiled).toBe(false);
-    expect(visible.alpha).toBe(1);
-    expect(explored.veiled).toBe(true);
-    expect(explored.alpha).toBeLessThan(visible.alpha);
-    expect(explored.alpha).toBeGreaterThan(0.3);
-    // 未探索：不论地板还是墙都是同一张乳白面纱——不剧透未知区的地形。
-    expect(unknownFloor.veiled).toBe(true);
-    expect(unknownFloor.color).toBe(unknownWall.color);
-    expect(unknownFloor.alpha).toBeGreaterThan(explored.alpha);
-  });
-
-  it('同一种地形只在当前视野里区分颜色', () => {
-    // 走过之后，墙和地板仍能读出差别（压暗但可认路）。
-    expect(ciningMapTileStyle('#', true, true).color).not.toBe(ciningMapTileStyle('.', true, true).color);
-    expect(ciningMapTileStyle('~', true, false).color).not.toBe(ciningMapTileStyle('.', true, false).color);
-  });
-
-  it('每格像素让 48×72 的地图落在 720 宽设计画面里', () => {
-    expect(CINING_MAP_TILE).toBeGreaterThanOrEqual(10);
+describe('慈宁宫屏幕地图：与御膳房同款的贴图预览数据（邮件 uid=271）', () => {
+  it('每格 12px：48×72 → 576×864，落在 720 宽设计画面里，390×844 一屏放得下', () => {
+    expect(CINING_MAP_TILE).toBe(12);
+    expect(48 * CINING_MAP_TILE).toBe(576);
+    expect(72 * CINING_MAP_TILE).toBe(864);
     expect(48 * CINING_MAP_TILE).toBeLessThanOrEqual(720);
     expect(72 * CINING_MAP_TILE).toBeLessThanOrEqual(1300);
+  });
+
+  it('绘制数据交给公共画布：8 块地形贴图 + 已探索集合 + 分区/标记/玩家朝向', () => {
+    expect(CINING_MAP_TERRAIN_BLOCKS).toHaveLength(8);
+    const explored = new Set(['1,1', '2,1']);
+    const v = view({
+      explored,
+      visible: new Set(['1,1']),
+      gates: { westDoor: [[1, 1]], northArch: [[3, 3]] },
+      zones: [{ title: '西花院', rect: [1, 1, 3, 3] }, { title: '北夹道', rect: [5, 5, 7, 7] }],
+      lions: [[2, 1]],
+      exit: [6, 6],
+      facing: 'down',
+    });
+    const spec = ciningAreaMapDrawSpec(v);
+    expect(spec.room).toBe(v.room);
+    expect(spec.tile).toBe(CINING_MAP_TILE);
+    expect(spec.explored).toBe(explored);
+    expect(spec.terrain.blocks).toBe(CINING_MAP_TERRAIN_BLOCKS);
+    expect(spec.terrain.blocks).toHaveLength(8);
+    expect(spec.zones).toBe(v.zones);
+    expect(spec.player).toBe(v.player);
+    expect(spec.facingRad).toBeCloseTo(ciningMapFacingWedge('down'));
+    // 标记只来自已探索范围内的物件（未探索的北拱门/出口/石狮不出现）。
+    expect(spec.markers).toEqual(ciningMapMarkers(v));
+    expect(spec.markers?.map((m) => m.kind)).toEqual(['door', 'lion']);
   });
 });
 
@@ -309,7 +314,8 @@ describe('慈宁宫探索场景：源码级接线护栏', () => {
       'this.warp = null',
       'this.pendingBattle = null',
       'this.expelling = false',
-      'this.mapOpen = false',
+      'this.areaMapCtl?.destroy()',
+      'this.areaMapCtl = null',
       'this.menuModal = null',
       'this.exitModal = null',
       'this.ready = false',
@@ -486,15 +492,19 @@ describe('慈宁宫探索场景：源码级接线护栏', () => {
     expect(SOURCE).toContain('CH01_KITCHEN_ASSET_KEYS.audio.stepA');
   });
 
-  it('地图只从当前 room/explored/visible 现场画，不读美术底图', () => {
-    const open = block('  private openMap(): void {', '  private onMapPointerDown(): void {');
-    expect(open).toMatch(/drawCiningMap\(this, view, MAP_TEXTURE_KEY\)/);
+  it('地图走公共 AreaMapController + ciningAreaMapDrawSpec，不再自己画 canvas', () => {
+    const open = block('  private openMap(): void {', '  private closeMap(): void {');
+    expect(open).toContain('this.areaMap().open({');
+    expect(open).toContain('textureKey: CINING_MAP_TEXTURE_KEY');
+    expect(open).toContain('signature: ciningMapSignature(view)');
+    expect(open).toContain('draw: ciningAreaMapDrawSpec(view)');
     expect(open).toMatch(/room: this\.room/);
     expect(open).toMatch(/explored: this\.explored/);
     expect(open).toMatch(/visible: this\.visible/);
-    expect(open).toMatch(/new CiningMapOverlay\(this, view, texture\)/);
-    const map = readFileSync(resolve(process.cwd(), 'src/ui/cining-map.ts'), 'utf8');
-    expect(map).not.toMatch(/img\.map\.ch01\.kitchen|kitchen\.webp/);
+    expect(open).not.toMatch(/createCanvas|drawImage|drawCiningMap|new CiningMapOverlay/);
+    const adapter = readFileSync(resolve(process.cwd(), 'src/ui/cining-map.ts'), 'utf8');
+    expect(adapter).not.toMatch(/createCanvas|drawImage|getContext\(/);
+    expect(adapter).not.toMatch(/img\.map\.ch01\.kitchen|kitchen\.webp/);
   });
 
   it('菜单存读档：module=ch01Cining、存档前 commit、预览走 preview 标记', () => {

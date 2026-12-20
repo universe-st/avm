@@ -110,7 +110,7 @@ Phaser 侧只剩「把字段抄出来 / 抄回去」。
 | `player.facing` | `Facing`（八向） | 读档后朝向一致 | 同上；非法朝向回落出生朝向 |
 | `dorm.talkedZheng` | boolean | 寝室：郑卿是否已被叫醒（决定能否查看手机/目标） | 进 `Ch01Flow({ snapshot })` |
 | `dorm.phoneFound` | boolean | 寝室：手机是否已找到（决定目标/结局推进） | 同上 |
-| `flags` | `Record<string, string｜number｜boolean>` | 预留通用桶；寝室准备阶段写 `{ prep: true }` | `flowSnapshotFromSave()` 读 `flags.prep` → 恢复成 `prep`（否则回 `explore`）；解析只放行标量 |
+| `flags` | `Record<string, string｜number｜boolean>` | 预留通用桶；寝室准备阶段写 `{ prep: true }`；御膳房通关回传膳门态写 `{ 'kitchen.postgame': true }` | `flowSnapshotFromSave()` 读 `flags.prep` → 恢复成 `prep`（否则回 `explore`）；御膳房 `init()` 读 `flags['kitchen.postgame']` → 恢复通关自由活动态（不进 `beginExplore`）；解析只放行标量 |
 | `run`（可选） | `RunStateV1` | 2026-11-30 起的角色进度快照：等级 / 经验 / 当前 HP / 背包 / 持续 buff | `readRestorePayload()` 校验后由 `adoptRunState()` 写回当前周目；**旧档没有这个字段就按 Lv.1 新周目，不升版本、不做 v1→v2 迁移**；字段存在但版本/形状读不懂 → 整档按坏档处理（不再静默降成 Lv.1） |
 | `run.cining?`（可选） | `CiningSnapshotV1`（白名单） | 慈宁宫本区进度：门桥/四狮/已清目标/铜钥/探索记忆/已开宝箱（2026-12-19 C5） | `sanitizeCiningSnapshot()` 字段级规整，旧档缺失按「没打过」；**不进 `flags`**（见 §12） |
 
@@ -126,6 +126,15 @@ Phaser 侧只剩「把字段抄出来 / 抄回去」。
 用 `flags.prep = true` 标记；`createSaveData` 的 `checkpoint` 覆盖成 `dorm.after`
 （这一段属于战后征召，标题「继续游戏」应回战后，而不是回寝室开头重新叫醒郑卿）。
 读档后 `Ch01Flow` 直接落 `prep`，场景 `layoutPrep()` 把小白放回玩家右上方并点亮「跟小白对话」提示。
+
+**通关后回传膳门的御膳房档（2026-12-20 邮件 uid=266，含当日用户修正）**：在慈宁宫南门洞「返回御膳房」后的
+通关自由活动态里手动存档，`module` 仍是 `ch01Kitchen`，但 `flags` 只写 `{ 'kitchen.postgame': true }`
+（**不写 `kitchen.cleared`**）、`checkpoint` 覆盖成 `cining.explore`（故事进度仍在慈宁宫，不能回退成
+`kitchen.explore`）、`objective` 为 `KITCHEN_OBJECTIVES.postgame`。读档时 `init()` 认
+`flags['kitchen.postgame']` → `beginPostgame()`（`applyRestoredPlayer()` 落回存档位置），不重播御膳房
+剧情/教学/任务、不回退进度检查点；旧清怪记录不恢复——按正常探索态完整巡逻配置 9 只全员在场（不崩、
+不变成无敌人），并给 2.5s 返场宽限。每次从慈宁宫返回御膳房都会清空清怪记录并按正常配置重置刷新巡逻/
+站桩敌人；传膳门仍可再前往慈宁宫。标记与检查点常量在 `src/map/core/cining-kitchen-door.ts`。
 
 **准备阶段的构图必须是纯函数，不能靠「她之前在哪」**（2026-11-28 用户报的 bug）：正常流程（命名段播完）
 与读档回 `prep` 原来落在两个不同坐标，玩家恰好在书桌旁存档时她甚至留在手机位置上。规则：

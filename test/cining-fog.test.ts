@@ -16,10 +16,17 @@ import {
 } from '../src/world/cining-fog';
 
 const source = readFileSync(new URL('../src/world/cining-fog.ts', import.meta.url), 'utf8');
+const revealSource = readFileSync(new URL('../src/world/cining-garden-reveal.ts', import.meta.url), 'utf8');
+const lionSource = readFileSync(new URL('../src/world/cining-lion-art.ts', import.meta.url), 'utf8');
+const gardenSource = readFileSync(new URL('../src/world/cining-garden.ts', import.meta.url), 'utf8');
 /** 去掉块注释与行注释后的代码（注释里会提到几何函数名，护栏只看真实调用）。 */
-const code = source
+const stripComments = (text: string): string => text
   .replace(/\/\*[\s\S]*?\*\//g, '')
   .replace(/^\s*\/\/.*$/gm, '');
+const code = stripComments(source);
+const revealCode = stripComments(revealSource);
+const lionCode = stripComments(lionSource);
+const gardenCode = stripComments(gardenSource);
 
 describe('慈宁宫白雾三态（未知完全遮盖 / 已探索浅雾 / 当前清楚）', () => {
   it('visible 优先于 explored：当前视野内永远清楚', () => {
@@ -29,10 +36,11 @@ describe('慈宁宫白雾三态（未知完全遮盖 / 已探索浅雾 / 当前�
     expect(ciningFogState(false, false)).toBe('unknown');
   });
 
-  it('白雾不透明度：未知 1、已探索 0.26、当前 0', () => {
+  it('邮件 269：白雾不透明度未知 1、已探索 0.13（旧 0.26 减半）、当前 0', () => {
     expect(ciningFogAlpha('unknown')).toBe(1);
-    expect(ciningFogAlpha('explored')).toBe(0.26);
+    expect(ciningFogAlpha('explored')).toBe(0.13);
     expect(ciningFogAlpha('visible')).toBe(0);
+    expect(CINING_FOG.exploredAlpha * 2).toBeCloseTo(0.26, 12);
   });
 
   it('画布使用同一档浅雾，未知区仍由乳白雾完全遮盖', () => {
@@ -92,6 +100,26 @@ describe('白雾与视野几何同源（源码级护栏）', () => {
     expect(maskPaint.indexOf("if (surface === 'fog') {")).toBeLessThan(
       maskPaint.indexOf('this.featherVisionEdges('),
     );
+  });
+
+  it('浅雾派生只有唯一真值：探索遮罩与羽化带都取 1 − CINING_FOG.exploredAlpha', () => {
+    expect(CINING_FOG.exploredAlpha).toBe(0.13);
+    expect(code).toContain("case 'explored':\n      return CINING_FOG.exploredAlpha;");
+    expect((code.match(/ctx\.globalAlpha = 1 - CINING_FOG\.exploredAlpha;/g) ?? []).length).toBe(2);
+    expect(code).not.toMatch(/\b0\.26\b/);
+    expect(code).not.toMatch(/\b0\.74\b/);
+  });
+
+  it('立物/红绸/石狮的已探索淡出统一经 ciningFogAlpha(state)，不另存一份浅雾数值', () => {
+    expect(revealCode).toContain("import { ciningFogAlpha, ciningFogState");
+    expect(revealCode).toContain("Math.max(0, 1 - ciningFogAlpha('unknown'))");
+    expect(revealCode).toContain("Math.max(0, 1 - ciningFogAlpha('explored'))");
+    expect(revealCode).toContain("Math.max(0, 1 - ciningFogAlpha('visible'))");
+    expect(revealCode).not.toMatch(/\b0\.(?:13|26|74|87)\b/);
+    expect(lionCode).toContain('ciningRevealForCell');
+    expect(lionCode).not.toContain('CINING_FOG');
+    expect(gardenCode).toContain('ciningRevealForPreparedCanopy');
+    expect(gardenCode).not.toMatch(/CINING_FOG\.exploredAlpha/);
   });
 
   it('白雾在角色之下、薄雾在白雾之上（不盖人物）', () => {

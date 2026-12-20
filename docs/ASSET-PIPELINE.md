@@ -580,3 +580,12 @@ python3 tools/fix-oldmai-proportions.py --self-test       # 压扁的静图 / �
 旧下限是按「只转了 30° 的正面 3/4」（0.456 × cos30 ≈ 0.395）定的，拿它当 45° 会把
 「没转过去」当标准。改成按 `cos45` 定带，另加一条 `DIAGONAL_SHARE_MAX`
 （斜向宽高比 ÷ 正面 ≤ 0.84、÷ 背面 ≤ 0.87）专门拦「没转过去」。
+
+
+## 慈宁宫海棠树切片护栏（2026-12-20 邮件 272）
+
+- **症状**：实机里西院盛花树右缘呈一条竖直切边。**根因不在素材**：2K 原图 sheet-B 两格树冠完整（alpha>16：左上格 x 56..967 / y 99..950，右上格局部 x 60..959 / y 110..945），是切片窗口太窄（`crop_centered_x(cx, y0, y1, width=940)` 以 cx 为水平中心 → 右界 936 / 894）把右侧花枝裁掉。
+- **规矩**：切片窗口不得用「以某个 cx 为中心」的窄窗去装可能不对称的立物。先量**真实根脚/锚点中心**（`tree_root_cx()`：近地树干 y 800..850 每行最长实心横段 >60px 的中点中位数）与**完整 alpha bbox**，窗口半宽 ≥ max(cx-bboxLeft, bboxRight-cx) + 透明余量；越出源格的一侧补透明。纵向可沿用原基线，横向不许裁主体。
+- **硬断言**（`tools/slice-cining-materials.py` 的 `build_tree_slice()`）：源 bbox 距窗口左右 ≥24 源px、顶 ≥8；输出切片左右各 ≥8 整列 `alpha==0`（`clear_edge_columns`），触边直接 AssertionError。
+- **只读护栏**：`python3 tools/slice-cining-materials.py --check [--selftest] --json` — 校验入库切片 + 运行时 webp 的透明余量/尺寸/底部基线，源图可用时重跑同流程核对 alpha **逐像素完全相等**（`sourceAlphaMatch`），并用旧窄窗参数反向自检必须判红（`--selftest`）；不写任何文件。`test/cining-visual-coherence.test.ts` 读取它，并把 gen 两株树的 w/h/锚点/翻转/深度/探针与切片重算逐格对拍。
+- **教训**：树冠这类「不对称剪影」的素材，切片输出尺寸变化会连带改变 `compose-cining-map.py` 的 `w/h` 与探针（本项目 `add_standee()` 全自动重算；底图投影/落瓣在固定根脚锚点不动）；只重切被裁的树，其余立的物切片/底图字节应保持不变（前后哈希清单比对确认）。

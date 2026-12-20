@@ -22,6 +22,7 @@ import {
   CINING_MAP_STANDEES,
   CINING_MAP_TILE,
   CINING_MAP_TREES,
+  CINING_MAP_WATER_DECORS,
   CINING_MAP_WATER_RECTS,
   CINING_MAP_ZONES,
   type CiningMapStandee,
@@ -33,6 +34,7 @@ import {
   ciningKoiPose,
   type CiningKoiSpec,
 } from './cining-koi';
+import { CINING_WATER_LAYERS, CINING_WATER_SURFACE } from './cining-water';
 
 /** 为 4 张锦鲤 sprite strip（24 帧横排、单帧 128×176）登记帧切片；同一张贴图只登记一次，重进/重载安全。 */
 function prepareKoiFrames(scene: Phaser.Scene): void {
@@ -73,9 +75,11 @@ export const CINING_GARDEN_FX_INTERVAL_MS = 1000 / 30;
  * - 锦鲤贴片：4 张 sprite strip（3072×176 = 24 帧 × 128×176，红白/橙金/三色/墨鲤，MiniMax-H3 原生游动序列）；红绸 4×(36×34) 挂西院花树与东院枯枝；都是 RGBA 独立贴片。
  * - 水面波纹与落瓣用 Phaser Graphics 运行时绘制（对象预算：8 底图 + 8 锦鲤 + ≤4 红绸 + 3 Graphics）。
  *
- * 层级（全部取 `LAYERS`，压在 `fog` 之下、角色之下）
- * ------------------------------------------------
- * - 底图块 `LAYERS.background`；水纹/锦鲤 `props+1..+2`，红绸/落瓣 `LAYERS.props + 2..+40`；
+ * 层级（全部取 `LAYERS` / `CINING_WATER_LAYERS`，压在 `fog` 之下、角色之下）
+ * -------------------------------------------------------------------------
+ * - 底图块 `LAYERS.background`；水纹/落瓣 `CINING_WATER_LAYERS.ripples`(101)；
+ * - 锦鲤 `CINING_WATER_LAYERS.koi`(102) < 半透明水面罩层 `surface`(102.2) < 拆出的荷叶水面装饰层 `decor`(102.4)
+ *   < C4 桥面(103) < 白雾(500) < 角色/立物(1000–1900)（2026-12-20 邮件 268，唯一真值 `cining-water.ts`）；
  * - 未探索剪影 `LAYERS.fog + 1`（只有墙/院落双线轮廓，不含敌人/箱子/金圈）。
  *
  * 美化分层（2026-12-19）
@@ -85,7 +89,9 @@ export const CINING_GARDEN_FX_INTERVAL_MS = 1000 / 30;
  *   `ciningPropDepth(根底 y)`（与玩家/敌人/宝箱同一 `characterDepth` 表），能正确前后遮挡；显隐/透明度走
  *   `ciningRevealForCanopy`（`1 - ciningFogAlpha(state)` 同源）：未知全隐、已探索按雾常量淡出、
  *   可见/人在树冠下时 alpha=1（整件不透明，绝不把身后角色漏出来）。
- * - 水纹/落瓣运行时 Graphics 调至 `props + 1`：在锦鲤（`props+2`）与 C4 桥面/水槽/门扇之下，不再压住机关。
+ * - 水纹/落瓣运行时 Graphics 调至 `props + 1`：在锦鲤（102）与半透明水面/荷叶（102.2/102.4）、C4 桥面/水槽/门扇之下。
+ * - 2026-12-20 邮件 268：荷叶不再烘在地形底图里，拆成 `CINING_MAP_WATER_DECORS`（透明 RGBA、与底图同块坐标）
+ *   叠在鱼与水面之上；8 丛芦苇仍是独立 standee（`ciningPropDepth(y)` ≥1000），天然在鱼/水面/荷叶之上。
  *
  * 减弱动效（`ctx.reduced`）
  * ------------------------
@@ -113,6 +119,8 @@ export class CiningGarden implements CiningGardenApi {
 
   private readonly kois: KoiSprite[] = [];
   private waterGraphics: Phaser.GameObjects.Graphics | null = null;
+  private waterSurface: Phaser.GameObjects.Graphics | null = null;
+  private readonly waterDecorBlocks: Phaser.GameObjects.Image[] = [];
   private petalGraphics: Phaser.GameObjects.Graphics | null = null;
   private silhouetteGraphics: Phaser.GameObjects.Graphics | null = null;
   private ripples: Ripple[] = [];
@@ -133,7 +141,9 @@ export class CiningGarden implements CiningGardenApi {
     this.buildTerrain();
     this.hasTerrain = this.objects.length > 0;
     this.buildWater();
+    this.buildWaterSurface();
     this.buildKoi();
+    this.buildWaterDecor();
     this.buildPetals();
     this.buildStandees();
     this.buildSilk();
@@ -164,7 +174,8 @@ export class CiningGarden implements CiningGardenApi {
   /**
    * 断桥池锦鲤（2026-12-20，替代已删除的南池树倒影）。
    * 八条鱼只在 CINING_KOI_BANDS 四条永久水带里游（不进桥面/中轴/岸边），
-   * 位置/朝向来自纯函数 ciningKoiPose；深度 props+2：在水纹(101)之上、桥面(103)/白雾(500)/角色之下。
+   * 位置/朝向来自纯函数 ciningKoiPose；深度 `CINING_WATER_LAYERS.koi`(102)：
+   * 在水纹(101)之上、半透明水面(102.2)与荷叶装饰(102.4)之下，仍低于桥面(103)/白雾(500)/角色。
    * `reduced` 时停在 t=0 的静态姿态（构造时据此摆位），不推进移动。
    */
   private buildKoi(): void {
@@ -183,7 +194,7 @@ export class CiningGarden implements CiningGardenApi {
         .image(pose.x, pose.y, key)
         .setOrigin(0.5, 0.5)
         .setDisplaySize(spec.size * aspect, spec.size)
-        .setDepth(LAYERS.props + 2)
+        .setDepth(CINING_WATER_LAYERS.koi)
         .setRotation(pose.rotation);
       this.kois.push({
         image, spec,
@@ -225,8 +236,8 @@ export class CiningGarden implements CiningGardenApi {
 
   private buildWater(): void {
     if (!CINING_MAP_WATER_RECTS.length) return;
-    // 水纹在锦鲤与 C4 桥面/水槽之下（props+1），不再画到浮桥/机关上面。
-    const g = this.scene.add.graphics().setDepth(LAYERS.props + 1);
+    // 水纹在锦鲤与半透明水面/C4 桥面/水槽之下（ripples=101），不再画到浮桥/机关上面。
+    const g = this.scene.add.graphics().setDepth(CINING_WATER_LAYERS.ripples);
     this.waterGraphics = g;
     this.objects.push(g);
     const rng = mulberry(0x51a7c1);
@@ -252,6 +263,48 @@ export class CiningGarden implements CiningGardenApi {
       }
     }
     this.drawWater();
+  }
+
+  /**
+   * 半透明水面罩层（2026-12-20 邮件 uid=268）：按 `CINING_MAP_WATER_RECTS` 给三处水池整矩形铺同一水色/透明度，
+   * 盖在 8 条锦鲤之上、荷叶装饰层与 C4 桥面之下——鱼看起来沉在水色之下，而不是把鱼本体调淡。
+   * 静态层：减弱动效下同样存在，不改变水下遮挡关系；不单独接白雾三态（白雾 500 仍盖在整个水域之上）。
+   */
+  private buildWaterSurface(): void {
+    if (!CINING_MAP_WATER_RECTS.length) return;
+    const g = this.scene.add.graphics().setDepth(CINING_WATER_LAYERS.surface);
+    g.fillStyle(CINING_WATER_SURFACE.color, CINING_WATER_SURFACE.alpha);
+    const T = CINING_MAP_TILE;
+    for (const [c0, r0, c1, r1] of CINING_MAP_WATER_RECTS) {
+      g.fillRect(c0 * T, r0 * T, (c1 - c0) * T, (r1 - r0) * T);
+    }
+    this.waterSurface = g;
+    this.objects.push(g);
+  }
+
+  /**
+   * 水面装饰独立层（2026-12-20 邮件 uid=268）：荷叶/莲苞原先烘焙在地形底图（background=0）里，
+   * 永远在锦鲤之下；现由 `tools/compose-cining-map.py` 烘进与底图同尺寸/同网格的透明 RGBA 分块，
+   * 运行期按 `CINING_MAP_WATER_DECORS` 铺在 `CINING_WATER_LAYERS.decor`(102.4)：盖住锦鲤与半透明水面，
+   * 仍低于 C4 桥面(103)、白雾(500)与角色/芦苇立物(1000+)。显隐跟底图一样由白雾层统一遮罩。
+   */
+  private buildWaterDecor(): void {
+    const scene = this.scene;
+    if (!CINING_MAP_WATER_DECORS.length) return;
+    const keys = CINING_MAP_WATER_DECORS.map((b) => b.key).filter((key) => scene.textures.exists(key));
+    if (!keys.length) return;
+    setPixelTextures(scene, keys);
+    const T = CINING_MAP_TILE;
+    for (const block of CINING_MAP_WATER_DECORS) {
+      if (!scene.textures.exists(block.key)) continue;
+      const img = scene.add
+        .image(block.col * T, block.row * T, block.key)
+        .setOrigin(0, 0)
+        .setDisplaySize(block.cols * T, block.rows * T)
+        .setDepth(CINING_WATER_LAYERS.decor);
+      this.waterDecorBlocks.push(img);
+      this.objects.push(img);
+    }
   }
 
   private drawWater(): void {
@@ -290,7 +343,7 @@ export class CiningGarden implements CiningGardenApi {
   private buildPetals(): void {
     if (this.ctx.reduced) return; // 减弱动效：地面烘焙的落瓣已经足够作线索
     if (!CINING_MAP_PETAL_SOURCES.length) return;
-    const g = this.scene.add.graphics().setDepth(LAYERS.props + 1);
+    const g = this.scene.add.graphics().setDepth(CINING_WATER_LAYERS.ripples);
     this.petalGraphics = g;
     this.objects.push(g);
     const rng = mulberry(0x9e3779b1);
@@ -521,6 +574,8 @@ export class CiningGarden implements CiningGardenApi {
       standeePasses: this.standeePasses,
       silkCount: this.silks.length,
       koi: this.kois.length,
+      waterSurfaceRects: this.waterSurface ? CINING_MAP_WATER_RECTS.length : 0,
+      waterDecorBlocks: this.waterDecorBlocks.length,
       ripples: this.ripples.length,
       petals: this.petals.length,
       time: Math.round(this.time),
@@ -544,7 +599,9 @@ export class CiningGarden implements CiningGardenApi {
     this.standeeActorCol = Number.NaN;
     this.standeeActorRow = Number.NaN;
     this.kois.length = 0;
+    this.waterDecorBlocks.length = 0;
     this.waterGraphics = null;
+    this.waterSurface = null;
     this.petalGraphics = null;
     this.silhouetteGraphics = null;
   }

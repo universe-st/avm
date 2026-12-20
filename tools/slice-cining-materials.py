@@ -12,6 +12,13 @@
   .evidence/cining-polish/garden/slice-report.json    尺寸/透明/来源记录
 
 全部确定性；只做裁切、去边噪、缩放、轻微锐化，不改变内容。
+
+2026-12-20 邮件 272：海棠树（tree-bloom / tree-bare）旧切片窗口宽 940、右界卡在 936/894，
+把原图完整的右侧树冠/花枝裁成一条竖直切边。现按「真实根脚中心 + 完整 alpha bbox + 两侧透明余量」
+重切（见 TREE_* 常量与 build_tree_slice()），并断言源 bbox 不触窗口边、输出切片左右留透明列。
+`python3 tools/slice-cining-materials.py --check [--json]` 只读复核已入库切片/运行时 webp
+（含源图逐像素 alpha 完整性与探针重算，结果供 test/cining-visual-coherence.test.ts 读取）；
+`--selftest` 用旧窗口参数反向证明护栏会报红。两者都不写文件。
 """
 from __future__ import annotations
 
@@ -38,7 +45,9 @@ MAT_REFS = ROOT / ".evidence" / "cining-polish" / "garden" / "assets-src" / "mat
 # 运行时真正用到的 10 类立物（与 CINING_MAP_STANDEES 的唯一类型一致）。
 # 半截檐 eave（2026-12-19）、残碑 stele（2026-12-20 邮件 258）与东院白石栏/望柱
 # rail/post（2026-12-20 邮件 259）已按实机反馈移除；它们的源切片仅作历史存档，不再切、不再发布。
-# lotus / petals 只烘进底图，不发布 runtime 贴片；其余 4 件（potted/hedge-corner/bank/rock-small）不切也不发布。
+# lotus / petals 不发布独立立物贴片：petals 仍烘进底图，lotus 自 2026-12-20 邮件 268 起
+# 由 compose-cining-map.py 烘进独立的 `water-deco-*.webp` 水面装饰层（运行时在锦鲤之上）。
+# 其余 4 件（potted/hedge-corner/bank/rock-small）不切也不发布。
 RUNTIME_SPRITES = {
     "tree-bloom", "tree-bare", "peony-main", "rockery", "lantern",
     "reeds", "hosta", "hedge-h", "peony-pink", "peony-white",
@@ -109,6 +118,291 @@ def crop_centered_x(im: Image.Image, cx: int, y0: int, y1: int, width: int) -> I
         part = im.crop((left, y0, right, min(im.height, y1)))
         canvas.paste(part, (left - x0, 0))
     return canvas
+
+
+# ---------------------------------------------------------------------------
+# 海棠树切片（2026-12-20 邮件 272）
+# ---------------------------------------------------------------------------
+# 源图 sheet-B 左上格=盛花树、右上格=枯枝树；两株树冠本来完整：alpha>16 bbox
+#   盛花 x 56..967 / y 99..950，枯枝（格内局部坐标）x 60..959 / y 110..945。
+# 旧窗口（宽 940、cx 466 / 424）的右界
+# 落在 936 / 894，把 x 936..967 / 894..959 的右侧花枝裁成竖直切边。
+# 现在按「真实根脚中心 + 完整 alpha bbox + 两侧透明余量」重切：
+#   - 根脚中心 = 近地树干（y 800..850）每行最长实心横段（>60px）中点的中位数：
+#     盛花 460、枯枝 452（旧枯枝 424 偏左 28px，翻转后根脚并不在锚点上）；
+#   - 窗口宽 1080（两株同宽）：根脚居中，左右越出源格的部分由 crop_centered_x 补透明；
+#   - 纵向沿用原基线：盛花 y 82..938、枯枝 y 92..938（只裁掉 y>=938 的泥地/落瓣/地影）；
+#   - 断言：源 bbox 完整落在窗口内且左右各留 >=24 源px 透明余量；输出切片左右各留
+#     >=8 整列完全透明（alpha==0），主体不再触边。
+TREE_OUTPUT_H = 304
+TREE_CROP_WIDTH = 1080
+TREE_MIN_SIDE_MARGIN_SRC = 24
+TREE_MIN_EDGE_MARGIN_OUT = 8
+TREE_SPECS = {
+    # box 为 sheet-B 2048×2048 内的格；col/row/flip 与 ch01-cining.ts CINING_TREES 及
+    # compose-cining-map.py 5g 的 add_standee() 摆放一致（仅用于 --check 重算探针）。
+    "tree-bloom": {"box": (0, 0, 1024, 1024), "y0": 82, "y1": 938, "col": 8, "row": 54, "flip": False, "old_right": 936},
+    "tree-bare": {"box": (1024, 0, 2048, 1024), "y0": 92, "y1": 938, "col": 43, "row": 56, "flip": True, "old_right": 894},
+}
+
+
+def alpha_bbox(im: Image.Image, thresh: int = 16) -> tuple[int, int, int, int]:
+    """alpha > thresh 的内容包围盒 (x0, y0, x1, y1)，右/下为闭区间。"""
+    a = np.array(im.convert("RGBA"))[..., 3]
+    ys, xs = np.where(a > thresh)
+    if xs.size == 0:
+        raise ValueError("alpha_bbox: 空图")
+    return int(xs.min()), int(ys.min()), int(xs.max()), int(ys.max())
+
+
+def clear_edge_columns(im: Image.Image) -> tuple[int, int]:
+    """左右两侧完全透明（整列 alpha==0）的列数。"""
+    a = np.array(im.convert("RGBA"))[..., 3]
+    cols = a.any(axis=0)
+    if not cols.any():
+        return im.width, im.width
+    return int(np.argmax(cols)), int(np.argmax(cols[::-1]))
+
+
+def tree_root_cx(cell: Image.Image, y_lo: int = 800, y_hi: int = 850, thresh: int = 96, min_run: int = 60) -> int:
+    """真实根脚中心：近地树干（y_lo..y_hi）每行最长实心横段（>min_run px）中点的中位数。"""
+    a = np.array(cell.convert("RGBA"))[..., 3]
+    centers: list[float] = []
+    for y in range(y_lo, y_hi + 1, 5):
+        row = a[y] > thresh
+        best = (0, 0)
+        start = None
+        for x, v in enumerate(row):
+            if v and start is None:
+                start = x
+            elif not v and start is not None:
+                if x - 1 - start > best[1] - best[0]:
+                    best = (start, x - 1)
+                start = None
+        if start is not None and len(row) - 1 - start > best[1] - best[0]:
+            best = (start, len(row) - 1)
+        if best[1] - best[0] >= min_run:
+            centers.append((best[0] + best[1]) / 2.0)
+    if not centers:
+        raise ValueError("tree_root_cx: 找不到近地树干横段")
+    return int(round(float(np.median(centers))))
+
+
+def build_tree_slice(name: str, cell: Image.Image, spec: dict) -> tuple[Image.Image, dict]:
+    """按根脚中心 + 完整 bbox 重切一株海棠并产出切片；任何触边/截断直接断言失败。"""
+    root_cx = tree_root_cx(cell)
+    sb = alpha_bbox(cell, 16)
+    width = TREE_CROP_WIDTH
+    x0 = int(round(root_cx - width / 2))
+    x1 = x0 + width
+    y0, y1 = spec["y0"], spec["y1"]
+    margin_l, margin_r = sb[0] - x0, (x1 - 1) - sb[2]
+    assert margin_l >= TREE_MIN_SIDE_MARGIN_SRC, f"{name}: 左缘切到树冠 x0={x0} bbox={sb} marginL={margin_l}"
+    assert margin_r >= TREE_MIN_SIDE_MARGIN_SRC, f"{name}: 右缘切到树冠 x1={x1} bbox={sb} marginR={margin_r}"
+    assert y0 <= sb[1] - 8, f"{name}: 顶缘切到树冠 y0={y0} bbox={sb}"
+    assert y1 < sb[3], f"{name}: 基线 y1={y1} 应裁掉 y>={y1} 的泥地/落瓣（bbox 底 {sb[3]}）"
+    im = crop_centered_x(cell, root_cx, y0, y1, width)
+    clean = alpha_cleanup(im, 10)
+    out = sharpen(fit_height(clean, TREE_OUTPUT_H))
+    left_clear, right_clear = clear_edge_columns(out)
+    assert left_clear >= TREE_MIN_EDGE_MARGIN_OUT, f"{name}: 输出切片左缘仅 {left_clear} 列透明"
+    assert right_clear >= TREE_MIN_EDGE_MARGIN_OUT, f"{name}: 输出切片右缘仅 {right_clear} 列透明（树冠被切）"
+    ob = alpha_bbox(out, 16)
+    meta = {
+        "rootCx": root_cx,
+        "sourceBbox16": list(sb),
+        "crop": [x0, y0, x1, y1],
+        "sourceMargin": {"left": margin_l, "right": margin_r, "top": sb[1] - y0},
+        "outputBbox16": list(ob),
+        "edgeMargin": {"left": left_clear, "right": right_clear, "top": ob[1]},
+        "belowBaselineAlpha16": int((np.array(cell)[..., 3][y1:] > 16).sum()),
+    }
+    return out, meta
+
+
+def tree_expected_probes(im: Image.Image, col: int, row: int, flip: bool, tile: int = 48, cols: int = 48, rows: int = 72) -> list[dict]:
+    """与 compose-cining-map.py 的 add_standee() 同一套探针口径（供 --check 重算对拍 gen）。"""
+    alpha = im.getchannel("A")
+    if flip:
+        alpha = alpha.transpose(Image.Transpose.FLIP_LEFT_RIGHT)
+    aw, ah = alpha.size
+    x_src, y_src = col * tile + tile / 2, row * tile + tile * 0.72
+    left, top = x_src - aw / 2, y_src - ah
+    am = np.array(alpha)
+    probes: list[dict] = []
+    for rr in range(max(0, int(top // tile)), min(rows - 1, int((y_src - 1) // tile)) + 1):
+        for cc in range(max(0, int(left // tile)), min(cols - 1, int((left + aw - 1) // tile)) + 1):
+            lx0 = max(0, int(round(cc * tile - left)))
+            lx1 = min(aw, int(round((cc + 1) * tile - left)))
+            ly0 = max(0, int(round(rr * tile - top)))
+            ly1 = min(ah, int(round((rr + 1) * tile - top)))
+            if lx1 <= lx0 or ly1 <= ly0:
+                continue
+            wgt = float((am[ly0:ly1, lx0:lx1] > 24).sum()) / float(tile * tile)
+            if wgt >= 0.05:
+                probes.append({"col": cc, "row": rr, "weight": round(min(1.5, wgt), 3)})
+    probes.sort(key=lambda p: p["weight"], reverse=True)
+    return probes[:36]
+
+
+def probe_coverage(im: Image.Image, flip: bool, probes: list[dict], col: int, row: int, tile: int = 48) -> dict:
+    """探针格覆盖的 alpha>24 像素占全冠 / 右 1/4 树冠的比例（校验新增右侧树冠仍被覆盖）。"""
+    alpha = im.getchannel("A")
+    if flip:
+        alpha = alpha.transpose(Image.Transpose.FLIP_LEFT_RIGHT)
+    aw, ah = alpha.size
+    am = np.array(alpha)
+    x_src, y_src = col * tile + tile / 2, row * tile + tile * 0.72
+    left, top = x_src - aw / 2, y_src - ah
+    solid = am > 24
+    covered = np.zeros_like(solid)
+    for p in probes:
+        cc, rr = p["col"], p["row"]
+        lx0 = max(0, int(round(cc * tile - left)))
+        lx1 = min(aw, int(round((cc + 1) * tile - left)))
+        ly0 = max(0, int(round(rr * tile - top)))
+        ly1 = min(ah, int(round((rr + 1) * tile - top)))
+        if lx1 > lx0 and ly1 > ly0:
+            covered[ly0:ly1, lx0:lx1] = True
+    total = int(solid.sum())
+    hit = int((solid & covered).sum())
+    rq = solid.copy()
+    rq[:, : int(aw * 0.75)] = False
+    rq_total = int(rq.sum())
+    rq_hit = int((rq & covered).sum())
+    return {
+        "solidPixels": total, "coveredByProbes": hit,
+        "all": round(hit / total, 4) if total else 0.0,
+        "rightQuarterPixels": rq_total, "rightQuarterCovered": rq_hit,
+        "rightQuarter": round(rq_hit / rq_total, 4) if rq_total else 0.0,
+    }
+
+
+def resolve_tree_source() -> Path | None:
+    for cand in (SRC.get("B"), ROOT / ".evidence" / "cining-polish" / "garden" / "assets-src" / "sheet-B-standees.png"):
+        if cand is not None and Path(cand).exists():
+            return Path(cand)
+    return None
+
+
+def check_trees(source: Path | None, *, selftest: bool = False) -> dict:
+    """只读体检：入库切片 + 运行时 webp 的透明余量/尺寸/探针；源图可用时逐像素核对树冠完整性。"""
+    failures: list[str] = []
+    report: dict = {
+        "ok": True, "sourceChecked": False,
+        "source": str(source) if source else None,
+        "constants": {
+            "TREE_OUTPUT_H": TREE_OUTPUT_H, "TREE_CROP_WIDTH": TREE_CROP_WIDTH,
+            "TREE_MIN_SIDE_MARGIN_SRC": TREE_MIN_SIDE_MARGIN_SRC, "TREE_MIN_EDGE_MARGIN_OUT": TREE_MIN_EDGE_MARGIN_OUT,
+        },
+        "trees": {}, "selftest": None, "failures": failures,
+    }
+    B = None
+    if source is not None and source.exists():
+        B = Image.open(source).convert("RGBA")
+        report["sourceChecked"] = True
+    selftest_rows: dict = {}
+
+    for name, spec in TREE_SPECS.items():
+        slice_path, webp_path = SLICES / f"{name}.png", OUT / f"{name}.webp"
+        if not slice_path.exists() or not webp_path.exists():
+            failures.append(f"{name}: 缺少切片 {slice_path} 或运行时 webp {webp_path}")
+            continue
+        sim = Image.open(slice_path).convert("RGBA")
+        wim = Image.open(webp_path).convert("RGBA")
+        b16 = alpha_bbox(sim, 16)
+        left_clear, right_clear = clear_edge_columns(sim)
+        w_left, w_right = clear_edge_columns(wim)
+        wb16 = alpha_bbox(wim, 16)
+        probes = tree_expected_probes(sim, spec["col"], spec["row"], spec["flip"])
+        info: dict = {
+            "slice": str(slice_path.relative_to(ROOT)),
+            "runtime": str(webp_path.relative_to(ROOT)),
+            "sliceSize": [sim.width, sim.height],
+            "runtimeSize": [wim.width, wim.height],
+            "outputBbox16": list(b16),
+            "edgeMargin": {"left": left_clear, "right": right_clear, "top": b16[1], "rightAlpha16": sim.width - 1 - b16[2]},
+            "runtimeEdgeMargin": {"left": w_left, "right": w_right, "rightAlpha16": wim.width - 1 - wb16[2]},
+            "probes": probes,
+            "probeCoverage": probe_coverage(sim, spec["flip"], probes, spec["col"], spec["row"]),
+        }
+        if tuple(sim.size) != tuple(wim.size):
+            failures.append(f"{name}: 运行时 webp 尺寸 {wim.size} 与切片 {sim.size} 不一致")
+        if sim.height != TREE_OUTPUT_H:
+            failures.append(f"{name}: 切片高应 {TREE_OUTPUT_H}，实际 {sim.height}")
+        if right_clear < TREE_MIN_EDGE_MARGIN_OUT:
+            failures.append(f"{name}: 切片右缘仅 {right_clear} 列完全透明（<{TREE_MIN_EDGE_MARGIN_OUT}），树冠被切")
+        if left_clear < TREE_MIN_EDGE_MARGIN_OUT:
+            failures.append(f"{name}: 切片左缘仅 {left_clear} 列完全透明（<{TREE_MIN_EDGE_MARGIN_OUT}）")
+        if w_right < TREE_MIN_EDGE_MARGIN_OUT - 1 or w_left < TREE_MIN_EDGE_MARGIN_OUT - 1:
+            failures.append(f"{name}: 运行时 webp 透明余量不足 L={w_left} R={w_right}")
+        # 主体不得触顶，且底部仍切在基线上（原样裁掉泥地/落瓣）
+        if b16[1] < 2:
+            failures.append(f"{name}: 切片顶部触边 top={b16[1]}")
+        if b16[3] != sim.height - 1:
+            failures.append(f"{name}: 切片底部应保持基线切点（bbox 底 {b16[3]} vs 高 {sim.height}）")
+
+        if B is not None:
+            cell = B.crop(spec["box"])
+            root_cx = tree_root_cx(cell)
+            sb = alpha_bbox(cell, 16)
+            width = TREE_CROP_WIDTH
+            x0 = int(round(root_cx - width / 2))
+            x1 = x0 + width
+            y0, y1 = spec["y0"], spec["y1"]
+            margin_l, margin_r = sb[0] - x0, (x1 - 1) - sb[2]
+            old_right = spec["old_right"]
+            # 旧窗口右界之外确实还有完整花枝（源图 alpha>16），即旧切片裁掉的正是这些内容
+            cell_alpha = np.array(cell)[..., 3]
+            recovered_mask = np.zeros_like(cell_alpha, dtype=bool)
+            recovered_mask[y0:y1, old_right + 1:sb[2] + 1] = cell_alpha[y0:y1, old_right + 1:sb[2] + 1] > 16
+            recovered = int(recovered_mask.sum())
+            # 逐像素核对：与 main() 同一流程重算 alpha（alpha_cleanup → fit_height；sharpen 不改 alpha），
+            # 必须与入库切片 alpha 完全相等 → 源图树冠内容（含右侧花枝）一像素不漏。
+            expected_alpha = np.array(fit_height(alpha_cleanup(crop_centered_x(cell, root_cx, y0, y1, width), 10), TREE_OUTPUT_H).getchannel("A"))
+            actual_alpha = np.array(sim.getchannel("A"))
+            same_alpha = bool(expected_alpha.shape == actual_alpha.shape and np.array_equal(expected_alpha, actual_alpha))
+            info["source"] = {
+                "bbox16": list(sb),
+                "rootCx": root_cx,
+                "crop": [x0, y0, x1, y1],
+                "marginL": margin_l, "marginR": margin_r, "marginTop": sb[1] - y0,
+                "belowBaselineAlpha16": int((cell_alpha[y1:] > 16).sum()),
+                "oldRight": old_right,
+                "oldRightColAlpha16": int((cell_alpha[y0:y1, old_right] > 16).sum()),
+                "recoveredAlpha16": recovered,
+                "expectedOutputSize": list(fit_height(alpha_cleanup(crop_centered_x(cell, root_cx, y0, y1, width), 10), TREE_OUTPUT_H).size),
+            }
+            info["sourceAlphaMatch"] = same_alpha
+            if margin_l < TREE_MIN_SIDE_MARGIN_SRC or margin_r < TREE_MIN_SIDE_MARGIN_SRC:
+                failures.append(f"{name}: 源 bbox 距裁切窗口左右余量不足 L={margin_l} R={margin_r}")
+            if not same_alpha:
+                failures.append(f"{name}: 入库切片 alpha 与源图按新窗口重切结果不一致（内容缺失/被改）")
+            if recovered <= 0:
+                failures.append(f"{name}: 源图旧右界之外没有树冠像素？旧窗口={old_right} bbox={sb}")
+            if selftest:
+                # 反向证明：用旧参数（宽 940 / cx 466、424）切出来的切片必须被右缘护栏判红
+                old_cx = 466 if name == "tree-bloom" else 424
+                old_out = sharpen(fit_height(alpha_cleanup(crop_centered_x(cell, old_cx, y0, y1, 940), 10), TREE_OUTPUT_H))
+                old_l, old_r = clear_edge_columns(old_out)
+                old_sb = alpha_bbox(old_out, 16)
+                flagged = old_r < TREE_MIN_EDGE_MARGIN_OUT
+                selftest_rows[name] = {
+                    "oldCx": old_cx, "oldWidth": 940, "oldRight": old_cx + 470,
+                    "oldSize": list(old_out.size), "oldEdgeMargin": {"left": old_l, "right": old_r},
+                    "oldRightAlpha16Px": int((np.array(old_out)[..., 3][:, old_out.width - 1] > 16).sum()),
+                    "oldBbox16": list(old_sb), "flaggedByGuard": flagged,
+                }
+                if not flagged:
+                    failures.append(f"{name}: selftest 旧窗口未被右缘护栏识别")
+        report["trees"][name] = info
+
+    if selftest:
+        report["selftest"] = selftest_rows
+        if not report["sourceChecked"]:
+            failures.append("selftest 需要源图 sheet-B-standees.png（本地 job 目录或 .evidence 副本）")
+    report["ok"] = len(failures) == 0
+    return report
 
 
 def clean_edge_components(im: Image.Image) -> tuple[Image.Image, int]:
@@ -183,21 +477,24 @@ def save_slice(name: str, im: Image.Image, report: dict, *, runtime: bool = True
 
 
 def main() -> None:
-    report: dict = {"sources": {k: str(v) for k, v in SRC.items()}, "sprites": {}, "materials": {}}
+    args = sys.argv[1:]
+    if "--check" in args or "--selftest" in args:
+        result = check_trees(resolve_tree_source(), selftest="--selftest" in args)
+        print(json.dumps(result, ensure_ascii=False))
+        sys.exit(0 if result["ok"] else 1)
+    report: dict = {"sources": {k: str(v) for k, v in SRC.items()}, "sprites": {}, "materials": {}, "trees": {}}
     B = Image.open(SRC["B"]).convert("RGBA")
     A = Image.open(SRC["A"]).convert("RGBA")
     C = Image.open(SRC["C"]).convert("RGBA")
 
     # ---------- B 主景（2×2，单位 1024） ----------
-    # 盛花/枯枝：水平以根脚居中；裁掉树根基线以下的泥地/落瓣/地面阴影（地面投影由合成脚本统一画）
-    tl = B.crop((0, 0, 1024, 1024))
-    tr = B.crop((1024, 0, 2048, 1024))
-    bloom = crop_centered_x(tl, 466, 82, 938, 940)
-    bare = crop_centered_x(tr, 424, 92, 938, 940)
-    for name, im in (("tree-bloom", bloom), ("tree-bare", bare)):
-        clean = alpha_cleanup(im, 10)
-        out = sharpen(fit_height(clean, 304))
+    # 盛花/枯枝（2026-12-20 邮件 272）：按真实根脚中心 + 完整 bbox 宽窗重切，不再裁右侧树冠；
+    # 纵向沿用原基线，只裁掉树根基线以下的泥地/落瓣/地面阴影（地面投影由合成脚本统一画）。
+    for name, spec in TREE_SPECS.items():
+        out, tree_meta = build_tree_slice(name, B.crop(spec["box"]), spec)
         save_slice(name, out, report["sprites"])
+        report["sprites"][name]["tree"] = tree_meta
+        report["trees"][name] = tree_meta
     # 牡丹主景：2026-12-20 邮件 258 反馈花头比主角头还大。
     # 主角头宽 125 源px × 0.6138 ≈ 76.7 设计px；本图最大花头 39 源px，
     # 按 0.55 整体缩到 66 高（显示 132 设计px、花头 43）后不超过头宽。
@@ -243,7 +540,7 @@ def main() -> None:
         report["materials"][name] = {"sourcePx": [crop.width, crop.height], "box": list(box), "readByGenerator": False}
     report["A_note"] = "A 图鉴仅底排 5 块材质（金瓦/深瓦/朱墙/白石/青石板）可用；其余 11 格为人物分镜，按指示不重试，仅作参考与局部材质源。"
     report["materials_note"] = "mat-*.png 只作为人工取色/质感参考存档在 evidence；生成器没有读取这些文件，色板来自 cining_art.py 的 P 手工调色。"
-    report["B_note"] = "B 主景：右下格右缘淡线与右下角残点经 alpha 清理与主连通域剔除；树根基线以下地面杂项裁掉，由合成脚本统一投影。"
+    report["B_note"] = "B 主景：右下格右缘淡线与右下角残点经 alpha 清理与主连通域剔除；树根基线以下地面杂项裁掉，由合成脚本统一投影。海棠两株（2026-12-20 邮件 272）按根脚中心 460/452 + 完整 bbox 宽窗 1080 重切，输出 384×304 / 388×304，左右各留 ≥8 列完全透明。"
 
     REPORT.parent.mkdir(parents=True, exist_ok=True)
     REPORT.write_text(json.dumps(report, ensure_ascii=False, indent=2))

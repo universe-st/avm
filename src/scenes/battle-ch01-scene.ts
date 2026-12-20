@@ -227,6 +227,11 @@ interface BattleLaunchData {
   readonly kitchenRecap?: KitchenRecap;
   readonly resumeAt?: 'explore' | 'gate';
   /**
+   * 御膳房通关回传膳门态（邮件 uid=266 修正）：从通关态御膳房进战时带上，
+   * 结算不覆盖进度检查点、返场仍回通关自由活动态（不重播剧情/教学/任务）。
+   */
+  readonly postgame?: boolean;
+  /**
    * 动态遭遇参数：追击数 → 场上 2×N（上限 4）+ 援军，以及先手。
    * 御膳房与慈宁宫共用这个字段（两边的字段语义一致，具体模板由 `encounterId` 分派）；
    * 静态舞台预览不传，走 `resolveBattleSetup`。
@@ -361,6 +366,7 @@ export class BattleCh01Scene extends UIScene {
   private kitchenRecap: KitchenRecap | undefined;
   private launchResumeAt: 'explore' | 'gate' = 'explore';
   private launchPoint: { readonly x: number; readonly y: number; readonly heading?: number } | null = null;
+  private launchPostgame = false;
 
   private readonly lifecycle = new SceneLifecycle();
   private runId = 0;
@@ -658,6 +664,7 @@ export class BattleCh01Scene extends UIScene {
     this.kitchenRecap = launch?.kitchenRecap;
     this.launchResumeAt = launch?.resumeAt ?? 'explore';
     this.launchPoint = launch?.point ?? null;
+    this.launchPostgame = launch?.postgame === true;
     /**
      * 预览返场的判定：显式 `allowReturn`，或者「带 carry 的预览」——后者正是
      * `ch01-cining-scene` 从探索进战斗时发的那一份（standalone 舞台预览没有 carry）。
@@ -3989,7 +3996,9 @@ export class BattleCh01Scene extends UIScene {
     if (this.isKitchen && this.kitchenRecap) {
       this.kitchenRecap.battles++;
       this.kitchenRecap.exp += result.expGained;
-      saveProgress('kitchen.explore', { preview: this.preview, kitchenRecap: this.kitchenRecap });
+      // 通关回传膳门态（邮件 uid=266 修正）：战斗照常结算，但故事检查点仍在慈宁宫（cining.explore），
+      // 不能因为回御膳房打了一架就把进度写回 kitchen.explore。
+      if (!this.launchPostgame) saveProgress('kitchen.explore', { preview: this.preview, kitchenRecap: this.kitchenRecap });
     }
     if (this.preview) {
       /**
@@ -4133,6 +4142,7 @@ export class BattleCh01Scene extends UIScene {
         kitchenRecap: this.kitchenRecap,
         preview: this.preview,
         ...(this.launchPoint ? { point: this.launchPoint } : {}),
+        ...(this.launchPostgame ? { postgame: true } : {}),
       });
       return;
     }
@@ -4348,6 +4358,8 @@ export class BattleCh01Scene extends UIScene {
       /** 舞台归属（`palace`/`kitchen`/`cining`）与返场目标：验收「同一场景三个 arena」。 */
       arena: this.setup.arena,
       returnTo: this.launchReturnTo,
+      /** 御膳房通关回传膳门态进战（邮件 uid=266 修正）：返场仍回通关自由活动、结算不覆盖 cining.explore。 */
+      postgame: this.launchPostgame,
       /** 预览是否允许「回场景」（探索预览为 true；standalone 舞台预览为 false）。 */
       allowReturn: this.launchAllowReturn,
       preview: this.preview,

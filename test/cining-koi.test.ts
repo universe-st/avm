@@ -15,6 +15,7 @@ import {
 } from '../src/world/cining-koi';
 import { CINING_ASSET_KEYS } from '../src/assets/keys';
 import { collectAssets } from '../src/assets/bundles';
+import { CINING_WATER_LAYERS } from '../src/world/cining-water';
 
 /**
  * 慈宁宫断桥池锦鲤护栏（2026-12-20）：
@@ -136,7 +137,7 @@ describe('断桥池锦鲤 · 素材与运行期接线', () => {
     });
   });
 
-  it('CiningGarden：锦鲤为 24 帧序列帧动画 + 水带轨迹：prepareKoiFrames 切片、props+2、reduced 不推进、update 驱动位置/朝向/帧号', () => {
+  it('CiningGarden：锦鲤为 24 帧序列帧动画 + 水带轨迹：prepareKoiFrames 切片、koi 契约层、reduced 不推进、update 驱动位置/朝向/帧号', () => {
     expect(GARDEN_CODE).toContain("from './cining-koi'");
     expect(GARDEN_CODE).toContain('CINING_KOI_PLAN');
     expect(GARDEN_CODE).toContain('ciningKoiPose');
@@ -145,7 +146,8 @@ describe('断桥池锦鲤 · 素材与运行期接线', () => {
     expect(GARDEN_CODE).toContain('texture.add(i, 0, i * frameW, 0, frameW, frameH)');
     expect(GARDEN_CODE).toContain('prepareKoiFrames(scene);');
     expect(GARDEN_CODE).toContain('private buildKoi(): void');
-    expect(GARDEN_CODE).toContain('setDepth(LAYERS.props + 2)');
+    expect(GARDEN_CODE).toContain('setDepth(CINING_WATER_LAYERS.koi)');
+    expect(CINING_WATER_LAYERS.koi).toBe(102);
     expect(GARDEN_CODE).toContain('koi.image.setPosition(pose.x, pose.y)');
     expect(GARDEN_CODE).toContain('koi.image.setRotation(pose.rotation)');
     expect(GARDEN_CODE).toContain('koi.image.setFrame(frame)');

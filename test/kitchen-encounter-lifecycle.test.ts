@@ -213,9 +213,9 @@ describe('探索记忆与地图入口（2026-11-29）', () => {
     expect(destroy).toBeGreaterThan(save);
   });
 
-  it('只有「从头进本节」才清空探索记忆（战斗回来/读档保留）', () => {
+  it('只有「从头进本节」才清空探索记忆（战斗回来/读档/从慈宁宫返回保留）', () => {
     const init = blockOf('  init(data: unknown): void {', '  override create(): void {');
-    expect(init).toMatch(/if \(!this\.retried && !this\.restore\) clearFogMemory\(this\.room\.id\)/);
+    expect(init).toMatch(/if \(!this\.retried && !this\.restore && !this\.postgame\) clearFogMemory\(this\.room\.id\)/);
   });
 
   it('HUD 有地图入口，且场景真的把它接到 openMap', () => {
@@ -227,31 +227,67 @@ describe('探索记忆与地图入口（2026-11-29）', () => {
     expect(SOURCE).toMatch(/if \(this\.mapOpen\) this\.closeMap\(\);/);
   });
 
-  it('地图预览只画已探索格：未探索的整格涂黑', () => {
-    const preview = blockOf('  private buildMapPreview(): string | null {', '  private openMenu(): void {');
-    expect(preview).toMatch(/if \(this\.explored\.has\(tileKey\(col, row\)\)\) continue;/);
-    expect(preview).toMatch(/fillRect\(col \* tile, row \* tile/);
+  it('地图预览走公共 drawAreaMap：只画已探索格、未探索整格涂黑（场景不再复制画布代码）', () => {
+    expect(SOURCE).toContain("from '../ui/area-map'");
+    expect(SOURCE).toContain('new AreaMapController(');
+    expect(SOURCE).not.toMatch(/buildMapPreview/);
+    const mapSection = blockOf('  private areaMap(): AreaMapController {', '  private openMenu(): void {');
+    expect(mapSection).not.toMatch(/createCanvas|drawImage|getSourceImage|fillRect\(/);
+    const areaMap = readFileSync(resolve(process.cwd(), 'src/ui/area-map.ts'), 'utf8');
+    const draw = readFileSync(resolve(process.cwd(), 'src/ui/area-map-draw.ts'), 'utf8');
+    const model = readFileSync(resolve(process.cwd(), 'src/ui/area-map-model.ts'), 'utf8');
+    expect(draw).toMatch(/if \(explored\.has\(tileKey\(col, row\)\)\) continue;/);
+    expect(draw).toContain('ctx.fillRect(col * tile, row * tile, tile + 0.5, tile + 0.5)');
+    expect(draw).toContain('AREA_MAP_PALETTE.background');
+    expect(model).toContain("background: '#05060a'");
+    expect(areaMap).toContain('drawAreaMap(scene, spec.draw, spec.textureKey)');
+    // 御膳房仍提供自己的整图底图与分区数据（行为不变）。
+    const open = blockOf('  private openMap(', '  private closeMap(): void {');
+    expect(open).toContain('terrain: { single: CH01_KITCHEN_ASSET_KEYS.map.kitchen }');
+    expect(open).toContain('zones: KITCHEN_ZONES');
+    expect(open).toMatch(/explored: this\.explored/);
   });
 });
 
 describe('地图是可关闭的原生层（2026-11-29 真机「关不掉」返修）', () => {
-  it('不再用 Compose 模态画地图（真机上只剩空框、关不掉）', () => {
+  it('不再用 Compose 模态画地图（真机上只剩空框、关不掉）；改用公共 AreaMapController 原生屏幕层', () => {
     expect(SOURCE).not.toMatch(/openKitchenMapModal/);
-    expect(SOURCE).toMatch(/private mapOverlay: Phaser\.GameObjects\.Container \| null/);
+    expect(SOURCE).toMatch(/private areaMapCtl: AreaMapController \| null = null/);
+    expect(SOURCE).toContain('new AreaMapController({');
+    const areaMap = readFileSync(resolve(process.cwd(), 'src/ui/area-map.ts'), 'utf8');
+    expect(areaMap).toContain('setDepth(SCREEN_LAYERS.stamp + 2)');
+    expect(areaMap).toContain('scene.add.rectangle(');
+    expect(areaMap).toContain('AREA_MAP_SCRIM.color, AREA_MAP_SCRIM.alpha');
+    expect(areaMap).toContain('.setScrollFactor(0)');
   });
 
   it('至少三条关闭路径：点任意处 / 返回键 / 地图按钮再点一次', () => {
-    const pointer = blockOf('  private onMapPointerDown(): void {', '  private closeMap(): void {');
-    expect(pointer).toContain('if (this.tutorial?.active) return;');
-    expect(pointer).toMatch(/this\.closeMap\(\)/);
+    const areaMap = readFileSync(resolve(process.cwd(), 'src/ui/area-map.ts'), 'utf8');
+    const pointer = areaMap.slice(areaMap.indexOf('  private onPointerDown(): void {'), areaMap.indexOf('  close(): void {'));
+    expect(areaMap).toContain("scene.input.on('pointerdown', this.onPointerDown, this)");
+    expect(areaMap).toContain("scene.input.off('pointerdown', this.onPointerDown, this)");
+    expect(pointer).toContain('if (this.options.isPointerCloseBlocked?.() === true) return;');
+    expect(pointer).toContain('this.close()');
+    expect(pointer).toContain('this.options.scene.time.now < this.ignoreUntil');
+    // 御膳房：首次看地图的教学聚光打开期间，点击只推进聚光不关地图。
+    expect(SOURCE).toContain('isPointerCloseBlocked: () => this.tutorial?.active === true');
     const back = blockOf('  protected override onBack(): boolean {', '  private resetState(): void {');
     expect(back).toMatch(/if \(this\.mapOpen\) \{[\s\S]{0,80}?this\.closeMap\(\);/);
+    // 地图按钮开关：开着再点就关。
+    expect(SOURCE).toMatch(/if \(this\.mapOpen\) this\.closeMap\(\);/);
   });
 
   it('打开地图会收掉底部操作条并暂停世界', () => {
-    const open = blockOf('  private openMap(', '  private onMapPointerDown(): void {');
+    const open = blockOf('  private openMap(', '  private closeMap(): void {');
     expect(open).toMatch(/this\.actionHidden\.value = true/);
-    expect(open).toMatch(/this\.mapIgnorePointerUntil = this\.time\.now \+ 160/);
+    expect(open).toContain('this.joystick?.setEnabled(false)');
+    expect(open).toContain('this.areaMap().open({');
+    const model = readFileSync(resolve(process.cwd(), 'src/ui/area-map-model.ts'), 'utf8');
+    const areaMap = readFileSync(resolve(process.cwd(), 'src/ui/area-map.ts'), 'utf8');
+    expect(model).toContain('export const AREA_MAP_IGNORE_POINTER_MS = 160;');
+    expect(areaMap).toContain('scene.time.now + (this.options.ignorePointerMs ?? AREA_MAP_IGNORE_POINTER_MS)');
+    // 关闭后恢复底部操作条并还控制权（场景 onClosed 回调）。
+    expect(SOURCE).toMatch(/onClosed: \(\) => \{\s*this\.actionHidden\.value = false;\s*this\.restoreControl\(\);/);
   });
 });
 

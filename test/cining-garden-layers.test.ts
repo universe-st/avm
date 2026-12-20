@@ -230,6 +230,45 @@ describe('CiningGarden 立物分层：与角色同表纵深 + 雾态不漏人/�
     expect(silk.alpha).toBe(1);
   });
 
+  it('石灯显示宽高减半（邮件 270）：8 座运行期 display 全 82×140、锚点/深度不变，白雾三态仍正常', () => {
+    const { ctx, images } = makeWorld();
+    const garden = new CiningGarden(ctx as never);
+    const lanternKey = CINING_ASSET_KEYS.map.standees.lantern;
+    const lanternImages = images.filter((i) => i.key === lanternKey);
+    const lanternMetas = CINING_MAP_STANDEES.filter((s) => s.name === 'lantern');
+    expect(lanternImages).toHaveLength(8);
+    expect(lanternMetas).toHaveLength(8);
+    for (const meta of lanternMetas) {
+      const img = lanternImages.find((i) => i.x === meta.x && i.y === meta.y);
+      expect(img, `缺少石灯 ${meta.x},${meta.y}`).toBeTruthy();
+      expect(img!.displayW, `石灯 ${meta.x},${meta.y} displayW`).toBe(82);
+      expect(img!.displayH, `石灯 ${meta.x},${meta.y} displayH`).toBe(140);
+      expect(img!.depth, `石灯 ${meta.x},${meta.y} depth`).toBe(ciningPropDepth(meta.y));
+      expect(img!.originX).toBe(0.5);
+      expect(img!.originY).toBe(1);
+      // 初始白雾未知：整件隐藏，不露剪影。
+      expect(img!.visible).toBe(false);
+      expect(img!.alpha).toBe(0);
+    }
+    // 已探索但不在当前视野：只探索石灯所在 o 格（锚点邻域）→ 浅雾淡出 1 - exploredAlpha。
+    ctx.explored.add('38,61');
+    ctx.visionRevision += 1;
+    garden.update(16);
+    const top = lanternImages.find((i) => i.x === 3696 && i.y === 5972)!;
+    const bottom = lanternImages.find((i) => i.x === 3696 && i.y === 6644)!;
+    expect(top.visible).toBe(true);
+    expect(top.alpha).toBeCloseTo(1 - CINING_FOG.exploredAlpha, 5);
+    // 未探索的另一座同款石灯仍隐藏（新探针只覆盖自己 3 行，不会把旁边灯点亮）。
+    expect(bottom.visible).toBe(false);
+    expect(bottom.alpha).toBe(0);
+    // 当前视野内：足额 alpha 1。
+    ctx.visible.add('38,62');
+    ctx.visionRevision += 1;
+    garden.update(16);
+    expect(top.visible).toBe(true);
+    expect(top.alpha).toBe(1);
+  });
+
   it('destroy 幂等：停止环境床并清空立物队列', async () => {
     const { ctx, images } = makeWorld();
     const garden = new CiningGarden(ctx as never);

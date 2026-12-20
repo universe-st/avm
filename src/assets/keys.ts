@@ -1277,6 +1277,16 @@ export const CINING_ASSET_KEYS = {
       'img.map.ch01.cining.terrain6',
       'img.map.ch01.cining.terrain7',
     ] as const,
+    /**
+     * 2026-12-20 邮件 uid=268：从地形底图拆出的水面装饰层（荷叶/莲苞，RGBA 透明底、与底图同块同坐标），
+     * 运行时叠在锦鲤与半透明水面之上，仍低于桥面/白雾/角色。仅非空分块（2/3/4/5）。
+     */
+    waterDecor: [
+      'img.map.ch01.cining.waterDeco2',
+      'img.map.ch01.cining.waterDeco3',
+      'img.map.ch01.cining.waterDeco4',
+      'img.map.ch01.cining.waterDeco5',
+    ] as const,
     silk: [
       'img.map.ch01.cining.silk0',
       'img.map.ch01.cining.silk1',

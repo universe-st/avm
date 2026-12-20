@@ -838,8 +838,12 @@ def draw_soft_ellipse(canvas: Image.Image, x: float, y: float, rx: float, ry: fl
     draw_contact_shadow(canvas, x, y, rx, ry, alpha=alpha)
 
 
-def draw_light_wash(canvas: Image.Image, *, alpha: int = 14) -> Image.Image:
-    """整体暮春午后色调：左上暖金、右下冷青，低 alpha 仅提气氛。"""
+def draw_light_wash(canvas: Image.Image, *, alpha: int = 14, preserve_alpha: bool = False) -> Image.Image:
+    """整体暮春午后色调：左上暖金、右下冷青，低 alpha 仅提气氛。
+
+    preserve_alpha=True 用于从底图拆出的独立装饰层（荷叶等）：只给已有像素叠同一道色调，
+    透明区域保持 alpha 0（否则整张透明层会被染成一块淡色板）。
+    """
     w, h = canvas.size
     small = Image.new("RGB", (16, 16))
     for y in range(16):
@@ -854,7 +858,10 @@ def draw_light_wash(canvas: Image.Image, *, alpha: int = 14) -> Image.Image:
                 col = (int(235 + (108 - 235) * k), int(228 + (148 - 228) * k), int(208 + (160 - 208) * k))
             small.putpixel((x, y), col)
     overlay = small.resize((w, h), Image.BILINEAR).convert("RGBA")
-    overlay.putalpha(alpha)
+    if preserve_alpha:
+        overlay.putalpha(canvas.getchannel("A").point(lambda v: int(v * alpha / 255)))
+    else:
+        overlay.putalpha(alpha)
     canvas.alpha_composite(overlay)
     return canvas
 

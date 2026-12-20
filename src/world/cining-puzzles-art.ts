@@ -19,6 +19,7 @@ import {
   type CiningBridgeSpan,
   type CiningGateOpening,
 } from '../map/core/cining-puzzle';
+import { ciningBridgeGeometry } from '../map/core/cining-bridge-geometry';
 import {
   CINING_FLOWER_MISSING_PETAL,
   CINING_FLOWER_PETAL_ANGLES,
@@ -1011,9 +1012,9 @@ export class CiningBridgeVisual {
   private readonly foam: Phaser.GameObjects.Graphics;
   private readonly glow: Phaser.GameObjects.Image;
   private readonly tileSize: number;
-  private readonly fromX: number;
-  private readonly toX: number;
+  private readonly centerX: number;
   private readonly centerY: number;
+  private readonly length: number;
   private readonly halfWidth: number;
   private readonly tweens: Phaser.Tweens.Tween[] = [];
   private glowTimer: Phaser.Time.TimerEvent | null = null;
@@ -1025,17 +1026,17 @@ export class CiningBridgeVisual {
     this.scene = scene;
     this.tileSize = tileSize;
 
-    const half = bridge.widthCells / 2;
-    const a = { x: origin.x + (bridge.from[0] + 0.5) * tileSize, y: origin.y + (bridge.from[1] + 0.5) * tileSize };
-    const b = { x: origin.x + (bridge.to[0] + 0.5) * tileSize, y: origin.y + (bridge.to[1] + 0.5) * tileSize };
-    this.fromX = a.x;
-    this.toX = b.x;
-    this.centerY = (a.y + b.y) / 2;
-    this.halfWidth = half * tileSize;
-    const length = Math.abs(this.toX - this.fromX) + tileSize;
-    const deckH = this.halfWidth * 2;
+    // 摆放矩形与碰撞禁区读同一份纯几何（cining-bridge-geometry.ts）：
+    // 贴图正好铺满 7×3 格，两条石栏在贴图内的位置与 footBlockers 完全同源。
+    const geometry = ciningBridgeGeometry(bridge, tileSize, origin);
+    this.centerX = geometry.center.x;
+    this.centerY = geometry.center.y;
+    this.length = geometry.length;
+    this.halfWidth = geometry.height / 2;
+    const length = geometry.length;
+    const deckH = geometry.height;
 
-    const container = scene.add.container((this.fromX + this.toX) / 2, this.centerY);
+    const container = scene.add.container(this.centerX, this.centerY);
     container.setDepth(LAYERS.props + 3);
     const deck = scene.add
       .image(0, 0, CINING_ASSET_KEYS.map.puzzle.bridge)
@@ -1046,7 +1047,7 @@ export class CiningBridgeVisual {
     this.container = container;
     this.foam = scene.add.graphics().setDepth(LAYERS.props + 2).setAlpha(0);
     this.glow = scene.add
-      .image((this.fromX + this.toX) / 2, this.centerY, CINING_PUZZLE_TEXTURES.echoGlow)
+      .image(this.centerX, this.centerY, CINING_PUZZLE_TEXTURES.echoGlow)
       .setDepth(LAYERS.props + 1)
       .setDisplaySize(length + tileSize, deckH + tileSize)
       .setAlpha(0)
@@ -1077,7 +1078,7 @@ export class CiningBridgeVisual {
     this.stopMotion();
     const visual = ciningBridgeVisualState(raised);
     this.raised = visual.raised;
-    this.container.setPosition((this.fromX + this.toX) / 2, this.centerY + visual.sinkPx);
+    this.container.setPosition(this.centerX, this.centerY + visual.sinkPx);
     this.container.setAlpha(visual.alpha);
     this.foam.clear();
     this.foam.setAlpha(0);
@@ -1104,7 +1105,7 @@ export class CiningBridgeVisual {
     this.raised = true;
     this.stopMotion();
     // 明确从水下档起步：即使容器之前被外部留在亮档，也要完整演一遍上浮。
-    this.container.setPosition((this.fromX + this.toX) / 2, this.centerY + lowered.sinkPx);
+    this.container.setPosition(this.centerX, this.centerY + lowered.sinkPx);
     this.container.setAlpha(lowered.alpha);
     this.glow.setAlpha(0);
     this.foam.clear();
@@ -1135,8 +1136,8 @@ export class CiningBridgeVisual {
     const t = Math.min(1, this.time / 900);
     const g = this.foam;
     g.clear();
-    const cx = (this.fromX + this.toX) / 2;
-    const halfLen = Math.abs(this.toX - this.fromX) / 2 + this.tileSize * 0.6;
+    const cx = this.centerX;
+    const halfLen = this.length / 2 + this.tileSize * 0.6;
     for (let i = 0; i < 3; i += 1) {
       const p = Math.max(0, t - i * 0.16);
       if (p <= 0) continue;

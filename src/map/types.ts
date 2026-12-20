@@ -39,6 +39,20 @@ export interface Rect {
   readonly height: number;
 }
 
+/**
+ * 脚盒（含 `FootBox.padding`）不可压入的矩形（世界/设计坐标）。
+ *
+ * 用于「格子本身可走、但地面上有不可踩的视觉结构」：慈宁宫半桥的两侧石栏就画在
+ * rows 42–44 的桥面格贴图里，单靠 ASCII 格判定会让人站到栏杆上。矩形由唯一真值
+ * 纯模块算出（见 `src/map/core/cining-bridge-geometry.ts`），美术摆放读同一份几何。
+ */
+export interface FootBlockerRect {
+  readonly left: number;
+  readonly top: number;
+  readonly right: number;
+  readonly bottom: number;
+}
+
 export interface InteractableDef {
   /** 与 `src/story/` 中的交互映射一致；场景不靠 id 硬编码台词。 */
   readonly id: string;
@@ -129,6 +143,8 @@ export interface RoomDef {
   readonly patrols?: readonly PatrolDef[];
   readonly hides?: readonly HideDef[];
   readonly triggers?: readonly TriggerDef[];
+  /** 即使脚下 tile 可走，脚盒也不得压入的矩形（如半桥两侧石栏）。 */
+  readonly footBlockers?: readonly FootBlockerRect[];
 }
 
 /** 脚底碰撞盒；坐标是脚底中心。 */

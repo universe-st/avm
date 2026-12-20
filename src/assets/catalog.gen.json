@@ -993,7 +993,7 @@
     "bytes": 4530
   },
   "assets/img/core/save_cining.webp": {
-    "bytes": 3974
+    "bytes": 3982
   },
   "assets/img/core/save_dorm.webp": {
     "bytes": 4542
@@ -1071,10 +1071,10 @@
     "bytes": 21912
   },
   "assets/img/map/ch01/cining/standees/tree-bare.webp": {
-    "bytes": 53572
+    "bytes": 54306
   },
   "assets/img/map/ch01/cining/standees/tree-bloom.webp": {
-    "bytes": 57222
+    "bytes": 56204
   },
   "assets/img/map/ch01/cining/terrain-0.webp": {
     "bytes": 346496
@@ -1083,22 +1083,34 @@
     "bytes": 343950
   },
   "assets/img/map/ch01/cining/terrain-2.webp": {
-    "bytes": 244808
+    "bytes": 242984
   },
   "assets/img/map/ch01/cining/terrain-3.webp": {
-    "bytes": 250320
+    "bytes": 241170
   },
   "assets/img/map/ch01/cining/terrain-4.webp": {
-    "bytes": 325752
+    "bytes": 319008
   },
   "assets/img/map/ch01/cining/terrain-5.webp": {
-    "bytes": 275778
+    "bytes": 278628
   },
   "assets/img/map/ch01/cining/terrain-6.webp": {
-    "bytes": 312500
+    "bytes": 312480
   },
   "assets/img/map/ch01/cining/terrain-7.webp": {
-    "bytes": 292892
+    "bytes": 292944
+  },
+  "assets/img/map/ch01/cining/water-deco-2.webp": {
+    "bytes": 7956
+  },
+  "assets/img/map/ch01/cining/water-deco-3.webp": {
+    "bytes": 10130
+  },
+  "assets/img/map/ch01/cining/water-deco-4.webp": {
+    "bytes": 19392
+  },
+  "assets/img/map/ch01/cining/water-deco-5.webp": {
+    "bytes": 19392
   },
   "assets/img/map/ch01/dorm_q.png": {
     "bytes": 2409805

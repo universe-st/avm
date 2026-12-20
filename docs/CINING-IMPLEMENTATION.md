@@ -22,7 +22,7 @@
 
 各模块由 `src/scenes/ch01-cining-scene.ts` 统一调度。下列名称给并行实现对接，最终以类型和单测为准。交接调整由两个责任人同步，同一个文件同一时间只由一个人写。
 
-- C1 交付 `src/map/rooms/ch01-cining.ts`。`CINING_ROOM: RoomDef` 含 `patrols`，`ciningRoom(state)` 根据两扇门、两座半桥和四狮方向计算通行。`northOpen` 仅缓存双闩是否开启。北拱门还要求四狮全对，缺少朝向时保持关闭。`CINING_CHESTS` 采用 `id/at/chips` 结构。`CINING_POINTS` 含 `mirror/echo/lock/westBridge/eastBridge/northGate/exit/keyFallback` 的可站交互格和 `lions` 四座基座格。`CINING_GATES` 记录各动态格集合，画面与通行共用。地图和数据的数组坐标统一为零基 `[列,行]`，原点 (0,0)。巡逻用稳定 ID `flower` 掌花太监、`key` 持钥金吾卫。`kind: 'guard'` 为金吾卫。
+- C1 交付 `src/map/rooms/ch01-cining.ts`。`CINING_ROOM: RoomDef` 含 `patrols`，`ciningRoom(state)` 根据两扇门、两座半桥和四狮方向计算通行。`northOpen` 仅缓存双闩是否开启。北拱门还要求四狮全对，缺少朝向时保持关闭。`CINING_CHESTS` 采用 `id/at/chips` 结构。`CINING_POINTS` 含 `mirror/echo/lock/westBridge/eastBridge/northGate/exit/keyFallback/kitchenReturn` 的可站交互格和 `lions` 四座基座格。`CINING_GATES` 记录各动态格集合，画面与通行共用。地图和数据的数组坐标统一为零基 `[列,行]`，原点 (0,0)。巡逻用稳定 ID `flower` 掌花太监、`key` 持钥金吾卫。`kind: 'guard'` 为金吾卫。
 - C5 交付 `src/app/cining-state.ts`。`CiningState` 可变字段为 `westDoor/eastDoor/westBridge/eastBridge/northOpen/completed/hasKey` 布尔、`lions: number[]`（0 北 1 东 2 南 3 西）、`cleared: string[]`、`keyDrop: MapPoint | null`（世界像素）、`explored: string[]`（格键）。`newCiningState()` 返回新对象。C5 与场景、战斗协定从 `FieldBag` 周目读写、跨场景和手动存档恢复，所有变更只有一份真值。C5 负责 `src/app/progress.ts` 和 `src/app/save/`，检查点 `cining.explore`，模块 `ch01Cining`。
 - C2 交付场景、输入、阶段、模块、预览以及共享上下文 `src/scenes/cining-context.ts`。`CiningContext` 公开 `scene: Phaser.Scene, room: RoomDef, state: CiningState, bag: FieldBag, player: PlayerActor, preview: boolean, reduced: boolean, visible: Set<string>, explored: Set<string>, notify(text: string): void, changed(): void`。`changed` 负责刷新动态房间、雾和保存。各模块共享同一个上下文引用。`CiningAction` 含 `label: string, at: MapPoint, run(): void`。C2 负责整合调用，优先级机关、地面拾取、宝箱。公开只读 `__avmCining()` 供验收，预览走 `?stage=scene.ch01.cining&hud=0`，禁止在正式场景开作弊接口。
 - C3 交付 `src/world/cining-enemies.ts` 的 `CiningEnemies(ctx)`，`update(dtMs: number)`、`attack()`、`pickup(): CiningAction | null`、`destroy()`，只读 `disguiseId: string | null, attackLabel: string | null, busy: boolean, exposure: number`（0–100），`debug()`。重映目标由 C3 提供 `startEcho(): void`，C4 的交互触发。C3 另负责 `src/battle/`、`src/scenes/battle-ch01-scene.ts`、怪物掉落。C2、C3、C5 对齐战斗往返数据。
@@ -138,3 +138,254 @@
   - 第一次重刷：清怪到回场墙钟 30.87s（其中地图暂停 1.44s；计时按帧 delta 累加，轮次里两次截图阻塞 rAF 使墙钟略短于 30s，属正常）；回场后 `flower` 在 (8,50) 附近朝西开始原巡逻、`cleared=[]`、时钟 -1、提示「掌花太监又出现在了西花院。」、`echoAvailable=false/echoBlock='alive'`（本体回来不再显示重映）。
   - 第二轮：本体重生后约 3.6s 走到 (5,50) 朝西停步，从 (6,50) 背后再背刺 → 第二次同样在 ~30s 后回场（墙钟 29.36s、状态同样归位），证明可反复重刷。
 - 成品图：`docs/images/cining-flower-marker/evidence-board.png`（记号放大 / 落花砖现场 / 伪装替身 / 重刷回场四格）与 `marker-hat-zoom.png`。
+
+## 266 慈宁宫初始落点改到南门洞 + 可返回御膳房（2026-12-20）
+
+用户邮件 uid=266 原话：「将主角进入慈宁宫的初始位置设置在这里，并且可以通过这里返回御膳房。」截图（`.evidence/email/266/img0.jpg`）定位：玩家站在南夹道最南端、南墙三格门洞（cols 23–25 × row 70）中间，脚底世界坐标约 (2400,6787)，落在 row 70、门洞中列，面朝上；上方是南夹道北口（rows 58–59 × cols 23–25）金瓦墙与白石门墩，下方是南墙金瓦（row 70 两侧 + 门洞内 row 71）。**确切 tile = `[24, 70]`**（门洞中央格，朝上）。
+
+### 唯一真值
+
+- 新增 `src/map/core/cining-kitchen-door.ts`：`CINING_KITCHEN_DOOR_TILE=[24,70]`、`CINING_KITCHEN_RETURN_RADIUS_TILES=1.5`、`KITCHEN_FROM_CINING_TILE=[15,6]` + `KITCHEN_FROM_CINING_FACING='down'`、`KITCHEN_POSTGAME_FLAG='kitchen.postgame'`、`KITCHEN_POSTGAME_CHECKPOINT='cining.explore'`；纯判定 `ciningKitchenDoorReachable()` / `isKitchenReturnPayload()` / `isKitchenPostgameFlags()`。
+- 新增 `src/story/cining-kitchen-return.ts`：`CINING_RETURN_KITCHEN_LABEL='返回御膳房'`、`KITCHEN_RETURN_CINING_LABEL='前往慈宁宫'`（均 5 字，与「查看传膳门」同宽）；御膳房完成态目标 `KITCHEN_OBJECTIVES.postgame='御膳房已探索完成，仍可回走'`（`src/story/ch01-kitchen.ts`）。
+- C1 `src/map/rooms/ch01-cining.ts`：`CINING_ROOM.spawn` 与 ASCII 唯一 `P` 迁到 `[24,70]` 朝上（旧 `[24,66]` 恢复为 `.`）；`CINING_POINTS.kitchenReturn=CINING_KITCHEN_DOOR_TILE`；`validateCiningData()` 校验该点可站；`CINING_ROOM.spawn.at === CINING_POINTS.kitchenReturn === CINING_KITCHEN_DOOR_TILE`。
+
+### 入口处理与行为
+
+- **进入慈宁宫的初始落点**（全部「无存档落点」入口统一读 `CINING_ROOM.spawn.at`，现在即 `[24,70]` 朝上）：
+  - 御膳房正式完成 `finishKitchen → showDone` → `enterModule('ch01Cining', { resume: 'explore' })`（未改调用，只改落点）；
+  - 标题「继续游戏」`continueDestination('kitchen.done' | 'cining.explore')` → `ch01Cining { resume: 'explore' }`；
+  - 预览 `?stage=scene.ch01.cining`（无 `spot`，或 `spot=kitchenReturn`）同样落 `[24,70]`；
+  - 被梦域吐出 `handleExpel()` 回 `room.spawn`（南夹道入口）；
+  - 读档（`restore`）仍回 `resolvePlayerRestore` 的存档坐标、战斗返场仍回遇敌点 `ret.point`（**不覆盖**）。
+- **慈宁宫「返回御膳房」交互**：`pickAction()` 契约顺序扩展为「机关 > 地面拾取 > 宝箱 > 南门洞返程」；站在门洞 1.5 格内（`[24,70]` 与 `[23,69] [24,69] [25,69] [23,70] [25,70]`）底部交互键显示「返回御膳房」（桌面 `[E] 返回御膳房`、触屏只动作名），金圈锚在门洞中心；离 2 格不显示；不与机关 / 宝箱 / 狮座 / 出口重叠。按下 → `commitStateNow()` 先把门桥/四狮/宝箱/已清怪/探索格提交进周目 → `enterModule('ch01Kitchen', { fromCining: true })`；预览带 `preview: true` 不写盘；转场期间用 `expelling` 冻结世界，失败可恢复。
+- **御膳房「通关回传膳门」态（`postgame`）**：
+  - 从慈宁宫返回（`{fromCining:true}`）或读回通关态存档（`flags['kitchen.postgame']=true`）进入；落点 `[15,6]` 朝下（传膳门 `(15,5)` 正南一格，在门半径 195 内）；`phase='explore'`、`ended=false`、`gateOpen/gatePlayed=true`；目标 `KITCHEN_OBJECTIVES.postgame`。
+  - **巡逻/站桩敌人重置刷新（2026-12-20 用户修正：「从慈宁宫返回御膳房之后，巡逻敌人是要刷新的。走过的剧情和教学当然不会再出现。」）**：每次从慈宁宫返回（`{fromCining:true}`）时 `init()` 清空 `clearedEnemies`、`resetState()` 复位 `encountering/groundDrops/provoked/exposure` 等一次性闩，`createWorld()` 按正常探索态完整巡逻配置重建 9 只（`patrol.west/east/pantry/south/woodshed/pantry2/pantry3` + `cook.tutorial` + `guard.larder`），全新警觉 0、位置回到各自初始路点；返程落点 `[15,6]` 不在任何敌人 4.5 格视距内，`beginPostgame()` 另设 `gazeGraceUntil = now + REENTRY_GRACE_MS`（2.5s 返场宽限，沿用战斗返场同一套 `stepExposure` seenBy=0 不涨警觉）。潜行 / 躲藏点 / 偷袭背刺 / 被盯上追击 / 被追上进战斗等敌人相关玩法全部恢复为正常探索态逻辑（不再有 `postgame` 闸门）。
+  - **走过的剧情与教学不再出现**：`offerLesson` 在 postgame 早退（无教学弹窗）；`buildQuestViews()=[]`、`canOpenQuests()=false`（无任务列表/任务引导）；开场卡、推门、屏风/跟随/草堆/飞机等剧情幕不触发（`phase='explore'`、`gateOpen/gatePlayed=true`）；传膳门交互改为「前往慈宁宫」不再播 `gate-repeat`；可重复的环境交互（灶台锅盖/后门短句）与普通探索态一致保留；目标仍是「御膳房已探索完成，仍可回走」。
+  - **战斗 / 逐出返场自洽**：通关态进战载荷带 `postgame:true`（预览另带 `allowReturn:true`）；战斗 `settleBattleOnce` 在 postgame 不写 `kitchen.explore`（故事检查点保持 `cining.explore`），返场载荷带回 `postgame:true`，`init` 认 `retry.postgame` 继续通关自由活动态（胜利带 `cleared` 保留刚打赢的那只 / 战败不带；不重播剧情/教学/任务）；被逐出后 `reenter()` 按 `postgame` 回到通关目标并给 2.5s 宽限。
+  - 保留剩余宝箱、地图、菜单、走动与存档；探索遮罩保留（不清厨房 fog 记忆）。
+  - 传膳门交互名改「前往慈宁宫」，按下 `returnToCining()` → `enterModule('ch01Cining', { resume: 'explore' })`（预览带 `preview:true`）；慈宁宫仍落 `[24,70]`，周目 `run.cining` 与已探索状态保留。
+  - **不调用 `saveProgress`**：自动进度检查点保持 `cining.explore`，不会回退 `kitchen.explore`；预览全程不写 `avm.progress.v1 / avm.run.v1 / avm.save.v1.slot*`。
+  - 通关态手动存档：`saveToSlot` 只写 `flags['kitchen.postgame']=true`（postgame 不写 `kitchen.cleared`）、`checkpoint='cining.explore'`、通关目标文案；读档 `init()` 认 flags → `startFromPhase → beginPostgame()`（`applyRestoredPlayer` 落回存档位置，忽略旧清怪记录按正常配置全员 9 只在场，不崩、不变成无敌人），仍可再进慈宁宫。普通御膳房存档不受影响（无 flag、清怪记录/检查点仍 `kitchen.explore` 语义）。
+- **原有出口不破坏**：`CINING_POINTS.exit=[28,5]`、`CINING_GATES.northArch`、四狮/双闩/北拱门判定未改；看出口仍记 `completed`、提示「坤宁宫暂未开放。慈宁宫已探索完成。」、目标变「慈宁宫已探索完成，仍可回走」，之后仍可折返并从南门洞返回御膳房。
+
+### 护栏
+
+- 新增 `test/cining-kitchen-return.test.ts`（19 条）：门洞真值/半径/无冲突/文案；慈宁宫场景接线（`pickAction` 顺序、`leaveToKitchen` 预览与提交、HUD、调试快照）；御膳房通关态（init/resetState 分工、**巡逻/站桩照常生成并重置刷新**、返场宽限、落点、不写 `saveProgress`、传膳门变「前往慈宁宫」、躲藏不再被 postgame 关闭、战斗载荷透传 postgame/allowReturn、战斗结算不写 `kitchen.explore`、失败重开保持 postgame、逐出返场保持通关目标、存档只写 `kitchen.postgame` 不写 `kitchen.cleared`、读档全员在场、预览存档拦截、9 只巡逻配置与落点视距护栏）；`continueDestination` 两个检查点入口。
+- 更新 `test/cining-map.test.ts`（spawn/ASCII `P`/`CINING_POINTS.kitchenReturn`/点位冲突 9 点）、`test/kitchen-encounter-lifecycle.test.ts`（探索记忆保留条件加 `!this.postgame`）；`test/ch01-kitchen-fetch-food.test.ts` 回退到原来的躲藏条件（postgame 不再关闭躲藏）。
+
+### 验证（2026-12-20）
+
+- `pnpm typecheck` exit 0；相关 9 个测试文件 170 用例全过；最终 `pnpm check` exit 0（typecheck + vitest **278 文件 / 2837 用例** + vendor + `assets:check` **419 key / 419 url** + `assets:pass` 可走格 509 / 1782；数字含同工作树 267、268 的未提交改动）。
+- 真 Chromium headless 390×844 CSS / DPR 2 / 触屏：脚本 `.evidence/email/266/verify-mail-266.mjs`，报告 `.evidence/email/266/report.json`，`ok=true`、console errors=0：
+  - 预览（`?stage=scene.ch01.cining&phase=explore&hud=0`）：进入落 `[24,70]` 朝上 `(2352,6768)`、`interactLabel=返回御膳房`、`lastActionSource=return`；传送到 `[24,68]` 不提示（`reachable=false`）、`[23,70]` 仍可交互；按 E → 御膳房 `preview=true / postgame=true / phase=explore / ended=false / objective=御膳房已探索完成，仍可回走 / enemies=9 / cleared=[] / grace>0 / 落 [15,6] 朝下 / interactLabel=前往慈宁宫 / controlEnabled=true / quests=0 / tutorialOpen=false / hidden=null`；离开传膳门到 `[15,12]` 不提示、回 `[15,6]` 又有；再按 E → 慈宁宫仍落 `[24,70]` 朝上「返回御膳房」；预览往返全程 `avm.progress.v1 / avm.run.v1 / avm.save.v1.slot1..3` 一字不变。
+  - 北出口回归：预览内置全开 + 四狮对齐后传送到 `[28,5]` 显示「查看去向」（`lastActionSource=puzzle`）→ 按 E `completed=true`、目标「慈宁宫已探索完成，仍可回走」、提示「坤宁宫暂未开放。慈宁宫已探索完成。」；回 `[24,70]` 仍可返回御膳房。
+  - 正式（标题「继续游戏」，预置 `avm.progress.v1` checkpoint=`cining.explore`）：落 `[24,70]` 朝上、`preview=false`；按 E 返回御膳房 `preview=false / postgame=true / 落 [15,6] / enemies=9 / cleared=[] / grace>0 / objective=通关目标 / interactLabel=前往慈宁宫`，进度仍 `cining.explore`，`avm.run.v1` 的 `cining.explored` 保留离开前 262 格；移到 `(15,12)` 存档槽 1 → `module=ch01Kitchen, checkpoint=cining.explore, flags={kitchen.postgame:true}, objective=御膳房已探索完成，仍可回走`；场景内读档回 `(15,12)`、仍 `postgame=true`、`enemies=9`、进度仍 `cining.explore`；回传膳门按 E 再进慈宁宫 `preview=false`、落 `[24,70]` 朝上、`state.explored` 保留。
+- **2026-12-20 用户修正后的实机深测**（`.evidence/email/266/verify-postgame-enemies.mjs`，报告 `.evidence/email/266/report-postgame-enemies.json`，390×844 CSS / DPR 2 / 触屏，`ok=true`、errors=0）：
+  - 预览返回即：`enemies=9`（正常探索态全部巡逻/站桩）、`cleared=[]`、全部 `alert=0`/`phase=patrol`/位置距各自初始路点 0–25px、`grace=2450ms`、目标通关、`quests=0`、`tutorialOpen/cardVisible/dialogueOpen=false`。
+  - 宽限：宽限内传送到 `cook.tutorial` 正前视锥（`[14,38]`）420ms，`exposure=0`（敌人个体 alert 0.21 但地图警觉不涨）；宽限 2.5s 到期后再站到其正前（`[15,36]`）650ms，`exposure=10.07`（恢复正常检测）。
+  - 躲藏：草堆 `[5,45]` 提示「躲进干草堆」→ E 进入 `hidden=hide.hay`（交互键「离开」）→ E 离开 `hidden=null`。
+  - 潜行：屏风墙边 `[18,6]` `nearCover=true` → Shift 进入 `sneaking=true` → 再按恢复。
+  - 偷袭：`patrol.pantry` 路点停步时传送到背后，「偷袭」高亮 → K 背刺成功 `cleared=['patrol.pantry']`、场上 9→8、进入 10 秒伪装（`attackSlot=restore`）→ 再 K 恢复本体。
+  - 被追上进战斗：站到 `patrol.south` 正前，3.29s 内被其发现→追击→抓住进 `battle-ch01`（`encounterId=battle.ch01.kitchen`、`returnTo=kitchen`、`postgame=true`、`preview=true`、`allowReturn=true`）；走 `returnToOrigin(true)` 返场 → 仍 `postgame=true`、目标通关、`enemies=8`、`cleared=['patrol.south']`、`grace>0`、无任务/教学。
+  - 再次往返：`enemies` 重新刷新为 9、`cleared=[]`、`grace=2500ms`；预览全程 `avm.progress.v1 / avm.run.v1 / avm.save.v1.slot*` 一字不变。
+  - 正式：返回即 `preview=false / postgame=true / enemies=9 / cleared=[] / grace=2450ms`；等 2.2s 仍 `tutorialOpen/cardVisible/dialogueOpen=false`、`quests=0`、目标通关；故意清过 `patrol.west` 后存档 → `flags={kitchen.postgame:true}`（无 `kitchen.cleared`）、`checkpoint=cining.explore`；读档 → 回存档坐标 `(15,12)`、`postgame=true`、`enemies=9`、`cleared=[]`、`grace>0`、进度仍 `cining.explore`；再往返一次仍刷新 9 只。
+- 截图（390×844 CSS，780×1688 px，位于 `.evidence/email/266/`）：`01-cining-entry-390x844.png`、`02-kitchen-return-390x844.png`、`03-cining-reenter-390x844.png`、`04-formal-cining-entry-390x844.png`、`05-formal-kitchen-return-390x844.png`、`06-formal-kitchen-load-postgame-390x844.png`、`07-formal-cining-reenter-390x844.png`、`08-cining-exit-still-viewable-390x844.png`、`09-cining-done-back-at-door-390x844.png`；原图 / 改后 / 返回御膳房对照板 `board-before-after.jpg`；**修正新增**：`10-postgame-enemies-return-390x844.png`、`11-postgame-hide-prompt-390x844.png`、`12-postgame-stealth-backstab-390x844.png`、`13-postgame-caught-battle-390x844.png`、`14-postgame-battle-return-390x844.png`、`15-postgame-second-return-refreshed-390x844.png`、`16-formal-postgame-enemies-390x844.png`、`17-formal-postgame-loaded-390x844.png`、`18-formal-second-return-refreshed-390x844.png`。
+
+## 267 慈宁宫半桥栏杆碰撞与可行走带（2026-12-20）
+
+用户邮件 uid=267 原话：「修改主角在桥上可行走的区域判定，让主角的脚不能站在桥两边的栏杆上。」截图（`.evidence/email/267/img0.jpg` 站在半桥桥面、`img1.jpg` 面朝上站在上侧栏杆上、脚压栏杆）。
+
+### 唯一真值（碰撞与美术同源）
+
+- 新增纯模块 `src/map/core/cining-bridge-geometry.ts`：`CINING_BRIDGE_ART` 记录两桥共用贴图 `bridge.webp` 的源尺寸 1344×576（7×3 格设计 672×288 的 2×）与栏杆内沿——上侧石栏底沿 `railTopSourceY=138`（基座底沿暗缝实测约 y=133，桥面从 y≥136 起，取 138 留 2px 余量）、下侧石栏顶沿 `railBottomSourceY=444`（望柱顶最高实测约 y=446，取 444 留 2px 余量）。
+- `ciningBridgeGeometry(span, tileSize, origin)` 由 C1 桥格跨度算出贴图整矩形、两栏之间的 `deck` 矩形（设计 y 69–222px）与 `railTop`/`railBottom` 禁区；`ciningBridgeFootBand(geometry, foot)` 给出脚底 y 安全带；`ciningBridgeFootBlockers()` 输出两条石栏禁区。
+- 两座半桥尺寸完全一致：西桥 cols 16–22 × rows 42–44（x 1536–2208）、东桥 cols 26–32 × rows 42–44（x 2496–3168），贴图/桥面世界 y 均 4032–4320（`deck` 内沿 y 4101–4254）。玩家脚盒 `KITCHEN_PLAYER_FOOT = {width:66, height:24, padding:6}`（上探 30、下探 6）→ **桥面安全脚底带 y∈[4131, 4248]**（117px；row 43 中心 y=4176 正在其中）。row 42 格心 y=4080、row 44 格心 y=4272 都在安全带外，不再可站。
+- `src/map/types.ts` 新增 `FootBlockerRect` 与 `RoomDef.footBlockers?`；`src/map/core/room.ts` 的 `canStandAt()` 在原有格探针通过后，再对 `room.footBlockers` 做脚盒（含 padding）AABB 相交判定（边界相接不算压入），因此 `moveWithCollision()` 真正挡住走向栏杆，而非只改贴图或表现。
+- `src/map/rooms/ch01-cining.ts` 的 `ciningRoom(state)` 仅在各自 `westDeck = westBridge && westDoor` / `eastDeck = eastBridge && eastDoor` 成立时注入对应桥的两条栏杆禁区（`ciningBridgeBlockers()`，每桥 2 条，双开共 4 条）；桥未升起或门未开时桥格仍是水 `o`、`footBlockers=[]`，照旧不可走。其它地图无 `footBlockers`，不受影响；桥外桥座/池心台/南岸等普通石面也不受影响。
+- `src/world/cining-puzzles-art.ts` 的 `CiningBridgeVisual` 不再自己按 `bridge.from/to` 算摆放，改为 `ciningBridgeGeometry(bridge, tileSize, origin)` 取中心/长度/高度（`setDisplaySize(length, deckH)` 仍铺满 7×3 格），与碰撞禁区读同一份几何。
+
+### 行为
+
+- 桥中央（row 43 的 7 格中心、两桥中心 `(1872,4176)` / `(2832,4176)`）可站，脚底 y 被上下栏杆钳在 `[4131, 4248]`；上栏挡在脚盒（含 padding）上沿 ≥4101，下栏挡在脚盒（含 padding）下沿 ≤4254，脚不压栏杆。
+- 从桥座 row 43 中心可顺畅走过桥端、桥中央、池心台到对岸；若从桥座 row 42 直接冲桥面会在桥端被栏杆禁区挡住（脚盒右沿贴住桥左端 1536），下移到 row 43 安全带后即可正常上桥。
+
+### 护栏
+
+- 新增 `test/cining-bridge-walkband.test.ts`（12 条）：几何矩形/安全带/两桥一致；脚盒 AABB；桥中可行、上下栏杆被挡并钳位（西/东各一）；仅西桥/仅东桥/双桥生效；未升桥或门未开仍为水 `o` 且 21 格不可走；其它地图与桥外普通石面不受影响；过桥路线（含 row 42 被挡后下到安全带再过桥）；`tools/check-cining-bridge-band.py` 读取 `bridge.webp` 实测栏杆内沿（上栏暗缝行/望柱顶行）与 `CINING_BRIDGE_ART` 常量互校；源码护栏确认 `CiningBridgeVisual` 与 `ciningRoom` 都调用同源几何函数。
+- 既有 `test/cining-map*.test.ts`、`test/cining-puzzle-bridge-visual.test.ts`、`test/cining-puzzle-art-assets.test.ts`、`test/map-collision.test.ts` 等保持全绿。
+
+### 验证（2026-12-20）
+
+- `pnpm typecheck` exit 0；`pnpm check` exit 0：主 vitest **277 文件 / 2824 用例**全过（新增 12 条），vendor 四包 281/314/426/404 用例全过，`assets:check` 415 key / 415 URL，`assets:pass` 可走格 509 / 1782。日志 `.evidence/email/267/check.log`。
+- 真 Chromium headless 390×844 CSS / DPR 2 / 触屏，dev server 新端口 5201，脚本 `.evidence/email/267/verify-mail-267.mjs`，报告 `.evidence/email/267/report.json`，`ok=true`、console errors=0、预览全程不写 `avm.progress.v1 / avm.run.v1 / avm.save.v1.slot*`：
+  - 全开门桥后 `scene.room.footBlockers` 四条与几何逐字段一致；西桥座 `[15,43]` 向右真键盘走到桥中央 `(1862.97,4176)` row 43；东桥中央 `[29,43]` 可站 `(2832,4176)`。
+  - 真键盘按住上/下：西桥上栏 `y=4134.33`（脚盒上沿 4104.33 ≥ 上栏内沿 4101）、下栏 `y=4246.84`（脚盒下沿 4252.84 ≤ 下栏内沿 4254）；东桥上栏 `y=4132.25`、下栏 `y=4246.83`——均停在安全带内一帧步长（≤6px）处，脚不压栏杆。
+  - 从西桥座一路按住右：71 个轨迹采样 x 1517→3608.75 单调递增、全程 y=4176（row 43），依次经过西桥中央 `(≈1872)`、池心台 cols 23–25、东桥中央 `(≈2832)`，最终到东桥座 col 37。
+  - 仅开西门、桥未升：桥格 `o`、`footBlockers=[]`，从西桥座向右被挡在池边 `x=1496.34 col15`；升起西桥后同位置按右可走上桥到 `x=1746.32 col18`、y 仍 4176。
+- 截图（390×844 CSS，780×1688 px，位于 `.evidence/email/267/`）：`01-west-bridge-center-390x844.png`（西桥中央可行走）、`02-west-bridge-top-rail-blocked-390x844.png`（西桥上栏被挡、脚不压栏杆）、`03-west-bridge-bottom-rail-blocked-390x844.png`（西桥下栏被挡）、`04-east-bridge-center-390x844.png`、`05-east-bridge-top-rail-blocked-390x844.png`、`06-east-bridge-bottom-rail-blocked-390x844.png`、`07-crossed-west-to-east-seat-390x844.png`（过桥到东桥座）、`08-west-bridge-lowered-blocked-390x844.png`（桥降下/水面挡住）、`09-west-bridge-raised-walkable-390x844.png`（升桥后可走上桥）。
+- 遗留：只约束玩家脚盒；敌人追击仍按 tile 中心 `isWalkableAt`，未给其加桥栏脚盒禁区。旧存档若恰停在 row 42/44 栏杆带（旧版可站位置），`resolvePlayerRestore` 会按既有 `blocked` 兜底回 `[24,70]` 出生点；未改通用读档恢复语义。
+
+## 268 慈宁宫水域遮挡：游鱼沉在半透明水面下 + 荷叶/芦苇盖在鱼上（2026-12-20）
+
+用户邮件 uid=268 原话：「游鱼在水中时应该被半透明的水遮挡。并且和荷叶、水草等装饰物重叠时，应该被装饰物遮挡，而不是游到荷叶上面。」截图 `.evidence/email/268/img0.jpg`（南池西半北带红白锦鲤压在荷叶丛上）。
+
+### 唯一真值（深度与水面参数）
+
+- 新增 `src/world/cining-water.ts`：
+  - `CINING_WATER_LAYERS = { ripples: LAYERS.props+1(101), koi: LAYERS.props+2(102), surface: LAYERS.props+2.2(102.2), decor: LAYERS.props+2.4(102.4) }`；
+  - `CINING_BRIDGE_DECK_DEPTH = LAYERS.props+3(103)`（对拍 `cining-puzzles-art.ts` 的 `CiningBridgeVisual` 既有桥面容器）；
+  - `CINING_WATER_SURFACE = Object.freeze({ color: 0x4c7b74, alpha: 0.30 })`（冻结；青绿色取池塘水面实测中位色调，与 `tools/cining_art.py` 的 `water_deep/water_shallow` 同色系；`alpha=0.30` 让鱼明显沉在水色下又能看清 4 种花色与游动）；
+  - 纯函数 `ciningWaterDepthOrder()` / `ciningWaterLayersOrdered()`：严格递增 `background(0) < ripples(101) < koi(102) < surface(102.2) < decor(102.4) < bridgeDeck(103) < fog(500) < characters(1000)`。
+- 场景只准从 `CINING_WATER_LAYERS` / `CINING_WATER_SURFACE` 取这些值（`CiningGarden` 不再写 `LAYERS.props+2`；源码护栏禁止 `setDepth(数字)`、禁止对鱼 `setAlpha/setTint`）。
+
+### 行为与分层方案（各池 / 各装饰物）
+
+- **水面罩层**：新增 `CiningGarden.buildWaterSurface()` 静态 Graphics，`fillStyle(0x4c7b74, 0.30)` 后按 `CINING_MAP_WATER_RECTS` 整矩形铺满 **3 处水池**——南池西半 `[16,39,23,48]`、北池 `[21,22,28,26]`、南池东半 `[26,39,33,48]`；三池颜色/透明度完全一致，不按池微调、不改鱼本体透明度或 tint。`reduced` 下仍存在（只停动画，不改遮挡关系）。
+- **荷叶（原烘焙 → 拆成独立透明装饰层）**：`tools/compose-cining-map.py` 新增与全图同尺寸的透明 `deco_img`；6 簇 lotus（南池西/东各 2：`(18.0,41.7) w126`、`(21.2,46.2) w112`、`(28.0,41.7) w126`、`(31.1,46.2) w112`；北池 2：`(23.4,24.5) w104`、`(26.5,22.9) w96`）由 `bake_sprite(..., target=deco_img)` 烘进该层，并用 `draw_light_wash(..., alpha=16, preserve_alpha=True)` 保持与底图同一色调且不给透明区染色；导出 4 块非空 `water-deco-{2,3,4,5}.webp`（1152×864 RGBA，7,956 / 10,130 / 19,392 / 19,392 B，合计 56,870 B）→ `CINING_ASSET_KEYS.map.waterDecor`、`ch01.cining` bundle 4 条、`src/world/cining-map.gen.ts` 新增 `CINING_MAP_WATER_DECORS`（4 块）与 `CINING_MAP_WATER_LOTUS`（6 簇世界包围盒，供验收对拍）。`CiningGarden.buildWaterDecor()` 按底图同坐标/同显示尺寸（2304×1728）/ `setDepth(CINING_WATER_LAYERS.decor)` 铺放，盖在鱼与水面罩层之上；白雾(500)仍统一罩住整池，不单独接 standee 三态。
+- **芦苇（独立 standee，无需改深度）**：8 丛 `reeds` 一直是 `CINING_MAP_STANDEES` 独立精灵，根格全在水格（西 3 / 东 3 / 北 2），`ciningPropDepth(y)=1289–1577`（角色/立物同表）——本来就高于鱼(102)、现在仍高于半透明水面(102.2)与荷叶(102.4)，并在白雾之上按三态 reveal；本次不改其逻辑，只用护栏锁住。
+- **桥面 / 白雾 / 角色 / 其它立物**：C4 桥面容器 `LAYERS.props+3=103`（未升起沉 34px/alpha 0.22）、水槽/门扇 `props+4..+7` 均高于荷叶 102.4 不变；白雾 `LAYERS.fog=500` 三态揭示不变；角色/其它 84 处/10 类立物 `ciningPropDepth(y)` 不变；未探索剪影 `fog+1` 不变。`CiningGarden.debug()` 新增 `waterSurfaceRects: 3`、`waterDecorBlocks: 4`。
+- **底图与包体变化**：`terrain-2..5.webp` 去掉烘焙荷叶后 244,808/250,320/325,752/275,778 → 242,892/241,202/319,008/278,628 B（其余 4 块地形、4 帧红绸、锦鲤 4 strip、10 张立物、3 张机关、石狮图集字节未变）；`core/save_cining.webp` 3974→3982 B。`ch01.cining` 30→**34 张，4,043,920→4,085,862 B**（约 3.90 MiB，预算 12 MiB）；资源键 415→**419**，catalog 424→**427** 文件。素材来源仍为既有 `assets-src/cining-polish/slices/lotus.png`（ASSET-CREDITS §33），**零新增 AI 生成/计费**；登记见 ASSET-CREDITS §44、RESOURCE-SPEC C06、RENDER-LAYERS「慈宁宫地景与立物层」、CINING-VISUAL-REVIEW §13。
+
+### 护栏
+
+- 新增 `test/cining-water-occlusion.test.ts`（10 条）：深度契约值/冻结参数/负例（水面放回鱼下、荷叶放到桥面等必须判否）、C4 桥面 `container.setDepth(LAYERS.props + 3)` 与冻结顺序；Garden 源码只用契约层且不改鱼 alpha/tint；真/假场景三池水面罩层矩形与唯一 `fillStyle(color, alpha)`；8 鱼全在 koi 层且仅在南池四条水带；4 块荷叶层 key/坐标/尺寸/深度；素材 key/bundle/文件尺寸 alpha/体积与合成脚本 `target=deco_img`/`preserve_alpha=True`/旧烘焙写法不得回归；6 簇分布（西 2 / 北 2 / 东 2）；8 丛芦苇全在水内且深度高于荷叶/白雾/角色带；鱼轨迹与 4 个南池荷叶簇 + 南池 6 丛芦苇必有重叠（含 t=0 fish0/fish6 静态锚点）；reduced 下层级不变、鱼停静态姿态第 0 帧。
+- 更新 `test/cining-koi.test.ts`（koi 深度改契约层 102）、`test/cining-garden.test.ts`（keys 含 waterDecor；源码护栏加 CINING_WATER_LAYERS/surface/decor）、`test/cining-garden-north.test.ts`（构造清单 = 8 底图 + 8 锦鲤 + 2 红绸 + 84 立物 + 4 荷叶层 = 106 张；鱼深契约层）。
+
+### 验证（2026-12-20）
+
+- `pnpm typecheck` exit 0；相关 `pnpm vitest run test/cining-water-occlusion.test.ts test/cining-koi.test.ts test/cining-garden.test.ts test/cining-garden-north.test.ts test/cining-garden-layers.test.ts test/cining-visual-coherence.test.ts test/cining-map.test.ts test/cining-puzzle-art-assets.test.ts`：**8 文件 / 98 用例全绿**；`pnpm assets:scan`（427 文件）、`pnpm assets:check`（419 key / 419 URL）通过；完整 `pnpm check` exit 0：主 vitest **278 文件 / 2834 用例**全过（较上一轮 +1 文件 / +10 用例），vendor 四包 281 / 314 / 426 / 404 用例全过，`assets:pass` 可走格 509 / 1782。日志 `.evidence/email/268/check.log`。`tools/compose-cining-map.py` 连续重跑输出字节完全一致（地形/水装饰/缩略图 sha256 全同）。
+- 真 Chromium headless 390×844 CSS / DPR 2 / 触屏，dev server 新端口 **5202**，脚本 `.evidence/email/268/verify-mail-268.mjs`，报告 `.evidence/email/268/report.json`：`PASS`，`checks={layers:true,previewNoSave:true,reducedStatic:true}`，29 张 390×844 实机截图/关键帧，console errors=0；预览内存升桥+标已探索，全程不写 `avm.progress.v1 / avm.run.v1 / avm.save.v1.slot*`。
+- **运行期深度快照**：8 条锦鲤全 `depth=102`；水面罩层 `Graphics depth=102.2`；4 块 `waterDeco2..5` 全 `102.4`（世界位置/2304×1728 显示与地形块一致）；桥面 Container 2 个 `103`（(1872,4210)/(2832,4210)）；白雾 `cining-fog` `500`；8 丛芦苇 `1289/1304/1510/1510/1571/1571/1576/1577`；玩家 depth 1881 → `102 < 102.2 < 102.4 < 103 < 500 < 1289`。`reduced` 900ms 内 8 鱼位置/朝向/帧零变化。
+- **实机对照 + 像素证据**（`pixel-evidence.json`，patch 取实时鱼中心 ±9/±12 物理 px）：
+  - 西桥 t≈8.0s 红白鱼 (1731,3898)：改前暖色鱼像素 74.5% / 荷叶绿 5.0% → 改后暖色鱼 0% / 荷叶绿 100%（均值 RGB (145.1,96.5,88.6)→(76.4,128.3,77.6)；该点 `water-deco` alpha 255）。东桥 t≈28.6s 三色/墨鲤/南带墨鲤同样由鱼色（暖色 12% 或黑 81% 等）→ 改后绿叶 98–100%。
+  - 开阔水域橙金鱼 (1720.8,4442.4)：改前 (162.8,140.1,119.9) → 改后 (153.4,145.4,127.4)；按 30% 水色混合预测 (150.1,144.6,128.5)，各通道误差 3.3 / 0.8 / 1.1；鱼与水面色差 54.2→40.2（保留 74.2%）——鱼仍可辨花色/轮廓/游动。
+  - 芦苇：东桥 t≈5.3s 三色鱼中心被东北芦苇 (2957,3917) alpha 255 像素盖住，西桥 t≈48.4s 红白鱼被西北芦苇 (1651,3917) 盖住；改前(HEAD 临时 worktree 同机位)与改后均遮挡（芦苇原本已在鱼上，本次未退化；新荷叶层仍在芦苇下）。
+- 证据（`.evidence/email/268/`）：`report.json`、`pixel-evidence.json`、`verify-mail-268.mjs`、`make-evidence.py`、`check.log`；`before/`（改前同机位，含原工作树 t0/t8000/t54400/east t0/t28600/t174800/north-pool + HEAD 补芦苇 t5000/t48000）、`after/`（常态 9 张 390×844：west t0/t8000/t48000/t54400、east t5000/t28600/t0/t174800、north-pool）、`after-reduced/`（3 张）、`frames/`（西 9 + 东 8 关键帧）；对照板 `board-west-bridge-t8000.jpg`、`board-east-bridge-t28600.jpg`、`board-reed-east-t5000.jpg`、`board-north-pool.jpg`、`board-reduced.jpg`；动态 `koi-lotus-west.gif`（鱼游近荷叶→被叶遮→游出）、`koi-lotus-east.gif`。文档用图在 `docs/images/cining-water/`。
+- 遗留/边界：纯表现层，不改通行/碰撞/交互/存档与鱼轨迹动画；北池本无鱼（2 簇荷叶 + 2 丛芦苇已确认与三池共用同一层级与水色罩层）；南带西侧荷叶簇鱼中心不穿过叶心、仅鱼身包络与叶缘相交，遮挡由图层统一保证；未改 C4 机关与其它 84 处立物。
+
+## 269 慈宁宫已探索地区白雾 alpha 再减半（2026-12-20）
+
+用户邮件 uid=269 原文：「慈宁宫已探索地区的白雾alpha再减少一半。」（无截图）
+
+### 唯一真值与派生路径核对
+
+- 唯一真值 `src/world/cining-fog.ts` 的 `CINING_FOG.exploredAlpha`：**0.26 → 0.13**（旧值减半；`unknownAlpha: 1`、当前视野 0 不变）。「再减少一半」口径 = 旧 0.26 减半到 0.13。
+- `ciningFogAlpha(state)`：unknown → `CINING_FOG.unknownAlpha`(1)，explored → `CINING_FOG.exploredAlpha`(0.13)，visible → 0；屏幕地图算法 `ciningMapTileStyle` 的 0.52/0.94 是地图面板独立样式，不由白雾常量派生，未改。
+- `CiningFog.renderFog()`：先以 `ctx.globalAlpha = 1 - CINING_FOG.exploredAlpha` 对探索遮罩做 `destination-out`，遮罩 1 处恰好剩 `exploredAlpha`（0.13）；`featherVisionEdges()` 同样用 `1 - CINING_FOG.exploredAlpha` 把羽化带提回背景档位，全模块无第二份浅雾常数。
+- `src/world/cining-garden-reveal.ts`：三态冻结结果都取 `1 - ciningFogAlpha(state)`：unknown=0（隐藏）、explored=0.87（淡出）、visible=1（不透明）。84 处立物、2 处红绸（`CiningGarden` 立物/丝带）与四向石狮（`CiningLionVisual` 经 `ciningRevealForCell`）统一走这三态，不写死 0.26/0.74；改真值会自动同步。
+- 268 的 4 块荷叶装饰层（`waterDecorBlocks`, depth=102.4）不走单件淡出：它在 `LAYERS.fog=500` 之下随整张白雾统一遮罩；鱼(102) < 半透明水面(102.2) < 荷叶装饰(102.4) < 桥面(103) < 白雾(500) < 芦苇/角色 的层序未动，`src/world/cining-water.ts`、`CiningGarden.buildWaterSurface()` / `buildWaterDecor()` 未改。
+- 全图常驻薄雾 TileSprite 的 `mistAlpha 0.055 / mistReducedAlpha 0.035` 是氛围层，不随已探索 alpha 派生，未改。
+
+### 护栏与文档
+
+- `test/cining-fog.test.ts`：更新为 0.13 并断言 `0.13 × 2 = 0.26`、未知 1 / 已探索 0.13 / 当前 0；新增源码护栏锁两处 `1 - CINING_FOG.exploredAlpha`、禁止 0.26/0.74 残留，并核对 `cining-garden-reveal` / `cining-lion-art` / `cining-garden` 的派生关系。
+- `test/cining-garden-reveal.test.ts`：锁定未知 0 / 已探索 0.87 / 当前 1，`ciningRevealForCell` 同值。
+- 原 `test/cining-garden-layers.test.ts`、`test/cining-lion-turn.test.ts` 的 `1 - CINING_FOG.exploredAlpha` 自动随真值变化；`test/cining-water-occlusion.test.ts` 等 268 护栏保持全绿。
+- 同步 `docs/CINING-ACCEPTANCE.md` 历史读数注记并新增 269 记录。
+
+### 验证（2026-12-20）
+
+- `pnpm typecheck` exit 0；相关 vitest 7 文件 / 70 用例全绿（fog、garden-reveal、garden-layers、lion-turn、water-occlusion、garden、koi）；完整 `pnpm check` exit 0：主 vitest **278 文件 / 2840 用例**，vendor 四包 13/281、11/314、28/426、18/404 用例，`assets:check` 419 key / 419 URL，`assets:pass` 可走格 509 / 1782。日志 `.evidence/email/269/{typecheck,vitest-related,check}.log`。
+- 真 Chromium headless，390×844 CSS / DPR 2 / 触屏，独立 dev server 端口 **5204**，脚本 `.evidence/email/269/verify-mail-269.mjs before|after`；报告 `.evidence/email/269/{before,after,report}.json`、`.evidence/email/269/pixel-evidence.json`、对照板 `.evidence/email/269/board-before-after.jpg`。预览不改存档/进度，console 0 error；改前/后同机位、同玩家与朝向、同视锥多边形、同 visible/explored 格集、同探索遮罩哈希。
+- 白雾画布（576×864）格心实测：南门通道 [24,62]、北池石狮旁 [20,22]、西桥南池 [19,47] 均为 **α=66 → 33**（0.259 → 0.129，0.5×）；未知格 [22,58] / [17,25] 为 **255 → 255**；当前视野内圈 [24,66] / [20,26] / [19,43] 均为 **0 → 0**；整图画布 `alpha=255` 像素数前后完全一致（438993 / 417355 / 390157），平台值 `alpha=66` 峰迁到 `alpha=33`。
+- 最终成图（非仅画布）5×5 物理像素均值：南门已探索格 RGB (119.14,127.49,126.00) → (99.31,110.94,109.37)，亮度 −17.26；北池石狮旁 −13.83；西桥南池 −14.07；三处未知格 [233,229,219] → [233,229,219]（Δ0），当前视野地面探针 Δ0。
+- 268 复核：三机位运行期 8 锦鲤全 depth=102、水面罩层 Graphics depth=102.2、4 块荷叶 depth=102.4、两桥 103、白雾 500、8 芦苇 1289–1577、玩家 1331/1544/1831；池机位 `garden.debug` 为 3 水面 / 4 荷叶 / 8 鱼；改前后层序与冻结 t=0 的位置/帧一致，成图见对照板第三行。
+- 证据路径与边界：截图 `after/*-390x844.png`（780×1688 px）、`before/*-390x844.png`、`board-before-after.jpg`、`pixel-evidence.json`；本轮未提交/推送、未发邮件、未打包 APK、未做实体手机验收。仅改白雾真值及测试/文档；`src/world/cining-fog.ts` 的视野几何、地图/碰撞/268 水域逻辑未动。
+
+## 270 慈宁宫所有同款石灯显示宽高减半（2026-12-20）
+
+用户邮件 uid=270（主题「avm-慈宁宫修改5」）原话：「这个灯以及所有一样的灯，宽高都调整到原本的一半。」
+截图 `.evidence/email/270/img0.jpg`：南露台东侧 col38 两座同款石灯（道具格 `[38,61]` / `[38,68]`）列在主角右侧，灯体明显比主角大一圈。口径：8 座 `name: "lantern"` / key `img.map.ch01.cining.standee.lantern` 显示尺寸 **164×280 → 82×140 设计 px**（宽高各 0.5×）。
+
+### 唯一真值与生成链路
+
+- **唯一真值** `tools/compose-cining-map.py`：新增 `STANDEE_DISPLAY_FACTOR = { "lantern": 0.5 }`（相对默认 2× 显示的倍率）。`add_standee()` 按倍率把源 alpha 占位从 82×140 缩为 41×70（LANCZOS）后计算探针，输出 `w/h = aw*2/ah*2 = 82/140`；`x/y` 根底锚点（`cx, cy+34`）、`col/row` 锚定格、`flip` 不动。底图根脚接触影同比减半：`A.draw_contact_shadow(img, cx + 4*f, cy + 34, 26*f, 10*f, alpha=88)`（偏移 4→2、rx 26→13、ry 10→5）。**石灯素材不重切、不重生成**：`public/assets/img/map/ch01/cining/standees/lantern.webp` 保持 82×140，运行时按 1× 源图显示（原为 2× NEAREST）。
+- **重生成**：`python3 tools/compose-cining-map.py` 重写 `src/world/cining-map.gen.ts`：8 条 lantern 全部 `w: 82, h: 140`，坐标/深度/锚定格与 `flip:false` 不变；旧 9 格探针（跨 col±1、含 row-3）收敛为锚定格 3 行 3 格（权重 0.533 / 0.12 / 0.053，合计 0.706）。同时更新 `src/assets/catalog.gen.json`（`pnpm assets:scan`：4 块地形字节 + mail 268 既有未登记 save_cining/terrain-2..5/water-deco-2..5 字节）。
+- **产物字节差**：仅 `terrain-2/3/6/7.webp` 因石灯投影缩小变化：242,892→242,984 / 241,202→241,170 / 312,500→312,480 / 292,892→292,944 B；其余 4 块地形（terrain-0/1/4/5）、`water-deco-2..5.webp`、`silk-0..3.webp`、`core/save_cining.webp`、10 张立物 webp（含 lantern 本身）逐字节不变（sha256 对拍）。`CINING_MAP_STANDEES` 仍 84 处 / 10 类，无立物增删。
+- **8 座坐标清单（根底锚点世界设计 px / 锚定格 / 深度 = ciningPropDepth(y)）**：
+  1. `(528, 2996)` 格 `5,31`（道具格 `5,30`）深度 1390；
+  2. `(1008, 5972)` 格 `10,62`（道具格 `10,61`）深度 1778；
+  3. `(1008, 6644)` 格 `10,69`（道具格 `10,68`）深度 1865；
+  4. `(1296, 2132)` 格 `13,22`（道具格 `13,21`）深度 1278；
+  5. `(3408, 2132)` 格 `35,22`（道具格 `35,21`）深度 1278；
+  6. `(3696, 5972)` 格 `38,62`（道具格 `38,61`）深度 1778；
+  7. `(3696, 6644)` 格 `38,69`（道具格 `38,68`）深度 1865；
+  8. `(3888, 3092)` 格 `40,32`（道具格 `40,31`）深度 1403。
+- **不变项**：石灯不是碰撞体，通行仍只读 `CINING_ROOM_ASCII` 的 8 个 `o` 格 / `CINING_PROPS` 的 8 条 `kind:'lantern'`，`CiningGarden` 不读立物尺寸做碰撞；深度仍 `ciningPropDepth(meta.y)` 与角色同表；白雾三态仍由 `prepareCanopyReveal` / `ciningRevealForPreparedCanopy` 决定（unknown 隐藏 alpha 0 / explored alpha 0.87 / visible alpha 1），半尺寸探针仍覆盖灯体最大不透明格 `o` 与锚定格，`nearActor` 4 格规则不变。
+
+### 护栏与文档
+
+- `test/cining-visual-coherence.test.ts` 新增 4 条：① 8 座 `w=82 h=140`、key 一致不翻转、x/y/col/row/深度逐处等于清单，深度集合 `[1278,1390,1403,1778,1865]`；② 每座探针仅锚定格 3 行 3 格（0.533/0.12/0.053），不得残留旧左右列/更远行；③ 8 个 `o` 格与 `CINING_PROPS` 对应、立物数 8，Garden 只用 `setDisplaySize(meta.w, meta.h)` 且不写碰撞词；④ 生成器含 `STANDEE_DISPLAY_FACTOR = { "lantern": 0.5 }`、alpha 缩放、接触影同比缩放、`"w": aw * 2`，素材 webp 实测 82×140，生成物注释与 8 行 `w:82 h:140` 同步。
+- `test/cining-garden-layers.test.ts` 新增 1 条：假场景实例化 `CiningGarden` 逐座断言 8 张石灯 Image `displayW=82, displayH=140`、`depth=ciningPropDepth(y)`、origin `(0.5,1)`；unknown 全隐；仅探索 `38,61` → 上方石灯 alpha 0.87 可见、相邻同款仍隐藏；加 `visible` 后 alpha 1。
+- 同步 `docs/CINING-VISUAL-REVIEW.md` §14（坐标/探针表、实机对照）与本记录、`docs/CINING-ACCEPTANCE.md` 邮件 270 节。
+
+### 验证（2026-12-20）
+
+- `pnpm typecheck` exit 0；相关 vitest 8 文件 / 109 用例全绿（visual-coherence、garden-layers、garden、garden-reveal、garden-north、map、fog、water-occlusion）；完整 `pnpm check` exit 0：主 vitest **278 文件 / 2845 用例**全绿，vendor 四包 13/281、11/314、28/426、18/404 用例，`assets:check` 419 key / 419 URL，`assets:pass` 可走格 509 / 1782。日志 `.evidence/email/270/check.log`、`typecheck.log`、`vitest-related.log`、`assets-scan.log`。
+- 真 Chromium headless，390×844 CSS / DPR 2 / 触屏，独立 dev server 新端口 **5205**（改前基线采完重启后再采改后），脚本 `.evidence/email/270/verify-mail-270.mjs before|after`；报告 `.evidence/email/270/report.json`（+`before.json`/`after.json`/`evidence.json`），`ok=true`，checks 全 true，console 0 error，预览不改存档三槽/进度键。
+- **运行期调试快照**：`overview-all-8` 等 8 个状态逐座读取 8 张 Phaser lantern Image：改前 `displayWidth=164 displayHeight=280` → 改后 `displayWidth=82 displayHeight=140`（ratio 0.5/0.5），x/y/depth 8 处不变（1390/1778/1865/1278/1278/1778/1865/1403），origin `(0.5,1)`，`prepared.probeKeys` 全在锚定格（3 个/座）。对照机位 `east-pair-north`（用户截图位置 col38 两座灯，玩家 `[36,64]` 朝北）、`east-pair-east`（`[35,64]` 朝东两座灯同框当前可见）、`west-pair-north`（西侧 col10 两座灯）与 `overview-all-8`（整图已探索 + 相机 0.20× 单帧覆盖 8 座）。
+- **白雾/减弱**：`fog-visible` 两座灯 visible alpha 1；`fog-explored`（玩家北侧 6 格朝北）两座灯 explored visible alpha 0.87；`fog-unknown`（预览 `spot=24,14` 朝北）8 座全 unknown alpha 0 隐藏，相机移到东侧两座灯未知区（`after/fog-unknown-east-area-390x844.png`）只见乳白雾与建筑轮廓、无异常石灯剪影；`reduced`（`prefers-reduced-motion: reduce`）`h.reduced=true`/`garden.debug().reduced=true`，900ms 内 8 锦鲤位置/朝向/帧零变化、红绸停第 0 帧，石灯仍 82×140 正常。
+- 证据（全部 `.evidence/email/270/`）：对照板 `board-before-after.jpg`（三组同机位 before/after）、`board-overview-all-8.jpg`（8 座编号总览 before/after）、`board-fog-reduced.jpg`（改后白雾三态+reduced）、`board-user-ref-vs-after.jpg`（用户原图 vs 改后同位置）；390×844 CSS（780×1688 px）改后截图 `after/*-390x844.png` 8 张 + 改前 `before/*-390x844.png` 8 张；`report.json`/`before.json`/`after.json`/`evidence.json`；脚本 `verify-mail-270.mjs`/`make-evidence.py`；`before.log`/`after.log`/`regenerate.log`/`check.log`。
+- 遗留/边界：仅表现尺寸、元数据、探针、底图投影与资源目录字节；未改碰撞/通行/白雾算法/存档/关卡判定；未提交/推送、未发邮件、未打包 APK、未做实体手机验收。
+
+## 271 慈宁宫地图面板改用与御膳房同一套贴图预览（2026-12-21）
+
+用户邮件 uid=271（2026-12-20T21:14:23+08:00，主题「avm-慈宁宫修改6」）原话：「慈宁宫的地图看起来跟御膳房不一样，不是御膳房这种带完整贴图的。是否没有复用逻辑？是的话请复用。」截图 `.evidence/email/271/img0.jpg`（慈宁宫米黄底示意格 + 分区标题、无场景贴图）对照 `img1.jpg`（御膳房暗色遮罩 + 完整贴图缩略图，未探索格涂黑，去过区域显示完整细节与分区名、金色玩家点）。核实：改前御膳房 `buildMapPreview()/openMap()` 与慈宁宫 `drawCiningMap()/CiningMapOverlay` 确实是两套独立实现（慈宁宫按 ASCII 字符填米黄/灰蓝色块，未读任何地形贴图）；本次不是复制样式，而是把两关合并到同一公共件。
+
+### 公共件（唯一真值）
+
+- **`src/ui/area-map-model.ts`（纯函数，不 import Phaser）**：`AREA_MAP_IGNORE_POINTER_MS = 160`、`AREA_MAP_PALETTE`（底色/未探索 `#05060a`、网格 `rgba(242,239,230,0.06)`、分区暗底 `rgba(5,6,10,0.62)` + 米黄字 `rgba(242,239,230,0.92)`、金点 `#ffd166`、外环 `rgba(255,209,102,0.75)`、朝向扇形 `rgba(255,209,102,0.55)`、边框 `rgba(242,239,230,0.22)`、marker 开 `#ffd166` / 关 `#aab3c0` / 暗描边）、`AREA_MAP_TEXTS`（`深色 = 还没去过` / `点任意处关闭`）、`AREA_MAP_SCRIM = { color: 0x05060a, alpha: 0.88 }`、`AREA_MAP_TEXT_STYLE`（标题 26 / 提示 16 / 关闭 18，颜色与描边同御膳房旧值）、`planAreaMapLayout()`（720×设计高内居中 y = height/2+18，标题 mapTop−30、提示 mapBottom+26、关闭 mapBottom+62，`fit = min(1, (H−260)/mapH, (W−56)/mapW)`；390×844 两关 `fit=1`，御膳房坐标与改前逐项相同）、`areaMapPointToDesign()`、`areaMapZoneSeen()`。
+- **`src/ui/area-map-draw.ts`（`drawAreaMap(scene, spec, key)`，仅 type import Phaser，便于假 canvas 单测）**：两关唯一画布代码。① `#05060a` 铺底 → 底图：`terrain.single` 整图铺满（御膳房 `CH01_KITCHEN_ASSET_KEYS.map.kitchen`）或 `terrain.blocks` 逐块按 `col/row/cols/rows × tile` `drawImage` 拼（慈宁宫 8 块 terrain-0..7）；② 未探索格逐格 `fillRect(#05060a)` 整格涂黑 + 全图极淡网格；③ 分区名：`areaMapZoneSeen`（矩形内至少一格去过）才画，暗底条宽 `max(52, 文本宽+16)` × 高 20 + 米黄字 13px Songti；④ 可选 `markers`：门（矩形 + 关时中央竖闩）、桥（桥面线 + 上下栏杆，关时冷灰虚线 / 开时暖金实线）、狮（菱形）、出口（上箭头），全部暖金=开 / 冷灰=关 + 深色描边（`markerOutline`），形状区分不靠颜色；⑤ 玩家：可选朝向扇形（半径 11、±0.42rad，在金点之下）→ 暗晕 r7 → 金点 r4.5 → 金外环 r7.5（1.5px）；⑥ 外框 `rgba(242,239,230,0.22)` 2px；缺任何贴图或建 canvas 失败返回 `null`，不静默空画布。
+- **`src/ui/area-map.ts`（`AreaMapOverlay` + `AreaMapController`）**：屏幕层容器 `setScrollFactor(0).setDepth(SCREEN_LAYERS.stamp + 2)`（实测 7042），遮罩 `AREA_MAP_SCRIM`，图按 `fit` 缩放，标题/提示/关闭用 `makeSceneText` 同款字号颜色描边。`AreaMapController.open(spec)` 统一处理：单实例互斥、可选 `signature` 缓存（同签名 + 纹理还在则复用，否则 `drawAreaMap` 重画；失败不打开）、打开后 `scene.time.now + 160` 防误触、`scene.input.on('pointerdown')` 任意处关闭（`isPointerCloseBlocked` 可让御膳房首次看地图教学聚光挡住关闭）、`close()` 收监听/销毁覆盖层/默认释放纹理（`keepTextureOnClose: true` 时保留，慈宁宫签名缓存用）、`reset()/destroy()` 供场景复用/关停释放纹理与签名。`onOpened(layout)` 给御膳房聚光提供 `layout.toDesign()` 与 `hideCloseHint()`。
+
+### 两关接线（不复制画布 / 不复制打开逻辑）
+
+- **御膳房 `src/scenes/ch01-kitchen-scene.ts`**：删除 `buildMapPreview()`、`onMapPointerDown()`、`destroyMapOverlay()` 及 `mapOpen/mapOverlay/mapIgnorePointerUntil`；改为 `areaMapCtl: AreaMapController` + `get mapOpen()`（沿用 `restoreControl()`/`canOpenQuests()`/`onBack()` 等既有 `this.mapOpen` 读取点）。`openMap(onLocated?)` 仍保留全部既有守卫（菜单/对话/卡面/转场/出招/结束），只把 `{ room, tile: 12, explored, terrain: { single: CH01_KITCHEN_ASSET_KEYS.map.kitchen }, zones: KITCHEN_ZONES, player }` 交给 `areaMap().open({ textureKey: 'kitchen-map-preview', title: '${room.title} · 地图', ... })`；打开成功后收底部操作条 `actionHidden=true` + 禁用摇杆；`isPointerCloseBlocked` 对应原 `if (this.tutorial?.active) return;`；`onClosed` 恢复 `actionHidden=false` + `restoreControl()`；`onLocated` 聚光用同一 `layout.toDesign(player.position)`（与旧公式逐值相同）。`closeMap()` 仅 `this.areaMapCtl?.close()`；`resetState()`/`onShutdown()` 调 `destroy()` 并置空。
+- **慈宁宫 `src/scenes/ch01-cining-scene.ts`**：删除 `CiningMapOverlay/drawCiningMap` 直连、`mapOpen/mapOverlay/mapSignature/mapIgnorePointerUntil` 字段与 `onMapPointerDown()`；改为 `areaMapCtl: AreaMapController`（`keepTextureOnClose: true`、`onClosed: () => syncHud()`）+ `get mapOpen()`。`openMap()` 保留 `if (this.mapOpen || this.hardPaused() || this.enemies?.busy === true) return;`，构造 `CiningMapView` 后 `areaMap().open({ textureKey: CINING_MAP_TEXTURE_KEY, title: '${room.title} · 地图', signature: ciningMapSignature(view), draw: ciningAreaMapDrawSpec(view) })`；打开后 `look.reset()` + `syncHud()`；失败 `notify('地图绘制失败')`。`closeMap()` 仅委托 `close()`；`init()`/`onShutdown()` 调 `destroy()` 并置空（`destroy` 负责移除 `cining-map-preview` 纹理与签名）。`onBack()`（返回键）/HUD「地图」按钮再点一次仍走 `closeMap()`。
+- **慈宁宫适配器 `src/ui/cining-map.ts`**：由 238 行画布/覆盖层实现缩为纯数据适配——`CINING_MAP_TEXTURE_KEY='cining-map-preview'`；`CINING_MAP_TERRAIN_BLOCKS` 把 `CINING_MAP_BLOCKS`（8 块 24×18）逐块映射为 `{ key: CINING_ASSET_KEYS.map.terrain[block.index], col, row, cols, rows }`（不手写资源 key）；`ciningAreaMapDrawSpec(view)` 返回 `{ room, tile: CINING_MAP_TILE=12, explored, terrain: { blocks }, zones: view.zones, markers: ciningMapMarkers(view), player: view.player, facingRad: ciningMapFacingWedge(view.facing) }`。**保留/迁移的附加信息**：门（西花门/东铃门/北拱门，开/关形状与颜色区分）、桥（西半桥/东半桥/双闩，开实线暖金 / 关虚线冷灰）、四狮（菱形，金=北庭已通 / 冷灰=未通）、出口（上箭头，完成金/未完冷灰）、玩家朝向扇形、14 个分区名（仅已去分区）全部保留；`ciningMapMarkers(view)` 仍只在整组门/桥/狮/出口/分区至少一格已探索时才输出（未探索一个不画）。
+- **`src/ui/cining-map-model.ts`**：保留 `CINING_MAP_TILE`（11→**12**，48×72 → 576×864）、`CiningMapRect/GateSet/View`、`CiningMapMarker`、`ciningMapMarkers`、`ciningMapSignature`、`ciningMapFacingWedge`；删除旧米黄三态画法专用的 `CINING_MAP_COLORS` / `CiningMapTileStyle` / `ciningMapTileStyle`（带贴图预览不再按 ASCII 填色块）。
+
+### 护栏与测试
+
+- 新增 `test/area-map.test.ts`（14 条）：模型数值与御膳房旧值逐项对齐（布局 384×768 → 中心 797/标题 383/提示 1207/关闭 1243；`toDesign` 与旧公式同值；遮罩/字号/文案/160ms）；慈宁宫 576×864 在 720×1558 内不溢出、矮屏 fit 缩小仍不叠；假 canvas 逐条断言 `drawAreaMap`：单图铺满、未探索 `16−3` 格 `#05060a` 涂黑、6 条网格线 0.06、只画已去分区（未去不画）、玩家金点/外环/朝向扇形顺序与半径、8 块贴图 2 列 × 4 行 `drawImage` 目标矩形 `[0/288, 0/216/432/648, 288, 216]`、门/桥/狮/出口形状与开/关配色及暗描边、缺贴图返回 null；慈宁宫适配器 8 块坐标/key 与 `CINING_MAP_BLOCKS`/`CINING_ASSET_KEYS.map.terrain` 对齐、`ciningAreaMapDrawSpec` 全字段接线；源码级护栏：两场景都 `new AreaMapController` + `this.areaMap().open` + `close/destroy`，场景与适配器内无 `createCanvas/drawImage/makeSceneText/on('pointerdown')/setDepth` 第二份实现，全仓库地图 canvas 只在 `area-map-draw.ts`（1 处 `createCanvas`）。
+- 更新 `test/cining-scene.test.ts`（旧三态米黄测试改为贴图预览数据/12px/适配器接线；init 断言改控制器复位；地图源码护栏改共享接线）、`test/cining-map-cache.test.ts`（签名交给公共控制器复用、`keepTextureOnClose:true`、销毁释放）、`test/kitchen-encounter-lifecycle.test.ts`（地图预览走公共 `drawAreaMap`/场景无画布代码；原生屏幕层控制器与三关闭路径；160ms/actionHidden/恢复回调）、`test/cining-scene-quests.test.ts`（openMap 切片终点改 `closeMap`）。`test/cining-map.test.ts`（28 条）、`test/cining-map-cache.test.ts` 原有模型/缓存用例保持通过。
+
+### 验证（2026-12-21）
+
+- `pnpm typecheck` exit 0；相关 vitest 8 文件 / **154 用例**全绿（`area-map`、`cining-scene`、`cining-map-cache`、`cining-scene-quests`、`kitchen-encounter-lifecycle`、`kitchen-movement`、`ch01-kitchen-guide`、`cining-map`）；完整 `pnpm check` exit 0：主 vitest **279 文件 / 2858 用例**（较上一轮 +1 文件 / +13 用例），vendor 四包 13/281、11/314、28/426、18/404 用例，`assets:check` 419 key / 419 URL，`assets:pass` 可走格 509 / 1782。日志 `.evidence/email/271/{typecheck,vitest-related,check}.log`。资源未增删，无需重跑 `assets:scan`。
+- 真 Chromium headless，390×844 CSS / DPR 2 / 触屏 / 移动端，独立 dev server 新端口 **5206**（旧进程未复用），脚本 `.evidence/email/271/verify-mail-271.mjs before|after`（before 基线由改前旧代码重建于独立临时副本端口 5207 采集，未回滚工作树），报告 `.evidence/email/271/report.json` `ok=true`、15 项 checks 全 true、console 0 error、预览不改存档三槽/进度键。
+- **慈宁宫部分探索**（677/3456 格；见 `after/cining-partial-390x844.png`）：纹理 576×864（12px/格，Image 显示 576×864@360,797，`fit=1`，容器 depth 7042、scrollFactor 0）；未探索黑格 `2739/2739` 内部像素全部 `#05060a`（另有 40 个未探索格被已去分区的标题条/玩家圆点覆盖，不计入纯黑判定）；已探索 `673/677` 有贴图细节（`stdL` 均值 15.39），与独立拼出的 8 块 1152×864 地形整图逐像素吻合 `635/677`（未吻合为分区名/标记/玩家覆盖，吻合格平均通道差 ≤2.5 判定线内）；去过的 6 个分区（南夹道/南岸三岔/断桥池/西花院/石花桥座/南露台）有米黄标题（wheat 像素 213–494），未去的 8 个（东石院/铜铃桥座/西廊/东廊/四狮水庭/北夹道/殿后夹道/往坤宁宫）标题区域 0 亮像素；玩家金点 5×5 邻近 25 像素全金、外环 24/24 方向暖色增量、朝北扇形相对纯地形暖色增量成立；西花门/西半桥标记可见（冷灰关态）。
+- **慈宁宫全部探索**（3456/3456 格；`after/cining-full-390x844.png`）：整张彩色贴图铺满 576×864，未探索 0 格；`3447/3456` 格有贴图细节，`3335/3456` 格与拼图逐像素吻合（其余为 14 分区名 12 门/桥标记 4 狮 1 出口 1 玩家覆盖）；14 个分区名全部出现（wheat 158–739）；金点 + 外环 + 朝下扇形正确。对照板 `board-after-three-states.jpg` 可见金/灰色门桥狮出口、14 个分区名与完整宫苑地形。
+- **御膳房对照（不回归）**：384×768（32×64@12px）纹理与改前逐项相同；Image 384×768@360,797、标题「御膳房 · 地图」383、提示 1207、关闭 1243、遮罩 `0x05060a/0.88`、depth 7042、三条文本字号/颜色/描边与改前 `before.json` 完全相等；未探索 `1609/1609` 纯黑、已探索 `414/419` 与整张 `img.map.ch01.kitchen` 逐像素吻合。改前/改后同机位整页截图 `beforeAfterPixelDiff.kitchen-map = 0`（0 像素变化）；与改代码前原始旧截图（`before-original/kitchen-map-390x844.png`，hud=1）裁掉顶部 HUD/工具条后的中央面板区域逐像素最大差 0（`baselineCrossCheck`）。
+- **交互**（改后两关各一轮真键鼠）：打开后 160ms 内同一下 `pointerdown` 不关闭（防误触）；地图打开时按住 W 650ms 玩家位置不变（慈宁宫另断言巡逻敌人位置不变，世界暂停）；真实鼠标点击屏幕任意处关闭；关闭后按住 W 玩家恢复移动（慈宁宫巡逻恢复移动）；再次打开后按 `Escape`（框架 back 链 → `onBack`）关闭；御膳房打开时 `actionHidden=true`/摇杆禁用、关闭恢复；预览 localStorage 三槽+进度键全程不变。
+- 证据（全部 `.evidence/email/271/`）：改前/改后对照板 `board-before-after.jpg`（三行：慈宁宫部分探索 / 慈宁宫全探索 / 御膳房对照）、改后三态板 `board-after-three-states.jpg`；390×844 CSS（780×1688 px）截图 `after/cining-partial-390x844.png`、`after/cining-full-390x844.png`、`after/kitchen-map-390x844.png` 与 `before/` 同名基线（`before-original/` 保留改代码前第一轮原始旧截图，hud=1）；`report.json` / `before.json` / `after.json` / `pixel-evidence.json`；脚本 `verify-mail-271.mjs` / `make-evidence.py` 与 `before.log` / `after.log` / `typecheck.log` / `vitest-related.log` / `check.log`。
+- 边界/遗留：只改地图面板表现与共享模块，未改 `cining-map-model.ts` 纯标记/签名/朝向语义（除删旧米黄填色函数、`CINING_MAP_TILE` 11→12）、地图/碰撞/白雾/探索/存档/战斗/资源；未重跑 `tools/compose-cining-map.py`（直接使用现成 8 块已更新地形贴图），未新增素材；未 git commit/push、未发邮件、未打包 APK、未做实体手机验收。
+
+
+## 272 慈宁宫海棠树按完整树冠重新切片（2026-12-21）
+
+用户邮件 uid=272（主题「avm-慈宁宫修改7」）原话：「这颗桃花树，素材右边被裁剪了一点，显得很不自然。请想办法解决。」截图 `.evidence/email/272/img0.jpg`。
+
+### 根因与修法（零 AI 计费，纯重新切片）
+
+- 源图 `sheet-B-standees.png` 两格树冠完整（alpha>16：左上格 x 56..967 / y 99..950、右上格局部 x 60..959 / y 110..945）；根因是 `tools/slice-cining-materials.py` 旧切片窗口宽 940、右界 936（盛花）/894（枯枝），裁掉 x 936..967 / 894..959 的右侧花枝（alpha>16 共 1736 / 803 像素）。不需要重生成素材。
+- 脚本改为 `TREE_CROP_WIDTH = 1080`、根脚中心由 `tree_root_cx()` 实测：盛花 460、枯枝 452（旧枯枝 424 偏左 28px）；纵向基线不变（y 82..938 / 92..938，只裁 y≥938 泥地/落瓣）；`build_tree_slice()` 断言源 bbox 距窗口左右 ≥24 源px、顶部 ≥8、输出切片左右 ≥8 整列 alpha==0。新增只读体检 `--check` / 反向自检 `--selftest`（不写文件）。
+- 产物：`assets-src/cining-polish/slices/tree-bloom.png` 384×304（旧 334×304）、`tree-bare.png` 388×304（旧 338×304）；`public/assets/img/map/ch01/cining/standees/tree-bloom.webp` 56,204 B / `tree-bare.webp` 54,306 B（仍 q92/method=6）；最右 alpha>16 内容列距边界 11 / 12 px，完全透明列 9 / 9；与源图按新窗口重切的 alpha 逐像素相等（内容完整）。
+- 重跑 `tools/compose-cining-map.py`：仅 `src/world/cining-map.gen.ts` 两株树立物变化——`tree-bloom w 668→768`、`tree-bare w 676→776`，h 仍 608，x/y/col/row/flip 与深度（1684 / 1709）不变；探针盛花 35→36 格、最大列 11→12（新增 (12,51,0.123) 等），枯枝 28 格、最大列 45→46（新增 (46,53,0.096) 等）；探针覆盖 alpha>24 树冠像素 99.66% / 97.29%（右 1/4 100% / 97.44%）。8 块地形、4 块水面装饰、4 张红绸、`core/save_cining.webp` 重生成后字节全部不变（底图树影/落瓣/红绸锚点不动）。
+- 白雾/遮挡：`add_standee()` 自动按新 alpha 重算探针；`ciningRevealForPreparedCanopy` 逻辑与 nearActor 4 格规则未改；实机三态 visible alpha 1 / explored 0.87 / unknown 隐藏 0。通行/碰撞只读 ASCII 与 `CINING_PROPS`，不受立物 w/h 影响。
+
+### 护栏与文档
+
+- `test/cining-visual-coherence.test.ts` 新增 3 条（邮件 272）：切片/运行时 webp 右缘透明余量与源图 alpha 逐像素一致（含旧窗口自检判红）、gen 两株 w/h/锚点/翻转/深度/探针与切片重算一致、设计定位/红绸锚点不变与生成器不退回窄窗。
+- 同步 `docs/CINING-VISUAL-REVIEW.md` §15、`docs/ASSET-CREDITS.md` §33、`docs/ASSET-PIPELINE.md`「慈宁宫海棠树切片护栏」。
+
+### 验证（2026-12-21）
+
+- `python3 tools/slice-cining-materials.py --check --selftest` exit 0（`ok=true`，`sourceChecked=true`，`failures=[]`）；旧切片体检 exit 1（右缘透明列 0、与源图重切不一致）。
+- `python3 tools/slice-cining-materials.py` 重生 12 张切片：仅 4 个树文件（2 PNG + 2 webp）哈希变化；`python3 tools/compose-cining-map.py` 重生后仅 `src/world/cining-map.gen.ts` 两行树立物变化，其余生成资产哈希全部不变。
+- `pnpm assets:scan`（427 文件）→ `pnpm assets:check`（419 key / 419 url）通过。
+- 真 Chromium headless 390×844 CSS / DPR 2 / 触屏，独立 dev server 新端口 5208（旧进程未复用，采完已停）；`verify-mail-272.mjs before|after` 均 PASS（改后 checks: twoTrees / anchorsDepthUnchanged / previewNoSave / fogThreeStates / edgesNotCut / sourcePixelComplete / probesCoverRightCrown / terrainUnchanged / otherAssetsUnchanged 全 true，console 0 error）。
+- `pnpm typecheck` exit 0；相关 vitest 11 文件 / 157 用例全绿（`test/cining-visual-coherence.test.ts` 18 条，其中邮件 272 新增 3 条；另有 garden / garden-layers / garden-reveal / garden-north / map / fog / water-occlusion / koi / map-cache / scene）；完整 `pnpm check` exit 0：主 vitest **279 文件 / 2861 用例**全绿，vendor 四包 13/281、11/314、28/426、18/404 用例，`assets:check` 419 key / 419 URL，`assets:pass` 可走格 509 / 1782。日志 `.evidence/email/272/{typecheck,vitest-related,check}.log`。
+- 证据（全部 `.evidence/email/272/`）：对照板 `board-before-after.jpg`、`board-slice-right-edge.jpg`；390×844 改后截图 `after/west-bloom-centered-390x844.png`、`after/west-bloom-follow-390x844.png`、`after/west-bloom-hud-390x844.png`、`after/east-bare-centered-390x844.png`、`after/east-bare-follow-390x844.png` 与改前 `before/` 同名；`report.json`/`before.json`/`after.json`/`slice-check.json`/`slice-check-old.json`/`pixel-evidence.json`/`gen.diff`；脚本 `verify-mail-272.mjs`、`make-evidence.py`；日志 `verify-before.log`/`verify-after.log`/`regenerate-slice.log`/`regenerate-compose.log`/`typecheck.log`/`vitest-related.log`/`check.log`。
+- 遗留/边界：仅重新切片 + 元数据/探针；未改通行/碰撞/白雾算法/剧情/存档/红绸落点；零 AI 计费；未 git commit/push、未发邮件、未打包 APK、未做实体手机验收。

@@ -16,6 +16,7 @@
 输出
 ----
   public/assets/img/map/ch01/cining/terrain-0..7.webp   2×4 块，每块 1152×864（24×18 格 @48px）
+  public/assets/img/map/ch01/cining/water-deco-*.webp   荷叶等水面装饰独立层（RGBA，仅非空分块）
   public/assets/img/map/ch01/cining/silk.webp            红绸摆尾 4 帧横排（每帧 36×34）
   src/world/cining-map.gen.ts                            运行时元数据（块/水面/树/红绸/落花）
   .tmp/cining-inspect/cining-full.png / cining-zoom-*.png 预览
@@ -64,6 +65,12 @@ STANDEE_KEY = {
     "hedge-h": "img.map.ch01.cining.standee.hedgeH",
     "peony-pink": "img.map.ch01.cining.standee.peonyPink",
     "peony-white": "img.map.ch01.cining.standee.peonyWhite",
+}
+# 2026-12-20 邮件 270：石灯显示宽高减半（原 164×280 → 82×140 设计 px）。
+# 值为「相对默认 2× 显示的倍率」：0.5 = 按源图自然尺寸 1× 显示（素材文件仍为 82×140，不重切、不重生成）；
+# 立物的显示占位、alpha 探针包围盒与底图接触影都只读这一张表。
+STANDEE_DISPLAY_FACTOR = {
+    "lantern": 0.5,
 }
 _SPRITE_CACHE: dict[str, Image.Image] = {}
 
@@ -373,6 +380,9 @@ def main() -> None:
     assert len(terrain) == ROWS and all(len(r) == COLS for r in terrain), "terrain must be 48x72"
 
     img = Image.new("RGBA", (COLS * S, ROWS * S), rgba(P["stone"]))
+    # 2026-12-20 邮件 268：荷叶不再烘进地形底图（那样会永远在锦鲤下面），
+    # 改烘到同尺寸透明 deco 层，运行时叠在「锦鲤 + 半透明水面」之上、桥面/角色/白雾之下。
+    deco_img = Image.new("RGBA", img.size, (0, 0, 0, 0))
 
     def cell_xy(c: int, r: int) -> tuple[int, int]:
         return c * S, r * S
@@ -381,16 +391,25 @@ def main() -> None:
     standee_dedupe: set[tuple[str, int, int]] = set()
 
     def add_standee(name: str, x_src: float, y_src: float, *, flip: bool = False) -> dict:
-        """登记一个立物（源图坐标：根底锚点）；自动计算不透明覆盖格权重供白雾/遮挡用。"""
+        """登记一个立物（源图坐标：根底锚点）；自动计算不透明覆盖格权重供白雾/遮挡用。
+
+        默认显示尺寸 = 源图自然像素 ×2（设计 px）；STANDEE_DISPLAY_FACTOR 里的例外（石灯 0.5）
+        先按倍率缩小 alpha 占位再算探针，x/y 根底锚点与 col/row 锚定格保持不变。
+        """
         sp = sprite(name)
         key = (name, int(round(x_src)), int(round(y_src)))
         if key in standee_dedupe:
             return next(s for s in standees if (s["_name"], s["_xs"], s["_ys"]) == (name, int(round(x_src)), int(round(y_src))))
         standee_dedupe.add(key)
+        factor = STANDEE_DISPLAY_FACTOR.get(name, 1.0)
         alpha_src = sp.getchannel("A")
         if flip:
             alpha_src = alpha_src.transpose(Image.Transpose.FLIP_LEFT_RIGHT)
         aw, ah = alpha_src.size
+        if factor != 1.0:
+            aw = max(1, int(round(aw * factor)))
+            ah = max(1, int(round(ah * factor)))
+            alpha_src = alpha_src.resize((aw, ah), Image.LANCZOS)
         left, top = x_src - aw / 2, y_src - ah
         import numpy as _np
         am = _np.array(alpha_src)
@@ -424,8 +443,9 @@ def main() -> None:
         return rec
 
     def bake_sprite(name: str, x_src: float, y_src: float, *, width: int | None = None,
-                    flip: bool = False, tint: tuple[int, int, int] | None = None, alpha: int = 255) -> None:
-        """把透明小贴片烘进底图（根底锚点）；用于荷叶/落瓣堆等贴地装饰。"""
+                    flip: bool = False, tint: tuple[int, int, int] | None = None, alpha: int = 255,
+                    target: Image.Image | None = None) -> None:
+        """把透明小贴片烘进目标层（默认底图，根底锚点）；荷叶走独立水面装饰层，落瓣堆仍烘底图。"""
         sp = sprite(name)
         if width is not None and width != sp.width:
             sp = sp.resize((width, max(1, round(sp.height * width / sp.width))), Image.LANCZOS)
@@ -439,7 +459,9 @@ def main() -> None:
         if alpha < 255:
             a = sp.getchannel("A").point(lambda v: int(v * alpha / 255))
             sp.putalpha(a)
-        img.alpha_composite(sp, (int(round(x_src - sp.width / 2)), int(round(y_src - sp.height))))
+        (target if target is not None else img).alpha_composite(
+            sp, (int(round(x_src - sp.width / 2)), int(round(y_src - sp.height)))
+        )
 
     walls: set[tuple[int, int]] = set()
     water: set[tuple[int, int]] = set()
@@ -585,7 +607,10 @@ def main() -> None:
         A.draw_water_region(img, comp, S)
         A.draw_bank_edges(img, comp, S)
     A.draw_bridge_stubs(img, bridge_cells, S, water=water, walls=walls)
-    # 荷叶/莲苞（水面贴饰，烘进底图；避开桥格行）与地面落瓣堆
+    # 荷叶/莲苞（水面贴饰）：2026-12-20 邮件 268 从底图拆到独立透明水面装饰层（deco_img），
+    # 运行时盖在锦鲤与半透明水面之上；位置/尺寸仍与旧版底图烘焙完全一致。
+    lotus_clusters: list[dict] = []
+    lotus_sprite = sprite("lotus")
     for (lx, ly, lw) in [
         (18.0 * S, 41.7 * S, 126), (21.2 * S, 46.2 * S, 112),
         (28.0 * S, 41.7 * S, 126), (31.1 * S, 46.2 * S, 112),
@@ -594,7 +619,13 @@ def main() -> None:
         if 0 <= lx < COLS * S and 0 <= ly < ROWS * S and water:
             cell = (int(lx // S), int((ly - 4) // S))
             if cell in water:
-                bake_sprite("lotus", lx, ly, width=lw)
+                bake_sprite("lotus", lx, ly, width=lw, target=deco_img)
+                lh = round(lotus_sprite.height * lw / lotus_sprite.width)
+                lotus_clusters.append({
+                    "x": int(round(lx * 2)), "y": int(round(ly * 2)),
+                    "w": lw * 2, "h": lh * 2,
+                    "col": cell[0], "row": cell[1],
+                })
 
     if "--debug-art" in sys.argv:
         img.convert("RGB").crop((14*S,37*S,24*S,49*S)).save(PREVIEW / "dbg-after-water.png")
@@ -809,7 +840,9 @@ def main() -> None:
 
     for (c, r) in sorted(lantern_cells):
         cx, cy = center(c, r)
-        A.draw_contact_shadow(img, cx + 4, cy + 34, 26, 10, alpha=88)
+        # 2026-12-20 邮件 270：石灯显示宽高减半，底图里的根脚接触影同比减半（x/y 锚点 cy+34 不动）。
+        lantern_factor = STANDEE_DISPLAY_FACTOR["lantern"]
+        A.draw_contact_shadow(img, cx + 4 * lantern_factor, cy + 34, 26 * lantern_factor, 10 * lantern_factor, alpha=88)
         add_standee("lantern", cx, cy + 34)
 
     # 5g) 海棠树（只有西院盛花 / 东院枯枝两株；北庭无树，不画水面倒影）
@@ -886,9 +919,11 @@ def main() -> None:
 
     # ---- 8) 整体淡淡日光/冷影（不盖字、不加黑角——白雾/战斗层各自处理）
     img = A.draw_light_wash(img, alpha=16)
+    deco_img = A.draw_light_wash(deco_img, alpha=16, preserve_alpha=True)
 
     # ---- 9) 切块导出 8 块（24×18 格 @48px = 1152×864）
     blocks = []
+    deco_blocks = []
     full_rgb = img.convert("RGB")
     for br in range(BLOCK_ROWS):
         for bc in range(BLOCK_COLS):
@@ -902,6 +937,16 @@ def main() -> None:
                 "col": bc * BLOCK_W, "row": br * BLOCK_H, "cols": BLOCK_W, "rows": BLOCK_H,
                 "w": BLOCK_W * S, "h": BLOCK_H * S,
             })
+            # 水面装饰独立层：只导出非空分块（RGBA；与 terrain 同尺寸/同网格/同 2× NEAREST 显示）。
+            deco_block = deco_img.crop(box)
+            if deco_block.getchannel("A").getbbox() is not None:
+                save_webp_atomic(deco_block, OUT_DIR / f"water-deco-{idx}.webp", quality=92, method=6)
+                deco_blocks.append({
+                    "index": idx, "key": f"img.map.ch01.cining.waterDeco{idx}",
+                    "url": f"assets/img/map/ch01/cining/water-deco-{idx}.webp",
+                    "col": bc * BLOCK_W, "row": br * BLOCK_H, "cols": BLOCK_W, "rows": BLOCK_H,
+                    "w": BLOCK_W * S, "h": BLOCK_H * S,
+                })
 
     # ---- 11) 预览
     full_rgb.resize((COLS * S // 3, ROWS * S // 3), Image.LANCZOS).save(PREVIEW / "cining-full.png")
@@ -1017,6 +1062,19 @@ def main() -> None:
     lines.append("export const CINING_MAP_COLS = 48;")
     lines.append("export const CINING_MAP_ROWS = 72;")
     lines.append("")
+    lines.append("/** 水面装饰独立层（荷叶/莲苞等，2026-12-20 邮件 268 从底图拆出）：与地形同块同坐标，")
+    lines.append(" *  仅非空分块；运行时叠在锦鲤与半透明水面之上、C4 桥面/角色/白雾之下。 */")
+    lines.append("export const CINING_MAP_WATER_DECORS: readonly CiningMapBlock[] = [")
+    for b in deco_blocks:
+        lines.append("  { " + ", ".join(f"{k}: {json.dumps(v)}" for k, v in b.items()) + " },")
+    lines.append("];")
+    lines.append("")
+    lines.append("/** 荷叶/莲苞簇世界矩形（底根中心锚点 x/y + w/h；与独立装饰层同一批烘焙坐标，供遮挡验收对拍）。 */")
+    lines.append("export const CINING_MAP_WATER_LOTUS: readonly { readonly x: number; readonly y: number; readonly w: number; readonly h: number; readonly col: number; readonly row: number }[] = [")
+    for l in lotus_clusters:
+        lines.append("  { " + ", ".join(f"{k}: {json.dumps(v)}" for k, v in l.items()) + " },")
+    lines.append("];")
+    lines.append("")
     lines.append("/** 水面连通块的外接格矩形 [c0,r0,c1,r1)（运行时画水纹用）。 */")
     lines.append("export const CINING_MAP_WATER_RECTS: readonly (readonly [number, number, number, number])[] = [")
     for w in water_rects:
@@ -1051,7 +1109,8 @@ def main() -> None:
         lines.append("  { " + ", ".join(f"{k}: {json.dumps(round(v) if isinstance(v, float) else v)}" for k, v in p.items()) + " },")
     lines.append("];")
     lines.append("")
-    lines.append("/** 立物清单（按根底 y 由 garden 用 characterDepth 与角色同表排序；贴图源像素 = w/2 × h/2，整数 2× 显示）。 */")
+    lines.append("/** 立物清单（按根底 y 由 garden 用 characterDepth 与角色同表排序；默认贴图源像素 ×2 整数显示；")
+    lines.append(" *  石灯例外：STANDEE_DISPLAY_FACTOR 0.5 倍率 = 1× 源图 82×140 显示，探针按同一半尺寸预计算）。 */")
     lines.append("export const CINING_MAP_STANDEES: readonly CiningMapStandee[] = [")
     for s in standees:
         probes_s = ", ".join(f"{{ col: {p['col']}, row: {p['row']}, weight: {p['weight']} }}" for p in s["probes"])
@@ -1071,6 +1130,8 @@ def main() -> None:
 
     manifest = {
         "tile": S, "cols": COLS, "rows": ROWS, "blocks": blocks,
+        "waterDecors": deco_blocks,
+        "waterLotus": lotus_clusters,
         "draft": draft, "trees": trees, "zones": [z["id"] for z in zones],
         "waterRects": water_rects, "silkAnchors": silk_anchors,
         "terrainSource": "draft" if draft else "C1",
@@ -1079,6 +1140,8 @@ def main() -> None:
     (PREVIEW / "cining-map-manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2))
     total = sum((OUT_DIR / f"terrain-{i}.webp").stat().st_size for i in range(8))
     print(f"[cining] {'DRAFT' if draft else 'C1'} terrain -> 8 blocks {BLOCK_W * S}x{BLOCK_H * S}, total {total / 1024:.0f} KB (webp)")
+    deco_total = sum((OUT_DIR / f"water-deco-{b['index']}.webp").stat().st_size for b in deco_blocks)
+    print(f"[cining] water decors -> {len(deco_blocks)} blocks ({[b['index'] for b in deco_blocks]}), total {deco_total / 1024:.1f} KB (webp)")
     print(f"[cining] standees {len(standees)}: " + ", ".join(f"{s['name']}@{s['col']},{s['row']}" for s in standees))
     print(f"[cining] meta -> {GEN_TS.relative_to(ROOT)}")
 

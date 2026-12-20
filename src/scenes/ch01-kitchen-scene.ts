@@ -32,6 +32,7 @@ import {
   rememberFogMask,
 } from '../world/kitchen-fog-memory';
 import { buildKitchenHud, kitchenSlots } from '../ui/ch01-kitchen-hud';
+import { AreaMapController } from '../ui/area-map';
 import { destroyExplorePickup, getExplorePickup, type ExplorePickup } from '../ui/explore-pickup';
 import { actionBoxOrigin, effectiveStick } from '../ui/control-layout';
 import { interactHint } from '../ui/interaction-hint';
@@ -116,6 +117,15 @@ import {
   tileKey,
 } from '../map/core/vision';
 import { findInteractableNear, interactableCenter, tileCenter, worldToTile } from '../map/core/room';
+import {
+  KITCHEN_FROM_CINING_FACING,
+  KITCHEN_FROM_CINING_TILE,
+  KITCHEN_POSTGAME_CHECKPOINT,
+  KITCHEN_POSTGAME_FLAG,
+  isKitchenPostgameFlags,
+  isKitchenReturnPayload,
+} from '../map/core/cining-kitchen-door';
+import { KITCHEN_RETURN_CINING_LABEL } from '../story/cining-kitchen-return';
 import { KITCHEN_PLAYER_FOOT } from '../map/player-foot';
 import {
   facingFromVector,
@@ -438,6 +448,11 @@ interface KitchenRetryData {
   /** 从战斗打回来时保持预览态，不写真实进度。 */
   readonly preview?: boolean;
   /**
+   * 通关后回传膳门态（邮件 uid=266 修正）：战斗返场 / 重开时保持通关自由活动，
+   * 不回到普通探索、不写 `kitchen.explore`、不重播剧情任务。
+   */
+  readonly postgame?: boolean;
+  /**
    * 战斗结束后回到哪（**遇敌点**，不是出生点）。
    *
    * 旧实现一律回 `room.spawn.at`，用户实测「战斗后回到起始点」——
@@ -684,11 +699,8 @@ export class Ch01KitchenScene extends UIScene {
   private dialogueOnDone: (() => void) | null = null;
   private readonly history = new DialogueHistory();
   private historyModal: ModalHandle | null = null;
-  /** 区域地图：原生屏幕层（打开时暂停世界，和菜单同等待遇）。 */
-  private mapOpen = false;
-  private mapOverlay: Phaser.GameObjects.Container | null = null;
-  /** 打开地图的这一下 pointerdown 不能立刻把它关掉。 */
-  private mapIgnorePointerUntil = 0;
+  /** 区域地图：公共 `AreaMapController`（原生屏幕层，打开时暂停世界，和菜单同等待遇）。 */
+  private areaMapCtl: AreaMapController | null = null;
   private static readonly MAP_PREVIEW_KEY = 'kitchen-map-preview';
   private static readonly MAP_TILE = 12;
   private failureStreak: FailureStreak | null = null;
@@ -715,6 +727,8 @@ export class Ch01KitchenScene extends UIScene {
   /** 预览旋钮：`alert=` 直接设警觉，`chasers=` 让前 N 只怪直接追你。 */
   private previewAlert: number | null = null;
   private previewChasers = 0;
+  /** 从慈宁宫南门洞返回 / 读回通关态存档：御膳房处于「已完成、可回走」的自由活动态（邮件 uid=266）。 */
+  private postgame = false;
   /** 从检查点恢复时直接跳到哪一幕。 */
   private resumePhase: 'explore' | 'done' | null = null;
   private ended = false;
@@ -953,6 +967,8 @@ export class Ch01KitchenScene extends UIScene {
     this.previewChasers = 0;
     this.resumePhase = null;
     this.restore = null;
+    // init 独有：`resetState()` 不清它（同 retryPayload，见 AGENTS §27）。
+    this.postgame = false;
     // 场景实例会被复用：这些「一次运行内有效」的闩必须在每次进入时清零，
     // 否则打完一场回来 `encountering` 永远是 true —— 再遇怪也不触发战斗（2026-11-29 实测）。
     this.encountering = false;
@@ -994,6 +1010,11 @@ export class Ch01KitchenScene extends UIScene {
     if (data !== null && typeof data === 'object' && (data as { preview?: unknown }).preview === true) {
       this.preview = true;
     }
+    // 从慈宁宫南门洞「返回御膳房」：进入通关后的回传膳门态（预览另带 preview 标记，不写盘）。
+    if (isKitchenReturnPayload(data)) {
+      this.postgame = true;
+      if (data.preview === true) this.preview = true;
+    }
     if (data !== null && typeof data === 'object' && 'resume' in data) {
       const resume = (data as { resume?: unknown }).resume;
       if (resume === 'explore' || resume === 'done') this.resumePhase = resume;
@@ -1003,6 +1024,8 @@ export class Ch01KitchenScene extends UIScene {
       this.retried = true;
       this.failureStreak = data.failureStreak ?? null;
       this.retryPhase = data.retry ?? 'explore';
+      // 通关态下的战斗返场 / 重开：继续留在通关自由活动态（邮件 uid=266 修正）。
+      if (data.postgame === true) this.postgame = true;
       // 已清怪：战斗回来带一个 id，失败重开带逗号分隔的一串（背刺变身不清场也说不过去）。
       if (data.cleared) {
         for (const id of data.cleared.split(',')) {
@@ -1017,6 +1040,8 @@ export class Ch01KitchenScene extends UIScene {
     // 读档：`{ restore: SaveDataV1 }`（由 `restoreSaveFromScene()` 统一投递）。
     // 存档只写在自由探索，所以恢复目标就是「进入 explore」；位置/BGM 在 create 里落。
     this.restore = readRestorePayload(data);
+    // 通关态存档（在御膳房回走时手动存的档）：flags 里的标记把读档落回同一个回传膳门态。
+    if (this.restore && isKitchenPostgameFlags(this.restore.flags)) this.postgame = true;
     if (this.restore || this.resumePhase || this.retried) {
       const source = this.restore ?? data;
       const previous = source && typeof source === 'object' && 'kitchenRecap' in source
@@ -1025,15 +1050,17 @@ export class Ch01KitchenScene extends UIScene {
       this.recap = previous ?? newKitchenRecap(true);
     }
     // 读档不复活已经背刺掉的巡逻：`saveToSlot()` 把它们写进 flags['kitchen.cleared']。
-    const carried = this.restore?.flags['kitchen.cleared'];
+    // 通关回传膳门态例外（邮件 uid=266 修正）：返回御膳房时巡逻敌人全部重置刷新，
+    // 通关态存档也不写清怪记录——读档同样按正常巡逻配置全员在场，不能变成无敌人。
+    const carried = this.postgame ? undefined : this.restore?.flags['kitchen.cleared'];
     if (typeof carried === 'string') {
       for (const id of carried.split(',')) {
         if (id !== '') this.clearedEnemies.add(id);
       }
     }
-    // 只有「从头进本节」才清空探索记忆；战斗回来（retried）与读档都要保留
-    // （用户 2026-11-29：探索过的阴影消失状态要扛过一场战斗）。
-    if (!this.retried && !this.restore) clearFogMemory(this.room.id);
+    // 只有「从头进本节」才清空探索记忆；战斗回来（retried）、读档与通关后从慈宁宫返回（postgame）
+    // 都要保留（用户 2026-11-29：探索过的阴影消失状态要扛过一场战斗）。
+    if (!this.retried && !this.restore && !this.postgame) clearFogMemory(this.room.id);
   }
 
   override create(): void {
@@ -1358,9 +1385,8 @@ export class Ch01KitchenScene extends UIScene {
     // 被偷袭判定也会拿旧朝向（2026-12-02 清理时补上）。
     this.headingRad = -Math.PI / 2;
     this.lastCarve = { x: Number.NaN, y: Number.NaN, heading: Number.NaN };
-    this.mapOpen = false;
-    this.mapOverlay = null;
-    this.input.off('pointerdown', this.onMapPointerDown, this);
+    this.areaMapCtl?.destroy();
+    this.areaMapCtl = null;
     this.stepDistance = 0;
     this.stepFlip = false;
     this.visible = new Set<string>();
@@ -1606,6 +1632,9 @@ export class Ch01KitchenScene extends UIScene {
     this.questFeedback = new QuestFeedback(this, this.reduced);
     this.events.on(Phaser.Scenes.Events.POST_UPDATE, this.syncQuestFeedback, this);
 
+    // 巡逻/站桩敌人按房间的完整巡逻配置生成（`clearedEnemies` 只记本次探索里已背刺/已打赢的）。
+    // 通关后回传膳门态（邮件 uid=266 修正）：每次从慈宁宫返回时 `init()` 已清空清怪记录，
+    // 所以这里按正常探索态配置把全部巡逻/站桩重新生成（全新警觉/位置）。
     this.enemies = this.room.patrols
       ? this.room.patrols
           .filter((def) => !this.clearedEnemies.has(def.id))
@@ -1636,6 +1665,9 @@ export class Ch01KitchenScene extends UIScene {
   }
 
   private resolveSpawnAt(): readonly [number, number] {
+    // 从慈宁宫南门洞回来：落在传膳门内侧（[15,6] 朝下），第一帧就站在门前可再前往慈宁宫。
+    // 通关态存档读档时 create() 后面的 applyRestoredPlayer() 会再落到存档位置。
+    if (this.postgame) return KITCHEN_FROM_CINING_TILE;
     if (this.previewSpot === 'backstab') return [12, 36];
     if (this.previewSpot === 'kitchen') return [13, 40];
     if (this.previewSpot === 'hay') return [5, 46];
@@ -1835,6 +1867,7 @@ export class Ch01KitchenScene extends UIScene {
     const player = this.player;
     const controls = controlSettings(this.preview);
     return {
+      preview: this.preview,
       /** 当前操作布局与生效摇杆（单手扇形恒为固定）。 */
       layout: controls.layout,
       hand: controls.hand,
@@ -1848,6 +1881,8 @@ export class Ch01KitchenScene extends UIScene {
       /** 结束卡已经出现（`showDone()` 之后）。 */
       ended: this.ended,
       phase: this.phase,
+      /** 通关后回传膳门态（邮件 uid=266）：从慈宁宫南门洞返回 / 读回通关态存档。 */
+      postgame: this.postgame,
       /** 顶部目标行文案（断言「目标改成了端菜动作」）。 */
       objective: this.objective.value,
       exposure: this.exposure.value,
@@ -1919,6 +1954,8 @@ export class Ch01KitchenScene extends UIScene {
       followEarlyTriggered: this.followEarlyTriggered,
       /** 底部交互按钮此刻的文案（案台边应是「端起黄金脆皮鸡」）。 */
       interactLabel: this.interactLabel.value,
+      /** 当前是否有可交互目标（底部交互键亮不亮；邮件 uid=266 验收「前往慈宁宫」用）。 */
+      interactAvailable: this.interactAvailable.value,
       /** 端菜金标是否挂在案台上（世界层，不在 Compose 里）。 */
       fetchMarkerVisible: this.hideMarkerText?.visible === true,
       answerOpen: this.answerModal?.open === true,
@@ -1995,6 +2032,26 @@ export class Ch01KitchenScene extends UIScene {
   }
 
   private startFromPhase(): void {
+    // 从慈宁宫返回 / 读回通关态存档 / 通关态战斗返场：先于 preview / restore 的普通分支，
+    // 统一走通关自由活动（不重播剧情/教学/任务、不写 kitchen.explore）。
+    if (this.postgame) {
+      if (this.retried) {
+        // 通关态里的战斗返场：`init()` 已按 data.cleared 留住刚打赢的那只，`createWorld()`
+        // 已把人落在遇敌点；这里只清警觉/给返场宽限，再进通关自由活动。
+        this.exposure = initialExposure();
+        this.exposureValue.value = 0;
+        this.exposureStageValue.value = 'calm';
+        this.revealAround(
+          Math.floor(this.player!.position.x / this.room.tileSize),
+          Math.floor(this.player!.position.y / this.room.tileSize),
+          2,
+        );
+        this.beginPostgame();
+        return;
+      }
+      this.beginPostgame();
+      return;
+    }
     if (this.restore) {
       this.startFromRestore();
       return;
@@ -2107,6 +2164,65 @@ export class Ch01KitchenScene extends UIScene {
     saveProgress('kitchen.explore', { preview: this.preview, kitchenRecap: this.recap });
     this.objective.value = KITCHEN_OBJECTIVES.explore;
     this.joystick?.setEnabled(true);
+  }
+
+  /**
+   * 通关后的「回传膳门」自由活动态（邮件 uid=266：慈宁宫南门洞返回御膳房）。
+   *
+   * - `phase = 'explore'`：可走动、可开剩余宝箱、可存档、可看地图/菜单；
+   * - **巡逻/站桩敌人照常在场**（2026-12-20 用户修正：返回后敌人刷新，潜行/躲藏/偷袭/追击进战全部恢复）；
+   * - 已走过的剧情、对白、教学、任务引导不再出现（`postgame` 闸门只管这些）；
+   * - 返场宽限：`gazeGraceUntil = now + REENTRY_GRACE_MS`（与战斗返场同一套 2.5s 不涨警觉），
+   *   起点 [15,6] 离任何巡逻/站桩初始位置都超过视距，落地不会被立刻追进战斗；
+   * - 传膳门已开（`gateOpen/gatePlayed`），在门前按交互改为「前往慈宁宫」再回去；
+   * - **不调用 `saveProgress()`**：故事检查点仍是慈宁宫（`cining.explore`），不能回退成 `kitchen.explore`；
+   *   预览模式同一条路，且不写存档/进度。
+   */
+  private beginPostgame(): void {
+    this.phase = 'explore';
+    this.ended = false;
+    this.cardVisible = false;
+    this.gateOpen = true;
+    this.gatePlayed = true;
+    this.objective.value = KITCHEN_OBJECTIVES.postgame;
+    this.joystick?.setEnabled(true);
+    // 返场宽限：与战斗返回同一套（REENTRY_GRACE_MS 内 `stepExposure` 的 seenBy 按 0 算，不涨警觉）。
+    this.gazeGraceUntil = this.time.now + REENTRY_GRACE_MS;
+    this.exposure = initialExposure();
+    this.exposureValue.value = 0;
+    this.exposureStageValue.value = 'calm';
+    const kept = (this.restore !== null || this.retried) && this.player !== null;
+    if (kept) {
+      // 读回通关态存档 / 战斗返场：位置已由 applyRestoredPlayer() / retryPoint 落好，只照亮周围。
+      const tile = worldToTile(this.room, this.player!.position);
+      if (tile) this.revealAround(tile.col, tile.row, 2);
+      this.headingRad = facingToRadians(this.player!.facing);
+    } else {
+      this.revealAround(KITCHEN_FROM_CINING_TILE[0], KITCHEN_FROM_CINING_TILE[1], 3);
+      this.player?.moveTo(
+        tileCenter(this.room, KITCHEN_FROM_CINING_TILE[0], KITCHEN_FROM_CINING_TILE[1]),
+        KITCHEN_FROM_CINING_FACING,
+        false,
+        0,
+      );
+      this.headingRad = facingToRadians(KITCHEN_FROM_CINING_FACING);
+      this.cameras.main.centerOn(this.player?.position.x ?? 0, this.player?.position.y ?? 0);
+    }
+    this.updateVision(200);
+    this.updateCones(100);
+    this.updateNear();
+  }
+
+  /** 通关态在传膳门按交互：带着周目回到慈宁宫（预览带 preview 标记，不写盘）。 */
+  private returnToCining(): void {
+    if (this.warping || this.strikePlaying || this.encountering) return;
+    this.warping = true;
+    const payload = this.preview ? { resume: 'explore', preview: true } : { resume: 'explore' };
+    void enterModule(this, 'ch01Cining', payload).catch((error: unknown) => {
+      console.warn('[ch01-kitchen] 返回慈宁宫失败', error);
+      this.warping = false;
+      this.restoreControl();
+    });
   }
 
   /** 预览旋钮：警觉值 + 直接让前 N 只怪追你（验收追击/召唤/驱逐用）。 */
@@ -2381,6 +2497,10 @@ export class Ch01KitchenScene extends UIScene {
       ...(options.clearedId ? { clearedEnemyId: options.clearedId } : {}),
       ...(point ? { point } : {}),
       preview: this.preview,
+      // 通关后回传膳门态（邮件 uid=266 修正）：
+      // - `postgame` 随战斗往返带回御膳房，回来仍留在通关自由活动态（不重播剧情/任务、不写 kitchen.explore）；
+      // - 预览里的通关态战斗允许「回御膳房」（与正式一致，便于验收返场自洽）。
+      ...(this.postgame ? { postgame: true, ...(this.preview ? { allowReturn: true } : {}) } : {}),
     };
   }
 
@@ -3893,6 +4013,8 @@ export class Ch01KitchenScene extends UIScene {
 
   /** 当前幕的任务列表：文案来自 `src/story/ch01-kitchen.ts`，坐标在这里解析。 */
   private buildQuestViews(): readonly QuestView[] {
+    // 通关后回传膳门态：御膳房剧情任务已全部结束，不再挂探索/传膳门任务或指路星标。
+    if (this.postgame) return [];
     return kitchenQuestRows(this.phase, {
       hidden: this.hidden,
       suspectStarted: this.stoveSuspectStarted,
@@ -3945,6 +4067,8 @@ export class Ch01KitchenScene extends UIScene {
   /** 现在能不能打开任务面板：对话/卡面/演出/转场/菜单/地图/结束一律不行（邮件第 3 条）。 */
   private canOpenQuests(): boolean {
     return (
+      // 通关后回传膳门态没有剧情任务（邮件 uid=266）：任务表为空，任务入口也不亮。
+      !this.postgame &&
       // startFromPhase 延迟 180 ms，之前的 intro 占位不能当作已经玩过探索幕。
       this.phase !== 'intro' &&
       !this.promptPending && !this.beatLock && !this.doorOpening && !this.encountering &&
@@ -3997,7 +4121,7 @@ export class Ch01KitchenScene extends UIScene {
   /** 先更新目标判定再冻结；不打断剧情、躲藏、伪装或限时窗口。 */
   private offerLesson(): void {
     const guide = this.tutorial;
-    if (!guide || !settings.dormHints || this.phase !== 'explore' || this.hidden || this.stealthDisguisedFlag.value ||
+    if (!guide || !settings.dormHints || this.postgame || this.phase !== 'explore' || this.hidden || this.stealthDisguisedFlag.value ||
         !this.canOpenQuests() || this.mvvm.modal.top !== null) return;
     const id = kitchenLesson({
       opening: !this.retried && !this.restore,
@@ -4192,7 +4316,8 @@ export class Ch01KitchenScene extends UIScene {
     this.headingRad = -Math.PI / 2;
     this.phase = 'explore';
     this.expelledFlag.value = false;
-    this.objective.value = KITCHEN_OBJECTIVES.explore;
+    // 通关后回传膳门态被逐出再回来：目标仍是通关目标（不退回普通探索目标，也不写 kitchen.explore）。
+    this.objective.value = this.postgame ? KITCHEN_OBJECTIVES.postgame : KITCHEN_OBJECTIVES.explore;
     this.restoreControl();
     this.cameras.main.flash(this.reduced ? 80 : 260, 255, 255, 255);
     this.updateVision(1000);
@@ -4296,9 +4421,11 @@ export class Ch01KitchenScene extends UIScene {
       this.showInteractRing(at);
     } else if (item) {
       const label =
-        item.id in KITCHEN_INTERACTABLE_PROMPTS
-          ? KITCHEN_INTERACTABLE_PROMPTS[item.id as KitchenInteractableId]
-          : '交互';
+        this.postgame && item.id === 'gate'
+          ? KITCHEN_RETURN_CINING_LABEL
+          : item.id in KITCHEN_INTERACTABLE_PROMPTS
+            ? KITCHEN_INTERACTABLE_PROMPTS[item.id as KitchenInteractableId]
+            : '交互';
       this.interactLabel.value = interactHint(label);
       this.interactAvailable.value = true;
       const at = interactableCenter(this.room, item);
@@ -4731,6 +4858,7 @@ export class Ch01KitchenScene extends UIScene {
       this.exitHide();
       return;
     }
+    // 通关后回传膳门态照常可用躲藏点（与普通探索同一套逻辑；剧情躲藏幕由 phase 区分）。
     const hide = this.phase === 'return' ? null : this.findNearHide();
     if (hide) {
       audioDirector.action('interact');
@@ -4776,6 +4904,11 @@ export class Ch01KitchenScene extends UIScene {
 
   private handleInteractable(id: string): void {
     if (id === 'gate') {
+      // 通关后回传膳门（邮件 uid=266）：同一扇门改为「前往慈宁宫」，带着周目回到南门洞落点。
+      if (this.postgame) {
+        this.returnToCining();
+        return;
+      }
       if (this.gateOpen) this.startDialogue(KITCHEN_NODES['gate-repeat'].lines);
       else this.beginGate();
       return;
@@ -6365,6 +6498,7 @@ export class Ch01KitchenScene extends UIScene {
           failureStreak: failure.streak,
           kitchenRecap: this.recap,
           preview: this.preview,
+          ...(this.postgame ? { postgame: true } : {}),
           ...(this.clearedEnemies.size > 0
             ? { cleared: [...this.clearedEnemies].join(',') }
             : {}),
@@ -6457,204 +6591,78 @@ export class Ch01KitchenScene extends UIScene {
   }
 
   /* ------------------------------------------------------------------ *
-   * 区域地图（2026-11-29）
+   * 区域地图（2026-11-29；2026-12-21 邮件 271 抽到公共 area-map）
    * ------------------------------------------------------------------ */
 
+  /** 区域地图控制器：与慈宁宫共用同一份画布绘制 / 屏幕层覆盖层 / 防误触与关闭逻辑。 */
+  private areaMap(): AreaMapController {
+    this.areaMapCtl ??= new AreaMapController({
+      scene: this,
+      keepTextureOnClose: false,
+      isPointerCloseBlocked: () => this.tutorial?.active === true,
+      onClosed: () => {
+        this.actionHidden.value = false;
+        this.restoreControl();
+      },
+    });
+    return this.areaMapCtl;
+  }
+
+  private get mapOpen(): boolean {
+    return this.areaMapCtl?.isOpen === true;
+  }
+
   /**
-   * 打开「御膳房 · 地图」：只画已探索过的地形，没去过的整格黑掉。
+   * 打开「御膳房 · 地图」：公共 `drawAreaMap` 画完整底图，没去过的整格黑掉。
    *
-   * 2026-11-29 二改：**不再用 Compose 模态**——真机上那张模态面板会只剩一个空框
-   * （运行时 canvas 纹理 + Compose Image 在 WebView 里没渲染出来，连标题/关闭按钮一起丢），
-   * 用户点不掉。现在改成**原生屏幕层**：夜色遮罩 + 地图图 + 标题 + 「点任意处关闭」，
-   * 任何 pointerdown 都关，返回键也关——保证关得掉。
-   *
-   * 不画敌人/视锥/巡逻（不做雷达）；对话/演出/转场期间不允许打开。
+   * 原生屏幕层（不再用 Compose 模态——真机上只剩空框、关不掉）：夜色遮罩 + 地图图 + 标题 +
+   * 「点任意处关闭」，任何 pointerdown 都关，返回键也关。`onLocated` 是首次看地图的教学：
+   * 点自己的金点返回。不画敌人/视锥/巡逻；对话/演出/转场期间不允许打开。
    */
   private openMap(onLocated?: () => void): void {
     if (this.mapOpen) return;
     if (this.menuModal?.open === true) return;
     if (this.ended || this.dialogue || this.cardVisible || this.warping || this.strikePlaying) return;
     if (this.phase === 'done' || this.phase === 'failed') return;
-    const texture = this.buildMapPreview();
-    if (!texture) {
+    const locatedPlayer = onLocated && this.player ? this.player : null;
+    const opened = this.areaMap().open({
+      textureKey: Ch01KitchenScene.MAP_PREVIEW_KEY,
+      title: `${this.room.title} · 地图`,
+      draw: {
+        room: this.room,
+        tile: Ch01KitchenScene.MAP_TILE,
+        explored: this.explored,
+        terrain: { single: CH01_KITCHEN_ASSET_KEYS.map.kitchen },
+        zones: KITCHEN_ZONES,
+        player: this.player ? this.player.position : null,
+      },
+      ...(locatedPlayer
+        ? {
+            onOpened: (layout) => {
+              layout.hideCloseHint();
+              const p = layout.toDesign(locatedPlayer.position.x, locatedPlayer.position.y);
+              this.tutorial?.show({
+                text: MAP_LOCATE,
+                target: () => ({ x: p.x - 48, y: p.y - 48, width: 96, height: 96 }),
+                onActivate: () => {
+                  onLocated?.();
+                  this.closeMap();
+                },
+              });
+            },
+          }
+        : {}),
+    });
+    if (!opened) {
       this.flashSneakHint('地图绘制失败');
       return;
     }
-    this.mapOpen = true;
     this.actionHidden.value = true;
-    this.mapIgnorePointerUntil = this.time.now + 160;
     this.joystick?.setEnabled(false);
-    this.input.on('pointerdown', this.onMapPointerDown, this);
-
-    const plan = getViewportPlan();
-    const width = plan.designWidth;
-    const height = plan.designHeight;
-    const container = this.add
-      .container(0, 0)
-      .setScrollFactor(0)
-      .setDepth(SCREEN_LAYERS.stamp + 2);
-    const scrim = this.add.rectangle(width / 2, height / 2, width, height, 0x05060a, 0.88);
-    const tile = Ch01KitchenScene.MAP_TILE;
-    const mapHeight = this.room.size[1] * tile;
-    const mapY = height / 2 + 18;
-    const image = this.add.image(width / 2, mapY, texture);
-    const title = makeSceneText(this, width / 2, mapY - mapHeight / 2 - 30, `${this.room.title} · 地图`, {
-      size: 26,
-      color: 0xf2efe6,
-      depth: 0,
-      originX: 0.5,
-      originY: 0.5,
-      bold: true,
-      stroke: 4,
-    });
-    const hint = makeSceneText(this, width / 2, mapY + mapHeight / 2 + 26, '深色 = 还没去过', {
-      size: 16,
-      color: 0x9aa3b2,
-      depth: 0,
-      originX: 0.5,
-      originY: 0.5,
-      stroke: 3,
-    });
-    const close = makeSceneText(this, width / 2, mapY + mapHeight / 2 + 62, '点任意处关闭', {
-      size: 18,
-      color: 0xffd166,
-      depth: 0,
-      originX: 0.5,
-      originY: 0.5,
-      stroke: 3,
-    });
-    for (const child of [scrim, image, title, hint, close]) child.setScrollFactor(0);
-    container.add([scrim, image, title, hint, close]);
-    this.mapOverlay = container;
-    if (onLocated && this.player) {
-      close.setVisible(false);
-      const { x, y } = this.player.position;
-      const px = (width - this.room.size[0] * tile) / 2 + x * tile / this.room.tileSize;
-      const py = mapY - mapHeight / 2 + y * tile / this.room.tileSize;
-      this.tutorial?.show({ text: MAP_LOCATE, target: () => ({ x: px - 48, y: py - 48, width: 96, height: 96 }),
-        onActivate: () => {
-          onLocated();
-          this.closeMap();
-        },
-      });
-    }
-  }
-
-  private onMapPointerDown(): void {
-    if (this.tutorial?.active) return;
-    if (!this.mapOpen) return;
-    if (this.time.now < this.mapIgnorePointerUntil) return;
-    this.closeMap();
   }
 
   private closeMap(): void {
-    if (!this.mapOpen) return;
-    this.mapOpen = false;
-    this.actionHidden.value = false;
-    this.restoreControl();
-    this.input.off('pointerdown', this.onMapPointerDown, this);
-    this.destroyMapOverlay();
-    if (this.textures.exists(Ch01KitchenScene.MAP_PREVIEW_KEY)) {
-      this.textures.remove(Ch01KitchenScene.MAP_PREVIEW_KEY);
-    }
-  }
-
-  private destroyMapOverlay(): void {
-    this.mapOverlay?.destroy(true);
-    this.mapOverlay = null;
-    this.input.off('pointerdown', this.onMapPointerDown, this);
-  }
-
-  /**
-   * 现场画一张缩略地图：地图贴图缩放 → 未探索格涂黑 → 区域名 → 玩家位置。
-   *
-   * 每格 12px（32×64 → 384×768）；区域名只标「里面至少有一格去过」的分区，
-   * 免得还没摸到的库房先被剧透。
-   */
-  private buildMapPreview(): string | null {
-    const key = Ch01KitchenScene.MAP_PREVIEW_KEY;
-    const mapKey = CH01_KITCHEN_ASSET_KEYS.map.kitchen;
-    if (!this.textures.exists(mapKey)) return null;
-    const tile = Ch01KitchenScene.MAP_TILE;
-    const width = this.room.size[0] * tile;
-    const height = this.room.size[1] * tile;
-    if (this.textures.exists(key)) this.textures.remove(key);
-    const canvas = this.textures.createCanvas(key, width, height);
-    if (!canvas) return null;
-    const ctx = canvas.getContext();
-    ctx.fillStyle = '#05060a';
-    ctx.fillRect(0, 0, width, height);
-    // ① 底图
-    ctx.drawImage(this.textures.get(mapKey).getSourceImage() as CanvasImageSource, 0, 0, width, height);
-    // ② 未探索：整格涂黑（和世界里的暗幕同色）+ 极淡网格，让「未知」读起来是地图而不是空面板
-    ctx.fillStyle = '#05060a';
-    for (let row = 0; row < this.room.size[1]; row += 1) {
-      for (let col = 0; col < this.room.size[0]; col += 1) {
-        if (this.explored.has(tileKey(col, row))) continue;
-        ctx.fillRect(col * tile, row * tile, tile + 0.5, tile + 0.5);
-      }
-    }
-    ctx.strokeStyle = 'rgba(242, 239, 230, 0.06)';
-    ctx.lineWidth = 1;
-    for (let col = 1; col < this.room.size[0]; col += 1) {
-      ctx.beginPath();
-      ctx.moveTo(col * tile + 0.5, 0);
-      ctx.lineTo(col * tile + 0.5, height);
-      ctx.stroke();
-    }
-    for (let row = 1; row < this.room.size[1]; row += 1) {
-      ctx.beginPath();
-      ctx.moveTo(0, row * tile + 0.5);
-      ctx.lineTo(width, row * tile + 0.5);
-      ctx.stroke();
-    }
-    // ③ 区域名（只标去过的区）
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.font = '600 13px "Songti SC", "Noto Serif CJK SC", serif';
-    for (const zone of KITCHEN_ZONES) {
-      const [c0, r0, c1, r1] = zone.rect;
-      let seen = false;
-      for (let row = r0; row <= r1 && !seen; row += 1) {
-        for (let col = c0; col <= c1; col += 1) {
-          if (this.explored.has(tileKey(col, row))) {
-            seen = true;
-            break;
-          }
-        }
-      }
-      if (!seen) continue;
-      const x = ((c0 + c1 + 1) / 2) * tile;
-      const y = ((r0 + r1 + 1) / 2) * tile;
-      ctx.fillStyle = 'rgba(5, 6, 10, 0.62)';
-      ctx.fillRect(x - 26, y - 10, 52, 20);
-      ctx.fillStyle = 'rgba(242, 239, 230, 0.92)';
-      ctx.fillText(zone.title, x, y + 1);
-    }
-    // ④ 玩家：金色圆点 + 外环
-    const player = this.player;
-    if (player) {
-      const px = (player.position.x / this.room.tileSize) * tile;
-      const py = (player.position.y / this.room.tileSize) * tile;
-      ctx.beginPath();
-      ctx.arc(px, py, 7, 0, Math.PI * 2);
-      ctx.fillStyle = 'rgba(5, 6, 10, 0.65)';
-      ctx.fill();
-      ctx.beginPath();
-      ctx.arc(px, py, 4.5, 0, Math.PI * 2);
-      ctx.fillStyle = '#ffd166';
-      ctx.fill();
-      ctx.lineWidth = 1.5;
-      ctx.strokeStyle = 'rgba(255, 209, 102, 0.75)';
-      ctx.beginPath();
-      ctx.arc(px, py, 7.5, 0, Math.PI * 2);
-      ctx.stroke();
-    }
-    ctx.strokeStyle = 'rgba(242, 239, 230, 0.22)';
-    ctx.lineWidth = 2;
-    ctx.strokeRect(1, 1, width - 2, height - 2);
-    canvas.refresh();
-    return key;
+    this.areaMapCtl?.close();
   }
 
   private openMenu(): void {
@@ -6714,10 +6722,14 @@ export class Ch01KitchenScene extends UIScene {
       dorm: { talkedZheng: true, phoneFound: true },
       // 背刺/战斗清掉的巡逻写进 flags（2026-12-11 邮件 255 第 5 条）：
       // 读档不复活它们。`clearedEnemies` 同时也会在失败重开的 retry payload 里带回去。
-      flags:
-        this.clearedEnemies.size > 0
-          ? { 'kitchen.cleared': [...this.clearedEnemies].join(',') }
-          : {},
+      // 通关后回传膳门态（邮件 uid=266，2026-12-20 修正）：只记 `kitchen.postgame`，不写清怪记录——
+      // 返回御膳房时巡逻敌人全部重置刷新，读档也按正常巡逻配置全员在场（不变成无敌人）。
+      flags: {
+        ...(this.postgame ? { [KITCHEN_POSTGAME_FLAG]: true } : {}),
+        ...(!this.postgame && this.clearedEnemies.size > 0 ? { 'kitchen.cleared': [...this.clearedEnemies].join(',') } : {}),
+      },
+      // 回走态的故事进度仍在慈宁宫：存档检查点记 `cining.explore`，不回退成 `kitchen.explore`。
+      ...(this.postgame ? { checkpoint: KITCHEN_POSTGAME_CHECKPOINT } : {}),
       run: loadRunState(),
       kitchenRecap: this.recap,
     });
@@ -6828,10 +6840,8 @@ export class Ch01KitchenScene extends UIScene {
     this.flightTimer?.remove();
     this.flightTimer = null;
     this.choiceRemainingMs.value = 0;
-    this.destroyMapOverlay();
-    if (this.textures.exists(Ch01KitchenScene.MAP_PREVIEW_KEY)) {
-      this.textures.remove(Ch01KitchenScene.MAP_PREVIEW_KEY);
-    }
+    this.areaMapCtl?.destroy();
+    this.areaMapCtl = null;
     for (const enemy of this.enemies) enemy.destroy();
     this.enemies = [];
     this.pairMai?.destroy();

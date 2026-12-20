@@ -1,15 +1,21 @@
 /**
  * 慈宁宫屏幕地图的纯数据/纯函数模型（不 import Phaser，单测直接吃）。
  *
- * 画图在 `cining-map.ts`；这里只回答「这一格怎么显示」「哪些标记该画」「朝向角是多少」。
+ * 画图在公共件 `area-map.ts`（与御膳房共用同一份带完整贴图的预览画法）；
+ * 这里只回答「哪些标记该画」「朝向角是多少」「重绘签名是什么」。
  */
-import type { Facing, MapPoint, RoomDef, TileChar } from '../map/types';
+import type { Facing, MapPoint, RoomDef } from '../map/types';
 import type { CiningState } from '../app/cining-state';
 import { tileKey } from '../map/core/vision';
 import { areCiningLionsAligned } from '../map/core/cining-puzzle';
 
-/** 屏幕地图每格像素（48×72 → 528×792，720 宽设计画面里左右各留 96）。 */
-export const CINING_MAP_TILE = 11;
+/**
+ * 屏幕地图每格像素（48×72 → 576×864，与御膳房同为每格 12px）。
+ *
+ * 390×844 竖屏下设计画面 720×1558、地图以 1× 显示（CSS 约 312×468），
+ * 既完整放得下又保留 8 块 1152×864 地形贴图的细节。
+ */
+export const CINING_MAP_TILE = 12;
 
 export interface CiningMapRect {
   readonly title: string;
@@ -40,38 +46,6 @@ export interface CiningMapView {
   /** 四狮基座格（`CINING_POINTS.lions`）。 */
   readonly lions?: readonly (readonly [number, number])[];
   readonly exit?: readonly [number, number];
-}
-
-/** 地形底色：只依赖 ASCII 字符，不依赖美术资源。 */
-export const CINING_MAP_COLORS: Readonly<Record<TileChar, number>> = {
-  '#': 0x6b665c,
-  '.': 0xcfc6b4,
-  '~': 0x9fb6b4,
-  P: 0xded5c4,
-  '=': 0xb08a54,
-  o: 0x8f887a,
-};
-
-export interface CiningMapTileStyle {
-  readonly color: number;
-  readonly alpha: number;
-  /** 未探索格用乳白盖住（不画地形）。 */
-  readonly veiled: boolean;
-}
-
-/**
- * 单格的显示样式（纯函数，单测直接吃）。
- *
- * visible → 全亮；explored → 压暗但仍可认路；未知 → 乳白面纱（`veiled`）。
- */
-export function ciningMapTileStyle(
-  char: TileChar,
-  explored: boolean,
-  visible: boolean,
-): CiningMapTileStyle {
-  if (visible) return { color: CINING_MAP_COLORS[char], alpha: 1, veiled: false };
-  if (explored) return { color: CINING_MAP_COLORS[char], alpha: 0.52, veiled: true };
-  return { color: 0xefe9dc, alpha: 0.94, veiled: true };
 }
 
 /** 门/桥/狮/出口的标记几何（纯数据，方便断言「未探索不画」）。 */

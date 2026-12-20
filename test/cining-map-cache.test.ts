@@ -73,9 +73,10 @@ describe('慈宁宫地图重绘签名', () => {
 
 describe('慈宁宫地图缓存接线护栏', () => {
   const scene = readFileSync('src/scenes/ch01-cining-scene.ts', 'utf8');
+  const controller = readFileSync('src/ui/area-map.ts', 'utf8');
   const open = scene.slice(
     scene.indexOf('  private openMap(): void {'),
-    scene.indexOf('  private onMapPointerDown(): void {'),
+    scene.indexOf('  private closeMap(): void {'),
   );
   const close = scene.slice(
     scene.indexOf('  private closeMap(): void {'),
@@ -86,20 +87,31 @@ describe('慈宁宫地图缓存接线护栏', () => {
     scene.indexOf('  // ------------------------------------------------------------------ DEV / 预览验收'),
   );
 
-  it('打开地图时先比较签名，命中缓存就不再重建 canvas', () => {
+  it('打开地图时把签名交给公共 AreaMapController：命中缓存就不再重建 canvas', () => {
     expect(open).toContain('ciningMapSignature(view)');
-    expect(open).toMatch(/if \(this\.mapSignature !== signature \|\| !this\.textures\.exists\(MAP_TEXTURE_KEY\)\)/);
-    const drawAt = open.indexOf('drawCiningMap(this, view, MAP_TEXTURE_KEY)');
-    const checkAt = open.indexOf('this.mapSignature !== signature');
-    expect(drawAt).toBeGreaterThan(checkAt);
-    expect(open).toContain('this.mapSignature = signature');
+    expect(open).toContain('this.areaMap().open({');
+    expect(open).toContain('signature: ciningMapSignature(view)');
+    expect(open).toContain('draw: ciningAreaMapDrawSpec(view)');
+    expect(open).toContain('textureKey: CINING_MAP_TEXTURE_KEY');
+    // 共享控制器：只有「signature 提供且与上次相同 + 纹理还在」才复用，否则重新 drawAreaMap。
+    expect(controller).toMatch(/const reuse = spec\.signature !== undefined[\s\S]{0,120}?this\.signature === spec\.signature[\s\S]{0,80}?scene\.textures\.exists\(spec\.textureKey\)/);
+    expect(controller).toContain('const drawn = drawAreaMap(scene, spec.draw, spec.textureKey)');
+    expect(controller).toContain('if (!reuse)');
+    expect(controller).toContain('this.signature = spec.signature ?? null');
   });
 
   it('关闭地图只销毁覆盖层，纹理留到场景关停再释放', () => {
-    expect(close).not.toContain('textures.remove(MAP_TEXTURE_KEY)');
-    expect(shutdown).toMatch(/textures\.remove\(MAP_TEXTURE_KEY\)/);
-    expect(shutdown).toContain('this.mapSignature = null');
+    expect(close).toContain('this.areaMapCtl?.close()');
+    expect(close).not.toMatch(/textures\.remove|onMapPointerDown/);
+    expect(scene).toContain('keepTextureOnClose: true');
+    expect(shutdown).toContain('this.areaMapCtl?.destroy()');
+    expect(shutdown).toContain('this.areaMapCtl = null');
+    expect(shutdown).not.toContain('onMapPointerDown');
+    // 共享控制器：默认关地图释放纹理（御膳房），keepTextureOnClose 时保留；destroy 总会释放。
+    expect(controller).toMatch(/if \(this\.options\.keepTextureOnClose !== true\) \{\s*this\.releaseTexture\(\)/);
+    expect(controller).toMatch(/private releaseTexture\(\): void \{[\s\S]{0,220}?scene\.textures\.remove\(this\.textureKey\)/);
     const init = scene.slice(scene.indexOf('  init(data: unknown): void {'), scene.indexOf('  private resetState('));
-    expect(init).toContain('this.mapSignature = null');
+    expect(init).toContain('this.areaMapCtl?.destroy()');
+    expect(init).toContain('this.areaMapCtl = null');
   });
 });

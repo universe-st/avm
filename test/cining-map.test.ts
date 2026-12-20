@@ -168,12 +168,15 @@ describe('C1 慈宁宫地图：结构与契约', () => {
     expect(CINING_ROOM.size).toEqual([48, 72]);
     expect(CINING_ROOM.tileSize).toBe(96);
     expect(CINING_ROOM.origin).toEqual({ x: 0, y: 0 });
-    expect(CINING_ROOM.spawn).toEqual({ at: [24, 66], facing: 'up' });
+    // 邮件 uid=266：进入慈宁宫的初始站位改到南夹道最南端通御膳房的三格门洞中央格 [24,70]，朝上。
+    expect(CINING_ROOM.spawn).toEqual({ at: [24, 70], facing: 'up' });
     expect(CINING_ROOM.ascii).toBe(CINING_ROOM_ASCII);
     expect(CINING_ROOM_ASCII).toHaveLength(72);
     for (const line of CINING_ROOM_ASCII) expect(line).toHaveLength(48);
     expect(CINING_ROOM_ASCII.join('').replace(/[^P]/g, '')).toHaveLength(1);
-    expect(CINING_ROOM_ASCII[66]![24]).toBe('P');
+    expect(CINING_ROOM_ASCII[70]![24]).toBe('P');
+    expect(CINING_ROOM_ASCII[69]![24]).toBe('.');
+    expect(CINING_ROOM_ASCII[66]![24]).toBe('.');
     expect(CINING_ROOM.spawn.facing).toBe('up');
   });
 
@@ -231,7 +234,8 @@ describe('C1 慈宁宫地图：结构与契约', () => {
 
   it('参考坐标全部落在计划的格上', () => {
     const floor = (c: number, r: number): boolean => isFloorChar(CINING_ROOM_ASCII[r]![c]);
-    expect(floor(24, 66)).toBe(true); // 南入口 S / P
+    expect(floor(24, 66)).toBe(true); // 南夹道中段
+    expect(floor(24, 70)).toBe(true); // 南入口门洞中央 P（通御膳房，邮件 uid=266）
     expect(floor(24, 53)).toBe(true); // 三岔
     expect(floor(24, 43)).toBe(true); // 池心台 B
     expect(floor(15, 43)).toBe(true); // W 石花桥座
@@ -267,8 +271,9 @@ describe('C1 慈宁宫地图：点位、门格与机关数据', () => {
     expect(CINING_POINTS.northGate).toEqual([24, 39]);
     expect(CINING_POINTS.exit).toEqual([28, 5]);
     expect(CINING_POINTS.keyFallback).toEqual([36, 49]);
+    expect(CINING_POINTS.kitchenReturn).toEqual([24, 70]);
     expect(CINING_POINTS.lions).toEqual([[20, 19], [28, 19], [28, 27], [20, 27]]);
-    for (const key of ['mirror', 'echo', 'lock', 'westBridge', 'eastBridge', 'northGate', 'exit', 'keyFallback'] as const) {
+    for (const key of ['mirror', 'echo', 'lock', 'westBridge', 'eastBridge', 'northGate', 'exit', 'keyFallback', 'kitchenReturn'] as const) {
       const [c, r] = CINING_POINTS[key];
       expect(isWalkableTile(CINING_ROOM, c, r), `${key} 可站`).toBe(true);
     }
@@ -1014,7 +1019,7 @@ describe('C1 慈宁宫地图：20 宝箱与点位冲突', () => {
   it('点位冲突：宝箱 / 交互点 / 狮座 / 树 / 水槽 / 门桥 / 巡逻路径互不踩格', () => {
     const chestKeys = new Set(CINING_CHESTS.map((c) => tileKey(c.at[0], c.at[1])));
     const pointKeys = new Set(
-      (['mirror', 'echo', 'lock', 'westBridge', 'eastBridge', 'northGate', 'exit', 'keyFallback'] as const).map(
+      (['mirror', 'echo', 'lock', 'westBridge', 'eastBridge', 'northGate', 'exit', 'keyFallback', 'kitchenReturn'] as const).map(
         (k) => tileKey(CINING_POINTS[k][0], CINING_POINTS[k][1]),
       ),
     );
@@ -1030,7 +1035,7 @@ describe('C1 慈宁宫地图：20 宝箱与点位冲突', () => {
       for (const [c, r] of p.path) patrolWaypoints.add(tileKey(c, r));
     }
     // 1) 交互点两两不同
-    expect(pointKeys.size).toBe(8);
+    expect(pointKeys.size).toBe(9);
     expect(lionKeys.size).toBe(4);
     // 2) 宝箱不踩交互点/狮座/树/门桥
     for (const key of chestKeys) {

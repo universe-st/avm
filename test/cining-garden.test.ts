@@ -6,6 +6,8 @@ import {
   SAVE_THUMB_KEYS,
 } from '../src/assets/keys';
 import { BUNDLES, collectAssets } from '../src/assets/bundles';
+import { CINING_WATER_LAYERS } from '../src/world/cining-water';
+import { LAYERS } from '../src/render/layers';
 import { CINING_ROOM_ASCII, CINING_TERRAIN, CINING_TREES, CINING_GATES } from '../src/map/rooms/ch01-cining';
 import * as CINING_MAP from '../src/world/cining-map.gen';
 import {
@@ -136,6 +138,7 @@ describe('C6 资源：尺寸预算 / 登记 / 存档缩略图', () => {
     const keys = [...new Set(all.map((asset) => asset.key))];
     for (const key of [
       ...CINING_ASSET_KEYS.map.terrain,
+      ...CINING_ASSET_KEYS.map.waterDecor,
       ...CINING_ASSET_KEYS.map.koi,
       ...CINING_ASSET_KEYS.map.silk,
       CINING_ASSET_KEYS.battle.court,
@@ -286,7 +289,10 @@ describe('C6 cining-garden.ts 运行时纪律（源码级）', () => {
     expect(GARDEN_CODE).not.toMatch(/setDepth\(\s*\d/);
     expect(GARDEN_SRC).toContain('LAYERS.background');
     expect(GARDEN_SRC).toContain('LAYERS.fog + 1');
-    expect(GARDEN_SRC).toContain('LAYERS.props + 2');
+    expect(GARDEN_SRC).toContain('CINING_WATER_LAYERS.koi');
+    expect(GARDEN_SRC).toContain('CINING_WATER_LAYERS.surface');
+    expect(GARDEN_SRC).toContain('CINING_WATER_LAYERS.decor');
+    expect(CINING_WATER_LAYERS.koi).toBe(LAYERS.props + 2);
   });
 
   it('不启动、不持有「雾气噪声」环境床（2026-12-20 邮件 uid=262）', () => {

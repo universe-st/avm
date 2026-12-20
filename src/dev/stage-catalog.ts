@@ -161,7 +161,7 @@ export const STAGE_CATALOG: readonly StageDef[] = [
       'ch01.cining',
     ],
     description:
-      '48×72 露天宫苑（96 设计 px 一格）：南夹道落点、断桥池、西花院/东石院双路、四狮北庭与坤宁宫门前出口。'
+      '48×72 露天宫苑（96 设计 px 一格）：南夹道南端门洞落点（[24,70]，可交互返回御膳房）、断桥池、西花院/东石院双路、四狮北庭与坤宁宫门前出口。'
       + '白雾三态（未访问乳白 / 走过浅雾 / 当前清楚、墙段整格同源），'
       + '地图面板只透探索过的格。正式流程从御膳房传膳门白闪后直接可走、无对白。'
       + 'phase=explore（默认）；spot 为验收落点；debug=1 画碰撞格。',
@@ -170,7 +170,7 @@ export const STAGE_CATALOG: readonly StageDef[] = [
       { name: 'phase', description: 'explore（默认）', example: 'explore' },
       {
         name: 'spot',
-        description: '预览落点：entrance / junction / pool / west / east / court / north / exit',
+        description: '预览落点：entrance / junction / pool / west / east / court / north / exit / kitchenReturn',
         example: 'pool',
       },
       { name: 'debug', description: '1 = 画碰撞格与机关锚点', example: '1' },

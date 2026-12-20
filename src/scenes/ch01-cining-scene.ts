@@ -44,6 +44,8 @@ import { CiningFog } from '../world/cining-fog';
 import { CiningEnemies } from '../world/cining-enemies';
 import { CiningPuzzles } from '../world/cining-puzzles';
 import { ciningPuzzleLayoutFromPoints } from '../map/core/cining-puzzle';
+import { ciningKitchenDoorReachable } from '../map/core/cining-kitchen-door';
+import { CINING_RETURN_KITCHEN_LABEL } from '../story/cining-kitchen-return';
 import { CiningChests } from '../world/cining-chests';
 import { CiningGarden } from '../world/cining-garden';
 import { clearFogMemory, fogMemoryFor } from '../world/kitchen-fog-memory';
@@ -62,8 +64,9 @@ import type { RunStateV1 } from '../rpg/run-state';
 import { makeCiningCarry, setCiningExplored } from '../app/cining-state';
 import { buildCiningHud, ciningSlots } from '../ui/cining-hud';
 import { destroyExplorePickup, getExplorePickup, type ExplorePickup } from '../ui/explore-pickup';
-import { CiningMapOverlay, drawCiningMap } from '../ui/cining-map';
-import { ciningMapSignature } from '../ui/cining-map-model';
+import { AreaMapController } from '../ui/area-map';
+import { CINING_MAP_TEXTURE_KEY, ciningAreaMapDrawSpec } from '../ui/cining-map';
+import { ciningMapSignature, type CiningMapView } from '../ui/cining-map-model';
 import { actionBoxOrigin, effectiveStick } from '../ui/control-layout';
 import { interactHint } from '../ui/interaction-hint';
 import type { AttackFeedbackState } from '../ui/attack-target';
@@ -130,8 +133,6 @@ const ACTION_REACH = 195;
 /** 探索记忆写盘的防抖（ms）：不必每 100ms 写一次 localStorage。 */
 const EXPLORE_SAVE_DEBOUNCE_MS = 1200;
 const REENTRY_GRACE_MS = 2500;
-const MAP_IGNORE_POINTER_MS = 160;
-const MAP_TEXTURE_KEY = 'cining-map-preview';
 /** 只给预览 `spot` 用的定位参考（计划 §2 的定位点）；落在墙上时会自动找最近可站格。 */
 const PREVIEW_SPOT_TILES: Readonly<Record<string, readonly [number, number]>> = {
   // stage-catalog 文档里的落点名（flow）
@@ -255,7 +256,7 @@ export class Ch01CiningScene extends UIScene {
   private noticeUntil = 0;
   private currentAction: { readonly label: string; readonly at: MapPoint; readonly run: () => void } | null = null;
   private lastNotice = '';
-  private lastActionSource: 'puzzle' | 'pickup' | 'chest' | null = null;
+  private lastActionSource: 'puzzle' | 'pickup' | 'chest' | 'return' | null = null;
   /** 探索获得物品（寝室同款 DormPickup 卡片）：每帧 sync、SHUTDOWN 清理。 */
   private explorePickup: ExplorePickup | null = null;
 
@@ -265,12 +266,10 @@ export class Ch01CiningScene extends UIScene {
   private warp: DreamWarpHandle | null = null;
   private pendingBattle: CiningBattleLaunch | null = null;
   private expelling = false;
-  private mapOpen = false;
-  private mapOverlay: CiningMapOverlay | null = null;
-  private mapSignature: string | null = null;
+  /** 区域地图控制器（公共 AreaMapController）：打开时暂停世界，与菜单同等待遇。 */
+  private areaMapCtl: AreaMapController | null = null;
   /** 警觉条上次绘制的签名；常态隐藏或数值未变时不重复 clear / 重建。 */
   private exposureBarKey = '';
-  private mapIgnorePointerUntil = 0;
   private menuModal: ModalHandle | null = null;
   private exitModal: ModalHandle | null = null;
   private lastBattleReturn: { victory: boolean; cleared: string[]; keyEarned: boolean } | null = null;
@@ -338,9 +337,8 @@ export class Ch01CiningScene extends UIScene {
     this.warp = null;
     this.pendingBattle = null;
     this.expelling = false;
-    this.mapOpen = false;
-    this.mapOverlay = null;
-    this.mapSignature = null;
+    this.areaMapCtl?.destroy();
+    this.areaMapCtl = null;
     this.exposureBarKey = '';
     this.menuModal = null;
     this.exitModal = null;
@@ -889,8 +887,26 @@ export class Ch01CiningScene extends UIScene {
 
   // ------------------------------------------------------------------ 交互 / 攻击
 
-  /** 交互动作选择：机关 > 地面拾取 > 宝箱（契约顺序，不按距离抢）。 */
-  private pickAction(): { action: { readonly label: string; readonly at: MapPoint; readonly run: () => void }; source: 'puzzle' | 'pickup' | 'chest' } | null {
+  /**
+   * 南夹道最南端门洞（[24,70]）的「返回御膳房」交互（邮件 uid=266）。
+   *
+   * 判定唯一真值 `ciningKitchenDoorReachable()`（`src/map/core/cining-kitchen-door.ts`）：
+   * 站在门洞 1.5 格内即出现交互，不需要先完成任何机关；与机关的完成状态/坤宁宫出口无关。
+   */
+  private kitchenReturnAction(): { readonly label: string; readonly at: MapPoint; readonly run: () => void } | null {
+    if (!this.room || !this.player) return null;
+    const [col, row] = CINING_POINTS.kitchenReturn;
+    const door = tileCenter(this.room, col, row);
+    if (!ciningKitchenDoorReachable(this.player.position, door, this.room.tileSize)) return null;
+    return {
+      label: CINING_RETURN_KITCHEN_LABEL,
+      at: door,
+      run: () => this.leaveToKitchen(),
+    };
+  }
+
+  /** 交互动作选择：机关 > 地面拾取 > 宝箱 > 南门洞返回御膳房（契约顺序，不按距离抢）。 */
+  private pickAction(): { action: { readonly label: string; readonly at: MapPoint; readonly run: () => void }; source: 'puzzle' | 'pickup' | 'chest' | 'return' } | null {
     if (!this.player) return null;
     const feet = this.player.position;
     const inReach = (at: MapPoint): boolean => Math.hypot(at.x - feet.x, at.y - feet.y) <= ACTION_REACH;
@@ -900,7 +916,36 @@ export class Ch01CiningScene extends UIScene {
     if (pickup && inReach(pickup.at)) return { action: pickup, source: 'pickup' };
     const chest = this.chests?.action() ?? null;
     if (chest && inReach(chest.at)) return { action: chest, source: 'chest' };
+    const kitchenReturn = this.kitchenReturnAction();
+    if (kitchenReturn) return { action: kitchenReturn, source: 'return' };
     return null;
+  }
+
+  /**
+   * 从南门洞返回御膳房（邮件 uid=266）。
+   *
+   * - 先把本区状态（门桥/四狮/宝箱/已清怪/探索格）经 `commitStateNow()` 提交进周目（预览只写内存样本）；
+   * - 走统一 `enterModule()` 门禁；目标御膳房收到 `{ fromCining: true }` 进入通关后的回传膳门态
+   *   （预览另带 `preview: true`，全程不写存档/进度）；
+   * - 转场期间用 `expelling` 冻结世界（同被逐出转场的闸门），失败可恢复。
+   */
+  private leaveToKitchen(): void {
+    if (!this.ready || this.warping || this.expelling || this.pendingBattle !== null) return;
+    this.commitStateNow();
+    this.expelling = true;
+    this.look.reset();
+    this.currentAction = null;
+    this.lastActionSource = null;
+    this.interactAvailable.value = false;
+    this.highlightRing?.setVisible(false);
+    this.questMarkers?.hide();
+    this.syncHud();
+    const payload = this.preview ? { fromCining: true, preview: true } : { fromCining: true };
+    void enterModule(this, 'ch01Kitchen', payload).catch((error: unknown) => {
+      console.warn('[ch01-cining] 返回御膳房失败', error);
+      this.expelling = false;
+      this.syncHud();
+    });
   }
 
   private updateNear(): void {
@@ -1252,9 +1297,26 @@ export class Ch01CiningScene extends UIScene {
 
   // ------------------------------------------------------------------ 地图
 
+  /** 区域地图控制器：与御膳房共用同一份画布绘制 / 屏幕层覆盖层 / 防误触与关闭逻辑。 */
+  private areaMap(): AreaMapController {
+    this.areaMapCtl ??= new AreaMapController({
+      scene: this,
+      // 纹理保留到场景关停：同一状态反复开关地图直接复用，世界变化后签名失配再重画。
+      keepTextureOnClose: true,
+      onClosed: () => {
+        this.syncHud();
+      },
+    });
+    return this.areaMapCtl;
+  }
+
+  private get mapOpen(): boolean {
+    return this.areaMapCtl?.isOpen === true;
+  }
+
   private openMap(): void {
     if (this.mapOpen || this.hardPaused() || this.enemies?.busy === true) return;
-    const view = {
+    const view: CiningMapView = {
       room: this.room,
       state: this.state,
       explored: this.explored,
@@ -1266,38 +1328,23 @@ export class Ch01CiningScene extends UIScene {
       lions: CINING_POINTS.lions,
       exit: CINING_POINTS.exit,
     };
-    const signature = ciningMapSignature(view);
-    let texture: string | null = MAP_TEXTURE_KEY;
-    if (this.mapSignature !== signature || !this.textures.exists(MAP_TEXTURE_KEY)) {
-      texture = drawCiningMap(this, view, MAP_TEXTURE_KEY);
-      if (!texture) {
-        this.notify('地图绘制失败');
-        return;
-      }
-      this.mapSignature = signature;
+    // 公共 `AreaMapController`：同签名 + 纹理还在 → 复用；否则 `drawAreaMap` 重拼 8 块地形贴图。
+    const opened = this.areaMap().open({
+      textureKey: CINING_MAP_TEXTURE_KEY,
+      title: `${this.room.title} · 地图`,
+      signature: ciningMapSignature(view),
+      draw: ciningAreaMapDrawSpec(view),
+    });
+    if (!opened) {
+      this.notify('地图绘制失败');
+      return;
     }
-    this.mapOpen = true;
-    this.mapIgnorePointerUntil = this.time.now + MAP_IGNORE_POINTER_MS;
     this.look.reset();
-    this.mapOverlay = new CiningMapOverlay(this, view, texture);
-    this.input.on('pointerdown', this.onMapPointerDown, this);
     this.syncHud();
-  }
-
-  private onMapPointerDown(): void {
-    if (!this.mapOpen) return;
-    if (this.time.now < this.mapIgnorePointerUntil) return;
-    this.closeMap();
   }
 
   private closeMap(): void {
-    if (!this.mapOpen) return;
-    this.mapOpen = false;
-    this.input.off('pointerdown', this.onMapPointerDown, this);
-    this.mapOverlay?.destroy();
-    this.mapOverlay = null;
-    // 纹理保留到场景关停：同一状态反复开关地图直接复用，世界变化后签名失配再重画。
-    this.syncHud();
+    this.areaMapCtl?.close();
   }
 
   // ------------------------------------------------------------------ 菜单 / 存读档
@@ -1454,10 +1501,8 @@ export class Ch01CiningScene extends UIScene {
 
   private onShutdown(): void {
     this.ready = false;
-    this.mapOverlay?.destroy();
-    this.mapOverlay = null;
-    this.mapOpen = false;
-    this.input.off('pointerdown', this.onMapPointerDown, this);
+    this.areaMapCtl?.destroy();
+    this.areaMapCtl = null;
     this.input.off('pointerdown', this.onScenePointerDown, this);
     this.input.off('pointermove', this.onLookMove, this);
     this.input.off('pointerup', this.onLookUp, this);
@@ -1505,8 +1550,6 @@ export class Ch01CiningScene extends UIScene {
     this.highlightRing = null;
     this.exposureBar?.destroy();
     this.exposureBar = null;
-    if (this.textures.exists(MAP_TEXTURE_KEY)) this.textures.remove(MAP_TEXTURE_KEY);
-    this.mapSignature = null;
     if (this.preview) clearFogMemory(this.room?.id ?? 'ch01-cining');
     audioDirector.stopAllLoops();
     if (import.meta.env.DEV) {
@@ -1559,6 +1602,8 @@ export class Ch01CiningScene extends UIScene {
     const player = this.player;
     const controls = controlSettings(this.preview);
     const tile = player ? worldToTile(this.room, player.position) : null;
+    const [kitchenCol, kitchenRow] = CINING_POINTS.kitchenReturn;
+    const kitchenDoor = this.room ? tileCenter(this.room, kitchenCol, kitchenRow) : null;
     const dbg = this.enemies?.debug() as Record<string, unknown> | undefined;
     const attackFx = (dbg?.attackFx ?? null) as {
       badgeText?: string;
@@ -1617,6 +1662,12 @@ export class Ch01CiningScene extends UIScene {
       questPanelTracked: this.questPanel?.trackedId ?? null,
       interactLabel: this.interactLabel.value,
       interactAvailable: this.interactAvailable.value,
+      /** 南门洞「返回御膳房」（邮件 uid=266）：门洞格 + 当前是否在可交互半径内。 */
+      kitchenReturn: {
+        at: [kitchenCol, kitchenRow],
+        reachable: player !== null && kitchenDoor !== null
+          && ciningKitchenDoorReachable(player.position, kitchenDoor, this.room.tileSize),
+      },
       attackLabel: this.attackLabel.value,
       attackAvailable: this.attackAvailable.value,
       attackState: this.attackState.value,

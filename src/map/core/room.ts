@@ -64,6 +64,12 @@ export function canStandAt(room: RoomDef, feet: MapPoint, foot: FootBox): boolea
   for (const probe of probes) {
     if (!isWalkableAt(room, probe)) return false;
   }
+  // 格子可走但地面有不可踩的视觉结构（慈宁宫半桥两侧石栏）：整个脚盒（含 padding）不得压入。
+  for (const blocker of room.footBlockers ?? []) {
+    if (right > blocker.left && left < blocker.right && bottom > blocker.top && top < blocker.bottom) {
+      return false;
+    }
+  }
   return true;
 }
 

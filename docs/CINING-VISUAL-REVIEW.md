@@ -306,3 +306,123 @@ AGENTS.md 新增硬规则 57（立物删改要同时管画面/资源/碰撞、`o
 
 - `test/cining-koi.test.ts` + `test/cining-garden.test.ts` / `-north` / `-layers` 更新全绿；`pnpm check`：**252 个测试文件 / 2672 条用例全绿，`assets:check` 415 key / 415 url 通过**；`pnpm build` 成功。
 - 实机：见 §12.3；真实 E 键摇铃/按石莲仍 `pass=true`。
+
+## 13. 2026-12-20 用户反馈：游鱼被半透明水面遮挡、被荷叶/水草/芦苇遮挡（邮件 268）
+
+用户原话：「游鱼在水中时应该被半透明的水遮挡。并且和荷叶、水草等装饰物重叠时，应该被装饰物遮挡，而不是游到荷叶上面。」截图 `.evidence/email/268/img0.jpg`：南池西半北带的红白锦鲤整条叠在荷叶丛上，看起来浮在叶面。
+
+### 13.1 改前定位（哪些是烘焙、哪些是独立 standee）
+
+- **锦鲤**：`CiningGarden.buildKoi()` 8 条全在 `LAYERS.props+2=102`，在底图（`LAYERS.background=0`）之上；自身无任何 alpha 衰减。
+- **水面**：`tools/cining_art.py` 的 `draw_water_region()` 把水色渐变/波纹/浮瓣直接画进 8 块地形底图（0），运行期只有 `props+1=101` 的静态微光水纹 Graphics 在鱼下——鱼与「水色」之间没有半透明层，鱼直接浮在水面之上。
+- **荷叶（烘焙）**：`tools/compose-cining-map.py` 用 `bake_sprite("lotus", ...)` 把 6 簇荷叶烘进 `terrain-2/3/4/5`（南池西/东各 2、北池 2），永远在鱼下面 → 鱼游过就盖住荷叶，即用户截图现象。
+- **芦苇（独立 standee）**：8 丛 `reeds` 是 `CINING_MAP_STANDEES` 独立精灵，根格全在水内（西 3、东 3、北 2），深度 `ciningPropDepth(y)=1289–1577`（角色/立物同表），本来就高于锦鲤(102)且在白雾(500)之上按三态 reveal；本次不改其逻辑，只用护栏确认新增层级仍在其下。
+- **其它**：北池没有鱼（`CINING_KOI_PLAN` 8 条都在南池四条水带），但有 2 簇荷叶 + 2 丛芦苇；`petals` 落瓣堆仍烘在陆上底图，不在水面遮挡范围。
+
+### 13.2 改法（唯一深度真值 + 两个真实图层）
+
+- **唯一真值** `src/world/cining-water.ts`：`CINING_WATER_LAYERS = { ripples: props+1(101), koi: props+2(102), surface: props+2.2(102.2), decor: props+2.4(102.4) }`，`CINING_BRIDGE_DECK_DEPTH = props+3(103)`，`CINING_WATER_SURFACE = { color: 0x4c7b74, alpha: 0.30 }`（冻结常量），并提供 `ciningWaterDepthOrder()` / `ciningWaterLayersOrdered()` 纯函数供单测与诊断。大顺序：`background(0) < ripples(101) < koi(102) < surface(102.2) < decor(102.4) < bridgeDeck(103) < fog(500) < characters(1000–1900，reeds 1289–1577)`。
+- **半透明水面罩层**：`CiningGarden.buildWaterSurface()` 新增一块静态 Graphics，`fillStyle(0x4c7b74, 0.30)` 后按 `CINING_MAP_WATER_RECTS` 给 3 处水池整矩形 `fillRect`——南池西半 `[16,39,23,48]`、北池 `[21,22,28,26]`、南池东半 `[26,39,33,48]`。颜色是池塘水面底图实测中位色调（青绿 #4c7b74，与 `cining_art.P` 的 `water_deep (19,62,72)` / `water_shallow (88,152,138)` 同色系），3 池完全一致；**不改鱼本体 alpha/tint**，鱼仍能看清红白/橙金/三色/墨鲤花色与游动。
+- **荷叶拆层**：`compose-cining-map.py` 新增 `deco_img` 透明层，6 簇 `bake_sprite("lotus",...,target=deco_img)` 从底图拆出，同上 `draw_light_wash(preserve_alpha=True)`；导出 4 块非空 `water-deco-{2,3,4,5}.webp`（1152×864 RGBA，共 56,870 B）→ `CINING_ASSET_KEYS.map.waterDecor` + bundle `ch01.cining` + `CINING_MAP_WATER_DECORS`；`CiningGarden.buildWaterDecor()` 按底图同坐标/同 `setDisplaySize(2304,1728)`/`setDepth(CINING_WATER_LAYERS.decor)` 铺放。合图与改前旧底图逐像素对拍：全图平均绝对差 0.485/255（仅 WebP 二次有损误差）；改前荷叶位置 `terrain-2..5` 已还原为水色（如 (1728,4003) 改前旧底图 (39,63,41) 绿 → 新底图 (65,116,112) 水色，deco 层同点 (35,64,36) 绿）。
+- **芦苇/桥/雾/角色**：芦苇 standee 未改（始终 ≥1289）；C4 桥面容器仍 `LAYERS.props+3=103`（未升起沉水 alpha 0.22），水槽/门扇 `props+4..+7` 不变；白雾仍在 500/501 三态遮罩整池、荷叶层在雾下随底图显隐；未探索剪影、其它立物 84 处/10 类与角色遮挡均未动。`debug()` 新增 `waterSurfaceRects: 3`、`waterDecorBlocks: 4`。
+
+### 13.3 实机对照、动态与像素证据
+
+![西桥 t≈8.0s：左改前红白锦鲤压在荷叶上 / 右改后被荷叶盖住并沉在水色下](images/cining-water/board-koi-under-lotus-west.jpg)
+
+![东桥 t≈28.6s：左改前三色/墨鲤压在荷叶上 / 右改后被荷叶盖住，空水域鱼仍可辨](images/cining-water/board-koi-under-lotus-east.jpg)
+
+![西桥池面动态关键帧：鱼游近荷叶→被叶遮住→从叶下游出](images/cining-water/koi-under-lotus-west.gif)
+
+- 真 Chromium headless 390×844 CSS / DPR 2 / `hud=0`，预览内存升桥+标已探索（不写存档/进度，`saveGuard` 三槽与 `avm.progress.v1` 改前=改后）；新端口 5202；`after/`、`after-reduced/`、`frames/`、`report.json` 全部位于 `.evidence/email/268/`。
+- **运行期深度快照**（`report.json.layers`，真实 children 对象）：koi 8 张全 `102`（`koi0..3` 各 2）；`waterSurface` Graphics `102.2`；`waterDeco2..5` 4 张全 `102.4`（世界 x/y/显示 2304×1728 与底图分块一致）；桥面 Container 2 个 `103`（西 x1872、东 x2832，y4210）；白雾 Image `cining-fog` `500`；芦苇 8 丛深度 `1289–1577`；玩家 depth 1881。断言链 `102<102.2<102.4<103<500<min(reeds)` 通过。
+- **像素级遮挡证据**（`pixel-evidence.json`；以各快门内实时鱼中心取 ±9px 方框，世界→屏 `×780/720`）：
+  - 西桥 t≈8.0s 红白鱼 (1731,3898)：改前 patch 暖色鱼像素占比 **74.5%**、荷叶绿 5.0%、均值 RGB (145.1,96.5,88.6)；改后暖色鱼 **0%**、荷叶绿 **100%**、均值 (76.4,128.3,77.6)；该点 `water-deco` alpha=255（不透明荷叶覆盖）。
+  - 东桥 t≈28.6s：三色鱼暖色占比 12%→0%、绿叶占比 46%→100%；墨鲤黑色占比 81%→0%、绿叶 12%→100%；南带墨鲤混合色→绿叶 98%。
+  - 开阔水域橙金鱼 (1720.8,4442.4)：改前均值 (162.8,140.1,119.9) → 改后 (153.4,145.4,127.4)；按 `after = before×0.70 + 局部水色×0.30` 预测 (150.1,144.6,128.5)，各通道误差 **3.3 / 0.8 / 1.1**；鱼与周围水面色差 54.2→40.2（保留 **74.2%**，仍能看清花色/轮廓/游动）。
+  - 芦苇：东桥 t≈5.3s 三色鱼中心落在东北芦苇 (2957,3917) 的不透明像素（alpha=255）后，西桥 t≈48.4s 红白鱼落在西北芦苇 (1651,3917) 后；两张改前（HEAD 临时 worktree 同机位）与改后均显示被芦苇遮挡（改前已经是正确遮挡，本次证明新增荷叶层 102.4 没有反过来盖住芦苇 1289+）。
+  - 北池（无鱼）：3 处水面矩形统一罩层；2 簇荷叶仍在 decor 层，改后截图 `after/north-pool.png` 与对照板 `board-north-pool.jpg` 确认荷叶完整、水色略深一档；`reduced` 三张截图确认静态姿态下鱼仍被荷叶/水面遮挡。
+- 减弱动效：`prefers-reduced-motion: reduce` 实机 `reduced-west/east/north-*.png`；`report.reducedStatic` 证明 900ms 内 8 条鱼位置/朝向/帧完全不变（第 0 帧），水面/荷叶/芦苇深度不变；`board-reduced.jpg` 为常态 vs reduced 同机位对照。
+
+### 13.4 护栏与复验
+
+- 新增 `test/cining-water-occlusion.test.ts`（10 条）：深度契约顺序/负例/冻结参数；三池水面罩层 tiles/fillStyle/alpha；8 鱼全在 koi 层且仅在四条水带；4 块荷叶层坐标/尺寸/深度/白雾角色顺序；素材 key/bundle/文件 1152×864 RGBA/体积、合成脚本 `target=deco_img`/`preserve_alpha=True`；6 簇分布（西2/北2/东2）；8 丛芦苇根格全水内且深度 >荷叶>白雾；真实轨迹与 4 个南池荷叶簇 + 南池 6 丛芦苇必有重叠（含 t=0 fish0/fish6 锚点）；reduced 层级/静态帧。
+- 更新 `test/cining-koi.test.ts`（koi 深度改契约层）、`test/cining-garden.test.ts`（源码 Guard 加 CINING_WATER_LAYERS/水面/荷叶 + keys 含 waterDecor）、`test/cining-garden-north.test.ts`（图像清单 8+8+2+84+4=106，鱼深契约层）。
+- 复验命令：`pnpm assets:scan`（427 文件）→ `pnpm assets:check`（419 key / 419 URL）→ `pnpm typecheck` → `pnpm vitest run …`（8 文件 98 条）→ `pnpm check`。完整结果见 `docs/CINING-IMPLEMENTATION.md` §268 与 `.evidence/email/268/`。`node .evidence/email/268/verify-mail-268.mjs` PASS（checks: layers/previewNoSave/reducedStatic，console 0 error，29 张截图/关键帧）→ `python3 .evidence/email/268/make-evidence.py` 生成对照板/GIF/像素报告。
+- 遗留/边界：仅表现层，不改通行/碰撞/交互/存档；北池本来无鱼；荷叶在南池西/东各 2 簇中，鱼中心只在其中 3 簇会完全穿过不透明叶片（南带西侧簇仅鱼身包络与叶缘相交），但所有重叠时遮挡顺序统一由图层保证；C4 门扇（props+2=102）位于陆地不在池面，桥面容器 103 高于荷叶 102.4，C4 水槽 104/105 高于桥面，无冲突。
+
+## 14. 2026-12-20 用户反馈：石灯宽高减半（邮件 270）
+
+用户邮件 uid=270（主题「avm-慈宁宫修改5」）原话：「这个灯以及所有一样的灯，宽高都调整到原本的一半。」
+截图 `.evidence/email/270/img0.jpg`：南露台东侧 col38 两座同款石灯（道具格 `[38,61]` / `[38,68]`）列在主角右侧，灯体明显比主角大一圈；下方第二座同款灯同列，用于确认「所有一样的灯」都要改。
+
+### 14.1 改前定位与唯一真值
+
+- **生成链路**：`tools/compose-cining-map.py` 读 C1 `src/map/rooms/ch01-cining.ts` 的 `CINING_PROPS`（8 个 `kind: 'lantern'`），从既有切片 `assets-src/cining-polish/slices/lantern.png` 取自然尺寸 82×140；旧版 `add_standee()` 固定按源图 2× 写 `w/h`（164×280 设计 px）并用源 alpha 直接算白雾探针，底图里另用 `A.draw_contact_shadow(img, cx+4, cy+34, 26, 10, alpha=88)` 烘出根脚接触影。生成器最后重写 `src/world/cining-map.gen.ts`（`CINING_MAP_STANDEES`）。
+- **唯一真值**：`tools/compose-cining-map.py` 新增 `STANDEE_DISPLAY_FACTOR = { "lantern": 0.5 }`（相对默认 2× 显示的倍率）。`add_standee()` 按倍率把 alpha 占位从 82×140 等比缩到 41×70 再算探针，`w/h = aw*2/ah*2`（82×140 设计 px）；根底锚点 `x/y`（`cx, cy+34`）与锚定格 `col/row` 保持不动。底图接触影同比减半：`cx+2, cy+34, rx=13, ry=5`（`alpha=88` 不变）——只影响含石灯投影的 `terrain-2/3/6/7.webp`。**不重切、不重生成石灯素材**：`public/assets/img/map/ch01/cining/standees/lantern.webp` 仍为 82×140，运行时按 1× 源图显示（不再 2× NEAREST）。
+- **生成物**：`python3 tools/compose-cining-map.py` 重跑后 8 座石灯在 `CINING_MAP_STANDEES` 全部 `w: 82, h: 140`，x/y/col/row 与 `flip:false` 逐项不变；探针从旧 9 格（跨 col±1、含 row-3）收敛为锚定格 3 行 3 格（权重 `0.533 / 0.12 / 0.053`，合计 0.706）。8 座坐标、深度与探针清单：
+
+| # | 根底锚点 x,y（设计 px） | 道具格（ASCII `o`） | 锚定格 col,row | 深度 `ciningPropDepth(y)` | 探针（col, row, weight） |
+|---:|---:|---:|---:|---:|---|
+| 1 | 528, 2996 | 5, 30 | 5, 31 | 1390 | (5,30,0.533) (5,31,0.12) (5,29,0.053) |
+| 2 | 1008, 5972 | 10, 61 | 10, 62 | 1778 | (10,61,0.533) (10,62,0.12) (10,60,0.053) |
+| 3 | 1008, 6644 | 10, 68 | 10, 69 | 1865 | (10,68,0.533) (10,69,0.12) (10,67,0.053) |
+| 4 | 1296, 2132 | 13, 21 | 13, 22 | 1278 | (13,21,0.533) (13,22,0.12) (13,20,0.053) |
+| 5 | 3408, 2132 | 35, 21 | 35, 22 | 1278 | (35,21,0.533) (35,22,0.12) (35,20,0.053) |
+| 6 | 3696, 5972 | 38, 61 | 38, 62 | 1778 | (38,61,0.533) (38,62,0.12) (38,60,0.053) |
+| 7 | 3696, 6644 | 38, 68 | 38, 69 | 1865 | (38,68,0.533) (38,69,0.12) (38,67,0.053) |
+| 8 | 3888, 3092 | 40, 31 | 40, 32 | 1403 | (40,31,0.533) (40,32,0.12) (40,30,0.053) |
+
+- **不变项**：石灯不是碰撞体，挡路仍只由 `CINING_ROOM_ASCII` 的 8 个 `o` 格 + `CINING_PROPS` 决定（`CiningGarden` 不读立物尺寸做通行判定）；深度仍由 `ciningPropDepth(y)` 按根脚 y 与角色同表排序；白雾三态仍由 `prepareCanopyReveal` / `ciningRevealForPreparedCanopy` 的根脚/邻域/探针规则给出（unknown 隐藏 alpha 0、explored 淡出 0.87、visible alpha 1），探针按半尺寸重算后仍覆盖灯体所在 `o` 格与锚定格。
+
+### 14.2 实机对照与状态证据
+
+![石灯尺寸减半：改前（左 164×280） / 改后（右 82×140），390×844 真 Chromium 同机位同状态](../.evidence/email/270/board-before-after.jpg)
+
+- 真 Chromium headless，390×844 CSS / DPR 2 / 触屏，预览 `?stage=scene.ch01.cining&phase=explore&seed=270`，独立 dev server 新端口 **5205**；脚本 `.evidence/email/270/verify-mail-270.mjs before|after`，证据全部在 `.evidence/email/270/`。
+- **同机位对照**：`east-pair-north`（用户截图位置：南露台东侧 col38 两座灯 `[38,61]` / `[38,68]`，玩家 `[36,64]` 朝北，带 HUD；上方灯当前可见 alpha 1、下方灯已探索 0.87）；`east-pair-east`（玩家 `[35,64]` 朝东，两座灯同框当前可见 alpha 1）；`west-pair-north`（另一组同款西侧 col10 两座灯，玩家 `[11,64]` 朝北）。
+- **全图 8 座总览**：`overview-all-8`（整图已探索 + 相机 0.20×，390×844 单帧覆盖全图；编号 1–8 对应上表）见 `.evidence/email/270/board-overview-all-8.jpg` 与 `after/overview-all-8-390x844.png`。
+- **运行期调试快照**（`report.json` / `after.json` 的 `states[*].images/standees`，逐座读 Phaser Image 与 Garden standee）：8 张 lantern Image 改前全部 `displayWidth=164, displayHeight=280` → 改后全部 `displayWidth=82, displayHeight=140`（宽高比 0.5/0.5），x/y 8 处一致（528,2996 / 1008,5972 / 1008,6644 / 1296,2132 / 3408,2132 / 3696,5972 / 3696,6644 / 3888,3092），origin `(0.5,1)`，深度 1390/1778/1865/1278/1278/1778/1865/1403 不变；`prepared.probeKeys` 每座 3 个且全在锚定格，`reveal` 三态正常。
+- **白雾三态 / 减弱动效**（改后，见 `.evidence/email/270/board-fog-reduced.jpg`）：`fog-visible` 两座灯 `state:'visible', alpha:1`；`fog-explored` 玩家在石灯北侧 6 格朝北（超出 nearActor 4 格），两座石灯 `state:'explored', visible:true, alpha:0.87`；`fog-unknown` 预览落点 `24,14` 朝北时 8 座石灯全部 `state:'unknown', visible:false, alpha:0`，把相机移到东侧两座灯未知区（`fog-unknown-east-area-390x844.png`）只见乳白雾与建筑轮廓，无异常石灯剪影；`reduced`（`prefers-reduced-motion: reduce`）`h.reduced=true`、`garden.debug().reduced=true`，900ms 内 8 条锦鲤位置/朝向/帧不变、红绸停第 0 帧，石灯仍按 82×140 显示且白雾揭示正常。预览全程不改 `avm.progress.v1 / avm.run.v1 / avm.save.v1.slot*`，console 0 error。
+
+### 14.3 护栏与复验
+
+- `test/cining-visual-coherence.test.ts` 新增 4 条（邮件 270）：① 8 座石灯 `w=82 h=140`、key 一致不翻转、锚点/锚定格/深度逐处等于上表，深度集合 `[1278,1390,1403,1778,1865]`；② 探针按半尺寸重算，每座仅锚定格 3 行 3 格（0.533/0.12/0.053），无旧左右列/更远行残留；③ 8 个 `o` 格与 `CINING_PROPS` 一一对应、立物数量 8，`CiningGarden` 只调用 `setDisplaySize(meta.w, meta.h)` 不用立物尺寸做碰撞；④ 生成器含 `STANDEE_DISPLAY_FACTOR = { "lantern": 0.5 }`、alpha 缩放、接触影同比缩小，素材 webp 保持 82×140，生成物注释同步。
+- `test/cining-garden-layers.test.ts` 新增 1 条：假场景实例化 `CiningGarden` 后逐座断言 8 张石灯 Image `displayW=82, displayH=140`、`depth=ciningPropDepth(meta.y)`、origin `(0.5,1)`；初始 unknown 全隐 alpha 0；只探索 `38,61` 时上方石灯可见且 alpha=0.87、未探索的相邻同款石灯仍隐藏 alpha 0；加入 `visible` 锚定格后 alpha=1。
+- 相关 vitest 8 文件 / 109 用例全绿；`pnpm typecheck` exit 0；完整 `pnpm check` 退出码 0，主 vitest **278 文件 / 2845 用例**全绿，vendor 四包 281 / 314 / 426 / 404 用例全过，`assets:check` 419 key / 419 URL 通过，`assets:pass` 可走格 509 / 1782 通过；日志 `.evidence/email/270/check.log`。
+- 证据路径（全部在 `.evidence/email/270/`）：对照板 `board-before-after.jpg`、`board-overview-all-8.jpg`、`board-fog-reduced.jpg`、`board-user-ref-vs-after.jpg`；390×844 改后截图 `after/*-390x844.png`（8 张）与改前 `before/*-390x844.png`；`report.json` / `before.json` / `after.json` / `evidence.json`；脚本 `verify-mail-270.mjs`、`make-evidence.py`。
+
+
+## 15. 2026-12-20 用户反馈：海棠树右侧树冠被切片裁掉（邮件 272）
+
+用户邮件 uid=272（主题「avm-慈宁宫修改7」）原话：「这颗桃花树，素材右边被裁剪了一点，显得很不自然。请想办法解决。」截图 `.evidence/email/272/img0.jpg`：西院盛开的桃花/海棠树立在院中，树冠右侧边缘呈突然切断的直线。
+
+### 15.1 根因（源图完整，问题在切片窗口）
+
+- 源图 `sheet-B-standees.png`（2048×2048 RGBA，Seedream 2×2 主景，本地 job `imxublcu3c851eb`，sha256 `2d01203a…`）两格树冠本来完整：左上格盛花树 alpha>16 bbox `x 56..967 / y 99..950`（x=962 有 27 个、x=965 有 16 个、x=967 有 9 个不透明像素）；右上格枯枝树（格内局部坐标）`x 60..959 / y 110..945`。**不存在素材缺失，无需 AI 重新生成**。
+- 旧 `tools/slice-cining-materials.py`：`crop_centered_x(tl, 466, 82, 938, 940)` → 右界 `min(1024, 936)=936`，把 x 936..967 的 31 列右侧花枝裁掉（alpha>16 共 1736 个像素）；`crop_centered_x(tr, 424, 92, 938, 940)` → 右界 894，裁掉 x 894..959 的 66 列（803 个 alpha>16 像素）。旧切片输出 334×304 / 338×304，最右列分别仍有 33 / 17 个 alpha>16 像素、完全透明列数 0，实机即一条竖直切边。
+- 另：旧枯枝树 cx=424 偏左（实测近地树干中心 452），翻转显示后根脚偏离锚点约 20 设计 px。
+
+### 15.2 修法（纯重新切片，零 AI 计费）
+
+- **真实根脚中心**：`tree_root_cx()` 取近地树干 y 800..850 每行最长实心横段（>60px）中点的中位数 → 盛花 460、枯枝 452（`round(459.5)=460`、`round(452.5)=452`）。
+- **宽窗 + 透明余量**：`TREE_CROP_WIDTH=1080`（两株同宽，根脚居中，越出源格一侧由 `crop_centered_x` 补透明）；纵向沿用原基线 `y 82..938`（盛花）/`y 92..938`（枯枝），只裁掉 y≥938 的泥地/落瓣/地影。窗口内源 bbox 左右余量：盛花 136 / 32 源px、枯枝 148 / 32 源px。
+- **断言**：`build_tree_slice()` 断言源 bbox 距窗口左右 ≥24 源px、顶部 ≥8、底边仍切在基线上；输出切片左右各 ≥8 整列 `alpha==0`（否则 AssertionError，不许静默生成切边素材）。
+- 产物：`assets-src/cining-polish/slices/tree-bloom.png` 384×304（旧 334×304）、`tree-bare.png` 388×304（旧 338×304）；运行时 `public/assets/img/map/ch01/cining/standees/tree-bloom.webp`（56,204 B）/ `tree-bare.webp`（54,306 B），仍 `quality=92, method=6`。最右 alpha>16 内容列距右边界 11 / 12 px，右侧完全透明列 9 / 9。
+- 逐像素核对：用源图按新窗口重跑 `alpha_cleanup → fit_height(304)`（`sharpen` 不改 alpha），与入库切片 alpha 数组**逐像素完全相等**（`sourceAlphaMatch=true`），即原图两格树冠（含右侧花枝）一像素未丢；旧窗口之外收回 alpha>16 像素 1736 / 803 个。
+- **重跑 `tools/compose-cining-map.py`**：两株树 `CINING_MAP_STANDEES` 由 `w 668,h 608` / `w 676,h 608` → `w 768,h 608` / `w 776,h 608`；根底锚点 `(816,5253)` / `(4176,5445)`、`col/row`（8,54 / 43,56）、`flip`（false / true）、显示高 608（=fit_height 304 源px ×2）与深度（1684 / 1709）不变；锚点与设计定位仍为西院 [8,54]、东院 [43,56]。底图树影/树池/落瓣/红绸锚点（968,4941 / 4020,5153）未动——8 块 `terrain-*.webp`、4 块 `water-deco-*.webp`、4 张 `silk-*.webp`、`core/save_cining.webp` 重生成后 sha256 全部与改前一致；`cining-map.gen.ts` 仅两行立物 w/h 与探针变化（`gen.diff`）。
+- **探针**（同一 `add_standee()` 自动重算）：盛花 36 格（旧 35）最大列 11→12，新增/加强右侧树冠探针 `(12,51,0.123)`、`(11,51,0.831)`、`(11,50,0.57)`、`(11,52,0.495)`、`(11,49,0.152)`；枯枝 28 格最大列 45→46，新增 `(46,53,0.096)`、`(45,53,0.273)`、`(45,52,0.201)`、`(45,54,0.155)`。探针格覆盖 alpha>24 实心像素：盛花 48,860/49,029（99.66%，右 1/4 树冠 100%）、枯枝 22,399/23,023（97.29%，右 1/4 97.44%）。`slice-cining-materials.py --check` 用同一口径从入库切片重算探针，与 gen 逐格相等。
+- 显示范围：盛花 w=768 → x 432..1200、y 4645..5253；枯枝 w=776 → x 3788..4564、y 4837..5445，均在 48×72 地图（4608×6912）内；390×844 视口 720×1558 设计 px 可完整容纳盛花树冠（实际内容宽约 648 设计 px），枯枝树贴东墙（自然跟随镜头在 [42,56] 右缘接近屏幕边，居中机位可完整看到）。
+
+### 15.3 实机对照与护栏
+
+![海棠树右缘：改前（左，竖直切边）/ 改后（右，完整花枝与自然轮廓），390×844 真 Chromium 同机位，含右缘局部放大](../.evidence/email/272/board-before-after.jpg)
+
+![切片右缘对照：旧切片内容顶到最后一列（竖直切边）/ 新切片右侧留透明余量（最右 64 列 ×4 放大）](../.evidence/email/272/board-slice-right-edge.jpg)
+
+- 真 Chromium headless 390×844 CSS / DPR 2 / 触屏，`?stage=scene.ch01.cining&phase=explore&seed=272`，独立 dev server 新端口 5208（旧进程未复用，采完已停）；脚本 `.evidence/email/272/verify-mail-272.mjs before|after`。改前基线由改前旧素材直接采集（未回滚工作树）。机位：`west-bloom-follow`（玩家 [8,56] 朝北自然镜头）、`west-bloom-hud`、`west-bloom-centered`（相机居中 x=828,y=4955 zoom 1）、`east-bare-follow`（[42,56] 朝右）、`east-bare-centered`（x=4136,y=5145）；白雾三态状态 `fog-west-visible / fog-west-explored / fog-east-visible / fog-east-explored / fog-unknown`：两株树 visible alpha=1、explored alpha=0.87（`1-ciningFogAlpha('explored')`）、unknown 隐藏 alpha=0；10 个状态 `ok=true`，console 0 error，预览不改存档三槽/进度键。
+- 运行期快照：改前 `tree-bloom 668×608 tex 334×304 probes=35 maxCol=11`、`tree-bare 676×608 tex 338×304 probes=28 maxCol=45`；改后 `768×608 tex 384×304 probes=36 maxCol=12`、`776×608 tex 388×304 probes=28 maxCol=46`；两株 origin `(0.5,1)`、depth 按根脚 y（1684 / 1709）不变。
+- 护栏：`test/cining-visual-coherence.test.ts` 新增 3 条（邮件 272）：① `python3 tools/slice-cining-materials.py --check [--selftest] --json`：两株切片/运行时 webp 右缘 ≥8 整列透明、alpha>16 余量 11/12px、高 304、底部仍切在基线；源图可用时断言两格 bbox（`56..967/99..950`、`60..959/110..945`）、根脚中心（460/452）、窗口 `[-80..1000,82..938]` / `[-88..992,92..938]`、收回像素 1736/803、`sourceAlphaMatch=true`，并用旧窗口（cx 466/424、宽 940）反向自检必须判红（右缘透明列 0）；② gen 两株 w/h、锚点、翻转、深度、探针与切片重算逐格相等 + 右侧新增树冠探针存在 + 探针权重降序；③ `CINING_TREES`/`CINING_MAP_TREES`/`CINING_MAP_SILK_ANCHORS` 设计定位不变，脚本保留 `TREE_CROP_WIDTH=1080`/不触边断言、不得退回旧窄窗。
+- 复验：`pnpm typecheck` exit 0；相关 vitest 11 文件 / 157 用例全绿；完整 `pnpm check` exit 0（主 vitest 279 文件 / 2861 用例；vendor 13/281、11/314、28/426、18/404；`assets:check` 419 key / 419 URL；`assets:pass` 509 / 1782），日志 `.evidence/email/272/check.log`。
+- 证据（全部 `.evidence/email/272/`）：`board-before-after.jpg`、`board-slice-right-edge.jpg`、`before/*-390x844.png`、`after/*-390x844.png`、`report.json`/`before.json`/`after.json`、`slice-check.json`/`slice-check-old.json`、`pixel-evidence.json`、`gen.diff`、`verify-mail-272.mjs`、`make-evidence.py`、`verify-before.log`/`verify-after.log`/`regenerate-slice.log`/`regenerate-compose.log`/`check.log`。
+- 遗留/边界：仅重新切片与元数据/探针更新，未改通行/碰撞/白雾算法/剧情/存档/红绸落点；未新增 AI 生成，未提交/推送、未发邮件、未打 APK、未做真机验收。

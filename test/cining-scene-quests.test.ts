@@ -299,7 +299,7 @@ describe('慈宁宫任务接线 · 源码护栏', () => {
     expect(SCENE).toMatch(/this\.room = ciningRoom\(this\.state\)/);
     const saveModel = readFileSync(resolve(process.cwd(), 'src/ui/save-slot-model.ts'), 'utf8');
     expect(saveModel).not.toMatch(/saveThumbKey|ch01Kitchen/);
-    const openMap = SCENE.slice(SCENE.indexOf('  private openMap(): void {'), SCENE.indexOf('  private onMapPointerDown(): void {'));
+    const openMap = SCENE.slice(SCENE.indexOf('  private openMap(): void {'), SCENE.indexOf('  private closeMap(): void {'));
     expect(openMap).not.toMatch(/chests\?\.action\(\) !== undefined/);
     expect(openMap).toMatch(/if \(this\.mapOpen \|\| this\.hardPaused\(\) \|\| this\.enemies\?\.busy === true\) return;/);
   });
