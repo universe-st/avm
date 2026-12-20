@@ -163,3 +163,16 @@
 - 自动化：`pnpm check` exit 0（typecheck + 250 文件 / 2654 用例 + 409 资源键 + 通行格 509/1782）；`pnpm build` exit 0。新增护栏 `test/cining-role-marker.test.ts` 及 rules / save-state / enemies-wiring 用例。
 - 实机（真 Chromium 390×844 CSS / DPR 2 / 触屏 / 预览，不写 localStorage）：`report.json` 全过、console 0 error。第一轮从 (8,51) 背刺 → 649ms 收势后 `cleared=['flower']`、时钟 29945.66、`disguiseId='flower'`；开地图 1.3s 时钟完全不动，关地图继续；30.87s 墙钟（含暂停 1.44s）后回到 (8,50) 附近朝西开始原巡逻，`cleared=[]`、时钟 -1、提示「掌花太监又出现在了西花院。」、重映不可用；第二轮在 (5,50) 背后再背刺，同样约 30s 后回场。证据 `.evidence/cining-flower-respawn/report.json`、脚本 `.evidence/scripts/verify-cining-flower-respawn-2026-12-20.mjs`，成品四格图 [evidence-board.png](images/cining-flower-marker/evidence-board.png)。
 - 边界：未重打 APK、未做实体手机验收；未覆盖「到点时玩家正在冒充掌花太监」的实机等待（规则/源码护栏覆盖：时钟停在 0，伪装结束后再刷）。
+
+## 0.1.105 发版（2026-12-20 · 偷袭按钮提示特效、掌花太监缺瓣金花与 30 秒重刷）
+
+纳入 0.1.104 之后的两项功能提交：`8a79380`（攻击键变偷袭时加提示音、阴影与霓虹流光）与 `6b512da`（掌花太监帽上缺瓣金花与消失 30 秒后重刷）。功能验收见 `docs/CH01-ACCEPTANCE.md` §64 与本文件上一节。
+
+- 版本递增提交 `b058c06`（versionName **0.1.105** / versionCode **106**）。
+- `pnpm check` 退出码 0：**250 测试文件 / 2654 用例**全过，`assets:check` 409 key / 409 URL 通过，`assets:pass` 通过（可走格 509 / 1782）。
+- `pnpm android:release` 退出码 0：385 模块；主脚本 `dist/assets/index-BZ9uU-1o.js` 2,861.76 kB（gzip 816.33 kB）。产物 `dist/android/assassins-vs-miners-0.1.105.apk`，**98,452,297 字节**，SHA-256 `7d654cca2d3326eb71f2ffe57fe568387e36bfdded85a747efb770e50ab92051`。
+- `aapt dump badging`：`com.universest.avm` / versionCode **106** / versionName **0.1.105** / minSdk 21 / target 36。`apksigner verify -v --print-certs` 退出码 0，v1、v2 均 true；签名者 `CN=Universest, OU=Games, O=Universest, L=Shanghai, ST=Shanghai, C=CN`，证书 SHA-256 `8e965642e1f0d78794024d225c7a5afd6b86b98182e4308aa4673a610fb7f6c5`。
+- APK 内容：902 个条目、`assets/www/` 422 条；除 Cordova 构建期注入的 `cordova.js` 与未打入的 `.DS_Store` 外，与 `cordova/www` 逐文件 SHA-256 一致（0 差异）；新增提示音 `assets/audio/sfx/ui_opportunity.mp3` 在包内；私密文件扫描 0 命中。
+- 坚果云：`刺客大战矿工/刺客大战矿工-Android-v0.1.105-20261220-1504-偷袭按钮特效与掌花太监重刷.apk` 上传成功；远端 stat 98,452,297 字节；回读下载（`/tmp/avm-0.1.105-readback.apk`）SHA-256 与本地一致、`cmp` 逐字节一致。核实后删除云端旧 0.1.104 APK，目录保留 0.1.105 APK、御膳房流程 MP4 与老麦八方向 ZIP。
+- 发版取证 `.evidence/release-0.1.105/`（`check-final.log`、`android-release.log`、`aapt-badging.txt`、`apksigner.txt`、`apk-sha256.txt`、`cloud-stat.txt`、`cloud-readback.txt`、`cloud-ls.txt`）。
+- 本轮只做全量检查、APK 构建/签名/内容核验与云端回读；未做实体手机安装或操作验收。
