@@ -65,7 +65,8 @@ function zhou(text: string): DialogueLine {
  * 太监的台词：显示名就是原文的「太监」，但带稳定 `role: 'cining-eunuch'`。
  *
  * 御膳房的巡逻太监显示名也叫「太监」（全局表里显式收脸）；这个 role 让本剧本里的
- * 太监对到 `img.char.portrait.eunuch`（复用金殿蓝袍半身图），不破坏御膳房口径。
+ * 太监对到 `img.char.portrait.eunuch`（慈宁宫太监专属新立绘，见 ASSET-CREDITS §46），
+ * 不破坏御膳房口径。
  */
 function eunuch(text: string): DialogueLine {
   return { role: 'cining-eunuch', speaker: '太监', text };

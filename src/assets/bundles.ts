@@ -1216,13 +1216,14 @@ export const BUNDLES: Record<BundleId, BundleDef> = {
         tags: ['character', 'portrait'],
       },
       {
-        // 2026-12-21 邮件 uid=275：慈宁宫开幕里「太监」与「周全（太监形态）」需要半身像。
-        // 复用金殿「侍卫/太监」那张 720×900 RGBA 原生透明图（同一张脸），
+        // 2026-12-21 邮件 uid=275：慈宁宫开幕里「太监」与「周全（太监形态）」的专属半身像。
+        // 用户要求「太监立绘请重新生成」：不用金殿侍卫图，改为 Seedream 5.5 原生 Alpha 新图
+        // （青白瘦太监、黑内侍帽双垂带、深蓝圆领袍，720×900 RGBA；见 ASSET-CREDITS §46），
         // 以独立 key 放进共享立绘包：慈宁宫不必为了它加载 9 MB 的 `cutscene.ch01palace`。
         key: 'img.char.portrait.eunuch',
         kind: 'image',
-        url: 'assets/img/character/palace/portrait_shiwei.png',
-        label: '太监 · 半身立绘（慈宁宫开幕 / 金殿侍卫共用图）',
+        url: 'assets/img/character/ch01/portrait_eunuch.png',
+        label: '太监 · 半身立绘（慈宁宫开幕专属）',
         tags: ['character', 'portrait'],
       },
     ],

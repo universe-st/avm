@@ -439,6 +439,6 @@ UI 只认 `LoadState`（`src/assets/types.ts`）：
 
 ## 2026-12-21 邮件 uid=275（慈宁宫开幕 / 御膳房补台词）
 
-- 新增立绘 key **`img.char.portrait.eunuch`**，登记进 **`ch01.portraits`** bundle，url 复用 `assets/img/character/palace/portrait_shiwei.png`（720×900 RGBA 原生透明底，718,457 B，与金殿「侍卫/太监」同一张图；不复制磁盘文件、不新增 AI job/费用）。`ch01.portraits` 预算 7168 KB 仍可容纳（约 6950 KB）。
+- 新增立绘 key **`img.char.portrait.eunuch`**，登记进 **`ch01.portraits`** bundle，label「太监 · 半身立绘（慈宁宫开幕专属）」。**2026-12-21 用户要求「太监立绘请重新生成」后**，url 从旧金殿侍卫图改指新专属文件 `assets/img/character/ch01/portrait_eunuch.png`（720×900 RGBA 原生透明底，616,363 B，内容 615×887、左右透明边 52/53px、四角 alpha=0；由游戏素材大师 Seedream 5.5 原生 Alpha 生成，job `imxxc738v0f749d` 2 张取第 2 张，经 `tools/make-eunuch-portrait.py` 裁切，见 `docs/ASSET-CREDITS.md` §46）。金殿侍卫原图 `assets/img/character/palace/portrait_shiwei.png` 未改动、继续由金殿使用。`pnpm assets:scan` catalog 428→429 文件；`ch01.portraits` 预算 7168 KB 仍可容纳（约 7.18 MB）。
 - `src/app/modules.ts` 的 `ch01Cining.requires` 与 `src/dev/stage-catalog.ts` 的 `scene.ch01.cining.requires` 增补 **`ch01.portraits`**（周全平常立绘 + 太监立绘）；`ch01.kitchen` 早已在慈宁宫 requires 内，老麦/太监的八方向站走素材复用其中 `KITCHEN_CAST.oldMai` / `KITCHEN_CAST.eunuch`，无新图片/音频 key。脚本 `src/story/ch01-cining-opening.ts` 只引用既有 `audio.ch01.kitchen.transform` 与场景既有脚步音效。
 - 御膳房 `src/story/ch01-kitchen.ts` 的 `takedown-talk` 末尾追加老肯/老麦 2 句台词，无资源变化。`pnpm assets:scan`/`pnpm assets:check` 结果见 `.evidence/email/275/check.log`。

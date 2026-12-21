@@ -34,9 +34,10 @@ export interface SpeakerPortrait {
 /**
  * 慈宁宫开幕（邮件 uid=275）里太监的半身像。
  *
- * 复用金殿「侍卫/太监」那张蓝袍壮汉图（`img.char.portrait.eunuch` → `ch01.portraits`）：
- * 御膳房里的巡逻太监仍显式收脸，只有带 `role: 'cining-eunuch'` 的行与
- * 说话人名「周全（太监形态）」使用这张脸。
+ * 用户 2026-12-21 要求「太监立绘请重新生成」后换成专属新图：青白瘦脸、黑色内侍帽双垂带、
+ * 深蓝圆领袍（`img.char.portrait.eunuch` → `assets/img/character/ch01/portrait_eunuch.png`，
+ * 进 `ch01.portraits`；不再复用金殿侍卫图）。御膳房里的巡逻太监仍显式收脸，只有带
+ * `role: 'cining-eunuch'` 的行与说话人名「周全（太监形态）」使用这张脸。
  */
 const EUNUCH_PORTRAIT: SpeakerPortrait = { key: PORTRAIT_ASSET_KEYS.eunuch, side: 'right' };
 

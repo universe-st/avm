@@ -85,9 +85,10 @@ export const PORTRAIT_ASSET_KEYS = {
   /** 老肯：圆黑框老花镜 + 国字脸 + 白山羊胡 + 黛青长袍深灰外褂。 */
   laoken: 'img.char.portrait.laoken',
   /**
-   * 太监（邮件 uid=275 慈宁宫开幕）：复用金殿「侍卫/太监」那张 720×900 RGBA 蓝袍半身图
-   * （`assets/img/character/palace/portrait_shiwei.png`，同一张脸、不新生成美术），
-   * 以独立 key 登记进 `ch01.portraits`，避免慈宁宫为一张立绘加载整包 `cutscene.ch01palace`。
+   * 慈宁宫太监专属半身立绘（2026-12-21 用户要求「太监立绘请重新生成」；不再复用金殿侍卫图）：
+   * 青白瘦脸、黑色圆顶内侍帽（银顶珠 + 两侧垂带）、深蓝圆领袍，720×900 RGBA 原生透明底
+   * （`assets/img/character/ch01/portrait_eunuch.png`，Seedream 5.5 原生 Alpha，见
+   * `docs/ASSET-CREDITS.md` §46）。登记进 `ch01.portraits`，不加载整包 `cutscene.ch01palace`。
    */
   eunuch: 'img.char.portrait.eunuch',
 } as const;

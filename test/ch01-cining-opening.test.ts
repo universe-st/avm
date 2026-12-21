@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { inflateSync } from 'node:zlib';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   CINING_OPENING_BEATS,
@@ -302,17 +303,54 @@ describe('275 慈宁宫开幕 · 立绘对位与资源', () => {
     expect(seen[26]).toBe('img.char.portrait.eunuch'); // 周全（太监形态）
   });
 
-  it('资源：eunuch 立绘 key 进 ch01.portraits（720×900 RGBA 原生透明图），慈宁宫模块 requires 含该包', () => {
+  it('资源：eunuch 立绘 key 进 ch01.portraits（新专属 720×900 RGBA 透明图），慈宁宫模块 requires 含该包', () => {
     const bundle = BUNDLES['ch01.portraits'];
     const asset = bundle.assets.find((item) => item.key === 'img.char.portrait.eunuch');
     expect(asset, '缺少 img.char.portrait.eunuch').toBeTruthy();
-    expect(asset?.url).toBe('assets/img/character/palace/portrait_shiwei.png');
+    expect(asset?.url).toBe('assets/img/character/ch01/portrait_eunuch.png');
+    // 不再复用金殿侍卫图（金殿那张原图仍留在 palace 目录，由金殿场景使用）。
+    expect(asset?.url).not.toContain('portrait_shiwei');
     const bytes = readFileSync(resolve(process.cwd(), 'public', asset!.url));
     expect(bytes.subarray(1, 4).toString('ascii')).toBe('PNG');
     expect(bytes.readUInt32BE(16)).toBe(720);
     expect(bytes.readUInt32BE(20)).toBe(900);
     expect(bytes[24]).toBe(8); // bit depth
     expect(bytes[25]).toBe(6); // RGBA
+
+    // 透明底与留边（现场解码 PNG，不依赖 Pillow）：四角 alpha=0、内容高 800–890、左右各 ≥24px、
+    // 头顶距上沿 ≤2px；边缘低透明像素不出现绿幕残留。
+    const decoded = decodePng(bytes);
+    const corner = (x: number, y: number) => decoded.rgba[(y * decoded.width + x) * 4 + 3] ?? 0;
+    expect([corner(0, 0), corner(719, 0), corner(0, 899), corner(719, 899)]).toEqual([0, 0, 0, 0]);
+    let left = decoded.width;
+    let top = decoded.height;
+    let right = -1;
+    let bottom = -1;
+    let edgeGreen = 0;
+    for (let y = 0; y < decoded.height; y += 1) {
+      for (let x = 0; x < decoded.width; x += 1) {
+        const offset = (y * decoded.width + x) * 4;
+        const alpha = decoded.rgba[offset + 3] ?? 0;
+        if (alpha < 8) continue;
+        if (x < left) left = x;
+        if (y < top) top = y;
+        if (x > right) right = x;
+        if (y > bottom) bottom = y;
+        if (alpha <= 64) {
+          const r = decoded.rgba[offset] ?? 0;
+          const g = decoded.rgba[offset + 1] ?? 0;
+          const b = decoded.rgba[offset + 2] ?? 0;
+          if (g > r + 40 && g > b + 40) edgeGreen += 1;
+        }
+      }
+    }
+    expect(left, '左侧透明留边不足 24px').toBeGreaterThanOrEqual(24);
+    expect(decoded.width - (right + 1), '右侧透明留边不足 24px').toBeGreaterThanOrEqual(24);
+    expect(top, '头顶应贴画布上沿或只留极小透明').toBeLessThanOrEqual(2);
+    expect(bottom + 1 - top, '内容高度应在 800–890').toBeGreaterThanOrEqual(800);
+    expect(bottom + 1 - top, '内容高度应在 800–890').toBeLessThanOrEqual(890);
+    expect(edgeGreen, '边缘不应有绿色抠像残留').toBe(0);
+
     expect(MODULES.ch01Cining.requires).toContain('ch01.portraits');
     const loaded = new Set(collectAssets(MODULES.ch01Cining.requires).map((item) => item.key));
     expect(loaded.has('img.char.portrait.eunuch')).toBe(true);
@@ -599,3 +637,77 @@ describe('275-A 御膳房补台词：楚公公让他们传膳到养心殿', () =
     }
   });
 });
+
+// ------------------------------------------------------------------ PNG 解码
+
+interface DecodedPng {
+  readonly width: number;
+  readonly height: number;
+  readonly rgba: Buffer;
+  readonly bitDepth: number;
+  readonly colorType: number;
+}
+
+/** 只解 8bit RGBA、非隔行的 PNG（新太监立绘为这个格式；与 palace-five-items.test.ts 同口径）。 */
+function decodePng(buffer: Buffer): DecodedPng {
+  if (buffer.toString('ascii', 1, 4) !== 'PNG') throw new Error('不是 PNG');
+  let offset = 8;
+  let width = 0;
+  let height = 0;
+  let bitDepth = 0;
+  let colorType = 0;
+  let interlace = 0;
+  const idat: Buffer[] = [];
+  while (offset + 8 <= buffer.length) {
+    const length = buffer.readUInt32BE(offset);
+    const type = buffer.toString('ascii', offset + 4, offset + 8);
+    const data = buffer.subarray(offset + 8, offset + 8 + length);
+    if (type === 'IHDR') {
+      width = data.readUInt32BE(0);
+      height = data.readUInt32BE(4);
+      bitDepth = data[8] ?? 0;
+      colorType = data[9] ?? 0;
+      interlace = data[12] ?? 0;
+    } else if (type === 'IDAT') {
+      idat.push(Buffer.from(data));
+    } else if (type === 'IEND') {
+      break;
+    }
+    offset += 12 + length;
+  }
+  if (bitDepth !== 8 || colorType !== 6 || interlace !== 0) {
+    throw new Error(`只支持 8bit RGBA 非隔行 PNG（拿到 bitDepth=${bitDepth} colorType=${colorType}）`);
+  }
+  const raw = inflateSync(Buffer.concat(idat));
+  const bpp = 4;
+  const stride = width * bpp;
+  const rgba = Buffer.alloc(stride * height);
+  let prev = Buffer.alloc(stride);
+  for (let y = 0; y < height; y += 1) {
+    const filter = raw[y * (stride + 1)] ?? 0;
+    const source = raw.subarray(y * (stride + 1) + 1, (y + 1) * (stride + 1));
+    const line = rgba.subarray(y * stride, (y + 1) * stride);
+    for (let x = 0; x < stride; x += 1) {
+      const left = x >= bpp ? (line[x - bpp] ?? 0) : 0;
+      const up = prev[x] ?? 0;
+      const upLeft = x >= bpp ? (prev[x - bpp] ?? 0) : 0;
+      let value = source[x] ?? 0;
+      if (filter === 1) value = (value + left) & 0xff;
+      else if (filter === 2) value = (value + up) & 0xff;
+      else if (filter === 3) value = (value + ((left + up) >> 1)) & 0xff;
+      else if (filter === 4) {
+        const estimate = left + up - upLeft;
+        const pa = Math.abs(estimate - left);
+        const pb = Math.abs(estimate - up);
+        const pc = Math.abs(estimate - upLeft);
+        const predictor = pa <= pb && pa <= pc ? left : pb <= pc ? up : upLeft;
+        value = (value + predictor) & 0xff;
+      } else if (filter !== 0) {
+        throw new Error(`未知 PNG 行过滤 ${filter}`);
+      }
+      line[x] = value;
+    }
+    prev = line;
+  }
+  return { width, height, rgba, bitDepth, colorType };
+}
