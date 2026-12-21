@@ -277,7 +277,7 @@ export const CINING_OPENING_BEATS: readonly CiningOpeningBeat[] = [
     actor: 'oldMai',
     npc: 'turned',
     cues: [],
-    line: eunuch('哟——看来您心里门儿清啊，咱家还当您让新主子哄得，连这茬儿都忘了呢。得了，赶紧去准备那什么……快乐水吧，皇上可得等急了。'),
+    line: eunuch('哟——看来您心里门儿清啊，咱家还当您得了新主子的宠，连这茬儿都忘了呢。得了，赶紧去准备那什么……快乐水吧，皇上可得等急了。'),
   },
   {
     id: 'revert-stab',
