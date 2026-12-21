@@ -938,6 +938,17 @@ pnpm android:release
     - **跳过同收尾**：自然播完、跳过（`story.request`→`skipOpening()`）、重复调用全部走幂等 `finishOpening()`→`disposeOpeningObjects()`：清替身/太监 NPC/惊叹号与嘲讽气泡/`openingStabTimer`/`openingAttackFx`/立绘/对话面板引用，恢复玩家本体贴图并 `sync()`，还控制权、给返场宽限；`onShutdown()` 必须 `lifecycle.close()` + `disposeOpeningObjects()` + `portrait.destroy()` + `story.reset()`，迟到的 stab 回调先验 `lifecycle.isLive(runId)`。对话用公共 `DialoguePlayer` + `DialoguePortrait.alignForLine` + `buildDialoguePanel`（慈宁宫 HUD 的对话分支），不许在场景写「谁说话挂哪张脸」。
     - 护栏 `test/ch01-cining-opening.test.ts`（逐字快照/节拍/外观/立绘映射/资源/进入与旧档/跳过清理/源码接线）+ 立绘注册表/换行护栏纳入本剧本；说明与实机证据 `docs/CINING-IMPLEMENTATION.md`「275 慈宁宫开幕剧本」、`.evidence/email/275/`。
 
+67. **慈宁宫太监专属半身立绘（2026-12-21 追加：「太监立绘请重新生成。」）**：
+    - 新文件 `public/assets/img/character/ch01/portrait_eunuch.png`（720×900 8bit RGBA 透明底，616,363 B），后处理脚本 `tools/make-eunuch-portrait.py`（alpha≥8 裁边 → 等比 LANCZOS → 清重采样振铃 → 居中顶部对齐 720×900，不改色不重绘）；内容包围盒 `(52,1,667,888)`，左右透明边 52/53px、四角 alpha=0、边缘绿色残留 0。
+    - 来源：游戏素材大师 Seedream 5.5 原生 Alpha（`doubao-seedream-5-5-261028`、`keyBackdrop=transparent`、`keying.enabled=false`、`1024x1280`、count 2 取 `out/img-01.png`，job `imxxc738v0f749d`），参考 `eunuch_down.png`/`eunuch_left.png` 身份 + `portrait_laoken.png`/`portrait_laomai.png` 画风；造型＝瘦削青白脸、微驼垂眼似笑非笑、黑色圆顶内侍帽（银顶珠+双垂带）、深蓝圆领袍白领边暗纹补子、袖手不露指。完整 prompt/参数见 `docs/ASSET-CREDITS.md` §46。
+    - 资源 key 保持 `PORTRAIT_ASSET_KEYS.eunuch = 'img.char.portrait.eunuch'`，在 `src/assets/bundles.ts` 的 `ch01.portraits` 中指向新文件；**不得覆盖或改动金殿侍卫原图 `palace/portrait_shiwei.png`**，金殿资源/立绘继续用它。`src/story/portraits.ts` 的 `EUNUCH_PORTRAIT`/`role: 'cining-eunuch'`/`周全（太监形态）` 映射不变；御膳房全局「太监」仍为 `null` 收脸。
+    - 护栏 `test/ch01-cining-opening.test.ts`（URL 指新文件且不含 `portrait_shiwei`，现场解码断言 720×900 RGBA/四角 alpha=0/内容高 800–890/左右留边≥24px）；实机证据 `.evidence/eunuch-portrait/`（含对照板与 390×844 四屏）。以后替换/重出立绘沿用任何新文件，别改回首图或覆盖侍卫图。
+
+68. **战斗暴击强化表现只有一套口径（2026-12-21 追加：「另外，战斗时的暴击最好也明显一些。」）**：
+    - 纯参数/布局唯一真值 `src/ui/battle-crit-plan.ts`（`CRIT_LABEL_TEXT='暴击！'`、主字 56 / 金层 62 / 红金外圈 68、动画 `peakScale 1.22`、布局保险 `peakBoundsScale 1.34`、暴击伤害数字 64px、`CRIT_FX_TIMING`、`CRIT_FLASH_RGB`；`planCritDamage()` 夹在 720 设计宽与战场上下界，`planCritLayout()` 多候选避让名字血条/放大过冲伤害数字；背袭+暴击导出二级小标签 `背袭 ×1.5`）。表现模块 `src/ui/battle-crit-fx.ts`（`playCritBanner`/`playCritDamageNumber`/`playCritImpact`）。
+    - 场景 `battle-ch01-scene.ts` 的公共 `showCritFeedback()` 被玩家 `animateAttack`（`event.crit===true`）与敌人 `resolveEnemyHit`（`event.crit===true`）共用；**只在 crit 时触发**，普通命中/普通背袭保持原逻辑，`strikeBadge()` 语义不改。暴击时伤害数字 64px 红金白芯强化（普通仍 44px 红字），三层红金描边「暴击！」弹入回弹飞出，背袭+暴击显示「暴击！」+二级「背袭 ×1.5」（不再叠旧「背袭 · 暴击」badge）；红金双冲击波、X 斩痕、放射爆闪、十字星芒、三簇火花；目标受击闪金 170ms；玩家暴击暖金白 `(236,196,120)` 闪 110ms + 240ms/0.015 强震，敌人暴击暖红 `(214,84,70)` 闪 120ms + 250ms/0.015 强震；复用现有 `BATTLE_ASSET_KEYS.sfx.hit` 以 `volume 0.6 / rate 0.72` 叠低音强调，不新增资源 key。
+    - reduced：`screenRumble` 自动跳过、`cameras.main.flash`/`playCritImpact` 去掉强动效，仍保留静态「暴击！」大字与 64px 强化数字。纯表现，不改任何暴击概率/倍率/伤害/事件顺序/core 逻辑。护栏 `test/battle-crit-fx.test.ts`（10 条：布局 11 点位多视口、玩家/敌人 crit 分支与 else、公共件、reduced、资源零新增、文档）；说明与验收数据见 `docs/DESIGN-BATTLE.md` §8.4，实机证据 `.evidence/battle-crit/`。
+
 ## 3. 代码风格
 
 - TypeScript strict；`verbatimModuleSyntax`；类型导入用 `import type`。

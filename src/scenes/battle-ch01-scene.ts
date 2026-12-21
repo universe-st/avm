@@ -167,6 +167,8 @@ import {
 import { addCoverImage } from '../ui/background';
 import { addDustMotes, addVignette, impactRing, screenRumble } from '../ui/fx-kit';
 import { playDodgeBurst, playDodgeLabel } from '../ui/battle-dodge-fx';
+import { playCritBanner, playCritDamageNumber, playCritImpact } from '../ui/battle-crit-fx';
+import { CRIT_FLASH_RGB, CRIT_FX_TIMING, planCritDamage } from '../ui/battle-crit-plan';
 import {
   DODGE_FX_TIMING,
   DODGE_TRIGGER_FRACTION,
@@ -3023,7 +3025,8 @@ export class BattleCh01Scene extends UIScene {
             // 目标在 dodge 事件里已经闪到相邻空位；攻击只落空，不结算伤害/图鉴。
             return;
           }
-          targetActor?.flash(0xffffff, 70);
+          const crit = event.crit === true;
+          targetActor?.flash(crit ? GOLD : 0xffffff, crit ? CRIT_FX_TIMING.targetFlashMs : 70);
           // 命中即解锁图鉴；预览只更新内存，不写盘。
           // markEnemyKnown 会从 storage 重新读；预览没有写盘，必须和当前内存集合求并，
           // 否则同一场预览里攻击第二只怪会把第一只的解锁状态冲掉。
@@ -3043,8 +3046,22 @@ export class BattleCh01Scene extends UIScene {
             depth: LAYERS.effects + 8,
           });
           const badge = strikeBadge(event.crit, event.backstab, resolveSkill(event.skillId).backstabMultiplier);
-          this.floatDamage(event.amount, targetPoint, badge ? GOLD : DANGER);
-          if (badge) this.showImpactBadge(badge, targetPoint.x);
+          if (crit) {
+            // 暴击：64px 强化伤害数字 + 红金「暴击！」大字/爆闪（背袭+暴击时加二级背袭标签）。
+            this.floatDamage(event.amount, targetPoint, GOLD, true);
+            this.showCritFeedback({
+              head: targetPoint,
+              damageText: `-${event.amount}`,
+              variant: 'player',
+              backstab: event.backstab,
+              backstabMultiplier: resolveSkill(event.skillId).backstabMultiplier,
+              seed: this.seed + event.amount,
+              fxPoint: { x: targetPoint.x, y: targetPoint.y + 30 },
+            });
+          } else {
+            this.floatDamage(event.amount, targetPoint, badge ? GOLD : DANGER);
+            if (badge) this.showImpactBadge(badge, targetPoint.x);
+          }
           const enemy = this.state.enemies.find((unit) => unit.id === event.targetId);
           this.animateTargetHp(
             event.targetId,
@@ -3056,15 +3073,21 @@ export class BattleCh01Scene extends UIScene {
             event.backstab ? BATTLE_ASSET_KEYS.sfx.backstab : BATTLE_ASSET_KEYS.sfx.hit,
             event.backstab ? 1 : 0.85,
           );
+          if (crit) {
+            // 复用现有 hit 音做一记低音强调，不新增资源 key。
+            this.playSfx(BATTLE_ASSET_KEYS.sfx.hit, CRIT_FX_TIMING.extraHitVolume, CRIT_FX_TIMING.extraHitRate);
+          }
           screenRumble(this, {
-            ms: event.backstab || event.crit ? 200 : dissolve ? 160 : 110,
-            intensity: event.backstab || event.crit ? 0.01 : dissolve ? 0.008 : 0.005,
+            ms: crit ? CRIT_FX_TIMING.rumbleMs : event.backstab ? 200 : dissolve ? 160 : 110,
+            intensity: crit
+              ? CRIT_FX_TIMING.rumbleIntensity
+              : event.backstab ? 0.01 : dissolve ? 0.008 : 0.005,
             reduced: this.reduced,
           });
-          if (event.backstab && !this.reduced) this.cameras.main.flash(90, 216, 183, 106);
+          if (event.backstab && !crit && !this.reduced) this.cameras.main.flash(90, 216, 183, 106);
           // 解离突刺的「帅气」加码：命中一记短白闪 + 刀刃余像。纯演出，不碰任何判定。
           if (dissolve && !this.reduced) {
-            this.cameras.main.flash(70, 236, 245, 255);
+            if (!crit) this.cameras.main.flash(70, 236, 245, 255);
             afterimage(this, actor.display.texture.key, strike.x, strike.y, {
               scale: Math.abs(actor.display.scaleX),
               flipX: actor.display.flipX,
@@ -3074,6 +3097,10 @@ export class BattleCh01Scene extends UIScene {
               ms: 240,
               depth: LAYERS.effects + 6,
             });
+          }
+          if (crit && !this.reduced) {
+            // 暴击暖金白闪放在最后：与解离突刺叠在同一命中帧时仍以暴击闪光收尾。
+            this.cameras.main.flash(CRIT_FX_TIMING.flashMs, ...CRIT_FLASH_RGB.player);
           }
           if (event.targetHp <= 0 && this.state.enemies.some((enemy) => enemy.hp > 0)) {
             this.time.delayedCall((this.reduced ? 60 : 220) / this.actionSpeed, () => {
@@ -3418,10 +3445,11 @@ export class BattleCh01Scene extends UIScene {
     if (event.dodged) return;
     const target = this.state.party.find((unit) => unit.id === event.targetId);
     if (event.hit) {
+      const crit = event.crit === true;
       this.playerStatus.value = this.playerUnit();
       this.showPlayerHp(event.targetHp + event.amount, event.targetHp);
-      this.playerActor?.flash(0xffffff, 90);
-      pulse(36);
+      this.playerActor?.flash(crit ? GOLD : 0xffffff, crit ? CRIT_FX_TIMING.targetFlashMs : 90);
+      pulse(crit ? 48 : 36);
       // 近战角色已冲到身前，来向必须读事件原格；箭尖朝向受击者。
       const origin = this.layout.slots[event.from];
       const angle = Math.atan2(origin.y - targetPoint.y, origin.x - targetPoint.x);
@@ -3435,10 +3463,19 @@ export class BattleCh01Scene extends UIScene {
         alpha: 0, onComplete: () => marker.destroy(),
       });
       const head = this.playerActor?.headPoint ?? { x: targetPoint.x, y: targetPoint.y - 170 };
-      this.floatDamage(event.amount, head, event.crit ? GOLD : DANGER);
-      if (event.crit) this.showImpactBadge(strikeBadge(true), targetPoint.x);
+      this.floatDamage(event.amount, head, crit ? GOLD : DANGER, crit);
+      if (crit) {
+        // 敌人暴击命中我方：与玩家暴击共用同一套暴击大字/强化伤害数字/红金爆闪。
+        this.showCritFeedback({
+          head,
+          damageText: `-${event.amount}`,
+          variant: 'enemy',
+          seed: this.seed + this.state.seq,
+          fxPoint: { x: targetPoint.x, y: targetPoint.y - 96 },
+        });
+      }
       hitBurst(this, targetPoint.x, targetPoint.y - 96, {
-        color: DANGER,
+        color: crit ? GOLD : DANGER,
         reduced: this.reduced,
         seed: this.seed + this.state.seq,
         depth: LAYERS.effects + 8,
@@ -3447,7 +3484,17 @@ export class BattleCh01Scene extends UIScene {
         target?.guarding ? BATTLE_ASSET_KEYS.sfx.guard : BATTLE_ASSET_KEYS.sfx.hit,
         0.85,
       );
-      screenRumble(this, { ms: 160, intensity: 0.006, reduced: this.reduced });
+      if (crit) {
+        this.playSfx(BATTLE_ASSET_KEYS.sfx.hit, CRIT_FX_TIMING.extraHitVolume, CRIT_FX_TIMING.extraHitRate);
+      }
+      screenRumble(this, {
+        ms: crit ? CRIT_FX_TIMING.enemyRumbleMs : 160,
+        intensity: crit ? CRIT_FX_TIMING.enemyRumbleIntensity : 0.006,
+        reduced: this.reduced,
+      });
+      if (crit && !this.reduced) {
+        this.cameras.main.flash(CRIT_FX_TIMING.enemyFlashMs, ...CRIT_FLASH_RGB.enemy);
+      }
     } else {
       this.floatLabel('打空', targetPoint.x, targetPoint.y - 150, MUTED);
     }
@@ -4026,10 +4073,63 @@ export class BattleCh01Scene extends UIScene {
   }
 
   /** 预留头顶名牌和血条。上排没有足够上浮空间时，改在内侧肩旁显示。 */
-  private floatDamage(amount: number, head: { x: number; y: number }, color: number): void {
+  private floatDamage(
+    amount: number,
+    head: { x: number; y: number },
+    color: number,
+    crit = false,
+  ): void {
+    if (crit) {
+      // 暴击伤害数字：64px 三层强化版，落点由 planCritDamage 夹边并与暴击大字错开。
+      const plan = planCritDamage(head, {
+        fieldTop: this.layout.fieldTop,
+        fieldBottom: this.layout.fieldBottom,
+        designWidth: getViewportPlan().designWidth,
+        text: `-${amount}`,
+      });
+      this.floatNumber(`-${amount}`, plan.x, plan.y, color, undefined, true);
+      return;
+    }
     const tight = head.y - 88 - 46 < this.layout.fieldTop + 32;
     const x = tight ? head.x + (head.x < 360 ? 110 : -110) : head.x;
     this.floatNumber(`-${amount}`, x, head.y - (tight ? 8 : 88), color);
+  }
+
+  /** 玩家暴击 / 敌人暴击共用的强化反馈入口：暴击大字 + 红金爆闪（reduced 自动降级）。 */
+  private showCritFeedback(options: {
+    readonly head: { readonly x: number; readonly y: number };
+    readonly damageText: string;
+    readonly variant: 'player' | 'enemy';
+    readonly backstab?: boolean;
+    readonly backstabMultiplier?: number;
+    readonly seed: number;
+    readonly fxPoint: { readonly x: number; readonly y: number };
+  }): void {
+    playCritBanner(this, {
+      head: options.head,
+      damageText: options.damageText,
+      fieldTop: this.layout.fieldTop,
+      fieldBottom: this.layout.fieldBottom,
+      designWidth: getViewportPlan().designWidth,
+      reduced: this.reduced,
+      ...(options.backstab === true
+        ? {
+            backstab: true,
+            ...(options.backstabMultiplier === undefined
+              ? {}
+              : { backstabMultiplier: options.backstabMultiplier }),
+          }
+        : {}),
+      speed: this.actionSpeed,
+    });
+    playCritImpact(this, {
+      x: options.fxPoint.x,
+      y: options.fxPoint.y,
+      reduced: this.reduced,
+      seed: options.seed,
+      depth: LAYERS.effects + 10,
+      speed: this.actionSpeed,
+    });
   }
 
   private floatNumber(
@@ -4038,7 +4138,19 @@ export class BattleCh01Scene extends UIScene {
     y: number,
     color: number,
     sub?: string,
+    crit = false,
   ): void {
+    if (crit) {
+      playCritDamageNumber(this, {
+        text,
+        x,
+        y,
+        reduced: this.reduced,
+        depth: LAYERS.effects + 68,
+        speed: this.actionSpeed,
+      });
+      return;
+    }
     const label = makeSceneText(this, x, y, text, {
       size: 44,
       color,
