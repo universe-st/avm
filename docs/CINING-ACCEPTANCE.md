@@ -2,7 +2,7 @@
 
 2026-12-19 · 第一章第三节 · Android 0.1.99（versionCode 100；视觉复审后的 0.1.100 见文末「0.1.100 发版」）
 
-> **2026-12-21 邮件 uid=275 追加说明**：本验收记录成稿时慈宁宫「无剧情/无对白/无过场」，该描述已被 275 更新——首次从御膳房正式进入慈宁宫播放 27 句/拍开幕剧本（唯一真值 `src/story/ch01-cining-opening.ts`），一次性、可跳过、预览 `?stage=scene.ch01.cining&phase=opening` 可重看；C1–C6 的探索玩法与既有验收结论不变。详见 [CINING-IMPLEMENTATION.md](CINING-IMPLEMENTATION.md)「275 慈宁宫开幕剧本」与 `.evidence/email/275/report.json`（23 项检查通过）。
+> **2026-12-21 邮件 uid=275 追加说明**：本验收记录成稿时慈宁宫「无剧情/无对白/无过场」，该描述已被 275 更新——首次从御膳房正式进入慈宁宫播放 28 句/拍开幕剧本（唯一真值 `src/story/ch01-cining-opening.ts`；含同日用户拍板润色：旁白统一第二人称「你」、修订台词、新增 1 句内心独白），一次性、可跳过、预览 `?stage=scene.ch01.cining&phase=opening` 可重看；C1–C6 的探索玩法与既有验收结论不变。详见 [CINING-IMPLEMENTATION.md](CINING-IMPLEMENTATION.md)「275 慈宁宫开幕剧本」与 `.evidence/email/275/report.json`（初稿 27 句的 23 项检查通过）。
 
 六项开发任务均通过独立复验。御膳房传膳门直接通往慈宁宫南夹道。北出口记录探索完成，提示坤宁宫暂未开放，玩家仍可折返。坤宁宫的内容和跨区接线保留为 **UNRESOLVED**。
 

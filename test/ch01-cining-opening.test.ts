@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { inflateSync } from 'node:zlib';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -61,74 +61,51 @@ function memoryLocal() {
 
 /** 用户邮件 uid=275 原文全量快照（speaker → text）。 */
 const EXPECTED_SCRIPT: readonly { readonly speaker: string; readonly text: string }[] = [
-  { speaker: '周全', text: '接下来就应该想办法找到老郑了。刚才那两个厨子好像说他在养心殿等着御厨给他送吃的。不过这养心殿怎么走呢？' },
-  { speaker: '旁白', text: '此时，一个太监从前方走过。' },
+  { speaker: '周全', text: '得赶紧找到老郑。刚才那两个厨子说得明白——楚公公让他们把膳送到养心殿，老郑就在那儿。可这养心殿……怎么走来着？' },
+  { speaker: '旁白', text: '这时，一个太监从你前方走过。' },
   { speaker: '周全', text: '不如，问问路？' },
-  { speaker: '旁白', text: '周全走上前，轻轻拍了拍太监的后背。' },
-  { speaker: '太监', text: '欸？麦御厨？咱家正想找您呐。' },
+  { speaker: '旁白', text: '你走上前，轻轻拍了拍太监的后背。' },
+  { speaker: '太监', text: '欸？麦御厨？咱家正要去御膳房寻您，倒在这儿碰上了——省得再跑一趟腿了。' },
   { speaker: '周全', text: '找我？' },
-  { speaker: '太监', text: '可不是嘛。皇上啊，刚啃了两个香辣鸡腿堡，嘴里又干又辣，拍着桌子让奴才找您，劳驾您啊，再带两杯快乐水来。' },
+  { speaker: '太监', text: '可不是嘛。皇上啊，刚啃了俩香辣鸡腿堡，嘴里又干又辣，拍着桌子打发咱家来找您，劳驾您呐，再带两杯快乐水来。' },
   { speaker: '周全', text: '那皇上还是在养心殿吗？' },
-  { speaker: '太监', text: '是啊。皇上除了上朝，不天天在那儿吗？' },
-  { speaker: '周全', text: '那个，这位公公，问您件事儿。我这一迷糊，忘了养心殿怎么走了。您给指个路？' },
-  { speaker: '太监', text: '您忘了？您一天去那边十几趟，您能忘了？' },
+  { speaker: '太监', text: '是啊。皇上除了上朝，哪天不在那儿？' },
+  { speaker: '周全', text: '那个……这位公公，今儿养心殿那条道，怎么走来着？我这一急，叫御膳房的油烟给熏忘了。您给指个路？' },
+  { speaker: '太监', text: '您忘了？您一天往养心殿跑十几趟，闭着眼都该摸得着道儿啊。' },
   { speaker: '周全', text: '我这不是贵人多忘事嘛。' },
-  { speaker: '太监', text: '……………………' },
-  { speaker: '旁白', text: '太监看着你，一言不发。你才意识到自己说错了话。' },
-  { speaker: '周全', text: '……………………' },
-  { speaker: '太监', text: '也是。您现在是贵人了，可不得多忘事嘛。咱家带您去吧。' },
-  { speaker: '周全', text: '不用不用。我这快乐水啊，得熬上那么一会儿，您得先回去报个告啊，不然陛下等急了怎么办？先跟我说说，怎么走吧。' },
-  { speaker: '太监', text: '那养心殿啊，顺着这慈宁宫的道往北走，穿过御花园往东那个口子就是了。不过麦御厨，有句话不知咱家当讲不当讲。' },
+  { speaker: '太监', text: '贵人？哟——麦御厨如今，真拿自个儿当贵人了。' },
+  { speaker: '旁白', text: '太监直勾勾地盯着你，半晌没吭声。你这才意识到自己说错了话。' },
+  { speaker: '周全', text: '…………' },
+  { speaker: '太监', text: '也是。您现在是贵人了，可不得多忘事嘛。走，咱家带您去吧。' },
+  { speaker: '周全', text: '（不成，我这变身坚持不了太久，一会儿就露馅了。）' },
+  { speaker: '周全', text: '不用不用。我这快乐水还得现熬，总不能叫您干等着。您先回去复命，我随后就到。先跟我说说，怎么走吧？' },
+  { speaker: '太监', text: '那养心殿啊，打这儿往北，顺着宫墙再往东一绕就到了。不过麦御厨，有句话不知咱家当讲不当讲。' },
   { speaker: '周全', text: '您说。' },
-  { speaker: '太监', text: '这人呐，最怕一朝受了宠，尾巴就翘到天上去了。上面的那位爷，可还健在呢，有心多掂量掂量，别到时候啊，吃不了兜着走。' },
-  { speaker: '周全', text: '（啥情况？怎么突然阴阳怪气了起来。这老麦这么讨人厌吗？不过他好像透露了什么不得了的事。）' },
-  { speaker: '周全', text: '上面的那位爷？您说的，可是太上皇吗？' },
-  { speaker: '太监', text: '哟，您不说，我还以为您不知道呐。得了，赶紧去准备那黑水吧，皇上可的等急了。' },
-  { speaker: '旁白', text: '太监扭头转身就要走。周全突然变回了原本的模样，掏出匕首狠狠向前一戳。' },
-  { speaker: '太监', text: '哎…哟…喂…' },
-  { speaker: '旁白', text: '周全变成太监的样子。' },
-  { speaker: '周全（太监形态）', text: '养心殿……先去确认一下老郑的状况再说。' },
+  { speaker: '太监', text: '这人呐，最怕一朝得宠，就忘了自己几斤几两。大安宫那位爷，可还康健着呢——心里可得掂量掂量，别到时候吃不了兜着走。' },
+  { speaker: '周全', text: '（啥情况？怎么突然阴阳怪气起来了。合着这老麦平时得有多招人恨啊？不对，他这话里有话啊……）' },
+  { speaker: '周全', text: '大安宫那位爷？您说的，可是太上皇吗？' },
+  { speaker: '太监', text: '哟——看来您心里门儿清啊，咱家还当您让新主子哄得，连这茬儿都忘了呢。得了，赶紧去准备那什么……快乐水吧，皇上可得等急了。' },
+  { speaker: '旁白', text: '太监哼了一声，转身就要走。你突然变回了原本的模样，掏出匕首狠狠向前一戳。' },
+  { speaker: '太监', text: '哎……哟……喂……' },
+  { speaker: '旁白', text: '白光一闪，站在原地的已是那太监的模样。' },
+  { speaker: '周全（太监形态）', text: '养心殿……先得出了这慈宁宫。老郑，你可别出事。' },
 ];
 
-describe('275 慈宁宫开幕 · 台词逐字对齐用户原文', () => {
-  it('全套 27 句/speaker 与邮件原文快照逐字一致', () => {
+describe('275 慈宁宫开幕 · 台词快照（2026-12-21 用户拍板润色稿）', () => {
+  it('全套 28 句/speaker 与润色稿快照逐字一致', () => {
     expect(CINING_OPENING_LINES).toHaveLength(EXPECTED_SCRIPT.length);
     expect(
       CINING_OPENING_LINES.map((line) => ({ speaker: line.speaker ?? '', text: line.text })),
     ).toEqual(EXPECTED_SCRIPT);
   });
 
-  it('若本地留有 .evidence/email/275/body.txt：按原文解析出的 27 对 speaker/text 完全相等', () => {
-    const bodyPath = resolve(process.cwd(), '.evidence/email/275/body.txt');
-    if (!existsSync(bodyPath)) return;
-    const lines = readFileSync(bodyPath, 'utf8')
-      .split(/\r?\n/)
-      .map((line) => line.trim())
-      .filter(Boolean);
-    const parsed: { speaker: string; text: string }[] = [];
-    let speaker: string | null = null;
-    for (const line of lines) {
-      if (line.startsWith('（之前御膳房') || line === '# 进场时' || line === '（此时周全为老麦形象）') continue;
-      if (line.startsWith('（惊叹号气泡）')) continue;
-      if (line === '太监：（冷笑，嘲讽）') {
-        speaker = '太监';
-        continue;
-      }
-      if (line.endsWith('：')) {
-        speaker = line.slice(0, -1);
-        continue;
-      }
-      if (speaker === null) {
-        parsed.push({ speaker: '旁白', text: line });
-        continue;
-      }
-      parsed.push({ speaker, text: line });
-      speaker = null;
+  it('旁白统一第二人称「你」：不再出现第三人称「周全」', () => {
+    const narrations = CINING_OPENING_LINES.filter((line) => line.speaker === '旁白');
+    expect(narrations.length).toBeGreaterThan(0);
+    for (const line of narrations) {
+      expect(line.text).not.toContain('周全');
     }
-    expect(parsed).toEqual(EXPECTED_SCRIPT);
-    expect(
-      CINING_OPENING_LINES.map((line) => ({ speaker: line.speaker ?? '', text: line.text })),
-    ).toEqual(parsed);
+    expect(CINING_OPENING_LINES[24]?.text).toContain('你突然变回了原本的模样');
   });
 
   it('舞台指示（老麦形象 / 惊叹号气泡 / 转身 / 冷笑嘲讽）不混进台词正文', () => {
@@ -138,12 +115,14 @@ describe('275 慈宁宫开幕 · 台词逐字对齐用户原文', () => {
       expect(line.text).not.toContain('（转身）');
       expect(line.text).not.toContain('此时周全为老麦形象');
     }
-    // 周全的内心独白是台词内容（照原文放，保留括号）；两句沉默是 8 个「…」。
-    expect(CINING_OPENING_LINES[20]?.text.startsWith('（啥情况？')).toBe(true);
-    expect(CINING_OPENING_LINES[20]?.text.endsWith('）')).toBe(true);
-    expect(CINING_OPENING_LINES[12]?.text).toBe('……………………');
-    expect(CINING_OPENING_LINES[14]?.text).toBe('……………………');
-    expect(Array.from(CINING_OPENING_LINES[24]?.text ?? '')).toEqual(['哎', '…', '哟', '…', '喂', '…']);
+    // 周全的内心独白是台词内容（保留括号）；沉默统一用双省略号「…………」；受击呻吟统一双省略号。
+    expect(CINING_OPENING_LINES[21]?.text.startsWith('（啥情况？')).toBe(true);
+    expect(CINING_OPENING_LINES[21]?.text.endsWith('）')).toBe(true);
+    expect(CINING_OPENING_LINES[16]?.text).toBe('（不成，我这变身坚持不了太久，一会儿就露馅了。）');
+    expect(CINING_OPENING_LINES[14]?.text).toBe('…………');
+    expect(Array.from(CINING_OPENING_LINES[25]?.text ?? '')).toEqual([
+      '哎', '…', '…', '哟', '…', '…', '喂', '…', '…',
+    ]);
   });
 
   it('分页/行首禁则：68 字（普通）与 44 字（大字）逐页合法，拼回原文不变', () => {
@@ -151,7 +130,7 @@ describe('275 慈宁宫开幕 · 台词逐字对齐用户原文', () => {
       for (const line of CINING_OPENING_LINES) {
         const pages = paginateText(line.text, pageChars);
         expect(pages.join('')).toBe(line.text);
-        // 整句的第一个字不叫「换行」（「……………………」整句以省略号开头是原文）；
+        // 整句的第一个字不叫「换行」（「…………」整句以省略号开头是台词内容）；
         // 只有第二页起的新页首与页内换行后不能是标点。
         pages.forEach((page, pageIndex) => {
           if (pageIndex === 0) return;
@@ -169,10 +148,10 @@ describe('275 慈宁宫开幕 · 台词逐字对齐用户原文', () => {
     const sceneCode = stripComments(scene);
     const hudCode = stripComments(hud);
     for (const literal of [
-      '接下来就应该想办法找到老郑了',
-      '欸？麦御厨？咱家正想找您呐',
-      '哎…哟…喂…',
-      '养心殿……先去确认一下老郑的状况再说',
+      '得赶紧找到老郑',
+      '咱家正要去御膳房寻您',
+      '哎……哟……喂……',
+      '养心殿……先得出了这慈宁宫',
     ]) {
       expect(sceneCode).not.toContain(literal);
       expect(hudCode).not.toContain(literal);
@@ -196,32 +175,32 @@ describe('275 慈宁宫开幕 · 节拍时间线（纯逻辑）', () => {
       eunuchCross: 1,
       approachPat: 3,
       eunuchTurn: 4,
-      eunuchSneer: 19,
-      revertStab: 23,
-      transform: 25,
-      finalLine: 26,
+      eunuchSneer: 20,
+      revertStab: 24,
+      transform: 26,
+      finalLine: 27,
     });
     expect(openingCuesAt(1)).toEqual(['eunuch-cross']);
     expect(openingCuesAt(3)).toEqual(['approach-pat']);
     expect(openingCuesAt(4)).toEqual(['eunuch-turn']);
-    expect(openingCuesAt(19)).toEqual(['eunuch-sneer']);
-    expect(openingCuesAt(23)).toEqual(['revert-stab']);
-    expect(openingCuesAt(25)).toEqual(['transform-eunuch']);
+    expect(openingCuesAt(20)).toEqual(['eunuch-sneer']);
+    expect(openingCuesAt(24)).toEqual(['revert-stab']);
+    expect(openingCuesAt(26)).toEqual(['transform-eunuch']);
     expect(openingBeatAt(0)?.id).toBe('arrive');
     expect(openingBeatAt(CINING_OPENING_LINES.length)).toBeNull();
   });
 
-  it('主角外观阶段：oldMai（0–22）→ zhou（23–24 变回原样刺击）→ eunuch（25–26 变太监/最后一句）→ 收尾恢复 zhou', () => {
+  it('主角外观阶段：oldMai（0–23）→ zhou（24–25 变回原样刺击）→ eunuch（26–27 变太监/最后一句）→ 收尾恢复 zhou', () => {
     expect(openingActorAt(0)).toBe('oldMai');
-    expect(openingActorAt(22)).toBe('oldMai');
-    expect(openingActorAt(23)).toBe('zhou');
+    expect(openingActorAt(23)).toBe('oldMai');
     expect(openingActorAt(24)).toBe('zhou');
-    expect(openingActorAt(25)).toBe('eunuch');
+    expect(openingActorAt(25)).toBe('zhou');
     expect(openingActorAt(26)).toBe('eunuch');
+    expect(openingActorAt(27)).toBe('eunuch');
     expect(openingActorAt(CINING_OPENING_LINES.length)).toBe('zhou');
     // 第一句字幕时主角必须是老麦形象（用户括号要求）。
     expect(CINING_OPENING_BEATS[0]?.actor).toBe('oldMai');
-    expect(CINING_OPENING_BEATS[0]?.line.text).toContain('刚才那两个厨子好像说他在养心殿等着御厨给他送吃的');
+    expect(CINING_OPENING_BEATS[0]?.line.text).toContain('刚才那两个厨子说得明白');
   });
 
   it('太监 NPC 状态：offstage → walking → stopped → approached → turned → struck → gone', () => {
@@ -230,10 +209,10 @@ describe('275 慈宁宫开幕 · 节拍时间线（纯逻辑）', () => {
     expect(openingNpcAt(2)).toBe('stopped');
     expect(openingNpcAt(3)).toBe('approached');
     expect(openingNpcAt(4)).toBe('turned');
-    expect(openingNpcAt(19)).toBe('turned');
-    expect(openingNpcAt(23)).toBe('struck');
-    expect(openingNpcAt(25)).toBe('gone');
+    expect(openingNpcAt(20)).toBe('turned');
+    expect(openingNpcAt(24)).toBe('struck');
     expect(openingNpcAt(26)).toBe('gone');
+    expect(openingNpcAt(27)).toBe('gone');
     expect(openingNpcAt(CINING_OPENING_LINES.length)).toBe('gone');
   });
 
@@ -277,7 +256,7 @@ describe('275 慈宁宫开幕 · 立绘对位与资源', () => {
       expect(CINING_OPENING_LINES[index]?.role, `line ${index}`).toBe('cining-eunuch');
       expect(CINING_OPENING_LINES[index]?.speaker).toBe('太监');
     }
-    expect(CINING_OPENING_LINES[26]?.speaker).toBe('周全（太监形态）');
+    expect(CINING_OPENING_LINES[27]?.speaker).toBe('周全（太监形态）');
   });
 
   it('逐句走 reducePortraitForLine：旁白收脸，太监 → 太监脸，周全（太监形态）→ 太监脸而非周全面孔', () => {
@@ -297,10 +276,10 @@ describe('275 慈宁宫开幕 · 立绘对位与资源', () => {
     expect(seen[5]).toBe('img.char.portrait.zhou');
     expect(seen[13]).toBeNull(); // 旁白
     expect(seen[14]).toBe('img.char.portrait.zhou');
-    expect(seen[23]).toBeNull(); // 刺击旁白
-    expect(seen[24]).toBe('img.char.portrait.eunuch');
-    expect(seen[25]).toBeNull(); // 变身旁白
-    expect(seen[26]).toBe('img.char.portrait.eunuch'); // 周全（太监形态）
+    expect(seen[24]).toBeNull(); // 刺击旁白
+    expect(seen[25]).toBe('img.char.portrait.eunuch');
+    expect(seen[26]).toBeNull(); // 变身旁白
+    expect(seen[27]).toBe('img.char.portrait.eunuch'); // 周全（太监形态）
   });
 
   it('资源：eunuch 立绘 key 进 ch01.portraits（新专属 720×900 RGBA 透明图），慈宁宫模块 requires 含该包', () => {
@@ -620,11 +599,12 @@ describe('275-A 御膳房补台词：楚公公让他们传膳到养心殿', () =
     expect(FOLLOW_START_LINES.map((line) => line.text).join('')).not.toContain('端上你的鸡');
   });
 
-  it('新增台词与慈宁宫开幕第一句呼应（“刚才那两个厨子好像说他在养心殿等着御厨给他送吃的”）', () => {
+  it('新增台词与慈宁宫开幕第一句呼应（“刚才那两个厨子说得明白——楚公公让他们把膳送到养心殿”）', () => {
     const added = KITCHEN_NODES['takedown-talk'].lines.slice(4).map((line) => line.text).join('');
     expect(added).toContain('传');
     expect(added).toContain('养心殿');
-    expect(CINING_OPENING_LINES[0]?.text).toContain('刚才那两个厨子好像说他在养心殿等着御厨给他送吃的');
+    expect(CINING_OPENING_LINES[0]?.text).toContain('刚才那两个厨子说得明白');
+    expect(CINING_OPENING_LINES[0]?.text).toContain('楚公公');
   });
 
   it('新增台词本身守行首禁则与单页长度（≤68 字）', () => {

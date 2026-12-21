@@ -448,36 +448,47 @@
 
 ## 275 慈宁宫开幕剧本（2026-12-21 邮件 uid=275）
 
-> 本条更新了上文「慈宁宫无剧情/无对白/无新增过场」的旧描述：C2 的探索玩法、路线、机关、宝箱、敌人不变，但**首次从御膳房正式进入慈宁宫**会先播一段 27 句/拍的开幕剧本（第二次及以后进入仍直接自由探索）。
+> 本条更新了上文「慈宁宫无剧情/无对白/无新增过场」的旧描述：C2 的探索玩法、路线、机关、宝箱、敌人不变，但**首次从御膳房正式进入慈宁宫**会先播一段 28 句/拍的开幕剧本（第二次及以后进入仍直接自由探索）。2026-12-21 用户拍板润色：旁白统一第二人称「你」，台词按审校稿修订，并在周全拒绝太监带路前插入 1 句内心独白（28 句）。
 
 ### 用户原文要点（`.evidence/email/275/body.txt`）
 
 1. **A（御膳房补台词）**：「之前御膳房剧情里加几句，通过老麦和老肯明确一下，楚公公是让他们传膳到养心殿。」
-2. **B（慈宁宫开幕）**：# 进场时（此时周全为老麦形象）→ 周全找老郑、问路 → 太监从前方走过 → 拍背 → 太监惊叹号气泡+转身 → 27 句对话（汉堡可乐、忘了养心殿怎么走、沉默、路线、「上面的那位爷」阴阳怪气、太上皇）→ 太监转身要走、周全变回原样掏出匕首刺击 → 太监「哎…哟…喂…」→ 周全变成太监的样子 → 太监形态最后一句「养心殿……先去确认一下老郑的状况再说。」
+2. **B（慈宁宫开幕）**：# 进场时（此时周全为老麦形象）→ 周全找老郑、问路 → 太监从前方走过 → 拍背 → 太监惊叹号气泡+转身 → 28 句对话（汉堡可乐、忘了养心殿怎么走、「贵人」变脸、沉默、路线、「大安宫那位爷」阴阳怪气、太上皇）→ 太监转身要走、周全变回原样掏出匕首刺击 → 太监「哎……哟……喂……」→ 周全变成太监的样子 → 太监形态最后一句「养心殿……先得出了这慈宁宫。老郑，你可别出事。」
 
 ### 唯一真值与节拍表
 
-- 文案唯一真值：`src/story/ch01-cining-opening.ts` 的 `CINING_OPENING_BEATS`（= `CINING_OPENING_LINES` 27 句 + 6 个演出节拍 token）；场景不硬编码台词；舞台指示（`（此时周全为老麦形象）` / `（惊叹号气泡）（转身）` / `（冷笑，嘲讽）`）不进台词正文，映射到 `actor` 与 `cues`。旁白/动作行 `speaker: '旁白'`（面板不显示名字、走旁白配色、收立绘）；周全内心独白 `（啥情况？……）` 与两句 `……………………` 照原文作为台词内容；太监台词显示名仍为「太监」，带稳定 `role: 'cining-eunuch'`；最后一句说话人 `周全（太监形态）`。
+- 文案唯一真值：`src/story/ch01-cining-opening.ts` 的 `CINING_OPENING_BEATS`（= `CINING_OPENING_LINES` 28 句 + 6 个演出节拍 token）；场景不硬编码台词；舞台指示（`（此时周全为老麦形象）` / `（惊叹号气泡）（转身）` / `（冷笑，嘲讽）`）不进台词正文，映射到 `actor` 与 `cues`。旁白/动作行 `speaker: '旁白'`（面板不显示名字、走旁白配色、收立绘）**统一第二人称「你」**；周全内心独白保留全角括号；沉默统一双省略号 `…………`；太监台词显示名仍为「太监」，带稳定 `role: 'cining-eunuch'`；最后一句说话人 `周全（太监形态）`。初稿原文仍留在 `.evidence/email/275/body.txt` 作为来源存档，现行台词以本表与单测快照为准。
 
-| lineIndex | 说话人 | 主角世界外观 | 太监 NPC / 节拍 | 原文 |
+| lineIndex | 说话人 | 主角世界外观 | 太监 NPC / 节拍 | 现行台词（2026-12-21 润色稿） |
 | --- | --- | --- | --- | --- |
-| 0 | 周全 | oldMai | offstage | 接下来就应该想办法找到老郑了。刚才那两个厨子好像说他在养心殿等着御厨给他送吃的。不过这养心殿怎么走呢？ |
-| 1 | 旁白 | oldMai | walking · `eunuch-cross` 从前方走过 | 此时，一个太监从前方走过。 |
+| 0 | 周全 | oldMai | offstage | 得赶紧找到老郑。刚才那两个厨子说得明白——楚公公让他们把膳送到养心殿，老郑就在那儿。可这养心殿……怎么走来着？ |
+| 1 | 旁白 | oldMai | walking · `eunuch-cross` 从前方走过 | 这时，一个太监从你前方走过。 |
 | 2 | 周全 | oldMai | stopped | 不如，问问路？ |
-| 3 | 旁白 | oldMai | approached · `approach-pat` 自动走近+拍背 | 周全走上前，轻轻拍了拍太监的后背。 |
-| 4 | 太监 | oldMai | turned · `eunuch-turn` 惊叹号气泡+转身 | 欸？麦御厨？咱家正想找您呐。 |
-| 5–11 | 周全/太监 | oldMai | turned | 找我？/ 可不是嘛。皇上啊，刚啃了两个香辣鸡腿堡……/ 那皇上还是在养心殿吗？/ 是啊。皇上除了上朝，不天天在那儿吗？/ 那个，这位公公……/ 您忘了？……/ 我这不是贵人多忘事嘛。 |
-| 12 | 太监 | oldMai | turned | …………………… |
-| 13 | 旁白 | oldMai | turned | 太监看着你，一言不发。你才意识到自己说错了话。 |
-| 14 | 周全 | oldMai | turned | …………………… |
-| 15–18 | 太监/周全 | oldMai | turned | 也是。您现在是贵人了……/ 不用不用……/ 那养心殿啊，顺着这慈宁宫的道往北走……/ 您说。 |
-| 19 | 太监 | oldMai | turned · `eunuch-sneer` 冷笑嘲讽表情气泡 | 这人呐，最怕一朝受了宠……别到时候啊，吃不了兜着走。 |
-| 20 | 周全 | oldMai | turned | （啥情况？怎么突然阴阳怪气了起来。这老麦这么讨人厌吗？不过他好像透露了什么不得了的事。） |
-| 21–22 | 周全/太监 | oldMai | turned | 上面的那位爷？您说的，可是太上皇吗？/ 哟，您不说……皇上可的等急了。 |
-| 23 | 旁白 | **zhou** | struck · `revert-stab` 变回原样+匕首刺击 | 太监扭头转身就要走。周全突然变回了原本的模样，掏出匕首狠狠向前一戳。 |
-| 24 | 太监 | zhou | struck · 受击前倾/红闪 | 哎…哟…喂… |
-| 25 | 旁白 | **eunuch** | gone · `transform-eunuch` 白闪/善变音效 | 周全变成太监的样子。 |
-| 26 | 周全（太监形态） | eunuch | gone | 养心殿……先去确认一下老郑的状况再说。 |
+| 3 | 旁白 | oldMai | approached · `approach-pat` 自动走近+拍背 | 你走上前，轻轻拍了拍太监的后背。 |
+| 4 | 太监 | oldMai | turned · `eunuch-turn` 惊叹号气泡+转身 | 欸？麦御厨？咱家正要去御膳房寻您，倒在这儿碰上了——省得再跑一趟腿了。 |
+| 5 | 周全 | oldMai | turned | 找我？ |
+| 6 | 太监 | oldMai | turned | 可不是嘛。皇上啊，刚啃了俩香辣鸡腿堡，嘴里又干又辣，拍着桌子打发咱家来找您，劳驾您呐，再带两杯快乐水来。 |
+| 7 | 周全 | oldMai | turned | 那皇上还是在养心殿吗？ |
+| 8 | 太监 | oldMai | turned | 是啊。皇上除了上朝，哪天不在那儿？ |
+| 9 | 周全 | oldMai | turned | 那个……这位公公，今儿养心殿那条道，怎么走来着？我这一急，叫御膳房的油烟给熏忘了。您给指个路？ |
+| 10 | 太监 | oldMai | turned | 您忘了？您一天往养心殿跑十几趟，闭着眼都该摸得着道儿啊。 |
+| 11 | 周全 | oldMai | turned | 我这不是贵人多忘事嘛。 |
+| 12 | 太监 | oldMai | turned | 贵人？哟——麦御厨如今，真拿自个儿当贵人了。 |
+| 13 | 旁白 | oldMai | turned | 太监直勾勾地盯着你，半晌没吭声。你这才意识到自己说错了话。 |
+| 14 | 周全 | oldMai | turned | ………… |
+| 15 | 太监 | oldMai | turned | 也是。您现在是贵人了，可不得多忘事嘛。走，咱家带您去吧。 |
+| 16 | 周全 | oldMai | turned | （不成，我这变身坚持不了太久，一会儿就露馅了。） |
+| 17 | 周全 | oldMai | turned | 不用不用。我这快乐水还得现熬，总不能叫您干等着。您先回去复命，我随后就到。先跟我说说，怎么走吧？ |
+| 18 | 太监 | oldMai | turned | 那养心殿啊，打这儿往北，顺着宫墙再往东一绕就到了。不过麦御厨，有句话不知咱家当讲不当讲。 |
+| 19 | 周全 | oldMai | turned | 您说。 |
+| 20 | 太监 | oldMai | turned · `eunuch-sneer` 冷笑嘲讽表情气泡 | 这人呐，最怕一朝得宠，就忘了自己几斤几两。大安宫那位爷，可还康健着呢——心里可得掂量掂量，别到时候吃不了兜着走。 |
+| 21 | 周全 | oldMai | turned | （啥情况？怎么突然阴阳怪气起来了。合着这老麦平时得有多招人恨啊？不对，他这话里有话啊……） |
+| 22 | 周全 | oldMai | turned | 大安宫那位爷？您说的，可是太上皇吗？ |
+| 23 | 太监 | oldMai | turned | 哟——看来您心里门儿清啊，咱家还当您让新主子哄得，连这茬儿都忘了呢。得了，赶紧去准备那什么……快乐水吧，皇上可得等急了。 |
+| 24 | 旁白 | **zhou** | struck · `revert-stab` 变回原样+匕首刺击 | 太监哼了一声，转身就要走。你突然变回了原本的模样，掏出匕首狠狠向前一戳。 |
+| 25 | 太监 | zhou | struck · 受击前倾/红闪 | 哎……哟……喂…… |
+| 26 | 旁白 | **eunuch** | gone · `transform-eunuch` 白闪/善变音效 | 白光一闪，站在原地的已是那太监的模样。 |
+| 27 | 周全（太监形态） | eunuch | gone | 养心殿……先得出了这慈宁宫。老郑，你可别出事。 |
 
 走位唯一真值 `CINING_OPENING_STAGE`（均在真实地图可站）：太监沿 row 68 从 `[20,68]` 走到 `[26,68]` 面朝东；周全从出生点 `[24,70]` 经 `[24,69]` 走到 `[25,68]`（太监背后）面朝东拍背；被拍后太监转向西（面朝主角）并冒惊叹号气泡。节拍/外观/NPC 状态由纯函数 `openingBeatAt/openingActorAt/openingCuesAt/openingNpcAt` 给出，场景只按 `openingCuesAt(index)` 分发表演。
 
@@ -496,7 +507,7 @@
 ### 立绘与替身方案
 
 - **替身**：复用并扩展 `src/actors/cining-disguise.ts` 的 `CiningDisguiseBody` 支持 `oldMai` / `eunuch` / `guard`（`KITCHEN_CAST.oldMai` 与 `KITCHEN_CAST.eunuch` 八方向站姿 + 20 帧行走 + 脚底阴影，等比 `castScale()`，不拉伸、不用周全贴图染色）；新增 `setFacing`（转身）、`playBump`（拍背短促前探，tween 叠在 `update` 脚底坐标上不互抢）、`playHit`（受击前倾角度）、`flash`（满足公共攻击控制器 `ExploreAttackActor` 接口）。`ch01.kitchen` 已在 `ch01Cining` requires 内，素材闭包覆盖 oldMai/eunuch 的八向站走。
-- **刺击**：复用公共 `ExploreAttackController`（与御膳房/慈宁宫探索攻击同一份时间线：冲刺 → `CH01_Q_BACKSTAB` 8 帧逐帧刺击 → 命中帧红闪/白闪/斜斩/冲击环/火花 → 收势复位）；场景不直接调用 `showStrikeFrame`/`setStrikeOverride`。受击真太监 `playHit` 前倾，下一句喊「哎…哟…喂…」。
+- **刺击**：复用公共 `ExploreAttackController`（与御膳房/慈宁宫探索攻击同一份时间线：冲刺 → `CH01_Q_BACKSTAB` 8 帧逐帧刺击 → 命中帧红闪/白闪/斜斩/冲击环/火花 → 收势复位）；场景不直接调用 `showStrikeFrame`/`setStrikeOverride`。受击真太监 `playHit` 前倾，下一句喊「哎……哟……喂……」。
 - **立绘**：`src/story/portraits.ts` 的 `img.char.portrait.eunuch`（`ch01.portraits`，label「太监 · 半身立绘（慈宁宫开幕专属）」，url `assets/img/character/ch01/portrait_eunuch.png`）：初版（邮件 275）曾临时复用金殿侍卫图；**用户随后要求「太监立绘请重新生成」**，已改由游戏素材大师 Seedream 5.5 原生 Alpha 新生成（job `imxxc738v0f749d`，2 张采用第 2 张 `out/img-01.png`，`tools/make-eunuch-portrait.py` 裁成 720×900 RGBA、透明底、内容 615×887、左右透明边 52/53px、四角 alpha=0，616,363 B）。青白瘦脸、黑色圆顶内侍帽（银顶珠 + 两侧垂带）、深蓝圆领袍白领边与暗纹补子，与游戏内 `KITCHEN_CAST.eunuch` 造型一致；不再复用 `portrait_shiwei.png`（金殿侍卫原图保持不动）。慈宁宫模块与舞台 requires 保留 `ch01.portraits`，不必为一张脸加载 9 MB 的 `cutscene.ch01palace`。来源/提示词/参数/证据见 `docs/ASSET-CREDITS.md` §46、`.evidence/eunuch-portrait/report.json`。
   - 全局「太监」保持 `null`（御膳房巡逻幻影口径不变）；本剧本太监行带 `role: 'cining-eunuch'` → 太监立绘（右侧）；`周全（太监形态）` 在 `SPEAKER_PORTRAITS` 有精确表项（同一张太监立绘），且 `basePortraitForSpeaker` 先查精确表项再走 `includes('周全')` 兜底，避免挂上周全面孔；`emotionPortraitKey` 对精确表项优先，不给太监形态套周全差分。
   - 对话面板：`src/ui/cining-hud.ts` 增加 `dialogueVisible` 分支，复用 `buildDialoguePanel` + `buildStageHeader`（跳过/自动/快进/记录/菜单）；场景 `new DialoguePlayer` + `new DialoguePortrait` + `alignForLine(event.line)` + `DialogueReading` + `StoryControls` + `DialogueHistory`，与寝室/御膳房/金殿同一套；旁白收脸，谁开口显示谁的立绘。
@@ -504,11 +515,13 @@
 
 ### 护栏
 
-- 新增 `test/ch01-cining-opening.test.ts`（28 用例）：27 句 speaker/text 全量快照逐字 + 若本地有 `.evidence/email/275/body.txt` 则解析原文逐对相等；舞台指示不混进台词；68/44 字分页与行首禁则；场景/HUD 不硬编码台词且接公共 `buildDialoguePanel`；6 节拍顺序/外观三阶段/NPC 状态/走位可站；立绘映射（全局太监 null、本剧本角色太监脸、周全（太监形态）太监脸）、逐句 `reducePortraitForLine`；资源 key/bundle/720×900 RGBA/requires/舞台目录 `phase=opening`；替身演员能力；`decideCiningOpeningEntry` 全分支；`openingSeen` 默认/旧档推断/往返；预览不写盘；跳过幂等/清理/`lifecycle` 守卫/SHUTDOWN/存档口径/`openingSeen` 唯一写点；御膳房新增台词逐字、原台词语句与 `FLIGHT_KILL_TRANSFORM_INDEX=3` 不变。
+- 新增 `test/ch01-cining-opening.test.ts`：28 句 speaker/text 全量快照逐字（2026-12-21 用户拍板润色稿）+ 旁白第二人称「你」（不再出现「周全」）；舞台指示不混进台词；68/44 字分页与行首禁则；场景/HUD 不硬编码台词且接公共 `buildDialoguePanel`；6 节拍顺序/外观三阶段/NPC 状态/走位可站；立绘映射（全局太监 null、本剧本角色太监脸、周全（太监形态）太监脸）、逐句 `reducePortraitForLine`；资源 key/bundle/720×900 RGBA/requires/舞台目录 `phase=opening`；替身演员能力；`decideCiningOpeningEntry` 全分支；`openingSeen` 默认/旧档推断/往返；预览不写盘；跳过幂等/清理/`lifecycle` 守卫/SHUTDOWN/存档口径/`openingSeen` 唯一写点；御膳房新增台词逐字、原台词语句与 `FLIGHT_KILL_TRANSFORM_INDEX=3` 不变。
 - 更新 `test/dialogue-portrait-registry.test.ts`（把新剧本纳入说话人表检查与场景 bundle 闭包）、`test/dialogue-linebreak.test.ts`（新剧本逐页折行检查）。既有 `cining-*`/`kitchen-*`/`explore-attack-shared`/`sprite-pose`/`attack-slot`/`sneak-button-visibility`/`area-map` 等全部保持通过。
 - 实机脚本 `.evidence/email/275/verify-mail-275.mjs`（自起 dev server 5217、真 Chromium 153、390×844 CSS/DPR2/触屏）：预览完整走完 27 句（真实触屏点击推进）、跳过幂等、默认 explore 不播、正式流程（标题 + 既有 `kitchen.done` 检查点 + 动态 import 同一 `enterModule`）首次播放/自然收尾写盘/回程再次进入不重播/刷新后标题继续不重播、4 个视口（360×844 / 390×844 / 430×932 / 788×844，另 390×844 大字 2 页）布局探针、预览零写盘、console error=0、刺击→变身 GIF。
 
 ### 验证数据（2026-12-21）
+
+> 以下为邮件 275 初稿（27 句）的验证记录；2026-12-21 用户拍板润色后现行台词为 28 句（见上表与单测快照），初稿实机证据保留作历史存档。
 
 - `pnpm typecheck` exit 0。
 - 相关 vitest（58 文件 / 883 用例）全绿；完整 `pnpm check` **exit 0**：`typecheck` 通过；主 vitest **282 文件 / 2926 用例**全绿（含新增 28 用例）；vendor 四包 13/281、11/314、28/426、18/404 全绿；`assets:scan` 428 文件（catalog 不变）、`assets:check` **421 key / 421 URL**；`assets:pass` 可走格 509/1782 与 RoomDef/pass-grid 一致。日志 `.evidence/email/275/typecheck.log`、`vitest-related.log`、`assets-check.log`、`check.log`。

@@ -1988,7 +1988,7 @@ export class Ch01CiningScene extends UIScene {
     this.openingNpc = 'struck';
     this.hideOpeningBubble();
     this.openingMove = null;
-    // 「太监扭头转身就要走」：转回面朝东（背对主角）；「周全突然变回了原本的模样」：收回老麦替身。
+    // 「太监哼了一声，转身就要走」：转回面朝东（背对主角）；「你突然变回了原本的模样」：收回老麦替身。
     this.openingEunuch?.setFacing(CINING_OPENING_STAGE.eunuchWalkFacing);
     this.openingEunuch?.update(0, this.openingEunuchPos);
     this.spawnOpeningActor('zhou');
