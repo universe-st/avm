@@ -294,7 +294,7 @@ hitPointsFor(origin, aim, hit): SlotId[]
 - 范围攻击也可闪：只要目标有相邻空位且判定成功，就移动并无视这次 AoE 伤害。
 - 目标空位选择：按 11 点图距离远离攻击者，平局按 `SlotId` 字典序；纯函数、seed 确定性。
 - 当前数值：玩家周全 1（约 1.5%），御厨·幻影 2（约 2.9%），帮厨/矿工/杂役 0；图鉴显示怪物闪避点，点战斗状态区查看玩家闪避点与闪避率。
-- 事件：`dodge`（actor/attacker/skill/from/to/aoe），场景播闪避浮字 + 残影 + 位移；`attack`/`enemy-skill` 带 `dodged:true`、`amount:0`。
+- 事件：`dodge`（actor/attacker/skill/from/to/aoe），场景播主角级大字「闪避」+ 专属音效 + 多重拖影/弧光/落点星芒 + 位移（详见 §8.3）；`attack`/`enemy-skill` 带 `dodged:true`、`amount:0`。
 
 ### 5.6 受击血条
 
@@ -482,6 +482,21 @@ hitPointsFor(origin, aim, hit): SlotId[]
 金殿由首战 ID 和实际 `protocol` 事件区分。若生命提前耗尽，显示「梦域连接中断」，仍走剧情。直接预览 `phase=defeat` 经防御推进，用脚本规定的敌方行动次数识别协议。`story` 仅影响视图，原始 `defeat`、经验和音乐不变。两类探索反馈都不触发战斗结算，不加确认步骤。
 
 开卡前隐藏战斗页面、头顶血条、协议倒计时和行动表，取消行动表补间。终局预览在首帧即收起。关闭卡片和切场期间保持隐藏，下一次新建页面时再显示，原始战斗快照保留终局生命。预览重试沿用 `preview`，不写入进度。
+
+### 8.3 闪避演出（2026-12-21 邮件 uid=274）
+
+用户原话「当触发闪避时，应该有明显的闪避字样跳出，并且有闪避音效（可用游戏素材大师生成），另外加一个炫酷的特效。」
+
+- **唯一口径**：`triggerDodge()`（玩家/敌人 `dodge` 事件共用）→ `playDodgeLabel()` + 非 reduced 的 `playDodgeBurst()`；参数/落点/时间表/触发比例在 `src/ui/battle-dodge-plan.ts`，绘制在 `src/ui/battle-dodge-fx.ts`。不再走 `showImpactBadge('闪避', …)`（32px 侧边提示保留给暴击等普通提示）。未配对 `dodge` 的兜底入口 `animateDodge()` 立即播 `triggerDodge()` + 沿用 140ms 步进（不吞事件）。
+- **触发时机（2026-12-21 用户追加反馈：「闪避动作的触发时机在对方已经完成65%动作的时候」）**：**不改 core 事件顺序/判定/状态/日志**——`battle.ts` 仍是 `[dodge, attack(dodged:true)]` / `[enemy-face, dodge, enemy-skill(dodged:true)]`。场景 `playSteps()` 用纯函数 `dodgePairsWithAttack(dodge, attacker)` 配对相邻的 `dodge` 与其后的 `attack`/`enemy-skill`（`dodged:true` 且 `dodge.actorId===targetId`、`dodge.attackerId===actorId`、`skillId` 相同），跳过独立的 `dodge` 步骤，把 `DodgeEvent` 作为 `pairedDodge` 传给攻击方步骤。唯一常量 `DODGE_TRIGGER_FRACTION = 0.65`（`dodgeTriggerMs(actionMs) = Math.round(actionMs × 0.65)`）。
+  - **正常帧条**：`BattleActor.playStrike()` 的 `BattleStrikeOptions.atFraction = { fraction: 0.65, fire }`，在 16ms 计时器里按动作进度 `attackElapsed >= total × fraction`（`total = strip.frameCount × strip.frameMs`）首次触发一次 `fire()`；命中卡肉 `attackFrozenUntil` 期间 `attackElapsed` 不走，因此按「动作完成度」而非墙钟。`onHit`（约 40–60%，dodged 分支直接 return）与 `onDone` 原语义不变。65% 前闪避者留在原格、攻击方朝旧 `targetSlot` 出招；65% 时才 `triggerDodge()`（闪身位移/翻转 + 大字+专属音效+拖影/弧光/星芒/轻震）。
+  - **reduced / 缺帧兜底**：`playStrike()` 的 reduced 或缺 strip/纹理路径总时长 `80/speed`（非 reduced 缺帧 `160/speed`）按同一 fraction `Math.round(total × fraction)` 用 `delayedCall` 触发一次，`destroyed` 后不再触发。`animateEnemySkill()` 的无 strip 震地兜底总时长 `(reduced ? 180 : 780) / actionSpeed`、缺帧 `swingFallback` 总时长 `(reduced ? 180 : 580) / actionSpeed`，均由 `scheduleDodgeFallback(fireDodge, total)` 在 `dodgeTriggerMs(total)` 触发；玩家攻击缺 actor 的极端兜底同样按 `dodgeTriggerMs(total)`。近身 `lungeToStrike` 冲刺时间算在攻击动作开始前，65% 以攻击帧条/攻击动作本体时长为准。
+  - **收势与回位**：`next()` 只在攻击方动作（含 `returnToSlot`）彻底结束后继续；同一 dodge 由 `onceDodgeTrigger()` 保证只触发一次；`lifecycle.isLive(runId)` 防销毁/切 runId 后悬挂。玩家闪避（敌人 `enemy-skill` 配对）与敌人闪避（玩家 `attack` 配对）两条路径都按此实现。
+- **大字**：`DODGE_LABEL_TEXT='闪避'`，鎏金外圈 52px（`rimStroke 10`）+ 宣纸白主字 46px（`mainStroke 2`）+ 墨色描边；**2026-12-21 用户反馈「闪避两个字也不用那么大，小一些，原本一半的宽高就好」：整体缩为原宽高的一半（原 92/104、包围盒 228×124 → 46/52、包围盒 114×62 设计 px）**。`0.28 → 1.16`（Back.easeOut, 150ms）→ `1.0`（110ms）→ 停留 150ms → 斜向飞出淡出 240ms；非 reduced 带两层金色文字拖尾（逆闪避方向错开 12/22px），飞出位移同步减半为 22/23px。位置 `planDodgeLabel()` 对准闪避者头顶上方 96px，夹在 720 设计宽内（左右安全边 18px），文字下沿距头顶至少 64px，不压头顶名字/血条；若安全区把页眉压低导致上方塞不下，则自动切到闪避者侧旁（与血条横向让开 76px + 半字宽）。
+- **专属音效**：`BATTLE_ASSET_KEYS.sfx.dodge = 'audio.sfx.battle_dodge'` 登记在 `battle.common`（`assets/audio/sfx/battle_dodge.mp3`，0.38s 单声道 44.1kHz，7,149 B，合成脚本 `tools/make-dodge-sfx.py`，非 AI）。`animateDodge()` 用 `this.playSfx(BATTLE_ASSET_KEYS.sfx.dodge, 0.86)`（仍乘 `settings.sfx`、静音生效）。原有 `sfx.blink` 原样保留给移动/闪现。
+- **层次特效（仅非 reduced）**：起点三层斜向拖影（0.44/0.32/0.20 alpha）+ 落点余像、`speedLines()` 五线 + 7 条金白亮流线、双色月牙弧光（金色外弧 + 白色内弧，ADD）、落点金/白双冲击环（半径 76/46）、12+8 粒金白微粒、四长四短十字星芒（ADD，缩放 0.3→1.22 淡出）、落点 `actor.flash(PAPER, 90)`、`screenRumble({ms:110,intensity:0.0045,reduced})`。角色本体 90ms 沿路径冲到落点；所有特效对象一次性 tween 自毁，场景销毁/runId 切换不留悬挂对象。
+- **reduced 降级**：仍播专属闪避音效 + 静态大字（scale 1，停留 420ms 后 160ms 淡出）；不播拖影/速度线/弧光/冲击环/星芒/微粒，不震屏、不闪；角色直接落位（与正常路径同样在攻击动作 65% 处触发）。测试 `test/battle-dodge-fx.test.ts` 锁源码顺序：音效与大字在 `if (this.reduced)` 之前、`playDodgeBurst` 在其后且内部 `if (options.reduced) return`。
+- **验收**（390×844 DPR2 真 Chromium 触屏，`battle.ch01.kitchen` 预览）：玩家闪避（御厨攻击→周全闪到邻格）与敌人闪避（周全解离突刺→御厨闪避）各一组；读数实测 `progressAtTrigger = attackElapsed / total` 在 0.62–0.72（按 16ms 计时粒度；最后一次实测玩家 0.6655 / 敌人 0.6629；reduced 80ms 兜底按 tick 粒度放宽 0.55–0.86，实测 0.64），20%/40% 进度时目标仍在原格、无大字，65% 才触发；截图覆盖 65% 触发瞬间（攻击方挥到中段、闪避者刚闪开+大字/特效刚出现）/大字弹出峰值/残影与弧光展开/落点，GIF 13 帧；JSON 含 `kind:'dodge'`、`actorId`、`progressAtTrigger`、触发前后采样、`sfx key` 调用记录、大字屏幕内位置/缩放/存在、reduced 结果（保留字样+音效、无强动效）与 console error=0；预览前后 `avm.progress.v1`/`avm.run.v1`/存档槽不写。证据在 `.evidence/email/274/`（gitignored）。
 
 ## 9. 代码结构与数据契约
 

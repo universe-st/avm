@@ -1215,6 +1215,16 @@ export const BUNDLES: Record<BundleId, BundleDef> = {
         label: '矿工 · 半身立绘',
         tags: ['character', 'portrait'],
       },
+      {
+        // 2026-12-21 邮件 uid=275：慈宁宫开幕里「太监」与「周全（太监形态）」需要半身像。
+        // 复用金殿「侍卫/太监」那张 720×900 RGBA 原生透明图（同一张脸），
+        // 以独立 key 放进共享立绘包：慈宁宫不必为了它加载 9 MB 的 `cutscene.ch01palace`。
+        key: 'img.char.portrait.eunuch',
+        kind: 'image',
+        url: 'assets/img/character/palace/portrait_shiwei.png',
+        label: '太监 · 半身立绘（慈宁宫开幕 / 金殿侍卫共用图）',
+        tags: ['character', 'portrait'],
+      },
     ],
   },
   'ch.01': {
@@ -2479,6 +2489,15 @@ export const BUNDLES: Record<BundleId, BundleDef> = {
         url: 'assets/audio/sfx/battle_blink.mp3',
         required: false,
         label: '战斗音效 · 闪现',
+        tags: ['battle', 'sfx'],
+      },
+      {
+        // 专属闪避音（邮件 uid=274）：两场战斗 + 沙盒共用，放 battle.common；合成脚本 tools/make-dodge-sfx.py。
+        key: 'audio.sfx.battle_dodge',
+        kind: 'audio',
+        url: 'assets/audio/sfx/battle_dodge.mp3',
+        required: false,
+        label: '战斗音效 · 闪避',
         tags: ['battle', 'sfx'],
       },
       {

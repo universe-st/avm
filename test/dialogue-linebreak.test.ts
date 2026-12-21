@@ -21,6 +21,7 @@ import {
   followAnswerLine,
 } from '../src/story/ch01-kitchen-follow';
 import { PALACE_BEATS } from '../src/story/ch01-palace';
+import { CINING_OPENING_LINES } from '../src/story/ch01-cining-opening';
 import { PROLOGUE_CUES } from '../src/story/prologue';
 import { dialogueLayout, balanceDialogueLine, isForbiddenLineStart, isTokenChar } from '../src/story/dialogue';
 import { paginateText } from '../src/story/dialogue-player';
@@ -101,6 +102,9 @@ function allStoryTexts(): { id: string; text: string }[] {
   PALACE_BEATS.forEach((beat, index) => {
     if (beat.kind === 'say') texts.push({ id: `palace/beat[${index}]`, text: beat.text });
   });
+  CINING_OPENING_LINES.forEach((line, index) =>
+    texts.push({ id: `cining-opening/line[${index}]`, text: line.text }),
+  );
   const extra = [
     ...CH01_PREP_ALL_LINES, ...battle.FIRST_BATTLE_MOVE_PRE_LINES, ...battle.FIRST_BATTLE_MOVE_POST_LINES,
     ...battle.FIRST_BATTLE_GUARD_PRE_LINES, ...battle.FIRST_BATTLE_GUARD_POST_LINES,

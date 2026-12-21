@@ -153,6 +153,7 @@ export const STAGE_CATALOG: readonly StageDef[] = [
       'core',
       'ui',
       'ch01.char',
+      'ch01.portraits',
       'ch01.kitchen',
       'ch01.stealth',
       'ch01.chase',
@@ -163,11 +164,16 @@ export const STAGE_CATALOG: readonly StageDef[] = [
     description:
       '48×72 露天宫苑（96 设计 px 一格）：南夹道南端门洞落点（[24,70]，可交互返回御膳房）、断桥池、西花院/东石院双路、四狮北庭与坤宁宫门前出口。'
       + '白雾三态（未访问乳白 / 走过浅雾 / 当前清楚、墙段整格同源），'
-      + '地图面板只透探索过的格。正式流程从御膳房传膳门白闪后直接可走、无对白。'
-      + 'phase=explore（默认）；spot 为验收落点；debug=1 画碰撞格。',
+      + '地图面板只透探索过的格。正式流程首次从御膳房传膳门白闪后播放 275 慈宁宫开幕（老麦形象→太监走过→拍背→对话→刺击→变太监），'
+      + '播完/跳过后进入原有自由探索；已看过不重播。'
+      + 'phase=explore（默认）|opening（可反复看开幕，预览不写盘）；spot 为验收落点；debug=1 画碰撞格。',
     tags: ['ch01', 'cining', 'map'],
     options: [
-      { name: 'phase', description: 'explore（默认）', example: 'explore' },
+      {
+        name: 'phase',
+        description: 'explore（默认自由探索）/ opening（播放 275 慈宁宫开幕，可反复看；不写存档）',
+        example: 'opening',
+      },
       {
         name: 'spot',
         description: '预览落点：entrance / junction / pool / west / east / court / north / exit / kitchenReturn',

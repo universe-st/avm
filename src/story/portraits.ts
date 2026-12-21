@@ -31,9 +31,20 @@ export interface SpeakerPortrait {
   readonly side: 'left' | 'right';
 }
 
+/**
+ * 慈宁宫开幕（邮件 uid=275）里太监的半身像。
+ *
+ * 复用金殿「侍卫/太监」那张蓝袍壮汉图（`img.char.portrait.eunuch` → `ch01.portraits`）：
+ * 御膳房里的巡逻太监仍显式收脸，只有带 `role: 'cining-eunuch'` 的行与
+ * 说话人名「周全（太监形态）」使用这张脸。
+ */
+const EUNUCH_PORTRAIT: SpeakerPortrait = { key: PORTRAIT_ASSET_KEYS.eunuch, side: 'right' };
+
 /** 显示名 → 立绘。`null` = 明确没有立绘（比如只在 CG 里出现的主持人）。 */
 export const SPEAKER_PORTRAITS: Readonly<Record<string, SpeakerPortrait | null>> = {
   周全: { key: PORTRAIT_ASSET_KEYS.zhou, side: 'left' },
+  // 邮件 uid=275 结尾：周全变成太监的样子之后，说话人名/颜色仍是周全，立绘是太监那张脸。
+  '周全（太监形态）': EUNUCH_PORTRAIT,
   老麦: { key: PORTRAIT_ASSET_KEYS.laomai, side: 'left' },
   老肯: { key: PORTRAIT_ASSET_KEYS.laoken, side: 'right' },
   郑卿: { key: PORTRAIT_ASSET_KEYS.zheng, side: 'right' },
@@ -43,6 +54,8 @@ export const SPEAKER_PORTRAITS: Readonly<Record<string, SpeakerPortrait | null>>
   // （`PALACE_SPEAKER_PORTRAIT` 单独登记了它，bundle 是 `cutscene.ch01palace`）。
   // 御膳房里的太监是巡逻幻影（没有半身立绘，也不该继承金殿侍卫的脸），所以全局表里收脸；
   // 2026-12-11 邮件 255 第 6 条「被太监发现」的台词走这里。
+  // 御膳房巡逻幻影：全局名「太监」显式收脸；慈宁宫开幕里那位太监由 `role: 'cining-eunuch'`
+  // （以及 `周全（太监形态）`）走 `EUNUCH_PORTRAIT`，不改变御膳房口径。
   太监: null,
   /**
    * 御膳房追踪段「被巡逻发现」的三个说话人（2026-12-11 邮件 uid=255 第 6 条）。
@@ -126,15 +139,19 @@ function emotionPortraitKey(
 ): string | null {
   if (emotion === undefined) return null;
   const name = (speaker ?? '').trim();
+  const hasOwnEmotions = Object.prototype.hasOwnProperty.call(SPEAKER_PORTRAIT_EMOTIONS, name);
+  const exactSpeaker = Object.prototype.hasOwnProperty.call(SPEAKER_PORTRAITS, name);
   const canonical = isXiaobaiSpeaker(speaker, role)
     ? 'xiaobai'
-    : name.includes('周全')
-      ? '周全'
-      : name.includes('郑卿')
-        ? '郑卿'
-        : Object.prototype.hasOwnProperty.call(SPEAKER_PORTRAIT_EMOTIONS, name)
-          ? name
-          : null;
+    : hasOwnEmotions
+      ? name
+      : exactSpeaker
+        ? null
+        : name.includes('周全')
+          ? '周全'
+          : name.includes('郑卿')
+            ? '郑卿'
+            : null;
   if (canonical === null) return null;
   return SPEAKER_PORTRAIT_EMOTIONS[canonical]?.[emotion] ?? null;
 }
@@ -161,15 +178,17 @@ function basePortraitForSpeaker(
   role?: DialogueRole,
 ): SpeakerPortrait | null | undefined {
   if (isXiaobaiSpeaker(speaker, role)) return XIAOBAI_PORTRAIT;
+  if (role === 'cining-eunuch') return EUNUCH_PORTRAIT;
   const name = (speaker ?? '').trim();
   if (name === '' || name === '旁白') return undefined;
+  // 精确显示名优先：`周全（太监形态）` 必须在 `includes('周全')` 兜底之前命中自己的表项。
+  if (Object.prototype.hasOwnProperty.call(SPEAKER_PORTRAITS, name)) {
+    return SPEAKER_PORTRAITS[name] ?? null;
+  }
   if (isMinerSpeaker(name) || name.includes('机器人')) {
     return { key: PORTRAIT_ASSET_KEYS.miner, side: 'left' };
   }
   if (name.includes('周全')) return { key: PORTRAIT_ASSET_KEYS.zhou, side: 'left' };
-  if (Object.prototype.hasOwnProperty.call(SPEAKER_PORTRAITS, name)) {
-    return SPEAKER_PORTRAITS[name] ?? null;
-  }
   return null;
 }
 

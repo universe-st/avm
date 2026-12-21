@@ -828,6 +828,37 @@ export function tilesInPolygon(
 }
 
 /**
+ * 脚下环境光覆盖的格子（2026-12-21 邮件 uid=273）。
+ *
+ * `castVisionPolygon()` 的 `ambient` 圆与 `paintVision()` 在雾面上擦的那圈径向柔光是同一份几何：
+ * 以脚底为圆心、`radius` 为半径的整圆，**不分朝向、不被墙挡**（它在画面上就是一圈全向提灯）。
+ * 这批格不在 120° 视锥的 `tilesInPolygon()` 里，但像素确实被擦开了；场景必须把它们同样并入
+ * `explored`，否则玩家一移动、`renderFog()` 只剩「探索遮罩 + 新视野」时，旧位置会被重新盖回
+ * 未探索的浓白（邮件 uid=273 的根因）。口径按格心（与 `visibleTiles()` 的 ambient 距离同尺度；
+ * 但这里照雾面整圆、不查视线：环境光笔触本来就不被墙挡）。
+ */
+export function tilesInAmbient(room: RoomDef, origin: MapPoint, radius: number): Set<string> {
+  const tiles = new Set<string>();
+  const tileSize = room.tileSize;
+  if (!(radius > 0) || !Number.isFinite(radius)) return tiles;
+  const originX = room.origin.x;
+  const originY = room.origin.y;
+  const minCol = Math.max(0, Math.floor((origin.x - radius - originX) / tileSize));
+  const maxCol = Math.min(room.size[0] - 1, Math.floor((origin.x + radius - originX) / tileSize));
+  const minRow = Math.max(0, Math.floor((origin.y - radius - originY) / tileSize));
+  const maxRow = Math.min(room.size[1] - 1, Math.floor((origin.y + radius - originY) / tileSize));
+  for (let row = minRow; row <= maxRow; row += 1) {
+    for (let col = minCol; col <= maxCol; col += 1) {
+      const center = tileCenter(room, col, row);
+      if (Math.hypot(center.x - origin.x, center.y - origin.y) <= radius + 1e-9) {
+        tiles.add(tileKey(col, row));
+      }
+    }
+  }
+  return tiles;
+}
+
+/**
  * 格心到多边形的最近边距离 ≤ `half` = 这格贴着视野边界，算看见。
  *
  * 先做「边包围盒向外扩 `half`」的严格排除：圆与线段相交必然落在该盒内，

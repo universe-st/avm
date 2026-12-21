@@ -41,6 +41,9 @@
   "assets/audio/sfx/battle_blink.mp3": {
     "bytes": 5229
   },
+  "assets/audio/sfx/battle_dodge.mp3": {
+    "bytes": 7149
+  },
   "assets/audio/sfx/battle_guard.mp3": {
     "bytes": 5517
   },

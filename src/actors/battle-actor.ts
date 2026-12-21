@@ -50,6 +50,22 @@ export interface BattleActorArt {
   readonly placeholder: 'player' | 'enemy';
 }
 
+/** 在动作进度达到 `fraction`（0..1）时触发一次的回调（闪避 65% 时序用）。 */
+export interface BattleStrikeAtFraction {
+  readonly fraction: number;
+  readonly fire: () => void;
+}
+
+export interface BattleStrikeOptions {
+  readonly reduced: boolean;
+  readonly speed?: number;
+  /**
+   * 帧动画进度触发器：正常路径按 `attackElapsed`（命中卡肉期间不走）首次 >= total×fraction 触发一次；
+   * reduced / 缺帧兜底路径按动作总时长（80/speed 或 160/speed）的同一 fraction 触发一次；destroyed 后不触发。
+   */
+  readonly atFraction?: BattleStrikeAtFraction;
+}
+
 const PLACEHOLDER_PLAYER = 'battle.placeholder.player';
 const PLACEHOLDER_ENEMY = 'battle.placeholder.enemy';
 
@@ -253,7 +269,7 @@ export class BattleActor {
 
   /** 播解离突刺帧序列；`onHit` 在命中帧触发，`onDone` 在整段结束触发。 */
   playAttack(
-    options: { readonly reduced: boolean; readonly speed?: number },
+    options: BattleStrikeOptions,
     onHit: () => void,
     onDone: () => void,
   ): void {
@@ -268,7 +284,7 @@ export class BattleActor {
    */
   playTrack(
     strip: BattleStrikeStrip | undefined,
-    options: { readonly reduced: boolean; readonly speed?: number },
+    options: BattleStrikeOptions,
     onHit: () => void,
     onDone: () => void,
   ): void {
@@ -282,16 +298,37 @@ export class BattleActor {
    */
   playStrike(
     strip: BattleStrikeStrip | undefined,
-    options: { readonly reduced: boolean; readonly speed?: number },
+    options: BattleStrikeOptions,
     onHit: () => void,
     onDone: () => void,
     flip = false,
   ): void {
     this.stopAttackTimer();
     const speed = options.speed ?? 1;
+    const atFraction = options.atFraction;
+    let fractionFired = false;
+    const fireFraction = (): void => {
+      if (fractionFired || this.destroyed) return;
+      fractionFired = true;
+      atFraction?.fire();
+    };
     if (!strip || options.reduced || !this.scene.textures.exists(strip.key)) {
       onHit();
-      this.scene.time.delayedCall((options.reduced ? 80 : 160) / speed, onDone);
+      const total = (options.reduced ? 80 : 160) / speed;
+      if (atFraction) {
+        const raw = Number.isFinite(atFraction.fraction) ? atFraction.fraction : 0;
+        const fraction = Math.max(0, Math.min(1, raw));
+        const fireAt = Math.round(total * fraction);
+        if (fireAt <= 0) {
+          fireFraction();
+        } else {
+          this.attackTimer = this.scene.time.delayedCall(fireAt, () => {
+            this.attackTimer = null;
+            fireFraction();
+          });
+        }
+      }
+      this.scene.time.delayedCall(total, onDone);
       return;
     }
 
@@ -310,6 +347,8 @@ export class BattleActor {
     this.stopBreathing();
 
     const total = strip.frameCount * strip.frameMs;
+    const rawFraction = atFraction && Number.isFinite(atFraction.fraction) ? atFraction.fraction : 0;
+    const fractionThreshold = total * Math.max(0, Math.min(1, rawFraction));
     const lastTick = { at: 0 };
 
     this.attackTimer = this.scene.time.addEvent({
@@ -340,6 +379,9 @@ export class BattleActor {
             this.attackFrozenUntil = now + (strip.hitFreezeMs ?? 0) / speed;
           }
           onHit();
+        }
+        if (atFraction && !fractionFired && this.attackElapsed >= fractionThreshold) {
+          fireFraction();
         }
         if (this.attackElapsed >= total) {
           this.stopAttackTimer();

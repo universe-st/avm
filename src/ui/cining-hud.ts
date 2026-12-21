@@ -14,8 +14,9 @@ import { decorateAttackButton } from './attack-button-fx';
 import { attackSlotPresentation, type AttackSlotPresentation } from './attack-slot';
 import { sneakActionLabel, sneakActionVisible } from './sneak-action';
 import { actionLayout, HUD_EDGE_INSET } from './control-layout';
-import { buildStageHeader } from './hud-kit';
+import { buildDialoguePanel, buildStageHeader } from './hud-kit';
 import { iconButton } from './card-kit';
+import type { SpeakerTone } from '../story/dialogue';
 
 const KEY_HEIGHT = TOUCH?.action ?? 64;
 const KEY_GAP = TOUCH?.gap ?? 8;
@@ -112,6 +113,21 @@ export interface CiningHudModel {
   readonly controls: ControlSettings;
   /** 顶部目标行（C4 的 `objective()`）。 */
   readonly objective: Ref<string>;
+  /** 开幕对话面板（邮件 uid=275，与寝室/御膳房/金殿共用 `buildDialoguePanel`）。 */
+  readonly dialogueVisible: Ref<boolean>;
+  readonly autoRemaining: () => number;
+  readonly dialogueSpeaker: Ref<string>;
+  readonly dialogueTone: Ref<SpeakerTone>;
+  readonly dialogueText: Ref<string>;
+  readonly dialogueHint: Ref<string>;
+  readonly dialoguePageIndex: Ref<number>;
+  readonly largeDialogue: Ref<boolean>;
+  readonly dialoguePageCount: Ref<number>;
+  readonly onSkipDialogue: () => void;
+  readonly story: import('./story-controls').StoryControls;
+  readonly onFast: () => void;
+  readonly onAuto: () => void;
+  readonly onHistory: () => void;
   /** 短提示（取得钥匙、门开了……）；空字符串表示不显示。 */
   readonly notice: Ref<string>;
   /** 左上角任务区：可点开任务面板；`questSummary` 是展开后的当前任务说明。 */
@@ -146,11 +162,12 @@ export interface CiningHudModel {
 }
 
 /**
- * 慈宁宫探索 HUD（无剧情、无对话面板）。
+ * 慈宁宫探索 HUD（2026-12-21 邮件 uid=275 起接入了开幕剧情对话面板）。
  *
  * 布局复用御膳房的基座：顶部 `buildStageHeader`（地点 / 目标 / 地图 / 菜单），
  * 底部「潜行 / 攻击 / 交互」三键，摇杆仍是原生 `VirtualJoystick`。
- * 没有 `dialogueVisible`，也没有结束卡分支——本区没有对白与过场。
+ * 对话中底部换成与寝室/御膳房/金殿同一套 `buildDialoguePanel`，探索三键整块让位；
+ * 仍然没有结束卡分支（本区探索没有结束卡）。
  */
 export function buildCiningHud(model: CiningHudModel): void {
   Column(
@@ -161,6 +178,12 @@ export function buildCiningHud(model: CiningHudModel): void {
         chapter: '第一章 · 权力之梦',
         dream: true,
         objective: model.objective,
+        dialogueVisible: model.dialogueVisible,
+        onSkip: model.onSkipDialogue,
+        story: model.story,
+        onFast: model.onFast,
+        onAuto: model.onAuto,
+        onHistory: model.onHistory,
         questSummary: model.questSummary,
         onObjective: model.onQuests,
         objectiveClickable: model.questsAvailable,
@@ -207,8 +230,28 @@ export function buildCiningHud(model: CiningHudModel): void {
       Spacer({ grow: 1 });
 
       Branch(
-        () => (model.overlayOpen.value ? 'overlay' : model.actionHidden.value ? 'hidden' : 'explore'),
+        () =>
+          model.dialogueVisible.value
+            ? 'dialogue'
+            : model.overlayOpen.value
+              ? 'overlay'
+              : model.actionHidden.value
+                ? 'hidden'
+                : 'explore',
         {
+          dialogue: () => {
+            buildDialoguePanel({
+              speaker: model.dialogueSpeaker,
+              tone: model.dialogueTone,
+              text: model.dialogueText,
+              hint: model.dialogueHint,
+              pageIndex: model.dialoguePageIndex,
+              largeDialogue: model.largeDialogue,
+              pageCount: model.dialoguePageCount,
+              visible: model.dialogueVisible,
+              autoRemaining: model.autoRemaining,
+            });
+          },
           overlay: () => {
             Spacer({ grow: 0 });
           },

@@ -400,3 +400,118 @@
 - `pnpm typecheck` exit 0；相关 vitest 11 文件 / 157 用例全绿（`test/cining-visual-coherence.test.ts` 18 条，其中邮件 272 新增 3 条；另有 garden / garden-layers / garden-reveal / garden-north / map / fog / water-occlusion / koi / map-cache / scene）；完整 `pnpm check` exit 0：主 vitest **279 文件 / 2861 用例**全绿，vendor 四包 13/281、11/314、28/426、18/404 用例，`assets:check` 419 key / 419 URL，`assets:pass` 可走格 509 / 1782。日志 `.evidence/email/272/{typecheck,vitest-related,check}.log`。
 - 证据（全部 `.evidence/email/272/`）：对照板 `board-before-after.jpg`、`board-slice-right-edge.jpg`；390×844 改后截图 `after/west-bloom-centered-390x844.png`、`after/west-bloom-follow-390x844.png`、`after/west-bloom-hud-390x844.png`、`after/east-bare-centered-390x844.png`、`after/east-bare-follow-390x844.png` 与改前 `before/` 同名；`report.json`/`before.json`/`after.json`/`slice-check.json`/`slice-check-old.json`/`pixel-evidence.json`/`gen.diff`；脚本 `verify-mail-272.mjs`、`make-evidence.py`；日志 `verify-before.log`/`verify-after.log`/`regenerate-slice.log`/`regenerate-compose.log`/`typecheck.log`/`vitest-related.log`/`check.log`。
 - 遗留/边界：仅重新切片 + 元数据/探针；未改通行/碰撞/白雾算法/剧情/存档/红绸落点；零 AI 计费；未 git commit/push、未发邮件、未打包 APK、未做实体手机验收。
+
+## 273 慈宁宫白雾：主角离开后已擦开区域又变回浓白（2026-12-21）
+
+用户邮件 uid=273 原文：「这里白雾区域在主角离开之后又会变回去。请修复这个问题。」两张 530×1188 真机截图（`.evidence/email/273/img0.jpg` / `img1.jpg`）：西花院铜镜一带，img0 主角贴墙站立、左下方蓝灰地砖与墙体已擦开；img1 主角向右走开几步后，原先那片区域又变回浓白雾。只移动、不开箱、不触发机关即可发生。
+
+### 根因（三态白雾的「雾面笔触」与「探索遮罩/explored」不同源）
+
+- 慈宁宫白雾每帧整张重画：`CiningFog.renderFog()` = 全乳白底（`CINING_FOG.color`）→ 按 `exploredCanvas` 擦出已探索浅雾（`destination-out, globalAlpha = 1 - CINING_FOG.exploredAlpha` = 0.87，剩 0.13）→ 再按当前视野 `paintVision()` 擦清楚。**离开后能留下什么，只由探索遮罩与 `explored` 集合决定**。
+- `CiningFog.paintVision()` 有三支笔：120° 视锥地面扇形（`floorPoints`）、命中的第一层整格墙（`wallTiles`）、**脚底 2.5 格全向环境光**（`polygon.ambient`，不看朝向、不被墙挡的圆）。前两支对 `surface === 'mask'` 与 `'fog'` 都画；唯独 `ambient` 整段被写在 `if (surface === 'fog') { featherVisionEdges(...); if (polygon.ambient) { destination-out 径向渐隐擦除 } }` 里 —— **只在雾面擦亮，探索遮罩上不写一笔**（对比：御膳房 `ch01-kitchen-scene.ts` 的 `paintVision()` 第 3265 行 `if (polygon.ambient)` 对两种 surface 都执行，从未漏掉）。
+- 场景 `updateVision()` 的 `explored` 口径只取 `tilesInPolygon(this.room, player.position, polygon.points, polygon.wallTiles)`（120° 视锥 ∪ 第一层墙格）去累加 `this.explored`；`tilesInPolygon()` 不含环境光圈 —— 于是站定瞬间，脚后方/侧面被环境光擦亮的格子 `fog alpha` 已到 0~200（已擦开），但 `explored=false、mask alpha=0`；`recorded` 也从未收录它们。玩家一移动（>6px）或转向（>0.02rad），`fog.update()` 重画：这些旧格既不在遮罩、又不在新视锥/新环境光圈里，直接回到未探索的 `alpha=255` 浓白。这是渲染笔触漏记 + `explored` 格集漏收的同一处根因，与 269 把 `exploredAlpha` 从 0.26 降到 0.13 无关（0.26 时只是浓白略不明显）；3a8a27f 对 `cining-fog.ts` 只改了这一个常量，没有引入新逻辑。
+- 实机数值（改前 `before.json`，[12,48] 朝上站定后真键盘 ArrowRight 走到 [15,48] 朝右）：站定时 `litUnrecordedCount=17`（被擦亮却不在 explored：如 `11,48`/`12,49` fog α=0、`10,48` α=132、`12,50` α=151、`11,50` α=200，全部 mask=0）；离开后旧位置 10 格整块回退到 α=255/mask=0/unknown（`11,48`、`12,49`、`10,48`、`11,49`、`10,49`、`11,50`、`12,50` 等），只有站定时就在视锥里的 `12,47`（关着的西花门第一层墙格）等保留 α=33。explored 266→295（离开时）。
+
+### 修法（唯一真值仍是 `CINING_FOG` / vision 几何）
+
+- `src/world/cining-fog.ts` `paintVision()`：`polygon.ambient` 移出 `surface === 'fog'` 的语句体，对两种表面都画 —— 雾面仍是 `destination-out` 径向渐隐 `erase(1)→erase(0)`（脚下清楚有过渡）；探索遮罩侧 `source-over` 画**实心白圆** `rgba(255,255,255,1)`（半径 `polygon.ambient.radius / CINING_FOG.scale`，只增不减、不羽化）。数值仍只读 `CINING_FOG`，不新增第二套浅雾常数。
+- `src/map/core/vision.ts` 新增纯函数 `tilesInAmbient(room, origin, radius)`：与雾面环境光同源（按格心、圆半径、不分朝向、不被墙挡；radius ≤0/NaN 返回空集）。
+- `src/scenes/ch01-cining-scene.ts` `updateVision()`：`tilesInAmbient(this.room, this.player.position, polygon.ambient?.radius ?? 0)` 的格子并入 `this.explored`（只增不减 → 同时触发 `added` 的探索防抖落盘/地图/立物三态/探索遮罩补圈）；**只并入 explored、不并入 `visible`** —— `visible` 仍是 120° 视锥格，敌人 `ciningReveal` / 宝箱 `visible` 判定口径不变。
+- 机制（已写进 AGENTS.md 规则 64）：三态雾「雾面上擦开的每一笔，探索遮罩上都要有对应的一笔，explored 集合也要同源收录」。以后新增任何擦除笔触（环境光/剧情揭示/新锥形）先同时补遮罩笔触与 explored 收录，不要靠调亮 `exploredAlpha` 或只在雾面上补擦。
+
+### 护栏与文档
+
+- `test/cining-fog.test.ts` 新增 4 条：①`paintVision()` 源码护栏 —— `polygon.ambient` 不被关在 `surface === 'fog'` 里，遮罩侧 `source-over` 实心白圆、雾面侧 `destination-out` 径向渐隐，羽化分支不含 ambient；②`tilesInAmbient` 纯函数（背后/侧面格在圈内、隔墙也照、3 格外不在、半径 0/NaN 为空）；③**真实地图回归**：用 `ciningRoom(newCiningState())` + 真实 `castVisionPolygon`，[12,48] 朝上 → [15,48] 朝右；站定时 `12,49`/`11,48`/`13,48`/`12,50` 不在 `tilesInPolygon` 视锥但在 `tilesInAmbient` 环境光里并进入 `explored`；离开后不在新视锥/新环境光里，`ciningFogState='explored'`、`ciningFogAlpha=0.13`（不是 `unknown` 的 1.0）；真正未去过的 `30,30` 仍 unknown 1.0；视锥内已探索的 `12,47` 对照离开后仍浅雾。
+- `test/cining-scene.test.ts` 新增 1 条：`updateVision` 导入并调用 `tilesInAmbient(this.room, this.player.position, polygon.ambient?.radius ?? 0)`，把 `ambientTiles` 只并入 `explored`（带 `added=true`）、不并入 `visible`。
+- 同步 AGENTS.md 规则 64（三态白雾铁律）。
+
+### 验证（2026-12-21）
+
+- `pnpm typecheck` exit 0；相关 vitest 48 文件 / **684 用例**全绿（全部 `cining-*.test.ts` + `kitchen-fog-memory` + `vision*` + `kitchen-vision-wall-*` + `beautify-wp4-kitchen` + `area-map`；日志 `.evidence/email/273/vitest-related.log`）。
+- 完整 `pnpm check` exit 0：主 vitest **280 文件 / 2881 用例**全绿；vendor 四包 13/281、11/314、28/426、18/404 全绿；`assets:check` 419 key / 419 URL；`assets:pass` 可走格 509 / 1782 与 RoomDef/pass-grid 一致（日志 `.evidence/email/273/check.log`）。
+- 真 Chromium headless 390×844 CSS / DPR 2 / 触屏，独立 dev server 端口 **5215**（自起自停），脚本 `.evidence/email/273/verify-mail-273.mjs before|after`：两阶段均 PASS、console 0 error、预览不写存档（`avm.progress.v1` / `avm.run.v1` / 三槽逐键比对相同）。机位与走位：传送到铜镜旁 `[12,48]` 朝上 → 真键盘 `ArrowRight` 走到 `[15,48]` 朝右。
+- 改后读数（`after.json` / `report.json`）：站定 `[12,48]` 朝上 `explored=292`、`visible=4`、`litUnrecorded=0`；走开后 `[15,48]` 朝右 `explored=319`（离开瞬间）、`visible=6`、`revertedFromStand=0`（改前 10 格回退）：
+
+| 格（角色 `.`/`#`） | 改前站定 α/mask/explored → 走开后 α/mask/explored | 改后站定 α/mask/explored → 走开后 α/mask/explored |
+| --- | --- | --- |
+| `12,49` 正后方地板 | 0 / 0 / false → **255 / 0 / false（回退）** | 0 / 255 / true → **33 / 255 / true** |
+| `11,48` 左侧地板 | 0 / 0 / false → **255 / 0 / false（回退）** | 0 / 255 / true → **33 / 255 / true** |
+| `10,48` 左两格地板 | 132 / 0 / false → **255 / 0 / false（回退）** | 17 / 255 / true → **33 / 255 / true** |
+| `12,50` 下方两格地板 | 151 / 0 / false → **255 / 0 / false（回退）** | 20 / 255 / true → **33 / 255 / true** |
+| `11,50` 左下地板 | 200 / 0 / false → **255 / 0 / false（回退）** | 26 / 255 / true → **33 / 255 / true** |
+| `12,47` 视锥内第一层墙格（对照） | 0 / 255 / true → 33 / 255 / true | 0 / 255 / true → 33 / 255 / true |
+| `15,48` 走开后新位置 | 255 / 0 / false → 0 / 255 / true（当前视野） | 255 / 0 / false → 0 / 255 / true（当前视野） |
+
+- 33 = 圆整 `255 × 0.13`（已探索浅雾档）；改后旧位置整圈保持浅雾、不再回浓白；`13,49` 因站在新位置时仍在 2.5 格环境光边缘带内为过渡值（改后 α=13），不是回退。离开后仅剩 1 像素级毛边格 `16,52`（α=248、mask=8，擦除量 <3%、肉眼不可见，是相邻已探索格柔边圆的抗锯齿余量，不在被擦亮集合内）。
+- 证据（全部 `.evidence/email/273/`）：改前 `before/stand-12-48-390x844.png`、`before/left-15-48-390x844.png`、`before.json`；改后 `after/stand-12-48-390x844.png`、`after/left-15-48-390x844.png`、`after.json`；对照 `report.json`；日志 `vitest-related.log`、`check.log`、`dev-5215.log`；脚本 `verify-mail-273.mjs`（另有探索脚本 `explore-probe.mjs` / `explore-probe2.mjs` / `debug-1652.mjs`）。截图均为 780×1688 物理像素（390×844 CSS / DPR 2）。
+- 遗留/边界：只改慈宁宫白雾遮罩/explored 同源、回归测试与文档；`CINING_FOG` 数值与三态函数未改，御膳房黑幕、敌人/宝箱 `visible` 口径、地图/碰撞/存档结构未改；未 git commit/push、未发邮件、未打包 APK、未做实体手机验收。御膳房 `explored` 集合历史上也不含 ambient 格（但它 `paintVision` 两表面都画 ambient，视觉不回退），按范围未动，留作后续统一项。
+
+## 275 慈宁宫开幕剧本（2026-12-21 邮件 uid=275）
+
+> 本条更新了上文「慈宁宫无剧情/无对白/无新增过场」的旧描述：C2 的探索玩法、路线、机关、宝箱、敌人不变，但**首次从御膳房正式进入慈宁宫**会先播一段 27 句/拍的开幕剧本（第二次及以后进入仍直接自由探索）。
+
+### 用户原文要点（`.evidence/email/275/body.txt`）
+
+1. **A（御膳房补台词）**：「之前御膳房剧情里加几句，通过老麦和老肯明确一下，楚公公是让他们传膳到养心殿。」
+2. **B（慈宁宫开幕）**：# 进场时（此时周全为老麦形象）→ 周全找老郑、问路 → 太监从前方走过 → 拍背 → 太监惊叹号气泡+转身 → 27 句对话（汉堡可乐、忘了养心殿怎么走、沉默、路线、「上面的那位爷」阴阳怪气、太上皇）→ 太监转身要走、周全变回原样掏出匕首刺击 → 太监「哎…哟…喂…」→ 周全变成太监的样子 → 太监形态最后一句「养心殿……先去确认一下老郑的状况再说。」
+
+### 唯一真值与节拍表
+
+- 文案唯一真值：`src/story/ch01-cining-opening.ts` 的 `CINING_OPENING_BEATS`（= `CINING_OPENING_LINES` 27 句 + 6 个演出节拍 token）；场景不硬编码台词；舞台指示（`（此时周全为老麦形象）` / `（惊叹号气泡）（转身）` / `（冷笑，嘲讽）`）不进台词正文，映射到 `actor` 与 `cues`。旁白/动作行 `speaker: '旁白'`（面板不显示名字、走旁白配色、收立绘）；周全内心独白 `（啥情况？……）` 与两句 `……………………` 照原文作为台词内容；太监台词显示名仍为「太监」，带稳定 `role: 'cining-eunuch'`；最后一句说话人 `周全（太监形态）`。
+
+| lineIndex | 说话人 | 主角世界外观 | 太监 NPC / 节拍 | 原文 |
+| --- | --- | --- | --- | --- |
+| 0 | 周全 | oldMai | offstage | 接下来就应该想办法找到老郑了。刚才那两个厨子好像说他在养心殿等着御厨给他送吃的。不过这养心殿怎么走呢？ |
+| 1 | 旁白 | oldMai | walking · `eunuch-cross` 从前方走过 | 此时，一个太监从前方走过。 |
+| 2 | 周全 | oldMai | stopped | 不如，问问路？ |
+| 3 | 旁白 | oldMai | approached · `approach-pat` 自动走近+拍背 | 周全走上前，轻轻拍了拍太监的后背。 |
+| 4 | 太监 | oldMai | turned · `eunuch-turn` 惊叹号气泡+转身 | 欸？麦御厨？咱家正想找您呐。 |
+| 5–11 | 周全/太监 | oldMai | turned | 找我？/ 可不是嘛。皇上啊，刚啃了两个香辣鸡腿堡……/ 那皇上还是在养心殿吗？/ 是啊。皇上除了上朝，不天天在那儿吗？/ 那个，这位公公……/ 您忘了？……/ 我这不是贵人多忘事嘛。 |
+| 12 | 太监 | oldMai | turned | …………………… |
+| 13 | 旁白 | oldMai | turned | 太监看着你，一言不发。你才意识到自己说错了话。 |
+| 14 | 周全 | oldMai | turned | …………………… |
+| 15–18 | 太监/周全 | oldMai | turned | 也是。您现在是贵人了……/ 不用不用……/ 那养心殿啊，顺着这慈宁宫的道往北走……/ 您说。 |
+| 19 | 太监 | oldMai | turned · `eunuch-sneer` 冷笑嘲讽表情气泡 | 这人呐，最怕一朝受了宠……别到时候啊，吃不了兜着走。 |
+| 20 | 周全 | oldMai | turned | （啥情况？怎么突然阴阳怪气了起来。这老麦这么讨人厌吗？不过他好像透露了什么不得了的事。） |
+| 21–22 | 周全/太监 | oldMai | turned | 上面的那位爷？您说的，可是太上皇吗？/ 哟，您不说……皇上可的等急了。 |
+| 23 | 旁白 | **zhou** | struck · `revert-stab` 变回原样+匕首刺击 | 太监扭头转身就要走。周全突然变回了原本的模样，掏出匕首狠狠向前一戳。 |
+| 24 | 太监 | zhou | struck · 受击前倾/红闪 | 哎…哟…喂… |
+| 25 | 旁白 | **eunuch** | gone · `transform-eunuch` 白闪/善变音效 | 周全变成太监的样子。 |
+| 26 | 周全（太监形态） | eunuch | gone | 养心殿……先去确认一下老郑的状况再说。 |
+
+走位唯一真值 `CINING_OPENING_STAGE`（均在真实地图可站）：太监沿 row 68 从 `[20,68]` 走到 `[26,68]` 面朝东；周全从出生点 `[24,70]` 经 `[24,69]` 走到 `[25,68]`（太监背后）面朝东拍背；被拍后太监转向西（面朝主角）并冒惊叹号气泡。节拍/外观/NPC 状态由纯函数 `openingBeatAt/openingActorAt/openingCuesAt/openingNpcAt` 给出，场景只按 `openingCuesAt(index)` 分发表演。
+
+### 进入与存档口径（`run.cining.openingSeen`）
+
+- `CiningState` / `CiningSnapshotV1` 新增 `openingSeen: boolean`（`newCiningState()=false`，白名单序列化与 `sanitizeCiningSnapshot()` 保留；不占 `run.flags`）。
+- **旧档兼容**：旧快照没有 `openingSeen` 字段时，若已有任意本区进度（`explored.length>0` / `chests` / `cleared` / `keyDrop` / 门桥 / `completed` / `hasKey`）视为已进过慈宁宫、`openingSeen=true`；完全没有进度（如旧档停在 `kitchen.done` 尚未踏入慈宁宫）为 `false`，首次进入补播一次。显式布尔字段以其为准（中途退出时仍为 false）。
+- **唯一进入判定** `decideCiningOpeningEntry({ preview, previewPhase, restored, battleReturn, openingSeen })`：
+  - 正式首次进入（御膳房 `showDone()` 白闪转入 `ch01Cining { resume:'explore' }`，无读档/无返场）且 `openingSeen=false` → `play`；
+  - 已看过（`openingSeen=true`，包括从御膳房回程、标题继续已看过的档）→ `skip`；
+  - 读档（`restore`）/战斗返场（`returnData`）→ 不播；若旧档 `openingSeen=false` → `skip-mark-seen`（跳过并置真，避免之后回程误触）；
+  - 预览：只有 `phase=opening` 才 `play`（可反复看、不写盘）；默认 `phase=explore` 仍是原有自由探索，`CINING` 预览 `spot/debug` 行为不变。
+- **中途退出/刷新**：开幕中不写 `openingSeen`；`create()` 已写检查点 `cining.explore`，下次从标题继续会得到 `openingSeen=false` 并从第一句重新播（确定、不卡死）。开幕进行中 `saveAvailability` 用 `cutscene: this.openingActive` 禁手动存档，避免把半截演出存成可玩局面。
+- **收尾置真**：自然播完与跳过走同一个 `finishOpening()` → `this.state.openingSeen = true; this.commitStateNow();`；正式写 `avm.run.v1`，预览只写 `FieldBag` 内存样本（不碰 localStorage）。
+
+### 立绘与替身方案
+
+- **替身**：复用并扩展 `src/actors/cining-disguise.ts` 的 `CiningDisguiseBody` 支持 `oldMai` / `eunuch` / `guard`（`KITCHEN_CAST.oldMai` 与 `KITCHEN_CAST.eunuch` 八方向站姿 + 20 帧行走 + 脚底阴影，等比 `castScale()`，不拉伸、不用周全贴图染色）；新增 `setFacing`（转身）、`playBump`（拍背短促前探，tween 叠在 `update` 脚底坐标上不互抢）、`playHit`（受击前倾角度）、`flash`（满足公共攻击控制器 `ExploreAttackActor` 接口）。`ch01.kitchen` 已在 `ch01Cining` requires 内，素材闭包覆盖 oldMai/eunuch 的八向站走。
+- **刺击**：复用公共 `ExploreAttackController`（与御膳房/慈宁宫探索攻击同一份时间线：冲刺 → `CH01_Q_BACKSTAB` 8 帧逐帧刺击 → 命中帧红闪/白闪/斜斩/冲击环/火花 → 收势复位）；场景不直接调用 `showStrikeFrame`/`setStrikeOverride`。受击真太监 `playHit` 前倾，下一句喊「哎…哟…喂…」。
+- **立绘**：`src/story/portraits.ts` 新增 `img.char.portrait.eunuch`（复用金殿「侍卫/太监」那张 720×900 RGBA 原生透明图 `assets/img/character/palace/portrait_shiwei.png`，以独立 key 登记进 `ch01.portraits`，慈宁宫模块与舞台 requires 增补 `ch01.portraits`；不必为一张脸加载 9 MB 的 `cutscene.ch01palace`）。
+  - 全局「太监」保持 `null`（御膳房巡逻幻影口径不变）；本剧本太监行带 `role: 'cining-eunuch'` → 太监立绘（右侧）；`周全（太监形态）` 在 `SPEAKER_PORTRAITS` 有精确表项（同一张太监立绘），且 `basePortraitForSpeaker` 先查精确表项再走 `includes('周全')` 兜底，避免挂上周全面孔；`emotionPortraitKey` 对精确表项优先，不给太监形态套周全差分。
+  - 对话面板：`src/ui/cining-hud.ts` 增加 `dialogueVisible` 分支，复用 `buildDialoguePanel` + `buildStageHeader`（跳过/自动/快进/记录/菜单）；场景 `new DialoguePlayer` + `new DialoguePortrait` + `alignForLine(event.line)` + `DialogueReading` + `StoryControls` + `DialogueHistory`，与寝室/御膳房/金殿同一套；旁白收脸，谁开口显示谁的立绘。
+- **观感护栏**：开场落点在地图最南端，正常相机边界会把玩家压在画面底部被面板盖住；开幕期间临时把相机下边界放宽一屏并 `centerOn(player.x, player.y - 40)`（只挪位置，不改 `cameras.main.zoom`），让老麦/太监/周全/太监替身完整露在对话框上方；收尾恢复原边界并 `centerOn`。reduced 下不做强白闪/震屏/拍背位移/受击摆动，但台词、惊叹号/冷笑气泡/外观阶段与状态变化不丢。
+
+### 护栏
+
+- 新增 `test/ch01-cining-opening.test.ts`（28 用例）：27 句 speaker/text 全量快照逐字 + 若本地有 `.evidence/email/275/body.txt` 则解析原文逐对相等；舞台指示不混进台词；68/44 字分页与行首禁则；场景/HUD 不硬编码台词且接公共 `buildDialoguePanel`；6 节拍顺序/外观三阶段/NPC 状态/走位可站；立绘映射（全局太监 null、本剧本角色太监脸、周全（太监形态）太监脸）、逐句 `reducePortraitForLine`；资源 key/bundle/720×900 RGBA/requires/舞台目录 `phase=opening`；替身演员能力；`decideCiningOpeningEntry` 全分支；`openingSeen` 默认/旧档推断/往返；预览不写盘；跳过幂等/清理/`lifecycle` 守卫/SHUTDOWN/存档口径/`openingSeen` 唯一写点；御膳房新增台词逐字、原台词语句与 `FLIGHT_KILL_TRANSFORM_INDEX=3` 不变。
+- 更新 `test/dialogue-portrait-registry.test.ts`（把新剧本纳入说话人表检查与场景 bundle 闭包）、`test/dialogue-linebreak.test.ts`（新剧本逐页折行检查）。既有 `cining-*`/`kitchen-*`/`explore-attack-shared`/`sprite-pose`/`attack-slot`/`sneak-button-visibility`/`area-map` 等全部保持通过。
+- 实机脚本 `.evidence/email/275/verify-mail-275.mjs`（自起 dev server 5217、真 Chromium 153、390×844 CSS/DPR2/触屏）：预览完整走完 27 句（真实触屏点击推进）、跳过幂等、默认 explore 不播、正式流程（标题 + 既有 `kitchen.done` 检查点 + 动态 import 同一 `enterModule`）首次播放/自然收尾写盘/回程再次进入不重播/刷新后标题继续不重播、4 个视口（360×844 / 390×844 / 430×932 / 788×844，另 390×844 大字 2 页）布局探针、预览零写盘、console error=0、刺击→变身 GIF。
+
+### 验证数据（2026-12-21）
+
+- `pnpm typecheck` exit 0。
+- 相关 vitest（58 文件 / 883 用例）全绿；完整 `pnpm check` **exit 0**：`typecheck` 通过；主 vitest **282 文件 / 2926 用例**全绿（含新增 28 用例）；vendor 四包 13/281、11/314、28/426、18/404 全绿；`assets:scan` 428 文件（catalog 不变）、`assets:check` **421 key / 421 URL**；`assets:pass` 可走格 509/1782 与 RoomDef/pass-grid 一致。日志 `.evidence/email/275/typecheck.log`、`vitest-related.log`、`assets-check.log`、`check.log`。
+- 实机 `.evidence/email/275/report.json`：`pass=true`，24 项 checks 全绿；台词日志 27 条 `lineIndex=0..26` 与原文快照逐字一致；节拍日志顺序 `eunuch-cross, approach-pat, eunuch-turn, eunuch-sneer, revert-stab, transform-eunuch`；外观 `oldMai`（0–22）→ `zhou`（23–24）→ `eunuch`（25–26）→ 收尾恢复 `zhou`；惊叹号气泡 `surprised`（第 4 句）与冷笑气泡 `annoyed`（第 19 句）挂太监头顶；刺击时 `attackStrikePlaying=true` 且变回周全本体贴图；变成太监后真太监 `npcVisible=false`、主角替身 `bodyVisible=true`；最后一句 `speaker='周全（太监形态）'`、`portraitKey='img.char.portrait.eunuch'`；收尾 `controlEnabled=true`，实测按 D 键移动（约 +142px）；预览 localStorage 存档键前后一致（仅 `avm.settings.v1`，无 progress/run/槽位写入）；跳过在第 4 句后 `active=false/finished=true/seen=true/actor=zhou/立绘清/气泡清`，重复调用幂等，跳过后可移动，重开预览从第 0 句老麦形象重播；正式首次 `preview=false/opening.active=true/actor=oldMai/run.cining.openingSeen=false（run 尚未落盘）`，播完 27 句后 `avm.run.v1.cining.openingSeen=true`；从慈宁宫→御膳房（fromCining）→慈宁宫 `opening.active=false`；刷新后标题继续 `opening.active=false` 且可操作。布局：360/430/788/390 面板均在 720 设计框内且 `playerScreenY`（884/820.5/694.5/819）低于面板顶（1469/1342/1090/1319）、第 16 句时太监也在面板上方，zoom=1；390 大字模式第 0 句 2 页、第 16 句 2 页翻页成功。御膳房新增两屏会话同样实机捕获：老肯「楚公公吩咐的，是让咱俩把这趟膳传到养心殿，给皇上送去的。」/ 老麦「对啊，皇上还在养心殿等着呢，赶紧端菜走人！」，说话人立绘分别为老肯/老麦，console error=0。GIF 360×779、9 帧、588,557 bytes。
+- 证据（全部 `.evidence/email/275/`）：`verify-mail-275.mjs`、`report.json`；关键句截图 `01-enter-oldmai.png`、`02-eunuch-cross.png`、`02b-ask-way.png`、`03-approach-pat.png`、`04-eunuch-turn-bubble.png`、`05-eunuch-burger-cola.png`、`05b-eunuch-route.png`、`05c-zhou-inner.png`、`05d-emperor-father.png`、`06-silence.png`、`06b-eunuch-sneer.png`、`07-revert-stab.png`、`07b-eunuch-cry.png`、`08-transform-eunuch.png`、`09-final-eunuch-form.png`、`10-explore-restored.png`、`10b-after-move.png`；`opening-strike-transform.gif` + `keyframes/frame-00..08.jpg`；`skip-restored.png`、`skip-replay.png`；`11-formal-first-entry.png`、`12-reentry-no-replay.png`；御膳房 `13-kitchen-takedown-talk-context.png`、`14-kitchen-added-laoken.png`、`15-kitchen-added-laomai.png`；布局 `layout-360x844-*.png`、`layout-430x932-*.png`、`layout-788x844-*.png`、`layout-390x844-16-p1/p2.png`。
+- 遗留/需用户拍板：①立绘复用金殿太监/侍卫那张蓝袍半身图（未新生成美术），若希望太监与金殿侍卫/楚公公明显区分可再出专属立绘；②最后一句后收尾按「恢复周全本体进入自由探索」（遵守「收尾恢复玩家本体」口径），剧情上此刻顶着太监脸，探索期默认仍为周全本体（善变玩法原有背刺 10 秒机制不变）——若希望收尾后保留太监外观进探索，需要另开口子；③御膳房补台词只在 `takedown-talk` 末尾追加老肯/老麦 2 句（不改任何旧行索引；`FLIGHT_KILL_TRANSFORM_INDEX` 等不动）；④本轮未 git commit/push、未发邮件、未打包 APK。

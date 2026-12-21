@@ -1813,3 +1813,18 @@ v2 起改成每人一张、纯绿幕底（方便抠像），替换原来的 2×2
 - **产物**（`public/assets/img/map/ch01/cining/`，RGBA 透明底，1152×864，与底图同分块/同坐标/同 2× NEAREST 显示；仅导出非空分块）：`water-deco-2.webp` 7,956 B（北池西侧荷叶，跨块边缘部分）、`water-deco-3.webp` 10,130 B（北池东侧）、`water-deco-4.webp` 19,392 B（南池西半两簇）、`water-deco-5.webp` 19,392 B（南池东半两簇），合计 **56,870 B**。底图 `terrain-2..5.webp` 去掉荷叶后由 244,808 / 250,320 / 325,752 / 275,778 B 变为 242,892 / 241,202 / 319,008 / 278,628 B（其余 4 块、红绸/立物/koi/puzzle 字节不变）；`core/save_cining.webp` 96×96 3974→3982 B。
 - **资源/生成元数据**：`CINING_ASSET_KEYS.map.waterDecor[0..3]`（key `img.map.ch01.cining.waterDeco2..5`，URL `assets/img/map/ch01/cining/water-deco-{2..5}.webp`）→ `ch01.cining` 4 条；`src/world/cining-map.gen.ts` 新增 `CINING_MAP_WATER_DECORS`（4 块）与 `CINING_MAP_WATER_LOTUS`（6 簇世界包围盒，供遮挡验收对拍）；`catalog.gen.json` 427 文件、bundle 419 key / 419 URL。来源与切片历史仍归 §33，本项只做同源再合成（未引入新素材来源）。
 - 护栏：`test/cining-water-occlusion.test.ts` 断言 4 个 waterDeco key/文件/尺寸/alpha、合成脚本 `target=deco_img`/`preserve_alpha=True`/不得回归旧烘焙写法、6 簇荷叶全在水格、分层顺序与像素级验收；`test/cining-garden.test.ts`/`-north`/`cining-koi.test.ts` 同步。
+
+## 45. 战斗「闪避」专属音效（2026-12-21 邮件 uid=274，程序合成，零付费生成）
+
+- 需求：用户邮件 uid=274 原话「当触发闪避时，应该有明显的闪避字样跳出，并且有闪避音效（可用游戏素材大师生成），另外加一个炫酷的特效。」
+- **未调用游戏素材大师 / 任何 AI 生成，无新 job、无费用、无第三方素材来源**：采用仓库内纯 Python 程序合成，参数固定可复现（`numpy` + `ffmpeg`/`libmp3lame`），与 `tools/make-opportunity-sfx.py` 同一思路。
+- 文件：`public/assets/audio/sfx/battle_dodge.mp3`（0.38s，单声道 44.1kHz，128kbps MP3，7,149 B，sha256 `f5dcf0b51ea5343876fea0688ffa223b470e8cfc849488e6d6abb57d6e3fa497`）；ffmpeg `volumedetect` 实测 max −4.2 dB / mean −20.5 dB（峰值落在 SFX −4..−6 dBFS 规范内）。
+- 合成脚本：`tools/make-dodge-sfx.py`（`python3 tools/make-dodge-sfx.py`）：固定随机种子 `SEED=20261221` 白噪声 → 三段 RBJ 二阶带通（420Hz Q1.1 峰 0.038s / 1350Hz Q1.25 峰 0.085s / 3900Hz Q1.0 峰 0.125s，高斯包络依次错峰 0.55/0.92/0.36）形成由近到远的空气「嗖/呼」掠动；叠一条 520→170Hz 轻气声滑音（幅度 0.16）给闪身重量；首 6ms 淡入、尾 90ms 淡出；峰值归一 −4.8 dBFS 后经 `highpass=f=70,alimiter=limit=0.9` 转 MP3。**无金属泛音、无短促敲击瞬态**，与命中/背刺/格挡音明显区分。
+- 用途：`BATTLE_ASSET_KEYS.sfx.dodge = 'audio.sfx.battle_dodge'`（`battle.common` bundle，`required:false`），`battle-ch01-scene.ts` 的 `animateDodge()` 在玩家/敌人闪避时 `this.playSfx(BATTLE_ASSET_KEYS.sfx.dodge, 0.86)`；原 `audio.sfx.battle_blink` 保留给移动/闪现。音效文件证据副本 `.evidence/email/274/battle_dodge.mp3`，说明与验收见 `docs/DESIGN-BATTLE.md` §8.3、护栏 `test/battle-dodge-fx.test.ts`。
+
+## 46. 慈宁宫太监半身像：复用金殿既有立绘（2026-12-21 邮件 uid=275，零付费生成）
+
+- 需求：邮件 uid=275 慈宁宫开幕里「太监」与「周全（太监形态）」开口需要半身立绘；现有全局「太监」在御膳房是巡逻幻影、显式收脸（`SPEAKER_PORTRAITS.太监 = null`）。
+- **未调用游戏素材大师 / 任何 AI 生成，无新 job、无费用、无新增磁盘文件、无第三方素材**：复用 §11.16 已登记入库的 `public/assets/img/character/palace/portrait_shiwei.png`（720×900 RGBA、透明底，718,457 B；原为金殿「侍卫/太监」蓝袍壮汉半身图，`PALACE_SPEAKER_PORTRAIT` 里太监与侍卫本就共用它）。
+- 代码注册：`src/assets/keys.ts` 的 `PORTRAIT_ASSET_KEYS.eunuch = 'img.char.portrait.eunuch'`；`src/assets/bundles.ts` 的 `ch01.portraits` 追加该 key（url 指向同一文件，让慈宁宫不必为一张脸加载 9 MB 的 `cutscene.ch01palace`）；`src/story/portraits.ts` 新增 `EUNUCH_PORTRAIT`（右侧），`role: 'cining-eunuch'` 与显示名 `周全（太监形态）` 映射到它；全局 `太监` 仍为 `null`，御膳房口径不变。
+- 使用范围：`src/story/ch01-cining-opening.ts` 的太监台词（`role:'cining-eunuch'`）与最后一句 `周全（太监形态）`；护栏 `test/ch01-cining-opening.test.ts`（含 PNG IHDR 720×900 / bit depth 8 / RGBA 断言）与 `test/dialogue-portrait-registry.test.ts`（纳入剧本源与 ch01Cining bundle 闭包检查）。说明见 `docs/CINING-IMPLEMENTATION.md`「275 慈宁宫开幕剧本」。

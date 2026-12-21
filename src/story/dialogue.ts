@@ -68,7 +68,16 @@ export type PortraitEmotion =
  * 小白的名字是剧情里现给的（先是「？？？」，再是「莫名其妙出现的白色小娃娃」，
  * 最后才定成「小白」），但声线、立绘、表情气泡不能跟着改名失效。
  */
-export type DialogueRole = 'xiaobai';
+export type DialogueRole =
+  | 'xiaobai'
+  /**
+   * 慈宁宫开幕（邮件 uid=275）里那位具体的太监。
+   *
+   * 全局「太监」在御膳房是巡逻幻影、显式收脸（`SPEAKER_PORTRAITS.太监 = null`）；
+   * 本剧本里他是有半身像的角色，用稳定 role 把立绘对到 `img.char.portrait.eunuch`，
+   * 显示名仍是剧本原文的「太监」。
+   */
+  | 'cining-eunuch';
 
 export interface DialogueLine {
   /** 省略时按旁白处理。这是**显示名**，可以随剧情变。 */

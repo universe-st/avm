@@ -27,6 +27,12 @@ import { fogMemoryFor, rememberFogMask } from './kitchen-fog-memory';
  * ② **补的雾不能和「视野外」不同色阶**。羽化带补完后，用同一张探索遮罩
  *    把带子提回背景档位（已探索 = 浅雾、未探索 = 全白 1），
  *    直边外侧才和相邻格同一档，不会出现「一条比周围更亮/更暗的线」。
+ * ③ **雾面上擦开的每一笔，探索遮罩上都要有一笔**（2026-12-21 邮件 uid=273）。
+ *    框内 120° 视锥、第一层墙格、以及脚下的 2.5 格全向环境光 `polygon.ambient` 都会擦雾；
+ *    前两者早就在遮罩上写过白，唯独 `ambient` 曾被关在 `surface === 'fog'` 分支里，只擦雾面、
+ *    不写遮罩 —— 玩家一离开，`renderFog()` 只剩遮罩可用，这圈亮格就整块退回未探索的浓白。
+ *    现在遮罩侧同样画实心白圆（只增不减、不羽化），场景再把同一半径的格子经
+ *    `tilesInAmbient()` 并入 `explored`（地图/存档/立物三态与像素遮罩同源）。
  *
  * 性能：暗幕与遮罩都是 1/8 分辨率的 CanvasTexture（48×72 × 96px → 576×864），
  * 只有玩家移动 > 6px / 转向 > 0.02rad / 新增探索格时才重画并上传；
@@ -439,14 +445,24 @@ export class CiningFog implements CiningFogApi {
     }
     if (surface === 'fog') {
       this.featherVisionEdges(ctx, polygon, o);
-      // 脚下环境光最后擦：无论羽化带怎么铺，角色脚下必须清楚。
-      if (polygon.ambient) {
+    }
+    // 脚下环境光：全向 2.5 格提灯，两种表面都要记（邮件 uid=273）。
+    // - 雾面：最后用径向渐变 destination-out 擦，角色脚下必须清楚；
+    // - 探索遮罩：实心白圆 source-over（只增不减、不羽化），离开后这圈就是已探索浅雾。
+    if (polygon.ambient) {
+      const r = polygon.ambient.radius / CINING_FOG.scale;
+      if (surface === 'fog') {
         ctx.globalCompositeOperation = 'destination-out';
-        const r = polygon.ambient.radius / CINING_FOG.scale;
         const gradient = ctx.createRadialGradient(o.x, o.y, r * 0.55, o.x, o.y, r);
         gradient.addColorStop(0, erase(1));
         gradient.addColorStop(1, erase(0));
         ctx.fillStyle = gradient;
+        ctx.beginPath();
+        ctx.arc(o.x, o.y, r, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        ctx.globalCompositeOperation = 'source-over';
+        ctx.fillStyle = 'rgba(255,255,255,1)';
         ctx.beginPath();
         ctx.arc(o.x, o.y, r, 0, Math.PI * 2);
         ctx.fill();

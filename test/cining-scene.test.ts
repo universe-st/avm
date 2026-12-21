@@ -400,6 +400,19 @@ describe('慈宁宫探索场景：源码级接线护栏', () => {
     expect(vision).not.toMatch(/this\.explored\.delete\(/);
   });
 
+  it('回归 273：updateVision 把脚下环境光圈（tilesInAmbient）同样并入 explored，不只 tilesInPolygon 视锥', () => {
+    expect(SOURCE).toMatch(/import \{[^}]*\btilesInAmbient\b[^}]*\} from '\.\.\/map\/core\/vision'/);
+    const vision = block('  private updateVision(', '  // ------------------------------------------------------------------ 交互 / 攻击');
+    expect(vision).toMatch(/tilesInAmbient\(this\.room, this\.player\.position, polygon\.ambient\?\.radius \?\? 0\)/);
+    // 环境光格并入 explored（只增不减），不进 visible（敌人/宝箱的视锥判定口径不动）。
+    expect(vision).toMatch(/for \(const key of ambientTiles\) \{\s*if \(!this\.explored\.has\(key\)\) \{\s*this\.explored\.add\(key\);\s*added = true;/);
+    const ambientLoop = vision.slice(
+      vision.indexOf('for (const key of ambientTiles) {'),
+      vision.indexOf('if (visibleChanged) this.ctx.visionRevision'),
+    );
+    expect(ambientLoop).not.toContain('this.visible.add');
+  });
+
   it('暂停/模态：世界更新与输入都用同一套 hardPaused()', () => {
     const hard = block('  private hardPaused(): boolean {', '  // ------------------------------------------------------------------ 移动 / 视野');
     expect(hard).toMatch(/this\.warping/);

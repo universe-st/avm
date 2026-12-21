@@ -84,6 +84,12 @@ export const PORTRAIT_ASSET_KEYS = {
   laomai: 'img.char.portrait.laomai',
   /** 老肯：圆黑框老花镜 + 国字脸 + 白山羊胡 + 黛青长袍深灰外褂。 */
   laoken: 'img.char.portrait.laoken',
+  /**
+   * 太监（邮件 uid=275 慈宁宫开幕）：复用金殿「侍卫/太监」那张 720×900 RGBA 蓝袍半身图
+   * （`assets/img/character/palace/portrait_shiwei.png`，同一张脸、不新生成美术），
+   * 以独立 key 登记进 `ch01.portraits`，避免慈宁宫为一张立绘加载整包 `cutscene.ch01palace`。
+   */
+  eunuch: 'img.char.portrait.eunuch',
 } as const;
 
 /**
@@ -937,6 +943,8 @@ export const BATTLE_ASSET_KEYS = {
     backstab: 'audio.sfx.battle_backstab',
     guard: 'audio.sfx.battle_guard',
     blink: 'audio.sfx.battle_blink',
+    /** 专属闪避音（邮件 uid=274）：短促「嗖/呼」闪身声，不再复用 blink 变调。 */
+    dodge: 'audio.sfx.battle_dodge',
     turn: 'audio.sfx.battle_turn',
     sweep: 'audio.sfx.battle_sweep',
     quake: 'audio.sfx.battle_quake',

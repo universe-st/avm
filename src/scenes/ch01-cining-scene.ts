@@ -15,11 +15,14 @@ import {
 } from '../assets/keys';
 import { gaitDistance, WALK_CYCLE, CROUCH_CYCLE } from '../actors/gait';
 import { PlayerActor } from '../actors/player-actor';
+import { CiningDisguiseBody } from '../actors/cining-disguise';
 import { audioDirector } from '../audio/audio-director';
 import { bgmManager } from '../audio/bgm-manager';
+import { typeVoiceForSpeaker } from '../audio/type-voice';
 import { enterModule } from '../app/director';
 import { FieldBag } from '../app/field-bag';
-import { controlSettings, resolveReducedMotion, settings } from '../app/settings';
+import { SceneLifecycle } from '../app/scene-lifecycle';
+import { autoAdvanceDelay, controlSettings, resolveReducedMotion, settings, textSpeedFactor } from '../app/settings';
 import { applyCamera, getViewportPlan } from '../app/viewport';
 import { SCENE_KEYS } from '../app/scene-keys';
 import { saveProgress } from '../app/progress';
@@ -29,7 +32,7 @@ import { formatStealthCountdown, stealthCountdownCritical } from '../map/core/st
 import { facingFromVector, moveWithCollision } from '../map/core/collision';
 import { kitchenMovement } from '../map/core/kitchen-movement';
 import { KITCHEN_PLAYER_FOOT } from '../map/player-foot';
-import { castVisionPolygon, facingToRadians, tileKey, tilesInPolygon } from '../map/core/vision';
+import { castVisionPolygon, facingToRadians, tileKey, tilesInAmbient, tilesInPolygon } from '../map/core/vision';
 import { canStandAt, tileCenter, worldToTile } from '../map/core/room';
 import type { Facing, MapPoint, RoomDef } from '../map/types';
 import {
@@ -43,6 +46,7 @@ import {
 import { CiningFog } from '../world/cining-fog';
 import { CiningEnemies } from '../world/cining-enemies';
 import { CiningPuzzles } from '../world/cining-puzzles';
+import { ExploreAttackController } from '../world/explore-attack-controller';
 import { ciningPuzzleLayoutFromPoints } from '../map/core/cining-puzzle';
 import { ciningKitchenDoorReachable } from '../map/core/cining-kitchen-door';
 import { CINING_RETURN_KITCHEN_LABEL } from '../story/cining-kitchen-return';
@@ -96,6 +100,35 @@ import type { SaveWriteResult } from '../app/save/save-store';
 import { saveCiningSlot } from '../app/save/cining-save';
 import { resolvePlayerRestore } from '../app/save/restore-plan';
 import { restoreSaveFromScene } from '../app/save/load';
+import {
+  DIALOGUE_TYPE_MS,
+  dialogueLayout,
+  speakerLabelForLine,
+  speakerToneForLine,
+  type DialogueLine,
+  type SpeakerTone,
+} from '../story/dialogue';
+import { DialoguePlayer, type DialogueEvent } from '../story/dialogue-player';
+import { DialogueHistory } from '../story/dialogue-history';
+import { portraitForSpeaker } from '../story/portraits';
+import {
+  CINING_OPENING_INDEXES,
+  CINING_OPENING_LINES,
+  CINING_OPENING_STAGE,
+  decideCiningOpeningEntry,
+  normalizeCiningPreviewPhase,
+  openingActorAt,
+  openingCuesAt,
+  type CiningOpeningActor,
+  type CiningOpeningCue,
+  type CiningOpeningNpcState,
+  type CiningOpeningPreviewPhase,
+} from '../story/ch01-cining-opening';
+import { DialoguePortrait } from '../ui/dialogue-portrait';
+import { DialogueReading } from '../ui/dialogue-reading';
+import { StoryControls } from '../ui/story-controls';
+import { EmotionBubble } from '../ui/emotion-bubble';
+import { openDialogueHistory } from '../ui/history-modal';
 
 /**
  * 慈宁宫 · 探索场景（C2 主整合，`docs/CINING-IMPLEMENTATION.md`）。
@@ -212,12 +245,62 @@ function nearestStandable(room: RoomDef, col: number, row: number): readonly [nu
   return room.spawn.at;
 }
 
+/** 开幕自动走位的一段折线（只演表现，不改碰撞解算公式）。 */
+interface OpeningMove {
+  readonly points: readonly MapPoint[];
+  readonly total: number;
+  readonly duration: number;
+  readonly facing: Facing;
+  readonly onDone: () => void;
+  elapsed: number;
+}
+
+/** 太监横穿南夹道。 */
+interface OpeningEunuchWalk {
+  readonly from: MapPoint;
+  readonly to: MapPoint;
+  readonly duration: number;
+  elapsed: number;
+}
+
+/** 折线上距起点 `distance` 处的位置（越界夹到端点）。 */
+function pointAlongPolyline(points: readonly MapPoint[], distance: number): MapPoint {
+  if (points.length === 0) return { x: 0, y: 0 };
+  const first = points[0] as MapPoint;
+  if (points.length === 1 || distance <= 0) return { x: first.x, y: first.y };
+  let remaining = distance;
+  for (let index = 1; index < points.length; index += 1) {
+    const from = points[index - 1] as MapPoint;
+    const to = points[index] as MapPoint;
+    const length = Math.hypot(to.x - from.x, to.y - from.y);
+    if (remaining <= length || index === points.length - 1) {
+      const ratio = length <= 0.0001 ? 1 : Math.max(0, Math.min(1, remaining / length));
+      return { x: from.x + (to.x - from.x) * ratio, y: from.y + (to.y - from.y) * ratio };
+    }
+    remaining -= length;
+  }
+  const last = points[points.length - 1] as MapPoint;
+  return { x: last.x, y: last.y };
+}
+
+function polylineLength(points: readonly MapPoint[]): number {
+  let total = 0;
+  for (let index = 1; index < points.length; index += 1) {
+    const from = points[index - 1] as MapPoint;
+    const to = points[index] as MapPoint;
+    total += Math.hypot(to.x - from.x, to.y - from.y);
+  }
+  return total;
+}
+
 export class Ch01CiningScene extends UIScene {
   // ------------------------------------------------------------------ 进入参数
   private preview = false;
   private debug = false;
   private seed = 1;
   private previewSpot: string | null = null;
+  /** 预览 `phase`：默认 explore；`phase=opening` 可反复看 275 慈宁宫开幕。 */
+  private previewPhase: CiningOpeningPreviewPhase = 'explore';
   private restore: SaveDataV1 | null = null;
   private returnData: CiningReturnData | null = null;
   private freshEntry = true;
@@ -241,6 +324,56 @@ export class Ch01CiningScene extends UIScene {
   private exploreDirty = false;
   private exploreSaveAt = 0;
   private headingRad = -Math.PI / 2;
+
+  // ------------------------------------------------------------------ 开幕（邮件 uid=275）
+  /** 每轮 create() 的 runId：防悬挂 tween/delayedCall 打到下一轮（见 scene-lifecycle.ts）。 */
+  private readonly lifecycle = new SceneLifecycle();
+  private openingActive = false;
+  private openingFinished = false;
+  private openingStage: 'idle' | 'cross' | 'approach' | 'pat' | 'talk' | 'stab' | 'transform' | 'done' = 'idle';
+  private openingActor: CiningOpeningActor = 'zhou';
+  private openingNpc: CiningOpeningNpcState = 'offstage';
+  private openingBody: CiningDisguiseBody | null = null;
+  private openingEunuch: CiningDisguiseBody | null = null;
+  private openingEunuchPos: MapPoint = { x: 0, y: 0 };
+  private openingEunuchWalk: OpeningEunuchWalk | null = null;
+  private openingEunuchStepsAcc = 0;
+  private openingEunuchStepFlip = false;
+  private openingMove: OpeningMove | null = null;
+  private openingBubble: EmotionBubble | null = null;
+  private openingBubbleKind: 'surprised' | 'annoyed' | null = null;
+  private openingAttackFx: ExploreAttackController | null = null;
+  private openingStabTimer: Phaser.Time.TimerEvent | null = null;
+  private openingPatDone = false;
+  private openingTurnPending = false;
+  private openingStabStarted = false;
+  private openingRunId = 0;
+  private openingLog: Array<{ readonly lineIndex: number; readonly speaker: string; readonly text: string }> = [];
+  private openingCueLog: Array<{ readonly cue: CiningOpeningCue; readonly at: number }> = [];
+
+  // ------------------------------------------------------------------ 对话（慈宁宫开幕 / 与御膳房同一套面板）
+  private dialogue: DialoguePlayer | null = null;
+  /** 对话立绘：每句按 `src/story/portraits.ts` 换脸；SHUTDOWN 销毁、create 重建。 */
+  private portrait: DialoguePortrait | null = null;
+  private dialogueOnDone: (() => void) | null = null;
+  private historyModal: ModalHandle | null = null;
+  private autoTimer: Phaser.Time.TimerEvent | null = null;
+  private historyLineIndex = -1;
+  private lastTyped = 0;
+  private dialogueRole: DialogueLine['role'] | null = null;
+  private readonly history = new DialogueHistory();
+  private readonly dialogueVisible = ref(false);
+  private readonly story = new StoryControls();
+  private readonly reading = new DialogueReading(
+    this, () => this.dialogueVisible.value, () => this.advanceDialogue(), () => this.autoTimer,
+  );
+  private readonly dialogueSpeaker = ref('');
+  private readonly dialogueTone = ref<SpeakerTone>('default');
+  private readonly dialogueText = ref('');
+  private readonly dialogueHint = ref('继续');
+  private readonly dialoguePageIndex = ref(0);
+  private readonly largeDialogue = ref(false);
+  private readonly dialoguePageCount = ref(1);
 
   // ------------------------------------------------------------------ 输入 / 操作
   private joystick: VirtualJoystick | null = null;
@@ -328,6 +461,7 @@ export class Ch01CiningScene extends UIScene {
     this.debug = false;
     this.seed = 1;
     this.previewSpot = null;
+    this.previewPhase = 'explore';
     this.restore = null;
     this.returnData = null;
     this.freshEntry = true;
@@ -367,6 +501,42 @@ export class Ch01CiningScene extends UIScene {
     this.sneakHint.value = '';
     this.notice.value = '';
     this.objective.value = DEFAULT_OBJECTIVE;
+    // 开幕与对话的状态每次进入清零（场景实例复用，避免上一轮残留）。
+    this.openingActive = false;
+    this.openingFinished = false;
+    this.openingStage = 'idle';
+    this.openingActor = 'zhou';
+    this.openingNpc = 'offstage';
+    this.openingBody = null;
+    this.openingEunuch = null;
+    this.openingEunuchWalk = null;
+    this.openingMove = null;
+    this.openingBubble = null;
+    this.openingBubbleKind = null;
+    this.openingAttackFx = null;
+    this.openingStabTimer = null;
+    this.openingPatDone = false;
+    this.openingTurnPending = false;
+    this.openingStabStarted = false;
+    this.openingRunId = 0;
+    this.openingLog = [];
+    this.openingCueLog = [];
+    this.dialogue = null;
+    this.dialogueOnDone = null;
+    this.historyModal = null;
+    this.autoTimer = null;
+    this.historyLineIndex = -1;
+    this.lastTyped = 0;
+    this.dialogueRole = null;
+    this.dialogueVisible.value = false;
+    this.dialogueSpeaker.value = '';
+    this.dialogueTone.value = 'default';
+    this.dialogueText.value = '';
+    this.dialogueHint.value = '继续';
+    this.dialoguePageIndex.value = 0;
+    this.dialoguePageCount.value = 1;
+    this.story.reset();
+    this.history.clear();
 
     if (isStageLaunchContext(data)) {
       const context: StageLaunchContext = data;
@@ -374,6 +544,7 @@ export class Ch01CiningScene extends UIScene {
       this.debug = stageBoolParam(context, 'debug', false);
       this.seed = context.seed;
       this.previewSpot = stageParam(context, 'spot') ?? null;
+      this.previewPhase = normalizeCiningPreviewPhase(stageParam(context, 'phase'));
       return;
     }
     if (isRecord(data) && data.preview === true) this.preview = true;
@@ -387,6 +558,7 @@ export class Ch01CiningScene extends UIScene {
   }
 
   override create(): void {
+    this.lifecycle.beginRun();
     applyCamera(this);
     this.cameras.main.setBackgroundColor('#e9e5db');
     this.bag = new FieldBag(this.preview, this.seed, this.restore?.run);
@@ -398,6 +570,23 @@ export class Ch01CiningScene extends UIScene {
     const carried = this.carry ? this.bag.adoptCiningCarry(this.carry) : null;
     // C5：`bag.cining()` 每次返回新对象 —— 只在进入时取一次，之后只改这一份工作副本。
     this.state = carried ?? this.bag.cining();
+    /**
+     * 开幕进入口径（纯函数 `decideCiningOpeningEntry`，邮件 uid=275）：
+     * - 预览只有 `phase=opening` 才播（可反复看，不写盘）；
+     * - 读档 / 战斗返场不播；旧档若未记 `openingSeen` 且已有本区进度，归约里已视作已看；
+     * - 正式首次进入且 `openingSeen=false` 才播一次；播完/跳过在 `finishOpening()` 置真落盘。
+     */
+    const openingEntry = decideCiningOpeningEntry({
+      preview: this.preview,
+      previewPhase: this.previewPhase,
+      restored: this.restore !== null,
+      battleReturn: this.returnData !== null,
+      openingSeen: this.state.openingSeen,
+    });
+    if (openingEntry === 'skip-mark-seen' && !this.state.openingSeen) {
+      this.state.openingSeen = true;
+      this.bag.saveCining(this.state);
+    }
     this.room = ciningRoom(this.state);
     this.cameras.main.setBounds(0, 0, this.room.size[0] * this.room.tileSize, this.room.size[1] * this.room.tileSize);
 
@@ -412,10 +601,12 @@ export class Ch01CiningScene extends UIScene {
     this.visible = new Set<string>();
 
     this.createPlayer();
+    this.portrait = new DialoguePortrait(this, this.reduced);
     this.createLayersAndModules();
     this.applyEntryPosition();
 
     super.create();
+    this.reading.bind();
     this.page?.setScrollFactor(0);
     audioDirector.attach(this);
     bgmManager.enterScene(this);
@@ -428,6 +619,7 @@ export class Ch01CiningScene extends UIScene {
     this.updateVision(0, true);
     this.syncHud();
     this.installDebugHook();
+    if (openingEntry === 'play') this.startOpening();
   }
 
   private createPlayer(): void {
@@ -602,13 +794,23 @@ export class Ch01CiningScene extends UIScene {
     if (!this.ready) return;
 
     // 顶部目标与 HUD 读数：即便世界被菜单/地图冻住，读数也跟着当前状态收敛。
-    this.objective.value = this.puzzles?.objective() ?? DEFAULT_OBJECTIVE;
+    // 开幕期间不显示探索目标（机关目标如「到西花院…」此时还没发生）。
+    this.objective.value = this.openingActive ? '' : (this.puzzles?.objective() ?? DEFAULT_OBJECTIVE);
     this.syncNotice();
     this.syncQuests();
     this.syncHud();
     // 获得物品卡片每帧推进：模态/转场时隐藏并暂停（同寝室 available 语义），
     // 放在 hardPaused() 早退之前，任何暂停都不会留下悬着的卡片。
     this.explorePickup?.sync(Math.min(50, Math.max(0, delta)), !this.hardPaused(), this.page);
+
+    // 开幕演出（邮件 uid=275）：放在 hardPaused() 早退之前，自己不跑巡逻/机关/宝箱。
+    // 注意 update() 里的 `syncMarkersAndBar(false)` 计数有既有护栏（恰好 2 处），
+    // 这里只推进演出与视野，不另调它。
+    if (this.openingActive) {
+      this.updateOpening(Math.min(100, Math.max(0, delta)));
+      if (this.ready) this.updateVision(delta);
+      return;
+    }
 
     // pendingBattle 必须在 hardPaused() 早退**之前**消费：玩家在帧间按 K / 点攻击键时
     // `requestBattle()` 已把 pendingBattle 置上，而 `hardPaused()` 包含它——
@@ -737,6 +939,7 @@ export class Ch01CiningScene extends UIScene {
 
   private hardPaused(): boolean {
     return !this.ready
+      || this.openingActive
       || this.warping
       || this.expelling
       || this.pendingBattle !== null
@@ -851,6 +1054,11 @@ export class Ch01CiningScene extends UIScene {
       rays: 96,
     });
     const tiles = tilesInPolygon(this.room, this.player.position, polygon.points, polygon.wallTiles);
+    // 脚下 2.5 格全向环境光同样会把雾擦亮（`paintVision()` 的 ambient 圆），这批格不在 120° 视锥的
+    // `tiles` 里。必须一并并入 `explored`（只增不减）：否则玩家一离开，旧位置在 `renderFog()`
+    // 里既不在遮罩、又不在新视野，会整块退回未探索的浓白（2026-12-21 邮件 uid=273 根因）。
+    // 只并入 explored，不并入 visible —— `visible` 仍是视锥格，敌人/宝箱判定口径不变。
+    const ambientTiles = tilesInAmbient(this.room, this.player.position, polygon.ambient?.radius ?? 0);
     // 先对比旧 visible 再 clear/add：同大小但换格（同一格内微移/转向）也算变化 → visionRevision +1。
     let visibleChanged = tiles.size !== this.visible.size;
     if (!visibleChanged) {
@@ -865,6 +1073,12 @@ export class Ch01CiningScene extends UIScene {
     let added = false;
     for (const key of tiles) {
       this.visible.add(key);
+      if (!this.explored.has(key)) {
+        this.explored.add(key);
+        added = true;
+      }
+    }
+    for (const key of ambientTiles) {
       if (!this.explored.has(key)) {
         this.explored.add(key);
         added = true;
@@ -1115,6 +1329,7 @@ export class Ch01CiningScene extends UIScene {
   /** 现在能不能打开任务面板：转场/菜单/地图/战斗交接/敌人演出期间都不行。 */
   private canOpenQuests(): boolean {
     return this.ready && !this.warping && !this.expelling && this.pendingBattle === null
+      && !this.openingActive
       && !this.mapOpen && this.menuModal?.open !== true && this.exitModal?.open !== true
       && this.questPanel?.open !== true && this.enemies?.busy !== true;
   }
@@ -1198,6 +1413,36 @@ export class Ch01CiningScene extends UIScene {
     buildCiningHud({
       controls: controlSettings(this.preview),
       objective: this.objective,
+      dialogueVisible: this.dialogueVisible,
+      autoRemaining: this.reading.remaining,
+      dialogueSpeaker: this.dialogueSpeaker,
+      dialogueTone: this.dialogueTone,
+      dialogueText: this.dialogueText,
+      dialogueHint: this.dialogueHint,
+      dialoguePageIndex: this.dialoguePageIndex,
+      largeDialogue: this.largeDialogue,
+      dialoguePageCount: this.dialoguePageCount,
+      onSkipDialogue: () => {
+        audioDirector.playClick();
+        this.cancelAutoAdvance();
+        this.story.request(this.mvvm, () => this.skipOpening(), () => this.scheduleAutoAdvance());
+      },
+      story: this.story,
+      onFast: () => {
+        audioDirector.playClick();
+        this.story.toggle();
+        this.scheduleAutoAdvance();
+      },
+      onAuto: () => {
+        audioDirector.playClick();
+        settings.autoAdvance = this.story.fast.value || !settings.autoAdvance;
+        this.story.fast.value = false;
+        this.scheduleAutoAdvance();
+      },
+      onHistory: () => {
+        audioDirector.playClick();
+        this.openHistory();
+      },
       questSummary: this.questSummary,
       questsAvailable: this.questsAvailable,
       onQuests: () => this.openQuests(),
@@ -1261,14 +1506,27 @@ export class Ch01CiningScene extends UIScene {
       this.closeMap();
       return;
     }
+    // 开幕对话进行中：回车/空格补全本页 → 翻页 → 推进（与御膳房「看，飞机！」同一套）。
+    if (this.dialogue) {
+      if (this.mvvm.modal.top !== null || this.menuModal?.open === true) return;
+      event.preventDefault();
+      this.advanceDialogue();
+      return;
+    }
     if (this.hardPaused() || this.mvvm.modal.top !== null) return;
     event.preventDefault();
     if (this.interactAvailable.value) this.interact();
   }
 
   private onScenePointerDown(pointer: Phaser.Input.Pointer): void {
-    if (this.mapOpen || this.hardPaused() || this.mvvm.modal.top !== null) return;
+    if (this.mapOpen || this.mvvm.modal.top !== null) return;
     if (isPointerOnUiControl(this, pointer) || this.joystick?.containsPointer(pointer) === true) return;
+    // 对话推进（点任意非 UI 区域）：与寝室/御膳房同一个 DialogueReading（长按窥屏）。
+    if (this.dialogueVisible.value) {
+      this.reading.begin(pointer);
+      return;
+    }
+    if (this.hardPaused()) return;
     if (!this.joystick?.isEnabled) return;
     if (!pointer.wasTouch && pointer.button !== 0) return;
     if (isPointerOnUiControl(this, pointer, ['stage-header', 'cining-controls'])) return;
@@ -1353,11 +1611,12 @@ export class Ch01CiningScene extends UIScene {
     return evaluateSaveAvailability({
       preview: this.preview,
       module: 'ch01Cining',
+      // 开幕演出中由 `cutscene`（先于 `dialogue`/`not-free-roam` 命中）挡住存档：不能把半截演出存成可玩局面。
       phase: 'explore',
-      dialogue: false,
+      dialogue: this.dialogue !== null,
       performance: false,
       transition: this.warping || this.expelling || this.pendingBattle !== null,
-      cutscene: false,
+      cutscene: this.openingActive,
       card: false,
       ended: false,
       modalOpen: this.menuModal?.open === true || this.mapOpen,
@@ -1497,10 +1756,611 @@ export class Ch01CiningScene extends UIScene {
     this.time.delayedCall(180, finish);
   }
 
+  // ------------------------------------------------------------------ 开幕（邮件 uid=275）
+
+  private openingTileCenter(tile: readonly [number, number]): MapPoint {
+    return tileCenter(this.room, tile[0], tile[1]);
+  }
+
+  /**
+   * 切换主角的**世界外观**：
+   * - oldMai / eunuch：隐藏玩家本体贴图，用 `CiningDisguiseBody`（老麦/太监八向站走 + 脚底阴影）顶在脚底；
+   * - zhou：销毁替身、恢复玩家本体贴图并同步姿态。
+   */
+  private spawnOpeningActor(actor: CiningOpeningActor): void {
+    this.openingActor = actor;
+    this.openingBody?.destroy();
+    this.openingBody = null;
+    if (actor === 'zhou') {
+      // 串帧复位只由公共 ExploreAttackController 负责（cancel/destroy 会 setStrikeOverride(false)）。
+      this.openingAttackFx?.cancel();
+      this.player.display?.setVisible(true);
+      this.player.moveTo(this.player.position, this.player.facing, false, 0);
+      return;
+    }
+    const body = new CiningDisguiseBody(
+      this,
+      actor === 'oldMai' ? 'oldMai' : 'eunuch',
+      this.room.size[1] * this.room.tileSize,
+    );
+    body.setVisible(true);
+    body.setFacing(this.player.facing);
+    body.update(0, this.player.position);
+    this.openingBody = body;
+    this.player.display?.setVisible(false);
+  }
+
+  private startOpening(): void {
+    if (this.openingActive) return;
+    this.openingActive = true;
+    this.openingFinished = false;
+    this.openingStage = 'idle';
+    this.openingLog = [];
+    this.openingCueLog = [];
+    this.openingRunId = this.lifecycle.runId;
+    this.openingNpc = 'offstage';
+    this.openingPatDone = false;
+    this.openingTurnPending = false;
+    this.openingStabStarted = false;
+    this.openingEunuchStepsAcc = 0;
+    this.openingEunuchStepFlip = false;
+    this.look.reset();
+    this.currentAction = null;
+    this.lastActionSource = null;
+    this.interactAvailable.value = false;
+    this.highlightRing?.setVisible(false);
+    this.questMarkers?.hide();
+    this.exposureBar?.setVisible(false);
+    this.enemies?.hideAttackFeedback();
+    this.setJoystickVisible(false);
+    /**
+     * 开场落点在地图最南端，正常相机边界会把玩家压在画面底部、被对话面板盖住。
+     * 开幕期间把相机下边界临时放宽一屏并居中到玩家上方一点（只挪相机位置、不改 zoom），
+     * 让主角（老麦形象）与前方 2 格的太监都完整露在对话框上方；收尾恢复原边界。
+     */
+    const viewport = getViewportPlan();
+    this.cameras.main.setBounds(
+      0,
+      0,
+      this.room.size[0] * this.room.tileSize,
+      this.room.size[1] * this.room.tileSize + viewport.designHeight,
+    );
+    this.cameras.main.centerOn(this.player.position.x, this.player.position.y - 40);
+    this.objective.value = '';
+    this.portrait ??= new DialoguePortrait(this, this.reduced);
+    this.openingBubble = new EmotionBubble(this, this.reduced);
+    this.openingAttackFx = new ExploreAttackController(this, {
+      reduced: () => this.reduced,
+      topReserve: () => this.mvvm.root.safeAreaInsets.top,
+    });
+    // 进场第一句：主角就是老麦形象（御膳房结尾善变成老麦并端菜出门）。
+    this.spawnOpeningActor(openingActorAt(0));
+    this.startDialogue(CINING_OPENING_LINES, () => this.finishOpening('complete'), true);
+    this.syncHud();
+  }
+
+  /** 单句开始时按纯逻辑时间线执行演出节拍；不在这里写索引 if 链。 */
+  private onOpeningBeatLine(index: number): void {
+    if (this.openingBubbleKind === 'surprised' && index > CINING_OPENING_INDEXES.eunuchTurn) {
+      this.hideOpeningBubble();
+    }
+    if (this.openingBubbleKind === 'annoyed' && index > CINING_OPENING_INDEXES.eunuchSneer) {
+      this.hideOpeningBubble();
+    }
+    for (const cue of openingCuesAt(index)) this.runOpeningCue(cue);
+  }
+
+  private runOpeningCue(cue: CiningOpeningCue): void {
+    this.openingCueLog.push({ cue, at: Math.round(this.time.now) });
+    switch (cue) {
+      case 'eunuch-cross':
+        this.beginOpeningEunuchCross();
+        break;
+      case 'approach-pat':
+        this.beginOpeningApproach();
+        break;
+      case 'eunuch-turn':
+        this.beginOpeningTurn();
+        break;
+      case 'eunuch-sneer':
+        this.beginOpeningSneer();
+        break;
+      case 'revert-stab':
+        this.beginOpeningRevertStab();
+        break;
+      case 'transform-eunuch':
+        this.beginOpeningTransform();
+        break;
+    }
+  }
+
+  private spawnOpeningEunuch(): void {
+    if (this.openingEunuch) return;
+    const body = new CiningDisguiseBody(this, 'eunuch', this.room.size[1] * this.room.tileSize);
+    body.setVisible(true);
+    this.openingEunuchPos = this.openingTileCenter(CINING_OPENING_STAGE.eunuchFrom);
+    body.setFacing(CINING_OPENING_STAGE.eunuchWalkFacing);
+    body.update(0, this.openingEunuchPos);
+    this.openingEunuch = body;
+  }
+
+  private showOpeningBubble(kind: 'surprised' | 'annoyed', pinned: boolean): void {
+    if (!this.openingBubble) return;
+    this.openingBubbleKind = kind;
+    const at = this.openingEunuchPos;
+    this.openingBubble.show(
+      kind,
+      at.x,
+      at.y - 230,
+      pinned ? 0 : 900,
+      pinned ? { pinned: true } : undefined,
+    );
+  }
+
+  private hideOpeningBubble(): void {
+    this.openingBubble?.hide();
+    this.openingBubbleKind = null;
+  }
+
+  private beginOpeningEunuchCross(): void {
+    this.spawnOpeningEunuch();
+    const from = this.openingTileCenter(CINING_OPENING_STAGE.eunuchFrom);
+    const to = this.openingTileCenter(CINING_OPENING_STAGE.eunuchStop);
+    this.openingNpc = 'walking';
+    this.openingStage = 'cross';
+    this.openingEunuchPos = { ...from };
+    this.openingEunuch?.setFacing(CINING_OPENING_STAGE.eunuchWalkFacing);
+    this.openingEunuch?.update(0, from);
+    this.openingEunuchWalk = {
+      from: { ...from },
+      to: { ...to },
+      duration: CINING_OPENING_STAGE.eunuchWalkMs,
+      elapsed: 0,
+    };
+  }
+
+  private beginOpeningApproach(): void {
+    this.spawnOpeningEunuch();
+    // 若太监还在走：直接收步到停点，别让主角追着一个还在走的人拍背。
+    if (this.openingEunuchWalk) {
+      const walk = this.openingEunuchWalk;
+      this.openingEunuchWalk = null;
+      this.openingEunuchPos = { ...walk.to };
+      this.openingEunuch?.setFacing(CINING_OPENING_STAGE.eunuchWalkFacing);
+      this.openingEunuch?.update(0, this.openingEunuchPos);
+    }
+    this.openingNpc = 'approached';
+    this.openingStage = 'approach';
+    const points: MapPoint[] = [
+      { ...this.player.position },
+      ...CINING_OPENING_STAGE.playerApproachPath.map((tile) => this.openingTileCenter(tile)),
+    ];
+    this.openingMove = {
+      points,
+      total: Math.max(1, polylineLength(points)),
+      duration: CINING_OPENING_STAGE.playerApproachMs,
+      facing: CINING_OPENING_STAGE.playerPatFacing,
+      onDone: () => this.completeOpeningApproach(),
+      elapsed: 0,
+    };
+  }
+
+  private completeOpeningApproach(): void {
+    if (!this.openingActive) return;
+    this.openingStage = 'pat';
+    this.openingPatDone = true;
+    this.openingNpc = 'approached';
+    this.openingBody?.setFacing(CINING_OPENING_STAGE.playerPatFacing);
+    this.openingBody?.playBump(16, -3, CINING_OPENING_STAGE.patMs, this.reduced);
+    audioDirector.playSfxAt(CH01_KITCHEN_ASSET_KEYS.audio.stepB, { volume: 0.24, rate: 1.12 });
+    if (this.openingTurnPending) {
+      this.openingTurnPending = false;
+      this.beginOpeningTurn();
+    }
+  }
+
+  private beginOpeningTurn(): void {
+    if (!this.openingPatDone && this.openingMove !== null) {
+      this.openingTurnPending = true;
+      return;
+    }
+    this.openingNpc = 'turned';
+    this.openingStage = 'talk';
+    this.openingEunuch?.setFacing(CINING_OPENING_STAGE.eunuchTurnFacing);
+    this.openingEunuch?.update(0, this.openingEunuchPos);
+    const current = this.dialogue?.state.lineIndex ?? CINING_OPENING_INDEXES.eunuchTurn;
+    // 正常节奏：惊叹号气泡钉在「欸？」这句（太监被拍背回头）期间；点太快晚到则短暂显示。
+    this.showOpeningBubble('surprised', current <= CINING_OPENING_INDEXES.eunuchTurn);
+  }
+
+  private beginOpeningSneer(): void {
+    this.openingStage = 'talk';
+    this.openingNpc = 'turned';
+    this.openingEunuch?.setFacing(CINING_OPENING_STAGE.eunuchTurnFacing);
+    this.openingEunuch?.update(0, this.openingEunuchPos);
+    this.showOpeningBubble('annoyed', true);
+  }
+
+  private beginOpeningRevertStab(): void {
+    if (this.openingStabStarted) return;
+    this.openingStabStarted = true;
+    this.openingStage = 'stab';
+    this.openingNpc = 'struck';
+    this.hideOpeningBubble();
+    this.openingMove = null;
+    // 「太监扭头转身就要走」：转回面朝东（背对主角）；「周全突然变回了原本的模样」：收回老麦替身。
+    this.openingEunuch?.setFacing(CINING_OPENING_STAGE.eunuchWalkFacing);
+    this.openingEunuch?.update(0, this.openingEunuchPos);
+    this.spawnOpeningActor('zhou');
+    const runId = this.openingRunId;
+    this.openingStabTimer?.remove(false);
+    this.openingStabTimer = this.time.delayedCall(this.reduced ? 0 : 180, () => {
+      this.openingStabTimer = null;
+      if (!this.lifecycle.isLive(runId) || !this.openingActive || !this.openingStabStarted) return;
+      const fx = this.openingAttackFx;
+      if (!fx) return;
+      // 复用公共 ExploreAttackController：冲刺 → CH01_Q_BACKSTAB 8 帧逐帧刺击 → 命中帧红闪/白闪/斜斩/冲击环/火花。
+      fx.play({
+        player: this.player,
+        from: { ...this.player.position },
+        target: { ...this.openingEunuchPos },
+        tileSize: this.room.tileSize,
+        targetActor: this.openingEunuch,
+        onHit: () => {
+          if (!this.openingActive) return;
+          this.openingEunuch?.playHit(this.reduced);
+        },
+        onComplete: () => {
+          if (!this.openingActive) return;
+          this.openingStage = 'talk';
+        },
+      });
+    });
+  }
+
+  private beginOpeningTransform(): void {
+    this.openingStage = 'transform';
+    this.openingNpc = 'gone';
+    this.hideOpeningBubble();
+    this.openingStabTimer?.remove(false);
+    this.openingStabTimer = null;
+    this.openingAttackFx?.cancel();
+    this.openingMove = null;
+    // 真太监退场，主角换成太监替身；善变音效由这句台词的 `sfx` 播放，白闪遵守 reduced 降级。
+    this.openingEunuch?.destroy();
+    this.openingEunuch = null;
+    this.spawnOpeningActor('eunuch');
+    if (!this.reduced) this.cameras.main.flash(160, 235, 250, 255);
+  }
+
+  private updateOpening(dtMs: number): void {
+    if (!this.openingActive) return;
+    if (
+      this.mvvm.modal.top !== null ||
+      this.menuModal?.open === true ||
+      this.exitModal?.open === true ||
+      this.questPanel?.open === true ||
+      this.historyModal?.open === true
+    ) {
+      return;
+    }
+    if (!this.reading.pressed && !this.story.blocked) {
+      if (this.story.due(dtMs)) {
+        this.advanceDialogue();
+        if (!this.openingActive) return;
+      } else if (this.dialogue) {
+        this.handleDialogueEvents(this.dialogue.tick(dtMs));
+        if (!this.openingActive) return;
+      }
+    }
+    this.updateOpeningMove(dtMs);
+    if (!this.openingActive) return;
+    this.updateOpeningEunuchWalk(dtMs);
+    this.openingBody?.update(dtMs, this.player.position);
+    if (this.openingBubbleKind !== null && this.openingBubble) {
+      this.openingBubble.follow(this.openingEunuchPos.x, this.openingEunuchPos.y - 230);
+    }
+  }
+
+  private updateOpeningMove(dtMs: number): void {
+    const move = this.openingMove;
+    if (!move) return;
+    move.elapsed = Math.min(move.duration, move.elapsed + Math.max(0, dtMs));
+    const ratio = move.duration <= 0 ? 1 : move.elapsed / move.duration;
+    const pos = pointAlongPolyline(move.points, move.total * ratio);
+    const previous = this.player.position;
+    const moved = gaitDistance(previous, pos);
+    const walking = move.elapsed < move.duration && moved > 0.001;
+    this.player.moveTo(pos, move.facing, walking, dtMs);
+    if (moved > 0.05) this.advanceFootsteps(moved);
+    if (move.elapsed >= move.duration) {
+      this.openingMove = null;
+      const last = move.points[move.points.length - 1] ?? pos;
+      this.player.moveTo(last, move.facing, false, 0);
+      move.onDone();
+    }
+  }
+
+  private updateOpeningEunuchWalk(dtMs: number): void {
+    const walk = this.openingEunuchWalk;
+    if (!walk) return;
+    walk.elapsed = Math.min(walk.duration, walk.elapsed + Math.max(0, dtMs));
+    const ratio = walk.duration <= 0 ? 1 : walk.elapsed / walk.duration;
+    const pos = {
+      x: Phaser.Math.Linear(walk.from.x, walk.to.x, ratio),
+      y: Phaser.Math.Linear(walk.from.y, walk.to.y, ratio),
+    };
+    const moved = gaitDistance(this.openingEunuchPos, pos);
+    this.openingEunuchPos = pos;
+    this.openingEunuch?.update(dtMs, pos);
+    if (moved > 0.05) {
+      this.openingEunuchStepsAcc += moved;
+      if (this.openingEunuchStepsAcc >= 78) {
+        this.openingEunuchStepsAcc %= 78;
+        this.openingEunuchStepFlip = !this.openingEunuchStepFlip;
+        audioDirector.playSfxAt(
+          this.openingEunuchStepFlip ? CH01_KITCHEN_ASSET_KEYS.audio.stepB : CH01_KITCHEN_ASSET_KEYS.audio.stepA,
+          { volume: 0.13, rate: this.openingEunuchStepFlip ? 1.06 : 1 },
+        );
+      }
+    }
+    if (walk.elapsed >= walk.duration) {
+      this.openingEunuchWalk = null;
+      this.openingEunuchPos = { ...walk.to };
+      this.openingEunuch?.setFacing(CINING_OPENING_STAGE.eunuchWalkFacing);
+      this.openingEunuch?.update(0, this.openingEunuchPos);
+      if (this.openingNpc === 'walking') this.openingNpc = 'stopped';
+    }
+  }
+
+  /**
+   * 开幕唯一收尾（自然播完 / 跳过 / 场景销毁共用，幂等）：
+   * 清替身/气泡/延时器/立绘、恢复玩家本体、置已看标记（正式落盘 / 预览仅内存样本）、
+   * 把控制权还给自由探索。跳过与自然过完走同一条路径。
+   */
+  private finishOpening(reason: 'complete' | 'skip'): void {
+    if (!this.openingActive) return;
+    if (!this.lifecycle.isLive(this.openingRunId)) return;
+    this.openingStage = 'done';
+    this.openingFinished = true;
+    this.openingActive = false;
+    this.disposeOpeningObjects();
+    this.openingActor = 'zhou';
+    this.openingNpc = 'gone';
+    this.story.reset();
+    this.releaseUiFocus();
+    // 已看过开幕：正式进入写入 run.cining.openingSeen；预览只写 FieldBag 内存样本，不碰 localStorage。
+    this.state.openingSeen = true;
+    this.commitStateNow();
+    // 恢复相机边界与探索目标：交还自由探索。
+    this.cameras.main.setBounds(
+      0,
+      0,
+      this.room.size[0] * this.room.tileSize,
+      this.room.size[1] * this.room.tileSize,
+    );
+    this.cameras.main.centerOn(this.player.position.x, this.player.position.y);
+    this.player.moveTo(this.player.position, this.player.facing, false, 0);
+    this.sneak = false;
+    this.sneakOn.value = false;
+    this.sneakReady.value = false;
+    this.updateVision(0, true);
+    this.enemies?.resumeAfterReturn(REENTRY_GRACE_MS);
+    this.updateNear();
+    this.syncHud();
+    void reason;
+  }
+
+  /** 销毁全部过场对象与延时器（不写状态）；finishOpening 与 SHUTDOWN 共用。 */
+  private disposeOpeningObjects(): void {
+    this.openingStabTimer?.remove(false);
+    this.openingStabTimer = null;
+    this.openingAttackFx?.cancel();
+    this.openingAttackFx?.destroy();
+    this.openingAttackFx = null;
+    this.openingBody?.destroy();
+    this.openingBody = null;
+    this.openingEunuch?.destroy();
+    this.openingEunuch = null;
+    this.openingBubble?.destroy();
+    this.openingBubble = null;
+    this.openingBubbleKind = null;
+    this.openingEunuchWalk = null;
+    this.openingMove = null;
+    this.openingPatDone = false;
+    this.openingTurnPending = false;
+    this.openingStabStarted = false;
+    this.openingEunuchStepsAcc = 0;
+    this.openingEunuchStepFlip = false;
+    this.cancelAutoAdvance();
+    this.dialogue = null;
+    this.dialogueOnDone = null;
+    this.dialogueVisible.value = false;
+    this.dialogueSpeaker.value = '';
+    this.dialogueTone.value = 'default';
+    this.dialogueText.value = '';
+    this.dialogueHint.value = '继续';
+    this.dialoguePageIndex.value = 0;
+    this.dialoguePageCount.value = 1;
+    this.portrait?.hide();
+    // 任何收尾都不让玩家停在替身/串帧里：本体贴图放回并同步姿态。
+    this.player?.display?.setVisible(true);
+    this.player?.sync();
+  }
+
+  // ------------------------------------------------------------------ 对话面板（与寝室/御膳房同一套）
+
+  private releaseUiFocus(): void {
+    try {
+      const focused = this.mvvm.focus.focusedWidget;
+      if (focused) this.mvvm.focus.blur(focused);
+    } catch {
+      // 焦点系统还没挂上（单测/无 UI 场景）时不用管。
+    }
+  }
+
+  private startDialogue(lines: readonly DialogueLine[], onDone?: () => void, important = true): void {
+    this.largeDialogue.value = settings.largeText;
+    this.story.begin(this.sys.settings.key, lines, this.preview, important);
+    this.dialogue = new DialoguePlayer(lines, {
+      ...dialogueLayout(this.largeDialogue.value),
+      balanceLines: true,
+      typeMs: Math.round(DIALOGUE_TYPE_MS * textSpeedFactor(settings.textSpeed)),
+    });
+    this.dialogueOnDone = onDone ?? null;
+    this.highlightRing?.setVisible(false);
+    this.dialogueVisible.value = true;
+    this.dialogueSpeaker.value = '';
+    this.dialogueRole = null;
+    this.dialogueTone.value = 'default';
+    this.dialogueText.value = '';
+    this.dialogueHint.value = '继续';
+    this.dialoguePageIndex.value = 0;
+    this.dialoguePageCount.value = 1;
+    this.historyLineIndex = -1;
+    this.lastTyped = 0;
+    this.syncHud();
+    this.releaseUiFocus();
+    this.handleDialogueEvents(this.dialogue.start());
+  }
+
+  private handleDialogueEvents(events: readonly DialogueEvent[]): void {
+    for (const event of events) {
+      if (event.type === 'line') {
+        const firstPage = event.pageIndex === 0;
+        this.dialogueRole = event.line.role ?? null;
+        this.dialogueTone.value = speakerToneForLine(event.line);
+        this.dialogueSpeaker.value = speakerLabelForLine(event.line);
+        this.dialoguePageIndex.value = event.pageIndex;
+        this.dialoguePageCount.value = event.pageCount;
+        if (firstPage) {
+          if (event.line.sfx !== undefined) {
+            audioDirector.playSfxAt(event.line.sfx, { volume: 0.55, rate: 0.95 });
+          }
+          // 谁开口谁上脸（旁白收脸）；对位唯一真值是 src/story/portraits.ts。
+          this.portrait?.alignForLine(event.line);
+          if (this.openingActive && this.openingRunId === this.lifecycle.runId) {
+            this.openingLog.push({
+              lineIndex: event.index,
+              speaker: event.line.speaker ?? '',
+              text: event.line.text,
+            });
+            this.onOpeningBeatLine(event.index);
+          }
+        }
+        this.recordHistory(event);
+      } else if (event.type === 'type') {
+        this.dialogueText.value = event.text;
+        this.dialogueHint.value = event.done ? '继续' : '补全';
+        this.dialoguePageIndex.value = event.pageIndex;
+        this.dialoguePageCount.value = event.pageCount;
+        const gained = event.typedCount - this.lastTyped;
+        if (gained > 0 && gained <= 2) {
+          audioDirector.playTypeBlip(typeVoiceForSpeaker(event.speaker, this.dialogueRole ?? undefined));
+        }
+        this.lastTyped = event.typedCount;
+        if (event.done) this.scheduleAutoAdvance();
+        else this.cancelAutoAdvance();
+      } else if (event.type === 'complete') {
+        this.story.complete();
+        this.finishDialogue();
+      }
+    }
+  }
+
+  private recordHistory(event: DialogueEvent & { type: 'line' }): void {
+    if (this.historyLineIndex === event.index) return;
+    this.historyLineIndex = event.index;
+    const narration = speakerToneForLine(event.line) === 'narration';
+    this.history.push({
+      speaker: speakerLabelForLine(event.line),
+      avatar: portraitForSpeaker(event.line.speaker, event.line.role, event.line.portraitEmotion)?.key,
+      text: event.line.text,
+      narration,
+      at: this.time.now,
+    });
+  }
+
+  private advanceDialogue(): void {
+    if (this.story.blocked || this.historyModal?.open === true) return;
+    if (this.reading.pressed) return;
+    if (!this.dialogue) return;
+    if (this.mvvm.modal.top !== null || this.menuModal?.open === true || this.mapOpen || this.exitModal?.open === true) return;
+    this.cancelAutoAdvance();
+    this.handleDialogueEvents(this.dialogue.requestAdvance());
+  }
+
+  private finishDialogue(): void {
+    this.cancelAutoAdvance();
+    this.dialogue = null;
+    const done = this.dialogueOnDone;
+    this.dialogueOnDone = null;
+    this.dialogueVisible.value = false;
+    this.dialogueSpeaker.value = '';
+    this.dialogueTone.value = 'default';
+    this.dialogueText.value = '';
+    this.dialogueHint.value = '继续';
+    this.dialoguePageIndex.value = 0;
+    this.dialoguePageCount.value = 1;
+    this.portrait?.hide();
+    done?.();
+    this.syncHud();
+  }
+
+  /** 跳过：与自然播完走同一个 `finishOpening('skip')`（幂等、清干净、置已看、还控制权）。 */
+  private skipOpening(): void {
+    if (!this.openingActive) return;
+    this.cancelAutoAdvance();
+    this.story.reset();
+    this.finishOpening('skip');
+  }
+
+  private cancelAutoAdvance(): void {
+    this.reading.cancel();
+    this.autoTimer?.remove();
+    this.autoTimer = null;
+  }
+
+  private scheduleAutoAdvance(): void {
+    this.cancelAutoAdvance();
+    if (this.story.fast.value || this.historyModal?.open === true) return;
+    if (this.menuModal?.open === true) return;
+    if (!settings.autoAdvance || !this.dialogue) return;
+    if (this.dialogue.state.phase !== 'waiting') return;
+    const chars = Array.from(this.dialogue.pageText).length;
+    const delay = autoAdvanceDelay(chars, settings.autoSpeed);
+    this.autoTimer = this.time.delayedCall(delay, () => {
+      this.autoTimer = null;
+      if (this.story.skipButton?.pressed) return this.scheduleAutoAdvance();
+      if (!this.dialogue || this.historyModal?.open === true || this.menuModal?.open === true) return;
+      this.advanceDialogue();
+    });
+  }
+
+  private openHistory(): void {
+    if (this.menuModal?.open === true) return;
+    if (this.historyModal?.open === true) return;
+    this.cancelAutoAdvance();
+    this.historyModal = openDialogueHistory(this.mvvm, this.history.entries, {
+      onClose: () => {
+        this.historyModal = null;
+        if (this.dialogue) this.scheduleAutoAdvance();
+      },
+    });
+    this.historyModal.widget.setScrollFactor(0);
+  }
+
   // ------------------------------------------------------------------ 关停
 
   private onShutdown(): void {
     this.ready = false;
+    this.lifecycle.close();
+    // 过场清理（邮件 uid=275）：清替身/气泡/延时器/攻击控制器，取消可能挂着的 stab 定时器；
+    // 迟到的 tween/delayedCall 回调第一件事都是 lifecycle.isLive(runId)，不会打进下一轮。
+    this.disposeOpeningObjects();
+    this.historyModal?.close('scene');
+    this.historyModal = null;
+    this.story.reset();
     this.areaMapCtl?.destroy();
     this.areaMapCtl = null;
     this.input.off('pointerdown', this.onScenePointerDown, this);
@@ -1533,6 +2393,8 @@ export class Ch01CiningScene extends UIScene {
     // 获得物品卡片/图标/排队统一收尾（寝室同款 DormPickup；与场景实例复用解耦）。
     destroyExplorePickup(this);
     this.explorePickup = null;
+    this.portrait?.destroy();
+    this.portrait = null;
     // 逆序销毁模块；每个模块只销毁自己的 GameObject。
     this.chests?.destroy();
     this.chests = null;
@@ -1593,6 +2455,14 @@ export class Ch01CiningScene extends UIScene {
             this.closeMap();
             return this.debugSnapshot();
           },
+          advance: (): unknown => {
+            this.advanceDialogue();
+            return this.debugSnapshot();
+          },
+          skipOpening: (): unknown => {
+            this.skipOpening();
+            return this.debugSnapshot();
+          },
         }
       : {});
     (window as unknown as { __avmCining?: typeof hook }).__avmCining = hook;
@@ -1619,7 +2489,7 @@ export class Ch01CiningScene extends UIScene {
       sceneKey: SCENE_KEYS.ch01Cining,
       preview: this.preview,
       reduced: this.reduced,
-      phase: 'explore',
+      phase: this.openingActive ? 'opening' : 'explore',
       ready: this.ready,
       roomId: this.room?.id ?? null,
       roomSize: this.room ? [...this.room.size] : null,
@@ -1709,6 +2579,42 @@ export class Ch01CiningScene extends UIScene {
       enemies: dbg?.enemies ?? null,
       keyDrop: this.state?.keyDrop ?? null,
       hasKey: this.state?.hasKey ?? false,
+      /** 开幕剧本（邮件 uid=275）验收快照：阶段 / 外观 / NPC / 气泡 / 台词进度 / 跳过与已看标记。 */
+      opening: {
+        active: this.openingActive,
+        finished: this.openingFinished,
+        seen: this.state?.openingSeen === true,
+        previewPhase: this.previewPhase,
+        stage: this.openingStage,
+        actor: this.openingActor,
+        npc: this.openingNpc,
+        npcFacing: this.openingEunuch?.facing ?? null,
+        npcVisible: this.openingEunuch?.visible === true,
+        npcPos: { x: Math.round(this.openingEunuchPos.x), y: Math.round(this.openingEunuchPos.y) },
+        bodyVisible: this.openingBody?.visible === true,
+        bodyFacing: this.openingBody?.facing ?? null,
+        bubble: {
+          visible: this.openingBubble?.visible === true,
+          kind: this.openingBubbleKind,
+        },
+        dialogueVisible: this.dialogueVisible.value,
+        lineIndex: this.dialogue?.state.lineIndex ?? -1,
+        lineCount: CINING_OPENING_LINES.length,
+        speaker: this.dialogueSpeaker.value,
+        text: this.dialogue?.currentLine?.text ?? '',
+        typedText: this.dialogueText.value,
+        pageIndex: this.dialoguePageIndex.value,
+        pageCount: this.dialoguePageCount.value,
+        hint: this.dialogueHint.value,
+        portraitKey: this.portrait?.currentKey ?? null,
+        moveActive: this.openingMove !== null,
+        eunuchWalking: this.openingEunuchWalk !== null,
+        patDone: this.openingPatDone,
+        attackStrikePlaying: this.openingAttackFx?.playing === true,
+        attackStrikeFrame: this.openingAttackFx?.snapshot.strikeFrame ?? -1,
+        log: this.openingLog,
+        cues: this.openingCueLog,
+      },
       battleId: CINING_BATTLE_ID,
       camera: {
         scrollX: Math.round(this.cameras.main.scrollX),

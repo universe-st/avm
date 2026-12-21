@@ -38,6 +38,13 @@ export const CINING_LIONS_SOLUTION = CINING_LION_TARGET;
 
 /** 场景/战斗共用的可变状态。 */
 export interface CiningState {
+  /**
+   * 是否已经看过（或跳过）慈宁宫开幕剧本（邮件 uid=275）。
+   *
+   * 只在「首次从御膳房正式进入慈宁宫」时检查：false → 播开场；播完或跳过 → true 并落盘。
+   * 战斗返场 / 读档 / 从御膳房回程 / 已看过时重进一律不重播。
+   */
+  openingSeen: boolean;
   westDoor: boolean;
   eastDoor: boolean;
   westBridge: boolean;
@@ -92,6 +99,7 @@ export const CINING_KEY_FALLBACK_POINT: MapPoint = {
  */
 export function newCiningState(): CiningState {
   return {
+    openingSeen: false,
     westDoor: false,
     eastDoor: false,
     westBridge: false,
@@ -226,6 +234,8 @@ export function sanitizeCiningSnapshot(value: unknown): CiningSnapshotV1 {
   if (value === null || typeof value !== 'object' || Array.isArray(value)) return fresh;
   const raw = value as Record<string, unknown>;
   const cleared = sanitizeIds(raw.cleared, MAX_CLEARED, /^[A-Za-z0-9._-]+$/);
+  const explored = sanitizeExplored(raw.explored);
+  const chests = sanitizeIds(raw.chests, MAX_CHESTS, CINING_CHEST_ID_PATTERN);
   const hasKey = bool(raw.hasKey);
   const westDoor = bool(raw.westDoor);
   const eastDoor = bool(raw.eastDoor) && hasKey;
@@ -246,7 +256,28 @@ export function sanitizeCiningSnapshot(value: unknown): CiningSnapshotV1 {
       ? Math.min(raw.flowerRespawnMs, CINING_FLOWER_RESPAWN_MS)
       : CINING_FLOWER_PRESENT_MS,
   );
+  /**
+   * 旧档（邮件 uid=275 之前）没有 `openingSeen` 字段：
+   * - 已有任何本区进度（探索过格、开过门/桥、转过狮、清过目标、开过箱、拿过钥、有地面铜钥）
+   *   → 视为已经进过慈宁宫、看过开幕，不补播；
+   * - 完全没有进度（例如旧档停在 `kitchen.done` 尚未踏入慈宁宫）→ false，首次进入仍播一次；
+   * - 字段存在且是布尔 → 以它为准（中途退出未看完的档下次重进从开头重播）。
+   */
+  const legacyProgress =
+    explored.length > 0 ||
+    chests.length > 0 ||
+    cleared.length > 0 ||
+    keyDrop !== null ||
+    westDoor ||
+    eastDoor ||
+    westBridge ||
+    eastBridge ||
+    bool(raw.northOpen) ||
+    bool(raw.completed) ||
+    hasKey;
+  const openingSeen = typeof raw.openingSeen === 'boolean' ? raw.openingSeen : legacyProgress;
   return {
+    openingSeen,
     westDoor,
     eastDoor,
     westBridge,
@@ -258,8 +289,8 @@ export function sanitizeCiningSnapshot(value: unknown): CiningSnapshotV1 {
     cleared,
     flowerRespawnMs,
     keyDrop,
-    explored: sanitizeExplored(raw.explored),
-    chests: sanitizeIds(raw.chests, MAX_CHESTS, CINING_CHEST_ID_PATTERN),
+    explored,
+    chests,
   };
 }
 
@@ -274,6 +305,7 @@ export function readCiningSnapshot(run: RunStateV1): CiningSnapshotV1 {
 export function readCiningState(run: RunStateV1): CiningState {
   const snapshot = readCiningSnapshot(run);
   return {
+    openingSeen: snapshot.openingSeen,
     westDoor: snapshot.westDoor,
     eastDoor: snapshot.eastDoor,
     westBridge: snapshot.westBridge,
@@ -291,6 +323,7 @@ export function readCiningState(run: RunStateV1): CiningState {
 
 function snapshotOf(state: CiningState, chests: readonly string[]): CiningSnapshotV1 {
   return sanitizeCiningSnapshot({
+    openingSeen: state.openingSeen,
     westDoor: state.westDoor,
     eastDoor: state.eastDoor,
     westBridge: state.westBridge,

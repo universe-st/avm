@@ -40,6 +40,7 @@ type CastDir =
   | 'upRight';
 
 export class CiningDisguiseBody {
+  private readonly scene: Phaser.Scene;
   private readonly cast: KitchenCastKeys;
   private readonly sprite: Phaser.GameObjects.Sprite;
   private readonly pose: SpritePose;
@@ -51,14 +52,27 @@ export class CiningDisguiseBody {
   private walkDistance = 0;
   private lastX = 0;
   private lastY = 0;
+  /** 拍背 / 受击的瞬时位移（叠在脚底坐标上，不和 update 的位置写入互抢）。 */
+  private bumpX = 0;
+  private bumpY = 0;
+  private bumpTween: Phaser.Tweens.Tween | null = null;
+  private hitTween: Phaser.Tweens.Tween | null = null;
+  private flashTimer: Phaser.Time.TimerEvent | null = null;
+  private destroyed = false;
 
   constructor(
     scene: Phaser.Scene,
-    kind: CiningEnemyKind,
+    kind: CiningEnemyKind | 'oldMai',
     mapHeight: number,
     markerRole: 'flower' | null = null,
   ) {
-    this.cast = kind === 'guard' ? KITCHEN_CAST.guard : KITCHEN_CAST.eunuch;
+    this.scene = scene;
+    this.cast =
+      kind === 'guard'
+        ? KITCHEN_CAST.guard
+        : kind === 'oldMai'
+          ? KITCHEN_CAST.oldMai
+          : KITCHEN_CAST.eunuch;
     this.mapHeight = Math.max(1, mapHeight);
     this.ensureWalkFrames(scene);
     const still = scene.textures.exists(this.cast.still.down)
@@ -92,8 +106,31 @@ export class CiningDisguiseBody {
     this.roleMarker?.setVisible(visible);
   }
 
+  /** 当前朝向（验收快照只读）。 */
+  get facing(): CastDir {
+    return this.facingKey;
+  }
+
+  get visible(): boolean {
+    return this.sprite.visible;
+  }
+
+  /**
+   * 强制一个朝向（对话/转身/开场站定用）：站姿立刻换到该方向的静态图。
+   *
+   * 正常行走时 `update()` 仍按位移方向更新朝向；这里只在需要「停下转身」的节拍调用。
+   */
+  setFacing(dir: CastDir): void {
+    this.facingKey = dir;
+    const key = this.cast.still[castDir(this.cast, dir)];
+    if (!this.scene.textures.exists(key)) return;
+    this.walkDistance = 0;
+    this.pose.apply(key, undefined, castScale(this.cast, castDir(this.cast, dir)));
+  }
+
   /** 每帧：跟着玩家脚底，按位移播行走帧。 */
   update(dtMs: number, position: MapPoint): void {
+    if (this.destroyed) return;
     const distance = gaitDistance({ x: this.lastX, y: this.lastY }, position);
     const moved = dtMs > 0 && distance > 0.0001;
     if (moved) {
@@ -103,7 +140,7 @@ export class CiningDisguiseBody {
     }
     this.lastX = position.x;
     this.lastY = position.y;
-    this.sprite.setPosition(position.x, position.y);
+    this.sprite.setPosition(position.x + this.bumpX, position.y + this.bumpY);
     this.sprite.setDepth(characterDepth(position.y, this.mapHeight));
     this.shadow.setPosition(position.x, position.y + 2);
     this.roleMarker?.setPosition(position.x, position.y)
@@ -124,7 +161,85 @@ export class CiningDisguiseBody {
     this.pose.apply(key, frame, castScale(this.cast, dir, true));
   }
 
+  /** 受击红闪（满足 `ExploreAttackTargetActor` 接口）：到时自动清掉染色。 */
+  flash(color: number, ms: number): void {
+    if (this.destroyed) return;
+    this.flashTimer?.remove(false);
+    this.flashTimer = null;
+    this.sprite.setTint(color);
+    this.flashTimer = this.scene.time.delayedCall(Math.max(1, ms), () => {
+      this.flashTimer = null;
+      if (!this.destroyed) this.sprite.clearTint();
+    });
+  }
+
+  /**
+   * 受击：身体向前一倾再收回（角度 tween，不会和 `update()` 的位置写入打架）。
+   *
+   * `reduced` 时不做摆动；染色与受击状态仍由调用方/控制器照常给出。
+   */
+  playHit(reduced = false): void {
+    if (this.destroyed) return;
+    this.hitTween?.stop();
+    this.hitTween = null;
+    this.sprite.setAngle(0);
+    if (reduced) return;
+    const lean = this.facingKey === 'left' ? 15 : -15;
+    this.hitTween = this.scene.tweens.add({
+      targets: this.sprite,
+      angle: lean,
+      duration: 110,
+      hold: 70,
+      yoyo: true,
+      ease: 'Quad.easeOut',
+      onComplete: () => {
+        this.hitTween = null;
+        if (!this.destroyed) this.sprite.setAngle(0);
+      },
+    });
+  }
+
+  /**
+   * 拍背 / 靠近的短促前探（正弦位移，叠在 `update()` 的脚底位置上）。
+   *
+   * `reduced` 时只记节拍、不做位移。
+   */
+  playBump(dx: number, dy: number, ms: number, reduced = false): void {
+    if (this.destroyed) return;
+    this.bumpTween?.stop();
+    this.bumpTween = null;
+    this.bumpX = 0;
+    this.bumpY = 0;
+    if (reduced) return;
+    const clock = { t: 0 };
+    this.bumpTween = this.scene.tweens.add({
+      targets: clock,
+      t: 1,
+      duration: Math.max(40, ms),
+      ease: 'Sine.easeInOut',
+      onUpdate: () => {
+        if (this.destroyed) return;
+        const wave = Math.sin(clock.t * Math.PI);
+        this.bumpX = dx * wave;
+        this.bumpY = dy * wave;
+      },
+      onComplete: () => {
+        this.bumpTween = null;
+        this.bumpX = 0;
+        this.bumpY = 0;
+        if (!this.destroyed) this.sprite.setAngle(0);
+      },
+    });
+  }
+
   destroy(): void {
+    this.destroyed = true;
+    this.bumpTween?.stop();
+    this.bumpTween = null;
+    this.hitTween?.stop();
+    this.hitTween = null;
+    this.flashTimer?.remove(false);
+    this.flashTimer = null;
     this.sprite.destroy();
     this.shadow.destroy();
     this.roleMarker?.destroy();

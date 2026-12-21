@@ -117,7 +117,8 @@ export const MODULES: Record<ModuleId, GameModule> = {
    *
    * 资源闭包：`ch01.cining`（C6 的宫苑地景/装饰/水面，资源随场景走）+
    * `ch01.outdoor`（宫苑探索曲《梁上君子 · 变调》）+ `ch01.char`（主角站走）+
-   * `ch01.kitchen`（太监/禁军复用）+ `ch01.stealth`（主角潜行/背刺素材、脚步与偷袭音）+
+   * `ch01.kitchen`（太监/禁军/老麦复用）+ `ch01.stealth`（主角潜行/背刺素材、脚步与偷袭音）+
+   * `ch01.portraits`（邮件 uid=275 慈宁宫开幕：周全与太监半身立绘）+ 
    * `ch01.chase`（追击曲）。白雾是运行时 canvas，不占资源包。
    */
   ch01Cining: {
@@ -128,6 +129,7 @@ export const MODULES: Record<ModuleId, GameModule> = {
       'core',
       'ui',
       'ch01.char',
+      'ch01.portraits',
       'ch01.kitchen',
       'ch01.stealth',
       'ch01.chase',

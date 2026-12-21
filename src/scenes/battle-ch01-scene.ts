@@ -166,6 +166,14 @@ import {
 } from '../ui/battle-fx';
 import { addCoverImage } from '../ui/background';
 import { addDustMotes, addVignette, impactRing, screenRumble } from '../ui/fx-kit';
+import { playDodgeBurst, playDodgeLabel } from '../ui/battle-dodge-fx';
+import {
+  DODGE_FX_TIMING,
+  DODGE_TRIGGER_FRACTION,
+  dodgePairsWithAttack,
+  dodgeTriggerMs,
+  type DodgeEvent,
+} from '../ui/battle-dodge-plan';
 import { setLinearTextures, setPixelTextures } from '../ui/pixel';
 import { LAYERS } from '../render/layers';
 import { DANGER, GOLD, INK, MUTED, PAPER, SUCCESS, makeSceneText } from '../ui/cinematic';
@@ -2795,8 +2803,30 @@ export class BattleCh01Scene extends UIScene {
     const playback = actionPlayback(events, this.encounterSpeed, seenBattles(this.preview));
     this.actionSpeed = playback.speed;
     const steps: Step[] = [];
-    for (const event of events) {
-      const step = this.stepForEvent(event);
+    for (let index = 0; index < events.length; index += 1) {
+      const event = events[index]!;
+      // 表现层配对：core 事件顺序仍是 [dodge, attack|enemy-skill(dodged:true)]；
+      // 相邻配对成功时跳过 dodge 独立步骤，把它交给攻击方步骤在动作 65% 处触发（§8.3）。
+      if (event.kind === 'dodge') {
+        const follower = events[index + 1];
+        if (
+          follower
+          && (follower.kind === 'attack' || follower.kind === 'enemy-skill')
+          && dodgePairsWithAttack(event, follower)
+        ) {
+          continue;
+        }
+        const step = this.stepForEvent(event);
+        if (step) steps.push(step);
+        continue;
+      }
+      const previous = index > 0 ? events[index - 1] : undefined;
+      const pairedDodge = previous?.kind === 'dodge'
+        && (event.kind === 'attack' || event.kind === 'enemy-skill')
+        && dodgePairsWithAttack(previous, event)
+        ? previous
+        : null;
+      const step = this.stepForEvent(event, pairedDodge);
       if (step) steps.push(step);
     }
     const run = (index: number): void => {
@@ -2811,14 +2841,14 @@ export class BattleCh01Scene extends UIScene {
     run(0);
   }
 
-  private stepForEvent(event: BattleEvent): Step | null {
+  private stepForEvent(event: BattleEvent, pairedDodge: DodgeEvent | null = null): Step | null {
     switch (event.kind) {
       case 'turn-start':
         return (next) => next();
       case 'move':
         return (next) => this.animateMove(event, next);
       case 'attack':
-        return (next) => this.animateAttack(event, next);
+        return (next) => this.animateAttack(event, next, pairedDodge ?? undefined);
       case 'guard':
         return (next) => this.animateGuard(next);
       case 'wait':
@@ -2832,7 +2862,7 @@ export class BattleCh01Scene extends UIScene {
       case 'enemy-move':
         return (next) => this.animateEnemyMove(event, next);
       case 'enemy-skill':
-        return (next) => this.animateEnemySkill(event, next);
+        return (next) => this.animateEnemySkill(event, next, pairedDodge ?? undefined);
       case 'dodge':
         return (next) => this.animateDodge(event, next);
       case 'protocol':
@@ -2928,11 +2958,27 @@ export class BattleCh01Scene extends UIScene {
   private animateAttack(
     event: Extract<BattleEvent, { kind: 'attack' }>,
     next: () => void,
+    pairedDodge?: DodgeEvent,
   ): void {
     const actor = this.playerActor;
     const targetActor = this.enemyActorFor(event.targetId);
+    // 按**所选技能**挑帧动画：普通攻击 = 匕首短刺，解离突刺 = 冲刺条；
+    // 空手形态（金殿第一场）任何招式都只有那条拳/突刺，绝不误用匕首条。
+    const track = playerStrikeTrack(this.playerForm(), event.skillId);
+    const strip = BATTLE_PLAYER_STRIKES[track];
+    const fireDodge = this.onceDodgeTrigger(pairedDodge);
+    const runId = this.runId;
     if (!actor) {
-      next();
+      if (pairedDodge) {
+        const total = (this.reduced ? 160 : strip.frameCount * strip.frameMs) / this.actionSpeed;
+        this.time.delayedCall(dodgeTriggerMs(total), () => {
+          if (!this.lifecycle.isLive(runId)) return;
+          fireDodge?.();
+          next();
+        });
+      } else {
+        next();
+      }
       return;
     }
     const fromPoint = this.layout.slots[event.from];
@@ -2956,10 +3002,6 @@ export class BattleCh01Scene extends UIScene {
       this.layout.slots[event.targetSlot],
       this.layout.spacing,
     );
-    // 按**所选技能**挑帧动画：普通攻击 = 匕首短刺，解离突刺 = 冲刺条；
-    // 空手形态（金殿第一场）任何招式都只有那条拳/突刺，绝不误用匕首条。
-    const track = playerStrikeTrack(this.playerForm(), event.skillId);
-    const strip = BATTLE_PLAYER_STRIKES[track];
     /** 解离突刺专属的**演出层**加码（白闪/速度线/多重残影/更重的屏震），不改判定。 */
     const dissolve = track === 'dagger-dissolve';
 
@@ -2967,7 +3009,15 @@ export class BattleCh01Scene extends UIScene {
       this.playSfx(BATTLE_ASSET_KEYS.sfx.slash, 0.9);
       actor.playTrack(
         strip,
-        { reduced: this.reduced, speed: this.actionSpeed },
+        {
+          reduced: this.reduced,
+          speed: this.actionSpeed,
+          // 闪避表现挂在攻击帧条进度 65%：命中帧 onHit 照常（dodged 直接 return），
+          // 65% 时闪避者才位移并弹字；卡肉期间 attackElapsed 不走，所以按动作进度触发。
+          ...(fireDodge
+            ? { atFraction: { fraction: DODGE_TRIGGER_FRACTION, fire: fireDodge } }
+            : {}),
+        },
         () => {
           if (event.dodged) {
             // 目标在 dodge 事件里已经闪到相邻空位；攻击只落空，不结算伤害/图鉴。
@@ -3058,43 +3108,121 @@ export class BattleCh01Scene extends UIScene {
     return this.state.pendingMove !== null && !this.reduced;
   }
 
+  /** 同一 dodge 事件只允许触发一次（帧进度/兜底/配对路径共用）。 */
+  private onceDodgeTrigger(dodge: DodgeEvent | undefined): (() => void) | undefined {
+    if (!dodge) return undefined;
+    const runId = this.runId;
+    let fired = false;
+    return () => {
+      if (fired || !this.lifecycle.isLive(runId)) return;
+      fired = true;
+      this.triggerDodge(dodge);
+    };
+  }
+
+  /** 兜底路径：按攻击动作总时长（已按 actionSpeed 折算）的 65% 触发闪避。 */
+  private scheduleDodgeFallback(fire: (() => void) | undefined, totalMs: number): void {
+    if (!fire) return;
+    const runId = this.runId;
+    this.time.delayedCall(dodgeTriggerMs(totalMs), () => {
+      if (this.lifecycle.isLive(runId)) fire();
+    });
+  }
+
+  /** 未配对 dodge 事件的兜底：立即播整套闪避 + 沿用 140ms 步进，不吞事件。 */
   private animateDodge(
-    event: Extract<BattleEvent, { kind: 'dodge' }>,
+    event: DodgeEvent,
     next: () => void,
   ): void {
+    const runId = this.runId;
+    if (!this.triggerDodge(event)) {
+      next();
+      return;
+    }
+    this.time.delayedCall(DODGE_FX_TIMING.stepMs / this.actionSpeed, () => {
+      if (this.lifecycle.isLive(runId)) next();
+    });
+  }
+
+  /**
+   * 闪避的视觉主体（纯表现）：专属音效 + 大字 + 非 reduced 的多层特效/位移/轻震。
+   * 由配对攻击的 `atFraction`（65%）或未配对兜底调用；`reduced` 仍留音效+静态大字+直接落位。
+   */
+  private triggerDodge(event: DodgeEvent): boolean {
     const isPlayer = event.actorId === this.playerUnit().id;
     const actor = isPlayer ? this.playerActor : this.enemyActorFor(event.actorId);
     const from = this.layout.slots[event.from];
     const to = this.layout.slots[event.to];
     if (!actor) {
-      next();
-      return;
+      return false;
     }
-    this.playSfx(BATTLE_ASSET_KEYS.sfx.blink, 0.35, 1.2);
-    this.showImpactBadge('闪避', to.x);
+    const runId = this.runId;
+    const textureKey = actor.display.texture.key;
+    const flipX = actor.display.flipX;
+    const scale = Math.abs(actor.display.scaleX);
+    const originX = actor.display.originX;
+    // 闪避者落点头顶（大字落点用；从角色当前脚底到头顶的高度反推，玩家/敌人/不同形态一致）。
+    const figureHeight = Math.max(0, actor.position.y - actor.headPoint.y);
+    const headY = to.y - figureHeight;
+    // 专属闪避音（不再复用移动/闪现的 blink 变调）；大字与音效先于分支，reduced 也完整保留。
+    this.playSfx(BATTLE_ASSET_KEYS.sfx.dodge, 0.86);
+    playDodgeLabel(this, {
+      from,
+      to,
+      headY,
+      reduced: this.reduced,
+      designWidth: getViewportPlan().designWidth,
+      fieldTop: this.layout.fieldTop,
+      fieldBottom: this.layout.fieldBottom,
+      speed: this.actionSpeed,
+    });
     if (this.reduced) {
       actor.setPosition(to.x, to.y);
       if (isPlayer) actor.setMirror(this.playerFlipForSlot(event.to));
-      next();
-      return;
+      return true;
     }
-    afterimage(this, actor.display.texture.key, from.x, from.y, {
-      scale: actor.display.scaleX,
-      flipX: actor.display.flipX,
-      alpha: 0.32,
-      ms: 240,
-      depth: LAYERS.effects + 4,
-    });
-    actor.setPosition(to.x, to.y);
-    if (isPlayer) actor.setMirror(this.playerFlipForSlot(event.to));
-    impactRing(this, to.x, to.y - 46, {
-      color: GOLD,
-      radius: 48,
-      ms: 180,
+    // 非 reduced：起点拖影/路径速度线/弧形刀光/落点冲击环+星芒微粒（纯表现）。
+    playDodgeBurst(this, {
+      textureKey,
+      from,
+      to,
+      headY,
+      scale,
+      flipX,
+      originX,
       reduced: this.reduced,
-      depth: LAYERS.effects - 10,
+      seed: this.seed + this.state.seq,
+      depth: LAYERS.effects,
+      speed: this.actionSpeed,
     });
-    this.time.delayedCall(140 / this.actionSpeed, next);
+    // 角色本体沿闪避路径快速冲过去（轻量位移，不改判定）；落点短促高光。
+    const clock = { t: 0 };
+    this.tweens.add({
+      targets: clock,
+      t: 1,
+      duration: DODGE_FX_TIMING.moveMs / this.actionSpeed,
+      ease: 'Quad.easeOut',
+      onUpdate: () => {
+        if (!this.lifecycle.isLive(runId)) return;
+        actor.setPosition(
+          Phaser.Math.Linear(from.x, to.x, clock.t),
+          Phaser.Math.Linear(from.y, to.y, clock.t),
+        );
+      },
+      onComplete: () => {
+        if (!this.lifecycle.isLive(runId)) return;
+        actor.setPosition(to.x, to.y);
+        if (isPlayer) actor.setMirror(this.playerFlipForSlot(event.to));
+        actor.flash(PAPER, DODGE_FX_TIMING.flashMs);
+      },
+    });
+    // 轻微镜头反馈（reduced 时 screenRumble 内部直接跳过，不震屏）。
+    screenRumble(this, {
+      ms: DODGE_FX_TIMING.rumbleMs,
+      intensity: DODGE_FX_TIMING.rumbleIntensity,
+      reduced: this.reduced,
+    });
+    return true;
   }
 
   private animateGuard(next: () => void): void {
@@ -3328,8 +3456,11 @@ export class BattleCh01Scene extends UIScene {
   private animateEnemySkill(
     event: Extract<BattleEvent, { kind: 'enemy-skill' }>,
     next: () => void,
+    pairedDodge?: DodgeEvent,
   ): void {
     const actor = this.enemyActorFor(event.actorId);
+    const runId = this.runId;
+    const fireDodge = this.onceDodgeTrigger(pairedDodge);
     const point = this.layout.slots[event.from];
     const facing = event.facing;
     const angle = FACING_ANGLES[facing];
@@ -3349,7 +3480,14 @@ export class BattleCh01Scene extends UIScene {
         );
         actor.playStrike(
           strip,
-          { reduced: this.reduced, speed: this.actionSpeed },
+          {
+            reduced: this.reduced,
+            speed: this.actionSpeed,
+            // 敌人技能条同样在动作进度 65% 时触发闪避（lunge 冲刺时间在动作开始前，不计入）。
+            ...(fireDodge
+              ? { atFraction: { fraction: DODGE_TRIGGER_FRACTION, fire: fireDodge } }
+              : {}),
+          },
           () => {
             if (!this.lifecycle.isLive(this.runId)) return;
             // 落地/震地的冲击圈仍画在它自己的点位上（判定是原地招式）。
@@ -3375,10 +3513,15 @@ export class BattleCh01Scene extends UIScene {
     if (isQuake) {
       this.playSfx(BATTLE_ASSET_KEYS.sfx.quake, 0.95);
       this.playEnemyImpactFx(true, point);
+      // 无 strip 的震地兜底：总时长 780 / reduced 180 除以 actionSpeed，65% 处触发闪避。
+      const total = (this.reduced ? 180 : 780) / this.actionSpeed;
+      this.scheduleDodgeFallback(fireDodge, total);
       this.time.delayedCall((this.reduced ? 90 : 260) / this.actionSpeed, () => {
         this.resolveEnemyHit(event, targetPoint);
       });
-      this.time.delayedCall((this.reduced ? 180 : 780) / this.actionSpeed, next);
+      this.time.delayedCall(total, () => {
+        if (this.lifecycle.isLive(runId)) next();
+      });
       return;
     }
 
@@ -3398,7 +3541,11 @@ export class BattleCh01Scene extends UIScene {
       this.time.delayedCall((this.reduced ? 90 : 180) / this.actionSpeed, () => {
         this.resolveEnemyHit(event, targetPoint);
       });
-      this.time.delayedCall((this.reduced ? 180 : 580) / this.actionSpeed, () => {
+      // 缺帧兜底：总时长 580 / reduced 180 除以 actionSpeed，65% 处触发闪避。
+      const total = (this.reduced ? 180 : 580) / this.actionSpeed;
+      this.scheduleDodgeFallback(fireDodge, total);
+      this.time.delayedCall(total, () => {
+        if (!this.lifecycle.isLive(runId)) return;
         // 兜底路径也要回位，否则缺帧动画时怪物会永远停在玩家身旁。
         if (melee && actor) this.returnToSlot(actor, event.from, next);
         else next();

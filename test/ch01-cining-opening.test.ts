@@ -1,0 +1,601 @@
+import { existsSync, readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import {
+  CINING_OPENING_BEATS,
+  CINING_OPENING_CUE_SEQUENCE,
+  CINING_OPENING_INDEXES,
+  CINING_OPENING_LINES,
+  CINING_OPENING_STAGE,
+  decideCiningOpeningEntry,
+  normalizeCiningPreviewPhase,
+  openingActorAt,
+  openingBeatAt,
+  openingCuesAt,
+  openingNpcAt,
+} from '../src/story/ch01-cining-opening';
+import { isForbiddenLineStart, type DialogueLine } from '../src/story/dialogue';
+import { paginateText } from '../src/story/dialogue-player';
+import { portraitForSpeaker, reducePortraitForLine } from '../src/story/portraits';
+import {
+  newCiningSnapshot,
+  newCiningState,
+  readCiningState,
+  sanitizeCiningSnapshot,
+  writeCiningState,
+} from '../src/app/cining-state';
+import { FieldBag } from '../src/app/field-bag';
+import { starterRun } from '../src/rpg/run-state';
+import { CINING_ROOM } from '../src/map/rooms/ch01-cining';
+import { isWalkableTile } from '../src/map/core/room';
+import { BUNDLES, collectAssets } from '../src/assets/bundles';
+import { KITCHEN_CAST } from '../src/assets/keys';
+import { MODULES } from '../src/app/modules';
+import { STAGE_CATALOG } from '../src/dev/stage-catalog';
+import {
+  FLIGHT_KILL_LINES,
+  FLIGHT_KILL_TRANSFORM_INDEX,
+  FETCH_FOOD_LINES,
+  FOLLOW_START_LINES,
+} from '../src/story/ch01-kitchen-follow';
+import { KITCHEN_NODES } from '../src/story/ch01-kitchen';
+
+const read = (path: string): string => readFileSync(resolve(process.cwd(), path), 'utf8');
+
+afterEach(() => vi.unstubAllGlobals());
+
+function memoryLocal() {
+  const map = new Map<string, string>();
+  return {
+    getItem: (key: string) => map.get(key) ?? null,
+    setItem: (key: string, value: string) => {
+      map.set(key, value);
+    },
+    removeItem: (key: string) => {
+      map.delete(key);
+    },
+    map,
+  };
+}
+
+/** 用户邮件 uid=275 原文全量快照（speaker → text）。 */
+const EXPECTED_SCRIPT: readonly { readonly speaker: string; readonly text: string }[] = [
+  { speaker: '周全', text: '接下来就应该想办法找到老郑了。刚才那两个厨子好像说他在养心殿等着御厨给他送吃的。不过这养心殿怎么走呢？' },
+  { speaker: '旁白', text: '此时，一个太监从前方走过。' },
+  { speaker: '周全', text: '不如，问问路？' },
+  { speaker: '旁白', text: '周全走上前，轻轻拍了拍太监的后背。' },
+  { speaker: '太监', text: '欸？麦御厨？咱家正想找您呐。' },
+  { speaker: '周全', text: '找我？' },
+  { speaker: '太监', text: '可不是嘛。皇上啊，刚啃了两个香辣鸡腿堡，嘴里又干又辣，拍着桌子让奴才找您，劳驾您啊，再带两杯快乐水来。' },
+  { speaker: '周全', text: '那皇上还是在养心殿吗？' },
+  { speaker: '太监', text: '是啊。皇上除了上朝，不天天在那儿吗？' },
+  { speaker: '周全', text: '那个，这位公公，问您件事儿。我这一迷糊，忘了养心殿怎么走了。您给指个路？' },
+  { speaker: '太监', text: '您忘了？您一天去那边十几趟，您能忘了？' },
+  { speaker: '周全', text: '我这不是贵人多忘事嘛。' },
+  { speaker: '太监', text: '……………………' },
+  { speaker: '旁白', text: '太监看着你，一言不发。你才意识到自己说错了话。' },
+  { speaker: '周全', text: '……………………' },
+  { speaker: '太监', text: '也是。您现在是贵人了，可不得多忘事嘛。咱家带您去吧。' },
+  { speaker: '周全', text: '不用不用。我这快乐水啊，得熬上那么一会儿，您得先回去报个告啊，不然陛下等急了怎么办？先跟我说说，怎么走吧。' },
+  { speaker: '太监', text: '那养心殿啊，顺着这慈宁宫的道往北走，穿过御花园往东那个口子就是了。不过麦御厨，有句话不知咱家当讲不当讲。' },
+  { speaker: '周全', text: '您说。' },
+  { speaker: '太监', text: '这人呐，最怕一朝受了宠，尾巴就翘到天上去了。上面的那位爷，可还健在呢，有心多掂量掂量，别到时候啊，吃不了兜着走。' },
+  { speaker: '周全', text: '（啥情况？怎么突然阴阳怪气了起来。这老麦这么讨人厌吗？不过他好像透露了什么不得了的事。）' },
+  { speaker: '周全', text: '上面的那位爷？您说的，可是太上皇吗？' },
+  { speaker: '太监', text: '哟，您不说，我还以为您不知道呐。得了，赶紧去准备那黑水吧，皇上可的等急了。' },
+  { speaker: '旁白', text: '太监扭头转身就要走。周全突然变回了原本的模样，掏出匕首狠狠向前一戳。' },
+  { speaker: '太监', text: '哎…哟…喂…' },
+  { speaker: '旁白', text: '周全变成太监的样子。' },
+  { speaker: '周全（太监形态）', text: '养心殿……先去确认一下老郑的状况再说。' },
+];
+
+describe('275 慈宁宫开幕 · 台词逐字对齐用户原文', () => {
+  it('全套 27 句/speaker 与邮件原文快照逐字一致', () => {
+    expect(CINING_OPENING_LINES).toHaveLength(EXPECTED_SCRIPT.length);
+    expect(
+      CINING_OPENING_LINES.map((line) => ({ speaker: line.speaker ?? '', text: line.text })),
+    ).toEqual(EXPECTED_SCRIPT);
+  });
+
+  it('若本地留有 .evidence/email/275/body.txt：按原文解析出的 27 对 speaker/text 完全相等', () => {
+    const bodyPath = resolve(process.cwd(), '.evidence/email/275/body.txt');
+    if (!existsSync(bodyPath)) return;
+    const lines = readFileSync(bodyPath, 'utf8')
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter(Boolean);
+    const parsed: { speaker: string; text: string }[] = [];
+    let speaker: string | null = null;
+    for (const line of lines) {
+      if (line.startsWith('（之前御膳房') || line === '# 进场时' || line === '（此时周全为老麦形象）') continue;
+      if (line.startsWith('（惊叹号气泡）')) continue;
+      if (line === '太监：（冷笑，嘲讽）') {
+        speaker = '太监';
+        continue;
+      }
+      if (line.endsWith('：')) {
+        speaker = line.slice(0, -1);
+        continue;
+      }
+      if (speaker === null) {
+        parsed.push({ speaker: '旁白', text: line });
+        continue;
+      }
+      parsed.push({ speaker, text: line });
+      speaker = null;
+    }
+    expect(parsed).toEqual(EXPECTED_SCRIPT);
+    expect(
+      CINING_OPENING_LINES.map((line) => ({ speaker: line.speaker ?? '', text: line.text })),
+    ).toEqual(parsed);
+  });
+
+  it('舞台指示（老麦形象 / 惊叹号气泡 / 转身 / 冷笑嘲讽）不混进台词正文', () => {
+    for (const line of CINING_OPENING_LINES) {
+      expect(line.text).not.toContain('冷笑');
+      expect(line.text).not.toContain('惊叹号气泡');
+      expect(line.text).not.toContain('（转身）');
+      expect(line.text).not.toContain('此时周全为老麦形象');
+    }
+    // 周全的内心独白是台词内容（照原文放，保留括号）；两句沉默是 8 个「…」。
+    expect(CINING_OPENING_LINES[20]?.text.startsWith('（啥情况？')).toBe(true);
+    expect(CINING_OPENING_LINES[20]?.text.endsWith('）')).toBe(true);
+    expect(CINING_OPENING_LINES[12]?.text).toBe('……………………');
+    expect(CINING_OPENING_LINES[14]?.text).toBe('……………………');
+    expect(Array.from(CINING_OPENING_LINES[24]?.text ?? '')).toEqual(['哎', '…', '哟', '…', '喂', '…']);
+  });
+
+  it('分页/行首禁则：68 字（普通）与 44 字（大字）逐页合法，拼回原文不变', () => {
+    for (const pageChars of [68, 44]) {
+      for (const line of CINING_OPENING_LINES) {
+        const pages = paginateText(line.text, pageChars);
+        expect(pages.join('')).toBe(line.text);
+        // 整句的第一个字不叫「换行」（「……………………」整句以省略号开头是原文）；
+        // 只有第二页起的新页首与页内换行后不能是标点。
+        pages.forEach((page, pageIndex) => {
+          if (pageIndex === 0) return;
+          expect(isForbiddenLineStart(Array.from(page)[0]), `${pageChars}: ${page}`).toBe(false);
+        });
+      }
+    }
+  });
+
+  it('场景与 HUD 不硬编码台词：唯一真值只在 src/story/；对话走公共 buildDialoguePanel', () => {
+    const scene = read('src/scenes/ch01-cining-scene.ts');
+    const hud = read('src/ui/cining-hud.ts');
+    const stripComments = (source: string): string =>
+      source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"`])\/\/.*$/gm, '$1');
+    const sceneCode = stripComments(scene);
+    const hudCode = stripComments(hud);
+    for (const literal of [
+      '接下来就应该想办法找到老郑了',
+      '欸？麦御厨？咱家正想找您呐',
+      '哎…哟…喂…',
+      '养心殿……先去确认一下老郑的状况再说',
+    ]) {
+      expect(sceneCode).not.toContain(literal);
+      expect(hudCode).not.toContain(literal);
+    }
+    expect(hud).toContain('buildDialoguePanel(');
+    expect(hud).toContain('dialogueVisible: model.dialogueVisible');
+  });
+});
+
+describe('275 慈宁宫开幕 · 节拍时间线（纯逻辑）', () => {
+  it('六大节拍顺序：太监走过 → 拍背 → 惊叹号转身 → 冷笑 → 变回原样刺击 → 变太监', () => {
+    expect(CINING_OPENING_CUE_SEQUENCE).toEqual([
+      'eunuch-cross',
+      'approach-pat',
+      'eunuch-turn',
+      'eunuch-sneer',
+      'revert-stab',
+      'transform-eunuch',
+    ]);
+    expect(CINING_OPENING_INDEXES).toEqual({
+      eunuchCross: 1,
+      approachPat: 3,
+      eunuchTurn: 4,
+      eunuchSneer: 19,
+      revertStab: 23,
+      transform: 25,
+      finalLine: 26,
+    });
+    expect(openingCuesAt(1)).toEqual(['eunuch-cross']);
+    expect(openingCuesAt(3)).toEqual(['approach-pat']);
+    expect(openingCuesAt(4)).toEqual(['eunuch-turn']);
+    expect(openingCuesAt(19)).toEqual(['eunuch-sneer']);
+    expect(openingCuesAt(23)).toEqual(['revert-stab']);
+    expect(openingCuesAt(25)).toEqual(['transform-eunuch']);
+    expect(openingBeatAt(0)?.id).toBe('arrive');
+    expect(openingBeatAt(CINING_OPENING_LINES.length)).toBeNull();
+  });
+
+  it('主角外观阶段：oldMai（0–22）→ zhou（23–24 变回原样刺击）→ eunuch（25–26 变太监/最后一句）→ 收尾恢复 zhou', () => {
+    expect(openingActorAt(0)).toBe('oldMai');
+    expect(openingActorAt(22)).toBe('oldMai');
+    expect(openingActorAt(23)).toBe('zhou');
+    expect(openingActorAt(24)).toBe('zhou');
+    expect(openingActorAt(25)).toBe('eunuch');
+    expect(openingActorAt(26)).toBe('eunuch');
+    expect(openingActorAt(CINING_OPENING_LINES.length)).toBe('zhou');
+    // 第一句字幕时主角必须是老麦形象（用户括号要求）。
+    expect(CINING_OPENING_BEATS[0]?.actor).toBe('oldMai');
+    expect(CINING_OPENING_BEATS[0]?.line.text).toContain('刚才那两个厨子好像说他在养心殿等着御厨给他送吃的');
+  });
+
+  it('太监 NPC 状态：offstage → walking → stopped → approached → turned → struck → gone', () => {
+    expect(openingNpcAt(0)).toBe('offstage');
+    expect(openingNpcAt(1)).toBe('walking');
+    expect(openingNpcAt(2)).toBe('stopped');
+    expect(openingNpcAt(3)).toBe('approached');
+    expect(openingNpcAt(4)).toBe('turned');
+    expect(openingNpcAt(19)).toBe('turned');
+    expect(openingNpcAt(23)).toBe('struck');
+    expect(openingNpcAt(25)).toBe('gone');
+    expect(openingNpcAt(26)).toBe('gone');
+    expect(openingNpcAt(CINING_OPENING_LINES.length)).toBe('gone');
+  });
+
+  it('走位数据在真实慈宁宫地图里可站（南夹道 [24,70] 附近）', () => {
+    expect(CINING_ROOM.spawn.at).toEqual([24, 70]);
+    const tiles = [
+      CINING_OPENING_STAGE.eunuchFrom,
+      CINING_OPENING_STAGE.eunuchStop,
+      CINING_OPENING_STAGE.playerPatSpot,
+      ...CINING_OPENING_STAGE.playerApproachPath,
+    ];
+    for (const [col, row] of tiles) {
+      expect(isWalkableTile(CINING_ROOM, col, row), `${col},${row} 应可站`).toBe(true);
+    }
+    // 太监横穿方向（西→东）停在主角右前方；玩家拍背点紧贴太监左侧背后。
+    expect(CINING_OPENING_STAGE.eunuchFrom[0]).toBeLessThan(CINING_OPENING_STAGE.eunuchStop[0]);
+    expect(CINING_OPENING_STAGE.playerPatSpot[1]).toBe(CINING_OPENING_STAGE.eunuchStop[1]);
+    expect(CINING_OPENING_STAGE.playerPatSpot[0]).toBe(CINING_OPENING_STAGE.eunuchStop[0] - 1);
+    expect(CINING_OPENING_STAGE.eunuchWalkFacing).toBe('right');
+    expect(CINING_OPENING_STAGE.eunuchTurnFacing).toBe('left');
+  });
+});
+
+describe('275 慈宁宫开幕 · 立绘对位与资源', () => {
+  it('全局「太监」仍收脸（御膳房口径不变）；本剧本太监与「周全（太监形态）」用太监半身像', () => {
+    expect(portraitForSpeaker('太监')).toBeNull();
+    expect(portraitForSpeaker('太监', 'cining-eunuch')).toEqual({
+      key: 'img.char.portrait.eunuch',
+      side: 'right',
+    });
+    expect(portraitForSpeaker('周全（太监形态）')).toEqual({
+      key: 'img.char.portrait.eunuch',
+      side: 'right',
+    });
+    expect(portraitForSpeaker('周全')).toEqual({ key: 'img.char.portrait.zhou', side: 'left' });
+    // 所有太监台词带稳定 role；最后一句用身份名「周全（太监形态）」。
+    const eunuchIndices = EXPECTED_SCRIPT.flatMap((row, index) =>
+      row.speaker === '太监' ? [index] : [],
+    );
+    for (const index of eunuchIndices) {
+      expect(CINING_OPENING_LINES[index]?.role, `line ${index}`).toBe('cining-eunuch');
+      expect(CINING_OPENING_LINES[index]?.speaker).toBe('太监');
+    }
+    expect(CINING_OPENING_LINES[26]?.speaker).toBe('周全（太监形态）');
+  });
+
+  it('逐句走 reducePortraitForLine：旁白收脸，太监 → 太监脸，周全（太监形态）→ 太监脸而非周全面孔', () => {
+    let current: { key: string } | null = null;
+    const seen: Array<string | null> = [];
+    for (const line of CINING_OPENING_LINES) {
+      const step = reducePortraitForLine(line, current);
+      if (step.action === 'show') current = { key: step.key };
+      else if (step.action === 'hide') current = null;
+      seen.push(current?.key ?? null);
+    }
+    expect(seen[0]).toBe('img.char.portrait.zhou'); // 周全开口
+    expect(seen[1]).toBeNull(); // 旁白收脸
+    expect(seen[2]).toBe('img.char.portrait.zhou');
+    expect(seen[3]).toBeNull(); // 拍背旁白
+    expect(seen[4]).toBe('img.char.portrait.eunuch'); // 太监开口
+    expect(seen[5]).toBe('img.char.portrait.zhou');
+    expect(seen[13]).toBeNull(); // 旁白
+    expect(seen[14]).toBe('img.char.portrait.zhou');
+    expect(seen[23]).toBeNull(); // 刺击旁白
+    expect(seen[24]).toBe('img.char.portrait.eunuch');
+    expect(seen[25]).toBeNull(); // 变身旁白
+    expect(seen[26]).toBe('img.char.portrait.eunuch'); // 周全（太监形态）
+  });
+
+  it('资源：eunuch 立绘 key 进 ch01.portraits（720×900 RGBA 原生透明图），慈宁宫模块 requires 含该包', () => {
+    const bundle = BUNDLES['ch01.portraits'];
+    const asset = bundle.assets.find((item) => item.key === 'img.char.portrait.eunuch');
+    expect(asset, '缺少 img.char.portrait.eunuch').toBeTruthy();
+    expect(asset?.url).toBe('assets/img/character/palace/portrait_shiwei.png');
+    const bytes = readFileSync(resolve(process.cwd(), 'public', asset!.url));
+    expect(bytes.subarray(1, 4).toString('ascii')).toBe('PNG');
+    expect(bytes.readUInt32BE(16)).toBe(720);
+    expect(bytes.readUInt32BE(20)).toBe(900);
+    expect(bytes[24]).toBe(8); // bit depth
+    expect(bytes[25]).toBe(6); // RGBA
+    expect(MODULES.ch01Cining.requires).toContain('ch01.portraits');
+    const loaded = new Set(collectAssets(MODULES.ch01Cining.requires).map((item) => item.key));
+    expect(loaded.has('img.char.portrait.eunuch')).toBe(true);
+    expect(loaded.has('img.char.portrait.zhou')).toBe(true);
+    // 老麦 / 太监的八方向站走素材走 ch01.kitchen（慈宁宫模块已 requires）。
+    expect(loaded.has(KITCHEN_CAST.oldMai.still.down)).toBe(true);
+    expect(loaded.has(KITCHEN_CAST.oldMai.walk.down)).toBe(true);
+    expect(loaded.has(KITCHEN_CAST.eunuch.still.down)).toBe(true);
+    expect(loaded.has(KITCHEN_CAST.eunuch.walk.down)).toBe(true);
+  });
+
+  it('舞台目录：scene.ch01.cining 声明 phase=opening（可反复看），requires 带 ch01.portraits', () => {
+    const stage = STAGE_CATALOG.find((item) => item.id === 'scene.ch01.cining');
+    expect(stage?.kind).toBe('scene');
+    expect(stage?.requires).toContain('ch01.portraits');
+    const phase = stage?.options?.find((option) => option.name === 'phase');
+    expect(phase?.example).toBe('opening');
+    expect(phase?.description).toContain('opening');
+  });
+
+  it('替身演员 CiningDisguiseBody 支持 oldMai / eunuch / guard，有转身/受击/拍背表现', () => {
+    const body = read('src/actors/cining-disguise.ts');
+    expect(body).toContain("kind: CiningEnemyKind | 'oldMai'");
+    expect(body).toContain('KITCHEN_CAST.oldMai');
+    expect(body).toContain('KITCHEN_CAST.eunuch');
+    expect(body).toContain('KITCHEN_CAST.guard');
+    expect(body).toContain('setFacing(dir: CastDir)');
+    expect(body).toContain('playHit(reduced = false)');
+    expect(body).toContain('playBump(dx: number, dy: number, ms: number, reduced = false)');
+    expect(body).toContain('flash(color: number, ms: number)');
+    // 替身跟脚 update 仍走 SpritePose 幂等缓存（不直接 setTexture）。
+    expect(body).not.toContain('.setTexture(');
+  });
+});
+
+describe('275 慈宁宫开幕 · 进入 / 重播 / 旧档 / 预览口径', () => {
+  it('正式首次进入（openingSeen=false）才播；已看过不重播；读档/战斗返场不播', () => {
+    const base = { preview: false, previewPhase: 'explore' as const, restored: false, battleReturn: false };
+    expect(decideCiningOpeningEntry({ ...base, openingSeen: false })).toBe('play');
+    expect(decideCiningOpeningEntry({ ...base, openingSeen: true })).toBe('skip');
+    expect(decideCiningOpeningEntry({ ...base, restored: true, openingSeen: true })).toBe('skip');
+    expect(decideCiningOpeningEntry({ ...base, restored: true, openingSeen: false })).toBe('skip-mark-seen');
+    expect(decideCiningOpeningEntry({ ...base, battleReturn: true, openingSeen: true })).toBe('skip');
+    expect(decideCiningOpeningEntry({ ...base, battleReturn: true, openingSeen: false })).toBe('skip-mark-seen');
+    // 从御膳房回程/标题继续拿的是同一份快照：openingSeen=true → skip。
+    expect(decideCiningOpeningEntry({ ...base, openingSeen: true })).toBe('skip');
+  });
+
+  it('预览：默认 explore 不播；phase=opening 才播（可反复看）；未知 phase 回落 explore', () => {
+    expect(normalizeCiningPreviewPhase(undefined)).toBe('explore');
+    expect(normalizeCiningPreviewPhase('explore')).toBe('explore');
+    expect(normalizeCiningPreviewPhase('opening')).toBe('opening');
+    expect(normalizeCiningPreviewPhase('bogus')).toBe('explore');
+    const base = { preview: true, restored: false, battleReturn: false, openingSeen: false };
+    expect(decideCiningOpeningEntry({ ...base, previewPhase: 'explore' })).toBe('skip');
+    expect(decideCiningOpeningEntry({ ...base, previewPhase: 'opening' })).toBe('play');
+    // 预览即使快照 openingSeen=true（例如同场景重开）仍可反复看。
+    expect(decideCiningOpeningEntry({ ...base, previewPhase: 'opening', openingSeen: true })).toBe('play');
+  });
+
+  it('CiningState 新档 openingSeen=false；快照往返保留；旧档探索>0 等进度视为已看', () => {
+    expect(newCiningState().openingSeen).toBe(false);
+    expect(newCiningSnapshot().openingSeen).toBe(false);
+    // 显式字段以布尔为准。
+    expect(sanitizeCiningSnapshot({ openingSeen: true }).openingSeen).toBe(true);
+    expect(sanitizeCiningSnapshot({ openingSeen: false }).openingSeen).toBe(false);
+    // 旧档（没有 openingSeen）：
+    expect(sanitizeCiningSnapshot({}).openingSeen).toBe(false);
+    expect(sanitizeCiningSnapshot({ explored: ['24,70'] }).openingSeen).toBe(true);
+    expect(sanitizeCiningSnapshot({ chests: ['ch01.cining.01'] }).openingSeen).toBe(true);
+    expect(sanitizeCiningSnapshot({ cleared: ['flower'] }).openingSeen).toBe(true);
+    expect(sanitizeCiningSnapshot({ westDoor: true }).openingSeen).toBe(true);
+    expect(sanitizeCiningSnapshot({ completed: true }).openingSeen).toBe(true);
+    expect(sanitizeCiningSnapshot({ hasKey: true }).openingSeen).toBe(true);
+    expect(sanitizeCiningSnapshot({ keyDrop: { x: 2880, y: 4224 } }).openingSeen).toBe(true);
+    // 脏值当作缺省，按旧档进度推断。
+    expect(sanitizeCiningSnapshot({ openingSeen: 'yes', explored: ['1,2'] }).openingSeen).toBe(true);
+    expect(sanitizeCiningSnapshot({ openingSeen: 1 }).openingSeen).toBe(false);
+    // 往返。
+    const state = newCiningState();
+    state.openingSeen = true;
+    expect(readCiningState(writeCiningState(starterRun(), state)).openingSeen).toBe(true);
+    const roundTrip = readCiningState({ ...starterRun(), cining: { ...newCiningSnapshot(), openingSeen: true } });
+    expect(roundTrip.openingSeen).toBe(true);
+  });
+
+  it('正式模式置已看会写进周目/存档；预览模式只写内存样本、绝不碰 localStorage', () => {
+    const storage = memoryLocal();
+    vi.stubGlobal('localStorage', storage);
+    const formal = new FieldBag(false);
+    const formalState = formal.cining();
+    expect(formalState.openingSeen).toBe(false);
+    formalState.openingSeen = true;
+    expect(formal.saveCining(formalState)).toBe(true);
+    expect(storage.map.size).toBeGreaterThan(0);
+    expect(new FieldBag(false).cining().openingSeen).toBe(true);
+
+    const previewStorage = memoryLocal();
+    vi.stubGlobal('localStorage', previewStorage);
+    const preview = new FieldBag(true, 3);
+    const sample = preview.cining();
+    expect(sample.openingSeen).toBe(false);
+    sample.openingSeen = true;
+    expect(preview.saveCining(sample)).toBe(true);
+    expect(previewStorage.map.size).toBe(0);
+    // 第二次预览启动仍是全新内存样本（可反复看开幕）。
+    expect(new FieldBag(true, 3).cining().openingSeen).toBe(false);
+  });
+});
+
+describe('275 慈宁宫开幕 · 场景/跳过/清理护栏（源码级）', () => {
+  const scene = read('src/scenes/ch01-cining-scene.ts');
+
+  function block(start: string, end: string): string {
+    const from = scene.indexOf(start);
+    expect(from, `找不到：${start}`).toBeGreaterThanOrEqual(0);
+    const to = scene.indexOf(end, from + start.length);
+    expect(to, `找不到：${end}`).toBeGreaterThan(from);
+    return scene.slice(from, to);
+  }
+
+  it('场景接入同一套对话面板/立绘/跳过/历史/自动：DialoguePlayer + DialoguePortrait + alignForLine', () => {
+    expect(scene).toContain('new DialoguePlayer(');
+    expect(scene).toContain('new DialoguePortrait(');
+    expect(scene).toContain('alignForLine(event.line)');
+    expect(scene).toContain('buildCiningHud({');
+    expect(scene).toContain("story.request(this.mvvm, () => this.skipOpening(), () => this.scheduleAutoAdvance())");
+    expect(scene).toContain('this.reading.bind()');
+    expect(scene).toContain('this.portrait?.destroy()');
+    expect(scene).not.toMatch(/event\.line\.speaker\s*===\s*'/);
+  });
+
+  it('进入判定走纯函数 decideCiningOpeningEntry；首句用 openingActorAt(0) 生成老麦替身', () => {
+    expect(scene).toContain('decideCiningOpeningEntry({');
+    expect(scene).toContain('normalizeCiningPreviewPhase(stageParam(context, \'phase\'))');
+    const start = block('  private startOpening(): void {', '  /** 单句开始时按纯逻辑时间线');
+    expect(start).toContain('this.spawnOpeningActor(openingActorAt(0));');
+    expect(start).toContain('this.startDialogue(CINING_OPENING_LINES, () => this.finishOpening(\'complete\'), true);');
+    expect(start).toContain('new ExploreAttackController(this, {');
+    // 节拍只按 openingCuesAt(index) 分发，不在场景里数台词。
+    const beat = block('  private onOpeningBeatLine(index: number): void {', '  private runOpeningCue(');
+    expect(beat).toContain('for (const cue of openingCuesAt(index)) this.runOpeningCue(cue);');
+  });
+
+  it('跳过与自然播完同一个收尾：finishOpening 幂等 + 清替身/气泡/延时器/立绘 + 恢复本体 + 置已看', () => {
+    const finish = block('  private finishOpening(reason:', '  /** 销毁全部过场对象与延时器');
+    expect(finish).toContain('if (!this.openingActive) return;');
+    expect(finish).toContain('if (!this.lifecycle.isLive(this.openingRunId)) return;');
+    expect(finish).toContain('this.disposeOpeningObjects();');
+    expect(finish).toContain('this.openingActor = \'zhou\';');
+    expect(finish).toContain('this.state.openingSeen = true;');
+    expect(finish).toContain('this.commitStateNow();');
+    expect(finish).toContain('this.enemies?.resumeAfterReturn(REENTRY_GRACE_MS);');
+    const skip = block('  private skipOpening(): void {', '  private cancelAutoAdvance(): void {');
+    expect(skip).toContain('if (!this.openingActive) return;');
+    expect(skip).toContain('this.finishOpening(\'skip\');');
+    const dispose = block('  private disposeOpeningObjects(): void {', '  // ------------------------------------------------------------------ 对话面板');
+    for (const needle of [
+      'this.openingStabTimer?.remove(false);',
+      'this.openingAttackFx?.cancel();',
+      'this.openingAttackFx?.destroy();',
+      'this.openingBody?.destroy();',
+      'this.openingEunuch?.destroy();',
+      'this.openingBubble?.destroy();',
+      'this.portrait?.hide();',
+      'this.player?.display?.setVisible(true);',
+      'this.player?.sync();',
+    ]) {
+      expect(dispose, `dispose 缺：${needle}`).toContain(needle);
+    }
+    // 串帧复位只由公共 ExploreAttackController 完成（不在场景里直呼 setStrikeOverride）。
+    expect(scene).not.toContain('.setStrikeOverride(');
+  });
+
+  it('SHUTDOWN 销毁全部过场对象并关闭生命周期闩；迟到的 stab 回调先验 isLive(runId)', () => {
+    const shutdown = block('  private onShutdown(): void {', '  // ------------------------------------------------------------------ DEV / 预览验收');
+    expect(shutdown).toContain('this.lifecycle.close();');
+    expect(shutdown).toContain('this.disposeOpeningObjects();');
+    expect(shutdown).toContain('this.portrait?.destroy();');
+    expect(shutdown).toContain('this.story.reset();');
+    const stab = block('  private beginOpeningRevertStab(): void {', '  private beginOpeningTransform(): void {');
+    expect(stab).toContain('if (!this.lifecycle.isLive(runId) || !this.openingActive || !this.openingStabStarted) return;');
+    // update() 先于 hardPaused 早退推进开幕；演完自动回到自由探索。
+    const update = block('  override update(_time: number, delta: number): void {', '  // ------------------------------------------------------------------ 上下文回调');
+    expect(update).toContain('if (this.openingActive) {');
+    expect(update.indexOf('if (this.openingActive) {')).toBeLessThan(update.indexOf('if (this.hardPaused()) {'));
+  });
+
+  it('存档口径：开幕演出中 cutscene 挡住手动存档；openingSeen 只经 finishOpening 置真', () => {
+    const avail = block('  private saveAvailability(): SaveAvailability {', '  private openMenu(): void {');
+    expect(avail).toContain('cutscene: this.openingActive');
+    expect(avail).toContain("phase: 'explore'");
+    expect(avail).toContain('dialogue: this.dialogue !== null');
+    const hard = block('  private hardPaused(): boolean {', '  // ------------------------------------------------------------------ 移动 / 视野');
+    expect(hard).toContain('this.openingActive');
+    // openingSeen 只在两处置真：① create 里读档/返场旧档未记时 skip-mark-seen；② finishOpening 收尾。
+    const writes = [...scene.matchAll(/openingSeen\s*=\s*true/g)].length;
+    expect(writes).toBe(2);
+    const sceneOutsideFinish = scene.replace(
+      block('  private finishOpening(reason:', '  /** 销毁全部过场对象与延时器'),
+      '',
+    );
+    expect(sceneOutsideFinish).toContain('if (openingEntry === \'skip-mark-seen\' && !this.state.openingSeen) {');
+    const outsideWrites = [...sceneOutsideFinish.matchAll(/openingSeen\s*=\s*true/g)].length;
+    expect(outsideWrites).toBe(1);
+  });
+
+  it('执行节拍的真实表现接线：走过/拍背/惊叹号转身/冷笑/刺击/变太监/受击/reduced 降级', () => {
+    const opening = block('  private startOpening(): void {', '  // ------------------------------------------------------------------ 对话面板');
+    for (const needle of [
+      "case 'eunuch-cross':",
+      "case 'approach-pat':",
+      "case 'eunuch-turn':",
+      "case 'eunuch-sneer':",
+      "case 'revert-stab':",
+      "case 'transform-eunuch':",
+      'this.showOpeningBubble(\'surprised\'',
+      'this.showOpeningBubble(\'annoyed\'',
+      'this.openingBody?.playBump(',
+      'this.openingEunuch?.playHit(this.reduced);',
+      "this.spawnOpeningActor('zhou');",
+      "this.spawnOpeningActor('eunuch');",
+      'this.cameras.main.flash(160, 235, 250, 255)',
+      'if (!this.reduced) this.cameras.main.flash',
+      "CH01_KITCHEN_ASSET_KEYS.audio.stepB",
+      'this.lifecycle.isLive(runId)',
+    ]) {
+      expect(opening, `开幕实现缺：${needle}`).toContain(needle);
+    }
+    // 不改相机缩放（只走既有相机跟随）也不写魔法 depth：setZoom 只在既有 createPlayer 出现一次，开幕段没有。
+    expect(opening).not.toContain('setZoom');
+    expect(opening).not.toContain('setDepth(');
+    expect([...scene.matchAll(/cameras\.main\.setZoom/g)].length).toBe(1);
+    expect(scene).not.toContain('setDepth(999');
+  });
+});
+
+describe('275-A 御膳房补台词：楚公公让他们传膳到养心殿', () => {
+  it('takedown-talk 原有 4 句逐字未动，只在末尾追加老肯/老麦两句点明楚公公与养心殿', () => {
+    const lines = KITCHEN_NODES['takedown-talk'].lines;
+    expect(lines).toHaveLength(6);
+    expect(lines[0]?.text).toBe('等他走近，视线里只有被翻乱的干草堆——草下空荡荡，「老肯」站在堆边，表情有些呆滞。');
+    expect(lines[1]).toMatchObject({ speaker: '老麦', text: '老肯，找啥呢？' });
+    expect(lines[2]).toMatchObject({ speaker: '老肯', text: '没……没啥……' });
+    expect(lines[3]).toMatchObject({
+      speaker: '老麦',
+      text: '唉呀，你就是疑心病太重。楚公公催得急，咱赶紧传膳去，走吧。',
+    });
+    expect(lines[4]?.speaker).toBe('老肯');
+    expect(lines[5]?.speaker).toBe('老麦');
+    const added = `${lines[4]?.text ?? ''}\n${lines[5]?.text ?? ''}`;
+    expect(added).toContain('楚公公');
+    expect(added).toContain('养心殿');
+    expect(added).toContain('传');
+    expect(added).toContain('皇上');
+  });
+
+  it('既有断言的索引/数量/关键台词不受影响（pair-enter 首尾、端菜催促、FLIGHT_KILL_TRANSFORM_INDEX）', () => {
+    const pairEnter = KITCHEN_NODES['pair-enter'].lines;
+    expect(pairEnter[0]?.text).toContain('屏风');
+    expect(pairEnter[pairEnter.length - 1]?.text).toBe('你贴着屏风等脚步声往南去了，才从后头缀上去。');
+    expect(pairEnter.some((line) => line.text.includes('屏风另一侧'))).toBe(true);
+    expect(FLIGHT_KILL_TRANSFORM_INDEX).toBe(3);
+    expect(FLIGHT_KILL_LINES[FLIGHT_KILL_TRANSFORM_INDEX]?.text).toContain('全身开始变化');
+    expect(FLIGHT_KILL_LINES[FLIGHT_KILL_TRANSFORM_INDEX + 1]?.speaker).toBe('老麦');
+    expect(FETCH_FOOD_LINES.map((line) => line.text).join('')).toContain('端上你的鸡');
+    expect(FOLLOW_START_LINES.map((line) => line.text).join('')).not.toContain('端上你的鸡');
+  });
+
+  it('新增台词与慈宁宫开幕第一句呼应（“刚才那两个厨子好像说他在养心殿等着御厨给他送吃的”）', () => {
+    const added = KITCHEN_NODES['takedown-talk'].lines.slice(4).map((line) => line.text).join('');
+    expect(added).toContain('传');
+    expect(added).toContain('养心殿');
+    expect(CINING_OPENING_LINES[0]?.text).toContain('刚才那两个厨子好像说他在养心殿等着御厨给他送吃的');
+  });
+
+  it('新增台词本身守行首禁则与单页长度（≤68 字）', () => {
+    const added: DialogueLine[] = KITCHEN_NODES['takedown-talk'].lines.slice(4);
+    for (const line of added) {
+      expect(Array.from(line.text).length).toBeLessThanOrEqual(68);
+      for (const page of paginateText(line.text, 68)) {
+        expect(isForbiddenLineStart(Array.from(page)[0])).toBe(false);
+      }
+    }
+  });
+});
