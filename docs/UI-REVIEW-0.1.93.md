@@ -101,7 +101,7 @@
 
 以上是依据布局代码换算的 CSS 像素，不是本轮 APK 真机测量值。
 
-参考实现：[主题尺寸](</Users/kuangshensheng/codes/assassins-vs-miners/src/theme/theme.ts#L33-L36>)、[御膳房操作键](</Users/kuangshensheng/codes/assassins-vs-miners/src/ui/ch01-kitchen-hud.ts#L24-L28>)。
+参考实现：主题尺寸（本地取证：`src/theme/theme.ts#L33-L36`，不入库）、御膳房操作键（本地取证：`src/ui/ch01-kitchen-hud.ts#L24-L28`，不入库）。
 
 ### 我的建议
 
@@ -148,7 +148,7 @@
 
 # 三、标题界面
 
-[查看当前标题界面](</Users/kuangshensheng/codes/assassins-vs-miners/.evidence/beautify/wp1/after/02b-title-390x844-progress.png>)
+[查看当前标题界面](../.evidence/beautify/wp1/after/02b-title-390x844-progress.png)
 
 ## 1. 主视觉值得单独重做
 
@@ -184,7 +184,7 @@
 
 这意味着已经玩了一段时间的玩家，最显眼的按钮反而是一个可能导致当前周目数据丢失的操作。
 
-参考：[标题按钮逻辑](</Users/kuangshensheng/codes/assassins-vs-miners/src/scenes/title-scene.ts#L275-L315>)、[周目重置逻辑](</Users/kuangshensheng/codes/assassins-vs-miners/src/app/run-store.ts#L63-L68>)。
+参考：标题按钮逻辑（本地取证：`src/scenes/title-scene.ts#L275-L315`，不入库）、周目重置逻辑（本地取证：`src/app/run-store.ts#L63-L68`，不入库）。
 
 ### 建议改成
 
@@ -234,7 +234,7 @@
 
 # 四、剧情与对话系统
 
-[查看当前剧情对话效果](</Users/kuangshensheng/codes/assassins-vs-miners/.evidence/beautify/wp2/after/09-dialogue-portrait-5lines.png>)
+[查看当前剧情对话效果](../.evidence/beautify/wp2/after/09-dialogue-portrait-5lines.png)
 
 目前剧情演出是游戏完成度比较高的部分，不建议大改。
 
@@ -301,7 +301,7 @@
 
 # 五、寝室探索
 
-[查看当前寝室探索界面](</Users/kuangshensheng/codes/assassins-vs-miners/.evidence/beautify/wp2/after/03-explore-near-zheng.png>)
+[查看当前寝室探索界面](../.evidence/beautify/wp2/after/03-explore-near-zheng.png)
 
 寝室是玩家第一次真正操作角色的场景，它承担的是整个游戏的操作教学。
 
@@ -360,7 +360,7 @@
 
 **这是我认为下一轮最值得重点投入的部分。**
 
-[查看当前御膳房探索界面](</Users/kuangshensheng/codes/assassins-vs-miners/.evidence/beautify/wp4/after/01-explore.png>) · [查看敌人视野表现](</Users/kuangshensheng/codes/assassins-vs-miners/.evidence/beautify/wp4/after/02-kitchen-cones.png>)
+[查看当前御膳房探索界面](../.evidence/beautify/wp4/after/01-explore.png) · [查看敌人视野表现](../.evidence/beautify/wp4/after/02-kitchen-cones.png)
 
 御膳房同时具有：
 
@@ -427,7 +427,7 @@
 - 否则按正常速度行走。
 - 即使只是轻微推动，方向也会被归一化，并以固定行走速度移动。
 
-参考：[御膳房移动逻辑](</Users/kuangshensheng/codes/assassins-vs-miners/src/scenes/ch01-kitchen-scene.ts#L2563-L2589>)、[方向归一化](</Users/kuangshensheng/codes/assassins-vs-miners/src/map/core/collision.ts#L49-L54>)。
+参考：御膳房移动逻辑（本地取证：`src/scenes/ch01-kitchen-scene.ts#L2563-L2589`，不入库）、方向归一化（本地取证：`src/map/core/collision.ts#L49-L54`，不入库）。
 
 这对潜行游戏不够友好。
 
@@ -505,7 +505,7 @@
 
 同一个动作可能通过多个位置同时表达。
 
-参考：[御膳房交互提示](</Users/kuangshensheng/codes/assassins-vs-miners/src/scenes/ch01-kitchen-scene.ts#L3861-L3899>)。
+参考：御膳房交互提示（本地取证：`src/scenes/ch01-kitchen-scene.ts#L3861-L3899`，不入库）。
 
 建议区分职责：
 
@@ -594,7 +594,7 @@
 
 但使用的仍然是普通剧情选择框，界面上没有对应的倒计时进度。
 
-参考：[应答窗口实现](</Users/kuangshensheng/codes/assassins-vs-miners/src/scenes/ch01-kitchen-scene.ts#L5149-L5169>)、[限时参数](</Users/kuangshensheng/codes/assassins-vs-miners/src/story/ch01-kitchen-follow.ts#L28-L43>)。
+参考：应答窗口实现（本地取证：`src/scenes/ch01-kitchen-scene.ts#L5149-L5169`，不入库）、限时参数（本地取证：`src/story/ch01-kitchen-follow.ts#L28-L43`，不入库）。
 
 我建议改为：
 
@@ -634,7 +634,7 @@
 
 这套教程文字直接用于手机界面，没有按照设备进行区分。
 
-参考：[教程文案](</Users/kuangshensheng/codes/assassins-vs-miners/src/story/tutorials.ts#L81-L101>)。
+参考：教程文案（本地取证：`src/story/tutorials.ts#L81-L101`，不入库）。
 
 应改成两套表现：
 
@@ -652,7 +652,7 @@
 
 # 七、战斗界面与操作
 
-[当前战斗界面](</Users/kuangshensheng/codes/assassins-vs-miners/.evidence/beautify/wp3/after/battle-02b-mid.png>) · [技能选择窗口](</Users/kuangshensheng/codes/assassins-vs-miners/.evidence/beautify/wp3/after/battle-04-skill-modal.png>) · [战败结算](</Users/kuangshensheng/codes/assassins-vs-miners/.evidence/beautify/wp3/after/battle-07-defeat.png>)
+[当前战斗界面](../.evidence/beautify/wp3/after/battle-02b-mid.png) · [技能选择窗口](../.evidence/beautify/wp3/after/battle-04-skill-modal.png) · [战败结算](../.evidence/beautify/wp3/after/battle-07-defeat.png)
 
 战斗是我认为第二个应该重点打磨的模块。
 
@@ -867,7 +867,7 @@
 
 # 八、角色与物品界面
 
-[当前角色界面](</Users/kuangshensheng/codes/assassins-vs-miners/.evidence/beautify/wp5/after/04-menu-character.png>) · [当前物品界面](</Users/kuangshensheng/codes/assassins-vs-miners/.evidence/beautify/wp5/after/05-menu-items.png>)
+[当前角色界面](../.evidence/beautify/wp5/after/04-menu-character.png) · [当前物品界面](../.evidence/beautify/wp5/after/05-menu-items.png)
 
 ## 1. 角色页面应该更像角色档案
 
@@ -931,7 +931,7 @@
 
 现在的物品列表是按物品定义生成的，即使数量为零，也可能进入列表。
 
-参考：[物品列表逻辑](</Users/kuangshensheng/codes/assassins-vs-miners/src/ui/rpg-menu-model.ts#L203-L218>)。
+参考：物品列表逻辑（本地取证：`src/ui/rpg-menu-model.ts#L203-L218`，不入库）。
 
 建议：
 
@@ -956,7 +956,7 @@
 
 # 九、任务系统
 
-[当前任务详情界面](</Users/kuangshensheng/codes/assassins-vs-miners/.evidence/beautify/wp5/after/08-quest-detail-tracked.png>)
+[当前任务详情界面](../.evidence/beautify/wp5/after/08-quest-detail-tracked.png)
 
 目前已经有任务列表、任务详情、追踪、屏内星标和屏外箭头，基础功能已经足够。
 
@@ -1013,7 +1013,7 @@
 
 # 十、菜单、设置与存读档
 
-[当前游戏菜单](</Users/kuangshensheng/codes/assassins-vs-miners/.evidence/beautify/wp5/after/01-menu-root.png>) · [当前存档界面](</Users/kuangshensheng/codes/assassins-vs-miners/.evidence/beautify/wp5/after/02-menu-save.png>)
+[当前游戏菜单](../.evidence/beautify/wp5/after/01-menu-root.png) · [当前存档界面](../.evidence/beautify/wp5/after/02-menu-save.png)
 
 ## 1. 游戏菜单应该更加直接
 
@@ -1104,7 +1104,7 @@
 
 # 十一、失败与结算体验
 
-[当前御膳房失败卡](</Users/kuangshensheng/codes/assassins-vs-miners/.evidence/beautify/wp5/after/12-fail-card.png>) · [当前章节结束卡](</Users/kuangshensheng/codes/assassins-vs-miners/.evidence/beautify/wp5/after/11-end-card.png>)
+[当前御膳房失败卡](../.evidence/beautify/wp5/after/12-fail-card.png) · [当前章节结束卡](../.evidence/beautify/wp5/after/11-end-card.png)
 
 ## 1. 失败时应该告诉玩家发生了什么
 

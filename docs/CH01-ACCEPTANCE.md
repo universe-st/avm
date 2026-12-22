@@ -1,8 +1,10 @@
-# 第一章第一节《寝室》验收记录
+# 第一章验收总记录（第一节《寝室》起，含御膳房 / 战斗 / 探索攻击 / 教学与邮箱反馈）
+
+> 说明（2026-12-22 文档整理）：本文档最初是 2026-10-25 的第一章第一节验收记录，后续各节（§7.1 御膳房、战斗系统、A/B/C 系列 UI 任务、邮件反馈、§64/§65 探索攻击与恢复键等）都追加在这里，是**只追加的验收档案**；最新状态请配合 `docs/INDEX.md` 与 `src/` 阅读。
 
 - 日期：2026-10-25
 - 范围：开幕之后的第一章第一节——寝室单房间探索、小白登场、首次梦域、1v1 剧情战（必败）、战后「从宫殿逃出之后」（三分支提问 + 黑屏胁迫）、结束卡。
-- 文案真值：`src/story/ch01-dorm.ts`
+- 文案真值：`src/story/ch01-dorm.ts`（御膳房见 `ch01-kitchen*.ts`，金殿见 `ch01-palace.ts`）
 - 流程真值：`src/story/ch01-flow.ts`
 - 地图：`src/map/rooms/ch01-dorm.ts`（11×15，单房间，无地毯）
 - 战斗：`src/battle/data/ch01-first.ts`、`src/battle/data/ch01-kitchen.ts`、`src/battle/core/battle.ts`、`src/battle/codex.ts`（v3.3 十一点位四三四/真实网格坐标判定/无转向行动/多怪/技能窗/图鉴/闪避/血条动画/纯地面；规则见 `docs/DESIGN-BATTLE.md`）

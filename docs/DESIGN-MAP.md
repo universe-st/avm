@@ -2,7 +2,7 @@
 
 > **2026-10-31 转向**：第一章探索改为**单张连续地图**（不再“一屏一屋”），核心玩法定为**玩家视野 + 敌人视野 + 背后偷袭**。**活动真值**是 [`DESIGN-CH01-EXPLORE.md`](DESIGN-CH01-EXPLORE.md) 与 [`DESIGN-KITCHEN-MAP.md`](DESIGN-KITCHEN-MAP.md)；本文的**房间图（§4）、锚点/稳定度（原 §7.2）、房间制小地图（§11.2）、地图↔战斗四档接敌（§9）** 标记为**已作废/历史参考**，不再按它们实现第一章。
 >
-> 状态：M1a 已实现单房间子集（2026-10-29 起为 33×54 俯视寝室、32px 地图缩小到 720 宽、ASCII 碰撞、交互、固定相机）。2026-10-31 起第一章第二节按单张 32×64 御膳房地图设计（未实现）。
+> 状态：**历史设计稿（部分作废）**。M1a 已实现：寝室（33×54 整图俯视）、御膳房（32×64 单张连续地图）、慈宁宫（48×72 露天宫苑）。本文的当前运行真值分别在 `src/map/rooms/` 与 [DESIGN-CH01-EXPLORE.md](DESIGN-CH01-EXPLORE.md)、[DESIGN-KITCHEN-MAP.md](DESIGN-KITCHEN-MAP.md)、[CINING-MAP-C1.md](CINING-MAP-C1.md)；本文 §4/§7.2/§9/§11.2 等旧章节仅作历史参考。
 >
 > 关联文档：[第一章探索玩法](DESIGN-CH01-EXPLORE.md)、[御膳房地图](DESIGN-KITCHEN-MAP.md)、[战斗系统](DESIGN-BATTLE.md)、[剧情圣经](STORY-BIBLE.md)、[美术风格](ART-STYLE.md)、[舞台预览](STAGE-PREVIEW.md)、[资源规范](RESOURCE-SPEC.md)。
 

@@ -2,20 +2,23 @@
 
 竖屏回合制 RPG。现实是当代中国县城高中，梦里是别人的梦域——你扮演被灵能族征召的「刺客」，在矿工把梦主挖空之前解离梦域。
 
-> 当前为 **M1a · 第一章第三节《慈宁宫》**（发布版本 **0.1.102**）：正式流程已从寝室、御膳房串到慈宁宫——48×72 露天宫苑、白雾三态、双线潜入、身份门/铃门/四狮机关、20 个可选宝箱与两类敌人遭遇战，无新增剧情；0.1.102 为全量代码审查与优化版（视野提速约 2.8×、演员/宝箱/宫苑逐帧空转收敛、战斗预计伤害与存档/坐标正确性修复），详见 [全量代码审查与优化](docs/OPTIMIZATION-2026-12-20.md)。
+> 当前版本 **0.1.114（versionCode 115）**，范围为 **M1a · 第一章（第一至三节）**。
+> 正式流程：标题 → 开幕文字过场 → 开场动画 → 第一章第一节《寝室》→ 金殿剧情战 → 准备阶段 → 第二节《御膳房》→ 第三节《慈宁宫》（首进播放可跳过的 28 句开幕）。坤宁宫只留北出口提示。
+> 发布支持**发布版**与**金手指版**两条构建：独立包名、签名与图标，可同装；金手指版带标题左下角「测试」入口与设置中的属性修改。
+> 完整的文档地图见 **[docs/INDEX.md](docs/INDEX.md)**。
 
 ## 现在能跑什么
 
-- 启动 → 资源加载（真实进度）→ 标题界面
-- 标题界面：开始游戏（播放开幕剧情 → 第一章第一节《寝室》）、设置、制作名单
-- 开幕剧情：5 张配图、逐字文案 + 逐字提示音、流星/白闪/震屏/红脉冲/日期卡；默认手动（每句点一下继续）；右上角两个无边框图标按钮：▶▶ 自动播放（开启时变鎏金）、▶| 跳过；返回键回标题
-- 第一章第一节《寝室》：单房间 11×15 小地图，WASD/摇杆移动、碰撞、目标条、可选调查、逐字对话；叫醒郑卿 → 找手机 → 小白登场 → 梦域金殿 → 1v1 剧情战（必败，攻击固定 1 伤害）→ 被踢回寝室 → 征召 → 结束卡
-- 第一章第二节《御膳房》：五幕探索（落点、门开躲屏风、草堆背刺老肯、跟随应答、看飞机变老麦），有限射程扇形视野与三层暗幕、巡逻警戒、遭遇战；正式完成白闪进入慈宁宫
-- 第一章第三节《慈宁宫》：传膳门白闪后直接进入露天宫苑；白雾三态、西花院/东石院双线、10 秒善变伪装、重映补救、双齿铜钥、双闩门、四狮水流、北出口；太监·幻影与金吾卫两类敌人巡逻、背刺与遭遇战，胜败返场保留已清目标；20 个可选宝箱；坤宁宫只留「暂未开放」的出口提示
-- 素材：人物设定图、角色精灵、周全八方向图（游戏素材大师 sprite 模块）、寝室零部件与梦域金殿背景均由游戏素材大师生成；房间用零部件拼图，不画整张细图
-- 音频：BGM 管理器按场景切曲并交叉淡化（标题曲 ↔ 开幕曲《星夜梦境》 ↔ 第一章寝室/梦域）、首触解锁、音量/静音持久化
-- 资源框架：bundle 清单、按权重进度、串行队列、失败重试/降级、场景门禁、标题页静默预取
-- **舞台预览**：任意场景/CG/战斗可用 `?stage=<id>`、浏览器控制台 `__AVM__.stages` 或预览 HUD 目录单独打开；带 seed/params、资源门禁、确定性重开
+- **启动流程**：资源加载（按权重真实进度）→ 标题界面 → 开幕文字过场（5 张配图、逐字文案与提示音、自动播放/跳过）→ 开场 CG（可跳过）→ 寝室
+- **第一章第一节《寝室》**：单房间探索、交互、逐字对话；叫醒郑卿 → 找手机 → 小白登场 → 入梦 → 金殿 1v1 剧情战（必败）→ 被踢回寝室 → 征召与命名 → 准备阶段（可存档、可再准备）→ 白闪进入御膳房（正式流程无结束卡）
+- **第一章第二节《御膳房》**：五幕探索（落点归位、门开前躲屏风、草堆背刺老肯、跟随应答、看飞机变老麦）、有限射程扇形视野与三层暗幕、巡逻警戒、限时应答与疑心、10 秒背刺善变（可点「恢复」变回本体）、遭遇战；正式完成后白闪进入慈宁宫
+- **第一章第三节《慈宁宫》**：48×72 露天宫苑；首次进入播放可跳过的 28 句开幕；白雾三态、西花院/东石院双线潜入、掌花太监缺瓣金花标记与 30 秒重刷、10 秒善变与重映、身份门/双齿钥/双闩/四狮/北出口；太监·幻影与金吾卫两类敌人、背刺与遭遇战、胜败返场；20 个可选宝箱；坤宁宫仅提示「暂未开放」
+- **战斗系统 v3.3**：十一点位四三四等距布局、真实网格坐标判定、无转向行动、多怪编制与援军、技能窗、小白图鉴、闪避、确定性暴击；三场战斗：金殿剧情战、御膳房遭遇战、慈宁宫遭遇战
+- **成长与菜单**：等级/经验/属性/背包/持续 buff、情绪/品格碎片（各 7×4 档）、技能升级、心图（7 分支 × 4 节点）、识能碎屑兑零钱；角色 / 物品 / 技能 / 心图页签；3 槽存档（localStorage）与「继续游戏」
+- **操作引导**：按需触发的强引导（除目标外遮黑不可点、逐步引导）；新手教学、键鼠与触屏两套文案
+- **素材与音频**：角色八方向静图 + 行走帧、立绘与表情差分、地图/机关/宝箱/桥/锦鲤等正式素材；BGM 按场景显式绑定（标题、开幕、寝室、御膳房、追击、慈宁宫室外等）与全套 SFX
+- **舞台预览**：任意场景/CG/战斗可用 `?stage=<id>`、`__AVM__.stages.go(id)` 或游戏内测试目录单独打开；带 seed/params、资源门禁、确定性重开；预览不写存档
+- **双版构建**：`pnpm android:release:both` 一条命令产出发布版与金手指版签名 APK，上传坚果云交付
 - Web 与 Android（Cordova，minSdk 21，签名 APK）同一套代码
 
 ## 环境
@@ -30,7 +33,7 @@
 pnpm install
 pnpm dev          # http://127.0.0.1:5173
 pnpm build        # 产物在 dist/
-pnpm check        # typecheck + 单测 + 资源清单校验
+pnpm check        # typecheck + vitest + vendor 四包单测 + assets:check + assets:pass
 ```
 
 ## 常用命令
@@ -39,11 +42,16 @@ pnpm check        # typecheck + 单测 + 资源清单校验
 | --- | --- |
 | `pnpm dev` / `pnpm build` / `pnpm preview` | Web 开发 / 构建 / 预览 |
 | `pnpm typecheck` | TypeScript（含 vendor 源码） |
-| `pnpm test` | Vitest 单测（资源、开幕、舞台目录/URL/上下文） |
+| `pnpm test` | Vitest 单测 |
+| `pnpm check` | 类型检查 + 单测 + vendor 测试 + 资源清单/通行格校验 |
 | `pnpm assets:scan` | 扫描 `public/assets` → `src/assets/catalog.gen.json` |
 | `pnpm assets:check` | 校验资源 key 唯一、文件存在、未引用警告 |
-| `pnpm android:debug` | 构建 Web → 同步 Cordova → debug APK |
-| `pnpm android:release` | 生成签名配置 → 构建签名 APK → apksigner 校验 |
+| `pnpm android:release` | 发布版签名 APK（`--edition=release` 默认） |
+| `pnpm android:release:both` | 发布版 + 金手指版两版签名 APK |
+| `pnpm android:release:goldenfinger` / `pnpm android:debug:goldenfinger` | 只打金手指版 |
+| `pnpm smoke:lifecycle` / `pnpm smoke:prep-layout` | 真浏览器冒烟（读档与场景生命周期 / 准备阶段布局） |
+
+版本、签名与产物命名规则见 [构建版本](docs/BUILD-EDITIONS.md) 与 [Android 构建](docs/ANDROID.md)。每次出包 `versionName` 与 `versionCode` 各递增 1，坚果云只保留最新两版。
 
 ## 舞台预览（测试/验收）
 
@@ -56,9 +64,12 @@ open 'http://127.0.0.1:5173/?stage=cg.prologue.disaster&hud=0'
 # 第一章寝室 / 剧情战
 open 'http://127.0.0.1:5173/?stage=scene.ch01.dorm&phase=explore&hud=0'
 open 'http://127.0.0.1:5173/?stage=battle.ch01.first&phase=defeat&hud=0'
-# 第一章第三节慈宁宫（白雾三态 / 机关 / 遭遇战）
+# 第一章第二节御膳房
+open 'http://127.0.0.1:5173/?stage=scene.ch01.kitchen&phase=hide&hud=0'
+open 'http://127.0.0.1:5173/?stage=battle.ch01.kitchen&phase=mid&hud=0'
+# 第一章第三节慈宁宫（含开幕 / 玩法 / 遭遇战）
+open 'http://127.0.0.1:5173/?stage=scene.ch01.cining&phase=opening&hud=0'
 open 'http://127.0.0.1:5173/?stage=scene.ch01.cining&phase=explore&hud=0'
-open 'http://127.0.0.1:5173/?stage=scene.ch01.cining&phase=explore&spot=pool&hud=0'
 open 'http://127.0.0.1:5173/?stage=battle.ch01.cining&phase=mid&hud=0'
 # 战斗契约沙盒：seed + 敌人 + 回合
 open 'http://127.0.0.1:5173/?stage=battle.sandbox&seed=7&enemies=miner.mask,miner.core&turns=10'
@@ -77,57 +88,56 @@ await __AVM__.stages.go('cg.prologue.disaster')
 
 ```
 src/
-  app/         视口、设置、模块表、场景门禁
-  assets/      bundle 清单（唯一真值）与 catalog
-  resource/    AssetService / LoaderScene / 权重与进度
-  audio/       AudioDirector
-  scenes/      Boot / Title / Prologue / Placeholder / CG 查看器 / 战斗沙盒
-  story/       开幕文案与无 Phaser 的剧情时间线
-  dev/         舞台目录、URL/控制台后门、预览 HUD、确定性随机
-  theme/       主题令牌
-  ui/          封面、压暗、开幕视觉层（cinematic.ts）
+  app/         视口、设置、模块表、场景门禁、存档/进度、金手指存储、CiningState
+  assets/      bundle 清单（唯一真值）、key 分组与 catalog.gen.json
+  resource/    AssetService / LoaderScene / 权重与进度 / 释放范围
+  audio/       AudioDirector（SFX）与 BgmManager（曲目表/场景绑定/交叉淡化）
+  scenes/      Boot / Title / Prologue / 开场 CG / 寝室 / 御膳房 / 金殿 / 慈宁宫 / 战斗 / 舞台宿主
+  story/       剧本唯一真值、任务/教程/引导、对话播放器与时间线（无 Phaser）
+  map/         地图数据（rooms）、通行/视野/潜行/巡逻/机关等纯逻辑（core）
+  world/       探索表现层（视野渲染、ExploreAttackController、慈宁宫机关/锦鲤/敌人表现）
+  actors/      角色/敌人/家具等表现与行走动画
+  battle/      战斗纯逻辑（core）与数据（data）
+  rpg/         RunState、等级/属性/经验、掉落/碎片/心图
+  ui/ + theme/ Compose HUD/菜单/对话框/战斗界面与主题令牌
+  dev/         舞台目录、URL/控制台后门、启动器、预览 HUD、确定性随机
+  render/      层级常量与角色深度
 public/assets/ 运行时资源（按 bundle 分目录）
-vendor/phaser-mvvm/  内置的 phaser-mvvm 源码（可改，见 UPSTREAM/PATCHES）
-cordova/       Cordova 工程（www 与 keys 均不入库）
+vendor/phaser-mvvm/  内置的 phaser-mvvm 源码（可改，见 PATCHES.md）
+cordova/       Cordova 工程（www、platforms、keys、build.json 均不入库）
 reference/     小说原文与分卷切片（不参与构建）
-tools/         资源扫描/校验、Cordova 同步与构建
-docs/          架构、资源规范、美术、Android、版权、ADR
+tools/         资源扫描/合成、素材加工、Cordova 同步与构建、冒烟脚本
+docs/          设计、契约、验收记录与文档索引（见 docs/INDEX.md）
+design/        UX 交互规则与 quick-spec
+drama/         短剧改编分镜与历史剧本快照
 ```
 
 ## 文档
 
+完整目录与状态见 **[docs/INDEX.md](docs/INDEX.md)**。常用入口：
+
+- [开发约定（AGENTS.md）](AGENTS.md)（硬规则、验证清单、已知坑）
 - [架构](docs/ARCHITECTURE.md)
+- [文档总索引](docs/INDEX.md)
 - [渲染层级与模块边界](docs/RENDER-LAYERS.md)
-- [对话 cue 契约（状态型 vs 表现型 + 跳过）](docs/CUE-CONTRACT.md)
-- [资源规范与预加载规则](docs/RESOURCE-SPEC.md)
-- [美术风格](docs/ART-STYLE.md)
-- [Android 构建与签名](docs/ANDROID.md)
-- [素材版权记录](docs/ASSET-CREDITS.md)
-- [剧情圣经（简版）](docs/STORY-BIBLE.md)
-- [地图系统设计（俯视探索）](docs/DESIGN-MAP.md)
-- [战斗系统设计（回合制）](docs/DESIGN-BATTLE.md)
-- [第一章第一节验收](docs/CH01-ACCEPTANCE.md)
-- [第一章第三节慈宁宫验收](docs/CINING-ACCEPTANCE.md)
-- [开幕剧情验收](docs/PROLOGUE-ACCEPTANCE.md)
-- [M0 验收记录](docs/M0-ACCEPTANCE.md)
-- [舞台预览与测试后门](docs/STAGE-PREVIEW.md)
-- [ADR 0005：舞台预览目录](docs/adr/0005-stage-preview.md)
-- [开发约定](AGENTS.md)
+- [对话 cue 契约](docs/CUE-CONTRACT.md) / [台词排版](docs/DIALOGUE-TYPOGRAPHY.md)
+- [资源规范](docs/RESOURCE-SPEC.md) / [美术风格](docs/ART-STYLE.md) / [素材管线](docs/ASSET-PIPELINE.md)
+- [战斗](docs/DESIGN-BATTLE.md) / [RPG](docs/DESIGN-RPG.md) / [养成](docs/DESIGN-GROWTH.md) / [存档](docs/SAVE-SYSTEM.md)
+- [御膳房探索](docs/DESIGN-CH01-EXPLORE.md) / [御膳房剧本](docs/CH01-KITCHEN-SCRIPT.md) / [慈宁宫地图](docs/CINING-MAP-C1.md)
+- [构建版本](docs/BUILD-EDITIONS.md) / [Android 构建](docs/ANDROID.md) / [App 图标](docs/APP-ICON.md)
+- [舞台预览与测试后门](docs/STAGE-PREVIEW.md) / [操作引导规则](docs/ONBOARDING.md)
+- [第一章验收总记录](docs/CH01-ACCEPTANCE.md) / [慈宁宫验收](docs/CINING-ACCEPTANCE.md)
+- [素材版权与生成记录](docs/ASSET-CREDITS.md) / [BGM](docs/AUDIO-BGM.md)
 
 ## 已知限制
 
-- 第一章第二节《御膳房》五幕与正式流程已接入（[探索玩法](docs/DESIGN-CH01-EXPLORE.md)、[地图](docs/DESIGN-KITCHEN-MAP.md)）；正式完成不再弹「养心殿待续」，`kitchen.done` 白闪直接进慈宁宫，预览仍保留原结束卡。
-- 第一章第三节《慈宁宫》已通过 C1–C6 六项验收（[验收记录](docs/CINING-ACCEPTANCE.md)）；未覆盖真机 / Android WebView、788 宽全路线与正式零箱全流程（完整路线为预览 + 两处背刺定位），20 箱全收集使用预置测试档与逐箱落位；坤宁宫未实现，只保留北出口提示。
-- 第一场战斗是剧情战：1v1、攻击/防御、固定 1 伤害、3 回合必败；不是完整战斗系统。
-- 寝室是单房间；门、巡逻、视线、潜行、善变等仍按 `docs/DESIGN-MAP.md` 后置。2026-10-31 起第一章第二节改为单张御膳房地图，**删除「锚点」说法**。
-- 音频仍是程序化占位，正式版计划用游戏素材大师 music/sfx 重做。
-- `battle.sandbox` 仍是契约自检页；真实战斗条目还有 `battle.ch01.first`、`battle.ch01.kitchen`、`battle.ch01.cining`。
-- 开幕配图为 1080×1920 WebP，5 张解码约 41 MB；低端机若出现纹理压力可降到 900×1600（代码不变）。
-- 开幕正文是 Phaser Text，暂未接 DOM a11y 镜像；跳过按钮可键盘/读屏访问。
-- 标题主视觉/徽记/BGM/点击音效是首版 AI 素材；M1 会按最终风格重做并补 UI 图集。
-- minSdk 21 是低于 cordova-android 15 默认 24 的降级，目前只在 API 36 模拟器验证；API 21 真机待测。
-- 字体暂用系统字（PingFang / Noto），尚未内置方舟像素字体子集。
+- **坤宁宫未实现**：慈宁宫北出口只记录探索完成并提示暂未开放；未经确认不扩章节。
+- **多可操控角色、EP/核心暴露、Boss** 未接入；学校地图与小卖部未做；幸福/尴尬等情绪与部分品格碎片暂无剧情掉落来源（预览可补足演示）。
+- 慈宁宫解谜引导台词剧本仍在待审（未接入游戏）；御膳房第四幕 60 秒剧本善变不接「恢复」键（只有背刺 10 秒伪装接恢复）。
+- 第一章第二节/第三节的**实体手机全流程**与两版 APK 同装冒烟仍是发布前人工验收项；minSdk 21 只在 API 36 模拟器验证。
+- 开场 CG 的 DOM 视频直显不进入 Phaser 纹理；a11y 仍沿用框架默认，未做完整无障碍适配。
+- 0.1.114 APK 基于提交 `d7f3c00` 构建；之后的 `5ba7c1d`（慈宁宫太监台词措辞修正）需在下次发版时重新打包带上。
 
 ## 密钥
 
-发布签名在 `cordova/keys/`，**不入库、不上传网盘**。密码在 `cordova/keys/keystore.properties`（600），`cordova/build.json` 由 `tools/make-build-json.mjs` 临时生成（gitignore）。请把 `cordova/keys/` 离线双备份；keystore 丢失将无法覆盖升级。
+发布签名与金手指版签名都在 `cordova/keys/`，**不入库、不上传网盘**。密码在 `cordova/keys/keystore.properties`（600），`cordova/build.json` 由 `tools/make-build-json.mjs` 临时生成（gitignore）。请把 `cordova/keys/` 离线双备份；keystore 丢失将无法覆盖升级。

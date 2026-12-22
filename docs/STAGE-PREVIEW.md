@@ -1,6 +1,6 @@
 # 舞台预览与测试后门
 
-> 状态：v1.5（2026-11-22，战斗 v3.1：行动表 64 / 技能窗 / 图鉴 / 落点选择）
+> 状态：v1.6（2026-12-22 文档整理：与 0.1.114 的舞台目录对齐；三场战斗、慈宁宫开幕/探索、开场 CG、金手指版测试入口与构建期摇树说明均在 §13）。唯一真值仍是 `src/dev/stage-catalog.ts`。
 > 适用：Web、Android（Cordova）、自动化测试、人工验收
 > 唯一真值：`src/dev/stage-catalog.ts`
 > 相关 ADR：[0005-stage-preview.md](adr/0005-stage-preview.md)

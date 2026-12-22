@@ -2,6 +2,8 @@
 
 ## 0. 当前阶段
 
+**当前版本 0.1.114（versionCode 115）· 文档/记忆整理基线（2026-12-22）**：文档地图见 **[docs/INDEX.md](docs/INDEX.md)**（按「入口 / 契约 / 有效设计 / 记录 / 历史计划 / ADR」分类，新增或移动文档必须同步）。最近交付：0.1.110–0.1.112 邮件 266–275（慈宁宫回程御膳房与多轮美术/白雾/水面修正、慈宁宫 28 句开幕、闪避专属反馈与 65% 时机）；0.1.113（太监专属立绘改用 Seedream 5.5 原生 Alpha 重新生成、战斗暴击强化 56px 标语/64px 伤害/红金爆裂）；0.1.114（慈宁宫开幕润色稿：旁白统一第二人称、补变身内心独白）。发版提交 `d7f3c00` 之后的 `5ba7c1d`（太监台词改「得了新主子的宠」）**尚未重新打包进 APK**。实体手机全流程、两版 APK 同装冒烟仍是发布前人工项。完整文档索引与每篇状态以 [docs/INDEX.md](docs/INDEX.md) 为准。
+
 **2026-12-20 0.1.109（versionCode 110）：金手指版与发布版独立安装身份**：金手指版改为独立包名 `com.universest.avm.goldenfinger`、显示名 `刺客vs矿工·金手指版`、独立签名 `cordova/keys/avm-goldenfinger.keystore`（gitignored，新证书 SHA-256 `C3:96:31:…:EA:50`）与左下角带金手指角标的图标目录 `cordova/res/icon/android-goldenfinger/`（生成器 `tools/make-goldenfinger-icon.py`，预览 `docs/images/build-editions/goldenfinger-icon.png`）；发布版保持原包名 `com.universest.avm`、原图标、原签名，可覆盖升级。真值 `tools/build-edition.mjs` 的 `ANDROID_EDITIONS` / `renderCordovaConfig()`；`cordova/config.xml` 仍是发布版基准（构建时临时渲染、`finally` 恢复）；切换包名前须把 `MainActivity.java` 迁到目标包名目录（Cordova prepare 不会去旧目录找，见 `tools/build-android.mjs` 的 `relocateCordovaActivity`）；`make-build-json.mjs --edition=` 选择对应签名配置；`verify-app-icon.py <apk> --edition=` 可按版本身份逐像素校验图标。详见 [构建版本](docs/BUILD-EDITIONS.md)、[Android 构建](docs/ANDROID.md)、[App 图标](docs/APP-ICON.md)。
 
 **2026-12-20 邮件 264/265 发版 0.1.108（versionCode 109）**：①打包新增金手指版/发布版：`--edition=goldenfinger|release`、`--both-editions`（`pnpm android:release:both` 一条命令两版签名包）；金手指版带标题左下角「测试」入口和设置「金手指」可改当前周目等级/经验/HP/零钱/背包，发布版构建期摇掉测试与修改入口；测试面板音乐区折叠成「音乐 · 共 N 首」按钮，展开两列六行全部可点。详见 [构建版本](docs/BUILD-EDITIONS.md)。②两场景背刺 10 秒变身时，底部攻击槽变「恢复」（桌面 `[K] 恢复` / 触屏「恢复」），点击或按 K 立刻变回周全本体、清替身与倒计时、恢复攻击；映射/文案/图标唯一真值 `src/ui/attack-slot.ts`，第四幕 60 秒剧本善变仍隐藏不接恢复。护栏 `test/attack-slot.test.ts`。两版签名 APK 已上传坚果云；以后打包传坚果云默认传两版，上传返回 OK 即完成，不再默认下载回读（用户 2026-12-20 指示）。
@@ -16,9 +18,9 @@
 
 M1a。已交付：M0.9 的全部内容 + 第一章第一节《寝室》（单房间探索、小白登场、第一场剧情战、战后征召与命名、准备阶段；**正式流程没有结束卡**，收尾直接进第二节，结束卡只在预览里出现）
 + 第一章第二节《御膳房》（五幕探索：落点/门开躲屏风/草堆背刺变老肯/跟随应答/看飞机变老麦、约一屏半的有限射程扇形视野与三层暗幕、遭遇战）
-+ 第一章第三节《慈宁宫》（48×72 露天宫苑：白雾三态、西花院/东石院双线潜入、背刺善变与 10 秒伪装、身份门/铃门/双闩/四狮/北出口、20 个可选宝箱、慈宁宫遭遇战与胜败返场；无新增剧情与过场，坤宁宫只留出口提示）。
++ 第一章第三节《慈宁宫》（48×72 露天宫苑：首次正式进入播放可跳过的 28 句开幕（`src/story/ch01-cining-opening.ts`，`openingSeen`，预览 `phase=opening`）、白雾三态、西花院/东石院双线潜入、背刺善变与 10 秒伪装、身份门/铃门/双闩/四狮/北出口、20 个可选宝箱、慈宁宫遭遇战与胜败返场；坤宁宫只留出口提示）。
 
-**正式流程已串起来**：标题 → 开幕 → 寝室 → 金殿剧情战 → （白闪）直接进入御膳房 → 传膳门白闪直接进入慈宁宫。
+**正式流程已串起来**：标题 → 开幕 → 开场 CG → 寝室 → 金殿剧情战 → 准备阶段 → 御膳房 → 传膳门白闪直接进入慈宁宫（首进 28 句开幕，可跳过）→ 北出口提示坤宁宫暂未开放。
 （2026-12-05 邮件 uid=238：第一节「第一节 · 完」结束卡已从正式流程移除，预览 `preview === true` 仍弹原卡。）
 （2026-12-19：御膳房正式完成不再弹「养心殿待续」结束卡，`kitchen.done` 直接进慈宁宫；预览仍保留原结束卡。）
 检查点 `dorm.*` / `ch01.complete` / `kitchen.explore` / `kitchen.done` / `cining.explore`，标题「继续游戏」可直达御膳房或慈宁宫。
@@ -54,12 +56,13 @@ M1a。已交付：M0.9 的全部内容 + 第一章第一节《寝室》（单房
 ```bash
 pnpm dev            # 5173
 pnpm build          # dist/
-pnpm check          # typecheck + vitest + assets:check
+pnpm check          # typecheck + vitest + vendor 四包测试 + assets:check + assets:pass
 pnpm test
 pnpm assets:scan    # 资源字节 → catalog.gen.json
 pnpm assets:check   # key 唯一 / 文件存在
-pnpm android:debug
-pnpm android:release
+pnpm android:debug  # 发布版 debug APK
+pnpm android:release:both   # 发布版 + 金手指版签名 APK（默认交付两版）
+pnpm smoke:lifecycle        # 真浏览器生命周期冒烟（需本机 playwright-core + Chromium）
 ```
 
 ## 2. 硬规则

@@ -1,6 +1,6 @@
 # 战斗系统设计（v3.3 · 十一点位四三四 / 无转向行动 / 多怪 / 技能窗 / 小白图鉴）
 
-> 状态：**v3.3 已实现并接入第一章两场战斗**。金殿剧情战仍为 1 怪必败；御膳房为双怪。
+> 状态：**v3.3 已实现并接入第一章三场战斗**：金殿剧情战（1 怪、必败）、御膳房遭遇战（双怪/动态编制）、慈宁宫遭遇战（太监·幻影 / 金吾卫，动态编制与先手沿用）。闪避与暴击反馈见 §下方对应小节与 `docs/CH01-ACCEPTANCE.md` §63–§65。
 > 战场为 **11 点位（四三四）**，判定改按真实网格坐标算角度（邻点方向相差 60°）。
 > v3.1 战场不画意图/常驻名牌/点位圈/朝向/目标白圈（**当前选中敌人脚下的闪烁绿圈、头顶名字/血条例外**），属性只在小白图鉴；攻击先弹技能窗；防御平减；解离突刺非背袭命中且有空位时可选落点。
 > 多人队伍（多个可操控角色）只做了数据结构预留，队伍 UI/换人仍后置。
@@ -362,7 +362,7 @@ hitPointsFor(origin, aim, hit): SlotId[]
 - 追踪剧情（`pair`/`haystack`/`return`/`follow`）里被巡逻或老麦/老肯看见是**判负**，不进入本表：
   见 `src/story/ch01-kitchen-detection.ts` 与 `docs/CH01-KITCHEN-SCRIPT.md` §3.3。
 
-## 7. 两场战斗
+## 7. 三场战斗
 
 ### 7.1 金殿·矿工（`battle.ch01.first`）
 
@@ -417,6 +417,14 @@ hitPointsFor(origin, aim, hit): SlotId[]
 2. **舞台预览**：`?stage=battle.ch01.kitchen&enemies=4|8&initiative=party|enemy&chase=1` 直接造一场
    （`chase=1` = 按「被追击进入」演：战斗曲用《梁上君子 · 追击》）。
    不传 `enemies` 时仍是 `CH01_KITCHEN_BATTLE`（双怪静态配置，留给预览兜底/旧验收）。
+
+### 7.4 慈宁宫遭遇战（`battle.ch01.cining`）
+
+- 与御膳房共用 `BattleCh01Scene` 与动态编制/先手规则；对手只有两类：**太监·幻影**（`eunuch-phantom`）与**金吾卫**（`guard-phantom`，矿工伪造），技能/帧条见 §7.3.1。
+- 正式流程：慈宁宫被追上/主动攻击进入，按 `kinds`（`eunuch` / `guard`）与追击来源生成场上 2 只 + 援军；`initiative` 沿用现有先手判定；胜利掉落含金吾卫的勤奋的残片与情绪类掉落（见 `src/rpg/drops.ts`）。
+- 胜败返场回到遇敌点并保留已清目标/已开宝箱/机关状态（`CiningState`）；被清除的掌花太监 30 秒后重刷（`flowerRespawnMs`）。
+- 战斗底图来自 `battle.cining`（庭院）；`phase=victory` 预览用 Lv6 演示队伍经真实 reducer 演算（仅预览）。
+- 细节见 [CINING-IMPLEMENTATION.md](CINING-IMPLEMENTATION.md)、[STAGE-PREVIEW.md](STAGE-PREVIEW.md) 的 `battle.ch01.cining` 条目与 `test/cining-*.test.ts`。
 
 ## 8. 表现与音效
 

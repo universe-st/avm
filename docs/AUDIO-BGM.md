@@ -67,7 +67,7 @@ bgmManager.enterScene(this, this.setup.chase === true ? sceneTrack('ch01KitchenC
 
 战斗场景在**判定胜利的那一刻** `bgmManager.play('ch01Victory')`：战斗曲淡出、胜利曲进去（fadeIn 220ms），
 随后才弹结算面板；旧的 `audio.sfx.battle_victory` 号角不再播放（和新曲叠在一起会双响）。
-资源在 **`battle.common`**（两场战斗 + 多怪沙盒都加载），不在 `ch01.bgm`——胜利曲只有战斗场景需要。
+资源在 **`battle.common`**（三场战斗 + 多怪沙盒都加载），不在 `ch01.bgm`——胜利曲只有战斗场景需要。
 
 - 曲子：**28.0s、-16.3 LUFS / TP -5.0 dBFS、MP3 128 kbps / 44.1 kHz 立体声**；首尾 0.25s/0.4s 淡化，`loop:true`。
 - **不是场景绑定**：不要写进 `SCENE_BGM`，否则读档/重进战斗也会从头放胜利曲。
@@ -83,7 +83,7 @@ bgmManager.enterScene(this, this.setup.chase === true ? sceneTrack('ch01KitchenC
 
 - 曲子：**52.0s、−16.1 LUFS / TP −5.1 dBTP、MP3 128 kbps / 44.1 kHz 立体声、833,036 B**；可循环。
   出处（任务 / Suno 模型 / 截取区间 / 提示词）见 `docs/ASSET-CREDITS.md` §24。
-- 资源在 **`battle.common`**（两场战斗 + 多怪沙盒都加载），不是 `ch01.bgm`——它只有战斗场景需要。
+- 资源在 **`battle.common`**（三场战斗 + 多怪沙盒都加载），不是 `ch01.bgm`——它只有战斗场景需要。
 - **不是场景绑定**：不要写进 `SCENE_BGM`，否则读档/重进战斗也会从头放失败曲。
 - **回御膳房/重开/回标题后不能还在响**：与胜利曲同一条路径——下一个场景 `create()` 的
   `enterScene` 按自己的绑定从 0 起播，失败曲随旧场景交叉淡出销毁。
@@ -241,5 +241,5 @@ __avmBgm.bindingOf('ch01-dorm')  // 某场景当前生效的绑定（含改绑�
 ```
 
 验收口径：标题 →「继续游戏」进任一检查点后，`currentId` 必须是该场景的曲目、`audio.bgm.title` 不能再响；
-**每次进场景 `positionMs` 应从 0 开始、`instanceId` 变化**；同一首跨场景（如两场战斗）不续播。`hold` 场景（CG 预览/沙盒）除外。
+**每次进场景 `positionMs` 应从 0 开始、`instanceId` 变化**；同一首跨场景（如三场战斗）不续播。`hold` 场景（CG 预览/沙盒）除外。
 **战斗开场卡**：`introOpen=true` 时 `currentId` 不应是 `ch01Battle`；关闭 `intro` 后 `currentId=ch01Battle`、`positionMs≈0`，1 秒后约 1000ms。

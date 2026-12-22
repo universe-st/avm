@@ -1,6 +1,6 @@
 # 御膳房地图设计（第一章第二节 · 单张连续地图）
 
-> 状态：设计稿 v0.1（2026-10-31）。**未实现**；实现时以本文坐标 + `pass-grid.json` 为准。
+> 状态：**已实现**（2026-11 起；2026-12-22 文档整理更新状态头）。坐标与 `pass-grid.json` 以 `src/map/rooms/ch01-kitchen.ts` 与 `test/kitchen-room.test.ts` 为运行真值；本文保留设计依据、碰撞/躲藏/箱位/视野几何说明。
 > 关联：[第一章探索玩法](DESIGN-CH01-EXPLORE.md)、[地图系统](DESIGN-MAP.md)、[剧情圣经](STORY-BIBLE.md)、[美术风格](ART-STYLE.md)、[资源规范](RESOURCE-SPEC.md)。
 
 ## 0. 一句话
