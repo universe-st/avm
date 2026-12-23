@@ -418,6 +418,13 @@ export function unmountStageHud(): void {
     window.removeEventListener('keydown', keydownHandler, true);
     keydownHandler = null;
   }
+  // 错误/提示 toast 挂在 body 顶层，不属于 root：卸载预览时要一起收掉，否则会盖住标题画面。
+  toast?.remove();
+  toast = null;
+  if (toastTimer !== null) {
+    window.clearTimeout(toastTimer);
+    toastTimer = null;
+  }
   root?.remove();
   root = null;
   bar = null;

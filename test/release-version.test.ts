@@ -50,6 +50,9 @@ describe('发版版本字段护栏', () => {
   it('versionCode 非正整数或缺失会拒绝构建', () => {
     expect(check(fixture('0.1.200', '0.1.200', '0')).stderr).toContain('正安全整数');
     expect(check(fixture('0.1.200', '0.1.200', 'latest')).stderr).toContain('正安全整数');
+    // Android / Google Play 上限 2100000000；超出必须拒绝。
+    expect(check(fixture('0.1.200', '0.1.200', '2100000001')).status).toBe(1);
+    expect(check(fixture('0.1.200', '0.1.200', '2100000000')).status).toBe(0);
     const root = fixture('0.1.200', '0.1.200', '201');
     writeFileSync(join(root, 'cordova/config.xml'), '<widget id="avm" version="0.1.200">');
     expect(check(root).stderr).toContain('缺少 android-versionCode');

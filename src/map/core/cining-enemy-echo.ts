@@ -139,8 +139,15 @@ export class CiningEchoWalker {
       this.pauseValue = Math.max(0, this.def.pauseMs);
       this.scanClock = 0;
       this.scanBaseFacing = this.facingValue;
-      if (this.pauseValue <= 0 && this.arrivals >= this.points.length) {
-        this.finishedValue = true;
+      if (this.pauseValue <= 0) {
+        // pauseMs=0 的多路点：到达当帧就转向下一个路点，否则下一帧仍盯回当前路点，
+        // 每帧累加 arrivals，几帧后就在半路误判 finished（与 PatrolUnit 同一坑）。
+        this.waypointValue = this.points.length > 1
+          ? (this.waypointValue + 1) % this.points.length
+          : 0;
+        if (this.arrivals >= this.points.length) {
+          this.finishedValue = true;
+        }
       }
       return;
     }

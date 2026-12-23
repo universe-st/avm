@@ -36,6 +36,7 @@ describe('sync-cordova 只同步 Web 产物', () => {
     roots.push(root);
     write(root, 'dist/index.html', '<html></html>');
     write(root, 'dist/assets/app.js', 'console.log(1)');
+    write(root, 'dist/assets/app.js.map', '{}');
     write(root, 'dist/fonts/pixel.woff2', 'font');
     write(root, 'dist/android/old.apk', 'apk');
     write(root, 'dist/another.apk', 'apk');

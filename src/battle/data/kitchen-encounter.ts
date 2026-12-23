@@ -11,6 +11,7 @@ import {
   type KitchenEnemyKind,
   type KitchenEnemyTemplate,
 } from './kitchen-battle';
+import { enemySetupFromTemplate } from './enemy-template';
 import { defaultParty } from './party';
 
 export type { KitchenEnemyKind } from './kitchen-battle';
@@ -79,22 +80,8 @@ export function buildKitchenEncounter(input: KitchenEncounterInput): BattleSetup
         : KITCHEN_ENEMY_TEMPLATES[kind];
     const chosen = template ?? KITCHEN_SHADE_PHANTOM;
     const seq = (perType.get(chosen.type) ?? 0) + 1;
-    perType.set(template.type, seq);
-    return {
-      id: `${chosen.type}#${seq}`,
-      codexId: chosen.type,
-      name: chosen.name,
-      hp: chosen.hp,
-      level: chosen.level,
-      crit: chosen.crit,
-      atk: chosen.atk,
-      spd: chosen.spd,
-      ...(chosen.defense === undefined ? {} : { defense: chosen.defense }),
-      ...(chosen.dodge === undefined ? {} : { dodge: chosen.dodge }),
-      skills: chosen.skills,
-      art: chosen.art,
-      behavior: chosen.behavior,
-    };
+    perType.set(chosen.type, seq);
+    return enemySetupFromTemplate(chosen, `${chosen.type}#${seq}`);
   };
 
   const all = Array.from({ length: group.total }, (_value, index) => makeEnemy(index));

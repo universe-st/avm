@@ -43,14 +43,36 @@ export const ANDROID_EDITIONS = {
     displayName: '刺客vs矿工·金手指版',
     iconDir: 'res/icon/android-goldenfinger',
     signingProperties: 'keystore.goldenfinger.properties',
+    /** 独立金手指证书 SHA-256（小写十六进制，无冒号）；docs/ANDROID.md 同步登记。 */
+    signingCertSha256: 'c39631aacab91b1a18175905bc547da7825fce1385c28417938fafc80dcdea50',
   },
   release: {
     packageId: 'com.universest.avm',
     displayName: '刺客vs矿工',
     iconDir: 'res/icon/android',
     signingProperties: 'keystore.properties',
+    /** 发布版原证书 SHA-256（小写十六进制，无冒号）；配错 keystore 必须构建失败。 */
+    signingCertSha256: '8e965642e1f0d78794024d225c7a5afd6b86b98182e4308aa4673a610fb7f6c5',
   },
 };
+
+/** 归一化证书 SHA-256：去冒号/空格并转小写。 */
+export function normalizeCertSha256(value) {
+  return String(value).replace(/[^0-9a-fA-F]/g, '').toLowerCase();
+}
+
+/**
+ * 从 `apksigner verify --print-certs` 输出里提取所有签名者证书的 SHA-256（小写）。
+ * 正常只有一张；多签名者由调用方决定是否拒绝。
+ */
+export function parseApkSignerCertSha256(output) {
+  const digests = [];
+  for (const line of String(output).split(/\r?\n/)) {
+    const match = /certificate SHA-256 digest:\s*([0-9a-fA-F:]+)/i.exec(line);
+    if (match) digests.push(normalizeCertSha256(match[1]));
+  }
+  return digests;
+}
 
 export function isEdition(value) {
   return typeof value === 'string' && EDITIONS.includes(value);

@@ -41,14 +41,23 @@ export async function restoreSaveFromScene(
     ...(preview ? { preview: true } : {}),
   };
   if (scene.scene.key === MODULES[route.module].sceneKey) {
+    // 同场景 restart 前也要先备份周目：restart 同步抛错时逐字节还原，别把当前周目停在被读档内容上。
+    const backup = preview ? null : captureRunStateBackup();
     if (!preview) {
-      // 同一场景 restart：先恢复周目再重启，目标场景 create() 直接读到新周目；restart 本身同步入队不会失败。
+      // 同一场景 restart：先恢复周目再重启，目标场景 create() 直接读到新周目。
       adoptRunState(save.run, { preview });
-      rememberActiveSlot(save.slot);
-      playClock.begin(save);
-      scene.events.once('create', playClock.hold());
     }
-    scene.scene.restart(data);
+    try {
+      scene.scene.restart(data);
+      if (!preview) {
+        rememberActiveSlot(save.slot);
+        playClock.begin(save);
+        scene.events.once('create', playClock.hold());
+      }
+    } catch (error) {
+      if (backup) restoreRunStateBackup(backup);
+      throw error;
+    }
     return true;
   }
   // 跨场景读档：目标场景 create() 会从当前周目读进度，因此正式模式要先写周目；

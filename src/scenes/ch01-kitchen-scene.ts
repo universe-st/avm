@@ -667,6 +667,9 @@ export class Ch01KitchenScene extends UIScene {
    * - `questPanel`：任务列表/详情模态；打开期间世界暂停（`update()` 早退）。
    */
   private questViews: readonly QuestView[] = [];
+  /** 任务视图缓存：同一幕/躲藏态/动态目标位置（1px 量化）下复用，避免每帧重建/查找。 */
+  private questViewsKey = '';
+  private questViewsCache: readonly QuestView[] = [];
   private tracking: TrackingState = NO_TRACKING;
   private questPanel: QuestPanelHandle | null = null;
   private readonly questSummary = ref('');
@@ -867,6 +870,12 @@ export class Ch01KitchenScene extends UIScene {
   /** 本帧实际移动速度（px/s），冻结/静止时为 0。 */
   private moveSpeed = 0;
   private visionClock = 0;
+  /** 视野 memo：站定且朝向/已探索集合不变时，100ms 的重算直接复用上次结果。 */
+  private visionMemoRoom: RoomDef | null = null;
+  private visionMemoX = Number.NaN;
+  private visionMemoY = Number.NaN;
+  private visionMemoHeading = Number.NaN;
+  private visionMemoExplored = -1;
   private coneClock = 0;
   private stepDistance = 0;
   private stepFlip = false;
@@ -929,6 +938,9 @@ export class Ch01KitchenScene extends UIScene {
   /** 原生警觉条（屏幕层）：颜色/脉冲状态多，用 Graphics 比 Compose 树更好控。 */
   private alertMeter: Phaser.GameObjects.Graphics | null = null;
   private alertEye: Phaser.GameObjects.Image | null = null;
+  /** POST_UPDATE 每帧收敛用：上一帧画出的状态签名，相同则跳过 clear + 重绘。 */
+  private alertMeterKey = '';
+  private chaseHintsKey = '';
   /** 屏幕外正在追你的怪：边缘小箭头（减少「背后被贴」的莫名感）。 */
   private chaseHints: Phaser.GameObjects.Graphics | null = null;
   /** 上一帧是否有怪在追；用来在「刚甩掉」那一刻给一句提示。 */
@@ -983,6 +995,8 @@ export class Ch01KitchenScene extends UIScene {
     this.warp = null;
     // 任务追踪/面板不跨场景实例：上一轮留着的 trackedId 会让新一局开局就亮着一个旧目标。
     this.questViews = [];
+    this.questViewsKey = '';
+    this.questViewsCache = [];
     this.tracking = NO_TRACKING;
     this.questPanel = null;
     this.actionHidden.value = false;
@@ -1380,6 +1394,11 @@ export class Ch01KitchenScene extends UIScene {
     this.sneak = false;
     this.running = false;
     this.visionClock = 0;
+    this.visionMemoRoom = null;
+    this.visionMemoX = Number.NaN;
+    this.visionMemoY = Number.NaN;
+    this.visionMemoHeading = Number.NaN;
+    this.visionMemoExplored = -1;
     this.coneClock = 0;
     // 场景实例复用：不重置会在重进时先按上一局的方向画一帧视锥，
     // 被偷袭判定也会拿旧朝向（2026-12-02 清理时补上）。
@@ -1466,6 +1485,8 @@ export class Ch01KitchenScene extends UIScene {
     this.alertMeter = null;
     this.alertEye = null;
     this.chaseHints = null;
+    this.alertMeterKey = '';
+    this.chaseHintsKey = '';
     this.wasChasing = false;
     this.lostNoticeUntil = 0;
     this.chaseBgmOn = false;
@@ -2521,6 +2542,7 @@ export class Ch01KitchenScene extends UIScene {
     this.alertEye?.setVisible(false);
     this.chaseHints?.clear();
     this.alertBorder?.clear();
+    this.chaseHintsKey = '';
     this.attackFx?.hide();
     this.syncHideMarker();
     this.highlightRing?.setVisible(false);
@@ -3054,6 +3076,13 @@ export class Ch01KitchenScene extends UIScene {
     this.visionClock = 0;
     const player = this.player;
     if (!player) return;
+    if (this.visionMemoRoom === this.room &&
+        this.visionMemoX === player.position.x &&
+        this.visionMemoY === player.position.y &&
+        this.visionMemoHeading === this.headingRad &&
+        this.visionMemoExplored === this.explored.size) {
+      return;
+    }
     const polygon = castVisionPolygon(this.room, player.position, this.headingRad, {
       fovDeg: 120,
       range: this.playerVisionRange(),
@@ -3070,6 +3099,11 @@ export class Ch01KitchenScene extends UIScene {
       view.setVision(this.explored.has(key), tiles.has(key) ? null : dim);
     }
     this.carveVision(polygon);
+    this.visionMemoRoom = this.room;
+    this.visionMemoX = player.position.x;
+    this.visionMemoY = player.position.y;
+    this.visionMemoHeading = this.headingRad;
+    this.visionMemoExplored = this.explored.size;
   }
 
   /**
@@ -3691,14 +3725,19 @@ export class Ch01KitchenScene extends UIScene {
   private drawChaseHints(): void {
     const graphics = this.chaseHints;
     if (!graphics) return;
-    graphics.clear();
     const enabled = !this.warping && this.alertMeter?.visible === true && this.phase !== 'expelled';
     const view = this.cameras.main.worldView;
     const plan = getViewportPlan();
     const player = this.player;
     const color = settings.colorAssist ? ASSIST_COLORS.critical : 0xff6157;
     const safe = this.mvvm.root.safeAreaInsets;
+    // 先算「这一帧要画什么」的签名，并同步每只怪的警觉气泡（气泡每帧都要跟人）。
+    // 签名没变（绝大多数时间是空闲/无追兵）就不 clear、不重画。
     const pointers: MapPoint[] = [];
+    const marks: Array<
+      | { readonly kind: 'seen'; readonly x: number; readonly y: number }
+      | { readonly kind: 'pointer'; readonly x: number; readonly y: number; readonly angle: number }
+    > = [];
     for (const enemy of this.enemies) {
       const x = enemy.position.x - view.x;
       const y = enemy.position.y - view.y;
@@ -3708,10 +3747,7 @@ export class Ch01KitchenScene extends UIScene {
       // 视野内脚下两枚向内的尖角，留出攻击环和脚底。雾中只提示方向。
       if (enemy.seen && x > safe.left + 64 && x < plan.designWidth - safe.right - 64 &&
           y > safe.top + 232 && y < plan.designHeight - safe.bottom - 360) {
-        graphics.fillStyle(color, 1);
-        for (const side of [-1, 1]) {
-          graphics.fillTriangle(x + side * 62, y - 5, x + side * 62, y + 19, x + side * 40, y + 7);
-        }
+        marks.push({ kind: 'seen', x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10 });
         continue;
       }
       const hint = chasePointer(
@@ -3720,7 +3756,29 @@ export class Ch01KitchenScene extends UIScene {
       );
       if (!hint || pointers.some(p => Math.hypot(p.x - hint.x, p.y - hint.y) < 46)) continue;
       pointers.push(hint);
-      const { x: px, y: py, angle } = hint;
+      marks.push({
+        kind: 'pointer',
+        x: Math.round(hint.x * 10) / 10,
+        y: Math.round(hint.y * 10) / 10,
+        angle: Math.round(hint.angle * 1000) / 1000,
+      });
+    }
+    const key = `${enabled ? 1 : 0}|${color}|${marks.map(m =>
+      m.kind === 'seen' ? `s${m.x},${m.y}` : `p${m.x},${m.y},${m.angle}`).join(';')}`;
+    if (key === this.chaseHintsKey) return;
+    this.chaseHintsKey = key;
+    graphics.clear();
+    for (const mark of marks) {
+      if (mark.kind === 'seen') {
+        graphics.fillStyle(color, 1);
+        for (const side of [-1, 1]) {
+          graphics.fillTriangle(
+            mark.x + side * 62, mark.y - 5, mark.x + side * 62, mark.y + 19, mark.x + side * 40, mark.y + 7,
+          );
+        }
+        continue;
+      }
+      const { x: px, y: py, angle } = mark;
       graphics.fillStyle(AVM_THEME.colors.background, 0.94);
       graphics.fillCircle(px, py, 23);
       graphics.fillStyle(color, 1);
@@ -3756,11 +3814,17 @@ export class Ch01KitchenScene extends UIScene {
       !this.warping && !this.encountering && !this.strikePlaying && !this.mapOpen &&
       !this.menuModal?.open && !this.questPanel?.open && !this.tutorial?.active &&
       !this.answerModal?.open && !this.flightModal?.open;
-    this.alertBorder?.clear();
-    this.expelWarning?.setVisible(false);
-    graphics.setVisible(visible);
-    eye.setVisible(visible);
-    if (!visible) return;
+    if (!visible) {
+      // 隐藏态也是一次状态：只在「刚变成隐藏」那帧清一次，之后不再每帧 clear/setVisible。
+      if (this.alertMeterKey !== 'hidden') {
+        this.alertMeterKey = 'hidden';
+        this.alertBorder?.clear();
+        this.expelWarning?.setVisible(false);
+        graphics.setVisible(false);
+        eye.setVisible(false);
+      }
+      return;
+    }
 
     const plan = getViewportPlan();
     const plateTop = ALERT_PLATE_TOP + this.mvvm.root.safeAreaInsets.top;
@@ -3775,6 +3839,17 @@ export class Ch01KitchenScene extends UIScene {
     const x = plateX + ALERT_PLATE_PAD_LEFT + ALERT_EYE_SIZE + ALERT_EYE_GAP;
     const y = plateTop + (ALERT_PLATE_HEIGHT - height) / 2;
     const ratio = Math.max(0, Math.min(1, this.exposureValue.value / 100));
+    const borderOn = this.phase === 'explore' && (stage === 'alert' || warn);
+    // 脉冲（危急呼吸 / 追兵边线心跳）按时间连续变化，这两种状态下不缓存。
+    const pulseOn = !assist && stage === 'critical' && !this.reduced;
+    const key = `${plateTop}|${assist ? 1 : 0}|${stage}|${height}|${warn ? 1 : 0}|${extra}|${ratio}|${this.phase}`;
+    if (!pulseOn && !borderOn && graphics.visible && key === this.alertMeterKey) return;
+    this.alertMeterKey = key;
+
+    this.alertBorder?.clear();
+    this.expelWarning?.setVisible(false);
+    graphics.setVisible(visible);
+    eye.setVisible(visible);
     const color = assist ? ASSIST_COLORS[stage] :
       stage === 'critical' ? 0xff5a4a : stage === 'alert' ? 0xff9d4d : stage === 'nervous' ? 0xffd166 : 0x9be7c8;
     const pulse = !assist && stage === 'critical' && !this.reduced ? 0.55 + 0.45 * Math.abs(Math.sin(time / 220)) : 1;
@@ -4015,10 +4090,16 @@ export class Ch01KitchenScene extends UIScene {
   private buildQuestViews(): readonly QuestView[] {
     // 通关后回传膳门态：御膳房剧情任务已全部结束，不再挂探索/传膳门任务或指路星标。
     if (this.postgame) return [];
-    return kitchenQuestRows(this.phase, {
+    const at = (point: { readonly x: number; readonly y: number } | null | undefined): string =>
+      point ? `${Math.round(point.x)},${Math.round(point.y)}` : '';
+    const key = `${this.phase}|${this.hidden ?? ''}|${this.stoveSuspectStarted ? 1 : 0}|${at(this.pairKen?.position)}|${at(this.pairMai?.position)}`;
+    if (key === this.questViewsKey) return this.questViewsCache;
+    this.questViewsKey = key;
+    this.questViewsCache = kitchenQuestRows(this.phase, {
       hidden: this.hidden,
       suspectStarted: this.stoveSuspectStarted,
     }).map((row) => questView(KITCHEN_QUESTS[row.id], row.status, this.resolveQuestTarget(KITCHEN_QUESTS[row.id])));
+    return this.questViewsCache;
   }
 
   /**

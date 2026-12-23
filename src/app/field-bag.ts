@@ -15,7 +15,6 @@ import { SKILLS } from '../battle/data/skills';
 import { openKitchenChest, type ChestResult } from '../rpg/kitchen-chests';
 import { loadRunState, saveRunState } from './run-store';
 import {
-  newCiningState,
   openedCiningChests,
   readCiningCarry,
   readCiningState,
@@ -67,13 +66,6 @@ export class FieldBag {
   /** 原子提交整份慈宁宫状态（含宝箱已开集合与探索记忆）。失败返回 false，调用方提示即可。 */
   saveCining(state: CiningState): boolean {
     return this.write(writeCiningState(this.read(), state));
-  }
-
-  /** 新周目 / 「重开本节」：清空本区进度并写回。 */
-  resetCining(): CiningState {
-    const state = newCiningState();
-    this.write(writeCiningState(this.read(), state));
-    return state;
   }
 
   /** 已开宝箱集合（只读）。宝箱记录存在周目 `cining.chests`，不占 `run.flags` 的 64 项。 */

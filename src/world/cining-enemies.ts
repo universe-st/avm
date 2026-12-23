@@ -800,21 +800,26 @@ export class CiningEnemies {
       this.ctx.changed();
     }
     let removed = false;
-    for (const entry of [...this.live]) {
-      if (!isCiningCleared(cleared, entry.spec.id)) continue;
-      removed = true;
-      this.live = this.live.filter((candidate) => candidate !== entry);
-      entry.actor.dissolve(this.ctx.reduced ? 60 : 200);
-      const actor = entry.actor;
-      this.ctx.scene.time.delayedCall(this.ctx.reduced ? 80 : 240, () => {
-        if (this.alive) actor.destroy();
-      });
+    // 常态没有已清除的敌人：先 some 判断，避免每帧展开数组。
+    if (this.live.some((entry) => isCiningCleared(cleared, entry.spec.id))) {
+      for (const entry of [...this.live]) {
+        if (!isCiningCleared(cleared, entry.spec.id)) continue;
+        removed = true;
+        this.live = this.live.filter((candidate) => candidate !== entry);
+        entry.actor.dissolve(this.ctx.reduced ? 60 : 200);
+        const actor = entry.actor;
+        this.ctx.scene.time.delayedCall(this.ctx.reduced ? 80 : 240, () => {
+          if (this.alive) actor.destroy();
+        });
+      }
     }
     if (removed) this.updateAttackLabel();
     // 钥匙：已登记就不再留地面物；掉落点被改（读档/换图）就重建在地面。
     if (this.ctx.state.hasKey) {
       this.keyDropCache = null;
-      for (const marker of this.markers.filter((entry) => entry.kind === 'key')) {
+      for (let marker = this.markers.find((entry) => entry.kind === 'key');
+        marker;
+        marker = this.markers.find((entry) => entry.kind === 'key')) {
         this.destroyMarker(marker);
       }
       if (this.ctx.state.keyDrop !== null) {
@@ -846,7 +851,9 @@ export class CiningEnemies {
       this.ctx.changed();
       return;
     }
-    for (const marker of this.markers.filter((entry) => entry.kind === 'key')) {
+    for (let marker = this.markers.find((entry) => entry.kind === 'key');
+      marker;
+      marker = this.markers.find((entry) => entry.kind === 'key')) {
       this.destroyMarker(marker);
     }
   }

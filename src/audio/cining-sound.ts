@@ -113,6 +113,8 @@ class CiningSoundGraph {
   private analyser: AnalyserNode | null = null;
   private voices = 0;
   private disposed = false;
+  /** 正在发声的一次性 voice 收尾函数：dispose 时全部立即停掉，不让尾音跨场景残留。 */
+  private activeVoices = new Set<() => void>();
 
   constructor(
     private readonly context: AudioContext,
@@ -569,6 +571,8 @@ class CiningSoundGraph {
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
+    for (const cleanup of [...this.activeVoices]) cleanup();
+    this.activeVoices.clear();
     this.stopBed();
     try {
       this.analyser?.disconnect();
@@ -622,9 +626,13 @@ class CiningSoundGraph {
   private finishVoice(voice: Voice, lifetimeMs: number, bus: { readonly node: GainNode }): void {
     this.voices += 1;
     let done = false;
+    let timer: ReturnType<typeof setTimeout> | null = null;
     const cleanup = (): void => {
       if (done) return;
       done = true;
+      this.activeVoices.delete(cleanup);
+      if (timer !== null) clearTimeout(timer);
+      timer = null;
       this.voices = Math.max(0, this.voices - 1);
       for (const source of voice.sources) {
         try {
@@ -641,10 +649,18 @@ class CiningSoundGraph {
         }
       }
     };
-    // 以最后结束的源为准；再挂一个兜底定时器，防止某些实现 onended 不触发。
-    const last = voice.sources[voice.sources.length - 1];
-    if (last) last.addEventListener('ended', cleanup, { once: true });
-    setTimeout(cleanup, lifetimeMs);
+    this.activeVoices.add(cleanup);
+    // 等**全部**源都结束才清理：数组最后一项不一定是最后结束的音源（铜铃首分音 1.5s、末项约 0.4s），
+    // 只盯末项会把长尾提前掐断。再挂一个兜底定时器，防止某些实现 onended 不触发。
+    let remaining = voice.sources.length;
+    for (const source of voice.sources) {
+      source.addEventListener('ended', () => {
+        remaining -= 1;
+        if (remaining <= 0) cleanup();
+      }, { once: true });
+    }
+    if (remaining <= 0) cleanup();
+    else timer = setTimeout(cleanup, lifetimeMs);
   }
 
   /** 噪声缓冲：每个 context 只造一次（2s 单声道，白噪足够，后级都有滤波）。 */
@@ -720,7 +736,8 @@ export class CiningSoundEngine {
 
   /** 绑宿主场景：取 Phaser 的 AudioContext 与 destination，并挂 SHUTDOWN 收尾（幂等）。 */
   attach(host: CiningSoundHost): void {
-    if (this.host === host && this.graph) return;
+    // 共享 AudioContext 可能被音频管理器关闭/重建：closed 的图不能复用，必须重新取上下文。
+    if (this.host === host && this.graph && this.context && this.context.state !== 'closed') return;
     // 换宿主（场景重建）时先把上一条床收掉，避免两个场景各留一份风声。
     this.stopAmbience();
     this.disposeGraph();

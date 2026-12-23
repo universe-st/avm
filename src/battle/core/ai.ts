@@ -62,12 +62,12 @@ export function planEnemyIntent(
   const single = skills.find((skill) => skill.hit === 'single-front' && ready(skill));
   const arc = skills.find((skill) => skill.hit === 'front-arc' && ready(skill));
   const aoe = skills.find((skill) => skill.hit === 'all-slots' && ready(skill));
-  const anyReady = skills.find(ready);
 
   const adjacent = isAdjacentSlot(enemy.slot, target.slot);
 
   if (adjacent) {
-    const chosen = single ?? arc ?? aoe ?? anyReady;
+    // SkillHit 只有上面三种；ready 即必然已被 single/arc/aoe 之一命中。
+    const chosen = single ?? arc ?? aoe;
     if (chosen) return skillIntent(chosen, enemy, target, target.slot);
     // 所有招式都在冷却：宁可等一拍，也不能放冷却中的招式（冷却会被 execute 绕过）。
     return null;

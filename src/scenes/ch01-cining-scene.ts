@@ -321,6 +321,13 @@ export class Ch01CiningScene extends UIScene {
   private visible = new Set<string>();
   private explored = new Set<string>();
   private visionClock = 0;
+  /** 视野 memo：站定且朝向/已探索集合不变时复用上次结果（force 调用不受限）。 */
+  private visionMemoRoom: RoomDef | null = null;
+  private visionMemoX = Number.NaN;
+  private visionMemoY = Number.NaN;
+  private visionMemoHeading = Number.NaN;
+  private visionMemoFacing = '';
+  private visionMemoExplored = -1;
   private exploreDirty = false;
   private exploreSaveAt = 0;
   private headingRad = -Math.PI / 2;
@@ -588,6 +595,13 @@ export class Ch01CiningScene extends UIScene {
       this.bag.saveCining(this.state);
     }
     this.room = ciningRoom(this.state);
+    this.visionClock = 0;
+    this.visionMemoRoom = null;
+    this.visionMemoX = Number.NaN;
+    this.visionMemoY = Number.NaN;
+    this.visionMemoHeading = Number.NaN;
+    this.visionMemoFacing = '';
+    this.visionMemoExplored = -1;
     this.cameras.main.setBounds(0, 0, this.room.size[0] * this.room.tileSize, this.room.size[1] * this.room.tileSize);
 
     // 探索记忆：正式首次进入清空；战斗回来/读档/预览之外保留并合并存档里的格集合。
@@ -1047,6 +1061,15 @@ export class Ch01CiningScene extends UIScene {
     if (!force && this.visionClock < 100) return;
     if (!this.player || !this.room) return;
     this.visionClock = 0;
+    if (!force &&
+        this.visionMemoRoom === this.room &&
+        this.visionMemoX === this.player.position.x &&
+        this.visionMemoY === this.player.position.y &&
+        this.visionMemoHeading === this.headingRad &&
+        this.visionMemoFacing === this.player.facing &&
+        this.visionMemoExplored === this.explored.size) {
+      return;
+    }
     const polygon = castVisionPolygon(this.room, this.player.position, this.headingRad, {
       fovDeg: 120,
       range: this.visionRange(),
@@ -1097,6 +1120,12 @@ export class Ch01CiningScene extends UIScene {
       this.exploreDirty = true;
       this.exploreSaveAt = this.time.now + EXPLORE_SAVE_DEBOUNCE_MS;
     }
+    this.visionMemoRoom = this.room;
+    this.visionMemoX = this.player.position.x;
+    this.visionMemoY = this.player.position.y;
+    this.visionMemoHeading = this.headingRad;
+    this.visionMemoFacing = this.player.facing;
+    this.visionMemoExplored = this.explored.size;
   }
 
   // ------------------------------------------------------------------ 交互 / 攻击

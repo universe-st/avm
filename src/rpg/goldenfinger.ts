@@ -2,7 +2,6 @@ import { isItemId } from './items';
 import { LEVEL_CAP, expToNext } from './level';
 import {
   addItem,
-  characterOf,
   itemCount,
   maxHpForCharacter,
   removeItem,
@@ -44,11 +43,6 @@ function replaceCharacter(run: RunStateV1, next: CharacterStateV1): RunStateV1 {
     ...run,
     party: run.party.map((entry) => (entry.id === next.id ? next : entry)),
   };
-}
-
-/** 当前周目主角色（第一个上阵角色）。 */
-export function goldenFingerCharacter(run: RunStateV1): CharacterStateV1 {
-  return characterOf(run);
 }
 
 /**

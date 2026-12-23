@@ -109,6 +109,8 @@ export class DarkPressureRig {
   private heartSound: Phaser.Sound.BaseSound | null = null;
   private heartbeatBpm = 0;
   private vignetteAlpha = 0;
+  /** release() 的延迟拆层定时器：320ms 内重播同一 rig 时必须撤掉，不能拆掉新一轮图层。 */
+  private disposeTimer: Phaser.Time.TimerEvent | null = null;
 
   constructor(options: DarkPressureOptions) {
     this.scene = options.scene;
@@ -345,6 +347,12 @@ export class DarkPressureRig {
   /** 进入黑场：冷光池/粒子淡入，压迫底噪起，心跳起。 */
   start(): void {
     if (this.activeValue) return;
+    if (this.disposeTimer) {
+      this.disposeTimer.remove(false);
+      this.disposeTimer = null;
+    }
+    // 复用同一 rig：上一次 release 的延迟 dispose 已经拆完图层时，按当前舞台重建。
+    if (this.objects.length === 0) this.buildLayers();
     this.activeValue = true;
 
     this.scene.tweens.add({
@@ -465,11 +473,17 @@ export class DarkPressureRig {
     });
     this.restoreActors(this.reduced ? 0 : 260);
 
-    this.scene.time.delayedCall(this.reduced ? 0 : 320, () => this.dispose());
+    this.disposeTimer?.remove(false);
+    this.disposeTimer = this.scene.time.delayedCall(this.reduced ? 0 : 320, () => {
+      this.disposeTimer = null;
+      this.dispose();
+    });
   }
 
   /** 立刻拆干净（场景 shutdown / 重开 / 跳过收尾）。幂等。 */
   destroy(): void {
+    this.disposeTimer?.remove(false);
+    this.disposeTimer = null;
     this.activeValue = false;
     this.currentBeat = null;
     this.stopHeartbeat();
@@ -900,6 +914,8 @@ export class DarkPressureRig {
 
   /** 拆对象：tween/timer 先杀，再 destroy 图层。幂等。 */
   private dispose(): void {
+    this.disposeTimer?.remove(false);
+    this.disposeTimer = null;
     for (const tween of this.tweens) tween.remove();
     this.tweens.length = 0;
     for (const object of this.objects) {

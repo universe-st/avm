@@ -135,10 +135,6 @@ export function parseCiningTileKey(key: string): { readonly col: number; readonl
   return { col, row };
 }
 
-export function ciningExploredSet(state: Pick<CiningState, 'explored'>): Set<string> {
-  return new Set(state.explored);
-}
-
 /** 把 Set 写回状态（场景的雾记忆是 Set，持久化要数组）。 */
 export function setCiningExplored(state: CiningState, explored: Iterable<string>): CiningState {
   state.explored = sanitizeExplored([...explored]);
@@ -344,11 +340,6 @@ function snapshotOf(state: CiningState, chests: readonly string[]): CiningSnapsh
 export function writeCiningState(run: RunStateV1, state: CiningState): RunStateV1 {
   const chests = readCiningSnapshot(run).chests;
   return { ...run, cining: snapshotOf(state, chests) };
-}
-
-/** 写入完整快照（含开箱记录），供 `FieldBag` 用。 */
-export function writeCiningSnapshot(run: RunStateV1, snapshot: CiningSnapshotV1): RunStateV1 {
-  return { ...run, cining: sanitizeCiningSnapshot(snapshot) };
 }
 
 // ------------------------------------------------------------------ 宝箱（C5）

@@ -99,6 +99,9 @@ export class TitleScene extends UIScene {
   private progress: ProgressV1 | null = null;
   /** 测试入口的清单模态（保持引用，方便随场景关闭一起释放）。 */
   private stageListModal: ModalHandle | null = null;
+  /** 动态 import 进行中的单飞闩 + 场景轮次令牌（shutdown 后旧 Promise 不再弹窗）。 */
+  private stageListOpening = false;
+  private stageListToken = 0;
   /** 读档槽位弹窗。 */
   private loadModal: ModalHandle | null = null;
   /** 「新的游戏」确认弹窗。 */
@@ -154,6 +157,8 @@ export class TitleScene extends UIScene {
   }
 
   shutdown(): void {
+    this.stageListToken += 1;
+    this.stageListOpening = false;
     if (this.stageListModal?.open === true) this.stageListModal.close();
     this.stageListModal = null;
     if (this.loadModal?.open === true) this.loadModal.close();
@@ -377,11 +382,18 @@ export class TitleScene extends UIScene {
    */
   private openStageList(): void {
     if (!__AVM_GOLDENFINGER__) return;
+    // 动态 import 未完成时点「开始/继续」会切走场景；进行中再点「测试」也不能叠第二个窗。
+    if (this.stageListOpening || this.stageListModal?.open === true) return;
+    this.stageListOpening = true;
+    const token = ++this.stageListToken;
     // 动态 import：发布版里这个分支被 define 成 `if (false)`，这两个模块不会进产物。
     void Promise.all([import('../ui/stage-list-modal'), import('../dev/stage-runner')])
       .then(([{ openStageListModal }, { launchStage }]) => {
+        this.stageListOpening = false;
+        if (token !== this.stageListToken || !this.scene.isActive()) return;
         const { modal } = openStageListModal(this.mvvm, {
           onPick: (stage) => {
+            if (token !== this.stageListToken || !this.scene.isActive()) return;
             void launchStage(this.game, stage.id, { origin: 'hud' }).catch((error: unknown) => {
               console.warn('[title] 打开舞台失败', error);
             });
@@ -390,6 +402,7 @@ export class TitleScene extends UIScene {
         this.stageListModal = modal;
       })
       .catch((error: unknown) => {
+        this.stageListOpening = false;
         console.warn('[title] 加载测试入口失败', error);
       });
   }

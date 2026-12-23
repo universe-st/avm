@@ -21,6 +21,7 @@
 import { execFileSync } from 'node:child_process';
 import {
   copyFileSync,
+  cpSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -31,12 +32,13 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
-import { join, relative } from 'node:path';
+import { dirname, join, relative } from 'node:path';
 import { validateReleaseVersion } from './check-release-version.mjs';
 import {
   EDITIONS,
   androidEditionProfile,
   androidApkFileName,
+  parseApkSignerCertSha256,
   renderCordovaConfig,
   resolveEdition,
 } from './build-edition.mjs';
@@ -89,9 +91,9 @@ const run = (command, argv, cwd = ROOT, extraEnv = {}) => {
  */
 function relocateCordovaActivity(packageId) {
   const javaRoot = join(ROOT, 'cordova/platforms/android/app/src/main/java');
-  if (!existsSync(javaRoot)) return;
+  if (!existsSync(javaRoot)) return null;
   const targetFile = join(javaRoot, ...packageId.split('.'), 'MainActivity.java');
-  if (existsSync(targetFile)) return;
+  if (existsSync(targetFile)) return null;
   let sourceFile = null;
   let sourceText = '';
   const walk = (dir) => {
@@ -111,17 +113,30 @@ function relocateCordovaActivity(packageId) {
     }
   };
   walk(javaRoot);
-  if (!sourceFile) return; // 让 Cordova 按原逻辑报错
+  if (!sourceFile) return null; // 让 Cordova 按原逻辑报错
   mkdirSync(join(javaRoot, ...packageId.split('.')), { recursive: true });
   writeFileSync(targetFile, sourceText.replace(/package [\w.]*;/, `package ${packageId};`), 'utf-8');
   rmSync(sourceFile);
   console.log(`[android] MainActivity.java → ${packageId}`);
+  // 构建失败时回滚平台工程，别留下「config.xml 回到发布版、Java 还停在尝试版」的半状态。
+  return () => {
+    rmSync(targetFile, { force: true });
+    mkdirSync(dirname(sourceFile), { recursive: true });
+    writeFileSync(sourceFile, sourceText, 'utf-8');
+  };
 }
 
 const outDir = join(ROOT, 'dist/android');
+const buildJsonPath = join(ROOT, 'cordova/build.json');
 // vite build 默认清空 dist/：两版 APK 先暂存到系统临时目录，全部构建结束后再一起复制进
 // dist/android。否则「金手指版」刚复制就被第二遍 vite build 清掉，或复制目标目录当场消失。
 const stagingDir = mkdtempSync(join(tmpdir(), 'avm-android-apk-'));
+// 上一版已产出的 APK 也先备份：第一次 vite build 就会清空 dist/；若本次构建失败或签名不对，
+// finally 里还原旧 APK，不能让一次失败尝试把上一版可用产物弄丢。
+const previousDir = mkdtempSync(join(tmpdir(), 'avm-android-prev-'));
+const hadPrevious = existsSync(outDir);
+if (hadPrevious) cpSync(outDir, previousDir, { recursive: true });
+let completed = false;
 const built = [];
 
 function buildEdition(edition) {
@@ -135,16 +150,24 @@ function buildEdition(edition) {
 
   // 只在这一步临时替换 Cordova 配置（包名/显示名/图标目录）；无论成功失败都在 finally 恢复基准模板。
   writeFileSync(cordovaConfigPath, renderCordovaConfig(baseCordovaConfig, edition), 'utf-8');
+  let rollbackActivity = null;
   try {
-    relocateCordovaActivity(androidEditionProfile(edition).packageId);
+    rollbackActivity = relocateCordovaActivity(androidEditionProfile(edition).packageId);
     if (release) {
+      rmSync(buildJsonPath, { force: true });
       run(process.execPath, [join(ROOT, 'tools/make-build-json.mjs'), `--edition=${edition}`]);
-      run('cordova', ['build', 'android', '--release', '--buildConfig', 'build.json'], join(ROOT, 'cordova'));
+      try {
+        run('cordova', ['build', 'android', '--release', '--buildConfig', 'build.json'], join(ROOT, 'cordova'));
+      } finally {
+        // 明文签名密码不长期留在 cordova/build.json。
+        rmSync(buildJsonPath, { force: true });
+      }
     } else {
       run('cordova', ['build', 'android'], join(ROOT, 'cordova'));
     }
   } finally {
     writeFileSync(cordovaConfigPath, baseCordovaConfig, 'utf-8');
+    rollbackActivity?.();
   }
 
   const apk = join(
@@ -158,7 +181,20 @@ function buildEdition(edition) {
   }
 
   if (release) {
-    run(join(buildTools, 'apksigner'), ['verify', '--print-certs', apk]);
+    const printed = execFileSync(join(buildTools, 'apksigner'), ['verify', '--print-certs', apk], {
+      cwd: ROOT,
+      env,
+      encoding: 'utf-8',
+    });
+    const digests = parseApkSignerCertSha256(printed);
+    const expected = androidEditionProfile(edition).signingCertSha256;
+    if (digests.length !== 1 || digests[0] !== expected) {
+      console.error(
+        `[android] 签名证书不匹配（${edition}）：期望 ${expected}，实际 ${digests.join(', ') || '未解析到证书'}`,
+      );
+      throw new Error('APK 签名证书与发布身份不一致，已中止');
+    }
+    console.log(`[android] 签名校验通过（${edition}）：${digests[0]}`);
   }
 
   const fileName = androidApkFileName(pkg.version, { edition, debug: !release });
@@ -176,8 +212,19 @@ try {
     const mb = (statSync(item.out).size / 1024 / 1024).toFixed(1);
     console.log(`\n[android] APK → ${relative(ROOT, item.out)} (${mb} MB)`);
   }
+  completed = true;
 } finally {
   rmSync(stagingDir, { recursive: true, force: true });
+  rmSync(buildJsonPath, { force: true });
+  if (!completed) {
+    // 失败路径：还原上一版 APK，并清掉本次可能留下的半成品。
+    rmSync(outDir, { recursive: true, force: true });
+    if (hadPrevious) {
+      mkdirSync(dirname(outDir), { recursive: true });
+      cpSync(previousDir, outDir, { recursive: true });
+    }
+  }
+  rmSync(previousDir, { recursive: true, force: true });
 }
 
 if (built.length > 1) {

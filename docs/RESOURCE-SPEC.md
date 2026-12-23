@@ -129,7 +129,7 @@ interface AssetDef {
     元数据在 `BATTLE_EUNUCH_ATTACKS` / `BATTLE_GUARD_ATTACKS`（`hitFrame` 4/4/4/6，`originX` 0.61053/0.66998/0.51398/0.4527）；
     公共纯查表 `enemyAttackStripFor(art, skillId)`，`battleKitchen`/`battleCining` 闭包含这 4 个资源，`battle.ch01`/`battle.common` 不含。
     实测体积 148,422 / 163,548 / 181,336 / 166,006 B；来源、prompt、作废旧 job 与实测见 `ASSET-CREDITS.md` §15.6.1。
-  - 2026-11-22（战斗 v3.1 小白图鉴）：`battle.common` 新增 `img.char.battle.head_xiaobai`（96×96 RGBA），URL 为 `assets/img/character/battle/heads/xiaobai.png`；它是 `assets/img/character/ch01/xiaobai.png` 的**逐字节副本**（避免同一 URL 在两个 key 重复登记被 `assets:check` 拒绝），不算新增美术。`head_xiaobai` 只用作底部 HUD「小白」按钮图标，图鉴窗文字由场景传入。
+  - 2026-11-22（战斗 v3.1 小白图鉴）：`battle.common` 新增 `img.char.battle.head_xiaobai`（96×96 RGBA），URL 为 `assets/img/character/battle/heads/xiaobai.png`；它直接复用 `assets/img/character/ch01/xiaobai.png` 的 URL（2026-12-24 去重：原逐字节副本已删除，`assets:check` 只校验 key 唯一 / URL 存在 / catalog 一致），不算新增美术。`head_xiaobai` 只用作底部 HUD「小白」按钮图标，图鉴窗文字由场景传入。
   - 2026-11-22（战斗 v3 双怪）：御膳房新增的「帮厨·幻影」**不新增任何资源 key**——复用 `battle.kitchen` 的 `head_cook`、`ch01.kitchen` 的厨子八向与 `cook_attack_{sweep,oil,quake}` 技能帧；行动表 chip 用 1/2 数字徽标区分（场上已不再显示名牌）。
   - 2026-12-07（邮件 247 · 拿到「解」之后手持匕首）：`battle.kitchen` 新增四个 key ——
     `img.char.battle.zhou_dagger_idle_right`（160×400，图高 371 / 底边 394 / 中心 80）、

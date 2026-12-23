@@ -2,7 +2,7 @@
 /**
  * 发版版本字段护栏：
  * - package.json 的 version 必须等于 cordova/config.xml 的 widget version；
- * - android-versionCode 必须是正的安全整数。
+ * - android-versionCode 必须是正整数且不超过 Android/Google Play 上限 2100000000。
  *
  * `build-android.mjs` 在开始构建前调用这里，避免打出版本名或升级码不一致的包。
  * 也可以直接 `node tools/check-release-version.mjs [项目根目录]` 自检。
@@ -28,8 +28,8 @@ export function validateReleaseVersion(root = process.cwd()) {
       `[release] 版本不一致：package.json=${pkg.version}，cordova/config.xml=${version}`,
     );
   }
-  if (!/^[1-9]\d*$/.test(rawCode) || !Number.isSafeInteger(Number(rawCode))) {
-    throw new Error(`[release] android-versionCode 必须是正安全整数，当前=${rawCode}`);
+  if (!/^[1-9]\d*$/.test(rawCode) || !Number.isSafeInteger(Number(rawCode)) || Number(rawCode) > 2_100_000_000) {
+    throw new Error(`[release] android-versionCode 必须是正安全整数且不超过 2100000000，当前=${rawCode}`);
   }
   return { version, versionCode: Number(rawCode) };
 }

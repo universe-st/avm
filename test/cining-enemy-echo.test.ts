@@ -116,4 +116,21 @@ describe('重映射影走位（CiningEchoWalker）', () => {
     walker.update(Number.NaN);
     expect(walker.position).toEqual(start);
   });
+
+  it('pauseMs=0 的多路点：到达当帧就转向下一个路点，走满一圈后才结束（不会半路误判完成）', () => {
+    const walker = new CiningEchoWalker(ROOM, { ...FLOWER, pauseMs: 0 });
+    // 依次经过 points[1] → points[2] → points[0]（总长 2+3+2=7 格 = 672px / 96 = 7s）。
+    run(walker, 2000);
+    expect(walker.position).toEqual(tileCenter(ROOM, 2, 4));
+    expect(walker.legs).toBe(1);
+    expect(walker.finished).toBe(false);
+    run(walker, 3000);
+    expect(walker.position).toEqual(tileCenter(ROOM, 5, 4));
+    expect(walker.legs).toBe(2);
+    expect(walker.finished).toBe(false);
+    run(walker, 4000);
+    expect(walker.finished).toBe(true);
+    expect(walker.legs).toBe(3);
+    expect(walker.position).toEqual(tileCenter(ROOM, 2, 2));
+  });
 });

@@ -1,4 +1,5 @@
-import type { BattleEnemySetup, BattleSetup } from '../types';
+import type { BattleSetup } from '../types';
+import { enemySetupFromTemplate } from './enemy-template';
 import { CH01_FIRST_BATTLE, CH01_FIRST_BATTLE_ID } from './ch01-first';
 import { BATTLE_SANDBOX_MULTI, BATTLE_SANDBOX_MULTI_ID } from './sandbox-multi';
 import { defaultParty } from './party';
@@ -9,7 +10,6 @@ import {
   KITCHEN_DEFEAT,
   KITCHEN_ENEMY_TEMPLATES,
   KITCHEN_VICTORY,
-  type KitchenEnemyTemplate,
 } from './kitchen-battle';
 
 /**
@@ -21,23 +21,7 @@ import {
  */
 export { CH01_KITCHEN_BATTLE_ID };
 
-function staticEnemy(template: KitchenEnemyTemplate, id: string): BattleEnemySetup {
-  return {
-    id,
-    codexId: template.type,
-    name: template.name,
-    hp: template.hp,
-    level: template.level,
-    crit: template.crit,
-    atk: template.atk,
-    spd: template.spd,
-    ...(template.defense === undefined ? {} : { defense: template.defense }),
-    ...(template.dodge === undefined ? {} : { dodge: template.dodge }),
-    skills: template.skills,
-    art: template.art,
-    behavior: template.behavior,
-  };
-}
+const staticEnemy = enemySetupFromTemplate;
 
 export const CH01_KITCHEN_BATTLE: BattleSetup = {
   id: CH01_KITCHEN_BATTLE_ID,

@@ -118,6 +118,9 @@ export class CgOverlay {
     if (this.key !== key) {
       if (!this.scene.textures.exists(key)) {
         console.warn(`[cg] 缺少纹理：${key}`);
+        // 目标 CG 缺图时不能把上一张继续挂在屏幕上（会当成新 CG 演完）；收掉旧图并复位 key，
+        // 这样纹理补建后再 show(key) 仍能重试成功。
+        if (this.image) this.hide();
         return;
       }
       const plan = getViewportPlan();

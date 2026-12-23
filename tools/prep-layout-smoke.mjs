@@ -81,9 +81,11 @@ function findChrome() {
 
 // ---------------------------------------------------------------- vite
 
-async function waitForServer(url, timeoutMs = 40000) {
+async function waitForServer(url, timeoutMs = 40000, child = null) {
   const started = Date.now();
   while (Date.now() - started < timeoutMs) {
+    // --strictPort 下端口被旧服务占用时新 pnpm 会立刻退出：必须停手，不能对着旧服务假 PASS。
+    if (child && child.exitCode !== null) return false;
     try {
       const res = await fetch(url);
       if (res.ok) return true;
@@ -104,8 +106,8 @@ async function startVite(port) {
   let log = '';
   child.stdout.on('data', (chunk) => (log += chunk.toString()));
   child.stderr.on('data', (chunk) => (log += chunk.toString()));
-  if (!(await waitForServer(`http://127.0.0.1:${port}/`))) {
-    child.kill('SIGTERM');
+  if (!(await waitForServer(`http://127.0.0.1:${port}/`, 40000, child))) {
+    stopVite(child);
     throw new Error(`vite 没起来（port ${port}）：\n${log.slice(-2000)}`);
   }
   return child;

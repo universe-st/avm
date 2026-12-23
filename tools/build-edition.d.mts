@@ -13,6 +13,7 @@ export interface AndroidEditionProfile {
   readonly displayName: string;
   readonly iconDir: string;
   readonly signingProperties: string;
+  readonly signingCertSha256: string;
 }
 
 export declare const ANDROID_EDITIONS: Readonly<Record<Edition, AndroidEditionProfile>>;
@@ -45,6 +46,8 @@ export declare function parseEditionArg(argv?: readonly string[]): EditionArg;
 export declare function resolveEdition(input?: ResolveEditionInput): ResolveEditionResult;
 export declare function editionTag(edition: Edition): string;
 export declare function androidEditionProfile(edition: Edition): AndroidEditionProfile;
+export declare function normalizeCertSha256(value: string): string;
+export declare function parseApkSignerCertSha256(output: string): string[];
 export declare function renderCordovaConfig(baseXml: string, edition: Edition): string;
 export declare function androidApkFileName(
   version: string,

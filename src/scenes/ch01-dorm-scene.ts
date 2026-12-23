@@ -1505,14 +1505,19 @@ export class Ch01DormScene extends UIScene {
     if (this.menuModal?.open === true) return;
     // 任务面板开着时 E 不能穿透到世界（模态只挡指针，键位要自己挡）。
     if (this.questPanel?.open === true) return;
+    // 任意 Compose 模态（退出确认/选项/结束卡等）开着时，世界快捷键一律不响应。
+    if (this.mvvm.modal.top !== null || this.exitModal?.open === true) return;
     if (this.cutscene || this.performing) return;
     this.interact();
   }
 
   private onAdvanceKey(event: KeyboardEvent): void {
     event.preventDefault();
+    // 按住回车/空格会按系统重复一路跳过台词与卡面；推进只认第一次按下。
+    if (event.repeat) return;
     if (this.menuModal?.open === true) return;
     if (this.questPanel?.open === true) return;
+    if (this.mvvm.modal.top !== null || this.exitModal?.open === true) return;
     if (this.cutscene || this.performing) return;
     if (this.cardVisible) {
       this.hideChapterCard();
@@ -2383,6 +2388,7 @@ export class Ch01DormScene extends UIScene {
     if (this.reading.pressed) return;
     if (!this.dialogue || this.performing || this.getUpLock) return;
     if (this.menuModal?.open === true) return;
+    if (this.mvvm.modal.top !== null || this.exitModal?.open === true) return;
     this.cancelAutoAdvance();
     /**
      * 醒来 CG 停帧：这一下点击是**放行**，不是「推进到下一句」。

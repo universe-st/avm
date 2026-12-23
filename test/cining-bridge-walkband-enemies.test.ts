@@ -448,7 +448,8 @@ describe('慈宁宫敌人半桥约束 · CiningEchoWalker 重映影', () => {
     const walker = new CiningEchoWalker(ROOM_OPEN, def, { foot: CINING_ENEMY_FOOT });
     let sawWest = false;
     let sawEast = false;
-    runEcho(walker, 6000, 16, (point) => {
+    // 两点巡逻的一圈 = A→B→A（总长 20 格 / 240px/s ≈ 8s），不是到 B 就结束。
+    runEcho(walker, 9000, 16, (point) => {
       expectEnemySafe(ROOM_OPEN, point, 'echo 过桥');
       expectBandWhenOverBridge(point, 'echo 过桥');
       if (Math.abs(point.x - WEST_GEOM.center.x) < 60 && point.y >= BAND_MIN && point.y <= BAND_MAX) sawWest = true;

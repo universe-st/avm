@@ -14,10 +14,3 @@ export function spendWill(unit: BattleUnit, amount: number): BattleUnit | null {
   if (unit.will < cost) return null;
   return { ...unit, will: unit.will - cost };
 }
-
-export function willLabel(unit: BattleUnit): string {
-  const max = Math.max(0, unit.willMax);
-  if (max <= 0) return '';
-  const filled = Math.max(0, Math.min(max, unit.will));
-  return `${'●'.repeat(filled)}${'○'.repeat(max - filled)}`;
-}

@@ -9,8 +9,8 @@ import {
   CINING_VICTORY,
   uniqueEnemyNames,
   type CiningEnemyKind,
-  type CiningEnemyTemplate,
 } from './cining-battle';
+import { enemySetupFromTemplate } from './enemy-template';
 import { defaultParty } from './party';
 import { maxHpForLevel } from '../../rpg/level';
 import { normalizeRunState, previewRun, type RunStateV1 } from '../../rpg/run-state';
@@ -203,23 +203,6 @@ export function ciningEngagedIds(input: CiningEncounterInput | null | undefined,
   return normalizeIds(fallback);
 }
 
-function enemyFor(template: CiningEnemyTemplate, id: string): BattleEnemySetup {
-  return {
-    id,
-    codexId: template.type,
-    name: template.name,
-    hp: template.hp,
-    level: template.level,
-    crit: template.crit,
-    atk: template.atk,
-    spd: template.spd,
-    ...(template.defense === undefined ? {} : { defense: template.defense }),
-    ...(template.dodge === undefined ? {} : { dodge: template.dodge }),
-    skills: template.skills,
-    art: template.art,
-    behavior: template.behavior,
-  };
-}
 
 /**
  * 按「同时追击数」生成一场慈宁宫遭遇战。
@@ -241,7 +224,7 @@ export function buildCiningEncounter(input: CiningEncounterInput): BattleSetup {
     const template = CINING_ENEMY_TEMPLATES[kind];
     const seq = (perType.get(template.type) ?? 0) + 1;
     perType.set(template.type, seq);
-    return enemyFor(template, `${template.type}#${seq}`);
+    return enemySetupFromTemplate(template, `${template.type}#${seq}`);
   };
 
   const all = Array.from({ length: group.total }, (_value, index) => makeEnemy(index));

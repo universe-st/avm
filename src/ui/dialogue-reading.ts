@@ -31,6 +31,7 @@ export class DialogueReading {
     const { designWidth, designHeight } = getViewportPlan();
     const shade = scene.add.rectangle(0, 0, designWidth, designHeight, AVM_THEME.colors.overlay, 0.16)
       .setOrigin(0).setScrollFactor(0).setDepth(LAYERS.input - 1).setVisible(false).setName('dialogue-shade');
+    let lastShade = false;
     const sync = () => {
       const active = this.visible() && scene.mvvm.modal.top === null;
       if (!active) this.cancel();
@@ -38,7 +39,11 @@ export class DialogueReading {
         this.press.hidden = true;
         scene.page?.setVisible(false);
       }
-      shade.setVisible(active && !!scene.page?.visible && canShade());
+      const next = active && !!scene.page?.visible && canShade();
+      if (next !== lastShade) {
+        lastShade = next;
+        shade.setVisible(next);
+      }
     };
     scene.events.on('postupdate', sync);
     scene.input.on('pointerup', this.release);

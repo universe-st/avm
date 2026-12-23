@@ -82,7 +82,11 @@ export interface StoryChoiceOptions {
 
 export function openStoryChoice(mvvm: MVVMPlugin, options: StoryChoiceOptions): ModalHandle {
   let modal: ModalHandle | null = null;
+  // 退场动画期间旧按钮仍留在交互树里：双击/连续触发只认第一次选择。
+  let picked = false;
   const pick = (id: string): void => {
+    if (picked) return;
+    picked = true;
     audioDirector.playClick();
     modal?.close();
     options.onPick(id);

@@ -94,13 +94,14 @@ export class CinematicBackdrop {
 
   show(key: string, fadeMs = 900): void {
     if (this.currentKey === key) return;
-    this.currentKey = key;
 
     if (!this.scene.textures.exists(key)) {
       // 本地包缺图属于打包错误；这里只保证剧情还能继续读下去。
       console.warn(`[prologue] 缺少背景纹理：${key}`);
       return;
     }
+    // 先确认纹理存在再更新 currentKey：否则缺图后补建纹理再 show(key) 会被同 key 早退挡住。
+    this.currentKey = key;
 
     const plan = getViewportPlan();
     const image = this.scene.add

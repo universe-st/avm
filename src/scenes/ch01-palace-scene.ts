@@ -615,8 +615,16 @@ export class Ch01PalaceScene extends UIScene {
 
   private installInput(): void {
     this.input.on('pointerdown', this.onPointerDown, this);
-    this.input.keyboard?.on('keydown-SPACE', () => this.advance());
-    this.input.keyboard?.on('keydown-ENTER', () => this.advance());
+    this.input.keyboard?.on('keydown-SPACE', this.onAdvanceKey, this);
+    this.input.keyboard?.on('keydown-ENTER', this.onAdvanceKey, this);
+  }
+
+  /** 键盘推进：系统长按重复不算、任意 Compose 模态（退出确认等）背后不推进。 */
+  private onAdvanceKey(event: KeyboardEvent): void {
+    event.preventDefault();
+    if (event.repeat) return;
+    if (this.mvvm.modal.top !== null || this.menuModal?.open === true) return;
+    this.advance();
   }
 
   private onPointerDown(pointer: Phaser.Input.Pointer): void {
@@ -796,6 +804,7 @@ export class Ch01PalaceScene extends UIScene {
     if (this.reading.pressed) return;
     if (!this.player || this.transitioning) return;
     if (this.menuModal?.open === true) return;
+    if (this.mvvm.modal.top !== null) return;
     if (!this.player.state.waiting) return;
     // 打字中点击 = 先补全本句：不进下一句，也不播点击音。
     if (this.typewriter.typing) {
@@ -821,6 +830,7 @@ export class Ch01PalaceScene extends UIScene {
   private skip(): void {
     if (!this.player || this.transitioning) return;
     if (this.menuModal?.open === true) return;
+    if (this.mvvm.modal.top !== null) return;
     this.cancelAutoAdvance();
     this.typewriter.reset();
     this.lastTyped = 0;

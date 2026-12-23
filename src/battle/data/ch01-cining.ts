@@ -1,11 +1,11 @@
-import type { BattleEnemySetup, BattleSetup } from '../types';
+import type { BattleSetup } from '../types';
+import { enemySetupFromTemplate } from './enemy-template';
 import {
   CH01_CINING_BATTLE_ID,
   CH01_CINING_BATTLE_TITLE,
   CINING_DEFEAT,
   CINING_ENEMY_TEMPLATES,
   CINING_VICTORY,
-  type CiningEnemyTemplate,
 } from './cining-battle';
 import { defaultParty } from './party';
 
@@ -20,23 +20,7 @@ import { defaultParty } from './party';
  */
 export { CH01_CINING_BATTLE_ID };
 
-function staticEnemy(template: CiningEnemyTemplate, id: string): BattleEnemySetup {
-  return {
-    id,
-    codexId: template.type,
-    name: template.name,
-    hp: template.hp,
-    level: template.level,
-    crit: template.crit,
-    atk: template.atk,
-    spd: template.spd,
-    ...(template.defense === undefined ? {} : { defense: template.defense }),
-    ...(template.dodge === undefined ? {} : { dodge: template.dodge }),
-    skills: template.skills,
-    art: template.art,
-    behavior: template.behavior,
-  };
-}
+const staticEnemy = enemySetupFromTemplate;
 
 export const CH01_CINING_BATTLE: BattleSetup = {
   id: CH01_CINING_BATTLE_ID,

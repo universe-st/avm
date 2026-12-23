@@ -9,6 +9,7 @@ import {
   androidApkFileName,
   editionTag,
   parseEditionArg,
+  parseApkSignerCertSha256,
   renderCordovaConfig,
   resolveEdition,
 } from '../tools/build-edition.mjs';
@@ -95,6 +96,29 @@ describe('edition 解析', () => {
 });
 
 describe('APK 产物命名（两版必须能区分）', () => {
+  it('发布版与金手指版的签名证书 SHA-256 钉在版本表里，apksigner 输出可解析', () => {
+    expect(ANDROID_EDITIONS.release.signingCertSha256).toBe(
+      '8e965642e1f0d78794024d225c7a5afd6b86b98182e4308aa4673a610fb7f6c5',
+    );
+    expect(ANDROID_EDITIONS.goldenfinger.signingCertSha256).toBe(
+      'c39631aacab91b1a18175905bc547da7825fce1385c28417938fafc80dcdea50',
+    );
+    const output = [
+      'Verifies',
+      'Verified using v2 scheme (APK Signature Scheme v2): true',
+      'Signer #1 certificate DN: CN=Universest, O=Universest',
+      'Signer #1 certificate SHA-256 digest: 8e965642e1f0d78794024d225c7a5afd6b86b98182e4308aa4673a610fb7f6c5',
+    ].join('\n');
+    expect(parseApkSignerCertSha256(output)).toEqual([
+      '8e965642e1f0d78794024d225c7a5afd6b86b98182e4308aa4673a610fb7f6c5',
+    ]);
+    const build = read('tools/build-android.mjs');
+    expect(build).toContain('parseApkSignerCertSha256(printed)');
+    expect(build).toContain('签名证书与发布身份不一致');
+    // 明文签名密码不长期留在 cordova/build.json。
+    expect(build).toContain("rmSync(buildJsonPath, { force: true })");
+  });
+
   it('金手指版与发布版签名包 / 调试包名字互不相同，带版本号与版本标记', () => {
     const v = '0.1.108';
     expect(editionTag('goldenfinger')).toBe('goldenfinger');

@@ -8,7 +8,7 @@
  * 两个 keystore 与 properties 都在 `cordova/keys/`（gitignore），密码不入库、不打印。
  * 用法：node tools/make-build-json.mjs [--edition=goldenfinger|release]
  */
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { resolveEdition, androidEditionProfile } from './build-edition.mjs';
 
@@ -55,4 +55,6 @@ const config = {
 };
 
 writeFileSync(outPath, `${JSON.stringify(config, null, 2)}\n`, { encoding: 'utf-8', mode: 0o600 });
+// 已有文件的 mode 不会被 writeFileSync 重新收紧，显式 chmod 确保明文密码只归当前用户可读。
+chmodSync(outPath, 0o600);
 console.log(`[android] wrote ${outPath.replace(ROOT + '/', '')} for ${resolved.edition} (secrets omitted from logs)`);

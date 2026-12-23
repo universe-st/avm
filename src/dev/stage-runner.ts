@@ -50,6 +50,25 @@ function hostSceneKey(stage: StageDef): string {
   return stage.kind === 'cg' ? SCENE_KEYS.cgStage : stage.sceneKey;
 }
 
+/**
+ * 预览专用场景（CG 查看器 / 契约沙盒）只在金手指版被舞台启动器用到。
+ * 按需动态 import 再 `scene.add`，避免 main.ts 静态 import 把整个 stage-catalog
+ * 带进发布版主包（发布版不应包含任何 dev/stage-* 模块）。
+ */
+async function ensurePreviewHostScene(game: Phaser.Game, stage: StageDef): Promise<void> {
+  const key = hostSceneKey(stage);
+  if (game.scene.keys[key]) return;
+  if (stage.kind === 'cg') {
+    const { CgStageScene } = await import('../scenes/cg-stage-scene');
+    game.scene.add(SCENE_KEYS.cgStage, CgStageScene, false);
+    return;
+  }
+  if (stage.sceneKey === SCENE_KEYS.battleSandbox) {
+    const { BattleSandboxScene } = await import('../scenes/battle-sandbox-scene');
+    game.scene.add(SCENE_KEYS.battleSandbox, BattleSandboxScene, false);
+  }
+}
+
 function stopContentScenes(game: Phaser.Game): void {
   // 舞台预览是显式跳转：先停掉所有内容场景，再启动目标，避免留下旧 UIRoot。
   // 正常流程仍然走 enterModule(from, id)，不使用这里。
@@ -124,6 +143,8 @@ export async function launchStage(
   if (token !== launchToken) throw new Error(`舞台预览已被更新的请求取代：${stageId}`);
 
   active = { stage, context };
+  await ensurePreviewHostScene(game, stage);
+  if (token !== launchToken) throw new Error(`舞台预览已被更新的请求取代：${stageId}`);
   stopContentScenes(game);
   usePreviewSettings(true);
   const hostScene = game.scene.getScene(hostSceneKey(stage));

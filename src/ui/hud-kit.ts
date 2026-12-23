@@ -246,8 +246,12 @@ function addHeaderScrim(scene: Phaser.Scene, header: Widget): void {
     .setDisplaySize(getViewportPlan().designWidth, HEADER_SCRIM_BLEED + HEADER_SCRIM_HEIGHT)
     .setScrollFactor(0)
     .setDepth(LAYERS.fog + 1);
+  let lastVisible: boolean | null = null;
   const sync = (): void => {
-    image.setVisible(isEffectivelyVisible(header));
+    const visible = isEffectivelyVisible(header);
+    if (visible === lastVisible) return;
+    lastVisible = visible;
+    image.setVisible(visible);
   };
   sync();
   scene.events.on(Phaser.Scenes.Events.UPDATE, sync);
@@ -364,7 +368,13 @@ export function buildStageHeader(model: StageHeaderModel): {
         const reading = model.reading ?? model.dialogueVisible;
         if (reading) {
           const events = info.scene.events;
-          const sync = () => info.setAlpha(reading.value ? 0.35 : 1);
+          let lastAlpha = -1;
+          const sync = () => {
+            const alpha = reading.value ? 0.35 : 1;
+            if (alpha === lastAlpha) return;
+            lastAlpha = alpha;
+            info.setAlpha(alpha);
+          };
           events.on('postupdate', sync);
           info.once('destroy', () => events.off('postupdate', sync));
         }

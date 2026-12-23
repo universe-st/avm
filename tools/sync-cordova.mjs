@@ -22,7 +22,8 @@ const isWebArtifact = (source) => {
   const parts = rel.split(sep);
   if (parts.some((part) => part.startsWith('.') || part === 'Thumbs.db')) return false;
   if (parts[0] === 'android') return false;
-  return !/\.(apk|aab)$/i.test(parts[parts.length - 1] ?? '');
+  // 安装包与 sourcemap（SOURCE_MAP=1 调试构建的产物）都不进 Cordova www，避免被打进 APK。
+  return !/\.(apk|aab|map)$/i.test(parts[parts.length - 1] ?? '');
 };
 cpSync(DIST, WWW, { recursive: true, filter: isWebArtifact });
 console.log('[android] dist → cordova/www 完成');

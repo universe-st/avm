@@ -1,5 +1,4 @@
 import {
-  addFragments,
   fragmentDef,
   fragmentCount,
   fragmentId,
@@ -215,25 +214,4 @@ export function upgradeSkill(
       : character,
   );
   return { ok: true, run: { ...run, fragments, party }, level: nextLevel };
-}
-
-/** 碎片掉落入包（任务 2 的掉落表会用；任务 1 只需菜单升级扣减）。 */
-export function grantFragments(
-  run: RunStateV1,
-  id: string,
-  count = 1,
-): RunStateV1 {
-  const fragments = addFragments(run.fragments, id, count);
-  if (fragments === run.fragments) return run;
-  return { ...run, fragments };
-}
-
-/** 当前角色的技能等级表（缺省 1 的技能也补齐，供战斗/菜单统一读取）。 */
-export function skillLevelsFor(
-  character: CharacterStateV1,
-  skillIds: readonly string[],
-): Record<string, number> {
-  const out: Record<string, number> = {};
-  for (const id of skillIds) out[id] = skillLevelOf(character, id);
-  return out;
 }

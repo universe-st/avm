@@ -275,9 +275,6 @@
   "assets/img/character/battle/heads/miner.png": {
     "bytes": 28140
   },
-  "assets/img/character/battle/heads/xiaobai.png": {
-    "bytes": 14040
-  },
   "assets/img/character/battle/heads/zhou.png": {
     "bytes": 16238
   },
@@ -1045,9 +1042,6 @@
   },
   "assets/img/map/ch01/cining/silk-1.webp": {
     "bytes": 506
-  },
-  "assets/img/map/ch01/cining/silk-2.webp": {
-    "bytes": 518
   },
   "assets/img/map/ch01/cining/silk-3.webp": {
     "bytes": 532

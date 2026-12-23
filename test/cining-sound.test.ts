@@ -91,7 +91,9 @@ class FakeSource extends FakeNode {
     this.started += 1;
   }
 
-  stop(): void {
+  stop(time?: number): void {
+    // WebAudio 的 stop(时刻) 只是预约在未来结束；假源直接用无参 stop() 模拟「已经播完」。
+    if (time !== undefined) return;
     if (this.stopped) return;
     this.stopped = true;
     for (const listener of this.listeners) listener();
@@ -326,6 +328,43 @@ describe('慈宁宫音效 · 短音', () => {
 
     vi.advanceTimersByTime(3000);
     expect(context.sources.every((source) => source.stopped)).toBe(true);
+  });
+
+  it('收尾等全部音源都结束，不把长尾分音提前掐断；dispose 立即停掉正在响的 voice', () => {
+    const context = new FakeContext();
+    const fake = makeHost(context);
+    engine.attach(fake.host);
+    expect(engine.stoneTenon()).toBe(true);
+    const sources = [...context.sources];
+    expect(sources.length).toBeGreaterThan(2);
+    // 只结束除第一个之外的所有音源：仍有一个在响，名额不能提前归还。
+    for (const source of sources.slice(1)) source.stop();
+    expect(engine.probe().voices).toBe(1);
+    expect(sources[0]?.stopped).toBe(false);
+    sources[0]!.stop();
+    expect(engine.probe().voices).toBe(0);
+
+    // 再触发一次后立刻 destroy：不等 620ms 兜底定时器，所有源立即停止。
+    vi.advanceTimersByTime(120);
+    expect(engine.chestOpen()).toBe(true);
+    const beforeDestroy = context.sources.length;
+    const chestSources = context.sources.slice(0, beforeDestroy);
+    engine.destroy();
+    expect(chestSources.every((source) => source.stopped)).toBe(true);
+    expect(engine.probe().voices).toBe(0);
+  });
+
+  it('共享 AudioContext 被关闭后重新 attach 会重建合成图（不早退复用 closed 图）', () => {
+    const source = readFileSync('src/audio/cining-sound.ts', 'utf8');
+    expect(source).toMatch(/if \(this\.host === host && this\.graph && this\.context && this\.context\.state !== 'closed'\) return;/);
+    const context = new FakeContext();
+    const fake = makeHost(context);
+    engine.attach(fake.host);
+    context.state = 'closed';
+    engine.attach(fake.host);
+    context.state = 'running';
+    vi.advanceTimersByTime(120);
+    expect(engine.stoneTenon()).toBe(true);
   });
 
   it('同一类音在 SFX_GAP_MS 内只响一次（机关连点不叠音）', () => {

@@ -193,11 +193,16 @@ export function playDreamWarp(scene: Phaser.Scene, options: DreamWarpOptions): D
     'Sine.easeInOut',
   );
 
-  scene.time.delayedCall(duration * 0.72, () => {
-    camera.flash(170, 250, 252, 255);
+  const flashTimer = scene.time.delayedCall(duration * 0.72, () => {
+    if (!destroyed) camera.flash(170, 250, 252, 255);
   });
   const endTimer = scene.time.delayedCall(duration, finish);
-  objects.push({ destroy: () => endTimer.remove(false) } as unknown as Phaser.GameObjects.GameObject);
+  objects.push({
+    destroy: () => {
+      flashTimer.remove(false);
+      endTimer.remove(false);
+    },
+  } as unknown as Phaser.GameObjects.GameObject);
 
   return {
     destroy: () => {

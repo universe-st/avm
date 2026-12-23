@@ -2447,7 +2447,7 @@ export const BUNDLES: Record<BundleId, BundleDef> = {
       {
         key: 'img.char.battle.head_xiaobai',
         kind: 'image',
-        url: 'assets/img/character/battle/heads/xiaobai.png',
+        url: 'assets/img/character/ch01/xiaobai.png',
         required: false,
         label: '战斗图鉴图标 · 小白（96×96，复用第一章小白图）',
         tags: ['battle', 'character', 'head'],
@@ -3053,7 +3053,7 @@ export const BUNDLES: Record<BundleId, BundleDef> = {
       { key: 'img.map.ch01.cining.waterDeco5', kind: 'image', url: 'assets/img/map/ch01/cining/water-deco-5.webp', label: '慈宁宫水面装饰层 · 荷叶（块 5）', tags: ['map', 'cining', 'water-decor'] },
       { key: 'img.map.ch01.cining.silk0', kind: 'image', url: 'assets/img/map/ch01/cining/silk-0.webp', label: '红绸摆尾 0/4', tags: ['map', 'cining', 'fx'] },
       { key: 'img.map.ch01.cining.silk1', kind: 'image', url: 'assets/img/map/ch01/cining/silk-1.webp', label: '红绸摆尾 1/4', tags: ['map', 'cining', 'fx'] },
-      { key: 'img.map.ch01.cining.silk2', kind: 'image', url: 'assets/img/map/ch01/cining/silk-2.webp', label: '红绸摆尾 2/4', tags: ['map', 'cining', 'fx'] },
+      { key: 'img.map.ch01.cining.silk2', kind: 'image', url: 'assets/img/map/ch01/cining/silk-0.webp', label: '红绸摆尾 2/4（复用第 0 帧字节）', tags: ['map', 'cining', 'fx'] },
       { key: 'img.map.ch01.cining.silk3', kind: 'image', url: 'assets/img/map/ch01/cining/silk-3.webp', label: '红绸摆尾 3/4', tags: ['map', 'cining', 'fx'] },
       { key: 'img.map.ch01.cining.lionTurn', kind: 'image', url: 'assets/img/map/ch01/cining/lion-turn.webp', label: '四狮水庭 · 青石坐狮转向（48 帧）', tags: ['map', 'cining'] },
       { key: 'img.map.ch01.cining.koi0', kind: 'image', url: 'assets/img/map/ch01/cining/koi/koi-swim-0.webp', label: '断桥池锦鲤 · 红白（24 帧游动）', tags: ['map', 'cining', 'koi'] },

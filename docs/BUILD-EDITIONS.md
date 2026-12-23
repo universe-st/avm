@@ -214,3 +214,12 @@ pnpm build:goldenfinger          # 金手指版 → dist/（覆盖；验证完�
 - **文档**：`docs/ANDROID.md`（两套签名/包名/显示名、MainActivity 迁移、模拟器双装命令）、
   `docs/APP-ICON.md` §10（金手指版图标生成器/几何/护栏）、`AGENTS.md` 顶部 0.1.109 条。
 - **未做**：实体手机 / Android 模拟器安装冒烟；可同装由包名不同 + 两份 APK 签名独立 + Android 安装语义确认。
+
+
+## 10. 0.1.115 发版记录（2026-12-24：第四轮全量审查与优化）
+
+- `pnpm check`：根 vitest 284 文件 / 2949 用例、vendor 70 文件 / 1425 用例、`assets:check` 421 key/421 url、`assets:pass` 509/1782 全过。
+- `pnpm android:release:both` exit 0；新增签名证书 SHA-256 硬校验（发布版 `8e9656…f6c5`、金手指版 `c39631…ea50`）、构建后删除 `cordova/build.json`、失败回滚旧 APK 与 `MainActivity.java`。
+- 产物：`dist/android/assassins-vs-miners-0.1.115-goldenfinger.apk`（99,991,027 B，SHA-256 `68d95067c3f950b9e1e53d4d0f2f4381dc1f01c97d1d08d4250cf7584933e393`）、`dist/android/assassins-vs-miners-0.1.115-releaseedition.apk`（99,970,713 B，SHA-256 `a7c1e0ce19a8ba36127486b7b8323e85de1111af4b357fe6330d2e819129f202`）；两版 versionCode 116 / versionName 0.1.115。
+- 发布版包内 0 个 `stage-catalog`/`stage-runner`/`goldenfinger-panel`/`stage-list-modal`/`cg-stage-scene`/`battle-sandbox-scene` 分包（首次把预览专用场景从 main.ts 改为 stage-runner 按需动态注册）；两版 `.map` 0 个。
+- 坚果云：`刺客大战矿工-Android-v0.1.115-20261224-0120-全量审查优化-发布版.apk` 与 `…-金手指版.apk`；旧 0.1.114 两版已清理。详见 [OPTIMIZATION-2026-12-24.md](OPTIMIZATION-2026-12-24.md)。

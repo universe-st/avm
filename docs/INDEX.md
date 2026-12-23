@@ -1,6 +1,6 @@
 # 文档总索引
 
-> 最后整理：2026-12-22 · 基线 **0.1.114（versionCode 115）**。
+> 最后整理：2026-12-24 · 基线 **0.1.115（versionCode 116）**。
 > 本文件是仓库文档的唯一目录：新增、改名或废弃文档时同步更新这里；`README.md` 与 `AGENTS.md` 只保留入口链接。
 > 冲突处理：设计文档与源码不一致时，以文中标出的「唯一真值」源码/测试为准，并回头修正文档。
 
@@ -69,6 +69,7 @@
 | [CINING-IMPLEMENTATION.md](CINING-IMPLEMENTATION.md) | 慈宁宫落地清单、C1–C6 实现说明与邮件 266–275 追加记录 |
 | [CINING-VISUAL-REVIEW.md](CINING-VISUAL-REVIEW.md) | 慈宁宫视觉复审、桥/机关/锦鲤等美术修正 |
 | [OPTIMIZATION-2026-12-20.md](OPTIMIZATION-2026-12-20.md) | 2026-12-20 全量代码审查与优化记录（0.1.102） |
+| [OPTIMIZATION-2026-12-24.md](OPTIMIZATION-2026-12-24.md) | 2026-12-24 第四轮全量审查与优化记录（0.1.115） |
 
 ## 5. 已完成计划（历史归档）
 

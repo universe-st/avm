@@ -9,8 +9,6 @@ import { preventCanvasGestures } from './app/canvas-touch';
 import { applyTheme } from './theme/theme';
 import { UI_ROOT_DEPTH } from './render/layers';
 import { BootScene } from './scenes/boot-scene';
-import { CgStageScene } from './scenes/cg-stage-scene';
-import { BattleSandboxScene } from './scenes/battle-sandbox-scene';
 import { BattleCh01Scene } from './scenes/battle-ch01-scene';
 import { Ch01DormScene } from './scenes/ch01-dorm-scene';
 import { Ch01KitchenScene } from './scenes/ch01-kitchen-scene';
@@ -114,8 +112,8 @@ const game = new Phaser.Game({
     Ch01CiningScene,
     Ch01PalaceScene,
     BattleCh01Scene,
-    CgStageScene,
-    BattleSandboxScene,
+    // CG 查看器与契约沙盒只服务舞台预览（仅金手指版），由 `dev/stage-runner`
+    // 在首次启动对应舞台时动态 import + `game.scene.add`，不静态拖进任何一版的启动包。
   ],
 });
 
