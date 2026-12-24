@@ -9,7 +9,7 @@
     "bytes": 833036
   },
   "assets/audio/bgm/ch01_dorm.mp3": {
-    "bytes": 1281273
+    "bytes": 1281069
   },
   "assets/audio/bgm/ch01_dream.mp3": {
     "bytes": 640941
@@ -69,7 +69,7 @@
     "bytes": 16749
   },
   "assets/audio/sfx/ch01_ambience_day.mp3": {
-    "bytes": 361197
+    "bytes": 355149
   },
   "assets/audio/sfx/ch01_bubble_pop.mp3": {
     "bytes": 4223
@@ -78,37 +78,37 @@
     "bytes": 27316
   },
   "assets/audio/sfx/ch01_cold_wind.mp3": {
-    "bytes": 48945
+    "bytes": 47691
   },
   "assets/audio/sfx/ch01_dark_grip.mp3": {
-    "bytes": 17901
+    "bytes": 15021
   },
   "assets/audio/sfx/ch01_dark_heartbeat.mp3": {
-    "bytes": 16173
+    "bytes": 14445
   },
   "assets/audio/sfx/ch01_dark_pressure.mp3": {
-    "bytes": 127629
+    "bytes": 124173
   },
   "assets/audio/sfx/ch01_dark_release.mp3": {
-    "bytes": 23949
+    "bytes": 22509
   },
   "assets/audio/sfx/ch01_kitchen_alert.mp3": {
-    "bytes": 20013
+    "bytes": 17709
   },
   "assets/audio/sfx/ch01_kitchen_ambience.mp3": {
-    "bytes": 540909
+    "bytes": 533997
   },
   "assets/audio/sfx/ch01_kitchen_backstab.mp3": {
-    "bytes": 14253
+    "bytes": 11181
   },
   "assets/audio/sfx/ch01_kitchen_door.mp3": {
-    "bytes": 55053
+    "bytes": 40653
   },
   "assets/audio/sfx/ch01_kitchen_heartbeat.mp3": {
     "bytes": 25101
   },
   "assets/audio/sfx/ch01_kitchen_latch.mp3": {
-    "bytes": 37293
+    "bytes": 34221
   },
   "assets/audio/sfx/ch01_kitchen_step_a.mp3": {
     "bytes": 8877
@@ -117,16 +117,16 @@
     "bytes": 8877
   },
   "assets/audio/sfx/ch01_kitchen_transform.mp3": {
-    "bytes": 16941
+    "bytes": 14637
   },
   "assets/audio/sfx/ch01_kitchen_warp.mp3": {
-    "bytes": 20397
+    "bytes": 17709
   },
   "assets/audio/sfx/ch01_metal.mp3": {
     "bytes": 6627
   },
   "assets/audio/sfx/ch01_naming_confirm.mp3": {
-    "bytes": 41133
+    "bytes": 24621
   },
   "assets/audio/sfx/ch01_phone.mp3": {
     "bytes": 10076
@@ -138,58 +138,58 @@
     "bytes": 97581
   },
   "assets/audio/sfx/ch01_step_wood_a.mp3": {
-    "bytes": 8877
+    "bytes": 6957
   },
   "assets/audio/sfx/ch01_step_wood_b.mp3": {
-    "bytes": 8877
+    "bytes": 7341
   },
   "assets/audio/sfx/ch01_xiaobai_compute.mp3": {
-    "bytes": 66499
+    "bytes": 64827
   },
   "assets/audio/sfx/item_use.mp3": {
-    "bytes": 25101
+    "bytes": 22797
   },
   "assets/audio/sfx/palace_blade_spin.mp3": {
-    "bytes": 19053
+    "bytes": 17325
   },
   "assets/audio/sfx/palace_cloth_rustle.mp3": {
-    "bytes": 9549
+    "bytes": 7533
   },
   "assets/audio/sfx/palace_crack_metal.mp3": {
-    "bytes": 17901
+    "bytes": 15597
   },
   "assets/audio/sfx/palace_gasp.mp3": {
-    "bytes": 11853
+    "bytes": 8397
   },
   "assets/audio/sfx/palace_hall_ambience.mp3": {
     "bytes": 97101
   },
   "assets/audio/sfx/palace_heartbeat.mp3": {
-    "bytes": 36909
+    "bytes": 35181
   },
   "assets/audio/sfx/palace_kneel_thud.mp3": {
-    "bytes": 13005
+    "bytes": 11565
   },
   "assets/audio/sfx/palace_knock_head.mp3": {
-    "bytes": 15309
+    "bytes": 13581
   },
   "assets/audio/sfx/palace_led_power.mp3": {
-    "bytes": 10701
+    "bytes": 8973
   },
   "assets/audio/sfx/palace_rumble_hall.mp3": {
-    "bytes": 31149
+    "bytes": 29421
   },
   "assets/audio/sfx/palace_servo_whir.mp3": {
-    "bytes": 19053
+    "bytes": 17325
   },
   "assets/audio/sfx/palace_stamp_hit.mp3": {
-    "bytes": 10701
+    "bytes": 8973
   },
   "assets/audio/sfx/palace_step_stone.mp3": {
     "bytes": 7533
   },
   "assets/audio/sfx/palace_whoosh_heavy.mp3": {
-    "bytes": 20205
+    "bytes": 17613
   },
   "assets/audio/sfx/type_blip_1.wav": {
     "bytes": 1366

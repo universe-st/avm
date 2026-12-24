@@ -250,7 +250,12 @@ export function openGameMenu(mvvm: MVVMPlugin, options: GameMenuOptions): ModalH
 
   const commitSave = (slot: SaveSlotId): void => {
     const result = options.onSave(slot);
-    if (!result.ok) audioDirector.action('reject');
+    if (result.ok) {
+      audioDirector.action('custom');
+      audioDirector.playConfirm();
+    } else {
+      audioDirector.action('reject');
+    }
     notice.value = result.ok
       ? `已保存到第 ${slot} 槽。`
       : `保存失败：${SAVE_WRITE_MESSAGES[result.reason]}`;
@@ -435,8 +440,10 @@ export function openGameMenu(mvvm: MVVMPlugin, options: GameMenuOptions): ModalH
                   run.value = result.run;
                   refreshFocus();
                 }
-                if (result.ok) audioDirector.action('custom');
-                else audioDirector.action('reject');
+                if (result.ok) {
+                  audioDirector.action('custom');
+                  audioDirector.playConfirm();
+                } else audioDirector.action('reject');
               },
               onGoTab: (tab) => {
                 audioDirector.playClick();
@@ -468,8 +475,10 @@ export function openGameMenu(mvvm: MVVMPlugin, options: GameMenuOptions): ModalH
                   run.value = result.run;
                   refreshFocus();
                 }
-                if (result.ok) audioDirector.action('custom');
-                else audioDirector.action('reject');
+                if (result.ok) {
+                  audioDirector.action('custom');
+                  audioDirector.playConfirm();
+                } else audioDirector.action('reject');
               },
               onGoTab: (tab) => {
                 audioDirector.playClick();

@@ -27,7 +27,7 @@ interface AssetDef {
 
 | bundle | 内容 | 预算 | 常驻 | 加载点 |
 | --- | --- | --- | --- | --- |
-| `core` | 基础纹理（白像素）、按钮点击音、**「可偷袭」专属提示音（`audio.sfx.opportunity`，`ui_opportunity.mp3`，2026-12-20 补；不再复用点击音变调）**、命名确认音（D06 从 `ch.01` 移到 `core`，两场探索任务完成共用）、逐字提示音（通用 ×3 + 角色声线 ×4）、播放控制图标 ×2、角色头像 ×1 + 道具图标 ×7 + 道具槽 ×6（2026-12-19 补麦乐鸡 / 可乐）、道具使用音、**线性图标集 ×22（`UI_ICON_KEYS`）+ 卡片插画 ×2（`UI_CARD_KEYS`，2026-12-12）**、存档地图缩略图 ×2（`SAVE_THUMB_KEYS`，新增 8616 字节）、**养成系统「心图」UI ×11（`GROWTH_UI_ASSET_KEYS`，2026-12-16，10 图标 + 1 星盘背景，合计 599,216 字节）**；实测 **1743 KB** | 2 MB | ✅ | 冷启动（之后每批自动带上） |
+| `core` | 基础纹理（白像素）、按钮点击音、**「可偷袭」专属提示音（`audio.sfx.opportunity`，`ui_opportunity.mp3`，2026-12-20 补；不再复用点击音变调）**、命名确认音（D06 从 `ch.01` 移到 `core`，两场探索任务完成共用；**2026-12-25 起兼作技能升级 / 心图点亮 / 存档成功的确认音 `UI_CONFIRM_KEY`**）、逐字提示音（通用 ×3 + 角色声线 ×4）、播放控制图标 ×2、角色头像 ×1 + 道具图标 ×7 + 道具槽 ×6（2026-12-19 补麦乐鸡 / 可乐）、道具使用音、**线性图标集 ×22（`UI_ICON_KEYS`）+ 卡片插画 ×2（`UI_CARD_KEYS`，2026-12-12）**、存档地图缩略图 ×2（`SAVE_THUMB_KEYS`，新增 8616 字节）、**养成系统「心图」UI ×11（`GROWTH_UI_ASSET_KEYS`，2026-12-16，10 图标 + 1 星盘背景，合计 599,216 字节）**；实测 **1743 KB** | 2 MB | ✅ | 冷启动（之后每批自动带上） |
 | `ui` | 设置弹窗/通用 UI（本期为空，用主题绘制） | 1 MB | ✅ | 冷启动（之后每批自动带上） |
 | `title` | 默认 `img.title.bg`（`title_bg.webp`，720×1280，120660 B），有进度用 `img.title.dream`（`title_dream.webp`，1080×1920，236864 B）及 `img.title.layers`（`title_layers.webp`，480×432，34064 B），均在 `assets/img/title/`、徽记（2026-12-12 换成正式 logo：512×512 透明底 PNG，259 KB）、标题 BGM | 6 MB | — | 进入标题 |
 | `ch.00` | 序章占位背景 | 2 MB | — | 进入占位页 |
@@ -51,6 +51,11 @@ interface AssetDef {
 
 - **2026-12-20 新资源**：`audio.sfx.opportunity`（`assets/audio/sfx/ui_opportunity.mp3`，0.55s 单声道 44.1kHz 128kbps，10,075 B，sha256 `99e5bef42af3e128b4b037d2189f753571947c1d94c6c40127d996733d7da50a`，`required:false`，`core` 常驻）；`audioDirector.playOpportunity()` 播这一条专属提示音（音量 0.82 × `settings.sfx`）。来源与合成参数见 `docs/ASSET-CREDITS.md` §41，生成脚本 `tools/make-opportunity-sfx.py`。
 - **2026-12-21 新资源**：`audio.sfx.battle_dodge`（`assets/audio/sfx/battle_dodge.mp3`，0.38s 单声道 44.1kHz 128kbps MP3，7,149 B，sha256 `f5dcf0b51ea5343876fea0688ffa223b470e8cfc849488e6d6abb57d6e3fa497`，`required:false`，`battle.common` 公共战斗包；ffmpeg volumedetect max −4.2 dB / mean −20.5 dB）；`battle-ch01-scene.ts` 的 `animateDodge()` 用 `this.playSfx(BATTLE_ASSET_KEYS.sfx.dodge, 0.86)`，静音/音量照旧。来源与合成参数见 `docs/ASSET-CREDITS.md` §45，生成脚本 `tools/make-dodge-sfx.py`；原有 `audio.sfx.battle_blink` 保留。
+- **2026-12-25 音频精修（无新增 key；文件字节数已同步 catalog.gen.json）**：可复现脚本 `tools/polish-audio.py`（`--apply` / `--check` / `--report`），原件备份 `assets-src/audio/polish-2026-12-25/`，说明与实测表见 `docs/ASSET-CREDITS.md` §47、`docs/AUDIO-BGM.md` §9。
+  - **BGM**：`ch01_dorm.mp3` 从 `assets-src/audio/ch01/ch01_campus_source.m4a` 正确重切 **12–92s（80.0s，48kHz 立体声 128kbps）**，0.6s 淡入 / 0.8s 淡出，LUFS **−16.5**、峰值 −2.3 dBFS、首尾样本≈0；旧成品实际只截到 80s、末尾 12.0s 为数字静音且首样本 0.437。
+  - **循环类 SFX**：`ch01_ambience_day`（30.04s→29.53s，−21.6 LUFS，等功率 400ms 交叉淡化）、`ch01_kitchen_ambience`（45.0s→44.41s，**−32.1→−21.5 LUFS**，500ms 交叉淡化，峰值 −1.8 dBFS）、`ch01_dark_pressure`（10.55s→10.25s，300ms 交叉淡化，循环接缝样本差 0.125→0.006；原文「10.55s 无缝循环」按本条作废）；`palace_hall_ambience` 峰值 +0.96→−1.9 dBFS（8.0s 循环时长不变）。
+  - **SFX**：32 条统一裁掉 >55ms 的死静音头（`ch01_kitchen_door` 255→0ms、`ch01_kitchen_latch` 105→10ms、`palace_gasp` 290→10ms、`palace_whoosh_heavy` 230→5ms、`ch01_naming_confirm` 100→10ms、`item_use` 150→5ms、`palace_*` 140–185→5–10ms 等），尾部裁静音至 ≤45ms，峰值统一 ≤−1.5 dBFS（`palace_*` 9 条曾 +0.4～+1.1 dBFS 削波，一并消除，并在 `atrim` 硬切处补 25–35ms 淡出）；LUFS 离群者补偿：`ch01_kitchen_door` −29.7→−22.3、`ch01_kitchen_latch` −26.8→−21.6、`ch01_naming_confirm` −21.1→−20.0、`ch01_kitchen_step_a` −23.0→−19.6（向 step_b −18.1 对齐）。格式（采样率/声道/96k 或 128k 码率）全部保持原样；33 个目标文件合计 3,053,779→2,954,169 B（−3.3%）。
+  - **确认音**：`UI_CONFIRM_KEY = 'audio.sfx.ch01_naming_confirm'`（core 常驻），`audioDirector.playConfirm()`（volume 0.62、rate 1.25），接入 `game-menu.ts` 的技能升级成功、心图点亮成功、存档成功三处（此前 `action('custom')` 后完全无声）。`dark_heartbeat` 删 145ms 死静音头后为 1.11s（原登记 1.25s，按本条更新）。
 
 后续：`ch.NN`（单章 ≤ 8 MB）、`battle.<id>`（≤ 5 MB）、`cutscene.<id>`（单段 ≤ 8 MB）。
 章节包不得互相依赖；公共资源上移到 `ui` / `battle.common`。
@@ -146,9 +151,9 @@ interface AssetDef {
     游戏里按 44px 圆形显示（中心距 52px），LINEAR 采样；缺图时场景回退为「周/矿/厨」字母 chip。
   - `ch01.bgm`：`audio.bgm.ch01_battle.mp3`（《刺王杀驾》，**180.01s 完整版**，128kbps 立体声，-15.8 LUFS；整曲循环，不裁剪）。
 - 2026-11-21（战后黑场胁迫段音效）：`ch.01` 新增 4 条 `required:false` 音效 →
-  `assets/audio/sfx/ch01_dark_pressure.mp3`（10.55s 无缝循环，127 KB）、
-  `ch01_dark_grip.mp3`（1.41s，18 KB）、`ch01_dark_release.mp3`（1.91s，24 KB）、
-  `ch01_dark_heartbeat.mp3`（1.25s，由金殿心跳裁出的「一组两记」，16 KB）。
+  `assets/audio/sfx/ch01_dark_pressure.mp3`（**2026-12-25 起 10.25s 等功率交叉淡化无缝循环**，124 KB）、
+  `ch01_dark_grip.mp3`（1.16s，15 KB）、`ch01_dark_release.mp3`（1.80s，23 KB）、
+  `ch01_dark_heartbeat.mp3`（1.11s，由金殿心跳裁出的「一组两记」删 145ms 死静音头，14 KB）。
   前三条由游戏素材大师生成（Seed-Audio），原始 take 95% 能量在 120Hz 以下、手机外放等于没声音，
   后期各叠了一层 200–4kHz 的中频（见 `docs/ASSET-CREDITS.md` §4.2）；全部 24kHz 单声道 96kbps。
   接入：`src/ui/dark-pressure.ts`（压迫底噪 loop / 攥紧 / 释压 / 心跳）。

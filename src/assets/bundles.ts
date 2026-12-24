@@ -46,7 +46,7 @@ export const BUNDLES: Record<BundleId, BundleDef> = {
         kind: 'audio',
         url: 'assets/audio/sfx/ch01_naming_confirm.mp3',
         required: false,
-        label: '命名段 · 代号更新确认 / 任务完成',
+        label: '命名段 · 代号更新确认 / 任务完成 / 成长与存档确认',
         tags: ['sfx'],
       },
       // 逐字提示音：三段音高轮流出现。刻意用 WAV，避免 MP3 编码前导静音

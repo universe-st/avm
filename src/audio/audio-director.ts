@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { settings } from '../app/settings';
 import { buttonAction, cueAction, pulse, type ActionCue } from '../app/feedback';
-import { TYPE_BLIP_KEYS, UI_CLICK_KEY, UI_OPPORTUNITY_KEY } from '../assets/keys';
+import { TYPE_BLIP_KEYS, UI_CLICK_KEY, UI_CONFIRM_KEY, UI_OPPORTUNITY_KEY } from '../assets/keys';
 import { LoopRegistry } from './loop-registry';
 import { TYPE_VOICE_GAIN, type TypeVoice } from './type-voice';
 
@@ -68,6 +68,16 @@ export class AudioDirector {
 
   playOpportunity(): void {
     if (!settings.muted && settings.sfx > 0) this.playSfxAt(UI_OPPORTUNITY_KEY, { volume: 0.82 });
+  }
+
+  /**
+   * 成功确认音：技能升级 / 心图点亮 / 存档成功等「操作确实生效」的一次性正反馈。
+   *
+   * 复用 core 常驻的命名确认音（`UI_CONFIRM_KEY`），比任务完成音（rate 1.45）略低、略实，
+   * 与失败时的 reject 变调点击音形成成功 / 失败对比；静音与 sfx 音量照旧即时生效。
+   */
+  playConfirm(): void {
+    if (!settings.muted && settings.sfx > 0) this.playSfxAt(UI_CONFIRM_KEY, { volume: 0.62, rate: 1.25 });
   }
 
   action(cue: ActionCue): void {

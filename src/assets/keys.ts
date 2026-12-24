@@ -18,6 +18,11 @@ import type { Facing } from '../map/types';
 export const UI_CLICK_KEY = 'audio.sfx.click';
 /** 「攻击 → 偷袭」切换提示音（core bundle，2026-12-20）。 */
 export const UI_OPPORTUNITY_KEY = 'audio.sfx.opportunity';
+/**
+ * 成功确认音（core bundle）：技能升级 / 心图点亮 / 存档成功共用命名确认那条玻璃质短音。
+ * 2026-12-25 前这三处成功分支走 `action('custom')`，连默认点击音都被吃掉、完全没有反馈。
+ */
+export const UI_CONFIRM_KEY = 'audio.sfx.ch01_naming_confirm';
 
 /**
  * 全局逐字提示音（core bundle）。

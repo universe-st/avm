@@ -243,3 +243,40 @@ __avmBgm.bindingOf('ch01-dorm')  // 某场景当前生效的绑定（含改绑�
 验收口径：标题 →「继续游戏」进任一检查点后，`currentId` 必须是该场景的曲目、`audio.bgm.title` 不能再响；
 **每次进场景 `positionMs` 应从 0 开始、`instanceId` 变化**；同一首跨场景（如三场战斗）不续播。`hold` 场景（CG 预览/沙盒）除外。
 **战斗开场卡**：`introOpen=true` 时 `currentId` 不应是 `ch01Battle`；关闭 `intro` 后 `currentId=ch01Battle`、`positionMs≈0`，1 秒后约 1000ms。
+
+## 9. 2026-12-25 音频精修（BGM 重切 / 循环接缝 / SFX 起音与响度 / 成功确认音）
+
+> 可复现脚本 `tools/polish-audio.py`（`--check` 体检 / `--apply` 重写 / `--report` 导出前后指标）；
+> 被覆盖的旧成品备份在 `assets-src/audio/polish-2026-12-25/`；完整前后读数见 `docs/ASSET-CREDITS.md` §47。
+
+- **寝室 BGM《午后小憩》`ch01_dorm.mp3` 根因与修复**：旧成品（80.0s）实际是从
+  `assets-src/audio/ch01/ch01_campus_source.m4a` 的 **12–80s** 截出来的（互相关 0.9999），后面
+  **12.0s 是纯数字静音**，且首样本 0.437（无淡入）——每一圈结尾空场 12 秒再「咔」一声回到满音量。
+  源文件 12–92s 全程有音乐；现在按文档原口径重切 **12–92s**，首 0.6s / 尾 0.8s 余弦淡化，
+  线性增益到 **−16.5 LUFS / 峰值 −2.3 dBFS**（48kHz 立体声 128kbps，80.0s，1,281,069 B），
+  首尾样本均为 0（`seam_jump=0`），`__avmBgm.snapshot().durationMs` 仍为 80000 且 `positionMs` 正常推进。
+- **其余 11 首 BGM 已审无问题**：integrated loudness 实测 −15.1～−16.4 LUFS（与各自文档口径一致），
+  首尾样本差 ≤0.0005（−66 dBFS 以下），尾静音 ≤1.4s 且有 0.35–2.2s 淡出——属于既有「loop:true 硬循环前收到静音」的
+  house style，**不为追「无缝」去改它们的首尾淡化**（会破坏既有听感与文档口径）。
+- **循环环境音 / 底噪**：
+  - `ch01_ambience_day`（寝室，−21.0 LUFS，文档口径）与 `ch01_kitchen_ambience`（御膳房）都以
+    `volume 0.22` 播放；后者实测 **−32.1 LUFS**（比寝室低 11.1 dB，实机几乎听不见）。现在御膳房环境音
+    归一到 **−21.5 LUFS**（峰值 −1.8 dBFS），两者同增益下有效响度差 <0.6 dB；
+  - 两者原本首尾各淡到静音（循环处 0.2–0.25s 空拍），改为**等功率尾部→头部交叉淡化**
+    （400ms / 500ms），循环接缝跳变不超过信号自身自然相邻样本步进（0.93× / 0.27×）；
+  - `ch01_dark_pressure` 10.55s 循环首样本 −0.1236、末样本 +0.0010（−18 dBFS 级咔哒），
+    改 300ms 交叉淡化（10.25s）后接缝 0.0056（自然步进 0.36×）。节奏类循环
+    `ch01_kitchen_heartbeat`（2.0s）与 `ch01_snore`（6.03s）首尾本就在静音区，**不改时长与节拍**。
+- **SFX 起音 / 响度**：AI 生成与 `atrim` 批次普遍带 100–290ms 死静音头与截断尾。32 条统一裁到
+  起音 ≤10ms、尾 ≤45ms、峰值 ≤−1.5 dBFS，离群者按 LUFS 实测补偿（门 −29.7→−22.3、门闩 −26.8→−21.6、
+  命名确认 −21.1→−20.0、厨房脚步 A −23.0→−19.6 向 B 对齐）。稀疏瞬态（`palace_knock_head` 两次敲击）
+  只看峰值不抬 RMS；`ch01_dark_grip` / `dark_release` 实测 −25.1 / −24.9 LUFS 相互一致，不改响度。
+- **成功反馈缺口**：`game-menu.ts` 里技能升级成功、心图点亮成功（以及 `commitSave` 成功）此前
+  `audioDirector.action('custom')` 把默认点击音吃掉后**没有任何声音**（失败却有 reject 点击）；现在三处统一
+  `audioDirector.playConfirm()`（`UI_CONFIRM_KEY` = core 常驻的 `ch01_naming_confirm`，volume 0.62、rate 1.25），
+  与任务完成音（rate 1.45）区分。实机钩取：技能升级 / 心图点亮 / 存档成功各触发一次
+  `audio.sfx.ch01_naming_confirm`（volume 0.496 = 0.62×0.8，rate 1.25），且不再叠默认点击音。
+- **已审无问题 / 不采纳**：背景音乐交叉淡化逻辑（`bgm-plan.ts` / `bgm-manager.ts`：入场重播、同曲续播、硬切、
+  SHUTDOWN 清理、解锁补播）代码审计无缺陷；`cining-sound.ts` 的合成机关音（石榫/铜铃/接水/开箱）已有 24 条测试
+  覆盖，不复改；`type_blip_*.wav` / `voice_blip_*.wav` 为 22.05kHz 16bit 短 WAV、起音 0ms，符合规范；
+  `ch01_bubble_pop` 音量 0.18 为既有实机 tap 调校值，不动；`battle_victory` 为已被胜利曲取代的保留资源，不删。
