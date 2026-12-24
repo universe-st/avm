@@ -1,12 +1,46 @@
 import { backstabFactor } from '../battle/core/damage';
 import type { BattleLogEntry } from '../battle/types';
 
+/** 底栏摘要的一行预算（设计字号 22px，22 字 ≈ 484px，在 720 宽面板的摘要列内）。 */
+export const SUMMARY_MAX = 22;
+const SUMMARY_HEAD = 10;
+const SUMMARY_TAIL = 11;
+
+/**
+ * 把一条战斗记录压成底栏一行摘要。
+ *
+ * 旧版一律「前 10 字 + … + 后 11 字」，遇到带结果括注的命中记录会把括号拦腰截断：
+ * 「解离突刺从背后扎进去…·背袭 ×1.5）。」——丢失伤害数字，还留下孤立的右括号。
+ * 现在优先保留句尾的「（结果）」并把动作名缩成前缀（`解离突刺从…（-23 · 背袭 ×1.5）。`）；
+ * 句中括注（名单里的「（矿工伪造）」）先整体去掉再判断是否放得下；都放不下才回到留头尾，
+ * 且尾巴尽量从分隔符之后起、清掉孤立的收尾标点。完整原文始终在「记录」里可查。
+ */
+export function summarizeBattleText(text: string): string {
+  if (text.length <= SUMMARY_MAX) return text;
+  const detail = /（[^（）]*）[。！？]?$/.exec(text);
+  if (detail) {
+    const suffix = detail[0];
+    const room = SUMMARY_MAX - suffix.length - 1;
+    if (room >= 2) return `${text.slice(0, room)}…${suffix}`;
+  }
+  const stripped = text.replace(/（[^（）]*）/g, '');
+  if (stripped.length <= SUMMARY_MAX) return stripped;
+  const head = stripped.slice(0, SUMMARY_HEAD);
+  let tailStart = stripped.length - SUMMARY_TAIL;
+  const rest = stripped.slice(tailStart);
+  const separator = rest.search(/[、，；：]/);
+  if (separator >= 0 && tailStart + separator + 1 <= stripped.length - 6) {
+    tailStart += separator + 1;
+  }
+  const tail = stripped.slice(tailStart).replace(/^[）)、，。；：·\s]+/, '');
+  return `${head}…${tail}`;
+}
+
 /** 回合横幅和受击转身仍可回查，不顶掉上一条行动。 */
 export function battleSummary(log: readonly BattleLogEntry[]): string {
   for (let i = log.length - 1; i >= 0; --i) {
     if (log[i]!.detail) continue;
-    const text = log[i]!.text;
-    return text.length > 22 ? `${text.slice(0, 10)}…${text.slice(-11)}` : text;
+    return summarizeBattleText(log[i]!.text);
   }
   return '';
 }

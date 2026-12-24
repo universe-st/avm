@@ -163,7 +163,10 @@ import {
   protocolScrim,
   slashArc,
   speedLines,
+  HOLD_GHOST_ALPHA,
+  slotHighlightDepth,
 } from '../ui/battle-fx';
+import { pickBattleSfx } from '../ui/battle-audio';
 import { addCoverImage } from '../ui/background';
 import { addDustMotes, addVignette, impactRing, screenRumble } from '../ui/fx-kit';
 import { playDodgeBurst, playDodgeLabel } from '../ui/battle-dodge-fx';
@@ -1084,7 +1087,7 @@ export class BattleCh01Scene extends UIScene {
   }
 
   private createArena(): void {
-    this.highlightGraphics = this.add.graphics().setDepth(LAYERS.markers + 4);
+    this.highlightGraphics = this.add.graphics().setDepth(slotHighlightDepth(false));
     this.targetRingGraphics = this.add
       .graphics()
       .setDepth(LAYERS.markers + 5)
@@ -2347,13 +2350,14 @@ export class BattleCh01Scene extends UIScene {
 
     this.busy = true;
     this.actionsDisabled.value = true;
-    this.setMoveMode(false);
     this.state = result.state;
-    this.drawHighlights();
+    this.setMoveMode(false);
     this.selectionPrompt?.setVisible(false);
-    this.syncTargetZones();
     this.playerStatus.value = this.playerUnit();
     this.guarding.value = this.playerStatus.value.guarding;
+    // 行动一开始就把底栏切到「行动中」：攻击键不再挂着「确认攻击」红色高亮，
+    // 提示与摘要即时换成新一步的内容（旧版要等 afterAction 才同步，整段动画都挂着旧提示）。
+    this.syncHud();
     this.playSteps(result.events, () => {
       // 落点选了「留在原地」：没有 move 事件，从冲刺位（目标身旁）退回原点位；
       // 选了别的点则由 `animateMove` 从冲刺位接下，并把 hold 清掉。
@@ -2361,6 +2365,7 @@ export class BattleCh01Scene extends UIScene {
       const hold = resolvingLanding ? this.playerStrikeHold : null;
       if (hold) {
         this.playerStrikeHold = null;
+        this.setHoldGhost(false);
         const actor = this.playerActor;
         if (!actor) {
           this.afterAction();
@@ -2892,6 +2897,7 @@ export class BattleCh01Scene extends UIScene {
     const to = this.layout.slots[event.to];
     const hold = this.playerStrikeHold;
     this.playerStrikeHold = null;
+    if (hold) this.setHoldGhost(false);
     if (!actor) {
       next();
       return;
@@ -3115,6 +3121,7 @@ export class BattleCh01Scene extends UIScene {
           if (holdsForLanding) {
             // 停在目标身旁，等玩家选落点（`post-move` 再从当前位置落地）。
             this.playerStrikeHold = { homeSlot: event.from };
+            this.setHoldGhost(true);
             next();
             return;
           }
@@ -3128,6 +3135,16 @@ export class BattleCh01Scene extends UIScene {
       trail: dissolve ? 3 : 1,
       speedLines: dissolve,
     });
+  }
+
+  /**
+   * 等落点期间把停在目标身旁的玩家立绘压成半透明「借势」态。
+   *
+   * 玩家停在目标身旁时，上排空位的落点环正好落在他的立绘后面；配合
+   * `drawHighlights` 的抬层（`slotHighlightDepth(true)`）让四个落点都完整可读。
+   */
+  private setHoldGhost(on: boolean): void {
+    this.playerActor?.display.setAlpha(on ? HOLD_GHOST_ALPHA : 1);
   }
 
   /** 这次攻击结束后是否要停在目标身旁等落点选择（解离突刺非背袭命中）。 */
@@ -3739,9 +3756,11 @@ export class BattleCh01Scene extends UIScene {
         ? '请选择攻击目标'
         : null;
     if (this.selectionPrompt) {
+      // 演出中先不亮：`pendingMove` 在命中那刻就写进 `state`，但落点圈要等 `afterAction()`
+      // 才画出来；提示与圈同帧出现，别让「请选择移动位置」提前挂在攻击动作上。
       this.selectionPrompt
         .setText(prompt ?? '请选择移动位置')
-        .setVisible(prompt !== null && !this.ended);
+        .setVisible(prompt !== null && !this.ended && !this.busy);
     }
 
     this.syncTargetZones();
@@ -3793,6 +3812,10 @@ export class BattleCh01Scene extends UIScene {
   private computeHint(): string {
     if (this.state.phase === 'defeat') return '你倒下了。';
     if (this.state.phase === 'victory') return '幻影散尽。';
+    if (this.busy) {
+      // 行动事件结算后 `activeId` 已置空（玩家与敌人都是），用 phase 区分这两段演出。
+      return this.state.phase === 'enemy' ? '等待它行动……' : '行动中……';
+    }
 
     const pending = this.state.pendingMove;
     if (pending) {
@@ -3848,12 +3871,12 @@ export class BattleCh01Scene extends UIScene {
     this.drawValidTargetRings();
     const graphics = this.highlightGraphics;
     if (!graphics) return;
-    graphics.clear();
+    const pending = this.state.pendingMove;
+    graphics.clear().setDepth(slotHighlightDepth(pending !== null));
 
     if (this.busy || this.ended) return;
     const { slots, spacing } = this.layout;
     const playerSlot = this.playerUnit().slot;
-    const pending = this.state.pendingMove;
     if (pending) {
       drawSlotRing(graphics, slots[playerSlot], spacing, 'stay');
       for (const slot of pending.slots) {
@@ -3934,14 +3957,20 @@ export class BattleCh01Scene extends UIScene {
     bar.setVisible(true);
     const fill = this.targetHpFill;
     if (fill) {
-      this.targetHpFillTween?.stop();
-      this.targetHpFillTween = null;
-      const ratio = Math.max(0, Math.min(1, target.hp / target.maxHp));
-      fill
-        .setPosition(x + 1, y + barHeight / 2)
-        .setSize(Math.max(1, (barWidth - 2) * ratio), barHeight - 2)
-        .setDisplaySize(Math.max(1, (barWidth - 2) * ratio), barHeight - 2)
-        .setVisible(true);
+      if (this.busy) {
+        // 行动演出中：宽度归 `animateTargetHp` 管（命中帧从旧值滚到新值），
+        // 这里只跟随位置——否则行动开始时 `state` 已扣的新血量会被提前画出来。
+        fill.setPosition(x + 1, y + barHeight / 2).setVisible(true);
+      } else {
+        this.targetHpFillTween?.stop();
+        this.targetHpFillTween = null;
+        const ratio = Math.max(0, Math.min(1, target.hp / target.maxHp));
+        fill
+          .setPosition(x + 1, y + barHeight / 2)
+          .setSize(Math.max(1, (barWidth - 2) * ratio), barHeight - 2)
+          .setDisplaySize(Math.max(1, (barWidth - 2) * ratio), barHeight - 2)
+          .setVisible(true);
+      }
     }
   }
 
@@ -4220,8 +4249,11 @@ export class BattleCh01Scene extends UIScene {
   }
 
   private playSfx(key: string, volume = 1, rate?: number): void {
-    if (!this.cache.audio.exists(key)) return;
-    audioDirector.playSfxAt(key, {
+    // 御膳房/慈宁宫/沙盒的闭包没有 battle_sweep / battle_turn（登记在金殿包）：
+    // 缺失时按候选链兜到同包内语义最接近的音效，不再静默丢声。见 `battle-audio.ts`。
+    const resolved = pickBattleSfx(key, candidate => this.cache.audio.exists(candidate));
+    if (!resolved) return;
+    audioDirector.playSfxAt(resolved, {
       volume,
       ...(rate === undefined ? {} : { rate }),
     });

@@ -97,6 +97,13 @@ export function drawEnemyMarker(
   }
 }
 
+export {
+  HOLD_GHOST_ALPHA,
+  PENDING_HIGHLIGHT_DEPTH,
+  SLOT_HIGHLIGHT_DEPTH,
+  slotHighlightDepth,
+} from './battle-highlight-plan';
+
 /** 普通移动为空心环，落点内画从被击点向外的箭头，原位只画白环。 */
 export function drawSlotRing(
   g: Phaser.GameObjects.Graphics, point: BattlePoint, spacing: number,
