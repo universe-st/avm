@@ -35,6 +35,7 @@ import {
   type CiningKoiSpec,
 } from './cining-koi';
 import { CINING_WATER_LAYERS, CINING_WATER_SURFACE } from './cining-water';
+import { ciningPetalPlan, ciningPetalPose, type CiningPetal, type CiningPetalPose } from './cining-petals';
 
 /** 为 4 张锦鲤 sprite strip（24 帧横排、单帧 128×176）登记帧切片；同一张贴图只登记一次，重进/重载安全。 */
 function prepareKoiFrames(scene: Phaser.Scene): void {
@@ -124,7 +125,9 @@ export class CiningGarden implements CiningGardenApi {
   private petalGraphics: Phaser.GameObjects.Graphics | null = null;
   private silhouetteGraphics: Phaser.GameObjects.Graphics | null = null;
   private ripples: Ripple[] = [];
-  private petals: Petal[] = [];
+  private petals: CiningPetal[] = [];
+  /** 落花姿态复用对象（每帧写它，不分配）。 */
+  private readonly petalPose: CiningPetalPose = { x: 0, y: 0, rotation: 0, width: 0, height: 0, alpha: 0 };
 
   private time = 0;
   private fxAcc = 0;
@@ -346,43 +349,29 @@ export class CiningGarden implements CiningGardenApi {
     const g = this.scene.add.graphics().setDepth(CINING_WATER_LAYERS.ripples);
     this.petalGraphics = g;
     this.objects.push(g);
-    const rng = mulberry(0x9e3779b1);
-    const palette = [0xf3c2ce, 0xe6a6b8, 0xfbe2e2, 0xd88aa0];
-    CINING_MAP_PETAL_SOURCES.forEach((source) => {
-      const count = source.kind === 'bloom' ? 11 : 15;
-      for (let i = 0; i < count; i += 1) {
-        this.petals.push({
-          ox: (rng() * 2 - 1) * source.rx,
-          oy: (rng() * 2 - 1) * source.ry,
-          fall: 9 + rng() * 14,
-          sway: 8 + rng() * 16,
-          swaySpeed: 0.0009 + rng() * 0.0012,
-          phase: rng() * Math.PI * 2,
-          size: 4 + Math.floor(rng() * 3),
-          color: palette[Math.floor(rng() * palette.length)] ?? 0xf3c2ce,
-          rx: source.rx,
-          ry: source.ry,
-          cx: source.x,
-          cy: source.y,
-        });
-      }
-    });
+    // 落花规格由纯函数生成（确定性、不用 Math.random）：数量与旧实现一致（bloom 11 + path 15）。
+    this.petals = ciningPetalPlan(CINING_MAP_PETAL_SOURCES);
     this.drawPetals();
   }
 
+  /**
+   * 落花（2026-12-24 重写）：旧实现是 4–6px 轴对齐方块 + 0.20↔0.90 的周期 alpha 闪烁 + 落到
+   * 底边瞬间消失。现在每片是旋转椭圆花瓣，翻面时宽度按 |cos| 收窄，首尾淡入淡出（接缝 alpha=0），
+   * 运动学全在纯函数 `ciningPetalPose()` 里（见 `cining-petals.ts`）。
+   */
   private drawPetals(): void {
     const g = this.petalGraphics;
     if (!g) return;
     g.clear();
-    const span = 260;
-    for (const p of this.petals) {
-      const fall = (this.time * p.fall * 0.001 + (p.oy + p.ry) * 0.02) % span;
-      const y = p.cy + p.oy + fall - p.ry * 0.9;
-      if (y > p.cy + p.ry + 30) continue;
-      const x = p.cx + p.ox + Math.sin(this.time * p.swaySpeed + p.phase) * p.sway;
-      const a = 0.55 + 0.35 * Math.sin(this.time * 0.002 + p.phase);
-      g.fillStyle(p.color, Math.max(0.15, a));
-      g.fillRect(Math.round(x), Math.round(y), p.size, Math.max(2, p.size - 2));
+    for (const petal of this.petals) {
+      const pose = ciningPetalPose(petal, this.time, this.petalPose);
+      if (pose.alpha <= 0.01) continue;
+      g.save();
+      g.translateCanvas(pose.x, pose.y);
+      g.rotateCanvas(pose.rotation);
+      g.fillStyle(petal.color, pose.alpha);
+      g.fillEllipse(0, 0, pose.width, pose.height);
+      g.restore();
     }
   }
 
@@ -640,21 +629,6 @@ interface Ripple {
   readonly period: number;
   readonly wob: number;
   readonly sparkle: boolean;
-}
-
-interface Petal {
-  readonly ox: number;
-  readonly oy: number;
-  readonly fall: number;
-  readonly sway: number;
-  readonly swaySpeed: number;
-  readonly phase: number;
-  readonly size: number;
-  readonly color: number;
-  readonly rx: number;
-  readonly ry: number;
-  readonly cx: number;
-  readonly cy: number;
 }
 
 /** mulberry32：固定 seed 的确定性随机（不用 Math.random，预览/重进画面一致）。 */

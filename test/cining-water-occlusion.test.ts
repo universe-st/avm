@@ -103,6 +103,7 @@ interface FakeGraphics {
   clear(): void; lineStyle(...a: unknown[]): void; fillStyle(color: number, alpha: number): FakeGraphics;
   beginPath(): void; moveTo(...a: unknown[]): void; lineTo(...a: unknown[]): void; strokePath(): void;
   strokeRect(...a: unknown[]): void; fillRect(x: number, y: number, w: number, h: number): FakeGraphics;
+  save(): void; restore(): void; translateCanvas(x: number, y: number): void; rotateCanvas(r: number): void; fillEllipse(x: number, y: number, w: number, h: number): FakeGraphics;
   destroy(): void;
 }
 
@@ -135,8 +136,9 @@ function makeWorld(options: { reduced?: boolean } = {}) {
       clear() {},
       lineStyle() {},
       fillStyle(color, alpha) { g.fills.push({ color, alpha }); return g; },
-      beginPath() {}, moveTo() {}, lineTo() {}, strokePath() {}, strokeRect() {},
+      beginPath() {}, moveTo() {}, lineTo() {}, strokePath() {}, strokeRect() {}, save() {}, restore() {}, translateCanvas() {}, rotateCanvas() {},
       fillRect(x, y, w, h) { g.rects.push({ x, y, w, h }); return g; },
+      fillEllipse() { return g; },
       destroy() { g.destroyed = true; },
     };
     return g;

@@ -18,6 +18,8 @@ import { ciningRoom } from '../src/map/rooms/ch01-cining';
 import { newCiningState } from '../src/app/cining-state';
 import { tileCenter } from '../src/map/core/room';
 import { castVisionPolygon, tilesInAmbient, tilesInPolygon } from '../src/map/core/vision';
+import { CINING_MIST } from '../src/world/cining-mist';
+import { LAYERS } from '../src/render/layers';
 
 const source = readFileSync(new URL('../src/world/cining-fog.ts', import.meta.url), 'utf8');
 const revealSource = readFileSync(new URL('../src/world/cining-garden-reveal.ts', import.meta.url), 'utf8');
@@ -128,7 +130,11 @@ describe('白雾与视野几何同源（源码级护栏）', () => {
 
   it('白雾在角色之下、薄雾在白雾之上（不盖人物）', () => {
     expect(source).toContain('.setDepth(LAYERS.fog)');
-    expect(source).toContain('.setDepth(LAYERS.fog + 1)');
+    // 2026-12-24：两层薄雾（近 fog+1 / 远 fog+1.6）都取 cining-mist 的常量深度，仍低于 characters。
+    expect(source).toContain('.setDepth(LAYERS.fog + CINING_MIST.nearDepthOffset)');
+    expect(source).toContain('.setDepth(LAYERS.fog + CINING_MIST.farDepthOffset)');
+    expect(LAYERS.fog + CINING_MIST.nearDepthOffset).toBe(LAYERS.fog + 1);
+    expect(LAYERS.fog + CINING_MIST.farDepthOffset).toBeLessThan(LAYERS.characters);
   });
 
   it('邮件 273：脚下环境光也必须写进探索遮罩（不能只擦雾面）', () => {

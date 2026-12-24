@@ -78,6 +78,11 @@ interface FakeGraphics {
   strokePath(): void;
   fillRect(...args: unknown[]): void;
   strokeRect(...args: unknown[]): void;
+  save(): void;
+  restore(): void;
+  translateCanvas(...args: unknown[]): void;
+  rotateCanvas(...args: unknown[]): void;
+  fillEllipse(...args: unknown[]): void;
   destroy(): void;
 }
 
@@ -103,7 +108,7 @@ function makeGraphics(): FakeGraphics {
   const g: FakeGraphics = {
     depth: 0, destroyed: false,
     setDepth(d: number) { g.depth = d; return g; },
-    clear() {}, lineStyle() {}, fillStyle() {}, beginPath() {}, moveTo() {}, lineTo() {}, strokePath() {}, fillRect() {}, strokeRect() {},
+    clear() {}, lineStyle() {}, fillStyle() {}, beginPath() {}, moveTo() {}, lineTo() {}, strokePath() {}, fillRect() {}, strokeRect() {}, save() {}, restore() {}, translateCanvas() {}, rotateCanvas() {}, fillEllipse() {},
     destroy() { g.destroyed = true; },
   };
   return g;

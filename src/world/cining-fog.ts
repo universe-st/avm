@@ -5,6 +5,7 @@ import { tileCenter } from '../map/core/room';
 import { LAYERS } from '../render/layers';
 import type { CiningFogApi, CiningFogView } from '../scenes/cining-context';
 import { fogMemoryFor, rememberFogMask } from './kitchen-fog-memory';
+import { CINING_MIST, ciningMistBlobs } from './cining-mist';
 
 /**
  * 慈宁宫的**乳白白雾**（C2 / flow，2026-12-19）。
@@ -59,9 +60,13 @@ export const CINING_FOG = {
   scale: 8,
   /** 扇形两条直边的羽化带宽（设计 px）。 */
   featherPx: 26,
-  /** 全图薄雾的静止透明度 / 漂浮透明度。 */
-  mistAlpha: 0.055,
-  mistReducedAlpha: 0.035,
+  /**
+   * 全图薄雾的常态 / 减弱透明度（2026-12-24：0.055 → 近层 0.36 + 远层 0.22）。
+   * 旧值 0.055 的白色斑点在 #e9e5db 乳白雾面上亮度差 <1/255，肉眼与像素都不可见，
+   * 白雾因此读成一张静止蒙版；现在改成冷暖双色云纹（见 `cining-mist.ts`），静止也看得出云影。
+   */
+  mistAlpha: CINING_MIST.nearAlpha,
+  mistReducedAlpha: CINING_MIST.nearReducedAlpha,
 } as const;
 
 /**
@@ -155,6 +160,9 @@ export class CiningFog implements CiningFogApi {
   private exploredKey = 'cining-fog-explored';
   private mist: Phaser.GameObjects.TileSprite | null = null;
   private mistTween: Phaser.Tweens.Tween | null = null;
+  /** 远层薄雾（放大 1.6×、反向更慢）：与近层叠出漂移的云影与视差。 */
+  private mistFar: Phaser.GameObjects.TileSprite | null = null;
+  private mistFarTween: Phaser.Tweens.Tween | null = null;
   private mistKey = 'cining-fog-mist';
   private destroyed = false;
 
@@ -294,8 +302,12 @@ export class CiningFog implements CiningFogApi {
   private destroyLayers(): void {
     this.mistTween?.remove();
     this.mistTween = null;
+    this.mistFarTween?.remove();
+    this.mistFarTween = null;
     this.mist?.destroy();
     this.mist = null;
+    this.mistFar?.destroy();
+    this.mistFar = null;
     this.fog?.destroy();
     this.fog = null;
     this.exploredCanvas = null;
@@ -357,47 +369,65 @@ export class CiningFog implements CiningFogApi {
    */
   private createMist(roomW: number, roomH: number): void {
     if (this.scene.textures.exists(this.mistKey)) this.scene.textures.remove(this.mistKey);
-    const size = 256;
+    const size = CINING_MIST.size;
     const texture = this.scene.textures.createCanvas(this.mistKey, size, size);
     if (!texture) return;
     const ctx = texture.getContext();
     ctx.clearRect(0, 0, size, size);
-    // 可平铺的软云：每个斑点画三次（左右/上下环绕），接缝处自然对上。
-    const blobs: readonly [number, number, number, number][] = [
-      [48, 72, 74, 0.55],
-      [168, 40, 58, 0.42],
-      [116, 154, 92, 0.34],
-      [220, 196, 64, 0.4],
-      [18, 210, 52, 0.3],
-    ];
-    for (const [bx, by, radius, alpha] of blobs) {
+    // 可无缝平铺的冷暖双色云纹（布局是纯函数 `ciningMistBlobs`）：
+    // 每个团块画九次（左右/上下各 ±size 环绕），四边接缝天然对上。
+    for (const blob of ciningMistBlobs()) {
+      const [r, g, b] = blob.dark ? CINING_MIST.shadowRGB : CINING_MIST.lightRGB;
       for (const dx of [-size, 0, size]) {
         for (const dy of [-size, 0, size]) {
-          const gradient = ctx.createRadialGradient(bx + dx, by + dy, 0, bx + dx, by + dy, radius);
-          gradient.addColorStop(0, `rgba(255,255,255,${alpha})`);
-          gradient.addColorStop(1, 'rgba(255,255,255,0)');
+          const cx = blob.x + dx;
+          const cy = blob.y + dy;
+          const gradient = ctx.createRadialGradient(cx, cy, 0, cx, cy, blob.radius);
+          gradient.addColorStop(0, `rgba(${r},${g},${b},${blob.alpha})`);
+          gradient.addColorStop(0.55, `rgba(${r},${g},${b},${blob.alpha * 0.45})`);
+          gradient.addColorStop(1, `rgba(${r},${g},${b},0)`);
           ctx.fillStyle = gradient;
           ctx.beginPath();
-          ctx.arc(bx + dx, by + dy, radius, 0, Math.PI * 2);
+          ctx.arc(cx, cy, blob.radius, 0, Math.PI * 2);
           ctx.fill();
         }
       }
     }
     texture.refresh();
-    const mist = this.scene.add
+    texture.setFilter(Phaser.Textures.FilterMode.LINEAR);
+
+    // 近层：常态尺度、沿对角线匀速漂移一个整贴图周期（首尾图案完全相同，不会回跳）。
+    const near = this.scene.add
       .tileSprite(0, 0, roomW, roomH, this.mistKey)
       .setOrigin(0, 0)
-      .setDepth(LAYERS.fog + 1)
+      .setDepth(LAYERS.fog + CINING_MIST.nearDepthOffset)
       .setAlpha(this.reduced ? CINING_FOG.mistReducedAlpha : CINING_FOG.mistAlpha);
-    this.mist = mist;
+    this.mist = near;
+    // 远层：放大 1.6×、反向更慢，叠出云影纵深与视差；两层都压在角色（characters=1000）之下。
+    const far = this.scene.add
+      .tileSprite(0, 0, roomW, roomH, this.mistKey)
+      .setOrigin(0, 0)
+      .setDepth(LAYERS.fog + CINING_MIST.farDepthOffset)
+      .setAlpha(this.reduced ? CINING_MIST.farReducedAlpha : CINING_MIST.farAlpha)
+      .setTileScale(CINING_MIST.farScale, CINING_MIST.farScale)
+      .setTilePosition(CINING_MIST.farOffsetX, CINING_MIST.farOffsetY);
+    this.mistFar = far;
     if (!this.reduced) {
       this.mistTween = this.scene.tweens.add({
-        targets: mist,
-        tilePositionX: 256,
-        tilePositionY: 112,
-        duration: 96_000,
+        targets: near,
+        tilePositionX: size,
+        tilePositionY: size,
+        duration: CINING_MIST.nearDurationMs,
         repeat: -1,
-        ease: 'Sine.easeInOut',
+        ease: 'Linear',
+      });
+      this.mistFarTween = this.scene.tweens.add({
+        targets: far,
+        tilePositionX: CINING_MIST.farOffsetX - size,
+        tilePositionY: CINING_MIST.farOffsetY + size,
+        duration: CINING_MIST.farDurationMs,
+        repeat: -1,
+        ease: 'Linear',
       });
     }
   }

@@ -25,6 +25,7 @@ import { PlayerActor } from '../actors/player-actor';
 import { KitchenEnemy } from '../actors/kitchen-enemy';
 import { PairActor } from '../actors/pair-actor';
 import { Ch01KitchenRoomView } from '../world/ch01-kitchen-room-view';
+import { KitchenAtmosphere } from '../world/kitchen-atmosphere';
 import { ExploreAttackController } from '../world/explore-attack-controller';
 import {
   clearFogMemory,
@@ -617,6 +618,8 @@ export class Ch01KitchenScene extends UIScene {
   private lastCarve = { x: Number.NaN, y: Number.NaN, heading: Number.NaN };
   private cones: Phaser.GameObjects.Graphics | null = null;
   private alertBorder: Phaser.GameObjects.Graphics | null = null;
+  /** 2026-12-24：暗幕之下的暖光 / 提灯 / 浮尘（只做表现，不改视野几何）。 */
+  private atmosphere: KitchenAtmosphere | null = null;
   /**
    * 探索攻击反馈 / 演出（2026-12-20 邮件 260-A）：公共控制器唯一实例。
    *
@@ -1112,6 +1115,8 @@ export class Ch01KitchenScene extends UIScene {
   override update(time: number, delta: number): void {
     // 每帧把「能不能动」收敛到当前状态：任何分支提前 return 也不会把摇杆留在禁用态。
     this.restoreControl();
+    // 环境层跟随主角（提灯 / 浮尘）；不依赖世界是否暂停，暂停时也保持贴住人物。
+    this.atmosphere?.update(time, this.player?.position ?? null);
     // 追踪标记也在这里收敛：下面的暂停分支一律提前 return，标记跟着一起收掉。
     this.syncQuestMarkers();
     // 限时选项窗的读数同理：`TimerEvent` 不会因为教程 / 任务面板 / 对话而停，
@@ -1571,6 +1576,8 @@ export class Ch01KitchenScene extends UIScene {
 
     this.cones = this.add.graphics().setDepth(LAYERS.markers + 20);
     this.createFogLayer();
+    // 暗幕之下：壁灯/灶火/传膳门/草堆暖光 + 跟随主角的提灯暖光 + 火星浮尘（都在 fog 之下，不会向未探索区漏光）。
+    this.atmosphere = new KitchenAtmosphere(this, this.room, this.reduced);
     this.alertBorder = this.add
       .graphics()
       .setDepth(LAYERS.cinematic - 10)
@@ -1888,6 +1895,7 @@ export class Ch01KitchenScene extends UIScene {
     const player = this.player;
     const controls = controlSettings(this.preview);
     return {
+      atmosphere: this.atmosphere?.debug() ?? null,
       preview: this.preview,
       /** 当前操作布局与生效摇杆（单手扇形恒为固定）。 */
       layout: controls.layout,
@@ -6939,6 +6947,8 @@ export class Ch01KitchenScene extends UIScene {
     this.xiaobai = null;
     this.card?.destroy();
     this.card = null;
+    this.atmosphere?.destroy();
+    this.atmosphere = null;
     this.fog?.destroy();
     this.fog = null;
     this.fogCanvas = null;

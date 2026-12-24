@@ -40,7 +40,9 @@ interface FakeGraphics {
   setDepth(d: number): FakeGraphics;
   clear(): void; lineStyle(...a: unknown[]): void; fillStyle(...a: unknown[]): void;
   beginPath(): void; moveTo(...a: unknown[]): void; lineTo(...a: unknown[]): void; strokePath(): void;
-  strokeRect(...a: unknown[]): void; fillRect(...a: unknown[]): void; destroy(): void;
+  strokeRect(...a: unknown[]): void; fillRect(...a: unknown[]): void;
+  save(): void; restore(): void; translateCanvas(...a: unknown[]): void; rotateCanvas(...a: unknown[]): void; fillEllipse(...a: unknown[]): void;
+  destroy(): void;
 }
 
 function makeImage(key: string, x: number, y: number): FakeImage {
@@ -66,7 +68,7 @@ function makeGraphics(): FakeGraphics {
   const g: FakeGraphics = {
     depth: 0, destroyed: false,
     setDepth(d) { g.depth = d; return g; },
-    clear() {}, lineStyle() {}, fillStyle() {}, beginPath() {}, moveTo() {}, lineTo() {}, strokePath() {}, strokeRect() {}, fillRect() {},
+    clear() {}, lineStyle() {}, fillStyle() {}, beginPath() {}, moveTo() {}, lineTo() {}, strokePath() {}, strokeRect() {}, fillRect() {}, save() {}, restore() {}, translateCanvas() {}, rotateCanvas() {}, fillEllipse() {},
     destroy() { g.destroyed = true; },
   };
   return g;
