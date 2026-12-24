@@ -70,6 +70,7 @@
 | [CINING-VISUAL-REVIEW.md](CINING-VISUAL-REVIEW.md) | 慈宁宫视觉复审、桥/机关/锦鲤等美术修正 |
 | [OPTIMIZATION-2026-12-20.md](OPTIMIZATION-2026-12-20.md) | 2026-12-20 全量代码审查与优化记录（0.1.102） |
 | [OPTIMIZATION-2026-12-24.md](OPTIMIZATION-2026-12-24.md) | 2026-12-24 第四轮全量审查与优化记录（0.1.115） |
+| [VISUAL-POLISH-2026-12-24.md](VISUAL-POLISH-2026-12-24.md) | 2026-12-24~25 美术·动效·音效精修轮：标题/场景氛围/HUD/演出/战斗反馈/音效 6 个模块的改动、提交与验证记录 |
 
 ## 5. 已完成计划（历史归档）
 
