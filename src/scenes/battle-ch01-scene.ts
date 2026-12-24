@@ -4249,8 +4249,8 @@ export class BattleCh01Scene extends UIScene {
   }
 
   private playSfx(key: string, volume = 1, rate?: number): void {
-    // 御膳房/慈宁宫/沙盒的闭包没有 battle_sweep / battle_turn（登记在金殿包）：
-    // 缺失时按候选链兜到同包内语义最接近的音效，不再静默丢声。见 `battle-audio.ts`。
+    // 敌方通用音（turn / sweep / quake）已迁入 battle.common，三场战斗 + 沙盒都拿得到；
+    // 保留候选链兜底：万一某舞台缺键，按语义最接近的同包音效兜底，不再静默丢声。见 `battle-audio.ts`。
     const resolved = pickBattleSfx(key, candidate => this.cache.audio.exists(candidate));
     if (!resolved) return;
     audioDirector.playSfxAt(resolved, {

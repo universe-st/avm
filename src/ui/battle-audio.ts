@@ -3,15 +3,16 @@ import { BATTLE_ASSET_KEYS } from '../assets/keys';
 /**
  * 战斗音效的候选链（按优先级）。
  *
- * 现状：`battle.kitchen` 闭包（御膳房 / 慈宁宫 / 沙盒共用）只带 `battle.common` 的
- * 打击音；`battle_sweep`（敌方横扫/挥击）、`battle_turn`（受击转身）、`battle_quake`
- * 目前登记在 `battle.ch01`（金殿独占）。`playSfx()` 对缓存里没有的 key 直接返回，
+ * 历史：`battle_sweep`（敌方横扫/挥击）、`battle_turn`（受击转身）、`battle_quake`
+ * 原先只登记在 `battle.ch01`（金殿独占），而 `battle.kitchen` 闭包（御膳房 / 慈宁宫 /
+ * 沙盒共用）只带 `battle.common` 的打击音。`playSfx()` 对缓存里没有的 key 直接返回，
  * 于是「菜刀横扫 / 热油泼洒 / 拂尘横扫 / 袖里阴风 / 禁军冲撞」在御膳房与慈宁宫**全程静默**，
  * 只剩命中那一下的 `battle_hit`，出招与命中分不出两拍。
  *
- * 这里给同包内语义最接近的音效做兜底（横扫→玩家同款刀刃挥击、转身→闪现轻响），
- * 不新增资源、不碰 bundles：把这三个 key 迁进 `battle.common` 后首选命中，兜底自然失效。
- * 见轮次报告「需求清单」。
+ * 2026-12-25 起三个 key 已迁入 `battle.common`（三场战斗 + 沙盒都拿得到，首选命中原版音色）；
+ * 候选链保留为兜底：未来若某个舞台再缺键，也不会退回静默。
+ *
+ * 兜底只选同包内语义最接近的音效（横扫→玩家同款刀刃挥击、转身→闪现轻响）。
  */
 export function battleSfxChain(key: string): readonly string[] {
   switch (key) {

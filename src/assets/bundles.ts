@@ -2502,6 +2502,32 @@ export const BUNDLES: Record<BundleId, BundleDef> = {
         tags: ['battle', 'sfx'],
       },
       {
+        // 2026-12-25 审美精修轮：敌方转向/横扫/核心脉冲是三场战斗 + 沙盒都播的通用反馈，
+        // 原先只登记在金殿包 `battle.ch01`，导致御膳房/慈宁宫/沙盒的敌方出招全程静默。
+        key: 'audio.sfx.battle_turn',
+        kind: 'audio',
+        url: 'assets/audio/sfx/battle_turn.mp3',
+        required: false,
+        label: '战斗音效 · 机械转向',
+        tags: ['battle', 'sfx'],
+      },
+      {
+        key: 'audio.sfx.battle_sweep',
+        kind: 'audio',
+        url: 'assets/audio/sfx/battle_sweep.mp3',
+        required: false,
+        label: '战斗音效 · 铁臂横扫',
+        tags: ['battle', 'sfx'],
+      },
+      {
+        key: 'audio.sfx.battle_quake',
+        kind: 'audio',
+        url: 'assets/audio/sfx/battle_quake.mp3',
+        required: false,
+        label: '战斗音效 · 核心脉冲',
+        tags: ['battle', 'sfx'],
+      },
+      {
         key: 'audio.bgm.ch01_victory',
         kind: 'audio',
         url: 'assets/audio/bgm/ch01_victory.mp3',
@@ -2649,30 +2675,6 @@ export const BUNDLES: Record<BundleId, BundleDef> = {
         required: false,
         label: '金属撞击（兜底）',
         tags: ['sfx'],
-      },
-      {
-        key: 'audio.sfx.battle_turn',
-        kind: 'audio',
-        url: 'assets/audio/sfx/battle_turn.mp3',
-        required: false,
-        label: '战斗音效 · 机械转向',
-        tags: ['battle', 'sfx'],
-      },
-      {
-        key: 'audio.sfx.battle_sweep',
-        kind: 'audio',
-        url: 'assets/audio/sfx/battle_sweep.mp3',
-        required: false,
-        label: '战斗音效 · 铁臂横扫',
-        tags: ['battle', 'sfx'],
-      },
-      {
-        key: 'audio.sfx.battle_quake',
-        kind: 'audio',
-        url: 'assets/audio/sfx/battle_quake.mp3',
-        required: false,
-        label: '战斗音效 · 核心脉冲',
-        tags: ['battle', 'sfx'],
       },
       {
         key: 'audio.sfx.battle_protocol',

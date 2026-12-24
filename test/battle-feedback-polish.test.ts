@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { BATTLE_ASSET_KEYS } from '../src/assets/keys';
+import { BUNDLES } from '../src/assets/bundles';
 import { battleSfxChain, pickBattleSfx } from '../src/ui/battle-audio';
 import {
   HOLD_GHOST_ALPHA,
@@ -40,6 +41,14 @@ describe('战斗音效候选链（2026-12-24 战斗反馈精修）', () => {
     expect(pickBattleSfx(sweep, key => key === slash)).toBe(slash);
     expect(pickBattleSfx(sweep, () => false)).toBeNull();
     expect(pickBattleSfx(BATTLE_ASSET_KEYS.sfx.dodge, key => key === slash)).toBeNull();
+  });
+  it('敌方转向 / 横扫 / 震地三个通用音登记在 battle.common，三场战斗 + 沙盒都拿得到且不重复登记', () => {
+    const common = BUNDLES['battle.common'].assets.map((asset) => asset.key);
+    const hall = BUNDLES['battle.ch01'].assets.map((asset) => asset.key);
+    for (const key of [BATTLE_ASSET_KEYS.sfx.turn, BATTLE_ASSET_KEYS.sfx.sweep, BATTLE_ASSET_KEYS.sfx.quake]) {
+      expect(common, `battle.common 缺 ${key}`).toContain(key);
+      expect(hall, `${key} 不该在金殿包重复登记`).not.toContain(key);
+    }
   });
 });
 
