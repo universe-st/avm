@@ -223,3 +223,15 @@ pnpm build:goldenfinger          # 金手指版 → dist/（覆盖；验证完�
 - 产物：`dist/android/assassins-vs-miners-0.1.115-goldenfinger.apk`（99,991,027 B，SHA-256 `68d95067c3f950b9e1e53d4d0f2f4381dc1f01c97d1d08d4250cf7584933e393`）、`dist/android/assassins-vs-miners-0.1.115-releaseedition.apk`（99,970,713 B，SHA-256 `a7c1e0ce19a8ba36127486b7b8323e85de1111af4b357fe6330d2e819129f202`）；两版 versionCode 116 / versionName 0.1.115。
 - 发布版包内 0 个 `stage-catalog`/`stage-runner`/`goldenfinger-panel`/`stage-list-modal`/`cg-stage-scene`/`battle-sandbox-scene` 分包（首次把预览专用场景从 main.ts 改为 stage-runner 按需动态注册）；两版 `.map` 0 个。
 - 坚果云：`刺客大战矿工-Android-v0.1.115-20261224-0120-全量审查优化-发布版.apk` 与 `…-金手指版.apk`；旧 0.1.114 两版已清理。详见 [OPTIMIZATION-2026-12-24.md](OPTIMIZATION-2026-12-24.md)。
+
+
+## 11. 0.1.116 发版记录（2026-12-25：第五轮美术·动效·音效精修）
+
+- 发版内容：`929f985`…`badac59` 六项美术/动效/音效精修（标题/开幕呼吸层与 reduced、御膳房暖光浮尘与慈宁宫流动薄雾/落花、HUD 禁用可读性与菜单层级、暗场软边与命名符号环、战斗反馈闭环与敌方 SFX 归位 `battle.common`、音效/BGM 专项），详见 [VISUAL-POLISH-2026-12-24.md](VISUAL-POLISH-2026-12-24.md)。
+- `pnpm check`：根 vitest 292 文件 / 3023 用例、vendor 70 文件 / 1425 用例、`assets:check` 421 key/421 url、`assets:pass` 509/1782 全过；`node tools/check-release-version.mjs` → 0.1.116（versionCode 117）。
+- `pnpm android:release:both` exit 0；apksigner 指纹硬校验通过（金手指版 `c39631…ea50`、发布版 `8e9656…f6c5`）；两版 `verify-app-icon.py` 均通过；`cordova/build.json` 已删除，`cordova/config.xml` 仅版本号改动。
+- 产物：`dist/android/assassins-vs-miners-0.1.116-goldenfinger.apk`（99,896,069 B，SHA-256 `78037a1fba2f8f39f6873081c761dc3aba8f5ece7155b19a739ea547238d473d`）、`dist/android/assassins-vs-miners-0.1.116-releaseedition.apk`（99,876,004 B，SHA-256 `4939a8cad60435f93c8666c6ec18edda26b6f2e96334f7b2f17d2c0ae90b4ad0`）。
+- `aapt dump badging`：金手指版 `com.universest.avm.goldenfinger` / `刺客vs矿工·金手指版`，发布版 `com.universest.avm` / `刺客vs矿工`，两版 versionCode 117 / versionName 0.1.116。
+- APK 内容：两版 `.map` 0 个；发布版 `assets/www/assets/` 中 `stage-catalog`/`stage-runner`/`goldenfinger-panel`/`stage-list-modal`/`cg-stage-scene`/`battle-sandbox-scene` 0 个，金手指版 6 个按需分包齐全。
+- 坚果云（`刺客大战矿工/`）：`刺客大战矿工-Android-v0.1.116-20261225-0605-美术动效音效精修-发布版.apk` 与 `…-金手指版.apk` 上传返回 OK；旧 0.1.115 两版已清理，目录只留最新两版（另有两个历史附件 mp4/zip）。
+- 未做：实体手机全流程、两版 APK 同装冒烟（发布前人工项）；音效静音环境无法人耳盲测，`ch01_kitchen_door` 限幅补偿后的外放听感建议真机确认。

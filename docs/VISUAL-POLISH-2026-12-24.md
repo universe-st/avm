@@ -50,4 +50,11 @@
 - **标题徽记金环扫光 sheen** 需要新增环形遮罩素材（资源侧），本轮用 ADD 柔光呼吸替代。
 - **聚光提示卡**只避 Compose 控件、不避世界层角色（与改前同量级）。
 - **真机 / APK**：本轮未改版本号、未打包 APK；README 中「实体手机全流程、两版 APK 同装冒烟」仍是发版前人工项。
-- 音效资源 `assets-src/audio/polish-2026-12-25/` 保存了 33 个旧成品（可幂等重跑 `tools/polish-audio.py`）。
+ - 音效资源 `assets-src/audio/polish-2026-12-25/` 保存了 33 个旧成品（可幂等重跑 `tools/polish-audio.py`）。
+
+## 5. 0.1.116 发版记录（2026-12-25）
+
+- 版本 bump：package.json / cordova/config.xml / README.md / AGENTS.md / docs/INDEX.md → **0.1.116（versionCode 117）**。
+- `pnpm check` exit 0（根 292 文件 / 3023 用例，vendor 四包 281/314/426/404，assets 421 key/421 url，pass-grid 509/1782）；`pnpm android:release:both` exit 0，双版签名指纹校验通过。
+- 产物：`dist/android/assassins-vs-miners-0.1.116-goldenfinger.apk`（99,896,069 B，SHA-256 `78037a1f…d473d`）、`dist/android/assassins-vs-miners-0.1.116-releaseedition.apk`（99,876,004 B，SHA-256 `4939a8ca…b4ad0`）。
+- 坚果云：`刺客大战矿工-Android-v0.1.116-20261225-0605-美术动效音效精修-发布版.apk` 与 `…-金手指版.apk`（put 返回 OK），旧 0.1.115 两版已清理。详见 [BUILD-EDITIONS.md](BUILD-EDITIONS.md) §11。
