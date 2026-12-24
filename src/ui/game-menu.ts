@@ -7,7 +7,7 @@ import Phaser from 'phaser';
 import type { ModalHandle, MVVMPlugin } from '@phaser-mvvm/phaser';
 import { ref } from '@phaser-mvvm/core';
 import { TOUCH } from '../theme/touch-layout';
-import { Branch, Button, Column, Image, Panel, Rect, Row, Spacer, Text } from '@phaser-mvvm/widgets/compose';
+import { Branch, Button, Column, Image, Panel, Rect, Row, Text } from '@phaser-mvvm/widgets/compose';
 import {
   SAVE_WRITE_MESSAGES,
   readAllSlots,
@@ -322,17 +322,15 @@ export function openGameMenu(mvvm: MVVMPlugin, options: GameMenuOptions): ModalH
                       anchors.set('items', items);
                     }
                   });
-                  // 任务不是养成页签：单独一行占半宽，避免 5 个按钮挤在一行。
+                  // 任务不是养成页签：单独占一行，但不留半行空洞——半宽那版（303 + Spacer）在
+                  // 390/360 上右半行空着，像缺了一个按钮；占满与外层同宽（616），也不把 5 个入口挤进一行。
                   if (options.onQuests) {
-                    Row({ width: 'fill', gap: TOUCH?.gap ?? 10 }, () => {
-                      iconButton('任务', sizedIcon(scene, UI_ICON_KEYS.map), {
-                        width: 303, onClick: () => {
-                          audioDirector.playClick();
-                          showQuests = true;
-                          modal?.close();
-                        },
-                      });
-                      Spacer({ grow: 1 });
+                    iconButton('任务', sizedIcon(scene, UI_ICON_KEYS.map), {
+                      width: 'fill', onClick: () => {
+                        audioDirector.playClick();
+                        showQuests = true;
+                        modal?.close();
+                      },
                     });
                   }
                 }
@@ -666,6 +664,9 @@ export function openGameMenu(mvvm: MVVMPlugin, options: GameMenuOptions): ModalH
     {
       ...MODAL_NO_AUTOFOCUS,
       transition: modalTransition(),
+      // 暂停菜单背后是世界 + 页眉 HUD + 摇杆：默认 0.5 遮罩下它们仍亮着却不可点（模态层捕获输入），
+      // 像坏掉的按钮；压到 0.82（与任务卷宗同档）只留世界轮廓，788×1288 上心图卡也不会切到页眉字。
+      scrim: 0.82,
       dismissible: true,
       name: 'stage-menu',
       onClose: () => {

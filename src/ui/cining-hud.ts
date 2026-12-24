@@ -17,6 +17,8 @@ import { actionLayout, HUD_EDGE_INSET } from './control-layout';
 import { buildDialoguePanel, buildStageHeader } from './hud-kit';
 import { iconButton } from './card-kit';
 import type { SpeakerTone } from '../story/dialogue';
+import { ACTION_KEY_DISABLED_COLOR, keepDisabledActionReadable } from './action-key-style';
+import { interactActionVariant } from './interaction-hint';
 
 const KEY_HEIGHT = TOUCH?.action ?? 64;
 const KEY_GAP = TOUCH?.gap ?? 8;
@@ -28,7 +30,7 @@ export function ciningSlots(controls: ControlSettings) {
 }
 
 function keyIconTint(variant: 'primary' | 'secondary', enabled: boolean): number {
-  if (!enabled) return AVM_THEME.colors.textDisabled;
+  if (!enabled) return ACTION_KEY_DISABLED_COLOR;
   return variant === 'primary' ? AVM_THEME.colors.onPrimary : AVM_THEME.colors.text;
 }
 
@@ -40,7 +42,8 @@ function actionKey(
   iconKey: string,
   options: {
     readonly name: string;
-    readonly variant: 'primary' | 'secondary';
+    /** 强调档位：常量，或按当前文案实时取（交互键在「返回御膳房」时要降为 secondary）。 */
+    readonly variant: 'primary' | 'secondary' | (() => 'primary' | 'secondary');
     readonly enabled?: () => boolean;
     readonly visible?: () => boolean;
     readonly tint?: () => number;
@@ -52,12 +55,14 @@ function actionKey(
   },
 ): ButtonWidget {
   const readPresentation = options.presentation;
+  const readVariant = (): 'primary' | 'secondary' =>
+    typeof options.variant === 'function' ? options.variant() : options.variant;
   const readEnabled = readPresentation
     ? (): boolean => readPresentation().enabled
     : (options.enabled ?? ((): boolean => true));
   const readTint = (): number => {
     if (readPresentation) return readPresentation().tint;
-    return readEnabled() ? (options.tint?.() ?? keyIconTint(options.variant, true)) : AVM_THEME.colors.textDisabled;
+    return readEnabled() ? (options.tint?.() ?? keyIconTint(readVariant(), true)) : ACTION_KEY_DISABLED_COLOR;
   };
   const readLabel = readPresentation ? (): string => readPresentation().label : label;
   const readVisible = readPresentation ? (): boolean => readPresentation().visible : options.visible;
@@ -69,7 +74,7 @@ function actionKey(
   );
   const button = iconButton(readLabel, icon, {
     name: options.name,
-    variant: options.variant,
+    variant: readVariant,
     size: 'md',
     position: 'absolute',
     ...slot,
@@ -80,7 +85,8 @@ function actionKey(
     onClick: options.onClick,
   });
   if (options.enabled || readPresentation) {
-    bindValue(button, readEnabled, () => {
+    // 文案强调档位与可用态任一变化都要重染图标（「交互」→「返回御膳房」是从可用到可用的换档）。
+    bindValue(button, () => `${options.enabled ? readVariant() : ''}|${readEnabled()}`, () => {
       icon.setTint(readTint());
     });
   }
@@ -106,6 +112,8 @@ function actionKey(
     // 攻击键从「攻击」变「偷袭」时：按钮下方出现阴影、边缘彩灯流光（两套 HUD 共用同一份装饰）。
     decorateAttackButton(button, readState);
   }
+  // 禁用态的可读文案（框架 disabled 文字只有 2.36:1）：放在按钮建好、disabled 绑定之后。
+  keepDisabledActionReadable(button, readEnabled);
   return button;
 }
 
@@ -299,7 +307,7 @@ export function buildCiningHud(model: CiningHudModel): void {
                     });
                     actionKey(model, slots.interact, () => model.interactLabel.value, UI_ICON_KEYS.interact, {
                       name: 'cining-key-interact',
-                      variant: 'primary',
+                      variant: () => interactActionVariant(model.interactLabel.value),
                       enabled: () => model.interactAvailable.value,
                       onClick: model.onInteract,
                     });

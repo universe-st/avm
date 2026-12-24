@@ -109,8 +109,10 @@ describe('A08 · 偷袭与攻击状态强化（260-A 后：真值在公共控制
     expect(HUD).toContain("variant: 'secondary'");
     // 没有目标时按钮 disabled 自动灰；可用时颜色由 attackState 驱动。
     expect(HUD).toContain('disabled: () => !readEnabled()');
-    expect(HUD).toContain('(options.tint?.() ?? keyIconTint(options.variant, true))');
-    expect(HUD).toContain('AVM_THEME.colors.textDisabled');
+    expect(HUD).toContain('(options.tint?.() ?? keyIconTint(readVariant(), true))');
+    // 2026-12-24：禁用色改用 ACTION_KEY_DISABLED_COLOR（textMuted，5.7:1）——仍是显式禁用档，
+    // 不再落到 2.36:1 的 textDisabled；可用态的状态色仍只来自 attack-slot / attack-tone。
+    expect(HUD).toContain('ACTION_KEY_DISABLED_COLOR');
     // 颜色映射唯一来源是公共 attack-slot.ts（消费 attack-tone）。
     const slot = code(readFileSync('src/ui/attack-slot.ts', 'utf8'));
     expect(slot).toContain('attackToneColor(input.attackState)');

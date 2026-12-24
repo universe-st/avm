@@ -121,6 +121,8 @@ export function openCh01ExitConfirm(
       // 玩家按 Enter / Space 推进对话的那一下会被键盘源交给它（失败卡 / 结束卡是同一个雷）。
       ...MODAL_NO_AUTOFOCUS,
       transition: modalTransition(),
+      // 这张卡常叠在暂停菜单之上：0.82 让下面的菜单退成轮廓，金色主按钮只剩「返回标题」一个。
+      scrim: 0.82,
       dismissible: true,
       name: 'ch01-exit',
       onClose: () => {

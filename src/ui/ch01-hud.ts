@@ -19,6 +19,7 @@ import { CARD_TOKENS } from '../theme/avm-tokens';
 import { buildDialoguePanel, buildStageHeader } from './hud-kit';
 import { iconButton } from './card-kit';
 import { FAN_ANGLES, fanLayout, HUD_EDGE_INSET, type ActionSlot } from './control-layout';
+import { keepDisabledActionReadable } from './action-key-style';
 
 export interface Ch01HudModel {
   readonly controls: ControlSettings;
@@ -88,8 +89,14 @@ export const INTERACT_BUTTON_WIDTH = 258;
 const INTERACT_ICON_SIZE = 36;
 /** 描边粗细（设计 px）。 */
 const INTERACT_FRAME = 2;
-/** 没有可交互物时描边与图标的亮度（按钮本体走 disabled 态，文字自动变灰）。 */
-const INTERACT_DIM_ALPHA = 0.38;
+/**
+ * 没有可交互物时描边与图标的亮度。
+ *
+ * 2026-12-24：原 0.38 叠在 canvas 墨底上连同框架 disabled 文字（textDisabled 对 surfaceAlt 2.36:1）
+ * 一起几乎读不出来；提到 0.55 并配合 `keepDisabledActionReadable()`（文字改 textMuted，5.7:1），
+ * 禁用时仍能看清这里是「翻看小说」而不是一块空暗板，同时明显比可用态暗。
+ */
+const INTERACT_DIM_ALPHA = 0.55;
 
 /** 寝室在单手扇形下只保留交互键，弧位与御膳房的交互键共用同一套极角与间隙规则。 */
 export function dormFanLayout(controls: ControlSettings) {
@@ -147,6 +154,7 @@ function buildInteractButton(model: Ch01HudModel, slot?: ActionSlot): void {
     () => {
       // 缺图标资源时退回纯文字按钮（`required: false` 的资源不该让按钮变成绿框）。
       const button = icon === null ? Button(label, options) : iconButton(label, icon, options);
+      keepDisabledActionReadable(button, () => model.interactAvailable.value);
 
       const frames: ReturnType<typeof Rect>[] = [];
       const edges: readonly { left?: number; right?: number; top?: number; bottom?: number; width: number | 'fill'; height: number | 'fill' }[] = [

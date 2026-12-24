@@ -225,6 +225,8 @@ export function openKitchenExitConfirm(
     {
       ...MODAL_NO_AUTOFOCUS,
       transition: modalTransition(),
+      // 这张卡常叠在暂停菜单之上：0.82 让下面的菜单退成轮廓，金色主按钮只剩「返回标题」一个。
+      scrim: 0.82,
       dismissible: true,
       name: 'kitchen-exit',
       onClose: () => callbacks.onClose?.(),

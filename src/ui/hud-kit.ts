@@ -447,7 +447,43 @@ export function buildStageHeader(model: StageHeaderModel): {
     },
   );
   addHeaderScrim(currentUiScene(), header);
+  hideHeaderUnderPauseMenu(header);
   return { header };
+}
+
+/**
+ * 暂停菜单（`name: 'stage-menu'`）打开时收掉页眉。
+ *
+ * 两个理由：
+ * - 模态自带遮罩与卡头（「暂停」），页眉留在背后既不可点、又会透出「地图 / 菜单」的幽灵按钮；
+ * - 788×1288 的矮设计框（1309）上，心图页卡片高约 1154，居中后顶边只剩 ~78 设计 px，
+ *   正好切在页眉目标行上（截图里「摸清御膳房…」被卡片压掉半行）。
+ *
+ * 只认暂停菜单这一层（按 `modal.handles` 里是否还有 `stage-menu`，叠了「返回标题？」确认窗时
+ * 页眉也保持收起）；任务卷宗 / 教程卡 / 剧情选项等其它模态保持既有行为。隐藏后 `addHeaderScrim`
+ * 的可见性同步会连带收掉页眉衬底，关菜单后自动恢复。
+ */
+function hideHeaderUnderPauseMenu(header: Widget): void {
+  const scene = header.scene as Phaser.Scene & { mvvm?: import('@phaser-mvvm/phaser').MVVMPlugin };
+  const mvvm = scene.mvvm;
+  if (!mvvm) return;
+  let hidden = false;
+  let lastDepth = -1;
+  const sync = (): void => {
+    // 常态（没有模态增删）每帧只读一次 depth 长度，不调用会分配数组的 modal.handles。
+    const depth = mvvm.modal.depth;
+    if (depth === lastDepth) return;
+    lastDepth = depth;
+    const next = mvvm.modal.handles.some((handle) => handle.widget?.name === 'stage-menu');
+    if (next === hidden) return;
+    hidden = next;
+    header.setVisible(!next);
+  };
+  sync();
+  scene.events.on(Phaser.Scenes.Events.UPDATE, sync);
+  header.once(Phaser.GameObjects.Events.DESTROY, () => {
+    scene.events.off(Phaser.Scenes.Events.UPDATE, sync);
+  });
 }
 
 export interface DialoguePanelModel {
