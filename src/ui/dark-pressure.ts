@@ -242,8 +242,10 @@ export class DarkPressureRig {
      * 但也不能画成四根线或一叠矩形条：那会露出色带/像相框（v2/v3 实测都是这个毛病）。
      * 线性渐变的过渡交给 canvas 做，边缘是真正软的。
      */
-    const hKey = this.linearEdgeTexture('__avm.dark.edge.h', 'horizontal');
-    const vKey = this.linearEdgeTexture('__avm.dark.edge.v', 'vertical');
+    // key 带 `v2`：旧贴图没有两端透明留边、会被 WebGL 边缘采样卷出 1–2px 硬亮线（见 linearEdgeTexture）；
+    // 同一次运行里场景复用、纹理只建一次，所以升级生成方式必须换 key。
+    const hKey = this.linearEdgeTexture('__avm.dark.edge.h.v2', 'horizontal');
+    const vKey = this.linearEdgeTexture('__avm.dark.edge.v.v2', 'vertical');
     const edgeThickness = 40;
     const sides: Array<{
       x: number;
@@ -321,21 +323,32 @@ export class DarkPressureRig {
     return key;
   }
 
-  /** 贴图：从冷光色到透明的线性渐变（横/竖各一张），用来做软压边。 */
+  /**
+   * 贴图：从冷光色到透明的线性渐变（横/竖各一张），用来做软压边。
+   *
+   * **两端各留 1 个透明 texel**（总长 66，渐变只铺在中间 64 个 texel 上）：
+   * 贴图被 `setDisplaySize` 拉伸到屏幕边时，WebGL 在图像边界做线性采样会把「另一端」的高亮起始色
+   * 卷回来（wrap），在压边的**内沿**描出一条 1–2px 的硬亮线——实测 squeeze≥4% 起出现，
+   * crush 拍该处亮度从 39 突跳到 51（RGB 和），像给画面套了一圈冷光相框。
+   * 两端都从 alpha 0 起步后，边界处无论怎么采样都取到透明，压边才是真正从亮到无的软边。
+   */
   private linearEdgeTexture(key: string, orientation: 'horizontal' | 'vertical'): string {
     if (!this.scene.textures.exists(key)) {
       const horizontal = orientation === 'horizontal';
-      const texture = this.scene.textures.createCanvas(key, horizontal ? 64 : 1, horizontal ? 1 : 64);
+      const inner = 64;
+      const total = inner + 2;
+      const texture = this.scene.textures.createCanvas(key, horizontal ? total : 1, horizontal ? 1 : total);
       if (texture) {
         const ctx = texture.context;
         const gradient = horizontal
-          ? ctx.createLinearGradient(0, 0, 64, 0)
-          : ctx.createLinearGradient(0, 0, 0, 64);
+          ? ctx.createLinearGradient(1, 0, inner + 1, 0)
+          : ctx.createLinearGradient(0, 1, 0, inner + 1);
         gradient.addColorStop(0, 'rgba(157, 196, 255, 0.95)');
         gradient.addColorStop(0.35, 'rgba(120, 160, 230, 0.45)');
         gradient.addColorStop(1, 'rgba(90, 130, 200, 0)');
         ctx.fillStyle = gradient;
-        ctx.fillRect(0, 0, horizontal ? 64 : 1, horizontal ? 1 : 64);
+        ctx.clearRect(0, 0, horizontal ? total : 1, horizontal ? 1 : total);
+        ctx.fillRect(1, 0, horizontal ? inner : 1, horizontal ? 1 : inner);
         texture.refresh();
       }
     }
@@ -393,7 +406,12 @@ export class DarkPressureRig {
    */
   play(beat: DarkBeat): void {
     if (isDarkRelease(beat)) {
-      if (this.activeValue) this.release();
+      if (this.activeValue) {
+        // 释压音 + 吐气（`DARK_BEATS.release.sting = 'release'`）必须在这里放：
+        // release() 自己会先把 active 收掉，之后再走 playSting 就永远到不了。
+        this.playSting(DARK_BEATS[beat]);
+        this.release();
+      }
       return;
     }
     if (!this.activeValue) this.start();
@@ -557,21 +575,6 @@ export class DarkPressureRig {
         duration: 420,
         ease: 'Sine.easeOut',
       });
-    });
-  }
-
-  /**
-   * 小白逼近 + 放大    this.scene.tweens.killTweensOf(graphics);
-    if (this.reduced) {
-      graphics.setAlpha(1);
-      return;
-    }
-    graphics.setAlpha(0);
-    this.scene.tweens.add({
-      targets: graphics,
-      alpha: 1,
-      duration: 420,
-      ease: 'Sine.easeOut',
     });
   }
 

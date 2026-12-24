@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { hashSeed, mulberry32 } from '../dev/random';
 import { LAYERS } from '../render/layers';
 import { MOTION_TOKENS } from '../theme/avm-tokens';
+import { NAMING_GLYPH_RING, namingGlyphLocal } from './naming-fx-geometry';
 
 /**
  * 「命名小白」那一段的**光雾运算**演出（原生层，即用即弃）。
@@ -71,8 +72,12 @@ const GROUND_ALPHA = 0.78;
 const GROUND_BREATH = 0.72;
 const GROUND_PULSE_ALPHA = 0.95;
 
-/** 符号环的半径（设计像素）：中心留出小白的头顶。 */
-const GLYPH_RING = { min: 36, max: 92 } as const;
+/**
+ * 符号环的几何在 `naming-fx-geometry.ts`（纯函数、有单测）：环心抬到小白头顶上方
+ * `lift` 处，椭圆半径/压扁/字号一起保证**任何摆动相位下符号都不压到她的本体**
+ * （旧数值 36–92 / 环心只抬 48px，下沿符号直接盖住她的脸）。
+ */
+const GLYPH_SIZE = { min: 28, spread: 12 } as const;
 
 export interface NamingFxOptions {
   readonly scene: Phaser.Scene;
@@ -431,17 +436,22 @@ export class NamingFxRig {
 
   /** 符号环：一圈数学符号绕头顶缓慢转，坍塌时被吸向中心。 */
   private buildGlyphs(): void {
-    const { scene, anchor, random, reduced } = this;
-    const layer = scene.add.container(anchor.x, anchor.y - 14).setDepth(LAYERS.effects + 10);
+    const { scene, random, reduced } = this;
+    // 环心以精灵中心为基准（不是雾柱锚点）：几何与单测的 `namingGlyphLocal` / `namingGlyphOffset` 同一口径。
+    const layer = scene.add
+      .container(this.xiaobai.x, this.xiaobai.y - NAMING_GLYPH_RING.lift)
+      .setDepth(LAYERS.effects + 10);
     this.glyphLayer = layer;
     this.objects.push(layer);
 
     for (const [i, glyphText] of GLYPHS.entries()) {
       const angle = (i / GLYPHS.length) * Math.PI * 2 + (random() - 0.5) * 0.22;
-      const radius = GLYPH_RING.min + random() * (GLYPH_RING.max - GLYPH_RING.min);
-      const size = 30 + Math.round(random() * 14);
+      const radius = NAMING_GLYPH_RING.minRadius + random() * (NAMING_GLYPH_RING.maxRadius - NAMING_GLYPH_RING.minRadius);
+      const size = GLYPH_SIZE.min + Math.round(random() * GLYPH_SIZE.spread);
+      // 环容器原点 = 环心；局部落点只用环心坐标（lift 已体现在容器的 y 上）。
+      const offset = namingGlyphLocal(angle, radius);
       const glyph = scene.add
-        .text(Math.cos(angle) * radius, Math.sin(angle) * radius * 0.74, glyphText, {
+        .text(offset.x, offset.y, glyphText, {
           fontFamily: 'Georgia, "Times New Roman", serif',
           fontSize: `${size}px`,
           color: '#f4f9ff',

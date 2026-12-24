@@ -80,3 +80,98 @@ export class SpotlightInput {
     for (const code of this.held) this.key(code, false, []);
   }
 }
+
+/** 提示卡落点计算的入参（全部是屏幕设计坐标）。 */
+export interface SpotlightPlacementInput {
+  readonly width: number;
+  readonly height: number;
+  readonly safe: {
+    readonly top: number;
+    readonly bottom: number;
+    readonly left: number;
+    readonly right: number;
+  };
+  /** 被高亮的洞（目标控件，可能多个）。 */
+  readonly holes: readonly SpotlightRect[];
+  /** 其他可见控件 / 面板的屏幕矩形：提示卡不去盖它们。 */
+  readonly obstacles: readonly SpotlightRect[];
+  /** 提示卡自身的尺寸。 */
+  readonly box: { readonly width: number; readonly height: number };
+}
+
+export interface SpotlightPlacement {
+  readonly x: number;
+  readonly y: number;
+}
+
+function intersects(a: SpotlightRect, b: SpotlightRect, pad = 0): boolean {
+  return (
+    a.x < b.x + b.width + pad &&
+    a.x + a.width > b.x - pad &&
+    a.y < b.y + b.height + pad &&
+    a.y + a.height > b.y - pad
+  );
+}
+
+/**
+ * 算提示卡该落在哪（纯函数，便于单测）。
+ *
+ * 旧实现只在「目标洞」的上下 32px 里挑第一个不压洞的位置——它不知道同屏还有任务卷宗这类面板，
+ * 于是 `quest.list` / `quest.detail` 两步的提示卡直接盖在「仅追踪…/关闭」那一行和详情正文上
+ * （2026-12-24 390×844 实测）。现在按优先级挑第一个**既不压洞、也不压任何可见控件**的候选 y：
+ *
+ * 1. 紧邻目标洞的上 / 下（目标在下半屏先上、上半屏先下——与旧手感一致）；
+ * 2. 由各控件外沿推出来的空位（面板上方 / 下方 32px），按离目标洞的远近排序；
+ *    任务卷宗两步会落在这里：卡片正下方 / 正上方的空地；
+ * 3. 安全区贴顶 / 贴底；
+ * 4. 实在没有空位：退回旧行为（忽略控件，只避开洞）。
+ */
+export function placeSpotlightLabel(input: SpotlightPlacementInput): SpotlightPlacement {
+  const { width, height, safe, holes, obstacles, box } = input;
+  const gap = 32;
+  const edge = 16;
+  const obstaclePad = 10;
+  const holePad = 6;
+  const x = Math.round(safe.left + (width - safe.left - safe.right - box.width) / 2);
+  const top = safe.top + edge;
+  const bottom = height - safe.bottom - edge;
+  const inBounds = (y: number): boolean => y >= top && y + box.height <= bottom;
+  const rectAt = (y: number): SpotlightRect => ({ x, y, width: box.width, height: box.height });
+  const free = (y: number): boolean => {
+    if (!inBounds(y)) return false;
+    const rect = rectAt(y);
+    return !hits(rect, holes, holePad) && !hits(rect, obstacles, obstaclePad);
+  };
+  const first = holes[0];
+  if (!first) return { x, y: Math.round(top) };
+  const topEdge = Math.min(...holes.map((r) => r.y));
+  const bottomEdge = Math.max(...holes.map((r) => r.y + r.height));
+  const above = topEdge - gap - box.height;
+  const below = bottomEdge + gap;
+  const ordered = first.y > height / 2 ? [above, below] : [below, above];
+  for (const y of ordered) if (free(y)) return { x, y: Math.round(y) };
+  // 控件外沿的空位：按离目标洞中心的距离由近到远。
+  const holeCenter = (topEdge + bottomEdge) / 2;
+  const derived = new Set<number>();
+  for (const o of obstacles) {
+    derived.add(o.y - gap - box.height);
+    derived.add(o.y + o.height + gap);
+  }
+  const ranked = [...derived]
+    .filter(free)
+    .sort((a, b) => Math.abs(a + box.height / 2 - holeCenter) - Math.abs(b + box.height / 2 - holeCenter));
+  const nearest = ranked[0];
+  if (nearest !== undefined) return { x, y: Math.round(nearest) };
+  if (free(top)) return { x, y: Math.round(top) };
+  if (free(bottom - box.height)) return { x, y: Math.round(bottom - box.height) };
+  // 兜底：旧行为（只避洞、不避控件）。
+  for (const y of ordered) if (inBounds(y) && !hits(rectAt(y), holes, holePad)) return { x, y: Math.round(y) };
+  return { x, y: Math.round(top) };
+}
+
+function hits(rect: SpotlightRect, list: readonly SpotlightRect[], pad: number): boolean {
+  for (const other of list) {
+    if (intersects(rect, other, pad)) return true;
+  }
+  return false;
+}

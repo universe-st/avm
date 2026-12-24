@@ -4,7 +4,13 @@ import { Label } from '@phaser-mvvm/widgets';
 import { settings } from '../app/settings';
 import { SPOTLIGHT_DEPTH } from '../render/layers';
 import { AVM_THEME } from '../theme/theme';
-import { shadeRects, SpotlightInput, type SpotlightActions, type SpotlightRect } from './spotlight-input';
+import {
+  placeSpotlightLabel,
+  shadeRects,
+  SpotlightInput,
+  type SpotlightActions,
+  type SpotlightRect,
+} from './spotlight-input';
 
 export type { SpotlightRect } from './spotlight-input';
 type Anchor = string | Widget | SpotlightRect | null | undefined;
@@ -58,6 +64,8 @@ export class Spotlight {
   private previous = '';
   private navigation = true;
   private destroyed = false;
+  /** 提示卡落点要避让的可见控件 / 面板（按需重算，复用同一数组，不每帧分配）。 */
+  private readonly obstacles: SpotlightRect[] = [];
   private readonly heldKeys = new Set<string>();
   private readonly contacts = new Set<number>();
 
@@ -155,16 +163,49 @@ export class Spotlight {
     label.setText(step.text);
     const size = label.measureContent({ minWidth: 0, maxWidth, minHeight: 0, maxHeight: height });
     const w = Math.min(maxWidth, size.width) + 48, h = size.height + 32;
-    const x = Math.round(safe.left + (width - safe.left - safe.right - w) / 2);
-    // 优先紧邻目标，多个目标分居上下时也能放在中间的空隙。
-    const top = safe.top + 16, bottom = height - safe.bottom - 16;
-    const ys = holes.flatMap(r => r.y > height / 2 ? [r.y - h - 32, r.y + r.height + 32]
-      : [r.y + r.height + 32, r.y - h - 32]);
-    const y = Math.round(ys.find(v => v >= top && v + h <= bottom &&
-      holes.every(r => v + h <= r.y || v >= r.y + r.height)) ?? top);
+    // 提示卡不只避开目标洞，也要避开同屏可见的控件与所在面板（任务卷宗两步曾盖住
+    // 「仅追踪…/关闭」与详情正文）；几何判定是 `placeSpotlightLabel` 纯函数。
+    this.collectObstacles();
+    const { x, y } = placeSpotlightLabel({
+      width,
+      height,
+      safe,
+      holes,
+      obstacles: this.obstacles,
+      box: { width: w, height: h },
+    });
     g.fillStyle(colors.surface, 0.98).fillRoundedRect(x, y, w, h, 8);
     g.lineStyle(2, colors.borderStrong).strokeRoundedRect(x, y, w, h, 8);
     label.applyRect({ x: x + 24, y: y + 16, width: w - 48, height: size.height });
+  }
+
+  /**
+   * 收集同屏可见的 Compose 控件 / 面板矩形（屏幕设计坐标）到复用数组。
+   *
+   * 过滤三类：`Spacer`（纯占位盒，不是可见内容）、覆盖整屏（≥92%×92%）的容器/遮罩
+   * （UIRoot、ModalLayer、scrim），以及尚未布局（宽高 0）的节点。Box/Panel 这类容器留下，
+   * 这样整张面板本身就是障碍，提示卡会被推到卡片外面。
+   */
+  private collectObstacles(): void {
+    const out = this.obstacles;
+    out.length = 0;
+    const { width, height } = this.scene.scale;
+    const fullW = width * 0.92;
+    const fullH = height * 0.92;
+    const visit = (widget: Widget): void => {
+      if (!widget.visible || widget.alpha <= 0 || !widget.scene) return;
+      const children = widget.getWidgetChildren();
+      const kind = (widget as { constructor?: { name?: string } }).constructor?.name ?? '';
+      if (kind !== 'Spacer') {
+        const { width: w, height: h } = widget.appliedRect;
+        if (w > 0 && h > 0 && !(w >= fullW && h >= fullH)) {
+          const rect = bounds(widget);
+          if (rect && rect.width > 0 && rect.height > 0) out.push(rect);
+        }
+      }
+      for (let i = 0; i < children.length; i += 1) visit(children[i]!);
+    };
+    visit(this.mvvm.root);
   }
 
   private readonly capture = (e: Event): void => {

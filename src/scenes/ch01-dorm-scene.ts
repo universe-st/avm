@@ -2775,8 +2775,12 @@ export class Ch01DormScene extends UIScene {
     // （黑屏的「恢复」另外由 `finishDialogue()` 无条件兜底，见 `setBlackout`。）
     // 压迫解除这一行：先确保趴姿已建（快点时 480ms 还没到），小白才有力气落到「趴着的头」旁边。
     if (line.dark === 'release') this.settlePronePose();
-    if (line.blackout !== undefined) this.setBlackout(line.blackout);
+    // 先演「这一拍」再撤黑屏：`release` 行同时带 `dark:'release'` 与 `blackout:false`，
+    // 而 `setBlackout(false)` 会立刻走 `releaseDarkPressure()` → `rig.release()`（active=false）。
+    // 顺序反了的话 `dark.play('release')` 看到的就是「已经收过」的 rig，释压音与吐气永远不会响
+    // （2026-12-24 运行时音频日志实测：整段没有 `ch01_dark_release` / `gasp`）。
     if (line.dark !== undefined) this.playDarkBeat(line.dark);
+    if (line.blackout !== undefined) this.setBlackout(line.blackout);
     // 惨叫拍：过 480ms 把人生生压趴下。
     if (line.dark === 'crush') this.scheduleCollapseToProne();
     if (line.sfx !== undefined) {
