@@ -1,4 +1,4 @@
-import { shakeCamera } from '../app/settings';
+import { resolveReducedMotion, shakeCamera } from '../app/settings';
 import type Phaser from 'phaser';
 import { getTheme, prefersReducedMotion } from '@phaser-mvvm/phaser';
 import { getViewportPlan } from '../app/viewport';
@@ -544,6 +544,7 @@ export function shakeScreen(scene: Phaser.Scene, reduced = prefersReducedMotion(
 /** 「无声的战争」叠加：红脉冲 + 扫描线 + 逐个亮起的电子眼。 */
 export class WarOverlay {
   private readonly scene: Phaser.Scene;
+  private readonly reduced: boolean;
   private readonly pulse: Phaser.GameObjects.Rectangle;
   private readonly scanline: Phaser.GameObjects.Rectangle;
   private readonly eyes: Phaser.GameObjects.Graphics;
@@ -552,8 +553,9 @@ export class WarOverlay {
   private eyeTimer: Phaser.Time.TimerEvent | null = null;
   private litEyes = 0;
 
-  constructor(scene: Phaser.Scene) {
+  constructor(scene: Phaser.Scene, reduced = resolveReducedMotion()) {
     this.scene = scene;
+    this.reduced = reduced;
     const plan = getViewportPlan();
     const { designWidth: w, designHeight: h } = plan;
 
@@ -584,6 +586,18 @@ export class WarOverlay {
 
   start(): void {
     this.stop();
+    if (this.reduced) {
+      /**
+       * 减弱动效：保留信息层——六只电子眼一次静态点亮；关掉红脉冲、扫描线与逐只亮起的计时器。
+       * 否则 reduced 下仍有循环 alpha 闪烁 + 6.2s 循环位移，违背「只留淡入淡出与文案」。
+       */
+      this.pulse.setVisible(false);
+      this.scanline.setVisible(false);
+      this.eyes.setVisible(true);
+      this.litEyes = this.eyePositions.length;
+      this.drawEyes();
+      return;
+    }
     this.pulse.setVisible(true).setAlpha(0);
     this.scanline.setVisible(true).setPosition(0, -4);
     this.eyes.setVisible(true);
@@ -652,6 +666,7 @@ export class WarOverlay {
 /** 最后的日期/校名卡：金线展开 + 两行错峰淡入（+ 可选副标题）。 */
 export class TitleCard {
   private readonly scene: Phaser.Scene;
+  private readonly reduced: boolean;
   private readonly container: Phaser.GameObjects.Container;
   private readonly rule: Phaser.GameObjects.Rectangle;
   private readonly date: Phaser.GameObjects.Text;
@@ -662,9 +677,16 @@ export class TitleCard {
 
   constructor(
     scene: Phaser.Scene,
-    options: { depth?: number; screenSpace?: boolean; subtitle?: string; y?: number } = {},
+    options: {
+      depth?: number;
+      screenSpace?: boolean;
+      subtitle?: string;
+      y?: number;
+      reduced?: boolean;
+    } = {},
   ) {
     this.scene = scene;
+    this.reduced = options.reduced ?? resolveReducedMotion();
     const plan = getViewportPlan();
     this.subtitleText = options.subtitle ?? '';
     this.container = scene.add
@@ -720,6 +742,41 @@ export class TitleCard {
     this.school.setText(lines[1] ?? '');
     this.subtitle.setText(this.subtitleText);
     this.container.setVisible(true).setAlpha(1);
+    if (this.reduced) {
+      /**
+       * 减弱动效：只淡入——金线直接是一整条、三行字直接落在终位，不做 scaleX 展开与 y 上浮。
+       * （旧实现把位移与展开一起播，reduced 下实测 dateY 62→52、ruleScaleX 0.64→1。）
+       */
+      this.rule.setScale(1, 1).setAlpha(0);
+      this.date.setAlpha(0).setY(52);
+      this.school.setAlpha(0).setY(122);
+      this.subtitle.setAlpha(0).setY(184);
+      this.scene.tweens.add({ targets: this.rule, alpha: 1, duration: 260, ease: 'Sine.easeOut' });
+      this.scene.tweens.add({
+        targets: this.date,
+        alpha: 1,
+        delay: 80,
+        duration: 260,
+        ease: 'Sine.easeOut',
+      });
+      this.scene.tweens.add({
+        targets: this.school,
+        alpha: 1,
+        delay: 160,
+        duration: 260,
+        ease: 'Sine.easeOut',
+      });
+      if (this.subtitleText !== '') {
+        this.scene.tweens.add({
+          targets: this.subtitle,
+          alpha: 0.92,
+          delay: 240,
+          duration: 260,
+          ease: 'Sine.easeOut',
+        });
+      }
+      return;
+    }
     this.date.setAlpha(0).setY(62);
     this.school.setAlpha(0).setY(132);
     this.subtitle.setAlpha(0).setY(194);
@@ -763,7 +820,7 @@ export class TitleCard {
     this.scene.tweens.add({
       targets: this.container,
       alpha: 0,
-      duration: 260,
+      duration: this.reduced ? 140 : 260,
       ease: 'Sine.easeInOut',
       onComplete: () => this.container.setVisible(false),
     });

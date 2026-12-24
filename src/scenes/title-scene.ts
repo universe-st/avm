@@ -8,6 +8,7 @@ import {
   Column,
   Image,
   Panel,
+  Rect,
   Row,
   Spacer,
   Text,
@@ -22,7 +23,7 @@ import { audioDirector } from '../audio/audio-director';
 import { bgmManager } from '../audio/bgm-manager';
 import { LAYERS } from '../render/layers';
 import { AVM_THEME } from '../theme/theme';
-import { cssColor, displayFontStyle, rgbaColor } from '../theme/avm-tokens';
+import { MOTION_TOKENS, cssColor, displayFontStyle, rgbaColor } from '../theme/avm-tokens';
 import { TITLE_ART } from '../assets/keys';
 import { addTitleBackdrop } from '../ui/title-backdrop';
 import { addScrims } from '../ui/background';
@@ -63,6 +64,19 @@ const menuGap = Math.max(14, target.gap);
 const TITLE_PLATE_TOP = 62;
 const TITLE_PLATE_HEIGHT = 262;
 const TITLE_PLATE_KEY = '__avm.title.plate';
+/** 徽记柔光：压在标题墨带之上、Compose UI 之下；半径 200 设计 px 只照到徽记四周，不洗白右侧三行字。 */
+const CREST_HALO_KEY = '__avm.title.halo';
+const CREST_HALO_SIZE = 200;
+/** 页脚左右两栏定宽：中间版权行因此真正居中（「测试」按钮与版本号宽度不同也不会偏）。 */
+const FOOTER_SIDE_WIDTH = 110;
+
+/** 标题页说明行：6×6 鎏金菱形 + 弱化正文，让「为什么这个键是灰的」读起来是提示而不是散字。 */
+function hintLine(text: string): void {
+  Row({ gap: 8, alignItems: 'center', justifyContent: 'center' }, () => {
+    Rect({ width: 6, height: 6, color: AVM_THEME.colors.primary });
+    Text(text, { size: 'xs', tone: 'muted' });
+  });
+}
 
 /**
  * 像素字体按钮：Compose `Button` 每次重绘都会把标签重置成主题字体，
@@ -81,6 +95,12 @@ class PixelButton extends ButtonWidget {
     if (label.style.fontFamily !== fontFamily || label.style.fontSize !== fontSize) {
       label.setStyle({ fontFamily, fontSize });
     }
+    /**
+     * 禁用态可读性：主题的 textDisabled（0x5b564c）在墨底上实测约 2.4:1，24px 像素字发灰发虚。
+     * 标题页把它抬到 textMuted（0x9b9486，约 6:1），仍与启用键的宣纸白、实底主键拉开层级；
+     * 只在禁用态改字色，启用态完全沿用主题。
+     */
+    if (!this.enabled) label.setColor(cssColor(AVM_THEME.colors.textMuted));
   }
 }
 
@@ -106,6 +126,11 @@ export class TitleScene extends UIScene {
   private loadModal: ModalHandle | null = null;
   /** 「新的游戏」确认弹窗。 */
   private newGameModal: ModalHandle | null = null;
+  /** 徽记金色柔光与呼吸 tween（reduced 下静态；切换动效设置时重建）。 */
+  private titleHalo: Phaser.GameObjects.Image | null = null;
+  private haloPulse: Phaser.Tweens.Tween | null = null;
+  /** 入场分组：设置条 → 标题组 → 菜单 → 页脚，错峰淡入（reduced 下直接到位）。 */
+  private entranceGroups: { node: { setAlpha(value: number): unknown }; delay: number }[] = [];
 
   constructor() {
     super(SCENE_KEYS.title);
@@ -132,6 +157,7 @@ export class TitleScene extends UIScene {
       if (backdrop.reduced === next) return;
       backdrop.destroy();
       backdrop = addTitleBackdrop(this, dream, next);
+      this.addCrestHalo(next);
     };
     const unwatch = watch(() => settings.motion, refresh);
     media.addEventListener('change', refresh);
@@ -142,6 +168,8 @@ export class TitleScene extends UIScene {
     });
 
     super.create();
+    this.playEntrance(reduced);
+    this.addCrestHalo(reduced);
     this.cameras.main.fadeIn(520, 5, 6, 10);
 
     audioDirector.attach(this);
@@ -165,6 +193,100 @@ export class TitleScene extends UIScene {
     this.loadModal = null;
     if (this.newGameModal?.open === true) this.newGameModal.close();
     this.newGameModal = null;
+    this.clearCrestHalo();
+    this.entranceGroups = [];
+  }
+
+  /** 错峰淡入：只动透明度（不改布局坐标，窗口尺寸变化时不会和重排打架）。 */
+  private playEntrance(reduced: boolean): void {
+    const groups = this.entranceGroups;
+    this.entranceGroups = [];
+    if (groups.length === 0) return;
+    if (reduced) {
+      for (const group of groups) group.node.setAlpha(1);
+      return;
+    }
+    for (const group of groups) {
+      group.node.setAlpha(0);
+      this.tweens.add({
+        targets: group.node,
+        alpha: 1,
+        duration: 360,
+        delay: group.delay,
+        ease: 'Sine.easeOut',
+      });
+    }
+  }
+
+  /** 找到 Compose 渲染出的 128px 徽记节点，取其世界中心（设计坐标）作为柔光锚点。 */
+  private findLogoCenter(): { x: number; y: number } | null {
+    let center: { x: number; y: number } | null = null;
+    const visit = (node: unknown): void => {
+      if (!node || typeof node !== 'object' || center !== null) return;
+      const obj = node as {
+        texture?: { key?: string };
+        getBounds?: () => Phaser.Geom.Rectangle;
+        list?: unknown[];
+      };
+      if (obj.texture?.key === TITLE_LOGO_KEY && typeof obj.getBounds === 'function') {
+        const bounds = obj.getBounds();
+        center = { x: bounds.centerX, y: bounds.centerY };
+        return;
+      }
+      if (Array.isArray(obj.list)) for (const child of obj.list) visit(child);
+    };
+    visit(this.children.list.find((child) => (child as { depth?: number }).depth === 10000));
+    return center;
+  }
+
+  /** 徽记金色柔光：ADD 径向渐变，呼吸 alpha/scale；reduced 下只保留静态光晕。 */
+  private addCrestHalo(reduced: boolean): void {
+    this.clearCrestHalo();
+    const center = this.findLogoCenter();
+    if (!center) return;
+    if (!this.textures.exists(CREST_HALO_KEY)) {
+      const texture = this.textures.createCanvas(CREST_HALO_KEY, 128, 128);
+      if (texture) {
+        const ctx = texture.context;
+        const gradient = ctx.createRadialGradient(64, 64, 6, 64, 64, 64);
+        gradient.addColorStop(0, rgbaColor(AVM_THEME.colors.primary, 0.5));
+        gradient.addColorStop(0.55, rgbaColor(AVM_THEME.colors.primary, 0.16));
+        gradient.addColorStop(1, rgbaColor(AVM_THEME.colors.primary, 0));
+        ctx.fillStyle = gradient;
+        ctx.fillRect(0, 0, 128, 128);
+        texture.refresh();
+      }
+    }
+    if (!this.textures.exists(CREST_HALO_KEY)) return;
+    const halo = this.add
+      .image(center.x, center.y, CREST_HALO_KEY)
+      .setDisplaySize(CREST_HALO_SIZE, CREST_HALO_SIZE)
+      .setBlendMode(Phaser.BlendModes.ADD)
+      .setDepth(LAYERS.background + 0.75)
+      .setName('title-crest-halo')
+      .setAlpha(reduced ? 0.72 : 0.5);
+    this.titleHalo = halo;
+    if (reduced) return;
+    this.haloPulse = this.tweens.add({
+      targets: halo,
+      alpha: 0.95,
+      scaleX: halo.scaleX * 1.08,
+      scaleY: halo.scaleY * 1.08,
+      duration: MOTION_TOKENS.breathAltMs,
+      yoyo: true,
+      repeat: -1,
+      ease: 'Sine.easeInOut',
+    });
+  }
+
+  private clearCrestHalo(): void {
+    this.haloPulse?.stop();
+    this.haloPulse = null;
+    if (this.titleHalo) {
+      this.tweens.killTweensOf(this.titleHalo);
+      this.titleHalo.destroy();
+      this.titleHalo = null;
+    }
   }
 
   /**
@@ -220,8 +342,7 @@ export class TitleScene extends UIScene {
         alignItems: 'center',
       },
       () => {
-        Row({ width: 'fill', justifyContent: 'space-between', alignItems: 'center' }, () => {
-          Text(`v${__APP_VERSION__}`, { size: 18, tone: 'muted' });
+        const topBar = Row({ width: 'fill', justifyContent: 'end', alignItems: 'center' }, () => {
           pixelButton('设 置', {
             variant: 'ghost',
             size: 'sm',
@@ -238,7 +359,7 @@ export class TitleScene extends UIScene {
          * 标题组：贴顶（y≈100–228），徽记在左、三行字在右。
          * 上移之后整组落在主视觉中心 4:5 安全区之上，夜雾由 `addTitlePlate()` 的墨底带压住。
          */
-        Row({ gap: 18, alignItems: 'center', justifyContent: 'center' }, () => {
+        const titleRow = Row({ gap: 18, alignItems: 'center', justifyContent: 'center' }, () => {
           Image({
             texture: TITLE_LOGO_KEY,
             width: TITLE_LOGO_SIZE,
@@ -278,7 +399,7 @@ export class TitleScene extends UIScene {
         Spacer({ grow: 1 });
 
         // 主动作占满首行，其余三键等宽。两行提示始终在对应动作之下，留出周全的背影。
-        Column({ width: 600, gap: menuGap, alignItems: 'stretch' }, () => {
+        const menuColumn = Column({ width: 600, gap: menuGap, alignItems: 'stretch' }, () => {
           const continueGame = (): void => {
             if (!progress) return;
             audioDirector.playClick();
@@ -331,14 +452,15 @@ export class TitleScene extends UIScene {
               },
             });
           });
-          if (menu.showNoProgressHint) {
-            Text('还没有进度：从「开始游戏」进入第一章', {
-              size: 'xs', tone: 'muted', align: 'center',
-            });
-          }
-          if (!canLoad) {
-            Text('还没有存档：在自由探索时点右上角菜单存档', {
-              size: 'xs', tone: 'muted', align: 'center',
+          if (menu.showNoProgressHint || !canLoad) {
+            // 提示成组：两条说明行紧贴（间距 6），不再按按钮间距 14 散开。
+            Column({ width: 'fill', gap: 6, alignItems: 'center' }, () => {
+              if (menu.showNoProgressHint) {
+                hintLine('还没有进度：从「开始游戏」进入第一章');
+              }
+              if (!canLoad) {
+                hintLine('还没有存档：在自由探索时点右上角菜单存档');
+              }
             });
           }
         });
@@ -347,23 +469,35 @@ export class TitleScene extends UIScene {
         // 底部一行：左下角是测试入口（直接跳到任意章节/场景），右下角是版权。
         // 2026-12-20 邮件 264：测试入口只编进金手指版（__AVM_GOLDENFINGER__）；
         // 发布版连按钮、面板模块与舞台启动器都不进产物（构建期常量 + 动态 import 摇树）。
-        Row({ width: 'fill', justifyContent: 'space-between', alignItems: 'center' }, () => {
-          if (__AVM_GOLDENFINGER__) {
-            pixelButton('测试', {
-              variant: 'ghost',
-              size: 'sm',
-              onClick: () => {
-                audioDirector.playClick();
-                this.openStageList();
-              },
-            });
-          } else {
-            // 发布版没有左下按钮：同宽占位保持版权居中。
-            Spacer({ width: 56 });
-          }
+        // 版本号从左上角移到右下角，与版权同排成「元信息」；左右两栏定宽，版权始终居中。
+        const footer = Row({ width: 'fill', justifyContent: 'space-between', alignItems: 'center' }, () => {
+          Column({ width: FOOTER_SIDE_WIDTH, alignItems: 'start' }, () => {
+            if (__AVM_GOLDENFINGER__) {
+              pixelButton('测试', {
+                variant: 'ghost',
+                size: 'sm',
+                onClick: () => {
+                  audioDirector.playClick();
+                  this.openStageList();
+                },
+              });
+            } else {
+              // 发布版没有左下按钮：仍保留同宽占位（并保证两版页脚左栏结构一致）。
+              Spacer({ width: 56 });
+            }
+          });
           Text('© 2026 Universest', { size: 18, tone: 'muted' });
-          Spacer({ width: 56 });
+          Column({ width: FOOTER_SIDE_WIDTH, alignItems: 'end' }, () => {
+            Text(`v${__APP_VERSION__}`, { size: 18, tone: 'muted' });
+          });
         });
+
+        this.entranceGroups = [
+          { node: topBar, delay: 0 },
+          { node: titleRow, delay: 80 },
+          { node: menuColumn, delay: 170 },
+          { node: footer, delay: 250 },
+        ];
       },
     );
   }

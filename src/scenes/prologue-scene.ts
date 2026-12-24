@@ -123,7 +123,8 @@ export class PrologueScene extends UIScene {
       reduced: this.reduced,
     });
     this.meteor = new MeteorSweep(this, this.reduced);
-    this.war = new WarOverlay(this);
+    // 减弱动效：WarOverlay 只保留静态点亮的电子眼；TitleCard 只淡入、不展开金线 / 不上浮。
+    this.war = new WarOverlay(this, this.reduced);
 
     /**
      * 底部渐隐衬底 + 上下遮幅（2026-12-12 美化）。
@@ -140,6 +141,7 @@ export class PrologueScene extends UIScene {
       // 副标题取剧情真值里的章节名（不新造文案）；要换文案只改 `src/story/ch01-dorm.ts` 的 kicker。
       subtitle: CH01_END_CARD.kicker,
       y: this.textCenterY - CARD_BLOCK_HALF,
+      reduced: this.reduced,
     });
 
     this.mainText = makeSceneText(this, w / 2, this.textCenterY, '', {
