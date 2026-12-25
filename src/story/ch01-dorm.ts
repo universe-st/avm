@@ -113,6 +113,30 @@ export const CH01_INTERACTABLE_NODES: Readonly<Record<Ch01InteractableId, Ch01No
   door: 'door',
 };
 
+/**
+ * 「看向窗外」在**还没和郑卿交互过**（`talkedZheng === false`）时的台词。
+ *
+ * 2026-12-25 邮件 uid=276：开局周全还没和郑卿交互过，也就还没从郑卿那里联想到
+ * 「沉睡症」、不知道要叫救护车——旧稿的收尾句「……不对，我这是在干什么？赶紧叫救护车啊。」
+ * 属于「知道了还没知道的事」。前 3 句只是看操场、周六和家里的独白，开局同样成立，保留。
+ */
+export const CH01_WINDOW_LINES_BEFORE_ZHENG: readonly DialogueLine[] = [
+  { speaker: '旁白', text: '窗外是空荡荡的操场。' },
+  { speaker: '周全', text: '明明是周六，连个打球的人都没有。' },
+  // 家里的事挪到窗边再说：开场独白不一次倒完，看窗外时补上「反正回去也是一个人」。
+  { speaker: '周全', text: '（奶奶也出远门了，家里没人。回去也是一个人，还不如在学校待着。）' },
+];
+
+/**
+ * 「已叫醒郑卿、还没找到手机」时看向窗外的台词（原稿完整 4 句）。
+ *
+ * 看完窗外才回过神：发呆这一会儿老郑还躺着，得赶紧叫救护车。原句/原 cue 原样保留。
+ */
+export const CH01_WINDOW_LINES_AFTER_ZHENG: readonly DialogueLine[] = [
+  ...CH01_WINDOW_LINES_BEFORE_ZHENG,
+  { speaker: '周全', text: '……不对，我这是在干什么？赶紧叫救护车啊。', emotion: 'surprised', portraitEmotion: 'shocked' },
+];
+
 export const CH01_NODES: Readonly<Record<Ch01NodeId, Ch01Node>> = {
   intro: {
     id: 'intro',
@@ -271,14 +295,7 @@ export const CH01_NODES: Readonly<Record<Ch01NodeId, Ch01Node>> = {
   window: {
     id: 'window',
     repeatable: true,
-    lines: [
-      { speaker: '旁白', text: '窗外是空荡荡的操场。' },
-      { speaker: '周全', text: '明明是周六，连个打球的人都没有。' },
-      // 家里的事挪到窗边再说：开场独白不一次倒完，看窗外时补上「反正回去也是一个人」。
-      { speaker: '周全', text: '（奶奶也出远门了，家里没人。回去也是一个人，还不如在学校待着。）' },
-      // 看完窗外才回过神：发呆这一会儿老郑还躺着，得赶紧叫救护车。
-      { speaker: '周全', text: '……不对，我这是在干什么？赶紧叫救护车啊。', emotion: 'surprised', portraitEmotion: 'shocked' },
-    ],
+    lines: CH01_WINDOW_LINES_AFTER_ZHENG,
   },
   door: {
     id: 'door',
@@ -289,6 +306,39 @@ export const CH01_NODES: Readonly<Record<Ch01NodeId, Ch01Node>> = {
     ],
   },
 };
+
+/** 寝室交互点选行时需要的流程状态（取自 `Ch01Flow.state`）。 */
+export interface DormInteractionState {
+  readonly phase: Ch01Phase;
+  readonly talkedZheng: boolean;
+  readonly phoneFound: boolean;
+}
+
+/**
+ * 寝室交互点 → 当前流程状态下实际要播的台词（**唯一选行真值**）。
+ *
+ * 目前只有 `window` 随状态分流：
+ * - 开局探索、还没和郑卿交互（`talkedZheng === false`）：只播前 3 句，不出现「救护车」；
+ * - 已和郑卿交互、还没找到手机（`explore` 且 `talkedZheng === true`、`phoneFound === false`）：
+ *   保留原 4 句与原收尾 cue；
+ * - `after` / `prep` / `complete` 等非探索阶段（以及异常组合）：只给前 3 句，不再提救护车——
+ *   这些阶段窗户本就不在可交互入口里（`after` 非自由活动、`prep` 只接床/桌/郑卿床边/小白），
+ *   纯函数仍给出贴切台词，避免以后误开入口时把旧认知带回来。
+ *
+ * 场景只消费 `Ch01Flow` 事件里的 `lines`，不得自己按 `talkedZheng` 拼台词。
+ * 其余交互点（`zheng` / `zheng-repeat` / `phone-locked` / `desk` / `bed` / `door`）经审计
+ * 在各自可达状态下没有同类越界信息，原样返回 `CH01_NODES[nodeId].lines`。
+ */
+export function dormNodeLines(
+  nodeId: Ch01NodeId,
+  state: DormInteractionState,
+): readonly DialogueLine[] {
+  if (nodeId === 'window') {
+    const knowsAmbulance = state.phase === 'explore' && state.talkedZheng && !state.phoneFound;
+    return knowsAmbulance ? CH01_WINDOW_LINES_AFTER_ZHENG : CH01_WINDOW_LINES_BEFORE_ZHENG;
+  }
+  return CH01_NODES[nodeId].lines;
+}
 
 /** 准备阶段：自己的床 / 桌子一次性战利品。 */
 export const CH01_PREP_LOOT_LINES = {

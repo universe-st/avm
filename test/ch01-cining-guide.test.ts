@@ -10,8 +10,10 @@ import { KITCHEN_PLAYER_FOOT } from '../src/map/player-foot';
 import {
   CINING_GUIDE_IDS,
   CINING_GUIDE_SCRIPTS,
+  CINING_G2_VIEW,
   CINING_OBSERVE_LABEL,
   CINING_OBSERVE_TILES,
+  atCiningSunkenBridgeView,
   ciningBridgeRaisePlan,
   ciningObservationSpot,
   ciningRejectedGuidePlan,
@@ -206,13 +208,30 @@ describe('慈宁宫后续解谜引导 · 纯逻辑触发与去重', () => {
     expect(nextCiningGuide(fresh({ guidesSeen: ['g1'] }), tile(24, 66), null)).toBeNull();
   });
 
-  it('G2：南岸三岔 / 断桥池触发；两桥已全升则不补播', () => {
+  it('G2（邮件 277 第 1 条）：刚进南岸不触发，走到能看见沉桥的石堤位置（约 [24,45]）才触发；两桥已全升不补播', () => {
     const base = fresh({ guidesSeen: ['g1'] });
-    expect(nextCiningGuide(base, tile(24, 53), null)?.id).toBe('g2');
+    // 南岸三岔（rows 48–57）与石堤最南端：屏幕里还没看到沉桥 → 不播。
+    expect(nextCiningGuide(base, tile(24, 53), null)).toBeNull();
+    expect(nextCiningGuide(base, tile(24, 57), null)).toBeNull();
+    expect(nextCiningGuide(base, tile(24, 48), null)).toBeNull();
+    expect(nextCiningGuide(base, tile(24, 47), null)).toBeNull();
+    expect(atCiningSunkenBridgeView(tile(24, 53))).toBe(false);
+    // 截图站位 [24,45] 与沉桥可见区（cols 16–32 × rows 42–46）触发。
+    expect(atCiningSunkenBridgeView(tile(24, 45))).toBe(true);
+    expect(atCiningSunkenBridgeView(tile(24, 46))).toBe(true);
+    expect(atCiningSunkenBridgeView(tile(24, 42))).toBe(true);
+    expect(atCiningSunkenBridgeView(tile(16, 43))).toBe(true);
+    expect(atCiningSunkenBridgeView(tile(32, 43))).toBe(true);
+    expect(atCiningSunkenBridgeView(tile(15, 43))).toBe(false);
+    expect(atCiningSunkenBridgeView(tile(33, 43))).toBe(false);
+    expect(CINING_G2_VIEW).toEqual({ colMin: 16, colMax: 32, rowMin: 42, rowMax: 46 });
+    expect(nextCiningGuide(base, tile(24, 45), null)?.id).toBe('g2');
     expect(nextCiningGuide(base, tile(24, 43), null)?.id).toBe('g2');
     expect(nextCiningGuide(base, tile(24, 66), null)).toBeNull();
     const bothUp = fresh({ guidesSeen: ['g1'], westDoor: true, westBridge: true, eastDoor: true, eastBridge: true });
-    expect(nextCiningGuide(bothUp, tile(24, 43), null)).not.toMatchObject({ id: 'g2' });
+    expect(nextCiningGuide(bothUp, tile(24, 45), null)).not.toMatchObject({ id: 'g2' });
+    // 播过一次即写入 guidesSeen，之后不再触发。
+    expect(nextCiningGuide(fresh({ guidesSeen: ['g1', 'g2'] }), tile(24, 45), null)).toBeNull();
   });
 
   it('G3-W 照镜被拒 / G3-E 无钥开锁：只看瞬时事件，已播 / 门已开返回 null', () => {
@@ -285,7 +304,7 @@ describe('慈宁宫后续解谜引导 · 纯逻辑触发与去重', () => {
     expect(nextCiningGuide(fresh({ guidesSeen: ['g1', 'g2', 'g3e'], hasKey: true }), tile(24, 53), null)).toBeNull();
   });
 
-  it('G6 四狮水庭：双闩已开且四狮未解、进入内庭才触发；G7 四狮全对齐后触发', () => {
+  it('G6 四狮水庭：双闩已开且四狮未解、进入内庭才触发；G7 四狮全对齐且转向动画落位后才触发', () => {
     const northOpen = {
       guidesSeen: ['g1', 'g2', 'g4w', 'g4e', 'g5'] as CiningGuideId[],
       westDoor: true, westBridge: true, eastDoor: true, eastBridge: true, northOpen: true,
@@ -298,6 +317,11 @@ describe('慈宁宫后续解谜引导 · 纯逻辑触发与去重', () => {
     expect(plan?.id).toBe('g7');
     expect(plan?.marks).toEqual(['g7']);
     expect(plan?.lines).toHaveLength(5);
+    // 邮件 277 第 4 条：逻辑已对齐但石狮转向动画还在转（lionsSettled=false）→ 不播 G7；落位后才播。
+    expect(nextCiningGuide(fresh(solved), tile(24, 23), null, { lionsSettled: false })).toBeNull();
+    expect(nextCiningGuide(fresh(solved), tile(24, 23), null, { lionsSettled: true })?.id).toBe('g7');
+    // 读档/无动画（缺省）口径保持可立即触发，不会永远卡住。
+    expect(nextCiningGuide(fresh(solved), tile(24, 23), null, {})?.id).toBe('g7');
   });
 
   it('G8：首次 completed 触发（末句 systemNote），看过之后只走原短通知', () => {
@@ -435,13 +459,24 @@ describe('慈宁宫后续解谜引导 · 场景/机关接线护栏', () => {
     expect(SCENE_SRC).toContain('this.story.request(this.mvvm, () => this.skipOpening(), () => this.scheduleAutoAdvance());');
   });
 
-  it('安全态让位：追击/起疑/伪装/出招时延后；underWatch 读 PatrolUnit.phase', () => {
+  it('安全态让位：追击/起疑/伪装/出招时延后；瞬时被拒事件在善变期间放行；underWatch 读 PatrolUnit.phase', () => {
     expect(ENEMIES_SRC).toContain('get underWatch(): boolean {');
     expect(ENEMIES_SRC).toContain("phase === 'suspicious' || phase === 'chase' || phase === 'search'");
-    const can = block(SCENE_SRC, '  private canPlayGuide(): boolean {', '  /**\n   * 引导触发收敛');
-    expect(can).toContain('enemies.busy || enemies.underWatch || enemies.disguiseId !== null');
+    const can = block(SCENE_SRC, '  private canPlayGuide(', '  /**\n   * 引导触发收敛');
+    expect(can).toContain('enemies.busy || enemies.underWatch');
+    expect(can).toContain('if (!allowDisguise && enemies && enemies.disguiseId !== null) return false;');
     // 不要因为「附近有可攻击目标」（例如花门旁的金吾卫门卫）就卡住引导：只让位给起疑/追击、出招、伪装。
     expect(can).not.toContain('attackState');
+    // 邮件 277 第 3 条：flushGuideTriggers 先以 allowDisguise=true 消费被拒事件（照镜被拒 → G3-W），
+    // 常驻触发仍要求 canPlayGuide()（伪装期延后）；并把四狮动画落位信号传给 nextCiningGuide。
+    const flush = block(SCENE_SRC, '  private flushGuideTriggers(): void {', '  /**\n   * 播一段引导对话');
+    expect(flush).toContain('if (this.canPlayGuide(true)) {');
+    expect(flush).toContain('this.startGuideDialogue(plan.id, plan.marks, plan.lines, true);');
+    expect(flush).toContain('if (!this.canPlayGuide()) return;');
+    expect(flush).toContain('lionsSettled: this.puzzles?.lionsSettled ?? true');
+    const startGuide = block(SCENE_SRC, '  private startGuideDialogue(', '  /** G4-V · 桥上观景');
+    expect(startGuide).toContain('allowDisguise = false,');
+    expect(startGuide).toContain('if (!this.canPlayGuide(allowDisguise)) return;');
   });
 
   it('pickAction 契约：机关 > 地面拾取 > 宝箱 > 南门洞返程 > 桥上观景；观景不写 guidesSeen', () => {

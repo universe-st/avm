@@ -42,11 +42,13 @@ describe('慈宁宫白雾三态（未知完全遮盖 / 已探索浅雾 / 当前�
     expect(ciningFogState(false, false)).toBe('unknown');
   });
 
-  it('邮件 269：白雾不透明度未知 1、已探索 0.13（旧 0.26 减半）、当前 0', () => {
+  it('邮件 277 第 6 条：白雾不透明度未知 1、已探索 0.039（269 的 0.13 × 0.30）、当前 0', () => {
     expect(ciningFogAlpha('unknown')).toBe(1);
-    expect(ciningFogAlpha('explored')).toBe(0.13);
+    expect(ciningFogAlpha('explored')).toBe(0.039);
     expect(ciningFogAlpha('visible')).toBe(0);
-    expect(CINING_FOG.exploredAlpha * 2).toBeCloseTo(0.26, 12);
+    // 「调到原来的 30%」= 在 2026-12-20（uid=269）的 0.13 基础上 ×0.30；未探索 1 / 当前 0 不变。
+    expect(CINING_FOG.exploredAlpha).toBeCloseTo(0.13 * 0.3, 12);
+    expect(CINING_FOG.exploredAlpha).toBeCloseTo(0.039, 12);
   });
 
   it('画布使用同一档浅雾，未知区仍由乳白雾完全遮盖', () => {
@@ -109,11 +111,12 @@ describe('白雾与视野几何同源（源码级护栏）', () => {
   });
 
   it('浅雾派生只有唯一真值：探索遮罩与羽化带都取 1 − CINING_FOG.exploredAlpha', () => {
-    expect(CINING_FOG.exploredAlpha).toBe(0.13);
+    expect(CINING_FOG.exploredAlpha).toBe(0.039);
     expect(code).toContain("case 'explored':\n      return CINING_FOG.exploredAlpha;");
     expect((code.match(/ctx\.globalAlpha = 1 - CINING_FOG\.exploredAlpha;/g) ?? []).length).toBe(2);
     expect(code).not.toMatch(/\b0\.26\b/);
     expect(code).not.toMatch(/\b0\.74\b/);
+    expect(code).not.toMatch(/\b0\.13\b/);
   });
 
   it('立物/红绸/石狮的已探索淡出统一经 ciningFogAlpha(state)，不另存一份浅雾数值', () => {
@@ -195,7 +198,7 @@ describe('邮件 273 回归：走过并擦开的区域离开后仍是已探索�
     expect(tilesInAmbient(room, at, Number.NaN).size).toBe(0);
   });
 
-  it('站 [12,48] 朝上 → 走到 [15,48] 朝右：旧位置的环境光格在 explored 里，离开后是浅雾 0.13 而非未知 1', () => {
+  it('站 [12,48] 朝上 → 走到 [15,48] 朝右：旧位置的环境光格在 explored 里，离开后是浅雾 0.039 而非未知 1', () => {
     const atStand = tileCenter(room, 12, 48);
     const polyStand = castVisionPolygon(room, atStand, -Math.PI / 2, config);
     expect(polyStand.ambient?.radius).toBe(ambientRadius);
@@ -226,7 +229,7 @@ describe('邮件 273 回归：走过并擦开的区域离开后仍是已探索�
       const state = ciningFogState(explored.has(key), visibleLeft.has(key));
       expect(state).toBe('explored');
       expect(ciningFogAlpha(state)).toBe(CINING_FOG.exploredAlpha);
-      expect(ciningFogAlpha(state)).toBeCloseTo(0.13, 12);
+      expect(ciningFogAlpha(state)).toBeCloseTo(0.039, 12);
       expect(ciningFogAlpha(state)).toBeLessThan(ciningFogAlpha('unknown'));
     }
     // 对照：真正没去过的远处格仍是 unknown 浓白（不是把未探索区也放亮了）。

@@ -184,10 +184,14 @@ describe('背刺 = 不进战斗 + 10 秒善变 + 无战斗经验', () => {
   });
 
   it('变身开始：10 秒、替身顶在玩家脚底、本体隐藏', () => {
-    const begin = blockOf(WORLD, '  private beginDisguise(source: CiningEnemySpec): void {', '  private tickDisguiseState(');
-    expect(begin).toContain('this.disguise = startDisguise(source.id, source.kind);');
+    // 邮件 277 第 2 条重构：真正落地在 beginDisguiseIdentity；beginDisguise(source) 只做委派，
+    // 开幕剧情赐予的 beginStoryEunuchDisguise() 走同一条落地（story:eunuch，无掌花标记）。
+    const begin = blockOf(WORLD, '  private beginDisguiseIdentity(', '  private tickDisguiseState(');
+    expect(begin).toContain('this.disguise = startDisguise(id, kind);');
     expect(begin).toContain('new CiningDisguiseBody(');
     expect(begin).toContain('this.ctx.player.display?.setVisible(false);');
+    expect(WORLD).toContain('this.beginDisguiseIdentity(source.id, source.kind, source.role === \'flower\' ? \'flower\' : null);');
+    expect(WORLD).toContain('this.beginDisguiseIdentity(CINING_STORY_EUNUCH_ID, \'eunuch\', null);');
     expect(readFileSync(resolve(process.cwd(), 'src/map/core/cining-enemy-rules.ts'), 'utf8'))
       .toContain('export const CINING_DISGUISE_MS = STEALTH_DISGUISE_MS;');
   });

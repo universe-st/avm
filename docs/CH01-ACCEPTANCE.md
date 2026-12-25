@@ -1496,3 +1496,69 @@ console 0 error、预览 localStorage `{}` 前后一致。证据 `.evidence/emai
 - 390×844 两种变身的实机截图里，御膳房变身后场景原本就允许拾取掉落（交互键显示「拾取掉落」），与本机制无关；
   慈宁宫变身后潜行键与交互键按原规则显示。
 - 仅在真实 Chromium（Playwright Chromium，390×844 DPR2 触屏 + 1200×648 桌面）验证，未打 APK、未做实体触控设备验收。
+
+## 66. 寝室交互点台词按流程状态分流（2026-12-25 邮件 uid=276）
+
+用户原话：
+
+> 开局还没有和郑卿交互过时，和窗户交互不需要这句。因为周全还不知道要叫救护车。
+>
+> 修复一下寝室剧情里有类似情况的交互点。
+
+截图：`.evidence/email/276/img0.jpg`（开局探索、`talkedZheng === false`，窗边对话出现周全「……不对，我这是在干什么？赶紧叫救护车啊。」）。
+
+### 根因与实现
+
+- 根因：`window` 是 `repeatable` 节点，`CH01_NODES.window.lines` 固定 4 句、最后一句「……不对，我这是在干什么？赶紧叫救护车啊。」依赖「已从郑卿处得知沉睡症/要叫救护车」；但场景在 `explore` 任意状态都会直接播这个节点，开局未与郑卿交互（`talkedZheng === false`）也照播。
+- 新增纯选行真值 `dormNodeLines(nodeId, state)`（`src/story/ch01-dorm.ts`）+ `CH01_WINDOW_LINES_BEFORE_ZHENG` / `CH01_WINDOW_LINES_AFTER_ZHENG`：
+  - `phase === 'explore' && talkedZheng && !phoneFound` → 原稿 4 句（逐字、原 `emotion: 'surprised'` / `portraitEmotion: 'shocked'` 不改）；
+  - 其余状态（开局 `talkedZheng === false`、`after`/`prep`/`complete` 等非探索阶段、防御性异常组合）→ 只播前 3 句，不含「救护车/沉睡症」；
+  - 其余节点原样返回 `CH01_NODES[nodeId].lines`。
+- `Ch01Flow.enterNode()`（`src/story/ch01-flow.ts`）改为 `lines: dormNodeLines(nodeId, this.state)`，在进入节点那一刻取状态；场景 `src/scenes/ch01-dorm-scene.ts` 不新增任何分支/硬编码台词，仍只消费事件里的 `event.lines`。
+- 说明：`after` 阶段不是自由活动（只播战后征召脚本），`prep` 的 `updateNearPrep()` 只接床/桌（战利品）、郑卿床边、小白，`window` 在这两个阶段本就不可交互；`Ch01Flow.interact('window')` 在 `after`/`prep` 返回 `[]`，选行纯函数仍给出贴切的无救护车版本，避免以后误开入口时回归。
+
+### 寝室可交互点逐条审计
+
+| 交互点 | 可达阶段/条件 | 台词（现状） | 判断与处置 |
+| --- | --- | --- | --- |
+| `zheng` | explore，`talkedZheng === false` 首次 | 摇醒郑卿 → 额头温度 → 新闻回忆（沉睡症/120）→「靠。不会真中招了吧？」「赶紧叫救护车！」 | 揭示段本身，信息按顺序出现；不动 |
+| `zheng-repeat` | explore，`talkedZheng === true` 再次 | 「呼噜噜——咯。」「万一真是沉睡症可就不妙了，赶紧叫救护车吧。」 | 只在叫醒过之后可达，信息已获得；不动 |
+| `phone-locked` | explore，`talkedZheng === false` 点手机 | 「手机压在桌上那摞书下面。先看看老郑怎么了。」 | 只是阻止提前拿手机、催先看郑卿；未提沉睡症/救护车，不越界；不动 |
+| `desk` | explore，两种状态都可重复 | 「桌上摊着一本旧平装武侠小说，翻到折角那页。」「老郑呼噜打的震天响，搞得我一个字也看不进去。」 | 开局就知道郑卿睡了一整天且呼噜不断（开场即有鼾声），两种状态都通顺；不动 |
+| `bed` | explore，两种状态都可重复 | 「我昨天买的辣条哪儿去了？」→ 枕头底下摸索 →「还在呢。算了，现在不急着吃。」 | 未涉及后续剧情知识；prep 战利品「三包乃龙辣条」也在枕头下，前后一致；不动 |
+| `window` | explore，两种状态都可重复 | 前 3 句（空操场/周六/奶奶出远门）+ 第 4 句「……不对，我这是在干什么？赶紧叫救护车啊。」 | **本次修复**：`talkedZheng === false` 只播前 3 句；叫醒后恢复原 4 句；非探索阶段也只给前 3 句 |
+| `door` | explore，两种状态都可重复 | 「门没锁。可走廊里安静得让你不想出去。」「……算了。先管老郑。」 | 开场独白已说「不行，我得叫醒他」，开局/叫醒后「先管老郑」都成立，不涉及沉睡症；不动 |
+| prep 床边（郑卿） | prep | 「郑卿睡得很沉，呼噜声一起一伏，被子跟着胸口慢慢上下。」「睡得可真香啊。」「老郑，再睡一会儿吧。我很快就回来。」 | 战后已知老郑陷入沉睡，这三句是克制的告别，无越界知识；不动 |
+| prep 战利品：床 | prep 首次翻床 | 「你摸了摸自己的床铺。枕头底下硌着什么东西。」「……我什么时候藏的？」「三包『乃龙辣条』。包装上印着一条张牙舞爪的龙。」 | 有「梦里」认知前提？不涉及；「什么时候藏的」与 explore 床铺可选交互（若玩家点过）略有「先发现后惊讶」的轻口味重复，但无信息越界、属可选风味，保留并记录 |
+| prep 战利品：桌 | prep 首次翻桌 | 「桌上除了那本小说，还堆着没吃完的零食。」「喵仔小馒头……方便面粉包……正好，梦里说不定用得上。」 | 此时已从战后知道梦域与任务；「说不定」是猜测（食物助力是之后问小白选项 1 才明说），不算知道未告知的事；不动 |
+| prep 空箱：床/桌 | prep 已翻过后 | 「枕头底下已经空了。」「（都装进包里了。）」/「桌肚已经翻干净了。」「（就剩那本小说。）」 | 仅描述已领取状态，无时空错位；不动 |
+
+结论：与用户反馈同类的实际越界只有 `window` 最后一句；其余候选（`desk`/`door`/`bed`/`phone-locked`/prep 台词）经逐条核对均可成立，按「不过度修改」原则不动并在此留档。
+
+### 护栏与自动检查
+
+- 新增 `test/ch01-dorm-interaction-lines.test.ts`（9 条）：纯选行（`talkedZheng` false/true、`phoneFound` 与 `after`/`prep`/`complete` 等分支逐句断言，窗口两种变体逐句/逐 cue 断言）、`Ch01Flow` 集成（开局看窗 3 句 → 叫醒郑卿 → 看窗 4 句；其它节点不变）、`after`/`prep` 状态机拒绝窗户交互、场景/流程源码护栏（不硬编码、只消费 `event.lines`）。
+- `pnpm typecheck` 通过；相关 10 个测试文件 153 用例通过；全量 `pnpm check` exit 0：主 vitest **294 文件 / 3060 用例**（含新增 9 条）、vendor 四包 281 / 314 / 426 / 404 用例、`assets:check` 与 `assets:pass` 全过，日志 `.evidence/email/276/check.log`。
+- 既有护栏同步通过：`test/ch01-script.test.ts`、`test/dialogue-linebreak.test.ts`、`test/dorm-stateful-cues.test.ts`、`test/palace-script-order.test.ts`（desk 原句未改）等。
+
+### 真 Chromium 实机验收（390×844 视口，DPR 2）
+
+脚本：`.evidence/email/276/verify-mail-276-dorm-lines.mjs`（原生 CDP，无外部依赖）；输出：`.evidence/email/276/verify.log`、`.evidence/email/276/report.json`。
+**78 条断言全过、0 console error、0 exception，两张截图；预览全程 localStorage 前后逐字节一致。**
+
+- **场景 A（开局未与郑卿交互）**：`?stage=scene.ch01.dorm&phase=explore&hud=0&seed=1` → 真实方向键/Enter 完成新手聚光 → 按住 → 松开走到窗边（`near=window`、提示「看向窗外」、`talkedZheng=false`）→ 真实按 `E`。
+  - 实际打开台词 3 句：`窗外是空荡荡的操场。` / `明明是周六，连个打球的人都没有。` / `（奶奶也出远门了，家里没人。回去也是一个人，还不如在学校待着。）`；整段与对话记录均不含「救护车/沉睡症」。
+  - 停在最后一句完全打完（`dialogue.state.phase='waiting'`、`lineIndex=2`、说话人周全）的截图：`/Users/kuangshensheng/codes/assassins-vs-miners/.evidence/email/276/after-01-window-before-zheng.png`。
+  - 推完对话后 `currentNode=null`、`talkedZheng=false`、目标仍「叫醒郑卿」。
+  - 同一 `interact()` 入口的 DEV 后门核对 `phone → phone-locked` / `desk` / `bed` / `door` 及重复看窗：实际台词逐句等于上表原稿、均无「救护车/沉睡症」、`talkedZheng` 保持 false。
+- **场景 B（已与郑卿交互后再看窗）**：重新载入预览 → 真实走位到郑卿床边（`near=zheng`）→ 真实按 `E` → 真实 Enter 推完整个 `zheng` 节点（16 句，含沉睡症新闻回忆与「赶紧叫救护车！」），结束后 `talkedZheng=true`、目标「找到手机，叫救护车」、`phoneFound=false` → 真实走回窗边（`near=window`）→ 真实按 `E`。
+  - 实际打开台词恢复原 4 句，第 4 句仍是「……不对，我这是在干什么？赶紧叫救护车啊。」且 `emotion='surprised'`、`portraitEmotion='shocked'` 原样保留。
+  - 停在最后一句完全打完（`lineIndex=3`、说话人周全、屏幕折行「……不对，我这是在干什么？/赶紧叫救护车啊。」）的截图：`/Users/kuangshensheng/codes/assassins-vs-miners/.evidence/email/276/after-02-window-after-zheng.png`。
+  - 推完后对话记录含「赶紧叫救护车！」与沉睡症新闻回忆；`talkedZheng=true` 保持、目标仍「找到手机，叫救护车」。
+  - 同入口核对 `zheng → zheng-repeat` / `desk` / `bed` / `door`：台词逐句等于原稿不变。
+- 两张截图为 390×844 CSS 视口、DPR 2 输出 780×1688 PNG；均为真实键盘流程（ArrowRight/Enter/E/方向键走位），仅补充核对其它节点用与场景 `E` 键相同的 `interact()` DEV 入口。
+
+### 未覆盖 / 边界
+
+- 未改任何玩法数值/交互范围，`window` 在 `after`/`prep` 仍不可交互；`after`（战后自动脚本）与 `prep` 自由活动整段未在本轮重拍，已用 `Ch01Flow` 单测与状态机拒绝断言覆盖。
+- 未打 APK，未做实体手机触控验收；Chromium 为 headless 真浏览器（390×844 视口、DPR 2、触屏模拟）。

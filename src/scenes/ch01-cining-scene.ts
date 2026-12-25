@@ -2232,6 +2232,13 @@ export class Ch01CiningScene extends UIScene {
     this.sneakReady.value = false;
     this.updateVision(0, true);
     this.enemies?.resumeAfterReturn(REENTRY_GRACE_MS);
+    /**
+     * 邮件 uid=277 第 2 条：按剧情刺杀太监后，进入自由探索时赐予 10 秒玩法层太监善变
+     * （HUD 显示「善变 太监 + 倒计时」，到点/按恢复回周全本体；不是掌花太监、不落盘）。
+     * 自然播完与「跳过」走同一个收尾：跳过只是快进同一段既成剧情，同样给这 10 秒；
+     * 读档 / 战斗返场 / 再次进入不经过这里（openingEntry !== 'play'），不会重复触发。
+     */
+    this.enemies?.beginStoryEunuchDisguise();
     this.updateNear();
     this.syncHud();
     void reason;
@@ -2305,12 +2312,16 @@ export class Ch01CiningScene extends UIScene {
   /**
    * 当前是否适合弹出引导对话：自由可操作、不在追击/警觉、不在伪装/出招/锁定态。
    * 被挡期间条件不满足就延后到安全时再播（不丢事件；常驻触发每帧重判）。
+   *
+   * `allowDisguise`（邮件 uid=277 第 3 条）：只给瞬时「交互被拒」事件用——玩家变身金吾卫后
+   * 在西花门照镜被拒 → G3-W 必须照常触发；常驻位置/状态引导仍等变身结束（不整体放行伪装期）。
    */
-  private canPlayGuide(): boolean {
+  private canPlayGuide(allowDisguise = false): boolean {
     if (!this.ready || this.dialogue !== null || this.openingActive) return false;
     if (this.hardPaused()) return false;
     const enemies = this.enemies;
-    if (enemies && (enemies.busy || enemies.underWatch || enemies.disguiseId !== null)) return false;
+    if (enemies && (enemies.busy || enemies.underWatch)) return false;
+    if (!allowDisguise && enemies && enemies.disguiseId !== null) return false;
     return true;
   }
 
@@ -2325,25 +2336,30 @@ export class Ch01CiningScene extends UIScene {
     const state = this.state;
     if (state.westDoor || state.guidesSeen.includes('g3w')) this.guidePending.mirrorRejected = false;
     if (state.eastDoor || state.guidesSeen.includes('g3e')) this.guidePending.lockRejected = false;
+    // 瞬时被拒事件在善变期间也放行（变身为金吾卫照镜被拒 → G3-W）；对话冻结世界，变身倒计时不被吃掉。
+    if (this.canPlayGuide(true)) {
+      if (this.guidePending.mirrorRejected) {
+        this.guidePending.mirrorRejected = false;
+        const plan = ciningRejectedGuidePlan('mirror-rejected', state);
+        if (plan) {
+          this.startGuideDialogue(plan.id, plan.marks, plan.lines, true);
+          return;
+        }
+      }
+      if (this.guidePending.lockRejected) {
+        this.guidePending.lockRejected = false;
+        const plan = ciningRejectedGuidePlan('lock-rejected', state);
+        if (plan) {
+          this.startGuideDialogue(plan.id, plan.marks, plan.lines, true);
+          return;
+        }
+      }
+    }
     if (!this.canPlayGuide()) return;
-    if (this.guidePending.mirrorRejected) {
-      this.guidePending.mirrorRejected = false;
-      const plan = ciningRejectedGuidePlan('mirror-rejected', state);
-      if (plan) {
-        this.startGuideDialogue(plan.id, plan.marks, plan.lines);
-        return;
-      }
-    }
-    if (this.guidePending.lockRejected) {
-      this.guidePending.lockRejected = false;
-      const plan = ciningRejectedGuidePlan('lock-rejected', state);
-      if (plan) {
-        this.startGuideDialogue(plan.id, plan.marks, plan.lines);
-        return;
-      }
-    }
     const tile = worldToTile(this.room, this.player.position);
-    const plan = nextCiningGuide(state, tile, this.enemies?.disguiseId ?? null);
+    const plan = nextCiningGuide(state, tile, this.enemies?.disguiseId ?? null, {
+      lionsSettled: this.puzzles?.lionsSettled ?? true,
+    });
     if (plan) this.startGuideDialogue(plan.id, plan.marks, plan.lines);
   }
 
@@ -2356,8 +2372,9 @@ export class Ch01CiningScene extends UIScene {
     id: CiningGuideRuntimeTag,
     marks: readonly CiningGuideId[],
     lines: readonly DialogueLine[],
+    allowDisguise = false,
   ): void {
-    if (!this.canPlayGuide()) return;
+    if (!this.canPlayGuide(allowDisguise)) return;
     this.activeGuideId = id;
     this.guideLog = [];
     // 引导对话框接住刚才的短通知内容（若干段的首句就是同一件事的展开），避免上下同时重复一行。
@@ -2789,6 +2806,10 @@ export class Ch01CiningScene extends UIScene {
       exposure: this.enemies?.exposure ?? 0,
       disguiseId: this.enemies?.disguiseId ?? null,
       disguiseLabel: this.enemies?.disguiseLabel ?? null,
+      /** 是否带掌花太监身份（剧情赐予的太监善变应为 false；铜镜验身只认 true）。 */
+      flowerIdentity: this.enemies?.flowerIdentity ?? false,
+      /** 善变剩余毫秒（显示 10 秒倒计时用；验收只读）。 */
+      disguiseRemainingMs: this.enemies?.disguiseRemainingMs ?? 0,
       disguiseName: this.disguiseName.value,
       disguiseVisible: this.disguiseVisible.value,
       disguiseClock: this.disguiseClock.value,
@@ -2839,6 +2860,8 @@ export class Ch01CiningScene extends UIScene {
         activeId: this.activeGuideId,
         log: this.guideLog,
         pending: { ...this.guidePending },
+        /** 四狮转向动画是否全部落位（G7 触发门控，验收只读）。 */
+        lionsSettled: this.puzzles?.lionsSettled ?? true,
       },
       /** G4-V 桥上观景：当前脚位是否落在可用观景交互半径内（验收只读）。 */
       observeReachable: this.room && this.player

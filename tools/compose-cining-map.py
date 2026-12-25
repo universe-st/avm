@@ -653,6 +653,63 @@ def main() -> None:
     deep_walls = {cell for cell, dd in dist_wall.items() if dd >= 3}
     A.draw_walls(img, walls, S, doors=skip_walls, deep=deep_walls)
 
+    # ---- 4b) 高处屋檐/墙体的 y-sort 元数据（邮件 uid=277 第 5 条）
+    # draw_walls 实际画到的墙体格（walls − skip_walls）按行切成连续段；运行时从同一张底图纹理
+    # 裁出该段像素（源 48px/格），按底缘 y 走 characterDepth 重绘到角色纵深带（见 src/world/cining-overhead.ts）。
+    # 这样立物/角色/石狮（1000–1900）与屋檐在同一张纵深表里比较，不会再把底座压在屋檐上。
+    painted_walls = walls - skip_walls
+    overhead_runs: list[dict] = []
+    # 同一列范围的连续墙行段向下合并成更高矩形（同底图块内），减少运行期 Image 数。
+    active_overhead: dict[tuple[int, int, int], dict] = {}
+    for r in range(ROWS):
+        seen_keys: set[tuple[int, int, int]] = set()
+        c = 0
+        while c < COLS:
+            if (c, r) not in painted_walls:
+                c += 1
+                continue
+            c0 = c
+            while c < COLS and (c, r) in painted_walls:
+                c += 1
+            c1 = c  # exclusive
+            # 连续段可能跨底图块（每块 BLOCK_W=24 列 × BLOCK_H=18 行）：按块边界切开，保证每帧只在单张纹理内。
+            # 注意 BLOCK_COLS/BLOCK_ROWS 是「块的列数/行数」（2×4），每块的格数是 BLOCK_W/BLOCK_H。
+            for block_start in range((c0 // BLOCK_W) * BLOCK_W, c1, BLOCK_W):
+                bc0 = max(c0, block_start)
+                bc1 = min(c1, block_start + BLOCK_W)
+                if bc1 <= bc0:
+                    continue
+                block_index = (r // BLOCK_H) * BLOCK_COLS + (bc0 // BLOCK_W)
+                run_key = (block_index, bc0, bc1)
+                seen_keys.add(run_key)
+                if run_key in active_overhead:
+                    active_overhead[run_key]["sh"] += S
+                    active_overhead[run_key]["h"] += S * 2
+                    active_overhead[run_key]["bottomY"] = (r + 1) * S * 2
+                    continue
+                block_col = (bc0 // BLOCK_W) * BLOCK_W
+                block_row = (r // BLOCK_H) * BLOCK_H
+                active_overhead[run_key] = {
+                    "index": block_index,
+                    "key": f"img.map.ch01.cining.terrain{block_index}",
+                    "sx": (bc0 - block_col) * S,
+                    "sy": (r - block_row) * S,
+                    "sw": (bc1 - bc0) * S,
+                    "sh": S,
+                    "x": bc0 * S * 2,
+                    "y": r * S * 2,
+                    "w": (bc1 - bc0) * S * 2,
+                    "h": S * 2,
+                    "col": bc0,
+                    "row": r,
+                    "cols": bc1 - bc0,
+                    "bottomY": (r + 1) * S * 2,
+                }
+        for run_key in [k for k in active_overhead if k not in seen_keys]:
+            overhead_runs.append(active_overhead.pop(run_key))
+    overhead_runs.extend(active_overhead.values())
+    overhead_runs.sort(key=lambda o: (o["row"], o["col"]))
+
     if "--debug-art" in sys.argv:
         img.convert("RGB").crop((14*S,37*S,24*S,49*S)).save(PREVIEW / "dbg-after-walls.png")
     # 门洞位置补门槛石（动态门扇由 C4 画）
@@ -1058,6 +1115,33 @@ def main() -> None:
         lines.append("  { " + ", ".join(f"{k}: {json.dumps(v)}" for k, v in b.items()) + " },")
     lines.append("];")
     lines.append("")
+    lines.append("/**")
+    lines.append(" * 高处屋檐/墙体（邮件 uid=277 第 5 条）：`draw_walls` 画到的墙格按行连续段（跨块已切开）。")
+    lines.append(" * `sx/sy/sw/sh` 是所属底图纹理的源像素矩形；`x/y/w/h` 是世界设计像素矩形；")
+    lines.append(" * `bottomY` 是该墙行底缘（世界设计 y），运行时用 `ciningOverheadDepth(bottomY)` 与立物/角色同表排序。")
+    lines.append(" */")
+    lines.append("export interface CiningMapOverhead {")
+    lines.append("  readonly index: number;")
+    lines.append("  readonly key: string;")
+    lines.append("  readonly sx: number;")
+    lines.append("  readonly sy: number;")
+    lines.append("  readonly sw: number;")
+    lines.append("  readonly sh: number;")
+    lines.append("  readonly x: number;")
+    lines.append("  readonly y: number;")
+    lines.append("  readonly w: number;")
+    lines.append("  readonly h: number;")
+    lines.append("  readonly col: number;")
+    lines.append("  readonly row: number;")
+    lines.append("  readonly cols: number;")
+    lines.append("  readonly bottomY: number;")
+    lines.append("}")
+    lines.append("")
+    lines.append("export const CINING_MAP_OVERHEAD: readonly CiningMapOverhead[] = [")
+    for o in overhead_runs:
+        lines.append("  { " + ", ".join(f"{k}: {json.dumps(v)}" for k, v in o.items()) + " },")
+    lines.append("];")
+    lines.append("")
     lines.append("export const CINING_MAP_TILE = 96;")
     lines.append("export const CINING_MAP_COLS = 48;")
     lines.append("export const CINING_MAP_ROWS = 72;")
@@ -1135,6 +1219,7 @@ def main() -> None:
         "draft": draft, "trees": trees, "zones": [z["id"] for z in zones],
         "waterRects": water_rects, "silkAnchors": silk_anchors,
         "terrainSource": "draft" if draft else "C1",
+        "overheadRuns": len(overhead_runs),
         "standees": [{k: v for k, v in s.items() if not k.startswith("_")} for s in standees],
     }
     (PREVIEW / "cining-map-manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2))
@@ -1143,6 +1228,7 @@ def main() -> None:
     deco_total = sum((OUT_DIR / f"water-deco-{b['index']}.webp").stat().st_size for b in deco_blocks)
     print(f"[cining] water decors -> {len(deco_blocks)} blocks ({[b['index'] for b in deco_blocks]}), total {deco_total / 1024:.1f} KB (webp)")
     print(f"[cining] standees {len(standees)}: " + ", ".join(f"{s['name']}@{s['col']},{s['row']}" for s in standees))
+    print(f"[cining] overhead wall runs -> {len(overhead_runs)} (y-sort rows)")
     print(f"[cining] meta -> {GEN_TS.relative_to(ROOT)}")
 
 

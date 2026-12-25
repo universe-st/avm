@@ -15,6 +15,7 @@ import {
 import {
   CINING_MAP_BLOCKS,
   CINING_MAP_COLS,
+  CINING_MAP_OVERHEAD,
   CINING_MAP_PETAL_SOURCES,
   CINING_MAP_ROWS,
   CINING_MAP_SILK,
@@ -27,6 +28,12 @@ import {
   CINING_MAP_ZONES,
   type CiningMapStandee,
 } from './cining-map.gen';
+import {
+  ciningOverheadCells,
+  ciningOverheadDepth,
+  ciningOverheadReveal,
+  type CiningOverheadCell,
+} from './cining-overhead';
 import {
   CINING_KOI_ANIM,
   CINING_KOI_ASPECTS,
@@ -47,6 +54,21 @@ function prepareKoiFrames(scene: Phaser.Scene): void {
     if (texture.has('0')) continue;
     for (let i = 0; i < frames; i += 1) texture.add(i, 0, i * frameW, 0, frameW, frameH);
   }
+}
+
+/** 从底图纹理登记一个墙格（48×48 源像素）的裁切帧（同一 texture 只登记一次；缺 API 的假场景安全跳过）。 */
+function prepareOverheadFrame(scene: Phaser.Scene, cell: CiningOverheadCell): string {
+  const name = cell.frame;
+  const texture = scene.textures.get(cell.key);
+  if (
+    texture
+    && typeof (texture as { has?: unknown }).has === 'function'
+    && typeof (texture as { add?: unknown }).add === 'function'
+    && !texture.has(name)
+  ) {
+    texture.add(name, 0, cell.sx, cell.sy, cell.sw, cell.sh);
+  }
+  return name;
 }
 
 /**
@@ -79,6 +101,9 @@ export const CINING_GARDEN_FX_INTERVAL_MS = 1000 / 30;
  * 层级（全部取 `LAYERS` / `CINING_WATER_LAYERS`，压在 `fog` 之下、角色之下）
  * -------------------------------------------------------------------------
  * - 底图块 `LAYERS.background`；水纹/落瓣 `CINING_WATER_LAYERS.ripples`(101)；
+ * - 高处屋檐/墙体段（邮件 uid=277 第 5 条，`CINING_MAP_OVERHEAD`）：从底图纹理裁帧重绘到
+ *   角色纵深带，深度 `ciningOverheadDepth(段底缘 y)`（与立物/角色同一张 `characterDepth` 表），
+ *   雾态与立物同源（unknown 隐藏 / explored 淡出 / visible 全亮）——石狮/树/角色在它北侧会被屋檐遮住；
  * - 锦鲤 `CINING_WATER_LAYERS.koi`(102) < 半透明水面罩层 `surface`(102.2) < 拆出的荷叶水面装饰层 `decor`(102.4)
  *   < C4 桥面(103) < 白雾(500) < 角色/立物(1000–1900)（2026-12-20 邮件 268，唯一真值 `cining-water.ts`）；
  * - 未探索剪影 `LAYERS.fog + 1`（只有墙/院落双线轮廓，不含敌人/箱子/金圈）。
@@ -109,6 +134,11 @@ export class CiningGarden implements CiningGardenApi {
   private readonly objects: Phaser.GameObjects.GameObject[] = [];
   private readonly silks: SilkSprite[] = [];
   private readonly terrainKeys: readonly string[] = CINING_ASSET_KEYS.map.terrain;
+  private readonly overhead: OverheadSprite[] = [];
+  private overheadVisionRevision = -1;
+  private overheadExploredRef: ReadonlySet<string> | null = null;
+  private overheadExploredSize = -1;
+  private overheadPasses = 0;
   private readonly standees: Standee[] = [];
   // 立物雾态收敛闸门：场景视野内容变化时递增 ctx.visionRevision（同大小换格也 +1）；explored 只增。
   private standeeVisionRevision = -1;
@@ -143,6 +173,7 @@ export class CiningGarden implements CiningGardenApi {
     this.scene = ctx.scene;
     this.buildTerrain();
     this.hasTerrain = this.objects.length > 0;
+    this.buildOverhead();
     this.buildWater();
     this.buildWaterSurface();
     this.buildKoi();
@@ -171,6 +202,65 @@ export class CiningGarden implements CiningGardenApi {
         .setDisplaySize(w, h)
         .setDepth(LAYERS.background);
       this.objects.push(img);
+    }
+  }
+
+  /**
+   * 高处屋檐/墙体（邮件 uid=277 第 5 条）：把 `CINING_MAP_OVERHEAD` 合并段展开成**一格一格**的
+   * 墙格裁帧（`ciningOverheadCells`，48×48 源像素 → 96×96 设计 px），按 `ciningOverheadDepth(bottomY)`
+   * 放进角色纵深带重绘，与立物/角色按同一张 `characterDepth` 表比较：
+   * 立物底缘在墙行底缘以北 → 被屋檐遮住（石狮底座不再压住屋檐）；以南 → 立物画在屋檐前面。
+   * 为什么按格而不是整段：白雾三态按格判定，整段共用一张图会被一格可见/已探索点亮整段（穿雾漏光）。
+   * 不新增图片资源；未探索格隐藏（不产生绘制），显隐/透明度走 `syncOverhead`（雾三态同立物，不写死雾常量）。
+   */
+  private buildOverhead(): void {
+    const scene = this.scene;
+    if (!CINING_MAP_OVERHEAD.length) return;
+    const keys = [...new Set(CINING_MAP_OVERHEAD.map((run) => run.key))].filter((key) => scene.textures.exists(key));
+    if (!keys.length) return;
+    setPixelTextures(scene, keys);
+    for (const cell of ciningOverheadCells(CINING_MAP_OVERHEAD)) {
+      if (!scene.textures.exists(cell.key)) continue;
+      const frame = prepareOverheadFrame(scene, cell);
+      const image = scene.add
+        .image(cell.x, cell.y, cell.key, frame)
+        .setOrigin(0, 0)
+        .setDisplaySize(cell.w, cell.h)
+        .setDepth(ciningOverheadDepth(cell.bottomY))
+        .setAlpha(0)
+        .setVisible(false);
+      this.overhead.push({ image, cell, reveal: null });
+      this.objects.push(image);
+    }
+    this.syncOverhead(true);
+  }
+
+  /**
+   * 屋檐/墙体段的白雾三态收敛：只读 `ctx.visible / ctx.explored`，与 `syncStandees` 同样按
+   * `visionRevision` + explored 引用/大小做闸门（静止时零分配、不重画）。
+   */
+  private syncOverhead(force = false): void {
+    if (!this.overhead.length) return;
+    const visible = this.ctx.visible;
+    const explored = this.ctx.explored;
+    const revision = this.ctx.visionRevision ?? 0;
+    if (
+      !force
+      && this.overheadVisionRevision === revision
+      && this.overheadExploredRef === explored
+      && this.overheadExploredSize === explored.size
+    ) {
+      return;
+    }
+    this.overheadVisionRevision = revision;
+    this.overheadExploredRef = explored;
+    this.overheadExploredSize = explored.size;
+    this.overheadPasses += 1;
+    for (const entry of this.overhead) {
+      const reveal = ciningOverheadReveal([entry.cell.tileKey], visible, explored);
+      if (entry.reveal === reveal) continue;
+      entry.reveal = reveal;
+      entry.image.setAlpha(reveal.alpha).setVisible(reveal.visible);
     }
   }
 
@@ -510,6 +600,7 @@ export class CiningGarden implements CiningGardenApi {
     if (this.destroyed) return;
     // 立物雾态只需只读比较，世界暂停时也保持收敛；动画时间下面才推进。
     this.syncStandees();
+    this.syncOverhead();
     const dt = Number.isFinite(dtMs) && dtMs > 0 ? Math.min(dtMs, 120) : 0;
     if (this.ctx.isWorldPaused?.()) return;
     this.time += dt;
@@ -556,6 +647,13 @@ export class CiningGarden implements CiningGardenApi {
   debug(): unknown {
     return {
       terrainBlocks: CINING_MAP_BLOCKS.length,
+      /** 合并段元数据 55 段（`CINING_MAP_OVERHEAD`）；运行期按格裁帧（`overheadCells` 张墙格图）。 */
+      overheadRuns: CINING_MAP_OVERHEAD.length,
+      overheadCells: this.overhead.length,
+      overheadVisible: this.overhead.filter((entry) => entry.reveal?.state === 'visible').length,
+      overheadExplored: this.overhead.filter((entry) => entry.reveal?.state === 'explored').length,
+      overheadUnknown: this.overhead.filter((entry) => entry.reveal?.state === 'unknown').length,
+      overheadPasses: this.overheadPasses,
       standees: this.standees.length,
       standeesVisible: this.standees.filter((s) => s.reveal?.state === 'visible').length,
       standeesExplored: this.standees.filter((s) => s.reveal?.state === 'explored').length,
@@ -583,6 +681,10 @@ export class CiningGarden implements CiningGardenApi {
     this.ripples = [];
     this.petals = [];
     this.standees.length = 0;
+    this.overhead.length = 0;
+    this.overheadVisionRevision = -1;
+    this.overheadExploredRef = null;
+    this.overheadExploredSize = -1;
     this.standeeVisionRevision = -1;
     this.standeeExploredRef = null;
     this.standeeActorCol = Number.NaN;
@@ -609,6 +711,12 @@ interface Standee {
   readonly image: Phaser.GameObjects.Image;
   readonly meta: CiningMapStandee;
   readonly prepared: PreparedCiningCanopy;
+  reveal: CiningReveal | null;
+}
+
+interface OverheadSprite {
+  readonly image: Phaser.GameObjects.Image;
+  readonly cell: CiningOverheadCell;
   reveal: CiningReveal | null;
 }
 

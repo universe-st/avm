@@ -22,11 +22,12 @@ vi.mock('phaser', () => ({ default: {} }));
 
 import { CINING_GARDEN_FX_INTERVAL_MS, CiningGarden } from '../src/world/cining-garden';
 import { ciningSfx } from '../src/audio/cining-sound';
-import { CINING_MAP_SILK, CINING_MAP_SILK_ANCHORS, CINING_MAP_STANDEES, CINING_MAP_WATER_DECORS, CINING_MAP_ZONES } from '../src/world/cining-map.gen';
+import { CINING_MAP_OVERHEAD, CINING_MAP_SILK, CINING_MAP_SILK_ANCHORS, CINING_MAP_STANDEES, CINING_MAP_WATER_DECORS, CINING_MAP_ZONES } from '../src/world/cining-map.gen';
 import { CINING_ASSET_KEYS } from '../src/assets/keys';
 import { rotateCiningLion } from '../src/map/core/cining-puzzle';
 import { CINING_KOI_BANDS } from '../src/world/cining-koi';
 import { CINING_WATER_LAYERS } from '../src/world/cining-water';
+import { ciningOverheadCells } from '../src/world/cining-overhead';
 
 const ROOT = process.cwd();
 const GARDEN_SRC = readFileSync(join(ROOT, 'src/world/cining-garden.ts'), 'utf8');
@@ -144,9 +145,13 @@ describe('CiningGarden 运行时行为（假场景，北池无树倒影）', () 
   it('构造：8 底图 / 8 锦鲤 / 2 处红绸 / 立物，无任何树倒影贴片，也不启动环境床', () => {
     const { ctx, images } = makeWorld([0, 0, 0, 0]);
     const garden = new CiningGarden(ctx as never);
-    // 8 底图 + 8 锦鲤 + 2 处实体树红绸（西花树 / 东枯枝）+ 独立立物 + 4 块拆出的荷叶水面装饰层；南池 reflection.webp 已于 2026-12-20 删除。
+    // 8 底图 + 屋檐/墙体 overhead 逐墙格图（邮件 uid=277 第 5 条，55 段元数据展开成墙格裁帧，不新增资源）
+    // + 8 锦鲤 + 2 处实体树红绸（西花树 / 东枯枝）+ 独立立物 + 4 块拆出的荷叶水面装饰层；南池 reflection.webp 已于 2026-12-20 删除。
     expect(CINING_MAP_SILK_ANCHORS).toHaveLength(2);
-    expect(images.length).toBe(8 + 8 + CINING_MAP_SILK_ANCHORS.length + CINING_MAP_STANDEES.length + CINING_MAP_WATER_DECORS.length);
+    expect(CINING_MAP_OVERHEAD.length).toBeGreaterThan(0);
+    const overheadCells = ciningOverheadCells(CINING_MAP_OVERHEAD).length;
+    expect(overheadCells).toBe(1652);
+    expect(images.length).toBe(8 + overheadCells + 8 + CINING_MAP_SILK_ANCHORS.length + CINING_MAP_STANDEES.length + CINING_MAP_WATER_DECORS.length);
     expect(images.some((i) => i.key.includes('reflection'))).toBe(false);
     // 锦鲤：8 条都来自锦鲤贴图 key、覆盖 4 种花色、深度 CINING_WATER_LAYERS.koi（水纹之上、半透明水面/荷叶/桥面/白雾/角色之下）。
     const koiKeys = CINING_ASSET_KEYS.map.koi as readonly string[];

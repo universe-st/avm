@@ -4,6 +4,7 @@ import {
   CH01_INTERACTABLE_NODES,
   CH01_NODES,
   CH01_OBJECTIVES,
+  dormNodeLines,
   type Ch01InteractableId,
   type Ch01Node,
   type Ch01NodeId,
@@ -356,7 +357,9 @@ export class Ch01Flow {
       this.objectiveValue = node.objective;
       events.push({ type: 'objective', text: this.objectiveValue });
     }
-    events.push({ type: 'dialogue', nodeId, lines: node.lines });
+    // 选行按**进入节点这一刻**的流程状态走（例如窗户在 talkedZheng=false 时不播「救护车」收尾）。
+    // 唯一真值 `dormNodeLines()` 在 `src/story/ch01-dorm.ts`，场景只消费事件里的 lines。
+    events.push({ type: 'dialogue', nodeId, lines: dormNodeLines(nodeId, this.state) });
     return events;
   }
 }

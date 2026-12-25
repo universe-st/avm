@@ -60,6 +60,11 @@ export class CiningLionVisual {
     return this.turn.flowing;
   }
 
+  /** 转向动画是否完全落位（G7 引导等「石狮完全转好再播」的运行时信号）。 */
+  get settled(): boolean {
+    return this.turn.settled;
+  }
+
   setState(direction: number, aligned: boolean): void {
     this.turn.setState(direction, aligned);
     this.time = 0;

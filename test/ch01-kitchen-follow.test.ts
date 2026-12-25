@@ -21,6 +21,7 @@ import {
   applyFollowAnswer,
   flightArrivalLines,
   followAnswerLine,
+  followAnswerOutcomeLines,
   followStopAt,
   followTurnsEarly,
   formatDisguiseClock,
@@ -96,19 +97,76 @@ describe('御膳房第四幕 · 应答与疑心（v1.5）', () => {
     ]);
   });
 
-  it('每个节拍都有问题、接话、超时反应和收尾句（缺一段就会静默跳过）', () => {
+  it('每个节拍都有问题、接话、超时反应；answer1 按 uid=278 无收尾句，answer2/3 收尾句仍在', () => {
     for (const beat of FOLLOW_BEATS) {
       expect(beat.ask.text.length, beat.id).toBeGreaterThan(0);
       expect(beat.reply.length, beat.id).toBeGreaterThan(0);
       expect(beat.timeout.length, beat.id).toBeGreaterThan(0);
-      expect(beat.closer.length, beat.id).toBeGreaterThan(0);
     }
+    expect(
+      Object.fromEntries(FOLLOW_BEATS.map((beat) => [beat.id, beat.closer.length])),
+    ).toEqual({ answer1: 0, answer2: 1, answer3: 1 });
   });
 
   it('收尾句不是分支专属：应答与超时两条分支都接同一段 closer', () => {
     const source = readFileSync('src/scenes/ch01-kitchen-scene.ts', 'utf8');
-    expect(source).toContain('[followAnswerLine(word), ...beat.reply, ...beat.closer]');
-    expect(source).toContain('[...beat.timeout, ...beat.closer]');
+    expect(source).toContain('const lines = followAnswerOutcomeLines(beat, word);');
+    expect(source).not.toContain('...beat.closer');
+    const story = readFileSync('src/story/ch01-kitchen-follow.ts', 'utf8');
+    expect(story).toContain('return [...branch, ...beat.closer];');
+    for (const beat of FOLLOW_BEATS.filter((item) => item.closer.length > 0)) {
+      const answered = followAnswerOutcomeLines(beat, '嗯');
+      const missed = followAnswerOutcomeLines(beat, null);
+      expect(answered.slice(-beat.closer.length), beat.id).toEqual(beat.closer);
+      expect(missed.slice(-beat.closer.length), beat.id).toEqual(beat.closer);
+    }
+  });
+
+  it('uid=278：answer1 删除收尾句后，应答/超时仍非空且以 reply/timeout 收尾，不补空句不重复', () => {
+    const answer1 = FOLLOW_BEATS.find((beat) => beat.id === 'answer1');
+    expect(answer1).toBeDefined();
+    if (!answer1) return;
+    expect(answer1.closer).toEqual([]);
+    const answered = followAnswerOutcomeLines(answer1, '嗯');
+    const picked = followAnswerOutcomeLines(answer1, '不错');
+    const missed = followAnswerOutcomeLines(answer1, null);
+    expect(answered.map((line) => line.text)).toEqual([
+      '嗯。',
+      '是吧！我就说。这新皇上啊，至少懂得吃。',
+    ]);
+    expect(picked.map((line) => line.text)).toEqual([
+      '不错。',
+      '是吧！我就说。这新皇上啊，至少懂得吃。',
+    ]);
+    expect(missed.map((line) => line.text)).toEqual(['老肯？问你话呢。']);
+    expect(answered.length).toBeGreaterThan(0);
+    expect(missed.length).toBeGreaterThan(0);
+    // 不得拿重复上一句充数：末句必须就是 reply / timeout 的末句。
+    expect(answered.at(-1)?.text).toBe(answer1.reply.at(-1)?.text);
+    expect(missed.at(-1)?.text).toBe(answer1.timeout.at(-1)?.text);
+    // 其它应答台词保持原样（answer1 的 closer 为空已在上方逐项钉住）。
+    const answer2 = FOLLOW_BEATS.find((beat) => beat.id === 'answer2');
+    const answer3 = FOLLOW_BEATS.find((beat) => beat.id === 'answer3');
+    expect(answer2?.closer.map((line) => line.text)).toEqual(['你在心里数着时间。']);
+    expect(answer3?.closer.map((line) => line.text)).toEqual([
+      '提醒：前方三十步有矿工单位。它比对的是梦域身份，不是脸。',
+    ]);
+  });
+
+  it('uid=278：answer1 无收尾句时场景仍走 startDialogue → 恢复控制并推进下一拍（不卡死）', () => {
+    const source = readFileSync('src/scenes/ch01-kitchen-scene.ts', 'utf8');
+    const resolve = source.slice(
+      source.indexOf('private resolveAnswer('),
+      source.indexOf('private playGuardBeat('),
+    );
+    expect(resolve).toContain('const lines = followAnswerOutcomeLines(beat, word);');
+    expect(resolve).not.toContain('...beat.closer');
+    expect(resolve).toContain('this.startDialogue(lines, () => {');
+    expect(resolve).toContain('this.followStep += 1;');
+    expect(resolve).toContain("this.followPhase = 'walk';");
+    expect(resolve).toContain('this.advanceFollow();');
+    // reply / timeout 本身就是台词：不需要也不应该有「lines 为空就跳过对话」的旁路。
+    expect(resolve).not.toContain('lines.length');
   });
 
   it('应答窗口是 2.5 秒，不是 0（0 会让玩家连问题都没读完就被判错）', () => {
@@ -222,7 +280,9 @@ describe('御膳房第四、五幕 · 场景接线（源码级）', () => {
 
   it('三个词都算应声、只有超时算没接；点中的词由老肯说出来', () => {
     expect(source).toContain('FOLLOW_ANSWER_WORDS.map');
-    expect(source).toContain('followAnswerLine(word)');
+    expect(source).toContain('const lines = followAnswerOutcomeLines(beat, word);');
+    const story = readFileSync('src/story/ch01-kitchen-follow.ts', 'utf8');
+    expect(story).toContain('followAnswerLine(word)');
     expect(source).toContain('const missed = word === null');
     // 2026-12-14 A04 补修：应答只写唯一权威状态（`applyFollowAnswer` 返回整份状态）。
     expect(source).toContain('applyFollowAnswer(this.followSuspicionState, missed)');

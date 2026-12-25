@@ -483,6 +483,8 @@ describe('275 慈宁宫开幕 · 场景/跳过/清理护栏（源码级）', () 
     expect(finish).toContain('this.state.openingSeen = true;');
     expect(finish).toContain('this.commitStateNow();');
     expect(finish).toContain('this.enemies?.resumeAfterReturn(REENTRY_GRACE_MS);');
+    // 邮件 277 第 2 条：开幕收尾（自然播完 / 跳过同一入口）赐予 10 秒玩法层太监善变。
+    expect(finish).toContain('this.enemies?.beginStoryEunuchDisguise();');
     const skip = block('  private skipOpening(): void {', '  private cancelAutoAdvance(): void {');
     // 2026-12-25：skipOpening 同一个入口也处理后续解谜引导对话（非开幕 → finishDialogue）；
     // 开幕分支仍必须走 finishOpening('skip')，与自然播完同一个收尾。

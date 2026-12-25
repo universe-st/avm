@@ -35,9 +35,22 @@ export const CINING_KEY_ID = 'key';
 export const CINING_ECHO_ID = 'echo:flower';
 
 /**
+ * 开幕剧情赐予的太监身份 id（邮件 uid=277 第 2 条）：
+ * 不是巡逻表里的任何一只怪，只用于开局刺杀太监后 10 秒玩法层善变 + HUD 名牌；
+ * 既不带掌花太监的缺角金花标记，也不能通过花门铜镜验身（`disguiseIsFlower` 为 false）。
+ */
+export const CINING_STORY_EUNUCH_ID = 'story:eunuch';
+
+/** 非巡逻（剧情赐予）身份的 HUD 显示名：绝不把内部 id 显示给玩家。 */
+export const CINING_STORY_DISGUISE_LABELS: Readonly<Record<string, string>> = {
+  [CINING_STORY_EUNUCH_ID]: '太监',
+};
+
+/**
  * 善变 HUD 的显示名：从 `CINING_ROOM.patrols` 的 `label` 取，**绝不把内部 id 给玩家看**。
  *
  * - 重映的映影 id 是 `echo:flower`，它冒充的仍是掌花太监 → 按 flower 查标签；
+ * - 剧情赐予的身份（`story:eunuch`）不在巡逻表 → 查 `CINING_STORY_DISGUISE_LABELS`（显示「太监」）；
  * - 找不到巡逻、没有 label 或 label 为空白 → 返回 null（调用方不显示名字，不回落 id）。
  */
 export function ciningDisguiseDisplayLabel(
@@ -46,6 +59,8 @@ export function ciningDisguiseDisplayLabel(
 ): string | null {
   if (typeof enemyId !== 'string' || enemyId.length === 0) return null;
   const lookupId = enemyId === CINING_ECHO_ID ? CINING_FLOWER_ID : enemyId;
+  const storyLabel = CINING_STORY_DISGUISE_LABELS[lookupId];
+  if (storyLabel !== undefined) return storyLabel;
   const label = patrols.find((entry) => entry.id === lookupId)?.label;
   if (typeof label !== 'string') return null;
   const trimmed = label.trim();

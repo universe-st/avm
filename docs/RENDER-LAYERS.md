@@ -261,6 +261,37 @@ HUD 的坐标和屏幕对不上，越靠边越明显（摇杆在角落，所以�
 - **立物与装饰分类**：8 丛芦苇仍是独立 standee（`CINING_MAP_STANDEES` 中 `name:'reeds'`，根格都在水内：西 3 / 东 3 / 北 2），深度 `ciningPropDepth(y)` = 1289–1577（>500 白雾、>102.4 荷叶），显隐/alpha 仍由 `cining-garden-reveal` 按白雾三态收敛，本次未改其逻辑；6 簇荷叶（南池西/东各 2、北池 2）由底图拆成 decor 层（`CINING_MAP_WATER_LOTUS` 记录根底中心与包围盒供验收），同样在 `fog` 之下随底图一起被白雾遮罩。其余树/牡丹/叠石/石灯/绿篱/玉簪共 84 处/10 类仍走原 `ciningPropDepth(y)` 前后遮挡；`petals` 落瓣堆仍烘底图，半截檐 `eave`/残碑 `stele`/白石栏 `rail`/望柱 `post` 已删除。未探索剪影 `fog+1`(501)。地景不接管 C4 的门/桥/四狮/水槽。
 - 历史记录：2026-12-19 美化版曾写「lotus/petals 已烘入底图、南池倒影 props+2、北池倒影 props+3」；北池倒影于 260-B 删除、南池倒影于邮件 263/锦鲤替换删除；邮件 268 起荷叶不再烘入底图，改走 `decor 102.4`。`docs/CINING-VISUAL-REVIEW.md` §13 记录对照、GIF 与像素证据。
 
+### 高处屋檐 / 墙体的 overhead 纵深层（2026-12-25 邮件 uid=277 第 5 条 · 契约）
+
+- **问题**：金琉璃屋檐 / 屋面烘焙在 8 块地形底图（`LAYERS.background = 0`）里，永远低于所有立物/角色；
+  石狮（`CiningLionVisual`，深度 `ciningPropDepth(base.y + 12)`，1000–1900 带）的须弥座一和南侧墙檐像素重叠，
+  就会把屋檐压在下面（实测：SE 石狮 [28,27] 底座 × 墙行 28 cols 24–28 的屋檐；SW 石狮 [20,27] 南侧墙行 29 同理）。
+- **契约真值** `src/world/cining-overhead.ts`：
+  - `ciningOverheadDepth(bottomY)` 直接转调 `characterDepth(bottomY, 72*96)`——与 `ciningPropDepth`、角色、敌人、宝箱同一张 y 表；
+    底缘 y 更大（更靠南）画得更晚；`ciningOverheadCovers(propFootY, runBottomY) = propFootY < runBottomY`。
+  - `ciningOverheadReveal(tileKeys, visible, explored)` 与立物/石狮雾三态同源（`ciningRevealFromState`，不写死雾数值）：
+    段内任一格 `visible` → alpha 1；否则任一格 `explored` → `1 − ciningFogAlpha('explored')`；否则隐藏。
+  - 元数据 `CINING_MAP_OVERHEAD`（`src/world/cining-map.gen.ts`，由 `tools/compose-cining-map.py` 从 `draw_walls` 实际画到的
+    `walls − skip_walls` 格按行合并、跨 24×18 底图块切开，共 55 段：源纹理矩形 `sx/sy/sw/sh` + 世界设计矩形 `x/y/w/h` +
+    `bottomY = y + h`）。**不新增图片资源 / 资源 key**：运行期 `ciningOverheadCells()` 把 55 段展开成**逐墙格**裁帧
+    （1652 格；`texture.add('overhead-<sx>-<sy>', 0, sx, sy, 48, 48)`，源 48px/格 → 96 设计 px/格），
+    `CiningGarden.buildOverhead()` 按 `setDisplaySize(96, 96)` 与 `setDepth(ciningOverheadDepth((row+1)*96))` 重绘。
+    **必须按格而不是整段**：白雾三态按格（`visible`/`explored` 集合）判定，整段 5×2/2×11 共用一张图时任一格被环境光/视锥
+    擦亮就会把整段（含雾里未看见的部分）一起点亮 = 穿雾漏光；按格裁帧后每格只跟随自己那格的雾态（unknown 隐藏不产生绘制）。
+    `syncOverhead()` 每帧按 `visionRevision` + explored 引用/大小做闸门收敛（世界暂停时也收敛；`destroy()` 清理）。
+- **层级结果**：`background(0)` 仍烘地砖/水面/墙檐底图 → `…` → `fog(500)` + `mist(501/501.6)` → `characters/立物/角色/敌人/石狮/overhead 墙格(1000–1900)`
+  （全部按同一 `characterDepth` 表排序；墙檐段 visible 时与底图像素逐像素重合，explored 时按 `1 − exploredAlpha` 半透明，
+  unknown 隐藏，不穿雾/不破坏探索记忆）→ `effects/cinematic/...`。性能：55 个 Image、零额外纹理/解码，雾态重算只在
+  `visionRevision` 变化时发生。
+- **以后新增任何高出地面的墙檐/屋顶/立物**：必须按上面同一张 y 表与雾三态比较（立物走 `ciningPropDepth`，墙檐/屋顶进
+  `CINING_MAP_OVERHEAD` 或同一 `ciningOverheadDepth` 契约），**禁止**把会在视觉上压住角色的顶面结构只烘在 `background`，
+  也禁止手写魔法 depth。改了墙格就重跑 `node/py tools/compose-cining-map.py` 并跑 `test/ch01-cining-mail277.test.ts`。
+- 护栏：`test/ch01-cining-mail277.test.ts`（55 段覆盖全部真实墙格/互不重叠/在块内/不覆盖门桥格；SE/SW 石狮底座与屋檐重叠处
+  `ciningOverheadDepth(run.bottomY) > ciningPropDepth(lionFootY)`；雾三态；garden 裁帧/深度/初始隐藏/静止不重算/销毁）；
+  `test/cining-garden-north.test.ts` 图像计数含 `CINING_MAP_OVERHEAD.length`。
+- 同批（不涉层级）：已探索雾 `CINING_FOG.exploredAlpha` 0.13 → 0.039（×0.30）；G2 触发收窄到沉桥可见区；
+  开幕刺杀后 10 秒局内太监善变；善变中照镜被拒放行 G3-W；G7 等石狮转向完全落位（`lionsSettled`）。
+
 ## 区域地图面板屏幕层（2026-12-21 邮件 271 起，两关共用）
 
 - 御膳房与慈宁宫的「地图」面板都由公共 `src/ui/area-map.ts` 的 `AreaMapOverlay` 建在**原生屏幕层**：容器 `setScrollFactor(0).setDepth(SCREEN_LAYERS.stamp + 2)`（=7042，压在 `stamp` 字卡 7040 之上、`cut` 7060 与 Compose `UI_ROOT_DEPTH` 10000 之下；不写魔法 depth），遮罩 `AREA_MAP_SCRIM = { color: 0x05060a, alpha: 0.88 }` 铺满设计画面，地图画布纹理由 `src/ui/area-map-draw.ts` 的 `drawAreaMap()` 现场绘制（整图或 8 块分块贴图 → 未探索 `#05060a` → 网格/分区名/可选标记 → 金点/外环/可选朝向扇形），标题/提示/关闭提示用 `makeSceneText` 并逐个 `setScrollFactor(0)`；纹理读的 key 只从 `CH01_KITCHEN_ASSET_KEYS.map.kitchen` / `CINING_ASSET_KEYS.map.terrain` 分组取。打开时两个场景都靠各自既有的 `mapOpen`（现在委托给 `AreaMapController.isOpen`）把世界更新与输入冻结，`hardPaused()` / `restoreControl()` 不改分层；`pointerdown` 监听与 160ms 防误触由 `AreaMapController` 统一收放，场景销毁时 `destroy()` 一并释放 `kitchen-map-preview` / `cining-map-preview` 纹理。护栏：`test/area-map.test.ts`、`test/kitchen-encounter-lifecycle.test.ts`、`test/cining-map-cache.test.ts`、`test/cining-scene.test.ts`。

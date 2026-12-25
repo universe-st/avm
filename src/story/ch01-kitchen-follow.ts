@@ -54,6 +54,8 @@ export interface FollowBeat {
   /**
    * 收尾句：**应答与超时两条分支都播**（稿本 §4-2 的约定）。
    * 不是分支专属台词，别塞进 `reply` / `timeout` 里。
+   * 2026-12-25 邮件 uid=278：answer1 的收尾旁白已按用户要求删除，`closer` 为空数组；
+   * answer2 / answer3 的收尾句照旧保留。
    */
   readonly closer: readonly DialogueLine[];
 }
@@ -61,6 +63,21 @@ export interface FollowBeat {
 /** 玩家应声：把点中的那个词说出来（老肯的声音、老肯的脸）。 */
 export function followAnswerLine(word: FollowAnswerWord): DialogueLine {
   return { speaker: '老肯', text: `${word}。` };
+}
+
+/**
+ * 一次应答（应声或超时）要播的整段台词：分支台词 + 该段的 `closer`。
+ *
+ * `closer` 为空时（2026-12-25 邮件 uid=278 删除 answer1 的收尾旁白后）只播该分支
+ * 本身的 `reply` / `timeout`，不补空句、不重复上一句；场景只调这一处拼台词。
+ */
+export function followAnswerOutcomeLines(
+  beat: FollowBeat,
+  word: FollowAnswerWord | null,
+): readonly DialogueLine[] {
+  const branch =
+    word === null ? beat.timeout : [followAnswerLine(word), ...beat.reply];
+  return [...branch, ...beat.closer];
 }
 
 /**
@@ -75,7 +92,8 @@ export const FOLLOW_BEATS: readonly FollowBeat[] = [
     ask: { speaker: '老麦', text: '老肯，你说这新皇上，是不是比太上皇强？' },
     reply: [{ speaker: '老麦', text: '是吧！我就说。这新皇上啊，至少懂得吃。' }],
     timeout: [{ speaker: '老麦', text: '老肯？问你话呢。' }],
-    closer: [{ text: '你根本没见过那两位。你只见过一个会脸红、会馋炸鸡的郑卿。' }],
+    // 2026-12-25 邮件 uid=278：用户要求删除这句收尾旁白，answer1 不再有 closer。
+    closer: [],
   },
   {
     id: 'answer2',

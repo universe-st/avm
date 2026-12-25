@@ -50,6 +50,86 @@ export const CINING_MAP_BLOCKS: readonly CiningMapBlock[] = [
   { index: 7, key: "img.map.ch01.cining.terrain7", url: "assets/img/map/ch01/cining/terrain-7.webp", col: 24, row: 54, cols: 24, rows: 18, w: 1152, h: 864 },
 ];
 
+/**
+ * 高处屋檐/墙体（邮件 uid=277 第 5 条）：`draw_walls` 画到的墙格按行连续段（跨块已切开）。
+ * `sx/sy/sw/sh` 是所属底图纹理的源像素矩形；`x/y/w/h` 是世界设计像素矩形；
+ * `bottomY` 是该墙行底缘（世界设计 y），运行时用 `ciningOverheadDepth(bottomY)` 与立物/角色同表排序。
+ */
+export interface CiningMapOverhead {
+  readonly index: number;
+  readonly key: string;
+  readonly sx: number;
+  readonly sy: number;
+  readonly sw: number;
+  readonly sh: number;
+  readonly x: number;
+  readonly y: number;
+  readonly w: number;
+  readonly h: number;
+  readonly col: number;
+  readonly row: number;
+  readonly cols: number;
+  readonly bottomY: number;
+}
+
+export const CINING_MAP_OVERHEAD: readonly CiningMapOverhead[] = [
+  { index: 0, key: "img.map.ch01.cining.terrain0", sx: 0, sy: 0, sw: 1152, sh: 192, x: 0, y: 0, w: 2304, h: 384, col: 0, row: 0, cols: 24, bottomY: 384 },
+  { index: 1, key: "img.map.ch01.cining.terrain1", sx: 0, sy: 0, sw: 1152, sh: 192, x: 2304, y: 0, w: 2304, h: 384, col: 24, row: 0, cols: 24, bottomY: 384 },
+  { index: 0, key: "img.map.ch01.cining.terrain0", sx: 0, sy: 192, sw: 384, sh: 192, x: 0, y: 384, w: 768, h: 384, col: 0, row: 4, cols: 8, bottomY: 768 },
+  { index: 0, key: "img.map.ch01.cining.terrain0", sx: 528, sy: 192, sw: 624, sh: 48, x: 1056, y: 384, w: 1248, h: 96, col: 11, row: 4, cols: 13, bottomY: 480 },
+  { index: 1, key: "img.map.ch01.cining.terrain1", sx: 0, sy: 192, sw: 144, sh: 48, x: 2304, y: 384, w: 288, h: 96, col: 24, row: 4, cols: 3, bottomY: 480 },
+  { index: 1, key: "img.map.ch01.cining.terrain1", sx: 288, sy: 192, sw: 336, sh: 48, x: 2880, y: 384, w: 672, h: 96, col: 30, row: 4, cols: 7, bottomY: 480 },
+  { index: 1, key: "img.map.ch01.cining.terrain1", sx: 768, sy: 192, sw: 384, sh: 144, x: 3840, y: 384, w: 768, h: 288, col: 40, row: 4, cols: 8, bottomY: 672 },
+  { index: 0, key: "img.map.ch01.cining.terrain0", sx: 1056, sy: 240, sw: 96, sh: 144, x: 2112, y: 480, w: 192, h: 288, col: 22, row: 5, cols: 2, bottomY: 768 },
+  { index: 1, key: "img.map.ch01.cining.terrain1", sx: 0, sy: 240, sw: 96, sh: 96, x: 2304, y: 480, w: 192, h: 192, col: 24, row: 5, cols: 2, bottomY: 672 },
+  { index: 1, key: "img.map.ch01.cining.terrain1", sx: 0, sy: 336, sw: 336, sh: 48, x: 2304, y: 672, w: 672, h: 96, col: 24, row: 7, cols: 7, bottomY: 768 },
+  { index: 1, key: "img.map.ch01.cining.terrain1", sx: 816, sy: 336, sw: 336, sh: 144, x: 3936, y: 672, w: 672, h: 288, col: 41, row: 7, cols: 7, bottomY: 960 },
+  { index: 0, key: "img.map.ch01.cining.terrain0", sx: 0, sy: 384, sw: 288, sh: 96, x: 0, y: 768, w: 576, h: 192, col: 0, row: 8, cols: 6, bottomY: 960 },
+  { index: 0, key: "img.map.ch01.cining.terrain0", sx: 0, sy: 480, sw: 768, sh: 48, x: 0, y: 960, w: 1536, h: 96, col: 0, row: 10, cols: 16, bottomY: 1056 },
+  { index: 0, key: "img.map.ch01.cining.terrain0", sx: 912, sy: 480, sw: 240, sh: 48, x: 1824, y: 960, w: 480, h: 96, col: 19, row: 10, cols: 5, bottomY: 1056 },
+  { index: 1, key: "img.map.ch01.cining.terrain1", sx: 0, sy: 480, sw: 288, sh: 48, x: 2304, y: 960, w: 576, h: 96, col: 24, row: 10, cols: 6, bottomY: 1056 },
+  { index: 1, key: "img.map.ch01.cining.terrain1", sx: 432, sy: 480, sw: 720, sh: 48, x: 3168, y: 960, w: 1440, h: 96, col: 33, row: 10, cols: 15, bottomY: 1056 },
+  { index: 0, key: "img.map.ch01.cining.terrain0", sx: 0, sy: 528, sw: 672, sh: 144, x: 0, y: 1056, w: 1344, h: 288, col: 0, row: 11, cols: 14, bottomY: 1344 },
+  { index: 0, key: "img.map.ch01.cining.terrain0", sx: 960, sy: 528, sw: 144, sh: 96, x: 1920, y: 1056, w: 288, h: 192, col: 20, row: 11, cols: 3, bottomY: 1248 },
+  { index: 1, key: "img.map.ch01.cining.terrain1", sx: 528, sy: 528, sw: 624, sh: 144, x: 3360, y: 1056, w: 1248, h: 288, col: 35, row: 11, cols: 13, bottomY: 1344 },
+  { index: 0, key: "img.map.ch01.cining.terrain0", sx: 0, sy: 672, sw: 1104, sh: 144, x: 0, y: 1344, w: 2208, h: 288, col: 0, row: 14, cols: 23, bottomY: 1632 },
+  { index: 1, key: "img.map.ch01.cining.terrain1", sx: 96, sy: 672, sw: 1056, sh: 144, x: 2496, y: 1344, w: 2112, h: 288, col: 26, row: 14, cols: 22, bottomY: 1632 },
+  { index: 0, key: "img.map.ch01.cining.terrain0", sx: 0, sy: 816, sw: 192, sh: 48, x: 0, y: 1632, w: 384, h: 96, col: 0, row: 17, cols: 4, bottomY: 1728 },
+  { index: 0, key: "img.map.ch01.cining.terrain0", sx: 720, sy: 816, sw: 96, sh: 48, x: 1440, y: 1632, w: 192, h: 96, col: 15, row: 17, cols: 2, bottomY: 1728 },
+  { index: 1, key: "img.map.ch01.cining.terrain1", sx: 384, sy: 816, sw: 96, sh: 48, x: 3072, y: 1632, w: 192, h: 96, col: 32, row: 17, cols: 2, bottomY: 1728 },
+  { index: 1, key: "img.map.ch01.cining.terrain1", sx: 960, sy: 816, sw: 192, sh: 48, x: 4224, y: 1632, w: 384, h: 96, col: 44, row: 17, cols: 4, bottomY: 1728 },
+  { index: 2, key: "img.map.ch01.cining.terrain2", sx: 0, sy: 0, sw: 192, sh: 864, x: 0, y: 1728, w: 384, h: 1728, col: 0, row: 18, cols: 4, bottomY: 3456 },
+  { index: 2, key: "img.map.ch01.cining.terrain2", sx: 720, sy: 0, sw: 96, sh: 528, x: 1440, y: 1728, w: 192, h: 1056, col: 15, row: 18, cols: 2, bottomY: 2784 },
+  { index: 3, key: "img.map.ch01.cining.terrain3", sx: 384, sy: 0, sw: 96, sh: 528, x: 3072, y: 1728, w: 192, h: 1056, col: 32, row: 18, cols: 2, bottomY: 2784 },
+  { index: 3, key: "img.map.ch01.cining.terrain3", sx: 960, sy: 0, sw: 192, sh: 864, x: 4224, y: 1728, w: 384, h: 1728, col: 44, row: 18, cols: 4, bottomY: 3456 },
+  { index: 2, key: "img.map.ch01.cining.terrain2", sx: 336, sy: 192, sw: 192, sh: 384, x: 672, y: 2112, w: 384, h: 768, col: 7, row: 22, cols: 4, bottomY: 2880 },
+  { index: 3, key: "img.map.ch01.cining.terrain3", sx: 624, sy: 192, sw: 192, sh: 384, x: 3552, y: 2112, w: 384, h: 768, col: 37, row: 22, cols: 4, bottomY: 2880 },
+  { index: 3, key: "img.map.ch01.cining.terrain3", sx: 0, sy: 480, sw: 240, sh: 48, x: 2304, y: 2688, w: 480, h: 96, col: 24, row: 28, cols: 5, bottomY: 2784 },
+  { index: 2, key: "img.map.ch01.cining.terrain2", sx: 720, sy: 528, sw: 288, sh: 48, x: 1440, y: 2784, w: 576, h: 96, col: 15, row: 29, cols: 6, bottomY: 2880 },
+  { index: 3, key: "img.map.ch01.cining.terrain3", sx: 144, sy: 528, sw: 336, sh: 96, x: 2592, y: 2784, w: 672, h: 192, col: 27, row: 29, cols: 7, bottomY: 2976 },
+  { index: 2, key: "img.map.ch01.cining.terrain2", sx: 720, sy: 576, sw: 432, sh: 48, x: 1440, y: 2880, w: 864, h: 96, col: 15, row: 30, cols: 9, bottomY: 2976 },
+  { index: 4, key: "img.map.ch01.cining.terrain4", sx: 0, sy: 0, sw: 1104, sh: 144, x: 0, y: 3456, w: 2208, h: 288, col: 0, row: 36, cols: 23, bottomY: 3744 },
+  { index: 5, key: "img.map.ch01.cining.terrain5", sx: 96, sy: 0, sw: 1056, sh: 144, x: 2496, y: 3456, w: 2112, h: 288, col: 26, row: 36, cols: 22, bottomY: 3744 },
+  { index: 4, key: "img.map.ch01.cining.terrain4", sx: 0, sy: 144, sw: 768, sh: 96, x: 0, y: 3744, w: 1536, h: 192, col: 0, row: 39, cols: 16, bottomY: 3936 },
+  { index: 5, key: "img.map.ch01.cining.terrain5", sx: 432, sy: 144, sw: 720, sh: 96, x: 3168, y: 3744, w: 1440, h: 192, col: 33, row: 39, cols: 15, bottomY: 3936 },
+  { index: 4, key: "img.map.ch01.cining.terrain4", sx: 0, sy: 240, sw: 528, sh: 336, x: 0, y: 3936, w: 1056, h: 672, col: 0, row: 41, cols: 11, bottomY: 4608 },
+  { index: 5, key: "img.map.ch01.cining.terrain5", sx: 672, sy: 240, sw: 480, sh: 336, x: 3648, y: 3936, w: 960, h: 672, col: 38, row: 41, cols: 10, bottomY: 4608 },
+  { index: 4, key: "img.map.ch01.cining.terrain4", sx: 0, sy: 576, sw: 192, sh: 288, x: 0, y: 4608, w: 384, h: 576, col: 0, row: 48, cols: 4, bottomY: 5184 },
+  { index: 5, key: "img.map.ch01.cining.terrain5", sx: 960, sy: 576, sw: 192, sh: 288, x: 4224, y: 4608, w: 384, h: 576, col: 44, row: 48, cols: 4, bottomY: 5184 },
+  { index: 6, key: "img.map.ch01.cining.terrain6", sx: 0, sy: 0, sw: 192, sh: 192, x: 0, y: 5184, w: 384, h: 384, col: 0, row: 54, cols: 4, bottomY: 5568 },
+  { index: 7, key: "img.map.ch01.cining.terrain7", sx: 960, sy: 0, sw: 192, sh: 192, x: 4224, y: 5184, w: 384, h: 384, col: 44, row: 54, cols: 4, bottomY: 5568 },
+  { index: 6, key: "img.map.ch01.cining.terrain6", sx: 768, sy: 48, sw: 96, sh: 144, x: 1536, y: 5280, w: 192, h: 288, col: 16, row: 55, cols: 2, bottomY: 5568 },
+  { index: 7, key: "img.map.ch01.cining.terrain7", sx: 336, sy: 48, sw: 96, sh: 144, x: 2976, y: 5280, w: 192, h: 288, col: 31, row: 55, cols: 2, bottomY: 5568 },
+  { index: 6, key: "img.map.ch01.cining.terrain6", sx: 0, sy: 192, sw: 1104, sh: 96, x: 0, y: 5568, w: 2208, h: 192, col: 0, row: 58, cols: 23, bottomY: 5760 },
+  { index: 7, key: "img.map.ch01.cining.terrain7", sx: 96, sy: 192, sw: 1056, sh: 96, x: 2496, y: 5568, w: 2112, h: 192, col: 26, row: 58, cols: 22, bottomY: 5760 },
+  { index: 6, key: "img.map.ch01.cining.terrain6", sx: 0, sy: 288, sw: 384, sh: 480, x: 0, y: 5760, w: 768, h: 960, col: 0, row: 60, cols: 8, bottomY: 6720 },
+  { index: 7, key: "img.map.ch01.cining.terrain7", sx: 816, sy: 288, sw: 336, sh: 480, x: 3936, y: 5760, w: 672, h: 960, col: 41, row: 60, cols: 7, bottomY: 6720 },
+  { index: 6, key: "img.map.ch01.cining.terrain6", sx: 0, sy: 768, sw: 1104, sh: 48, x: 0, y: 6720, w: 2208, h: 96, col: 0, row: 70, cols: 23, bottomY: 6816 },
+  { index: 7, key: "img.map.ch01.cining.terrain7", sx: 96, sy: 768, sw: 1056, sh: 48, x: 2496, y: 6720, w: 2112, h: 96, col: 26, row: 70, cols: 22, bottomY: 6816 },
+  { index: 6, key: "img.map.ch01.cining.terrain6", sx: 0, sy: 816, sw: 1152, sh: 48, x: 0, y: 6816, w: 2304, h: 96, col: 0, row: 71, cols: 24, bottomY: 6912 },
+  { index: 7, key: "img.map.ch01.cining.terrain7", sx: 0, sy: 816, sw: 1152, sh: 48, x: 2304, y: 6816, w: 2304, h: 96, col: 24, row: 71, cols: 24, bottomY: 6912 },
+];
+
 export const CINING_MAP_TILE = 96;
 export const CINING_MAP_COLS = 48;
 export const CINING_MAP_ROWS = 72;

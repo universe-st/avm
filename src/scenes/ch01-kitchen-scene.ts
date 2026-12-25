@@ -179,7 +179,7 @@ import {
   FOLLOW_SUSPICION_INITIAL,
   applyFollowAnswer,
   flightArrivalLines,
-  followAnswerLine,
+  followAnswerOutcomeLines,
   followStopAt,
   followTurnsEarly,
   formatDisguiseClock,
@@ -6038,7 +6038,8 @@ export class Ch01KitchenScene extends UIScene {
 
   /**
    * 应答收尾（稿本 §4-2/3/4）：任一应声都行，只有超时算没接（疑心 +1）。
-   * 每段的 `closer` 在**两条分支都播**，不是分支专属台词。
+   * 各段的 `closer`（answer1 按 2026-12-25 邮件 uid=278 为空）在**两条分支都播**，
+   * 不是分支专属台词；`closer` 为空时直接播 `reply` / `timeout` 然后继续跟随。
    *
    * 疑心只写**唯一权威状态**：`applyFollowAnswer()` 返回整份新状态
    * （应答 +1 / 应声不加、计时器清零、走位历史保留）。不要退回
@@ -6047,9 +6048,7 @@ export class Ch01KitchenScene extends UIScene {
   private resolveAnswer(beat: FollowBeat, word: FollowAnswerWord | null): void {
     const missed = word === null;
     this.followSuspicionState = applyFollowAnswer(this.followSuspicionState, missed);
-    const lines = missed
-      ? [...beat.timeout, ...beat.closer]
-      : [followAnswerLine(word), ...beat.reply, ...beat.closer];
+    const lines = followAnswerOutcomeLines(beat, word);
     this.startDialogue(lines, () => {
       if (followTurnsEarly(this.followSuspicionState.suspicion)) {
         // 疑心满：老麦当场停步回头，跳过剩余路点。

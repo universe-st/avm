@@ -313,9 +313,12 @@ describe('攻击槽 · 场景恢复入口护栏', () => {
     expect(CINING_SCENE).toContain('this.backstabDisguised.value = id !== null;');
     expect(CINING_SCENE).toContain('backstabDisguised: this.backstabDisguised,');
     // 开始变身仍清空攻击态（机会音效/霓虹装饰不亮）。
-    const begin = bodyOf(CINING_ENEMIES, 'private beginDisguise(source: CiningEnemySpec): void {');
+    // 邮件 277 第 2 条重构：beginDisguise(source) 委派给 beginDisguiseIdentity(id, kind, markerRole)，
+    // 剧情赐予的太监善变（beginStoryEunuchDisguise）走同一个落地方法。
+    const begin = bodyOf(CINING_ENEMIES, 'private beginDisguiseIdentity(id: string, kind: CiningEnemyKind, markerRole: \'flower\' | null): void {');
     expect(begin).toContain("this.attackStateValue = 'none';");
     expect(begin).toContain('this.attackFx.hide();');
+    expect(CINING_ENEMIES).toContain('this.beginDisguiseIdentity(source.id, source.kind, source.role === \'flower\' ? \'flower\' : null);');
     // 伪装期间 canAct() 仍锁着普通攻击。
     const canAct = bodyOf(CINING_ENEMIES, 'private canAct(): boolean {');
     expect(canAct).toContain('if (disguiseActive(this.disguise)) return false;');

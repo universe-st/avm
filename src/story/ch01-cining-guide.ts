@@ -1,5 +1,5 @@
 import { areCiningLionsAligned } from '../map/core/cining-puzzle';
-import { CINING_POINTS, CINING_ZONES } from '../map/rooms/ch01-cining';
+import { CINING_POINTS } from '../map/rooms/ch01-cining';
 import type { MapPoint } from '../map/types';
 import type { DialogueLine, PortraitEmotion } from './dialogue';
 
@@ -285,13 +285,6 @@ export function ciningBridgeRaisePlan(
   return { id: ownId, marks: [ownId, 'g5'], lines: [...second, ...CINING_GUIDE_SCRIPTS.g5] };
 }
 
-function inCiningZone(tile: CiningGuideTile, zoneId: string): boolean {
-  const zone = CINING_ZONES.find((entry) => entry.id === zoneId);
-  if (!zone) return false;
-  const [c0, r0, c1, r1] = zone.rect;
-  return tile.col >= c0 && tile.col <= c1 && tile.row >= r0 && tile.row <= r1;
-}
-
 /** 四狮水庭的内庭范围（稿本 G6：`cols 17..31, rows 17..28`）。 */
 function inLionCourt(tile: CiningGuideTile): boolean {
   return tile.col >= 17 && tile.col <= 31 && tile.row >= 17 && tile.row <= 28;
@@ -306,6 +299,35 @@ export function nearCiningEchoSpot(tile: CiningGuideTile): boolean {
 }
 
 /**
+ * G2 · 断桥池的触发区（邮件 uid=277 第 1 条）：
+ * 旧口径在南岸三岔（rows 48–57）刚踏进就播，屏幕上还看不到沉在水底的桥；现在只在玩家
+ * 真正走上池心石堤、水下沉桥已进入画面的位置才播（用户截图站位约 `[24,45]`，宝箱 05 @[25,39]）。
+ *
+ * 闭区间 `cols 16..32`（含两侧桥面）× `rows 42..46`（沉桥 rows 42–44 + 池心石堤两行）。
+ * 只收窄位置，不改「每帧收敛、只播一次、写 guidesSeen」的常驻触发口径。
+ */
+export const CINING_G2_VIEW = {
+  colMin: 16,
+  colMax: 32,
+  rowMin: 42,
+  rowMax: 46,
+} as const;
+
+/** 玩家所在格是否已到断桥池里能看清沉桥的位置（G2 触发判定，纯函数）。 */
+export function atCiningSunkenBridgeView(tile: CiningGuideTile): boolean {
+  return tile.col >= CINING_G2_VIEW.colMin
+    && tile.col <= CINING_G2_VIEW.colMax
+    && tile.row >= CINING_G2_VIEW.rowMin
+    && tile.row <= CINING_G2_VIEW.rowMax;
+}
+
+/** 运行时信号（非存档字段）：G7 需要等四尊石狮的转向动画完全落位。 */
+export interface CiningGuideRuntime {
+  /** `CiningPuzzles.lionsSettled`；缺省 true（读档/旧调用/无动画时保持可触发）。 */
+  readonly lionsSettled?: boolean;
+}
+
+/**
  * 每帧收敛的纯函数：根据当前状态/所在格返回下一段该播的常驻触发引导（没有则 null）。
  *
  * 覆盖：G1 起步 → G2 断桥池 → G3-W-R 补救 → G4-W / G4-E / G5 桥段 →
@@ -316,6 +338,7 @@ export function nextCiningGuide(
   state: CiningGuideState,
   tile: CiningGuideTile | null,
   disguiseId: string | null,
+  runtime: CiningGuideRuntime = {},
 ): CiningGuidePlan | null {
   const seen = (id: CiningGuideId): boolean => state.guidesSeen.includes(id);
 
@@ -324,12 +347,12 @@ export function nextCiningGuide(
     return { id: 'g1', marks: ['g1'], lines: CINING_GUIDE_SCRIPTS.g1 };
   }
 
-  // G2 · 断桥池与双闩门：首次抵达南岸三岔 / 断桥池，且双桥尚未全升。
+  // G2 · 断桥池与双闩门：首次走到能看见水下沉桥的位置（CINING_G2_VIEW），且双桥尚未全升。
   if (
     !seen('g2')
     && tile !== null
     && !(state.westBridge && state.eastBridge)
-    && (inCiningZone(tile, 'southBank') || inCiningZone(tile, 'brokenPool'))
+    && atCiningSunkenBridgeView(tile)
   ) {
     return { id: 'g2', marks: ['g2'], lines: CINING_GUIDE_SCRIPTS.g2 };
   }
@@ -380,8 +403,13 @@ export function nextCiningGuide(
     return { id: 'g6', marks: ['g6'], lines: CINING_GUIDE_SCRIPTS.g6 };
   }
 
-  // G7 · 四狮全对齐、北拱门机括松开。
-  if (!seen('g7') && state.northOpen && areCiningLionsAligned(state.lions)) {
+  // G7 · 四狮全对齐、北拱门机括松开，且四尊石狮的转向动画已完全落位（邮件 uid=277 第 4 条）。
+  if (
+    !seen('g7')
+    && state.northOpen
+    && areCiningLionsAligned(state.lions)
+    && runtime.lionsSettled !== false
+  ) {
     return { id: 'g7', marks: ['g7'], lines: CINING_GUIDE_SCRIPTS.g7 };
   }
 

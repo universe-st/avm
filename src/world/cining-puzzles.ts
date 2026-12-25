@@ -548,6 +548,15 @@ export class CiningPuzzles implements CiningPuzzlesApi {
     this.echoWindow.update(dtMs, reduced);
   }
 
+  /**
+   * 四尊石狮的转向动画是否全部落位（邮件 uid=277 第 4 条）：
+   * 逻辑上 `state.lions` 在按下瞬间就是对位方向，但视觉还要转完最后 90°（420ms，reduced 下瞬间落位）。
+   * 场景在 G7 的常驻触发里传这个信号，动画未落位时 G7 不播。
+   */
+  get lionsSettled(): boolean {
+    return this.lions.every((lion) => lion.settled);
+  }
+
   destroy(): void {
     if (this.destroyed) return;
     this.destroyed = true;

@@ -115,6 +115,8 @@ describe('慈宁宫敌人身份层（C3 角色表）', () => {
     expect(isCiningIdentityId(CINING_FLOWER_ID)).toBe(true);
     expect(isCiningIdentityId('east-1')).toBe(false);
     expect(isCiningIdentityId(CINING_KEY_ID)).toBe(false);
+    // 邮件 277 第 2 条：开幕剧情赐予的太监身份也不是花身份。
+    expect(isCiningIdentityId('story:eunuch')).toBe(false);
     expect(isCiningIdentityId(null)).toBe(false);
   });
 

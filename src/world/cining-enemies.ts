@@ -6,6 +6,7 @@ import { CiningDisguiseBody } from '../actors/cining-disguise';
 import {
   CINING_FLOWER_ID,
   CINING_KEY_ID,
+  CINING_STORY_EUNUCH_ID,
   ciningDisguiseDisplayLabel,
   ciningEchoSpec,
   ciningPatrolDefSignature,
@@ -514,6 +515,18 @@ export class CiningEnemies {
   restoreDisguise(): boolean {
     if (!this.alive || !disguiseActive(this.disguise)) return false;
     this.endDisguise(true);
+    return true;
+  }
+
+  /**
+   * 开幕剧情赐予的 10 秒太监善变（邮件 uid=277 第 2 条）：
+   * 按剧情刺杀太监后以太监形态进入自由探索。身份 id 是 `story:eunuch`（不是巡逻表里的
+   * 掌花太监）——不带缺角金花标记、`flowerIdentity` 为 false，不能通过花门铜镜验身；
+   * 运行时状态，不进存档。到点 / 按「恢复」走同一个 `endDisguise(true)`。
+   */
+  beginStoryEunuchDisguise(): boolean {
+    if (!this.alive) return false;
+    this.beginDisguiseIdentity(CINING_STORY_EUNUCH_ID, 'eunuch', null);
     return true;
   }
 
@@ -1351,24 +1364,29 @@ export class CiningEnemies {
   // ------------------------------------------------------------------ 善变伪装（10 秒）
 
   private beginDisguise(source: CiningEnemySpec): void {
-    this.disguise = startDisguise(source.id, source.kind);
-    const markerRole: 'flower' | null = source.role === 'flower' ? 'flower' : null;
+    this.beginDisguiseIdentity(source.id, source.kind, source.role === 'flower' ? 'flower' : null);
+  }
+
+  /** 善变唯一落地：替身贴图（按 kind + 可选的掌花标记）、隐藏本体、清攻击态、白闪 + 变形音效。 */
+  private beginDisguiseIdentity(id: string, kind: CiningEnemyKind, markerRole: 'flower' | null): void {
+    this.disguise = startDisguise(id, kind);
     if (this.disguiseBody
-      && (this.disguiseKind !== source.kind || this.disguiseMarker !== markerRole)) {
+      && (this.disguiseKind !== kind || this.disguiseMarker !== markerRole)) {
       this.disguiseBody.destroy();
       this.disguiseBody = null;
     }
     if (!this.disguiseBody) {
       this.disguiseBody = new CiningDisguiseBody(
         this.ctx.scene,
-        source.kind,
+        kind,
         this.ctx.room.size[1] * this.ctx.room.tileSize,
         markerRole,
       );
     }
-    this.disguiseKind = source.kind;
+    this.disguiseKind = kind;
     this.disguiseMarker = markerRole;
     this.disguiseBody.setVisible(true);
+    this.disguiseBody.update(0, this.ctx.player.position);
     this.ctx.player.display?.setVisible(false);
     this.attackLabelValue = null;
     this.attackStateValue = 'none';

@@ -51,12 +51,12 @@ describe('cining-garden-reveal：纵深与白雾同源', () => {
     expect(ciningRevealFromState('visible').alpha).toBeCloseTo(1 - ciningFogAlpha('visible'), 6);
   });
 
-  it('邮件 269：立物/石狮三态淡出由 0.13 派生为未知 0、已探索 0.87、当前 1', () => {
-    expect(CINING_FOG.exploredAlpha).toBe(0.13);
+  it('邮件 277 第 6 条：立物/石狮三态淡出由 0.039 派生为未知 0、已探索 0.961、当前 1', () => {
+    expect(CINING_FOG.exploredAlpha).toBe(0.039);
     expect(ciningRevealFromState('unknown').alpha).toBe(0);
-    expect(ciningRevealFromState('explored').alpha).toBeCloseTo(0.87, 12);
+    expect(ciningRevealFromState('explored').alpha).toBeCloseTo(0.961, 12);
     expect(ciningRevealFromState('visible').alpha).toBe(1);
-    expect(ciningRevealForCell(8, 54, set(), set('8,54')).alpha).toBeCloseTo(0.87, 12);
+    expect(ciningRevealForCell(8, 54, set(), set('8,54')).alpha).toBeCloseTo(0.961, 12);
     expect(ciningRevealForCell(8, 54, set('8,54'), set('8,54')).alpha).toBe(1);
   });
 

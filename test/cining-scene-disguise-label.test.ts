@@ -6,6 +6,7 @@ import {
   CINING_ECHO_ID,
   CINING_FLOWER_ID,
   CINING_KEY_ID,
+  CINING_STORY_EUNUCH_ID,
   ciningDisguiseDisplayLabel,
 } from '../src/map/core/cining-enemy-roles';
 import type { PatrolDef } from '../src/map/types';
@@ -33,6 +34,15 @@ describe('慈宁宫善变 HUD 显示名：读 CINING_ROOM.patrols.label，不显
     expect(label).toBe('掌花太监');
     expect(label).toBe(ciningDisguiseDisplayLabel(CINING_FLOWER_ID, PATROLS));
     expect(label).not.toMatch(/echo|flower|:/);
+  });
+
+  it('邮件 277 第 2 条：剧情赐予的太监身份（story:eunuch）显示「太监」，不在巡逻表也能取名', () => {
+    expect(CINING_STORY_EUNUCH_ID).toBe('story:eunuch');
+    expect(ciningDisguiseDisplayLabel(CINING_STORY_EUNUCH_ID, PATROLS)).toBe('太监');
+    expect(ciningDisguiseDisplayLabel(CINING_STORY_EUNUCH_ID, [])).toBe('太监');
+    expect(ciningDisguiseDisplayLabel(CINING_STORY_EUNUCH_ID, PATROLS)).not.toMatch(/story|eunuch|:/);
+    // 它不在巡逻表里（不是掌花太监），不能被当成 flower 身份。
+    expect(PATROLS.some((p) => p.id === CINING_STORY_EUNUCH_ID)).toBe(false);
   });
 
   it('所有巡逻都按表里的 label 返回，任何返回都不是内部 id', () => {

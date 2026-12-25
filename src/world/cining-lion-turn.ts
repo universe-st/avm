@@ -32,8 +32,13 @@ export class CiningLionTurn {
     return Math.floor(this.elapsed * LION_TURN.framesPerStep / LION_TURN.stepMs) % LION_FRAME_COUNT;
   }
 
+  /** 转向动画是否已完全落位（最后一步 `elapsed === goal * stepMs`；不看朝向是否对齐）。 */
+  get settled(): boolean {
+    return this.elapsed === this.goal * LION_TURN.stepMs;
+  }
+
   get flowing(): boolean {
-    return this.aligned && this.elapsed === this.goal * LION_TURN.stepMs;
+    return this.aligned && this.settled;
   }
 
   setState(direction: number, aligned: boolean): void {
