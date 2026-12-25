@@ -235,3 +235,14 @@ pnpm build:goldenfinger          # 金手指版 → dist/（覆盖；验证完�
 - APK 内容：两版 `.map` 0 个；发布版 `assets/www/assets/` 中 `stage-catalog`/`stage-runner`/`goldenfinger-panel`/`stage-list-modal`/`cg-stage-scene`/`battle-sandbox-scene` 0 个，金手指版 6 个按需分包齐全。
 - 坚果云（`刺客大战矿工/`）：`刺客大战矿工-Android-v0.1.116-20261225-0605-美术动效音效精修-发布版.apk` 与 `…-金手指版.apk` 上传返回 OK；旧 0.1.115 两版已清理，目录只留最新两版（另有两个历史附件 mp4/zip）。
 - 未做：实体手机全流程、两版 APK 同装冒烟（发布前人工项）；音效静音环境无法人耳盲测，`ch01_kitchen_door` 限幅补偿后的外放听感建议真机确认。
+
+## 12. 0.1.117 发版记录（2026-12-25：慈宁宫后续解谜引导）
+
+- 发版内容：`931c4c9` 落地慈宁宫后续解谜引导剧本（`src/story/ch01-cining-guide.ts`，G1–G8 + 西线补救 + G4-V 桥上观景共 76 句）、`CiningState.guidesSeen` 白名单持久化与旧档推断、`cining-puzzle.ts` 两处旧文案对齐；详见 [CH01-CINING-PUZZLE-SCRIPT.md](CH01-CINING-PUZZLE-SCRIPT.md) 与 [CINING-IMPLEMENTATION.md](CINING-IMPLEMENTATION.md) 「2026-12-25 慈宁宫后续解谜引导剧本落地」。`931c4c9` 已推送至 `origin/main`。
+- `pnpm check`（发版前）：exit 0；根 vitest **293 文件 / 3051 用例**、vendor 四包 13/281、11/314、28/426、18/404、`assets:check` 421 key / 421 URL、`assets:pass` 509/1782 全过；`node tools/check-release-version.mjs` → 0.1.117（versionCode 118）。
+- `pnpm android:release:both` exit 0；apksigner 指纹校验通过（金手指版 `c39631aacab91b1a18175905bc547da7825fce1385c28417938fafc80dcdea50`、发布版 `8e965642e1f0d78794024d225c7a5afd6b86b98182e4308aa4673a610fb7f6c5`）；两版 `tools/verify-app-icon.py` 均通过；`cordova/build.json` 已删除，`cordova/config.xml` 仅版本号改动。
+- 产物：`dist/android/assassins-vs-miners-0.1.117-goldenfinger.apk`（99,902,577 B，SHA-256 `5b4c5aee140d9526c01ec434d425592fc323d3d05e6371f0984dab40eda63612`）、`dist/android/assassins-vs-miners-0.1.117-releaseedition.apk`（99,882,141 B，SHA-256 `c1bf560fa8ef4a802a57d6ab35d8c07cbacd9bab8a4e00f507307c6af0a2e0ea`）。
+- `aapt dump badging`：金手指版 `com.universest.avm.goldenfinger` / `刺客vs矿工·金手指版`，发布版 `com.universest.avm` / `刺客vs矿工`，两版 versionCode 118 / versionName 0.1.117。
+- APK 内容：两版 `.map` 0 个；发布版 `assets/www/assets/` 中 `stage-catalog`/`stage-runner`/`goldenfinger-panel`/`stage-list-modal`/`cg-stage-scene`/`battle-sandbox-scene` 0 个，金手指版 6 个按需分包齐全。
+- 坚果云（`刺客大战矿工/`）：`刺客大战矿工-Android-v0.1.117-20261225-2134-慈宁宫解谜引导-发布版.apk` 与 `刺客大战矿工-Android-v0.1.117-20261225-2134-慈宁宫解谜引导-金手指版.apk` 上传返回 OK（发布版首次上传报 `ERROR: 上传失败：HTTP 100`，重试成功）；旧 0.1.116 两版已清理，目录只留最新两版（另有两个历史附件 mp4/zip）。按 2026-12-20 指示未做下载回读校验。
+- 未做/待人工：实体手机全流程、两版 APK 同装冒烟。
