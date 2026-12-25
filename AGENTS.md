@@ -2,7 +2,9 @@
 
 ## 0. 当前阶段
 
-**当前版本 0.1.117（versionCode 118，2026-12-25 发版）· 慈宁宫后续解谜引导剧本已落地**：真值 `src/story/ch01-cining-guide.ts`（G1–G8 + 西线补救 + G4-V 桥上观景共 76 句；稿本 [CH01-CINING-PUZZLE-SCRIPT.md](docs/CH01-CINING-PUZZLE-SCRIPT.md)），落地记录 [CINING-IMPLEMENTATION.md](docs/CINING-IMPLEMENTATION.md) 末节。口径：①视野/白雾只是表现，不写进旁白或角色台词——规则说明一律走 `systemNote: true` 黄色系统行（G1 全段 / G8 末句）；②`CiningState.guidesSeen` 白名单持久化已看段，旧档按进度推断，预览不落盘；③G1 在开幕后 `row <= 66` 触发，G3-W/G3-E 仅在主动交互被拒（`ctx.guideEvent`）时触发，`canPlayGuide()` 只在起疑/追击/出招/伪装时让位；④引导对话走 `this.dialogue` + `hardPaused()` 冻结世界，「跳过」共用 `skipOpening()` 入口但非开幕走 `finishDialogue()`；⑤桥上观景在 `pickAction()` 排返程门之后，可重复、不写进度。护栏 `test/ch01-cining-guide.test.ts`；`pnpm check` 293 文件 / 3051 用例全绿。
+**当前版本 0.1.118（versionCode 119，2026-12-26 发版）· 邮件 276–278 已交付**：①寝室交互按流程状态选行 `dormNodeLines()`（未与郑卿交互看窗只播 3 句、不含「救护车」；交互后保留原 4 句；护栏 `test/ch01-dorm-interaction-lines.test.ts`，见 docs/CH01-ACCEPTANCE.md §66）；②慈宁宫六项（规则 41d：G2 改到沉桥入画位置约 [24,45] 触发；开局刺杀后 10 秒 `story:eunuch` 太监善变；金吾卫善变中照镜被拒照常播 G3-W 且倒计时冻结；G7 等四狮转向动画落位后触发（实测 416.7ms）；屋檐/墙体入 overhead 纵深带 `ciningOverheadDepth`/`CINING_MAP_OVERHEAD`；已探索雾 `exploredAlpha` 0.13→0.039）；③御膳房 answer1 删除内心旁白（`closer: []`，台词装配 `followAnswerOutcomeLines()`；稿本 v1.11 / 规则 39）。`pnpm check` 295 文件 / 3074 用例全绿（vendor 281/314/426/404；assets 421 key）；真机尺寸证据 `.evidence/email/276`、`/277`、`/278`。
+
+**上一版本 0.1.117（versionCode 118，2026-12-25 发版）· 慈宁宫后续解谜引导剧本已落地**：真值 `src/story/ch01-cining-guide.ts`（G1–G8 + 西线补救 + G4-V 桥上观景共 76 句；稿本 [CH01-CINING-PUZZLE-SCRIPT.md](docs/CH01-CINING-PUZZLE-SCRIPT.md)），落地记录 [CINING-IMPLEMENTATION.md](docs/CINING-IMPLEMENTATION.md) 末节。口径：①视野/白雾只是表现，不写进旁白或角色台词——规则说明一律走 `systemNote: true` 黄色系统行（G1 全段 / G8 末句）；②`CiningState.guidesSeen` 白名单持久化已看段，旧档按进度推断，预览不落盘；③G1 在开幕后 `row <= 66` 触发，G3-W/G3-E 仅在主动交互被拒（`ctx.guideEvent`）时触发，`canPlayGuide()` 只在起疑/追击/出招/伪装时让位；④引导对话走 `this.dialogue` + `hardPaused()` 冻结世界，「跳过」共用 `skipOpening()` 入口但非开幕走 `finishDialogue()`；⑤桥上观景在 `pickAction()` 排返程门之后，可重复、不写进度。护栏 `test/ch01-cining-guide.test.ts`；`pnpm check` 293 文件 / 3051 用例全绿。
 
 **上一版本 0.1.116（versionCode 117）· 第五轮「美术·动效·音效精修轮」已发版（2026-12-25）**：见 [VISUAL-POLISH-2026-12-24.md](docs/VISUAL-POLISH-2026-12-24.md)（6 个子代理模块：标题/开幕、御膳房与慈宁宫氛围、HUD/暂停菜单、寝室/金殿演出、战斗反馈闭环、音效/BGM 专项；逐项合入 main 并逐封邮件汇报 kuangthree@qq.com；最终主测 292 文件 / 3023 用例）。上一轮：第四轮全量代码审查与优化（2026-12-24）见 [OPTIMIZATION-2026-12-24.md](docs/OPTIMIZATION-2026-12-24.md)（正确性/性能/构建工具加固；发布版主包去掉 dev/stage-* 减少约 31 kB）。基线 0.1.114（文档/记忆整理基线，2026-12-22）：文档地图见 **[docs/INDEX.md](docs/INDEX.md)**（按「入口 / 契约 / 有效设计 / 记录 / 历史计划 / ADR」分类，新增或移动文档必须同步）。最近交付：0.1.110–0.1.112 邮件 266–275（慈宁宫回程御膳房与多轮美术/白雾/水面修正、慈宁宫 28 句开幕、闪避专属反馈与 65% 时机）；0.1.113（太监专属立绘改用 Seedream 5.5 原生 Alpha 重新生成、战斗暴击强化 56px 标语/64px 伤害/红金爆裂）；0.1.114（慈宁宫开幕润色稿：旁白统一第二人称、补变身内心独白）。发版提交 `d7f3c00` 之后的 `5ba7c1d`（太监台词改「得了新主子的宠」）及本轮 6 项美术/音效精修已随 0.1.116 打包进 APK。实体手机全流程、两版 APK 同装冒烟仍是发布前人工项。完整文档索引与每篇状态以 [docs/INDEX.md](docs/INDEX.md) 为准。
 
@@ -309,6 +311,34 @@ pnpm smoke:lifecycle        # 真浏览器生命周期冒烟（需本机 playwri
       再走 `attackLabel` / `attack()`。**不要**把恢复键接进第四幕剧本善变（会破坏跟随 / 应答 / 疑心 / 过场节拍）。
     - 护栏 `test/attack-slot.test.ts`（纯逻辑 + 两 HUD 公共接线 + 两场景恢复入口 / 幂等 / 理论重叠分支）；
       实机证据与说明见 `docs/CH01-ACCEPTANCE.md` §65、`.evidence/email/265/`。
+41d. **慈宁宫六项修改（2026-12-25 邮件 uid=277）**：
+    - **G2 触发点**：`src/story/ch01-cining-guide.ts` 的 `atCiningSunkenBridgeView()` / `CINING_G2_VIEW`
+      （cols 16–32 × rows 42–46）——刚进南岸三岔（rows 48–57）不再播，走上池心石堤、水下沉桥进入画面才播
+      （用户截图站位约 `[24,45]`）；仍是每帧收敛、只播一次写 `guidesSeen`。别再改回 `inCiningZone('southBank')`。
+    - **开幕刺杀后的 10 秒善变**：`finishOpening()`（自然播完 / 跳过同一收尾）调
+      `CiningEnemies.beginStoryEunuchDisguise()`：身份 `CINING_STORY_EUNUCH_ID='story:eunuch'`、无掌花标记、
+      `flowerIdentity=false`（铜镜验身不通过）、HUD 名牌由 `ciningDisguiseDisplayLabel` 的剧情身份表给「太监」、
+      10 秒走现有 `tickDisguise`/`endDisguise(true)`（倒计时只在世界推进段扣，对话/菜单冻结）；纯运行时状态，
+      不进 `CiningState`/存档；读档 / 战斗返场 / 再次进入（`openingEntry !== 'play'`）不经过 `finishOpening` 不会重复。
+    - **金吾卫善变中照镜被拒**：`canPlayGuide(allowDisguise=false)` 只在 `allowDisguise=true` 时放行伪装期；
+      `flushGuideTriggers()` 先用 `canPlayGuide(true)` 消费瞬时被拒事件（`mirror-rejected → G3-W`、`lock-rejected → G3-E`），
+      常驻位置/状态引导（含 G1/G2/G7 等）仍等 `disguiseId === null`；对话冻结世界不吃变身倒计时。
+    - **G7 等石狮落位**：`CiningLionTurn.settled`（`elapsed === goal*stepMs`）→ `CiningLionVisual.settled` →
+      `CiningPuzzles.lionsSettled`；场景传 `nextCiningGuide(..., { lionsSettled })`，动画未落位时 G7 不播
+      （读档 / reduced 瞬时落位时 `settled=true` 可立即触发）。`flowing` 仍要求 `aligned && settled`。
+    - **屋檐/墙体 overhead 纵深机制（物品 5 通用防复发）**：`tools/compose-cining-map.py` 把 `draw_walls` 实际画到的
+      墙格按行合并、跨底图块切开输出 `CINING_MAP_OVERHEAD`（55 段，源矩形 + 世界矩形 + `bottomY`，不新增图片资源）。
+      `src/world/cining-overhead.ts` 是唯一契约：`ciningOverheadDepth(bottomY)` 直接走 `characterDepth`（与
+      `ciningPropDepth` 同表）、`ciningOverheadReveal(keys, visible, explored)` 与立物/石狮雾三态同源（不写死雾值）；
+      `ciningOverheadCells()` 把 55 段展开成**逐墙格**（1652 格、48×48 源像素 → 96×96 设计 px）裁帧：
+      `CiningGarden.buildOverhead()` 从同一张底图纹理按格裁帧、按 `ciningOverheadDepth((row+1)*96)` 重绘到角色带，
+      `syncOverhead()` 按格收敛雾态（整段共用一张图会因一格可见点亮整段 → 穿雾漏光，必须按格）。
+      新增任何高出地面的墙檐/屋顶/立物都必须走这张 y 表比较，不要写魔法 depth；底图合成改了墙就重跑 `compose-cining-map.py`。
+      护栏 `test/ch01-cining-mail277.test.ts`（55 段元数据覆盖/不重叠/块内、逐墙格裁帧 1652、SE/SW 石狮问题位置纵深回归、
+      按格雾三态不穿雾、garden 裁帧/静止不重算/销毁）。
+    - **已探索雾**：`CINING_FOG.exploredAlpha` 0.13 → **0.039**（×0.30）；`unknownAlpha=1`、visible=0 与全部派生路径不变。
+    - 护栏 `test/cining-fog.test.ts`、`test/cining-garden-reveal.test.ts`、`test/ch01-cining-guide.test.ts`、
+      `test/ch01-cining-opening.test.ts`、`test/ch01-cining-mail277.test.ts`；实机证据 `.evidence/email/277/`。
 42. **切换场景期间加载页必须撑到新场景画完第一帧（2026-12-05 用户实机「跳过之后黑屏很久」）**：
     资源 `ready` 只代表**下载**完；新场景 `create()` 还要上传纹理、建房间/迷雾，桌面实测约 0.5s、
     手机上更长。加载页按 `ready + 120ms` 撤掉，这段就是纯黑；CG → 场景的静默门禁
@@ -1030,7 +1060,7 @@ pnpm smoke:lifecycle        # 真浏览器生命周期冒烟（需本机 playwri
   `__avmKitchen()` 读 `{phase, disguised, followStep, followStop, followSuspicion, flightAttempt, answerOpen, flightOpen, pairMai, player}`。
   - 跟随：老麦沿 (15,36)→(15,4) 逐段走（路点真值 `FOLLOW_PATH_TILES`），到应答点/门卫/门前站住等玩家（>4.5 格挂「跟上来」）。
   - 应答：问题播完 **120ms 后**弹三选一（`嗯/不错/对头`；2.5s 超时算没接）；**任一应声都行，只有超时 +1**；
-    每段收尾句（内心/小白提醒）在应答与超时两条分支都播。疑心满 3 点 → `triggerFollowEarly()`：
+    收尾句（answer2 的内心句、answer3 的小白提醒；answer1 的收尾句已按 2026-12-25 邮件 uid=278 删除）在应答与超时两条分支都播。疑心满 3 点 → `triggerFollowEarly()`：
     老麦当场停步回头、跳过剩余路点与门卫核验，从「你以前从来不这么敷衍我」接。
   - 疑心：只有两条持续型规则——跟丢（老麦在走、>4.5 格**持续 2 秒**）+1、明确走到前头（领先 >1.5 格
     **持续 1.2 秒**、横向 ≤3 格）+1；他站住等人时不涨；**贴身跑不再 +1**（§49 的 bug 就是它）。不显示数字。

@@ -246,3 +246,14 @@ pnpm build:goldenfinger          # 金手指版 → dist/（覆盖；验证完�
 - APK 内容：两版 `.map` 0 个；发布版 `assets/www/assets/` 中 `stage-catalog`/`stage-runner`/`goldenfinger-panel`/`stage-list-modal`/`cg-stage-scene`/`battle-sandbox-scene` 0 个，金手指版 6 个按需分包齐全。
 - 坚果云（`刺客大战矿工/`）：`刺客大战矿工-Android-v0.1.117-20261225-2134-慈宁宫解谜引导-发布版.apk` 与 `刺客大战矿工-Android-v0.1.117-20261225-2134-慈宁宫解谜引导-金手指版.apk` 上传返回 OK（发布版首次上传报 `ERROR: 上传失败：HTTP 100`，重试成功）；旧 0.1.116 两版已清理，目录只留最新两版（另有两个历史附件 mp4/zip）。按 2026-12-20 指示未做下载回读校验。
 - 未做/待人工：实体手机全流程、两版 APK 同装冒烟。
+
+## 13. 0.1.118 发版记录（2026-12-26：邮件 276–278）
+
+- 发版内容：①uid=276 寝室交互按流程状态选行（`dormNodeLines()`：未与郑卿交互看窗只播前 3 句，不含「救护车」；交互后保留原 4 句；其余交互点审计不改）；②uid=277 慈宁宫六项（G2 改到沉桥入画位置 `CINING_G2_VIEW` rows 42–46 触发；开幕 `finishOpening()` 后 10 秒 `story:eunuch` 太监善变，非花身份不落盘；金吾卫善变中照镜被拒照常播 G3-W 且对话冻结倒计时；G7 等四狮落位 `lionsSettled` 后触发（实测 416.7ms）；屋檐/墙体入 overhead 纵深带 `CINING_MAP_OVERHEAD` / `cining-overhead.ts` 通用机制；已探索雾 `exploredAlpha` 0.13→0.039）；③uid=278 御膳房 answer1 删除内心旁白（`closer: []`，装配 `followAnswerOutcomeLines()`，稿本 v1.11）。详见 AGENTS 规则 41d、docs/CH01-ACCEPTANCE.md §66、docs/CINING-IMPLEMENTATION.md 末节。
+- `pnpm check`（发版前，领队全量重跑）：exit 0；根 vitest **295 文件 / 3074 用例**、vendor 四包 13/281、11/314、28/426、18/404、`assets:check` 421 key / 421 URL、`assets:pass` 509/1782 全过；`node tools/check-release-version.mjs` → 0.1.118（versionCode 119）。
+- `pnpm android:release:both` exit 0；apksigner 指纹校验通过（金手指版 `c39631aacab91b1a18175905bc547da7825fce1385c28417938fafc80dcdea50`、发布版 `8e965642e1f0d78794024d225c7a5afd6b86b98182e4308aa4673a610fb7f6c5`）；两版 `tools/verify-app-icon.py` 均通过；`cordova/build.json` 已删除，`cordova/config.xml` 仅版本号改动。
+- 产物：`dist/android/assassins-vs-miners-0.1.118-goldenfinger.apk`（99,904,800 B，SHA-256 `6c0b1722e98aa0da5139f97a9ba4ceca561ebe668557b3f24ec9a8619c99f752`）、`dist/android/assassins-vs-miners-0.1.118-releaseedition.apk`（99,884,441 B，SHA-256 `98c6d31aace6d53e0fa95d5d1cbc2a8da75abc3dcbb42d8cf1cbf9cecbedeb0d`）。
+- `aapt dump badging`：金手指版 `com.universest.avm.goldenfinger` / `刺客vs矿工·金手指版`，发布版 `com.universest.avm` / `刺客vs矿工`，两版 versionCode 119 / versionName 0.1.118。
+- APK 内容：两版 `.map` 0 个；发布版 `assets/www/assets/` 中 `stage-catalog`/`stage-runner`/`goldenfinger-panel`/`stage-list-modal`/`cg-stage-scene`/`battle-sandbox-scene` 0 个，金手指版 6 个按需分包齐全。
+- 坚果云（`刺客大战矿工/`）：`刺客大战矿工-Android-v0.1.118-20261226-0010-发布版.apk` 与 `刺客大战矿工-Android-v0.1.118-20261226-0010-金手指版.apk` 上传返回 OK；旧 0.1.117 两版已清理，目录只留最新两版（另有两个历史附件 mp4/zip）。按 2026-12-20 指示未做下载回读校验。
+- 未做/待人工：实体手机全流程、两版 APK 同装冒烟；277 回信里已向用户列明三条待拍板口径（跳过开幕也给 10 秒、G1 延后到变身结束补播、overhead 墙檐不再蒙薄雾）。
