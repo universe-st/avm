@@ -129,6 +129,16 @@ import { DialogueReading } from '../ui/dialogue-reading';
 import { StoryControls } from '../ui/story-controls';
 import { EmotionBubble } from '../ui/emotion-bubble';
 import { openDialogueHistory } from '../ui/history-modal';
+import {
+  CINING_GUIDE_SCRIPTS,
+  CINING_OBSERVE_LABEL,
+  ciningObservationSpot,
+  ciningRejectedGuidePlan,
+  nextCiningGuide,
+  type CiningGuideEvent,
+  type CiningGuideId,
+  type CiningGuideRuntimeTag,
+} from '../story/ch01-cining-guide';
 
 /**
  * 慈宁宫 · 探索场景（C2 主整合，`docs/CINING-IMPLEMENTATION.md`）。
@@ -358,6 +368,23 @@ export class Ch01CiningScene extends UIScene {
   private openingLog: Array<{ readonly lineIndex: number; readonly speaker: string; readonly text: string }> = [];
   private openingCueLog: Array<{ readonly cue: CiningOpeningCue; readonly at: number }> = [];
 
+  /**
+   * 慈宁宫后续解谜引导（`src/story/ch01-cining-guide.ts`，2026-12-25）：
+   * 当前引导段标签、最近一段的逐句日志（验收只读）、待消费的瞬时被拒事件。
+   * 持久化的「已播过」标记在 `this.state.guidesSeen`（随周目/存档/carry 走）。
+   */
+  private activeGuideId: CiningGuideRuntimeTag | null = null;
+  private guideLog: Array<{
+    readonly id: CiningGuideRuntimeTag | null;
+    readonly lineIndex: number;
+    readonly speaker: string;
+    readonly text: string;
+  }> = [];
+  private guidePending: { mirrorRejected: boolean; lockRejected: boolean } = {
+    mirrorRejected: false,
+    lockRejected: false,
+  };
+
   // ------------------------------------------------------------------ 对话（慈宁宫开幕 / 与御膳房同一套面板）
   private dialogue: DialoguePlayer | null = null;
   /** 对话立绘：每句按 `src/story/portraits.ts` 换脸；SHUTDOWN 销毁、create 重建。 */
@@ -396,7 +423,7 @@ export class Ch01CiningScene extends UIScene {
   private noticeUntil = 0;
   private currentAction: { readonly label: string; readonly at: MapPoint; readonly run: () => void } | null = null;
   private lastNotice = '';
-  private lastActionSource: 'puzzle' | 'pickup' | 'chest' | 'return' | null = null;
+  private lastActionSource: 'puzzle' | 'pickup' | 'chest' | 'return' | 'observe' | null = null;
   /** 探索获得物品（寝室同款 DormPickup 卡片）：每帧 sync、SHUTDOWN 清理。 */
   private explorePickup: ExplorePickup | null = null;
 
@@ -528,6 +555,9 @@ export class Ch01CiningScene extends UIScene {
     this.openingRunId = 0;
     this.openingLog = [];
     this.openingCueLog = [];
+    this.activeGuideId = null;
+    this.guideLog = [];
+    this.guidePending = { mirrorRejected: false, lockRejected: false };
     this.dialogue = null;
     this.dialogueOnDone = null;
     this.historyModal = null;
@@ -710,6 +740,7 @@ export class Ch01CiningScene extends UIScene {
       battle: (request: CiningBattleRequest) => this.requestBattle(request),
       isWorldPaused: () => this.hardPaused() || this.enemies?.busy === true,
       now: () => this.time.now,
+      guideEvent: (event: CiningGuideEvent) => this.handleGuideEvent(event),
       safeAreaTop: () => this.mvvm.root.safeAreaInsets.top,
     };
     if (this.preview || this.debug) {
@@ -826,6 +857,13 @@ export class Ch01CiningScene extends UIScene {
       return;
     }
 
+    // 后续解谜引导对话（ch01-cining-guide）：世界冻结，只推进对话本身（与御膳房同一套逐字/自动）。
+    if (this.dialogue) {
+      this.updateGuideDialogue(Math.min(100, Math.max(0, delta)));
+      if (this.ready) this.updateVision(delta);
+      return;
+    }
+
     // pendingBattle 必须在 hardPaused() 早退**之前**消费：玩家在帧间按 K / 点攻击键时
     // `requestBattle()` 已把 pendingBattle 置上，而 `hardPaused()` 包含它——
     // 若先判 hardPaused 就会永远卡在 pendingBattle=true、不切战斗（C3 2026-12-19 实测）。
@@ -866,6 +904,7 @@ export class Ch01CiningScene extends UIScene {
     this.garden?.update(delta);
     // 机关改了 state 可能没自己 changed()（例如纯表现阶段）；room 引用变了就补一次同步。
     this.flushExploreSave();
+    this.flushGuideTriggers();
     this.updateNear();
     this.syncMarkersAndBar(false);
   }
@@ -954,6 +993,7 @@ export class Ch01CiningScene extends UIScene {
   private hardPaused(): boolean {
     return !this.ready
       || this.openingActive
+      || this.dialogue !== null
       || this.warping
       || this.expelling
       || this.pendingBattle !== null
@@ -1148,8 +1188,23 @@ export class Ch01CiningScene extends UIScene {
     };
   }
 
-  /** 交互动作选择：机关 > 地面拾取 > 宝箱 > 南门洞返回御膳房（契约顺序，不按距离抢）。 */
-  private pickAction(): { action: { readonly label: string; readonly at: MapPoint; readonly run: () => void }; source: 'puzzle' | 'pickup' | 'chest' | 'return' } | null {
+  /**
+   * 桥上「观景」交互（G4-V，2026-12-25）：对应半桥已浮起可走、玩家站在桥面中段 1.2 格内。
+   * 可重复的彩蛋交互，不改机关、不写进度；优先级排在返程门之后。
+   */
+  private observationAction(): { readonly label: string; readonly at: MapPoint; readonly run: () => void } | null {
+    if (!this.room || !this.player || !this.state) return null;
+    const spot = ciningObservationSpot(this.player.position, this.room.tileSize, this.room.origin, this.state);
+    if (!spot) return null;
+    return {
+      label: CINING_OBSERVE_LABEL,
+      at: spot.at,
+      run: () => this.playObservation(),
+    };
+  }
+
+  /** 交互动作选择：机关 > 地面拾取 > 宝箱 > 南门洞返回御膳房 > 桥上观景（契约顺序，不按距离抢）。 */
+  private pickAction(): { action: { readonly label: string; readonly at: MapPoint; readonly run: () => void }; source: 'puzzle' | 'pickup' | 'chest' | 'return' | 'observe' } | null {
     if (!this.player) return null;
     const feet = this.player.position;
     const inReach = (at: MapPoint): boolean => Math.hypot(at.x - feet.x, at.y - feet.y) <= ACTION_REACH;
@@ -1161,6 +1216,8 @@ export class Ch01CiningScene extends UIScene {
     if (chest && inReach(chest.at)) return { action: chest, source: 'chest' };
     const kitchenReturn = this.kitchenReturnAction();
     if (kitchenReturn) return { action: kitchenReturn, source: 'return' };
+    const observe = this.observationAction();
+    if (observe) return { action: observe, source: 'observe' };
     return null;
   }
 
@@ -2217,6 +2274,114 @@ export class Ch01CiningScene extends UIScene {
     this.player?.sync();
   }
 
+  // ------------------------------------------------------------------ 后续解谜引导（ch01-cining-guide）
+
+  /** 机关模块抛出的瞬时交互被拒事件（照镜被拒 / 无钥开锁被拒）先入队，帧末按安全态弹出。 */
+  private handleGuideEvent(event: CiningGuideEvent): void {
+    if (event === 'mirror-rejected') this.guidePending.mirrorRejected = true;
+    else if (event === 'lock-rejected') this.guidePending.lockRejected = true;
+  }
+
+  /** 引导对话（非开幕）推进一帧：与开幕/御膳房同一套 StoryControls + DialogueReading。 */
+  private updateGuideDialogue(dtMs: number): void {
+    if (!this.dialogue) return;
+    if (
+      this.mvvm.modal.top !== null ||
+      this.menuModal?.open === true ||
+      this.exitModal?.open === true ||
+      this.questPanel?.open === true ||
+      this.historyModal?.open === true
+    ) {
+      return;
+    }
+    if (this.reading.pressed || this.story.blocked) return;
+    if (this.story.due(dtMs)) {
+      this.advanceDialogue();
+      return;
+    }
+    this.handleDialogueEvents(this.dialogue.tick(dtMs));
+  }
+
+  /**
+   * 当前是否适合弹出引导对话：自由可操作、不在追击/警觉、不在伪装/出招/锁定态。
+   * 被挡期间条件不满足就延后到安全时再播（不丢事件；常驻触发每帧重判）。
+   */
+  private canPlayGuide(): boolean {
+    if (!this.ready || this.dialogue !== null || this.openingActive) return false;
+    if (this.hardPaused()) return false;
+    const enemies = this.enemies;
+    if (enemies && (enemies.busy || enemies.underWatch || enemies.disguiseId !== null)) return false;
+    return true;
+  }
+
+  /**
+   * 引导触发收敛（自由探索每帧末尾调一次）：
+   * 1. 清掉过期瞬时事件（门已开 / 该段已看过）；
+   * 2. 瞬时被拒事件优先（照镜被拒 → G3-W；无钥开锁 → G3-E 分支 A）；
+   * 3. 常驻状态/位置触发 `nextCiningGuide()`（G1/G2/G3-W-R/G4-W/G4-E/G5/G3-E-B/G6/G7/G8）。
+   */
+  private flushGuideTriggers(): void {
+    if (!this.state || !this.player || !this.room) return;
+    const state = this.state;
+    if (state.westDoor || state.guidesSeen.includes('g3w')) this.guidePending.mirrorRejected = false;
+    if (state.eastDoor || state.guidesSeen.includes('g3e')) this.guidePending.lockRejected = false;
+    if (!this.canPlayGuide()) return;
+    if (this.guidePending.mirrorRejected) {
+      this.guidePending.mirrorRejected = false;
+      const plan = ciningRejectedGuidePlan('mirror-rejected', state);
+      if (plan) {
+        this.startGuideDialogue(plan.id, plan.marks, plan.lines);
+        return;
+      }
+    }
+    if (this.guidePending.lockRejected) {
+      this.guidePending.lockRejected = false;
+      const plan = ciningRejectedGuidePlan('lock-rejected', state);
+      if (plan) {
+        this.startGuideDialogue(plan.id, plan.marks, plan.lines);
+        return;
+      }
+    }
+    const tile = worldToTile(this.room, this.player.position);
+    const plan = nextCiningGuide(state, tile, this.enemies?.disguiseId ?? null);
+    if (plan) this.startGuideDialogue(plan.id, plan.marks, plan.lines);
+  }
+
+  /**
+   * 播一段引导对话；自然播完或跳过都走 `finishDialogue()` → 同一个 `onDone`：
+   * 把 `marks` 写入 `state.guidesSeen` 并提交（预览只写内存样本、不落盘）。
+   * `important=false`：短引导不弹「未读完确认」框，跳过一步到位。
+   */
+  private startGuideDialogue(
+    id: CiningGuideRuntimeTag,
+    marks: readonly CiningGuideId[],
+    lines: readonly DialogueLine[],
+  ): void {
+    if (!this.canPlayGuide()) return;
+    this.activeGuideId = id;
+    this.guideLog = [];
+    // 引导对话框接住刚才的短通知内容（若干段的首句就是同一件事的展开），避免上下同时重复一行。
+    this.notice.value = '';
+    this.noticeUntil = 0;
+    this.startDialogue(lines, () => {
+      this.activeGuideId = null;
+      let dirty = false;
+      for (const mark of marks) {
+        if (!this.state.guidesSeen.includes(mark)) {
+          this.state.guidesSeen.push(mark);
+          dirty = true;
+        }
+      }
+      if (dirty) this.commitStateNow();
+    }, false);
+  }
+
+  /** G4-V · 桥上观景：可重复彩蛋交互，不写 `guidesSeen`、不改机关状态。 */
+  private playObservation(): void {
+    if (!this.canPlayGuide()) return;
+    this.startGuideDialogue('observe', [], CINING_GUIDE_SCRIPTS.observe);
+  }
+
   // ------------------------------------------------------------------ 对话面板（与寝室/御膳房同一套）
 
   private releaseUiFocus(): void {
@@ -2275,6 +2440,13 @@ export class Ch01CiningScene extends UIScene {
               text: event.line.text,
             });
             this.onOpeningBeatLine(event.index);
+          } else if (this.activeGuideId !== null) {
+            this.guideLog.push({
+              id: this.activeGuideId,
+              lineIndex: event.index,
+              speaker: event.line.speaker ?? '',
+              text: event.line.text,
+            });
           }
         }
         this.recordHistory(event);
@@ -2336,9 +2508,19 @@ export class Ch01CiningScene extends UIScene {
     this.syncHud();
   }
 
-  /** 跳过：与自然播完走同一个 `finishOpening('skip')`（幂等、清干净、置已看、还控制权）。 */
+  /**
+   * 「跳过」按钮唯一入口：
+   * - 开幕：与自然播完走同一个 `finishOpening('skip')`（幂等、清干净、置已看、还控制权）；
+   * - 后续解谜引导：与自然播完走同一个 `finishDialogue()`（onDone 写 `guidesSeen`、收脸与面板）。
+   */
   private skipOpening(): void {
-    if (!this.openingActive) return;
+    if (!this.openingActive) {
+      if (!this.dialogue) return;
+      this.cancelAutoAdvance();
+      this.story.reset();
+      this.finishDialogue();
+      return;
+    }
     this.cancelAutoAdvance();
     this.story.reset();
     this.finishOpening('skip');
@@ -2387,6 +2569,9 @@ export class Ch01CiningScene extends UIScene {
     // 过场清理（邮件 uid=275）：清替身/气泡/延时器/攻击控制器，取消可能挂着的 stab 定时器；
     // 迟到的 tween/delayedCall 回调第一件事都是 lifecycle.isLive(runId)，不会打进下一轮。
     this.disposeOpeningObjects();
+    this.activeGuideId = null;
+    this.guideLog = [];
+    this.guidePending = { mirrorRejected: false, lockRejected: false };
     this.historyModal?.close('scene');
     this.historyModal = null;
     this.story.reset();
@@ -2489,6 +2674,10 @@ export class Ch01CiningScene extends UIScene {
             return this.debugSnapshot();
           },
           skipOpening: (): unknown => {
+            this.skipOpening();
+            return this.debugSnapshot();
+          },
+          skipGuide: (): unknown => {
             this.skipOpening();
             return this.debugSnapshot();
           },
@@ -2644,6 +2833,16 @@ export class Ch01CiningScene extends UIScene {
         log: this.openingLog,
         cues: this.openingCueLog,
       },
+      /** 后续解谜引导（ch01-cining-guide）验收快照：已看标记 / 当前段 / 最近一段逐句日志 / 待消费被拒事件。 */
+      guides: {
+        seen: this.state ? [...this.state.guidesSeen] : [],
+        activeId: this.activeGuideId,
+        log: this.guideLog,
+        pending: { ...this.guidePending },
+      },
+      /** G4-V 桥上观景：当前脚位是否落在可用观景交互半径内（验收只读）。 */
+      observeReachable: this.room && this.player
+        && ciningObservationSpot(this.player.position, this.room.tileSize, this.room.origin, this.state) !== null,
       battleId: CINING_BATTLE_ID,
       camera: {
         scrollX: Math.round(this.cameras.main.scrollX),

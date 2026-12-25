@@ -22,6 +22,7 @@ import {
 } from '../src/story/ch01-kitchen-follow';
 import { PALACE_BEATS } from '../src/story/ch01-palace';
 import { CINING_OPENING_LINES } from '../src/story/ch01-cining-opening';
+import { CINING_GUIDE_SCRIPTS } from '../src/story/ch01-cining-guide';
 import { PROLOGUE_CUES } from '../src/story/prologue';
 import { dialogueLayout, balanceDialogueLine, isForbiddenLineStart, isTokenChar } from '../src/story/dialogue';
 import { paginateText } from '../src/story/dialogue-player';
@@ -105,6 +106,11 @@ function allStoryTexts(): { id: string; text: string }[] {
   CINING_OPENING_LINES.forEach((line, index) =>
     texts.push({ id: `cining-opening/line[${index}]`, text: line.text }),
   );
+  for (const [key, lines] of Object.entries(CINING_GUIDE_SCRIPTS)) {
+    (lines as readonly { readonly text: string }[]).forEach((line, index) =>
+      texts.push({ id: `cining-guide/${key}[${index}]`, text: line.text }),
+    );
+  }
   const extra = [
     ...CH01_PREP_ALL_LINES, ...battle.FIRST_BATTLE_MOVE_PRE_LINES, ...battle.FIRST_BATTLE_MOVE_POST_LINES,
     ...battle.FIRST_BATTLE_GUARD_PRE_LINES, ...battle.FIRST_BATTLE_GUARD_POST_LINES,

@@ -26,6 +26,9 @@ import type { Facing, MapPoint, RoomDef } from '../map/types';
  */
 import type { CiningState } from '../app/cining-state';
 export type { CiningState };
+import type { CiningGuideEvent } from '../story/ch01-cining-guide';
+/** 解谜引导的瞬时交互事件（照镜被拒 / 无钥开锁被拒）；常驻触发由场景按状态与位置收敛。 */
+export type { CiningGuideEvent };
 
 /** 一场探索内的可交互动作（机关 / 拾取 / 宝箱都返回它）。 */
 export interface CiningAction {
@@ -238,6 +241,11 @@ export interface CiningContext {
   isWorldPaused(): boolean;
   /** 场景时间（毫秒）。 */
   now(): number;
+  /**
+   * 解谜引导的瞬时交互事件（照镜被拒 / 无钥开锁被拒）回调。
+   * 场景据此在安全可操作时弹对应引导段；纯表现，不影响机关判定。
+   */
+  guideEvent?(event: CiningGuideEvent): void;
   /** 顶部安全区（设计 px，只读）：公共攻击控制器的锁定徽标避让用；省略按 0。 */
   readonly safeAreaTop?: () => number;
   /** 调试传送（仅预览/DEV 取证用；正式流程不接线）。 */

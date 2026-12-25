@@ -1,4 +1,5 @@
 import {
+  areCiningLionsAligned,
   CINING_LION_INITIAL,
   CINING_LION_TARGET,
   CINING_LION_COUNT,
@@ -12,6 +13,11 @@ import {
 import { CINING_POINTS, CINING_ROOM } from '../map/rooms/ch01-cining';
 import type { MapPoint } from '../map/types';
 import type { RunStateV1 } from '../rpg/run-state';
+import {
+  CINING_GUIDE_IDS,
+  legacyCiningGuideIds,
+  type CiningGuideId,
+} from '../story/ch01-cining-guide';
 
 /**
  * 慈宁宫本区的世界状态（C5 · `docs/CINING-IMPLEMENTATION.md`）。
@@ -65,6 +71,11 @@ export interface CiningState {
   keyDrop: MapPoint | null;
   /** 已探索格键（`"列,行"`，与 C2 的雾记忆共用同一套键）。 */
   explored: string[];
+  /**
+   * 已播完（或跳过）的慈宁宫后续解谜引导段落 id（`src/story/ch01-cining-guide.ts`）。
+   * 每段只播一次；旧档没有这个字段时按已有进度推断，不回头补播已走过的段。
+   */
+  guidesSeen: CiningGuideId[];
 }
 
 /** 持久化快照：`CiningState` + 开箱记录（C5 专属，不进 `run.flags`）。 */
@@ -112,6 +123,7 @@ export function newCiningState(): CiningState {
     flowerRespawnMs: CINING_FLOWER_PRESENT_MS,
     keyDrop: null,
     explored: [],
+    guidesSeen: [],
   };
 }
 
@@ -202,6 +214,16 @@ function sanitizeKeyDrop(value: unknown): MapPoint | null {
   return { x: point.x, y: point.y };
 }
 
+/** 引导段 id 白名单：只收已知 id、去重、按 `CINING_GUIDE_IDS` 固定顺序排。 */
+function sanitizeGuideIds(value: unknown): CiningGuideId[] {
+  if (!Array.isArray(value)) return [];
+  const received = new Set<string>();
+  for (const raw of value) {
+    if (typeof raw === 'string') received.add(raw);
+  }
+  return CINING_GUIDE_IDS.filter((id) => received.has(id));
+}
+
 function inCiningWorld(x: number, y: number): boolean {
   return (
     x >= CINING_ROOM.origin.x &&
@@ -238,6 +260,8 @@ export function sanitizeCiningSnapshot(value: unknown): CiningSnapshotV1 {
   const westBridge = bool(raw.westBridge) && westDoor;
   const eastBridge = bool(raw.eastBridge) && eastDoor;
   const northOpen = westBridge && eastBridge;
+  const completed = bool(raw.completed);
+  const lions = sanitizeLions(raw.lions);
   let keyDrop = sanitizeKeyDrop(raw.keyDrop);
   if (hasKey) keyDrop = null;
   else if (keyDrop === null && cleared.includes(CINING_KEY_ID)) {
@@ -272,6 +296,23 @@ export function sanitizeCiningSnapshot(value: unknown): CiningSnapshotV1 {
     bool(raw.completed) ||
     hasKey;
   const openingSeen = typeof raw.openingSeen === 'boolean' ? raw.openingSeen : legacyProgress;
+  /**
+   * 解谜引导（2026-12-25）：已有 `guidesSeen` 字段按白名单规整；旧档（没有该字段）
+   * 按已有进度推断已走过的段，避免读旧档时把已完成的步骤再播一遍。
+   */
+  const guidesSeen: CiningGuideId[] = Array.isArray(raw.guidesSeen)
+    ? sanitizeGuideIds(raw.guidesSeen)
+    : legacyCiningGuideIds({
+        explored: explored.length > 0,
+        westDoor,
+        eastDoor,
+        westBridge,
+        eastBridge,
+        northOpen,
+        completed,
+        hasKey,
+        aligned: areCiningLionsAligned(lions),
+      });
   return {
     openingSeen,
     westDoor,
@@ -279,13 +320,14 @@ export function sanitizeCiningSnapshot(value: unknown): CiningSnapshotV1 {
     westBridge,
     eastBridge,
     northOpen,
-    completed: bool(raw.completed),
+    completed,
     hasKey,
-    lions: sanitizeLions(raw.lions),
+    lions,
     cleared,
     flowerRespawnMs,
     keyDrop,
     explored,
+    guidesSeen,
     chests,
   };
 }
@@ -314,6 +356,7 @@ export function readCiningState(run: RunStateV1): CiningState {
     flowerRespawnMs: snapshot.flowerRespawnMs,
     keyDrop: snapshot.keyDrop === null ? null : { ...snapshot.keyDrop },
     explored: [...snapshot.explored],
+    guidesSeen: [...snapshot.guidesSeen],
   };
 }
 
@@ -332,6 +375,7 @@ function snapshotOf(state: CiningState, chests: readonly string[]): CiningSnapsh
     flowerRespawnMs: state.flowerRespawnMs,
     keyDrop: state.keyDrop,
     explored: state.explored,
+    guidesSeen: state.guidesSeen,
     chests,
   });
 }

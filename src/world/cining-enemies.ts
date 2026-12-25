@@ -376,6 +376,17 @@ export class CiningEnemies {
     return this.echo !== null;
   }
 
+  /**
+   * 只读：是否有存活敌人正处于起疑 / 追击 / 搜寻（引导提示在这些状态下延后，不打断节奏）。
+   * 判定只读 `PatrolUnit.phase`（`patrol` / `return` 以外的三种紧张相位）。
+   */
+  get underWatch(): boolean {
+    return this.live.some((entry) => {
+      const phase = entry.unit.phase;
+      return phase === 'suspicious' || phase === 'chase' || phase === 'search';
+    });
+  }
+
   // ------------------------------------------------------------------ 场景输入
 
   /**

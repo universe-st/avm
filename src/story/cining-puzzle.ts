@@ -66,7 +66,7 @@ export const CINING_PUZZLE_NOTICES = {
   bothBridges: '两半桥相接，双闩缩回。',
   lionMisaligned: '水从兽口滴在断槽上，停了。',
   lionLocked: '四狮已定住，水纹不再动。',
-  lionsSolved: '四段水路首尾相接，池中花影合成整树。',
+  lionsSolved: '四段水路首尾相接，北拱门机括松开。',
   northArchOpened: '北拱门开了，殿后夹道通向坤宁宫。',
   exitCompleted: '坤宁宫暂未开放。慈宁宫已探索完成。',
   exitRepeat: '坤宁宫暂未开放，仍可折返。',
@@ -147,7 +147,7 @@ export const CINING_QUEST_DEFS: Readonly<Record<CiningQuestId, QuestDef>> = {
   [CINING_QUEST_IDS.lions]: {
     id: CINING_QUEST_IDS.lions,
     title: '转动四尊石狮',
-    detail: '石狮每次顺时针转九十度。让四段水路首尾相接、绕庭一周，池中花影就会合成整树。',
+    detail: '石狮每次顺时针转九十度。让四段水路首尾相接、绕庭一周，北拱门的机括就会松开。',
     targetLabel: '慈宁宫·四狮水庭',
     targetRef: 'cining.lions',
   },

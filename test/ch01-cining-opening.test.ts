@@ -484,7 +484,10 @@ describe('275 慈宁宫开幕 · 场景/跳过/清理护栏（源码级）', () 
     expect(finish).toContain('this.commitStateNow();');
     expect(finish).toContain('this.enemies?.resumeAfterReturn(REENTRY_GRACE_MS);');
     const skip = block('  private skipOpening(): void {', '  private cancelAutoAdvance(): void {');
-    expect(skip).toContain('if (!this.openingActive) return;');
+    // 2026-12-25：skipOpening 同一个入口也处理后续解谜引导对话（非开幕 → finishDialogue）；
+    // 开幕分支仍必须走 finishOpening('skip')，与自然播完同一个收尾。
+    expect(skip).toContain('if (!this.openingActive) {');
+    expect(skip).toContain('this.finishDialogue();');
     expect(skip).toContain('this.finishOpening(\'skip\');');
     const dispose = block('  private disposeOpeningObjects(): void {', '  // ------------------------------------------------------------------ 对话面板');
     for (const needle of [

@@ -52,6 +52,7 @@
 | --- | --- | --- |
 | [STORY-BIBLE.md](STORY-BIBLE.md) | 有效 | 剧情圣经（简版）：世界观、角色、章节梗概 |
 | [CH01-KITCHEN-SCRIPT.md](CH01-KITCHEN-SCRIPT.md) | 有效 | 第一章第二节御膳房探索全剧情剧本（五幕台词/演出/边界规则）；真值 `src/story/ch01-kitchen*.ts` |
+| [CH01-CINING-PUZZLE-SCRIPT.md](CH01-CINING-PUZZLE-SCRIPT.md) | 有效 | 第一章第三节慈宁宫后续解谜引导台词剧本（已定稿并落地：G1–G8、西线补救、G4-V 桥上观景，共 76 句；真值 `src/story/ch01-cining-guide.ts`） |
 | [ASSET-CREDITS.md](ASSET-CREDITS.md) | 记录 | 所有 AI 素材来源、job、提示词、后期与授权记录；新素材必须登记 |
 | [ASSET-PIPELINE.md](ASSET-PIPELINE.md) | 有效 | 素材加工流水线与自检（行走 sheet、方向校准、比例、转圈截帧、桥端拉直等） |
 | [P2-KITCHEN-ASSETS.md](P2-KITCHEN-ASSETS.md) | 历史 | 早期御膳房素材清单 |

@@ -89,7 +89,7 @@ export interface CiningPuzzleEnemies {
 /** 场景上下文里 C4 实际用到的最小形状（`CiningContext` 直接满足）。 */
 export type CiningPuzzleContext = Pick<
   CiningContext,
-  'scene' | 'room' | 'state' | 'player' | 'visible' | 'explored' | 'notify' | 'changed'
+  'scene' | 'room' | 'state' | 'player' | 'visible' | 'explored' | 'notify' | 'changed' | 'guideEvent'
 > & {
   readonly reduced?: boolean;
   readonly preview?: boolean;
@@ -770,6 +770,8 @@ export class CiningPuzzles implements CiningPuzzlesApi {
           ? CINING_PUZZLE_NOTICES.mirrorNotDisguised
           : CINING_PUZZLE_NOTICES.mirrorWrongDisguise,
       );
+      // 解谜引导 G3-W：首次在花门前照镜被拒（未伪装 / 错身份）时由场景播一次。
+      this.ctx.guideEvent?.('mirror-rejected');
       return;
     }
     if (result.reason === 'already-open') return;
@@ -805,6 +807,8 @@ export class CiningPuzzles implements CiningPuzzlesApi {
       this.ctx.notify(
         state.keyDrop ? CINING_PUZZLE_NOTICES.lockKeyOnGround : CINING_PUZZLE_NOTICES.lockNoKey,
       );
+      // 解谜引导 G3-E：首次无钥开锁被拒时由场景播一次（已先拾钥则走 G3-E 分支 B）。
+      this.ctx.guideEvent?.('lock-rejected');
       return;
     }
     if (result.reason === 'already-open') return;
