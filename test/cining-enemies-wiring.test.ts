@@ -154,21 +154,41 @@ describe('攻击结算唯一真值 resolveEngagement（瞄准反馈同源）', (
   });
 });
 
-describe('背刺 = 不进战斗 + 10 秒善变 + 无战斗经验', () => {
+describe('背刺 = 不进战斗 + 10 秒善变 + 无战斗经验 + 普通战利品直接入包', () => {
   const finish = blockOf(WORLD, '  private finishBackstabLive(live: LiveEnemy): void {', '  private addCleared(');
 
-  it('背刺成功：摘怪 → 写 cleared → 掉普通战利品 → 变身（不调 requestBattle / 不算经验）', () => {
+  it('背刺成功：摘怪 → 写 cleared → 普通战利品直接入包 → 变身（不再 spawnLoot；不调 requestBattle / 不算经验）', () => {
     expect(finish).toContain('this.addCleared([live.spec.id]);');
-    expect(finish).toContain('this.spawnLoot(live.spec, position);');
+    expect(finish).toContain('this.grantBackstabDrops(live.spec, position);');
     expect(finish).toContain('this.beginDisguise(live.spec);');
+    // 邮件 uid=284：正常背刺不再在地面生成任何 loot 标记（spawnLoot 只留给 bag.collect 失败兜底）。
+    expect(finish).not.toContain('this.spawnLoot(');
+    const grantAt = finish.indexOf('this.grantBackstabDrops(live.spec, position);');
+    const clearAt = finish.indexOf('this.addCleared([live.spec.id]);');
+    const disguiseAt = finish.indexOf('this.beginDisguise(live.spec);');
+    // `grantBackstabDrops` 内部先判 `state.cleared`，所以必须在 `addCleared` 之前调用。
+    expect(grantAt).toBeLessThan(clearAt);
+    expect(disguiseAt).toBeGreaterThan(grantAt);
     expect(finish).not.toContain('requestBattle');
     expect(finish).not.toContain('gainExp');
     expect(WORLD).not.toContain('gainExp');
   });
 
-  it('普通战利品走慈宁宫掉落表（金吾卫 = guard-forged），不是御膳房表', () => {
-    const spawn = blockOf(WORLD, '  private spawnLoot(spec: CiningEnemySpec, at: MapPoint): void {', '  /**\n   * 背刺持钥者');
-    expect(spawn).toContain('dropsForCiningKind(spec.kind)');
+  it('普通战利品走慈宁宫掉落表（金吾卫 = guard-forged），经公共 grantDirectDrops 直接入包', () => {
+    const grant = blockOf(WORLD, '  private grantBackstabDrops(spec: CiningEnemySpec, at: MapPoint): void {', '  /**\n   * 生成地面战利品标记');
+    expect(grant).toContain('dropsForCiningKind(spec.kind)');
+    expect(grant).toContain('isCiningCleared(this.ctx.state.cleared, spec.id)');
+    expect(grant).toContain('grantDirectDrops(');
+    expect(grant).toContain('collect: (drops) => this.ctx.bag.collect(drops)');
+    expect(grant).toContain('showCard: (drops, position) => getExplorePickup(this.ctx.scene, this.ctx.reduced).showDrops(drops, position)');
+    expect(grant).toContain('notify: (text) => this.ctx.notify(text)');
+    // 写盘失败才落兜底（fallback 钩子）；成功路径不碰 spawnLoot。
+    expect(grant).toContain('fallback: (drops) => this.spawnLoot(spec, at, drops)');
+    // 判定/文案唯一真值在 src/rpg/drops.ts，场景不另抄一份；预览不写盘：只走 FieldBag。
+    expect(grant).not.toContain('已获得 ');
+    expect(grant).not.toContain('背刺奖励入包失败');
+    expect(grant).not.toContain('saveRunState');
+    expect(grant).not.toContain('localStorage');
     expect(WORLD).not.toContain('dropsForKitchenKind');
   });
 
@@ -378,11 +398,18 @@ describe('战斗返场 / 状态唯一真值', () => {
     expect(collect).not.toContain('applyDrops');
   });
 
-  it('普通战利品拾取走 FieldBag.collect（预览只改样本），失败不销毁掉落物', () => {
+  it('入包失败兜底：spawnLoot 生成可拾取 loot 标记，collectLoot 重试 FieldBag.collect，失败不销毁掉落物', () => {
+    const spawn = blockOf(WORLD, '  private spawnLoot(', '  /**\n   * 背刺持钥者');
+    expect(spawn).toContain('this.markers.some((marker) => marker.id === id)');
+    expect(spawn).toContain("this.buildMarkerContainer('loot', at, drops, dropSummaryText(drops))");
+    expect(spawn).toContain('this.markers.push({ id, kind: \'loot\'');
     const collect = blockOf(WORLD, '  private collectLoot(marker: GroundMarker): void {', '  private destroyMarker(');
     expect(collect).toContain('const result = this.ctx.bag.collect(marker.drops);');
     expect(collect).toContain('if (!result.ok) {');
     expect(collect.indexOf('if (!result.ok)')).toBeLessThan(collect.indexOf('this.destroyMarker(marker);'));
+    expect(collect).toContain('this.ctx.notify(DROP_RETRY_FAILED_NOTE)');
+    expect(collect).toContain('this.ctx.notify(grantedDropNote(summary))');
+    expect(collect).not.toContain('saveRunState');
   });
 
   it('pickup() 优先级 20、钥匙优先于普通掉落、半径用 CINING_PICKUP_TILES，并带房间做视线判定（隔墙拿不到）', () => {

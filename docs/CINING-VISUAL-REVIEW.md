@@ -426,3 +426,35 @@ AGENTS.md 新增硬规则 57（立物删改要同时管画面/资源/碰撞、`o
 - 复验：`pnpm typecheck` exit 0；相关 vitest 11 文件 / 157 用例全绿；完整 `pnpm check` exit 0（主 vitest 279 文件 / 2861 用例；vendor 13/281、11/314、28/426、18/404；`assets:check` 419 key / 419 URL；`assets:pass` 509 / 1782），日志 `.evidence/email/272/check.log`。
 - 证据（全部 `.evidence/email/272/`）：`board-before-after.jpg`、`board-slice-right-edge.jpg`、`before/*-390x844.png`、`after/*-390x844.png`、`report.json`/`before.json`/`after.json`、`slice-check.json`/`slice-check-old.json`、`pixel-evidence.json`、`gen.diff`、`verify-mail-272.mjs`、`make-evidence.py`、`verify-before.log`/`verify-after.log`/`regenerate-slice.log`/`regenerate-compose.log`/`check.log`。
 - 遗留/边界：仅重新切片与元数据/探针更新，未改通行/碰撞/白雾算法/剧情/存档/红绸落点；未新增 AI 生成，未提交/推送、未发邮件、未打 APK、未做真机验收。
+
+## 16. 2026-12-26 用户反馈：西花院空气墙 + 海棠树冠遮挡半透明（邮件 281）
+
+用户原话：「这里有个空气墙，删掉。」「在角色被树遮挡时，树应该变成半透明，以便让玩家观察。」（390×844 实机截图 `.evidence/email/281/img0.jpg`：玩家在西花院北侧靠墙砖地 [6,48]，右侧/右下是盛花海棠 `tree.west`。）
+
+### 16.1 空气墙：`lowwall` 顶格 [7,48] 与绿篱贴图错位
+
+- **视觉事实**：西院花障的绿篱 `hedge-h@(712,4808,296×144)` + 玉簪 `hosta@(752,4796,248×174)` 锚在 row 49（底缘 4808=row 50 底），不透明像素只盖住 row 49 行走带及 row 48 底部；而碰撞 `o` 是 [7,48]（y 4608..4704）+ [7,49]（y 4704..4800）1×2 格。玩家沿宫墙屋檐前沿的 row 48 砖地（脚底 y≈4640~4660）横走时，[7,48] 上半截视觉上空无一物却被挡——即「空气墙」。
+- **修法**：`[7,48]` 改可走 `.`，`lowwall` 只留 `[7,49]`（绿篱本体仍挡）。重跑 `tools/compose-cining-map.py` 后 `hedge-h` / `hosta` 锚点、探针、`cining-map.gen.ts` 与其它图片字节零变化（只顺带恢复 0ebea99 误删的 `silk-2.webp`，并 `assets:scan` 补 catalog）。
+- **实机对照（390×844，同一输入）**：`before-airwall-right-from-6-48.png`（从 [6,48] 按住 → 800ms 停在 631，[6,48] 未动，正前方是空砖地与屋檐）vs `after-airwall-right-from-6-48.png`（同输入走到 [8,48] x=805）；`after-airwall-left-from-8-48.png`（从 [8,48] 按住 ← 700ms 到 [6,48] x=656）。[7,50] 向上仍被 [7,49] 花障挡住（停 y=4832）。
+
+### 16.2 树冠遮挡 → 树与红绸半透明
+
+- **改前**（`before-tree-west-occluded-8-50.png`）：玩家站 [8,50]（花树正后方），整棵树 alpha=1 不透明，只剩头顶黑发露在花冠上方，身体与善变替身全被盖住。
+- **改后**（`after-tree-west-occluded-8-50.png`）：同一机位 160ms 淡入后 tree.west `alpha=0.4`（reveal.alpha 1 × 0.4），红绸同步 `0.4`，玩家（与身后的掌花太监）清晰可辨；走到 [11,50] / [12,57] 后 280ms 淡出回 `alpha=1`（`after-tree-west-restored-11-50.png`、`after-tree-west-restored-12-57.png`）；东院枯树 [42,54] `alpha=0.4`（`after-tree-east-occluded-42-54.png`），[43,52] 恢复 `alpha=1`（`after-tree-east-restored-43-52.png`）。
+- **口径**：只让「树在角色前面（同一张 `characterDepth` 表）+ 树冠探针格覆盖角色可见身体 ≥25%」的两株海棠与树上红绸淡到 0.4；未知白雾树仍隐藏（alpha 0）；北侧 row 48 走廊（仅树梢擦到 ≤5%）不误触发；其它立物/场景不变。纯逻辑与护栏见 `src/world/cining-tree-occlusion.ts`、`test/cining-tree-occlusion.test.ts`、`docs/CINING-IMPLEMENTATION.md`「2026-12-26 邮件 uid=281」节。
+
+## 17. 2026-12-26 用户反馈：石狮底座压住屋檐（邮件 283）
+
+用户原话：「这里石狮子的底座还是把下面屋檐盖住了，应该修复。」（截图 `.evidence/email/283/img0.jpg`：四狮水庭，任务「转动四尊石狮，让水绕庭一周」，玩家站 SE 石狮 `[28,27]` 右边 `[29,28]`）。这是邮件 uid=277 第 5 条「屋檐/墙体 overhead 纵深」后仍复现的问题。
+
+### 17.1 根因（纵深顺序正确，底图像素错）
+
+- 运行时：石狮容器 `depth=1345`、bounds `{x:2648,y:2486,w:176,h:229}`；覆盖其底座的 overhead 格 `[27,28]`/`[28,28]` `depth=1363`、`visible=true`、alpha 0.961/1、displayList 912/913 在石狮 866 之后、`camera.renderList` 也在其后——按 depth 屋檐**确实画在石狮上面**。
+- 但 `setTint(0xff0000)` 实测证明该格只是把底图 `terrain-3.webp` 的 `[28,28]` 像素原样重画：`tools/compose-cining-map.py` 的 5a 四狮基座（圆形石台 + 回纹圈）在 `draw_walls` 之后才烘焙，SE 石台（源 px `cx±42, cy-30..cy+34`）下缘溢入 row 28 墙格 `[27,28]`/`[28,28]`，把屋檐顶缘画成石台浅色石料（旧格顶部 14 源行：208 个石台浅色 px / 77 个金瓦 px）。overhead 的「按格裁帧」忠实地把错误复现了一遍。
+
+### 17.2 修法与视觉结果
+
+- `compose-cining-map.py`：四狮石台烘焙挪到 `A.draw_walls` 之前（4a）；重跑仅 `terrain-3.webp` 变化，`[28,28]` 顶部 14 源行金瓦 77→281、石台浅色 208→2。overhead 机制（`CINING_MAP_OVERHEAD` / `ciningOverheadDepth` / 按格雾三态）不变。
+- 修复后同机位（390×844 CSS / DPR2，`verify-mail-283.mjs` MODE=before/after）底座×屋檐重叠区（截图物理 px 234..338 × 792..821）：修复前浅色石台 966 px / 金瓦 279 px、中心 `(189,188,170)`；修复后浅色石台 4 px / 金瓦 1333 px、中心 `(88,61,29)`。屋檐正脊（深棕 + 金瓦当）完整压在须弥座下缘前面，底座右下角落在 col 29 空地的一段仍正常露出。
+- 对照图：`.evidence/email/283/board-mail-283.jpg`（全屏 before/after + 2× 放大）、`zoom-before-after-283.png`、`after-four-lions-390x844-sheet.jpg`（四狮拼板）。仅 SE 石狮底座与墙格相交；NW/NE/SW `overlapCells=0`，无同类问题，截图确认正常。
+- 护栏：`test/ch01-cining-mail283.test.ts`（PIL 底图像素 + compose 顺序 + 真 `CiningGarden`/真 `CiningLionVisual` 的 depth/雾态显隐/按 depth 排序）；规则见 AGENTS.md 41g / §0，落地记录见 `docs/CINING-IMPLEMENTATION.md` 末节。预览顶部调试条只存在于 dev 预览，正式包没有。

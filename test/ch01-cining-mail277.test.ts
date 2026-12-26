@@ -40,7 +40,8 @@ import {
   CINING_STORY_EUNUCH_ID,
   ciningDisguiseDisplayLabel,
 } from '../src/map/core/cining-enemy-roles';
-import { disguiseIsFlower, startDisguise } from '../src/map/core/cining-enemy-rules';
+import { disguiseActive, disguiseIsFlower, startDisguise, tickDisguise } from '../src/map/core/cining-enemy-rules';
+import { nextCiningGuide } from '../src/story/ch01-cining-guide';
 import { CINING_FOG, ciningFogAlpha } from '../src/world/cining-fog';
 import { ciningPropDepth } from '../src/world/cining-garden-reveal';
 import { characterDepth, LAYERS } from '../src/render/layers';
@@ -457,3 +458,47 @@ describe('邮件 277 第 4 条 · CiningLionTurn.settled / CiningPuzzles.lionsSe
 
 // 防未使用变量告警：Puzzles 源码里注入的符号均已在上面断言使用。
 void ENEMIES_SRC;
+
+// ------------------------------------------------------------------ 邮件 280 · 善变不再阻塞引导触发
+
+describe('邮件 280 · 善变状态不再阻塞引导触发（开局 story:eunuch 善变中 G1 立即触发）', () => {
+  it('纯逻辑：story:eunuch 善变中走到 row<=66 立即给出 G1；未 tick（对话冻结世界）不扣秒、恢复后从剩余继续倒数', () => {
+    const started = startDisguise(CINING_STORY_EUNUCH_ID, 'eunuch');
+    expect(started.remainingMs).toBe(10_000);
+    // 善变计时只在 tickDisguise（世界推进段）里扣；对话期间不调用 → 剩余毫秒冻结不动。
+    expect(started.remainingMs).toBe(10_000);
+    const afterWalk = tickDisguise(started, 1200);
+    expect(afterWalk.remainingMs).toBe(8_800);
+    // 剩余 8.8 秒（仍在善变）走到 G1 触发区 row 66：立即给出 G1，不等变回本体。
+    expect(nextCiningGuide(newCiningState(), { col: 24, row: 66 }, CINING_STORY_EUNUCH_ID)?.id).toBe('g1');
+    expect(disguiseActive(afterWalk)).toBe(true);
+    // 对话结束后继续倒数：8799ms 后剩 1ms 仍在善变，再 1ms 到点回到无善变。
+    const almost = tickDisguise(afterWalk, 8_799);
+    expect(almost.remainingMs).toBe(1);
+    expect(disguiseActive(almost)).toBe(true);
+    const expired = tickDisguise(almost, 1);
+    expect(disguiseActive(expired)).toBe(false);
+    expect(expired.enemyId).toBeNull();
+    // 其它善变（金吾卫 / 掌花太监身份）同样不阻塞 G1 起步提示。
+    expect(nextCiningGuide(newCiningState(), { col: 24, row: 66 }, 'guard.west')?.id).toBe('g1');
+    expect(nextCiningGuide(newCiningState(), { col: 24, row: 66 }, CINING_FLOWER_ID)?.id).toBe('g1');
+  });
+
+  it('场景源码护栏：canPlayGuide 不读 disguiseId / 无 allowDisguise；观景与瞬时被拒事件同口径；对话分支早于 enemies.update', () => {
+    const can = block(SCENE_SRC, '  private canPlayGuide(', '  /**\n   * 引导触发收敛');
+    expect(can).not.toContain('disguiseId');
+    expect(can).not.toContain('allowDisguise');
+    expect(can).toContain('enemies.busy || enemies.underWatch');
+    const flush = block(SCENE_SRC, '  private flushGuideTriggers(): void {', '  /**\n   * 播一段引导对话');
+    expect(flush).not.toContain('canPlayGuide(true)');
+    expect(flush).not.toContain('allowDisguise');
+    expect(flush).toContain('if (!this.canPlayGuide()) return;');
+    const play = block(SCENE_SRC, '  private playObservation(): void {', '  // ------------------------------------------------------------------ 对话面板');
+    expect(play).toContain('if (!this.canPlayGuide()) return;');
+    expect(play).not.toContain('allowDisguise');
+    // 对话打开时 update() 在 `if (this.dialogue)` 分支提前 return，到不了 `enemies.update(delta)` → 变身倒计时冻结。
+    const update = block(SCENE_SRC, '  override update(_time: number, delta: number): void {', '  // ------------------------------------------------------------------ 上下文回调');
+    expect(update.indexOf('if (this.dialogue) {')).toBeGreaterThan(0);
+    expect(update.indexOf('if (this.dialogue) {')).toBeLessThan(update.indexOf('this.enemies?.update(delta);'));
+  });
+});

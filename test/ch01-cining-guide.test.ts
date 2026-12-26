@@ -11,10 +11,18 @@ import {
   CINING_GUIDE_IDS,
   CINING_GUIDE_SCRIPTS,
   CINING_G2_VIEW,
+  CINING_FORWARD_BRANCH,
+  CINING_FORWARD_LINE,
+  CINING_FORWARD_OBJECTIVE,
   CINING_OBSERVE_LABEL,
   CINING_OBSERVE_TILES,
+  atCiningBridgeApproach,
   atCiningSunkenBridgeView,
   ciningBridgeRaisePlan,
+  ciningForwardBranchSide,
+  ciningForwardEntryBlocked,
+  ciningForwardGuidePending,
+  ciningGuideObjective,
   ciningObservationSpot,
   ciningRejectedGuidePlan,
   legacyCiningGuideIds,
@@ -68,12 +76,13 @@ const ALL_LINES: readonly { readonly id: string; readonly line: DialogueLine }[]
 const tile = (col: number, row: number) => ({ col, row });
 
 describe('慈宁宫后续解谜引导 · 剧本文案（对齐 docs/CH01-CINING-PUZZLE-SCRIPT.md 定稿）', () => {
-  it('节点 id 齐全且唯一；各段台词非空、总计 76 句', () => {
+  it('节点 id 齐全且唯一（含 uid=282 的 g2go）；各段台词非空、总计 79 句（含阻止短句 1 句）', () => {
     expect(new Set(CINING_GUIDE_IDS).size).toBe(CINING_GUIDE_IDS.length);
     expect(CINING_GUIDE_IDS).toEqual([
-      'g1', 'g2', 'g3w', 'g3wr', 'g4w', 'g3e', 'g3eKey', 'g4e', 'g5', 'g6', 'g7', 'g8',
+      'g1', 'g2go', 'g2', 'g3w', 'g3wr', 'g4w', 'g3e', 'g3eKey', 'g4e', 'g5', 'g6', 'g7', 'g8',
     ]);
     expect(CINING_GUIDE_SCRIPTS.g1).toHaveLength(3);
+    expect(CINING_GUIDE_SCRIPTS.g2go).toHaveLength(2);
     expect(CINING_GUIDE_SCRIPTS.g2).toHaveLength(9);
     expect(CINING_GUIDE_SCRIPTS.g3w).toHaveLength(6);
     expect(CINING_GUIDE_SCRIPTS.g3wr).toHaveLength(4);
@@ -88,10 +97,28 @@ describe('慈宁宫后续解谜引导 · 剧本文案（对齐 docs/CH01-CINING-
     expect(CINING_GUIDE_SCRIPTS.g7).toHaveLength(5);
     expect(CINING_GUIDE_SCRIPTS.g8).toHaveLength(11);
     expect(CINING_GUIDE_SCRIPTS.observe).toHaveLength(5);
-    expect(ALL_LINES).toHaveLength(76);
+    expect(CINING_GUIDE_SCRIPTS.forwardBlock).toHaveLength(1);
+    expect(ALL_LINES).toHaveLength(79);
     for (const { line } of ALL_LINES) {
       expect(line.text.length).toBeGreaterThan(0);
     }
+  });
+
+  it('uid=282 开局引导：g2go 指向「前面」；阻止短句逐字只有周全「先到前面看看吧。」；HUD 目标为「到前面看看」', () => {
+    expect(CINING_FORWARD_OBJECTIVE).toBe('到前面看看');
+    expect(CINING_FORWARD_LINE).toBe('先到前面看看吧。');
+    // g2go：周全先开口、小白补一句，文案里明确出现「前面看看」。
+    expect(CINING_GUIDE_SCRIPTS.g2go[0]?.speaker).toBe('周全');
+    expect(CINING_GUIDE_SCRIPTS.g2go[0]?.text).toContain('先到前面看看');
+    expect(CINING_GUIDE_SCRIPTS.g2go[1]?.speaker).toBe('小白');
+    expect(CINING_GUIDE_SCRIPTS.g2go[1]?.text).toContain('中央青砖路');
+    // 阻止短句：周全、恰好一句、逐字「先到前面看看吧。」，不是系统行。
+    const blockLines = CINING_GUIDE_SCRIPTS.forwardBlock;
+    expect(blockLines).toHaveLength(1);
+    expect(blockLines[0]?.speaker).toBe('周全');
+    expect(blockLines[0]?.text).toBe('先到前面看看吧。');
+    expect(blockLines[0]?.systemNote).toBeUndefined();
+    expect(blockLines.map((line) => line.text)).toEqual(['先到前面看看吧。']);
   });
 
   it('G1 全段是 systemNote 黄色系统行：无角色立绘、无名字、不含「白雾 / 暗幕」等视野表现当剧情', () => {
@@ -208,30 +235,139 @@ describe('慈宁宫后续解谜引导 · 纯逻辑触发与去重', () => {
     expect(nextCiningGuide(fresh({ guidesSeen: ['g1'] }), tile(24, 66), null)).toBeNull();
   });
 
-  it('G2（邮件 277 第 1 条）：刚进南岸不触发，走到能看见沉桥的石堤位置（约 [24,45]）才触发；两桥已全升不补播', () => {
-    const base = fresh({ guidesSeen: ['g1'] });
-    // 南岸三岔（rows 48–57）与石堤最南端：屏幕里还没看到沉桥 → 不播。
-    expect(nextCiningGuide(base, tile(24, 53), null)).toBeNull();
-    expect(nextCiningGuide(base, tile(24, 57), null)).toBeNull();
-    expect(nextCiningGuide(base, tile(24, 48), null)).toBeNull();
-    expect(nextCiningGuide(base, tile(24, 47), null)).toBeNull();
-    expect(atCiningSunkenBridgeView(tile(24, 53))).toBe(false);
-    // 截图站位 [24,45] 与沉桥可见区（cols 16–32 × rows 42–46）触发。
-    expect(atCiningSunkenBridgeView(tile(24, 45))).toBe(true);
-    expect(atCiningSunkenBridgeView(tile(24, 46))).toBe(true);
-    expect(atCiningSunkenBridgeView(tile(24, 42))).toBe(true);
-    expect(atCiningSunkenBridgeView(tile(16, 43))).toBe(true);
-    expect(atCiningSunkenBridgeView(tile(32, 43))).toBe(true);
-    expect(atCiningSunkenBridgeView(tile(15, 43))).toBe(false);
-    expect(atCiningSunkenBridgeView(tile(33, 43))).toBe(false);
-    expect(CINING_G2_VIEW).toEqual({ colMin: 16, colMax: 32, rowMin: 42, rowMax: 46 });
-    expect(nextCiningGuide(base, tile(24, 45), null)?.id).toBe('g2');
-    expect(nextCiningGuide(base, tile(24, 43), null)?.id).toBe('g2');
-    expect(nextCiningGuide(base, tile(24, 66), null)).toBeNull();
-    const bothUp = fresh({ guidesSeen: ['g1'], westDoor: true, westBridge: true, eastDoor: true, eastBridge: true });
-    expect(nextCiningGuide(bothUp, tile(24, 45), null)).not.toMatchObject({ id: 'g2' });
+  it('G2-GO（邮件 282）：G1 之后走出南夹道踏入南岸三岔（row<=57）才指路「先到前面看看」，只播一次', () => {
+    // 还没看过 G1：先播 G1，不抢跑 G2-GO。
+    expect(nextCiningGuide(fresh(), tile(24, 57), null)?.id).toBe('g1');
+    // G1 已看、仍在南夹道（rows 58–70）：不播 G2-GO。
+    const afterG1 = fresh({ guidesSeen: ['g1'] });
+    expect(nextCiningGuide(afterG1, tile(24, 70), null)).toBeNull();
+    expect(nextCiningGuide(afterG1, tile(24, 66), null)).toBeNull();
+    expect(nextCiningGuide(afterG1, tile(24, 59), null)).toBeNull();
+    expect(nextCiningGuide(afterG1, tile(24, 58), null)).toBeNull();
+    // 走出南夹道、踏入南岸三岔 row 57：播 g2go（2 句，指路）。
+    const plan = nextCiningGuide(afterG1, tile(24, 57), null);
+    expect(plan?.id).toBe('g2go');
+    expect(plan?.marks).toEqual(['g2go']);
+    expect(plan?.lines).toHaveLength(2);
+    expect(plan?.lines[0]?.text).toContain('前面看看');
+    expect(nextCiningGuide(afterG1, tile(24, 53), null)?.id).toBe('g2go');
+    // 播过一次不再触发；此时 row 47 也不再触发 G2-GO 而是留给 G2。
+    const afterGo = fresh({ guidesSeen: ['g1', 'g2go'] });
+    expect(nextCiningGuide(afterGo, tile(24, 57), null)).toBeNull();
+    expect(nextCiningGuide(afterGo, tile(24, 53), null)).toBeNull();
+    // 已有左右线进度（旧档/异常）：视为已过开局引导，不补播 G2-GO。
+    for (const patch of [
+      { westDoor: true }, { eastDoor: true }, { westBridge: true }, { eastBridge: true },
+      { hasKey: true }, { northOpen: true }, { completed: true },
+    ] as const) {
+      expect(ciningForwardGuidePending(fresh({ guidesSeen: ['g1'], ...patch })), JSON.stringify(patch)).toBe(false);
+      expect(nextCiningGuide(fresh({ guidesSeen: ['g1'], ...patch }), tile(24, 57), null))
+        .not.toMatchObject({ id: 'g2go' });
+      expect(nextCiningGuide(fresh({ guidesSeen: ['g1'], ...patch }), tile(24, 57), null))
+        .not.toMatchObject({ id: 'g2' });
+    }
+  });
+
+  it('G2（邮件 282 改版）：沿中央通道走到池心石堤入口 cols 23–25 × rows 45–47 才触发；旧两侧沉桥区不再触发；有左右线进度不补播', () => {
+    const base = fresh({ guidesSeen: ['g1', 'g2go'] });
+    // 南岸三岔 / 石堤南侧 / 两侧沉桥区 / 池心更北处：都不是新的桥前触发点。
+    for (const [col, row] of [
+      [24, 57], [24, 53], [24, 48], [24, 44], [24, 43], [24, 42],
+      [16, 43], [18, 43], [22, 43], [26, 43], [32, 43], [15, 43], [33, 43], [19, 44], [29, 44],
+      [22, 47], [26, 47], [23, 48], [24, 66],
+    ] as const) {
+      expect(atCiningBridgeApproach(tile(col, row)), `(${col},${row})`).toBe(false);
+      expect(nextCiningGuide(base, tile(col, row), null), `(${col},${row})`).toBeNull();
+    }
+    // 石堤口 cols 23–25 × rows 45–47 触发（真实按 ↑ 从出生走上来第一格就是 [24,47]）。
+    for (const [col, row] of [
+      [23, 47], [24, 47], [25, 47], [24, 46], [24, 45], [23, 46], [25, 45],
+    ] as const) {
+      expect(atCiningBridgeApproach(tile(col, row)), `(${col},${row})`).toBe(true);
+      expect(nextCiningGuide(base, tile(col, row), null)?.id, `(${col},${row})`).toBe('g2');
+    }
+    expect(CINING_G2_VIEW).toEqual({ colMin: 23, colMax: 25, rowMin: 45, rowMax: 47 });
+    // 旧名保留为同一函数的别名。
+    expect(atCiningSunkenBridgeView).toBe(atCiningBridgeApproach);
     // 播过一次即写入 guidesSeen，之后不再触发。
-    expect(nextCiningGuide(fresh({ guidesSeen: ['g1', 'g2'] }), tile(24, 45), null)).toBeNull();
+    expect(nextCiningGuide(fresh({ guidesSeen: ['g1', 'g2go', 'g2'] }), tile(24, 47), null)).toBeNull();
+    // G2 播完之前，若存档已有左右线进度（旧档 / 异常）：不补播 G2。
+    const bothUp = fresh({ guidesSeen: ['g1', 'g2go'], westDoor: true, westBridge: true, eastDoor: true, eastBridge: true });
+    expect(nextCiningGuide(bothUp, tile(24, 47), null)).not.toMatchObject({ id: 'g2' });
+    const westOnly = fresh({ guidesSeen: ['g1', 'g2go'], westDoor: true });
+    expect(nextCiningGuide(westOnly, tile(24, 47), null)).not.toMatchObject({ id: 'g2' });
+  });
+
+  it('邮件 282 顺序约束：G2 之前到不了左右院；G2 看过即放行；旧档有进度视为已过开局引导', () => {
+    // 全新周目 / 只看了 G1 / 已看 g2go 未看 g2：都仍处于「先到前面看看」阶段。
+    expect(ciningForwardGuidePending(fresh())).toBe(true);
+    expect(ciningForwardGuidePending(fresh({ guidesSeen: ['g1'] }))).toBe(true);
+    expect(ciningForwardGuidePending(fresh({ guidesSeen: ['g1', 'g2go'] }))).toBe(true);
+    // G2 播完：解除拦截，恢复阶段目标。
+    const afterG2 = fresh({ guidesSeen: ['g1', 'g2go', 'g2'] });
+    expect(ciningForwardGuidePending(afterG2)).toBe(false);
+    expect(ciningGuideObjective(afterG2, '到西花院，照镜验身开西侧花门')).toBe('到西花院，照镜验身开西侧花门');
+    // 旧档已有任一左右线进度（即使 guidesSeen 缺 g2）：视为已过开局引导、不拦人、不补播。
+    for (const patch of [
+      { westDoor: true }, { eastDoor: true }, { westBridge: true }, { eastBridge: true },
+      { hasKey: true }, { northOpen: true }, { completed: true },
+    ] as const) {
+      const legacy = fresh({ guidesSeen: ['g1'], ...patch });
+      expect(ciningForwardGuidePending(legacy), JSON.stringify(patch)).toBe(false);
+      expect(ciningGuideObjective(legacy, '阶段目标'), JSON.stringify(patch)).toBe('阶段目标');
+      expect(ciningForwardEntryBlocked(legacy, tile(18, 54), tile(17, 54)), JSON.stringify(patch)).toBe(false);
+    }
+    // G2 之前 HUD 目标行固定「到前面看看」，不提前显示「到西花院…」。
+    expect(ciningGuideObjective(fresh(), '到西花院，照镜验身开西侧花门')).toBe(CINING_FORWARD_OBJECTIVE);
+    expect(ciningGuideObjective(fresh({ guidesSeen: ['g1', 'g2go'] }), '到西花院，照镜验身开西侧花门'))
+      .toBe('到前面看看');
+  });
+
+  it('邮件 282 左右拦截判定：按真实南岸三岔几何只拦中央→西/东分支入口，中央通道与石堤畅通', () => {
+    // 西分支：rows 41–57 的 cols ≤15（西花院/西门/西侧走廊）＋ rows 52–54 的咽喉 cols 16–17。
+    for (const [col, row] of [
+      [14, 54], [12, 50], [12, 47], [13, 43], [6, 57], [15, 57], [15, 52], [16, 52], [17, 53], [16, 54], [17, 54], [4, 54],
+    ] as const) {
+      expect(ciningForwardBranchSide(tile(col, row)), `west (${col},${row})`).toBe('west');
+    }
+    // 东分支：rows 41–57 的 cols ≥33（东石院/东门/东侧）＋ rows 52–54 的咽喉 cols 31–32。
+    for (const [col, row] of [
+      [36, 54], [31, 54], [32, 54], [33, 54], [43, 54], [33, 50], [36, 47], [35, 43], [33, 57], [43, 57], [31, 52], [32, 53],
+    ] as const) {
+      expect(ciningForwardBranchSide(tile(col, row)), `east (${col},${row})`).toBe('east');
+    }
+    // 中央通道（含 row 52–54 中间三股与 cols 23–25 上石堤）全部畅通。
+    for (const [col, row] of [
+      [24, 54], [18, 54], [30, 54], [20, 54], [28, 54], [24, 53], [23, 53], [25, 53],
+      [18, 52], [19, 52], [22, 52], [26, 52], [29, 52], [30, 52], [18, 53], [19, 53], [29, 53], [30, 53],
+      [18, 48], [24, 48], [30, 48], [18, 51], [30, 51], [18, 55], [24, 55], [30, 57],
+      [23, 47], [24, 47], [25, 47], [24, 46], [24, 43], [24, 58], [24, 60], [24, 70], [24, 28],
+    ] as const) {
+      expect(ciningForwardBranchSide(tile(col, row)), `center (${col},${row})`).toBeNull();
+    }
+    expect(CINING_FORWARD_BRANCH.rowMin).toBe(41);
+    expect(CINING_FORWARD_BRANCH.rowMax).toBe(57);
+    // 入口拦截：只有「中央/非分支 → 分支」的跨步才被拦，且仅在「先到前面看看」阶段。
+    const pending = fresh({ guidesSeen: ['g1', 'g2go'] });
+    expect(ciningForwardEntryBlocked(pending, tile(18, 54), tile(17, 54))).toBe(true); // 西：row54 中央→咽喉
+    expect(ciningForwardEntryBlocked(pending, tile(18, 52), tile(17, 52))).toBe(true); // 西：row52 中央 lane→咽喉
+    expect(ciningForwardEntryBlocked(pending, tile(18, 53), tile(17, 53))).toBe(true);
+    expect(ciningForwardEntryBlocked(pending, tile(30, 54), tile(31, 54))).toBe(true); // 东：row54 中央→咽喉
+    expect(ciningForwardEntryBlocked(pending, tile(30, 52), tile(31, 52))).toBe(true); // 东：row52 中央 lane→咽喉
+    expect(ciningForwardEntryBlocked(pending, tile(30, 53), tile(31, 53))).toBe(true);
+    // 中央内部任意走位 / 上石堤都不拦。
+    expect(ciningForwardEntryBlocked(pending, tile(24, 54), tile(19, 54))).toBe(false);
+    expect(ciningForwardEntryBlocked(pending, tile(24, 54), tile(28, 54))).toBe(false);
+    expect(ciningForwardEntryBlocked(pending, tile(24, 54), tile(24, 53))).toBe(false);
+    expect(ciningForwardEntryBlocked(pending, tile(24, 48), tile(24, 47))).toBe(false);
+    expect(ciningForwardEntryBlocked(pending, tile(24, 47), tile(24, 46))).toBe(false);
+    // 已在分支内（旧档/异常摆位）不拦、不强行传回；分支→中央也放行。
+    expect(ciningForwardEntryBlocked(pending, tile(15, 54), tile(16, 54))).toBe(false);
+    expect(ciningForwardEntryBlocked(pending, tile(17, 54), tile(18, 54))).toBe(false);
+    expect(ciningForwardEntryBlocked(pending, tile(33, 54), tile(32, 54))).toBe(false);
+    // G2 播完 / 已有左右线进度 → 全部放行。
+    expect(ciningForwardEntryBlocked(fresh({ guidesSeen: ['g1', 'g2go', 'g2'] }), tile(18, 54), tile(17, 54))).toBe(false);
+    expect(ciningForwardEntryBlocked(fresh({ guidesSeen: ['g1'], westDoor: true }), tile(18, 54), tile(17, 54))).toBe(false);
   });
 
   it('G3-W 照镜被拒 / G3-E 无钥开锁：只看瞬时事件，已播 / 门已开返回 null', () => {
@@ -244,16 +380,44 @@ describe('慈宁宫后续解谜引导 · 纯逻辑触发与去重', () => {
     expect(ciningRejectedGuidePlan('lock-rejected', fresh({ eastDoor: true, hasKey: true }))).toBeNull();
   });
 
-  it('G3-W-R 补救：掌花太监已清除 + 花门未开 + 未伪装 + 靠近漏窗/铜镜才触发', () => {
+  it('G3-W-R 补救：掌花太监已清除 + 花门未开 + 未顶着掌花太监身份 + 靠近漏窗/铜镜才触发；其它善变不阻塞（邮件 280）', () => {
     const base = fresh({ guidesSeen: ['g1', 'g2', 'g3w'], cleared: ['flower'] });
     expect(nearCiningEchoSpot(tile(...CINING_POINTS.echo))).toBe(true);
     expect(nearCiningEchoSpot(tile(...CINING_POINTS.mirror))).toBe(true);
     expect(nearCiningEchoSpot(tile(24, 53))).toBe(false);
     expect(nextCiningGuide(base, tile(...CINING_POINTS.echo), null)?.id).toBe('g3wr');
     expect(nextCiningGuide(base, tile(...CINING_POINTS.mirror), null)?.id).toBe('g3wr');
+    // 邮件 uid=280：善变不再阻塞常驻引导——开局太监善变 / 金吾卫善变期间照常触发；
+    // 只有正顶着掌花太监身份（还能过铜镜验身）时不算「没赶上」，不播补救段。
+    expect(nextCiningGuide(base, tile(...CINING_POINTS.echo), 'story:eunuch')?.id).toBe('g3wr');
+    expect(nextCiningGuide(base, tile(...CINING_POINTS.mirror), 'guard.west')?.id).toBe('g3wr');
     expect(nextCiningGuide(base, tile(...CINING_POINTS.echo), 'flower')).toBeNull();
     expect(nextCiningGuide({ ...base, westDoor: true }, tile(...CINING_POINTS.mirror), null)).not.toMatchObject({ id: 'g3wr' });
     expect(nextCiningGuide(fresh({ guidesSeen: ['g1', 'g2', 'g3w', 'g3wr'], cleared: ['flower'] }), tile(...CINING_POINTS.echo), null)).toBeNull();
+  });
+
+  it('邮件 280：善变状态不阻塞任何常驻引导（开局 story:eunuch 太监善变中 G1 仍立即触发；G2/G4/G6 同理）', () => {
+    // 开局 10 秒太监善变：走到 row <= 66，G1 立刻给出（不再等变身结束）。
+    expect(nextCiningGuide(fresh(), tile(24, 66), 'story:eunuch')?.id).toBe('g1');
+    expect(nextCiningGuide(fresh(), tile(24, 66), 'guard.west')?.id).toBe('g1');
+    expect(nextCiningGuide(fresh(), tile(24, 66), 'flower')?.id).toBe('g1');
+    // G2-GO 南岸指路 / G2 桥前断桥池同样不被善变阻塞（邮件 280 口径在 282 新顺序下保持）。
+    expect(nextCiningGuide(fresh({ guidesSeen: ['g1'] }), tile(24, 57), 'story:eunuch')?.id).toBe('g2go');
+    expect(nextCiningGuide(fresh({ guidesSeen: ['g1', 'g2go'] }), tile(24, 47), 'story:eunuch')?.id).toBe('g2');
+    // G4 桥段是状态触发，不受善变影响。
+    const westUp = fresh({ guidesSeen: ['g1', 'g2'], westDoor: true, westBridge: true });
+    expect(nextCiningGuide(westUp, tile(24, 45), 'guard.west')?.id).toBe('g4w');
+    // G6 四狮水庭（四狮未全对齐）同样照常触发。
+    const court = fresh({
+      guidesSeen: ['g1', 'g2', 'g3w', 'g3wr', 'g4w', 'g4e', 'g5'],
+      westDoor: true,
+      westBridge: true,
+      eastDoor: true,
+      eastBridge: true,
+      northOpen: true,
+      lions: [1, 2, 3, 3],
+    });
+    expect(nextCiningGuide(court, tile(21, 27), 'story:eunuch')?.id).toBe('g6');
   });
 
   it('G4-W / G4-E 先完成变体；后完成变体紧接 G5；两侧各只播一次', () => {
@@ -383,6 +547,8 @@ describe('慈宁宫后续解谜引导 · 存档白名单 / 旧档 / 携带', () 
 
   it('白名单：未知 id 丢弃、重复去重、非数组当作缺省（旧档推断）', () => {
     expect(sanitizeCiningSnapshot({ guidesSeen: ['g1', 'evil', 42, 'g1', 'g3w'] }).guidesSeen).toEqual(['g1', 'g3w']);
+    // g2go 在白名单内、按 CINING_GUIDE_IDS 固定顺序排（g1 → g2go → g2）。
+    expect(sanitizeCiningSnapshot({ guidesSeen: ['g2', 'g2go', 'g1'] }).guidesSeen).toEqual(['g1', 'g2go', 'g2']);
     // 没有任何进度 + 非数组：空数组（不会跳过 G1）
     expect(sanitizeCiningSnapshot({ guidesSeen: 'nope' }).guidesSeen).toEqual([]);
   });
@@ -402,15 +568,35 @@ describe('慈宁宫后续解谜引导 · 存档白名单 / 旧档 / 携带', () 
     });
     expect(legacy.guidesSeen).toEqual([...CINING_GUIDE_IDS]);
     const mid = sanitizeCiningSnapshot({ explored: ['24,70'], westDoor: true });
-    expect(mid.guidesSeen).toEqual(['g1', 'g2', 'g3w', 'g3wr']);
+    expect(mid.guidesSeen).toEqual(['g1', 'g2go', 'g2', 'g3w', 'g3wr']);
     expect(legacyCiningGuideIds({
       explored: true, westDoor: true, eastDoor: false, westBridge: false, eastBridge: false,
       northOpen: false, completed: false, hasKey: false, aligned: false,
-    })).toEqual(['g1', 'g2', 'g3w', 'g3wr']);
+    })).toEqual(['g1', 'g2go', 'g2', 'g3w', 'g3wr']);
+    // 只探索过、还没碰左右线机关的旧档：g1 / g2go / g2 都推断为已看，读回不会被拦在中央或补播 G2。
+    expect(legacyCiningGuideIds({
+      explored: true, westDoor: false, eastDoor: false, westBridge: false, eastBridge: false,
+      northOpen: false, completed: false, hasKey: false, aligned: false,
+    })).toEqual(['g1', 'g2go', 'g2']);
+    // 即使 explored 为空，只要有左右线进度也视为已过开局引导（不拦人、不补播 G2）。
+    const progressedNoExplore = legacyCiningGuideIds({
+      explored: false, westDoor: false, eastDoor: false, westBridge: false, eastBridge: false,
+      northOpen: false, completed: false, hasKey: true, aligned: false,
+    });
+    expect(progressedNoExplore).toContain('g1');
+    expect(progressedNoExplore).toContain('g2go');
+    expect(progressedNoExplore).toContain('g2');
     expect(legacyCiningGuideIds({
       explored: false, westDoor: false, eastDoor: false, westBridge: false, eastBridge: false,
       northOpen: false, completed: false, hasKey: false, aligned: false,
     })).toEqual([]);
+    // 已有 guidesSeen 数组但缺 g2、却已有左右线进度（当前版本中途存档）：按旧档兼容放行，不补播 G2/G2-GO。
+    const staleArray = sanitizeCiningSnapshot({ explored: ['24,70'], westDoor: true, guidesSeen: ['g1'] });
+    expect(staleArray.westDoor).toBe(true);
+    expect(staleArray.guidesSeen).toEqual(['g1']);
+    expect(ciningForwardGuidePending(staleArray)).toBe(false);
+    expect(nextCiningGuide(staleArray, tile(24, 47), null)).toBeNull();
+    expect(nextCiningGuide(staleArray, tile(24, 57), null)).toBeNull();
   });
 
   it('FieldBag：保存/读取保留 guidesSeen；预览只写内存、不碰 localStorage', () => {
@@ -448,7 +634,7 @@ describe('慈宁宫后续解谜引导 · 场景/机关接线护栏', () => {
   });
 
   it('引导对话自然播完/跳过走同一个 onDone 写 guidesSeen；skipOpening 兼容非开幕对话', () => {
-    const start = block(SCENE_SRC, '  private startGuideDialogue(', '  /** G4-V · 桥上观景');
+    const start = block(SCENE_SRC, '  private startGuideDialogue(', '  /**\n   * G4-V · 桥上观景');
     expect(start).toContain('this.startDialogue(lines, () => {');
     expect(start).toContain('this.state.guidesSeen.push(mark);');
     expect(start).toContain('if (dirty) this.commitStateNow();');
@@ -459,24 +645,26 @@ describe('慈宁宫后续解谜引导 · 场景/机关接线护栏', () => {
     expect(SCENE_SRC).toContain('this.story.request(this.mvvm, () => this.skipOpening(), () => this.scheduleAutoAdvance());');
   });
 
-  it('安全态让位：追击/起疑/伪装/出招时延后；瞬时被拒事件在善变期间放行；underWatch 读 PatrolUnit.phase', () => {
+  it('安全态让位：追击/起疑/出招时延后；善变（伪装/太监/金吾卫）不再阻塞任何引导；underWatch 读 PatrolUnit.phase', () => {
     expect(ENEMIES_SRC).toContain('get underWatch(): boolean {');
     expect(ENEMIES_SRC).toContain("phase === 'suspicious' || phase === 'chase' || phase === 'search'");
     const can = block(SCENE_SRC, '  private canPlayGuide(', '  /**\n   * 引导触发收敛');
     expect(can).toContain('enemies.busy || enemies.underWatch');
-    expect(can).toContain('if (!allowDisguise && enemies && enemies.disguiseId !== null) return false;');
-    // 不要因为「附近有可攻击目标」（例如花门旁的金吾卫门卫）就卡住引导：只让位给起疑/追击、出招、伪装。
+    // 邮件 uid=280：善变状态不再阻塞引导触发——canPlayGuide 不看 disguiseId，也没有 allowDisguise 区分。
+    expect(can).not.toContain('disguiseId');
+    expect(can).not.toContain('allowDisguise');
+    // 不要因为「附近有可攻击目标」（例如花门旁的金吾卫门卫）就卡住引导：只让位给起疑/追击、出招。
     expect(can).not.toContain('attackState');
-    // 邮件 277 第 3 条：flushGuideTriggers 先以 allowDisguise=true 消费被拒事件（照镜被拒 → G3-W），
-    // 常驻触发仍要求 canPlayGuide()（伪装期延后）；并把四狮动画落位信号传给 nextCiningGuide。
+    // 瞬时被拒事件（照镜被拒 → G3-W）与常驻触发共用同一个 canPlayGuide()；四狮动画落位信号照传。
     const flush = block(SCENE_SRC, '  private flushGuideTriggers(): void {', '  /**\n   * 播一段引导对话');
-    expect(flush).toContain('if (this.canPlayGuide(true)) {');
-    expect(flush).toContain('this.startGuideDialogue(plan.id, plan.marks, plan.lines, true);');
     expect(flush).toContain('if (!this.canPlayGuide()) return;');
+    expect(flush).not.toContain('canPlayGuide(true)');
+    expect(flush).not.toContain('allowDisguise');
+    expect(flush).toContain('this.startGuideDialogue(plan.id, plan.marks, plan.lines);');
     expect(flush).toContain('lionsSettled: this.puzzles?.lionsSettled ?? true');
-    const startGuide = block(SCENE_SRC, '  private startGuideDialogue(', '  /** G4-V · 桥上观景');
-    expect(startGuide).toContain('allowDisguise = false,');
-    expect(startGuide).toContain('if (!this.canPlayGuide(allowDisguise)) return;');
+    const startGuide = block(SCENE_SRC, '  private startGuideDialogue(', '  /**\n   * G4-V · 桥上观景');
+    expect(startGuide).toContain('if (!this.canPlayGuide()) return;');
+    expect(startGuide).not.toContain('allowDisguise');
   });
 
   it('pickAction 契约：机关 > 地面拾取 > 宝箱 > 南门洞返程 > 桥上观景；观景不写 guidesSeen', () => {
@@ -497,6 +685,8 @@ describe('慈宁宫后续解谜引导 · 场景/机关接线护栏', () => {
     expect(observeMethod).toContain('label: CINING_OBSERVE_LABEL');
     expect(observeMethod).toContain('run: () => this.playObservation()');
     const play = block(SCENE_SRC, '  private playObservation(): void {', '  // ------------------------------------------------------------------ 对话面板');
+    expect(play).toContain('if (!this.canPlayGuide()) return;');
+    expect(play).not.toContain('allowDisguise');
     expect(play).toContain("this.startGuideDialogue('observe', [], CINING_GUIDE_SCRIPTS.observe);");
     expect(play).not.toContain('guidesSeen');
     expect(SCENE_SRC).toContain('observeReachable:');
@@ -508,5 +698,73 @@ describe('慈宁宫后续解谜引导 · 场景/机关接线护栏', () => {
     expect(snap).toContain('seen: this.state ? [...this.state.guidesSeen] : []');
     expect(snap).toContain('activeId: this.activeGuideId');
     expect(snap).toContain('pending: { ...this.guidePending }');
+  });
+});
+
+describe('慈宁宫开局「先到前面看看」· 场景接线护栏（邮件 uid=282）', () => {
+  it('HUD 目标行：update 走 ciningGuideObjective（G2 前「到前面看看」，之后恢复机关阶段目标）；syncQuests 开局阶段不列左右线任务', () => {
+    const update = block(SCENE_SRC, '  override update(_time: number, delta: number): void {', '  // ------------------------------------------------------------------ 上下文回调');
+    expect(update).toContain('ciningGuideObjective(this.state, this.puzzles?.objective() ?? DEFAULT_OBJECTIVE)');
+    const quests = block(SCENE_SRC, '  private syncQuests(): void {', '  /** 左上角目标区');
+    expect(quests).toContain('const views = this.state && ciningForwardGuidePending(this.state)');
+    expect(quests).toContain('? []');
+    expect(quests).toContain('this.puzzles?.questViews() ?? []');
+  });
+
+  it('移动结算：拦截发生在 player.moveTo 之前；斜向单轴滑动且绝不落进分支；不碰 RoomDef 碰撞表', () => {
+    const move = block(SCENE_SRC, '  private updateMovement(deltaMs: number): void {', '  /**\n   * 开局「先到前面看看」阶段的左右分支软屏障');
+    const guardAt = move.indexOf('const forwardBlocked = this.forwardGuardBlocks(from, next);');
+    const moveToAt = move.indexOf('player.moveTo(next, facing, moved, deltaMs);');
+    expect(guardAt).toBeGreaterThanOrEqual(0);
+    expect(moveToAt).toBeGreaterThan(guardAt);
+    // 斜向蹭边界：先试单轴 X / Y，两轴都被拦就原地不动。
+    expect(move).toContain('const xOnly = tryAxis(delta.x, 0);');
+    expect(move).toContain('const yOnly = tryAxis(0, delta.y);');
+    expect(move).toContain('if (xDist < 0 && yDist < 0) next = { x: from.x, y: from.y };');
+    expect(move).toContain('return this.forwardGuardBlocks(from, next.position) ? null : next.position;');
+    // 松开方向键即重新武装；未拦的移动也重新武装。
+    expect(move).toContain('this.forwardBlockArmed = true;');
+    const notMoving = block(move, 'if (!moving) {', 'const speed = this.sneak ? 130 : running ? 380 : 250 * speedScale;');
+    expect(notMoving).toContain('this.forwardBlockArmed = true;');
+    // 只有已武装且安全态可播时才弹阻止短句，弹过即解除武装（防按住连弹）。
+    expect(move).toContain('if (this.forwardBlockArmed && this.startForwardBlockDialogue()) {');
+    expect(move).toContain('this.forwardBlockArmed = false;');
+    // 纯判定只放在 forwardGuardBlocks 里，场景不改 RoomDef / 其他系统碰撞。
+    const guard = block(SCENE_SRC, '  private forwardGuardBlocks(from: MapPoint, to: MapPoint): boolean {', '  /**\n   * 试图拐进左侧/右侧分支');
+    expect(guard).toContain('ciningForwardEntryBlocked(this.state, fromTile, toTile)');
+    expect(SCENE_SRC).not.toContain('ciningForwardBranchSide');
+  });
+
+  it('阻止短句走专用 startForwardBlockDialogue：周全逐字「先到前面看看吧。」、运行时段落 forwardBlock、marks 为空不写 guidesSeen、可重复', () => {
+    const blockFn = block(SCENE_SRC, '  private startForwardBlockDialogue(): boolean {', '  private advanceFootsteps(distance: number): void {');
+    expect(blockFn).toContain('if (!this.canPlayGuide()) return false;');
+    expect(blockFn).toContain("this.activeGuideId = 'forwardBlock';");
+    expect(blockFn).toContain('this.guideLog = [];');
+    expect(blockFn).toContain('this.forwardBlockCount += 1;');
+    expect(blockFn).toContain('this.startDialogue(CINING_GUIDE_SCRIPTS.forwardBlock, () => {');
+    expect(blockFn).toContain('this.activeGuideId = null;');
+    expect(blockFn).toContain('}, false);');
+    expect(blockFn).toContain('return true;');
+    // 不写 guidesSeen / 不走写 marks 的 startGuideDialogue / 不做一次性标记。
+    expect(blockFn).not.toContain('guidesSeen');
+    expect(blockFn).not.toContain('startGuideDialogue');
+    expect(blockFn).not.toContain('.push(');
+    // 短句文本唯一真值来自剧本：逐字「先到前面看看吧。」。
+    expect(CINING_GUIDE_SCRIPTS.forwardBlock[0]?.text).toBe('先到前面看看吧。');
+    // 引导面板的逐句日志在 activeGuideId !== null 时记录（forwardBlock 也在内）。
+    expect(SCENE_SRC).toContain("} else if (this.activeGuideId !== null) {");
+  });
+
+  it('调试快照暴露 forwardPending / forwardBlockCount / forwardBlockArmed；复位与 SHUTDOWN 清理阻止状态', () => {
+    const snap = block(SCENE_SRC, '  private debugSnapshot(): unknown {', '      battleId: CINING_BATTLE_ID,');
+    expect(snap).toContain('forwardPending: this.state ? ciningForwardGuidePending(this.state) : false');
+    expect(snap).toContain('forwardBlockCount: this.forwardBlockCount');
+    expect(snap).toContain('forwardBlockArmed: this.forwardBlockArmed');
+    const shutdown = block(SCENE_SRC, '  private onShutdown(): void {', '  // ------------------------------------------------------------------ DEV / 预览验收');
+    expect(shutdown).toContain('this.forwardBlockArmed = true;');
+    expect(shutdown).toContain('this.forwardBlockCount = 0;');
+    // init/reset 清零（场景实例复用）。
+    expect((SCENE_SRC.match(/this\.forwardBlockCount = 0;/g) ?? []).length).toBeGreaterThanOrEqual(2);
+    expect(SCENE_SRC).toContain("'forwardBlock'");
   });
 });

@@ -87,9 +87,12 @@
 ### 4.2 掉落时机
 
 - **战斗胜利**：按本场实际参战（含援军）敌人汇总掉落，自动进背包，并在胜利结算面板里列出掉落清单（名称 × 数量）。
-- **背刺成功**：走**同一份掉落表**，物品落到地上，**需要主动拾取**（走近出现交互提示，按交互键拾取），拾取后进背包；**没有经验**。
+- **背刺成功**：走**同一份掉落表**，**得手即直接获得（不再落地拾取）**——唯一公共策略 `grantDirectDrops()`（`src/rpg/drops.ts`，纯函数；御膳房 / 慈宁宫共用）：`bag.collect()` 入包成功 → 在敌人消失处播「获得物品」卡片并给一行 `已获得 …` 提示（2026-12-26 邮件 uid=284）；**没有经验**。两场景只提供各自的 `collect` / `showCard` / `notify` / `fallback` 钩子，不另写判定或文案。
+  - 若 `bag.collect()` 写盘失败（不静默丢奖励）：提示失败并在原地留一条可拾取的兜底地面掉落（御膳房 `GroundDrop` / 慈宁宫 `loot` 标记），玩家按交互键重试入包；只有这种失败兜底才保留「拾取掉落」交互。
+  - **例外：慈宁宫持钥金吾卫的双齿铜钥**是机关关键物、不属于本次所说的「掉落物」——仍为地面主动拾取（`placeKeyDrop` / `ensureKeyMarker` / `collectKey`，落点随存档保存、失效回东院固定点），G3-E 台词不变。
+  - 幂等：同一只怪只发一次（御膳房 `clearedEnemies` + `grantedBackstabDrops` + 兜底 `sourceId`；慈宁宫 `state.cleared`）。
 - 战败：没有掉落。
-- 预览模式：不写存档/进度（预览结算可展示演示掉落）。
+- 预览模式：不写存档/进度（预览结算可展示演示掉落；背刺直接入包只改本次内存样本、不写盘）。
 
 ### 4.3 识能碎屑与零钱
 
@@ -149,7 +152,7 @@
 - 所有升级/点亮后立即写回 RunState（探索/准备阶段）；预览模式不写盘；战斗/金殿菜单只读。
 - **2026-12-16 美化（用户要求做成天赋分支图 / 原神命之座风格）**：
   - 心图页改为 616×560 星盘画布：7 条分支以「本心」核心徽记为中心放射排列，每条 4 节点沿射线由内向外（档位星点）；连线按子节点状态分为已点亮亮金 / 可点亮半亮 / 未解锁暗线；点节点先选中，下方详情面板再按「点亮」扣碎片。几何与状态样式真值在 `src/ui/heart-map-view.ts`（28 节点不出界/不重叠、标签不压节点有单测）；节点热区为圆形 Panel（可聚焦、回车选中），页面内不写 tween（静态高亮，天然满足 reduced-motion）。
-  - 技能页 / 物品页 / 胜利结算掉落 / 背刺地面掉落 / 根菜单心图入口一并美化：技能卡带纹章图标、5 颗等级刻痕、技能描述、情绪碎片彩色宝石 chip；物品页顶部有钱袋条、碎屑详情带兑换预览；掉落行按情绪/品格着色；地面掉落换星晶 + 柔光 + 名称底衬。色表在 `src/theme/fragment-colors.ts`，映射在 `src/ui/growth-icons.ts`。
+  - 技能页 / 物品页 / 胜利结算掉落 / 背刺地面掉落（2026-12-26 邮件 uid=284 起仅作入包失败兜底）/ 根菜单心图入口一并美化：技能卡带纹章图标、5 颗等级刻痕、技能描述、情绪碎片彩色宝石 chip；物品页顶部有钱袋条、碎屑详情带兑换预览；掉落行按情绪/品格着色；地面掉落换星晶 + 柔光 + 名称底衬。色表在 `src/theme/fragment-colors.ts`，映射在 `src/ui/growth-icons.ts`。
   - 美术素材由游戏素材大师生成（Seedream 5.5 原生 Alpha，auto 审核），key 在 `src/assets/keys.ts` 的 `GROWTH_UI_ASSET_KEYS`（`img.ui.heart.sky` / `img.ui.heart.core` / `img.ui.heart.virtue.<key>` / `img.ui.fragment.gem` / `img.ui.icon.pofu`），全部进 `core` bundle，登记见 `docs/ASSET-CREDITS.md` §28 与 `docs/RESOURCE-SPEC.md` §2.2；后处理脚本 `tools/make-heart-art.py`。
 
 ## 8. 代码真值（实现约定）
@@ -157,12 +160,12 @@
 - `src/rpg/fragments.ts`：情绪/品格/档位定义、命名、id、折算值、合成规则。
 - `src/rpg/skills-upgrade.ts`：技能情绪标签表、等级上限、升级消耗、威力倍率、升级归约。
 - `src/rpg/heart-map.ts`：节点表、前置、加成、解锁归约。
-- `src/rpg/drops.ts`：敌人掉落表、汇总、入包、零钱兑换。
+- `src/rpg/drops.ts`：敌人掉落表、汇总、入包、零钱兑换，以及背刺直接入包的唯一策略 `grantDirectDrops()`（空掉落/`duplicate` 不发、成功 `showCard` + `grantedDropNote`、写盘失败 `fallback` + `DIRECT_DROP_FALLBACK_NOTE`）与 `DROP_RETRY_FAILED_NOTE`。
 - `src/rpg/run-state.ts`：RunState v1 扩展、规范化、`statsForRun`、`maxHpForCharacter`。
 - `src/battle/core/battle.ts`：玩家技能威力乘技能等级倍率。
 - `src/battle/data/party.ts`：从 RunState 生成队伍时带心图属性、心图解禁技能、skillLevels。
 - `src/items` / `rpg/items.ts`：识能碎屑物品定义。
-- 掉落接入：`battle-ch01-scene.ts`（胜利结算）、`ch01-kitchen-scene.ts`（背刺地面掉落 + 拾取）。
+- 掉落接入：`battle-ch01-scene.ts`（胜利结算）、`ch01-kitchen-scene.ts` / `cining-enemies.ts`（背刺经 `grantDirectDrops()` 直接入包 + 各自写盘失败地面兜底；慈宁宫双齿铜钥仍为地面主动拾取）。
 - 菜单：`rpg-menu-model.ts` / `rpg-menu.ts` / `game-menu.ts`。
 - 美化（2026-12-16）：`src/ui/heart-map-view.ts`（星盘几何/状态）、`src/theme/fragment-colors.ts`（情绪/品格色表）、`src/ui/growth-icons.ts`（技能/碎片/掉落图标映射）。
 
@@ -171,7 +174,7 @@
 - `pnpm check` 全绿；旧档（无新字段）读取不崩；预览不写盘。
 - 碎片命名/合成/折算、技能升级消耗/上限/威力、心图前置/加成/技能、掉落表/汇总/兑换均有单测。
 - 背包点识能碎屑可兑换零钱。
-- 战斗胜利结算展示掉落；背刺地面掉落可主动拾取、无经验。
+- 战斗胜利结算展示掉落；背刺成功直接入包（碎片/碎屑到账 +「获得物品」卡片 + 提示）、无经验；入包写盘失败才落地面兜底掉落可重试拾取。
 - 技能页可升级解离突刺（预览有演示碎片）；心图页可点亮节点（预览有演示品格碎片）。
 - 390×844 实机截图 + console 0 error。
 

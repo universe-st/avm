@@ -132,6 +132,9 @@ import { openDialogueHistory } from '../ui/history-modal';
 import {
   CINING_GUIDE_SCRIPTS,
   CINING_OBSERVE_LABEL,
+  ciningForwardEntryBlocked,
+  ciningForwardGuidePending,
+  ciningGuideObjective,
   ciningObservationSpot,
   ciningRejectedGuidePlan,
   nextCiningGuide,
@@ -384,6 +387,13 @@ export class Ch01CiningScene extends UIScene {
     mirrorRejected: false,
     lockRejected: false,
   };
+  /**
+   * 开局「先到前面看看」阶段的左右分支阻止（邮件 uid=282）：
+   * - `forwardBlockArmed`：玩家松开方向 / 离开拦截边界后才重新武装，按住方向不会连弹；
+   * - `forwardBlockCount`：本次进入已触发次数（验收只读）；阻止短句不写 `guidesSeen`。
+   */
+  private forwardBlockArmed = true;
+  private forwardBlockCount = 0;
 
   // ------------------------------------------------------------------ 对话（慈宁宫开幕 / 与御膳房同一套面板）
   private dialogue: DialoguePlayer | null = null;
@@ -558,6 +568,8 @@ export class Ch01CiningScene extends UIScene {
     this.activeGuideId = null;
     this.guideLog = [];
     this.guidePending = { mirrorRejected: false, lockRejected: false };
+    this.forwardBlockArmed = true;
+    this.forwardBlockCount = 0;
     this.dialogue = null;
     this.dialogueOnDone = null;
     this.historyModal = null;
@@ -840,7 +852,11 @@ export class Ch01CiningScene extends UIScene {
 
     // 顶部目标与 HUD 读数：即便世界被菜单/地图冻住，读数也跟着当前状态收敛。
     // 开幕期间不显示探索目标（机关目标如「到西花院…」此时还没发生）。
-    this.objective.value = this.openingActive ? '' : (this.puzzles?.objective() ?? DEFAULT_OBJECTIVE);
+    // 邮件 uid=282：开局 G2 之前固定显示「到前面看看」，G2 播完（或旧档已有左右线进度）才恢复机关阶段目标，
+    // 不让 HUD 提前显示「到西花院…」把玩家往左边引。
+    this.objective.value = this.openingActive
+      ? ''
+      : ciningGuideObjective(this.state, this.puzzles?.objective() ?? DEFAULT_OBJECTIVE);
     this.syncNotice();
     this.syncQuests();
     this.syncHud();
@@ -1064,6 +1080,8 @@ export class Ch01CiningScene extends UIScene {
     if (moving || gaze) this.headingRad = Math.atan2(aim.y, aim.x);
     const facing = facingFromVector(aim.x, aim.y, player.facing);
     if (!moving) {
+      // 松开方向后重新武装开局分支阻止（邮件 uid=282）：按住不放不会连弹，松开再按才会再拦。
+      this.forwardBlockArmed = true;
       this.moveSpeed = 0;
       player.moveTo(player.position, facing, false, 0);
       return;
@@ -1071,11 +1089,71 @@ export class Ch01CiningScene extends UIScene {
     const speed = this.sneak ? 130 : running ? 380 : 250 * speedScale;
     this.moveSpeed = speed;
     const step = (speed * deltaMs) / 1000;
-    const result = moveWithCollision(this.room, player.position, { x: direction.x * step, y: direction.y * step }, KITCHEN_PLAYER_FOOT);
-    const distance = gaitDistance(player.position, result.position);
+    const from = player.position;
+    const delta = { x: direction.x * step, y: direction.y * step };
+    const move = moveWithCollision(this.room, from, delta, KITCHEN_PLAYER_FOOT);
+    let next: MapPoint = move.position;
+    // 开局「先到前面看看」阶段（邮件 uid=282）：从中央通道试图拐进西/东分支时拦回中央一侧。
+    // 纯判定 `ciningForwardEntryBlocked` 只拦「非分支 → 分支」的入口；已在分支内的旧档/异常摆位放行。
+    const forwardBlocked = this.forwardGuardBlocks(from, next);
+    if (!forwardBlocked) {
+      this.forwardBlockArmed = true;
+    } else {
+      // 斜向刚蹭到边界时允许沿中央一侧单轴滑动；两轴都被拦就原地不动。
+      // 结果位置都来自 moveWithCollision（可站、不穿墙），绝不落进分支。
+      const tryAxis = (dx: number, dy: number): MapPoint | null => {
+        const next = moveWithCollision(this.room, from, { x: dx, y: dy }, KITCHEN_PLAYER_FOOT);
+        return this.forwardGuardBlocks(from, next.position) ? null : next.position;
+      };
+      const xOnly = tryAxis(delta.x, 0);
+      const yOnly = tryAxis(0, delta.y);
+      const xDist = xOnly ? gaitDistance(from, xOnly) : -1;
+      const yDist = yOnly ? gaitDistance(from, yOnly) : -1;
+      if (xDist < 0 && yDist < 0) next = { x: from.x, y: from.y };
+      else next = { ...(xDist >= yDist ? (xOnly as MapPoint) : (yOnly as MapPoint)) };
+      // 周全阻止短句「先到前面看看吧。」：只在重新尝试（已武装）且安全态可播时弹一次；
+      // 不写 `guidesSeen`（可重复），对话期间世界/输入冻结天然不会弹第二次。
+      if (this.forwardBlockArmed && this.startForwardBlockDialogue()) {
+        this.forwardBlockArmed = false;
+      }
+    }
+    const distance = gaitDistance(from, next);
     const moved = distance > 0;
-    player.moveTo(result.position, facing, moved, deltaMs);
+    player.moveTo(next, facing, moved, deltaMs);
     if (moved) this.advanceFootsteps(distance);
+  }
+
+  /**
+   * 开局「先到前面看看」阶段的左右分支软屏障（邮件 uid=282）：只拦「中央通道 → 西/东分支」
+   * 的跨界一步（纯判定 `ciningForwardEntryBlocked`，G2 播完或已有左右线进度后恒为 false）。
+   * 不碰 `RoomDef` 碰撞表，只影响玩家这一帧的位移结算。
+   */
+  private forwardGuardBlocks(from: MapPoint, to: MapPoint): boolean {
+    if (!this.state || !this.room) return false;
+    const fromTile = worldToTile(this.room, from);
+    const toTile = worldToTile(this.room, to);
+    if (!fromTile || !toTile) return false;
+    return ciningForwardEntryBlocked(this.state, fromTile, toTile);
+  }
+
+  /**
+   * 试图拐进左侧/右侧分支时的周全阻止短句（逐字「先到前面看看吧。」）：
+   * - 复用引导对话面板（`this.dialogue`，对话期间 `hardPaused()` 冻结世界与输入）；
+   * - 运行时段落 `forwardBlock`、`marks` 为空 —— **不写 `guidesSeen`**，可重复触发；
+   * - 返回是否真的开播：被出招/被盯等安全态让位时返回 false，下一次尝试仍会拦。
+   */
+  private startForwardBlockDialogue(): boolean {
+    if (!this.canPlayGuide()) return false;
+    this.activeGuideId = 'forwardBlock';
+    this.guideLog = [];
+    this.forwardBlockCount += 1;
+    this.notice.value = '';
+    this.noticeUntil = 0;
+    this.startDialogue(CINING_GUIDE_SCRIPTS.forwardBlock, () => {
+      this.activeGuideId = null;
+      // 结束时不再自动武装：必须松开方向或离开边界后重新尝试，才会再弹下一次。
+    }, false);
+    return true;
   }
 
   private advanceFootsteps(distance: number): void {
@@ -1427,7 +1505,11 @@ export class Ch01CiningScene extends UIScene {
    * - 当前条完成后自动续追下一条（东院先开时：铃门 → 东桥 → 西线）。
    */
   private syncQuests(): void {
-    const views = this.puzzles?.questViews() ?? [];
+    // 开局「先到前面看看」阶段（邮件 uid=282）：机关阶段还没揭晓，不列出「照镜开西侧花门」等
+    // 左右线任务，也不画指向西门的星标；G2 播完（或旧档已有左右线进度）后自动恢复。
+    const views = this.state && ciningForwardGuidePending(this.state)
+      ? []
+      : (this.puzzles?.questViews() ?? []);
     this.questViews = views;
     const autoId = primaryQuestId(views);
     this.tracking = reconcileTracking(this.tracking, 'cining', views, autoId);
@@ -2310,18 +2392,19 @@ export class Ch01CiningScene extends UIScene {
   }
 
   /**
-   * 当前是否适合弹出引导对话：自由可操作、不在追击/警觉、不在伪装/出招/锁定态。
+   * 当前是否适合弹出引导对话：自由可操作、不在追击/警觉、不在出招/锁定态。
    * 被挡期间条件不满足就延后到安全时再播（不丢事件；常驻触发每帧重判）。
    *
-   * `allowDisguise`（邮件 uid=277 第 3 条）：只给瞬时「交互被拒」事件用——玩家变身金吾卫后
-   * 在西花门照镜被拒 → G3-W 必须照常触发；常驻位置/状态引导仍等变身结束（不整体放行伪装期）。
+   * 善变状态（背刺 10 秒伪装 / 开局 `story:eunuch` 太监善变 / 金吾卫善变）**不阻塞**任何引导触发
+   * （邮件 uid=280 用户口径：「善变状态一般情况下不应该影响对话、剧情的触发」）。
+   * 对话打开期间世界冻结（`hardPaused()` 含 `this.dialogue !== null`），`enemies.update()`
+   * 不推进，变身倒计时自然冻结；对话播完后从剩余时间继续倒数。
    */
-  private canPlayGuide(allowDisguise = false): boolean {
+  private canPlayGuide(): boolean {
     if (!this.ready || this.dialogue !== null || this.openingActive) return false;
     if (this.hardPaused()) return false;
     const enemies = this.enemies;
     if (enemies && (enemies.busy || enemies.underWatch)) return false;
-    if (!allowDisguise && enemies && enemies.disguiseId !== null) return false;
     return true;
   }
 
@@ -2330,32 +2413,32 @@ export class Ch01CiningScene extends UIScene {
    * 1. 清掉过期瞬时事件（门已开 / 该段已看过）；
    * 2. 瞬时被拒事件优先（照镜被拒 → G3-W；无钥开锁 → G3-E 分支 A）；
    * 3. 常驻状态/位置触发 `nextCiningGuide()`（G1/G2/G3-W-R/G4-W/G4-E/G5/G3-E-B/G6/G7/G8）。
+   *
+   * 善变状态不再作为门控（邮件 uid=280）：开局 10 秒太监善变中走到 G1 触发区立即弹出；
+   * 对话期间世界冻结，变身倒计时不被消耗，播完从剩余时间继续倒数。
    */
   private flushGuideTriggers(): void {
     if (!this.state || !this.player || !this.room) return;
     const state = this.state;
     if (state.westDoor || state.guidesSeen.includes('g3w')) this.guidePending.mirrorRejected = false;
     if (state.eastDoor || state.guidesSeen.includes('g3e')) this.guidePending.lockRejected = false;
-    // 瞬时被拒事件在善变期间也放行（变身为金吾卫照镜被拒 → G3-W）；对话冻结世界，变身倒计时不被吃掉。
-    if (this.canPlayGuide(true)) {
-      if (this.guidePending.mirrorRejected) {
-        this.guidePending.mirrorRejected = false;
-        const plan = ciningRejectedGuidePlan('mirror-rejected', state);
-        if (plan) {
-          this.startGuideDialogue(plan.id, plan.marks, plan.lines, true);
-          return;
-        }
-      }
-      if (this.guidePending.lockRejected) {
-        this.guidePending.lockRejected = false;
-        const plan = ciningRejectedGuidePlan('lock-rejected', state);
-        if (plan) {
-          this.startGuideDialogue(plan.id, plan.marks, plan.lines, true);
-          return;
-        }
+    if (!this.canPlayGuide()) return;
+    if (this.guidePending.mirrorRejected) {
+      this.guidePending.mirrorRejected = false;
+      const plan = ciningRejectedGuidePlan('mirror-rejected', state);
+      if (plan) {
+        this.startGuideDialogue(plan.id, plan.marks, plan.lines);
+        return;
       }
     }
-    if (!this.canPlayGuide()) return;
+    if (this.guidePending.lockRejected) {
+      this.guidePending.lockRejected = false;
+      const plan = ciningRejectedGuidePlan('lock-rejected', state);
+      if (plan) {
+        this.startGuideDialogue(plan.id, plan.marks, plan.lines);
+        return;
+      }
+    }
     const tile = worldToTile(this.room, this.player.position);
     const plan = nextCiningGuide(state, tile, this.enemies?.disguiseId ?? null, {
       lionsSettled: this.puzzles?.lionsSettled ?? true,
@@ -2372,9 +2455,8 @@ export class Ch01CiningScene extends UIScene {
     id: CiningGuideRuntimeTag,
     marks: readonly CiningGuideId[],
     lines: readonly DialogueLine[],
-    allowDisguise = false,
   ): void {
-    if (!this.canPlayGuide(allowDisguise)) return;
+    if (!this.canPlayGuide()) return;
     this.activeGuideId = id;
     this.guideLog = [];
     // 引导对话框接住刚才的短通知内容（若干段的首句就是同一件事的展开），避免上下同时重复一行。
@@ -2393,7 +2475,10 @@ export class Ch01CiningScene extends UIScene {
     }, false);
   }
 
-  /** G4-V · 桥上观景：可重复彩蛋交互，不写 `guidesSeen`、不改机关状态。 */
+  /**
+   * G4-V · 桥上观景：可重复彩蛋交互，不写 `guidesSeen`、不改机关状态。
+   * 与其它引导同一口径（邮件 uid=280）：善变状态不阻塞，桥面可用且走到观景半径即可触发。
+   */
   private playObservation(): void {
     if (!this.canPlayGuide()) return;
     this.startGuideDialogue('observe', [], CINING_GUIDE_SCRIPTS.observe);
@@ -2589,6 +2674,8 @@ export class Ch01CiningScene extends UIScene {
     this.activeGuideId = null;
     this.guideLog = [];
     this.guidePending = { mirrorRejected: false, lockRejected: false };
+    this.forwardBlockArmed = true;
+    this.forwardBlockCount = 0;
     this.historyModal?.close('scene');
     this.historyModal = null;
     this.story.reset();
@@ -2860,6 +2947,11 @@ export class Ch01CiningScene extends UIScene {
         activeId: this.activeGuideId,
         log: this.guideLog,
         pending: { ...this.guidePending },
+        /** 开局「先到前面看看」阶段是否仍在（G2 前且无左右线进度；验收只读）。 */
+        forwardPending: this.state ? ciningForwardGuidePending(this.state) : false,
+        /** 开局左右分支阻止短句已触发次数与是否已重新武装（验收只读）。 */
+        forwardBlockCount: this.forwardBlockCount,
+        forwardBlockArmed: this.forwardBlockArmed,
         /** 四狮转向动画是否全部落位（G7 触发门控，验收只读）。 */
         lionsSettled: this.puzzles?.lionsSettled ?? true,
       },

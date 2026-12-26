@@ -2,6 +2,7 @@ import { normalizeRunState, RUN_VERSION, starterRun, type RunStateV1 } from '../
 import { defaultLocalStorage } from './local-storage';
 import { newCiningSnapshot } from './cining-state';
 import { forgetActiveSlot } from './save/active-slot';
+import { clearAllFogMemory } from '../world/kitchen-fog-memory';
 
 /**
  * 当前周目的角色进度（等级 / 经验 / HP / 背包 / 活跃 buff）。
@@ -98,6 +99,8 @@ export function saveRunState(run: RunStateV1, options: SaveRunOptions = {}): boo
 /** 新游戏时清掉当前周目；手动存档槽不受影响。 */
 export function resetRunState(options: SaveRunOptions = {}): RunStateV1 {
   const run = options.preview ? starterRun() : { ...starterRun(), chestSeed: Date.now() >>> 0 };
+  // 新周目不继承上一周目的房间级探索记忆（御膳房/慈宁宫）；预览重置不动正式记忆。
+  if (options.preview !== true) clearAllFogMemory();
   saveRunState(run, options);
   // 新游戏不再属于任何手动槽（旧槽还在，只是最近使用槽位记录清空）。
   if (!options.preview) forgetActiveSlot(options.storage);

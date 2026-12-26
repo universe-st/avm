@@ -113,6 +113,7 @@ Phaser 侧只剩「把字段抄出来 / 抄回去」。
 | `flags` | `Record<string, string｜number｜boolean>` | 预留通用桶；寝室准备阶段写 `{ prep: true }`；御膳房通关回传膳门态写 `{ 'kitchen.postgame': true }` | `flowSnapshotFromSave()` 读 `flags.prep` → 恢复成 `prep`（否则回 `explore`）；御膳房 `init()` 读 `flags['kitchen.postgame']` → 恢复通关自由活动态（不进 `beginExplore`）；解析只放行标量 |
 | `run`（可选） | `RunStateV1` | 2026-11-30 起的角色进度快照：等级 / 经验 / 当前 HP / 背包 / 持续 buff | `readRestorePayload()` 校验后由 `adoptRunState()` 写回当前周目；**旧档没有这个字段就按 Lv.1 新周目，不升版本、不做 v1→v2 迁移**；字段存在但版本/形状读不懂 → 整档按坏档处理（不再静默降成 Lv.1） |
 | `run.cining?`（可选） | `CiningSnapshotV1`（白名单） | 慈宁宫本区进度：门桥/四狮/已清目标/铜钥/探索记忆/已开宝箱/解谜引导已看记录 `guidesSeen`（2026-12-19 C5；2026-12-25 追加引导记录） | `sanitizeCiningSnapshot()` 字段级规整，旧档缺失按「没打过」；缺 `guidesSeen` 的旧档按已有进度推断已走过段；**不进 `flags`**（见 §12） |
+| `kitchenExplored?`（可选） | `string[]`（`"列,行"`，≤4096，去重、按行/列排序） | 御膳房本区已探索格（2026-12-26 邮件 uid=279）；**只存格集合不存遮罩像素**，全图 2048 格最坏约 16 KB（预算 20 KB），不会撑爆 localStorage | schema 只收 `ch01Kitchen` 存档里的合法格键（32×64 范围、整数、无前导零），非法项逐项丢弃；缺字段/坏形状按未探索。读档 `init()` 调 `adoptKitchenFogMemory()` 先清旧格与旧遮罩再并入 `fogMemoryFor('ch01.kitchen').tiles`；世界暗幕走既有「按格补柔边圆」重建，地图面板读同一份 `this.explored`；新周目 `resetRunState()` 调 `clearAllFogMemory()`；预览入口/离开清空、`saveToSlot()` 显式拦截不写盘 |
 
 **为什么坐标存房间局部**：设计高度随设备比例变化（`app/viewport.ts` 的 `designHeight`），寝室的
 `room.origin.y` 会跟着变。存世界坐标会在换视口/换设备后整体偏移，局部坐标与视口无关。
@@ -198,7 +199,7 @@ this.applyRestoredBgm();       // 2. 存档里的 BGM 显式补播
 | 敌人巡逻位置/警觉值/已清除名单 | 御膳房只允许在 `explore` 幕存档：那时巡逻是「时间函数」，读档从初始相位重来才是可复现的；把半个追逐赛写进档反而会出现「读档即被抓」 |
 | 对话逐字进度/行号/历史记录 | 存档只在没有对话时发生；历史记录是会话内的回看功能，跨读档保留会与「回到存档那一刻」矛盾 |
 | 表演时间线剩余步骤 | 同上：可存时刻表演一定已经结束 |
-| 御膳房的视野已探索区域 | 属于当次潜入的即时信息，读档重开一块新视野更符合「重新潜入」；也避免为它存一大块位图 |
+| 御膳房遮罩像素 | 2026-12-26 起只持久化已探索格集合（`kitchenExplored`，见 §4/§14）；1/8 分辨率遮罩 `ImageData` 不落盘，读档由既有按格补柔边圆重建 |
 | 战斗回合/血量 | 剧情战不许存档 |
 | 截图 | 见 §5 最后一条 |
 
@@ -231,6 +232,7 @@ this.applyRestoredBgm();       // 2. 存档里的 BGM 显式补播
 | 落点精确/越界/压墙回退、两种脚盒、BGM 恢复决策、寝室快照、标题读档路由 | `test/save-restore-plan.test.ts`（16） |
 | 场景生命周期闩（读档 `restart` 后回调不许失效、旧轮回调不许串进新局） | `test/scene-lifecycle.test.ts`（8） |
 | 准备阶段构图唯一真值 + 场景摆位护栏（不许距离阈值、必须先杀位移 tween） | `test/ch01-prep-layout.test.ts`（8） |
+| 御膳房已探索格持久化：白名单清洗、v1 往返/旧档兼容、逐项丢非法 key、只属御膳房、配额、采集→恢复闭环、新周目/预览隔离、场景源码接线、地图读同一份集合、慈宁宫恢复核实 | `test/kitchen-save-explored.test.ts` |
 
 ```bash
 pnpm vitest run test/save-schema.test.ts test/save-store.test.ts test/save-availability.test.ts \
@@ -383,3 +385,17 @@ C07 在设备偏好新增 `largeText` 和 `colorAssist`（默认 `false`）、`s
 - **每次修改立即落盘**（`src/app/goldenfinger-store.ts` 的 `persistGoldenFingerRun()`）：① 写当前周目 `avm.run.v1`（`saveRunState`）；② 最近槽位可读时 `writeSlot({ ...save, run })`，只替换该槽的 `run` 快照，落点/目标/检查点/`savedAt` 等其它字段原样保留；③ 没有最近槽位 / 槽为空或损坏：当前周目照写，界面提示明确写「未同步」，不伪造存档。
 - **预览模式不写存档**（硬规则 14）：`preview === true` 时面板控件全部禁用、提示「预览模式不写存档：金手指属性修改已停用」，`persistGoldenFingerRun()` 直接返回且不碰 `avm.run.v1`、`avm.activeSlot.v1` 与任何槽。
 - 护栏：`test/goldenfinger.test.ts`（等级/HP 派生与升级规则、经验/零钱/背包夹取、存档往返、最近槽同步、空/坏槽提示、预览零写入）、`test/build-edition.test.ts`（金手指页仅金手指版注册/动态 import）、`test/save-store.test.ts`（写槽行为不变）。实机取证 `.evidence/email/264/`。
+
+## 14. 御膳房已探索格持久化（2026-12-26 · 邮件 uid=279）
+
+**问题**：御膳房场景的探索记忆是模块级 `src/world/kitchen-fog-memory.ts`，此前只扛一次运行内的战斗返场，没写进存档。页面刷新后模块内存清零，读档回来世界暗幕与「地图」面板都退回未探索（用户截图：面板只有上部一小块亮着、下面大片黑）。
+
+**口径**（`SaveDataV1` 仍为 v1，不加版本号）：
+
+- 新增可选顶层字段 `kitchenExplored?: string[]`（只对 `module: 'ch01Kitchen'` 生效；其它模块即使有同名字段也会被丢弃）。格式 `"列,行"`（零基，32×64 内整数格），去重、按行/列排序；上限 4096（实际全图 2048 格），最坏 JSON 约 16 KB，预算 `KITCHEN_EXPLORED_MAX_JSON_BYTES = 20 KB`，远低于 localStorage 5 MB。**不存遮罩像素**。
+- 清洗真值 `src/app/save/kitchen-explored.ts`：`sanitizeKitchenExplored()` 非数组/坏形状→`[]`；逐项丢弃越界（如 `32,0`、`0,64`）、负数、前导零、非字符串、重复项。`collectKitchenExplored()` 采集场景 Set；`adoptKitchenFogMemory()` 先 `clearFogMemory()`（清旧格 + 旧 `mask`）再并入 `fogMemoryFor(roomId).tiles`；`kitchenExploredJsonBytes()` 只用于体积断言。
+- 场景采集：`ch01-kitchen-scene.ts` 的 `saveToSlot()` 把 `collectKitchenExplored(this.explored)` 传给 `createSaveData()`（同一份 `this.explored` 也是世界暗幕与地图面板的真值）；非 preview 才允许写槽（`saveAvailability()` 的 `preview` 规则 + `saveToSlot()` 内 `if (this.preview)` 显式防御）。
+- 读档恢复：`init()` 识别 `this.restore` 后调 `adoptKitchenFogMemory(this.room.id, kitchenExploredFromSave(this.restore))`（`kitchenExploredFromSave()` 在 `restore-plan.ts`，旧档/非法值→`[]` 视为未探索）。`resetState()` 的 `this.explored = fogMemoryFor(this.room.id).tiles` 拿到并入后的集合；`createFogLayer()` 发现 `memory.mask === null` 且 `tiles.size > 0` 时走既有「按格补柔边圆」重建世界暗幕；`startFromRestore()` 仍按原逻辑 `revealAround` 落点附近 5×5。地图面板 `openMap()` 的 `explored: this.explored` 直接亮起已恢复格。
+- 生命周期：从头进入御膳房（非 retried/restore/postgame）仍 `clearFogMemory()`；战斗返场（retried）、通关后从慈宁宫返回（postgame）、同一次运行内切场景保留；`resetRunState()`（新游戏/新周目，非预览）调 `clearAllFogMemory()` 清空所有房间记忆；预览入口（`isStageLaunchContext`）与离开（`onShutdown` 的 `if (this.preview)`）清空房间记忆，不把预览探索留给正式周目；预览也不写存档。
+- 慈宁宫核实：`run.cining.explored` 已随周目持久化（§12）；`saveToSlot()` 先 `commitStateNow()` → `setCiningExplored(this.state, this.explored)` → `saveCiningSlot({ run: bag.read() })`；读档 `create()` 在 `freshEntry || preview || restore !== null` 时 `clearFogMemory(memoryId)`，随后 `for (const key of this.state.explored) this.explored.add(key)`，`CiningFog` 按格补柔边圆或 `stampCell`，地图 `openMap()` 也读 `this.explored`。链路完整，本轮未改慈宁宫行为。
+- 护栏：`test/kitchen-save-explored.test.ts`（白名单清洗、v1 往返、旧档缺字段、逐项丢非法 key、只属御膳房、槽位读写与配额、采集→恢复闭环与地图面板同源、新周目/预览隔离、厨房/慈宁宫场景源码接线）；`test/kitchen-fog-memory.test.ts` 的 `clearAllFogMemory` 语义。实机 390×844 证据见 `.evidence/email/279/`。

@@ -1,4 +1,5 @@
 import { areCiningLionsAligned } from '../map/core/cining-puzzle';
+import { CINING_FLOWER_ID } from '../map/core/cining-enemy-roles';
 import { CINING_POINTS } from '../map/rooms/ch01-cining';
 import type { MapPoint } from '../map/types';
 import type { DialogueLine, PortraitEmotion } from './dialogue';
@@ -6,7 +7,8 @@ import type { DialogueLine, PortraitEmotion } from './dialogue';
 /**
  * 第一章第三节《慈宁宫》· 后续解谜引导剧本的唯一真值（2026-12-25 定稿）。
  *
- * 稿本：`docs/CH01-CINING-PUZZLE-SCRIPT.md`（G1–G8 + 西线补救 + 桥上观景 G4-V）。
+ * 稿本：`docs/CH01-CINING-PUZZLE-SCRIPT.md`（G1 → G2-GO → G2–G8 + 西线补救 + 桥上观景 G4-V
+ * + 开局左右分支阻止短句）。
  * 接在现行 28 句开幕（`src/story/ch01-cining-opening.ts`）之后，开幕不动。
  *
  * 口径：
@@ -14,12 +16,17 @@ import type { DialogueLine, PortraitEmotion } from './dialogue';
  *   `systemNote: true` 的黄色系统行（G1 全段、G8 末句），不写进旁白或角色台词；
  * - 每段自动触发的引导只播一次（`CiningState.guidesSeen`，随周目/存档/战斗 carry 持久化）；
  * - G4-V 桥上观景是可重复的彩蛋交互，不写 `guidesSeen`，不改任何机关状态；
+ * - 开局顺序（邮件 uid=282）：G1 之后先在 `g2go` 让玩家「到前面看看」，G2 播完之前左右分支
+ *   由场景拦回并用 `forwardBlock` 逐字说「先到前面看看吧。」（每次重新尝试都会再拦，不写
+ *   `guidesSeen`）；到达池心石堤入口（CINING_G2_VIEW）才播 G2，播完（或旧档已有左右线进度）
+ *   才放行左右两院；
  * - 本文件只放纯数据与纯函数（无 Phaser、无存档），场景只消费选段结果。
  */
 
 /** 可持久化的引导节点 id（每段只播一次；G4-V 观景不在此列）。 */
 export const CINING_GUIDE_IDS = [
   'g1',
+  'g2go',
   'g2',
   'g3w',
   'g3wr',
@@ -35,8 +42,8 @@ export const CINING_GUIDE_IDS = [
 
 export type CiningGuideId = (typeof CINING_GUIDE_IDS)[number];
 
-/** 运行时段落标签：持久化节点 + 可重复的观景彩蛋。 */
-export type CiningGuideRuntimeTag = CiningGuideId | 'observe';
+/** 运行时段落标签：持久化节点 + 可重复的观景彩蛋 + 不写进度的开局分支阻止短句。 */
+export type CiningGuideRuntimeTag = CiningGuideId | 'observe' | 'forwardBlock';
 
 /** 桥上「观景」交互（G4-V）：动作名、桥面中段锚点格、触发半径（格）。 */
 export const CINING_OBSERVE_LABEL = '观景';
@@ -101,6 +108,15 @@ function systemNote(text: string): DialogueLine {
   return { speaker: '系统', systemNote: true, text };
 }
 
+/**
+ * 开局「先到前面看看」阶段（邮件 uid=282）：
+ * - G2 尚未播完且没有任何左右线进度时，HUD 目标行固定显示 `CINING_FORWARD_OBJECTIVE`；
+ * - 玩家试图拐进西/东分支时，周全的阻止台词逐字为 `CINING_FORWARD_LINE`（只有这一句）；
+ * - 到达桥前（`CINING_G2_VIEW`）播 G2，播完放行左右两院。
+ */
+export const CINING_FORWARD_OBJECTIVE = '到前面看看';
+export const CINING_FORWARD_LINE = '先到前面看看吧。';
+
 /** 各段台词。键名与稿本 G 编号一一对应；桥段分「先完成 / 后完成」两套变体。 */
 export const CINING_GUIDE_SCRIPTS = {
   /** G1 · 南夹道起步（全段黄色系统提示，2026-12-25 用户拍板：白雾是视野表现，不是剧情）。 */
@@ -108,6 +124,15 @@ export const CINING_GUIDE_SCRIPTS = {
     systemNote('你只能看清面朝方向的扇形视野；走过的地方会留在探索记忆里，回头仍可辨认。'),
     systemNote('前方有梦域幻影与伪装矿工巡逻。被目光盯满警觉会被逐出梦域——贴近墙体潜行，或从背后用「解」，可以避开视线。'),
     systemNote('靠近可交互物时，底部交互键会亮起；潜行键只在墙边或潜行中显示。'),
+  ],
+  /**
+   * G2-GO · 南岸岔口 · 先到前面看看（邮件 uid=282 新增，2026-12-26）：
+   * G1 之后、走出南夹道踏入南岸三岔（row <= 57）即播；只指路、不剧透池子后面是什么。
+   * 播完之后 HUD 目标行仍是「到前面看看」，直到 G2 在桥前触发。
+   */
+  g2go: [
+    zhou('可算走出夹道了。前面一片水光……先到前面看看。', 'frown'),
+    xiaobai('建议：先沿中央青砖路直行，确认前方的情况。左右两侧的岔路，等看清前面再作打算。', 'thinking'),
   ],
   /** G2 · 断桥池与双闩门。 */
   g2: [
@@ -185,6 +210,11 @@ export const CINING_GUIDE_SCRIPTS = {
     xiaobai('地球历史与哲学资料库中，对此问题有标准回答。', 'thinking'),
     zhou('算了……不跟这家伙计较。', 'frown'),
   ],
+  /**
+   * 开局左右分支阻止短句（运行时段落 `forwardBlock`，可重复、不写 `guidesSeen`）：
+   * 玩家在 G2 之前试图拐进西/东分支时，周全逐字只说这一句。
+   */
+  forwardBlock: [zhou(CINING_FORWARD_LINE, 'frown')],
   /** G5 · 双桥合拢 · 双闩缩回。 */
   g5: [
     narration('两声厚重的门闩滑响先后落地。池心石台北侧那两扇朱门缓缓向内敞开，露出门后空阔的露台。'),
@@ -299,26 +329,115 @@ export function nearCiningEchoSpot(tile: CiningGuideTile): boolean {
 }
 
 /**
- * G2 · 断桥池的触发区（邮件 uid=277 第 1 条）：
- * 旧口径在南岸三岔（rows 48–57）刚踏进就播，屏幕上还看不到沉在水底的桥；现在只在玩家
- * 真正走上池心石堤、水下沉桥已进入画面的位置才播（用户截图站位约 `[24,45]`，宝箱 05 @[25,39]）。
+ * G2 · 断桥池与双闩门的触发区（2026-12-26 邮件 uid=282 改版）：
+ * 旧口径（uid=277）是 `cols 16..32 × rows 42..46`，玩家可以绕过池子先去西/东院解谜，
+ * 回来走到这里才补播 G2，顺序颠倒。现在 G2 是「沿中央通道一路往前、踏上池心石堤入口」的
+ * 到达触发：**闭区间 `cols 23..25 × rows 45..47`**——南岸三岔往上只能从 cols 23–25 的
+ * 石堤口进入池心，一脚踏上 `[23..25, 47]` 就播；两侧沉桥与水面的其它格不再触发。
  *
- * 闭区间 `cols 16..32`（含两侧桥面）× `rows 42..46`（沉桥 rows 42–44 + 池心石堤两行）。
- * 只收窄位置，不改「每帧收敛、只播一次、写 guidesSeen」的常驻触发口径。
+ * 只改触发位置；仍是每帧收敛、只播一次、写 `guidesSeen` 的常驻触发口径。
  */
 export const CINING_G2_VIEW = {
-  colMin: 16,
-  colMax: 32,
-  rowMin: 42,
-  rowMax: 46,
+  colMin: 23,
+  colMax: 25,
+  rowMin: 45,
+  rowMax: 47,
 } as const;
 
-/** 玩家所在格是否已到断桥池里能看清沉桥的位置（G2 触发判定，纯函数）。 */
-export function atCiningSunkenBridgeView(tile: CiningGuideTile): boolean {
+/** 玩家所在格是否已走到池心石堤入口 / 桥前（G2 触发判定，纯函数）。 */
+export function atCiningBridgeApproach(tile: CiningGuideTile): boolean {
   return tile.col >= CINING_G2_VIEW.colMin
     && tile.col <= CINING_G2_VIEW.colMax
     && tile.row >= CINING_G2_VIEW.rowMin
     && tile.row <= CINING_G2_VIEW.rowMax;
+}
+
+/**
+ * uid=277 的旧名，保留为 `atCiningBridgeApproach` 的别名（调用方与旧测试不必改名）。
+ * 注意 uid=282 起它的区间已是桥前石堤入口 `cols 23..25 × rows 45..47`，不再是两侧沉桥入画区。
+ */
+export const atCiningSunkenBridgeView = atCiningBridgeApproach;
+
+/** 左右线是否已有任何进度（结构类型；`CiningState` 直接满足）。 */
+export interface CiningSideProgressState {
+  readonly westDoor: boolean;
+  readonly eastDoor: boolean;
+  readonly westBridge: boolean;
+  readonly eastBridge: boolean;
+  readonly hasKey: boolean;
+  readonly northOpen: boolean;
+  readonly completed: boolean;
+}
+
+/** 左右线是否已经开始（任一进度字段为真）。 */
+export function ciningSideProgressStarted(state: CiningSideProgressState): boolean {
+  return state.westDoor || state.eastDoor || state.westBridge || state.eastBridge
+    || state.hasKey || state.northOpen || state.completed;
+}
+
+/**
+ * 是否仍处于开局「先到前面看看」阶段：G2 尚未看过，且没有任何左右线进度。
+ *
+ * - G2 播完（`guidesSeen` 含 `g2`）→ false：解除左右拦截、HUD 恢复阶段目标；
+ * - 旧档 / 异常存档已有左右线进度（`westDoor / eastDoor / westBridge / eastBridge / hasKey /
+ *   northOpen / completed`）→ false：视为已过开局引导，不再拦人、不补播 G2。
+ */
+export function ciningForwardGuidePending(
+  state: Pick<CiningGuideState, 'guidesSeen'> & CiningSideProgressState,
+): boolean {
+  return !state.guidesSeen.includes('g2') && !ciningSideProgressStarted(state);
+}
+
+/** 顶部目标行：开局「先到前面看看」阶段固定显示 `CINING_FORWARD_OBJECTIVE`，之后恢复阶段目标。 */
+export function ciningGuideObjective(
+  state: Pick<CiningGuideState, 'guidesSeen'> & CiningSideProgressState,
+  stageObjective: string,
+): string {
+  return ciningForwardGuidePending(state) ? CINING_FORWARD_OBJECTIVE : stageObjective;
+}
+
+/**
+ * 开局「先到前面看看」阶段可被拦回的左右分支（按现行 48×72 ASCII 实测）：
+ * - 西支路：rows 41–57 的 cols ≤15（西花院/西门/西侧走廊）＋ rows 52–54 的咽喉 cols 16–17；
+ * - 东支路：rows 41–57 的 cols ≥33（东石院/东门/东侧）＋ rows 52–54 的咽喉 cols 31–32；
+ * - 中央通道不在其中：rows 48–51 的 cols 18–30、rows 52–53 的 cols 18–19 / 22–26 / 29–30、
+ *   row 54 的 cols 18–30、rows 55–57 的 cols 18–30，以及上石堤的 row 47 cols 23–25。
+ */
+export const CINING_FORWARD_BRANCH = {
+  rowMin: 41,
+  rowMax: 57,
+  westColMax: 15,
+  eastColMin: 33,
+  throatRowMin: 52,
+  throatRowMax: 54,
+  westThroatColMax: 17,
+  eastThroatColMin: 31,
+} as const;
+
+/** 这一格属于左侧还是右侧分支（中央通道/石堤/南夹道/北庭都返回 null）。 */
+export function ciningForwardBranchSide(tile: CiningGuideTile): 'west' | 'east' | null {
+  const b = CINING_FORWARD_BRANCH;
+  if (tile.row < b.rowMin || tile.row > b.rowMax) return null;
+  if (tile.col <= b.westColMax) return 'west';
+  if (tile.col >= b.eastColMin) return 'east';
+  if (tile.row >= b.throatRowMin && tile.row <= b.throatRowMax) {
+    if (tile.col <= b.westThroatColMax) return 'west';
+    if (tile.col >= b.eastThroatColMin) return 'east';
+  }
+  return null;
+}
+
+/**
+ * 这一步是否是从中央通道首次跨进西/东分支（「先到前面看看」阶段要被场景拦回并播阻止短句）。
+ * 只拦「从非分支格 → 分支格」的入口：已在分支内的旧档/异常摆位放行，不强行传回。
+ */
+export function ciningForwardEntryBlocked(
+  state: Pick<CiningGuideState, 'guidesSeen'> & CiningSideProgressState,
+  from: CiningGuideTile,
+  to: CiningGuideTile,
+): boolean {
+  if (!ciningForwardGuidePending(state)) return false;
+  return ciningForwardBranchSide(from) === null && ciningForwardBranchSide(to) !== null;
 }
 
 /** 运行时信号（非存档字段）：G7 需要等四尊石狮的转向动画完全落位。 */
@@ -330,9 +449,15 @@ export interface CiningGuideRuntime {
 /**
  * 每帧收敛的纯函数：根据当前状态/所在格返回下一段该播的常驻触发引导（没有则 null）。
  *
- * 覆盖：G1 起步 → G2 断桥池 → G3-W-R 补救 → G4-W / G4-E / G5 桥段 →
+ * 覆盖：G1 起步 → G2-GO 南岸指路（先到前面看看）→ G2 桥前断桥池 → G3-W-R 补救 → G4-W / G4-E / G5 桥段 →
  * G3-E 先拾钥兜底 → G6 四狮水庭 → G7 北拱门 → G8 坤宁宫门前。
  * 交互被拒触发（G3-W 照镜被拒、G3-E 无钥开锁）是瞬时事件，由场景在 `guideEvent` 里入队后先行判定。
+ * 开局顺序（邮件 uid=282）：G1 之后在 `g2go` 指路；G2 播完（或旧档已有左右线进度）才解除
+ * 左右分支拦截并恢复阶段目标；G2 不会在完成左/右线解谜之后才补播（有左右线进度时直接跳过）。
+ *
+ * 善变状态不阻塞任何常驻引导（邮件 uid=280）：`disguiseId` 只用于 G3-W-R 的语义判定——
+ * 正顶着掌花太监身份（`flower`）时还能过铜镜，不算「没赶上」，不播补救段；其余善变
+ * （开局太监善变 `story:eunuch`、金吾卫善变等）一律照常触发。
  */
 export function nextCiningGuide(
   state: CiningGuideState,
@@ -347,22 +472,35 @@ export function nextCiningGuide(
     return { id: 'g1', marks: ['g1'], lines: CINING_GUIDE_SCRIPTS.g1 };
   }
 
-  // G2 · 断桥池与双闩门：首次走到能看见水下沉桥的位置（CINING_G2_VIEW），且双桥尚未全升。
+  // G2-GO · 南岸岔口指路（邮件 uid=282）：G1 之后走出南夹道、进入南岸三岔（row <= 57），
+  // G2 尚未看过且没有任何左右线进度 → 周全/小白「先到前面看看」；只播一次。
   if (
-    !seen('g2')
+    !seen('g2go')
+    && seen('g1')
+    && ciningForwardGuidePending(state)
     && tile !== null
-    && !(state.westBridge && state.eastBridge)
-    && atCiningSunkenBridgeView(tile)
+    && tile.row <= 57
+  ) {
+    return { id: 'g2go', marks: ['g2go'], lines: CINING_GUIDE_SCRIPTS.g2go };
+  }
+
+  // G2 · 断桥池与双闩门（邮件 uid=282）：沿中央通道走到桥前石堤入口（CINING_G2_VIEW），
+  // 且仍处于开局「先到前面看看」阶段（G2 未看、没有任何左右线进度）才播。
+  if (
+    ciningForwardGuidePending(state)
+    && tile !== null
+    && atCiningBridgeApproach(tile)
   ) {
     return { id: 'g2', marks: ['g2'], lines: CINING_GUIDE_SCRIPTS.g2 };
   }
 
-  // G3-W-R · 西线补救：掌花太监已被清除、花门仍关、当前不在伪装，靠近漏窗或镜前。
+  // G3-W-R · 西线补救：掌花太监已被清除、花门仍关、当前没有顶着掌花太监身份（其它善变不阻塞，
+  // 邮件 uid=280），靠近漏窗或镜前。
   if (
     !seen('g3wr')
     && !state.westDoor
     && state.cleared.includes('flower')
-    && disguiseId === null
+    && disguiseId !== CINING_FLOWER_ID
     && tile !== null
     && nearCiningEchoSpot(tile)
   ) {
@@ -459,9 +597,12 @@ export interface CiningGuideLegacyFlags {
 
 export function legacyCiningGuideIds(flags: CiningGuideLegacyFlags): CiningGuideId[] {
   const seen = new Set<CiningGuideId>();
-  if (!flags.explored) return [];
+  const progressed = flags.westDoor || flags.eastDoor || flags.westBridge || flags.eastBridge
+    || flags.hasKey || flags.northOpen || flags.completed;
+  if (!flags.explored && !progressed) return [];
   // 已经迈入过慈宁宫且探索过：起步与南岸两段视为已看过。
   seen.add('g1');
+  seen.add('g2go');
   seen.add('g2');
   if (flags.westDoor) {
     seen.add('g3w');

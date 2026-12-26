@@ -579,10 +579,27 @@ describe('C1 慈宁宫地图：西院 7 格验身与守卫视线', () => {
 
   it('镜前与漏窗是不同格；漏窗在花墙上、花墙不挡视线', () => {
     expect(CINING_POINTS.mirror).not.toEqual(CINING_POINTS.echo);
-    // 花墙 (7,48)/(7,49) 是 o（挡路不挡视线）；(8,49) → (12,48) 附近视线不被花墙挡
-    expect(CINING_ROOM_ASCII[48]![7]).toBe('o');
+    // 花墙只剩 (7,49) 一格 o（挡路不挡视线）；(7,48) 按邮件 uid=281 改为可走 `.`（原空气墙：贴图锚在下方，
+    // row 48 的行走带上没有可见遮挡）。(8,49) → (12,48) 附近视线不被花墙挡
+    expect(CINING_ROOM_ASCII[48]![7]).toBe('.');
     expect(CINING_ROOM_ASCII[49]![7]).toBe('o');
     expect(hasLineOfSight(CINING_ROOM, tc(CINING_ROOM, 8, 49), tc(CINING_ROOM, 5, 50))).toBe(true);
+  });
+
+  it('邮件 uid=281：西花院北侧 row 48 走廊连通 (8,48) → (4,48)，花障只在 (7,49) 挡路', () => {
+    const room = ciningRoom(CLOSED);
+    // 北侧靠墙一列从镜前/石灯一带一直到西北角木箱全可走；修复前 (7,48) 是 o，按 ← 从 (8,48) 只挪得动 8px
+    for (let c = 4; c <= 15; c += 1) {
+      expect(isWalkableTile(room, c, 48), `row48 ${c}`).toBe(true);
+    }
+    const reached = reachableTiles(room);
+    expect(reached.has(tileKey(4, 48))).toBe(true);
+    expect(reached.has(tileKey(6, 48))).toBe(true);
+    expect(reached.has(tileKey(7, 48))).toBe(true);
+    // 绿篱本体所在的 row 49 仍挡路（不能从北侧走廊斜穿花障）
+    expect(isWalkableTile(room, 7, 49)).toBe(false);
+    expect(CINING_PROPS.some((p) => p.kind === 'lowwall' && p.at[0] === 7 && p.at[1] === 48)).toBe(false);
+    expect(CINING_PROPS.some((p) => p.kind === 'lowwall' && p.at[0] === 7 && p.at[1] === 49)).toBe(true);
   });
 
   it('掌花太监在落花砖 (8,50) 停步朝北（背对巷口 (8,51)），时窗内可背刺', () => {

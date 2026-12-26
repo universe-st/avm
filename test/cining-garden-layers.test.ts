@@ -216,7 +216,7 @@ describe('CiningGarden 立物分层：与角色同表纵深 + 雾态不漏人/�
     expect(silk.alpha).toBe(0);
   });
 
-  it('树根未探索且人站在树冠下（(8,51)）：整棵树 alpha 1 遮住角色，不透光', () => {
+  it('树根未探索且人站在树冠下（(8,51)）：雾态仍是 visible（reveal alpha 1），按邮件 uid=281 遮挡淡到 0.4 让玩家看见自己', () => {
     const { ctx, images } = makeWorld();
     const garden = new CiningGarden(ctx as never);
     const tree = images.find((i) => i.key === bloomKey)!;
@@ -225,11 +225,17 @@ describe('CiningGarden 立物分层：与角色同表纵深 + 雾态不漏人/�
     ctx.player.position = { x: 8.5 * CINING_MAP_TILE, y: 51.5 * CINING_MAP_TILE };
     expect(ctx.explored.has('8,54')).toBe(false);
     garden.update(16);
+    // 雾三态没变：树被 reveal 为 visible（底部 reveal.alpha 仍为 1）
     expect(tree.visible).toBe(true);
-    expect(tree.alpha).toBe(1);
+    expect((garden.debug() as { trees: { id: string; baseAlpha: number; state: string }[] }).trees[0]).toMatchObject({ id: 'tree.west', state: 'visible', baseAlpha: 1 });
+    // 遮挡半透明逐帧淡入（16ms → 0.94），160ms 后落在 0.4；红绸同步跟随
+    expect(tree.alpha).toBeCloseTo(0.94, 6);
+    garden.update(80);
+    garden.update(80);
+    expect(tree.alpha).toBeCloseTo(0.4, 6);
     const silk = images.find((i) => i.key === CINING_MAP_SILK.keys[0])!;
     expect(silk.visible).toBe(true);
-    expect(silk.alpha).toBe(1);
+    expect(silk.alpha).toBeCloseTo(0.4, 6);
   });
 
   it('石灯显示宽高减半（邮件 270）：8 座运行期 display 全 82×140、锚点/深度不变，白雾三态仍正常', () => {

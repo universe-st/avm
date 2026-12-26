@@ -77,8 +77,11 @@ import {
 } from '../map/core/vision';
 import { tileCenter, worldToTile } from '../map/core/room';
 import {
+  DROP_RETRY_FAILED_NOTE,
   dropsForCiningKind,
   dropSummaryText,
+  grantDirectDrops,
+  grantedDropNote,
   isEmptyDrops,
   type DropBundle,
 } from '../rpg/drops';
@@ -100,7 +103,8 @@ import { ExploreAttackController, exploreStrikeDurationMs } from './explore-atta
  * - 背刺 = 不进战斗 + 10 秒善变（头顶倒计时）+ 无战斗经验；
  * - 「?」主动攻击 = 我方先手、「!」= 按速度、被追上 = 敌方先手（唯一判定 `resolveEngagement()`）；
  * - 暴露满格 → 送回地图入口（事件交给 C2 做转场/落点）；
- * - 背刺掉落与持钥者的双齿铜钥（地面主动拾取、落点随存档保存、失效回东院固定点）；
+ * - 背刺普通战利品**直接入包**（邮件 uid=284；仅 `bag.collect()` 写盘失败才落地面兜底）
+ *   与持钥者的双齿铜钥（仍为地面主动拾取、落点随存档保存、失效回东院固定点）；
  * - 掌花太监重映（`startEcho()`）：只复现走位与背刺窗口，不产生敌人/经验/掉落；
  * - 掌花太监被清除后 30 秒（世界推进时间）重新刷出本体：`flowerRespawnMs` 随快照保存，
  *   到点时清掉 `cleared` 里的 flower 并按巡逻定义重建一只；玩家正在冒充他时等伪装结束再刷；
@@ -533,6 +537,9 @@ export class CiningEnemies {
   /**
    * 地面拾取（契约优先级：机关 10 < 地面拾取 20 < 宝箱 30）。
    *
+   * 常态下地面只剩**双齿铜钥**（背刺持钥者后需主动拾取）；
+   * 普通战利品自 2026-12-26 邮件 uid=284 起背刺即直接入包，只有 `bag.collect()` 写盘失败时
+   * 才会留一枚兜底 `loot` 标记在这里等待重试拾取（`collectLoot`）。
    * 双齿铜钥优先于普通战利品；都只在这件东西脚下 1.15 格内**且与玩家之间无遮挡**
    * （`pickCiningPickup` 带房间跑 `hasLineOfSight`，隔墙/隔墙角落拿不到）才给动作。
    */
@@ -1337,7 +1344,10 @@ export class CiningEnemies {
     this.ctx.notify(CINING_ECHO_END_TEXT.backstabbed);
   }
 
-  /** 活怪背刺得手：摘怪 → 写 cleared → 掉普通战利品/铜钥 → 10 秒变身（不进战斗、不给经验）。 */
+  /**
+   * 活怪背刺得手：摘怪 → 持钥者铜钥落地 → 普通战利品**直接入包**（写盘失败才落兜底；
+   * 在写 cleared 之前调用，以便用 `state.cleared` 做幂等）→ 写 cleared → 10 秒变身（不进战斗、不给经验）。
+   */
   private finishBackstabLive(live: LiveEnemy): void {
     const position = { x: live.unit.position.x, y: live.unit.position.y };
     this.live = this.live.filter((entry) => entry !== live);
@@ -1346,9 +1356,12 @@ export class CiningEnemies {
     this.ctx.scene.time.delayedCall(this.ctx.reduced ? 80 : 240, () => {
       if (this.alive) actor.destroy();
     });
-    this.addCleared([live.spec.id]);
+    // 双齿铜钥是机关关键物、不属于「掉落物」：保持原有地面主动拾取不变（邮件 uid=284 判断）。
     if (live.spec.keyCarrier) this.placeKeyDrop(position);
-    this.spawnLoot(live.spec, position);
+    // 普通战利品得手即直接入包（`grantBackstabDrops` 内部先判 `state.cleared` 防重——
+    // 同一只怪已清过就不再发，重进 / 重播都不会重复发）。
+    this.grantBackstabDrops(live.spec, position);
+    this.addCleared([live.spec.id]);
     this.beginDisguise(live.spec);
     this.updateAttackLabel();
   }
@@ -1542,11 +1555,41 @@ export class CiningEnemies {
 
   // ------------------------------------------------------------------ 掉落 / 钥匙
 
-  private spawnLoot(spec: CiningEnemySpec, at: MapPoint): void {
-    if (this.markers.some((marker) => marker.id === spec.id && marker.kind === 'loot')) return;
-    const drops = dropsForCiningKind(spec.kind);
+  /**
+   * 背刺普通战利品直接入包（2026-12-26 邮件 uid=284）：不再在地面生成 loot 标记。
+   *
+   * 走 `dropsForCiningKind(spec.kind)`（与战斗胜利同一张表）；`bag.collect()` 成功后
+   * 在敌人消失处播「获得物品」卡片并通知 `已获得 …`；预览只改本次内存样本、不写盘。
+   * 写盘失败时不静默丢奖励：通知失败并落一条可拾取的地面掉落兜底（`spawnLoot`），
+   * 玩家走近按 [E] 重试入包（`collectLoot`）。
+   */
+  private grantBackstabDrops(spec: CiningEnemySpec, at: MapPoint): void {
+    // 策略唯一真值在 `grantDirectDrops()`（src/rpg/drops.ts）：空掉落/已清过不发、入包成功播卡片+提示、
+    // 写盘失败留一条地面 loot 兜底（`spawnLoot`）并提示失败，不静默丢奖励。
+    grantDirectDrops(
+      dropsForCiningKind(spec.kind),
+      at,
+      isCiningCleared(this.ctx.state.cleared, spec.id),
+      {
+        collect: (drops) => this.ctx.bag.collect(drops),
+        // 背包物品（含识能碎屑）走寝室同款「获得物品」卡片；碎片由通知承载。
+        showCard: (drops, position) => getExplorePickup(this.ctx.scene, this.ctx.reduced).showDrops(drops, position),
+        notify: (text) => this.ctx.notify(text),
+        fallback: (drops) => this.spawnLoot(spec, at, drops),
+      },
+    );
+  }
+
+  /**
+   * 生成地面战利品标记——**仅入包失败兜底**（邮件 uid=284）。
+   *
+   * 正常背刺直接入包、不生成任何 loot 标记；只有 `bag.collect()` 写盘失败时才走到这里，
+   * 玩家走近按 [E] 重试入包（`collectLoot`）。同 id 只生成一次。
+   */
+  private spawnLoot(spec: CiningEnemySpec, at: MapPoint, drops: DropBundle = dropsForCiningKind(spec.kind)): void {
     if (isEmptyDrops(drops)) return;
     const id = `loot:${spec.id}`;
+    if (this.markers.some((marker) => marker.id === id)) return;
     const container = this.buildMarkerContainer('loot', at, drops, dropSummaryText(drops));
     this.markers.push({ id, kind: 'loot', at: { x: at.x, y: at.y }, drops, container });
   }
@@ -1605,11 +1648,12 @@ export class CiningEnemies {
     this.ctx.notify('已取得双齿铜钥。');
   }
 
+  /** 兜底重试：把残留地面的战利品再次 `bag.collect()`，成功后才移除标记。 */
   private collectLoot(marker: GroundMarker): void {
     const summary = dropSummaryText(marker.drops);
     const result = this.ctx.bag.collect(marker.drops);
     if (!result.ok) {
-      this.ctx.notify('拾取失败：存档写入失败');
+      this.ctx.notify(DROP_RETRY_FAILED_NOTE);
       return;
     }
     // 探索获得物品（2026-12-20 邮件 uid=263）：背包物品走寝室同款「获得物品」卡片
@@ -1617,7 +1661,7 @@ export class CiningEnemies {
     // 仍由原有通知承载。提交成功后才入队，纯表现不改数值/存档。
     getExplorePickup(this.ctx.scene, this.ctx.reduced).showDrops(marker.drops, marker.at);
     this.destroyMarker(marker);
-    this.ctx.notify(`已拾取 ${summary}`);
+    this.ctx.notify(grantedDropNote(summary));
   }
 
   private destroyMarker(marker: GroundMarker): void {
@@ -1626,7 +1670,7 @@ export class CiningEnemies {
   }
 
   /**
-   * 地面标记的表现：柔光 + 环 + 宝石（普通掉落）/ 钥匙线稿（关键物）+ 名称。
+   * 地面标记的表现：柔光 + 环 + 宝石（仅入包失败兜底的普通掉落）/ 钥匙线稿（关键物）+ 名称。
    * 全部塞进一个 Container，按 `markerAlpha()` 统一淡出（未知区不露标记）。
    */
   private buildMarkerContainer(

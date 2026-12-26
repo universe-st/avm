@@ -4,6 +4,7 @@ import { BGM_TRACKS, type BgmId } from '../../audio/bgm-tracks';
 import type { Facing } from '../../map/types';
 import { CHECKPOINTS, type CheckpointId } from '../progress';
 import { RUN_VERSION, normalizeRunState, type RunStateV1 } from '../../rpg/run-state';
+import { sanitizeKitchenExplored } from './kitchen-explored';
 
 /**
  * 正式存档的格式真值（纯数据 + 纯解析，不依赖 Phaser，可在 Node 里单测）。
@@ -90,6 +91,11 @@ export interface SaveDataV1 extends PlayTime {
   /** 当前周目的角色进度快照；旧档没有这个字段时按 Lv.1 新周目处理（不升版本）。 */
   readonly run?: RunStateV1;
   readonly kitchenRecap?: KitchenRecap;
+  /**
+   * 御膳房已探索格（`"列,行"`，白名单清洗后的排序数组；2026-12-26 邮件 uid=279）。
+   * 可选：旧档没有这个字段时按「未探索」处理；只属于 `ch01Kitchen`，其它模块不保留。
+   */
+  readonly kitchenExplored?: readonly string[];
 }
 
 // ------------------------------------------------------------------ 展示常量
@@ -250,6 +256,10 @@ export function parseSaveValue(value: unknown, expectedSlot?: SaveSlotId): SaveP
     run = normalized;
   }
 
+  // 御膳房已探索格：可选、逐项白名单清洗（非法 key 丢弃，不拖垮整份存档）；旧档缺省视为未探索。
+  const kitchenExplored =
+    value.module === 'ch01Kitchen' ? sanitizeKitchenExplored(value.kitchenExplored) : [];
+
   return {
     ok: true,
     save: {
@@ -270,6 +280,7 @@ export function parseSaveValue(value: unknown, expectedSlot?: SaveSlotId): SaveP
         phoneFound: value.dorm.phoneFound,
       },
       ...(value.module === 'ch01Kitchen' ? readKitchenRecap(value.kitchenRecap) : {}),
+      ...(kitchenExplored.length > 0 ? { kitchenExplored } : {}),
       flags: sanitizeFlags(value.flags),
       ...(run === undefined ? {} : { run }),
     },
@@ -303,6 +314,8 @@ export function serializeSave(save: SaveDataV1): string {
     if (normalized === null) throw new Error('[save] run 数据无法规整，拒绝写出缺少周目的存档');
     run = normalized;
   }
+  const kitchenExplored =
+    save.module === 'ch01Kitchen' ? sanitizeKitchenExplored(save.kitchenExplored) : [];
   const payload: SaveDataV1 = {
     version: SAVE_VERSION,
     savedAt: Math.floor(save.savedAt),
@@ -325,6 +338,7 @@ export function serializeSave(save: SaveDataV1): string {
       phoneFound: save.dorm.phoneFound === true,
     },
     ...(save.module === 'ch01Kitchen' ? readKitchenRecap(save.kitchenRecap) : {}),
+    ...(kitchenExplored.length > 0 ? { kitchenExplored } : {}),
     flags: sanitizeFlags(save.flags),
     ...(run === undefined ? {} : { run }),
   };
@@ -396,6 +410,8 @@ export interface CreateSaveInput extends PlayTime {
   /** 当前周目的角色进度快照。 */
   readonly run?: RunStateV1;
   readonly kitchenRecap?: KitchenRecap;
+  /** 御膳房已探索格（`"列,行"` 集合；只对 `ch01Kitchen` 生效，其它模块忽略）。 */
+  readonly kitchenExplored?: readonly string[];
   readonly now?: number;
 }
 
@@ -408,6 +424,8 @@ export interface CreateSaveInput extends PlayTime {
 export function createSaveData(input: CreateSaveInput): SaveDataV1 {
   const scene = SAVE_SCENES[input.module];
   const now = input.now ?? Date.now();
+  const kitchenExplored =
+    input.module === 'ch01Kitchen' ? sanitizeKitchenExplored(input.kitchenExplored) : [];
   return {
     version: SAVE_VERSION,
     ...readPlayTime(input),
@@ -430,6 +448,7 @@ export function createSaveData(input: CreateSaveInput): SaveDataV1 {
       phoneFound: input.dorm.phoneFound === true,
     },
     ...(input.module === 'ch01Kitchen' ? readKitchenRecap(input.kitchenRecap) : {}),
+    ...(kitchenExplored.length > 0 ? { kitchenExplored } : {}),
     flags: sanitizeFlags(input.flags ?? {}),
     ...(input.run === undefined ? {} : { run: input.run }),
   };

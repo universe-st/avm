@@ -3,6 +3,7 @@ import { canStandAt, tileCenter, worldToTile } from '../../map/core/room';
 import type { Facing, FootBox, MapPoint, RoomDef } from '../../map/types';
 import type { Ch01FlowSnapshot } from '../../story/ch01-flow';
 import { SAVE_FACINGS, type SaveDataV1, type SaveModule } from './schema';
+import { sanitizeKitchenExplored } from './kitchen-explored';
 
 /**
  * 读档时的「怎么落地」纯逻辑（不依赖 Phaser，可在 Node 里单测）。
@@ -122,6 +123,20 @@ export function flowSnapshotFromSave(save: SaveDataV1): Ch01FlowSnapshot | null 
     talkedZheng: save.dorm.talkedZheng,
     phoneFound: save.dorm.phoneFound,
   };
+}
+
+// ------------------------------------------------------------------ 御膳房已探索格
+
+/**
+ * 读档时要并入御膳房房间记忆的已探索格。
+ *
+ * 只有 `ch01Kitchen` 存档的 `kitchenExplored` 有意义；旧档没有该字段、或字段被篡改成
+ * 非法形状时返回空数组（视为未探索），绝不抛错。合法值再过一遍清洗，保证恢复端不信任
+ * 上游数据形状。
+ */
+export function kitchenExploredFromSave(save: SaveDataV1 | null | undefined): string[] {
+  if (!save || save.module !== 'ch01Kitchen') return [];
+  return sanitizeKitchenExplored(save.kitchenExplored);
 }
 
 // ------------------------------------------------------------------ 读档路由

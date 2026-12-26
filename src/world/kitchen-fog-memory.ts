@@ -10,8 +10,12 @@
  * - `mask`：探索遮罩的 ImageData（八分之一分辨率的累计白度），重建场景时**原样贴回去**，
  *   比按格重画柔边圆更准也更快（一次 putImageData）。
  *
- * 生命周期：进入御膳房（非「战斗回来 / 读档」）时由场景 `clear()`；其余时间一直保留。
- * 不做跨进程持久化（没写进存档）——用户这轮只要求扛过一场战斗。
+ * 生命周期：
+ * - 同一次运行内：进入御膳房（非「战斗回来 / 读档」）时清空；战斗返场/返回场景保留；
+ * - 跨进程：已探索格（不存像素）随正式存档 v1 的可选字段 `kitchenExplored` 持久化
+ *   （2026-12-26 邮件 uid=279），读档由 `adoptKitchenFogMemory()` 清旧记忆后并入存档格，
+ *   暗幕按格补柔边圆重画；开新游戏/新周目时由 `clearAllFogMemory()` 清空；
+ *   预览不写盘，且在进入/离开预览时清掉自己的房间记忆。
  */
 
 export interface KitchenFogMemory {
@@ -42,6 +46,14 @@ export function clearFogMemory(roomId: string): void {
   const memory = fogMemoryFor(roomId);
   memory.tiles.clear();
   memory.mask = null;
+}
+
+/** 新游戏 / 新周目：清掉所有房间（御膳房、慈宁宫）的模块级探索记忆与遮罩像素。 */
+export function clearAllFogMemory(): void {
+  for (const memory of store.values()) {
+    memory.tiles.clear();
+    memory.mask = null;
+  }
 }
 
 /** 存遮罩像素；尺寸由调用方保证（同一房间的暗幕分辨率固定）。 */

@@ -15,8 +15,8 @@
 | --- | --- |
 | 定位 | 慈宁宫探索解谜的**剧情引导与情境台词**，补足「开幕播完直接扔进迷宫、只有短通知和任务条」的叙事断层。**边界：白雾/扇形视野只是视野表现，不是世界观设定**——玩法规则说明统一走黄色系统提示行（`systemNote: true`），绝不写成旁白或角色台词 |
 | 角色分工 | **周全**负责观察、吐槽、联系前文与自己推结论；**小白**保持机械播报腔，只点破规则边界与关键异常，不替玩家做决定、不直接剧透解法 |
-| 顺序自由 | 西花院与东石院**支持任意先后进入**；两院各自的引导台词独立，第一次浮桥与第二次浮桥分首/次两套变体，两桥齐浮后自然汇入双闩与四狮水庭 |
-| 触发节制 | 分「主线自然触发（每段仅一次，看过不复播）」与「卡关/补救触发（玩家自己解开就不播）」两层，不打断潜行手感和快节奏跑图 |
+| 顺序（uid=282 修订） | **先到前面看看 → G2 → 才许去左右院**：G1 之后由 `g2go` 指路，玩家试图拐进西/东分支会被周全「先到前面看看吧。」拦回中央；到达池心石堤入口 `cols 23–25 × rows 45–47` 播 G2，G2 播完（或旧档已有左右线进度）才放行。之后西花院与东石院**支持任意先后进入**；两院各自的引导台词独立，第一次浮桥与第二次浮桥分首/次两套变体，两桥齐浮后自然汇入双闩与四狮水庭 |
+| 触发节制 | 分「主线自然触发（每段仅一次，看过不复播）」与「卡关/补救触发（玩家自己解开就不播）」两层，不打断潜行手感和快节奏跑图。开局分支阻止短句 `forwardBlock` 是唯一的可重复运行时短段：不写 `guidesSeen`，松开方向/离开边界后重新尝试才会再弹 |
 | 已删除旧美术不提及 | **不写**已删除的半截檐、北池海棠倒影、东院低石栏、残碑；**对齐现行实装美术**：南池断桥与游动锦鲤、西院盛花海棠与双结红绸、东院枯海棠与同款红绸、掌花太监帽檐右侧缺右上角一瓣的亮金花、花门缺瓣铜镜、西岸须弥座石雕莲花桥座、东岸须弥座青铜古钟桥座、北庭四狮定向水槽 |
 | 禁用词与排版 | 遵守 `docs/DIALOGUE-TYPOGRAPHY.md` 与 `docs/STORY-BIBLE.md` §6：旁白一律第二人称「你」且不挂立绘；周全内心独白用全角括号 `（……）`；每句尽量 ≤ 68 字、不在行首留标点；不出现「锚点 / 存档 / 读档 / 时空裂缝 / 胶片」等禁用词 |
 | 现行立绘复用 | 全部发言人仅用已有立绘：**周全**（含 `neutral / frown / shocked / happy / awkward` 差分）、**小白**（含 `neutral / thinking` 差分）与**旁白**（收脸），无需新增立绘素材 |
@@ -28,12 +28,14 @@
 
 ---
 
-## 1. 节点总览（共 9 段主线/支线 + 2 组补救/交互短段 + 1 个观景彩蛋交互点）
+## 1. 节点总览（共 10 段主线/支线（新增 G2-GO） + 2 组补救/交互短段 + 1 个观景彩蛋交互点 + 1 句开局分支阻止短句）
 
 | 编号 | 场次名 | 触发时机（建议） | 频次 | 依赖顺序 |
 | --- | --- | --- | --- | --- |
 | G1 | 南夹道起步 · 系统视野与警戒提示 | 开幕收尾后，玩家向前走出南门洞、进入自由探索（如过 row 66） | 仅一次（**全段黄色系统行 `systemNote: true`**） | 固定开场 |
-| G2 | 断桥池与双闩门 | 首次抵达南岸三岔 / 石堤，看见断桥池、游鱼与双闩朱门（任一入口先到即触发） | 仅一次 | 固定（若跳过池边直拐东西院，见到双闩或回池心时补播，不挡路） |
+| G2-GO | 南岸岔口指路 · 先到前面看看（邮件 uid=282 新增） | G1 看过之后，玩家走出南夹道、踏入南岸三岔（`row <= 57`） | 仅一次（持久 id `g2go`） | G1 之后、G2 之前；G2 已看或有左右线进度不补播 |
+| G2 | 断桥池与双闩门（邮件 uid=282 改触发区） | 沿中央通道走到池心石堤入口 / 桥前：`cols 23–25 × rows 45–47`（`atCiningBridgeApproach`） | 仅一次 | 在 G2-GO 之后；G2 之前左右分支被拦，结构上不可能先完成左/右解谜再触发 |
+| 阻止短句 | 开局左右分支 · 先到前面看看吧。 | G2 播完前，玩家从中央通道试图拐进西/东分支（`ciningForwardEntryBlocked`）时立刻拦回并弹出 | **可重复**（运行时 `forwardBlock`，不写 `guidesSeen`；松手再按才再弹） | G2 之前；G2 播完或旧档已有左右线进度后解除 |
 | G3-W | 西花院 · 缺角金花与铜镜 | 首次看见花门铜镜，或首次在花门照镜未通过（未伪装 / 错身份） | 仅一次（分「初见」「错照」两种切入） | 西线（与东线顺序无关） |
 | G3-W-R | 西线补救 · 漏窗重映与重刷 | 掌花太监被清除后，花门仍关且玩家未在伪装时，首次靠近漏窗或等不及想再试 | 仅一次 | 可选（一次过门则不播） |
 | G4-W | 西岸石花 · 浮桥初现 | 花门打开后，首次按下石花桥座、西半桥升起后 | 仅一次（按「先西 / 后西」切变体） | 西线收束 |
@@ -64,10 +66,26 @@
 
 ---
 
+### G2-GO · 南岸岔口指路 · 先到前面看看（邮件 uid=282 新增，2026-12-26）
+
+**触发条件**：G1 看过之后，玩家走出南夹道、踏入南岸三岔（`row <= 57`）；`guidesSeen` 不含 `g2go`、不含 `g2`，且没有任何左右线进度（`westDoor / eastDoor / westBridge / eastBridge / hasKey / northOpen / completed`）。仅一次。
+**演出说明**：不发指令、不切镜头；紧接 G1 之后把玩家往「前面」引。从南岸三岔往上（北）走中央 cols 22–26 通道，踏上池心石堤入口 `[23..25, 45..47]` 即触发 G2。**G2 播完之前**，玩家若试图往左/右拐进西/东支路，会被拦回中央一侧并由周全逐字说阻止短句「先到前面看看吧。」（见下「阻止短句」；可重复、不写进度）；HUD 顶部目标行在此期间固定显示「到前面看看」。
+
+1. **周全** *（frown / 皱眉）*：可算走出夹道了。前面一片水光……先到前面看看。
+2. **小白** *（thinking / 思索）*：建议：先沿中央青砖路直行，确认前方的情况。左右两侧的岔路，等看清前面再作打算。
+
+#### 阻止短句 · 开局左右分支（运行时段落 `forwardBlock`，不写 `guidesSeen`）
+
+**触发条件**：`ciningForwardGuidePending(state)` 为真（`guidesSeen` 不含 `g2` 且没有任何左右线进度）时，玩家从中央通道跨进西/东分支：`ciningForwardBranchSide(from) === null && ciningForwardBranchSide(to) !== null`。场景在 `updateMovement()` 位移结算处把玩家拦回中央一侧并弹出；松手后重新尝试会再弹，按住方向不会连弹。
+
+1. **周全** *（frown / 皱眉）*：先到前面看看吧。
+
+---
+
 ### G2 · 断桥池与双闩门
 
-**触发条件**：玩家穿过南夹道半月洞门，首次抵达南岸三岔 / 石堤北段，视野覆盖到断桥池水面或双闩门（且双闩尚未打开）。
-**演出说明**：若玩家还没看见双闩门就直接先去了西院或东院，本段延后到他首次来到池心台/石堤时再播；若两桥已经全升起则跳过本段。
+**触发条件（2026-12-26 邮件 uid=282 改版）**：G2-GO 之后，玩家沿中央通道一路往前、走到池心石堤入口 / 桥前——**闭区间 `cols 23..25 × rows 45..47`**（`atCiningBridgeApproach`，旧名 `atCiningSunkenBridgeView` 保留为别名）。真实按住 ↑ 从出生走一遍：`row <= 66` 播 G1 → `row <= 57` 播 G2-GO → 一路沿中央走到 `[24,47]` 触发 G2。旧触发区 `cols 16..32 × rows 42..46` 作废（两侧沉桥/池面不再触发）。
+**顺序约束**：G2 尚未看过时左右分支被软屏障拦在中央，玩家在结构上到不了西花院/东石院，不可能「先完成左边解谜后才弹 G2」；G2 播完（`guidesSeen` 含 `g2`）后解除拦截，才可去左右院解谜。旧档若已有任一左右线进度或已含 `g2`，视为已过开局引导：不拦人、不补播 G2-GO / G2。G2 九句原文不动。
 
 1. **周全** *（awkward / 尴尬）*：啧，刚才那一下变身散得也太快了……行吧，先按那太监说的往北摸摸看。
 2. **旁白**：青砖路笔直延伸到池心石台，到头却撞上两扇紧闭的朱门，门上横着两道沉甸甸的门闩。
@@ -251,8 +269,8 @@
 ## 3. 边界、去重与防打断约定（已落地，见 §5）
 
 1. **严格一次、不挡潜行**：
-   - 落地为 `CiningState.guidesSeen: CiningGuideId[]`（白名单：`g1/g2/g3w/g3wr/g4w/g3e/g3eKey/g4e/g5/g6/g7/g8`），随周目快照/存档/战斗 carry 保存，读档不重复播；预览模式只写内存样本、不落盘；旧档没有该字段时按已有进度推断，不回头补播。
-   - **追击/警戒态抑制**：任何区域触发类节点（G1 / G2 / G6），当玩家正处于「被追击（`alert >= 1`）」「出招中」「10 秒善变倒计时进行中」或「潜行紧贴敌人视锥」时**延迟触发**，绝不趁玩家正踩 10 秒倒计时冲花门时弹对话框把节奏截断。
+   - 落地为 `CiningState.guidesSeen: CiningGuideId[]`（白名单：`g1/g2go/g2/g3w/g3wr/g4w/g3e/g3eKey/g4e/g5/g6/g7/g8`；`g2go` 为 2026-12-26 邮件 uid=282 新增，运行时阻止段落 `forwardBlock` 与观景 `observe` 不在白名单、不写 `guidesSeen`），随周目快照/存档/战斗 carry 保存，读档不重复播；预览模式只写内存样本、不落盘；旧档没有该字段时按已有进度推断（含 `g2go`），不回头补播。
+   - **追击/警戒态抑制**：任何区域触发类节点（G1 / G2 / G6），当玩家正处于「被追击（`alert >= 1`）」「出招中」「被目光盯上/起疑（`enemies.underWatch`）」或「潜行紧贴敌人视锥」时**延迟触发**，等回到安全态再播。**善变状态不抑制**（2026-12-26 邮件 uid=280 用户口径：「善变状态一般情况下不应该影响对话、剧情的触发」）：开局 10 秒太监善变、背刺 10 秒伪装、金吾卫善变期间走到触发区就立即播；对话打开期间世界冻结，变身倒计时不扣，播完从剩余时间继续倒数到点变回本体。
 2. **跳过自洽**：
    - 本稿所有节点都不携带改机关状态的副作用（机关状态仍在原交互处即时生效，对话只做叙事反馈与引导）；因此任意一句按「跳过」都无需补状态型 cue，天然满足 `docs/CUE-CONTRACT.md`。
 3. **和既有短通知 / 任务栏的分工**：
@@ -281,7 +299,7 @@
 | --- | --- |
 | `src/story/ch01-cining-guide.ts`（新增） | 唯一台词真值 `CINING_GUIDE_SCRIPTS`（G1–G8 + 补救 + `observe` 共 76 句）；纯函数 `nextCiningGuide` / `ciningBridgeRaisePlan` / `ciningRejectedGuidePlan` / `ciningObservationSpot` / `legacyCiningGuideIds`；`CINING_GUIDE_IDS` 白名单 |
 | `src/app/cining-state.ts` | `CiningState.guidesSeen: CiningGuideId[]` 进入快照/读档/存档白名单/战斗 carry；新增 `sanitizeGuideIds` 与旧档按进度推断 |
-| `src/scenes/ch01-cining-scene.ts` | `hardPaused()` 纳入 `this.dialogue !== null`；`update()` 推进引导对话（逐字/自动/跳过走同一 `finishDialogue()`，`onDone` 写 `guidesSeen`）；`flushGuideTriggers()` 每帧在自由探索末尾收敛触发，`canPlayGuide()` 在 `enemies.busy / underWatch / disguiseId !== null` 时延后；`handleGuideEvent` 接机关拒绝事件；`observationAction()` / `playObservation()` 接桥上「观景」 |
+| `src/scenes/ch01-cining-scene.ts` | `hardPaused()` 纳入 `this.dialogue !== null`；`update()` 推进引导对话（逐字/自动/跳过走同一 `finishDialogue()`，`onDone` 写 `guidesSeen`）；`flushGuideTriggers()` 每帧在自由探索末尾收敛触发，`canPlayGuide()` 只在 `enemies.busy / underWatch`（出招/被盯/追击）等安全态让位，**善变状态不阻塞**（邮件 uid=280：无 `disguiseId` 门控、无 `allowDisguise` 之分）；`handleGuideEvent` 接机关拒绝事件；`observationAction()` / `playObservation()` 接桥上「观景」 |
 | `src/scenes/cining-context.ts` | `CiningContext.guideEvent?(event: CiningGuideEvent)` 回调 |
 | `src/world/cining-puzzles.ts` | 照镜被拒 → `ctx.guideEvent?.('mirror-rejected')`；无钥开锁被拒 → `ctx.guideEvent?.('lock-rejected')` |
 | `src/world/cining-enemies.ts` | 新增只读 `underWatch`（有敌人处于 `suspicious / chase / search` 相位）供引导让位 |
@@ -295,9 +313,9 @@
 | 段 | 落地触发 |
 | --- | --- |
 | G1 | 非开幕自由探索、`guidesSeen` 无 `g1`、脚底格 `row <= 66` → 3 句 `systemNote` |
-| G2 | 无 `g2`、双桥尚未全升、脚底格进入 `southBank` / `brokenPool` 分区 |
+| G2 | ~~无 `g2`、双桥尚未全升、脚底格进入 `southBank` / `brokenPool` 分区~~ → **uid=282 已改为 `cols 23–25 × rows 45–47` 的桥前触发，见文末「邮件 uid=282 修订」** |
 | G3-W | 机关 `mirror-rejected` 事件 + 无 `g3w` + `!westDoor`（安全态才播） |
-| G3-W-R | 无 `g3wr`、`!westDoor`、`cleared` 含 `flower`、`disguiseId === null`、脚底格距漏窗 ≤2.5 格或距铜镜 ≤2.0 格 |
+| G3-W-R | 无 `g3wr`、`!westDoor`、`cleared` 含 `flower`、`disguiseId !== 'flower'`（只排除正顶着掌花太监身份还能过铜镜；其它善变不阻塞，邮件 uid=280）、脚底格距漏窗 ≤2.5 格或距铜镜 ≤2.0 格 |
 | G4-W / G4-E / G5 | `westDoor && westBridge`（或东侧）：另侧未升 → 先完成 5 句；另侧已升 → 后完成 1 句 + G5 4 句（mark `g4w/g5` 或 `g4e/g5`）；同侧仅一次 |
 | G3-E 分支 A | 机关 `lock-rejected` 事件 + 无 `g3e` + `!eastDoor` |
 | G3-E 分支 B | 无 `g3e`、`hasKey && !eastDoor` → 4 句兜底（同时 mark `g3e`、`g3eKey`） |
@@ -310,6 +328,30 @@
 
 - `pnpm typecheck` 通过；`pnpm check` **exit 0**：主 vitest **293 文件 / 3051 用例**全绿（原 292/3023，新增 1 文件/28 用例并含既有护栏的同步调整），vendor 四包 13/281、11/314、28/426、18/404 全绿，`assets:check` / `assets:pass`（可走格 509/1782）通过。
 - 真 Chromium headless（390×844、DPR2、触屏）经 CDP 预览 `?stage=scene.ch01.cining&hud=0&phase=explore&seed=1` 冒烟（脚本 `.evidence/cining-guide/smoke.mjs`，报告 `.evidence/cining-guide/report.json`，截图 `01-g1-system.png` … `08-g4v-observe.png`）：全过、console 0 error、0 exception、预览未写 `avm.progress.v1 / avm.run.v1 / 三槽`。
+
+### 2026-12-26 邮件 uid=280 修订：善变状态不再阻塞引导触发
+
+- 用户原话：「善变状态一般情况下不应该影响对话、剧情的触发。这里开局要等从太监变回来才触发这个对话，这是不好的。」
+- 口径变更：**善变状态（开局 10 秒 `story:eunuch` 太监善变 / 背刺 10 秒伪装 / 金吾卫善变）不再阻塞任何引导对话或剧情触发**。`canPlayGuide()` 移除 `enemies.disguiseId !== null` 一律拦截与 `allowDisguise` 参数区分；`flushGuideTriggers()` 的瞬时被拒事件与常驻位置/状态触发、`playObservation()` 走同一个 `canPlayGuide()`。开局 10 秒 `story:eunuch` 善变中走到 `row <= 66` 时 G1 立即弹出。
+- G3-W-R：`nextCiningGuide()` 的 `disguiseId === null` 改为 `disguiseId !== CINING_FLOWER_ID`——只排除「正顶着掌花太监身份（仍能过铜镜验身，不算没赶上）」这一语义特例；开局太监善变 / 金吾卫善变不再阻塞 G3-W-R。其余门控（掌花太监已清除、花门仍关、靠近漏窗或铜镜）保留。
+- 不变项：对话打开期间世界冻结（`hardPaused()` 含 `this.dialogue !== null`、`update()` 在 `enemies.update()` 之前走对话分支），变身倒计时冻结；对话播完从剩余时间继续倒数到点变回本体。出招/被盯/追击（`enemies.busy || underWatch`）、`hardPaused()`、`dialogue !== null`、`openingActive` 仍让位；G7 仍等四狮落位；`guidesSeen` 只播一次。
+- 护栏：`test/ch01-cining-guide.test.ts`（纯逻辑 + 场景源码护栏）、`test/ch01-cining-mail277.test.ts`（新增 mail 280 回归）；实机证据 `.evidence/email/280/`。
   - G1：`dialogueTone='system'`、`dialogueSpeaker=''`、`opening.portraitKey=null`、日志第 0 句说话人「系统」→ 播完 `guidesSeen=['g1']`。
   - G2 → G3-W（真按 `interact()` 在镜前被拒）→ G3-W-R（清除 flower 后到漏窗）→ G4-W 先完成（`westBridge=true, eastBridge=false`，未记 `g5`）→ G3-E（真按 `interact()` 在铃门无钥被拒）→ G4-E 后完成 + G5（日志 5 句，记 `g4e/g5`）→ G6 → G7 → G8（11 句，末句「系统」含「坤宁宫暂未开放」）依次触发，`guidesSeen` 最终 11 个 id（锁门路径未走 `g3eKey`）。
   - G4-V：西桥中段 `interactLabel='观景'`、`lastActionSource='observe'`、`observeReachable=true`；点击播 5 句（周全 happy 立绘），播完 `guidesSeen` 不变；再点仍可重看并可跳过；东桥中段同样 `observeReachable=true`。
+
+### 2026-12-26 邮件 uid=282 修订：开局顺序「先到前面看看 → G2 → 才许去左右院」
+
+- 用户原话：「这里这段剧情不应该在完成左边解谜之后触发。」「这样处理吧，开局新增一个引导，让玩家到前面看看，此时玩家如果试图往左边或者右边去，周全会对话阻止（“先到前面看看吧。”）在桥附近增加触发点，到达时触发这个剧情。然后才可以到左右解谜。」
+- **新增持久引导 `g2go`**：`CINING_GUIDE_IDS` 插入 `g2go`（位于 `g1` 与 `g2` 之间）；`CINING_GUIDE_SCRIPTS.g2go` 2 句：周全（frown）「可算走出夹道了。前面一片水光……先到前面看看。」、小白（thinking）「建议：先沿中央青砖路直行，确认前方的情况。左右两侧的岔路，等看清前面再作打算。」。触发：`!seen('g2go') && seen('g1') && ciningForwardGuidePending(state) && tile !== null && tile.row <= 57`（走出南夹道踏入南岸三岔）。真实按键：G1 在 `[25,66]` 触发、G2-GO 在 `[25,57]` 触发。
+- **HUD 目标行**：`ciningForwardGuidePending(state) = !guidesSeen.includes('g2') && !ciningSideProgressStarted(state)`；`ciningGuideObjective(state, stageObjective)` 在 pending 时返回 `'到前面看看'`，否则返回机关阶段目标（`ciningPuzzleObjective` 未改，旧测试全绿）。场景 `update()` 用它覆盖顶部目标；`syncQuests()` 在 pending 时把 `questViews` 置空（任务面板与星标都不提前指向西门）；G2 播完即恢复「到西花院，照镜验身开西侧花门」。
+- **G2 新触发区**：`CINING_G2_VIEW = { colMin: 23, colMax: 25, rowMin: 45, rowMax: 47 }`；`atCiningBridgeApproach(tile)` 为真值，`atCiningSunkenBridgeView` 保留为别名。`nextCiningGuide` 的 G2 条件改为 `ciningForwardGuidePending(state) && tile !== null && atCiningBridgeApproach(tile)`。真实按住 ↑：`[25,57]` → row54 → 中央 cols 22–26 → row47，踏进 `[24,47]` 即触发 G2（`guidesSeen` 仍 `[g1,g2go]`）；G2 九句原文不动。
+- **左右分支软屏障**（唯一判定 `ciningForwardBranchSide` / `ciningForwardEntryBlocked`，场景只在 `updateMovement()` 消费，不改 `RoomDef` 碰撞表）：
+  - 西支路 = `rows 41..57 && col <= 15` ∪ `rows 52..54 && col 16..17`（西花院/西门/西侧走廊 + 咽喉）；东支路 = `rows 41..57 && col >= 33` ∪ `rows 52..54 && col 31..32`；
+  - 中央通道全部在拦截区外：`rows 48–51 cols 18–30`、`rows 52–53 cols 18–19 / 22–26 / 29–30`、`row 54 cols 18–30`、`rows 55–57 cols 18–30`、石堤 `row 47 cols 23–25`、南夹道 rows 58–70；
+  - 只拦「非分支 → 分支」跨步；已在分支内的旧档/异常摆位不传回、不拦。场景先 `moveWithCollision` 得候选位置，被拦时再试 X-only / Y-only 单轴滑动，两轴都不行原地不动（结果均来自碰撞解算，必可站、不穿墙；斜向无法溜进分支）。
+  - 实测（390×844 DPR2，真键盘）：从 `[25,54]` 按住 ← 停在 **`[18,54]`**（x=1731.77，Δ716.23px，前一步 col17 即西咽喉被拦，未进入西支路）；补稳到 row54 中心后从 `[18,54]` 按住 → 停在 **`[30,54]`**（x=2973.39，Δ1241.62px，col31 东咽喉被拦）。
+- **阻止短句 `forwardBlock`**：`CINING_FORWARD_LINE = '先到前面看看吧。'`、`CINING_GUIDE_SCRIPTS.forwardBlock = [周全（frown）「先到前面看看吧。」]`（恰好一句）。场景 `startForwardBlockDialogue()` 走公共 `startDialogue()`：`activeGuideId='forwardBlock'`、`guideLog` 逐句记录、marks 为空、**不写 `guidesSeen`**；对话期间 `hardPaused()` 冻结世界/输入。`forwardBlockArmed`：触发后解除武装，松手（`!moving`）或未被拦的移动帧重新武装 —— 按住方向只拦不连弹，松开再按才再弹；被出招/被盯/追击让位时静默拦回、下次尝试仍会拦。`debugSnapshot().guides` 增加 `forwardPending / forwardBlockCount / forwardBlockArmed`。
+- **旧档兼容**：`ciningSideProgressStarted(state)` = `westDoor || eastDoor || westBridge || eastBridge || hasKey || northOpen || completed`。任一为真或 `guidesSeen` 含 `g2` → `ciningForwardGuidePending=false`：不拦、不补播 g2go/g2、HUD 走阶段目标。`legacyCiningGuideIds()` 在 `explored || progressed` 时把 `g2go` 与既有 `g1/g2` 一起推断为已看。`guidesSeen` 是数组但缺 `g2` 且已有左右线进度的中途存档同样放行（`nextCiningGuide` 的 g2go/g2 都要求 pending）。
+- **护栏**：`test/ch01-cining-guide.test.ts` 扩到 37 条（节点/句数 79、g2go/forwardBlock 逐字、G2 新触发区/旧区不触发、G1→g2go→G2 顺序、HUD 目标、左右分支逐格几何、入口拦截/放行、旧档兼容、白名单 `g2go`、场景接线：`ciningGuideObjective` / `syncQuests` / `updateMovement` 在 `player.moveTo` 前拦回、单轴滑动、`startForwardBlockDialogue` 不写 `guidesSeen` 且可重复、调试快照字段）。`pnpm check` exit 0：主 vitest **297 文件 / 3119 用例**，vendor 13/281、11/314、28/426、18/404，`assets:check` 421 key/url，`assets:pass` 509/1782。
+- **实机证据**（`.evidence/email/282/`，390×844 / DPR2 真 Chromium）：`verify-mail-282.mjs` 从 `phase=opening` 自然收尾起全程真实方向键走位，**52 项断言全过**、console 0 error / exception 0、预览全程未写 localStorage；`baseline-before-282.mjs` 在临时 HEAD worktree（0.1.118）复测修复前：开局 HUD 直接显示「到西花院…」、无 g2go，`[24,54]` 按住 ← 一路走到 **`[11,54]`**（Δ−1200.78px，穿过拦界线进西支路）、按住 → 走到 **`[36,54]`**（东支路），旧 G2 到 `[24,46]` 才触发。截图与逐条读数见 `report.json` / `baseline-report.json` 及 `docs/CINING-IMPLEMENTATION.md` 末节。

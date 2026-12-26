@@ -55,8 +55,11 @@ import { saveProgress } from '../app/progress';
 import { loadRunState } from '../app/run-store';
 import { FieldBag } from '../app/field-bag';
 import {
+  DROP_RETRY_FAILED_NOTE,
   dropSummaryText,
   dropsForKitchenKind,
+  grantDirectDrops,
+  grantedDropNote,
   isEmptyDrops,
   type DropBundle,
   type KitchenDropKind,
@@ -218,8 +221,9 @@ import {
   type SaveSlotId,
 } from '../app/save/schema';
 import { writeSlot, type SaveWriteResult } from '../app/save/save-store';
-import { planBgmRestore, resolvePlayerRestore } from '../app/save/restore-plan';
+import { kitchenExploredFromSave, planBgmRestore, resolvePlayerRestore } from '../app/save/restore-plan';
 import { restoreSaveFromScene } from '../app/save/load';
+import { adoptKitchenFogMemory, collectKitchenExplored } from '../app/save/kitchen-explored';
 import { kitchenGuideTarget, type KitchenGuideTarget } from '../story/ch01-kitchen-guide';
 import {
   NO_TRACKING,
@@ -505,10 +509,13 @@ function isKitchenRetryData(value: unknown): value is KitchenRetryData {
 }
 
 /**
- * 背刺掉落物：世界层上的那一摊东西 + 它的名称提示。
+ * 背刺掉落物（**仅入包失败兜底**）：世界层上的那一摊东西 + 它的名称提示。
  *
+ * 2026-12-26 邮件 uid=284 起，背刺成功时掉落**在得手那一刻直接入包**（`grantBackstabDrops`），
+ * 不再生成任何地面掉落物 / 星晶 / 名称提示 / 「拾取掉落」交互；
+ * 只有 `bag.collect()` 写盘失败时才在地面留这一份，让玩家走近按 [E] 重试入包，不静默丢奖励。
  * 掉落数据本身是纯的（`src/rpg/drops.ts`）；这里只持有 Phaser 物件和拾取状态。
- * `id` 用怪的 `def.id`，同一只怪不会掉第二次（`clearedEnemies` 防重之外再兜一层）。
+ * `id` 用怪的 `def.id`，同一只怪不会掉第二次（`clearedEnemies` / `grantedBackstabDrops` 之外再兜一层）。
  */
 interface GroundDrop {
   readonly id: string;
@@ -539,9 +546,17 @@ export class Ch01KitchenScene extends UIScene {
   /** 已经被战斗或偷袭清掉的巡逻（本次运行内有效）。 */
   private clearedEnemies = new Set<string>();
   /**
-   * 背刺留下的地面掉落物（2026-12-16 任务 2）。
+   * 已经直接发放过背刺掉落的怪 id（邮件 uid=284）。
    *
-   * 背刺**不给经验**，只把同一张掉落表变成「地上的东西」，玩家走近按 [E] 主动拾取。
+   * 与 `clearedEnemies` 同一个生命周期：每次进入 / 重试在 `init()` 里清空；
+   * 直接发放与地面兜底都按这个 id 防重复（重进 / 重播不会重复发）。
+   */
+  private grantedBackstabDrops = new Set<string>();
+  /**
+   * 背刺留下的地面掉落物（**仅入包失败兜底**，2026-12-26 邮件 uid=284）。
+   *
+   * 正常情况下背刺成功即直接入包（`grantBackstabDrops`），这里保持为空、不生成任何物件；
+   * 只有 `bag.collect()` 写盘失败时才 push 一条，玩家走近按 [E] 重试入包（`pickUpGroundDrop`）。
    * 与 `clearedEnemies` 同一个生命周期：本次运行内有效，失败重开 / 重进本节都会清空。
    */
   private groundDrops: GroundDrop[] = [];
@@ -989,6 +1004,7 @@ export class Ch01KitchenScene extends UIScene {
     this.encountering = false;
     this.explorePickup = null;
     this.clearedEnemies.clear();
+    this.grantedBackstabDrops.clear();
     this.retryPoint = null;
     this.exposure = initialExposure();
     this.gazeGraceUntil = 0;
@@ -1019,6 +1035,8 @@ export class Ch01KitchenScene extends UIScene {
       if (raw !== undefined && !KITCHEN_PREVIEW_PHASES.includes(raw as KitchenPreviewPhase)) {
         console.warn(`[ch01-kitchen] 未知 phase=${raw}，回退 intro`);
       }
+      // 预览不继承正式周目的房间级探索记忆（预览本身也不写盘，离开时再清一次）。
+      clearFogMemory(this.room.id);
       return;
     }
 
@@ -1078,6 +1096,9 @@ export class Ch01KitchenScene extends UIScene {
     // 只有「从头进本节」才清空探索记忆；战斗回来（retried）、读档与通关后从慈宁宫返回（postgame）
     // 都要保留（用户 2026-11-29：探索过的阴影消失状态要扛过一场战斗）。
     if (!this.retried && !this.restore && !this.postgame) clearFogMemory(this.room.id);
+    // 读档（2026-12-26 邮件 uid=279）：以存档里的已探索格为准重建房间记忆（清掉旧格与旧遮罩像素）；
+    // 旧档没有 `kitchenExplored` 字段时得到空集合 = 未探索。
+    if (this.restore) adoptKitchenFogMemory(this.room.id, kitchenExploredFromSave(this.restore));
   }
 
   override create(): void {
@@ -1417,7 +1438,7 @@ export class Ch01KitchenScene extends UIScene {
     // 已探索区域挂在房间级记忆里：战斗换场景回来仍然亮着（用户 2026-11-29 要求）。
     this.explored = fogMemoryFor(this.room.id).tiles;
     this.enemies = [];
-    // 背刺掉落物跟着本次进入一起重置（地面上的东西不跨场景实例；重进时旧的已被 Phaser 销毁）。
+    // 背刺兜底掉落（仅入包失败时存在）跟着本次进入一起重置（地面上的东西不跨场景实例；重进时旧的已被 Phaser 销毁）。
     this.groundDrops = [];
     this.encountering = false;
     // 注意：`clearedEnemies` / `retryPoint` 由 `init()` 负责清（它先跑），
@@ -1903,6 +1924,8 @@ export class Ch01KitchenScene extends UIScene {
       stickMode: effectiveStick(controls),
       lookSide: this.lookSide,
       exploredCount: this.explored.size,
+      /** 已探索格集合（读档往返断言用；与地图面板/暗幕读的是同一份 `this.explored`）。 */
+      exploredTiles: [...this.explored].sort(),
       mapOpen: this.mapOpen,
       controlEnabled: this.joystick?.isEnabled ?? null,
       dialogueOpen: this.dialogue !== null,
@@ -2042,10 +2065,14 @@ export class Ch01KitchenScene extends UIScene {
       })),
       chasers: this.enemies.filter((enemy) => enemy.phase === 'chase').map((enemy) => enemy.def.id),
       cleared: [...this.clearedEnemies],
-      /** 背刺掉落（任务 2 验收）：未拾取数量 / 最近一条 / 当前是否够得着。只读快照。 */
+      /** 背刺兜底掉落（仅 `bag.collect()` 失败时存在）：数量 / 最近一条 / 当前是否够得着。只读快照。 */
       chests: this.chests.map(({ def, opened, view }) => ({ ...def, opened, visible: view.image.visible })),
       nearestChestId: this.findNearChest()?.def.id ?? null,
       inventory: this.bag.read().inventory,
+      /** 已直接发放背刺掉落的怪 id（只读，验收幂等用）。 */
+      grantedDrops: [...this.grantedBackstabDrops],
+      /** 底部一行临时提示（`已获得 …` / 失败提示；只读，验收用）。 */
+      note: this.sneakHint.value,
       groundDropCount: this.groundDrops.length,
       groundDrops: this.groundDrops.map((drop) => ({
         id: drop.id,
@@ -4480,9 +4507,10 @@ export class Ch01KitchenScene extends UIScene {
     // 躲藏窗口里只提示"躲哪"，别再叠一个"查看传膳门"——两个 [E] 同时挂在屏幕上只会让人犹豫。
     const item = hide || this.phase === 'hide' ? null : this.findNearInteractable();
     /**
-     * 地面掉落物优先于宝箱，低于剧情交互：
+     * 地面掉落物（仅入包失败兜底时存在）优先于宝箱，低于剧情交互：
      * 有躲藏点或地图交互物时先让它们（gate / stove / hide 的优先级一个字不动），
-     * 只有玩家站在「没有别的可互动的东西」的位置、且够得着掉落物时，才把它当交互目标。
+     * 只有玩家站在「没有别的可互动的东西」的位置、且够得着兜底掉落时，才把它当交互目标。
+     * 正常背刺直接入包、不落地，`groundDrops` 为空时这里不产生任何交互。
      */
     const drop = hide || item || this.phase === 'hide' ? null : this.findNearGroundDrop();
     const chest = hide || item || drop ? null : this.findNearChest();
@@ -4961,8 +4989,9 @@ export class Ch01KitchenScene extends UIScene {
       return;
     }
     /**
-     * 地面掉落物：**主动拾取**（不是自动吸附）。地图交互物与躲藏点都排在它前面，
-     * 与 `updateNear()` 的高亮目标同一条优先级——按钮亮着「拾取掉落」时按 E 就一定拾取它。
+     * 地面掉落物（仅入包失败兜底）：**主动拾取**重试入包（不是自动吸附）。
+     * 地图交互物与躲藏点都排在它前面，与 `updateNear()` 的高亮目标同一条优先级。
+     * 正常背刺直接入包、不落地，这里找不到任何兜底掉落。
      */
     // 「躲起来」那一幕掉落物不参与交互（与 `updateNear()` 的 drop 门槛同一个条件）。
     const drop = this.phase === 'hide' ? null : this.findNearGroundDrop();
@@ -5193,11 +5222,14 @@ export class Ch01KitchenScene extends UIScene {
         this.strikePlaying = false;
         if (stealth) {
           // 背刺成功 = 敌人从地图消失 + 变成他的样子 10 秒，**不进战斗、不给经验**。
+          // 掉落与胜利同表，**得手即直接入包**（2026-12-26 邮件 uid=284）：不再生成地面掉落物，
+          // 只有 `bag.collect()` 写盘失败时才由 `grantBackstabDrops` 落一条兜底。
+          // 同一只怪只发一次：`clearedEnemies` 先判是否已清，`grantedBackstabDrops` 再兜一层。
+          const firstClear = !this.clearedEnemies.has(target.def.id);
           this.removeClearedEnemy(target);
           this.recap.ambushes++;
-          // 掉落与胜利同表，但落在地上等玩家主动拾取（2026-12-16 任务 2）。
           // 用命中前抓的 `targetPos`：淡出/摘怪之后 `target.position` 不再可靠。
-          this.spawnGroundDrop(target.battleKind, targetPos, target.def.id);
+          if (firstClear) this.grantBackstabDrops(target.battleKind, targetPos, target.def.id);
           this.beginStealthDisguise(target.battleKind);
           return;
         }
@@ -5234,18 +5266,48 @@ export class Ch01KitchenScene extends UIScene {
   }
 
   /* ------------------------------------------------------------------ *
-   * 背刺掉落：同一张掉落表，掉在地上等玩家主动拾取（2026-12-16 任务 2）
+   * 背刺掉落：同一张掉落表，得手即直接入包（2026-12-26 邮件 uid=284）
    * ------------------------------------------------------------------ */
 
   /**
-   * 在敌人消失处生成地面掉落物（可见的物件 + 名称提示）。
+   * 背刺成功直接发掉落（2026-12-26 邮件 uid=284）：不再落地拾取。
    *
    * 掉落数据走 `dropsForKitchenKind()`（= 胜利结算同一张表），**不发经验**、
    * 不进战斗、不改 `beginStealthDisguise` 的 10 秒伪装。
-   * `sourceId` 用怪的 `def.id`：同一只怪只掉一次（`clearedEnemies` 之外再兜一层）。
+   * 成功走与原先拾取同一条 `bag.collect()` 入包路径（预览只改本次内存样本、不写盘），
+   * 随后在敌人消失处播「获得物品」卡片并给一行 `已获得 …` 反馈。
+   * `bag.collect()` 写盘失败时不静默丢奖励：提示失败并生成一条地面掉落兜底（等玩家按 [E] 重试拾取）。
+   * 幂等：`grantedBackstabDrops`（以及地面兜底里的 `sourceId`）保证同一只怪只发一次。
    */
-  private spawnGroundDrop(kind: KitchenDropKind, at: MapPoint, sourceId: string): void {
-    const drops = dropsForKitchenKind(kind);
+  private grantBackstabDrops(kind: KitchenDropKind, at: MapPoint, sourceId: string): void {
+    // 策略唯一真值在 `grantDirectDrops()`（src/rpg/drops.ts）：空掉落/已发过不发、入包成功播卡片+提示、
+    // 写盘失败落一条地面掉落兜底（`spawnGroundDrop`）并提示失败，不静默丢奖励。
+    const outcome = grantDirectDrops(
+      dropsForKitchenKind(kind),
+      at,
+      this.grantedBackstabDrops.has(sourceId) || this.groundDrops.some((drop) => drop.id === sourceId),
+      {
+        collect: (drops) => this.bag.collect(drops),
+        // 背包物品（含识能碎屑）走寝室同款「获得物品」卡片，图标从敌人消失位置升起；碎片由提示承载。
+        showCard: (drops, position) => getExplorePickup(this, this.reduced).showDrops(drops, position),
+        notify: (text) => this.flashKitchenNote(text),
+        fallback: (drops) => {
+          this.spawnGroundDrop(drops, at, sourceId);
+          audioDirector.action('reject');
+        },
+      },
+    );
+    if (outcome === 'granted') this.grantedBackstabDrops.add(sourceId);
+  }
+
+  /**
+   * 在敌人消失处生成地面掉落物（可见的物件 + 名称提示）——**仅入包失败兜底**（邮件 uid=284）。
+   *
+   * 正常背刺直接入包、不落地；只有 `bag.collect()` 写盘失败时才会走到这里，
+   * 玩家走近按 [E] 重试入包（`pickUpGroundDrop`）。
+   * `sourceId` 用怪的 `def.id`：同一只怪只掉一次（`grantedBackstabDrops` 之外再兜一层）。
+   */
+  private spawnGroundDrop(drops: DropBundle, at: MapPoint, sourceId: string): void {
     if (isEmptyDrops(drops)) return;
     if (this.groundDrops.some((drop) => drop.id === sourceId)) return;
     const summary = dropSummaryText(drops);
@@ -5375,7 +5437,8 @@ export class Ch01KitchenScene extends UIScene {
   }
 
   /**
-   * 拾取：掉落入包（预览只改本次场景样本）、掉落物消失、交互提示立刻复位。
+   * 兜底拾取（仅入包失败时存在的地面掉落）：重试入包（预览只改本次场景样本）、
+   * 掉落物消失、交互提示立刻复位。
    *
    * 只发一次：拿到的那一条先从 `groundDrops` 里摘掉，之后的按键找不到它。
    */
@@ -5384,9 +5447,10 @@ export class Ch01KitchenScene extends UIScene {
     const collected = this.bag.collect(drop.drops);
     if (!collected.ok) {
       audioDirector.action('reject');
-      this.flashKitchenNote('拾取失败：存档写入失败');
+      this.flashKitchenNote(DROP_RETRY_FAILED_NOTE);
       return;
     }
+    this.grantedBackstabDrops.add(drop.id);
     // 背包物品（含识能碎屑）走寝室同款「获得物品」卡片，图标从掉落点升起；碎片仍由提示承载。
     getExplorePickup(this, this.reduced).showDrops(drop.drops, drop.position);
     this.removeGroundDrop(drop);
@@ -5394,7 +5458,7 @@ export class Ch01KitchenScene extends UIScene {
     this.interactAvailable.value = false;
     this.interactLabel.value = interactHint('交互');
     this.highlightRing?.setVisible(false);
-    this.flashKitchenNote(`已拾取 ${summary}`);
+    this.flashKitchenNote(grantedDropNote(summary));
   }
 
   private removeGroundDrop(drop: GroundDrop): void {
@@ -6796,6 +6860,8 @@ export class Ch01KitchenScene extends UIScene {
   private saveToSlot(slot: SaveSlotId): SaveWriteResult {
     const player = this.player;
     if (!player) return { ok: false, slot, reason: 'serialize' };
+    // 预览不得写盘：正常入口已由 saveAvailability() 的 preview 拦住，这里再做一层防御。
+    if (this.preview) return { ok: false, slot, reason: 'unavailable' };
     const save = createSaveData({
       ...playClock.snapshot(),
       slot,
@@ -6820,6 +6886,8 @@ export class Ch01KitchenScene extends UIScene {
       ...(this.postgame ? { checkpoint: KITCHEN_POSTGAME_CHECKPOINT } : {}),
       run: loadRunState(),
       kitchenRecap: this.recap,
+      // 已探索格随正式存档 v1 持久化（只存格集合，读档后由暗幕既有重建路径重画）。
+      kitchenExplored: collectKitchenExplored(this.explored),
     });
     return writeSlot(save);
   }
@@ -6966,6 +7034,8 @@ export class Ch01KitchenScene extends UIScene {
     }
     this.exploredCanvas = null;
     if (this.textures.exists(this.exploredKey)) this.textures.remove(this.exploredKey);
+    // 预览离开后不把预览里的探索记忆留给正式周目。
+    if (this.preview) clearFogMemory(this.room.id);
     this.cones?.destroy();
     this.cones = null;
     this.alertBorder?.destroy();

@@ -651,6 +651,28 @@ def main() -> None:
                 dist_wall[n] = nd
                 q.append(n)
     deep_walls = {cell for cell, dd in dist_wall.items() if dd >= 3}
+
+    # ---- 4a) 四狮基座：圆形石台 + 回纹圈（狮身由 C4 画）——必须先于墙体烘焙（邮件 uid=283 根因）
+    # 石台椭圆 cx±42 / cy-30..cy+34（源 px = 2 设计 px；直径 168，下缘 +68 设计 px）。
+    # 南侧两尊石狮在 row 27：石台下缘溢进 row 28 的墙格（SE 狮 [28,27] → 墙格 [27,28]/[28,28]）。
+    # 旧版把这一段放在 draw_walls 之后（5a），墙格里的金瓦屋檐被石台像素盖住；
+    # 邮件 uid=277 的 overhead 从同一张底图裁帧重绘墙格时又原样把石台画回屋檐上面，
+    # 于是「石狮底座压住屋檐」在纵深顺序完全正确的情况下依旧复现。
+    # 先画地面石台、后画墙：墙格内是干净的屋檐像素，运行时由 overhead 格
+    # （ciningOverheadDepth(bottomY)，见 src/world/cining-overhead.ts）把屋檐盖到石狮/立物前面。
+    for (c, r) in sorted({tuple(p) for p in points.get("lions", [])}):
+        cx, cy = c * S + S / 2, r * S + S / 2
+        A.draw_contact_shadow(img, cx, cy + 6, 38, 22, alpha=110)
+        d = ImageDraw.Draw(img)
+        d.ellipse((cx - 42, cy - 30, cx + 42, cy + 34), fill=rgba(P["white_stone"]))
+        d.ellipse((cx - 42, cy - 30, cx + 42, cy + 34), outline=rgba(P["plinth"]), width=4)
+        d.ellipse((cx - 34, cy - 23, cx + 34, cy + 27), fill=rgba(P["terrace"]))
+        d.ellipse((cx - 34, cy - 23, cx + 34, cy + 27), outline=rgba(P["terrace_light"], 190), width=2)
+        for k in range(8):
+            a = math.tau * k / 8
+            d.ellipse((cx + math.cos(a) * 26 - 3, cy + 2 + math.sin(a) * 20 - 2, cx + math.cos(a) * 26 + 3, cy + 2 + math.sin(a) * 20 + 2), fill=rgba(P["gold"], 200))
+        d.ellipse((cx - 14, cy - 8, cx + 14, cy + 12), fill=rgba(P["white_stone_light"], 220))
+
     A.draw_walls(img, walls, S, doors=skip_walls, deep=deep_walls)
 
     # ---- 4b) 高处屋檐/墙体的 y-sort 元数据（邮件 uid=277 第 5 条）
@@ -734,7 +756,6 @@ def main() -> None:
         for cell in gates.get(key, []):
             low_obstacles.discard(cell)
 
-    lion_cells = {tuple(p) for p in points.get("lions", [])}
     tree_cells = {tuple(t["at"]): t for t in trees}
 
     def center(c: int, r: int) -> tuple[float, float]:
@@ -745,19 +766,8 @@ def main() -> None:
 
     if "--debug-art" in sys.argv:
         img.convert("RGB").crop((14*S,37*S,24*S,49*S)).save(PREVIEW / "dbg-after-threshold.png")
-    # 5a) 四狮基座：圆形石台 + 回纹圈（狮身由 C4 画）
-    for (c, r) in sorted(lion_cells):
-        cx, cy = center(c, r)
-        A.draw_contact_shadow(img, cx, cy + 6, 38, 22, alpha=110)
-        d = ImageDraw.Draw(img)
-        d.ellipse((cx - 42, cy - 30, cx + 42, cy + 34), fill=rgba(P["white_stone"]))
-        d.ellipse((cx - 42, cy - 30, cx + 42, cy + 34), outline=rgba(P["plinth"]), width=4)
-        d.ellipse((cx - 34, cy - 23, cx + 34, cy + 27), fill=rgba(P["terrace"]))
-        d.ellipse((cx - 34, cy - 23, cx + 34, cy + 27), outline=rgba(P["terrace_light"], 190), width=2)
-        for k in range(8):
-            a = math.tau * k / 8
-            d.ellipse((cx + math.cos(a) * 26 - 3, cy + 2 + math.sin(a) * 20 - 2, cx + math.cos(a) * 26 + 3, cy + 2 + math.sin(a) * 20 + 2), fill=rgba(P["gold"], 200))
-        d.ellipse((cx - 14, cy - 8, cx + 14, cy + 12), fill=rgba(P["white_stone_light"], 220))
+    # 5a) 四狮基座（圆形石台 + 回纹圈）已在 4a 先于 draw_walls 烘焙（邮件 uid=283）：
+    # 墙格里的屋檐像素必须干净，不能被石台溢出覆盖，否则 overhead 裁帧会把石台画回屋檐上面。
 
     # 5b) 东院叠石（CINING_PROPS kind=rock；不是墙、不金瓦）
     for comp in biggest_components(rock_cells, min_size=1):

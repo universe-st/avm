@@ -4,12 +4,14 @@
  * 每条掉落只有一份真值：**敌人 codexId → 情绪碎片 ×1 + 识能碎屑 ×N**
  * （`docs/DESIGN-GROWTH.md` §4.1）。两条投放路径共用同一张表：
  * - 战斗胜利：按本场全部参战（含援军）敌人汇总，`applyDrops()` 自动进包；
- * - 背刺成功：按目标 `battleKind` 取同一份掉落，落到地上等玩家主动拾取。
+ * - 背刺成功：按目标 `battleKind` 取同一份掉落，经 `grantDirectDrops()` **得手即直接入包**
+ *   （2026-12-26 邮件 uid=284，不再落地拾取；仅写盘失败才由调用方落一条可拾取地面掉落兜底）。
  *
- * 这里不依赖 Phaser：场景只消费 `dropsFor*` / `applyDrops` / `exchangeChips`，
+ * 这里不依赖 Phaser：场景只消费 `dropsFor*` / `applyDrops` / `grantDirectDrops` / `exchangeChips`，
  * 不在场景里另写数量表。掉落数量与档位**严格按设计表**，不要擅自加/减。
  */
 
+import type { MapPoint } from '../map/types';
 import { FRAGMENT_IDS, addFragments, fragmentName } from './fragments';
 import {
   CHIP_EXCHANGE_VALUE,
@@ -233,4 +235,65 @@ export function dropSummaryText(drops: DropBundle): string {
   return dropLines(drops)
     .map((line) => line.text)
     .join(' · ');
+}
+
+/* ------------------------------------------------------------------ *
+ * 背刺掉落直接入包（2026-12-26 邮件 uid=284 的唯一口径）
+ * ------------------------------------------------------------------ */
+
+/** 直接入包的结局：空掉落 / 已发过 / 已入包 / 写盘失败已落地面兜底。 */
+export type DirectDropOutcome = 'empty' | 'duplicate' | 'granted' | 'fallback';
+
+/** 写盘失败（已落一条可拾取地面掉落兜底）的统一提示。 */
+export const DIRECT_DROP_FALLBACK_NOTE = '背刺奖励入包失败：存档写入失败，掉落已留在地上';
+
+/** 兜底地面掉落在玩家按交互键重试入包失败时的统一提示。 */
+export const DROP_RETRY_FAILED_NOTE = '拾取失败：存档写入失败';
+
+/** 一行获得反馈：`已获得 欢欣的残片 ×1 · 识能碎屑 ×1`。 */
+export function grantedDropNote(summary: string): string {
+  return `已获得 ${summary}`;
+}
+
+/**
+ * 背刺直接入包所需的场景钩子（只保留各场景无法共用的差异）。
+ *
+ * - `collect`：`FieldBag.collect()`（御膳房 / 慈宁宫同一入包路径；预览只改内存样本、不写盘）；
+ * - `showCard`：`getExplorePickup(scene, reduced).showDrops(drops, at)`（「获得物品」卡片）；
+ * - `notify`：一行反馈（御膳房 `flashKitchenNote` / 慈宁宫 `ctx.notify`）；
+ * - `fallback`：写盘失败时落一条可拾取地面掉落（御膳房 `spawnGroundDrop` / 慈宁宫 `spawnLoot`）。
+ */
+export interface DirectDropHooks {
+  readonly collect: (drops: DropBundle) => { readonly ok: boolean };
+  readonly showCard: (drops: DropBundle, at: MapPoint) => void;
+  readonly notify: (text: string) => void;
+  readonly fallback: (drops: DropBundle, summary: string) => void;
+}
+
+/**
+ * 背刺掉落直接入包的唯一策略（御膳房 / 慈宁宫共用；纯函数、不碰 Phaser / 存档）。
+ *
+ * 顺序：空掉落 → 已发过（`duplicate`，重进 / 重播幂等）→ `collect` 入包；
+ * - 成功：`showCard(drops, at)` 播「获得物品」卡片 + `notify('已获得 …')`；
+ * - 写盘失败：`fallback(drops, summary)` 落一条可拾取地面掉落 + `notify(失败提示)`，**不静默丢奖励**。
+ * 返回结局供调用方记账（御膳房 `grantedBackstabDrops.add(sourceId)` 只在 `granted` 时做）。
+ */
+export function grantDirectDrops(
+  drops: DropBundle,
+  at: MapPoint,
+  duplicate: boolean,
+  hooks: DirectDropHooks,
+): DirectDropOutcome {
+  if (isEmptyDrops(drops)) return 'empty';
+  if (duplicate) return 'duplicate';
+  const summary = dropSummaryText(drops);
+  const collected = hooks.collect(drops);
+  if (!collected.ok) {
+    hooks.fallback(drops, summary);
+    hooks.notify(DIRECT_DROP_FALLBACK_NOTE);
+    return 'fallback';
+  }
+  hooks.showCard(drops, at);
+  hooks.notify(grantedDropNote(summary));
+  return 'granted';
 }

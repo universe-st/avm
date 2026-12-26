@@ -13,6 +13,15 @@ import {
   type PreparedCiningCanopy,
 } from './cining-garden-reveal';
 import {
+  ciningActorBodyRect,
+  ciningOcclusionFade,
+  ciningTreeAlphaWithOcclusion,
+  ciningTreeOccludesActor,
+  CINING_ACTOR_BODY_DEFAULT,
+  type CiningActorBodyMetrics,
+  type CiningOcclusionRect,
+} from './cining-tree-occlusion';
+import {
   CINING_MAP_BLOCKS,
   CINING_MAP_COLS,
   CINING_MAP_OVERHEAD,
@@ -114,7 +123,9 @@ export const CINING_GARDEN_FX_INTERVAL_MS = 1000 / 30;
  * - standees：树、牡丹、叠石、石灯、绿篱、芦苇等独立立物；深度走
  *   `ciningPropDepth(根底 y)`（与玩家/敌人/宝箱同一 `characterDepth` 表），能正确前后遮挡；显隐/透明度走
  *   `ciningRevealForCanopy`（`1 - ciningFogAlpha(state)` 同源）：未知全隐、已探索按雾常量淡出、
- *   可见/人在树冠下时 alpha=1（整件不透明，绝不把身后角色漏出来）。
+ *   可见/人在树冠下时 alpha=1（整件不透明，绝不把身后角色漏出来）。**两株海棠例外（邮件 uid=281）**：
+ *   树在角色前面且树冠不透明像素覆盖角色可见身体 ≥25% 时，树与挂在树上的红绸在 reveal.alpha 上再乘
+ *   遮挡系数（1 → 0.4，160ms 淡入 / 280ms 淡出），让玩家能看见被树冠盖住的自己（`syncTreeOcclusion`）。
  * - 水纹/落瓣运行时 Graphics 调至 `props + 1`：在锦鲤（102）与半透明水面/荷叶（102.2/102.4）、C4 桥面/水槽/门扇之下。
  * - 2026-12-20 邮件 268：荷叶不再烘在地形底图里，拆成 `CINING_MAP_WATER_DECORS`（透明 RGBA、与底图同块坐标）
  *   叠在鱼与水面之上；8 丛芦苇仍是独立 standee（`ciningPropDepth(y)` ≥1000），天然在鱼/水面/荷叶之上。
@@ -147,6 +158,9 @@ export class CiningGarden implements CiningGardenApi {
   private standeeActorCol = Number.NaN;
   private standeeActorRow = Number.NaN;
   private standeePasses = 0;
+  /** 两株实体海棠（tree.west / tree.east）的树冠遮挡 → 半透明状态（邮件 uid=281）。 */
+  private readonly treeCanopies: TreeCanopy[] = [];
+  private treeOcclusionPasses = 0;
 
   private readonly kois: KoiSprite[] = [];
   private waterGraphics: Phaser.GameObjects.Graphics | null = null;
@@ -322,8 +336,12 @@ export class CiningGarden implements CiningGardenApi {
         .setScale(2) // 36×34 源贴片 → 72×68 设计 px（整数 2×）
         .setDepth(depth);
       if (prepared) sprite.setAlpha(0).setVisible(false);
-      this.silks.push({ sprite, anchorIndex: index, prepared, reveal: null });
+      const silk: SilkSprite = { sprite, anchorIndex: index, prepared, reveal: null };
+      this.silks.push(silk);
       this.objects.push(sprite);
+      // 挂在树上的红绸跟随该树的遮挡淡出（否则树半透明后红绸会「悬空」留成不透明）。
+      const canopy = tree ? this.treeCanopies.find((c) => c.treeId === tree.id) : undefined;
+      if (canopy) canopy.silk = silk;
     });
   }
 
@@ -487,8 +505,23 @@ export class CiningGarden implements CiningGardenApi {
       }
       // 预计算一次：覆盖格 tileKey/权重、根脚邻域格与总权重，运行期不再分配。
       const prepared = prepareCanopyReveal(meta.col, meta.row, meta.probes);
-      this.standees.push({ image, meta, prepared, reveal: null });
+      const standee: Standee = { image, meta, prepared, reveal: null };
+      this.standees.push(standee);
       this.objects.push(image);
+      // 只有两株海棠（CINING_MAP_TREES：tree.west 盛花 / tree.east 枯枝）参与树冠遮挡 → 半透明。
+      const tree = CINING_MAP_TREES.find((t) => t.x === meta.x && t.y === meta.y);
+      if (tree) {
+        this.treeCanopies.push({
+          standee,
+          treeId: tree.id,
+          baseY: tree.y,
+          silk: null,
+          occlusion: 0,
+          target: false,
+          appliedAlpha: -1,
+          appliedSilkAlpha: -1,
+        });
+      }
     }
     this.syncStandees(true);
   }
@@ -533,6 +566,71 @@ export class CiningGarden implements CiningGardenApi {
       if (silk.reveal === reveal) continue;
       silk.reveal = reveal;
       silk.sprite.setAlpha(reveal.alpha).setVisible(reveal.visible);
+    }
+  }
+
+  /**
+   * 海棠树冠遮挡 → 树（与挂在树上的红绸）平滑变半透明（邮件 uid=281）。
+   *
+   * - 判定是纯函数 `ciningTreeOccludesActor`：树在角色前面（同一张 characterDepth 表）+ 树冠不透明探针格
+   *   盖住角色可见身体 bbox ≥ 25%；每帧只做简单矩形求交，不读像素、不新分配集合。
+   * - **不经过 `syncStandees` 的「静止跳过」闸门**（visionRevision / explored / actorCol,actorRow）：玩家在同一格内
+   *   连续走位时遮挡也要逐帧跟着变；雾三态仍只由 `syncStandees` 的 reveal 决定，这里只在 reveal alpha 上乘遮挡
+   *   系数（unknown → visible=false → 恒隐藏，半透明绝不会把未知树显形；explored/visible 的 reveal alpha 是上限）。
+   * - 只在 alpha 真的变化时 setAlpha：静止且不遮挡时每帧只做一次矩形判断，零写入。
+   */
+  private syncTreeOcclusion(dtMs: number): void {
+    if (!this.treeCanopies.length) return;
+    const player = this.ctx.player;
+    const pos = player?.position;
+    let body: CiningOcclusionRect | null = null;
+    if (pos) {
+      // 角色可见身体 bbox 用当前贴图显示尺寸（站立/下蹲/出招帧不同）；没有 display 的假场景走默认 98×246。
+      const display = player?.display as
+        | (Phaser.GameObjects.Image & { displayWidth?: number; displayHeight?: number })
+        | null
+        | undefined;
+      const dw = display?.displayWidth;
+      const dh = display?.displayHeight;
+      const metrics: CiningActorBodyMetrics = typeof dw === 'number' && dw > 0 && typeof dh === 'number' && dh > 0
+        ? {
+            width: dw,
+            height: dh,
+            originY: Number.isFinite(display?.originY) ? Number(display?.originY) : CINING_ACTOR_BODY_DEFAULT.originY,
+          }
+        : CINING_ACTOR_BODY_DEFAULT;
+      body = ciningActorBodyRect(pos, metrics);
+    }
+    this.treeOcclusionPasses += 1;
+    for (const canopy of this.treeCanopies) {
+      const standee = canopy.standee;
+      const reveal = standee.reveal;
+      const visible = reveal?.visible === true;
+      const target = visible && pos !== undefined && body !== null && ciningTreeOccludesActor({
+        treeBaseY: canopy.baseY,
+        actorFeetY: pos.y,
+        actorBody: body,
+        probes: standee.meta.probes,
+        tileSize: CINING_MAP_TILE,
+      });
+      canopy.target = target;
+      canopy.occlusion = ciningOcclusionFade(canopy.occlusion, target, dtMs);
+      const alpha = visible && reveal ? ciningTreeAlphaWithOcclusion(reveal.alpha, canopy.occlusion) : 0;
+      if (alpha !== canopy.appliedAlpha) {
+        canopy.appliedAlpha = alpha;
+        standee.image.setAlpha(alpha);
+      }
+      const silk = canopy.silk;
+      if (silk) {
+        const silkReveal = silk.reveal;
+        const silkAlpha = silkReveal?.visible === true
+          ? ciningTreeAlphaWithOcclusion(silkReveal.alpha, canopy.occlusion)
+          : 0;
+        if (silkAlpha !== canopy.appliedSilkAlpha) {
+          canopy.appliedSilkAlpha = silkAlpha;
+          silk.sprite.setAlpha(silkAlpha);
+        }
+      }
     }
   }
 
@@ -602,6 +700,8 @@ export class CiningGarden implements CiningGardenApi {
     this.syncStandees();
     this.syncOverhead();
     const dt = Number.isFinite(dtMs) && dtMs > 0 ? Math.min(dtMs, 120) : 0;
+    // 树冠遮挡 → 半透明要在静止闸门之外逐帧收敛（世界暂停时 dt=0，只保持当前档位）。
+    this.syncTreeOcclusion(dt);
     if (this.ctx.isWorldPaused?.()) return;
     this.time += dt;
 
@@ -660,6 +760,18 @@ export class CiningGarden implements CiningGardenApi {
       standeesUnknown: this.standees.filter((s) => s.reveal?.state === 'unknown').length,
       standeePasses: this.standeePasses,
       silkCount: this.silks.length,
+      /** 两株海棠的遮挡读数（邮件 uid=281）：alpha=当前贴图透明度；occlusion=0..1 平滑系数；occluded=目标判定。 */
+      trees: this.treeCanopies.map((c) => ({
+        id: c.treeId,
+        alpha: Math.round(c.standee.image.alpha * 1000) / 1000,
+        baseAlpha: Math.round((c.standee.reveal?.alpha ?? 0) * 1000) / 1000,
+        state: c.standee.reveal?.state ?? 'unknown',
+        visible: c.standee.reveal?.visible === true,
+        occluded: c.target,
+        occlusion: Math.round(c.occlusion * 1000) / 1000,
+        silkAlpha: c.silk ? Math.round(c.silk.sprite.alpha * 1000) / 1000 : null,
+      })),
+      treeOcclusionPasses: this.treeOcclusionPasses,
       koi: this.kois.length,
       waterSurfaceRects: this.waterSurface ? CINING_MAP_WATER_RECTS.length : 0,
       waterDecorBlocks: this.waterDecorBlocks.length,
@@ -689,6 +801,8 @@ export class CiningGarden implements CiningGardenApi {
     this.standeeExploredRef = null;
     this.standeeActorCol = Number.NaN;
     this.standeeActorRow = Number.NaN;
+    this.treeCanopies.length = 0;
+    this.treeOcclusionPasses = 0;
     this.kois.length = 0;
     this.waterDecorBlocks.length = 0;
     this.waterGraphics = null;
@@ -712,6 +826,23 @@ interface Standee {
   readonly meta: CiningMapStandee;
   readonly prepared: PreparedCiningCanopy;
   reveal: CiningReveal | null;
+}
+
+/**
+ * 海棠树冠遮挡状态（邮件 uid=281）：一棵树（Standee）+ 挂在它身上的红绸（若已建）。
+ * occlusion=0 → 树按 reveal.alpha 原样显示；occlusion=1 → reveal.alpha × CINING_TREE_OCCLUDED_ALPHA(0.4)。
+ */
+interface TreeCanopy {
+  readonly standee: Standee;
+  readonly treeId: string;
+  /** 树根脚底 y（`characterDepth` 比较用，与 standee.image 的 depth 同源）。 */
+  readonly baseY: number;
+  silk: SilkSprite | null;
+  occlusion: number;
+  target: boolean;
+  /** 上次写入贴图的 alpha（-1 = 尚未写过）；只在变化时调 setAlpha。 */
+  appliedAlpha: number;
+  appliedSilkAlpha: number;
 }
 
 interface OverheadSprite {

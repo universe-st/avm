@@ -358,6 +358,8 @@ describe('260-A 源码护栏：唯一真值 + 两场景复用', () => {
     expect(CINING_ENEMIES).toContain('clearedIds: [live.spec.id],');
     expect(CINING_ENEMIES).toContain("beginDisguise({ ...spec, id: CINING_FLOWER_ID, kind: 'eunuch' })");
     expect(CINING_ENEMIES).toContain('if (live.spec.keyCarrier) this.placeKeyDrop(position);');
-    expect(CINING_ENEMIES).toContain('this.spawnLoot(live.spec, position);');
+    // 邮件 uid=284：背刺普通战利品直接入包（spawnLoot 只留给 bag.collect 失败兜底）。
+    expect(CINING_ENEMIES).toContain('this.grantBackstabDrops(live.spec, position);');
+    expect(CINING_ENEMIES).toContain('private spawnLoot(');
   });
 });

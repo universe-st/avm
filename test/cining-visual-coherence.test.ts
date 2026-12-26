@@ -159,7 +159,7 @@ describe('慈宁宫视觉复审 · 花坛牡丹不得大过主角头（2026-12-2
 });
 
 describe('慈宁宫视觉复审 · 东院白石栏/望柱不得回归（2026-12-20 邮件 259）', () => {
-  it('东院 8 格改为可走 `.`，CINING_PROPS 只保留西院 2 格 lowwall', () => {
+  it('东院 8 格改为可走 `.`，CINING_PROPS 只保留西院 1 格 lowwall（[7,49]；[7,48] 按邮件 uid=281 打开）', () => {
     for (let r = 55; r <= 56; r += 1) {
       for (let c = 36; c <= 39; c += 1) {
         expect(CINING_ROOM_ASCII[r]?.[c], `东院原白石栏 ${c},${r} 应可走`).toBe('.');
@@ -168,11 +168,12 @@ describe('慈宁宫视觉复审 · 东院白石栏/望柱不得回归（2026-12-
     const lowwalls = CINING_PROPS.filter((p) => p.kind === 'lowwall')
       .map((p) => `${p.at[0]},${p.at[1]}`)
       .sort();
-    expect(lowwalls).toEqual(['7,48', '7,49']);
-    for (const [c, r] of [[7, 48], [7, 49]] as const) {
-      expect(CINING_ROOM_ASCII[r]?.[c], `西院花障 ${c},${r} 仍应挡路`).toBe('o');
-      expect(CINING_PROPS.some((p) => p.kind === 'lowwall' && p.at[0] === c && p.at[1] === r)).toBe(true);
-    }
+    // 邮件 uid=281：绿篱/玉簪贴图锚在下方、只覆盖 row 49（及 row 48 底部）；[7,48] 的 `o` 是看不见的空气墙，已删。
+    expect(lowwalls).toEqual(['7,49']);
+    expect(CINING_ROOM_ASCII[48]?.[7], '西院原空气墙 [7,48] 应可走').toBe('.');
+    expect(CINING_ROOM_ASCII[49]?.[7], '西院花障 [7,49] 仍应挡路').toBe('o');
+    expect(CINING_PROPS.some((p) => p.kind === 'lowwall' && p.at[0] === 7 && p.at[1] === 48)).toBe(false);
+    expect(CINING_PROPS.some((p) => p.kind === 'lowwall' && p.at[0] === 7 && p.at[1] === 49)).toBe(true);
   });
 
   it('CINING_PROPS 与 CINING_MAP_STANDEES 不再有 rail/post，西院绿篱保留', () => {

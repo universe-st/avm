@@ -1043,6 +1043,9 @@
   "assets/img/map/ch01/cining/silk-1.webp": {
     "bytes": 506
   },
+  "assets/img/map/ch01/cining/silk-2.webp": {
+    "bytes": 518
+  },
   "assets/img/map/ch01/cining/silk-3.webp": {
     "bytes": 532
   },
@@ -1086,7 +1089,7 @@
     "bytes": 242984
   },
   "assets/img/map/ch01/cining/terrain-3.webp": {
-    "bytes": 241170
+    "bytes": 241224
   },
   "assets/img/map/ch01/cining/terrain-4.webp": {
     "bytes": 319008

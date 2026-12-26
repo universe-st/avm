@@ -1,5 +1,6 @@
 import { describe, expect, it, beforeEach } from 'vitest';
 import {
+  clearAllFogMemory,
   clearFogMemory,
   exploredTilesFor,
   fogMemoryFor,
@@ -48,6 +49,16 @@ describe('御膳房探索记忆', () => {
     expect(fogMemoryFor('room.a').mask).toBe(next);
     // 传 null 可以显式清掉像素（保留格集合）
     rememberFogMask('room.a', null);
+    expect(fogMemoryFor('room.a').mask).toBeNull();
+  });
+
+  it('clearAllFogMemory 清掉所有房间（新周目不继承上一周目的探索记忆）', () => {
+    fogMemoryFor('room.a').tiles.add('3,4');
+    fogMemoryFor('room.b').tiles.add('5,6');
+    rememberFogMask('room.a', { width: 1, height: 1 } as unknown as ImageData);
+    clearAllFogMemory();
+    expect(exploredTilesFor('room.a').size).toBe(0);
+    expect(exploredTilesFor('room.b').size).toBe(0);
     expect(fogMemoryFor('room.a').mask).toBeNull();
   });
 });

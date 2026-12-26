@@ -536,7 +536,7 @@
 - **台词唯一真值**：新增 `src/story/ch01-cining-guide.ts`：`CINING_GUIDE_SCRIPTS`（G1 三句黄色系统行、G2、G3-W、G3-W-R、G4-W/G4-E 两变体、G3-E 两分支、G5、G6、G7、G8（末句系统行）、`observe` 共 76 句；周全/小白沿用既有立绘与情绪差分）；纯函数 `nextCiningGuide(state, tile, disguiseId)`、`ciningBridgeRaisePlan(side, state)`、`ciningRejectedGuidePlan(event, state)`、`ciningObservationSpot(feet, tileSize, origin, state)`、`legacyCiningGuideIds(flags)`。
 - **视野表现走系统提示**：G1 全段 3 句与 G8 末句用 `systemNote: true`（黄色系统行、收名收脸）；白雾/扇形视野等只作视野表现，不进旁白或角色台词。两株海棠的可选环境短句已全删，只保留画面地标。
 - **存档**：`CiningState.guidesSeen: CiningGuideId[]`（白名单 id：`g1/g2/g3w/g3wr/g4w/g3e/g3eKey/g4e/g5/g6/g7/g8`，每段仅一次）进 `CiningSnapshotV1` / `readCiningState` / `writeCiningState` / 战斗 carry；`sanitizeCiningSnapshot()` 过滤未知 id、去重、按固定顺序排；旧档缺字段时 `legacyCiningGuideIds()` 按已有门桥/钥匙/四狮/完成进度推断，不补播；预览只写内存样本。G4-V 观景 `observe` 不写 `guidesSeen`，可重复观看。
-- **触发与对话**：`src/scenes/ch01-cining-scene.ts` 的 `hardPaused()` 纳入 `this.dialogue !== null`；`update()` 在 `hardPaused()` 早退前推进引导对话（与开幕/御膳房同一套逐字、自动、记录、跳过；「跳过」仍走 `skipOpening()` 入口，非开幕分支走同一个 `finishDialogue()` → `onDone` 写 `guidesSeen`）；自由探索末尾 `flushGuideTriggers()` 每帧收敛，`canPlayGuide()` 在 `enemies.busy / underWatch / disguiseId !== null` 时延后（不为附近有可攻击目标而卡住）。G1 在开幕收尾后玩家走到 `row <= 66` 触发；G2 进 `southBank/brokenPool`；G3-W / G3-E 仅在机关主动交互被拒（`ctx.guideEvent`：`mirror-rejected` / `lock-rejected`）时触发；G3-E 分支 B 在 `hasKey && !eastDoor` 且未播 `g3e` 时播；G4-W/E 按另一侧桥是否已升选先/后变体，后完成变体紧接 G5；G6 进四狮内庭；G7 四狮全对齐；G8 `completed`（首次北出口「查看去向」）。
+- **触发与对话**：`src/scenes/ch01-cining-scene.ts` 的 `hardPaused()` 纳入 `this.dialogue !== null`；`update()` 在 `hardPaused()` 早退前推进引导对话（与开幕/御膳房同一套逐字、自动、记录、跳过；「跳过」仍走 `skipOpening()` 入口，非开幕分支走同一个 `finishDialogue()` → `onDone` 写 `guidesSeen`）；自由探索末尾 `flushGuideTriggers()` 每帧收敛，`canPlayGuide()` 在 `enemies.busy / underWatch` 时延后（不为附近有可攻击目标而卡住；**善变状态不阻塞**，2026-12-26 邮件 uid=280 修订）。G1 在开幕收尾后玩家走到 `row <= 66` 触发；G2 进 `southBank/brokenPool`；G3-W / G3-E 仅在机关主动交互被拒（`ctx.guideEvent`：`mirror-rejected` / `lock-rejected`）时触发；G3-E 分支 B 在 `hasKey && !eastDoor` 且未播 `g3e` 时播；G4-W/E 按另一侧桥是否已升选先/后变体，后完成变体紧接 G5；G6 进四狮内庭；G7 四狮全对齐；G8 `completed`（首次北出口「查看去向」）。
 - **桥上观景 G4-V**：西桥中段 `[19,43]`、东桥中段 `[29,43]`，仅在对应半桥 `door && bridge` 可走且脚底 ≤1.2 格时出现交互键「观景」；`pickAction()` 顺序：机关 > 地面拾取 > 宝箱 > 南门洞返程 > 观景（`lastActionSource='observe'`）；可重复观看同一段 5 句，不改机关、不写进度。
 - **旧文案一并改掉**：`src/story/cining-puzzle.ts` 的 `lionsSolved` 改为「四段水路首尾相接，北拱门机括松开。」；四狮任务 `detail` 尾句改为「北拱门的机括就会松开」（对齐已删除的北池海棠倒影）。
 - **护栏**：新增 `test/ch01-cining-guide.test.ts`（28 条：剧本快照/系统行/立绘/分页/纯触发/去重/补救/观景/存档旧档/接线）；`test/ch01-cining-opening.test.ts` 仅更新 `skipOpening` 源码断言；`test/dialogue-linebreak.test.ts`、`test/dialogue-portrait-registry.test.ts` 纳入新剧本。
@@ -545,8 +545,8 @@
 ## 2026-12-25 邮件 uid=277 慈宁宫六项修改（G2 触发点 / 开幕 10 秒善变 / 善变中 G3-W / G7 等石狮落位 / 屋檐 overhead 纵深 / 已探索雾 ×0.30）
 
 - **第 1 条 · G2 断桥对话触发点**：`src/story/ch01-cining-guide.ts` 新增 `CINING_G2_VIEW`（cols 16–32 × rows 42–46，闭区间）与纯谓词 `atCiningSunkenBridgeView(tile)`；`nextCiningGuide()` 的 G2 条件由 `inCiningZone(tile,'southBank') || inCiningZone(tile,'brokenPool')` 收窄为该谓词。刚进南岸三岔（rows 48–57）与石堤最南端 row 47 不触发；用户截图站位约 `[24,45]`（由宝箱 05 @[25,39] 与沉桥 rows 42–44 反推）与池心 `[24,43]` 触发。仍为每帧收敛、只播一次写 `guidesSeen` 的常驻触发；`legacyCiningGuideIds`（explored → g1/g2 已看）口径不变。护栏 `test/ch01-cining-guide.test.ts`。
-- **第 2 条 · 开局刺杀太监后的 10 秒变身**：`src/map/core/cining-enemy-roles.ts` 新增 `CINING_STORY_EUNUCH_ID='story:eunuch'` 与 `CINING_STORY_DISGUISE_LABELS`（`ciningDisguiseDisplayLabel()` 对非巡逻剧情身份返回「太监」）；`CiningEnemies.beginStoryEunuchDisguise()` 调重构后的 `beginDisguiseIdentity(id, kind, markerRole=null)`（不挂缺角金花、`flowerIdentity=false`、不能通过铜镜验身），走既有 `tickDisguise` / `endDisguise(true)`：10 秒倒计时只在世界推进段扣、HUD 显示「善变 太监 + 10」、到点或按「恢复」回周全本体。场景在 `finishOpening()`（`resumeAfterReturn` 之后）调用一次——自然播完与「跳过」同一收尾都同样赐予这 10 秒（跳过只是快进同一段既成剧情；G2 首句「刚才那一下变身散得也太快了」也才接得上）；读档 / 战斗返场 / 再次进入（`openingEntry !== 'play'`）不经过 `finishOpening`，不会重复。纯运行时状态，不进 `CiningState`/存档。注意：`canPlayGuide()` 的伪装让位口径保留 → G1 起步提示在变身期间延后，约 10 秒变身结束后的第一帧补播（对话冻结世界，不消耗秒数）；期间 HUD 善变倒计时与「恢复」键可见可操作。护栏 `test/ch01-cining-mail277.test.ts`、`test/cining-scene-disguise-label.test.ts`、`test/cining-enemies-wiring.test.ts`、`test/attack-slot.test.ts`、`test/cining-role-marker.test.ts`。
-- **第 3 条 · 变身金吾卫时西花门照镜 G3-W 照常触发**：`ch01-cining-scene.ts` 的 `canPlayGuide(allowDisguise=false)` 保留「常驻引导在 `disguiseId !== null` 时让位」，但 `flushGuideTriggers()` 先用 `canPlayGuide(true)` 消费瞬时被拒事件（`mirror-rejected → G3-W`、`lock-rejected → G3-E`），`startGuideDialogue(..., allowDisguise=true)` 同步放行；其余常驻位置/状态引导仍在变身结束后播。`CiningPuzzles.onMirror()` 对金吾卫善变（`flowerIdentity=false`）照旧产生 `mirror-rejected` 事件；对话期间 `hardPaused()` 冻结 `enemies.update()`，伪装倒计时不被吃掉，对话结束若变身未到期保持变身。护栏 `test/ch01-cining-guide.test.ts`（`canPlayGuide` / `flushGuideTriggers` / `startGuideDialogue` 源码护栏）。
+- **第 2 条 · 开局刺杀太监后的 10 秒变身**：`src/map/core/cining-enemy-roles.ts` 新增 `CINING_STORY_EUNUCH_ID='story:eunuch'` 与 `CINING_STORY_DISGUISE_LABELS`（`ciningDisguiseDisplayLabel()` 对非巡逻剧情身份返回「太监」）；`CiningEnemies.beginStoryEunuchDisguise()` 调重构后的 `beginDisguiseIdentity(id, kind, markerRole=null)`（不挂缺角金花、`flowerIdentity=false`、不能通过铜镜验身），走既有 `tickDisguise` / `endDisguise(true)`：10 秒倒计时只在世界推进段扣、HUD 显示「善变 太监 + 10」、到点或按「恢复」回周全本体。场景在 `finishOpening()`（`resumeAfterReturn` 之后）调用一次——自然播完与「跳过」同一收尾都同样赐予这 10 秒（跳过只是快进同一段既成剧情；G2 首句「刚才那一下变身散得也太快了」也才接得上）；读档 / 战斗返场 / 再次进入（`openingEntry !== 'play'`）不经过 `finishOpening`，不会重复。纯运行时状态，不进 `CiningState`/存档。注意：~~`canPlayGuide()` 的伪装让位口径保留 → G1 起步提示在变身期间延后，约 10 秒变身结束后的第一帧补播（对话冻结世界，不消耗秒数）~~ —— **2026-12-26 邮件 uid=280 已推翻**：善变不再阻塞引导，开局太监善变中走到 `row <= 66` G1 立即弹出；对话打开期间世界冻结、倒计时不扣，播完从剩余时间继续倒数（见本文件末节）。护栏 `test/ch01-cining-mail277.test.ts`、`test/cining-scene-disguise-label.test.ts`、`test/cining-enemies-wiring.test.ts`、`test/attack-slot.test.ts`、`test/cining-role-marker.test.ts`。
+- **第 3 条 · 变身金吾卫时西花门照镜 G3-W 照常触发**：原实现：`ch01-cining-scene.ts` 的 `canPlayGuide(allowDisguise=false)` 保留「常驻引导在 `disguiseId !== null` 时让位」，但 `flushGuideTriggers()` 先用 `canPlayGuide(true)` 消费瞬时被拒事件（`mirror-rejected → G3-W`、`lock-rejected → G3-E`），`startGuideDialogue(..., allowDisguise=true)` 同步放行；其余常驻位置/状态引导仍在变身结束后播。**（2026-12-26 邮件 uid=280 修订：`allowDisguise` 参数与善变门控已整体移除，所有引导在善变期同样放行；`nextCiningGuide` 的 G3-W-R 只排除 `disguiseId === 'flower'`。）**`CiningPuzzles.onMirror()` 对金吾卫善变（`flowerIdentity=false`）照旧产生 `mirror-rejected` 事件；对话期间 `hardPaused()` 冻结 `enemies.update()`，伪装倒计时不被吃掉，对话结束若变身未到期保持变身。护栏 `test/ch01-cining-guide.test.ts`（`canPlayGuide` / `flushGuideTriggers` / `startGuideDialogue` 源码护栏）。
 - **第 4 条 · G7 等四狮完全转好**：`CiningLionTurn` 新增 `settled`（`elapsed === goal * stepMs`，不看朝向是否对齐；`flowing = aligned && settled` 语义不变）→ `CiningLionVisual.settled` → `CiningPuzzles.lionsSettled`（四尊 `every(settled)`）。`nextCiningGuide(state, tile, disguiseId, runtime = {})` 新增 `runtime.lionsSettled`（缺省 true 保持读档/旧调用可立即触发）；场景传 `this.puzzles?.lionsSettled ?? true`。逻辑对齐但动画未落位（`settled=false`）时 G7 返回 null；`CiningLionTurn.update` 落位后下一帧触发；`reduced`/读档 `setState` 当拍 `settled=true` 可立即触发。调试快照 `guides.lionsSettled`。护栏 `test/ch01-cining-mail277.test.ts` + `test/ch01-cining-guide.test.ts`。
 - **第 5 条 · 石狮底座压在屋檐上的图层问题 + 通用 overhead 机制**：
   - 根因：金琉璃屋檐/屋面烘焙在 8 块地形底图（`LAYERS.background=0`），恒低于所有立物/角色；SE 石狮 `[28,27]` 的须弥座（150×150，深度 `ciningPropDepth(base.y + 12)`）与墙行 28 cols 24–28 的屋檐像素重叠时必然把屋檐压住（SW 石狮 `[20,27]` 南侧墙行 29 同理）。
@@ -567,4 +567,145 @@
   5. **屋檐 overhead**：`[29,28]` 同机位 `garden.debug()` → `terrainBlocks=8、overheadRuns=55、overheadCells=1652、overheadVisible=16、overheadExplored=38、overheadUnknown=1598`，石狮容器深度 SE `[28,27]`=1345 / SW `[20,27]`=1345，墙行 28 屋檐格底缘 `ciningOverheadDepth(2784)=1363 > 1345`；before（临时隐藏 overhead 图像=旧背景行为）vs after（`item5-overhead-before/after-390x844.png`、局部放大 `item5-lion-base-zoom-before-after.png`、`item5-overhead-crop-before-after.png`、diff `item5-overhead-diff-390x844.png`）：before 底座圆环/六边形压在屋檐脊线上，after 屋檐脊线盖住底座下缘（正确被遮）；离开到 `[24,53]` 后 `overheadExplored=54`、explored 段 alpha 全为 **0.961**（1−0.039），unknown 格仍隐藏不穿雾（按格收敛，首版整段 5×2 实测会穿雾，已改逐墙格）。取舍：墙格在角色带与立物/石狮一致，可见/已探索墙檐不再被漂浮 mist 蒙层（地面仍被蒙）。
   6. **已探索雾**：页面内 `import('/src/world/cining-fog.ts')` 读数 `CINING_FOG.exploredAlpha=0.039`、`ciningFogAlpha('explored')=0.039`、`unknown=1`、`visible=0`；截图 `item6-explored-fog-0039-390x844.png`（走过区域地面清透仍可辨认、未探索区仍乳白）。
 - 证据（全部 `.evidence/email/277/`）：`verify-mail-277.mjs`、`verify.log`、`report.json`、`check.log`、`assets-scan.log`、`assets-check.log`、`dev-5277.log`，截图 `item1-*.png` / `item2-*.png` / `item3-*.png` / `item4-*.png` / `item5-*.png` / `item6-*.png`；收工已关闭 dev server 与 headless Chromium。
-- 需用户拍板/说明：①「跳过」开幕是否也给 10 秒——本实现**给**（跳过只是快进同一段既成剧情，G2 首句「刚才那一下变身散得也太快了」才接得上；如希望跳过不给可改 `finishOpening` 只对 `reason==='complete'` 调 `beginStoryEunuchDisguise()`）；②变身 10 秒期间常驻引导（含 G1 起步系统提示）仍按原 `canPlayGuide()` 口径延后到变身结束后的第一帧补播（对话期间倒计时冻结；期间 HUD 善变倒计时 + 恢复键可见）；③`legacyCiningGuideIds`（explored → g1/g2 已看）口径不变；④未做真机 APK 冒烟（本轮不要求 android 构建）。
+- 需用户拍板/说明：①「跳过」开幕是否也给 10 秒——本实现**给**（跳过只是快进同一段既成剧情，G2 首句「刚才那一下变身散得也太快了」才接得上；如希望跳过不给可改 `finishOpening` 只对 `reason==='complete'` 调 `beginStoryEunuchDisguise()`）；②~~变身 10 秒期间常驻引导（含 G1 起步系统提示）仍按原 `canPlayGuide()` 口径延后到变身结束后的第一帧补播~~ → **邮件 280 已改为立即触发**（对话期间倒计时仍冻结；HUD 善变倒计时 + 恢复键可见）；③`legacyCiningGuideIds`（explored → g1/g2 已看）口径不变；④未做真机 APK 冒烟（本轮不要求 android 构建）。
+
+## 2026-12-26 邮件 uid=280 善变状态不再阻塞引导对话/剧情触发
+
+用户原话：「善变状态一般情况下不应该影响对话、剧情的触发。这里开局要等从太监变回来才触发这个对话，这是不好的。」（现场：慈宁宫南夹道，玩家仍处于开局 10 秒 `story:eunuch` 太监善变，走到 G1 触发区后对话框要等变身结束才弹出。）
+
+- **场景门控（`src/scenes/ch01-cining-scene.ts`）**：`canPlayGuide()` 移除 `if (!allowDisguise && enemies && enemies.disguiseId !== null) return false;` 并删掉 `allowDisguise` 参数；`flushGuideTriggers()` 的瞬时被拒事件（`mirror-rejected → G3-W`、`lock-rejected → G3-E`）与常驻位置/状态触发统一先走 `if (!this.canPlayGuide()) return;`，`startGuideDialogue()` 去掉第 4 参数；`playObservation()`（G4-V 桥上观景）沿用同一 `canPlayGuide()`，善变期同样放行。保留的让位条件不变：`enemies.busy || enemies.underWatch`（出招/被盯/追击）、`hardPaused()`、`dialogue !== null`、`openingActive`。
+- **纯逻辑（`src/story/ch01-cining-guide.ts`）**：`nextCiningGuide()` 的 G3-W-R 条件由 `disguiseId === null` 改为 `disguiseId !== CINING_FLOWER_ID`。原因：`disguiseId === null` 是旧「任何善变都阻塞」口径的残留；但若完全去掉，背刺掌花太监后的 10 秒内（`cleared` 含 `flower`、`disguiseId === 'flower'`、花门未开、靠近铜镜/漏窗）会误播 G3-W-R「坏了，变身时间没赶上……人也让我给捅没了」——此时玩家正顶着掌花太监身份还能过铜镜，尚未「没赶上」。因此只保留「正冒充掌花太监本人」这一语义排除；开局 `story:eunuch` 与金吾卫善变一律不阻塞 G3-W-R 及其它全部常驻引导（G1/G2/G4/G6/G7 等）。
+- **不变项**：对话打开期间 `update()` 在 `if (this.dialogue)` 分支早退，`enemies.update()` / `tickDisguiseState()` 不推进 → 变身倒计时冻结；对话播完从剩余时间继续倒数到点 `endDisguise(true)` 变回本体。G7 仍等四狮落位（`lionsSettled`）；`guidesSeen` 仍只播一次；出招/被追/警觉态仍让位。
+- **文档同步**：`AGENTS.md` §0 与规则 41d、`docs/CH01-CINING-PUZZLE-SCRIPT.md` §3 抑制口径 / §5 表（场景行与 G3-W-R 行）及 280 修订小节、本节（277 小节保留历史并标注已被 280 修订）。
+- **护栏**：`test/ch01-cining-guide.test.ts`（G3-W-R 增加 `'story:eunuch'` / `'guard.west'` 触发、`'flower'` 不触发断言；新增「善变不阻塞 G1/G2/G4/G6」纯逻辑用例；场景源码护栏改为断言 `canPlayGuide` 无 `disguiseId`/`allowDisguise`、`flushGuideTriggers` 无 `canPlayGuide(true)`、`playObservation` 无 `allowDisguise`）；`test/ch01-cining-mail277.test.ts` 新增「邮件 280」两条（`startDisguise`/`tickDisguise` 冻结与恢复、`story:eunuch` 善变中 `row <= 66` 立即给 G1、`canPlayGuide`/`flushGuideTriggers`/`playObservation` 源码护栏、对话分支早于 `enemies.update`）。
+- **实机证据**：`.evidence/email/280/`（`verify-mail-280.mjs`、`report.json`、`verify.log`、390×844 截图见 `report.json`）：开局 `phase=opening` 自然收尾进入探索 → 10 秒 `story:eunuch` 善变剩余充足时向前走到 `row <= 66` → G1 立即弹出（`dialogueVisible=true`、`activeId='g1'`、`disguiseId='story:eunuch'`、`disguiseRemainingMs>0`）；对话期间等待 700ms 剩余毫秒冻结（差 ≤30ms）；推进/跳过对话后 `guidesSeen` 含 `g1`、剩余毫秒继续倒数直至 `disguiseId=null` 恢复周全本体。
+
+## 2026-12-26 邮件 uid=281 慈宁宫西花院空气墙修复 + 海棠树冠遮挡半透明
+
+用户原话：「这里有个空气墙，删掉。」「在角色被树遮挡时，树应该变成半透明，以便让玩家观察。」附 390×844 实机截图 `.evidence/email/281/img0.jpg`：周全站在西花院北侧靠墙砖地（HUD「慈宁宫 / 宫苑」「到西花院，照镜验身开西侧花门（任务）」），右侧/右下是盛开的粉色海棠（`tree.west`），左下是绿篱/玉簪。
+
+### 1) 空气墙 = `lowwall` 顶格 `[7,48]`（ASCII `o` 在视觉空砖地上）
+
+- **定位（实机按键实测）**：相机有 `setDeadzone(180, 270)`，截图里镜头比玩家偏右下：由左侧宫墙右缘（world x=384）、宝箱 `ch01.cining.06`@[4,48]、屋脊底缘（row 48 顶 y=4608）、花坛石沿顶（row 53 顶 y=5088）反推，截图玩家约 (627, 4670) = **[6,48]**，相机约 (665, 4804)。预览 `?stage=scene.ch01.cining&phase=explore&hud=1` 下实测：从 `[6,48]` 按住 → 800ms 只从 x=624 挪到 631（仍 [6,48]）；从 `[8,48]` 按住 ← 700ms 只从 816 挪到 809（仍 [8,48]）——都被 `o` 的 **[7,48]** 挡住。
+- **根因**：`CINING_PROPS` 的 `lowwall` 是 [7,48]+[7,49] 两格（`o`，挡路不挡视线），但 `tools/compose-cining-map.py` 根据该连通块底边中心生成的绿篱 `hedge-h@(712,4808,296×144)` 与玉簪 `hosta@(752,4796,248×174)` 锚在下方：透明/不透明像素只覆盖 row 49 行走带（及 row 48 底部/row 50 顶边），[7,48] 上半截（含玩家脚底 y≈4640~4660 的行走带）在视觉上是空砖地（`f` 花径砖），于是成了看不见的空气墙；贴图实际横跨 cols 6–8，比碰撞（col 7）更宽，也不能按贴图反扩碰撞（会堵死 `flower` 沿 row 50 的 [8,50]→[5,50] 巡逻）。
+- **改法**（`src/map/rooms/ch01-cining.ts`）：`CINING_ROOM_ASCII[48][7]` `o` → `.`；`CINING_PROPS` 的 `lowwall` 只保留 `[7,49]`（绿篱本体仍挡路）。`ciningRoom(state)` 的动态 ASCII 同步把 [7,48] 变为可走、[7,49] 保持 `o`。
+- **重跑 `python3 tools/compose-cining-map.py`**：新的 lowwall 连通块（单格 [7,49]）bbox 底边中心不变 → `hedge-h@7,50` / `hosta@7,49` 锚点与探针、`CINING_MAP_STANDEES` 全部不变，`src/world/cining-map.gen.ts` 与既有 24 张地图资产**字节零 diff**；顺带重写了 0ebea99 误删的 `public/assets/img/map/ch01/cining/silk-2.webp`（红绸第 3 帧，`CINING_MAP_SILK.keys[2]` 一直引用它），随后 `pnpm assets:scan` 把它补回 `src/assets/catalog.gen.json`（+3 行）——否则 `assets:check` 报「catalog 缺少 assets/img/map/ch01/cining/silk-2.webp」。
+- **护栏**：`test/cining-map.test.ts`（镜前/漏窗用例改为 [7,48] `.`、[7,49] `o`；新增 uid=281 用例：row 48 cols 4–15 全可走、从出生点可达 [4,48]/[6,48]/[7,48]、[7,49] 仍不可走、`CINING_PROPS` 无 `lowwall@7,48` 且有 `lowwall@7,49`）；`test/cining-visual-coherence.test.ts`（lowwall 只剩 `['7,49']`）。`pnpm assets:pass` 仍 509/1782 并与 RoomDef.ascii 一致。
+
+### 2) 海棠树冠遮挡 → 树（与树上红绸）平滑变半透明
+
+- **现象**：两株海棠立物 `tree-bloom`（根底 (816,5253)、768×608、探针 36 格）/ `tree-bare`（根底 (4176,5445)、776×608、探针 28 格）按 `ciningPropDepth(根底 y)` 与角色同表排序；玩家在树北侧/树冠下时树画在角色前面、整件不透明（alpha 1），在 390×844 竖屏下角色只剩头顶黑发露在花冠上方。
+- **唯一真值 `src/world/cining-tree-occlusion.ts`**（纯函数、不读像素、零分配）：
+  - `ciningActorBodyRect(feet, metrics)`：角色可见身体 bbox（贴图显示尺寸左右各收 14%、顶收 2%、底收 1%，不含脚下光圈/影子；真实场景读 `player.display.displayWidth/Height/originY`，缺省 `160×400×0.6138`、originY 0.985）。
+  - `ciningTreeInFrontOfActor(treeBaseY, actorFeetY)`：`ciningPropDepth(treeBaseY) > ciningPropDepth(actorFeetY)`（同一张 `characterDepth` 表；平手不算）。
+  - `ciningTreeCanopyCoverage(body, probes, 96)`：用立物元数据里预计算的探针格（`CINING_MAP_STANDEES[].probes`，构图期按贴图 alpha 遮罩算好，权重=该格不透明覆盖率）× 与身体 bbox 的交集面积 / 身体面积。
+  - `ciningTreeOccludesActor({treeBaseY, actorFeetY, actorBody, probes})`：纵深在前 且 覆盖 ≥ `CINING_TREE_OCCLUSION_COVERAGE` **0.25**。
+  - `ciningOcclusionFade(level, target, dtMs)`：淡入 160ms / 淡出 280ms、dt 夹 120ms、饱和到精确 0/1。
+  - `ciningTreeAlphaWithOcclusion(revealAlpha, occlusion)` = `revealAlpha × (1 − k × (1 − 0.4))`；`CINING_TREE_OCCLUDED_ALPHA = 0.4`。
+- **覆盖格实测**（真实探针 + 默认身体 bbox，standable 格中心逐格算）：盛花树遮挡 = [8,49]、[7,50]…[10,50]、[8,51]…[11,51]、[6,52]…[11,52]、[11,53] 共 16 格（覆盖 27%~98%）；北侧 row 48 走廊全列 0–5%（树梢权重 0.254 只擦到身体高度一小截，不触发）；[6,50] 24%、[9,49] 23%、[11,50] 18% 不触发；树南侧 row 56（覆盖 28% 但树在角色后面）不触发。枯树遮挡 = [41..43,53]、[41..43,54]、[42,43,55]、[42,56]（27%~61%）。
+- **`CiningGarden` 接线（`src/world/cining-garden.ts`）**：`buildStandees()` 按 `CINING_MAP_TREES` 的 x/y 只给两株树建 `TreeCanopy`；`buildSilk()` 把两处红绸挂到同一棵树冠（`canopy.silk = silk`，树半透明时红绸同步淡出，不悬空）；`update()` 在 `isWorldPaused()` 早退**之前**每帧调 `syncTreeOcclusion(dt)`，**不经过** `syncStandees()` 的静止闸门（visionRevision / explored / actorCol,actorRow 不变时人在同一格内微移，遮挡也要逐帧更新）；只在 alpha 变化时 `setAlpha`；`debug().trees` 暴露 `{id, alpha, baseAlpha, state, visible, occluded, occlusion, silkAlpha}` 与 `treeOcclusionPasses`。
+- **不变量**：白雾三态仍只由 `syncStandees` 的 reveal 决定——`reveal.visible=false`（unknown）不判遮挡、alpha 恒 0；explored/visible 的 `reveal.alpha` 是上限（explored 淡出档 0.961 被遮挡时 → 0.3844）；`reduced` 下照常生效；其它立物（牡丹/叠石/绿篱/石灯/芦苇）不参与。只覆盖玩家（含善变替身：位置仍是 `ctx.player.position`）；敌人/其它角色暂不参与。
+- **护栏**：`test/cining-tree-occlusion.test.ts`（16 条：纯逻辑、真实探针格、假场景驱动真 `CiningGarden` 的淡入淡出/静止闸门内同格走位/unknown 不显形/explored 上限/枯树同规则/reduced/源码接线）；`test/cining-garden-layers.test.ts` 的「人站树冠下整棵 alpha 1」旧断言改为 uid=281 口径（reveal 仍 visible、baseAlpha 1，16ms → 0.94、160ms 后 0.4，红绸同步）。
+
+### 3) 实机证据与命令
+
+- 脚本 `.evidence/email/281/verify-mail-281.mjs`（390×844 CSS / DPR2 / 触屏真 Chromium；`MODE=before|after`，`lib-cdp.mjs` 为同目录 CDP 小工具）：`MODE=after` **25 项全过**（`report-after.json`），`MODE=before` **9 项全过**（`report-before.json`，temp 回退 [7,48] 与 `syncTreeOcclusion` 调用后拍摄、随后恢复），console 0 error / 0 exception，预览全程未写 localStorage 存档键。
+- 空气墙（同一输入、同一 390×844 视口）：`from [8,48] (816,4656)` 按住 ← 700ms → 修前 `(809,4656)` 仍在 [8,48]、Δx **−7.49px**；修后 `(656,4656)` 到 **[6,48]**、Δx **−160.09px**。`from [6,48] (624,4656)` 按住 → 800ms → 修前 `(631,4656)` 仍在 [6,48]、Δx **+7.48px**；修后 `(805,4656)` 到 **[8,48]**、Δx **+181.1px**；沿 row 48 按住 → 1700ms 到 `[10,48] (1016,4656)`、Δx **+391.81px**。四邻仍挡：[6,48] 向上 500ms 停 y=4640（row 48，北宫墙）；[4,48] 向左 500ms 停 x=424（col 4，西宫墙）；[7,50] 向上 500ms 停 y=4832（row 50，花障本体 [7,49]）。动态房间 `ascii[48][7]='.'`、`ascii[49][7]='o'`。
+- 树遮挡（`garden.debug().trees`）：修前 `[8,50]` tree.west `alpha=1 visible=true`；修后 `[8,50]` **`alpha=0.4, baseAlpha=1, state=visible, occluded=true, occlusion=1, silkAlpha=0.4`**（rAF 采样 32 帧：t=9ms 0.856 → … → 0.4）。从 [9,50] 真实按住 → 900ms 走到 [11,50]（x=1137.28）：离开瞬间 `occluded=false`，采样 55 帧从 0.4 单调回升（末帧 t=906ms 0.935），待淡出完成 → `alpha=1, occlusion=0`；[11,50] 复查 `alpha=1, silkAlpha=1`；[12,57] `alpha=1, occluded=false`。枯树 tree.east：[42,54] → `alpha=0.4, occluded=true, silkAlpha=0.4`；[43,52] → `alpha=1, occluded=false`。unknown（南夹道出生点）：两树 `alpha=0, visible=false, state=unknown`。北侧新通道 [8,48]：tree.west `alpha=1, occluded=false`（不误触发）。
+- 截图（`.evidence/email/281/`，均为 390×844 / DPR2 像素 780×1688）：`before-airwall-left-from-8-48.png`、`after-airwall-left-from-8-48.png`、`before-airwall-right-from-6-48.png`、`after-airwall-right-from-6-48.png`、`before-tree-west-occluded-8-50.png`、`after-tree-west-occluded-8-50.png`、`after-tree-west-restored-11-50.png`、`after-tree-west-restored-12-57.png`、`after-tree-west-restored-after-walk.png`、`after-tree-east-occluded-42-54.png`、`after-tree-east-restored-43-52.png`；用户原图 `img0.jpg`；报告 `report-before.json` / `report-after.json`；日志 `check.log`、`compose.log`。预览截图顶部有预览调试条、HUD 处于 `hud=1` 预览态（正式包没有调试条）。
+- `pnpm check` exit 0：typecheck + 主 vitest **297 文件 / 3111 用例** + vendor 13/281、11/314、28/426、18/404 + `assets:check` 421 key/421 url + `assets:pass` 可走格 509/1782 全绿。
+- 说明：只改了慈宁宫；未改美术素材（`compose-cining-map.py` 仅重跑校验，图片除被误删的 `silk-2.webp` 恢复外零变化）；未 commit/push、未发邮件、未动 279/280 的改动。
+
+## 2026-12-26 邮件 uid=282 慈宁宫开局流程：先到前面看看 → G2 → 才许去左右院
+
+用户原话：「这里这段剧情不应该在完成左边解谜之后触发。」「这样处理吧，开局新增一个引导，让玩家到前面看看，此时玩家如果试图往左边或者右边去，周全会对话阻止（“先到前面看看吧。”）在桥附近增加触发点，到达时触发这个剧情。然后才可以到左右解谜。」（附 `.evidence/email/282/img0.jpg`：G2 旁白「青砖路笔直延伸到池心石台……」已在完成西花院解谜后才播。）
+
+### 1) 新流程与真值
+
+- **纯逻辑 `src/story/ch01-cining-guide.ts`**：
+  - `CINING_GUIDE_IDS` 新增 `'g2go'`（位于 `g1` 与 `g2` 之间）；`CiningGuideRuntimeTag` 新增 `'forwardBlock'`（运行时、不持久化）。
+  - `CINING_FORWARD_OBJECTIVE = '到前面看看'`、`CINING_FORWARD_LINE = '先到前面看看吧。'`；`CINING_GUIDE_SCRIPTS.g2go` 2 句（周全 frown「可算走出夹道了。前面一片水光……先到前面看看。」、小白 thinking「建议：先沿中央青砖路直行，确认前方的情况。左右两侧的岔路，等看清前面再作打算。」）；`CINING_GUIDE_SCRIPTS.forwardBlock` 1 句（周全 frown「先到前面看看吧。」）。G2 九句原文不动。全剧本总计 79 句（含 observe 5 句 + forwardBlock 1 句）。
+  - `nextCiningGuide`：G1（`row<=66`，不变）→ **G2-GO**（`!seen('g2go') && seen('g1') && ciningForwardGuidePending(state) && tile.row <= 57`，写 `g2go`）→ **G2**（`ciningForwardGuidePending(state) && atCiningBridgeApproach(tile)`，写 `g2`）。G2 触发区 `CINING_G2_VIEW = { colMin: 23, colMax: 25, rowMin: 45, rowMax: 47 }`，`atCiningBridgeApproach` 为真值，旧名 `atCiningSunkenBridgeView` 保留为别名；旧 `cols16–32×rows42–46` 与「双桥未全升」条件作废。
+  - `ciningSideProgressStarted(state)`（`westDoor/eastDoor/westBridge/eastBridge/hasKey/northOpen/completed` 任一）；`ciningForwardGuidePending(state) = !guidesSeen.includes('g2') && !ciningSideProgressStarted(state)`；`ciningGuideObjective(state, stageObjective)` 在 pending 时返回「到前面看看」，否则返回阶段目标。
+  - `ciningForwardBranchSide(tile)`：西支路 = `rows 41..57 && col <= 15` ∪ `rows 52..54 && col 16..17`；东支路 = `rows 41..57 && col >= 33` ∪ `rows 52..54 && col 31..32`；其余（中央通道/石堤/南夹道/北庭）为 `null`。
+  - `ciningForwardEntryBlocked(state, from, to)`：仅 pending 且 from 侧为 `null`、to 侧非 `null` 时为真（只拦「非分支 → 分支」入口；已在分支内的旧档/异常摆位放行）。
+  - `legacyCiningGuideIds`：`explored || progressed` 时把 `g2go` 与 `g1/g2` 一起推断为已看；`sanitizeGuideIds` 因白名单自动接纳 `g2go`。
+- **场景 `src/scenes/ch01-cining-scene.ts`**：
+  - 顶部目标行：`ciningGuideObjective(this.state, this.puzzles?.objective() ?? DEFAULT_OBJECTIVE)`；`syncQuests()` 在 pending 时 `questViews=[]`（不提前显示「照镜开西侧花门」/不画西侧星标），G2 后恢复。
+  - 移动结算 `updateMovement()`：先 `moveWithCollision` 得候选位置；`forwardGuardBlocks(from, next)`（内部调 `ciningForwardEntryBlocked`）为真时试 X-only / Y-only 单轴滑动，两轴都不行原地不动；结果均出自 `moveWithCollision`（必可站、不穿墙、不改 `RoomDef` 碰撞表）。候选被拦时在 `player.moveTo` 之前按 `forwardBlockArmed` 调 `startForwardBlockDialogue()`；触发后解除武装，`!moving` 或未被拦的移动帧重新武装（按住不连弹，松开再按才再拦）。
+  - `startForwardBlockDialogue()`：复用 `startDialogue(CINING_GUIDE_SCRIPTS.forwardBlock, onDone, false)`（`this.dialogue` → `hardPaused()` 冻结世界/输入）；`activeGuideId='forwardBlock'`、`guideLog` 清空并逐句记录、`forwardBlockCount += 1`；onDone 只清 `activeGuideId`，**不写 `guidesSeen`**，可重复；`canPlayGuide()` 不满足时静默拦回、下次尝试再弹。
+  - `forwardBlockArmed` / `forwardBlockCount` 在重置与 SHUTDOWN 清零；`debugSnapshot().guides` 增加 `forwardPending / forwardBlockCount / forwardBlockArmed`。
+
+### 2) 修复前 vs 修复后真机读数（390×844 CSS / DPR2 / 真 Chromium）
+
+- **修复前基线**：临时 `git worktree` 检出 HEAD `5c0cf36`（0.1.118），`baseline-before-282.mjs`（`.evidence/email/282/baseline-report.json`，7 项断言全过）：
+  - 开局 HUD 目标行直接是「到西花院，照镜验身开西侧花门」；`CINING_GUIDE_IDS` 无 `g2go`、模块无 `CINING_FORWARD_LINE`；`row<=54` 无任何额外引导。
+  - 从 `[24,54]`（x=2352）按住 ←：走到 **`[11,54]`**（x=1151.22，Δ−1200.78px，col10 墙挡住），穿过今日 col18 拦截线并进入西支路；按住 → 从 `[11,54]` 穿过中央走到 **`[36,54]`**（x=3457.79，东支路 cols≥33），全程 `activeId=null`、`guidesSeen=['g1']`。
+  - 中央按住 ↑：`[24,47]` 不触发，旧 G2 区在 **`[24,46]`** 才触发 `activeId='g2'`。
+- **修复后**：`verify-mail-282.mjs`（`.evidence/email/282/report.json`，从 `phase=opening` 自然收尾起全程真实方向键，**52 项断言全过**、console 0 error / exception 0、预览全程未写 localStorage 5 键）：
+
+| 步骤 | 输入 | 读数（tile / x,y / 位移） | activeId / 说话人 / 文本 | guidesSeen |
+| --- | --- | --- | --- | --- |
+| 开幕收尾 | — | `[25,68]`，objective=「到前面看看」，forwardPending=true | null | `[]` |
+| G1 | 按住 ↑ | `[25,66]` (2448, 6430.41) | `g1`（系统行） | 播完 `[g1]`；objective 仍「到前面看看」 |
+| G2-GO | 按住 ↑ 到 row≤57 | `[25,57]` (2448, 5564.23) | `g2go` 第 1 句 周全「可算走出夹道了。前面一片水光……先到前面看看。」（portrait zhou）→ 第 2 句 小白（portrait xiaobai）；objective 仍「到前面看看」 | 播完 `[g1,g2go]` |
+| 左拦（西） | row54 按住 ← | 起 `[25,54]` x=2448 → 停 **`[18,54]`** x=1731.77，Δ716.23px（col17 西咽喉被拦，未进西支路） | `forwardBlock` 周全「先到前面看看吧。」（portrait zhou；guideLog 记录） | `[g1,g2go]`（不写 forwardBlock） |
+| 播完后 | — | 仍 `[18,54]`，forwardBlockCount=1 | null | `[g1,g2go]` |
+| 左拦重复 | 松手后再按住 ← | 仍停 **`[18,54]`** | `forwardBlock` 第 2 次，周全「先到前面看看吧。」 | `[g1,g2go]` |
+| 右拦（东） | row54 按住 → | 起 `[18,54]` x=1731.77 → 停 **`[30,54]`** x=2973.39，Δ1241.62px（col31 东咽喉被拦，未进东支路） | `forwardBlock` 第 3 次，周全「先到前面看看吧。」 | `[g1,g2go]` |
+| G2 | 回 `[24,54]`，按住 ↑ | 踏进 **`[24,47]`** (2398.42, 4604.70) 触发；第 1 句 周全 awkward「啧，刚才那一下变身散得也太快了……行吧，先按那太监说的往北摸摸看。」→ 第 2 句 旁白「青砖路笔直延伸到池心石台，到头却撞上两扇紧闭的朱门，门上横着两道沉甸甸的门闩。」（portrait null）；触发时 objective 仍「到前面看看」 | 播完 `[g1,g2go,g2]`、forwardPending=false、objective 恢复「到西花院，照镜验身开西侧花门」 |
+| G2 后旧区不重播 | 按住 ↑ 到 row≤45 | `[24,45]` (2398.42, 4408.03)，无对话 | null | `[g1,g2go,g2]`（g2 仅一次） |
+| G2 后西支路 | 回 row54，按住 ← | `[24,54]` → **`[14,54]`**（x=1437.20，跨过原 col18 拦截线进入 cols≤15 西支路） | null（无阻止对话） | 不变 |
+| G2 后东支路 | 按住 → | **`[36,54]`**（x=3457.95，跨过原 col30 拦截线进入 cols≥33 东支路） | null（无阻止对话） | 不变；forwardBlockCount 仍 3 |
+
+### 3) 文件清单 / 命令 / 证据
+
+- 改动：`src/story/ch01-cining-guide.ts`、`src/scenes/ch01-cining-scene.ts`、`test/ch01-cining-guide.test.ts`、`AGENTS.md`（§0 + 规则 41f）、`docs/CH01-CINING-PUZZLE-SCRIPT.md`、`docs/CINING-IMPLEMENTATION.md`（本节）。未动 279/280/281 的逻辑、未改地图/碰撞/存档 schema/`.dsh/avm-email/state.json`；未 commit/push、未发邮件。
+- `pnpm check` exit 0（日志 `/tmp/mail282-check.log`）：typecheck 通过；主 vitest **297 文件 / 3119 用例**全绿（`test/ch01-cining-guide.test.ts` 37 条）；vendor 13/281、11/314、28/426、18/404；`assets:check` 421 key / 421 url；`assets:pass` 可走格 509/1782。
+- 实机脚本与报告：`.evidence/email/282/verify-mail-282.mjs`、`report.json`、`baseline-before-282.mjs`、`baseline-report.json`；dev server 5282（主工作树）与 5382（临时 worktree，已移除）。预览舞台顶部调试条已在截图前用 `__AVM__.stages.hud(false)` 隐藏（正式包没有调试条）。
+- 截图（`.evidence/email/282/`，390×844 CSS / DPR2 → 780×1688 px）：
+  - `01-g2go-guide-forward-objective-390x844.png`（G2-GO 周全第一句＋HUD「任务 > ▾ 到前面看看」）
+  - `02-g2go-guide-line2-xiaobai-390x844.png`（G2-GO 小白指路）
+  - `03-forward-block-left-west-390x844.png`（左拦：周全「先到前面看看吧。」停 `[18,54]`）
+  - `04-forward-block-left-repeat-390x844.png`（松手再按 ← 仍被拦）
+  - `05-forward-block-right-east-390x844.png`（右拦：周全同句停 `[30,54]`）
+  - `06-g2-bridge-narration-390x844.png`（G2 第 2 句旁白「青砖路笔直延伸到池心石台……」）
+  - `07-after-g2-hud-stage-objective-390x844.png`（G2 播完 HUD 恢复「到西花院，照镜验身开西侧花门」）
+  - `08-after-g2-west-branch-crossed-390x844.png`（G2 后跨原拦截线进入西支路 `[14,54]`）
+  - `09-after-g2-east-branch-crossed-390x844.png`（G2 后跨原拦截线进入东支路 `[36,54]`）
+  - `00-baseline-before-fix-arrowleft-reaches-west-390x844.png`、`00-baseline-before-fix-arrowright-reaches-east-390x844.png`（修复前 HEAD 对照）
+- 说明 / 遗留：①旧版 `test/ch01-cining-guide.test.ts` 中断言旧 G2 触发区（cols16–32×rows42–46）、旧 76 句与旧 `g1→g2` 直通顺序的用例已按 uid=282 口径更新（79 句、g2go 插在 g1/g2 之间、新触发区、旧档推断加 g2go）；`test/ch01-cining-mail277.test.ts` 与其余护栏无需改动、全绿。②历史证据脚本 `.evidence/email/280/verify-mail-280.mjs` 的旧 G2 断言（`guidesSeen:['g1']` 在 `(24,45)` 直接给 g2）属于 280 当时版本快照，未回改；其口径（善变不阻塞 g2go/G2）已在新单测覆盖。③真机只跑了预览舞台（`?stage=scene.ch01.cining&phase=opening`，全新状态），未跑正式 APK 全流程/真实手机；触摸摇杆走的同一 `updateMovement` 分支，未单独真机点的验证项是「摇杆斜向贴边」——由同一 `tryAxis` + 纯函数单测覆盖。
+
+## 2026-12-26 邮件 uid=283 慈宁宫 SE 石狮底座压住屋檐：底图烘焙顺序修复
+
+用户原话：「这里石狮子的底座还是把下面屋檐盖住了，应该修复。」（截图 `.evidence/email/283/img0.jpg`：慈宁宫四狮水庭、任务「转动四尊石狮，让水绕庭一周」、玩家站 SE 石狮右侧）。
+
+### 1) 根因：不是纵深顺序，是底图把石台烘在墙檐之上
+
+- **实机复现**（真 Chromium 390×844 / DPR2 / `--use-angle=metal --enable-gpu`，`?stage=scene.ch01.cining&phase=explore&seed=1`，双闩/两桥已开、四狮未解、`guidesSeen` 全量，传送至 `[29,28]` 朝上）：HUD 任务「转动四尊石狮，让水绕庭一周」，站位与用户截图一致（SE 石狮 `[28,27]` 在画面中左，左上为中央池）。
+- **运行时读数**（与用户实机观感相反，纵深顺序完全正确）：
+  - 石狮容器 `CiningLionVisual.container`：`depth=1345`（`ciningPropDepth(base.y(2640)+12)`）、`visible=true`、`alpha=1`、bounds `{x:2648,y:2486,w:176,h:229}`，`children.list` 索引 **866**。
+  - 覆盖底座下缘的两格 overhead（`[27,28]` / `[28,28]`，底缘 2784）：`depth=1363`（`ciningOverheadDepth(2784)`）、`visible=true`、`alpha=0.961`（explored）/`1`（visible，玩家朝上时 `[28,28]` 在视锥、`[27,28]` 仅在 2.5 格环境光 explored）、`children.list` 索引 **912 / 913**（均在石狮之后，`camera.renderList` 亦然）。
+  - 同区域所有可见对象按 depth：terrain3(0) → waterDeco3(102.4) → fog(500) → mist(501/501.6) → **石狮容器(1345)** → 玩家(1356) → **overhead `[27,28]`(1363,0.961) / `[28,28]`(1363,1,frame `overhead-192-480`)**。
+  - 实验：给 `[28,28]` 的 overhead 图 `setTint(0xff0000)` 后整格变红且像素取自该格底图（`(190,190,177)` → `(190,0,0)`），证明它**确实画在石狮容器之上**——但它的像素内容本身就是错的。
+- **真因**：`tools/compose-cining-map.py` 第 5 段装饰的 **5a 四狮基座**（圆形石台 + 回纹圈）原本在 `A.draw_walls` **之后**才烘焙。SE 石台（源 px 椭圆 `cx±42, cy-30..cy+34`，即设计 px 直径 168、下缘 +68）下缘溢进 row 28 的墙格 `[27,28]`/`[28,28]`，把金瓦屋檐顶缘直接画成石台浅色石料像素（旧 `terrain-3.webp` 的 `[28,28]` 格顶部 14 源行有 **208** 个浅色石台像素、仅 77 个金瓦像素）。邮件 uid=277 的 overhead 机制从**同一张底图**裁帧重绘墙格，所以把「石台压檐」的错像素原样又画了一遍（277 的 after 截图放大后同样可见）。
+
+### 2) 修法：四狮石台先于 `draw_walls` 烘焙（4a）
+
+- `tools/compose-cining-map.py`：把 5a 的四狮石台循环挪到 `deep_walls` 计算之后、`A.draw_walls(img, walls, S, doors=skip_walls, deep=deep_walls)` 之前（新增 4a 注释说明根因）；原 5a 位置留注释，不再重画。其它图层/参数不动。
+- 重跑 `python3 tools/compose-cining-map.py`：**仅 `public/assets/img/map/ch01/cining/terrain-3.webp`** 变化（7 块底图、4 张 water-deco、`cining-map.gen.ts`、`save_cining.webp`、`silk-2.webp` 字节零 diff；terrain-3 有意义像素差 >15 只落在源 px `(185..239, 478..494)` = 石狮 `[28,27]` 底 2px + 墙格 `[27,28]`/`[28,28]` 顶 14px；其余为 webp 重编码 ≤15 噪声）。修复后 `[28,28]` 顶部 14 源行：金瓦像素 **77 → 281**、石台浅色像素 **208 → 2**。
+- 运行时机制不变：`ciningOverheadDepth(2784)=1363 > 石狮容器 1345`，overhead `[27,28]`/`[28,28]` 现为干净屋檐像素，真正盖住 150×150 须弥座的底缘（世界 y 2688..2715、x 2661..2784 部分）；x>2784 的底座右下角落在 col 29 空地上仍正常露出。合法前后关系保留：墙在石狮北侧（如 row 26 底缘 2592 → depth 1338 < 1345）时石狮仍画在屋檐前。
+
+### 3) 实机读数（`verify-mail-283.mjs`，MODE=before/after 同一脚本同机位同 HUD）
+
+- 站位 SE `[29,28]` 朝上，玩家 `(2832,2736)`，相机 `scroll=(2472,1957)`、`camera 720×1558`、canvas 390×843.9 CSS → 1.0833 物理 px/设计 px；底座×屋檐重叠区（world x 2688..2784、y 2688..2715 = 截图物理 px 234..338 × 792..821，共 3016 px）像素统计：
+  - **修复前**：浅色石台像素 **966**、金瓦像素 **279**，中心 px `(189,188,170)`（石台）。
+  - **修复后**：浅色石台像素 **4**、金瓦像素 **1333**，中心 px `(88,61,29)`（金瓦正脊暗线）。
+- 四尊石狮逐一实机核对（`NW [21,20]`、`NE [29,20]`、`SE [29,28]`、`SW [21,28]`）：只有 SE 石狮底座矩形与墙格相交（`[27,28]`/`[28,28]`）；NW/NE/SW 的 `overlapCells=0`（底座与任何墙格都不相交）→ 无同类问题，截图均正常。北墙在石狮北侧时石狮仍在屋檐前（`containerDepth=1245 < wall depth`）。
+- 控制台 0 error / exception 0；预览顶部调试条出现在截图里（正式包无调试条）。
+
+### 4) 护栏 / 文件清单
+
+- 新增 `test/ch01-cining-mail283.test.ts`（5 用例）：①PIL 读 `terrain-3.webp` 断言 row 28 墙格顶部 14 源行无石台浅色像素（≤5）且金瓦像素 ≥200（旧版 208/77）；②compose 生成器源顺序（石台循环在 `A.draw_walls` 之前、墙后不再画石台）；③站位 `[29,28]` 朝上用真 `castVisionPolygon/tilesInPolygon/tilesInAmbient` 得出 `[28,28]` visible、`[27,28]` explored；④真 `CiningGarden` + 真 `CiningLionVisual` 断言 `[27,28]`/`[28,28]` overhead 格 `visible=true`、alpha `1−CINING_FOG.exploredAlpha`/1、`depth=1363 > 石狮容器 1345`、按真实 depth 稳定排序在石狮容器之后、且北侧墙 depth 小于石狮；⑤NW/NE/SW 底座与墙格无相交，仅 SE 为 `[27,28]`/`[28,28]`。
+- 文件清单：`tools/compose-cining-map.py`、`public/assets/img/map/ch01/cining/terrain-3.webp`、`test/ch01-cining-mail283.test.ts`、`AGENTS.md`（§0 + 规则 41g）、`docs/CINING-IMPLEMENTATION.md`（本节）、`docs/CINING-VISUAL-REVIEW.md`（§17）。未改运行时源码（overhead 契约与纵深表沿用 277）。
+- 证据（`.evidence/email/283/`）：`verify-mail-283.mjs`、`report-before.json`/`report-after.json`、`before-lion-SE-390x844.png`、`after-lion-SE-390x844.png`、`after-lion-{NW,NE,SW}-390x844.png`、`before-lion-*.png`、`zoom-before.png`/`zoom-after.png`、`zoom-before-after-283.png`、`board-mail-283.jpg`、`after-four-lions-390x844-sheet.jpg`、`before-assets/terrain-3.webp`（修复前对照）、`compose.log`、`verify-before.log`/`verify-after.log`。

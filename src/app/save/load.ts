@@ -19,6 +19,8 @@ import type { SaveDataV1 } from './schema';
  *
  * 数据形状恒定是 `{ restore: SaveDataV1 }`：场景 `init()` 用
  * `readRestorePayload()` 认它，认不到就当作普通启动（不写存档也不会崩）。
+ * 可选字段（`run`、`kitchenRecap`、`kitchenExplored` 等）随整份 `save` 原样传递，
+ * 由目标场景在自己的 `init()` / `create()` 里按模块语义恢复。
  */
 export interface RestoreSaveOptions {
   /** 预览模式：不写当前周目，并把 preview 继续传给目标场景。 */
