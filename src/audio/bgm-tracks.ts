@@ -44,6 +44,13 @@ export const BGM_TRACKS = {
     fadeInMs: 700,
     fadeOutMs: 1100,
   },
+  /**
+   * 梦域金殿《清除协议》（2026-12-28 用 Suno 重做，用户选定候选 A；123.2s、−16.0 LUFS）。
+   *
+   * 两处使用：①金殿过场太监裂皮那一拍由剧本 `play('ch01Dream', { hard: true })` 硬切进来；
+   * ②第一场矿工战（`battle.ch01.first`）开场卡关闭 / 跳过开场后由 `battleEntryBgmId()` 选作
+   * **入口 cue**（从 0 起播、整首循环）。其它战斗仍走 `battle-ch01` 的场景绑定《刺王杀驾》。
+   */
   ch01Dream: {
     key: CH01_ASSET_KEYS.audio.dreamBgm,
     label: '梦域金殿《清除协议》',
@@ -106,10 +113,11 @@ export const BGM_TRACKS = {
   /**
    * 第一章战斗曲《刺王杀驾》。
    *
-   * 金殿剧情战与御膳房遭遇战共用：节奏轻快激动的中国古风战斗曲。
+   * `battle-ch01` 的场景绑定（御膳房遭遇战 / 慈宁宫遭遇战 / 沙盒）：节奏轻快激动的中国古风战斗曲。
+   * **第一场矿工战（`battle.ch01.first`）不用本曲**——开场卡关闭后走入口 cue《清除协议》
+   * （`battleEntryBgmId`，见 `src/battle/bgm.ts`）。
    * **每个战斗场景进入时都从 0 开始**（enterScene 会重建实例），两场之间不续播；
    * **开场卡期间不提前起播**：battle 场景 create 时不 enterScene，intro 关闭/跳过开场后才从 0 起播。
-   * 金殿过场在裂皮那一刻用《清除协议》铺恐怖，进战斗切到本曲并从 0 起播。
    */
   ch01Battle: {
     key: 'audio.bgm.ch01_battle',

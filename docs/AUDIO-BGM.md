@@ -38,8 +38,8 @@ type SceneBinding =
 | `ch01-dorm` | 《午后小憩》`ch01Dorm` | 寝室日常 |
 | `ch01-kitchen` | 《梁上君子》`ch01Kitchen` | 2026-11-29 起的潜入曲（**106 BPM、欢快但鬼祟**：低音拨弦走句 + 短促断奏 + 留白；v3 频谱重心 917 Hz）。资源在 **`ch01.stealth`**（只有御膳房加载）；旧绑定《危机来临》仅保留给回忆段 |
 | `ch01-cining` | 《梁上君子 · 变调》`ch01Outdoor` | 2026-12-19 用户选定候选 B 后接入的宫苑室外探索曲（约 107.7 BPM、174.0s、−16.0 LUFS；拨弦走句/琵琶断奏/木鱼保留，五声上翻纯五度到 D 宫，加古筝、云锣/磬、隔院笛声与宫苑混响，见 §3.0.4）。资源在 **`ch01.outdoor`** 单曲小包；追击仍走场景内 cue `ch01KitchenChase` |
-| `ch01-palace` | 《小皇帝的早朝》`ch01Palace` | 前半是荒诞早朝（诙谐宫廷古风）；太监裂皮那一刻由剧本 cue 硬切《清除协议》，进战斗切《刺王杀驾》并从 0 起播 |
-| `battle-ch01` | 《刺王杀驾》`ch01Battle` | 金殿剧情战/御膳房遭遇战共用；**开场卡期间不起播，intro 关闭/跳过开场后从 0 开始**，两场之间不续播。例外全走场景内 cue（入口 cue / `play`）：被追击进入 → 《梁上君子 · 追击》（§3.0.1），胜利 → 《小赢一把》（§3.0.2），战败 → 《驱逐》（§3.0.3） |
+| `ch01-palace` | 《小皇帝的早朝》`ch01Palace` | 前半是荒诞早朝（诙谐宫廷古风）；太监裂皮那一刻由剧本 cue 硬切《清除协议》，随后第一场矿工战沿用《清除协议》（开场卡关闭后从 0 起播，见 §3.0.7） |
+| `battle-ch01` | 《刺王杀驾》`ch01Battle` | 御膳房 / 慈宁宫遭遇战与沙盒的默认战斗曲：**开场卡期间不起播，intro 关闭/跳过开场后从 0 开始**，两场之间不续播。例外全走入口 cue / `play`：第一场矿工战 → 《清除协议》（§3.0.7），被追击进入 → 《梁上君子 · 追击》（§3.0.1），胜利 → 《小赢一把》（§3.0.2），战败 → 《驱逐》（§3.0.3） |
 | `cg-stage` | 沿用（hold） | 调试用 CG 查看器，不要打断当前曲目 |
 | `battle-sandbox` | 沿用（hold） | 调试用战斗沙盒 |
 
@@ -136,6 +136,15 @@ G–A–B–D–E（G 宫）上翻纯五度到 D–E–F♯–A–B（D 宫）�
 - 节流：`stone` 与 `chest` 是两个独立 slot（各 90ms），互不抢占也不与铃 / 水共用 slot；DEV 后门 `__avmCiningSfx.last` 分别是 `chest` / `stone` / `stone-aligned`。
 - 护栏：`test/cining-sound.test.ts`（chestOpen 节点数 / 静音 / 独立节流 / DEV trace；石榫增强源数与 onLion 音量接线）、`test/chest-presentation.test.ts`（`ChestView.playOpen` 触发一次、含 reduced；两关源码接线且无 `!reduced` 音效闸门）、`test/cining-chest-world.test.ts`（慈宁宫减弱动效 ctx 仍触发）。
 
+### 3.0.7 第一场矿工战《清除协议》（入口 cue，2026-12-28）
+
+用户 2026-12-28 原话：「选A，并且用作第一场和矿工战斗的bgm。」——选定重做的《清除协议》候选 A，并用在第一场 `battle.ch01.first`（梦域 · 金殿，矿工·清除单元）。
+
+- 曲子：**123.2s、−16.0 LUFS / TP −3.7 dBFS、MP3 128 kbps / 48 kHz 立体声、1,971,840 B**；首 10 ms 淡入、尾 1.5 s 淡出，`loop:true`。金殿过场太监裂皮那一拍仍由剧本 `play('ch01Dream', { hard: true })` 硬切进入；出处 / 提示词 / 母带见 `docs/ASSET-CREDITS.md` §47。
+- 入口 cue：`battleEntryBgmId(setup)`（`src/battle/bgm.ts`）是唯一判定——`setup.id === 'battle.ch01.first'` → `ch01Dream`；`setup.chase === true` → `ch01KitchenChase`；其余 `undefined`（走 `SCENE_BGM[battleCh01] = ch01Battle`《刺王杀驾》）。`startBattleBgm()` 把返回 id 用 `sceneTrack()` 包成入口 cue 传给 `enterScene`，**不写 `SCENE_BGM`、不 `bindScene`**；开场卡期间不起播，卡关闭 / 跳过开场后才从 0 起《清除协议》（预览 `phase=mid|defeat` 同理）。
+- 流程：金殿过场《小皇帝的早朝》→ 裂皮硬切《清除协议》→ 战斗开场卡（继续播）→ 卡关闭后从 0 起《清除协议》→ 战败切《驱逐》（§3.0.3）。验收读 `__avmBgm.snapshot().currentId`：第一场 `ch01Dream`，御膳房 / 慈宁宫默认 `ch01Battle`，被追击进战斗 `ch01KitchenChase`。
+- 护栏：`test/battle-entry-bgm.test.ts`（纯函数 + 场景绑定不动 + 资源闭包 + 源码接线）、`test/ch01-palace-audio.test.ts`（裂皮硬切 cue）、`test/battle-defeat-wiring.test.ts`（入口 cue 不 bindScene）；资源仍在 `ch01.bgm`（`audio.bgm.ch01_dream`）。
+
 ### 3.1 寝室开场的特例
 
 寝室「睡觉戏」要求**只有呼噜声、不播 BGM**（`CH01-ACCEPTANCE.md` 的截图口径），但 `dorm.explore / dorm.after / ch01.complete` 三个检查点又要求进场景立刻有寝室曲。
@@ -197,7 +206,7 @@ bgmManager.clearSceneBinding(SCENE_KEYS.ch01Dorm);
 音频 key 只是登记在 bundle 里还不够——切换场景后 `AssetService.releaseExcept()` 会释放不属于目标场景的资源，
 `BgmManager.play()` 发现 `cache.audio` 不存在时只会 `console.warn` 并静音（不阻断流程），表现出来就是「场景没音乐」。
 
-第一章的共享曲子都在 **`ch01.bgm`**（`audio.bgm.ch01_dorm` / `ch01_crisis` / `ch01_dream` / `ch01_palace`，约 5.2 MB）；
+第一章的共享曲子都在 **`ch01.bgm`**（`audio.bgm.ch01_dorm` / `ch01_crisis` / `ch01_dream` / `ch01_palace` / `ch01_battle`，5 首实测约 9.2 MB）；
 四个例外：
 - 《梁上君子》（潜入曲）在 **`ch01.stealth`**（只有御膳房加载）；
 - 《梁上君子 · 变调》（宫苑室外探索曲）在 **`ch01.outdoor`**（只装这一首的小包；慈宁宫与权力之梦后续室外地图共用，见 §3.0.4）；
@@ -242,7 +251,7 @@ __avmBgm.bindingOf('ch01-dorm')  // 某场景当前生效的绑定（含改绑�
 
 验收口径：标题 →「继续游戏」进任一检查点后，`currentId` 必须是该场景的曲目、`audio.bgm.title` 不能再响；
 **每次进场景 `positionMs` 应从 0 开始、`instanceId` 变化**；同一首跨场景（如三场战斗）不续播。`hold` 场景（CG 预览/沙盒）除外。
-**战斗开场卡**：`introOpen=true` 时 `currentId` 不应是 `ch01Battle`；关闭 `intro` 后 `currentId=ch01Battle`、`positionMs≈0`，1 秒后约 1000ms。
+**战斗开场卡**：`introOpen=true` 时 `currentId` 不应是战斗曲；关闭 `intro` 后第一场矿工战 `currentId=ch01Dream`（§3.0.7）、御膳房 / 慈宁宫默认 `currentId=ch01Battle`，`positionMs≈0`，1 秒后约 1000ms。
 
 ## 9. 2026-12-25 音频精修（BGM 重切 / 循环接缝 / SFX 起音与响度 / 成功确认音）
 

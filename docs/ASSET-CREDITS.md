@@ -427,7 +427,7 @@ v2 起改成每人一张、纯绿幕底（方便抠像），替换原来的 2×2
   - 方向：校园日常 / 午后 / 木吉他 + 软钢琴 + 轻沙锤 + 远处蝉鸣；明确排除恐怖 drone 与工业脉冲
   - 后期：截取 12–92s（80s），首尾 0.6/0.8s 淡化，loudnorm -16 LUFS，MP3 128k
   - 原始件：`assets-src/audio/ch01/ch01_campus_source.m4a`
-- 梦域与音效：`ch01_dream.mp3`、`ch01_punch.mp3`、`ch01_metal.mp3`、`ch01_phone.mp3` 仍由 `tools/make-ch01-audio.py` 程序化合成（临时占位，零计费）。
+- 梦域与音效：`ch01_dream.mp3` 已于 2026-12-28 用 Suno 重做为正式曲《清除协议》（见 §47）；`ch01_punch.mp3`、`ch01_metal.mp3`、`ch01_phone.mp3` 仍由 `tools/make-ch01-audio.py` 程序化合成（临时占位，零计费）。
 - 金殿过场 BGM《小皇帝的早朝》（2026-11-15）：
   - 文件：`public/assets/audio/bgm/ch01_palace.mp3`（118.8s，1.90 MB，128 kbps / 44.1 kHz 立体声）
   - 来源：游戏素材大师 · 音乐生成（Suno `chirp-v6`，纯音乐 custom），任务 `amwh4v9l6c392d6`，歌曲 `75c4fdd9-9800-47f9-8a3e-e12dfaaa38b6`（同批另一首 `ae48a3fe…` 备选）
@@ -1881,3 +1881,27 @@ v2 起改成每人一张、纯绿幕底（方便抠像），替换原来的 2×2
 - 护栏：`test/ch01-cining-opening.test.ts` 改为断言新 URL 且不含 `portrait_shiwei`，并现场解码 PNG 断言 720×900 / 8bit RGBA / 四角 alpha=0 / 内容高 800–890 / 左右透明边 ≥24px / 顶部 ≤2px / 边缘绿色残留 0；`test/dialogue-portrait-registry.test.ts`、`test/name-open.test.ts` 保持通过。
 - 实机与证据：`.evidence/eunuch-portrait/`（候选原图 `candidate-00.png` / `candidate-01.png`、深色/棋盘底预览与边缘放大、最终 720×900 单图、与 `eunuch_down.png` 及旧侍卫立绘的对照板、390×844 DPR2 触屏实机截图、`report.json`、生成/后处理/扫描/测试日志；`.evidence/` 不入库）。说明同步更新于 `docs/CINING-IMPLEMENTATION.md`「275 慈宁宫开幕剧本」与 `docs/RESOURCE-SPEC.md`。
 - 复核：上架前按火山方舟商用条款复核，商店页注明「AI 生成美术」。
+
+## 47. 梦域金殿《清除协议》重做（2026-12-28，Suno chirp-v6，用户选定候选 A）
+
+- 用户原话：2026-12-28「现在《清除协议》根本不是曲子，请重新生成一下。先发我下思路和提示词。」→ 风格方案与提示词发出后回「好，没问题」→ 两首候选试听后回「选A，并且用作第一场和矿工战斗的bgm。」
+- 旧版问题：原 `ch01_dream.mp3` 是 `tools/make-ch01-audio.py` 的 `dream_loop()` 程序化占位——40.0s 单声道 48kHz，55 / 82.5 / 110 Hz 三条正弦长音 + 每 4 s 一记轻脉冲；实测 **98.4% 能量在 120 Hz 以下**、120–4000 Hz 仅 1.6%，2 s 窗 RMS 仅 −15.4～−12.6 dB，没有旋律、和声、节奏声部与段落。不是重混可救，整首重做。
+- 来源：游戏素材大师 · 音乐生成（**Suno `chirp-v6`，纯音乐 `instrumental: true`，`reviewMode: manual`，custom 模式**）。
+  - 任务 job **`amy6llacw214ca4`**（「清除协议（梦域金殿过场 BGM 重做）」）；generation `gmy6llt9163d1c2`（46.6s 完成）；一次提交返回 2 首（均 124.8s，Suno 标题《清除协议》）：**候选 A `124354c9-bea4-4b34-8865-404ee322e4f1`（采用）**、候选 B `98b83e29-9a57-4d79-9a1a-a3250185adb8`（未采用）。
+  - 方案：D 弗里吉亚（D–E♭–F–G–A–B♭–C）、128 BPM、4/4；0:00 满能量无前奏；机械 16 分倒计时 tick、失真合成贝斯固定音型 D–D–E♭–D、大鼓 / 堂鼓重拍、液压金属重击、行进军鼓滚奏；低铜管 / 合成圆号四音判决动机（D–E♭–F–E♭ 答 F–E♭–D–C）；高弦颤弓 + 二胡颤弓；编钟单响 / 大锣段落口；双音警报 D–E♭；曲式 A→B→C（抽半拍→全奏回归）→A′→短回环尾；约 2 分钟、手机外放中频靠前。
+  - 提示词：英文原稿 1217 字符（`source.prompt` 完整存档在 `job.json`），超过插件 prompt 模式 500 字符上限（报错 `prompt 太长：1217 字符，上限 500`），按同一方案改写为 custom 模式 tags（818 字符，实际提交原文）：
+
+    ```text
+    instrumental, no vocals, cold mechanical verdict, dark industrial sci-fi hybrid with ancient Chinese court ritual percussion, 128 bpm, 4/4, D phrygian, cinematic game score, starts at full force on beat one, no intro, tight 16th-note ticking countdown pulse, distorted analog synth bass ostinato grinding D-D-Eb-D, heavy tanggu war drum, hydraulic metal slams on downbeats, clipped marching snare rolls, four-note verdict motif D-Eb-F-Eb answered F-Eb-D-C on low brass and synth horn, high string tremolo, erhu tremolo, single bianzhong bell tolls, big gong on section turns, sparse cold two-tone alarm D-Eb, relentless, menacing, inevitable, mid-forward mix, strong energy between 200 hz and 4 khz, kick and bass with midrange harmonics, loopable, heavy escalation into full ensemble, short loop tag at opening energy
+    ```
+
+    参数：`duration 125`、`bpm 128`、`negative_tags: vocals, choir, spoken word, ambient drone, slow intro, fade-in, comedic, sad, romantic, sub-bass only, epic orchestra`、`style_weight 0.8`、`weirdness_constraint 0.25`、`is_max_mode true`。
+- 候选实测（ffmpeg 解码，22050 Hz 单声道；2 s 窗 RMS + FFT）：候选 A −13.1 LUFS / TP −1.1 dBFS，<120 Hz 51.3%、120–4000 Hz 46.8%、>4 kHz 1.9%，频谱重心 684 Hz，BPM≈130.7；候选 B −14.2 LUFS / TP −2.2 dBFS，42.5% / 55.2% / 2.3%，735 Hz，BPM≈127.9。两首均首 0.2 s 内起音、全曲无静音段、尾部 2–3 s 淡出；用户试听后选 A。
+- 母带：源 `assets-src/audio/ch01_dream_source.mp3`（候选 A 原文件原样，2,978,646 B，SHA-256 `7c371f49f24d0d3fc66d88db38db89f8be361ad6188b888459903a0ad518ea20`）→ ffmpeg：裁头 0.200 s（去前导静音）、截到 123.400 s（去尾静音）、首 10 ms 淡入、尾 1.5 s 淡出、−2.40 dB 线性增益校准 → MP3 128 kbps CBR / 48 kHz 立体声（无 ID3）。最终 `public/assets/audio/bgm/ch01_dream.mp3`：**123.24 s、1,971,840 B、−16.0 LUFS / TP −3.7 dBFS / LRA 4.9 LU**，SHA-256 `9b8568b0d9b835960858eaaae42d2120170d920c7fd94d2c40831ad648fbc26b`；频段 <120 Hz 51.1% / 120–4 kHz 46.8% / >4 kHz 2.1%、重心 696 Hz（旧版 98.4% <120 Hz / 1.6% 中频）。
+- 接入：key `audio.bgm.ch01_dream` 与 `BGM_TRACKS.ch01Dream` 不变，仍在 `ch01.bgm` bundle。金殿过场太监裂皮那一拍 `play('ch01Dream', { hard: true })` 不变（裂皮 → 硬切《清除协议》→ 过场收束 → 战斗开场卡期间同一实例继续 → 卡关闭后从 0 重新起《清除协议》）。新增 `src/battle/bgm.ts` 的 `battleEntryBgmId(setup)`：`battle.ch01.first`（梦域 · 金殿，矿工·清除单元）→ `ch01Dream`；`chase: true` → `ch01KitchenChase`；其余 → `undefined`（走 `SCENE_BGM[battleCh01] = ch01Battle`《刺王杀驾》）。`battle-ch01-scene.ts` 的 `startBattleBgm()` 只把入口 cue 传给 `enterScene`，不写 `SCENE_BGM`、不 `bindScene`。`tools/make-ch01-audio.py` 删除 `dream_loop()` 与 `ch01_dream` 输出（不再覆盖正式曲），旧 40s 占位源留档 `assets-src/audio/ch01/ch01_dream_source.wav`。
+- 护栏：`test/battle-entry-bgm.test.ts`（新建：纯函数 / 场景绑定不动 / 闭包 / 源码接线）、`test/battle-defeat-wiring.test.ts`（入口 cue 断言改为 `battleEntryBgmId`）、`test/bgm.test.ts`、`test/ch01-palace-audio.test.ts`、`test/battle-assets.test.ts` 等通过；全量 `pnpm check` 通过：**299 文件 / 3136 用例** + vendor 281/314/426/404 + `assets:check` 421 key + `assets:pass` 全绿。
+- 实机验收（390×844 DPR2 headless Chrome，静音探测 `__avmBgm.snapshot()`，证据 `.evidence/audio/qingchu-xieyi-2026-12-28/`）：
+  - `battle.ch01.first&phase=opening`：开场卡显示时 `currentId=null`；点「迎战」后 `currentId=ch01Dream`、`durationMs=123240`、`positionMs` 1419→2128、`binding.id=ch01Battle`（场景绑定未变）；
+  - 完整流程 `scene.ch01.palace` 逐句推进：`ch01Palace`（118.8s）→ 第 50 拍裂皮 `ch01Dream`（instance 2，123.24s 新曲）→ 开场卡期间同一实例续播（4773→7056→7856 ms）→ 卡关闭 `instance 3` 从 0 起重播（1520→2325 ms）；console 0 error；
+  - `battle.ch01.first&phase=mid` → `ch01Dream`；`phase=defeat` → `ch01Defeat`；`battle.ch01.kitchen&phase=mid` / `cining-mid` / `sandbox-mid` → `ch01Battle`（180.0s）；`battle.ch01.kitchen&phase=mid&chase=1` → `ch01KitchenChase`（54.8s）。全部 console 0 error。
+- 复核：上架前按谱乐 AI / Suno 条款复核，商店页注明「AI 生成音乐」。

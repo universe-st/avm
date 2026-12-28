@@ -8,6 +8,7 @@ import { enterModule } from '../app/director';
 import { SCENE_KEYS } from '../app/scene-keys';
 import { applyCamera, getViewportPlan } from '../app/viewport';
 import { actionPlayback, enemyPauseMs, type BattleSpeed } from '../battle/playback';
+import { battleEntryBgmId } from '../battle/bgm';
 import { pulse } from '../app/feedback';
 import { hasSeenTutorial, markTutorialSeen, controlSettings, rememberBattle, seenBattles, resolveReducedMotion, shakeScale, settings, textSpeedFactor } from '../app/settings';
 import { saveProgress } from '../app/progress';
@@ -2174,13 +2175,17 @@ export class BattleCh01Scene extends UIScene {
   }
 
   /**
-   * 战斗曲（2026-12-12 邮件 uid=257 第 2 条）：**从御膳房被追击进入战斗时改放《梁上君子 · 追击》**。
+   * 战斗曲入口 cue（开场卡关闭 / 跳过开场那一刻起播，从 0 开始、整首循环）：
    *
-   * 判定由御膳房场景给出（`encounter.chase` → `BattleSetup.chase`），这里只读一个布尔：
-   * 被追上、或主动打「!」的怪 → `chase: true`；「?」态/正面主动攻击 → `false`。
-   * 追击曲走**入口 cue**（`enterScene(scene, sceneTrack(...))`）：只覆盖这一次进入，
-   * **不改 `SCENE_BGM`、不 `bindScene`**——否则读档/重进战斗都会顶着追击曲，
-   * 而且会把跨场景的绑定污染成「战斗一律追击曲」。
+   * - 第一场矿工战（`battle.ch01.first`）→《清除协议》`ch01Dream`（用户 2026-12-28 选定 A 并要求
+   *   用作第一场 / 矿工战的 BGM）；
+   * - 从御膳房被追击进入（`encounter.chase` → `BattleSetup.chase`）→《梁上君子 · 追击》
+   *   `ch01KitchenChase`（2026-12-12 邮件 uid=257 第 2 条）；
+   * - 其余战斗 → 沿用场景绑定《刺王杀驾》`ch01Battle`。
+   *
+   * 判定唯一真值是 `battleEntryBgmId()`（纯函数）；入口 cue 只覆盖这一次进入，
+   * **不改 `SCENE_BGM`、不 `bindScene`**——否则读档/重进战斗都会顶着入口曲，
+   * 而且会把跨场景的绑定污染成「战斗一律某一首」。
    */
   private startBattleBgm(): void {
     if (
@@ -2191,7 +2196,8 @@ export class BattleCh01Scene extends UIScene {
       return;
     }
     this.battleBgmStarted = true;
-    bgmManager.enterScene(this, this.setup.chase === true ? sceneTrack('ch01KitchenChase') : undefined);
+    const entryId = battleEntryBgmId(this.setup);
+    bgmManager.enterScene(this, entryId === undefined ? undefined : sceneTrack(entryId));
   }
 
   private beginTurn(): void {

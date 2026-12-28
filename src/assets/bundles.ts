@@ -2344,7 +2344,7 @@ export const BUNDLES: Record<BundleId, BundleDef> = {
     ],
   },
   /**
-   * 第一章的共享 BGM（4 首，~5.2 MB）。
+   * 第一章的共享 BGM（5 首，实测约 9.2 MB）。
    *
    * 单拎出来的原因：寝室（`ch.01`）、御膳房（`ch01.kitchen`）、金殿过场（`cutscene.ch01palace`）
    * 和剧情战（`battle.ch01`）都要用其中的一两首，但它们的其它资源互不复用。
@@ -2374,6 +2374,9 @@ export const BUNDLES: Record<BundleId, BundleDef> = {
         tags: ['bgm'],
       },
       {
+        // 梦域金殿《清除协议》（2026-12-28 Suno 重做、用户选定候选 A，123.2s）。
+        // 金殿过场太监裂皮那一拍硬切进来；第一场矿工战（battle.ch01.first）开场卡关闭后
+        // 由 `battleEntryBgmId()` 选作入口 cue（从 0 起播）。见 docs/AUDIO-BGM.md §3.0.7。
         key: 'audio.bgm.ch01_dream',
         kind: 'audio',
         url: 'assets/audio/bgm/ch01_dream.mp3',
@@ -2393,8 +2396,9 @@ export const BUNDLES: Record<BundleId, BundleDef> = {
         tags: ['bgm'],
       },
       {
-        // 第一章战斗曲《刺王杀驾》：中国古风、节奏轻快激动；金殿剧情战与御膳房遭遇战共用。
-        // 金殿过场仍用《清除协议》铺垫，进战斗后由 BGM 管理器交叉淡化到这首。
+        // 第一章战斗曲《刺王杀驾》：中国古风、节奏轻快激动；battle-ch01 的场景绑定
+        // （御膳房 / 慈宁宫遭遇战与沙盒）。**第一场矿工战（battle.ch01.first）不用它**：
+        // 开场卡关闭后走入口 cue《清除协议》（battleEntryBgmId）。见 docs/AUDIO-BGM.md §3.0.7。
         key: 'audio.bgm.ch01_battle',
         kind: 'audio',
         url: 'assets/audio/bgm/ch01_battle.mp3',

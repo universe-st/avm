@@ -1,22 +1,21 @@
 #!/usr/bin/env python3
-"""生成第一章第一节的程序化音频占位（标准库合成 + ffmpeg 转码，零计费）。
+"""生成第一章第一节的程序化音效占位（标准库合成 + ffmpeg 转码，零计费）。
 
 用法：
     python3 tools/make-ch01-audio.py
 
 输出：
-    # 注意：寝室日常 BGM 已由「游戏素材大师」生成，本脚本不再覆盖 ch01_dorm.mp3。
-    public/assets/audio/bgm/ch01_dream.mp3
+    # 注意：寝室日常 BGM（ch01_dorm.mp3）与梦域金殿《清除协议》（ch01_dream.mp3）都已由
+    # 「游戏素材大师」生成正式曲（ch01_dream 于 2026-12-28 用 Suno 重做，候选 A），
+    # 本脚本不再覆盖这两首 BGM。
     public/assets/audio/sfx/ch01_punch.mp3
     public/assets/audio/sfx/ch01_metal.mp3
     public/assets/audio/sfx/ch01_phone.mp3
 
 设计：
-- 寝室日常 BGM 由「游戏素材大师」生成；本脚本只保留梦域/音效占位。
-- 梦域：金殿低频 drone + 缓慢金属脉冲；40s 循环。
+- 两首 BGM 由「游戏素材大师」生成（来源见 docs/ASSET-CREDITS.md）；本脚本只保留音效占位。
+- 旧版梦域占位（40s 低频正弦 drone + 缓慢金属脉冲）已删除，别再把它写回 ch01_dream.mp3。
 - 音效：拳头砸铁皮、金属撞击、手机故障电流。
-
-这是首版占位，后续可用「游戏素材大师」重做正式音乐；替换时保持 key/时长不变。
 """
 
 from __future__ import annotations
@@ -106,32 +105,6 @@ def dorm_ambience() -> list[float]:
     return fade(samples, 300, 500)
 
 
-def dream_loop() -> list[float]:
-    rng = random.Random(11)
-    duration = 40.0
-    total = int(SAMPLE_RATE * duration)
-    samples: list[float] = []
-    for index in range(total):
-        t = index / SAMPLE_RATE
-        drone = math.sin(2 * math.pi * 55 * t) * 0.06
-        drone += math.sin(2 * math.pi * 82.5 * t + 0.3) * 0.035
-        drone += math.sin(2 * math.pi * 110 * t + 1.2) * 0.018
-        # 每 4 秒一次金属脉冲，制造压迫感。
-        pulse_time = t % 4.0
-        pulse = 0.0
-        if pulse_time < 0.6:
-            envelope = math.exp(-pulse_time * 5.5)
-            pulse = (
-                math.sin(2 * math.pi * 330 * t) * 0.05
-                + math.sin(2 * math.pi * 660 * t + 0.2) * 0.03
-                + (rng.random() * 2 - 1) * 0.015
-            ) * envelope
-        # 极慢的高频金属泛音
-        shimmer = math.sin(2 * math.pi * 1760 * t) * 0.004 * (0.5 + 0.5 * math.sin(2 * math.pi * 0.15 * t))
-        samples.append(drone + pulse + shimmer)
-    return fade(samples, 800, 1200)
-
-
 def punch() -> list[float]:
     rng = random.Random(5)
     duration = 0.2
@@ -186,7 +159,6 @@ def main() -> None:
     PUBLIC.mkdir(parents=True, exist_ok=True)
 
     sources = {
-        "ch01_dream": dream_loop(),
         "ch01_punch": punch(),
         "ch01_metal": metal(),
         "ch01_phone": phone_glitch(),
@@ -194,7 +166,6 @@ def main() -> None:
     for name, samples in sources.items():
         write_wav(SOURCE / f"{name}_source.wav", samples)
 
-    to_mp3(SOURCE / "ch01_dream_source.wav", PUBLIC / "bgm" / "ch01_dream.mp3", "128k", True)
     to_mp3(SOURCE / "ch01_punch_source.wav", PUBLIC / "sfx" / "ch01_punch.mp3", "96k")
     to_mp3(SOURCE / "ch01_metal_source.wav", PUBLIC / "sfx" / "ch01_metal.mp3", "96k")
     to_mp3(SOURCE / "ch01_phone_source.wav", PUBLIC / "sfx" / "ch01_phone.mp3", "96k")

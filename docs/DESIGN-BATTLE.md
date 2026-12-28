@@ -455,7 +455,7 @@ hitPointsFor(origin, aim, hit): SlotId[]
   - **周全的解离突刺是例外**：非背袭命中触发落点选择时，攻击后**停在目标身旁不回位**（`playerStrikeHold`），等玩家选点后从冲刺位借势落地；选「留在原地」才退回原点位。期间 `syncActorPositions()` 必须跳过玩家，否则会被拉回原点（2026-11-25 实测过一次）。
   - 背袭 / 闪避 / 没有可选落点：照常攻击完回位；全站位（核心脉冲/灶台震地）原地砸地不冲。
 - `prefers-reduced-motion`：去掉位移/震屏/白闪/残影，动画缩短；伤害数字/结果完整保留。**近身冲刺整段取消（原地出招），落点选择仍然成立、直接落位。**
-- BGM：战斗中共用《刺王杀驾》（`audio.bgm.ch01_battle`）；**从御膳房被追击进入的那场**改放
+- BGM：默认战斗曲是《刺王杀驾》（`audio.bgm.ch01_battle`）；**第一场矿工战（`battle.ch01.first`）**开场卡关闭 / 跳过开场后改放重做的《清除协议》（`audio.bgm.ch01_dream`，入口 cue，见 AUDIO-BGM §3.0.7）；**从御膳房被追击进入的那场**改放
   《梁上君子 · 追击》（`audio.bgm.ch01_kitchen_chase`，入口 cue，见上表）；
   **判定胜利那一刻**切《小赢一把》（`audio.bgm.ch01_victory`）、**判定战败那一刻**切《驱逐》
   （`audio.bgm.ch01_defeat`）——两首都是场景内 cue，不是绑定；回御膳房后由场景绑定换回《梁上君子》。

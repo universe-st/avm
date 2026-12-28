@@ -191,9 +191,10 @@ describe('C · 被追击进入战斗 → 《梁上君子 · 追击》', () => {
     expect(without.chase).toBeUndefined();
   });
 
-  it('战斗场景按 chase 选入口 cue（不碰 SCENE_BGM / 不 bindScene）', () => {
+  it('战斗场景按 battleEntryBgmId 选入口 cue（不碰 SCENE_BGM / 不 bindScene）', () => {
+    expect(battleScene).toContain('const entryId = battleEntryBgmId(this.setup);');
     expect(battleScene).toContain(
-      "bgmManager.enterScene(this, this.setup.chase === true ? sceneTrack('ch01KitchenChase') : undefined);",
+      'bgmManager.enterScene(this, entryId === undefined ? undefined : sceneTrack(entryId));',
     );
     expect(battleScene).not.toContain('bgmManager.bindScene(');
     expect(SCENE_BGM[SCENE_KEYS.battleCh01]).toEqual(sceneTrack('ch01Battle'));
