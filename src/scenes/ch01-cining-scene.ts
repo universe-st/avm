@@ -92,8 +92,10 @@ import {
 import { openGameMenu } from '../ui/game-menu';
 import { openKitchenExitConfirm } from '../ui/kitchen-modals';
 import { playDreamWarp, type DreamWarpHandle } from '../ui/dream-warp';
-import { LAYERS, SCREEN_LAYERS } from '../render/layers';
-import { AVM_THEME } from '../theme/theme';
+import { LAYERS } from '../render/layers';
+import { ExploreAlertBar } from '../ui/explore-alert-bar';
+import { captureExploreEntryAnchor, exploreEntryAnchorAtTile, exploreEntryAnchorTarget, type ExploreEntryAnchor } from '../world/explore-entry-anchor';
+import { exposureStage } from '../map/core/exposure';
 import { evaluateSaveAvailability, type SaveAvailability } from '../app/save/save-availability';
 import { readRestorePayload, type SaveDataV1, type SaveSlotId } from '../app/save/schema';
 import type { SaveWriteResult } from '../app/save/save-store';
@@ -445,8 +447,10 @@ export class Ch01CiningScene extends UIScene {
   private expelling = false;
   /** 区域地图控制器（公共 AreaMapController）：打开时暂停世界，与菜单同等待遇。 */
   private areaMapCtl: AreaMapController | null = null;
-  /** 警觉条上次绘制的签名；常态隐藏或数值未变时不重复 clear / 重建。 */
-  private exposureBarKey = '';
+  /** 公共顶部警觉条（屏幕层，御膳房共用 `src/ui/explore-alert-bar.ts`）。 */
+  private alertBar: ExploreAlertBar | null = null;
+  /** 本次进入被放下的落点（内存，不写存档；满格吐出时落这里，走动/传送不覆盖）。 */
+  private entryAnchor: ExploreEntryAnchor | null = null;
   private menuModal: ModalHandle | null = null;
   private exitModal: ModalHandle | null = null;
   private lastBattleReturn: { victory: boolean; cleared: string[]; keyEarned: boolean } | null = null;
@@ -457,7 +461,6 @@ export class Ch01CiningScene extends UIScene {
 
   // ------------------------------------------------------------------ 原生 HUD 标记
   private questMarkers: QuestMarkers | null = null;
-  private exposureBar: Phaser.GameObjects.Graphics | null = null;
   private highlightRing: Phaser.GameObjects.Ellipse | null = null;
 
   // ------------------------------------------------------------------ HUD refs
@@ -517,7 +520,7 @@ export class Ch01CiningScene extends UIScene {
     this.expelling = false;
     this.areaMapCtl?.destroy();
     this.areaMapCtl = null;
-    this.exposureBarKey = '';
+    this.entryAnchor = null;
     this.menuModal = null;
     this.exitModal = null;
     this.questViews = [];
@@ -783,7 +786,7 @@ export class Ch01CiningScene extends UIScene {
       .setStrokeStyle(3, 0xffd166, 0.92)
       .setDepth(LAYERS.markers + 8)
       .setVisible(false);
-    this.exposureBar = this.add.graphics().setScrollFactor(0).setDepth(SCREEN_LAYERS.stamp).setVisible(false);
+    this.alertBar = new ExploreAlertBar(this, { reduced: () => this.reduced });
   }
 
   private applyEntryPosition(): void {
@@ -843,6 +846,13 @@ export class Ch01CiningScene extends UIScene {
       this.cameras.main.centerOn(spawnPos.x, spawnPos.y);
     }
     this.headingRad = facingToRadians(facing);
+    // 本次进入落点（邮件 uid=286）：读档/战斗返场/预览 spot/南门洞初始落点都取这里实际放下的位置。
+    this.entryAnchor = captureExploreEntryAnchor(
+      this.room,
+      player.position,
+      player.facing,
+      this.headingRad,
+    );
   }
 
   override update(_time: number, delta: number): void {
@@ -1427,7 +1437,7 @@ export class Ch01CiningScene extends UIScene {
       // 攻击锁定反馈（脚底环/角标/徽标）由公共控制器统一收掉（菜单/地图/转场/演出冻结时）。
       this.enemies?.hideAttackFeedback();
       this.highlightRing?.setVisible(false);
-      this.exposureBar?.setVisible(false);
+      this.syncExposureBar();
       return;
     }
     // 任务追踪：只指向玩家追踪且目标已知的那条；目标在雾外时 quest.target 为 null，不画。
@@ -1453,39 +1463,27 @@ export class Ch01CiningScene extends UIScene {
     this.syncExposureBar();
   }
 
+  /**
+   * 公共顶部警觉条（邮件 uid=286）：与御膳房同一组件、同一几何/分档/呼吸/辅助色/危急文案。
+   * 慈宁宫现口径：开幕/对话/菜单/地图/任务面板/转场/驱逐演出（`hardPaused()`）或敌人出招/被追
+   * （`enemies.busy`）时收起；自由探索时始终显示（含 0 警觉，和御膳房一致）。
+   */
   private syncExposureBar(): void {
-    const g = this.exposureBar;
+    const bar = this.alertBar;
+    if (!bar) return;
     const enemies = this.enemies;
-    if (!g) return;
     const value = enemies?.exposure ?? 0;
-    if (!enemies || value < 0.5) {
-      if (this.exposureBarKey !== 'hidden') {
-        this.exposureBarKey = 'hidden';
-        g.setVisible(false);
-        g.clear();
-      }
-      return;
-    }
-    const plan = getViewportPlan();
-    const safeTop = this.mvvm.root.safeAreaInsets.top;
-    const width = 220;
-    const height = 10;
-    const x = 26;
-    const y = safeTop + 150;
-    const key = `${value.toFixed(2)}|${safeTop}`;
-    if (key === this.exposureBarKey) return;
-    this.exposureBarKey = key;
-    g.setVisible(true);
-    g.clear();
-    g.fillStyle(AVM_THEME.colors.background, 0.72);
-    g.fillRoundedRect(x - 8, y - 8, width + 16, height + 20, 8);
-    g.fillStyle(AVM_THEME.colors.surfaceAlt, 1);
-    g.fillRoundedRect(x, y, width, height, 5);
-    const ratio = Math.max(0, Math.min(1, value / 100));
-    const color = ratio >= 0.8 ? AVM_THEME.colors.danger : AVM_THEME.colors.focusRing;
-    g.fillStyle(color, 1);
-    g.fillRoundedRect(x, y, Math.max(height, width * ratio), height, 5);
-    void plan;
+    const stage = exposureStage({ value, unseenMs: 0 });
+    const blocked = this.hardPaused() || enemies?.busy === true;
+    const visible = this.ready && !!enemies && !blocked;
+    bar.sync({
+      value,
+      stage,
+      safeTop: this.mvvm.root.safeAreaInsets.top,
+      visible,
+      warning: visible && stage === 'critical',
+      border: visible && (stage === 'alert' || stage === 'critical'),
+    });
   }
 
   // ------------------------------------------------------------------ 任务追踪
@@ -1872,7 +1870,7 @@ export class Ch01CiningScene extends UIScene {
     this.questMarkers?.hide();
     this.enemies?.hideAttackFeedback();
     this.highlightRing?.setVisible(false);
-    this.exposureBar?.setVisible(false);
+    this.alertBar?.hide();
     this.setJoystickVisible(false);
     this.warp = playDreamWarp(this, {
       reduced: this.reduced,
@@ -1899,20 +1897,27 @@ export class Ch01CiningScene extends UIScene {
     joystick?.knob?.setVisible(visible);
   }
 
-  /** C3 回调：警觉满格被梦域吐回南夹道入口（无对白；短白闪 + 短提示）。 */
+  /**
+   * C3 回调：警觉满格被梦域吐回**本次进入慈宁宫时被放下的地方**（邮件 uid=286）。
+   * 无对白、不等待点击：短白闪 + 短提示，期间 `expelling` 冻结世界并收起警觉条。
+   * 落点记录在 `applyEntryPosition()`（首次进门 [24,70] / 战斗返场遇敌点 / 读档落点 / 预览 spot）。
+   */
   private handleExpel(): void {
     if (this.warping || this.pendingBattle || this.expelling || !this.ready) return;
     this.expelling = true;
+    this.alertBar?.hide();
     this.setSneak(false);
     this.look.reset();
     const finish = (): void => {
-      const spawn = tileCenter(this.room, this.room.spawn.at[0], this.room.spawn.at[1]);
-      this.player.moveTo(spawn, this.room.spawn.facing, false, 0);
-      this.headingRad = facingToRadians(this.room.spawn.facing);
-      this.cameras.main.centerOn(spawn.x, spawn.y);
+      const anchor = this.entryAnchor
+        ?? exploreEntryAnchorAtTile(this.room, this.room.spawn.at, this.room.spawn.facing);
+      const landing = exploreEntryAnchorTarget(anchor);
+      this.player.moveTo(landing.position, landing.facing, false, 0);
+      this.headingRad = landing.heading;
+      this.cameras.main.centerOn(landing.position.x, landing.position.y);
       this.enemies?.resumeAfterExpel();
       this.expelling = false;
-      this.notify('被梦域吐了出去，回到南夹道入口。');
+      this.notify('被梦域吐了出去，回到进入此地时的位置。');
       this.updateVision(0, true);
       this.syncHud();
     };
@@ -1978,7 +1983,7 @@ export class Ch01CiningScene extends UIScene {
     this.interactAvailable.value = false;
     this.highlightRing?.setVisible(false);
     this.questMarkers?.hide();
-    this.exposureBar?.setVisible(false);
+    this.alertBar?.hide();
     this.enemies?.hideAttackFeedback();
     this.setJoystickVisible(false);
     /**
@@ -2728,8 +2733,8 @@ export class Ch01CiningScene extends UIScene {
     this.questMarkers = null;
     this.highlightRing?.destroy();
     this.highlightRing = null;
-    this.exposureBar?.destroy();
-    this.exposureBar = null;
+    this.alertBar?.destroy();
+    this.alertBar = null;
     if (this.preview) clearFogMemory(this.room?.id ?? 'ch01-cining');
     audioDirector.stopAllLoops();
     if (import.meta.env.DEV) {
@@ -2783,6 +2788,12 @@ export class Ch01CiningScene extends UIScene {
           },
           skipGuide: (): unknown => {
             this.skipOpening();
+            return this.debugSnapshot();
+          },
+          /** DEV 预览：直接设地图警觉度 0–100（截图/验收「相同警觉值对比」「满格吐出」用；不写盘）。 */
+          setExposure: (value: number): unknown => {
+            this.enemies?.setExposureForPreview(Number(value));
+            this.syncExposureBar();
             return this.debugSnapshot();
           },
         }
@@ -2889,6 +2900,10 @@ export class Ch01CiningScene extends UIScene {
       warping: this.warping,
       pendingBattle: this.pendingBattle !== null,
       expelling: this.expelling,
+      /** 本次进入落点（内存，邮件 uid=286）：满格送回的目标，验收只读。 */
+      entryAnchor: this.entryAnchor ? { ...this.entryAnchor } : null,
+      /** 公共顶部警觉条快照（几何/显隐/危急文案，两地图同构，验收只读）。 */
+      alertBar: this.alertBar?.debug() ?? null,
       lastBattleReturn: this.lastBattleReturn,
       exposure: this.enemies?.exposure ?? 0,
       disguiseId: this.enemies?.disguiseId ?? null,

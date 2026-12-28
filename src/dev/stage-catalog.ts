@@ -130,15 +130,16 @@ export const STAGE_CATALOG: readonly StageDef[] = [
     ],
     description:
       '32×64 单张连续地图：无限射程扇形视野、三层暗幕、10 只巡逻/站桩（发现即追、7.5 格内互相召唤）、'
-      + '地图级警觉度（满格被驱逐 → 跟小白说话再进去）、贴墙下蹲潜行、背后偷袭（我方先手）、躲藏、'
+      + '地图级警觉度（满格 → 短转场后自动送回本次进入点，不再触发对话）、贴墙下蹲潜行、背后偷袭（我方先手）、躲藏、'
       + '门开躲屏风、草堆偷袭老肯，被抓进 battle.ch01.kitchen（2×追击数的动态编制）。'
       + 'phase=intro|explore|gate|hide|haystack|expelled|done|fail；debug=1 显示巡逻/躲藏/触发区；'
-      + 'spot=kitchen|backstab|hay|gate 为验收定位。',
+      + 'spot=kitchen|backstab|hay|gate 为验收定位；fromCining=1 进入「从慈宁宫返回」通关回传膳门态（落 [15,6] 朝下）。',
     tags: ['ch01', 'map'],
     options: [
       { name: 'phase', description: 'intro / explore / gate / hide / haystack / expelled / done / fail', example: 'explore' },
       { name: 'spot', description: '出生定位：kitchen / backstab / hay / gate / larder', example: 'backstab' },
       { name: 'alert', description: '直接设警觉度 0–100（验 HUD/驱逐）', example: '95' },
+      { name: 'fromCining', description: '1 = 从慈宁宫返回后的通关回传膳门态（落 [15,6] 朝下，验满格回到此处）', example: '1' },
       { name: 'chasers', description: '让前 N 只怪直接进入追击（验追击/召唤/编制）', example: '2' },
       { name: 'debug', description: '1 = 画碰撞格/巡逻路径/触发区', example: '1' },
     ],

@@ -64,7 +64,7 @@ describe('追踪标记 · 场景接线（源码级）', () => {
   it('跟随段指向老肯（不许指老麦）', () => {
     const from = source.indexOf('private guideTargetPoint(');
     expect(from).toBeGreaterThan(-1);
-    const to = source.indexOf('private drawAlertBorder(', from);
+    const to = source.indexOf('警觉满格：被梦域吐出去', from);
     const body = source.slice(from, to);
     expect(body).toContain('this.pairKen?.position');
     expect(body).not.toContain('this.pairMai');

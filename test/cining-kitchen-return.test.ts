@@ -72,9 +72,12 @@ describe('邮件 uid=266 · 慈宁宫南门洞真值（截图定位 [24,70]）',
     const entry = block(ciningScene, 'private applyEntryPosition(): void {', 'override update(');
     expect(entry).toContain('else if (this.preview && this.previewSpot)');
     expect(entry).toContain('const spawnPos = tileCenter(this.room, this.room.spawn.at[0], this.room.spawn.at[1]);');
-    // 被梦域吐出去也回同一个入口（南夹道入口）。
-    const expel = block(ciningScene, 'private handleExpel(): void {', '// ------------------------------------------------------------------ 关停');
-    expect(expel).toContain('tileCenter(this.room, this.room.spawn.at[0], this.room.spawn.at[1])');
+    // 被梦域吐出去回到「本次进入落点」（邮件 uid=286：不再固定 room.spawn，读档/返场落点不同）。
+    const expel = block(ciningScene, 'private handleExpel(): void {', '// ------------------------------------------------------------------ 开幕');
+    expect(expel).toContain('const anchor = this.entryAnchor');
+    expect(expel).toContain('exploreEntryAnchorTarget(anchor)');
+    expect(expel).toContain('回到进入此地时的位置。');
+    expect(ciningScene).toContain('this.entryAnchor = captureExploreEntryAnchor(');
     // 读档（restore）与战斗返场（returnData 的遇敌点）仍按各自保存的坐标落点，不被新出生点覆盖。
     expect(entry).toContain('const plan = resolvePlayerRestore(this.room, KITCHEN_PLAYER_FOOT, this.restore.player);');
     expect(entry).toContain('const point = ret.point;');

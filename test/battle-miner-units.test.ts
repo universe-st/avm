@@ -24,6 +24,12 @@ import {
   planGuardProtocolSwap,
 } from '../src/battle/core/guard-protocol';
 import { resolveSkill, PLAYER_SKILL_BASIC } from '../src/battle/data/skills';
+import {
+  BATTLE_STATUS_DEFS,
+  formatStatusEffectText,
+  statusKindLabel,
+} from '../src/battle/data/statuses';
+import { statusLines } from '../src/ui/battle-status';
 import { defaultParty } from '../src/battle/data/party';
 import { CH01_FIRST_BATTLE } from '../src/battle/data/ch01-first';
 import { buildKitchenEncounter } from '../src/battle/data/kitchen-encounter';
@@ -78,6 +84,9 @@ function setPlayerSlot(state: BattleState, slot: SlotId): BattleState {
   return { ...state, party: state.party.map((unit) => ({ ...unit, slot })) };
 }
 
+const INFO_SKILL = resolveSkill('miner.patrol.info');
+const SCOUT_SKILL = resolveSkill('miner.patrol.scout');
+
 describe('普通矿工模板（三种并列为同一水准）', () => {
   it('三种普通矿工齐全，遭遇战清除单元已压到和巡逻/守卫同档（金殿剧情战不动）', () => {
     expect(MINER_UNIT_KINDS).toEqual(['clear', 'patrol', 'guard']);
@@ -101,19 +110,75 @@ describe('普通矿工模板（三种并列为同一水准）', () => {
     expect(info.kind).toBe('buff');
     expect(info.target).toBe('ally');
     expect(info.cooldown).toBe(2);
+    expect(info.statusId).toBe('precision');
     expect(info.statModifier).toEqual({ critDelta: 8, dodgeDelta: 8, turns: 1 });
+    expect(info.desc).toContain('精准');
+    expect(info.desc).toContain('增益');
+    expect(info.desc).toContain('暴击点 +8');
+    expect(info.desc).toContain('闪避点 +8');
+    expect(info.desc).toContain('持续到目标下一回合结束');
     const scout = resolveSkill('miner.patrol.scout');
     expect(scout.kind ?? 'attack').toBe('attack');
     expect(scout.hit).toBe('single-front');
     expect(scout.power).toBe(0.8);
     expect(scout.cooldown).toBe(2);
+    expect(scout.statusId).toBe('exposed');
     expect(scout.statModifier).toEqual({ critDelta: -6, dodgeDelta: -6, turns: 1 });
+    expect(scout.desc).toContain('露馅');
+    expect(scout.desc).toContain('减益');
+    expect(scout.desc).toContain('暴击点 −6');
+    expect(scout.desc).toContain('闪避点 −6');
+    expect(scout.desc).toContain('持续到目标下一回合结束');
     const fist = resolveSkill('miner.guard.fist');
     expect(fist.hit).toBe('single-front');
     expect(fist.power).toBe(1);
     expect(fist.kind ?? 'attack').toBe('attack');
     expect(resolveSkill(GUARD_PROTOCOL_SKILL_ID).kind).toBe('passive');
     expect(resolveSkill(GUARD_PROTOCOL_SKILL_ID).name).toBe('防御协议');
+  });
+
+  it('状态定义真值：精准(buff +8/+8) 与 露馅(debuff −6/−6)，技能数值/描述与状态表同源', () => {
+    const precision = BATTLE_STATUS_DEFS.precision;
+    expect(precision).toMatchObject({
+      id: 'precision',
+      name: '精准',
+      kind: 'buff',
+      critDelta: 8,
+      dodgeDelta: 8,
+      turns: 1,
+    });
+    expect(precision.effectText).toBe('暴击点 +8、闪避点 +8');
+    expect(precision.durationText).toBe('持续到目标下一回合结束');
+    expect(precision.desc).toBe('暴击点 +8、闪避点 +8，持续到目标下一回合结束。');
+    const exposed = BATTLE_STATUS_DEFS.exposed;
+    expect(exposed).toMatchObject({
+      id: 'exposed',
+      name: '露馅',
+      kind: 'debuff',
+      critDelta: -6,
+      dodgeDelta: -6,
+      turns: 1,
+    });
+    expect(exposed.effectText).toBe('暴击点 −6、闪避点 −6');
+    expect(exposed.durationText).toBe('持续到目标下一回合结束');
+    expect(exposed.desc).toBe('暴击点 −6、闪避点 −6，持续到目标下一回合结束。');
+    expect(statusKindLabel('buff')).toBe('增益');
+    expect(statusKindLabel('debuff')).toBe('减益');
+    for (const [skillId, statusId, def] of [
+      ['miner.patrol.info', 'precision', precision],
+      ['miner.patrol.scout', 'exposed', exposed],
+    ] as const) {
+      const skill = resolveSkill(skillId);
+      expect(skill.statusId, skillId).toBe(statusId);
+      expect(skill.statModifier, skillId).toEqual({
+        critDelta: def.critDelta,
+        dodgeDelta: def.dodgeDelta,
+        turns: def.turns,
+      });
+      expect(skill.desc, skillId).toContain(`「${def.name}」`);
+      expect(skill.desc, skillId).toContain(def.effectText);
+      expect(skill.desc, skillId).toContain(def.durationText);
+    }
   });
 });
 
@@ -140,33 +205,62 @@ describe('临时属性修正（状态）纯逻辑', () => {
     facing: 'down' as const,
     statuses: undefined,
   };
-
   it('有效暴击/闪避 = 基础 + 全部状态，最低 0', () => {
     expect(effectiveCrit(base)).toBe(10);
     expect(effectiveDodge(base)).toBe(2);
-    const buffed = applyStatus(base, makeStatus('miner.patrol.info', '信息优势', 'p', { critDelta: 8, dodgeDelta: 8, turns: 1 }, 3));
+    const buffed = applyStatus(base, makeStatus(INFO_SKILL, 'p', 3));
     expect(effectiveCrit(buffed)).toBe(18);
     expect(effectiveDodge(buffed)).toBe(10);
-    const debuffed = applyStatus(buffed, makeStatus('miner.patrol.scout', '侦查攻击', 'p', { critDelta: -30, dodgeDelta: -30, turns: 1 }, 4));
-    expect(effectiveCrit(debuffed)).toBe(0);
-    expect(effectiveDodge(debuffed)).toBe(0);
+    expect(buffed.statuses![0]).toMatchObject({
+      id: 'precision',
+      skillId: 'miner.patrol.info',
+      name: '精准',
+      kind: 'buff',
+      desc: BATTLE_STATUS_DEFS.precision.desc,
+      sourceId: 'p',
+      critDelta: 8,
+      dodgeDelta: 8,
+      remainingTurns: 1,
+      appliedSeq: 3,
+    });
+    expect(formatStatusEffectText(buffed.statuses![0]!)).toBe('暴击点 +8、闪避点 +8');
+    const debuffed = applyStatus(buffed, makeStatus(SCOUT_SKILL, 'p', 4));
+    expect(effectiveCrit(debuffed)).toBe(12);
+    expect(effectiveDodge(debuffed)).toBe(4);
+    const exposedOnly = applyStatus(base, makeStatus(SCOUT_SKILL, 'p', 4));
+    expect(effectiveCrit(exposedOnly)).toBe(4);
+    expect(effectiveDodge(exposedOnly)).toBe(0);
+    expect(debuffed.statuses![1]).toMatchObject({
+      id: 'exposed',
+      skillId: 'miner.patrol.scout',
+      name: '露馅',
+      kind: 'debuff',
+      desc: BATTLE_STATUS_DEFS.exposed.desc,
+      critDelta: -6,
+      dodgeDelta: -6,
+      remainingTurns: 1,
+      appliedSeq: 4,
+    });
   });
 
   it('同 id 重复施加刷新持续时间、不叠加数值', () => {
-    const first = applyStatus(base, makeStatus('miner.patrol.info', '信息优势', 'a', { critDelta: 8, dodgeDelta: 8, turns: 1 }, 1));
+    const first = applyStatus(base, makeStatus(INFO_SKILL, 'a', 1));
     const ticked = tickStatusesOnActionEnd(first, 2); // 1 → 0?
     expect(ticked.statuses).toHaveLength(0);
     const refreshed = applyStatus(
       { ...first, statuses: [{ ...first.statuses![0]!, remainingTurns: 2 }] },
-      makeStatus('miner.patrol.info', '信息优势', 'b', { critDelta: 8, dodgeDelta: 8, turns: 1 }, 5),
+      makeStatus(INFO_SKILL, 'b', 5),
     );
     expect(refreshed.statuses).toHaveLength(1);
+    expect(refreshed.statuses![0]!.id).toBe('precision');
+    expect(refreshed.statuses![0]!.name).toBe('精准');
+    expect(refreshed.statuses![0]!.kind).toBe('buff');
     expect(refreshed.statuses![0]!.remainingTurns).toBe(2);
     expect(effectiveCrit(refreshed)).toBe(18);
   });
 
   it('同一行动内给自己施加的状态，不在这次行动结束时立即扣掉', () => {
-    const status = makeStatus('miner.patrol.info', '信息优势', 'self', { critDelta: 8, dodgeDelta: 8, turns: 1 }, 7);
+    const status = makeStatus(INFO_SKILL, 'self', 7);
     const selfBuffed = applyStatus(base, status);
     const sameActionEnd = tickStatusesOnActionEnd(selfBuffed, 7);
     expect(sameActionEnd.statuses).toHaveLength(1);
@@ -211,7 +305,7 @@ describe('新矿工 AI 选招', () => {
         unit.id === 'patrol-1'
           ? { ...unit, cooldowns: { 'miner.patrol.scout': 2 } }
           : unit.id === 'clear-1'
-            ? applyStatus(unit, makeStatus('miner.patrol.scout', '侦查攻击', 'x', { critDelta: -6, dodgeDelta: -6, turns: 1 }, 1))
+            ? applyStatus(unit, makeStatus(SCOUT_SKILL, 'x', 1))
             : unit,
       ),
     };
@@ -287,9 +381,41 @@ describe('信息优势 / 侦查攻击 的执行与到期', () => {
     };
     const acted = applyBattleAction(readyState, { kind: 'enemy-act' }, setup);
     expect(acted.events.some((event) => event.kind === 'status-apply' && event.targetId === 'guard-1')).toBe(true);
+    const statusEvent = acted.events.find((event) => event.kind === 'status-apply');
+    expect(statusEvent).toMatchObject({
+      kind: 'status-apply',
+      actorId: 'patrol-1',
+      targetId: 'guard-1',
+      targetTeam: 'enemy',
+      skillId: 'miner.patrol.info',
+      skillName: '信息优势',
+      statusId: 'precision',
+      statusName: '精准',
+      statusKind: 'buff',
+      statusDesc: BATTLE_STATUS_DEFS.precision.desc,
+      critDelta: 8,
+      dodgeDelta: 8,
+      turns: 1,
+    });
     const guard = acted.state.enemies.find((unit) => unit.id === 'guard-1')!;
     expect(guard.statuses).toHaveLength(1);
-    expect(guard.statuses![0]).toMatchObject({ name: '信息优势', critDelta: 8, dodgeDelta: 8, remainingTurns: 1 });
+    expect(guard.statuses![0]).toMatchObject({
+      id: 'precision',
+      skillId: 'miner.patrol.info',
+      name: '精准',
+      kind: 'buff',
+      desc: BATTLE_STATUS_DEFS.precision.desc,
+      sourceId: 'patrol-1',
+      critDelta: 8,
+      dodgeDelta: 8,
+      remainingTurns: 1,
+    });
+    const buffLog = acted.state.log[acted.state.log.length - 1]!.text;
+    expect(buffLog).toContain('信息优势');
+    expect(buffLog).toContain('精准');
+    expect(buffLog).toContain('暴击点 +8');
+    expect(buffLog).toContain('闪避点 +8');
+    expect(buffLog).toContain('持续到目标下一回合结束');
     expect(effectiveCrit(guard)).toBe(13);
     expect(effectiveDodge(guard)).toBe(8);
 
@@ -312,6 +438,7 @@ describe('信息优势 / 侦查攻击 的执行与到期', () => {
     expect(acted.events.some((event) => event.kind === 'status-apply' && event.targetTeam === 'enemy')).toBe(true);
     const patrol = acted.state.enemies.find((unit) => unit.id === 'patrol-1')!;
     expect(patrol.statuses).toHaveLength(1);
+    expect(patrol.statuses![0]).toMatchObject({ name: '精准', kind: 'buff' });
     expect(patrol.statuses![0]!.remainingTurns).toBe(1);
   });
 
@@ -326,9 +453,35 @@ describe('信息优势 / 侦查攻击 的执行与到期', () => {
     };
     const acted = applyBattleAction(state, { kind: 'enemy-act' }, setup);
     const debuffEvent = acted.events.find((event) => event.kind === 'status-apply');
-    expect(debuffEvent).toMatchObject({ targetTeam: 'party', skillId: 'miner.patrol.scout', critDelta: -6, dodgeDelta: -6 });
+    expect(debuffEvent).toMatchObject({
+      targetTeam: 'party',
+      skillId: 'miner.patrol.scout',
+      skillName: '侦查攻击',
+      statusId: 'exposed',
+      statusName: '露馅',
+      statusKind: 'debuff',
+      statusDesc: BATTLE_STATUS_DEFS.exposed.desc,
+      critDelta: -6,
+      dodgeDelta: -6,
+      turns: 1,
+    });
     const player = acted.state.party[0]!;
     expect(player.statuses).toHaveLength(1);
+    expect(player.statuses![0]).toMatchObject({
+      id: 'exposed',
+      skillId: 'miner.patrol.scout',
+      name: '露馅',
+      kind: 'debuff',
+      desc: BATTLE_STATUS_DEFS.exposed.desc,
+      sourceId: 'patrol-1',
+      critDelta: -6,
+      dodgeDelta: -6,
+      remainingTurns: 1,
+    });
+    const debuffLog = acted.state.log[acted.state.log.length - 1]!.text;
+    expect(debuffLog).toContain('露馅');
+    expect(debuffLog).toContain('暴击点 −6');
+    expect(debuffLog).toContain('闪避点 −6');
     expect(effectiveCrit(player)).toBe(Math.max(0, player.crit - 6));
     expect(effectiveDodge(player)).toBe(0);
 
@@ -355,6 +508,21 @@ describe('信息优势 / 侦查攻击 的执行与到期', () => {
     expect(acted.events.some((event) => event.kind === 'dodge')).toBe(true);
     expect(acted.events.some((event) => event.kind === 'status-apply')).toBe(false);
     expect(acted.state.party[0]!.statuses ?? []).toHaveLength(0);
+  });
+
+  it('状态面板 statusLines 显示具名状态、类型、效果说明与剩余行动次数', () => {
+    const setup = fixture([enemyOf('patrol', 'patrol-1', { slot: 'upperLeft' })]);
+    const state = createBattle(setup, 1);
+    const debuffed = applyStatus(state.party[0]!, makeStatus(SCOUT_SKILL, 'patrol-1', 1));
+    const debuffLines = statusLines(debuffed, []).join('\n');
+    expect(debuffLines).toContain('▼ 露馅（减益）');
+    expect(debuffLines).toContain('暴击点 −6、闪避点 −6');
+    expect(debuffLines).toContain('还剩 1 次自己的行动');
+    const buffed = applyStatus(state.party[0]!, makeStatus(INFO_SKILL, 'patrol-1', 1));
+    const buffLines = statusLines(buffed, []).join('\n');
+    expect(buffLines).toContain('▲ 精准（增益）');
+    expect(buffLines).toContain('暴击点 +8、闪避点 +8');
+    expect(buffLines).toContain('还剩 1 次自己的行动');
   });
 });
 

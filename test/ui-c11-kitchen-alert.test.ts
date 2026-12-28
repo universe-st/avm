@@ -5,6 +5,8 @@ import { exposureStage } from '../src/map/core/exposure';
 
 const scene = readFileSync('src/scenes/ch01-kitchen-scene.ts', 'utf8');
 const enemy = readFileSync('src/actors/kitchen-enemy.ts', 'utf8');
+const alertBar = readFileSync('src/ui/explore-alert-bar.ts', 'utf8');
+const alertBarPlan = readFileSync('src/ui/explore-alert-bar-plan.ts', 'utf8');
 
 describe('C11 御膳房分层警戒', () => {
   it('地图边缘的玩家偏离屏幕中心时，仍然指向玩家左下的追兵', () => {
@@ -48,9 +50,11 @@ describe('C11 御膳房分层警戒', () => {
   it('四档沿用地图值，危急只在探索警示，辅助和减弱保持静态', () => {
     expect([24, 25, 55, 80].map(value => exposureStage({ value, unseenMs: 0 })))
       .toEqual(['calm', 'nervous', 'alert', 'critical']);
-    expect(scene).toContain("const warn = this.phase === 'explore' && stage === 'critical'");
-    expect(scene).toContain('即将被梦域驱逐');
-    expect(scene).toContain('this.reduced || settings.colorAssist ? 1');
+    // 分档判定/警告文案/辅助色静态化在公共组件 `ExploreAlertBar`（两地图共用，邮件 uid=286）。
+    expect(scene).toContain('warning: explore && stage === \'critical\'');
+    expect(alertBarPlan).toContain('即将被梦域驱逐');
+    expect(alertBarPlan).toContain("if (colorAssist || reduced || stage !== 'critical') return 1;");
+    expect(alertBar).toContain('reduced || assist ? 1');
     expect(scene).toContain('this.events.off(Phaser.Scenes.Events.POST_UPDATE, this.syncAlerts, this)');
   });
 });

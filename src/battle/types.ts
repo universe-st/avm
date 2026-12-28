@@ -56,6 +56,9 @@ export type SkillHit = 'single-front' | 'front-arc' | 'all-slots';
 /** 技能类型：`attack` 伤害招（缺省）；`buff` 辅助；`passive` 被动（不占行动、不进选招）。 */
 export type SkillKind = 'attack' | 'buff' | 'passive';
 
+/** 战斗状态类型：`buff` 增益 / `debuff` 减益（2026-12-28 邮件 uid=287）。 */
+export type BattleStatusKind = 'buff' | 'debuff';
+
 /** 技能目标阵营：`enemy` 敌方（缺省）；`ally` 友方（AI 选，含自己）；`self` 自己。 */
 export type SkillTarget = 'enemy' | 'ally' | 'self';
 
@@ -100,6 +103,13 @@ export interface SkillDef {
   readonly target?: SkillTarget;
   /** 辅助技能或命中后施加的临时属性增减（见 `SkillStatModifier`）。 */
   readonly statModifier?: SkillStatModifier;
+  /**
+   * 施加的具名状态 id（真值在 `src/battle/data/statuses.ts`）。
+   *
+   * 有值时 `makeStatus` 用该状态定义的名称/类型/描述/数值；省略时沿用旧的
+   * 「技能名当状态名」兜底（当前全部正式技能都带具名状态）。
+   */
+  readonly statusId?: string;
   /** 发动技能消耗的意志；0/省略 = 0。普通攻击为 0。 */
   readonly willCost?: number;
   /** 给 HUD / 日志看的短描述。 */
@@ -337,10 +347,15 @@ export interface BattleUnit {
 
 /** 挂在一个单位上的临时属性修正；到期在它完成自己的行动时统一扣。 */
 export interface BattleStatus {
-  /** 状态 id（同一技能重复施加刷新同一条，不叠加）。 */
+  /** 状态 id（具名状态定义 id，如 `precision` / `exposed`；重复施加刷新同一条，不叠加）。 */
   readonly id: string;
   readonly skillId: string;
+  /** 展示名称（精准 / 露馅），来自状态定义真值。 */
   readonly name: string;
+  /** 增益 / 减益。 */
+  readonly kind: BattleStatusKind;
+  /** 效果 + 持续规则说明（来自状态定义真值）。 */
+  readonly desc: string;
   /** 施加者实例 id。 */
   readonly sourceId: string;
   readonly critDelta: number;
@@ -564,6 +579,11 @@ export type BattleEvent =
       readonly targetTeam: BattleTeam;
       readonly skillId: string;
       readonly skillName: string;
+      /** 具名状态（精准 / 露馅）的 id / 名称 / 类型 / 说明，全部来自状态定义真值。 */
+      readonly statusId: string;
+      readonly statusName: string;
+      readonly statusKind: BattleStatusKind;
+      readonly statusDesc: string;
       readonly critDelta: number;
       readonly dodgeDelta: number;
       readonly turns: number;

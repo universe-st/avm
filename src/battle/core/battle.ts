@@ -26,6 +26,7 @@ import { dodgeChance } from './dodge';
 import { battleRandom } from './rng';
 import { compareSurpriseOrder, planNextActor } from './gauge';
 import { getSkill, resolveSkill } from '../data/skills';
+import { statusKindLabel } from '../data/statuses';
 import { skillPowerMultiplier } from '../../rpg/skills-upgrade';
 import { placeUnits } from './placement';
 import { BATTLE_FIELD_CAP } from '../../map/core/alarm';
@@ -1170,13 +1171,7 @@ function applyEnemyAction(
     }
     const seq = state.seq + 1;
     const facing = facingFromPoints(enemy.slot, buffTarget.slot);
-    const status = makeStatus(
-      buffSkill.id,
-      buffSkill.name,
-      enemy.id,
-      { critDelta: intent.critDelta, dodgeDelta: intent.dodgeDelta, turns: intent.turns },
-      seq,
-    );
+    const status = makeStatus(buffSkill, enemy.id, seq);
     const cooldowns =
       buffSkill.cooldown === undefined || buffSkill.cooldown <= 0
         ? { ...enemy.cooldowns }
@@ -1189,15 +1184,7 @@ function applyEnemyAction(
       if (unit.id === buffTarget.id) nextUnit = applyStatus(nextUnit, status);
       return nextUnit;
     });
-    const deltaParts = [
-      ...(intent.critDelta !== 0
-        ? [`暴击 ${intent.critDelta > 0 ? '+' : ''}${intent.critDelta}`]
-        : []),
-      ...(intent.dodgeDelta !== 0
-        ? [`闪避 ${intent.dodgeDelta > 0 ? '+' : ''}${intent.dodgeDelta}`]
-        : []),
-    ];
-    const text = `${enemy.name}对${buffTarget.name}施展${buffSkill.name}（${deltaParts.join('、') || '属性变化'}，持续到下回合结束）。`;
+    const text = `${enemy.name}对${buffTarget.name}施展${buffSkill.name}——${buffTarget.name}获得「${status.name}」（${statusKindLabel(status.kind)}）：${status.desc}`;
     const events: BattleEvent[] = [
       {
         kind: 'enemy-face',
@@ -1213,9 +1200,13 @@ function applyEnemyAction(
         targetTeam: 'enemy',
         skillId: buffSkill.id,
         skillName: buffSkill.name,
-        critDelta: intent.critDelta,
-        dodgeDelta: intent.dodgeDelta,
-        turns: intent.turns,
+        statusId: status.id,
+        statusName: status.name,
+        statusKind: status.kind,
+        statusDesc: status.desc,
+        critDelta: status.critDelta,
+        dodgeDelta: status.dodgeDelta,
+        turns: status.remainingTurns,
         text,
       },
     ];
@@ -1319,8 +1310,8 @@ function applyEnemyAction(
   const targetSurvives = target !== null && targetHp > 0;
   const statMod = skill.statModifier;
   const debuffStatus =
-    hit && target !== null && targetSurvives && statMod !== undefined
-      ? makeStatus(skill.id, skill.name, enemy.id, statMod, seq)
+    hit && target !== null && targetSurvives && (statMod !== undefined || skill.statusId !== undefined)
+      ? makeStatus(skill, enemy.id, seq)
       : null;
 
   const nextEnemy: BattleUnit = {
@@ -1343,10 +1334,14 @@ function applyEnemyAction(
     : state.party;
 
   const critText = critResult?.crit ? ' · 暴击' : '';
+  const statusSuffix =
+    debuffStatus && target
+      ? ` · ${target.name}陷入「${debuffStatus.name}」（${debuffStatus.desc.replace(/。$/, '')}）`
+      : '';
   const text = hit
     ? `${skill.name}命中${slotLabel(targetSlot)}（-${amount}${critText}${
         target?.guarding ? ' · 防御减半' : ''
-      }）${debuffStatus && target ? ` · ${target.name}暴击/闪避下降` : ''}。`
+      }）${statusSuffix}。`
     : `${skill.name}扫过${slotLabel(targetSlot)}，打空了。`;
   const events: BattleEvent[] = [
     {
@@ -1375,7 +1370,7 @@ function applyEnemyAction(
       text,
     },
   ];
-  if (debuffStatus && target && statMod) {
+  if (debuffStatus && target) {
     events.push({
       kind: 'status-apply',
       actorId: enemy.id,
@@ -1383,10 +1378,14 @@ function applyEnemyAction(
       targetTeam: 'party',
       skillId: skill.id,
       skillName: skill.name,
-      critDelta: statMod.critDelta,
-      dodgeDelta: statMod.dodgeDelta,
-      turns: statMod.turns,
-      text: `${target.name}的暴击与闪避下降，持续到下回合结束。`,
+      statusId: debuffStatus.id,
+      statusName: debuffStatus.name,
+      statusKind: debuffStatus.kind,
+      statusDesc: debuffStatus.desc,
+      critDelta: debuffStatus.critDelta,
+      dodgeDelta: debuffStatus.dodgeDelta,
+      turns: debuffStatus.remainingTurns,
+      text: `${target.name}陷入「${debuffStatus.name}」（${statusKindLabel(debuffStatus.kind)}）——${debuffStatus.desc}`,
     });
   }
   let log = appendLog(state.log, seq, text, hit ? 'enemy' : 'normal');

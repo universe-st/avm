@@ -828,3 +828,22 @@ type KitchenEvent =
 `QuestFeedback` 在场景 `POST_UPDATE` 检查能否操作，首次可操作时只建立基线。`questProgress` 比较前后快照的任务 ID 和状态，仅识别已知前缀向前推进。剧情中连跳多步时，恢复控制后合并显示原任务完成与最新目标更新。追踪开关、角色移动、回退和重进都不产生提示。驱逐以及草堆起疑但没有藏对位置时清空提示基线，避免把指路消失当成完成。
 
 提示在屏幕上部停留，1600 ms 后用两倍主题退出时长缩向左上任务入口，减弱动效时静止后直接撤下。它没有输入区，也不暂停世界。对话、过场、教程、地图、菜单、任务面板、限时选择及弹窗前的等待期都拦截提示。切场时解除监听并清掉动效和卡片。剧情、战斗和存档判定沿用原规则。验收见 `CH01-ACCEPTANCE.md` §33。
+
+
+## 15. 两地图警觉条统一 + 满格送回本次进入点（2026-12-28 邮件 uid=286）
+
+### 15.1 公共警觉条（后续地图直接复用）
+
+- 真值拆两层：纯函数 `src/ui/explore-alert-bar-plan.ts`（几何/颜色/分档/呼吸/文案/避让常量，无 Phaser 依赖，单测直接 import）；Phaser 绘制 `src/ui/explore-alert-bar.ts`（`ExploreAlertBar`）。御膳房 `drawAlertMeter()` 与慈宁宫 `syncExposureBar()` 都只算 `visible` 和状态再 `bar.sync({ value, stage, safeTop, visible, warning, border })`，场景不再各写一套。
+- 统一标准（御膳房美化版胶囊）：屏幕层 `SCREEN_LAYERS.stamp`、两侧光带 `LAYERS.cinematic - 10`；顶部居中；`plateTop = safeTop + 196`（40 高胶囊，实测页眉 161 + notice/状态行 161–189，留 7px 呼吸；原 184 会压住提示行 5px）；`padLeft 14 / padRight 16`、眼睛 26×26（`CH01_KITCHEN_ASSET_KEYS.ui.eye`，慈宁宫 `requires` 已含 `ch01.kitchen`，不新增资源）、`eyeGap 10`、轨道 232×10、55%/80% 刻度；四档色 calm `0x9be7c8` / nervous `0xffd166` / alert `0xff9d4d` / critical `0xff5a4a`；critical 呼吸 `0.55+0.45|sin(t/220)|`（reduced/colorAssist 冻结）；colorAssist 斜纹/网纹 + 高度 20；critical 文案「即将被梦域驱逐」+ 胶囊加宽（文案宽+18）；高档/危急档两侧光带。
+- 显隐仍由场景传 `visible`：御膳房保持 `!ended && phase!=='done'/'failed' && !cardVisible && !dialogue && !warping && !encountering && !strikePlaying && !mapOpen && !menuModal && !questPanel && !tutorial && !answerModal && !flightModal`；慈宁宫 `ready && !hardPaused() && !enemies.busy`。组件不 import 场景。
+- 徽标顶部避让统一 `EXPLORE_ALERT_ATTACK_TOP_RESERVE = 196 + 40 + 22 = 258`（不含安全区）；kitchen `topReserve` 与 cining-enemies `ATTACK_BADGE_TOP_RESERVE` 同源。
+- 慈宁宫顶部实际测量：页眉 `stage-header` y=0 h=161，宝箱 notice Label y=161 h=28（底 189），菜单按钮 y=24 h=82、地图按钮 y=24 h=82，均与新胶囊（y=196..236）无重叠（证据 `report.json` `scenarios.topHud`）。
+
+### 15.2 满格后不再对话 + 本次进入落点
+
+- 落点纯模块 `src/world/explore-entry-anchor.ts`：`captureExploreEntryAnchor(room, feet, facing, heading)` 按实际落点记录世界坐标 + 格号 + 朝向；`exploreEntryAnchorAtTile` / `exploreEntryAnchorTarget`。场景只存内存字段 `entryAnchor`，不写存档。
+- 御膳房：`enterFromResolvedPhase()` 在 `startFromPhase()` 收敛后记录一次（首次 [6,55]；从慈宁宫返回 `postgame` → `KITCHEN_FROM_CINING_TILE=[15,6]` 朝下；战斗返场 `retryPoint`；读档落点；预览 spot）。`expel()` 去掉对话链（删除 `startExpelDialogue` / HUD「跟小白说话」按钮），黑幕 +「梦境排斥」短提示，`EXPEL_RETURN_MS=900`（reduced 160ms）后定时 `reenter()`；期间 `phase='expelled'` 冻结世界/输入。`reenter()` 用 `entryAnchor` 落点、清警觉、复位怪、给 `REENTRY_GRACE_MS`、恢复控制与 `actionHidden=false`。
+- 慈宁宫：`applyEntryPosition()` 末尾记录 [24,70] 朝上 / 战斗返场 `ret.point` / 读档落点 / 预览 spot；`handleExpel()` 白闪 180ms + 落 `entryAnchor` + 短提示「被梦域吐了出去，回到进入此地时的位置。」；`CiningEnemies.expel()` 不再另发「送回了入口」。
+- 预览（DEV-only）：御膳房 `?stage=scene.ch01.kitchen&phase=explore&fromCining=1`（进入 postgame、落 [15,6]）；慈宁宫 `__avmCining.setExposure(0–100)`；快照新增 `entryAnchor` / `alertBar`。
+- 护栏：`test/explore-alert-bar-unified.test.ts`、`test/explore-entry-anchor.test.ts`；实机 `.evidence/email/286/report.json`（37/37 通过，console error 0，截图 10 张）。

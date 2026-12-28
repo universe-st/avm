@@ -98,7 +98,7 @@ export function openQuestPanel(
       ...MODAL_NO_AUTOFOCUS,
       transition: modalTransition(),
       dismissible: true,
-      // 遮罩压到 0.82：场景的原生提示字（跟小白说话 / 交互提示）正好会被面板底边切一半，
+      // 遮罩压到 0.82：场景的原生提示字（驱逐提示 / 交互提示）正好会被面板底边切一半，
       // 淡遮罩下那半行字仍读得出来、像渲染坏了；压暗之后它和世界一起退到背景里。
       scrim: 0.82,
       name: 'quest-panel',

@@ -63,6 +63,7 @@ import {
 } from '../battle/core/battle';
 import { previewOrder } from '../battle/core/gauge';
 import { critLoss, statusLines } from '../ui/battle-status';
+import { formatStatusEffectText, statusKindLabel } from '../battle/data/statuses';
 import {
   railMotionAlpha,
   railTransition,
@@ -109,6 +110,7 @@ import { ITEM_ICON_KEYS } from '../ui/rpg-menu-model';
 import { battleSkillCard } from '../ui/battle-skill-card';
 import { MINER_QUAKE_SKILL, resolveSkill } from '../battle/data/skills';
 import { loadKnownEnemies, markEnemyKnown } from '../battle/codex';
+import { buildBattleCodexView } from '../battle/codex-entries';
 import { loadRunState, saveRunState } from '../app/run-store';
 import { previewRun, starterRun } from '../rpg/run-state';
 import { buildPartyFromRun } from '../battle/data/party';
@@ -2872,33 +2874,13 @@ export class BattleCh01Scene extends UIScene {
     if (this.hasBattleModal()) return;
     if (this.menuModal?.open === true) return;
     audioDirector.playClick();
-    const allSetupEnemies = [...this.setup.enemies, ...(this.setup.reserve ?? [])];
-    const uniqueByCodex = new Map<string, (typeof allSetupEnemies)[number]>();
-    for (const setupEnemy of allSetupEnemies) {
-      const key = setupEnemy.codexId ?? setupEnemy.id;
-      if (!uniqueByCodex.has(key)) uniqueByCodex.set(key, setupEnemy);
-    }
-    const entries = [...uniqueByCodex.entries()].map(([codexId, setupEnemy]) => {
-      const unit = this.state.enemies.find((enemy) => (enemy.codexId ?? enemy.id) === codexId);
-      return {
-        id: codexId,
-        name: setupEnemy.name,
-        known: this.knownEnemies.has(codexId),
-        level: setupEnemy.level ?? 1,
-        hp: Math.max(0, unit?.hp ?? 0),
-        maxHp: setupEnemy.hp,
-        atk: setupEnemy.atk,
-        defense: setupEnemy.defense ?? 0,
-        spd: setupEnemy.spd,
-        dodge: setupEnemy.dodge ?? 0,
-        crit: setupEnemy.crit ?? 0,
-        skills: setupEnemy.skills.map((skillId) => resolveSkill(skillId).name),
-        headKey: BATTLE_HEAD_FOR_ART[setupEnemy.art ?? 'miner'] ?? null,
-      };
+    const snapshot = buildBattleCodexView(this.setup, this.state, this.knownEnemies, {
+      activeBuffs: this.run.activeBuffs,
     });
     this.codexModal = openBattleCodex(this.mvvm, {
       scene: this,
-      entries,
+      entries: snapshot.entries,
+      statusTable: snapshot.statusTable,
       onClose: () => {
         this.codexModal = null;
       },
@@ -3751,7 +3733,7 @@ export class BattleCh01Scene extends UIScene {
     this.time.delayedCall(220 / Math.max(1, this.encounterSpeed), next);
   }
 
-  /** 临时属性增减（信息优势 / 侦查攻击）：目标头顶浮字。 */
+  /** 具名状态（精准 / 露馅）：目标头顶浮字，名称/类型/数值全部取事件里的状态定义。 */
   private animateStatusApply(
     event: Extract<BattleEvent, { kind: 'status-apply' }>,
     next: () => void,
@@ -3766,16 +3748,9 @@ export class BattleCh01Scene extends UIScene {
     } else if (unit) {
       point = this.enemyPoint(unit);
     }
-    const parts: string[] = [];
-    if (event.critDelta !== 0) {
-      parts.push(`暴击 ${event.critDelta > 0 ? '+' : ''}${event.critDelta}`);
-    }
-    if (event.dodgeDelta !== 0) {
-      parts.push(`闪避 ${event.dodgeDelta > 0 ? '+' : ''}${event.dodgeDelta}`);
-    }
-    const positive = event.critDelta + event.dodgeDelta >= 0;
+    const positive = event.statusKind === 'buff';
     this.floatLabel(
-      `${event.skillName} · ${parts.join('、') || '属性变化'}`,
+      `${event.statusName}（${statusKindLabel(event.statusKind)}） · ${formatStatusEffectText(event)}`,
       point.x,
       point.y - 110,
       positive ? GOLD : DANGER,

@@ -1,6 +1,6 @@
 import type { ControlSettings } from '../app/settings';
 import { actionLayout, HUD_EDGE_INSET } from './control-layout';
-import { Absolute, Branch, Button, Column, Panel, Row, Spacer, Text } from '@phaser-mvvm/widgets/compose';
+import { Absolute, Branch, Column, Panel, Row, Spacer, Text } from '@phaser-mvvm/widgets/compose';
 import type { Ref } from '@phaser-mvvm/core';
 import { bindValue } from '@phaser-mvvm/phaser';
 import type { Button as ButtonWidget } from '@phaser-mvvm/widgets';
@@ -169,9 +169,6 @@ export interface KitchenHudModel {
   readonly sneakReady: Ref<boolean>;
   /** 「贴着墙才能潜行」这类一次性提示。 */
   readonly sneakHint: Ref<string>;
-  /** 被梦域驱逐：底部只留「跟小白说话」。 */
-  readonly expelled: Ref<boolean>;
-  readonly expelLabel: string;
   /** 偷袭演出 / 扭曲转场期间：底部操作条整块收掉。 */
   readonly actionHidden: Ref<boolean>;
   readonly alertText: Ref<string>;
@@ -282,11 +279,9 @@ export function buildKitchenHud(model: KitchenHudModel): void {
               ? 'over'
               : model.cardActive.value
                 ? 'card'
-                : model.expelled.value
-                  ? 'expelled'
-                  : model.actionHidden.value
-                    ? 'hidden'
-                    : 'explore',
+                : model.actionHidden.value
+                  ? 'hidden'
+                  : 'explore',
         {
           over: () => {
             // 结束卡/失败卡盖在上面时，底部操作条整块收掉，
@@ -311,17 +306,6 @@ export function buildKitchenHud(model: KitchenHudModel): void {
           },
           hidden: () => {
             Spacer({ grow: 0 });
-          },
-          expelled: () => {
-            Column({ width: 'fill', padding: 24, gap: 8, alignItems: 'center' }, () => {
-              Text('重新进入后，将回到御膳房入口。', { size: 'sm', tone: 'muted', align: 'center' });
-              Button(model.expelLabel, {
-                variant: 'primary',
-                size: 'lg',
-                width: 280,
-                onClick: model.onInteract,
-              });
-            });
           },
           explore: () => {
             const render = () => {

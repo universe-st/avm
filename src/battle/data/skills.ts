@@ -1,6 +1,7 @@
 import type { SkillDef } from '../types';
 import { emotionsForSkill } from '../../rpg/skills-upgrade';
 import { POFU_SKILL_ID } from '../../rpg/heart-map';
+import { statusModifierFor, statusSkillSentence } from './statuses';
 
 /**
  * 战斗技能表（v3.1 唯一真值）。
@@ -153,7 +154,7 @@ export const SKILLS: Readonly<Record<string, SkillDef>> = {
   /* ------------------------------------------------------------------ *
    * 普通矿工单位（矿工·巡逻单元 / 矿工·守卫单元）
    * ------------------------------------------------------------------ */
-  /** 矿工·巡逻单元：给一名友方加暴击/闪避，持续到目标的下一回合结束。 */
+  /** 矿工·巡逻单元：给一名友方施加「精准」（暴击点 +8、闪避点 +8），持续到目标的下一回合结束。 */
   'miner.patrol.info': {
     id: 'miner.patrol.info',
     name: '信息优势',
@@ -163,10 +164,11 @@ export const SKILLS: Readonly<Record<string, SkillDef>> = {
     cooldown: 2,
     kind: 'buff',
     target: 'ally',
-    statModifier: { critDelta: 8, dodgeDelta: 8, turns: 1 },
-    desc: '令一名友方暴击点与闪避点提升，持续到其下一回合结束。',
+    statusId: 'precision',
+    statModifier: statusModifierFor('precision'),
+    desc: `令一名友方获得${statusSkillSentence('precision')}。`,
   },
-  /** 矿工·巡逻单元：单点攻击，命中后目标下回合内暴击/闪避下降。 */
+  /** 矿工·巡逻单元：单点攻击，命中后令目标陷入「露馅」（暴击点 −6、闪避点 −6）。 */
   'miner.patrol.scout': {
     id: 'miner.patrol.scout',
     name: '侦查攻击',
@@ -174,8 +176,9 @@ export const SKILLS: Readonly<Record<string, SkillDef>> = {
     positional: false,
     hit: 'single-front',
     cooldown: 2,
-    statModifier: { critDelta: -6, dodgeDelta: -6, turns: 1 },
-    desc: '攻击相邻目标；被命中的角色在下回合内暴击点与闪避点下降。',
+    statusId: 'exposed',
+    statModifier: statusModifierFor('exposed'),
+    desc: `攻击相邻目标；命中后令目标陷入${statusSkillSentence('exposed')}。`,
   },
   /** 矿工·守卫单元：沉重的近身铁拳。 */
   'miner.guard.fist': {

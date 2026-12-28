@@ -133,7 +133,9 @@ describe('第三轮优化 · 源码接线护栏', () => {
   it('御膳房警觉条/追兵提示与视野/任务视图按签名缓存', () => {
     const kitchen = read('src/scenes/ch01-kitchen-scene.ts');
     const cining = read('src/scenes/ch01-cining-scene.ts');
-    expect(kitchen).toContain('graphics.visible && key === this.alertMeterKey');
+    const alertBar = read('src/ui/explore-alert-bar.ts');
+    expect(alertBar).toContain('graphics.visible && key === this.key');
+    expect(kitchen).toContain('bar.sync({');
     expect(kitchen).toContain('if (key === this.chaseHintsKey) return;');
     expect(kitchen).toContain('this.visionMemoExplored === this.explored.size');
     expect(cining).toContain('this.visionMemoExplored === this.explored.size');

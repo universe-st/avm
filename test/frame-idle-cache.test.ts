@@ -23,16 +23,17 @@ describe('逐帧 Graphics 幂等缓存接线', () => {
     expect(source).toMatch(/this\.stealthBadgeKey = '';/);
   });
 
-  it('慈宁宫警觉条：隐藏态与相同数值不每帧 setVisible/clear', () => {
+  it('慈宁宫警觉条：走公共 ExploreAlertBar 的隐藏态/签名缓存（不在场景里逐帧 clear）', () => {
     const source = read('src/scenes/ch01-cining-scene.ts');
     const body = source.slice(
       source.indexOf('  private syncExposureBar(): void {'),
       source.indexOf('  // ------------------------------------------------------------------ 任务追踪'),
     );
-    expect(body).toContain("if (this.exposureBarKey !== 'hidden') {");
-    expect(body).toContain('if (key === this.exposureBarKey) return;');
-    expect(body).toMatch(/const key = `\$\{value\.toFixed\(2\)\}\|\$\{safeTop\}`;/);
-    expect(source).toMatch(/this\.exposureBarKey = '';/);
+    expect(body).toContain('bar.sync({');
+    expect(body).not.toContain('exposureBarKey');
+    const shared = read('src/ui/explore-alert-bar.ts');
+    expect(shared).toContain("if (this.key !== 'hidden') {");
+    expect(shared).toContain('if (!pulseOn && !borderOn && graphics.visible && key === this.key) {');
   });
 
   it('C4 reduced 下的石狮水流/水槽/双闩只在状态变化时重画，空 Glint 不再逐帧 clear', () => {

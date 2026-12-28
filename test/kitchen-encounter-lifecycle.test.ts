@@ -105,10 +105,13 @@ describe('御膳房遭遇战的生命周期', () => {
     expect(SOURCE).toContain("this.restore?.flags['kitchen.cleared']");
   });
 
-  it('警觉满格回归地是地图入口（不是检查点）', () => {
+  it('警觉满格回到本次进入落点（不是固定地图入口/检查点；邮件 uid=286）', () => {
     const reenter = blockOf('  private reenter(): void {', '  private beginExpelPreview(): void {');
-    expect(reenter).toMatch(/const checkpoint = this\.room\.spawn\.at/);
+    expect(reenter).toMatch(/const anchor = this\.entryAnchor/);
+    expect(reenter).toContain('exploreEntryAnchorTarget(anchor)');
+    expect(reenter).toContain('this.player?.moveTo(landing.position, landing.facing, false, 0);');
     expect(reenter).not.toMatch(/this\.gateOpen\s*\?/);
+    expect(SOURCE).toContain('this.entryAnchor = captureExploreEntryAnchor(');
   });
 
   it('追踪幕被巡逻看见：先播发现者台词，再判负，绝不进战斗', () => {
@@ -133,14 +136,17 @@ describe('御膳房遭遇战的生命周期', () => {
     expect(retry).not.toContain('this.expel()');
   });
 
-  it('警觉度满格走驱逐，不走失败卡', () => {
+  it('警觉度满格走驱逐：短转场后自动送回，不弹对话、不走失败卡（邮件 uid=286）', () => {
     const patrols = blockOf('  private updatePatrols(dt: number): void {', '  /** 喊人：');
     expect(patrols).toMatch(/this\.expel\(\)/);
-    const expel = blockOf('  private expel(): void {', '  private startExpelDialogue(): void {');
+    const expel = blockOf('  private expel(): void {', '  private updateExpelHint(): void {');
     expect(expel).toMatch(/this\.phase = 'expelled'/);
     expect(expel).not.toMatch(/openKitchenFailCard/);
-    // 「跟小白说话」才能重新进去。
-    expect(SOURCE).toMatch(/private startExpelDialogue\(\): void \{[\s\S]*?this\.reenter\(\)/);
+    expect(expel).not.toMatch(/startDialogue/);
+    expect(expel).toContain('this.expelReturnTimer = this.time.delayedCall(');
+    expect(expel).toContain('this.reenter();');
+    expect(SOURCE).not.toContain('startExpelDialogue');
+    expect(SOURCE).not.toContain('KITCHEN_NODES.expelled');
   });
 });
 

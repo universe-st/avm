@@ -2,6 +2,10 @@
 
 ## 0. 当前阶段
 
+**2026-12-28 邮件 uid=286 · 两地图警觉条统一 + 满格回本次进入点（未发版）**：公共组件 `src/ui/explore-alert-bar.ts` + 纯几何 `explore-alert-bar-plan.ts`（御膳房/慈宁宫共用，顶部居中、安全区+196、40 高胶囊、26 眼睛、232×10 条、四档色/刻度/危急呼吸/辅助色纹理/危急文案+光带）；满格两图都不再对话，御膳房短黑幕后自动 `reenter()`、慈宁宫白闪+短提示，落点改为 `src/world/explore-entry-anchor.ts` 记录的本次进入落点（内存不写档；从慈宁宫返御膳房=[15,6]，首次御膳房=柴房入口，慈宁宫=[24,70] 或返场/读档/spot 实际落点）；护栏 `test/explore-alert-bar-unified.test.ts`、`test/explore-entry-anchor.test.ts`，实机 `.evidence/email/286/`（390×844 DPR2 Chromium，37/37 通过、console error 0）。详见规则 41j。
+
+**2026-12-28 邮件 uid=287 · 巡逻矿工具名状态 + 小白图鉴双方资料/状态表（未发版）**：新真值 `src/battle/data/statuses.ts` 把巡逻矿工「信息优势」的状态具名为「精准」（buff，暴击点 +8、闪避点 +8）与「露馅」（debuff，暴击点 −6、闪避点 −6），均持续到目标下一回合结束（数值不变）；`SkillDef.statusId` / `makeStatus` / `BattleStatus{kind,desc}` / `status-apply` 事件 / `statusLines` 都从同一状态表取，技能描述也由它拼。小白图鉴（285 列表↔详情基础上）同时展示我方（`state.party` + `setup.party` 技能）与敌方（按 `codexId` 去重、未知隐私不变），详情增加当前状态、列表底部新增「状态表」（双方当前生效 + 从状态真值生成的说明表，按实例 `#n`、空态明确提示）；`buildBattleCodexView(setup, state, known, { activeBuffs })` 在打开时出快照。护栏 `test/battle-miner-units.test.ts` + `test/battle-codex-detail.test.ts`，实机 `.evidence/email/287/`。详见规则 41k。
+
 **2026-12-28 普通矿工三单位 / 临时状态 / 防御协议 / 遭遇战蚀变（0.1.123 已发版，versionCode 124）**：用户拍板新增「矿工·巡逻单元」「矿工·守卫单元」，与遭遇战版「矿工·清除单元」（削弱为 72 HP/攻 12，与巡逻 60 HP、守卫 78 HP 同档；金殿第一场剧情战 120 HP 不动）并列为三种普通矿工；御膳房与慈宁宫遭遇战每只梦域幻影（含援军）开战时独立 10% 等概率蚀变成三种矿工之一（`applyMinerInfiltration`，变化有特效；首次触发四句对话设备级只播一次）；新增「信息优势」「侦查攻击」「铁拳进攻」「防御协议（被动 30% 换位）」，战斗核心新增 `BattleUnit.statuses`/`effectiveCrit`/`effectiveDodge`；取消「金吾卫＝矿工伪造」（显示名「金吾卫」、codexId `guard-cining`、旧档映射；掉落按正常幻影忧虑残片×1+碎屑×1）；矿工三单位统一 勤奋残片×1+碎屑×2。**同日追加**：①用户「普通矿工不要这么大，缩小到和周全差不多」→ 三种矿工 `displayScale` 0.7 → 0.458（371×0.458≈170 屏显高，与周全同档），`shadowWidth` 收到 76/104/80，实机 A11 验证全部 actor 包围盒在设计区 720×1558 内；②用户「你还是重新生成素材吧。这头身比例不太符合一贯画风。」→ 三种矿工按 Q 版三头身全部重生成（Seedream 5.5 源图 + MiniMax turn 32 帧 + 人工选帧，守卫白底洞补抠），清除帧宽 320×400、巡逻 272×400、守卫 448×400（图高 371/底 394），6 条技能帧条 2026-12-28 晚最终改为 MiniMax-H3 AI 动作序列（sweep/thrust/quake/scout/info/fist 均 340×400×12；AI 动作并集压小首帧站立时由 keys.ts `scale` 出招期补到 371 基准、收势回 baseScale）+ 命中/施法叠加特效；幻影蚀变新增专属 SFX `battle_infiltration.mp3` 与蓄力/显形两段特效，见 `docs/ASSET-CREDITS.md` §50、`docs/CH01-ACCEPTANCE.md` §69.3 与 `assets-src/character/battle/miner-chibi-manifest.json`。规则见 §2 规则 41i、`docs/DESIGN-BATTLE.md` §0.3/§5.7/§5.8/§7.5；护栏 `test/battle-miner-units.test.ts`、`test/ch01-miner-infiltration-wiring.test.ts`；实机证据 `.evidence/miner-infiltration/`。
 
 **当前版本 0.1.118（versionCode 119，2026-12-26 发版）· 邮件 276–278 已交付**：①寝室交互按流程状态选行 `dormNodeLines()`（未与郑卿交互看窗只播 3 句、不含「救护车」；交互后保留原 4 句；护栏 `test/ch01-dorm-interaction-lines.test.ts`，见 docs/CH01-ACCEPTANCE.md §66）；②慈宁宫六项（规则 41d：G2 改到沉桥入画位置约 [24,45] 触发；开局刺杀后 10 秒 `story:eunuch` 太监善变；金吾卫善变中照镜被拒照常播 G3-W 且倒计时冻结；G7 等四狮转向动画落位后触发（实测 416.7ms）；屋檐/墙体入 overhead 纵深带 `ciningOverheadDepth`/`CINING_MAP_OVERHEAD`；已探索雾 `exploredAlpha` 0.13→0.039）；③御膳房 answer1 删除内心旁白（`closer: []`，台词装配 `followAnswerOutcomeLines()`；稿本 v1.11 / 规则 39）。`pnpm check` 295 文件 / 3074 用例全绿（vendor 281/314/426/404；assets 421 key）；真机尺寸证据 `.evidence/email/276`、`/277`、`/278`。
@@ -154,7 +158,7 @@ pnpm smoke:lifecycle        # 真浏览器生命周期冒烟（需本机 playwri
     场景只消费 `BattleEvent`（含新的 `reinforce`），不得自己数怪/排序。图鉴按 `codexId`（类型）记，
     `id` 里的 `#n` 只是第几只。护栏 `test/battle-initiative.test.ts`。
 25. **地图级「警觉度」与每只怪的 `alert` 是两套东西（2026-11-29）**：前者是 `src/map/core/exposure.ts`
-    的 0..100 共用槽（被任何目光扫到就涨，满格＝被梦域吐出去，要跟小白说话才能重进），
+    的 0..100 共用槽（被任何目光扫到就涨，满格＝被梦域吐回本次进入点，不触发对话，见规则 41j），
     后者是 `PatrolUnit.alert`（决定 `?`/`!` 和要不要追）。只在 `explore` 阶段累积；
     速度常数（10..24/s、上限 42/s、衰减 12/s）是实测调出来的——**不要调回 22..46/70**，
     那样两只怪 1.4 秒就把人吐出去，「被抓进战斗」这条主路径几乎走不到。
@@ -425,6 +429,20 @@ pnpm smoke:lifecycle        # 真浏览器生命周期冒烟（需本机 playwri
     - **命中/施法叠加特效** `src/ui/miner-strike-fx.ts`：命中回调且 `!event.dodged` 时 `playMinerSkillImpactFx`（清除/巡逻/守卫五招各有独立分支），info 施法前 `playMinerInfoCastFx`（雷达环+信标连线）；`seed=this.seed+this.state.seq`、透传 `actionSpeed`/`reduced`；**禁止 `cameras.main.flash` 与 `Math.random()`**，一次性图形全部自毁。护栏 `test/miner-strike-fx.test.ts`。
     - **幻影→矿工蚀变特效/音效**：`src/ui/miner-infil-fx.ts` 两段式（蓄力 360ms：暗红地环/胸口红环/红青故障条/红火星；`replaceEnemyActor` 后显形：白/金/红三环+竖向光柱+故障条+金白红火星+钢灰碎片，新矿工从 1.16×站姿 alpha 0.28→1 280ms `Cubic.easeOut` 落位）；`animateInfiltration` 播 `audio.sfx.battle_infiltration`（`battle_infiltration.mp3`，1.595s 24kHz mono，`battle.common`；Seed-Audio job `fmy78iyjcb6d244`/take `kmy78jelv842f30`，ffmpeg 裁头尾+3.2dB+限幅），**不再用 `sfx.blink`**；首只音量 0.64/后续 0.5、rate 1.15，`reduced` 下仍播且只留静态图形；不用全屏闪白。护栏 `test/miner-infiltration-fx.test.ts`。
     - 护栏 `test/battle-miner-units.test.ts`、`test/ch01-miner-infiltration-wiring.test.ts`、`test/battle-codex.test.ts`、`test/rpg-drops.test.ts`；验收截图/证据 `.evidence/miner-infiltration/`。
+
+41j. **两探索地图警觉条统一 + 满格回「本次进入落点」（2026-12-28 邮件 uid=286）**：
+    - **公共警觉条唯一实现**：纯几何/配色/分档/呼吸在 `src/ui/explore-alert-bar-plan.ts`，Phaser 绘制在 `src/ui/explore-alert-bar.ts`。御膳房与慈宁宫都只 `new ExploreAlertBar(this, { reduced: () => this.reduced })` + `sync({ value, stage, safeTop, visible, warning, border })`，**禁止在场景里再抄一套胶囊/眼睛/刻度/颜色**；以后新探索地图直接复用同一组件。统一标准 = 御膳房美化版胶囊：屏幕层 `SCREEN_LAYERS.stamp`（光带 `LAYERS.cinematic - 10`）、顶部居中、`safeTop + 196`（实测页眉 161 + notice/状态行 161–189，留 7px 呼吸；184 会压住提示行）、40 高胶囊（surface/border）、26×26 `CH01_KITCHEN_ASSET_KEYS.ui.eye`（慈宁宫资源闭包已含 `ch01.kitchen`，不新增资源）、232×10 轨道、55%/80% 刻度、四档 calm 0x9be7c8/nervous 0xffd166/alert 0xff9d4d/critical 0xff5a4a、critical 呼吸（reduced/辅助色冻结）、colorAssist 斜纹/网纹+20 高、critical 文案「即将被梦域驱逐」+两侧光带。显隐由场景按各自口径算 `visible`（御膳房：卡面/对话/菜单/地图/教学/转场/战斗/结束等；慈宁宫：`hardPaused()`/`enemies.busy`），组件不 import 场景。
+    - **徽标避让**：`EXPLORE_ALERT_ATTACK_TOP_RESERVE = 196 + 40 + 22 = 258`（不含安全区），kitchen 的 `topReserve` 与 cining-enemies 的 `ATTACK_BADGE_TOP_RESERVE` 都引用它。
+    - **满格不再触发对话**：御膳房删掉 `startExpelDialogue` / `KITCHEN_NODES.expelled` 链与 HUD「跟小白说话」按钮；`expel()` 只做黑幕 +「梦境排斥」短提示，`EXPEL_RETURN_MS=900`（reduced 160ms）后自动 `reenter()`，期间 `phase='expelled'` 冻结世界/输入（`restoreControl`/存读档/任务面板沿用拦截），不等待点击。慈宁宫 `handleExpel()` 沿用白闪 180ms + 短提示「被梦域吐了出去，回到进入此地时的位置。」，`CiningEnemies.expel()` 不再另发旧落点文案。两图退回后清警觉、怪复位、给重入宽限（`REENTRY_GRACE_MS` / `resumeAfterExpel`）并恢复控制。
+    - **落点 = 本次进入落点**：纯模块 `src/world/explore-entry-anchor.ts`（`captureExploreEntryAnchor`/`exploreEntryAnchorAtTile`/`exploreEntryAnchorTarget`），场景只存内存字段 `entryAnchor`，不写存档。御膳房在 `enterFromResolvedPhase()`（`startFromPhase` 收敛后）记录一次：首次 [6,55]；从慈宁宫返回 postgame [15,6] 朝下；战斗返场 retryPoint；读档落点；预览 spot。慈宁宫在 `applyEntryPosition()` 末尾按实际落点记录：[24,70] 朝上 / 战斗返场 `ret.point` / 读档落点 / 预览 spot。走动/传送不覆盖；下次重新进入重新记录。满格 `reenter()`/`handleExpel()` 用 `exploreEntryAnchorTarget(anchor)` 移动玩家、设置朝向并居中相机（缺失才回退 `room.spawn`）。
+    - **DEV 预览验收后门**：御膳房 `?stage=scene.ch01.kitchen&phase=explore&fromCining=1` 走正式 postgame 分支（只改内存不写盘）；慈宁宫 `__avmCining.setExposure(0–100)`（`CiningEnemies.setExposureForPreview`）；两场景调试快照新增 `entryAnchor` / `alertBar`。不做面向玩家的后门。
+    - 护栏：`test/explore-alert-bar-unified.test.ts`、`test/explore-entry-anchor.test.ts` + 更新 kitchen/cining 既有源码断言；实机证据 `.evidence/email/286/`（390×844 DPR2 Chromium：60/85 两图几何逐项一致、页眉/notice 不重叠、`fromCining=1` 满格无对话自动回 [15,6]、初始 [6,55]、慈宁宫 [24,70] 与 spot [24,68]、console error 0）。
+
+41k. **巡逻矿工具名状态 & 小白图鉴双方/状态表（2026-12-28 邮件 uid=287）**：
+    - **状态真值只有一份**：`src/battle/data/statuses.ts` 的 `BATTLE_STATUS_DEFS`（`precision` 精准 buff 暴击点 +8、闪避点 +8；`exposed` 露馅 debuff 暴击点 −6、闪避点 −6；均 `turns:1` 持续到目标下一回合结束）是名称/类型/数值/回合/说明的唯一来源。`skills.ts` 用 `statusId` + `statusModifierFor()` + `statusSkillSentence()` 派生，禁止在技能描述/`makeStatus`/UI 再抄一份数值或文案；`BattleStatus` 带 `kind` 与 `desc`，`id` 用状态 id（`precision`/`exposed`），`skillId` 保留施加技能 id；`status-apply` 事件带 `statusId/statusName/statusKind/statusDesc`，战斗记录/浮字/`statusLines`/图鉴状态表都显示状态名 + 增益/减益 + 效果 + 剩余行动。巡逻矿工数值/HP/攻/速/防/威力/冷却/AI 选招不动（「精准」保持 +8/+8、「露馅」保持 −6/−6，不收窄；若要按语义只改暴击/闪避须让用户拍板）。
+    - **图鉴双阵营**：`buildBattleCodexEntries(setup, state, known)` 先 `state.party` 我方（实时 `hp/maxHp/level/atk/defense/spd`，`crit`/`dodge` 走 `effectiveCrit`/`effectiveDodge`，技能来自 `setup.party[].skills` + `resolveSkill()`；无技能显示「无」），再敌方按 `codexId` 去重；我方条目 id 前缀 `party:`、`side:'party'`，敌方 `side:'enemy'`。列表按我方/敌方分组、一屏最多 4 整行且视口按整项边界对齐（不切半行）；未知怪 `instances` 置空、`codexAttributes`/`codexVisibleSkills`/`codexVisibleInstances`/`codexRowSummary` 仍只给 `？？？`，详情显示「状态 ？？？」。
+    - **状态表**：`buildBattleCodexStatusTable(state, activeBuffs)` 按当前 `BattleState` 生成我方每个单位 + 敌方每个存活实例（同 `codexId` 多只标 `名称#n`）的当前 buff/debuff、状态定义说明表与 `run.activeBuffs` 持续效果；`buildBattleCodexView(setup, state, known, { activeBuffs })` 给弹窗一次性快照。列表底部 `codex-status-open` → `view:'status'`（`battle-codex-status` Scroll 0 位移 Column；空态明确显示「当前没有生效中的 buff / debuff」），来源只给单位名不泄露未知怪技能；`BattleCodexHandle` 保留 285 接口并扩展 `view:'status'`、`openStatusTable`、`selectedSide`。调用点 `battle-ch01-scene.ts` 的 `openCodex()` 必须传 `this.run.activeBuffs` 给 `buildBattleCodexView`。
+    - **护栏**：`test/battle-miner-units.test.ts`（状态真值/`makeStatus`/施加/刷新/到期/生效 +8/+8、−6/−6/事件字段/日志/`statusLines`）、`test/battle-codex-detail.test.ts`（我方条目/无技能空态/双方实时状态/状态表当前+定义+空态+快照刷新/`#n`/未知隐私/源码接线）；实机 `.evidence/email/287/`（390×844 DPR2 Chromium 85/85 通过、console error 0、localStorage 不变）。
 
 42. **切换场景期间加载页必须撑到新场景画完第一帧（2026-12-05 用户实机「跳过之后黑屏很久」）**：
     资源 `ready` 只代表**下载**完；新场景 `create()` 还要上传纹理、建房间/迷雾，桌面实测约 0.5s、
@@ -739,8 +757,8 @@ pnpm smoke:lifecycle        # 真浏览器生命周期冒烟（需本机 playwri
       `backstabAvailable` 保留旧名但语义是「2.2 格内有目标」（注释里写明）。
     - **被追到一律 `initiative:'enemy'`**（`updatePatrols` 的 `enemy.caught` 分支），
       不再按「贴你的那只在不在玩家视野里」分支；`ambush.ts` 的 `contactInitiative()` 已不被御膳房调用。
-    - **警觉满 → 回地图入口**：`reenter()` 落 `room.spawn.at`（柴房 (6,55)），不是检查点；
-      exposure 清零、怪复位、2.5s 宽限照旧；「被梦域吐出来 → 跟小白说话」的黑幕/台词保留。
+    - **警觉满 → 回本次进入点**（2026-12-28 邮件 uid=286 起）：`reenter()` 落 `entryAnchor`（首次柴房 (6,55)，从慈宁宫返回则 [15,6]）；
+      exposure 清零、怪复位、2.5s 宽限照旧；不触发对话，短黑幕后自动送回（规则 41j）。
     - **追踪剧情 = `pair` / `haystack` / `return` / `follow`**（`KITCHEN_TRACKING_PHASES`，
       `src/story/ch01-kitchen-detection.ts`）：
       ① 巡逻**看见你且已经到 `?`/`!`** → `failSpotted()`（先播发现者台词，台词收完再 `fail()`），
@@ -1134,7 +1152,7 @@ pnpm smoke:lifecycle        # 真浏览器生命周期冒烟（需本机 playwri
     逐行对拍用 `python3 tools/report-kitchen-airwalls.py`（A 空气墙 / B 穿模 / C 画着道具却可走）。
     完整根因与验收见 `docs/DESIGN-KITCHEN-MAP.md` §8.5。
   - 站桩追击：`&spot=kitchen` 站着等 → 御厨进入 `chase` 并真的贴上来；附近怪被召唤（`chasers` 变多）。
-  - 警觉：`&alert=95` 直接设条；满格 → `phase='expelled'`，黑幕 + `[E] 跟小白说话`（底部同款按钮）→ 对话 → 回检查点、`exposure=0`。
+  - 警觉：`&alert=95` 直接设条；满格 → `phase='expelled'` 黑幕 +「梦境排斥」短提示 → 约 900ms 自动 `reenter()`（无对话/无按钮）→ 回本次进入点、`exposure=0`；`fromCining=1` 验证从慈宁宫返回落 [15,6]。
   - 潜行：空地按不出来（提示「贴着墙才能潜行」）；`spot=` 贴墙位置按 SHIFT → `crouching=true`；走离墙 1.25 格自动起身。
   - 偷袭键是 **K**（不是 J）；桌面提示由 `interactHint('偷袭', BACKSTAB_KEY)` 统一给出；网页端 `preventDefaultWheel:true` 关闭滚轮默认行为（`test/kitchen-input-bindings.test.ts`）。
   - 偷袭：`&spot=backstab` 按 K → 冲刺/串帧/崩解 → 进战斗且 `__avmBattle().initiative==='party'`、`surprise==='party'`。

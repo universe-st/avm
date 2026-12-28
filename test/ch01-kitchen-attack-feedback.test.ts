@@ -137,8 +137,8 @@ describe('A08 · 偷袭与攻击状态强化（260-A 后：真值在公共控制
     expect(PLAN).toContain('export const EXPLORE_ATTACK_BADGE_OFFSET_X = 56;');
     expect(PLAN).toContain('export const EXPLORE_ATTACK_BADGE_OFFSET_Y = 280;');
     expect(PLAN).toContain('export const EXPLORE_ATTACK_BADGE_EDGE = 12;');
-    // 顶部避让仍是「安全区 + 警觉条胶囊」（与 A08 逐字一致）。
-    expect(SCENE).toContain('topReserve: () => this.mvvm.root.safeAreaInsets.top + ALERT_PLATE_TOP + ALERT_PLATE_HEIGHT + 22,');
+    // 顶部避让仍是「安全区 + 警觉条胶囊」（184+40+22，与慈宁宫共用同一常量，邮件 uid=286）。
+    expect(SCENE).toContain('topReserve: () => this.mvvm.root.safeAreaInsets.top + EXPLORE_ALERT_ATTACK_TOP_RESERVE,');
 
     const sync = blockIn(CONTROLLER, '  sync(name: string | null', '  hide(): void {');
     expect(sync).toContain('exploreAttackBadgeLayout(');

@@ -94,6 +94,7 @@ import { AVM_THEME } from '../theme/theme';
 import { makeSceneText } from '../ui/cinematic';
 import { audioDirector } from '../audio/audio-director';
 import { ExploreAttackController, exploreStrikeDurationMs } from './explore-attack-controller';
+import { EXPLORE_ALERT_ATTACK_TOP_RESERVE } from '../ui/explore-alert-bar';
 
 /**
  * C3 · 慈宁宫探索侧的敌人总控（唯一入口 `CiningEnemies`）。
@@ -130,10 +131,10 @@ const MARKER_READ_TILES = 6;
 /** 出招演出墙钟兜底的余量（毫秒）：超过公共时间线时长 + 余量还没收势就强制收尾。 */
 const STRIKE_STALE_SLACK_MS = 400;
 /**
- * 锁定徽标顶部避让（设计 px，不含安全区）：慈宁宫页眉（`buildStageHeader`）+ 短提示行之下。
- * 与御膳房 `ALERT_PLATE_TOP + ALERT_PLATE_HEIGHT + 22` 同一口径，只避让各自顶部的 HUD。
+ * 锁定徽标顶部避让（设计 px，不含安全区）：与御膳房共用公共警觉条的
+ * `EXPLORE_ALERT_ATTACK_TOP_RESERVE`（胶囊顶 196 + 高 40 + 22 = 258，邮件 uid=286）。
  */
-const ATTACK_BADGE_TOP_RESERVE = 184;
+const ATTACK_BADGE_TOP_RESERVE = EXPLORE_ALERT_ATTACK_TOP_RESERVE;
 /** 战斗交接的墙钟超时（毫秒）：场景没接走（转场失败/被取消）时自动解除 busy。 */
 const BATTLE_HANDOFF_STALE_MS = 1_500;
 
@@ -369,6 +370,12 @@ export class CiningEnemies {
   /** 地图级警觉度 0–100（`map/core/exposure` 同源）。 */
   get exposure(): number {
     return this.exposureState.value;
+  }
+
+  /** DEV 预览验收：直接设置地图警觉度（只由 `__avmCining().setExposure` 后门调用，不参与正式逻辑）。 */
+  setExposureForPreview(value: number): void {
+    const clamped = Math.max(0, Math.min(100, Number.isFinite(value) ? value : 0));
+    this.exposureState = { value: clamped, unseenMs: 0 };
   }
 
   /** 只读：当前还活着的巡逻 id（验收/调试用）。 */
@@ -1170,10 +1177,10 @@ export class CiningEnemies {
   }
 
   /**
-   * 曝光满格：送回地图入口（不是失败卡、也不进战斗）。
+   * 曝光满格：送回本次进入点（不是失败卡、也不进战斗）。
    *
-   * 场景负责黑幕/落点（`onExpel`）；即使没人接，也会复位自己的怪与警觉，
-   * 不会把玩家卡在一个「永远被看着」的循环里。
+   * 场景负责黑幕/短提示/落点与提示文案（`onExpel`）；这里只复位自己的怪与警觉。
+   * 不再在模块里另发一条落点文案（场景按「本次进入点」给准确提示）。
    */
   private expel(): void {
     if (this.ctx.isWorldPaused() || this.busy) return;
@@ -1182,7 +1189,6 @@ export class CiningEnemies {
     this.graceMs = CINING_EXPOSURE_GRACE_MS;
     for (const entry of this.live) entry.unit.reset();
     this.clearEcho(false);
-    this.ctx.notify('梦境排斥：你被送回了入口。');
     this.events.push({ type: 'expel' });
     this.options.onExpel?.();
   }

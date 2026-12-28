@@ -1,4 +1,9 @@
-import type { BattleStatus, BattleUnit, SkillStatModifier } from '../types';
+import type { BattleStatus, BattleStatusKind, BattleUnit, SkillStatModifier } from '../types';
+import {
+  formatStatusEffectText,
+  getBattleStatusDef,
+  statusDurationText,
+} from '../data/statuses';
 
 /**
  * 战斗内临时属性修正（暴击点 / 闪避点）的唯一口径。
@@ -29,17 +34,50 @@ export function effectiveDodge(unit: Pick<BattleUnit, 'dodge' | 'statuses'>): nu
   return Math.max(0, Math.round(unit.dodge + statusTotals(unit).dodge));
 }
 
+export interface StatusSkillSource {
+  readonly id: string;
+  readonly name: string;
+  readonly statusId?: string;
+  readonly statModifier?: SkillStatModifier;
+}
+
+/**
+ * 从技能取具名状态写入 `BattleStatus`。
+ *
+ * 技能带 `statusId` 时，名称/类型/描述/数值/回合全部取 `data/statuses.ts` 的定义
+ * （例如 信息优势 → 精准 buff、侦查攻击 → 露馅 debuff）；没有具名定义时回落为
+ * 以技能名为状态名、按增减正负判 buff/debuff 的旧兜底。
+ */
 export function makeStatus(
-  skillId: string,
-  skillName: string,
+  skill: StatusSkillSource,
   sourceId: string,
-  modifier: SkillStatModifier,
   appliedSeq: number,
 ): BattleStatus {
+  const def = getBattleStatusDef(skill.statusId);
+  if (def) {
+    return {
+      id: def.id,
+      skillId: skill.id,
+      name: def.name,
+      kind: def.kind,
+      desc: def.desc,
+      sourceId,
+      critDelta: def.critDelta,
+      dodgeDelta: def.dodgeDelta,
+      remainingTurns: Math.max(1, Math.floor(def.turns)),
+      appliedSeq,
+    };
+  }
+  const modifier = skill.statModifier ?? { critDelta: 0, dodgeDelta: 0, turns: 1 };
+  const kind: BattleStatusKind = modifier.critDelta + modifier.dodgeDelta >= 0 ? 'buff' : 'debuff';
+  const effectText = formatStatusEffectText(modifier);
+  const durationText = statusDurationText(modifier.turns);
   return {
-    id: skillId,
-    skillId,
-    name: skillName,
+    id: skill.id,
+    skillId: skill.id,
+    name: skill.name,
+    kind,
+    desc: `${effectText}，${durationText}。`,
     sourceId,
     critDelta: modifier.critDelta,
     dodgeDelta: modifier.dodgeDelta,

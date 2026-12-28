@@ -19,6 +19,8 @@ const enemy = readFileSync('src/actors/kitchen-enemy.ts', 'utf8');
 const pair = readFileSync('src/actors/pair-actor.ts', 'utf8');
 const roomView = readFileSync('src/world/ch01-kitchen-room-view.ts', 'utf8');
 const geometry = readFileSync('src/ui/quest-marker-geometry.ts', 'utf8');
+const alertBarUi = readFileSync('src/ui/explore-alert-bar.ts', 'utf8');
+const alertBarPlan = readFileSync('src/ui/explore-alert-bar-plan.ts', 'utf8');
 
 /** 去掉注释，只留代码（注释里会提到被禁止的写法）。 */
 const code = (source: string): string =>
@@ -31,40 +33,33 @@ function method(source: string, signature: string, span = 5000): string {
   return source.slice(at, at + span);
 }
 
-function numberConst(source: string, name: string): number {
-  const match = source.match(new RegExp(`const ${name} = (-?[\\d.]+);`));
-  if (!match?.[1]) throw new Error(`找不到常量 ${name}`);
-  return Number(match[1]);
-}
-
-describe('任务 2 · 警觉条下移 + 底衬', () => {
+describe('任务 2 · 警觉条下移 + 底衬（邮件 uid=286 起统一在公共组件）', () => {
   it('整块压在页眉（149）与「有动静」那行字（149–177）之下，不再和页眉三行挤在一起', () => {
-    const top = numberConst(scene, 'ALERT_PLATE_TOP');
+    const top = Number(alertBarPlan.match(/plateTop: (\d+),/)?.[1] ?? -1);
     expect(top).toBeGreaterThanOrEqual(178);
     // 旧值 116 落在页眉第三行（「任务 ›」标签）那一带。
-    expect(scene).not.toMatch(/const y = 116;/);
-    const body = method(scene, 'private drawAlertMeter(time: number): void {');
-    expect(body).toContain('ALERT_PLATE_TOP');
-    expect(body).toContain('ALERT_PLATE_HEIGHT');
+    expect(alertBarPlan).not.toMatch(/plateTop: 116/);
+    // 御膳房改为消费公共组件（慈宁宫同一组件，见 test/explore-alert-bar-unified.test.ts）。
+    expect(scene).toContain('new ExploreAlertBar(this,');
+    const body = method(scene, 'private drawAlertMeter(): void {');
+    expect(body).toContain('bar.sync({');
+    expect(body).toContain('safeTop: this.mvvm.root.safeAreaInsets.top');
   });
 
   it('底衬只取主题令牌（surface / border / surfaceHover / textMuted），不写十六进制', () => {
-    const body = method(scene, 'private drawAlertMeter(time: number): void {');
-    expect(body).toContain('AVM_THEME.colors.surface');
-    expect(body).toContain('AVM_THEME.colors.border');
-    expect(body).toContain('AVM_THEME.colors.surfaceHover');
-    expect(body).toContain('AVM_THEME.colors.textMuted');
+    expect(alertBarUi).toContain('AVM_THEME.colors.surface');
+    expect(alertBarUi).toContain('AVM_THEME.colors.border');
+    expect(alertBarUi).toContain('AVM_THEME.colors.surfaceHover');
+    expect(alertBarUi).toContain('AVM_THEME.colors.textMuted');
     // 分档填充色（青/黄/橙/红）是这一版之前就有的语义色，原样保留。
-    expect(body).toContain("stage === 'critical' ? 0xff5a4a");
+    expect(alertBarPlan).toContain('critical: 0xff5a4a');
+    expect(alertBarPlan).not.toMatch(/#[0-9a-fA-F]{6}\b/);
   });
 
   it('屏幕层不变：仍在 SCREEN_LAYERS.stamp、setScrollFactor(0)，分档与 reduced 不呼吸不动', () => {
-    expect(scene).toContain('.setDepth(SCREEN_LAYERS.stamp)');
-    const create = method(scene, 'this.alertMeter = this.add', 400);
-    expect(create).toContain('.setScrollFactor(0)');
-    expect(method(scene, 'private drawAlertMeter(time: number): void {')).toContain(
-      "stage === 'critical' && !this.reduced",
-    );
+    expect(alertBarUi).toContain('SCREEN_LAYERS.stamp');
+    expect(alertBarUi).toContain('.setScrollFactor(0)');
+    expect(alertBarPlan).toContain("if (colorAssist || reduced || stage !== 'critical') return 1;");
   });
 });
 
@@ -275,8 +270,9 @@ describe('任务 8 · 旋涡转场', () => {
     const update = method(scene, 'override update(time: number, delta: number): void {', 3400);
     expect(update).toContain('if (this.warping) {');
     // 警觉条 / 追兵箭头是屏幕层：每帧重画时必须把 `warping` 算进「不显示」。
-    const meter = method(scene, 'private drawAlertMeter(time: number): void {', 900);
+    const meter = method(scene, 'private drawAlertMeter(): void {', 900);
     expect(meter).toContain('!this.warping');
+    expect(scene).toContain('this.alertBar?.hide();');
     const hints = method(scene, 'private drawChaseHints(): void {', 600);
     expect(hints).toContain('this.warping');
     // 追踪标记同样收掉（syncQuestMarkers 的 blocked 列表）。

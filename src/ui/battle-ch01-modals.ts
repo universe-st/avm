@@ -7,16 +7,31 @@ import { ref, type Ref } from '@phaser-mvvm/core';
 import { MODAL_NO_AUTOFOCUS, modalTransition } from './modal-guard';
 import {
   Absolute,
+  Branch,
   Button,
   Column,
   Image,
   Panel,
   Rect,
   Row,
+  Scroll,
   Spacer,
   Stack,
   Text,
 } from '@phaser-mvvm/widgets/compose';
+import { audioDirector } from '../audio/audio-director';
+import {
+  codexAttributes,
+  codexRowSummary,
+  codexVisibleInstances,
+  codexVisibleSkills,
+  type BattleCodexAttribute,
+  type BattleCodexEntry,
+  type BattleCodexSkill,
+  type BattleCodexStatus,
+  type BattleCodexStatusTable,
+  type BattleCodexUnit,
+} from '../battle/codex-entries';
 import { CH01_BATTLE_BANNER } from '../story/ch01-dorm';
 import { resolveReducedMotion } from '../app/settings';
 import { UI_ICON_KEYS } from '../assets/keys';
@@ -1385,97 +1400,555 @@ export function openBattleItems(
   return modal;
 }
 
-export interface BattleCodexEntry {
-  readonly id: string;
-  readonly name: string;
-  readonly known: boolean;
-  readonly level: number;
-  readonly hp: number;
-  readonly maxHp: number;
-  readonly atk: number;
-  readonly defense: number;
-  readonly spd: number;
-  readonly dodge: number;
-  readonly crit: number;
-  readonly skills: readonly string[];
-  /** 头像纹理 key（`BATTLE_HEAD_FOR_ART`）；未知怪不给头像，走程序剪影。 */
-  readonly headKey?: string | null;
+export type {
+  BattleCodexEntry,
+  BattleCodexSkill,
+  BattleCodexStatus,
+  BattleCodexStatusTable,
+  BattleCodexUnit,
+} from '../battle/codex-entries';
+
+/** 图鉴句柄：多几个只读状态，验收脚本可以直接断言「现在是列表/详情/状态表、选的是哪条哪方」。 */
+export interface BattleCodexHandle extends ModalHandle {
+  readonly openDetail: (id: string) => void;
+  readonly openStatusTable: () => void;
+  readonly view: 'list' | 'detail' | 'status';
+  readonly selectedId: string | null;
+  readonly selectedSide: 'party' | 'enemy' | null;
 }
 
-/** 小白图鉴：已知怪给数值，未知怪只给问号。 */
+/** 图鉴列表每行高（设计 px）：72 头像 + 上下 14 内边距 + 名/数值/招式三行。 */
+const CODEX_ROW_HEIGHT = 136;
+const CODEX_ROW_GAP = 12;
+/** 「我方」「敌方」分组标题行高。 */
+const CODEX_GROUP_HEAD_HEIGHT = 28;
+const CODEX_HEAD = 72;
+const CODEX_DETAIL_HEAD = 88;
+/** 列表一屏最多露 4 整行；更多条目在 Scroll 里滚（视口按整项边界对齐，不切半行）。 */
+const CODEX_LIST_VISIBLE_ROWS = 4;
+const CODEX_LIST_MAX_HEIGHT =
+  CODEX_GROUP_HEAD_HEIGHT * 2 + CODEX_ROW_HEIGHT * CODEX_LIST_VISIBLE_ROWS + CODEX_ROW_GAP * 5;
+/** 详情滚动视口的估算：属性块 + 标题 + 每个技能块 + 当前状态块。 */
+const CODEX_DETAIL_BASE_HEIGHT = 384;
+const CODEX_DETAIL_SKILL_HEIGHT = 145;
+const CODEX_DETAIL_STATUS_BASE = 76;
+const CODEX_DETAIL_STATUS_LINE = 56;
+const CODEX_DETAIL_UNKNOWN_HEIGHT = 500;
+const CODEX_DETAIL_MAX_HEIGHT = 980;
+/** 状态表滚动视口高度。 */
+const CODEX_STATUS_VIEWPORT_HEIGHT = 920;
+
+type CodexListItem =
+  | { readonly kind: 'group'; readonly side: 'party' | 'enemy' }
+  | { readonly kind: 'row'; readonly entry: BattleCodexEntry };
+
+/** 列表项顺序：先「我方」组，再「敌方」组；同组保持装配顺序。 */
+function codexListItems(entries: readonly BattleCodexEntry[]): CodexListItem[] {
+  const items: CodexListItem[] = [];
+  for (const side of ['party', 'enemy'] as const) {
+    const sideEntries = entries.filter((entry) => entry.side === side);
+    if (sideEntries.length === 0) continue;
+    items.push({ kind: 'group', side });
+    for (const entry of sideEntries) items.push({ kind: 'row', entry });
+  }
+  return items;
+}
+
+function codexListItemHeight(item: CodexListItem): number {
+  return item.kind === 'group' ? CODEX_GROUP_HEAD_HEIGHT : CODEX_ROW_HEIGHT;
+}
+
+/** 视口高度：内容不超过上限时全露；超过时截在某一整项（分组头/整行）的底边，不切半行。 */
+function codexListHeight(items: readonly CodexListItem[]): number {
+  if (items.length === 0) return CODEX_ROW_HEIGHT;
+  const contentHeight =
+    items.reduce((sum, item) => sum + codexListItemHeight(item), 0) +
+    (items.length - 1) * CODEX_ROW_GAP;
+  if (contentHeight <= CODEX_LIST_MAX_HEIGHT) return Math.max(CODEX_ROW_HEIGHT, contentHeight);
+  let total = 0;
+  let boundary = 0;
+  for (let index = 0; index < items.length; index += 1) {
+    if (index > 0) total += CODEX_ROW_GAP;
+    total += codexListItemHeight(items[index]!);
+    if (total > CODEX_LIST_MAX_HEIGHT) break;
+    boundary = total;
+  }
+  return Math.max(CODEX_ROW_HEIGHT, boundary);
+}
+
+function codexDetailViewportHeight(entry: BattleCodexEntry): number {
+  if (!entry.known) return CODEX_DETAIL_UNKNOWN_HEIGHT;
+  const skillCount = entry.skills.length;
+  const skills = skillCount === 0 ? 60 : skillCount * CODEX_DETAIL_SKILL_HEIGHT;
+  const statusCount = entry.instances.reduce(
+    (sum, unit) => sum + unit.statuses.length,
+    0,
+  );
+  const instanceHeads = entry.instances.length > 1 ? entry.instances.length * 50 : 0;
+  const statusBlock =
+    CODEX_DETAIL_STATUS_BASE + statusCount * CODEX_DETAIL_STATUS_LINE + instanceHeads;
+  return Math.min(
+    CODEX_DETAIL_MAX_HEIGHT,
+    CODEX_DETAIL_BASE_HEIGHT + skills + statusBlock,
+  );
+}
+
+/**
+ * 图鉴的滚动窗口：**必须包在一个只装它的 Column 里**（Scroll 的局部 y = 0）。
+ *
+ * 实测（2026-12-28，真 Chromium 390×844）：`Scroll` 直接放在前置了文字/金线的 Column 里时，
+ * 它的 WebGL 裁切相机按局部 y（本处 34）再偏移一次，内容整体下移、视口底边把最后一行切半。
+ * 外包一层 0 位移 Column 后 Scroll 的局部 y 回到 0，裁切矩形与内容重新对齐。
+ */
+function codexScroll(
+  options: { readonly name: string; readonly height: number },
+  content: () => void,
+): void {
+  Column({ width: 'fill' }, () => {
+    const scroll = Scroll({ height: options.height, width: 'fill', name: options.name }, content);
+    // ScrollView 默认自己也是可聚焦控件；Tab 会先在它上面停一格、方向键又被视口吞掉。
+    // 图鉴的键盘/手柄游走目标是**行**（滚动由聚焦行自动 reveal），所以把视口本身移出焦点集合。
+    scroll.focusable = false;
+  });
+}
+
+/** 头像 / 剪影 + 扫描框：未知怪用程序剪影，已知怪挂头像 key；两者同一框。 */
+function codexHead(
+  scene: Phaser.Scene,
+  entry: BattleCodexEntry,
+  size: number,
+  unknownPortrait: string,
+): void {
+  const portrait = entry.known && entry.headKey ? entry.headKey : unknownPortrait;
+  const head = Image({ texture: portrait, width: size, height: size });
+  // 图鉴只标记扫描范围，不改头像尺寸；未知剪影和已知头像沿用同一框。
+  const frame = scene.add.graphics().fillStyle(TRACK_SKY, 0.78);
+  for (const x of [0, size]) {
+    for (const y of [0, size]) {
+      frame.fillRect(x ? size - 12 : 0, y ? size - 3 : 0, 12, 3);
+      frame.fillRect(x ? size - 3 : 0, y ? size - 12 : 0, 3, 12);
+    }
+  }
+  head.add(frame);
+}
+
+function codexAttributeCell(attr: BattleCodexAttribute, known: boolean): void {
+  Column({ width: 'fill', gap: 2 }, () => {
+    Text(attr.label, { size: 'xs', tone: 'muted' });
+    Text(attr.value, { size: 'sm', tone: known ? 'primary' : 'muted' });
+  });
+}
+
+/** 详情页里的一个技能块：名称 + 类型标签 + 完整描述（不截断，换行自适应）。 */
+function codexSkillBlock(skill: BattleCodexSkill): void {
+  const tag = skill.kind === 'passive' ? '被动' : skill.kind === 'buff' ? '辅助' : null;
+  Panel({ width: 'fill', padding: 14, gap: 6, variant: 'surfaceAlt', radius: 8 }, () => {
+    Row({ width: 'fill', gap: 10, alignItems: 'center' }, () => {
+      Text(skill.name, { size: 'md', tone: 'primary' });
+      if (tag !== null) Text(tag, { size: 'xs', tone: 'muted' });
+      if (skill.level !== undefined && skill.level > 1) {
+        Text(`Lv.${skill.level}`, { size: 'xs', tone: 'muted' });
+      }
+    });
+    Text(skill.desc, { size: 'sm', tone: 'muted', wrap: true });
+  });
+}
+
+/** 状态一行：▲/▼ + 名称（增益/减益）+ 效果 + 剩余行动数；详情可附来源技能名。 */
+function codexStatusLine(status: BattleCodexStatus, includeSkill: boolean): string {
+  const mark = status.kind === 'buff' ? '▲' : '▼';
+  const source = status.sourceName ?? status.sourceId;
+  const skill = includeSkill ? `「${status.skillName}」` : '';
+  return `${mark} ${status.name}（${status.kindLabel}）　${status.effectText}，还剩 ${status.remainingTurns} 次自己的行动 · 来源：${source}${skill}`;
+}
+
+/** 详情页「当前状态」：逐实例列出（同类型多只标 #n）；未知怪调用方已挡掉。 */
+function codexEntryStatuses(entry: BattleCodexEntry): void {
+  const units = codexVisibleInstances(entry);
+  const total = units.reduce((sum, unit) => sum + unit.statuses.length, 0);
+  if (total === 0) {
+    Text('当前没有生效中的 buff / debuff。', { size: 'sm', tone: 'muted', wrap: true });
+    return;
+  }
+  for (const unit of units) {
+    if (unit.statuses.length === 0) continue;
+    if (units.length > 1) Text(unit.label, { size: 'sm', tone: 'primary' });
+    for (const status of unit.statuses) {
+      Text(codexStatusLine(status, true), {
+        size: 'sm',
+        tone: status.kind === 'buff' ? 'primary' : 'danger',
+        wrap: true,
+      });
+    }
+  }
+}
+
+/** 状态表里的一个单位块：无状态给一行「无」，有状态逐条列出（来源只给单位名，不给未知怪技能名）。 */
+function codexStatusTableUnit(unit: BattleCodexUnit): void {
+  if (unit.statuses.length === 0) {
+    Text(`${unit.label}　无`, { size: 'sm', tone: 'muted', wrap: true });
+    return;
+  }
+  Panel({ width: 'fill', padding: 12, gap: 4, variant: 'surfaceAlt', radius: 8 }, () => {
+    Row({ width: 'fill', gap: 10, alignItems: 'center' }, () => {
+      Text(unit.label, { size: 'sm', tone: 'primary' });
+      Text(`HP ${unit.hp}/${unit.maxHp} · 暴击 ${unit.crit} · 闪避 ${unit.dodge}`, {
+        size: 'xs',
+        tone: 'muted',
+      });
+    });
+    for (const status of unit.statuses) {
+      Text(codexStatusLine(status, false), {
+        size: 'sm',
+        tone: status.kind === 'buff' ? 'primary' : 'danger',
+        wrap: true,
+      });
+    }
+  });
+}
+
+/**
+ * 小白图鉴（2026-12-28 邮件 uid=285 列表 ↔ 详情；uid=287 我方 + 敌方 + 状态表）。
+ *
+ * 列表按「我方 / 敌方」分组，顶部有「状态表」入口；点条目进入详情看完整 7 项属性、
+ * 每个技能的「名称 + 描述」与当前状态。未知怪（`known === false`）在列表和详情里都只有
+ * 剪影与问号，真实属性/技能名/描述/状态不会下发到 UI（`codexAttributes` /
+ * `codexVisibleSkills` / `codexVisibleInstances` 已挡住）。状态表与条目都在打开时按当前
+ * `BattleState` 快照生成（`options.entries` / `options.statusTable`），不含上一场残留。
+ */
 export function openBattleCodex(
   mvvm: MVVMPlugin,
   options: {
     /** 场景实例：未知怪的程序剪影要一张 canvas 纹理。 */
     readonly scene: Phaser.Scene;
     readonly entries: readonly BattleCodexEntry[];
+    /** 打开时按当前 BattleState 生成的状态表快照（双方当前生效 + 状态说明）。 */
+    readonly statusTable: BattleCodexStatusTable;
     readonly onClose: () => void;
   },
-): ModalHandle {
-  let modal: ModalHandle | null = null;
-  modal = mvvm.modal.open(
+): BattleCodexHandle {
+  const view = ref<'list' | 'detail' | 'status'>('list');
+  const selectedId = ref<string | null>(null);
+  const entriesById = new Map(options.entries.map((entry) => [entry.id, entry] as const));
+  const unknownPortrait = ensureUnknownSilhouette(options.scene);
+  const selectedEntry = (): BattleCodexEntry | null =>
+    entriesById.get(selectedId.value ?? '') ?? null;
+  /** Branch 切换会重建整棵子树；下一帧重新收集可聚焦控件，别把焦点留在已销毁的行上。 */
+  const refreshFocus = (): void => {
+    mvvm.root.scene.events.once(Phaser.Scenes.Events.RENDER, () => mvvm.focus.refresh());
+  };
+  const openDetail = (id: string): void => {
+    if (!entriesById.has(id)) return;
+    audioDirector.playClick();
+    selectedId.value = id;
+    view.value = 'detail';
+    refreshFocus();
+  };
+  const openStatusTable = (): void => {
+    audioDirector.playClick();
+    view.value = 'status';
+    refreshFocus();
+  };
+  const backToList = (): void => {
+    audioDirector.playClick();
+    view.value = 'list';
+    refreshFocus();
+  };
+
+  const renderList = (): void => {
+    const items = codexListItems(options.entries);
+    const partyCount = options.entries.filter((entry) => entry.side === 'party').length;
+    const enemyEntries = options.entries.filter((entry) => entry.side === 'enemy');
+    const knownEnemyCount = enemyEntries.filter((entry) => entry.known).length;
+    Column({ width: 'fill', gap: 12, alignItems: 'stretch' }, () => {
+      Text(
+        `我方 ${partyCount} 人 · 敌方已看清 ${knownEnemyCount} / ${enemyEntries.length}　·　点条目查看详细属性与技能`,
+        { size: 'xs', tone: 'muted', wrap: true },
+      );
+      if (items.length > 0) {
+        codexScroll(
+          { name: 'battle-codex-list', height: codexListHeight(items) },
+          () => {
+            Column({ width: 'fill', gap: CODEX_ROW_GAP, alignItems: 'stretch' }, () => {
+              for (const item of items) {
+                if (item.kind === 'group') {
+                  Row(
+                    { width: 'fill', height: CODEX_GROUP_HEAD_HEIGHT, alignItems: 'center', gap: 8 },
+                    () => {
+                      Text(item.side === 'party' ? '我方' : '敌方', {
+                        size: 'sm',
+                        tone: 'primary',
+                      });
+                      Text(
+                        item.side === 'party'
+                          ? '迎战单位 · 当前状态'
+                          : '图鉴条目 · 未看清只显示剪影与问号',
+                        { size: 'xs', tone: 'muted' },
+                      );
+                    },
+                  );
+                  continue;
+                }
+                const entry = item.entry;
+                const summary = codexRowSummary(entry);
+                const row = Panel(
+                  {
+                    name: `codex-row:${entry.id}`,
+                    label: entry.known
+                      ? `${entry.name}，${summary.stats}，${summary.skills}，点击查看详细属性与技能`
+                      : `${entry.name}，尚未看清，点击查看`,
+                    width: 'fill',
+                    height: CODEX_ROW_HEIGHT,
+                    padding: [0, 14],
+                    direction: 'horizontal',
+                    alignItems: 'center',
+                    gap: 14,
+                    variant: 'surfaceAlt',
+                    radius: 8,
+                    interactive: true,
+                  },
+                  () => {
+                    codexHead(options.scene, entry, CODEX_HEAD, unknownPortrait);
+                    Column({ width: 'fill', gap: 4 }, () => {
+                      Row({ width: 'fill', gap: 8, alignItems: 'center' }, () => {
+                        Text(entry.name, {
+                          size: 'md',
+                          tone: entry.known ? 'primary' : 'muted',
+                        });
+                        Text(entry.side === 'party' ? '我方' : '敌方', {
+                          size: 'xs',
+                          tone: 'muted',
+                        });
+                      });
+                      Text(summary.stats, { size: 'sm', tone: 'muted', wrap: true, maxLines: 1 });
+                      Text(summary.skills, { size: 'sm', tone: 'muted', wrap: true, maxLines: 1 });
+                    });
+                    Text('›', { size: 'lg', tone: 'muted' });
+                  },
+                );
+                row.onActivate = () => openDetail(entry.id);
+              }
+            });
+          },
+        );
+      } else {
+        Text('还没有记录到怪物。', { size: 'sm', tone: 'muted' });
+      }
+      Button('状态表 · 双方 buff / debuff', {
+        variant: 'secondary',
+        size: 'md',
+        width: 'fill',
+        name: 'codex-status-open',
+        onClick: openStatusTable,
+      });
+      goldRule('fill');
+      Row({ width: 'fill', justifyContent: 'center' }, () => {
+        // 「关闭」不挂图标：它是这张卡的确认键，不是某个动作。
+        Button('关闭', {
+          variant: 'secondary',
+          size: 'md',
+          width: 200,
+          name: 'codex-close',
+          onClick: () => {
+            modal?.close();
+          },
+        });
+      });
+    });
+  };
+
+  const renderDetail = (): void => {
+    const entry = selectedEntry();
+    if (entry === null) {
+      Text('没有选中条目。', { size: 'md', tone: 'muted' });
+      return;
+    }
+    const known = entry.known;
+    const attrs = codexAttributes(entry);
+    const skills = codexVisibleSkills(entry);
+    const pairs: [BattleCodexAttribute, BattleCodexAttribute | undefined][] = [];
+    for (let i = 0; i < attrs.length; i += 2) pairs.push([attrs[i]!, attrs[i + 1]]);
+    Column({ width: 'fill', gap: 12, alignItems: 'stretch' }, () => {
+      Row({ width: 'fill', gap: 16, alignItems: 'center' }, () => {
+        codexHead(options.scene, entry, CODEX_DETAIL_HEAD, unknownPortrait);
+        Column({ width: 'fill', gap: 4 }, () => {
+          Row({ width: 'fill', gap: 8, alignItems: 'center' }, () => {
+            Text(entry.name, { size: 'lg', tone: known ? 'primary' : 'muted' });
+            Text(entry.side === 'party' ? '我方' : '敌方', { size: 'xs', tone: 'muted' });
+          });
+          Text(
+            entry.side === 'party'
+              ? '我方 · 当前战斗属性与技能。'
+              : known
+                ? '完整属性与每个技能的说明都在下面。'
+                : '尚未看清它的底细。',
+            { size: 'sm', tone: 'muted', wrap: true },
+          );
+        });
+      });
+      goldRule('fill');
+      codexScroll({ name: 'battle-codex-detail', height: codexDetailViewportHeight(entry) }, () => {
+        Column({ width: 'fill', gap: 12, alignItems: 'stretch' }, () => {
+          Panel({ width: 'fill', padding: 16, gap: 8, variant: 'surfaceAlt', radius: 8 }, () => {
+            Text('详细属性', { size: 'xs', tone: 'muted' });
+            for (const [left, right] of pairs) {
+              Row({ width: 'fill', gap: 24, alignItems: 'start' }, () => {
+                codexAttributeCell(left, known);
+                if (right !== undefined) codexAttributeCell(right, known);
+              });
+            }
+            if (known && entry.instances.some((unit) => unit.statuses.length > 0)) {
+              Text('闪避 / 暴击为计入当前状态后的实时值。', {
+                size: 'xs',
+                tone: 'muted',
+                wrap: true,
+              });
+            }
+          });
+          if (known) {
+            goldRule('fill');
+            Text(`技能 · ${skills.length > 0 ? `${skills.length} 项` : '无'}`, {
+              size: 'md',
+              tone: 'primary',
+            });
+            if (skills.length === 0) {
+              Text(entry.side === 'party' ? '当前没有可用技能。' : '它没有可用的招式。', {
+                size: 'sm',
+                tone: 'muted',
+              });
+            }
+            for (const skill of skills) codexSkillBlock(skill);
+            goldRule('fill');
+            Text('当前状态', { size: 'md', tone: 'primary' });
+            codexEntryStatuses(entry);
+          } else {
+            goldRule('fill');
+            Text('技能 ？？？', { size: 'md', tone: 'muted', wrap: true });
+            Text('攻击它一次解锁，小白就能看清它的招式。', {
+              size: 'sm',
+              tone: 'muted',
+              wrap: true,
+            });
+            goldRule('fill');
+            Text('状态 ？？？', { size: 'md', tone: 'muted', wrap: true });
+          }
+        });
+      });
+      goldRule('fill');
+      Row({ width: 'fill', gap: 12, justifyContent: 'center' }, () => {
+        iconButton('返回列表', UI_ICON_KEYS.back, {
+          variant: 'secondary',
+          size: 'md',
+          width: 240,
+          name: 'codex-back-to-list',
+          onClick: backToList,
+        });
+        Button('关闭', {
+          variant: 'secondary',
+          size: 'md',
+          width: 200,
+          name: 'codex-close',
+          onClick: () => {
+            modal?.close();
+          },
+        });
+      });
+    });
+  };
+
+  const renderStatus = (): void => {
+    const table = options.statusTable;
+    Column({ width: 'fill', gap: 12, alignItems: 'stretch' }, () => {
+      Text('当前生效', { size: 'md', tone: 'primary' });
+      if (table.activeCount === 0) {
+        Text('当前没有生效中的 buff / debuff', { size: 'sm', tone: 'muted', wrap: true });
+      }
+      codexScroll(
+        { name: 'battle-codex-status', height: CODEX_STATUS_VIEWPORT_HEIGHT },
+        () => {
+          Column({ width: 'fill', gap: 12, alignItems: 'stretch' }, () => {
+            Text('我方', { size: 'sm', tone: 'primary' });
+            if (table.party.length === 0) {
+              Text('当前没有我方单位。', { size: 'sm', tone: 'muted' });
+            }
+            for (const unit of table.party) codexStatusTableUnit(unit);
+            Text('敌方', { size: 'sm', tone: 'primary' });
+            if (table.enemies.length === 0) {
+              Text('当前没有存活敌人。', { size: 'sm', tone: 'muted' });
+            }
+            for (const unit of table.enemies) codexStatusTableUnit(unit);
+            if (table.persistentBuffs.length > 0) {
+              goldRule('fill');
+              Text('持续效果', { size: 'md', tone: 'primary' });
+              for (const buff of table.persistentBuffs) {
+                Text(`▲ ${buff.name}　${buff.effect}，含本场还剩 ${buff.battlesLeft} 场。`, {
+                  size: 'sm',
+                  tone: 'muted',
+                  wrap: true,
+                });
+              }
+            }
+            goldRule('fill');
+            Text('状态说明表', { size: 'md', tone: 'primary' });
+            for (const def of table.definitions) {
+              Panel(
+                { width: 'fill', padding: 14, gap: 6, variant: 'surfaceAlt', radius: 8 },
+                () => {
+                  Row({ width: 'fill', gap: 10, alignItems: 'center' }, () => {
+                    Text(def.name, { size: 'md', tone: 'primary' });
+                    Text(def.kindLabel, {
+                      size: 'xs',
+                      tone: def.kind === 'buff' ? 'primary' : 'danger',
+                    });
+                  });
+                  Text(def.desc, { size: 'sm', tone: 'muted', wrap: true });
+                },
+              );
+            }
+          });
+        },
+      );
+      goldRule('fill');
+      Row({ width: 'fill', gap: 12, justifyContent: 'center' }, () => {
+        iconButton('返回列表', UI_ICON_KEYS.back, {
+          variant: 'secondary',
+          size: 'md',
+          width: 240,
+          name: 'codex-back-to-list',
+          onClick: backToList,
+        });
+        Button('关闭', {
+          variant: 'secondary',
+          size: 'md',
+          width: 200,
+          name: 'codex-close',
+          onClick: () => {
+            modal?.close();
+          },
+        });
+      });
+    });
+  };
+
+  let modal: BattleCodexHandle | null = null;
+  const modalHandle = mvvm.modal.open(
     () => {
       Panel({ width: 640, padding: 0, gap: 0, variant: 'surface', radius: 10, elevation: 10 }, () => {
-        cardHeader('小白图鉴', { ornament: 'scanner', subtitle: '攻击过它一次，小白就能看出底细。' });
+        cardHeader('小白图鉴', {
+          ornament: 'scanner',
+          subtitle: () => {
+            if (view.value === 'list') return '攻击过它一次，小白就能看出底细。';
+            if (view.value === 'status') return '双方当前生效 · 状态说明表';
+            const entry = selectedEntry();
+            if (entry?.side === 'party') return '我方 · 当前属性与技能';
+            return entry?.known === true ? '详细属性 · 招式说明' : '尚未看清 · ？？？';
+          },
+        });
         Column({ width: 'fill', padding: 24, gap: 12 }, () => {
-          options.entries.forEach((entry, index) => {
-            if (index > 0) goldRule('fill');
-            // 头像 / 剪影在左，名字与数值在右：未知怪只有一枚程序剪影，不露真容。
-            const portrait =
-              entry.known && entry.headKey
-                ? entry.headKey
-                : ensureUnknownSilhouette(options.scene);
-            Row({ width: 'fill', gap: 14, alignItems: 'start' }, () => {
-              const head = Image({ texture: portrait, width: 72, height: 72 });
-              // 图鉴只标记扫描范围，不改头像尺寸；未知剪影和已知头像沿用同一框。
-              const frame = head.scene.add.graphics().fillStyle(TRACK_SKY, 0.78);
-              for (const x of [0, 72]) {
-                for (const y of [0, 72]) {
-                  frame.fillRect(x ? 60 : 0, y ? 69 : 0, 12, 3);
-                  frame.fillRect(x ? 69 : 0, y ? 60 : 0, 3, 12);
-                }
-              }
-              head.add(frame);
-              // 文字列给**固定宽**（卡内容宽 592 − 头像 72 − 间距 14 = 506）：
-              // 只写 `grow: 1` 时自动宽的折行标签会按整行宽去折，数值那一行会顶出卡片右缘。
-              Column({ width: 506, gap: 3 }, () => {
-                Text(entry.name, {
-                  size: 'md',
-                  tone: entry.known ? 'primary' : 'muted',
-                });
-                if (entry.known) {
-                  Text(
-                    `Lv.${entry.level} · HP ${entry.hp}/${entry.maxHp} · 攻击 ${entry.atk} · 防御 ${entry.defense} · 速度 ${entry.spd} · 闪避 ${entry.dodge} · 暴击 ${entry.crit}`,
-                    { size: 'sm', tone: 'muted', wrap: true },
-                  );
-                  Text(`技能：${entry.skills.length > 0 ? entry.skills.join(' / ') : '—'}`, {
-                    size: 'sm',
-                    tone: 'muted',
-                    wrap: true,
-                    maxLines: 2,
-                  });
-                } else {
-                  Text('HP ？？？ · 攻击 ？？？ · 防御 ？？？ · 速度 ？？？ · 闪避 ？？？', {
-                    size: 'sm',
-                    tone: 'muted',
-                    wrap: true,
-                  });
-                  Text('技能 ？？？', { size: 'sm', tone: 'muted' });
-                }
-              });
-            });
-          });
-          goldRule('fill');
-          Row({ width: 'fill', justifyContent: 'center' }, () => {
-            // 「关闭」不挂图标：它是这张卡的确认键，不是某个动作。
-            Button('关闭', {
-              variant: 'secondary',
-              size: 'md',
-              width: 200,
-              onClick: () => {
-                modal?.close();
-              },
-            });
+          Branch(() => view.value, {
+            list: renderList,
+            detail: renderDetail,
+            status: renderStatus,
           });
         });
       });
@@ -1488,6 +1961,29 @@ export function openBattleCodex(
       onClose: options.onClose,
     },
   );
+  modal = {
+    openDetail,
+    openStatusTable,
+    id: modalHandle.id,
+    widget: modalHandle.widget,
+    content: modalHandle.content,
+    get open(): boolean {
+      return modalHandle.open;
+    },
+    dismissible: modalHandle.dismissible,
+    close: (reason) => modalHandle.close(reason),
+    get view() {
+      return view.value;
+    },
+    get selectedId() {
+      return selectedId.value;
+    },
+    get selectedSide() {
+      return selectedEntry()?.side ?? null;
+    },
+  };
+  // 战斗场景的相机可能带滚动：图鉴固定在 UI 屏幕层，不跟着世界滚走。
+  modal.widget.setScrollFactor(0);
   return modal;
 }
 

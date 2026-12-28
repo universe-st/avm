@@ -27,6 +27,13 @@ import { PairActor } from '../actors/pair-actor';
 import { Ch01KitchenRoomView } from '../world/ch01-kitchen-room-view';
 import { KitchenAtmosphere } from '../world/kitchen-atmosphere';
 import { ExploreAttackController } from '../world/explore-attack-controller';
+import { ExploreAlertBar, EXPLORE_ALERT_ATTACK_TOP_RESERVE, EXPLORE_ALERT_BAR } from '../ui/explore-alert-bar';
+import {
+  captureExploreEntryAnchor,
+  exploreEntryAnchorAtTile,
+  exploreEntryAnchorTarget,
+  type ExploreEntryAnchor,
+} from '../world/explore-entry-anchor';
 import {
   clearFogMemory,
   fogMemoryFor,
@@ -348,20 +355,13 @@ const PAIR_OVERTAKE_GRACE_MS = 800;
 const HAYSTACK_HIDE_FALLBACK_MS = 16_000;
 
 /**
- * 警觉条胶囊底衬的几何（设计 px，屏幕层）。
- *
- * `ALERT_PLATE_TOP` 压在页眉与「有动静 / 被看到了！」那行字之下：`hud-kit` 的
- * `buildStageHeader` 实测高 149，HUD 那行状态字占 149–177（实测），再留 7px 呼吸。
- * 旧值 y=116 落在页眉第三行（「任务 ›」标签）那一带，三行字和一根细条挤在一起。
+ * 警觉条的几何/分档/呼吸/辅助色/危急文案统一在 `src/ui/explore-alert-bar.ts`
+ * （2026-12-28 邮件 uid=286，御膳房与慈宁宫共用；`EXPLORE_ALERT_BAR.plateTop=196` 压在页眉
+ * 161 与状态行 161–189 之下，再留 7px 呼吸）。场景不另抄常量或绘制代码。
  */
-const ALERT_PLATE_TOP = 184;
-const ALERT_PLATE_HEIGHT = 40;
-const ALERT_PLATE_PAD_LEFT = 14;
-const ALERT_PLATE_PAD_RIGHT = 16;
-const ALERT_EYE_SIZE = 26;
-const ALERT_EYE_GAP = 10;
-const ALERT_BAR_WIDTH = 232;
-const ALERT_BAR_HEIGHT = 10;
+/** 警觉满格后的自动送回转场（不等待玩家点击/对话）：黑幕压暗后直接落回本次进入点。 */
+const EXPEL_RETURN_MS = 900;
+const EXPEL_RETURN_REDUCED_MS = 160;
 
 /**
  * 暗幕扇形直边的羽化带宽（设计 px）。2026-12-12 美化 WP4：暗幕 1/8 分辨率下直边是 8px 一级的
@@ -580,7 +580,7 @@ export class Ch01KitchenScene extends UIScene {
   private gazeGraceUntil = 0;
   /** 已经喊过人的怪（避免每帧重复召唤；它停下巡逻后会被清掉，可以再喊）。 */
   private readonly provoked = new Set<string>();
-  /** 驱逐演出用：黑幕 + 「跟小白说话」这一拍。 */
+  /** 驱逐演出用：黑幕 + 「梦境排斥」短提示（约 900ms 后自动 reenter，不再对话/等点击）。 */
   private expelVeil: Phaser.GameObjects.Rectangle | null = null;
   private expelHint: Phaser.GameObjects.Text | null = null;
   /** 偷袭演出的串帧状态（演出期间冻结世界）。 */
@@ -632,7 +632,6 @@ export class Ch01KitchenScene extends UIScene {
   /** 上次擦除时的位置/朝向，用来跳过无意义的整张纹理上传。 */
   private lastCarve = { x: Number.NaN, y: Number.NaN, heading: Number.NaN };
   private cones: Phaser.GameObjects.Graphics | null = null;
-  private alertBorder: Phaser.GameObjects.Graphics | null = null;
   /** 2026-12-24：暗幕之下的暖光 / 提灯 / 浮尘（只做表现，不改视野几何）。 */
   private atmosphere: KitchenAtmosphere | null = null;
   /**
@@ -878,7 +877,6 @@ export class Ch01KitchenScene extends UIScene {
   private attackTarget: KitchenEnemy | null = null;
   private heartbeatOn = false;
   private alarm: Phaser.Sound.BaseSound | null = null;
-  private expelWarning: Phaser.GameObjects.Text | null = null;
   private sneak = false;
   private running = false;
   /** 摇杆跑步迟滞锁存（A06）：上一帧是否已进入摇杆跑步。 */
@@ -951,13 +949,12 @@ export class Ch01KitchenScene extends UIScene {
   private readonly sneakReady = ref(false);
   /** 「贴着墙才能潜行」这类一次性提示。 */
   private readonly sneakHint = ref('');
-  /** 被驱逐（HUD 只留「跟小白说话」）。 */
-  private readonly expelledFlag = ref(false);
-  /** 原生警觉条（屏幕层）：颜色/脉冲状态多，用 Graphics 比 Compose 树更好控。 */
-  private alertMeter: Phaser.GameObjects.Graphics | null = null;
-  private alertEye: Phaser.GameObjects.Image | null = null;
-  /** POST_UPDATE 每帧收敛用：上一帧画出的状态签名，相同则跳过 clear + 重绘。 */
-  private alertMeterKey = '';
+  /** 公共顶部警觉条（屏幕层，两探索地图共用：`src/ui/explore-alert-bar.ts`）。 */
+  private alertBar: ExploreAlertBar | null = null;
+  /** 本次进入被放下的落点（内存，不写存档；满格送回时落这里，走动/返场不覆盖）。 */
+  private entryAnchor: ExploreEntryAnchor | null = null;
+  /** 满格后自动送回的计时器（不等待玩家点击/对话）。 */
+  private expelReturnTimer: Phaser.Time.TimerEvent | null = null;
   private chaseHintsKey = '';
   /** 屏幕外正在追你的怪：边缘小箭头（减少「背后被贴」的莫名感）。 */
   private chaseHints: Phaser.GameObjects.Graphics | null = null;
@@ -1008,6 +1005,7 @@ export class Ch01KitchenScene extends UIScene {
     this.retryPoint = null;
     this.exposure = initialExposure();
     this.gazeGraceUntil = 0;
+    this.entryAnchor = null;
     this.provoked.clear();
     this.strikePlaying = false;
     this.warping = false;
@@ -1032,6 +1030,9 @@ export class Ch01KitchenScene extends UIScene {
       this.previewChasers = Number.isFinite(rawChasers) ? Math.max(0, Math.min(8, Math.floor(rawChasers))) : 0;
       const raw = stageParam(context, 'phase');
       this.previewPhase = normalizePreviewPhase(raw);
+      // 预览：`fromCining=1` 直接进入「从慈宁宫返回」的通关回传膳门态（落 [15,6] 朝下）。
+      // 只影响预览内存，不写盘；与正式 `{ fromCining: true }` 走同一套 `postgame` 分支。
+      if (stageBoolParam(context, 'fromCining', false)) this.postgame = true;
       if (raw !== undefined && !KITCHEN_PREVIEW_PHASES.includes(raw as KitchenPreviewPhase)) {
         console.warn(`[ch01-kitchen] 未知 phase=${raw}，回退 intro`);
       }
@@ -1130,7 +1131,7 @@ export class Ch01KitchenScene extends UIScene {
     this.cameras.main.fadeIn(this.reduced ? 180 : 360, 5, 6, 10);
     this.installInput();
 
-    this.time.delayedCall(180, () => this.startFromPhase());
+    this.time.delayedCall(180, () => this.enterFromResolvedPhase());
   }
 
   override update(time: number, delta: number): void {
@@ -1275,8 +1276,6 @@ export class Ch01KitchenScene extends UIScene {
       sneakOn: this.sneakOn,
       sneakReady: this.sneakReady,
       sneakHint: this.sneakHint,
-      expelled: this.expelledFlag,
-      expelLabel: interactHint('跟小白说话'),
       actionHidden: this.actionHidden,
       alertText: this.alertText,
       cardActive: this.cardActive,
@@ -1454,6 +1453,9 @@ export class Ch01KitchenScene extends UIScene {
     this.sneakHintUntil = 0;
     this.expelVeil = null;
     this.expelHint = null;
+    this.expelReturnTimer?.remove();
+    this.expelReturnTimer = null;
+    this.entryAnchor = null;
     this.dialogue = null;
     this.dialogueOnDone = null;
     this.history.clear();
@@ -1471,7 +1473,6 @@ export class Ch01KitchenScene extends UIScene {
     this.pairKen = null;
     this.fog = null;
     this.cones = null;
-    this.alertBorder = null;
     this.attackFx = null;
     this.hideMarkerText = null;
     this.hideMarkerRing = null;
@@ -1507,11 +1508,8 @@ export class Ch01KitchenScene extends UIScene {
     this.exposureStageValue.value = 'calm';
     this.sneakReady.value = false;
     this.sneakHint.value = '';
-    this.expelledFlag.value = false;
-    this.alertMeter = null;
-    this.alertEye = null;
+    this.alertBar = null;
     this.chaseHints = null;
-    this.alertMeterKey = '';
     this.chaseHintsKey = '';
     this.wasChasing = false;
     this.lostNoticeUntil = 0;
@@ -1599,26 +1597,10 @@ export class Ch01KitchenScene extends UIScene {
     this.createFogLayer();
     // 暗幕之下：壁灯/灶火/传膳门/草堆暖光 + 跟随主角的提灯暖光 + 火星浮尘（都在 fog 之下，不会向未探索区漏光）。
     this.atmosphere = new KitchenAtmosphere(this, this.room, this.reduced);
-    this.alertBorder = this.add
-      .graphics()
-      .setDepth(LAYERS.cinematic - 10)
-      .setScrollFactor(0);
-    // 警觉条是屏幕层：必须压在驱逐黑幕（`letterbox - 10`）之上，否则「满格」那一拍看不见。
-    this.alertEye = this.add
-      .image(0, 0, CH01_KITCHEN_ASSET_KEYS.ui.eye)
-      .setDisplaySize(26, 26)
-      .setScrollFactor(0)
-      .setDepth(SCREEN_LAYERS.stamp)
-      .setVisible(false);
-    this.expelWarning = makeSceneText(this, 0, 0, '即将被梦域驱逐', {
-      size: 22, color: AVM_THEME.colors.text, depth: SCREEN_LAYERS.stamp + 1,
-    }).setScrollFactor(0).setVisible(false);
+    // 公共顶部警觉条：胶囊底衬 + 眼睛 + 轨道/刻度 + 四档颜色 + 危急呼吸/文案/光带。
+    // 屏幕层压在驱逐黑幕（`letterbox - 10`）之上，否则「满格」那一拍看不见。
+    this.alertBar = new ExploreAlertBar(this, { reduced: () => this.reduced });
     this.events.on(Phaser.Scenes.Events.POST_UPDATE, this.syncAlerts, this);
-    this.alertMeter = this.add
-      .graphics()
-      .setScrollFactor(0)
-      .setDepth(SCREEN_LAYERS.stamp)
-      .setVisible(false);
     this.chaseHints = this.add
       .graphics()
       .setScrollFactor(0)
@@ -1626,8 +1608,8 @@ export class Ch01KitchenScene extends UIScene {
 
     this.attackFx = new ExploreAttackController(this, {
       reduced: () => this.reduced,
-      // 徽标顶部避让：安全区 + 警觉条胶囊（页眉与状态行之下），与 A08 现状逐字一致。
-      topReserve: () => this.mvvm.root.safeAreaInsets.top + ALERT_PLATE_TOP + ALERT_PLATE_HEIGHT + 22,
+      // 徽标顶部避让：安全区 + 公共警觉条胶囊（196+40+22），慈宁宫同一常量。
+      topReserve: () => this.mvvm.root.safeAreaInsets.top + EXPLORE_ALERT_ATTACK_TOP_RESERVE,
     });
     /**
      * 背刺变身的头顶电子屏（2026-12-11 邮件 uid=255 第 5 条）。
@@ -1935,6 +1917,10 @@ export class Ch01KitchenScene extends UIScene {
       phase: this.phase,
       /** 通关后回传膳门态（邮件 uid=266）：从慈宁宫南门洞返回 / 读回通关态存档。 */
       postgame: this.postgame,
+      /** 本次进入落点（内存，邮件 uid=286）：满格送回的目标，验收只读。 */
+      entryAnchor: this.entryAnchor ? { ...this.entryAnchor } : null,
+      /** 公共顶部警觉条快照（几何/显隐/危急文案，两地图同构，验收只读）。 */
+      alertBar: this.alertBar?.debug() ?? null,
       /** 顶部目标行文案（断言「目标改成了端菜动作」）。 */
       objective: this.objective.value,
       exposure: this.exposure.value,
@@ -2085,6 +2071,23 @@ export class Ch01KitchenScene extends UIScene {
       money: this.bag.read().money,
       chips: this.bag.read().inventory['chip'] ?? 0,
     };
+  }
+
+  /** 进入流程收敛后记录「本次进入落点」：玩家被放下的初始位置/朝向，之后走动/返场不覆盖。 */
+  private enterFromResolvedPhase(): void {
+    this.startFromPhase();
+    this.recordEntryAnchor();
+  }
+
+  /** 只在本次进入首次记录；内存字段，不写存档（预览也不写盘）。 */
+  private recordEntryAnchor(): void {
+    if (!this.player || this.entryAnchor) return;
+    this.entryAnchor = captureExploreEntryAnchor(
+      this.room,
+      this.player.position,
+      this.player.facing,
+      this.headingRad,
+    );
   }
 
   private startFromPhase(): void {
@@ -2572,11 +2575,8 @@ export class Ch01KitchenScene extends UIScene {
     this.actionHidden.value = true;
     this.page?.setVisible(false);
     // 原生层（警觉条/追兵箭头/红边/提示）也要收掉：相机一旋转它们会跟着歪。
-    this.alertMeter?.setVisible(false);
-    this.expelWarning?.setVisible(false);
-    this.alertEye?.setVisible(false);
+    this.alertBar?.hide();
     this.chaseHints?.clear();
-    this.alertBorder?.clear();
     this.chaseHintsKey = '';
     this.attackFx?.hide();
     this.syncHideMarker();
@@ -3752,15 +3752,15 @@ export class Ch01KitchenScene extends UIScene {
 
   /** 在所有世界推进和暂停分支之后绘制，切场/模态同帧撤掉原生层。 */
   private syncAlerts(): void {
-    this.drawAlertMeter(this.time.now);
+    this.drawAlertMeter();
     this.drawChaseHints();
-    if (!this.alertMeter?.visible || this.phase === 'expelled') this.alertText.value = '';
+    if (!this.alertBar?.visible || this.phase === 'expelled') this.alertText.value = '';
   }
 
   private drawChaseHints(): void {
     const graphics = this.chaseHints;
     if (!graphics) return;
-    const enabled = !this.warping && this.alertMeter?.visible === true && this.phase !== 'expelled';
+    const enabled = !this.warping && this.alertBar?.visible === true && this.phase !== 'expelled';
     const view = this.cameras.main.worldView;
     const plan = getViewportPlan();
     const player = this.player;
@@ -3776,7 +3776,8 @@ export class Ch01KitchenScene extends UIScene {
     for (const enemy of this.enemies) {
       const x = enemy.position.x - view.x;
       const y = enemy.position.y - view.y;
-      const belowHeader = y + enemy.bubbleOffsetY > ALERT_PLATE_TOP + safe.top + ALERT_PLATE_HEIGHT + 60;
+      const belowHeader = y + enemy.bubbleOffsetY
+        > EXPLORE_ALERT_BAR.plateTop + safe.top + EXPLORE_ALERT_BAR.plateHeight + 60;
       enemy.syncAlertBubble(enabled && belowHeader && x >= safe.left + 34 && x <= plan.designWidth - safe.right - 34);
       if (!enabled || !player || enemy.phase !== 'chase') continue;
       // 视野内脚下两枚向内的尖角，留出攻击环和脚底。雾中只提示方向。
@@ -3824,22 +3825,15 @@ export class Ch01KitchenScene extends UIScene {
   }
 
   /**
-   * 地图级警觉条（屏幕层，顶部居中）。
+   * 地图级警觉条（屏幕层，顶部居中）——统一组件 `ExploreAlertBar`（邮件 uid=286）。
    *
-   * 分档变色：<25 青、<55 黄、<80 橙、≥80 红并呼吸；`reduced` 不做呼吸。
-   * 对话/章节卡/结束态自动隐藏（HUD 的底部条也是同一套判定）。
-   *
-   * 2026-12-12 美化（WP4）：原来 y=116 正好落在页眉第三行（「任务 ›」标签）那一带，
-   * 三行页眉 + 一根细条挤在一起。现在整块下移到页眉之下（`ALERT_PLATE_TOP`），
-   * 并垫一块胶囊底衬（主题 `surface` + `border`，和「任务 ›」标签同一套语言），
-   * 眼睛图标收进底衬里，不再悬在条外。
+   * 几何/分档颜色/呼吸/colorAssist 斜纹网纹/危急「即将被梦域驱逐」/两侧光带全部在
+   * `src/ui/explore-alert-bar.ts`；这里只按御膳房现口径算显隐并把状态喂给组件。
+   * 对话/章节卡/结束态/扭曲/战斗交接等隐藏规则与旧实现一致。
    */
-  private drawAlertMeter(time: number): void {
-    const graphics = this.alertMeter;
-    const eye = this.alertEye;
-    if (!graphics || !eye) return;
-    // 扭曲转场期间必须收掉（AGENTS §2.28）：它是屏幕层，相机一拧就会跟着歪。
-    // 旧实现只在 `enterBattleWithWarp()` 里关一次，这一行每帧又把它打开（2026-12-12 实机截图）。
+  private drawAlertMeter(): void {
+    const bar = this.alertBar;
+    if (!bar) return;
     const visible =
       !this.ended &&
       this.phase !== 'done' &&
@@ -3849,88 +3843,16 @@ export class Ch01KitchenScene extends UIScene {
       !this.warping && !this.encountering && !this.strikePlaying && !this.mapOpen &&
       !this.menuModal?.open && !this.questPanel?.open && !this.tutorial?.active &&
       !this.answerModal?.open && !this.flightModal?.open;
-    if (!visible) {
-      // 隐藏态也是一次状态：只在「刚变成隐藏」那帧清一次，之后不再每帧 clear/setVisible。
-      if (this.alertMeterKey !== 'hidden') {
-        this.alertMeterKey = 'hidden';
-        this.alertBorder?.clear();
-        this.expelWarning?.setVisible(false);
-        graphics.setVisible(false);
-        eye.setVisible(false);
-      }
-      return;
-    }
-
-    const plan = getViewportPlan();
-    const plateTop = ALERT_PLATE_TOP + this.mvvm.root.safeAreaInsets.top;
-    const width = ALERT_BAR_WIDTH;
-    const assist = settings.colorAssist;
     const stage = this.exposureStageValue.value;
-    const height = assist ? 20 : stage === 'calm' ? ALERT_BAR_HEIGHT : 16;
-    const warn = this.phase === 'explore' && stage === 'critical';
-    const extra = warn ? (this.expelWarning?.width ?? 0) + 18 : 0;
-    const plateWidth = ALERT_PLATE_PAD_LEFT + ALERT_EYE_SIZE + ALERT_EYE_GAP + width + ALERT_PLATE_PAD_RIGHT + extra;
-    const plateX = plan.designWidth / 2 - plateWidth / 2;
-    const x = plateX + ALERT_PLATE_PAD_LEFT + ALERT_EYE_SIZE + ALERT_EYE_GAP;
-    const y = plateTop + (ALERT_PLATE_HEIGHT - height) / 2;
-    const ratio = Math.max(0, Math.min(1, this.exposureValue.value / 100));
-    const borderOn = this.phase === 'explore' && (stage === 'alert' || warn);
-    // 脉冲（危急呼吸 / 追兵边线心跳）按时间连续变化，这两种状态下不缓存。
-    const pulseOn = !assist && stage === 'critical' && !this.reduced;
-    const key = `${plateTop}|${assist ? 1 : 0}|${stage}|${height}|${warn ? 1 : 0}|${extra}|${ratio}|${this.phase}`;
-    if (!pulseOn && !borderOn && graphics.visible && key === this.alertMeterKey) return;
-    this.alertMeterKey = key;
-
-    this.alertBorder?.clear();
-    this.expelWarning?.setVisible(false);
-    graphics.setVisible(visible);
-    eye.setVisible(visible);
-    const color = assist ? ASSIST_COLORS[stage] :
-      stage === 'critical' ? 0xff5a4a : stage === 'alert' ? 0xff9d4d : stage === 'nervous' ? 0xffd166 : 0x9be7c8;
-    const pulse = !assist && stage === 'critical' && !this.reduced ? 0.55 + 0.45 * Math.abs(Math.sin(time / 220)) : 1;
-
-    graphics.clear();
-    if (warn) this.expelWarning?.setPosition(x + width + extra / 2, plateTop + ALERT_PLATE_HEIGHT / 2).setVisible(true);
-    if (this.phase === 'explore' && (stage === 'alert' || warn)) this.drawAlertBorder(time, color, warn);
-    // 胶囊底衬：把警觉条和页眉隔开（颜色只取主题令牌）。
-    graphics.fillStyle(AVM_THEME.colors.surface, 0.88);
-    graphics.fillRoundedRect(plateX, plateTop, plateWidth, ALERT_PLATE_HEIGHT, ALERT_PLATE_HEIGHT / 2);
-    graphics.lineStyle(1, AVM_THEME.colors.border, 0.9);
-    graphics.strokeRoundedRect(
-      plateX + 0.5,
-      plateTop + 0.5,
-      plateWidth - 1,
-      ALERT_PLATE_HEIGHT - 1,
-      ALERT_PLATE_HEIGHT / 2,
-    );
-    // 轨道 + 填充 + 两道档位刻度（55% / 80%）。
-    graphics.fillStyle(AVM_THEME.colors.surfaceHover, 1);
-    graphics.fillRoundedRect(x, y, width, height, 5);
-    if (ratio > 0) {
-      graphics.fillStyle(color, 0.92 * pulse);
-      graphics.fillRoundedRect(x, y, Math.max(6, width * ratio), height, 5);
-    }
-    if (assist) {
-      // 警觉升高时斜纹加密，危急阶段改为交叉网纹，关闭亮度脉冲。
-      const pitch = stage === 'nervous' ? 30 : 16;
-      graphics.lineStyle(4, AVM_THEME.colors.background, 1);
-      if (stage !== 'calm') {
-        for (let dx = 6; dx + 12 < width * ratio; dx += pitch) {
-          graphics.lineBetween(x + dx, y + height - 2, x + dx + 10, y + 2);
-          if (stage === 'critical') graphics.lineBetween(x + dx, y + 2, x + dx + 10, y + height - 2);
-        }
-      }
-      graphics.lineStyle(2, AVM_THEME.colors.text, 1);
-      graphics.strokeRoundedRect(x, y, width, height, 5);
-    }
-    for (const mark of [0.55, 0.8]) {
-      graphics.lineStyle(1, AVM_THEME.colors.textMuted, 0.55);
-      graphics.lineBetween(x + width * mark, y - 2, x + width * mark, y + height + 2);
-    }
-    eye
-      .setPosition(plateX + ALERT_PLATE_PAD_LEFT + ALERT_EYE_SIZE / 2, plateTop + ALERT_PLATE_HEIGHT / 2)
-      .setAlpha(ratio > 0.01 ? 0.55 + 0.45 * pulse : 0.4)
-      .setTint(stage === 'calm' ? 0xffffff : color);
+    const explore = this.phase === 'explore';
+    bar.sync({
+      value: this.exposureValue.value,
+      stage,
+      safeTop: this.mvvm.root.safeAreaInsets.top,
+      visible,
+      warning: explore && stage === 'critical',
+      border: explore && (stage === 'alert' || stage === 'critical'),
+    });
   }
 
   /** 被追时的心跳：只在进入 chase 时开，退出就关。 */
@@ -4297,32 +4219,17 @@ export class Ch01KitchenScene extends UIScene {
     return hay ? tileCenter(this.room, hay.at[0], hay.at[1]) : null;
   }
 
-  private drawAlertBorder(time: number, color: number, critical: boolean): void {
-    const g = this.alertBorder;
-    if (!g) return;
-    const plan = getViewportPlan();
-    const pulse = this.reduced || settings.colorAssist ? 1 : 0.65 + 0.35 * Math.sin(time / (critical ? 155 : 255));
-    for (const x of [6, plan.designWidth - 6]) {
-      const center = plan.designHeight / 2;
-      for (const side of [-1, 1]) {
-        const y = center + side * 12;
-        const end = y + side * (critical ? 112 : 72);
-        g.lineStyle(18, color, 0.16 * pulse).lineBetween(x, y, x, end);
-        g.lineStyle(5, color, 0.9 * pulse).lineBetween(x, y, x, end);
-      }
-    }
-  }
-
   /* ------------------------------------------------------------------ *
-   * 警觉满格：被驱逐出梦域（跟小白说话才能重新进去）
+   * 警觉满格：被梦域吐出去（短转场后自动送回本次进入点，不再触发对话）
    * ------------------------------------------------------------------ */
 
   /**
-   * 警觉度满格 → 被梦域吐出去。
+   * 警觉度满格 → 被梦域吐出去（2026-12-28 邮件 uid=286 用户口径）。
    *
-   * 不是失败卡、也不进战斗：屏幕压黑 → 只能「跟小白说话」→ 她把你送回来。
-   * 回来的落点是**地图入口**（柴房 (6,55)，2026-12-11 邮件 255 第 5 条第 5 款），
-   * 警觉清零、怪全部复位、给 2.5s 宽限。台词与黑幕照旧（已有叙事）。
+   * 不再弹任何对话、不等待点击：黑幕 + 「梦境排斥」短提示压一拍后自动 `reenter()`；
+   * 期间 `phase='expelled'` 冻结世界/输入（`restoreControl` 已拦截）。
+   * 回来落点是**本次进入该地图时被放下的地方**（`entryAnchor`，如从慈宁宫返回时是 [15,6]），
+   * 不是固定 `room.spawn`；警觉清零、怪全部复位、给 2.5s 宽限。
    */
   private expel(): void {
     if (this.ended || this.phase !== 'explore') return;
@@ -4336,7 +4243,7 @@ export class Ch01KitchenScene extends UIScene {
     this.alarm?.destroy();
     this.alarm = null;
     this.phase = 'expelled';
-    this.expelledFlag.value = true;
+    this.actionHidden.value = true;
     this.sneak = false;
     this.sneakOn.value = false;
     this.player?.setCrouch(false);
@@ -4373,8 +4280,16 @@ export class Ch01KitchenScene extends UIScene {
       .setVisible(false);
     this.exposureValue.value = 100;
     this.exposureStageValue.value = 'critical';
-    this.objective.value = KITCHEN_OBJECTIVES.expelled;
     this.updateExpelHint();
+    // 不触发对话、不等玩家输入：短转场结束自动送回本次进入点。
+    this.expelReturnTimer?.remove();
+    this.expelReturnTimer = this.time.delayedCall(
+      this.reduced ? EXPEL_RETURN_REDUCED_MS : EXPEL_RETURN_MS,
+      () => {
+        this.expelReturnTimer = null;
+        this.reenter();
+      },
+    );
   }
 
   private updateExpelHint(): void {
@@ -4386,14 +4301,10 @@ export class Ch01KitchenScene extends UIScene {
       .setVisible(true);
   }
 
-  private startExpelDialogue(): void {
-    if (this.phase !== 'expelled' || this.dialogue) return;
-    this.expelHint?.setVisible(false);
-    this.startDialogue(KITCHEN_NODES.expelled.lines, () => this.reenter());
-  }
-
-  /** 被小白重新送进梦域：清警觉、复位怪物、回检查点、给一段宽限。 */
+  /** 被梦域吐回本次进入点：清警觉、复位怪物、给一段宽限（不弹对话、不等待点击）。 */
   private reenter(): void {
+    this.expelReturnTimer?.remove();
+    this.expelReturnTimer = null;
     const veil = this.expelVeil;
     this.expelVeil = null;
     if (veil) {
@@ -4418,20 +4329,21 @@ export class Ch01KitchenScene extends UIScene {
     this.gazeGraceUntil = this.time.now + REENTRY_GRACE_MS;
 
     /**
-     * 落点 = **地图入口**（2026-12-11 邮件 255 第 5 条第 5 款）：
-     * 「未被追到但一直暴露在敌方视野，导致警觉条拉满：探索失败，回到地图入口重新开始。」
-     *
-     * 旧实现回 `gateOpen ? (15,6) : spawn`（检查点）；用户这次要的是「探索失败」的惩罚感，
-     * 所以一律回柴房入口 (6,55)，把已经摸过的路重走一遍。暗幕记忆（`explored`）不回退，
-     * 地形还是亮的——只是人回到起点。
+     * 落点 = **本次进入御膳房时被放下的地方**（邮件 uid=286）：
+     * - 首次从寝室进入 → 柴房入口 room.spawn (6,55)；
+     * - 从慈宁宫南门洞返回 → 传膳门内侧 [15,6] 朝下；
+     * - 战斗返场 → 遇敌点 retryPoint；读档 → 存档落点；预览 spot → spot 落点。
+     * 本次进入里走动/传送不覆盖它；暗幕记忆（`explored`）不回退。
      */
-    const checkpoint = this.room.spawn.at;
-    const at = tileCenter(this.room, checkpoint[0], checkpoint[1]);
-    this.player?.moveTo(at, 'up', false, 0);
+    const anchor = this.entryAnchor
+      ?? exploreEntryAnchorAtTile(this.room, this.room.spawn.at, this.room.spawn.facing);
+    const landing = exploreEntryAnchorTarget(anchor);
+    this.player?.moveTo(landing.position, landing.facing, false, 0);
+    this.cameras.main.centerOn(landing.position.x, landing.position.y);
     this.player?.display?.setAlpha(1);
-    this.headingRad = -Math.PI / 2;
+    this.headingRad = landing.heading;
     this.phase = 'explore';
-    this.expelledFlag.value = false;
+    this.actionHidden.value = false;
     // 通关后回传膳门态被逐出再回来：目标仍是通关目标（不退回普通探索目标，也不写 kitchen.explore）。
     this.objective.value = this.postgame ? KITCHEN_OBJECTIVES.postgame : KITCHEN_OBJECTIVES.explore;
     this.restoreControl();
@@ -4878,10 +4790,7 @@ export class Ch01KitchenScene extends UIScene {
       this.advanceDialogue();
       return;
     }
-    if (this.phase === 'expelled') {
-      this.startExpelDialogue();
-      return;
-    }
+    if (this.phase === 'expelled') return;
     if (this.interactAvailable.value) this.interact();
   }
 
@@ -4960,11 +4869,8 @@ export class Ch01KitchenScene extends UIScene {
     // 演出/转场期间世界是冻结的：`restoreControl()` 已经把这些状态算作「压着」，
     // 交互入口也要用同一套闸门，否则串帧/扭曲里还能进藏、开对话。
     if (this.warping || this.strikePlaying || this.encountering || this.doorOpening || this.beatLock) return;
-    // 被驱逐出梦域：唯一能做的事就是跟小白说话，然后重新进去。
-    if (this.phase === 'expelled') {
-      this.startExpelDialogue();
-      return;
-    }
+    // 被梦域吐出去：短转场后自动送回本次进入点，期间不接受输入（也不弹对话）。
+    if (this.phase === 'expelled') return;
     if (this.hidden) {
       /**
        * 双击兜底：玩家连按两下 E 会「进藏 → 立刻出藏」，
@@ -6636,7 +6542,7 @@ export class Ch01KitchenScene extends UIScene {
     this.pairWaitText?.setVisible(false);
     this.attackFx?.hide();
     this.alertText.value = '';
-    this.alertBorder?.clear();
+    this.alertBar?.hide();
     this.failCard = openKitchenFailCard(this.mvvm, {
       failure,
       hasTexture: key => this.textures.exists(key),
@@ -6675,13 +6581,13 @@ export class Ch01KitchenScene extends UIScene {
     this.backstabAvailable.value = false;
     this.sneakOn.value = false;
     this.alertText.value = '';
-    this.alertBorder?.clear();
+    this.alertBar?.hide();
     // 结束/失败时把伪装徽章一起收掉，别让倒计时停在屏幕上。
     this.disguiseVisible.value = false;
     this.disguisedFlag.value = false;
     this.stealthDisguisedFlag.value = false;
     this.alertText.value = '';
-    this.alertBorder?.clear();
+    this.alertBar?.hide();
     // 头顶电子屏也收掉（`syncStealthBadge()` 的 `!this.ended` 已经会收，
     // 这里再显式一次：`showDone()` 先把 ended 置真，不会再走 tick）。
     this.stealthDisguised = false;
@@ -6700,7 +6606,7 @@ export class Ch01KitchenScene extends UIScene {
     this.attackFx?.hide();
     this.syncHideMarker();
     this.pairWaitText?.setVisible(false);
-    this.alertBorder?.clear();
+    this.alertBar?.hide();
     this.alertText.value = '';
     this.objective.value = KITCHEN_OBJECTIVES.done;
     // 结算画面背后别是钥匙孔：把玩家周围摊开，结束卡压在一整片看得清的御膳房上。
@@ -7038,8 +6944,6 @@ export class Ch01KitchenScene extends UIScene {
     if (this.preview) clearFogMemory(this.room.id);
     this.cones?.destroy();
     this.cones = null;
-    this.alertBorder?.destroy();
-    this.alertBorder = null;
     this.hideMarkerText?.destroy();
     this.hideMarkerText = null;
     this.hideMarkerRing?.destroy();
@@ -7075,12 +6979,8 @@ export class Ch01KitchenScene extends UIScene {
     this.warp = null;
     this.warping = false;
     this.events.off(Phaser.Scenes.Events.POST_UPDATE, this.syncAlerts, this);
-    this.expelWarning?.destroy();
-    this.expelWarning = null;
-    this.alertMeter?.destroy();
-    this.alertMeter = null;
-    this.alertEye?.destroy();
-    this.alertEye = null;
+    this.alertBar?.destroy();
+    this.alertBar = null;
     this.chaseHints?.destroy();
     this.chaseHints = null;
     this.expelVeil?.destroy();

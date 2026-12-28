@@ -709,3 +709,12 @@
 - 新增 `test/ch01-cining-mail283.test.ts`（5 用例）：①PIL 读 `terrain-3.webp` 断言 row 28 墙格顶部 14 源行无石台浅色像素（≤5）且金瓦像素 ≥200（旧版 208/77）；②compose 生成器源顺序（石台循环在 `A.draw_walls` 之前、墙后不再画石台）；③站位 `[29,28]` 朝上用真 `castVisionPolygon/tilesInPolygon/tilesInAmbient` 得出 `[28,28]` visible、`[27,28]` explored；④真 `CiningGarden` + 真 `CiningLionVisual` 断言 `[27,28]`/`[28,28]` overhead 格 `visible=true`、alpha `1−CINING_FOG.exploredAlpha`/1、`depth=1363 > 石狮容器 1345`、按真实 depth 稳定排序在石狮容器之后、且北侧墙 depth 小于石狮；⑤NW/NE/SW 底座与墙格无相交，仅 SE 为 `[27,28]`/`[28,28]`。
 - 文件清单：`tools/compose-cining-map.py`、`public/assets/img/map/ch01/cining/terrain-3.webp`、`test/ch01-cining-mail283.test.ts`、`AGENTS.md`（§0 + 规则 41g）、`docs/CINING-IMPLEMENTATION.md`（本节）、`docs/CINING-VISUAL-REVIEW.md`（§17）。未改运行时源码（overhead 契约与纵深表沿用 277）。
 - 证据（`.evidence/email/283/`）：`verify-mail-283.mjs`、`report-before.json`/`report-after.json`、`before-lion-SE-390x844.png`、`after-lion-SE-390x844.png`、`after-lion-{NW,NE,SW}-390x844.png`、`before-lion-*.png`、`zoom-before.png`/`zoom-after.png`、`zoom-before-after-283.png`、`board-mail-283.jpg`、`after-four-lions-390x844-sheet.jpg`、`before-assets/terrain-3.webp`（修复前对照）、`compose.log`、`verify-before.log`/`verify-after.log`。
+
+
+## 2026-12-28 邮件 uid=286 警觉条统一 + 满格回本次进入点
+
+- **统一警觉条**：`syncExposureBar()` 改为消费公共 `ExploreAlertBar`（`src/ui/explore-alert-bar.ts` + 纯几何 `explore-alert-bar-plan.ts`），与御膳房完全同一位置/样式：屏幕层顶部居中、`safeTop + 196`、40 高胶囊、26 眼睛（`img.ui.ch01.kitchen.eye`，慈宁宫 `requires` 已含 `ch01.kitchen`，资源无新增）、232×10 轨道、55%/80% 刻度、四档色、critical 呼吸、colorAssist 斜纹/网纹+20 高、「即将被梦域驱逐」+两侧光带。`hardPaused()` / `enemies.busy` 时隐藏（自由探索始终显示，含 0 警觉）。topReserve 徽标避让 `ATTACK_BADGE_TOP_RESERVE = EXPLORE_ALERT_ATTACK_TOP_RESERVE = 258`。
+- **顶部避让实测**：页眉 161、notice Label 161–189、菜单/地图按钮 24–106，胶囊 196–236 → 无重叠（旧 184 时 notice 与胶囊重叠 5px，故两图统一改 196）。
+- **满格送回本次进入点**：`applyEntryPosition()` 末尾用 `captureExploreEntryAnchor` 记录实际落点（首次 [24,70] 朝上 / 战斗返场 `ret.point` / 读档落点 / 预览 spot），内存字段不写档；`handleExpel()` 落 `this.entryAnchor`、白闪 180ms、短提示「被梦域吐了出去，回到进入此地时的位置。」，`resumeAfterExpel()` 清警觉/复位怪/给宽限，`expelling=false` 恢复控制；`CiningEnemies.expel()` 不再发旧落点文案。
+- **DEV 预览**：`__avmCining.setExposure(value)`（`setExposureForPreview`，只由预览后门调用），快照新增 `entryAnchor`、`alertBar`。
+- **证据**：`.evidence/email/286/report.json`（37/37 通过、console error 0、pageerror 0）；`02-cining-alert-60/85-390x844.png`、`03-cining-notice-and-alert-bar-390x844.png`、`07-cining-returned-24-70-390x844.png`、`08-cining-spot-returned-24-68-390x844.png`。护栏 `test/explore-alert-bar-unified.test.ts`、`test/explore-entry-anchor.test.ts`。

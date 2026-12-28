@@ -1635,3 +1635,54 @@ console 0 error、预览 localStorage `{}` 前后一致。证据 `.evidence/emai
   - D 强制 8 只蚀变（4 只台上）：专属音效加载时长 1.595s、`playSfx` 记录专属 key ≥4 次且音量/rate 正确、`replaceEnemyActor` 4 次、4 只全部换成矿工贴图、error 0；证据 `board-infiltration.jpg`、`shots/infil-*.png`。
 - **涉及代码/资源**：`src/assets/keys.ts`、`src/assets/bundles.ts`、`src/assets/catalog.gen.json`、`src/actors/battle-actor.ts`、`src/scenes/battle-ch01-scene.ts`、`src/ui/miner-strike-fx.ts`（新）、`src/ui/miner-infil-fx.ts`（新）、6 条 WebP 替换、`public/assets/audio/sfx/battle_infiltration.mp3`（新）、`tools/build-miner-chibi-manifest.py`、`tools/make-miner-patrol-guard.py`、`test/miner-strike-fx.test.ts`（新）、`test/miner-infiltration-fx.test.ts`（新）、`test/battle-assets.test.ts`、`test/battle-actor-idle.test.ts`、`test/ch01-miner-infiltration-wiring.test.ts`、`docs/ASSET-CREDITS.md` §50、`docs/RESOURCE-SPEC.md`、本文件。
 - **未做**：实体手机安装/触控验收；本轮为真 Chromium 慢放命中帧 + 剧情起手强制蚀变实测。
+
+## 70. 小白图鉴改为可点开详情 + 技能描述（2026-12-28 邮件 uid=285）
+
+- **用户原话**：「优化小白图鉴，点击可查看怪的详细信息，技能描述。」
+- **改法**：战斗内 `openBattleCodex` 从「所有条目竖排平铺、只显示技能名」改为**列表 ↔ 详情**主从（`Branch` + `view/selectedId` 两个 ref）。
+  - 新纯模块 `src/battle/codex-entries.ts`：`buildBattleCodexEntries(setup, state, known)` 按 `codexId` 去重（含援军、保序），
+    每条带完整 7 项属性 + `skills: { id, name, desc, kind }[]`；技能描述/类型一律来自 `resolveSkill()`（`SKILLS` 真值），
+    UI 零硬编码。`codexAttributes()` / `codexVisibleSkills()` / `codexRowSummary()` 对 `known === false` 只给 `？？？`/空表——
+    未知怪的隐私口径收在纯函数里。被动 `miner.guard.protocol` 显示「防御协议 · 被动」与完整「被动：…30% 概率与其交换位置。」。
+  - `battle-ch01-scene.ts` 的 `openCodex()` 改调 `buildBattleCodexEntries(this.setup, this.state, this.knownEnemies)`；
+    跨战斗/跨会话记录语义（`src/battle/codex.ts`、`avm.battle.codex.v1`）未动；预览只改内存 `knownEnemies`，localStorage 不写。
+  - UI：列表每行 592×136（整行 `Panel interactive` 可点/可聚焦，72 头像/剪影 + 名字 + 关键数值 + 招式名 + ›），
+    一屏最多 4 整行，超过由 `battle-codex-list` Scroll 滚动（视口按整行对齐）；点行 → 详情（头像/剪影、名字、2 列 7 项属性、
+    「技能 · N 项」每招一块名称 + 类型标签 + 完整描述），底部「返回列表」+「关闭」；未知详情只有 `？？？` / `技能 ？？？` / 解锁提示与剪影。
+    弹窗仍为 `ch01-battle-codex`、`MODAL_NO_AUTOFOCUS`、`transition: modalTransition()`、`dismissible: true`、原 `onClose`，遮罩/Esc 关闭不变。
+  - 实测踩坑：`Scroll` 的 WebGL 裁切相机按它在父容器里的局部 `x/y` 取景，直接放在前置文字/金线的 Column 里时内容整体下移 34 设计 px、
+    视口底边把末行切半 → `codexScroll()` 把 Scroll 包在只装它的 0 位移 Column 里修正；Scroll 本身 `focusable = false`，
+    Tab 直接落首行、方向键逐行、离屏行经 `ScrollView.revealDescendant()` 自动滚入；列表↔详情切换后下一帧 `mvvm.focus.refresh()`。
+- **护栏**：新增 `test/battle-codex-detail.test.ts`（13 条：全敌方技能 id 装配出名称+描述+类型、防御协议被动描述、未知 id 回落、
+  去重/援军/实时 hp、未知属性 7 项全问号/可见技能为空/摘要不泄露、弹窗源码级分支/滚动/按钮/MODAL_NO_AUTOFOCUS/不硬编码技能文案）。
+- **验证**：`pnpm check` exit 0（`.evidence/email/285/check.log`）：主 vitest **304 文件 / 3190 用例**全绿；vendor 13/281、11/314、28/426、18/404；
+  assets **443 key / 443 url**。真 Chromium（390×844 DPR2 真触屏点按；临时端口 5285；`.evidence/email/285/verify-mail-285.mjs`）
+  **130 / 130 项通过、console error 0、pageerror 0**，报告 `.evidence/email/285/report.json`，截图 10 张：
+  `01-codex-list-390x844.png`（御膳房 3 类：矿工·清除单元/帮厨·幻影已知 + 幻影·残影未知）、
+  `02-codex-detail-miner-clear-390x844.png`（3 技能 + 完整属性）、`03-codex-detail-unknown-390x844.png`（未知详情全问号+剪影）、
+  `04-codex-list-cining-390x844.png`、`05-codex-detail-guard-cining-390x844.png`（金吾卫 2 技能）、
+  `06-codex-list-4-kinds-390x844.png`（慈宁宫 seed=1 真实 4 类）、`07-codex-detail-guard-passive-390x844.png`（矿工·守卫单元 78/78 + 防御协议被动）、
+  `08/09/10`（预览内存注入 2 条共 6 类的滚动压力：4 整行视口、滚轮滚到底后真实点按第 6 条、键盘 ArrowDown×5 自动 reveal 后 Enter）。
+  还实测：点 HUD「小白」真实打开、条目/返回/关闭真实点按、未知行无数字/无真实技能名/剪影纹理、遮罩点击关闭、Esc 关闭、
+  MODAL_NO_AUTOFOCUS（开窗后 focus=null）、Tab 首行 → ArrowDown 下一行 → Enter 进详情 → Tab 返回列表 → Enter 回列表、预览前后 localStorage 逐键一致。
+
+
+## 71. 两探索地图警觉条统一 + 满格回本次进入点（2026-12-28 邮件 uid=286）
+
+- **用户口径**（原文）：「现在两个地图警觉条不统一，位置和样式都不一样，请统一起来。后续地图不要变。并且，警觉条满后不再触发对话，传送到上次进入该地图时所在的地方。（比如从慈宁宫返回御膳房的情况下警觉条满，传送到上方御膳房出口）」
+- **公共组件**：`src/ui/explore-alert-bar-plan.ts`（纯几何/四档色/呼吸/文案/避让，单测直读）+ `src/ui/explore-alert-bar.ts`（`ExploreAlertBar` Phaser 绘制）。两场景 `new ExploreAlertBar` + `sync({ value, stage, safeTop, visible, warning, border })`；统一位置/样式 = 御膳房美化版顶部居中胶囊：屏幕层 stamp、`safeTop+196`、40 高、26 眼（`img.ui.ch01.kitchen.eye`，慈宁宫闭包已含 ch01.kitchen，无新增资源）、232×10 条、55/80 刻度、calm/nervous/alert/critical 四色 `0x9be7c8/0xffd166/0xff9d4d/0xff5a4a`、危急呼吸、colorAssist 斜纹/网纹+20 高、危急「即将被梦域驱逐」+光带；显隐由场景按各自口径传 `visible`（对话/菜单/地图/教学/转场/战斗/驱逐演出等），组件不 import 场景。
+- **196 的由来**：真机 HUD 实测页眉高 161、notice Label y=161 h=28（底 189）、菜单/地图按钮 y=24 h=82；原 184 会压住 notice 5px，故两图统一下移到 196（留 7px 呼吸），`scenarios.topHud` 记录各 rect，交集断言 0。徽标避让统一 `EXPLORE_ALERT_ATTACK_TOP_RESERVE=196+40+22=258`（kitchen `topReserve` / cining `ATTACK_BADGE_TOP_RESERVE` 同源）。
+- **不再对话**：御膳房删除 `startExpelDialogue` / `KITCHEN_NODES.expelled` 调用链、`expelledFlag` 与 HUD「跟小白说话」`expelled` 分支；`expel()` 仅黑幕+「梦境排斥」，`EXPEL_RETURN_MS=900`（reduced 160ms）后自动 `reenter()`，期间 `phase='expelled'` 冻结世界/输入（回车/交互直接忽略）。慈宁宫 `handleExpel()` 仍白闪 180ms+短提示，文案改为不误导的「被梦域吐了出去，回到进入此地时的位置。」，`CiningEnemies.expel()` 移除旧「送回了入口」通知。
+- **本次进入落点**：`src/world/explore-entry-anchor.ts`（纯函数，内存不写档）。御膳房 `enterFromResolvedPhase()` 在 `startFromPhase` 后记录（首次 [6,55]；`fromCining` postgame [15,6] 朝下；返场 retryPoint；读档；预览 spot）；慈宁宫 `applyEntryPosition()` 末尾记录（[24,70] 朝上 / 返场 `ret.point` / 读档 / 预览 spot）。走动/传送不覆盖，下次进入重记；满格 `reenter()`/`handleExpel()` 落 `entryAnchor`、朝原朝向、居中相机、清警觉、怪复位、给重入宽限并恢复控制。
+- **DEV 预览后门**：御膳房 `?stage=scene.ch01.kitchen&phase=explore&fromCining=1` 走正式 postgame 分支（只改内存、不写盘）；慈宁宫 `__avmCining.setExposure(0–100)`；两场景快照新增 `entryAnchor`/`alertBar`。
+- **护栏**：新增 `test/explore-alert-bar-unified.test.ts`（10 条：纯几何/分档/配色/呼吸/文案 + 两场景共用/隐藏/眼睛资源/避让）+ `test/explore-entry-anchor.test.ts`（11 条：落点纯函数 + 两场景记录/满格无对话/`fromCining` [15,6]/慈宁宫 [24,70]/spot）；更新 `test/beautify-wp4-kitchen.test.ts`、`test/ui-c11-kitchen-alert.test.ts`、`test/ch01-kitchen-attack-feedback.test.ts`、`test/ch01-kitchen-guide.test.ts`、`test/kitchen-encounter-lifecycle.test.ts`、`test/cining-kitchen-return.test.ts`、`test/frame-idle-cache.test.ts`、`test/optimization-round3.test.ts`。
+- **验收**：`.evidence/email/286/verify-mail-286.mjs`（真 Chromium 390×844 DPR2 触屏，端口 5286 独立缓存 `/tmp/avm-286-vite-cache`，预览全程 localStorage 存档键全 null，console error/pageerror 0）——report.json **37/37 项通过**。实测：两图 alert=60（alert 橙+光带）与 alert=85（critical 红+「即将被梦域驱逐」+光带）的 `plate/bar/eye` 几何逐项 JSON 完全相等；慈宁宫页眉/菜单/地图/notice Label 与胶囊交集 0；`fromCining=1` anchor [15,6] 朝下，传送 [13,40] 后 anchor 不变，满格进入 expelled（dialogueOpen=false、cardVisible=false、controlEnabled=false）→ 不点击自动回 explore，玩家落 tileCenter([15,6])=(1488,624)、警觉 0、grace>0、postgame/目标保持，按 ↓ 可移动；初始进入落 [6,55]（624,5328）；慈宁宫初始 [24,70] 朝上、传送到 [25,69] 后满格回 [24,70]、expelling 期间无对白/警觉条隐藏、短提示新文案、按 ↑ 可移动；`spot=24,68` 满格回 [24,68] 而非 room.spawn。截图 10 张（含 `01/02-kitchen/cining-alert-60|85-390x844.png`、`03-cining-notice-and-alert-bar-390x844.png`、`04-kitchen-postgame-expelled-transition-390x844.png`、`05-kitchen-postgame-returned-15-6-390x844.png`、`06-kitchen-initial-returned-6-55-390x844.png`、`07-cining-returned-24-70-390x844.png`、`08-cining-spot-returned-24-68-390x844.png`）。
+
+## 72. 巡逻矿工具名状态（精准/露馅）+ 小白图鉴双方资料/状态表（2026-12-28 邮件 uid=287）
+
+- **用户口径**（原文两行）：「矿工·巡逻单位的的技能，修改成添加“精准”buff和“露馅”debuff。小白图鉴里同时能看到我方和敌方的资料，并且能查看双方在战斗时被赋予的buff/debuff表。」
+- **状态真值**：新增 `src/battle/data/statuses.ts` 的 `BATTLE_STATUS_DEFS`：精准 `precision` buff 暴击点 +8、闪避点 +8；露馅 `exposed` debuff 暴击点 −6、闪避点 −6；均 `turns: 1`（持续到目标下一回合结束）。数值保持原状未收窄（用户未指定新数值，未改 HP/攻/速/防/威力/冷却/AI）。`skills.ts` 用 `statusId` + `statusModifierFor()` + `statusSkillSentence()` 派生 `statModifier` 与技能 `desc`（信息优势 / 侦查攻击技能名保留，描述写明施加「精准」/「露馅」与数值、持续时长）；`BattleStatus` 新增 `kind`/`desc`，`id` = `precision`/`exposed`、`skillId` 保留技能 id；`makeStatus(skill, sourceId, appliedSeq)` 从状态真值生成；`status-apply` 事件新增 `statusId/statusName/statusKind/statusDesc`；战斗记录/浮字/`statusLines()` 全部显示具名状态 + 增益/减益 + 效果 + 剩余行动。同 id 刷新/同行动不误扣/`effectiveCrit`/`effectiveDodge` 口径不变。
+- **图鉴双方 + 状态表**：`src/battle/codex-entries.ts` 扩展 `side: 'party' | 'enemy'`、`instances`（当前状态）；我方来自 `state.party` + `setup.party[].skills`（7 项实时属性，crit/dodge 用 `effectiveCrit/effectiveDodge`，无技能优雅显示「无 / 当前没有可用技能」）；敌方仍按 `codexId` 去重（未知怪 `instances` 置空、属性/技能/摘要全 `？？？`、详情多「状态 ？？？」）；新增 `buildBattleCodexStatusTable(state, activeBuffs)`（当前生效：我方每个单位 + 敌方每个存活实例 `#n`；状态说明表从 `BATTLE_STATUS_DEFS` 生成；`run.activeBuffs` 持续效果；`activeCount=0` 明确提示）、`buildBattleCodexView(setup, state, known, { activeBuffs })` 一次性快照。`src/ui/battle-ch01-modals.ts` 列表按我方/敌方分组 + 底部「状态表 · 双方 buff / debuff」入口，详情加「当前状态」，新增 `view: 'status'` 状态表页（`battle-codex-status` Scroll + 0 位移 Column）；`BattleCodexHandle` 保留 285 接口并扩展 `openStatusTable`/`selectedSide`。`src/scenes/battle-ch01-scene.ts` 的 `openCodex()` 改调 `buildBattleCodexView(this.setup, this.state, this.knownEnemies, { activeBuffs: this.run.activeBuffs })`。285 未知怪隐私与交互、286 警觉条代码均未动。
+- **护栏**：`test/battle-miner-units.test.ts`（23 条；新增状态真值/命名/类型/描述/数值同源、`makeStatus` 字段、事件字段、日志/`statusLines`、刷新/到期/生效链路）；`test/battle-codex-detail.test.ts`（21 条；新增我方条目装配、第一场无技能空态、我方/敌方实时状态、状态表（#n/空态/状态说明/持久效果/快照刷新）、未知状态隐私、源码接线与不硬编码状态文案）。
+- **验证**：`pnpm check` exit 0（`.evidence/email/287/check.log`）：主 vitest **306 文件 / 3221 用例**全绿；vendor 13/281、11/314、28/426、18/404；assets **443 key / 443 url**；pass-grid 通过。真 Chromium 390×844 DPR2 触屏（临时端口 5287 / 独立缓存 `/tmp/avm-287-vite-cache`；`.evidence/email/287/verify-mail-287.mjs`）**85 / 85 项通过、console error 0、localStorage 逐键不变**，报告 `.evidence/email/287/report.json`，截图 6 张：`01-codex-list-390x844.png`（我方周全 + 敌方巡逻/清除/守卫分组 4 整行）、`02-codex-detail-party-zhouquan-390x844.png`（7 项实时属性：闪避 0 暴击 4 + 普通攻击/解离突刺 + 当前 露馅）、`03-codex-detail-enemy-patrol-390x844.png`（矿工·巡逻单元 7 项实时属性：闪避 11 暴击 16 + 信息优势/侦查攻击完整描述 + #1/#2 精准）、`04-codex-status-table-390x844.png`（双方当前生效 + 持续效果 + 状态说明表）、`05-codex-detail-unknown-390x844.png`（未知详情全问号/剪影/状态 ？？？）、`06-codex-status-empty-390x844.png`（空态提示 + 状态说明表仍全）。实测触屏点按行/详情/返回/状态表/关闭、Tab 首行 → ArrowDown → Enter 进详情 → Tab 返回 → Enter 回列表、Tab 到状态表按钮 Enter 进入、Esc/遮罩关闭、MODAL_NO_AUTOFOCUS、预览 localStorage 前后一致；状态与数值来自预览内存构造（精准/露馅、+8/+8、−6/−6、剩余 1 次行动、来源）。
+- **判断/遗留**：按任务默认保持现有数值与时长（精准 +8/+8、露馅 −6/−6，turns 1），没有按「精准只影响暴击、露馅只影响闪避」收窄；若产品希望语义收窄需用户另行拍板。未新增图片/音频资源，未改数值/AI。
