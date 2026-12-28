@@ -1686,7 +1686,7 @@ export class BattleCh01Scene extends UIScene {
           attacks: art === 'miner-patrol' ? BATTLE_MINER_PATROL_ATTACKS : BATTLE_MINER_GUARD_ATTACKS,
           displayScale: meta.displayScale,
           figureHeight: meta.figureHeight,
-          shadowWidth: 156,
+          shadowWidth: art === 'miner-guard' ? 104 : 76,
           placeholder: 'enemy',
         };
       }
@@ -1699,7 +1699,7 @@ export class BattleCh01Scene extends UIScene {
           attacks: BATTLE_MINER_ATTACKS,
           displayScale: BATTLE_MINER_ART.displayScale,
           figureHeight: BATTLE_MINER_ART.figureHeight,
-          shadowWidth: 168,
+          shadowWidth: 80,
           placeholder: 'enemy',
         };
       }
@@ -1722,7 +1722,7 @@ export class BattleCh01Scene extends UIScene {
       attacks: BATTLE_MINER_ATTACKS,
       displayScale: BATTLE_MINER_ART.displayScale,
       figureHeight: BATTLE_MINER_ART.figureHeight,
-      shadowWidth: 168,
+      shadowWidth: 80,
       placeholder: 'enemy',
     };
   }

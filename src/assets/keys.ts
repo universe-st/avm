@@ -1089,7 +1089,8 @@ export const BATTLE_PLAYER_STRIKES = {
 /** 矿工战斗八向的显示元数据。 */
 export const BATTLE_MINER_ART = {
   dirs: BATTLE_ASSET_KEYS.miner.dirs,
-  displayScale: 0.7,
+  /** 与周全同档：371 × 0.458 ≈ 170 屏显高（2026-12-28 用户：缩小到和周全差不多）。 */
+  displayScale: 0.458,
   figureHeight: 371,
   /** 兜底单面图的显示缩放（128×160 原图放大到约 256 高）。 */
   fallbackScale: 2,
@@ -1098,13 +1099,13 @@ export const BATTLE_MINER_ART = {
 /** 矿工·巡逻单元 / 守卫单元 的战斗八向显示元数据（同矿工基准 272×400 / 图高 371 / 底边 394）。 */
 export const BATTLE_MINER_PATROL_ART = {
   dirs: BATTLE_ASSET_KEYS.minerPatrol.dirs,
-  displayScale: 0.7,
+  displayScale: 0.458,
   figureHeight: 371,
 } as const;
 
 export const BATTLE_MINER_GUARD_ART = {
   dirs: BATTLE_ASSET_KEYS.minerGuard.dirs,
-  displayScale: 0.7,
+  displayScale: 0.458,
   figureHeight: 371,
 } as const;
 

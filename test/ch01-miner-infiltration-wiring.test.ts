@@ -3,11 +3,13 @@ import { readFileSync } from 'node:fs';
 import {
   BATTLE_HEAD_FOR_ART,
   BATTLE_HEAD_KEYS,
+  BATTLE_MINER_ART,
   BATTLE_MINER_ATTACKS,
   BATTLE_MINER_GUARD_ART,
   BATTLE_MINER_GUARD_ATTACKS,
   BATTLE_MINER_PATROL_ART,
   BATTLE_MINER_PATROL_ATTACKS,
+  BATTLE_PLAYER_ART,
   enemyAttackStripFor,
 } from '../src/assets/keys';
 import { MINER_INFILTRATION_BEATS } from '../src/story/ch01-miner-infiltration';
@@ -74,6 +76,18 @@ describe('矿工蚀变：首次对话与场景接线', () => {
     expect(SCENE).toContain("art === 'miner-patrol' || art === 'miner-guard'");
     expect(KEYS).toContain("'miner-patrol'");
     expect(KEYS).toContain("'miner-guard'");
+  });
+
+  it('普通矿工屏显高与周全同档（371 × 0.458 ≈ 170，不再用 0.7/260 撑大）', () => {
+    for (const art of [BATTLE_MINER_ART, BATTLE_MINER_PATROL_ART, BATTLE_MINER_GUARD_ART]) {
+      expect(art.displayScale).toBeCloseTo(0.458, 3);
+      expect(Math.round(art.figureHeight * art.displayScale)).toBe(170);
+    }
+    expect(BATTLE_MINER_ART.displayScale).toBeCloseTo(BATTLE_PLAYER_ART.displayScale, 3);
+    // 阴影/柔光池随体型一起收，不再按 0.7 时代的 150+ 宽画。
+    expect(SCENE).toContain("shadowWidth: art === 'miner-guard' ? 104 : 76");
+    expect(SCENE).not.toContain('shadowWidth: 156');
+    expect(SCENE).not.toContain('shadowWidth: 168');
   });
 
   it('三种矿工 assets 已登记进战斗资源包（battle.common 承载矿工，battle.kitchen 承载新矿工）', () => {
