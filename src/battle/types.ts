@@ -347,14 +347,16 @@ export interface BattleUnit {
 
 /** 挂在一个单位上的临时属性修正；到期在它完成自己的行动时统一扣。 */
 export interface BattleStatus {
-  /** 状态 id（具名状态定义 id，如 `precision` / `exposed`；重复施加刷新同一条，不叠加）。 */
+  /** 状态 id（具名状态定义 id，如 `precision` / `exposed`）。 */
   readonly id: string;
   readonly skillId: string;
   /** 展示名称（精准 / 露馅），来自状态定义真值。 */
   readonly name: string;
   /** 增益 / 减益。 */
   readonly kind: BattleStatusKind;
-  /** 效果 + 持续规则说明（来自状态定义真值）。 */
+  /** 同 id 重复施加是否可叠加（来自状态定义真值；未具名兜底默认 false）。 */
+  readonly stackable: boolean;
+  /** 效果 + 持续规则 + 叠加规则说明（来自状态定义真值）。 */
   readonly desc: string;
   /** 施加者实例 id。 */
   readonly sourceId: string;

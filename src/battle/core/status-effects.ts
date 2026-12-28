@@ -1,8 +1,15 @@
-import type { BattleStatus, BattleStatusKind, BattleUnit, SkillStatModifier } from '../types';
+import type {
+  BattleStatus,
+  BattleStatusKind,
+  BattleUnit,
+  SkillKind,
+  SkillStatModifier,
+} from '../types';
 import {
   formatStatusEffectText,
   getBattleStatusDef,
   statusDurationText,
+  statusStackableText,
 } from '../data/statuses';
 
 /**
@@ -11,7 +18,8 @@ import {
  * - `effectiveCrit` / `effectiveDodge` = 基础值 + 全部状态增减，夹到 ≥0；
  * - 状态到期：目标完成一次自己的行动时统一扣 1（`appliedSeq` 相同的同回合自增益不扣），
  *   扣到 0 移除。`turns: 1` 即「持续到目标下一回合结束」。
- * - 同一 `id` 重复施加刷新持续时间，不叠加数值。
+ * - 不可叠加（`stackable: false`）：同一 `id` 重复施加刷新持续时间，不叠加数值；
+ * - 可叠加（`stackable: true`）：同一 `id` 再次施加新增一层独立实例，数值按层累加、到期各自独立。
  */
 
 export function statusTotals(
@@ -37,8 +45,32 @@ export function effectiveDodge(unit: Pick<BattleUnit, 'dodge' | 'statuses'>): nu
 export interface StatusSkillSource {
   readonly id: string;
   readonly name: string;
+  readonly kind?: SkillKind;
   readonly statusId?: string;
   readonly statModifier?: SkillStatModifier;
+}
+
+/**
+ * 技能将施加的状态 id（统一口径，与 `makeStatus` 一致）：
+ * - `statusId` 命中具名状态定义 → 该定义 id；
+ * - 否则带 `statModifier` 或 `kind: 'buff'` → 走旧兜底，状态 id = 技能 id；
+ * - 纯伤害技能（无具名状态、无 `statModifier`）→ null（不施加状态）。
+ */
+export function skillAppliedStatusId(skill: StatusSkillSource): string | null {
+  const def = getBattleStatusDef(skill.statusId);
+  if (def) return def.id;
+  if (skill.kind === 'buff' || skill.statModifier !== undefined) return skill.id;
+  return null;
+}
+
+/** 目标是否已经带有「该技能将施加的状态」（AI 选招统一口径）。 */
+export function unitHasStatusFromSkill(
+  unit: Pick<BattleUnit, 'statuses'>,
+  skill: StatusSkillSource,
+): boolean {
+  const id = skillAppliedStatusId(skill);
+  if (id === null) return false;
+  return (unit.statuses ?? []).some((status) => status.id === id);
 }
 
 /**
@@ -60,6 +92,7 @@ export function makeStatus(
       skillId: skill.id,
       name: def.name,
       kind: def.kind,
+      stackable: def.stackable,
       desc: def.desc,
       sourceId,
       critDelta: def.critDelta,
@@ -77,7 +110,8 @@ export function makeStatus(
     skillId: skill.id,
     name: skill.name,
     kind,
-    desc: `${effectText}，${durationText}。`,
+    stackable: false,
+    desc: `${effectText}，${durationText}，${statusStackableText(false)}。`,
     sourceId,
     critDelta: modifier.critDelta,
     dodgeDelta: modifier.dodgeDelta,
@@ -86,9 +120,14 @@ export function makeStatus(
   };
 }
 
-/** 施加/刷新一条状态：同 id 刷新持续时间（取较大剩余行动数），不叠加。 */
+/**
+ * 施加状态：
+ * - 可叠加 → 新增一层独立实例（各自 remainingTurns / appliedSeq / 来源）；
+ * - 不可叠加 → 同 id 刷新持续时间（取较大剩余行动数），数值不重复累计。
+ */
 export function applyStatus(unit: BattleUnit, status: BattleStatus): BattleUnit {
   const list = unit.statuses ?? [];
+  if (status.stackable) return { ...unit, statuses: [...list, status] };
   const existing = list.find((entry) => entry.id === status.id);
   const next = existing
     ? list.map((entry) =>

@@ -154,11 +154,13 @@ describe('小白图鉴 · 技能信息装配（uid=285）', () => {
     expect(info.desc).toContain('暴击点 +8');
     expect(info.desc).toContain('闪避点 +8');
     expect(info.desc).toContain('持续到目标下一回合结束');
+    expect(info.desc).toContain('不可叠加');
     const scout = codexSkillView('miner.patrol.scout');
     expect(scout.desc).toContain('露馅');
     expect(scout.desc).toContain('暴击点 −6');
     expect(scout.desc).toContain('闪避点 −6');
     expect(scout.desc).toContain('持续到目标下一回合结束');
+    expect(scout.desc).toContain('不可叠加');
   });
 
   it('未知技能 id 回落到 resolveSkill 的兜底条目，仍带可显示的描述', () => {
@@ -325,6 +327,8 @@ describe('小白图鉴 · 我方与敌方同时展示（uid=287）', () => {
       name: '精准',
       kind: 'buff',
       kindLabel: '增益',
+      stackable: false,
+      stackableText: '不可叠加',
       effectText: '暴击点 +8、闪避点 +8',
       desc: BATTLE_STATUS_DEFS.precision.desc,
       remainingTurns: 1,
@@ -361,6 +365,8 @@ describe('小白图鉴 · 我方与敌方同时展示（uid=287）', () => {
       name: '露馅',
       kind: 'debuff',
       kindLabel: '减益',
+      stackable: false,
+      stackableText: '不可叠加',
       effectText: '暴击点 −6、闪避点 −6',
       remainingTurns: 1,
       sourceId: 'zhou-quan',
@@ -464,6 +470,8 @@ describe('小白图鉴 · 状态表（双方当前生效 + 状态说明，uid=28
       name: '精准',
       kind: 'buff',
       kindLabel: '增益',
+      stackable: false,
+      stackableText: '不可叠加',
       critDelta: 8,
       dodgeDelta: 8,
       effectText: '暴击点 +8、闪避点 +8',
@@ -475,6 +483,8 @@ describe('小白图鉴 · 状态表（双方当前生效 + 状态说明，uid=28
       name: '露馅',
       kind: 'debuff',
       kindLabel: '减益',
+      stackable: false,
+      stackableText: '不可叠加',
       critDelta: -6,
       dodgeDelta: -6,
       effectText: '暴击点 −6、闪避点 −6',

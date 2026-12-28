@@ -6,7 +6,7 @@ import type {
   SkillDef,
 } from '../types';
 import { resolveSkill } from '../data/skills';
-import { effectiveCrit } from './status-effects';
+import { effectiveCrit, unitHasStatusFromSkill } from './status-effects';
 import {
   facingFromPoints,
   formatSlots,
@@ -62,11 +62,14 @@ export function planEnemyIntent(
   const ready = (skill: SkillDef): boolean => (enemy.cooldowns[skill.id] ?? 0) <= 0;
   // 伤害招：只从 attack 类型（省略 kind 的旧数据同义）里按命中形状挑；被动不参与选招。
   const attacks = skills.filter((skill) => (skill.kind ?? 'attack') === 'attack');
-  const single = attacks.find((skill) => skill.hit === 'single-front' && ready(skill));
-  const arc = attacks.find((skill) => skill.hit === 'front-arc' && ready(skill));
-  const aoe = attacks.find((skill) => skill.hit === 'all-slots' && ready(skill));
+  // 带 debuff 的攻击技能：目标已带该状态时本轮不施放（不对同一目标重复挂）。
+  const attackUsable = (skill: SkillDef): boolean =>
+    ready(skill) && !unitHasStatusFromSkill(target, skill);
+  const single = attacks.find((skill) => skill.hit === 'single-front' && attackUsable(skill));
+  const arc = attacks.find((skill) => skill.hit === 'front-arc' && attackUsable(skill));
+  const aoe = attacks.find((skill) => skill.hit === 'all-slots' && attackUsable(skill));
   const buff = skills.find((skill) => skill.kind === 'buff' && ready(skill));
-  const buffTarget = buff ? pickBuffTarget(state, enemy) : null;
+  const buffTarget = buff ? pickBuffTarget(state, enemy, buff) : null;
 
   const adjacent = isAdjacentSlot(enemy.slot, target.slot);
 
@@ -180,10 +183,17 @@ function skillIntent(
 
 /**
  * 辅助技能的目标：优先「除自己外当前有效暴击点最高」的存活友方（平局按 id 字典序），
- * 没有其他友方时允许拿自己当目标（列表里只剩自己）。
+ * 但**跳过已经带有该技能所施加状态**的单位；其他友方都不合法时才考虑自己，
+ * 自己已有该状态或没有合法目标时返回 null（本轮不施放）。
  */
-function pickBuffTarget(state: BattleState, enemy: BattleUnit): BattleUnit | null {
-  const allies = state.enemies.filter((unit) => unit.hp > 0 && unit.id !== enemy.id);
+function pickBuffTarget(
+  state: BattleState,
+  enemy: BattleUnit,
+  skill: SkillDef,
+): BattleUnit | null {
+  const allies = state.enemies.filter(
+    (unit) => unit.hp > 0 && unit.id !== enemy.id && !unitHasStatusFromSkill(unit, skill),
+  );
   if (allies.length > 0) {
     return [...allies].sort((a, b) => {
       const diff = effectiveCrit(b) - effectiveCrit(a);
@@ -191,7 +201,8 @@ function pickBuffTarget(state: BattleState, enemy: BattleUnit): BattleUnit | nul
       return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
     })[0]!;
   }
-  return state.enemies.find((unit) => unit.id === enemy.id && unit.hp > 0) ?? null;
+  const self = state.enemies.find((unit) => unit.id === enemy.id && unit.hp > 0);
+  return self && !unitHasStatusFromSkill(self, skill) ? self : null;
 }
 
 function buffIntent(skill: SkillDef, enemy: BattleUnit, target: BattleUnit): EnemyIntent {

@@ -1554,12 +1554,12 @@ function codexSkillBlock(skill: BattleCodexSkill): void {
   });
 }
 
-/** 状态一行：▲/▼ + 名称（增益/减益）+ 效果 + 剩余行动数；详情可附来源技能名。 */
+/** 状态一行：▲/▼ + 名称（增益/减益）· 叠加分类 + 效果 + 剩余行动数；详情可附来源技能名。 */
 function codexStatusLine(status: BattleCodexStatus, includeSkill: boolean): string {
   const mark = status.kind === 'buff' ? '▲' : '▼';
   const source = status.sourceName ?? status.sourceId;
   const skill = includeSkill ? `「${status.skillName}」` : '';
-  return `${mark} ${status.name}（${status.kindLabel}）　${status.effectText}，还剩 ${status.remainingTurns} 次自己的行动 · 来源：${source}${skill}`;
+  return `${mark} ${status.name}（${status.kindLabel}）· ${status.stackableText}　${status.effectText}，还剩 ${status.remainingTurns} 次自己的行动 · 来源：${source}${skill}`;
 }
 
 /** 详情页「当前状态」：逐实例列出（同类型多只标 #n）；未知怪调用方已挡掉。 */
@@ -1900,6 +1900,7 @@ export function openBattleCodex(
                       size: 'xs',
                       tone: def.kind === 'buff' ? 'primary' : 'danger',
                     });
+                    Text(def.stackableText, { size: 'xs', tone: 'muted' });
                   });
                   Text(def.desc, { size: 'sm', tone: 'muted', wrap: true });
                 },

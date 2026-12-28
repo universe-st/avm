@@ -1,6 +1,10 @@
 import type { BattleSetup, BattleUnit } from '../battle/types';
 import { effectiveCrit, effectiveDodge } from '../battle/core/status-effects';
-import { formatStatusEffectText, statusKindLabel } from '../battle/data/statuses';
+import {
+  formatStatusEffectText,
+  statusKindLabel,
+  statusStackableText,
+} from '../battle/data/statuses';
 import { critChance, critDamageBonus, dodgeChance } from '../rpg/attributes';
 import { buffBonusText, type ActiveBuff } from '../rpg/items';
 
@@ -29,7 +33,7 @@ export function statusLines(player: BattleUnit, buffs: readonly ActiveBuff[]): s
   for (const status of player.statuses ?? []) {
     const mark = status.kind === 'buff' ? '▲' : '▼';
     lines.push(
-      `${mark} ${status.name}（${statusKindLabel(status.kind)}）　${formatStatusEffectText(status)}，还剩 ${status.remainingTurns} 次自己的行动。`,
+      `${mark} ${status.name}（${statusKindLabel(status.kind)}）· ${statusStackableText(status.stackable)}　${formatStatusEffectText(status)}，还剩 ${status.remainingTurns} 次自己的行动。`,
     );
   }
   // 每个持续效果展开自己的加成（暴击 / 防御 / 速度），不要一律写成「暴击 +N」。

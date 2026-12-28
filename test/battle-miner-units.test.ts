@@ -16,7 +16,10 @@ import {
   effectiveCrit,
   effectiveDodge,
   makeStatus,
+  skillAppliedStatusId,
+  statusTotals,
   tickStatusesOnActionEnd,
+  unitHasStatusFromSkill,
 } from '../src/battle/core/status-effects';
 import {
   GUARD_PROTOCOL_CHANCE,
@@ -28,6 +31,7 @@ import {
   BATTLE_STATUS_DEFS,
   formatStatusEffectText,
   statusKindLabel,
+  statusStackableText,
 } from '../src/battle/data/statuses';
 import { statusLines } from '../src/ui/battle-status';
 import { defaultParty } from '../src/battle/data/party';
@@ -117,6 +121,7 @@ describe('普通矿工模板（三种并列为同一水准）', () => {
     expect(info.desc).toContain('暴击点 +8');
     expect(info.desc).toContain('闪避点 +8');
     expect(info.desc).toContain('持续到目标下一回合结束');
+    expect(info.desc).toContain('不可叠加');
     const scout = resolveSkill('miner.patrol.scout');
     expect(scout.kind ?? 'attack').toBe('attack');
     expect(scout.hit).toBe('single-front');
@@ -129,6 +134,7 @@ describe('普通矿工模板（三种并列为同一水准）', () => {
     expect(scout.desc).toContain('暴击点 −6');
     expect(scout.desc).toContain('闪避点 −6');
     expect(scout.desc).toContain('持续到目标下一回合结束');
+    expect(scout.desc).toContain('不可叠加');
     const fist = resolveSkill('miner.guard.fist');
     expect(fist.hit).toBe('single-front');
     expect(fist.power).toBe(1);
@@ -146,10 +152,12 @@ describe('普通矿工模板（三种并列为同一水准）', () => {
       critDelta: 8,
       dodgeDelta: 8,
       turns: 1,
+      stackable: false,
+      stackableText: '不可叠加',
     });
     expect(precision.effectText).toBe('暴击点 +8、闪避点 +8');
     expect(precision.durationText).toBe('持续到目标下一回合结束');
-    expect(precision.desc).toBe('暴击点 +8、闪避点 +8，持续到目标下一回合结束。');
+    expect(precision.desc).toBe('暴击点 +8、闪避点 +8，持续到目标下一回合结束，不可叠加。');
     const exposed = BATTLE_STATUS_DEFS.exposed;
     expect(exposed).toMatchObject({
       id: 'exposed',
@@ -158,12 +166,16 @@ describe('普通矿工模板（三种并列为同一水准）', () => {
       critDelta: -6,
       dodgeDelta: -6,
       turns: 1,
+      stackable: false,
+      stackableText: '不可叠加',
     });
     expect(exposed.effectText).toBe('暴击点 −6、闪避点 −6');
     expect(exposed.durationText).toBe('持续到目标下一回合结束');
-    expect(exposed.desc).toBe('暴击点 −6、闪避点 −6，持续到目标下一回合结束。');
+    expect(exposed.desc).toBe('暴击点 −6、闪避点 −6，持续到目标下一回合结束，不可叠加。');
     expect(statusKindLabel('buff')).toBe('增益');
     expect(statusKindLabel('debuff')).toBe('减益');
+    expect(statusStackableText(true)).toBe('可叠加');
+    expect(statusStackableText(false)).toBe('不可叠加');
     for (const [skillId, statusId, def] of [
       ['miner.patrol.info', 'precision', precision],
       ['miner.patrol.scout', 'exposed', exposed],
@@ -178,6 +190,7 @@ describe('普通矿工模板（三种并列为同一水准）', () => {
       expect(skill.desc, skillId).toContain(`「${def.name}」`);
       expect(skill.desc, skillId).toContain(def.effectText);
       expect(skill.desc, skillId).toContain(def.durationText);
+      expect(skill.desc, skillId).toContain(def.stackableText);
     }
   });
 });
@@ -216,6 +229,7 @@ describe('临时属性修正（状态）纯逻辑', () => {
       skillId: 'miner.patrol.info',
       name: '精准',
       kind: 'buff',
+      stackable: false,
       desc: BATTLE_STATUS_DEFS.precision.desc,
       sourceId: 'p',
       critDelta: 8,
@@ -257,6 +271,78 @@ describe('临时属性修正（状态）纯逻辑', () => {
     expect(refreshed.statuses![0]!.kind).toBe('buff');
     expect(refreshed.statuses![0]!.remainingTurns).toBe(2);
     expect(effectiveCrit(refreshed)).toBe(18);
+    expect(refreshed.statuses![0]!.sourceId).toBe('b');
+    expect(statusTotals(refreshed)).toEqual({ crit: 8, dodge: 8 });
+  });
+
+  it('可叠加状态：同 id 再次施加新增独立层，数值按层累计、各层独立递减与清理', () => {
+    const stackable = (
+      sourceId: string,
+      appliedSeq: number,
+      remainingTurns: number,
+    ) => ({
+      ...makeStatus(INFO_SKILL, sourceId, appliedSeq),
+      id: 'stackable-test',
+      stackable: true,
+      remainingTurns,
+    });
+    const one = applyStatus(base, stackable('a', 1, 3));
+    const two = applyStatus(one, stackable('b', 2, 1));
+    expect(two.statuses).toHaveLength(2);
+    expect(two.statuses!.map((status) => status.sourceId)).toEqual(['a', 'b']);
+    expect(two.statuses!.map((status) => status.remainingTurns)).toEqual([3, 1]);
+    expect(two.statuses!.map((status) => status.appliedSeq)).toEqual([1, 2]);
+    expect(statusTotals(two)).toEqual({ crit: 16, dodge: 16 });
+    expect(effectiveCrit(two)).toBe(26);
+    expect(effectiveDodge(two)).toBe(18);
+
+    // 第一次行动结束（seq=2）：第一层 3→2，第二层同行动施加不扣。
+    const afterTwo = tickStatusesOnActionEnd(two, 2);
+    expect(afterTwo.statuses!.map((status) => status.remainingTurns)).toEqual([2, 1]);
+    expect(effectiveCrit(afterTwo)).toBe(26);
+    // 第二次行动结束（seq=3）：第一层 2→1，第二层 1→0 清理，只剩一层。
+    const afterThree = tickStatusesOnActionEnd(afterTwo, 3);
+    expect(afterThree.statuses).toHaveLength(1);
+    expect(afterThree.statuses![0]!.sourceId).toBe('a');
+    expect(afterThree.statuses![0]!.remainingTurns).toBe(1);
+    expect(effectiveCrit(afterThree)).toBe(18);
+    // 第三次行动结束（seq=4）：最后一层到期清空。
+    expect(tickStatusesOnActionEnd(afterThree, 4).statuses ?? []).toHaveLength(0);
+  });
+
+  it('未具名兜底状态默认不可叠加（重复施加只刷新同一条）', () => {
+    const legacySkill = {
+      id: 'legacy.skill',
+      name: '旧招',
+      statModifier: { critDelta: 4, dodgeDelta: 0, turns: 1 },
+    };
+    const status = makeStatus(legacySkill, 'a', 1);
+    expect(status.id).toBe('legacy.skill');
+    expect(status.stackable).toBe(false);
+    expect(status.desc).toBe('暴击点 +4，持续到目标下一回合结束，不可叠加。');
+    const twice = applyStatus(applyStatus(base, status), makeStatus(legacySkill, 'b', 2));
+    expect(twice.statuses).toHaveLength(1);
+    expect(statusTotals(twice)).toEqual({ crit: 4, dodge: 0 });
+  });
+
+  it('技能将施加的状态 id 统一口径：具名 / statModifier 旧兜底 / 纯伤害 null', () => {
+    expect(skillAppliedStatusId(INFO_SKILL)).toBe('precision');
+    expect(skillAppliedStatusId(SCOUT_SKILL)).toBe('exposed');
+    expect(skillAppliedStatusId(resolveSkill(PLAYER_SKILL_BASIC))).toBeNull();
+    expect(
+      skillAppliedStatusId({
+        id: 'legacy.attack',
+        name: '旧攻击',
+        statModifier: { critDelta: -2, dodgeDelta: 0, turns: 1 },
+      }),
+    ).toBe('legacy.attack');
+    expect(skillAppliedStatusId({ id: 'legacy.buff', name: '旧增益', kind: 'buff' })).toBe(
+      'legacy.buff',
+    );
+    const withPrecision = applyStatus(base, makeStatus(INFO_SKILL, 'p', 1));
+    expect(unitHasStatusFromSkill(withPrecision, INFO_SKILL)).toBe(true);
+    expect(unitHasStatusFromSkill(withPrecision, SCOUT_SKILL)).toBe(false);
+    expect(unitHasStatusFromSkill(withPrecision, resolveSkill(PLAYER_SKILL_BASIC))).toBe(false);
   });
 
   it('同一行动内给自己施加的状态，不在这次行动结束时立即扣掉', () => {
@@ -325,6 +411,81 @@ describe('新矿工 AI 选招', () => {
       skillId: 'miner.patrol.info',
       targetId: 'patrol-1',
     });
+  });
+
+  it('信息优势跳过已带精准的友方，改选次高有效暴击；其他友方都不合法才考虑自己，自己也有则不再放', () => {
+    const setup = fixture([
+      enemyOf('patrol', 'patrol-1', { slot: 'upperLeft' }),
+      enemyOf('guard', 'guard-1', { slot: 'center', crit: 5 }),
+      enemyOf('clear', 'clear-1', { slot: 'upperRight', crit: 20 }),
+    ]);
+    const baseState = createBattle(setup, 1);
+    const cooling = {
+      ...baseState,
+      enemies: baseState.enemies.map((unit) =>
+        unit.id === 'patrol-1' ? { ...unit, cooldowns: { 'miner.patrol.scout': 2 } } : unit,
+      ),
+    };
+    const withStatus = (state: BattleState, ids: string[]) => ({
+      ...state,
+      enemies: state.enemies.map((unit) =>
+        ids.includes(unit.id)
+          ? applyStatus(unit, makeStatus(INFO_SKILL, 'patrol-1', 1))
+          : unit,
+      ),
+    });
+    // clear-1（暴击最高）已有精准 → 选 guard-1。
+    const skipTop = withStatus(cooling, ['clear-1']);
+    expect(planEnemyIntent(skipTop, setup, 'patrol-1')).toMatchObject({
+      kind: 'buff',
+      skillId: 'miner.patrol.info',
+      targetId: 'guard-1',
+    });
+    // 其他友方都有精准、自己还没有 → 给自己。
+    const othersOnly = withStatus(cooling, ['clear-1', 'guard-1']);
+    expect(planEnemyIntent(othersOnly, setup, 'patrol-1')).toMatchObject({
+      kind: 'buff',
+      skillId: 'miner.patrol.info',
+      targetId: 'patrol-1',
+    });
+    // 所有友方（含自己）都有精准 → 本轮不施放（相邻等待）。
+    const everyone = withStatus(cooling, ['clear-1', 'guard-1', 'patrol-1']);
+    expect(planEnemyIntent(everyone, setup, 'patrol-1')).toBeNull();
+  });
+
+  it('目标已有露馅时不重复放侦查攻击：回落可用辅助技能 / 追击走位 / 等待', () => {
+    const soloSetup = fixture([enemyOf('patrol', 'patrol-1', { slot: 'upperLeft' })]);
+    const solo = createBattle(soloSetup, 1);
+    const playerExposed = {
+      ...solo,
+      party: solo.party.map((unit) => applyStatus(unit, makeStatus(SCOUT_SKILL, 'patrol-1', 1))),
+    };
+    // 相邻且目标已有露馅 → 不选侦查攻击；信息优势可用则给自己。
+    expect(planEnemyIntent(playerExposed, soloSetup, 'patrol-1')).toMatchObject({
+      kind: 'buff',
+      skillId: 'miner.patrol.info',
+      targetId: 'patrol-1',
+    });
+    // 自己已有精准 ⇒ 没有任何合法辅助目标，相邻也没有可用攻击 → 等待（不重复挂露馅）。
+    const selfBuffed = {
+      ...playerExposed,
+      enemies: playerExposed.enemies.map((unit) =>
+        applyStatus(unit, makeStatus(INFO_SKILL, 'patrol-1', 1)),
+      ),
+    };
+    expect(planEnemyIntent(selfBuffed, soloSetup, 'patrol-1')).toBeNull();
+
+    // 不相邻：不重复挂露馅、辅助无合法目标 → 按追击规则走一步。
+    const farSetup = fixture([enemyOf('patrol', 'patrol-1', { slot: 'upperRight' })]);
+    const far = createBattle(farSetup, 1);
+    const farExposed = {
+      ...far,
+      party: far.party.map((unit) => applyStatus(unit, makeStatus(SCOUT_SKILL, 'patrol-1', 1))),
+      enemies: far.enemies.map((unit) =>
+        applyStatus(unit, makeStatus(INFO_SKILL, 'patrol-1', 1)),
+      ),
+    };
+    expect(planEnemyIntent(farExposed, farSetup, 'patrol-1')).toMatchObject({ kind: 'move' });
   });
 
   it('不相邻：先尝试信息优势；冷却后按追击走一步；都在冷却就等待', () => {
@@ -416,6 +577,7 @@ describe('信息优势 / 侦查攻击 的执行与到期', () => {
     expect(buffLog).toContain('暴击点 +8');
     expect(buffLog).toContain('闪避点 +8');
     expect(buffLog).toContain('持续到目标下一回合结束');
+    expect(buffLog).toContain('不可叠加');
     expect(effectiveCrit(guard)).toBe(13);
     expect(effectiveDodge(guard)).toBe(8);
 
@@ -516,11 +678,13 @@ describe('信息优势 / 侦查攻击 的执行与到期', () => {
     const debuffed = applyStatus(state.party[0]!, makeStatus(SCOUT_SKILL, 'patrol-1', 1));
     const debuffLines = statusLines(debuffed, []).join('\n');
     expect(debuffLines).toContain('▼ 露馅（减益）');
+    expect(debuffLines).toContain('不可叠加');
     expect(debuffLines).toContain('暴击点 −6、闪避点 −6');
     expect(debuffLines).toContain('还剩 1 次自己的行动');
     const buffed = applyStatus(state.party[0]!, makeStatus(INFO_SKILL, 'patrol-1', 1));
     const buffLines = statusLines(buffed, []).join('\n');
     expect(buffLines).toContain('▲ 精准（增益）');
+    expect(buffLines).toContain('不可叠加');
     expect(buffLines).toContain('暴击点 +8、闪避点 +8');
     expect(buffLines).toContain('还剩 1 次自己的行动');
   });

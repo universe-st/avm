@@ -21,6 +21,7 @@ import {
   BATTLE_STATUS_DEFS,
   formatStatusEffectText,
   statusKindLabel,
+  statusStackableText,
 } from './data/statuses';
 import { effectiveCrit, effectiveDodge } from './core/status-effects';
 import { buffBonusText, type ActiveBuff } from '../rpg/items';
@@ -52,6 +53,8 @@ export interface BattleCodexStatus {
   readonly name: string;
   readonly kind: BattleStatusKind;
   readonly kindLabel: string;
+  readonly stackable: boolean;
+  readonly stackableText: string;
   readonly critDelta: number;
   readonly dodgeDelta: number;
   /** 效果说明（如「暴击点 +8、闪避点 +8」）。 */
@@ -119,6 +122,8 @@ export interface BattleCodexStatusDefView {
   readonly name: string;
   readonly kind: BattleStatusKind;
   readonly kindLabel: string;
+  readonly stackable: boolean;
+  readonly stackableText: string;
   readonly critDelta: number;
   readonly dodgeDelta: number;
   readonly effectText: string;
@@ -192,6 +197,8 @@ function codexStatuses(
     name: status.name,
     kind: status.kind,
     kindLabel: statusKindLabel(status.kind),
+    stackable: status.stackable,
+    stackableText: statusStackableText(status.stackable),
     critDelta: status.critDelta,
     dodgeDelta: status.dodgeDelta,
     effectText: formatStatusEffectText(status),
@@ -338,6 +345,8 @@ export function codexStatusDefinitions(): BattleCodexStatusDefView[] {
     name: def.name,
     kind: def.kind,
     kindLabel: statusKindLabel(def.kind),
+    stackable: def.stackable,
+    stackableText: def.stackableText,
     critDelta: def.critDelta,
     dodgeDelta: def.dodgeDelta,
     effectText: def.effectText,

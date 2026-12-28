@@ -50,6 +50,7 @@
 - **信息优势 / 侦查攻击 / 铁拳进攻 / 防御协议**：见 §5.2、§5.7、§5.8。信息优势施加「精准」、侦查攻击命中施加「露馅」。
 - **遭遇战蚀变**：御膳房/慈宁宫遭遇战里每只梦域幻影（含援军）独立 10% 概率变成三种矿工之一（等概率 1/3）；开战播变化特效；首次（设备级）播四句小白/周全对话；`intro.target` 仍显示原幻影名。纯函数 `src/battle/data/miner-infiltration.ts`；预览旋钮 `infiltrate=1|0`。见 §7.5。
 - **小白图鉴双阵营 + 状态表（2026-12-28 邮件 uid=287）**：图鉴同时展示我方（`state.party`，默认全部可见）与敌方（按 `codexId` 去重、未知怪继续剪影+问号）；条目详情新增「当前状态」，列表底部有「状态表 · 双方 buff / debuff」入口，状态表展示双方当前生效状态（按实例，同类型多只 `#n`）与从状态定义真值生成的「状态说明表」。见 §4.1。
+- **状态叠加分类 + AI 不重复施放（2026-12-28 邮件 uid=288）**：buff/debuff 区分「可叠加 / 不可叠加」，巡逻单元的「精准」「露馅」均为**不可叠加**（数值 +8/+8、−6/−6 与持续回合不变）；`applyStatus` 对不可叠加同 id 刷新剩余行动数（取较大值、不累计数值），对可叠加新增独立层（各自剩余回合 / `appliedSeq` / 来源，数值按层累加、到期各自清理）。AI 选招统一按「目标是否已带该技能将施加的状态」过滤：辅助技能跳过已带状态的友方、带 debuff 的攻击技能不对已有该状态的目标重复施放（回落辅助 / 走位 / 等待）。见 §5.4、§5.7。
 - **取消「金吾卫＝矿工伪造」**：显示名改回「金吾卫」，codexId `guard-forged` → `guard-cining`（旧档图鉴映射迁移），掉落按正常幻影（忧虑的残片 ×1 + 识能碎屑 ×1）。矿工三单位统一掉 勤奋的残片 ×1 + 识能碎屑 ×2（`miner.clear-unit` 原「结晶」作废）。
 - **尺寸修订（2026-12-28 用户）**：三种普通矿工（含金殿清除单元）统一 `displayScale: 0.458`（人物高 371 × 0.458 ≈ 170 设计 px，与周全同档；原 0.7 ≈ 260 过大贴边）；`BATTLE_MINER_ART` / `BATTLE_MINER_PATROL_ART` / `BATTLE_MINER_GUARD_ART` 同值；`shadowWidth`：清除 80、巡逻 76、守卫 104（原 156/168）。**随后用户指出旧写实头身比例不合画风 → 三单位素材整体按 Q 版三头身重生成（0.1.123）**：清除 320×400×8 / 巡逻 272×400×8 / 守卫 448×400×8（图高均 371 / 底 394），6 条技能条程序化重出（sweep/thrust/quake/scout/fist 340×400、info 272×400），清单 `miner-chibi-manifest.json`、来源 `ASSET-CREDITS.md` §49。
 
@@ -270,15 +271,15 @@ hitPointsFor(origin, aim, hit): SlotId[]
   我方条目 id 前缀 `party:`（如 `party:zhou-quan`），`side: 'party'`；敌方仍按 `codexId` 去重并保留 `side: 'enemy'`。列表按 `codexListItems()`
   先「我方」组、后「敌方」组；每组标题行高 28，行仍为 592×136 整行可点/可聚焦，一屏最多 4 整行，视口按「整项（分组头/整行）底边」对齐，不切半行。
 - **当前状态（uid=287）**：每个已知条目带 `instances`（我方单个单位 / 敌方各存活实例；同类型多只标「名称#n」），每条状态带 `name / kind / kindLabel /
-  critDelta / dodgeDelta / effectText / desc / remainingTurns / skillId / skillName / sourceId / sourceName`。详情在技能下面增加「当前状态」：
-  有状态逐条显示 `▲/▼ 状态名（增益/减益）　效果，还剩 N 次自己的行动 · 来源：单位「技能」`；无状态明确显示
+  stackable / stackableText / critDelta / dodgeDelta / effectText / desc / remainingTurns / skillId / skillName / sourceId / sourceName`。详情在技能下面增加「当前状态」：
+  有状态逐条显示 `▲/▼ 状态名（增益/减益）· 叠加分类　效果，还剩 N 次自己的行动 · 来源：单位「技能」`；无状态明确显示
   「当前没有生效中的 buff / debuff。」。未知怪（`known === false`）的 `instances` 在装配时即置空，`codexVisibleInstances()` 也只对已知条目返回；
   详情显示「状态 ？？？」，不泄露真实状态、数值、来源技能或技能名/描述。
 - **状态表页（uid=287）**：列表底部入口「状态表 · 双方 buff / debuff」（`codex-status-open`）切到 `view: 'status'`（`battle-codex-status` Scroll，
   0 位移 Column 包裹）；打开图鉴时由 `buildBattleCodexView()` 按当前 `BattleState` + `run.activeBuffs` 一次性生成快照（重新打开即最新，无上一场残留）。
   「当前生效」逐条列出我方每个单位与敌方每个存活实例（`HP 当前/最大 · 暴击 实时 · 闪避 实时`、状态名/类型/效果/剩余行动/来源单位；来源只给单位名，
   不向未知怪泄露技能名），无状态时明确显示「当前没有生效中的 buff / debuff」；有 `run.activeBuffs` 时列「持续效果」（名称/加成/剩余场次）。
-  「状态说明表」从 `BATTLE_STATUS_DEFS` 生成：精准（增益）暴击点 +8、闪避点 +8，持续到目标下一回合结束；露馅（减益）暴击点 −6、闪避点 −6，同样持续到下一回合结束。
+  「状态说明表」从 `BATTLE_STATUS_DEFS` 生成（每行带 `stackableText` 标签）：精准（增益 · 不可叠加）暴击点 +8、闪避点 +8，持续到目标下一回合结束，不可叠加；露馅（减益 · 不可叠加）暴击点 −6、闪避点 −6，同样持续到下一回合结束，不可叠加。
   状态文案/数值不在 UI 硬编码；`BattleCodexHandle` 在 285 的 `openDetail` / `view` / `selectedId` 基础上扩展 `view: 'status'`、`openStatusTable`、`selectedSide`。
 - 护栏：`test/battle-codex-detail.test.ts`（技能装配/被动描述/未知隐私/弹窗源码级）与 `test/battle-codex.test.ts`；
   实机 390×844 证据 `.evidence/email/285/`。
@@ -308,8 +309,8 @@ hitPointsFor(origin, aim, hit): SlotId[]
 | | 钻头突进 `miner.thrust` | 只命中瞄准的那一个相邻点 | 18 | 2 次行动 |
 | | 核心脉冲 `miner.quake` | 全部 11 点 | 6 | 3 次行动 |
 | 矿工·清除单元（遭遇战版，atk 12） | 铁臂横扫 / 钻头突进 / 核心脉冲 | 同上 | 7 / 13 / 5 | 0 / 2 / 3 |
-| 矿工·巡逻单元（atk 11） | 信息优势 `miner.patrol.info` | 辅助：一名友方（含自己），施加「精准」buff | 暴击点 +8、闪避点 +8，持续到目标下一回合结束 | 2 |
-| | 侦查攻击 `miner.patrol.scout` | 只命中瞄准的那一个相邻点，命中后施加「露馅」debuff | 9；暴击点 −6、闪避点 −6，持续到目标下一回合结束 | 2 |
+| 矿工·巡逻单元（atk 11） | 信息优势 `miner.patrol.info` | 辅助：一名友方（含自己），施加「精准」buff（不可叠加） | 暴击点 +8、闪避点 +8，持续到目标下一回合结束，不可叠加 | 2 |
+| | 侦查攻击 `miner.patrol.scout` | 只命中瞄准的那一个相邻点，命中后施加「露馅」debuff（不可叠加） | 9；暴击点 −6、闪避点 −6，持续到目标下一回合结束，不可叠加 | 2 |
 | 矿工·守卫单元（atk 12） | 铁拳进攻 `miner.guard.fist` | 只命中瞄准的那一个相邻点 | 12 | 0 |
 | | 防御协议 `miner.guard.protocol`（被动） | 身边 1 距离友方被攻击前 | 30% 概率与其交换位置（见 §5.8） | 不占行动 |
 | 御厨·幻影（atk 10） | 菜刀横扫 `cook.sweep` | 正面+侧面（角差 <120°）的相邻点 | 8 | 0 |
@@ -339,11 +340,12 @@ hitPointsFor(origin, aim, hit): SlotId[]
 1. 目标 = 最近的玩家角色（11 点图 BFS 步数）；平局取 HP 低者 → id 字典序。
 2. 目标相邻：`single-front` → `front-arc` → `all-slots` 选冷却好的技能；都有冷却用第一个 0 冷却技能。
    - 2026-12-28 起：没有可出的伤害招时，若带冷却好的 `buff` 技能且有合法友方目标 → 放辅助技能（见下）；否则等待。
+   - 2026-12-28 邮件 uid=288 起：带 debuff 的攻击技能若原目标已带该技能将施加的状态（`statusId`，缺省回落 `statModifier` 时 id = 技能 id，统一走 `skillAppliedStatusId` / `unitHasStatusFromSkill`），该技能本轮不选（不对同一目标重复挂）；回落顺序不变——先看可用的辅助技能，其次等待/走位，冷却规则不变。
 3. 目标不相邻：
    - `all-slots` 冷却好 → 直接 AOE；
    - 否则 `buff` 冷却好且有合法目标 → 放辅助技能；
    - `chaser` 用 BFS 走一步缩短距离（避开占位）；无路可走 → **等待**（不空放）。
-   - `buff` 目标：除自己外「当前有效暴击点（`effectiveCrit`）最高」的存活友方（平局按 id 字典序）；没有其他友方时打自己。
+   - `buff` 目标：先过滤掉已带该技能将施加状态的单位；在合法友方里选「除自己外当前有效暴击点（`effectiveCrit`）最高」的存活友方（平局按 id 字典序）；其他友方都不合法时才考虑自己，自己已有该状态或没有任何合法目标时本轮不施放（回落走位/等待）。
 4. `behavior:'stationary'`：**够得着就守点**，够不着时允许空等**一拍**，之后必须放弃守点朝目标走
    （`BattleUnit.turnsSinceAttack > 0`）；默认 `chaser`。
    - 为什么要有这条：v3 删掉旧的「`maxRounds` → 协议判负」之后，站桩怪 + 没 AOE + 玩家站在它够不着的
@@ -358,21 +360,25 @@ hitPointsFor(origin, aim, hit): SlotId[]
 ### 5.7 临时属性修正 / 具名状态（暴击点 / 闪避点，2026-12-28；uid=287 具名化）
 
 - **状态定义真值**：`src/battle/data/statuses.ts` 的 `BATTLE_STATUS_DEFS` 是唯一来源：
-  - 「精准」`precision`：`kind: 'buff'`，暴击点 +8、闪避点 +8，`turns: 1`（持续到目标下一回合结束），
-    `desc: '暴击点 +8、闪避点 +8，持续到目标下一回合结束。'`——由 `miner.patrol.info`（信息优势）施加；
-  - 「露馅」`exposed`：`kind: 'debuff'`，暴击点 −6、闪避点 −6，`turns: 1`，`desc: '暴击点 −6、闪避点 −6，持续到目标下一回合结束。'`——
+  - 每个定义带叠加分类 `stackable: boolean` 与派生文案 `stackableText`（「可叠加」/「不可叠加」，`statusStackableText()` 是唯一派生函数），`desc` 末尾带上叠加规则；
+  - 「精准」`precision`：`kind: 'buff'`，暴击点 +8、闪避点 +8，`turns: 1`（持续到目标下一回合结束），`stackable: false`（不可叠加），
+    `desc: '暴击点 +8、闪避点 +8，持续到目标下一回合结束，不可叠加。'`——由 `miner.patrol.info`（信息优势）施加；
+  - 「露馅」`exposed`：`kind: 'debuff'`，暴击点 −6、闪避点 −6，`turns: 1`，`stackable: false`（不可叠加），`desc: '暴击点 −6、闪避点 −6，持续到目标下一回合结束，不可叠加。'`——
     由 `miner.patrol.scout`（侦查攻击）命中且目标存活时施加（被闪避/打空/目标死亡不施加）。
   状态名/类型/数值/回合/说明只在状态表写一份：`skills.ts` 的 `statusId` / `statModifier`（`statusModifierFor`）与技能 `desc`
   （`statusSkillSentence`）都从它派生，状态面板/战斗记录/图鉴状态表也读同一份。
-- `BattleStatus`：`{ id, skillId, name, kind, desc, sourceId, critDelta, dodgeDelta, remainingTurns, appliedSeq }`，挂在 `BattleUnit.statuses`；
+- `BattleStatus`：`{ id, skillId, name, kind, stackable, desc, sourceId, critDelta, dodgeDelta, remainingTurns, appliedSeq }`，挂在 `BattleUnit.statuses`；
   `id` 是状态定义 id（`precision` / `exposed`），`skillId` 仍是施加技能 id（`miner.patrol.info` / `miner.patrol.scout`）。
-  `SkillDef.statusId` 指向状态定义，`makeStatus(skill, sourceId, appliedSeq)` 从中取名称/类型/说明/数值/回合；无具名定义时保留旧兜底（技能名当状态名）。
+  `SkillDef.statusId` 指向状态定义，`makeStatus(skill, sourceId, appliedSeq)` 从中取名称/类型/叠加分类/说明/数值/回合；无具名定义时保留旧兜底（技能名当状态名），兜底状态 `stackable: false`（默认不可叠加）。
 - 有效值唯一口径：`effectiveCrit(unit)` / `effectiveDodge(unit)` = 基础值 + 全部状态增减，夹到 ≥0。`rollCrit`、`tryDodge`、状态面板、粉包/预估提示共用这一口径；**不要在别处直接拿 `unit.crit` / `unit.dodge` 进公式**。
 - 持续时间：目标**完成一次自己的行动**（攻击/移动/防御/待机/道具/怪物行动都算）后 `remainingTurns − 1`，到 0 移除。`turns: 1` = 「持续到目标下一回合结束」。
-- 同一状态 `id` 重复施加**刷新剩余行动数、不叠加点数**；`appliedSeq` 保证「同一行动内给自己加的状态」不在这次行动结束时立即扣掉（信息优势给自己时覆盖下一次自己的行动）。
+- **两种施加语义**（`applyStatus`）：
+  - 不可叠加（`stackable: false`）：同一 `id` 重复施加**刷新剩余行动数（取较大值）、不叠加点数**（仍只保留一条）；`appliedSeq` 保证「同一行动内给自己加的状态」不在这次行动结束时立即扣掉（信息优势给自己时覆盖下一次自己的行动）。
+  - 可叠加（`stackable: true`）：同一 `id` 再次施加**新增一层独立实例**，各自保留 `remainingTurns` / `appliedSeq` / `sourceId`；`statusTotals` / `effectiveCrit` / `effectiveDodge` 自然把每层数值相加，`tickStatusesOnActionEnd` 各层独立递减与到期清理。
+- **AI 不重复施放（仅 AI 选招，玩家侧无施加上状态的技能）**：统一 helper `skillAppliedStatusId(skill)`（具名 `statusId` → 定义 id；缺省走 `statModifier` / `kind:'buff'` 旧兜底 → 技能 id；纯伤害 → null）与 `unitHasStatusFromSkill(unit, skill)`（目标 `statuses` 已有同 id 即不合法）。辅助技能过滤已带该状态的友方（其他友方均不合法才考虑自己，自己也有则不放；无合法目标本轮不施放，回落相邻等待 / 不相邻走位或等待）；带 debuff 的攻击技能若原目标已带该状态则本轮不选（回落可用辅助技能，其次走位/等待，冷却规则不变）。AI 不按技能名写分支。
 - 来源：信息优势（施加「精准」+8/+8）；侦查攻击命中（施加「露馅」−6/−6）。
-- 展示：`BattleEvent.status-apply` 新增 `statusId / statusName / statusKind / statusDesc`；`statusLines()` 显示 `▲/▼ 状态名（增益/减益）　暴击点 ±N、闪避点 ±N，还剩 N 次自己的行动。`；
-  战斗记录文本同样带状态名/类型/效果与持续时长；图鉴条目与状态表从 `BattleStatus` 读取，不另写一套文案。
+- 展示：`BattleEvent.status-apply` 新增 `statusId / statusName / statusKind / statusDesc`；`statusLines()` 显示 `▲/▼ 状态名（增益/减益）· 可叠加/不可叠加　暴击点 ±N、闪避点 ±N，还剩 N 次自己的行动。`；
+  战斗记录文本同样带状态名/类型/效果、持续时长与叠加规则（走 `status.desc`）；图鉴条目与状态表从 `BattleStatus` / `BATTLE_STATUS_DEFS` 读取，状态说明表视图新增 `stackable` / `stackableText` 并在模态里展示，不另写一套文案。
 
 ### 5.8 防御协议（矿工·守卫单元被动，2026-12-28）
 
