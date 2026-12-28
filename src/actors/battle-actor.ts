@@ -33,6 +33,12 @@ export interface BattleStrikeStrip {
   readonly hitFreezeMs?: number;
   /** 帧内内容中心 x / 帧宽；宽帧（突刺）要设，否则脚底中心会横跳。省略 0.5。 */
   readonly originX?: number;
+  /**
+   * 相对角色站姿基准的额外显示倍率（默认 1）。
+   * AI 序列把大动作+特效塞进 340×400 帧时整段会缩小，首帧站立高低于 371；
+   * 用 scale 把出招帧的站立高拉回与站姿一致（baseScale × scale），收势后恢复 baseScale。
+   */
+  readonly scale?: number;
 }
 
 export interface BattleActorArt {
@@ -338,7 +344,8 @@ export class BattleActor {
     // 镜像时 origin 也要镜像：setFlipX 是绕 origin 翻，1-originX 才能让身体中心不横跳。
     const originX = strip.originX ?? 0.5;
     this.sprite.setOrigin(flip ? 1 - originX : originX, 0.985);
-    this.sprite.setScale(this.baseScale);
+    // AI 技能条整段可能为容纳大动作/特效而缩小；缩放乘回基准，避免出招瞬间人物变矮。
+    this.sprite.setScale(this.baseScale * (strip.scale ?? 1));
     this.sprite.setFlipX(flip);
     this.attackElapsed = 0;
     this.attackFrame = 0;

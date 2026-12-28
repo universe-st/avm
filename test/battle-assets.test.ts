@@ -13,6 +13,8 @@ import {
   BATTLE_MINER_PATROL_ART,
   BATTLE_COOK_ATTACKS,
   BATTLE_MINER_ATTACKS,
+  BATTLE_MINER_GUARD_ATTACKS,
+  BATTLE_MINER_PATROL_ATTACKS,
   BATTLE_PLAYER_ART,
   KITCHEN_CAST,
 } from '../src/assets/keys';
@@ -199,18 +201,32 @@ describe('battle v2 assets', () => {
     }
   });
 
-  it('ships one left-facing 12-frame sheet per miner skill, under 4096', () => {
-    const battle: BundleId[] = ['battle.common'];
-    for (const [skillId, meta] of Object.entries(BATTLE_MINER_ATTACKS)) {
-      const size = webpSize(read(battle, meta.key));
-      expect(size, skillId).toEqual({
-        width: meta.frameWidth * meta.frameCount,
-        height: 400,
-      });
-      expect(size.width, skillId).toBeLessThan(4096);
-      expect(meta.originX, skillId).toBeGreaterThan(0);
-      expect(meta.originX, skillId).toBeLessThan(1);
+  it('ships one left-facing 12-frame AI sheet per miner skill, under 4096, all 340×400', () => {
+    const tables: Array<{ bundle: BundleId; table: Record<string, (typeof BATTLE_MINER_ATTACKS)[string]> }> = [
+      { bundle: 'battle.common', table: BATTLE_MINER_ATTACKS },
+      { bundle: 'battle.kitchen', table: BATTLE_MINER_PATROL_ATTACKS },
+      { bundle: 'battle.kitchen', table: BATTLE_MINER_GUARD_ATTACKS },
+    ];
+    let count = 0;
+    for (const { bundle, table } of tables) {
+      for (const [skillId, meta] of Object.entries(table)) {
+        count += 1;
+        const size = webpSize(read([bundle], meta.key));
+        expect(meta.frameCount, skillId).toBe(12);
+        expect(meta.frameWidth, skillId).toBe(340);
+        expect(size, skillId).toEqual({
+          width: meta.frameWidth * meta.frameCount,
+          height: 400,
+        });
+        expect(size.width, skillId).toBeLessThan(4096);
+        expect(meta.originX, skillId).toBeGreaterThan(0);
+        expect(meta.originX, skillId).toBeLessThan(1);
+        // AI 序列整段等比缩小后，用 scale 把首帧站立高拉回 371 基准（出招不缩小人物）。
+        expect(meta.scale, skillId).toBeGreaterThan(0);
+        expect(meta.scale, skillId).toBeLessThan(1.5);
+      }
     }
+    expect(count).toBe(6);
   });
 
   it('ships one left-facing 10-frame sheet per cook skill, under 4096', () => {

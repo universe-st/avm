@@ -109,7 +109,7 @@ describe('矿工蚀变：首次对话与场景接线', () => {
     }
   });
 
-  it('Q 版三头身重生成清单：8 向统一 371/394、帧宽 320/272/448，6 条程序化帧条与 keys 逐项一致', () => {
+  it('Q 版三头身重生成清单：8 向统一 371/394、帧宽 320/272/448，6 条 AI 动作帧条与 keys 逐项一致', () => {
     const manifest = JSON.parse(
       readFileSync('assets-src/character/battle/miner-chibi-manifest.json', 'utf8'),
     ) as {
@@ -127,6 +127,9 @@ describe('矿工蚀变：首次对话与场景接线', () => {
         frameWidth: number;
         hitFrame: number;
         originX: number;
+        scale: number;
+        firstFrameHeight: number;
+        effectiveFirstFrameHeight: number;
         touchEdges: string[];
       }>;
     };
@@ -151,6 +154,9 @@ describe('矿工蚀变：首次对话与场景接线', () => {
         expect(entry!.hitFrame, skill).toBe(meta.hitFrame);
         expect(meta.originX, skill).toBeDefined();
         expect(entry!.originX, skill).toBeCloseTo(meta.originX!, 5);
+        expect(meta.scale, skill).toBeDefined();
+        expect(entry!.scale, skill).toBeCloseTo(meta.scale!, 4);
+        expect(entry!.effectiveFirstFrameHeight, skill).toBeCloseTo(371, 1);
         expect(entry!.touchEdges, skill).toEqual([]);
       }
     }

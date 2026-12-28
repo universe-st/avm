@@ -69,21 +69,24 @@ UNITS = [
 ]
 
 ANIMATIONS = [
-    ("miner.sweep", "miner_sweep.json", "public/assets/img/character/battle/miner_attack_sweep.webp", "矿工·清除单元", "钻臂横扫（程序化）"),
-    ("miner.thrust", "miner_thrust.json", "public/assets/img/character/battle/miner_attack_thrust.webp", "矿工·清除单元", "钻头突进（程序化）"),
-    ("miner.quake", "miner_quake.json", "public/assets/img/character/battle/miner_attack_quake.webp", "矿工·清除单元", "砸地冲击（程序化）"),
-    ("miner.patrol.scout", "patrol_scout.json", "public/assets/img/character/battle/miner_patrol_attack_scout.webp", "矿工·巡逻单元", "侦查攻击（程序化）"),
-    ("miner.patrol.info", "patrol_info.json", "public/assets/img/character/battle/miner_patrol_attack_info.webp", "矿工·巡逻单元", "信息优势（程序化）"),
-    ("miner.guard.fist", "guard_fist.json", "public/assets/img/character/battle/miner_guard_attack_fist.webp", "矿工·守卫单元", "铁拳进攻（程序化）"),
+    ("miner.sweep", "miner_sweep.json", "public/assets/img/character/battle/miner_attack_sweep.webp", "矿工·清除单元", "钻臂横扫（AI 序列 v3 smy77s6cec9af1a，严格左侧身；重拍版）"),
+    ("miner.thrust", "miner_thrust.json", "public/assets/img/character/battle/miner_attack_thrust.webp", "矿工·清除单元", "钻头突进（AI 序列 smy77nakw2b689d）"),
+    ("miner.quake", "miner_quake.json", "public/assets/img/character/battle/miner_attack_quake.webp", "矿工·清除单元", "核心脉冲砸地（AI 序列 smy77nal372a6ac）"),
+    ("miner.patrol.scout", "patrol_scout.json", "public/assets/img/character/battle/miner_patrol_attack_scout.webp", "矿工·巡逻单元", "侦查攻击（AI 序列 smy77nalb4e71d0）"),
+    ("miner.patrol.info", "patrol_info.json", "public/assets/img/character/battle/miner_patrol_attack_info.webp", "矿工·巡逻单元", "信息优势（AI 序列 smy77nali196ff4）"),
+    ("miner.guard.fist", "guard_fist.json", "public/assets/img/character/battle/miner_guard_attack_fist.webp", "矿工·守卫单元", "铁拳进攻（AI 序列 v3 smy77s6c422f6e4，严格左侧身单臂直拳）"),
 ]
 
 
 def stats_for(path: Path) -> dict:
     j = json.loads(path.read_text())
+    first = j["measured"]["firstFrameHeight"]
+    scale = round(371 / first, 4)
     return {
         "file": j["file"], "frameWidth": j["frameWidth"], "frameHeight": j["frameHeight"],
         "frames": j["frames"], "hitFrame": j["hitFrame"], "originX": j["originX"],
-        "sheet": j["sheet"], "firstFrameHeight": j["measured"]["firstFrameHeight"],
+        "sheet": j["sheet"], "firstFrameHeight": first, "scale": scale,
+        "effectiveFirstFrameHeight": round(first * scale, 1),
         "bottomMin": j["measured"]["bottomMin"], "bottomMax": j["measured"]["bottomMax"],
         "touchEdges": j["measured"]["touchEdges"], "jobId": j["jobId"],
     }
@@ -119,14 +122,28 @@ def main() -> None:
     manifest = {
         "schema": "avm-miner-chibi-manifest@1",
         "generatedAt": datetime.now().astimezone().isoformat(timespec="seconds"),
-        "reason": "2026-12-28 用户：普通矿工缩小后头身比例不符合一贯画风，重新生成素材（Q版三头身，与周全/御厨一致的圆润卡通比例）。",
+        "reason": "2026-12-28 用户：普通矿工缩小后头身比例不符合一贯画风，重新生成素材（Q版三头身，与周全/御厨一致的圆润卡通比例）；随后追加「全面美化三个矿工的攻击动作和特效，可生成素材。」→ 6 条技能帧条改用 MiniMax-H3 AI 动作序列并叠加 runtime 特效；再追加「幻影变成矿工时候也要有特效和音效」→ 蚀变专属 SFX + 蓄力/显形两段特效。",
         "display": {"displayScale": 0.458, "figureHeight": 371, "frameHeight": 400, "bottom": 394, "note": "与周全同档屏显高约170设计px；帧宽因 Q 版大头而分别为 320/272/448。"},
         "generationStack": {
             "image": {"module": "game-material-master/image", "model": "doubao-seedream-5-5-261028", "size": "2048x2048", "count": 2, "refs": ["zhou_q_proportion_style.png（Q版三头身比例参考）", "对应单元旧写实立绘（材质/配色/装备身份参考）"], "keyColor": "#00FF00"},
             "spriteTurn": {"module": "game-material-master/sprite", "mode": "turn", "backend": "minimax", "frames": 32, "safePlate": "source-plate --fit-long 1700 缩进 2048 纯绿画布；守卫先裁掉黑边"},
             "static": {"script": ".dsh/skills/avm-8dir-sprite/scripts/make-static-sprite.py", "out": "public/assets/img/character/battle/{miner,miner-patrol,miner-guard}/*.png", "whiteFix": "guard 白底：边界连通浅灰白 + 面积≥400 的封闭浅色背景洞 → #00FF00 后再抽"},
             "heads": {"script": "tools/make-battle-heads.py", "only": "miner,miner_patrol,miner_guard", "note": "巡逻改回默认 40%/22% 裁切（Q版大头）；产物 128×128"},
-            "attackStrips": {"generator": "tools/make-q-miner-attacks.py（清除 3 条 + 巡逻侦查）与 tools/make-miner-patrol-guard.py fallback-fist/fallback-info（守卫铁拳、巡逻信息优势）", "note": "全部从新 Q 版静态左向图程序化生成 12 帧；无 AI 重绘，头身比例全程一致；首帧高 371（quake 351 因空中/落地并集），底边≤394，touchEdges=[]。"},
+            "attackStrips": {
+                "generator": "game-material-master sequence（MiniMax-H3 优云智算，4s 1080P，promptOptimizer=false，12 帧）+ tools/make-miner-patrol-guard.py sheet（整段单缩放、首帧高基准、全片同一倍率、满量 despill）",
+                "jobs": {"miner.sweep": "smy77s6cec9af1a", "miner.thrust": "smy77nakw2b689d", "miner.quake": "smy77nal372a6ac", "miner.patrol.scout": "smy77nalb4e71d0", "miner.patrol.info": "smy77nali196ff4", "miner.guard.fist": "smy77s6c422f6e4"},
+                "note": "6 条全部改回 AI 动作序列（青色/金橙弧光、砸地火焰、黄绿扫描、雷达环、铁拳直击均为序列自带动作光效）；首帧站立被动作/特效并集压小的条目由 keys.ts scale 倍率在 playStrike 中拉回 371 基准（收势恢复 baseScale）。12×340=4080<4096；touchEdges=[]。",
+            },
+            "runtimeFx": {"file": "src/ui/miner-strike-fx.ts", "note": "命中帧叠加方向冲击弧/地环裂纹/火星金属碎片/信标连线/轻震；信息优势施法加雷达环+连线；不用全屏闪白；全部透传 reduced（只留静态图形）。"},
+            "infiltrationFx": {
+                "sfxJob": "fmy78iyjcb6d244",
+                "sfxTake": "kmy78jelv842f30",
+                "sfxRaw": "1.79s / 44.1kHz / stereo mp3（.evidence/miner-attack-fx/sfx-raw 留底）",
+                "sfxPolish": "ffmpeg atrim 0.105–1.70s + volume 3.2dB + 首尾淡入淡出 + alimiter；输出 24kHz mono 112k mp3：1.595s / 23,565 B / mean −19.0dB / max −4.2dB",
+                "sfxAsset": "public/assets/audio/sfx/battle_infiltration.mp3（audio.sfx.battle_infiltration，battle.common）",
+                "runtime": "src/ui/miner-infil-fx.ts（playInfiltrationChargeFx / playInfiltrationRevealFx）+ battle-ch01-scene.ts animateInfiltration：蓄力 360ms → 换装显形 280ms 补间，专属音效 rate 1.15、首只音量 0.64/后续 0.5",
+                "note": "幻影→矿工蚀变时：换装前暗红地环/故障条/火星，换装瞬间白金光柱+白/金/红三环+碎屑，新矿工从 1.16× 站姿倍率弹性落位；不用全屏闪白；reduced 下仍播专属音效、只留静态图形。",
+            },
         },
         "units": units,
         "animations": anims,
@@ -134,6 +151,8 @@ def main() -> None:
             "work": ".evidence/character/battle/q_work/",
             "plates": ["assets-src/character/battle/miner_clear_q_turn_source_green.webp", "assets-src/character/battle/miner_patrol_q_turn_source_green.webp", "assets-src/character/battle/miner_guard_q_turn_source_green.webp"],
             "boards": [".evidence/character/battle/q_work/static8-board.png", ".evidence/character/battle/q_work/heads.png", ".evidence/character/battle/q_work/attack-contact.png", ".evidence/character/battle/q_work/guard-turn-originals/"],
+            "aiBoards": [".evidence/character/battle/q_attack2/ai-large-v1.png", ".evidence/character/battle/q_attack2/ai-strips-v1.png", ".evidence/character/battle/q_attack2/ai-v3-board.png"],
+            "infiltrationBoard": ".evidence/miner-attack-fx/board-infiltration.jpg",
         },
     }
     out = ROOT / "assets-src/character/battle/miner-chibi-manifest.json"

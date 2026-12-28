@@ -2497,6 +2497,14 @@ export const BUNDLES: Record<BundleId, BundleDef> = {
         tags: ['battle', 'sfx'],
       },
       {
+        key: 'audio.sfx.battle_infiltration',
+        kind: 'audio',
+        url: 'assets/audio/sfx/battle_infiltration.mp3',
+        required: false,
+        label: '战斗音效 · 矿工蚀变',
+        tags: ['battle', 'sfx'],
+      },
+      {
         // 专属闪避音（邮件 uid=274）：两场战斗 + 沙盒共用，放 battle.common；合成脚本 tools/make-dodge-sfx.py。
         key: 'audio.sfx.battle_dodge',
         kind: 'audio',

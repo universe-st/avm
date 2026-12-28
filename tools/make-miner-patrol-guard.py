@@ -70,6 +70,30 @@ OUT_DIR = ROOT / "public/assets/img/character/battle"
 ASSET_DIR = ROOT / "assets-src/character/battle"
 
 SKILLS = {
+    "miner.sweep": {
+        "unit": "clear",
+        "label": "钻臂横扫",
+        "file": "miner_attack_sweep.webp",
+        "hit": 5,
+        "reference": "public/assets/img/character/battle/miner/miner_left.png",
+        "note": "Q版清除单元 AI 动作序列（MiniMax-H3，严格左侧身不转体）：钻头臂从右上向左下横扫，自带黄橙弧光；帧宽 340。",
+    },
+    "miner.thrust": {
+        "unit": "clear",
+        "label": "钻头突进",
+        "file": "miner_attack_thrust.webp",
+        "hit": 5,
+        "reference": "public/assets/img/character/battle/miner/miner_left.png",
+        "note": "Q版清除单元 AI 动作序列：蓄力→前倾钻头直线突刺→命中火花→回收，帧宽 340。",
+    },
+    "miner.quake": {
+        "unit": "clear",
+        "label": "核心脉冲·砸地",
+        "file": "miner_attack_quake.webp",
+        "hit": 5,
+        "reference": "public/assets/img/character/battle/miner/miner_left.png",
+        "note": "Q版清除单元 AI 动作序列：举钻蓄力→原地小跳→砸地火焰爆发→起身回位，帧宽 340。",
+    },
     "patrol.scout": {
         "unit": "patrol",
         "label": "侦查攻击",

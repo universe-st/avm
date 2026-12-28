@@ -238,6 +238,22 @@ describe('BattleActor 待机与朝向', () => {
     expect(state.sprite.flipX).toBe(false);
   });
 
+  it('AI 帧条的 scale 只在出招时乘到基准缩放，收势后回到当前朝向的 baseScale', () => {
+    const scene = fakeScene();
+    const actor = new BattleActor(scene as never, art(), feet, { reduced: false, maxFeetY: 400 });
+    actor.setFacing('right'); // baseScale 0.8
+    actor.playStrike({ ...strip, scale: 1.25 }, { reduced: false }, () => {}, () => {});
+    expect(state.sprite.key).toBe('strike.strip');
+    expect(state.sprite.scaleX).toBeCloseTo(1.0, 5); // 0.8 × 1.25
+    state.events[0]!.callback();
+    for (let tick = 0; tick < 4; tick += 1) {
+      state.now += 50;
+      state.events[0]!.callback();
+    }
+    expect(state.sprite.key).toBe('dir.right');
+    expect(state.sprite.scaleX).toBe(0.8);
+  });
+
   it('死亡后不再重启呼吸', () => {
     const scene = fakeScene();
     const actor = new BattleActor(scene as never, art(), feet, { reduced: false, maxFeetY: 400 });

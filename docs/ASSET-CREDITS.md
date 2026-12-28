@@ -1937,3 +1937,51 @@ v2 起改成每人一张、纯绿幕底（方便抠像），替换原来的 2×2
      - `tools/make-miner-patrol-guard.py fallback-fist / fallback-info`（对新静态重跑）：`miner_guard_attack_fist.webp`（340×400，4080×400，hit 5，originX 0.6）、`miner_patrol_attack_info.webp`（272×400，3264×400，hit 4，originX 0.47243）。
 - **清单/工具/护栏**：`assets-src/character/battle/miner-chibi-manifest.json`（`tools/build-miner-chibi-manifest.py` 可重生成，含各向 bbox、6 条 stats、picks/镜像/白底修补记录）；底板 `static8-board.png`、头像 `heads.png`、帧条 `attack-contact.png` 在 `.evidence/character/battle/q_work/`；`test/battle-assets.test.ts`（320/272/448×400 与 0.458）、`test/ch01-miner-infiltration-wiring.test.ts`（清单↔keys 逐项对拍）。
 - **复核**：Seedream / MiniMax 生成素材按火山方舟与优云智算商用条款复核；商店页注明「AI 生成美术」。
+
+## 50. 矿工六招全面美化 + 幻影蚀变特效与专属音效（2026-12-28 晚）
+
+- **用户追加**：「全面美化三个矿工的攻击动作和特效，可生成素材。」→ 随后又追加：「幻影变成矿工时候也要有特效和音效」。
+- **本节取代 §49 的第 6 条（六条程序化技能帧条）**；§49 的三单位 Q 版静态 8 向、头像与比例口径仍然有效。§48 的旧写实素材只作历史记录。**不改任何战斗数值、技能判定、选招与冷却**。
+
+### 50.1 六条 AI 动作帧条（MiniMax-H3 优云智算，4s / 1080P / promptOptimizer=false）
+
+- 首帧：`tools/make-miner-patrol-guard.py plate` 把 Q 版左向静态（清除 `miner_left.png` 320×400 / 巡逻 `miner_patrol_left.png` 272×400 / 守卫 `miner_guard_left.png` 448×400）放进 1080×1440 纯绿画布（人物高 780 / 脚底 y=1160 / 中心 x=600），存 `.evidence/character/battle/q_attack2/plates/miner{,_patrol,_guard}_left_green.png`（取证，不入库；可复现）。
+- `game-material-master/sequence`（首帧图生视频，12 帧；`tools/make-miner-patrol-guard.py sheet` 单缩放、首帧高基准、满量 despill → WebP q92）。全部 12×340×400=4080×400<4096（手机纹理上限），`touchEdges=[]`。
+- 最终采用 job（v1/v2 中转向正面或推镜过猛的弃用，sweep/fist 改严格侧身重跑）：
+
+| 技能 | 帧条文件 | 最终 job | hitFrame | originX | 首帧高→scale | 备注 |
+| --- | --- | --- | --- | --- | --- | --- |
+| 清除·铁臂横扫 | `miner_attack_sweep.webp` | `smy77s6cec9af1a`（v3） | 5 | 0.69565 | 360 → 1.0306 | 严格左侧身，金橙弧光横扫；v1/v2 因出招中转向正面弃用 |
+| 清除·钻头突进 | `miner_attack_thrust.webp` | `smy77nakw2b689d` | 5 | 0.69339 | 342 → 1.0848 | 钻头前刺 + 冷白/金橙冲刺光 |
+| 清除·核心脉冲 | `miner_attack_quake.webp` | `smy77nal372a6ac` | 5 | 0.66828 | 299 → 1.2408 | 跃起砸地，橙红爆发与地环由序列自带 |
+| 巡逻·侦查攻击 | `miner_patrol_attack_scout.webp` | `smy77nalb4e71d0` | 5 | 0.62609 | 364 → 1.0192 | 黄绿独眼扫描锥 + 突进斩痕 |
+| 巡逻·信息优势 | `miner_patrol_attack_info.webp` | `smy77nali196ff4` | 4 | 0.6064 | 310 → 1.1968 | 雷达盘/头环扫描，新增帧宽 340（旧 272）；v1 出招中略转向镜头，保留观感较好版 |
+| 守卫·铁拳进攻 | `miner_guard_attack_fist.webp` | `smy77s6c422f6e4`（v3） | 4 | 0.56618 | 282 → 1.3156 | 严格左侧身、单臂直拳，铁盾护体；早期几次转正面/收盾弃用 |
+
+- 六条均记录在 `assets-src/character/battle/miner-chibi-manifest.json` 的 `generationStack.attackStrips`（`tools/build-miner-chibi-manifest.py` 重生成）；raw keyed 帧与 stats 在 `.evidence/character/battle/stats/` 及 `~/.dsh/game-material-master/sequence-assets/<job>/`；候选/帧条板 `.evidence/character/battle/q_attack2/`。
+- **帧条缩放契约**：AI 动作/特效并集让首帧站立高度只有 282–364（<371），于是 `BattleAttackSheetMeta` / `BattleStrikeStrip` 新增可选 `scale`，`BattleActor.playStrike` 仅出招期间 `setScale(baseScale * (strip.scale ?? 1))`，收势 `finishAttack()` 恢复 `baseScale`；效果是每招**首帧站立图高 371×0.458≈170 设计px** 与站姿一致（实测六招命中帧 scaleX=0.4720/0.4968/0.5683/0.4668/0.5481/0.6025，分别等于 0.458×上表倍率）。站姿、朝向、阴影宽度、目标选区、闪避判定均不变。
+
+### 50.2 命中/施法叠加特效（`src/ui/miner-strike-fx.ts`）
+
+- 接线：`src/scenes/battle-ch01-scene.ts` 的 `animateEnemySkill` 在**命中回调且未闪避**时调用 `playMinerSkillImpactFx`（闪避时不叠）；`miner.patrol.info` 在施法帧条播放前调用 `playMinerInfoCastFx`（施法中雷达环 + 施法者→目标信标连线）。`seed = this.seed + this.state.seq` 确定性；随 `actionSpeed` 缩放时长。
+- 各技能叠加（不替代序列自带动作光效，只强化命中阅读）：
+  - `miner.sweep`：金橙方向冲击弧 + 火星/金属碎片 + 轻震；
+  - `miner.thrust`：冷白/青色突刺光刃 + 钻头火花 + 金橙碎星 + 轻震；
+  - `miner.quake`：三层扩散地环（220/320/425 半径）+ 地面裂纹 + 火光/尘屑 + 重震；
+  - `miner.patrol.scout`：黄绿扫描锥残影 + 红白短斩 + 数据粒子 + 轻震；
+  - `miner.patrol.info`：雷达环 + 信标连线 + 数据粒子（施法，不需命中）；
+  - `miner.guard.fist`：金红铁拳冲击锥 + 双环 + 金属碎片 + 重震。
+- **刻意不用 `cameras.main.flash`**：实机命中瞬间会整屏泛黄/遮角色；改为局部光弧/环/粒子（镜头震动保留，`reduced` 关闭）。`test/miner-strike-fx.test.ts` 护栏：6 个命中分支、信息优势独立入口、无 flash/无 `Math.random`、`reduced` 透传、`scale` 仅 `playStrike` 使用并在 `finishAttack` 复原。
+
+### 50.3 幻影→矿工蚀变：专属音效 + 两段式特效
+
+- **音效（真实计费，Seed-Audio `seed-audio-1.0`）**：job **`fmy78iyjcb6d244`**，take **`kmy78jelv842f30`**（1.79s / 44.1kHz stereo mp3 / 30,137 B；raw 留底 `.evidence/miner-attack-fx/sfx-raw/`）。提示词：数字故障「滋啦」+玻璃脆响 → 金属齿轮/液压逐级上紧 → 低沉带失真「咚」重击+灼热金属尾音 → 两声金属锁定「咔、叮」；悬疑压迫、无音乐/人声/滑稽音。
+- 后期（单声道 24kHz / 112k）：`ffmpeg -i raw.mp3 -af "atrim=start=0.105:end=1.70,asetpts=PTS-STARTPTS,volume=3.2dB,afade=t=in:st=0:d=0.012,afade=t=out:st=1.50:d=0.085,alimiter=limit=0.85" -ac 1 -ar 24000 -c:a libmp3lame -b:a 112k` → `public/assets/audio/sfx/battle_infiltration.mp3`：**1.595s / 23,565 B / 24kHz mono / mean −19.0 dB / max −4.2 dB**（删掉原始 0.123s 前导静音与尾静音，与战斗 SFX 基线同档）。
+- 接入：`BATTLE_ASSET_KEYS.sfx.infiltration = 'audio.sfx.battle_infiltration'`，登记 `battle.common`（三场战斗 + 沙盒共用）。`animateInfiltration` 不再用 `sfx.blink`：每只台上幻影换装前播专属音效（第一只音量 0.64、后续 0.5，`rate 1.15`，多只强制全变时避免叠响过载），`reduced` 下仍播放；`test/miner-infiltration-fx.test.ts` 护栏。
+- **特效（`src/ui/miner-infil-fx.ts`）**：
+  - 蓄力（换贴图前 360ms，`reduced` 100ms）：旧幻影 `flash(0xd0425a)` + 浮动「矿工侵蚀……」+ 暗红地环 + 胸口橙红环 + 红/青故障扫描条（`glitchBars`）+ 红火星 + 轻震（140ms / 0.006）。
+  - 显形（`replaceEnemyActor` 后）：白/金/暗红三色环（白 148 / 红 205 / 金 112、78，半径设计px，45ms 延迟红环）+ 竖向红晕白芯光柱（`revealBeam`）+ 故障条 + 金/白/红火星 + 钢灰金属碎片 + 震动（230ms / 0.009）；新矿工 `flash(0xffffff)` 并从 1.16×站姿倍率 alpha 0.28→1 用 280ms `Cubic.easeOut` 交叉显形，`onComplete` 才进入下一只。全程不用全屏闪白；`reduced` 只留静态图形并立即交回回合循环。
+- **实机验证**：`.evidence/miner-attack-fx/`（`report.json`、`verify.log`、`shots/hit-*.png`、`shots/infil-*.png`、`board-infiltration.jpg`）；强制 8 只蚀变时台上 4 只逐只触发专属音效（`probe.sfx` 记录 ≥4 次、音量/倍率正确）、4 次 `replaceEnemyActor`、`cache.audio.exists('audio.sfx.battle_infiltration')` 时长 1.595s；六招命中帧抓拍 + 缩放核对 + 6 视口布局 + reduced + 蚀变全部通过，console error 0。
+
+- **自动检查**：`pnpm check` exit 0（`.evidence/miner-attack-fx/check.log`）：主 vitest **303 文件 / 3177 用例**（新增 `miner-strike-fx` 4 条、`miner-infiltration-fx` 4 条），vendor 281/314/426/404，assets **443 key / 443 url**。真 Chromium 20/20、console error 0，证据 `.evidence/miner-attack-fx/`。
+- **复核**：Seedream / MiniMax-H3 / Seed-Audio 生成素材按火山方舟、优云智算与火山引擎商用条款复核；商店页注明「AI 生成美术 / 音效」。

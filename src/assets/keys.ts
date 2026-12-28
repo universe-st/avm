@@ -978,6 +978,8 @@ export const BATTLE_ASSET_KEYS = {
     backstab: 'audio.sfx.battle_backstab',
     guard: 'audio.sfx.battle_guard',
     blink: 'audio.sfx.battle_blink',
+    /** 幻影蚀变成矿工的专属变身音（2026-12-28：数字故障→金属变形→重击锁定，约 1.6s）。 */
+    infiltration: 'audio.sfx.battle_infiltration',
     /** 专属闪避音（邮件 uid=274）：短促「嗖/呼」闪身声，不再复用 blink 变调。 */
     dodge: 'audio.sfx.battle_dodge',
     turn: 'audio.sfx.battle_turn',
@@ -1163,6 +1165,12 @@ export interface BattleAttackSheetMeta {
   readonly hitFrame: number;
   /** 帧内内容中心 x / 帧宽；宽帧（突刺）要设，播放时临时改 origin。 */
   readonly originX?: number;
+  /**
+   * 播放时相对角色站姿基准的额外倍率（默认 1）。
+   * AI 序列把大动作/特效一起塞进 340×400 帧时，整段会等比缩小；用它把首帧站立高拉回 371 基准，
+   * 避免出招瞬间人物突然比站姿矮一截（战斗演员 playStrike 用 baseScale × scale 播放，收势后恢复）。
+   */
+  readonly scale?: number;
 }
 
 export const BATTLE_MINER_ATTACKS: Readonly<Record<string, BattleAttackSheetMeta>> = {
@@ -1172,9 +1180,10 @@ export const BATTLE_MINER_ATTACKS: Readonly<Record<string, BattleAttackSheetMeta
     frameWidth: 340,
     frameHeight: 400,
     frameMs: 55,
-    // Q 版程序化横扫（2026-12-28 重生成）：f05 弧光峰值命中；统计见 .evidence/character/battle/stats/miner_sweep.json。
+    // Q 版 AI 动作序列（MiniMax-H3 v3 严格左侧身，2026-12-28 晚重制）：f05 横扫弧光峰值命中。
     hitFrame: 5,
-    originX: 0.52647,
+    originX: 0.69565,
+    scale: 1.0306,
   },
   'miner.thrust': {
     key: BATTLE_ASSET_KEYS.monsterAttacks.minerThrust,
@@ -1182,8 +1191,10 @@ export const BATTLE_MINER_ATTACKS: Readonly<Record<string, BattleAttackSheetMeta
     frameWidth: 340,
     frameHeight: 400,
     frameMs: 55,
+    // AI 动作序列（f05 钻头刺出+命中火花）；f04-f08 保持前伸。
     hitFrame: 5,
-    originX: 0.57941,
+    originX: 0.69339,
+    scale: 1.0848,
   },
   'miner.quake': {
     key: BATTLE_ASSET_KEYS.monsterAttacks.minerQuake,
@@ -1191,9 +1202,10 @@ export const BATTLE_MINER_ATTACKS: Readonly<Record<string, BattleAttackSheetMeta
     frameWidth: 340,
     frameHeight: 400,
     frameMs: 55,
-    // Q 版程序化砸地：f06 第一次触地；空中/落地让 union 稍高，首帧站立 351（基线 371）。
-    hitFrame: 6,
-    originX: 0.4978,
+    // AI 动作序列：f05 砸地火焰爆发；f04 腾空、f05-f08 压低、f10-f11 回位。
+    hitFrame: 5,
+    originX: 0.66828,
+    scale: 1.2408,
   },
 };
 
@@ -1205,19 +1217,21 @@ export const BATTLE_MINER_PATROL_ATTACKS: Readonly<Record<string, BattleAttackSh
     frameWidth: 340,
     frameHeight: 400,
     frameMs: 55,
-    // Q 版程序化突进（2026-12-28 重生成）：f05 前伸+扫描锥峰值；统计见 stats/miner_patrol_scout.json。
+    // Q 版 AI 动作序列：f05 突进+黄色扫描锥/红白斩痕峰值；f04-f08 保持前伸。
     hitFrame: 5,
-    originX: 0.60588,
+    originX: 0.62609,
+    scale: 1.0192,
   },
-  /** 辅助技能「信息优势」的可选帧条（程序化雷达扫描弧；仅作施法表演，不参与命中）。 */
+  /** 辅助技能「信息优势」的施法帧条（AI 动作序列：举臂+雷达光环；仅作施法表演，不参与命中）。 */
   'miner.patrol.info': {
     key: BATTLE_ASSET_KEYS.monsterAttacks.minerPatrolInfo,
     frameCount: 12,
-    frameWidth: 272,
+    frameWidth: 340,
     frameHeight: 400,
     frameMs: 55,
     hitFrame: 4,
-    originX: 0.47243,
+    originX: 0.6064,
+    scale: 1.1968,
   },
 };
 
@@ -1229,9 +1243,10 @@ export const BATTLE_MINER_GUARD_ATTACKS: Readonly<Record<string, BattleAttackShe
     frameWidth: 340,
     frameHeight: 400,
     frameMs: 55,
-    hitFrame: 5,
-    // Q 版守卫左向冲拳（2026-12-28 重生成）：由新静态图程序化生成；统计见 stats/guard_fist.json。
-    originX: 0.6,
+    // Q 版 AI 动作序列（严格左侧身单臂直拳 v3）：f04 铁拳完全伸出+盾牌护胸；f04-f07 顿帧。
+    hitFrame: 4,
+    originX: 0.56618,
+    scale: 1.3156,
   },
 };
 

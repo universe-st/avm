@@ -50,6 +50,9 @@
   "assets/audio/sfx/battle_hit.mp3": {
     "bytes": 5229
   },
+  "assets/audio/sfx/battle_infiltration.mp3": {
+    "bytes": 23565
+  },
   "assets/audio/sfx/battle_protocol.mp3": {
     "bytes": 16173
   },
@@ -357,22 +360,22 @@
     "bytes": 116552
   },
   "assets/img/character/battle/miner_attack_quake.webp": {
-    "bytes": 292622
+    "bytes": 199092
   },
   "assets/img/character/battle/miner_attack_sweep.webp": {
-    "bytes": 344696
+    "bytes": 269726
   },
   "assets/img/character/battle/miner_attack_thrust.webp": {
-    "bytes": 307394
+    "bytes": 251260
   },
   "assets/img/character/battle/miner_guard_attack_fist.webp": {
-    "bytes": 253318
+    "bytes": 193376
   },
   "assets/img/character/battle/miner_patrol_attack_info.webp": {
-    "bytes": 183330
+    "bytes": 221618
   },
   "assets/img/character/battle/miner_patrol_attack_scout.webp": {
-    "bytes": 256218
+    "bytes": 247850
   },
   "assets/img/character/battle/zhou_attack_basic_right.webp": {
     "bytes": 155252

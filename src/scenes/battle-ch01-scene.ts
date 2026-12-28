@@ -181,6 +181,8 @@ import { addCoverImage } from '../ui/background';
 import { addDustMotes, addVignette, impactRing, screenRumble } from '../ui/fx-kit';
 import { playDodgeBurst, playDodgeLabel } from '../ui/battle-dodge-fx';
 import { playCritBanner, playCritDamageNumber, playCritImpact } from '../ui/battle-crit-fx';
+import { playMinerInfoCastFx, playMinerSkillImpactFx } from '../ui/miner-strike-fx';
+import { playInfiltrationChargeFx, playInfiltrationRevealFx } from '../ui/miner-infil-fx';
 import { CRIT_FLASH_RGB, CRIT_FX_TIMING, planCritDamage } from '../ui/battle-crit-plan';
 import {
   DODGE_FX_TIMING,
@@ -1933,20 +1935,19 @@ export class BattleCh01Scene extends UIScene {
     }
     const point = this.enemyPoint(enemy);
     const speed = Math.max(1, this.encounterSpeed);
-    this.playSfx(BATTLE_ASSET_KEYS.sfx.blink, 0.6, 0.78);
+    const revealIndex = this.infiltrationsRevealed.size;
+    // 专属蚀变音（1.6s：数字故障→金属变形→重击锁定）；多只连续蚀变时后续略降音量避免叠响。
+    this.playSfx(BATTLE_ASSET_KEYS.sfx.infiltration, revealIndex === 0 ? 0.64 : 0.5, 1.15);
+    playInfiltrationChargeFx(this, {
+      x: point.x,
+      y: point.y,
+      reduced: this.reduced,
+      speed,
+      seed: this.seed + this.state.seq + revealIndex,
+    });
     actor.flash(0xd0425a, 160);
     this.floatLabel('矿工侵蚀……', point.x, point.y - 170, DANGER);
-    if (!this.reduced) {
-      screenRumble(this, { ms: 130, intensity: 0.006, reduced: false });
-      impactRing(this, point.x, point.y - 60, {
-        color: DANGER,
-        radius: 96,
-        ms: 260,
-        reduced: false,
-        depth: LAYERS.effects,
-      });
-    }
-    this.time.delayedCall((this.reduced ? 110 : 280) / speed, () => {
+    this.time.delayedCall((this.reduced ? 100 : 360) / speed, () => {
       if (this.ended || !this.lifecycle.isLive(this.runId)) return;
       this.replaceEnemyActor(entry.enemyId);
       const fresh = this.enemyActors.get(entry.enemyId);
@@ -1954,17 +1955,30 @@ export class BattleCh01Scene extends UIScene {
         next();
         return;
       }
+      playInfiltrationRevealFx(this, {
+        x: point.x,
+        y: point.y,
+        reduced: this.reduced,
+        speed,
+        seed: this.seed + this.state.seq + revealIndex + 1,
+      });
       fresh.flash(0xffffff, 130);
       if (this.reduced) {
         next();
         return;
       }
       const sprite = fresh.display;
-      sprite.setAlpha(0.25);
+      const baseScale = sprite.scaleX;
+      // 新矿工从略大姿态弹性落位（不改变 Actor 的 baseScale 账本，收势后仍归于站姿倍率）。
+      sprite.setScale(baseScale * 1.16);
+      sprite.setAlpha(0.28);
       this.tweens.add({
         targets: sprite,
         alpha: 1,
-        duration: 200 / speed,
+        scaleX: baseScale,
+        scaleY: baseScale,
+        duration: 280 / speed,
+        ease: 'Cubic.easeOut',
         onComplete: () => next(),
       });
     });
@@ -3780,6 +3794,18 @@ export class BattleCh01Scene extends UIScene {
     ) {
       const facing = facingFromPoints(source.slot, unit.slot);
       this.playSfx(BATTLE_ASSET_KEYS.sfx.blink, 0.5, 0.82);
+      // 信息优势：施法者头部雷达双环 + 到受益者的黄绿信标连线 + 目标双环/星火（AI 帧条之外的表现层叠加）。
+      const targetHead =
+        event.targetTeam === 'party'
+          ? point
+          : this.enemyActorFor(event.targetId)?.headPoint ?? { x: point.x, y: point.y - 150 };
+      playMinerInfoCastFx(this, {
+        caster: caster.headPoint,
+        target: targetHead,
+        reduced: this.reduced,
+        speed: this.actionSpeed,
+        seed: this.seed + this.state.seq,
+      });
       caster.playStrike(
         strip,
         { reduced: this.reduced, speed: this.actionSpeed },
@@ -3838,6 +3864,17 @@ export class BattleCh01Scene extends UIScene {
             // 落地/震地的冲击圈仍画在它自己的点位上（判定是原地招式）。
             this.playEnemyImpactFx(isQuake, point);
             this.resolveEnemyHit(event, targetPoint);
+            // 矿工技能表现层叠加：方向性冲击弧 / 地环裂纹 / 火星碎片 / 信标（未命中不播）。
+            if (!event.dodged) {
+              playMinerSkillImpactFx(this, {
+                skillId: event.skillId,
+                from: point,
+                target: targetPoint,
+                reduced: this.reduced,
+                speed: this.actionSpeed,
+                seed: this.seed + this.state.seq,
+              });
+            }
           },
           () => {
             if (!this.lifecycle.isLive(this.runId)) return;
