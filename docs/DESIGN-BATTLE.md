@@ -50,7 +50,7 @@
 - **信息优势 / 侦查攻击 / 铁拳进攻 / 防御协议**：见 §5.2、§5.7、§5.8。
 - **遭遇战蚀变**：御膳房/慈宁宫遭遇战里每只梦域幻影（含援军）独立 10% 概率变成三种矿工之一（等概率 1/3）；开战播变化特效；首次（设备级）播四句小白/周全对话；`intro.target` 仍显示原幻影名。纯函数 `src/battle/data/miner-infiltration.ts`；预览旋钮 `infiltrate=1|0`。见 §7.5。
 - **取消「金吾卫＝矿工伪造」**：显示名改回「金吾卫」，codexId `guard-forged` → `guard-cining`（旧档图鉴映射迁移），掉落按正常幻影（忧虑的残片 ×1 + 识能碎屑 ×1）。矿工三单位统一掉 勤奋的残片 ×1 + 识能碎屑 ×2（`miner.clear-unit` 原「结晶」作废）。
-- **尺寸修订（2026-12-28 用户）**：三种普通矿工（含金殿清除单元）统一 `displayScale: 0.458`（人物高 371 × 0.458 ≈ 170 设计 px，与周全同档；原 0.7 ≈ 260 过大贴边）；`BATTLE_MINER_ART` / `BATTLE_MINER_PATROL_ART` / `BATTLE_MINER_GUARD_ART` 同值；`shadowWidth`：清除 80、巡逻 76、守卫 104（原 156/168）。
+- **尺寸修订（2026-12-28 用户）**：三种普通矿工（含金殿清除单元）统一 `displayScale: 0.458`（人物高 371 × 0.458 ≈ 170 设计 px，与周全同档；原 0.7 ≈ 260 过大贴边）；`BATTLE_MINER_ART` / `BATTLE_MINER_PATROL_ART` / `BATTLE_MINER_GUARD_ART` 同值；`shadowWidth`：清除 80、巡逻 76、守卫 104（原 156/168）。**随后用户指出旧写实头身比例不合画风 → 三单位素材整体按 Q 版三头身重生成（0.1.123）**：清除 320×400×8 / 巡逻 272×400×8 / 守卫 448×400×8（图高均 371 / 底 394），6 条技能条程序化重出（sweep/thrust/quake/scout/fist 340×400、info 272×400），清单 `miner-chibi-manifest.json`、来源 `ASSET-CREDITS.md` §49。
 
 ## 1. 战场结构
 
@@ -613,7 +613,7 @@ src/story/ch01-miner-infiltration.ts  # 首次蚀变四句对话（小白/周全
 - 事件新增 `status-apply`、`guard-swap`；意图新增 `buff`；`BattleSetup.infiltrations?: MinerInfiltration[]`（变化前名字/codexId/art，供开场卡与演出用，不进逻辑结算）。
 - `BattleUnit.statuses` 缺省空；`SkillDef.kind?/target?/statModifier?` 缺省时是旧行为（attack/enemy/无）。
 - 矿工 art：`EnemyArtId` 新增 `miner-patrol`、`miner-guard`；`art:'miner'`（清除单元）八向/头像/帧条 2026-12-28 从 `battle.ch01` 移到 `battle.common`（三场战斗共用），两个新矿工资产放 `battle.kitchen`（慈宁宫经 `dependsOn: battle.kitchen` 复用）。
-- 2026-12-28 用户追加（普通矿工不要这么大）：三种矿工 `displayScale` 0.7 → **0.458**（屏显高 260 → 约 170，与周全同档），帧条随 `BattleActor.baseScale` 同步缩小；`enemyArtFor` 的 `shadowWidth` 同步收到 patrol 76 / guard 104 / clear 80。素材本身未重生成，仅改显示倍率与阴影尺寸；护栏 `test/ch01-miner-infiltration-wiring.test.ts`（0.458 ≈ 170）与实机 A11（所有 actor 包围盒在设计区 720×1558 内）。
+- 2026-12-28 用户追加（普通矿工不要这么大 → 再要求重新生成）：①三种矿工 `displayScale` 0.7 → **0.458**（屏显高 260 → 约 170，与周全同档），`enemyArtFor` 的 `shadowWidth` 同步收到 patrol 76 / guard 104 / clear 80；②用户「你还是重新生成素材吧。这头身比例不太符合一贯画风。」→ 三单位按 Q 版三头身全部重生成（Seedream 5.5 源图 + MiniMax turn 32 帧 + 人工选帧；守卫白底洞补抠），静态 320/272/448×400（图高 371/底 394），6 条技能帧条由新静态图程序化重出（sweep/thrust/quake/scout/fist 340×400、info 272×400，新 hitFrame/originX 见 `keys.ts`）；素材清单 `assets-src/character/battle/miner-chibi-manifest.json`。护栏 `test/ch01-miner-infiltration-wiring.test.ts`（0.458≈170 + 清单↔keys 对拍）与实机 A11（屏显高同档、包围盒在设计区 720×1558 内）。
 
 ## 10. 舞台预览与验收
 

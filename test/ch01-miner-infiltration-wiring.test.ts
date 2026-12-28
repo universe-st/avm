@@ -108,4 +108,51 @@ describe('矿工蚀变：首次对话与场景接线', () => {
       expect(bundles).toContain(`key: '${key}'`);
     }
   });
+
+  it('Q 版三头身重生成清单：8 向统一 371/394、帧宽 320/272/448，6 条程序化帧条与 keys 逐项一致', () => {
+    const manifest = JSON.parse(
+      readFileSync('assets-src/character/battle/miner-chibi-manifest.json', 'utf8'),
+    ) as {
+      display: { displayScale: number; figureHeight: number };
+      units: Record<
+        string,
+        {
+          frameWidth: number;
+          files: Array<{ size: number[]; figureH: number; bottom: number }>;
+          measured: { figureHMin: number; figureHMax: number; bottomMin: number; bottomMax: number };
+        }
+      >;
+      animations: Array<{
+        skill: string;
+        frameWidth: number;
+        hitFrame: number;
+        originX: number;
+        touchEdges: string[];
+      }>;
+    };
+    expect(manifest.display.displayScale).toBeCloseTo(0.458, 3);
+    expect(manifest.display.figureHeight).toBe(371);
+    expect(Object.keys(manifest.units)).toEqual(['clear', 'patrol', 'guard']);
+    expect(manifest.units.clear!.frameWidth).toBe(320);
+    expect(manifest.units.patrol!.frameWidth).toBe(272);
+    expect(manifest.units.guard!.frameWidth).toBe(448);
+    for (const unit of Object.values(manifest.units)) {
+      expect(unit.files).toHaveLength(8);
+      expect(unit.files.every((f) => f.figureH === 371 && f.bottom === 394)).toBe(true);
+      expect(unit.measured).toMatchObject({ figureHMin: 371, figureHMax: 371, bottomMin: 394, bottomMax: 394 });
+    }
+    const anims = new Map(manifest.animations.map((a) => [a.skill, a]));
+    expect(anims.size).toBe(6);
+    for (const table of [BATTLE_MINER_ATTACKS, BATTLE_MINER_PATROL_ATTACKS, BATTLE_MINER_GUARD_ATTACKS]) {
+      for (const [skill, meta] of Object.entries(table)) {
+        const entry = anims.get(skill);
+        expect(entry, skill).toBeDefined();
+        expect(entry!.frameWidth, skill).toBe(meta.frameWidth);
+        expect(entry!.hitFrame, skill).toBe(meta.hitFrame);
+        expect(meta.originX, skill).toBeDefined();
+        expect(entry!.originX, skill).toBeCloseTo(meta.originX!, 5);
+        expect(entry!.touchEdges, skill).toEqual([]);
+      }
+    }
+  });
 });

@@ -1086,7 +1086,7 @@ export const BATTLE_PLAYER_STRIKES = {
   },
 } as const;
 
-/** 矿工战斗八向的显示元数据。 */
+/** 矿工战斗八向的显示元数据（Q 版三头身：清除 320×400 / 巡逻 272×400 / 守卫 448×400，图高均 371 / 底边 394）。 */
 export const BATTLE_MINER_ART = {
   dirs: BATTLE_ASSET_KEYS.miner.dirs,
   /** 与周全同档：371 × 0.458 ≈ 170 屏显高（2026-12-28 用户：缩小到和周全差不多）。 */
@@ -1096,7 +1096,7 @@ export const BATTLE_MINER_ART = {
   fallbackScale: 2,
 } as const;
 
-/** 矿工·巡逻单元 / 守卫单元 的战斗八向显示元数据（同矿工基准 272×400 / 图高 371 / 底边 394）。 */
+/** 矿工·巡逻单元 / 守卫单元的 Q 版三头身显示元数据（图高 371 / 底边 394，与周全同显示倍率 0.458）。 */
 export const BATTLE_MINER_PATROL_ART = {
   dirs: BATTLE_ASSET_KEYS.minerPatrol.dirs,
   displayScale: 0.458,
@@ -1122,7 +1122,7 @@ export const BATTLE_COOK_ART = {
  * 并在资产里**预裁透明圆**（HUD 不再用 GeometryMask，见脚本头部的理由）。
  *
  * - `zhou`  ← `character/ch01/q/zhou_q_down.png`（Q 版头部约 107px；非 Q 版 64×96 放大会糊）
- * - `miner` ← `character/battle/miner/miner_down.png`（272×400）
+ * - `miner` ← `character/battle/miner/miner_down.png`（Q 版三头身 320×400）
  * - `cook`  ← `character/ch01/kitchen/cook/cook_down.png`（224×400）
  *
  * 归属：`zhou` 两场战斗都用 → `battle.common`（共享 key 不重复登记，assets:check 禁重复 key）；
@@ -1169,32 +1169,31 @@ export const BATTLE_MINER_ATTACKS: Readonly<Record<string, BattleAttackSheetMeta
   'miner.sweep': {
     key: BATTLE_ASSET_KEYS.monsterAttacks.minerSweep,
     frameCount: 12,
-    frameWidth: 272,
+    frameWidth: 340,
     frameHeight: 400,
     frameMs: 55,
-    // 最大前伸帧（0 起）；横扫是降级动作，命中取前伸峰值。
-    hitFrame: 2,
-    // 横扫时身体中心偏右（钻臂向左伸出）；originX 让脚底中心对齐静态图。
-    originX: 0.6165,
+    // Q 版程序化横扫（2026-12-28 重生成）：f05 弧光峰值命中；统计见 .evidence/character/battle/stats/miner_sweep.json。
+    hitFrame: 5,
+    originX: 0.52647,
   },
   'miner.thrust': {
     key: BATTLE_ASSET_KEYS.monsterAttacks.minerThrust,
     frameCount: 12,
-    frameWidth: 336,
+    frameWidth: 340,
     frameHeight: 400,
     frameMs: 55,
-    hitFrame: 7,
-    originX: 0.6373,
+    hitFrame: 5,
+    originX: 0.57941,
   },
   'miner.quake': {
     key: BATTLE_ASSET_KEYS.monsterAttacks.minerQuake,
     frameCount: 12,
-    frameWidth: 272,
+    frameWidth: 340,
     frameHeight: 400,
     frameMs: 55,
-    // 第一次触地帧（0 起）；quake 为半蹲砸地，最低是蹲姿不是整体缩小。
-    hitFrame: 5,
-    originX: 0.6735,
+    // Q 版程序化砸地：f06 第一次触地；空中/落地让 union 稍高，首帧站立 351（基线 371）。
+    hitFrame: 6,
+    originX: 0.4978,
   },
 };
 
@@ -1206,10 +1205,9 @@ export const BATTLE_MINER_PATROL_ATTACKS: Readonly<Record<string, BattleAttackSh
     frameWidth: 340,
     frameHeight: 400,
     frameMs: 55,
-    // 最大前伸帧（0 起；逐帧统计见 `.evidence/character/battle/stats/patrol_scout.json`）。
+    // Q 版程序化突进（2026-12-28 重生成）：f05 前伸+扫描锥峰值；统计见 stats/miner_patrol_scout.json。
     hitFrame: 5,
-    // 身体中心偏右（左向刺出）；脚底中心对齐静态图。
-    originX: 0.83416,
+    originX: 0.60588,
   },
   /** 辅助技能「信息优势」的可选帧条（程序化雷达扫描弧；仅作施法表演，不参与命中）。 */
   'miner.patrol.info': {
@@ -1219,7 +1217,7 @@ export const BATTLE_MINER_PATROL_ATTACKS: Readonly<Record<string, BattleAttackSh
     frameHeight: 400,
     frameMs: 55,
     hitFrame: 4,
-    originX: 0.44485,
+    originX: 0.47243,
   },
 };
 
@@ -1232,8 +1230,8 @@ export const BATTLE_MINER_GUARD_ATTACKS: Readonly<Record<string, BattleAttackShe
     frameHeight: 400,
     frameMs: 55,
     hitFrame: 5,
-    // 身体中心偏右（左向冲拳）；脚底中心对齐静态图。
-    originX: 0.59706,
+    // Q 版守卫左向冲拳（2026-12-28 重生成）：由新静态图程序化生成；统计见 stats/guard_fist.json。
+    originX: 0.6,
   },
 };
 

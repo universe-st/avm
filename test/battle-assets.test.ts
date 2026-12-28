@@ -9,6 +9,8 @@ import {
   BATTLE_PLAYER_FORMS,
   BATTLE_PLAYER_STRIKES,
   BATTLE_MINER_ART,
+  BATTLE_MINER_GUARD_ART,
+  BATTLE_MINER_PATROL_ART,
   BATTLE_COOK_ATTACKS,
   BATTLE_MINER_ATTACKS,
   BATTLE_PLAYER_ART,
@@ -177,18 +179,28 @@ describe('battle v2 assets', () => {
     expect(BATTLE_PLAYER_ART.displayScale).toBeCloseTo(0.458, 3);
   });
 
-  it('ships all eight miner facings at the same 272×400 baseline', () => {
-    const battle: BundleId[] = ['battle.ch01'];
-    for (const key of Object.values(BATTLE_MINER_ART.dirs)) {
-      const size = pngSize(read(battle, key));
-      expect(size, key).toEqual({ width: 272, height: 400 });
+  it('ships all eight Q-chibi miner facings (320 / 272 / 448×400) on the unified 400 frame', () => {
+    // 2026-12-28 用户：缩小旧素材后头身比不对，三种矿工全部按 Q 版三头身重生成。
+    // 清除单元原 272 宽装不下 Q 版大头盔（276 宽会压矮），帧宽放宽到 320；高度均 400、图高 371。
+    const cases: Array<{ dirs: Record<string, string>; bundle: BundleId; width: number }> = [
+      { dirs: BATTLE_MINER_ART.dirs, bundle: 'battle.common', width: 320 },
+      { dirs: BATTLE_MINER_PATROL_ART.dirs, bundle: 'battle.kitchen', width: 272 },
+      { dirs: BATTLE_MINER_GUARD_ART.dirs, bundle: 'battle.kitchen', width: 448 },
+    ];
+    for (const { dirs, bundle, width } of cases) {
+      for (const key of Object.values(dirs)) {
+        expect(pngSize(read([bundle], key)), key).toEqual({ width, height: 400 });
+      }
+      expect(Object.keys(dirs)).toHaveLength(8);
     }
-    expect(Object.keys(BATTLE_MINER_ART.dirs)).toHaveLength(8);
-    expect(BATTLE_MINER_ART.figureHeight).toBe(371);
+    for (const art of [BATTLE_MINER_ART, BATTLE_MINER_PATROL_ART, BATTLE_MINER_GUARD_ART]) {
+      expect(art.figureHeight).toBe(371);
+      expect(art.displayScale).toBeCloseTo(0.458, 3);
+    }
   });
 
   it('ships one left-facing 12-frame sheet per miner skill, under 4096', () => {
-    const battle: BundleId[] = ['battle.ch01'];
+    const battle: BundleId[] = ['battle.common'];
     for (const [skillId, meta] of Object.entries(BATTLE_MINER_ATTACKS)) {
       const size = webpSize(read(battle, meta.key));
       expect(size, skillId).toEqual({

@@ -1918,3 +1918,22 @@ v2 起改成每人一张、纯绿幕底（方便抠像），替换原来的 2×2
 - 资源登记：`src/assets/keys.ts`（`BATTLE_MINER_PATROL_ART` / `BATTLE_MINER_GUARD_ART` / `BATTLE_MINER_PATROL_ATTACKS` / `BATTLE_MINER_GUARD_ATTACKS` / `BATTLE_HEAD_KEYS.minerPatrol|minerGuard` / `BATTLE_HEAD_FOR_ART['miner-patrol'|'miner-guard']`）；`src/assets/bundles.ts`：`battle.kitchen` 20 个新 key，矿工·清除单元旧 12 key 移入 `battle.common`；`src/assets/catalog.gen.json` 已 `pnpm assets:scan`；规格见 `docs/RESOURCE-SPEC.md` 2026-12-28 条。
 - 护栏：`test/ch01-miner-infiltration-wiring.test.ts`（art/帧条/资源包登记）、`test/battle-assets.test.ts`（头像 128×128 与闭包）、`test/battle-miner-units.test.ts`；PNG/WebP 的逐像素校验由 `tools/make-miner-patrol-guard.py verify` 执行（`.evidence/character/battle/verify.json`）。
 - 复核：Seedream / MiniMax 生成素材按火山方舟与优云智算商用条款复核，商店页注明「AI 生成美术」。
+
+## 49. 普通矿工三单位重新生成：Q 版三头身（2026-12-28，Seedream 5.5 + MiniMax turn + 本地程序化帧条）
+
+- **起因（用户原话）**：「你还是重新生成素材吧。这头身比例不太符合一贯画风。」——0.1.122 只把旧写实 5–6 头身矿工用 `displayScale 0.458` 缩到与周全同高，用户指出头身比例本身不符合一贯 Q 版画风，要求重新生成素材。**本节成果取代 §48 与更早的写实矿工素材记录（文件同名覆盖，历史在 git 中）**。
+- **统一美术口径**：三头身 Q 版机器人（大头约占全高 38–42%、短肢大脚、圆润卡通厚涂，沿用锈蚀深青灰铁皮 / 蓝关节环 / 猩红眼）；清除＝圆盔横眼缝 + 短螺旋钻头；巡逻＝单枚大圆独眼 + 短天线 + 雷达盘 + 三指手；守卫＝红眼缝 + 红纹铁盾 + 巨型短臂液压拳。比例参考 `zhou_q_proportion_style.png`（从 `public/assets/img/character/ch01/q/zhou_q_down.png` 取），身份参考各单位旧立绘；参考图与候选板在 `.evidence/character/battle/qrefs/`。
+- **生成链路**：
+  1. 身份源图 `game-material-master/image`（Seedream 5.5 `doubao-seedream-5-5-261028`，2048×2048，2 张/单位，选 img-00）：清除 job `imy745c079c89f5`、巡逻 `imy745c0g684f7d`、守卫 `imy745c0o8f5f4c`。源图经 `tools/make-miner-patrol-guard.py source-plate` 归一为纯绿安全边，存 `assets-src/character/battle/miner_{clear,patrol,guard}_q_turn_source_green.webp`（q92，省库体积；原 PNG 未入库）。
+  2. 转圈：`game-material-master/sprite` 的 turn 模式（MiniMax，32 帧，固定机位）：清除 project `pmy74ao95832034`、巡逻 `pmy74ao9k8a7ae5`、守卫 `pmy74ao9t694adc`。人工选帧 `setTurnPick` + `cutTurnFrames`：
+     - 清除：front=0 / downRight=12 / right=16 / upRight=18 / back=26；downLeft/left/upLeft 由对应右三向水平镜像（§48 旧素材亦有 `downLeft` 镜像先例）。
+     - 巡逻：front=0 / downRight=13 / right=16 / upRight=18 / back=23 / upLeft=26 / left=28 / downLeft=30。
+     - 守卫：front=0 / downLeft=8 / left=10 / upLeft=14 / back=17 / upRight=20 / right=23 / downRight=28。
+  3. 守卫白底修补：turn 视频把绿幕掉成浅灰白底（角点≈[237,243,243]）；`make-static-sprite.py` 只删边界连通纯白（>235）不够，封闭在四肢间的白底洞残留。本地在抽静态前把**边界连通浅中性色（min>150、max−min<35）**与**面积≥400px 的浅色连通块**统一替换回纯 `#00FF00`（备份 `.evidence/character/battle/q_work/guard-turn-originals/`），再抽帧；无 AI 重绘。
+  4. 静态 8 向：`.dsh/skills/avm-8dir-sprite/scripts/make-static-sprite.py` → `public/assets/img/character/battle/{miner,miner-patrol,miner-guard}/`。清除 **320×400×8**（Q 版大头盔正面 bbox 276×371，原 272 宽会把首帧压矮到 365，故宽到 320；全向 371/底 394/中心 160）；巡逻 **272×400×8**（371/394/中心 136）；守卫 **448×400×8**（371/394/中心 224）。显示 `BATTLE_MINER_ART/PATROL/GUARD.displayScale = 0.458`（与周全同档约 170 设计 px），不靠缩旧素材。
+  5. 头像：`tools/make-battle-heads.py --only miner,miner_patrol,miner_guard`（Q 版大头恢复默认 40% 裁切 / 22% 头带；128×128 RGBA 预裁圆）。
+  6. 技能帧条（全部 12 帧 / 55ms / 首帧站立 371、底边 ≤394、无贴边；**从新静态图程序化生成，无 AI 重绘，头身比全程一致**）：
+     - `tools/make-q-miner-attacks.py`（新）：清除 `miner_attack_sweep.webp`（340×400，4080×400，hit 5，originX 0.52647，钻臂横扫三层弧光）、`miner_attack_thrust.webp`（340×400，4080×400，hit 5，originX 0.57941，钻头突进+青白星芒）、`miner_attack_quake.webp`（340×400，4080×400，hit 6，originX 0.4978，蓄力跃起砸地+地面冲击环/裂纹/尘土；因空中+落地并集首帧高 351）、`miner_patrol_attack_scout.webp`（340×400，4080×400，hit 5，originX 0.60588，独眼黄色扫描锥+红白斩痕+冲刺）。
+     - `tools/make-miner-patrol-guard.py fallback-fist / fallback-info`（对新静态重跑）：`miner_guard_attack_fist.webp`（340×400，4080×400，hit 5，originX 0.6）、`miner_patrol_attack_info.webp`（272×400，3264×400，hit 4，originX 0.47243）。
+- **清单/工具/护栏**：`assets-src/character/battle/miner-chibi-manifest.json`（`tools/build-miner-chibi-manifest.py` 可重生成，含各向 bbox、6 条 stats、picks/镜像/白底修补记录）；底板 `static8-board.png`、头像 `heads.png`、帧条 `attack-contact.png` 在 `.evidence/character/battle/q_work/`；`test/battle-assets.test.ts`（320/272/448×400 与 0.458）、`test/ch01-miner-infiltration-wiring.test.ts`（清单↔keys 逐项对拍）。
+- **复核**：Seedream / MiniMax 生成素材按火山方舟与优云智算商用条款复核；商店页注明「AI 生成美术」。

@@ -69,7 +69,7 @@ SOURCES = (
     Source(
         "miner",
         "public/assets/img/character/battle/miner/miner_down.png",
-        "矿工战斗八向 down（272×400）",
+        "矿工·清除单元 Q 版三头身战斗八向 down（320×400；2026-12-28 重生成）",
     ),
     Source(
         "cook",
@@ -89,15 +89,13 @@ SOURCES = (
     Source(
         "miner_patrol",
         "public/assets/img/character/battle/miner-patrol/miner_patrol_down.png",
-        "矿工·巡逻单元战斗八向 down（272×400，2026-12-28 加）",
-        # 瘦长侦察型：头部只占人物高约 1/4，40% 裁切里头像太小；收紧到 32% / 18% 头带。
-        crop_ratio=0.32,
-        head_band=0.18,
+        "矿工·巡逻单元 Q 版三头身战斗八向 down（272×400，2026-12-28 重生成）",
+        # Q 版三头身：大头占人物高约 38%，用默认 40% 裁切 / 22% 头带即可（旧瘦长版曾收紧到 32%/18%）。
     ),
     Source(
         "miner_guard",
         "public/assets/img/character/battle/miner-guard/miner_guard_down.png",
-        "矿工·守卫单元战斗八向 down（448×400，2026-12-28 加）",
+        "矿工·守卫单元 Q 版三头身战斗八向 down（448×400，2026-12-28 重生成）",
     ),
 )
 

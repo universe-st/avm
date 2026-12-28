@@ -1,0 +1,720 @@
+{
+  "schema": "avm-miner-chibi-manifest@1",
+  "generatedAt": "2026-12-28T18:59:29+08:00",
+  "reason": "2026-12-28 用户：普通矿工缩小后头身比例不符合一贯画风，重新生成素材（Q版三头身，与周全/御厨一致的圆润卡通比例）。",
+  "display": {
+    "displayScale": 0.458,
+    "figureHeight": 371,
+    "frameHeight": 400,
+    "bottom": 394,
+    "note": "与周全同档屏显高约170设计px；帧宽因 Q 版大头而分别为 320/272/448。"
+  },
+  "generationStack": {
+    "image": {
+      "module": "game-material-master/image",
+      "model": "doubao-seedream-5-5-261028",
+      "size": "2048x2048",
+      "count": 2,
+      "refs": [
+        "zhou_q_proportion_style.png（Q版三头身比例参考）",
+        "对应单元旧写实立绘（材质/配色/装备身份参考）"
+      ],
+      "keyColor": "#00FF00"
+    },
+    "spriteTurn": {
+      "module": "game-material-master/sprite",
+      "mode": "turn",
+      "backend": "minimax",
+      "frames": 32,
+      "safePlate": "source-plate --fit-long 1700 缩进 2048 纯绿画布；守卫先裁掉黑边"
+    },
+    "static": {
+      "script": ".dsh/skills/avm-8dir-sprite/scripts/make-static-sprite.py",
+      "out": "public/assets/img/character/battle/{miner,miner-patrol,miner-guard}/*.png",
+      "whiteFix": "guard 白底：边界连通浅灰白 + 面积≥400 的封闭浅色背景洞 → #00FF00 后再抽"
+    },
+    "heads": {
+      "script": "tools/make-battle-heads.py",
+      "only": "miner,miner_patrol,miner_guard",
+      "note": "巡逻改回默认 40%/22% 裁切（Q版大头）；产物 128×128"
+    },
+    "attackStrips": {
+      "generator": "tools/make-q-miner-attacks.py（清除 3 条 + 巡逻侦查）与 tools/make-miner-patrol-guard.py fallback-fist/fallback-info（守卫铁拳、巡逻信息优势）",
+      "note": "全部从新 Q 版静态左向图程序化生成 12 帧；无 AI 重绘，头身比例全程一致；首帧高 371（quake 351 因空中/落地并集），底边≤394，touchEdges=[]。"
+    }
+  },
+  "units": {
+    "clear": {
+      "key": "clear",
+      "label": "矿工·清除单元",
+      "dir": "public/assets/img/character/battle/miner",
+      "prefix": "miner",
+      "frameWidth": 320,
+      "frameHeight": 400,
+      "head": {
+        "file": "public/assets/img/character/battle/heads/miner.png",
+        "size": [
+          128,
+          128
+        ]
+      },
+      "imageJob": {
+        "id": "imy745c079c89f5",
+        "picked": "out/img-00.png",
+        "count": 2
+      },
+      "spriteProject": "pmy74ao95832034",
+      "turnPicks": {
+        "front": 0,
+        "back": 26,
+        "downRight": 12,
+        "right": 16,
+        "upRight": 18
+      },
+      "mirrored": {
+        "downLeft": "downRight",
+        "left": "right",
+        "upLeft": "upRight"
+      },
+      "files": [
+        {
+          "dir": "down",
+          "file": "public/assets/img/character/battle/miner/miner_down.png",
+          "size": [
+            320,
+            400
+          ],
+          "bbox": [
+            22,
+            23,
+            298,
+            394
+          ],
+          "figureH": 371,
+          "bottom": 394,
+          "cx": 160.0
+        },
+        {
+          "dir": "up",
+          "file": "public/assets/img/character/battle/miner/miner_up.png",
+          "size": [
+            320,
+            400
+          ],
+          "bbox": [
+            30,
+            23,
+            291,
+            394
+          ],
+          "figureH": 371,
+          "bottom": 394,
+          "cx": 160.5
+        },
+        {
+          "dir": "left",
+          "file": "public/assets/img/character/battle/miner/miner_left.png",
+          "size": [
+            320,
+            400
+          ],
+          "bbox": [
+            59,
+            23,
+            262,
+            394
+          ],
+          "figureH": 371,
+          "bottom": 394,
+          "cx": 160.5
+        },
+        {
+          "dir": "right",
+          "file": "public/assets/img/character/battle/miner/miner_right.png",
+          "size": [
+            320,
+            400
+          ],
+          "bbox": [
+            59,
+            23,
+            262,
+            394
+          ],
+          "figureH": 371,
+          "bottom": 394,
+          "cx": 160.5
+        },
+        {
+          "dir": "down_left",
+          "file": "public/assets/img/character/battle/miner/miner_down_left.png",
+          "size": [
+            320,
+            400
+          ],
+          "bbox": [
+            38,
+            23,
+            283,
+            394
+          ],
+          "figureH": 371,
+          "bottom": 394,
+          "cx": 160.5
+        },
+        {
+          "dir": "down_right",
+          "file": "public/assets/img/character/battle/miner/miner_down_right.png",
+          "size": [
+            320,
+            400
+          ],
+          "bbox": [
+            38,
+            23,
+            283,
+            394
+          ],
+          "figureH": 371,
+          "bottom": 394,
+          "cx": 160.5
+        },
+        {
+          "dir": "up_left",
+          "file": "public/assets/img/character/battle/miner/miner_up_left.png",
+          "size": [
+            320,
+            400
+          ],
+          "bbox": [
+            49,
+            23,
+            272,
+            394
+          ],
+          "figureH": 371,
+          "bottom": 394,
+          "cx": 160.5
+        },
+        {
+          "dir": "up_right",
+          "file": "public/assets/img/character/battle/miner/miner_up_right.png",
+          "size": [
+            320,
+            400
+          ],
+          "bbox": [
+            49,
+            23,
+            272,
+            394
+          ],
+          "figureH": 371,
+          "bottom": 394,
+          "cx": 160.5
+        }
+      ],
+      "measured": {
+        "figureHMin": 371,
+        "figureHMax": 371,
+        "bottomMin": 394,
+        "bottomMax": 394,
+        "widthMin": 203,
+        "widthMax": 276
+      }
+    },
+    "patrol": {
+      "key": "patrol",
+      "label": "矿工·巡逻单元",
+      "dir": "public/assets/img/character/battle/miner-patrol",
+      "prefix": "miner_patrol",
+      "frameWidth": 272,
+      "frameHeight": 400,
+      "head": {
+        "file": "public/assets/img/character/battle/heads/miner_patrol.png",
+        "size": [
+          128,
+          128
+        ]
+      },
+      "imageJob": {
+        "id": "imy745c0g684f7d",
+        "picked": "out/img-00.png",
+        "count": 2
+      },
+      "spriteProject": "pmy74ao9k8a7ae5",
+      "turnPicks": {
+        "front": 0,
+        "downRight": 13,
+        "right": 16,
+        "upRight": 18,
+        "back": 23,
+        "upLeft": 26,
+        "left": 28,
+        "downLeft": 30
+      },
+      "mirrored": {},
+      "files": [
+        {
+          "dir": "down",
+          "file": "public/assets/img/character/battle/miner-patrol/miner_patrol_down.png",
+          "size": [
+            272,
+            400
+          ],
+          "bbox": [
+            33,
+            23,
+            239,
+            394
+          ],
+          "figureH": 371,
+          "bottom": 394,
+          "cx": 136.0
+        },
+        {
+          "dir": "up",
+          "file": "public/assets/img/character/battle/miner-patrol/miner_patrol_up.png",
+          "size": [
+            272,
+            400
+          ],
+          "bbox": [
+            28,
+            23,
+            245,
+            394
+          ],
+          "figureH": 371,
+          "bottom": 394,
+          "cx": 136.5
+        },
+        {
+          "dir": "left",
+          "file": "public/assets/img/character/battle/miner-patrol/miner_patrol_left.png",
+          "size": [
+            272,
+            400
+          ],
+          "bbox": [
+            64,
+            23,
+            209,
+            394
+          ],
+          "figureH": 371,
+          "bottom": 394,
+          "cx": 136.5
+        },
+        {
+          "dir": "right",
+          "file": "public/assets/img/character/battle/miner-patrol/miner_patrol_right.png",
+          "size": [
+            272,
+            400
+          ],
+          "bbox": [
+            58,
+            23,
+            214,
+            394
+          ],
+          "figureH": 371,
+          "bottom": 394,
+          "cx": 136.0
+        },
+        {
+          "dir": "down_left",
+          "file": "public/assets/img/character/battle/miner-patrol/miner_patrol_down_left.png",
+          "size": [
+            272,
+            400
+          ],
+          "bbox": [
+            51,
+            23,
+            221,
+            394
+          ],
+          "figureH": 371,
+          "bottom": 394,
+          "cx": 136.0
+        },
+        {
+          "dir": "down_right",
+          "file": "public/assets/img/character/battle/miner-patrol/miner_patrol_down_right.png",
+          "size": [
+            272,
+            400
+          ],
+          "bbox": [
+            62,
+            23,
+            211,
+            394
+          ],
+          "figureH": 371,
+          "bottom": 394,
+          "cx": 136.5
+        },
+        {
+          "dir": "up_left",
+          "file": "public/assets/img/character/battle/miner-patrol/miner_patrol_up_left.png",
+          "size": [
+            272,
+            400
+          ],
+          "bbox": [
+            55,
+            23,
+            217,
+            394
+          ],
+          "figureH": 371,
+          "bottom": 394,
+          "cx": 136.0
+        },
+        {
+          "dir": "up_right",
+          "file": "public/assets/img/character/battle/miner-patrol/miner_patrol_up_right.png",
+          "size": [
+            272,
+            400
+          ],
+          "bbox": [
+            44,
+            23,
+            229,
+            394
+          ],
+          "figureH": 371,
+          "bottom": 394,
+          "cx": 136.5
+        }
+      ],
+      "measured": {
+        "figureHMin": 371,
+        "figureHMax": 371,
+        "bottomMin": 394,
+        "bottomMax": 394,
+        "widthMin": 145,
+        "widthMax": 217
+      }
+    },
+    "guard": {
+      "key": "guard",
+      "label": "矿工·守卫单元",
+      "dir": "public/assets/img/character/battle/miner-guard",
+      "prefix": "miner_guard",
+      "frameWidth": 448,
+      "frameHeight": 400,
+      "head": {
+        "file": "public/assets/img/character/battle/heads/miner_guard.png",
+        "size": [
+          128,
+          128
+        ]
+      },
+      "imageJob": {
+        "id": "imy745c0o8f5f4c",
+        "picked": "out/img-00.png",
+        "count": 2
+      },
+      "spriteProject": "pmy74ao9t694adc",
+      "turnPicks": {
+        "front": 0,
+        "downLeft": 8,
+        "left": 10,
+        "upLeft": 14,
+        "back": 17,
+        "upRight": 20,
+        "right": 23,
+        "downRight": 28
+      },
+      "mirrored": {},
+      "whiteKeyNote": "turn 视频把绿幕掉成浅灰白底（corner≈237,243,243）；静态抽取前先把边界连通 & 面积≥400px 的浅中性色区域（含被四肢围住的背景洞）替换回纯 #00FF00（guard-turn-originals 留底）。",
+      "files": [
+        {
+          "dir": "down",
+          "file": "public/assets/img/character/battle/miner-guard/miner_guard_down.png",
+          "size": [
+            448,
+            400
+          ],
+          "bbox": [
+            48,
+            23,
+            401,
+            394
+          ],
+          "figureH": 371,
+          "bottom": 394,
+          "cx": 224.5
+        },
+        {
+          "dir": "up",
+          "file": "public/assets/img/character/battle/miner-guard/miner_guard_up.png",
+          "size": [
+            448,
+            400
+          ],
+          "bbox": [
+            38,
+            23,
+            410,
+            394
+          ],
+          "figureH": 371,
+          "bottom": 394,
+          "cx": 224.0
+        },
+        {
+          "dir": "left",
+          "file": "public/assets/img/character/battle/miner-guard/miner_guard_left.png",
+          "size": [
+            448,
+            400
+          ],
+          "bbox": [
+            117,
+            23,
+            331,
+            394
+          ],
+          "figureH": 371,
+          "bottom": 394,
+          "cx": 224.0
+        },
+        {
+          "dir": "right",
+          "file": "public/assets/img/character/battle/miner-guard/miner_guard_right.png",
+          "size": [
+            448,
+            400
+          ],
+          "bbox": [
+            127,
+            23,
+            322,
+            394
+          ],
+          "figureH": 371,
+          "bottom": 394,
+          "cx": 224.5
+        },
+        {
+          "dir": "down_left",
+          "file": "public/assets/img/character/battle/miner-guard/miner_guard_down_left.png",
+          "size": [
+            448,
+            400
+          ],
+          "bbox": [
+            72,
+            23,
+            376,
+            394
+          ],
+          "figureH": 371,
+          "bottom": 394,
+          "cx": 224.0
+        },
+        {
+          "dir": "down_right",
+          "file": "public/assets/img/character/battle/miner-guard/miner_guard_down_right.png",
+          "size": [
+            448,
+            400
+          ],
+          "bbox": [
+            54,
+            23,
+            395,
+            394
+          ],
+          "figureH": 371,
+          "bottom": 394,
+          "cx": 224.5
+        },
+        {
+          "dir": "up_left",
+          "file": "public/assets/img/character/battle/miner-guard/miner_guard_up_left.png",
+          "size": [
+            448,
+            400
+          ],
+          "bbox": [
+            82,
+            23,
+            367,
+            394
+          ],
+          "figureH": 371,
+          "bottom": 394,
+          "cx": 224.5
+        },
+        {
+          "dir": "up_right",
+          "file": "public/assets/img/character/battle/miner-guard/miner_guard_up_right.png",
+          "size": [
+            448,
+            400
+          ],
+          "bbox": [
+            57,
+            23,
+            392,
+            394
+          ],
+          "figureH": 371,
+          "bottom": 394,
+          "cx": 224.5
+        }
+      ],
+      "measured": {
+        "figureHMin": 371,
+        "figureHMax": 371,
+        "bottomMin": 394,
+        "bottomMax": 394,
+        "widthMin": 195,
+        "widthMax": 372
+      }
+    }
+  },
+  "animations": [
+    {
+      "file": "public/assets/img/character/battle/miner_attack_sweep.webp",
+      "frameWidth": 340,
+      "frameHeight": 400,
+      "frames": 12,
+      "hitFrame": 5,
+      "originX": 0.52647,
+      "sheet": [
+        4080,
+        400
+      ],
+      "firstFrameHeight": 371,
+      "bottomMin": 383,
+      "bottomMax": 394,
+      "touchEdges": [],
+      "jobId": "procedural:q-miner_left+12f-miner-sweep-v1",
+      "skill": "miner.sweep",
+      "label": "矿工·清除单元",
+      "note": "钻臂横扫（程序化）"
+    },
+    {
+      "file": "public/assets/img/character/battle/miner_attack_thrust.webp",
+      "frameWidth": 340,
+      "frameHeight": 400,
+      "frames": 12,
+      "hitFrame": 5,
+      "originX": 0.57941,
+      "sheet": [
+        4080,
+        400
+      ],
+      "firstFrameHeight": 371,
+      "bottomMin": 387,
+      "bottomMax": 394,
+      "touchEdges": [],
+      "jobId": "procedural:q-miner_left+12f-miner-thrust-v1",
+      "skill": "miner.thrust",
+      "label": "矿工·清除单元",
+      "note": "钻头突进（程序化）"
+    },
+    {
+      "file": "public/assets/img/character/battle/miner_attack_quake.webp",
+      "frameWidth": 340,
+      "frameHeight": 400,
+      "frames": 12,
+      "hitFrame": 6,
+      "originX": 0.4978,
+      "sheet": [
+        4080,
+        400
+      ],
+      "firstFrameHeight": 351,
+      "bottomMin": 363,
+      "bottomMax": 394,
+      "touchEdges": [],
+      "jobId": "procedural:q-miner_left+12f-miner-quake-v1",
+      "skill": "miner.quake",
+      "label": "矿工·清除单元",
+      "note": "砸地冲击（程序化）"
+    },
+    {
+      "file": "public/assets/img/character/battle/miner_patrol_attack_scout.webp",
+      "frameWidth": 340,
+      "frameHeight": 400,
+      "frames": 12,
+      "hitFrame": 5,
+      "originX": 0.60588,
+      "sheet": [
+        4080,
+        400
+      ],
+      "firstFrameHeight": 371,
+      "bottomMin": 389,
+      "bottomMax": 394,
+      "touchEdges": [],
+      "jobId": "procedural:q-miner_patrol_left+12f-miner-patrol-scout-v1",
+      "skill": "miner.patrol.scout",
+      "label": "矿工·巡逻单元",
+      "note": "侦查攻击（程序化）"
+    },
+    {
+      "file": "public/assets/img/character/battle/miner_patrol_attack_info.webp",
+      "frameWidth": 272,
+      "frameHeight": 400,
+      "frames": 12,
+      "hitFrame": 4,
+      "originX": 0.47243,
+      "sheet": [
+        3264,
+        400
+      ],
+      "firstFrameHeight": 371,
+      "bottomMin": 394,
+      "bottomMax": 394,
+      "touchEdges": [],
+      "jobId": "procedural:miner_patrol_left+12f-radar-scan-v1",
+      "skill": "miner.patrol.info",
+      "label": "矿工·巡逻单元",
+      "note": "信息优势（程序化）"
+    },
+    {
+      "file": "public/assets/img/character/battle/miner_guard_attack_fist.webp",
+      "frameWidth": 340,
+      "frameHeight": 400,
+      "frames": 12,
+      "hitFrame": 5,
+      "originX": 0.6,
+      "sheet": [
+        4080,
+        400
+      ],
+      "firstFrameHeight": 371,
+      "bottomMin": 394,
+      "bottomMax": 394,
+      "touchEdges": [],
+      "jobId": "procedural:miner_guard_left+12f-lunge-burst-v1",
+      "skill": "miner.guard.fist",
+      "label": "矿工·守卫单元",
+      "note": "铁拳进攻（程序化）"
+    }
+  ],
+  "evidence": {
+    "work": ".evidence/character/battle/q_work/",
+    "plates": [
+      "assets-src/character/battle/miner_clear_q_turn_source_green.webp",
+      "assets-src/character/battle/miner_patrol_q_turn_source_green.webp",
+      "assets-src/character/battle/miner_guard_q_turn_source_green.webp"
+    ],
+    "boards": [
+      ".evidence/character/battle/q_work/static8-board.png",
+      ".evidence/character/battle/q_work/heads.png",
+      ".evidence/character/battle/q_work/attack-contact.png",
+      ".evidence/character/battle/q_work/guard-turn-originals/"
+    ]
+  }
+}
