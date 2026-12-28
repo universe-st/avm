@@ -51,6 +51,20 @@ describe('battle codex', () => {
     expect(loadKnownEnemies(broken).size).toBe(0);
   });
 
+  it('迁移旧档：guard-forged → guard-cining，并去重、保留其它 id 原样', () => {
+    expect(parseCodex('["guard-forged","cook-phantom"]')).toEqual(['guard-cining', 'cook-phantom']);
+    expect(parseCodex('["guard-forged","guard-cining","guard-forged"]')).toEqual(['guard-cining']);
+
+    const storage = new FakeStorage();
+    storage.setItem(CODEX_STORAGE_KEY, '["guard-forged","eunuch-phantom","guard-cining"]');
+    expect([...loadKnownEnemies(storage)].sort()).toEqual(['eunuch-phantom', 'guard-cining']);
+
+    // 读到旧档后再标记同一只怪，写回的也是迁移后的 id。
+    const known = markEnemyKnown('guard-cining', { storage });
+    expect([...known].sort()).toEqual(['eunuch-phantom', 'guard-cining']);
+    expect(JSON.parse(storage.raw() ?? '[]')).toEqual(['eunuch-phantom', 'guard-cining']);
+  });
+
   it('marks an enemy known and persists it across loads', () => {
     const storage = new FakeStorage();
     const known = markEnemyKnown('cook-phantom-b', { storage });

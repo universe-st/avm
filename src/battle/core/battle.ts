@@ -18,6 +18,8 @@ import type {
 import { planEnemyIntent, planEnemyIntents, planScriptedSkillIntent } from './ai';
 import { backstabFactor, computeDamage, zoneLabel } from './damage';
 import { rollCrit } from './crit';
+import { applyStatus, effectiveDodge, makeStatus, tickStatusesOnActionEnd } from './status-effects';
+import { planGuardProtocolSwap, swapUnitSlots } from './guard-protocol';
 import { recoverWill, spendWill } from './will';
 import { FLOUR_CRIT_DOWN, flourDamage, healAmount, itemDef } from '../../rpg/items';
 import { dodgeChance } from './dodge';
@@ -214,7 +216,7 @@ function tryDodge(
   skillId: string,
   aoe: boolean,
 ): DodgeResult | null {
-  const chance = dodgeChance(defender.dodge);
+  const chance = dodgeChance(effectiveDodge(defender));
   if (chance <= 0) return null;
   const candidates = adjacentSlots(defender.slot).filter(
     (slot) => !isSlotOccupied(state, slot),
@@ -490,7 +492,26 @@ export function applyBattleAction(
   action: BattleAction,
   setup: BattleSetup,
 ): BattleActionResult {
-  return settleReserve(applyBattleActionCore(state, action, setup));
+  const result = applyBattleActionCore(state, action, setup);
+  const ticked = tickActorStatusesAfterAction(state, result.state);
+  return settleReserve(ticked === result.state ? result : { ...result, state: ticked });
+}
+
+/**
+ * 「状态持续到目标自己的下一回合结束」的唯一扣减点：
+ * 一次行动真正完成（activeId 归 null 且无 pendingMove、seq 前进）后，给该行动者扣 1。
+ */
+function tickActorStatusesAfterAction(before: BattleState, after: BattleState): BattleState {
+  const actorId = before.activeId;
+  if (!actorId || after.seq === before.seq) return after;
+  if (after.activeId !== null || after.pendingMove !== null) return after;
+  const tick = (units: readonly BattleUnit[]): BattleUnit[] =>
+    units.map((unit) =>
+      unit.id === actorId
+        ? tickStatusesOnActionEnd(unit, after.seq)
+        : unit,
+    );
+  return { ...after, party: tick(after.party), enemies: tick(after.enemies) };
 }
 
 function decrementCooldowns(
@@ -818,11 +839,33 @@ function applyPartyAction(
   if (!paidActor) return { state, events: [] };
   actor = paidActor;
 
-  const target = state.enemies.find((unit) => unit.id === action.targetId && unit.hp > 0);
+  let target = state.enemies.find((unit) => unit.id === action.targetId && unit.hp > 0);
   if (!target) return { state, events: [] };
   if (!isAdjacentSlot(actor.slot, target.slot)) return { state, events: [] };
 
   const from = actor.slot;
+  // 防御协议（被动）：命中判定前，目标身边 1 距离的守卫有 30% 概率与它换位，替它吃下这一击。
+  // 玩家攻击全部是单体招式；投掷道具（attack-item）在上面单独结算，不触发。
+  const guardSwap = planGuardProtocolSwap(state, setup, target, {
+    attackerId: actor.id,
+    skillId: skill.id,
+  });
+  const swapEvent: BattleEvent | null = guardSwap
+    ? {
+        kind: 'guard-swap',
+        guardId: guardSwap.guard.id,
+        allyId: guardSwap.ally.id,
+        attackerId: actor.id,
+        skillId: skill.id,
+        guardFrom: guardSwap.guard.slot,
+        allyFrom: guardSwap.ally.slot,
+        text: `防御协议发动——${guardSwap.guard.name}挡在${guardSwap.ally.name}身前！`,
+      }
+    : null;
+  if (guardSwap) {
+    state = swapUnitSlots(state, guardSwap.guard.id, guardSwap.ally.id);
+    target = state.enemies.find((unit) => unit.id === guardSwap.guard.id) ?? target;
+  }
   const targetFacing = target.facing ?? facingFromPoints(target.slot, from);
   const zone: Zone = zoneOfPoint(from, target.slot, targetFacing);
   const backstab = skill.positional && isBackstabPoint(from, target.slot, targetFacing);
@@ -835,6 +878,7 @@ function applyPartyAction(
       unit.id === target.id ? { ...unit, slot: dodge.to } : unit,
     );
     const events: BattleEvent[] = [
+      ...(swapEvent ? [swapEvent] : []),
       {
         kind: 'dodge',
         actorId: target.id,
@@ -866,7 +910,12 @@ function applyPartyAction(
       { ...actor, slot: from },
       enemies,
       seq,
-      appendLog(state.log, seq, text, 'enemy'),
+      appendLog(
+        swapEvent ? appendLog(state.log, seq, swapEvent.text, 'enemy', true) : state.log,
+        seq,
+        text,
+        'enemy',
+      ),
       events,
       state.intents,
     );
@@ -905,6 +954,7 @@ function applyPartyAction(
 
   const enemies = state.enemies.map((unit) => (unit.id === target.id ? updatedTarget : unit));
   const events: BattleEvent[] = [
+    ...(swapEvent ? [swapEvent] : []),
     {
       kind: 'attack',
       actorId: actor.id,
@@ -921,7 +971,8 @@ function applyPartyAction(
       text,
     },
   ];
-  let log = appendLog(state.log, seq, text, backstab || critResult.crit ? 'danger' : 'player');
+  const swapLog = swapEvent ? appendLog(state.log, seq, swapEvent.text, 'enemy', true) : state.log;
+  let log = appendLog(swapLog, seq, text, backstab || critResult.crit ? 'danger' : 'player');
 
   if (targetSurvives) {
     events.push({
@@ -1096,6 +1147,90 @@ function applyEnemyAction(
     return finishEnemyAction(next, setup, events, enemy.id);
   }
 
+  if (intent.kind === 'buff') {
+    const buffTarget = state.enemies.find((unit) => unit.id === intent.targetId && unit.hp > 0);
+    const buffSkill = resolveSkill(intent.skillId);
+    if (!buffTarget) {
+      const seq = state.seq + 1;
+      const text = `${enemy.name}靠不近你，按住阵脚。`;
+      const next: BattleState = {
+        ...state,
+        activeId: null,
+        pendingMove: null,
+        enemies: state.enemies.map((unit) =>
+          unit.id === enemy.id
+            ? { ...unit, gauge: 0, turnsSinceAttack: unit.turnsSinceAttack + 1 }
+            : unit,
+        ),
+        enemyActions: state.enemyActions + 1,
+        seq,
+        log: appendLog(state.log, seq, text, 'enemy'),
+      };
+      return finishEnemyAction(next, setup, [{ kind: 'log', text, tone: 'enemy' }], enemy.id);
+    }
+    const seq = state.seq + 1;
+    const facing = facingFromPoints(enemy.slot, buffTarget.slot);
+    const status = makeStatus(
+      buffSkill.id,
+      buffSkill.name,
+      enemy.id,
+      { critDelta: intent.critDelta, dodgeDelta: intent.dodgeDelta, turns: intent.turns },
+      seq,
+    );
+    const cooldowns =
+      buffSkill.cooldown === undefined || buffSkill.cooldown <= 0
+        ? { ...enemy.cooldowns }
+        : { ...enemy.cooldowns, [buffSkill.id]: buffSkill.cooldown };
+    const enemies = state.enemies.map((unit) => {
+      let nextUnit = unit;
+      if (unit.id === enemy.id) {
+        nextUnit = { ...nextUnit, facing, gauge: 0, turnsSinceAttack: 0, cooldowns };
+      }
+      if (unit.id === buffTarget.id) nextUnit = applyStatus(nextUnit, status);
+      return nextUnit;
+    });
+    const deltaParts = [
+      ...(intent.critDelta !== 0
+        ? [`暴击 ${intent.critDelta > 0 ? '+' : ''}${intent.critDelta}`]
+        : []),
+      ...(intent.dodgeDelta !== 0
+        ? [`闪避 ${intent.dodgeDelta > 0 ? '+' : ''}${intent.dodgeDelta}`]
+        : []),
+    ];
+    const text = `${enemy.name}对${buffTarget.name}施展${buffSkill.name}（${deltaParts.join('、') || '属性变化'}，持续到下回合结束）。`;
+    const events: BattleEvent[] = [
+      {
+        kind: 'enemy-face',
+        actorId: enemy.id,
+        facing,
+        reason: 'aim',
+        text: `${enemy.name}转身，面朝${slotLabel(buffTarget.slot)}。`,
+      },
+      {
+        kind: 'status-apply',
+        actorId: enemy.id,
+        targetId: buffTarget.id,
+        targetTeam: 'enemy',
+        skillId: buffSkill.id,
+        skillName: buffSkill.name,
+        critDelta: intent.critDelta,
+        dodgeDelta: intent.dodgeDelta,
+        turns: intent.turns,
+        text,
+      },
+    ];
+    const next: BattleState = {
+      ...state,
+      activeId: null,
+      pendingMove: null,
+      enemies,
+      enemyActions: state.enemyActions + 1,
+      seq,
+      log: appendLog(state.log, seq, text, 'enemy'),
+    };
+    return finishEnemyAction(next, setup, events, enemy.id);
+  }
+
   const skill = resolveSkill(intent.skillId);
   const target = state.party.find((unit) => unit.id === intent.targetId && unit.hp > 0) ?? null;
   const targetSlot = target?.slot ?? intent.targetSlot;
@@ -1182,6 +1317,11 @@ function applyEnemyAction(
       : 0;
   const targetHp = target ? Math.max(0, target.hp - amount) : 0;
   const targetSurvives = target !== null && targetHp > 0;
+  const statMod = skill.statModifier;
+  const debuffStatus =
+    hit && target !== null && targetSurvives && statMod !== undefined
+      ? makeStatus(skill.id, skill.name, enemy.id, statMod, seq)
+      : null;
 
   const nextEnemy: BattleUnit = {
     ...enemy,
@@ -1197,7 +1337,8 @@ function applyEnemyAction(
     ? state.party.map((unit) => {
         if (unit.id !== target.id) return unit;
         const damaged = { ...unit, hp: targetHp };
-        return unit.guarding && hit && amount > 0 ? recoverWill(damaged, 1) : damaged;
+        const recovered = unit.guarding && hit && amount > 0 ? recoverWill(damaged, 1) : damaged;
+        return debuffStatus ? applyStatus(recovered, debuffStatus) : recovered;
       })
     : state.party;
 
@@ -1205,7 +1346,7 @@ function applyEnemyAction(
   const text = hit
     ? `${skill.name}命中${slotLabel(targetSlot)}（-${amount}${critText}${
         target?.guarding ? ' · 防御减半' : ''
-      }）。`
+      }）${debuffStatus && target ? ` · ${target.name}暴击/闪避下降` : ''}。`
     : `${skill.name}扫过${slotLabel(targetSlot)}，打空了。`;
   const events: BattleEvent[] = [
     {
@@ -1234,6 +1375,20 @@ function applyEnemyAction(
       text,
     },
   ];
+  if (debuffStatus && target && statMod) {
+    events.push({
+      kind: 'status-apply',
+      actorId: enemy.id,
+      targetId: target.id,
+      targetTeam: 'party',
+      skillId: skill.id,
+      skillName: skill.name,
+      critDelta: statMod.critDelta,
+      dodgeDelta: statMod.dodgeDelta,
+      turns: statMod.turns,
+      text: `${target.name}的暴击与闪避下降，持续到下回合结束。`,
+    });
+  }
   let log = appendLog(state.log, seq, text, hit ? 'enemy' : 'normal');
 
   if (target && !targetSurvives) {

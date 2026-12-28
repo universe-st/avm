@@ -7,7 +7,7 @@
     },
     {
       "id": "guard",
-      "label": "金吾卫（矿工伪造）",
+      "label": "金吾卫",
       "sharedWith": "御膳房禁军·幻影 / 慈宁宫金吾卫"
     }
   ],
@@ -565,7 +565,7 @@
     {
       "skill": "guard.sweep",
       "role": "guard",
-      "roleLabel": "金吾卫（矿工伪造）",
+      "roleLabel": "金吾卫",
       "label": "铁臂横扫",
       "jobId": "smxv6hlvc00d706",
       "file": "public/assets/img/character/battle/guard_attack_sweep.webp",
@@ -837,7 +837,7 @@
     {
       "skill": "guard.oil",
       "role": "guard",
-      "roleLabel": "金吾卫（矿工伪造）",
+      "roleLabel": "金吾卫",
       "label": "禁军冲撞",
       "jobId": "smxv6hlvlcf5bc5",
       "file": "public/assets/img/character/battle/guard_attack_oil.webp",

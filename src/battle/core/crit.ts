@@ -1,6 +1,7 @@
 import { critChance, critMultiplier } from '../../rpg/attributes';
 import type { BattleState, BattleUnit } from '../types';
 import { battleRandom } from './rng';
+import { effectiveCrit } from './status-effects';
 
 /**
  * 暴击判定（确定性）。
@@ -20,7 +21,8 @@ export function rollCrit(
   target: BattleUnit,
   skillId: string,
 ): CritResult {
-  const chance = critChance(attacker.crit);
+  const critPoints = effectiveCrit(attacker);
+  const chance = critChance(critPoints);
   if (chance <= 0) return { crit: false, chance, multiplier: 1 };
   const roll = battleRandom(
     state.seed,
@@ -28,5 +30,5 @@ export function rollCrit(
     `${attacker.id}:${target.id}:${skillId}:crit`,
   );
   const crit = roll < chance;
-  return { crit, chance, multiplier: crit ? critMultiplier(attacker.crit) : 1 };
+  return { crit, chance, multiplier: crit ? critMultiplier(critPoints) : 1 };
 }

@@ -33,8 +33,8 @@ describe('慈宁宫敌人身份层（C3 角色表）', () => {
     expect(ciningKindOf(patrol({ id: 'a', kind: 'guard' }))).toBe('guard');
     expect(ciningKindOf(patrol({ id: 'b', kind: 'phantom' }))).toBe('eunuch');
     expect(ciningCodexOf('eunuch')).toBe('eunuch-phantom');
-    // 金吾卫（矿工伪造）是独立 codexId，不能落回 guard-phantom（忧虑残片）。
-    expect(ciningCodexOf('guard')).toBe('guard-forged');
+    // 金吾卫是独立图鉴 codexId（guard-cining），不并进 guard-phantom。
+    expect(ciningCodexOf('guard')).toBe('guard-cining');
   });
 
   it('掌花太监 / 持钥金吾卫按稳定 id 认，不靠 kind 或 label', () => {

@@ -6,6 +6,7 @@ import type {
   SkillDef,
 } from '../types';
 import { resolveSkill } from '../data/skills';
+import { effectiveCrit } from './status-effects';
 import {
   facingFromPoints,
   formatSlots,
@@ -59,9 +60,13 @@ export function planEnemyIntent(
   const setupEnemy = setupEnemyById(setup, enemyId);
   const skills = (setupEnemy?.skills ?? []).map((id) => resolveSkill(id));
   const ready = (skill: SkillDef): boolean => (enemy.cooldowns[skill.id] ?? 0) <= 0;
-  const single = skills.find((skill) => skill.hit === 'single-front' && ready(skill));
-  const arc = skills.find((skill) => skill.hit === 'front-arc' && ready(skill));
-  const aoe = skills.find((skill) => skill.hit === 'all-slots' && ready(skill));
+  // 伤害招：只从 attack 类型（省略 kind 的旧数据同义）里按命中形状挑；被动不参与选招。
+  const attacks = skills.filter((skill) => (skill.kind ?? 'attack') === 'attack');
+  const single = attacks.find((skill) => skill.hit === 'single-front' && ready(skill));
+  const arc = attacks.find((skill) => skill.hit === 'front-arc' && ready(skill));
+  const aoe = attacks.find((skill) => skill.hit === 'all-slots' && ready(skill));
+  const buff = skills.find((skill) => skill.kind === 'buff' && ready(skill));
+  const buffTarget = buff ? pickBuffTarget(state, enemy) : null;
 
   const adjacent = isAdjacentSlot(enemy.slot, target.slot);
 
@@ -69,12 +74,15 @@ export function planEnemyIntent(
     // SkillHit 只有上面三种；ready 即必然已被 single/arc/aoe 之一命中。
     const chosen = single ?? arc ?? aoe;
     if (chosen) return skillIntent(chosen, enemy, target, target.slot);
+    // 没有可出的伤害招：有辅助技能且目标合法就放，否则等一拍。
+    if (buff && buffTarget) return buffIntent(buff, enemy, buffTarget);
     // 所有招式都在冷却：宁可等一拍，也不能放冷却中的招式（冷却会被 execute 绕过）。
     return null;
   }
 
   // 不相邻：AOE 是唯一能打到远处的招式。
   if (aoe) return skillIntent(aoe, enemy, target, target.slot);
+  if (buff && buffTarget) return buffIntent(buff, enemy, buffTarget);
 
   const behavior = setupEnemy?.behavior ?? enemy.behavior ?? 'chaser';
   // 站桩怪只「守一拍」：够不着就空等一次；之后必须放弃守点朝目标走。
@@ -170,6 +178,38 @@ function skillIntent(
   };
 }
 
+/**
+ * 辅助技能的目标：优先「除自己外当前有效暴击点最高」的存活友方（平局按 id 字典序），
+ * 没有其他友方时允许拿自己当目标（列表里只剩自己）。
+ */
+function pickBuffTarget(state: BattleState, enemy: BattleUnit): BattleUnit | null {
+  const allies = state.enemies.filter((unit) => unit.hp > 0 && unit.id !== enemy.id);
+  if (allies.length > 0) {
+    return [...allies].sort((a, b) => {
+      const diff = effectiveCrit(b) - effectiveCrit(a);
+      if (diff !== 0) return diff;
+      return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+    })[0]!;
+  }
+  return state.enemies.find((unit) => unit.id === enemy.id && unit.hp > 0) ?? null;
+}
+
+function buffIntent(skill: SkillDef, enemy: BattleUnit, target: BattleUnit): EnemyIntent {
+  const modifier = skill.statModifier ?? { critDelta: 0, dodgeDelta: 0, turns: 1 };
+  return {
+    kind: 'buff',
+    skillId: skill.id,
+    skillName: skill.name,
+    sourceId: enemy.id,
+    targetId: target.id,
+    targetSlot: target.slot,
+    critDelta: modifier.critDelta,
+    dodgeDelta: modifier.dodgeDelta,
+    turns: modifier.turns,
+    text: `${skill.name} · ${target.name}`,
+  };
+}
+
 function moveIntent(enemy: BattleUnit, target: BattleUnit, to: BattleUnit['slot']): EnemyIntent {
   const facing = facingFromPoints(enemy.slot, to);
   return {
@@ -187,6 +227,9 @@ export function formatIntent(intent: EnemyIntent | null | undefined): string {
   if (!intent) return '——';
   if (intent.kind === 'move') {
     return `移动 · ${slotLabel(intent.to)}（面朝${facingLabel(intent.facing)}）`;
+  }
+  if (intent.kind === 'buff') {
+    return `${intent.skillName} · ${slotLabel(intent.targetSlot)}`;
   }
   if (intent.aoe) {
     return `${intent.skillName} · 全站位（无法走位躲避）`;

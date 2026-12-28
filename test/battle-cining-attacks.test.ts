@@ -210,7 +210,7 @@ describe('慈宁宫太监/金吾卫四技能攻击帧（邮件 260）', () => {
   });
 
   it('战斗场景接线：enemyArt 挂两套表，enemyStrikeStrip 只调公共查表，保留缺条回落', () => {
-    expect(SCENE_SRC).toContain("enemy.art === 'eunuch'");
+    expect(SCENE_SRC).toContain("art === 'eunuch'");
     expect(SCENE_SRC).toContain('? BATTLE_EUNUCH_ATTACKS');
     expect(SCENE_SRC).toContain('? BATTLE_GUARD_ATTACKS');
     expect(SCENE_SRC).toContain('return enemyAttackStripFor(art, skillId);');

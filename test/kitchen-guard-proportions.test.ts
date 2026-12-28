@@ -205,7 +205,7 @@ describe('同身份复用接线（guard 只此一份贴图）', () => {
     expect(kitchen).not.toMatch(/\.scaleX\b/);
 
     const battle = readFileSync('src/scenes/battle-ch01-scene.ts', 'utf8');
-    expect(battle).toMatch(/enemy\.art === 'guard'[\s\S]{0,80}KITCHEN_CAST\.guard/);
+    expect(battle).toMatch(/art === 'guard'[\s\S]{0,80}KITCHEN_CAST\.guard/);
     expect(battle).toContain('castScale(cast, castDir(cast, value))');
   });
 });

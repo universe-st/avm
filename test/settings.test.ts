@@ -127,6 +127,22 @@ describe('新手指引已读表', () => {
     resetPreviewSeenTutorials();
     expect(hasSeenTutorial('battle.kitchen')).toBe(false);
   });
+
+  it('battle.minerInfiltration 是合法设备级引导：跨会话保留、预览只进内存、旧档不丢', () => {
+    const raw = JSON.stringify({ guideVersion: 2, seenTutorials: ['battle.minerInfiltration'] });
+    expect(parseSettings(raw, 'device').seenTutorials).toEqual(['battle.minerInfiltration']);
+    resetPreviewSeenTutorials();
+    const before = [...settings.seenTutorials];
+    markTutorialSeen('battle.minerInfiltration', { preview: true });
+    expect(hasSeenTutorial('battle.minerInfiltration', true)).toBe(true);
+    expect(settings.seenTutorials).toEqual(before);
+    resetPreviewSeenTutorials();
+    // 设备级记录（非预览）：写入后 has 为真且只留一条，最后收尾恢复。
+    markTutorialSeen('battle.minerInfiltration');
+    markTutorialSeen('battle.minerInfiltration');
+    expect(settings.seenTutorials.filter((id) => id === 'battle.minerInfiltration')).toHaveLength(1);
+    settings.seenTutorials = settings.seenTutorials.filter((id) => id !== 'battle.minerInfiltration');
+  });
 });
 
 describe('逐字与自动播放节奏', () => {

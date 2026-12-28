@@ -50,16 +50,17 @@ export const ENEMY_DROP_TABLE: Readonly<Record<string, EnemyDropEntry>> = {
   'eunuch-phantom': { fragmentId: 'emo.angry.shard', chips: 1 },
   'guard-phantom': { fragmentId: 'emo.worry.shard', chips: 1 },
   'shade-phantom': { fragmentId: 'emo.sad.shard', chips: 1 },
-  'miner.clear-unit': { fragmentId: 'virtue.diligent.crystal', chips: 2 },
   /**
-   * 慈宁宫「金吾卫（矿工伪造）」（2026-12-19 C3）。
+   * 慈宁宫「金吾卫」（2026-12-28 改名：codexId 改为 `guard-cining`）。
    *
-   * 它是**独立身份**：八向与数值沿用禁军，但图鉴不并进 `guard-phantom`（那是梦里的禁军幻影），
-   * 掉落也不是忧虑残片。这一条同时是**矿工品格的首次可获得来源**：矿工本体
-   * （`miner.clear-unit`）是必败剧情战、拿不到掉落，所以由“被矿工伪造出来的守卫”先落一份。
-   * 档位按「普通怪掉残片」压到**残片**（`miner.clear-unit` 是结晶，别照抄），碎屑沿用矿工的 2 枚。
+   * 图鉴是独立身份：八向与数值沿用禁军，但图鉴不并进 `guard-phantom`（那是梦里的禁军幻影）；
+   * 掉落按**正常幻影**：忧虑的残片 ×1 + 识能碎屑 ×1。
    */
-  'guard-forged': { fragmentId: 'virtue.diligent.shard', chips: 2 },
+  'guard-cining': { fragmentId: 'emo.worry.shard', chips: 1 },
+  /** 矿工三单位（清除单元 / 巡逻单元 / 守卫单元）：统一勤奋的残片 ×1 + 识能碎屑 ×2。 */
+  'miner.clear-unit': { fragmentId: 'virtue.diligent.shard', chips: 2 },
+  'miner.patrol-unit': { fragmentId: 'virtue.diligent.shard', chips: 2 },
+  'miner.guard-unit': { fragmentId: 'virtue.diligent.shard', chips: 2 },
 };
 
 function withCount(record: Readonly<Record<string, number>>, id: string, count: number): Record<string, number> {
@@ -124,8 +125,8 @@ export function dropsForKitchenKind(kind: KitchenDropKind): DropBundle {
  * 慈宁宫巡逻种类 → 掉落（背刺与战斗胜利**同一张表**）。
  *
  * 与御膳房同一条规矩：codexId 只从模板的 `type` 取，不在场景里手抄
- * 「guard → guard-forged」。慈宁宫的金吾卫是**独立身份**（`guard-forged`），
- * 所以这里取到的是勤奋残片，不是御膳房禁军的忧虑残片。
+ * 「guard → guard-cining」。慈宁宫的金吾卫是**独立图鉴身份**（`guard-cining`），
+ * 掉落按正常幻影：忧虑的残片 ×1 + 识能碎屑 ×1（与御膳房禁军同一张掉落）。
  */
 export function dropsForCiningKind(kind: CiningEnemyKind): DropBundle {
   const template = CINING_ENEMY_TEMPLATES[kind];

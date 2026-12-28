@@ -9,11 +9,10 @@ import { KITCHEN_ENEMY_TEMPLATES, uniqueEnemyNames } from './kitchen-battle';
  * 否则「预览里打的是禁军、正式流程里打的是别的」这类偏差会悄悄出现。
  *
  * 两条只属于慈宁宫的规矩：
- * 1. **场上只允许两种敌人**：`eunuch`（太监·幻影）与 `guard`（金吾卫·矿工伪造）。
+ * 1. **场上只允许两种敌人**：`eunuch`（太监·幻影）与 `guard`（金吾卫）。
  *    不许出现厨子 / 帮厨 / 残影——那些是御膳房幻影的编制，带进慈宁宫就是串味。
- * 2. **金吾卫是独立身份**：八向与数值沿用禁军（`KITCHEN_ENEMY_TEMPLATES.guard`），
- *    但 `codexId` / 名字 / 掉落各是各的（`guard-forged`）。它同时是本区**首次可获得的品格碎片来源**
- *    （矿工伪造的“人”留下的是勤奋），所以档位按普通怪降到**残片**，而不是矿工本体的结晶。
+ * 2. **金吾卫是独立图鉴身份**：八向与数值沿用禁军（`KITCHEN_ENEMY_TEMPLATES.guard`），
+ *    但 `codexId` / 名字各是各的（`guard-cining`）；掉落按**正常幻影**（忧虑的残片 ×1 + 识能碎屑 ×1）。
  */
 
 export const CH01_CINING_BATTLE_ID = 'battle.ch01.cining';
@@ -30,8 +29,8 @@ export type CiningEnemyKind = 'eunuch' | 'guard';
  */
 export const CINING_KEY_HOLDER_ID = 'key';
 
-/** 金吾卫（矿工伪造）的图鉴 / 掉落类型 id：与 `guard-phantom`（禁军·幻影）刻意分开。 */
-export const CINING_GUARD_CODEX_ID = 'guard-forged';
+/** 金吾卫的图鉴 / 掉落类型 id：与 `guard-phantom`（禁军·幻影）刻意分开。 */
+export const CINING_GUARD_CODEX_ID = 'guard-cining';
 
 /** 敌人模板：不含 id / slot / codexId，由使用方补齐。 */
 export interface CiningEnemyTemplate {
@@ -61,7 +60,7 @@ const GUARD_BASE = KITCHEN_ENEMY_TEMPLATES.guard;
  */
 export const CINING_ENEMY_TEMPLATES: Readonly<Record<CiningEnemyKind, CiningEnemyTemplate>> = {
   eunuch: { ...EUNUCH_BASE },
-  guard: { ...GUARD_BASE, type: CINING_GUARD_CODEX_ID, name: '金吾卫（矿工伪造）' },
+  guard: { ...GUARD_BASE, type: CINING_GUARD_CODEX_ID, name: '金吾卫' },
 };
 
 /**

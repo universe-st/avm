@@ -29,6 +29,10 @@ import {
   BATTLE_HEAD_KEYS,
   BATTLE_MINER_ART,
   BATTLE_MINER_ATTACKS,
+  BATTLE_MINER_GUARD_ART,
+  BATTLE_MINER_GUARD_ATTACKS,
+  BATTLE_MINER_PATROL_ART,
+  BATTLE_MINER_PATROL_ATTACKS,
   BATTLE_PLAYER_ART,
   BATTLE_PLAYER_FORMS,
   BATTLE_PLAYER_STRIKES,
@@ -44,7 +48,9 @@ import type {
   BattleSetup,
   BattleState,
   BattleUnit,
+  EnemyArtId,
   Facing8,
+  MinerInfiltration,
   SlotId,
 } from '../battle/types';
 import {
@@ -67,6 +73,7 @@ import {
   FACING_ANGLES,
   SLOT_ORDER,
   adjacentSlots,
+  facingFromPoints,
   isAdjacentSlot,
 } from '../battle/core/slots';
 import { buildPreviewState, type BattlePreviewPhase } from '../battle/core/preview';
@@ -84,6 +91,7 @@ import {
 import { Spotlight, type SpotlightStep } from '../ui/spotlight';
 import { battleGuideText, nextBattleGuide, type BattleLesson } from '../story/battle-guide';
 import { CH01_FIRST_BATTLE_ID } from '../battle/data/ch01-first';
+import { applyMinerInfiltration } from '../battle/data/miner-infiltration';
 import { CH01_KITCHEN_BATTLE_ID, resolveBattleSetup } from '../battle/data/ch01-kitchen';
 import { buildKitchenEncounter, type KitchenEncounterInput } from '../battle/data/kitchen-encounter';
 import {
@@ -130,6 +138,7 @@ import {
   type FirstBattleTalkBeat,
   type FirstBattleTalkLine,
 } from '../story/ch01-first-battle';
+import { MINER_INFILTRATION_BEATS } from '../story/ch01-miner-infiltration';
 import { DialoguePlayer, type DialogueEvent } from '../story/dialogue-player';
 import {
   dialogueLayout,
@@ -387,6 +396,8 @@ export class BattleCh01Scene extends UIScene {
 
   private playerActor: BattleActor | null = null;
   private readonly enemyActors = new Map<string, BattleActor>();
+  /** 开场蚀变演出里已经换完贴图的敌人：换取前行动表头像也用原幻影（与开场卡同口径）。 */
+  private readonly infiltrationsRevealed = new Set<string>();
   private readonly enemyIndex = new Map<string, number>();
   private readonly enemyTargetZones = new Map<string, Phaser.GameObjects.Zone>();
   private highlightGraphics: Phaser.GameObjects.Graphics | null = null;
@@ -660,6 +671,26 @@ export class BattleCh01Scene extends UIScene {
       items: { ...this.run.inventory },
     };
 
+    /**
+     * 遭遇战开战蚀变：每只梦域幻影按地图概率（当前御膳房/慈宁宫均 10%）独立变成
+     * 三种普通矿工之一；`infiltrate=1/0` 预览旋钮可强制/关闭；seed 可复现。
+     * 金殿第一场剧情战不走这里（`applyMinerInfiltration` 只认 kitchen/cining）。
+     */
+    {
+      const rawInfiltrate = context ? stageParam(context, 'infiltrate') : undefined;
+      const rate =
+        rawInfiltrate === '1' || rawInfiltrate === 'true'
+          ? 1
+          : rawInfiltrate === '0' || rawInfiltrate === 'false'
+            ? 0
+            : undefined;
+      this.setup = applyMinerInfiltration(
+        this.setup,
+        this.seed,
+        rate === undefined ? {} : { rate },
+      );
+    }
+
     this.previewFacing = null;
     if (context) {
       const rawFacing = stageParam(context, 'facing');
@@ -807,7 +838,7 @@ export class BattleCh01Scene extends UIScene {
 
     if (this.encounterSpeed > 1 && seenBattles(this.preview).includes('opening')) {
       this.startBattleBgm();
-      this.beginTurn();
+      this.playOpeningInfiltrations(() => this.beginTurn());
       return;
     }
     this.time.delayedCall(this.reduced ? 120 : 380, () => this.showBattleIntro());
@@ -956,6 +987,7 @@ export class BattleCh01Scene extends UIScene {
     this.codexModal = null;
     this.playerActor = null;
     this.enemyActors.clear();
+    this.infiltrationsRevealed.clear();
     this.enemyIndex.clear();
     this.enemyTargetZones.clear();
     this.highlightGraphics = null;
@@ -1230,10 +1262,18 @@ export class BattleCh01Scene extends UIScene {
     this.state.enemies.forEach((enemy, index) => {
       this.enemyIndex.set(enemy.id, index + 1);
       const point = this.layout.slots[enemy.slot];
-      const actor = new BattleActor(this, this.enemyArt(enemy), point, {
+      const original = this.shouldPlayOpeningInfiltrations()
+        ? this.openingInfiltrations().find((entry) => entry.enemyId === enemy.id)
+        : undefined;
+      const actor = new BattleActor(
+        this,
+        this.enemyArtFor(original?.fromArt ?? enemy.art, enemy.facing ?? 'left'),
+        point,
+        {
         reduced: this.reduced,
         maxFeetY: this.layout.fieldBottom,
-      });
+        },
+      );
       actor.setFacing(enemy.facing ?? 'left');
       actor.setPosition(point.x, point.y);
       this.enemyActors.set(enemy.id, actor);
@@ -1431,6 +1471,10 @@ export class BattleCh01Scene extends UIScene {
     const unit = this.unitById(id);
     if (!unit) return null;
     if (unit.team === 'party') return BATTLE_HEAD_KEYS.zhou;
+    if (this.shouldPlayOpeningInfiltrations() && !this.infiltrationsRevealed.has(id)) {
+      const original = this.openingInfiltrations().find((entry) => entry.enemyId === id);
+      if (original) return BATTLE_HEAD_FOR_ART[original.fromArt ?? 'miner'] ?? null;
+    }
     return BATTLE_HEAD_FOR_ART[unit.art ?? 'miner'] ?? null;
   }
 
@@ -1592,18 +1636,21 @@ export class BattleCh01Scene extends UIScene {
   }
 
   private enemyArt(enemy: BattleUnit): BattleActorArt {
-    const facing = enemy.facing ?? 'left';
+    return this.enemyArtFor(enemy.art, enemy.facing ?? 'left');
+  }
+
+  private enemyArtFor(art: EnemyArtId | undefined, facing: Facing8): BattleActorArt {
     if (
-      enemy.art === 'cook' ||
-      enemy.art === 'helper' ||
-      enemy.art === 'eunuch' ||
-      enemy.art === 'guard'
+      art === 'cook' ||
+      art === 'helper' ||
+      art === 'eunuch' ||
+      art === 'guard'
     ) {
       // 御膳房的四种幻影共用同一套厨房八向（cook / eunuch / guard 三组素材都在 ch01.kitchen 闭包里）。
       const cast =
-        enemy.art === 'eunuch'
+        art === 'eunuch'
           ? KITCHEN_CAST.eunuch
-          : enemy.art === 'guard'
+          : art === 'guard'
             ? KITCHEN_CAST.guard
             : KITCHEN_CAST.cook;
       const dirs = {} as Record<Facing8, string>;
@@ -1616,9 +1663,9 @@ export class BattleCh01Scene extends UIScene {
         facing,
         // 按 art 挂技能帧条；太监/禁军与御膳房同 art 共用，同一套数据也由公共查表消费。
         attacks:
-          enemy.art === 'eunuch'
+          art === 'eunuch'
             ? BATTLE_EUNUCH_ATTACKS
-            : enemy.art === 'guard'
+            : art === 'guard'
               ? BATTLE_GUARD_ATTACKS
               : BATTLE_COOK_ATTACKS,
         displayScale: scaleForFacing(facing),
@@ -1627,6 +1674,35 @@ export class BattleCh01Scene extends UIScene {
         shadowWidth: 104,
         placeholder: 'enemy',
       };
+    }
+
+    if (art === 'miner-patrol' || art === 'miner-guard') {
+      const meta = art === 'miner-patrol' ? BATTLE_MINER_PATROL_ART : BATTLE_MINER_GUARD_ART;
+      if (this.textures.exists(meta.dirs.down)) {
+        return {
+          idleKey: meta.dirs.down,
+          dirKeys: meta.dirs,
+          facing,
+          attacks: art === 'miner-patrol' ? BATTLE_MINER_PATROL_ATTACKS : BATTLE_MINER_GUARD_ATTACKS,
+          displayScale: meta.displayScale,
+          figureHeight: meta.figureHeight,
+          shadowWidth: 156,
+          placeholder: 'enemy',
+        };
+      }
+      // 新矿工素材未加载时退回现有矿工八向，保证流程能跑。
+      if (this.textures.exists(BATTLE_MINER_ART.dirs.down)) {
+        return {
+          idleKey: BATTLE_MINER_ART.dirs.down,
+          dirKeys: BATTLE_MINER_ART.dirs,
+          facing,
+          attacks: BATTLE_MINER_ATTACKS,
+          displayScale: BATTLE_MINER_ART.displayScale,
+          figureHeight: BATTLE_MINER_ART.figureHeight,
+          shadowWidth: 168,
+          placeholder: 'enemy',
+        };
+      }
     }
 
     const hasDirs = this.textures.exists(BATTLE_MINER_ART.dirs.down);
@@ -1792,7 +1868,7 @@ export class BattleCh01Scene extends UIScene {
           if (this.isFirstBattle()) this.startFirstBattleEnterTalk();
           else {
             rememberBattle(this.preview, 'opening');
-            this.beginTurn();
+            this.playOpeningInfiltrations(() => this.beginTurn());
           }
         }
       },
@@ -1803,11 +1879,125 @@ export class BattleCh01Scene extends UIScene {
     return this.setup.id === CH01_FIRST_BATTLE_ID;
   }
 
+  private openingInfiltrations(): readonly MinerInfiltration[] {
+    return this.setup.infiltrations ?? [];
+  }
+
+  /** 正式开局与 `phase=opening` 预览：先把原幻影摆上台，关开场卡后播蚀变；其它预览/skip 直接显示变化后形态。 */
+  private shouldPlayOpeningInfiltrations(): boolean {
+    if (this.openingInfiltrations().length === 0) return false;
+    if (this.context?.skip === true) return false;
+    if (
+      this.preview &&
+      (this.phaseParam === 'mid' || this.phaseParam === 'victory' || this.phaseParam === 'defeat')
+    ) {
+      return false;
+    }
+    return true;
+  }
+
+  /**
+   * 开战蚀变演出：依次播变化特效并换贴图；首次（设备级）再播四句小白/周全对话，然后交回回合循环。
+   */
+  private playOpeningInfiltrations(done: () => void): void {
+    if (!this.shouldPlayOpeningInfiltrations()) {
+      done();
+      return;
+    }
+    const list = this.openingInfiltrations();
+    const run = (index: number): void => {
+      if (this.ended || !this.lifecycle.isLive(this.runId)) return;
+      if (index < list.length) {
+        this.animateInfiltration(list[index]!, () => run(index + 1));
+        return;
+      }
+      if (!hasSeenTutorial('battle.minerInfiltration', this.preview)) {
+        this.showFirstBattleBeats(MINER_INFILTRATION_BEATS, () => {
+          if (this.ended || !this.lifecycle.isLive(this.runId)) return;
+          markTutorialSeen('battle.minerInfiltration', { preview: this.preview });
+          done();
+        });
+        return;
+      }
+      done();
+    };
+    run(0);
+  }
+
+  private animateInfiltration(entry: MinerInfiltration, next: () => void): void {
+    const enemy = this.unitById(entry.enemyId);
+    const actor = this.enemyActors.get(entry.enemyId);
+    if (!enemy || !actor) {
+      next();
+      return;
+    }
+    const point = this.enemyPoint(enemy);
+    const speed = Math.max(1, this.encounterSpeed);
+    this.playSfx(BATTLE_ASSET_KEYS.sfx.blink, 0.6, 0.78);
+    actor.flash(0xd0425a, 160);
+    this.floatLabel('矿工侵蚀……', point.x, point.y - 170, DANGER);
+    if (!this.reduced) {
+      screenRumble(this, { ms: 130, intensity: 0.006, reduced: false });
+      impactRing(this, point.x, point.y - 60, {
+        color: DANGER,
+        radius: 96,
+        ms: 260,
+        reduced: false,
+        depth: LAYERS.effects,
+      });
+    }
+    this.time.delayedCall((this.reduced ? 110 : 280) / speed, () => {
+      if (this.ended || !this.lifecycle.isLive(this.runId)) return;
+      this.replaceEnemyActor(entry.enemyId);
+      const fresh = this.enemyActors.get(entry.enemyId);
+      if (!fresh) {
+        next();
+        return;
+      }
+      fresh.flash(0xffffff, 130);
+      if (this.reduced) {
+        next();
+        return;
+      }
+      const sprite = fresh.display;
+      sprite.setAlpha(0.25);
+      this.tweens.add({
+        targets: sprite,
+        alpha: 1,
+        duration: 200 / speed,
+        onComplete: () => next(),
+      });
+    });
+  }
+
+  /** 原地把一只敌人的贴图/头像换成当前 state 里的 art（蚀变时用）。 */
+  private replaceEnemyActor(enemyId: string): void {
+    const enemy = this.unitById(enemyId);
+    if (!enemy) return;
+    const point = this.enemyPoint(enemy);
+    const facing = enemy.facing ?? 'left';
+    const actor = new BattleActor(this, this.enemyArtFor(enemy.art, facing), point, {
+      reduced: this.reduced,
+      maxFeetY: this.layout.fieldBottom,
+    });
+    actor.setFacing(facing);
+    actor.setPosition(point.x, point.y);
+    this.enemyActors.get(enemyId)?.destroy();
+    this.enemyActors.set(enemyId, actor);
+    this.infiltrationsRevealed.add(enemyId);
+    // 行动表顺序没变时 drawActionBar 会早退；这里主动重画一次，让头像随蚀变一起换。
+    if (this.displayedOrder.length > 0) this.settleOrder(this.displayedOrder);
+    this.syncHud();
+  }
+
   /** 开场卡「目标」那一行的头像：按类型去重（两只御厨只画一颗），顺序跟 `intro.target` 的出场顺序。 */
   private introHeadKeys(): string[] {
     const keys: string[] = [];
     for (const enemy of [...this.setup.enemies, ...(this.setup.reserve ?? [])]) {
-      const key = BATTLE_HEAD_FOR_ART[enemy.art ?? 'miner'];
+      const original = this.shouldPlayOpeningInfiltrations()
+        ? this.openingInfiltrations().find((entry) => entry.enemyId === enemy.id)
+        : undefined;
+      const key = BATTLE_HEAD_FOR_ART[(original?.fromArt ?? enemy.art) ?? 'miner'];
       if (key !== undefined && !keys.includes(key)) keys.push(key);
     }
     return keys;
@@ -2876,6 +3066,10 @@ export class BattleCh01Scene extends UIScene {
         return (next) => this.animateEnemyMove(event, next);
       case 'enemy-skill':
         return (next) => this.animateEnemySkill(event, next, pairedDodge ?? undefined);
+      case 'status-apply':
+        return (next) => this.animateStatusApply(event, next);
+      case 'guard-swap':
+        return (next) => this.animateGuardSwap(event, next);
       case 'dodge':
         return (next) => this.animateDodge(event, next);
       case 'protocol':
@@ -3523,6 +3717,87 @@ export class BattleCh01Scene extends UIScene {
     }
   }
 
+  /** 防御协议：两只敌人互换站位（换位已经在 state 里生效，这里只同步演出位置）。 */
+  private animateGuardSwap(
+    event: Extract<BattleEvent, { kind: 'guard-swap' }>,
+    next: () => void,
+  ): void {
+    const guard = this.enemyActorFor(event.guardId);
+    const ally = this.enemyActorFor(event.allyId);
+    const guardPoint = this.layout.slots[event.allyFrom];
+    const allyPoint = this.layout.slots[event.guardFrom];
+    this.playSfx(BATTLE_ASSET_KEYS.sfx.blink, 0.6, 1.25);
+    guard?.setPosition(guardPoint.x, guardPoint.y);
+    ally?.setPosition(allyPoint.x, allyPoint.y);
+    this.floatLabel('防御协议', guardPoint.x, guardPoint.y - 170, GOLD);
+    if (this.reduced) {
+      next();
+      return;
+    }
+    this.time.delayedCall(220 / Math.max(1, this.encounterSpeed), next);
+  }
+
+  /** 临时属性增减（信息优势 / 侦查攻击）：目标头顶浮字。 */
+  private animateStatusApply(
+    event: Extract<BattleEvent, { kind: 'status-apply' }>,
+    next: () => void,
+  ): void {
+    const unit = this.unitById(event.targetId);
+    let point = {
+      x: getViewportPlan().designWidth / 2,
+      y: this.promptLaneY(),
+    };
+    if (event.targetTeam === 'party' && this.playerActor) {
+      point = this.playerActor.headPoint;
+    } else if (unit) {
+      point = this.enemyPoint(unit);
+    }
+    const parts: string[] = [];
+    if (event.critDelta !== 0) {
+      parts.push(`暴击 ${event.critDelta > 0 ? '+' : ''}${event.critDelta}`);
+    }
+    if (event.dodgeDelta !== 0) {
+      parts.push(`闪避 ${event.dodgeDelta > 0 ? '+' : ''}${event.dodgeDelta}`);
+    }
+    const positive = event.critDelta + event.dodgeDelta >= 0;
+    this.floatLabel(
+      `${event.skillName} · ${parts.join('、') || '属性变化'}`,
+      point.x,
+      point.y - 110,
+      positive ? GOLD : DANGER,
+    );
+    // 信息优势：巡逻单元播「雷达扫描」施法帧条；缺图 / 减动效时回落到下面的纯浮字 + 短停。
+    const source = event.actorId ? this.unitById(event.actorId) : null;
+    const caster = event.actorId ? this.enemyActorFor(event.actorId) : null;
+    const strip = source ? this.enemyStrikeStrip(source.art, event.skillId) : undefined;
+    if (
+      event.skillId === 'miner.patrol.info' &&
+      source &&
+      caster &&
+      unit &&
+      strip &&
+      this.textures.exists(strip.key)
+    ) {
+      const facing = facingFromPoints(source.slot, unit.slot);
+      this.playSfx(BATTLE_ASSET_KEYS.sfx.blink, 0.5, 0.82);
+      caster.playStrike(
+        strip,
+        { reduced: this.reduced, speed: this.actionSpeed },
+        () => {},
+        () => {
+          if (this.lifecycle.isLive(this.runId)) next();
+        },
+        isRightFacing(facing),
+      );
+      return;
+    }
+    if (this.reduced) {
+      next();
+      return;
+    }
+    this.time.delayedCall(300 / Math.max(1, this.encounterSpeed), next);
+  }
+
   private animateEnemySkill(
     event: Extract<BattleEvent, { kind: 'enemy-skill' }>,
     next: () => void,
@@ -3705,7 +3980,25 @@ export class BattleCh01Scene extends UIScene {
     this.playerStatus.value = player;
     this.guarding.value = player.guarding === true;
     this.hintText.value = this.computeHint();
-    this.logText.value = battleSummary(this.state.log);
+    // 蚀变演出结束前，底栏开场日志也用原幻影名（与开场卡/行动表同一口径，不提前剧透矿工）。
+    const openingPending =
+      this.shouldPlayOpeningInfiltrations() &&
+      this.infiltrationsRevealed.size < this.openingInfiltrations().length;
+    this.logText.value = battleSummary(
+      openingPending
+        ? this.state.log.map((entry, index) => {
+            if (index !== 0) return entry;
+            let text = entry.text;
+            for (const unit of this.state.enemies) {
+              const fromName = this.openingInfiltrations().find(
+                (item) => item.enemyId === unit.id,
+              )?.fromName;
+              if (fromName !== undefined) text = text.replace(unit.name, fromName);
+            }
+            return { ...entry, text };
+          })
+        : this.state.log,
+    );
     // 基础「攻击」；选中有效目标后变红色发光的「确认攻击」。
     const canConfirm = this.targetingSkillId !== null && this.attackTarget() !== null;
     this.attackLabel.value = canConfirm
@@ -4627,6 +4920,8 @@ export class BattleCh01Scene extends UIScene {
       slot: unit.slot,
       spd: unit.spd,
       defense: unit.defense,
+      dodge: unit.dodge,
+      statuses: unit.statuses ?? [],
       gauge: unit.gauge,
       guarding: unit.guarding,
     }));
@@ -4639,6 +4934,10 @@ export class BattleCh01Scene extends UIScene {
       crit: unit.crit,
       slot: unit.slot,
       facing: unit.facing,
+      art: unit.art ?? null,
+      codexId: unit.codexId ?? null,
+      dodge: unit.dodge,
+      statuses: unit.statuses ?? [],
       spd: unit.spd,
       defense: unit.defense,
       gauge: unit.gauge,
@@ -4701,6 +5000,13 @@ export class BattleCh01Scene extends UIScene {
       surpriseActed: state.surpriseActed,
       reserve: state.reserve.map((unit) => unit.id),
       reserveSpawned: state.reserveSpawned,
+      /** 开战蚀变记录（变化前的名字/图鉴/art）与当前每个敌人 actor 的贴图 / 头像，验收「先原幻影后矿工」。 */
+      infiltrations: this.setup.infiltrations ?? [],
+      minerInfiltrationSeen: hasSeenTutorial('battle.minerInfiltration', this.preview),
+      enemyActors: [...this.enemyActors.entries()].map(([id, actor]) => ({
+        id,
+        texture: actor.display?.texture?.key ?? null,
+      })),
       seq: state.seq,
       enemyActions: state.enemyActions,
       party,
@@ -4732,6 +5038,13 @@ export class BattleCh01Scene extends UIScene {
       facing: state.enemies[0]?.facing,
       intent: state.enemies[0] ? (state.intents[state.enemies[0].id] ?? null) : null,
       log: state.log.slice(-4).map((entry) => entry.text),
+      /** 战斗内插入对话（教程/首次蚀变四句）此刻显示的内容；验收四句逐字与顺序用。 */
+      talk: {
+        visible: this.talkVisible.value,
+        speaker: this.talkSpeaker.value,
+        text: this.talkText.value,
+        hint: this.talkHint.value,
+      },
       busy: this.busy,
       actionsDisabled: this.actionsDisabled.value,
       attackDisabled: this.attackDisabled.value,

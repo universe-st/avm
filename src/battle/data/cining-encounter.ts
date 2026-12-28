@@ -282,7 +282,7 @@ export function ciningBattleOutcome(
  * 会变成另一种假象（玩家看不到流程真实的下一拍）。
  *
  * 钥匙仍然只认**真实持钥巡逻**：`clearedIds` 只收地图巡逻 id（`key` / `guard-east` 之类），
- * 幻影与援军的 id（`guard-forged#2`）永远进不了这张名单，所以「打赢了 4 只伪造援军」不会给钥。
+ * 幻影与援军的 id（`guard-cining#2`）永远进不了这张名单，所以「打赢了 4 只援军」不会给钥。
  */
 export function ciningReturnPayload(
   input: CiningEncounterInput | null | undefined,

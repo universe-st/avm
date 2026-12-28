@@ -9,12 +9,24 @@ import { defaultLocalStorage } from '../app/local-storage';
 
 export const CODEX_STORAGE_KEY = 'avm.battle.codex.v1';
 
+/**
+ * 旧档 codexId 迁移（2026-12-28）：慈宁宫金吾卫 `guard-forged` → `guard-cining`。
+ * 读取 `avm.battle.codex.v1` 时统一在 `parseCodex` 里改键并去重，其它 id 原样保留。
+ */
+const CODEX_ID_MIGRATIONS: Readonly<Record<string, string>> = {
+  'guard-forged': 'guard-cining',
+};
+
+function migrateCodexId(id: string): string {
+  return CODEX_ID_MIGRATIONS[id] ?? id;
+}
+
 export interface CodexStorage {
   getItem(key: string): string | null;
   setItem(key: string, value: string): void;
 }
 
-/** 解析存档：损坏/旧版本/非字符串数组一律返回空；去重。 */
+/** 解析存档：损坏/旧版本/非字符串数组一律返回空；迁移旧 id 后去重。 */
 export function parseCodex(raw: string | null): string[] {
   if (!raw) return [];
   try {
@@ -22,7 +34,7 @@ export function parseCodex(raw: string | null): string[] {
     if (!Array.isArray(data)) return [];
     const ids = data.filter(
       (value): value is string => typeof value === 'string' && value.trim().length > 0,
-    );
+    ).map(migrateCodexId);
     return [...new Set(ids)];
   } catch {
     return [];

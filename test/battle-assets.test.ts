@@ -249,18 +249,18 @@ describe('battle v2 assets', () => {
     const first = collectAssets(['battle.ch01']);
     const kitchen = collectAssets(['battle.kitchen']);
     const commonIds: BundleId[] = ['battle.common'];
-    const firstIds: BundleId[] = ['battle.ch01'];
     const kitchenIds: BundleId[] = ['battle.kitchen'];
     expect(pngSize(read(commonIds, BATTLE_HEAD_KEYS.zhou))).toEqual({ width: 128, height: 128 });
     expect(pngSize(read(commonIds, BATTLE_HEAD_KEYS.xiaobai))).toEqual({ width: 96, height: 96 });
-    expect(pngSize(read(firstIds, BATTLE_HEAD_KEYS.miner))).toEqual({ width: 128, height: 128 });
+    expect(pngSize(read(commonIds, BATTLE_HEAD_KEYS.miner))).toEqual({ width: 128, height: 128 });
     expect(pngSize(read(kitchenIds, BATTLE_HEAD_KEYS.cook))).toEqual({ width: 128, height: 128 });
 
-    // 周全/小白两场都用 → battle.common；矿工/御厨各归各包，不跨包混装。
+    // 周全/小白/矿工三套 → battle.common（遭遇战蚀变后御膳房/慈宁宫也会出现三种矿工）；
+    // 御厨仍只在 battle.kitchen，不拖进金殿第一场。
     expect(first.some((asset) => asset.key === BATTLE_HEAD_KEYS.miner)).toBe(true);
     expect(first.some((asset) => asset.key === BATTLE_HEAD_KEYS.cook)).toBe(false);
     expect(kitchen.some((asset) => asset.key === BATTLE_HEAD_KEYS.cook)).toBe(true);
-    expect(kitchen.some((asset) => asset.key === BATTLE_HEAD_KEYS.miner)).toBe(false);
+    expect(kitchen.some((asset) => asset.key === BATTLE_HEAD_KEYS.miner)).toBe(true);
     expect(common.some((asset) => asset.key === BATTLE_HEAD_KEYS.zhou)).toBe(true);
     expect(common.some((asset) => asset.key === BATTLE_HEAD_KEYS.xiaobai)).toBe(true);
   });

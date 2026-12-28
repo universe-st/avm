@@ -267,7 +267,7 @@ describe('编制两侧互不污染', () => {
     const kitchenCodex = [...kitchen.enemies, ...(kitchen.reserve ?? [])].map((enemy) => enemy.codexId);
     expect(ciningCodex).not.toContain('cook-phantom');
     expect(ciningCodex).not.toContain('helper-phantom');
-    expect(kitchenCodex).not.toContain('guard-forged');
+    expect(kitchenCodex).not.toContain('guard-cining');
     expect(cining.arena).not.toBe(kitchen.arena);
   });
 });

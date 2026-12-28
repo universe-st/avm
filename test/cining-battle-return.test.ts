@@ -166,15 +166,15 @@ describe('返场 payload（交给 C2 的那一份）', () => {
 
   it('伪造的援军/幻影 id 不会给钥（只认真实巡逻 id `key`）', () => {
     const outcome = ciningBattleOutcome(
-      // 场上 4 + 援军 4 的编制：援军 id 是 `guard-forged#3` 这类幻影编号，不是巡逻 id。
-      { chasers: 4, clearedIds: ['guard-forged#1', 'guard-forged#2', 'guard-east'] },
+      // 场上 4 + 援军 4 的编制：援军 id 是 `guard-cining#3` 这类幻影编号，不是巡逻 id。
+      { chasers: 4, clearedIds: ['guard-cining#1', 'guard-cining#2', 'guard-east'] },
       true,
     );
     expect(outcome.keyEarned).toBe(false);
-    expect(outcome.cleared).toEqual(['guard-forged#1', 'guard-forged#2', 'guard-east']);
+    expect(outcome.cleared).toEqual(['guard-cining#1', 'guard-cining#2', 'guard-east']);
     // 同样编制里只要有真正的 `key` 才给。
     expect(
-      ciningBattleOutcome({ chasers: 4, clearedIds: ['guard-forged#1', KEY] }, true).keyEarned,
+      ciningBattleOutcome({ chasers: 4, clearedIds: ['guard-cining#1', KEY] }, true).keyEarned,
     ).toBe(true);
   });
 

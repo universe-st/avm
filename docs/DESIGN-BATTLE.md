@@ -1,4 +1,4 @@
-# 战斗系统设计（v3.3 · 十一点位四三四 / 无转向行动 / 多怪 / 技能窗 / 小白图鉴）
+# 战斗系统设计（v3.3 · 十一点位四三四 / 无转向行动 / 多怪 / 技能窗 / 小白图鉴 / 状态修正 / 矿工蚀变）
 
 > 状态：**v3.3 已实现并接入第一章三场战斗**：金殿剧情战（1 怪、必败）、御膳房遭遇战（双怪/动态编制）、慈宁宫遭遇战（太监·幻影 / 金吾卫，动态编制与先手沿用）。闪避与暴击反馈见 §下方对应小节与 `docs/CH01-ACCEPTANCE.md` §63–§65。
 > 战场为 **11 点位（四三四）**，判定改按真实网格坐标算角度（邻点方向相差 60°）。
@@ -42,6 +42,14 @@
 - **新动作**：`wait`（待机）、`use-item`（战斗物品）、`attack-item`（攻击道具，算攻击）；底部五键一行。
 - **持续 buff**：探索型最多同时 3 个、同名未消失不能再用；每场战斗结束剩余场次 −1，由 `settleBattle()` 统一提交。
 - 规则/验收见 [等级属性物品](DESIGN-RPG.md)。
+
+### 0.3 v3.6 变更摘要（2026-12-28）· 普通矿工三单位 / 临时状态 / 防御协议 / 遭遇战蚀变
+
+- **三种普通矿工单位并列**：`矿工·清除单元`（遭遇战版，72 HP / Lv4 / 攻击 12，第一场金殿剧情战仍是 120 HP / 攻击 16 不动）、`矿工·巡逻单元`（60 HP / 攻击 11 / 速度 16；信息优势 + 侦查攻击）、`矿工·守卫单元`（78 HP / 攻击 12 / 防御 5；铁拳进攻 + 被动防御协议）。模板唯一真值 `src/battle/data/miner-units.ts`。
+- **临时属性修正**：`BattleUnit.statuses`（暴击点/闪避点增减，持续到目标自己的下一次行动结束）；`effectiveCrit()`/`effectiveDodge()` 是唯一口径，`rollCrit`/`tryDodge`/状态面板/预估提示都走它。纯函数在 `src/battle/core/status-effects.ts`。
+- **信息优势 / 侦查攻击 / 铁拳进攻 / 防御协议**：见 §5.2、§5.7、§5.8。
+- **遭遇战蚀变**：御膳房/慈宁宫遭遇战里每只梦域幻影（含援军）独立 10% 概率变成三种矿工之一（等概率 1/3）；开战播变化特效；首次（设备级）播四句小白/周全对话；`intro.target` 仍显示原幻影名。纯函数 `src/battle/data/miner-infiltration.ts`；预览旋钮 `infiltrate=1|0`。见 §7.5。
+- **取消「金吾卫＝矿工伪造」**：显示名改回「金吾卫」，codexId `guard-forged` → `guard-cining`（旧档图鉴映射迁移），掉落按正常幻影（忧虑的残片 ×1 + 识能碎屑 ×1）。矿工三单位统一掉 勤奋的残片 ×1 + 识能碎屑 ×2（`miner.clear-unit` 原「结晶」作废）。
 
 ## 1. 战场结构
 
@@ -236,6 +244,7 @@ hitPointsFor(origin, aim, hit): SlotId[]
 | 行动 | 规则 | 消耗 |
 | --- | --- | --- |
 | **技能** | 自由选择瞄准点；执行时先免费转身面向瞄准方向，再出招；命中集合由 `origin + aim + hit` 算出 | 1 行动 |
+| **辅助技能** | 只对友方/自己生效（`SkillDef.kind='buff'`）；不造成伤害、不掷闪避；执行时也免费面向目标 | 1 行动 |
 | **移动** | 移动到相邻空点位；移动后面朝移动方向；目标点被占则移动失败（空耗行动） | 1 行动 |
 
 - 不再有 `intent.kind='turn'`，也没有 `enemy-turn` 行动事件/380ms 大转向。
@@ -247,9 +256,14 @@ hitPointsFor(origin, aim, hit): SlotId[]
 
 | 怪物 | 技能 | 命中 | 伤害（atk） | 冷却 |
 | --- | --- | --- | --- | --- |
-| 矿工·清除单元（atk 16） | 铁臂横扫 `miner.sweep` | 正面+侧面（角差 <120°）的相邻点 | 10 | 0 |
+| 矿工·清除单元（金殿剧情战，atk 16） | 铁臂横扫 `miner.sweep` | 正面+侧面（角差 <120°）的相邻点 | 10 | 0 |
 | | 钻头突进 `miner.thrust` | 只命中瞄准的那一个相邻点 | 18 | 2 次行动 |
 | | 核心脉冲 `miner.quake` | 全部 11 点 | 6 | 3 次行动 |
+| 矿工·清除单元（遭遇战版，atk 12） | 铁臂横扫 / 钻头突进 / 核心脉冲 | 同上 | 7 / 13 / 5 | 0 / 2 / 3 |
+| 矿工·巡逻单元（atk 11） | 信息优势 `miner.patrol.info` | 辅助：一名友方（含自己） | 暴击点 +8、闪避点 +8，持续到目标下一回合结束 | 2 |
+| | 侦查攻击 `miner.patrol.scout` | 只命中瞄准的那一个相邻点 | 9；命中后目标暴击点 −6、闪避点 −6，持续到目标下一回合结束 | 2 |
+| 矿工·守卫单元（atk 12） | 铁拳进攻 `miner.guard.fist` | 只命中瞄准的那一个相邻点 | 12 | 0 |
+| | 防御协议 `miner.guard.protocol`（被动） | 身边 1 距离友方被攻击前 | 30% 概率与其交换位置（见 §5.8） | 不占行动 |
 | 御厨·幻影（atk 10） | 菜刀横扫 `cook.sweep` | 正面+侧面（角差 <120°）的相邻点 | 8 | 0 |
 | | 热油泼洒 `cook.oil` | 只命中瞄准的那一个相邻点 | 11 | 2 |
 | 帮厨·幻影（atk 7） | 菜刀横扫 `cook.sweep` | 同上 | 5 | 0 |
@@ -259,13 +273,16 @@ hitPointsFor(origin, aim, hit): SlotId[]
 - 目标不在命中集合内 → 打空（仅防御/异常兜底会看到；AI 不会主动空放）。
 - **全站位技能**（核心脉冲/灶台震地）是内部判定，命中全部 11 点、不靠朝向/距离；v3.1 不写「全站位」/红环/意图文案，只保留砸地/冲击波/伤害数字等技能动画。纯逻辑仍用 `SkillHit:'all-slots'`、`EnemyIntent.aoe=true`。
 - 冷却在怪物回合开始时 −1；使用后写回技能表的 `cooldown`。
+- 辅助技能没有命中集合与伤害；`SkillDef.kind='buff'` 的招式不吃 `hit` 的分类（`hit` 仅作占位），不进 `single/arc/aoe` 选招。
+- 被动技能（`SkillDef.kind='passive'`）不进选招、不占行动，只在公共「命中判定前」钩子判定。
 
 ### 5.3 敌人行动（执行时重选）
 
 - 每只怪物在自己行动**开始时**按当前站位/目标重选技能或移动；`state.intents` 仅作计划/调试，不锁死。
-- 意图两种：
+- 意图三种：
   - `skill`：`skillId / origin / aim / facing / targetId / targetSlot / hitSlots / hitsPlayer / aoe / text`
   - `move`：`from / to / facing / targetId / text`
+  - `buff`：`skillId / skillName / sourceId / targetId / targetSlot / critDelta / dodgeDelta / turns / text`
 - 意图不上屏；玩家通过走位、堵落点、防御、闪避来应对。
 - 受击后免费转向攻击来向；下一次行动开始时再按新站位重选目标。
 
@@ -273,9 +290,12 @@ hitPointsFor(origin, aim, hit): SlotId[]
 
 1. 目标 = 最近的玩家角色（11 点图 BFS 步数）；平局取 HP 低者 → id 字典序。
 2. 目标相邻：`single-front` → `front-arc` → `all-slots` 选冷却好的技能；都有冷却用第一个 0 冷却技能。
+   - 2026-12-28 起：没有可出的伤害招时，若带冷却好的 `buff` 技能且有合法友方目标 → 放辅助技能（见下）；否则等待。
 3. 目标不相邻：
    - `all-slots` 冷却好 → 直接 AOE；
+   - 否则 `buff` 冷却好且有合法目标 → 放辅助技能；
    - `chaser` 用 BFS 走一步缩短距离（避开占位）；无路可走 → **等待**（不空放）。
+   - `buff` 目标：除自己外「当前有效暴击点（`effectiveCrit`）最高」的存活友方（平局按 id 字典序）；没有其他友方时打自己。
 4. `behavior:'stationary'`：**够得着就守点**，够不着时允许空等**一拍**，之后必须放弃守点朝目标走
    （`BattleUnit.turnsSinceAttack > 0`）；默认 `chaser`。
    - 为什么要有这条：v3 删掉旧的「`maxRounds` → 协议判负」之后，站桩怪 + 没 AOE + 玩家站在它够不着的
@@ -286,6 +306,23 @@ hitPointsFor(origin, aim, hit): SlotId[]
    - 第一场教程战不会因此改变节奏：矿工有全站位「核心脉冲」，且 4 次怪物行动后清除协议收尾。
 
 `planEnemyIntent(s)` 是纯函数；同 state 同计划，可单测。执行时还会按当前站位再计划一次，避免玩家移动后打旧点。
+
+### 5.7 临时属性修正（暴击点 / 闪避点，2026-12-28）
+
+- `BattleStatus`：`{ id, skillId, name, sourceId, critDelta, dodgeDelta, remainingTurns, appliedSeq }`，挂在 `BattleUnit.statuses`。
+- 有效值唯一口径：`effectiveCrit(unit)` / `effectiveDodge(unit)` = 基础值 + 全部状态增减，夹到 ≥0。`rollCrit`、`tryDodge`、状态面板、粉包/预估提示共用这一口径；**不要在别处直接拿 `unit.crit` / `unit.dodge` 进公式**。
+- 持续时间：目标**完成一次自己的行动**（攻击/移动/防御/待机/道具/怪物行动都算）后 `remainingTurns − 1`，到 0 移除。`turns: 1` = 「持续到目标下一回合结束」。
+- 同一 `id`（技能 id）重复施加**刷新剩余行动数、不叠加点数**；`appliedSeq` 保证「同一行动内给自己加的状态」不在这次行动结束时立即扣掉（信息优势给自己时覆盖下一次自己的行动）。
+- 来源：信息优势（友方 +8/+8）；侦查攻击命中（目标 −6/−6，被闪避/打空/目标死亡不施加）。
+
+### 5.8 防御协议（矿工·守卫单元被动，2026-12-28）
+
+- 触发时机：**攻击命中判定前**；只对「本来会命中的单体/横扫式攻击」生效。全站位 AOE 与投掷道具（如粉包 `attack-item`）不触发；守卫自己被打不触发。
+- 条件：目标同一阵营、身边 **1 距离**（11 点图相邻 `isAdjacentSlot`）的存活守卫，且其 `skills` 带 `miner.guard.protocol`（`kind:'passive'`）。
+- 概率：每只候选守卫各掷一次 `battleRandom(seed, seq+1, 'guard-protocol:<guard>:<ally>:<attacker>:<skill>') < 0.3`；按守卫 id 升序，先成功的那只换位；一次攻击最多触发一次。不占行动、无冷却。
+- 结果：守卫与目标**交换点位**（朝向不变、阵营不变），随后这次攻击改以守卫为受击者——命中/背袭/闪避/暴击/防御全部按换位后的守卫结算；原目标不掉血。事件顺序：`guard-swap` →（闪避 `dodge`）→ `attack`/`enemy-skill`（`targetId` 已是守卫）。
+- 实现：`src/battle/core/guard-protocol.ts` 的 `planGuardProtocolSwap` / `swapUnitSlots`；玩家攻击在 `applyPartyAction` 的 `attack` 分支换位后继续原结算；`attack-item` 分支不经过它。
+- 演出：`guard-swap` 事件由场景对调两只敌人的 actor 位置并浮字「防御协议」；`status-apply` 事件浮字「技能名 · 暴击 ±N、闪避 ±N」。
 
 ### 5.5 闪避（2026-11-24）
 
@@ -420,11 +457,22 @@ hitPointsFor(origin, aim, hit): SlotId[]
 
 ### 7.4 慈宁宫遭遇战（`battle.ch01.cining`）
 
-- 与御膳房共用 `BattleCh01Scene` 与动态编制/先手规则；对手只有两类：**太监·幻影**（`eunuch-phantom`）与**金吾卫**（`guard-phantom`，矿工伪造），技能/帧条见 §7.3.1。
-- 正式流程：慈宁宫被追上/主动攻击进入，按 `kinds`（`eunuch` / `guard`）与追击来源生成场上 2 只 + 援军；`initiative` 沿用现有先手判定；胜利掉落含金吾卫的勤奋的残片与情绪类掉落（见 `src/rpg/drops.ts`）。
+- 与御膳房共用 `BattleCh01Scene` 与动态编制/先手规则；对手只有两类：**太监·幻影**（`eunuch-phantom`）与**金吾卫**（`guard-cining`），技能/帧条见 §7.3.1。
+- 正式流程：慈宁宫被追上/主动攻击进入，按 `kinds`（`eunuch` / `guard`）与追击来源生成场上 2 只 + 援军；`initiative` 沿用现有先手判定；胜利掉落按 `src/rpg/drops.ts` 的掉落表结算（金吾卫按正常幻影掉忧虑的残片与识能碎屑，太监·幻影沿用愤怒的残片）。
 - 胜败返场回到遇敌点并保留已清目标/已开宝箱/机关状态（`CiningState`）；被清除的掌花太监 30 秒后重刷（`flowerRespawnMs`）。
 - 战斗底图来自 `battle.cining`（庭院）；`phase=victory` 预览用 Lv6 演示队伍经真实 reducer 演算（仅预览）。
 - 细节见 [CINING-IMPLEMENTATION.md](CINING-IMPLEMENTATION.md)、[STAGE-PREVIEW.md](STAGE-PREVIEW.md) 的 `battle.ch01.cining` 条目与 `test/cining-*.test.ts`。
+
+### 7.5 遭遇战蚀变：梦域幻影 → 矿工（2026-12-28）
+
+- 范围：御膳房 / 慈宁宫遭遇战（`applyMinerInfiltration` 只认 `arena: 'kitchen' | 'cining'`）；金殿第一场剧情战 `battle.ch01.first` 不蚀变。
+- 概率：`MINER_INFILTRATION_RATES = { kitchen: 0.10, cining: 0.10 }`（地图表，以后可单独调）。**每只梦域幻影独立掷骰**（含 `reserve` 援军；按 `enemy.id` 派生确定性 `battleRandom` key，同 seed 同输入同结果），命中后从 `MINER_UNIT_KINDS = ['clear','patrol','guard']` 等概率 1/3 取一种。已是矿工（`art` 为三种矿工之一或 `codexId` 为 `miner.*-unit`）不参与。
+- 变换结果：实例 `id` 不变；`name / codexId / art / hp / level / crit / atk / spd / defense / dodge / skills / behavior` 全部换成矿工模板（`src/battle/data/miner-units.ts`）；`setup.infiltrations` 记录 `{ enemyId, kind, fromName, fromCodexId?, fromArt? }`；`intro.target` 保持原幻影名（开场卡不剧透）。
+- 演出时序：开场卡关闭 → 战斗曲起 → 依次对每只变化敌人播「矿工侵蚀」（闪红/浮字/抖动/扩散环 + 音效）并原地替换 actor 贴图/头像 → 若本机第一次（设备级 `settings.seenTutorials` 的 `battle.minerInfiltration`，跨周目不重复；预览只写内存不落盘）播四句对话 → `beginTurn()`。
+  - 对话原文在 `src/story/ch01-miner-infiltration.ts`：小白「小心，矿工会侵蚀并伪装成梦域幻影的相貌。」／周全「这就有些棘手了……这些矿工伪造的幻影难道你认不出来？」／小白「否认。但是非必要我并不会提醒你。你早晚要面对矿工，和他们的战斗能令你积累更多经验。」／周全「好吧……」。
+  - `reduced` 动效：跳过抖动/缩放/粒子，只做延迟 + 换图 + 浮字/白闪；`skip=1` 跳过开场卡与蚀变演出直接以变化后形态开打；`phase=mid|victory|defeat` 预览直接显示变化后形态。
+- 预览旋钮：`infiltrate=1`（强制 100% 变化）/ `infiltrate=0`（关闭）；不传走地图表（10%）。任务对 `setup.infiltrations` 与变换后模板有单测（`test/battle-miner-units.test.ts`、`test/ch01-miner-infiltration-wiring.test.ts`）。
+- 变化后的掉落/图鉴/经验全部按变化后的 `codexId` / `level` 走（矿工三单位：勤奋的残片 ×1 + 识能碎屑 ×2）。金吾卫已与「矿工伪造」脱钩：`codexId='guard-cining'`、名字「金吾卫」、掉落按正常幻影（忧虑的残片 ×1 + 识能碎屑 ×1）。
 
 ## 8. 表现与音效
 
@@ -551,6 +599,20 @@ src/ui/battle-fx.ts               # 斩击/残影/护盾/协议（背袭扇区/�
 - 事件：`turn-start / move / attack / guard / enemy-face / enemy-move / enemy-skill / protocol / victory / defeat / log`；场景按队列播，播完再推进。解离突刺非背袭命中且有可选空位时 state 进入 `pendingMove`，场景用 `post-move` 收尾。
 - 场景生命周期统一走 `SceneLifecycle`；SHUTDOWN 事件里 cleanup（不是依赖子类 `shutdown()`）。
 
+### 9.1 2026-12-28 新增模块（矿工三单位 / 蚀变）
+
+```
+src/battle/core/status-effects.ts     # effectiveCrit/effectiveDodge/applyStatus/tickStatusesOnActionEnd（唯一口径）
+src/battle/core/guard-protocol.ts     # 防御协议判定（30% 确定性）+ swapUnitSlots
+src/battle/data/miner-units.ts        # 三种普通矿工模板（遭遇战版 clear 72 HP；patrol；guard）
+src/battle/data/miner-infiltration.ts # applyMinerInfiltration(setup, seed, {rate?})：逐只独立 10% → 等概率三选一
+src/story/ch01-miner-infiltration.ts  # 首次蚀变四句对话（小白/周全）
+```
+
+- 事件新增 `status-apply`、`guard-swap`；意图新增 `buff`；`BattleSetup.infiltrations?: MinerInfiltration[]`（变化前名字/codexId/art，供开场卡与演出用，不进逻辑结算）。
+- `BattleUnit.statuses` 缺省空；`SkillDef.kind?/target?/statModifier?` 缺省时是旧行为（attack/enemy/无）。
+- 矿工 art：`EnemyArtId` 新增 `miner-patrol`、`miner-guard`；`art:'miner'`（清除单元）八向/头像/帧条 2026-12-28 从 `battle.ch01` 移到 `battle.common`（三场战斗共用），两个新矿工资产放 `battle.kitchen`（慈宁宫经 `dependsOn: battle.kitchen` 复用）。
+
 ## 10. 舞台预览与验收
 
 ```text
@@ -558,6 +620,8 @@ src/ui/battle-fx.ts               # 斩击/残影/护盾/协议（背袭扇区/�
 /?stage=battle.ch01.kitchen&phase=opening|mid|victory|defeat&hud=0
 /?stage=battle.sandbox.multi&phase=opening|mid&hud=0
 /?stage=battle.ch01.kitchen&skip=1&hud=0
+/?stage=battle.ch01.kitchen&phase=opening&infiltrate=1&hud=0   # 强制 100% 蚀变：开场卡→蚀变特效→首次四句对话
+/?stage=battle.ch01.cining&phase=mid&infiltrate=0&hud=0        # 关闭蚀变
 ```
 
 - DEV 后门：`__avmBattle()` 返回 `{phase, activeId, party, enemies, intents, pendingMove, knownEnemies, order, gauges, selectedTargetId, playerHp, enemyHp, slot, facing, intent, log, busy, actionsDisabled, attackDisabled}`。
@@ -596,3 +660,7 @@ src/ui/battle-fx.ts               # 斩击/残影/护盾/协议（背袭扇区/�
 - v3.3.1（2026-11-29）：修站桩怪无限僵局——`stationary` 够不着时空等一拍后必须朝目标走，
   `BattleUnit.turnsSinceAttack` 只在真正出手时清零（挪步不清零，否则会「走一步、等一拍」）。
   护栏 `test/battle-antistall.test.ts`（规划规则 + 只防御必须能分出胜负）。
+- v3.6（2026-12-28）：**普通矿工三单位 + 临时属性状态 + 防御协议 + 遭遇战蚀变**：`BattleUnit.statuses`/`effectiveCrit`/`effectiveDodge`；
+  巡逻单元「信息优势 / 侦查攻击」、守卫单元「铁拳进攻 / 被动防御协议（30% 换位）」；遭遇战版清除单元 72 HP 与巡逻/守卫同档；
+  御膳房/慈宁宫每只梦域幻影独立 10% 等概率蚀变成矿工；首次变化四句对话（设备级只播一次）；取消金吾卫矿工伪造（codexId `guard-cining`）。
+  护栏 `test/battle-miner-units.test.ts`、`test/ch01-miner-infiltration-wiring.test.ts`、`test/battle-codex.test.ts`、`test/rpg-drops.test.ts`。

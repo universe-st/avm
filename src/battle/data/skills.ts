@@ -149,6 +149,53 @@ export const SKILLS: Readonly<Record<string, SkillDef>> = {
     cooldown: 2,
     desc: '只打正面；侧后方安全。',
   },
+
+  /* ------------------------------------------------------------------ *
+   * 普通矿工单位（矿工·巡逻单元 / 矿工·守卫单元）
+   * ------------------------------------------------------------------ */
+  /** 矿工·巡逻单元：给一名友方加暴击/闪避，持续到目标的下一回合结束。 */
+  'miner.patrol.info': {
+    id: 'miner.patrol.info',
+    name: '信息优势',
+    power: 0,
+    positional: false,
+    hit: 'single-front',
+    cooldown: 2,
+    kind: 'buff',
+    target: 'ally',
+    statModifier: { critDelta: 8, dodgeDelta: 8, turns: 1 },
+    desc: '令一名友方暴击点与闪避点提升，持续到其下一回合结束。',
+  },
+  /** 矿工·巡逻单元：单点攻击，命中后目标下回合内暴击/闪避下降。 */
+  'miner.patrol.scout': {
+    id: 'miner.patrol.scout',
+    name: '侦查攻击',
+    power: 0.8,
+    positional: false,
+    hit: 'single-front',
+    cooldown: 2,
+    statModifier: { critDelta: -6, dodgeDelta: -6, turns: 1 },
+    desc: '攻击相邻目标；被命中的角色在下回合内暴击点与闪避点下降。',
+  },
+  /** 矿工·守卫单元：沉重的近身铁拳。 */
+  'miner.guard.fist': {
+    id: 'miner.guard.fist',
+    name: '铁拳进攻',
+    power: 1,
+    positional: false,
+    hit: 'single-front',
+    desc: '沉重的近身铁拳，只打正面相邻的一个点位。',
+  },
+  /** 矿工·守卫单元：被动（不占行动、不进选招）。判定在 `core/guard-protocol.ts`。 */
+  'miner.guard.protocol': {
+    id: 'miner.guard.protocol',
+    name: '防御协议',
+    power: 0,
+    positional: false,
+    hit: 'single-front',
+    kind: 'passive',
+    desc: '被动：身边 1 距离的友方被攻击前，30% 概率与其交换位置。',
+  },
 };
 
 export function getSkill(id: string): SkillDef | undefined {
@@ -188,3 +235,7 @@ export const COOK_SKILLS = ['cook.sweep', 'cook.oil', 'cook.quake'] as const;
 export const EUNUCH_SKILLS = ['eunuch.sweep', 'eunuch.oil'] as const;
 /** 禁军·幻影：数值同厨子，只换名（铁臂横扫 / 禁军冲撞）。 */
 export const GUARD_SKILLS = ['guard.sweep', 'guard.oil'] as const;
+/** 矿工·巡逻单元：信息优势 / 侦查攻击。 */
+export const MINER_PATROL_SKILLS = ['miner.patrol.info', 'miner.patrol.scout'] as const;
+/** 矿工·守卫单元：铁拳进攻 + 被动 防御协议。 */
+export const MINER_GUARD_SKILLS = ['miner.guard.fist', 'miner.guard.protocol'] as const;

@@ -60,7 +60,7 @@ ROLES = {
         "feetCx": 114.0,
     },
     "guard": {
-        "label": "金吾卫（矿工伪造）",
+        "label": "金吾卫",
         "static": ROOT / "public/assets/img/character/ch01/kitchen/guard/guard_left.png",
         "centerX": 111.5,
         "feetCx": 98.5,
@@ -614,7 +614,7 @@ def build_manifest(parts: list[dict[str, object]], contact: Path, out: Path) -> 
     payload = {
         "characters": [
             {"id": "eunuch", "label": "太监·幻影", "sharedWith": "御膳房太监·幻影 / 慈宁宫掌花太监与巡逻太监"},
-            {"id": "guard", "label": "金吾卫（矿工伪造）", "sharedWith": "御膳房禁军·幻影 / 慈宁宫金吾卫"},
+            {"id": "guard", "label": "金吾卫", "sharedWith": "御膳房禁军·幻影 / 慈宁宫金吾卫"},
         ],
         "facing": "left（游戏内右向由代码镜像；镜像时按 originX 翻转，脚底/身体位置不变）",
         "canvas": {

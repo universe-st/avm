@@ -23,8 +23,8 @@ import { dropsForCiningKind, dropsForEncounter, dropsForKitchenKind } from '../s
  *
  * 这里锁的是三件容易退化的事：
  * - 人数口径 = 同时追击数 × 2、场上上限 4、其余进援军（沿用 `battleGroupFromChasers`）；
- * - 编制里**只允许**太监·幻影与金吾卫（矿工伪造），不许把御膳房的厨子/帮厨/残影带进来；
- * - 金吾卫是**独立身份**：数值与八向沿用禁军，但 codexId/名字/掉落分开（它是矿工品格的首次来源）。
+ * - 编制里**只允许**太监·幻影与金吾卫，不许把御膳房的厨子/帮厨/残影带进来；
+ * - 金吾卫是**独立图鉴身份**：数值与八向沿用禁军，codexId/名字分开，掉落按正常幻影（忧虑残片 ×1 + 碎屑 ×1）。
  */
 
 const ALLOWED_CODEX = new Set<string>(['eunuch-phantom', CINING_GUARD_CODEX_ID]);
@@ -116,7 +116,7 @@ describe('慈宁宫编制 · 只出两类敌人', () => {
 
   it('开场卡只留目标且同名去重（两只太监只写一次）', () => {
     const setup = buildCiningEncounter({ chasers: 2, kinds: ['eunuch', 'guard'] });
-    expect(setup.intro.target).toBe('太监·幻影 / 金吾卫（矿工伪造）');
+    expect(setup.intro.target).toBe('太监·幻影 / 金吾卫');
     expect(setup.intro.lines).toEqual([]);
     expect(setup.intro.ruleText).toBe('');
     expect(setup.intro.badge).toBe('ENCOUNTER / DREAM');
@@ -131,7 +131,7 @@ describe('慈宁宫编制 · 只出两类敌人', () => {
   });
 });
 
-describe('金吾卫（矿工伪造）· 数值沿用禁军、身份独立', () => {
+describe('金吾卫 · 数值沿用禁军、图鉴独立', () => {
   it('八向/数值/招式与禁军模板一致（沿用原数值，不另起平衡）', () => {
     const guard = CINING_ENEMY_TEMPLATES.guard;
     const base = KITCHEN_ENEMY_TEMPLATES.guard;
@@ -143,11 +143,11 @@ describe('金吾卫（矿工伪造）· 数值沿用禁军、身份独立', () =
     expect([...guard.skills]).toEqual([...base.skills]);
   });
 
-  it('身份独立：codexId 与名字都不并进 guard-phantom', () => {
+  it('图鉴独立：codexId 与名字都不并进 guard-phantom', () => {
     const guard = CINING_ENEMY_TEMPLATES.guard;
-    expect(guard.type).toBe('guard-forged');
+    expect(guard.type).toBe('guard-cining');
     expect(guard.type).not.toBe(KITCHEN_ENEMY_TEMPLATES.guard.type);
-    expect(guard.name).toBe('金吾卫（矿工伪造）');
+    expect(guard.name).toBe('金吾卫');
     expect(guard.name).not.toBe(KITCHEN_ENEMY_TEMPLATES.guard.name);
   });
 
@@ -156,14 +156,13 @@ describe('金吾卫（矿工伪造）· 数值沿用禁军、身份独立', () =
   });
 });
 
-describe('慈宁宫掉落 · 矿工品格首次来源', () => {
-  it('金吾卫掉低档品格残片 + 2 枚碎屑（不是矿工本体的结晶）', () => {
+describe('慈宁宫掉落 · 金吾卫按正常幻影', () => {
+  it('金吾卫掉忧虑残片 ×1 + 1 枚碎屑（与御膳房禁军幻影同表）', () => {
     expect(dropsForCiningKind('guard')).toEqual({
-      fragments: { 'virtue.diligent.shard': 1 },
-      items: { chip: 2 },
+      fragments: { 'emo.worry.shard': 1 },
+      items: { chip: 1 },
     });
-    // 与禁军幻影（忧虑残片）不是同一条：同一场里打金吾卫不会掉成禁军的东西。
-    expect(dropsForCiningKind('guard')).not.toEqual(dropsForKitchenKind('guard'));
+    expect(dropsForCiningKind('guard')).toEqual(dropsForKitchenKind('guard'));
   });
 
   it('太监沿用愤怒残片（与御膳房同一张表）', () => {
@@ -178,8 +177,8 @@ describe('慈宁宫掉落 · 矿工品格首次来源', () => {
     const setup = buildCiningEncounter({ chasers: 2, kinds: ['eunuch', 'guard'] });
     const all = [...setup.enemies, ...(setup.reserve ?? [])];
     expect(dropsForEncounter(all)).toEqual({
-      fragments: { 'emo.angry.shard': 2, 'virtue.diligent.shard': 2 },
-      items: { chip: 6 },
+      fragments: { 'emo.angry.shard': 2, 'emo.worry.shard': 2 },
+      items: { chip: 4 },
     });
   });
 });

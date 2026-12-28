@@ -25,16 +25,19 @@ import { KITCHEN_ENEMY_TEMPLATES } from '../src/battle/data/kitchen-battle';
  */
 
 describe('掉落表（按 codexId）', () => {
-  it('七种敌人的碎片与识能碎屑逐行对齐设计表', () => {
+  it('九种敌人的碎片与识能碎屑逐行对齐设计表', () => {
     const table = [
       ['cook-phantom', 'emo.calm.shard', 1],
       ['helper-phantom', 'emo.joy.shard', 1],
       ['eunuch-phantom', 'emo.angry.shard', 1],
       ['guard-phantom', 'emo.worry.shard', 1],
+      // 慈宁宫 · 金吾卫：独立图鉴身份，掉落按正常幻影（忧虑残片 ×1 + 碎屑 ×1）。
+      ['guard-cining', 'emo.worry.shard', 1],
       ['shade-phantom', 'emo.sad.shard', 1],
-      ['miner.clear-unit', 'virtue.diligent.crystal', 2],
-      // 慈宁宫 · 金吾卫（矿工伪造）：独立身份，矿工品格的首次可获得来源，按普通怪降到残片。
-      ['guard-forged', 'virtue.diligent.shard', 2],
+      // 矿工三单位统一勤奋残片 ×1 + 碎屑 ×2。
+      ['miner.clear-unit', 'virtue.diligent.shard', 2],
+      ['miner.patrol-unit', 'virtue.diligent.shard', 2],
+      ['miner.guard-unit', 'virtue.diligent.shard', 2],
     ] as const;
     for (const [codexId, fragmentId, chips] of table) {
       expect(dropsForEnemy(codexId)).toEqual({
@@ -44,14 +47,27 @@ describe('掉落表（按 codexId）', () => {
     }
   });
 
-  it('矿工的品格碎片是结晶档（不是残片），碎屑是 2 枚', () => {
-    const drop = dropsForEnemy('miner.clear-unit');
-    expect(drop.fragments).toEqual({ 'virtue.diligent.crystal': 1 });
-    expect(drop.items.chip).toBe(2);
-    expect(ENEMY_DROP_TABLE['miner.clear-unit']).toEqual({
-      fragmentId: 'virtue.diligent.crystal',
-      chips: 2,
+  it('三种矿工统一掉勤奋的残片 ×1 + 识能碎屑 ×2', () => {
+    for (const codexId of ['miner.clear-unit', 'miner.patrol-unit', 'miner.guard-unit'] as const) {
+      const drop = dropsForEnemy(codexId);
+      expect(drop.fragments).toEqual({ 'virtue.diligent.shard': 1 });
+      expect(drop.items.chip).toBe(2);
+      expect(ENEMY_DROP_TABLE[codexId]).toEqual({
+        fragmentId: 'virtue.diligent.shard',
+        chips: 2,
+      });
+    }
+  });
+
+  it('慈宁宫金吾卫按正常幻影掉忧虑的残片 ×1 + 识能碎屑 ×1', () => {
+    const drop = dropsForEnemy('guard-cining');
+    expect(drop.fragments).toEqual({ 'emo.worry.shard': 1 });
+    expect(drop.items.chip).toBe(1);
+    expect(ENEMY_DROP_TABLE['guard-cining']).toEqual({
+      fragmentId: 'emo.worry.shard',
+      chips: 1,
     });
+    expect(ENEMY_DROP_TABLE['guard-forged']).toBeUndefined();
   });
 
   it('未知 codexId / 空值一律空掉落（坏档与新章节的怪不会凭空发东西）', () => {
@@ -198,7 +214,7 @@ describe('识能碎屑兑换（exchangeChips）', () => {
 describe('掉落清单（dropLines / dropSummaryText）', () => {
   it('碎片在前、物品在后，文案是「名称 ×数量」', () => {
     const lines = dropLines(dropsForEnemy('miner.clear-unit'));
-    expect(lines.map((line) => line.text)).toEqual(['勤奋的结晶 ×1', '识能碎屑 ×2']);
+    expect(lines.map((line) => line.text)).toEqual(['勤奋的残片 ×1', '识能碎屑 ×2']);
     expect(lines.map((line) => line.kind)).toEqual(['fragment', 'item']);
     expect(dropSummaryText(dropsForEnemy('helper-phantom'))).toBe(
       '欢欣的残片 ×1 · 识能碎屑 ×1',

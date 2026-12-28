@@ -174,7 +174,7 @@ describe('背刺 = 不进战斗 + 10 秒善变 + 无战斗经验 + 普通战利�
     expect(WORLD).not.toContain('gainExp');
   });
 
-  it('普通战利品走慈宁宫掉落表（金吾卫 = guard-forged），经公共 grantDirectDrops 直接入包', () => {
+  it('普通战利品走慈宁宫掉落表（金吾卫 = guard-cining），经公共 grantDirectDrops 直接入包', () => {
     const grant = blockOf(WORLD, '  private grantBackstabDrops(spec: CiningEnemySpec, at: MapPoint): void {', '  /**\n   * 生成地面战利品标记');
     expect(grant).toContain('dropsForCiningKind(spec.kind)');
     expect(grant).toContain('isCiningCleared(this.ctx.state.cleared, spec.id)');

@@ -918,6 +918,32 @@ export const BATTLE_ASSET_KEYS = {
     /** 旧版单面矿工；新 8 向缺图时的兜底。 */
     fallback: CH01_ASSET_KEYS.characters.miner,
   },
+  /** 矿工·巡逻单元 8 向（272×400，同矿工基准；`miner-patrol` 目录）。 */
+  minerPatrol: {
+    dirs: {
+      down: 'img.char.battle.miner_patrol_down',
+      up: 'img.char.battle.miner_patrol_up',
+      left: 'img.char.battle.miner_patrol_left',
+      right: 'img.char.battle.miner_patrol_right',
+      downLeft: 'img.char.battle.miner_patrol_down_left',
+      downRight: 'img.char.battle.miner_patrol_down_right',
+      upLeft: 'img.char.battle.miner_patrol_up_left',
+      upRight: 'img.char.battle.miner_patrol_up_right',
+    } satisfies Record<Facing8, string>,
+  },
+  /** 矿工·守卫单元 8 向（`miner-guard` 目录）。 */
+  minerGuard: {
+    dirs: {
+      down: 'img.char.battle.miner_guard_down',
+      up: 'img.char.battle.miner_guard_up',
+      left: 'img.char.battle.miner_guard_left',
+      right: 'img.char.battle.miner_guard_right',
+      downLeft: 'img.char.battle.miner_guard_down_left',
+      downRight: 'img.char.battle.miner_guard_down_right',
+      upLeft: 'img.char.battle.miner_guard_up_left',
+      upRight: 'img.char.battle.miner_guard_up_right',
+    } satisfies Record<Facing8, string>,
+  },
   stage: {
     /** 金殿战斗舞台（已有 720×1280 图）。 */
     minerHall: CH01_ASSET_KEYS.battle.minerHall,
@@ -935,6 +961,9 @@ export const BATTLE_ASSET_KEYS = {
     minerSweep: 'img.char.battle.miner_attack_sweep',
     minerThrust: 'img.char.battle.miner_attack_thrust',
     minerQuake: 'img.char.battle.miner_attack_quake',
+    minerPatrolScout: 'img.char.battle.miner_patrol_attack_scout',
+    minerPatrolInfo: 'img.char.battle.miner_patrol_attack_info',
+    minerGuardFist: 'img.char.battle.miner_guard_attack_fist',
     cookSweep: 'img.char.battle.cook_attack_sweep',
     cookOil: 'img.char.battle.cook_attack_oil',
     cookQuake: 'img.char.battle.cook_attack_quake',
@@ -1066,6 +1095,19 @@ export const BATTLE_MINER_ART = {
   fallbackScale: 2,
 } as const;
 
+/** 矿工·巡逻单元 / 守卫单元 的战斗八向显示元数据（同矿工基准 272×400 / 图高 371 / 底边 394）。 */
+export const BATTLE_MINER_PATROL_ART = {
+  dirs: BATTLE_ASSET_KEYS.minerPatrol.dirs,
+  displayScale: 0.7,
+  figureHeight: 371,
+} as const;
+
+export const BATTLE_MINER_GUARD_ART = {
+  dirs: BATTLE_ASSET_KEYS.minerGuard.dirs,
+  displayScale: 0.7,
+  figureHeight: 371,
+} as const;
+
 /** 御厨幻影用 `KITCHEN_CAST.cook` 的八向图；战斗里再缩一点，别顶到上排。 */
 export const BATTLE_COOK_ART = {
   scaleFactor: 0.86,
@@ -1083,11 +1125,14 @@ export const BATTLE_COOK_ART = {
  * - `cook`  ← `character/ch01/kitchen/cook/cook_down.png`（224×400）
  *
  * 归属：`zhou` 两场战斗都用 → `battle.common`（共享 key 不重复登记，assets:check 禁重复 key）；
- * `miner` → `battle.ch01`，`cook` → `battle.kitchen`，不跨包混装。
+ * `miner` → `battle.common`（2026-12-28 起遭遇战蚀变后三场都可能出现矿工），
+ * `minerPatrol` / `minerGuard` → `battle.kitchen`；`cook` → `battle.kitchen`。
  */
 export const BATTLE_HEAD_KEYS = {
   zhou: 'img.char.battle.head_zhou',
   miner: 'img.char.battle.head_miner',
+  minerPatrol: 'img.char.battle.head_miner_patrol',
+  minerGuard: 'img.char.battle.head_miner_guard',
   cook: 'img.char.battle.head_cook',
   /** 太监（派生自 `kitchen/eunuch/eunuch_down.png`）。 */
   eunuch: 'img.char.battle.head_eunuch',
@@ -1099,6 +1144,8 @@ export const BATTLE_HEAD_KEYS = {
 /** 敌人 art → 头像 key（玩家固定 `BATTLE_HEAD_KEYS.zhou`）。 */
 export const BATTLE_HEAD_FOR_ART = {
   miner: BATTLE_HEAD_KEYS.miner,
+  'miner-patrol': BATTLE_HEAD_KEYS.minerPatrol,
+  'miner-guard': BATTLE_HEAD_KEYS.minerGuard,
   cook: BATTLE_HEAD_KEYS.cook,
   helper: BATTLE_HEAD_KEYS.cook,
   eunuch: BATTLE_HEAD_KEYS.eunuch,
@@ -1147,6 +1194,45 @@ export const BATTLE_MINER_ATTACKS: Readonly<Record<string, BattleAttackSheetMeta
     // 第一次触地帧（0 起）；quake 为半蹲砸地，最低是蹲姿不是整体缩小。
     hitFrame: 5,
     originX: 0.6735,
+  },
+};
+
+/** 矿工·巡逻单元的帧条（`battle.kitchen`，御膳房/慈宁宫共用）。 */
+export const BATTLE_MINER_PATROL_ATTACKS: Readonly<Record<string, BattleAttackSheetMeta>> = {
+  'miner.patrol.scout': {
+    key: BATTLE_ASSET_KEYS.monsterAttacks.minerPatrolScout,
+    frameCount: 12,
+    frameWidth: 340,
+    frameHeight: 400,
+    frameMs: 55,
+    // 最大前伸帧（0 起；逐帧统计见 `.evidence/character/battle/stats/patrol_scout.json`）。
+    hitFrame: 5,
+    // 身体中心偏右（左向刺出）；脚底中心对齐静态图。
+    originX: 0.83416,
+  },
+  /** 辅助技能「信息优势」的可选帧条（程序化雷达扫描弧；仅作施法表演，不参与命中）。 */
+  'miner.patrol.info': {
+    key: BATTLE_ASSET_KEYS.monsterAttacks.minerPatrolInfo,
+    frameCount: 12,
+    frameWidth: 272,
+    frameHeight: 400,
+    frameMs: 55,
+    hitFrame: 4,
+    originX: 0.44485,
+  },
+};
+
+/** 矿工·守卫单元的帧条（`battle.kitchen`）。 */
+export const BATTLE_MINER_GUARD_ATTACKS: Readonly<Record<string, BattleAttackSheetMeta>> = {
+  'miner.guard.fist': {
+    key: BATTLE_ASSET_KEYS.monsterAttacks.minerGuardFist,
+    frameCount: 12,
+    frameWidth: 340,
+    frameHeight: 400,
+    frameMs: 55,
+    hitFrame: 5,
+    // 身体中心偏右（左向冲拳）；脚底中心对齐静态图。
+    originX: 0.59706,
   },
 };
 
@@ -1245,6 +1331,10 @@ export function enemyAttackStripFor(
   const table =
     art === 'miner'
       ? BATTLE_MINER_ATTACKS
+      : art === 'miner-patrol'
+        ? BATTLE_MINER_PATROL_ATTACKS
+        : art === 'miner-guard'
+          ? BATTLE_MINER_GUARD_ATTACKS
       : art === 'cook' || art === 'helper'
         ? BATTLE_COOK_ATTACKS
         : art === 'eunuch'

@@ -7,6 +7,8 @@
   public/assets/img/character/battle/heads/cook.png
   public/assets/img/character/battle/heads/eunuch.png
   public/assets/img/character/battle/heads/guard.png
+  public/assets/img/character/battle/heads/miner_patrol.png
+  public/assets/img/character/battle/heads/miner_guard.png
 
 裁切规则（与设计稿一致）：
   1. 按 alpha bbox 找人物（不是画布）：top / height；
@@ -29,6 +31,7 @@
   表情，取 Q 版能在 44px 圆形 chip 里保留眉眼。
 
 用法：python3 tools/make-battle-heads.py
+      python3 tools/make-battle-heads.py --only miner_patrol,miner_guard
 """
 
 from __future__ import annotations
@@ -52,6 +55,9 @@ class Source:
     name: str
     path: str
     note: str
+    # 特殊体型可覆盖裁切比例（默认 CROP_RATIO / HEAD_BAND）；瘦长型头部小，需要收紧。
+    crop_ratio: float = CROP_RATIO
+    head_band: float = HEAD_BAND
 
 
 SOURCES = (
@@ -80,6 +86,19 @@ SOURCES = (
         "public/assets/img/character/ch01/kitchen/guard/guard_down.png",
         "禁军（矿工机器人）朝下全身（御膳房地图门卫，2026-11-29 加）",
     ),
+    Source(
+        "miner_patrol",
+        "public/assets/img/character/battle/miner-patrol/miner_patrol_down.png",
+        "矿工·巡逻单元战斗八向 down（272×400，2026-12-28 加）",
+        # 瘦长侦察型：头部只占人物高约 1/4，40% 裁切里头像太小；收紧到 32% / 18% 头带。
+        crop_ratio=0.32,
+        head_band=0.18,
+    ),
+    Source(
+        "miner_guard",
+        "public/assets/img/character/battle/miner-guard/miner_guard_down.png",
+        "矿工·守卫单元战斗八向 down（448×400，2026-12-28 加）",
+    ),
 )
 
 
@@ -96,7 +115,7 @@ def alpha_span(image: Image.Image, y0: int, y1: int, threshold: int = 16) -> tup
     return box[0], box[2]  # [left, right)
 
 
-def crop_head(source: Image.Image) -> tuple[Image.Image, dict[str, int]]:
+def crop_head(source: Image.Image, crop_ratio: float = CROP_RATIO, head_band: float = HEAD_BAND) -> tuple[Image.Image, dict[str, int]]:
     """返回方形头像裁片与量出来的几何（写进日志，方便换素材时对账）。"""
     alpha = source.getchannel("A")
     figure = alpha.getbbox()
@@ -105,9 +124,9 @@ def crop_head(source: Image.Image) -> tuple[Image.Image, dict[str, int]]:
 
     top = figure[1]
     figure_height = figure[3] - figure[1]
-    side = max(32, round(figure_height * CROP_RATIO))
+    side = max(32, round(figure_height * crop_ratio))
 
-    band = alpha_span(source, top, top + max(8, round(figure_height * HEAD_BAND)))
+    band = alpha_span(source, top, top + max(8, round(figure_height * head_band)))
     if band is None:
         band = (figure[0], figure[2])
     head_center_x = (band[0] + band[1]) / 2
@@ -147,7 +166,7 @@ def build(source: Source) -> dict[str, object]:
         raise SystemExit(f"源图不存在：{path}")
 
     image = Image.open(path).convert("RGBA")
-    head, metrics = crop_head(image)
+    head, metrics = crop_head(image, source.crop_ratio, source.head_band)
     head = square_with_padding(head)
     content = head.resize((CONTENT, CONTENT), Image.LANCZOS)
 
@@ -172,8 +191,24 @@ def build(source: Source) -> dict[str, object]:
 
 
 def main() -> None:
+    import argparse
+
+    parser = argparse.ArgumentParser(description="角色朝下全身图 → 128×128 圆形战斗头像")
+    parser.add_argument(
+        "--only",
+        default="",
+        help="只处理这些角色名（逗号分隔，如 miner_patrol,miner_guard）；不给就全部重出",
+    )
+    args = parser.parse_args()
+    only = {item.strip() for item in args.only.split(",") if item.strip()}
+    unknown = only - {source.name for source in SOURCES}
+    if unknown:
+        raise SystemExit(f"--only 里有未知角色：{', '.join(sorted(unknown))}")
+
     print(f"[heads] → {OUT_DIR.relative_to(ROOT)}/  ({SIZE}×{SIZE}, content {CONTENT}px, margin {MARGIN}px)")
     for source in SOURCES:
+        if only and source.name not in only:
+            continue
         info = build(source)
         print(
             f"  {info['name']:5s} ← {info['source']}\n"

@@ -254,6 +254,11 @@ export const STAGE_CATALOG: readonly StageDef[] = [
         description: '1 = 按「被追击进入」演（战斗曲用《梁上君子 · 追击》），不传 = 普通遭遇战',
         example: '1',
       },
+      {
+        name: 'infiltrate',
+        description: '1 = 强制 100%「梦域幻影 → 矿工」蚀变；0 = 关闭；不传 = 每只独立 10% 等概率三选一（见 docs/DESIGN-BATTLE.md §7.5）',
+        example: '1',
+      },
     ],
   },
   {
@@ -272,7 +277,7 @@ export const STAGE_CATALOG: readonly StageDef[] = [
       'battle.cining',
     ],
     description:
-      '慈宁宫遭遇战：太监·幻影 / 金吾卫（矿工伪造）两类，追击数×2（场上上限 4，其余援军）。'
+      '慈宁宫遭遇战：太监·幻影 / 金吾卫两类，追击数×2（场上上限 4，其余援军）。'
       + 'phase=opening|mid|victory|defeat；enemies=4|8 只影响怪数（arena 不变）、'
       + 'kinds=eunuch,guard 指定每个追击来源（2 只同种）的种类并按顺序循环、initiative=party|enemy、'
       + 'chase=1 用追击曲。背刺不入战，主动攻击的先手沿用现有判定。',
@@ -292,13 +297,18 @@ export const STAGE_CATALOG: readonly StageDef[] = [
       { name: 'enemies', description: '动态编制总只数（4=场上 4；8=场上 4 + 援军 4）', example: '8' },
       {
         name: 'kinds',
-        description: '预览编制种类（慈宁宫专用，逗号分隔）：eunuch=太监·幻影 / guard=金吾卫（矿工伪造）；每个追击来源 2 只同种、按顺序循环，需配合 enemies=4|8 得混合编成',
+        description: '预览编制种类（慈宁宫专用，逗号分隔）：eunuch=太监·幻影 / guard=金吾卫；每个追击来源 2 只同种、按顺序循环，需配合 enemies=4|8 得混合编成',
         example: 'eunuch,guard',
       },
       { name: 'initiative', description: '先手：party（我方先动）/ enemy（敌方先动）', example: 'party' },
       {
         name: 'chase',
         description: '1 = 按「被追击进入」演（战斗曲用《梁上君子 · 追击》），不传 = 普通遭遇战',
+        example: '1',
+      },
+      {
+        name: 'infiltrate',
+        description: '1 = 强制 100%「梦域幻影 → 矿工」蚀变；0 = 关闭；不传 = 每只独立 10% 等概率三选一（见 docs/DESIGN-BATTLE.md §7.5）',
         example: '1',
       },
     ],

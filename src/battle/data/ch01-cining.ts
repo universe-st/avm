@@ -15,7 +15,7 @@ import { defaultParty } from './party';
  * 与动态编制的分工和御膳房完全一致：数值/文案都来自 `cining-battle.ts`，
  * 这里只补 id / 点位 / 图鉴类型，**不要**再抄一份 hp/atk（改平衡时必漏一处）。
  *
- * 预览固定「太监·幻影 + 金吾卫（矿工伪造）」各一只：这是两种敌人的对照，
+ * 预览固定「太监·幻影 + 金吾卫」各一只：这是两种敌人的对照，
  * 用 `?stage=battle.ch01.cining&phase=mid` 能一次看到两套八向、两个图鉴条目与两条掉落。
  */
 export { CH01_CINING_BATTLE_ID };
@@ -31,12 +31,12 @@ export const CH01_CINING_BATTLE: BattleSetup = {
   enemySpawn: 'middle-seven',
   enemies: [
     staticEnemy(CINING_ENEMY_TEMPLATES.eunuch, 'eunuch-phantom#1'),
-    staticEnemy(CINING_ENEMY_TEMPLATES.guard, 'guard-forged#1'),
+    staticEnemy(CINING_ENEMY_TEMPLATES.guard, 'guard-cining#1'),
   ],
   intro: {
     badge: 'ENCOUNTER / DREAM',
     title: CH01_CINING_BATTLE_TITLE,
-    target: '太监·幻影 / 金吾卫（矿工伪造）',
+    target: '太监·幻影 / 金吾卫',
     // 卡片只留目标：无新剧情，无介绍、无操作说明。
     lines: [],
     ruleText: '',

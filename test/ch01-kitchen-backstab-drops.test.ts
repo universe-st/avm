@@ -120,13 +120,13 @@ describe('grantDirectDrops：背刺直接入包的唯一公共口径（纯逻辑
     expect(calls).toEqual([]);
   });
 
-  it('慈宁宫金吾卫（guard-forged）按真值入包：勤奋残片 ×1 + 识能碎屑 ×2', () => {
+  it('慈宁宫金吾卫（guard-cining）按真值入包：忧虑残片 ×1 + 识能碎屑 ×1', () => {
     const guardDrops = dropsForCiningKind('guard');
     const texts: string[] = [];
     const outcome = grantDirectDrops(guardDrops, at, false, {
       collect: (bundle) => {
-        expect(bundle.fragments).toEqual({ 'virtue.diligent.shard': 1 });
-        expect(bundle.items).toEqual({ chip: 2 });
+        expect(bundle.fragments).toEqual({ 'emo.worry.shard': 1 });
+        expect(bundle.items).toEqual({ chip: 1 });
         return { ok: true };
       },
       showCard: () => {},
@@ -134,7 +134,7 @@ describe('grantDirectDrops：背刺直接入包的唯一公共口径（纯逻辑
       fallback: () => {},
     });
     expect(outcome).toBe('granted');
-    expect(texts).toEqual(['已获得 勤奋的残片 ×1 · 识能碎屑 ×2']);
+    expect(texts).toEqual(['已获得 忧虑的残片 ×1 · 识能碎屑 ×1']);
     expect(grantedDropNote(dropSummaryText(guardDrops))).toBe(texts[0]);
   });
 });

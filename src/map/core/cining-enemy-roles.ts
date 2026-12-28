@@ -16,7 +16,7 @@ import type { PatrolDef } from '../types';
 export type CiningEnemyKind = 'eunuch' | 'guard';
 
 /** 掉落表/图鉴用的 codexId（`src/rpg/drops.ts` 的 `ENEMY_DROP_TABLE` 里已有这两行）。 */
-export type CiningEnemyCodex = 'eunuch-phantom' | 'guard-forged';
+export type CiningEnemyCodex = 'eunuch-phantom' | 'guard-cining';
 
 /**
  * 地图上的角色：
@@ -102,7 +102,7 @@ export function ciningKindOf(def: PatrolDef): CiningEnemyKind {
 }
 
 export function ciningCodexOf(kind: CiningEnemyKind): CiningEnemyCodex {
-  return kind === 'guard' ? 'guard-forged' : 'eunuch-phantom';
+  return kind === 'guard' ? 'guard-cining' : 'eunuch-phantom';
 }
 
 /** 稳定 id 优先于 kind：`key` 即使被写成 phantom 也仍是持钥者（数据错也不软锁）。 */

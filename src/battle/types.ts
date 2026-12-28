@@ -53,6 +53,23 @@ export type Facing8 =
 /** 技能命中范围（v3 语义见 `core/slots.ts` 的 `hitPointsFor`）。 */
 export type SkillHit = 'single-front' | 'front-arc' | 'all-slots';
 
+/** 技能类型：`attack` 伤害招（缺省）；`buff` 辅助；`passive` 被动（不占行动、不进选招）。 */
+export type SkillKind = 'attack' | 'buff' | 'passive';
+
+/** 技能目标阵营：`enemy` 敌方（缺省）；`ally` 友方（AI 选，含自己）；`self` 自己。 */
+export type SkillTarget = 'enemy' | 'ally' | 'self';
+
+/**
+ * 临时属性增减（暴击点 / 闪避点），持续目标自己的 N 次行动。
+ *
+ * `turns: 1` = 「持续到下回合 / 下回合内」：目标完成下一次自己的行动后到期。
+ */
+export interface SkillStatModifier {
+  readonly critDelta: number;
+  readonly dodgeDelta: number;
+  readonly turns: number;
+}
+
 export interface SkillDef {
   readonly id: string;
   readonly name: string;
@@ -77,6 +94,12 @@ export interface SkillDef {
   readonly hit: SkillHit;
   /** 使用后需要经过的怪物行动数（0/省略 = 无冷却）。 */
   readonly cooldown?: number;
+  /** 技能类型；省略 = `attack`（旧数据不变）。 */
+  readonly kind?: SkillKind;
+  /** 目标阵营；省略 = `enemy`。 */
+  readonly target?: SkillTarget;
+  /** 辅助技能或命中后施加的临时属性增减（见 `SkillStatModifier`）。 */
+  readonly statModifier?: SkillStatModifier;
   /** 发动技能消耗的意志；0/省略 = 0。普通攻击为 0。 */
   readonly willCost?: number;
   /** 给 HUD / 日志看的短描述。 */
@@ -136,7 +159,7 @@ export interface BattleUnitSetup {
  * 太监用 `KITCHEN_CAST.eunuch`，禁军用 `KITCHEN_CAST.guard`（都在 `ch01.kitchen` 闭包里）。
  * 攻击帧目前只有 cook/miner 两套；其余走 `playStrike` 的程序化回落（斩击弧/前冲），不阻断回合。
  */
-export type EnemyArtId = 'miner' | 'cook' | 'eunuch' | 'guard' | 'helper';
+export type EnemyArtId = 'miner' | 'miner-patrol' | 'miner-guard' | 'cook' | 'eunuch' | 'guard' | 'helper';
 
 /** 怪物行为：追击（默认）或站桩（第一场教程战）。 */
 export type BattleBehavior = 'chaser' | 'stationary';
@@ -173,12 +196,31 @@ export interface BattleEnemySetup extends BattleUnitSetup {
  */
 export type EnemySpawnPool = 'middle-seven' | 'any';
 
+/** 三种普通矿工单位。 */
+export type MinerUnitKind = 'clear' | 'patrol' | 'guard';
+
+/**
+ * 遭遇战开战时的「梦域幻影 → 矿工」变化记录（只作表现层的原样还原与验收）。
+ *
+ * 逻辑层的敌人已经在 `createBattle` 之前替换为矿工模板；这里留一份变化前的名字/图鉴/美术，
+ * 供战斗场景开场播变形特效、开场卡仍显示原幻影名。
+ */
+export interface MinerInfiltration {
+  readonly enemyId: string;
+  readonly kind: MinerUnitKind;
+  readonly fromName: string;
+  readonly fromCodexId?: string;
+  readonly fromArt?: EnemyArtId;
+}
+
 export interface BattleSetup {
   readonly id: string;
   readonly title: string;
   readonly arena: BattleArena;
   readonly party: readonly BattlePartySetup[];
   readonly enemies: readonly BattleEnemySetup[];
+  /** 遭遇战开战时被蚀变成矿工的敌人（缺省 = 没有变化）。 */
+  readonly infiltrations?: readonly MinerInfiltration[];
   /**
    * 未写 `slot` 的敌人从哪个池子里随机。
    *
@@ -289,6 +331,24 @@ export interface BattleUnit {
   readonly behavior?: BattleBehavior;
   /** 小白图鉴的类型 id（默认同 `id`）。 */
   readonly codexId?: string;
+  /** 临时属性修正（暴击/闪避点）；缺省 = 无。 */
+  readonly statuses?: readonly BattleStatus[];
+}
+
+/** 挂在一个单位上的临时属性修正；到期在它完成自己的行动时统一扣。 */
+export interface BattleStatus {
+  /** 状态 id（同一技能重复施加刷新同一条，不叠加）。 */
+  readonly id: string;
+  readonly skillId: string;
+  readonly name: string;
+  /** 施加者实例 id。 */
+  readonly sourceId: string;
+  readonly critDelta: number;
+  readonly dodgeDelta: number;
+  /** 目标还要完成多少次自己的行动后失效（1 = 到下一回合结束）。 */
+  readonly remainingTurns: number;
+  /** 施加时所在行动的 seq：同一行动内给自己加的状态，不在这次行动结束时立即扣。 */
+  readonly appliedSeq: number;
 }
 
 /** 怪物下一行动的锁定意图（玩家回合时展示）。 */
@@ -319,6 +379,19 @@ export type EnemyIntent =
       /** 移动后面朝移动方向。 */
       readonly facing: Facing8;
       readonly targetId: string;
+      readonly text: string;
+    }
+  | {
+      /** 辅助技能：给一名友方（或自己）施加暴击/闪避临时增减。 */
+      readonly kind: 'buff';
+      readonly skillId: string;
+      readonly skillName: string;
+      readonly sourceId: string;
+      readonly targetId: string;
+      readonly targetSlot: SlotId;
+      readonly critDelta: number;
+      readonly dodgeDelta: number;
+      readonly turns: number;
       readonly text: string;
     };
 
@@ -481,6 +554,30 @@ export type BattleEvent =
       readonly dodged?: boolean;
       readonly crit?: boolean;
       readonly critMultiplier?: number;
+      readonly text: string;
+    }
+  | {
+      /** 给一个单位施加暴击/闪避临时增减（辅助技能或命中附加）。 */
+      readonly kind: 'status-apply';
+      readonly actorId: string;
+      readonly targetId: string;
+      readonly targetTeam: BattleTeam;
+      readonly skillId: string;
+      readonly skillName: string;
+      readonly critDelta: number;
+      readonly dodgeDelta: number;
+      readonly turns: number;
+      readonly text: string;
+    }
+  | {
+      /** 防御协议：守卫与被攻击的友方交换位置（之后攻击按守卫结算）。 */
+      readonly kind: 'guard-swap';
+      readonly guardId: string;
+      readonly allyId: string;
+      readonly attackerId: string;
+      readonly skillId: string;
+      readonly guardFrom: SlotId;
+      readonly allyFrom: SlotId;
       readonly text: string;
     }
   | {

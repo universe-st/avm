@@ -8,6 +8,8 @@ const GUIDE_STEPS = [
   'kitchen.map', 'kitchen.look', 'kitchen.sneak', 'kitchen.backstab', 'kitchen.attack',
   'menu.character', 'menu.skills', 'menu.heart',
   'battle.move', 'battle.guard', 'battle.attack', 'battle.landing', 'battle.order', 'battle.will',
+  // 首次「梦域幻影 → 矿工」蚀变的四句对话（设备级，跨周目不再播）。
+  'battle.minerInfiltration',
 ] as const;
 type LearnedId = TutorialId | DormStep | typeof GUIDE_STEPS[number];
 
