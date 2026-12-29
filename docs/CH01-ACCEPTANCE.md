@@ -1745,7 +1745,8 @@ console 0 error、预览 localStorage `{}` 前后一致。证据 `.evidence/emai
   - `刺客大战矿工-Android-v0.1.127-20261229-2308-发布版.apk`（111.4 MB）
   - `刺客大战矿工-Android-v0.1.127-20261229-2308-金手指版.apk`（111.4 MB）
   - `刺客大战矿工-坤宁宫全流程-20261229-2323.mp4`（39.0 MB）
-- **统一汇报邮件**：发往 `kuangthree@qq.com`，附件 10 张 JPG（立物前后对照、新地图实机立物与废稿匣宝箱复用、闪回、六狮心形、Boss 召唤、掉落结算、突围撤退、蒋妃门禁、结束卡），文件与元数据 `.evidence/kunning-mail/final/`。
+- **统一汇报邮件**：发往 `kuangthree@qq.com`（Message-ID `<ba316b3c-a492-fb3a-5ce6-c6b493ac4b87@qq.com>`，服务器 250 OK queued；2026-12-29 23:32），附件 10 张 JPG（立物前后对照、新地图实机立物与废稿匣宝箱复用、闪回、六狮心形、Boss 召唤、掉落结算、突围撤退、蒋妃门禁、结束卡），文件与元数据 `.evidence/kunning-mail/final/`。
+- **git 提交与推送**：`127e208`（origin/main 已核对为同一提交；本次交付共 13 个提交：方案二版 `37591b8` + 实现/文档/图片/地图素材/蒋妃素材/音频/立物源图分片，逐提交推送，无 force push；`assets-src/kunning/jiangfei/raw/` 中间件按仓库惯例不入库）。
 
 ### 七、遗留 / 口径说明（无阻塞）
 
