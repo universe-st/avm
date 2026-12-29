@@ -17,6 +17,7 @@ export type SaveContextModule =
   | 'battleCh01'
   | 'battleKitchen'
   | 'battleCining'
+  | 'battleKunning'
   | 'title'
   | 'other';
 
@@ -80,6 +81,7 @@ export const FREE_ROAM_PHASES: Readonly<Record<SaveModule, readonly string[]>> =
   ch01Dorm: ['explore', 'prep'],
   ch01Kitchen: ['explore'],
   ch01Cining: ['explore'],
+  ch01Kunning: ['explore'],
 };
 
 export function isSaveModuleId(value: string): value is SaveModule {

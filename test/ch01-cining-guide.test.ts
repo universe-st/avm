@@ -144,7 +144,7 @@ describe('慈宁宫后续解谜引导 · 剧本文案（对齐 docs/CH01-CINING-
     const last = g8[g8.length - 1]!;
     expect(last.systemNote).toBe(true);
     expect(speakerToneForLine(last)).toBe('system');
-    expect(last.text).toBe('坤宁宫暂未开放。慈宁宫已探索完成，你仍可在宫苑中自由折返，或从南门洞返回御膳房。');
+    expect(last.text).toBe('慈宁宫已探索完成。穿过北面的宫门，便进入坤宁宫。');
     expect(g8[4]?.text).toContain('大安宫');
     expect(g8[4]?.text).toContain('唐太宗');
     expect(g8[4]?.text.length).toBeLessThanOrEqual(68);

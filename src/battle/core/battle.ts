@@ -1,6 +1,7 @@
 import type {
   BattleAction,
   BattleActionResult,
+  BattleEnemySetup,
   BattleEvent,
   BattleLogEntry,
   BattleLogTone,
@@ -15,7 +16,13 @@ import type {
   SlotId,
   Zone,
 } from '../types';
-import { planEnemyIntent, planEnemyIntents, planScriptedSkillIntent } from './ai';
+import {
+  isKunningBossUnit,
+  pickBossSummonSlot,
+  planEnemyIntent,
+  planEnemyIntents,
+  planScriptedSkillIntent,
+} from './ai';
 import { backstabFactor, computeDamage, zoneLabel } from './damage';
 import { rollCrit } from './crit';
 import { applyStatus, effectiveDodge, makeStatus, tickStatusesOnActionEnd } from './status-effects';
@@ -25,17 +32,31 @@ import { FLOUR_CRIT_DOWN, flourDamage, healAmount, itemDef } from '../../rpg/ite
 import { dodgeChance } from './dodge';
 import { battleRandom } from './rng';
 import { compareSurpriseOrder, planNextActor } from './gauge';
-import { getSkill, resolveSkill } from '../data/skills';
+import {
+  getSkill,
+  JIANGFEI_DIXIN_SKILL,
+  resolveSkill,
+} from '../data/skills';
 import { statusKindLabel } from '../data/statuses';
 import { skillPowerMultiplier } from '../../rpg/skills-upgrade';
 import { placeUnits } from './placement';
+import { enemySetupFromTemplate } from '../data/enemy-template';
+import {
+  JIANGFEI_CODEX_ID,
+  KUNNING_ENEMY_TEMPLATES,
+  KUNNING_GATE_RETREAT_TEXT,
+  KUNNING_GUARD_CODEX_ID,
+} from '../data/kunning-battle';
 import { BATTLE_FIELD_CAP } from '../../map/core/alarm';
 import {
   adjacentSlots,
+  CORNER_SLOTS,
   facingFromPoints,
   facingLabel,
   isAdjacentSlot,
   isBackstabPoint,
+  KUNNING_REDIRECT_PRIORITY,
+  MIDDLE_SEVEN_SLOTS,
   pointDistance,
   slotLabel,
   zoneOfPoint,
@@ -146,6 +167,11 @@ export function createBattle(setup: BattleSetup, seed = 1): BattleState {
     surpriseActed: [],
     items: { ...(setup.items ?? {}) },
     itemsUsed: {},
+    // 坤宁宫计数器（2026-12-29）：新战斗一律从 0 起；旧手写 state 缺失时核心按 ?? 0 容错。
+    playerActions: 0,
+    bossSummons: 0,
+    guardActions: 0,
+    reinforcementsSpawned: 0,
     log: introLog.reduce(
       (log, text, index) => appendLog(log, index, text, initiative === 'enemy' ? 'danger' : 'normal'),
       [] as readonly BattleLogEntry[],
@@ -266,13 +292,29 @@ function allPartyDead(state: BattleState): boolean {
  * - 怪物新回合开始时该怪物所有技能冷却 −1。
  */
 function startNextTurnCore(state: BattleState, setup: BattleSetup): BattleActionResult {
-  if (state.phase === 'victory' || state.phase === 'defeat') {
+  if (state.phase === 'victory' || state.phase === 'defeat' || state.phase === 'retreat') {
     return { state, events: [] };
   }
   if (state.activeId !== null) {
     return { state, events: [] };
   }
   if (allEnemiesDead(state)) {
+    // 突围战是必撤退剧情战：即使场上金吾卫被清空也不走 victory 结算，改为撤退退出
+    // （2026-12-29；正常流程每倒下一名金吾卫都会立即补员，几乎到不了这里）。
+    if (setup.guardReinforce) {
+      const text = KUNNING_GATE_RETREAT_TEXT;
+      return {
+        state: {
+          ...state,
+          phase: 'retreat',
+          activeId: null,
+          pendingMove: null,
+          intents: {},
+          log: appendLog(state.log, state.seq, text, 'system'),
+        },
+        events: [{ kind: 'retreat', text }],
+      };
+    }
     const text = setup.victory.text;
     return {
       state: {
@@ -442,7 +484,9 @@ function freeReinforceSlot(state: BattleState): SlotId | null {
 function settleReserve(result: BattleActionResult): BattleActionResult {
   let state = result.state;
   const events: BattleEvent[] = [...result.events];
-  if (state.phase === 'victory' || state.phase === 'defeat') return result;
+  if (state.phase === 'victory' || state.phase === 'defeat' || state.phase === 'retreat') {
+    return result;
+  }
   if (state.reserve.length === 0) return result;
 
   let guard = 0;
@@ -487,15 +531,191 @@ export function startNextTurn(state: BattleState, setup: BattleSetup): BattleAct
   return settleReserve(startNextTurnCore(state, setup));
 }
 
-/** 结算一个行动（含援军补位）。 */
+/* ------------------------------------------------------------------ *
+ * 坤宁宫：金吾卫增援 / 撤退（突围战）与召唤（Boss）
+ * ------------------------------------------------------------------ */
+
+/** 新生成敌人实例的下一个唯一 id（`<codexId>#N`；含已倒下与 reserve，保证不复用）。 */
+function nextEnemyInstanceId(state: BattleState, codexId: string): string {
+  const all = [...state.enemies, ...state.reserve];
+  const used = new Set(all.map((unit) => unit.id));
+  let index =
+    all.filter((unit) => {
+      const key = unit.codexId ?? unit.id;
+      return key === codexId || unit.id.startsWith(`${codexId}#`);
+    }).length + 1;
+  while (used.has(`${codexId}#${index}`)) index += 1;
+  return `${codexId}#${index}`;
+}
+
+/** 是否金吾卫单位（`guard-cining`，坤宁宫突围战 / Boss 召唤共用同一图鉴身份）。 */
+function isKunningGuardUnit(unit: { readonly codexId?: string; readonly id?: string }): boolean {
+  const key = unit.codexId ?? unit.id ?? '';
+  return key === KUNNING_GUARD_CODEX_ID || key.startsWith(`${KUNNING_GUARD_CODEX_ID}#`);
+}
+
+/** 突围战增援落点：优先中间七点（`MIDDLE_SEVEN_SLOTS`），其次四角，跳过 pendingMove 占位。 */
+function freeGateReinforceSlot(state: BattleState): SlotId | null {
+  const reserved = new Set(state.pendingMove?.slots ?? []);
+  for (const slot of [...MIDDLE_SEVEN_SLOTS, ...CORNER_SLOTS]) {
+    if (reserved.has(slot)) continue;
+    if (!isSlotOccupied(state, slot)) return slot;
+  }
+  return null;
+}
+
+/** 当前场上存活的金吾卫数量（按图鉴身份）。 */
+function livingKunningGuards(state: BattleState, codexId: string = KUNNING_GUARD_CODEX_ID): number {
+  return state.enemies.filter((unit) => {
+    const key = unit.codexId ?? unit.id;
+    return unit.hp > 0 && (key === codexId || key.startsWith(`${codexId}#`));
+  }).length;
+}
+
+function deadKunningGuards(state: BattleState, codexId: string = KUNNING_GUARD_CODEX_ID): number {
+  return state.enemies.filter((unit) => {
+    const key = unit.codexId ?? unit.id;
+    return unit.hp <= 0 && (key === codexId || key.startsWith(`${codexId}#`));
+  }).length;
+}
+
+function templateForGuardReinforce(codexId: string) {
+  return (
+    Object.values(KUNNING_ENEMY_TEMPLATES).find((template) => template.type === codexId) ??
+    KUNNING_ENEMY_TEMPLATES.guard
+  );
+}
+
+/**
+ * 生成 1 名金吾卫增援（若存活金吾卫已达上限或无空位则返回 null）。
+ * 新单位 gauge=0、满血、朝左；入 `reinforce` 事件 + 日志，`reinforcementsSpawned++`。
+ */
+function spawnKunningGuard(
+  state: BattleState,
+  reinforce: NonNullable<BattleSetup['guardReinforce']>,
+): { readonly state: BattleState; readonly event: BattleEvent } | null {
+  if (livingKunningGuards(state, reinforce.templateCodexId) >= reinforce.cap) return null;
+  const slot = freeGateReinforceSlot(state);
+  if (!slot) return null;
+  const template = templateForGuardReinforce(reinforce.templateCodexId);
+  const unitId = nextEnemyInstanceId(state, template.type);
+  const enemySetup = enemySetupFromTemplate(template, unitId);
+  const unit = makeUnit(enemySetup, 'enemy', {
+    slot,
+    facing: 'left',
+    art: enemySetup.art,
+    behavior: enemySetup.behavior ?? 'chaser',
+    codexId: enemySetup.codexId,
+  });
+  const text = `${unit.name}从场边涌入，补上了阵位。`;
+  const nextState: BattleState = {
+    ...state,
+    enemies: [...state.enemies, unit],
+    reinforcementsSpawned: (state.reinforcementsSpawned ?? 0) + 1,
+    log: appendLog(state.log, state.seq, text, 'enemy'),
+  };
+  return {
+    state: nextState,
+    event: { kind: 'reinforce', actorId: unit.id, actorName: unit.name, slot, text },
+  };
+}
+
+/**
+ * 「重重护驾」结算（突围战）：
+ * 1. 本次行动新击倒 N 名金吾卫 → 逐个补 1 名（直到 cap 或无空位）；
+ * 2. 本次行动者是金吾卫，且其累计行动数达到 `everyActions` 的倍数 → 补 1 名；
+ * 3. 撤退检查：累计行动 ≥ `retreatAfterActions`，或满 cap 且已有增援 → `phase='retreat'`
+ *    并发出唯一一次 `retreat` 事件（之后核心不再接受行动）。
+ */
+function settleGuardReinforce(
+  before: BattleState,
+  result: BattleActionResult,
+  setup: BattleSetup,
+): BattleActionResult {
+  const reinforce = setup.guardReinforce;
+  if (!reinforce) return result;
+  if (result.state.seq === before.seq) return result;
+  if (
+    result.state.phase === 'victory' ||
+    result.state.phase === 'defeat' ||
+    result.state.phase === 'retreat'
+  ) {
+    return result;
+  }
+
+  let state = result.state;
+  const events: BattleEvent[] = [...result.events];
+  const codexId = reinforce.templateCodexId;
+  const actorBefore = before.activeId
+    ? before.enemies.find((unit) => unit.id === before.activeId) ?? null
+    : null;
+  const guardActed =
+    actorBefore !== null && actorBefore.team === 'enemy' && isKunningGuardUnit(actorBefore);
+
+  const newKills = Math.max(
+    0,
+    deadKunningGuards(state, codexId) - deadKunningGuards(before, codexId),
+  );
+  for (let index = 0; index < newKills; index += 1) {
+    const spawned = spawnKunningGuard(state, reinforce);
+    if (!spawned) break;
+    state = spawned.state;
+    events.push(spawned.event);
+  }
+
+  const actions = state.guardActions ?? 0;
+  const every = Math.max(1, Math.floor(reinforce.everyActions));
+  if (guardActed && actions > 0 && actions % every === 0) {
+    const spawned = spawnKunningGuard(state, reinforce);
+    if (spawned) {
+      state = spawned.state;
+      events.push(spawned.event);
+    }
+  }
+
+  const living = livingKunningGuards(state, codexId);
+  const fullWithReinforcement =
+    reinforce.retreatWhenFull &&
+    living === reinforce.cap &&
+    (state.reinforcementsSpawned ?? 0) >= 1;
+  if (actions >= reinforce.retreatAfterActions || fullWithReinforcement) {
+    const text = KUNNING_GATE_RETREAT_TEXT;
+    state = {
+      ...state,
+      phase: 'retreat',
+      activeId: null,
+      pendingMove: null,
+      intents: {},
+      log: appendLog(state.log, state.seq, text, 'system'),
+    };
+    events.push({ kind: 'retreat', text });
+  }
+  return { state, events };
+}
+
+/** 结算一个行动（含援军补位、突围战增援/撤退）。 */
 export function applyBattleAction(
   state: BattleState,
   action: BattleAction,
   setup: BattleSetup,
 ): BattleActionResult {
   const result = applyBattleActionCore(state, action, setup);
-  const ticked = tickActorStatusesAfterAction(state, result.state);
-  return settleReserve(ticked === result.state ? result : { ...result, state: ticked });
+  const actor = state.activeId ? unitById(state, state.activeId) : null;
+  const progressed = result.state.seq !== state.seq;
+  let next = result.state;
+  // 玩家成功完成的行动次数（用于 5-A 触发）；解离突刺的落点选择（post-move）是同一动的收尾，不重复计。
+  if (progressed && actor?.team === 'party' && action.kind !== 'post-move') {
+    next = { ...next, playerActions: (state.playerActions ?? 0) + 1 };
+  }
+  // 金吾卫累计行动次数（每次实际完成的行动，含移动/攻击/等待）。
+  if (progressed && actor?.team === 'enemy' && isKunningGuardUnit(actor)) {
+    next = { ...next, guardActions: (state.guardActions ?? 0) + 1 };
+  }
+  let settled: BattleActionResult = next === result.state ? result : { ...result, state: next };
+  const ticked = tickActorStatusesAfterAction(state, settled.state);
+  if (ticked !== settled.state) settled = { ...settled, state: ticked };
+  settled = settleReserve(settled);
+  return settleGuardReinforce(state, settled, setup);
 }
 
 /**
@@ -536,7 +756,7 @@ function applyBattleActionCore(
   action: BattleAction,
   setup: BattleSetup,
 ): BattleActionResult {
-  if (state.phase === 'victory' || state.phase === 'defeat') {
+  if (state.phase === 'victory' || state.phase === 'defeat' || state.phase === 'retreat') {
     return { state, events: [] };
   }
   // pending 落点选择期间只接受 post-move；其他行动一律拒绝。
@@ -653,6 +873,72 @@ function consumeBattleItem(
   };
 }
 
+/** 本场 setup 里某只敌人的静态配置（场上或 reserve）。 */
+function setupEnemyById(setup: BattleSetup, id: string): BattleEnemySetup | undefined {
+  return (
+    setup.enemies.find((candidate) => candidate.id === id) ??
+    setup.reserve?.find((candidate) => candidate.id === id)
+  );
+}
+
+/** 该敌人是否带「帝心所钟」被动（setup 的 skills 含 `jiangfei.dixin`，或 codexId/art 为蒋妃）。 */
+function hasDixinPassive(setup: BattleSetup, unit: BattleUnit): boolean {
+  if (unit.team !== 'enemy' || unit.hp <= 0) return false;
+  const configured = setupEnemyById(setup, unit.id);
+  const declared = configured?.skills.includes(JIANGFEI_DIXIN_SKILL) ?? false;
+  const jiangfei = unit.codexId === JIANGFEI_CODEX_ID || unit.art === 'jiangfei';
+  if (!declared && !jiangfei) return false;
+  return resolveSkill(JIANGFEI_DIXIN_SKILL).kind === 'passive';
+}
+
+export interface DixinRedirect {
+  /** 实际承伤目标（未转移时原样返回原目标）。 */
+  readonly target: BattleUnit;
+  /** 发生转移时为原目标（蒋妃）id。 */
+  readonly redirectedFrom?: string;
+}
+
+/**
+ * 帝心所钟：目标为蒋妃、非全站位 AOE、且周围网格距离 1 内有其他存活友方时，
+ * 按 `KUNNING_REDIRECT_PRIORITY` 固定点位顺序取第一个友方代承本次攻击。
+ * 普通攻击 / 解离突刺 / 破釜突刺 / 攻击道具共用这一份判定。
+ */
+export function resolveDixinRedirect(
+  state: BattleState,
+  setup: BattleSetup,
+  target: BattleUnit,
+  aoe: boolean,
+): DixinRedirect {
+  if (aoe || !hasDixinPassive(setup, target)) return { target };
+  const ally = state.enemies
+    .filter(
+      (unit) =>
+        unit.team === 'enemy' &&
+        unit.hp > 0 &&
+        unit.id !== target.id &&
+        isAdjacentSlot(target.slot, unit.slot),
+    )
+    .sort((a, b) => {
+      const pa = KUNNING_REDIRECT_PRIORITY.indexOf(a.slot);
+      const pb = KUNNING_REDIRECT_PRIORITY.indexOf(b.slot);
+      if (pa !== pb) return pa - pb;
+      return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+    })[0];
+  if (!ally) return { target };
+  return { target: ally, redirectedFrom: target.id };
+}
+
+/** 找出本场已倒下的蒋妃（Boss）；无则返回 null。 */
+function defeatedJiangfei(enemies: readonly BattleUnit[]): BattleUnit | null {
+  return (
+    enemies.find(
+      (unit) =>
+        unit.hp <= 0 &&
+        (unit.codexId === JIANGFEI_CODEX_ID || unit.art === 'jiangfei'),
+    ) ?? null
+  );
+}
+
 function applyPartyAction(
   state: BattleState,
   action: BattleAction,
@@ -746,8 +1032,14 @@ function applyPartyAction(
     if (!def || !def.contexts.includes('attack') || def.kind !== 'consumable') {
       return { state, events: [] };
     }
-    const target = state.enemies.find((unit) => unit.id === action.targetId && unit.hp > 0);
-    if (!target || !isAdjacentSlot(actor.slot, target.slot)) return { state, events: [] };
+    const intendedTarget = state.enemies.find((unit) => unit.id === action.targetId && unit.hp > 0);
+    if (!intendedTarget || !isAdjacentSlot(actor.slot, intendedTarget.slot)) {
+      return { state, events: [] };
+    }
+    // 攻击道具也是单体攻击：帝心所钟先解析代承者，之后按实际承伤者结算伤害/暴击扣减。
+    const redirect = resolveDixinRedirect(state, setup, intendedTarget, false);
+    const target = redirect.target;
+    const redirectedFrom = redirect.redirectedFrom;
     const consumed = consumeBattleItem(state, action.itemId);
     if (!consumed) return { state, events: [] };
 
@@ -763,6 +1055,10 @@ function applyPartyAction(
     const enemies = state.enemies.map((unit) => (unit.id === target.id ? updatedTarget : unit));
     const seq = state.seq + 1;
     const text = `你把${def.name}砸在${target.name}脸上（-${amount} · 暴击 −${critDown}）。`;
+    const redirectText =
+      redirectedFrom === undefined
+        ? null
+        : `帝心所钟：${target.name}替${intendedTarget.name}挡下了攻击。`;
     const events: BattleEvent[] = [
       {
         kind: 'item-attack',
@@ -774,10 +1070,15 @@ function applyPartyAction(
         amount,
         targetHp,
         critDown,
+        ...(redirectedFrom === undefined
+          ? {}
+          : { redirectedFrom, redirectedTo: target.id }),
         text,
       },
     ];
-    let log = appendLog(state.log, seq, text, 'player');
+    let log = state.log;
+    if (redirectText) log = appendLog(log, seq, redirectText, 'enemy', true);
+    log = appendLog(log, seq, text, 'player');
     if (targetHp > 0) {
       events.push({
         kind: 'enemy-face',
@@ -790,8 +1091,13 @@ function applyPartyAction(
       log = appendLog(log, seq, `${target.name}散尽了。`, 'player');
     }
 
-    if (allEnemiesDead({ ...state, enemies })) {
+    // 蒋妃 HP 归零 → 立即胜利（即便还有随从存活）；突围战不走 victory 结算。
+    const bossDown = defeatedJiangfei(enemies);
+    if (bossDown || (!setup.guardReinforce && allEnemiesDead({ ...state, enemies }))) {
       const victoryText = setup.victory.text;
+      if (bossDown && enemies.some((unit) => unit.hp > 0)) {
+        log = appendLog(log, seq, '蒋妃倒下的瞬间，残余的幻影随之崩解。', 'player');
+      }
       log = appendLog(log, seq, victoryText, 'player');
       return {
         state: {
@@ -840,11 +1146,20 @@ function applyPartyAction(
   if (!paidActor) return { state, events: [] };
   actor = paidActor;
 
-  let target = state.enemies.find((unit) => unit.id === action.targetId && unit.hp > 0);
-  if (!target) return { state, events: [] };
-  if (!isAdjacentSlot(actor.slot, target.slot)) return { state, events: [] };
+  const intendedTarget = state.enemies.find((unit) => unit.id === action.targetId && unit.hp > 0);
+  if (!intendedTarget) return { state, events: [] };
+  if (!isAdjacentSlot(actor.slot, intendedTarget.slot)) return { state, events: [] };
 
   const from = actor.slot;
+  // 帝心所钟（被动）：单体攻击指向蒋妃时，相邻存活友方按固定点位顺序代承；
+  // 全站位 AOE 不转移。之后的位置/背袭/防御/闪避全部按实际承伤者重算。
+  const redirect = resolveDixinRedirect(state, setup, intendedTarget, skill.hit === 'all-slots');
+  let target = redirect.target;
+  const redirectedFrom = redirect.redirectedFrom;
+  const redirectText =
+    redirectedFrom === undefined
+      ? null
+      : `帝心所钟：${target.name}替${intendedTarget.name}挡下了攻击。`;
   // 防御协议（被动）：命中判定前，目标身边 1 距离的守卫有 30% 概率与它换位，替它吃下这一击。
   // 玩家攻击全部是单体招式；投掷道具（attack-item）在上面单独结算，不触发。
   const guardSwap = planGuardProtocolSwap(state, setup, target, {
@@ -903,20 +1218,22 @@ function applyPartyAction(
         targetHp: target.hp,
         from,
         dodged: true,
+        ...(redirectedFrom === undefined
+          ? {}
+          : { redirectedFrom, redirectedTo: target.id }),
         text,
       },
     ];
+    let dodgeLog = state.log;
+    if (redirectText) dodgeLog = appendLog(dodgeLog, seq, redirectText, 'enemy', true);
+    if (swapEvent) dodgeLog = appendLog(dodgeLog, seq, swapEvent.text, 'enemy', true);
+    dodgeLog = appendLog(dodgeLog, seq, text, 'enemy');
     return finishPartyAction(
       state,
       { ...actor, slot: from },
       enemies,
       seq,
-      appendLog(
-        swapEvent ? appendLog(state.log, seq, swapEvent.text, 'enemy', true) : state.log,
-        seq,
-        text,
-        'enemy',
-      ),
+      dodgeLog,
       events,
       state.intents,
     );
@@ -969,11 +1286,16 @@ function applyPartyAction(
       targetHp,
       from,
       ...(critResult.crit ? { crit: true, critMultiplier: critResult.multiplier } : {}),
+      ...(redirectedFrom === undefined
+        ? {}
+        : { redirectedFrom, redirectedTo: target.id }),
       text,
     },
   ];
-  const swapLog = swapEvent ? appendLog(state.log, seq, swapEvent.text, 'enemy', true) : state.log;
-  let log = appendLog(swapLog, seq, text, backstab || critResult.crit ? 'danger' : 'player');
+  let log = state.log;
+  if (redirectText) log = appendLog(log, seq, redirectText, 'enemy', true);
+  if (swapEvent) log = appendLog(log, seq, swapEvent.text, 'enemy', true);
+  log = appendLog(log, seq, text, backstab || critResult.crit ? 'danger' : 'player');
 
   if (targetSurvives) {
     events.push({
@@ -992,8 +1314,13 @@ function applyPartyAction(
     );
   }
 
-  if (allEnemiesDead({ ...state, enemies })) {
+  // 蒋妃 HP 归零 → 立即胜利（即便残余随从仍存活）；突围战不走 victory 结算。
+  const bossDown = defeatedJiangfei(enemies);
+  if (bossDown || (!setup.guardReinforce && allEnemiesDead({ ...state, enemies }))) {
     const victoryText = setup.victory.text;
+    if (bossDown && enemies.some((unit) => unit.hp > 0)) {
+      log = appendLog(log, seq, '蒋妃倒下的瞬间，残余的幻影随之崩解。', 'player');
+    }
     log = appendLog(log, seq, victoryText, 'player');
     return {
       state: {
@@ -1085,12 +1412,16 @@ function applyEnemyAction(
 
   // 执行时按当前站位重新选目标：玩家移动后不会朝旧点位空放。
   // `forceSkillId` 是教程节拍用的「指定招式」，跳过选招（不看距离/冷却）。
-  const planned =
+  let planned =
     (forceSkillId ? planScriptedSkillIntent(state, setup, enemy.id, forceSkillId) : null) ??
     planEnemyIntent(state, setup, enemy.id);
+  // 蒋妃永不移动：哪怕意图来源异常（剧本指定/旧意图），移动也一律降级为等待。
+  if (planned && isKunningBossUnit(enemy) && planned.kind === 'move') planned = null;
   if (!planned) {
     const seq = state.seq + 1;
-    const text = `${enemy.name}靠不近你，按住阵脚。`;
+    const text = isKunningBossUnit(enemy)
+      ? `${enemy.name}端坐不动，静候时机。`
+      : `${enemy.name}靠不近你，按住阵脚。`;
     const next: BattleState = {
       ...state,
       activeId: null,
@@ -1110,6 +1441,87 @@ function applyEnemyAction(
   state = { ...state, intents: { ...state.intents, [enemy.id]: planned } };
 
   const seq = state.seq + 1;
+
+  if (intent.kind === 'summon') {
+    const summonSkill = resolveSkill(intent.skillId);
+    const slot = pickBossSummonSlot(state, enemy.slot);
+    if (!slot) {
+      // 场上无空位：本动改为等待（AI 已过滤，这里防御性兜底）。
+      const text = `${enemy.name}端坐不动，静候时机。`;
+      const next: BattleState = {
+        ...state,
+        activeId: null,
+        pendingMove: null,
+        enemies: state.enemies.map((unit) =>
+          unit.id === enemy.id
+            ? { ...unit, gauge: 0, turnsSinceAttack: unit.turnsSinceAttack + 1 }
+            : unit,
+        ),
+        enemyActions: state.enemyActions + 1,
+        seq,
+        log: appendLog(state.log, seq, text, 'enemy'),
+      };
+      return finishEnemyAction(next, setup, [{ kind: 'log', text, tone: 'enemy' }], enemy.id);
+    }
+    const summonIndex = state.bossSummons ?? 0;
+    // 类型交替：第 1 次（bossSummons=0）太监·幻影，第 2 次金吾卫，第 3 次太监……
+    const kind = summonIndex % 2 === 0 ? 'eunuch' : 'guard';
+    const template = KUNNING_ENEMY_TEMPLATES[kind];
+    const unitId = nextEnemyInstanceId(state, template.type);
+    const enemySetup = enemySetupFromTemplate(template, unitId);
+    const unit = makeUnit(enemySetup, 'enemy', {
+      slot,
+      facing: 'left',
+      art: enemySetup.art,
+      behavior: enemySetup.behavior ?? 'chaser',
+      codexId: enemySetup.codexId,
+    });
+    // 冷却口径：游标在自身回合开始时先 −1（beginTurn），所以要让「冷却 1」
+    // 表示隔一次自身行动，施放时写入 base + 1：下回合开始 2→1（不可用），
+    // 再下回合 1→0（可用）——不能连续每回合召唤。
+    const baseCooldown = Math.max(
+      0,
+      Math.floor(setup.bossRules?.summonCooldown ?? summonSkill.cooldown ?? 1),
+    );
+    const cooldowns =
+      baseCooldown <= 0
+        ? { ...enemy.cooldowns }
+        : { ...enemy.cooldowns, [summonSkill.id]: baseCooldown + 1 };
+    const text = `${enemy.name}轻抬凤袖，传下「${summonSkill.name}」——${unit.name}应声入场！`;
+    const nextEnemy: BattleUnit = {
+      ...enemy,
+      gauge: 0,
+      turnsSinceAttack: 0,
+      cooldowns,
+    };
+    const events: BattleEvent[] = [
+      {
+        kind: 'summon',
+        actorId: enemy.id,
+        actorName: enemy.name,
+        unitId: unit.id,
+        unitCodexId: unit.codexId ?? template.type,
+        unitName: unit.name,
+        unitArt: unit.art ?? template.art,
+        slot,
+        text,
+      },
+    ];
+    const next: BattleState = {
+      ...state,
+      activeId: null,
+      pendingMove: null,
+      enemies: [
+        ...state.enemies.map((current) => (current.id === enemy.id ? nextEnemy : current)),
+        unit,
+      ],
+      enemyActions: state.enemyActions + 1,
+      bossSummons: summonIndex + 1,
+      seq,
+      log: appendLog(state.log, seq, text, 'enemy'),
+    };
+    return finishEnemyAction(next, setup, events, enemy.id);
+  }
 
   if (intent.kind === 'move') {
     const blocked = isSlotOccupied(state, intent.to);
@@ -1501,6 +1913,11 @@ export interface PlayerAttackPreview {
   readonly backstab: boolean;
   readonly amount: number;
   readonly from: SlotId;
+  /** 帝心所钟：发生转移时，`targetId/targetSlot` 为实际承伤友方；未转移省略。 */
+  readonly targetId?: string;
+  readonly targetSlot?: SlotId;
+  readonly redirectedFrom?: string;
+  readonly redirectedTo?: string;
 }
 
 /** 玩家技能的实际威力（已乘技能等级倍率）；预览与结算必须共用这一份，不能各算各的。 */
@@ -1525,11 +1942,14 @@ export function previewPlayerAttack(
   const skill = getSkill(skillId);
   if (!skill) return null;
 
-  const target = state.enemies.find((unit) => unit.id === targetId && unit.hp > 0);
-  if (!target) return null;
-  if (!isAdjacentSlot(actor.slot, target.slot)) return null;
+  const intendedTarget = state.enemies.find((unit) => unit.id === targetId && unit.hp > 0);
+  if (!intendedTarget) return null;
+  if (!isAdjacentSlot(actor.slot, intendedTarget.slot)) return null;
 
   const from = actor.slot;
+  const redirect = resolveDixinRedirect(state, setup, intendedTarget, skill.hit === 'all-slots');
+  const target = redirect.target;
+  const redirectedFrom = redirect.redirectedFrom;
   const targetFacing = target.facing ?? facingFromPoints(target.slot, from);
   const zone = zoneOfPoint(from, target.slot, targetFacing);
   const backstab = skill.positional && isBackstabPoint(from, target.slot, targetFacing);
@@ -1553,6 +1973,14 @@ export function previewPlayerAttack(
     backstab,
     amount,
     from,
+    ...(redirectedFrom === undefined
+      ? {}
+      : {
+          targetId: target.id,
+          targetSlot: target.slot,
+          redirectedFrom,
+          redirectedTo: target.id,
+        }),
   };
 }
 

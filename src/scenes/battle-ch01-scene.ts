@@ -27,6 +27,8 @@ import {
   BATTLE_GUARD_ATTACKS,
   BATTLE_HEAD_FOR_ART,
   BATTLE_HEAD_KEYS,
+  BATTLE_JIANGFEI_ART,
+  BATTLE_JIANGFEI_ATTACKS,
   BATTLE_MINER_ART,
   BATTLE_MINER_ATTACKS,
   BATTLE_MINER_GUARD_ART,
@@ -96,6 +98,32 @@ import { applyMinerInfiltration } from '../battle/data/miner-infiltration';
 import { CH01_KITCHEN_BATTLE_ID, resolveBattleSetup } from '../battle/data/ch01-kitchen';
 import { buildKitchenEncounter, type KitchenEncounterInput } from '../battle/data/kitchen-encounter';
 import {
+  CH01_KUNNING_BATTLE_ID,
+  CH01_KUNNING_BOSS_BATTLE_ID,
+  CH01_KUNNING_GATE_BATTLE_ID,
+} from '../battle/data/kunning-battle';
+import {
+  buildKunningEncounter,
+  kunningReturnPayload,
+  readKunningCarryRun,
+  type KunningEncounterInput,
+} from '../battle/data/kunning-encounter';
+import {
+  CH01_KUNNING_GATE_BATTLE,
+  buildKunningGateBattle,
+} from '../battle/data/kunning-gate-battle';
+import {
+  CH01_KUNNING_BOSS_BATTLE,
+  buildKunningBossBattle,
+  kunningBossVictoryPreviewRun,
+} from '../battle/data/kunning-boss-battle';
+import {
+  buildKunningBossMidPreview,
+  kunningBattleTalkLines,
+  nextKunningBossTalk,
+  shouldPlayGateRetreat,
+} from '../battle/kunning-scene-plan';
+import {
   buildCiningEncounter,
   ciningReturnPayload,
   ciningVictoryPreviewRun,
@@ -125,6 +153,7 @@ import {
   applyDrops,
   dropLines,
   dropsForEncounter,
+  dropsForSetup,
   type DropBundle,
 } from '../rpg/drops';
 import { attackHint, flourHint } from '../ui/battle-target';
@@ -249,7 +278,7 @@ interface BattleLaunchData {
    * `dorm` = 第一章寝室剧情战；`kitchen` = 御膳房遭遇战；`cining` = 慈宁宫遭遇战
    * （2026-12-19 C3，返场发 `enterModule('ch01Cining', CiningBattleReturn)`）。
    */
-  readonly returnTo?: 'dorm' | 'kitchen' | 'cining';
+  readonly returnTo?: 'dorm' | 'kitchen' | 'cining' | 'kunning';
   readonly clearedEnemyId?: string;
   readonly kitchenRecap?: KitchenRecap;
   readonly resumeAt?: 'explore' | 'gate';
@@ -263,7 +292,7 @@ interface BattleLaunchData {
    * 御膳房与慈宁宫共用这个字段（两边的字段语义一致，具体模板由 `encounterId` 分派）；
    * 静态舞台预览不传，走 `resolveBattleSetup`。
    */
-  readonly encounter?: KitchenEncounterInput | CiningEncounterInput;
+  readonly encounter?: KitchenEncounterInput | CiningEncounterInput | KunningEncounterInput;
   /**
    * 参战巡逻 id（慈宁宫用）：允许放在顶层，`encounter.clearedIds` 优先。
    *
@@ -288,6 +317,22 @@ interface BattleLaunchData {
    * （永远不能靠传 `preview: false` 来换取返场——那会真的落盘）。
    */
   readonly allowReturn?: boolean;
+}
+
+/**
+ * 坤宁宫三场战斗的进战事实（普通遭遇 / 突围 / Boss 共用）。
+ *
+ * 普通遭遇的 `encounter` 参与返场 `kunningReturnPayload`；突围与 Boss 只需
+ * 带回 carry 与 point（`encounter` 为 null）。
+ */
+interface KunningSceneLaunch {
+  readonly encounterId: string;
+  readonly encounter: KunningEncounterInput | null;
+  readonly returnTo: 'kunning';
+  readonly preview?: boolean;
+  readonly clearedIds?: readonly string[];
+  readonly point?: { readonly x: number; readonly y: number; readonly heading?: number };
+  readonly carry?: Readonly<Record<string, unknown>>;
 }
 
 function isBattleLaunchData(value: unknown): value is BattleLaunchData {
@@ -379,7 +424,7 @@ export class BattleCh01Scene extends UIScene {
   /** 失败曲《驱逐》同理：`animateDefeat` 与 `showDefeatOverlay` 两条路径都可能先到。 */
   private defeatBgmStarted = false;
   private layout!: BattleLayout;
-  private launchReturnTo: 'dorm' | 'kitchen' | 'cining' = 'dorm';
+  private launchReturnTo: 'dorm' | 'kitchen' | 'cining' | 'kunning' = 'dorm';
   private launchClearedEnemyId: string | null = null;
   /**
    * 慈宁宫本场的进战事实（编制 + 参战巡逻 id + 持钥标记）。
@@ -388,6 +433,8 @@ export class BattleCh01Scene extends UIScene {
    * 场景不另记一份布尔——否则钥匙会在「预览打了一场」之后凭空出现。
    */
   private ciningLaunch: CiningBattleLaunch | null = null;
+  /** 坤宁宫三场战斗的进战事实（返场 payload 与 debug 快照共用）。 */
+  private kunningLaunch: KunningSceneLaunch | null = null;
   /** 预览是否允许回场景（见 `BattleLaunchData.allowReturn`）。 */
   private launchAllowReturn = false;
   private kitchenRecap: KitchenRecap | undefined;
@@ -500,6 +547,14 @@ export class BattleCh01Scene extends UIScene {
   private firstBattleTalkPending: 'move' | 'guard' | null = null;
   private firstBattleMoveTalked = false;
   private firstBattleGuardTalked = false;
+  /** 坤宁宫 Boss 战 5-A / 5-B 各只播一次。 */
+  private bossTalkAPlayed = false;
+  private bossTalkBPlayed = false;
+  /** 突围战 1-D 撤退对白与转场闩（场景实例复用，resetRun 复位）。 */
+  private gateRetreatStarted = false;
+  private gateRetreatReturning = false;
+  /** 最近一次「帝心所钟」转移（验收 debug 用）。 */
+  private lastRedirect: { readonly from: string; readonly to: string } | null = null;
   /** 战斗曲是否已起播；开场卡期间不提前起，关掉卡/跳过开场才从 0 开始。 */
   private battleBgmStarted = false;
 
@@ -551,6 +606,19 @@ export class BattleCh01Scene extends UIScene {
     return this.setup.arena === 'cining';
   }
 
+  /** 坤宁宫前庭 / 养心殿偏门突围 / 蒋妃 Boss 共用 `kunning` 舞台。 */
+  private get isKunning(): boolean {
+    return this.setup.arena === 'kunning';
+  }
+
+  private get isKunningGate(): boolean {
+    return this.setup.id === CH01_KUNNING_GATE_BATTLE_ID;
+  }
+
+  private get isKunningBoss(): boolean {
+    return this.setup.id === CH01_KUNNING_BOSS_BATTLE_ID;
+  }
+
   /**
    * 「动态遭遇战」的共用口径：御膳房与慈宁宫都要战斗速度设置、追击曲、`approach` 引导文案、
    * 「回XX」的返场按钮与失败重来。
@@ -559,6 +627,7 @@ export class BattleCh01Scene extends UIScene {
    * `isKitchen || isCining` 到十几个分支里（那正是「加第三个 arena 就漏一处」的来源）。
    */
   private get isEncounterBattle(): boolean {
+    if (this.isKunning) return true;
     return this.isKitchen || this.isCining;
   }
 
@@ -570,6 +639,7 @@ export class BattleCh01Scene extends UIScene {
     this.rawData = data;
     // 场景实例会被复用：上一场慈宁宫的进战事实（含 carry 快照）不能带进别的战斗。
     this.ciningLaunch = null;
+    this.kunningLaunch = null;
     const context = isStageLaunchContext(data) ? data : null;
     this.context = context;
     const launch = isBattleLaunchData(data) ? data : null;
@@ -587,6 +657,10 @@ export class BattleCh01Scene extends UIScene {
     const previewEnemies = context ? Number(stageParam(context, 'enemies')) : Number.NaN;
     const previewInitiative = context ? stageParam(context, 'initiative') : undefined;
     const isCiningEncounter = encounterId === CH01_CINING_BATTLE_ID;
+    const isKunningEncounter = encounterId === CH01_KUNNING_BATTLE_ID;
+    const isKunningGate = encounterId === CH01_KUNNING_GATE_BATTLE_ID;
+    const isKunningBoss = encounterId === CH01_KUNNING_BOSS_BATTLE_ID;
+    const isKunningId = isKunningEncounter || isKunningGate || isKunningBoss;
     const previewChasers =
       Number.isFinite(previewEnemies) && previewEnemies > 0
         ? Math.max(1, Math.ceil(previewEnemies / 2))
@@ -621,6 +695,60 @@ export class BattleCh01Scene extends UIScene {
         ...(launch?.carry ? { carry: launch.carry } : {}),
       };
       this.setup = input ? buildCiningEncounter(input) : resolveBattleSetup(encounterId);
+    } else if (isKunningEncounter) {
+      /**
+       * 坤宁宫普通遭遇（2026-12-29）：正式流程用 payload 的 `encounter`；
+       * 舞台预览的 `enemies=4|8` / `kinds=eunuch,guard` / `initiative` / `chase=1`
+       * 造一份同构 input；什么都没给的静态舞台走 resolveBattleSetup（双怪对照）。
+       * 预览与正式共用 `buildKunningEncounter` 与 `kunningReturnPayload`。
+       */
+      const previewKinds = context ? parseCiningKinds(stageParam(context, 'kinds')) : undefined;
+      const previewChaseKnob = context ? stageBoolParam(context, 'chase', false) : false;
+      const hasPreviewKnobs =
+        previewChasers !== null ||
+        previewKinds !== undefined ||
+        previewInitiative !== undefined ||
+        previewChaseKnob;
+      const input: KunningEncounterInput | null = launch?.encounter
+        ? (launch.encounter as KunningEncounterInput)
+        : hasPreviewKnobs
+          ? {
+              chasers: previewChasers ?? 1,
+              ...(previewKinds ? { kinds: previewKinds } : {}),
+              ...(previewInitiative === 'party' || previewInitiative === 'enemy'
+                ? { initiative: previewInitiative }
+                : {}),
+              ...(previewChaseKnob ? { chase: true } : {}),
+            }
+          : null;
+      this.kunningLaunch = {
+        encounterId: CH01_KUNNING_BATTLE_ID,
+        encounter: input ?? { chasers: 1 },
+        returnTo: 'kunning',
+        preview: this.preview,
+        ...(launch?.clearedIds ? { clearedIds: launch.clearedIds } : {}),
+        ...(launch?.point ? { point: launch.point } : {}),
+        ...(launch?.carry ? { carry: launch.carry } : {}),
+      };
+      this.setup = input ? buildKunningEncounter(input) : resolveBattleSetup(encounterId);
+    } else if (isKunningGate || isKunningBoss) {
+      /**
+       * 养心殿偏门突围战 / 蒋妃 Boss 战：静态 setup 从 `resolveBattleSetup` 取
+       * （battle-core 已注册三场）；真实队伍/道具在下面由专用 builder 覆盖。
+       */
+      const resolved = resolveBattleSetup(encounterId);
+      this.setup = isKunningGate
+        ? (resolved.id === CH01_KUNNING_GATE_BATTLE_ID ? resolved : CH01_KUNNING_GATE_BATTLE)
+        : (resolved.id === CH01_KUNNING_BOSS_BATTLE_ID ? resolved : CH01_KUNNING_BOSS_BATTLE);
+      this.kunningLaunch = {
+        encounterId: isKunningGate ? CH01_KUNNING_GATE_BATTLE_ID : CH01_KUNNING_BOSS_BATTLE_ID,
+        encounter: null,
+        returnTo: 'kunning',
+        preview: this.preview,
+        ...(launch?.clearedIds ? { clearedIds: launch.clearedIds } : {}),
+        ...(launch?.point ? { point: launch.point } : {}),
+        ...(launch?.carry ? { carry: launch.carry } : {}),
+      };
     } else if (context && encounterId === CH01_KITCHEN_BATTLE_ID && previewChasers !== null) {
       this.setup = buildKitchenEncounter({
         chasers: previewChasers,
@@ -642,7 +770,7 @@ export class BattleCh01Scene extends UIScene {
      */
     if (
       context &&
-      (encounterId === CH01_KITCHEN_BATTLE_ID || isCiningEncounter) &&
+      (encounterId === CH01_KITCHEN_BATTLE_ID || isCiningEncounter || isKunningEncounter) &&
       stageBoolParam(context, 'chase', false)
     ) {
       this.setup = { ...this.setup, chase: true };
@@ -662,18 +790,31 @@ export class BattleCh01Scene extends UIScene {
     const carriedRun = this.preview ? readCiningCarryRun(launch?.carry) : null;
     const wantsCiningVictoryPreview =
       this.preview && this.phaseParam === 'victory' && isCiningEncounter;
+    const kunningCarriedRun =
+      this.preview && isKunningId ? readKunningCarryRun(launch?.carry) : null;
+    const wantsKunningBossVictoryPreview =
+      this.preview && this.phaseParam === 'victory' && isKunningBoss;
+    const previewRunBase =
+      carriedRun ?? (wantsCiningVictoryPreview ? ciningVictoryPreviewRun() : previewRun());
     this.run = this.preview
-      ? (carriedRun ?? (wantsCiningVictoryPreview ? ciningVictoryPreviewRun() : previewRun()))
+      ? (kunningCarriedRun ??
+          (wantsKunningBossVictoryPreview ? kunningBossVictoryPreviewRun() : previewRunBase))
       : loadRunState();
     const party = buildPartyFromRun(this.run, { slot: 'left' });
-    this.setup = {
-      ...this.setup,
-      party:
-        this.setup.id === CH01_FIRST_BATTLE_ID
-          ? party.map((unit) => ({ ...unit, skills: [], willMax: 0 }))
-          : party,
-      items: { ...this.run.inventory },
-    };
+    if (this.setup.id === CH01_KUNNING_GATE_BATTLE_ID) {
+      this.setup = buildKunningGateBattle(party, this.run.inventory);
+    } else if (this.setup.id === CH01_KUNNING_BOSS_BATTLE_ID) {
+      this.setup = buildKunningBossBattle(party, this.run.inventory);
+    } else {
+      this.setup = {
+        ...this.setup,
+        party:
+          this.setup.id === CH01_FIRST_BATTLE_ID
+            ? party.map((unit) => ({ ...unit, skills: [], willMax: 0 }))
+            : party,
+        items: { ...this.run.inventory },
+      };
+    }
 
     /**
      * 遭遇战开战蚀变：每只梦域幻影按地图概率（当前御膳房/慈宁宫均 10%）独立变成
@@ -708,7 +849,14 @@ export class BattleCh01Scene extends UIScene {
     }
 
     this.launchReturnTo =
-      launch?.returnTo ?? (this.isCining ? 'cining' : this.isKitchen ? 'kitchen' : 'dorm');
+      launch?.returnTo ??
+      (this.isKunning
+        ? 'kunning'
+        : this.isCining
+          ? 'cining'
+          : this.isKitchen
+            ? 'kitchen'
+            : 'dorm');
     this.launchClearedEnemyId = launch?.clearedEnemyId ?? null;
     this.kitchenRecap = launch?.kitchenRecap;
     this.launchResumeAt = launch?.resumeAt ?? 'explore';
@@ -722,7 +870,13 @@ export class BattleCh01Scene extends UIScene {
     this.launchAllowReturn = launch?.allowReturn === true || (this.preview && launch?.carry !== undefined);
 
     if (this.preview && this.phaseParam !== 'opening') {
-      this.state = buildPreviewState(this.setup, this.phaseParam, this.seed);
+      // 坤宁宫 Boss 的蒋妃坐在 right，通用 mid 预览会把玩家也挪到 right 造成点位冲突；
+      // 改用不挪位的真实 reducer 中局预览（left 站位、蒋妃仍在 right）。
+      const kunningBossMid =
+        this.setup.id === CH01_KUNNING_BOSS_BATTLE_ID && this.phaseParam === 'mid';
+      this.state = kunningBossMid
+        ? buildKunningBossMidPreview(this.setup, this.seed)
+        : buildPreviewState(this.setup, this.phaseParam, this.seed);
       if (this.phaseParam === 'victory' && this.state.phase !== 'victory') {
         /**
          * 预览 victory 没打赢就**退回重算的 mid**——不把失败画成胜利（2026-12-19 复核）。
@@ -733,7 +887,11 @@ export class BattleCh01Scene extends UIScene {
          */
         console.warn('[battle-ch01] phase=victory 预览未能取胜，回退重算的 mid');
         this.phaseParam = 'mid';
-        this.state = buildPreviewState(this.setup, 'mid', this.seed);
+        if (this.setup.id === CH01_KUNNING_BOSS_BATTLE_ID) {
+          this.state = buildKunningBossMidPreview(this.setup, this.seed);
+        } else {
+          this.rebuildMidPreviewState();
+        }
       }
     } else {
       this.state = createBattle(this.setup, this.seed);
@@ -748,6 +906,11 @@ export class BattleCh01Scene extends UIScene {
         ),
       };
     }
+  }
+
+  /** victory 预览打输后的通用 mid 重算（坤宁宫 Boss 的 mid 另走不挪位版本）。 */
+  private rebuildMidPreviewState(): void {
+    this.state = buildPreviewState(this.setup, 'mid', this.seed);
   }
 
   override create(): void {
@@ -926,12 +1089,14 @@ export class BattleCh01Scene extends UIScene {
         audioDirector.playClick();
         this.openMenu();
       },
-      location: this.isCining
-        ? '梦域 / 慈宁宫'
-        : this.isKitchen
-          ? '梦域 / 御膳房'
-          : '梦域 / 金殿',
-      subtitle: this.isEncounterBattle ? '遭遇战 · 十一点位' : '剧情战 · 十一点位',
+      location: this.isKunning
+        ? '梦域 / 坤宁宫'
+        : this.isCining
+          ? '梦域 / 慈宁宫'
+          : this.isKitchen
+            ? '梦域 / 御膳房'
+            : '梦域 / 金殿',
+      subtitle: this.hudSubtitle(),
       dialogue: {
         speaker: this.talkSpeaker,
         tone: this.talkTone,
@@ -943,6 +1108,41 @@ export class BattleCh01Scene extends UIScene {
         visible: this.talkVisible,
       },
     }).header;
+  }
+
+  /** 旧三场（金殿/御膳房/慈宁宫）的副标题原文不变；坤宁宫按 setup.id 分三档。 */
+  private defaultHudSubtitle(): { readonly subtitle: string } {
+    return {
+      subtitle: this.isEncounterBattle ? '遭遇战 · 十一点位' : '剧情战 · 十一点位',
+    };
+  }
+
+  private hudSubtitle(): string {
+    if (this.isKunningGate) return '突围战 · 十一点位';
+    if (this.isKunningBoss) return 'Boss 战 · 十一点位';
+    return this.defaultHudSubtitle().subtitle;
+  }
+
+  /** 旧战斗（慈宁宫/御膳房/金殿）的菜单可用性与场景名（原文保留；坤宁宫走上面的新分支）。 */
+  private legacyMenuInfo(): {
+    readonly module: 'battleCining' | 'battleKitchen' | 'battleCh01';
+    readonly sceneLabel: string;
+  } {
+    return {
+      module: this.isCining ? 'battleCining' : this.isKitchen ? 'battleKitchen' : 'battleCh01',
+      sceneLabel: this.isCining
+        ? '慈宁宫 · 遭遇战'
+        : this.isKitchen
+          ? '御膳房 · 遭遇战'
+          : '梦域 · 遭遇战',
+    };
+  }
+
+  /** 旧战斗失败卡的唤醒文案（原文保留；坤宁宫固定「回坤宁宫」）。 */
+  private legacyWakeLabel(): { readonly wakeLabel: string } {
+    return {
+      wakeLabel: this.isCining ? '回慈宁宫' : this.isEncounterBattle ? '重来' : '醒来',
+    };
   }
 
   // ------------------------------------------------------------------ 场景搭建
@@ -973,6 +1173,11 @@ export class BattleCh01Scene extends UIScene {
     this.firstBattleTalkPending = null;
     this.firstBattleMoveTalked = false;
     this.firstBattleGuardTalked = false;
+    this.bossTalkAPlayed = false;
+    this.bossTalkBPlayed = false;
+    this.gateRetreatStarted = false;
+    this.gateRetreatReturning = false;
+    this.lastRedirect = null;
     this.talkPlayer = null;
     this.talkDone = null;
     this.talkTyped = 0;
@@ -1049,6 +1254,7 @@ export class BattleCh01Scene extends UIScene {
       BATTLE_PLAYER_STRIKES['dagger-dissolve'].key,
       BATTLE_ASSET_KEYS.stage.kitchenHall,
       BATTLE_ASSET_KEYS.stage.ciningCourt,
+      BATTLE_ASSET_KEYS.stage.kunningCourt,
     ]);
     // 新八向是 HD 插画（不是 2× 像素图），按 LINEAR 采样；旧单面兜底保持 NEAREST。
     setLinearTextures(this, [
@@ -1061,26 +1267,40 @@ export class BattleCh01Scene extends UIScene {
       BATTLE_ASSET_KEYS.miner.dirs.upLeft,
       BATTLE_ASSET_KEYS.miner.dirs.upRight,
     ]);
+    // 蒋妃战斗八向（坤宁宫 Boss）：HD 插画，按 LINEAR 采样；缺图时 enemyArtFor 回落 guard。
+    setLinearTextures(
+      this,
+      FACING_VALUES.map((value) => BATTLE_ASSET_KEYS.jiangfei.dirs[value]),
+    );
     setPixelTextures(this, [BATTLE_ASSET_KEYS.miner.fallback]);
     // 头像 chip 是 HD 插画，128→44 属于非整数缩放，必须 LINEAR。
     setLinearTextures(this, [
       BATTLE_HEAD_KEYS.zhou,
       BATTLE_HEAD_KEYS.miner,
       BATTLE_HEAD_KEYS.cook,
+      BATTLE_HEAD_KEYS.jiangfei,
       BATTLE_HEAD_KEYS.xiaobai,
     ]);
   }
 
   private createBackdrop(): void {
     const plan = getViewportPlan();
-    const hallKey = this.isCining
-      ? BATTLE_ASSET_KEYS.stage.ciningCourt
-      : this.isKitchen
-        ? BATTLE_ASSET_KEYS.stage.kitchenHall
-        : BATTLE_ASSET_KEYS.stage.minerHall;
+    const hallKey = this.isKunning
+      ? BATTLE_ASSET_KEYS.stage.kunningCourt
+      : this.isCining
+        ? BATTLE_ASSET_KEYS.stage.ciningCourt
+        : this.isKitchen
+          ? BATTLE_ASSET_KEYS.stage.kitchenHall
+          : BATTLE_ASSET_KEYS.stage.minerHall;
     if (!addCoverImage(this, hallKey)) {
       // 底图缺失时的兜底：慈宁宫是露天青砖庭院，用冷一点的石灰底，别退回灶房的暖褐。
-      const fallbackColor = this.isCining ? 0x2a2d28 : this.isKitchen ? 0x211812 : 0x1a1012;
+      const fallbackColor = this.isKunning
+        ? 0x2c2420
+        : this.isCining
+          ? 0x2a2d28
+          : this.isKitchen
+            ? 0x211812
+            : 0x1a1012;
       this.add
         .rectangle(0, 0, plan.designWidth, plan.designHeight, fallbackColor)
         .setOrigin(0, 0)
@@ -1100,9 +1320,15 @@ export class BattleCh01Scene extends UIScene {
         y: 40,
         width: 440,
         height: 980,
-        angleDeg: this.isCining ? -10 : this.isKitchen ? -6 : 8,
-        // 慈宁宫是日光（暖白）；御膳房是灶火（暖橙）；金殿是月光（淡金）。
-        color: this.isCining ? 0xffe8c4 : this.isKitchen ? 0xffc98a : 0xffdfa0,
+        angleDeg: this.isKunning ? -5 : this.isCining ? -10 : this.isKitchen ? -6 : 8,
+        // 慈宁宫是日光（暖白）；御膳房是灶火（暖橙）；坤宁宫是暖金/粉白（宫灯与花影）；金殿是月光（淡金）。
+        color: this.isKunning
+          ? 0xffe2c4
+          : this.isCining
+            ? 0xffe8c4
+            : this.isKitchen
+              ? 0xffc98a
+              : 0xffdfa0,
         alpha: 0.34,
         reduced: this.reduced,
         depth: LAYERS.props + 2,
@@ -1115,7 +1341,13 @@ export class BattleCh01Scene extends UIScene {
         height: plan.designHeight * 0.46,
         count: 24,
         seed: this.seed ^ hashSeed('battle.v3.arena'),
-        color: this.isCining ? 0xd9d2be : this.isKitchen ? 0xd8a76a : 0xd8b76a,
+        color: this.isKunning
+          ? 0xe8c8b8
+          : this.isCining
+            ? 0xd9d2be
+            : this.isKitchen
+              ? 0xd8a76a
+              : 0xd8b76a,
         alpha: 0.5,
         reduced: this.reduced,
         depth: LAYERS.effects - 40,
@@ -1410,6 +1642,152 @@ export class BattleCh01Scene extends UIScene {
     });
   }
 
+  /**
+   * 蒋妃「爱妃懿旨」召唤入场（坤宁宫 Boss 战）。
+   *
+   * 新单位在 `state.enemies` 里已经占好点位（core 选的 `event.slot`），这里从
+   * 光柱里显形、落位到 `unit.slot`；播完由 step 队列继续后续事件。
+   */
+  private animateSummon(
+    event: Extract<BattleEvent, { kind: 'summon' }>,
+    next: () => void,
+  ): void {
+    const unit = this.state.enemies.find((entry) => entry.id === event.unitId);
+    if (!unit) {
+      next();
+      return;
+    }
+    const point = this.layout.slots[unit.slot];
+    let actor = this.enemyActors.get(unit.id);
+    if (!actor) {
+      this.enemyIndex.set(unit.id, this.enemyIndex.size + 1);
+      actor = new BattleActor(this, this.enemyArt(unit), point, {
+        reduced: this.reduced,
+        maxFeetY: this.layout.fieldBottom,
+      });
+      actor.setFacing(unit.facing ?? 'left');
+      actor.setPosition(point.x, point.y);
+      actor.display.setAlpha(0);
+      this.enemyActors.set(unit.id, actor);
+      this.ensureTargetZone(unit);
+    }
+    const summoned = actor;
+    this.playSfx(BATTLE_ASSET_KEYS.sfx.blink, 0.52, 1.08);
+    this.floatLabel(resolveSkill('jiangfei.yizhi').name, point.x, point.y - 196, GOLD);
+    // 光柱：逐层叠出的暖金/粉白光幕（临时对象，播完销毁；reduced 只保留静态环与闪白）。
+    const pillar = this.add.graphics().setDepth(LAYERS.effects + 4);
+    for (let layer = 0; layer < 6; layer += 1) {
+      pillar.fillStyle(layer % 2 === 0 ? 0xffe2c4 : 0xffc9d8, 0.16 * (1 - layer / 7));
+      pillar.fillRoundedRect(
+        point.x - 34 - layer * 5,
+        point.y - 300 + layer * 40,
+        68 + layer * 10,
+        46,
+        14,
+      );
+    }
+    impactRing(this, point.x, point.y - 16, {
+      color: 0xffe2c4,
+      radius: 78,
+      ms: 360,
+      reduced: this.reduced,
+      depth: LAYERS.effects + 2,
+    });
+    if (this.reduced) {
+      pillar.destroy();
+      summoned.display.setAlpha(1);
+      summoned.flash(0xffffff, 90);
+      this.syncHud();
+      this.time.delayedCall(100, next);
+      return;
+    }
+    hitBurst(this, point.x, point.y - 110, {
+      color: 0xffe2c4,
+      reduced: false,
+      seed: this.seed + this.state.seq + this.enemyActors.size,
+      depth: LAYERS.effects + 6,
+    });
+    this.tweens.add({
+      targets: pillar,
+      alpha: 0,
+      duration: 460,
+      ease: 'Sine.easeOut',
+      onComplete: () => pillar.destroy(),
+    });
+    this.syncHud();
+    this.tweens.add({
+      targets: summoned.display,
+      alpha: 1,
+      duration: 260,
+      ease: 'Quad.easeOut',
+      onComplete: () => {
+        summoned.flash(0xffffff, 90);
+        if (this.lifecycle.isLive(this.runId)) next();
+      },
+    });
+  }
+
+  /**
+   * 突围战撤退（`phase='retreat'`）：只播 1-D 三句对白并自动返场，
+   * **不走** `settleBattleOnce`（不判战败、不发经验/掉落、不播胜败曲、不出结算面板）。
+   */
+  private handleKunningRetreat(): void {
+    if (!this.isKunningGate || this.ended) return;
+    if (!shouldPlayGateRetreat(this.state.phase, this.gateRetreatStarted)) return;
+    this.gateRetreatStarted = true;
+    this.busy = true;
+    this.actionsDisabled.value = true;
+    this.transitioning = true;
+    this.setMoveMode(false);
+    this.clearTargeting();
+    this.syncHud();
+    this.showFirstBattleLines(kunningBattleTalkLines('gateRetreat'), () => {
+      if (!this.lifecycle.isLive(this.runId)) return;
+      this.finishGateRetreatReturn();
+    });
+  }
+
+  /** 1-D 对白播完：隐藏战斗 HUD，白闪 + 淡出后回坤宁宫探索（reduced 走短闪）。 */
+  private finishGateRetreatReturn(): void {
+    if (this.ended || this.gateRetreatReturning) return;
+    this.gateRetreatReturning = true;
+    this.ended = true;
+    this.busy = true;
+    this.actionsDisabled.value = true;
+    this.hideSettlementHud();
+    this.playSfx(BATTLE_ASSET_KEYS.sfx.blink, 0.55, 1.15);
+    const runId = this.runId;
+    const camera = this.cameras.main;
+    if (this.reduced) {
+      camera.flash(120, 255, 255, 255);
+      this.time.delayedCall(160, () => {
+        if (this.lifecycle.isLive(runId)) this.returnFromGateRetreat();
+      });
+      return;
+    }
+    camera.flash(160, 255, 255, 255);
+    camera.fadeOut(300, 255, 255, 255);
+    camera.once(Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE, () => {
+      if (this.lifecycle.isLive(runId)) this.returnFromGateRetreat();
+    });
+  }
+
+  /** 突围战撤退返场 payload（与 Kunning 场景约定：outcome='retreat' / victory=false）。 */
+  private returnFromGateRetreat(): void {
+    if (!this.lifecycle.isLive(this.runId)) return;
+    void enterModule(this, 'ch01Kunning', {
+      retry: 'explore',
+      victory: false,
+      retreat: true,
+      outcome: 'retreat',
+      battleId: CH01_KUNNING_GATE_BATTLE_ID,
+      cleared: [],
+      point: this.launchPoint ?? undefined,
+      carry: { ...(this.kunningLaunch?.carry ?? {}), run: this.run },
+      preview: this.preview,
+    });
+  }
+
   // ------------------------------------------------------------------ 行动表 chip
 
   private createOrderChips(): void {
@@ -1486,6 +1864,7 @@ export class BattleCh01Scene extends UIScene {
     const unit = this.unitById(id);
     if (!unit) return '?';
     if (unit.team === 'party') return '周';
+    if (unit.art === 'jiangfei') return '蒋';
     return unit.art === 'cook' ? '厨' : '矿';
   }
 
@@ -1644,6 +2023,23 @@ export class BattleCh01Scene extends UIScene {
   }
 
   private enemyArtFor(art: EnemyArtId | undefined, facing: Facing8): BattleActorArt {
+    if (art === 'jiangfei') {
+      const dirs = BATTLE_ASSET_KEYS.jiangfei.dirs;
+      if (this.textures.exists(dirs.down)) {
+        return {
+          idleKey: dirs[facing],
+          dirKeys: dirs,
+          facing,
+          attacks: BATTLE_JIANGFEI_ATTACKS,
+          displayScale: BATTLE_JIANGFEI_ART.displayScale,
+          figureHeight: BATTLE_JIANGFEI_ART.figureHeight,
+          shadowWidth: 104,
+          placeholder: 'enemy',
+        };
+      }
+      // 蒋妃八向缺图（素材未到位）时退回金吾卫八向；金吾卫也没有则交给 BattleActor 占位剪影。
+      return this.enemyArtFor('guard', facing);
+    }
     if (
       art === 'cook' ||
       art === 'helper' ||
@@ -2422,6 +2818,10 @@ export class BattleCh01Scene extends UIScene {
       this.showDefeatOverlay();
       return;
     }
+    if (this.state.phase === 'retreat') {
+      this.handleKunningRetreat();
+      return;
+    }
     if (this.state.pendingMove) {
       this.busy = false;
       this.syncHud();
@@ -2446,6 +2846,10 @@ export class BattleCh01Scene extends UIScene {
       this.showDefeatOverlay();
       return;
     }
+    if (this.state.phase === 'retreat') {
+      this.handleKunningRetreat();
+      return;
+    }
     if (active?.team === 'enemy') {
       this.busy = true;
       this.actionsDisabled.value = true;
@@ -2467,6 +2871,10 @@ export class BattleCh01Scene extends UIScene {
     }
     if (!active && this.state.phase === 'defeat') {
       this.showDefeatOverlay();
+      return;
+    }
+    if (!active && this.state.phase === 'retreat') {
+      this.handleKunningRetreat();
       return;
     }
     if (active?.team === 'party') {
@@ -2615,6 +3023,11 @@ export class BattleCh01Scene extends UIScene {
       this.showDefeatOverlay();
       return;
     }
+    if (this.state.phase === 'retreat') {
+      this.handleKunningRetreat();
+      return;
+    }
+    if (this.maybeStartKunningBossTalk(() => this.beginTurn())) return;
     const talk = this.firstBattleTalkPending;
     if (talk) {
       this.firstBattleTalkPending = null;
@@ -2632,6 +3045,52 @@ export class BattleCh01Scene extends UIScene {
       return;
     }
     this.beginTurn();
+  }
+
+  /** 当前场上的蒋妃（按 art/codexId；已倒下也返回，用于读 0 HP 判定）。 */
+  private kunningBossUnit(): BattleUnit | null {
+    return (
+      this.state.enemies.find(
+        (enemy) => enemy.art === 'jiangfei' || enemy.codexId === 'jiangfei',
+      ) ?? null
+    );
+  }
+
+  /**
+   * 坤宁宫 Boss 战 5-A / 5-B 插入对话（先 A 后 B，各一次）。
+   *
+   * 在行动结算后、下一动开始前调用；播放期间 `busy/actionsDisabled` 冻结输入与回合推进，
+   * 播完由 `next()` 继续原流程。终局/有弹窗/已结束一律不抢播。
+   */
+  private maybeStartKunningBossTalk(next: () => void): boolean {
+    if (!this.isKunningBoss || this.ended || !this.lifecycle.isLive(this.runId)) return false;
+    if (this.hasBattleModal() || this.introOpen) return false;
+    if (this.talkVisible.value) return false;
+    const boss = this.kunningBossUnit();
+    const segment = nextKunningBossTalk({
+      phase: this.state.phase,
+      playerActions: this.state.playerActions ?? 0,
+      bossHp: boss?.hp ?? 0,
+      bossMaxHp: boss?.maxHp ?? 120,
+      aPlayed: this.bossTalkAPlayed,
+      bPlayed: this.bossTalkBPlayed,
+    });
+    if (segment === null) return false;
+    if (segment === 'bossTalkA') this.bossTalkAPlayed = true;
+    else this.bossTalkBPlayed = true;
+    this.busy = true;
+    this.actionsDisabled.value = true;
+    this.setMoveMode(false);
+    this.clearTargeting();
+    this.syncHud();
+    this.showFirstBattleLines(kunningBattleTalkLines(segment), () => {
+      if (this.ended || !this.lifecycle.isLive(this.runId)) return;
+      this.busy = false;
+      this.syncHud();
+      // 若同一次行动同时跨过 5-A 与 5-B 的阈值，先按顺序补播 5-B 再继续回合。
+      if (!this.maybeStartKunningBossTalk(next)) next();
+    });
+    return true;
   }
 
   // ------------------------------------------------------------------ 操作
@@ -3073,6 +3532,10 @@ export class BattleCh01Scene extends UIScene {
         return (next) => this.animateProtocol(next);
       case 'reinforce':
         return (next) => this.animateReinforce(event, next);
+      case 'summon':
+        return (next) => this.animateSummon(event, next);
+      case 'retreat':
+        return () => this.handleKunningRetreat();
       case 'victory':
         return (next) => this.animateVictory(next);
       case 'defeat':
@@ -3223,6 +3686,18 @@ export class BattleCh01Scene extends UIScene {
             : {}),
         },
         () => {
+          // 帝心所钟：目标已由 core 换成实际承伤的友方（targetId/targetSlot 都是友方）；
+          // 蒋妃本体不受击、不闪白，只在两人之间补一条金色护持光链与「帝心所钟」小字。
+          if (event.redirectedFrom) {
+            const source = this.unitById(event.redirectedFrom);
+            const sourcePoint = source ? this.layout.slots[source.slot] : null;
+            if (sourcePoint) this.playDixinGuardFx(sourcePoint, targetPoint);
+            this.lastRedirect = {
+              from: event.redirectedFrom,
+              to: event.redirectedTo ?? event.targetId,
+            };
+            this.syncHud();
+          }
           if (event.dodged) {
             // 目标在 dodge 事件里已经闪到相邻空位；攻击只落空，不结算伤害/图鉴。
             return;
@@ -3331,6 +3806,48 @@ export class BattleCh01Scene extends UIScene {
       trail: dissolve ? 3 : 1,
       speedLines: dissolve,
     });
+  }
+
+  /** 帝心所钟护持表现：蒋妃 → 承伤友方的金色光链 + 护盾弧线 + 小字（reduced 只留静态图形）。 */
+  private playDixinGuardFx(
+    from: { readonly x: number; readonly y: number },
+    head: { readonly x: number; readonly y: number },
+  ): void {
+    const shieldColor = 0xffd98a;
+    guardShield(this, head.x, head.y + 54, {
+      reduced: this.reduced,
+      depth: LAYERS.effects + 12,
+    });
+    const chain = this.add.graphics().setDepth(LAYERS.effects + 11);
+    const start = { x: from.x, y: from.y - 160 };
+    const end = { x: head.x, y: head.y + 40 };
+    const segments = 9;
+    chain.lineStyle(2.5, shieldColor, 0.85);
+    for (let index = 0; index < segments; index += 2) {
+      const t0 = index / segments;
+      const t1 = Math.min(1, (index + 1) / segments);
+      chain.lineBetween(
+        Phaser.Math.Linear(start.x, end.x, t0),
+        Phaser.Math.Linear(start.y, end.y, t0) - Math.sin(t0 * Math.PI) * 18,
+        Phaser.Math.Linear(start.x, end.x, t1),
+        Phaser.Math.Linear(start.y, end.y, t1) - Math.sin(t1 * Math.PI) * 18,
+      );
+    }
+    chain.lineStyle(1.5, 0xfff3d6, 0.75);
+    chain.strokeCircle(end.x, end.y, 74);
+    if (this.reduced) {
+      chain.setAlpha(0.65);
+      this.time.delayedCall(240, () => chain.destroy());
+    } else {
+      this.tweens.add({
+        targets: chain,
+        alpha: 0,
+        duration: 360,
+        ease: 'Quad.easeOut',
+        onComplete: () => chain.destroy(),
+      });
+    }
+    this.floatLabel(resolveSkill('jiangfei.dixin').name, end.x, end.y - 76, GOLD);
   }
 
   /**
@@ -4123,6 +4640,7 @@ export class BattleCh01Scene extends UIScene {
   private computeHint(): string {
     if (this.state.phase === 'defeat') return '你倒下了。';
     if (this.state.phase === 'victory') return '幻影散尽。';
+    if (this.state.phase === 'retreat') return '金吾卫越聚越多——先撤！';
     if (this.busy) {
       // 行动事件结算后 `activeId` 已置空（玩家与敌人都是），用 phase 区分这两段演出。
       return this.state.phase === 'enemy' ? '等待它行动……' : '行动中……';
@@ -4156,7 +4674,10 @@ export class BattleCh01Scene extends UIScene {
       const known = this.knownEnemies.has(this.codexKeyOf(target.id));
       if (skillId === 'item:flour') return flourHint(this.playerUnit(), target, known);
       const preview = previewPlayerAttack(this.state, this.setup, skillId, target.id);
-      return preview ? attackHint(this.state, target, preview, known) : `目标：${selected.name}`;
+      if (!preview) return `目标：${selected.name}`;
+      const hint = attackHint(this.state, target, preview, known);
+      // 帝心所钟：选蒋妃时提前告知会由相邻友方代承（core 预览已给出 redirectedTo）。
+      return preview.redirectedTo ? `帝心所钟：将由友方代承 · ${hint}` : hint;
     }
 
     return '点「攻击」选择技能；只打相邻点位。';
@@ -4259,7 +4780,9 @@ export class BattleCh01Scene extends UIScene {
     const y = head.y - 20;
 
     const loss = critLoss(this.setup, target);
-    name.setText(loss ? `${target.name} ▼暴击−${loss}` : target.name);
+    const baseName = loss ? `${target.name} ▼暴击−${loss}` : target.name;
+    // 蒋妃头顶名牌顺带提示「帝心所钟」被动（让玩家知道直接打她会被友方代承）。
+    name.setText(target.art === 'jiangfei' ? `${baseName} · 帝心所钟` : baseName);
     const margin = name.width / 2 + 4;
     name.setPosition(Phaser.Math.Clamp(head.x, margin, 720 - margin), head.y - 38).setVisible(true);
     bar.clear();
@@ -4592,6 +5115,10 @@ export class BattleCh01Scene extends UIScene {
     });
     // 掉落：胜利按本场全部参战汇总；战败没有掉落（`docs/DESIGN-GROWTH.md` §4.2）。
     this.settlementDrops = victory ? dropsForEncounter(enemies) : EMPTY_DROPS;
+    // 坤宁宫按 setup 口径结算：普通遭遇逐敌 / Boss 固定掉落 / 突围战空掉落（`dropsForSetup`）。
+    if (this.isKunning) {
+      this.settlementDrops = victory ? dropsForSetup(this.setup) : EMPTY_DROPS;
+    }
     this.runBeforeSettlement = before;
     this.settlement = result;
     // 同一场的面板重绘不重复结算。重战复用 rawData，下一场继续累加。
@@ -4610,11 +5137,17 @@ export class BattleCh01Scene extends UIScene {
        * 只给慈宁宫做——御膳房/金殿的预览行为保持原样。
        */
       if (this.isCining) this.run = applyDrops(result.run, this.settlementDrops);
+      if (this.isKunning) this.run = this.settleKunningPreviewRun(result.run);
       return;
     }
     const nextRun = applyDrops(result.run, this.settlementDrops);
     this.run = nextRun;
     saveRunState(nextRun);
+  }
+
+  /** 坤宁宫预览用的内存周目推进（不写盘；与慈宁宫同口径）。 */
+  private settleKunningPreviewRun(run: RunStateV1): RunStateV1 {
+    return applyDrops(run, this.settlementDrops);
   }
 
   /**
@@ -4736,6 +5269,10 @@ export class BattleCh01Scene extends UIScene {
       );
       return;
     }
+    if (this.launchReturnTo === 'kunning' || this.isKunning) {
+      this.returnToKunning(victory);
+      return;
+    }
     if (this.launchReturnTo === 'kitchen' || this.isKitchen) {
       void enterModule(this, 'ch01Kitchen', {
         retry: this.launchResumeAt,
@@ -4749,6 +5286,51 @@ export class BattleCh01Scene extends UIScene {
       return;
     }
     void enterModule(this, 'ch01Dorm', { resume: 'afterBattle' });
+  }
+
+  /** 坤宁宫返场：普通遭遇走 `kunningReturnPayload`；突围/Boss 带 outcome/battleId（5-C 由探索场景播）。 */
+  private returnToKunning(victory: boolean): void {
+    const carry = { ...(this.kunningLaunch?.carry ?? {}), run: this.run };
+    const point = this.launchPoint ?? undefined;
+    if (this.setup.id === CH01_KUNNING_GATE_BATTLE_ID) {
+      void enterModule(this, 'ch01Kunning', {
+        retry: 'explore',
+        victory,
+        ...(victory ? { outcome: 'victory' } : { outcome: 'defeat' }),
+        battleId: CH01_KUNNING_GATE_BATTLE_ID,
+        cleared: [],
+        point,
+        carry,
+        preview: this.preview,
+      });
+      return;
+    }
+    if (this.setup.id === CH01_KUNNING_BOSS_BATTLE_ID) {
+      void enterModule(this, 'ch01Kunning', {
+        retry: 'explore',
+        victory,
+        outcome: victory ? 'boss-victory' : 'defeat',
+        battleId: CH01_KUNNING_BOSS_BATTLE_ID,
+        cleared: [],
+        point,
+        carry,
+        preview: this.preview,
+      });
+      return;
+    }
+    void enterModule(this, 'ch01Kunning', {
+      ...kunningReturnPayload(this.kunningLaunch?.encounter ?? null, {
+        victory,
+        preview: this.preview,
+        ...(point ? { point } : {}),
+        ...(this.kunningLaunch?.clearedIds
+          ? { fallbackClearedIds: this.kunningLaunch.clearedIds }
+          : {}),
+        carry,
+      }),
+      outcome: victory ? 'victory' : 'defeat',
+      battleId: CH01_KUNNING_BATTLE_ID,
+    });
   }
 
   private showVictoryOverlay(): void {
@@ -4766,7 +5348,11 @@ export class BattleCh01Scene extends UIScene {
       report: this.settlementReport(),
       playback: this.settlementPlayback('victory'),
       preview: this.preview,
-      returnLabel: this.isEncounterBattle ? (this.isCining ? '回慈宁宫' : '回御膳房') : '继续',
+      returnLabel: this.isKunning
+        ? '回坤宁宫'
+        : this.isEncounterBattle
+          ? (this.isCining ? '回慈宁宫' : '回御膳房')
+          : '继续',
       allowReturn: this.launchAllowReturn,
       onReturn: () => {
         audioDirector.playClick();
@@ -4819,7 +5405,7 @@ export class BattleCh01Scene extends UIScene {
        * 它的去向本来就是 `ch01Cining`，写「重来」会让人以为要重打这一场。
        * 御膳房仍是「重来」（失利回到遇敌点），金殿剧情战仍是「醒来」。
        */
-      wakeLabel: this.isCining ? '回慈宁宫' : this.isEncounterBattle ? '重来' : '醒来',
+      wakeLabel: this.isKunning ? '回坤宁宫' : this.legacyWakeLabel().wakeLabel,
       allowReturn: this.launchAllowReturn,
       onRestart: () => {
         audioDirector.playClick();
@@ -4853,19 +5439,16 @@ export class BattleCh01Scene extends UIScene {
     this.reading.cancel();
     this.resetTap();
     if (this.menuModal?.open === true) return;
+    const legacy = this.legacyMenuInfo();
     this.menuModal = openGameMenu(this.mvvm, {
       preview: this.preview,
       availability: evaluateSaveAvailability({
         preview: this.preview,
-        module: this.isCining ? 'battleCining' : this.isKitchen ? 'battleKitchen' : 'battleCh01',
+        module: this.isKunning ? 'battleKunning' : legacy.module,
         phase: this.state.phase,
         ended: this.ended,
       }),
-      sceneLabel: this.isCining
-        ? '慈宁宫 · 遭遇战'
-        : this.isKitchen
-          ? '御膳房 · 遭遇战'
-          : '梦域 · 遭遇战',
+      sceneLabel: this.isKunning ? '坤宁宫 · 遭遇战' : legacy.sceneLabel,
       onSave: (slot) => ({ ok: false, slot, reason: 'io' }),
       onLoad: (save) => {
         void restoreSaveFromScene(this, save, { preview: this.preview });
@@ -4920,6 +5503,7 @@ export class BattleCh01Scene extends UIScene {
 
   private debugSnapshot(): unknown {
     const state = this.state;
+    const kunningBoss = this.kunningBossUnit();
     const party = state.party.map((unit) => ({
       id: unit.id,
       name: unit.name,
@@ -4965,6 +5549,7 @@ export class BattleCh01Scene extends UIScene {
       intro: this.setup.intro,
       /** 舞台归属（`palace`/`kitchen`/`cining`）与返场目标：验收「同一场景三个 arena」。 */
       arena: this.setup.arena,
+      setupId: this.setup.id,
       returnTo: this.launchReturnTo,
       /** 御膳房通关回传膳门态进战（邮件 uid=266 修正）：返场仍回通关自由活动、结算不覆盖 cining.explore。 */
       postgame: this.launchPostgame,
@@ -4977,6 +5562,10 @@ export class BattleCh01Scene extends UIScene {
        */
       carryKeys: this.ciningLaunch?.carry ? Object.keys(this.ciningLaunch.carry) : [],
       hasCarryRun: this.ciningLaunch?.carry?.run !== undefined,
+      kunningCarryKeys: this.kunningLaunch?.carry
+        ? Object.keys(this.kunningLaunch.carry)
+        : [],
+      kunningHasCarryRun: this.kunningLaunch?.carry?.run !== undefined,
       /**
        * 慈宁宫的进战事实快照：参战巡逻 id / 持钥标记 / 当前预览开关。
        * 返场「清哪些怪、给不给铜钥」只由 `ciningReturnPayload` 算，这里只是只读回显。
@@ -4997,8 +5586,28 @@ export class BattleCh01Scene extends UIScene {
             }).keyEarned,
           }
         : null,
+      /** 坤宁宫三场的进战事实（encounter / carry / 对话与撤退闩）只读回显。 */
+      kunning: this.isKunning
+        ? {
+            encounterId: this.setup.id,
+            encounter: this.kunningLaunch?.encounter ?? null,
+            returnTo: this.kunningLaunch?.returnTo ?? 'kunning',
+            clearedIds: [...(this.kunningLaunch?.clearedIds ?? [])],
+            bossTalkAPlayed: this.bossTalkAPlayed,
+            bossTalkBPlayed: this.bossTalkBPlayed,
+            gateRetreatStarted: this.gateRetreatStarted,
+          }
+        : null,
       phase: state.phase,
       activeId: state.activeId,
+      /** 坤宁宫战斗计数器（5-A/5-B、突围增援/撤退、召唤、帝心所钟）。 */
+      playerActions: state.playerActions ?? 0,
+      bossSummons: state.bossSummons ?? 0,
+      guardActions: state.guardActions ?? 0,
+      reinforcementsSpawned: state.reinforcementsSpawned ?? 0,
+      bossHp: kunningBoss?.hp ?? null,
+      bossMaxHp: kunningBoss?.maxHp ?? null,
+      redirected: this.lastRedirect,
       /** 先手回合（偷袭/被偷袭）与援军队列，验收多怪编制用。 */
       initiative: this.setup.initiative ?? null,
       /** 这场是不是「被追击进入」：决定战斗曲放《刺王杀驾》还是《梁上君子 · 追击》。 */

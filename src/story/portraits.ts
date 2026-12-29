@@ -46,6 +46,26 @@ export const SPEAKER_PORTRAITS: Readonly<Record<string, SpeakerPortrait | null>>
   周全: { key: PORTRAIT_ASSET_KEYS.zhou, side: 'left' },
   // 邮件 uid=275 结尾：周全变成太监的样子之后，说话人名/颜色仍是周全，立绘是太监那张脸。
   '周全（太监形态）': EUNUCH_PORTRAIT,
+  /**
+   * 坤宁宫（第一章第四节，2026-12-29）新增说话人。
+   *
+   * - `蒋妃` 与 `周全（蒋妃形态）` 共用蒋妃半身立绘（`PORTRAIT_ASSET_KEYS.jiangfei`，
+   *   在 `ch01.portraits`）；稳态蒋妃形态只有这一张图，情绪差分回落默认脸。
+   * - `太监甲`/`太监乙` 沿用慈宁宫专属太监立绘（左/右站位）；`金吾卫`/`金吾卫甲`/`金吾卫乙`
+   *   复用金殿侍卫立绘（`PORTRAIT_ASSET_KEYS.shiwei`，`cutscene.ch01palace`），站右侧。
+   * - `周全（回忆）` 是 3-B 旧日学堂闪回里的学生形象，用周全平常/开心差分（校服 polo）；
+   *   `郑卿（回忆）` 明确无半身立绘（`null`）——闪回用像素校服郑卿（`img.char.ch01.zheng`）
+   *   承载在 `spawnFlashbackOverlay` 的回忆画面里，不叠成年皇帝龙袍立绘（2026-12-29 打磨）。
+   */
+  蒋妃: { key: PORTRAIT_ASSET_KEYS.jiangfei, side: 'right' },
+  '周全（蒋妃形态）': { key: PORTRAIT_ASSET_KEYS.jiangfei, side: 'right' },
+  太监甲: { key: PORTRAIT_ASSET_KEYS.eunuch, side: 'left' },
+  太监乙: { key: PORTRAIT_ASSET_KEYS.eunuch, side: 'right' },
+  金吾卫: { key: PORTRAIT_ASSET_KEYS.shiwei, side: 'right' },
+  金吾卫甲: { key: PORTRAIT_ASSET_KEYS.shiwei, side: 'right' },
+  金吾卫乙: { key: PORTRAIT_ASSET_KEYS.shiwei, side: 'right' },
+  '周全（回忆）': { key: PORTRAIT_ASSET_KEYS.zhou, side: 'left' },
+  '郑卿（回忆）': null,
   老麦: { key: PORTRAIT_ASSET_KEYS.laomai, side: 'left' },
   老肯: { key: PORTRAIT_ASSET_KEYS.laoken, side: 'right' },
   郑卿: { key: PORTRAIT_ASSET_KEYS.zheng, side: 'right' },
@@ -112,6 +132,14 @@ export const SPEAKER_PORTRAIT_EMOTIONS: Readonly<
     awkward: PORTRAIT_ASSET_KEYS.zhengAwkward,
     // 2026-12-03：准备阶段那句梦话用「睡着的郑卿」（闭眼/头略歪/嘴角带笑/被子盖到胸口）。
     sleeping: PORTRAIT_ASSET_KEYS.zhengSleeping,
+  },
+  // 坤宁宫 3-B 学堂闪回：周全（回忆）用校服 polo 的平常/开心差分；郑卿（回忆）不挂立绘（见上）。
+  '周全（回忆）': {
+    neutral: PORTRAIT_ASSET_KEYS.zhou,
+    frown: PORTRAIT_ASSET_KEYS.zhouFrown,
+    shocked: PORTRAIT_ASSET_KEYS.zhouShocked,
+    happy: PORTRAIT_ASSET_KEYS.zhouHappy,
+    awkward: PORTRAIT_ASSET_KEYS.zhouAwkward,
   },
   // 小白的显示名会变（？？？ / 白色小精灵 / 小白），这里按「角色 id」登记。
   xiaobai: {

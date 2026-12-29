@@ -1686,3 +1686,71 @@ console 0 error、预览 localStorage `{}` 前后一致。证据 `.evidence/emai
 - **护栏**：`test/battle-miner-units.test.ts`（23 条；新增状态真值/命名/类型/描述/数值同源、`makeStatus` 字段、事件字段、日志/`statusLines`、刷新/到期/生效链路）；`test/battle-codex-detail.test.ts`（21 条；新增我方条目装配、第一场无技能空态、我方/敌方实时状态、状态表（#n/空态/状态说明/持久效果/快照刷新）、未知状态隐私、源码接线与不硬编码状态文案）。
 - **验证**：`pnpm check` exit 0（`.evidence/email/287/check.log`）：主 vitest **306 文件 / 3221 用例**全绿；vendor 13/281、11/314、28/426、18/404；assets **443 key / 443 url**；pass-grid 通过。真 Chromium 390×844 DPR2 触屏（临时端口 5287 / 独立缓存 `/tmp/avm-287-vite-cache`；`.evidence/email/287/verify-mail-287.mjs`）**85 / 85 项通过、console error 0、localStorage 逐键不变**，报告 `.evidence/email/287/report.json`，截图 6 张：`01-codex-list-390x844.png`（我方周全 + 敌方巡逻/清除/守卫分组 4 整行）、`02-codex-detail-party-zhouquan-390x844.png`（7 项实时属性：闪避 0 暴击 4 + 普通攻击/解离突刺 + 当前 露馅）、`03-codex-detail-enemy-patrol-390x844.png`（矿工·巡逻单元 7 项实时属性：闪避 11 暴击 16 + 信息优势/侦查攻击完整描述 + #1/#2 精准）、`04-codex-status-table-390x844.png`（双方当前生效 + 持续效果 + 状态说明表）、`05-codex-detail-unknown-390x844.png`（未知详情全问号/剪影/状态 ？？？）、`06-codex-status-empty-390x844.png`（空态提示 + 状态说明表仍全）。实测触屏点按行/详情/返回/状态表/关闭、Tab 首行 → ArrowDown → Enter 进详情 → Tab 返回 → Enter 回列表、Tab 到状态表按钮 Enter 进入、Esc/遮罩关闭、MODAL_NO_AUTOFOCUS、预览 localStorage 前后一致；状态与数值来自预览内存构造（精准/露馅、+8/+8、−6/−6、剩余 1 次行动、来源）。
 - **判断/遗留**：按任务默认保持现有数值与时长（精准 +8/+8、露馅 −6/−6，turns 1），没有按「精准只影响暴击、露馅只影响闪避」收窄；若产品希望语义收窄需用户另行拍板。未新增图片/音频资源，未改数值/AI。
+
+## 73. 坤宁宫（第一章第四节，2026-12-29，0.1.127 / versionCode 128）
+
+- **用户需求**（原文）：「按照“坤宁宫地图探索与剧本设计方案-20261229.md”落地实现。你可以调用游戏素材大师生成所需素材。可规划分解任务并创建多个子代理，完成每个子任务，发邮件携带截图到kuangthree@qq.com汇报。完成所有任务后统一截图汇报，提交推送。打apk发坚果云。并且录制坤宁宫全流程视频，也发坚果云。视频本地不用留存。」
+- **同日用户反馈返工**（原文）：「你的邮件附件02-standees.png里有些素材是直接画的？有些不好看，改成游戏素材大师生成吧。还有这图上面那个stall太莫名其妙了，不要这个物件。还有宝箱之类的不应该和之前的地图用一个素材吗？新地图应该尽量复用以前地图的代码、架构和逻辑。」→ 见下「三、用户反馈返工」及 [KUNNING-IMPLEMENTATION.md](KUNNING-IMPLEMENTATION.md) §11、[ASSET-CREDITS.md](ASSET-CREDITS.md) §52。
+- **方案与口径**：[PLAN-KUNNING-PALACE.md](PLAN-KUNNING-PALACE.md) 第二版（已拍板 7 项）；落地清单与真值入口见 [KUNNING-IMPLEMENTATION.md](KUNNING-IMPLEMENTATION.md)。
+
+### 一、交付范围
+
+- **地图**：64×88 格 / 96 设计 px / 原点 (0,0)，10 个命名分区，3 条前庭路线、2 条养心殿偏门路线；全关基准 2258 可走格 / 从 spawn 可达 2223（殿内 35 格需开内门），全开 2271；22 个可开宝箱（两两 ≥5 格、每箱 ≥2 面靠墙/水/立物），12 名巡逻（7 太监·幻影 + 5 金吾卫）+ 2 名剧情哨兵。
+- **谜题与流程**：偷听→翻废谕/三份废稿/线索手谕/废稿匣→心防→六狮泉池心形谜题（初值 `[1,2,0,3,2,0]` → 目标 `[0,0,3,1,1,3]`，顺时针按压 `[3,2,3,2,3,3]`）→ Boss→变蒋妃→门禁→结束卡「第一章 · 第四节 完」；检查点 `kunning.explore` / `kunning.done`，慈宁宫北出口 G8 直达、南门洞返慈宁宫北出口旁。
+- **剧本与场景**：`src/story/ch01-kunning.ts` 15 段 73 行逐字剧本（探索 `src/scenes/ch01-kunning-scene.ts`，阶段 `opening→explore→gate→eavesdrop→edict→fountain→barrier→boss→form→done`）；3-B 闪回改为暖色像素风「旧日·学堂」纸相片（`PORTRAIT_ASSET_KEYS.zhengSleeping` + `zhouHappy`；`郑卿（回忆）` 立绘显式 `null`，不出现皇帝龙袍）。
+- **三场战斗**（`battle.ch01.kunning` / `.gate` / `.boss`，场景 `battleKunning`）：普通遭遇 2×追击数/上限 4/10% 矿工蚀变；突围战每 2 次行动或每死 1 名补员（上限 4，`guardActions>=4` 或满 4 自动撤退，不判败/不结算/不发经验，返场落 `[10,79]`）；Boss 蒋妃 120HP「帝心所钟」相邻存活友方按优先级代承（AoE 不转移）、「爱妃懿旨」敌方存活<3 且冷却就绪时太监/金吾卫交替召唤、「凤袖斥退」；Boss 归零即胜，固定掉落 **幸福的凝珠 ×1 + 识能碎屑 ×3**（界面名称），BGM `ch01KunningBoss`。
+- **素材**（`docs/ASSET-CREDITS.md` §51–§52）：地图 20 块（768×864）+ 8 张 AI 立物 + 复用旧宝箱图；蒋妃半身立绘 720×900、八向战斗静态 320×400、18 帧行走 224×400、两技能帧条 12 帧×340×400（`attack_fengxiu`/`cast_yizhi`，hitFrame 3/4）、128 头像、坤宁宫战斗舞台 720×1280、爱心手谕 640×800、BGM《小皇帝的心事》113.95s、4 条探索 SFX（`kunning_water_chime` / `heart_form` / `barrier_shatter` / `gate_open`）。
+
+### 二、用户反馈返工（2026-12-29 晚）
+
+- **立物全部改 AI**：旧 10 张 Pillow 程序绘立物作废；8 种（假山/花坛/残碑/绿篱/宫灯/废谕堆/海棠盛/枯枝）改由游戏素材大师 image 模块 Seedream 5.5 原生透明生成（`keyBackdrop=transparent`、2K、auto 审核；11 次生成/11 次计费，jobId 见 §52；源 PNG `assets-src/kunning/standees/`、成品 `public/assets/img/map/ch01/kunning/standees/*.webp`）。`tools/kunning_art.py` 裁剪为只保留 `K` 配色表；`tools/compose-kunning-map.py` 用 `standee_image(name)` 只读校验并烘预览/探针，不再生成或覆写立物。
+- **stall 移除**：`stall.webp`、key、bundle、`KunningPropName 'stall'` 与 5 处物件全部删除；原位置开放为可走（释放 60+23 格），两处新死角封 `#`；`KUNNING_PROPS` 61→**56 件 / 9 种**（8 种 AI webp + 复用宝箱的 `draft-box`）。
+- **宝箱复用旧地图**：5 处 `draft-box`（废稿匣）立物改读旧地图同一张 `public/assets/img/ui/ch01/kitchen/chest_closed.png`（key `img.ui.ch01.kitchen.chest.closed`，无独立 webp/key）；22 个可开宝箱本就共用 `ChestView` + 同一套 `chest_closed/open/sheet` 动画。新增 `src/world/chest-field.ts`（`FIELD_CHEST_RADIUS=120`、已探索 alpha 0.55、`chestFeetY`/`fieldChestVisible`/`canReachFieldChest`），`CiningChests` 与 `KunningChests` 共同调用，导出名兼容保留；并确认复用 `CiningFog`、`ChestView`、`CiningEnemies` 演员/伪装、`ciningPropDepth`、`PlayerActor` 等架构。
+- **位置微调**：宝箱 03 `[23,82]→[23,75]`、19 `[40,23]→[41,23]`、20 `[24,23]→[23,23]`，其余 19 箱不变；22 箱仍全可达、分区数量与间距护栏通过。
+- **前后对照**：`.evidence/kunning-props/board-before-after.jpg`、`docs/images/kunning/standees-ai-before-after.jpg`、`docs/images/kunning/standees-ai-2x.jpg`、`docs/images/kunning/map-64x88.jpg`（均随文档提交）。
+
+### 三、自动验证（真实结果）
+
+- **`pnpm check` exit 0**（`.evidence/kunning-qa/check.log`，gitignored 证据）：主 vitest **319 文件 / 3443 用例全通过**；vendor 四包 13/281、11/314、28/426、18/404；`assets:check` **499 key / 499 URL**（仅历史 unreferenced `cining/silk-2.webp`）；`gen-pass-grid --check` 通过。
+- `python3 tools/compose-kunning-map.py` exit 0：20 底图 + 56 立物（223 探针全在 `#/o`）+ 94 overhead 段；`test/kunning-map.test.ts` 19 条通过（9 种/56 件/8 张 AI webp + draft-box 复用/连通 2258·2223/无空气墙/无 `stall` 与 `draft-box.webp`）。
+- 类型检查 `pnpm typecheck` 通过；`pnpm assets:scan` 506 文件。
+
+### 四、真 Chromium 实机验收（`.evidence/kunning-qa/final-report.json`，`pass=true`、`issues=0`）
+
+- **环境**：真 Chromium 390×844 DPR2 触屏；console error / pageerror 合计 **0**；仅预览内存，不写存档（localStorage 仅 `avm.settings.v1`）。
+- **任务 A 主流程 20/20 PASS**：
+  - flow1 15/15：opening 4 行→eavesdrop 5 行→edictPile 7 行+clueFound 4 行→三废稿 `draft.1/2/3`→barrier 6 行→六狮（半解 `[0,0,3,3,2,0]` 3金3青→全解 `[0,0,3,1,1,3]` 自动 4-B 7 行）→自动入 Boss（arena `kunning`、BGM `ch01KunningBoss`）→真实 UI 23 次行动打至 `phase=victory,bossHp=0`→结算幸福的凝珠×1+识能碎屑×3→5-A 4 行/5-B 6 行→3 次召唤交替（`eunuch-phantom#3 → guard-cining#2 → eunuch-phantom#4`）→帝心所钟代承 `jiangfei→eunuch-phantom#3`→返场 `outcome=boss-victory` BGM 回 `ch01Outdoor`→`bossFinish` 实测 **4 行**→变身蒋妃、方向键移动 [32,50]→[32,52] 保持→巡逻让路 `yielding=true`→gatePass 8 行、`completed=true`、`endingOpen=true`。
+  - flow2 2/2：gateInterrogate 6 行→`battle.ch01.kunning.gate`（2 金吾卫、cap 4）→真实防御推进 `guardActions=4`、增援 2→gateRetreat 3 行、期间无结算→返场 `retreat=true`、`breakoutSeen=true`、落点 [10,79]、Lv1/exp0/hp100 未变、无败北曲。
+  - flow3 1/1：普通遭遇默认 4 太监；`&kinds=eunuch,guard` 得 2 太监+2 金吾卫。
+  - flow4 2/2：南门洞→慈宁宫（`fromKunning=true`、玩家 [28,5] 朝下、不重播 G8/开幕）；慈宁宫 G8 北出口→坤宁宫（不重播开幕）。
+  - 3-B 闪回重拍 PASS：`03-flashback.png` 暖色旧日学堂纸相片；`03b-flashback-zheng-memory.png` 中「郑卿（回忆）」`portrait.currentKey=null`，周全回忆 `img.char.portrait.zhou`。
+- **多视口布局 15/15 PASS**：360×800、390×844、394×852、430×932 全铺满；788×1024 为既定 FIT 满高居中（canvas x=112、563.23×1024，两侧主题底色），HUD 越界 0、scroll 溢出 0、console error 0。
+- **reduced-motion PASS**：`reduced-heart.png` 与 `reduced-heart-2.png` 间隔 650ms 逐像素零差异（mean 0.0 / changed 0.0%）。
+- **新地图/立物/宝箱专项 7/7 PASS**：已加载 8 种 AI 立物纹理 + `img.ui.ch01.kitchen.chest.closed`；`hasStall=false`、`hasDraftWebp=false`；废稿匣 `[52,44]` 交互「翻看废谕」可用且可见旧宝箱图；03 `[23,75]`（邻格 [23,76]）、19 `[41,23]`（邻格 [42,23]）、20 `[23,23]`（邻格 [22,23]）均可邻格发现并显示「打开宝箱」。
+- 截图证据：`.evidence/kunning-qa/screens/`（含 `newmap-*.png`、`01–23b-*.png`、`layout-*.png`、`final-contact.jpg`）；报告 `.evidence/kunning-qa/report.md`、`final-report.json`。
+
+### 五、全流程竖屏视频（已上传坚果云，本地不留存）
+
+- 规格：**247.967s（4:08）**、40,884,107 字节（≈38.99 MB）、**390×844**、H.264 High / `yuv420p` / **30fps**（7439 帧，+faststart）、AAC-LC 48kHz 立体声 129kbps；音画时长差 0.000s；响度 **−15.8 LUFS**、真峰值 **−1.5 dBFS**；非静音（mean −18.1 / max −1.6 dB）。
+- 真实游戏音轨（无 TTS/外部音乐）：`ch01_outdoor.mp3`（探索 0–102.069s + 返场 208.252–247.967s）、`ch01_kunning_boss.mp3`（102.069–199.002s）、`ch01_victory.mp3`（199.002–208.252s）；SFX：`kunning_water_chime`×16、`kunning_heart_form`×1、`kunning_barrier_shatter`×1、`kunning_gate_open`×1、`ui_click`×19；逐条见 `.evidence/kunning-qa/audio-timeline.json`/`video-report.json`。
+- 内容：同一新地图连续单次录制 opening→偷听→废谕堆/新闪回→三废稿→心防→心形六狮→4-B→Boss 真实 UI（23 行动/3 召唤/帝心所钟/HP=0）→变身蒋妃→行走→巡逻让路→门禁→结束卡；非关键赶路用白闪遮罩，对话用真实 advance，未用 skipScript。**Boss 仅预览内存 Lv10 提速**（未写 localStorage，不改正式平衡）。
+- **坚果云**（`我的坚果云/刺客大战矿工/`）：`刺客大战矿工-坤宁宫全流程-20261229-2323.mp4`（39.0 MB）——`jgy.py put` 返回 OK；上传成功后本地 `kunning-walkthrough.mp4` 与 raw 视频中间件均已删除（仅保留报告/时间线/封面/抽帧图）。
+
+### 六、APK 与坚果云
+
+- `pnpm android:release:both` exit 0，2026-12-29 23:06 产物：
+  - 发布版 `dist/android/assassins-vs-miners-0.1.127-releaseedition.apk`（116,777,073 B / 111.4 MB）：包名 `com.universest.avm`、显示名「刺客vs矿工」、versionName 0.1.127 / versionCode 128；签名 v2 证书 SHA-256 `8e965642e1f0d78794024d225c7a5afd6b86b98182e4308aa4673a610fb7f6c5`（`apksigner verify` exit 0）。
+  - 金手指版 `dist/android/assassins-vs-miners-0.1.127-goldenfinger.apk`（116,798,229 B / 111.4 MB）：包名 `com.universest.avm.goldenfinger`、显示名「刺客vs矿工·金手指版」、同版本；签名 v2 证书 SHA-256 `c39631aacab91b1a18175905bc547da7825fce1385c28417938fafc80dcdea50`（`apksigner verify` exit 0）。
+- 已上传坚果云 `我的坚果云/刺客大战矿工/`，均返回 OK：
+  - `刺客大战矿工-Android-v0.1.127-20261229-2308-发布版.apk`（111.4 MB）
+  - `刺客大战矿工-Android-v0.1.127-20261229-2308-金手指版.apk`（111.4 MB）
+  - `刺客大战矿工-坤宁宫全流程-20261229-2323.mp4`（39.0 MB）
+- **统一汇报邮件**：发往 `kuangthree@qq.com`，附件 10 张 JPG（立物前后对照、新地图实机立物与废稿匣宝箱复用、闪回、六狮心形、Boss 召唤、掉落结算、突围撤退、蒋妃门禁、结束卡），文件与元数据 `.evidence/kunning-mail/final/`。
+
+### 七、遗留 / 口径说明（无阻塞）
+
+- Boss 演示使用预览内存 Lv10 队（正式流程按玩家周目成长；Lv1 演示队打不穿，非平衡改动）。
+- BGM/SFX 只做了程序响度/事件时间线核验，未做人耳试听；实体手机全流程与两版 APK 同机安装冒烟仍是发布前人工项。
+- 坤宁宫普通遭遇战 BGM 仍沿用既有 `ch01Battle`（突围战同）；Boss 用 `ch01KunningBoss`，胜利用 `ch01Victory`。
+- 任务书文案与实测口径差异（无 bug）：`bossFinish` 实测 4 行（任务书 7 句）；掉落界面名「幸福的凝珠 ×1」；普通遭遇默认 4 太监、需 `&kinds=eunuch,guard` 才 2 太监+2 金吾卫；A12a 预览 fresh sample 返回慈宁宫会自动先播 G1（真实周目不会，已记录并清理后截图）。
+- 失败/超时记录：flow1 曾在 23:05 因 APK 构建写 `cordova/**` 触发 5291 Vite 整页 reload 而 `waitReadyBattle` 超时（非产品 bug），停止写盘后重跑 15/15 PASS；早期旧地图视频草稿已作废（raw 中间件已删），交付视频为新地图返工后重录。

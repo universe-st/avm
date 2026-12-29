@@ -1541,7 +1541,14 @@ function codexAttributeCell(attr: BattleCodexAttribute, known: boolean): void {
 
 /** 详情页里的一个技能块：名称 + 类型标签 + 完整描述（不截断，换行自适应）。 */
 function codexSkillBlock(skill: BattleCodexSkill): void {
-  const tag = skill.kind === 'passive' ? '被动' : skill.kind === 'buff' ? '辅助' : null;
+  const tag =
+    skill.kind === 'passive'
+      ? '被动'
+      : skill.kind === 'buff'
+        ? '辅助'
+        : skill.kind === 'summon'
+          ? '召唤'
+          : null;
   Panel({ width: 'fill', padding: 14, gap: 6, variant: 'surfaceAlt', radius: 8 }, () => {
     Row({ width: 'fill', gap: 10, alignItems: 'center' }, () => {
       Text(skill.name, { size: 'md', tone: 'primary' });

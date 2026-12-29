@@ -23,6 +23,8 @@ export const CHECKPOINTS = [
   'kitchen.explore',
   'kitchen.done',
   'cining.explore',
+  'kunning.explore',
+  'kunning.done',
 ] as const;
 
 export type CheckpointId = (typeof CHECKPOINTS)[number];
@@ -44,6 +46,8 @@ export const CHECKPOINT_LABELS: Readonly<Record<CheckpointId, string>> = {
   'kitchen.explore': '御膳房 · 摸清通往传膳门的路',
   'kitchen.done': '第一章 · 第二节 完',
   'cining.explore': '慈宁宫 · 寻找入宫的路',
+  'kunning.explore': '坤宁宫 · 探索宫苑',
+  'kunning.done': '第一章 · 第四节 完',
 };
 
 function isCheckpoint(value: unknown): value is CheckpointId {
@@ -86,7 +90,7 @@ export function serializeProgress(checkpoint: CheckpointId, now = Date.now(), ki
 }
 
 export interface ContinueDestination {
-  readonly module: 'ch01Dorm' | 'ch01Palace' | 'ch01Kitchen' | 'ch01Cining';
+  readonly module: 'ch01Dorm' | 'ch01Palace' | 'ch01Kitchen' | 'ch01Cining' | 'ch01Kunning';
   readonly data: Record<string, unknown>;
 }
 
@@ -110,6 +114,11 @@ export function continueDestination(checkpoint: CheckpointId): ContinueDestinati
       return { module: 'ch01Cining', data: { resume: 'explore' } };
     case 'cining.explore':
       return { module: 'ch01Cining', data: { resume: 'explore' } };
+    case 'kunning.explore':
+      return { module: 'ch01Kunning', data: { resume: 'explore' } };
+    case 'kunning.done':
+      // 6-A 结束卡「第一章 · 第四节 完」仍可关闭结束卡继续在坤宁宫探索（CONTRACT §0）。
+      return { module: 'ch01Kunning', data: { resume: 'explore' } };
     default:
       return { module: 'ch01Dorm', data: { resume: 'explore' } };
   }

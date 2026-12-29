@@ -139,7 +139,11 @@ describe('慈宁宫视觉复审 · 残碑不得回归（2026-12-20 邮件 258）
     expect('stele' in CINING_ASSET_KEYS.map.standees).toBe(false);
     for (const file of ['src/assets/keys.ts', 'src/assets/bundles.ts']) {
       const text = readFileSync(join(process.cwd(), file), 'utf8');
-      expect(text, `${file} 仍在引用 standee.stele`).not.toMatch(/standee\.stele|standees\/stele\.webp/);
+      // 2026-12-29：坤宁宫设计需要「残碑」立物（key `img.map.ch01.kunning.standee.stele`，
+      // 文件在 `map/ch01/kunning/standees/stele.webp`），本护栏只针对慈宁宫资源。
+      expect(text, `${file} 仍在引用慈宁宫 standee.stele`).not.toMatch(
+        /cining\.standee\.stele|cining\/standees\/stele\.webp/,
+      );
     }
   });
 });

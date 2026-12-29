@@ -4,14 +4,21 @@ import type {
   BattleUnit,
   EnemyIntent,
   SkillDef,
+  SlotId,
 } from '../types';
-import { resolveSkill } from '../data/skills';
+import {
+  JIANGFEI_FENGXIU_SKILL,
+  JIANGFEI_YIZHI_SKILL,
+  resolveSkill,
+} from '../data/skills';
 import { effectiveCrit, unitHasStatusFromSkill } from './status-effects';
 import {
+  adjacentSlotsOf,
   facingFromPoints,
   formatSlots,
   hitPointsFor,
   isAdjacentSlot,
+  MIDDLE_SEVEN_SLOTS,
   pointDistance,
   shortestStepToward,
   slotLabel,
@@ -59,6 +66,10 @@ export function planEnemyIntent(
 
   const setupEnemy = setupEnemyById(setup, enemyId);
   const skills = (setupEnemy?.skills ?? []).map((id) => resolveSkill(id));
+  // 蒋妃 Boss（坤宁宫）：专属行动逻辑（爱妃懿旨 / 凤袖斥退 / 端坐等待），永不移动。
+  if (isKunningBossUnit(enemy)) {
+    return planBossIntent(state, setup, enemy, skills, target);
+  }
   const ready = (skill: SkillDef): boolean => (enemy.cooldowns[skill.id] ?? 0) <= 0;
   // 伤害招：只从 attack 类型（省略 kind 的旧数据同义）里按命中形状挑；被动不参与选招。
   const attacks = skills.filter((skill) => (skill.kind ?? 'attack') === 'attack');
@@ -99,6 +110,81 @@ export function planEnemyIntent(
   }
 
   // 够不着、没有 AOE、也没有可走的追击步：本动等待，绝不空放。
+  return null;
+}
+
+/**
+ * 是不是蒋妃 Boss（坤宁宫）单位：`art === 'jiangfei'` 或 `codexId === 'jiangfei'`。
+ * 蒋妃永远不移动，也不走通用 stationary 的「守一拍后追人」兜底。
+ */
+export function isKunningBossUnit(unit: {
+  readonly art?: string | null;
+  readonly codexId?: string | null;
+}): boolean {
+  return unit.art === 'jiangfei' || unit.codexId === 'jiangfei';
+}
+
+/**
+ * 「爱妃懿旨」召唤落点：先蒋妃的相邻空位（`ADJACENT` 固定顺序，即 `SLOT_ORDER` 下标序），
+ * 再中间七点空位（`MIDDLE_SEVEN_SLOTS` 顺序）；无空位返回 null。
+ * AI 判定与执行分支共用这一份，保证意图/落点一致。
+ */
+export function pickBossSummonSlot(
+  state: Pick<BattleState, 'party' | 'enemies'>,
+  bossSlot: SlotId,
+): SlotId | null {
+  const taken = new Set(
+    [...state.party, ...state.enemies].filter((unit) => unit.hp > 0).map((unit) => unit.slot),
+  );
+  for (const slot of adjacentSlotsOf(bossSlot)) {
+    if (!taken.has(slot)) return slot;
+  }
+  for (const slot of MIDDLE_SEVEN_SLOTS) {
+    if (!taken.has(slot)) return slot;
+  }
+  return null;
+}
+
+/**
+ * 蒋妃 Boss 行动：存活敌方（含蒋妃）< summonThreshold 且召唤冷却好且有空位 → 召唤；
+ * 否则存活敌方 ≥ summonThreshold 且玩家相邻 → 凤袖斥退；其余端坐等待（null → 执行分支等待）。
+ */
+function planBossIntent(
+  state: BattleState,
+  setup: BattleSetup,
+  enemy: BattleUnit,
+  skills: readonly SkillDef[],
+  target: BattleUnit,
+): EnemyIntent | null {
+  const rules = setup.bossRules;
+  const threshold = rules?.summonThreshold ?? 3;
+  const living = state.enemies.filter((unit) => unit.hp > 0);
+  const summonSkillId = rules?.summonSkillId ?? JIANGFEI_YIZHI_SKILL;
+  const summonSkill = skills.find((skill) => skill.id === summonSkillId);
+  if (
+    living.length < threshold &&
+    summonSkill !== undefined &&
+    (enemy.cooldowns[summonSkill.id] ?? 0) <= 0 &&
+    pickBossSummonSlot(state, enemy.slot) !== null
+  ) {
+    return {
+      kind: 'summon',
+      skillId: summonSkill.id,
+      skillName: summonSkill.name,
+      text: `${summonSkill.name} · 召唤援手`,
+    };
+  }
+  if (
+    living.length >= threshold &&
+    isAdjacentSlot(enemy.slot, target.slot)
+  ) {
+    const fengxiu = skills.find(
+      (skill) => skill.id === JIANGFEI_FENGXIU_SKILL && (skill.kind ?? 'attack') === 'attack',
+    );
+    if (fengxiu && (enemy.cooldowns[fengxiu.id] ?? 0) <= 0) {
+      return skillIntent(fengxiu, enemy, target, target.slot);
+    }
+  }
   return null;
 }
 
@@ -241,6 +327,9 @@ export function formatIntent(intent: EnemyIntent | null | undefined): string {
   }
   if (intent.kind === 'buff') {
     return `${intent.skillName} · ${slotLabel(intent.targetSlot)}`;
+  }
+  if (intent.kind === 'summon') {
+    return `${intent.skillName} · 召唤援手`;
   }
   if (intent.aoe) {
     return `${intent.skillName} · 全站位（无法走位躲避）`;

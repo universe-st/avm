@@ -4,6 +4,9 @@ import { CH01_FIRST_BATTLE, CH01_FIRST_BATTLE_ID } from './ch01-first';
 import { BATTLE_SANDBOX_MULTI, BATTLE_SANDBOX_MULTI_ID } from './sandbox-multi';
 import { defaultParty } from './party';
 import { CH01_CINING_BATTLE, CH01_CINING_BATTLE_ID } from './ch01-cining';
+import { CH01_KUNNING_GATE_BATTLE, CH01_KUNNING_GATE_BATTLE_ID } from './kunning-gate-battle';
+import { CH01_KUNNING_BOSS_BATTLE, CH01_KUNNING_BOSS_BATTLE_ID } from './kunning-boss-battle';
+import { CH01_KUNNING_BATTLE, CH01_KUNNING_BATTLE_ID } from './kunning-encounter';
 import {
   CH01_KITCHEN_BATTLE_ID,
   CH01_KITCHEN_BATTLE_TITLE,
@@ -54,6 +57,11 @@ export function resolveBattleSetup(encounterId: string | undefined): BattleSetup
   // （`cining-encounter.ts` 的 `buildCiningEncounter`）。
   if (encounterId === CH01_CINING_BATTLE_ID) return CH01_CINING_BATTLE;
   if (encounterId === BATTLE_SANDBOX_MULTI_ID) return BATTLE_SANDBOX_MULTI;
+  // 坤宁宫（2026-12-29）：普通遭遇固定预览、养心殿偏门突围战、蒋妃 Boss 战。
+  // 正式流程的普通遭遇走 `buildKunningEncounter` 动态编制；突围/Boss 用各自 build helper 传真实队伍。
+  if (encounterId === CH01_KUNNING_BATTLE_ID) return CH01_KUNNING_BATTLE;
+  if (encounterId === CH01_KUNNING_GATE_BATTLE_ID) return CH01_KUNNING_GATE_BATTLE;
+  if (encounterId === CH01_KUNNING_BOSS_BATTLE_ID) return CH01_KUNNING_BOSS_BATTLE;
   return CH01_FIRST_BATTLE;
 }
 

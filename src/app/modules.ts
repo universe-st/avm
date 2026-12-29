@@ -13,9 +13,11 @@ export type ModuleId =
   | 'ch01Kitchen'
   | 'ch01Palace'
   | 'ch01Cining'
+  | 'ch01Kunning'
   | 'battleCh01'
   | 'battleKitchen'
-  | 'battleCining';
+  | 'battleCining'
+  | 'battleKunning';
 
 export interface GameModule {
   readonly id: ModuleId;
@@ -176,5 +178,52 @@ export const MODULES: Record<ModuleId, GameModule> = {
       'battle.cining',
     ],
     gate: { title: '正在进入慈宁宫 · 遭遇' },
+  },
+  /**
+   * 坤宁宫（第一章第四节）探索场景。
+   *
+   * 资源闭包：`ch01.kunning`（20 块底图 + 10 立物 + 手谕特写 + 蒋妃 8 向行走 + 4 条探索 SFX）+
+   * `ch01.outdoor`（宫苑探索曲《梁上君子 · 变调》）+ `ch01.char`（周全站走）+ `ch01.kitchen`（太监/金吾卫
+   * 与太监伪装行走）+ `ch01.stealth`（潜行/背刺/脚步/偷袭音）+ `ch01.portraits`（周全/小白/太监/蒋妃）+
+   * `cutscene.ch01palace`（3-B 闪回里郑卿（回忆）的立绘与金吾卫立绘）+ `ch01.chase`（追击曲）。
+   */
+  ch01Kunning: {
+    id: 'ch01Kunning',
+    kind: 'scene',
+    sceneKey: SCENE_KEYS.ch01Kunning,
+    requires: [
+      'core',
+      'ui',
+      'ch01.char',
+      'ch01.portraits',
+      'cutscene.ch01palace',
+      'ch01.kitchen',
+      'ch01.stealth',
+      'ch01.chase',
+      'ch01.outdoor',
+      'ch01.bgm',
+      'ch01.kunning',
+    ],
+    gate: { title: '正在进入坤宁宫' },
+  },
+  /**
+   * 坤宁宫三场战斗（普通遭遇 / 养心殿偏门突围 / 蒋妃 Boss）共用 `battle-ch01` 场景。
+   * 额外资源：`battle.kunning`（坤宁宫前庭舞台 + 蒋妃八向/技能帧条/头像 + Boss 曲《小皇帝的心事》）。
+   */
+  battleKunning: {
+    id: 'battleKunning',
+    kind: 'battle',
+    sceneKey: SCENE_KEYS.battleCh01,
+    requires: [
+      'core',
+      'ch01.portraits',
+      'battle.common',
+      'battle.kitchen',
+      'ch01.chase',
+      'ch01.bgm',
+      'ch01.kunning',
+      'battle.kunning',
+    ],
+    gate: { title: '正在进入坤宁宫 · 遭遇' },
   },
 };

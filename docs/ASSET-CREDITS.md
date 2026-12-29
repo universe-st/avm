@@ -1985,3 +1985,131 @@ v2 起改成每人一张、纯绿幕底（方便抠像），替换原来的 2×2
 
 - **自动检查**：`pnpm check` exit 0（`.evidence/miner-attack-fx/check.log`）：主 vitest **303 文件 / 3177 用例**（新增 `miner-strike-fx` 4 条、`miner-infiltration-fx` 4 条），vendor 281/314/426/404，assets **443 key / 443 url**。真 Chromium 20/20、console error 0，证据 `.evidence/miner-attack-fx/`。
 - **复核**：Seedream / MiniMax-H3 / Seed-Audio 生成素材按火山方舟、优云智算与火山引擎商用条款复核；商店页注明「AI 生成美术 / 音效」。
+
+## 51. 坤宁宫素材：蒋妃立绘/八向/行走/战斗帧条/BGM/SFX（2026-12-29）
+
+> 需求：坤宁宫蒋妃 Boss 全套美术/音频素材（立绘、Q 版三头身 8 向静态 + 8 向行走、两条战斗帧条、战斗头像、战斗舞台、手谕线索特写、BGM《小皇帝的心事》、4 条 SFX）。仅产出素材与清单/文档，不改 `src/`、资源 key/bundle、舞台目录。清单与全部 sha256/尺寸/提示词/原始 job 快照：`assets-src/kunning/jiangfei-manifest.json`、`.evidence/kunning-assets/`（含 `jobs/` 13 份原始 job JSON、`walk-report.json`、`attack-report.json`、`audio-stats.json`、各 QA JSON）。
+>
+> **契约文件名**：第二技能帧条为 **`cast_yizhi.webp`**（不产出 `attack_yizhi.webp`）；第一技能为 `attack_fengxiu.webp`。8 个 `walk_{down,up,left,right,down_left,down_right,up_left,up_right}.webp` 与 8 个 `jiangfei_{...}.png` 均已就位。
+
+### 51.1 产出总表（最终文件）
+
+| 类别 | 文件（相对仓库根） | 规格 | 字节 | sha256（前 16 位） |
+| --- | --- | --- | ---: | --- |
+| 立绘 | `public/assets/img/character/ch01/portrait_jiangfei.png` | 720×900 8bit RGBA 原生透明；bbox (58,1,661,887)，内容 603×886，左右边距 58/59px；四角 α=0、绿主导 0、低 α 近白 0 | 748,522 | `d19e7e2991d1886e` |
+| 8 向静态 | `public/assets/img/character/kunning/jiangfei/jiangfei_{down,up,left,right,down_left,down_right,up_left,up_right}.png` | 320×400 RGBA，人物高 371、底边 394、水平中心 ≈160、四周 ≥56px 透明边（up_right 为 up_left 镜像） | 82,988–126,711 | 见 manifest §static |
+| 8 向行走 | `public/assets/img/character/kunning/jiangfei/walk_{down,up,left,right,down_left,down_right,up_left,up_right}.webp` | 18 帧 × 224×400 = 4032×400，WebP q92；各帧人物高 357–371、底边 389–394、安全边距 ≥2px、绿主导 0；`right` 镜像 `left`、`up_right` 镜像 `up_left`，其余 6 向真实 AI 视频 | 389,454–585,866 | 见 manifest §walk |
+| 战斗帧条·凤袖斥退 | `public/assets/img/character/kunning/jiangfei/attack_fengxiu.webp` | 12 帧 × 340×400 = 4080×400，WebP q92，frameMs=55，hitFrame=3，originX=0.71（起手中心 x=241.4/340），首帧 353h/底 394 | 253,444 | `8ce2416412e0ca53` |
+| 战斗帧条·爱妃懿旨 | `public/assets/img/character/kunning/jiangfei/cast_yizhi.webp` | 12 帧 × 340×400 = 4080×400，WebP q92，frameMs=55，hitFrame=4，originX=0.5，首帧 371h/底 394（锚定单缩放 + 椭圆羽化光环窗） | 375,900 | `735a7a37313ff440` |
+| 战斗头像 | `public/assets/img/character/battle/heads/head_jiangfei.png` | 128×128 RGBA 预裁透明圆，四周 6px 透明边，圆外 α=0 | 25,140 | `8b8430c77d8c396c` |
+| 战斗舞台 | `public/assets/img/battle/ch01/kunning_court.webp` | 720×1280 WebP q92，安全区 x80..640,y600..1160（560×560，无人物/文字/高对比物件） | 182,512 | `bd2bdb0d507f3f35` |
+| 手谕特写 | `public/assets/img/kunning/edict_clue.png` | 640×800 RGB PNG；上半部伪书法区 r=11 高斯+feather42 柔化；朱砂爱心/水蓝水花弧线零改动 | 646,257 | `8cac401ea157f70c` |
+| BGM | `public/assets/audio/bgm/ch01_kunning_boss.mp3` | 113.952s，128kbps CBR 48kHz 立体声 MP3，−16.4 LUFS，TP −2.5 dBFS，LRA 3.9 LU | 1,823,481 | `31d688d5b863ead8` |
+| SFX·泉水叮咚 | `public/assets/audio/sfx/kunning_water_chime.mp3` | 1.368s，mono 24kHz 112.3kbps CBR，峰值 −3.0 dBFS，I −25.0 LUFS | 19,197 | `b71634283776e03b` |
+| SFX·水心成形 | `public/assets/audio/sfx/kunning_heart_form.mp3` | 1.92s，mono 24kHz 112.2kbps，峰值 −3.3 dBFS，I −17.8 LUFS | 26,925 | `135a52c898071fc4` |
+| SFX·心防碎散 | `public/assets/audio/sfx/kunning_barrier_shatter.mp3` | 1.272s，mono 24kHz 112.3kbps，峰值 −4.4 dBFS，I −21.2 LUFS | 17,853 | `7a124ce0803dfc6b` |
+| SFX·宫门缓开 | `public/assets/audio/sfx/kunning_gate_open.mp3` | 1.92s，mono 24kHz 112.2kbps，峰值 −3.0 dBFS，I −21.0 LUFS | 26,925 | `3a82161dbe476b86` |
+
+源文件留档：`assets-src/audio/ch01_kunning_boss_source.mp3`（选中候选 B 的 320kbps MP3 归档，4,594,809 B）、`assets-src/audio/ch01_kunning_boss_source_raw.m4a`（Suno 原样下载，2,101,822 B）、`assets-src/kunning/jiangfei/raw/`（Seedream 原图候选、turn 32 帧、8 条行走 mp4、两条技能序列原始 12 帧与视频、v2 弃稿）。`.evidence/kunning-assets/` 保留全部候选板/联络板：`preview-portrait.png`（深/浅/棋盘）、`preview-jiangfei-sprites.png`、`preview-fx-sfx.png`、`preview-bgm.png`、`preview-stage-edict.png`、`walk-contact.png`、`attack-contact.png`、`static-board.png`、`turn-contact.png`、`turn-selected-final.png`、`turn-diagonals.png`、`head-preview.png`、`edict-board.png`、`stage-safe-zone.png`。
+
+### 51.2 生成 job 摘要
+
+- **图片（Seedream 5.5，`doubao-seedream-5-5-261028`，native alpha；`imageProvider=ark`、`keyBackdrop=transparent`；count 2 选优）**
+  - 立绘 `imy8q8q22f92d37`：参考 `portrait_zhou_neutral.png`、`portrait_eunuch.png`；custom 1024×1280、count 2、keying.enabled=false、watermark=false → 选 `out/img-00.png`（居中、完整、3/4 略偏左、双侧 58/59px 留边）。
+  - 战斗舞台 `imy8q8q29856e31`：无参考图；custom 1440×2560、count 2、keying off（实际输出 RGBA 全 α=255 不透明）→ 选 `img-00.png`（六狮泉池夹道、中央宫砖走廊干净、暖金粉晚霞、无人物/文字）。
+  - 手谕特写 `imy8q8q2f23b155`：无参考图；custom 1024×1280、count 2 → 选 `img-01.png`（右下角朱砂重描爱心 + 水蓝溅水弧线最清楚；上半部 AI 伪书法字后处理柔化）。
+  - Q 版三头身全身源图 `imy8qdd6xd4eb80`：参考 `portrait_jiangfei.png`（面容/发饰）、`eunuch_down.png`/`miner_down.png`（三头身比例）；2048×2048、count 2 → 选 `img-01.png`（朱红金线云肩、袖口海棠、高髻金钗步摇、长裙披帛，三分头身）；本地 `prep_turn_source.py` 取稳健 α>60 bbox（571,180,1480,1898）等比缩到高 1638（画幅 79.98%）居中合成到纯 `#00FF00` 2048²。
+- **Sprite 项目 `pmy8qfxxe036485`（蒋妃 Q版三头身 战斗八向+行走；auto 审核）**
+  - 转圈视频 `video-01a2c1f4-f496-73d5-90cb-6bcdb5507178`（MiniMax-H3，32 帧 768²）；人工挑帧 `front=0, downRight=7, right=9, upRight=12(弃用改镜像), back=16, upLeft=20, left=25, downLeft=27` → `cutTurnFrames` → `make-static-sprite.py` 320×400 → `despill-static`（8 向边缘绿 p95 全部 0）。
+  - 8 条行走视频（MiniMax-H3，5.175s 1440² 24fps→768² 解码；任务 id 见 manifest §walk.videoTaskIds）：`front`、`back`（第 3 次重抽成功）、`downLeft`、`downRight`、`left`、`right`、`upLeft`、`upRight`。`back` 前两次生成背景崩坏已弃；`right`、`upRight` 成品分别改为 `left`/`upLeft` 逐帧水平镜像（原因见 §51.9）。
+- **Sequence（MiniMax-H3，4s 1080P，promptOptimizer=false，首尾帧均为左侧站立 plate 1080×1440 纯绿：人物高 780、脚底 y=1160、中心 x=600、figureBox (473,380,727,1160)）**
+  - `attack_fengxiu`：job `smy8qqvk35266d5`，video task `video-01a2c1fc-f53b-71f6-a619-d57ca27d4fe2`，12 帧 816×1080；纯绿幕完整可用。
+  - `cast_yizhi`：job `smy8qqvkadac8e6`，video task `video-01a2c1fc-efd9-749c-b7a6-fd6524fd1509`，12 帧 816×1080；纯绿幕、动作/光弧完整（v1 采用，后处理见 §51.5）。
+  - `cast_yizhi` v2 重抽（弃用）：job `smy8r36obcd1383`，video task `video-01a2c206-dce3-7e18-8e69-ebc9ca1ffd12`；收紧光效 prompt 后模型把 f00–f10 背景画成宫殿（仅 f11 纯绿），无法绿键，原始帧留档 `raw/attack_yizhi_v2_rejected/`。
+- **Music（Suno `chirp-v6`，custom，instrumental）**：job `amy8q9b4w07cc6c`，generation `gmy8q9p4722fb63`；返回 2 首同名《小皇帝的心事》——A `song-e2573f8f-1036-49f2-a60b-acfe3d85902a`（114.0s）与 B `song-087b6ef0-161d-4715-8da2-a46f4ae1e32d`（114.8s）；选 B。
+- **SFX（Seed-Audio 1.0，真实生成每任务 1 take，auto 审核通过后 export）**：`kunning_water_chime` job `fmy8q9yfof4dffa` take `kmy8qabne732a9d`（原 2.50s）；`kunning_heart_form` job `fmy8q9yfz6de3b3` take `kmy8qabj63129e9`（2.00s）；`kunning_barrier_shatter` job `fmy8q9yg85f6d6c` take `kmy8qab97ec2176`（1.38s）；`kunning_gate_open` job `fmy8q9ygef78460` take `kmy8qabnp35c17b`（2.00s）。4 条全部使用 AI take，无程序化兜底。
+
+### 51.3 蒋妃半身立绘（A）
+
+- **提示词要点**：《刺客大战矿工》国风 HD-2D 手绘赛璐璐单人胸像；年轻清丽明制贵妃（约十七八岁，同年级重点班蒋玉的灵动气质 + 华贵妃装）：鹅蛋脸、深棕大眼、秀眉、温婉微甜；朱红明制大袖袍，金线滚边/云肩、袖口绣粉白海棠，高髻配金钗、珠翠簪、垂坠步摇与海棠绢花；半身从胸口以上入画、头占约 46–52%、居中 3/4 略偏、头顶与左右各留 10–15% 透明空白，下身自然裁切；粗深色干净描边、平涂 + 水彩纸纹；严格参考 `portrait_zhou_neutral.png`/`portrait_eunuch.png` 画风；原生透明 alpha、无绿幕/白底/投影/文字/水印/第二人/场景。完整 prompt 见 `image-imy8q8q22f92d37.json`。
+- **后处理（`tools/make-jiangfei-portrait.py`）**：读原生 RGBA → 按 α≥8 求 bbox → 透明区 RGB 清零 → LANCZOS 等比缩到内容高 888（宽 603）→ 清 α≤64 的近白过冲噪点（白边像素 319→0）→ 720×900 透明画布顶部对齐居中。**质检 `portrait-qa.json`**：720×900 RGBA 8bit；四角 α=[0,0,0,0]；bbox=(58,1,661,887)；内容 603×886；左右边距 58/59、上 1、下 13；opaque 313,020 / semi 12,234 / transparent 322,746；绿主导 0（含边缘 0）；低 α 近白 0；min non-zero α=8；pass=true。
+- **复核**：已肉眼查看深/浅/棋盘三底（`preview-portrait.png`）；头顶发髻/步摇完整、双眼与面部清晰、无白/绿边；源图候选 2 张均留档于 `.evidence/kunning-assets/portrait-candidate-0{0,1}.png`。注意：候选 01 头略大但两侧被源画布裁到边，故未选。
+
+### 51.4 Q 版三头身八向静态（B1）
+
+- **提示词要点**：严格参考 `eunuch_down.png`/`miner_down.png` 的 Q 版三头身（约 3 头高，含高髻头占全高 36–40%），短四肢圆身绣花鞋；以 `portrait_jiangfei.png` 为面容基准；朱红金线交领大袖宫装 + 金线云肩 + 袖口海棠 + 金线腰带 + 朱红长裙 + 淡金粉披帛；单人全身直立正面、居中，人物高约 80%、四周留透明空白；平涂赛璐璐粗深描边；原生透明底、无阴影/地面/道具/文字/水印/第二人/场景。
+- **转圈与选帧**：Sprite 项目 `pmy8qfxxe036485`，源 `assets-src/kunning/jiangfei/turn_source_green.png`；`runTurnVideo` 生成 32 帧（`turn/turn.mp4` 留档 `raw/turn/turn.mp4`），默认截帧 `front=0, downRight=5, right=9, upRight=13, back=16, upLeft=21, left=25, downLeft=29` 中 downRight/upLeft 角度偏正偏背，人工 `setTurnPicks` 重挑为 **front=0, downRight=7, right=9, upRight=12, back=16, upLeft=20, left=25, downLeft=27**（f07=右前 3/4、f27=左前 3/4、f12=约 3/4 背右、f20=3/4 背左、f16 纯背无五官）。
+- **静态口径与降级**：`make-static-sprite.py` 8 向 320×400，统一人物高 371、底边 394、水平中心 ≈160；`despill-static` 后 8 向边缘绿 p95 0.0、绿主导像素 0、四边 α=0。**`up_right` 不用 f12**：f12 视感更接近右正侧且与 up_left 不对称，最终改为 `jiangfei_up_left.png` 水平镜像（与 `walk_up_right` 同源，保证站立→行走一致）；其余 7 向为 turn 真实截帧。**质检 `jiangfei-static-qa.json`**：8 向 h=371、bottom=394、bbox 宽 121–207、左右边距 ≥56px、pass=true。
+
+### 51.5 八向行走 sheet（B2）
+
+- **提示词要点（`savePrompts`，8 方向逐向锁定）**：固定机位、镜头高度胸口、不推拉摇移；纯 `#00FF00` 绿幕从第一帧保持到最后（无阴影/地面/渐变）；只有这一位 Q 版三头身贵妃；保持朝向/大小/三头身比例全程不变，不转身不拉长腿；原地小步走 3–4 步（裙摆下交替迈步露绣花鞋尖、袖口/披帛轻晃）；每向追加朝向锁定（front 正脸正对、back 全背无五官、left/right 正侧面、downLeft/Right 约 45° 3/4 正面、upLeft/Right 约 45° 3/4 背面）。back 因前两次失败，第 3 次改用更简洁的纯绿摄影棚 prompt（不提宫室词）。
+- **后处理（`tools/kunning-assets/build_walk_sheets.py`）**：768² 解码 → 严格纯亮绿帧筛选（边框环 `greenness>180` 占比 ≥0.90、中位 greenness ≥180、中位 RGB R<60/B<90；过滤变暗绿/米色背景帧）→ 绿度软键 `(190−g)/120` + `eg.prepare()` 连通块清噪 + 边缘去污 → 步态周期搜索（lag 20–40 帧，最小化首尾缩略图差）+ 成品接缝重挑（±2 lag/±3 start）→ 并集 bbox 单缩放目标 371 / 底边 394 / 中心 160，±12% 缩放趋势校正防逐帧缩放漂移 → 满量 despill（g=min(g,max(r,b))）→ 18 帧等间隔采样（round 取整）→ WebP q92。**质检 `walk-report.json`**：8 向均 18 帧×224×400、总宽 4032≤4096；最小透明边距 2px；边缘绿 p95 全 0.0、绿主导 0；各向周期/帧号/接缝读数见 manifest。
+- **真实 vs 镜像（如实记录）**：
+  - 真实 AI 行走 6 向：`down`（front.mp4 仅前 ~1.9s 纯亮绿，周期取帧 5..27，lag 23）、`down_left`（downLeft.mp4，start 91/lag 25）、`down_right`（downRight.mp4，start 89/lag 31）、`left`（left.mp4，start 35/lag 31）、`up_left`（upLeft.mp4，start 8/lag 36）、`up`（back.mp4 第 3 次重抽，start 52/lag 23，接缝差 2.12 极顺）。
+  - 镜像 2 向：`right` = `left` 真实行走逐帧水平镜像（原 right.mp4 仅约前 17–18 帧为纯亮绿，0.75s 后背景由 (0,230,0) 渐变到暗绿 (0,217,60)，软键会留半透明底；静态 right 宽 158 与镜像 left ~160 一致）；`up_right` = `up_left` 真实行走逐帧水平镜像（原 upRight.mp4 从右侧脸一路转到正背，朝向错误）。
+  - 已知偏差：`up` 为并集宽度受限（union 374×624 → 220×367，边距 2），首帧 360h/底 390，全周期 357–365h、390–394bottom；其余向首帧 364–371h、底 391–394。`down`/`down_left`/`down_right` 首尾缩略差 17.9–22.8（相邻帧差 6.4–7.8），循环接缝略大于相邻帧差，建议实机若见轻微跳变可优先做相位微调（不改帧数/尺寸）。
+
+### 51.6 战斗帧条：凤袖斥退 / 爱妃懿旨（C）
+
+- **首帧 plate**：从 `jiangfei_left.png` 用 `tools/make-miner-patrol-guard.py plate` 生成 1080×1440 纯 `#00FF00`：人物高 780、脚底 y=1160、中心 x=600、figureBox (473,380,727,1160)，作为两条序列的首帧与尾帧（`.evidence/kunning-assets/plates/{fengxiu,yizhi}_left_green.png`）。
+- **Sequence 公共设置**：MiniMax-H3 优云智算，首尾帧模式，duration 4s，resolution 1080P，promptOptimizer=false，frameCount 12；紫绿幕最高优先级 + 锁定左侧视不转身 + 机位不缩放 + 首尾同姿回站。完整 prompt 见 `sequence-smy8qqvk35266d5.json` / `sequence-smy8qqvkadac8e6.json`。
+- **`attack_fengxiu.webp`（凤袖斥退）**：prompt 要点「左侧身微微蓄势、左袖收向胸前 → 向画面左前方轻巧拂袖甩出（袖口海棠与淡金披帛拖出短弧）→ 仅一小道粉金弧形流光与 2–3 片海棠花瓣，范围≤一臂、不得过头/变长白带 → 收袖回正回到首帧」。12 帧观察：f00 站立、f01 蓄势、f02 起弧、f03 弧光最盛、f04–f06 余势/花瓣、f07–f11 收势回站。**hitFrame=3**，frameMs=55。后处理复用 `make-miner-patrol-guard.place_sheet()`（`eg.prepare` 连通块清噪 + 并集缩放 + 满量 despill），安全边距设为 2px：union 560×589 宽受限 → 统一缩放 0.60000 → 336×353，drawX=2、drawY=41；首帧 353h/底 394，全条 351–353h、底 394、宽 111–335、minMargin 2、无贴边、绿主导 0、边框 α 0、边缘绿 p95 4.0。**originX=0.71**（首帧身体中心 x=241.4/340），originXMirrored=0.29。
+- **`cast_yizhi.webp`（爱妃懿旨）**：v1 prompt 要点「左侧身双袖叠于身前俯首 → 双袖缓慢抬至胸/面前、掌心朝上，身体前方与头顶上方浮现暖金+淡粉柔和光弧（水流花瓣汇聚感）与金粉光点飘升 → 光弧化金粉消散、回站」。12 帧（v1）观察：f00 站立、f01 起势、f02 抬袖起弧、f03–f06 光弧全盛、f07 渐散、f08–f10 金光淡化收势、f11 回站。**hitFrame=4**，frameMs=55。**后处理不是并集 fit**：v1 光环并集 790×853，直接并集缩放首帧仅 252px 高/底 362，违反「首帧站立基准」；重抽 v2（`smy8r36obcd1383`，收紧掌前小弧光）得到宫殿背景（f00–f10 非绿幕）弃用。最终采用锚定单仿射缩放：由 v1 首帧量得角色 box 高 587、脚底 872、中心 448（816×1080 帧），统一缩放 s=0.63203（站立 371、脚底 394、中心 170、originX=0.5），全部 12 帧同一变换（非逐帧 fit）；再以椭圆羽化窗（中心 (170,208.5)，rx=170、ry=215，内 0.88 不受影响→外 0.965 透明，最外 2px 清空）把过大的外层光环柔化成角色周身光晕并确保无贴边；满量 despill。成品首帧 371h/底 394；全条 367–395h、底 394–398（398 为光晕底边）、宽 119–325、minMargin 2、无贴边、绿主导 0、边框 α 0、边缘绿 p95 5.0。原始 v1/v2 帧与视频、报告、弃用说明均在 `raw/attack_yizhi_v1`、`raw/attack_yizhi_v2_rejected`。
+- **复核**：已肉眼查看 12 帧联络板 `attack-contact.png` 与 `preview-fx-sfx.png`：纯绿/透明底、无宫殿/第二人/道具/文字/贴边，每帧人物完整；cast_yizhi 光晕为柔化收束后的圆晕（非原生完整大环），如战斗需要更大光环可由场景层再叠加特效/光晕。
+
+### 51.7 战斗头像 / 舞台 / 手谕（D/E/F）
+
+- **`head_jiangfei.png`**（`tools/kunning-assets/build_head.py`，复用 `tools/make-battle-heads.py` 的 `crop_head/square_with_padding/circular_alpha`）：从 `jiangfei_down.png` 正面静态裁头部（cropRatio 0.40、headBand 0.22：figure_top=23、head_center_x=158、crop_side=148、crop_left=84、crop_top=23）→ 等比缩到 116×116 → 128×128 画布四周留 6px → 圆形 alpha 预裁。**QA `head-qa.json`**：128×128 RGBA；四角 α=0；外圈 6px α 最大 0；opaque 6,579 / transparent 8,166；pass=true。预览 `head-preview.png`（深/浅/棋盘/放大）。
+- **`kunning_court.webp`**（`tools/kunning-assets/build_stage.py`）：Seedream 5.5 1440×2560 原画（`img-00`）→ LANCZOS 720×1280 → 饱和度 0.90、轻微暖调（R×1.025/B×0.975）、整体压暗 ×0.80、径向暗角最多 −24%、走廊带（y 430–1275）在 560×560 安全区（x80..640,y600..1160）外侧柔化再压暗 17%、上下边缘 10% 压边 → WebP q92 182,512 B。**QA `stage-qa.json`**：安全区亮度均值 0.321/std 0.134、高频平均梯度 0.0154（低对比干净），整图亮度均值 0.345；安全区内无人物/文字/石狮/灯笼/图案，仅宫砖地面与两侧极少量水面/石栏过渡（预览 `stage-safe-zone.png` 黄框）。原画完整保留顶部宫墙金瓦、六狮泉池、宫灯、暖金粉霞光。
+- **`edict_clue.png`**（`tools/kunning-assets/build_edict.py`）：Seedream 5.5 1024×1280 原画（`img-01`）→ 上半部伪书法区（x20..1004,y110..590）GaussianBlur r=11 + 42px 羽化蒙版，把 AI 乱码字形晕成不可辨识的「模糊半句情话」墨痕；中段浓墨团/涂改线保留；右下角朱砂重描爱心与水蓝溅水弧线、淡墨滴痕完全不动 → LANCZOS 640×800 PNG。**QA `edict-qa.json`**：爱心区 diff=0.0、水花区 diff=0.0、文字区 diff=36.15（确实被柔化）；朱砂红像素 19,700、水蓝像素 381；已肉眼复核心形明显、水花弧线明显、上半部无可读汉字/无乱码、无「六狮/喷泉/爱心阵」等解法文字。
+
+### 51.8 BGM《小皇帝的心事》（G）
+
+- **参考曲**：`~/.dsh/game-material-master/music-jobs/amwh4v9l6c392d6/job.json`《小皇帝的早朝》（金殿过场 BGM）——Suno `chirp-v6`，Suno 返回 118.8s，`settings/tags` 关键：`instrumental, Chinese palace court comedy, guofeng, playful ceremonial march, 116 BPM, 4/4, bright suona, plucked pipa, guzheng, dizi flute, low tanggu drum, woodblock, bianzhong bells...`，style_weight 0.7、duration 120、is_max_mode true。
+- **变调版设计**：同题材诙谐宫廷古风 + 五声调式骨架；由庄严滑稽转向少年皇帝暗恋的轻快俏皮「心跳圆舞感」；100–112 BPM（设 104 BPM / 3/4 圆舞律动）、轻快俏皮木鱼 + 轻鼓点 + 似心跳小鼓、琵琶轮指/古筝/笛子主奏、暖金粉霞感、可循环、instrumental、约 100–125s；负向：vocals, choir, spoken word, epic orchestra, heavy rock, sad, dark, slow, ambient drone, rap。完整 prompt/note/tags/params 见 manifest §bgm 与 `jobs/music-amy8q9b4w07cc6c.json`。**无音频 cover/参考音频输入**（Suno custom 文本生成），不保证与原曲同旋律动机，只保证同风格/同调式设定下重新生成；Suno 标题为生成参数自带，非人工命名。
+- **候选读数**（`raw-audio-analysis.json`；Suno 返回实为 48kHz opus-in-m4a，ffprobe 114.76/114.80s）：A `song-e2573f8f…` RMS −14.87 dB、峰值 +2.56 dB、频谱质心 562Hz、LRA 2.3 LU、自相关节拍 104.8 BPM、500–2k 占 45.3%；B `song-087b6ef0…` RMS −14.45 dB、质心 618Hz、LRA 4.0 LU、节拍 103.4 BPM（自相关峰 0.58s/1.718s 三拍）、120–500Hz 30.5% / 500–2k 58.9% / >4k 2.7%。选 **B**：更贴近 104 BPM 目标、中频更明亮更适合手机外放呈现琵琶/古筝/笛子/木鱼；无人工试听（auto 审核，仅客观指标）。
+- **母带（`tools/kunning-assets/process_audio.py bgm`）**：对选中的 B（原始 m4a 2,101,822 B）先归档 320k MP3 源 + 原样 m4a；atrim 保留 0.232–114.140s（节目 113.908s，去掉首 0.232s 与尾约 0.66s 静音/尾音）、10ms 淡入、1.5s 淡出 → loudnorm 两遍（I=−16、TP=−1.0、LRA=7，linear）→ libmp3lame 128kbps CBR、48kHz、立体声、`-write_xing 0`。**成品读数**：113.952s，128.0kbps CBR（流 128.0kbps），48kHz 2ch，1,823,481 B；**−16.4 LUFS**、LRA 3.9 LU、**TP −2.5 dBFS**、max_volume −2.6 dB、mean −18.8 dB；波形/首尾淡入淡出见 `preview-bgm.png`。
+
+### 51.9 四条 SFX（H）
+
+四条均为 Seed-Audio 1.0（火山引擎，settings：mp3/44100Hz/speechRate 0/loudnessRate 0/pitchRate 0/watermark false，reviewMode auto，各 1 take 通过后 export；导出原始 take 原样复制到 `.evidence/kunning-assets/sfx-raw/`）。prompt 为导演脚本式（声源+环境+强度/节奏+时长+禁项），完整见 manifest §sfx：
+
+1. **`kunning_water_chime`**：清亮泉水「叮咚」：水滴落泉面，先清脆高音「叮」、约 0.25s 后略低「咚」，带清透涟漪尾音自然衰减，约 1.0s，纯净空灵近景干声，无风/无音乐/无人声/无嘈杂。原 take 2.50s/41,422 B → 保留 0.14–1.45s、淡出 0.25s、增益 −5.58 dB（原 take 峰值过 0 dBFS 已削顶，裁后归一化至峰值 −4）→ **1.368s** / 19,197 B / 112.3kbps / 峰值 −3.0 dBFS / mean −28.4 dB / I −25.0 LUFS。**备注**：目标「约 1.0s」，实际保留双声+尾音为 1.368s（略长于目标，不截断第二声）。
+2. **`kunning_heart_form`**：水流汇聚成形 + 暖金升华和弦 shimmer：前 ~0.6s 多股细流水汇拢，中段水晶风铃/玻璃泛音向上扬起，尾段金光扩散长尾，约 2.0s，温暖治愈心动，无旋律/人声/爆炸。原 take 2.00s/33,480 B → 0.10–1.96s、淡出 0.16s、增益 +11.30 dB → **1.92s** / 26,925 B / 112.2kbps / 峰值 −3.3 dBFS / mean −19.4 dB / I −17.8 LUFS。
+3. **`kunning_barrier_shatter`**：玻璃/冰晶护膜碎裂成金粉：一记中心向外清脆玻璃冰晶碎裂 + 细密碎晶叮铃 + 金粉闪烁余音迅速衰减，约 1.4s，明亮清透干净，无旋律/人声/爆炸轰鸣/低频噪音。原 take 1.38s/23,449 B → 0.09–1.30s、淡出 0.10s、增益 +10.06 dB → **1.272s** / 17,853 B / 112.3kbps / 峰值 −4.4 dBFS / mean −23.0 dB / I −21.2 LUFS。
+4. **`kunning_gate_open`**：厚重朱漆木门缓开：门闩松动轻响 → 沉重大木门推开、低频木摩擦 + 略迟钝门轴「吱呀——」→ 暖光余韵（轻微钟磬泛音+暖风）收尾，约 2.0s，古朴庄重温暖，无旋律/人声/现代机械声。原 take 2.00s/33,480 B → 0.08–1.95s、淡出 0.10s、增益 +11.86 dB → **1.92s** / 26,925 B / 112.2kbps / 峰值 −3.0 dBFS / mean −19.9 dB / I −21.0 LUFS。
+
+统一后期（`tools/kunning-assets/process_audio.py sfx`）：atrim 去头尾静音 → 淡入 6–12ms/淡出 0.10–0.25s → 按裁后峰值归一到 −4 dBFS → alimiter 0.85 → 单声道 24kHz、libmp3lame 112kbps CBR、`-write_xing 0`。**复核**：仅用波形包络/峰值/响度/频谱客观读数核对（`preview-fx-sfx.png`、`audio-stats.json`），未做人工试听；若实机听感（如水流/木门拟真度）不理想可再定局部替换。
+
+### 51.10 脚本、证据与复现
+
+- **脚本**：`tools/make-jiangfei-portrait.py`；`tools/kunning-assets/{prep_turn_source,build_static_qa,build_head,build_walk_sheets,build_attack_sheets,build_stage,build_edict,process_audio,build_previews,build_manifest}.py`。后处理全部纯本地确定性（Pillow/numpy/ffmpeg 8.1.1）；除 AI 生成外无任何第三方美术/音频素材。
+- **证据目录** `.evidence/kunning-assets/`：`portrait-qa.json`、`jiangfei-static-qa.json`、`walk-report.json`、`attack-report.json`、`cast_yizhi-report.json`、`attack_fengxiu-report.json`、`head-qa.json`、`stage-qa.json`、`edict-qa.json`、`audio-stats.json`、`raw-audio-analysis.json`、`bgm-master.log`、`sfx-process.log`、`walk-build.log`、`walk-up-build.log`、`walk-right-build.log`、`attack-build.log`、`jobs/*.json`（13 份源 job 快照）、`music/songA.m4a`、`music/songB.m4a`、`sfx-raw/*.mp3`、各类候选原图 `*-candidate-*.png`、`turn-contact.png`、`turn-diagonals.png`、`turn-selected-final.png`、`walk-contact.png`、`attack-contact.png`、`preview-*.png`。
+- **复核提醒**：
+  1. **人工试听**：BGM 与 4 条 SFX 均由 AI 生成、仅客观指标自动审核；上线前请至少人工听一遍（重点：BGM 是否够「爱情喜剧/圆舞感」、`water_chime` 双声是否过慢/过长、`gate_open` 是否偏低沉闷、`heart_form` 是否够「升华 shimmer」）。
+  2. **cast_yizhi 视觉确认**：首版大光环被椭圆窗柔化收束为周身光晕；如希望完整大圆环，需在战斗层叠特效或重抽（第 3 次重抽有背景崩坏风险）。
+  3. **walk 循环接缝**：`down`/`down_left`/`down_right` 的 seam/adjacent 比约 2.3–2.9，实机若见循环微跳可做相位微调或加 1 帧交叉淡化；`up` 首帧 360h/底 390（并集宽受限）。
+  4. **镜像记录**：`right` 镜像 `left` 行走、`up_right` 镜像 `up_left` 行走、静态 `up_right` 镜像 `up_left`；其余为真实 AI 生成方向。`up` 为第 3 次重抽成功的真实背面行走。
+  5. **文件名**：`cast_yizhi.webp` 为契约名；静态 `jiangfei_*.png`、行走 `walk_*.webp` 命名与键约定一致，由接入方写入 `src/assets/keys.ts`/`bundles.ts`/stage catalog（本任务未改 `src/`）。
+  6. **合规**：Seedream 5.5（火山方舟）、MiniMax-H3（优云智算）、Suno（chirp-v6）、Seed-Audio 1.0（火山引擎）生成素材按各自商用条款复核；商店页注明「AI 生成美术 / 音效」。
+
+## 52. 坤宁宫立物（2026-12-29 用户反馈返工；游戏素材大师 Seedream 5.5 原生透明，共 11 次生成）
+
+- **缘由**：邮件 `02-standees.jpg` 里 10 张立物是 `tools/kunning_art.py` 用 Pillow 直接画的，用户指出「有些素材是直接画的？有些不好看，改成游戏素材大师生成吧」，并要求移除摊棚、宝箱类改用旧地图素材。旧 10 张程序绘图（含 `stall`、`draft-box`）全部废弃：`stall` 直接删除；`draft-box` 不再单独生成，运行时与 preview 都复用御膳房 / 慈宁宫同款 `img.ui.ch01.kitchen.chest.closed`（`public/assets/img/ui/ch01/kitchen/chest_closed.png`，旧地图同一张图、`ChestView` 同一套开合）；其余 8 种改用游戏素材大师 image 模块（`createImageJob` → `saveImageJob` → `runImageJob(count:1)` → `getImageJob` 选型；Seedream 5.5、2K、`keyBackdrop=transparent` 原生 RGBA、auto 审核）。每张 prompt 都要求「背景完全透明（真实 RGBA 透明通道）、只画本体、不要地面/天空/文字水印/拼图」，画风为「明制宫廷御花园 2.5D 俯视偏斜（约 45°）、半写实国风像素混合独立立物、与慈宁宫立物同档、温润低饱和、左上柔光」。
+- **选型与后续**：8 种首轮各 1 张；`hedge`（首轮 `imy8tmlhj69d5b6` 过短）、`lantern`（首轮 `imy8tmlhp73fc7c` 过细）、`tree-bare`（首轮 `imy8tmli600e14b` 过瘦）各单张重跑 1 次；共 **11 次生成 / 11 次计费**。2K 原图仅做 alpha<16 底噪清零 → bbox 裁切 → premultiplied-alpha LANCZOS contain 进精确源画布（底边锚 bottom-2px、四周透明边 ≥2px）→ 输出 RGBA webp q92 method=6；**无 Pillow 重绘**。
+- **最终清单（jobId / 源尺寸 / 字节）**：
+
+| kind | jobId | 源 px（游戏 2× 显示） | 最终 webp | 文件 |
+| --- | --- | --- | --- | --- |
+| rockery（太湖叠石） | `imy8tm6l45da072` | 144×140 | 8,080 B | `public/assets/img/map/ch01/kunning/standees/rockery.webp` |
+| flowerbed（白石围边绣球花坛） | `imy8tmlh17d8621` | 144×92 | 8,056 B | `.../standees/flowerbed.webp` |
+| stele（御花园残碑） | `imy8tmlhce8ebfa` | 96×140 | 5,416 B | `.../standees/stele.webp` |
+| hedge（横向低绿篱） | `imy8tpusm24445d` | 144×46 | 2,536 B | `.../standees/hedge.webp` |
+| lantern（红金六角宫灯） | `imy8tpuswef4242` | 44×92 | 3,464 B | `.../standees/lantern.webp` |
+| edict-pile（红绳明黄卷轴废谕堆） | `imy8tmlhv8c4d00` | 144×94 | 7,674 B | `.../standees/edict-pile.webp` |
+| tree-bloom（盛放海棠） | `imy8tmli125fd5c` | 144×188 | 15,114 B | `.../standees/tree-bloom.webp` |
+| tree-bare（枯枝带残瓣海棠） | `imy8tput50d9762` | 144×188 | 15,516 B | `.../standees/tree-bare.webp` |
+
+- **已删除**：`public/assets/img/map/ch01/kunning/standees/stall.webp`（5 处摊棚物件一并从 `KUNNING_PROPS`/ASCII/keys/bundles 移除）、`.../standees/draft-box.webp`（改用 `chest_closed.png`）；归档旧图在 `.evidence/kunning-props/before/`（含 `standees-sheet-old.png`）。
+- **存档与证据**：源 PNG + 选中 2K 原图在 `assets-src/kunning/standees/`（`README.md` 说明脚本与选型）；`.evidence/kunning-props/report.json`（每 kind 的 jobId、原始输出绝对路径、prompt 全文/摘要、重跑记录、alpha 统计）、`board-before-after.jpg`（旧 10 件 vs 新 8 件）、`preview-2x-nearest.png`（游戏 2× NEAREST 观感）；文档图 `docs/images/kunning/standees-ai-before-after.jpg`、`standees-ai-2x.jpg`。合成脚本 `tools/compose-kunning-map.py` 已改为只读这些 webp（`standee_image` / `STANDEE_SOURCE_SIZES`）+ `CHEST_CLOSED_PNG`，不再生成/覆写立物；`tools/kunning_art.py` 仅剩 `K` 配色表。

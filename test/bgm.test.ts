@@ -238,6 +238,8 @@ describe('「继续游戏」检查点 → BGM（防回归）', () => {
     // 《梁上君子 · 变调》（sceneTrack('ch01Outdoor')）。
     'kitchen.done': 'ch01Outdoor',
     'cining.explore': 'ch01Outdoor',
+    'kunning.explore': 'ch01Outdoor',
+    'kunning.done': 'ch01Outdoor',
   };
 
   it('每个检查点都有明确的曲目，标题曲绝不会被带进去', () => {

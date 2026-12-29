@@ -1,6 +1,7 @@
 import { normalizeRunState, RUN_VERSION, starterRun, type RunStateV1 } from '../rpg/run-state';
 import { defaultLocalStorage } from './local-storage';
 import { newCiningSnapshot } from './cining-state';
+import { newKunningSnapshot } from './kunning-state';
 import { forgetActiveSlot } from './save/active-slot';
 import { clearAllFogMemory } from '../world/kitchen-fog-memory';
 
@@ -34,6 +35,8 @@ export function serializeRunState(run: RunStateV1): string {
     chestSeed: run.chestSeed,
     // 慈宁宫进度：宝箱已开集合 / 门桥 / 四狮 / 已清目标 / 地面铜钥 / 探索记忆。
     cining: run.cining ?? newCiningSnapshot(),
+    // 坤宁宫进度：宝箱已开集合 / 六狮 / 手谕线索 / 已清巡逻与重刷时钟 / 探索记忆 / Boss 与门禁。
+    kunning: run.kunning ?? newKunningSnapshot(),
   });
 }
 

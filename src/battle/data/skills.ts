@@ -199,6 +199,50 @@ export const SKILLS: Readonly<Record<string, SkillDef>> = {
     kind: 'passive',
     desc: '被动：身边 1 距离的友方被攻击前，30% 概率与其交换位置。',
   },
+
+  /* ------------------------------------------------------------------ *
+   * 坤宁宫 · 蒋妃（Boss，2026-12-29）
+   * ------------------------------------------------------------------ */
+  /**
+   * 帝心所钟（被动）：单体攻击/攻击道具指向蒋妃时，周围网格距离 1 内的存活友方按固定
+   * 点位顺序（`KUNNING_REDIRECT_PRIORITY`）取第一个代承；全站位 AOE 不转移。
+   * 判定在 `core/battle.ts` 的 `resolveDixinRedirect`。
+   */
+  'jiangfei.dixin': {
+    id: 'jiangfei.dixin',
+    name: '帝心所钟',
+    power: 0,
+    positional: false,
+    hit: 'single-front',
+    kind: 'passive',
+    desc: '蒋妃成为单体攻击或攻击道具的目标时，若周围网格距离 1 内有其他存活友方，则由该友方代替蒋妃承受此次攻击；全站位攻击不转移。',
+  },
+  /**
+   * 爱妃懿旨（主动召唤，冷却 1）：存活敌方（含蒋妃）< 3 且冷却为 0 且有空位时，
+   * 召唤一名太监·幻影或金吾卫（优先蒋妃旁空位，其次中间七点空位，gauge=0）。
+   *
+   * `kind: 'summon'` 让 AI/执行分支与普通 buff 区分（`core/ai.ts`、`core/battle.ts`）。
+   */
+  'jiangfei.yizhi': {
+    id: 'jiangfei.yizhi',
+    name: '爱妃懿旨',
+    power: 0,
+    positional: false,
+    hit: 'single-front',
+    kind: 'summon',
+    target: 'self',
+    cooldown: 1,
+    desc: '场上存活敌方少于 3 人时，召唤一名太监·幻影或金吾卫入场（优先蒋妃旁空位，其次中间七点空位）。',
+  },
+  /** 凤袖斥退（主动自卫）：人数 ≥ 3 且玩家与蒋妃相邻时低伤害单点；否则端坐等待、永不移动。 */
+  'jiangfei.fengxiu': {
+    id: 'jiangfei.fengxiu',
+    name: '凤袖斥退',
+    power: 0.65,
+    positional: false,
+    hit: 'single-front',
+    desc: '仅当场上存活敌方不少于 3 人且玩家与蒋妃相邻时，才以凤袖正面斥退；低伤害自卫，否则端坐等待。',
+  },
 };
 
 export function getSkill(id: string): SkillDef | undefined {
@@ -242,3 +286,14 @@ export const GUARD_SKILLS = ['guard.sweep', 'guard.oil'] as const;
 export const MINER_PATROL_SKILLS = ['miner.patrol.info', 'miner.patrol.scout'] as const;
 /** 矿工·守卫单元：铁拳进攻 + 被动 防御协议。 */
 export const MINER_GUARD_SKILLS = ['miner.guard.fist', 'miner.guard.protocol'] as const;
+
+/** 蒋妃（Boss）技能 id 常量（数据层与核心层共用，避免手抄字符串）。 */
+export const JIANGFEI_DIXIN_SKILL = 'jiangfei.dixin';
+export const JIANGFEI_YIZHI_SKILL = 'jiangfei.yizhi';
+export const JIANGFEI_FENGXIU_SKILL = 'jiangfei.fengxiu';
+/** 蒋妃技能列表（顺序：被动 → 召唤 → 自卫）。 */
+export const JIANGFEI_SKILLS = [
+  JIANGFEI_DIXIN_SKILL,
+  JIANGFEI_YIZHI_SKILL,
+  JIANGFEI_FENGXIU_SKILL,
+] as const;

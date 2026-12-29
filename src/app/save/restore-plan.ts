@@ -153,7 +153,12 @@ export interface SaveLoadRoute {
  * 金殿/战斗；返回 null 只用于「调用方拿到的不是一份合法存档」的防御性场景。
  */
 export function saveLoadRoute(save: SaveDataV1): SaveLoadRoute | null {
-  if (save.module !== 'ch01Dorm' && save.module !== 'ch01Kitchen' && save.module !== 'ch01Cining') {
+  if (
+    save.module !== 'ch01Dorm'
+    && save.module !== 'ch01Kitchen'
+    && save.module !== 'ch01Cining'
+    && save.module !== 'ch01Kunning'
+  ) {
     return null;
   }
   return { module: save.module, data: { restore: save } };

@@ -733,3 +733,13 @@ src/story/ch01-miner-infiltration.ts  # 首次蚀变四句对话（小白/周全
   巡逻单元「信息优势 / 侦查攻击」、守卫单元「铁拳进攻 / 被动防御协议（30% 换位）」；遭遇战版清除单元 72 HP 与巡逻/守卫同档；
   御膳房/慈宁宫每只梦域幻影独立 10% 等概率蚀变成矿工；首次变化四句对话（设备级只播一次）；取消金吾卫矿工伪造（codexId `guard-cining`）。
   护栏 `test/battle-miner-units.test.ts`、`test/ch01-miner-infiltration-wiring.test.ts`、`test/battle-codex.test.ts`、`test/rpg-drops.test.ts`。
+
+## 13. 坤宁宫扩展（v3.4+，2026-12-29，0.1.127）
+
+- 数据与核心：`BattleArena` 加 `'kunning'`；`EnemyArtId` 加 `'jiangfei'`；`BattlePhase` 加 `'retreat'`；`SkillKind` 与 `EnemyIntent` 加 `'summon'`；`BattleSetup` 加 `noInfiltration / bossRules / guardReinforce / fixedDrops`；`BattleState` 加 `playerActions / bossSummons / guardActions / reinforcementsSpawned`；事件加 `summon`、`retreat`，`attack/item-attack` 加 `redirectedFrom/redirectedTo`。实现见 `src/battle/data/kunning-*.ts` 与 `src/battle/core/{battle,ai,slots}.ts`。
+- **帝心所钟**：Boss 战蒋妃 `right` 带被动 `jiangfei.dixin`。单体普攻/解离突刺/破釜突刺/攻击道具指向蒋妃且其相邻（网格距离 1）存在其他存活友方时，按 `KUNNING_REDIRECT_PRIORITY=[...MIDDLE_SEVEN_SLOTS,...CORNER_SLOTS]` 取首个代承友方（蒋妃 right：upperRight→center→lowerRight→upperFarRight→lowerFarRight）；蒋妃 HP/位置不变，伤害、防/闪/背袭/落位按承伤友方结算；AoE（all-slots）不转移。`previewPlayerAttack` 同步实际目标；事件带 `redirectedFrom/To`；日志「帝心所钟：<友方> 替蒋妃挡下了攻击。」。场景绘制金色护盾/光链+「帝心所钟」小字与预览提示。
+- **爱妃懿旨**：仅存活敌方（含蒋妃）<3、冷却就绪且中七点或蒋妃相邻有空位时空位时施放；按 `bossSummons%2` 交替召唤太监·幻影 / 金吾卫（满血、gauge=0、朝左、id `<codexId>#N`，入 `state.enemies` 不入 reserve）；`cooldowns[yizhi]=base+1=2` 抵消 `beginTurn` 预减 → 隔一次自身行动，不能连发；无空位等待。场景 `animateSummon` 暖金/粉白光柱+光环+「爱妃懿旨」。
+- **凤袖斥退**：存活敌方 ≥3 且与蒋妃相邻时对该玩家单点正面 power 0.65；否则端坐等待，永不移动。蒋妃 120HP/攻10/防4/速7/闪0/暴5/Lv6，`stationary`。
+- **HP 归零即胜**：任何伤害令蒋妃 HP≤0，立即 `phase='victory'`（残余随从不必清），日志驱散残影；掉落固定 幸福凝珠×1 + 识能碎屑×3（`dropsForSetup`/`dropsForEncounter(enemies,setup)`），Boss/突围战 `noInfiltration:true`，普通遭遇保留 10% 矿工蚀变。BGM：Boss `ch01KunningBoss`，其余 Kunning `ch01Battle`。
+- **突围战**：`guardReinforce{cap:4, everyActions:2, retreatAfterActions:4, retreatWhenFull:true}`；每条行动结算后：每新死 1 名金吾卫→补 1（存活<4、有空位），若行动者是金吾卫且 `guardActions%2===0` 且存活<4→补 1；`guardActions>=4` 或 存活=4 且 `reinforcementsSpawned>=1` → 清意图/行动、`phase='retreat'`、写一次 `retreat` 事件与日志；此后所有行动空操作。场景 `retreat` 走短对白+白闪返场，不按战败结算。
+- **场景**：`src/scenes/battle-ch01-scene.ts`（arena kunning、蒋妃美术与两技能帧条、summon/reinforce/redirected/retreat、5-A/5-B 插话阈值 `nextKunningBossTalk`、dropsForSetup、Boss victory Lv10 真实 reducer 预览）；护栏 `test/battle-kunning-{boss,gate,encounter,scene-wiring}.test.ts`。详见 `docs/KUNNING-IMPLEMENTATION.md` §6。

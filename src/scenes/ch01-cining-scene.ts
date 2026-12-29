@@ -48,6 +48,10 @@ import { CiningEnemies } from '../world/cining-enemies';
 import { CiningPuzzles } from '../world/cining-puzzles';
 import { ExploreAttackController } from '../world/explore-attack-controller';
 import { ciningPuzzleLayoutFromPoints } from '../map/core/cining-puzzle';
+import {
+  CINING_EXIT_LEAVE_LABEL,
+  CINING_PUZZLE_ACTION_LABELS,
+} from '../story/cining-puzzle';
 import { ciningKitchenDoorReachable } from '../map/core/cining-kitchen-door';
 import { CINING_RETURN_KITCHEN_LABEL } from '../story/cining-kitchen-return';
 import { CiningChests } from '../world/cining-chests';
@@ -321,6 +325,8 @@ export class Ch01CiningScene extends UIScene {
   private freshEntry = true;
   /** 战斗返场带回的整份周目快照（`carry`）；开局先恢复它，再建状态/敌人。 */
   private carry: CiningSceneCarry | null = null;
+  /** 从坤宁宫南门洞返回：落回北出口（exit 点旁），朝南。 */
+  private fromKunning = false;
 
   // ------------------------------------------------------------------ 世界
   private bag!: FieldBag;
@@ -513,6 +519,7 @@ export class Ch01CiningScene extends UIScene {
     this.returnData = null;
     this.freshEntry = true;
     this.carry = null;
+    this.fromKunning = false;
     // 场景实例复用：这些一次性闩必须在每次进入时清零（AGENTS §23）。
     this.warping = false;
     this.warp = null;
@@ -606,7 +613,8 @@ export class Ch01CiningScene extends UIScene {
     if (isRecord(data) && Number.isFinite(data.seed)) this.seed = Number(data.seed);
     // 战斗把进战时拿到的 carry 原样带回；预览/正式同一条路。
     if (this.returnData?.carry && isCiningSceneCarry(this.returnData.carry)) this.carry = this.returnData.carry;
-    this.freshEntry = this.restore === null && this.returnData === null && !this.preview;
+    this.fromKunning = isRecord(data) && data.fromKunning === true;
+    this.freshEntry = this.restore === null && this.returnData === null && !this.preview && !this.fromKunning;
   }
 
   override create(): void {
@@ -836,6 +844,14 @@ export class Ch01CiningScene extends UIScene {
       // 3) 保存归约结果（预览不写盘；FieldBag 在 preview 下只写内存样本）。
       this.commitStateNow();
       this.enemies?.resumeAfterReturn(Math.max(REENTRY_GRACE_MS, 0));
+    } else if (this.fromKunning) {
+      // 从坤宁宫南门洞返回：落回北出口旁（可站格），朝南回到宫苑里。
+      const exit = CINING_POINTS.exit;
+      const near = nearestStandable(this.room, exit[0], exit[1]);
+      const pos = tileCenter(this.room, near[0], near[1]);
+      facing = 'down';
+      player.moveTo(pos, facing, false, 0);
+      this.cameras.main.centerOn(pos.x, pos.y);
     } else if (this.preview && this.previewSpot) {
       const tile = this.spawnTile();
       const pos = tileCenter(this.room, tile[0], tile[1]);
@@ -1297,7 +1313,19 @@ export class Ch01CiningScene extends UIScene {
     const feet = this.player.position;
     const inReach = (at: MapPoint): boolean => Math.hypot(at.x - feet.x, at.y - feet.y) <= ACTION_REACH;
     const puzzle = this.puzzles?.action() ?? null;
-    if (puzzle && inReach(puzzle.at)) return { action: puzzle, source: 'puzzle' };
+    if (puzzle && inReach(puzzle.at)) {
+      if (puzzle.label === CINING_PUZZLE_ACTION_LABELS.exit) {
+        const g8Seen = this.state.guidesSeen.includes('g8');
+        if (this.state.completed && g8Seen) {
+          // G8 已播完：北出口动作变为「前往坤宁宫」，直接进下一节。
+          return {
+            action: { label: CINING_EXIT_LEAVE_LABEL, at: puzzle.at, run: () => this.leaveToKunning() },
+            source: 'puzzle',
+          };
+        }
+      }
+      return { action: puzzle, source: 'puzzle' };
+    }
     const pickup = this.enemies?.pickup() ?? null;
     if (pickup && inReach(pickup.at)) return { action: pickup, source: 'pickup' };
     const chest = this.chests?.action() ?? null;
@@ -1331,6 +1359,31 @@ export class Ch01CiningScene extends UIScene {
     const payload = this.preview ? { fromCining: true, preview: true } : { fromCining: true };
     void enterModule(this, 'ch01Kitchen', payload).catch((error: unknown) => {
       console.warn('[ch01-cining] 返回御膳房失败', error);
+      this.expelling = false;
+      this.syncHud();
+    });
+  }
+
+  /**
+   * 前往坤宁宫（北出口 / G8 播完自动调用）：
+   * - `state.completed` 已由 `completeCiningExit()` 写清；
+   * - `commitStateNow()` 提交本区状态（预览只写内存样本）后走统一 `enterModule()`；
+   * - 失败可恢复（`expelling=false`），再次按北出口（「前往坤宁宫」）重试。
+   */
+  private leaveToKunning(): void {
+    if (!this.ready || this.warping || this.expelling || this.pendingBattle !== null) return;
+    this.commitStateNow();
+    this.expelling = true;
+    this.look.reset();
+    this.currentAction = null;
+    this.lastActionSource = null;
+    this.interactAvailable.value = false;
+    this.highlightRing?.setVisible(false);
+    this.questMarkers?.hide();
+    this.syncHud();
+    const payload = this.preview ? { fromCining: true, preview: true } : { fromCining: true };
+    void enterModule(this, 'ch01Kunning', payload).catch((error: unknown) => {
+      console.warn('[ch01-cining] 前往坤宁宫失败', error);
       this.expelling = false;
       this.syncHud();
     });
@@ -2477,6 +2530,8 @@ export class Ch01CiningScene extends UIScene {
         }
       }
       if (dirty) this.commitStateNow();
+      // G8 播完（自然或跳过）→ 直接穿过北宫门进入坤宁宫（预览同样不写盘）。
+      if (id === 'g8') this.leaveToKunning();
     }, false);
   }
 

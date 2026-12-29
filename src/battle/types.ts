@@ -53,8 +53,11 @@ export type Facing8 =
 /** 技能命中范围（v3 语义见 `core/slots.ts` 的 `hitPointsFor`）。 */
 export type SkillHit = 'single-front' | 'front-arc' | 'all-slots';
 
-/** 技能类型：`attack` 伤害招（缺省）；`buff` 辅助；`passive` 被动（不占行动、不进选招）。 */
-export type SkillKind = 'attack' | 'buff' | 'passive';
+/**
+ * 技能类型：`attack` 伤害招（缺省）；`buff` 辅助；`passive` 被动（不占行动、不进选招）；
+ * `summon` 召唤（不造成伤害，由怪物 AI 的执行分支处理，如蒋妃「爱妃懿旨」）。
+ */
+export type SkillKind = 'attack' | 'buff' | 'passive' | 'summon';
 
 /** 战斗状态类型：`buff` 增益 / `debuff` 减益（2026-12-28 邮件 uid=287）。 */
 export type BattleStatusKind = 'buff' | 'debuff';
@@ -169,7 +172,15 @@ export interface BattleUnitSetup {
  * 太监用 `KITCHEN_CAST.eunuch`，禁军用 `KITCHEN_CAST.guard`（都在 `ch01.kitchen` 闭包里）。
  * 攻击帧目前只有 cook/miner 两套；其余走 `playStrike` 的程序化回落（斩击弧/前冲），不阻断回合。
  */
-export type EnemyArtId = 'miner' | 'miner-patrol' | 'miner-guard' | 'cook' | 'eunuch' | 'guard' | 'helper';
+export type EnemyArtId =
+  | 'miner'
+  | 'miner-patrol'
+  | 'miner-guard'
+  | 'cook'
+  | 'eunuch'
+  | 'guard'
+  | 'helper'
+  | 'jiangfei';
 
 /** 怪物行为：追击（默认）或站桩（第一场教程战）。 */
 export type BattleBehavior = 'chaser' | 'stationary';
@@ -179,9 +190,10 @@ export type BattleBehavior = 'chaser' | 'stationary';
  *
  * - `palace`：金殿剧情战（矿工舞台图）；
  * - `kitchen`：御膳房遭遇战（传膳廊舞台图）；
- * - `cining`：慈宁宫庭院遭遇战（宫砖庭院舞台图，2026-12-19 C3）。
+ * - `cining`：慈宁宫庭院遭遇战（宫砖庭院舞台图，2026-12-19 C3）；
+ * - `kunning`：坤宁宫前庭遭遇战 / 养心殿偏门突围战 / 蒋妃 Boss 战（2026-12-29）。
  */
-export type BattleArena = 'palace' | 'kitchen' | 'cining';
+export type BattleArena = 'palace' | 'kitchen' | 'cining' | 'kunning';
 
 export interface BattlePartySetup extends BattleUnitSetup {
   /** 初始点位；不写时第 1 人默认 `left`。 */
@@ -272,6 +284,52 @@ export interface BattleSetup {
     readonly protocolAfterEnemyActions: number;
     readonly protocolDamage: number;
     readonly protocolText: string;
+  };
+  /**
+   * 坤宁宫（2026-12-29）：禁止矿工蚀变。
+   *
+   * 突围战与蒋妃 Boss 战为 true（`applyMinerInfiltration` 原样返回）；普通遭遇不设，
+   * 沿用 10% 蚀变。
+   */
+  readonly noInfiltration?: boolean;
+  /**
+   * 蒋妃 Boss 规则（`battle.ch01.kunning.boss`）。
+   *
+   * - `bossCodexId`：Boss 的图鉴/来源 id（`jiangfei`）；
+   * - `summonSkillId`：召唤技（`jiangfei.yizhi`）；场上存活敌方（含蒋妃）< `summonThreshold`
+   *   且冷却为 0 且有空位时施放；
+   * - `summonCooldown`：施放后需要间隔的自身行动数（1 = 下一次行动不可再召唤，再下一次可召唤）。
+   */
+  readonly bossRules?: {
+    readonly bossCodexId: 'jiangfei';
+    readonly summonSkillId: string;
+    readonly summonThreshold: number;
+    readonly summonCooldown: number;
+  };
+  /**
+   * 养心殿偏门突围战「重重护驾」规则。
+   *
+   * - 任一金吾卫被击倒或累计每满 `everyActions` 次金吾卫行动，场上金吾卫 < `cap` 且有
+   *   空位就立刻补 1 名（模板 `templateCodexId`）；
+   * - 金吾卫累计行动 ≥ `retreatAfterActions`，或 `retreatWhenFull` 且场上同时 `cap` 名
+   *   金吾卫且至少已有 1 次增援 → `state.phase='retreat'` 并发出 `retreat` 事件（只发一次）。
+   */
+  readonly guardReinforce?: {
+    readonly templateCodexId: 'guard-cining';
+    readonly cap: number;
+    readonly everyActions: number;
+    readonly retreatAfterActions: number;
+    readonly retreatWhenFull: boolean;
+  };
+  /**
+   * 固定掉落（如 Boss 战的 `幸福的凝珠 ×1 + 识能碎屑 ×3`）。
+   *
+   * 由 `dropsForEncounter / dropsForSetup` 识别；避免 battle/data 反向依赖 `rpg/drops`。
+   */
+  readonly fixedDrops?: {
+    readonly fragmentId: string;
+    readonly fragmentCount: number;
+    readonly chips: number;
   };
   /**
    * 开场终端卡。
@@ -410,6 +468,13 @@ export type EnemyIntent =
       readonly dodgeDelta: number;
       readonly turns: number;
       readonly text: string;
+    }
+  | {
+      /** 召唤（蒋妃「爱妃懿旨」）：本动不造成伤害，由执行分支挑选空位并生成单位。 */
+      readonly kind: 'summon';
+      readonly skillId: string;
+      readonly skillName: string;
+      readonly text: string;
     };
 
 export type BattleLogTone = 'normal' | 'player' | 'enemy' | 'danger' | 'system';
@@ -423,7 +488,7 @@ export interface BattleLogEntry {
   readonly tone: BattleLogTone;
 }
 
-export type BattlePhase = 'player' | 'enemy' | 'victory' | 'defeat';
+export type BattlePhase = 'player' | 'enemy' | 'victory' | 'defeat' | 'retreat';
 
 /**
  * 攻击命中后的落点选择（解离突刺的非背袭命中）。
@@ -468,6 +533,18 @@ export interface BattleState {
   readonly items: Readonly<Record<string, number>>;
   /** 本场已经用掉的道具（战斗结束提交给 RunState）。 */
   readonly itemsUsed: Readonly<Record<string, number>>;
+  /**
+   * 坤宁宫计数器（2026-12-29）。均为可选：`createBattle` 会初始化 0，旧测试手写 state
+   * 缺失时核心按 `?? 0` 容错。
+   */
+  /** 玩家成功完成的行动次数（用于战斗中插话触发）。 */
+  readonly playerActions?: number;
+  /** 蒋妃「爱妃懿旨」已召唤次数（也决定下一次召唤的种类：偶数次→太监，奇数次→金吾卫）。 */
+  readonly bossSummons?: number;
+  /** 金吾卫（`guard-cining`）累计完成的行动次数（突围战撤退判定）。 */
+  readonly guardActions?: number;
+  /** 突围战通过增援补充的金吾卫数量。 */
+  readonly reinforcementsSpawned?: number;
 }
 
 /** 玩家可执行的操作。怪物的行动由锁定的意图决定（`enemy-act`）。 */
@@ -520,6 +597,9 @@ export type BattleEvent =
       /** 是否暴击；省略 = 未暴击。 */
       readonly crit?: boolean;
       readonly critMultiplier?: number;
+      /** 帝心所钟：原本被指定的蒋妃 id（`targetId/targetSlot` 为实际承伤友方）。 */
+      readonly redirectedFrom?: string;
+      readonly redirectedTo?: string;
       readonly text: string;
     }
   | {
@@ -533,6 +613,24 @@ export type BattleEvent =
       readonly actorId: string;
       readonly actorName: string;
       readonly slot: SlotId;
+      readonly text: string;
+    }
+  | {
+      /** 蒋妃「爱妃懿旨」召唤入场（`actor*` 为施放者蒋妃，`unit*` 为入场单位）。 */
+      readonly kind: 'summon';
+      readonly actorId: string;
+      readonly actorName: string;
+      readonly unitId: string;
+      readonly unitCodexId: string;
+      readonly unitName: string;
+      readonly unitArt: EnemyArtId;
+      readonly slot: SlotId;
+      readonly text: string;
+    }
+  | {
+      /** 突围战成功撤退（不算胜利/战败）；`phase` 已为 `'retreat'`。 */
+      readonly kind: 'retreat';
+      readonly actorId?: string;
       readonly text: string;
     }
   | {
@@ -636,6 +734,9 @@ export type BattleEvent =
       readonly amount: number;
       readonly targetHp: number;
       readonly critDown: number;
+      /** 帝心所钟：攻击道具同样可被相邻友方代承。 */
+      readonly redirectedFrom?: string;
+      readonly redirectedTo?: string;
       readonly text: string;
     }
   | {

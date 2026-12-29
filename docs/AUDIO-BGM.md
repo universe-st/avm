@@ -289,3 +289,9 @@ __avmBgm.bindingOf('ch01-dorm')  // 某场景当前生效的绑定（含改绑�
   SHUTDOWN 清理、解锁补播）代码审计无缺陷；`cining-sound.ts` 的合成机关音（石榫/铜铃/接水/开箱）已有 24 条测试
   覆盖，不复改；`type_blip_*.wav` / `voice_blip_*.wav` 为 22.05kHz 16bit 短 WAV、起音 0ms，符合规范；
   `ch01_bubble_pop` 音量 0.18 为既有实机 tap 调校值，不动；`battle_victory` 为已被胜利曲取代的保留资源，不删。
+
+## 2026-12-29 坤宁宫 BGM / SFX（0.1.127）
+
+- 新增 Boss 曲 `ch01KunningBoss`《小皇帝的心事》：`audio.bgm.ch01_kunning_boss` → `public/assets/audio/bgm/ch01_kunning_boss.mp3`（113.952s，128kbps CBR，48kHz 立体声，−16.4 LUFS，TP −2.5 dBFS，LRA 3.9，1,823,481 B）；`battleEntryBgmId('battle.ch01.kunning.boss')='ch01KunningBoss'`，仅 `battle.ch01.kunning.boss` 使用；Kunning 普通遭遇与突围战仍用《刺王杀驾》`ch01Battle`（`battleEntryBgmId` 对 `battle.ch01.kunning*` 返回 undefined）；探索场景 `ch01Kunning` 仍绑 `ch01Outdoor`。来源：Suno 文本生成（job `amy8q9b4w07cc6c`，方向同《小皇帝的早朝》爱情喜剧变调；平台无音频 cover，非严格原曲变奏），两首候选 B 入选，详见 `docs/ASSET-CREDITS.md` §51。
+- 新增 4 条 SFX（Seed-Audio 真实 take，无兜底；`ch01.kunning` bundle `required:false`）：`audio.sfx.kunning_water_chime`（1.368s，−25.0 LUFS）、`kunning_heart_form`（1.92s，−17.8 LUFS）、`kunning_barrier_shatter`（1.272s，−21.2 LUFS）、`kunning_gate_open`（1.92s，−21.0 LUFS），mono 24kHz 112kbps CBR。场景 `kunning-puzzles.ts` 用以转狮/水心成形/破膜/开门；`playSfx(scene,key,{volume,rate})` 带空 key 保护。
+- 自动指标通过（ffprobe/loudness/峰值/首尾），**尚未人耳试听**。

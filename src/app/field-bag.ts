@@ -22,6 +22,14 @@ import {
   type CiningState,
 } from './cining-state';
 import { openCiningChest as applyCiningChest, type CiningChestDef } from '../rpg/cining-chests';
+import {
+  openedKunningChests,
+  readKunningCarry,
+  readKunningState,
+  writeKunningState,
+  type KunningState,
+} from './kunning-state';
+import { openKunningChest as applyKunningChest, type KunningChestDef } from '../rpg/kunning-chests';
 
 /** 探索场景每次进入重新创建。预览变更仅在本次场景内有效。 */
 export class FieldBag {
@@ -100,6 +108,51 @@ export class FieldBag {
     const next = { ...run, cining: snapshot };
     if (!this.write(next)) return null;
     return readCiningState(next);
+  }
+
+  // ------------------------------------------------------------------ 坤宁宫
+
+  /** 坤宁宫本区的可变工作状态（从周目桶读，缺失/损坏回默认）；场景改完立刻 `saveKunning()`。 */
+  kunning(): KunningState {
+    return readKunningState(this.read());
+  }
+
+  /** 原子提交整份坤宁宫状态（含宝箱已开集合与探索记忆）。失败返回 false，调用方提示即可。 */
+  saveKunning(state: KunningState): boolean {
+    return this.write(writeKunningState(this.read(), state));
+  }
+
+  /** 已开宝箱集合（只读）。宝箱记录存在周目 `kunning.chests`，不占 `run.flags` 的 64 项。 */
+  kunningChests(): ReadonlySet<string> {
+    return openedKunningChests(this.read());
+  }
+
+  kunningChestOpened(id: string): boolean {
+    return this.kunningChests().has(id);
+  }
+
+  /**
+   * 开坤宁宫宝箱：**一次提交**奖励、新品标记与「已领取」；任一步失败整箱保持未开。
+   * `chests` 是地图数据（`KUNNING_CHESTS`），奖励数量只从它取。
+   */
+  openKunningChest(id: string, chests: readonly KunningChestDef[]): ChestResult {
+    const result = applyKunningChest(this.read(), id, chests);
+    if (!result.ok || this.write(result.run)) return result;
+    return { ok: false, message: '开箱保存失败，请重试' };
+  }
+
+  /**
+   * 战斗返场（或预览跨场景重放）：把进战时带走的整份坤宁宫快照接回周目（含已开箱集合）。
+   * `carry` 形状见 `kunning-state.ts` 的 `KunningCarry`（`{ kunning: KunningSnapshotV1 }`）；
+   * 读不懂返回 null，调用方保留周目里现有快照即可。预览只写内存样本，不落盘。
+   */
+  adoptKunningCarry(carry: unknown): KunningState | null {
+    const snapshot = readKunningCarry(carry);
+    if (snapshot === null) return null;
+    const run = this.read();
+    const next = { ...run, kunning: snapshot };
+    if (!this.write(next)) return null;
+    return readKunningState(next);
   }
 
   view(id: ItemId): RunStateV1 {

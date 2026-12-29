@@ -4,6 +4,13 @@ import { hasLineOfSight, tileKey } from '../map/core/vision';
 import { CINING_CHESTS, type CiningChest } from '../map/rooms/ch01-cining';
 import { characterDepth } from '../render/layers';
 import type { CiningAction, CiningContext } from '../scenes/cining-context';
+import {
+  FIELD_CHEST_EXPLORED_ALPHA,
+  FIELD_CHEST_RADIUS,
+  canReachFieldChest,
+  chestFeetY,
+  fieldChestVisible,
+} from './chest-field';
 import { ChestView } from './chest-view';
 
 /**
@@ -24,16 +31,9 @@ import { ChestView } from './chest-view';
  * - 已领取记录存 `run.cining.chests`，**不占 `run.flags` 的 64 项上限**。
  */
 
-/** 交互半径：进入宝箱中心 120 设计 px 且视线畅通（与厨房同值）。 */
-export const CINING_CHEST_RADIUS = 120;
-
-/** 已走过但当前不在视野：已开箱仍可辨认，压成半透明。 */
-export const CINING_CHEST_EXPLORED_ALPHA = 0.55;
-
-/** 宝箱底部在格内偏下（脚底排序用）：与厨房一致，画格中心往下半格。 */
-function chestFeetY(centerY: number, tileSize: number): number {
-  return centerY + tileSize / 2;
-}
+/** 交互半径 / 探索记忆压亮与厨房、坤宁宫同一份口径（见 `chest-field.ts`）。 */
+export const CINING_CHEST_RADIUS = FIELD_CHEST_RADIUS;
+export const CINING_CHEST_EXPLORED_ALPHA = FIELD_CHEST_EXPLORED_ALPHA;
 
 export interface CiningChestView {
   readonly def: CiningChest;
@@ -56,8 +56,7 @@ export function ciningChestVisible(
   visible: ReadonlySet<string>,
   explored: ReadonlySet<string>,
 ): boolean {
-  if (visible.has(key)) return true;
-  return opened && explored.has(key);
+  return fieldChestVisible(key, opened, visible, explored);
 }
 
 export class CiningChests {
@@ -189,5 +188,5 @@ export function canReachCiningChest(
   feet: { readonly x: number; readonly y: number },
   box: { readonly x: number; readonly y: number },
 ): boolean {
-  return distance(feet, box) <= CINING_CHEST_RADIUS && hasLineOfSight(room, feet, box);
+  return canReachFieldChest(room, feet, box, CINING_CHEST_RADIUS);
 }

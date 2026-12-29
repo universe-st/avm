@@ -1,0 +1,197 @@
+# 第一章第四节《坤宁宫》落地记录
+
+> 状态：已实现并接入正式流程（2026-12-29，版本 0.1.127 / versionCode 128，随发布提交入库）。设计依据：[PLAN-KUNNING-PALACE.md](PLAN-KUNNING-PALACE.md)（2026-12-29 第二版）。逐字剧本真值在 `src/story/ch01-kunning.ts`，本文只做落地索引与口径说明，不复制台词。
+
+## 1. 交付范围
+
+- 64×88 格露天宫苑（10 分区、56 件立物、22 宝箱、12 巡逻、2 剧情哨兵、3 条进前庭路线）。2026-12-29 用户反馈返工：摊棚（stall）全部移除；8 种立物改由游戏素材大师（Seedream 5.5 原生透明）生成；废稿匣（draft-box）不再单独画，直接复用御膳房 / 慈宁宫同款宝箱 `chest_closed.png`（见 §11）。
+- 六幕 15 段逐字剧本（73 行）与演出 cue；手谕线索只作爱心/水滴暗示。
+- 六狮泉池心形机关（必须先偷听 + 看过手谕 + 在池边显影后才能转动；四向转动、顺时针、六狮全对齐开门）。
+- 军师/心理防线：正殿内门「心防」膜（靠近触发 2-B、对齐后自动破开）。
+- 三场战斗：普通遭遇（`battle.ch01.kunning`）、养心殿偏门突围战（`battle.ch01.kunning.gate`，增援+自动撤退）、蒋妃 Boss 战（`battle.ch01.kunning.boss`，帝心所钟 / 爱妃懿旨 / 凤袖斥退、HP 归零即胜、幸福凝珠×1+识能碎屑×3、BGM《小皇帝的心事》）。
+- 战斗插话 5-A / 5-B（开战后与蒋妃 ≤70% HP 各一次）、突围插话 1-D、战后 5-C 偷袭变身蒋妃（形态保留为 8 向行走+静态）。
+- 蒋妃形态通过养心殿偏门（巡逻垂首让路、门禁 6-A、白场收束结束卡），坤宁宫标记 `completed`。
+- 慈宁宫北出口 G8 后直接进入坤宁宫；坤宁宫南门洞可返回慈宁宫（落回北出口旁，朝南）。
+- 存档：3 槽新增 `ch01Kunning` / `battleKunning` 模块识别与 `kunning` 状态快照；检查点 `kunning.explore` / `kunning.done`。
+
+## 2. 地图真值
+
+真值：`src/map/rooms/ch01-kunning.ts`（ASCII 64×88、`KUNNING_ROOM` 全关基准、`kunningRoom(state)`、`validateKunningData()`）；底图合成：`tools/compose-kunning-map.py` → `src/world/kunning-map.gen.ts`、`public/assets/img/map/ch01/kunning/{terrain-0..19.webp,standees/*.webp}`（立物 webp 为游戏素材大师生成的只读输入，compose 不再重画；`draft-box` 读 `public/assets/img/ui/ch01/kitchen/chest_closed.png`）。护栏：`test/kunning-map.test.ts`（19 条）。
+
+### 2.1 关键点位
+
+| 名称 | 格坐标 `[col,row]` | 说明 |
+| --- | --- | --- |
+| `spawn` / `ciningReturn` | `[32,86]` | 出生点，南端门洞前（门洞 row 87 cols 31–33 恒开） |
+| `frontPoolCenter` | `[32,44]` | 六狮泉池中心（池心石桥可站） |
+| `innerGate` | `[32,22]` | 正殿内门（门格 cols 30–34 × rows 21–22，共 10 格，`innerOpen` 控制） |
+| `yangxinGate` | `[56,20]` | 养心殿偏门前（门格 row 18 cols 55–57，`yangxinOpen` 控制） |
+| `eavesdrop` / `eavesdropWall` | `[12,51]` / `[14,51]` | 西宫墙外巷绿篱拐角偷听站位 / 墙内剪影提示格 |
+| `wastePile` | `[56,47]` | 御笔废谕堆互动站位（堆在 `[55,46]` 的 edict-pile） |
+| `drafts` | `[52,44] [46,39] [51,56]` | 3 份可翻看废稿（回字内院 NW、西外廊、南外廊） |
+| `lions` | `[29,39] [35,39] [29,44] [35,44] [29,49] [35,49]` | 六狮座 `o` 格，顺序 upperLeft, upperRight, middleLeft, middleRight, lowerLeft, lowerRight |
+| `southWestSafe` | `[10,79]` | 突围战撤退落点 |
+| `bossDefeatRespawn` | `[32,50]` | Boss 战败重来落点 |
+
+其余门洞：`moonWest` cols 19–20 × rows 39–41、`moonEast` cols 44–45 × rows 39–41、`outerGate` row 61 cols 31–33（均常开）。`KUNNING_POINTS.innerGateDoor` / `yangxinDoor` 为门格数组。
+
+### 2.2 分区（10）
+
+`southEntrance`（南入口·承露夹道）、`southStreet`（外廓南横街）、`hydrangeaCourt`（西南海棠影壁院）、`westAlley`（西宫墙外巷·偷听角）、`backlane`（东南值房后巷）、`edictCourt`（东宫墙外巷·御笔废谕偏院）、`yangxinAlley`（养心殿偏门·长夹道）、`forecourt`（坤宁宫前庭外院/东西回廊）、`poolCore`（前庭核心·六狮泉池）、`innerGate`（正殿内门）。另含未单列的中轴夹道与东侧折巷。
+
+### 2.3 宝箱与巡逻
+
+- 22 箱 `ch01.kunning.01..22`，按区：南横街 4、海棠影壁院 3、西巷 3、后巷 2、废谕偏院 4、前庭 4、回廊/支巷 2；`chips` 1–3，全部可达、两两欧氏距离 ≥5。
+- 12 巡逻（7 太监·幻影 + 5 金吾卫）：`south.0/1/2`、`hydrangea`、`west.alley`、`backlane.guard`、`edict.eunuch`、`edict.guard.0/1`、`court.eunuch`、`court.guard.0/1`；不跨墙、不进泉池安全区。
+- 2 剧情哨兵：`yangxin.guard.0 @ [54,20]` 朝右、`yangxin.guard.1 @ [58,20]` 朝左，不进巡逻表。
+- 连通性（2026-12-29 立物返工后重测）：全关基准 2258 可走格、spawn 可达 2223 格（唯一不可达是内门未开时的殿内 35 格）；两门全开 2271 格同一连通域。立物 56 件（9 种）223 个探针格全部在 `#/o`，零落可走格。移走摊棚 / 旧轮廓后释放的格已开放为可走；2 格新成死角的 `o`（[21,23]/[43,23]）封回墙体 `#`；宝箱 03 移至 [23,75]、19 移至 [41,23]、20 移至 [23,23] 以保持「至少两面被墙/水/立物挡住」。底图 20 块 768×864（约 3.74 MB）。
+
+## 3. 状态、背包、存档与进度
+
+- `KunningState` / `KunningSnapshotV1`（`src/app/kunning-state.ts`）：`openingSeen / eavesdropSeen / edictClue / draftsRead(1..3) / lionIntroSeen / barrierSeen / lions[6] / breakoutSeen / gateInterrogated / bossDefeated / jiangfeiForm / completed / hasWitnessedTransformation / cleared / respawnMs / explored / chests`。`sanitizeKunningSnapshot` 白名单校验；`jiangfeiForm ⇒ bossDefeated`；`completed ⇒ bossDefeated && jiangfeiForm`；`cleared` 去重 ≤64；`explored` ≤4096；`chests` 仅 01..22 ≤32；`draftsRead` 仅 `draft.1..3`；`respawnMs` 只保留已清除 id、0..30000（缺失/异常按 30000，超限夹 30000）。
+- 巡逻清除/重刷：`clearKunningPatrol(state,id,now?)` 就地写 `cleared` 与 `respawnMs=30000`；`tickKunningRespawns(state,dtMs)` 回 `{ state, respawned }`，到 0 移除 cleared 与记录；只在世界推进段倒数（对话/菜单/战斗冻结）。
+- 通行派生：`kunningRoomState(state)` → `{ innerOpen: areKunningLionsAligned(lions), yangxinOpen: state.completed === true }`。
+- 周目：`RunStateV1.kunning?`（`src/rpg/run-state.ts`）；`FieldBag.kunning()/saveKunning()/kunningChests()/openKunningChest()/adoptKunningCarry()`（`src/app/field-bag.ts`）；`run-store.ts` 序列化补 `kunning` 缺省 `newKunningSnapshot()`；宝箱开箱真值 `src/rpg/kunning-chests.ts`（`openKunningChest`）。
+- 模块与存档：`src/app/modules.ts` 增 `ch01Kunning`、`battleKunning`；`src/app/save/kunning-save.ts` + `schema` / `save-availability` / `restore-plan` 支持 `ch01Kunning`、`battleKunning`；存档缩略图 `img.ui.save.kunning`（96×96，`public/assets/img/core/save_kunning.webp`）。
+- 检查点（`src/app/progress.ts`）：`kunning.explore`「坤宁宫 · 探索宫苑」、`kunning.done`「第一章 · 第四节 完」；`ContinueDestination.module` 含 `ch01Kunning`，两检查点均 `{ module:'ch01Kunning', data:{ resume:'explore' } }`。
+- 护栏：`test/kunning-state.test.ts`（26）、`test/kunning-puzzle.test.ts`（18）、`test/kunning-chests` 相关、`test/progress.test.ts`、`test/run-state*.test.ts` 等。
+
+## 4. 六狮谜题真值
+
+真值：`src/map/core/kunning-puzzle.ts`。六狮顺序 `upperLeft, upperRight, middleLeft, middleRight, lowerLeft, lowerRight`；初值 `[1,2,0,3,2,0]`，目标 `[0,0,3,1,1,3]`，顺时针按压次数 `[3,2,3,2,3,3]`（0=北/1=东/2=南/3=西，方向 `kunningDirectionName`）。
+
+- 阶段判定 `kunningPuzzleStage(state)` 顺序：`completed → done`；`jiangfeiForm → gate`；`bossDefeated && !jiangfeiForm → form`；`!eavesdropSeen → findClue`；`!edictClue → edict`；未全对齐 → `fountain`；全对齐 → `barrierSeen ? 'boss' : 'barrier'`。先决条件优先于脏档里「六狮对齐但没偷听/没手谕」。
+- 转动 `rotateKunningLion(state|arr,index)`：对象入参就地更新 `state.lions`；必须 `edictClue===true` 且未锁定（`lionsLocked` / `gate` 阶段锁定），返回 `{ ok, reason, index, from, to, lions, aligned, solved, doorOpen }`；裸数组入参不做线索校验。
+- `completeKunningGate(state)`：设 `completed=true`，幂等（`completed | already-complete`）。
+- 自动目标 `kunningAutoObjective(state)` 取 `src/story/kunning-text.ts` 的 `KUNNING_OBJECTIVES`（findClue/edict/fountain/barrier/boss/form/gate/done）；动作与通知真值 `KUNNING_ACTIONS` / `KUNNING_NOTICES`。
+
+## 5. 剧本、演出与场景接线
+
+- 逐字剧本：`src/story/ch01-kunning.ts`，15 段 73 行：`opening`（3 对白+1 系统）、`gateUnmasked`、`gateInterrogate`、`gateRetreat`（3）、`escapeReturn`（3）、`barrier`、`eavesdrop`（5）、`edictPile`、`clueFound`（4）、`fountainIntro`、`fountainSolved`（7，蒋妃 4 句）、`bossTalkA`、`bossTalkB`、`bossFinish`、`gatePass`（8）。每段 `beats[{id,line?|cue?}]` 按序播放；`KUNNING_CUES` 25 个必需 cue + 辅助 `guards-surge / flashback-shatter / guards-rush / resolve-grip` 等；`KUNNING_SCRIPT_META` 给每段句数；`KUNNING_ALL_CUES`。对话立绘对位登记 `src/story/portraits.ts`（蒋妃/周全（蒋妃形态）→ jiangfei；太监甲/乙、金吾卫/甲/乙、周全（回忆）、郑卿（回忆））。
+- 探索场景：`src/scenes/ch01-kunning-scene.ts`（约 3.4k 行）+ 世界模块 `src/world/kunning-{garden,enemies,puzzles,chests,overhead,script-cues,map.gen,context}.ts`、`src/actors/kunning-jiangfei.ts`、`src/map/core/kunning-{puzzle,enemy-rules}.ts`。场景触发链：
+  1. `opening` 开幕（`openingSeen`；预览 `phase=opening`）。
+  2. 到达养心殿偏门前（未变身）：未化身太监靠近 → `gateUnmasked`（喝退/警告）；顶着太监伪装靠近 → `gateInterrogate` 盘问（结束后 `gateInterrogated=true`）→ 自动 `requestBattle({mode:'gate'})` 进入突围战；战内到撤退条件后由战斗场景播 `gateRetreat` 3 行并白闪返回；返场只播 `escapeReturn`（`breakoutSeen`），落 `southWestSafe`。`battle.gate` 真战败（极端）同样落 `southWestSafe` 并可直接按已撤离处理。
+  3. 心防：靠近内门（`!aligned`）触发 `barrier`（`barrierSeen`；弹回 + 刺膜特效；`edictClue` 前/后可重复提示）。
+  4. 偷听：到 `eavesdrop` 自动 `eavesdrop`（`eavesdropSeen`）。
+  5. 废谕堆：互动 `edictPile` → `clueFound`（`edictClue=true`，线索卡/提示）；`drafts` 3 处可翻看废稿（`draftsRead`）；泉池池底水痕仅在 `edictClue` 后显影（`lionIntroSeen`）。
+  6. 泉池：首次进入并已得手谕触发 `fountainIntro`（`lionIntroSeen`）；六狮可转；全对齐触发 `fountainSolved`（水心成形、`KUNNING_ASSET_KEYS.sfx.heartForm/barrierShatter/gateOpen`、心防崩解、朱门开启、蒋妃登场）→ 自动进入 Boss 战（`enterModule('battleKunning', { encounterId: boss, returnTo:'kunning', carry:{run}, point: bossDefeatRespawn 世界坐标, allowReturn:true, preview })`）。
+  7. Boss 战返场 `outcome:'boss-victory'` → 落 `bossDefeatRespawn`，`deferAfterEntry` 播 `bossFinish` 5-C（`bossDefeated/jiangfeiForm/hasWitnessedTransformation=true`，外观切蒋妃、`saveProgress('kunning.explore')`）。
+  8. 蒋妃形态：巡逻/哨兵垂首让路（不引战、不涨警觉）；靠近养心殿偏门触发 `gatePass` 6-A（`gateInterrogated`，门开、白场收束、`completed=true`、`saveProgress('kunning.done')`、结束卡；预览保留卡）。
+  9. 普通巡逻遭遇：`enterModule('battleKunning', { encounterId: CH01_KUNNING_BATTLE_ID, encounter: { chasers, kinds, initiative, chase, clearedIds, ... }, returnTo:'kunning', carry:{run}, point: 遇敌点, clearedIds, preview, allowReturn:true })`；返场 `outcome:'victory'|'defeat'`、`cleared` 写 `clearKunningPatrol`（`respawnMs=30000`），`defeat` 落回点。
+  10. 南门返回：互动 `ciningReturn` → `enterModule('ch01Cining', { fromKunning:true, ... })`（回北出口旁朝南；不重播 G8/开幕）。
+- 预览/调试：舞台 `scene.ch01.kunning` 支持 `phase=opening|explore|gate|eavesdrop|edict|fountain|barrier|boss|form|done`、`spot=`（entrance/southStreet/hydrangea/westAlley/eavesdrop/backLane/edict/yangxin/court/pool/inner/return/lion0..5/`col,row`）。DEV 下 `window.__avmKunning()` 返回只读快照（`phase/player/state/dialogue/enemies/puzzle/garden/lastActionSource/scriptLog/cueLog/...`），`preview/debug` 时附带 `teleport(col,row) / interact() / attack() / advance() / skipDialogue() / skipScript() / openMap() / closeMap() / setExposure() / setDisguise(ms) / forceState(partial)`。`*` 实测提示：`formatStealthCountdown` 输出 `0:03` 等，勿写 `03`。
+- 慈宁宫联动：`src/scenes/ch01-cining-scene.ts` 增 `fromKunning` 落点（北出口旁朝南，不重置北出口对话）、G8 播完/北出口动作 `前往坤宁宫` 调 `leaveToKunning()`；失败 `expelling=false` 可重试。`src/story/ch01-cining-guide.ts` 的北出口标签改「前往坤宁宫」。
+- 注册：`src/app/scene-keys.ts` 加 `ch01Kunning`；`src/app/modules.ts` 加 `ch01Kunning`/`battleKunning`；`src/dev/stage-catalog.ts` 加 `scene.ch01.kunning`、`battle.ch01.kunning`、`battle.ch01.kunning.gate`、`battle.ch01.kunning.boss`；`src/main.ts` 注册场景。
+
+## 6. 战斗规则、数据与场景演出
+
+真值：`src/battle/data/kunning-battle.ts`、`kunning-encounter.ts`、`kunning-gate-battle.ts`、`kunning-boss-battle.ts`、`src/battle/core/{battle,ai,slots}.ts`、`src/battle/data/skills.ts`、`src/rpg/drops.ts`、`src/battle/bgm.ts`；场景接线：`src/scenes/battle-ch01-scene.ts`、`src/battle/kunning-scene-plan.ts`、`src/ui/battle-ch01-modals.ts`。护栏：`test/battle-kunning-boss.test.ts`（28）、`test/battle-kunning-gate.test.ts`（8）、`test/battle-kunning-encounter.test.ts`（15）、`test/battle-kunning-scene-wiring.test.ts`（19）+ 既有 battle 回归。
+
+### 6.1 三场 setup
+
+| 场次 | id / 模块 | 布局 | 规则 |
+| --- | --- | --- | --- |
+| 普通遭遇 | `battle.ch01.kunning` / `battleKunning` | 动态 `buildKunningEncounter(input)`：`chasers`（默认 1，预览 4/8）→ 2×追击数、场上上限 4、reserve 补位；`kinds` 仅 eunuch/guard；玩家在左 | `arena:'kunning'`；不蚀变豁免（`applyMinerInfiltration` 率 10% 蚀变为三种矿工）；BGM 绑定《刺王杀驾》`ch01Battle`；真实队伍/道具由 `RunState` 覆盖（`buildPartyFromRun` + `run.inventory`）；胜利按敌掉落、战败 10% 经验回满血 |
+| 养心殿偏门突围战 | `battle.ch01.kunning.gate` / `battleKunning`（静态 `CH01_KUNNING_GATE_BATTLE`，`buildKunningGateBattle`） | 金吾卫 `center` + `upperRight`；蒋妃未在场 | `noInfiltration:true`；`guardReinforce:{cap:4, everyActions:2, retreatAfterActions:4, retreatWhenFull:true}`：玩家每次行动后每死 1 金吾卫补 1（存活<4、有空位），每 2 次金吾卫行动补 1；`guardActions>=4` 或存活 4 且已有增援 → `phase='retreat'`；**撤退≠战败**：不结算、不发经验/掉落、保持 HP；结算面板不出现；节点 `gateRetreat` 对白后白闪返场 `outcome:'retreat'` |
+| 蒋妃 Boss | `battle.ch01.kunning.boss` / `battleKunning`（静态 `CH01_KUNNING_BOSS_BATTLE`，`buildKunningBossBattle`） | 我方默认队形（`buildPartyFromRun(slot:'left')` + 小白，位于左侧），蒋妃 `right`、金吾卫 `center`、太监 `upperRight`、`lowerRight` | `noInfiltration:true`；`bossRules`；蒋妃 120 HP / 攻10 / 防4 / 速7 / 闪0 / 暴5 / Lv6，`stationary`，技能 `jiangfei.dixin`（被动）、`jiangfei.yizhi`（召唤，冷却 1）、`jiangfei.fengxiu`（power .65 单点正面）；随从 `chaser`；HP≤0 立即 `phase='victory'`（不论随从存活）；`fixedDrops:{fragmentId:'emo.happy.bead', fragmentCount:1, chips:3}` + 固定掉落覆盖普通累加；BGM `ch01KunningBoss` |
+
+### 6.2 三技能口径
+
+- **帝心所钟**（`jiangfei.dixin` passive）：仅当攻击目标带该被动（或 `codexId/art==='jiangfei'` 且技能表含 passive）且与蒋妃网格距离 1 内有其他存活友方时，单体普通攻击/解离突刺/破釜突刺/攻击道具改由友方代承；`hit==='all-slots'` AoE 不转移。承伤顺序 `KUNNING_REDIRECT_PRIORITY = [...MIDDLE_SEVEN_SLOTS, ...CORNER_SLOTS]`；蒋妃 `right` 的相邻点为 `upperRight / upperFarRight / center / lowerRight / lowerFarRight`，代承优先序 `upperRight → center → lowerRight → upperFarRight → lowerFarRight`。实际受击按承伤友方 slot/facing 重算防/闪/背袭/落位；事件 `targetId/targetSlot` 为承伤友方并带 `redirectedFrom/redirectedTo`；日志「帝心所钟：<友方> 替蒋妃挡下了攻击。」；`previewPlayerAttack` 同步返回实际目标与转移字段。场景 `animateAttack` 打实际承伤友方，叠金色护盾/光链/「帝心所钟」小字（不闪蒋妃），目标预览追加「帝心所钟：将由友方代承」，蒋妃名牌追加「· 帝心所钟」。
+- **爱妃懿旨**（`jiangfei.yizhi` summon，冷却 1）：仅当存活敌方（含蒋妃）< `summonThreshold=3` 且冷却就绪且中间七点/蒋妃相邻有空位时为意图；召唤类型按 `bossSummons % 2 === 0 ? 太监·幻影 : 金吾卫`（第 1 次太监、第 2 次金吾卫、第 3 次太监…），满血、`gauge=0`、朝左、id 为下一个 `<codexId>#N`，只入 `state.enemies`（不进 reserve）；发 `summon` 事件 `{kind,actorId,actorName,unitId,unitCodexId,unitName,unitArt,slot,text}` + 日志；`bossSummons++`。冷却实现为技能表/`bossRules` 写 1、行动后写 `cooldowns[id]=base+1=2` 抵消 `beginTurn` 预减（行为＝隔一次自身行动，不能连发）。无空位/冷却中等待，不移动。
+- **凤袖斥退**（`jiangfei.fengxiu`）：存活敌方 ≥3 且玩家与蒋妃网格相邻 → 对相邻玩家单点正面 0.65 伤害；不相邻或人数不足/冷却时端坐等待；永不移动。
+- `SkillKind` 加 `'summon'`；`EnemyIntent` 加 `summon` 变体（`formatIntent` 已支持）；图鉴技能标签 `battle-ch01-modals.ts` 补「召唤」；`EnemyArtId` 加 `'jiangfei'`、`BattleArena` 加 `'kunning'`、`BattlePhase` 加 `'retreat'`。
+
+### 6.3 战斗场景演出（`battle-ch01-scene.ts`）
+
+- 舞台：`BATTLE_ASSET_KEYS.stage.kunningCourt`（720×1280 坤宁宫前庭殿前石阶），暖金/粉白斜光束+浮尘；`enemyArtFor('jiangfei')` 用 `BATTLE_ASSET_KEYS.jiangfei.dirs` + `BATTLE_JIANGFEI_ART`（0.458、371、shadow 104）、`BATTLE_JIANGFEI_ATTACKS`（`attack_fengxiu` hitFrame 3 / originX 0.71；`cast_yizhi` hitFrame 4 / originX 0.5；55ms×12）；缺图回退 guard；`BATTLE_HEAD_KEYS.jiangfei` 头像已接入行动表/图鉴。
+- `summon` 动画：暖金/粉白光柱+光环+「爱妃懿旨」小字显形落位；`reinforce` 用 `actorId` 从 `state.enemies` 查新单位生成（真实浏览器实测 `guard-cining#3`）；`attack.redirectedFrom/redirectedTo` 表现见 6.2；`retreat` 事件→`handleKunningRetreat()` 只播 3 行 `gateRetreat` → 隐藏 HUD → 白闪/淡出 → `enterModule('ch01Kunning', {retry:'explore', victory:false, retreat:true, outcome:'retreat', battleId:gateId, cleared:[], point:launchPoint, carry:{...carry, run:this.run}, preview})`，全程不调 `settleBattleOnce`、不判败、不发经验/掉落、不播胜败曲/结算面板、不接受操作。
+- 5-A / 5-B：`afterAction` 下一次回合开始前判定，`nextKunningBossTalk` 纯函数（`kunning-scene-plan.ts`）：5-A `!aPlayed && phase 非终局 && state.playerActions>=1`（4 行）；5-B `aPlayed && !bPlayed && bossHp>0 && bossHp<=floor(bossMaxHp*0.7)=84`（6 行）；同次行动同时跨过两阈值按 5-A→5-B 补播；Boss 归零直接胜利，不补播 5-B；播话期间 `busy/actionsDisabled` 冻结输入，播完续 `beginTurn()`。台词取 `KUNNING_SCRIPT.bossTalkA/B.lines`。
+- 结算/返场：`dropsForSetup(this.setup)`；预览内存周目 `settleKunningPreviewRun`；Boss 胜利/战败、gate 真战败、普通遭遇统一 payload `{retry:'explore', victory, outcome, battleId, cleared, point, carry:{...carry, run:this.run}, preview}`；Boss 胜利 `outcome:'boss-victory'` → 探索场景播 5-C；普通遭遇 `cleared` 清巡逻；按钮文案「回坤宁宫」。
+- 预览：`phase=victory` 的 Boss 预览用 Lv10 演示周目 `KUNNING_BOSS_VICTORY_PREVIEW_LEVEL=10` + `kunningBossVictoryPreviewRun()`，真实 reducer 打穿（打不赢退回 mid）；`phase=mid` 用 `buildKunningBossMidPreview`（真实 `createBattle + startNextTurn`，不把玩家从 right 挪走）避免与蒋妃 right 冲突；普通遭遇预览 `enemies=4|8`、`kinds`、`initiative`、`chase`、`infiltrate`；gate 预览 `phase=mid/victory/defeat`。
+- 调试快照 `__avmBattle()` 增 `setupId / arena:'kunning' / returnTo / kunningCarryKeys / kunningHasCarryRun / kunning{encounterId,encounter,returnTo,clearedIds,bossTalkAPlayed,bossTalkBPlayed,gateRetreatStarted} / playerActions / bossSummons / guardActions / reinforcementsSpawned / bossHp / bossMaxHp / redirected`。
+
+### 6.4 掉落与 BGM
+
+- `dropsForEnemy('jiangfei') = { fragments:{'emo.happy.bead':1}, items:{chip:3} }`；`dropsForSetup(setup)`（别名 `dropsForKunningSetup`）对 gate 空、boss 固定、普通逐敌累加；`dropsForEncounter(enemies, setup?)` 传 setup 按上；测试验证 boss 不累计随从掉落。
+- `battleEntryBgmId('battle.ch01.kunning.boss') = 'ch01KunningBoss'`；其它 `battle.ch01.kunning*` 返回 `undefined`（场景绑定 `ch01Battle`，即《刺王杀驾》）；胜利/失败曲沿用 `ch01Victory`/`ch01Defeat`。BGM 曲目登记 `src/audio/bgm-tracks.ts`（`ch01KunningBoss`：标题《小皇帝的心事》，`ch01Kunning` 场景探索仍绑 `ch01Outdoor`）。
+- 注：`stage-catalog` 普通遭遇的 `chase` 选项描述虽提到追击曲，当前 `battleEntryBgmId` 对 Kunning 普通遭遇一律走 `ch01Battle`（与厨房追击曲不同）；已在遗留项记录，未在本轮改 core。
+
+## 7. 资源、生成与登记
+
+- bundle（`src/assets/bundles.ts`）：`ch01.kunning`（20 底图 + 8 张 AI 立物 webp + 线索图 + 蒋妃 8 向静态/8 向行走/2 技能帧条/头像 + 4 SFX + 存档缩略图；`draft-box` 复用 `ch01.kitchen` 依赖提供的 `img.ui.ch01.kitchen.chest.closed`，`stall`/`draft-box` 独立 key 与 bundle 条目已删）；`battle.kunning`（战斗舞台 `kunning_court.webp` + 蒋妃战斗素材/帧条/头像）；`ch01.portraits` 增 `jiangfei`（`portrait_jiangfei.png`）；`core` 增 `img.ui.save.kunning`；`ch01.bgm` / `battle.kunning` 依赖关系以 `modules.ts` / `stage-catalog.ts` 为准（`ch01Kunning.requires` 含 `ch01.outdoor`、`ch01.portraits`、`ch01.cining` 复用的太监/金吾卫素材；`battleKunning` 复用 `battle.kitchen` 的太监/金吾卫帧）。
+- key 常量：`src/assets/keys.ts` 的 `KUNNING_ASSET_KEYS`、`BATTLE_ASSET_KEYS.jiangfei`、`BATTLE_ASSET_KEYS.stage.kunningCourt`、`BATTLE_JIANGFEI_ART`、`BATTLE_JIANGFEI_ATTACKS`、`BATTLE_HEAD_FOR_ART.jiangfei`、`PORTRAIT_ASSET_KEYS.jiangfei`、`KUNNING_WALK_FRAME`（224×400×18）。
+- 素材来源与 job 见 `docs/ASSET-CREDITS.md` §51；`assets-src/kunning/jiangfei-manifest.json` 为全量哈希/帧参数/降级记录（`right=left` 镜像、`up_right=up_left` 镜像，原视频 0.75s 后背景变色/转向弃用；`cast_yizhi` 采用固定锚定单缩放 + 椭圆羽化光效窗，非完整大环）。
+- 音频：BGM `public/assets/audio/bgm/ch01_kunning_boss.mp3`（113.952s / 128kbps CBR / 48kHz 立体声 / −16.4 LUFS / TP −2.5 dBFS，Suno job `amy8q9b4w07cc6c`）；SFX `kunning_water_chime.mp3` 1.368s、`kunning_heart_form.mp3` 1.92s、`kunning_barrier_shatter.mp3` 1.272s、`kunning_gate_open.mp3` 1.92s（Seed-Audio 真实 take，无兜底）。auto 指标通过，**尚无人耳试听**（上线前建议人工听一遍）。
+- 生成工具：`tools/make-jiangfei-portrait.py`、`tools/kunning-assets/*.py`（10 个）、`tools/compose-kunning-map.py`、`tools/kunning_art.py`；证据 `.evidence/kunning-assets/`（65 项）、`.evidence/kunning-map/`。
+- 清单：`pnpm assets:scan`（506 文件 → `src/assets/catalog.gen.json`）、`pnpm assets:check`（499 key/499 URL；1 条历史 unreferenced `cining/silk-2.webp`，非本轮）。
+
+## 8. 自动化测试与阶段证据（截至实现完成）
+
+| 范围 | 结果 |
+| --- | --- |
+| `pnpm typecheck` | 通过（收尾时由 lead 复核） |
+| 新地图/状态/谜题/剧本 | `kunning-map` 19、`kunning-state` 26、`kunning-puzzle` 18、`ch01-kunning-script` 34、`kunning-enemies-rules` 10 全通过 |
+| 新战斗核心/场景 | `battle-kunning-boss` 28、`battle-kunning-gate` 8、`battle-kunning-encounter` 15、`battle-kunning-scene-wiring` 19 全通过 |
+| 新探索场景 | `ch01-kunning-scene-wiring` 13 通过；scene 实机脚本 `.evidence/kunning-scene/flow-report.json` 15 用例通过、console error 0 |
+| 全量 vitest（阶段） | 318 文件 / 3436 用例全通过（battle-scene 交付时；此后场景打磨再由 lead 全量复跑） |
+| 实机 | 探索场景 390×844 DPR2 冒烟/流程（`.evidence/kunning-scene/`）；战斗 10 个预览用例 390×844 DPR2 console error 0（`.evidence/kunning-battle/`）；Boss mid BGM `ch01KunningBoss`、蒋妃纹理/缩放/攻防转移/召唤/增援/撤退均已验证 |
+
+## 9. 验收与发布（收尾追加）
+
+见文末「收尾验收记录」。
+
+## 10. 已知取舍 / 遗留项
+
+1. Boss `phase=mid` 预览与蒋妃 `right` 冲突在场景侧用 `buildKunningBossMidPreview` 绕过，未改核心 `preview.ts`。
+2. Kunning 普通遭遇 `chase=true` 时仍播 `ch01Battle` 而非厨房追击曲（`battleEntryBgmId` 返回 undefined）；如需追击曲另行改 core。
+3. BGM/SFX 仅客观指标与自动审核，无人耳试听；`cast_yizhi` 光环收束为周身光晕，非原生完整大环；`up` 行走首帧 360h/底390 略矮于其它向（364–371h）。
+4. Boss 战演示 victory 预览用 Lv10（设计上 Lv1 演示队打不穿），正式流程按玩家实际周目等级；是否需要进一步平衡关注真机试玩反馈。
+
+## 11. 2026-12-29 用户反馈返工（立物 AI 重做 / 移除摊棚 / 复用宝箱与公共逻辑）
+
+用户原话：
+> 你的邮件附件02-standees.png里有些素材是直接画的？有些不好看，改成游戏素材大师生成吧。
+> 还有这图上面那个stall太莫名其妙了，不要这个物件。
+> 还有宝箱之类的不应该和之前的地图用一个素材吗？
+> 新地图应该尽量复用以前地图的代码、架构和逻辑。
+
+### 11.1 8 种立物全量改由游戏素材大师生成
+
+- 旧 `tools/kunning_art.py` 的 Pillow 程序绘 10 种立物全部废弃（`tools/kunning_art.py` 已裁剪为只保留 `K` 配色表，无任何 `draw_*` / `standee` 绘制函数）；`tools/compose-kunning-map.py` 不再生成或覆写立物 webp，只**只读校验** AI 图尺寸/alpha 并烘进 preview / 探针（`standee_image(name)` / `STANDEE_SOURCE_SIZES`）。
+- 8 种生成走 `game_material.action=call` 的 image 模块：`createImageJob` → `saveImageJob`（2K、Seedream 5.5、keyBackdrop=transparent、count:1、prompt 含「背景完全透明（真实 RGBA 透明通道）」）→ `runImageJob` → `getImageJob` 选型；2K 原图 → alpha 裁切 → premultiplied LANCZOS contain 进精确源画布（四周 ≥2px 透明边、底边锚定）→ RGBA webp q92 method=6。共生成 **11 次计费 11 次**（首轮 8 + `hedge` / `lantern` / `tree-bare` 各 1 次重跑修正比例）。
+- 最终 job：`rockery imy8tm6l45da072`（144×140）、`flowerbed imy8tmlh17d8621`（144×92）、`stele imy8tmlhce8ebfa`（96×140）、`hedge imy8tpusm24445d`（144×46）、`lantern imy8tpuswef4242`（44×92）、`edict-pile imy8tmlhv8c4d00`（144×94）、`tree-bloom imy8tmli125fd5c`（144×188）、`tree-bare imy8tput50d9762`（144×188）。
+- 产物：8 张在 `public/assets/img/map/ch01/kunning/standees/`（旧图已覆盖；`stall.webp`、`draft-box.webp` 已删除）；源 PNG 与选中 2K 原始图在 `assets-src/kunning/standees/`（`README.md` 列生成记录）；报告 `.evidence/kunning-props/report.json`、前后对比板 `.evidence/kunning-props/board-before-after.jpg`、2× NEAREST 预览 `.evidence/kunning-props/preview-2x-nearest.png`；文档图 `docs/images/kunning/standees-ai-before-after.jpg`、`standees-ai-2x.jpg`；来源登记 `docs/ASSET-CREDITS.md` §52。
+
+### 11.2 摊棚（stall）移除
+
+- `KUNNING_PROPS` 删去 5 条 `{name:'stall'}`（原 [12,78]、[24,81]、[38,77]、[53,82]、[51,66]），`KunningPropName` 去掉 `'stall'`；`KUNNING_ASSET_KEYS.map.standees.stall` 与 bundle 条目删除；`standees/stall.webp` 已删；`KUNNING_MAP_STANDEES` 由 61 → 56 件。
+- ASCII 中由 5 座摊棚探针占用的 60 格改为 `.`（可走），新 AI 立物轮廓缩小后不再覆盖的 23 格 `o` 也开放；其中 [21,23]/[43,23] 成为封闭死角而封回 `#`（TERRAIN 同步 `x`）；连通性重测为全关 2258 可走 / spawn 可达 2223 / 不可达 35（殿内），全开 2271。
+
+### 11.3 宝箱 / 废稿匣复用旧地图素材
+
+- 22 个可开宝箱本来就共用 `ChestView` + `img.ui.ch01.kitchen.chest.closed/open/sheet`（同御膳房、慈宁宫）；本次把 5 个**废稿匣**（`draft-box`）的独立手绘红箱也删掉：preview 与运行时立物均直接读旧地图同一张 `public/assets/img/ui/ch01/kitchen/chest_closed.png`（key `img.ui.ch01.kitchen.chest.closed`，尺寸 112×112 → 立物显示 188×184 设计 px），经 `ch01.kunning` 依赖的 `ch01.kitchen` bundle 提供，不新增字节。
+- `draft-box` 立物条目保留在原 5 处（交互点「翻看废稿」不变），`KUNNING_ASSET_KEYS.map.standees.draftBox = CH01_KITCHEN_ASSET_KEYS.chest.closed`；`standees/draft-box.webp` 已删，bundle 条目删除。
+
+### 11.4 复用旧地图代码 / 架构 / 逻辑
+
+- 新增 `src/world/chest-field.ts`：`FIELD_CHEST_RADIUS=120`、`FIELD_CHEST_EXPLORED_ALPHA=0.55`、`chestFeetY`、`fieldChestVisible`、`canReachFieldChest`；`CiningChests` 与 `KunningChests` 都改为调用它（两边导出名 `CINING_CHEST_*` / `KUNNING_CHEST_*`、`ciningChestVisible` / `kunningChestVisible`、`canReachCiningChest` / `canReachKunningChest` 保持兼容，只留各自 FieldBag 提交与文案接线）。
+- 坤宁宫既有的复用项再确认：`CiningFog`（同一白雾 / 探索记忆）、`ChestView`（同一宝箱开合动画 / 光效 / 奖励卡）、`CiningEnemies` 的演员与伪装表现、`setPixelTextures` / `ciningPropDepth` 纵深、`ciningGardenReveal` 可见性三态、`PlayerActor` 等；本返工把「宝箱/废稿匣素材」「立物贴图管线」「宝箱交互纯逻辑」也并到与慈宁宫同一条线上。
+- 宝箱位置微调（保持 22 箱 / 分区数量 4/3/3/2/4/4/2 / 两两 ≥5 格 / 每箱 ≥2 面被墙·水·立物挡住）：03 `[23,82]→[23,75]`、19 `[40,23]→[41,23]`、20 `[24,23]→[23,23]`。
+
+### 11.5 返工后验证（阶段）
+
+- `pnpm typecheck`：通过。
+- `pnpm exec vitest run`：**319 文件 / 3443 用例全部通过**（含更新后的 `test/kunning-map.test.ts` 19 条：9 种立物、8 张 AI webp + draft-box 复用宝箱、stall/draft-box webp 不存在、连通性 2258/2223、无空气墙）。
+- `pnpm assets:scan`：506 文件；`pnpm assets:check`：499 key/499 URL 通过（仅历史 unreferenced `cining/silk-2.webp`）。
+- `python3 tools/compose-kunning-map.py`：exit 0，20 底图 + 56 立物（223 探针全在 `#/o`）+ 94 overhead 段；新底图/立物已进 preview（`.evidence/kunning-map/kunning-full.png`）、`src/world/kunning-map.gen.ts`。
+- 真 Chromium 390×844 DPR2 冒烟：`?stage=scene.ch01.kunning&phase=explore&spot=explore&hud=0`、`spot=pool` 截图 `.evidence/kunning-smoke/scene-explore.png` / `scene-pool.png`；废稿匣宝箱复用截图与纹理断言 `.evidence/kunning-smoke/chest-check.png`（5 个 `img.ui.ch01.kitchen.chest.closed` 立物，frame `__BASE`，显示 188×184，console 0 error）。
+- 全量 `pnpm check` / 真实全流程回归 / 视频重录 / 两版 APK 重打见文末「收尾验收记录」。
+
+## 12. 收尾验收记录（2026-12-29）
+
+- **最终自动验证**：`pnpm check` exit 0（`.evidence/kunning-qa/check.log`）——主 vitest 319 文件 / 3443 用例全通过；vendor 281/314/426/404；assets 499 key / 499 URL；pass-grid 一致；`pnpm typecheck` / `compose-kunning-map.py` / `assets:scan` 均通过。详见 [CH01-ACCEPTANCE.md](CH01-ACCEPTANCE.md) §73。
+- **真 Chromium 终验**（`.evidence/kunning-qa/final-report.json`）：`pass=true`、`issues=0`、console/page error 0。任务 A 主流程 **20/20**（flow1 15/15 覆盖开场→偷听→废谕堆/旧日学堂闪回→三废稿→心防→六狮→4-B→Boss 真实 23 行动/3 召唤/帝心所钟/结算→5-C 变身→让路→门禁→结束卡；flow2 2/2 突围 4 行动撤退/无结算；flow3 1/1 普通遭遇；flow4 2/2 南北往返）；新地图/立物/宝箱专项 **7/7**；多视口布局 **15/15**（360/390/394/430/788）；reduced-motion 逐像素零差异通过。
+- **视频（新地图返工后重录）**：247.967s（4:08）、390×844、H.264 High 30fps、AAC 48k 立体声，−15.8 LUFS / −1.5 dBFS；真实游戏音轨（`ch01_outdoor` / `ch01_kunning_boss` / `ch01_victory` + `kunning_*`/`ui_click` 等 SFX）；坚果云 `我的坚果云/刺客大战矿工/刺客大战矿工-坤宁宫全流程-20261229-2323.mp4`（OK），本地视频与 raw 中间件已按约定删除；报告/封面/抽帧仍在 `.evidence/kunning-qa/`。
+- **两版 APK**：`pnpm android:release:both` exit 0；发布版 116,777,073 B（`com.universest.avm`，v2 证书 `8e965642…f6c5`）、金手指版 116,798,229 B（`com.universest.avm.goldenfinger`，`c39631aa…ea50`），均 0.1.127 / versionCode 128；已上传坚果云 `刺客大战矿工-Android-v0.1.127-20261229-2308-发布版.apk` 与 `…-金手指版.apk`（均 OK）。
+- **统一汇报**：最终汇总邮件发往 `kuangthree@qq.com`（附件 10 张 JPG，见 `.evidence/kunning-mail/final/`）。遗留口径：Boss 演示为预览内存 Lv10；BGM/SFX 未人耳试听；实体手机/两版同装冒烟仍为发布前人工项；普通遭遇与突围 BGM 仍 `ch01Battle`。

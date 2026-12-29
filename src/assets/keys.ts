@@ -96,6 +96,12 @@ export const PORTRAIT_ASSET_KEYS = {
    * `docs/ASSET-CREDITS.md` §46）。登记进 `ch01.portraits`，不加载整包 `cutscene.ch01palace`。
    */
   eunuch: 'img.char.portrait.eunuch',
+  /**
+   * 坤宁宫 · 蒋妃半身立绘（2026-12-29）：明制贵妃宫装（朱红/金线/发钗步摇/海棠袖口），
+   * 720×900 RGBA 原生透明底（Seedream 5.5）。同时给「蒋妃」与「周全（蒋妃形态）」复用。
+   * 登记进 `ch01.portraits`。
+   */
+  jiangfei: 'img.char.portrait.jiangfei',
 } as const;
 
 /**
@@ -215,6 +221,7 @@ export const SAVE_THUMB_KEYS = {
   ch01Dorm: 'img.ui.save.dorm',
   ch01Kitchen: 'img.ui.save.kitchen',
   ch01Cining: 'img.ui.save.cining',
+  ch01Kunning: 'img.ui.save.kunning',
 } as const;
 
 /**
@@ -944,6 +951,19 @@ export const BATTLE_ASSET_KEYS = {
       upRight: 'img.char.battle.miner_guard_up_right',
     } satisfies Record<Facing8, string>,
   },
+  /** 坤宁宫蒋妃 Boss 8 向（`kunning/jiangfei` 目录；高 371 / 底边 394 基准）。 */
+  jiangfei: {
+    dirs: {
+      down: 'img.char.battle.jiangfei_down',
+      up: 'img.char.battle.jiangfei_up',
+      left: 'img.char.battle.jiangfei_left',
+      right: 'img.char.battle.jiangfei_right',
+      downLeft: 'img.char.battle.jiangfei_down_left',
+      downRight: 'img.char.battle.jiangfei_down_right',
+      upLeft: 'img.char.battle.jiangfei_up_left',
+      upRight: 'img.char.battle.jiangfei_up_right',
+    } satisfies Record<Facing8, string>,
+  },
   stage: {
     /** 金殿战斗舞台（已有 720×1280 图）。 */
     minerHall: CH01_ASSET_KEYS.battle.minerHall,
@@ -956,6 +976,8 @@ export const BATTLE_ASSET_KEYS = {
      * 所以这里只写 key，不写文件路径（路径的唯一真值在 `bundles.ts`）。
      */
     ciningCourt: 'img.battle.ch01.cining_court',
+    /** 坤宁宫前庭六狮泉池战斗舞台（720×1280，2026-12-29）。 */
+    kunningCourt: 'img.battle.ch01.kunning_court',
   },
   monsterAttacks: {
     minerSweep: 'img.char.battle.miner_attack_sweep',
@@ -971,6 +993,9 @@ export const BATTLE_ASSET_KEYS = {
     eunuchOil: 'img.char.battle.eunuch_attack_oil',
     guardSweep: 'img.char.battle.guard_attack_sweep',
     guardOil: 'img.char.battle.guard_attack_oil',
+    /** 蒋妃 · 凤袖斥退 / 爱妃懿旨（各 12 帧 × 340×400 左向横排）。 */
+    jiangfeiFengxiu: 'img.char.battle.jiangfei_attack_fengxiu',
+    jiangfeiYizhi: 'img.char.battle.jiangfei_cast_yizhi',
   },
   sfx: {
     slash: 'audio.sfx.battle_slash',
@@ -1117,6 +1142,17 @@ export const BATTLE_COOK_ART = {
 } as const;
 
 /**
+ * 坤宁宫蒋妃战斗八向/帧条元数据（2026-12-29）。
+ * 帧条 12 帧 × 340×400（总宽 4080 ≤ 4096 手机纹理上限）；具体 hitFrame/originX 由
+ * `assets-src/kunning/jiangfei-manifest.json` 给出后校准。
+ */
+export const BATTLE_JIANGFEI_ART = {
+  dirs: BATTLE_ASSET_KEYS.jiangfei.dirs,
+  displayScale: 0.458,
+  figureHeight: 371,
+} as const;
+
+/**
  * 行动条「接下来」chip 的圆形头像（128×128 RGBA）。
  *
  * 由 `tools/make-battle-heads.py` 从各角色**朝下（正面）全身图**裁出：
@@ -1141,6 +1177,8 @@ export const BATTLE_HEAD_KEYS = {
   eunuch: 'img.char.battle.head_eunuch',
   /** 禁军（派生自 `kitchen/guard/guard_down.png`）。 */
   guard: 'img.char.battle.head_guard',
+  /** 蒋妃（派生自 kunning/jiangfei 正面静态图）。 */
+  jiangfei: 'img.char.battle.head_jiangfei',
   xiaobai: 'img.char.battle.head_xiaobai',
 } as const;
 
@@ -1153,6 +1191,7 @@ export const BATTLE_HEAD_FOR_ART = {
   helper: BATTLE_HEAD_KEYS.cook,
   eunuch: BATTLE_HEAD_KEYS.eunuch,
   guard: BATTLE_HEAD_KEYS.guard,
+  jiangfei: BATTLE_HEAD_KEYS.jiangfei,
 } as const satisfies Record<EnemyArtId, string>;
 
 /** 怪物技能帧动画的元数据（左向；右向由场景 flip）。 */
@@ -1332,6 +1371,29 @@ export const BATTLE_GUARD_ATTACKS: Readonly<Record<string, BattleAttackSheetMeta
   },
 };
 
+/** 坤宁宫蒋妃技能帧条（左向；右向由场景 flip）。 */
+export const BATTLE_JIANGFEI_ATTACKS: Readonly<Record<string, BattleAttackSheetMeta>> = {
+  'jiangfei.fengxiu': {
+    key: BATTLE_ASSET_KEYS.monsterAttacks.jiangfeiFengxiu,
+    frameCount: 12,
+    frameWidth: 340,
+    frameHeight: 400,
+    frameMs: 55,
+    hitFrame: 3,
+    // 2026-12-29 assets manifest：左向挥袖首帧站立中心 x=241.8/340（镜像右向取 1-0.71）。
+    originX: 0.71,
+  },
+  'jiangfei.yizhi': {
+    key: BATTLE_ASSET_KEYS.monsterAttacks.jiangfeiYizhi,
+    frameCount: 12,
+    frameWidth: 340,
+    frameHeight: 400,
+    frameMs: 55,
+    hitFrame: 4,
+    originX: 0.5,
+  },
+};
+
 /**
  * 敌人 art + 技能 → 左向攻击帧条的唯一查表入口。
  *
@@ -1353,8 +1415,10 @@ export function enemyAttackStripFor(
         ? BATTLE_COOK_ATTACKS
         : art === 'eunuch'
           ? BATTLE_EUNUCH_ATTACKS
-          : art === 'guard'
+        : art === 'guard'
             ? BATTLE_GUARD_ATTACKS
+            : art === 'jiangfei'
+              ? BATTLE_JIANGFEI_ATTACKS
             : undefined;
   if (!table) return undefined;
   return Object.prototype.hasOwnProperty.call(table, skillId) ? table[skillId] : undefined;
@@ -1443,3 +1507,74 @@ export const CINING_ASSET_KEYS = {
     court: 'img.battle.ch01.cining_court',
   },
 } as const;
+
+/**
+ * 坤宁宫宫苑美术 / 音频（2026-12-29，`tools/compose-kunning-map.py` 程序合成底图与立物；
+ * 蒋妃立绘/行走/战斗帧条/BGM/SFX 见 `assets-src/kunning/jiangfei-manifest.json` 与
+ * `docs/ASSET-CREDITS.md` §51）。
+ *
+ * - `map.terrain`：20 块正交底图（16×18 格 @48px 源像素 → 768×864，游戏内 2× 显示）；
+ *   4 列 × 5 行覆盖 64×90 格，按整数格贴到世界坐标 (col×96, row×96)。
+ * - `map.standees`：9 种立物（假山/花坛/残碑/绿篱/宫灯/废谕堆/废稿匣=复用旧地图宝箱/海棠盛/枯枝；摊棚 2026-12-29 移除）。
+ * - `walk`：蒋妃形态探索用 8 向行走 sheet（帧数/帧宽见 `KUNNING_WALK_FRAME`）。
+ * - `clue`：爱心手谕特写（3-C/线索界面）。
+ * - `sfx`：泉鸣叮咚 / 水心成形 / 心防碎裂 / 宫门开启。
+ */
+export const KUNNING_ASSET_KEYS = {
+  map: {
+    terrain: [
+      'img.map.ch01.kunning.terrain0',
+      'img.map.ch01.kunning.terrain1',
+      'img.map.ch01.kunning.terrain2',
+      'img.map.ch01.kunning.terrain3',
+      'img.map.ch01.kunning.terrain4',
+      'img.map.ch01.kunning.terrain5',
+      'img.map.ch01.kunning.terrain6',
+      'img.map.ch01.kunning.terrain7',
+      'img.map.ch01.kunning.terrain8',
+      'img.map.ch01.kunning.terrain9',
+      'img.map.ch01.kunning.terrain10',
+      'img.map.ch01.kunning.terrain11',
+      'img.map.ch01.kunning.terrain12',
+      'img.map.ch01.kunning.terrain13',
+      'img.map.ch01.kunning.terrain14',
+      'img.map.ch01.kunning.terrain15',
+      'img.map.ch01.kunning.terrain16',
+      'img.map.ch01.kunning.terrain17',
+      'img.map.ch01.kunning.terrain18',
+      'img.map.ch01.kunning.terrain19',
+    ] as const,
+    standees: {
+      rockery: 'img.map.ch01.kunning.standee.rockery',
+      flowerbed: 'img.map.ch01.kunning.standee.flowerbed',
+      stele: 'img.map.ch01.kunning.standee.stele',
+      hedge: 'img.map.ch01.kunning.standee.hedge',
+      lantern: 'img.map.ch01.kunning.standee.lantern',
+      edictPile: 'img.map.ch01.kunning.standee.edictPile',
+      // 废稿匣不再手绘：复用御膳房 / 慈宁宫同款宝箱素材（同一张 chest_closed.png，见 KunningGarden 立物表）。
+      draftBox: CH01_KITCHEN_ASSET_KEYS.chest.closed,
+      treeBloom: 'img.map.ch01.kunning.standee.treeBloom',
+      treeBare: 'img.map.ch01.kunning.standee.treeBare',
+    } as const,
+  },
+  clue: 'img.kunning.edict_clue',
+  walk: {
+    down: 'img.char.kunning.jiangfei_walk_down',
+    up: 'img.char.kunning.jiangfei_walk_up',
+    left: 'img.char.kunning.jiangfei_walk_left',
+    right: 'img.char.kunning.jiangfei_walk_right',
+    downLeft: 'img.char.kunning.jiangfei_walk_down_left',
+    downRight: 'img.char.kunning.jiangfei_walk_down_right',
+    upLeft: 'img.char.kunning.jiangfei_walk_up_left',
+    upRight: 'img.char.kunning.jiangfei_walk_up_right',
+  } satisfies Record<Facing8, string>,
+  sfx: {
+    waterChime: 'audio.sfx.kunning_water_chime',
+    heartForm: 'audio.sfx.kunning_heart_form',
+    barrierShatter: 'audio.sfx.kunning_barrier_shatter',
+    gateOpen: 'audio.sfx.kunning_gate_open',
+  },
+} as const;
+
+/** 蒋妃形态行走 sheet 元数据（assets manifest 产出后校准；总宽 ≤4096）。 */
+export const KUNNING_WALK_FRAME = { width: 224, height: 400, count: 18 } as const;

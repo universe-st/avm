@@ -126,6 +126,18 @@ export const BGM_TRACKS = {
     fadeOutMs: 700,
   },
   /**
+   * 坤宁宫蒋妃 Boss 战《小皇帝的心事》（2026-12-29）。
+   *
+   * 《小皇帝的早朝》的变调版：更多爱情喜剧色彩、轻快俏皮带心跳圆舞感。
+   * 仅 `battle.ch01.kunning.boss` 入口 cue 使用（见 `src/battle/bgm.ts`），不进 SCENE_BGM。
+   */
+  ch01KunningBoss: {
+    key: 'audio.bgm.ch01_kunning_boss',
+    label: '坤宁宫 Boss《小皇帝的心事》',
+    fadeInMs: 420,
+    fadeOutMs: 520,
+  },
+  /**
    * 战斗胜利结算《小赢一把》（2026-12-05，用户点名）。
    *
    * **不是场景绑定，是场景内 cue**：战斗场景在胜利那一刻 `bgmManager.play('ch01Victory')`，
@@ -208,6 +220,9 @@ export const SCENE_BGM: Readonly<Record<ContentSceneKey, SceneBinding>> = {
   // 原《梁上君子》留给御膳房；追击仍由场景内 cue 切 `ch01KitchenChase`。
   // 权力之梦后续室外地图沿用这条绑定，资源在 `ch01.outdoor` 单曲小包。
   [SCENE_KEYS.ch01Cining]: sceneTrack('ch01Outdoor'),
+  // 坤宁宫同样是露天宫苑：沿用《梁上君子 · 变调》（ch01Outdoor，资源在 ch01.outdoor 单曲小包）。
+  // Boss 战走入口 cue《小皇帝的心事》（ch01KunningBoss），不进 SCENE_BGM。
+  [SCENE_KEYS.ch01Kunning]: sceneTrack('ch01Outdoor'),
   // 金殿过场前半段是荒诞早朝，配诙谐宫廷古风；太监裂皮翻脸那一刻由剧本 cue 硬切
   // 到《清除协议》，随后进战斗切《刺王杀驾》并从 0 起播。
   [SCENE_KEYS.ch01Palace]: sceneTrack('ch01Palace'),

@@ -84,6 +84,9 @@ describe('继续游戏的目标映射', () => {
       // 2026-12-19 慈宁宫计划：旧档的「第二节 完」标题继续直达慈宁宫，不再回御膳房回放收尾卡。
       'kitchen.done': { module: 'ch01Cining', resume: 'explore' },
       'cining.explore': { module: 'ch01Cining', resume: 'explore' },
+      'kunning.explore': { module: 'ch01Kunning', resume: 'explore' },
+      // 6-A 结束卡「第一章 · 第四节 完」关闭后仍回坤宁宫探索。
+      'kunning.done': { module: 'ch01Kunning', resume: 'explore' },
     };
     for (const checkpoint of CHECKPOINTS) {
       const destination = continueDestination(checkpoint);

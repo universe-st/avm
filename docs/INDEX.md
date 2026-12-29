@@ -53,7 +53,7 @@
 | [STORY-BIBLE.md](STORY-BIBLE.md) | 有效 | 剧情圣经（简版）：世界观、角色、章节梗概 |
 | [CH01-KITCHEN-SCRIPT.md](CH01-KITCHEN-SCRIPT.md) | 有效 | 第一章第二节御膳房探索全剧情剧本（五幕台词/演出/边界规则）；真值 `src/story/ch01-kitchen*.ts` |
 | [CH01-CINING-PUZZLE-SCRIPT.md](CH01-CINING-PUZZLE-SCRIPT.md) | 有效 | 第一章第三节慈宁宫后续解谜引导台词剧本（已定稿并落地：G1–G8、西线补救、G4-V 桥上观景，共 76 句；真值 `src/story/ch01-cining-guide.ts`） |
-| [PLAN-KUNNING-PALACE.md](PLAN-KUNNING-PALACE.md) | 待拍板 | 第一章第四节坤宁宫地图探索与剧本设计方案（2026-12-29 提案，未实现） |
+| [PLAN-KUNNING-PALACE.md](PLAN-KUNNING-PALACE.md) | 已实现 | 第一章第四节坤宁宫地图探索与剧本设计方案（2026-12-29 第二版；已按方案落地，见 [KUNNING-IMPLEMENTATION.md](KUNNING-IMPLEMENTATION.md)） |
 | [ASSET-CREDITS.md](ASSET-CREDITS.md) | 记录 | 所有 AI 素材来源、job、提示词、后期与授权记录；新素材必须登记 |
 | [ASSET-PIPELINE.md](ASSET-PIPELINE.md) | 有效 | 素材加工流水线与自检（行走 sheet、方向校准、比例、转圈截帧、桥端拉直等） |
 | [P2-KITCHEN-ASSETS.md](P2-KITCHEN-ASSETS.md) | 历史 | 早期御膳房素材清单 |
@@ -70,6 +70,7 @@
 | [CINING-ACCEPTANCE.md](CINING-ACCEPTANCE.md) | 慈宁宫验收（C1–C6、0.1.100/101 发版记录） |
 | [CINING-IMPLEMENTATION.md](CINING-IMPLEMENTATION.md) | 慈宁宫落地清单、C1–C6 实现说明与邮件 266–275 追加记录 |
 | [CINING-VISUAL-REVIEW.md](CINING-VISUAL-REVIEW.md) | 慈宁宫视觉复审、桥/机关/锦鲤等美术修正 |
+| [KUNNING-IMPLEMENTATION.md](KUNNING-IMPLEMENTATION.md) | 第一章第四节坤宁宫落地清单：地图/状态/谜题/剧本/三场战斗/素材/测试与收尾验收记录 |
 | [OPTIMIZATION-2026-12-20.md](OPTIMIZATION-2026-12-20.md) | 2026-12-20 全量代码审查与优化记录（0.1.102） |
 | [OPTIMIZATION-2026-12-24.md](OPTIMIZATION-2026-12-24.md) | 2026-12-24 第四轮全量审查与优化记录（0.1.115） |
 | [VISUAL-POLISH-2026-12-24.md](VISUAL-POLISH-2026-12-24.md) | 2026-12-24~25 美术·动效·音效精修轮：标题/场景氛围/HUD/演出/战斗反馈/音效 6 个模块的改动、提交与验证记录 |

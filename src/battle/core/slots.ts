@@ -93,6 +93,19 @@ export const MIDDLE_SEVEN_SLOTS: readonly SlotId[] = SLOT_ORDER.filter(
 );
 
 /**
+ * 蒋妃「帝心所钟」代承友方的固定优先顺序（2026-12-29）。
+ *
+ * 先按「中间七点展示顺序」`MIDDLE_SEVEN_SLOTS`（upperLeft / upperRight / left / center /
+ * right / lowerLeft / lowerRight），再补四角（upperFarLeft / upperFarRight / lowerFarLeft /
+ * lowerFarRight）。多个相邻友方同时存活时取该顺序里最靠前的一个；`right` 点位的蒋妃实际
+ * 只会命中的相邻点顺序为：`upperRight → center → lowerRight → upperFarRight → lowerFarRight`。
+ */
+export const KUNNING_REDIRECT_PRIORITY: readonly SlotId[] = [
+  ...MIDDLE_SEVEN_SLOTS,
+  ...CORNER_SLOTS,
+];
+
+/**
  * 默认玩家补位顺序（只给 `placement.ts` 用）。
  *
  * 先补**中排与下排**：上排离行动表最近，角色头顶容易被 rail 压；
@@ -254,6 +267,11 @@ export function isBackstabPoint(attacker: SlotId, target: SlotId, targetFacing: 
 /** 相邻点位（网格距离 1）。返回副本，调用方可以随便 sort/filter。 */
 export function adjacentSlots(slot: SlotId): SlotId[] {
   return [...ADJACENT[slot]];
+}
+
+/** `adjacentSlots` 的语义别名（坤宁宫契约使用的名字）：返回网格距离 1 的点位，按 `SLOT_ORDER`。 */
+export function adjacentSlotsOf(slot: SlotId): SlotId[] {
+  return adjacentSlots(slot);
 }
 
 export function isAdjacentSlot(from: SlotId, to: SlotId): boolean {

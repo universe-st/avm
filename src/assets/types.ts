@@ -20,6 +20,8 @@ export type BundleId =
   | 'battle.kitchen'
   | 'ch01.cining'
   | 'battle.cining'
+  | 'ch01.kunning'
+  | 'battle.kunning'
   | 'cutscene.ch01opening'
   | 'cutscene.ch01phone'
   | 'cutscene.ch01palace'

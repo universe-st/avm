@@ -31,6 +31,11 @@ import {
   type CiningSnapshotV1,
 } from '../app/cining-state';
 import {
+  newKunningSnapshot,
+  sanitizeKunningSnapshot,
+  type KunningSnapshotV1,
+} from '../app/kunning-state';
+import {
   battleExperience,
   defeatExperience,
   partyCompositeLevel,
@@ -79,6 +84,12 @@ export interface RunStateV1 {
    * 旧档没有这个字段时按「没打过」处理，不升 `RUN_VERSION`。
    */
   readonly cining?: CiningSnapshotV1;
+  /**
+   * 坤宁宫本区进度（宝箱 / 六狮 / 手谕线索 / 已清巡逻 / 重刷时钟 / 探索记忆 / Boss 与门禁）。
+   *
+   * 与慈宁宫同口径：不进 `flags`，有独立白名单快照；旧档没有该字段时按「没打过」处理。
+   */
+  readonly kunning?: KunningSnapshotV1;
 }
 
 /** 预览演示用：欢欣 / 愤怒 / 宁静 四档各 2 枚（够把解离突刺一路升到 Lv.5）。 */
@@ -142,6 +153,7 @@ export function starterRun(): RunStateV1 {
     flags: {},
     activeBuffs: [],
     cining: newCiningSnapshot(),
+    kunning: newKunningSnapshot(),
   };
 }
 
@@ -280,6 +292,8 @@ export function normalizeRunState(raw: unknown): RunStateV1 | null {
     activeBuffs: sanitizeBuffs(value.activeBuffs),
     // 慈宁宫进度是**字段级白名单**：读不懂就退化成「没打过」，绝不因此让整份周目不可读。
     cining: sanitizeCiningSnapshot(value.cining),
+    // 坤宁宫进度同样字段级白名单兜底；旧档缺省回落新周目默认值。
+    kunning: sanitizeKunningSnapshot(value.kunning),
   };
 }
 

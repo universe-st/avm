@@ -22,6 +22,8 @@ import {
 import { addItem, itemCount, removeItem, type RunStateV1 } from './run-state';
 import { KITCHEN_ENEMY_TEMPLATES, type KitchenEnemyKind } from '../battle/data/kitchen-battle';
 import { CINING_ENEMY_TEMPLATES, type CiningEnemyKind } from '../battle/data/cining-battle';
+import { CH01_KUNNING_GATE_BATTLE_ID } from '../battle/data/kunning-battle';
+import type { BattleSetup } from '../battle/types';
 
 /** 一份掉落：碎片按 `RunStateV1.fragments` 的 id，物品按 `RunStateV1.inventory` 的 id。 */
 export interface DropBundle {
@@ -61,6 +63,8 @@ export const ENEMY_DROP_TABLE: Readonly<Record<string, EnemyDropEntry>> = {
   'miner.clear-unit': { fragmentId: 'virtue.diligent.shard', chips: 2 },
   'miner.patrol-unit': { fragmentId: 'virtue.diligent.shard', chips: 2 },
   'miner.guard-unit': { fragmentId: 'virtue.diligent.shard', chips: 2 },
+  /** 蒋妃（Boss）：幸福的凝珠 ×1 + 识能碎屑 ×3（小兵掉落不另计）。 */
+  jiangfei: { fragmentId: 'emo.happy.bead', chips: 3 },
 };
 
 function withCount(record: Readonly<Record<string, number>>, id: string, count: number): Record<string, number> {
@@ -145,16 +149,65 @@ export function dropKeyForEnemy(enemy: EncounterEnemy): string | null {
   return typeof key === 'string' && key.length > 0 ? key : null;
 }
 
+type EncounterDropSetup = Pick<BattleSetup, 'id' | 'fixedDrops' | 'guardReinforce'>;
+
+function dropsFromFixed(
+  fixed: NonNullable<BattleSetup['fixedDrops']>,
+): DropBundle {
+  const fragments = withCount({}, fixed.fragmentId, fixed.fragmentCount);
+  const items = withCount({}, CHIP_ITEM_ID, fixed.chips);
+  if (Object.keys(fragments).length === 0 && Object.keys(items).length === 0) return EMPTY_DROPS;
+  return { fragments, items };
+}
+
+/** 突围战（撤退/强制退出）不结算任何掉落；Boss 战固定掉落不累计随从。 */
+function isKunningNoDropSetup(setup: EncounterDropSetup): boolean {
+  return setup.guardReinforce !== undefined || setup.id === CH01_KUNNING_GATE_BATTLE_ID;
+}
+
 /**
  * 一场遭遇战的掉落：场上 + 援军逐个查表后汇总。
  *
  * 同一只怪只该出现一次（场上与 reserve 不重叠）；这里仍按「逐个 + 累加」处理，
  * 因为「两只御厨 = 两枚宁静残片」正是设计要的。
+ *
+ * 传入 `setup` 时优先按 setup 口径：
+ * - 突围战（`guardReinforce` / gate id）→ 空掉落（撤退不判胜、不发奖励）；
+ * - 带 `fixedDrops` 的 Boss 战 → 只给固定掉落（幸福的凝珠 ×1 + 识能碎屑 ×3）；
+ * - 普通遭遇 → 逐敌汇总。
+ *
+ * 不传 `setup` 时也能识别 Boss：名单里含 `jiangfei` 就只返回蒋妃的固定掉落，
+ * 不把残余太监/金吾卫的掉落重复算进去。
  */
-export function dropsForEncounter(enemies: readonly EncounterEnemy[]): DropBundle {
+export function dropsForEncounter(
+  enemies: readonly EncounterEnemy[],
+  setup?: EncounterDropSetup,
+): DropBundle {
+  if (setup) {
+    if (isKunningNoDropSetup(setup)) return EMPTY_DROPS;
+    if (setup.fixedDrops) return dropsFromFixed(setup.fixedDrops);
+  }
+  if (enemies.some((enemy) => dropKeyForEnemy(enemy) === 'jiangfei')) {
+    return dropsForEnemy('jiangfei');
+  }
   const perEnemy = enemies.map((enemy) => dropsForEnemy(dropKeyForEnemy(enemy)));
   return mergeDrops(perEnemy);
 }
+
+/** setup 版掉落入口（Boss 固定掉落 / 突围战空掉落 / 普通遭遇逐敌汇总）。 */
+export function dropsForSetup(
+  setup: EncounterDropSetup & {
+    readonly enemies?: readonly EncounterEnemy[];
+    readonly reserve?: readonly EncounterEnemy[];
+  },
+): DropBundle {
+  if (isKunningNoDropSetup(setup)) return EMPTY_DROPS;
+  if (setup.fixedDrops) return dropsFromFixed(setup.fixedDrops);
+  return dropsForEncounter([...(setup.enemies ?? []), ...(setup.reserve ?? [])]);
+}
+
+/** 坤宁宫场景按 setup 结算时的显式别名（与 `dropsForSetup` 同一实现）。 */
+export const dropsForKunningSetup = dropsForSetup;
 
 /**
  * 掉落入包（纯归约，不写盘）。

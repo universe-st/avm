@@ -119,6 +119,10 @@ function actionKey(
 
 export interface CiningHudModel {
   readonly controls: ControlSettings;
+  /** 顶部地点行；缺省沿用慈宁宫（坤宁宫场景传 '坤宁宫 / 宫苑'）。 */
+  readonly location?: string;
+  /** 顶部章节行；缺省沿用「第一章 · 权力之梦」。 */
+  readonly chapter?: string;
   /** 顶部目标行（C4 的 `objective()`）。 */
   readonly objective: Ref<string>;
   /** 开幕对话面板（邮件 uid=275，与寝室/御膳房/金殿共用 `buildDialoguePanel`）。 */
@@ -182,8 +186,8 @@ export function buildCiningHud(model: CiningHudModel): void {
     { width: 'fill', height: 'fill', padding: 0, gap: 0, alignItems: 'stretch' },
     () => {
       buildStageHeader({
-        location: '慈宁宫 / 宫苑',
-        chapter: '第一章 · 权力之梦',
+        location: model.location ?? '慈宁宫 / 宫苑',
+        chapter: model.chapter ?? '第一章 · 权力之梦',
         dream: true,
         objective: model.objective,
         dialogueVisible: model.dialogueVisible,

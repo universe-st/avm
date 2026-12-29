@@ -49,6 +49,9 @@ export function ciningPuzzleActionLabel(id: CiningPuzzleActionId): string {
   return CINING_PUZZLE_ACTION_LABELS[id];
 }
 
+/** 北出口在 G8 已播完、再次互动时的动作名（前往下一节坤宁宫）。 */
+export const CINING_EXIT_LEAVE_LABEL = '前往坤宁宫';
+
 /** 短反馈（`ctx.notify`）。一行说完，不带键位。 */
 export const CINING_PUZZLE_NOTICES = {
   mirrorOpened: '镜中缺瓣归位，花门开了。',
@@ -68,8 +71,8 @@ export const CINING_PUZZLE_NOTICES = {
   lionLocked: '四狮已定住，水纹不再动。',
   lionsSolved: '四段水路首尾相接，北拱门机括松开。',
   northArchOpened: '北拱门开了，殿后夹道通向坤宁宫。',
-  exitCompleted: '坤宁宫暂未开放。慈宁宫已探索完成。',
-  exitRepeat: '坤宁宫暂未开放，仍可折返。',
+  exitCompleted: '慈宁宫已探索完成。穿过北面的宫门，便进入坤宁宫。',
+  exitRepeat: '北面的宫门通向坤宁宫，可随时前往。',
 } as const;
 
 const LION_PLACE_LABELS: Readonly<Record<CiningLionName, string>> = {
@@ -161,7 +164,7 @@ export const CINING_QUEST_DEFS: Readonly<Record<CiningQuestId, QuestDef>> = {
   [CINING_QUEST_IDS.done]: {
     id: CINING_QUEST_IDS.done,
     title: '慈宁宫已探索完成',
-    detail: '坤宁宫暂未开放，仍可在宫苑里回走、找齐宝箱。',
+    detail: '穿过北面的宫门，前往坤宁宫；仍可在宫苑里回走、找齐宝箱。',
     targetLabel: null,
   },
 };

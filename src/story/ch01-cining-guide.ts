@@ -252,7 +252,7 @@ export const CINING_GUIDE_SCRIPTS = {
     xiaobai('梦域的核心，是人类盘踞于脑海中的追求。例如这个梦境，它的核心是「权力」。'),
     zhou('权……权力？他……年纪跟我差不多大，怎么会追求这种东西？', 'shocked'),
     xiaobai('不知道。'),
-    systemNote('坤宁宫暂未开放。慈宁宫已探索完成，你仍可在宫苑中自由折返，或从南门洞返回御膳房。'),
+    systemNote('慈宁宫已探索完成。穿过北面的宫门，便进入坤宁宫。'),
   ],
 } as const satisfies Readonly<Record<string, readonly DialogueLine[]>>;
 

@@ -364,6 +364,13 @@ export const BUNDLES: Record<BundleId, BundleDef> = {
         required: false,
         label: '存档缩略图 · 慈宁宫',
       },
+      {
+        key: 'img.ui.save.kunning',
+        kind: 'image',
+        url: 'assets/img/core/save_kunning.webp',
+        required: false,
+        label: '存档缩略图 · 坤宁宫',
+      },
       // 卡片插画（2026-12-12，Seedream 5.5 原生 Alpha）：720×360（2:1）WebP 带 alpha，
       // 主体压在中央 60%、四周羽化透明。key 的唯一真值是 `UI_CARD_KEYS`。
       {
@@ -1224,6 +1231,16 @@ export const BUNDLES: Record<BundleId, BundleDef> = {
         kind: 'image',
         url: 'assets/img/character/ch01/portrait_eunuch.png',
         label: '太监 · 半身立绘（慈宁宫开幕专属）',
+        tags: ['character', 'portrait'],
+      },
+      {
+        // 2026-12-29 坤宁宫：蒋妃半身立绘（明制贵妃宫装，720×900 RGBA 原生透明底）。
+        // 同时给「蒋妃」与「周全（蒋妃形态）」复用；与周全/郑卿同画风。见 ASSET-CREDITS §51。
+        key: 'img.char.portrait.jiangfei',
+        kind: 'image',
+        url: 'assets/img/character/ch01/portrait_jiangfei.png',
+        required: false,
+        label: '蒋妃 · 半身立绘（坤宁宫）',
         tags: ['character', 'portrait'],
       },
     ],
@@ -3275,6 +3292,83 @@ export const BUNDLES: Record<BundleId, BundleDef> = {
         label: '战斗舞台 · 慈宁宫庭院',
         tags: ['battle'],
       },
+    ],
+  },
+  /**
+   * 坤宁宫宫苑（2026-12-29）：20 块底图 + 8 张 AI 生成立物 webp（废稿匣复用 ch01.kitchen 宝箱、摊棚移除）+ 手谕特写 + 蒋妃 8 向行走 + 4 条探索 SFX。
+   * 复用 ch01.char 的周全 Q 版行走与 ch01.kitchen 的太监伪装行走，不重复登记 key。
+   */
+  'ch01.kunning': {
+    id: 'ch01.kunning',
+    budgetKB: 12288,
+    dependsOn: ['ch01.char', 'ch01.kitchen'],
+    assets: [
+      { key: 'img.map.ch01.kunning.terrain0', kind: 'image', url: 'assets/img/map/ch01/kunning/terrain-0.webp', required: false, label: '坤宁宫底图块 0（16×18 格）', tags: ['map', 'kunning'] },
+      { key: 'img.map.ch01.kunning.terrain1', kind: 'image', url: 'assets/img/map/ch01/kunning/terrain-1.webp', required: false, label: '坤宁宫底图块 1（16×18 格）', tags: ['map', 'kunning'] },
+      { key: 'img.map.ch01.kunning.terrain2', kind: 'image', url: 'assets/img/map/ch01/kunning/terrain-2.webp', required: false, label: '坤宁宫底图块 2（16×18 格）', tags: ['map', 'kunning'] },
+      { key: 'img.map.ch01.kunning.terrain3', kind: 'image', url: 'assets/img/map/ch01/kunning/terrain-3.webp', required: false, label: '坤宁宫底图块 3（16×18 格）', tags: ['map', 'kunning'] },
+      { key: 'img.map.ch01.kunning.terrain4', kind: 'image', url: 'assets/img/map/ch01/kunning/terrain-4.webp', required: false, label: '坤宁宫底图块 4（16×18 格）', tags: ['map', 'kunning'] },
+      { key: 'img.map.ch01.kunning.terrain5', kind: 'image', url: 'assets/img/map/ch01/kunning/terrain-5.webp', required: false, label: '坤宁宫底图块 5（16×18 格）', tags: ['map', 'kunning'] },
+      { key: 'img.map.ch01.kunning.terrain6', kind: 'image', url: 'assets/img/map/ch01/kunning/terrain-6.webp', required: false, label: '坤宁宫底图块 6（16×18 格）', tags: ['map', 'kunning'] },
+      { key: 'img.map.ch01.kunning.terrain7', kind: 'image', url: 'assets/img/map/ch01/kunning/terrain-7.webp', required: false, label: '坤宁宫底图块 7（16×18 格）', tags: ['map', 'kunning'] },
+      { key: 'img.map.ch01.kunning.terrain8', kind: 'image', url: 'assets/img/map/ch01/kunning/terrain-8.webp', required: false, label: '坤宁宫底图块 8（16×18 格）', tags: ['map', 'kunning'] },
+      { key: 'img.map.ch01.kunning.terrain9', kind: 'image', url: 'assets/img/map/ch01/kunning/terrain-9.webp', required: false, label: '坤宁宫底图块 9（16×18 格）', tags: ['map', 'kunning'] },
+      { key: 'img.map.ch01.kunning.terrain10', kind: 'image', url: 'assets/img/map/ch01/kunning/terrain-10.webp', required: false, label: '坤宁宫底图块 10（16×18 格）', tags: ['map', 'kunning'] },
+      { key: 'img.map.ch01.kunning.terrain11', kind: 'image', url: 'assets/img/map/ch01/kunning/terrain-11.webp', required: false, label: '坤宁宫底图块 11（16×18 格）', tags: ['map', 'kunning'] },
+      { key: 'img.map.ch01.kunning.terrain12', kind: 'image', url: 'assets/img/map/ch01/kunning/terrain-12.webp', required: false, label: '坤宁宫底图块 12（16×18 格）', tags: ['map', 'kunning'] },
+      { key: 'img.map.ch01.kunning.terrain13', kind: 'image', url: 'assets/img/map/ch01/kunning/terrain-13.webp', required: false, label: '坤宁宫底图块 13（16×18 格）', tags: ['map', 'kunning'] },
+      { key: 'img.map.ch01.kunning.terrain14', kind: 'image', url: 'assets/img/map/ch01/kunning/terrain-14.webp', required: false, label: '坤宁宫底图块 14（16×18 格）', tags: ['map', 'kunning'] },
+      { key: 'img.map.ch01.kunning.terrain15', kind: 'image', url: 'assets/img/map/ch01/kunning/terrain-15.webp', required: false, label: '坤宁宫底图块 15（16×18 格）', tags: ['map', 'kunning'] },
+      { key: 'img.map.ch01.kunning.terrain16', kind: 'image', url: 'assets/img/map/ch01/kunning/terrain-16.webp', required: false, label: '坤宁宫底图块 16（16×18 格）', tags: ['map', 'kunning'] },
+      { key: 'img.map.ch01.kunning.terrain17', kind: 'image', url: 'assets/img/map/ch01/kunning/terrain-17.webp', required: false, label: '坤宁宫底图块 17（16×18 格）', tags: ['map', 'kunning'] },
+      { key: 'img.map.ch01.kunning.terrain18', kind: 'image', url: 'assets/img/map/ch01/kunning/terrain-18.webp', required: false, label: '坤宁宫底图块 18（16×18 格）', tags: ['map', 'kunning'] },
+      { key: 'img.map.ch01.kunning.terrain19', kind: 'image', url: 'assets/img/map/ch01/kunning/terrain-19.webp', required: false, label: '坤宁宫底图块 19（16×18 格）', tags: ['map', 'kunning'] },
+      { key: 'img.map.ch01.kunning.standee.rockery', kind: 'image', url: 'assets/img/map/ch01/kunning/standees/rockery.webp', required: false, label: '坤宁宫立物 · 太湖石假山', tags: ['map', 'kunning', 'standee'] },
+      { key: 'img.map.ch01.kunning.standee.flowerbed', kind: 'image', url: 'assets/img/map/ch01/kunning/standees/flowerbed.webp', required: false, label: '坤宁宫立物 · 花坛', tags: ['map', 'kunning', 'standee'] },
+      { key: 'img.map.ch01.kunning.standee.stele', kind: 'image', url: 'assets/img/map/ch01/kunning/standees/stele.webp', required: false, label: '坤宁宫立物 · 残碑', tags: ['map', 'kunning', 'standee'] },
+      { key: 'img.map.ch01.kunning.standee.hedge', kind: 'image', url: 'assets/img/map/ch01/kunning/standees/hedge.webp', required: false, label: '坤宁宫立物 · 低矮绿篱', tags: ['map', 'kunning', 'standee'] },
+      { key: 'img.map.ch01.kunning.standee.lantern', kind: 'image', url: 'assets/img/map/ch01/kunning/standees/lantern.webp', required: false, label: '坤宁宫立物 · 宫灯', tags: ['map', 'kunning', 'standee'] },
+      { key: 'img.map.ch01.kunning.standee.edictPile', kind: 'image', url: 'assets/img/map/ch01/kunning/standees/edict-pile.webp', required: false, label: '坤宁宫立物 · 御笔废谕堆', tags: ['map', 'kunning', 'standee'] },
+      { key: 'img.map.ch01.kunning.standee.treeBloom', kind: 'image', url: 'assets/img/map/ch01/kunning/standees/tree-bloom.webp', required: false, label: '坤宁宫立物 · 海棠盛花', tags: ['map', 'kunning', 'standee'] },
+      { key: 'img.map.ch01.kunning.standee.treeBare', kind: 'image', url: 'assets/img/map/ch01/kunning/standees/tree-bare.webp', required: false, label: '坤宁宫立物 · 海棠枯枝', tags: ['map', 'kunning', 'standee'] },
+      { key: 'img.kunning.edict_clue', kind: 'image', url: 'assets/img/kunning/edict_clue.png', required: false, label: '线索 · 爱心手谕特写', tags: ['kunning', 'story'] },
+      { key: 'img.char.kunning.jiangfei_walk_down', kind: 'image', url: 'assets/img/character/kunning/jiangfei/walk_down.webp', required: false, label: '蒋妃形态行走 · 下', tags: ['character', 'kunning', 'walk'] },
+      { key: 'img.char.kunning.jiangfei_walk_up', kind: 'image', url: 'assets/img/character/kunning/jiangfei/walk_up.webp', required: false, label: '蒋妃形态行走 · 上', tags: ['character', 'kunning', 'walk'] },
+      { key: 'img.char.kunning.jiangfei_walk_left', kind: 'image', url: 'assets/img/character/kunning/jiangfei/walk_left.webp', required: false, label: '蒋妃形态行走 · 左', tags: ['character', 'kunning', 'walk'] },
+      { key: 'img.char.kunning.jiangfei_walk_right', kind: 'image', url: 'assets/img/character/kunning/jiangfei/walk_right.webp', required: false, label: '蒋妃形态行走 · 右', tags: ['character', 'kunning', 'walk'] },
+      { key: 'img.char.kunning.jiangfei_walk_down_left', kind: 'image', url: 'assets/img/character/kunning/jiangfei/walk_down_left.webp', required: false, label: '蒋妃形态行走 · 左下', tags: ['character', 'kunning', 'walk'] },
+      { key: 'img.char.kunning.jiangfei_walk_down_right', kind: 'image', url: 'assets/img/character/kunning/jiangfei/walk_down_right.webp', required: false, label: '蒋妃形态行走 · 右下', tags: ['character', 'kunning', 'walk'] },
+      { key: 'img.char.kunning.jiangfei_walk_up_left', kind: 'image', url: 'assets/img/character/kunning/jiangfei/walk_up_left.webp', required: false, label: '蒋妃形态行走 · 左上', tags: ['character', 'kunning', 'walk'] },
+      { key: 'img.char.kunning.jiangfei_walk_up_right', kind: 'image', url: 'assets/img/character/kunning/jiangfei/walk_up_right.webp', required: false, label: '蒋妃形态行走 · 右上', tags: ['character', 'kunning', 'walk'] },
+      { key: 'audio.sfx.kunning_water_chime', kind: 'audio', url: 'assets/audio/sfx/kunning_water_chime.mp3', required: false, label: '坤宁宫 · 泉鸣叮咚', tags: ['kunning', 'sfx'] },
+      { key: 'audio.sfx.kunning_heart_form', kind: 'audio', url: 'assets/audio/sfx/kunning_heart_form.mp3', required: false, label: '坤宁宫 · 水心成形', tags: ['kunning', 'sfx'] },
+      { key: 'audio.sfx.kunning_barrier_shatter', kind: 'audio', url: 'assets/audio/sfx/kunning_barrier_shatter.mp3', required: false, label: '坤宁宫 · 心防碎裂', tags: ['kunning', 'sfx'] },
+      { key: 'audio.sfx.kunning_gate_open', kind: 'audio', url: 'assets/audio/sfx/kunning_gate_open.mp3', required: false, label: '坤宁宫 · 宫门开启', tags: ['kunning', 'sfx'] },
+    ],
+  },
+  /**
+   * 坤宁宫战斗包：战斗舞台、蒋妃 8 向/技能帧条/头像、Boss 曲《小皇帝的心事》。
+   * `dependsOn: ['battle.kitchen']` 复用太监/金吾卫八向与帧条；Boss 头像/蒋妃素材缺失时
+   * 场景降级占位，不锁死流程。
+   */
+  'battle.kunning': {
+    id: 'battle.kunning',
+    budgetKB: 8192,
+    dependsOn: ['battle.kitchen'],
+    assets: [
+      { key: 'img.battle.ch01.kunning_court', kind: 'image', url: 'assets/img/battle/ch01/kunning_court.webp', required: false, label: '战斗舞台 · 坤宁宫前庭', tags: ['battle', 'kunning'] },
+      { key: 'img.char.battle.jiangfei_down', kind: 'image', url: 'assets/img/character/kunning/jiangfei/jiangfei_down.png', required: false, label: '蒋妃战斗八向 · 下', tags: ['battle', 'kunning', 'character'] },
+      { key: 'img.char.battle.jiangfei_up', kind: 'image', url: 'assets/img/character/kunning/jiangfei/jiangfei_up.png', required: false, label: '蒋妃战斗八向 · 上', tags: ['battle', 'kunning', 'character'] },
+      { key: 'img.char.battle.jiangfei_left', kind: 'image', url: 'assets/img/character/kunning/jiangfei/jiangfei_left.png', required: false, label: '蒋妃战斗八向 · 左', tags: ['battle', 'kunning', 'character'] },
+      { key: 'img.char.battle.jiangfei_right', kind: 'image', url: 'assets/img/character/kunning/jiangfei/jiangfei_right.png', required: false, label: '蒋妃战斗八向 · 右', tags: ['battle', 'kunning', 'character'] },
+      { key: 'img.char.battle.jiangfei_down_left', kind: 'image', url: 'assets/img/character/kunning/jiangfei/jiangfei_down_left.png', required: false, label: '蒋妃战斗八向 · 左下', tags: ['battle', 'kunning', 'character'] },
+      { key: 'img.char.battle.jiangfei_down_right', kind: 'image', url: 'assets/img/character/kunning/jiangfei/jiangfei_down_right.png', required: false, label: '蒋妃战斗八向 · 右下', tags: ['battle', 'kunning', 'character'] },
+      { key: 'img.char.battle.jiangfei_up_left', kind: 'image', url: 'assets/img/character/kunning/jiangfei/jiangfei_up_left.png', required: false, label: '蒋妃战斗八向 · 左上', tags: ['battle', 'kunning', 'character'] },
+      { key: 'img.char.battle.jiangfei_up_right', kind: 'image', url: 'assets/img/character/kunning/jiangfei/jiangfei_up_right.png', required: false, label: '蒋妃战斗八向 · 右上', tags: ['battle', 'kunning', 'character'] },
+      { key: 'img.char.battle.jiangfei_attack_fengxiu', kind: 'image', url: 'assets/img/character/kunning/jiangfei/attack_fengxiu.webp', required: false, label: '蒋妃技能 · 凤袖斥退（12 帧横排）', tags: ['battle', 'kunning', 'sequence'] },
+      { key: 'img.char.battle.jiangfei_cast_yizhi', kind: 'image', url: 'assets/img/character/kunning/jiangfei/cast_yizhi.webp', required: false, label: '蒋妃技能 · 爱妃懿旨（12 帧横排）', tags: ['battle', 'kunning', 'sequence'] },
+      { key: 'img.char.battle.head_jiangfei', kind: 'image', url: 'assets/img/character/battle/heads/head_jiangfei.png', required: false, label: '行动条头像 · 蒋妃（128×128 圆形）', tags: ['battle', 'kunning', 'head'] },
+      { key: 'audio.bgm.ch01_kunning_boss', kind: 'audio', url: 'assets/audio/bgm/ch01_kunning_boss.mp3', required: false, label: '坤宁宫 Boss《小皇帝的心事》', tags: ['bgm', 'kunning'] },
     ],
   },
 };

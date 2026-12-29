@@ -1,0 +1,5592 @@
+{
+  "schema": "avm-kunning-assets-manifest-v1",
+  "name": "坤宁宫美术/音频素材（蒋妃立绘/八向/行走/战斗帧条/BGM/SFX/舞台/手谕/头像）",
+  "generatedAt": "2026-12-29T21:47:04+08:00",
+  "repo": "/Users/kuangshensheng/codes/assassins-vs-miners",
+  "tool": "game_material image/sprite/sequence/music/sfx (DSH game-material-master) + local deterministic Pillow/numpy/ffmpeg post-processing",
+  "contractNote": {
+    "portrait": "public/assets/img/character/ch01/portrait_jiangfei.png",
+    "attackFengxiu": "public/assets/img/character/kunning/jiangfei/attack_fengxiu.webp",
+    "castYizhi": "public/assets/img/character/kunning/jiangfei/cast_yizhi.webp（契约文件名；不产出 attack_yizhi.webp）",
+    "walkPattern": "public/assets/img/character/kunning/jiangfei/walk_{down,up,left,right,down_left,down_right,up_left,up_right}.webp",
+    "staticPattern": "public/assets/img/character/kunning/jiangfei/jiangfei_{down,up,left,right,down_left,down_right,up_left,up_right}.png",
+    "head": "public/assets/img/character/battle/heads/head_jiangfei.png",
+    "arena": "public/assets/img/battle/ch01/kunning_court.webp",
+    "clue": "public/assets/img/kunning/edict_clue.png",
+    "bgm": "public/assets/audio/bgm/ch01_kunning_boss.mp3",
+    "sfx": "public/assets/audio/sfx/kunning_{water_chime,heart_form,barrier_shatter,gate_open}.mp3"
+  },
+  "jobIds": {
+    "image": {
+      "portrait": "imy8q8q22f92d37",
+      "arena": "imy8q8q29856e31",
+      "edict": "imy8q8q2f23b155",
+      "qChibiSource": "imy8qdd6xd4eb80"
+    },
+    "spriteProject": "pmy8qfxxe036485",
+    "spriteTurnVideoTask": "video-01a2c1f4-f496-73d5-90cb-6bcdb5507178",
+    "spriteWalkVideoTasks": {
+      "front": "video-01a2c1fa-8eb2-7599-bc9c-b98553b0e994",
+      "back": "video-01a2c206-fae9-741a-ae1d-7123ec3db6eb",
+      "downLeft": "video-01a2c1fa-8e34-7ebf-a137-9c16e5d832a2",
+      "downRight": "video-01a2c1fa-9035-7994-bbdc-5436f832e165",
+      "upLeft": "video-01a2c1fa-9157-769b-b785-5c4a2839cb5c",
+      "upRight": "video-01a2c1fa-918c-7daf-a8ac-82cfe5da436c",
+      "left": "video-01a2c1fa-9232-786d-9453-57835760a01d",
+      "right": "video-01a2c1fa-9445-79b7-90a6-000a10536bc1"
+    },
+    "sequence": {
+      "attack_fengxiu": {
+        "jobId": "smy8qqvk35266d5",
+        "videoTaskId": "video-01a2c1fc-f53b-71f6-a619-d57ca27d4fe2",
+        "frames": 12,
+        "status": "used"
+      },
+      "cast_yizhi": {
+        "jobId": "smy8qqvkadac8e6",
+        "videoTaskId": "video-01a2c1fc-efd9-749c-b7a6-fd6524fd1509",
+        "frames": 12,
+        "status": "used (anchored-scale + ellipse glow mask)"
+      },
+      "cast_yizhi_v2_rejected": {
+        "jobId": "smy8r36obcd1383",
+        "videoTaskId": "video-01a2c206-dce3-7e18-8e69-ebc9ca1ffd12",
+        "frames": 12,
+        "status": "rejected: palace background in f00-f10"
+      }
+    },
+    "music": {
+      "jobId": "amy8q9b4w07cc6c",
+      "generationId": "gmy8q9p4722fb63",
+      "selectedSongId": "087b6ef0-161d-4715-8da2-a46f4ae1e32d",
+      "songs": [
+        "e2573f8f-1036-49f2-a60b-acfe3d85902a",
+        "087b6ef0-161d-4715-8da2-a46f4ae1e32d"
+      ]
+    },
+    "sfx": {
+      "kunning_water_chime": {
+        "jobId": "fmy8q9yfof4dffa",
+        "takeId": "kmy8qabne732a9d",
+        "exportPath": "~/.dsh/game-material-master/sfx-jobs/fmy8q9yfof4dffa/out/"
+      },
+      "kunning_heart_form": {
+        "jobId": "fmy8q9yfz6de3b3",
+        "takeId": "kmy8qabj63129e9",
+        "exportPath": "~/.dsh/game-material-master/sfx-jobs/fmy8q9yfz6de3b3/out/"
+      },
+      "kunning_barrier_shatter": {
+        "jobId": "fmy8q9yg85f6d6c",
+        "takeId": "kmy8qab97ec2176",
+        "exportPath": "~/.dsh/game-material-master/sfx-jobs/fmy8q9yg85f6d6c/out/"
+      },
+      "kunning_gate_open": {
+        "jobId": "fmy8q9ygef78460",
+        "takeId": "kmy8qabnp35c17b",
+        "exportPath": "~/.dsh/game-material-master/sfx-jobs/fmy8q9ygef78460/out/"
+      }
+    }
+  },
+  "portrait": {
+    "width": 720,
+    "height": 900,
+    "mode": "RGBA",
+    "bitDepth": 8,
+    "corners_alpha": [
+      0,
+      0,
+      0,
+      0
+    ],
+    "bbox": [
+      58,
+      1,
+      661,
+      887
+    ],
+    "content_width": 603,
+    "content_height": 886,
+    "margin_left": 58,
+    "margin_right": 59,
+    "margin_top": 1,
+    "margin_bottom": 13,
+    "transparent_px": 322746,
+    "opaque_px": 313020,
+    "semi_px": 12234,
+    "low_alpha_white_px": 0,
+    "green_dominant_px": 0,
+    "edge_green_dominant_px": 0,
+    "min_nonzero_alpha": 8,
+    "file": "public/assets/img/character/ch01/portrait_jiangfei.png",
+    "bytes": 748522,
+    "source": ".evidence/kunning-assets/portrait-candidate-00.png",
+    "alpha_cutoff": 8,
+    "pass": true,
+    "path": "public/assets/img/character/ch01/portrait_jiangfei.png",
+    "sha256": "d19e7e2991d1886e926cb602b8527de876cd19954b72c7b75408d9d070159a4d",
+    "jobId": "imy8q8q22f92d37",
+    "model": "doubao-seedream-5-5-261028",
+    "sourceCandidate": ".evidence/kunning-assets/portrait-candidate-00.png",
+    "sourceCandidate01": ".evidence/kunning-assets/portrait-candidate-01.png",
+    "sourceCandidates": [
+      {
+        "path": ".evidence/kunning-assets/portrait-candidate-00.png",
+        "bytes": 2500989,
+        "sha256": "4e2ca1a46aa310d814e030c6429dbd17b990721f05977a70134c90cfadd079e5"
+      },
+      {
+        "path": ".evidence/kunning-assets/portrait-candidate-01.png",
+        "bytes": 2806435,
+        "sha256": "4e688cca26fad7ef490e24c4a07beee5b53f07c3ec41205a9c780b3560d7f588"
+      }
+    ],
+    "prompt": "《刺客大战矿工》国风 HD-2D 手绘赛璐璐角色半身立绘，只画一位明代宫廷贵妃的单人胸像。\n【身份与面容】年轻清丽的少女贵妃（约十七八岁，同年级重点班蒋玉的灵动气质 + 华贵妃装）：鹅蛋脸、清澈明亮的大眼睛（深棕色瞳孔）、秀眉、鼻梁小巧、唇色柔润微带笑意，神情端庄灵动、带一点娇俏与好奇，不妖艳不媚俗；肤色白皙透粉。\n【宫廷盛装】明制贵妃宫装：朱红色（正红/朱砂红）大袖袍，立领/交领层次，领口、衣襟与宽袖以精细金线滚边和金线绣纹装饰，肩部有云肩式金线刺绣层次；袖口绣着盛开的海棠花（粉白渐变海棠 + 金色枝叶）；胸前点缀金线海棠纹。不要龙袍、不要黄色袍服、不要清代旗头。\n【发饰】乌黑柔亮的明制高髻，鬓发整齐，佩戴精致金钗、珠翠发簪与垂坠步摇（金丝、珍珠、红宝石点缀），发髻两侧点缀小巧海棠绢花；不要夸张凤冠遮脸。\n【构图】半身胸像，从胸口/腰部以上入画，头部约占画面高度 46%–52%，人物完整居中，正面略偏左或偏右的四分之三角度、双眼看向观众，头顶发髻与左右肩袖各留约 10%–15% 纯透明空白，下半身从画布下沿自然裁切；双手不出现或自然收在袖中，不伸手比划、不多手。\n【画风】严格参考 portrait_zhou_neutral.png 与 portrait_eunuch.png 的立绘画风：粗而干净的深色轮廓描边，平涂色块加细腻水彩纸纹与柔和明暗过渡，与游戏既有半身立绘同一笔触、同一上色密度。\n【背景】背景必须完全透明（真实 RGBA 透明通道，native alpha PNG），不要绿幕、不要白底、不要纯色背景、不要渐变、不要地面、不要投影、不要边框、不要文字、不要任何水印、不要第二个人物、不要场景与道具。",
+    "promptFile": ".evidence/kunning-assets/jobs/image-imy8q8q22f92d37.json",
+    "refs": [
+      "portrait_zhou_neutral.png",
+      "portrait_eunuch.png"
+    ],
+    "settings": {
+      "model": "doubao-seedream-5-5-261028",
+      "sizeMode": "custom",
+      "size": "1024x1280",
+      "count": 2,
+      "watermark": false
+    },
+    "keying": {
+      "enabled": false,
+      "keyColor": "#00FF00",
+      "keyLow": 14,
+      "keyHigh": 80,
+      "despill": 0.65,
+      "bgTolerance": 90,
+      "edgeShrink": 0
+    },
+    "script": "tools/make-jiangfei-portrait.py",
+    "postProcess": "alpha>=8 bbox → zero transparent RGB → LANCZOS → 低 alpha≤64 近白噪点清除 → 720×900 顶部对齐居中；低 alpha 白边像素清零",
+    "previews": [
+      ".evidence/kunning-assets/preview-portrait-dark.png",
+      ".evidence/kunning-assets/preview-portrait-light.png",
+      ".evidence/kunning-assets/preview-portrait-checker.png",
+      ".evidence/kunning-assets/preview-portrait.png"
+    ],
+    "qaPass": true
+  },
+  "static": {
+    "frameWidth": 320,
+    "frameHeight": 400,
+    "targetFigureHeight": 371,
+    "targetBottom": 394,
+    "qaPass": true,
+    "sourceWorkflow": "Seedream 5.5 native-alpha 2048² Q-chibi → pure #00FF00 plate 80% height (tools/kunning-assets/prep_turn_source.py) → sprite project pmy8qfxxe036485 turn video (32 frames) → manual setTurnPicks/cutTurnFrames → avm-8dir-sprite make-static-sprite.py (320x400) → despill-static full",
+    "spriteProjectId": "pmy8qfxxe036485",
+    "turnVideoTaskId": "video-01a2c1f4-f496-73d5-90cb-6bcdb5507178",
+    "turnVideoFile": "assets-src/kunning/jiangfei/raw/turn/turn.mp4",
+    "turnPicks": {
+      "front": 0,
+      "downRight": 7,
+      "right": 9,
+      "upRight": 12,
+      "back": 16,
+      "upLeft": 20,
+      "left": 25,
+      "downLeft": 27
+    },
+    "turnPickNote": "up_right 最终未采用 f12（更像右正侧），改为 up_left 水平镜像，与 walk_up_right 同源；其余 7 向均为 turn 视频真实截帧",
+    "qSource": {
+      "jobId": "imy8qdd6xd4eb80",
+      "model": "doubao-seedream-5-5-261028",
+      "selectedCandidate": "assets-src/kunning/jiangfei/raw/q-source-candidate-01.png",
+      "rawCandidates": [
+        {
+          "path": "assets-src/kunning/jiangfei/raw/q-source-candidate-00.png",
+          "bytes": 3226603,
+          "sha256": "4a1657007c56c6f0806a15dc202d47566e89b8bc430315969ae87d71f611e4ff"
+        },
+        {
+          "path": "assets-src/kunning/jiangfei/raw/q-source-candidate-01.png",
+          "bytes": 2809693,
+          "sha256": "7086e4f7b3c070712471f9637bdf6cb99ce3bec1c38621683499b43a7014ea87"
+        }
+      ],
+      "plate": {
+        "path": "assets-src/kunning/jiangfei/turn_source_green.png",
+        "bytes": 1566900,
+        "sha256": "f7e979ac6dca02987bb999b9756bf03843d29a0bae4762254515d626771dca60",
+        "figureBox": [
+          590,
+          205,
+          1457,
+          1843
+        ],
+        "figureHeight": 1638,
+        "heightFraction": 0.7998,
+        "background": "#00FF00"
+      },
+      "prompt": "《刺客大战矿工》Q 版三头身卡通角色全身设定图：明代贵妃蒋妃，单人、全身、直立、正对镜头。\n【比例——一票否决】严格参考 eunuch_down.png 与 miner_down.png 的 Q 版三头身比例：约三个头高，头部（含高髻发饰）约占总身高的 36%–40%，短小四肢、圆润身躯与略大的绣花鞋；绝不写实、绝不五头身、绝不长腿细腰。\n【面容与发型】以 portrait_jiangfei.png 为唯一面容与发饰基准：年轻清丽的少女，鹅蛋脸、深棕色大眼睛、秀眉、温润微笑；乌黑明制高髻，佩戴精致金钗、珠翠发簪与垂坠步摇，两侧点缀小巧粉白海棠绢花。\n【服装】朱红色明制贵妃宫装：金线滚边的交领大袖上衣，肩部金线刺绣云肩层次，袖口绣粉白海棠花与金枝，腰间金线海棠纹束带，朱红长裙摆略宽、长及脚踝并露出绣花鞋尖，臂弯绕一条淡金粉色披帛、两端自然垂落身体两侧（不飞出画外）；全身朱红、金线、粉白海棠配色，简化但特征清晰可读。\n【姿态与构图】单人、全身、直立、正面朝向观众，双臂自然垂在身侧或轻叠身前，双脚并拢略分，人物完整居中：头顶（含发髻）上方留约 8%–10% 透明空白，脚底到画面底边留约 6%–8% 空白，左右各留约 12%–15% 空白，人物高度约占画面高度 80%。\n【画风】Q 版三头身平涂赛璐璐卡通、粗深色干净描边、色块边界清晰、细节简化但保留宫装特征，与参考 Q 版角色同一画风。\n【背景】背景必须完全透明（真实 RGBA 透明通道，native alpha PNG），不要绿幕、不要白底、不要纯色底、不要渐变、不要地面、不要阴影、不要投影、不要倒影、不要边框、不要文字、不要水印、不要第二个人物、不要任何道具或场景。",
+      "refs": [
+        "portrait_jiangfei.png",
+        "eunuch_down.png",
+        "miner_down.png"
+      ],
+      "settings": {
+        "model": "doubao-seedream-5-5-261028",
+        "sizeMode": "custom",
+        "size": "2048x2048",
+        "count": 2,
+        "watermark": false
+      }
+    },
+    "directions": {
+      "down": {
+        "file": "public/assets/img/character/kunning/jiangfei/jiangfei_down.png",
+        "width": 320,
+        "height": 400,
+        "mode": "RGBA",
+        "bytes": 126711,
+        "bbox": [
+          63,
+          23,
+          258,
+          394
+        ],
+        "w": 195,
+        "h": 371,
+        "bottom": 394,
+        "top": 23,
+        "cx": 160.5,
+        "marginLeft": 63,
+        "marginRight": 62,
+        "marginTop": 23,
+        "marginBottom": 6,
+        "cornerAlpha": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "borderMaxAlpha": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "greenDominantPx": 0,
+        "edgeGreenP95": 0.0,
+        "path": "public/assets/img/character/kunning/jiangfei/jiangfei_down.png",
+        "sha256": "bb0fb62d2df6a26d1f7be55669cad8607c9efad62ffa94a1c514f9008f362359",
+        "mirrored": false,
+        "mirrorOf": null,
+        "turnPick": "front:0"
+      },
+      "up": {
+        "file": "public/assets/img/character/kunning/jiangfei/jiangfei_up.png",
+        "width": 320,
+        "height": 400,
+        "mode": "RGBA",
+        "bytes": 117725,
+        "bbox": [
+          57,
+          23,
+          264,
+          394
+        ],
+        "w": 207,
+        "h": 371,
+        "bottom": 394,
+        "top": 23,
+        "cx": 160.5,
+        "marginLeft": 57,
+        "marginRight": 56,
+        "marginTop": 23,
+        "marginBottom": 6,
+        "cornerAlpha": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "borderMaxAlpha": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "greenDominantPx": 0,
+        "edgeGreenP95": 0.0,
+        "path": "public/assets/img/character/kunning/jiangfei/jiangfei_up.png",
+        "sha256": "3abcd00f2e6681b8679e29bd7a910142c4c52a7d92b2e4ed7de2136d3e45d426",
+        "mirrored": false,
+        "mirrorOf": null,
+        "turnPick": "back:16"
+      },
+      "left": {
+        "file": "public/assets/img/character/kunning/jiangfei/jiangfei_left.png",
+        "width": 320,
+        "height": 400,
+        "mode": "RGBA",
+        "bytes": 82988,
+        "bbox": [
+          100,
+          23,
+          221,
+          394
+        ],
+        "w": 121,
+        "h": 371,
+        "bottom": 394,
+        "top": 23,
+        "cx": 160.5,
+        "marginLeft": 100,
+        "marginRight": 99,
+        "marginTop": 23,
+        "marginBottom": 6,
+        "cornerAlpha": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "borderMaxAlpha": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "greenDominantPx": 0,
+        "edgeGreenP95": 0.0,
+        "path": "public/assets/img/character/kunning/jiangfei/jiangfei_left.png",
+        "sha256": "14864055a9c40e8365fe01e6f2d7c47ad4fd348b172a3ac6d555fbced0c40e2d",
+        "mirrored": false,
+        "mirrorOf": null,
+        "turnPick": "left:25"
+      },
+      "right": {
+        "file": "public/assets/img/character/kunning/jiangfei/jiangfei_right.png",
+        "width": 320,
+        "height": 400,
+        "mode": "RGBA",
+        "bytes": 95218,
+        "bbox": [
+          81,
+          23,
+          239,
+          394
+        ],
+        "w": 158,
+        "h": 371,
+        "bottom": 394,
+        "top": 23,
+        "cx": 160.0,
+        "marginLeft": 81,
+        "marginRight": 81,
+        "marginTop": 23,
+        "marginBottom": 6,
+        "cornerAlpha": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "borderMaxAlpha": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "greenDominantPx": 0,
+        "edgeGreenP95": 0.0,
+        "path": "public/assets/img/character/kunning/jiangfei/jiangfei_right.png",
+        "sha256": "27ac14d34159caafdf2ece12539be2cf87eabade6e1b0e0913755664d8d43c28",
+        "mirrored": false,
+        "mirrorOf": null,
+        "turnPick": "right:9"
+      },
+      "down_left": {
+        "file": "public/assets/img/character/kunning/jiangfei/jiangfei_down_left.png",
+        "width": 320,
+        "height": 400,
+        "mode": "RGBA",
+        "bytes": 102787,
+        "bbox": [
+          75,
+          23,
+          246,
+          394
+        ],
+        "w": 171,
+        "h": 371,
+        "bottom": 394,
+        "top": 23,
+        "cx": 160.5,
+        "marginLeft": 75,
+        "marginRight": 74,
+        "marginTop": 23,
+        "marginBottom": 6,
+        "cornerAlpha": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "borderMaxAlpha": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "greenDominantPx": 0,
+        "edgeGreenP95": 0.0,
+        "path": "public/assets/img/character/kunning/jiangfei/jiangfei_down_left.png",
+        "sha256": "d77904d18bc7373027307fd28a17f3286d61034ca2e4614f13bfd0ac35d17ce4",
+        "mirrored": false,
+        "mirrorOf": null,
+        "turnPick": "downLeft:27"
+      },
+      "down_right": {
+        "file": "public/assets/img/character/kunning/jiangfei/jiangfei_down_right.png",
+        "width": 320,
+        "height": 400,
+        "mode": "RGBA",
+        "bytes": 113567,
+        "bbox": [
+          67,
+          23,
+          254,
+          394
+        ],
+        "w": 187,
+        "h": 371,
+        "bottom": 394,
+        "top": 23,
+        "cx": 160.5,
+        "marginLeft": 67,
+        "marginRight": 66,
+        "marginTop": 23,
+        "marginBottom": 6,
+        "cornerAlpha": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "borderMaxAlpha": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "greenDominantPx": 0,
+        "edgeGreenP95": 0.0,
+        "path": "public/assets/img/character/kunning/jiangfei/jiangfei_down_right.png",
+        "sha256": "dce6fc50805f2dfd6f3214328e555ad33cbd558baff2adde14b2be3a489c3c1c",
+        "mirrored": false,
+        "mirrorOf": null,
+        "turnPick": "downRight:7"
+      },
+      "up_left": {
+        "file": "public/assets/img/character/kunning/jiangfei/jiangfei_up_left.png",
+        "width": 320,
+        "height": 400,
+        "mode": "RGBA",
+        "bytes": 111493,
+        "bbox": [
+          59,
+          23,
+          262,
+          394
+        ],
+        "w": 203,
+        "h": 371,
+        "bottom": 394,
+        "top": 23,
+        "cx": 160.5,
+        "marginLeft": 59,
+        "marginRight": 58,
+        "marginTop": 23,
+        "marginBottom": 6,
+        "cornerAlpha": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "borderMaxAlpha": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "greenDominantPx": 0,
+        "edgeGreenP95": 0.0,
+        "path": "public/assets/img/character/kunning/jiangfei/jiangfei_up_left.png",
+        "sha256": "ca1c09371f292ca7fe4db456d7b6026c6d083d340fa0eba45e2b5afa15fc7b57",
+        "mirrored": false,
+        "mirrorOf": null,
+        "turnPick": "upLeft:20"
+      },
+      "up_right": {
+        "file": "public/assets/img/character/kunning/jiangfei/jiangfei_up_right.png",
+        "width": 320,
+        "height": 400,
+        "mode": "RGBA",
+        "bytes": 111022,
+        "bbox": [
+          58,
+          23,
+          261,
+          394
+        ],
+        "w": 203,
+        "h": 371,
+        "bottom": 394,
+        "top": 23,
+        "cx": 159.5,
+        "marginLeft": 58,
+        "marginRight": 59,
+        "marginTop": 23,
+        "marginBottom": 6,
+        "cornerAlpha": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "borderMaxAlpha": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "greenDominantPx": 0,
+        "edgeGreenP95": 0.0,
+        "path": "public/assets/img/character/kunning/jiangfei/jiangfei_up_right.png",
+        "sha256": "bc1d42a3f23d49854bdf10192b10070824545f7372d2e142907744a486c11d0d",
+        "mirrored": true,
+        "mirrorOf": "up_left",
+        "turnPick": null
+      }
+    }
+  },
+  "walk": {
+    "frameCount": 18,
+    "frameWidth": 224,
+    "frameHeight": 400,
+    "sheetWidth": 4032,
+    "maxTextureLimit": 4096,
+    "webpQuality": 92,
+    "script": "tools/kunning-assets/build_walk_sheets.py",
+    "pipeline": "768² decode → strict bright-#00FF00 frame filter → green soft key + eg.prepare components/decontaminate → 18-frame gait cycle search (lag 20–40) + seam refine → union bbox single scale to 371 / bottom 394 / cx 160 → scale-trend clamp ±12% → full despill → WebP q92",
+    "spriteProjectId": "pmy8qfxxe036485",
+    "videoTaskIds": {
+      "front": "video-01a2c1fa-8eb2-7599-bc9c-b98553b0e994",
+      "back": "video-01a2c206-fae9-741a-ae1d-7123ec3db6eb",
+      "downLeft": "video-01a2c1fa-8e34-7ebf-a137-9c16e5d832a2",
+      "downRight": "video-01a2c1fa-9035-7994-bbdc-5436f832e165",
+      "upLeft": "video-01a2c1fa-9157-769b-b785-5c4a2839cb5c",
+      "upRight": "video-01a2c1fa-918c-7daf-a8ac-82cfe5da436c",
+      "left": "video-01a2c1fa-9232-786d-9453-57835760a01d",
+      "right": "video-01a2c1fa-9445-79b7-90a6-000a10536bc1"
+    },
+    "rawVideos": {
+      "front": "assets-src/kunning/jiangfei/raw/walk/front.mp4",
+      "back": "assets-src/kunning/jiangfei/raw/walk/back.mp4",
+      "left": "assets-src/kunning/jiangfei/raw/walk/left.mp4",
+      "right": "assets-src/kunning/jiangfei/raw/walk/right.mp4",
+      "downLeft": "assets-src/kunning/jiangfei/raw/walk/downLeft.mp4",
+      "downRight": "assets-src/kunning/jiangfei/raw/walk/downRight.mp4",
+      "upLeft": "assets-src/kunning/jiangfei/raw/walk/upLeft.mp4",
+      "upRight": "assets-src/kunning/jiangfei/raw/walk/upRight.mp4"
+    },
+    "directions": {
+      "down": {
+        "file": "public/assets/img/character/kunning/jiangfei/walk_down.webp",
+        "path": "public/assets/img/character/kunning/jiangfei/walk_down.webp",
+        "bytes": 585866,
+        "sha256": "78ff96b5cd2551e5b89f25fd26ba9a17b8037a10ba85366e910316cf741e89ec",
+        "frameCount": 18,
+        "frameWidth": 224,
+        "frameHeight": 400,
+        "sheet": [
+          4032,
+          400
+        ],
+        "cycle": {
+          "start": 5,
+          "lag": 23,
+          "closes": 22.66,
+          "sourceFrames": [
+            5,
+            6,
+            8,
+            9,
+            10,
+            11,
+            13,
+            14,
+            15,
+            17,
+            18,
+            19,
+            20,
+            22,
+            23,
+            24,
+            25,
+            27
+          ]
+        },
+        "seam": 17.86,
+        "adjacentDiff": 6.37,
+        "mirroredHorizontally": false,
+        "mirrorNote": null,
+        "realWalkVideo": true,
+        "videoKey": "front",
+        "greenFrameCount": 43,
+        "totalFrames": 124,
+        "placement": {
+          "unionCrop": [
+            210,
+            67,
+            551,
+            696
+          ],
+          "unionW": 341,
+          "unionH": 629,
+          "targetH": 371,
+          "scaledW": 201,
+          "drawX": 21,
+          "drawY": 23,
+          "scaleLimit": "figure",
+          "scale": 0.58983,
+          "trend": {
+            "driftPct": -1.88,
+            "factors": [
+              1.0095,
+              1.0084,
+              1.0073,
+              1.0061,
+              1.005,
+              1.0039,
+              1.0028,
+              1.0017,
+              1.0006,
+              0.9994,
+              0.9983,
+              0.9972,
+              0.9961,
+              0.995,
+              0.9939,
+              0.9928,
+              0.9918,
+              0.9907
+            ]
+          }
+        },
+        "measured": {
+          "heightMin": 363,
+          "heightMax": 370,
+          "bottomMin": 392,
+          "bottomMax": 394,
+          "widthMin": 185,
+          "widthMax": 201,
+          "minMargin": 2,
+          "maxEdgeGreenP95": 0.0,
+          "greenDominantPx": 0
+        },
+        "cells": [
+          {
+            "index": 0,
+            "sourceFrame": 5,
+            "bbox": [
+              24,
+              27,
+              219,
+              394
+            ],
+            "h": 367,
+            "w": 195,
+            "bottom": 394,
+            "cx": 121.5,
+            "marginLeft": 24,
+            "marginRight": 5,
+            "marginTop": 27,
+            "marginBottom": 6,
+            "edgeGreenP95": 0.0,
+            "greenDominantPx": 0
+          },
+          {
+            "index": 1,
+            "sourceFrame": 6,
+            "bbox": [
+              26,
+              26,
+              220,
+              394
+            ],
+            "h": 368,
+            "w": 194,
+            "bottom": 394,
+            "cx": 123.0,
+            "marginLeft": 26,
+            "marginRight": 4,
+            "marginTop": 26,
+            "marginBottom": 6,
+            "edgeGreenP95": 0.0,
+            "greenDominantPx": 0
+          },
+          {
+            "index": 2,
+            "sourceFrame": 8,
+            "bbox": [
+              26,
+              24,
+              217,
+              393
+            ],
+            "h": 369,
+            "w": 191,
+            "bottom": 393,
+            "cx": 121.5,
+            "marginLeft": 26,
+            "marginRight": 7,
+            "marginTop": 24,
+            "marginBottom": 7,
+            "edgeGreenP95": 0.0,
+            "greenDominantPx": 0
+          },
+          {
+            "index": 3,
+            "sourceFrame": 9,
+            "bbox": [
+              26,
+              24,
+              215,
+              393
+            ],
+            "h": 369,
+            "w": 189,
+            "bottom": 393,
+            "cx": 120.5,
+            "marginLeft": 26,
+            "marginRight": 9,
+            "marginTop": 24,
+            "marginBottom": 7,
+            "edgeGreenP95": 0.0,
+            "greenDominantPx": 0
+          },
+          {
+            "index": 4,
+            "sourceFrame": 10,
+            "bbox": [
+              26,
+              23,
+              213,
+              393
+            ],
+            "h": 370,
+            "w": 187,
+            "bottom": 393,
+            "cx": 119.5,
+            "marginLeft": 26,
+            "marginRight": 11,
+            "marginTop": 23,
+            "marginBottom": 7,
+            "edgeGreenP95": 0.0,
+            "greenDominantPx": 0
+          },
+          {
+            "index": 5,
+            "sourceFrame": 11,
+            "bbox": [
+              26,
+              24,
+              211,
+              393
+            ],
+            "h": 369,
+            "w": 185,
+            "bottom": 393,
+            "cx": 118.5,
+            "marginLeft": 26,
+            "marginRight": 13,
+            "marginTop": 24,
+            "marginBottom": 7,
+            "edgeGreenP95": 0.0,
+            "greenDominantPx": 0
+          },
+          {
+            "index": 6,
+            "sourceFrame": 13,
+            "bbox": [
+              24,
+              25,
+              212,
+              392
+            ],
+            "h": 367,
+            "w": 188,
+            "bottom": 392,
+            "cx": 118.0,
+            "marginLeft": 24,
+            "marginRight": 12,
+            "marginTop": 25,
+            "marginBottom": 8,
+            "edgeGreenP95": 0.0,
+            "greenDominantPx": 0
+          },
+          {
+            "index": 7,
+            "sourceFrame": 14,
+            "bbox": [
+              23,
+              28,
+              216,
+              392
+            ],
+            "h": 364,
+            "w": 193,
+            "bottom": 392,
+            "cx": 119.5,
+            "marginLeft": 23,
+            "marginRight": 8,
+            "marginTop": 28,
+            "marginBottom": 8,
+            "edgeGreenP95": 0.0,
+            "greenDominantPx": 0
+          },
+          {
+            "index": 8,
+            "sourceFrame": 15,
+            "bbox": [
+              24,
+              29,
+              217,
+              392
+            ],
+            "h": 363,
+            "w": 193,
+            "bottom": 392,
+            "cx": 120.5,
+            "marginLeft": 24,
+            "marginRight": 7,
+            "marginTop": 29,
+            "marginBottom": 8,
+            "edgeGreenP95": 0.0,
+            "greenDominantPx": 0
+          },
+          {
+            "index": 9,
+            "sourceFrame": 17,
+            "bbox": [
+              21,
+              31,
+              221,
+              394
+            ],
+            "h": 363,
+            "w": 200,
+            "bottom": 394,
+            "cx": 121.0,
+            "marginLeft": 21,
+            "marginRight": 3,
+            "marginTop": 31,
+            "marginBottom": 6,
+            "edgeGreenP95": 0.0,
+            "greenDominantPx": 0
+          },
+          {
+            "index": 10,
+            "sourceFrame": 18,
+            "bbox": [
+              21,
+              30,
+              222,
+              394
+            ],
+            "h": 364,
+            "w": 201,
+            "bottom": 394,
+            "cx": 121.5,
+            "marginLeft": 21,
+            "marginRight": 2,
+            "marginTop": 30,
+            "marginBottom": 6,
+            "edgeGreenP95": 0.0,
+            "greenDominantPx": 0
+          },
+          {
+            "index": 11,
+            "sourceFrame": 19,
+            "bbox": [
+              21,
+              30,
+              222,
+              394
+            ],
+            "h": 364,
+            "w": 201,
+            "bottom": 394,
+            "cx": 121.5,
+            "marginLeft": 21,
+            "marginRight": 2,
+            "marginTop": 30,
+            "marginBottom": 6,
+            "edgeGreenP95": 0.0,
+            "greenDominantPx": 0
+          },
+          {
+            "index": 12,
+            "sourceFrame": 20,
+            "bbox": [
+              21,
+              28,
+              221,
+              394
+            ],
+            "h": 366,
+            "w": 200,
+            "bottom": 394,
+            "cx": 121.0,
+            "marginLeft": 21,
+            "marginRight": 3,
+            "marginTop": 28,
+            "marginBottom": 6,
+            "edgeGreenP95": 0.0,
+            "greenDominantPx": 0
+          },
+          {
+            "index": 13,
+            "sourceFrame": 22,
+            "bbox": [
+              22,
+              25,
+              214,
+              394
+            ],
+            "h": 369,
+            "w": 192,
+            "bottom": 394,
+            "cx": 118.0,
+            "marginLeft": 22,
+            "marginRight": 10,
+            "marginTop": 25,
+            "marginBottom": 6,
+            "edgeGreenP95": 0.0,
+            "greenDominantPx": 0
+          },
+          {
+            "index": 14,
+            "sourceFrame": 23,
+            "bbox": [
+              24,
+              24,
+              212,
+              393
+            ],
+            "h": 369,
+            "w": 188,
+            "bottom": 393,
+            "cx": 118.0,
+            "marginLeft": 24,
+            "marginRight": 12,
+            "marginTop": 24,
+            "marginBottom": 7,
+            "edgeGreenP95": 0.0,
+            "greenDominantPx": 0
+          },
+          {
+            "index": 15,
+            "sourceFrame": 24,
+            "bbox": [
+              25,
+              24,
+              213,
+              393
+            ],
+            "h": 369,
+            "w": 188,
+            "bottom": 393,
+            "cx": 119.0,
+            "marginLeft": 25,
+            "marginRight": 11,
+            "marginTop": 24,
+            "marginBottom": 7,
+            "edgeGreenP95": 0.0,
+            "greenDominantPx": 0
+          },
+          {
+            "index": 16,
+            "sourceFrame": 25,
+            "bbox": [
+              27,
+              23,
+              214,
+              392
+            ],
+            "h": 369,
+            "w": 187,
+            "bottom": 392,
+            "cx": 120.5,
+            "marginLeft": 27,
+            "marginRight": 10,
+            "marginTop": 23,
+            "marginBottom": 8,
+            "edgeGreenP95": 0.0,
+            "greenDominantPx": 0
+          },
+          {
+            "index": 17,
+            "sourceFrame": 27,
+            "bbox": [
+              31,
+              24,
+              218,
+              392
+            ],
+            "h": 368,
+            "w": 187,
+            "bottom": 392,
+            "cx": 124.5,
+            "marginLeft": 31,
+            "marginRight": 6,
+            "marginTop": 24,
+            "marginBottom": 8,
+            "edgeGreenP95": 0.0,
+            "greenDominantPx": 0
+          }
+        ]
+      },
+      "down_left": {
+        "file": "public/assets/img/character/kunning/jiangfei/walk_down_left.webp",
+        "path": "public/assets/img/character/kunning/jiangfei/walk_down_left.webp",
+        "bytes": 479496,
+        "sha256": "aa9e640d1d42e86c26efdd1541cdb378234ddf0e1836e550581374d127fd0fee",
+        "frameCount": 18,
+        "frameWidth": 224,
+        "frameHeight": 400,
+        "sheet": [
+          4032,
+          400
+        ],
+        "cycle": {
+          "start": 91,
+          "lag": 25,
+          "closes": 1.61,
+          "sourceFrames": [
+            91,
+            92,
+            94,
+            95,
+            97,
+            98,
+            99,
+            101,
+            102,
+            103,
+            105,
+            106,
+            108,
+            109,
+            110,
+            112,
+            113,
+            115
+          ]
+        },
+        "seam": 21.14,
+        "adjacentDiff": 7.82,
+        "mirroredHorizontally": false,
+        "mirrorNote": null,
+        "realWalkVideo": true,
+        "videoKey": "downLeft",
+        "greenFrameCount": 124,
+        "totalFrames": 124,
+        "placement": {
+          "unionCrop": [
+            235,
+            75,
+            551,
+            694
+          ],
+          "unionW": 316,
+          "unionH": 619,
+          "targetH": 371,
+          "scaledW": 189,
+          "drawX": 33,
+          "drawY": 23,
+          "scaleLimit": "figure",
+          "scale": 0.59935,
+          "trend": {
+            "driftPct": 0.66,
+            "factors": [
+              0.9967,
+              0.9971,
+              0.9975,
+              0.9979,
+              0.9983,
+              0.9986,
+              0.999,
+              0.9994,
+              0.9998,
+              1.0002,
+              1.0006,
+              1.001,
+              1.0014,
+              1.0017,
+              1.0021,
+              1.0025,
+              1.0029,
+              1.0033
+            ]
+          }
+        },
+        "measured": {
+          "heightMin": 364,
+          "heightMax": 369,
+          "bottomMin": 391,
+          "bottomMax": 394,
+          "widthMin": 161,
+          "widthMax": 175,
+          "minMargin": 2,
+          "maxEdgeGreenP95": 0.0,
+          "greenDominantPx": 0
+        },
+        "cells": [
+          {
+            "index": 0,
+            "sourceFrame": 91,
+            "bbox": [
+              33,
+              25,
+              205,
+              392
+            ],
+            "h": 367,
+            "w": 172,
+            "bottom": 392,
+            "cx": 119.0,
+            "marginLeft": 33,
+            "marginRight": 19,
+            "marginTop": 25,
+            "marginBottom": 8,
+            "edgeGreenP95": 0.0,
+            "greenDominantPx": 0
+          },
+          {
+            "index": 1,
+            "sourceFrame": 92,
+            "bbox": [
+              34,
+              25,
+              207,
+              393
+            ],
+            "h": 368,
+            "w": 173,
+            "bottom": 393,
+            "cx": 120.5,
+            "marginLeft": 34,
+            "marginRight": 17,
+            "marginTop": 25,
+            "marginBottom": 7,
+            "edgeGreenP95": 0.0,
+            "greenDominantPx": 0
+          },
+          {
+            "index": 2,
+            "sourceFrame": 94,
+            "bbox": [
+              40,
+              24,
+              210,
+              392
+            ],
+            "h": 368,
+            "w": 170,
+            "bottom": 392,
+            "cx": 125.0,
+            "marginLeft": 40,
+            "marginRight": 14,
+            "marginTop": 24,
+            "marginBottom": 8,
+            "edgeGreenP95": 0.0,
+            "greenDominantPx": 0
+          },
+          {
+            "index": 3,
+            "sourceFrame": 95,
+            "bbox": [
+              43,
+              23,
+              212,
+              392
+            ],
+            "h": 369,
+            "w": 169,
+            "bottom": 392,
+            "cx": 127.5,
+            "marginLeft": 43,
+            "marginRight": 12,
+            "marginTop": 23,
+            "marginBottom": 8,
+            "edgeGreenP95": 0.0,
+            "greenDominantPx": 0
+          },
+          {
+            "index": 4,
+            "sourceFrame": 97,
+            "bbox": [
+              49,
+              24,
+              214,
+              392
+            ],
+            "h": 368,
+            "w": 165,
+            "bottom": 392,
+            "cx": 131.5,
+            "marginLeft": 49,
+            "marginRight": 10,
+            "marginTop": 24,
+            "marginBottom": 8,
+            "edgeGreenP95": 0.0,
+            "greenDominantPx": 0
+          },
+          {
+            "index": 5,
+            "sourceFrame": 98,
+            "bbox": [
+              48,
+              26,
+              217,
+              392
+            ],
+            "h": 366,
+            "w": 169,
+            "bottom": 392,
+            "cx": 132.5,
+            "marginLeft": 48,
+            "marginRight": 7,
+            "marginTop": 26,
+            "marginBottom": 8,
+            "edgeGreenP95": 0.0,
+            "greenDominantPx": 0
+          },
+          {
+            "index": 6,
+            "sourceFrame": 99,
+            "bbox": [
+              46,
+              27,
+              218,
+              393
+            ],
+            "h": 366,
+            "w": 172,
+            "bottom": 393,
+            "cx": 132.0,
+            "marginLeft": 46,
+            "marginRight": 6,
+            "marginTop": 27,
+            "marginBottom": 7,
+            "edgeGreenP95": 0.0,
+            "greenDominantPx": 0
+          },
+          {
+            "index": 7,
+            "sourceFrame": 101,
+            "bbox": [
+              47,
+              28,
+              222,
+              392
+            ],
+            "h": 364,
+            "w": 175,
+            "bottom": 392,
+            "cx": 134.5,
+            "marginLeft": 47,
+            "marginRight": 2,
+            "marginTop": 28,
+            "marginBottom": 8,
+            "edgeGreenP95": 0.0,
+            "greenDominantPx": 0
+          },
+          {
+            "index": 8,
+            "sourceFrame": 102,
+            "bbox": [
+              53,
+              27,
+              220,
+              392
+            ],
+            "h": 365,
+            "w": 167,
+            "bottom": 392,
+            "cx": 136.5,
+            "marginLeft": 53,
+            "marginRight": 4,
+            "marginTop": 27,
+            "marginBottom": 8,
+            "edgeGreenP95": 0.0,
+            "greenDominantPx": 0
+          },
+          {
+            "index": 9,
+            "sourceFrame": 103,
+            "bbox": [
+              56,
+              26,
+              218,
+              392
+            ],
+            "h": 366,
+            "w": 162,
+            "bottom": 392,
+            "cx": 137.0,
+            "marginLeft": 56,
+            "marginRight": 6,
+            "marginTop": 26,
+            "marginBottom": 8,
+            "edgeGreenP95": 0.0,
+            "greenDominantPx": 0
+          },
+          {
+            "index": 10,
+            "sourceFrame": 105,
+            "bbox": [
+              52,
+              24,
+              213,
+              391
+            ],
+            "h": 367,
+            "w": 161,
+            "bottom": 391,
+            "cx": 132.5,
+            "marginLeft": 52,
+            "marginRight": 11,
+            "marginTop": 24,
+            "marginBottom": 9,
+            "edgeGreenP95": 0.0,
+            "greenDominantPx": 0
+          },
+          {
+            "index": 11,
+            "sourceFrame": 106,
+            "bbox": [
+              50,
+              23,
+              212,
+              391
+            ],
+            "h": 368,
+            "w": 162,
+            "bottom": 391,
+            "cx": 131.0,
+            "marginLeft": 50,
+            "marginRight": 12,
+            "marginTop": 23,
+            "marginBottom": 9,
+            "edgeGreenP95": 0.0,
+            "greenDominantPx": 0
+          },
+          {
+            "index": 12,
+            "sourceFrame": 108,
+            "bbox": [
+              44,
+              23,
+              211,
+              391
+            ],
+            "h": 368,
+            "w": 167,
+            "bottom": 391,
+            "cx": 127.5,
+            "marginLeft": 44,
+            "marginRight": 13,
+            "marginTop": 23,
+            "marginBottom": 9,
+            "edgeGreenP95": 0.0,
+            "greenDominantPx": 0
+          },
+          {
+            "index": 13,
+            "sourceFrame": 109,
+            "bbox": [
+              40,
+              24,
+              210,
+              392
+            ],
+            "h": 368,
+            "w": 170,
+            "bottom": 392,
+            "cx": 125.0,
+            "marginLeft": 40,
+            "marginRight": 14,
+            "marginTop": 24,
+            "marginBottom": 8,
+            "edgeGreenP95": 0.0,
+            "greenDominantPx": 0
+          },
+          {
+            "index": 14,
+            "sourceFrame": 110,
+            "bbox": [
+              38,
+              25,
+              211,
+              392
+            ],
+            "h": 367,
+            "w": 173,
+            "bottom": 392,
+            "cx": 124.5,
+            "marginLeft": 38,
+            "marginRight": 13,
+            "marginTop": 25,
+            "marginBottom": 8,
+            "edgeGreenP95": 0.0,
+            "greenDominantPx": 0
+          },
+          {
+            "index": 15,
+            "sourceFrame": 112,
+            "bbox": [
+              35,
+              26,
+              210,
+              392
+            ],
+            "h": 366,
+            "w": 175,
+            "bottom": 392,
+            "cx": 122.5,
+            "marginLeft": 35,
+            "marginRight": 14,
+            "marginTop": 26,
+            "marginBottom": 8,
+            "edgeGreenP95": 0.0,
+            "greenDominantPx": 0
+          },
+          {
+            "index": 16,
+            "sourceFrame": 113,
+            "bbox": [
+              34,
+              26,
+              209,
+              393
+            ],
+            "h": 367,
+            "w": 175,
+            "bottom": 393,
+            "cx": 121.5,
+            "marginLeft": 34,
+            "marginRight": 15,
+            "marginTop": 26,
+            "marginBottom": 7,
+            "edgeGreenP95": 0.0,
+            "greenDominantPx": 0
+          },
+          {
+            "index": 17,
+            "sourceFrame": 115,
+            "bbox": [
+              40,
+              25,
+              215,
+              394
+            ],
+            "h": 369,
+            "w": 175,
+            "bottom": 394,
+            "cx": 127.5,
+            "marginLeft": 40,
+            "marginRight": 9,
+            "marginTop": 25,
+            "marginBottom": 6,
+            "edgeGreenP95": 0.0,
+            "greenDominantPx": 0
+          }
+        ]
+      },
+      "down_right": {
+        "file": "public/assets/img/character/kunning/jiangfei/walk_down_right.webp",
+        "path": "public/assets/img/character/kunning/jiangfei/walk_down_right.webp",
+        "bytes": 496304,
+        "sha256": "7d516108f1601f664745a8f4476602052065b1b2c2c1615f3b4a85dc74d2a361",
+        "frameCount": 18,
+        "frameWidth": 224,
+        "frameHeight": 400,
+        "sheet": [
+          4032,
+          400
+        ],
+        "cycle": {
+          "start": 89,
+          "lag": 31,
+          "closes": 1.79,
+          "sourceFrames": [
+            89,
+            91,
+            92,
+            94,
+            96,
+            98,
+            99,
+            101,
+            103,
+            105,
+            106,
+            108,
+            110,
+            111,
+            113,
+            115,
+            117,
+            118
+          ]
+        },
+        "seam": 22.81,
+        "adjacentDiff": 7.8,
+        "mirroredHorizontally": false,
+        "mirrorNote": null,
+        "realWalkVideo": true,
+        "videoKey": "downRight",
+        "greenFrameCount": 124,
+        "totalFrames": 124,
+        "placement": {
+          "unionCrop": [
+            205,
+            69,
+            532,
+            696
+          ],
+          "unionW": 327,
+          "unionH": 627,
+          "targetH": 371,
+          "scaledW": 193,
+          "drawX": 29,
+          "drawY": 23,
+          "scaleLimit": "figure",
+          "scale": 0.59171,
+          "trend": {
+            "driftPct": 0.93,
+            "factors": [
+              0.9954,
+              0.9959,
+              0.9964,
+              0.997,
+              0.9975,
+              0.9981,
+              0.9986,
+              0.9992,
+              0.9997,
+              1.0003,
+              1.0008,
+              1.0014,
+              1.0019,
+              1.0025,
+              1.003,
+              1.0036,
+              1.0041,
+              1.0047
+            ]
+          }
+        },
+        "measured": {
+          "heightMin": 360,
+          "heightMax": 370,
+          "bottomMin": 390,
+          "bottomMax": 394,
+          "widthMin": 149,
+          "widthMax": 185,
+          "minMargin": 2,
+          "maxEdgeGreenP95": 0.0,
+          "greenDominantPx": 0
+        },
+        "cells": [
+          {
+            "index": 0,
+            "sourceFrame": 89,
+            "bbox": [
+              39,
+              29,
+              222,
+              393
+            ],
+            "h": 364,
+            "w": 183,
+            "bottom": 393,
+            "cx": 130.5,
+            "marginLeft": 39,
+            "marginRight": 2,
+            "marginTop": 29,
+            "marginBottom": 7,
+            "edgeGreenP95": 0.0,
+            "greenDominantPx": 0
+          },
+          {
+            "index": 1,
+            "sourceFrame": 91,
+            "bbox": [
+              37,
+              26,
+              216,
+              393
+            ],
+            "h": 367,
+            "w": 179,
+            "bottom": 393,
+            "cx": 126.5,
+            "marginLeft": 37,
+            "marginRight": 8,
+            "marginTop": 26,
+            "marginBottom": 7,
+            "edgeGreenP95": 0.0,
+            "greenDominantPx": 0
+          },
+          {
+            "index": 2,
+            "sourceFrame": 92,
+            "bbox": [
+              37,
+              24,
+              209,
+              394
+            ],
+            "h": 370,
+            "w": 172,
+            "bottom": 394,
+            "cx": 123.0,
+            "marginLeft": 37,
+            "marginRight": 15,
+            "marginTop": 24,
+            "marginBottom": 6,
+            "edgeGreenP95": 0.0,
+            "greenDominantPx": 0
+          },
+          {
+            "index": 3,
+            "sourceFrame": 94,
+            "bbox": [
+              36,
+              25,
+              202,
+              393
+            ],
+            "h": 368,
+            "w": 166,
+            "bottom": 393,
+            "cx": 119.0,
+            "marginLeft": 36,
+            "marginRight": 22,
+            "marginTop": 25,
+            "marginBottom": 7,
+            "edgeGreenP95": 0.0,
+            "greenDominantPx": 0
+          },
+          {
+            "index": 4,
+            "sourceFrame": 96,
+            "bbox": [
+              37,
+              26,
+              204,
+              393
+            ],
+            "h": 367,
+            "w": 167,
+            "bottom": 393,
+            "cx": 120.5,
+            "marginLeft": 37,
+            "marginRight": 20,
+            "marginTop": 26,
+            "marginBottom": 7,
+            "edgeGreenP95": 0.0,
+            "greenDominantPx": 0
+          },
+          {
+            "index": 5,
+            "sourceFrame": 98,
+            "bbox": [
+              36,
+              28,
+              204,
+              391
+            ],
+            "h": 363,
+            "w": 168,
+            "bottom": 391,
+            "cx": 120.0,
+            "marginLeft": 36,
+            "marginRight": 20,
+            "marginTop": 28,
+            "marginBottom": 9,
+            "edgeGreenP95": 0.0,
+            "greenDominantPx": 0
+          },
+          {
+            "index": 6,
+            "sourceFrame": 99,
+            "bbox": [
+              38,
+              30,
+              204,
+              391
+            ],
+            "h": 361,
+            "w": 166,
+            "bottom": 391,
+            "cx": 121.0,
+            "marginLeft": 38,
+            "marginRight": 20,
+            "marginTop": 30,
+            "marginBottom": 9,
+            "edgeGreenP95": 0.0,
+            "greenDominantPx": 0
+          },
+          {
+            "index": 7,
+            "sourceFrame": 101,
+            "bbox": [
+              40,
+              30,
+              201,
+              390
+            ],
+            "h": 360,
+            "w": 161,
+            "bottom": 390,
+            "cx": 120.5,
+            "marginLeft": 40,
+            "marginRight": 23,
+            "marginTop": 30,
+            "marginBottom": 10,
+            "edgeGreenP95": 0.0,
+            "greenDominantPx": 0
+          },
+          {
+            "index": 8,
+            "sourceFrame": 103,
+            "bbox": [
+              42,
+              27,
+              191,
+              391
+            ],
+            "h": 364,
+            "w": 149,
+            "bottom": 391,
+            "cx": 116.5,
+            "marginLeft": 42,
+            "marginRight": 33,
+            "marginTop": 27,
+            "marginBottom": 9,
+            "edgeGreenP95": 0.0,
+            "greenDominantPx": 0
+          },
+          {
+            "index": 9,
+            "sourceFrame": 105,
+            "bbox": [
+              41,
+              25,
+              198,
+              391
+            ],
+            "h": 366,
+            "w": 157,
+            "bottom": 391,
+            "cx": 119.5,
+            "marginLeft": 41,
+            "marginRight": 26,
+            "marginTop": 25,
+            "marginBottom": 9,
+            "edgeGreenP95": 0.0,
+            "greenDominantPx": 0
+          },
+          {
+            "index": 10,
+            "sourceFrame": 106,
+            "bbox": [
+              41,
+              24,
+              198,
+              391
+            ],
+            "h": 367,
+            "w": 157,
+            "bottom": 391,
+            "cx": 119.5,
+            "marginLeft": 41,
+            "marginRight": 26,
+            "marginTop": 24,
+            "marginBottom": 9,
+            "edgeGreenP95": 0.0,
+            "greenDominantPx": 0
+          },
+          {
+            "index": 11,
+            "sourceFrame": 108,
+            "bbox": [
+              43,
+              23,
+              205,
+              390
+            ],
+            "h": 367,
+            "w": 162,
+            "bottom": 390,
+            "cx": 124.0,
+            "marginLeft": 43,
+            "marginRight": 19,
+            "marginTop": 23,
+            "marginBottom": 10,
+            "edgeGreenP95": 0.0,
+            "greenDominantPx": 0
+          },
+          {
+            "index": 12,
+            "sourceFrame": 110,
+            "bbox": [
+              42,
+              25,
+              211,
+              390
+            ],
+            "h": 365,
+            "w": 169,
+            "bottom": 390,
+            "cx": 126.5,
+            "marginLeft": 42,
+            "marginRight": 13,
+            "marginTop": 25,
+            "marginBottom": 10,
+            "edgeGreenP95": 0.0,
+            "greenDominantPx": 0
+          },
+          {
+            "index": 13,
+            "sourceFrame": 111,
+            "bbox": [
+              41,
+              24,
+              211,
+              391
+            ],
+            "h": 367,
+            "w": 170,
+            "bottom": 391,
+            "cx": 126.0,
+            "marginLeft": 41,
+            "marginRight": 13,
+            "marginTop": 24,
+            "marginBottom": 9,
+            "edgeGreenP95": 0.0,
+            "greenDominantPx": 0
+          },
+          {
+            "index": 14,
+            "sourceFrame": 113,
+            "bbox": [
+              35,
+              28,
+              218,
+              393
+            ],
+            "h": 365,
+            "w": 183,
+            "bottom": 393,
+            "cx": 126.5,
+            "marginLeft": 35,
+            "marginRight": 6,
+            "marginTop": 28,
+            "marginBottom": 7,
+            "edgeGreenP95": 0.0,
+            "greenDominantPx": 0
+          },
+          {
+            "index": 15,
+            "sourceFrame": 115,
+            "bbox": [
+              34,
+              28,
+              218,
+              393
+            ],
+            "h": 365,
+            "w": 184,
+            "bottom": 393,
+            "cx": 126.0,
+            "marginLeft": 34,
+            "marginRight": 6,
+            "marginTop": 28,
+            "marginBottom": 7,
+            "edgeGreenP95": 0.0,
+            "greenDominantPx": 0
+          },
+          {
+            "index": 16,
+            "sourceFrame": 117,
+            "bbox": [
+              30,
+              27,
+              215,
+              394
+            ],
+            "h": 367,
+            "w": 185,
+            "bottom": 394,
+            "cx": 122.5,
+            "marginLeft": 30,
+            "marginRight": 9,
+            "marginTop": 27,
+            "marginBottom": 6,
+            "edgeGreenP95": 0.0,
+            "greenDominantPx": 0
+          },
+          {
+            "index": 17,
+            "sourceFrame": 118,
+            "bbox": [
+              29,
+              26,
+              213,
+              394
+            ],
+            "h": 368,
+            "w": 184,
+            "bottom": 394,
+            "cx": 121.0,
+            "marginLeft": 29,
+            "marginRight": 11,
+            "marginTop": 26,
+            "marginBottom": 6,
+            "edgeGreenP95": 0.0,
+            "greenDominantPx": 0
+          }
+        ]
+      },
+      "left": {
+        "file": "public/assets/img/character/kunning/jiangfei/walk_left.webp",
+        "path": "public/assets/img/character/kunning/jiangfei/walk_left.webp",
+        "bytes": 389454,
+        "sha256": "eb2f4f3d331cbc81a98bc154ea2821abdfdc1f901621c6e2af12b9b910c41cfe",
+        "frameCount": 18,
+        "frameWidth": 224,
+        "frameHeight": 400,
+        "sheet": [
+          4032,
+          400
+        ],
+        "cycle": {
+          "start": 35,
+          "lag": 31,
+          "closes": 1.41,
+          "sourceFrames": [
+            35,
+            37,
+            38,
+            40,
+            42,
+            44,
+            45,
+            47,
+            49,
+            51,
+            52,
+            54,
+            56,
+            57,
+            59,
+            61,
+            63,
+            64
+          ]
+        },
+        "seam": 10.83,
+        "adjacentDiff": 6.51,
+        "mirroredHorizontally": false,
+        "mirrorNote": null,
+        "realWalkVideo": true,
+        "videoKey": "left",
+        "greenFrameCount": 124,
+        "totalFrames": 124,
+        "placement": {
+          "unionCrop": [
+            251,
+            74,
+            517,
+            691
+          ],
+          "unionW": 266,
+          "unionH": 617,
+          "targetH": 371,
+          "scaledW": 160,
+          "drawX": 62,
+          "drawY": 23,
+          "scaleLimit": "figure",
+          "scale": 0.6013,
+          "trend": {
+            "driftPct": -0.69,
+            "factors": [
+              1.0035,
+              1.0031,
+              1.0026,
+              1.0022,
+              1.0018,
+              1.0014,
+              1.001,
+              1.0006,
+              1.0002,
+              0.9998,
+              0.9994,
+              0.999,
+              0.9986,
+              0.9982,
+              0.9978,
+              0.9974,
+              0.997,
+              0.9966
+            ]
+          }
+        },
+        "measured": {
+          "heightMin": 365,
+          "heightMax": 371,
+          "bottomMin": 393,
+          "bottomMax": 394,
+          "widthMin": 119,
+          "widthMax": 154,
+          "minMargin": 2,
+          "maxEdgeGreenP95": 0.0,
+          "greenDominantPx": 0
+        },
+        "cells": [
+          {
+            "index": 0,
+            "sourceFrame": 35,
+            "bbox": [
+              82,
+              23,
+              211,
+              394
+            ],
+            "h": 371,
+            "w": 129,
+            "bottom": 394,
+            "cx": 146.5,
+            "marginLeft": 82,
+            "marginRight": 13,
+            "marginTop": 23,
+            "marginBottom": 6,
+            "edgeGreenP95": 0.0,
+            "greenDominantPx": 0
+          },
+          {
+            "index": 1,
+            "sourceFrame": 37,
+            "bbox": [
+              70,
+              23,
+              210,
+              394
+            ],
+            "h": 371,
+            "w": 140,
+            "bottom": 394,
+            "cx": 140.0,
+            "marginLeft": 70,
+            "marginRight": 14,
+            "marginTop": 23,
+            "marginBottom": 6,
+            "edgeGreenP95": 0.0,
+            "greenDominantPx": 0
+          },
+          {
+            "index": 2,
+            "sourceFrame": 38,
+            "bbox": [
+              62,
+              25,
+              210,
+              394
+            ],
+            "h": 369,
+            "w": 148,
+            "bottom": 394,
+            "cx": 136.0,
+            "marginLeft": 62,
+            "marginRight": 14,
+            "marginTop": 25,
+            "marginBottom": 6,
+            "edgeGreenP95": 0.0,
+            "greenDominantPx": 0
+          },
+          {
+            "index": 3,
+            "sourceFrame": 40,
+            "bbox": [
+              62,
+              28,
+              216,
+              394
+            ],
+            "h": 366,
+            "w": 154,
+            "bottom": 394,
+            "cx": 139.0,
+            "marginLeft": 62,
+            "marginRight": 8,
+            "marginTop": 28,
+            "marginBottom": 6,
+            "edgeGreenP95": 0.0,
+            "greenDominantPx": 0
+          },
+          {
+            "index": 4,
+            "sourceFrame": 42,
+            "bbox": [
+              68,
+              28,
+              222,
+              394
+            ],
+            "h": 366,
+            "w": 154,
+            "bottom": 394,
+            "cx": 145.0,
+            "marginLeft": 68,
+            "marginRight": 2,
+            "marginTop": 28,
+            "marginBottom": 6,
+            "edgeGreenP95": 0.0,
+            "greenDominantPx": 0
+          },
+          {
+            "index": 5,
+            "sourceFrame": 44,
+            "bbox": [
+              76,
+              26,
+              222,
+              393
+            ],
+            "h": 367,
+            "w": 146,
+            "bottom": 393,
+            "cx": 149.0,
+            "marginLeft": 76,
+            "marginRight": 2,
+            "marginTop": 26,
+            "marginBottom": 7,
+            "edgeGreenP95": 0.0,
+            "greenDominantPx": 0
+          },
+          {
+            "index": 6,
+            "sourceFrame": 45,
+            "bbox": [
+              80,
+              25,
+              220,
+              393
+            ],
+            "h": 368,
+            "w": 140,
+            "bottom": 393,
+            "cx": 150.0,
+            "marginLeft": 80,
+            "marginRight": 4,
+            "marginTop": 25,
+            "marginBottom": 7,
+            "edgeGreenP95": 0.0,
+            "greenDominantPx": 0
+          },
+          {
+            "index": 7,
+            "sourceFrame": 47,
+            "bbox": [
+              89,
+              23,
+              213,
+              393
+            ],
+            "h": 370,
+            "w": 124,
+            "bottom": 393,
+            "cx": 151.0,
+            "marginLeft": 89,
+            "marginRight": 11,
+            "marginTop": 23,
+            "marginBottom": 7,
+            "edgeGreenP95": 0.0,
+            "greenDominantPx": 0
+          },
+          {
+            "index": 8,
+            "sourceFrame": 49,
+            "bbox": [
+              85,
+              23,
+              204,
+              393
+            ],
+            "h": 370,
+            "w": 119,
+            "bottom": 393,
+            "cx": 144.5,
+            "marginLeft": 85,
+            "marginRight": 20,
+            "marginTop": 23,
+            "marginBottom": 7,
+            "edgeGreenP95": 0.0,
+            "greenDominantPx": 0
+          },
+          {
+            "index": 9,
+            "sourceFrame": 51,
+            "bbox": [
+              78,
+              24,
+              204,
+              393
+            ],
+            "h": 369,
+            "w": 126,
+            "bottom": 393,
+            "cx": 141.0,
+            "marginLeft": 78,
+            "marginRight": 20,
+            "marginTop": 24,
+            "marginBottom": 7,
+            "edgeGreenP95": 0.0,
+            "greenDominantPx": 0
+          },
+          {
+            "index": 10,
+            "sourceFrame": 52,
+            "bbox": [
+              71,
+              25,
+              203,
+              393
+            ],
+            "h": 368,
+            "w": 132,
+            "bottom": 393,
+            "cx": 137.0,
+            "marginLeft": 71,
+            "marginRight": 21,
+            "marginTop": 25,
+            "marginBottom": 7,
+            "edgeGreenP95": 0.0,
+            "greenDominantPx": 0
+          },
+          {
+            "index": 11,
+            "sourceFrame": 54,
+            "bbox": [
+              65,
+              28,
+              206,
+              393
+            ],
+            "h": 365,
+            "w": 141,
+            "bottom": 393,
+            "cx": 135.5,
+            "marginLeft": 65,
+            "marginRight": 18,
+            "marginTop": 28,
+            "marginBottom": 7,
+            "edgeGreenP95": 0.0,
+            "greenDominantPx": 0
+          },
+          {
+            "index": 12,
+            "sourceFrame": 56,
+            "bbox": [
+              69,
+              28,
+              210,
+              394
+            ],
+            "h": 366,
+            "w": 141,
+            "bottom": 394,
+            "cx": 139.5,
+            "marginLeft": 69,
+            "marginRight": 14,
+            "marginTop": 28,
+            "marginBottom": 6,
+            "edgeGreenP95": 0.0,
+            "greenDominantPx": 0
+          },
+          {
+            "index": 13,
+            "sourceFrame": 57,
+            "bbox": [
+              73,
+              27,
+              211,
+              394
+            ],
+            "h": 367,
+            "w": 138,
+            "bottom": 394,
+            "cx": 142.0,
+            "marginLeft": 73,
+            "marginRight": 13,
+            "marginTop": 27,
+            "marginBottom": 6,
+            "edgeGreenP95": 0.0,
+            "greenDominantPx": 0
+          },
+          {
+            "index": 14,
+            "sourceFrame": 59,
+            "bbox": [
+              81,
+              25,
+              207,
+              394
+            ],
+            "h": 369,
+            "w": 126,
+            "bottom": 394,
+            "cx": 144.0,
+            "marginLeft": 81,
+            "marginRight": 17,
+            "marginTop": 25,
+            "marginBottom": 6,
+            "edgeGreenP95": 0.0,
+            "greenDominantPx": 0
+          },
+          {
+            "index": 15,
+            "sourceFrame": 61,
+            "bbox": [
+              87,
+              24,
+              208,
+              394
+            ],
+            "h": 370,
+            "w": 121,
+            "bottom": 394,
+            "cx": 147.5,
+            "marginLeft": 87,
+            "marginRight": 16,
+            "marginTop": 24,
+            "marginBottom": 6,
+            "edgeGreenP95": 0.0,
+            "greenDominantPx": 0
+          },
+          {
+            "index": 16,
+            "sourceFrame": 63,
+            "bbox": [
+              82,
+              24,
+              207,
+              394
+            ],
+            "h": 370,
+            "w": 125,
+            "bottom": 394,
+            "cx": 144.5,
+            "marginLeft": 82,
+            "marginRight": 17,
+            "marginTop": 24,
+            "marginBottom": 6,
+            "edgeGreenP95": 0.0,
+            "greenDominantPx": 0
+          },
+          {
+            "index": 17,
+            "sourceFrame": 64,
+            "bbox": [
+              78,
+              24,
+              206,
+              393
+            ],
+            "h": 369,
+            "w": 128,
+            "bottom": 393,
+            "cx": 142.0,
+            "marginLeft": 78,
+            "marginRight": 18,
+            "marginTop": 24,
+            "marginBottom": 7,
+            "edgeGreenP95": 0.0,
+            "greenDominantPx": 0
+          }
+        ]
+      },
+      "right": {
+        "file": "public/assets/img/character/kunning/jiangfei/walk_right.webp",
+        "path": "public/assets/img/character/kunning/jiangfei/walk_right.webp",
+        "bytes": 390420,
+        "sha256": "55ac860ea2bc92b104f4d72792eb4f31f45ce1abdb74cefcdde51f97300d445f",
+        "frameCount": 18,
+        "frameWidth": 224,
+        "frameHeight": 400,
+        "sheet": [
+          4032,
+          400
+        ],
+        "cycle": {
+          "start": 35,
+          "lag": 31,
+          "closes": 1.41,
+          "sourceFrames": [
+            35,
+            37,
+            38,
+            40,
+            42,
+            44,
+            45,
+            47,
+            49,
+            51,
+            52,
+            54,
+            56,
+            57,
+            59,
+            61,
+            63,
+            64
+          ]
+        },
+        "seam": 10.82,
+        "adjacentDiff": 6.51,
+        "mirroredHorizontally": true,
+        "mirrorNote": "mirror of left",
+        "realWalkVideo": false,
+        "videoKey": "left",
+        "greenFrameCount": 124,
+        "totalFrames": 124,
+        "placement": {
+          "unionCrop": [
+            251,
+            74,
+            517,
+            691
+          ],
+          "unionW": 266,
+          "unionH": 617,
+          "targetH": 371,
+          "scaledW": 160,
+          "drawX": 62,
+          "drawY": 23,
+          "scaleLimit": "figure",
+          "scale": 0.6013,
+          "trend": {
+            "driftPct": -0.69,
+            "factors": [
+              1.0035,
+              1.0031,
+              1.0026,
+              1.0022,
+              1.0018,
+              1.0014,
+              1.001,
+              1.0006,
+              1.0002,
+              0.9998,
+              0.9994,
+              0.999,
+              0.9986,
+              0.9982,
+              0.9978,
+              0.9974,
+              0.997,
+              0.9966
+            ]
+          }
+        },
+        "measured": {
+          "heightMin": 365,
+          "heightMax": 371,
+          "bottomMin": 393,
+          "bottomMax": 394,
+          "widthMin": 119,
+          "widthMax": 154,
+          "minMargin": 2,
+          "maxEdgeGreenP95": 0.0,
+          "greenDominantPx": 0
+        },
+        "cells": [
+          {
+            "index": 0,
+            "sourceFrame": 35,
+            "bbox": [
+              73,
+              23,
+              202,
+              394
+            ],
+            "h": 371,
+            "w": 129,
+            "bottom": 394,
+            "cx": 137.5,
+            "marginLeft": 73,
+            "marginRight": 22,
+            "marginTop": 23,
+            "marginBottom": 6,
+            "edgeGreenP95": 0.0,
+            "greenDominantPx": 0
+          },
+          {
+            "index": 1,
+            "sourceFrame": 37,
+            "bbox": [
+              74,
+              23,
+              214,
+              394
+            ],
+            "h": 371,
+            "w": 140,
+            "bottom": 394,
+            "cx": 144.0,
+            "marginLeft": 74,
+            "marginRight": 10,
+            "marginTop": 23,
+            "marginBottom": 6,
+            "edgeGreenP95": 0.0,
+            "greenDominantPx": 0
+          },
+          {
+            "index": 2,
+            "sourceFrame": 38,
+            "bbox": [
+              74,
+              25,
+              222,
+              394
+            ],
+            "h": 369,
+            "w": 148,
+            "bottom": 394,
+            "cx": 148.0,
+            "marginLeft": 74,
+            "marginRight": 2,
+            "marginTop": 25,
+            "marginBottom": 6,
+            "edgeGreenP95": 0.0,
+            "greenDominantPx": 0
+          },
+          {
+            "index": 3,
+            "sourceFrame": 40,
+            "bbox": [
+              68,
+              28,
+              222,
+              394
+            ],
+            "h": 366,
+            "w": 154,
+            "bottom": 394,
+            "cx": 145.0,
+            "marginLeft": 68,
+            "marginRight": 2,
+            "marginTop": 28,
+            "marginBottom": 6,
+            "edgeGreenP95": 0.0,
+            "greenDominantPx": 0
+          },
+          {
+            "index": 4,
+            "sourceFrame": 42,
+            "bbox": [
+              62,
+              28,
+              216,
+              394
+            ],
+            "h": 366,
+            "w": 154,
+            "bottom": 394,
+            "cx": 139.0,
+            "marginLeft": 62,
+            "marginRight": 8,
+            "marginTop": 28,
+            "marginBottom": 6,
+            "edgeGreenP95": 0.0,
+            "greenDominantPx": 0
+          },
+          {
+            "index": 5,
+            "sourceFrame": 44,
+            "bbox": [
+              62,
+              26,
+              208,
+              393
+            ],
+            "h": 367,
+            "w": 146,
+            "bottom": 393,
+            "cx": 135.0,
+            "marginLeft": 62,
+            "marginRight": 16,
+            "marginTop": 26,
+            "marginBottom": 7,
+            "edgeGreenP95": 0.0,
+            "greenDominantPx": 0
+          },
+          {
+            "index": 6,
+            "sourceFrame": 45,
+            "bbox": [
+              64,
+              25,
+              204,
+              393
+            ],
+            "h": 368,
+            "w": 140,
+            "bottom": 393,
+            "cx": 134.0,
+            "marginLeft": 64,
+            "marginRight": 20,
+            "marginTop": 25,
+            "marginBottom": 7,
+            "edgeGreenP95": 0.0,
+            "greenDominantPx": 0
+          },
+          {
+            "index": 7,
+            "sourceFrame": 47,
+            "bbox": [
+              71,
+              23,
+              195,
+              393
+            ],
+            "h": 370,
+            "w": 124,
+            "bottom": 393,
+            "cx": 133.0,
+            "marginLeft": 71,
+            "marginRight": 29,
+            "marginTop": 23,
+            "marginBottom": 7,
+            "edgeGreenP95": 0.0,
+            "greenDominantPx": 0
+          },
+          {
+            "index": 8,
+            "sourceFrame": 49,
+            "bbox": [
+              80,
+              23,
+              199,
+              393
+            ],
+            "h": 370,
+            "w": 119,
+            "bottom": 393,
+            "cx": 139.5,
+            "marginLeft": 80,
+            "marginRight": 25,
+            "marginTop": 23,
+            "marginBottom": 7,
+            "edgeGreenP95": 0.0,
+            "greenDominantPx": 0
+          },
+          {
+            "index": 9,
+            "sourceFrame": 51,
+            "bbox": [
+              80,
+              24,
+              206,
+              393
+            ],
+            "h": 369,
+            "w": 126,
+            "bottom": 393,
+            "cx": 143.0,
+            "marginLeft": 80,
+            "marginRight": 18,
+            "marginTop": 24,
+            "marginBottom": 7,
+            "edgeGreenP95": 0.0,
+            "greenDominantPx": 0
+          },
+          {
+            "index": 10,
+            "sourceFrame": 52,
+            "bbox": [
+              81,
+              25,
+              213,
+              393
+            ],
+            "h": 368,
+            "w": 132,
+            "bottom": 393,
+            "cx": 147.0,
+            "marginLeft": 81,
+            "marginRight": 11,
+            "marginTop": 25,
+            "marginBottom": 7,
+            "edgeGreenP95": 0.0,
+            "greenDominantPx": 0
+          },
+          {
+            "index": 11,
+            "sourceFrame": 54,
+            "bbox": [
+              78,
+              28,
+              219,
+              393
+            ],
+            "h": 365,
+            "w": 141,
+            "bottom": 393,
+            "cx": 148.5,
+            "marginLeft": 78,
+            "marginRight": 5,
+            "marginTop": 28,
+            "marginBottom": 7,
+            "edgeGreenP95": 0.0,
+            "greenDominantPx": 0
+          },
+          {
+            "index": 12,
+            "sourceFrame": 56,
+            "bbox": [
+              74,
+              28,
+              215,
+              394
+            ],
+            "h": 366,
+            "w": 141,
+            "bottom": 394,
+            "cx": 144.5,
+            "marginLeft": 74,
+            "marginRight": 9,
+            "marginTop": 28,
+            "marginBottom": 6,
+            "edgeGreenP95": 0.0,
+            "greenDominantPx": 0
+          },
+          {
+            "index": 13,
+            "sourceFrame": 57,
+            "bbox": [
+              73,
+              27,
+              211,
+              394
+            ],
+            "h": 367,
+            "w": 138,
+            "bottom": 394,
+            "cx": 142.0,
+            "marginLeft": 73,
+            "marginRight": 13,
+            "marginTop": 27,
+            "marginBottom": 6,
+            "edgeGreenP95": 0.0,
+            "greenDominantPx": 0
+          },
+          {
+            "index": 14,
+            "sourceFrame": 59,
+            "bbox": [
+              77,
+              25,
+              203,
+              394
+            ],
+            "h": 369,
+            "w": 126,
+            "bottom": 394,
+            "cx": 140.0,
+            "marginLeft": 77,
+            "marginRight": 21,
+            "marginTop": 25,
+            "marginBottom": 6,
+            "edgeGreenP95": 0.0,
+            "greenDominantPx": 0
+          },
+          {
+            "index": 15,
+            "sourceFrame": 61,
+            "bbox": [
+              76,
+              24,
+              197,
+              394
+            ],
+            "h": 370,
+            "w": 121,
+            "bottom": 394,
+            "cx": 136.5,
+            "marginLeft": 76,
+            "marginRight": 27,
+            "marginTop": 24,
+            "marginBottom": 6,
+            "edgeGreenP95": 0.0,
+            "greenDominantPx": 0
+          },
+          {
+            "index": 16,
+            "sourceFrame": 63,
+            "bbox": [
+              77,
+              24,
+              202,
+              394
+            ],
+            "h": 370,
+            "w": 125,
+            "bottom": 394,
+            "cx": 139.5,
+            "marginLeft": 77,
+            "marginRight": 22,
+            "marginTop": 24,
+            "marginBottom": 6,
+            "edgeGreenP95": 0.0,
+            "greenDominantPx": 0
+          },
+          {
+            "index": 17,
+            "sourceFrame": 64,
+            "bbox": [
+              78,
+              24,
+              206,
+              393
+            ],
+            "h": 369,
+            "w": 128,
+            "bottom": 393,
+            "cx": 142.0,
+            "marginLeft": 78,
+            "marginRight": 18,
+            "marginTop": 24,
+            "marginBottom": 7,
+            "edgeGreenP95": 0.0,
+            "greenDominantPx": 0
+          }
+        ]
+      },
+      "up": {
+        "file": "public/assets/img/character/kunning/jiangfei/walk_up.webp",
+        "path": "public/assets/img/character/kunning/jiangfei/walk_up.webp",
+        "bytes": 544928,
+        "sha256": "613c68c6e930a88e2864dade75d81c49b39bc02837bf44e27938f634faa14932",
+        "frameCount": 18,
+        "frameWidth": 224,
+        "frameHeight": 400,
+        "sheet": [
+          4032,
+          400
+        ],
+        "cycle": {
+          "start": 52,
+          "lag": 23,
+          "closes": 2.12,
+          "sourceFrames": [
+            52,
+            53,
+            55,
+            56,
+            57,
+            58,
+            60,
+            61,
+            62,
+            64,
+            65,
+            66,
+            67,
+            69,
+            70,
+            71,
+            72,
+            74
+          ]
+        },
+        "seam": 2.12,
+        "adjacentDiff": 7.65,
+        "mirroredHorizontally": false,
+        "mirrorNote": null,
+        "realWalkVideo": true,
+        "videoKey": "back",
+        "greenFrameCount": 124,
+        "totalFrames": 124,
+        "placement": {
+          "unionCrop": [
+            200,
+            72,
+            574,
+            696
+          ],
+          "unionW": 374,
+          "unionH": 624,
+          "targetH": 367,
+          "scaledW": 220,
+          "drawX": 2,
+          "drawY": 27,
+          "scaleLimit": "width",
+          "scale": 0.58824,
+          "trend": null
+        },
+        "measured": {
+          "heightMin": 357,
+          "heightMax": 365,
+          "bottomMin": 390,
+          "bottomMax": 394,
+          "widthMin": 192,
+          "widthMax": 220,
+          "minMargin": 2,
+          "maxEdgeGreenP95": 0.0,
+          "greenDominantPx": 0
+        },
+        "cells": [
+          {
+            "index": 0,
+            "sourceFrame": 52,
+            "bbox": [
+              5,
+              30,
+              214,
+              390
+            ],
+            "h": 360,
+            "w": 209,
+            "bottom": 390,
+            "cx": 109.5,
+            "marginLeft": 5,
+            "marginRight": 10,
+            "marginTop": 30,
+            "marginBottom": 10,
+            "edgeGreenP95": 0.0,
+            "greenDominantPx": 0
+          },
+          {
+            "index": 1,
+            "sourceFrame": 53,
+            "bbox": [
+              4,
+              28,
+              218,
+              391
+            ],
+            "h": 363,
+            "w": 214,
+            "bottom": 391,
+            "cx": 111.0,
+            "marginLeft": 4,
+            "marginRight": 6,
+            "marginTop": 28,
+            "marginBottom": 9,
+            "edgeGreenP95": 0.0,
+            "greenDominantPx": 0
+          },
+          {
+            "index": 2,
+            "sourceFrame": 55,
+            "bbox": [
+              2,
+              27,
+              220,
+              392
+            ],
+            "h": 365,
+            "w": 218,
+            "bottom": 392,
+            "cx": 111.0,
+            "marginLeft": 2,
+            "marginRight": 4,
+            "marginTop": 27,
+            "marginBottom": 8,
+            "edgeGreenP95": 0.0,
+            "greenDominantPx": 0
+          },
+          {
+            "index": 3,
+            "sourceFrame": 56,
+            "bbox": [
+              2,
+              30,
+              222,
+              393
+            ],
+            "h": 363,
+            "w": 220,
+            "bottom": 393,
+            "cx": 112.0,
+            "marginLeft": 2,
+            "marginRight": 2,
+            "marginTop": 30,
+            "marginBottom": 7,
+            "edgeGreenP95": 0.0,
+            "greenDominantPx": 0
+          },
+          {
+            "index": 4,
+            "sourceFrame": 57,
+            "bbox": [
+              2,
+              30,
+              222,
+              393
+            ],
+            "h": 363,
+            "w": 220,
+            "bottom": 393,
+            "cx": 112.0,
+            "marginLeft": 2,
+            "marginRight": 2,
+            "marginTop": 30,
+            "marginBottom": 7,
+            "edgeGreenP95": 0.0,
+            "greenDominantPx": 0
+          },
+          {
+            "index": 5,
+            "sourceFrame": 58,
+            "bbox": [
+              5,
+              34,
+              221,
+              394
+            ],
+            "h": 360,
+            "w": 216,
+            "bottom": 394,
+            "cx": 113.0,
+            "marginLeft": 5,
+            "marginRight": 3,
+            "marginTop": 34,
+            "marginBottom": 6,
+            "edgeGreenP95": 0.0,
+            "greenDominantPx": 0
+          },
+          {
+            "index": 6,
+            "sourceFrame": 60,
+            "bbox": [
+              6,
+              35,
+              219,
+              393
+            ],
+            "h": 358,
+            "w": 213,
+            "bottom": 393,
+            "cx": 112.5,
+            "marginLeft": 6,
+            "marginRight": 5,
+            "marginTop": 35,
+            "marginBottom": 7,
+            "edgeGreenP95": 0.0,
+            "greenDominantPx": 0
+          },
+          {
+            "index": 7,
+            "sourceFrame": 61,
+            "bbox": [
+              6,
+              33,
+              218,
+              391
+            ],
+            "h": 358,
+            "w": 212,
+            "bottom": 391,
+            "cx": 112.0,
+            "marginLeft": 6,
+            "marginRight": 6,
+            "marginTop": 33,
+            "marginBottom": 9,
+            "edgeGreenP95": 0.0,
+            "greenDominantPx": 0
+          },
+          {
+            "index": 8,
+            "sourceFrame": 62,
+            "bbox": [
+              7,
+              31,
+              214,
+              390
+            ],
+            "h": 359,
+            "w": 207,
+            "bottom": 390,
+            "cx": 110.5,
+            "marginLeft": 7,
+            "marginRight": 10,
+            "marginTop": 31,
+            "marginBottom": 10,
+            "edgeGreenP95": 0.0,
+            "greenDominantPx": 0
+          },
+          {
+            "index": 9,
+            "sourceFrame": 64,
+            "bbox": [
+              9,
+              28,
+              213,
+              391
+            ],
+            "h": 363,
+            "w": 204,
+            "bottom": 391,
+            "cx": 111.0,
+            "marginLeft": 9,
+            "marginRight": 11,
+            "marginTop": 28,
+            "marginBottom": 9,
+            "edgeGreenP95": 0.0,
+            "greenDominantPx": 0
+          },
+          {
+            "index": 10,
+            "sourceFrame": 65,
+            "bbox": [
+              11,
+              27,
+              211,
+              392
+            ],
+            "h": 365,
+            "w": 200,
+            "bottom": 392,
+            "cx": 111.0,
+            "marginLeft": 11,
+            "marginRight": 13,
+            "marginTop": 27,
+            "marginBottom": 8,
+            "edgeGreenP95": 0.0,
+            "greenDominantPx": 0
+          },
+          {
+            "index": 11,
+            "sourceFrame": 66,
+            "bbox": [
+              12,
+              27,
+              211,
+              392
+            ],
+            "h": 365,
+            "w": 199,
+            "bottom": 392,
+            "cx": 111.5,
+            "marginLeft": 12,
+            "marginRight": 13,
+            "marginTop": 27,
+            "marginBottom": 8,
+            "edgeGreenP95": 0.0,
+            "greenDominantPx": 0
+          },
+          {
+            "index": 12,
+            "sourceFrame": 67,
+            "bbox": [
+              14,
+              29,
+              210,
+              392
+            ],
+            "h": 363,
+            "w": 196,
+            "bottom": 392,
+            "cx": 112.0,
+            "marginLeft": 14,
+            "marginRight": 14,
+            "marginTop": 29,
+            "marginBottom": 8,
+            "edgeGreenP95": 0.0,
+            "greenDominantPx": 0
+          },
+          {
+            "index": 13,
+            "sourceFrame": 69,
+            "bbox": [
+              18,
+              33,
+              210,
+              393
+            ],
+            "h": 360,
+            "w": 192,
+            "bottom": 393,
+            "cx": 114.0,
+            "marginLeft": 18,
+            "marginRight": 14,
+            "marginTop": 33,
+            "marginBottom": 7,
+            "edgeGreenP95": 0.0,
+            "greenDominantPx": 0
+          },
+          {
+            "index": 14,
+            "sourceFrame": 70,
+            "bbox": [
+              17,
+              35,
+              210,
+              393
+            ],
+            "h": 358,
+            "w": 193,
+            "bottom": 393,
+            "cx": 113.5,
+            "marginLeft": 17,
+            "marginRight": 14,
+            "marginTop": 35,
+            "marginBottom": 7,
+            "edgeGreenP95": 0.0,
+            "greenDominantPx": 0
+          },
+          {
+            "index": 15,
+            "sourceFrame": 71,
+            "bbox": [
+              14,
+              35,
+              210,
+              392
+            ],
+            "h": 357,
+            "w": 196,
+            "bottom": 392,
+            "cx": 112.0,
+            "marginLeft": 14,
+            "marginRight": 14,
+            "marginTop": 35,
+            "marginBottom": 8,
+            "edgeGreenP95": 0.0,
+            "greenDominantPx": 0
+          },
+          {
+            "index": 16,
+            "sourceFrame": 72,
+            "bbox": [
+              13,
+              34,
+              211,
+              391
+            ],
+            "h": 357,
+            "w": 198,
+            "bottom": 391,
+            "cx": 112.0,
+            "marginLeft": 13,
+            "marginRight": 13,
+            "marginTop": 34,
+            "marginBottom": 9,
+            "edgeGreenP95": 0.0,
+            "greenDominantPx": 0
+          },
+          {
+            "index": 17,
+            "sourceFrame": 74,
+            "bbox": [
+              5,
+              30,
+              214,
+              391
+            ],
+            "h": 361,
+            "w": 209,
+            "bottom": 391,
+            "cx": 109.5,
+            "marginLeft": 5,
+            "marginRight": 10,
+            "marginTop": 30,
+            "marginBottom": 9,
+            "edgeGreenP95": 0.0,
+            "greenDominantPx": 0
+          }
+        ]
+      },
+      "up_left": {
+        "file": "public/assets/img/character/kunning/jiangfei/walk_up_left.webp",
+        "path": "public/assets/img/character/kunning/jiangfei/walk_up_left.webp",
+        "bytes": 448382,
+        "sha256": "31bb3f5038ed1ed78b4540666e0b43f4ff9a73f6f0c156132246c71af7eaf5aa",
+        "frameCount": 18,
+        "frameWidth": 224,
+        "frameHeight": 400,
+        "sheet": [
+          4032,
+          400
+        ],
+        "cycle": {
+          "start": 8,
+          "lag": 36,
+          "closes": 1.52,
+          "sourceFrames": [
+            8,
+            10,
+            12,
+            14,
+            16,
+            18,
+            20,
+            22,
+            24,
+            26,
+            28,
+            30,
+            32,
+            34,
+            36,
+            38,
+            40,
+            42
+          ]
+        },
+        "seam": 8.61,
+        "adjacentDiff": 5.78,
+        "mirroredHorizontally": false,
+        "mirrorNote": null,
+        "realWalkVideo": true,
+        "videoKey": "upLeft",
+        "greenFrameCount": 124,
+        "totalFrames": 124,
+        "placement": {
+          "unionCrop": [
+            219,
+            63,
+            556,
+            694
+          ],
+          "unionW": 337,
+          "unionH": 631,
+          "targetH": 371,
+          "scaledW": 198,
+          "drawX": 24,
+          "drawY": 23,
+          "scaleLimit": "figure",
+          "scale": 0.58796,
+          "trend": {
+            "driftPct": 0.06,
+            "factors": [
+              0.9997,
+              0.9997,
+              0.9998,
+              0.9998,
+              0.9998,
+              0.9999,
+              0.9999,
+              0.9999,
+              1.0,
+              1.0,
+              1.0001,
+              1.0001,
+              1.0001,
+              1.0002,
+              1.0002,
+              1.0002,
+              1.0003,
+              1.0003
+            ]
+          }
+        },
+        "measured": {
+          "heightMin": 363,
+          "heightMax": 371,
+          "bottomMin": 389,
+          "bottomMax": 394,
+          "widthMin": 171,
+          "widthMax": 198,
+          "minMargin": 2,
+          "maxEdgeGreenP95": 0.0,
+          "greenDominantPx": 0
+        },
+        "cells": [
+          {
+            "index": 0,
+            "sourceFrame": 8,
+            "bbox": [
+              28,
+              25,
+              210,
+              392
+            ],
+            "h": 367,
+            "w": 182,
+            "bottom": 392,
+            "cx": 119.0,
+            "marginLeft": 28,
+            "marginRight": 14,
+            "marginTop": 25,
+            "marginBottom": 8,
+            "edgeGreenP95": 0.0,
+            "greenDominantPx": 0
+          },
+          {
+            "index": 1,
+            "sourceFrame": 10,
+            "bbox": [
+              30,
+              23,
+              206,
+              392
+            ],
+            "h": 369,
+            "w": 176,
+            "bottom": 392,
+            "cx": 118.0,
+            "marginLeft": 30,
+            "marginRight": 18,
+            "marginTop": 23,
+            "marginBottom": 8,
+            "edgeGreenP95": 0.0,
+            "greenDominantPx": 0
+          },
+          {
+            "index": 2,
+            "sourceFrame": 12,
+            "bbox": [
+              33,
+              25,
+              204,
+              392
+            ],
+            "h": 367,
+            "w": 171,
+            "bottom": 392,
+            "cx": 118.5,
+            "marginLeft": 33,
+            "marginRight": 20,
+            "marginTop": 25,
+            "marginBottom": 8,
+            "edgeGreenP95": 0.0,
+            "greenDominantPx": 0
+          },
+          {
+            "index": 3,
+            "sourceFrame": 14,
+            "bbox": [
+              36,
+              27,
+              209,
+              392
+            ],
+            "h": 365,
+            "w": 173,
+            "bottom": 392,
+            "cx": 122.5,
+            "marginLeft": 36,
+            "marginRight": 15,
+            "marginTop": 27,
+            "marginBottom": 8,
+            "edgeGreenP95": 0.0,
+            "greenDominantPx": 0
+          },
+          {
+            "index": 4,
+            "sourceFrame": 16,
+            "bbox": [
+              39,
+              29,
+              214,
+              393
+            ],
+            "h": 364,
+            "w": 175,
+            "bottom": 393,
+            "cx": 126.5,
+            "marginLeft": 39,
+            "marginRight": 10,
+            "marginTop": 29,
+            "marginBottom": 7,
+            "edgeGreenP95": 0.0,
+            "greenDominantPx": 0
+          },
+          {
+            "index": 5,
+            "sourceFrame": 18,
+            "bbox": [
+              40,
+              29,
+              220,
+              392
+            ],
+            "h": 363,
+            "w": 180,
+            "bottom": 392,
+            "cx": 130.0,
+            "marginLeft": 40,
+            "marginRight": 4,
+            "marginTop": 29,
+            "marginBottom": 8,
+            "edgeGreenP95": 0.0,
+            "greenDominantPx": 0
+          },
+          {
+            "index": 6,
+            "sourceFrame": 20,
+            "bbox": [
+              39,
+              27,
+              216,
+              391
+            ],
+            "h": 364,
+            "w": 177,
+            "bottom": 391,
+            "cx": 127.5,
+            "marginLeft": 39,
+            "marginRight": 8,
+            "marginTop": 27,
+            "marginBottom": 9,
+            "edgeGreenP95": 0.0,
+            "greenDominantPx": 0
+          },
+          {
+            "index": 7,
+            "sourceFrame": 22,
+            "bbox": [
+              37,
+              25,
+              214,
+              392
+            ],
+            "h": 367,
+            "w": 177,
+            "bottom": 392,
+            "cx": 125.5,
+            "marginLeft": 37,
+            "marginRight": 10,
+            "marginTop": 25,
+            "marginBottom": 8,
+            "edgeGreenP95": 0.0,
+            "greenDominantPx": 0
+          },
+          {
+            "index": 8,
+            "sourceFrame": 24,
+            "bbox": [
+              35,
+              24,
+              208,
+              393
+            ],
+            "h": 369,
+            "w": 173,
+            "bottom": 393,
+            "cx": 121.5,
+            "marginLeft": 35,
+            "marginRight": 16,
+            "marginTop": 24,
+            "marginBottom": 7,
+            "edgeGreenP95": 0.0,
+            "greenDominantPx": 0
+          },
+          {
+            "index": 9,
+            "sourceFrame": 26,
+            "bbox": [
+              31,
+              23,
+              205,
+              393
+            ],
+            "h": 370,
+            "w": 174,
+            "bottom": 393,
+            "cx": 118.0,
+            "marginLeft": 31,
+            "marginRight": 19,
+            "marginTop": 23,
+            "marginBottom": 7,
+            "edgeGreenP95": 0.0,
+            "greenDominantPx": 0
+          },
+          {
+            "index": 10,
+            "sourceFrame": 28,
+            "bbox": [
+              29,
+              23,
+              204,
+              394
+            ],
+            "h": 371,
+            "w": 175,
+            "bottom": 394,
+            "cx": 116.5,
+            "marginLeft": 29,
+            "marginRight": 20,
+            "marginTop": 23,
+            "marginBottom": 6,
+            "edgeGreenP95": 0.0,
+            "greenDominantPx": 0
+          },
+          {
+            "index": 11,
+            "sourceFrame": 30,
+            "bbox": [
+              27,
+              25,
+              209,
+              394
+            ],
+            "h": 369,
+            "w": 182,
+            "bottom": 394,
+            "cx": 118.0,
+            "marginLeft": 27,
+            "marginRight": 15,
+            "marginTop": 25,
+            "marginBottom": 6,
+            "edgeGreenP95": 0.0,
+            "greenDominantPx": 0
+          },
+          {
+            "index": 12,
+            "sourceFrame": 32,
+            "bbox": [
+              25,
+              27,
+              214,
+              393
+            ],
+            "h": 366,
+            "w": 189,
+            "bottom": 393,
+            "cx": 119.5,
+            "marginLeft": 25,
+            "marginRight": 10,
+            "marginTop": 27,
+            "marginBottom": 7,
+            "edgeGreenP95": 0.0,
+            "greenDominantPx": 0
+          },
+          {
+            "index": 13,
+            "sourceFrame": 34,
+            "bbox": [
+              24,
+              29,
+              222,
+              394
+            ],
+            "h": 365,
+            "w": 198,
+            "bottom": 394,
+            "cx": 123.0,
+            "marginLeft": 24,
+            "marginRight": 2,
+            "marginTop": 29,
+            "marginBottom": 6,
+            "edgeGreenP95": 0.0,
+            "greenDominantPx": 0
+          },
+          {
+            "index": 14,
+            "sourceFrame": 36,
+            "bbox": [
+              24,
+              29,
+              222,
+              394
+            ],
+            "h": 365,
+            "w": 198,
+            "bottom": 394,
+            "cx": 123.0,
+            "marginLeft": 24,
+            "marginRight": 2,
+            "marginTop": 29,
+            "marginBottom": 6,
+            "edgeGreenP95": 0.0,
+            "greenDominantPx": 0
+          },
+          {
+            "index": 15,
+            "sourceFrame": 38,
+            "bbox": [
+              25,
+              27,
+              221,
+              392
+            ],
+            "h": 365,
+            "w": 196,
+            "bottom": 392,
+            "cx": 123.0,
+            "marginLeft": 25,
+            "marginRight": 3,
+            "marginTop": 27,
+            "marginBottom": 8,
+            "edgeGreenP95": 0.0,
+            "greenDominantPx": 0
+          },
+          {
+            "index": 16,
+            "sourceFrame": 40,
+            "bbox": [
+              29,
+              25,
+              215,
+              390
+            ],
+            "h": 365,
+            "w": 186,
+            "bottom": 390,
+            "cx": 122.0,
+            "marginLeft": 29,
+            "marginRight": 9,
+            "marginTop": 25,
+            "marginBottom": 10,
+            "edgeGreenP95": 0.0,
+            "greenDominantPx": 0
+          },
+          {
+            "index": 17,
+            "sourceFrame": 42,
+            "bbox": [
+              30,
+              23,
+              213,
+              389
+            ],
+            "h": 366,
+            "w": 183,
+            "bottom": 389,
+            "cx": 121.5,
+            "marginLeft": 30,
+            "marginRight": 11,
+            "marginTop": 23,
+            "marginBottom": 11,
+            "edgeGreenP95": 0.0,
+            "greenDominantPx": 0
+          }
+        ]
+      },
+      "up_right": {
+        "file": "public/assets/img/character/kunning/jiangfei/walk_up_right.webp",
+        "path": "public/assets/img/character/kunning/jiangfei/walk_up_right.webp",
+        "bytes": 450420,
+        "sha256": "9cb66d190e949b3b836c24464c92f618ae8bbe2f12868cb5d7c6c5f7f7062ed8",
+        "frameCount": 18,
+        "frameWidth": 224,
+        "frameHeight": 400,
+        "sheet": [
+          4032,
+          400
+        ],
+        "cycle": {
+          "start": 8,
+          "lag": 36,
+          "closes": 1.53,
+          "sourceFrames": [
+            8,
+            10,
+            12,
+            14,
+            16,
+            18,
+            20,
+            22,
+            24,
+            26,
+            28,
+            30,
+            32,
+            34,
+            36,
+            38,
+            40,
+            42
+          ]
+        },
+        "seam": 8.61,
+        "adjacentDiff": 5.78,
+        "mirroredHorizontally": true,
+        "mirrorNote": "mirror of up_left",
+        "realWalkVideo": false,
+        "videoKey": "upLeft",
+        "greenFrameCount": 124,
+        "totalFrames": 124,
+        "placement": {
+          "unionCrop": [
+            212,
+            63,
+            549,
+            694
+          ],
+          "unionW": 337,
+          "unionH": 631,
+          "targetH": 371,
+          "scaledW": 198,
+          "drawX": 24,
+          "drawY": 23,
+          "scaleLimit": "figure",
+          "scale": 0.58796,
+          "trend": {
+            "driftPct": 0.06,
+            "factors": [
+              0.9997,
+              0.9997,
+              0.9998,
+              0.9998,
+              0.9998,
+              0.9999,
+              0.9999,
+              0.9999,
+              1.0,
+              1.0,
+              1.0001,
+              1.0001,
+              1.0001,
+              1.0002,
+              1.0002,
+              1.0002,
+              1.0003,
+              1.0003
+            ]
+          }
+        },
+        "measured": {
+          "heightMin": 363,
+          "heightMax": 371,
+          "bottomMin": 389,
+          "bottomMax": 394,
+          "widthMin": 171,
+          "widthMax": 198,
+          "minMargin": 2,
+          "maxEdgeGreenP95": 0.0,
+          "greenDominantPx": 0
+        },
+        "cells": [
+          {
+            "index": 0,
+            "sourceFrame": 8,
+            "bbox": [
+              36,
+              25,
+              218,
+              392
+            ],
+            "h": 367,
+            "w": 182,
+            "bottom": 392,
+            "cx": 127.0,
+            "marginLeft": 36,
+            "marginRight": 6,
+            "marginTop": 25,
+            "marginBottom": 8,
+            "edgeGreenP95": 0.0,
+            "greenDominantPx": 0
+          },
+          {
+            "index": 1,
+            "sourceFrame": 10,
+            "bbox": [
+              40,
+              23,
+              216,
+              392
+            ],
+            "h": 369,
+            "w": 176,
+            "bottom": 392,
+            "cx": 128.0,
+            "marginLeft": 40,
+            "marginRight": 8,
+            "marginTop": 23,
+            "marginBottom": 8,
+            "edgeGreenP95": 0.0,
+            "greenDominantPx": 0
+          },
+          {
+            "index": 2,
+            "sourceFrame": 12,
+            "bbox": [
+              42,
+              25,
+              213,
+              392
+            ],
+            "h": 367,
+            "w": 171,
+            "bottom": 392,
+            "cx": 127.5,
+            "marginLeft": 42,
+            "marginRight": 11,
+            "marginTop": 25,
+            "marginBottom": 8,
+            "edgeGreenP95": 0.0,
+            "greenDominantPx": 0
+          },
+          {
+            "index": 3,
+            "sourceFrame": 14,
+            "bbox": [
+              37,
+              27,
+              210,
+              392
+            ],
+            "h": 365,
+            "w": 173,
+            "bottom": 392,
+            "cx": 123.5,
+            "marginLeft": 37,
+            "marginRight": 14,
+            "marginTop": 27,
+            "marginBottom": 8,
+            "edgeGreenP95": 0.0,
+            "greenDominantPx": 0
+          },
+          {
+            "index": 4,
+            "sourceFrame": 16,
+            "bbox": [
+              32,
+              29,
+              207,
+              393
+            ],
+            "h": 364,
+            "w": 175,
+            "bottom": 393,
+            "cx": 119.5,
+            "marginLeft": 32,
+            "marginRight": 17,
+            "marginTop": 29,
+            "marginBottom": 7,
+            "edgeGreenP95": 0.0,
+            "greenDominantPx": 0
+          },
+          {
+            "index": 5,
+            "sourceFrame": 18,
+            "bbox": [
+              26,
+              29,
+              206,
+              392
+            ],
+            "h": 363,
+            "w": 180,
+            "bottom": 392,
+            "cx": 116.0,
+            "marginLeft": 26,
+            "marginRight": 18,
+            "marginTop": 29,
+            "marginBottom": 8,
+            "edgeGreenP95": 0.0,
+            "greenDominantPx": 0
+          },
+          {
+            "index": 6,
+            "sourceFrame": 20,
+            "bbox": [
+              30,
+              27,
+              207,
+              391
+            ],
+            "h": 364,
+            "w": 177,
+            "bottom": 391,
+            "cx": 118.5,
+            "marginLeft": 30,
+            "marginRight": 17,
+            "marginTop": 27,
+            "marginBottom": 9,
+            "edgeGreenP95": 0.0,
+            "greenDominantPx": 0
+          },
+          {
+            "index": 7,
+            "sourceFrame": 22,
+            "bbox": [
+              32,
+              25,
+              209,
+              392
+            ],
+            "h": 367,
+            "w": 177,
+            "bottom": 392,
+            "cx": 120.5,
+            "marginLeft": 32,
+            "marginRight": 15,
+            "marginTop": 25,
+            "marginBottom": 8,
+            "edgeGreenP95": 0.0,
+            "greenDominantPx": 0
+          },
+          {
+            "index": 8,
+            "sourceFrame": 24,
+            "bbox": [
+              38,
+              24,
+              211,
+              393
+            ],
+            "h": 369,
+            "w": 173,
+            "bottom": 393,
+            "cx": 124.5,
+            "marginLeft": 38,
+            "marginRight": 13,
+            "marginTop": 24,
+            "marginBottom": 7,
+            "edgeGreenP95": 0.0,
+            "greenDominantPx": 0
+          },
+          {
+            "index": 9,
+            "sourceFrame": 26,
+            "bbox": [
+              41,
+              23,
+              215,
+              393
+            ],
+            "h": 370,
+            "w": 174,
+            "bottom": 393,
+            "cx": 128.0,
+            "marginLeft": 41,
+            "marginRight": 9,
+            "marginTop": 23,
+            "marginBottom": 7,
+            "edgeGreenP95": 0.0,
+            "greenDominantPx": 0
+          },
+          {
+            "index": 10,
+            "sourceFrame": 28,
+            "bbox": [
+              42,
+              23,
+              217,
+              394
+            ],
+            "h": 371,
+            "w": 175,
+            "bottom": 394,
+            "cx": 129.5,
+            "marginLeft": 42,
+            "marginRight": 7,
+            "marginTop": 23,
+            "marginBottom": 6,
+            "edgeGreenP95": 0.0,
+            "greenDominantPx": 0
+          },
+          {
+            "index": 11,
+            "sourceFrame": 30,
+            "bbox": [
+              37,
+              25,
+              219,
+              394
+            ],
+            "h": 369,
+            "w": 182,
+            "bottom": 394,
+            "cx": 128.0,
+            "marginLeft": 37,
+            "marginRight": 5,
+            "marginTop": 25,
+            "marginBottom": 6,
+            "edgeGreenP95": 0.0,
+            "greenDominantPx": 0
+          },
+          {
+            "index": 12,
+            "sourceFrame": 32,
+            "bbox": [
+              32,
+              27,
+              221,
+              393
+            ],
+            "h": 366,
+            "w": 189,
+            "bottom": 393,
+            "cx": 126.5,
+            "marginLeft": 32,
+            "marginRight": 3,
+            "marginTop": 27,
+            "marginBottom": 7,
+            "edgeGreenP95": 0.0,
+            "greenDominantPx": 0
+          },
+          {
+            "index": 13,
+            "sourceFrame": 34,
+            "bbox": [
+              24,
+              29,
+              222,
+              394
+            ],
+            "h": 365,
+            "w": 198,
+            "bottom": 394,
+            "cx": 123.0,
+            "marginLeft": 24,
+            "marginRight": 2,
+            "marginTop": 29,
+            "marginBottom": 6,
+            "edgeGreenP95": 0.0,
+            "greenDominantPx": 0
+          },
+          {
+            "index": 14,
+            "sourceFrame": 36,
+            "bbox": [
+              24,
+              29,
+              222,
+              394
+            ],
+            "h": 365,
+            "w": 198,
+            "bottom": 394,
+            "cx": 123.0,
+            "marginLeft": 24,
+            "marginRight": 2,
+            "marginTop": 29,
+            "marginBottom": 6,
+            "edgeGreenP95": 0.0,
+            "greenDominantPx": 0
+          },
+          {
+            "index": 15,
+            "sourceFrame": 38,
+            "bbox": [
+              25,
+              27,
+              221,
+              392
+            ],
+            "h": 365,
+            "w": 196,
+            "bottom": 392,
+            "cx": 123.0,
+            "marginLeft": 25,
+            "marginRight": 3,
+            "marginTop": 27,
+            "marginBottom": 8,
+            "edgeGreenP95": 0.0,
+            "greenDominantPx": 0
+          },
+          {
+            "index": 16,
+            "sourceFrame": 40,
+            "bbox": [
+              31,
+              25,
+              217,
+              390
+            ],
+            "h": 365,
+            "w": 186,
+            "bottom": 390,
+            "cx": 124.0,
+            "marginLeft": 31,
+            "marginRight": 7,
+            "marginTop": 25,
+            "marginBottom": 10,
+            "edgeGreenP95": 0.0,
+            "greenDominantPx": 0
+          },
+          {
+            "index": 17,
+            "sourceFrame": 42,
+            "bbox": [
+              33,
+              23,
+              216,
+              389
+            ],
+            "h": 366,
+            "w": 183,
+            "bottom": 389,
+            "cx": 124.5,
+            "marginLeft": 33,
+            "marginRight": 8,
+            "marginTop": 23,
+            "marginBottom": 11,
+            "edgeGreenP95": 0.0,
+            "greenDominantPx": 0
+          }
+        ]
+      }
+    }
+  },
+  "attack": {
+    "files": {
+      "fengxiu": "public/assets/img/character/kunning/jiangfei/attack_fengxiu.webp",
+      "yizhi": "public/assets/img/character/kunning/jiangfei/cast_yizhi.webp"
+    },
+    "note": "第二技能按契约输出为 cast_yizhi.webp（不存在 attack_yizhi.webp）；两条均 12 帧 × 340×400，frameMs=55，总宽 4080 ≤ 4096，WebP q92；首帧站立基准 371/底 394/无贴边见各条 measured。",
+    "sequenceSettings": {
+      "model": "MiniMax-H3 优云智算",
+      "duration": 4,
+      "resolution": "1080P",
+      "promptOptimizer": false,
+      "frameCount": 12,
+      "cellWidth": 340,
+      "cellHeight": 400,
+      "longEdge": 1080,
+      "cropInset": 0,
+      "pixelSize": 0
+    },
+    "sequencePlate": {
+      "file": ".evidence/kunning-assets/plates/fengxiu_left_green.png",
+      "size": [
+        1080,
+        1440
+      ],
+      "figureHeight": 780,
+      "feetY": 1160,
+      "centerX": 600,
+      "fromStatic": "public/assets/img/character/kunning/jiangfei/jiangfei_left.png"
+    },
+    "strips": {
+      "attack_fengxiu": {
+        "label": "凤袖斥退",
+        "jobId": "smy8qqvk35266d5",
+        "file": "public/assets/img/character/kunning/jiangfei/attack_fengxiu.webp",
+        "bytes": 253444,
+        "frameCount": 12,
+        "frameWidth": 340,
+        "frameHeight": 400,
+        "frameMs": 55,
+        "sheet": [
+          4080,
+          400
+        ],
+        "hitFrame": 3,
+        "originX": 0.71,
+        "originXMirrored": 0.29,
+        "bodyCenterX": 241.4,
+        "placement": {
+          "unionBox": [
+            52,
+            284,
+            612,
+            873
+          ],
+          "unionW": 560,
+          "unionH": 589,
+          "scale": 0.6,
+          "scaledW": 336,
+          "scaledH": 353,
+          "drawX": 2,
+          "drawY": 41,
+          "scaleLimit": "width",
+          "bodyHeight": 352.2,
+          "firstFrameBodyCenterX": 241.4,
+          "originX": 0.71,
+          "originXMirrored": 0.29,
+          "removedNoise": [
+            {
+              "frame": "f03.png",
+              "dropped": 1,
+              "droppedArea": 7
+            },
+            {
+              "frame": "f04.png",
+              "dropped": 8,
+              "droppedArea": 58
+            },
+            {
+              "frame": "f05.png",
+              "dropped": 3,
+              "droppedArea": 36
+            },
+            {
+              "frame": "f06.png",
+              "dropped": 2,
+              "droppedArea": 10
+            }
+          ]
+        },
+        "measured": {
+          "firstFrameHeight": 353,
+          "firstFrameBottom": 394,
+          "figureHMin": 351,
+          "figureHMax": 353,
+          "bottomMin": 394,
+          "bottomMax": 394,
+          "widthMin": 111,
+          "widthMax": 335,
+          "minMargin": 2,
+          "touchEdges": [],
+          "maxEdgeGreenP95": 4.0,
+          "greenDominantPx": 0,
+          "borderAlphaMax": 0
+        },
+        "promptTitle": "左侧身挥袖（凤袖斥退）",
+        "note": "首帧站立 plate 高约 780（1080×1440 绿幕），AI 12 帧：起手蓄势 → 向左侧扇袖 → 粉金袖风弧光/海棠花瓣 → 收势回站。hitFrame=3 为袖风弧光最盛帧。",
+        "rawArchive": "assets-src/kunning/jiangfei/raw/attack_fengxiu",
+        "path": "public/assets/img/character/kunning/jiangfei/attack_fengxiu.webp",
+        "sha256": "8ce2416412e0ca535dea9ab673f141cc3160a151c7866be9d472b89be578f9ae",
+        "sourceJobId": "smy8qqvk35266d5",
+        "cells": [
+          {
+            "index": 0,
+            "bbox": [
+              182,
+              41,
+              301,
+              394
+            ],
+            "h": 353,
+            "w": 119,
+            "bottom": 394,
+            "cx": 241.5,
+            "marginLeft": 182,
+            "marginRight": 39,
+            "marginTop": 41,
+            "marginBottom": 6,
+            "touchEdges": [],
+            "edgeGreenP95": 0.0,
+            "greenDominantPx": 0,
+            "borderAlphaMax": 0
+          },
+          {
+            "index": 1,
+            "bbox": [
+              143,
+              41,
+              299,
+              394
+            ],
+            "h": 353,
+            "w": 156,
+            "bottom": 394,
+            "cx": 221.0,
+            "marginLeft": 143,
+            "marginRight": 41,
+            "marginTop": 41,
+            "marginBottom": 6,
+            "touchEdges": [],
+            "edgeGreenP95": 1.0,
+            "greenDominantPx": 0,
+            "borderAlphaMax": 0
+          },
+          {
+            "index": 2,
+            "bbox": [
+              28,
+              42,
+              317,
+              394
+            ],
+            "h": 352,
+            "w": 289,
+            "bottom": 394,
+            "cx": 172.5,
+            "marginLeft": 28,
+            "marginRight": 23,
+            "marginTop": 42,
+            "marginBottom": 6,
+            "touchEdges": [],
+            "edgeGreenP95": 4.0,
+            "greenDominantPx": 0,
+            "borderAlphaMax": 0
+          },
+          {
+            "index": 3,
+            "bbox": [
+              3,
+              43,
+              338,
+              394
+            ],
+            "h": 351,
+            "w": 335,
+            "bottom": 394,
+            "cx": 170.5,
+            "marginLeft": 3,
+            "marginRight": 2,
+            "marginTop": 43,
+            "marginBottom": 6,
+            "touchEdges": [],
+            "edgeGreenP95": 3.0,
+            "greenDominantPx": 0,
+            "borderAlphaMax": 0
+          },
+          {
+            "index": 4,
+            "bbox": [
+              17,
+              43,
+              336,
+              394
+            ],
+            "h": 351,
+            "w": 319,
+            "bottom": 394,
+            "cx": 176.5,
+            "marginLeft": 17,
+            "marginRight": 4,
+            "marginTop": 43,
+            "marginBottom": 6,
+            "touchEdges": [],
+            "edgeGreenP95": 3.0,
+            "greenDominantPx": 0,
+            "borderAlphaMax": 0
+          },
+          {
+            "index": 5,
+            "bbox": [
+              2,
+              43,
+              329,
+              394
+            ],
+            "h": 351,
+            "w": 327,
+            "bottom": 394,
+            "cx": 165.5,
+            "marginLeft": 2,
+            "marginRight": 11,
+            "marginTop": 43,
+            "marginBottom": 6,
+            "touchEdges": [],
+            "edgeGreenP95": 0.0,
+            "greenDominantPx": 0,
+            "borderAlphaMax": 0
+          },
+          {
+            "index": 6,
+            "bbox": [
+              89,
+              42,
+              326,
+              394
+            ],
+            "h": 352,
+            "w": 237,
+            "bottom": 394,
+            "cx": 207.5,
+            "marginLeft": 89,
+            "marginRight": 14,
+            "marginTop": 42,
+            "marginBottom": 6,
+            "touchEdges": [],
+            "edgeGreenP95": 0.0,
+            "greenDominantPx": 0,
+            "borderAlphaMax": 0
+          },
+          {
+            "index": 7,
+            "bbox": [
+              167,
+              41,
+              304,
+              394
+            ],
+            "h": 353,
+            "w": 137,
+            "bottom": 394,
+            "cx": 235.5,
+            "marginLeft": 167,
+            "marginRight": 36,
+            "marginTop": 41,
+            "marginBottom": 6,
+            "touchEdges": [],
+            "edgeGreenP95": 1.0,
+            "greenDominantPx": 0,
+            "borderAlphaMax": 0
+          },
+          {
+            "index": 8,
+            "bbox": [
+              184,
+              41,
+              295,
+              394
+            ],
+            "h": 353,
+            "w": 111,
+            "bottom": 394,
+            "cx": 239.5,
+            "marginLeft": 184,
+            "marginRight": 45,
+            "marginTop": 41,
+            "marginBottom": 6,
+            "touchEdges": [],
+            "edgeGreenP95": 0.0,
+            "greenDominantPx": 0,
+            "borderAlphaMax": 0
+          },
+          {
+            "index": 9,
+            "bbox": [
+              184,
+              41,
+              304,
+              394
+            ],
+            "h": 353,
+            "w": 120,
+            "bottom": 394,
+            "cx": 244.0,
+            "marginLeft": 184,
+            "marginRight": 36,
+            "marginTop": 41,
+            "marginBottom": 6,
+            "touchEdges": [],
+            "edgeGreenP95": 0.0,
+            "greenDominantPx": 0,
+            "borderAlphaMax": 0
+          },
+          {
+            "index": 10,
+            "bbox": [
+              184,
+              41,
+              301,
+              394
+            ],
+            "h": 353,
+            "w": 117,
+            "bottom": 394,
+            "cx": 242.5,
+            "marginLeft": 184,
+            "marginRight": 39,
+            "marginTop": 41,
+            "marginBottom": 6,
+            "touchEdges": [],
+            "edgeGreenP95": 0.0,
+            "greenDominantPx": 0,
+            "borderAlphaMax": 0
+          },
+          {
+            "index": 11,
+            "bbox": [
+              184,
+              41,
+              301,
+              394
+            ],
+            "h": 353,
+            "w": 117,
+            "bottom": 394,
+            "cx": 242.5,
+            "marginLeft": 184,
+            "marginRight": 39,
+            "marginTop": 41,
+            "marginBottom": 6,
+            "touchEdges": [],
+            "edgeGreenP95": 0.0,
+            "greenDominantPx": 0,
+            "borderAlphaMax": 0
+          }
+        ],
+        "evidence": [
+          ".evidence/kunning-assets/attack_fengxiu-report.json",
+          ".evidence/kunning-assets/attack-contact.png"
+        ],
+        "prompt": "【最高优先级：纯绿幕侧视角色动作素材】整张画面背景从第一帧到最后一帧必须是 100% 单一、均匀、纯绿色 #00FF00；人物四周、头顶、脚下、左右全是纯绿，不要场景、室内、宫殿、墙壁、柱子、地面、地砖、台阶、天空、远景，不要脚下阴影或投影。画面里只允许出现首帧这一位 Q 版三头身贵妃本体。\n\n【角色】明代贵妃蒋妃：Q 版三头身圆润卡通（头含高髻约占全高 36%–40%、短小四肢），乌黑高髻配金钗、珠翠发簪与垂坠步摇，朱红色金线滚边明制宫装、肩部金线云肩、袖口绣粉白海棠、长裙摆、淡金粉色披帛。保持 Q 版三头身比例、体型大小、配色和画风从头到尾不变，绝不写实拉长。\n\n【构图与机位】单人全身，人物高度约占画面高度 54%，位于画面水平中央略偏右。头顶、脚底、左右两侧留大片纯绿空白。镜头全程完全锁定：不推近、不拉远、不摇、不转、不缩放；人物大小、位置、头顶高度、脚底位置从头到尾一致。任何肢体、袖口、披帛、光效都不许碰到画面边缘、不许被裁切、不许出画。禁止重画首帧、禁止近景特写、禁止裁掉脚或头顶。\n\n【朝向（最重要，必须严格遵守）】镜头从侧面拍摄，全程严格左侧视（朝画面左侧）：侧脸朝左，只看见左半边侧脸轮廓；头、胸、髋、双脚的朝向始终与首帧相同，绝不把正面胸口或正脸转向镜头、绝不转身、绝不旋转身体；双脚钉在原地只动上身与手臂。\n\n【动作：凤袖斥退（轻巧挥袖斥退）】① 起手：保持首帧站姿，微微侧身蓄势，靠近画面左侧的宽袖收向胸前；② 约第 1.5–2 秒出招：近侧手臂把宽大衣袖由胸前向画面左前方轻巧而有力地拂袖甩出，袖口海棠与淡金披帛随之拖出一道短弧，另一只袖在身侧轻抬保持平衡，上身略前倾发力；袖风只带出一小道粉金色弧形流光与两三片海棠花瓣，光效控制在身前一臂之内、不超过人物高度，不得甩过头顶、不得变成长白带；③ 收势：宽袖收回身侧，身体回正，回到与首帧完全相同的站姿。\n\n【禁止】不要转身、不要正面脸、不要双手高举过头、不要近景放大、不要人物出画或被裁切、不要重画首帧、不要第二个人物、不要文字、不要水印、不要武器、不要新增长兵器或长绸带、不要写实高挑比例、不要额外手臂、不要肢体缺损。再强调一次：背景只能是没有一丝杂色的纯绿 #00FF00，画面里除角色本体与袖风小弧光外不能出现其他物体或场景。",
+        "sourceVideoTaskId": "video-01a2c1fc-f53b-71f6-a619-d57ca27d4fe2"
+      },
+      "cast_yizhi": {
+        "label": "爱妃懿旨",
+        "jobId": "smy8qqvkadac8e6",
+        "file": "public/assets/img/character/kunning/jiangfei/cast_yizhi.webp",
+        "bytes": 375900,
+        "frameCount": 12,
+        "frameWidth": 340,
+        "frameHeight": 400,
+        "frameMs": 55,
+        "sheet": [
+          4080,
+          400
+        ],
+        "hitFrame": 4,
+        "originX": 0.5,
+        "originXMirrored": 0.5,
+        "bodyCenterX": 170.0,
+        "placement": {
+          "mode": "anchored-single-affine + elliptical glow window",
+          "scale": 0.63203,
+          "firstFrameRawBoxHeight": 587.0,
+          "firstFrameRawFeetY": 872.0,
+          "firstFrameRawCenterX": 448.0,
+          "scaleLimit": "anchored-baseline",
+          "ellipse": {
+            "center": [
+              170.0,
+              208.5
+            ],
+            "rx": 170.0,
+            "ry": 215.0,
+            "inner": 0.88,
+            "outer": 0.965,
+            "borderWipePx": 2
+          },
+          "note": "union-fit would shrink to 252px standing due to huge glow; this preserves 371/394 baseline and trims outer glow with soft ellipse."
+        },
+        "measured": {
+          "firstFrameHeight": 371,
+          "firstFrameBottom": 394,
+          "figureHMin": 367,
+          "figureHMax": 395,
+          "bottomMin": 394,
+          "bottomMax": 398,
+          "widthMin": 119,
+          "widthMax": 325,
+          "minMargin": 2,
+          "touchEdges": [],
+          "maxEdgeGreenP95": 5.0,
+          "greenDominantPx": 0,
+          "borderAlphaMax": 0
+        },
+        "promptTitle": "左侧身抬袖施法（爱妃懿旨）",
+        "note": "AI 12 帧 v1（smy8qqvkadac8e6）：叠袖凝神 → 双袖上抬 → 暖金/淡粉细光弧环绕 + 金粉飘升 → 光弧消散回站；整幅纯绿幕干净可用。但原光环半径过大（并集 790×853），若按并集单缩放首帧仅 252px 高、底边 362，违反首帧站立基准；重抽 v2（smy8r36obcd1383，收小光效）时模型把背景画成宫殿（仅 f11 为绿幕）而弃用，留存 raw/attack_yizhi_v1 与 raw/attack_yizhi_v2_rejected。最终后处理：角色层按固定基准单缩放（首帧站立 588px → 371px，脚底 394，中心 170），外层光环用椭圆羽化窗（内 0.88 不受影响 → 外 0.965 透明）柔化收束成角色周身光晕并保证四周 ≥2px 透明边；hitFrame=4 为光弧最亮帧。",
+        "rawArchive": "assets-src/kunning/jiangfei/raw/attack_yizhi_v1",
+        "path": "public/assets/img/character/kunning/jiangfei/cast_yizhi.webp",
+        "sha256": "735a7a37313ff4406376a9db340d3121a61c82bc605a0d4129b05b03da1a8fed",
+        "sourceJobId": "smy8qqvkadac8e6",
+        "cells": [
+          {
+            "index": 0,
+            "source": "attack_yizhi_v1/frames/f00.png",
+            "bbox": [
+              108,
+              23,
+              232,
+              394
+            ],
+            "h": 371,
+            "w": 124,
+            "bottom": 394,
+            "cx": 170.0,
+            "marginLeft": 108,
+            "marginRight": 108,
+            "marginTop": 23,
+            "marginBottom": 6,
+            "touchEdges": [],
+            "edgeGreenP95": 4.0,
+            "greenDominantPx": 0,
+            "borderAlphaMax": 0
+          },
+          {
+            "index": 1,
+            "source": "attack_yizhi_v1/frames/f01.png",
+            "bbox": [
+              24,
+              28,
+              275,
+              395
+            ],
+            "h": 367,
+            "w": 251,
+            "bottom": 395,
+            "cx": 149.5,
+            "marginLeft": 24,
+            "marginRight": 65,
+            "marginTop": 28,
+            "marginBottom": 5,
+            "touchEdges": [],
+            "edgeGreenP95": 4.0,
+            "greenDominantPx": 0,
+            "borderAlphaMax": 0
+          },
+          {
+            "index": 2,
+            "source": "attack_yizhi_v1/frames/f02.png",
+            "bbox": [
+              9,
+              3,
+              333,
+              398
+            ],
+            "h": 395,
+            "w": 324,
+            "bottom": 398,
+            "cx": 171.0,
+            "marginLeft": 9,
+            "marginRight": 7,
+            "marginTop": 3,
+            "marginBottom": 2,
+            "touchEdges": [],
+            "edgeGreenP95": 3.0,
+            "greenDominantPx": 0,
+            "borderAlphaMax": 0
+          },
+          {
+            "index": 3,
+            "source": "attack_yizhi_v1/frames/f03.png",
+            "bbox": [
+              8,
+              3,
+              333,
+              398
+            ],
+            "h": 395,
+            "w": 325,
+            "bottom": 398,
+            "cx": 170.5,
+            "marginLeft": 8,
+            "marginRight": 7,
+            "marginTop": 3,
+            "marginBottom": 2,
+            "touchEdges": [],
+            "edgeGreenP95": 3.0,
+            "greenDominantPx": 0,
+            "borderAlphaMax": 0
+          },
+          {
+            "index": 4,
+            "source": "attack_yizhi_v1/frames/f04.png",
+            "bbox": [
+              8,
+              3,
+              333,
+              398
+            ],
+            "h": 395,
+            "w": 325,
+            "bottom": 398,
+            "cx": 170.5,
+            "marginLeft": 8,
+            "marginRight": 7,
+            "marginTop": 3,
+            "marginBottom": 2,
+            "touchEdges": [],
+            "edgeGreenP95": 3.0,
+            "greenDominantPx": 0,
+            "borderAlphaMax": 0
+          },
+          {
+            "index": 5,
+            "source": "attack_yizhi_v1/frames/f05.png",
+            "bbox": [
+              8,
+              3,
+              333,
+              398
+            ],
+            "h": 395,
+            "w": 325,
+            "bottom": 398,
+            "cx": 170.5,
+            "marginLeft": 8,
+            "marginRight": 7,
+            "marginTop": 3,
+            "marginBottom": 2,
+            "touchEdges": [],
+            "edgeGreenP95": 2.0,
+            "greenDominantPx": 0,
+            "borderAlphaMax": 0
+          },
+          {
+            "index": 6,
+            "source": "attack_yizhi_v1/frames/f06.png",
+            "bbox": [
+              8,
+              3,
+              333,
+              398
+            ],
+            "h": 395,
+            "w": 325,
+            "bottom": 398,
+            "cx": 170.5,
+            "marginLeft": 8,
+            "marginRight": 7,
+            "marginTop": 3,
+            "marginBottom": 2,
+            "touchEdges": [],
+            "edgeGreenP95": 2.0,
+            "greenDominantPx": 0,
+            "borderAlphaMax": 0
+          },
+          {
+            "index": 7,
+            "source": "attack_yizhi_v1/frames/f07.png",
+            "bbox": [
+              8,
+              3,
+              333,
+              398
+            ],
+            "h": 395,
+            "w": 325,
+            "bottom": 398,
+            "cx": 170.5,
+            "marginLeft": 8,
+            "marginRight": 7,
+            "marginTop": 3,
+            "marginBottom": 2,
+            "touchEdges": [],
+            "edgeGreenP95": 3.0,
+            "greenDominantPx": 0,
+            "borderAlphaMax": 0
+          },
+          {
+            "index": 8,
+            "source": "attack_yizhi_v1/frames/f08.png",
+            "bbox": [
+              10,
+              6,
+              333,
+              398
+            ],
+            "h": 392,
+            "w": 323,
+            "bottom": 398,
+            "cx": 171.5,
+            "marginLeft": 10,
+            "marginRight": 7,
+            "marginTop": 6,
+            "marginBottom": 2,
+            "touchEdges": [],
+            "edgeGreenP95": 2.0,
+            "greenDominantPx": 0,
+            "borderAlphaMax": 0
+          },
+          {
+            "index": 9,
+            "source": "attack_yizhi_v1/frames/f09.png",
+            "bbox": [
+              15,
+              22,
+              327,
+              396
+            ],
+            "h": 374,
+            "w": 312,
+            "bottom": 396,
+            "cx": 171.0,
+            "marginLeft": 15,
+            "marginRight": 13,
+            "marginTop": 22,
+            "marginBottom": 4,
+            "touchEdges": [],
+            "edgeGreenP95": 5.0,
+            "greenDominantPx": 0,
+            "borderAlphaMax": 0
+          },
+          {
+            "index": 10,
+            "source": "attack_yizhi_v1/frames/f10.png",
+            "bbox": [
+              109,
+              21,
+              228,
+              396
+            ],
+            "h": 375,
+            "w": 119,
+            "bottom": 396,
+            "cx": 168.5,
+            "marginLeft": 109,
+            "marginRight": 112,
+            "marginTop": 21,
+            "marginBottom": 4,
+            "touchEdges": [],
+            "edgeGreenP95": 5.0,
+            "greenDominantPx": 0,
+            "borderAlphaMax": 0
+          },
+          {
+            "index": 11,
+            "source": "attack_yizhi_v1/frames/f11.png",
+            "bbox": [
+              112,
+              21,
+              235,
+              396
+            ],
+            "h": 375,
+            "w": 123,
+            "bottom": 396,
+            "cx": 173.5,
+            "marginLeft": 112,
+            "marginRight": 105,
+            "marginTop": 21,
+            "marginBottom": 4,
+            "touchEdges": [],
+            "edgeGreenP95": 5.0,
+            "greenDominantPx": 0,
+            "borderAlphaMax": 0
+          }
+        ],
+        "evidence": [
+          ".evidence/kunning-assets/cast_yizhi-report.json",
+          ".evidence/kunning-assets/attack-contact.png"
+        ],
+        "prompt": "【最高优先级：纯绿幕侧视角色动作素材】整张画面背景从第一帧到最后一帧必须是 100% 单一、均匀、纯绿色 #00FF00；人物四周、头顶、脚下、左右全是纯绿，不要场景、室内、宫殿、墙壁、柱子、地面、地砖、台阶、天空、远景，不要脚下阴影或投影。画面里只允许出现首帧这一位 Q 版三头身贵妃本体。\n\n【角色】明代贵妃蒋妃：Q 版三头身圆润卡通（头含高髻约占全高 36%–40%、短小四肢），乌黑高髻配金钗、珠翠发簪与垂坠步摇，朱红色金线滚边明制宫装、肩部金线云肩、袖口绣粉白海棠、长裙摆、淡金粉色披帛。保持 Q 版三头身比例、体型大小、配色和画风从头到尾不变，绝不写实拉长。\n\n【构图与机位】单人全身，人物高度约占画面高度 54%，位于画面水平中央略偏右。头顶、脚底、左右两侧留大片纯绿空白。镜头全程完全锁定：不推近、不拉远、不摇、不转、不缩放；人物大小、位置、头顶高度、脚底位置从头到尾一致。任何肢体、袖口、披帛、光效都不许碰到画面边缘、不许被裁切、不许出画。禁止重画首帧、禁止近景特写、禁止裁掉脚或头顶。\n\n【朝向（最重要，必须严格遵守）】镜头从侧面拍摄，全程严格左侧视（朝画面左侧）：侧脸朝左，只看见左半边侧脸轮廓；头、胸、髋、双脚的朝向始终与首帧相同，绝不把正面胸口或正脸转向镜头、绝不转身、绝不旋转身体；双脚钉在原地只动上身与手臂。\n\n【动作：爱妃懿旨（抬袖施法）】① 起手：保持首帧站姿，双袖轻叠于身前、微微俯首凝神；② 约第 1.2–2.4 秒施法：双臂缓缓抬起，宽袖向画面左前上方轻柔展开，掌心朝上，以她为中心在身体前方与头顶上方浮现一圈暖金色与淡粉色的柔和光弧（像水流与花瓣汇成的两道纤细光弧，柔和闪烁，范围不超过人物一臂半、不越过画面上方与左右边缘），袖间有细小金粉光点向上飘升；光效只允许暖金、淡粉、柔白色，不得出现文字、符文、法阵几何、五芒星或强烈闪白；③ 收势：手臂缓缓放下，光弧化作点点金粉消散，回到与首帧完全相同的站姿。\n\n【禁止】不要转身、不要正面脸、不要强光遮脸、不要近景放大、不要人物出画或被裁切、不要重画首帧、不要第二个人物、不要文字水印、不要武器、不要写实高挑比例、不要额外手臂、不要肢体缺损。再强调一次：背景只能是没有一丝杂色的纯绿 #00FF00，画面里除角色本体与暖金粉细光弧/光点外不能出现其他物体或场景。",
+        "sourceVideoTaskId": "video-01a2c1fc-efd9-749c-b7a6-fd6524fd1509",
+        "rejectedRetry": {
+          "jobId": "smy8r36obcd1383",
+          "videoTaskId": "video-01a2c206-dce3-7e18-8e69-ebc9ca1ffd12",
+          "reason": "compact-glow retry rendered palace hall background in f00-f10, only f11 pure green; discarded (kept in raw/attack_yizhi_v2_rejected)",
+          "prompt": "【最高优先级：纯绿幕侧视角色动作素材】整张画面背景从第一帧到最后一帧必须是 100% 单一、均匀、纯绿色 #00FF00；人物四周、头顶、脚下、左右全是纯绿，不要场景、室内、宫殿、墙壁、柱子、地面、地砖、台阶、天空、远景，不要脚下阴影或投影。画面里只允许出现首帧这一位 Q 版三头身贵妃本体。\n\n【角色】明代贵妃蒋妃：Q 版三头身圆润卡通（头含高髻约占全高 36%–40%、短小四肢），乌黑高髻配金钗、珠翠发簪与垂坠步摇，朱红色金线滚边明制宫装、肩部金线云肩、袖口绣粉白海棠、长裙摆、淡金粉色披帛。保持 Q 版三头身比例、体型大小、配色和画风从头到尾不变，绝不写实拉长。\n\n【构图与机位】单人全身，人物高度约占画面高度 54%，位于画面水平中央略偏右。头顶、脚底、左右两侧留大片纯绿空白。镜头全程完全锁定：不推近、不拉远、不摇、不转、不缩放；人物大小、位置、头顶高度、脚底位置从头到尾一致。任何肢体、袖口、披帛、光效都不许碰到画面边缘、不许被裁切、不许出画。禁止重画首帧、禁止近景特写、禁止裁掉脚或头顶。人物必须始终是画面的绝对主体，光效面积不得超过人物面积的三分之一。\n\n【朝向（最重要，必须严格遵守）】镜头从侧面拍摄，全程严格左侧视（朝画面左侧）：侧脸朝左，只看见左半边侧脸轮廓；头、胸、髋、双脚的朝向始终与首帧相同，绝不把正面胸口或正脸转向镜头、绝不转身、绝不旋转身体；双脚钉在原地只动上身与手臂。\n\n【动作：爱妃懿旨（抬袖施法·紧凑小光弧）】① 起手：保持首帧站姿，双袖轻叠于身前、微微俯首凝神；② 约第 1.3–2.2 秒施法：双臂缓缓抬起到胸前至面部高度，宽袖向前上方轻柔展开，掌心朝上；光效必须小而紧凑——只在双掌前方与两只袖口周围各形成一小段暖金色与淡粉色的细弧光（每道弧光长度不超过一个头高，离手掌不超过一个头高的距离），配少量金粉光点在袖口上方一臂内飘升，绝对不要绕过头顶、不要形成包裹全身的大圆环、不要大光圈、不要把光弧甩到远处；③ 收势：手臂缓缓放下，小弧光化作几点金粉消散，回到与首帧完全相同的站姿。\n\n【禁止】不要转身、不要正面脸、不要强光遮脸、不要近景放大、不要人物出画或被裁切、不要重画首帧、不要第二个人物、不要文字水印、不要武器、不要写实高挑比例、不要额外手臂、不要肢体缺损、不要大面积光效或大圆环。再强调一次：背景只能是没有一丝杂色的纯绿 #00FF00，画面里除角色本体与紧贴双掌/袖口的小弧光和金粉光点外不能出现其他物体或场景。"
+        }
+      }
+    }
+  },
+  "head": {
+    "source": "public/assets/img/character/kunning/jiangfei/jiangfei_down.png",
+    "output": "public/assets/img/character/battle/heads/head_jiangfei.png",
+    "width": 128,
+    "height": 128,
+    "mode": "RGBA",
+    "bytes": 25140,
+    "cropRatio": 0.4,
+    "headBand": 0.22,
+    "figure_top": 23,
+    "figure_height": 371,
+    "head_center_x": 158,
+    "crop_side": 148,
+    "crop_left": 84,
+    "crop_top": 23,
+    "cornerAlpha": [
+      0,
+      0,
+      0,
+      0
+    ],
+    "outerMarginMaxAlpha": 0,
+    "opaquePx": 6579,
+    "transparentPx": 8166,
+    "pass": true,
+    "path": "public/assets/img/character/battle/heads/head_jiangfei.png",
+    "sha256": "8b8430c77d8c396ccef8a7b487e43b178f2ea02255b7dcd5254b20fba06614e4",
+    "preview": ".evidence/kunning-assets/head-preview.png",
+    "script": "tools/kunning-assets/build_head.py"
+  },
+  "arena": {
+    "source": ".evidence/kunning-assets/stage-candidate-00.png",
+    "output": "public/assets/img/battle/ch01/kunning_court.webp",
+    "width": 720,
+    "height": 1280,
+    "mode": "RGB",
+    "bytes": 182512,
+    "safeZone": {
+      "x": 80,
+      "y": 600,
+      "w": 560,
+      "h": 560
+    },
+    "grade": {
+      "saturation": 0.9,
+      "brightness": 0.8,
+      "vignette": 0.24,
+      "safeZoneOutsideDim": 0.17
+    },
+    "safeZoneLumaMean": 0.321,
+    "safeZoneLumaStd": 0.134,
+    "safeZoneHighFreqMeanGrad": 0.0154,
+    "wholeImageLumaMean": 0.345,
+    "file": "public/assets/img/battle/ch01/kunning_court.webp",
+    "path": "public/assets/img/battle/ch01/kunning_court.webp",
+    "sha256": "bd2bdb0d507f3f35e7355e725015f67a1d90d6702bb104d40c8a8beaf9fcb691",
+    "jobId": "imy8q8q29856e31",
+    "model": "doubao-seedream-5-5-261028",
+    "sourceCandidates": [
+      {
+        "path": ".evidence/kunning-assets/stage-candidate-00.png",
+        "bytes": 7486248,
+        "sha256": "8e575d92dcc034da996e86b64ba2fd0de84d4ecf09131881fd7c2f0dff664c14"
+      },
+      {
+        "path": ".evidence/kunning-assets/stage-candidate-01.png",
+        "bytes": 7604251,
+        "sha256": "76c6a51e4eb0e52bb2caa64d69e313d6d46c5405a4f839ea03d4331169908cd0"
+      }
+    ],
+    "selectedSource": ".evidence/kunning-assets/stage-candidate-00.png",
+    "prompt": "《刺客大战矿工》国风 HD-2D 手绘赛璐璐风格竖版战斗舞台背景，9:16 满幅不透明完整场景插画，画面铺满到四边，没有透明区域、没有留白边框、没有相框。\n【场景】坤宁宫前庭与内殿门前：画面上方约四分之一是宏伟的朱红宫墙与金色琉璃瓦重檐屋顶、飞檐斗拱、檐下成排暖金宫灯与红绸宫灯；中景两侧是汉白玉雕栏与六尊石狮环绕泉池的意象（石狮与水面只作为远处两侧的装饰，绝不进入画面中央）；暖金色与淡粉色晚霞光从右上方洒下，金粉光点和少量海棠花瓣轻轻飘落。\n【构图——中央必须干净】画面中央区域（约占画面宽度中间 80%、从画面高度 35% 到 88% 的宽大区域）保持干净平整的宫砖地面，只画低对比的暖灰/暖金砖石纹理和柔和光影渐变，绝不放人物、动物、石狮、喷泉、灯笼、文字、招牌、法阵、复杂花纹或任何高对比物体；所有复杂装饰（宫墙、金瓦、宫灯、石栏、花卉、光影）集中在画面顶部 22% 与左右边缘 10%。\n【色调】沉稳暗暖的底调（深朱红、暗棕、墨绿阴影），暖金与淡粉高光，柔和暗角（四周略压暗，中央略亮且低对比），方便在上面叠放战斗角色。\n【禁止】不能有任何人物、卡通角色、剪影、文字、印章、水印、UI、边框、标志；不要现代建筑；不要夜景冷蓝调。",
+    "settings": {
+      "model": "doubao-seedream-5-5-261028",
+      "sizeMode": "custom",
+      "size": "1440x2560",
+      "count": 2,
+      "watermark": false
+    },
+    "script": "tools/kunning-assets/build_stage.py",
+    "previews": [
+      ".evidence/kunning-assets/stage-preview.png",
+      ".evidence/kunning-assets/stage-safe-zone.png",
+      ".evidence/kunning-assets/preview-stage-edict.png"
+    ]
+  },
+  "clue": {
+    "source": ".evidence/kunning-assets/edict-candidate-01.png",
+    "output": "public/assets/img/kunning/edict_clue.png",
+    "width": 640,
+    "height": 800,
+    "mode": "RGB",
+    "bytes": 646257,
+    "blurRegionPx": [
+      20,
+      110,
+      1004,
+      590
+    ],
+    "blurRadius": 11,
+    "featherRadius": 42,
+    "diffHeartMean": 0.0,
+    "diffSplashMean": 0.0,
+    "diffTextMean": 36.152,
+    "cinnabarRedPx": 19700,
+    "waterBluePx": 381,
+    "file": "public/assets/img/kunning/edict_clue.png",
+    "path": "public/assets/img/kunning/edict_clue.png",
+    "sha256": "8cac401ea157f70cf6b19d3ea3af429e680ea7bba337b92f1329686050507e85",
+    "jobId": "imy8q8q2f23b155",
+    "model": "doubao-seedream-5-5-261028",
+    "sourceCandidates": [
+      {
+        "path": ".evidence/kunning-assets/edict-candidate-00.png",
+        "bytes": 3774876,
+        "sha256": "2dd9fbb5220415a2506a58a77af1097b0d80500816af207e15af068cfcfeab9f"
+      },
+      {
+        "path": ".evidence/kunning-assets/edict-candidate-01.png",
+        "bytes": 3634409,
+        "sha256": "10c47eb50b4e075197eca52de6226d85664141c1b1994f413c88ca43bb1b0932"
+      }
+    ],
+    "selectedSource": ".evidence/kunning-assets/edict-candidate-01.png",
+    "prompt": "《刺客大战矿工》道具特写插画，竖版 4:5 满幅不透明画面：一张摊开的复古皱宣纸手谕特写，纸面占据画面绝大部分，四周可见极少量暗色木案背景；宣纸泛黄做旧，带细密纤维纹理、折痕与浅淡水渍。\n【纸面内容——只看笔墨气氛，不要可读文字】纸面上半部有几行用毛笔写下的情话草稿：墨迹潦草模糊，被浓墨团涂改遮盖，有划掉的墨线，只呈现为不可辨识的抽象毛笔笔触与墨团，不要出现任何清晰可读的汉字、英文、数字或符号，不要乱码文字，尤其不要写出任何解法说明；纸面旁边有淡墨滴痕与几滴干涸的水渍。\n【关键线索图形——必须清晰可见】纸面右下角画着一颗用朱砂红毛笔反复描了好几遍的爱心（明显的心形，线条带手绘重复描边与飞白，朱砂红偏橘红）；爱心旁边与下方有几道淡蓝色和灰蓝色的水花溅开弧线（像喷泉水珠溅开的抛物线水痕与几颗小水珠）；周围有淡墨滴痕。\n【风格】国风 HD-2D 手绘赛璐璐道具插画，纸纹细腻、色彩温暖复古、光影柔和；不要宫装人物、不要现代物品、不要边框、不要水印、不要印章、不要标题、不要第二张纸。",
+    "settings": {
+      "model": "doubao-seedream-5-5-261028",
+      "sizeMode": "custom",
+      "size": "1024x1280",
+      "count": 2,
+      "watermark": false
+    },
+    "script": "tools/kunning-assets/build_edict.py",
+    "postProcess": "上半部 AI 伪书法区 y110–590 以 radius11 高斯模糊 + feather42 羽化（去乱码字形）；爱心/水花区域零改动；LANCZOS 缩到 640×800 PNG",
+    "previews": [
+      ".evidence/kunning-assets/edict-board.png",
+      ".evidence/kunning-assets/preview-stage-edict.png"
+    ]
+  },
+  "bgm": {
+    "file": "public/assets/audio/bgm/ch01_kunning_boss.mp3",
+    "path": "public/assets/audio/bgm/ch01_kunning_boss.mp3",
+    "bytes": 1823481,
+    "sha256": "31d688d5b863ead8f221bc7d6705dff241ad73128685e86714cd8ca2f399a2d7",
+    "sourceArchives": [
+      {
+        "path": "assets-src/audio/ch01_kunning_boss_source.mp3",
+        "bytes": 4594809,
+        "sha256": "2005f920ccb955ed77613115e8842d53ab3f4c5321b0b34a8e2e97b47f0ad11f"
+      },
+      {
+        "path": "assets-src/audio/ch01_kunning_boss_source_raw.m4a",
+        "bytes": 2101822,
+        "sha256": "d4ab9ebaf2753f8a79ff33a3d5a1cf9c7095608464994eee397abdf960a10cba"
+      }
+    ],
+    "musicJobId": "amy8q9b4w07cc6c",
+    "generationId": "gmy8q9p4722fb63",
+    "engine": "suno",
+    "model": "chirp-v6",
+    "requestParams": {
+      "title": "小皇帝的心事",
+      "tags": "instrumental, Chinese palace court romantic comedy, guofeng, playful lovesick waltz, 104 BPM, 3/4, variation of a pompous imperial morning-court theme, bright pipa tremolo, plucked guzheng, dizi flute, light wooden fish woodblock, soft heartbeat-like bass drum and hand drum, sweet teasing melody, warm golden-pink glow, mischievous young emperor crush, light chamber arrangement, loopable, warm modern game bgm production",
+      "instrumental": true,
+      "negative_tags": "vocals, choir, spoken word, epic orchestra, heavy rock, sad, dark, slow, ambient drone, rap",
+      "style_weight": 0.8,
+      "weirdness_constraint": 0.25,
+      "duration": 115,
+      "is_max_mode": true,
+      "model": "chirp-v6"
+    },
+    "prompt": "《小皇帝的早朝》的爱情喜剧变调曲《小皇帝的心事》：保留原曲诙谐宫廷古风与五声调式骨架，把早朝的庄严滑稽变成少年皇帝偷偷惦记心上人的轻快俏皮与心跳圆舞感——像一封写废了无数遍的情书，逗趣、甜蜜、有点笨拙的心动。",
+    "note": "游戏《刺客大战矿工》第一章·坤宁宫蒋妃 Boss 战专属 BGM；纯音乐可循环，约 100–125 秒；三拍子圆舞曲律动配轻快俏皮木鱼与轻鼓点，像心跳一样的小鼓；琵琶轮指、古筝、笛子主奏，暖金粉霞般温柔又机灵；同主题动机变调呈现，不要人声/歌词，不要太史诗、不要悲伤、不要摇滚。",
+    "title": "小皇帝的心事",
+    "instrumental": true,
+    "songs": [
+      {
+        "id": "e2573f8f-1036-49f2-a60b-acfe3d85902a",
+        "title": "小皇帝的心事",
+        "duration": 114,
+        "audioUrl": "https://oss.yourmusic.fun/song-audio/cn/original/59b539fa-1045-4a2f-aa03-c07bde8bcc5b.m4a",
+        "localFile": "songs/song-e2573f8f-1036-49f2-a60b-acfe3d85902a.m4a",
+        "tags": "instrumental, Chinese palace court romantic comedy, guofeng, playful lovesick waltz, 104 BPM, 3/4, variation of a pompous imperial morning-court theme, bright pipa tremolo, plucked guzheng, dizi flute, light wooden fish woodblock, soft heartbeat-like bass drum and hand drum, sweet teasing melody, warm golden-pink glow, mischievous young emperor crush, light chamber arrangement, loopable, warm modern game bgm production",
+        "selected": false
+      },
+      {
+        "id": "087b6ef0-161d-4715-8da2-a46f4ae1e32d",
+        "title": "小皇帝的心事",
+        "duration": 114.8,
+        "audioUrl": "https://oss.yourmusic.fun/song-audio/cn/original/b67052e0-6243-462f-95b9-ada7f55a2ea0.m4a",
+        "localFile": "songs/song-087b6ef0-161d-4715-8da2-a46f4ae1e32d.m4a",
+        "tags": "instrumental, Chinese palace court romantic comedy, guofeng, playful lovesick waltz, 104 BPM, 3/4, variation of a pompous imperial morning-court theme, bright pipa tremolo, plucked guzheng, dizi flute, light wooden fish woodblock, soft heartbeat-like bass drum and hand drum, sweet teasing melody, warm golden-pink glow, mischievous young emperor crush, light chamber arrangement, loopable, warm modern game bgm production",
+        "selected": true
+      }
+    ],
+    "selectedSongId": "087b6ef0-161d-4715-8da2-a46f4ae1e32d",
+    "selectionBasis": "Suno 返回 2 首：A(song-e2573f8f, 114.0s, centroid 562Hz, LRA 2.3, 104.8 BPM) vs B(song-087b6ef0, 114.8s, centroid 618Hz, LRA 4.0, 103.4 BPM)；选 B：BPM 更贴近 100–112/104 目标、中频更明亮（500–2k 占 58.9%）更贴合琵琶/古筝/笛子/木鱼；无人工试听，仅客观指标选优（auto 审核）",
+    "rawCandidateAnalysis": {
+      "duration": 114.77,
+      "rms_db": -14.87,
+      "peak_db": 2.56,
+      "lead_silence": 0.25,
+      "trail_silence": 0.92,
+      "centroid_hz": 562,
+      "bands": {
+        "<120": 13.6,
+        "120-500": 40.3,
+        "500-2k": 45.3,
+        "2k-4k": 0.7,
+        ">4k": 0.1
+      },
+      "bpm_top": [
+        [
+          103,
+          0.701
+        ],
+        [
+          104,
+          0.701
+        ],
+        [
+          105,
+          0.701
+        ],
+        [
+          106,
+          0.701
+        ],
+        [
+          107,
+          0.701
+        ],
+        [
+          108,
+          0.701
+        ]
+      ],
+      "bpm_beat": [
+        [
+          103,
+          0.701
+        ],
+        [
+          104,
+          0.701
+        ],
+        [
+          105,
+          0.701
+        ],
+        [
+          106,
+          0.701
+        ]
+      ]
+    },
+    "rawCandidateAnalysisB": {
+      "duration": 114.81,
+      "rms_db": -14.45,
+      "peak_db": 2.76,
+      "lead_silence": 0.25,
+      "trail_silence": 1.06,
+      "centroid_hz": 618,
+      "bands": {
+        "<120": 10.0,
+        "120-500": 30.5,
+        "500-2k": 58.9,
+        "2k-4k": 0.5,
+        ">4k": 0.1
+      },
+      "bpm_top": [
+        [
+          101,
+          0.685
+        ],
+        [
+          102,
+          0.685
+        ],
+        [
+          103,
+          0.685
+        ],
+        [
+          104,
+          0.685
+        ],
+        [
+          105,
+          0.685
+        ],
+        [
+          106,
+          0.685
+        ]
+      ],
+      "bpm_beat": [
+        [
+          101,
+          0.685
+        ],
+        [
+          102,
+          0.685
+        ],
+        [
+          103,
+          0.685
+        ],
+        [
+          104,
+          0.685
+        ]
+      ]
+    },
+    "rawCandidates": [
+      {
+        "path": ".evidence/kunning-assets/music/songA.m4a",
+        "bytes": 2087204,
+        "sha256": "54ba9e32e5051029bb8b75ac169eb9b7cae7f34b5ac677860fbe4a646effb6cf"
+      },
+      {
+        "path": ".evidence/kunning-assets/music/songB.m4a",
+        "bytes": 2101822,
+        "sha256": "d4ab9ebaf2753f8a79ff33a3d5a1cf9c7095608464994eee397abdf960a10cba"
+      }
+    ],
+    "referenceSong": {
+      "title": "小皇帝的早朝",
+      "jobId": "amwh4v9l6c392d6",
+      "engine": "suno",
+      "model": "chirp-v6",
+      "bpm": 116,
+      "source": "~/.dsh/game-material-master/music-jobs/amwh4v9l6c392d6/job.json"
+    },
+    "variationMethod": "无音频 cover/参考音频输入（Suno custom 仅 prompt）；以同题材/同五声宫廷喜剧风格 + 变调版设定（104 BPM、3/4 圆舞感、心跳轻鼓、琵琶轮指/古筝/笛子/木鱼）重新生成，不保证与原曲同旋律动机",
+    "mastering": {
+      "trim": {
+        "startSec": 0.232,
+        "endSec": 114.14,
+        "programSec": 113.908,
+        "fadeInSec": 0.01,
+        "fadeOutSec": 1.5
+      },
+      "loudnormPass1": {
+        "input_i": "-13.80",
+        "input_tp": "0.02",
+        "input_lra": "3.90",
+        "input_thresh": "-23.89",
+        "output_i": "-15.36",
+        "output_tp": "-1.39",
+        "output_lra": "3.00",
+        "output_thresh": "-25.41",
+        "normalization_type": "dynamic",
+        "target_offset": "-0.64"
+      },
+      "loudnormRetries": 0,
+      "ffmpeg": "atrim → asetpts → afade in 0.01 → afade out 1.5 → loudnorm I=-16 TP=-1 LRA=7 2-pass → libmp3lame -b:a 128k -ar 48000 -ac 2 -write_xing 0 (CBR)",
+      "script": "tools/kunning-assets/process_audio.py"
+    },
+    "outputProbe": {
+      "durationSec": 113.952,
+      "bitrateKbps": 128.0,
+      "bytes": 1823481,
+      "format": "mp3",
+      "codec": "mp3",
+      "sampleRate": 48000,
+      "channels": 2,
+      "streamBitrateKbps": 128.0
+    },
+    "outputLoudness": {
+      "integratedLufs": -16.4,
+      "lraLu": 3.9,
+      "truePeakDbfs": -2.5,
+      "samplePeakDbfs": null
+    },
+    "outputPeakRms": {
+      "meanVolumeDbfs": -18.8,
+      "maxVolumeDbfs": -2.6
+    },
+    "preview": ".evidence/kunning-assets/preview-bgm.png",
+    "waveformEvidence": ".evidence/kunning-assets/preview-bgm.png"
+  },
+  "sfx": {
+    "kunning_water_chime": {
+      "raw": ".evidence/kunning-assets/sfx-raw/water_chime.mp3",
+      "rawSource": "~/.dsh/game-material-master/sfx-jobs/fmy8q9yfof4dffa/takes/water_chime.mp3",
+      "output": "public/assets/audio/sfx/kunning_water_chime.mp3",
+      "trim": {
+        "startSec": 0.14,
+        "endSec": 1.45,
+        "fadeInSec": 0.008,
+        "fadeOutSec": 0.25
+      },
+      "gainDb": -5.58,
+      "probe": {
+        "durationSec": 1.368,
+        "bitrateKbps": 112.3,
+        "bytes": 19197,
+        "format": "mp3",
+        "codec": "mp3",
+        "sampleRate": 24000,
+        "channels": 1,
+        "streamBitrateKbps": 112.0
+      },
+      "peakRms": {
+        "meanVolumeDbfs": -28.4,
+        "maxVolumeDbfs": -3.0
+      },
+      "loudness": {
+        "integratedLufs": -25.0,
+        "lraLu": 0.0,
+        "truePeakDbfs": -3.0,
+        "samplePeakDbfs": null
+      },
+      "path": "public/assets/audio/sfx/kunning_water_chime.mp3",
+      "bytes": 19197,
+      "sha256": "b71634283776e03b31c889357829a6a3199c37284c3c38ee338facff66d40874",
+      "jobId": "fmy8q9yfof4dffa",
+      "takeId": "kmy8qabne732a9d",
+      "rawTake": "~/.dsh/game-material-master/sfx-jobs/fmy8q9yfof4dffa/takes/kmy8qabne732a9d.mp3",
+      "rawTakeEvidence": ".evidence/kunning-assets/sfx-raw/water_chime.mp3",
+      "model": "seed-audio-1.0 (Volcengine Seed-Audio)",
+      "prompt": "清亮泉水『叮咚』声：水滴落入泉面，先是一声清亮高音『叮』，约0.25秒后紧跟一声略低的『咚』，带清透的水面涟漪尾音并自然衰减，总时长约1.0秒；纯净空灵、近景干声，无风声、无音乐旋律、无人声、无环境嘈杂音。",
+      "settings": {
+        "format": "mp3",
+        "sampleRate": 44100,
+        "speechRate": 0,
+        "loudnessRate": 0,
+        "pitchRate": 0,
+        "watermark": false
+      },
+      "reviewMode": "auto",
+      "usedAiTake": true,
+      "fallback": false,
+      "postProcess": "atrim 去头尾静音 → fade in/out → gain 归一化到峰值 -4 dBFS → alimiter 0.85 → mono 24kHz libmp3lame 112k CBR",
+      "script": "tools/kunning-assets/process_audio.py"
+    },
+    "kunning_heart_form": {
+      "raw": ".evidence/kunning-assets/sfx-raw/heart_form.mp3",
+      "rawSource": "~/.dsh/game-material-master/sfx-jobs/fmy8q9yfz6de3b3/takes/heart_form.mp3",
+      "output": "public/assets/audio/sfx/kunning_heart_form.mp3",
+      "trim": {
+        "startSec": 0.1,
+        "endSec": 1.96,
+        "fadeInSec": 0.012,
+        "fadeOutSec": 0.16
+      },
+      "gainDb": 11.3,
+      "probe": {
+        "durationSec": 1.92,
+        "bitrateKbps": 112.2,
+        "bytes": 26925,
+        "format": "mp3",
+        "codec": "mp3",
+        "sampleRate": 24000,
+        "channels": 1,
+        "streamBitrateKbps": 112.0
+      },
+      "peakRms": {
+        "meanVolumeDbfs": -19.4,
+        "maxVolumeDbfs": -3.3
+      },
+      "loudness": {
+        "integratedLufs": -17.8,
+        "lraLu": 0.0,
+        "truePeakDbfs": -3.2,
+        "samplePeakDbfs": null
+      },
+      "path": "public/assets/audio/sfx/kunning_heart_form.mp3",
+      "bytes": 26925,
+      "sha256": "135a52c898071fc4fc39ab0af2337e1467924f8fde498ced7f648ea0b86be85c",
+      "jobId": "fmy8q9yfz6de3b3",
+      "takeId": "kmy8qabj63129e9",
+      "rawTake": "~/.dsh/game-material-master/sfx-jobs/fmy8q9yfz6de3b3/takes/kmy8qabj63129e9.mp3",
+      "rawTakeEvidence": ".evidence/kunning-assets/sfx-raw/heart_form.mp3",
+      "model": "seed-audio-1.0 (Volcengine Seed-Audio)",
+      "prompt": "水流汇聚成形并升华的魔法音效，总时长约2.0秒：开头约0.6秒是多股细流水从四周汇拢的轻柔流转水声，中段汇聚成形的一瞬绽放温暖明亮的升华和弦 shimmer（如水晶风铃与玻璃泛音向上扬起、泛着金粉光泽），尾段柔和的金光扩散长尾自然衰减；温暖、治愈、心动升华感；不要音乐旋律、不要人声、不要歌词、不要爆炸噪声。",
+      "settings": {
+        "format": "mp3",
+        "sampleRate": 44100,
+        "speechRate": 0,
+        "loudnessRate": 0,
+        "pitchRate": 0,
+        "watermark": false
+      },
+      "reviewMode": "auto",
+      "usedAiTake": true,
+      "fallback": false,
+      "postProcess": "atrim 去头尾静音 → fade in/out → gain 归一化到峰值 -4 dBFS → alimiter 0.85 → mono 24kHz libmp3lame 112k CBR",
+      "script": "tools/kunning-assets/process_audio.py"
+    },
+    "kunning_barrier_shatter": {
+      "raw": ".evidence/kunning-assets/sfx-raw/barrier_shatter.mp3",
+      "rawSource": "~/.dsh/game-material-master/sfx-jobs/fmy8q9yg85f6d6c/takes/barrier_shatter.mp3",
+      "output": "public/assets/audio/sfx/kunning_barrier_shatter.mp3",
+      "trim": {
+        "startSec": 0.09,
+        "endSec": 1.3,
+        "fadeInSec": 0.006,
+        "fadeOutSec": 0.1
+      },
+      "gainDb": 10.06,
+      "probe": {
+        "durationSec": 1.272,
+        "bitrateKbps": 112.3,
+        "bytes": 17853,
+        "format": "mp3",
+        "codec": "mp3",
+        "sampleRate": 24000,
+        "channels": 1,
+        "streamBitrateKbps": 112.0
+      },
+      "peakRms": {
+        "meanVolumeDbfs": -23.0,
+        "maxVolumeDbfs": -4.4
+      },
+      "loudness": {
+        "integratedLufs": -21.2,
+        "lraLu": 0.0,
+        "truePeakDbfs": -4.3,
+        "samplePeakDbfs": null
+      },
+      "path": "public/assets/audio/sfx/kunning_barrier_shatter.mp3",
+      "bytes": 17853,
+      "sha256": "7a124ce0803dfc6bea692156b33af21c0bc754e53e0495373480b7cf695c792e",
+      "jobId": "fmy8q9yg85f6d6c",
+      "takeId": "kmy8qab97ec2176",
+      "rawTake": "~/.dsh/game-material-master/sfx-jobs/fmy8q9yg85f6d6c/takes/kmy8qab97ec2176.mp3",
+      "rawTakeEvidence": ".evidence/kunning-assets/sfx-raw/barrier_shatter.mp3",
+      "model": "seed-audio-1.0 (Volcengine Seed-Audio)",
+      "prompt": "玻璃/冰晶护膜碎裂成金粉的音效，总时长约1.4秒：开头一记清脆的玻璃冰晶碎裂声由中心向外炸开，伴随细密碎晶叮铃散落，碎裂余音化作轻盈金粉飘散的细碎闪烁声并迅速衰减；明亮清透、有空间感、干净利落；不要音乐旋律、不要人声、不要爆炸轰鸣、不要低频噪音。",
+      "settings": {
+        "format": "mp3",
+        "sampleRate": 44100,
+        "speechRate": 0,
+        "loudnessRate": 0,
+        "pitchRate": 0,
+        "watermark": false
+      },
+      "reviewMode": "auto",
+      "usedAiTake": true,
+      "fallback": false,
+      "postProcess": "atrim 去头尾静音 → fade in/out → gain 归一化到峰值 -4 dBFS → alimiter 0.85 → mono 24kHz libmp3lame 112k CBR",
+      "script": "tools/kunning-assets/process_audio.py"
+    },
+    "kunning_gate_open": {
+      "raw": ".evidence/kunning-assets/sfx-raw/gate_open.mp3",
+      "rawSource": "~/.dsh/game-material-master/sfx-jobs/fmy8q9ygef78460/takes/gate_open.mp3",
+      "output": "public/assets/audio/sfx/kunning_gate_open.mp3",
+      "trim": {
+        "startSec": 0.08,
+        "endSec": 1.95,
+        "fadeInSec": 0.012,
+        "fadeOutSec": 0.1
+      },
+      "gainDb": 11.86,
+      "probe": {
+        "durationSec": 1.92,
+        "bitrateKbps": 112.2,
+        "bytes": 26925,
+        "format": "mp3",
+        "codec": "mp3",
+        "sampleRate": 24000,
+        "channels": 1,
+        "streamBitrateKbps": 112.0
+      },
+      "peakRms": {
+        "meanVolumeDbfs": -19.9,
+        "maxVolumeDbfs": -3.0
+      },
+      "loudness": {
+        "integratedLufs": -21.0,
+        "lraLu": 0.0,
+        "truePeakDbfs": -3.0,
+        "samplePeakDbfs": null
+      },
+      "path": "public/assets/audio/sfx/kunning_gate_open.mp3",
+      "bytes": 26925,
+      "sha256": "3a82161dbe476b86d4b5ad8d22b4dbcf4e606125a825906058a2850b6b76d58c",
+      "jobId": "fmy8q9ygef78460",
+      "takeId": "kmy8qabnp35c17b",
+      "rawTake": "~/.dsh/game-material-master/sfx-jobs/fmy8q9ygef78460/takes/kmy8qabnp35c17b.mp3",
+      "rawTakeEvidence": ".evidence/kunning-assets/sfx-raw/gate_open.mp3",
+      "model": "seed-audio-1.0 (Volcengine Seed-Audio)",
+      "prompt": "厚重朱漆木门缓缓打开的古风拟真音效，总时长约2.0秒：开头是门闩松动的一记轻响，随后两扇沉重大木门向内缓慢推开，伴随低沉厚重的木门摩擦声与略带迟钝的门轴『吱呀——』声，最后暖光洒出的柔和明亮余韵（轻微钟磬泛音与暖风）缓缓收尾；古朴庄重温暖；不要音乐旋律、不要人声、不要现代机械声。",
+      "settings": {
+        "format": "mp3",
+        "sampleRate": 44100,
+        "speechRate": 0,
+        "loudnessRate": 0,
+        "pitchRate": 0,
+        "watermark": false
+      },
+      "reviewMode": "auto",
+      "usedAiTake": true,
+      "fallback": false,
+      "postProcess": "atrim 去头尾静音 → fade in/out → gain 归一化到峰值 -4 dBFS → alimiter 0.85 → mono 24kHz libmp3lame 112k CBR",
+      "script": "tools/kunning-assets/process_audio.py"
+    }
+  },
+  "previews": [
+    ".evidence/kunning-assets/preview-portrait.png",
+    ".evidence/kunning-assets/preview-portrait-dark.png",
+    ".evidence/kunning-assets/preview-portrait-light.png",
+    ".evidence/kunning-assets/preview-portrait-checker.png",
+    ".evidence/kunning-assets/preview-jiangfei-sprites.png",
+    ".evidence/kunning-assets/preview-fx-sfx.png",
+    ".evidence/kunning-assets/preview-bgm.png",
+    ".evidence/kunning-assets/preview-stage-edict.png",
+    ".evidence/kunning-assets/walk-contact.png",
+    ".evidence/kunning-assets/attack-contact.png",
+    ".evidence/kunning-assets/static-board.png",
+    ".evidence/kunning-assets/turn-contact.png",
+    ".evidence/kunning-assets/turn-selected-final.png",
+    ".evidence/kunning-assets/head-preview.png",
+    ".evidence/kunning-assets/edict-board.png",
+    ".evidence/kunning-assets/stage-safe-zone.png"
+  ],
+  "evidenceDir": ".evidence/kunning-assets",
+  "fallbacksAndDeviations": [
+    "static up_right：turn 截帧 f12 视感更接近右正侧；最终改为 up_left 水平镜像（与 walk_up_right 同源），保证站/走一致；turn 原 32 帧与 raw images 留档 raw/turn/。",
+    "walk right：right.mp4 仅前 0.75s 为纯亮绿 #00FF00（frame_bg_stats 严格阈值后仅 ~17–18 帧可用），0.75s 后背景变暗绿(0,217,55)（软键会留半透明底）；最终 walk_right = left 真实行走视频逐帧水平镜像（left 为真实 AI 行走）。",
+    "walk up_right：upRight.mp4 从右侧脸逐渐转到正背，朝向不符；最终 = up_left 真实行走视频逐帧水平镜像。",
+    "walk up：back.mp4 前两次生成背景崩坏（第 1 次前 0.4s 纯绿后变宫室；第 2 次仅首帧纯绿）；第 3 次改用简洁纯绿摄影棚 prompt 重抽成功，全 5s 纯绿、真实 AI 背面小步行走；仅重抽此方向 2 次，其余方向未重抽。",
+    "walk down：front.mp4 约 1.9s 后背景由纯绿变成米色宫殿；build_walk_sheets 只取纯亮绿帧（green_ok 严格判定），down 周期取自 frames 5..27，真实 AI 行走。",
+    "walk up 为并集宽度受限（union 374×624 → 220×367，margin 2）：首帧 360h/390bottom，整体 357–365h / 390–394bottom，无贴边；其余 6 个真实/镜像方向首帧 364–371h，底边 391–394。",
+    "attack_fengxiu：并集 560×589 宽受限，单缩放 336×353（margin 2），首帧 353h / 底 394（≈371 的 95%），hitFrame=3，originX=0.71（起手式脚底/身体中心在帧内 x=241.4/340）。",
+    "cast_yizhi：v1（smy8qqvkadac8e6）12 帧纯绿幕、动作/光效完整，但光环 union 790×853，若按并集单缩放首帧仅 252px 高/底 362；重抽 v2（smy8r36obcd1383，收小光效）得到宫殿背景（f00–f10 非绿幕）弃用并存档。最终改用『固定锚定单缩放（raw 首帧角色 588px → 371px，脚底 394，中心 170）+ 椭圆羽化光效窗（内 0.88/外 0.965，2px 边清空）』：首帧 371h/394bottom，整体角色 367–395h / 底 394–398（底 398 为光晕），无贴边、绿主导像素 0、边框 alpha 0；hitFrame=4，originX=0.5。非并集 fit，已如实记录。",
+    "portrait：选用候选 00（img-00，居中完整、两侧留 58/59px）；后处理按 alpha>=8 裁边、清零透明 RGB 后 LANCZOS、清 alpha≤64 近白过冲像素；720×900 RGBA 四角 alpha=0、绿主导 0、低 alpha 近白 0、bbox(58,1,661,887)、内容 603×886。",
+    "edict_clue：选用候选 01（img-01，爱心/水花最清晰）；原图上半部 AI 伪毛笔字被 r=11 高斯+feather42 局部柔化（去乱码字形），爱心/水花像素零改动（diff=0）；640×800 RGB PNG。",
+    "arena：选用候选 00（img-00，六狮泉池夹道/中央干净）；原图 1440×2560 → 720×1280，sat0.90、brightness0.80、暗角0.24、安全区外走廊带柔和压暗0.17；安全区 x80..640,y600..1160（560×560）内无人物/文字/高对比物件，仅宫砖地面；WebP q92 182,512B。",
+    "BGM：Suno chirp-v6 仅文本 prompt（无音频 cover 参考），不是原曲旋律的严格变奏；按同题材/五声宫廷喜剧+104BPM 3/4 圆舞感重新生成；2 首候选用客观音频指标选 B（103.4 BPM、中频明亮、LRA 4.0），无人工试听；母带 -16.4 LUFS / TP -2.5 dBFS / 128kbps CBR / 48kHz 立体声 / 113.952s / 1,823,481B；首尾静音 trim 0.232–114.14s、10ms 淡入/1.5s 淡出。",
+    "SFX：4 条全部使用真实 Seed-Audio take（无程序化兜底）；water_chime 原始 2.53s（双声+尾音）裁成 1.368s（目标约 1.0s 略长）；heart_form 1.92s、barrier_shatter 1.272s、gate_open 1.92s；输出 mono 24kHz 112kbps CBR MP3，峰值 -3.0/-3.3/-4.4/-3.0 dBFS，均值/积分响度见 audio-stats.json；仅客观波形/频谱检查，无人工试听。",
+    "所有图片/音乐/视频/音效均由 AI 生成（Seedream 5.5、MiniMax-H3、Suno chirp-v6、Seed-Audio 1.0），仅做本地几何/裁边/抠像/去污/调色/模糊/裁静音/响度等确定性后处理；无手绘重画。"
+  ]
+}

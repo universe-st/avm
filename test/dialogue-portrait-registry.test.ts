@@ -37,6 +37,7 @@ const STORY_SOURCES = [
   'src/story/ch01-first-battle.ts',
   'src/story/ch01-cining-opening.ts',
   'src/story/ch01-cining-guide.ts',
+  'src/story/ch01-kunning.ts',
 ] as const;
 
 /** 剧本源文件里的显示名字面量（旁白/说明文字用 `speaker: '旁白'` 也在这里）。 */
@@ -128,6 +129,7 @@ describe('场景加载的 bundle 里必须有该场景说话人的立绘', () =>
     { module: 'ch01Palace', files: ['src/story/ch01-palace.ts'] },
     { module: 'battleCh01', files: ['src/story/ch01-first-battle.ts'] },
     { module: 'ch01Cining', files: ['src/story/ch01-cining-opening.ts', 'src/story/ch01-cining-guide.ts'] },
+    { module: 'ch01Kunning', files: ['src/story/ch01-kunning.ts'] },
   ];
 
   it('每个场景里开口的人，其立绘所在 bundle 都在该模块的依赖闭包里', () => {
@@ -150,6 +152,68 @@ describe('场景加载的 bundle 里必须有该场景说话人的立绘', () =>
       }
     }
     expect(problems).toEqual([]);
+  });
+
+  it('坤宁宫 Boss / 门禁插话的说话人立绘都在 battleKunning 的依赖闭包里', () => {
+    const loaded = new Set(expandBundleIds(MODULES.battleKunning.requires));
+    const problems: string[] = [];
+    for (const name of ['周全', '周全（蒋妃形态）', '蒋妃', '小白', '周全（太监形态）']) {
+      const entry = portraitForSpeaker(name);
+      if (!entry) continue;
+      const bundle = bundleOfKey(entry.key);
+      if (bundle === null || !loaded.has(bundle)) {
+        problems.push(`${name} → ${entry.key}（bundle ${bundle ?? '未登记'} 未加载）`);
+      }
+    }
+    expect(problems).toEqual([]);
+  });
+});
+
+describe('坤宁宫立绘对位（新增说话人）', () => {
+  it('蒋妃 / 周全（蒋妃形态）共用蒋妃立绘并站右侧', () => {
+    expect(portraitForSpeaker('蒋妃')).toEqual({
+      key: 'img.char.portrait.jiangfei',
+      side: 'right',
+    });
+    expect(portraitForSpeaker('周全（蒋妃形态）')).toEqual({
+      key: 'img.char.portrait.jiangfei',
+      side: 'right',
+    });
+    // 只有一张蒋妃图：写了情绪差分也回落默认脸，不挂错人。
+    expect(portraitForSpeaker('周全（蒋妃形态）', undefined, 'awkward')).toEqual({
+      key: 'img.char.portrait.jiangfei',
+      side: 'right',
+    });
+    expect(portraitForSpeaker('蒋妃', undefined, 'frown')).toEqual({
+      key: 'img.char.portrait.jiangfei',
+      side: 'right',
+    });
+  });
+
+  it('太监甲乙、金吾卫、回忆说话人全部登记且不返回未登记兜底', () => {
+    expect(portraitForSpeaker('太监甲')).toEqual({
+      key: 'img.char.portrait.eunuch',
+      side: 'left',
+    });
+    expect(portraitForSpeaker('太监乙')).toEqual({
+      key: 'img.char.portrait.eunuch',
+      side: 'right',
+    });
+    for (const name of ['金吾卫', '金吾卫甲', '金吾卫乙']) {
+      expect(portraitForSpeaker(name)).toEqual({
+        key: 'img.char.portrait.shiwei',
+        side: 'right',
+      });
+    }
+    expect(portraitForSpeaker('周全（回忆）')).toEqual({
+      key: 'img.char.portrait.zhou',
+      side: 'left',
+    });
+    // 2026-12-29 打磨：3-B 旧日学堂闪回由像素校服郑卿（img.char.ch01.zheng）在回忆画面里承载，
+    // 说话人不挂成年皇帝龙袍半身立绘（显式 null 收脸，不是未登记兜底）。
+    expect(Object.prototype.hasOwnProperty.call(SPEAKER_PORTRAITS, '郑卿（回忆）')).toBe(true);
+    expect(portraitForSpeaker('郑卿（回忆）')).toBeNull();
+    expect(portraitForSpeaker('郑卿（回忆）', undefined, 'awkward')).toBeNull();
   });
 });
 

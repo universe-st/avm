@@ -19,6 +19,9 @@ export const MINER_INFILTRATION_RATES: Readonly<Record<'kitchen' | 'cining', num
   cining: 0.1,
 };
 
+/** 坤宁宫**普通遭遇**的矿工蚀变概率（突围战/Boss 战 `noInfiltration: true` 不参与）。 */
+export const KUNNING_INFILTRATION_RATE = 0.1;
+
 export interface MinerInfiltrationOptions {
   /** 覆盖地图概率（舞台预览用：1 = 强制全部变化，0 = 关闭）。 */
   readonly rate?: number;
@@ -60,8 +63,16 @@ export function applyMinerInfiltration(
   seed: number,
   options: MinerInfiltrationOptions = {},
 ): BattleSetup {
-  if (setup.arena !== 'kitchen' && setup.arena !== 'cining') return setup;
-  const rate = options.rate ?? MINER_INFILTRATION_RATES[setup.arena];
+  // 突围战 / 蒋妃 Boss 战明确禁止蚀变（2026-12-29）：原样返回、不产生 infiltrations。
+  if (setup.noInfiltration === true) return setup;
+  if (setup.arena !== 'kitchen' && setup.arena !== 'cining' && setup.arena !== 'kunning') {
+    return setup;
+  }
+  const rate =
+    options.rate ??
+    (setup.arena === 'kunning'
+      ? KUNNING_INFILTRATION_RATE
+      : MINER_INFILTRATION_RATES[setup.arena]);
   if (!(rate > 0)) return setup;
   const infiltrations: MinerInfiltration[] = [];
   const enemies = setup.enemies.map((enemy) =>

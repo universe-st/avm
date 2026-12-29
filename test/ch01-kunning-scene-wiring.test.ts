@@ -1,0 +1,259 @@
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import { KUNNING_SCRIPT, KUNNING_SCRIPT_IDS } from '../src/story/ch01-kunning';
+import { KUNNING_CUES } from '../src/story/ch01-kunning';
+import { planKunningSegment } from '../src/world/kunning-script-cues';
+import { KUNNING_ACTIONS } from '../src/story/kunning-text';
+import { CH01_KUNNING_BATTLE_ID, CH01_KUNNING_GATE_BATTLE_ID, CH01_KUNNING_BOSS_BATTLE_ID } from '../src/battle/data/kunning-battle';
+import { KUNNING_POINTS } from '../src/map/rooms/ch01-kunning';
+
+const read = (path: string): string => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
+
+const scene = read('src/scenes/ch01-kunning-scene.ts');
+const battleScene = read('src/scenes/battle-ch01-scene.ts');
+const battlePlan = read('src/battle/kunning-scene-plan.ts');
+const ciningScene = read('src/scenes/ch01-cining-scene.ts');
+const ciningGuide = read('src/story/ch01-cining-guide.ts');
+const ciningPuzzle = read('src/story/cining-puzzle.ts');
+
+describe('坤宁宫场景接线护栏（源码级）', () => {
+  it('场景 key / 模块 / main 注册 / 舞台 catalog', () => {
+    expect(read('src/app/scene-keys.ts')).toContain("ch01Kunning: 'ch01-kunning'");
+    expect(read('src/app/modules.ts')).toMatch(/ch01Kunning:\s*\{[\s\S]*?sceneKey:\s*SCENE_KEYS\.ch01Kunning/);
+    expect(read('src/main.ts')).toContain("import { Ch01KunningScene } from './scenes/ch01-kunning-scene'");
+    expect(read('src/main.ts')).toContain('Ch01KunningScene');
+    expect(read('src/dev/stage-catalog.ts')).toContain('scene.ch01.kunning');
+    expect(read('src/app/progress.ts')).toContain("'kunning.explore'");
+    expect(read('src/app/progress.ts')).toContain("'kunning.done'");
+  });
+
+  it('场景不直接 this.load.*；资源全部走 ch01.kunning bundle；不写魔法资源 key', () => {
+    expect(scene).not.toMatch(/this\.load\./);
+    expect(scene).not.toContain("textures.load");
+    expect(read('src/app/modules.ts')).toMatch(/ch01Kunning:[\s\S]*?'ch01\.kunning'/);
+    expect(scene).toContain('KUNNING_ASSET_KEYS.clue');
+    expect(scene).toContain('KUNNING_ASSET_KEYS.sfx.waterChime');
+  });
+
+  it('15 段剧本全部有接线：探索场景消费 12 段，1-D / 5-A / 5-B 由战斗场景内播', () => {
+    for (const id of KUNNING_SCRIPT_IDS) {
+      const exploredHere = scene.includes(`'${id}'`);
+      const inBattle = battleScene.includes(id) || battlePlan.includes(id);
+      expect(exploredHere || inBattle, `段 ${id} 必须有消费方`).toBe(true);
+    }
+    // 1-D 撤退 + 5-A/5-B 在战斗内插话（不重复在探索侧播）
+    expect(battlePlan).toContain('gateRetreat');
+    expect(battlePlan).toContain('bossTalkA');
+    expect(battlePlan).toContain('bossTalkB');
+    expect(scene).not.toContain("startScript('gateRetreat'");
+    expect(scene).not.toContain("startScript('bossTalkA'");
+  });
+
+  it('场景不硬编码剧情台词：全部 KUNNING_SCRIPT 长句原文都不出现在场景源码', () => {
+    for (const id of KUNNING_SCRIPT_IDS) {
+      for (const line of KUNNING_SCRIPT[id].lines) {
+        if (Array.from(line.text).length >= 14) {
+          expect(scene.includes(line.text), `硬编码台词：${line.text.slice(0, 12)}…`).toBe(false);
+        }
+      }
+    }
+  });
+
+  it('cue 计划按 beats 摊平（含 cue-only 拍 / 行前拍 / 收尾拍）', () => {
+    const opening = planKunningSegment(KUNNING_SCRIPT.opening);
+    expect(opening.cuesBeforeLine.length).toBe(KUNNING_SCRIPT.opening.lines.length);
+    expect(opening.cuesBeforeLine[0]).toContain(KUNNING_CUES.openEyes);
+    const solved = planKunningSegment(KUNNING_SCRIPT.fountainSolved);
+    expect(solved.cuesBeforeLine[0]).toContain(KUNNING_CUES.waterHeart);
+    expect(solved.cuesBeforeLine.flat()).toEqual(expect.arrayContaining([
+      KUNNING_CUES.barrierShatter,
+      KUNNING_CUES.doorOpen,
+      KUNNING_CUES.jiangfeiRun,
+    ]));
+    const gate = planKunningSegment(KUNNING_SCRIPT.gatePass);
+    expect(gate.trailingCues.length + gate.cuesBeforeLine.flat().length).toBeGreaterThan(3);
+  });
+
+  it('六幕触发：1-A/1-B/1-C/1-D/2-A/2-B/3-A/3-B/3-C/4-A/4-B/5-C/6-A', () => {
+    expect(scene).toContain('startOpening');
+    expect(scene).toContain("this.startScript('gateUnmasked'");
+    expect(scene).toContain("this.startScript('gateInterrogate'");
+    expect(scene).toContain("this.startScript('escapeReturn'");
+    expect(scene).toContain("this.startScript('barrier'");
+    expect(scene).toContain("this.startScript('eavesdrop'");
+    expect(scene).toContain("this.startScript('edictPile'");
+    expect(scene).toContain("this.startScript('clueFound'");
+    expect(scene).toContain("this.startScript('fountainIntro'");
+    expect(scene).toContain("this.startScript('fountainSolved'");
+    expect(scene).toContain("this.startScript('bossFinish'");
+    expect(scene).toContain("this.startScript('gatePass'");
+    // 状态字段写盘
+    expect(scene).toContain('state.openingSeen = true');
+    expect(scene).toContain('state.edictClue = true');
+    expect(scene).toContain('state.eavesdropSeen = true');
+    expect(scene).toContain('state.lionIntroSeen = true');
+    expect(scene).toContain('state.barrierSeen = true');
+    expect(scene).toContain('state.breakoutSeen = true');
+    expect(scene).toContain('state.gateInterrogated = true');
+    expect(scene).toContain('state.jiangfeiForm = true');
+    expect(scene).toContain('state.bossDefeated = true');
+    expect(scene).toContain('completeKunningGate(state)');
+  });
+
+  it('战斗接线：三个 battle id + payload 约定（returnTo/carry/point/clearedIds/allowReturn/encounter）', () => {
+    expect(scene).toContain('CH01_KUNNING_BATTLE_ID');
+    expect(scene).toContain('CH01_KUNNING_GATE_BATTLE_ID');
+    expect(scene).toContain('CH01_KUNNING_BOSS_BATTLE_ID');
+    expect(scene).toContain("enterModule(this, 'battleKunning', launch)");
+    expect(scene).toContain("returnTo: 'kunning'");
+    expect(scene).toContain('resumeAt: \'explore\'');
+    expect(scene).toContain('allowReturn: true');
+    expect(scene).toContain('clearedIds');
+    expect(scene).toContain('carry:');
+    expect(scene).toContain('makeKunningCarry(run)');
+    expect(scene).toContain('CH01_KUNNING_GATE_BATTLE_ID,');
+    expect(scene).toContain('CH01_KUNNING_BOSS_BATTLE_ID,');
+    expect(scene).toContain('KUNNING_POINTS.southWestSafe');
+    expect(scene).toContain('KUNNING_POINTS.bossDefeatRespawn');
+    expect(scene).toContain('outcome');
+    expect(scene).toContain('battleId');
+    // 与 battle-scene 实际返场字段一致
+    expect(battleScene).toContain("enterModule(this, 'ch01Kunning'");
+    expect(battleScene).toContain("outcome: 'retreat'");
+    expect(battleScene).toContain("outcome: victory ? 'boss-victory' : 'defeat'");
+    expect(battleScene).toContain('returnToKunning');
+  });
+
+  it('存档：saveKunningSlot / restoreSaveFromScene / 检查点 / 自动提交与节流探索写盘', () => {
+    expect(scene).toContain('saveKunningSlot');
+    expect(scene).toContain('restoreSaveFromScene');
+    expect(scene).toContain("saveProgress('kunning.explore'");
+    expect(scene).toContain("saveProgress('kunning.done'");
+    expect(scene).toContain('commitStateNow');
+    expect(scene).toContain('setKunningExplored');
+    expect(scene).toContain('EXPLORE_SAVE_DEBOUNCE_MS');
+    expect(scene).toContain('applyBattleReturn');
+    expect(scene).toContain('clearKunningPatrol');
+    // 预览不写盘由 FieldBag(this.preview, ...) 统一把关
+    expect(scene).toContain('new FieldBag(this.preview, this.seed');
+    expect(scene).toContain('saveProgress(\'kunning.done\', { preview: this.preview })');
+  });
+
+  it('世界模块接线：KunningGarden / KunningEnemies / KunningPuzzles / KunningChests / CiningFog / HUD / Map', () => {
+    expect(scene).toContain('new KunningGarden(this.ctx)');
+    expect(scene).toContain('new KunningEnemies(this.ctx');
+    expect(scene).toContain('new KunningPuzzles(this.ctx)');
+    expect(scene).toContain('new KunningChests(this.ctx)');
+    expect(scene).toContain("memoryId: 'ch01.kunning'");
+    expect(scene).toContain("location: '坤宁宫 / 宫苑'");
+    expect(scene).toContain('kunningAutoObjective(this.state)');
+    expect(scene).toContain('buildKunningHud');
+    expect(scene).toContain('AreaMapController');
+    expect(scene).toContain('KUNNING_MAP_TEXTURE_KEY');
+    expect(scene).toContain('ExploreAlertBar');
+    expect(scene).toContain('AttackOpportunityCue');
+    expect(scene).toContain('backstabCue.sync');
+    expect(scene).toContain('KUNNING_POINTS.ciningReturn');
+    expect(scene).toContain('leaveToCining');
+  });
+
+  it('DEBUG 快照字段齐备，写操作仅预览/调试暴露', () => {
+    expect(scene).toContain('window as unknown as { __avmKunning?: unknown }');
+    for (const key of [
+      "module: 'ch01Kunning'",
+      "sceneKey: 'ch01-kunning'",
+      'preview: this.preview',
+      'reduced: this.reduced',
+      'phase,',
+      'ready: this.ready',
+      'roomId:',
+      'roomSize:',
+      'tileSize:',
+      'player: {',
+      'state: stateSnapshot',
+      'objective: this.objective.value',
+      'notice: this.notice.value',
+      'lastNotice: this.lastNotice',
+      'interactLabel:',
+      'interactAvailable:',
+      'currentAction:',
+      'battlePending:',
+      'warping: this.warping',
+      'expelling: this.expelling',
+      'fogRevision:',
+      'exploredCount:',
+      'visibleCount:',
+      'disguiseRemainingMs:',
+      'enemies: enemiesDebug',
+      'puzzle: puzzleDebug',
+    ]) {
+      expect(scene, `debugSnapshot 缺 ${key}`).toContain(key);
+    }
+    expect(scene).toContain('teleport: (col: number, row: number)');
+    expect(scene).toContain('interact: (): unknown');
+    expect(scene).toContain('attack: (): unknown');
+    expect(scene).toContain('advance: (): unknown');
+    expect(scene).toContain('skipDialogue: (): unknown');
+    expect(scene).toContain('skipScript: (): unknown');
+    expect(scene).toContain('openMap: (): unknown');
+    expect(scene).toContain('setExposure: (value: number)');
+    expect(scene).toContain('setDisguise: (ms = 10_000)');
+    expect(scene).toContain('forceState: (partial: unknown)');
+    expect(scene).toContain('const canWrite = this.preview || this.debug');
+    expect(scene).toContain('if (!import.meta.env.DEV) return');
+  });
+
+  it('预览 phase / spot 初始落点与便利状态', () => {
+    for (const phase of ['opening', 'explore', 'gate', 'fountain', 'boss', 'form', 'done']) {
+      expect(scene).toContain(`'${phase}'`);
+    }
+    for (const spot of ['entrance', 'southStreet', 'hydrangea', 'westAlley', 'eavesdrop', 'backLane', 'edict', 'yangxin', 'court', 'pool', 'inner', 'return']) {
+      expect(scene).toContain(`${spot}:`);
+    }
+    expect(scene).toContain('beginEunuchDisguise');
+    expect(scene).toContain("this.previewPhase === 'gate'");
+    expect(scene).toContain('debug');
+    expect(scene).toContain('resolvePreviewSpot');
+  });
+
+  it('慈宁宫 → 坤宁宫联动：G8 不再「暂未开放」，北出口完成后进坤宁宫', () => {
+    expect(ciningScene).toContain('leaveToKunning');
+    expect(ciningScene).toContain("enterModule(this, 'ch01Kunning'");
+    expect(ciningScene).toContain('fromCining: true');
+    expect(ciningScene).toContain('CINING_EXIT_LEAVE_LABEL');
+    expect(ciningScene).toContain("if (id === 'g8') this.leaveToKunning()");
+    expect(ciningGuide).not.toContain('暂未开放');
+    expect(ciningGuide).toContain('便进入坤宁宫');
+    expect(ciningPuzzle).not.toContain('暂未开放');
+    expect(ciningPuzzle).toContain('前往坤宁宫');
+    expect(scene).toContain('fromKunning');
+    expect(scene).toContain("enterModule(this, 'ch01Cining'");
+    expect(scene).toContain('fromKunning: true');
+    expect(ciningScene).toContain("data.fromKunning === true");
+    expect(ciningScene).toContain("fromCining: true");
+  });
+
+  it('动作名来自 kunning-text 真值，不手写中文动作', () => {
+    expect(read('src/world/kunning-puzzles.ts')).toContain('KUNNING_ACTIONS.rotateLion');
+    expect(scene).toContain('KUNNING_ACTIONS.readEdict');
+    expect(scene).toContain('KUNNING_ACTIONS.enterInnerGate');
+    expect(scene).toContain('KUNNING_ACTIONS.approachYangxin');
+    expect(scene).toContain('KUNNING_ACTIONS.listenWall');
+    expect(scene).toContain('KUNNING_ACTIONS.returnCining');
+    expect(KUNNING_ACTIONS.returnCining).toBe('返回慈宁宫');
+    expect(KUNNING_POINTS.southWestSafe[0]).toBe(10);
+    expect(KUNNING_POINTS.bossDefeatRespawn[0]).toBe(32);
+    expect(CH01_KUNNING_BATTLE_ID).toBe('battle.ch01.kunning');
+    expect(CH01_KUNNING_GATE_BATTLE_ID).toBe('battle.ch01.kunning.gate');
+    expect(CH01_KUNNING_BOSS_BATTLE_ID).toBe('battle.ch01.kunning.boss');
+  });
+
+  it('坤宁宫底图显式取 __BASE 帧（战斗返场后 Phaser 4 firstFrame 不能落在 overhead 裁块帧上）', () => {
+    const garden = read('src/world/kunning-garden.ts');
+    // Phaser 4 Texture.add：firstFrame 会从 __BASE 改成第一张 add 的裁块帧；
+    // buildOverhead 给同一张底图加了 kun-oh-* 帧后，二次进入 buildTerrain 若省略 frame，
+    // 就会取到小裁块并被 setDisplaySize 放成 8 倍巨幅马赛克（2026-12-29 返场实测）。
+    expect(garden).toMatch(/\.image\(\s*block\.col \* KUNNING_MAP_TILE,\s*block\.row \* KUNNING_MAP_TILE,\s*block\.key,\s*'__BASE'\s*\)/);
+    expect(garden).not.toMatch(/\.image\(block\.col \* KUNNING_MAP_TILE, block\.row \* KUNNING_MAP_TILE, block\.key\)\s*\n\s*\.setOrigin\(0, 0\)/);
+  });
+});

@@ -203,6 +203,46 @@ export const STAGE_CATALOG: readonly StageDef[] = [
     tags: ['ch01', 'cutscene'],
   },
   {
+    id: 'scene.ch01.kunning',
+    kind: 'scene',
+    sceneKey: SCENE_KEYS.ch01Kunning,
+    title: '第一章 · 第四节 坤宁宫',
+    status: 'ready',
+    requires: [
+      'core',
+      'ui',
+      'ch01.char',
+      'ch01.portraits',
+      'cutscene.ch01palace',
+      'ch01.kitchen',
+      'ch01.stealth',
+      'ch01.chase',
+      'ch01.outdoor',
+      'ch01.bgm',
+      'ch01.kunning',
+    ],
+    description:
+      '64×88 坤宁宫宫苑（96 设计 px 一格）：南入口承露夹道、外廓南横街、西南海棠影壁院、西宫墙外巷偷听角、'
+      + '东南值房后巷、东宫墙外巷御笔废谕偏院、养心殿偏门长夹道、前庭外院与东西回廊、六狮泉池、正殿内门。'
+      + '六幕剧本：偷听得线索→废谕堆翻出爱心手谕→回前庭按线索转六狮拼出心形水弧→心防碎裂朱门开→蒋妃 Boss→'
+      + '击败后变蒋妃稳态形态→以蒋妃身份过养心殿门禁完成本节。phase=opening|explore|gate|fountain|boss|form|done，'
+      + 'spot 为验收落点；预览不写存档。',
+    tags: ['ch01', 'kunning', 'map'],
+    options: [
+      {
+        name: 'phase',
+        description: 'opening（1-A 初抵）/ explore（默认）/ gate（养心殿偏门前）/ fountain（六狮泉池）/ boss（正殿内门）/ form（蒋妃形态）/ done（门禁完成后）',
+        example: 'explore',
+      },
+      {
+        name: 'spot',
+        description: '预览落点：entrance / southStreet / hydrangea / westAlley / eavesdrop / backLane / edict / yangxin / court / pool / inner / return',
+        example: 'pool',
+      },
+      { name: 'debug', description: '1 = 画碰撞格与机关锚点', example: '1' },
+    ],
+  },
+  {
     id: CH01_FIRST_BATTLE_ID,
     kind: 'battle',
     sceneKey: SCENE_KEYS.battleCh01,
@@ -329,6 +369,89 @@ export const STAGE_CATALOG: readonly StageDef[] = [
     options: [
       { name: 'seed', description: '确定性种子（默认 1）', example: '7' },
       { name: 'phase', description: 'opening / mid', example: 'mid' },
+    ],
+  },
+  {
+    id: 'battle.ch01.kunning',
+    kind: 'battle',
+    sceneKey: SCENE_KEYS.battleCh01,
+    title: '战斗 · 坤宁宫遭遇',
+    status: 'ready',
+    requires: [
+      'core',
+      'ch01.portraits',
+      'battle.common',
+      'battle.kitchen',
+      'ch01.chase',
+      'ch01.bgm',
+      'ch01.kunning',
+      'battle.kunning',
+    ],
+    description:
+      '坤宁宫普通遭遇战：太监·幻影 / 金吾卫两类，追击数×2（场上上限 4，其余援军）；坤宁宫前庭舞台。'
+      + 'phase=opening|mid|victory|defeat；enemies=4|8、kinds=eunuch,guard、initiative=party|enemy、chase=1。',
+    tags: ['ch01', 'encounter', 'kunning'],
+    options: [
+      { name: 'seed', description: '确定性种子（默认 1）', example: '7' },
+      { name: 'phase', description: 'opening / mid / victory / defeat', example: 'mid' },
+      { name: 'enemies', description: '动态编制总只数（4=场上 4；8=场上 4 + 援军 4）', example: '4' },
+      { name: 'kinds', description: '预览编制种类（逗号分隔）：eunuch / guard', example: 'eunuch,guard' },
+      { name: 'initiative', description: '先手：party / enemy', example: 'party' },
+      { name: 'chase', description: '1 = 按「被追击进入」演（《梁上君子 · 追击》）', example: '1' },
+    ],
+  },
+  {
+    id: 'battle.ch01.kunning.gate',
+    kind: 'battle',
+    sceneKey: SCENE_KEYS.battleCh01,
+    title: '战斗 · 养心殿偏门突围',
+    status: 'ready',
+    requires: [
+      'core',
+      'ch01.portraits',
+      'battle.common',
+      'battle.kitchen',
+      'ch01.chase',
+      'ch01.bgm',
+      'ch01.kunning',
+      'battle.kunning',
+    ],
+    description:
+      '养心殿偏门突围战：金吾卫×2 开局，击倒或每 2 次金吾卫行动立刻增援 1 名（场上上限 4）；'
+      + '累计第 2 轮（4 次金吾卫行动）或满 4 且已有增援时触发撤退短对白并自动退出（不判战败、不发奖励）。',
+    tags: ['ch01', 'scripted', 'kunning'],
+    options: [
+      { name: 'seed', description: '确定性种子（默认 1）', example: '7' },
+      { name: 'phase', description: 'opening / mid / victory / defeat', example: 'mid' },
+      { name: 'facing', description: '预览怪物初始朝向（up/upRight/right/downRight/down/downLeft/left/upLeft）', example: 'left' },
+    ],
+  },
+  {
+    id: 'battle.ch01.kunning.boss',
+    kind: 'battle',
+    sceneKey: SCENE_KEYS.battleCh01,
+    title: '战斗 · 坤宁宫 蒋妃',
+    status: 'ready',
+    requires: [
+      'core',
+      'ch01.portraits',
+      'battle.common',
+      'battle.kitchen',
+      'ch01.chase',
+      'ch01.bgm',
+      'ch01.kunning',
+      'battle.kunning',
+    ],
+    description:
+      '蒋妃 Boss 战：蒋妃（right 固定端坐、120 HP）+ 金吾卫（center）+ 太监·幻影×2（upperRight/lowerRight）；'
+      + '「帝心所钟」周围友方替蒋妃承受单体攻击（AOE 不转移）、「爱妃懿旨」存活敌方<3 时召唤、'
+      + '「凤袖斥退」人数≥3 且相邻时 0.65 倍反击；蒋妃 HP 归零立即胜利并掉落幸福凝珠×1+识能碎屑×3；'
+      + 'BGM《小皇帝的心事》。',
+    tags: ['ch01', 'boss', 'kunning'],
+    options: [
+      { name: 'seed', description: '确定性种子（默认 1）', example: '7' },
+      { name: 'phase', description: 'opening / mid / victory / defeat', example: 'mid' },
+      { name: 'facing', description: '预览怪物初始朝向（up/upRight/right/downRight/down/downLeft/left/upLeft）', example: 'left' },
     ],
   },
   {
