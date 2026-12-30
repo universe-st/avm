@@ -41,7 +41,8 @@
 | [CUE-CONTRACT.md](CUE-CONTRACT.md) | 契约 | 对话 cue 状态型 vs 表现型、跳过契约、暗场与 wake CG 停帧 |
 | [DIALOGUE-TYPOGRAPHY.md](DIALOGUE-TYPOGRAPHY.md) | 契约 | 台词分页、行首禁则、孤行控制、数字/英文不可拆、人名不加框 |
 | [EXPLORE-ATTACK-REUSE.md](EXPLORE-ATTACK-REUSE.md) | 有效 | 探索攻击锁定/偷袭演出的公共控制器、偷袭按钮特效与机会音效 |
-| [PLAN-EXPLORE-FRAMEWORK.md](PLAN-EXPLORE-FRAMEWORK.md) | 待实施 | 探索地图框架复用重构计划：通用 ExploreScene + 能力库 + 地图数据包，新地图只写数据；2026-12-30 用户拍板（不兼容旧档/TS 数据模块/御膳房纳入/完整流程验证） |
+| [PLAN-EXPLORE-FRAMEWORK.md](PLAN-EXPLORE-FRAMEWORK.md) | 记录 | 探索地图框架复用重构计划（Phase 0–4 已实施：9e935fa / ae8f651 / fa41b20 / b4d77b9）；2026-12-30 用户拍板（不兼容旧档/TS 数据模块/御膳房纳入/完整流程验证） |
+| [EXPLORE-ARCHITECTURE.md](EXPLORE-ARCHITECTURE.md) | 有效 | 探索地图框架现行架构：ExploreScene 基类 + DataMapScene、feature 能力库、地图数据包、run.maps 状态、新增地图/能力流程与架构护栏 |
 | [ART-STYLE.md](ART-STYLE.md) | 有效 | 美术风格、UI 主题令牌、美化规范 |
 | [AUDIO-BGM.md](AUDIO-BGM.md) | 有效 | BGM 曲目表、场景绑定三态、同曲续播、运行时改绑 |
 | [CG-VIDEO-PERFORMANCE.md](CG-VIDEO-PERFORMANCE.md) | 有效 | DOM `<video>` 直显、开场 CG 门禁与性能数据 |

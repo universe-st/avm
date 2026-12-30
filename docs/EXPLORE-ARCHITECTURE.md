@@ -1,0 +1,112 @@
+# 探索地图框架架构（通用 ExploreScene + 能力库 + 地图数据包）
+
+> 状态：**Phase 0–4 已落地（2026-12-30）**。计划与拍板依据见 [PLAN-EXPLORE-FRAMEWORK.md](PLAN-EXPLORE-FRAMEWORK.md)。
+> 目标：新地图只写数据包就能落地；剧情需要的新逻辑/新界面做成注册过的 feature，后续地图直接选配。硬规则见 `AGENTS.md` §2 规则 69。
+
+## 1. 分层总览
+
+```
+src/maps/ch01-kitchen|ch01-cining|ch01-kunning/   三张现有地图的数据包（room/garden/enemies/features/story/quests/state/assets/index）
+src/maps/_template/                                零逻辑最小数据包（数据-only 验收样板）
+src/maps/index.ts                                  BUILTIN_MAPS / BUILTIN_MAP_IDS 聚合
+
+src/explore/
+  types.ts                 ExploreMapDef / ConditionExpr / StageDef / ScriptDef / TriggerRuleDef /
+                           ExploreFeature / GardenDef / EnemyFieldDef / StateSchema / UI 类型
+  registry.ts              MAP_REGISTRY / FEATURE_CATALOG / UI_REGISTRY（内置地图从 src/maps 派生）
+  validate-map-def.ts      validateExploreMapDef：永不抛异常，返回 { ok, errors }
+  state.ts                 run.maps 通用快照：readMapSnapshot/writeMapSnapshot/MapCarry/createMapStateAccessors + 公共 sanitize
+  guide-plan.ts            声明式 ConditionExpr 求值 + resolveGuidePlan（HUD/任务/追踪同源）
+  area-map-spec.ts         buildAreaMapSpec 通用区域地图规格 + marker helper
+  triggers.ts              TriggerEngine：ConditionExpr + 优先级/once/cooldown/安全门控
+  cues/index.ts            参数化 cue 库：screenRect/flashCut/worldBurst/worldRing/ScriptCamera 等
+  explore-scene.ts         抽象 ExploreScene 基类：生命周期/输入/移动/视野/潜行/对话/HUD/任务/地图/菜单/
+                           存读档/战斗转场/被逐/通知/调试钩子/SHUTDOWN 逆序销毁 + 地图钩子
+  data-map-model.ts        纯逻辑装配层（Node 可用）
+  data-map-scene.ts        DataMapScene extends ExploreScene：完全由 ExploreMapDef + feature runtime 装配
+  features/
+    garden/                FieldGarden（terrain/overhead/water/koi/petals/standees/lotus/silk/silhouettes/lantern/trees 配置驱动）
+    enemies/               FieldEnemies 底座 + capabilities：disguise/respawn/story-guards/yield/flower-identity/key-carrier/echo
+    chests/                FieldChests + openFieldChest（chest-field 纯逻辑唯一实现）
+    puzzles/               lion-rotation / lion-waterway / palace-gate / barrier / bridge-seat / mirror-door /
+                           key-door / bell-door / exit-gate（PUZZLE_FEATURES）
+    kitchen/               kitchen-core（御膳房专属中间基类）+ hide-spot / timed-response / follow-npc / tutorial-steps
+    builtin.ts             注册 17 个内置 feature（9 机关 + garden/enemies/chests/story-interact/hide-spot/follow-npc/timed-response/tutorial-steps）
+
+src/scenes/ch01-kunning-scene.ts   92 行薄入口 → src/world/kunning-scene-core.ts（KunningSceneCore extends ExploreScene，坤宁宫专属剧本/演出/门禁/Boss）
+src/scenes/ch01-cining-scene.ts    1741 行（extends ExploreScene，慈宁宫专属逻辑）
+src/scenes/ch01-kitchen-scene.ts   3982 行（extends KitchenSceneCore → ExploreScene，厨房剧情胶水）
+src/ui/explore-hud.ts              唯一探索 HUD（旧 cining-hud/kunning-hud 为薄兼容包装）
+src/ui/explore-modals.ts           通用确认/卡片/看图模态（旧 kunning-* modal 为薄包装）
+src/story/beat-timeline.ts         通用 BeatTimeline（旧 KunningBeatTimeline 为其子类/配置包装）
+```
+
+## 2. 数据契约（`src/explore/types.ts`）
+
+- `ExploreMapDef`：`id / sceneKey / title / checkpoint / saveModule / assets / bgm / tags / room / points / garden / enemies / features / story{scripts,triggers} / guide{stages} / state / ui / battles / entry`。
+- `ConditionExpr`：`{ field, eq|ne|in|truthy }`、`{ computed, ... }`、`all/any/not` 组合；`guide-plan.ts` 的求值器与 `validate-map-def.ts` 校验共用同一套结构。
+- `StageDef`（数据包层）：`when / objective / questId / questTitle / target: {point}|{actor} / targetLabel`；`guide-plan.ts` 的运行时阶段用 `GuideStageDef`（目标点可解析/函数），由数据包把命名点位解析为 tile。
+- `ScriptDef`：`{ id, beats: {line? | cue+params? | waitMs?}[], once?, skippable? }`；`TriggerRuleDef`：`{ id, when, do, once?, priority?, cooldownMs? }`，动作支持 `play-script / set-state / teleport / notify / battle / ending-card`。
+- `ExploreFeature<Config>`：`{ id, title?, parseConfig(raw), create(ctx,cfg) => { update?, destroy?, actions?, markers?, debug? }, ui? }`。
+- `StateSchema`：`fields`（type/default/min/max/maxLength/pattern/enum/nullable…）+ `maxExplored/maxCleared/maxChests/chestIdPattern/exploredKeyPattern`。
+
+实现差异提示：数据包的 `guide.stages` 使用 `src/explore/types.ts` 的 `StageDef`；`src/explore/guide-plan.ts` 导出运行时的 `GuideStageDef`，两者不要混用名字。
+
+## 3. 状态与存档（用户拍板：不兼容旧档）
+
+- `RunStateV1.maps?: Readonly<Record<string, unknown>>`，每个地图一个快照；`starterRun()` 带 `maps: {}`。
+- 旧 `run.cining` / `run.kunning` 字段已删除，`normalizeRunState()` 直接忽略旧字段，不做迁移（旧档按无该图进度处理）。
+- 地图读写：`readMapSnapshot(run, mapId)` / `writeMapSnapshot(run, mapId, snapshot)`（不可变写回）；carry 形状 `MapCarry { maps: { [mapId]: snapshot } }`。
+- 地图模块用 `createMapStateAccessors(adapter)` 组装自己的 `read/write/openedChests/chestOpened/withChestOpened/makeCarry/readCarry`；通用 sanitize：`sanitizeBool / sanitizeIds / sanitizeExploredTiles / sanitizeRespawnClock / tileKey / parseTileKey`。
+- 宝箱：`openFieldChest(run, id, chests, { isOpened, withOpened, seed?, unavailableMessage? })` 原子发奖并写回；三图开箱函数与 FieldChests 均走它。
+
+## 4. 新增一张地图（数据-only 流程）
+
+以模板包 `src/maps/_template/index.ts` 为最小样板：
+
+1. 新建 `src/maps/ch01-<id>/` 数据文件（`index/room/garden/enemies/features/story/quests/state/assets`），导出 `ExploreMapDef`。
+   - `features` 只填 `FEATURE_CATALOG` 中已注册的 id + config（例如 `garden`、`enemies`、`chests`、`story-interact`、`exit-gate`、`lion-waterway`、`palace-gate`…）。
+   - 不要 import 场景、运行期控制器或地图专属代码；数据包只允许 import 公共类型/纯数据/已有 feature 定义（护栏见 `test/explore-architecture.test.ts`）。
+2. 标准地图直接用 `DataMapScene`（`src/explore/data-map-scene.ts`）装配：状态/房间/巡逻/视野/移动/FieldGarden/FieldEnemies/FieldChests/story-interact/exit-gate/剧本 beats/TriggerEngine 持久化/HUD/引导/区域地图/存读档全部由数据驱动，不需要写新场景类。
+3. 需要专属剧情演出时：优先用 `story` beats + `src/explore/cues/` 参数化 cue 组合；确需新逻辑时写成 feature（见 §5），而不是写地图专属控制器。
+4. 注册：在 `src/maps/index.ts` 的 `BUILTIN_MAPS` 加入该包（`registerMap` 由 registry 统一处理），并写 `test/explore-map-packs.test.ts` 风格的 validate 测试。
+5. 正式纳入流程时的额外登记（当前仍需手填的边界项）：`SCENE_KEYS`（场景 key）、`SaveModule`/`Checkpoint`/`BGM`（闭合联合类型）、资源 bundle、`stage-catalog.ts`、`main.ts` 场景注册。模板包用 `SCENE_KEYS.exploreTemplate` 预览 key，只验证数据驱动场景可启动；后续可继续把这几处从 `MAP_REGISTRY` 自动派生。
+
+### DataMapScene 当前能力边界（2026-12-30）
+
+已接线并验证（`test/explore-data-only-map.test.ts` + `tools/explore-template-smoke.mjs`）：状态 schema、房间/移动/碰撞/视野/潜行、FieldGarden 地形块、FieldEnemies 巡逻/视锥/暴露/警觉、FieldChests 开箱/重复拦截、story-interact、exit-gate 出口剧本/传送、剧本 beats + TriggerEngine once 持久化、HUD 目标/任务/引导、区域地图、存读档/重启恢复。
+
+尚未映射到数据包的高级能力：garden 的 overhead/立物/水面/koi/落瓣/莲簇等高级表现字段（通用配置在 `FieldGardenDef`，数据包 `GardenDef` 还需适配器）；敌人高级能力（disguise/respawn/story-guards/yield/key 等字段在 `FieldEnemies` 已有，DataMapScene 适配器目前给固定空值）；`battle` 触发动作的 `enterBattleScene`（待给 ExploreMapDef 增加 battle 场景模块解析器）；`ending-card` 触发动作（当前仅告警）；模板元数据暂时复用既有的 checkpoint/saveModule/bgm 联合值。
+
+## 5. 新增一个可复用能力（feature）
+
+1. 在 `src/explore/features/<capability>/` 实现：导出 `ExploreFeature` 对象（`id / parseConfig / create`）；纯规则放无 Phaser 模块，表现/运行时放 runtime 类，全部参数来自 config，禁止按地图 id/sceneKey 分支、禁止 import `src/scenes/*` / `src/maps/*` / 地图 scene-core。
+2. 在 `src/explore/features/builtin.ts` 注册（或运行期 `registerFeature`），保持 `id` 唯一、`parseConfig` 对坏配置抛错。
+3. 写单测：合法/非法 config、纯逻辑边界、`create` 返回 runtime 的 actions/markers/debug；确保现有 `test/explore-architecture.test.ts` 的 17 个内置 feature 实例化覆盖仍通过。
+4. 任何地图在数据包 `features` 里写 `{ feature: '<id>', config: {...} }` 即可复用；场景不需要改。若新能力需要新 UI 元素，走 feature 声明的 actions/slots 或 `src/ui/explore-modals.ts` 的通用模态，不得给地图另写一套 HUD/modal。
+5. 现有 legacy 资产 key 常量（如 `__avm.cining.*` 纹理名）允许留在 feature 内作为资源 key；它们不代表逻辑分叉，但不得作为地图行为分支依据。
+
+## 6. 公共层与地图的边界
+
+- 顶层公共引擎 `src/explore/*.ts`、`src/explore/cues/**`、`src/ui/explore-hud.ts`、`src/ui/explore-modals.ts`：**禁止出现 kitchen/cining/kunning 字面量**（含注释）。
+- features 目录：允许历史资源 key/纯数据命名；**禁止** `mapId === '...'` / `sceneKey === '...'` 之类地图分支，禁止 import 场景/maps/scene-core。
+- 三张地图场景：`ch01-kunning-scene.ts` ≤150 行薄壳；`ch01-cining-scene.ts` ≤2200 行；`ch01-kitchen-scene.ts` ≤4500 行；`explore-scene.ts` ≤2200 行；核心类不得复制基类方法体（AST 检查）。
+- `src/maps/**` 6 行滑窗重复块阈值（跨地图目录）：基线 36 组 / 78 次 / 最长 15 行；护栏阈值 80 组 / 220 次 / 最长 40 行（为 `_template` 留余量）。
+- 守卫实现：`test/explore-architecture.test.ts`（12 条）、`test/explore-data-only-map.test.ts`（23 条，含无地图名/无 template 分支检查）、`test/explore-registry.test.ts`、`test/explore-map-packs.test.ts`。
+
+## 7. 验收命令
+
+- `pnpm check`：typecheck + vitest + vendor 四包 + assets:check + assets:pass。
+- 模板地图真浏览器冒烟（需本机 playwright-core + Chromium）：
+  `PLAYWRIGHT_CORE=/Users/kuangshensheng/codes/JieQi/node_modules/playwright-core/index.mjs pnpm explore:template:smoke`
+  通过项：intro 触发/跳过、移动/explored、巡逻移动、开箱+重复拦截、告示牌 once、出口剧本/传送、HUD 目标切换、区域地图、存读档恢复、警觉积累、console 0 error。
+- 三图舞台预览：`?stage=scene.ch01.kitchen` / `scene.ch01.cining` / `scene.ch01.kunning`（`?stage=battle.ch01.*` 等按既有 `docs/STAGE-PREVIEW.md`）。
+
+## 8. 实施记录（2026-12-30）
+
+- `9e935fa`：Phase 0–1——契约/registry/validate、HUD/模态合并、BeatTimeline/guide-plan/area-map-spec 通用化、RunStateV1.maps 通用状态（不兼容旧档）。
+- `ae8f651`：Phase 2——garden/enemies/puzzles/chests 通用 feature 抽取，旧类薄包装，行为不变。
+- `fa41b20`：Phase 3——ExploreScene 基类 + cues + triggers + 慈宁/坤宁/御膳房三场景迁移 + 三图数据包 + builtin features。
+- `b4d77b9`：Phase 4——DataMapScene + `src/maps/_template` 零逻辑模板 + data-only 测试 + 浏览器冒烟脚本 + 架构护栏 + 顶层共享层字面量清理。
+
+遗留边界（不阻塞本计划验收，供后续收敛）：见 §4 的 DataMapScene 能力边界与正式流程登记项；`key-door` 当前无内置地图引用但已有配置实例化测试；旧 `docs/KUNNING-IMPLEMENTATION.md` 等历史文档仍按当时阶段描述（现状以本文为准）。
