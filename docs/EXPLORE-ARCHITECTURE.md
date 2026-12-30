@@ -108,5 +108,7 @@ src/story/beat-timeline.ts         通用 BeatTimeline（旧 KunningBeatTimeline
 - `ae8f651`：Phase 2——garden/enemies/puzzles/chests 通用 feature 抽取，旧类薄包装，行为不变。
 - `fa41b20`：Phase 3——ExploreScene 基类 + cues + triggers + 慈宁/坤宁/御膳房三场景迁移 + 三图数据包 + builtin features。
 - `b4d77b9`：Phase 4——DataMapScene + `src/maps/_template` 零逻辑模板 + data-only 测试 + 浏览器冒烟脚本 + 架构护栏 + 顶层共享层字面量清理。
+- `eae13ec` / `a8289d9` / `4ca6e87`：真机全流程验收发现并修复 3 个迁移回归 P0——厨房 `ExploreScene.ctx` 未初始化（移动/视野/世界更新整帧早退）、草堆躲藏时 `worldBusy` 拦死键盘 K 背刺、`TimedResponseRuntime` 构造期捕获未注入的 `this.mvvm`（限时应答/看飞机弹窗崩）。均补回归护栏。
+- 发版 **0.1.134（versionCode 135）**：`pnpm check` 全绿（345 文件 / 3802 用例），双版 APK 通过签名校验，坚果云 `刺客大战矿工/` 上传返回 OK：`刺客大战矿工-Android-v0.1.134-20261230-2212-探索框架重构-发布版.apk`、`…-金手指版.apk`；旧 0.1.133 两版已清理。
 
 遗留边界（不阻塞本计划验收，供后续收敛）：见 §4 的 DataMapScene 能力边界与正式流程登记项；`key-door` 当前无内置地图引用但已有配置实例化测试；旧 `docs/KUNNING-IMPLEMENTATION.md` 等历史文档仍按当时阶段描述（现状以本文为准）。
