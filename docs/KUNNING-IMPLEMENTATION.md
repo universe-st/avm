@@ -321,3 +321,9 @@
 - 修前：无头 Chromium 390×844 DPR2，`openMap()` 首次 3545ms（CPU profile：72% 在 `areaMapZoneSeen`、21% 在 `drawAreaMap`）。
 - 修后：首次 145ms（与慈宁宫 143ms 同档，含首次纹理合成），后续开关 3–7ms；HUD 真点「地图」可开、点任意处关闭；地图正确显示「外廓南横街」「南入口 · 承露夹道」等分区名；console error 0。证据 `.evidence/kunning-map-freeze/`。
 - `pnpm check` EXIT 0：typecheck 0 错、vitest **329 文件 / 3581 用例全绿**（新增 3 条护栏）、vendor **281/314/426/404**、`assets:check` 502 key / 502 URL、pass-grid 509 格一致。
+
+### 16.4 发版与坚果云
+
+- 修复提交 `f7a4727` 已推送 `origin/main`。
+- `pnpm android:release:both` 成功：两版签名 APK 112.8MB，签名校验通过（金手指 `c39631…dea50` / 发布 `8e9656…7f6c5`）。
+- 坚果云 `刺客大战矿工/` 已上传返回 OK：`刺客大战矿工-Android-v0.1.133-20261230-1520-发布版.apk`、`刺客大战矿工-Android-v0.1.133-20261230-1520-金手指版.apk`；旧 0.1.126–0.1.132 两版 APK 已清理，目录只留 0.1.133 两版与历史视频/素材。
