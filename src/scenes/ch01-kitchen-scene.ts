@@ -261,7 +261,8 @@ function isKitchenRetryData(value: unknown): value is KitchenRetryData {
 export class Ch01KitchenScene extends KitchenSceneCore {
   constructor() {
     super(SCENE_KEYS.ch01Kitchen);
-    this.timedResponse = new TimedResponseRuntime(this, this.mvvm);
+    // 不能在构造期捕获 this.mvvm：Phaser 插件要等场景启动后才注入（undefined 会让限时选项窗崩）。
+    this.timedResponse = new TimedResponseRuntime(this);
     this.tutorialSteps = new TutorialStepsRuntime(this.tutorialEdges(), this.tutorialPresenter());
   }
 

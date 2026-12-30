@@ -36,9 +36,14 @@ export class TimedResponseRuntime {
   private timer: Phaser.Time.TimerEvent | null = null;
   private kind: string | null = null;
   private readonly scene: Phaser.Scene;
-  private readonly host: TimedChoiceHost;
+  /**
+   * 可选注入；不传时在 `open()` 时从 scene 延迟取 `mvvm`。
+   * 场景在 constructor 里构造本运行时，此时 Phaser 插件 `this.mvvm` 尚未注入（是 undefined），
+   * 构造期捕获会把 host 永久固定成 undefined，限时弹窗一开就崩（第四幕 answer1 / 第五幕看飞机）。
+   */
+  private readonly host?: TimedChoiceHost;
 
-  constructor(scene: Phaser.Scene, host: TimedChoiceHost) {
+  constructor(scene: Phaser.Scene, host?: TimedChoiceHost) {
     this.scene = scene;
     this.host = host;
   }
@@ -62,9 +67,15 @@ export class TimedResponseRuntime {
   /** 打开限时选项窗：首帧写满读数 → 建模态 → 建超时计时器。 */
   open(request: TimedChoiceRequest): void {
     this.clear();
+    const host = this.host ?? (this.scene as unknown as { mvvm?: TimedChoiceHost }).mvvm;
+    if (!host || !host.modal) {
+      this.kind = null;
+      this.remainingMs.value = 0;
+      throw new Error('TimedResponseRuntime.open: scene.mvvm 尚未注入，无法打开限时选项窗');
+    }
     this.kind = request.kind;
     this.remainingMs.value = request.windowMs;
-    this.modal = openStoryChoice(this.host as never, {
+    this.modal = openStoryChoice(host as never, {
       title: request.title,
       hint: request.hint,
       items: request.items.map((item) => ({ id: item.id, label: item.label })),

@@ -317,4 +317,15 @@ describe('探索基类装配回归护栏', () => {
     expect(scene).toContain('private doTakedown(): void {');
     expect(scene).toContain('private onBackstab(): void {\n    this.onAttack();\n  }');
   });
+
+  it('限时应答 runtime 延迟取 scene.mvvm：构造期不得捕获尚未注入的 this.mvvm', () => {
+    const scene = readFileSync('src/scenes/ch01-kitchen-scene.ts', 'utf8');
+    expect(scene).toContain('this.timedResponse = new TimedResponseRuntime(this);');
+    expect(scene).not.toContain('new TimedResponseRuntime(this, this.mvvm)');
+    const runtime = readFileSync('src/explore/features/kitchen/timed-response-runtime.ts', 'utf8');
+    expect(runtime).toContain('constructor(scene: Phaser.Scene, host?: TimedChoiceHost)');
+    expect(runtime).toContain('const host = this.host ?? (this.scene as unknown as { mvvm?: TimedChoiceHost }).mvvm;');
+    expect(runtime).toContain('if (!host || !host.modal) {');
+    expect(runtime).toContain('openStoryChoice(host as never, {');
+  });
 });
