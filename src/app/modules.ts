@@ -202,6 +202,7 @@ export const MODULES: Record<ModuleId, GameModule> = {
       'ch01.chase',
       'ch01.outdoor',
       'ch01.bgm',
+      'ch01.cining',
       'ch01.kunning',
     ],
     gate: { title: '正在进入坤宁宫' },

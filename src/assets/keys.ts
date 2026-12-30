@@ -1380,8 +1380,9 @@ export const BATTLE_JIANGFEI_ATTACKS: Readonly<Record<string, BattleAttackSheetM
     frameHeight: 400,
     frameMs: 55,
     hitFrame: 3,
-    // 2026-12-29 assets manifest：左向挥袖首帧站立中心 x=241.8/340（镜像右向取 1-0.71）。
-    originX: 0.71,
+    // 2026-12-30 正常头身比重生成：首帧人物内容中心 x=224/340（镜像右向由 BattleActor 取 1-originX）。
+    originX: 0.65882,
+    scale: 1.0,
   },
   'jiangfei.yizhi': {
     key: BATTLE_ASSET_KEYS.monsterAttacks.jiangfeiYizhi,
@@ -1390,7 +1391,8 @@ export const BATTLE_JIANGFEI_ATTACKS: Readonly<Record<string, BattleAttackSheetM
     frameHeight: 400,
     frameMs: 55,
     hitFrame: 4,
-    originX: 0.5,
+    originX: 0.57647,
+    scale: 1.0,
   },
 };
 
@@ -1545,18 +1547,33 @@ export const KUNNING_ASSET_KEYS = {
       'img.map.ch01.kunning.terrain19',
     ] as const,
     standees: {
-      rockery: 'img.map.ch01.kunning.standee.rockery',
-      flowerbed: 'img.map.ch01.kunning.standee.flowerbed',
+      // 2026-12-30 地图美化：假山/绿篱/宫灯/海棠树/芦苇/牡丹/玉簪直接复用慈宁宫立物（由 ch01.cining bundle 提供）。
+      rockery: CINING_ASSET_KEYS.map.standees.rockery,
+      hedge: CINING_ASSET_KEYS.map.standees.hedgeH,
+      lantern: CINING_ASSET_KEYS.map.standees.lantern,
+      treeBloom: CINING_ASSET_KEYS.map.standees.treeBloom,
+      treeBare: CINING_ASSET_KEYS.map.standees.treeBare,
+      reeds: CINING_ASSET_KEYS.map.standees.reeds,
+      peony: CINING_ASSET_KEYS.map.standees.peonyMain,
+      peonyWhite: CINING_ASSET_KEYS.map.standees.peonyWhite,
+      hosta: CINING_ASSET_KEYS.map.standees.hosta,
+      // 坤宁宫专属立物（游戏素材大师 Seedream 5.5 原生 Alpha 生成）。
+      flowerpot: 'img.map.ch01.kunning.standee.flowerpot',
+      censer: 'img.map.ch01.kunning.standee.censer',
+      crane: 'img.map.ch01.kunning.standee.crane',
       stele: 'img.map.ch01.kunning.standee.stele',
-      hedge: 'img.map.ch01.kunning.standee.hedge',
-      lantern: 'img.map.ch01.kunning.standee.lantern',
       edictPile: 'img.map.ch01.kunning.standee.edictPile',
-      // 废稿匣不再手绘：复用御膳房 / 慈宁宫同款宝箱素材（同一张 chest_closed.png，见 KunningGarden 立物表）。
+      // 废稿匣复用御膳房 / 慈宁宫同款宝箱素材（同一张 chest_closed.png，用户拍板）。
       draftBox: CH01_KITCHEN_ASSET_KEYS.chest.closed,
-      treeBloom: 'img.map.ch01.kunning.standee.treeBloom',
-      treeBare: 'img.map.ch01.kunning.standee.treeBare',
     } as const,
+    /** 莲池水面荷叶莲花簇（正俯视 AI 透明图，运行时贴在水面层）。 */
+    lotusCluster: 'img.map.ch01.kunning.lotusCluster',
   },
+  cg: {
+    /** 3-B 食堂回忆全屏 CG（两张差分：发呆被碰 → 回神脸红），带 cg cue 不叠半身立绘。 */
+    flashbackA: 'img.cg.ch01.kunning.flashbackA',
+    flashbackB: 'img.cg.ch01.kunning.flashbackB',
+  } as const,
   clue: 'img.kunning.edict_clue',
   walk: {
     down: 'img.char.kunning.jiangfei_walk_down',

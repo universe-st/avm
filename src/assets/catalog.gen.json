@@ -248,6 +248,12 @@
   "assets/img/battle/ch01/miner_hall.webp": {
     "bytes": 69108
   },
+  "assets/img/cg/ch01/kunning_flashback_a.webp": {
+    "bytes": 210132
+  },
+  "assets/img/cg/ch01/kunning_flashback_b.webp": {
+    "bytes": 221904
+  },
   "assets/img/cg/ch01/news.webp": {
     "bytes": 257370
   },
@@ -294,7 +300,7 @@
     "bytes": 21293
   },
   "assets/img/character/battle/heads/head_jiangfei.png": {
-    "bytes": 25140
+    "bytes": 23694
   },
   "assets/img/character/battle/heads/miner.png": {
     "bytes": 27528
@@ -837,58 +843,58 @@
     "bytes": 21411
   },
   "assets/img/character/kunning/jiangfei/attack_fengxiu.webp": {
-    "bytes": 253444
+    "bytes": 183840
   },
   "assets/img/character/kunning/jiangfei/cast_yizhi.webp": {
-    "bytes": 375900
+    "bytes": 216758
   },
   "assets/img/character/kunning/jiangfei/jiangfei_down.png": {
-    "bytes": 126711
+    "bytes": 88469
   },
   "assets/img/character/kunning/jiangfei/jiangfei_down_left.png": {
-    "bytes": 102787
+    "bytes": 75235
   },
   "assets/img/character/kunning/jiangfei/jiangfei_down_right.png": {
-    "bytes": 113567
+    "bytes": 80838
   },
   "assets/img/character/kunning/jiangfei/jiangfei_left.png": {
-    "bytes": 82988
+    "bytes": 60004
   },
   "assets/img/character/kunning/jiangfei/jiangfei_right.png": {
-    "bytes": 95218
+    "bytes": 62067
   },
   "assets/img/character/kunning/jiangfei/jiangfei_up.png": {
-    "bytes": 117725
+    "bytes": 84041
   },
   "assets/img/character/kunning/jiangfei/jiangfei_up_left.png": {
-    "bytes": 111493
+    "bytes": 76192
   },
   "assets/img/character/kunning/jiangfei/jiangfei_up_right.png": {
-    "bytes": 111022
+    "bytes": 74226
   },
   "assets/img/character/kunning/jiangfei/walk_down.webp": {
-    "bytes": 585866
+    "bytes": 411078
   },
   "assets/img/character/kunning/jiangfei/walk_down_left.webp": {
-    "bytes": 479496
+    "bytes": 329750
   },
   "assets/img/character/kunning/jiangfei/walk_down_right.webp": {
-    "bytes": 496304
+    "bytes": 366966
   },
   "assets/img/character/kunning/jiangfei/walk_left.webp": {
-    "bytes": 389454
+    "bytes": 313770
   },
   "assets/img/character/kunning/jiangfei/walk_right.webp": {
-    "bytes": 390420
+    "bytes": 286530
   },
   "assets/img/character/kunning/jiangfei/walk_up.webp": {
-    "bytes": 544928
+    "bytes": 397156
   },
   "assets/img/character/kunning/jiangfei/walk_up_left.webp": {
-    "bytes": 448382
+    "bytes": 355854
   },
   "assets/img/character/kunning/jiangfei/walk_up_right.webp": {
-    "bytes": 450420
+    "bytes": 355542
   },
   "assets/img/character/palace/chu_gonggong_down.png": {
     "bytes": 76783
@@ -1155,7 +1161,7 @@
     "bytes": 79
   },
   "assets/img/kunning/edict_clue.png": {
-    "bytes": 646257
+    "bytes": 669075
   },
   "assets/img/map/ch01/bed_zheng.png": {
     "bytes": 868884
@@ -1274,89 +1280,83 @@
   "assets/img/map/ch01/kitchen.webp": {
     "bytes": 893146
   },
+  "assets/img/map/ch01/kunning/lotus-cluster.webp": {
+    "bytes": 11528
+  },
+  "assets/img/map/ch01/kunning/standees/censer.webp": {
+    "bytes": 10796
+  },
+  "assets/img/map/ch01/kunning/standees/crane.webp": {
+    "bytes": 7514
+  },
   "assets/img/map/ch01/kunning/standees/edict-pile.webp": {
-    "bytes": 7674
+    "bytes": 7208
   },
-  "assets/img/map/ch01/kunning/standees/flowerbed.webp": {
-    "bytes": 8056
-  },
-  "assets/img/map/ch01/kunning/standees/hedge.webp": {
-    "bytes": 2536
-  },
-  "assets/img/map/ch01/kunning/standees/lantern.webp": {
-    "bytes": 3464
-  },
-  "assets/img/map/ch01/kunning/standees/rockery.webp": {
-    "bytes": 8080
+  "assets/img/map/ch01/kunning/standees/flowerpot.webp": {
+    "bytes": 12230
   },
   "assets/img/map/ch01/kunning/standees/stele.webp": {
     "bytes": 5416
   },
-  "assets/img/map/ch01/kunning/standees/tree-bare.webp": {
-    "bytes": 15516
-  },
-  "assets/img/map/ch01/kunning/standees/tree-bloom.webp": {
-    "bytes": 15114
-  },
   "assets/img/map/ch01/kunning/terrain-0.webp": {
-    "bytes": 198160
+    "bytes": 118276
   },
   "assets/img/map/ch01/kunning/terrain-1.webp": {
-    "bytes": 186572
+    "bytes": 180558
   },
   "assets/img/map/ch01/kunning/terrain-10.webp": {
-    "bytes": 141918
+    "bytes": 100710
   },
   "assets/img/map/ch01/kunning/terrain-11.webp": {
-    "bytes": 209338
+    "bytes": 113080
   },
   "assets/img/map/ch01/kunning/terrain-12.webp": {
-    "bytes": 246994
+    "bytes": 91704
   },
   "assets/img/map/ch01/kunning/terrain-13.webp": {
-    "bytes": 211856
+    "bytes": 87868
   },
   "assets/img/map/ch01/kunning/terrain-14.webp": {
-    "bytes": 190602
+    "bytes": 77262
   },
   "assets/img/map/ch01/kunning/terrain-15.webp": {
-    "bytes": 208050
+    "bytes": 129958
   },
   "assets/img/map/ch01/kunning/terrain-16.webp": {
-    "bytes": 193784
+    "bytes": 95998
   },
   "assets/img/map/ch01/kunning/terrain-17.webp": {
-    "bytes": 175558
+    "bytes": 124620
   },
   "assets/img/map/ch01/kunning/terrain-18.webp": {
-    "bytes": 169066
+    "bytes": 115996
   },
   "assets/img/map/ch01/kunning/terrain-19.webp": {
-    "bytes": 188364
+    "bytes": 101754
   },
   "assets/img/map/ch01/kunning/terrain-2.webp": {
-    "bytes": 185862
+    "bytes": 170178
   },
   "assets/img/map/ch01/kunning/terrain-3.webp": {
-    "bytes": 200668
+    "bytes": 130386
   },
   "assets/img/map/ch01/kunning/terrain-4.webp": {
-    "bytes": 190620
+    "bytes": 154890
   },
   "assets/img/map/ch01/kunning/terrain-5.webp": {
-    "bytes": 195538
+    "bytes": 99450
   },
   "assets/img/map/ch01/kunning/terrain-6.webp": {
-    "bytes": 201308
+    "bytes": 86488
   },
   "assets/img/map/ch01/kunning/terrain-7.webp": {
-    "bytes": 191300
+    "bytes": 99690
   },
   "assets/img/map/ch01/kunning/terrain-8.webp": {
-    "bytes": 212612
+    "bytes": 95928
   },
   "assets/img/map/ch01/kunning/terrain-9.webp": {
-    "bytes": 133858
+    "bytes": 104020
   },
   "assets/img/map/palace/hall.png": {
     "bytes": 2544329
