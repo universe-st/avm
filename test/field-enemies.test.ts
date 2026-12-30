@@ -20,9 +20,9 @@ import {
 } from '../src/explore/features/enemies/capabilities';
 import {
   DEFAULT_DISGUISE_CONFIG,
+  DISGUISE_BADGE,
   countdownBadgeLabel,
   disguiseCritical,
-  eunuchSecondsBadgeLabel,
 } from '../src/explore/features/enemies/disguise';
 import { respawnClockState } from '../src/explore/features/enemies/respawn';
 import { storyGuardPatrolDef } from '../src/explore/features/enemies/story-guards';
@@ -139,9 +139,7 @@ describe('FieldEnemies 能力开关配置', () => {
     expect(CINING_WRAPPER).toContain('keyCarrier: CINING_KEY_CARRIER');
     expect(CINING_WRAPPER).toContain('echo: CINING_ECHO');
     expect(CINING_WRAPPER).toContain('reconcileRoomChange: true');
-    expect(CINING_WRAPPER).toContain('width: 112');
-    expect(CINING_WRAPPER).toContain('label: countdownBadgeLabel');
-    expect(CINING_WRAPPER).toContain("criticalTextColor: '#ffd79a'");
+    expect(CINING_WRAPPER).not.toContain('badge:');
     expect(CINING_WRAPPER).not.toContain('storyGuards:');
     expect(CINING_WRAPPER).not.toContain('yield:');
     expect(CINING_WRAPPER).not.toContain('backstabGivesDisguise:');
@@ -153,8 +151,7 @@ describe('FieldEnemies 能力开关配置', () => {
     expect(KUNNING_WRAPPER).toContain("mode: 'all'");
     expect(KUNNING_WRAPPER).toContain('notice: KUNNING_RESPAWN_NOTICE');
     expect(KUNNING_WRAPPER).toContain('backstabGivesDisguise: (kind) => kunningBackstabGivesDisguise(kind)');
-    expect(KUNNING_WRAPPER).toContain('width: 118');
-    expect(KUNNING_WRAPPER).toContain('label: eunuchSecondsBadgeLabel');
+    expect(KUNNING_WRAPPER).not.toContain('badge:');
     expect(KUNNING_WRAPPER).toContain('guards: KUNNING_STORY_GUARDS');
     expect(KUNNING_WRAPPER).toContain("markText: '停步让路'");
     expect(KUNNING_WRAPPER).toContain("guardMarkText: '躬身让路'");
@@ -231,20 +228,19 @@ describe('FieldEnemies 能力开关配置', () => {
 });
 
 describe('FieldEnemies 能力纯规则', () => {
-  it('伪装电子屏文案：慈宁宫两位倒计时 / 坤宁宫「太监 Ns」，最后 3 秒临界', () => {
+  it('伪装电子屏文案与规格全图统一（两位秒数），最后 3 秒临界', () => {
     expect(countdownBadgeLabel(10_000)).toBe('10');
     expect(countdownBadgeLabel(9_001)).toBe('10');
     expect(countdownBadgeLabel(1)).toBe('01');
     expect(countdownBadgeLabel(0)).toBe('00');
-    expect(eunuchSecondsBadgeLabel(10_000)).toBe('太监 10s');
-    expect(eunuchSecondsBadgeLabel(9_001)).toBe('太监 10s');
-    expect(eunuchSecondsBadgeLabel(1)).toBe('太监 1s');
-    expect(eunuchSecondsBadgeLabel(0)).toBe('太监 0s');
     expect(disguiseCritical(3_001)).toBe(false);
     expect(disguiseCritical(3_000)).toBe(true);
     expect(disguiseCritical(0)).toBe(false);
-    expect(DEFAULT_DISGUISE_CONFIG.badge.width).toBe(112);
-    expect(DEFAULT_DISGUISE_CONFIG.badge.glow).toBe(true);
+    expect(DISGUISE_BADGE.width).toBe(112);
+    expect(DISGUISE_BADGE.height).toBe(50);
+    expect(DISGUISE_BADGE.label(10_000)).toBe('10');
+    expect(DISGUISE_BADGE.normalTextColor).toBe('#9ffbff');
+    expect(DISGUISE_BADGE.criticalTextColor).toBe('#ffd79a');
     expect(DEFAULT_DISGUISE_CONFIG.labelFor('any', 'eunuch')).toBeNull();
   });
 

@@ -48,27 +48,28 @@ describe('探索 HUD · 唯一实现与薄包装', () => {
     expect(EXPLORE_HUD).toContain('keepDisabledActionReadable(button, readEnabled);');
   });
 
-  it('explore-hud.ts 用可选模型字段表达地图差异（坤宁宫新增能力齐全）', () => {
+  it('explore-hud.ts 只接收数据/状态字段，不开放逐图样式开关', () => {
     for (const field of [
       'readonly location?: string;',
       'readonly dialogueBoxVisible?: Ref<boolean>;',
       'readonly cinematicShot?: Ref<boolean>;',
       'readonly attackHidden?: Ref<boolean>;',
-      'readonly disguiseTag?: string;',
       'readonly controlPrefix?: string;',
-      "readonly dialogueLayout?: 'plain' | 'stacked';",
-      'readonly menuHiddenInDialogue?: boolean;',
       'readonly extraActions?: () => void;',
     ]) {
       expect(EXPLORE_HUD).toContain(field);
+    }
+    // 上一轮残留的三个样式开关已删除：对话框 / 档签 / 菜单图标只保留唯一默认。
+    for (const forbidden of ['disguiseTag', 'dialogueLayout', 'menuHiddenInDialogue']) {
+      expect(EXPLORE_HUD).not.toContain(forbidden);
     }
     // 公共 HUD 不写死任何地图名（Phase 4 架构护栏），缺省档保持原慈宁宫通用行为。
     expect(EXPLORE_HUD).not.toMatch(/cining|kunning|kitchen/i);
     expect(EXPLORE_HUD).toContain("location: model.location ?? '探索地图'");
     expect(EXPLORE_HUD).toContain("chapter: model.chapter ?? '第一章 · 权力之梦'");
-    expect(EXPLORE_HUD).toContain("Text(model.disguiseTag ?? '善变'");
-    expect(EXPLORE_HUD).toContain('model.dialogueLayout === \'stacked\'');
-    expect(EXPLORE_HUD).toContain('menuHiddenInDialogue ? { menuVisible: () => !model.dialogueVisible.value } : {}');
+    expect(EXPLORE_HUD).toContain("Text('善变'");
+    // 对话框直接铺 buildDialoguePanel，唯一 visible 源是 dialogueBoxVisible（贴底贴边）。
+    expect(EXPLORE_HUD).toContain('visible: dialogueBoxVisible');
     expect(EXPLORE_HUD).toContain('model.extraActions?.();');
   });
 
@@ -80,12 +81,12 @@ describe('探索 HUD · 唯一实现与薄包装', () => {
     expect(cining).toContain('export interface CiningHudModel {');
     expect(cining).toContain('export function buildCiningHud(model: CiningHudModel): void {');
     expect(cining).toContain('buildExploreHud(explore);');
-    // 慈宁宫默认值由包装显式传入。
+    // 慈宁宫只传数据：地点、控件 name 前缀。
     expect(cining).toContain("location: model.location ?? '慈宁宫 / 宫苑',");
-    expect(cining).toContain("disguiseTag: '善变',");
     expect(cining).toContain("controlPrefix: 'cining',");
-    expect(cining).toContain("dialogueLayout: 'plain',");
-    expect(cining).toContain('menuHiddenInDialogue: false,');
+    for (const forbidden of ['disguiseTag', 'dialogueLayout', 'menuHiddenInDialogue']) {
+      expect(cining).not.toContain(forbidden);
+    }
     // 不再私藏 HUD 实现或 Compose 布局。
     for (const forbidden of [
       "'@phaser-mvvm/widgets/compose'",
@@ -98,13 +99,11 @@ describe('探索 HUD · 唯一实现与薄包装', () => {
     ]) {
       expect(cining).not.toContain(forbidden);
     }
-    // 慈宁宫模型仍不含坤宁宫新增三个可选字段。
-    for (const onlyKunning of ['dialogueBoxVisible', 'cinematicShot', 'attackHidden']) {
-      expect(cining).not.toContain(onlyKunning);
-    }
+    // 分镜拍 / 让路形态字段已进公共契约，慈宁宫模型按需带 attackHidden 即可。
+    expect(cining).toContain('readonly attackHidden?: Ref<boolean>;');
   });
 
-  it('kunning-hud.ts 是极薄包装：保留坤宁宫可选字段与默认值（伪装 / 地点 / stacked / 菜单收起）', () => {
+  it('kunning-hud.ts 是极薄包装：只传坤宁宫数据（地点 / 控件前缀），样式走公共缺省', () => {
     const kunning = code(KUNNING_HUD);
     expect(kunning).toContain("import { buildExploreHud, exploreSlots, type ExploreHudModel } from './explore-hud';");
     expect(kunning).toContain('export function kunningSlots(controls: ControlSettings) {');
@@ -118,10 +117,10 @@ describe('探索 HUD · 唯一实现与薄包装', () => {
     expect(kunning).toContain('readonly attackHidden?: Ref<boolean>;');
     // 包装只传坤宁宫默认值，不复制实现。
     expect(kunning).toContain("location: model.location ?? '坤宁宫 / 宫苑',");
-    expect(kunning).toContain("disguiseTag: '伪装',");
     expect(kunning).toContain("controlPrefix: 'kunning',");
-    expect(kunning).toContain("dialogueLayout: 'stacked',");
-    expect(kunning).toContain('menuHiddenInDialogue: true,');
+    for (const forbidden of ['disguiseTag', 'dialogueLayout', 'menuHiddenInDialogue']) {
+      expect(kunning).not.toContain(forbidden);
+    }
     for (const forbidden of [
       "'@phaser-mvvm/widgets/compose'",
       'iconButton(',

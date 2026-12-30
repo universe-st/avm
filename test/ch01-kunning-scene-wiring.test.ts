@@ -157,7 +157,10 @@ describe('坤宁宫场景接线护栏（源码级）', () => {
     expect(scene).toContain('KUNNING_MAP_TEXTURE_KEY');
     expect(baseScene).toContain('ExploreAlertBar');
     expect(baseScene).toContain('AttackOpportunityCue');
-    expect(scene).toContain('backstabCue.sync');
+    // 底部操作槽（含背刺提示音）统一由 ExploreScene.syncHud 驱动，坤宁宫不再另写一份。
+    expect(baseScene).toContain('backstabCue.sync');
+    expect(scene).not.toContain('syncKunningQuests');
+    expect(scene).not.toContain('override syncExposureBar');
     expect(scene).toContain('KUNNING_POINTS.ciningReturn');
     expect(scene).toContain('leaveToCining');
   });

@@ -240,7 +240,7 @@ describe('背刺 = 不进战斗 + 10 秒善变 + 无战斗经验 + 普通战利�
     const tickAt = update.indexOf('this.tickDisguiseState(dt);');
     expect(pauseAt).toBeGreaterThan(0);
     expect(tickAt).toBeGreaterThan(pauseAt);
-    expect(WORLD).toContain('formatStealthCountdown(this.disguise.remainingMs)');
+    expect(WORLD).toContain('DISGUISE_BADGE.label(this.disguise.remainingMs)');
     expect(WORLD).toContain('stealthCountdownCritical(this.disguise.remainingMs)');
     const body = readFileSync(resolve(process.cwd(), 'src/actors/cining-disguise.ts'), 'utf8');
     expect(body).toContain('export class CiningDisguiseBody');

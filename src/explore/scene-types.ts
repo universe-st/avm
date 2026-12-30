@@ -48,12 +48,29 @@ export interface PickedExploreAction<Source extends string = string> {
 export interface ExploreEnemyHudView {
   readonly attackState: AttackFeedbackState;
   readonly attackLabel: string | null;
+  /** 让路形态（YieldConfig）下攻击键整键隐藏（不占位、不参与偷袭反馈）。 */
+  readonly attackHidden?: boolean;
   readonly busy: boolean;
   readonly disguiseId: string | null;
   readonly disguiseLabel?: string | null;
   readonly disguiseRemainingMs: number;
   readonly exposure: number;
 }
+
+/**
+ * 可交互金圈（三张探索地图唯一规格）。
+ *
+ * 2026-12-31 统一：此前御膳房把公共环改成 180×78 / 2px 金线 0.75 / markers+10，
+ * 慈宁宫与坤宁宫沿用公共缺省 72×36 / 3px / markers+8，坤宁宫又把 depth 提到 effects+2，
+ * 同一「当前可交互对象」在各地图长得不一样。现在规格收在这里，场景只负责定位与显隐。
+ */
+export const EXPLORE_HIGHLIGHT_RING = {
+  width: 180,
+  height: 78,
+  stroke: 2,
+  color: 0xd8b76a,
+  alpha: 0.75,
+} as const;
 
 /** 通用雾渲染接口（地图 fog 模块结构等价；场景算几何，雾只负责画）。 */
 export interface ExploreFogView {

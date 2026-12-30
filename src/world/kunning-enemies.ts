@@ -11,7 +11,6 @@ import {
   type FieldEnemiesConfig,
   type FieldEnemiesContext,
 } from '../explore/features/enemies/field-enemies';
-import { eunuchSecondsBadgeLabel } from '../explore/features/enemies/disguise';
 
 /**
  * 坤宁宫探索侧敌人总控（12 巡逻 + 2 剧情哨兵，薄包装）。
@@ -24,7 +23,7 @@ import { eunuchSecondsBadgeLabel } from '../explore/features/enemies/disguise';
  * - 养心殿偏门 2 名剧情哨兵站岗（1-B / 1-C / 6-A 由场景按距离与状态触发）。
  *
  * 这里只注入坤宁宫的构造选项与能力配置：
- * `disguise`（太监标签 / `太监 Ns` 电子屏 / 只有太监背刺得伪装）、`respawn: all`（全巡逻 30 秒）、
+ * `disguise`（太监标签 / 统一秒数电子屏 / 只有太监背刺得伪装）、`respawn: all`（全巡逻 30 秒）、
  * `story-guards`（养心殿偏门 2 哨兵）、`yield`（蒋妃让路与攻击隐藏）、群攻进战请求（带追击同伙）。
  */
 
@@ -54,13 +53,6 @@ function kunningEnemiesConfig(options: KunningEnemiesOptions): FieldEnemiesConfi
     disguise: {
       labelFor: (enemyId) => (enemyId ? KUNNING_DISGUISE_LABEL : null),
       backstabGivesDisguise: (kind) => kunningBackstabGivesDisguise(kind),
-      badge: {
-        width: 118,
-        glow: false,
-        normalTextColor: '#9ffbff',
-        criticalTextColor: '#ffc35b',
-        label: eunuchSecondsBadgeLabel,
-      },
     },
     respawn: {
       mode: 'all',

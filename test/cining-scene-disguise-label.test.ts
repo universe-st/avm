@@ -93,7 +93,7 @@ describe('慈宁宫善变 HUD 接线 · 源码护栏', () => {
 
   it('HUD 只显示「善变」+ disguiseName + 倒计时，不接触 disguiseId', () => {
     const block = HUD.slice(HUD.indexOf('// 善变 HUD'), HUD.indexOf('Spacer({ grow: 1 });'));
-    expect(block).toContain("Text(model.disguiseTag ?? '善变'");
+    expect(block).toContain("Text('善变'");
     expect(block).toContain('model.disguiseName.value');
     expect(block).toContain('model.disguiseClock.value');
     expect(block).not.toContain('disguiseId');

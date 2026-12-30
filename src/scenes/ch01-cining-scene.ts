@@ -954,6 +954,7 @@ export class Ch01CiningScene extends ExploreScene<
       attackAvailable: this.attackAvailable,
       attackState: this.attackState,
       backstabDisguised: this.backstabDisguised,
+      attackHidden: this.attackHidden,
       sneakOn: this.sneakOn,
       sneakReady: this.sneakReady,
       sneakHint: this.sneakHint,

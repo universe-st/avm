@@ -184,7 +184,8 @@ describe('探索警觉条公共组件 · 两地图共用同一组件（源码级
     const sync = cining.slice(cining.indexOf('  protected syncExposureBar(): void {'), cining.indexOf('  // ------------------------------------------------------------------ 任务追踪'));
     expect(sync).toContain('this.hardPaused()');
     expect(sync).toContain('enemies?.busy === true');
-    expect(sync).toContain('const visible = this.ready && !!enemies && !blocked;');
+    expect(sync).toContain('const unrecognized = enemies?.disguiseId != null || enemies?.attackHidden === true;');
+    expect(sync).toContain('const visible = this.ready && !!enemies && !blocked && !unrecognized;');
     expect(cining).toContain('this.alertBar?.hide();');
     expect(kitchen).toContain('this.alertBar?.hide();');
   });

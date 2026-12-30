@@ -19,7 +19,6 @@ import { SCENE_KEYS } from '../app/scene-keys';
 import { saveProgress } from '../app/progress';
 import { adoptRunState } from '../app/run-store';
 import { canStartSneak } from '../map/core/cover';
-import { formatStealthCountdown, stealthCountdownCritical } from '../map/core/stealth';
 import { facingFromVector } from '../map/core/collision';
 import { kitchenMovement } from '../map/core/kitchen-movement';
 import { KITCHEN_PLAYER_FOOT } from '../map/player-foot';
@@ -81,21 +80,14 @@ import {
   kunningMapSignature,
   type KunningMapView,
 } from '../ui/kunning-map';
-import { interactHint } from '../ui/interaction-hint';
-import { attackVerbFor } from '../ui/attack-target';
 import { KitchenLook } from '../ui/kitchen-look';
 import { openKitchenExitConfirm } from '../ui/kitchen-modals';
 import { isPointerOnUiControl } from '../ui/ui-pointer-guard';
-import {
-  reconcileTracking,
-  trackedQuest,
-  type QuestView,
-} from '../story/quests';
+import type { QuestView } from '../story/quests';
 import { openKunningEndingCard } from '../ui/kunning-ending-card';
 import { openKunningEdictReviewModal } from '../ui/kunning-edict-modal';
 import { openKunningLeaveConfirm } from '../ui/kunning-leave-modal';
 import { LAYERS, SCREEN_LAYERS, characterDepth } from '../render/layers';
-import { exposureStage } from '../map/core/exposure';
 import { saveKunningSlot } from '../app/save/kunning-save';
 import { resolvePlayerRestore } from '../app/save/restore-plan';
 import type { SaveModule, SaveSlotId } from '../app/save/schema';
@@ -112,7 +104,6 @@ import { portraitForSpeaker } from '../story/portraits';
 import { CgOverlay } from '../ui/cg-overlay';
 import { ExploreScene } from '../explore/explore-scene';
 import {
-  BACKSTAB_KEY,
   EXPLORE_SAVE_DEBOUNCE_MS,
   REENTRY_GRACE_MS,
   type ExploreEnemyHudView,
@@ -382,7 +373,6 @@ export abstract class KunningSceneCore extends ExploreScene<
   private cg: CgOverlay | null = null;
   protected readonly dialogueBoxVisible = ref(false);
   protected readonly cinematicShot = ref(false);
-  protected readonly attackHidden = ref(false);
 
   // ------------------------------------------------------------------ 输入
   protected override readonly look = new KitchenLook();
@@ -1262,7 +1252,7 @@ export abstract class KunningSceneCore extends ExploreScene<
       this.refreshKunningRoom();
       this.fog?.rebuild();
       this.updateVision(0, true);
-      this.syncKunningQuests();
+      this.syncQuests();
       this.syncMarkersAndBar(true);
       this.puzzles?.syncDoorsFromState();
     }
@@ -2808,7 +2798,7 @@ export abstract class KunningSceneCore extends ExploreScene<
         } else {
           this.notify(KUNNING_NOTICES.clueFound);
         }
-        this.syncKunningQuests();
+        this.syncQuests();
         this.syncHud();
       });
     });
@@ -3338,95 +3328,23 @@ export abstract class KunningSceneCore extends ExploreScene<
   }
 
   // ------------------------------------------------------------------ HUD / 任务
-  protected override syncHud(): void {
-    const enemies = this.enemies;
-    if (enemies) {
-      const state = enemies.attackState;
-      this.attackState.value = state;
-      const jiangfei = this.state?.jiangfeiForm === true;
-      this.attackHidden.value = jiangfei;
-      this.attackAvailable.value = !jiangfei && enemies.attackLabel !== null && !enemies.busy && !this.hardPaused();
-      this.attackLabel.value = enemies.attackLabel ?? interactHint(attackVerbFor(state === 'none' ? 'attack' : state), BACKSTAB_KEY);
-      const id = enemies.disguiseId;
-      this.backstabDisguised.value = id !== null && this.state?.jiangfeiForm !== true;
-      this.disguiseVisible.value = id !== null && !this.hardPaused();
-      this.disguiseName.value = enemies.disguiseLabel ?? '';
-      const remain = Math.max(0, enemies.disguiseRemainingMs);
-      this.disguiseClock.value = formatStealthCountdown(remain);
-      this.disguiseCritical.value = stealthCountdownCritical(remain);
-    }
-    this.sneakOn.value = this.sneak;
-    const ready = this.ready && !this.hardPaused() && this.enemies?.busy !== true
-      && this.state.jiangfeiForm !== true && canStartSneak(this.room, this.player.position);
-    this.sneakReady.value = ready;
-    if (this.sneakHint.value !== '' && this.time.now > this.sneakHintUntil) this.sneakHint.value = '';
-    this.actionHidden.value = this.warping || this.expelling || this.pendingBattle !== null;
-    this.overlayOpen.value = this.mapOpen || this.menuModal?.open === true || this.exitModal?.open === true
-      || this.questPanel?.open === true || this.endingCard?.open === true;
-    const hudReady = !this.hardPaused() && !this.actionHidden.value && !this.overlayOpen.value
-      && this.enemies?.busy !== true && this.state?.jiangfeiForm !== true;
-    this.backstabCue.sync(hudReady, this.attackState.value);
+  /** 蒋妃样貌行走时不允许潜行（通用同步里只多这一个形态判断）。 */
+  protected override sneakSuppressed(): boolean {
+    return this.state?.jiangfeiForm === true;
   }
 
-
-  protected override syncMarkersAndBar(syncQuests = true): void {
-    const player = this.player;
-    if (!player) return;
-    const blocked = this.hardPaused() || this.enemies?.busy === true;
-    if (blocked) {
-      this.questMarkers?.hide();
-      this.hideAttackFeedback();
-      this.highlightRing?.setVisible(false);
-      this.syncExposureBar();
-      return;
-    }
-    if (syncQuests) this.syncKunningQuests();
-    const marker = trackedQuest(this.questViews, this.tracking.trackedId)?.target ?? null;
-    if (marker && this.questMarkers) {
-      this.questMarkers.sync({
-        player: player.position,
-        target: marker,
-        anchor: { x: marker.x, y: marker.y - 40 },
-        camera: this.cameras.main,
-        safeInsets: this.mvvm.root.safeAreaInsets,
-      });
-    } else {
-      this.questMarkers?.hide();
-    }
-    const action = this.currentAction;
-    const overlayBusy = this.dialogue !== null || this.openingActive || this.cg?.currentKey != null;
-    if (action && this.highlightRing && !overlayBusy) {
-      // 金圈套在目标本体（纸堆/门/狮）位置，并提到立物与角色之上，不再被石狮身挡住。
-      this.highlightRing.setPosition(action.at.x, action.at.y).setDepth(LAYERS.effects + 2).setVisible(true);
-    } else {
-      this.highlightRing?.setVisible(false);
-    }
-    this.syncExposureBar();
+  /** 结束卡打开时底栏也整块收起（通用表现逻辑，不另写一份 syncHud）。 */
+  protected override extraOverlayOpen(): boolean {
+    return this.endingCard?.open === true;
   }
 
+  // ------------------------------------------------------------------ 任务面板（数据钩子；同步与开面板走基类唯一实现）
 
-  protected override syncExposureBar(): void {
-    const bar = this.alertBar;
-    if (!bar) return;
-    const enemies = this.enemies;
-    const value = enemies?.exposure ?? 0;
-    const stage = exposureStage({ value, unseenMs: 0 });
-    const blocked = this.hardPaused() || enemies?.busy === true || this.state?.jiangfeiForm === true
-      || enemies?.disguised === true;
-    const visible = this.ready && !!enemies && !blocked && this.state?.jiangfeiForm !== true;
-    bar.sync({
-      value,
-      stage,
-      safeTop: this.mvvm.root.safeAreaInsets.top,
-      visible,
-      warning: visible && stage === 'critical',
-      border: visible && (stage === 'alert' || stage === 'critical'),
-    });
+  /** 交给基类 `syncQuests()` / `openQuests()` 的任务视图。 */
+  protected override questViewsForState(): readonly QuestView[] {
+    return this.state ? this.kunningQuestViews() : [];
   }
 
-  // ------------------------------------------------------------------ 任务面板（简化：当前目标 + 已完成）
-
-  // ------------------------------------------------------------------ 任务面板（简化：当前目标 + 已完成）
   private kunningQuestViews(): readonly QuestView[] {
     const s = this.state;
     if (!s) return [];
@@ -3474,28 +3392,6 @@ export abstract class KunningSceneCore extends ExploreScene<
     }
     return rows;
   }
-
-
-  private canOpenKunningQuests(): boolean {
-    return this.ready && !this.warping && !this.expelling && this.pendingBattle === null
-      && !this.openingActive && !this.scriptPlaying && this.dialogue === null && this.cg?.currentKey == null
-      && this.edictCardModal?.open !== true
-      && !this.mapOpen && this.menuModal?.open !== true && this.exitModal?.open !== true
-      && this.questPanel?.open !== true && this.enemies?.busy !== true
-      && (this.mvvm == null || this.mvvm.modal.top === null);
-  }
-
-  private syncKunningQuests(): void {
-    const views = this.state ? this.kunningQuestViews() : [];
-    this.questViews = views;
-    const autoId = views.find((row) => row.status === 'active')?.id ?? null;
-    this.tracking = reconcileTracking(this.tracking, 'kunning', views, autoId);
-    const available = this.canOpenKunningQuests();
-    this.questsAvailable.value = available;
-    const current = trackedQuest(views, this.tracking.trackedId) ?? views.find((row) => row.status === 'active') ?? null;
-    this.questSummary.value = available ? current?.detail ?? this.objective.value : this.objective.value;
-  }
-
 
   // ------------------------------------------------------------------ HUD 内容
 
@@ -3864,7 +3760,7 @@ export abstract class KunningSceneCore extends ExploreScene<
     this.puzzles?.syncDoorsFromState();
     this.puzzles?.update(0);
     this.syncHud();
-    this.syncKunningQuests();
+    this.syncQuests();
     return this.debugSnapshot();
   }
 

@@ -10,7 +10,6 @@ import {
   type FieldEnemiesConfig,
   type FieldEnemiesContext,
 } from '../explore/features/enemies/field-enemies';
-import { countdownBadgeLabel } from '../explore/features/enemies/disguise';
 import { CINING_FLOWER_IDENTITY } from '../explore/features/enemies/flower-identity';
 import { CINING_KEY_CARRIER } from '../explore/features/enemies/key-carrier';
 import { CINING_ECHO } from '../explore/features/enemies/echo';
@@ -62,13 +61,6 @@ function ciningEnemiesConfig(
     keyFallback: options.keyFallback,
     disguise: {
       labelFor: (enemyId) => ciningDisguiseDisplayLabel(enemyId, CINING_ROOM.patrols ?? []),
-      badge: {
-        width: 112,
-        glow: true,
-        normalTextColor: '#9ffbff',
-        criticalTextColor: '#ffd79a',
-        label: countdownBadgeLabel,
-      },
     },
     respawn: { mode: 'single' },
     flowerIdentity: CINING_FLOWER_IDENTITY,

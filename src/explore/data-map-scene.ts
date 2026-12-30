@@ -974,6 +974,7 @@ export class DataMapScene extends ExploreScene<
       attackAvailable: this.attackAvailable,
       attackState: this.attackState,
       backstabDisguised: this.backstabDisguised,
+      attackHidden: this.attackHidden,
       sneakOn: this.sneakOn,
       sneakReady: this.sneakReady,
       sneakHint: this.sneakHint,
@@ -997,7 +998,6 @@ export class DataMapScene extends ExploreScene<
       onSneak: () => this.toggleSneak(),
       makeIcon: (key, size, tint) =>
         this.add.image(0, 0, key).setOrigin(0, 0).setDisplaySize(size, size).setTint(tint),
-      disguiseTag: '伪装',
       controlPrefix: 'datamap',
     });
   }

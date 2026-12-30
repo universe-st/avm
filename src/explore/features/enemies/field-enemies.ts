@@ -53,7 +53,6 @@ import { PatrolUnit, type PatrolPhase } from '../../../map/core/patrol';
 import { CINING_ENEMY_FOOT } from '../../../map/player-foot';
 import {
   ATTACK_RANGE_TILES,
-  formatStealthCountdown,
   resolveEngagement,
   stealthCountdownCritical,
   type Engagement,
@@ -95,7 +94,7 @@ import { makeSceneText } from '../../../ui/cinematic';
 import { audioDirector } from '../../../audio/audio-director';
 import { ExploreAttackController, exploreStrikeDurationMs } from '../../../world/explore-attack-controller';
 import { EXPLORE_ALERT_ATTACK_TOP_RESERVE } from '../../../ui/explore-alert-bar';
-import { drawDisguiseBadge, type DisguiseConfig } from './disguise';
+import { DISGUISE_BADGE, drawDisguiseBadge, type DisguiseConfig } from './disguise';
 import type { RespawnConfig } from './respawn';
 import { storyGuardPatrolDef, type StoryGuardDef, type StoryGuardsConfig } from './story-guards';
 import type { YieldConfig } from './yield';
@@ -1749,8 +1748,8 @@ export class FieldEnemies<R> {
     }
     const x = this.ctx.player.position.x;
     const y = this.ctx.player.position.y - DISGUISE_BADGE_OFFSET;
-    const width = this.options.disguise?.badge.width ?? 112;
-    const height = this.options.disguise?.badge.height ?? 50;
+    const width = DISGUISE_BADGE.width;
+    const height = DISGUISE_BADGE.height;
     const amber = stealthCountdownCritical(this.disguise.remainingMs);
     if (x !== this.badgeDrawnX || y !== this.badgeDrawnY || amber !== this.badgeDrawnAmber) {
       this.badgeDrawnX = x;
@@ -1765,15 +1764,11 @@ export class FieldEnemies<R> {
         width,
         height,
         rim,
-        this.options.disguise?.badge.glow ?? true,
       );
     }
-    const clock = this.options.disguise?.badge.label(this.disguise.remainingMs)
-      ?? formatStealthCountdown(this.disguise.remainingMs);
+    const clock = DISGUISE_BADGE.label(this.disguise.remainingMs);
     if (this.badgeText.text !== clock) this.badgeText.setText(clock);
-    const color = amber
-      ? (this.options.disguise?.badge.criticalTextColor ?? '#ffd79a')
-      : (this.options.disguise?.badge.normalTextColor ?? '#9ffbff');
+    const color = amber ? DISGUISE_BADGE.criticalTextColor : DISGUISE_BADGE.normalTextColor;
     if (this.badgeText.style.color !== color) this.badgeText.setColor(color);
     if (this.badgeText.x !== x || this.badgeText.y !== y + 1) this.badgeText.setPosition(x, y + 1);
   }

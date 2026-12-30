@@ -79,18 +79,15 @@ export interface KunningHudModel {
  * 坤宁宫探索 HUD 的兼容包装（2026-12-21 邮件 uid=275 起接入了开幕剧情对话面板）。
  *
  * 实现已合并到唯一真值 `buildExploreHud`（`src/ui/explore-hud.ts`）；本包装只保留
- * 原导出名与坤宁宫默认值：地点 '坤宁宫 / 宫苑'、「伪装」档签、`kunning` 控件 name 前缀、
- * 带 `cinematicShot` 提示的 stacked 对话布局、对话中收起菜单图标，
- * 以及 `dialogueBoxVisible` / `attackHidden` 能力字段。
+ * 原导出名与坤宁宫数据：地点 '坤宁宫 / 宫苑'、`kunning` 控件 name 前缀，
+ * 以及 `dialogueBoxVisible` / `cinematicShot` / `attackHidden` 状态字段。
+ * 对话框 / 善变档签 / 菜单图标等样式一律走公共缺省，不允许逐图覆盖。
  */
 export function buildKunningHud(model: KunningHudModel): void {
   const explore: ExploreHudModel = {
     ...model,
     location: model.location ?? '坤宁宫 / 宫苑',
-    disguiseTag: '伪装',
     controlPrefix: 'kunning',
-    dialogueLayout: 'stacked',
-    menuHiddenInDialogue: true,
   };
   buildExploreHud(explore);
 }

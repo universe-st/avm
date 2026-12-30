@@ -885,8 +885,7 @@ export class Ch01KitchenScene extends KitchenSceneCore {
     this.applyRestoredBgm();
     audioDirector.playSfxAt(CH01_KITCHEN_ASSET_KEYS.audio.ambience, { volume: 0.22, loop: true });
     this.cameras.main.fadeIn(this.reduced ? 180 : 360, 5, 6, 10);
-    // 公共金圈按御膳房旧外观（180×78、2px 金线、markers+10）。
-    this.highlightRing?.setSize(180, 78).setStrokeStyle(2, GOLD, 0.75).setDepth(LAYERS.markers + 10);
+    // 金圈规格已统一到公共 ExploreScene（180×78、2px 金线、effects+2），不再逐图覆写。
     const pickup = this.explorePickup;
     if (pickup) {
       const original = pickup.sync.bind(pickup);

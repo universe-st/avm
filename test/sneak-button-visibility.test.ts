@@ -68,7 +68,7 @@ describe('场景侧 ready 语义（潜行不可用时必须为 false）', () => 
   it('慈宁宫：可操作（ready）、未暂停、敌人不忙、贴墙才 ready', () => {
     const scene = read('src/explore/explore-scene.ts');
     expect(scene).toMatch(
-      /const ready = this\.ready && !this\.hardPaused\(\) && !this\.worldBusy\s*&& canStartSneak\(this\.room, this\.player\.position\);\s*this\.sneakReady\.value = ready;/,
+      /const ready = this\.ready && !this\.hardPaused\(\) && !this\.worldBusy\s*&& !this\.sneakSuppressed\(\) && canStartSneak\(this\.room, this\.player\.position\);\s*this\.sneakReady\.value = ready;/,
     );
   });
 });

@@ -113,3 +113,18 @@ src/story/beat-timeline.ts         通用 BeatTimeline（旧 KunningBeatTimeline
 - **0.1.135（versionCode 136）底图尺寸回归修复**：`CINING_MAP_BLOCKS`/`KUNNING_MAP_BLOCKS` 的 `w/h` 是源贴图像素（慈宁宫 1152×864），Phase 2 抽 `FieldGarden` 后直接透传导致 8 块慈宁宫底图按一半尺寸渲染、大片露底。根因修复：新增纯函数 `gardenTerrainBlocksFromGrid(blocks, tileSize)`（`src/explore/features/garden/garden-types.ts`），按 `col/row/cols/rows × tileSize` 生成设计像素 `x/y/w/h`，慈宁/坤宁底图统一走它；护栏 `test/cining-garden.test.ts`（8 块覆盖 4608×6912 + 源码必须换算不得直传）。真机回归证据 `.evidence/cining-terrain-fix-20261230/`（开场/池心/西花院截图，console 0 error）。`pnpm check` 全绿（345 文件 / 3803 用例）。
 
 遗留边界（不阻塞本计划验收，供后续收敛）：见 §4 的 DataMapScene 能力边界与正式流程登记项；`key-door` 当前无内置地图引用但已有配置实例化测试；旧 `docs/KUNNING-IMPLEMENTATION.md` 等历史文档仍按当时阶段描述（现状以本文为准）。
+
+## 9. UI 一致性（2026-12-31）
+
+用户反馈坤宁宫与别的地图 UI 仍不一致（对话框不贴边、善变头上多「太监」两字、任务卷宗为空、宝箱金圈大小不同）。根因不是数据差异，而是 Phase 0–4 重构为了「保持旧行为」把历史样式差异做成了逐图开关保留在共享层之外：
+
+| 项目 | 旧分歧 | 现统一真值 |
+| --- | --- | --- |
+| 对话框 | `ExploreHudModel.dialogueLayout: 'stacked'` 给坤宁宫套 `Column(alignItems:center, gap:10)`，固定 672 宽居中（左右留边）、菜单图标在对话中隐藏；慈宁宫 `plain` 贴底贴边、菜单常显 | `buildExploreHud` 只有一份 `buildDialoguePanel`（贴底贴边）；`dialogueLayout` / `menuHiddenInDialogue` 字段删除；`dialogueBoxVisible` / `cinematicShot` 仅保留给纯画面分镜拍（提示文字绝对定位、不占排版） |
+| 善变 | 坤宁宫 `KunningEnemies` 配 `badge: { width: 118, glow: false, critical '#ffc35b', label: 太监 Ns }`、HUD 档签写「伪装」 | 唯一 `DISGUISE_BADGE`（112×50、外圈柔光+双缺口、两位秒数、末 3 秒 `#ffd79a`）；`DisguiseConfig` 只留 `labelFor` / `backstabGivesDisguise`；档签统一「善变」 |
+| 任务卷宗 | 基类 `openQuests()` → 私有 `syncQuests()` → `questViewsForState()` 默认 `[]`；坤宁宫自己写了 `syncKunningQuests()` 却没覆写 `questViewsForState()`，打开面板前被重算成 0 条 | 基类 `canOpenQuests()`（`!hardPaused && !worldBusy && 无模态置顶`）与 `syncQuests()` protected 唯一；地图只覆写 `questViewsForState()`；坤宁宫删除 `syncKunningQuests` / `canOpenKunningQuests` |
+| 交互金圈 | 基类 72×36 / 3px `#ffd166` 0.92 / `markers+8`；御膳房 `onExploreReady` 改成 180×78 / 2px 金 0.75 / `markers+10`；坤宁宫又每帧提到 `effects+2` | 唯一 `EXPLORE_HIGHLIGHT_RING`（180×78、2px、`0xd8b76a`、0.75）在 `src/explore/scene-types.ts`；基类创建在 `LAYERS.effects+2`，场景只定位/显隐 |
+
+顺带收敛：坤宁宫不再覆写 `syncHud` / `syncMarkersAndBar` / `syncExposureBar`——让路形态攻击键隐藏改读 `ExploreEnemyHudView.attackHidden`（`FieldEnemies` 已有 getter），潜行抑制与结束卡遮罩走 `sneakSuppressed()` / `extraOverlayOpen()` 钩子，警觉条在善变/让路形态下所有地图统一收起；`attackHidden` ref 上收基类，DataMapScene / 慈宁宫 / 坤宁宫同一份 HUD 模型。
+
+护栏 `test/explore-ui-consistency.test.ts`（HUD 无样式开关、电子屏单规格、金圈单规格、任务单入口）与 `test/explore-ui-shared.test.ts` 更新；实现记录见 `.evidence/explore-ui-unify-20261231/`（对话框左右边距 0、头顶电子屏坤宁/慈宁同为 `08`、坤宁任务卷宗「进行中 1 已完成 0」、三图金圈运行时均为 180×78 / depth 3002、console 0 error）。

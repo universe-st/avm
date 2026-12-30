@@ -49,6 +49,8 @@ export interface CiningHudModel {
   readonly attackState: Ref<AttackFeedbackState>;
   /** 背刺后的 10 秒探索变身（可以主动恢复）：底部攻击槽变成「恢复」键。 */
   readonly backstabDisguised: Ref<boolean>;
+  /** 让路形态等：攻击键隐藏（不占位、不参与偷袭霓虹/机会音效）。 */
+  readonly attackHidden?: Ref<boolean>;
   readonly sneakOn: Ref<boolean>;
   readonly sneakReady: Ref<boolean>;
   readonly sneakHint: Ref<string>;
@@ -73,17 +75,14 @@ export interface CiningHudModel {
  * 慈宁宫探索 HUD 的兼容包装（2026-12-21 邮件 uid=275 起接入了开幕剧情对话面板）。
  *
  * 实现已合并到唯一真值 `buildExploreHud`（`src/ui/explore-hud.ts`）；本包装只保留
- * 原导出名与慈宁宫默认值：地点 '慈宁宫 / 宫苑'、「善变」档签、`cining` 控件 name 前缀、
- * 直接铺 `buildDialoguePanel` 的对话布局、菜单图标常显。
+ * 原导出名与慈宁宫数据：地点 '慈宁宫 / 宫苑'、`cining` 控件 name 前缀。
+ * 对话框 / 善变档签 / 菜单图标等样式一律走公共缺省，不允许逐图覆盖。
  */
 export function buildCiningHud(model: CiningHudModel): void {
   const explore: ExploreHudModel = {
     ...model,
     location: model.location ?? '慈宁宫 / 宫苑',
-    disguiseTag: '善变',
     controlPrefix: 'cining',
-    dialogueLayout: 'plain',
-    menuHiddenInDialogue: false,
   };
   buildExploreHud(explore);
 }

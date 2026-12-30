@@ -177,17 +177,8 @@ export interface ExploreHudModel {
   readonly onAttack: () => void;
   readonly onSneak: () => void;
   readonly makeIcon: (key: string, size: number, tint: number) => Phaser.GameObjects.Image;
-  /** 善变/伪装档签文案：慈宁宫 '善变'（缺省），坤宁宫 '伪装'。 */
-  readonly disguiseTag?: string;
   /** 底部控制组/按键的 name 前缀（缺省 'explore'；各地图包装传入自己的前缀）。 */
   readonly controlPrefix?: string;
-  /**
-   * 对话区块布局：`plain`（缺省，慈宁宫：直接 buildDialoguePanel）或
-   * `stacked`（坤宁宫：多一层居中 Column + 可选 cinematicShot 提示）。
-   */
-  readonly dialogueLayout?: 'plain' | 'stacked';
-  /** 对话中隐藏右上角菜单图标（坤宁宫）；缺省 false。 */
-  readonly menuHiddenInDialogue?: boolean;
   /** 额外动作槽位：feature / 地图可在此追加自定义动作键（缺省不渲染）。 */
   readonly extraActions?: () => void;
 }
@@ -200,13 +191,9 @@ export interface ExploreHudModel {
  * 对话中底部换成与寝室/御膳房/金殿同一套 `buildDialoguePanel`，探索三键整块让位；
  * 仍然没有结束卡分支（本区探索没有结束卡）。
  *
- * 两图差异全部由可选模型字段表达，缺省值保持慈宁宫原状：
- * - `location`（默认 '慈宁宫 / 宫苑'）；
- * - `disguiseTag`（默认 '善变'）；
- * - `controlPrefix`（默认 'explore'，决定 `<prefix>-controls` / `<prefix>-key-*` 的 name）；
- * - `dialogueLayout`（默认 'plain'；坤宁宫用 'stacked'）；
- * - `menuHiddenInDialogue`（默认 false；坤宁宫对话中收起菜单图标）；
- * - `dialogueBoxVisible` / `cinematicShot` / `attackHidden`（坤宁宫新增能力）。
+ * 地图之间只允许数据差异（地点文案、按键 name 前缀、状态读数）；
+ * **样式不开放逐图开关**：对话框统一为贴底贴边的 `buildDialoguePanel`，菜单图标在对话中不隐藏，
+ * 善变档签统一写「善变」。`dialogueBoxVisible` / `cinematicShot` 只服务纯画面分镜拍。
  */
 export function buildExploreHud(model: ExploreHudModel): void {
   const controlPrefix = model.controlPrefix ?? 'explore';
@@ -230,7 +217,6 @@ export function buildExploreHud(model: ExploreHudModel): void {
         objectiveClickable: model.questsAvailable,
         onMenu: model.onMenu,
         onMap: model.onMap,
-        ...(model.menuHiddenInDialogue ? { menuVisible: () => !model.dialogueVisible.value } : {}),
       });
 
       // 短提示（取得钥匙 / 门开了）：金色一行，压在目标行下面。
@@ -253,7 +239,7 @@ export function buildExploreHud(model: ExploreHudModel): void {
         () => {
           Panel({ variant: 'surfaceAlt', padding: [6, 12, 6, 12], radius: 10 }, () => {
             Row({ gap: 10, alignItems: 'center' }, () => {
-              Text(model.disguiseTag ?? '善变', { size: 'xs', tone: 'muted' });
+              Text('善变', { size: 'xs', tone: 'muted' });
               Text(() => model.disguiseName.value, { size: 'sm', tone: 'primary' });
               Text(() => model.disguiseClock.value, {
                 size: 'sm',
@@ -282,39 +268,29 @@ export function buildExploreHud(model: ExploreHudModel): void {
                 : 'explore',
         {
           dialogue: () => {
-            if (model.dialogueLayout === 'stacked') {
-              Column({ width: 'fill', alignItems: 'center', gap: 10 }, () => {
-                buildDialoguePanel({
-                  speaker: model.dialogueSpeaker,
-                  tone: model.dialogueTone,
-                  text: model.dialogueText,
-                  hint: model.dialogueHint,
-                  pageIndex: model.dialoguePageIndex,
-                  largeDialogue: model.largeDialogue,
-                  pageCount: model.dialoguePageCount,
-                  visible: dialogueBoxVisible,
-                  autoRemaining: model.autoRemaining,
-                });
-                if (model.cinematicShot) {
-                  Text('▸ 点击画面继续演出', {
-                    size: 'sm',
-                    tone: 'primary',
-                    align: 'center',
-                    visible: () => model.cinematicShot?.value === true,
-                  });
-                }
-              });
-            } else {
-              buildDialoguePanel({
-                speaker: model.dialogueSpeaker,
-                tone: model.dialogueTone,
-                text: model.dialogueText,
-                hint: model.dialogueHint,
-                pageIndex: model.dialoguePageIndex,
-                largeDialogue: model.largeDialogue,
-                pageCount: model.dialoguePageCount,
-                visible: model.dialogueVisible,
-                autoRemaining: model.autoRemaining,
+            buildDialoguePanel({
+              speaker: model.dialogueSpeaker,
+              tone: model.dialogueTone,
+              text: model.dialogueText,
+              hint: model.dialogueHint,
+              pageIndex: model.dialoguePageIndex,
+              largeDialogue: model.largeDialogue,
+              pageCount: model.dialoguePageCount,
+              visible: dialogueBoxVisible,
+              autoRemaining: model.autoRemaining,
+            });
+            // 纯画面分镜拍：隐藏文本框时在画面底部提示「点击继续演出」。
+            // 绝对定位，不占对话框排版，也不改对话框的贴底贴边样式。
+            if (model.cinematicShot) {
+              Text('▸ 点击画面继续演出', {
+                position: 'absolute',
+                left: 0,
+                width: 720,
+                bottom: 36,
+                size: 'sm',
+                tone: 'primary',
+                align: 'center',
+                visible: () => model.cinematicShot?.value === true,
               });
             }
           },

@@ -95,6 +95,7 @@ import {
   EXPLORE_PLAYER_HEAD_OFFSET,
   EXPLORE_PLAYER_SCALE,
   EXPLORE_SAVE_DEBOUNCE_MS,
+  EXPLORE_HIGHLIGHT_RING,
   NOTICE_MS,
   REENTRY_GRACE_MS,
   SNEAK_HINT_MS,
@@ -267,6 +268,8 @@ export abstract class ExploreScene<
   protected readonly disguiseName = ref('');
   protected readonly disguiseClock = ref('0:10');
   protected readonly disguiseCritical = ref(false);
+  /** 让路形态（如蒋妃样貌）：攻击槽整键隐藏。由通用敌人 HUD 读数 `attackHidden` 驱动。 */
+  protected readonly attackHidden = ref(false);
   protected readonly actionHidden = ref(false);
   protected readonly overlayOpen = ref(false);
   protected readonly questSummary = ref('');
@@ -600,9 +603,10 @@ export abstract class ExploreScene<
     this.explorePickup = getExplorePickup(this, this.reduced);
     this.questMarkers = new QuestMarkers(this, this.reduced);
     this.highlightRing = this.add
-      .ellipse(0, 0, 72, 36, 0x000000, 0)
-      .setStrokeStyle(3, 0xffd166, 0.92)
-      .setDepth(LAYERS.markers + 8)
+      .ellipse(0, 0, EXPLORE_HIGHLIGHT_RING.width, EXPLORE_HIGHLIGHT_RING.height, 0x000000, 0)
+      .setStrokeStyle(EXPLORE_HIGHLIGHT_RING.stroke, EXPLORE_HIGHLIGHT_RING.color, EXPLORE_HIGHLIGHT_RING.alpha)
+      // 画在角色/立物之上：石狮、纸堆等大立物不会把金圈挡掉（所有地图同一深度）。
+      .setDepth(LAYERS.effects + 2)
       .setVisible(false);
     this.alertBar = new ExploreAlertBar(this, { reduced: () => this.reduced });
   }
@@ -1009,7 +1013,9 @@ export abstract class ExploreScene<
     if (enemies) {
       const state = enemies.attackState;
       this.attackState.value = state;
-      this.attackAvailable.value = enemies.attackLabel !== null && !enemies.busy && !this.hardPaused();
+      this.attackHidden.value = enemies.attackHidden === true;
+      this.attackAvailable.value = !this.attackHidden.value
+        && enemies.attackLabel !== null && !enemies.busy && !this.hardPaused();
       this.attackLabel.value = enemies.attackLabel ?? interactHint('攻击', BACKSTAB_KEY);
       const id = enemies.disguiseId;
       this.backstabDisguised.value = id !== null;
@@ -1022,17 +1028,27 @@ export abstract class ExploreScene<
     }
     this.sneakOn.value = this.sneak;
     const ready = this.ready && !this.hardPaused() && !this.worldBusy
-      && canStartSneak(this.room, this.player.position);
+      && !this.sneakSuppressed() && canStartSneak(this.room, this.player.position);
     this.sneakReady.value = ready;
     if (this.sneakHint.value !== '' && this.time.now > this.sneakHintUntil) this.sneakHint.value = '';
     this.actionHidden.value = this.warping || this.expelling || this.pendingBattle !== null;
     this.overlayOpen.value = this.mapOpen || this.menuModal?.open === true || this.exitModal?.open === true
-      || this.questPanel?.open === true;
+      || this.questPanel?.open === true || this.extraOverlayOpen();
     // 「可偷袭」提示音只在可操作帧沿消费：菜单/地图/演出/出招中遮住按钮不消耗也不重置，
     // 回到可操作且仍是背袭态时不重播；真正离开背袭条件再回来才再次提示。
     const hudReady = !this.hardPaused() && !this.actionHidden.value && !this.overlayOpen.value
       && !this.worldBusy;
     this.backstabCue.sync(hudReady, this.attackState.value);
+  }
+
+  /** 当前形态是否禁止潜行（例如以蒋妃样貌行走时）；缺省不抑制。 */
+  protected sneakSuppressed(): boolean {
+    return false;
+  }
+
+  /** 地图专属模态（如结束卡）打开时一并收起底栏；缺省无。 */
+  protected extraOverlayOpen(): boolean {
+    return false;
   }
 
   private syncControl(): void {
@@ -1087,7 +1103,8 @@ export abstract class ExploreScene<
   /**
    * 公共顶部警觉条：与御膳房同一组件、同一几何/分档/呼吸/辅助色/危急文案。
    * 开幕/对话/菜单/地图/任务面板/转场/驱逐演出（`hardPaused()`）或敌人出招/被追
-   * （`worldBusy`）时收起；自由探索时始终显示（含 0 警觉）。
+   * （`worldBusy`）时收起；善变伪装或让路形态下（巡逻已不认你）所有地图一并收起；
+   * 其余自由探索时始终显示（含 0 警觉）。
    */
   protected syncExposureBar(): void {
     const bar = this.alertBar;
@@ -1096,7 +1113,8 @@ export abstract class ExploreScene<
     const value = enemies?.exposure ?? 0;
     const stage = exposureStage({ value, unseenMs: 0 });
     const blocked = this.hardPaused() || enemies?.busy === true;
-    const visible = this.ready && !!enemies && !blocked;
+    const unrecognized = enemies?.disguiseId != null || enemies?.attackHidden === true;
+    const visible = this.ready && !!enemies && !blocked && !unrecognized;
     bar.sync({
       value,
       stage,
@@ -1109,12 +1127,13 @@ export abstract class ExploreScene<
 
   // ------------------------------------------------------------------ 任务追踪
 
-  /** 现在能不能打开任务面板：转场/菜单/地图/战斗交接/敌人演出期间都不行。 */
-  private canOpenQuests(): boolean {
-    return this.ready && !this.warping && !this.expelling && this.pendingBattle === null
-      && !this.openingActive
-      && !this.mapOpen && this.menuModal?.open !== true && this.exitModal?.open !== true
-      && this.questPanel?.open !== true && !this.worldBusy;
+  /**
+   * 现在能不能打开任务面板：冻结态（开幕/对话/转场/菜单/地图/任务面板/战斗交接）、
+   * 世界忙（敌人演出/过场）或任一模态置顶时都不行。所有地图共用这一份闸门。
+   */
+  protected canOpenQuests(): boolean {
+    return this.ready && !this.hardPaused() && !this.worldBusy
+      && (this.mvvm == null || this.mvvm.modal.top === null);
   }
 
   /**
@@ -1123,7 +1142,7 @@ export abstract class ExploreScene<
    * - 玩家点「停止追踪」后保持关闭，直到再次点亮或重进场景；
    * - 当前条完成后自动续追下一条。
    */
-  private syncQuests(): void {
+  protected syncQuests(): void {
     const views = this.questViewsForState();
     this.questViews = views;
     const autoId = primaryQuestId(views);
