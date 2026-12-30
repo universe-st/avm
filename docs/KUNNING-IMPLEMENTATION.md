@@ -201,7 +201,7 @@
 
 ## 13. 2026-12-30 全面优化与「四狮引泉」重做
 
-> 本节是坤宁宫当前**最新有效口径**；§1–§12 为 2026-12-29 首版与当次返工的历史记录，凡与六狮/爱心泉/旧立物表/旧 15 段 73 行冲突处一律以本节与 `AGENTS.md` 规则 41l 为准。用户指令原话：「请对坤宁宫的地图、剧情以及所涉及内容进行全面的优化……1. 修改一切视觉上不正常的点。2. 石狮子沿用慈宁宫的素材，可重新写整个解谜机关，现在这个看起来太奇葩了。3. 地图美化与调整，部分地方可以重绘或者用游戏素材大师生成的素材代替。4. 其他一切你认为需要优化、美化的地方。」随后追加：「闪回插图整个重新生成就行，现在这个太离谱了」。
+> 本节是 2026-12-30 全面优化的**首轮口径**；其中立物数/种类、`draft-box`、横置门扇、配殿屋面与匾额等条目已被 **§14 二次审图返修**修订（其余仍有效）。§1–§12 为 2026-12-29 首版与当次返工的历史记录，凡与六狮/爱心泉/旧立物表/旧 15 段 73 行冲突处一律以本节/§14 与 `AGENTS.md` 规则 41l 为准。用户指令原话：「请对坤宁宫的地图、剧情以及所涉及内容进行全面的优化……1. 修改一切视觉上不正常的点。2. 石狮子沿用慈宁宫的素材，可重新写整个解谜机关，现在这个看起来太奇葩了。3. 地图美化与调整，部分地方可以重绘或者用游戏素材大师生成的素材代替。4. 其他一切你认为需要优化、美化的地方。」随后追加：「闪回插图整个重新生成就行，现在这个太离谱了」。
 
 ### 13.1 谜题替换：六狮爱心泉 → 四狮引泉
 - 石狮直接复用慈宁宫 `CiningLionVisual`（`src/world/cining-lion-art.ts` 新增可选 `mapHeight`）与 `CiningWaterways`（`src/world/cining-puzzles-art.ts` 新增可选 `links`，不传保持慈宁宫原逻辑）。
@@ -233,3 +233,33 @@
 ### 13.6 验证与证据
 - `pnpm check` **EXIT 0**：`vitest` 321 文件 / 3463 用例全过，vendor 四包 281/314/426/404 全过，`assets:check` 499 key / 499 URL 过（仅历史提示 `cining/silk-2.webp` 未引用），`assets:pass` 一致。
 - 真 Chrome 390×844 DPR2（独立无 HMR 端口）实测四狮真实转动对齐通水、内门心防弹退、真木门扇开合与金线光膜、内门走入触发 Boss 战、闪回自然链与两连跳、手谕卡零重叠、树冠遮挡 0.4、锦鲤游动、偷听单气泡、Boss 静态同框与两技能播放均 0 console error、预览正式存档零写入。证据目录：`.evidence/kunning-opt/`（`phase1/`、`phase2/`、`map-after/`、`story-scene/`、`jiangfei/`）与 `.evidence/kunning-map/`。
+
+---
+
+## 14. 2026-12-30 二次审图返修（0.1.131 / versionCode 132）
+
+> 用户原话：「地图其他地方违和的还是太多了。石碑容易让人联想到死人，不要设了。而且大宝箱是个什么鬼。再多查查。」本节覆盖 §13 中与以下冲突的条目（立物 72 件/13 种、无 `stele`/`draft-box`、竖向双扇宫门、悬山青瓦屋面、端柱、祥云匾额）。
+
+### 14.1 立物与地图数据（`src/map/rooms/ch01-kunning.ts`）
+- **石碑彻底撤除**：`KunningPropName`/`KUNNING_PROPS` 删除 `stele`（原 `[23,82]` 192×280）；`KUNNING_ASSET_KEYS.map.standees.stele` 与 `ch01.kunning` bundle 键删除；运行时 `public/assets/img/map/ch01/kunning/standees/stele.webp` 已 `git rm`；生成源图/raw 仅留档在 `assets-src/`（本轮无新增生成/计费）。
+- **5 处放大宝箱改废稿纸堆**：`draft-box` 类型与映射删除（原 188×184 复用 `chest_closed.png`，比 22 个真宝箱 112×112 大 1.7 倍）；原 5 处改 `edict-pile` 纸堆 144×94（与 288×188 源图严格等比；探针 2×1 格不溢出），3 个「翻看废稿」交互点文案与交互范围不变（实机 `[52,44]/[46,39]/[51,56]` 均 `[E] 翻看废谕` 可用）；22 个真宝箱仍走 `ChestView` + `chest_closed/open` 不变。
+- **开放旧占位格（15 格）**：`(50,43)(51,43)(47,40)(48,40)(49,54)(50,54)(55,54)(56,54)(59,47)(60,47)(23,80)(23,81)(22,82)(23,82)(24,82)` 由 `o` 改 `.`（石碑/旧宝箱/纸堆腾出的非碰撞格不留空气墙）；`[10,79]` terrain `o→g` 补平西南花圃成 4×4 整圃；`KUNNING_PROPS` 72 件/13 种。
+- 测试护栏：`test/kunning-map.test.ts` 新增「2026-12-30 再修护栏」（资源/键/立物表/纸堆尺寸/开放格/花圃全量断言），并更新 draft 用例。
+
+### 14.2 底图合成（`tools/compose-kunning-map.py`）
+- **配殿/外圈深黛屋面重写** `draw_slate_roof_block`：悬山青瓦平行大瓦垄（约 16px 源 px 一垄，2× 超采样，逐格瓦弧与淡阴影带），不再从正脊向四角放射扇面；深黛边框与红檐口/瓦当保留，`facing='north'` 与竖长屋脊分支同步；消除缩略图/1:1 下的「空调散热片/铁皮雨棚」感。
+- **院墙自由端补端柱** `draw_courtyard_walls`：横/竖墙带自由端加汉白玉方柱 + 黛瓦帽 + 铜方钉，断墙不再平头截断；墙段走向/碰撞/门格不变。
+- **匾额去「眼睛」**：蓝底描金匾额由金色椭圆弧线改为宝相花（含心莲瓣）+ 两侧祥云卷纹 + 双菱点，保留原尺寸与金框。
+- 其余门槛/白石/花圃牙石绘制不变；重新生成 `terrain-0..19.webp` 20 块（2,422 KB）与 `src/world/kunning-map.gen.ts`（72 立物、499 探针全部在 `#/o`、无 uncovered、walkable 2149 / walls 2960）。
+
+### 14.3 正殿内门与养心殿偏门：竖向双扇宫门
+- 根因：§13 复用的 `gateWoodLeaf`（320×96）是慈宁宫**横门木板**规格，在 5×2 格正殿门洞里只形成 40px 高横条，观感像一条红木板压在白色门槛格上。
+- `src/world/kunning-puzzles.ts` 新增 `KUNNING_GATE_LEAF_TEXTURE = 'kunning.palace.gate.leaf'` 与 `ensureKunningGateLeafTexture()`：480×384 2× Canvas 程序绘制（朱漆渐变、三横板缝、四列金钉、中央铺首衔环、金线角花），与匾额/门框同一套红金配色。
+- `buildGate`：`hingeY=(minR+rows/2)*tile`，门扇 `leafHeight=rows*tile`、`leafWidth=opening/2`，左右两扇在门洞内闭合填满 5×2 格（内门）/3×1 格（偏门）；右扇 `origin(1,0.5)+flipX`，容器绕左右门轴 `easeOutCubic` + `scaleX` 收拢到 0.07 模拟内开（保留 `gateAlpha` 雾态收敛与 `characterDepth` depth）。心防 `drawBarrier`/glow 以门洞中心 `(centerX, hingeY)` 重定位，depth 压过门扇、低于门前角色。
+- 实机复验：内门关着为完整红漆金钉双扇门，狮子对齐后门扇收拢露出红毯前室，入场皆 0 console error；养心殿偏门同套竖向双扇正常。
+
+### 14.4 验证与证据
+- `python3 tools/compose-kunning-map.py` exit 0：20 块 / 2422 KB，72 立物 13 种，499 探针全在 `#/o`，walkable 2149、walls 2960、overhead 82 段、无 uncovered。
+- `pnpm assets:scan` → 505 文件；`pnpm check` **EXIT 0**：vitest 321 文件 / 3464 用例、vendor 281/314/426/404、assets 498 key / 498 URL（仅剩历史未引用 `cining/silk-2.webp`）、pass-grid 一致。
+- 真 Chrome 390×844 DPR2（独立无 HMR 端口 5357，console error 0）：南街石碑原址已无石碑（`after-01-south-no-stele`）、东院 5 处纸堆与端柱（`after-02-east-court-piles`）、西南花圃补齐（`after-03-sw-bed-fixed`）、养心殿偏门（`after-04-yangxin-gate-closed`）、内门关（`after-05-inner-gate-closed`）/开（`after-06-inner-gate-open`）、1:1 屋面（`after-10/11/12`）、正殿匾额（`after-15-main-hall`）。证据在 `.evidence/kunning-opt/map-audit/` 与 `.evidence/kunning-opt/map-full-after.png`。
+- 未改动：剧本/台词/闪回 CG/蒋妃素材/音乐音效/Boss 数值；无新增 AI 生成与计费。

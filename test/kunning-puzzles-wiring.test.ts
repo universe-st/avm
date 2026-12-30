@@ -103,7 +103,7 @@ describe('坤宁宫四狮引泉机关：纯逻辑（手谕门控 / 四狮对齐 
 });
 
 describe('坤宁宫机关场景接线护栏', () => {
-  it('KunningPuzzles 真接线：复用慈宁宫石狮/石渠、引泉贯通、光膜、木纹门扇与场景同名', () => {
+  it('KunningPuzzles 真接线：复用慈宁宫石狮/石渠、引泉贯通、光膜、竖向双扇宫门与场景同名', () => {
     expect(scene).toContain('new KunningPuzzles(this.ctx)');
     expect(scene).toContain('this.puzzles?.action()');
     expect(scene).toContain('nearPool');
@@ -121,7 +121,13 @@ describe('坤宁宫机关场景接线护栏', () => {
     expect(puzzles).toContain('CiningLionVisual');
     expect(puzzles).toContain('CiningWaterways');
     expect(puzzles).toContain('ensureCiningPuzzleTextures');
-    expect(puzzles).toContain('CINING_PUZZLE_TEXTURES.gateWoodLeaf');
+    // 2026-12-30：不再把慈宁宫 320×96 横木板当正殿门扇（关门像横木条），改专用竖向宫门扇并绕门轴收拢。
+    expect(puzzles).toContain('KUNNING_GATE_LEAF_TEXTURE');
+    expect(puzzles).toContain('ensureKunningGateLeafTexture(this.scene)');
+    expect(puzzles).toContain('setOrigin(h.left ? 0 : 1, 0.5)');
+    expect(puzzles).toContain('setScale(Math.max(0.07, 1 - eased * 0.93), 1)');
+    expect(puzzles).not.toContain('kunningWoodLeafFace');
+    expect(puzzles).not.toContain('closedAngle');
     expect(puzzles).toContain('kunningWaterworksLayout');
     expect(puzzles).not.toContain('drawLionBody');
     expect(puzzles).not.toContain('drawLionBase');

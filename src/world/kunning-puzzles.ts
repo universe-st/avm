@@ -21,7 +21,6 @@ import { KUNNING_ACTIONS, KUNNING_NOTICES } from '../story/kunning-text';
 import { CiningLionVisual } from './cining-lion-art';
 import {
   CINING_PUZZLE_COLORS,
-  CINING_PUZZLE_TEXTURES,
   CiningWaterways,
   ensureCiningPuzzleTextures,
 } from './cining-puzzles-art';
@@ -39,6 +38,168 @@ export const KUNNING_INNER_GATE_REACH_TILES = 2.4;
 
 const TWO_PI = Math.PI * 2;
 
+/** 正殿内门/养心殿偏门专用：竖向朱漆金钉宫门门扇（2× 贴图 480×384，显示 240×192 设计 px）。 */
+export const KUNNING_GATE_LEAF_TEXTURE = 'kunning.palace.gate.leaf';
+
+function roundedLeafPath(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number): void {
+  const rr = Math.min(r, w / 2, h / 2);
+  ctx.beginPath();
+  ctx.moveTo(x + rr, y);
+  ctx.lineTo(x + w - rr, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + rr);
+  ctx.lineTo(x + w, y + h - rr);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - rr, y + h);
+  ctx.lineTo(x + rr, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - rr);
+  ctx.lineTo(x, y + rr);
+  ctx.quadraticCurveTo(x, y, x + rr, y);
+  ctx.closePath();
+}
+
+/**
+ * 2026-12-30：慈宁宫 `gateWoodLeaf` 是 320×96 的横置木闩板，复用到 5×2 格的正殿内门时
+ * 关着只像一条横在门槛上的红木条。坤宁宫改用专用竖向宫门扇：朱漆门板、描金横枋、鎏金门钉、
+ * 中央铜铺首衔环；关闭时两扇填满 5×2 格门洞，开启时绕左右门轴向门梃收拢（scaleX）。
+ */
+export function ensureKunningGateLeafTexture(scene: Phaser.Scene): void {
+  if (scene.textures.exists(KUNNING_GATE_LEAF_TEXTURE)) return;
+  const W = 480;
+  const H = 384;
+  const texture = scene.textures.createCanvas(KUNNING_GATE_LEAF_TEXTURE, W, H);
+  if (!texture) return;
+  const ctx = texture.context;
+  ctx.clearRect(0, 0, W, H);
+  ctx.fillStyle = '#3a120f';
+  roundedLeafPath(ctx, 2, 2, W - 4, H - 4, 14);
+  ctx.fill();
+  const lacquer = ctx.createLinearGradient(0, 8, 0, H - 8);
+  lacquer.addColorStop(0, '#a83727');
+  lacquer.addColorStop(0.45, '#93271c');
+  lacquer.addColorStop(1, '#761b15');
+  ctx.fillStyle = lacquer;
+  roundedLeafPath(ctx, 10, 10, W - 20, H - 20, 8);
+  ctx.fill();
+  ctx.save();
+  roundedLeafPath(ctx, 10, 10, W - 20, H - 20, 8);
+  ctx.clip();
+  const edge = ctx.createLinearGradient(10, 0, W - 10, 0);
+  edge.addColorStop(0, 'rgba(255,205,150,0.10)');
+  edge.addColorStop(0.08, 'rgba(0,0,0,0)');
+  edge.addColorStop(0.92, 'rgba(0,0,0,0.05)');
+  edge.addColorStop(1, 'rgba(0,0,0,0.24)');
+  ctx.fillStyle = edge;
+  ctx.fillRect(10, 10, W - 20, H - 20);
+  ctx.restore();
+  for (const x of [168, 312]) {
+    ctx.strokeStyle = 'rgba(66,18,14,0.65)';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(x, 16);
+    ctx.lineTo(x, H - 16);
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(226,120,88,0.20)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(x + 4, 16);
+    ctx.lineTo(x + 4, H - 16);
+    ctx.stroke();
+  }
+  for (const y of [94, 280]) {
+    ctx.fillStyle = '#5c1712';
+    ctx.fillRect(14, y, W - 28, 14);
+    ctx.fillStyle = 'rgba(238,196,112,0.58)';
+    ctx.fillRect(14, y, W - 28, 2);
+    ctx.fillRect(14, y + 12, W - 28, 2);
+  }
+  ctx.strokeStyle = 'rgba(232,188,104,0.55)';
+  ctx.lineWidth = 3;
+  roundedLeafPath(ctx, 22, 22, W - 44, H - 44, 5);
+  ctx.stroke();
+  const stud = (cx: number, cy: number, r: number): void => {
+    ctx.fillStyle = 'rgba(40,16,10,0.45)';
+    ctx.beginPath();
+    ctx.arc(cx + 1.5, cy + 3, r + 1.5, 0, Math.PI * 2);
+    ctx.fill();
+    const g = ctx.createRadialGradient(cx - r * 0.35, cy - r * 0.4, r * 0.15, cx, cy, r);
+    g.addColorStop(0, '#fff2c0');
+    g.addColorStop(0.45, '#e6b552');
+    g.addColorStop(1, '#8f5a1c');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(88,52,18,0.9)';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.fillStyle = 'rgba(255,246,214,0.85)';
+    ctx.beginPath();
+    ctx.arc(cx - r * 0.3, cy - r * 0.35, r * 0.22, 0, Math.PI * 2);
+    ctx.fill();
+  };
+  for (const cy of [138, 196, 254]) {
+    for (const cx of [74, 166, 314, 406]) stud(cx, cy, 13);
+  }
+  const kx = 240;
+  const ky = 196;
+  ctx.fillStyle = 'rgba(36,14,9,0.5)';
+  ctx.beginPath();
+  ctx.arc(kx + 2, ky + 4, 48, 0, Math.PI * 2);
+  ctx.fill();
+  const plate = ctx.createRadialGradient(kx - 10, ky - 12, 4, kx, ky, 42);
+  plate.addColorStop(0, '#d9a646');
+  plate.addColorStop(0.6, '#9a6a26');
+  plate.addColorStop(1, '#5c3914');
+  ctx.fillStyle = plate;
+  ctx.beginPath();
+  ctx.arc(kx, ky, 42, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = '#f0c56d';
+  ctx.lineWidth = 3;
+  ctx.stroke();
+  ctx.strokeStyle = '#f6d98f';
+  ctx.lineWidth = 8;
+  ctx.beginPath();
+  ctx.arc(kx, ky + 8, 27, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.strokeStyle = 'rgba(72,40,12,0.75)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.arc(kx, ky + 8, 31, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(kx, ky + 8, 23, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.fillStyle = '#b88432';
+  ctx.beginPath();
+  ctx.arc(kx, ky, 11, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#f5d487';
+  ctx.beginPath();
+  ctx.arc(kx - 3, ky - 3, 3.2, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = 'rgba(232,188,104,0.95)';
+  for (let k = 0; k < 4; k += 1) {
+    const a = (k * Math.PI) / 2 + Math.PI / 4;
+    ctx.beginPath();
+    ctx.ellipse(240 + Math.cos(a) * 11, 52 + Math.sin(a) * 8, 7, 4, a, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.beginPath();
+  ctx.arc(240, 52, 5, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(232,188,104,0.42)';
+  ctx.lineWidth = 3;
+  roundedLeafPath(ctx, 46, 306, W - 92, 50, 5);
+  ctx.stroke();
+  const foot = ctx.createLinearGradient(0, H - 40, 0, H - 8);
+  foot.addColorStop(0, 'rgba(0,0,0,0)');
+  foot.addColorStop(1, 'rgba(20,8,6,0.45)');
+  ctx.fillStyle = foot;
+  ctx.fillRect(12, H - 40, W - 24, 30);
+  texture.refresh();
+  scene.textures.get(KUNNING_GATE_LEAF_TEXTURE).setFilter(Phaser.Textures.FilterMode.LINEAR);
+}
+
 interface LionEntry {
   readonly index: number;
   readonly x: number;
@@ -49,8 +210,7 @@ interface LionEntry {
 interface DoorLeaf {
   readonly container: Phaser.GameObjects.Container;
   readonly image: Phaser.GameObjects.Image;
-  readonly closedAngle: number;
-  readonly openAngle: number;
+  readonly left: boolean;
 }
 
 interface GateVisual {
@@ -151,6 +311,7 @@ export class KunningPuzzles {
     this.soulVisible = areKunningLionsAligned(ctx.state.lions);
 
     ensureCiningPuzzleTextures(this.scene);
+    ensureKunningGateLeafTexture(this.scene);
     this.waterLayout = kunningWaterworksLayout(ctx.room, this.tile);
 
     // 池面暖金涟漪提示（在底图水层/锦鲤/荷叶之上，仍低于雾与角色）。
@@ -193,8 +354,8 @@ export class KunningPuzzles {
 
     // 金粉/火星/水花粒子。
     this.fxGraphics = this.scene.add.graphics().setDepth(LAYERS.effects);
-    // 心防光膜（在门洞竖立，由 drawBarrier 管理显隐与 gateReveal alpha）。
-    this.barrier = this.scene.add.graphics().setDepth(characterDepth(22 * this.tile, this.mapHeight) + 3);
+    // 心防光膜（在门洞竖立，由 drawBarrier 管理显隐与 gateReveal alpha）；depth 在门扇之上、门前角色之下。
+    this.barrier = this.scene.add.graphics().setDepth(characterDepth(22 * this.tile + this.tile * 0.5, this.mapHeight) + 3);
     this.barrier.setVisible(false);
 
     this.innerGate = this.buildGate(KUNNING_GATES.inner, 'inner');
@@ -248,38 +409,33 @@ export class KunningPuzzles {
     const rows = maxR - minR + 1;
     const opening = cols * tile;
     const centerX = (minC + cols / 2) * tile;
-    // 门轴铰链线：内门两排深（rows 21–22），放在 row 21 下缘与白石门槛交界（row 21.75），
-    // 闭合双扇恰好落在门内暗影前室之前、白石底槛之上；开启后向内（北）贴着两侧朱红门梃。
-    const hingeY = (minR + (rows > 1 ? 0.75 : 0.5)) * tile;
+    // 2026-12-30：门扇改为竖向双扇宫门，填满整个门洞（内门 5×2 格，偏门 3×1 格）。
+    // 铰链轴位于门洞左右门梃、高度方向居中：闭合两扇在中间合缝，开启时绕左右门轴收拢成窄边。
+    const hingeY = (minR + rows / 2) * tile;
+    const leafHeight = rows * tile;
     const thickness = tile * 0.42;
     // 门扇作为立体物件放进 characterDepth 表（高于雾层），alpha 走 gateAlpha 雾态收敛；
     // 放在雾层下会被近门白雾/已探索薄雾洗掉，导致玩家贴门看不到木门。
-    const depth = characterDepth(hingeY + thickness * 0.35, this.mapHeight);
+    const depth = characterDepth(hingeY + leafHeight * 0.22, this.mapHeight);
 
-    const glow = this.scene.add.graphics().setDepth(depth - 3);
-    const frame = this.scene.add.graphics().setDepth(depth - 2);
+    const glow = this.scene.add.graphics().setDepth(depth - 2);
+    const frame = this.scene.add.graphics().setDepth(depth - 1);
     this.drawGateFrame(frame, centerX, hingeY, opening, thickness);
 
-    // 从 `gateWoodLeaf`（320×96，左端 32px 铰链留边）切出纯门扇面作为纹理帧，确保铰链严丝合缝。
-    const textureKey = CINING_PUZZLE_TEXTURES.gateWoodLeaf;
-    const frameName = 'kunningWoodLeafFace';
-    const texture = this.scene.textures.get(textureKey);
-    if (!texture.has(frameName)) texture.add(frameName, 0, 32, 0, 282, 96);
-
     const leafLength = opening / 2;
-    const hinges: readonly { x: number; closed: number; open: number; flip: boolean }[] = [
-      { x: centerX - opening / 2, closed: 0, open: -Math.PI / 2, flip: false },
-      { x: centerX + opening / 2, closed: Math.PI, open: (Math.PI * 3) / 2, flip: true },
+    const hinges: readonly { x: number; left: boolean }[] = [
+      { x: centerX - opening / 2, left: true },
+      { x: centerX + opening / 2, left: false },
     ];
     const leaves: DoorLeaf[] = hinges.map((h) => {
-      const container = this.scene.add.container(h.x, hingeY).setDepth(depth).setRotation(h.closed);
+      const container = this.scene.add.container(h.x, hingeY).setDepth(depth);
       const image = this.scene.add
-        .image(0, 0, textureKey, frameName)
-        .setOrigin(0, 0.5)
-        .setDisplaySize(leafLength, thickness);
-      if (h.flip) image.setFlipY(true);
+        .image(0, 0, KUNNING_GATE_LEAF_TEXTURE)
+        .setOrigin(h.left ? 0 : 1, 0.5)
+        .setDisplaySize(leafLength, leafHeight);
+      if (!h.left) image.setFlipX(true);
       container.add(image);
-      return { container, image, closedAngle: h.closed, openAngle: h.open };
+      return { container, image, left: h.left };
     });
 
     return {
@@ -287,7 +443,7 @@ export class KunningPuzzles {
       y: hingeY,
       hingeY,
       tileW: opening,
-      tileH: rows * tile,
+      tileH: leafHeight,
       cellKeys: tileKeysOf(cells),
       frame,
       leaves,
@@ -727,10 +883,9 @@ export class KunningPuzzles {
       return;
     }
     const x = this.innerGate.x;
-    const baseY = this.innerGate.hingeY + this.tile * 0.22;
-    const w = this.innerGate.tileW * 0.95;
-    const h = this.tile * 1.2;
-    const topY = baseY - h;
+    const w = this.innerGate.tileW * 0.94;
+    const h = this.innerGate.tileH * 0.9;
+    const topY = this.innerGate.hingeY - h / 2;
     const revealAlpha = this.gateReveal === 'full' ? 1 : 0.4;
     const pulse = this.ctx.reduced ? 0.5 : 0.5 + 0.5 * Math.sin(this.time * 0.0032);
     const flash = this.barrierFlash;
@@ -793,7 +948,8 @@ export class KunningPuzzles {
       }
       const eased = easeOutCubic(gate.open);
       for (const leaf of gate.leaves) {
-        leaf.container.setRotation(leaf.closedAngle + (leaf.openAngle - leaf.closedAngle) * eased);
+        // 绕左右门轴收拢：关闭填满门洞，开启时门扇宽度按 cos 投影压窄成门梃旁的一条边。
+        leaf.container.setScale(Math.max(0.07, 1 - eased * 0.93), 1);
       }
       const reveal = this.gateAlpha(gate.cellKeys);
       for (const leaf of gate.leaves) {
@@ -802,11 +958,17 @@ export class KunningPuzzles {
       gate.frame.setAlpha(reveal).setVisible(reveal > 0.02);
       gate.glow.clear();
       if (reveal > 0.02 && eased > 0.02) {
-        gate.glow.setDepth(characterDepth(gate.hingeY + 12, this.mapHeight) - 4);
-        gate.glow.fillStyle(0xffd98e, 0.24 * eased * reveal);
-        gate.glow.fillRoundedRect(gate.x - gate.tileW * 0.46, gate.hingeY - 8, gate.tileW * 0.92, gate.tileH * 0.8 + 16, 14);
+        gate.glow.setDepth(characterDepth(gate.hingeY + gate.tileH * 0.22, this.mapHeight) - 4);
         gate.glow.fillStyle(0xffd98e, 0.22 * eased * reveal);
-        gate.glow.fillEllipse(gate.x, gate.hingeY + gate.tileH * 0.25, gate.tileW * 0.86, gate.tileH * 0.45);
+        gate.glow.fillRoundedRect(
+          gate.x - gate.tileW * 0.44,
+          gate.hingeY - gate.tileH * 0.44,
+          gate.tileW * 0.88,
+          gate.tileH * 0.88,
+          16,
+        );
+        gate.glow.fillStyle(0xffd98e, 0.20 * eased * reveal);
+        gate.glow.fillEllipse(gate.x, gate.hingeY + gate.tileH * 0.28, gate.tileW * 0.8, gate.tileH * 0.34);
       }
       gate.glow.setVisible(reveal > 0.02 && eased > 0.02);
     }

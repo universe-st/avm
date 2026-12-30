@@ -3324,7 +3324,6 @@ export const BUNDLES: Record<BundleId, BundleDef> = {
       { key: 'img.map.ch01.kunning.terrain18', kind: 'image', url: 'assets/img/map/ch01/kunning/terrain-18.webp', required: false, label: '坤宁宫底图块 18（16×18 格）', tags: ['map', 'kunning'] },
       { key: 'img.map.ch01.kunning.terrain19', kind: 'image', url: 'assets/img/map/ch01/kunning/terrain-19.webp', required: false, label: '坤宁宫底图块 19（16×18 格）', tags: ['map', 'kunning'] },
       // 假山/绿篱/石宫灯/海棠树/芦苇/牡丹/玉簪复用 ch01.cining 立物（ch01Kunning.requires 已含 ch01.cining）。
-      { key: 'img.map.ch01.kunning.standee.stele', kind: 'image', url: 'assets/img/map/ch01/kunning/standees/stele.webp', required: false, label: '坤宁宫立物 · 宫规残碑', tags: ['map', 'kunning', 'standee'] },
       { key: 'img.map.ch01.kunning.standee.edictPile', kind: 'image', url: 'assets/img/map/ch01/kunning/standees/edict-pile.webp', required: false, label: '坤宁宫立物 · 御笔废谕纸堆', tags: ['map', 'kunning', 'standee'] },
       { key: 'img.map.ch01.kunning.standee.flowerpot', kind: 'image', url: 'assets/img/map/ch01/kunning/standees/flowerpot.webp', required: false, label: '坤宁宫立物 · 青花海棠花缸', tags: ['map', 'kunning', 'standee'] },
       { key: 'img.map.ch01.kunning.standee.censer', kind: 'image', url: 'assets/img/map/ch01/kunning/standees/censer.webp', required: false, label: '坤宁宫立物 · 青铜御鼎香炉', tags: ['map', 'kunning', 'standee'] },

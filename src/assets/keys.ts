@@ -1564,10 +1564,7 @@ export const KUNNING_ASSET_KEYS = {
       flowerpot: 'img.map.ch01.kunning.standee.flowerpot',
       censer: 'img.map.ch01.kunning.standee.censer',
       crane: 'img.map.ch01.kunning.standee.crane',
-      stele: 'img.map.ch01.kunning.standee.stele',
       edictPile: 'img.map.ch01.kunning.standee.edictPile',
-      // 废稿匣复用御膳房 / 慈宁宫同款宝箱素材（同一张 chest_closed.png，用户拍板）。
-      draftBox: CH01_KITCHEN_ASSET_KEYS.chest.closed,
     } as const,
     /** 莲池水面荷叶莲花簇（正俯视 AI 透明图，运行时贴在水面层）。 */
     lotusCluster: 'img.map.ch01.kunning.lotusCluster',

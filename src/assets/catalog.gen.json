@@ -1295,68 +1295,65 @@
   "assets/img/map/ch01/kunning/standees/flowerpot.webp": {
     "bytes": 12230
   },
-  "assets/img/map/ch01/kunning/standees/stele.webp": {
-    "bytes": 5416
-  },
   "assets/img/map/ch01/kunning/terrain-0.webp": {
-    "bytes": 118276
+    "bytes": 81718
   },
   "assets/img/map/ch01/kunning/terrain-1.webp": {
-    "bytes": 180558
+    "bytes": 177860
   },
   "assets/img/map/ch01/kunning/terrain-10.webp": {
-    "bytes": 100710
+    "bytes": 100702
   },
   "assets/img/map/ch01/kunning/terrain-11.webp": {
-    "bytes": 113080
+    "bytes": 143648
   },
   "assets/img/map/ch01/kunning/terrain-12.webp": {
-    "bytes": 91704
+    "bytes": 149162
   },
   "assets/img/map/ch01/kunning/terrain-13.webp": {
-    "bytes": 87868
+    "bytes": 125568
   },
   "assets/img/map/ch01/kunning/terrain-14.webp": {
-    "bytes": 77262
+    "bytes": 107792
   },
   "assets/img/map/ch01/kunning/terrain-15.webp": {
-    "bytes": 129958
+    "bytes": 153996
   },
   "assets/img/map/ch01/kunning/terrain-16.webp": {
-    "bytes": 95998
+    "bytes": 132482
   },
   "assets/img/map/ch01/kunning/terrain-17.webp": {
-    "bytes": 124620
+    "bytes": 113486
   },
   "assets/img/map/ch01/kunning/terrain-18.webp": {
-    "bytes": 115996
+    "bytes": 107690
   },
   "assets/img/map/ch01/kunning/terrain-19.webp": {
-    "bytes": 101754
+    "bytes": 110580
   },
   "assets/img/map/ch01/kunning/terrain-2.webp": {
-    "bytes": 170178
+    "bytes": 169534
   },
   "assets/img/map/ch01/kunning/terrain-3.webp": {
-    "bytes": 130386
+    "bytes": 92114
   },
   "assets/img/map/ch01/kunning/terrain-4.webp": {
-    "bytes": 154890
+    "bytes": 116824
   },
   "assets/img/map/ch01/kunning/terrain-5.webp": {
-    "bytes": 99450
+    "bytes": 97402
   },
   "assets/img/map/ch01/kunning/terrain-6.webp": {
-    "bytes": 86488
+    "bytes": 97654
   },
   "assets/img/map/ch01/kunning/terrain-7.webp": {
-    "bytes": 99690
+    "bytes": 145252
   },
   "assets/img/map/ch01/kunning/terrain-8.webp": {
-    "bytes": 95928
+    "bytes": 152162
   },
   "assets/img/map/ch01/kunning/terrain-9.webp": {
-    "bytes": 104020
+    "bytes": 104448
   },
   "assets/img/map/palace/hall.png": {
     "bytes": 2544329

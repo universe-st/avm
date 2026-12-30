@@ -64,7 +64,7 @@ SEED = 20261230
 
 # 立物 name → (源图相对仓库路径, 运行时资源 key 字符串)
 # 复用慈宁宫立物直接用 cining 路径与 'img.map.ch01.cining.standee.xxx' key（运行时从 ch01.cining 纹理取图）；
-# draft-box 复用御膳房旧宝箱 chest_closed.png。源图一律只读、不改写、不缩放覆盖原文件。
+# 坤宁宫专属立物用 kunning/standees/ 原生透明图。源图一律只读、不改写、不缩放覆盖原文件。
 STANDEE_SOURCES: dict[str, tuple[str, str]] = {
     "rockery": ("public/assets/img/map/ch01/cining/standees/rockery.webp", "img.map.ch01.cining.standee.rockery"),
     "hedge": ("public/assets/img/map/ch01/cining/standees/hedge-h.webp", "img.map.ch01.cining.standee.hedgeH"),
@@ -79,11 +79,8 @@ STANDEE_SOURCES: dict[str, tuple[str, str]] = {
     "censer": ("public/assets/img/map/ch01/kunning/standees/censer.webp", "img.map.ch01.kunning.standee.censer"),
     "crane": ("public/assets/img/map/ch01/kunning/standees/crane.webp", "img.map.ch01.kunning.standee.crane"),
     "edict-pile": ("public/assets/img/map/ch01/kunning/standees/edict-pile.webp", "img.map.ch01.kunning.standee.edictPile"),
-    "stele": ("public/assets/img/map/ch01/kunning/standees/stele.webp", "img.map.ch01.kunning.standee.stele"),
-    "draft-box": ("public/assets/img/ui/ch01/kitchen/chest_closed.png", "img.ui.ch01.kitchen.chest.closed"),
 }
 STANDEE_KEY = {name: key for name, (_path, key) in STANDEE_SOURCES.items()}
-CHEST_CLOSED_PNG = ROOT / STANDEE_SOURCES["draft-box"][0]
 
 _SPRITE_CACHE: dict[str, Image.Image] = {}
 
@@ -807,6 +804,11 @@ def draw_courtyard_walls(img: Image.Image, wall_cells: set[tuple[int, int]], all
             bc.rect((0, H - 4, W, H), fill=(182, 180, 166, 255))
             bc.line([(0, H - 4), (W, H - 4)], fill=(110, 110, 100, 255), width=1)
         img.alpha_composite(bim, (x0, y0))
+        # 2026-12-30：真实断开端补汉白玉端柱 + 黛瓦帽（不再让墙段平头截断像倒地的红白栏杆）
+        if all((cc, r0 - 1) not in all_walls for cc in range(c0, c1 + 1)):
+            _pier_v(x0, x1, y0, True)
+        if all((cc, r1 + 1) not in all_walls for cc in range(c0, c1 + 1)):
+            _pier_v(x0, x1, y1, False)
 
     def draw_h_band(c0: int, r0: int, c1: int, r1: int) -> None:
         x0, y0, x1, y1 = c0 * S, r0 * S, (c1 + 1) * S, (r1 + 1) * S
@@ -868,6 +870,46 @@ def draw_courtyard_walls(img: Image.Image, wall_cells: set[tuple[int, int]], all
         if all((c1 + 1, rr) not in all_walls for rr in range(r0, r1 + 1)):
             bc.line([(W - 1, 0), (W - 1, H)], fill=(32, 44, 48, 200), width=2)
         img.alpha_composite(bim, (x0, y0))
+        if all((c0 - 1, rr) not in all_walls for rr in range(r0, r1 + 1)):
+            _pier_h(x0, y0, y1, True)
+        if all((c1 + 1, rr) not in all_walls for rr in range(r0, r1 + 1)):
+            _pier_h(x1, y0, y1, False)
+
+    def _pier_v(x0: int, x1: int, y_edge: int, top: bool) -> None:
+        """竖向墙自由端：白石端柱（宽随墙厚、高 24 源 px）+ 端头黛瓦帽，压住原来 4px 的平切封口。"""
+        pw, ph = x1 - x0, 24
+        px0, px1 = x0 + 1, x1 - 1
+        py0 = y_edge if top else y_edge - ph
+        py1 = py0 + ph
+        layer = Image.new("RGBA", img.size, (0, 0, 0, 0))
+        dd = ImageDraw.Draw(layer)
+        dd.rounded_rectangle((px0 + 2, py0 + 3, px1 + 2, py1 + 3), radius=4, fill=(10, 16, 22, 80))
+        dd.rounded_rectangle((px0, py0 + 4, px1, py1), radius=4, fill=rgba((196, 192, 178)))
+        dd.rounded_rectangle((px0 + 3, py0 + 8, px1 - 3, py1 - 3), radius=3, fill=rgba((228, 224, 208)))
+        dd.line((px0 + 4, py0 + 10, px1 - 4, py0 + 10), fill=rgba((250, 246, 232), 190), width=1)
+        cap = (px0 - 1, py0, px1 + 1, py0 + 9) if top else (px0 - 1, py1 - 9, px1 + 1, py1)
+        dd.rounded_rectangle(cap, radius=3, fill=rgba((58, 80, 88)))
+        dd.line((cap[0] + 3, cap[1] + 2, cap[2] - 3, cap[1] + 2), fill=rgba((138, 158, 160), 210), width=1)
+        dd.line((cap[0] + 2, cap[3] - 1, cap[2] - 2, cap[3] - 1), fill=rgba((22, 34, 40), 190), width=1)
+        img.alpha_composite(layer)
+
+    def _pier_h(x_edge: int, y0: int, y1: int, left: bool) -> None:
+        """横向墙自由端：白石端柱（宽 24 源 px、高随墙厚）+ 端头黛瓦帽。"""
+        pw, ph = 24, y1 - y0
+        px0 = x_edge if left else x_edge - pw
+        px1 = px0 + pw
+        py0, py1 = y0 + 1, y1 - 1
+        layer = Image.new("RGBA", img.size, (0, 0, 0, 0))
+        dd = ImageDraw.Draw(layer)
+        dd.rounded_rectangle((px0 + 2, py0 + 3, px1 + 2, py1 + 3), radius=4, fill=(10, 16, 22, 80))
+        dd.rounded_rectangle((px0 + 4, py0, px1, py1), radius=4, fill=rgba((196, 192, 178)))
+        dd.rounded_rectangle((px0 + 8, py0 + 3, px1 - 3, py1 - 3), radius=3, fill=rgba((228, 224, 208)))
+        dd.line((px0 + 10, py0 + 4, px0 + 10, py1 - 4), fill=rgba((250, 246, 232), 190), width=1)
+        cap = (px0, py0 - 1, px0 + 9, py1 + 1) if left else (px1 - 9, py0 - 1, px1, py1 + 1)
+        dd.rounded_rectangle(cap, radius=3, fill=rgba((58, 80, 88)))
+        dd.line((cap[0] + 2, cap[1] + 3, cap[0] + 2, cap[3] - 3), fill=rgba((138, 158, 160), 210), width=1)
+        dd.line((cap[2] - 1, cap[1] + 2, cap[2] - 1, cap[3] - 2), fill=rgba((22, 34, 40), 190), width=1)
+        img.alpha_composite(layer)
 
     for band in sorted(v_bands, key=lambda b: (b[1], b[0])):
         draw_v_band(*band)
@@ -918,153 +960,203 @@ def draw_skywell_lanes(img: Image.Image, lane_cells: set[tuple[int, int]], roof_
     img.alpha_composite(layer)
 
 
-# ------------------------------------------------------------------ 深黛筒瓦屋面分块（带正脊/吻兽/垂脊/瓦当/檐廊/天井）
+# ------------------------------------------------------------------ 深黛筒瓦屋面分块（悬山青瓦 · 大瓦垄 · 正脊吻兽 · 檐口瓦当）
 def draw_slate_roof_block(img: Image.Image, box_tiles: tuple[int, int, int, int], *,
                           facing: str = "south", seed_off: int = 0) -> None:
+    """2026-12-30 二次审图重绘：去掉旧版放射状斜脊细线（实机像空调散热片/铁皮雨棚），
+    改为传统悬山青瓦屋面：一条正脊、两坡平行大瓦垄（间距约 9.5 源 px = 19 设计 px）、
+    横向瓦节、正脊吻兽、檐口朱红檐板 + 瓦当圆盘 + 白石滴水。全部 2× 超采样一次合成。"""
     c0, r0, c1, r1 = box_tiles
     x0, y0, x1, y1 = c0 * S, r0 * S, (c1 + 1) * S, (r1 + 1) * S
     W, H = x1 - x0, y1 - y0
-    u = D2(W, H)
     rng = rng_for(SEED, 600, seed_off, c0, r0)
-    eave_d = 20.0
+    sc = 2
+    lay = Image.new("RGBA", (W * sc, H * sc), (0, 0, 0, 0))
+    d = ImageDraw.Draw(lay, "RGBA")
 
-    def tile_slope_quad(pts, top_a, top_b, bot_a, bot_b, n_ribs, lighter: bool, seed: int = 0):
-        """筒瓦坡面：渐变底 + 独立瓦垄层 + 独立节纹层，逐层 source-over 合成，alpha 恒为不透明。"""
-        mask = Image.new("L", u.img.size, 0)
-        md = ImageDraw.Draw(mask)
-        md.polygon([(int(round(px * 2)), int(round(py * 2))) for px, py in pts], fill=255)
-        base_im = Image.new("RGBA", u.img.size, (0, 0, 0, 0))
-        bd = ImageDraw.Draw(base_im)
-        ys = [pt[1] for pt in pts]
-        ymin, ymax = min(ys), max(ys)
-        c_top = (62, 86, 94) if lighter else (44, 62, 70)
-        c_bot = (80, 106, 112) if lighter else (56, 76, 84)
-        y0p, y1p = int(max(0, ymin * 2)), int(min(u.h, ymax * 2 + 4))
-        for py in range(y0p, y1p):
-            t = min(1.0, max(0.0, (py / 2 - ymin) / max(1.0, ymax - ymin)))
-            col = mix3(c_top, c_bot, t)
-            bd.line((0, py, u.w, py), fill=col + (255,), width=1)
+    def pp(pts):
+        return [(int(round(x * sc)), int(round(y * sc))) for x, y in pts]
 
-        rib_layer = Image.new("RGBA", u.img.size, (0, 0, 0, 0))
-        rd = ImageDraw.Draw(rib_layer)
-        for i in range(n_ribs + 1):
-            f = i / n_ribs
-            tx0 = top_a[0] + (top_b[0] - top_a[0]) * f
-            ty0 = top_a[1] + (top_b[1] - top_a[1]) * f
-            tx1 = bot_a[0] + (bot_b[0] - bot_a[0]) * f
-            ty1 = bot_a[1] + (bot_b[1] - bot_a[1]) * f
-            rd.line(((tx0 * 2, ty0 * 2), (tx1 * 2, ty1 * 2)), fill=(22, 36, 42, 135), width=2)
-            rd.line((((tx0 + 1.8) * 2, ty0 * 2), ((tx1 + 1.8) * 2, ty1 * 2)), fill=(118, 144, 150, 135), width=2)
-        base_im.alpha_composite(rib_layer)
+    def line(pts, fill, width=1.0):
+        d.line(pp(pts), fill=fill, width=max(1, int(round(width * sc))))
 
-        ov = Image.new("RGBA", u.img.size, (0, 0, 0, 0))
-        od = ImageDraw.Draw(ov)
-        for i in range(0, n_ribs, 2):
-            f = i / n_ribs
-            tx0 = top_a[0] + (top_b[0] - top_a[0]) * f
-            ty0 = top_a[1] + (top_b[1] - top_a[1]) * f
-            tx1 = bot_a[0] + (bot_b[0] - bot_a[0]) * f
-            ty1 = bot_a[1] + (bot_b[1] - bot_a[1]) * f
-            for k in range(1, 7):
-                t = (k + (i % 2) * 0.4) / 7.0
-                px = tx0 + (tx1 - tx0) * t
-                py = ty0 + (ty1 - ty0) * t
-                od.arc(((px - 3) * 2, (py - 1.6) * 2, (px + 3) * 2, (py + 2.2) * 2), 15, 165, fill=(24, 40, 46, 65), width=1)
-        base_im.alpha_composite(ov)
-        alpha_composite_masked(u.img, base_im, mask)
+    def rect(box, fill=None, outline=None, width=1.0):
+        d.rectangle([int(round(v * sc)) for v in box], fill=fill, outline=outline, width=max(1, int(round(width * sc))))
 
-    # 屋面底层：深黛筒瓦底（带瓦垄，绝不露出棕色底板或棕三角）
-    u.rect((0, 0, W, H), fill=(46, 64, 72, 255))
-    base_ribs = D2(W, H)
-    for sx in range(4, int(W) - 2, 7):
-        base_ribs.line(((sx, 0), (sx, H)), fill=(28, 42, 48, 160), width=1)
-        base_ribs.line(((sx + 2, 0), (sx + 2, H)), fill=(86, 110, 116, 110), width=1)
-    u.img.alpha_composite(base_ribs.img)
+    def ellipse(box, fill=None, outline=None, width=1.0):
+        d.ellipse([int(round(v * sc)) for v in box], fill=fill, outline=outline, width=max(1, int(round(width * sc))))
 
-    if W >= H:
-        ry = H * 0.33 if facing != "north" else H * 0.67
-        if facing == "north":
-            rx0, rx1 = W * 0.19, W * 0.81
-            tile_slope_quad([(rx0, ry), (rx1, ry), (W - 3, eave_d), (3, eave_d)], (rx0, ry), (rx1, ry), (3, eave_d), (W - 3, eave_d), int(W / 7.5), True, seed=1)
-            tile_slope_quad([(3, H - 2), (W - 3, H - 2), (rx1, ry), (rx0, ry)], (3, H - 2), (W - 3, H - 2), (rx0, ry), (rx1, ry), int(W / 8), False, seed=2)
-            tile_slope_quad([(rx0, ry), (3, H - 2), (3, eave_d)], (rx0, ry), (rx0, ry), (3, H - 2), (3, eave_d), 14, False, seed=3)
-            tile_slope_quad([(rx1, ry), (W - 3, H - 2), (W - 3, eave_d)], (rx1, ry), (rx1, ry), (W - 3, H - 2), (W - 3, eave_d), 14, False, seed=4)
+    def poly(pts, fill=None, outline=None, width=1.0):
+        p2 = pp(pts)
+        d.polygon(p2, fill=fill)
+        if outline is not None:
+            d.line(p2 + [p2[0]], fill=outline, width=max(1, int(round(width * sc))))
+
+    def grad_y(a: float, b: float, c_top, c_bot, xa: float = 2.0, xb: float | None = None) -> None:
+        xb = (W - 2.0) if xb is None else xb
+        ya, yb = int(round(a * sc)), int(round(b * sc))
+        xa2, xb2 = int(round(xa * sc)), int(round(xb * sc))
+        for py in range(ya, max(ya, yb)):
+            t = (py - ya) / max(1, yb - ya - 1)
+            col = jitter3(mix3(c_top, c_bot, t), rng, 2)
+            d.line((xa2, py, xb2, py), fill=col + (255,), width=1)
+
+    def grad_x(a: float, b: float, c_l, c_r, ya: float = 2.0, yb: float | None = None) -> None:
+        yb = (H - 2.0) if yb is None else yb
+        xa, xb = int(round(a * sc)), int(round(b * sc))
+        ya2, yb2 = int(round(ya * sc)), int(round(yb * sc))
+        for px in range(xa, max(xa, xb)):
+            t = (px - xa) / max(1, xb - xa - 1)
+            col = jitter3(mix3(c_l, c_r, t), rng, 2)
+            d.line((px, ya2, px, yb2), fill=col + (255,), width=1)
+
+    # 整块深黛底（绝不露棕底板）
+    rect((0, 0, W, H), fill=(34, 50, 58, 255))
+
+    H_ORIENT = W >= H + 0.5
+    if H_ORIENT:
+        ridge_y = H * 0.36 if facing != "north" else H * 0.64
+        eave_south = facing != "north"
+        eave_band = 14.0
+        if eave_south:
+            far = (2.0, ridge_y - 4.6)
+            near = (ridge_y + 4.6, H - eave_band - 1.0)
+            grad_y(far[0], far[1] + 1, (33, 49, 57), (45, 64, 72))
+            grad_y(near[0], near[1] + 1, (56, 78, 86), (73, 97, 104))
+            slopes = [far, near]
         else:
-            # 四坡严丝合缝拼接：顶边 (3,2)–(W-3,2)、檐边 (3,H-eave_d)–(W-3,H-eave_d)，四角零棕洞
-            rx0, rx1 = W * 0.21, W * 0.79
-            tile_slope_quad([(3, 2), (W - 3, 2), (rx1, ry), (rx0, ry)], (3, 2), (W - 3, 2), (rx0, ry), (rx1, ry), int(W / 8.2), False, seed=10)
-            tile_slope_quad([(rx0, ry), (3, 2), (3, H - eave_d)], (rx0, ry), (rx0, ry), (3, 2), (3, H - eave_d), 16, False, seed=11)
-            tile_slope_quad([(rx1, ry), (W - 3, 2), (W - 3, H - eave_d)], (rx1, ry), (rx1, ry), (W - 3, 2), (W - 3, H - eave_d), 16, False, seed=12)
-            tile_slope_quad([(rx0, ry), (rx1, ry), (W - 3, H - eave_d), (3, H - eave_d)], (rx0, ry), (rx1, ry), (3, H - eave_d), (W - 3, H - eave_d), int(W / 7.4), True, seed=13)
+            near = (eave_band + 1.0, ridge_y - 4.6)
+            far = (ridge_y + 4.6, H - 2.0)
+            grad_y(near[0], near[1] + 1, (68, 92, 100), (51, 71, 79))
+            grad_y(far[0], far[1] + 1, (44, 62, 70), (35, 51, 59))
+            slopes = [near, far]
 
-        def hip_line(p0, p1):
-            u.line((p0, p1), fill=(22, 34, 40, 240), width=5)
-            u.line((p0, p1), fill=(72, 94, 102, 255), width=3.2)
-            u.line(((p0[0] - 0.7, p0[1] - 0.7), (p1[0] - 0.7, p1[1] - 0.7)), fill=(140, 162, 164, 200), width=1.1)
+        inset = 5.0
+        n_rib = max(4, int(round((W - 2 * inset) / 9.5)))
+        step = (W - 2 * inset) / n_rib
+        for st, ed in slopes:
+            n_row = max(1, int(round((ed - st) / 9.0)))
+            for k in range(1, n_row):
+                yy = st + (ed - st) * k / n_row
+                line([(2.5, yy), (W - 2.5, yy)], fill=(16, 28, 34, 42), width=0.8)
+            for i in range(n_rib + 1):
+                xx = inset + step * i
+                line([(xx - 1.0, st), (xx - 1.0, ed)], fill=(18, 30, 36, 140), width=1.25)
+                line([(xx + 1.25, st), (xx + 1.25, ed)], fill=(134, 158, 162, 100), width=1.0)
+                for k in range(1, n_row):
+                    yy = st + (ed - st) * k / n_row
+                    line([(xx - 1.8, yy), (xx + 2.0, yy)], fill=(16, 28, 34, 85), width=1.0)
 
-        if facing != "north":
-            hip_line((rx0, ry), (3, H - eave_d))
-            hip_line((rx1, ry), (W - 3, H - eave_d))
+        # 正脊 + 吻兽端饰
+        rect((6, ridge_y - 4.6, W - 6, ridge_y + 4.6), fill=(31, 47, 55, 255), outline=(15, 27, 33, 255), width=1.2)
+        rect((8, ridge_y - 3.5, W - 8, ridge_y - 1.7), fill=(100, 122, 128, 225))
+        line([(7, ridge_y + 2.8), (W - 7, ridge_y + 2.8)], fill=(15, 27, 33, 215), width=1.0)
+        tick = max(7.0, step * 0.8)
+        xx = 17.0
+        while xx < W - 15:
+            line([(xx, ridge_y - 1.4), (xx, ridge_y + 1.9)], fill=(20, 34, 40, 150), width=0.9)
+            xx += tick
+        for ex, sgn in ((11.0, 1.0), (W - 11.0, -1.0)):
+            poly([(ex - sgn * 3.0, ridge_y + 4.6), (ex - sgn * 4.0, ridge_y - 3.5), (ex + sgn * 0.5, ridge_y - 10.5),
+                  (ex + sgn * 5.0, ridge_y - 9.0), (ex + sgn * 6.4, ridge_y - 2.5), (ex + sgn * 3.8, ridge_y + 4.6)],
+                 fill=(58, 80, 88, 255), outline=(15, 27, 33, 240), width=1.1)
+            line([(ex + sgn * 0.4, ridge_y - 0.5), (ex + sgn * 2.2, ridge_y - 8.0)], fill=(154, 174, 172, 185), width=1.0)
+
+        # 两侧山墙压边（深黛色，不再用浅灰外框把屋面围成「垫子」）
+        rect((0, 2, 3.2, H - 2), fill=(44, 62, 70, 255))
+        rect((W - 3.2, 2, W, H - 2), fill=(52, 72, 80, 255))
+        line([(1.1, 4), (1.1, H - 4)], fill=(112, 136, 140, 150), width=0.8)
+        line([(W - 1.1, 4), (W - 1.1, H - 4)], fill=(18, 30, 36, 180), width=0.8)
+
+        # 檐口：朱红檐板 + 圆瓦当 + 白石滴水
+        if eave_south:
+            fascia = (H - eave_band, H - 6.0)
+            rect((2, fascia[0], W - 2, fascia[1]), fill=(150, 52, 40, 255))
+            rect((2, fascia[0], W - 2, fascia[0] + 2.4), fill=(94, 30, 26, 200))
+            line([(2, fascia[0] - 0.2), (W - 2, fascia[0] - 0.2)], fill=(234, 192, 112, 185), width=1.0)
+            cy = (fascia[0] + fascia[1]) / 2
+            for i in range(n_rib + 1):
+                cx = inset + step * i
+                ellipse((cx - 3.0, cy - 3.0, cx + 3.0, cy + 3.0), fill=(112, 136, 140, 255), outline=(24, 40, 46, 255), width=1.0)
+                ellipse((cx - 1.2, cy - 1.3, cx + 1.1, cy + 1.0), fill=(192, 210, 206, 220))
+            rect((2, H - 5.6, W - 2, H - 2), fill=(200, 197, 182, 255))
+            line([(2, H - 5.6), (W - 2, H - 5.6)], fill=(106, 106, 96, 180), width=0.8)
         else:
-            hip_line((rx0, ry), (3, eave_d))
-            hip_line((rx1, ry), (W - 3, eave_d))
-
-        u.rect((0, 1, 3, H - 1), fill=(118, 124, 120, 255))
-        u.rect((W - 3, 1, W, H - 1), fill=(126, 132, 128, 255))
-
-        # 正脊 + 两端吻兽
-        u.rect((4, ry - 4.5, W - 4, ry + 4.5), fill=(52, 72, 80, 255), outline=(22, 34, 40, 255), width=2)
-        u.rect((7, ry - 3, W - 7, ry - 1), fill=(132, 152, 154, 235))
-        for k in range(14, int(W) - 14, 18):
-            u.line(((k, ry - 1), (k, ry + 3)), fill=(32, 48, 56, 150), width=1.2)
-        for ex, sgn in ((9.0, 1.0), (W - 9.0, -1.0)):
-            pts = [(ex - sgn * 4, ry + 4), (ex - sgn * 5, ry - 9), (ex + sgn * 1, ry - 14),
-                   (ex + sgn * 4.5, ry - 7), (ex + sgn * 3.5, ry + 4)]
-            u.poly(pts, fill=(64, 86, 94, 255), outline=(22, 36, 42, 230))
-            u.line(((ex, ry - 1), (ex + sgn * 1.5, ry - 10)), fill=(150, 170, 168, 190), width=1.2)
+            rect((2, 5.6, W - 2, 2 + eave_band), fill=(150, 52, 40, 255))
+            rect((2, 2 + eave_band - 2.4, W - 2, 2 + eave_band), fill=(94, 30, 26, 215))
+            line([(2, 2 + eave_band + 0.2), (W - 2, 2 + eave_band + 0.2)], fill=(234, 192, 112, 185), width=1.0)
+            cy = (5.6 + 2 + eave_band) / 2
+            for i in range(n_rib + 1):
+                cx = inset + step * i
+                ellipse((cx - 3.0, cy - 3.0, cx + 3.0, cy + 3.0), fill=(112, 136, 140, 255), outline=(24, 40, 46, 255), width=1.0)
+                ellipse((cx - 1.2, cy - 1.3, cx + 1.1, cy + 1.0), fill=(192, 210, 206, 220))
+            rect((2, 2, W - 2, 5.6), fill=(200, 197, 182, 255))
+            line([(2, 5.6), (W - 2, 5.6)], fill=(106, 106, 96, 180), width=0.8)
     else:
-        rx = W * 0.45
-        tile_slope_quad([(3, 2), (rx, 2), (rx, H - 3), (3, H - 3)], (rx, 2), (rx, H - 3), (3, 2), (3, H - 3), int(H / 7.5), True, seed=21)
-        tile_slope_quad([(rx, 2), (W - 4, 2), (W - 4, H - 3), (rx, H - 3)], (rx, 2), (rx, H - 3), (W - 4, 2), (W - 4, H - 3), int(H / 7.5), False, seed=22)
-        u.rect((rx - 3.5, 2, rx + 3.5, H - 3), fill=(56, 76, 84, 255))
-        u.line(((rx - 2, 3), (rx - 2, H - 4)), fill=(138, 158, 160, 200), width=1.2)
-        u.line(((rx + 3, 3), (rx + 3, H - 4)), fill=(22, 34, 40, 220), width=1.2)
+        # 竖向廊庑/值房：正脊竖置，两坡平行横瓦垄
+        ridge_x = W * 0.44
+        eave_band = 14.0
+        left = (2.0, ridge_x - 4.6)
+        right = (ridge_x + 4.6, W - eave_band - 1.0)
+        grad_x(left[0], left[1] + 1, (42, 60, 68), (58, 80, 88))
+        grad_x(right[0], right[1] + 1, (64, 86, 94), (47, 67, 75))
+        inset_y = 5.0
+        n_rib = max(3, int(round((H - 2 * inset_y) / 9.5)))
+        step = (H - 2 * inset_y) / n_rib
+        for st, ed in (left, right):
+            n_col = max(1, int(round((ed - st) / 9.0)))
+            for k in range(1, n_col):
+                xx = st + (ed - st) * k / n_col
+                line([(xx, 2.5), (xx, H - 2.5)], fill=(16, 28, 34, 38), width=0.8)
+            for i in range(n_rib + 1):
+                yy = inset_y + step * i
+                line([(st, yy - 1.0), (ed, yy - 1.0)], fill=(18, 30, 36, 135), width=1.25)
+                line([(st, yy + 1.25), (ed, yy + 1.25)], fill=(134, 158, 162, 100), width=1.0)
+                for k in range(1, n_col):
+                    xx = st + (ed - st) * k / n_col
+                    line([(xx, yy - 1.8), (xx, yy + 2.0)], fill=(16, 28, 34, 82), width=1.0)
 
-    def draw_eave(y_eave: float, inward: float) -> None:
-        y_board0 = y_eave if inward > 0 else y_eave - 4
-        u.rect((0, y_board0, W, y_board0 + 4), fill=(92, 38, 28, 255))
-        for tx in range(5, int(W) - 4, 7):
-            cy = y_eave + (1 if inward > 0 else -1)
-            u.ellipse((tx - 2.8, cy - 2.8, tx + 2.8, cy + 2.8), fill=(116, 140, 142, 255), outline=(28, 44, 50, 255), width=1)
-            u.ellipse((tx - 1.0, cy - 1.2, tx + 1.0, cy + 1.0), fill=(184, 204, 200, 220))
-        fy0 = y_board0 + 4 if inward > 0 else y_board0 - 13
-        fy1 = fy0 + 13
-        u.rect((0, fy0, W, fy1), fill=(152, 52, 40, 255))
-        u.rect((0, fy0, W, fy0 + 3), fill=(104, 32, 28, 180))
-        u.line(((0, fy0 + 0.8), (W, fy0 + 0.8)), fill=(218, 172, 92, 170), width=1.2)
-        for cx in range(12, int(W) - 6, 36):
-            u.rect((cx - 3, fy0 + 2, cx + 3, fy1), fill=(180, 62, 46, 255))
-            u.line(((cx - 1, fy0 + 2), (cx - 1, fy1)), fill=(220, 100, 76, 170), width=1)
-            u.rect((cx - 4, fy1 - 2.5, cx + 4, fy1), fill=(204, 200, 186, 255))
-        u.rect((0, fy1 - 2, W, fy1), fill=(186, 184, 170, 255))
+        # 竖正脊 + 上下吻兽
+        rect((ridge_x - 4.6, 6, ridge_x + 4.6, H - 6), fill=(31, 47, 55, 255), outline=(15, 27, 33, 255), width=1.2)
+        rect((ridge_x - 3.5, 8, ridge_x - 1.7, H - 8), fill=(96, 118, 124, 225))
+        line([(ridge_x + 2.8, 7), (ridge_x + 2.8, H - 7)], fill=(15, 27, 33, 210), width=1.0)
+        tick = max(7.0, step * 0.8)
+        yy = 17.0
+        while yy < H - 15:
+            line([(ridge_x - 1.4, yy), (ridge_x + 1.9, yy)], fill=(20, 34, 40, 150), width=0.9)
+            yy += tick
+        for ey, sgn in ((11.0, 1.0), (H - 11.0, -1.0)):
+            poly([(ridge_x - 4.6, ey - sgn * 3.0), (ridge_x + 3.4, ey - sgn * 4.0), (ridge_x + 9.6, ey + sgn * 0.6),
+                  (ridge_x + 8.0, ey + sgn * 5.4), (ridge_x + 1.8, ey + sgn * 6.0), (ridge_x - 4.6, ey + sgn * 3.8)],
+                 fill=(58, 80, 88, 255), outline=(15, 27, 33, 240), width=1.1)
+            line([(ridge_x + 1.0, ey + sgn * 0.4), (ridge_x + 7.4, ey + sgn * 2.2)], fill=(154, 174, 172, 185), width=1.0)
 
-    if facing == "north":
-        draw_eave(eave_d * 0.55, -1.0)
-    elif W >= H:
-        draw_eave(H - eave_d, +1.0)
-    else:
-        u.rect((W - 5, 0, W, H), fill=(150, 52, 40, 255))
-        u.rect((W - 5, 0, W - 3, H), fill=(96, 32, 28, 255))
-        u.line(((W - 1, 0), (W - 1, H)), fill=(198, 196, 182, 200), width=1.2)
-        u.rect((0, 0, 3, H), fill=(118, 124, 120, 255))
+        # 上下端压边（深黛色）
+        rect((2, 0, W - 2, 3.0), fill=(44, 62, 70, 255))
+        rect((2, H - 3.0, W - 2, H), fill=(38, 54, 62, 255))
+        line([(4, 1.1), (W - 4, 1.1)], fill=(112, 136, 140, 150), width=0.8)
+        line([(4, H - 1.1), (W - 4, H - 1.1)], fill=(16, 28, 34, 180), width=0.8)
 
-    img.alpha_composite(u.finish(), (x0, y0))
+        # 东檐（右侧）：朱红檐板 + 瓦当 + 白石滴水
+        rect((W - eave_band, 2, W - 5.0, H - 2), fill=(150, 52, 40, 255))
+        rect((W - eave_band, 2, W - eave_band + 2.2, H - 2), fill=(94, 30, 26, 195))
+        line([(W - eave_band - 0.2, 2), (W - eave_band - 0.2, H - 2)], fill=(234, 192, 112, 185), width=1.0)
+        cx = (W - eave_band + W - 5.0) / 2
+        for i in range(n_rib + 1):
+            cy = inset_y + step * i
+            ellipse((cx - 3.0, cy - 3.0, cx + 3.0, cy + 3.0), fill=(112, 136, 140, 255), outline=(24, 40, 46, 255), width=1.0)
+            ellipse((cx - 1.2, cy - 1.3, cx + 1.1, cy + 1.0), fill=(192, 210, 206, 220))
+        rect((W - 5.0, 2, W - 2, H - 2), fill=(200, 197, 182, 255))
+        line([(W - 5.0, 2), (W - 5.0, H - 2)], fill=(106, 106, 96, 180), width=0.8)
 
+    img.alpha_composite(lay.resize((W, H), Image.LANCZOS), (x0, y0))
+
+    # 屋面向南/向东落影（轻，不遮挡邻巷地砖）
     sh = Image.new("RGBA", img.size, (0, 0, 0, 0))
     sd = ImageDraw.Draw(sh)
-    sd.rectangle((x0 - 2, y1 - 2, x1 + 3, y1 + 11), fill=(10, 16, 22, 105))
-    sd.rectangle((x1 - 2, y0, x1 + 7, y1 + 4), fill=(10, 16, 22, 65))
-    img.alpha_composite(sh.filter(ImageFilter.GaussianBlur(3.5)))
+    sd.rectangle((x0 + 2, y1 - 2, x1 - 2, y1 + 9), fill=(10, 16, 22, 92))
+    sd.rectangle((x1 - 2, y0 + 2, x1 + 6, y1 - 2), fill=(10, 16, 22, 56))
+    img.alpha_composite(sh.filter(ImageFilter.GaussianBlur(3.2)))
 
 
 def draw_kunning_main_hall(img: Image.Image, walls: set[tuple[int, int]], inner_gate: set[tuple[int, int]]) -> None:
@@ -1325,16 +1417,26 @@ def draw_kunning_main_hall(img: Image.Image, walls: set[tuple[int, int]], inner_
     u.rrect((pl_cx - pl_w / 2 - 5, pl_y0 - 3, pl_cx + pl_w / 2 + 5, pl_y1 + 3), 8, fill=(236, 194, 104, 255), outline=(96, 60, 20, 255), width=2.4)
     u.rrect((pl_cx - pl_w / 2, pl_y0 + 2, pl_cx + pl_w / 2, pl_y1 - 2), 6, fill=(184, 132, 52, 255), outline=(255, 232, 160, 230), width=2)
     u.rrect((pl_cx - pl_w / 2 + 7, pl_y0 + 7, pl_cx + pl_w / 2 - 7, pl_y1 - 7), 4, fill=(28, 38, 54, 255), outline=(246, 210, 124, 240), width=2)
-    # 内部纯装饰鎏金云纹/宝相花（抽象几何，非汉字）
+    # 内部纯装饰：中心宝相花 + 两侧祥云卷纹（2026-12-30 换掉旧版弧线+圆点组合——实机像一排金眼睛）
     mid_y = (pl_y0 + pl_y1) / 2
-    u.ellipse((pl_cx - 16, mid_y - 13, pl_cx + 16, mid_y + 13), fill=(210, 164, 76, 255), outline=(252, 226, 148, 255), width=2)
-    u.poly([(pl_cx, mid_y - 9), (pl_cx + 10, mid_y), (pl_cx, mid_y + 9), (pl_cx - 10, mid_y)], fill=(32, 44, 62, 255))
+    for k in range(8):
+        ang_p = k * math.pi / 4
+        px = pl_cx + math.cos(ang_p) * 12.5
+        py = mid_y + math.sin(ang_p) * 8.5
+        u.ellipse((px - 4.6, py - 3.2, px + 4.6, py + 3.2), fill=(208, 162, 76, 235))
+    u.ellipse((pl_cx - 7.5, mid_y - 7.5, pl_cx + 7.5, mid_y + 7.5), fill=(250, 222, 146, 255), outline=(130, 88, 30, 220), width=1.4)
+    u.ellipse((pl_cx - 2.8, mid_y - 2.8, pl_cx + 2.8, mid_y + 2.8), fill=(150, 98, 34, 255))
+    u.poly([(pl_cx - 30, mid_y), (pl_cx - 24, mid_y - 5.5), (pl_cx - 18, mid_y), (pl_cx - 24, mid_y + 5.5)], fill=(214, 168, 80, 245))
+    u.poly([(pl_cx + 30, mid_y), (pl_cx + 24, mid_y - 5.5), (pl_cx + 18, mid_y), (pl_cx + 24, mid_y + 5.5)], fill=(214, 168, 80, 245))
     for sgn in (-1, 1):
         for k in range(3):
-            cx = pl_cx + sgn * (42 + k * 30)
-            u.arc((cx - 12, mid_y - 9, cx + 12, mid_y + 9), 180 if sgn < 0 else 0, 360 if sgn < 0 else 180,
-                  fill=(232, 188, 100, 235), width=2.4)
-            u.ellipse((cx - 3, mid_y - 2, cx + 3, mid_y + 4), fill=(232, 188, 100, 220))
+            ox = pl_cx + sgn * (46 + k * 27)
+            r = 8.0
+            u.arc((ox - r, mid_y - r + 2, ox + r, mid_y + r + 2), 185 if sgn < 0 else -5, 345 if sgn < 0 else 155,
+                  fill=(232, 188, 100, 228), width=2.0)
+            u.arc((ox + sgn * 5 - r * 0.55, mid_y - 1 - r * 0.55, ox + sgn * 5 + r * 0.55, mid_y - 1 + r * 0.55),
+                  210 if sgn < 0 else -30, 350 if sgn < 0 else 150, fill=(232, 188, 100, 205), width=1.8)
+            u.line([(ox + sgn * 8, mid_y + 2), (ox + sgn * 20, mid_y + 2)], fill=(232, 188, 100, 215), width=2.0)
 
     # ================= 殿身正立面：朱红柱廊 + 金线格扇门 + 金漆额枋 =================
     # 侧次间格扇门墙（rows 16–19 的 # 墙格区域：cols 20–28 与 36–44）
@@ -1537,13 +1639,10 @@ def main() -> None:
     EVIDENCE.mkdir(parents=True, exist_ok=True)
     OPT_EVIDENCE.mkdir(parents=True, exist_ok=True)
 
-    # 0) 立物源图只读校验 + 设计 w/h 与源图宽高比一致校验（draft-box 按 94×92 显示比例）
+    # 0) 立物源图只读校验 + 设计 w/h 与源图宽高比一致校验
     standee_files: dict[str, dict] = {}
     used_names = {p["name"] for p in props}
     for name in sorted(STANDEE_SOURCES):
-        if name not in used_names and name != "stele":
-            # 所有 15 种都尽量校验源图存在；stele 若未摆放也校验文件可读
-            pass
         sp = standee_image(name)
         src_file = ROOT / STANDEE_SOURCES[name][0]
         standee_files[name] = {
@@ -1554,7 +1653,7 @@ def main() -> None:
     for p in props:
         name = p["name"]
         if name not in STANDEE_SOURCES:
-            raise SystemExit(f"立物 name 不在契约 15 种内: {name}")
+            raise SystemExit(f"立物 name 不在契约 13 种内: {name}")
         sp = standee_image(name)
         ar_prop = p["w"] / p["h"]
         ar_src = sp.width / sp.height
@@ -1910,7 +2009,7 @@ def main() -> None:
     a("  readonly weight: number;")
     a("}")
     a("")
-    a("/** 立物（契约 15 种：慈宁宫复用立物 + 坤宁宫专属立物 + 宝箱复用 draft-box）：根底锚点世界 px 与显示尺寸 w/h。 */")
+    a("/** 立物（契约 13 种：慈宁宫复用立物 + 坤宁宫专属立物；废稿堆复用 edict-pile）：根底锚点世界 px 与显示尺寸 w/h。 */")
     a("export interface KunningMapStandee {")
     a("  readonly name: string;")
     a("  readonly key: string;")

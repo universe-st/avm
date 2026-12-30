@@ -63,7 +63,7 @@ function webpDims(buf: Buffer): { width: number; height: number } | null {
 }
 
 const CONTRACT_PROP_NAMES = [
-  'rockery', 'flowerpot', 'stele', 'hedge', 'lantern', 'edict-pile', 'draft-box',
+  'rockery', 'flowerpot', 'hedge', 'lantern', 'edict-pile',
   'tree-bloom', 'tree-bare', 'censer', 'crane', 'reeds', 'peony', 'peony-white', 'hosta',
 ] as const;
 type ContractPropName = (typeof CONTRACT_PROP_NAMES)[number];
@@ -82,8 +82,6 @@ const CONTRACT_PROP_KEY: Record<ContractPropName, string> = {
   censer: KUNNING_ASSET_KEYS.map.standees.censer,
   crane: KUNNING_ASSET_KEYS.map.standees.crane,
   'edict-pile': KUNNING_ASSET_KEYS.map.standees.edictPile,
-  stele: KUNNING_ASSET_KEYS.map.standees.stele,
-  'draft-box': KUNNING_ASSET_KEYS.map.standees.draftBox,
 };
 
 const CONTRACT_SOURCE_FILE: Record<ContractPropName, string> = {
@@ -100,8 +98,6 @@ const CONTRACT_SOURCE_FILE: Record<ContractPropName, string> = {
   censer: 'public/assets/img/map/ch01/kunning/standees/censer.webp',
   crane: 'public/assets/img/map/ch01/kunning/standees/crane.webp',
   'edict-pile': 'public/assets/img/map/ch01/kunning/standees/edict-pile.webp',
-  stele: 'public/assets/img/map/ch01/kunning/standees/stele.webp',
-  'draft-box': 'public/assets/img/ui/ch01/kitchen/chest_closed.png',
 };
 
 const HALL_INTERIOR = new Set<string>();
@@ -321,14 +317,18 @@ describe('坤宁宫 15 种立物与探针防空气墙硬护栏', () => {
     for (const n of CONTRACT_PROP_NAMES) expect(names.has(n)).toBe(true);
     expect(names.has('flowerbed' as never)).toBe(false);
     expect(names.has('stall' as never)).toBe(false);
+    // 2026-12-30 用户反馈：石碑让人联想到死人、放大宝箱违和——两者都不再出现在坤宁宫立物表。
+    expect(names.has('stele' as never)).toBe(false);
+    expect(names.has('draft-box' as never)).toBe(false);
     expect(KUNNING_PROPS.length).toBeGreaterThanOrEqual(55);
     expect(KUNNING_PROPS.length).toBeLessThanOrEqual(80);
     const count = (n: string) => KUNNING_PROPS.filter((p) => p.name === n).length;
     expect(count('flowerpot')).toBeGreaterThanOrEqual(4);
     expect(count('censer')).toBe(2);
     expect(count('crane')).toBe(2);
-    expect(count('draft-box')).toBe(5);
-    expect(count('stele')).toBeLessThanOrEqual(2);
+    // 1 处御笔废谕堆 + 5 处可翻看/装饰的废稿纸堆（同一 edict-pile 纸堆贴图，w/h 144×94）。
+    expect(count('edict-pile')).toBe(6);
+    expect(count('stele')).toBe(0);
     expect(count('tree-bare')).toBeLessThanOrEqual(1);
     expect(count('tree-bloom')).toBeGreaterThanOrEqual(3);
     // 固定废谕堆
@@ -347,15 +347,11 @@ describe('坤宁宫 15 种立物与探针防空气墙硬护栏', () => {
       const rel = CONTRACT_SOURCE_FILE[name];
       const abs = join(ROOT, rel);
       expect(existsSync(abs), `missing source ${rel}`).toBe(true);
-      if (name === 'draft-box') {
-        expect([p.w, p.h]).toEqual([188, 184]);
-      } else {
-        const dims = webpDims(readFileSync(abs));
-        expect(dims).not.toBeNull();
-        const arProp = p.w / p.h;
-        const arSrc = dims!.width / dims!.height;
-        expect(Math.abs(arProp - arSrc) / arSrc).toBeLessThan(0.03);
-      }
+      const dims = webpDims(readFileSync(abs));
+      expect(dims).not.toBeNull();
+      const arProp = p.w / p.h;
+      const arSrc = dims!.width / dims!.height;
+      expect(Math.abs(arProp - arSrc) / arSrc).toBeLessThan(0.03);
     }
     for (let i = 0; i < KUNNING_PROPS.length; i += 1) {
       const p = KUNNING_PROPS[i]!;
@@ -411,15 +407,46 @@ describe('坤宁宫 15 种立物与探针防空气墙硬护栏', () => {
     void closedRoom;
   });
 
-  it('5 个 draft-box 贴近 drafts 三点（每点 2.5 格内有废稿匣，且点本身可站）', () => {
+  it('5 个废稿纸堆贴近 drafts 三点（每点 3.2 格内有纸堆，且点本身可站）', () => {
     const closedRoom = kunningRoom({ innerOpen: false, yangxinOpen: false });
-    const boxes = KUNNING_PROPS.filter((p) => p.name === 'draft-box');
+    const boxes = KUNNING_PROPS.filter((p) => p.name === 'edict-pile' && !(p.at[0] === 55 && p.at[1] === 46));
     expect(boxes).toHaveLength(5);
+    for (const b of boxes) expect([b.w, b.h]).toEqual([144, 94]);
     for (const [dc, dr] of KUNNING_POINTS.drafts) {
       expect(walk(closedRoom, dc, dr)).toBe(true);
       expect(KUNNING_ROOM_ASCII[dr]![dc]).toBe('.');
       const near = boxes.some((b) => Math.hypot(b.at[0] - dc, b.at[1] - dr) <= 3.2);
       expect(near).toBe(true);
+    }
+  });
+
+  it('2026-12-30 再修护栏：石碑彻底退场、5 个放大宝箱改废稿纸堆、西南花圃补角且旧占位格全开放', () => {
+    // 石碑运行时资源/键/立物表全部撤除（不再让人联想到墓碑）
+    expect(existsSync(join(ROOT, 'public/assets/img/map/ch01/kunning/standees/stele.webp'))).toBe(false);
+    expect('stele' in KUNNING_ASSET_KEYS.map.standees).toBe(false);
+    expect(KUNNING_PROPS.some((p) => (p.name as string) === 'stele')).toBe(false);
+    // 废稿匣不再借用宝箱贴图（draftBox 键删除）；5 处改为 144×94 的纸堆（与 288×188 源图严格等比）
+    expect('draftBox' in KUNNING_ASSET_KEYS.map.standees).toBe(false);
+    expect(existsSync(join(ROOT, 'public/assets/img/ui/ch01/kitchen/chest_closed.png'))).toBe(true);
+    const piles = KUNNING_PROPS.filter((p) => p.name === 'edict-pile' && !(p.at[0] === 55 && p.at[1] === 46));
+    expect(piles).toHaveLength(5);
+    for (const pile of piles) {
+      expect(pile.w / pile.h).toBeCloseTo(288 / 188, 6);
+      expect(pile.w).toBeLessThan(188);
+    }
+    // 石碑/旧宝箱/纸堆腾出的非碰撞格必须全开放为可走，不留空气墙
+    const room = kunningRoom({ innerOpen: false, yangxinOpen: false });
+    const freed: readonly (readonly [number, number])[] = [
+      [50, 43], [51, 43], [47, 40], [48, 40], [49, 54], [50, 54], [55, 54], [56, 54], [59, 47], [60, 47],
+      [23, 80], [23, 81], [22, 82], [23, 82], [24, 82],
+    ];
+    for (const [c, r] of freed) {
+      expect(walk(room, c, r), `旧占位格 ${c},${r} 应可走`).toBe(true);
+      expect(KUNNING_ROOM_ASCII[r]![c]).toBe('.');
+    }
+    // 西南花圃 4×4 补齐：[8..11]×[76..79] 全为 g（旧 [10,79] 的 o 缺口已填平）
+    for (let r = 76; r <= 79; r += 1) {
+      for (let c = 8; c <= 11; c += 1) expect(KUNNING_TERRAIN[r]![c], `花圃 ${c},${r}`).toBe('g');
     }
   });
 });

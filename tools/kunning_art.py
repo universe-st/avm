@@ -3,11 +3,10 @@
 
 2026-12-29 用户反馈：邮件里被否的 10 张程序绘立物（rockery/flowerbed/stall/stele/hedge/
 lantern/edict-pile/draft-box/tree-bloom/tree-bare）全部废弃：
-  - 8 种改由游戏素材大师（Seedream 5.5 原生透明）生成后裁切进
+  - 立物改由游戏素材大师（Seedream 5.5 原生透明 / 后期重绘）生成后裁切进
     `public/assets/img/map/ch01/kunning/standees/*.webp`，compose 只读校验并烘进底图/探针；
-  - `stall` 摊棚直接移除（不再占格、不再有素材）；
-  - `draft-box` 不再单独画，运行时与 preview 都复用御膳房 / 慈宁宫同款宝箱
-    `public/assets/img/ui/ch01/kitchen/chest_closed.png`（同一素材、同一 `ChestView`）。
+  - `stall` 摊棚、`flowerbed` 花坛已移除；2026-12-30 二次审图再撤 `stele` 石碑，
+    5 处 `draft-box` 放大宝箱改为 `edict-pile` 纸堆（144×94，禁止再复用宝箱贴图当立物）。
 详见 `docs/ASSET-CREDITS.md` 坤宁宫节与 `.evidence/kunning-props/`。
 """
 from __future__ import annotations

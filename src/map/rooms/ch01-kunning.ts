@@ -115,21 +115,21 @@ export const KUNNING_ROOM_ASCII: readonly string[] = [
   '#######.o..........##oo......o.....o......oo##...............###',
   '#######ooo.........##oo...................oo##...............###',
   '#######............==......oooo...oooo......==...............###',
-  '#######ooo.........==.ooo..oooo...oooo..ooo.==.oo###...###...###',
+  '#######ooo.........==.ooo..oooo...oooo..ooo.==...###...###...###',
   '#######oooo........==.ooo..oooo...oooo..ooo.==.oo#.......#...###',
   '#######oooo........##.ooo..oooo...oooo..ooo.##...#.......#...###',
-  '#######oooo........##......oooo...oooo......##...#oo.#####...###',
+  '#######oooo........##......oooo...oooo......##...#...#####...###',
   '#######ooo.......oo##......oooo...oooo......##oo.#oo.....#...###',
   '#######..........oo##......oooo...oooo......##oo......ooo#...###',
   '#######.o..........##......oooo...oooo......##........ooo#...###',
-  '#######ooo.........##......oooo...oooo......##.............oo###',
+  '#######ooo.........##......oooo...oooo......##...............###',
   '#######.......#######......oooo...oooo......##...#.........oo###',
   '#######.......#....##......oooo...oooo......##...#...........###',
   '#######.......#....##.......................##...#.......#...###',
   '#######.o.....#....##........o.....o........##...#.......#...###',
   '#######oo.....#....##.......................##...#.......#...###',
   '#######ooo....#....##.......................##...###...###...###',
-  '#######.......##...##.oo.................oo.##...oo....oo....###',
+  '#######.......##...##.oo.................oo.##...............###',
   '#######............##oooo...............oooo##o..oo....oo....###',
   '############....#####ooooo.............ooooo##o.............o###',
   '#######oooo........##ooooo.ooo.....ooo.ooooo##..............o###',
@@ -155,9 +155,9 @@ export const KUNNING_ROOM_ASCII: readonly string[] = [
   '#######..ooo..............................................######',
   '#######.o.................................................######',
   '#######...................................................######',
-  '#######................o..................................######',
-  '#######................o...o.........o....................######',
-  '#######...............ooo..o.........o....................######',
+  '#######...................................................######',
+  '#######....................o.........o....................######',
+  '#######....................o.........o....................######',
   '#######.....................ooo...ooo.....................######',
   '#############################oo...oo############################',
   '#############################oo...oo############################',
@@ -246,7 +246,7 @@ export const KUNNING_TERRAIN: readonly string[] = [
   'xxxxxxxoggggoooooooooooooooooosssssoooooooooooooooooooooooxxxxxx',
   'xxxxxxxoggggoooooooooooooooooosssssoooooooooooooooooooooooxxxxxx',
   'xxxxxxxoggggoooooooooooooooooosssssoooooooooooooooooooooooxxxxxx',
-  'xxxxxxxoggogoooooooooooooooooosssssoooooooooooooooooooooooxxxxxx',
+  'xxxxxxxoggggoooooooooooooooooosssssoooooooooooooooooooooooxxxxxx',
   'xxxxxxxooooooooooooooooooooooosssssoooooooooooooooooooooooxxxxxx',
   'xxxxxxxooooooooooooooooooooooosssssoooooooooooooooooooooooxxxxxx',
   'xxxxxxxooooooooooooooooooooooosssssoooooooooooooooooooooooxxxxxx',
@@ -303,7 +303,7 @@ export interface KunningPoints {
   readonly eavesdropWall: KunningTile;
   /** 废谕堆交互站位 [56,47]（御笔废谕偏院回字内院，堆在 [55,46] 的 edict-pile 上）。 */
   readonly wastePile: KunningTile;
-  /** 3 份可翻看废稿的站位/交互点（依次：回字内院 NW、西外廊、南外廊，均贴 draft-box）。 */
+  /** 3 份可翻看废稿的站位/交互点（依次：回字内院 NW、西外廊、南外廊，均贴 edict-pile 废稿纸堆）。 */
   readonly drafts: readonly [KunningTile, KunningTile, KunningTile];
   /** 4 尊石狮座 `o` 格，顺序 northWest, northEast, southEast, southWest（与 KUNNING_LION_ORDER 一致）。 */
   readonly lions: readonly [KunningTile, KunningTile, KunningTile, KunningTile];
@@ -352,7 +352,7 @@ export const KUNNING_ZONES: readonly KunningZone[] = [
 ];
 
 export type KunningPropName =
-  | 'rockery' | 'flowerpot' | 'stele' | 'hedge' | 'lantern' | 'edict-pile' | 'draft-box'
+  | 'rockery' | 'flowerpot' | 'hedge' | 'lantern' | 'edict-pile'
   | 'tree-bloom' | 'tree-bare' | 'censer' | 'crane' | 'reeds' | 'peony' | 'peony-white' | 'hosta';
 
 export interface KunningProp {
@@ -365,7 +365,7 @@ export interface KunningProp {
   readonly flip?: boolean;
 }
 
-/** 地图立物（74 件，契约 15 种：慈宁宫复用立物 + 坤宁宫专属立物 + draft-box 复用旧宝箱）：根底锚定格 [c,r]（底边中心在该格中心下沿 ((c+0.5)*96, (r+1)*96)）+ 设计显示像素 w/h（与源图宽高比一致）。 */
+/** 地图立物（72 件，13 种：慈宁宫复用立物 + 坤宁宫专属立物；5 处废稿堆复用 edict-pile 纸堆贴图，不再放大宝箱）：根底锚定格 [c,r]（底边中心在该格中心下沿 ((c+0.5)*96, (r+1)*96)）+ 设计显示像素 w/h（与源图宽高比一致）。 */
 export const KUNNING_PROPS: readonly KunningProp[] = [
   { name: 'censer', at: [29, 25], w: 288, h: 300 },
   { name: 'censer', at: [35, 25], w: 288, h: 300, flip: true },
@@ -385,11 +385,11 @@ export const KUNNING_PROPS: readonly KunningProp[] = [
   { name: 'rockery', at: [23, 58], w: 448, h: 432 },
   { name: 'rockery', at: [41, 58], w: 448, h: 432, flip: true },
   { name: 'rockery', at: [57, 63], w: 448, h: 432, flip: true },
-  { name: 'draft-box', at: [51, 44], w: 188, h: 184 },
-  { name: 'draft-box', at: [48, 41], w: 188, h: 184 },
-  { name: 'draft-box', at: [50, 55], w: 188, h: 184 },
-  { name: 'draft-box', at: [55, 55], w: 188, h: 184, flip: true },
-  { name: 'draft-box', at: [59, 48], w: 188, h: 184, flip: true },
+  { name: 'edict-pile', at: [51, 44], w: 144, h: 94 },
+  { name: 'edict-pile', at: [48, 41], w: 144, h: 94 },
+  { name: 'edict-pile', at: [50, 55], w: 144, h: 94 },
+  { name: 'edict-pile', at: [55, 55], w: 144, h: 94, flip: true },
+  { name: 'edict-pile', at: [59, 48], w: 144, h: 94, flip: true },
   { name: 'flowerpot', at: [23, 27], w: 272, h: 248 },
   { name: 'flowerpot', at: [41, 27], w: 272, h: 248, flip: true },
   { name: 'flowerpot', at: [21, 38], w: 272, h: 248 },
@@ -400,7 +400,6 @@ export const KUNNING_PROPS: readonly KunningProp[] = [
   { name: 'flowerpot', at: [36, 59], w: 272, h: 248, flip: true },
   { name: 'flowerpot', at: [29, 85], w: 272, h: 248 },
   { name: 'flowerpot', at: [35, 85], w: 272, h: 248, flip: true },
-  { name: 'stele', at: [23, 82], w: 192, h: 280 },
   { name: 'hedge', at: [16, 75], w: 296, h: 144 },
   { name: 'hedge', at: [49, 76], w: 296, h: 144, flip: true },
   { name: 'hedge', at: [18, 36], w: 296, h: 144 },
@@ -697,7 +696,7 @@ export function validateKunningData(): string[] {
     if (KUNNING_PATROLS.some((pt) => pt.id === g.id)) errs.push(`story guard dup patrol id: ${g.id}`);
   }
   const propNames = new Set([
-    'rockery', 'flowerpot', 'stele', 'hedge', 'lantern', 'edict-pile', 'draft-box',
+    'rockery', 'flowerpot', 'hedge', 'lantern', 'edict-pile',
     'tree-bloom', 'tree-bare', 'censer', 'crane', 'reeds', 'peony', 'peony-white', 'hosta',
   ]);
   for (const p of KUNNING_PROPS) {

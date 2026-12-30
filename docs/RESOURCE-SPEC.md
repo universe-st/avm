@@ -473,3 +473,10 @@ UI 只认 `LoadState`（`src/assets/types.ts`）：
   - `img.cg.ch01.kunning.flashbackB`（`KUNNING_ASSET_KEYS.cg.flashbackB`）→ `assets/img/cg/ch01/kunning_flashback_b.webp`（1080×1920 RGB WebP，221,904 B）
   用于 3-B `edictPile-5` / `edictPile-6` 的 `DialogueLine.cg`（自动收半身立绘；配 `CgOverlay` 播放，跳过/结束必须 `hide`）。
 - 说明：四狮引泉 SFX 仍复用原 `audio.sfx.kunning_heart_form` 文件与 key（标签已改为「坤宁宫 · 泉脉贯通」，音频内容不改）。蒋妃八向/行走/技能帧条/头像键不变、由同头身比重生成覆盖（见 ASSET-CREDITS §54 与本节后续更新）。
+
+## 2026-12-30 坤宁宫二次审图资源变更（0.1.131 / versionCode 132）
+
+- 删除 `img.map.ch01.kunning.standee.stele`：`ch01.kunning` bundle 项、`KUNNING_ASSET_KEYS.map.standees.stele` 与 `public/assets/img/map/ch01/kunning/standees/stele.webp` 一并删除；`KUNNING_ASSET_KEYS.map.standees.draftBox` 同步删除（不再把宝箱贴图当立物）。
+- 坤宁宫 5 处废稿堆改用 `img.map.ch01.kunning.standee.edict-pile`（`edict-pile.webp`，w/h 144×94）；22 个真宝箱仍复用 `ch01.kitchen` 依赖的 `img.ui.ch01.kitchen.chest.closed/open`。
+- 重新生成 `img.map.ch01.kunning.terrain0..19`（20 块，合计约 2,422 KB）；`KUNNING_MAP_STANDEES` 72 件（13 种）。资源键总数 499→498（`pnpm assets:check` 498 key / 498 URL，仅剩历史未引用 `cining/silk-2.webp`）。
+- 本轮无新增 AI 素材、无新 key/bundle 条目、无新增计费；数据来源与镜头证据见 `docs/KUNNING-IMPLEMENTATION.md` §14 与 `docs/ASSET-CREDITS.md` §55。
