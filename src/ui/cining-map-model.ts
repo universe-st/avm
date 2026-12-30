@@ -8,6 +8,7 @@ import type { Facing, MapPoint, RoomDef } from '../map/types';
 import type { CiningState } from '../app/cining-state';
 import { tileKey } from '../map/core/vision';
 import { areCiningLionsAligned } from '../map/core/cining-puzzle';
+import { facingWedgeRad, pushGroupMarker } from '../explore/area-map-spec';
 
 /**
  * 屏幕地图每格像素（48×72 → 576×864，与御膳房同为每格 12px）。
@@ -56,49 +57,18 @@ export interface CiningMapMarker {
   readonly open: boolean;
 }
 
-/**
- * 一组动态格 = 一个实际物件（门 / 桥 / 双闩 / 拱门）→ 只出一个标记。
- * 标记落在这组格包围盒的中心格；整组都没探索过就不画（不剧透雾外的门桥）。
- */
-function pushGroup(
-  markers: CiningMapMarker[],
-  kind: CiningMapMarker['kind'],
-  cells: readonly (readonly [number, number])[] | undefined,
-  open: boolean,
-  known: (col: number, row: number) => boolean,
-): void {
-  if (!cells || cells.length === 0) return;
-  if (!cells.some(([col, row]) => known(col, row))) return;
-  let minCol = Infinity;
-  let maxCol = -Infinity;
-  let minRow = Infinity;
-  let maxRow = -Infinity;
-  for (const [col, row] of cells) {
-    if (col < minCol) minCol = col;
-    if (col > maxCol) maxCol = col;
-    if (row < minRow) minRow = row;
-    if (row > maxRow) maxRow = row;
-  }
-  markers.push({
-    kind,
-    col: Math.floor((minCol + maxCol) / 2),
-    row: Math.floor((minRow + maxRow) / 2),
-    open,
-  });
-}
-
 export function ciningMapMarkers(view: CiningMapView): CiningMapMarker[] {
   const markers: CiningMapMarker[] = [];
   const known = (col: number, row: number): boolean => view.explored.has(tileKey(col, row));
   // 每件实物一个标记：花门 / 铃门 / 西半桥 / 东半桥 / 双闩门（九格一组）/ 北拱门。
-  pushGroup(markers, 'door', view.gates?.westDoor, view.state.westDoor, known);
-  pushGroup(markers, 'door', view.gates?.eastDoor, view.state.eastDoor, known);
-  pushGroup(markers, 'bridge', view.gates?.westBridge, view.state.westBridge, known);
-  pushGroup(markers, 'bridge', view.gates?.eastBridge, view.state.eastBridge, known);
-  pushGroup(markers, 'bridge', view.gates?.northGate, view.state.northOpen, known);
+  pushGroupMarker(markers, 'door', view.gates?.westDoor, view.state.westDoor, known);
+  pushGroupMarker(markers, 'door', view.gates?.eastDoor, view.state.eastDoor, known);
+  pushGroupMarker(markers, 'bridge', view.gates?.westBridge, view.state.westBridge, known);
+  pushGroupMarker(markers, 'bridge', view.gates?.eastBridge, view.state.eastBridge, known);
+  pushGroupMarker(markers, 'bridge', view.gates?.northGate, view.state.northOpen, known);
   if (view.gates?.northArch && view.gates.northArch.length > 0) {
     // 北拱门：双闩已开且四狮全对齐才通（与 `ciningRoom()` / C4 同一判定）。
-    pushGroup(markers, 'door', view.gates.northArch, view.state.northOpen && areCiningLionsAligned(view.state.lions), known);
+    pushGroupMarker(markers, 'door', view.gates.northArch, view.state.northOpen && areCiningLionsAligned(view.state.lions), known);
   }
   if (view.lions) {
     for (const [col, row] of view.lions) {
@@ -130,24 +100,5 @@ export function ciningMapSignature(view: CiningMapView): string {
 
 /** 当前朝向上的一枚金色扇形（地图上的朝向，不画整只角色）。 */
 export function ciningMapFacingWedge(facing: Facing): number {
-  switch (facing) {
-    case 'up':
-      return -Math.PI / 2;
-    case 'upRight':
-      return -Math.PI / 4;
-    case 'right':
-      return 0;
-    case 'downRight':
-      return Math.PI / 4;
-    case 'down':
-      return Math.PI / 2;
-    case 'downLeft':
-      return (Math.PI * 3) / 4;
-    case 'left':
-      return Math.PI;
-    case 'upLeft':
-      return (-Math.PI * 3) / 4;
-    default:
-      return -Math.PI / 2;
-  }
+  return facingWedgeRad(facing);
 }

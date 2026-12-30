@@ -26,16 +26,6 @@ import {
 import { expToNext, grantExperience, maxHpForLevel, statsForLevel, type LevelUpGain } from './level';
 import { SKILL_BASE_LEVEL, SKILL_MAX_LEVEL } from './skills-upgrade';
 import {
-  newCiningSnapshot,
-  sanitizeCiningSnapshot,
-  type CiningSnapshotV1,
-} from '../app/cining-state';
-import {
-  newKunningSnapshot,
-  sanitizeKunningSnapshot,
-  type KunningSnapshotV1,
-} from '../app/kunning-state';
-import {
   battleExperience,
   defeatExperience,
   partyCompositeLevel,
@@ -77,19 +67,14 @@ export interface RunStateV1 {
   readonly chestSeed?: number;
   readonly activeBuffs: readonly ActiveBuff[];
   /**
-   * 慈宁宫本区进度（宝箱 / 门桥 / 四狮 / 已清目标 / 铜钥 / 探索记忆）。
+   * 通用地图快照桶：key = mapId（如 `cining` / `kunning`），value 为该图的 plain object 快照。
    *
-   * **不进 `flags`**：御膳房 15 个箱子已经占了 15 个 flag，再加 20 个会把
-   * `sanitizeFlags()` 的 64 项上限顶掉；这里是有白名单的独立结构。
-   * 旧档没有这个字段时按「没打过」处理，不升 `RUN_VERSION`。
+   * 地图进度（宝箱 / 机关 / 已清目标 / 探索记忆等）不进 `flags`（64 项上限），
+   * 由 `src/explore/state.ts` 的通用读写与各图 state 模块的白名单 sanitize 管理。
+   * 用户拍板不兼容旧档：旧字段 `run.cining` / `run.kunning` 已删除，
+   * 读档时直接忽略、不迁移，按该图默认快照处理。
    */
-  readonly cining?: CiningSnapshotV1;
-  /**
-   * 坤宁宫本区进度（宝箱 / 六狮 / 手谕线索 / 已清巡逻 / 重刷时钟 / 探索记忆 / Boss 与门禁）。
-   *
-   * 与慈宁宫同口径：不进 `flags`，有独立白名单快照；旧档没有该字段时按「没打过」处理。
-   */
-  readonly kunning?: KunningSnapshotV1;
+  readonly maps?: Readonly<Record<string, unknown>>;
 }
 
 /** 预览演示用：欢欣 / 愤怒 / 宁静 四档各 2 枚（够把解离突刺一路升到 Lv.5）。 */
@@ -152,8 +137,7 @@ export function starterRun(): RunStateV1 {
     money: 0,
     flags: {},
     activeBuffs: [],
-    cining: newCiningSnapshot(),
-    kunning: newKunningSnapshot(),
+    maps: {},
   };
 }
 
@@ -246,6 +230,17 @@ function sanitizeBuffs(value: unknown): ActiveBuff[] {
   return out;
 }
 
+/** 通用地图快照桶：只保留 plain object 条目；旧 `cining` / `kunning` 字段不读、不迁移。 */
+function sanitizeMaps(value: unknown): Record<string, unknown> {
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) return {};
+  const out: Record<string, unknown> = {};
+  for (const [key, raw] of Object.entries(value as Record<string, unknown>)) {
+    if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) continue;
+    out[key] = raw;
+  }
+  return out;
+}
+
 /** 把不可信数据规整成 RunState；无法识别时返回 null（调用方回退 starterRun）。 */
 export function normalizeRunState(raw: unknown): RunStateV1 | null {
   if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) return null;
@@ -290,10 +285,8 @@ export function normalizeRunState(raw: unknown): RunStateV1 | null {
     flags: sanitizeFlags(value.flags),
     ...(Number.isInteger(value.chestSeed) ? { chestSeed: Number(value.chestSeed) >>> 0 } : {}),
     activeBuffs: sanitizeBuffs(value.activeBuffs),
-    // 慈宁宫进度是**字段级白名单**：读不懂就退化成「没打过」，绝不因此让整份周目不可读。
-    cining: sanitizeCiningSnapshot(value.cining),
-    // 坤宁宫进度同样字段级白名单兜底；旧档缺省回落新周目默认值。
-    kunning: sanitizeKunningSnapshot(value.kunning),
+    // 通用地图快照桶：各图快照在各自 read 时做字段级白名单；这里只留 plain object 条目。
+    maps: sanitizeMaps(value.maps),
   };
 }
 

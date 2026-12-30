@@ -140,11 +140,21 @@ describe('坤宁宫周目状态 · 新周目默认值', () => {
     }
   });
 
-  it('新周目 starterRun 自带 kunning 快照，序列化时写入', () => {
+  it('新周目 starterRun 带空 maps 桶，读取 kunning 为默认快照；序列化写 maps 不写旧 kunning 字段', () => {
     const run = starterRun();
-    expect(run.kunning).toEqual(newKunningSnapshot());
-    const parsed = JSON.parse(serializeRunState(run)) as { kunning?: unknown };
-    expect(parsed.kunning).toEqual(newKunningSnapshot());
+    expect(run.maps).toEqual({});
+    expect(readKunningSnapshot(run)).toEqual(newKunningSnapshot());
+    const parsed = JSON.parse(serializeRunState(run)) as { maps?: unknown; kunning?: unknown };
+    expect(parsed.maps).toEqual({});
+    expect(parsed.kunning).toBeUndefined();
+    // 写入后序列化落进 maps.kunning。
+    const written = writeKunningState(run, { ...readKunningState(run), openingSeen: true });
+    const persisted = JSON.parse(serializeRunState(written)) as {
+      maps?: { kunning?: unknown };
+      kunning?: unknown;
+    };
+    expect(persisted.maps?.kunning).toMatchObject({ openingSeen: true });
+    expect(persisted.kunning).toBeUndefined();
   });
 
   it('持久化的四狮数组直接喂给纯逻辑转动（不另写规则），按 PRESSES 次全解', () => {
@@ -632,10 +642,11 @@ describe('坤宁宫周目读写、宝箱与 carry', () => {
     run = writeKunningState(run, state);
 
     const carry = makeKunningCarry(run);
-    expect(carry).toEqual({ kunning: readKunningSnapshot(run) });
-    expect(carry.kunning.chests).toEqual(['ch01.kunning.05']);
+    expect(carry).toEqual({ maps: { kunning: readKunningSnapshot(run) } });
+    const carried = carry.maps.kunning as ReturnType<typeof readKunningSnapshot>;
+    expect(carried.chests).toEqual(['ch01.kunning.05']);
     // carry 与周目快照是不同对象/数组。
-    carry.kunning.lions[0] = 3;
+    carried.lions[0] = 3;
     expect(readKunningSnapshot(run).lions[0]).toBe(1);
     const read = readKunningCarry(carry)!;
     expect(read).toEqual({ ...readKunningSnapshot(run), lions: [3, 0, 3, 2] });
@@ -644,17 +655,21 @@ describe('坤宁宫周目读写、宝箱与 carry', () => {
     expect(readKunningCarry(undefined)).toBeNull();
     expect(readKunningCarry('x')).toBeNull();
     expect(readKunningCarry({})).toBeNull();
-    expect(readKunningCarry({ kunning: null })).toBeNull();
-    expect(readKunningCarry({ kunning: [] })).toBeNull();
+    expect(readKunningCarry({ maps: { kunning: null } })).toBeNull();
+    expect(readKunningCarry({ maps: { kunning: [] } })).toBeNull();
+    // 旧 `{ kunning }` carry 形状不再兼容。
+    expect(readKunningCarry({ kunning: readKunningSnapshot(run) })).toBeNull();
     // 形状对但内容脏 → 走同一支 sanitize。
     const dirty = readKunningCarry({
-      kunning: {
-        lions: [9],
-        cleared: ['south.0', 'south.0'],
-        respawnMs: { 'south.0': 999_999 },
-        chests: ['ch01.kunning.01', 'ch01.kunning.99'],
-        edictClue: true,
-        completed: true,
+      maps: {
+        kunning: {
+          lions: [9],
+          cleared: ['south.0', 'south.0'],
+          respawnMs: { 'south.0': 999_999 },
+          chests: ['ch01.kunning.01', 'ch01.kunning.99'],
+          edictClue: true,
+          completed: true,
+        },
       },
     })!;
     expect(dirty.lions).toEqual([...PUZZLE_TARGET]);
@@ -687,7 +702,7 @@ describe('坤宁宫周目读写、宝箱与 carry', () => {
 
     // 序列化 → JSON 往返 → normalizeRunState 不丢任何字段。
     const roundTripped = normalizeRunState(JSON.parse(serializeRunState(updated)))!;
-    expect(roundTripped.kunning).toEqual(readKunningSnapshot(updated));
+    expect(roundTripped.maps?.kunning).toEqual(readKunningSnapshot(updated));
     expect(readKunningSnapshot(roundTripped)).toMatchObject({
       openingSeen: true,
       eavesdropSeen: true,
@@ -707,22 +722,34 @@ describe('坤宁宫周目读写、宝箱与 carry', () => {
       chests: ['ch01.kunning.09'],
     });
 
-    // 旧档无 kunning 字段 → 默认新快照。
-    const legacy = { ...starterRun() } as Record<string, unknown>;
-    delete legacy.kunning;
-    const normalizedLegacy = normalizeRunState(legacy)!;
-    expect(normalizedLegacy.kunning).toEqual(newKunningSnapshot());
-
-    // 坏 kunning 字段 → 字段级白名单，不让整份周目不可读。
-    const tainted = normalizeRunState({
+    // 旧档顶层 kunning 字段被忽略（不迁移）→ 默认新快照。
+    const legacy = {
       ...starterRun(),
       kunning: {
-        lions: [9],
+        ...newKunningSnapshot(),
+        edictClue: true,
         completed: true,
-        chests: ['ch01.kunning.99', 'ch01.kunning.02'],
+        chests: ['ch01.kunning.01'],
+      },
+    } as Record<string, unknown>;
+    delete legacy.maps;
+    const normalizedLegacy = normalizeRunState(legacy)!;
+    expect(normalizedLegacy.maps).toEqual({});
+    expect(readKunningSnapshot(normalizedLegacy)).toEqual(newKunningSnapshot());
+    expect(readKunningState(normalizedLegacy)).toEqual(newKunningState());
+
+    // maps.kunning 对象里字段脏 → 读取时走字段级白名单，不让整份周目不可读。
+    const tainted = normalizeRunState({
+      ...starterRun(),
+      maps: {
+        kunning: {
+          lions: [9],
+          completed: true,
+          chests: ['ch01.kunning.99', 'ch01.kunning.02'],
+        },
       },
     })!;
-    expect(tainted.kunning).toMatchObject({
+    expect(readKunningSnapshot(tainted)).toMatchObject({
       completed: true,
       bossDefeated: true,
       jiangfeiForm: true,
@@ -849,7 +876,7 @@ describe('坤宁宫四狮规则版本迁移矩阵（puzzleRuleVersion / fountain
     delete legacySixLion.puzzleRuleVersion;
     const run = {
       ...starterRun(),
-      kunning: legacySixLion as unknown as RunStateV1['kunning'],
+      maps: { kunning: legacySixLion },
     };
     const migrated = readKunningState(run);
     expect(migrated.lions).toEqual([1, 0, 3, 2]);

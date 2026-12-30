@@ -11,7 +11,7 @@ import { sneakActionLabel, sneakActionVisible } from '../src/ui/sneak-action';
 
 const read = (file: string): string => readFileSync(file, 'utf8');
 const KITCHEN_HUD = read('src/ui/ch01-kitchen-hud.ts');
-const CINING_HUD = read('src/ui/cining-hud.ts');
+const EXPLORE_HUD = read('src/ui/explore-hud.ts');
 
 describe('潜行键显隐 / 文案唯一真值', () => {
   it('潜行关闭且不在墙边（不可开始）→ 不显示', () => {
@@ -28,20 +28,20 @@ describe('潜行键显隐 / 文案唯一真值', () => {
     expect(sneakActionLabel(true)).toBe('潜行·开');
     expect(sneakActionLabel(false)).toBe('潜行');
     expect(KITCHEN_HUD).not.toContain('潜行·贴墙');
-    expect(CINING_HUD).not.toContain('潜行·贴墙');
+    expect(EXPLORE_HUD).not.toContain('潜行·贴墙');
   });
 });
 
-const HUDS: ReadonlyArray<{ name: string; source: string; key: string }> = [
-  { name: '御膳房', source: KITCHEN_HUD, key: 'kitchen-key-sneak' },
-  { name: '慈宁宫', source: CINING_HUD, key: 'cining-key-sneak' },
+const HUDS: ReadonlyArray<{ name: string; source: string; keyName: string }> = [
+  { name: '御膳房', source: KITCHEN_HUD, keyName: "name: 'kitchen-key-sneak'," },
+  { name: '探索 HUD（慈宁宫/坤宁宫）', source: EXPLORE_HUD, keyName: 'name: `\\$\\{controlPrefix\\}-key-sneak`,' },
 ];
 
-describe.each(HUDS)('$name HUD：潜行键按 sneakOn || sneakReady 显隐', ({ source, key }) => {
+describe.each(HUDS)('$name HUD：潜行键按 sneakOn || sneakReady 显隐', ({ source, keyName }) => {
   it('按键挂 visible，读共用真值而不是常显', () => {
     expect(source).toMatch(
       new RegExp(
-        `actionKey\\(model, slots\\.sneak, \\(\\) => sneakActionLabel\\(model\\.sneakOn\\.value\\), UI_ICON_KEYS\\.sneak, \\{[\\s\\S]*?name: '${key}',[\\s\\S]*?visible: \\(\\) => sneakActionVisible\\(model\\.sneakOn\\.value, model\\.sneakReady\\.value\\),[\\s\\S]*?onClick: model\\.onSneak,[\\s\\S]*?\\}\\);`,
+        `actionKey\\(model, slots\\.sneak, \\(\\) => sneakActionLabel\\(model\\.sneakOn\\.value\\), UI_ICON_KEYS\\.sneak, \\{[\\s\\S]*?${keyName}[\\s\\S]*?visible: \\(\\) => sneakActionVisible\\(model\\.sneakOn\\.value, model\\.sneakReady\\.value\\),[\\s\\S]*?onClick: model\\.onSneak,[\\s\\S]*?\\}\\);`,
       ),
     );
     expect(source).toContain("import { sneakActionLabel, sneakActionVisible } from './sneak-action';");

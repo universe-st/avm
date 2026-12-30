@@ -59,15 +59,18 @@ function ciningRun(): RunStateV1 {
   const snapshot = readCiningSnapshot(run);
   return {
     ...run,
-    cining: {
-      ...snapshot,
-      westDoor: true,
-      westBridge: true,
-      lions: [...CINING_LIONS_SOLUTION],
-      cleared: ['cining.flower'],
-      keyDrop: { x: 2880, y: 4224 },
-      explored: ['24,43', '24,44'],
-      chests: ['ch01.cining.01', 'ch01.cining.20'],
+    maps: {
+      ...(run.maps ?? {}),
+      cining: {
+        ...snapshot,
+        westDoor: true,
+        westBridge: true,
+        lions: [...CINING_LIONS_SOLUTION],
+        cleared: ['cining.flower'],
+        keyDrop: { x: 2880, y: 4224 },
+        explored: ['24,43', '24,44'],
+        chests: ['ch01.cining.01', 'ch01.cining.20'],
+      },
     },
   };
 }
@@ -125,7 +128,7 @@ describe('慈宁宫手动三槽', () => {
     expect(state.keyDrop).toEqual({ x: 2880, y: 4224 });
     // 再次解析（模拟重启）也一致。
     const reparsed = parseSave(serializeSave(save), 1);
-    expect(reparsed.ok && reparsed.save.run?.cining?.keyDrop).toEqual({ x: 2880, y: 4224 });
+    expect(reparsed.ok && readCiningSnapshot(reparsed.save.run!).keyDrop).toEqual({ x: 2880, y: 4224 });
   });
 
   it('存档 → 读档：周目接管后本区进度与未取铜钥都在', () => {
@@ -150,12 +153,21 @@ describe('慈宁宫手动三槽', () => {
     expect(new FieldBag(false).ciningChests()).toEqual(new Set(['ch01.cining.01', 'ch01.cining.20']));
   });
 
-  it('旧档没有 cining 字段：照样读档，本区按新周目默认值', () => {
+  it('旧档顶层 cining 字段被忽略：照样读档，本区按新周目默认值', () => {
     const storage = memoryLocal();
     vi.stubGlobal('localStorage', storage);
     const raw = JSON.parse(serializeRunState(starterRun())) as Record<string, unknown>;
-    delete raw.cining;
+    // 旧结构：进度写在顶层 `cining`，没有新 `maps` 桶（用户拍板不兼容旧档，不迁移）。
+    raw.cining = {
+      ...readCiningSnapshot(starterRun()),
+      westDoor: true,
+      westBridge: true,
+      cleared: ['cining.flower'],
+    };
+    delete raw.maps;
     const oldRun = normalizeRunState(raw)!;
+    expect(oldRun.maps).toEqual({});
+    expect(readCiningSnapshot(oldRun)).toEqual(readCiningSnapshot(starterRun()));
     const save = createSaveData({
       ...{ playTimeMs: 0, partialPlayTime: false },
       slot: 1,
@@ -169,7 +181,7 @@ describe('慈宁宫手动三槽', () => {
     });
     expect(writeSlot(save).ok).toBe(true);
     const restored = readAllSlots(storage)[0]!.save!;
-    // 实际读档入口：接管旧档的 run（不含 cining）→ bag.cining() 给新周目默认值。
+    // 实际读档入口：接管旧档的 run（只有旧 cining 字段）→ bag.cining() 给新周目默认值。
     adoptRunState(restored.run, { preview: false });
     expect(new FieldBag(false).cining()).toEqual(newCiningState());
   });

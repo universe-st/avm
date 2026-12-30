@@ -1,5 +1,6 @@
 import { CINING_ASSET_KEYS } from '../assets/keys';
 import { CINING_MAP_BLOCKS } from '../world/cining-map.gen';
+import { buildAreaMapSpec } from '../explore/area-map-spec';
 import type { AreaMapDrawSpec, AreaMapTerrainBlock } from './area-map';
 import {
   CINING_MAP_TILE,
@@ -41,7 +42,7 @@ export const CINING_MAP_TERRAIN_BLOCKS: readonly AreaMapTerrainBlock[] = CINING_
  * 真正画到 canvas 的是公共件 `drawAreaMap()`（与御膳房同一份实现）。
  */
 export function ciningAreaMapDrawSpec(view: CiningMapView): AreaMapDrawSpec {
-  return {
+  return buildAreaMapSpec({
     room: view.room,
     tile: CINING_MAP_TILE,
     explored: view.explored,
@@ -49,6 +50,7 @@ export function ciningAreaMapDrawSpec(view: CiningMapView): AreaMapDrawSpec {
     zones: view.zones,
     markers: ciningMapMarkers(view),
     player: view.player,
-    facingRad: ciningMapFacingWedge(view.facing),
-  };
+    facing: view.facing,
+    facingWedge: ciningMapFacingWedge,
+  });
 }

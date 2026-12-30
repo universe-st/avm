@@ -207,9 +207,16 @@ describe('周目桶往返（run-store）', () => {
     expect(withCiningChestOpened(kept, 'ch01.cining.01')).toBe(kept);
   });
 
-  it('旧档没有 cining 字段：按没打过处理，角色进度照常可读', () => {
+  it('旧档顶层 cining 字段被忽略：按没打过处理，角色进度照常可读', () => {
     const raw = JSON.parse(serializeRunState(starterRun())) as Record<string, unknown>;
-    delete raw.cining;
+    raw.cining = {
+      ...newCiningSnapshot(),
+      westDoor: true,
+      westBridge: true,
+      cleared: ['cining.flower'],
+      chests: ['ch01.cining.01'],
+    };
+    delete raw.maps;
     raw.party = [
       {
         id: starterRun().party[0]!.id,
@@ -223,17 +230,26 @@ describe('周目桶往返（run-store）', () => {
     ];
     const restored = normalizeRunState(raw)!;
     expect(restored.party[0]!.level).toBe(7);
+    expect(restored.maps).toEqual({});
     expect(readCiningState(restored)).toEqual(newCiningState());
   });
 
-  it('cining 读不懂时只丢本区进度，不影响等级/背包（字段级兜底）', () => {
+  it('maps.cining 读不懂时只丢本区进度，不影响等级/背包（字段级兜底）', () => {
     const run = starterRun();
     const raw = JSON.parse(serializeRunState(run)) as Record<string, unknown>;
-    raw.cining = 'corrupt';
+    raw.maps = { cining: 'corrupt' };
     raw.inventory = { phone: 1, chip: 42 };
     const restored = normalizeRunState(raw)!;
     expect(restored.inventory.chip).toBe(42);
+    expect(restored.maps).toEqual({});
     expect(readCiningState(restored)).toEqual(newCiningState());
+    // 对象形状但字段脏：交给快照 sanitize 字段级兜底，仍不拖垮周目。
+    const dirty = normalizeRunState({
+      ...raw,
+      maps: { cining: { westDoor: 'yes', eastDoor: 1, chests: 'bad' } },
+    })!;
+    expect(dirty.inventory.chip).toBe(42);
+    expect(readCiningState(dirty)).toEqual(newCiningState());
   });
 });
 
@@ -476,7 +492,11 @@ describe('战斗往返 carry（整份周目快照随战斗原样带回）', () =
 
     // 垃圾 carry 返回 null，不动周目。
     expect(new FieldBag(false).adoptCiningCarry('bad')).toBeNull();
-    expect(new FieldBag(false).adoptCiningCarry({ cining: 'bad' })).toBeNull();
+    expect(new FieldBag(false).adoptCiningCarry({ maps: { cining: 'bad' } })).toBeNull();
+    // 旧 `{ cining }` carry 形状不再兼容。
+    expect(
+      new FieldBag(false).adoptCiningCarry({ cining: { ...newCiningSnapshot(), westDoor: false } }),
+    ).toBeNull();
     expect(new FieldBag(false).cining().westDoor).toBe(true);
   });
 

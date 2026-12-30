@@ -37,7 +37,7 @@ import { CiningChests, CINING_CHEST_EXPLORED_ALPHA, CINING_CHEST_RADIUS, canReac
 import { FieldBag } from '../src/app/field-bag';
 import { resetRunState } from '../src/app/run-store';
 import { itemCount } from '../src/rpg/run-state';
-import { newCiningState } from '../src/app/cining-state';
+import { newCiningState, readCiningSnapshot } from '../src/app/cining-state';
 import { characterDepth } from '../src/render/layers';
 import { tileCenter } from '../src/map/core/room';
 import { tileKey } from '../src/map/core/vision';
@@ -323,8 +323,8 @@ describe('慈宁宫宝箱世界层（CiningChests）', () => {
       run = result.run;
       expect(openCiningChest(run, box.id, CINING_CHESTS).ok).toBe(false);
     }
-    // 20 箱全部落在周目 cining.chests；没有一条 chest.* 写进 flags（不会顶掉 64 项上限）。
-    expect(run.cining?.chests).toHaveLength(20);
+    // 20 箱全部落在周目 maps.cining.chests；没有一条 chest.* 写进 flags（不会顶掉 64 项上限）。
+    expect(readCiningSnapshot(run).chests).toHaveLength(20);
     expect(Object.keys(run.flags).filter((k) => k.startsWith('chest.'))).toEqual([]);
     expect(itemCount(run, 'chip')).toBe(CINING_CHESTS.reduce((sum, b) => sum + b.chips, 0));
   });

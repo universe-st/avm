@@ -87,7 +87,7 @@ describe('第三轮优化 · 同场景读档失败回滚', () => {
       bgmId: null,
       dorm: { talkedZheng: false, phoneFound: false },
       player: { x: 120, y: 140, facing: 'down' },
-      run: { ...base, cining: newCiningSnapshot() },
+      run: { ...base, maps: { cining: newCiningSnapshot() } },
       now: 1_763_000_000_000,
     });
     const scene = {

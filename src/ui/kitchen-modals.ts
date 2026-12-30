@@ -9,6 +9,7 @@ import { KITCHEN_END_CARD } from '../story/ch01-kitchen';
 import { KITCHEN_FAILURE_KEYS, UI_CARD_KEYS } from '../assets/keys';
 import { CARD_TOKENS, cardAccent, displayFontStyle } from '../theme/avm-tokens';
 import { cardHeader, goldRule } from './card-kit';
+import { openConfirmModal } from './explore-modals';
 import { MODAL_NO_AUTOFOCUS, modalTransition } from './modal-guard';
 
 /**
@@ -189,49 +190,18 @@ export function openKitchenExitConfirm(
   mvvm: MVVMPlugin,
   callbacks: { onTitle: () => void; onClose?: () => void; note?: string },
 ): ModalHandle {
-  let modal: ModalHandle | null = null;
-  modal = mvvm.modal.open(
-    () => {
-      Panel({ width: 580, padding: 0, gap: 0, variant: 'surface', radius: 10, elevation: 10 }, () => {
-        cardHeader('返回标题？');
-
-        Column({ width: 'fill', padding: 22, gap: 14, alignItems: 'stretch' }, () => {
-          Text(callbacks.note ?? '返回不会自动存档。「继续游戏」从剧情检查点开始，「读取存档」回到手动保存的位置。', {
-            size: 'sm', wrap: true,
-            tone: 'muted',
-          });
-          Row({ width: 'fill', gap: 16, justifyContent: 'end' }, () => {
-            Button('继续潜入', {
-              variant: 'secondary',
-              size: 'md',
-              width: 180,
-              onClick: () => {
-                modal?.close();
-              },
-            });
-            Button('返回标题', {
-              variant: 'primary',
-              size: 'md',
-              width: 180,
-              onClick: () => {
-                modal?.close();
-                callbacks.onTitle();
-              },
-            });
-          });
-        });
-      });
-    },
-    {
-      ...MODAL_NO_AUTOFOCUS,
-      transition: modalTransition(),
-      // 这张卡常叠在暂停菜单之上：0.82 让下面的菜单退成轮廓，金色主按钮只剩「返回标题」一个。
-      scrim: 0.82,
-      dismissible: true,
-      name: 'kitchen-exit',
-      onClose: () => callbacks.onClose?.(),
-    },
-  );
-  modal.widget.setScrollFactor(0);
-  return modal;
+  // 这张卡常叠在暂停菜单之上：0.82 让下面的菜单退成轮廓，金色主按钮只剩「返回标题」一个。
+  return openConfirmModal(mvvm, {
+    title: '返回标题？',
+    message: callbacks.note ?? '返回不会自动存档。「继续游戏」从剧情检查点开始，「读取存档」回到手动保存的位置。',
+    cancelLabel: '继续潜入',
+    confirmLabel: '返回标题',
+    cancelWidth: 180,
+    confirmWidth: 180,
+    bodyGap: 14,
+    scrim: 0.82,
+    name: 'kitchen-exit',
+    onConfirm: callbacks.onTitle,
+    onClose: callbacks.onClose,
+  });
 }

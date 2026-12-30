@@ -142,7 +142,7 @@ describe('275 慈宁宫开幕 · 台词快照（2026-12-21 用户拍板润色稿
 
   it('场景与 HUD 不硬编码台词：唯一真值只在 src/story/；对话走公共 buildDialoguePanel', () => {
     const scene = read('src/scenes/ch01-cining-scene.ts');
-    const hud = read('src/ui/cining-hud.ts');
+    const hud = read('src/ui/explore-hud.ts');
     const stripComments = (source: string): string =>
       source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"`])\/\/.*$/gm, '$1');
     const sceneCode = stripComments(scene);
@@ -412,7 +412,10 @@ describe('275 慈宁宫开幕 · 进入 / 重播 / 旧档 / 预览口径', () =>
     const state = newCiningState();
     state.openingSeen = true;
     expect(readCiningState(writeCiningState(starterRun(), state)).openingSeen).toBe(true);
-    const roundTrip = readCiningState({ ...starterRun(), cining: { ...newCiningSnapshot(), openingSeen: true } });
+    const roundTrip = readCiningState({
+      ...starterRun(),
+      maps: { cining: { ...newCiningSnapshot(), openingSeen: true } },
+    });
     expect(roundTrip.openingSeen).toBe(true);
   });
 

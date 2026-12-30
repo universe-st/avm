@@ -4,6 +4,7 @@ import { areKunningLionsAligned } from '../map/core/kunning-puzzle';
 import { tileKey } from '../map/core/vision';
 import { KUNNING_GATES, KUNNING_POINTS, KUNNING_ZONES } from '../map/rooms/ch01-kunning';
 import { KUNNING_MAP_BLOCKS, KUNNING_MAP_TILE as KUNNING_MAP_TILE_PX } from '../world/kunning-map.gen';
+import { buildAreaMapSpec, pushGroupMarker } from '../explore/area-map-spec';
 import type { AreaMapDrawSpec, AreaMapTerrainBlock } from './area-map';
 import { ciningMapFacingWedge, type CiningMapRect } from './cining-map-model';
 
@@ -39,38 +40,16 @@ export const KUNNING_MAP_TERRAIN_BLOCKS: readonly AreaMapTerrainBlock[] = KUNNIN
   rows: block.rows,
 }));
 
-function pushGroup(
-  markers: KunningMapMarker[],
-  kind: KunningMapMarkerKind,
-  cells: readonly (readonly [number, number])[] | undefined,
-  open: boolean,
-  known: (col: number, row: number) => boolean,
-): void {
-  if (!cells || cells.length === 0) return;
-  if (!cells.some(([c, r]) => known(c, r))) return;
-  let minC = Infinity;
-  let maxC = -Infinity;
-  let minR = Infinity;
-  let maxR = -Infinity;
-  for (const [c, r] of cells) {
-    if (c < minC) minC = c;
-    if (c > maxC) maxC = c;
-    if (r < minR) minR = r;
-    if (r > maxR) maxR = r;
-  }
-  markers.push({ kind, col: Math.floor((minC + maxC) / 2), row: Math.floor((minR + maxR) / 2), open });
-}
-
 export function kunningMapMarkers(view: KunningMapView): KunningMapMarker[] {
   const markers: KunningMapMarker[] = [];
   const known = (col: number, row: number): boolean => view.explored.has(tileKey(col, row));
   const aligned = areKunningLionsAligned(view.state.lions);
-  pushGroup(markers, 'door', KUNNING_GATES.inner, aligned, known);
-  pushGroup(markers, 'door', KUNNING_GATES.yangxin, view.state.completed === true, known);
-  pushGroup(markers, 'exit', KUNNING_GATES.ciningDoor, true, known);
-  pushGroup(markers, 'door', KUNNING_GATES.moonWest, true, known);
-  pushGroup(markers, 'door', KUNNING_GATES.moonEast, true, known);
-  pushGroup(markers, 'door', KUNNING_GATES.outerGate, true, known);
+  pushGroupMarker(markers, 'door', KUNNING_GATES.inner, aligned, known);
+  pushGroupMarker(markers, 'door', KUNNING_GATES.yangxin, view.state.completed === true, known);
+  pushGroupMarker(markers, 'exit', KUNNING_GATES.ciningDoor, true, known);
+  pushGroupMarker(markers, 'door', KUNNING_GATES.moonWest, true, known);
+  pushGroupMarker(markers, 'door', KUNNING_GATES.moonEast, true, known);
+  pushGroupMarker(markers, 'door', KUNNING_GATES.outerGate, true, known);
   for (const [col, row] of KUNNING_POINTS.lions) {
     if (known(col, row)) markers.push({ kind: 'lion', col, row, open: aligned });
   }
@@ -105,7 +84,7 @@ export function kunningMapSignature(view: KunningMapView): string {
 }
 
 export function kunningAreaMapDrawSpec(view: KunningMapView): AreaMapDrawSpec {
-  return {
+  return buildAreaMapSpec({
     room: view.room,
     tile: KUNNING_MAP_TILE,
     explored: view.explored,
@@ -114,8 +93,9 @@ export function kunningAreaMapDrawSpec(view: KunningMapView): AreaMapDrawSpec {
     zones: KUNNING_ZONES.map((zone) => ({ title: zone.title, rect: zone.rect })),
     markers: kunningMapMarkers(view),
     player: view.player,
-    facingRad: ciningMapFacingWedge(view.facing),
-  };
+    facing: view.facing,
+    facingWedge: ciningMapFacingWedge,
+  });
 }
 
 export function kunningMapFacingWedge(facing: Facing): number {

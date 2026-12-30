@@ -30,6 +30,7 @@ import {
   type KunningState,
 } from './kunning-state';
 import { openKunningChest as applyKunningChest, type KunningChestDef } from '../rpg/kunning-chests';
+import { readMapSnapshot, writeMapSnapshot } from '../explore/state';
 
 /** 探索场景每次进入重新创建。预览变更仅在本次场景内有效。 */
 export class FieldBag {
@@ -59,6 +60,21 @@ export class FieldBag {
     return true;
   }
 
+  // ------------------------------------------------------------------ 通用地图快照（run.maps[mapId]）
+
+  /** 读周目里某张地图的原始快照（未规整；没有 `maps[mapId]` 返回 undefined）。 */
+  mapSnapshot(mapId: string): unknown {
+    return readMapSnapshot(this.read(), mapId);
+  }
+
+  /**
+   * 写某张地图的快照（通用入口，不可变写回 `run.maps[mapId]`）。
+   * 预览只写内存样本，正式写盘；写盘失败返回 false。
+   */
+  saveMapSnapshot(mapId: string, snapshot: unknown): boolean {
+    return this.write(writeMapSnapshot(this.read(), mapId, snapshot));
+  }
+
   // ------------------------------------------------------------------ 慈宁宫（C5）
 
   /**
@@ -76,7 +92,7 @@ export class FieldBag {
     return this.write(writeCiningState(this.read(), state));
   }
 
-  /** 已开宝箱集合（只读）。宝箱记录存在周目 `cining.chests`，不占 `run.flags` 的 64 项。 */
+  /** 已开宝箱集合（只读）。宝箱记录存在周目 `maps.cining.chests`，不占 `run.flags` 的 64 项。 */
   ciningChests(): ReadonlySet<string> {
     return openedCiningChests(this.read());
   }
@@ -98,16 +114,14 @@ export class FieldBag {
   /**
    * 战斗返场（或预览跨场景重放）：把进战时带走的整份本区快照接回周目（含已开箱集合）。
    *
-   * `carry` 形状见 `cining-state.ts` 的 `CiningCarry`（`{ cining: CiningSnapshotV1 }`）；
+   * `carry` 形状见 `cining-state.ts` 的 `CiningCarry`（`{ maps: { cining: CiningSnapshotV1 } }`）；
    * 读不懂返回 null，调用方保留周目里现有快照即可。预览只写内存样本，不落盘。
    */
   adoptCiningCarry(carry: unknown): CiningState | null {
     const snapshot = readCiningCarry(carry);
     if (snapshot === null) return null;
-    const run = this.read();
-    const next = { ...run, cining: snapshot };
-    if (!this.write(next)) return null;
-    return readCiningState(next);
+    if (!this.saveMapSnapshot('cining', snapshot)) return null;
+    return this.cining();
   }
 
   // ------------------------------------------------------------------ 坤宁宫
@@ -122,7 +136,7 @@ export class FieldBag {
     return this.write(writeKunningState(this.read(), state));
   }
 
-  /** 已开宝箱集合（只读）。宝箱记录存在周目 `kunning.chests`，不占 `run.flags` 的 64 项。 */
+  /** 已开宝箱集合（只读）。宝箱记录存在周目 `maps.kunning.chests`，不占 `run.flags` 的 64 项。 */
   kunningChests(): ReadonlySet<string> {
     return openedKunningChests(this.read());
   }
@@ -143,16 +157,14 @@ export class FieldBag {
 
   /**
    * 战斗返场（或预览跨场景重放）：把进战时带走的整份坤宁宫快照接回周目（含已开箱集合）。
-   * `carry` 形状见 `kunning-state.ts` 的 `KunningCarry`（`{ kunning: KunningSnapshotV1 }`）；
+   * `carry` 形状见 `kunning-state.ts` 的 `KunningCarry`（`{ maps: { kunning: KunningSnapshotV1 } }`）；
    * 读不懂返回 null，调用方保留周目里现有快照即可。预览只写内存样本，不落盘。
    */
   adoptKunningCarry(carry: unknown): KunningState | null {
     const snapshot = readKunningCarry(carry);
     if (snapshot === null) return null;
-    const run = this.read();
-    const next = { ...run, kunning: snapshot };
-    if (!this.write(next)) return null;
-    return readKunningState(next);
+    if (!this.saveMapSnapshot('kunning', snapshot)) return null;
+    return this.kunning();
   }
 
   view(id: ItemId): RunStateV1 {

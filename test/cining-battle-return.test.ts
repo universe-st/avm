@@ -104,7 +104,7 @@ describe('预览周目 · carry.run 读写', () => {
       inventory: { ...base.inventory, chip: 9 },
       party: base.party.map((character) => ({ ...character, level: 7, hp })),
     };
-    const run = readCiningCarryRun({ cining: { completed: false }, run: carried });
+    const run = readCiningCarryRun({ maps: { cining: { completed: false } }, run: carried });
     expect(run).not.toBeNull();
     expect(run!.party[0]!.level).toBe(7);
     expect(run!.party[0]!.hp).toBe(hp);
@@ -189,7 +189,9 @@ describe('返场 payload（交给 C2 的那一份）', () => {
 
   it('整份周目快照原样带回（胜利/失败/预览三条路都不丢机关与箱子）', () => {
     const carry = {
-      cining: { westDoor: true, lions: [1, 2, 0, 3], cleared: ['flower'], explored: ['24,66'] },
+      maps: {
+        cining: { westDoor: true, lions: [1, 2, 0, 3], cleared: ['flower'], explored: ['24,66'] },
+      },
       bag: { chips: 3, opened: ['ch01.cining.01', 'ch01.cining.02'] },
     };
     const victory = ciningReturnPayload(

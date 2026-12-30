@@ -67,7 +67,7 @@ const code = (text: string): string => text
 
 const SLOT = code(read('src/ui/attack-slot.ts'));
 const KITCHEN_HUD = code(read('src/ui/ch01-kitchen-hud.ts'));
-const CINING_HUD = code(read('src/ui/cining-hud.ts'));
+const EXPLORE_HUD = code(read('src/ui/explore-hud.ts'));
 const KITCHEN_SCENE = code(read('src/scenes/ch01-kitchen-scene.ts'));
 const CINING_SCENE = code(read('src/scenes/ch01-cining-scene.ts'));
 const CINING_ENEMIES = code(read('src/world/cining-enemies.ts'));
@@ -212,7 +212,7 @@ describe('攻击槽 · 公共件约束', () => {
 
 describe('攻击槽 · 两套 HUD 接线护栏', () => {
   it('两套 HUD 都从公共 attackSlotPresentation() 取文案/图标/可点态，不各写一份恢复逻辑', () => {
-    for (const hud of [KITCHEN_HUD, CINING_HUD]) {
+    for (const hud of [KITCHEN_HUD, EXPLORE_HUD]) {
       expect(hud).toContain("import { attackSlotPresentation, type AttackSlotPresentation } from './attack-slot';");
       expect(hud).toContain('attackSlotPresentation({');
       expect(hud).toContain('presentation: attackSlot');
@@ -225,13 +225,13 @@ describe('攻击槽 · 两套 HUD 接线护栏', () => {
     expect(KITCHEN_HUD).toContain('scriptDisguise: model.disguised.value');
     expect(KITCHEN_HUD).toContain("visible: () => attackSlot().mode === 'hidden'");
     // 慈宁宫：背刺变身状态来自场景的 backstabDisguised ref。
-    expect(CINING_HUD).toContain('backstabDisguise: model.backstabDisguised.value');
-    expect(CINING_HUD).toContain('readonly backstabDisguised: Ref<boolean>;');
+    expect(EXPLORE_HUD).toContain('backstabDisguise: model.backstabDisguised.value');
+    expect(EXPLORE_HUD).toContain('readonly backstabDisguised: Ref<boolean>;');
     // 两套 HUD 仍然只把 attackState 交给同一个霓虹/机会音效公共件（恢复态 attackState='none'，不会响）。
     expect(KITCHEN_HUD).toContain('decorateAttackButton(button, readState);');
-    expect(CINING_HUD).toContain('decorateAttackButton(button, readState);');
+    expect(EXPLORE_HUD).toContain('decorateAttackButton(button, readState);');
     expect(KITCHEN_HUD).toContain('tintSource: model.attackState');
-    expect(CINING_HUD).toContain('tintSource: model.attackState');
+    expect(EXPLORE_HUD).toContain('tintSource: model.attackState');
   });
 });
 

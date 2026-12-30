@@ -234,7 +234,7 @@ describe('慈宁宫任务追踪 · 默认追踪 / 可停追 / 可续追 / 完成
 
 describe('慈宁宫任务接线 · 源码护栏', () => {
   const SCENE = readFileSync(resolve(process.cwd(), 'src/scenes/ch01-cining-scene.ts'), 'utf8');
-  const HUD = readFileSync(resolve(process.cwd(), 'src/ui/cining-hud.ts'), 'utf8');
+  const HUD = readFileSync(resolve(process.cwd(), 'src/ui/explore-hud.ts'), 'utf8');
   const PUZZLES = readFileSync(resolve(process.cwd(), 'src/world/cining-puzzles.ts'), 'utf8');
 
   it('顶部目标区可点开任务面板（onObjective / questSummary / objectiveClickable）', () => {

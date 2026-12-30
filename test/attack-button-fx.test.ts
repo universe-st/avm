@@ -27,7 +27,7 @@ const code = (text: string): string => text
   .replace(/(^|[^:'"`])\/\/.*$/gm, '$1');
 
 const KITCHEN_HUD = code(read('src/ui/ch01-kitchen-hud.ts'));
-const CINING_HUD = code(read('src/ui/cining-hud.ts'));
+const EXPLORE_HUD = code(read('src/ui/explore-hud.ts'));
 const KITCHEN_SCENE = code(read('src/scenes/ch01-kitchen-scene.ts'));
 const CINING_SCENE = code(read('src/scenes/ch01-cining-scene.ts'));
 const FX = code(read('src/ui/attack-button-fx.ts'));
@@ -162,7 +162,7 @@ describe('攻击键 · 可偷袭视觉纯参数', () => {
 
 describe('攻击键 · 公共接线护栏（两套 HUD / 两个场景同一份实现）', () => {
   it('两套 HUD 都调用同一个 decorateAttackButton，不在各自文件里私画阴影/彩灯', () => {
-    for (const hud of [KITCHEN_HUD, CINING_HUD]) {
+    for (const hud of [KITCHEN_HUD, EXPLORE_HUD]) {
       expect(hud).toContain("import { decorateAttackButton } from './attack-button-fx';");
       expect(hud).toContain('decorateAttackButton(button, readState);');
       expect(hud).not.toContain('attackButtonNeonFrame(');

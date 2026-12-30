@@ -18,17 +18,28 @@ import {
   legacyCiningGuideIds,
   type CiningGuideId,
 } from '../story/ch01-cining-guide';
+import {
+  createMapStateAccessors,
+  parseTileKey,
+  sanitizeBool,
+  sanitizeExploredTiles,
+  sanitizeIds,
+  tileKey,
+  type MapCarry,
+} from '../explore/state';
 
 /**
  * 慈宁宫本区的世界状态（C5 · `docs/CINING-IMPLEMENTATION.md`）。
  *
  * 设计约束（与 C1/C2/C3/C4 的协作口径）：
- * - **唯一真值**是周目里的 `RunStateV1.cining`，场景只持有它的一个可变工作副本，
+ * - **唯一真值**是周目里的 `RunStateV1.maps.cining`（通用地图快照桶，见 `src/explore/state.ts`），
+ *   场景只持有它的一个可变工作副本，
  *   改完调 `ctx.changed()`；`FieldBag.saveCining()` 把整个快照白名单写进周目。
  * - 不使用 `run.flags`：`sanitizeFlags()` 有 **64 项上限**，它与御膳房的 15 个箱子标记、
  *   `new.*` 物品亮标以及其它系统共用同一个桶（15 + 20 本身不到 64，但继续叠加就可能触顶）。
- *   慈宁宫的门桥/四狮/已清/铜钥/探索/20 箱全部放独立的 `run.cining` 白名单快照，不抢 flag 名额。
- * - 所有字段都可以从「旧档没有这个字段」开始恢复成默认值，不升 `RUN_VERSION`。
+ *   慈宁宫的门桥/四狮/已清/铜钥/探索/20 箱全部放独立的 `run.maps.cining` 白名单快照，不抢 flag 名额。
+ * - 不兼容旧档（用户拍板）：旧 `run.cining` 字段不再读取，按无该图进度处理（恢复默认快照），
+ *   缺 `maps.cining` 同样回落默认值，不升 `RUN_VERSION`。
  * - 预览模式由 `FieldBag` 挡在内存里，这个模块本身不碰 localStorage。
  * - 四狮的初始朝向、正解、转动与「是否全对齐」**唯一真值**在 `src/map/core/cining-puzzle.ts`
  *   （C4 的 `CINING_LION_INITIAL / CINING_LION_TARGET / rotateCiningLion / areCiningLionsAligned`），
@@ -86,9 +97,7 @@ export interface CiningSnapshotV1 extends CiningState {
 
 /** 20 个箱子的稳定 id（`PLAN-CINING-PALACE.md` §4.2）。不在表里的 id 不写进周目。 */
 export const CINING_CHEST_ID_PATTERN = /^ch01\.cining\.(0[1-9]|1[0-9]|20)$/;
-const TILE_KEY_PATTERN = /^-?\d+,-?\d+$/;
-const MAX_EXPLORED = 4096;
-const MAX_TILE_KEY = 16;
+const CLEARED_ID_PATTERN = /^[A-Za-z0-9._-]+$/;
 const MAX_CLEARED = 64;
 const MAX_ID = 40;
 const MAX_CHESTS = 32;
@@ -135,29 +144,20 @@ export function newCiningSnapshot(): CiningSnapshotV1 {
 
 /** 与 C2 共用的格键格式：`"列,行"`（零基，和 `reachableTiles()` 同口径）。 */
 export function ciningTileKey(col: number, row: number): string {
-  return `${Math.floor(col)},${Math.floor(row)}`;
+  return tileKey(col, row);
 }
 
 export function parseCiningTileKey(key: string): { readonly col: number; readonly row: number } | null {
-  if (key.length === 0 || key.length > MAX_TILE_KEY || !TILE_KEY_PATTERN.test(key)) return null;
-  const [colText, rowText] = key.split(',');
-  const col = Number(colText);
-  const row = Number(rowText);
-  if (!Number.isInteger(col) || !Number.isInteger(row)) return null;
-  return { col, row };
+  return parseTileKey(key);
 }
 
 /** 把 Set 写回状态（场景的雾记忆是 Set，持久化要数组）。 */
 export function setCiningExplored(state: CiningState, explored: Iterable<string>): CiningState {
-  state.explored = sanitizeExplored([...explored]);
+  state.explored = sanitizeExploredTiles([...explored]);
   return state;
 }
 
 // ------------------------------------------------------------------ 规整（白名单）
-
-function bool(value: unknown): boolean {
-  return value === true;
-}
 
 function clampLion(value: unknown, fallback: number): number {
   return typeof value === 'number' && Number.isFinite(value)
@@ -172,36 +172,6 @@ function sanitizeLions(value: unknown): number[] {
     lions.push(clampLion(value[index], CINING_LIONS_INITIAL[index]!));
   }
   return lions;
-}
-
-function sanitizeIds(value: unknown, limit: number, pattern: RegExp): string[] {
-  if (!Array.isArray(value)) return [];
-  const out: string[] = [];
-  const seen = new Set<string>();
-  for (const raw of value) {
-    if (out.length >= limit) break;
-    if (typeof raw !== 'string') continue;
-    if (raw.length === 0 || raw.length > MAX_ID || !pattern.test(raw)) continue;
-    if (seen.has(raw)) continue;
-    seen.add(raw);
-    out.push(raw);
-  }
-  return out;
-}
-
-function sanitizeExplored(value: unknown): string[] {
-  if (!Array.isArray(value)) return [];
-  const out: string[] = [];
-  const seen = new Set<string>();
-  for (const raw of value) {
-    if (out.length >= MAX_EXPLORED) break;
-    if (typeof raw !== 'string' || raw.length > MAX_TILE_KEY) continue;
-    if (!TILE_KEY_PATTERN.test(raw) || seen.has(raw)) continue;
-    if (parseCiningTileKey(raw) === null) continue;
-    seen.add(raw);
-    out.push(raw);
-  }
-  return out;
 }
 
 function sanitizeKeyDrop(value: unknown): MapPoint | null {
@@ -251,16 +221,24 @@ export function sanitizeCiningSnapshot(value: unknown): CiningSnapshotV1 {
   const fresh = newCiningSnapshot();
   if (value === null || typeof value !== 'object' || Array.isArray(value)) return fresh;
   const raw = value as Record<string, unknown>;
-  const cleared = sanitizeIds(raw.cleared, MAX_CLEARED, /^[A-Za-z0-9._-]+$/);
-  const explored = sanitizeExplored(raw.explored);
-  const chests = sanitizeIds(raw.chests, MAX_CHESTS, CINING_CHEST_ID_PATTERN);
-  const hasKey = bool(raw.hasKey);
-  const westDoor = bool(raw.westDoor);
-  const eastDoor = bool(raw.eastDoor) && hasKey;
-  const westBridge = bool(raw.westBridge) && westDoor;
-  const eastBridge = bool(raw.eastBridge) && eastDoor;
+  const cleared = sanitizeIds(raw.cleared, {
+    limit: MAX_CLEARED,
+    maxLength: MAX_ID,
+    pattern: CLEARED_ID_PATTERN,
+  });
+  const explored = sanitizeExploredTiles(raw.explored);
+  const chests = sanitizeIds(raw.chests, {
+    limit: MAX_CHESTS,
+    maxLength: MAX_ID,
+    pattern: CINING_CHEST_ID_PATTERN,
+  });
+  const hasKey = sanitizeBool(raw.hasKey);
+  const westDoor = sanitizeBool(raw.westDoor);
+  const eastDoor = sanitizeBool(raw.eastDoor) && hasKey;
+  const westBridge = sanitizeBool(raw.westBridge) && westDoor;
+  const eastBridge = sanitizeBool(raw.eastBridge) && eastDoor;
   const northOpen = westBridge && eastBridge;
-  const completed = bool(raw.completed);
+  const completed = sanitizeBool(raw.completed);
   const lions = sanitizeLions(raw.lions);
   let keyDrop = sanitizeKeyDrop(raw.keyDrop);
   if (hasKey) keyDrop = null;
@@ -292,8 +270,8 @@ export function sanitizeCiningSnapshot(value: unknown): CiningSnapshotV1 {
     eastDoor ||
     westBridge ||
     eastBridge ||
-    bool(raw.northOpen) ||
-    bool(raw.completed) ||
+    sanitizeBool(raw.northOpen) ||
+    sanitizeBool(raw.completed) ||
     hasKey;
   const openingSeen = typeof raw.openingSeen === 'boolean' ? raw.openingSeen : legacyProgress;
   /**
@@ -334,9 +312,9 @@ export function sanitizeCiningSnapshot(value: unknown): CiningSnapshotV1 {
 
 // ------------------------------------------------------------------ 周目读写（唯一真值）
 
-/** 周目里的慈宁宫快照；旧档没有这个字段时返回一份默认快照（不写回）。 */
+/** 周目里的慈宁宫快照（`maps.cining`）；缺失/旧档 `run.cining` 一律按默认快照处理（不写回）。 */
 export function readCiningSnapshot(run: RunStateV1): CiningSnapshotV1 {
-  return sanitizeCiningSnapshot(run.cining);
+  return ciningAccessors.read(run);
 }
 
 /** 场景要的可变工作副本（`chests` 由 `FieldBag` 单独管，不进场景状态）。 */
@@ -382,24 +360,31 @@ function snapshotOf(state: CiningState, chests: readonly string[]): CiningSnapsh
 
 /** 写入一份完整快照（开箱记录保持不变）。 */
 export function writeCiningState(run: RunStateV1, state: CiningState): RunStateV1 {
-  const chests = readCiningSnapshot(run).chests;
-  return { ...run, cining: snapshotOf(state, chests) };
+  return ciningAccessors.write(run, state);
 }
+
+const ciningAccessors = createMapStateAccessors<CiningSnapshotV1, CiningState>({
+  mapId: 'cining',
+  fresh: newCiningSnapshot,
+  sanitize: sanitizeCiningSnapshot,
+  toSnapshot: snapshotOf,
+  chestsOf: (snapshot) => snapshot.chests,
+  withChests: (snapshot, chests) => ({ ...snapshot, chests: [...chests] }),
+  chestIdPattern: CINING_CHEST_ID_PATTERN,
+});
 
 // ------------------------------------------------------------------ 宝箱（C5）
 
 export function openedCiningChests(run: RunStateV1): ReadonlySet<string> {
-  return new Set(readCiningSnapshot(run).chests);
+  return ciningAccessors.openedChests(run);
 }
 
 export function ciningChestOpened(run: RunStateV1, id: string): boolean {
-  return readCiningSnapshot(run).chests.includes(id);
+  return ciningAccessors.chestOpened(run, id);
 }
 
 export function withCiningChestOpened(run: RunStateV1, id: string): RunStateV1 {
-  const snapshot = readCiningSnapshot(run);
-  if (!CINING_CHEST_ID_PATTERN.test(id) || snapshot.chests.includes(id)) return run;
-  return { ...run, cining: { ...snapshot, chests: [...snapshot.chests, id] } };
+  return ciningAccessors.withChestOpened(run, id);
 }
 
 // ------------------------------------------------------------------ 战斗往返 carry（C2/C3）
@@ -411,20 +396,17 @@ export function withCiningChestOpened(run: RunStateV1, id: string): RunStateV1 {
  * C2 返场后 `FieldBag.adoptCiningCarry()` 用它整体恢复本区状态（含已开箱集合）。
  * 正式流程里 `avm.run.v1` 本来就有这份快照（进战前 `commitStateNow()` 已写盘），
  * carry 兜底「存储偶发写失败 / 预览只存在于内存样本」两条路，保证打一场回来门不会又关上。
+ *
+ * 形状沿用通用 `MapCarry`：`{ maps: { cining: CiningSnapshotV1 } }`（旧 `{ cining }` 形状不再读取）。
  */
-export interface CiningCarry {
-  readonly cining: CiningSnapshotV1;
-}
+export type CiningCarry = MapCarry;
 
 /** 用当前周目拼出 carry（深拷贝的白名单快照，之后改 state 不影响它）。 */
 export function makeCiningCarry(run: RunStateV1): CiningCarry {
-  return { cining: readCiningSnapshot(run) };
+  return ciningAccessors.makeCarry(run);
 }
 
 /** 从 carry 里读回快照；形状不对返回 null（调用方回落到周目里的现有快照）。 */
 export function readCiningCarry(value: unknown): CiningSnapshotV1 | null {
-  if (value === null || typeof value !== 'object' || Array.isArray(value)) return null;
-  const raw = (value as { cining?: unknown }).cining;
-  if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) return null;
-  return sanitizeCiningSnapshot(raw);
+  return ciningAccessors.readCarry(value);
 }

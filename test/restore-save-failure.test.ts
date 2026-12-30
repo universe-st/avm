@@ -23,7 +23,7 @@ function sampleSave() {
   const run = {
     ...base,
     party: base.party.map((member) => ({ ...member, level: 5, hp: 55 })),
-    cining: { ...newCiningSnapshot(), westDoor: true, westBridge: true },
+    maps: { cining: { ...newCiningSnapshot(), westDoor: true, westBridge: true } },
   };
   return createSaveData({
     slot: 1,

@@ -296,7 +296,7 @@ describe('坤宁宫 · resolveBattleSetup / BGM / 返场 helper', () => {
     expect(kunningEngagedIds({ chasers: 1 }, ['fallback', 'fallback', ' '])).toEqual(['fallback']);
     expect(kunningEngagedIds(undefined)).toEqual([]);
 
-    const carry = { kunning: { explored: ['1,2'] }, run: previewRun() };
+    const carry = { maps: { kunning: { explored: ['1,2'] } }, run: previewRun() };
     const victory = kunningReturnPayload(input, {
       victory: true,
       preview: true,

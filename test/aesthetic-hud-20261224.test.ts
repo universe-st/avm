@@ -56,7 +56,7 @@ const code = (text: string): string => text
   .replace(/(^|[^:'"`])\/\/.*$/gm, '$1');
 
 const KITCHEN_HUD = read('src/ui/ch01-kitchen-hud.ts');
-const CINING_HUD = read('src/ui/cining-hud.ts');
+const EXPLORE_HUD = read('src/ui/explore-hud.ts');
 const CH01_HUD = read('src/ui/ch01-hud.ts');
 const GAME_MENU = read('src/ui/game-menu.ts');
 const CH01_MODALS = read('src/ui/ch01-modals.ts');
@@ -86,7 +86,7 @@ describe('探索底栏操作键 · 禁用态可读性', () => {
   });
 
   it('两套探索 HUD 都接 keepDisabledActionReadable，图标禁用色也走可读档', () => {
-    for (const hud of [KITCHEN_HUD, CINING_HUD]) {
+    for (const hud of [KITCHEN_HUD, EXPLORE_HUD]) {
       expect(hud).toContain("import { ACTION_KEY_DISABLED_COLOR, keepDisabledActionReadable } from './action-key-style';");
       expect(hud).toContain('keepDisabledActionReadable(button, readEnabled);');
       expect(hud).toContain('return ACTION_KEY_DISABLED_COLOR;');
@@ -100,7 +100,7 @@ describe('探索底栏操作键 · 禁用态可读性', () => {
   });
 
   it('禁用语义本身不动：仍然把 readEnabled 反相后交给 Button 的 disabled', () => {
-    for (const hud of [KITCHEN_HUD, CINING_HUD]) {
+    for (const hud of [KITCHEN_HUD, EXPLORE_HUD]) {
       expect(hud).toContain('disabled: () => !readEnabled(),');
     }
   });
@@ -118,7 +118,7 @@ describe('交互键强调档位 · 退出 / 返回类不占 primary', () => {
   });
 
   it('两套 HUD 的交互键 variant 按当前文案实时取，且图标随档位重染', () => {
-    for (const hud of [KITCHEN_HUD, CINING_HUD]) {
+    for (const hud of [KITCHEN_HUD, EXPLORE_HUD]) {
       expect(hud).toContain("import { interactActionVariant } from './interaction-hint';");
       expect(hud).toContain('variant: () => interactActionVariant(model.interactLabel.value),');
       expect(hud).toContain('const readVariant = ():');

@@ -5,14 +5,26 @@ import {
   normalizeKunningLions,
 } from '../map/core/kunning-puzzle';
 import type { RunStateV1 } from '../rpg/run-state';
+import {
+  createMapStateAccessors,
+  parseTileKey,
+  sanitizeBool,
+  sanitizeExploredTiles,
+  sanitizeIds,
+  sanitizeRespawnClock,
+  tileKey,
+  type MapCarry,
+} from '../explore/state';
 
 /**
  * 坤宁宫本区的世界状态（CONTRACT §2）。
  *
  * 设计约束（与慈宁宫 `cining-state.ts` 同口径）：
- * - 唯一真值是周目里的 `RunStateV1.kunning`；场景持有可变工作副本、改完 `FieldBag.saveKunning()`。
+ * - 唯一真值是周目里的 `RunStateV1.maps.kunning`（通用地图快照桶，见 `src/explore/state.ts`）；
+ *   场景持有可变工作副本、改完 `FieldBag.saveKunning()`。
  * - 不占用 `run.flags` 的 64 项白名单：宝箱 / 四狮 / 已清巡逻 / 重刷时钟 / 探索记忆都放独立快照。
- * - 旧档没有 `kunning` 字段时回落成默认值，不升 `RUN_VERSION`；`sanitizeKunningSnapshot` 永远返回对象。
+ * - 用户拍板不兼容旧档：旧 `run.kunning` 字段不再读取，按无该图进度处理（恢复默认快照）；
+ *   缺 `maps.kunning` 同样回落默认值，不升 `RUN_VERSION`；`sanitizeKunningSnapshot` 永远返回对象。
  * - 10 秒太监伪装、当前是否伪装、从哪只怪背刺等纯运行时状态不进快照。
  * - 预览模式下 `FieldBag` 只改内存样本，这个模块本身不碰 localStorage。
  * - 四狮初始/正解/转动/对齐的唯一真值在 `src/map/core/kunning-puzzle.ts`。
@@ -34,12 +46,9 @@ export const KUNNING_RESPAWN_MS = 30_000;
 /** 22 个宝箱的稳定 id（`PLAN-KUNNING-PALACE.md` §1）；不在表里的 id 不写进周目。 */
 export const KUNNING_CHEST_ID_PATTERN = /^ch01\.kunning\.(0[1-9]|1[0-9]|2[0-2])$/;
 
-const TILE_KEY_PATTERN = /^-?\d+,-?\d+$/;
 const CLEARED_ID_PATTERN = /^[A-Za-z0-9._-]+$/;
 /** 合法废稿 id：`draft.1`..`draft.5`（1-based，与 `KUNNING_PAPER_PILES` / 地图导出一致，旧档 `draft.1..3` 天然保留）。 */
 const DRAFT_IDS = ['draft.1', 'draft.2', 'draft.3', 'draft.4', 'draft.5'] as const;
-const MAX_EXPLORED = 4096;
-const MAX_TILE_KEY = 16;
 const MAX_CLEARED = 64;
 const MAX_ID = 40;
 const MAX_CHESTS = 32;
@@ -131,45 +140,20 @@ export function newKunningSnapshot(): KunningSnapshotV1 {
 
 /** 与雾记忆共用的格键格式：`"列,行"`（零基）。 */
 export function kunningTileKey(col: number, row: number): string {
-  return `${Math.floor(col)},${Math.floor(row)}`;
+  return tileKey(col, row);
 }
 
 export function parseKunningTileKey(key: string): { readonly col: number; readonly row: number } | null {
-  if (typeof key !== 'string' || key.length === 0 || key.length > MAX_TILE_KEY) return null;
-  if (!TILE_KEY_PATTERN.test(key)) return null;
-  const [colText, rowText] = key.split(',');
-  const col = Number(colText);
-  const row = Number(rowText);
-  if (!Number.isInteger(col) || !Number.isInteger(row)) return null;
-  return { col, row };
+  return parseTileKey(key);
 }
 
 /** 把 Set 写回状态（场景的雾记忆是 Set，持久化要数组）。 */
 export function setKunningExplored(state: KunningState, explored: Iterable<string>): KunningState {
-  state.explored = sanitizeExplored([...explored]);
+  state.explored = sanitizeExploredTiles([...explored]);
   return state;
 }
 
 // ------------------------------------------------------------------ 规整（白名单）
-
-function bool(value: unknown): boolean {
-  return value === true;
-}
-
-function sanitizeIds(value: unknown, limit: number, pattern: RegExp): string[] {
-  if (!Array.isArray(value)) return [];
-  const out: string[] = [];
-  const seen = new Set<string>();
-  for (const raw of value) {
-    if (out.length >= limit) break;
-    if (typeof raw !== 'string') continue;
-    if (raw.length === 0 || raw.length > MAX_ID || !pattern.test(raw)) continue;
-    if (seen.has(raw)) continue;
-    seen.add(raw);
-    out.push(raw);
-  }
-  return out;
-}
 
 function sanitizeDrafts(value: unknown): string[] {
   if (!Array.isArray(value)) return [];
@@ -178,45 +162,6 @@ function sanitizeDrafts(value: unknown): string[] {
     if (typeof raw === 'string' && (DRAFT_IDS as readonly string[]).includes(raw)) received.add(raw);
   }
   return DRAFT_IDS.filter((id) => received.has(id));
-}
-
-function sanitizeExplored(value: unknown): string[] {
-  if (!Array.isArray(value)) return [];
-  const out: string[] = [];
-  const seen = new Set<string>();
-  for (const raw of value) {
-    if (out.length >= MAX_EXPLORED) break;
-    if (typeof raw !== 'string' || raw.length > MAX_TILE_KEY) continue;
-    if (!TILE_KEY_PATTERN.test(raw) || seen.has(raw)) continue;
-    if (parseKunningTileKey(raw) === null) continue;
-    seen.add(raw);
-    out.push(raw);
-  }
-  return out;
-}
-
-/**
- * 重刷时钟只保留「已清除巡逻」的条目，值夹在 0..30000。
- *
- * 旧档已清除但缺字段/非法（负数/NaN/非数字）→ 从 30 秒起算（不至于读档后永远不回来）；
- * 未清除的 id 不管脏数据写了什么，一律丢弃；>30000 夹回 30000；0 保留（下一拍重刷）。
- */
-function sanitizeRespawnMs(value: unknown, cleared: readonly string[]): Record<string, number> {
-  const out: Record<string, number> = {};
-  if (cleared.length === 0) return out;
-  const raw =
-    value !== null && typeof value === 'object' && !Array.isArray(value)
-      ? (value as Record<string, unknown>)
-      : {};
-  for (const id of cleared.slice(0, MAX_CLEARED)) {
-    const entry = raw[id];
-    const remaining =
-      typeof entry === 'number' && Number.isFinite(entry) && entry >= 0
-        ? Math.min(KUNNING_RESPAWN_MS, Math.floor(entry))
-        : KUNNING_RESPAWN_MS;
-    out[id] = remaining;
-  }
-  return out;
 }
 
 /**
@@ -241,17 +186,17 @@ export function sanitizeKunningSnapshot(value: unknown): KunningSnapshotV1 {
   if (value === null || typeof value !== 'object' || Array.isArray(value)) return fresh;
   const raw = value as Record<string, unknown>;
 
-  const openingSeen = bool(raw.openingSeen);
-  const eavesdropSeen = bool(raw.eavesdropSeen);
-  const edictClue = bool(raw.edictClue);
+  const openingSeen = sanitizeBool(raw.openingSeen);
+  const eavesdropSeen = sanitizeBool(raw.eavesdropSeen);
+  const edictClue = sanitizeBool(raw.edictClue);
   const draftsRead = sanitizeDrafts(raw.draftsRead);
-  const lionIntroSeen = bool(raw.lionIntroSeen);
-  const barrierSeen = bool(raw.barrierSeen);
-  const breakoutSeen = bool(raw.breakoutSeen);
-  const gateInterrogated = bool(raw.gateInterrogated);
-  let bossDefeated = bool(raw.bossDefeated);
-  let jiangfeiForm = bool(raw.jiangfeiForm);
-  const completed = bool(raw.completed);
+  const lionIntroSeen = sanitizeBool(raw.lionIntroSeen);
+  const barrierSeen = sanitizeBool(raw.barrierSeen);
+  const breakoutSeen = sanitizeBool(raw.breakoutSeen);
+  const gateInterrogated = sanitizeBool(raw.gateInterrogated);
+  let bossDefeated = sanitizeBool(raw.bossDefeated);
+  let jiangfeiForm = sanitizeBool(raw.jiangfeiForm);
+  const completed = sanitizeBool(raw.completed);
   if (jiangfeiForm) bossDefeated = true;
   if (completed) {
     bossDefeated = true;
@@ -265,7 +210,7 @@ export function sanitizeKunningSnapshot(value: unknown): KunningSnapshotV1 {
     lions = postBoss
       ? [...KUNNING_LION_TARGET]
       : normalizeKunningLions(Array.isArray(raw.lions) ? (raw.lions as number[]) : undefined);
-    fountainSolvedSeen = postBoss ? true : bool(raw.fountainSolvedSeen);
+    fountainSolvedSeen = postBoss ? true : sanitizeBool(raw.fountainSolvedSeen);
   } else if (postBoss) {
     lions = [...KUNNING_LION_TARGET];
     fountainSolvedSeen = true;
@@ -273,11 +218,19 @@ export function sanitizeKunningSnapshot(value: unknown): KunningSnapshotV1 {
     lions = [...KUNNING_LION_INITIAL];
     fountainSolvedSeen = false;
   }
-  const hasWitnessedTransformation = bool(raw.hasWitnessedTransformation);
-  const cleared = sanitizeIds(raw.cleared, MAX_CLEARED, CLEARED_ID_PATTERN);
-  const respawnMs = sanitizeRespawnMs(raw.respawnMs, cleared);
-  const explored = sanitizeExplored(raw.explored);
-  const chests = sanitizeIds(raw.chests, MAX_CHESTS, KUNNING_CHEST_ID_PATTERN);
+  const hasWitnessedTransformation = sanitizeBool(raw.hasWitnessedTransformation);
+  const cleared = sanitizeIds(raw.cleared, {
+    limit: MAX_CLEARED,
+    maxLength: MAX_ID,
+    pattern: CLEARED_ID_PATTERN,
+  });
+  const respawnMs = sanitizeRespawnClock(raw.respawnMs, cleared, KUNNING_RESPAWN_MS);
+  const explored = sanitizeExploredTiles(raw.explored);
+  const chests = sanitizeIds(raw.chests, {
+    limit: MAX_CHESTS,
+    maxLength: MAX_ID,
+    pattern: KUNNING_CHEST_ID_PATTERN,
+  });
 
   return {
     openingSeen,
@@ -304,9 +257,9 @@ export function sanitizeKunningSnapshot(value: unknown): KunningSnapshotV1 {
 
 // ------------------------------------------------------------------ 周目读写（唯一真值）
 
-/** 周目里的坤宁宫快照；旧档没有这个字段时返回一份默认快照（不写回）。 */
+/** 周目里的坤宁宫快照（`maps.kunning`）；缺失/旧档 `run.kunning` 一律按默认快照处理（不写回）。 */
 export function readKunningSnapshot(run: RunStateV1): KunningSnapshotV1 {
-  return sanitizeKunningSnapshot(run.kunning);
+  return kunningAccessors.read(run);
 }
 
 /** 场景要的可变工作副本（`chests` 由 `FieldBag` 单独管，不进场景状态）。 */
@@ -347,47 +300,50 @@ function snapshotOf(state: KunningState, chests: readonly string[]): KunningSnap
 
 /** 写入一份完整快照（开箱记录保持不变）。 */
 export function writeKunningState(run: RunStateV1, state: KunningState): RunStateV1 {
-  const chests = readKunningSnapshot(run).chests;
-  return { ...run, kunning: snapshotOf(state, chests) };
+  return kunningAccessors.write(run, state);
 }
+
+const kunningAccessors = createMapStateAccessors<KunningSnapshotV1, KunningState>({
+  mapId: 'kunning',
+  fresh: newKunningSnapshot,
+  sanitize: sanitizeKunningSnapshot,
+  toSnapshot: snapshotOf,
+  chestsOf: (snapshot) => snapshot.chests,
+  withChests: (snapshot, chests) => ({ ...snapshot, chests: [...chests] }),
+  chestIdPattern: KUNNING_CHEST_ID_PATTERN,
+});
 
 // ------------------------------------------------------------------ 宝箱
 
 export function openedKunningChests(run: RunStateV1): ReadonlySet<string> {
-  return new Set(readKunningSnapshot(run).chests);
+  return kunningAccessors.openedChests(run);
 }
 
 export function kunningChestOpened(run: RunStateV1, id: string): boolean {
-  return readKunningSnapshot(run).chests.includes(id);
+  return kunningAccessors.chestOpened(run, id);
 }
 
 export function withKunningChestOpened(run: RunStateV1, id: string): RunStateV1 {
-  const snapshot = readKunningSnapshot(run);
-  if (!KUNNING_CHEST_ID_PATTERN.test(id) || snapshot.chests.includes(id)) return run;
-  return { ...run, kunning: { ...snapshot, chests: [...snapshot.chests, id] } };
+  return kunningAccessors.withChestOpened(run, id);
 }
 
 // ------------------------------------------------------------------ 战斗往返 carry
 
 /**
  * 进战斗时交给战斗场景、返场时原样带回的周目快照。
- * 形状 `{ kunning: KunningSnapshotV1 }`；战斗侧只透传，`FieldBag.adoptKunningCarry()` 恢复。
+ * 形状沿用通用 `MapCarry`：`{ maps: { kunning: KunningSnapshotV1 } }`（旧 `{ kunning }` 不再读取）；
+ * 战斗侧只透传，`FieldBag.adoptKunningCarry()` 恢复。
  */
-export interface KunningCarry {
-  readonly kunning: KunningSnapshotV1;
-}
+export type KunningCarry = MapCarry;
 
 /** 用当前周目拼出 carry（深拷贝的白名单快照，之后改 state 不影响它）。 */
 export function makeKunningCarry(run: RunStateV1): KunningCarry {
-  return { kunning: readKunningSnapshot(run) };
+  return kunningAccessors.makeCarry(run);
 }
 
 /** 从 carry 里读回快照；形状不对返回 null（调用方回落到周目里的现有快照）。 */
 export function readKunningCarry(value: unknown): KunningSnapshotV1 | null {
-  if (value === null || typeof value !== 'object' || Array.isArray(value)) return null;
-  const raw = (value as { kunning?: unknown }).kunning;
-  if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) return null;
-  return sanitizeKunningSnapshot(raw);
+  return kunningAccessors.readCarry(value);
 }
 
 // ------------------------------------------------------------------ reducer：巡逻清除与重刷
