@@ -2208,6 +2208,19 @@ export class Ch01KitchenScene extends KitchenSceneCore {
     this.onAttack();
   }
 
+  /**
+   * 草堆偷袭的键盘入口：躲在草堆里时 `worldBusy` 为真（用于拦移动/潜行），
+   * 基类 `ExploreScene.attack()` 会因此把 K 键一并拦掉；这里只放行「已在草堆且老肯到位」的剧本背刺。
+   * HUD 攻击按钮原本走 `onBackstab() → onAttack()`，两条入口最终都落到 `onAttack()`。
+   */
+  protected override attack(): void {
+    if (this.hidden !== null && this.haystackReady) {
+      this.onAttack();
+      return;
+    }
+    super.attack();
+  }
+
   protected override updateActorModules(dt: number): void {
     this.syncDisguiseBody(dt);
     this.syncStealthBadge();

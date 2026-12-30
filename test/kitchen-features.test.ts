@@ -305,4 +305,16 @@ describe('探索基类装配回归护栏', () => {
     expect(body.indexOf('this.ctx = { room: this.room, visionRevision: 0 };'))
       .toBeLessThan(body.indexOf('new Ch01KitchenRoomView'));
   });
+
+  it('草堆偷袭 K 键在 hidden/worldBusy 下仍能进入 onAttack（不被基类 attack 闸门拦死）', () => {
+    const scene = readFileSync('src/scenes/ch01-kitchen-scene.ts', 'utf8');
+    const at = scene.indexOf('protected override attack(): void {');
+    expect(at).toBeGreaterThanOrEqual(0);
+    const body = scene.slice(at, scene.indexOf('protected override updateActorModules', at));
+    expect(body).toContain('if (this.hidden !== null && this.haystackReady) {');
+    expect(body).toContain('this.onAttack();');
+    expect(body.indexOf('this.onAttack();')).toBeLessThan(body.indexOf('super.attack();'));
+    expect(scene).toContain('private doTakedown(): void {');
+    expect(scene).toContain('private onBackstab(): void {\n    this.onAttack();\n  }');
+  });
 });
