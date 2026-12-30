@@ -49,7 +49,13 @@ import {
   codexAttributes,
   codexVisibleSkills,
 } from '../src/battle/codex-entries';
-import { BATTLE_HEAD_FOR_ART } from '../src/assets/keys';
+import {
+  BATTLE_COOK_ART,
+  BATTLE_HEAD_FOR_ART,
+  BATTLE_JIANGFEI_ART,
+  KITCHEN_CAST,
+  castScale,
+} from '../src/assets/keys';
 import { FLOUR_CRIT_DOWN } from '../src/rpg/items';
 import { buildPartyFromRun } from '../src/battle/data/party';
 import { buildPreviewState } from '../src/battle/core/preview';
@@ -1133,5 +1139,19 @@ describe('坤宁宫 Boss · 掉落 / 技能表 / 图鉴', () => {
     expect(unknown.known).toBe(false);
     expect(codexVisibleSkills(unknown)).toEqual([]);
     expect(codexAttributes(unknown).every((item) => item.value === CODEX_UNKNOWN_VALUE)).toBe(true);
+  });
+});
+
+describe('坤宁宫 · 蒋妃战斗立绘显示档（2026-12-30 真机反馈）', () => {
+  it('蒋妃与同场金吾卫/太监同一敌役档显高，不再沿用主角 0.458 档', () => {
+    const enemyScale = castScale(KITCHEN_CAST.eunuch, 'down') * BATTLE_COOK_ART.scaleFactor;
+    expect(BATTLE_JIANGFEI_ART.displayScale).toBeCloseTo(enemyScale, 6);
+    expect(enemyScale).toBeCloseTo(0.549, 3);
+    // 可见人物高 371 × 0.549 ≈ 203.7 设计 px，与同场敌役一致；主角档 0.458 时只有约 170。
+    expect(BATTLE_JIANGFEI_ART.figureHeight * BATTLE_JIANGFEI_ART.displayScale).toBeCloseTo(
+      371 * enemyScale,
+      3,
+    );
+    expect(BATTLE_JIANGFEI_ART.figureHeight * BATTLE_JIANGFEI_ART.displayScale).toBeGreaterThan(200);
   });
 });

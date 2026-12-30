@@ -229,7 +229,8 @@
 
 ### 13.5 蒋妃正常头身比与行走偏位修复
 - 见 `docs/ASSET-CREDITS.md` §54：3.12 头身 → 5.08 头身（头高 119px→73px），walk 中心锚修到 112（修旧 `FIGURE_CX=160` 右偏），`BATTLE_JIANGFEI_ATTACKS` 改 `originX` 0.65882/0.57647，头像重裁；静态与两技能左右镜像真机播放脚位不跳。
+- **战斗显示档校正（2026-12-30 下午用户真机反馈）**：`BATTLE_JIANGFEI_ART.displayScale` 原 0.458（主角档，≈169.9 设计 px），同场金吾卫/太监为 `castScale(...) × BATTLE_COOK_ART.scaleFactor = 0.54898272`（≈203.7 设计 px），蒋妃比旁边怪矮 20% 显小；改为同一表达式后与金吾卫/太监同高同头顶（真机实测 sprite 显高 222.9、`headY=554`），两技能慢放缩放 0.549 脚位不动、console error 0。护栏 `test/battle-kunning-boss.test.ts`（29 条）。
 
 ### 13.6 验证与证据
-- `pnpm check` **EXIT 0**：`vitest` 321 文件 / 3462 用例全过，vendor 四包 281/314/426/404 全过，`assets:check` 499 key / 499 URL 过（仅历史提示 `cining/silk-2.webp` 未引用），`assets:pass` 一致。
+- `pnpm check` **EXIT 0**：`vitest` 321 文件 / 3463 用例全过，vendor 四包 281/314/426/404 全过，`assets:check` 499 key / 499 URL 过（仅历史提示 `cining/silk-2.webp` 未引用），`assets:pass` 一致。
 - 真 Chrome 390×844 DPR2（独立无 HMR 端口）实测四狮真实转动对齐通水、内门心防弹退、真木门扇开合与金线光膜、内门走入触发 Boss 战、闪回自然链与两连跳、手谕卡零重叠、树冠遮挡 0.4、锦鲤游动、偷听单气泡、Boss 静态同框与两技能播放均 0 console error、预览正式存档零写入。证据目录：`.evidence/kunning-opt/`（`phase1/`、`phase2/`、`map-after/`、`story-scene/`、`jiangfei/`）与 `.evidence/kunning-map/`。

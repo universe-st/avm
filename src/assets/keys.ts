@@ -1142,13 +1142,18 @@ export const BATTLE_COOK_ART = {
 } as const;
 
 /**
- * 坤宁宫蒋妃战斗八向/帧条元数据（2026-12-29）。
+ * 坤宁宫蒋妃战斗八向/帧条元数据（2026-12-29；2026-12-30 真机反馈校正显示档）。
  * 帧条 12 帧 × 340×400（总宽 4080 ≤ 4096 手机纹理上限）；具体 hitFrame/originX 由
  * `assets-src/kunning/jiangfei-manifest.json` 给出后校准。
+ *
+ * 显示档：蒋妃是敌役 Boss，必须与同场金吾卫/太监同一「敌役档」显高
+ * （`castScale(eunuch) × BATTLE_COOK_ART.scaleFactor` ≈ 0.549 → 371×0.549≈203.7 设计 px）。
+ * 2026-12-30 用户真机截图反馈「蒋妃和旁边怪比正常么」：此前沿用主角档 0.458（≈169.9 px），
+ * 比旁边金吾卫/太监矮约 20% 且身形细长，站在人群里像小童——不得再退回 0.458。
  */
 export const BATTLE_JIANGFEI_ART = {
   dirs: BATTLE_ASSET_KEYS.jiangfei.dirs,
-  displayScale: 0.458,
+  displayScale: castScale(KITCHEN_CAST.eunuch, 'down') * BATTLE_COOK_ART.scaleFactor,
   figureHeight: 371,
 } as const;
 
