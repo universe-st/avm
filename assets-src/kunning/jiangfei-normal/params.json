@@ -1,0 +1,186 @@
+{
+  "generatedAt": "2026-12-30T09:08:09.708929+08:00",
+  "normalProportionGoal": "正常头身比少女贵妃（非 Q 版）重生成；旧 jiangfei Q 版源项目 pmy8qfxxe036485 弃用",
+  "sourceImageJobs": {
+    "selected": {
+      "jobId": "imy9cro4s61334f",
+      "count": 1,
+      "model": "doubao-seedream-5-5-261028",
+      "size": "2048x2048",
+      "nativeAlpha": true,
+      "refs": [
+        "portrait_jiangfei.png",
+        "zhou_idle_right.png"
+      ],
+      "promptFile": "source-prompt-v1.txt",
+      "archivedPngInRepo": "jiangfei-normal-source.png",
+      "sourcePngBytes": 1909530
+    },
+    "redrawRejected": {
+      "jobId": "imy9cwr63fdcc70",
+      "count": 1,
+      "reason": "v2 脸/头更小（下巴距顶 65.8px@371），不如 v1（73px），弃用",
+      "promptFile": "source-prompt-v2.txt"
+    },
+    "totalImageBillings": 2
+  },
+  "turnSourcePlate": {
+    "file": "turn_source_green.png",
+    "size": [
+      2048,
+      2048
+    ],
+    "color": "#00FF00",
+    "heightFraction": 0.79,
+    "script": "tools/kunning-assets/prep_turn_source.py --height-fraction 0.79"
+  },
+  "spriteProject": {
+    "projectId": "pmy9d4wej209bf4",
+    "projectDirLocal": "/Users/kuangshensheng/.dsh/game-material-master/projects/pmy9d4wej209bf4",
+    "turnVideoTaskId": "video-01a2c43c-af72-7180-a336-5266d7479d4e",
+    "turnVideoMp4Local": "/Users/kuangshensheng/.dsh/game-material-master/projects/pmy9d4wej209bf4/videos/turn.mp4",
+    "turnPicks": {
+      "front": 5,
+      "downRight": 8,
+      "right": 11,
+      "upRight": 15,
+      "back": 17,
+      "upLeft": 19,
+      "left": 23,
+      "downLeft": 26
+    },
+    "turnPicksByGameDir": {
+      "down": 5,
+      "up": 17,
+      "left": 23,
+      "right": 11,
+      "down_left": 26,
+      "down_right": 8,
+      "up_left": 19,
+      "up_right": 15
+    },
+    "walkVideoTaskIds": {
+      "front": "video-01a2c442-7a4f-703c-b969-cb60a3fd3ce0",
+      "back": "video-01a2c455-847c-7837-ad7a-c33e700082fd",
+      "left": "video-01a2c442-7a21-7d79-851f-679c3411d4be",
+      "right": "video-01a2c442-7cc4-7800-828c-c5b7ddaac2a8",
+      "downLeft": "video-01a2c455-84cd-7e73-8381-ef1822e90e5d",
+      "upLeft": "video-01a2c442-7cef-751c-ad12-6d32b2f44801"
+    },
+    "retriedKeys": [
+      "back",
+      "downLeft"
+    ],
+    "mirrorMap": {
+      "down_right": "down_left",
+      "up_right": "up_left"
+    }
+  },
+  "sequenceJobs": {
+    "fengxiu": {
+      "count": 2,
+      "limit": 2,
+      "jobs": {
+        "v1": "smy9dqv5gc151cb (选用，经净化+后期小光效)",
+        "v2": "smy9e3mhnc8ab01 (弃用：AI 反向诱发青蓝大旋涡)"
+      }
+    },
+    "yizhi": {
+      "count": 2,
+      "limit": 2,
+      "jobs": {
+        "v1": "smy9dqv5o83c2d0 (选用，经净化+后期小光效)",
+        "v2": "smy9e3mi203b6b8 (弃用：模型把背景画成暗黑星云)"
+      }
+    }
+  },
+  "attackChosen": {
+    "attack_fengxiu": {
+      "jobId": "smy9dqv5gc151cb",
+      "hitFrame": 3,
+      "originX": 0.65882,
+      "scale": 1.0,
+      "measured": {
+        "firstFrameHeight": 371,
+        "firstFrameBottom": 394,
+        "firstFrameBottomBodyOnly": 394,
+        "figureHMin": 358,
+        "figureHMax": 371,
+        "bottomMin": 394,
+        "bottomMax": 394,
+        "widthMin": 112,
+        "widthMax": 312,
+        "minMargin": 4,
+        "maxEdgeGreenP95": 0.0,
+        "greenDominantPx": 0,
+        "borderAlphaMax": 0
+      }
+    },
+    "cast_yizhi": {
+      "jobId": "smy9dqv5o83c2d0",
+      "hitFrame": 4,
+      "originX": 0.57647,
+      "scale": 1.0,
+      "measured": {
+        "firstFrameHeight": 371,
+        "firstFrameBottom": 394,
+        "firstFrameBottomBodyOnly": 394,
+        "figureHMin": 371,
+        "figureHMax": 374,
+        "bottomMin": 394,
+        "bottomMax": 394,
+        "widthMin": 114,
+        "widthMax": 228,
+        "minMargin": 6,
+        "maxEdgeGreenP95": 0.0,
+        "greenDominantPx": 0,
+        "borderAlphaMax": 0
+      }
+    }
+  },
+  "head": {
+    "cropRatio": 0.24,
+    "headBand": 0.22,
+    "metrics": {
+      "figure_top": 23,
+      "figure_height": 371,
+      "head_center_x": 158,
+      "crop_side": 89,
+      "crop_left": 114,
+      "crop_top": 23
+    }
+  },
+  "headRatioMeasurement": {
+    "metricDefinition": "头高 = 下巴底像素行(exclusive y) − 人物 bbox 顶(alpha>60, 含贴顶小圆髻最高点)；头身比 = 371 / 头高px（契约指定口径）",
+    "oldQChibi": {
+      "figureTopY": 23,
+      "chinBottomYExclusive": 142,
+      "headHeightPx": 119,
+      "headRatio": 0.3208,
+      "headsAt371": 3.12,
+      "headWidthP75Px": 125,
+      "headWidthMaxPx": 130,
+      "promptEstimateRef": "Lead 预估旧 Q 版头高约 125px，本实测精确像素 119px（同一口径）"
+    },
+    "newNormal": {
+      "figureTopY": 23,
+      "chinBottomYExclusive": 96,
+      "headHeightPx": 73,
+      "headRatio": 0.1968,
+      "headsAt371": 5.08,
+      "headWidthP75Px": 65,
+      "headWidthMaxPx": 67,
+      "targetBandPx": [
+        74,
+        86
+      ],
+      "note": "实测头高 73px，≥4 头身硬指标达成（5.08 头身）；距 74–86 目标带下沿差 1px（源图预算 count1+1重抽=2 张已用尽，源图比例与 cast 并排目视同一正常比例档）"
+    },
+    "improvement": {
+      "headHeightDeltaPx": -46,
+      "headHeightReductionPct": 38.7,
+      "headsMultiplier": 1.63
+    }
+  },
+  "largeFilesPolicy": "所有 mp4 均在 ~/.dsh/game-material-master/... 本地目录，不入 git / assets-src"
+}

@@ -1,0 +1,625 @@
+{
+  "date": "2026-12-30",
+  "module": "game_material.image",
+  "model": "doubao-seedream-5-5-261028",
+  "totalGeneratedImagesBilled": 6,
+  "selectedCount": 5,
+  "rerunNote": "crane 首轮宽高比过瘦（contain 横向占 52.7%）单件重跑 1 次；其余 4 件首轮一次通过。每次均 count=1，只重跑 crane 单项。",
+  "standees": {
+    "flowerpot": {
+      "output": "public/assets/img/map/ch01/kunning/standees/flowerpot.webp",
+      "sourcePng": "assets-src/kunning/standees-opt/flowerpot.png",
+      "sourcePngBytes": 32675,
+      "sourcePngSha256": "77686e162498dbb9904c1337c5f42dd6c64c6750e34811f59bc21f905a32eb5f",
+      "selectedJobId": "imy9crql7d3b25a",
+      "selectedItemFile": "out/img-00.png",
+      "attempts": [
+        {
+          "jobId": "imy9crql7d3b25a",
+          "selected": true,
+          "note": "首轮一次入选"
+        }
+      ],
+      "model": "doubao-seedream-5-5-261028",
+      "settings": {
+        "model": "doubao-seedream-5-5-261028",
+        "sizeMode": "custom",
+        "size": "2048x1872",
+        "count": 1,
+        "watermark": false
+      },
+      "keyBackdropMode": "transparent (Seedream 5.5 native RGBA alpha)",
+      "keying": {
+        "enabled": false,
+        "keyColor": "#00FF00",
+        "keyLow": 14,
+        "keyHigh": 80,
+        "despill": 0.65,
+        "bgTolerance": 90,
+        "edgeShrink": 0
+      },
+      "keyImageJobCalled": false,
+      "prompt": "《刺客大战矿工》明制宫廷御花园 2.5D 独立立物素材，单件物品居中完整展示：明式青花瓷大花盆栽满西府海棠。\n【器物与花枝】主体下部是一只经典的明式圆形青花瓷大花盆：圆润鼓腹、敛口配白瓷宽口沿、矮圈足，白瓷胎地温润莹白，盆腹绘满精细的青花缠枝莲纹与卷草纹（青花钴蓝发色典雅，有浓淡层次），口沿一圈青花草叶边饰；盆里栽满盛开的西府海棠花枝，粉白渐变的五瓣海棠花朵繁密娇嫩（花心微红、花瓣柔白透粉）、搭配深绿与嫩绿相间的海棠叶片簇，花枝从盆口自然向外舒展伸出，形成饱满蓬松的花冠，花朵与绿叶层次清晰。\n【构图比例与视角】正前微俯视（俯角约 40°–45°，能看到圆形盆口的椭圆顶面、盆内土壤与海棠花枝从盆里长出的关系，同时看清花盆正面鼓腹的青花图案）。整体外接宽高比约 1.10:1（总宽度略大于总高度，接近方形略扁）：青花瓷花盆本体位于下部、盆宽约占总宽的 74%、盆高约占整体总高的 55%–60%，海棠花枝与花冠在盆口上方及两侧自然舒展占整体高度约 40%–45%。不要做成方形托盘、不要盆景托盘装假山石、不要石头堆、不要高瘦细瓶。\n【画风】国风手绘半写实细腻水彩水粉质感，温润典雅配色，明暗层次丰富柔和，光源柔和来自左上方，边缘干净清晰、笔触细腻精致，与慈宁宫/坤宁宫现有立物（太湖石假山、石宫灯、海棠花树）同一档精致立物画风；不要扁平矢量卡通、不要粗黑描边、不要塑料高光、不要照片写实、不要 3D 渲染感、不要马赛克像素块。\n【背景与禁忌】背景完全透明（真实 RGBA 透明通道），只画这一件盆栽本体，不要地面、不要天空、不要场景背景、不要外部投影、不要木桌底座，不要任何文字、印章字、水印、logo，不要拼图/多视图。主体完整不裁切、水平居中，四周各留约 6% 纯透明边距。",
+      "suffix": "",
+      "rawEvPath": "/Users/kuangshensheng/codes/assassins-vs-miners/.evidence/kunning-opt/standees-raw/flowerpot.png",
+      "rawBackup": {
+        "path": "assets-src/kunning/standees-opt/raw-backup/flowerpot_selected_source.webp",
+        "size": [
+          2048,
+          1872
+        ],
+        "mode": "RGBA",
+        "bytes": 1917606,
+        "sha256": "bf7ae9fb0c8b5537372b5ef14dae86160da805026160afa67c0ffab6901fe00c",
+        "encodingNote": "lossless WebP"
+      },
+      "processing": {
+        "alphaRampLowCut": 46,
+        "alphaRampFormula": "alpha' = clip((alpha - 46) * 255 / 209, 0, 255)（清除 alpha≈10–35 低透明方形底影，保留抗锯齿边缘平滑坡道）",
+        "bboxThresholdOnRemappedAlpha": 20,
+        "zeroRgbBelowAlphaCut": true,
+        "resizeSpace": "premultiplied RGBa",
+        "resample": "PIL Image.LANCZOS",
+        "containUsableBox": [
+          132,
+          120
+        ],
+        "anchor": "水平居中 x=(W-tw)//2，底边贴画布底留 2px：y=H-2-th",
+        "webpParams": {
+          "format": "WEBP",
+          "quality": 92,
+          "method": 6,
+          "exact": true
+        },
+        "pillowDrawn": false
+      },
+      "processStats": {
+        "rawSize": [
+          2048,
+          1872
+        ],
+        "rawAlphaMin": 0,
+        "rawCropBox": [
+          175,
+          133,
+          1874,
+          1739
+        ],
+        "croppedSize": [
+          1699,
+          1606
+        ],
+        "croppedAspect": 1.0579,
+        "containScale": 0.0747,
+        "placedSize": [
+          127,
+          120
+        ],
+        "placedOffset": [
+          4,
+          2
+        ],
+        "targetSize": [
+          136,
+          124
+        ]
+      },
+      "finalSize": [
+        136,
+        124
+      ],
+      "finalMode": "RGBA",
+      "verify": {
+        "bytes": 12230,
+        "marginsLTRB": [
+          4,
+          2,
+          5,
+          2
+        ],
+        "cornersAlpha": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "semiAlphaPx": 8322,
+        "greenDominantEdgePx": 2
+      },
+      "finalSha256": "f900fb5019cff8ffb3ea156ccdd0da3c5aac7a0182a235156047cb0d1d944b1c"
+    },
+    "censer": {
+      "output": "public/assets/img/map/ch01/kunning/standees/censer.webp",
+      "sourcePng": "assets-src/kunning/standees-opt/censer.png",
+      "sourcePngBytes": 35155,
+      "sourcePngSha256": "60a07ea8be5e2c9298390a2059b7338efbda5bf788ca98b20bf9adc5850de197",
+      "selectedJobId": "imy9crqld4ac0de",
+      "selectedItemFile": "out/img-00.png",
+      "attempts": [
+        {
+          "jobId": "imy9crqld4ac0de",
+          "selected": true,
+          "note": "首轮一次入选"
+        }
+      ],
+      "model": "doubao-seedream-5-5-261028",
+      "settings": {
+        "model": "doubao-seedream-5-5-261028",
+        "sizeMode": "custom",
+        "size": "1984x2064",
+        "count": 1,
+        "watermark": false
+      },
+      "keyBackdropMode": "transparent (Seedream 5.5 native RGBA alpha)",
+      "keying": {
+        "enabled": false,
+        "keyColor": "#00FF00",
+        "keyLow": 14,
+        "keyHigh": 80,
+        "despill": 0.65,
+        "bgTolerance": 90,
+        "edgeShrink": 0
+      },
+      "keyImageJobCalled": false,
+      "prompt": "《刺客大战矿工》明制宫廷御花园 2.5D 独立立物素材，单件礼器居中完整展示：明清宫廷青铜三足双耳圆鼎香炉。\n【器物细节】庄重典雅的皇家青铜圆鼎香炉：圆腹鼓身鼎身，深青绿色青铜包浆（沉郁的墨青绿铜锈与古铜金底色自然交织），器身铸有精细的鎏金云雷纹地纹与兽面纹（饕餮纹）浮雕装饰，鎏金线条在光下有温润金泽；左右两侧对称竖起一对端正的青铜立耳（朝冠耳/双立耳，线条挺拔）；底部三条粗壮稳重的兽蹄形三足（三足鼎立，前二后一清晰可见）稳稳支撑；顶部配一只圆形镂空缠枝纹青铜小盖，盖中央有精致小巧的镂空盖钮（小兽钮或宝珠钮）。整体器物端庄威严、比例敦实饱满。\n【构图比例与视角】正前微俯视（俯角约 35°–40°，能同时看清炉盖顶面与镂空盖钮、双立耳内侧、鼓腹纹样与三足站立结构）。整体外接宽高比约 0.96:1（宽度约为高度的 0.96 倍，接近正方形略高一点）：含双立耳与三足在内的整体横向宽度与纵向高度几乎相等，立耳高度适中不外撇过宽，三足清晰可见。不要画成细高瘦花瓶、不要画成方盒子、不要画成圆球罐。\n【重要禁忌】不要烟雾、不要浓烟、不要烟柱（保持镂空盖与器物边缘绝对干净利落）；不要背景供桌、不要底座木架（三足直接落地站立）、不要插满香的铁丝。\n【画风】国风手绘半写实细腻水彩水粉质感，温润低饱和青铜色调与鎏金点缀，明暗层次丰富柔和，光源柔和来自左上方，边缘干净清晰、笔触细腻精致，与慈宁宫/坤宁宫现有立物（太湖石假山、石宫灯）同一档精致立物画风；不要扁平矢量卡通、不要粗黑描边、不要塑料高光、不要照片写实、不要 3D 渲染感。\n【背景要求】背景完全透明（真实 RGBA 透明通道），只画这一件香炉本体，不要地面、不要外部投影、不要任何文字、铭文汉字、水印、logo，不要拼图/多视图。主体完整不裁切、水平居中，四周各留约 6% 纯透明边距。",
+      "suffix": "",
+      "rawEvPath": "/Users/kuangshensheng/codes/assassins-vs-miners/.evidence/kunning-opt/standees-raw/censer.png",
+      "rawBackup": {
+        "path": "assets-src/kunning/standees-opt/raw-backup/censer_selected_source.webp",
+        "size": [
+          1984,
+          2064
+        ],
+        "mode": "RGBA",
+        "bytes": 1639934,
+        "sha256": "e2f09e5c3a84972f309080bd3d8ba62e3152eee52796b2cec39775c7be45fd76",
+        "encodingNote": "lossless WebP"
+      },
+      "processing": {
+        "alphaRampLowCut": 46,
+        "alphaRampFormula": "alpha' = clip((alpha - 46) * 255 / 209, 0, 255)（清除 alpha≈10–35 低透明方形底影，保留抗锯齿边缘平滑坡道）",
+        "bboxThresholdOnRemappedAlpha": 20,
+        "zeroRgbBelowAlphaCut": true,
+        "resizeSpace": "premultiplied RGBa",
+        "resample": "PIL Image.LANCZOS",
+        "containUsableBox": [
+          140,
+          146
+        ],
+        "anchor": "水平居中 x=(W-tw)//2，底边贴画布底留 2px：y=H-2-th",
+        "webpParams": {
+          "format": "WEBP",
+          "quality": 92,
+          "method": 6,
+          "exact": true
+        },
+        "pillowDrawn": false
+      },
+      "processStats": {
+        "rawSize": [
+          1984,
+          2064
+        ],
+        "rawAlphaMin": 0,
+        "rawCropBox": [
+          284,
+          238,
+          1703,
+          1832
+        ],
+        "croppedSize": [
+          1419,
+          1594
+        ],
+        "croppedAspect": 0.8902,
+        "containScale": 0.0916,
+        "placedSize": [
+          130,
+          146
+        ],
+        "placedOffset": [
+          7,
+          2
+        ],
+        "targetSize": [
+          144,
+          150
+        ]
+      },
+      "finalSize": [
+        144,
+        150
+      ],
+      "finalMode": "RGBA",
+      "verify": {
+        "bytes": 10796,
+        "marginsLTRB": [
+          7,
+          2,
+          7,
+          2
+        ],
+        "cornersAlpha": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "semiAlphaPx": 11351,
+        "greenDominantEdgePx": 0
+      },
+      "finalSha256": "ec8834927cfa04488db65b341dcf3d1acad36dc4e715d0a58d01b3ce3c9f434a"
+    },
+    "crane": {
+      "output": "public/assets/img/map/ch01/kunning/standees/crane.webp",
+      "sourcePng": "assets-src/kunning/standees-opt/crane.png",
+      "sourcePngBytes": 18314,
+      "sourcePngSha256": "55d506df2e7d19dcc08f0d447b2974385a9e52701b4006b47e90f1d2b8701285",
+      "selectedJobId": "imy9d02gh1293fb",
+      "selectedItemFile": "out/img-00.png",
+      "attempts": [
+        {
+          "jobId": "imy9crqlj656e2d",
+          "selected": false,
+          "reason": "首轮 crane 侧面直立过瘦，alpha 裁切后 777×1951（宽高比 0.398），contain 进 112×152 后仅 59×148（横向仅占画布 52.7%）。"
+        },
+        {
+          "jobId": "imy9d02gh1293fb",
+          "selected": true,
+          "note": "重跑 v2 要求 S 形曲颈侧伸、羽翼微展、石座加宽，bbox 1183×1923（0.615），contain 后 91×148（横向占 81.2%），修长优雅不肥。"
+        }
+      ],
+      "model": "doubao-seedream-5-5-261028",
+      "settings": {
+        "model": "doubao-seedream-5-5-261028",
+        "sizeMode": "custom",
+        "size": "1728x2352",
+        "count": 1,
+        "watermark": false
+      },
+      "keyBackdropMode": "transparent (Seedream 5.5 native RGBA alpha)",
+      "keying": {
+        "enabled": false,
+        "keyColor": "#00FF00",
+        "keyLow": 14,
+        "keyHigh": 80,
+        "despill": 0.65,
+        "bgTolerance": 90,
+        "edgeShrink": 0
+      },
+      "keyImageJobCalled": false,
+      "prompt": "《刺客大战矿工》明制宫廷御花园 2.5D 独立立物素材，单件摆件居中完整展示：宫廷青铜瑞鹤立像（铜鹤摆件）。\n【器物细节】皇家宫廷青铜铸造的丹顶鹤立像：修长鹤颈呈优美舒展的 S 形向侧前方弯曲伸出（曲颈微回首或向侧方昂首，长颈横向弯出流畅弧线，不要竖直紧贴身体），头顶丹顶一点鲜明朱红，鸟喙细长微带鎏金光泽指向侧前方；鹤身修长流线不臃肿，双翼羽翼略微舒展微微张开一点（像准备鸣啼的优雅瑞鹤，层叠青铜鎏金羽毛纹理精致层叠，让翅膀与尾羽向两侧自然展开形成横向宽度），尾羽微张下垂；两条细长青铜鹤腿微微分开稳稳站立在底部一个简洁的方形青白石雕须弥座（宽度适中的长方形小石座，石座宽约为整体总宽的 58%–65%，高只占整体高度约 9%）上。\n【横向舒展比例——本次最关键要求】整体必须横向舒展，**外接宽高比严格约 0.70:1 到 0.74:1（宽度约为高度的 0.72 倍）**：因为曲颈向侧前方弯出、双翼与尾羽微展、石座适中偏宽，整体轮廓横向饱满，在 1728×2352 的竖幅画布里，主体（含喙尖、尾羽、石座左右两端）横向宽度要占画面宽度的约 **78%–84%**，纵向占画面高度的约 **84%–90%**！绝对不要画成侧面竖直细长一条（不要宽高比只有 0.4 的细棍剪影！），同时鹤本身依然是修长优雅的鹤，不要画成胖鸭子/肥鹅。\n【视角与画风】正前略偏 30°–40° 的四分之三侧面微俯视角（俯角约 20°），完整看清 S 形曲颈、微展的双翼羽毛、丹顶朱红与宽石座。国风手绘半写实细腻水彩水粉质感，青铜深青绿包浆与温润鎏金高光、一点朱红丹顶，明暗层次丰富柔和，光源柔和来自左上方，边缘干净清晰、笔触细腻精致，与慈宁宫/坤宁宫现有立物（太湖石假山、石宫灯）同一档精致立物画风；不要扁平矢量卡通、不要粗黑描边、不要照片写实、不要 3D 渲染感。\n【背景要求】背景完全透明（真实 RGBA 透明通道），只画这一尊铜鹤立像（含底部小石座），不要地面、不要外部投影、不要云朵底座、不要松柏背景、不要任何文字水印。主体完整不裁切、水平居中，四周各留约 6% 纯透明边距。",
+      "suffix": "",
+      "rawEvPath": "/Users/kuangshensheng/codes/assassins-vs-miners/.evidence/kunning-opt/standees-raw/crane.png",
+      "rawBackup": {
+        "path": "assets-src/kunning/standees-opt/raw-backup/crane_selected_source.webp",
+        "size": [
+          1728,
+          2352
+        ],
+        "mode": "RGBA",
+        "bytes": 1053802,
+        "sha256": "d36301b8a7744b60c0bddef6af0ef65e1f1a7578fd1d4c58c2e28842734fd4b4",
+        "encodingNote": "lossless WebP"
+      },
+      "processing": {
+        "alphaRampLowCut": 46,
+        "alphaRampFormula": "alpha' = clip((alpha - 46) * 255 / 209, 0, 255)（清除 alpha≈10–35 低透明方形底影，保留抗锯齿边缘平滑坡道）",
+        "bboxThresholdOnRemappedAlpha": 20,
+        "zeroRgbBelowAlphaCut": true,
+        "resizeSpace": "premultiplied RGBa",
+        "resample": "PIL Image.LANCZOS",
+        "containUsableBox": [
+          108,
+          148
+        ],
+        "anchor": "水平居中 x=(W-tw)//2，底边贴画布底留 2px：y=H-2-th",
+        "webpParams": {
+          "format": "WEBP",
+          "quality": 92,
+          "method": 6,
+          "exact": true
+        },
+        "pillowDrawn": false
+      },
+      "processStats": {
+        "rawSize": [
+          1728,
+          2352
+        ],
+        "rawAlphaMin": 0,
+        "rawCropBox": [
+          293,
+          283,
+          1476,
+          2206
+        ],
+        "croppedSize": [
+          1183,
+          1923
+        ],
+        "croppedAspect": 0.6152,
+        "containScale": 0.077,
+        "placedSize": [
+          91,
+          148
+        ],
+        "placedOffset": [
+          10,
+          2
+        ],
+        "targetSize": [
+          112,
+          152
+        ]
+      },
+      "finalSize": [
+        112,
+        152
+      ],
+      "finalMode": "RGBA",
+      "verify": {
+        "bytes": 7514,
+        "marginsLTRB": [
+          10,
+          2,
+          11,
+          2
+        ],
+        "cornersAlpha": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "semiAlphaPx": 4916,
+        "greenDominantEdgePx": 0
+      },
+      "finalSha256": "8f655bf4544fa42c4a0a36c2bd4ab7723e0945b121bcfadd20dea810f586857a"
+    },
+    "edict-pile": {
+      "output": "public/assets/img/map/ch01/kunning/standees/edict-pile.webp",
+      "sourcePng": "assets-src/kunning/standees-opt/edict-pile.png",
+      "sourcePngBytes": 20852,
+      "sourcePngSha256": "b8c8714c0a2c11fdad933c4b4db33913b3dc40dfb246acd06f2170c2f1f3b630",
+      "selectedJobId": "imy9crqlp01fd17",
+      "selectedItemFile": "out/img-00.png",
+      "attempts": [
+        {
+          "jobId": "imy9crqlp01fd17",
+          "selected": true,
+          "note": "首轮一次入选（取代旧版像牛角包/木柴的圆筒卷轴堆，新版为摊开墨迹纸页为主+极少量红绳卷轴点缀）"
+        }
+      ],
+      "model": "doubao-seedream-5-5-261028",
+      "settings": {
+        "model": "doubao-seedream-5-5-261028",
+        "sizeMode": "custom",
+        "size": "2496x1632",
+        "count": 1,
+        "watermark": false
+      },
+      "keyBackdropMode": "transparent (Seedream 5.5 native RGBA alpha)",
+      "keying": {
+        "enabled": false,
+        "keyColor": "#00FF00",
+        "keyLow": 14,
+        "keyHigh": 80,
+        "despill": 0.65,
+        "bgTolerance": 90,
+        "edgeShrink": 0
+      },
+      "keyImageJobCalled": false,
+      "prompt": "《刺客大战矿工》明制宫廷御花园 2.5D 独立立物素材，单堆物件居中完整展示：一堆写废丢弃的皇家手谕宣纸废纸堆（重点是摊开的废纸张，不是卷轴筒堆）。\n【核心造型——摊开纸页为主、卷轴为辅】主体是十几张散乱堆叠、半重叠铺开的明黄色与泛黄旧宣纸**平摊纸页**（长方形/方形单页纸，每张纸都大面积平摊开来，能看到宽阔的纸面！）：纸页有自然折痕、揉搓皱褶、卷起的纸角与毛边，层层错落叠压出丰富的前后遮挡与柔和阴影；摊开纸页上醒目地落着大小不一的**黑色墨团、划掉的凌乱潦草墨笔道、墨晕污渍**，以及几滴暗红朱砂批点与划叉笔触（完全是抽象涂抹墨迹，绝对没有任何可辨识的汉字、字母或符号）。在这堆摊开废纸之间只零星压着 2 至 3 卷用暗红丝绳松松捆着的明黄旧纸小卷轴（卷轴只占整体面积不到 20%，作为配角点缀，绝不喧宾夺主）。\n【构图比例与视角】正前微俯视（俯角约 45°，能清楚看到一张张摊开纸页上面的墨团与朱砂批痕，同时看出纸堆松散自然的厚度与层叠关系）。整体严格横向矮扁摊开，外接宽高比约 **1.53:1**（宽度约为高度的 1.5 倍，横向向左右舒展摊开成一堆，纵向矮扁，高度明显小于宽度）：不要堆成高塔、不要方墩、不要竖立。\n【严格禁止】严禁画成牛角包、可颂、面包、点心、金黄色食物（纸页是扁平带棱角的方形/长方形纸片，不要画成一根根圆滚滚黄色圆柱！）；严禁画成木柴堆、柴火捆、竹简；不要现代打印白纸、不要清晰汉字、不要爱心图案、不要玉玺、不要印章盒子。\n【画风】国风手绘半写实细腻水彩水粉质感，明黄与旧纸暖黄色泽温润（不要太艳的纯黄）、墨色浓黑与朱砂暗红对比清晰，明暗层次丰富柔和，光源柔和来自左上方，边缘干净清晰、笔触细腻精致，与慈宁宫/坤宁宫现有立物同一档精致立物画风；不要扁平矢量卡通、不要粗黑描边、不要照片写实、不要 3D 渲染感。\n【背景要求】背景完全透明（真实 RGBA 透明通道），只画这一堆废谕纸页本体，不要地面、不要外部投影、不要废纸篓木箱（只要散落纸堆本身）。主体完整不裁切、居中，四周各留约 6% 纯透明边距。",
+      "suffix": "",
+      "rawEvPath": "/Users/kuangshensheng/codes/assassins-vs-miners/.evidence/kunning-opt/standees-raw/edict-pile.png",
+      "rawBackup": {
+        "path": "assets-src/kunning/standees-opt/raw-backup/edict-pile_selected_source.webp",
+        "size": [
+          2496,
+          1632
+        ],
+        "mode": "RGBA",
+        "bytes": 1815528,
+        "sha256": "2cb2abfc32a5ace01a28ec1210d89bd974b402d9c4f749d07fd747f1cf690f1a",
+        "encodingNote": "lossless WebP"
+      },
+      "processing": {
+        "alphaRampLowCut": 46,
+        "alphaRampFormula": "alpha' = clip((alpha - 46) * 255 / 209, 0, 255)（清除 alpha≈10–35 低透明方形底影，保留抗锯齿边缘平滑坡道）",
+        "bboxThresholdOnRemappedAlpha": 20,
+        "zeroRgbBelowAlphaCut": true,
+        "resizeSpace": "premultiplied RGBa",
+        "resample": "PIL Image.LANCZOS",
+        "containUsableBox": [
+          140,
+          90
+        ],
+        "anchor": "水平居中 x=(W-tw)//2，底边贴画布底留 2px：y=H-2-th",
+        "webpParams": {
+          "format": "WEBP",
+          "quality": 92,
+          "method": 6,
+          "exact": true
+        },
+        "pillowDrawn": false
+      },
+      "processStats": {
+        "rawSize": [
+          2496,
+          1632
+        ],
+        "rawAlphaMin": 0,
+        "rawCropBox": [
+          130,
+          235,
+          2373,
+          1391
+        ],
+        "croppedSize": [
+          2243,
+          1156
+        ],
+        "croppedAspect": 1.9403,
+        "containScale": 0.0624,
+        "placedSize": [
+          140,
+          72
+        ],
+        "placedOffset": [
+          2,
+          20
+        ],
+        "targetSize": [
+          144,
+          94
+        ]
+      },
+      "finalSize": [
+        144,
+        94
+      ],
+      "finalMode": "RGBA",
+      "verify": {
+        "bytes": 7208,
+        "marginsLTRB": [
+          2,
+          20,
+          2,
+          2
+        ],
+        "cornersAlpha": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "semiAlphaPx": 6361,
+        "greenDominantEdgePx": 0
+      },
+      "finalSha256": "19a4030b107928016ccd3404b7569d979a78c5545d7aa891390d15ddf8d09e67"
+    },
+    "lotus-cluster": {
+      "output": "public/assets/img/map/ch01/kunning/lotus-cluster.webp",
+      "sourcePng": "assets-src/kunning/standees-opt/lotus-cluster.png",
+      "sourcePngBytes": 44593,
+      "sourcePngSha256": "5e9cdad0cae8e8f16a2a1987820beb63aca3686248dc43406d44c4de43bef72b",
+      "selectedJobId": "imy9crqls5e3f05",
+      "selectedItemFile": "out/img-00.png",
+      "attempts": [
+        {
+          "jobId": "imy9crqls5e3f05",
+          "selected": true,
+          "note": "首轮一次入选（严格 90° 正俯视荷叶+2 莲花+1 莲苞，本地清理低 alpha 底影）"
+        }
+      ],
+      "model": "doubao-seedream-5-5-261028",
+      "settings": {
+        "model": "doubao-seedream-5-5-261028",
+        "sizeMode": "custom",
+        "size": "2048x2048",
+        "count": 1,
+        "watermark": false
+      },
+      "keyBackdropMode": "transparent (Seedream 5.5 native RGBA alpha)",
+      "keying": {
+        "enabled": false,
+        "keyColor": "#00FF00",
+        "keyLow": 14,
+        "keyHigh": 80,
+        "despill": 0.65,
+        "bgTolerance": 90,
+        "edgeShrink": 0
+      },
+      "keyImageJobCalled": false,
+      "prompt": "《刺客大战矿工》明制宫廷莲池水面装饰素材，严格 90° 正俯视（top-down，镜头垂直 90 度向下看）的一簇荷叶莲花组合，纯透明背景。\n【视角——绝对严格 90° 垂直正俯视】镜头在正上方垂直朝下看，所有荷叶与荷花都像植物图谱俯视图一样平展正对镜头：只能看到荷叶圆圆的叶盘顶面与荷花正对镜头的花冠，**完全看不到任何侧面厚度、看不到花茎、看不到荷叶侧面的翻卷**；绝对不要 45° 斜视、不要 2.5D 斜视、不要任何透视侧视！\n【组合内容】一簇自然错落分布、组合外轮廓近似圆形的荷塘组合（整体外接宽高比 1:1 正方圆团）：\n1. **5 片圆盾形翠绿荷叶**：每片都是圆润饱满的近圆形盾状叶片，带清晰精致的放射状叶脉纹理与一道自然的 V 形小缺口/裂口，叶色翠绿浓郁、带墨绿背光部与嫩黄绿受光高光；5 片大小有错落（大叶配 2 片中小叶、2 片小叶），部分边缘自然轻微交叠，松散围成约圆形分布。\n2. **2 朵盛开粉白渐变莲花**：正俯视看到的盛开莲花，花瓣从花心向外层层放射对称舒展，花瓣基部柔白、向瓣尖渐变为淡雅粉红，层次细腻柔美，花心中央露出嫩黄色小莲蓬与金黄花蕊；两朵分别落在荷叶簇的左上一侧与右下一侧的叶面空隙处，大小适中醒目。\n3. **1 个粉色莲苞**：一枚小巧饱满的椭圆形闭合粉色花苞（正俯视呈圆润小椭圆轮廓，带细腻花瓣纹路，底部一点嫩绿小萼片），放在簇内另一侧空白处点缀。\n【画风】国风手绘半写实细腻水彩水粉质感，色彩清新温润，明暗柔和有体积感，光源来自左上方（受光在左上、柔和暗部在右下，但所有元素都是平展正俯造型），边缘干净清晰、笔触细腻，与坤宁宫/慈宁宫立物同一档手绘质感；不要扁平矢量简笔画、不要粗黑描边、不要照片写实、不要 3D 渲染感。\n【背景——绝对纯透明】背景必须完全透明（真实 RGBA 透明通道，alpha=0）：**绝对不要画水面、不要蓝色/青色/绿色水底色块、不要水波纹、不要水晕圆底、不要方形或圆形底框、不要泥土、不要池底、不要任何背景色**！除了 5 片荷叶 + 2 朵莲花 + 1 个莲苞这 8 个元素本身之外，画面里不应有任何其它像素。整体完整不裁切、居中，四周留约 6% 纯透明边距，不要文字水印，不要拼图。",
+      "suffix": "",
+      "rawEvPath": "/Users/kuangshensheng/codes/assassins-vs-miners/.evidence/kunning-opt/standees-raw/lotus-cluster.png",
+      "rawBackup": {
+        "path": "assets-src/kunning/standees-opt/raw-backup/lotus-cluster_selected_source.webp",
+        "size": [
+          2048,
+          2048
+        ],
+        "mode": "RGBA",
+        "bytes": 2438254,
+        "sha256": "66f7e37a495b92b7911e200bc28c394d2374ae19e97eebc2a26c166beb85a17f",
+        "encodingNote": "lossless WebP"
+      },
+      "processing": {
+        "alphaRampLowCut": 46,
+        "alphaRampFormula": "alpha' = clip((alpha - 46) * 255 / 209, 0, 255)（清除 alpha≈10–35 低透明方形底影，保留抗锯齿边缘平滑坡道）",
+        "bboxThresholdOnRemappedAlpha": 20,
+        "zeroRgbBelowAlphaCut": true,
+        "resizeSpace": "premultiplied RGBa",
+        "resample": "PIL Image.LANCZOS",
+        "containUsableBox": [
+          156,
+          156
+        ],
+        "anchor": "水平居中 x=(W-tw)//2，底边贴画布底留 2px：y=H-2-th",
+        "webpParams": {
+          "format": "WEBP",
+          "quality": 92,
+          "method": 6,
+          "exact": true
+        },
+        "pillowDrawn": false
+      },
+      "processStats": {
+        "rawSize": [
+          2048,
+          2048
+        ],
+        "rawAlphaMin": 0,
+        "rawCropBox": [
+          91,
+          141,
+          1957,
+          1918
+        ],
+        "croppedSize": [
+          1866,
+          1777
+        ],
+        "croppedAspect": 1.0501,
+        "containScale": 0.0836,
+        "placedSize": [
+          156,
+          149
+        ],
+        "placedOffset": [
+          2,
+          9
+        ],
+        "targetSize": [
+          160,
+          160
+        ]
+      },
+      "finalSize": [
+        160,
+        160
+      ],
+      "finalMode": "RGBA",
+      "verify": {
+        "bytes": 11528,
+        "marginsLTRB": [
+          2,
+          9,
+          2,
+          2
+        ],
+        "cornersAlpha": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "semiAlphaPx": 16598,
+        "greenDominantEdgePx": 3
+      },
+      "finalSha256": "981f66f02c6ef099f2f5ff9521f1f6138bc0106952635a020e5d33aa42c1b152"
+    }
+  }
+}

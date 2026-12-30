@@ -1,0 +1,182 @@
+{
+  "date": "2026-12-30",
+  "module": "game_material.image",
+  "model": "doubao-seedream-5-5-261028",
+  "selectedJobId": "imy9crqlw9c3e9e",
+  "billedImages": 1,
+  "settings": {
+    "model": "doubao-seedream-5-5-261028",
+    "sizeMode": "custom",
+    "size": "1600x2000",
+    "count": 1,
+    "watermark": false
+  },
+  "keying": {
+    "enabled": false,
+    "keyColor": "#00FF00",
+    "keyLow": 14,
+    "keyHigh": 80,
+    "despill": 0.65,
+    "bgTolerance": 90,
+    "edgeShrink": 0
+  },
+  "keyImageJobCalled": false,
+  "rawAlphaMin": 255,
+  "prompt": "一张摊开的皱旧明代明黄色宣纸手谕残页的垂直俯拍特写，4:5 竖幅完整插画。画面铺满到四边，完全不透明（alpha 全部 255），没有任何透明区域、白边或相框。\n【纸张与构图】整张旧宣纸约占画面总面积的 88%，纸张四周留一圈极窄的深色旧木案板桌面背景（深褐暖色低对比木面，四周约各 6% 宽）；宣纸四周边缘微微卷曲、带有自然磨损毛边、几道柔和的旧折痕与细腻真实的宣纸纤维纹理，色泽是温润旧化的明代明黄偏暖色（皇家宣纸的暖姜黄/米黄色，不要刺眼荧光黄），有岁月沉淀的柔和斑驳感。纸张接近垂直平铺（横平竖直，允许极轻微自然歪斜不超过 2°）。\n【上半部：废弃墨痕区】在纸面从上往下约 12% 到 45% 的区域，散布着几团浓墨涂抹、划掉的潦草狂乱笔道与墨晕团块（像写废后生气涂掉的废稿）：墨迹浓淡自然晕染、有毛笔飞白与墨点飞溅感，但**完全模糊抽象、严禁任何可辨识汉字、严禁工整楷书行书、严禁竖排文字列、严禁字符符号、严禁任何爱心或心形图案**！墨迹只集中在纸的上半部，不要往下蔓延。\n【下半部：大片干净留白区（极重要）】从纸面从上往下约 **52% 到 93%** 的大片区域（占纸面高度四成以上），保持**一大片干净、平整、几乎完全没有墨迹的空白宣纸**（只保留自然的宣纸纤维肌理、温润明黄色泽与一两道极浅的旧折痕），方便后续在上面绘制朱笔图样——下半部中央绝不放墨团、不放字、不放印章！\n【右下角小朱砂印角】只在纸张**右下角非常靠近边缘的位置**（纸面横向约 87%–95%、纵向约 86%–94% 的小角落）留一枚小小的暗红朱砂方印的一角（印章尺寸很小，边长不超过纸宽的 8%，暗红印泥质感、印文完全模糊抽象不可读），其它位置（尤其下半部中央和左侧）绝对不要印章。\n【光线与禁忌】柔和自然光从左上方照下，纸张肌理、微卷纸边阴影与墨晕质感真实细腻，色调温润雅致。严禁爱心/心形图案、严禁清晰汉字/乱码字列、严禁玉玺龙纹、严禁水印、签名或现代元素。",
+  "suffix": "",
+  "refs": [],
+  "rawPng": ".evidence/kunning-opt/edict-base-raw.png",
+  "rawPngBytes": 7446978,
+  "rawPngSha256": "9c1a977dbe30b5fac952e907025deefed92402c1cb6daf7a2383c33f5e3abf4d",
+  "selectedSource": {
+    "path": "assets-src/kunning/edict-opt/edict_base_source_lossless.webp",
+    "size": [
+      1080,
+      1920
+    ],
+    "mode": "RGB",
+    "bytes": 2271570,
+    "sha256": "1f8aa5ce4356410d37389e35ecd871eb6b835f26e0a61e05b86a21127cdc38c2",
+    "encodingNote": "lossless WebP of 1080x1920 LANCZOS-downscaled master (full raw RGBA PNG in .evidence)"
+  },
+  "buildScript": "tools/kunning-assets/build_edict.py",
+  "buildScriptSha256": "48ea2f89e96553494889eccc0bcc316b304c5bfff7d841c07c117559b0873ceb",
+  "output": "public/assets/img/kunning/edict_clue.png",
+  "finalSize": [
+    640,
+    800
+  ],
+  "finalMode": "RGB",
+  "finalBytes": 669075,
+  "finalSha256": "535aa636dd1fe140f5931cfd1dbc6e2bd26d5bb87700d94b10e3fb4b91c057a5",
+  "qa": {
+    "source": "/Users/kuangshensheng/codes/assassins-vs-miners/.evidence/kunning-opt/edict-base-raw.png",
+    "output": "public/assets/img/kunning/edict_clue.png",
+    "width": 640,
+    "height": 800,
+    "mode": "RGB",
+    "bytes": 669075,
+    "vermilionRGB": [
+      188,
+      38,
+      34
+    ],
+    "supersample": 2,
+    "lionsOrder": [
+      "northWest",
+      "northEast",
+      "southEast",
+      "southWest"
+    ],
+    "lionsTarget": [
+      0,
+      1,
+      2,
+      3
+    ],
+    "blurBoxOn1600x2000": [
+      96,
+      100,
+      1504,
+      920
+    ],
+    "blurRadiusOn1600x2000": 33.6,
+    "circleInteriorMinLuminance": [
+      187.8,
+      178.6,
+      172.1,
+      150.9
+    ],
+    "lines": [
+      {
+        "index": 0,
+        "quadrant": "NW",
+        "target": 0,
+        "directionName": "north(上)",
+        "heading": [
+          0,
+          -1
+        ],
+        "circleCenter": [
+          176,
+          466
+        ],
+        "lineStart": [
+          176.0,
+          439.0
+        ],
+        "lineEnd": [
+          176.0,
+          416.0
+        ]
+      },
+      {
+        "index": 1,
+        "quadrant": "NE",
+        "target": 1,
+        "directionName": "east(右)",
+        "heading": [
+          1,
+          0
+        ],
+        "circleCenter": [
+          424,
+          466
+        ],
+        "lineStart": [
+          451.0,
+          466.0
+        ],
+        "lineEnd": [
+          474.0,
+          466.0
+        ]
+      },
+      {
+        "index": 2,
+        "quadrant": "SE",
+        "target": 2,
+        "directionName": "south(下)",
+        "heading": [
+          0,
+          1
+        ],
+        "circleCenter": [
+          424,
+          638
+        ],
+        "lineStart": [
+          424.0,
+          665.0
+        ],
+        "lineEnd": [
+          424.0,
+          688.0
+        ]
+      },
+      {
+        "index": 3,
+        "quadrant": "SW",
+        "target": 3,
+        "directionName": "west(左)",
+        "heading": [
+          -1,
+          0
+        ],
+        "circleCenter": [
+          176,
+          638
+        ],
+        "lineStart": [
+          149.0,
+          638.0
+        ],
+        "lineEnd": [
+          126.0,
+          638.0
+        ]
+      }
+    ],
+    "board": ".evidence/kunning-opt/edict-board.png"
+  }
+}
