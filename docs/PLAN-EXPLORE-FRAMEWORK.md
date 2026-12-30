@@ -1,7 +1,7 @@
 # 探索地图框架复用重构计划（新地图数据化 + 新能力可复用）
 
 > 状态：**已实施（2026-12-30，Phase 0–4 全部落地）**。实施结果与现行契约见 [EXPLORE-ARCHITECTURE.md](EXPLORE-ARCHITECTURE.md)。
-> 提交记录：Phase 0–1 `9e935fa`；Phase 2 `ae8f651`；Phase 3 `fa41b20`；Phase 4 `b4d77b9`；真机验收修复 `eae13ec`/`a8289d9`/`4ca6e87`。`pnpm check` 全绿（345 文件 / 3802 用例）。
+> 提交记录：Phase 0–1 `9e935fa`；Phase 2 `ae8f651`；Phase 3 `fa41b20`；Phase 4 `b4d77b9`；真机验收修复 `eae13ec`/`a8289d9`/`4ca6e87`；底图尺寸修复见 0.1.135。`pnpm check` 全绿（345 文件 / 3803 用例）。
 > 依据：2026-12-30 盘查结论（御膳房 / 慈宁宫 / 坤宁宫三图复用量化）+ 用户拍板的 5 项决定。
 > 实施时每完成一个阶段同步更新本文状态与 `docs/INDEX.md`，落地记录写进各阶段提交说明。
 

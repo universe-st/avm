@@ -10,6 +10,7 @@ import { CINING_WATER_LAYERS } from '../src/world/cining-water';
 import { LAYERS } from '../src/render/layers';
 import { CINING_ROOM_ASCII, CINING_TERRAIN, CINING_TREES, CINING_GATES } from '../src/map/rooms/ch01-cining';
 import * as CINING_MAP from '../src/world/cining-map.gen';
+import { gardenTerrainBlocksFromGrid } from '../src/explore/features/garden/garden-types';
 import {
   CINING_MAP_BLOCKS,
   CINING_MAP_COLS,
@@ -331,5 +332,25 @@ describe('C6 cining-garden.ts 运行时纪律（源码级）', () => {
     // 不改 explored / visible
     expect(FIELD_GARDEN_SRC).not.toMatch(/explored\.(add|delete|clear)\(/);
     expect(FIELD_GARDEN_SRC).not.toMatch(/visible\.(add|delete|clear)\(/);
+  });
+
+  it('底图按格坐标换算为设计像素（不把源贴图 w/h 当显示尺寸，防止整图缩成一半露底）', () => {
+    const blocks = gardenTerrainBlocksFromGrid(CINING_MAP_BLOCKS, CINING_MAP_TILE);
+    expect(blocks).toHaveLength(8);
+    expect(blocks[0]).toMatchObject({
+      key: CINING_MAP_BLOCKS[0]?.key,
+      x: 0,
+      y: 0,
+      w: 24 * 96,
+      h: 18 * 96,
+    });
+    expect(blocks[7]).toMatchObject({ x: 24 * 96, y: 54 * 96, w: 24 * 96, h: 18 * 96 });
+    const right = Math.max(...blocks.map((b) => (b.x ?? 0) + (b.w ?? 0)));
+    const bottom = Math.max(...blocks.map((b) => (b.y ?? 0) + (b.h ?? 0)));
+    expect(right).toBe(CINING_MAP_COLS * CINING_MAP_TILE);
+    expect(bottom).toBe(CINING_MAP_ROWS * CINING_MAP_TILE);
+    // 运行期包装必须走换算（生成数据的 w/h=1152×864 是源图像素，不能直传 FieldGarden）。
+    expect(GARDEN_SRC).toContain('blocks: gardenTerrainBlocksFromGrid(CINING_MAP_BLOCKS, CINING_MAP_TILE)');
+    expect(GARDEN_SRC).not.toContain('blocks: CINING_MAP_BLOCKS,');
   });
 });

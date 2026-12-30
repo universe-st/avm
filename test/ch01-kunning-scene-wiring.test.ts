@@ -264,7 +264,7 @@ describe('坤宁宫场景接线护栏（源码级）', () => {
     // buildOverhead 给同一张底图加了 kun-oh-* 帧后，二次进入 buildTerrain 若省略 frame，
     // 就会取到小裁块并被 setDisplaySize 放成 8 倍巨幅马赛克（2026-12-29 返场实测）。
     // 唯一实现 FieldGarden 按配置把 frame 传给 add.image；坤宁宫地形/立物配置显式锁 '__BASE'。
-    expect(garden).toMatch(/terrain:\s*\{\s*blocks:\s*KUNNING_MAP_BLOCKS,\s*frame:\s*'__BASE'/);
+    expect(garden).toMatch(/terrain:\s*\{\s*blocks:\s*gardenTerrainBlocksFromGrid\(KUNNING_MAP_BLOCKS,\s*KUNNING_MAP_TILE\),\s*frame:\s*'__BASE'/);
     expect(garden).toMatch(/frame:\s*'__BASE'[\s\S]*?\n\s*standees:\s*\{[\s\S]*?frame:\s*'__BASE'/);
     expect(field).toContain('const frame = block.frame ?? def.frame;');
     expect(field).toMatch(/frame !== undefined\s*\n\s*\? scene\.add\.image\(x, y, block\.key, frame\)/);

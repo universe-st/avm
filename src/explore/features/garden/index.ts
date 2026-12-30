@@ -1,4 +1,5 @@
 export { FieldGarden } from './field-garden';
+export { gardenTerrainBlocksFromGrid } from './garden-types';
 export type {
   FieldGardenActor,
   FieldGardenAmbientPetal,

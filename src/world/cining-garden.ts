@@ -1,6 +1,6 @@
 import type { CiningContext, CiningGardenApi } from '../scenes/cining-context';
 import { CINING_ASSET_KEYS } from '../assets/keys';
-import { FieldGarden, type FieldGardenDef } from '../explore/features/garden';
+import { FieldGarden, gardenTerrainBlocksFromGrid, type FieldGardenDef } from '../explore/features/garden';
 import { ciningPropDepth } from './cining-garden-reveal';
 import {
   CINING_MAP_BLOCKS,
@@ -59,7 +59,8 @@ const CINING_GARDEN_DEF: FieldGardenDef = {
     fxAccumulate: 'remainder',
   },
   terrain: {
-    blocks: CINING_MAP_BLOCKS,
+    // 生成数据块的 w/h 是源贴图像素（1152×864），不是设计显示尺寸；按 96px 格换算为 2304×1728。
+    blocks: gardenTerrainBlocksFromGrid(CINING_MAP_BLOCKS, CINING_MAP_TILE),
     keys: CINING_ASSET_KEYS.map.terrain,
   },
   overhead: {

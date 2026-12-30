@@ -5,6 +5,7 @@ import { CINING_ASSET_KEYS, KUNNING_ASSET_KEYS } from '../assets/keys';
 import type { KunningContext } from './kunning-context';
 import {
   FieldGarden,
+  gardenTerrainBlocksFromGrid,
   type FieldGardenAmbientPetal,
   type FieldGardenDef,
 } from '../explore/features/garden';
@@ -342,7 +343,7 @@ const KUNNING_GARDEN_DEF: FieldGardenDef = {
     fxAccumulate: 'reset',
   },
   terrain: {
-    blocks: KUNNING_MAP_BLOCKS,
+    blocks: gardenTerrainBlocksFromGrid(KUNNING_MAP_BLOCKS, KUNNING_MAP_TILE),
     frame: '__BASE',
   },
   overhead: {

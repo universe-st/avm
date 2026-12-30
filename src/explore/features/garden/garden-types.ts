@@ -62,6 +62,33 @@ export interface FieldGardenTerrainDef {
   readonly frame?: string;
 }
 
+/** 地图生成数据里的格坐标地形块（`w/h` 往往是源贴图像素尺寸，不能直接当显示尺寸）。 */
+export interface GardenTerrainGridBlock {
+  readonly key: string;
+  readonly col: number;
+  readonly row: number;
+  readonly cols: number;
+  readonly rows: number;
+}
+
+/**
+ * 把格坐标地形块换算为 `FieldGarden` 的设计像素块（x/y/w/h = 格数 × tileSize）。
+ * 地图生成数据里的 `w/h` 是源贴图像素（如 48px/格），而设计画面是 96px/格；
+ * 直接把源数据块塞给 `FieldGarden` 会把底图缩成一半，露出大块空白（慈宁宫底图事故）。
+ */
+export function gardenTerrainBlocksFromGrid(
+  blocks: readonly GardenTerrainGridBlock[],
+  tileSize: number,
+): FieldGardenTerrainBlock[] {
+  return blocks.map((block) => ({
+    key: block.key,
+    x: block.col * tileSize,
+    y: block.row * tileSize,
+    w: block.cols * tileSize,
+    h: block.rows * tileSize,
+  }));
+}
+
 export interface FieldGardenOverheadEntry {
   readonly key: string;
   readonly frame: string;
