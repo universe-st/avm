@@ -782,6 +782,8 @@ export class Ch01KitchenScene extends KitchenSceneCore {
    * 玩家、相机、公共金圈、任务标记、获得物品卡与警觉条由基类创建（见 ExploreScene）。
    */
   protected override createWorldModules(): void {
+    // 基类 ExploreScene.update() 以 ctx 作为“世界模块已装配”的闸门，必须在使用前初始化。
+    this.ctx = { room: this.room, visionRevision: 0 };
     this.view = new Ch01KitchenRoomView(this, this.room, this.debug);
     const run = this.bag.read();
     this.chests = KITCHEN_CHESTS.map(def => {

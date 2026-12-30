@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
 import { CH01_KITCHEN_ROOM } from '../src/map/rooms/ch01-kitchen';
 import { tileCenter } from '../src/map/core/room';
 import type { FeatureContext } from '../src/explore/types';
@@ -291,5 +292,17 @@ describe('tutorial-steps · 解析/feature 外壳', () => {
     expect(rt.debug?.()).toMatchObject({ feature: 'tutorial-steps', mapId: 'kitchen', steps: ['a', 'b'] });
     rt.destroy?.();
     expect(rt.actions?.()).toEqual([]);
+  });
+});
+
+describe('探索基类装配回归护栏', () => {
+  it('御膳房在用基类 update 前初始化 ExploreScene.ctx（缺失会让基类整帧早退）', () => {
+    const scene = readFileSync('src/scenes/ch01-kitchen-scene.ts', 'utf8');
+    const at = scene.indexOf('protected override createWorldModules(): void {');
+    expect(at).toBeGreaterThanOrEqual(0);
+    const body = scene.slice(at, at + 600);
+    expect(body).toContain('this.ctx = { room: this.room, visionRevision: 0 };');
+    expect(body.indexOf('this.ctx = { room: this.room, visionRevision: 0 };'))
+      .toBeLessThan(body.indexOf('new Ch01KitchenRoomView'));
   });
 });
