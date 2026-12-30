@@ -1142,18 +1142,18 @@ export const BATTLE_COOK_ART = {
 } as const;
 
 /**
- * 坤宁宫蒋妃战斗八向/帧条元数据（2026-12-29；2026-12-30 真机反馈校正显示档）。
+ * 坤宁宫蒋妃战斗八向/帧条元数据（2026-12-29 原 Q 版口径）。
  * 帧条 12 帧 × 340×400（总宽 4080 ≤ 4096 手机纹理上限）；具体 hitFrame/originX 由
  * `assets-src/kunning/jiangfei-manifest.json` 给出后校准。
  *
- * 显示档：蒋妃是敌役 Boss，必须与同场金吾卫/太监同一「敌役档」显高
- * （`castScale(eunuch) × BATTLE_COOK_ART.scaleFactor` ≈ 0.549 → 371×0.549≈203.7 设计 px）。
- * 2026-12-30 用户真机截图反馈「蒋妃和旁边怪比正常么」：此前沿用主角档 0.458（≈169.9 px），
- * 比旁边金吾卫/太监矮约 20% 且身形细长，站在人群里像小童——不得再退回 0.458。
+ * 2026-12-30 二次真机反馈（用户：「这头身比和边上的其他怪在一起就是很违和啊，之前这个挺好的改它干什么」）：
+ * 当日上午重生成的 5.08 头身写实比例与 Q 版周全/太监/金吾卫放在一起违和，已整套回退到原 Q 版美术，
+ * 显示档保持主角/周全同档 `displayScale: 0.458`（371×0.458≈170 设计 px，与 Q 版画风配套）。
+ * 不得改成写实头身比，也不要改成 0.549 的敌役档（会把 Q 版蒋妃放大过头）。
  */
 export const BATTLE_JIANGFEI_ART = {
   dirs: BATTLE_ASSET_KEYS.jiangfei.dirs,
-  displayScale: castScale(KITCHEN_CAST.eunuch, 'down') * BATTLE_COOK_ART.scaleFactor,
+  displayScale: 0.458,
   figureHeight: 371,
 } as const;
 
@@ -1385,9 +1385,8 @@ export const BATTLE_JIANGFEI_ATTACKS: Readonly<Record<string, BattleAttackSheetM
     frameHeight: 400,
     frameMs: 55,
     hitFrame: 3,
-    // 2026-12-30 正常头身比重生成：首帧人物内容中心 x=224/340（镜像右向由 BattleActor 取 1-originX）。
-    originX: 0.65882,
-    scale: 1.0,
+    // 2026-12-29 assets manifest：左向挥袖首帧站立中心 x=241.8/340（镜像右向取 1-0.71）。
+    originX: 0.71,
   },
   'jiangfei.yizhi': {
     key: BATTLE_ASSET_KEYS.monsterAttacks.jiangfeiYizhi,
@@ -1396,8 +1395,7 @@ export const BATTLE_JIANGFEI_ATTACKS: Readonly<Record<string, BattleAttackSheetM
     frameHeight: 400,
     frameMs: 55,
     hitFrame: 4,
-    originX: 0.57647,
-    scale: 1.0,
+    originX: 0.5,
   },
 };
 

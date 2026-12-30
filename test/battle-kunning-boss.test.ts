@@ -50,11 +50,9 @@ import {
   codexVisibleSkills,
 } from '../src/battle/codex-entries';
 import {
-  BATTLE_COOK_ART,
   BATTLE_HEAD_FOR_ART,
   BATTLE_JIANGFEI_ART,
-  KITCHEN_CAST,
-  castScale,
+  BATTLE_JIANGFEI_ATTACKS,
 } from '../src/assets/keys';
 import { FLOUR_CRIT_DOWN } from '../src/rpg/items';
 import { buildPartyFromRun } from '../src/battle/data/party';
@@ -1142,16 +1140,14 @@ describe('坤宁宫 Boss · 掉落 / 技能表 / 图鉴', () => {
   });
 });
 
-describe('坤宁宫 · 蒋妃战斗立绘显示档（2026-12-30 真机反馈）', () => {
-  it('蒋妃与同场金吾卫/太监同一敌役档显高，不再沿用主角 0.458 档', () => {
-    const enemyScale = castScale(KITCHEN_CAST.eunuch, 'down') * BATTLE_COOK_ART.scaleFactor;
-    expect(BATTLE_JIANGFEI_ART.displayScale).toBeCloseTo(enemyScale, 6);
-    expect(enemyScale).toBeCloseTo(0.549, 3);
-    // 可见人物高 371 × 0.549 ≈ 203.7 设计 px，与同场敌役一致；主角档 0.458 时只有约 170。
-    expect(BATTLE_JIANGFEI_ART.figureHeight * BATTLE_JIANGFEI_ART.displayScale).toBeCloseTo(
-      371 * enemyScale,
-      3,
-    );
-    expect(BATTLE_JIANGFEI_ART.figureHeight * BATTLE_JIANGFEI_ART.displayScale).toBeGreaterThan(200);
+describe('坤宁宫 · 蒋妃战斗立绘口径（2026-12-30 二次真机反馈：保持原 Q 版）', () => {
+  it('沿用原 Q 版素材与主角同档 0.458，原技能帧条 originX 0.71/0.5', () => {
+    // 用户反馈：写实 5 头身与 Q 版旁怪违和；不得改成 0.549 或新写实美术口径。
+    expect(BATTLE_JIANGFEI_ART.displayScale).toBe(0.458);
+    expect(BATTLE_JIANGFEI_ART.figureHeight).toBe(371);
+    expect(BATTLE_JIANGFEI_ATTACKS['jiangfei.fengxiu']!.originX).toBe(0.71);
+    expect(BATTLE_JIANGFEI_ATTACKS['jiangfei.yizhi']!.originX).toBe(0.5);
+    expect(BATTLE_JIANGFEI_ATTACKS['jiangfei.fengxiu']!.hitFrame).toBe(3);
+    expect(BATTLE_JIANGFEI_ATTACKS['jiangfei.yizhi']!.hitFrame).toBe(4);
   });
 });

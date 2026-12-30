@@ -300,7 +300,7 @@
     "bytes": 21293
   },
   "assets/img/character/battle/heads/head_jiangfei.png": {
-    "bytes": 23694
+    "bytes": 25140
   },
   "assets/img/character/battle/heads/miner.png": {
     "bytes": 27528
@@ -843,58 +843,58 @@
     "bytes": 21411
   },
   "assets/img/character/kunning/jiangfei/attack_fengxiu.webp": {
-    "bytes": 183840
+    "bytes": 253444
   },
   "assets/img/character/kunning/jiangfei/cast_yizhi.webp": {
-    "bytes": 216758
+    "bytes": 375900
   },
   "assets/img/character/kunning/jiangfei/jiangfei_down.png": {
-    "bytes": 88469
+    "bytes": 126711
   },
   "assets/img/character/kunning/jiangfei/jiangfei_down_left.png": {
-    "bytes": 75235
+    "bytes": 102787
   },
   "assets/img/character/kunning/jiangfei/jiangfei_down_right.png": {
-    "bytes": 80838
+    "bytes": 113567
   },
   "assets/img/character/kunning/jiangfei/jiangfei_left.png": {
-    "bytes": 60004
+    "bytes": 82988
   },
   "assets/img/character/kunning/jiangfei/jiangfei_right.png": {
-    "bytes": 62067
+    "bytes": 95218
   },
   "assets/img/character/kunning/jiangfei/jiangfei_up.png": {
-    "bytes": 84041
+    "bytes": 117725
   },
   "assets/img/character/kunning/jiangfei/jiangfei_up_left.png": {
-    "bytes": 76192
+    "bytes": 111493
   },
   "assets/img/character/kunning/jiangfei/jiangfei_up_right.png": {
-    "bytes": 74226
+    "bytes": 111022
   },
   "assets/img/character/kunning/jiangfei/walk_down.webp": {
-    "bytes": 411078
+    "bytes": 585866
   },
   "assets/img/character/kunning/jiangfei/walk_down_left.webp": {
-    "bytes": 329750
+    "bytes": 479496
   },
   "assets/img/character/kunning/jiangfei/walk_down_right.webp": {
-    "bytes": 366966
+    "bytes": 496304
   },
   "assets/img/character/kunning/jiangfei/walk_left.webp": {
-    "bytes": 313770
+    "bytes": 389454
   },
   "assets/img/character/kunning/jiangfei/walk_right.webp": {
-    "bytes": 286530
+    "bytes": 390420
   },
   "assets/img/character/kunning/jiangfei/walk_up.webp": {
-    "bytes": 397156
+    "bytes": 544928
   },
   "assets/img/character/kunning/jiangfei/walk_up_left.webp": {
-    "bytes": 355854
+    "bytes": 448382
   },
   "assets/img/character/kunning/jiangfei/walk_up_right.webp": {
-    "bytes": 355542
+    "bytes": 450420
   },
   "assets/img/character/palace/chu_gonggong_down.png": {
     "bytes": 76783

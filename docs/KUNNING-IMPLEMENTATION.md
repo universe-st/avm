@@ -227,9 +227,8 @@
 - 偷听改真实太监贴图淡影（`KITCHEN_CAST.eunuch.still` 与地图同尺寸）+ 单气泡 `……手谕……`（宽 `text.width+44` 居中不溢出），收尾统一回收并恢复镜头与雾。
 - 剧本 16 段 77 行（新增 `gateEdictRejected` 4 行、15s 冷却、不写 `gateInterrogated`），`clueFound` 只讲读图规则不报四方向；清除爱心/六狮/水心表述，完整保留 5-B 心理弧光、郑卿只暗恋零交流、不知宇航员梦红线。
 
-### 13.5 蒋妃正常头身比与行走偏位修复
-- 见 `docs/ASSET-CREDITS.md` §54：3.12 头身 → 5.08 头身（头高 119px→73px），walk 中心锚修到 112（修旧 `FIGURE_CX=160` 右偏），`BATTLE_JIANGFEI_ATTACKS` 改 `originX` 0.65882/0.57647，头像重裁；静态与两技能左右镜像真机播放脚位不跳。
-- **战斗显示档校正（2026-12-30 下午用户真机反馈）**：`BATTLE_JIANGFEI_ART.displayScale` 原 0.458（主角档，≈169.9 设计 px），同场金吾卫/太监为 `castScale(...) × BATTLE_COOK_ART.scaleFactor = 0.54898272`（≈203.7 设计 px），蒋妃比旁边怪矮 20% 显小；改为同一表达式后与金吾卫/太监同高同头顶（真机实测 sprite 显高 222.9、`headY=554`），两技能慢放缩放 0.549 脚位不动、console error 0。护栏 `test/battle-kunning-boss.test.ts`（29 条）。
+### 13.5 蒋妃素材：整套回退原 Q 版（正常头身比重生成已撤回）
+- **最终定稿：蒋妃整套回退原 Q 版（2026-12-30 二次真机反馈）**：上午曾做 5.08 头身重生成（原 Q 版 3.12 头身）并把 `displayScale` 从 0.458 调到 0.549；但用户两张真机截图先后指出显小、放大后写实头身比与 Q 版周全/太监/金吾卫放一起违和，原话「这头身比和边上的其他怪在一起就是很违和啊，之前这个挺好的改它干什么」。最终把 19 个正式文件（8 向静态 + 8 向行走 + 2 技能条 + 头像）与 `assets-src/kunning/jiangfei-manifest.json` 整套回退 0.1.127 原 Q 版（SHA-256 对旧备份逐一核验），`BATTLE_JIANGFEI_ART` 回到 `displayScale 0.458 / figureHeight 371`、`BATTLE_JIANGFEI_ATTACKS` 回到 `originX 0.71 / 0.5`（hitFrame 3/4），头像恢复旧版 `CROP_RATIO=0.4`；真机 390×844 DPR2 复验：缩放 0.458、两条技能慢放停原脚底 `(532,758)`、console error 0。`docs/ASSET-CREDITS.md` §54 的新写实素材仅作历史尝试存档；护栏 `test/battle-kunning-boss.test.ts` 锁住 0.458 / 0.71 / 0.5。
 
 ### 13.6 验证与证据
 - `pnpm check` **EXIT 0**：`vitest` 321 文件 / 3463 用例全过，vendor 四包 281/314/426/404 全过，`assets:check` 499 key / 499 URL 过（仅历史提示 `cining/silk-2.webp` 未引用），`assets:pass` 一致。
