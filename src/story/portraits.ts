@@ -20,7 +20,7 @@ import {
  * 3. 未登记的新说话人 → `null`（同样收脸）+ 护栏测试报错：加角色必须在这张表里表态。
  * 4. 这一行带 CG / 黑场 / 压迫演出 / 趴地起身 → 不挂立绘：画面已经由 CG 或暗场承载，
  *    再叠一张半身像会挡住内容（新闻里那两位主持人就是 CG 里的人物）。
- * 5. 这一行写了 `portraitEmotion` → 换成该角色的情绪差分（目前周全 / 郑卿）；
+ * 5. 这一行写了 `portraitEmotion` → 换成该角色的情绪差分（周全 / 郑卿 / 蒋妃）；
  *    没写或没登记 → 用默认脸。差分只影响「看图」，不改变谁上脸的判定。
  *
  * 判定唯一入口是 {@link reducePortraitForLine}；场景只消费它的结果，不许自己写 if。
@@ -49,8 +49,9 @@ export const SPEAKER_PORTRAITS: Readonly<Record<string, SpeakerPortrait | null>>
   /**
    * 坤宁宫（第一章第四节，2026-12-29）新增说话人。
    *
-   * - `蒋妃` 与 `周全（蒋妃形态）` 共用蒋妃半身立绘（`PORTRAIT_ASSET_KEYS.jiangfei`，
-   *   在 `ch01.portraits`）；稳态蒋妃形态只有这一张图，情绪差分回落默认脸。
+   * - `蒋妃` 与 `周全（蒋妃形态）` 基础立绘共用蒋妃半身立绘（`PORTRAIT_ASSET_KEYS.jiangfei`，
+   *   在 `ch01.portraits`）；`蒋妃` 本人另有情绪差分表（`SPEAKER_PORTRAIT_EMOTIONS.蒋妃`），
+   *   `周全（蒋妃形态）` 是周全内心独白、不套蒋妃本人差分，情绪差分回落默认脸。
    * - `太监甲`/`太监乙` 沿用慈宁宫专属太监立绘（左/右站位）；`金吾卫`/`金吾卫甲`/`金吾卫乙`
    *   复用金殿侍卫立绘（`PORTRAIT_ASSET_KEYS.shiwei`，`cutscene.ch01palace`），站右侧。
    * - `周全（回忆）` / `郑卿（回忆）`：3-B 闪回全程由全屏 CG 承载（开口行带 `cg` cue，
@@ -113,10 +114,18 @@ const XIAOBAI_PORTRAIT: SpeakerPortrait = {
  *
  * 周全的默认脸换成新画的「平常」，2026-11-24 那张皱眉图降级为 `frown` 差分。
  * 金殿的周全用的是「被按跪慌张」特写（`PALACE_SPEAKER_PORTRAIT` 的覆盖），不参与这套差分。
+ * 蒋妃本人登记 `frown / shocked / awkward / happy` 四档差分（`neutral` 回落基础脸）；
+ * `'周全（蒋妃形态）'` 刻意不登记——它是周全身着蒋妃样貌时的内心独白，不挂蒋妃本人羞恼脸。
  */
 export const SPEAKER_PORTRAIT_EMOTIONS: Readonly<
   Record<string, Partial<Record<PortraitEmotion, string>>>
 > = {
+  蒋妃: {
+    frown: PORTRAIT_ASSET_KEYS.jiangfeiFrown,
+    shocked: PORTRAIT_ASSET_KEYS.jiangfeiShocked,
+    awkward: PORTRAIT_ASSET_KEYS.jiangfeiAwkward,
+    happy: PORTRAIT_ASSET_KEYS.jiangfeiHappy,
+  },
   周全: {
     neutral: PORTRAIT_ASSET_KEYS.zhou,
     frown: PORTRAIT_ASSET_KEYS.zhouFrown,
@@ -228,8 +237,8 @@ export type PortraitStep =
       readonly key: string;
       readonly side: 'left' | 'right';
       /**
-       * 同一个人只是换表情（情绪差分）：原地换图，不播「从画面外滑入」的入场动画，
-       * 否则每换一次表情人都要从边上飞进来一次。
+       * 同一个人只是换表情（情绪差分）或同一张立绘换了说话人/站位：原地 soft 淡切，
+       * 不播「从画面外滑入」的入场动画，否则每换一句人都要从边上飞进来一次。
        */
       readonly soft?: boolean;
     }
@@ -253,6 +262,9 @@ function lineSuppressesPortrait(
  * 台词开口前，把当前立绘对齐到说话人。
  *
  * - 同一个人已经在场 → `keep`：保留显式站位，不要每句都从画面边上滑回来；
+ *   （`current` 带 `speaker` 且与 `line.speaker` 规范化后不同，或 `current.side` 与默认站位不同时，
+ *   同 key 也不 `keep`——`太监甲`→`太监乙` 都是 eunuch 立绘但是两个人；返回 `show` `soft:true`
+ *   移到新说话人 `entry.side` 并原地淡切提示换人；旧调用方只传 `{ key }` 时仍保持 `keep` 兼容。）
  * - 换人 → `show` 该角色的立绘与默认站位；
  * - 说话人明确没有立绘 / 未登记的陌生人 → `hide`（宁可空着，也不挂别人的脸）；
  * - 旁白 → `hide`（旁白不挂立绘，2026-11-25 用户要求）；
@@ -263,7 +275,11 @@ export function reducePortraitForLine(
     DialogueLine,
     'speaker' | 'role' | 'cg' | 'blackout' | 'dark' | 'getUp' | 'systemNote' | 'portraitEmotion'
   >,
-  current: { readonly key: string } | null,
+  current: {
+    readonly key: string;
+    readonly side?: 'left' | 'right';
+    readonly speaker?: string;
+  } | null,
 ): PortraitStep {
   if (lineSuppressesPortrait(line)) return current ? { action: 'hide' } : { action: 'keep' };
   const entry = portraitForSpeaker(line.speaker, line.role, line.portraitEmotion);
@@ -272,7 +288,19 @@ export function reducePortraitForLine(
   if (entry === undefined || entry === null) {
     return current ? { action: 'hide' } : { action: 'keep' };
   }
-  if (current?.key === entry.key) return { action: 'keep' };
+  if (current?.key === entry.key) {
+    const nextSpeaker = (line.speaker ?? '').trim();
+    const prevSpeaker = (current.speaker ?? '').trim();
+    if (nextSpeaker !== '' && prevSpeaker !== '' && nextSpeaker !== prevSpeaker) {
+      // 同一张立绘但不同精确显示名：太监甲/乙（左右换位）、金吾卫甲/乙（同侧软切）、
+      // 蒋妃 / 周全（蒋妃形态）等同 key 不同身体状态，都要刷新到当前说话人的站位并 soft 提示。
+      return { action: 'show', key: entry.key, side: entry.side, soft: true };
+    }
+    if (current.side !== undefined && current.side !== entry.side) {
+      return { action: 'show', key: entry.key, side: entry.side, soft: true };
+    }
+    return { action: 'keep' };
+  }
   const soft =
     current !== null &&
     portraitOwnerOfKey(current.key) !== null &&

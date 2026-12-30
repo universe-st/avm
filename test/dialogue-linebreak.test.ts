@@ -1,5 +1,6 @@
 import { CH01_PREP_ALL_LINES } from '../src/story/ch01-prep';
 import * as battle from '../src/story/ch01-first-battle';
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { CH01_NODES } from '../src/story/ch01-dorm';
 import {
@@ -23,8 +24,16 @@ import {
 import { PALACE_BEATS } from '../src/story/ch01-palace';
 import { CINING_OPENING_LINES } from '../src/story/ch01-cining-opening';
 import { CINING_GUIDE_SCRIPTS } from '../src/story/ch01-cining-guide';
+import { KUNNING_SCRIPT } from '../src/story/ch01-kunning';
 import { PROLOGUE_CUES } from '../src/story/prologue';
-import { dialogueLayout, balanceDialogueLine, isForbiddenLineStart, isTokenChar } from '../src/story/dialogue';
+import {
+  DIALOGUE_CONTENT_WIDTH,
+  DIALOGUE_LINE_CHARS,
+  dialogueLayout,
+  balanceDialogueLine,
+  isForbiddenLineStart,
+  isTokenChar,
+} from '../src/story/dialogue';
 import { paginateText } from '../src/story/dialogue-player';
 // 框架负责「渲染时按宽度折行」的那一半规则：两边的判定必须一致，否则剧情层合规、画面仍会翻车。
 import {
@@ -109,6 +118,11 @@ function allStoryTexts(): { id: string; text: string }[] {
   for (const [key, lines] of Object.entries(CINING_GUIDE_SCRIPTS)) {
     (lines as readonly { readonly text: string }[]).forEach((line, index) =>
       texts.push({ id: `cining-guide/${key}[${index}]`, text: line.text }),
+    );
+  }
+  for (const [key, seg] of Object.entries(KUNNING_SCRIPT)) {
+    seg.lines.forEach((line, index) =>
+      texts.push({ id: `kunning/${key}[${index}]`, text: line.text }),
     );
   }
   const extra = [
@@ -238,29 +252,70 @@ describe('balanceDialogueLine · 页内折行', () => {
     expect(lines[1]?.endsWith('）')).toBe(true);
   });
 
-  it('一行放得下（19 字）就不插入换行', () => {
-    const text = '（……你不是罪该万死吗，饶什么命啊？）';
-    expect(Array.from(text)).toHaveLength(19);
-    expect(balanceDialogueLine(text)).toBe(text);
+  it('一行放得下（18 字，612px ≤ 628）就不插入换行；19 字（646px > 628）防短尾提前断', () => {
+    const orig19 = '（……你不是罪该万死吗，饶什么命啊？）';
+    const fits18 = Array.from(orig19).slice(0, 18).join('');
+    expect(Array.from(fits18)).toHaveLength(18);
+    expect(balanceDialogueLine(fits18)).toBe(fits18);
+    // 19 个汉字在 628px 里放不下（646px），渲染层硬折会只剩「？）」2 字尾行；页内折行应在「，」后断。
+    const balanced = balanceDialogueLine(orig19);
+    const lines = balanced.split('\n');
+    expect(lines).toHaveLength(2);
+    expect(lines.join('')).toBe(orig19);
+    expect(isForbiddenLineStart(Array.from(lines[1] ?? '')[0])).toBe(false);
+    const rendered = rewrapOverflowingLines(lines, DIALOGUE_CONTENT_WIDTH, (s) => Array.from(s).length * 34);
+    expect(Array.from(rendered[rendered.length - 1] ?? '').length).toBeGreaterThanOrEqual(5);
   });
 
-  it('断点重折后最后一行也不能是孤行', () => {
+  it('断点重折后最后一行也不能是孤行（按框架真实 628 宽折行核对）', () => {
     // 10 字 +「，」+ 7 字 +「。」+ 21 字 = 40 字。
-    // 断在「。」后（19 字）会把余下 21 字折成 19 + 2；应改断在「，」后（29 字 → 19 + 10）。
+    // 若手工在「。」后断会把余下部分折出过短尾行；交给框架真实按 628px / 34px 重折后尾行必须 ≥5 字。
     const text = `${'甲'.repeat(10)}，${'乙'.repeat(7)}。${'丙'.repeat(21)}`;
     const lines = balanceDialogueLine(text).split('\n');
     expect(lines.join('')).toBe(text);
-    // 渲染层会继续按 19 字折行：把每个手工行再折一遍，检查真正的最后一行。
-    const rendered = lines.flatMap((line) => {
-      const chars = Array.from(line);
-      if (chars.length <= 19) return [line];
-      const folded: string[] = [];
-      for (let index = 0; index < chars.length; index += 19) {
-        folded.push(chars.slice(index, index + 19).join(''));
-      }
-      return folded;
-    });
+    const rendered = rewrapOverflowingLines(lines, DIALOGUE_CONTENT_WIDTH, (s) => Array.from(s).length * 34);
     expect(Array.from(rendered[rendered.length - 1] ?? '').length).toBeGreaterThanOrEqual(5);
+  });
+
+  it('正文宽度常量与 hud-kit 的 628px 同源：普通 18 字、大字 15 字', () => {
+    const hudSource = readFileSync('src/ui/hud-kit.ts', 'utf8');
+    const match = /const DIALOGUE_CONTENT_WIDTH\s*=\s*(\d+)\s*;/.exec(hudSource);
+    expect(match, 'hud-kit.ts 里应定义 const DIALOGUE_CONTENT_WIDTH').not.toBeNull();
+    expect(DIALOGUE_CONTENT_WIDTH).toBe(Number(match?.[1]));
+    expect(DIALOGUE_CONTENT_WIDTH).toBe(628);
+    expect(DIALOGUE_LINE_CHARS).toBe(18);
+    expect(dialogueLayout(false)).toEqual({ pageChars: 68, lineChars: 18, fontSize: 34 });
+    expect(dialogueLayout(true)).toEqual({ pageChars: 44, lineChars: 15, fontSize: 40 });
+    expect(18 * 34).toBeLessThanOrEqual(DIALOGUE_CONTENT_WIDTH);
+    expect(19 * 34).toBeGreaterThan(DIALOGUE_CONTENT_WIDTH);
+    expect(15 * 40).toBeLessThanOrEqual(DIALOGUE_CONTENT_WIDTH);
+    expect(16 * 40).toBeGreaterThan(DIALOGUE_CONTENT_WIDTH);
+  });
+
+  it('cut=5 的句末断点不再漏掉；「手谕」不被拆成「手 / 谕？」孤行', () => {
+    const { lineChars, fontSize } = dialogueLayout(true);
+    // 「你是何人？」正好 5 字（cut=5），旧循环 index > MIN_WRAP_TAIL 把它漏掉。
+    const fount = '你是何人？竟敢窥破这坤宁宫的机关？';
+    const balancedFount = balanceDialogueLine(fount, lineChars);
+    expect(balancedFount).toBe('你是何人？\n竟敢窥破这坤宁宫的机关？');
+    const renderedFount = rewrapOverflowingLines(
+      balancedFount.split('\n'),
+      DIALOGUE_CONTENT_WIDTH,
+      (s) => Array.from(s).length * fontSize,
+    );
+    expect(renderedFount).toEqual(['你是何人？', '竟敢窥破这坤宁宫的机关？']);
+
+    const edict = '通融个鬼！连个御玺印都没有，背面还画着鬼画符——这也配叫手谕？';
+    const balancedEdict = balanceDialogueLine(edict, lineChars);
+    const renderedEdict = rewrapOverflowingLines(
+      balancedEdict.split('\n'),
+      DIALOGUE_CONTENT_WIDTH,
+      (s) => Array.from(s).length * fontSize,
+    );
+    expect(renderedEdict.length).toBeLessThanOrEqual(5);
+    expect(renderedEdict.join('')).toBe(edict);
+    expect(renderedEdict.some((line) => line.includes('手谕'))).toBe(true);
+    expect(Array.from(renderedEdict[renderedEdict.length - 1] ?? '').length).toBeGreaterThanOrEqual(5);
   });
 
   it('第二行不能只剩一个短词（「斩了！」）', () => {
@@ -343,4 +398,67 @@ it('C07 大字按保守宽度折行，页数可变但不截字、不漏字、不
       expect(isTokenChar(pages[i - 1]?.at(-1)) && isTokenChar(pages[i]?.[0]), id).toBe(false);
     }
   }
+});
+
+it('全量剧本（含坤宁宫 KUNNING_SCRIPT）普通 34px 与 628px 真实折行双模式排版合规且无 <5 字短尾孤行', () => {
+  const all = allStoryTexts();
+  const kunningCount = Object.values(KUNNING_SCRIPT).reduce((sum, seg) => sum + seg.lines.length, 0);
+  expect(kunningCount).toBeGreaterThan(50);
+  expect(all.filter((t) => t.id.startsWith('kunning/'))).toHaveLength(kunningCount);
+
+  const problems: string[] = [];
+  for (const large of [false, true]) {
+    const mode = large ? '大字' : '普通';
+    const { pageChars, lineChars, fontSize } = dialogueLayout(large);
+    for (const { id, text } of all) {
+      const pages = paginateText(text, pageChars);
+      if (pages.join('') !== text) problems.push(`${mode} ${id} 分页丢字/改字`);
+      const flatLen = Array.from(text.replace(/\n/g, '')).length;
+      let flatOffset = 0;
+      pages.forEach((page, pi) => {
+        const balanced = balanceDialogueLine(page, lineChars);
+        if (balanced.replace(/\n/g, '') !== page.replace(/\n/g, '')) {
+          problems.push(`${mode} ${id} p${pi} balance 丢字/改字`);
+        }
+        // 手工 \n 边界：行首禁则 + 不拆 token。
+        const bchars = Array.from(balanced);
+        bchars.forEach((ch, index) => {
+          if (ch !== '\n') return;
+          if (isForbiddenLineStart(bchars[index + 1])) {
+            problems.push(`${mode} ${id} p${pi} 手工换行后标点起行「${bchars[index + 1]}」`);
+          }
+          if (isTokenChar(bchars[index - 1]) && isTokenChar(bchars[index + 1])) {
+            problems.push(`${mode} ${id} p${pi} 手工换行拆开 token（第 ${index} 字后）`);
+          }
+        });
+        const rendered = rewrapOverflowingLines(balanced.split('\n'), DIALOGUE_CONTENT_WIDTH, (s) => Array.from(s).length * fontSize);
+        if (rendered.length > 5) {
+          problems.push(`${mode} ${id} p${pi} 渲染行数 ${rendered.length} > 5（会被 maxLines:5 截断）：${JSON.stringify(rendered)}`);
+        }
+        for (const line of rendered) {
+          if (flatOffset > 0 && isForbiddenLineStart(Array.from(line)[0])) {
+            problems.push(`${mode} ${id} p${pi} 渲染折行标点起行：${JSON.stringify(line)}`);
+          }
+          flatOffset += Array.from(line).length;
+        }
+        if (rendered.length >= 2) {
+          const lastLen = Array.from(rendered[rendered.length - 1] ?? '').length;
+          if (lastLen < 5) {
+            problems.push(`${mode} ${id} p${pi} 出现 <5 字短尾孤行（${lastLen} 字）：${JSON.stringify(rendered)}`);
+          }
+        }
+        // 翻页边界不拆 token：按去掉 \n 后的页尾/下页首字判断。
+        if (pi + 1 < pages.length) {
+          const flatPages = pages.map((p) => Array.from(p.replace(/\n/g, '')));
+          const prevLast = flatPages[pi]?.at(-1);
+          const nextFirst = flatPages[pi + 1]?.[0];
+          if (isTokenChar(prevLast) && isTokenChar(nextFirst)) {
+            problems.push(`${mode} ${id} p${pi} 页间拆开 token`);
+          }
+        }
+      });
+      expect(flatOffset, `${mode} ${id} 渲染总字数等于原句字数`).toBe(flatLen);
+    }
+  }
+  expect(problems).toEqual([]);
 });

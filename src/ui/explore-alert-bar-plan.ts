@@ -1,4 +1,5 @@
 import type { ExposureStage } from '../map/core/exposure';
+import { LAYERS, SCREEN_LAYERS } from '../render/layers';
 import { ASSIST_COLORS } from '../theme/assist-colors';
 
 /**
@@ -18,6 +19,21 @@ export const EXPLORE_ALERT_BAR = {
   eyeGap: 10,
   barWidth: 232,
   barHeight: 10,
+} as const;
+
+/**
+ * 警觉条屏幕层内的显式子分层（胶囊底、眼睛、警示文案不再共用同一个 depth）。
+ *
+ * 2026-12-30 黑空壳根因：`eye` 先建、`graphics`（0.88 不透明胶囊底）后建且二者同为
+ * `SCREEN_LAYERS.stamp`，同 depth 按创建顺序后建的胶囊底把眼睛盖住，眼睛只剩 ~5% 可见度。
+ * `SCREEN_LAYERS` 相邻项差 20（`stamp` 7040 / `cut` 7060），`+1`、`+2` 完全在 stamp 带内、
+ * 不会撞到 `cut`（7060）或 Compose UIRoot（10000）。
+ */
+export const EXPLORE_ALERT_DEPTHS = {
+  border: LAYERS.cinematic - 10,
+  plate: SCREEN_LAYERS.stamp,
+  eye: SCREEN_LAYERS.stamp + 1,
+  warning: SCREEN_LAYERS.stamp + 2,
 } as const;
 
 /** 攻击锁定徽标的顶部避让（不含安全区）：胶囊底边 236 + 22 呼吸（196 起，避让页眉 161 + 提示行 161–189）。两地图共用。 */
@@ -57,9 +73,9 @@ export function exploreAlertBarPulse(
   return 0.55 + 0.45 * Math.abs(Math.sin(time / 220));
 }
 
-/** 眼睛透明度：有警觉时随脉冲，没有警觉时 0.4。 */
+/** 眼睛透明度：有警觉时 0.65..1.0 随脉冲清晰明亮，没有警觉时 0.78（原 0.4 偏暗）。 */
 export function exploreAlertBarAlpha(ratio: number, pulse: number): number {
-  return ratio > 0.01 ? 0.55 + 0.45 * pulse : 0.4;
+  return ratio > 0.01 ? 0.65 + 0.35 * pulse : 0.78;
 }
 
 /** 危急警示文案占用的额外胶囊宽度（文案宽 + 18 间距）。 */

@@ -23,6 +23,13 @@ import {
   type KunningPuzzleState,
 } from '../src/map/core/kunning-puzzle';
 import {
+  KUNNING_GUIDE_DEFAULT_DISGUISE_TILE,
+  kunningGuidePlan,
+  type KunningGuideInputState,
+} from '../src/map/core/kunning-guide-plan';
+import { KUNNING_POINTS } from '../src/map/rooms/ch01-kunning';
+import {
+  KUNNING_NOTICES,
   KUNNING_OBJECTIVES,
   kunningObjectiveFor,
 } from '../src/story/kunning-text';
@@ -39,7 +46,24 @@ function fresh(overrides: Partial<KunningPuzzleState> = {}): KunningPuzzleState 
     ...newKunningState(),
     edictClue: true,
     lions: [...KUNNING_LION_INITIAL],
+    breakoutSeen: false,
+    gateInterrogated: false,
     ...overrides,
+  };
+}
+
+/** 与 kunningAutoObjective 内部一致的 GuideInput 组装（用于断言单一真值委托）。 */
+function guideInputOf(state: KunningPuzzleState): KunningGuideInputState {
+  return {
+    eavesdropSeen: state.eavesdropSeen === true,
+    edictClue: state.edictClue === true,
+    aligned: areKunningLionsAligned(state.lions),
+    bossDefeated: state.bossDefeated === true,
+    jiangfeiForm: state.jiangfeiForm === true,
+    completed: state.completed === true,
+    breakoutSeen: state.breakoutSeen === true,
+    barrierSeen: state.barrierSeen === true,
+    gateInterrogated: state.gateInterrogated === true,
   };
 }
 
@@ -59,7 +83,7 @@ describe('坤宁宫四狮 · 方向与正解常量', () => {
     expect(normalizeKunningDirection(Number.NaN)).toBe(0);
   });
 
-  it('数组顺序 northWest..southWest；初始/正解/按次与方案一致', () => {
+  it('数组顺序 northWest..southWest；初始/正解/按次与相向入池方案一致', () => {
     expect(KUNNING_LION_COUNT).toBe(4);
     expect(KUNNING_LION_ORDER).toEqual([
       'northWest',
@@ -67,13 +91,50 @@ describe('坤宁宫四狮 · 方向与正解常量', () => {
       'southEast',
       'southWest',
     ]);
-    expect(KUNNING_LION_INITIAL).toEqual([1, 3, 0, 2]);
-    expect(KUNNING_LION_TARGET).toEqual([0, 1, 2, 3]);
-    expect(KUNNING_LION_PRESSES).toEqual([3, 2, 2, 1]);
+    expect(KUNNING_LION_INITIAL).toEqual([1, 0, 3, 2]);
+    expect(KUNNING_LION_TARGET).toEqual([2, 2, 0, 0]);
+    expect(KUNNING_LION_PRESSES).toEqual([1, 2, 1, 2]);
+    expect(KUNNING_LION_PRESSES.reduce((sum, n) => sum + n, 0)).toBe(6);
     // 状态模块的别名与纯逻辑同一份常量（不是第二份数值）。
     expect(SAVE_INITIAL).toBe(KUNNING_LION_INITIAL);
     expect(SAVE_SOLUTION).toBe(KUNNING_LION_TARGET);
-    expect(newKunningState().lions).toEqual([1, 3, 0, 2]);
+    expect(newKunningState().lions).toEqual([1, 0, 3, 2]);
+  });
+
+  it('正解方向正前方直达两方莲池水面（左池 cols 27–30、右池 cols 34–37），初值四狮无一正解', () => {
+    expect(kunningLionAlignedCount(KUNNING_LION_INITIAL)).toBe(0);
+    expect(areKunningLionsAligned(KUNNING_LION_INITIAL)).toBe(false);
+    expect(areKunningLionsAligned(KUNNING_LION_TARGET)).toBe(true);
+
+    const ponds = [
+      { name: '左池', minCol: 27, maxCol: 30, minRow: 39, maxRow: 49 },
+      { name: '右池', minCol: 34, maxCol: 37, minRow: 39, maxRow: 49 },
+    ];
+    const step: Record<number, [number, number]> = {
+      0: [0, -1],
+      1: [1, 0],
+      2: [0, 1],
+      3: [-1, 0],
+    };
+    const expectedPond = [0, 1, 1, 0]; // NW→左池、NE→右池、SE→右池、SW→左池
+    for (let i = 0; i < KUNNING_LION_COUNT; i += 1) {
+      const [col, row] = KUNNING_POINTS.lions[i]!;
+      const dir = KUNNING_LION_TARGET[i]!;
+      const [dc, dr] = step[dir]!;
+      let hitPond: number | null = null;
+      for (let dist = 1; dist <= 16; dist += 1) {
+        const c = col + dc * dist;
+        const r = row + dr * dist;
+        const p = ponds.findIndex(
+          (pond) => c >= pond.minCol && c <= pond.maxCol && r >= pond.minRow && r <= pond.maxRow,
+        );
+        if (p !== -1) {
+          hitPond = p;
+          break;
+        }
+      }
+      expect(hitPond, `lion ${KUNNING_LION_ORDER[i]} 正前方应直达莲池水面`).toBe(expectedPond[i]);
+    }
   });
 
   it('初始每尊都不在正解；逐项按 PRESSES[i] 次恰好 +PRESSES[i] mod 4 到 TARGET[i]', () => {
@@ -93,32 +154,30 @@ describe('坤宁宫四狮 · 方向与正解常量', () => {
       3, 0, 1, 2,
     ]);
     expect(normalizeKunningLions(undefined)).toEqual([...KUNNING_LION_INITIAL]);
-    expect(normalizeKunningLions([0, 0, 0, 0, 0, 0, 3, 3])).toEqual([0, 0, 0, 0]);
+    expect(normalizeKunningLions([0, 0, 0, 0, 3, 3, 3, 3])).toEqual([0, 0, 0, 0]);
   });
 });
 
 describe('坤宁宫四狮 · 转动、正解与锁定', () => {
-  it('从初始对每尊按 PRESSES[i] 次得到 TARGET，且只转这一尊不会误判全解', () => {
+  it('从初始对每尊按 PRESSES[i] 次（共 6 次）得到 TARGET，且只转这一尊不会误判全解', () => {
+    let totalPresses = 0;
     for (let index = 0; index < KUNNING_LION_COUNT; index += 1) {
       const state = fresh();
       const presses = KUNNING_LION_PRESSES[index]!;
       let lastAligned = false;
       for (let i = 0; i < presses; i += 1) {
+        totalPresses += 1;
         const result = rotateKunningLion(state, index);
         expect(result.ok).toBe(true);
         expect(result.reason).toBe('rotated');
         expect(result.index).toBe(index);
         expect(result.lions).toBe(state.lions);
-        expect(result.from).toBe(
-          (KUNNING_LION_INITIAL[index]! + i) % 4,
-        );
+        expect(result.from).toBe((KUNNING_LION_INITIAL[index]! + i) % 4);
         expect(result.to).toBe((KUNNING_LION_INITIAL[index]! + i + 1) % 4);
         expect(result.aligned).toBe(i === presses - 1);
         expect(result.solved).toBe(false);
         expect(result.doorOpen).toBe(false);
-        expect(result.lions[index]).toBe(
-          (KUNNING_LION_INITIAL[index]! + i + 1) % 4,
-        );
+        expect(result.lions[index]).toBe((KUNNING_LION_INITIAL[index]! + i + 1) % 4);
         if (i < presses - 1) expect(isKunningLionAligned(state.lions, index)).toBe(false);
         lastAligned = result.aligned;
       }
@@ -127,11 +186,12 @@ describe('坤宁宫四狮 · 转动、正解与锁定', () => {
       expect(kunningLionAlignedCount(state.lions)).toBe(1);
       expect(kunningLionAlignedFlags(state.lions).filter(Boolean)).toHaveLength(1);
       expect(areKunningLionsAligned(state.lions)).toBe(false);
-      // 其它五尊没被顺手改掉。
+      // 其它三尊没被顺手改掉。
       for (let other = 0; other < KUNNING_LION_COUNT; other += 1) {
         if (other !== index) expect(state.lions[other]).toBe(KUNNING_LION_INITIAL[other]);
       }
     }
+    expect(totalPresses).toBe(6);
   });
 
   it('四尊按各自次数转完：全对齐、门开、已对齐后永久定住', () => {
@@ -184,30 +244,32 @@ describe('坤宁宫四狮 · 转动、正解与锁定', () => {
   });
 
   it('只动点中的那一尊：已摆正的狮子不会因为转另一尊而被打乱', () => {
-    // 西北已正对北（正解 NW=0），其余保持初始（NE 西、SE 东、SW 西）。
-    const state = fresh({ lions: [0, 3, 0, 2] });
+    // 西北已正对南（正解 NW=2），其余保持初始（NE 北 0、SE 西 3、SW 南 2 不对正解北 0）。
+    const state = fresh({ lions: [2, 0, 3, 2] });
     expect(kunningLionAlignedCount(state.lions)).toBe(1);
-    // 东北按一下（西 → 南）：西北仍对齐，东北不对（正解东=1）。
+    // 东北按一下（北 0 → 东 1）：西北仍对齐，东北不对（正解南=2）。
     const wrong = rotateKunningLion(state, 1);
     expect(wrong.ok).toBe(true);
     expect(wrong.aligned).toBe(false);
-    expect(state.lions[0]).toBe(0);
-    expect(state.lions[1]).toBe(0);
+    expect(state.lions[0]).toBe(2);
+    expect(state.lions[1]).toBe(1);
+    expect(state.lions).toEqual([2, 1, 3, 2]);
     expect(kunningLionAlignedFlags(state.lions)).toEqual([
       true,
       false,
       false,
       false,
     ]);
-    // 东北再按 1 次就到正解东（西 3 → 南 0 → 东 1）。
-    const r1 = rotateKunningLion(state, 1); // 0 → 1
+    // 东北再按 1 次就到正解南（北 0 → 东 1 → 南 2）。
+    const r1 = rotateKunningLion(state, 1); // 1 → 2
     expect(r1.aligned).toBe(true);
     expect(kunningLionAlignedCount(state.lions)).toBe(2);
-    expect(state.lions[0]).toBe(0);
+    expect(state.lions[0]).toBe(2);
+    expect(state.lions[1]).toBe(2);
   });
 
-  it('线索前置：未得手谕 canRotate=false，rotate 拒绝且不改朝向', () => {
-    const state = fresh({ edictClue: false });
+  it('线索前置：未得手谕 canRotate=false，rotate 拒绝且不改朝向；eavesdropSeen 由场景取得 edictClue 前置保证', () => {
+    const state = fresh({ eavesdropSeen: false, edictClue: false });
     expect(canRotateKunningLion(state)).toBe(false);
     const result = rotateKunningLion(state, 0);
     expect(result.ok).toBe(false);
@@ -217,10 +279,16 @@ describe('坤宁宫四狮 · 转动、正解与锁定', () => {
     expect(result.from).toBe(1);
     expect(result.to).toBe(1);
     expect(state.lions).toEqual([...KUNNING_LION_INITIAL]);
-    // 拿到手谕后同一状态就能转。
+    // 未偷听但脏数据已有 edictClue 时，canRotateKunningLion 规则本身只看 edictClue（规则不变）。
+    expect(canRotateKunningLion({ ...state, edictClue: true })).toBe(true);
+    // 正常流程：偷听后取得手谕（eavesdropSeen && edictClue），同一状态就能转。
+    state.eavesdropSeen = true;
     state.edictClue = true;
     expect(canRotateKunningLion(state)).toBe(true);
-    expect(rotateKunningLion(state, 0).ok).toBe(true);
+    const firstTurn = rotateKunningLion(state, 0);
+    expect(firstTurn.ok).toBe(true);
+    expect(firstTurn.to).toBe(2); // 东 1 → 南 2，正对左池，西北这一尊对齐
+    expect(firstTurn.aligned).toBe(true);
     expect(state.lions[0]).toBe(2);
   });
 
@@ -231,14 +299,14 @@ describe('坤宁宫四狮 · 转动、正解与锁定', () => {
     expect(result.reason).toBe('rotated');
     expect(result.from).toBe(1);
     expect(result.to).toBe(2);
-    expect(result.aligned).toBe(false);
+    expect(result.aligned).toBe(true); // NW 东 1 → 南 2 即达正解
     expect(result.solved).toBe(false);
     // 已全对齐的数组 → 拒绝再转（锁定）。
     const wrapped = rotateKunningLion([...KUNNING_LION_TARGET], 0);
     expect(wrapped.ok).toBe(false);
     expect(wrapped.reason).toBe('lions-locked');
     expect(wrapped.lions).toEqual([...KUNNING_LION_TARGET]);
-    for (const bad of [-1, 6, 1.5, Number.NaN]) {
+    for (const bad of [-1, 4, 6, 1.5, Number.NaN]) {
       const state = fresh();
       const rejected = rotateKunningLion(state, bad);
       expect(rejected.ok).toBe(false);
@@ -247,13 +315,16 @@ describe('坤宁宫四狮 · 转动、正解与锁定', () => {
       expect(rejected.to).toBeNull();
       expect(state.lions).toEqual([...KUNNING_LION_INITIAL]);
     }
+    expect(initial).toEqual([...KUNNING_LION_INITIAL]);
   });
 
   it('kunningLionDirection 缺项回落初始值并规范化', () => {
     expect(kunningLionDirection([], 0)).toBe(1);
+    expect(kunningLionDirection([], 1)).toBe(0);
+    expect(kunningLionDirection([], 2)).toBe(3);
+    expect(kunningLionDirection([], 3)).toBe(2);
     expect(kunningLionDirection([9, -1], 0)).toBe(1);
     expect(kunningLionDirection([9, -1], 1)).toBe(3);
-    expect(kunningLionDirection([], 2)).toBe(0);
     expect(kunningLionDirection([], 5)).toBe(0);
   });
 });
@@ -271,7 +342,7 @@ function turnLionToTargetWithResult(
 }
 
 describe('坤宁宫阶段映射与 HUD 目标行', () => {
-  it('未偷听=findClue（找线索）；已偷听未得手谕=edict（去废谕堆）', () => {
+  it('kunningPuzzleStage 保留 8 段粗粒度兼容映射：未偷听=findClue；已偷听未得手谕=edict', () => {
     expect(kunningPuzzleStage(newKunningState())).toBe('findClue');
     expect(
       kunningPuzzleStage({ ...newKunningState(), eavesdropSeen: true }),
@@ -302,11 +373,11 @@ describe('坤宁宫阶段映射与 HUD 目标行', () => {
     expect(kunningPuzzleStage({ ...base, lionIntroSeen: true })).toBe('fountain');
     // 转错中的四狮仍回到泉池。
     expect(
-      kunningPuzzleStage({ ...base, lions: [0, 0, 3, 1, 1, 0] }),
+      kunningPuzzleStage({ ...base, lions: [0, 0, 3, 1] }),
     ).toBe('fountain');
   });
 
-  it('已对齐未击败 Boss：未看过 2-B=barrier（过心防），看过= boss（战蒋妃）', () => {
+  it('已对齐未击败 Boss：未看过 2-B=barrier（过心防），看过=boss（战蒋妃）', () => {
     const aligned = {
       ...newKunningState(),
       eavesdropSeen: true,
@@ -317,7 +388,6 @@ describe('坤宁宫阶段映射与 HUD 目标行', () => {
     expect(kunningPuzzleStage(aligned)).toBe('barrier');
     expect(kunningPuzzleStage({ ...aligned, barrierSeen: false })).toBe('barrier');
     expect(kunningPuzzleStage({ ...aligned, barrierSeen: true })).toBe('boss');
-    // 已对齐但 bossDefeated 还没到 → 不会提前进 form/gate。
     expect(kunningPuzzleStage({ ...aligned, barrierSeen: true, bossDefeated: false })).toBe('boss');
   });
 
@@ -332,17 +402,15 @@ describe('坤宁宫阶段映射与 HUD 目标行', () => {
     };
     expect(kunningPuzzleStage(cleared)).toBe('form');
     expect(kunningPuzzleStage({ ...cleared, jiangfeiForm: true })).toBe('gate');
-    // 蒋妃形态（即便 bossDefeated 字段缺失）也直接进 gate。
     expect(
       kunningPuzzleStage({ ...newKunningState(), jiangfeiForm: true }),
     ).toBe('gate');
     expect(kunningPuzzleStage({ ...cleared, jiangfeiForm: true, completed: true })).toBe('done');
-    // completed 优先于一切（坏档只剩 completed 也指向 done）。
     expect(kunningPuzzleStage({ ...newKunningState(), completed: true })).toBe('done');
     expect(kunningPuzzleStage({ lions: [...KUNNING_LION_INITIAL], completed: true })).toBe('done');
   });
 
-  it('KUNNING_OBJECTIVES 覆盖全部 8 个阶段，kunningAutoObjective 与阶段一一对应', () => {
+  it('KUNNING_OBJECTIVES 覆盖全部 8 个阶段且文案与契约一致', () => {
     const stages: readonly KunningPuzzleStage[] = [
       'findClue',
       'edict',
@@ -359,54 +427,110 @@ describe('坤宁宫阶段映射与 HUD 目标行', () => {
       expect(objective).toBe(KUNNING_OBJECTIVES[stage]);
       expect(objective.length).toBeGreaterThan(0);
     }
-    expect(KUNNING_OBJECTIVES.findClue.length).toBeGreaterThan(0);
-    expect(KUNNING_OBJECTIVES.edict).toBe('前往东宫墙外巷的废谕堆翻看写废的手谕');
-    expect(KUNNING_OBJECTIVES.fountain).toBe('回前庭莲池，按手谕背面的朱笔图样转动四尊石狮引水入渠');
-    expect(KUNNING_OBJECTIVES.gate).toBe('以蒋妃身份前往养心殿偏门');
+    expect(KUNNING_OBJECTIVES).toEqual({
+      findClue: '前往养心殿偏门外巷偷袭落单太监借行头，再去偏门探查门禁',
+      edict: '前往东宫墙外巷的废谕堆翻看手谕',
+      fountain: '回前庭莲池，按手谕上的朱线箭头转动四尊石狮引水入池',
+      barrier: '查看正殿内门的心防',
+      boss: '前往正殿内门迎战蒋妃',
+      form: '接过蒋妃的样貌，稳住这具化身',
+      gate: '以蒋妃身份前往东北方向的养心殿偏门',
+      done: '坤宁宫已探索完成，仍可回走，也可返回慈宁宫。',
+    });
+  });
 
-    const cases: readonly [Partial<KunningPuzzleState>, KunningPuzzleStage][] = [
-      [{}, 'findClue'],
-      [{ eavesdropSeen: true }, 'edict'],
-      [{ eavesdropSeen: true, edictClue: true }, 'fountain'],
-      [
-        { eavesdropSeen: true, edictClue: true, lions: [...KUNNING_LION_TARGET] },
-        'barrier',
-      ],
-      [
-        {
-          eavesdropSeen: true,
-          edictClue: true,
-          lions: [...KUNNING_LION_TARGET],
-          barrierSeen: true,
-        },
-        'boss',
-      ],
-      [
-        {
-          eavesdropSeen: true,
-          edictClue: true,
-          lions: [...KUNNING_LION_TARGET],
-          bossDefeated: true,
-        },
-        'form',
-      ],
-      [
-        {
-          eavesdropSeen: true,
-          edictClue: true,
-          lions: [...KUNNING_LION_TARGET],
-          bossDefeated: true,
-          jiangfeiForm: true,
-        },
-        'gate',
-      ],
-      [{ completed: true }, 'done'],
+  it('kunningAutoObjective 委托 kunningGuidePlan（单一真值，disguised / disguiseTile 可选默认一致）', () => {
+    const cases: readonly Partial<KunningPuzzleState>[] = [
+      {},
+      { breakoutSeen: true },
+      { gateInterrogated: true },
+      { barrierSeen: true },
+      { eavesdropSeen: true },
+      { eavesdropSeen: true, edictClue: true },
+      { eavesdropSeen: true, edictClue: true, lions: [...KUNNING_LION_TARGET] },
+      {
+        eavesdropSeen: true,
+        edictClue: true,
+        lions: [...KUNNING_LION_TARGET],
+        bossDefeated: true,
+      },
+      {
+        eavesdropSeen: true,
+        edictClue: true,
+        lions: [...KUNNING_LION_TARGET],
+        bossDefeated: true,
+        jiangfeiForm: true,
+      },
+      { completed: true },
     ];
-    for (const [overrides, stage] of cases) {
-      // 阶段判定用新周目默认（edictClue=false），逐条只开需要的字段。
+    for (const overrides of cases) {
       const state: KunningPuzzleState = { ...newKunningState(), ...overrides };
-      expect(kunningPuzzleStage(state)).toBe(stage);
-      expect(kunningAutoObjective(state)).toBe(KUNNING_OBJECTIVES[stage]);
+      for (const disguised of [false, true]) {
+        const customTile: readonly [number, number] = [54, 24];
+        expect(kunningAutoObjective(state, disguised, customTile)).toBe(
+          kunningGuidePlan({
+            state: guideInputOf(state),
+            disguised,
+            disguiseTile: customTile,
+          }).objective,
+        );
+        // 默认参数：disguised=false、disguiseTile=偏门外参考格
+        expect(kunningAutoObjective(state)).toBe(
+          kunningGuidePlan({
+            state: guideInputOf(state),
+            disguised: false,
+            disguiseTile: KUNNING_GUIDE_DEFAULT_DISGUISE_TILE,
+          }).objective,
+        );
+      }
+    }
+
+    // 关键引导分支的具体句子（不走旧 KUNNING_OBJECTIVES 粗映射）。
+    const initial = { ...newKunningState() };
+    expect(kunningAutoObjective(initial)).toBe(
+      '前往东北养心殿偏门外的巷道，从背后偷袭落单太监借行头',
+    );
+    expect(kunningAutoObjective(initial, true)).toBe(
+      '趁太监行头未散（10 秒），前往东北方向的养心殿偏门',
+    );
+    // 突围后即使没伪装也指去正殿内门，不再停在偏门。
+    expect(kunningAutoObjective({ ...initial, breakoutSeen: true, gateInterrogated: true })).toBe(
+      '去坤宁宫正殿内门看看（寻找蒋妃的踪迹）',
+    );
+    // 撞心防后去西墙偷听。
+    expect(kunningAutoObjective({ ...initial, gateInterrogated: true, barrierSeen: true })).toBe(
+      '去西墙拐角偷听太监的动静，寻找开门的线索',
+    );
+    // 老档已偷听但未突围：去废谕堆而不是被卡回 Act 1。
+    expect(kunningAutoObjective({ ...initial, eavesdropSeen: true })).toBe(
+      KUNNING_OBJECTIVES.edict,
+    );
+    // 四狮对齐后去正殿内门迎战蒋妃（即使 barrierSeen 尚未置位）。
+    expect(
+      kunningAutoObjective({
+        ...initial,
+        eavesdropSeen: true,
+        edictClue: true,
+        lions: [...KUNNING_LION_TARGET],
+      }),
+    ).toBe('四狮引水已成，前往正殿内门迎战蒋妃');
+  });
+
+  it('KUNNING_NOTICES 与新水系/朱线箭头口径一致，无「圈外」「六狮」「爱心」残留', () => {
+    expect(KUNNING_NOTICES.lionMisaligned).toBe('狮口的水洒在岸边青砖上，没有流进莲池。');
+    expect(KUNNING_NOTICES.lionAligned).toBe('水柱稳稳注进莲池，这道水引对了。');
+    expect(KUNNING_NOTICES.lionsSolved).toBe('四股水都引进莲池了，水脉贯通！');
+    expect(KUNNING_NOTICES.clueFound).toBe('手谕背面画着两方莲池和四个小朱圈，圈旁朱箭头指向四方。');
+    expect(KUNNING_NOTICES.draftEmpty).toBe('这张废稿已经翻过了。');
+    expect(KUNNING_NOTICES.draftRead).toBe('翻过一张写废的手谕。');
+    expect(KUNNING_NOTICES.completedStillExplore).toBe('坤宁宫仍可自由探索；前方养心殿待续。');
+    for (const text of [
+      ...Object.values(KUNNING_NOTICES),
+      ...Object.values(KUNNING_OBJECTIVES),
+    ]) {
+      expect(text).not.toContain('圈外');
+      expect(text).not.toContain('六狮');
+      expect(text).not.toContain('爱心');
     }
   });
 

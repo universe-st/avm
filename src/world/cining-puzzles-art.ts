@@ -70,6 +70,12 @@ export const CINING_PUZZLE_TEXTURES = {
   plaque: '__avm.cining.c4.plaque',
 } as const;
 
+/**
+ * 可选：坤宁宫四狮引泉专用中性狮座纹理 key（四向同为浅干石槽，不提前把正解画成唯一金边青水深槽）。
+ * 不放进 `CINING_PUZZLE_TEXTURES`，慈宁宫默认纹理与行为完全不变。
+ */
+export const KUNNING_NEUTRAL_LION_BASE_TEXTURE = '__avm.kunning.lion.base.neutral';
+
 type Ctx2D = CanvasRenderingContext2D;
 
 function cssColor(color: number, alpha = 1): string {
@@ -566,7 +572,7 @@ function bakeEchoGlow(context: Ctx2D, size: number): void {
  * 石质倒角、交叠八角星、十六瓣莲纹、青铜嵌线与莲子水槽。
  * 朝北仍画「正解深槽」，运行时按目标方向旋转整张图。
  */
-function bakeLionBase(context: Ctx2D, size: number): void {
+function bakeLionBase(context: Ctx2D, size: number, neutralGrooves = false): void {
   context.clearRect(0, 0, size, size);
   const c = size / 2;
   const octPath = (radius: number, offset = Math.PI / 8): void => {
@@ -677,8 +683,9 @@ function bakeLionBase(context: Ctx2D, size: number): void {
   context.stroke();
 
   // 四向石槽：北向为正解深槽（青水、金边、三枚金莲子），其余为浅干槽
+  // `neutralGrooves=true`（坤宁宫可选）：四向全画同一种浅干石槽，90° 旋转对称、不泄正解方向。
   for (let k = 0; k < 4; k += 1) {
-    const deep = k === 0;
+    const deep = k === 0 && !neutralGrooves;
     context.save();
     context.translate(c, c);
     context.rotate((k * Math.PI) / 2);
@@ -810,9 +817,15 @@ export function ensureCiningPuzzleTextures(scene: Phaser.Scene): void {
   ensureCanvas(scene, CINING_PUZZLE_TEXTURES.bell, 128, 128, bakeBell);
   ensureCanvas(scene, CINING_PUZZLE_TEXTURES.echoWindow, 220, 220, bakeEchoWindow);
   ensureCanvas(scene, CINING_PUZZLE_TEXTURES.echoGlow, 256, 256, bakeEchoGlow);
-  ensureCanvas(scene, CINING_PUZZLE_TEXTURES.lionBase, 300, 300, bakeLionBase);
+  ensureCanvas(scene, CINING_PUZZLE_TEXTURES.lionBase, 300, 300, (context, w) => bakeLionBase(context, w));
   ensureCanvas(scene, CINING_PUZZLE_TEXTURES.boltBar, 256, 56, bakeBoltBar);
   ensureCanvas(scene, CINING_PUZZLE_TEXTURES.plaque, 240, 92, bakePlaque);
+}
+
+/** 生成（幂等）并返回坤宁宫中性狮座纹理 key；不触碰慈宁宫 `lionBase` 纹理。 */
+export function ensureKunningNeutralLionBaseTexture(scene: Phaser.Scene): string {
+  ensureCanvas(scene, KUNNING_NEUTRAL_LION_BASE_TEXTURE, 300, 300, (context, w) => bakeLionBase(context, w, true));
+  return KUNNING_NEUTRAL_LION_BASE_TEXTURE;
 }
 
 /* ------------------------------------------------------------------ *

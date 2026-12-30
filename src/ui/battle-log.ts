@@ -36,11 +36,63 @@ export function summarizeBattleText(text: string): string {
   return `${head}…${tail}`;
 }
 
-/** 回合横幅和受击转身仍可回查，不顶掉上一条行动。 */
+const REDIRECT_LOG_RE = /^帝心所钟：(.+?)替(.+?)挡下了攻击。?$/;
+
+/**
+ * 把「帝心所钟：X 替蒋妃挡下了攻击。」与同一次行动的伤害句合成底栏一行摘要。
+ * 始终保留「帝心所钟」「代承」与实际承伤者名、扣血数字，总长不超 `SUMMARY_MAX`。
+ */
+export function summarizeDixinRedirect(
+  redirectText: string,
+  actionText: string,
+): string | null {
+  const match = REDIRECT_LOG_RE.exec(redirectText);
+  if (!match) return null;
+  const bearer = match[1]!;
+  const dodge = actionText.includes('闪到') || actionText.includes('闪避');
+  const damage = /（-(\d+)/.exec(actionText)?.[1];
+  if (dodge || damage === undefined) {
+    const full = `帝心所钟·${bearer}代承·闪避`;
+    if (full.length <= SUMMARY_MAX) return full;
+    const room = Math.max(2, SUMMARY_MAX - '帝心所钟··代承·闪避'.length);
+    return `帝心所钟·${bearer.slice(0, room)}…代承·闪避`.slice(0, SUMMARY_MAX);
+  }
+  const crit = actionText.includes('暴击') ? '·暴击' : actionText.includes('背袭') ? '·背袭' : '';
+  const candidates = [
+    `帝心所钟·${bearer}代承（-${damage}${crit}）`,
+    `帝心所钟·${bearer}代承（-${damage}）`,
+    `帝心所钟·代承（-${damage}）`,
+  ];
+  for (const candidate of candidates) {
+    if (candidate.length <= SUMMARY_MAX) return candidate;
+  }
+  // 名字极长时优先保住「代承（-X）」结果尾，截断名字中段。
+  const head = `帝心所钟·`;
+  const tail = `…代承（-${damage}）`;
+  const room = Math.max(1, SUMMARY_MAX - head.length - tail.length);
+  return `${head}${bearer.slice(0, room)}${tail}`;
+}
+
+/** 回合横幅和受击转身仍可回查，不顶掉上一条行动；帝心所钟代承并入同次行动摘要。 */
 export function battleSummary(log: readonly BattleLogEntry[]): string {
   for (let i = log.length - 1; i >= 0; --i) {
     if (log[i]!.detail) continue;
-    return summarizeBattleText(log[i]!.text);
+    const primary = log[i]!;
+    // 同一次行动的代承说明（标记 detail 供记录弹窗折叠）与命中结果共享 seq；
+    // 从该行动的记录组里找出代承句与实际命中句，让底栏也能直接看懂「谁替谁挡了、掉了多少血」。
+    const group: BattleLogEntry[] = [];
+    for (let j = i; j >= 0 && log[j]!.seq === primary.seq; --j) group.unshift(log[j]!);
+    let redirect: BattleLogEntry | null = null;
+    let hitEntry: BattleLogEntry | null = null;
+    for (const entry of group) {
+      if (REDIRECT_LOG_RE.test(entry.text)) redirect = entry;
+      else if (hitEntry === null && /（-\d+/.test(entry.text)) hitEntry = entry;
+    }
+    if (redirect) {
+      const synthesized = summarizeDixinRedirect(redirect.text, hitEntry?.text ?? primary.text);
+      if (synthesized !== null) return synthesized;
+    }
+    return summarizeBattleText(primary.text);
   }
   return '';
 }

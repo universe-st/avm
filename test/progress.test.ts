@@ -1,7 +1,10 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { newKitchenRecap } from '../src/story/kitchen-recap';
 import {
   CHECKPOINTS,
   PROGRESS_KEY,
+  checkpointRank,
   clearProgress,
   continueDestination,
   loadProgress,
@@ -70,6 +73,67 @@ describe('进度检查点 · 读写', () => {
   it('存储不可用时返回 false 而不是抛错', () => {
     expect(saveProgress('dorm.explore', { storage: null })).toBe(false);
     expect(loadProgress(null)).toBeNull();
+  });
+
+  it('防检查点回退：默认不把更靠后的检查点写回较早检查点（S-03 / S-10），同级重存仍允许', () => {
+    const storage = memoryStorage();
+    expect(checkpointRank('dorm.explore')).toBeLessThan(checkpointRank('kitchen.explore'));
+    expect(checkpointRank('kitchen.explore')).toBeLessThan(checkpointRank('cining.explore'));
+    expect(checkpointRank('cining.explore')).toBeLessThan(checkpointRank('kunning.explore'));
+    expect(checkpointRank('kunning.explore')).toBeLessThan(checkpointRank('kunning.done'));
+
+    // S-03：已到坤宁宫，回慈宁宫不得把「继续游戏」写回 cining.explore。
+    expect(saveProgress('cining.explore', { storage, now: 100 })).toBe(true);
+    expect(saveProgress('kunning.explore', { storage, now: 200 })).toBe(true);
+    expect(saveProgress('cining.explore', { storage, now: 300 })).toBe(false);
+    expect(loadProgress(storage)).toMatchObject({ checkpoint: 'kunning.explore', updatedAt: 200 });
+
+    // S-10：kunning.done 后重进坤宁宫探索 / Boss 胜利回调不得覆盖 kunning.done。
+    expect(saveProgress('kunning.done', { storage, now: 400 })).toBe(true);
+    expect(saveProgress('kunning.explore', { storage, now: 500 })).toBe(false);
+    expect(loadProgress(storage)).toMatchObject({ checkpoint: 'kunning.done', updatedAt: 400 });
+
+    // 同级重复保存同一检查点不拦（可刷新 updatedAt / kitchenRecap）。
+    expect(saveProgress('kunning.done', { storage, now: 600 })).toBe(true);
+    expect(loadProgress(storage)).toMatchObject({ checkpoint: 'kunning.done', updatedAt: 600 });
+  });
+
+  it('防回退保留既有 kitchenRecap；force:true 与新游戏 clearProgress 后可显式重开', () => {
+    const recap = {
+      ...newKitchenRecap(),
+      exp: 10,
+      battles: 1,
+      exploreMs: 1000,
+    };
+    const storage = memoryStorage();
+    expect(saveProgress('kitchen.done', { storage, now: 100, kitchenRecap: recap })).toBe(true);
+    // 被防回退拦截的低检查点写入不覆盖原检查点，也不覆盖原 kitchenRecap。
+    expect(saveProgress('kitchen.explore', { storage, now: 200, kitchenRecap: { ...recap, exp: 99 } })).toBe(false);
+    expect(loadProgress(storage)).toMatchObject({
+      checkpoint: 'kitchen.done',
+      kitchenRecap: expect.objectContaining({ exp: 10 }),
+    });
+
+    // 显式 force（如寝室「重看本节」重看流程）允许回退覆盖。
+    expect(saveProgress('dorm.explore', { storage, now: 300, force: true })).toBe(true);
+    expect(loadProgress(storage)?.checkpoint).toBe('dorm.explore');
+
+    // 标题「开始新的游戏」先 clearProgress，随后写 dorm.explore 正常落盘（不需要 force）。
+    expect(saveProgress('kunning.done', { storage, now: 400 })).toBe(true);
+    clearProgress(storage);
+    expect(saveProgress('dorm.explore', { storage, now: 500 })).toBe(true);
+    expect(loadProgress(storage)).toMatchObject({ checkpoint: 'dorm.explore', updatedAt: 500 });
+
+    // 已损坏的进度内容按无进度处理并自愈覆盖，不抛错。
+    storage.data[PROGRESS_KEY] = '{broken json';
+    expect(saveProgress('cining.explore', { storage, now: 600 })).toBe(true);
+    expect(loadProgress(storage)?.checkpoint).toBe('cining.explore');
+  });
+
+  it('慈宁宫 create 在 fromKunning 返回时不回写 cining.explore，保留原调用字面量契约', () => {
+    const source = readFileSync('src/scenes/ch01-cining-scene.ts', 'utf8');
+    const create = source.slice(source.indexOf('  override create(): void {'), source.indexOf('  private createPlayer(): void {'));
+    expect(create).toContain("if (!this.fromKunning) saveProgress('cining.explore', { preview: this.preview });");
   });
 });
 

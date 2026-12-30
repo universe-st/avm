@@ -1,7 +1,6 @@
 import type {
   BattleAction,
   BattleActionResult,
-  BattleEnemySetup,
   BattleEvent,
   BattleLogEntry,
   BattleLogTone,
@@ -44,9 +43,11 @@ import { enemySetupFromTemplate } from '../data/enemy-template';
 import {
   JIANGFEI_CODEX_ID,
   KUNNING_ENEMY_TEMPLATES,
+  KUNNING_GATE_GAP_RETREAT_TEXT,
   KUNNING_GATE_RETREAT_TEXT,
   KUNNING_GUARD_CODEX_ID,
 } from '../data/kunning-battle';
+import { skillIdsForEnemyUnit } from './enemy-skills';
 import { BATTLE_FIELD_CAP } from '../../map/core/alarm';
 import {
   adjacentSlots,
@@ -106,6 +107,7 @@ function makeUnit(
     facing: extras.facing ?? null,
     cooldowns: {},
     ...(setup.skillLevels === undefined ? {} : { skillLevels: setup.skillLevels }),
+    skillIds: [...setup.skills],
     turnsSinceAttack: 0,
     ...(extras.art === undefined ? {} : { art: extras.art }),
     ...(extras.behavior === undefined ? {} : { behavior: extras.behavior }),
@@ -169,6 +171,7 @@ export function createBattle(setup: BattleSetup, seed = 1): BattleState {
     itemsUsed: {},
     // 坤宁宫计数器（2026-12-29）：新战斗一律从 0 起；旧手写 state 缺失时核心按 ?? 0 容错。
     playerActions: 0,
+    playerAttackActions: 0,
     bossSummons: 0,
     guardActions: 0,
     reinforcementsSpawned: 0,
@@ -302,7 +305,8 @@ function startNextTurnCore(state: BattleState, setup: BattleSetup): BattleAction
     // 突围战是必撤退剧情战：即使场上金吾卫被清空也不走 victory 结算，改为撤退退出
     // （2026-12-29；正常流程每倒下一名金吾卫都会立即补员，几乎到不了这里）。
     if (setup.guardReinforce) {
-      const text = KUNNING_GATE_RETREAT_TEXT;
+      // 场上清空且尚未补回金吾卫：缺口出现，立即触发撤退（文案与「越聚越多」区分）。
+      const text = KUNNING_GATE_GAP_RETREAT_TEXT;
       return {
         state: {
           ...state,
@@ -649,8 +653,16 @@ function settleGuardReinforce(
   const actorBefore = before.activeId
     ? before.enemies.find((unit) => unit.id === before.activeId) ?? null
     : null;
+  // 只有真正执行了出招/移动/施加状态等有效行动的守卫才计入行动与节奏（纯空过不计）。
   const guardActed =
-    actorBefore !== null && actorBefore.team === 'enemy' && isKunningGuardUnit(actorBefore);
+    actorBefore !== null &&
+    actorBefore.team === 'enemy' &&
+    isKunningGuardUnit(actorBefore) &&
+    events.some(
+      (event) =>
+        (event.kind === 'enemy-skill' || event.kind === 'enemy-move' || event.kind === 'status-apply') &&
+        event.actorId === actorBefore.id,
+    );
 
   const newKills = Math.max(
     0,
@@ -678,8 +690,8 @@ function settleGuardReinforce(
     reinforce.retreatWhenFull &&
     living === reinforce.cap &&
     (state.reinforcementsSpawned ?? 0) >= 1;
-  if (actions >= reinforce.retreatAfterActions || fullWithReinforcement) {
-    const text = KUNNING_GATE_RETREAT_TEXT;
+  if (living === 0 || actions >= reinforce.retreatAfterActions || fullWithReinforcement) {
+    const text = living === 0 ? KUNNING_GATE_GAP_RETREAT_TEXT : KUNNING_GATE_RETREAT_TEXT;
     state = {
       ...state,
       phase: 'retreat',
@@ -707,8 +719,24 @@ export function applyBattleAction(
   if (progressed && actor?.team === 'party' && action.kind !== 'post-move') {
     next = { ...next, playerActions: (state.playerActions ?? 0) + 1 };
   }
-  // 金吾卫累计行动次数（每次实际完成的行动，含移动/攻击/等待）。
-  if (progressed && actor?.team === 'enemy' && isKunningGuardUnit(actor)) {
+  // 玩家攻击类行动次数（普攻/技能/攻击道具；移动、防御、待机、回血物品、post-move 均不计）。
+  if (
+    progressed &&
+    actor?.team === 'party' &&
+    (action.kind === 'attack' || action.kind === 'attack-item')
+  ) {
+    next = { ...next, playerAttackActions: (state.playerAttackActions ?? 0) + 1 };
+  }
+  // 金吾卫累计有效行动次数（出招/移动/状态，纯空过不计）。
+  const guardEffectiveAction =
+    progressed &&
+    actor?.team === 'enemy' &&
+    isKunningGuardUnit(actor) &&
+    result.events.some(
+      (event) =>
+        event.kind === 'enemy-skill' || event.kind === 'enemy-move' || event.kind === 'status-apply',
+    );
+  if (guardEffectiveAction) {
     next = { ...next, guardActions: (state.guardActions ?? 0) + 1 };
   }
   let settled: BattleActionResult = next === result.state ? result : { ...result, state: next };
@@ -873,19 +901,10 @@ function consumeBattleItem(
   };
 }
 
-/** 本场 setup 里某只敌人的静态配置（场上或 reserve）。 */
-function setupEnemyById(setup: BattleSetup, id: string): BattleEnemySetup | undefined {
-  return (
-    setup.enemies.find((candidate) => candidate.id === id) ??
-    setup.reserve?.find((candidate) => candidate.id === id)
-  );
-}
-
 /** 该敌人是否带「帝心所钟」被动（setup 的 skills 含 `jiangfei.dixin`，或 codexId/art 为蒋妃）。 */
 function hasDixinPassive(setup: BattleSetup, unit: BattleUnit): boolean {
   if (unit.team !== 'enemy' || unit.hp <= 0) return false;
-  const configured = setupEnemyById(setup, unit.id);
-  const declared = configured?.skills.includes(JIANGFEI_DIXIN_SKILL) ?? false;
+  const declared = skillIdsForEnemyUnit(setup, unit).includes(JIANGFEI_DIXIN_SKILL);
   const jiangfei = unit.codexId === JIANGFEI_CODEX_ID || unit.art === 'jiangfei';
   if (!declared && !jiangfei) return false;
   return resolveSkill(JIANGFEI_DIXIN_SKILL).kind === 'passive';
@@ -1419,9 +1438,14 @@ function applyEnemyAction(
   if (planned && isKunningBossUnit(enemy) && planned.kind === 'move') planned = null;
   if (!planned) {
     const seq = state.seq + 1;
+    const nearParty = state.party.some(
+      (unit) => unit.hp > 0 && isAdjacentSlot(enemy.slot, unit.slot),
+    );
     const text = isKunningBossUnit(enemy)
       ? `${enemy.name}端坐不动，静候时机。`
-      : `${enemy.name}靠不近你，按住阵脚。`;
+      : nearParty
+        ? `${enemy.name}招式未就绪，蓄势待发。`
+        : `${enemy.name}靠不近你，按住阵脚。`;
     const next: BattleState = {
       ...state,
       activeId: null,
@@ -1476,9 +1500,9 @@ function applyEnemyAction(
       behavior: enemySetup.behavior ?? 'chaser',
       codexId: enemySetup.codexId,
     });
-    // 冷却口径：游标在自身回合开始时先 −1（beginTurn），所以要让「冷却 1」
-    // 表示隔一次自身行动，施放时写入 base + 1：下回合开始 2→1（不可用），
-    // 再下回合 1→0（可用）——不能连续每回合召唤。
+    // 冷却口径：游标在自身回合开始时先 −1（beginTurn）。要让「冷却 base」表示间隔 base 次自身行动，
+    // 施放时写入 base + 1：base=1 时下回合 2→1 不可用、再下回合 1→0 可用（隔 1 次自身行动）；
+    // base=2（坤宁宫现行配置）时写入 3，之后第 1、2 次自身行动 3→2→1 不可用，第 3 次 1→0 恢复可用。
     const baseCooldown = Math.max(
       0,
       Math.floor(setup.bossRules?.summonCooldown ?? summonSkill.cooldown ?? 1),
@@ -1750,10 +1774,24 @@ function applyEnemyAction(
     debuffStatus && target
       ? ` · ${target.name}陷入「${debuffStatus.name}」（${debuffStatus.desc.replace(/。$/, '')}）`
       : '';
+  // 只有防御减半真的让结算伤害下降时才标注「防御减半」；若防御前最低保底也已是 1 点，
+  // 标「防御减半 -1」会让玩家误以为不防御是 2 点（实际同为 1 点）。
+  const unguardedAmount =
+    target !== null
+      ? computeDamage({
+          atk: enemy.atk,
+          power: skill.power,
+          backstab: false,
+          defense: target.defense,
+          backstabDefensePierce: 0,
+          guarding: false,
+          ...(critResult?.crit ? { critMultiplier: critResult.multiplier } : {}),
+        })
+      : amount;
+  const guardSuffix =
+    target?.guarding && amount < unguardedAmount ? ' · 防御减半' : '';
   const text = hit
-    ? `${skill.name}命中${slotLabel(targetSlot)}（-${amount}${critText}${
-        target?.guarding ? ' · 防御减半' : ''
-      }）${statusSuffix}。`
+    ? `${skill.name}命中${slotLabel(targetSlot)}（-${amount}${critText}${guardSuffix}）${statusSuffix}。`
     : `${skill.name}扫过${slotLabel(targetSlot)}，打空了。`;
   const events: BattleEvent[] = [
     {

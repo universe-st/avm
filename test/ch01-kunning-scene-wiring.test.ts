@@ -146,7 +146,8 @@ describe('坤宁宫场景接线护栏（源码级）', () => {
     expect(scene).toContain('new KunningChests(this.ctx)');
     expect(scene).toContain("memoryId: 'ch01.kunning'");
     expect(scene).toContain("location: '坤宁宫 / 宫苑'");
-    expect(scene).toContain('kunningAutoObjective(this.state)');
+    expect(scene).toContain('this.guidePlan().objective');
+    expect(scene).toContain('kunningGuidePlan(');
     expect(scene).toContain('buildKunningHud');
     expect(scene).toContain('AreaMapController');
     expect(scene).toContain('KUNNING_MAP_TEXTURE_KEY');
@@ -237,7 +238,9 @@ describe('坤宁宫场景接线护栏（源码级）', () => {
 
   it('动作名来自 kunning-text 真值，不手写中文动作', () => {
     expect(read('src/world/kunning-puzzles.ts')).toContain('KUNNING_ACTIONS.rotateLion');
-    expect(scene).toContain('KUNNING_ACTIONS.readEdict');
+    expect(scene).toContain('KUNNING_ACTIONS.readMainEdict');
+    expect(scene).toContain('KUNNING_ACTIONS.viewEdict');
+    expect(scene).toContain('KUNNING_ACTIONS.reReadDraft');
     expect(scene).toContain('KUNNING_ACTIONS.enterInnerGate');
     expect(scene).toContain('KUNNING_ACTIONS.approachYangxin');
     expect(scene).toContain('KUNNING_ACTIONS.listenWall');
@@ -283,7 +286,7 @@ describe('坤宁宫场景接线护栏（源码级）', () => {
     expect(scene).not.toContain('旧日 · 学堂');
     // 闪回暖光只做轻量边光（duration <450ms），不画相框卡片
     expect(scene).toContain('this.flashbackEdgeGlow(360, 0xffd79a)');
-    expect(scene).toContain('this.flashbackEdgeGlow(320, 0xffe6b3)');
+    expect(scene).toContain('this.flashbackEdgeGlow(380, 0xffe6b3)');
     // 对话/开幕/CG 期间每帧收敛隐藏 highlightRing
     expect(scene).toContain('this.dialogue !== null || this.openingActive || this.cg?.currentKey != null');
   });
@@ -298,14 +301,14 @@ describe('坤宁宫场景接线护栏（源码级）', () => {
     expect(scene).not.toContain('fillCircle(-45, -86, 20)');
     // 手谕特写：标题/图/底注顺序相加 + 新文案 + KUNNING_ASSET_KEYS.clue
     expect(scene).toContain('手谕残页 · 引泉图样');
-    expect(scene).toContain('背面朱笔：圈外短线，标示四狮狮口所向');
+    expect(scene).toContain('背面朱笔：圈旁朱线箭头标示狮口朝向');
     expect(scene).toContain('const imageTop = titleTop + titleH + gap');
     expect(scene).toContain('const footerTop = imageTop + imgH + gap');
     expect(scene).not.toContain('爱心手谕');
     // 任务面板新口径
-    expect(scene).toContain('墙内谈到了废谕与手谕。');
+    expect(scene).toContain('墙内谈到了手谕与东边废谕堆。');
     expect(scene).toContain('废谕手谕');
-    expect(scene).toContain('四狮莲池');
+    expect(scene).toContain('四狮引水入池');
   });
 
   it('带废谕去养心殿被拒接线：lastEdictRejectedAt 冷却 + 不占 gateInterrogated', () => {

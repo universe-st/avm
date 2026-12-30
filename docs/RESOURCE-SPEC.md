@@ -480,3 +480,15 @@ UI 只认 `LoadState`（`src/assets/types.ts`）：
 - 坤宁宫 5 处废稿堆改用 `img.map.ch01.kunning.standee.edict-pile`（`edict-pile.webp`，w/h 144×94）；22 个真宝箱仍复用 `ch01.kitchen` 依赖的 `img.ui.ch01.kitchen.chest.closed/open`。
 - 重新生成 `img.map.ch01.kunning.terrain0..19`（20 块，合计约 2,422 KB）；`KUNNING_MAP_STANDEES` 72 件（13 种）。资源键总数 499→498（`pnpm assets:check` 498 key / 498 URL，仅剩历史未引用 `cining/silk-2.webp`）。
 - 本轮无新增 AI 素材、无新 key/bundle 条目、无新增计费；数据来源与镜头证据见 `docs/KUNNING-IMPLEMENTATION.md` §14 与 `docs/ASSET-CREDITS.md` §55。
+
+
+## 2026-12-30 坤宁宫 UX 修复轮资源变更（0.1.132 / versionCode 133）
+
+- **`ch01.portraits` 新增 4 个立绘差分 key（蒋妃原生 Alpha 720×900 RGBA，详见 `docs/ASSET-CREDITS.md` §56.1）**：
+  - `img.char.portrait.jiangfei_frown`（`PORTRAIT_ASSET_KEYS.jiangfeiEmotions.frown`）→ `assets/img/character/ch01/portrait_jiangfei_frown.png`（720×900 RGBA，775,041 B）
+  - `img.char.portrait.jiangfei_shocked`（`.shocked`）→ `assets/img/character/ch01/portrait_jiangfei_shocked.png`（720×900 RGBA，775,450 B）
+  - `img.char.portrait.jiangfei_awkward`（`.awkward`）→ `assets/img/character/ch01/portrait_jiangfei_awkward.png`（720×900 RGBA，775,963 B）
+  - `img.char.portrait.jiangfei_happy`（`.happy`）→ `assets/img/character/ch01/portrait_jiangfei_happy.png`（720×900 RGBA，775,392 B）
+  - `ch01.portraits` `budgetKB` 由 10000 调整为 **10752**（容纳新增 4 张立绘）；场景内不允许 `this.load.*`，全部由 `enterModule` / `launchStage` 按 bundle 声明加载。
+- **覆盖重出（key 与尺寸不变）**：`img.kunning.edict_clue`（`edict_clue.png` 640×800 RGB，678,629 B，新四狮相向入池朱线图）；`img.map.ch01.kunning.terrain0..19`（20 块底图重烘焙：底座探针碰撞、圆月门、落地宫灯、金瓦瓦垄与宝相花匾额、端柱与墙帽修正）。
+- 本轮 `pnpm assets:scan` 502 key / `pnpm assets:check` 502 key、502 URL 通过（仅剩历史既有未引用提示 `cining/silk-2.webp`，不新增未引用资产）。

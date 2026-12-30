@@ -179,13 +179,13 @@ describe('坤宁宫立绘对位（新增说话人）', () => {
       key: 'img.char.portrait.jiangfei',
       side: 'right',
     });
-    // 只有一张蒋妃图：写了情绪差分也回落默认脸，不挂错人。
+    // 周全（蒋妃形态）是内心独白，不套蒋妃本人羞恼脸；蒋妃本人已登记 frown 等四档差分。
     expect(portraitForSpeaker('周全（蒋妃形态）', undefined, 'awkward')).toEqual({
       key: 'img.char.portrait.jiangfei',
       side: 'right',
     });
     expect(portraitForSpeaker('蒋妃', undefined, 'frown')).toEqual({
-      key: 'img.char.portrait.jiangfei',
+      key: 'img.char.portrait.jiangfei_frown',
       side: 'right',
     });
   });

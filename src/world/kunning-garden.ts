@@ -17,9 +17,11 @@ import {
   kunningOverheadReveal,
 } from './kunning-overhead';
 import {
+  ciningRevealFromState,
   ciningRevealForPreparedCanopy,
   prepareCanopyReveal,
   type CiningCanopyActor,
+  type CiningCanopyProbe,
   type CiningReveal,
   type PreparedCiningCanopy,
 } from './cining-garden-reveal';
@@ -58,6 +60,80 @@ export const KUNNING_KOI_FRAME_MS = CINING_KOI_ANIM.frameMs;
 export const KUNNING_LOTUS_COUNT = 12;
 export const KUNNING_LOTUS_SIZE_RANGE = [80, 125] as const;
 export const KUNNING_LOTUS_SEED = 20261230;
+
+/** 石宫灯柔光晕运行时 canvas 纹理 key（程序生成径向渐变，不新增资源包 key）。 */
+export const KUNNING_LANTERN_HALO_TEXTURE = 'kunning.garden.lantern.halo';
+/** 宫灯光晕中心峰值 alpha（≤0.28 契约），边缘平滑降到 0。 */
+export const KUNNING_LANTERN_HALO_PEAK_ALPHA = 0.26;
+
+/**
+ * 枯树 `tree-bare` 不参与 0.4 幽灵半透明：只有宽冠活海棠 `tree-bloom` 进 `treeCanopies` 做遮挡淡化。
+ */
+export function kunningIsCanopyOcclusionTree(name: string): boolean {
+  return name === 'tree-bloom';
+}
+
+/**
+ * 石宫灯暖光晕纹理（幂等生成一次）：中心暖琥珀金 alpha `0.26`，多段平滑径向衰减到边缘 0，
+ * 配 `ADD` 混合不再出现硬边橄榄绿圆斑。
+ */
+export function ensureKunningLanternHaloTexture(scene: Phaser.Scene): string {
+  if (scene.textures.exists(KUNNING_LANTERN_HALO_TEXTURE)) return KUNNING_LANTERN_HALO_TEXTURE;
+  if (typeof scene.textures.createCanvas !== 'function') return KUNNING_LANTERN_HALO_TEXTURE;
+  const size = 128;
+  const tex = scene.textures.createCanvas(KUNNING_LANTERN_HALO_TEXTURE, size, size);
+  if (!tex) return KUNNING_LANTERN_HALO_TEXTURE;
+  const ctx = tex.context;
+  const half = size / 2;
+  ctx.clearRect(0, 0, size, size);
+  const grad = ctx.createRadialGradient(half, half, 0, half, half, half);
+  // 暖琥珀金（偏橙红通道，叠加在黛蓝瓦面上仍是暖金而不是橄榄绿），中心 alpha 0.26 边缘平滑归 0
+  grad.addColorStop(0, `rgba(255,178,78,${KUNNING_LANTERN_HALO_PEAK_ALPHA})`);
+  grad.addColorStop(0.2, 'rgba(255,178,78,0.19)');
+  grad.addColorStop(0.42, 'rgba(255,174,74,0.088)');
+  grad.addColorStop(0.66, 'rgba(255,168,68,0.024)');
+  grad.addColorStop(0.88, 'rgba(255,168,68,0.004)');
+  grad.addColorStop(1, 'rgba(255,168,68,0)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, size, size);
+  tex.refresh();
+  const filterLinear = Phaser.Textures?.FilterMode?.LINEAR;
+  if (typeof filterLinear === 'number') scene.textures.get(KUNNING_LANTERN_HALO_TEXTURE).setFilter(filterLinear);
+  return KUNNING_LANTERN_HALO_TEXTURE;
+}
+
+/**
+ * 立物雾态显隐（兼容 `probes` 缩减到 1–3 个探针）：
+ * 先走公共 `ciningRevealForPreparedCanopy`（锚点格/周围 1 格/角色格优先）；若公共口径因「探针命中数 ≥2」
+ * 在少探针时漏判，则补「任一有效探针 visible → visible；探针探索权重占比 ≥25% → explored/nearActor visible」。
+ * 返回 `ciningRevealFromState` 的冻结单例，保留 `standee.reveal === reveal` 引用缓存。
+ */
+export function kunningStandeeReveal(
+  prepared: PreparedCiningCanopy,
+  probes: readonly CiningCanopyProbe[],
+  visible: ReadonlySet<string>,
+  explored: ReadonlySet<string>,
+  actor?: CiningCanopyActor,
+): CiningReveal {
+  const base = ciningRevealForPreparedCanopy(prepared, visible, explored, actor);
+  if (base.visible || probes.length === 0) return base;
+  let totalWeight = 0;
+  let exploredWeight = 0;
+  for (const probe of probes) {
+    const w = Math.max(0, probe.weight);
+    if (w <= 0) continue;
+    totalWeight += w;
+    const key = tileKey(probe.col, probe.row);
+    if (visible.has(key)) return ciningRevealFromState('visible');
+    if (explored.has(key)) exploredWeight += w;
+  }
+  if (totalWeight > 0 && exploredWeight / totalWeight >= 0.25) {
+    const nearActor = actor !== undefined
+      && Math.max(Math.abs(actor.col - prepared.anchorCol), Math.abs(actor.row - prepared.anchorRow)) <= 4;
+    return ciningRevealFromState(nearActor ? 'visible' : 'explored');
+  }
+  return base;
+}
 
 export type KunningWaterRect = readonly [number, number, number, number];
 
@@ -212,7 +288,7 @@ interface StandeeEntry {
   readonly meta: (typeof KUNNING_MAP_STANDEES)[number];
   readonly image: Phaser.GameObjects.Image;
   readonly prepared: PreparedCiningCanopy;
-  readonly glow: Phaser.GameObjects.Ellipse | null;
+  readonly glow: Phaser.GameObjects.Image | null;
   readonly isTree: boolean;
   reveal: CiningReveal | null;
 }
@@ -603,9 +679,10 @@ export class KunningGarden {
     if (!KUNNING_MAP_STANDEES.length) return;
     const keys = [...new Set(KUNNING_MAP_STANDEES.map((s) => s.key))].filter((key) => this.scene.textures.exists(key));
     setPixelTextures(this.scene, keys);
+    ensureKunningLanternHaloTexture(this.scene);
     for (const meta of KUNNING_MAP_STANDEES) {
       if (!this.scene.textures.exists(meta.key)) continue;
-      const isTree = meta.name === 'tree-bloom' || meta.name === 'tree-bare';
+      const isTree = kunningIsCanopyOcclusionTree(meta.name);
       const image = this.scene.add
         .image(meta.x, meta.y, meta.key, '__BASE')
         .setOrigin(0.5, 1)
@@ -614,12 +691,13 @@ export class KunningGarden {
         .setDepth(characterDepth(meta.y, MAP_HEIGHT))
         .setAlpha(0)
         .setVisible(false);
-      // 石宫灯暖光晕放灯室高度 meta.y - meta.h*0.66，随灯体同雾态显隐
-      let glow: Phaser.GameObjects.Ellipse | null = null;
+      // 石宫灯暖光晕放灯室高度 meta.y - meta.h * 0.66（径向渐变柔光贴图，随灯体同雾态显隐）
+      let glow: Phaser.GameObjects.Image | null = null;
       if (meta.name === 'lantern') {
-        // 石宫灯暖光晕位置：灯室高度 meta.y - meta.h*0.66
+        // 石宫灯暖光晕位置：灯室高度 meta.y - meta.h * 0.66
         glow = this.scene.add
-          .ellipse(meta.x, meta.y - meta.h * 0.66, meta.w * 2.4, meta.w * 2.0, 0xffd27a, 0.22)
+          .image(meta.x, meta.y - meta.h * 0.66, KUNNING_LANTERN_HALO_TEXTURE)
+          .setDisplaySize(meta.w * 3.2, meta.w * 2.8)
           .setBlendMode(Phaser.BlendModes.ADD)
           .setDepth(characterDepth(meta.y, MAP_HEIGHT) - 1)
           .setVisible(false);
@@ -670,7 +748,7 @@ export class KunningGarden {
       ? { col: actorCol, row: actorRow, key: tileKey(actorCol, actorRow) }
       : undefined;
     for (const standee of this.standees) {
-      const reveal = ciningRevealForPreparedCanopy(standee.prepared, visible, explored, actor);
+      const reveal = kunningStandeeReveal(standee.prepared, standee.meta.probes, visible, explored, actor);
       if (standee.reveal === reveal) continue;
       standee.reveal = reveal;
       standee.image.setVisible(reveal.visible);

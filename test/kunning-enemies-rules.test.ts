@@ -117,10 +117,10 @@ describe('坤宁宫敌人纯规则（10 秒太监伪装 / 蒋妃让路 / 30 秒�
     }
   });
 
-  it('12 名巡逻：7 太监·幻影 + 5 金吾卫，id 唯一且 label 正确', () => {
-    expect(KUNNING_PATROLS.length).toBe(12);
-    expect(new Set(KUNNING_PATROLS.map((p) => p.id)).size).toBe(12);
-    expect(KUNNING_PATROLS.filter((p) => p.kind === 'phantom').length).toBe(7);
+  it('13 名巡逻：8 太监·幻影 + 5 金吾卫，id 唯一且 label 正确', () => {
+    expect(KUNNING_PATROLS.length).toBe(13);
+    expect(new Set(KUNNING_PATROLS.map((p) => p.id)).size).toBe(13);
+    expect(KUNNING_PATROLS.filter((p) => p.kind === 'phantom').length).toBe(8);
     expect(KUNNING_PATROLS.filter((p) => p.kind === 'guard').length).toBe(5);
     expect(KUNNING_PATROLS.every((p) => p.label === '太监·幻影' || p.label === '金吾卫')).toBe(true);
   });

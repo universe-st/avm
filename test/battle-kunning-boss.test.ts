@@ -693,8 +693,11 @@ describe('坤宁宫 Boss · 爱妃懿旨（召唤）', () => {
     expect(result.state.bossSummons).toBe(1);
     state = result.state;
 
-    // 第 2 次（隔一次行动后冷却好）：先等一回合，再只留蒋妃 → 金吾卫。
+    // 第 2 次（间隔 2 次自身行动后冷却好）：先等两次自身行动，第 3 次自身行动只留蒋妃 → 金吾卫。
     state = onlyBossAlive(state);
+    result = bossAct(state);
+    expect(result.events.some((event) => event.kind === 'summon')).toBe(false);
+    state = onlyBossAlive(result.state);
     result = bossAct(state);
     expect(result.events.some((event) => event.kind === 'summon')).toBe(false);
     state = onlyBossAlive(result.state);
@@ -716,9 +719,11 @@ describe('坤宁宫 Boss · 爱妃懿旨（召唤）', () => {
     expect(result.state.bossSummons).toBe(2);
     state = result.state;
 
-    // 第 3 次：再隔一次行动 → 太监。
+    // 第 3 次：同样间隔 2 次自身行动 → 太监。
     state = onlyBossAlive(state);
     result = bossAct(state);
+    expect(result.events.some((event) => event.kind === 'summon')).toBe(false);
+    result = bossAct(onlyBossAlive(result.state));
     expect(result.events.some((event) => event.kind === 'summon')).toBe(false);
     result = bossAct(onlyBossAlive(result.state));
     summon = result.events.find(
@@ -728,33 +733,40 @@ describe('坤宁宫 Boss · 爱妃懿旨（召唤）', () => {
     expect(result.state.bossSummons).toBe(3);
   });
 
-  it('冷却 1 不连发：施放后下一次自身行动不可立即召唤，再下一次可召唤', () => {
+  it('冷却 2（间隔 2 次自身行动）：施放后第 1、2 次自身行动不可召唤，第 3 次自身行动恢复可用', () => {
     let state = onlyBossAlive(fresh());
     const first = bossAct(state);
     expect(first.events.some((event) => event.kind === 'summon')).toBe(true);
     expect(first.state.bossSummons).toBe(1);
-    // 施放时写入「冷却 + 1 = 2」：下回合 beginTurn 先 −1 → 1（仍不可用）。
-    expect(unitOf(first.state, BOSS_ID).cooldowns['jiangfei.yizhi']).toBe(2);
+    // 施放时写入「冷却 + 1 = 3」：下回合 beginTurn 3→2、再下回合 2→1（仍不可用）、第三次 1→0（可用）。
+    expect(unitOf(first.state, BOSS_ID).cooldowns['jiangfei.yizhi']).toBe(3);
 
-    // 下一次自身行动（只留蒋妃，人数仍 < 3）：冷却未好 → 等待，不召唤。
+    // 第 1 次后续自身行动（只留蒋妃，人数仍 < 3，玩家 left 不相邻）：冷却未好 → 等待，不召唤。
     state = onlyBossAlive(first.state);
     const secondTurn = forceBossTurn(state);
-    expect(unitOf(secondTurn, BOSS_ID).cooldowns['jiangfei.yizhi']).toBe(1);
+    expect(unitOf(secondTurn, BOSS_ID).cooldowns['jiangfei.yizhi']).toBe(2);
     const second = applyBattleAction(secondTurn, { kind: 'enemy-act' }, setup);
     expect(second.events.some((event) => event.kind === 'summon')).toBe(false);
     expect(second.state.bossSummons).toBe(1);
     expect(livingEnemies(second.state)).toHaveLength(1);
     expect(second.state.log[second.state.log.length - 1]!.text).toContain('端坐不动');
 
-    // 再下一次自身行动：冷却 1→0，可再次召唤。
+    // 第 2 次后续自身行动：冷却 2→1，仍不可召唤。
     const thirdTurn = forceBossTurn(onlyBossAlive(second.state));
-    expect(unitOf(thirdTurn, BOSS_ID).cooldowns['jiangfei.yizhi']).toBe(0);
+    expect(unitOf(thirdTurn, BOSS_ID).cooldowns['jiangfei.yizhi']).toBe(1);
     const third = applyBattleAction(thirdTurn, { kind: 'enemy-act' }, setup);
-    expect(third.events.some((event) => event.kind === 'summon')).toBe(true);
-    expect(third.state.bossSummons).toBe(2);
+    expect(third.events.some((event) => event.kind === 'summon')).toBe(false);
+    expect(third.state.bossSummons).toBe(1);
+
+    // 第 3 次后续自身行动：冷却 1→0，可再次召唤。
+    const fourthTurn = forceBossTurn(onlyBossAlive(third.state));
+    expect(unitOf(fourthTurn, BOSS_ID).cooldowns['jiangfei.yizhi']).toBe(0);
+    const fourth = applyBattleAction(fourthTurn, { kind: 'enemy-act' }, setup);
+    expect(fourth.events.some((event) => event.kind === 'summon')).toBe(true);
+    expect(fourth.state.bossSummons).toBe(2);
   });
 
-  it('存活 ≥ 3 时不召唤；满场（无空位）时等待且不移动', () => {
+  it('存活 ≥ 3 且玩家不相邻时不召唤不出手；满场无空位时不召唤不移动（玩家相邻则凤袖自卫）', () => {
     // ≥ 3：开局 4 敌存活，玩家在 left 不相邻 → 端坐等待，不召唤、不移动。
     const fourAlive = fresh();
     const waitTurn = forceBossTurn(patchEnemy(fourAlive, BOSS_ID, { turnsSinceAttack: 3 }));
@@ -785,7 +797,10 @@ describe('坤宁宫 Boss · 爱妃懿旨（召唤）', () => {
     }));
     const full: BattleState = { ...twoAlive, party: dummies };
     const bossTurn = forceBossTurn(full);
-    expect(planEnemyIntent(bossTurn, setup, BOSS_ID)).toBeNull();
+    expect(planEnemyIntent(bossTurn, setup, BOSS_ID)).toMatchObject({
+      kind: 'skill',
+      skillId: 'jiangfei.fengxiu',
+    });
     const result = applyBattleAction(bossTurn, { kind: 'enemy-act' }, setup);
     expect(result.events.some((event) => event.kind === 'summon')).toBe(false);
     expect(result.events.some((event) => event.kind === 'enemy-move')).toBe(false);
@@ -803,7 +818,7 @@ describe('坤宁宫 Boss · 爱妃懿旨（召唤）', () => {
 });
 
 describe('坤宁宫 Boss · 凤袖斥退', () => {
-  it('人数 ≥ 3 且玩家相邻 → 使用 0.65 倍凤袖斥退；不相邻则等待；人数 < 3 即使相邻也不出手', () => {
+  it('玩家相邻且本动未召唤 → 使用 0.65 倍凤袖斥退自卫（含人数 < 3 召唤冷却期）；不相邻则等待', () => {
     const base = fresh();
     // 把金吾卫挪到远位，腾出 center 给玩家（与蒋妃相邻），4 敌存活 ≥ 3。
     const adjacentState: BattleState = {
@@ -850,7 +865,7 @@ describe('坤宁宫 Boss · 凤袖斥退', () => {
     expect(unitOf(far.state, BOSS_ID).slot).toBe('right');
     expect(far.state.log[far.state.log.length - 1]!.text).toContain('端坐不动');
 
-    // 人数 < 3（只留蒋妃 + 金吾卫）且玩家相邻，但爱妃懿旨还在冷却 → 等待、不放凤袖斥退。
+    // 人数 < 3（只留蒋妃 + 金吾卫）且玩家相邻、爱妃懿旨冷却未好 → 凤袖自卫出手，不空转、不放召唤。
     let lowCount: BattleState = {
       ...adjacentState,
       enemies: adjacentState.enemies.map((unit) => {
@@ -860,11 +875,18 @@ describe('坤宁宫 Boss · 凤袖斥退', () => {
       }),
     };
     lowCount = patchEnemy(lowCount, BOSS_ID, { cooldowns: { 'jiangfei.yizhi': 2 } });
-    const lowResult = bossAct(lowCount);
-    expect(lowResult.events.some((event) => event.kind === 'enemy-skill')).toBe(false);
+    const lowTurn = forceBossTurn(lowCount);
+    expect(unitOf(lowTurn, BOSS_ID).cooldowns['jiangfei.yizhi']).toBe(1);
+    expect(planEnemyIntent(lowTurn, setup, BOSS_ID)).toMatchObject({
+      kind: 'skill',
+      skillId: 'jiangfei.fengxiu',
+    });
+    const lowResult = applyBattleAction(lowTurn, { kind: 'enemy-act' }, setup);
+    expect(lowResult.events.some((event) => event.kind === 'enemy-skill')).toBe(true);
     expect(lowResult.events.some((event) => event.kind === 'summon')).toBe(false);
     expect(lowResult.events.some((event) => event.kind === 'enemy-move')).toBe(false);
-    expect(lowResult.state.party[0]!.hp).toBe(playerBefore.hp);
+    expect(lowResult.state.party[0]!.hp).toBeLessThan(playerBefore.hp);
+    expect(unitOf(lowResult.state, BOSS_ID).slot).toBe('right');
   });
 
   it('蒋妃永不移动：远距 + 多回合未出手 + 无可用招式时依然原地等待', () => {
@@ -1025,7 +1047,7 @@ describe('坤宁宫 Boss · 胜负与规则', () => {
 });
 
 describe('坤宁宫 Boss · 掉落 / 技能表 / 图鉴', () => {
-  it('技能表：帝心所钟承伤方向正确（友方替蒋妃）、爱妃懿旨冷却 1、凤袖斥退 0.65', () => {
+  it('技能表：帝心所钟承伤方向正确（友方替蒋妃）、爱妃懿旨冷却 2、凤袖斥退 0.65', () => {
     const dixin = SKILLS['jiangfei.dixin']!;
     expect(dixin).toMatchObject({
       id: 'jiangfei.dixin',
@@ -1033,9 +1055,11 @@ describe('坤宁宫 Boss · 掉落 / 技能表 / 图鉴', () => {
       power: 0,
       kind: 'passive',
     });
-    expect(dixin.desc).toContain('由该友方代替蒋妃承受此次攻击');
+    expect(dixin.desc).toContain('代替蒋妃承受');
     expect(dixin.desc).not.toContain('代替友方承受');
-    expect(dixin.desc).toContain('全站位攻击不转移');
+    expect(dixin.desc).toContain('全站位');
+    expect(dixin.desc).toContain('攻击道具');
+    expect(dixin.desc).toContain('代承者计算');
 
     const yizhi = SKILLS['jiangfei.yizhi']!;
     expect(yizhi).toMatchObject({
@@ -1044,10 +1068,13 @@ describe('坤宁宫 Boss · 掉落 / 技能表 / 图鉴', () => {
       power: 0,
       kind: 'summon',
       target: 'self',
-      cooldown: 1,
+      cooldown: 2,
     });
     expect(yizhi.desc).toContain('少于 3 人');
-    expect(yizhi.desc).toContain('太监·幻影或金吾卫');
+    expect(yizhi.desc).toContain('交替');
+    expect(yizhi.desc).toContain('太监·幻影');
+    expect(yizhi.desc).toContain('金吾卫');
+    expect(yizhi.desc).toContain('间隔 2 次自身行动');
 
     const fengxiu = SKILLS['jiangfei.fengxiu']!;
     expect(fengxiu).toMatchObject({
@@ -1058,6 +1085,7 @@ describe('坤宁宫 Boss · 掉落 / 技能表 / 图鉴', () => {
       hit: 'single-front',
     });
     expect(fengxiu.desc).toContain('低伤害自卫');
+    expect(fengxiu.desc).toContain('不击退');
     expect([...JIANGFEI_SKILLS]).toEqual([
       'jiangfei.dixin',
       'jiangfei.yizhi',
@@ -1117,7 +1145,7 @@ describe('坤宁宫 Boss · 掉落 / 技能表 / 图鉴', () => {
       kind: 'passive',
       desc: SKILLS['jiangfei.dixin']!.desc,
     });
-    expect(skills[0]!.desc).toContain('友方代替蒋妃承受');
+    expect(skills[0]!.desc).toContain('代替蒋妃承受');
     expect(skills[1]).toMatchObject({ name: '爱妃懿旨', kind: 'summon' });
     expect(skills[2]).toMatchObject({ name: '凤袖斥退', kind: 'attack' });
     const attributes = codexAttributes(entry);

@@ -424,59 +424,301 @@ export function isTokenChar(char: string | undefined): boolean {
 export const DIALOGUE_PAGE_CHARS = 68;
 
 /**
- * 一行最多放几个汉字：面板内容宽 676、字号 34（`lg`），实测一行 19 个汉字。
+ * 对话面板正文实际内容宽（设计 px）：与 `src/ui/hud-kit.ts` 的 `DIALOGUE_CONTENT_WIDTH` 同源
+ * （面板宽 672 − 两侧 padding 22×2 = 628）。单测直接解析 hud-kit 源码断言两者相等。
+ */
+export const DIALOGUE_CONTENT_WIDTH = 628;
+
+/**
+ * 一行最多放几个汉字：面板内容宽 **628**（见 {@link DIALOGUE_CONTENT_WIDTH}）、字号 34（`lg`），
+ * 一行实际放 **18** 个汉字（18×34=612 ≤ 628；19×34=646 > 628 会被渲染层再折一次）。
  *
  * 这个数只用于「尾行会不会太短」的判断，不是硬折行宽度——真正的按宽度折行在
  * `rewrapOverflowingLines()` 里做（框架），它才拿得到真实字宽。
+ * （旧值 19 来自面板内容宽 676 的过时注释，导致 19 字整行被渲染层折出 1–2 字短尾孤行。）
  */
-export const DIALOGUE_LINE_CHARS = 19;
+export const DIALOGUE_LINE_CHARS = Math.floor(DIALOGUE_CONTENT_WIDTH / 34);
 
-/** 较大档 628px / 40px，每行 15 字，给标点、整词和孤行留余量。 */
+/** 较大档 628px / 40px，每行 15 字（15×40=600 ≤ 628；16×40=640 > 628），给标点、整词和孤行留余量。 */
 export function dialogueLayout(large: boolean) {
-  return large ? { pageChars: 44, lineChars: 15, fontSize: 40 }
+  return large
+    ? { pageChars: 44, lineChars: Math.floor(DIALOGUE_CONTENT_WIDTH / 40), fontSize: 40 }
     : { pageChars: DIALOGUE_PAGE_CHARS, lineChars: DIALOGUE_LINE_CHARS, fontSize: 34 };
 }
 
 /** 尾行少于这么多字就算「太短」（只剩「了！」「。」这类），值得提前一个断点。 */
 const MIN_WRAP_TAIL = 5;
 
+/** 非纯标点断点时优先断在这些连接词之前、助词之后，尽量不劈开常见双字词。 */
+const CONNECT_BEFORE: ReadonlySet<string> = new Set([
+  ...'而但可就也都还又再并让把被从到在与和跟对向是像若虽即',
+]);
+const PARTICLE_AFTER: ReadonlySet<string> = new Set([
+  ...'的了着过地得吗呢吧啊里上下中后前时',
+]);
+
 /**
- * 防孤行（widow）：若按 19 字折行后最后一行只剩几个字，就把断点前移到一个标点、
- * 让尾行多带几个字。
+ * 本地按宽度折行的精确模拟（与框架 `rewrapOverflowingLines()` + `carryDownForBreak()` 同规则：
+ * 行首禁则回拉、不拆 token、回拉过短回退到 kinsoku 边界）。
  *
- * **不负责**普通长句的首个断点：那由渲染层按真实字宽折行，硬插 `\n` 反而会把一行切成
- * 「19 + 5」这种半截行（实测：44 字的旁白被插在第 23 字，屏幕上出现 5 字的孤行）。
- * 所以只有「尾行太短」时才动手，且断点必须满足行首禁则（见 `isForbiddenLineStart`）。
+ * 用整数权重（1 汉字 = 1000 毫 em，空格/数字英文 = 550 毫 em）避免浮点累加误差。
+ * `maxUnits` 取真实 628px 对应的毫字宽上限（如 34px 是 `floor(628/34*1000)=18470`，不是 `18*1000`），
+ * 这样半角英文/数字较多时也不会把可用宽度算窄、漏判短尾。
+ */
+type WrapWeight = (ch: string | undefined) => number;
+const UNIFORM_WEIGHT: WrapWeight = () => 1000;
+const MIXED_WEIGHT: WrapWeight = (ch) => {
+  if (ch === undefined) return 0;
+  if (ch === '　') return 1000;
+  if (ch === ' ' || isTokenChar(ch)) return 550;
+  return 1000;
+};
+
+function wrapWidthUnits(text: string, maxUnits: number, weightOf: WrapWeight): string[] {
+  const chars = charsOf(text);
+  if (chars.length === 0) return [''];
+  const out: string[] = [];
+  let current: string[] = [];
+  let currentUnits = 0;
+  for (let index = 0; index < chars.length; index += 1) {
+    const nextCh = chars[index] as string;
+    const nextUnits = weightOf(nextCh);
+    if (current.length > 0 && currentUnits + nextUnits > maxUnits) {
+      const headChars = [...current];
+      const tail: string[] = [nextCh];
+      while (headChars.length > 0 && isForbiddenLineStart(tail[0])) {
+        tail.unshift(headChars.pop() as string);
+      }
+      const kinsokuHead = headChars.join('');
+      const kinsokuTail = tail.join('');
+      if (kinsokuHead === '') {
+        current = tail;
+        currentUnits = current.reduce((sum, c) => sum + weightOf(c), 0);
+        continue;
+      }
+      while (
+        headChars.length > 0 &&
+        isTokenChar(headChars[headChars.length - 1]) &&
+        isTokenChar(tail[0])
+      ) {
+        tail.unshift(headChars.pop() as string);
+      }
+      if (headChars.length < Math.max(2, Math.floor(charsOf(kinsokuHead).length / 3))) {
+        if (kinsokuHead.length > 0) out.push(kinsokuHead);
+        current = [...charsOf(kinsokuTail)];
+        currentUnits = charsOf(kinsokuTail).reduce((sum, c) => sum + weightOf(c), 0);
+      } else {
+        out.push(headChars.join(''));
+        current = tail;
+        currentUnits = tail.reduce((sum, c) => sum + weightOf(c), 0);
+      }
+    } else {
+      current.push(nextCh);
+      currentUnits += nextUnits;
+    }
+  }
+  if (current.length > 0 || out.length === 0) out.push(current.join(''));
+  return out;
+}
+
+function joinCutsAt(chars: readonly string[], cuts: readonly number[]): string {
+  const parts: string[] = [];
+  let prev = 0;
+  for (const cut of cuts) {
+    parts.push(chars.slice(prev, cut).join(''));
+    prev = cut;
+  }
+  parts.push(chars.slice(prev).join(''));
+  return parts.join('\n');
+}
+
+/** 一组候选断点的折行评估：必须在两种字宽模型下都无 <5 字尾行、每页 ≤5 行、行首禁则与 token 合规。 */
+function evaluateBalanceCuts(
+  chars: readonly string[],
+  cuts: readonly number[],
+  lineChars: number,
+): { totalLines: number; minTail: number; minLine: number } | null {
+  const segs: string[] = [];
+  let prev = 0;
+  for (const cut of cuts) {
+    segs.push(chars.slice(prev, cut).join(''));
+    prev = cut;
+  }
+  segs.push(chars.slice(prev).join(''));
+
+  const maxUnits =
+    lineChars === DIALOGUE_LINE_CHARS
+      ? Math.floor((DIALOGUE_CONTENT_WIDTH / 34) * 1000)
+      : lineChars === Math.floor(DIALOGUE_CONTENT_WIDTH / 40)
+        ? Math.floor((DIALOGUE_CONTENT_WIDTH / 40) * 1000)
+        : lineChars * 1000;
+
+  let minTail = Infinity;
+  let minLine = Infinity;
+  let totalLines = 0;
+  for (const weightFn of [UNIFORM_WEIGHT, MIXED_WEIGHT]) {
+    let modelLines = 0;
+    let modelMinTail = Infinity;
+    for (let i = 0; i < segs.length; i += 1) {
+      const seg = segs[i] as string;
+      const wrapped = wrapWidthUnits(seg, maxUnits, weightFn);
+      modelLines += wrapped.length;
+      for (let wi = 0; wi < wrapped.length; wi += 1) {
+        const w = wrapped[wi] as string;
+        minLine = Math.min(minLine, charsOf(w).length);
+        // 只有整句第 0 字不是「换行后行首」（内心独白本就可从 `（` 或 `……` 开始）；其余每行都守禁则。
+        if ((i > 0 || wi > 0) && isForbiddenLineStart(charsOf(w)[0])) return null;
+      }
+      const lastLen = charsOf(wrapped[wrapped.length - 1] as string).length;
+      modelMinTail = Math.min(modelMinTail, lastLen);
+    }
+    minTail = Math.min(minTail, modelMinTail);
+    totalLines = Math.max(totalLines, modelLines);
+  }
+  for (let i = 0; i < segs.length; i += 1) {
+    const seg = segs[i] as string;
+    if (charsOf(seg).length < MIN_WRAP_TAIL) return null;
+    if (i > 0) {
+      const prevChar = charsOf(segs[i - 1] as string).at(-1);
+      const firstChar = charsOf(seg)[0];
+      if (isTokenChar(prevChar) && isTokenChar(firstChar)) return null;
+    }
+  }
+  if (totalLines > 5 || minTail < MIN_WRAP_TAIL) return null;
+  return { totalLines, minTail, minLine };
+}
+
+/**
+ * 防孤行（widow）：页内折行平衡。按真实内容宽 628 对应的每行容量（普通 34px 为 18 字、
+ * 大字 40px 为 15 字）模拟框架折行，**只在原样折行会产生 <5 字短尾孤行或超 5 行时才插入 `\n`**。
  *
- * `maxChars` 省略时用 {@link DIALOGUE_LINE_CHARS}；`text` 已经带 `\n` 时原样返回。
+ * 断点分阶段择优（不丢字、不改任何剧本原文）：
+ * 1. 单个标点/自然词界断点（句末 `。！？` 优先，其次分句 `，；、` 与自然词界，含修好的 `cut=5` 快路径）；
+ * 2. 两个标点/自然词界断点；
+ * 3. 单个任意不拆 token、不破行首禁则的断点（无标点长句兜底，优先断在连接词/助词边界，避免「手 / 谕？」
+ *    这种把两字词砍在上一行尾、下一行只剩「谕？」的拆法）；
+ * 4. 两个任意合法断点兜底。
+ * 找不到满足全部约束的断点时原样返回 `text`；`text` 已带 `\n` 时原样返回。
+ *
+ * `maxChars` 省略时用 {@link DIALOGUE_LINE_CHARS}（18）。
  */
 export function balanceDialogueLine(text: string, maxChars = DIALOGUE_LINE_CHARS): string {
   const chars = charsOf(text);
-  if (chars.length <= maxChars || text.includes('\n')) return text;
-  const tailStart = Math.floor((chars.length - 1) / maxChars) * maxChars;
-  if (chars.length - tailStart >= MIN_WRAP_TAIL) return text;
-  // 尾行太短：在 [MIN_WRAP_TAIL, maxChars] 里找最后一个标点，把断点挪到它后面。
-  const cut = lastBreakAtOrBefore(chars, maxChars, Math.max(1, Math.floor(maxChars)));
-  if (cut === null) return text;
-  return `${chars.slice(0, cut).join('')}\n${chars.slice(cut).join('')}`;
+  if (
+    !Number.isFinite(maxChars) ||
+    chars.length <= maxChars ||
+    text.includes('\n') ||
+    maxChars < MIN_WRAP_TAIL * 2
+  ) {
+    return text;
+  }
+  const lineChars = Math.floor(maxChars);
+
+  if (evaluateBalanceCuts(chars, [], lineChars) !== null) return text;
+
+  const punctCuts: { cut: number; prio: number }[] = [];
+  const wordCuts: { cut: number; prio: number }[] = [];
+  for (let cut = 1; cut < chars.length; cut += 1) {
+    if (isForbiddenLineStart(chars[cut])) continue;
+    if (isTokenChar(chars[cut - 1]) && isTokenChar(chars[cut])) continue;
+    if (BREAK_AFTER.has(chars[cut - 1] as string)) {
+      const prev = chars[cut - 1] as string;
+      const prio =
+        prev === '。' || prev === '！' || prev === '？'
+          ? 5
+          : prev === '；'
+            ? 4.5
+            : prev === '，' || prev === '、' || prev === '：'
+              ? 4
+              : 3;
+      punctCuts.push({ cut, prio });
+    } else if (CONNECT_BEFORE.has(chars[cut] as string) || PARTICLE_AFTER.has(chars[cut - 1] as string)) {
+      wordCuts.push({ cut, prio: 2 });
+    }
+  }
+
+  const pickBest = (cands: readonly { cuts: number[]; prio: number }[]): number[] | null => {
+    let best: { cuts: number[]; score: number } | null = null;
+    for (const cand of cands) {
+      const r = evaluateBalanceCuts(chars, cand.cuts, lineChars);
+      if (!r) continue;
+      const score =
+        cand.prio * 1000 -
+        r.totalLines * 90 +
+        Math.min(12, r.minTail) * 20 +
+        Math.min(15, r.minLine) * 15;
+      if (!best || score > best.score) best = { cuts: cand.cuts, score };
+    }
+    return best ? best.cuts : null;
+  };
+
+  // 经典快路径：修掉循环边界漏掉的 `index = MIN_WRAP_TAIL`（如 `cut=5` 的「你是何人？」）。
+  const quick = lastBreakAtOrBefore(chars, lineChars, lineChars);
+  const quickCands =
+    quick !== null && quick >= MIN_WRAP_TAIL && chars.length - quick >= MIN_WRAP_TAIL
+      ? [{ cuts: [quick], prio: 4.2 }]
+      : [];
+
+  const stage1 = pickBest([
+    ...quickCands,
+    ...punctCuts.map((p) => ({ cuts: [p.cut], prio: p.prio })),
+    ...wordCuts.map((p) => ({ cuts: [p.cut], prio: p.prio })),
+  ]);
+  if (stage1) return joinCutsAt(chars, stage1);
+
+  const pw = [...punctCuts, ...wordCuts];
+  const pairCands: { cuts: number[]; prio: number }[] = [];
+  for (let i = 0; i < pw.length; i += 1) {
+    for (let j = i + 1; j < pw.length; j += 1) {
+      const a = (pw[i] as { cut: number }).cut;
+      const b = (pw[j] as { cut: number }).cut;
+      if (b - a < MIN_WRAP_TAIL) continue;
+      const prio = Math.min((pw[i] as { prio: number }).prio, (pw[j] as { prio: number }).prio) * 2;
+      pairCands.push({ cuts: [a, b], prio });
+    }
+  }
+  const stage2 = pickBest(pairCands);
+  if (stage2) return joinCutsAt(chars, stage2);
+
+  const wordSet = new Set(wordCuts.map((w) => w.cut));
+  const allCuts: { cuts: number[]; prio: number }[] = [];
+  for (let cut = 1; cut < chars.length; cut += 1) {
+    if (isForbiddenLineStart(chars[cut])) continue;
+    if (isTokenChar(chars[cut - 1]) && isTokenChar(chars[cut])) continue;
+    allCuts.push({ cuts: [cut], prio: wordSet.has(cut) ? 1 : 0 });
+  }
+  const stage3 = pickBest(allCuts);
+  if (stage3) return joinCutsAt(chars, stage3);
+
+  const twoCands: { cuts: number[]; prio: number }[] = [];
+  for (let a = MIN_WRAP_TAIL; a <= chars.length - 2 * MIN_WRAP_TAIL; a += 1) {
+    for (let b = a + MIN_WRAP_TAIL; b <= chars.length - MIN_WRAP_TAIL; b += 1) {
+      if (isForbiddenLineStart(chars[a]) || (isTokenChar(chars[a - 1]) && isTokenChar(chars[a]))) continue;
+      if (isForbiddenLineStart(chars[b]) || (isTokenChar(chars[b - 1]) && isTokenChar(chars[b]))) continue;
+      twoCands.push({ cuts: [a, b], prio: 0 });
+    }
+  }
+  const stage4 = pickBest(twoCands);
+  return stage4 ? joinCutsAt(chars, stage4) : text;
 }
 
 /** 允许在它后面断行的标点（含句末与分句）。 */
 const BREAK_AFTER: ReadonlySet<string> = new Set(['。', '！', '？', '；', '，', '、', '…', '—', '：']);
 
 /**
- * 在 `(MIN_WRAP_TAIL, limit]` 里找最后一个标点后的断点，并过一遍行首禁则。
+ * 在 `[MIN_WRAP_TAIL, limit]` 里找最后一个标点后的断点，并过一遍行首禁则。
  *
  * 要求挪完断点后尾行仍然不少于 {@link MIN_WRAP_TAIL} 字，否则这个断点没有意义；
  * 行首禁则可能把断点往前顶（标点留在上一行），顶过 `limit` 就放弃，宁可保留孤行，
- * 也不让上一行超出 19 字又被渲染层再折一次。
+ * 也不让上一行超出 `limit` 又被渲染层再折一次。（`index >= MIN_WRAP_TAIL` 含端点 5，
+ * 否则「你是何人？」这类 cut=5 的合法句末断点会被漏掉。）
  */
 function lastBreakAtOrBefore(
   chars: readonly string[],
   limit: number,
   maxChars: number,
 ): number | null {
-  for (let index = limit; index > MIN_WRAP_TAIL; index -= 1) {
+  for (let index = limit; index >= MIN_WRAP_TAIL; index -= 1) {
     if (!BREAK_AFTER.has(chars[index - 1] as string)) continue;
     let cut = index;
     while (cut < chars.length && isForbiddenLineStart(chars[cut])) cut += 1;

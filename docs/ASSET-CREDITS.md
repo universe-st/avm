@@ -2175,3 +2175,25 @@ v2 起改成每人一张、纯绿幕底（方便抠像），替换原来的 2×2
 - **石碑退场**：`stele` 从 `KUNNING_PROPS`（原 `[23,82]` 192×280）与 `KUNNING_ASSET_KEYS.map.standees`、`ch01.kunning` bundle 删除；运行时 `public/assets/img/map/ch01/kunning/standees/stele.webp` 删除（`git rm`）；`assets-src/kunning/standees/` 的生成源 PNG/raw 仅作历史留档，不参与打包/预览。
 - **放大宝箱改纸堆**：5 处 `draft-box` 不再放大（188×184）复用 `img.ui.ch01.kitchen.chest.closed`（112×112 宝箱贴图），统一改为 `edict-pile` 纸堆（同一张 `img.map.ch01.kunning.standee.edict-pile`，源图 144×94 / 运行时设计尺寸 144×94；288×188 的 AI 源图按原比例，无新图）。`KUNNING_ASSET_KEYS.map.standees.draftBox` 删除；22 个真宝箱继续共用御膳房 `chest_closed/open/sheet` 不变。
 - 配殿深黛瓦屋面、院墙端柱、正殿匾额由 `tools/compose-kunning-map.py` 程序重绘（非 AI 素材）；正殿内门/偏门竖向双扇门面由 `src/world/kunning-puzzles.ts` 在 Canvas 程序绘制（非 AI 素材）。详见 `docs/KUNNING-IMPLEMENTATION.md` §14。
+
+
+## 56. 坤宁宫 UX 修复轮：蒋妃 4 张情绪差分立绘 + 手谕图与底图脚本重绘（2026-12-30，0.1.132）
+
+### 56.1 蒋妃 4 张情绪差分立绘（Seedream 5.5 原生 Alpha，无抠像）
+
+| 情绪（`PortraitEmotion`） | 图片 key（`PORTRAIT_ASSET_KEYS.jiangfeiEmotions`） | 仓库路径 | 成品规格 | 字节 | SHA-256（前 16） | 生成 jobId |
+|---|---|---|---|---|---|---|
+| `frown`（冷怒斥责） | `img.char.portrait.jiangfei_frown` | `public/assets/img/character/ch01/portrait_jiangfei_frown.png` | 720×900 RGBA | 775,041 | `8bd657e8bc0e9d43` | `imy9n6oeu57f914` |
+| `shocked`（惊愕僵住） | `img.char.portrait.jiangfei_shocked` | `public/assets/img/character/ch01/portrait_jiangfei_shocked.png` | 720×900 RGBA | 775,450 | `a40e20936f88f18d` | `imy9n6of2abb0cc` |
+| `awkward`（羞恼强撑） | `img.char.portrait.jiangfei_awkward` | `public/assets/img/character/ch01/portrait_jiangfei_awkward.png` | 720×900 RGBA | 775,963 | `5b8ee8ca328c4b65` | `imy9n1b3y5c655e` |
+| `happy`（初见惊喜红晕） | `img.char.portrait.jiangfei_happy` | `public/assets/img/character/ch01/portrait_jiangfei_happy.png` | 720×900 RGBA | 775,392 | `9d84ced02aae6501` | `imy9n7eze407a77` |
+
+- 模型与透明口径：游戏素材大师 Seedream 5.5（`arkModel: doubao-seedream-5-5-261028`），`keyBackdrop: "transparent"` 原生 Alpha 透明，**参考原蒋妃立绘 `portrait_jiangfei.png`**（720×900 微笑原脸未改），强调严格保持同一人物五官比例、红金海棠宫装、发髻珠花钗环与流苏、构图一致，只换指定面部表情。不使用绿幕抠像（遵循规则 21）。
+- 后处理唯一脚本：`tools/kunning-assets/build_jiangfei_portrait_emotions.py`（Pillow LANCZOS 等比缩至 720×900 并对齐人物 bbox 高度 886px；原生成源图 1024×1280，源文件留 `.evidence/kunning-fix/portraits/` 与 `assets-src/kunning/` 溯源路径，对照板 `.evidence/kunning-fix/portraits/emotion-board.png`）。
+- 注册与消费：`keys.ts`（`PORTRAIT_ASSET_KEYS.jiangfeiEmotions`）→ `bundles.ts`（`ch01.portraits` 4 项，budgetKB 调为 **10752**）→ `src/story/portraits.ts` `SPEAKER_PORTRAIT_EMOTIONS['蒋妃']`（`neutral` 回落默认微笑立绘 `portrait_jiangfei.png`；不给 `'周全（蒋妃形态）'` 配差分，避免共享 key 串脸）。消费走 `reducePortraitForLine` 行 cue `portraitEmotion`（表现型，切换 `soft:true`）。
+- 计费：共 4 次 Seedream 5.5 原生透明出图（4 个 jobId 如上表），无重跑失败废弃稿计费；原 `portrait_jiangfei.png` 基础脸与 `portrait_eunuch.png` 等既有立绘零改动。
+
+### 56.2 手谕图与地图底图脚本重绘（非新生成计费，沿用既有立物源）
+
+- `edict_clue.png`（`img.kunning.edict_clue`，640×800 RGB PNG，678,629 B，SHA-256 前 16 `8728a533b2f583f4`）：由 `tools/kunning-assets/build_edict.py` 程序重绘（沿用在库宣纸底图，重画两方竖池夹中轴御桥、4 个朱圈+指向池内的朱线箭头、淡波纹、无印章无霉斑）。未调生成模型、无计费。
+- 坤宁宫地形 20 块 `public/assets/img/map/ch01/kunning/terrain-0..19.webp`（`img.map.ch01.kunning.terrain0..19`）：由 `tools/compose-kunning-map.py` 重绘烘焙（底座碰撞探针与树冠视觉探针分离、`m` 走廊与 `s` 御路立物/碰撞清理、汉白玉圆月门、落地宫灯与柔光、朱柱朱门立面、竖瓦垄金琉璃与瓦当、对称祥云宝相花匾额、端柱黛瓦帽、墙帽叠层与牙石修正）。立物源 webp 未重新生成、零 AI 计费。

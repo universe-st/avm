@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   EXPLORE_ALERT_ATTACK_TOP_RESERVE,
   EXPLORE_ALERT_BAR,
+  EXPLORE_ALERT_DEPTHS,
   EXPLORE_ALERT_STAGE_COLORS,
   EXPLORE_ALERT_WARNING_TEXT,
   exploreAlertBarAlpha,
@@ -13,6 +14,7 @@ import {
 } from '../src/ui/explore-alert-bar-plan';
 import { ASSIST_COLORS } from '../src/theme/assist-colors';
 import { exposureStage } from '../src/map/core/exposure';
+import { LAYERS, SCREEN_LAYERS } from '../src/render/layers';
 
 const read = (path: string): string => readFileSync(path, 'utf8');
 const kitchen = read('src/scenes/ch01-kitchen-scene.ts');
@@ -86,10 +88,10 @@ describe('探索警觉条公共组件 · 几何/分档/配色/呼吸（纯函数
       expect(pulse).toBeGreaterThanOrEqual(0.55);
       expect(pulse).toBeLessThanOrEqual(1);
     }
-    expect(exploreAlertBarAlpha(0, 1)).toBe(0.4);
-    expect(exploreAlertBarAlpha(0, 0.55)).toBe(0.4);
-    expect(exploreAlertBarAlpha(0.6, 1)).toBe(1);
-    expect(exploreAlertBarAlpha(0.6, 0.55)).toBeCloseTo(0.55 + 0.45 * 0.55, 8);
+    expect(exploreAlertBarAlpha(0, 1)).toBe(0.78);
+    expect(exploreAlertBarAlpha(0, 0.55)).toBe(0.78);
+    expect(exploreAlertBarAlpha(0.6, 1)).toBeCloseTo(1, 8);
+    expect(exploreAlertBarAlpha(0.6, 0.55)).toBeCloseTo(0.65 + 0.35 * 0.55, 8);
   });
 
   it('危急文案「即将被梦域驱逐」加宽胶囊（文案宽 + 18），两地图文案唯一', () => {
@@ -131,8 +133,9 @@ describe('探索警觉条公共组件 · 两地图共用同一组件（源码级
   it('公共组件统一眼睛/屏幕层/底衬令牌/辅助色纹理/危急提示，不 import 场景', () => {
     expect(bar).toContain('CH01_KITCHEN_ASSET_KEYS.ui.eye');
     expect(bar).toContain('setDisplaySize(EXPLORE_ALERT_BAR.eyeSize, EXPLORE_ALERT_BAR.eyeSize)');
-    expect(bar).toContain('SCREEN_LAYERS.stamp');
-    expect(bar).toContain('LAYERS.cinematic - 10');
+    expect(bar).toContain('EXPLORE_ALERT_DEPTHS');
+    expect(plan).toContain('SCREEN_LAYERS.stamp');
+    expect(plan).toContain('LAYERS.cinematic - 10');
     expect(bar).toContain('.setScrollFactor(0)');
     expect(bar).toContain('AVM_THEME.colors.surface');
     expect(bar).toContain('AVM_THEME.colors.border');
@@ -146,6 +149,26 @@ describe('探索警觉条公共组件 · 两地图共用同一组件（源码级
     expect(bar).toContain('EXPLORE_ALERT_WARNING_TEXT');
     expect(bar).toContain('resolveReducedMotion');
     expect(bar).toContain('settings.colorAssist');
+  });
+
+  it('分层 depth 护栏：胶囊底 plate 在眼睛 eye 之下、警示文案最上，轨道有清晰细描边', () => {
+    expect(EXPLORE_ALERT_DEPTHS.border).toBe(LAYERS.cinematic - 10);
+    expect(EXPLORE_ALERT_DEPTHS.plate).toBe(SCREEN_LAYERS.stamp);
+    expect(EXPLORE_ALERT_DEPTHS.plate).toBeLessThan(EXPLORE_ALERT_DEPTHS.eye);
+    expect(EXPLORE_ALERT_DEPTHS.eye).toBeLessThan(EXPLORE_ALERT_DEPTHS.warning);
+    // 不撞相邻屏幕层 cut（相邻间隔 ≥10）。
+    expect(SCREEN_LAYERS.cut - SCREEN_LAYERS.stamp).toBeGreaterThanOrEqual(10);
+    expect(EXPLORE_ALERT_DEPTHS.warning).toBeLessThan(SCREEN_LAYERS.cut);
+    expect(EXPLORE_ALERT_DEPTHS.border).toBeLessThan(EXPLORE_ALERT_DEPTHS.plate);
+
+    expect(bar).toContain('.setDepth(EXPLORE_ALERT_DEPTHS.border)');
+    expect(bar).toContain('.setDepth(EXPLORE_ALERT_DEPTHS.plate)');
+    expect(bar).toContain('.setDepth(EXPLORE_ALERT_DEPTHS.eye)');
+    expect(bar).toContain('depth: EXPLORE_ALERT_DEPTHS.warning');
+    // 非辅助色模式也给轨道画外框描边，避免 0 警觉只剩深色胶囊与低对比填充。
+    expect(bar).toContain('graphics.strokeRoundedRect(x + 0.75, y + 0.75, width - 1.5, height - 1.5, 5)');
+    expect(bar).toContain('exploreAlertBarAlpha(ratio, pulse)');
+    expect(plan).toContain('return ratio > 0.01 ? 0.65 + 0.35 * pulse : 0.78;');
   });
 
   it('隐藏规则由场景按各自口径传入：御膳房覆盖对话/卡面/地图/菜单/教学/转场/战斗；慈宁宫 hardPaused/busy', () => {

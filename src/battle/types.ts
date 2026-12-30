@@ -387,6 +387,14 @@ export interface BattleUnit {
   /** 技能等级（技能 id → 等级）；敌人恒为空。 */
   readonly skillLevels?: Readonly<Record<string, number>>;
   /**
+   * 单位自带的技能 id 列表（运行时可选快照）。
+   *
+   * `createBattle` / 动态召唤 / 突围增援统一写入；AI 选招优先读它，再回退
+   * `setup.enemies` / `setup.reserve`，保证不在静态 setup 名单里的动态入场敌人也能正常出招。
+   * 可选字段：旧测试手写夹具省略时按回退链解析，不破坏存档/序列化兼容。
+   */
+  readonly skillIds?: readonly string[];
+  /**
    * 自上次真正出手（技能）以来，自己已经行动过几次；移动/空等都算，出手即清零。
    *
    * 只服务站桩怪（`behavior:'stationary'`）的防僵局规则：够不着目标时它允许
@@ -539,6 +547,11 @@ export interface BattleState {
    */
   /** 玩家成功完成的行动次数（用于战斗中插话触发）。 */
   readonly playerActions?: number;
+  /**
+   * 玩家成功执行的**攻击类**行动次数（普通攻击 / 技能 `attack` / 攻击道具 `attack-item`）。
+   * 移动 / 防御 / 待机 / 使用回复物品 / 落点选择 `post-move` 均不计入；用于 5-A「首次攻击后触发」。
+   */
+  readonly playerAttackActions?: number;
   /** 蒋妃「爱妃懿旨」已召唤次数（也决定下一次召唤的种类：偶数次→太监，奇数次→金吾卫）。 */
   readonly bossSummons?: number;
   /** 金吾卫（`guard-cining`）累计完成的行动次数（突围战撤退判定）。 */

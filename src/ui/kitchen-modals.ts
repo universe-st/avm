@@ -187,7 +187,7 @@ export function openKitchenEndCard(
 
 export function openKitchenExitConfirm(
   mvvm: MVVMPlugin,
-  callbacks: { onTitle: () => void; onClose?: () => void },
+  callbacks: { onTitle: () => void; onClose?: () => void; note?: string },
 ): ModalHandle {
   let modal: ModalHandle | null = null;
   modal = mvvm.modal.open(
@@ -196,7 +196,7 @@ export function openKitchenExitConfirm(
         cardHeader('返回标题？');
 
         Column({ width: 'fill', padding: 22, gap: 14, alignItems: 'stretch' }, () => {
-          Text('返回不会自动存档。「继续游戏」从剧情检查点开始，「读取存档」回到手动保存的位置。', {
+          Text(callbacks.note ?? '返回不会自动存档。「继续游戏」从剧情检查点开始，「读取存档」回到手动保存的位置。', {
             size: 'sm', wrap: true,
             tone: 'muted',
           });

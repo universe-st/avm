@@ -3,10 +3,10 @@ import { CH01_KITCHEN_ASSET_KEYS } from '../assets/keys';
 import { resolveReducedMotion, settings } from '../app/settings';
 import { getViewportPlan } from '../app/viewport';
 import type { ExposureStage } from '../map/core/exposure';
-import { LAYERS, SCREEN_LAYERS } from '../render/layers';
 import { AVM_THEME } from '../theme/theme';
 import { makeSceneText } from './cinematic';
 import {
+  EXPLORE_ALERT_DEPTHS,
   EXPLORE_ALERT_BAR,
   EXPLORE_ALERT_WARNING_TEXT,
   exploreAlertBarAlpha,
@@ -19,6 +19,7 @@ import {
 export {
   EXPLORE_ALERT_ATTACK_TOP_RESERVE,
   EXPLORE_ALERT_BAR,
+  EXPLORE_ALERT_DEPTHS,
   EXPLORE_ALERT_STAGE_COLORS,
   EXPLORE_ALERT_WARNING_TEXT,
   exploreAlertBarAlpha,
@@ -89,29 +90,32 @@ export class ExploreAlertBar {
     options?: { readonly reduced?: () => boolean },
   ) {
     this.reducedOverride = options?.reduced;
+    // 显式分层：border（`LAYERS.cinematic - 10`）→ 胶囊底 plate（`SCREEN_LAYERS.stamp`）
+    // → 眼睛 eye（`SCREEN_LAYERS.stamp + 1`）→ 警示文案（`SCREEN_LAYERS.stamp + 2`）。
+    // 之前 eye 与 graphics 同为 stamp 且 graphics 后创建，0.88 不透明胶囊底把眼睛盖住成黑空壳。
     // 屏幕层：压在驱逐黑幕（letterbox - 10）之上，否则「满格」那一拍看不见。相机转场时必须由场景拉起。
     this.borderGfx = scene.add
       .graphics()
-      .setDepth(LAYERS.cinematic - 10)
+      .setDepth(EXPLORE_ALERT_DEPTHS.border)
       .setScrollFactor(0)
       .setVisible(false);
     this.eye = scene.add
       .image(0, 0, CH01_KITCHEN_ASSET_KEYS.ui.eye)
       .setDisplaySize(EXPLORE_ALERT_BAR.eyeSize, EXPLORE_ALERT_BAR.eyeSize)
       .setScrollFactor(0)
-      .setDepth(SCREEN_LAYERS.stamp)
+      .setDepth(EXPLORE_ALERT_DEPTHS.eye)
       .setVisible(false);
     this.warningText = makeSceneText(scene, 0, 0, EXPLORE_ALERT_WARNING_TEXT, {
       size: 22,
       color: AVM_THEME.colors.text,
-      depth: SCREEN_LAYERS.stamp + 1,
+      depth: EXPLORE_ALERT_DEPTHS.warning,
     })
       .setScrollFactor(0)
       .setVisible(false);
     this.graphics = scene.add
       .graphics()
       .setScrollFactor(0)
-      .setDepth(SCREEN_LAYERS.stamp)
+      .setDepth(EXPLORE_ALERT_DEPTHS.plate)
       .setVisible(false);
   }
 
@@ -218,6 +222,11 @@ export class ExploreAlertBar {
       graphics.fillStyle(color, 0.92 * pulse);
       graphics.fillRoundedRect(x, y, Math.max(6, width * ratio), height, 5);
     }
+    if (!assist) {
+      // 普通模式轨道细描边：surfaceHover 轨道画在深色胶囊底上对比极低，0 警觉时像一条黑空壳。
+      graphics.lineStyle(1.5, AVM_THEME.colors.border, 1);
+      graphics.strokeRoundedRect(x + 0.75, y + 0.75, width - 1.5, height - 1.5, 5);
+    }
     if (assist) {
       // 警觉升高时斜纹加密，危急阶段改为交叉网纹，关闭亮度脉冲。
       const pitch = stage === 'nervous' ? 30 : 16;
@@ -232,7 +241,7 @@ export class ExploreAlertBar {
       graphics.strokeRoundedRect(x, y, width, height, 5);
     }
     for (const mark of [0.55, 0.8]) {
-      graphics.lineStyle(1, AVM_THEME.colors.textMuted, 0.55);
+      graphics.lineStyle(1.5, AVM_THEME.colors.textMuted, assist ? 0.7 : 0.85);
       graphics.lineBetween(x + width * mark, y - 2, x + width * mark, y + height + 2);
     }
     this.eye

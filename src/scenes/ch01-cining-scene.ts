@@ -682,7 +682,7 @@ export class Ch01CiningScene extends UIScene {
     this.cameras.main.fadeIn(this.reduced ? 160 : 320, 233, 229, 220);
     this.ready = true;
     // 检查点 `cining.explore`：进入自由探索即写（预览由 saveProgress 内部直接返回 false，不落盘）。
-    saveProgress('cining.explore', { preview: this.preview });
+    if (!this.fromKunning) saveProgress('cining.explore', { preview: this.preview });
     this.updateVision(0, true);
     this.syncHud();
     this.installDebugHook();

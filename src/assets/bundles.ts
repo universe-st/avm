@@ -1150,7 +1150,8 @@ export const BUNDLES: Record<BundleId, BundleDef> = {
     id: 'ch01.portraits',
     // 2026-11-25：加周全 4 张情绪差分（平常/皱眉/震惊/快乐/尴尬共 5 张），约 5.5 MB。
     // 2026-12-03：加郑卿「睡着」一张（约 0.67 MB），实测约 6.1 MB → 预算上调到 7 MB。
-    budgetKB: 7168,
+    // 2026-12-30：加蒋妃情绪差分 4 张（约 3.1 MB）→ 预算上调到 10.5 MB。
+    budgetKB: 10752,
     dependsOn: ['core'],
     assets: [
       {
@@ -1241,6 +1242,34 @@ export const BUNDLES: Record<BundleId, BundleDef> = {
         url: 'assets/img/character/ch01/portrait_jiangfei.png',
         required: false,
         label: '蒋妃 · 半身立绘（坤宁宫）',
+        tags: ['character', 'portrait'],
+      },
+      {
+        key: 'img.char.portrait.jiangfei_frown',
+        kind: 'image',
+        url: 'assets/img/character/ch01/portrait_jiangfei_frown.png',
+        label: '蒋妃 · 半身立绘（冷怒）',
+        tags: ['character', 'portrait'],
+      },
+      {
+        key: 'img.char.portrait.jiangfei_shocked',
+        kind: 'image',
+        url: 'assets/img/character/ch01/portrait_jiangfei_shocked.png',
+        label: '蒋妃 · 半身立绘（惊愕）',
+        tags: ['character', 'portrait'],
+      },
+      {
+        key: 'img.char.portrait.jiangfei_awkward',
+        kind: 'image',
+        url: 'assets/img/character/ch01/portrait_jiangfei_awkward.png',
+        label: '蒋妃 · 半身立绘（羞恼）',
+        tags: ['character', 'portrait'],
+      },
+      {
+        key: 'img.char.portrait.jiangfei_happy',
+        kind: 'image',
+        url: 'assets/img/character/ch01/portrait_jiangfei_happy.png',
+        label: '蒋妃 · 半身立绘（惊喜红晕）',
         tags: ['character', 'portrait'],
       },
     ],

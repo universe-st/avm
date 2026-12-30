@@ -36,7 +36,7 @@ export const CH01_KUNNING_GATE_BATTLE: BattleSetup = {
     title: CH01_KUNNING_GATE_BATTLE_TITLE,
     target: '金吾卫',
     lines: ['偏门后的甲叶声越来越密——金吾卫越打越多。'],
-    ruleText: '金吾卫每行动 2 次或倒下 1 人就会补上 1 名增援（最多同时 4 名）；撑到第 2 轮就抽身撤离。',
+    ruleText: '目标：牵制金吾卫。金吾卫倒下或每行动 2 次会补员（至多同时 4 人）；金吾卫有效行动满 4 次，或场上满 4 人且增援已至时，借势突围撤退（不判战败、不发经验掉落；已用道具、当前生命与 buff 场次如实结算）。',
   },
   victory: KUNNING_GATE_VICTORY,
   defeat: KUNNING_GATE_DEFEAT,

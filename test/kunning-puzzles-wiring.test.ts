@@ -39,7 +39,9 @@ describe('坤宁宫四狮引泉机关：纯逻辑（手谕门控 / 四狮对齐 
     const state = newKunningState();
     state.edictClue = true;
     expect(canRotateKunningLion(state)).toBe(true);
-    expect(KUNNING_LION_PRESSES).toEqual([3, 2, 2, 1]);
+    expect(KUNNING_LION_PRESSES).toEqual(
+      KUNNING_LION_INITIAL.map((from, i) => ((KUNNING_LION_TARGET[i]! - from) % 4 + 4) % 4),
+    );
     let last: ReturnType<typeof rotateKunningLion> | null = null;
     for (let i = 0; i < 4; i += 1) {
       for (let n = 0; n < (KUNNING_LION_PRESSES[i] ?? 0); n += 1) {
@@ -117,33 +119,51 @@ describe('坤宁宫机关场景接线护栏', () => {
     expect(puzzles).toContain('openInnerGate');
     expect(puzzles).toContain('openYangxinGate');
     expect(puzzles).toContain('ctx.changed()');
-    // 石狮/石渠复用慈宁宫资产与实现，不再程序画狮、不再画爱心
+    // 石狮复用慈宁宫 CiningLionVisual（常态喷水/水流在狮身之上），浅石导水槽替代 CiningWaterways 外圈石钵管网
     expect(puzzles).toContain('CiningLionVisual');
-    expect(puzzles).toContain('CiningWaterways');
+    expect(puzzles).not.toContain('CiningWaterways');
     expect(puzzles).toContain('ensureCiningPuzzleTextures');
-    // 2026-12-30：不再把慈宁宫 320×96 横木板当正殿门扇（关门像横木条），改专用竖向宫门扇并绕门轴收拢。
+    expect(puzzles).toContain('drawFeederWater');
+    // 2026-12-30 UX 返工：专用「单扇叶」160×320 竖高宫门纹理 + 两叶拼装（右叶 flipX）+ 绕外门轴容器 scaleX 收拢。
     expect(puzzles).toContain('KUNNING_GATE_LEAF_TEXTURE');
     expect(puzzles).toContain('ensureKunningGateLeafTexture(this.scene)');
-    expect(puzzles).toContain('setOrigin(h.left ? 0 : 1, 0.5)');
-    expect(puzzles).toContain('setScale(Math.max(0.07, 1 - eased * 0.93), 1)');
+    expect(puzzles).toContain('kunningGateLeafPlacement');
+    expect(puzzles).toContain('kunningGateKnockerWorld');
+    expect(puzzles).toContain('setOrigin(p.originX, p.originY)');
+    expect(puzzles).toContain('leaf.container.setScale(scaleX, 1)');
     expect(puzzles).not.toContain('kunningWoodLeafFace');
     expect(puzzles).not.toContain('closedAngle');
     expect(puzzles).toContain('kunningWaterworksLayout');
     expect(puzzles).not.toContain('drawLionBody');
     expect(puzzles).not.toContain('drawLionBase');
     expect(puzzles).not.toContain('kunning-heart');
+    // 视觉推进 / 立即落位 / 门同步公开契约
+    expect(puzzles).toContain('get lionsSettled(): boolean');
+    expect(puzzles).toContain('updateVisual(dtMs: number): void');
+    expect(puzzles).toContain('forceSettleLionsToState(): void');
+    expect(puzzles).toContain('syncDoorsFromState(instant = true): void');
+    expect(puzzles).toContain('openYangxinGate(animate = true');
+    // 失败转狮不播泉水铃（石碰声），shatterBarrier 默认不重复播 barrierShatter
+    expect(puzzles).toContain('CH01_KITCHEN_ASSET_KEYS.audio.latch');
+    expect(puzzles).toContain('if (options.playSound === true)');
     for (const method of [
       'setClueRevealed(true)',
       'setPoolRevealed(true)',
       'playBarrierBounce()',
       'playDaggerStrike()',
       'playWaterConverge()',
-      'shatterBarrier()',
-      'openInnerGate(true)',
-      'openYangxinGate()',
+      'shatterBarrier(',
+      'openInnerGate(',
+      'openYangxinGate(',
     ]) {
       expect(scene).toContain(method);
     }
+    // 场景已接 updateVisual / forceSettleLionsToState / syncDoorsFromState，且 SFX 单一发声源不叠播
+    expect(scene).toContain('this.puzzles?.updateVisual(');
+    expect(scene).toContain('this.puzzles?.forceSettleLionsToState()');
+    expect(scene).toContain('this.puzzles?.syncDoorsFromState()');
+    expect(scene).toMatch(/shatterBarrier\(\{\s*playSound:\s*false\s*\}\)/);
+    expect(scene).toMatch(/openInnerGate\(true,\s*\{\s*playSound:\s*true\s*\}\)/);
   });
 
   it('偷听 → 废谕 → 手谕：状态顺序门控且不可重复领手谕', () => {
@@ -173,9 +193,9 @@ describe('坤宁宫机关场景接线护栏', () => {
   });
 
   it('4-B 自动大演出：四狮全解后播一次 fountainSolved（含心形/碎膜/开门/蒋妃现身）→ boss 战', () => {
-    expect(scene).toContain('aligned && !state.bossDefeated && !state.jiangfeiForm && !state.completed && !this.solvedCinematicPlayed');
+    expect(scene).toMatch(/aligned && !state\.bossDefeated && !state\.jiangfeiForm && !state\.completed/);
     expect(scene).toContain("this.startScript('fountainSolved'");
-    expect(scene).toMatch(/this\.startScript\('fountainSolved', \(\) => \{[\s\S]{0,260}this\.requestBattle\(\{ mode: 'boss' \}\);/);
+    expect(scene).toMatch(/this\.startScript\('fountainSolved', \(\) => \{[\s\S]{0,420}this\.requestBattle\(\{ mode: 'boss' \}\);/);
     for (const cue of ['water-converge', 'barrier-shatter', 'door-open', 'jiangfei-run', 'jiangfei-freeze', 'guards-rush', 'resolve-grip']) {
       expect(scene).toContain(`'${cue}'`);
     }
@@ -198,7 +218,7 @@ describe('坤宁宫机关场景接线护栏', () => {
     expect(scene).toContain("this.startScript('gatePass'");
     expect(scene).toMatch(/this\.startScript\('gatePass', \(\) => this\.completeGatePass\(\)\)/);
     expect(scene).toContain('completeKunningGate(state)');
-    expect(scene).toMatch(/completeKunningGate\(state\);[\s\S]{0,260}saveProgress\('kunning\.done', \{ preview: this\.preview \}\);/);
+    expect(scene).toMatch(/completeKunningGate\(state\);[\s\S]{0,520}saveProgress\('kunning\.done', \{ preview: this\.preview \}\);/);
     expect(scene).toContain('openEndingCard()');
     expect(scene).toContain('openKunningEndingCard');
   });
@@ -210,7 +230,7 @@ describe('坤宁宫机关场景接线护栏', () => {
     expect(puzzles).toContain('KUNNING_NOTICES.lionLocked');
     expect(puzzles).toContain('KUNNING_ACTIONS.rotateLion');
     expect(KUNNING_ACTIONS.rotateLion).toBe('转动石狮');
-    expect(KUNNING_NOTICES.lionsSolved).toContain('朱门');
+    expect(KUNNING_NOTICES.lionsSolved).toContain('莲池');
   });
 
   it('overhead 纵深：22 段由 kunningOverheadChunks 切成 ≤4×4 格块，深度走 characterDepth，雾态与 explored 同源', () => {

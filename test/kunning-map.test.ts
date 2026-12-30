@@ -6,6 +6,7 @@ import {
   KUNNING_COLS,
   KUNNING_GATES,
   KUNNING_PATROLS,
+  KUNNING_PAPER_PILES,
   KUNNING_POINTS,
   KUNNING_PROPS,
   KUNNING_ROOM,
@@ -19,7 +20,8 @@ import {
   type KunningRoomState,
 } from '../src/map/rooms/ch01-kunning';
 import { isWalkableTile, reachableTiles, validateRoom } from '../src/map/core/room';
-import { KUNNING_LION_COUNT, KUNNING_LION_ORDER, KUNNING_LION_TARGET } from '../src/map/core/kunning-puzzle';
+import { KUNNING_LION_COUNT, KUNNING_LION_INITIAL, KUNNING_LION_ORDER, KUNNING_LION_TARGET } from '../src/map/core/kunning-puzzle';
+import { KUNNING_LION_BOWLS_TILE, kunningFeederChannels, kunningWaterworksLayout } from '../src/world/kunning-waterworks';
 import { KUNNING_ASSET_KEYS } from '../src/assets/keys';
 import {
   KUNNING_MAP_BLOCKS,
@@ -134,9 +136,13 @@ describe('坤宁宫宫阙地图：契约点位、门格与地形', () => {
     expect(KUNNING_ROOM_ASCII).toHaveLength(88);
     for (const line of KUNNING_ROOM_ASCII) expect(line).toHaveLength(64);
     expect(validateKunningData()).toEqual([]);
-    expect(validateRoom(KUNNING_ROOM)).toEqual([]);
+    // 契约把出生点从 P 北移至 [32,84]、ASCII P 留在返回慈宁宫门洞标记格 [32,86]；通用 validateRoom 假定 spawn 必在 P 上，
+    // 故只豁免这一条 spawn-at-P 约定，其余通用校验必须零错误（本房间专属 validateKunningData 已零错误）。
+    expect(validateRoom(KUNNING_ROOM).filter((e) => !e.includes('必须落在 P 上'))).toEqual([]);
 
-    expect(KUNNING_POINTS.spawn).toEqual([32, 86]);
+    expect(KUNNING_POINTS.spawn).toEqual([32, 84]);
+    expect(KUNNING_ROOM.spawn.at).toEqual([32, 84]);
+    expect(KUNNING_ROOM.spawn.at).not.toEqual(KUNNING_POINTS.ciningReturn);
     expect(KUNNING_POINTS.ciningReturn).toEqual([32, 86]);
     expect(KUNNING_POINTS.frontPoolCenter).toEqual([32, 44]);
     expect(KUNNING_POINTS.innerGate).toEqual([32, 22]);
@@ -144,8 +150,8 @@ describe('坤宁宫宫阙地图：契约点位、门格与地形', () => {
     expect(KUNNING_POINTS.eavesdrop).toEqual([12, 51]);
     expect(KUNNING_POINTS.eavesdropWall).toEqual([14, 51]);
     expect(KUNNING_POINTS.wastePile).toEqual([56, 47]);
-    expect(KUNNING_POINTS.drafts).toEqual([[52, 44], [46, 39], [51, 56]]);
-    expect(KUNNING_POINTS.southWestSafe).toEqual([10, 79]);
+    expect(KUNNING_POINTS.drafts).toEqual([[47, 41], [51, 45], [59, 49], [50, 56], [55, 56]]);
+    expect(KUNNING_POINTS.southWestSafe).toEqual([10, 80]);
     expect(KUNNING_POINTS.bossDefeatRespawn).toEqual([32, 50]);
     expect(KUNNING_POINTS.lions).toEqual([[29, 37], [35, 37], [35, 51], [29, 51]]);
 
@@ -192,7 +198,7 @@ describe('坤宁宫宫阙地图：契约点位、门格与地形', () => {
           expect(t).not.toBe('x');
           expect(t).not.toBe('w');
         }
-        if (t === 'g') expect(a === '.' || a === 'o').toBe(true);
+        if (t === 'g') expect(a).toBe('o');
         if (t === 'f') fCount += 1;
       }
     }
@@ -238,10 +244,10 @@ describe('坤宁宫宫阙地图：契约点位、门格与地形', () => {
       expect(m.title).toBe(z.title);
       expect(m.rect).toEqual([c0 * 96, r0 * 96, (c1 + 1) * 96, (r1 + 1) * 96]);
     }
-    // poolCore 覆盖 4 狮与 4 碗
+    // poolCore 覆盖 4 狮与 4 条入池石槽干岸段
     const pool = KUNNING_ZONES.find((z) => z.id === 'poolCore')!.rect;
     for (const [c, r] of KUNNING_POINTS.lions) expect(inRect(c, r, pool)).toBe(true);
-    for (const [c, r] of ([[29, 34], [38, 37], [35, 54], [26, 51]] as Array<[number, number]>)) expect(inRect(c, r, pool)).toBe(true);
+    for (const [c, r] of ([[29, 38], [35, 38], [35, 50], [29, 50]] as Array<[number, number]>)) expect(inRect(c, r, pool)).toBe(true);
   });
 });
 
@@ -251,7 +257,8 @@ describe('坤宁宫四狮：4 狮座、4 邻格、御桥与四渠四碗干砖保
   it('4 座石狮座为 o，各自上下左右 4 邻格全关基准可站', () => {
     expect(KUNNING_LION_COUNT).toBe(4);
     expect(KUNNING_LION_ORDER).toEqual(['northWest', 'northEast', 'southEast', 'southWest']);
-    expect(KUNNING_LION_TARGET).toEqual([0, 1, 2, 3]);
+    expect(KUNNING_LION_TARGET).toEqual([2, 2, 0, 0]);
+    expect(KUNNING_LION_INITIAL).toEqual([1, 0, 3, 2]);
     expect(KUNNING_POINTS.lions).toHaveLength(4);
     for (const [c, r] of KUNNING_POINTS.lions) {
       expect(KUNNING_ROOM_ASCII[r]![c]).toBe('o');
@@ -263,50 +270,47 @@ describe('坤宁宫四狮：4 狮座、4 邻格、御桥与四渠四碗干砖保
     }
   });
 
-  it('四渠（outlet→bowl 直线与指定渠段）及四碗与 4 邻格全部干砖 s/o/t 且无 w/b', () => {
-    const bowls: Array<[number, number]> = [[29.5, 34.8], [38.6, 37.5], [35.5, 54.4], [26.4, 51.5]];
-    const heading: Array<[number, number]> = [[0, -1], [1, 0], [0, 1], [-1, 0]];
-    const channelDry = new Set<string>();
-    for (let i = 0; i < 4; i += 1) {
-      const [lc, lr] = KUNNING_POINTS.lions[i]!;
-      const [hx, hy] = heading[i]!;
-      const ox = lc + 0.5 + hx * 0.69;
-      const oy = lr + 0.5 + hy * 0.69;
-      const [bx, by] = bowls[i]!;
-      const steps = Math.ceil(Math.max(Math.abs(bx - ox), Math.abs(by - oy)) * 32) + 1;
-      for (let s = 0; s <= steps; s += 1) {
-        const u = s / steps;
-        channelDry.add(key(Math.floor(ox + (bx! - ox) * u), Math.floor(oy + (by! - oy) * u)));
-      }
-      const bc = Math.floor(bx);
-      const br = Math.floor(by);
-      const around: Array<[number, number]> = [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]];
-      for (const [dc, dr] of around) {
-        const cc = bc + dc;
-        const rr = br + dr;
-        expect(KUNNING_ROOM_ASCII[rr]![cc]).toBe('.');
-        expect(['s', 'o', 't']).toContain(KUNNING_TERRAIN[rr]![cc]);
-      }
-    }
-    // Lead 指定渠段（扣除狮座本身的 o）
-    const extra: Array<[number, number]> = [
-      ...[34, 35, 36].map((r) => [29, r] as [number, number]),
-      [29, 37], [30, 37],
-      ...[35, 36, 37, 38, 39].map((c) => [c, 37] as [number, number]),
-      ...[51, 52, 53, 54, 55].map((r) => [35, r] as [number, number]),
-      ...[26, 27, 28, 29].map((c) => [c, 51] as [number, number]),
-    ];
-    for (const [c, r] of extra) channelDry.add(key(c, r));
+  it('废弃四碗与溢流外框（bowls/spillPaths 恒空），4 条 kunningFeederChannels 干岸起止、落水点在对应池 w 内', () => {
+    expect(KUNNING_LION_BOWLS_TILE).toEqual([]);
+    const layout = kunningWaterworksLayout(closedRoom, 96);
+    expect(layout.bowls).toEqual([]);
+    expect(layout.spillPaths).toEqual([]);
+    expect(layout.feeders).toHaveLength(4);
 
-    const lionSet = new Set(KUNNING_POINTS.lions.map(([c, r]) => key(c, r)));
-    for (const k of channelDry) {
-      if (lionSet.has(k)) continue;
-      const [c, r] = k.split(',').map(Number) as [number, number];
-      expect(KUNNING_ROOM_ASCII[r]![c]).toBe('.');
-      expect(['s', 'o', 't']).toContain(KUNNING_TERRAIN[r]![c]);
-      expect(KUNNING_TERRAIN[r]![c]).not.toBe('w');
-      expect(KUNNING_TERRAIN[r]![c]).not.toBe('b');
-      expect(walk(closedRoom, c, r)).toBe(true);
+    const feeders = kunningFeederChannels(closedRoom, 96);
+    expect(feeders).toHaveLength(4);
+    const expectedPond = [0, 1, 1, 0]; // NW/SW → 西池 0；NE/SE → 东池 1
+    for (let i = 0; i < 4; i += 1) {
+      const f = feeders[i]!;
+      expect(f.lionIndex).toBe(i);
+      expect(f.dir).toBe(KUNNING_LION_TARGET[i]);
+      expect(f.pondIndex).toBe(expectedPond[i]);
+      expect(f.cells.length).toBeGreaterThan(0);
+      // start / end / 石槽覆盖格全在干岸（非水 w、非 o 障碍、可走）
+      for (const pt of [f.start, f.end]) {
+        const c = Math.floor(pt.x / 96);
+        const r = Math.floor(pt.y / 96);
+        expect(KUNNING_TERRAIN[r]![c]).not.toBe('w');
+        expect(KUNNING_ROOM_ASCII[r]![c]).toBe('.');
+        expect(walk(closedRoom, c, r)).toBe(true);
+      }
+      for (const [c, r] of f.cells) {
+        expect(KUNNING_TERRAIN[r]![c]).not.toBe('w');
+        expect(KUNNING_ROOM_ASCII[r]![c]).toBe('.');
+        expect(walk(closedRoom, c, r)).toBe(true);
+      }
+      // poolPoint 落在对应莲池水面 w 内且在 pondRects[f.pondIndex] 矩形内
+      const pc = Math.floor(f.poolPoint.x / 96);
+      const pr = Math.floor(f.poolPoint.y / 96);
+      expect(KUNNING_TERRAIN[pr]![pc]).toBe('w');
+      expect((pc < 32 ? 0 : 1)).toBe(f.pondIndex);
+      const prRect = layout.pondRects[f.pondIndex]!;
+      expect(f.poolPoint.x).toBeGreaterThanOrEqual(prRect.x);
+      expect(f.poolPoint.x).toBeLessThan(prRect.x + prRect.width);
+      expect(f.poolPoint.y).toBeGreaterThanOrEqual(prRect.y);
+      expect(f.poolPoint.y).toBeLessThan(prRect.y + prRect.height);
+      // 石槽不跨御桥、不占狮座格
+      for (const [c, r] of f.cells) expect(KUNNING_TERRAIN[r]![c]).not.toBe('b');
     }
   });
 });
@@ -333,6 +337,7 @@ describe('坤宁宫 15 种立物与探针防空气墙硬护栏', () => {
     expect(count('tree-bloom')).toBeGreaterThanOrEqual(3);
     // 固定废谕堆
     expect(KUNNING_PROPS.find((p) => p.name === 'edict-pile')?.at).toEqual([55, 46]);
+    for (const p of KUNNING_PROPS.filter((p) => p.name === 'edict-pile')) expect([p.w, p.h]).toEqual([144, 94]);
     expect(KUNNING_ROOM_ASCII[46]![55]).toBe('o');
     // 海棠盛花不少于枯枝点缀
     expect(count('tree-bloom')).toBeGreaterThan(count('tree-bare'));
@@ -365,9 +370,14 @@ describe('坤宁宫 15 种立物与探针防空气墙硬护栏', () => {
     }
   });
 
-  it('立物探针全在 #/o（不落任何可走格/门格/巡逻路径），每个 o 被水/立物探针/狮座覆盖', () => {
-    const closedRoom = kunningRoom({ innerOpen: false, yangxinOpen: false });
-    const probeSet = new Set<string>();
+  it('方案 A 探针契约：非树 probes=底座探针全在 o 且不压巡逻；树 probes 供树冠遮挡不入碰撞 o；o 与水/g/狮座/底座一一对应', () => {
+    const manifest = JSON.parse(
+      readFileSync(join(ROOT, '.evidence/kunning-map/map-manifest.json'), 'utf8'),
+    ) as { baseProbeCells: Array<[number, number]> };
+    const baseProbeSet = new Set(manifest.baseProbeCells.map(([c, r]) => key(c, r)));
+    expect(baseProbeSet.size).toBe(84);
+
+    const nonTreeProbeSet = new Set<string>();
     const patrolCells = new Set<string>();
     for (const p of KUNNING_PATROLS) for (const [c, r] of patrolSegmentCells(p.path)) patrolCells.add(key(c, r));
 
@@ -375,49 +385,90 @@ describe('坤宁宫 15 种立物与探针防空气墙硬护栏', () => {
       expect(s.probes.length).toBeGreaterThan(0);
       expect(s.x).toBe((s.col + 0.5) * 96);
       expect(s.y).toBe((s.row + 1) * 96);
+      const isTree = s.name === 'tree-bloom' || s.name === 'tree-bare';
       for (const pr of s.probes) {
         expect(pr.col).toBeGreaterThanOrEqual(0);
         expect(pr.col).toBeLessThan(W);
         expect(pr.row).toBeGreaterThanOrEqual(0);
         expect(pr.row).toBeLessThan(H);
-        const ch = KUNNING_ROOM_ASCII[pr.row]![pr.col];
-        expect(ch === '#' || ch === 'o').toBe(true);
-        expect(patrolCells.has(key(pr.col, pr.row))).toBe(false);
-        probeSet.add(key(pr.col, pr.row));
+        if (!isTree) {
+          expect(KUNNING_ROOM_ASCII[pr.row]![pr.col]).toBe('o');
+          expect(patrolCells.has(key(pr.col, pr.row))).toBe(false);
+          nonTreeProbeSet.add(key(pr.col, pr.row));
+        }
       }
     }
+
+    // 全部底座探针（含树根底座）都在 ASCII 'o' 且不占巡逻路径
+    for (const [c, r] of manifest.baseProbeCells) {
+      expect(KUNNING_ROOM_ASCII[r]![c]).toBe('o');
+      expect(patrolCells.has(key(c, r))).toBe(false);
+    }
+
     const waterSet = new Set<string>();
+    const grassSet = new Set<string>();
     for (let r = 0; r < H; r += 1) {
-      for (let c = 0; c < W; c += 1) if (KUNNING_TERRAIN[r]![c] === 'w') waterSet.add(key(c, r));
+      for (let c = 0; c < W; c += 1) {
+        if (KUNNING_TERRAIN[r]![c] === 'w') waterSet.add(key(c, r));
+        if (KUNNING_TERRAIN[r]![c] === 'g') grassSet.add(key(c, r));
+      }
     }
     const lionSet = new Set(KUNNING_POINTS.lions.map(([c, r]) => key(c, r)));
+    const nonWaterGrassLionO = new Set<string>();
     for (let r = 0; r < H; r += 1) {
       for (let c = 0; c < W; c += 1) {
         if (KUNNING_ROOM_ASCII[r]![c] !== 'o') continue;
         const k = key(c, r);
-        expect(probeSet.has(k) || waterSet.has(k) || lionSet.has(k)).toBe(true);
+        if (waterSet.has(k) || grassSet.has(k) || lionSet.has(k)) {
+          // 水 w、花圃 g（全为 o）、狮座本身即合法 o 来源；其余 o 必须来自接地底座探针
+          continue;
+        }
+        nonWaterGrassLionO.add(k);
+        expect(baseProbeSet.has(k)).toBe(true);
       }
     }
-    // 立物探针不占狮座 4 邻格（保证 4 狮周围清爽无立物根压）
+    // 底座探针落在非水非 g 非狮区域的并集与这些 o 完全相等（不漏造、不多造）
+    const dryBaseProbeSet = new Set<string>();
+    for (const k of baseProbeSet) if (!waterSet.has(k) && !grassSet.has(k) && !lionSet.has(k)) dryBaseProbeSet.add(k);
+    expect([...dryBaseProbeSet].sort()).toEqual([...nonWaterGrassLionO].sort());
+
+    // 非树碰撞底座探针不落在狮座 4 邻格
     for (const [lc, lr] of KUNNING_POINTS.lions) {
       for (const [dc, dr] of DIRS) {
-        expect(probeSet.has(key(lc + dc, lr + dr))).toBe(false);
+        expect(nonTreeProbeSet.has(key(lc + dc, lr + dr))).toBe(false);
+        expect(baseProbeSet.has(key(lc + dc, lr + dr))).toBe(false);
       }
     }
-    void closedRoom;
   });
 
-  it('5 个废稿纸堆贴近 drafts 三点（每点 3.2 格内有纸堆，且点本身可站）', () => {
+  it('KUNNING_PAPER_PILES 6 项与立物/points.drafts 对齐，各 standAt 可站且最近邻纸堆是自身', () => {
     const closedRoom = kunningRoom({ innerOpen: false, yangxinOpen: false });
-    const boxes = KUNNING_PROPS.filter((p) => p.name === 'edict-pile' && !(p.at[0] === 55 && p.at[1] === 46));
-    expect(boxes).toHaveLength(5);
-    for (const b of boxes) expect([b.w, b.h]).toEqual([144, 94]);
-    for (const [dc, dr] of KUNNING_POINTS.drafts) {
-      expect(walk(closedRoom, dc, dr)).toBe(true);
-      expect(KUNNING_ROOM_ASCII[dr]![dc]).toBe('.');
-      const near = boxes.some((b) => Math.hypot(b.at[0] - dc, b.at[1] - dr) <= 3.2);
-      expect(near).toBe(true);
+    expect(KUNNING_PAPER_PILES).toHaveLength(6);
+    expect(KUNNING_PAPER_PILES.map((p) => p.id)).toEqual(['waste', 'draft.1', 'draft.2', 'draft.3', 'draft.4', 'draft.5']);
+    expect(KUNNING_PAPER_PILES.map((p) => p.draftIndex)).toEqual([null, 0, 1, 2, 3, 4]);
+    for (const pile of KUNNING_PAPER_PILES) {
+      const prop = KUNNING_PROPS[pile.propIndex]!;
+      expect(prop.name).toBe('edict-pile');
+      expect([prop.w, prop.h]).toEqual([144, 94]);
+      expect(prop.at).toEqual([...pile.pileAt]);
+      expect(pile.standAt).not.toEqual(pile.pileAt);
+      const [sc, sr] = pile.standAt;
+      expect(KUNNING_ROOM_ASCII[sr]![sc]).toBe('.');
+      expect(walk(closedRoom, sc, sr)).toBe(true);
+      // standAt 到自身 pileAt 的距离是所有纸堆 pileAt 中最近的
+      const dists = KUNNING_PAPER_PILES.map((other) => Math.hypot(sc - other.pileAt[0], sr - other.pileAt[1]));
+      const selfDist = Math.hypot(sc - pile.pileAt[0], sr - pile.pileAt[1]);
+      expect(selfDist).toBeLessThan(Math.min(...dists.filter((d) => d > selfDist)));
+      for (const d of dists) expect(selfDist).toBeLessThanOrEqual(d);
+      if (pile.draftIndex !== null) {
+        expect(KUNNING_POINTS.drafts[pile.draftIndex]).toEqual([...pile.standAt]);
+        expect(KUNNING_ROOM_ASCII[sr]![sc]).toBe('.');
+      }
     }
+    const mainPile = KUNNING_PAPER_PILES[0]!;
+    expect(mainPile.kind).toBe('edict');
+    expect(mainPile.pileAt).toEqual([55, 46]);
+    expect(KUNNING_PAPER_PILES.slice(1).every((p) => p.kind === 'draft')).toBe(true);
   });
 
   it('2026-12-30 再修护栏：石碑彻底退场、5 个放大宝箱改废稿纸堆、西南花圃补角且旧占位格全开放', () => {
@@ -518,10 +569,12 @@ describe('坤宁宫可达性与连通性（全关基准 / 动态门）', () => {
   });
 });
 
-describe('坤宁宫 22 宝箱与 12 巡逻硬护栏', () => {
+describe('坤宁宫 22 宝箱与 13 巡逻硬护栏', () => {
   const closedReach = reach({ innerOpen: false, yangxinOpen: false });
-  const probeSet = new Set<string>();
-  for (const s of KUNNING_MAP_STANDEES) for (const p of s.probes) probeSet.add(key(p.col, p.row));
+  const manifest = JSON.parse(
+    readFileSync(join(ROOT, '.evidence/kunning-map/map-manifest.json'), 'utf8'),
+  ) as { baseProbeCells: Array<[number, number]> };
+  const probeSet = new Set<string>(manifest.baseProbeCells.map(([c, r]) => key(c, r)));
 
   it('22 箱 id 不变、全关可站可达、两两欧氏距离 ≥5、不压立物/不邻狮座、尽量贴墙/立物', () => {
     expect(KUNNING_CHESTS).toHaveLength(22);
@@ -556,14 +609,15 @@ describe('坤宁宫 22 宝箱与 12 巡逻硬护栏', () => {
     }
   });
 
-  it('12 巡逻 id/kind/label 不变，路径轴对齐且全关基准可走、不穿墙/立物/水池/御桥/狮座、不进泉池区', () => {
-    expect(KUNNING_PATROLS).toHaveLength(12);
+  it('13 巡逻 id/kind/label 不变，路径轴对齐且全关基准可走、不穿墙/立物/水池/御桥/狮座、不进泉池区', () => {
+    expect(KUNNING_PATROLS).toHaveLength(13);
     const expectedIds = [
       'south.0', 'south.1', 'south.2', 'hydrangea', 'west.alley', 'backlane.guard',
       'edict.eunuch', 'edict.guard.0', 'edict.guard.1', 'court.eunuch', 'court.guard.0', 'court.guard.1',
+      'yangxin.eunuch',
     ];
     expect(KUNNING_PATROLS.map((p) => p.id)).toEqual(expectedIds);
-    expect(KUNNING_PATROLS.filter((p) => p.kind === 'phantom')).toHaveLength(7);
+    expect(KUNNING_PATROLS.filter((p) => p.kind === 'phantom')).toHaveLength(8);
     expect(KUNNING_PATROLS.filter((p) => p.kind === 'guard')).toHaveLength(5);
     const poolZone = KUNNING_ZONES.find((z) => z.id === 'poolCore')!.rect;
     const forbiddenPoints = new Set<string>([
@@ -586,6 +640,15 @@ describe('坤宁宫 22 宝箱与 12 巡逻硬护栏', () => {
         expect(KUNNING_TERRAIN[r]![c]).not.toBe('b');
         expect(inRect(c, r, poolZone)).toBe(false);
         expect(forbiddenPoints.has(key(c, r))).toBe(false);
+      }
+      if (p.id === 'yangxin.eunuch') {
+        expect(p.path).toEqual([[58, 26], [59, 26]]);
+        expect(p.speed).toBe(85);
+        expect(p.pauseMs).toBe(1500);
+        // 巡逻点位于偏门 2.4 格交互触发圈之外，不会把玩家堵死在偏门口
+        for (const [pc, pr] of p.path) {
+          expect(Math.hypot(pc - KUNNING_POINTS.yangxinGate[0], pr - KUNNING_POINTS.yangxinGate[1])).toBeGreaterThan(4);
+        }
       }
       if (p.id === 'west.alley') {
         for (const [c, r] of cells) {

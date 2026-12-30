@@ -95,8 +95,10 @@ function xiaobai(text: string, emo?: PortraitEmotion): DialogueLine {
     : { speaker: '小白', text, portraitEmotion: emo };
 }
 
-function jiangfei(text: string): DialogueLine {
-  return { speaker: '蒋妃', text };
+function jiangfei(text: string, emo?: PortraitEmotion): DialogueLine {
+  return emo === undefined
+    ? { speaker: '蒋妃', text }
+    : { speaker: '蒋妃', text, portraitEmotion: emo };
 }
 
 function jiangfeiForm(text: string, emo?: PortraitEmotion): DialogueLine {
@@ -260,7 +262,7 @@ export const KUNNING_SCRIPT: Readonly<Record<KunningScriptId, KunningScriptSegme
     say('opening-3', zhou('先找个落单太监借身行头，再去瞧瞧老郑。')),
     say(
       'opening-4',
-      systemNote('先在宫外横街从背后偷袭一名太监并保持伪装，再前往东北方向的养心殿偏门。'),
+      systemNote('提示：太监行头只能维持 10 秒。去东北偏门外巷背刺落单太监借衣，趁伪装未散去偏门。'),
     ),
   ]),
 
@@ -365,7 +367,7 @@ export const KUNNING_SCRIPT: Readonly<Record<KunningScriptId, KunningScriptSegme
     say(
       'edictPile-7',
       zhou(
-        '（破案了：那小子暗恋的人就在这坤宁宫。怪不得一提「蒋」字，脸就红得跟猴屁股似的——情书不敢送，在墙外写了一座山！）',
+        '（情书写了撕、撕了写，连一封都不敢往外送。老郑啊老郑，你这皇帝当得连递张纸条的胆子都没有！）',
         'awkward',
       ),
     ),
@@ -375,12 +377,12 @@ export const KUNNING_SCRIPT: Readonly<Record<KunningScriptId, KunningScriptSegme
     cueBeat('clueFound-cue-closeup', KUNNING_CUES.clueCloseup),
     say(
       'clueFound-1',
-      zhou('正面是墨团涂掉的情书……背面倒干净，用朱笔画了一方池子、四个小圈，圈外各拖了一道朱线。', 'frown'),
+      zhou('正面是涂成一团的情书，背面倒干净——朱笔画着两方莲池，中间隔着座桥，四边各一个小圈，圈旁各一道朱线箭头。', 'frown'),
     ),
     say(
       'clueFound-2',
       xiaobai(
-        '比对前庭布局：方池与中轴石桥对应莲池，四个圈对应桥畔四尊镇水石狮。圈外朱线标示狮口应朝的方向——按线转狮，水才能入渠。',
+        '两方竖池夹着中轴御桥，四个小圈就是池畔四尊石狮。圈旁朱线箭头指向哪边，狮口就往哪边喷水——把水引进莲池，内门自然就开了。',
         'thinking',
       ),
     ),
@@ -393,21 +395,21 @@ export const KUNNING_SCRIPT: Readonly<Record<KunningScriptId, KunningScriptSegme
     ),
     cueBeat('clueFound-cue-water', KUNNING_CUES.waterMurmur),
     cueBeat('clueFound-cue-pool', KUNNING_CUES.poolReveal),
-    say('clueFound-4', systemNote('回到坤宁宫前庭莲池，按朱笔图样上的短线方向转动四尊石狮，引水入渠。')),
+    say('clueFound-4', systemNote('回到坤宁宫前庭莲池，按手谕上的朱线箭头转动四尊石狮，引水入池。')),
   ]),
 
   // ---------------------------------------------------------------- 第 4 幕
   fountainIntro: buildSegment('fountainIntro', [
     cueBeat('fountainIntro-cue-pool', KUNNING_CUES.poolReveal),
     cueBeat('fountainIntro-cue-lions', KUNNING_CUES.lionTurn),
-    say('fountainIntro-1', zhou('四头狮子喷是喷得挺欢，水全滋在渠外头！石渠干得冒烟，莲池里的石莲盂也空着。', 'frown')),
+    say('fountainIntro-1', zhou('四头狮子喷是喷得挺欢，水全滋在岸石外头了！渠里干得冒烟，莲池一滴水也接不到。', 'frown')),
     say(
       'fountainIntro-2',
-      zhou('纸背面的朱线跟狮口朝向肯定是对应的——把四道短线比对准，水才能顺着石渠引进莲池。'),
+      zhou('手谕画的就是前庭俯瞰：两方莲池并排，中间那座桥就是眼前的御桥。四个圈对应四只石狮，圈旁箭头指着水该去的方向。'),
     ),
     say(
       'fountainIntro-3',
-      xiaobai('确认。图样方池与四圈对应莲池四狮，朱线即狮口目标朝向。建议逐尊比对转动，令四渠同时通水。', 'thinking'),
+      xiaobai('把中轴御桥当作图样正中：西池上下两圈对应西边两只石狮，东池上下两圈对应东边两只石狮。逐尊让箭头对准莲池，水就能进池。', 'thinking'),
     ),
     say('fountainIntro-4', zhou('老郑啊老郑，想请姑娘出来看园子，偏要绕这么大一圈机关。写封信递过去会累着你吗？', 'happy')),
   ]),
@@ -416,11 +418,11 @@ export const KUNNING_SCRIPT: Readonly<Record<KunningScriptId, KunningScriptSegme
     cueBeat('fountainSolved-cue-converge', KUNNING_CUES.waterConverge),
     cueBeat('fountainSolved-cue-shatter', KUNNING_CUES.barrierShatter),
     cueBeat('fountainSolved-cue-door', KUNNING_CUES.doorOpen),
-    say('fountainSolved-1', zhou('成了！四条石渠一起通水了，莲池水光大亮——咦？内门那边怎么有动静？', 'happy')),
+    say('fountainSolved-1', zhou('成了！四股水全引进莲池了——咦？正殿内门那边怎么有动静？', 'happy')),
     cueBeat('fountainSolved-cue-run', KUNNING_CUES.jiangfeiRun),
     cueBeat('fountainSolved-cue-freeze', KUNNING_CUES.jiangfeiFreeze),
-    say('fountainSolved-2', jiangfei('……陛下？怎么会是你……不，你不是陛下。')),
-    say('fountainSolved-3', jiangfei('你是何人？竟敢窥破这坤宁宫的机关？')),
+    say('fountainSolved-2', jiangfei('……陛下？怎么会是你……不，你不是陛下。', 'shocked')),
+    say('fountainSolved-3', jiangfei('你是何人？竟敢窥破这坤宁宫的机关？', 'frown')),
     say(
       'fountainSolved-4',
       zhou(
@@ -439,9 +441,10 @@ export const KUNNING_SCRIPT: Readonly<Record<KunningScriptId, KunningScriptSegme
       'fountainSolved-6',
       jiangfei(
         '休得胡言！陛下身边何曾有过你这等来历不明的人？连陛下亲手设下的引泉机关都被你破开，分明是居心叵测的危险刺客！',
+        'frown',
       ),
     ),
-    say('fountainSolved-7', jiangfei('来人！护驾！')),
+    say('fountainSolved-7', jiangfei('来人！护驾！', 'shocked')),
     cueBeat('fountainSolved-cue-rush', KUNNING_CUES.guardsRush),
   ]),
 
@@ -454,8 +457,8 @@ export const KUNNING_SCRIPT: Readonly<Record<KunningScriptId, KunningScriptSegme
         'frown',
       ),
     ),
-    say('bossTalkA-2', jiangfei('住口！本宫的名讳也是你能叫的？什么意识能量，全是一派荒唐妖言！')),
-    say('bossTalkA-3', jiangfei('你们几个，给本宫擒住这贼子，交由陛下发落！')),
+    say('bossTalkA-2', jiangfei('住口！本宫的名讳也是你能叫的？什么意识能量，全是一派荒唐妖言！', 'frown')),
+    say('bossTalkA-3', jiangfei('你们几个，给本宫擒住这贼子，交由陛下发落！', 'frown')),
     say('bossTalkA-4', zhou('（怎么油盐不进啊……）', 'awkward')),
   ]),
 
@@ -463,7 +466,7 @@ export const KUNNING_SCRIPT: Readonly<Record<KunningScriptId, KunningScriptSegme
     say('bossTalkB-1', zhou('这儿要真是什么皇宫，哪来穿我这身衣服的？', 'frown')),
     say(
       'bossTalkB-2',
-      jiangfei('妖术幻化出来的衣裳罢了！休想动摇本宫分毫，本宫绝不会让你靠近陛下！'),
+      jiangfei('妖术幻化出来的衣裳罢了！休想动摇本宫分毫，本宫绝不会让你靠近陛下！', 'awkward'),
     ),
     say('bossTalkB-3', xiaobai('警告：停止无意义的说服尝试。')),
     say(
@@ -493,7 +496,7 @@ export const KUNNING_SCRIPT: Readonly<Record<KunningScriptId, KunningScriptSegme
     say('bossFinish-3', jiangfeiForm('那还等什么？走，去养心殿！')),
     say(
       'bossFinish-4',
-      systemNote('坤宁宫已探索完成。以「蒋妃」身份前往东北方向的养心殿偏门。'),
+      systemNote('已获得蒋妃的稳态样貌。以「蒋妃」身份前往东北方向的养心殿偏门。'),
     ),
   ]),
 
@@ -503,17 +506,17 @@ export const KUNNING_SCRIPT: Readonly<Record<KunningScriptId, KunningScriptSegme
     cueBeat('gatePass-cue-spears', KUNNING_CUES.spearsDown),
     say('gatePass-1', jinwuA('蒋妃娘娘万福！您怎么亲自来了？')),
     say('gatePass-2', jiangfeiForm('咳……本宫有要事求见陛下。把门打开。')),
-    say('gatePass-3', jinwuA('是！娘娘请！（转身朝门内挥手）开门——蒋妃娘娘到！')),
+    say('gatePass-3', jinwuA('是！娘娘请！开门——蒋妃娘娘到！')),
     cueBeat('gatePass-cue-gate', KUNNING_CUES.gateOpenGold),
     say('gatePass-4', jinwuB('娘娘慢走！')),
     say('gatePass-5', jiangfeiForm('（这就混进来了？步子得稳，嗓子也得端住……）')),
     say(
       'gatePass-6',
-      xiaobai('提醒：门禁已通过。养心殿内可能有更高级别的矿工，保持伪装，不要露馅。'),
+      xiaobai('提醒：偏门禁制已解除。前方养心殿深处尚未探明，保持身份行迹，谨慎前行。'),
     ),
     say('gatePass-7', jiangfeiForm('（老郑，我来了。）')),
+    say('gatePass-8', systemNote('养心殿偏门已通过。前方养心殿尚未开放，可继续探索坤宁宫或返回慈宁宫。')),
     cueBeat('gatePass-cue-fade', KUNNING_CUES.fadeWhite),
-    say('gatePass-8', systemNote('养心殿偏门已通过。本节结束。')),
   ]),
 
   // ---------------------------------------------------------------- 补充：带废谕去门岗被拒
@@ -525,11 +528,54 @@ export const KUNNING_SCRIPT: Readonly<Record<KunningScriptId, KunningScriptSegme
       'gateEdictRejected-3',
       jinwu('通融个鬼！连个御玺印都没有，背面还画着鬼画符——这也配叫手谕？门岗只认盖御玺的正本，再不滚连你一块儿拿下！'),
     ),
-    say('gateEdictRejected-4', zhou('（果然不认……难怪只能去转那四尊狮子。老郑，你写废的纸比你本人还不受待见。）', 'frown')),
+    say('gateEdictRejected-4', zhou('（白搭，门岗只认正本。看来直接递废纸敲门这条路是走不通了。）', 'frown')),
   ]),
 };
 
 /** 每段句数/拍数速查表（与 `KUNNING_SCRIPT` 同源派生，测试逐段钉死）。 */
+/** 5 份可选废稿彩蛋的短对话（每组 2 句：纸面引文 narration + 周全吐槽）。
+ * 只写郑卿单向暗恋「想送又不敢送/作罢」，郑卿与蒋玉零交流，不提蒋姓提前泄底、不直报石狮方向答案。
+ * 文案唯一真值在本文件（AGENTS 规则 11），场景只按纸堆下标取数组播放。
+ */
+export const KUNNING_DRAFT_DIALOGUES: readonly (readonly DialogueLine[])[] = [
+  [
+    narration('草稿：想折一枝宫花命人送去……她若问是谁送的，朕该怎么答？'),
+    zhou('连送枝花都不敢留名。老郑，你这胆子比豆粒大不了多少。', 'happy'),
+  ],
+  [
+    narration('草稿：昨夜梦见与你同游御花园，风光无限好……下一句怎么接？'),
+    zhou('写诗都憋不出下一句，平时背书的本事哪去了？', 'happy'),
+  ],
+  [
+    narration('草稿：今日天凉，不知她那边的炭火够不够暖……写这个像话吗？'),
+    zhou('人家宫里还能缺炭火？你这心思全用在操闲心上了。', 'frown'),
+  ],
+  [
+    narration('草稿：想问问御膳房她爱吃什么，又怕传出去被人笑话……作罢。'),
+    zhou('想问又不敢问，生怕别人看出来。你这暗恋藏得可真累。', 'awkward'),
+  ],
+  [
+    narration('草稿：若有一天她肯来御花园走走，朕就把这满院的花都指给她看。'),
+    zhou('满院的花都指给她看……老郑，你也就只敢在纸上想想。', 'frown'),
+  ],
+] as const;
+
+/**
+ * 六幕顺序软门控短提示（仿慈宁宫 `forwardBlock`：运行时段、不写任何进度 flag、离开触发圈重新武装，站着不连弹）。
+ * 用周全内心独白一句说清「为什么现在先去别处」，视野与白雾不写进台词。
+ */
+export const KUNNING_SEQUENCE_HINTS = {
+  innerBeforeGate: [
+    zhou('（内门那道心防邪门得很，先别硬撞——去东北养心殿偏门看看守卫怎么放行的。）', 'frown'),
+  ],
+  eavesdropBeforeBreakout: [
+    zhou('（墙那边有动静……先记着地方。去东北偏门摸清门禁回来，再听不迟。）', 'frown'),
+  ],
+  eavesdropBeforeBarrier: [
+    zhou('（刚甩开偏门守卫，先去看看坤宁宫正殿内门怎么回事，再来听这处墙角。）', 'frown'),
+  ],
+} as const;
+
 export const KUNNING_SCRIPT_META: Readonly<Record<KunningScriptId, KunningScriptMeta>> =
   Object.fromEntries(
     KUNNING_SCRIPT_IDS.map((id) => {

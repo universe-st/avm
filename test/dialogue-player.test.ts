@@ -174,7 +174,7 @@ describe('DialoguePlayer', () => {
   });
 
   it('balanceDialogueLine 只在尾行太短时提前断点', () => {
-    // 20 字：按 19 字折行会把句号单独留在尾行，改成在「。」后断（12 / 8）。
+    // 20 字：按 18 字折行只剩 2 字短尾，改成在「。」后断（12 / 8）。
     const text = '精神体会被强制踢出梦域。你会在此处醒来。';
     const balanced = balanceDialogueLine(text);
     const lines = balanced.split('\n');
@@ -183,15 +183,19 @@ describe('DialoguePlayer', () => {
     expect(Array.from(lines[1] ?? '').length).toBeGreaterThan(1);
     expect(lines.join('')).toBe(text);
 
-    // 19 字一行放得下：不要硬插换行，交给渲染层按真实字宽折。
+    // 18 字（18×34=612 ≤ 628）一行放得下：不要硬插换行，交给渲染层按真实字宽折。
+    expect(balanceDialogueLine('精神体会被强制踢出梦域。你会在此处醒')).toBe(
+      '精神体会被强制踢出梦域。你会在此处醒',
+    );
+    // 19 字（19×34=646 > 628）实际会折出 1 字孤行「来」：在「。」后断成 12 / 7，尾行 7 字不孤。
     expect(balanceDialogueLine('精神体会被强制踢出梦域。你会在此处醒来')).toBe(
-      '精神体会被强制踢出梦域。你会在此处醒来',
+      '精神体会被强制踢出梦域。\n你会在此处醒来',
     );
     expect(balanceDialogueLine('短句。')).toBe('短句。');
     expect(balanceDialogueLine('第一行\n第二行')).toBe('第一行\n第二行');
-    // 尾行够长（6 字）不动；没有标点也不硬折，免得把一行切成「19 + 5」。
+    // 无标点长句若原样按 18 字折会留下 2 字孤尾「九十」：只在非 token 边界补一处均衡断行（10 + 10），不再产出孤行。
     expect(balanceDialogueLine('一二三四五六七八九十一二三四五六七八九十')).toBe(
-      '一二三四五六七八九十一二三四五六七八九十',
+      '一二三四五六七八九十\n一二三四五六七八九十',
     );
   });
 

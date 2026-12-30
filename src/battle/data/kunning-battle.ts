@@ -66,7 +66,7 @@ export const KUNNING_BOSS_RULES = {
   bossCodexId: 'jiangfei',
   summonSkillId: 'jiangfei.yizhi',
   summonThreshold: 3,
-  summonCooldown: 1,
+  summonCooldown: 2,
 } as const;
 
 /** 突围战「重重护驾」规则（`BattleSetup.guardReinforce`）。 */
@@ -87,6 +87,8 @@ export const KUNNING_BOSS_FIXED_DROPS = {
 
 /** 突围战撤退提示（`phase='retreat'` 时写入日志与 `retreat` 事件）。 */
 export const KUNNING_GATE_RETREAT_TEXT = '增援越聚越多——周全见好就收，抽身撤离。';
+/** 突围战清空金吾卫缺口撤退提示（场上无存活金吾卫、尚未补回时触发）。 */
+export const KUNNING_GATE_GAP_RETREAT_TEXT = '缺口出现，趁现在撤！';
 
 /** 普通遭遇胜负文案。 */
 export const KUNNING_VICTORY = {
@@ -101,7 +103,7 @@ export const KUNNING_DEFEAT = {
 
 /** 突围战（不判战败、撤退不走 defeat 结算）的兜底文案。 */
 export const KUNNING_GATE_VICTORY = {
-  text: '杀出偏门。',
+  text: '借势撤出偏门。',
   lines: [],
 } as const;
 
@@ -113,7 +115,7 @@ export const KUNNING_GATE_DEFEAT = {
 /** 蒋妃 Boss 胜负文案（契约指定）。 */
 export const KUNNING_BOSS_VICTORY = {
   text: '心防散尽。',
-  lines: ['朱门洞开，六道水弧汇成的水心仍在池中脉动。'],
+  lines: ['朱门洞开，四道引泉清流正汇入莲池。'],
 } as const;
 
 export const KUNNING_BOSS_DEFEAT = {

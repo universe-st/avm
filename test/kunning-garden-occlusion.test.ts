@@ -19,12 +19,17 @@ import {
 import {
   KUNNING_KOI_SPECS,
   KUNNING_KOI_WATER_INSET,
+  KUNNING_LANTERN_HALO_PEAK_ALPHA,
+  KUNNING_LANTERN_HALO_TEXTURE,
   KUNNING_LOTUS_COUNT,
   KUNNING_LOTUS_SIZE_RANGE,
   KunningGarden,
   buildKunningLotusPlan,
   buildKunningKoiSpecs,
+  kunningIsCanopyOcclusionTree,
+  kunningStandeeReveal,
 } from '../src/world/kunning-garden';
+import { prepareCanopyReveal } from '../src/world/cining-garden-reveal';
 import {
   KUNNING_MAP_STANDEES,
   KUNNING_MAP_WATER_RECTS,
@@ -422,5 +427,84 @@ describe('KunningGarden 运行时：树冠遮挡、锦鲤、荷叶、无金框�
     expect(dbg['lotusClusters']).toBe(KUNNING_LOTUS_COUNT);
     expect(dbg['standees']).toBe(KUNNING_MAP_STANDEES.length);
     g.destroy();
+  });
+});
+
+describe('KunningGarden UX 小修：枯树不幽灵化、宫灯柔光晕、少探针显隐兼容', () => {
+  it('枯树 tree-bare 不进 0.4 幽灵淡化（玩家站其北侧/西侧重叠处 alpha 仍保持 reveal.alpha=1）', () => {
+    expect(kunningIsCanopyOcclusionTree('tree-bare')).toBe(false);
+    expect(kunningIsCanopyOcclusionTree('tree-bloom')).toBe(true);
+    const bare = KUNNING_MAP_STANDEES.filter((s) => s.name === 'tree-bare');
+    expect(bare.length).toBeGreaterThanOrEqual(1);
+    for (const meta of bare) {
+      const w = makeWorld({ feet: { x: meta.x, y: meta.y - TILE * 0.5 } });
+      const g = new KunningGarden(w.ctx as never);
+      const img = w.images.find((i) => i.key === meta.key && i.x === meta.x && i.y === meta.y)!;
+      for (let i = 0; i < 12; i += 1) g.update(40);
+      expect(img.visible).toBe(true);
+      expect(img.alpha).toBeCloseTo(1, 4);
+      expect(g.debug()['treeCanopies']).toBe(
+        KUNNING_MAP_STANDEES.filter((s) => kunningIsCanopyOcclusionTree(s.name)).length,
+      );
+      g.destroy();
+    }
+  });
+
+  it('宫灯光晕改径向渐变柔光贴图：无硬边椭圆、峰值 alpha ≤0.28、位置在灯室且随雾态显隐', () => {
+    const src = readFileSync(join(ROOT, 'src/world/kunning-garden.ts'), 'utf8');
+    expect(src).not.toContain('0xffd27a, 0.22');
+    expect(KUNNING_LANTERN_HALO_PEAK_ALPHA).toBeLessThanOrEqual(0.28);
+    expect(KUNNING_LANTERN_HALO_PEAK_ALPHA).toBeGreaterThan(0.15);
+
+    const lanterns = KUNNING_MAP_STANDEES.filter((s) => s.name === 'lantern');
+    expect(lanterns.length).toBeGreaterThan(0);
+    const w = makeWorld();
+    const g = new KunningGarden(w.ctx as never);
+    g.update(16);
+    const halos = w.images.filter((i) => i.key === KUNNING_LANTERN_HALO_TEXTURE);
+    expect(halos.length).toBe(lanterns.length);
+    expect(w.ellipses.length).toBe(0); // 不再画硬边 alpha 椭圆光斑
+    for (const h of halos) {
+      expect(h.visible).toBe(true);
+      expect(h.alpha).toBeCloseTo(1 - ciningFogAlpha('visible'), 4);
+      expect(h.displayW).toBeGreaterThan(0);
+      expect(lanterns.some((l) => Math.abs(h.x - l.x) < 1e-6 && Math.abs(h.y - (l.y - l.h * 0.66)) < 1e-6)).toBe(true);
+    }
+    // unknown 雾态下光晕同步隐藏
+    const wu = makeWorld({ visible: new Set(), explored: new Set(), feet: { x: 32.5 * TILE, y: 86 * TILE } });
+    const gu = new KunningGarden(wu.ctx as never);
+    gu.update(16);
+    const visibleHalos = wu.images.filter((i) => i.key === KUNNING_LANTERN_HALO_TEXTURE && i.visible);
+    expect(visibleHalos.length).toBe(0);
+    gu.destroy();
+    g.destroy();
+  });
+
+  it('少探针（1–3 个）显隐兼容：单探针 explored/visible 都能显立物，不再卡「hits≥2」死规则', () => {
+    const anchorCol = 30;
+    const anchorRow = 40;
+    const farProbe = [{ col: 35, row: 46, weight: 0.9 }]; // 离锚点很远，不在 anchor/vicinity 内
+    const prep1 = prepareCanopyReveal(anchorCol, anchorRow, farProbe);
+    // 未探索时仍 unknown（绝不显形未探索区）
+    expect(kunningStandeeReveal(prep1, farProbe, new Set(), new Set()).visible).toBe(false);
+    // 唯一探针 explored（但非 anchor 格、非 vicinity）→ 立物 explored 可见
+    const rExp = kunningStandeeReveal(prep1, farProbe, new Set(), new Set(['35,46']));
+    expect(rExp.visible).toBe(true);
+    expect(rExp.state).toBe('explored');
+    // 任一有效探针 visible → 立物 visible
+    const rVis = kunningStandeeReveal(prep1, farProbe, new Set(['35,46']), new Set(['35,46']));
+    expect(rVis.visible).toBe(true);
+    expect(rVis.state).toBe('visible');
+
+    // 3 个探针只有 1 个 explored 但权重占比 ≥25% → 可见；全无探针时不报错
+    const three = [
+      { col: 35, row: 46, weight: 0.8 },
+      { col: 36, row: 46, weight: 0.3 },
+      { col: 37, row: 46, weight: 0.2 },
+    ];
+    const prep3 = prepareCanopyReveal(anchorCol, anchorRow, three);
+    expect(kunningStandeeReveal(prep3, three, new Set(), new Set(['35,46'])).visible).toBe(true);
+    const prep0 = prepareCanopyReveal(anchorCol, anchorRow, []);
+    expect(kunningStandeeReveal(prep0, [], new Set(), new Set()).visible).toBe(false);
   });
 });

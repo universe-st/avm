@@ -102,6 +102,11 @@ export const PORTRAIT_ASSET_KEYS = {
    * 登记进 `ch01.portraits`。
    */
   jiangfei: 'img.char.portrait.jiangfei',
+  /** 蒋妃情绪差分（2026-12-30 UX 修复：以原立绘为参考 Seedream 5.5 原生 Alpha，bbox 对齐原立绘）。 */
+  jiangfeiFrown: 'img.char.portrait.jiangfei_frown',
+  jiangfeiShocked: 'img.char.portrait.jiangfei_shocked',
+  jiangfeiAwkward: 'img.char.portrait.jiangfei_awkward',
+  jiangfeiHappy: 'img.char.portrait.jiangfei_happy',
 } as const;
 
 /**

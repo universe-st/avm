@@ -3,8 +3,10 @@ import {
   KUNNING_CHEST_ID_PATTERN,
   KUNNING_LIONS_INITIAL,
   KUNNING_LIONS_SOLUTION,
+  KUNNING_PUZZLE_RULE_VERSION,
   KUNNING_RESPAWN_MS,
   clearKunningPatrol,
+  createInitialKunningState,
   kunningChestOpened,
   kunningRoomState,
   kunningTileKey,
@@ -35,6 +37,7 @@ import { openKunningChest, type KunningChestDef } from '../src/rpg/kunning-chest
 import {
   areKunningLionsAligned,
   KUNNING_LION_INITIAL as PUZZLE_INITIAL,
+  KUNNING_LION_PRESSES as PUZZLE_PRESSES,
   KUNNING_LION_TARGET as PUZZLE_TARGET,
   rotateKunningLion,
 } from '../src/map/core/kunning-puzzle';
@@ -79,7 +82,7 @@ function memoryLocal(initial: Record<string, string> = {}) {
 }
 
 describe('坤宁宫周目状态 · 新周目默认值', () => {
-  it('布尔全 false、四狮初始 [1,2,0,3,2,0]、集合与时钟为空', () => {
+  it('布尔全 false、四狮初始 [1,0,3,2]、puzzleRuleVersion=2、fountainSolvedSeen=false、集合与时钟为空', () => {
     const state = newKunningState();
     expect(state).toEqual({
       openingSeen: false,
@@ -89,6 +92,8 @@ describe('坤宁宫周目状态 · 新周目默认值', () => {
       lionIntroSeen: false,
       barrierSeen: false,
       lions: [...PUZZLE_INITIAL],
+      fountainSolvedSeen: false,
+      puzzleRuleVersion: 2,
       breakoutSeen: false,
       gateInterrogated: false,
       bossDefeated: false,
@@ -106,7 +111,16 @@ describe('坤宁宫周目状态 · 新周目默认值', () => {
     expect(newKunningState()).not.toBe(state);
     expect(KUNNING_LIONS_INITIAL).toBe(PUZZLE_INITIAL);
     expect(KUNNING_LIONS_SOLUTION).toBe(PUZZLE_TARGET);
-    expect(KUNNING_LIONS_SOLUTION).toEqual([0, 1, 2, 3]);
+    expect(state.lions).toEqual([1, 0, 3, 2]);
+    expect(KUNNING_LIONS_SOLUTION).toEqual([2, 2, 0, 0]);
+    expect(KUNNING_PUZZLE_RULE_VERSION).toBe(2);
+    // createInitialKunningState 与 newKunningState 同一份初值，且每次调用返回独立新对象。
+    expect(createInitialKunningState()).toEqual(state);
+    const another = createInitialKunningState();
+    expect(another).not.toBe(state);
+    expect(another.lions).not.toBe(state.lions);
+    expect(another.puzzleRuleVersion).toBe(2);
+    expect(another.fountainSolvedSeen).toBe(false);
   });
 
   it('宝箱 id 白名单 01..22', () => {
@@ -135,7 +149,7 @@ describe('坤宁宫周目状态 · 新周目默认值', () => {
 
   it('持久化的四狮数组直接喂给纯逻辑转动（不另写规则），按 PRESSES 次全解', () => {
     let run: RunStateV1 = starterRun();
-    for (const [index, presses] of [3, 2, 2, 1].entries()) {
+    for (const [index, presses] of PUZZLE_PRESSES.entries()) {
       for (let n = 0; n < presses; n += 1) {
         const state = readKunningState(run);
         state.edictClue = true;
@@ -190,6 +204,8 @@ describe('坤宁宫快照白名单（旧档/坏数据不让周目不可读）', 
       lionIntroSeen: true,
       barrierSeen: false,
       lions: [...PUZZLE_TARGET],
+      fountainSolvedSeen: true,
+      puzzleRuleVersion: 2,
       breakoutSeen: true,
       gateInterrogated: false,
       bossDefeated: true,
@@ -205,7 +221,7 @@ describe('坤宁宫快照白名单（旧档/坏数据不让周目不可读）', 
     expect(Object.keys(dirty)).not.toContain('evil');
   });
 
-  it('布尔字段只认 === true；draftsRead 仅 draft.1..3 且固定顺序', () => {
+  it('布尔字段只认 === true；draftsRead 仅 draft.1..draft.5 且去重固定顺序、兼容旧档 draft.1..3', () => {
     expect(
       sanitizeKunningSnapshot({
         openingSeen: true,
@@ -216,7 +232,7 @@ describe('坤宁宫快照白名单（旧档/坏数据不让周目不可读）', 
         breakoutSeen: true,
         gateInterrogated: true,
         hasWitnessedTransformation: true,
-        draftsRead: ['draft.3', 'draft.3', 'draft.1'],
+        draftsRead: ['draft.5', 'draft.3', 'draft.3', 'draft.1', 'draft.4'],
       }),
     ).toMatchObject({
       openingSeen: true,
@@ -226,24 +242,65 @@ describe('坤宁宫快照白名单（旧档/坏数据不让周目不可读）', 
       breakoutSeen: true,
       gateInterrogated: true,
       hasWitnessedTransformation: true,
-      draftsRead: ['draft.1', 'draft.3'],
+      draftsRead: ['draft.1', 'draft.3', 'draft.4', 'draft.5'],
     });
     expect(sanitizeKunningSnapshot({ draftsRead: 'draft.1' }).draftsRead).toEqual([]);
-    expect(sanitizeKunningSnapshot({ draftsRead: ['draft.0', 'draft.4', 'x'] }).draftsRead).toEqual([]);
+    // 旧档 draft.1..draft.3 原样保留；draft.0、draft.6 与脏值一律过滤。
+    expect(sanitizeKunningSnapshot({ draftsRead: ['draft.2', 'draft.1', 'draft.3'] }).draftsRead).toEqual([
+      'draft.1',
+      'draft.2',
+      'draft.3',
+    ]);
+    expect(
+      sanitizeKunningSnapshot({ draftsRead: ['draft.0', 'draft.6', 'draft.9', 'draft.01', 'x', 1] })
+        .draftsRead,
+    ).toEqual([]);
   });
 
-  it('lions 规整 4 个 0..3：负数夹 0、过大夹 3、小数向下取整、非数字回落初始；旧 6 项档截前 4', () => {
-    expect(sanitizeKunningSnapshot({ lions: [9, -3, 1.9, 'north', Number.NaN, 2.7] }).lions).toEqual([
-      3, 0, 1, 2,
-    ]);
-    expect(sanitizeKunningSnapshot({ lions: [0] }).lions).toEqual([0, 3, 0, 2]);
-    expect(sanitizeKunningSnapshot({ lions: 'north' }).lions).toEqual([...PUZZLE_INITIAL]);
+  it('v2 lions 规整 4 个 0..3：负数夹 0、过大夹 3、小数向下取整、非数字回落初始、超长截断但保留进度', () => {
     expect(
-      sanitizeKunningSnapshot({ lions: [0, 1, 2, 3, 3, 3, 3] }).lions,
-    ).toEqual([...PUZZLE_TARGET]);
-    // 旧 6 狮档若未完成 Boss，截取前 4 项并规整；若已 bossDefeated/completed，强制正解保持内门开启。
-    expect(sanitizeKunningSnapshot({ lions: [1, 2, 0, 3, 2, 0] }).lions).toEqual([1, 2, 0, 3]);
-    expect(sanitizeKunningSnapshot({ lions: [1, 3, 0, 2, 2, 0], bossDefeated: true }).lions).toEqual([...PUZZLE_TARGET]);
+      sanitizeKunningSnapshot({ puzzleRuleVersion: 2, lions: [9, -3, 1.9, 'north', Number.NaN, 2.7] })
+        .lions,
+    ).toEqual([3, 0, 1, 2]);
+    expect(sanitizeKunningSnapshot({ puzzleRuleVersion: 2, lions: [2] }).lions).toEqual([2, 0, 3, 2]);
+    expect(sanitizeKunningSnapshot({ puzzleRuleVersion: 2, lions: 'north' }).lions).toEqual([
+      ...PUZZLE_INITIAL,
+    ]);
+    // v2 已拨到一半的狮（非初值、非正解）必须保留，绝不重置初值。
+    expect(
+      sanitizeKunningSnapshot({ puzzleRuleVersion: 2, lions: [1, 2, 3, 1, 3, 3] }).lions,
+    ).toEqual([1, 2, 3, 1]);
+  });
+
+  it('旧规则 lions（无 puzzleRuleVersion 或 ≠2）未过 Boss 重置为新初值（不截前 4 项），已过 Boss 强制正解', () => {
+    // 0.1.127 六狮档：lions 长度 6 → 不截前 4，直接重置为 4 项新初值。
+    expect(sanitizeKunningSnapshot({ lions: [2, 0, 3, 1, 2, 0] }).lions).toEqual([...PUZZLE_INITIAL]);
+    // 0.1.128–0.1.131 旧四狮档：中途拨动 → 重置新初值。
+    expect(
+      sanitizeKunningSnapshot({ puzzleRuleVersion: 1, lions: [3, 1, 2, 3] }).lions,
+    ).toEqual([...PUZZLE_INITIAL]);
+    // 旧四狮已按旧正解 [0,1,2,3] 全对齐但未打 Boss：也不白送新正解、不自动喷泉演出。
+    const oldAligned = sanitizeKunningSnapshot({
+      lions: [0, 1, 2, 3],
+      edictClue: true,
+      fountainSolvedSeen: true,
+    });
+    expect(oldAligned.lions).toEqual([...PUZZLE_INITIAL]);
+    expect(areKunningLionsAligned(oldAligned.lions)).toBe(false);
+    expect(oldAligned.fountainSolvedSeen).toBe(false);
+    expect(oldAligned.puzzleRuleVersion).toBe(2);
+
+    // 旧档已过 Boss / 已变身 / 已通关：强制正解保持内门开启 + fountainSolvedSeen=true。
+    for (const flags of [{ bossDefeated: true }, { jiangfeiForm: true }, { completed: true }]) {
+      const migrated = sanitizeKunningSnapshot({
+        lions: [1, 3, 0, 2, 2, 0],
+        fountainSolvedSeen: false,
+        ...flags,
+      });
+      expect(migrated.lions).toEqual([...PUZZLE_TARGET]);
+      expect(migrated.fountainSolvedSeen).toBe(true);
+      expect(migrated.puzzleRuleVersion).toBe(2);
+    }
   });
 
   it('jiangfeiForm ⇒ bossDefeated；completed ⇒ bossDefeated + jiangfeiForm；edictClue 原样保留', () => {
@@ -487,7 +544,8 @@ describe('坤宁宫周目读写、宝箱与 carry', () => {
     expect(snapshot.explored).toEqual(['1,2']);
     // 写回后再改工作副本不影响周目里的快照。
     state.lions[0] = 0;
-    expect(readKunningSnapshot(written).lions[0]).toBe(0);
+    expect(readKunningSnapshot(written).lions).toEqual([...PUZZLE_TARGET]);
+    expect(readKunningSnapshot(written).lions[0]).toBe(PUZZLE_TARGET[0]);
   });
 
   it('withKunningChestOpened 只接受白名单新 id；重复/非法返回原引用', () => {
@@ -580,7 +638,8 @@ describe('坤宁宫周目读写、宝箱与 carry', () => {
     carry.kunning.lions[0] = 3;
     expect(readKunningSnapshot(run).lions[0]).toBe(1);
     const read = readKunningCarry(carry)!;
-    expect(read).toEqual({ ...readKunningSnapshot(run), lions: [3, 3, 0, 2] });
+    expect(read).toEqual({ ...readKunningSnapshot(run), lions: [3, 0, 3, 2] });
+    expect(read.puzzleRuleVersion).toBe(2);
     expect(readKunningCarry(null)).toBeNull();
     expect(readKunningCarry(undefined)).toBeNull();
     expect(readKunningCarry('x')).toBeNull();
@@ -622,7 +681,7 @@ describe('坤宁宫周目读写、宝箱与 carry', () => {
     state.completed = true;
     state.hasWitnessedTransformation = true;
     state.explored = ['1,2'];
-    state.draftsRead = ['draft.1', 'draft.3'];
+    state.draftsRead = ['draft.1', 'draft.5'];
     clearKunningPatrol(state, 'south.0');
     const updated = withKunningChestOpened(writeKunningState(run, state), 'ch01.kunning.09');
 
@@ -642,7 +701,7 @@ describe('坤宁宫周目读写、宝箱与 carry', () => {
       completed: true,
       hasWitnessedTransformation: true,
       explored: ['1,2'],
-      draftsRead: ['draft.1', 'draft.3'],
+      draftsRead: ['draft.1', 'draft.5'],
       cleared: ['south.0'],
       respawnMs: { 'south.0': 30_000 },
       chests: ['ch01.kunning.09'],
@@ -776,6 +835,146 @@ describe('坤宁宫 FieldBag 集成', () => {
     // 恢复后同箱可重试。
     expect(formal.openKunningChest(first, CHESTS).ok).toBe(true);
     expect(formal.kunningChestOpened(first)).toBe(true);
+  });
+});
+
+describe('坤宁宫四狮规则版本迁移矩阵（puzzleRuleVersion / fountainSolvedSeen）', () => {
+  it('0.1.127 六狮未通关档（lions 长度 6、无 puzzleRuleVersion）经 readKunningState 重置为新初值 4 项', () => {
+    const legacySixLion: Record<string, unknown> = {
+      ...newKunningSnapshot(),
+      lions: [1, 3, 0, 2, 2, 0],
+      edictClue: true,
+      eavesdropSeen: true,
+    };
+    delete legacySixLion.puzzleRuleVersion;
+    const run = {
+      ...starterRun(),
+      kunning: legacySixLion as unknown as RunStateV1['kunning'],
+    };
+    const migrated = readKunningState(run);
+    expect(migrated.lions).toEqual([1, 0, 3, 2]);
+    expect(migrated.lions).toHaveLength(4);
+    expect(migrated.lions).not.toEqual([1, 3, 0, 2]);
+    expect(migrated.puzzleRuleVersion).toBe(2);
+    expect(migrated.fountainSolvedSeen).toBe(false);
+    expect(migrated.edictClue).toBe(true); // 手谕线索不丢，玩家按手谕重转 6 次即可
+    expect(migrated.eavesdropSeen).toBe(true);
+  });
+
+  it('旧四狮中途拨动档（puzzleRuleVersion 缺失/1）重置新初值；旧朝向不保留', () => {
+    for (const rawVersion of [undefined, 1, 0, '2', null] as const) {
+      const raw: Record<string, unknown> = {
+        lions: [3, 2, 1, 0],
+        fountainSolvedSeen: true,
+      };
+      if (rawVersion !== undefined) raw.puzzleRuleVersion = rawVersion;
+      const snap = sanitizeKunningSnapshot(raw);
+      expect(snap.lions).toEqual([...PUZZLE_INITIAL]);
+      expect(snap.fountainSolvedSeen).toBe(false);
+      expect(snap.puzzleRuleVersion).toBe(2);
+    }
+  });
+
+  it('旧档已 bossDefeated / jiangfeiForm / completed 强制 TARGET 且 fountainSolvedSeen=true；completed 保持', () => {
+    for (const flags of [{ bossDefeated: true }, { jiangfeiForm: true }, { completed: true }]) {
+      const snap = sanitizeKunningSnapshot({
+        lions: [0, 0, 0, 0, 1, 1],
+        fountainSolvedSeen: false,
+        ...flags,
+      });
+      expect(snap.lions).toEqual([...PUZZLE_TARGET]);
+      expect(snap.fountainSolvedSeen).toBe(true);
+      expect(snap.bossDefeated).toBe(true);
+      expect(snap.puzzleRuleVersion).toBe(2);
+      if ('completed' in flags) {
+        expect(snap.completed).toBe(true);
+        expect(snap.jiangfeiForm).toBe(true);
+      }
+    }
+  });
+
+  it('v2 新档玩家拨了一半（lions=[1,2,3,1]）写回再读回保持 [1,2,3,1]，完整 JSON 序列化也不被重置', () => {
+    let run: RunStateV1 = starterRun();
+    const state = readKunningState(run);
+    state.puzzleRuleVersion = 2;
+    state.lions = [1, 2, 3, 1];
+    run = writeKunningState(run, state);
+    expect(readKunningSnapshot(run).puzzleRuleVersion).toBe(2);
+    expect(readKunningState(run).lions).toEqual([1, 2, 3, 1]);
+
+    // 模拟 localStorage JSON 序列化 → normalizeRunState → readKunningState 全链路。
+    const persisted = JSON.parse(serializeRunState(run)) as unknown;
+    const normalized = normalizeRunState(persisted)!;
+    expect(readKunningState(normalized).lions).toEqual([1, 2, 3, 1]);
+    expect(readKunningSnapshot(normalized).puzzleRuleVersion).toBe(2);
+
+    // 即使工作副本意外丢了 puzzleRuleVersion 字段，writeKunningState 也按 v2 工作副本写入不重置。
+    const handBuilt = { ...state, lions: [3, 1, 2, 3] } as Record<string, unknown>;
+    delete handBuilt.puzzleRuleVersion;
+    const rewritten = writeKunningState(
+      starterRun(),
+      handBuilt as unknown as Parameters<typeof writeKunningState>[1],
+    );
+    expect(readKunningState(rewritten).lions).toEqual([3, 1, 2, 3]);
+    expect(readKunningSnapshot(rewritten).puzzleRuleVersion).toBe(2);
+  });
+
+  it('fountainSolvedSeen 往返读写不丢（4-B 后未打 Boss 读档不重播）；postBoss 强制 true；脏值只认 === true', () => {
+    let run: RunStateV1 = starterRun();
+    const solvedState = readKunningState(run);
+    solvedState.eavesdropSeen = true;
+    solvedState.edictClue = true;
+    solvedState.lions = [...PUZZLE_TARGET];
+    solvedState.fountainSolvedSeen = true;
+    run = writeKunningState(run, solvedState);
+    const back = readKunningState(run);
+    expect(back.fountainSolvedSeen).toBe(true);
+    expect(back.lions).toEqual([...PUZZLE_TARGET]);
+    expect(back.bossDefeated).toBe(false);
+    expect(back.jiangfeiForm).toBe(false);
+
+    // 未通关 v2 读 false 保持 false。
+    back.fountainSolvedSeen = false;
+    run = writeKunningState(run, back);
+    expect(readKunningState(run).fountainSolvedSeen).toBe(false);
+
+    // postBoss 时即使传入 false 也强制归一为 true。
+    back.bossDefeated = true;
+    run = writeKunningState(run, back);
+    expect(readKunningState(run).fountainSolvedSeen).toBe(true);
+    expect(readKunningSnapshot(run).fountainSolvedSeen).toBe(true);
+
+    // v2 下脏值只认 === true。
+    expect(
+      sanitizeKunningSnapshot({ puzzleRuleVersion: 2, fountainSolvedSeen: 'yes' }).fountainSolvedSeen,
+    ).toBe(false);
+    expect(
+      sanitizeKunningSnapshot({ puzzleRuleVersion: 2, fountainSolvedSeen: 1 }).fountainSolvedSeen,
+    ).toBe(false);
+    expect(
+      sanitizeKunningSnapshot({ puzzleRuleVersion: 2, fountainSolvedSeen: true }).fountainSolvedSeen,
+    ).toBe(true);
+  });
+
+  it('存档白名单不写死 KunningState 字段清单：新字段随周目 localStorage 往返（FieldBag）不丢', () => {
+    const storage = memoryLocal();
+    vi.stubGlobal('localStorage', storage);
+    resetRunState();
+    const bag = new FieldBag(false);
+    const working = bag.kunning();
+    working.eavesdropSeen = true;
+    working.edictClue = true;
+    working.lions = [2, 2, 0, 2]; // 差最后一尊
+    working.draftsRead = ['draft.1', 'draft.5'];
+    expect(bag.saveKunning(working)).toBe(true);
+
+    // 从同一个 storage 重新走 JSON 解析 + normalizeRunState（不 resetRunState 以免清档）。
+    const reloaded = loadRunState(storage);
+    const state = readKunningState(reloaded);
+    expect(state.lions).toEqual([2, 2, 0, 2]);
+    expect(state.draftsRead).toEqual(['draft.1', 'draft.5']);
+    expect(state.puzzleRuleVersion).toBe(2);
+    expect(state.fountainSolvedSeen).toBe(false);
   });
 });
 

@@ -61,8 +61,10 @@ import {
   isSlotOccupied,
   playerCanAttack,
   previewPlayerAttack,
+  resolveDixinRedirect,
   startNextTurn,
 } from '../battle/core/battle';
+import { settleBattleRetreatOnce } from '../battle/core/retreat-settlement';
 import { previewOrder } from '../battle/core/gauge';
 import { critLoss, statusLines } from '../ui/battle-status';
 import { formatStatusEffectText, statusKindLabel } from '../battle/data/statuses';
@@ -119,9 +121,11 @@ import {
 } from '../battle/data/kunning-boss-battle';
 import {
   buildKunningBossMidPreview,
-  kunningBattleTalkLines,
+  bossCodexIdsOnSight,
+  kunningBattleTalkPlan,
   nextKunningBossTalk,
   shouldPlayGateRetreat,
+  type KunningBattleTalkSegment,
 } from '../battle/kunning-scene-plan';
 import {
   buildCiningEncounter,
@@ -137,6 +141,7 @@ import { AttackDoubleTap, initialTarget } from '../ui/battle-shortcuts';
 import { ITEM_ICON_KEYS } from '../ui/rpg-menu-model';
 import { battleSkillCard } from '../ui/battle-skill-card';
 import { MINER_QUAKE_SKILL, resolveSkill } from '../battle/data/skills';
+import { KUNNING_CUES, type KunningCue } from '../story/ch01-kunning';
 import { loadKnownEnemies, markEnemyKnown } from '../battle/codex';
 import { buildBattleCodexView } from '../battle/codex-entries';
 import { loadRunState, saveRunState } from '../app/run-store';
@@ -209,7 +214,7 @@ import {
 } from '../ui/battle-fx';
 import { pickBattleSfx } from '../ui/battle-audio';
 import { addCoverImage } from '../ui/background';
-import { addDustMotes, addVignette, impactRing, screenRumble } from '../ui/fx-kit';
+import { addDustMotes, addEdgeLight, addVignette, impactRing, screenRumble } from '../ui/fx-kit';
 import { playDodgeBurst, playDodgeLabel } from '../ui/battle-dodge-fx';
 import { playCritBanner, playCritDamageNumber, playCritImpact } from '../ui/battle-crit-fx';
 import { playMinerInfoCastFx, playMinerSkillImpactFx } from '../ui/miner-strike-fx';
@@ -223,7 +228,7 @@ import {
   type DodgeEvent,
 } from '../ui/battle-dodge-plan';
 import { setLinearTextures, setPixelTextures } from '../ui/pixel';
-import { LAYERS } from '../render/layers';
+import { LAYERS, SCREEN_LAYERS } from '../render/layers';
 import { DANGER, GOLD, INK, MUTED, PAPER, SUCCESS, makeSceneText } from '../ui/cinematic';
 import { openGameMenu } from '../ui/game-menu';
 import { hashSeed } from '../dev/random';
@@ -244,6 +249,13 @@ const FACING_VALUES: readonly Facing8[] = [
   'left',
   'upLeft',
 ];
+
+/** 战斗底部插话的内部节拍：除剧本台词与首场脚本动作外，支持坤宁宫 cue 拍。 */
+type BattleTalkBeat =
+  | { readonly kind: 'line'; readonly line: FirstBattleTalkLine }
+  | { readonly kind: 'enemy-attack' }
+  | { readonly kind: 'punch' }
+  | { readonly kind: 'cue'; readonly cue: KunningCue };
 
 const PREVIEW_PHASES: readonly BattlePreviewPhase[] = ['opening', 'mid', 'victory', 'defeat'];
 
@@ -550,6 +562,20 @@ export class BattleCh01Scene extends UIScene {
   /** 坤宁宫 Boss 战 5-A / 5-B 各只播一次。 */
   private bossTalkAPlayed = false;
   private bossTalkBPlayed = false;
+  /** 5-A 开始播放时的 `playerActions`：5-B 至少再隔一次玩家行动才触发，防 A→B 一口气连播。 */
+  private bossTalkAAtPlayerActions = 0;
+  /** 突围战撤退结算幂等闩：同一场撤退只扣一次道具/buff、写回一次 HP。 */
+  private retreatSettledRun: RunStateV1 | null = null;
+  /** 战斗插话跳过按钮（原生屏幕固定坐标，不随镜头滚动）。 */
+  private talkSkipContainer: Phaser.GameObjects.Container | null = null;
+  private talkSkipBounds: { readonly x: number; readonly y: number; readonly w: number; readonly h: number } | null = null;
+  /** 当前插话节拍组的跳过状态（只略过剩余台词行，非台词演出节拍照原流程走完）。 */
+  private talkSequenceToken: object | null = null;
+  private talkSkipRemainingLines = false;
+  /** 战斗插话 cue 临时特效对象与延时器（跳过 / 重开 / shutdown 必清）。 */
+  private readonly battleTalkCueObjects: Phaser.GameObjects.GameObject[] = [];
+  private readonly battleTalkCueTimers: Phaser.Time.TimerEvent[] = [];
+  private battleTalkCueCancel: (() => void) | null = null;
   /** 突围战 1-D 撤退对白与转场闩（场景实例复用，resetRun 复位）。 */
   private gateRetreatStarted = false;
   private gateRetreatReturning = false;
@@ -926,6 +952,11 @@ export class BattleCh01Scene extends UIScene {
      */
     this.layout = planBattleLayout(plan.designWidth, plan.designHeight);
     this.knownEnemies = loadKnownEnemies();
+    // Boss 登场信息（立绘与名字「蒋妃」已在屏幕上公开）：开场即标 known，避免全程被代承时图鉴永远 ？？？。
+    for (const bossCodexId of bossCodexIdsOnSight(this.setup)) {
+      const known = markEnemyKnown(bossCodexId, { preview: this.preview });
+      this.knownEnemies = new Set([...this.knownEnemies, ...known]);
+    }
 
     this.prepareTextures();
     // HUD 先挂载：页眉的底边（安全区把它推下来多少）只能从排好的页面上读。
@@ -1175,6 +1206,14 @@ export class BattleCh01Scene extends UIScene {
     this.firstBattleGuardTalked = false;
     this.bossTalkAPlayed = false;
     this.bossTalkBPlayed = false;
+    this.bossTalkAAtPlayerActions = 0;
+    this.retreatSettledRun = null;
+    this.talkSequenceToken = null;
+    this.talkSkipRemainingLines = false;
+    this.clearBattleTalkCues();
+    this.talkSkipContainer?.destroy();
+    this.talkSkipContainer = null;
+    this.talkSkipBounds = null;
     this.gateRetreatStarted = false;
     this.gateRetreatReturning = false;
     this.lastRedirect = null;
@@ -1598,6 +1637,15 @@ export class BattleCh01Scene extends UIScene {
     return this.unitById(id)?.codexId ?? id;
   }
 
+  /** 命中（或代承命中）解锁图鉴：同时标实际承伤者与代承来源（蒋妃），预览只更新内存。 */
+  private markUnitAndSourceKnown(targetId: string, redirectedFrom?: string): void {
+    const ids = redirectedFrom === undefined ? [targetId] : [targetId, redirectedFrom];
+    for (const id of ids) {
+      const known = markEnemyKnown(this.codexKeyOf(id), { preview: this.preview });
+      this.knownEnemies = new Set([...this.knownEnemies, ...known]);
+    }
+  }
+
   /**
    * 援军入场：场边走进来 + 落地闪一下。
    *
@@ -1741,10 +1789,20 @@ export class BattleCh01Scene extends UIScene {
     this.setMoveMode(false);
     this.clearTargeting();
     this.syncHud();
-    this.showFirstBattleLines(kunningBattleTalkLines('gateRetreat'), () => {
+    this.startKunningBattleTalk('gateRetreat', () => {
       if (!this.lifecycle.isLive(this.runId)) return;
       this.finishGateRetreatReturn();
     });
+  }
+
+  /** 突围撤退周目结算（幂等）：扣本场已用道具、写回当前 HP、持续 buff 场次 −1，不发经验/掉落。 */
+  private retreatRunForReturn(): RunStateV1 {
+    if (!this.retreatSettledRun) {
+      this.retreatSettledRun = settleBattleRetreatOnce(this.run, this.state, null);
+      if (!this.preview) saveRunState(this.retreatSettledRun);
+    }
+    this.run = this.retreatSettledRun;
+    return this.retreatSettledRun;
   }
 
   /** 1-D 对白播完：隐藏战斗 HUD，白闪 + 淡出后回坤宁宫探索（reduced 走短闪）。 */
@@ -1775,6 +1833,7 @@ export class BattleCh01Scene extends UIScene {
   /** 突围战撤退返场 payload（与 Kunning 场景约定：outcome='retreat' / victory=false）。 */
   private returnFromGateRetreat(): void {
     if (!this.lifecycle.isLive(this.runId)) return;
+    const settledRun = this.retreatRunForReturn();
     void enterModule(this, 'ch01Kunning', {
       retry: 'explore',
       victory: false,
@@ -1783,7 +1842,7 @@ export class BattleCh01Scene extends UIScene {
       battleId: CH01_KUNNING_GATE_BATTLE_ID,
       cleared: [],
       point: this.launchPoint ?? undefined,
-      carry: { ...(this.kunningLaunch?.carry ?? {}), run: this.run },
+      carry: { ...(this.kunningLaunch?.carry ?? {}), run: settledRun },
       preview: this.preview,
     });
   }
@@ -2496,10 +2555,13 @@ export class BattleCh01Scene extends UIScene {
    * 战斗里的一段插入对话：直接复用剧情的 `DialoguePlayer`（分页/打字机/补全），
    * 面板由 `buildDialoguePanel` 画在底部，立绘走 `DialoguePortrait`。
    *
-   * 与剧情对话的唯一差别是**没有存档/记录/自动/跳过**：这段是战斗节拍的一部分
-   * （后面还接着真实攻击/出拳），跳过会让节奏断裂，所以只有「点击继续」。
+   * 与剧情对话的差别是**没有存档/记录/自动**；提供「跳过」按钮时只略过当前插话段剩余台词行，
+   * 非台词节拍（脚本出拳/攻击、坤宁宫 cue 后的状态收尾）与段末 `done()` 回调与自然播完完全一致。
    */
   private startBattleTalk(line: FirstBattleTalkLine, next: () => void): void {
+    // 教学 Spotlight 属于全屏拦截遮罩：进入战斗插话必须先收起，避免盖住立绘/跳过按钮并吞掉点击。
+    // 插话结束后 canInspect()/offerBattleGuide 会按原逻辑恢复未学课程。
+    this.guide?.hide();
     this.talkDone = next;
     this.talkTyped = 0;
     this.largeDialogue.value = settings.largeText;
@@ -2527,6 +2589,7 @@ export class BattleCh01Scene extends UIScene {
     this.talkPageIndex.value = 0;
     this.talkPageCount.value = 1;
     this.talkVisible.value = true;
+    this.showTalkSkipButton();
     this.handleTalkEvents(this.talkPlayer.start());
   }
 
@@ -2570,10 +2633,57 @@ export class BattleCh01Scene extends UIScene {
     this.talkPageIndex.value = 0;
     this.talkPageCount.value = 1;
     this.portrait?.hide();
+    this.hideTalkSkipButton();
     const done = this.talkDone;
     this.talkDone = null;
     if (this.ended || !this.lifecycle.isLive(this.runId)) return;
     done?.();
+  }
+
+  /** 右上角偏下（行动表之下、上排头顶以上的提示带右侧）显示「跳过」按钮。 */
+  private showTalkSkipButton(): void {
+    const plan = getViewportPlan();
+    const w = 132;
+    const h = 56;
+    const x = plan.designWidth - 24 - w / 2;
+    const y = Math.max(this.layout.fieldTop + 36, this.promptLaneY());
+    if (!this.talkSkipContainer) {
+      const bg = this.add.graphics();
+      bg.fillStyle(INK, 0.94);
+      bg.fillRoundedRect(-w / 2, -h / 2, w, h, h / 2);
+      bg.lineStyle(2.5, GOLD, 0.98);
+      bg.strokeRoundedRect(-w / 2, -h / 2, w, h, h / 2);
+      bg.setScrollFactor(0);
+      const label = makeSceneText(this, 0, 0, '跳过', {
+        size: 25,
+        color: GOLD,
+        bold: true,
+        stroke: 4,
+      });
+      label.setScrollFactor(0);
+      this.talkSkipContainer = this.add
+        .container(x, y, [bg, label])
+        .setDepth(LAYERS.effects + 70)
+        .setScrollFactor(0);
+    }
+    this.talkSkipContainer.setPosition(x, y).setVisible(true).setAlpha(1);
+    // 触屏留 10px 余量的命中区；点击判定统一在 onBattlePointerDown 里先拦截。
+    this.talkSkipBounds = { x, y, w: w + 20, h: h + 20 };
+  }
+
+  private hideTalkSkipButton(): void {
+    this.talkSkipContainer?.setVisible(false);
+    this.talkSkipBounds = null;
+  }
+
+  /** 「跳过」：略过本插话组剩余台词行，走与自然播完完全相同的 finishBattleTalk → 组 done 收尾。 */
+  private skipActiveBattleTalk(): void {
+    if (!this.talkVisible.value || this.ended || !this.lifecycle.isLive(this.runId)) return;
+    audioDirector.playClick();
+    this.clearBattleTalkCues();
+    this.talkSkipRemainingLines = true;
+    this.hideTalkSkipButton();
+    this.finishBattleTalk();
   }
 
   private tapPoint(pointer: Phaser.Input.Pointer, id: string) {
@@ -2600,6 +2710,18 @@ export class BattleCh01Scene extends UIScene {
 
   /** 点屏幕任意位置推进战斗对话（按钮/弹窗消费掉的点击不算）。 */
   private onBattlePointerDown(pointer: Phaser.Input.Pointer, over: Phaser.GameObjects.GameObject[]): void {
+    // 「跳过」按钮命中：立即走统一跳过收尾并 return，不进入 reading.begin，pointerup 不会再推进一句。
+    if (this.talkVisible.value && this.talkSkipBounds && this.menuModal?.open !== true && !this.hasBattleModal()) {
+      const bounds = this.talkSkipBounds;
+      if (
+        Math.abs(pointer.worldX - bounds.x) <= bounds.w / 2 &&
+        Math.abs(pointer.worldY - bounds.y) <= bounds.h / 2
+      ) {
+        this.resetTap();
+        this.skipActiveBattleTalk();
+        return;
+      }
+    }
     // Phaser 先派发 Zone 事件，再派发场景事件。空白、面板或另一根手指均中断连点。
     if (this.targetingSkillId && ![...this.enemyTargetZones.values()].some(zone => over.includes(zone))) {
       this.resetTap();
@@ -2613,9 +2735,33 @@ export class BattleCh01Scene extends UIScene {
     beats: readonly FirstBattleTalkBeat[],
     done: () => void,
   ): void {
-    const run = (index: number): void => {
+    this.runBattleTalkBeats(beats, done);
+  }
+
+  /**
+   * 统一战斗插话节拍组执行器：
+   * - 自然播完与点击「跳过」最终汇聚到同一个 `done()`（每组只调一次）；
+   * - 跳过时只略过 `line` 行，保留 `enemy-attack` / `punch` 脚本动作，绝不破坏「机器人已先出手一次」等回合前提；
+   * - 用 `token` 隔离过期回调，场景重开 / 重复收尾不会二次触发旧 `done()`。
+   */
+  private runBattleTalkBeats(beats: readonly BattleTalkBeat[], done: () => void): void {
+    this.clearBattleTalkCues();
+    this.hideTalkSkipButton();
+    const token = {};
+    this.talkSequenceToken = token;
+    this.talkSkipRemainingLines = false;
+    const run = (startIndex: number): void => {
+      if (token !== this.talkSequenceToken) return;
       if (this.ended || !this.lifecycle.isLive(this.runId)) return;
+      let index = startIndex;
+      while (index < beats.length && this.talkSkipRemainingLines && beats[index]!.kind === 'line') {
+        index += 1;
+      }
       if (index >= beats.length) {
+        this.talkSequenceToken = null;
+        this.talkSkipRemainingLines = false;
+        this.hideTalkSkipButton();
+        this.clearBattleTalkCueTimers();
         done();
         return;
       }
@@ -2624,13 +2770,246 @@ export class BattleCh01Scene extends UIScene {
         this.startBattleTalk(beat.line, () => run(index + 1));
         return;
       }
+      this.hideTalkSkipButton();
       if (beat.kind === 'enemy-attack') {
         this.playFirstBattleScriptedEnemyAttack(() => run(index + 1));
         return;
       }
-      this.playFirstBattlePunch(() => run(index + 1));
+      if (beat.kind === 'punch') {
+        this.playFirstBattlePunch(() => run(index + 1));
+        return;
+      }
+      this.playKunningBattleCue(beat.cue, () => run(index + 1));
     };
     run(0);
+  }
+
+  /** 坤宁宫战斗插话：按 `kunningBattleTalkPlan` 把剧本前置 cue / 段末 cue 与台词串成同一节拍组。 */
+  private startKunningBattleTalk(segment: KunningBattleTalkSegment, done: () => void): void {
+    const plan = kunningBattleTalkPlan(segment);
+    const beats: BattleTalkBeat[] = [];
+    plan.lines.forEach((line, index) => {
+      for (const cue of plan.cuesBeforeLine[index] ?? []) {
+        beats.push({ kind: 'cue', cue });
+      }
+      beats.push({ kind: 'line', line });
+    });
+    for (const cue of plan.trailingCues) {
+      beats.push({ kind: 'cue', cue });
+    }
+    this.runBattleTalkBeats(beats, done);
+  }
+
+  private trackBattleTalkCueObject<T extends Phaser.GameObjects.GameObject>(obj: T): T {
+    if (typeof (obj as unknown as { setScrollFactor?: unknown }).setScrollFactor === 'function') {
+      (obj as unknown as { setScrollFactor(x: number): unknown }).setScrollFactor(0);
+    }
+    this.battleTalkCueObjects.push(obj);
+    this.fx.push(obj);
+    obj.once(Phaser.GameObjects.Events.DESTROY, () => {
+      const pull = (list: Phaser.GameObjects.GameObject[]): void => {
+        const index = list.indexOf(obj);
+        if (index >= 0) list.splice(index, 1);
+      };
+      pull(this.battleTalkCueObjects);
+      pull(this.fx);
+    });
+    return obj;
+  }
+
+  private clearBattleTalkCueTimers(): void {
+    for (const timer of this.battleTalkCueTimers.splice(0)) timer.remove();
+  }
+
+  private clearBattleTalkCueObjects(): void {
+    this.tweens.killTweensOf(this.battleTalkCueObjects);
+    for (const obj of [...this.battleTalkCueObjects]) {
+      if (obj.active) obj.destroy();
+    }
+    this.battleTalkCueObjects.length = 0;
+  }
+
+  /** 清掉战斗插话 cue 的延时器与未播完的临时覆盖层（跳过 / 重开 / shutdown 调用）。 */
+  private clearBattleTalkCues(): void {
+    const cancel = this.battleTalkCueCancel;
+    this.battleTalkCueCancel = null;
+    if (cancel) cancel();
+    this.clearBattleTalkCueTimers();
+    this.clearBattleTalkCueObjects();
+  }
+
+  /**
+   * 坤宁宫战斗插话 cue 的真实画面表现（全部屏幕固定坐标 `setScrollFactor(0)`，登记进 `this.fx` 随场景回收）：
+   * - `resolve-grip`：周全身上蓝白「解」光柱爆闪 + 双层光环扩散 + 决心音效 + 轻震（reduced 只闪不震），停约 550ms 再进下一句；
+   * - `guards-surge`：场上金吾卫依次闪金红光 + 金属甲叶声 + 左右下冷光软边压迫一闪；
+   * - `retreat-swirl`：暖白淡梦域旋涡柔光渐强，收尾直接衔接白闪撤退转场。
+   */
+  private playKunningBattleCue(cue: KunningCue, next: () => void): void {
+    this.clearBattleTalkCueTimers();
+    let finished = false;
+    const finish = (): void => {
+      if (finished) return;
+      finished = true;
+      this.battleTalkCueCancel = null;
+      this.clearBattleTalkCueTimers();
+      next();
+    };
+    this.battleTalkCueCancel = () => {
+      finished = true;
+      this.clearBattleTalkCueTimers();
+      this.clearBattleTalkCueObjects();
+    };
+
+    const plan = getViewportPlan();
+    let ms = this.reduced ? 160 : 360;
+
+    if (cue === KUNNING_CUES.resolveGrip) {
+      const player = this.playerUnit();
+      const feet = this.playerActor?.position ?? this.layout.slots[player.slot];
+      const px = feet.x;
+      const py = feet.y;
+      const beam = this.trackBattleTalkCueObject(
+        lightBeam(this, {
+          x: px,
+          y: py - 350,
+          width: 180,
+          height: 395,
+          color: 0x9be8ff,
+          alpha: 0.8,
+          reduced: true,
+          depth: LAYERS.effects + 34,
+        }),
+      );
+      beam.setAlpha(this.reduced ? 0.65 : 0.88);
+      this.tweens.add({
+        targets: beam,
+        alpha: 0,
+        duration: this.reduced ? 340 : 950,
+        ease: 'Sine.easeIn',
+        onComplete: () => beam.destroy(),
+      });
+      const rings = this.add.graphics().setDepth(LAYERS.effects + 36);
+      rings.lineStyle(5, 0xdff8ff, 0.95);
+      rings.strokeCircle(0, 0, 44);
+      rings.lineStyle(2.5, 0x8fe3ff, 0.9);
+      rings.strokeCircle(0, 0, 68);
+      rings.setPosition(px, py - 128).setScrollFactor(0);
+      this.trackBattleTalkCueObject(rings);
+      rings.setScale(0.5);
+      this.tweens.add({
+        targets: rings,
+        scale: 1.6,
+        alpha: 0,
+        duration: this.reduced ? 200 : 680,
+        ease: 'Quad.easeOut',
+        onComplete: () => rings.destroy(),
+      });
+      impactRing(this, px, py - 24, {
+        color: 0x9be8ff,
+        radius: 84,
+        ms: 420,
+        reduced: this.reduced,
+        depth: LAYERS.effects + 35,
+      });
+      this.playSfx(BATTLE_ASSET_KEYS.sfx.guard, 0.7, 1.25);
+      const pingTimer = this.time.delayedCall(110, () => {
+        this.playSfx(BATTLE_ASSET_KEYS.sfx.blink, 0.6, 1.3);
+      });
+      this.battleTalkCueTimers.push(pingTimer);
+      screenRumble(this, { ms: 170, intensity: 0.006, reduced: this.reduced });
+      ms = this.reduced ? 200 : 550;
+    } else if (cue === KUNNING_CUES.guardsSurge) {
+      const guards = this.state.enemies.filter(
+        (unit) => unit.hp > 0 && (unit.codexId === 'guard-cining' || unit.art === 'guard'),
+      );
+      guards.forEach((unit, index) => {
+        const ring = this.add.graphics().setDepth(LAYERS.effects + 34);
+        ring.lineStyle(5, index % 2 === 0 ? 0xffd166 : 0xff6b4a, 0.95);
+        ring.strokeCircle(0, 0, 56);
+        const at = this.layout.slots[unit.slot];
+        ring.setPosition(at.x, at.y - 22).setScrollFactor(0).setScale(0.6);
+        this.trackBattleTalkCueObject(ring);
+        const flashGuard = (): void => {
+          this.enemyActorFor(unit.id)?.flash(0xffd166, this.reduced ? 90 : 150);
+          this.playSfx(BATTLE_ASSET_KEYS.sfx.sweep, 0.6, 0.9 + index * 0.06);
+        };
+        if (this.reduced) {
+          flashGuard();
+        } else {
+          this.battleTalkCueTimers.push(this.time.delayedCall(index * 80, flashGuard));
+        }
+        this.tweens.add({
+          targets: ring,
+          scale: 1.45,
+          alpha: 0,
+          delay: this.reduced ? 0 : index * 60,
+          duration: 420,
+          ease: 'Quad.easeOut',
+          onComplete: () => ring.destroy(),
+        });
+      });
+      for (const edge of ['left', 'right', 'bottom'] as const) {
+        const light = addEdgeLight(this, {
+          edge,
+          color: 0x9fd8ff,
+          alpha: 0.72,
+          size: 260,
+          reduced: true,
+          depth: SCREEN_LAYERS.letterbox,
+        });
+        light.setAlpha(0.72).setScrollFactor(0);
+        this.trackBattleTalkCueObject(light);
+        this.tweens.add({
+          targets: light,
+          alpha: 0,
+          duration: this.reduced ? 180 : 540,
+          ease: 'Sine.easeOut',
+          onComplete: () => light.destroy(),
+        });
+      }
+      this.playSfx(BATTLE_ASSET_KEYS.sfx.quake, 0.42, 1.15);
+      screenRumble(this, { ms: 220, intensity: 0.005, reduced: this.reduced });
+      ms = this.reduced ? 200 : 540;
+    } else if (cue === KUNNING_CUES.retreatSwirl) {
+      const cx = plan.designWidth / 2;
+      const cy = plan.designHeight / 2;
+      const glow = this.add.graphics().setDepth(SCREEN_LAYERS.letterbox);
+      // 亮白/淡蓝梦域柔光环（非黑压边，规则 20）：多层圆环叠出旋涡柔光渐强覆盖。
+      for (let layer = 0; layer < 10; layer += 1) {
+        glow.fillStyle(layer % 2 === 0 ? 0xfff8ec : 0xd9eeff, 0.06);
+        glow.fillCircle(0, 0, 120 + layer * 48);
+      }
+      glow.lineStyle(6, 0xffffff, 0.5);
+      glow.beginPath();
+      for (let step = 0; step <= 64; step += 1) {
+        const t = step / 64;
+        const angle = t * Math.PI * 4;
+        const radius = 30 + t * 420;
+        const x = Math.cos(angle) * radius;
+        const y = Math.sin(angle) * radius;
+        if (step === 0) glow.moveTo(x, y);
+        else glow.lineTo(x, y);
+      }
+      glow.strokePath();
+      glow.setPosition(cx, cy).setScrollFactor(0).setScale(0.72).setAlpha(0);
+      this.trackBattleTalkCueObject(glow);
+      this.tweens.add({
+        targets: glow,
+        alpha: 0.92,
+        scale: 1.22,
+        angle: 35,
+        duration: this.reduced ? 150 : 430,
+        ease: 'Sine.easeIn',
+      });
+      // 兜底自毁：即便转场未立刻切走，1.25s 后也自毁，绝不残留白罩（由场景时钟在 shutdown 统一回收）。
+      this.time.delayedCall(this.reduced ? 420 : 1250, () => {
+        if (glow.active) glow.destroy();
+      });
+      this.playSfx(BATTLE_ASSET_KEYS.sfx.blink, 0.75, 0.82);
+      ms = this.reduced ? 170 : 450;
+    }
+
+    this.battleTalkCueTimers.push(this.time.delayedCall(ms, finish));
   }
 
   private showFirstBattleLines(lines: readonly FirstBattleTalkLine[], done: () => void): void {
@@ -3070,25 +3449,31 @@ export class BattleCh01Scene extends UIScene {
     const segment = nextKunningBossTalk({
       phase: this.state.phase,
       playerActions: this.state.playerActions ?? 0,
+      playerAttackActions: this.state.playerAttackActions ?? 0,
+      aPlayedAtPlayerActions: this.bossTalkAAtPlayerActions,
       bossHp: boss?.hp ?? 0,
       bossMaxHp: boss?.maxHp ?? 120,
       aPlayed: this.bossTalkAPlayed,
       bPlayed: this.bossTalkBPlayed,
     });
     if (segment === null) return false;
-    if (segment === 'bossTalkA') this.bossTalkAPlayed = true;
-    else this.bossTalkBPlayed = true;
+    if (segment === 'bossTalkA') {
+      this.bossTalkAPlayed = true;
+      this.bossTalkAAtPlayerActions = this.state.playerActions ?? 0;
+    } else {
+      this.bossTalkBPlayed = true;
+    }
     this.busy = true;
     this.actionsDisabled.value = true;
     this.setMoveMode(false);
     this.clearTargeting();
     this.syncHud();
-    this.showFirstBattleLines(kunningBattleTalkLines(segment), () => {
+    this.startKunningBattleTalk(segment, () => {
       if (this.ended || !this.lifecycle.isLive(this.runId)) return;
       this.busy = false;
       this.syncHud();
-      // 若同一次行动同时跨过 5-A 与 5-B 的阈值，先按顺序补播 5-B 再继续回合。
-      if (!this.maybeStartKunningBossTalk(next)) next();
+      // 5-A 播完直接恢复原回合流转；若本击已跨过 70% 阈值，5-B 至少等下一次玩家行动后再播。
+      next();
     });
     return true;
   }
@@ -3707,8 +4092,7 @@ export class BattleCh01Scene extends UIScene {
           // 命中即解锁图鉴；预览只更新内存，不写盘。
           // markEnemyKnown 会从 storage 重新读；预览没有写盘，必须和当前内存集合求并，
           // 否则同一场预览里攻击第二只怪会把第一只的解锁状态冲掉。
-          const known = markEnemyKnown(this.codexKeyOf(event.targetId), { preview: this.preview });
-          this.knownEnemies = new Set([...this.knownEnemies, ...known]);
+          this.markUnitAndSourceKnown(event.targetId, event.redirectedFrom);
           bladeTrail(
             this,
             { x: strike.x + (facesRight ? 74 : -74), y: strike.y - 104 },
@@ -3835,6 +4219,7 @@ export class BattleCh01Scene extends UIScene {
     }
     chain.lineStyle(1.5, 0xfff3d6, 0.75);
     chain.strokeCircle(end.x, end.y, 74);
+    chain.setScrollFactor(0);
     if (this.reduced) {
       chain.setAlpha(0.65);
       this.time.delayedCall(240, () => chain.destroy());
@@ -3847,7 +4232,46 @@ export class BattleCh01Scene extends UIScene {
         onComplete: () => chain.destroy(),
       });
     }
-    this.floatLabel(resolveSkill('jiangfei.dixin').name, end.x, end.y - 76, GOLD);
+    this.showDixinRedirectTag(end);
+  }
+
+  /**
+   * 「帝心所钟 · 代承」金紫小标：画在**实际承伤者**头顶、普通伤害数字上方（避开 -X 飘字）。
+   */
+  private showDixinRedirectTag(head: { readonly x: number; readonly y: number }): void {
+    const plan = getViewportPlan();
+    const text = `${resolveSkill('jiangfei.dixin').name} · 代承`;
+    const label = makeSceneText(this, 0, 0, text, {
+      size: 23,
+      color: GOLD,
+      bold: true,
+      stroke: 3,
+    });
+    const boxW = label.width + 26;
+    const boxH = 40;
+    const bg = this.add.graphics();
+    bg.fillStyle(0x3d2452, 0.92);
+    bg.fillRoundedRect(-boxW / 2, -boxH / 2, boxW, boxH, 12);
+    bg.lineStyle(2, 0xffd98a, 0.95);
+    bg.strokeRoundedRect(-boxW / 2, -boxH / 2, boxW, boxH, 12);
+    const x = Phaser.Math.Clamp(head.x, boxW / 2 + 12, plan.designWidth - boxW / 2 - 12);
+    // 普通伤害飘字在 head.y - 88（紧凑位 head.y - 8），标签放到伤害数字上方避免叠字。
+    const y = Math.max(this.layout.fieldTop + 42, head.y - 138);
+    const tag = this.add
+      .container(x, y, [bg, label])
+      .setDepth(LAYERS.effects + 62)
+      .setScrollFactor(0);
+    bg.setScrollFactor(0);
+    label.setScrollFactor(0);
+    this.tweens.add({
+      targets: tag,
+      y: y - 22,
+      alpha: 0,
+      delay: this.reduced ? 240 : 480,
+      duration: this.reduced ? 140 : 320,
+      ease: 'Sine.easeOut',
+      onComplete: () => tag.destroy(),
+    });
   }
 
   /**
@@ -4022,13 +4446,23 @@ export class BattleCh01Scene extends UIScene {
     next: () => void,
   ): void {
     const targetActor = this.enemyActorFor(event.targetId);
-    const known = markEnemyKnown(this.codexKeyOf(event.targetId), { preview: this.preview });
-    this.knownEnemies = new Set([...this.knownEnemies, ...known]);
+    this.markUnitAndSourceKnown(event.targetId, event.redirectedFrom);
     const point =
       targetActor?.headPoint ?? {
         x: this.layout.slots[event.targetSlot].x,
         y: this.layout.slots[event.targetSlot].y - 180,
       };
+    // 帝心所钟：面粉包砸的是实际承伤者（event.targetId/point），蒋妃与承伤者之间画金色护持链与代承小标。
+    if (event.redirectedFrom) {
+      const source = this.unitById(event.redirectedFrom);
+      const sourcePoint = source ? this.layout.slots[source.slot] : null;
+      if (sourcePoint) this.playDixinGuardFx(sourcePoint, point);
+      this.lastRedirect = {
+        from: event.redirectedFrom,
+        to: event.redirectedTo ?? event.targetId,
+      };
+      this.syncHud();
+    }
     targetActor?.flash(0xffffff, 70);
     this.playSfx(BATTLE_ASSET_KEYS.sfx.hit, 0.8);
     hitBurst(this, point.x, point.y + 30, {
@@ -4505,7 +4939,10 @@ export class BattleCh01Scene extends UIScene {
       this.state.phase === 'player' &&
       this.state.activeId === player.id;
 
-    this.turnLabel.value = `第 ${this.state.seq + 1} 动 · 敌方 ${living.length}`;
+    this.turnLabel.value =
+      this.isKunningGate && this.setup.guardReinforce
+        ? `第 ${this.state.seq + 1} 动 · 牵制进度 · 敌方行动 ${this.state.guardActions ?? 0}/${this.setup.guardReinforce.retreatAfterActions}`
+        : `第 ${this.state.seq + 1} 动 · 敌方 ${living.length}`;
     this.playerStatus.value = player;
     this.guarding.value = player.guarding === true;
     this.hintText.value = this.computeHint();
@@ -4671,15 +5108,30 @@ export class BattleCh01Scene extends UIScene {
         return `目标${selected.name}不在相邻点位——点「取消」返回后先移动。`;
       }
       const skillId = this.targetingSkillId;
-      const known = this.knownEnemies.has(this.codexKeyOf(target.id));
-      if (skillId === 'item:flour') return flourHint(this.playerUnit(), target, known);
+      if (skillId === 'item:flour') {
+        // 面粉包也是单体攻击道具：与核心 attack-item 一样先走帝心所钟代承，再按承伤者算伤害/扣暴击。
+        const redirect = resolveDixinRedirect(this.state, this.setup, target, false);
+        const receiver = redirect.target;
+        const receiverKnown = this.knownEnemies.has(this.codexKeyOf(receiver.id));
+        const known = receiverKnown || this.knownEnemies.has(this.codexKeyOf(target.id));
+        return flourHint(
+          this.playerUnit(),
+          receiver,
+          known,
+          redirect.redirectedFrom !== undefined ? target.name : undefined,
+        );
+      }
       const preview = previewPlayerAttack(this.state, this.setup, skillId, target.id);
       if (!preview) return `目标：${selected.name}`;
-      const hint = attackHint(this.state, target, preview, known);
-      // 帝心所钟：选蒋妃时提前告知会由相邻友方代承（core 预览已给出 redirectedTo）。
-      return preview.redirectedTo ? `帝心所钟：将由友方代承 · ${hint}` : hint;
+      const receiverId = preview.targetId ?? preview.redirectedTo ?? target.id;
+      const receiverKnown = this.knownEnemies.has(this.codexKeyOf(receiverId));
+      const known = receiverKnown || this.knownEnemies.has(this.codexKeyOf(target.id));
+      return attackHint(this.state, target, preview, known);
     }
 
+    if (this.isKunningGate && this.setup.guardReinforce) {
+      return `牵制进度 · 敌方行动 ${this.state.guardActions ?? 0}/${this.setup.guardReinforce.retreatAfterActions} · 点「攻击」选择技能`;
+    }
     return '点「攻击」选择技能；只打相邻点位。';
   }
 
@@ -5693,6 +6145,12 @@ export class BattleCh01Scene extends UIScene {
     this.statusModal = null;
     this.codexModal?.close('scene');
     this.codexModal = null;
+    this.talkSequenceToken = null;
+    this.talkSkipRemainingLines = false;
+    this.clearBattleTalkCues();
+    this.talkSkipContainer?.destroy();
+    this.talkSkipContainer = null;
+    this.talkSkipBounds = null;
     this.talkPlayer = null;
     this.talkDone = null;
     this.talkVisible.value = false;

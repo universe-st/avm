@@ -78,6 +78,8 @@ export interface StageHeaderModel {
   readonly onHistory?: () => void;
   readonly onMenu: () => void;
   readonly menuHint?: () => boolean;
+  /** 可选：菜单按钮显隐（坤宁宫在对话/分镜期间隐藏，避免与跳过/自动按钮并排误触）。 */
+  readonly menuVisible?: () => boolean;
   /**
    * 可选：右上角「地图」按钮（只有御膳房传）。
    *
@@ -183,7 +185,7 @@ function ensureHeaderScrimTexture(scene: Phaser.Scene): string | null {
  * 而这里要的是图标 + 透明点击区。`label: '菜单'` 同时给无障碍镜像一个可读名字。
  * 点击/键盘激活都走 `onActivate`（Button 也是同一条路径，`isPointerOnUiControl()` 认得出它）。
  */
-function buildMenuIcon(onMenu: () => void, hint?: () => boolean): void {
+function buildMenuIcon(onMenu: () => void, hint?: () => boolean, visible?: () => boolean): void {
   const icon = Panel(
     {
       width: MENU_ICON_SIZE,
@@ -198,6 +200,7 @@ function buildMenuIcon(onMenu: () => void, hint?: () => boolean): void {
       justifyContent: 'center',
       label: '菜单',
       name: 'stage-header-menu',
+      ...(visible ? { visible } : {}),
     },
     () => {
       if (hint) Text('新', { visible: hint, size: 'xs', tone: 'primary' });
@@ -440,7 +443,7 @@ export function buildStageHeader(model: StageHeaderModel): {
                 onClick: model.onMap,
               });
             }
-            buildMenuIcon(model.onMenu, model.menuHint);
+            buildMenuIcon(model.onMenu, model.menuHint, model.menuVisible);
           },
         );
       });

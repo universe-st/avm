@@ -3868,7 +3868,7 @@ export class Ch01DormScene extends UIScene {
       onRestart: () => {
         audioDirector.playClick();
         // 「重看本节」= 从本节开头重演：先把检查点退回寝室探索，避免「继续游戏」直接又跳结束卡。
-        saveProgress('dorm.explore', { preview: this.preview });
+        saveProgress('dorm.explore', { preview: this.preview, force: true });
         // restart 必须显式给 data：不传会沿用上次启动的 `{ resume: 'complete' }`，
         // 于是又回到同一张结束卡（C3 死循环）。`endCardRestartData` 保证它解析成 resume:'start'。
         this.scene.restart(endCardRestartData({ preview: this.preview, seed: this.seed }));

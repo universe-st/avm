@@ -127,6 +127,10 @@ export interface KunningHudModel {
   readonly objective: Ref<string>;
   /** 开幕对话面板（邮件 uid=275，与寝室/御膳房/金殿共用 `buildDialoguePanel`）。 */
   readonly dialogueVisible: Ref<boolean>;
+  /** 纯画面分镜拍时隐藏底部对话文本框、保留右上「跳过」；缺省沿用 `dialogueVisible`。 */
+  readonly dialogueBoxVisible?: Ref<boolean>;
+  /** 纯画面分镜拍为真时在底部显示非交互的「点击继续演出」小提示。 */
+  readonly cinematicShot?: Ref<boolean>;
   readonly autoRemaining: () => number;
   readonly dialogueSpeaker: Ref<string>;
   readonly dialogueTone: Ref<SpeakerTone>;
@@ -203,6 +207,7 @@ export function buildKunningHud(model: KunningHudModel): void {
         objectiveClickable: model.questsAvailable,
         onMenu: model.onMenu,
         onMap: model.onMap,
+        menuVisible: () => !model.dialogueVisible.value,
       });
 
       // 短提示（取得钥匙 / 门开了）：金色一行，压在目标行下面。
@@ -254,16 +259,26 @@ export function buildKunningHud(model: KunningHudModel): void {
                 : 'explore',
         {
           dialogue: () => {
-            buildDialoguePanel({
-              speaker: model.dialogueSpeaker,
-              tone: model.dialogueTone,
-              text: model.dialogueText,
-              hint: model.dialogueHint,
-              pageIndex: model.dialoguePageIndex,
-              largeDialogue: model.largeDialogue,
-              pageCount: model.dialoguePageCount,
-              visible: model.dialogueVisible,
-              autoRemaining: model.autoRemaining,
+            Column({ width: 'fill', alignItems: 'center', gap: 10 }, () => {
+              buildDialoguePanel({
+                speaker: model.dialogueSpeaker,
+                tone: model.dialogueTone,
+                text: model.dialogueText,
+                hint: model.dialogueHint,
+                pageIndex: model.dialoguePageIndex,
+                largeDialogue: model.largeDialogue,
+                pageCount: model.dialoguePageCount,
+                visible: model.dialogueBoxVisible ?? model.dialogueVisible,
+                autoRemaining: model.autoRemaining,
+              });
+              if (model.cinematicShot) {
+                Text('▸ 点击画面继续演出', {
+                  size: 'sm',
+                  tone: 'primary',
+                  align: 'center',
+                  visible: () => model.cinematicShot?.value === true,
+                });
+              }
             });
           },
           overlay: () => {

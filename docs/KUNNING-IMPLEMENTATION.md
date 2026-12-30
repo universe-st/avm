@@ -263,3 +263,37 @@
 - `pnpm assets:scan` → 505 文件；`pnpm check` **EXIT 0**：vitest 321 文件 / 3464 用例、vendor 281/314/426/404、assets 498 key / 498 URL（仅剩历史未引用 `cining/silk-2.webp`）、pass-grid 一致。
 - 真 Chrome 390×844 DPR2（独立无 HMR 端口 5357，console error 0）：南街石碑原址已无石碑（`after-01-south-no-stele`）、东院 5 处纸堆与端柱（`after-02-east-court-piles`）、西南花圃补齐（`after-03-sw-bed-fixed`）、养心殿偏门（`after-04-yangxin-gate-closed`）、内门关（`after-05-inner-gate-closed`）/开（`after-06-inner-gate-open`）、1:1 屋面（`after-10/11/12`）、正殿匾额（`after-15-main-hall`）。证据在 `.evidence/kunning-opt/map-audit/` 与 `.evidence/kunning-opt/map-full-after.png`。
 - 未改动：剧本/台词/闪回 CG/蒋妃素材/音乐音效/Boss 数值；无新增 AI 生成与计费。
+
+
+## 15. 2026-12-30 UX 全面排查后修复轮（0.1.132 / versionCode 133）
+
+### 15.1 背景与交付流程
+
+用户指令「全面排查坤宁宫还存在哪些影响用户体验的问题」后先做六路只读审查（剧本与演出 / 战斗与数值 / 存档与生命周期 / 视觉与地图美术 / 时间与执行 / 实机探索动线，报告在 `.evidence/kunning-audit-20261230/*/REPORT.md`），汇总确认问题后用户拍板「那就照着改。每个改完都向 kuangthree@qq.com 汇报一下。改完之后提交并推送，打 APK 发坚果云」。
+实现拆为 6 个无重叠文件白名单的子包并行开发（`impl-common` / `impl-map-art` / `impl-water-gates` / `impl-timeline` / `impl-battle` / 主会话总装 `ch01-kunning-scene.ts` 与文案/时间线整合），所有子代理停止后统一集成，完成非预览（`preview:false`、本地正式存档槽读写、不走 stage 预览钩子）真 Chromium 分批验证，并按 8 个主题分别向 `kuangthree@qq.com` 发出带 JPG 证据附件的修复汇报邮件（8 封 SMTP 回执全部 `250 OK`）。
+
+### 15.2 八个修复包核心机制
+
+1. **公共警觉条 / 立绘对位 / 进度 / 排版（`impl-common`）**：`EXPLORE_ALERT_DEPTHS` 解决底板盖眼睛的深度倒挂（plate 7040 < eye 7041 < warning 7042）并补轨道金描边与眼睛基础透明度 0.78；`reducePortraitForLine` 同 key 不同 speaker 返回 `soft:true` 切侧；`saveProgress` 防低检查点覆盖高（`startNewGame` 走 `clearProgress` 不受影响，寝室重看传 `force:true`），`resolvePlayerRestore` 落点受阻用 `nearestStandable` BFS 就近恢复；坤宁宫 16 段剧本全部接入 `test/dialogue-linebreak.test.ts`，行宽真值 `DIALOGUE_CONTENT_WIDTH=628`、孤行清零。
+2. **六幕顺序引导与可达性（主会话 + `impl-logic` 纯逻辑）**：新增 `src/map/core/kunning-guide-plan.ts` 的 `kunningGuidePlan` 统一 HUD 目标、任务与追踪箭头；新增 13 号巡逻 `yangxin.eunuch`（`path [[58,26],[59,26]]`），借行头推荐点 `[56,26]` 到偏门触发圈最短 6 格、纯步行 250px/s 仅 2.3s（10s 善变可达）。顺序软门控 `trySequenceBlock`（未撞心防误入西墙给拦截短句、离开重武装，老档按进度推断放行），`canTriggerStory` 加 `enemies.underWatch !== true`；内门已对齐未打 Boss 改为内门主动交互「挑战蒋妃」。心防改纯函数 `src/map/core/kunning-barrier.ts` 的 `resolveKunningBarrierStep`（只钳 `y=membraneY+36` 不改 `x`、停点可站、550ms 冷却波纹音效，消除径向力场振荡）。
+3. **手谕图与纸堆交互**：`tools/kunning-assets/build_edict.py` 重绘 `edict_clue.png`（两方竖池夹御桥、4 朱圈箭头指向池内对应四狮正解、无印章霉斑）；`clueFound` 第 1–4 句全程挂图，`pool-reveal` 池景拍暂收回补；拿到线索后主纸堆按钮接 `viewEdict` 打开 `src/ui/kunning-edict-modal.ts` 随时回看（E 开 E 关）。情书引文用宣纸特写卡（`ink` 墨团 / `strike` 涂黑，按全局行号 `globalIndex` 判定）。6 纸堆真值 `KUNNING_PAPER_PILES`（主堆 + `draft.1..5`，统一 144×94），按 `pileAt` 距离 ≤1.85 格 + `hasLineOfSight` 判定防隔墙翻纸，金圈画纸堆本体；5 处废稿各有 `KUNNING_DRAFT_DIALOGUES` 2 句彩蛋并写 `draftsRead`（可重看）。
+4. **存档 / 旧档 / 通关后状态**：出生点 `[32,84]` 避开南门交互圈，非对话 Enter 不触发 `interact()`；南门离图 `openKunningLeaveConfirm` 确认；`completed` 时 `saveAvailability` 传 `ended:false` 允许手动存档，`cutscene` 只在 `openingActive` 为真；结束卡明示「养心殿尚未开放」并提供返回慈宁宫按钮，偏门交互改「查看去向」提示；`completeGatePass` 同步 `openYangxinGate`/`refreshRoom`/`syncDoorsFromState`。`puzzleRuleVersion=2` 迁移 0.1.127 六狮与 0.1.128–131 旧四狮（未过 Boss 重置 `lions=[1,0,3,2]`），`fountainSolvedSeen` 落盘防重进重播 4-B；Boss 胜利落盘即写 `run.kunning.bossDefeated=true` 防重领奖励，探索进入 `bossDefeated && !jiangfeiForm` 自动补播 5-C。
+5. **四狮水系重做（`impl-water-gates`）**：正解改相向入池 `[2,2,0,0]`、初值 `[1,0,3,2]`；四狮常态喷水（未对齐洒岸、对齐注池），移除外圈石钵与长绕管改贴岸短接水槽；狮座中性化不剧透正解（慈宁宫默认参数不动）；`updateVisual`/`lionsSettled`/`forceSettleLionsToState` 根治过场快按冻狮与悬空水花；清理水声误导与心防碎/门开音效双叠。
+6. **时间线与演出重做（`impl-timeline` + 主会话）**：纯逻辑 `src/world/kunning-beat-timeline.ts` 的 `KunningBeatTimeline`（连续台词组共用 `DialoguePlayer` 与全局行号映射，纯 cue 独立步停留，并行白名单仅 3 对同构图拍，`runCue` 零状态写入、收尾幂等）。4-B 四镜（池水汇→内门碎心防→内门开→蒋妃跑到玩家身边 2.2 格停稳面朝玩家→台词差分→真精灵 3 人护驾入画）→自然进 Boss；5-C 池畔五阶段（踉跄→绕背弯月刀光→三人化金色光屑→暖光裹身换 `visualFormOverride`→`face('down')` 正面亮相再念 4 句），跳过/快进均收束一致；`open-eyes` 屏幕层「坤宁宫」匾额字卡、`pool-reveal` 镜头去池看水、偷听平滑同框与气泡贴头、对话期隐藏摇杆与头顶变身倒计时牌。另修带手谕去偏门被拒每 15s 自动循环重播（改到访一次、手动 45s 冷却，`kunning-script-cues.ts`）。
+7. **战斗三包（`impl-battle`）**：`src/battle/core/enemy-skills.ts` 让运行时动态召唤物与突围增援获得技能会打人（原只查静态 `setup` 导致 0 攻击）；召唤冷却 1→2（300 局/配置模拟：冷却 1 修输出后 Lv4 胜率 0.7%–24.7%，冷却 2 后 Lv5/Lv6 全 ≥99.7%、Lv4 有道具 ~100% / 无道具 66%），蒋妃 HP120/攻10/防4/SPD7 不动。帝心所钟修图鉴 `markEnemyKnown`、代承者+预计伤害提示、落点按 `preview.targetSlot`、面粉包代承计算与动画、头顶代承浮标和底栏「帝心所钟·X代承」摘要。突围撤退走 `src/battle/core/retreat-settlement.ts` 的 `settleBattleRetreat`（扣 `itemsUsed`、扣 buff 场次、HP 写结算值不回满），撤退落点改 `[32,68]` 并自动播 `escapeReturn`（可跳过）后目标直指内门。5-A 改 `playerAttackActions>=1` 触发、5-B 至少隔一次后续行动、插话带「跳过」并真实执行 `resolve-grip`/`guards-surge`；`guard.oil` 改名「金吾卫冲撞」。主会话补 `kunning-enemies.ts` 主动迎击把同批 `chase` 追击者（上限 4）带进 `clearedIds`。
+8. **地图美术与空气墙（`impl-map-art`）**：碰撞 `o` 改按立物接地底座算（523→283，`m`/`s` 上 `o=0`，树冠视觉探针与碰撞解耦），立物归位（72 件、6 纸堆 144×94、22 宝箱可达、130 花圃 `g` 统一不可踩），`compose-kunning-map.py` 重绘圆月门、落地宫灯柔光、正殿朱柱门洞与金瓦竖瓦垄、对称祥云宝相花匾额、墙帽端柱与牙石。宫门 `kunning-puzzles.ts` 改单扇门叶画布（两铜环贴中缝、落地门垛与门楣、贴门头不超门顶）。场景 `updateVision` 把 ambient 擦亮格纳入宝箱可见判定（修亮地宝箱隐形），`poolCore` 改记 `explored` 而非强塞 `visible`（修雾上漂花盆墙檐）。
+
+### 15.3 蒋妃情绪差分与资源
+
+新增 `portrait_jiangfei_{frown,shocked,awkward,happy}.png`（720×900 RGBA 原生 Alpha，Seedream 5.5 jobId `imy9n6oeu57f914` / `imy9n6of2abb0cc` / `imy9n1b3y5c655e` / `imy9n7eze407a77`），只登记 `SPEAKER_PORTRAIT_EMOTIONS['蒋妃']`，探索 4-B 与战斗 5-A/5-B 非预览实测切到 `jiangfei_shocked` / `jiangfei_frown` / `jiangfei_awkward`。完整来源、哈希与后处理脚本见 `docs/ASSET-CREDITS.md` §56 与 `docs/RESOURCE-SPEC.md` 末节。
+
+### 15.4 验收记录与遗留拍板项
+
+- 单测与全链路：新增/更新约 20 个测试文件（含时间线 6 项、心防 3 项、空气墙 6+19 项、引导单一真值、跨 cue 全局行号情书护栏、runCue 零状态护栏、撤退结算幂等、召唤输出与冷却平衡测试）；最终全量 `pnpm check` 退出码 0：typecheck 0 错、vitest **329 文件 / 3578 用例全绿**、vendor **281/314/426/404** 全绿、`assets:check` **502 key / 502 URL** 通过、`pass-grid` 509 格与 RoomDef.ascii/pass-grid.json 完全一致。
+- 非预览浏览器实测（Chromium 390×844 DPR2，正式 `localStorage` 三槽与 `avm.run.v1`/`avm.progress.v1` 读写，零预览写钩子）：开局 3 次 Enter 不误返、南门确认 E 开 Esc 关；偏门借行头 2.3s 可达与顺序拦截；主堆 8 邻格「翻找手谕」与隔墙 null、5 废稿彩蛋与 `draftsRead` 落盘、回看弹窗 E 开 E 关；情书 ink/strike 切换与 CG 后第 7 句回周全立绘；`clueFound` 4 句图卡保留与池景拍镜头入画回补；四狮真实交互转到 `[2,2,0,0]` 触发 4-B 四镜全入画与 3 真精灵护驾自然进非预览 Boss；Boss 内帝心所钟提示/代承掉血与标签/5-A `frown`/5-B `awkward`/两次跳过不连播与 `resolve-grip` 执行；突围撤退吃包子后 `bun 3→2`、HP 136→133 不回满、落 `[32,68]`；0.1.127 六狮档读档重置与新图回看；原空气墙点按 S 走 1.1s 位移 300px。各测 `console/pageerror` 均为 0。
+- 遗留与拍板（已随第 05–08 包邮件告知用户）：
+  1) `jiangfei.yizhi` 召唤冷却 1→2 的取舍（可改回 1 但 Lv4 极难）；
+  2) Boss 固定掉落「幸福的凝珠」（`emo.happy.bead`）暂无消耗渠道（建议后续给解离突刺补 `happy` 情绪标签或入小卖部兑换），本次未擅自新增养成出口；
+  3) `ch01Kunning.requires` 传递闭包含 `ch01.cining` 等约 71MB 传输 / 615MB 显存（缓存后无碍，拆独立小包涉及全局 bundle 契约，留后续专项）；
+  4) 偏门 `P` 字符保留在 `[32,86]` 门洞语义、实际出生点 `[32,84]`，`test/kunning-map.test.ts` 对通用 `validateRoom` 的 spawn-at-P 单条规则做显式豁免（专属 `validateKunningData()` 返回 `[]`）；
+  5) P3 微打磨：玩家紧贴石狮正后方 1 格时狮嘴水弧线视觉层在角色之上会轻擦角色后背（可把 `stream` 起点前移避开）；`gates` 包 276px 门高规格实际视觉顶略低（贴门站头不再出门顶、铜环靠中缝，如需门更魁梧可后续调门垛画高）；`cover.ts` 只认 `#` 掩体未改（保持规则 26），潜行提示已写实。

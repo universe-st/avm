@@ -28,18 +28,79 @@ export interface PlayerRestorePlan {
   /** 世界坐标（已加回房间 origin）。 */
   readonly position: MapPoint;
   readonly facing: Facing;
-  /** true = 用存档坐标；false = 已回退到房间出生点。 */
+  /** true = 用存档精确坐标；false = 已回退到就近可站格或房间出生点。 */
   readonly exact: boolean;
   readonly reason: PlayerRestoreReason;
+  /**
+   * 非精确落地时的回退方式（`exact: true` 时省略）：
+   * - `'nearest'`：原目标格站不住（如 0.1.127 旧档坐标在新地图变成水池/立物），
+   *   已恢复到离存档原位置 BFS 最近的可站格；
+   * - `'spawn'`：回退到 `room.spawn`（坐标非法，或搜索半径内没有可站格）。
+   */
+  readonly usedFallback?: 'nearest' | 'spawn';
 }
 
 const FACING_SET = new Set<string>(SAVE_FACINGS);
+/** `blocked` 就近可站格 BFS 的最大步数（格）：8 格足以跨过一片水池/花坛，又不会跨半张图传送。 */
+const NEAREST_STANDABLE_MAX_STEPS = 8;
+const BFS_DIRECTIONS: readonly (readonly [number, number])[] = [
+  [1, 0],
+  [-1, 0],
+  [0, 1],
+  [0, -1],
+];
+
+/**
+ * 从目标格出发做 4 邻接分层 BFS，在「最短步数那一层」里挑脚盒中心离存档原世界坐标最近、
+ * 且 `canStandAt` 为真的格中心（返回点本身一定 `canStandAt`，不会二次压墙）。
+ */
+function findNearestStandablePosition(
+  room: RoomDef,
+  foot: FootBox,
+  originWorld: MapPoint,
+): MapPoint | null {
+  const start = worldToTile(room, originWorld);
+  if (start === null) return null;
+  const visited = new Set<string>([`${start.col},${start.row}`]);
+  let frontier: Array<{ col: number; row: number }> = [{ col: start.col, row: start.row }];
+  for (let depth = 1; depth <= NEAREST_STANDABLE_MAX_STEPS && frontier.length > 0; depth += 1) {
+    const next: Array<{ col: number; row: number }> = [];
+    let best: MapPoint | null = null;
+    let bestDistSq = Number.POSITIVE_INFINITY;
+    for (const node of frontier) {
+      for (const [dc, dr] of BFS_DIRECTIONS) {
+        const col = node.col + dc;
+        const row = node.row + dr;
+        if (col < 0 || row < 0 || col >= room.size[0] || row >= room.size[1]) continue;
+        const key = `${col},${row}`;
+        if (visited.has(key)) continue;
+        visited.add(key);
+        next.push({ col, row });
+        const candidate = tileCenter(room, col, row);
+        if (!canStandAt(room, candidate, foot)) continue;
+        const dx = candidate.x - originWorld.x;
+        const dy = candidate.y - originWorld.y;
+        const distSq = dx * dx + dy * dy;
+        if (distSq < bestDistSq) {
+          bestDistSq = distSq;
+          best = candidate;
+        }
+      }
+    }
+    if (best !== null) return best;
+    frontier = next;
+  }
+  return null;
+}
 
 /**
  * 存档里的 `player.x/y` 是**房间局部**坐标；这里加回 `room.origin` 得到世界坐标。
  *
  * 校验链条：有限数 → 在房间矩形内 → 脚盒完全站在可走格（`canStandAt`）→ 朝向合法。
- * 任一步失败就回退 `room.spawn`（出生点一定是可走的，地图数据由 `test/map-room.test.ts` 守着）。
+ * - 坐标非法（非有限数 / 越界）→ 回退 `room.spawn`（`reason: 'invalid'`、`usedFallback: 'spawn'`）；
+ * - 在屋里但脚盒压着不可走格（`blocked`）→ 优先 BFS 找 **8 格内最近的可站格** 落地
+ *   （`reason: 'blocked'`、`usedFallback: 'nearest'`，避免地图微调后玩家被扔回最南端出生点）；
+ *   8 格内找不到才回退 `room.spawn`（`reason: 'blocked'`、`usedFallback: 'spawn'`）。
  */
 export function resolvePlayerRestore(
   room: RoomDef,
@@ -52,6 +113,7 @@ export function resolvePlayerRestore(
     facing,
     exact: false,
     reason: 'invalid',
+    usedFallback: 'spawn',
   };
   if (!Number.isFinite(saved.x) || !Number.isFinite(saved.y)) return fallback;
 
@@ -64,6 +126,16 @@ export function resolvePlayerRestore(
   if (worldToTile(room, world) === null) return fallback;
 
   if (!canStandAt(room, world, foot)) {
+    const nearest = findNearestStandablePosition(room, foot, world);
+    if (nearest !== null) {
+      return {
+        position: nearest,
+        facing,
+        exact: false,
+        reason: 'blocked',
+        usedFallback: 'nearest',
+      };
+    }
     return { ...fallback, reason: 'blocked' };
   }
   return { position: world, facing, exact: true, reason: 'exact' };

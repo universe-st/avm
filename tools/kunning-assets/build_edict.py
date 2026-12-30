@@ -1,17 +1,20 @@
 #!/usr/bin/env python3
-"""坤宁宫手谕线索特写：Seedream 废谕宣纸底图 → 640×800 PNG（四狮引泉朱笔图样）。
+"""坤宁宫手谕线索特写：Seedream 废谕宣纸底图 → 640×800 PNG（两方莲池 · 四狮引泉朱笔图样）。
 
-口径（2026-12-30 坤宁宫全面优化契约 §5）：
-1. 底图由 Seedream 5.5 生成（摊开皱旧明黄宣纸，上半浓墨涂废、下半大片干净留白、右下角小朱砂印角、绝无爱心）；
-2. 上半部墨迹区做羽化高斯模糊至完全读不出字形（无乱码汉字）；
-3. 下半部干净纸面用朱红色 (188, 38, 34) 在 2× 超采样画布上绘制「四狮引泉图样」：
-   - 中央细朱线长方形小池轮廓，池内两道平行细朱线象征中轴御桥；
-   - 四周四个小朱圈：左上 NW、右上 NE、右下 SE、左下 SW（顺序与 KUNNING_LION_ORDER 一致）；
-   - 每个小圈外侧画一道短朱线，方向严格从 src/map/core/kunning-puzzle.ts 正则读取 KUNNING_LION_TARGET：
-     0 北（圈上方）/ 1 东（圈右方）/ 2 南（圈下方）/ 3 西（圈左方）；
-   - 点 3 颗小朱砂圆点作旧点缀（圆点，绝不画成爱心）；
-   - 图层带轻微高斯吃墨柔化与宣纸纹理吃墨感，最后 LANCZOS 缩回 640×800。
-4. 输出对照板 .evidence/kunning-opt/edict-board.png 与 QA JSON .evidence/kunning-opt/edict-qa.json。
+2026-12-30 修复版（对齐「四狮相向引水入池」正解 KUNNING_LION_TARGET = [2, 2, 0, 0]）：
+1. 底图沿用 Seedream 5.5 摊开皱旧宣纸（零爱心）；底图右下角自带的方形朱砂印用邻近宣纸纹理移植抹除
+   （剧情里「无御玺草稿被门岗拒绝」，手谕纸面绝不能自带像御玺的正方形红印）。
+2. 上半部浓墨涂改区只做原地羽化高斯模糊 + 宣纸底色淡墨化（不再用 MinFilter 向外膨胀成大黑墨团，
+   缩小变淡，下边界收在纸高 ~39% 处，不压下方朱笔图样）。
+3. 下半部干净纸面用朱红色 (188, 38, 34) 在 2× 超采样画布绘制与地图 1:1 对应的朱笔图样：
+   - 左池 4 格宽 × 11 格高、右池 4 格宽 × 11 格高（淡青水色底 + 朱红细描边 + 每池 2 枚小荷叶）；
+   - 中间留 3 格宽御桥道（浅赭桥面 + 两条细朱线桥栏）——外框总宽恰为 11×cellPx（占纸宽 ~46%）；
+   - 四朱圈圆心相对图样中心 `(cx, cy)`（对应地图双池中心 `(32.5, 44.5)`）偏移 `(-3,-7)/(3,-7)/(3,7)/(-3,7)`，
+     与地图 `[[29,37],[35,37],[35,51],[29,51]]` 相对 `(32.5,44.5)` 的格心偏移完全一致；
+   - 圈旁朱线箭头（带清晰小三角箭头）：
+     NW / NE（北圈）在圈下方画朝下箭头（指南入池，对应 target=2 南），
+     SE / SW（南圈）在圈上方画朝上箭头（指北入池，对应 target=0 北）——四个箭头都指向对应莲池。
+4. 不在纸面烘焙底注文字与散点朱砂：底注由场景/弹窗 Text 绘制（见场景 `showEdictClue` 与 `kunning-edict-modal.ts`）。
 
 用法：
   python3 tools/kunning-assets/build_edict.py [--src path/to/raw.png]
@@ -24,34 +27,45 @@ import re
 from pathlib import Path
 
 import numpy as np
-from PIL import Image, ImageDraw, ImageFilter, ImageFont
+from PIL import Image, ImageDraw, ImageFilter
 
 ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_SRC = ROOT / ".evidence/kunning-opt/edict-base-raw.png"
 OUT = ROOT / "public/assets/img/kunning/edict_clue.png"
-BOARD = ROOT / ".evidence/kunning-opt/edict-board.png"
-QA = ROOT / ".evidence/kunning-opt/edict-qa.json"
+EV_DIR = ROOT / ".evidence/kunning-fix/map-art"
+BOARD = EV_DIR / "edict-board.png"
+QA = EV_DIR / "edict-qa.json"
 PUZZLE_TS = ROOT / "src/map/core/kunning-puzzle.ts"
 
 W, H = 640, 800
-SS = 2  # 2× 超采样
+SS = 2
 VERMILION = (188, 38, 34)
 DIRECTION_NAMES = {0: "north(上)", 1: "east(右)", 2: "south(下)", 3: "west(左)"}
-# heading(d)：0 北 (0,-1)、1 东 (1,0)、2 南 (0,1)、3 西 (-1,0)
 HEADING = {0: (0, -1), 1: (1, 0), 2: (0, 1), 3: (-1, 0)}
 
-# 图样在 640×800 逻辑画布上的几何（落在下半部干净纸面区，避开右下角小印）
-POOL_CX, POOL_CY = 300, 552
-POOL_HALF_W, POOL_HALF_H = 68, 44
-CIRCLE_R = 19
-# 顺序严格对应 KUNNING_LION_ORDER：NW, NE, SE, SW
-CIRCLE_CENTERS = [
-    (POOL_CX - 124, POOL_CY - 86),  # NW (176, 466)
-    (POOL_CX + 124, POOL_CY - 86),  # NE (424, 466)
-    (POOL_CX + 124, POOL_CY + 86),  # SE (424, 638)
-    (POOL_CX - 124, POOL_CY + 86),  # SW (176, 638)
+# 图样几何（1 格纸面 = 1 格地图）：双池水区地图 rows 39..49（11 格）、cols 27..30 / 34..37（各 4 格）、御桥 cols 31..33（3 格）
+CELL_PX = 26.0                 # 11 * 26 = 286 px（占纸宽 44.7%，落在 44%–52% 区间）
+POOL_CX, POOL_CY = 320.0, 566.0
+POOL_LEN_TILES = 11
+POOL_WIDTH_TILES = 4
+BRIDGE_WIDTH_TILES = 3
+CIRCLE_R = 11.5
+CIRCLE_STROKE = 3.8
+
+# 四圈偏移（单位：格），顺序与 KUNNING_LION_ORDER = [northWest, northEast, southEast, southWest] 严格一致
+LION_OFFSET_TILES: list[tuple[float, float]] = [
+    (-3.0, -7.0),  # NW [29,37] 相对 (32.5,44.5)
+    (3.0, -7.0),   # NE [35,37]
+    (3.0, 7.0),    # SE [35,51]
+    (-3.0, 7.0),   # SW [29,51]
 ]
-DOT_CENTERS = [(138, 472, 3.0), (474, 560, 2.6), (338, 674, 3.2)]
+
+
+def lion_positions() -> list[tuple[float, float]]:
+    return [(POOL_CX + dx * CELL_PX, POOL_CY + dy * CELL_PX) for dx, dy in LION_OFFSET_TILES]
+
+
+CIRCLE_CENTERS = lion_positions()
 
 
 def read_lion_targets() -> tuple[list[int], list[str]]:
@@ -62,126 +76,293 @@ def read_lion_targets() -> tuple[list[int], list[str]]:
     targets = [int(x) for x in re.findall(r"-?\d+", m.group(1))]
     mo = re.search(r"KUNNING_LION_ORDER\b[^=]*=\s*\[([^\]]+)\]", text)
     order = re.findall(r"['\"]([^'\"]+)['\"]", mo.group(1)) if mo else []
-    if len(targets) != 4:
-        raise SystemExit(f"KUNNING_LION_TARGET 应为 4 项，实读 {targets}")
+    if targets != [2, 2, 0, 0]:
+        raise SystemExit(f"当前图样按四狮相向入池正解 [2,2,0,0] 绘制，实读 KUNNING_LION_TARGET={targets}（若变更请同步图样）")
     if order and order != ["northWest", "northEast", "southEast", "southWest"]:
         raise SystemExit(f"KUNNING_LION_ORDER 与预期四象限顺序不符：{order}")
     return targets, order
 
 
-def blur_upper_ink(im: Image.Image) -> tuple[Image.Image, list[int], float]:
-    """定位上半部深色墨迹区并做强高斯模糊 + 大半径羽化蒙版，彻底消除可辨识字形。"""
+def remove_corner_seal(im: Image.Image) -> tuple[Image.Image, list[int]]:
+    """用邻近同纸纹区块移植抹掉右下角正方形朱砂印（均值亮度配准 + 宽羽化边缘），保留宣纸纤维颗粒。"""
     arr = np.asarray(im).astype(np.float32)
-    lum = 0.299 * arr[..., 0] + 0.587 * arr[..., 1] + 0.114 * arr[..., 2]
-    # 在纸面横向范围内、上半部 y 8%..49% 寻找明显深色墨迹像素
-    y0, y1 = int(im.height * 0.07), int(im.height * 0.49)
-    x0, x1 = int(im.width * 0.10), int(im.width * 0.90)
-    sub = lum[y0:y1, x0:x1]
-    ys, xs = np.where(sub < 125)
-    pad = int(im.width * 0.045)
-    if len(xs) > 0:
-        bx0 = max(int(im.width * 0.06), x0 + int(xs.min()) - pad)
-        bx1 = min(int(im.width * 0.94), x0 + int(xs.max()) + pad)
-        by0 = max(int(im.height * 0.05), y0 + int(ys.min()) - pad)
-        by1 = min(int(im.height * 0.52), y0 + int(ys.max()) + pad)
-    else:
-        bx0, by0, bx1, by1 = x0, y0, x1, y1
-    # 保证覆盖整个上半书写区基础带；下边界收在纸高 46%（=640×800 时 y≈368），
-    # 羽化半径 40（≈16 逻辑 px），确保晕影不侵入 y>=405 的朱笔图样区（NW 顶线 y=416）。
-    bx0 = min(bx0, int(im.width * 0.11))
-    bx1 = max(bx1, int(im.width * 0.89))
-    by0 = min(by0, int(im.height * 0.10))
-    by1 = min(max(by1, int(im.height * 0.43)), int(im.height * 0.46))
+    r, g, b = arr[..., 0], arr[..., 1], arr[..., 2]
+    H0, W0 = im.height, im.width
+    # 印位于右下角区域（x 78%..94%、y 82%..94%）
+    sx0, sy0 = int(W0 * 0.76), int(H0 * 0.82)
+    sx1, sy1 = int(W0 * 0.94), int(H0 * 0.95)
+    sub_r, sub_g, sub_b = r[sy0:sy1, sx0:sx1], g[sy0:sy1, sx0:sx1], b[sy0:sy1, sx0:sx1]
+    red = (sub_r > 95) & (sub_r - sub_g > 32) & (sub_r - sub_b > 26)
+    ys, xs = np.where(red)
+    if len(xs) == 0:
+        return im, []
+    margin = int(W0 * 0.009)
+    bx0 = max(0, sx0 + int(xs.min()) - margin)
+    bx1 = min(W0, sx0 + int(xs.max()) + margin)
+    by0 = max(0, sy0 + int(ys.min()) - margin)
+    by1 = min(H0, sy0 + int(ys.max()) + margin)
+    bw, bh = bx1 - bx0, by1 - by0
+    # 取印正上方稍偏左的干净纸面补丁（同纸、光照接近，且远离下方图样区）
+    off_x = int(-bw * 0.35)
+    off_y = int(-bh * 2.6)
+    src_x0 = max(int(W0 * 0.08), bx0 + off_x)
+    src_x1 = src_x0 + bw
+    src_y0 = max(0, by0 + off_y)
+    src_y1 = src_y0 + bh
+    patch = im.crop((src_x0, src_y0, src_x1, src_y1))
 
-    # 先用 MinFilter 让相邻墨道自然蔓延交融，再大半径高斯模糊晕成连续水墨涂改痕（避免分离圆点感）
-    spread_size = int(round(im.width * 0.034)) | 1  # 1600 宽时 55（奇数）
-    radius = round(im.width * 0.021, 1)  # 1600 宽时 33.6（缩到 640 后约 r=13.4）
-    feather = round(im.width * 0.024, 1)
-    smeared = im.filter(ImageFilter.MinFilter(spread_size)).filter(ImageFilter.GaussianBlur(radius=radius))
-    blurred = Image.blend(im.filter(ImageFilter.GaussianBlur(radius=radius)), smeared, 0.55)
+    # 目标外圈参考环颜色与补丁外圈参考环颜色做整体均值配准，使明暗自然衔接
+    ring = im.crop((max(0, bx0 - 24), max(0, by0 - 24), min(W0, bx1 + 24), min(H0, by1 + 24)))
+    r_arr = np.asarray(ring).astype(np.float32).mean(axis=(0, 1))
+    p_arr = np.asarray(patch).astype(np.float32)
+    patch_arr = p_arr + (r_arr - p_arr.mean(axis=(0, 1)))[None, None, :]
+    patch_adj = Image.fromarray(np.clip(patch_arr, 0, 255).astype(np.uint8), mode="RGB")
+
+    # 在略大一圈的目标框内用羽化蒙版融合补丁，避免补丁矩形边
+    pad = int(W0 * 0.006)
+    tx0, ty0, tx1, ty1 = max(0, bx0 - pad), max(0, by0 - pad), min(W0, bx1 + pad), min(H0, by1 + pad)
+    canvas = im.copy()
+    patch_full = Image.new("RGB", (tx1 - tx0, ty1 - ty0), (0, 0, 0))
+    # 把 patch_adj 居中放入，四周用原图边缘色延伸后靠羽化遮罩融合（仅在印 bbox 内遮罩为 255）
+    canvas.paste(patch_adj, (bx0, by0))
     mask = Image.new("L", im.size, 0)
-    ImageDraw.Draw(mask).rectangle((bx0, by0, bx1, by1), fill=255)
-    mask = mask.filter(ImageFilter.GaussianBlur(radius=feather))
-    out = Image.composite(blurred, im, mask)
-    return out, [bx0, by0, bx1, by1], radius
+    ImageDraw.Draw(mask).rectangle((bx0 + 2, by0 + 2, bx1 - 2, by1 - 2), fill=255)
+    mask = mask.filter(ImageFilter.GaussianBlur(radius=max(8.0, W0 * 0.005)))
+    out = Image.composite(canvas, im, mask)
+    return out, [bx0, by0, bx1, by1]
 
 
-def draw_vermilion_diagram(base_rgb: Image.Image, targets: list[int]) -> tuple[Image.Image, list[dict]]:
-    # 先归一到 640×800 再放大 2× 作为超采样画布
-    work = base_rgb.convert("RGB").resize((W, H), Image.LANCZOS).resize((W * SS, H * SS), Image.LANCZOS)
+def blur_upper_ink(im: Image.Image) -> tuple[Image.Image, list[int], float]:
+    """彻底涂废上半墨迹：y∈[0.045H, 0.53H] 整片置换为镜像无缝平铺的真宣纸纹理（均值配准，零墨字零黑团），
+    再只在 y<0.425H（~340 逻辑 px）叠加一层很淡的横向笔抹墨晕。NW 圈（y≈384）落在纯净宣纸区。
+    """
+    W0, H0 = im.size
+    # 取右下角经实测完全无墨的净纸块（640 坐标 x 484..578, y 422..536）作原纸纹理源
+    src_box = (int(W0 * 0.756), int(H0 * 0.528), int(W0 * 0.904), int(H0 * 0.672))
+    src_patch = im.crop(src_box)
+    pw, ph = src_patch.size
 
-    # 独立的朱笔墨层 L 蒙版（255 = 纯朱墨）
-    ink = Image.new("L", (W * SS, H * SS), 0)
-    d = ImageDraw.Draw(ink)
+    tx0, ty0 = int(W0 * 0.065), int(H0 * 0.045)
+    tx1, ty1 = int(W0 * 0.935), int(H0 * 0.532)   # 对应 640 坐标 y≈425.6，盖过全部墨点（墨最晚到 y≈420）
+    tw, th = tx1 - tx0, ty1 - ty0
+
+    # 镜像无缝平铺（相邻块边缘像素连续，无拼缝）
+    paper_tex = Image.new("RGB", (tw, th))
+    for row_i, yy in enumerate(range(0, th, ph)):
+        row_shift = (row_i % 3) * (pw // 3)   # 错相平铺，消除横向周期折痕对齐成可见横线
+        for col_i, xx in enumerate(range(-row_shift, tw, pw)):
+            piece = src_patch
+            if (col_i + row_i) % 2 == 1:
+                piece = piece.transpose(Image.Transpose.FLIP_LEFT_RIGHT)
+            if row_i % 2 == 1:
+                piece = piece.transpose(Image.Transpose.FLIP_TOP_BOTTOM)
+            if 0 <= xx < tw:
+                paper_tex.paste(piece, (xx, yy))
+            elif xx < 0:
+                crop_x = -xx
+                if crop_x < piece.width:
+                    paper_tex.paste(piece.crop((crop_x, 0, piece.width, piece.height)), (0, yy))
+    paper_tex = paper_tex.filter(ImageFilter.GaussianBlur(radius=2.4))
+
+    # 亮度均值配准：让平铺贴图平均色与原纸下方净纸平均色一致（避免一块比周围亮或暗）
+    ref_patch = im.crop((int(W0 * 0.30), int(H0 * 0.535), int(W0 * 0.70), int(H0 * 0.58)))
+    ref_mean = np.asarray(ref_patch).astype(np.float32).mean(axis=(0, 1))
+    t_arr = np.asarray(paper_tex).astype(np.float32)
+    # 按每行给一点点从上到下的自然明暗过渡（顶部略暖暗 2%，底部与原纸平齐）
+    t_mean = t_arr.mean(axis=(0, 1))
+    for yy in range(th):
+        k = yy / max(1, th - 1)
+        row_gain = 0.985 + 0.015 * k
+        t_arr[yy, :, :] += ref_mean * row_gain - t_mean
+    paper_matched = Image.fromarray(np.clip(t_arr, 0, 255).astype(np.uint8), mode="RGB")
+
+    #  faint 横向淡墨晕染层（只在 y < 0.425H 出现，柔和横向墨晕，不画可辨笔画也不留大黑团）
+    smear_src = im.filter(ImageFilter.GaussianBlur(radius=round(W0 * 0.028, 1)))
+    # 横向再抹开一次
+    smear_src = smear_src.resize((max(8, W0 // 8), H0), Image.BILINEAR).resize((W0, H0), Image.BILINEAR)
+    smear_crop = np.asarray(smear_src.crop((tx0, ty0, tx1, ty1))).astype(np.float32)
+    # 把墨晕亮度往纸色提亮（淡墨感），并转成柔和的不透明度调制
+    paper_arr = np.asarray(paper_matched).astype(np.float32)
+    # 墨晕相对纸色的暗度（只保留暗色分量，限制最大暗度不超过纸面 14%，绝对不黑）
+    darken = np.clip(paper_arr - smear_crop, 0, 255).sum(axis=2) / (255.0 * 3.0)
+    darken = np.clip(darken * 0.42, 0.0, 0.13)
+    # 纵向遮罩：顶部 0.06H 起淡入，到 0.36H 保持，到 0.42H 衰减到 0（在 y≈336 以上完全消失，远离 NW 圈）
+    wash_alpha = np.zeros((th, tw), dtype=np.float32)
+    wy0, wy1, wy2, wy3 = int(H0 * 0.055), int(H0 * 0.11), int(H0 * 0.35), int(H0 * 0.42)
+    for yy in range(th):
+        y_abs = ty0 + yy
+        if y_abs < wy0 or y_abs > wy3:
+            wv = 0.0
+        elif y_abs < wy1:
+            wv = (y_abs - wy0) / max(1, wy1 - wy0)
+        elif y_abs < wy2:
+            wv = 1.0
+        else:
+            wv = max(0.0, 1.0 - (y_abs - wy2) / max(1, wy3 - wy2))
+        wash_alpha[yy, :] = wv
+    # 横向边缘也羽化，避免左右出现竖直边界
+    wash_mask_img = Image.fromarray(np.clip(wash_alpha * darken * 255 * 1.6, 0, 255).astype(np.uint8), mode="L")
+    wash_mask_img = wash_mask_img.filter(ImageFilter.GaussianBlur(radius=round(W0 * 0.012, 1)))
+    wm = np.asarray(wash_mask_img).astype(np.float32)[..., None] / 255.0
+    wash_tint = np.array([118.0, 98.0, 72.0])[None, None, :]  # 淡墨茶褐色
+    washed_arr = paper_arr * (1.0 - wm) + wash_tint * wm
+    patch_rgb = Image.fromarray(np.clip(washed_arr, 0, 255).astype(np.uint8), mode="RGB")
+
+    canvas = im.copy()
+    canvas.paste(patch_rgb, (tx0, ty0))
+    mask = Image.new("L", im.size, 0)
+    # 核心 255 区直抵 y=0.528H（≈422 逻辑 px，盖过最后一个墨点），羽化落在原图本来就干净的纸面上
+    ImageDraw.Draw(mask).rounded_rectangle(
+        (tx0 + 14, ty0, tx1 - 14, int(H0 * 0.528)), radius=int(W0 * 0.02), fill=255
+    )
+    mask = mask.filter(ImageFilter.GaussianBlur(radius=round(W0 * 0.008, 1)))
+    out = Image.composite(canvas, im, mask)
+    return out, [tx0, ty0, tx1, ty1], round(W0 * 0.028, 1)
+
+
+def _draw_arrow(d: ImageDraw.ImageDraw, cx: float, cy: float, hx: float, hy: float,
+                r_circle: float, pool_edge_dist: float, s) -> tuple[float, float, float, float]:
+    """在圈与池边之间的空档画一根清晰朱线箭头（圆头朱线 + 实心小三角箭头，尖端指向池内）。"""
+    gap_start = r_circle - 0.8                # 箭杆从圈外缘内 0.8px 起笔（与朱圈连成一体，不断开成耳坠）
+    tip_dist = pool_edge_dist - 2.5            # 尖端抵近池沿上方 2.5px，指向池水
+    head_len = 8.5
+    head_half_w = 6.4
+    shaft_end = tip_dist - head_len
+
+    x0, y0 = cx + hx * gap_start, cy + hy * gap_start
+    x1, y1 = cx + hx * shaft_end, cy + hy * shaft_end
+    w = int(round(s(4.8)))                     # 线宽 5.2 逻辑 px（在 prompt 5–7px 区间）
+    d.line((s(x0), s(y0), s(x1), s(y1)), fill=255, width=w)
+    # 圆头起笔，端头由三角形盖住
+    rr = w / 2.0
+    d.ellipse((s(x0) - rr, s(y0) - rr, s(x0) + rr, s(y0) + rr), fill=255)
+    # 箭头三角：垂直于朝向的单位向量 (-hy, hx)
+    px, py = -hy, hx
+    b1x, b1y = cx + hx * shaft_end + px * head_half_w, cy + hy * shaft_end + py * head_half_w
+    b2x, b2y = cx + hx * shaft_end - px * head_half_w, cy + hy * shaft_end - py * head_half_w
+    tx, ty = cx + hx * tip_dist, cy + hy * tip_dist
+    d.polygon([(s(tx), s(ty)), (s(b1x), s(b1y)), (s(b2x), s(b2y))], fill=255)
+    return (x0, y0, tx, ty)
+
+
+def draw_vermilion_diagram(base_rgb: Image.Image, targets: list[int]) -> tuple[Image.Image, dict]:
+    work = base_rgb.convert("RGB").resize((W, H), Image.LANCZOS)
+    work2 = work.resize((W * SS, H * SS), Image.LANCZOS)
 
     def s(v: float) -> float:
         return v * SS
 
-    # 1) 中央细朱线长方形小池轮廓
-    px0, py0 = POOL_CX - POOL_HALF_W, POOL_CY - POOL_HALF_H
-    px1, py1 = POOL_CX + POOL_HALF_W, POOL_CY + POOL_HALF_H
-    d.rectangle((s(px0), s(py0), s(px1), s(py1)), outline=255, width=int(round(s(3.0))))
+    # 淡青水色染层（乘纸纹让淡青吃进宣纸）+ 御桥浅赭桥面染层
+    wash_layer = Image.new("RGBA", (W * SS, H * SS), (0, 0, 0, 0))
+    wd = ImageDraw.Draw(wash_layer)
 
-    # 2) 池内两道平行细朱线象征中轴桥（沿南北中轴竖直两道）
-    for offset in (-10.0, 10.0):
-        x = POOL_CX + offset
-        d.line((s(x), s(py0 + 1), s(x), s(py1 - 1)), fill=255, width=int(round(s(2.2))))
+    half_pool_w = (POOL_WIDTH_TILES * CELL_PX) / 2.0        # 4/2 * cell = 2*cell
+    pool_half_len = (POOL_LEN_TILES * CELL_PX) / 2.0        # 11/2 * cell = 5.5*cell
+    # 地图左池 span x∈[27,31]，相对中心 32.5 → [-5.5, -1.5]；右池 [34,38] 相对 32.5 → [1.5, 5.5]（单位：格）
+    pools_rects = [
+        (POOL_CX - 5.5 * CELL_PX, POOL_CY - pool_half_len, POOL_CX - 1.5 * CELL_PX, POOL_CY + pool_half_len),  # 西池
+        (POOL_CX + 1.5 * CELL_PX, POOL_CY - pool_half_len, POOL_CX + 5.5 * CELL_PX, POOL_CY + pool_half_len),  # 东池
+    ]
+    # 御桥：cols 31..34 相对中心 32.5 → [-1.5, +1.5]（3 格宽）
+    bridge_rect = (POOL_CX - 1.5 * CELL_PX, POOL_CY - pool_half_len, POOL_CX + 1.5 * CELL_PX, POOL_CY + pool_half_len)
 
-    # 3) 四周四个小朱圈 + 外侧方向短线
-    line_info: list[dict] = []
+    # 桥面粉赭淡染 + 两池淡青水色染
+    wd.rectangle(tuple(s(v) for v in bridge_rect), fill=(214, 190, 146, 62))
+    for pr in pools_rects:
+        wd.rectangle(tuple(s(v) for v in pr), fill=(134, 182, 178, 96))
+    # 极淡横向短水波纹弧线（画在独立 wash 透明层上后 alpha_composite 叠进染层，绝不画圆形、也不用朱红抢四圈）
+    ripple_lay = Image.new("RGBA", wash_layer.size, (0, 0, 0, 0))
+    rd = ImageDraw.Draw(ripple_lay)
+    for pr in pools_rects:
+        pcx = (pr[0] + pr[2]) / 2.0
+        # 每池 2 道淡横向短波弧（位置偏离中线错开，纯横向弧线非闭合圆）
+        for off_y, half_w in ((-52.0, 14.0), (58.0, 12.0)):
+            yy = (pr[1] + pr[3]) / 2.0 + off_y
+            for xx in range(int(pcx - half_w), int(pcx + half_w)):
+                # 微弯弧：中间略高 2px 的正弦浅弧（短水波纹）
+                u = (xx - (pcx - half_w)) / (2.0 * half_w)
+                y_arc = yy - 2.2 * np.sin(u * np.pi)
+                rd.ellipse((s(xx) - s(0.9), s(y_arc) - s(0.9), s(xx) + s(0.9), s(y_arc) + s(0.9)), fill=(86, 136, 132, 105))
+    wash_layer.alpha_composite(ripple_lay)
+
+    # 小荷叶（每池 2 枚，画在池内中上/中下避开圈正下方箭头落点，圆形带一小缺口，似手绘小荷叶）
+    leaf_specs = [
+        # (rel_cx_tiles, rel_cy_tiles, radius_px, notch_angle_deg)  相对 (POOL_CX, POOL_CY) 的格偏移
+        (-4.4, -2.6, 7.0, 35), (-2.3, 2.4, 6.4, 210),
+        (4.4, -2.4, 7.0, 145), (2.3, 2.6, 6.4, 20),
+    ]
+    wash_layer_arr = np.asarray(wash_layer).astype(np.float32)
+    work_arr = np.asarray(work2).astype(np.float32)
+    w_alpha = (wash_layer_arr[..., 3:4] / 255.0)
+    washed_arr = work_arr * (1.0 - w_alpha) + wash_layer_arr[..., :3] * w_alpha
+    washed = Image.fromarray(np.clip(washed_arr, 0, 255).astype(np.uint8), mode="RGB")
+
+    # 朱笔与荷叶线稿蒙版
+    ink = Image.new("L", (W * SS, H * SS), 0)
+    d = ImageDraw.Draw(ink)
+    thin_w = int(round(s(2.5)))   # 池框细朱线 ~2.5px
+
+    # 1) 两池朱红细描边
+    for pr in pools_rects:
+        d.rectangle(tuple(s(v) for v in pr), outline=255, width=thin_w)
+
+    # 2) 御桥两条平行桥栏细朱线（只画两条纵向栏线 + 4 枚桥头望柱小圆点，绝不画横封口线把桥围成第三个方框）
+    rail_w = int(round(s(2.4)))
+    for bx in (bridge_rect[0], bridge_rect[2]):
+        d.line((s(bx), s(bridge_rect[1]), s(bx), s(bridge_rect[3])), fill=255, width=rail_w)
+    for bx in (bridge_rect[0], bridge_rect[2]):
+        for by in (bridge_rect[1], bridge_rect[3]):
+            pr = s(2.4)
+            d.ellipse((s(bx) - pr, s(by) - pr, s(bx) + pr, s(by) + pr), fill=255)
+
+    # 3) 池内绝不画任何小圆圈（避免被误读成「8 个圈 / 池里也有石狮」）：荷叶小圆已删除，仅在 wash 层画极淡水波短线（见下）
+
+    # 4) 四朱圈 + 指向对应莲池的朱线箭头（按 KUNNING_LION_TARGET 驱动朝向，并强制指向入池方向）
+    pool_edge_dist = 1.5 * CELL_PX     # 圈心 (±3, ±7) 到池边 (±5.5) 距离 = 1.5 格 = 40.5px
+    arrow_info: list[dict] = []
     quad_names = ["NW", "NE", "SE", "SW"]
+    expected_into_pool = [2, 2, 0, 0]  # NW↓南入西池、NE↓南入东池、SE↑北入东池、SW↑北入西池
     for i, ((cx, cy), target) in enumerate(zip(CIRCLE_CENTERS, targets)):
+        if target != expected_into_pool[i]:
+            raise SystemExit(f"正解 {target} 与四狮相向入池箭头方向不符（应为 {expected_into_pool}）")
         d.ellipse(
             (s(cx - CIRCLE_R), s(cy - CIRCLE_R), s(cx + CIRCLE_R), s(cy + CIRCLE_R)),
             outline=255,
-            width=int(round(s(3.4))),
+            width=int(round(s(CIRCLE_STROKE))),
         )
         hx, hy = HEADING[target]
-        gap = CIRCLE_R + 8.0
-        length = 23.0
-        lx0, ly0 = cx + hx * gap, cy + hy * gap
-        lx1, ly1 = cx + hx * (gap + length), cy + hy * (gap + length)
-        # 短线用圆头：先画线再补两端圆点，保持粗细均匀
-        w = int(round(s(4.2)))
-        d.line((s(lx0), s(ly0), s(lx1), s(ly1)), fill=255, width=w)
-        r_end = w / 2.0
-        for ex, ey in ((lx0, ly0), (lx1, ly1)):
-            d.ellipse((s(ex) - r_end, s(ey) - r_end, s(ex) + r_end, s(ey) + r_end), fill=255)
-        line_info.append({
+        x0, y0, tx, ty = _draw_arrow(d, cx, cy, hx, hy, CIRCLE_R, pool_edge_dist, s)
+        arrow_info.append({
             "index": i,
             "quadrant": quad_names[i],
             "target": target,
             "directionName": DIRECTION_NAMES[target],
             "heading": [hx, hy],
             "circleCenter": [cx, cy],
-            "lineStart": [lx0, ly0],
-            "lineEnd": [lx1, ly1],
+            "arrowStart": [round(x0 / SS, 2), round(y0 / SS, 2)],
+            "arrowTip": [round(tx / SS, 2), round(ty / SS, 2)],
         })
 
-    # 4) 三颗小朱砂圆点作旧点缀（严格圆形，非心形）
-    for dx, dy, dr in DOT_CENTERS:
-        d.ellipse((s(dx - dr), s(dy - dr), s(dx + dr), s(dy + dr)), fill=255)
-
-    # 轻微宣纸吃墨：墨缘轻微化开（r≈0.9 在 2× 画布上）+ 纸纹吃墨深浅调制
-    ink_soft = ink.filter(ImageFilter.GaussianBlur(radius=s(0.42)))
-    work_arr = np.asarray(work).astype(np.float32)
+    # 朱墨宣纸吃墨感（极轻微柔化保箭头锐利，叠加纸纹明暗调制）
+    ink_soft = ink.filter(ImageFilter.GaussianBlur(radius=s(0.28)))
+    ws_arr = np.asarray(washed).astype(np.float32)
     ink_arr = np.asarray(ink_soft).astype(np.float32) / 255.0
-    # 从纸面亮度提取细腻纤维起伏作为吃墨深浅因子（0.80..1.0），让朱线像吃进宣纸而非矢量贴片
-    lum = 0.299 * work_arr[..., 0] + 0.587 * work_arr[..., 1] + 0.114 * work_arr[..., 2]
+    lum = 0.299 * ws_arr[..., 0] + 0.587 * ws_arr[..., 1] + 0.114 * ws_arr[..., 2]
     local_mean = np.asarray(
-        Image.fromarray(np.clip(lum, 0, 255).astype(np.uint8), mode="L").filter(ImageFilter.GaussianBlur(radius=s(6)))
+        Image.fromarray(np.clip(lum, 0, 255).astype(np.uint8), mode="L").filter(ImageFilter.GaussianBlur(radius=s(5)))
     ).astype(np.float32)
-    grain = np.clip((lum - local_mean) / 255.0 + 0.9, 0.78, 1.0)
-    alpha = np.clip(ink_arr * grain * 0.94, 0.0, 1.0)[..., None]
+    grain = np.clip((lum - local_mean) / 255.0 + 0.93, 0.84, 1.0)
+    alpha = np.clip(ink_arr * grain * 0.95, 0.0, 1.0)[..., None]
     verm = np.array(VERMILION, dtype=np.float32)[None, None, :]
-    out_arr = work_arr * (1.0 - alpha) + verm * alpha
+    out_arr = ws_arr * (1.0 - alpha) + verm * alpha
     out = Image.fromarray(np.clip(out_arr, 0, 255).astype(np.uint8), mode="RGB")
-    return out.resize((W, H), Image.LANCZOS), line_info
+    return out.resize((W, H), Image.LANCZOS), {"arrows": arrow_info, "pools": pools_rects, "bridge": bridge_rect, "cellPx": CELL_PX}
 
 
-def make_board(raw_small: Image.Image, blurred_small: Image.Image, final: Image.Image, line_info: list[dict]) -> None:
+def make_board(raw_small: Image.Image, blurred_small: Image.Image, final: Image.Image, info: dict) -> None:
+    from PIL import ImageFont
     font = None
-    for fp in ("/System/Library/Fonts/PingFang.ttc", "/System/Library/Fonts/STHeiti Light.ttc", "/System/Library/Fonts/Supplemental/Arial.ttf"):
+    for fp in ("/System/Library/Fonts/Hiragino Sans GB.ttc", "/System/Library/Fonts/PingFang.ttc", "/System/Library/Fonts/STHeiti Light.ttc", "/System/Library/Fonts/Supplemental/Arial.ttf"):
         try:
             font = ImageFont.truetype(fp, 20)
             small_font = ImageFont.truetype(fp, 16)
@@ -195,85 +376,87 @@ def make_board(raw_small: Image.Image, blurred_small: Image.Image, final: Image.
     pad = 20
     header_h = 56
     col_w = W
-    board_w = col_w * 3 + pad * 4
-    board_h = H + header_h + pad * 2 + 96
-    board = Image.new("RGB", (board_w, board_h), (28, 28, 34))
+    board = Image.new("RGB", (col_w * 3 + pad * 4, H + header_h + pad * 2 + 96), (28, 28, 34))
     draw = ImageDraw.Draw(board)
-
     titles = [
-        "① Seedream 原底图（未处理）",
-        "② 上半墨迹羽化高斯模糊后（无乱码/零爱心）",
-        "③ 最终 640×800（四狮引泉朱笔图样）",
+        "① Seedream 原底图（右下自带方印）",
+        "② 抹印 + 上半淡墨模糊后（净纸留白）",
+        "③ 最终 640×800（两方莲池夹御桥 + 四圈箭头入池）",
     ]
     for i, (im, title) in enumerate(zip((raw_small, blurred_small, final), titles)):
         x = pad + i * (col_w + pad)
         draw.text((x, pad - 4), title, fill=(235, 225, 200), font=font)
         board.paste(im, (x, header_h))
 
+    arrs = info["arrows"]
     info_y = header_h + H + 16
-    lines_text = [
-        f"KUNNING_LION_TARGET 驱动方向：{line_info[0]['quadrant']}→{line_info[0]['directionName']}、"
-        f"{line_info[1]['quadrant']}→{line_info[1]['directionName']}、"
-        f"{line_info[2]['quadrant']}→{line_info[2]['directionName']}、"
-        f"{line_info[3]['quadrant']}→{line_info[3]['directionName']}",
-        "中央方池 + 池内两道中轴桥细朱线；NW 左上 / NE 右上 / SE 右下 / SW 左下四小朱圈，外侧短朱线指向各狮狮口朝向；3 颗小朱砂圆点。",
-    ]
-    for j, t in enumerate(lines_text):
-        draw.text((pad, info_y + j * 32), t, fill=(210, 205, 195), font=small_font)
-
-    BOARD.parent.mkdir(parents=True, exist_ok=True)
+    txt1 = "目标驱动箭头：" + "、".join(f"{a['quadrant']}→{a['directionName']}" for a in arrs)
+    txt2 = "左/右两方 4×11 淡青莲池夹 3 格宽御桥；NW/NE 圈下箭头向下入池，SE/SW 圈上箭头向上入池；右下自带朱砂方印已抹除、无散点。"
+    draw.text((pad, info_y), txt1, fill=(230, 220, 200), font=small_font)
+    draw.text((pad, info_y + 32), txt2, fill=(210, 205, 195), font=small_font)
+    EV_DIR.mkdir(parents=True, exist_ok=True)
     board.save(BOARD, "PNG", optimize=True)
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="构建坤宁宫四狮引泉手谕线索图")
+    parser = argparse.ArgumentParser(description="构建坤宁宫手谕残页朱笔引泉图样")
     parser.add_argument("--src", type=Path, default=DEFAULT_SRC, help="Seedream 手谕底图原始 PNG")
-    parser.add_argument("--blur-radius", type=float, default=None, help="覆盖高斯模糊半径（作用于原图尺寸）")
     args = parser.parse_args()
 
     targets, order = read_lion_targets()
     raw = Image.open(args.src)
-    if raw.mode != "RGB":
-        rgba = raw.convert("RGBA")
-        bg = Image.new("RGBA", rgba.size, (38, 28, 20, 255))
-        bg.alpha_composite(rgba)
+    raw_rgb = raw.convert("RGB") if raw.mode == "RGB" else raw.convert("RGBA")
+    if raw_rgb.mode == "RGBA":
+        bg = Image.new("RGBA", raw_rgb.size, (38, 28, 20, 255))
+        bg.alpha_composite(raw_rgb)
         raw_rgb = bg.convert("RGB")
-    else:
-        raw_rgb = raw
     im = raw_rgb.resize((1600, 2000), Image.LANCZOS)
 
-    blurred, blur_box, radius = blur_upper_ink(im)
-    if args.blur_radius is not None:
-        mask = Image.new("L", im.size, 0)
-        ImageDraw.Draw(mask).rectangle(tuple(blur_box), fill=255)
-        mask = mask.filter(ImageFilter.GaussianBlur(radius=round(im.width * 0.028, 1)))
-        blurred = Image.composite(im.filter(ImageFilter.GaussianBlur(radius=args.blur_radius)), im, mask)
-        radius = args.blur_radius
-
-    final, line_info = draw_vermilion_diagram(blurred, targets)
+    seal_removed, seal_box = remove_corner_seal(im)
+    # 抹掉右下角 y≈0.80–0.88H 的深黑霉斑/残墨点（移植上方同列净纸纹并亮度配准）
+    W0, H0 = seal_removed.size
+    dx0, dy0, dx1, dy1 = int(W0 * 0.728), int(H0 * 0.792), int(W0 * 0.942), int(H0 * 0.882)
+    bh0 = dy1 - dy0
+    stain_patch = seal_removed.crop((dx0, dy0 - bh0 * 2, dx1, dy1 - bh0 * 2))
+    sp_arr = np.asarray(stain_patch).astype(np.float32)
+    ring_ref = np.asarray(seal_removed.crop((dx0, dy1 + 12, dx1, dy1 + 44))).astype(np.float32).mean(axis=(0, 1))
+    sp_adj = np.clip(sp_arr + (ring_ref - sp_arr.mean(axis=(0, 1)))[None, None, :], 0, 255).astype(np.uint8)
+    canvas_st = seal_removed.copy()
+    canvas_st.paste(Image.fromarray(sp_adj, mode="RGB"), (dx0, dy0))
+    m_st = Image.new("L", seal_removed.size, 0)
+    ImageDraw.Draw(m_st).rounded_rectangle((dx0 + 6, dy0 + 6, dx1 - 6, dy1 - 6), radius=18, fill=255)
+    m_st = m_st.filter(ImageFilter.GaussianBlur(radius=W0 * 0.007))
+    seal_removed = Image.composite(canvas_st, seal_removed, m_st)
+    blurred, blur_box, radius = blur_upper_ink(seal_removed)
+    # 处理后再确认右下角印已完全抹净（对比原图红度差）
+    final, info = draw_vermilion_diagram(blurred, targets)
     OUT.parent.mkdir(parents=True, exist_ok=True)
     final.save(OUT, "PNG", optimize=True)
 
-    raw_small = im.resize((W, H), Image.LANCZOS)
-    blurred_small = blurred.resize((W, H), Image.LANCZOS)
-    make_board(raw_small, blurred_small, final, line_info)
+    make_board(im.resize((W, H), Image.LANCZOS), seal_removed.resize((W, H), Image.LANCZOS), final, info)
 
-    # 校验：四圈短线朝向相对圈心的位移方向必须与目标完全一致
-    for info in line_info:
-        cx, cy = info["circleCenter"]
-        mx = (info["lineStart"][0] + info["lineEnd"][0]) / 2 - cx
-        my = (info["lineStart"][1] + info["lineEnd"][1]) / 2 - cy
-        hx, hy = info["heading"]
-        assert (mx * hx + my * hy) > 0 and abs(mx * hy - my * hx) < 1e-6, f"方向不一致: {info}"
+    # 校验 1：箭头矢量方向与圈→池方向一致（四个箭头都指向对应池中心方向）
+    for a in info["arrows"]:
+        cx, cy = a["circleCenter"]
+        vx, vy = a["arrowTip"][0] - a["arrowStart"][0], a["arrowTip"][1] - a["arrowStart"][1]
+        hx, hy = a["heading"]
+        assert (vx * hx + vy * hy) > 0 and abs(vx * hy - vy * hx) < 1e-6, f"箭头方向不一致: {a}"
+        # 指向对应池（NW/NE 向下 hy=+1，SE/SW 向上 hy=-1）
+        assert hy != 0 and ((cy < POOL_CY and hy > 0) or (cy > POOL_CY and hy < 0)), f"箭头未指向莲池: {a}"
 
-    # 干净纸面检查：四个圆圈内部（去掉朱圈边缘，r-7 内）应无残留黑墨团，最低亮度应保持纸面亮度
+    # 校验 2：右下角原印位置朱砂像素已清除（不出现成片高饱和红印块）
     farr = np.asarray(final).astype(np.float32)
+    r, g, b = farr[..., 0], farr[..., 1], farr[..., 2]
+    seal_reg = (r[int(seal_box[1] * 640 / 1600):int(seal_box[3] * 640 / 1600), int(seal_box[0] * 640 / 1600):int(seal_box[2] * 640 / 1600)])
+    seal_red_count = int(((seal_reg[..., 0] > 110) & (seal_reg[..., 0] - seal_reg[..., 1] > 40)).sum())
+
+    # 校验 3：四圈内部纸面干净，无黑墨压图
     flum = 0.299 * farr[..., 0] + 0.587 * farr[..., 1] + 0.114 * farr[..., 2]
-    circle_interior_min_lum = []
+    circle_min_lum = []
     for cx, cy in CIRCLE_CENTERS:
         yy, xx = np.ogrid[:H, :W]
-        inside = (xx - cx) ** 2 + (yy - cy) ** 2 <= (CIRCLE_R - 7) ** 2
-        circle_interior_min_lum.append(round(float(flum[inside].min()), 1))
+        inside = (xx - cx) ** 2 + (yy - cy) ** 2 <= (CIRCLE_R - 4.5) ** 2
+        circle_min_lum.append(round(float(flum[inside].min()), 1))
 
     meta = {
         "source": str(Path(args.src).resolve()),
@@ -283,17 +466,22 @@ def main() -> None:
         "mode": final.mode,
         "bytes": OUT.stat().st_size,
         "vermilionRGB": list(VERMILION),
-        "supersample": SS,
         "lionsOrder": order,
         "lionsTarget": targets,
+        "cellPx": CELL_PX,
+        "diagramWidthPx": 11 * CELL_PX,
+        "diagramWidthRatio": round(11 * CELL_PX / W, 4),
+        "sealBoxOn1600x2000": seal_box,
+        "sealResidualRedPixelsInSealBox": seal_red_count,
         "blurBoxOn1600x2000": blur_box,
         "blurRadiusOn1600x2000": radius,
-        "circleInteriorMinLuminance": circle_interior_min_lum,
-        "lines": line_info,
+        "circleInteriorMinLuminance": circle_min_lum,
+        "diagram": info,
         "board": str(BOARD.relative_to(ROOT)),
     }
+    EV_DIR.mkdir(parents=True, exist_ok=True)
     QA.write_text(json.dumps(meta, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    print(json.dumps(meta, ensure_ascii=False, indent=2))
+    print(json.dumps({k: meta[k] for k in ("width", "height", "mode", "bytes", "lionsTarget", "diagramWidthRatio", "sealResidualRedPixelsInSealBox", "circleInteriorMinLuminance")}, ensure_ascii=False))
 
 
 if __name__ == "__main__":

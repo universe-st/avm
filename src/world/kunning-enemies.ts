@@ -353,13 +353,20 @@ export class KunningEnemies {
       this.playStrike(live, () => this.finishEunuchBackstab(live));
       return;
     }
+    // 主动迎击正在追击自己的怪时，把同批 chase 追击者一起带进战斗与 clearedIds（上限 4，与规则 24 编制一致），
+    // 避免只杀当前这 1 只、回探索后其余追兵 2.5s 宽限后继续围堵；非追击巡逻不被无辜拉入。
+    const pursuing = this.live
+      .filter((entry) => entry.unit.phase === 'chase')
+      .sort((a, b) => (a === live ? -1 : b === live ? 1 : 0));
+    const combatGroup = (pursuing.length > 0 ? pursuing : [live]).slice(0, 4);
+    if (!combatGroup.some((entry) => entry === live)) combatGroup[combatGroup.length - 1] = live;
     const request: KunningBattleRequest = {
       mode: 'normal',
-      chasers: 1,
-      kinds: [live.spec.kind as KunningEnemyKind],
+      chasers: combatGroup.length,
+      kinds: combatGroup.map((entry) => entry.spec.kind as KunningEnemyKind),
       initiative: engagement.mode === 'stealth' ? 'party' : engagement.initiative,
-      chase: engagement.reason === 'chase',
-      clearedIds: [live.spec.id],
+      chase: engagement.reason === 'chase' || combatGroup.length > 1,
+      clearedIds: combatGroup.map((entry) => entry.spec.id),
       point: this.battlePoint(),
     };
     this.playStrike(live, () => this.requestBattle(request));

@@ -11,13 +11,16 @@ import {
   JIANGFEI_YIZHI_SKILL,
   resolveSkill,
 } from '../data/skills';
+import { skillIdsForEnemyUnit, skillsForEnemyUnit } from './enemy-skills';
 import { effectiveCrit, unitHasStatusFromSkill } from './status-effects';
 import {
   adjacentSlotsOf,
+  CORNER_SLOTS,
   facingFromPoints,
   formatSlots,
   hitPointsFor,
   isAdjacentSlot,
+  KUNNING_REDIRECT_PRIORITY,
   MIDDLE_SEVEN_SLOTS,
   pointDistance,
   shortestStepToward,
@@ -65,7 +68,7 @@ export function planEnemyIntent(
   if (!target) return null;
 
   const setupEnemy = setupEnemyById(setup, enemyId);
-  const skills = (setupEnemy?.skills ?? []).map((id) => resolveSkill(id));
+  const skills = skillsForEnemyUnit(setup, enemy);
   // 蒋妃 Boss（坤宁宫）：专属行动逻辑（爱妃懿旨 / 凤袖斥退 / 端坐等待），永不移动。
   if (isKunningBossUnit(enemy)) {
     return planBossIntent(state, setup, enemy, skills, target);
@@ -126,7 +129,9 @@ export function isKunningBossUnit(unit: {
 
 /**
  * 「爱妃懿旨」召唤落点：先蒋妃的相邻空位（`ADJACENT` 固定顺序，即 `SLOT_ORDER` 下标序），
- * 再中间七点空位（`MIDDLE_SEVEN_SLOTS` 顺序）；无空位返回 null。
+ * 优先序与 `KUNNING_REDIRECT_PRIORITY` 同源：先中间七点（蒋妃在 `right` 时为
+ * `upperRight → center → lowerRight`），再相邻角点（`upperFarRight → lowerFarRight`），
+ * 最后补其余中间七点与角点空位；不把召唤物优先生进死角罚站。无空位返回 null。
  * AI 判定与执行分支共用这一份，保证意图/落点一致。
  */
 export function pickBossSummonSlot(
@@ -136,10 +141,18 @@ export function pickBossSummonSlot(
   const taken = new Set(
     [...state.party, ...state.enemies].filter((unit) => unit.hp > 0).map((unit) => unit.slot),
   );
-  for (const slot of adjacentSlotsOf(bossSlot)) {
-    if (!taken.has(slot)) return slot;
+  const adjacent = new Set(adjacentSlotsOf(bossSlot));
+  const priority: SlotId[] = [];
+  for (const slot of KUNNING_REDIRECT_PRIORITY) {
+    if (adjacent.has(slot)) priority.push(slot);
   }
   for (const slot of MIDDLE_SEVEN_SLOTS) {
+    if (!adjacent.has(slot)) priority.push(slot);
+  }
+  for (const slot of CORNER_SLOTS) {
+    if (!priority.includes(slot)) priority.push(slot);
+  }
+  for (const slot of priority) {
     if (!taken.has(slot)) return slot;
   }
   return null;
@@ -147,7 +160,8 @@ export function pickBossSummonSlot(
 
 /**
  * 蒋妃 Boss 行动：存活敌方（含蒋妃）< summonThreshold 且召唤冷却好且有空位 → 召唤；
- * 否则存活敌方 ≥ summonThreshold 且玩家相邻 → 凤袖斥退；其余端坐等待（null → 执行分支等待）。
+ * 否则只要玩家与蒋妃相邻且凤袖斥退冷却好（含人数不足、召唤冷却未好时的贴身自卫）→ 凤袖斥退；
+ * 玩家不相邻且无法召唤时端坐等待（null → 执行分支等待，蒋妃永不移动）。
  */
 function planBossIntent(
   state: BattleState,
@@ -175,7 +189,6 @@ function planBossIntent(
     };
   }
   if (
-    living.length >= threshold &&
     isAdjacentSlot(enemy.slot, target.slot)
   ) {
     const fengxiu = skills.find(
@@ -202,8 +215,7 @@ export function planScriptedSkillIntent(
 ): EnemyIntent | null {
   const enemy = state.enemies.find((unit) => unit.id === enemyId);
   if (!enemy || enemy.hp <= 0) return null;
-  const setupEnemy = setupEnemyById(setup, enemyId);
-  if (!(setupEnemy?.skills ?? []).includes(skillId)) return null;
+  if (!skillIdsForEnemyUnit(setup, enemy).includes(skillId)) return null;
   const target = nearestPartyTarget(state, enemy);
   if (!target) return null;
   return skillIntent(resolveSkill(skillId), enemy, target, target.slot);

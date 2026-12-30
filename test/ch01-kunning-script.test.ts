@@ -6,6 +6,7 @@ import {
   KUNNING_CUES,
   KUNNING_NOTICES,
   KUNNING_OBJECTIVES,
+  KUNNING_DRAFT_DIALOGUES,
   KUNNING_SCRIPT,
   KUNNING_SCRIPT_IDS,
   KUNNING_SCRIPT_META,
@@ -39,7 +40,7 @@ const EXPECTED_LINES: Record<KunningScriptId, LineShape[]> = {
     { speaker: '周全', text: '先找个落单太监借身行头，再去瞧瞧老郑。' },
     {
       speaker: '系统',
-      text: '先在宫外横街从背后偷袭一名太监并保持伪装，再前往东北方向的养心殿偏门。',
+      text: '提示：太监行头只能维持 10 秒。去东北偏门外巷背刺落单太监借衣，趁伪装未散去偏门。',
       systemNote: true,
     },
   ],
@@ -119,19 +120,19 @@ const EXPECTED_LINES: Record<KunningScriptId, LineShape[]> = {
     },
     {
       speaker: '周全',
-      text: '（破案了：那小子暗恋的人就在这坤宁宫。怪不得一提「蒋」字，脸就红得跟猴屁股似的——情书不敢送，在墙外写了一座山！）',
+      text: '（情书写了撕、撕了写，连一封都不敢往外送。老郑啊老郑，你这皇帝当得连递张纸条的胆子都没有！）',
       portraitEmotion: 'awkward',
     },
   ],
   clueFound: [
     {
       speaker: '周全',
-      text: '正面是墨团涂掉的情书……背面倒干净，用朱笔画了一方池子、四个小圈，圈外各拖了一道朱线。',
+      text: '正面是涂成一团的情书，背面倒干净——朱笔画着两方莲池，中间隔着座桥，四边各一个小圈，圈旁各一道朱线箭头。',
       portraitEmotion: 'frown',
     },
     {
       speaker: '小白',
-      text: '比对前庭布局：方池与中轴石桥对应莲池，四个圈对应桥畔四尊镇水石狮。圈外朱线标示狮口应朝的方向——按线转狮，水才能入渠。',
+      text: '两方竖池夹着中轴御桥，四个小圈就是池畔四尊石狮。圈旁朱线箭头指向哪边，狮口就往哪边喷水——把水引进莲池，内门自然就开了。',
       portraitEmotion: 'thinking',
     },
     {
@@ -139,22 +140,22 @@ const EXPECTED_LINES: Record<KunningScriptId, LineShape[]> = {
       text: '老郑把开门法子画在写废的草稿背面，连个玉玺大印都没有——怪不得那帮太监天天被废纸糊弄！门岗根本不认这玩意儿，可前庭那几头狮子认！',
       portraitEmotion: 'happy',
     },
-    { speaker: '系统', text: '回到坤宁宫前庭莲池，按朱笔图样上的短线方向转动四尊石狮，引水入渠。', systemNote: true },
+    { speaker: '系统', text: '回到坤宁宫前庭莲池，按手谕上的朱线箭头转动四尊石狮，引水入池。', systemNote: true },
   ],
   fountainIntro: [
-    { speaker: '周全', text: '四头狮子喷是喷得挺欢，水全滋在渠外头！石渠干得冒烟，莲池里的石莲盂也空着。', portraitEmotion: 'frown' },
-    { speaker: '周全', text: '纸背面的朱线跟狮口朝向肯定是对应的——把四道短线比对准，水才能顺着石渠引进莲池。' },
+    { speaker: '周全', text: '四头狮子喷是喷得挺欢，水全滋在岸石外头了！渠里干得冒烟，莲池一滴水也接不到。', portraitEmotion: 'frown' },
+    { speaker: '周全', text: '手谕画的就是前庭俯瞰：两方莲池并排，中间那座桥就是眼前的御桥。四个圈对应四只石狮，圈旁箭头指着水该去的方向。' },
     {
       speaker: '小白',
-      text: '确认。图样方池与四圈对应莲池四狮，朱线即狮口目标朝向。建议逐尊比对转动，令四渠同时通水。',
+      text: '把中轴御桥当作图样正中：西池上下两圈对应西边两只石狮，东池上下两圈对应东边两只石狮。逐尊让箭头对准莲池，水就能进池。',
       portraitEmotion: 'thinking',
     },
     { speaker: '周全', text: '老郑啊老郑，想请姑娘出来看园子，偏要绕这么大一圈机关。写封信递过去会累着你吗？', portraitEmotion: 'happy' },
   ],
   fountainSolved: [
-    { speaker: '周全', text: '成了！四条石渠一起通水了，莲池水光大亮——咦？内门那边怎么有动静？', portraitEmotion: 'happy' },
-    { speaker: '蒋妃', text: '……陛下？怎么会是你……不，你不是陛下。' },
-    { speaker: '蒋妃', text: '你是何人？竟敢窥破这坤宁宫的机关？' },
+    { speaker: '周全', text: '成了！四股水全引进莲池了——咦？正殿内门那边怎么有动静？', portraitEmotion: 'happy' },
+    { speaker: '蒋妃', text: '……陛下？怎么会是你……不，你不是陛下。', portraitEmotion: 'shocked' },
+    { speaker: '蒋妃', text: '你是何人？竟敢窥破这坤宁宫的机关？', portraitEmotion: 'frown' },
     {
       speaker: '周全',
       text: '（等等……这脸，这不是同年级重点班的蒋玉吗？！老郑这家伙……）',
@@ -168,8 +169,9 @@ const EXPECTED_LINES: Record<KunningScriptId, LineShape[]> = {
     {
       speaker: '蒋妃',
       text: '休得胡言！陛下身边何曾有过你这等来历不明的人？连陛下亲手设下的引泉机关都被你破开，分明是居心叵测的危险刺客！',
+      portraitEmotion: 'frown',
     },
-    { speaker: '蒋妃', text: '来人！护驾！' },
+    { speaker: '蒋妃', text: '来人！护驾！', portraitEmotion: 'shocked' },
   ],
   bossTalkA: [
     {
@@ -180,8 +182,9 @@ const EXPECTED_LINES: Record<KunningScriptId, LineShape[]> = {
     {
       speaker: '蒋妃',
       text: '住口！本宫的名讳也是你能叫的？什么意识能量，全是一派荒唐妖言！',
+      portraitEmotion: 'frown',
     },
-    { speaker: '蒋妃', text: '你们几个，给本宫擒住这贼子，交由陛下发落！' },
+    { speaker: '蒋妃', text: '你们几个，给本宫擒住这贼子，交由陛下发落！', portraitEmotion: 'frown' },
     { speaker: '周全', text: '（怎么油盐不进啊……）', portraitEmotion: 'awkward' },
   ],
   bossTalkB: [
@@ -189,6 +192,7 @@ const EXPECTED_LINES: Record<KunningScriptId, LineShape[]> = {
     {
       speaker: '蒋妃',
       text: '妖术幻化出来的衣裳罢了！休想动摇本宫分毫，本宫绝不会让你靠近陛下！',
+      portraitEmotion: 'awkward',
     },
     { speaker: '小白', text: '警告：停止无意义的说服尝试。' },
     {
@@ -214,7 +218,7 @@ const EXPECTED_LINES: Record<KunningScriptId, LineShape[]> = {
     { speaker: '周全（蒋妃形态）', text: '那还等什么？走，去养心殿！' },
     {
       speaker: '系统',
-      text: '坤宁宫已探索完成。以「蒋妃」身份前往东北方向的养心殿偏门。',
+      text: '已获得蒋妃的稳态样貌。以「蒋妃」身份前往东北方向的养心殿偏门。',
       systemNote: true,
     },
   ],
@@ -223,16 +227,16 @@ const EXPECTED_LINES: Record<KunningScriptId, LineShape[]> = {
     { speaker: '周全（蒋妃形态）', text: '咳……本宫有要事求见陛下。把门打开。' },
     {
       speaker: '金吾卫甲',
-      text: '是！娘娘请！（转身朝门内挥手）开门——蒋妃娘娘到！',
+      text: '是！娘娘请！开门——蒋妃娘娘到！',
     },
     { speaker: '金吾卫乙', text: '娘娘慢走！' },
     { speaker: '周全（蒋妃形态）', text: '（这就混进来了？步子得稳，嗓子也得端住……）' },
     {
       speaker: '小白',
-      text: '提醒：门禁已通过。养心殿内可能有更高级别的矿工，保持伪装，不要露馅。',
+      text: '提醒：偏门禁制已解除。前方养心殿深处尚未探明，保持身份行迹，谨慎前行。',
     },
     { speaker: '周全（蒋妃形态）', text: '（老郑，我来了。）' },
-    { speaker: '系统', text: '养心殿偏门已通过。本节结束。', systemNote: true },
+    { speaker: '系统', text: '养心殿偏门已通过。前方养心殿尚未开放，可继续探索坤宁宫或返回慈宁宫。', systemNote: true },
   ],
   gateEdictRejected: [
     { speaker: '金吾卫', text: '站住！手里晃什么呢？一张皱巴巴的废纸也敢往养心殿递？' },
@@ -241,7 +245,7 @@ const EXPECTED_LINES: Record<KunningScriptId, LineShape[]> = {
       speaker: '金吾卫',
       text: '通融个鬼！连个御玺印都没有，背面还画着鬼画符——这也配叫手谕？门岗只认盖御玺的正本，再不滚连你一块儿拿下！',
     },
-    { speaker: '周全', text: '（果然不认……难怪只能去转那四尊狮子。老郑，你写废的纸比你本人还不受待见。）', portraitEmotion: 'frown' },
+    { speaker: '周全', text: '（白搭，门岗只认正本。看来直接递废纸敲门这条路是走不通了。）', portraitEmotion: 'frown' },
   ],
 };
 
@@ -409,11 +413,11 @@ describe('坤宁宫剧本：16 段全量逐字核对', () => {
       KUNNING_SCRIPT[id].lines.filter((line) => line.systemNote === true),
     );
     expect(systemLines.map((line) => line.text)).toEqual([
-      '先在宫外横街从背后偷袭一名太监并保持伪装，再前往东北方向的养心殿偏门。',
+      '提示：太监行头只能维持 10 秒。去东北偏门外巷背刺落单太监借衣，趁伪装未散去偏门。',
       '前往东宫墙外巷的废谕堆查看。',
-      '回到坤宁宫前庭莲池，按朱笔图样上的短线方向转动四尊石狮，引水入渠。',
-      '坤宁宫已探索完成。以「蒋妃」身份前往东北方向的养心殿偏门。',
-      '养心殿偏门已通过。本节结束。',
+      '回到坤宁宫前庭莲池，按手谕上的朱线箭头转动四尊石狮，引水入池。',
+      '已获得蒋妃的稳态样貌。以「蒋妃」身份前往东北方向的养心殿偏门。',
+      '养心殿偏门已通过。前方养心殿尚未开放，可继续探索坤宁宫或返回慈宁宫。',
     ]);
     for (const line of systemLines) expect(line.speaker).toBe('系统');
     for (const id of KUNNING_SCRIPT_IDS) {
@@ -437,8 +441,8 @@ describe('坤宁宫剧本：16 段全量逐字核对', () => {
       ['eavesdrop', '太监乙', '皇上可惦记着，隔几天就发道手谕来。'],
       ['edictPile', '周全（回忆）', '老郑，看什么呢，魂儿都没了？'],
       ['edictPile', '郑卿（回忆）', '没、没什么！看红烧肉呢！'],
-      ['edictPile', '周全', '那小子暗恋的人就在这坤宁宫'],
-      ['clueFound', '小白', '圈外朱线标示狮口应朝的方向'],
+      ['edictPile', '周全', '连一封都不敢往外送'],
+      ['clueFound', '小白', '圈旁朱线箭头指向哪边，狮口就往哪边喷水'],
       ['fountainIntro', '周全', '想请姑娘出来看园子，偏要绕这么大一圈机关'],
       ['fountainSolved', '蒋妃', '……陛下？怎么会是你……不，你不是陛下。'],
       ['fountainSolved', '周全', '这不是同年级重点班的蒋玉吗？！'],
@@ -548,7 +552,7 @@ describe('坤宁宫剧本：演出 cue 与拍序', () => {
     const memoryLine = beatIndexOfLine('edictPile', '周全（回忆）', '老郑，看什么呢，魂儿都没了？');
     const zhengLine = beatIndexOfLine('edictPile', '郑卿（回忆）', '没、没什么！看红烧肉呢！');
     const shatter = beatIndexOfCue('edictPile', 'flashback-shatter');
-    const awkward = beatIndexOfLine('edictPile', '周全', '那小子暗恋的人就在这坤宁宫');
+    const awkward = beatIndexOfLine('edictPile', '周全', '连一封都不敢往外送');
     expect(warm).toBeLessThan(memoryLine);
     expect(memoryLine).toBeLessThan(zhengLine);
     expect(zhengLine).toBeLessThan(shatter);
@@ -563,7 +567,7 @@ describe('坤宁宫剧本：演出 cue 与拍序', () => {
     expect(beats[0]).toEqual({ id: 'clueFound-cue-closeup', cue: 'clue-closeup' });
     const reveal = beatIndexOfCue('clueFound', 'pool-reveal');
     const water = beatIndexOfCue('clueFound', 'water-murmur');
-    const systemIdx = beatIndexOfLine('clueFound', '系统', '回到坤宁宫前庭莲池，按朱笔图样上的短线方向转动四尊石狮，引水入渠。');
+    const systemIdx = beatIndexOfLine('clueFound', '系统', '回到坤宁宫前庭莲池，按手谕上的朱线箭头转动四尊石狮，引水入池。');
     const lastTalk = beatIndexOfLine('clueFound', '周全', '门岗根本不认这玩意儿，可前庭那几头狮子认！');
     expect(lastTalk).toBeLessThan(water);
     expect(water).toBeLessThan(systemIdx);
@@ -575,7 +579,7 @@ describe('坤宁宫剧本：演出 cue 与拍序', () => {
     const converge = beatIndexOfCue('fountainSolved', 'water-converge');
     const shatter = beatIndexOfCue('fountainSolved', 'barrier-shatter');
     const door = beatIndexOfCue('fountainSolved', 'door-open');
-    const cheer = beatIndexOfLine('fountainSolved', '周全', '四条石渠一起通水了');
+    const cheer = beatIndexOfLine('fountainSolved', '周全', '四股水全引进莲池了');
     const run = beatIndexOfCue('fountainSolved', 'jiangfei-run');
     const freeze = beatIndexOfCue('fountainSolved', 'jiangfei-freeze');
     const firstLine = beatIndexOfLine(
@@ -616,24 +620,24 @@ describe('坤宁宫剧本：演出 cue 与拍序', () => {
     expect(KUNNING_SCRIPT.bossFinish.lines.filter((line) => line.speaker === '周全（蒋妃形态）')).toHaveLength(2);
   });
 
-  it('6-A：让路/收枪 → 甲开口 → 「是！娘娘请！」→ 开门金光 → 乙开口 → 内心/小白 → 跨门槛白闪 → 系统提示', () => {
+  it('6-A：让路/收枪 → 甲开口 → 「是！娘娘请！」→ 开门金光 → 乙开口 → 内心/小白 → 系统提示 → 跨门槛白闪收尾', () => {
     const bow = beatIndexOfCue('gatePass', 'bow-yield');
     const spears = beatIndexOfCue('gatePass', 'spears-down');
     const a1 = beatIndexOfLine('gatePass', '金吾卫甲', '蒋妃娘娘万福！您怎么亲自来了？');
-    const a2 = beatIndexOfLine('gatePass', '金吾卫甲', '是！娘娘请！（转身朝门内挥手）开门——蒋妃娘娘到！');
+    const a2 = beatIndexOfLine('gatePass', '金吾卫甲', '是！娘娘请！开门——蒋妃娘娘到！');
     const gold = beatIndexOfCue('gatePass', 'gate-open-gold');
     const b1 = beatIndexOfLine('gatePass', '金吾卫乙', '娘娘慢走！');
     const lastInner = beatIndexOfLine('gatePass', '周全（蒋妃形态）', '（老郑，我来了。）');
     const fade = beatIndexOfCue('gatePass', 'fade-white');
-    const ending = beatIndexOfLine('gatePass', '系统', '养心殿偏门已通过。本节结束。');
+    const ending = beatIndexOfLine('gatePass', '系统', '养心殿偏门已通过。前方养心殿尚未开放，可继续探索坤宁宫或返回慈宁宫。');
     expect(bow).toBeLessThan(spears);
     expect(spears).toBeLessThan(a1);
     expect(a1).toBeLessThan(a2);
     expect(a2).toBeLessThan(gold);
     expect(gold).toBeLessThan(b1);
     expect(b1).toBeLessThan(lastInner);
-    expect(lastInner).toBeLessThan(fade);
-    expect(fade).toBeLessThan(ending);
+    expect(lastInner).toBeLessThan(ending);
+    expect(ending).toBeLessThan(fade);
   });
 });
 
@@ -746,9 +750,9 @@ describe('坤宁宫文案表：目标 / 动作 / 通知', () => {
       expect(kunningObjectiveFor(stage)).toBe(KUNNING_OBJECTIVES[stage]);
       expect(KUNNING_OBJECTIVES[stage].length).toBeGreaterThan(0);
     }
-    expect(KUNNING_OBJECTIVES.gate).toBe('以蒋妃身份前往养心殿偏门');
-    expect(KUNNING_OBJECTIVES.edict).toBe('前往东宫墙外巷的废谕堆翻看写废的手谕');
-    expect(KUNNING_OBJECTIVES.fountain).toBe('回前庭莲池，按手谕背面的朱笔图样转动四尊石狮引水入渠');
+    expect(KUNNING_OBJECTIVES.gate).toBe('以蒋妃身份前往东北方向的养心殿偏门');
+    expect(KUNNING_OBJECTIVES.edict).toBe('前往东宫墙外巷的废谕堆翻看手谕');
+    expect(KUNNING_OBJECTIVES.fountain).toBe('回前庭莲池，按手谕上的朱线箭头转动四尊石狮引水入池');
     expect(KUNNING_OBJECTIVES.fountain).not.toContain('爱心');
   });
 
@@ -770,16 +774,30 @@ describe('坤宁宫文案表：目标 / 动作 / 通知', () => {
   it('短通知覆盖线索前置/对齐/锁定/心防/门禁等，全部非空且四狮口径', () => {
     expect(KUNNING_NOTICES.lionNoClue).toContain('纹丝不动');
     expect(KUNNING_NOTICES.lionLocked).toContain('定住');
-    expect(KUNNING_NOTICES.lionsSolved).toContain('石渠');
-    expect(KUNNING_NOTICES.lionsSolved).toContain('通水');
+    expect(KUNNING_NOTICES.lionsSolved).toContain('莲池');
+    expect(KUNNING_NOTICES.lionsSolved).toContain('水脉贯通');
     expect(KUNNING_NOTICES.lionsSolved).not.toContain('爱心');
     expect(KUNNING_NOTICES.barrierShort).toContain('心防');
     expect(KUNNING_NOTICES.gatePassed).toBe('养心殿偏门已通过。');
-    expect(KUNNING_NOTICES.completedStillExplore).toContain('仍可回走');
+    expect(KUNNING_NOTICES.completedStillExplore).toContain('自由探索');
     expect(Object.keys(KUNNING_NOTICES).length).toBeGreaterThanOrEqual(15);
     for (const value of Object.values(KUNNING_NOTICES)) {
       expect(typeof value).toBe('string');
       expect(value.length).toBeGreaterThan(0);
+    }
+  });
+
+  it('5 份可选废稿彩蛋每组 2 句：郑卿只暗恋零交流、不提前泄底蒋姓、不直报石狮方向答案', () => {
+    expect(KUNNING_DRAFT_DIALOGUES.length).toBe(5);
+    for (const group of KUNNING_DRAFT_DIALOGUES) {
+      expect(group.length).toBe(2);
+      expect(group[0]!.speaker).toBe('旁白');
+      expect(group[1]!.speaker).toBe('周全');
+      for (const line of group) {
+        expect(line.text).not.toContain('蒋');
+        expect(line.text).not.toMatch(/回信|退回|回话|转交|捎给她/);
+        expect(line.text).not.toMatch(/朝北|朝东|朝南|朝西|顺转|逆时针|顺时针/);
+      }
     }
   });
 });

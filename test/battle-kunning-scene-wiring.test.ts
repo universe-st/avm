@@ -44,12 +44,15 @@ import { dropsForSetup, isEmptyDrops, dropLines } from '../src/rpg/drops';
 
 const root = process.cwd();
 const scene = readFileSync(join(root, 'src/scenes/battle-ch01-scene.ts'), 'utf8');
+const targetUi = readFileSync(join(root, 'src/ui/battle-target.ts'), 'utf8');
+const logUi = readFileSync(join(root, 'src/ui/battle-log.ts'), 'utf8');
 
 describe('坤宁宫战斗插话判定（纯函数）', () => {
-  it('5-A：玩家第一次成功行动（playerActions >= 1）才播，且只播一次', () => {
+  it('5-A：玩家第一次真正攻击（playerAttackActions >= 1）才播，移动/防御不触发，且只播一次', () => {
     const base = { phase: 'player' as const, bossHp: 120, bossMaxHp: 120 };
-    expect(nextKunningBossTalk({ ...base, playerActions: 0, aPlayed: false, bPlayed: false })).toBeNull();
-    expect(nextKunningBossTalk({ ...base, playerActions: 1, aPlayed: false, bPlayed: false })).toBe(
+    expect(nextKunningBossTalk({ ...base, playerActions: 0, playerAttackActions: 0, aPlayed: false, bPlayed: false })).toBeNull();
+    expect(nextKunningBossTalk({ ...base, playerActions: 1, playerAttackActions: 0, aPlayed: false, bPlayed: false })).toBeNull();
+    expect(nextKunningBossTalk({ ...base, playerActions: 1, playerAttackActions: 1, aPlayed: false, bPlayed: false })).toBe(
       'bossTalkA',
     );
     expect(nextKunningBossTalk({ ...base, playerActions: 2, aPlayed: true, bPlayed: false })).toBeNull();
@@ -253,11 +256,15 @@ describe('battle-ch01-scene 源码接线：事件 / 插话 / 撤退 / 返场 / �
     );
     expect(scene).toContain('private playDixinGuardFx(');
     expect(scene).toContain("resolveSkill('jiangfei.dixin').name");
-    expect(scene).toContain('帝心所钟：将由友方代承');
+    expect(targetUi).toContain('代承');
+    expect(targetUi).toContain('preview.targetSlot ?? target.slot');
+    expect(scene).toContain('this.markUnitAndSourceKnown(event.targetId, event.redirectedFrom);');
+    expect(scene).toContain('if (sourcePoint) this.playDixinGuardFx(sourcePoint, point);');
+    expect(logUi).toContain('summarizeDixinRedirect');
     expect(scene).toContain("target.art === 'jiangfei' ? `${baseName} · 帝心所钟` : baseName");
   });
 
-  it('Boss 5-A / 5-B 在行动收尾插入，播放期间冻结输入，播完继续', () => {
+  it('Boss 5-A / 5-B 在行动收尾插入，A 后不立刻连播 B，播放期间冻结输入，播完继续', () => {
     const after = scene.slice(
       scene.indexOf('private afterAction('),
       scene.indexOf('// ------------------------------------------------------------------ 操作'),
@@ -265,8 +272,11 @@ describe('battle-ch01-scene 源码接线：事件 / 插话 / 撤退 / 返场 / �
     expect(after).toContain('this.maybeStartKunningBossTalk(() => this.beginTurn())');
     expect(scene).toContain('private maybeStartKunningBossTalk(');
     expect(scene).toContain('nextKunningBossTalk({');
-    expect(scene).toContain("if (segment === 'bossTalkA') this.bossTalkAPlayed = true;");
-    expect(scene).toContain('kunningBattleTalkLines(segment)');
+    expect(scene).toContain('this.bossTalkAPlayed = true;');
+    expect(scene).toContain('this.bossTalkBPlayed = true;');
+    expect(scene).toContain('this.bossTalkAAtPlayerActions = this.state.playerActions ?? 0;');
+    expect(scene).toContain('playerAttackActions: this.state.playerAttackActions ?? 0,');
+    expect(scene).toContain('this.startKunningBattleTalk(segment,');
     const talk = scene.slice(
       scene.indexOf('private maybeStartKunningBossTalk('),
       scene.indexOf('private onAttack('),
@@ -274,14 +284,34 @@ describe('battle-ch01-scene 源码接线：事件 / 插话 / 撤退 / 返场 / �
     expect(talk).toContain('this.actionsDisabled.value = true;');
     expect(talk).toContain('this.syncHud();');
     expect(talk).toContain('this.busy = false;');
-    // 同一次行动跨过两条阈值时，5-A 播完先补 5-B 再继续回合。
-    expect(talk).toContain('if (!this.maybeStartKunningBossTalk(next)) next();');
+    // 5-A 播完直接继续回合，不再同步递归补播 5-B（5-B 由下一次玩家行动后的 afterAction 触发）。
+    expect(talk).not.toContain('if (!this.maybeStartKunningBossTalk(next)) next();');
+    expect(talk).toContain('next();');
+  });
+
+  it('战斗插话有跳过按钮、跳过与自然收尾共用 finishBattleTalk，并真实播放三个坤宁宫 cue', () => {
+    expect(scene).toContain('private showTalkSkipButton(');
+    expect(scene).toContain('private skipActiveBattleTalk(');
+    expect(scene).toContain("makeSceneText(this, 0, 0, '跳过'");
+    expect(scene).toContain('this.skipActiveBattleTalk();');
+    const skipFn = scene.slice(
+      scene.indexOf('private skipActiveBattleTalk('),
+      scene.indexOf('private tapPoint('),
+    );
+    expect(skipFn).toContain('this.finishBattleTalk();');
+    expect(scene).toContain('this.portrait?.hide();');
+    expect(scene).toContain('private startKunningBattleTalk(');
+    expect(scene).toContain('kunningBattleTalkPlan(segment)');
+    expect(scene).toContain('private playKunningBattleCue(');
+    expect(scene).toContain('KUNNING_CUES.resolveGrip');
+    expect(scene).toContain('KUNNING_CUES.guardsSurge');
+    expect(scene).toContain('KUNNING_CUES.retreatSwirl');
   });
 
   it('Gate 1-D：retreat 事件只播对白 + 白闪淡出返回 ch01Kunning，不走战败结算', () => {
     expect(scene).toContain("case 'retreat':");
     expect(scene).toContain('shouldPlayGateRetreat(this.state.phase, this.gateRetreatStarted)');
-    expect(scene).toContain("kunningBattleTalkLines('gateRetreat')");
+    expect(scene).toContain("this.startKunningBattleTalk('gateRetreat'");
     const retreat = scene.slice(
       scene.indexOf('private handleKunningRetreat('),
       scene.indexOf('// ------------------------------------------------------------------ 行动表 chip'),
@@ -293,9 +323,10 @@ describe('battle-ch01-scene 源码接线：事件 / 插话 / 撤退 / 返场 / �
     expect(retreat).toContain("outcome: 'retreat'");
     expect(retreat).toContain('battleId: CH01_KUNNING_GATE_BATTLE_ID');
     expect(retreat).toContain('cleared: []');
-    expect(retreat).toContain('run: this.run');
+    expect(retreat).toContain('run: settledRun');
+    expect(retreat).toContain('settleBattleRetreatOnce');
     expect(retreat).toContain('preview: this.preview');
-    // 撤退不是战败：不结算、不播胜/败曲、不弹结算面板。
+    // 撤退不是战败：不走胜负结算卡、不播胜/败曲。
     expect(retreat).not.toContain('settleBattleOnce');
     expect(retreat).not.toContain('startDefeatBgm');
     expect(retreat).not.toContain('startVictoryBgm');

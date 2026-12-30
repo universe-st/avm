@@ -1,16 +1,25 @@
-import { kunningObjectiveFor } from '../../story/kunning-text';
+import {
+  KUNNING_GUIDE_DEFAULT_DISGUISE_TILE,
+  kunningGuidePlan,
+} from './kunning-guide-plan';
 
 /**
  * 坤宁宫机关纯逻辑（无 Phaser、无存档、无场景）。
  *
- * 口径（`PLAN-KUNNING-PALACE.md` §2、CONTRACT §0/§2）：
+ * 口径（「四狮相向引水入池」版，取代旧「四狮全朝外背离莲池喷水」）：
  * - 方向编号：0 北 / 1 东 / 2 南 / 3 西；每次交互顺时针 +1（90°）。
- * - 四狮数组顺序固定：upperLeft, upperRight, middleLeft, middleRight, lowerLeft, lowerRight。
- * - 初始朝向 `[1,3,0,2]`，正解 `[0,1,2,3]`，每尊按 `[3,2,2,1]` 次必对。
+ * - 四狮数组顺序固定：`northWest, northEast, southEast, southWest`（御桥四角石狮）：
+ *   NW `[29,37]`、NE `[35,37]`、SE `[35,51]`、SW `[29,51]`。
+ * - 正解为四狮相向朝两方竖莲池喷水入池：`KUNNING_LION_TARGET = [2, 2, 0, 0]`
+ *   （NW 朝南 2、NE 朝南 2、SE 朝北 0、SW 朝北 0；col 29 落左池 cols 27–30、col 35 落右池 cols 34–37）。
+ * - 初始朝向 `KUNNING_LION_INITIAL = [1, 0, 3, 2]`（东、北、西、南，初值四狮无一正解），
+ *   从初值到正解的顺时针按压次数 `KUNNING_LION_PRESSES = [1, 2, 1, 2]`（共 6 次）。
+ * - 线索图为手谕背面「两方竖莲池夹一座御桥 + 四个朱圈在池正上/正下方 + 圈旁朱线箭头指向四方」，
+ *   文案统一说「朱线箭头」（北圈箭头向下位于靠池一侧，与南圈箭头向上相对）。
  * - 必须先拿到手谕引泉图样（`edictClue=true`）才能转动石狮；全部对齐后立即永久定住
  *   （`rotateKunningLion` 已解后拒绝），`doorOpen` 由 `areKunningLionsAligned(lions)` 派生。
  *
- * 阶段映射（`kunningPuzzleStage`，按先决条件顺序判定，测试逐条钉死）：
+ * 阶段映射（`kunningPuzzleStage` 为兼容保留的 8 段粗粒度枚举，按先决条件顺序判定）：
  * 1. `completed` → `done`
  * 2. `jiangfeiForm`（无论 `bossDefeated` 是否显式给出）→ `gate`
  * 3. `bossDefeated`（已战胜、尚未完成变身）→ `form`
@@ -18,7 +27,9 @@ import { kunningObjectiveFor } from '../../story/kunning-text';
  * 5. 已偷听未得手谕 → `edict`
  * 6. 得手谕未对齐（含未看 4-A）→ `fountain`
  * 7. 四狮全对齐 → `barrierSeen ? 'boss' : 'barrier'`
- *    （看过 2-B 心防受阻 → 去正殿迎战蒋妃 `boss`；还没看过 → 先到正殿内门破心防 `barrier`）
+ *
+ * 正式 HUD 目标、任务列表与追踪箭头请统一使用 `./kunning-guide-plan.ts` 的 `kunningGuidePlan()`；
+ * `kunningAutoObjective()` 直接委托 `kunningGuidePlan().objective`，保证单一真值。
  */
 
 /* ------------------------------------------------------------------ *
@@ -42,14 +53,14 @@ export type KunningLionName = (typeof KUNNING_LION_ORDER)[number];
 
 export const KUNNING_LION_COUNT = 4;
 
-/** 初始朝向（错乱，0 尊已对齐）：[东,西,东,西]。 */
-export const KUNNING_LION_INITIAL: readonly number[] = [1, 3, 0, 2];
+/** 初始朝向（东、北、西、南，错乱且 0 尊已对齐）：[1, 0, 3, 2]。 */
+export const KUNNING_LION_INITIAL: readonly number[] = [1, 0, 3, 2];
 
-/** 正解朝向：西北朝北(0)、东北朝东(1)、东南朝南(2)、西南朝西(3)。 */
-export const KUNNING_LION_TARGET: readonly number[] = [0, 1, 2, 3];
+/** 正解朝向：四狮相向朝两方莲池喷水入池——NW 南(2)、NE 南(2)、SE 北(0)、SW 北(0)。 */
+export const KUNNING_LION_TARGET: readonly number[] = [2, 2, 0, 0];
 
-/** 从初始起各尊顺时针按下次数：3 / 2 / 2 / 1。 */
-export const KUNNING_LION_PRESSES: readonly number[] = [3, 2, 2, 1];
+/** 从初始起各尊顺时针按下次数：1 / 2 / 1 / 2（共 6 次）。 */
+export const KUNNING_LION_PRESSES: readonly number[] = [1, 2, 1, 2];
 
 /** 规范化任意整数到 0..3；非法输入按 0 处理，避免把 NaN 写进存档。 */
 export function normalizeKunningDirection(value: number): KunningDirection {
@@ -85,12 +96,12 @@ export function kunningLionAlignedFlags(lions: readonly number[]): readonly bool
   return KUNNING_LION_ORDER.map((_, index) => isKunningLionAligned(lions, index));
 }
 
-/** 已对上的尊数（0..6），给 HUD/调试读数与逐尊反馈用。 */
+/** 已对上的尊数（0..4），给 HUD/调试读数与逐尊反馈用。 */
 export function kunningLionAlignedCount(lions: readonly number[]): number {
   return kunningLionAlignedFlags(lions).filter(Boolean).length;
 }
 
-/** 四尊全部对上 = 四渠引水入莲池、心防破、朱门开（派生，不写存档字段）。 */
+/** 四尊全部对上 = 四狮相向喷水入两方莲池、水脉贯通、心防破（派生，不写存档字段）。 */
 export function areKunningLionsAligned(lions: readonly number[]): boolean {
   return kunningLionAlignedCount(lions) === KUNNING_LION_COUNT;
 }
@@ -109,6 +120,10 @@ export interface KunningPuzzleState {
   /** 仅作只读信息（阶段判定不区分是否看过 4-A，得手谕未对齐统一回泉池）。 */
   lionIntroSeen?: boolean;
   barrierSeen?: boolean;
+  /** 养心殿偏门突围战撤退后 2-A 已播（引导阶段用；可选避免破坏手搓字面量）。 */
+  breakoutSeen?: boolean;
+  /** 1-C 偏门首次盘问已完成（引导阶段用；可选避免破坏手搓字面量）。 */
+  gateInterrogated?: boolean;
   bossDefeated?: boolean;
   jiangfeiForm?: boolean;
   completed?: boolean;
@@ -152,7 +167,7 @@ function normalizeLionsInPlace(lions: number[]): void {
   if (lions.length > KUNNING_LION_COUNT) lions.length = KUNNING_LION_COUNT;
 }
 
-/** 拷贝并规整成恰好 6 个 0..3。 */
+/** 拷贝并规整成恰好 4 个 0..3（多余项截断，缺项/非数/非有限数回落初始朝向，过小夹 0、过大夹 3）。 */
 export function normalizeKunningLions(lions: readonly number[] | undefined | null): number[] {
   const out: number[] = [];
   for (let index = 0; index < KUNNING_LION_COUNT; index += 1) {
@@ -332,7 +347,9 @@ export type KunningPuzzleStage =
   | 'done';
 
 /**
- * 顶部目标该指哪一步（纯函数，文案在 `src/story/kunning-text.ts`；映射见文件头注释）。
+ * 旧版 8 段粗粒度阶段枚举（保留导出兼容；映射见文件头注释）。
+ * 正式 HUD / 任务列表 / 追踪箭头请使用 `kunningGuidePlan()`（10 分支精确引导），
+ * `kunningAutoObjective()` 已改为直接委托 `kunningGuidePlan`。
  */
 export function kunningPuzzleStage(state: KunningPuzzleState): KunningPuzzleStage {
   if (state.completed === true) return 'done';
@@ -344,7 +361,31 @@ export function kunningPuzzleStage(state: KunningPuzzleState): KunningPuzzleStag
   return state.barrierSeen === true ? 'boss' : 'barrier';
 }
 
-/** 当前阶段的 HUD 目标行文案（唯一真值在 `KUNNING_OBJECTIVES`）。 */
-export function kunningAutoObjective(state: KunningPuzzleState): string {
-  return kunningObjectiveFor(kunningPuzzleStage(state));
+/**
+ * 当前 HUD 目标行文案：直接委托 `kunningGuidePlan(...).objective`（单一真值）。
+ *
+ * - `disguised` 可选，默认 `false`（旧调用 `kunningAutoObjective(state)` 与
+ *   `kunningGuidePlan({ state, disguised: false, disguiseTile })` 结论一致）；
+ * - `disguiseTile` 可选，默认 `KUNNING_GUIDE_DEFAULT_DISGUISE_TILE`（偏门外 `[56,26]` 参考格）。
+ */
+export function kunningAutoObjective(
+  state: KunningPuzzleState,
+  disguised = false,
+  disguiseTile: readonly [number, number] = KUNNING_GUIDE_DEFAULT_DISGUISE_TILE,
+): string {
+  return kunningGuidePlan({
+    state: {
+      eavesdropSeen: state.eavesdropSeen === true,
+      edictClue: state.edictClue === true,
+      aligned: areKunningLionsAligned(state.lions),
+      bossDefeated: state.bossDefeated === true,
+      jiangfeiForm: state.jiangfeiForm === true,
+      completed: state.completed === true,
+      breakoutSeen: state.breakoutSeen === true,
+      barrierSeen: state.barrierSeen === true,
+      gateInterrogated: state.gateInterrogated === true,
+    },
+    disguised,
+    disguiseTile,
+  }).objective;
 }

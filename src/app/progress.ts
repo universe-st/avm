@@ -6,6 +6,9 @@
  *
  * 设计约束：
  * - 预览模式（`StageLaunchContext.preview`）**一律不写盘**；
+ * - **防检查点回退**：默认不允许用更靠前的检查点覆盖已达成、更靠后的检查点
+ *   （跨图返回慈宁宫写回 `cining.explore`、坤宁宫已通关重进被 `kunning.explore` 覆盖）；
+ *   新游戏由 `startNewGame()` 先 `clearProgress()`，显式重开可走 `force: true`；
  * - 损坏/旧版本数据当作没有进度，不抛错；
  * - 存储读写与纯解析分离，解析函数可在 Node 里单测。
  */
@@ -28,6 +31,11 @@ export const CHECKPOINTS = [
 ] as const;
 
 export type CheckpointId = (typeof CHECKPOINTS)[number];
+
+/** 检查点在主线推进顺序中的等级（`CHECKPOINTS` 下标）：越大表示进度越靠后。 */
+export function checkpointRank(checkpoint: CheckpointId): number {
+  return CHECKPOINTS.indexOf(checkpoint);
+}
 
 export interface ProgressV1 {
   readonly version: 1;
@@ -144,16 +152,28 @@ export function loadProgress(storage?: ProgressStorage | null): ProgressV1 | nul
 export interface SaveProgressOptions {
   /** 舞台预览：不写盘，返回 false。 */
   readonly preview?: boolean;
+  /**
+   * 显式允许回退覆盖更低的检查点（如「重看本节」入口，默认 false 防回退）。
+   * 新游戏不需要传：标题 `startNewGame()` 已经先调 `clearProgress()` 清空旧检查点。
+   */
+  readonly force?: boolean;
   readonly now?: number;
   readonly kitchenRecap?: KitchenRecap;
   readonly storage?: ProgressStorage | null;
 }
 
-/** 返回是否真的写入了（预览/存储不可用时 false）。 */
+/** 返回是否真的写入了（预览/存储不可用/被防回退拦截时 false）。 */
 export function saveProgress(checkpoint: CheckpointId, options: SaveProgressOptions = {}): boolean {
   if (options.preview === true) return false;
   const store = options.storage === undefined ? defaultLocalStorage() : options.storage;
   if (!store) return false;
+  if (options.force !== true) {
+    const existing = loadProgress(store);
+    if (existing !== null && checkpointRank(existing.checkpoint) > checkpointRank(checkpoint)) {
+      // 保留更靠后的检查点与既有 kitchenRecap，不写回退值。
+      return false;
+    }
+  }
   try {
     store.setItem(PROGRESS_KEY, serializeProgress(checkpoint, options.now, options.kitchenRecap));
     return true;

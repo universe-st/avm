@@ -26,7 +26,8 @@ export type PortraitLine = Pick<
 export class DialoguePortrait {
   private readonly scene: Phaser.Scene;
   private readonly layer: PortraitLayer;
-  private current: SpeakerPortrait | null = null;
+  private readonly reduced: boolean;
+  private current: (SpeakerPortrait & { readonly speaker?: string }) | null = null;
   /**
    * 上一次真正上过脸的角色。
    *
@@ -34,9 +35,12 @@ export class DialoguePortrait {
    * 走 soft 原地淡回来，而不是又从画面外滑进来。
    */
   private lastOwner: string | null = null;
+  private softRefreshTimer: Phaser.Time.TimerEvent | null = null;
+  private destroyed = false;
 
   constructor(scene: Phaser.Scene, reduced: boolean) {
     this.scene = scene;
+    this.reduced = reduced;
     this.layer = new PortraitLayer(scene, reduced);
   }
 
@@ -57,6 +61,7 @@ export class DialoguePortrait {
    * 指定 `soft` 时不做入场滑入，指定 `side` 时保持原来那一侧。平时不要传。
    */
   alignForLine(line: PortraitLine, options: { soft?: boolean; side?: 'left' | 'right' } = {}): void {
+    this.cancelSoftRefresh();
     const step = reducePortraitForLine(line, this.current);
     if (step.action === 'keep') return;
     if (step.action === 'hide') {
@@ -74,18 +79,55 @@ export class DialoguePortrait {
       options.soft === true ||
       step.soft === true ||
       (this.current === null && owner !== null && owner === this.lastOwner);
-    this.layer.show(step.key, options.side ?? step.side, { soft });
-    this.current = { key: step.key, side: options.side ?? step.side };
+    const targetSide = options.side ?? step.side;
+    if (this.layer.currentKey === step.key) {
+      // PortraitLayer.show 在同 key 分支只挪坐标，不更新 flipX 也不走 soft 淡切；
+      // 这里用「短淡出保留 image → soft 淡回」同时完成站位/翻转更新与同侧换人提示。
+      this.softRefreshSameTexture(step.key, targetSide);
+    } else {
+      this.layer.show(step.key, targetSide, { soft });
+    }
+    this.current = { key: step.key, side: targetSide, speaker: line.speaker ?? undefined };
     this.lastOwner = owner;
   }
 
   hide(ms = 180): void {
+    this.cancelSoftRefresh();
     this.current = null;
     this.layer.hide(ms);
   }
 
   destroy(): void {
+    this.destroyed = true;
+    this.cancelSoftRefresh();
     this.current = null;
     this.layer.destroy();
+  }
+
+  /**
+   * 立绘 key 不变但需要刷新（换人/换边/同 key 形态变化）：
+   * 淡出后调 `PortraitLayer.show(..., { soft: true })`——此时 layer 内缓存 key 已清空，
+   * 会命中它的 soft 分支，正确执行 `setPosition`、`setFlipX(side === 'left')` 与淡入；
+   * `PortraitLayer.hide` 本身只淡出保留 image 对象，不会销毁贴图。
+   */
+  private softRefreshSameTexture(key: string, side: 'left' | 'right'): void {
+    if (this.reduced) {
+      this.layer.hide(0);
+      this.layer.show(key, side, { soft: true });
+      return;
+    }
+    const fadeOutMs = 80;
+    this.layer.hide(fadeOutMs);
+    this.softRefreshTimer = this.scene.time.delayedCall(fadeOutMs, () => {
+      this.softRefreshTimer = null;
+      if (this.destroyed || this.current === null) return;
+      this.layer.show(key, side, { soft: true });
+    });
+  }
+
+  private cancelSoftRefresh(): void {
+    if (this.softRefreshTimer === null) return;
+    this.softRefreshTimer.destroy();
+    this.softRefreshTimer = null;
   }
 }

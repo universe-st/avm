@@ -139,11 +139,11 @@ export const SKILLS: Readonly<Record<string, SkillDef>> = {
     power: 0.75,
     positional: false,
     hit: 'front-arc',
-    desc: '禁军的铁臂扫过正面与侧面。',
+    desc: '金吾卫的铁臂扫过正面与侧面。',
   },
   'guard.oil': {
     id: 'guard.oil',
-    name: '禁军冲撞',
+    name: '金吾卫冲撞',
     power: 1.1,
     positional: false,
     hit: 'single-front',
@@ -215,13 +215,15 @@ export const SKILLS: Readonly<Record<string, SkillDef>> = {
     positional: false,
     hit: 'single-front',
     kind: 'passive',
-    desc: '蒋妃成为单体攻击或攻击道具的目标时，若周围网格距离 1 内有其他存活友方，则由该友方代替蒋妃承受此次攻击；全站位攻击不转移。',
+    desc: '被动：蒋妃成为单体普攻、技能或攻击道具（如面粉包）的目标时，只要相邻格有存活友方（含召唤出的近卫），就由该友方按固定点位优先次序（相邻中间七点优先、角点后）代替蒋妃承受此次攻击，伤害与暴击都按代承者计算。仅单体攻击触发；全站位/范围攻击不转移；身旁无相邻存活友方时直接打蒋妃。',
   },
   /**
-   * 爱妃懿旨（主动召唤，冷却 1）：存活敌方（含蒋妃）< 3 且冷却为 0 且有空位时，
-   * 召唤一名太监·幻影或金吾卫（优先蒋妃旁空位，其次中间七点空位，gauge=0）。
+   * 爱妃懿旨（主动召唤，冷却 2 = 间隔 2 次自身行动）：存活敌方（含蒋妃）< 3 且冷却为 0 且有空位时，
+   * 交替召唤太监·幻影 / 金吾卫（优先蒋妃相邻中间七点，其次角点，gauge=0）。
    *
    * `kind: 'summon'` 让 AI/执行分支与普通 buff 区分（`core/ai.ts`、`core/battle.ts`）。
+   * 冷却说明：施放写 `cooldown + 1 = 3`，之后每次自身行动开始 −1（2、1、0）——
+   * 即施放后的第 1、2 次自身行动冷却未好，第 3 次自身行动恢复可用（间隔 2 次自身行动）。
    */
   'jiangfei.yizhi': {
     id: 'jiangfei.yizhi',
@@ -231,17 +233,17 @@ export const SKILLS: Readonly<Record<string, SkillDef>> = {
     hit: 'single-front',
     kind: 'summon',
     target: 'self',
-    cooldown: 1,
-    desc: '场上存活敌方少于 3 人时，召唤一名太监·幻影或金吾卫入场（优先蒋妃旁空位，其次中间七点空位）。',
+    cooldown: 2,
+    desc: '场上存活敌方（含蒋妃）少于 3 人且有空位时施放，召唤援军补位（优先蒋妃相邻中间七点，再相邻角点，再其余空位）。种类严格交替：第 1、3、5…次为太监·幻影，第 2、4、6…次为金吾卫。施放后需间隔 2 次自身行动才能再次召唤（之后的第 1、2 次自身行动冷却未好不可召唤，第 3 次自身行动恢复可用）。召唤出的近卫同样参与「帝心所钟」代承。',
   },
-  /** 凤袖斥退（主动自卫）：人数 ≥ 3 且玩家与蒋妃相邻时低伤害单点；否则端坐等待、永不移动。 */
+  /** 凤袖斥退（主动自卫）：玩家与蒋妃相邻且本动未召唤时低伤害单点自卫；不相邻则端坐等待、永不移动。 */
   'jiangfei.fengxiu': {
     id: 'jiangfei.fengxiu',
     name: '凤袖斥退',
     power: 0.65,
     positional: false,
     hit: 'single-front',
-    desc: '仅当场上存活敌方不少于 3 人且玩家与蒋妃相邻时，才以凤袖正面斥退；低伤害自卫，否则端坐等待。',
+    desc: '以凤袖正面挥击与蒋妃相邻的敌方目标的低伤害自卫（单体、不击退、无冷却）。只要玩家与蒋妃相邻且本动未施放爱妃懿旨（无论场上人数多少，含召唤冷却期间）即可使用；玩家不相邻时端坐不动、不移动。',
   },
 };
 
@@ -280,7 +282,7 @@ export const MINER_SKILLS = ['miner.sweep', 'miner.thrust', MINER_QUAKE_SKILL] a
 export const COOK_SKILLS = ['cook.sweep', 'cook.oil', 'cook.quake'] as const;
 /** 太监·幻影：数值同厨子，只换名（拂尘横扫 / 袖里阴风）。 */
 export const EUNUCH_SKILLS = ['eunuch.sweep', 'eunuch.oil'] as const;
-/** 禁军·幻影：数值同厨子，只换名（铁臂横扫 / 禁军冲撞）。 */
+/** 守卫招式：数值同厨子，只换名（铁臂横扫 / 金吾卫冲撞）。 */
 export const GUARD_SKILLS = ['guard.sweep', 'guard.oil'] as const;
 /** 矿工·巡逻单元：信息优势 / 侦查攻击。 */
 export const MINER_PATROL_SKILLS = ['miner.patrol.info', 'miner.patrol.scout'] as const;

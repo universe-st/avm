@@ -11,14 +11,20 @@ import type { RunStateV1 } from '../rpg/run-state';
  *
  * 设计约束（与慈宁宫 `cining-state.ts` 同口径）：
  * - 唯一真值是周目里的 `RunStateV1.kunning`；场景持有可变工作副本、改完 `FieldBag.saveKunning()`。
- * - 不占用 `run.flags` 的 64 项白名单：宝箱 / 六狮 / 已清巡逻 / 重刷时钟 / 探索记忆都放独立快照。
+ * - 不占用 `run.flags` 的 64 项白名单：宝箱 / 四狮 / 已清巡逻 / 重刷时钟 / 探索记忆都放独立快照。
  * - 旧档没有 `kunning` 字段时回落成默认值，不升 `RUN_VERSION`；`sanitizeKunningSnapshot` 永远返回对象。
  * - 10 秒太监伪装、当前是否伪装、从哪只怪背刺等纯运行时状态不进快照。
  * - 预览模式下 `FieldBag` 只改内存样本，这个模块本身不碰 localStorage。
- * - 六狮初始/正解/转动/对齐的唯一真值在 `src/map/core/kunning-puzzle.ts`。
+ * - 四狮初始/正解/转动/对齐的唯一真值在 `src/map/core/kunning-puzzle.ts`。
+ * - 四狮规则迁移看 `puzzleRuleVersion`（`KUNNING_PUZZLE_RULE_VERSION = 2`），不升存档 schema 大版本：
+ *   旧档（无 `puzzleRuleVersion` 或 ≠2）未过 Boss 一律重置为新四狮初值（不截前 4 项），已过 Boss 强制正解；
+ *   v2 新档读档保留玩家拨到一半的狮朝向。
  */
 
-/** 六狮数组顺序 = upperLeft, upperRight, middleLeft, middleRight, lowerLeft, lowerRight。 */
+/** 四狮谜题规则版本：2 = 相向入池正解 `[2,2,0,0]`、初值 `[1,0,3,2]`（1 / 缺失 = 旧四狮或更早六狮规则）。 */
+export const KUNNING_PUZZLE_RULE_VERSION = 2;
+
+/** 四狮数组顺序 = northWest, northEast, southEast, southWest（与 `KUNNING_LION_ORDER` 一致）。 */
 export const KUNNING_LIONS_INITIAL = KUNNING_LION_INITIAL;
 export const KUNNING_LIONS_SOLUTION = KUNNING_LION_TARGET;
 
@@ -30,7 +36,8 @@ export const KUNNING_CHEST_ID_PATTERN = /^ch01\.kunning\.(0[1-9]|1[0-9]|2[0-2])$
 
 const TILE_KEY_PATTERN = /^-?\d+,-?\d+$/;
 const CLEARED_ID_PATTERN = /^[A-Za-z0-9._-]+$/;
-const DRAFT_IDS = ['draft.1', 'draft.2', 'draft.3'] as const;
+/** 合法废稿 id：`draft.1`..`draft.5`（1-based，与 `KUNNING_PAPER_PILES` / 地图导出一致，旧档 `draft.1..3` 天然保留）。 */
+const DRAFT_IDS = ['draft.1', 'draft.2', 'draft.3', 'draft.4', 'draft.5'] as const;
 const MAX_EXPLORED = 4096;
 const MAX_TILE_KEY = 16;
 const MAX_CLEARED = 64;
@@ -43,16 +50,24 @@ export interface KunningState {
   openingSeen: boolean;
   /** 3-A 西墙偷听。 */
   eavesdropSeen: boolean;
-  /** 3-C 取得爱心手谕（石狮显影/可转前置）。 */
+  /** 3-C 取得手谕引泉图样（石狮可转前置）。 */
   edictClue: boolean;
-  /** 3 份废稿已读 id（`draft.1`..`draft.3`，可选）。 */
+  /** 已读废稿 id（合法 `draft.1`..`draft.5`，1-based 去重，兼容旧档 `draft.1..3`）。 */
   draftsRead: string[];
   /** 4-A 带线索回泉池的说明。 */
   lionIntroSeen: boolean;
   /** 2-B 心防受阻首次演出。 */
   barrierSeen: boolean;
-  /** 六狮当前朝向，顺序 upperLeft..lowerRight，值 0 北 1 东 2 南 3 西。 */
+  /** 四狮当前朝向，顺序 northWest, northEast, southEast, southWest，值 0 北 1 东 2 南 3 西。 */
   lions: number[];
+  /**
+   * 4-B 水成 / 心防破演出已进入结算（已播过）。
+   * 防止读档 / 回标题后在任意位置重播 4-B 并强拉 Boss；`bossDefeated || jiangfeiForm || completed`
+   * 时归一强制为 true。
+   */
+  fountainSolvedSeen: boolean;
+  /** 四狮规则版本（当前 `KUNNING_PUZZLE_RULE_VERSION = 2`），用于旧档朝向作废迁移。 */
+  puzzleRuleVersion: number;
   /** 养心殿偏门突围战撤退后 2-A 已播。 */
   breakoutSeen: boolean;
   /** 1-C 首次盘问已完成（再次太监伪装靠近仍旧触发突围战）。 */
@@ -79,8 +94,8 @@ export interface KunningSnapshotV1 extends KunningState {
   chests: string[];
 }
 
-/** 新周目的坤宁宫状态。**每次调用返回新对象**（含新数组/新记录）。 */
-export function newKunningState(): KunningState {
+/** 新周目的坤宁宫初始状态（`puzzleRuleVersion: 2`、`fountainSolvedSeen: false`）。**每次调用返回新对象**。 */
+export function createInitialKunningState(): KunningState {
   return {
     openingSeen: false,
     eavesdropSeen: false,
@@ -89,6 +104,8 @@ export function newKunningState(): KunningState {
     lionIntroSeen: false,
     barrierSeen: false,
     lions: [...KUNNING_LIONS_INITIAL],
+    fountainSolvedSeen: false,
+    puzzleRuleVersion: KUNNING_PUZZLE_RULE_VERSION,
     breakoutSeen: false,
     gateInterrogated: false,
     bossDefeated: false,
@@ -101,8 +118,13 @@ export function newKunningState(): KunningState {
   };
 }
 
+/** 新周目的坤宁宫状态（`createInitialKunningState()` 的既有别名，保持调用兼容）。 */
+export function newKunningState(): KunningState {
+  return createInitialKunningState();
+}
+
 export function newKunningSnapshot(): KunningSnapshotV1 {
-  return { ...newKunningState(), chests: [] };
+  return { ...createInitialKunningState(), chests: [] };
 }
 
 // ------------------------------------------------------------------ 坐标 / 格键
@@ -200,13 +222,18 @@ function sanitizeRespawnMs(value: unknown, cleared: readonly string[]): Record<s
 /**
  * 把不可信数据（旧档 / 手工改过的 JSON）规整成完整快照。**永远返回一个对象**。
  *
- * 异常恢复不变量：
- * - `lions` 规整成恰好 4 个 0..3（旧档 6 狮数组截取前 4 项并规整，坏项回落初始朝向）；
- *   若 `bossDefeated || jiangfeiForm || completed` 为真，内门已过，强制 `lions` 为正解保持开启；
+ * 异常恢复与迁移不变量：
+ * - `puzzleRuleVersion !== 2`（0.1.127 六狮旧档或 0.1.128–0.1.131 旧四狮档）：
+ *   - 若 `bossDefeated || jiangfeiForm || completed` 为真 → `lions = [...KUNNING_LION_TARGET]`、`fountainSolvedSeen = true`；
+ *   - 否则 → `lions = [...KUNNING_LION_INITIAL]`（不截旧 6 狮前 4 项！）、`fountainSolvedSeen = false`；
+ *   - 归一后 `puzzleRuleVersion = KUNNING_PUZZLE_RULE_VERSION`。
+ * - `puzzleRuleVersion === 2`（新格式读档）：未过 Boss 时 `lions` 按 `normalizeKunningLions` 规整到 4 个 0..3，
+ *   **保留玩家拨到一半的进度、绝不重置初值**；`fountainSolvedSeen` 在 `bossDefeated || jiangfeiForm || completed`
+ *   时强制 true，否则读布尔原值。已过 Boss 时 `lions` 保持正解，保证内门常开。
  * - `jiangfeiForm=true` ⇒ `bossDefeated=true`；
  * - `completed=true` ⇒ `bossDefeated=true` 且 `jiangfeiForm=true`（6-A 只能在蒋妃形态下通过）；
  * - `edictClue` 保留原值，不强制与四狮对齐绑定（`edictClue=false` 但四狮对齐也不自动补发线索）；
- * - `cleared` 白名单 ≤64、`explored` 校验 ≤4096、`chests` 白名单 ≤32、`draftsRead` 仅 `draft.1..3`；
+ * - `cleared` 白名单 ≤64、`explored` 校验 ≤4096、`chests` 白名单 ≤32、`draftsRead` 仅 `draft.1..draft.5` 去重；
  * - `respawnMs` 只留已清除 id、0..30000，缺失/非法按 30000 起算。
  */
 export function sanitizeKunningSnapshot(value: unknown): KunningSnapshotV1 {
@@ -230,10 +257,22 @@ export function sanitizeKunningSnapshot(value: unknown): KunningSnapshotV1 {
     bossDefeated = true;
     jiangfeiForm = true;
   }
-  const lions =
-    bossDefeated || jiangfeiForm || completed
+  const postBoss = bossDefeated || jiangfeiForm || completed;
+  const isCurrentRule = raw.puzzleRuleVersion === KUNNING_PUZZLE_RULE_VERSION;
+  let lions: number[];
+  let fountainSolvedSeen: boolean;
+  if (isCurrentRule) {
+    lions = postBoss
       ? [...KUNNING_LION_TARGET]
       : normalizeKunningLions(Array.isArray(raw.lions) ? (raw.lions as number[]) : undefined);
+    fountainSolvedSeen = postBoss ? true : bool(raw.fountainSolvedSeen);
+  } else if (postBoss) {
+    lions = [...KUNNING_LION_TARGET];
+    fountainSolvedSeen = true;
+  } else {
+    lions = [...KUNNING_LION_INITIAL];
+    fountainSolvedSeen = false;
+  }
   const hasWitnessedTransformation = bool(raw.hasWitnessedTransformation);
   const cleared = sanitizeIds(raw.cleared, MAX_CLEARED, CLEARED_ID_PATTERN);
   const respawnMs = sanitizeRespawnMs(raw.respawnMs, cleared);
@@ -248,6 +287,8 @@ export function sanitizeKunningSnapshot(value: unknown): KunningSnapshotV1 {
     lionIntroSeen,
     barrierSeen,
     lions,
+    fountainSolvedSeen,
+    puzzleRuleVersion: KUNNING_PUZZLE_RULE_VERSION,
     breakoutSeen,
     gateInterrogated,
     bossDefeated,
@@ -279,6 +320,8 @@ export function readKunningState(run: RunStateV1): KunningState {
     lionIntroSeen: snapshot.lionIntroSeen,
     barrierSeen: snapshot.barrierSeen,
     lions: [...snapshot.lions],
+    fountainSolvedSeen: snapshot.fountainSolvedSeen,
+    puzzleRuleVersion: snapshot.puzzleRuleVersion,
     breakoutSeen: snapshot.breakoutSeen,
     gateInterrogated: snapshot.gateInterrogated,
     bossDefeated: snapshot.bossDefeated,
@@ -292,7 +335,14 @@ export function readKunningState(run: RunStateV1): KunningState {
 }
 
 function snapshotOf(state: KunningState, chests: readonly string[]): KunningSnapshotV1 {
-  return sanitizeKunningSnapshot({ ...state, chests });
+  const postBoss = state.bossDefeated === true || state.jiangfeiForm === true || state.completed === true;
+  // 传入的 state 是当前工作副本：写入时强制标记为当前规则版本，绝不因缺版本号把玩家拨到一半的狮重置。
+  return sanitizeKunningSnapshot({
+    ...state,
+    chests,
+    puzzleRuleVersion: KUNNING_PUZZLE_RULE_VERSION,
+    fountainSolvedSeen: postBoss ? true : state.fountainSolvedSeen === true,
+  });
 }
 
 /** 写入一份完整快照（开箱记录保持不变）。 */
@@ -411,7 +461,7 @@ export function tickKunningRespawns(state: KunningState, dtMs: number): KunningR
 // ------------------------------------------------------------------ 房间通行派生
 
 export interface KunningRoomState {
-  /** 正殿内门：六狮全对齐后开放（永久定住）。 */
+  /** 正殿内门：四狮全对齐后开放（永久定住）。 */
   readonly innerOpen: boolean;
   /** 养心殿偏门：6-A 过门禁完成后开放。 */
   readonly yangxinOpen: boolean;
