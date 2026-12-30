@@ -546,8 +546,8 @@ describe('慈宁宫敌人半桥约束 · 主角不回归 / 源码护栏', () => 
     expect(room).toContain('export function blockerAtPoint(');
     expect(room).toContain('return blockerAtPoint(room, feet, foot) === null;');
 
-    const world = readFileSync('src/world/cining-enemies.ts', 'utf8');
-    expect(world).toContain("import { CINING_ENEMY_FOOT } from '../map/player-foot';");
+    const world = readFileSync('src/explore/features/enemies/field-enemies.ts', 'utf8');
+    expect(world).toContain("import { CINING_ENEMY_FOOT } from '../../../map/player-foot';");
     const unitCalls = world.match(/new PatrolUnit\(/g) ?? [];
     expect(unitCalls).toHaveLength(3);
     expect(world.match(/new PatrolUnit\([^)]*CINING_ENEMY_FOOT\)/g) ?? []).toHaveLength(3);

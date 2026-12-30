@@ -39,7 +39,7 @@ import { CINING_PUZZLE_NOTICES, CINING_QUEST_DEFS, CINING_QUEST_IDS } from '../s
 const read = (path: string): string => readFileSync(resolve(process.cwd(), path), 'utf8');
 const SCENE_SRC = read('src/scenes/ch01-cining-scene.ts');
 const PUZZLES_SRC = read('src/world/cining-puzzles.ts');
-const ENEMIES_SRC = read('src/world/cining-enemies.ts');
+const ENEMIES_SRC = read('src/explore/features/enemies/field-enemies.ts');
 const CONTEXT_SRC = read('src/scenes/cining-context.ts');
 
 afterEach(() => vi.unstubAllGlobals());

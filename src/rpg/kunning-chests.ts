@@ -1,5 +1,6 @@
 import type { RunStateV1 } from './run-state';
-import { grantChestRewards, type ChestResult } from './chest-rewards';
+import type { ChestResult } from './chest-rewards';
+import { openFieldChest } from './chest-open';
 import { kunningChestOpened, withKunningChestOpened } from '../app/kunning-state';
 
 /**
@@ -22,14 +23,8 @@ export function openKunningChest(
   id: string,
   chests: readonly KunningChestDef[],
 ): ChestResult {
-  const chest = chests.find((entry) => entry.id === id);
-  if (!chest || kunningChestOpened(run, id)) return { ok: false, message: '宝箱不可开启' };
-  const granted = grantChestRewards(run, id, chest.chips);
-  if (!granted.ok) return granted;
-  return {
-    ok: true,
-    run: withKunningChestOpened(granted.run, id),
-    message: granted.message,
-    rewards: granted.rewards,
-  };
+  return openFieldChest(run, id, chests, {
+    isOpened: kunningChestOpened,
+    withOpened: withKunningChestOpened,
+  });
 }

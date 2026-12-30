@@ -29,6 +29,8 @@ const GARDEN_SRC = readFileSync(join(ROOT, 'src/world/cining-garden.ts'), 'utf8'
 const MAP_SRC = readFileSync(join(ROOT, 'src/world/cining-map.gen.ts'), 'utf8');
 /** 去掉注释后的运行时源码：纪律断言只看真实代码，不误伤说明里的文件名/字眼。 */
 const GARDEN_CODE = GARDEN_SRC.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+const FIELD_GARDEN_SRC = readFileSync(join(ROOT, 'src/explore/features/garden/field-garden.ts'), 'utf8');
+const FIELD_GARDEN_CODE = FIELD_GARDEN_SRC.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
 
 function webpSize(buffer: Buffer): { width: number; height: number } | null {
   if (buffer.length < 30 || buffer.toString('ascii', 0, 4) !== 'RIFF') return null;
@@ -280,15 +282,18 @@ describe('C6 两株海棠 / 红绸两处 / 锦鲤替代树倒影（2026-12-20）
 
 describe('C6 cining-garden.ts 运行时纪律（源码级）', () => {
   it('不写存档 / 不播声音 / 不改 state / 不用 Math.random / 不写魔法 depth', () => {
-    expect(GARDEN_CODE).not.toMatch(/Math\.random\s*\(/);
-    expect(GARDEN_CODE).not.toMatch(/localStorage|saveProgress|saveSlot|writeSlot/);
-    // 宫苑自己不播任何声音（环境床已按邮件 262 移除；机关短音归 cining-puzzles，BGM 归 bgmManager）
-    expect(GARDEN_CODE).not.toMatch(/\.sound\.|audioDirector|bgmManager|\.play\(/);
-    expect(GARDEN_CODE).not.toMatch(/state\.\w+\s*=|state\.lions\.push/);
-    // depth 只从 LAYERS 取
-    expect(GARDEN_CODE).not.toMatch(/setDepth\(\s*\d/);
-    expect(GARDEN_SRC).toContain('LAYERS.background');
-    expect(GARDEN_SRC).toContain('LAYERS.fog + 1');
+    for (const code of [GARDEN_CODE, FIELD_GARDEN_CODE]) {
+      expect(code).not.toMatch(/Math\.random\s*\(/);
+      expect(code).not.toMatch(/localStorage|saveProgress|saveSlot|writeSlot/);
+      // 宫苑自己不播任何声音（环境床已按邮件 262 移除；机关短音归 cining-puzzles，BGM 归 bgmManager）
+      expect(code).not.toMatch(/\.sound\.|audioDirector|bgmManager|\.play\(/);
+      expect(code).not.toMatch(/state\.\w+\s*=|state\.lions\.push/);
+      // depth 只从 LAYERS / 配置契约取
+      expect(code).not.toMatch(/setDepth\(\s*\d/);
+    }
+    expect(FIELD_GARDEN_SRC).toContain('LAYERS.background');
+    expect(FIELD_GARDEN_SRC).toContain('LAYERS.fog + 1');
+    // 水层契约常量由慈宁宫配置注入 FieldGarden（唯一实现不写死地图数值）。
     expect(GARDEN_SRC).toContain('CINING_WATER_LAYERS.koi');
     expect(GARDEN_SRC).toContain('CINING_WATER_LAYERS.surface');
     expect(GARDEN_SRC).toContain('CINING_WATER_LAYERS.decor');
@@ -297,11 +302,13 @@ describe('C6 cining-garden.ts 运行时纪律（源码级）', () => {
 
   it('不启动、不持有「雾气噪声」环境床（2026-12-20 邮件 uid=262）', () => {
     // 慈宁宫宫苑不得再引用环境床 API 或 cining-sound；机关短音仍由 cining-puzzles 走 ciningSfx。
-    expect(GARDEN_CODE).not.toContain('startAmbience');
-    expect(GARDEN_CODE).not.toContain('setAmbienceLevel');
-    expect(GARDEN_CODE).not.toContain('stopAmbience');
-    expect(GARDEN_CODE).not.toContain('ciningSfx');
-    expect(GARDEN_CODE).not.toMatch(/audio\/cining-sound/);
+    for (const code of [GARDEN_CODE, FIELD_GARDEN_CODE]) {
+      expect(code).not.toContain('startAmbience');
+      expect(code).not.toContain('setAmbienceLevel');
+      expect(code).not.toContain('stopAmbience');
+      expect(code).not.toContain('ciningSfx');
+      expect(code).not.toMatch(/audio\/cining-sound/);
+    }
   });
 
   it('暴露 CiningGarden(ctx) / update(dtMs) / destroy()，并有 reduced 降级与非暂停守卫', () => {
@@ -309,19 +316,20 @@ describe('C6 cining-garden.ts 运行时纪律（源码级）', () => {
     expect(GARDEN_SRC).toMatch(/constructor\(ctx: CiningContext\)/);
     expect(GARDEN_SRC).toMatch(/update\(dtMs: number\): void/);
     expect(GARDEN_SRC).toMatch(/destroy\(\): void/);
-    expect(GARDEN_SRC).toContain('if (this.ctx.reduced) return;');
-    expect(GARDEN_SRC).toContain('this.ctx.isWorldPaused?.()');
-    expect(GARDEN_SRC).toContain('if (this.destroyed) return;');
+    // 降级/暂停/销毁守卫在唯一实现 FieldGarden 里。
+    expect(FIELD_GARDEN_SRC).toContain('if (this.ctx.reduced) return;');
+    expect(FIELD_GARDEN_SRC).toContain('this.ctx.isWorldPaused?.()');
+    expect(FIELD_GARDEN_SRC).toContain('if (this.destroyed) return;');
   });
 
   it('未探索建筑轮廓：双线 + 角标，只在 explored 不含该区时出现，压在白雾上一层、角色之下', () => {
-    expect(GARDEN_SRC).toContain('const explored = this.ctx.explored;');
-    expect(GARDEN_SRC).toContain('explored.has(');
-    expect(GARDEN_SRC).toContain('strokeRect');
-    expect(GARDEN_SRC).toContain('LAYERS.fog + 1');
-    expect(GARDEN_SRC).toContain('if (seen) continue;');
+    expect(FIELD_GARDEN_SRC).toContain('const explored = this.ctx.explored;');
+    expect(FIELD_GARDEN_SRC).toContain('explored.has(');
+    expect(FIELD_GARDEN_SRC).toContain('strokeRect');
+    expect(FIELD_GARDEN_SRC).toContain('LAYERS.fog + 1');
+    expect(FIELD_GARDEN_SRC).toContain('if (seen) continue;');
     // 不改 explored / visible
-    expect(GARDEN_SRC).not.toMatch(/explored\.(add|delete|clear)\(/);
-    expect(GARDEN_SRC).not.toMatch(/visible\.(add|delete|clear)\(/);
+    expect(FIELD_GARDEN_SRC).not.toMatch(/explored\.(add|delete|clear)\(/);
+    expect(FIELD_GARDEN_SRC).not.toMatch(/visible\.(add|delete|clear)\(/);
   });
 });

@@ -267,7 +267,7 @@ describe('慈宁宫视觉复审 · 石灯显示宽高减半（2026-12-20 邮件 
     }
     expect(CINING_MAP_STANDEES.filter((s) => s.name === 'lantern')).toHaveLength(propCells.length);
     // 立物元数据里不出现碰撞字段；通行/碰撞相关源码只读 ASCII / CINING_PROPS，不读 standee.w/h。
-    const gardenSrc = readFileSync(join(process.cwd(), 'src/world/cining-garden.ts'), 'utf8');
+    const gardenSrc = readFileSync(join(process.cwd(), 'src/explore/features/garden/field-garden.ts'), 'utf8');
     expect(gardenSrc).toContain('.setDisplaySize(meta.w, meta.h)');
     expect(gardenSrc).not.toMatch(/canStandAt|passable|collision|blocked/i);
   });

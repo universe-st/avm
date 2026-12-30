@@ -183,13 +183,13 @@ describe('两场景接线：记录本次进入落点，满格不再对话、自�
     expect(expel).not.toContain('room.spawn.at[0]');
     expect(expel).not.toContain('南夹道入口');
     // 满格内部不再另发一条旧落点文案（由场景给准确提示）。
-    expect(read('src/world/cining-enemies.ts')).not.toContain('你被送回了入口');
+    expect(read('src/explore/features/enemies/field-enemies.ts')).not.toContain('你被送回了入口');
     // 调试后门：预览 setExposure（DEV-only 钩子）与快照字段。
     expect(cining).toContain('setExposure: (value: number): unknown => {');
     expect(cining).toContain('this.enemies?.setExposureForPreview(Number(value));');
     expect(cining).toContain('entryAnchor: this.entryAnchor ? { ...this.entryAnchor } : null,');
     expect(cining).toContain('alertBar: this.alertBar?.debug() ?? null,');
-    expect(read('src/world/cining-enemies.ts')).toContain('setExposureForPreview(value: number): void {');
+    expect(read('src/explore/features/enemies/field-enemies.ts')).toContain('setExposureForPreview(value: number): void {');
   });
 
   it('两场景调试快照都暴露 entryAnchor（验收断言落点不靠截图猜）', () => {

@@ -11,7 +11,7 @@ import type { CiningEnemiesApi } from '../src/scenes/cining-context';
  * 钥匙落点先写进周目状态再 changed、重映不发收益、非可视不画怪/锥。
  */
 
-const WORLD = readFileSync(resolve(process.cwd(), 'src/world/cining-enemies.ts'), 'utf8');
+const WORLD = readFileSync(resolve(process.cwd(), 'src/explore/features/enemies/field-enemies.ts'), 'utf8');
 const ACTOR = readFileSync(resolve(process.cwd(), 'src/actors/cining-enemy.ts'), 'utf8');
 const DISGUISE = readFileSync(resolve(process.cwd(), 'src/actors/cining-disguise.ts'), 'utf8');
 
@@ -45,7 +45,7 @@ describe('C3 接口面（C2 / C4 契约）', () => {
     for (const sig of [
       '  update(dtMs: number): void {',
       '  attack(): void {',
-      '  pickup(): CiningAction | null {',
+      '  pickup(): FieldEnemyAction | null {',
       '  startEcho(): void {',
       '  destroy(): void {',
       '  debug(): unknown {',
@@ -103,7 +103,7 @@ describe('攻击结算唯一真值 resolveEngagement（瞄准反馈同源）', (
     const liveAt = fn.indexOf('const live = target.live;');
     expect(liveAt).toBeGreaterThan(0);
     const liveBranch = fn.slice(liveAt);
-    const requestAt = liveBranch.indexOf('const request: CiningBattleRequest = {');
+    const requestAt = liveBranch.indexOf('const request = this.options.battle.buildRequest({');
     const playAt = liveBranch.indexOf('this.playStrike(live, null, () => {');
     const battleAt = liveBranch.indexOf('this.requestBattle(request);');
     expect(requestAt).toBeGreaterThan(0);
@@ -413,7 +413,7 @@ describe('战斗返场 / 状态唯一真值', () => {
   });
 
   it('pickup() 优先级 20、钥匙优先于普通掉落、半径用 CINING_PICKUP_TILES，并带房间做视线判定（隔墙拿不到）', () => {
-    const pickup = blockOf(WORLD, '  pickup(): CiningAction | null {', '  /**\n   * 重映');
+    const pickup = blockOf(WORLD, '  pickup(): FieldEnemyAction | null {', '  /**\n   * 重映');
     expect(pickup).toContain('pickCiningPickup(');
     expect(pickup).toContain('this.ctx.player.position,');
     expect(pickup).toContain('this.ctx.room.tileSize,');

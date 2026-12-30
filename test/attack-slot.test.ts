@@ -70,7 +70,7 @@ const KITCHEN_HUD = code(read('src/ui/ch01-kitchen-hud.ts'));
 const EXPLORE_HUD = code(read('src/ui/explore-hud.ts'));
 const KITCHEN_SCENE = code(read('src/scenes/ch01-kitchen-scene.ts'));
 const CINING_SCENE = code(read('src/scenes/ch01-cining-scene.ts'));
-const CINING_ENEMIES = code(read('src/world/cining-enemies.ts'));
+const CINING_ENEMIES = code(read('src/explore/features/enemies/field-enemies.ts'));
 
 function bodyOf(text: string, signature: string): string {
   const start = text.indexOf(signature);
@@ -290,7 +290,7 @@ describe('攻击槽 · 场景恢复入口护栏', () => {
     // disguise 先清空，所以到点与手动都幂等。
     expect(end).toContain('const wasActive = disguiseActive(this.disguise);');
     expect(end).toContain('this.disguise = noDisguise();');
-    expect(end).toContain('this.disguiseKind = null;');
+    expect(end).toContain('this.disguiseBodyKind = null;');
     expect(end).toContain('this.disguiseMarker = null;');
     expect(end).toContain('this.disguiseBody?.destroy();');
     expect(end).toContain('this.disguiseBody = null;');

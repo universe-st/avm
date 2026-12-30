@@ -24,7 +24,7 @@ import { LAYERS } from '../src/render/layers';
 const source = readFileSync(new URL('../src/world/cining-fog.ts', import.meta.url), 'utf8');
 const revealSource = readFileSync(new URL('../src/world/cining-garden-reveal.ts', import.meta.url), 'utf8');
 const lionSource = readFileSync(new URL('../src/world/cining-lion-art.ts', import.meta.url), 'utf8');
-const gardenSource = readFileSync(new URL('../src/world/cining-garden.ts', import.meta.url), 'utf8');
+const gardenSource = readFileSync(new URL('../src/explore/features/garden/field-garden.ts', import.meta.url), 'utf8');
 /** 去掉块注释与行注释后的代码（注释里会提到几何函数名，护栏只看真实调用）。 */
 const stripComments = (text: string): string => text
   .replace(/\/\*[\s\S]*?\*\//g, '')

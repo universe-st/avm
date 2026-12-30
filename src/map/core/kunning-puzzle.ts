@@ -2,6 +2,14 @@ import {
   KUNNING_GUIDE_DEFAULT_DISGUISE_TILE,
   kunningGuidePlan,
 } from './kunning-guide-plan';
+import {
+  createLionRotation,
+  lionDirectionName,
+  normalizeLionDirection,
+  rotateLionDirection,
+  type LionDirection,
+  type LionRotationProvider,
+} from '../../explore/features/puzzles/lion-rotation';
 
 /**
  * 坤宁宫机关纯逻辑（无 Phaser、无存档、无场景）。
@@ -18,6 +26,9 @@ import {
  *   文案统一说「朱线箭头」（北圈箭头向下位于靠池一侧，与南圈箭头向上相对）。
  * - 必须先拿到手谕引泉图样（`edictClue=true`）才能转动石狮；全部对齐后立即永久定住
  *   （`rotateKunningLion` 已解后拒绝），`doorOpen` 由 `areKunningLionsAligned(lions)` 派生。
+ *
+ * 通用 N 狮规则已收敛到 `src/explore/features/puzzles/lion-rotation.ts`；
+ * 本文件保留坤宁宫常量、旧导出名与阶段/目标映射，四狮判定与转动委托给同一 provider。
  *
  * 阶段映射（`kunningPuzzleStage` 为兼容保留的 8 段粗粒度枚举，按先决条件顺序判定）：
  * 1. `completed` → `done`
@@ -40,7 +51,7 @@ export const KUNNING_DIRECTION_NAMES = ['north', 'east', 'south', 'west'] as con
 export type KunningDirectionName = (typeof KUNNING_DIRECTION_NAMES)[number];
 
 /** 朝向编号：0 北 / 1 东 / 2 南 / 3 西（顺时针递增）。 */
-export type KunningDirection = 0 | 1 | 2 | 3;
+export type KunningDirection = LionDirection;
 
 /** 四狮数组顺序：西北（桥头北西）→ 东北（桥头北东）→ 东南（桥头南东）→ 西南（桥头南西）。 */
 export const KUNNING_LION_ORDER = [
@@ -62,48 +73,53 @@ export const KUNNING_LION_TARGET: readonly number[] = [2, 2, 0, 0];
 /** 从初始起各尊顺时针按下次数：1 / 2 / 1 / 2（共 6 次）。 */
 export const KUNNING_LION_PRESSES: readonly number[] = [1, 2, 1, 2];
 
+/** 坤宁宫四狮配置 → 通用 provider（clamp 规整：读档越界值夹 0..3、多余项截断）。 */
+export const KUNNING_LION_ROTATION: LionRotationProvider = createLionRotation({
+  count: KUNNING_LION_COUNT,
+  initial: KUNNING_LION_INITIAL,
+  target: KUNNING_LION_TARGET,
+  presses: KUNNING_LION_PRESSES,
+  normalizeMode: 'clamp',
+});
+
 /** 规范化任意整数到 0..3；非法输入按 0 处理，避免把 NaN 写进存档。 */
 export function normalizeKunningDirection(value: number): KunningDirection {
-  if (!Number.isFinite(value)) return 0;
-  const wrapped = ((Math.trunc(value) % 4) + 4) % 4;
-  return wrapped as KunningDirection;
+  return normalizeLionDirection(value);
 }
 
 /** 朝向编号 → 英文方位名（调试/测试用）。 */
 export function kunningDirectionName(value: number): KunningDirectionName {
-  return KUNNING_DIRECTION_NAMES[normalizeKunningDirection(value)] ?? 'north';
+  return lionDirectionName(value);
 }
 
 /** 顺时针转 90°。 */
 export function rotateKunningDirection(value: number): KunningDirection {
-  return normalizeKunningDirection(normalizeKunningDirection(value) + 1);
+  return rotateLionDirection(value);
 }
 
 /** 取某尊石狮的朝向；数组缺项时回落到初始值。 */
 export function kunningLionDirection(lions: readonly number[], index: number): KunningDirection {
-  const list = Array.isArray(lions) ? lions : KUNNING_LION_INITIAL;
-  const raw = list[index] ?? KUNNING_LION_INITIAL[index] ?? 0;
-  return normalizeKunningDirection(raw);
+  return KUNNING_LION_ROTATION.direction(lions, index);
 }
 
 /** 某一尊是否已经对准正解。 */
 export function isKunningLionAligned(lions: readonly number[], index: number): boolean {
-  return kunningLionDirection(lions, index) === KUNNING_LION_TARGET[index];
+  return KUNNING_LION_ROTATION.isAligned(lions, index);
 }
 
 /** 四尊各自是否对上正解。 */
 export function kunningLionAlignedFlags(lions: readonly number[]): readonly boolean[] {
-  return KUNNING_LION_ORDER.map((_, index) => isKunningLionAligned(lions, index));
+  return KUNNING_LION_ROTATION.alignedFlags(lions);
 }
 
 /** 已对上的尊数（0..4），给 HUD/调试读数与逐尊反馈用。 */
 export function kunningLionAlignedCount(lions: readonly number[]): number {
-  return kunningLionAlignedFlags(lions).filter(Boolean).length;
+  return KUNNING_LION_ROTATION.alignedCount(lions);
 }
 
 /** 四尊全部对上 = 四狮相向喷水入两方莲池、水脉贯通、心防破（派生，不写存档字段）。 */
 export function areKunningLionsAligned(lions: readonly number[]): boolean {
-  return kunningLionAlignedCount(lions) === KUNNING_LION_COUNT;
+  return KUNNING_LION_ROTATION.allAligned(lions);
 }
 
 /* ------------------------------------------------------------------ *
@@ -154,32 +170,9 @@ export interface KunningLionRotateResult {
   readonly doorOpen: boolean;
 }
 
-function normalizeLionsInPlace(lions: number[]): void {
-  for (let index = 0; index < KUNNING_LION_COUNT; index += 1) {
-    const raw = lions[index];
-    const fallback = KUNNING_LION_INITIAL[index] ?? 0;
-    if (typeof raw === 'number' && Number.isFinite(raw)) {
-      lions[index] = Math.max(0, Math.min(3, Math.floor(raw)));
-    } else {
-      lions[index] = fallback;
-    }
-  }
-  if (lions.length > KUNNING_LION_COUNT) lions.length = KUNNING_LION_COUNT;
-}
-
 /** 拷贝并规整成恰好 4 个 0..3（多余项截断，缺项/非数/非有限数回落初始朝向，过小夹 0、过大夹 3）。 */
 export function normalizeKunningLions(lions: readonly number[] | undefined | null): number[] {
-  const out: number[] = [];
-  for (let index = 0; index < KUNNING_LION_COUNT; index += 1) {
-    const raw = Array.isArray(lions) ? lions[index] : undefined;
-    const fallback = KUNNING_LION_INITIAL[index] ?? 0;
-    out.push(
-      typeof raw === 'number' && Number.isFinite(raw)
-        ? Math.max(0, Math.min(3, Math.floor(raw)))
-        : fallback,
-    );
-  }
-  return out;
+  return KUNNING_LION_ROTATION.normalize(lions);
 }
 
 /**
@@ -188,7 +181,7 @@ export function normalizeKunningLions(lions: readonly number[] | undefined | nul
  * 单独导出给交互提示/场景判定用；`rotateKunningLion(state, index)` 也走同一口径。
  */
 export function canRotateKunningLion(state: KunningPuzzleState): boolean {
-  return state.edictClue === true && !areKunningLionsAligned(state.lions);
+  return KUNNING_LION_ROTATION.canRotate(state.lions, state.edictClue === true);
 }
 
 /**
@@ -207,114 +200,23 @@ export function rotateKunningLion(
   source: KunningPuzzleState | readonly number[],
   index: number,
 ): KunningLionRotateResult {
-  if (!Array.isArray(source)) {
-    const state = source as KunningPuzzleState;
-    if (!Array.isArray(state.lions)) state.lions = [...KUNNING_LION_INITIAL];
-    normalizeLionsInPlace(state.lions);
-    const lions = state.lions;
-    const solved = areKunningLionsAligned(lions);
-    if (!Number.isInteger(index) || index < 0 || index >= KUNNING_LION_COUNT) {
-      return {
-        ok: false,
-        reason: 'invalid-lion',
-        index,
-        from: null,
-        to: null,
-        lions,
-        aligned: false,
-        solved,
-        doorOpen: solved,
-      };
-    }
-    const from = kunningLionDirection(lions, index);
-    const alignedNow = isKunningLionAligned(lions, index);
-    if (solved) {
-      return {
-        ok: false,
-        reason: 'lions-locked',
-        index,
-        from,
-        to: from,
-        lions,
-        aligned: alignedNow,
-        solved: true,
-        doorOpen: true,
-      };
-    }
-    if (state.edictClue !== true) {
-      return {
-        ok: false,
-        reason: 'no-clue',
-        index,
-        from,
-        to: from,
-        lions,
-        aligned: alignedNow,
-        solved: false,
-        doorOpen: false,
-      };
-    }
-    const to = rotateKunningDirection(from);
-    lions[index] = to;
-    const aligned = to === KUNNING_LION_TARGET[index];
-    const solvedAfter = areKunningLionsAligned(lions);
-    return {
-      ok: true,
-      reason: 'rotated',
-      index,
-      from,
-      to,
-      lions,
-      aligned,
-      solved: solvedAfter,
-      doorOpen: solvedAfter,
-    };
-  }
-
-  const lions = normalizeKunningLions(source);
-  const solved = areKunningLionsAligned(lions);
-  if (!Number.isInteger(index) || index < 0 || index >= KUNNING_LION_COUNT) {
-    return {
-      ok: false,
-      reason: 'invalid-lion',
-      index,
-      from: null,
-      to: null,
-      lions,
-      aligned: false,
-      solved,
-      doorOpen: solved,
-    };
-  }
-  const from = kunningLionDirection(lions, index);
-  const alignedNow = isKunningLionAligned(lions, index);
-  if (solved) {
-    return {
-      ok: false,
-      reason: 'lions-locked',
-      index,
-      from,
-      to: from,
-      lions,
-      aligned: alignedNow,
-      solved: true,
-      doorOpen: true,
-    };
-  }
-  const to = rotateKunningDirection(from);
-  lions[index] = to;
-  const aligned = to === KUNNING_LION_TARGET[index];
-  const solvedAfter = areKunningLionsAligned(lions);
+  const isStateObject = !Array.isArray(source);
+  const outcome = isStateObject
+    ? KUNNING_LION_ROTATION.rotate(source as KunningPuzzleState, index, {
+        unlocked: (source as KunningPuzzleState).edictClue === true,
+        requireUnlock: true,
+      })
+    : KUNNING_LION_ROTATION.rotate(source as readonly number[], index);
   return {
-    ok: true,
-    reason: 'rotated',
-    index,
-    from,
-    to,
-    lions,
-    aligned,
-    solved: solvedAfter,
-    doorOpen: solvedAfter,
+    ok: outcome.ok,
+    reason: outcome.reason as KunningLionRotateReason,
+    index: outcome.index,
+    from: outcome.from,
+    to: outcome.to,
+    lions: outcome.lions,
+    aligned: outcome.aligned,
+    solved: outcome.solved,
+    doorOpen: outcome.doorOpen,
   };
 }
 

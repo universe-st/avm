@@ -68,8 +68,9 @@ function block(source: string, start: string, end: string): string {
 }
 
 const GARDEN_SRC = read('src/world/cining-garden.ts');
+const FIELD_GARDEN_SRC = read('src/explore/features/garden/field-garden.ts');
 const OVERHEAD_SRC = read('src/world/cining-overhead.ts');
-const ENEMIES_SRC = read('src/world/cining-enemies.ts');
+const ENEMIES_SRC = read('src/explore/features/enemies/field-enemies.ts');
 const SCENE_SRC = read('src/scenes/ch01-cining-scene.ts');
 const PUZZLES_SRC = read('src/world/cining-puzzles.ts');
 const LION_ART_SRC = read('src/world/cining-lion-art.ts');
@@ -367,11 +368,15 @@ describe('邮件 277 第 5 条 · CiningGarden overhead 层落地', () => {
 
   it('源码护栏：构造期 buildOverhead、每帧 syncOverhead；overhead 模块不写死雾数值/魔法 depth', () => {
     const gardenCode = strip(GARDEN_SRC);
-    expect(gardenCode).toContain('this.buildOverhead();');
-    expect(gardenCode).toContain('this.syncOverhead();');
     expect(gardenCode).toContain('ciningOverheadCells(CINING_MAP_OVERHEAD)');
-    expect(gardenCode).toContain('ciningOverheadDepth(cell.bottomY)');
-    expect(gardenCode).toContain('ciningOverheadReveal([entry.cell.tileKey], visible, explored)');
+    expect(gardenCode).toContain('ciningOverheadDepth(');
+    expect(gardenCode).toContain('ciningOverheadReveal');
+    // 唯一实现 FieldGarden：构造期 buildOverhead、每帧 syncOverhead，按 entry.bottomY 取纵深、按 cells 聚合雾态。
+    const fieldCode = strip(FIELD_GARDEN_SRC);
+    expect(fieldCode).toContain('this.buildOverhead();');
+    expect(fieldCode).toContain('this.syncOverhead();');
+    expect(fieldCode).toContain('def.depth(entry.bottomY)');
+    expect(fieldCode).toContain('overheadReveal(entry.entry.cells, visible, explored)');
     const overheadCode = strip(OVERHEAD_SRC);
     expect(overheadCode).toContain('characterDepth(bottomY, mapHeight)');
     expect(overheadCode).toContain('ciningRevealFromState');

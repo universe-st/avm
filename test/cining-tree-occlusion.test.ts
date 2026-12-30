@@ -32,8 +32,9 @@ import { CINING_MAP_SILK, CINING_MAP_STANDEES, CINING_MAP_TILE, CINING_MAP_TREES
 import { CINING_ASSET_KEYS } from '../src/assets/keys';
 
 const ROOT = process.cwd();
-const GARDEN_SRC = readFileSync(join(ROOT, 'src/world/cining-garden.ts'), 'utf8');
+const GARDEN_SRC = readFileSync(join(ROOT, 'src/explore/features/garden/field-garden.ts'), 'utf8');
 const GARDEN_CODE = GARDEN_SRC.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+const GARDEN_WRAPPER_SRC = readFileSync(join(ROOT, 'src/world/cining-garden.ts'), 'utf8');
 
 const tileCenter = (col: number, row: number) => ({ x: col * CINING_MAP_TILE + CINING_MAP_TILE / 2, y: row * CINING_MAP_TILE + CINING_MAP_TILE / 2 });
 const TREE_WEST = CINING_MAP_STANDEES.find((s) => s.name === 'tree-bloom')!;
@@ -357,14 +358,15 @@ describe('CiningGarden · 树冠遮挡 → 半透明（假场景驱动真实类�
 
 describe('cining-tree-occlusion · 场景接线护栏（源码级）', () => {
   it('garden 引入纯模块；update() 在 isWorldPaused 早退之前调用 syncTreeOcclusion；只在两株海棠上接线', () => {
-    expect(GARDEN_CODE).toMatch(/from '\.\/cining-tree-occlusion'/);
+    expect(GARDEN_CODE).toMatch(/from '\.\.\/\.\.\/\.\.\/world\/cining-tree-occlusion'/);
     expect(GARDEN_CODE).toContain('this.syncTreeOcclusion(dt)');
     const idxSync = GARDEN_CODE.indexOf('this.syncTreeOcclusion(dt)');
     const idxPaused = GARDEN_CODE.indexOf('if (this.ctx.isWorldPaused?.()) return;');
     expect(idxSync).toBeGreaterThan(0);
     expect(idxPaused).toBeGreaterThan(idxSync);
-    // 树用 CINING_MAP_TREES 按 meta.x/y 对位（两株）；红绸挂到同一棵树冠上跟随
-    expect(GARDEN_CODE).toContain('CINING_MAP_TREES.find((t) => t.x === meta.x && t.y === meta.y)');
+    // 慈宁宫配置把 CINING_MAP_TREES 交给唯一实现；实现按 meta.x/y 对位（两株），红绸挂到同一棵树冠上跟随
+    expect(GARDEN_WRAPPER_SRC).toContain('trees: CINING_MAP_TREES');
+    expect(GARDEN_CODE).toContain('.find((t) => t.x === meta.x && t.y === meta.y)');
     expect(GARDEN_CODE).toContain('canopy.silk = silk');
     // 判定走纯函数 + 预计算探针（不读像素、不新建 Canvas/纹理）
     expect(GARDEN_CODE).toContain('ciningTreeOccludesActor({');

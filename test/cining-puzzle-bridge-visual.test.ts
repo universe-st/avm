@@ -465,23 +465,24 @@ describe('慈宁宫 C4 · CiningBridgeVisual 行为（伪场景）', () => {
 });
 
 describe('慈宁宫 C4 · 源码护栏：默认档 / 同步 / 动画接线', () => {
-  const ART = readFileSync('src/world/cining-puzzles-art.ts', 'utf8');
+  const FEATURE_BRIDGE = readFileSync('src/explore/features/puzzles/bridge-seat-visual.ts', 'utf8');
   const WORLD = readFileSync('src/world/cining-puzzles.ts', 'utf8');
   const CORE = readFileSync('src/map/core/cining-puzzle.ts', 'utf8');
 
   it('CiningBridgeVisual 构造最后调用 setRaisedInstant(false)，两档都走 ciningBridgeVisualState', () => {
-    const start = ART.indexOf('export class CiningBridgeVisual');
-    const end = ART.indexOf('export class CiningLionVisual', start);
-    const body = ART.slice(start, end);
-    const ctor = body.slice(body.indexOf('constructor('), body.indexOf('get isRaised()'));
+    // 通用视觉主体在 bridge-seat-visual.ts（旧文件只留贴图注入选配）。
+    const fStart = FEATURE_BRIDGE.indexOf('export class BridgeVisual');
+    const fEnd = FEATURE_BRIDGE.indexOf('export class DoubleBoltsVisual', fStart);
+    const featureBody = FEATURE_BRIDGE.slice(fStart, fEnd);
+    const ctor = featureBody.slice(featureBody.indexOf('constructor('), featureBody.indexOf('get isRaised()'));
     expect(ctor).toContain('this.setRaisedInstant(false);');
-    const instant = body.slice(body.indexOf('setRaisedInstant(raised: boolean)'), body.indexOf('raise(instant: boolean)'));
-    expect(instant).toContain('ciningBridgeVisualState(raised)');
+    const instant = featureBody.slice(featureBody.indexOf('setRaisedInstant(raised: boolean)'), featureBody.indexOf('raise(instant: boolean)'));
+    expect(instant).toContain('bridgeVisualState(raised');
     expect(instant).toContain('this.centerY + visual.sinkPx');
     expect(instant).toContain('this.container.setAlpha(visual.alpha)');
-    const raise = body.slice(body.indexOf('raise(instant: boolean)'), body.indexOf('update(dtMs: number)'));
-    expect(raise).toContain('ciningBridgeVisualState(false)');
-    expect(raise).toContain('ciningBridgeVisualState(true)');
+    const raise = featureBody.slice(featureBody.indexOf('raise(instant: boolean)'), featureBody.indexOf('update(dtMs: number)'));
+    expect(raise).toContain('bridgeVisualState(false');
+    expect(raise).toContain('bridgeVisualState(true');
     expect(raise).toContain('this.centerY + lowered.sinkPx');
     expect(raise).toContain('this.container.setAlpha(lowered.alpha)');
     expect(raise).toContain('duration: 760');

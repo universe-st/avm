@@ -365,11 +365,12 @@ describe('慈宁宫半桥可行走带 · 像素/源码护栏（美术与判定�
   });
 
   it('美术摆放与碰撞禁区都读 cining-bridge-geometry：CiningBridgeVisual 不再自算贴图矩形', () => {
-    const art = readFileSync('src/world/cining-puzzles-art.ts', 'utf8');
-    const start = art.indexOf('export class CiningBridgeVisual');
-    const end = art.indexOf('export class CiningLionVisual', start);
+    // 通用半桥视觉已迁到 explore/features/puzzles/bridge-seat-visual.ts（同一唯一实现）。
+    const art = readFileSync('src/explore/features/puzzles/bridge-seat-visual.ts', 'utf8');
+    const start = art.indexOf('export class BridgeVisual');
+    const end = art.indexOf('export class DoubleBoltsVisual', start);
     const body = art.slice(start, end);
-    expect(body).toContain('ciningBridgeGeometry(bridge, tileSize, origin)');
+    expect(body).toContain('bridgeGeometry(bridge, tileSize, origin');
     expect(body).toContain('setDisplaySize(length, deckH)');
     expect(body).not.toContain('bridge.from[0]');
     expect(body).not.toContain('bridge.to[0]');
@@ -386,7 +387,10 @@ describe('慈宁宫半桥可行走带 · 像素/源码护栏（美术与判定�
     // 既有护栏仍要求资源 key 走 keys.ts、贴图按 7×3 整格显示；这里同时锁定源图尺寸与几何常量一致。
     const main = readFileSync('test/cining-puzzle-art-assets.test.ts', 'utf8');
     expect(main).toContain('1344×576');
-    const geometry = readFileSync('src/map/core/cining-bridge-geometry.ts', 'utf8');
+    // 常量唯一真值在 gate-geometry.ts；旧文件保留导出别名。
+    const geometry =
+      readFileSync('src/map/core/cining-bridge-geometry.ts', 'utf8') +
+      readFileSync('src/explore/features/puzzles/gate-geometry.ts', 'utf8');
     expect(geometry).toContain('sourceWidth: 1344');
     expect(geometry).toContain('sourceHeight: 576');
     expect(geometry).toContain('tileCols: 7');

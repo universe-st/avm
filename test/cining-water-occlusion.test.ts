@@ -50,7 +50,12 @@ const ROOT = process.cwd();
 const PUBLIC = join(ROOT, 'public');
 const GARDEN_SRC = readFileSync('src/world/cining-garden.ts', 'utf8');
 const GARDEN_CODE = GARDEN_SRC.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
-const PUZZLES_ART_SRC = readFileSync('src/world/cining-puzzles-art.ts', 'utf8');
+const FIELD_GARDEN_SRC = readFileSync('src/explore/features/garden/field-garden.ts', 'utf8');
+const FIELD_GARDEN_CODE = FIELD_GARDEN_SRC.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+// 通用半桥视觉主体在 explore/features/puzzles/bridge-seat-visual.ts（唯一实现）。
+const PUZZLES_ART_SRC =
+  readFileSync('src/world/cining-puzzles-art.ts', 'utf8') +
+  readFileSync('src/explore/features/puzzles/bridge-seat-visual.ts', 'utf8');
 const COMPOSE_SRC = readFileSync('tools/compose-cining-map.py', 'utf8');
 const T = CINING_MAP_TILE;
 
@@ -225,10 +230,12 @@ describe('慈宁宫水域分层契约（唯一真值 cining-water.ts）', () => 
     expect(GARDEN_SRC).toContain('CINING_WATER_LAYERS.ripples');
     expect(GARDEN_SRC).toContain('CINING_WATER_SURFACE.color');
     expect(GARDEN_SRC).toContain('CINING_WATER_SURFACE.alpha');
+    // 唯一实现 FieldGarden 不写魔法 depth；契约常量由慈宁宫配置注入。
     expect(GARDEN_CODE).not.toMatch(/setDepth\(\s*\d/);
-    expect(GARDEN_CODE).not.toContain('setDepth(LAYERS.props + 2)');
+    expect(FIELD_GARDEN_CODE).not.toMatch(/setDepth\(\s*\d/);
+    expect(FIELD_GARDEN_CODE).not.toContain('setDepth(LAYERS.props + 2)');
     // 鱼的 buildKoi 不调用 setAlpha/setTint：遮挡必须来自上方真实图层，而不是把鱼调淡。
-    const buildKoi = GARDEN_CODE.slice(GARDEN_CODE.indexOf('private buildKoi'), GARDEN_CODE.indexOf('private buildSilk'));
+    const buildKoi = FIELD_GARDEN_CODE.slice(FIELD_GARDEN_CODE.indexOf('private buildKoi'), FIELD_GARDEN_CODE.indexOf('private buildSilk'));
     expect(buildKoi).not.toContain('setAlpha');
     expect(buildKoi).not.toContain('setTint');
   });

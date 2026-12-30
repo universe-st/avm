@@ -58,7 +58,10 @@ import { ciningSfx } from '../audio/cining-sound';
 import { CH01_ASSET_KEYS, CH01_KITCHEN_ASSET_KEYS, PALACE_ASSET_KEYS, UI_CLICK_KEY } from '../assets/keys';
 import type { CiningAction, CiningContext, CiningPuzzlesApi } from '../scenes/cining-context';
 import { CiningLionVisual } from './cining-lion-art';
-import { lionChannelEnds, lionHeading } from './cining-lion-turn';
+import {
+  buildRingWaterwayLayout,
+} from '../explore/features/puzzles/waterway-geometry';
+import { syncLionVisuals } from '../explore/features/puzzles/waterway-visual';
 import {
   CINING_PUZZLE_TEXTURES,
   CiningBridgeSeatVisual,
@@ -105,10 +108,6 @@ const LION_INDEX: Partial<Record<CiningPuzzleActionId, 0 | 1 | 2 | 3>> = {
 };
 
 const LION_REACH_TILES = 1.85;
-
-function offset(point: MapPoint, dir: { readonly x: number; readonly y: number }, distance: number): MapPoint {
-  return { x: point.x + dir.x * distance, y: point.y + dir.y * distance };
-}
 
 /** 音效键优先级：优先专用音色，缺资源时退回慈宁宫必带的御膳房/UI 音。 */
 type SoundSlot =
@@ -291,33 +290,16 @@ export class CiningPuzzles implements CiningPuzzlesApi {
       tileSize: tile,
     });
 
-    const bases = layout.lions.map((entry) => this.tilePoint(entry)) as unknown as [
-      MapPoint,
-      MapPoint,
-      MapPoint,
-      MapPoint,
-    ];
+    const bases = layout.lions.map((entry) => this.tilePoint(entry));
     // 水槽以 C1 的 CINING_WATERWORKS 为准（每段从上一尊槽尾到下一尊石钵）；
-    // 没传水槽数据时才只按四尊基座与正解方向现场取线（同一份 C1 点位，不另存坐标）。
-    const outlets = bases.map((base, index) =>
-      offset(base, lionHeading(CINING_LION_TARGET[index]!), tile * 0.69),
-    );
-    const bowls = bases.map((base, index) =>
-      offset(base, lionHeading(CINING_LION_TARGET[(index + 3) % 4]!), -tile * 0.9),
-    );
-    for (const work of layout.waterworks) {
-      const first = work.tiles[0];
-      const last = work.tiles.at(-1);
-      const source = bases[work.from];
-      if (!first || !last || !source || !bases[work.to]) continue;
-      [outlets[work.from], bowls[work.to]] = lionChannelEnds(source, this.tilePoint(first), this.tilePoint(last));
-    }
-    const waterLayout: CiningLionWaterLayout = {
+    // 没传水槽数据时由通用构建器按四尊基座与正解方向自动取线（同一份 C1 点位，不另存坐标）。
+    const waterLayout: CiningLionWaterLayout = buildRingWaterwayLayout({
       bases,
-      outlets: outlets as unknown as CiningLionWaterLayout['outlets'],
-      bowls: bowls as unknown as CiningLionWaterLayout['bowls'],
-      inlets: bowls as unknown as CiningLionWaterLayout['inlets'],
-    };
+      target: CINING_LION_TARGET,
+      tileSize: tile,
+      origin: ctx.room.origin,
+      waterworks: layout.waterworks,
+    });
     this.lions = bases.map(
       (base, index) =>
         new CiningLionVisual({
@@ -723,10 +705,8 @@ export class CiningPuzzles implements CiningPuzzlesApi {
     const archOpen = isCiningNorthArchOpen(state.lions);
     this.archGate?.setOpen(archOpen, instant);
     const aligned = ciningLionAlignedFlags(state.lions);
-    for (let i = 0; i < this.lions.length; i += 1) {
-      const direction = ciningLionDirection(state.lions, i);
-      this.lions[i]?.setState(direction, aligned[i] ?? false);
-    }
+    const directions = this.lions.map((_, i) => ciningLionDirection(state.lions, i));
+    syncLionVisuals(this.lions, directions, aligned, false);
     this.waterways.syncLions(this.lions);
     if (state.completed) this.exitVisual.look(true);
     this.echoWindow.setAvailable(this.echoAvailable());

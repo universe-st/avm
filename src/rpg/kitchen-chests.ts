@@ -1,6 +1,7 @@
 import { KITCHEN_CHESTS } from '../map/rooms/ch01-kitchen-chests';
 import type { RunStateV1 } from './run-state';
-import { grantChestRewards, type ChestResult } from './chest-rewards';
+import type { ChestResult } from './chest-rewards';
+import { openFieldChest } from './chest-open';
 
 /**
  * 御膳房 15 个一次性宝箱。
@@ -17,16 +18,13 @@ export function chestOpened(run: RunStateV1, id: string): boolean {
   return run.flags[`chest.${id}`] === true;
 }
 
-/** 先在副本校验整份奖励的增量，避免 addItem 截断超限物品后误核销宝箱。 */
+/** 通用开箱（`chest-open.ts`）：已开判定/写回仍走 `run.flags['chest.<id>']`。 */
 export function openKitchenChest(run: RunStateV1, id: string): ChestResult {
-  const chest = KITCHEN_CHESTS.find(entry => entry.id === id);
-  if (!chest || chestOpened(run, id)) return { ok: false, message: '宝箱不可开启' };
-  const granted = grantChestRewards(run, id, chest.chips, run.chestSeed ?? 0);
-  if (!granted.ok) return granted;
-  return {
-    ok: true,
-    run: { ...granted.run, flags: { ...granted.run.flags, [`chest.${id}`]: true } },
-    message: granted.message,
-    rewards: granted.rewards,
-  };
+  return openFieldChest(run, id, KITCHEN_CHESTS, {
+    isOpened: chestOpened,
+    withOpened: (next, chestId) => ({
+      ...next,
+      flags: { ...next.flags, [`chest.${chestId}`]: true },
+    }),
+  });
 }

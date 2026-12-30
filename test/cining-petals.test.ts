@@ -12,7 +12,8 @@ import {
 import { CINING_MAP_PETAL_SOURCES } from '../src/world/cining-map.gen';
 
 const source = readFileSync(new URL('../src/world/cining-petals.ts', import.meta.url), 'utf8');
-const gardenSource = readFileSync(new URL('../src/world/cining-garden.ts', import.meta.url), 'utf8');
+const gardenSource = readFileSync(new URL('../src/explore/features/garden/field-garden.ts', import.meta.url), 'utf8');
+const gardenWrapperSource = readFileSync(new URL('../src/world/cining-garden.ts', import.meta.url), 'utf8');
 
 describe('慈宁宫落花运动学（2026-12-24 重写：旋转椭圆 + 无闪烁 + 首尾淡出）', () => {
   it('规划确定性：真实源 11 + 15 = 26 片、同 seed 同结果、颜色来自旧调色板', () => {
@@ -149,8 +150,9 @@ describe('慈宁宫落花运动学（2026-12-24 重写：旋转椭圆 + 无闪�
   });
 
   it('接线：garden 用纯函数 + rotateCanvas/fillEllipse，不再画轴对齐方块、不再 alpha 周期振荡', () => {
-    expect(gardenSource).toContain("from './cining-petals'");
-    expect(gardenSource).toContain('this.petals = ciningPetalPlan(CINING_MAP_PETAL_SOURCES);');
+    expect(gardenSource).toContain("from '../../../world/cining-petals'");
+    expect(gardenWrapperSource).toContain('CINING_MAP_PETAL_SOURCES');
+    expect(gardenSource).toContain('this.petals = ciningPetalPlan(def.sources, def.seed);');
     expect(gardenSource).toContain('ciningPetalPose(petal, this.time, this.petalPose)');
     expect(gardenSource).toContain('g.rotateCanvas(pose.rotation)');
     expect(gardenSource).toContain('g.fillEllipse(0, 0, pose.width, pose.height)');

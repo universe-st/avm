@@ -27,6 +27,8 @@ import { CINING_WATER_LAYERS } from '../src/world/cining-water';
 const PUBLIC = join(process.cwd(), 'public');
 const GARDEN = readFileSync('src/world/cining-garden.ts', 'utf8');
 const GARDEN_CODE = GARDEN.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+const FIELD_GARDEN = readFileSync('src/explore/features/garden/field-garden.ts', 'utf8');
+const FIELD_GARDEN_CODE = FIELD_GARDEN.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
 
 function webpInfo(buffer: Buffer): { width: number; height: number; alpha: boolean } | null {
   if (buffer.length < 30 || buffer.toString('ascii', 0, 4) !== 'RIFF') return null;
@@ -142,22 +144,27 @@ describe('断桥池锦鲤 · 素材与运行期接线', () => {
     expect(GARDEN_CODE).toContain('CINING_KOI_PLAN');
     expect(GARDEN_CODE).toContain('ciningKoiPose');
     expect(GARDEN_CODE).toContain('CINING_KOI_ANIM');
-    expect(GARDEN_CODE).toContain('function prepareKoiFrames(scene: Phaser.Scene): void');
-    expect(GARDEN_CODE).toContain('texture.add(i, 0, i * frameW, 0, frameW, frameH)');
-    expect(GARDEN_CODE).toContain('prepareKoiFrames(scene);');
-    expect(GARDEN_CODE).toContain('private buildKoi(): void');
-    expect(GARDEN_CODE).toContain('setDepth(CINING_WATER_LAYERS.koi)');
+    // 契约层深度由慈宁宫配置注入；帧切片/游动驱动在唯一实现 FieldGarden。
+    expect(GARDEN_CODE).toContain('CINING_WATER_LAYERS.koi');
+    expect(FIELD_GARDEN_CODE).toContain('function prepareKoiFrames(scene: Phaser.Scene, def: FieldGardenKoiDef): void');
+    expect(FIELD_GARDEN_CODE).toContain('texture.add(i, 0, i * frameW, 0, frameW, frameH)');
+    expect(FIELD_GARDEN_CODE).toContain('prepareKoiFrames(scene, def);');
+    expect(FIELD_GARDEN_CODE).toContain('private buildKoi(): void');
+    expect(FIELD_GARDEN_CODE).toContain('setDepth(def.depth)');
     expect(CINING_WATER_LAYERS.koi).toBe(102);
-    expect(GARDEN_CODE).toContain('koi.image.setPosition(pose.x, pose.y)');
-    expect(GARDEN_CODE).toContain('koi.image.setRotation(pose.rotation)');
-    expect(GARDEN_CODE).toContain('koi.image.setFrame(frame)');
-    expect(GARDEN_CODE).toMatch(/if \(!this\.ctx\.reduced\) \{[\s\S]*?for \(const koi of this\.kois\)/);
+    expect(FIELD_GARDEN_CODE).toContain('koi.image.setPosition(pose.x, pose.y)');
+    expect(FIELD_GARDEN_CODE).toContain('koi.image.setRotation(pose.rotation)');
+    expect(FIELD_GARDEN_CODE).toContain('koi.image.setFrame(frame)');
+    expect(FIELD_GARDEN_CODE).toMatch(/if \(!this\.ctx\.reduced\) \{[\s\S]*?for \(const koi of this\.kois\)/);
     // 旧倒影在运行期没有任何残留。
-    expect(GARDEN_CODE).not.toMatch(/\breflection\b/i);
-    expect(GARDEN_CODE).not.toContain('buildReflection');
-    expect(GARDEN_CODE).not.toContain('CINING_MAP_REFLECTION');
+    for (const code of [GARDEN_CODE, FIELD_GARDEN_CODE]) {
+      expect(code).not.toMatch(/\breflection\b/i);
+      expect(code).not.toContain('buildReflection');
+      expect(code).not.toContain('CINING_MAP_REFLECTION');
+    }
     // 锦鲤不写存档、不发声、不用 Math.random。
     expect(GARDEN_CODE).not.toContain('Math.random');
+    expect(FIELD_GARDEN_CODE).not.toContain('Math.random');
   });
 
   it('锦鲤素材脚本：静图切片登记 Seedream job；游动 strip 登记 4 个 MiniMax-H3 sequence job 与统一缩放/调色（确定性、不联网）', () => {

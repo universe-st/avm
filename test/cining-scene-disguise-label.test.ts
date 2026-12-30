@@ -72,6 +72,7 @@ describe('慈宁宫善变 HUD 显示名：读 CINING_ROOM.patrols.label，不显
 describe('慈宁宫善变 HUD 接线 · 源码护栏', () => {
   const ROOT = process.cwd();
   const ENEMIES = readFileSync(resolve(ROOT, 'src/world/cining-enemies.ts'), 'utf8');
+  const FIELD_ENEMIES = readFileSync(resolve(ROOT, 'src/explore/features/enemies/field-enemies.ts'), 'utf8');
   const SCENE = readFileSync(resolve(ROOT, 'src/scenes/ch01-cining-scene.ts'), 'utf8');
   const HUD = readFileSync(resolve(ROOT, 'src/ui/explore-hud.ts'), 'utf8');
 
@@ -79,7 +80,7 @@ describe('慈宁宫善变 HUD 接线 · 源码护栏', () => {
     expect(ENEMIES).toMatch(/import \{ CINING_ROOM \} from '\.\.\/map\/rooms\/ch01-cining'/);
     expect(ENEMIES).toMatch(/get disguiseLabel\(\): string \| null \{\s*return ciningDisguiseDisplayLabel\(this\.disguiseId, CINING_ROOM\.patrols \?\? \[\]\);/);
     // 内部 id getter 只给逻辑判定，注释说明不显示给玩家
-    expect(ENEMIES).toMatch(/get disguiseId\(\): string \| null/);
+    expect(FIELD_ENEMIES).toMatch(/get disguiseId\(\): string \| null/);
   });
 
   it('场景 HUD 名牌只用 disguiseLabel；没有标签时为空，绝不写 disguiseId', () => {

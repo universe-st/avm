@@ -22,6 +22,7 @@ import {
 
 const PUBLIC = join(process.cwd(), 'public');
 const ART = readFileSync('src/world/cining-puzzles-art.ts', 'utf8');
+const FEATURE_BRIDGE = readFileSync('src/explore/features/puzzles/bridge-seat-visual.ts', 'utf8');
 
 function webpInfo(buffer: Buffer): { width: number; height: number; alpha: boolean; lossy: boolean } | null {
   if (buffer.length < 30 || buffer.toString('ascii', 0, 4) !== 'RIFF') return null;
@@ -90,7 +91,7 @@ describe('慈宁宫机关美化素材 · 资源登记与文件', () => {
     expect(script).toContain('def straighten_ends');
     expect(script).toContain('"warp_ends": True');
     expect(script).toContain('straighten_ends(out)');
-    const art = readFileSync('src/world/cining-puzzles-art.ts', 'utf8');
+    const art = readFileSync('src/world/cining-puzzles-art.ts', 'utf8') + FEATURE_BRIDGE;
     expect(art).not.toContain('CINING_BRIDGE_OVERLAP_RATIO');
     expect(art).toContain('setDisplaySize(length, deckH)');
   });
@@ -119,13 +120,16 @@ describe('慈宁宫机关美化素材 · 运行期接线（源码护栏）', () 
   it('CiningBridgeVisual 用 map.puzzle.bridge 单张贴图，不再烘焙/拉伸程序桥面与横条栏杆', () => {
     const start = ART.indexOf('export class CiningBridgeVisual');
     const end = ART.indexOf('export class CiningLionWaterLayout', start);
-    const body = ART.slice(start, end);
+    // 旧文件只留贴图注入选配；通用视觉主体在 bridge-seat-visual.ts（同一唯一实现）。
+    const fStart = FEATURE_BRIDGE.indexOf('export class BridgeVisual');
+    const fEnd = FEATURE_BRIDGE.indexOf('export class DoubleBoltsVisual', fStart);
+    const body = ART.slice(start, end) + '\n' + FEATURE_BRIDGE.slice(fStart, fEnd);
     expect(body).toContain('CINING_ASSET_KEYS.map.puzzle.bridge');
     expect(body).not.toContain('__avm.cining.c4.bridge.deck');
     expect(body).not.toContain('__avm.cining.c4.bridge.edge');
     expect(body).not.toContain('ensureCanvas');
     // 升起/下沉档位的视觉逻辑仍走同一真值（不因换图而绕过）。
-    expect(body).toContain('ciningBridgeVisualState');
+    expect(body).toContain('bridgeVisualState');
     // 桥面按 7×3 格整格显示（端头已在素材侧拉直成垂直边，桥边正好落在池岸边线）。
     expect(body).toContain('setDisplaySize(length, deckH)');
     expect(body).not.toContain('OVERLAP');
@@ -134,7 +138,9 @@ describe('慈宁宫机关美化素材 · 运行期接线（源码护栏）', () 
   it('CiningBridgeSeatVisual 用 map.puzzle.bellSeat / stoneSeat，旧的 60px 小铃/小石花与椭圆石台已移除', () => {
     const start = ART.indexOf('export class CiningBridgeSeatVisual');
     const end = ART.indexOf('export class CiningEchoWindowVisual', start);
-    const body = ART.slice(start, end);
+    // 旧文件保留桥座艺术参数并注入；通用立物主体在 bridge-seat-visual.ts。
+    const fStart = FEATURE_BRIDGE.indexOf('export class BridgeSeatVisual');
+    const body = ART.slice(start, end) + '\n' + FEATURE_BRIDGE.slice(fStart);
     expect(body).toContain('CINING_BRIDGE_SEAT_ART');
     expect(CINING_BRIDGE_SEAT_ART.east.key).toBe(CINING_ASSET_KEYS.map.puzzle.bellSeat);
     expect(CINING_BRIDGE_SEAT_ART.west.key).toBe(CINING_ASSET_KEYS.map.puzzle.stoneSeat);

@@ -366,10 +366,17 @@ describe('开箱音效 · 两关共用 ChestView（邮件 uid=263）', () => {
   });
 
   it('慈宁宫与御膳房开箱接线同源：都调 ChestView.playOpen，无一侧被 reduced 闸掉声音', () => {
+    const fieldChests = readFileSync(
+      join(process.cwd(), 'src/explore/features/chests/field-chests.ts'),
+      'utf8',
+    );
     const cining = readFileSync(join(process.cwd(), 'src/world/cining-chests.ts'), 'utf8');
     const kitchen = readFileSync(join(process.cwd(), 'src/scenes/ch01-kitchen-scene.ts'), 'utf8');
     const view = readFileSync(join(process.cwd(), 'src/world/chest-view.ts'), 'utf8');
-    expect(cining).toContain('view.view.playOpen(result.rewards, { reduced: this.ctx.reduced })');
+    // 慈宁宫走公共 FieldChests（薄包装不自己调 playOpen），公共实现把 reduced 原样交给 ChestView。
+    expect(cining).toContain("from '../explore/features/chests/field-chests'");
+    expect(cining).not.toContain('playOpen(');
+    expect(fieldChests).toContain('view.view.playOpen(result.rewards, { reduced: this.options.reduced })');
     expect(kitchen).toContain('chest.view.playOpen(result.rewards, { reduced: this.reduced })');
     // 开箱音在 ChestView 里、在 reduced 短路之前触发。
     const playOpen = view.slice(view.indexOf('playOpen(rewards: readonly ChestReward[]'));

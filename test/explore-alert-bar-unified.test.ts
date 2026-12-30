@@ -202,7 +202,7 @@ describe('探索警觉条公共组件 · 两地图共用同一组件（源码级
   it('徽标顶部避让两地图同一常量（258 口径: 196+40+22=258）', () => {
     expect(EXPLORE_ALERT_ATTACK_TOP_RESERVE).toBe(258);
     expect(kitchen).toContain('topReserve: () => this.mvvm.root.safeAreaInsets.top + EXPLORE_ALERT_ATTACK_TOP_RESERVE,');
-    const enemies = read('src/world/cining-enemies.ts');
+    const enemies = read('src/explore/features/enemies/field-enemies.ts');
     expect(enemies).toContain('const ATTACK_BADGE_TOP_RESERVE = EXPLORE_ALERT_ATTACK_TOP_RESERVE;');
     expect(enemies).toContain('topReserve: () => (this.ctx.safeAreaTop?.() ?? 0) + ATTACK_BADGE_TOP_RESERVE,');
   });

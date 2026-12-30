@@ -91,7 +91,7 @@ describe('标记接线：场上演员 / 伪装替身共用同一支笔', () => {
   const actor = read('src/actors/cining-enemy.ts');
   const drawer = read('src/actors/cining-role-marker.ts');
   const disguise = read('src/actors/cining-disguise.ts');
-  const world = read('src/world/cining-enemies.ts');
+  const world = read('src/explore/features/enemies/field-enemies.ts');
 
   it('演员不再自己数花瓣：drawRoleMarker 只调公共绘制，旧版五颗小圆点已删', () => {
     expect(actor).toContain("import { drawCiningRoleMarker } from './cining-role-marker';");
@@ -123,7 +123,7 @@ describe('标记接线：场上演员 / 伪装替身共用同一支笔', () => {
     // 剧情赐予的太监善变传 markerRole=null（不是掌花太监，不挂缺角金花）。
     expect(world).toContain("this.beginDisguiseIdentity(source.id, source.kind, source.role === 'flower' ? 'flower' : null);");
     expect(world).toContain("this.beginDisguiseIdentity(CINING_STORY_EUNUCH_ID, 'eunuch', null);");
-    expect(world).toContain('this.disguiseKind !== kind || this.disguiseMarker !== markerRole');
+    expect(world).toContain('this.disguiseBodyKind !== kind || this.disguiseMarker !== markerRole');
     expect(world).toContain('markerRole,');
     expect(world).toContain('this.disguiseMarker = markerRole;');
   });

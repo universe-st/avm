@@ -1,5 +1,6 @@
 import type { RunStateV1 } from './run-state';
-import { grantChestRewards, type ChestResult } from './chest-rewards';
+import type { ChestResult } from './chest-rewards';
+import { openFieldChest } from './chest-open';
 import { ciningChestOpened, withCiningChestOpened } from '../app/cining-state';
 
 /**
@@ -26,14 +27,8 @@ export function openCiningChest(
   id: string,
   chests: readonly CiningChestDef[],
 ): ChestResult {
-  const chest = chests.find((entry) => entry.id === id);
-  if (!chest || ciningChestOpened(run, id)) return { ok: false, message: '宝箱不可开启' };
-  const granted = grantChestRewards(run, id, chest.chips);
-  if (!granted.ok) return granted;
-  return {
-    ok: true,
-    run: withCiningChestOpened(granted.run, id),
-    message: granted.message,
-    rewards: granted.rewards,
-  };
+  return openFieldChest(run, id, chests, {
+    isOpened: ciningChestOpened,
+    withOpened: withCiningChestOpened,
+  });
 }

@@ -255,11 +255,15 @@ describe('坤宁宫场景接线护栏（源码级）', () => {
 
   it('坤宁宫底图显式取 __BASE 帧（战斗返场后 Phaser 4 firstFrame 不能落在 overhead 裁块帧上）', () => {
     const garden = read('src/world/kunning-garden.ts');
+    const field = read('src/explore/features/garden/field-garden.ts');
     // Phaser 4 Texture.add：firstFrame 会从 __BASE 改成第一张 add 的裁块帧；
     // buildOverhead 给同一张底图加了 kun-oh-* 帧后，二次进入 buildTerrain 若省略 frame，
     // 就会取到小裁块并被 setDisplaySize 放成 8 倍巨幅马赛克（2026-12-29 返场实测）。
-    expect(garden).toMatch(/\.image\(\s*block\.col \* KUNNING_MAP_TILE,\s*block\.row \* KUNNING_MAP_TILE,\s*block\.key,\s*'__BASE'\s*\)/);
-    expect(garden).not.toMatch(/\.image\(block\.col \* KUNNING_MAP_TILE, block\.row \* KUNNING_MAP_TILE, block\.key\)\s*\n\s*\.setOrigin\(0, 0\)/);
+    // 唯一实现 FieldGarden 按配置把 frame 传给 add.image；坤宁宫地形/立物配置显式锁 '__BASE'。
+    expect(garden).toMatch(/terrain:\s*\{\s*blocks:\s*KUNNING_MAP_BLOCKS,\s*frame:\s*'__BASE'/);
+    expect(garden).toMatch(/frame:\s*'__BASE'[\s\S]*?\n\s*standees:\s*\{[\s\S]*?frame:\s*'__BASE'/);
+    expect(field).toContain('const frame = block.frame ?? def.frame;');
+    expect(field).toMatch(/frame !== undefined\s*\n\s*\? scene\.add\.image\(x, y, block\.key, frame\)/);
   });
 
   it('四狮莲池与泉脉贯通接线：water-converge → playWaterConverge，旧 water-heart/爱心/六狮文案清零', () => {
@@ -345,7 +349,7 @@ describe('坤宁宫场景接线护栏（源码级）', () => {
     expect(body).toContain('setFlicker(on: boolean)');
     expect(body).toContain('pulseFlicker(dtMs: number, position: MapPoint)');
     expect(body).toContain('this.flickerGlow.destroy()');
-    const enemies = read('src/world/kunning-enemies.ts');
+    const enemies = read('src/explore/features/enemies/field-enemies.ts');
     expect(enemies).toContain('setDisguiseFlicker(on: boolean, dtMs = 0)');
     expect(enemies).toContain('this.disguiseBody.pulseFlicker(dtMs, this.ctx.player.position)');
   });

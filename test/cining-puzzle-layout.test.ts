@@ -239,7 +239,13 @@ describe('慈宁宫 C4 · 源码护栏（职责边界）', () => {
   const CORE = readFileSync('src/map/core/cining-puzzle.ts', 'utf8');
   const WORLD = readFileSync('src/world/cining-puzzles.ts', 'utf8');
   const ART = readFileSync('src/world/cining-puzzles-art.ts', 'utf8');
-  const LION = readFileSync('src/world/cining-lion-art.ts', 'utf8');
+  // 通用石狮/水系视觉已迁到 explore/features/puzzles（唯一实现）；旧文件保留导出与地图注入。
+  const WATERWAY = readFileSync('src/explore/features/puzzles/waterway-visual.ts', 'utf8');
+  const LION =
+    readFileSync('src/world/cining-lion-art.ts', 'utf8') +
+    readFileSync('src/explore/features/puzzles/lion-visual.ts', 'utf8') +
+    readFileSync('src/explore/features/puzzles/lion-rotation.ts', 'utf8') +
+    readFileSync('src/explore/features/puzzles/waterway-geometry.ts', 'utf8');
   const STORY = readFileSync('src/story/cining-puzzle.ts', 'utf8');
 
   it('core 是纯逻辑：不引 Phaser、不读存档、不写随机', () => {
@@ -305,16 +311,16 @@ describe('慈宁宫 C4 · 源码护栏（职责边界）', () => {
     expect(LION).toContain('lionHeading(frame / LION_TURN.framesPerStep)');
     expect(LION).not.toMatch(/(?:this\.(?:container|lionImage)\.setRotation|tweens\.add|scene\.load\.)/);
     // 水流逐段：按对齐数组画亮水线与流动亮段。
-    expect(ART).toContain('if (!this.aligned[i]) continue;');
-    expect(ART).toContain('CINING_PUZZLE_COLORS.waterFoam');
+    expect(WATERWAY).toContain('if (!this.aligned[i]) continue;');
+    expect(WATERWAY).toContain('PUZZLE_COLORS.waterFoam');
   });
 
   it('表现层尊重减弱动效：转角/升桥/水流分支读 reduced，且静态水线保留', () => {
-    expect(ART).toContain('if (reduced) {');
-    expect(ART).toContain('if (!this.aligned[i]) continue;');
+    expect(WATERWAY).toContain('if (reduced) {');
+    expect(WATERWAY).toContain('if (!this.aligned[i]) continue;');
     // 水线主体在 reduced 分支之前画：减弱动效时仍有亮青槽线，只停掉流动短段与涟漪。
-    const waterBody = ART.indexOf('g.lineStyle(7, CINING_PUZZLE_COLORS.water, 0.95);');
-    const reducedBranch = ART.indexOf('if (reduced) {', waterBody);
+    const waterBody = WATERWAY.indexOf('g.lineStyle(7, PUZZLE_COLORS.water, 0.95);');
+    const reducedBranch = WATERWAY.indexOf('if (reduced) {', waterBody);
     expect(waterBody).toBeGreaterThan(0);
     expect(reducedBranch).toBeGreaterThan(waterBody);
     expect(WORLD).toContain('return this.ctx.reduced === true;');

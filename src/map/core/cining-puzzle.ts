@@ -15,16 +15,44 @@
  * - 改动只发生在这里导出的 reducer 里；场景拿到返回值后统一 `ctx.changed()`。
  */
 import type { MapPoint } from '../types';
+import {
+  LION_DIRECTION_NAMES,
+  createLionRotation,
+  lionDirectionName,
+  normalizeLionDirection,
+  rotateLionDirection,
+  type LionDirection,
+  type LionRotationProvider,
+} from '../../explore/features/puzzles/lion-rotation';
+import {
+  bridgeSpan as genericBridgeSpan,
+  bridgeVisualState as genericBridgeVisualState,
+  gateOpening as genericGateOpening,
+  tileBox as genericTileBox,
+  type BridgeSpan,
+  type BridgeVisualState,
+  type GateOpening,
+  type TileBox,
+} from '../../explore/features/puzzles/gate-geometry';
+import { openMirrorDoor, type MirrorDoorResult } from '../../explore/features/puzzles/mirror-door';
+import { unlockBellGate, type BellGateResult } from '../../explore/features/puzzles/bell-door';
+import {
+  raiseBridgeSeat,
+  syncDoubleBolts,
+  type BridgeSeatRuleResult,
+  type SyncDoubleBoltsResult,
+} from '../../explore/features/puzzles/bridge-seat';
+import { completeExitGate, type ExitGateResult } from '../../explore/features/puzzles/exit-gate';
 
 /* ------------------------------------------------------------------ *
- * 方向与四狮正解
+ * 方向与四狮正解（规则实现在 explore/features/puzzles/lion-rotation.ts）
  * ------------------------------------------------------------------ */
 
-export const CINING_DIRECTION_NAMES = ['north', 'east', 'south', 'west'] as const;
+export const CINING_DIRECTION_NAMES = LION_DIRECTION_NAMES;
 export type CiningDirectionName = (typeof CINING_DIRECTION_NAMES)[number];
 
 /** 朝向编号：0 北 / 1 东 / 2 南 / 3 西（顺时针递增）。 */
-export type CiningDirection = 0 | 1 | 2 | 3;
+export type CiningDirection = LionDirection;
 
 /** 四狮数组顺序：西北 → 东北 → 东南 → 西南（顺时针绕庭一周）。 */
 export const CINING_LION_ORDER = ['northWest', 'northEast', 'southEast', 'southWest'] as const;
@@ -41,48 +69,53 @@ export const CINING_LION_TARGET: readonly number[] = [1, 2, 3, 0];
 /** 从初始起各尊需要按下的次数：1 / 3 / 2 / 2（设计核对表）。 */
 export const CINING_LION_PRESSES: readonly number[] = [1, 3, 2, 2];
 
+/** 慈宁宫四狮配置 → 通用 provider（wrap 规整：按模 4 环绕、缺项补初始值、不截断）。 */
+export const CINING_LION_ROTATION: LionRotationProvider = createLionRotation({
+  count: CINING_LION_COUNT,
+  initial: CINING_LION_INITIAL,
+  target: CINING_LION_TARGET,
+  presses: CINING_LION_PRESSES,
+  normalizeMode: 'wrap',
+});
+
 /** 规范化任意整数到 0..3；非法输入按 0 处理，避免把 NaN 写进存档。 */
 export function normalizeCiningDirection(value: number): CiningDirection {
-  if (!Number.isFinite(value)) return 0;
-  const wrapped = ((Math.trunc(value) % 4) + 4) % 4;
-  return wrapped as CiningDirection;
+  return normalizeLionDirection(value);
 }
 
 /** 朝向编号 → 英文方位名（BGM/调试/测试用）。 */
 export function ciningDirectionName(value: number): CiningDirectionName {
-  return CINING_DIRECTION_NAMES[normalizeCiningDirection(value)] ?? 'north';
+  return lionDirectionName(value);
 }
 
 /** 顺时针转 90°。 */
 export function rotateCiningDirection(value: number): CiningDirection {
-  return normalizeCiningDirection(normalizeCiningDirection(value) + 1);
+  return rotateLionDirection(value);
 }
 
 /** 取某尊狮子的朝向；数组缺项时回落到初始值。 */
 export function ciningLionDirection(lions: readonly number[], index: number): CiningDirection {
-  const list = Array.isArray(lions) ? lions : CINING_LION_INITIAL;
-  const raw = list[index] ?? CINING_LION_INITIAL[index] ?? 0;
-  return normalizeCiningDirection(raw);
+  return CINING_LION_ROTATION.direction(lions, index);
 }
 
 /** 某一尊是否已经对准下一尊脚下的石钵。 */
 export function isCiningLionAligned(lions: readonly number[], index: number): boolean {
-  return ciningLionDirection(lions, index) === CINING_LION_TARGET[index];
+  return CINING_LION_ROTATION.isAligned(lions, index);
 }
 
 /** 四尊各自是否对上正解。 */
 export function ciningLionAlignedFlags(lions: readonly number[]): readonly boolean[] {
-  return CINING_LION_ORDER.map((_, index) => isCiningLionAligned(lions, index));
+  return CINING_LION_ROTATION.alignedFlags(lions);
 }
 
 /** 已对上的尊数（0..4），给 HUD/调试读数与「逐尊重转」反馈用。 */
 export function ciningLionAlignedCount(lions: readonly number[]): number {
-  return ciningLionAlignedFlags(lions).filter(Boolean).length;
+  return CINING_LION_ROTATION.alignedCount(lions);
 }
 
 /** 四尊全部对上 = 四段水路首尾相接。 */
 export function areCiningLionsAligned(lions: readonly number[]): boolean {
-  return ciningLionAlignedCount(lions) === CINING_LION_COUNT;
+  return CINING_LION_ROTATION.allAligned(lions);
 }
 
 /**
@@ -132,48 +165,20 @@ export const CINING_BRIDGE_LOWERED_SINK = 34;
 export const CINING_BRIDGE_RAISED_ALPHA = 1;
 export const CINING_BRIDGE_RAISED_SINK = 0;
 
-export interface CiningBridgeVisualState {
-  readonly raised: boolean;
-  /** 桥面容器 alpha（未升起 0.22 / 升起 1）。 */
-  readonly alpha: number;
-  /** 相对水面原位向下沉的像素（未升起 34 / 升起 0）。 */
-  readonly sinkPx: number;
-  /** 是否发亮（升起才亮；未升起不画金环/水光）。 */
-  readonly bright: boolean;
-}
+export type CiningBridgeVisualState = BridgeVisualState;
 
 export function ciningBridgeVisualState(raised: boolean): CiningBridgeVisualState {
-  return raised
-    ? {
-        raised: true,
-        alpha: CINING_BRIDGE_RAISED_ALPHA,
-        sinkPx: CINING_BRIDGE_RAISED_SINK,
-        bright: true,
-      }
-    : {
-        raised: false,
-        alpha: CINING_BRIDGE_LOWERED_ALPHA,
-        sinkPx: CINING_BRIDGE_LOWERED_SINK,
-        bright: false,
-      };
+  return genericBridgeVisualState(raised, {
+    loweredAlpha: CINING_BRIDGE_LOWERED_ALPHA,
+    loweredSinkPx: CINING_BRIDGE_LOWERED_SINK,
+    raisedAlpha: CINING_BRIDGE_RAISED_ALPHA,
+    raisedSinkPx: CINING_BRIDGE_RAISED_SINK,
+  });
 }
 
-export type CiningFlowerGateResult =
-  | { readonly ok: true; readonly reason: 'opened' | 'already-open' }
-  | { readonly ok: false; readonly reason: 'identity-mismatch' };
-
-export type CiningBellGateResult =
-  | { readonly ok: true; readonly reason: 'unlocked' | 'already-open' }
-  | { readonly ok: false; readonly reason: 'no-key' };
-
-export interface CiningBridgeRaiseResult {
-  readonly ok: boolean;
-  readonly reason: 'raised' | 'already-raised' | 'door-closed';
-  /** 两侧桥面是否都已浮出（双闩条件）。 */
-  readonly bothBridges: boolean;
-  /** 本次是否刚好触发双闩缩回（只在 false→true 的那一次为 true）。 */
-  readonly boltsOpenedNow: boolean;
-}
+export type CiningFlowerGateResult = MirrorDoorResult;
+export type CiningBellGateResult = BellGateResult;
+export type CiningBridgeRaiseResult = BridgeSeatRuleResult;
 
 export interface CiningLionRotation {
   readonly index: number;
@@ -191,8 +196,7 @@ export type CiningLionRotateResult =
   | { readonly ok: true; readonly rotation: CiningLionRotation }
   | { readonly ok: false; readonly reason: 'invalid-lion' | 'lions-locked' };
 
-export type CiningExitResult =
-  | { readonly ok: true; readonly reason: 'completed' | 'already-complete' };
+export type CiningExitResult = ExitGateResult;
 
 /**
  * 照镜验身后开西侧花门。
@@ -204,10 +208,9 @@ export function openCiningFlowerGate(
   state: CiningPuzzleState,
   identityOk: boolean,
 ): CiningFlowerGateResult {
-  if (state.westDoor) return { ok: true, reason: 'already-open' };
-  if (!identityOk) return { ok: false, reason: 'identity-mismatch' };
-  state.westDoor = true;
-  return { ok: true, reason: 'opened' };
+  return openMirrorDoor(state.westDoor, identityOk, () => {
+    state.westDoor = true;
+  });
 }
 
 /**
@@ -217,10 +220,9 @@ export function openCiningFlowerGate(
  * 地上未拾取的 `keyDrop` 不会被这里当成已持钥。
  */
 export function unlockCiningBellGate(state: CiningPuzzleState): CiningBellGateResult {
-  if (state.eastDoor) return { ok: true, reason: 'already-open' };
-  if (!state.hasKey) return { ok: false, reason: 'no-key' };
-  state.eastDoor = true;
-  return { ok: true, reason: 'unlocked' };
+  return unlockBellGate(state.eastDoor, state.hasKey, () => {
+    state.eastDoor = true;
+  });
 }
 
 /**
@@ -228,14 +230,10 @@ export function unlockCiningBellGate(state: CiningPuzzleState): CiningBellGateRe
  *
  * 可重复调用（开门/读档/重进），只在 false→true 时报告 `openedNow`。
  */
-export function syncCiningDoubleBolts(state: CiningPuzzleState): {
-  readonly bothBridges: boolean;
-  readonly openedNow: boolean;
-} {
-  const bothBridges = state.westBridge && state.eastBridge;
-  const openedNow = bothBridges && !state.northOpen;
-  state.northOpen = bothBridges;
-  return { bothBridges, openedNow };
+export function syncCiningDoubleBolts(state: CiningPuzzleState): SyncDoubleBoltsResult {
+  const result = syncDoubleBolts(state.northOpen, state.westBridge, state.eastBridge);
+  state.northOpen = result.bothBridges;
+  return result;
 }
 
 /**
@@ -250,31 +248,16 @@ export function raiseCiningBridge(
 ): CiningBridgeRaiseResult {
   const doorOpen = side === 'west' ? state.westDoor : state.eastDoor;
   const already = side === 'west' ? state.westBridge : state.eastBridge;
-  if (already) {
-    return {
-      ok: true,
-      reason: 'already-raised',
-      bothBridges: state.westBridge && state.eastBridge,
-      boltsOpenedNow: false,
-    };
-  }
-  if (!doorOpen) {
-    return {
-      ok: false,
-      reason: 'door-closed',
-      bothBridges: state.westBridge && state.eastBridge,
-      boltsOpenedNow: false,
-    };
-  }
-  if (side === 'west') state.westBridge = true;
-  else state.eastBridge = true;
-  const bolts = syncCiningDoubleBolts(state);
-  return {
-    ok: true,
-    reason: 'raised',
-    bothBridges: bolts.bothBridges,
-    boltsOpenedNow: bolts.openedNow,
-  };
+  return raiseBridgeSeat({
+    sideOpen: doorOpen,
+    sideRaised: already,
+    bothBridgesBefore: state.westBridge && state.eastBridge,
+    markRaised: () => {
+      if (side === 'west') state.westBridge = true;
+      else state.eastBridge = true;
+    },
+    syncBolts: () => syncCiningDoubleBolts(state),
+  });
 }
 
 /**
@@ -288,31 +271,22 @@ export function rotateCiningLion(
   state: CiningPuzzleState,
   index: number,
 ): CiningLionRotateResult {
-  if (!Number.isInteger(index) || index < 0 || index >= CINING_LION_COUNT) {
-    return { ok: false, reason: 'invalid-lion' };
+  const outcome = CINING_LION_ROTATION.rotate(state, index);
+  if (!outcome.ok) {
+    return {
+      ok: false,
+      reason: outcome.reason === 'invalid-lion' ? 'invalid-lion' : 'lions-locked',
+    };
   }
-  if (!Array.isArray(state.lions)) state.lions = [...CINING_LION_INITIAL];
-  while (state.lions.length < CINING_LION_COUNT) {
-    state.lions.push(CINING_LION_INITIAL[state.lions.length] ?? 0);
-  }
-  const wasSolved = areCiningLionsAligned(state.lions);
-  if (wasSolved) return { ok: false, reason: 'lions-locked' };
-
-  const from = ciningLionDirection(state.lions, index);
-  const to = rotateCiningDirection(from);
-  state.lions[index] = to;
-
-  const aligned = isCiningLionAligned(state.lions, index);
-  const solved = areCiningLionsAligned(state.lions);
   return {
     ok: true,
     rotation: {
-      index,
-      from,
-      to,
-      aligned,
-      solved,
-      archOpenedNow: solved && !wasSolved,
+      index: outcome.index,
+      from: outcome.from as CiningDirection,
+      to: outcome.to as CiningDirection,
+      aligned: outcome.aligned,
+      solved: outcome.solved,
+      archOpenedNow: outcome.justSolved,
     },
   };
 }
@@ -323,9 +297,9 @@ export function rotateCiningLion(
  * 调用前由表现层确认玩家确实在坤宁宫门前；重复查看只回到 `already-complete`。
  */
 export function completeCiningExit(state: CiningPuzzleState): CiningExitResult {
-  if (state.completed) return { ok: true, reason: 'already-complete' };
-  state.completed = true;
-  return { ok: true, reason: 'completed' };
+  return completeExitGate(state.completed, () => {
+    state.completed = true;
+  });
 }
 
 /* ------------------------------------------------------------------ *
@@ -689,36 +663,11 @@ export function ciningPuzzleLayoutFromPoints(
   };
 }
 
-/** 格集合的轴对齐包围盒（空集合返回 null）。 */
-export interface CiningTileBox {
-  readonly minCol: number;
-  readonly maxCol: number;
-  readonly minRow: number;
-  readonly maxRow: number;
-  readonly cols: number;
-  readonly rows: number;
-}
+/** 格集合的轴对齐包围盒（空集合返回 null；通用实现见 gate-geometry.ts）。 */
+export type CiningTileBox = TileBox;
 
 export function ciningTileBox(tiles: readonly CiningTilePoint[]): CiningTileBox | null {
-  if (tiles.length === 0) return null;
-  let minCol = Infinity;
-  let maxCol = -Infinity;
-  let minRow = Infinity;
-  let maxRow = -Infinity;
-  for (const [col, row] of tiles) {
-    if (col < minCol) minCol = col;
-    if (col > maxCol) maxCol = col;
-    if (row < minRow) minRow = row;
-    if (row > maxRow) maxRow = row;
-  }
-  return {
-    minCol,
-    maxCol,
-    minRow,
-    maxRow,
-    cols: maxCol - minCol + 1,
-    rows: maxRow - minRow + 1,
-  };
+  return genericTileBox(tiles);
 }
 
 /**
@@ -728,28 +677,10 @@ export function ciningTileBox(tiles: readonly CiningTilePoint[]): CiningTileBox 
  * - 纵向门（`axis: 'vertical'`）：门洞沿行展开，双扇上下排；
  * - `cols >= rows` 判横向；格集合为空返回 null（表现层不画门扇）。
  */
-export interface CiningGateOpening {
-  readonly axis: 'horizontal' | 'vertical';
-  readonly cols: number;
-  readonly rows: number;
-  readonly widthCells: number;
-  readonly center: CiningTilePoint;
-}
+export type CiningGateOpening = GateOpening;
 
 export function ciningGateOpening(tiles: readonly CiningTilePoint[]): CiningGateOpening | null {
-  const box = ciningTileBox(tiles);
-  if (!box) return null;
-  const horizontal = box.cols >= box.rows;
-  return {
-    axis: horizontal ? 'horizontal' : 'vertical',
-    cols: box.cols,
-    rows: box.rows,
-    widthCells: horizontal ? box.cols : box.rows,
-    center: [
-      (box.minCol + box.maxCol) / 2,
-      (box.minRow + box.maxRow) / 2,
-    ],
-  };
+  return genericGateOpening(tiles);
 }
 
 /**
@@ -757,40 +688,11 @@ export function ciningGateOpening(tiles: readonly CiningTilePoint[]): CiningGate
  *
  * 若桥格为空返回 null；沿较长的一边取方向。
  */
-export interface CiningBridgeSpan {
-  readonly from: CiningTilePoint;
-  readonly to: CiningTilePoint;
-  readonly widthCells: number;
-  readonly center: CiningTilePoint;
-}
+export type CiningBridgeSpan = BridgeSpan;
 
 export function ciningBridgeSpan(
   tiles: readonly CiningTilePoint[],
   head?: CiningTilePoint,
 ): CiningBridgeSpan | null {
-  const box = ciningTileBox(tiles);
-  if (!box) return null;
-  const horizontal = box.cols >= box.rows;
-  // 桥面宽 3 格时，桥面中线在包围盒中间那一行/列（不是 minRow）。
-  const centerCol = (box.minCol + box.maxCol) / 2;
-  const centerRow = (box.minRow + box.maxRow) / 2;
-  const from: CiningTilePoint = horizontal ? [box.minCol, centerRow] : [centerCol, box.minRow];
-  const to: CiningTilePoint = horizontal ? [box.maxCol, centerRow] : [centerCol, box.maxRow];
-  // `head` 只用于确定哪一端靠岸（不参与坐标）：桥格集合不含桥座格。
-  let start = from;
-  let end = to;
-  if (head) {
-    const distFrom = Math.abs(from[0] - head[0]) + Math.abs(from[1] - head[1]);
-    const distTo = Math.abs(to[0] - head[0]) + Math.abs(to[1] - head[1]);
-    if (distTo < distFrom) {
-      start = to;
-      end = from;
-    }
-  }
-  return {
-    from: start,
-    to: end,
-    widthCells: horizontal ? box.rows : box.cols,
-    center: [centerCol, centerRow],
-  };
+  return genericBridgeSpan(tiles, head);
 }

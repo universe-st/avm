@@ -730,14 +730,18 @@ describe('坤宁宫底图块、overhead 与运行时资源契约', () => {
 
   it('garden 运行时已接树冠遮挡/锦鲤/荷叶且清除未探索金框剪影；bundle 与 compose 契约齐备', () => {
     const garden = readFileSync(join(ROOT, 'src/world/kunning-garden.ts'), 'utf8');
-    expect(garden).toContain('syncTreeOcclusion');
-    expect(garden).toContain('ciningTreeOccludesActor');
-    expect(garden).toContain('ciningTreeAlphaWithOcclusion');
+    const fieldGarden = readFileSync(join(ROOT, 'src/explore/features/garden/field-garden.ts'), 'utf8');
+    expect(fieldGarden).toContain('syncTreeOcclusion');
+    expect(fieldGarden).toContain('ciningTreeOccludesActor');
+    expect(fieldGarden).toContain('ciningTreeAlphaWithOcclusion');
+    expect(fieldGarden).toContain('def.pose(');
+    expect(fieldGarden).toContain('private buildLotus');
     expect(garden).toContain('ciningKoiPose');
     expect(garden).toContain('lotusCluster');
     expect(garden).not.toContain('silhouetteGraphics');
     expect(garden).not.toContain('buildSilhouettes');
     expect(garden).not.toContain('refreshSilhouettes');
+    expect(garden).not.toMatch(/silhouettes:\s*\{/);
     expect(garden).toContain('meta.y - meta.h * 0.66');
 
     expect(KUNNING_ASSET_KEYS.map.lotusCluster).toBe('img.map.ch01.kunning.lotusCluster');

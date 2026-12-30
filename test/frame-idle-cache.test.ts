@@ -37,14 +37,17 @@ describe('逐帧 Graphics 幂等缓存接线', () => {
   });
 
   it('C4 reduced 下的石狮水流/水槽/双闩只在状态变化时重画，空 Glint 不再逐帧 clear', () => {
-    const lion = read('src/world/cining-lion-art.ts');
+    // 通用视觉主体已迁到 explore/features/puzzles（唯一实现）。
+    const lion =
+      read('src/world/cining-lion-art.ts') + read('src/explore/features/puzzles/lion-visual.ts');
     expect(lion).toContain('if (this.staticStreamDrawn) return;');
     expect(lion).toContain('this.staticStreamDrawn = true;');
     expect(lion).toContain('this.staticStreamDrawn = false;');
-    const art = read('src/world/cining-puzzles-art.ts');
-    const waterways = art.slice(art.indexOf('export class CiningWaterways'), art.indexOf('export class CiningDoubleBoltsVisual'));
+    const waterway = read('src/explore/features/puzzles/waterway-visual.ts');
+    const waterways = waterway.slice(waterway.indexOf('export class WaterwayVisual'));
     expect(waterways).toContain('if (key === this.staticFlowKey) return;');
-    const bolts = art.slice(art.indexOf('export class CiningDoubleBoltsVisual'), art.indexOf('export class CiningMirrorVisual'));
+    const bridge = read('src/explore/features/puzzles/bridge-seat-visual.ts');
+    const bolts = bridge.slice(bridge.indexOf('export class DoubleBoltsVisual'), bridge.indexOf('export class BridgeSeatVisual'));
     expect(bolts).toContain('if (this.glintKey !== key) {');
     expect(bolts).toContain('if (reduced && this.glintKey === key) return;');
     expect(bolts.indexOf('this.glint.clear()')).toBeGreaterThan(bolts.indexOf('if (!bothOpen) {'));

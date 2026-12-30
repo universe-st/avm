@@ -43,7 +43,7 @@ function code(text: string): string {
 }
 
 const KITCHEN = read('src/scenes/ch01-kitchen-scene.ts');
-const CINING_ENEMIES = read('src/world/cining-enemies.ts');
+const CINING_ENEMIES = read('src/explore/features/enemies/field-enemies.ts');
 const CINING_SCENE = read('src/scenes/ch01-cining-scene.ts');
 const CONTROLLER = read('src/world/explore-attack-controller.ts');
 const PLAN = read('src/world/explore-attack-plan.ts');
@@ -257,7 +257,7 @@ describe('260-A 源码护栏：唯一真值 + 两场景复用', () => {
   });
 
   it('慈宁宫敌人模块 import 并创建公共控制器；旧私有出招时间线/斩击全部消失', () => {
-    expect(CINING_ENEMIES).toContain("import { ExploreAttackController, exploreStrikeDurationMs } from './explore-attack-controller';");
+    expect(CINING_ENEMIES).toContain("import { ExploreAttackController, exploreStrikeDurationMs } from '../../../world/explore-attack-controller';");
     expect(CINING_ENEMIES).toContain('new ExploreAttackController(ctx.scene, {');
     expect(CINING_ENEMIES).toContain('this.attackFx.play({');
     expect(CINING_ENEMIES).toContain('this.attackFx.sync(');
@@ -350,7 +350,7 @@ describe('260-A 源码护栏：唯一真值 + 两场景复用', () => {
     ]) {
       expect(CONTROLLER_CODE, `控制器不应包含 ${forbidden}`).not.toContain(forbidden);
     }
-    // 慈宁宫四条结算分支仍逐字保留在 cining-enemies.ts。
+    // 慈宁宫四条结算分支仍逐字保留在通用底座 field-enemies.ts（薄包装不另写）。
     expect(CINING_ENEMIES).toContain('this.finishBackstabEcho(echo)');
     expect(CINING_ENEMIES).toContain('this.finishBackstabLive(live)');
     expect(CINING_ENEMIES).toContain("this.endEcho('spotted')");

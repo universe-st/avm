@@ -16,16 +16,35 @@ import {
 } from '../map/core/kunning-puzzle';
 import { KUNNING_GATES, KUNNING_POINTS } from '../map/rooms/ch01-kunning';
 import type { MapPoint } from '../map/types';
-import { LAYERS, characterDepth } from '../render/layers';
+import { LAYERS } from '../render/layers';
 import { KUNNING_ACTIONS, KUNNING_NOTICES } from '../story/kunning-text';
 import { CiningLionVisual } from './cining-lion-art';
-import { CINING_PUZZLE_COLORS, ensureCiningPuzzleTextures } from './cining-puzzles-art';
+import { ensureCiningPuzzleTextures } from './cining-puzzles-art';
 import type { KunningAction, KunningContext } from './kunning-context';
 import {
   KUNNING_LION_VISUAL_SCALE,
   kunningWaterworksLayout,
   type KunningWaterworksLayout,
 } from './kunning-waterworks';
+import {
+  drawPalaceGateFrame,
+  ensurePalaceGateLeafTexture,
+  palaceGateGeometry,
+  palaceGateKnockerWorld,
+  palaceGateLeafPlacement,
+  palaceGateLeafScaleX,
+  palaceGateLeafTextureToWorld,
+  type PalaceGateConfig,
+  type PalaceGateGeometry,
+  type PalaceGateLeafPlacement,
+} from '../explore/features/puzzles/palace-gate';
+import { drawBarrierMembrane, mixColor } from '../explore/features/puzzles/barrier';
+import {
+  drawFeederStone as drawFeederStoneFeature,
+  drawFeederWater as drawFeederWaterFeature,
+  drawPoolGlow as drawPoolGlowFeature,
+  syncLionVisuals,
+} from '../explore/features/puzzles/waterway-visual';
 
 export const KUNNING_LION_REACH_TILES = 2.2;
 export const KUNNING_POOL_REACH_TILES = 2.5;
@@ -34,9 +53,9 @@ export const KUNNING_INNER_GATE_REACH_TILES = 2.4;
 const TWO_PI = Math.PI * 2;
 
 /**
- * 正殿内门/养心殿偏门专用：「单扇叶」朱漆金钉宫门画布纹理（160×320，宽高比 1:2）。
- * 左缘为外门轴侧粗门轴梃，铺首衔环靠右（u=0.68）靠近中缝；右叶用同一纹理 flipX 镜像后
- * 轴梃落在右外门轴、铜环落在靠中缝处——两扇门环相聚中缝两侧，绝不出现双宝箱分居两端的铜环。
+ * 正殿内门/养心殿偏门专用竖向双扇宫门（配置驱动通用实现在
+ * `src/explore/features/puzzles/palace-gate.ts`）。常量保留旧导出名：
+ * 160×320 单叶画布，左缘门轴梃，铺首铜环靠中缝（u=0.68），右叶 flipX 镜像。
  */
 export const KUNNING_GATE_LEAF_TEXTURE = 'kunning.palace.gate.leaf';
 export const KUNNING_GATE_LEAF_TEXTURE_W = 160;
@@ -64,24 +83,37 @@ export const KUNNING_GATE_OPEN_MIN_SCALE = 0.1;
 
 export type KunningGateKind = 'inner' | 'yangxin';
 
-export interface KunningGateGeometry {
+export interface KunningGateGeometry extends PalaceGateGeometry {
   readonly kind: KunningGateKind;
-  readonly cx: number;
-  readonly thresholdY: number;
-  readonly netWidth: number;
-  readonly leafHeight: number;
-  /** 单扇叶显示宽 = netWidth / 2。 */
-  readonly leafWidth: number;
-  readonly leftAxisX: number;
-  readonly rightAxisX: number;
-  readonly leafTopY: number;
-  readonly lintelTopY: number;
-  readonly lintelBottomY: number;
-  readonly leftPierX: number;
-  readonly rightPierX: number;
-  readonly pierWidth: number;
-  readonly depth: number;
 }
+
+export type KunningGateLeafPlacement = PalaceGateLeafPlacement;
+
+/** 坤宁宫宫门唯一配置：尺寸/铺首/收拢比例/两门洞规格全部在这里，几何与纹理从它派生。 */
+export const KUNNING_PALACE_GATE_CONFIG: PalaceGateConfig = {
+  textureKey: KUNNING_GATE_LEAF_TEXTURE,
+  textureWidth: KUNNING_GATE_LEAF_TEXTURE_W,
+  textureHeight: KUNNING_GATE_LEAF_TEXTURE_H,
+  knobs: {
+    u: KUNNING_GATE_KNOCKER_U,
+    v: KUNNING_GATE_KNOCKER_V,
+    ringDiameterRatio: KUNNING_GATE_KNOCKER_RING_DIAMETER_RATIO,
+  },
+  openMinScale: KUNNING_GATE_OPEN_MIN_SCALE,
+  lintelHeight: KUNNING_GATE_LINTEL_HEIGHT,
+  pierWidth: KUNNING_GATE_PIER_WIDTH,
+  pierOutset: KUNNING_GATE_PIER_OUTSET,
+  kinds: {
+    inner: {
+      netWidth: KUNNING_INNER_GATE_NET_WIDTH,
+      leafHeight: KUNNING_INNER_GATE_LEAF_HEIGHT,
+    },
+    yangxin: {
+      netWidth: KUNNING_YANGXIN_GATE_NET_WIDTH,
+      leafHeight: KUNNING_YANGXIN_GATE_LEAF_HEIGHT,
+    },
+  },
+};
 
 /** 由门格数组纯函数推导宫门几何（`cx` 取门格中心列，`thresholdY` 取门格下缘地面线）。 */
 export function kunningGateGeometry(
@@ -90,107 +122,27 @@ export function kunningGateGeometry(
   tile: number,
   mapHeight: number,
 ): KunningGateGeometry {
-  const minC = Math.min(...cells.map(([c]) => c));
-  const maxC = Math.max(...cells.map(([c]) => c));
-  const maxR = Math.max(...cells.map(([, r]) => r));
-  const cx = ((minC + maxC + 1) / 2) * tile;
-  const thresholdY = (maxR + 1) * tile;
-  const netWidth = kind === 'inner' ? KUNNING_INNER_GATE_NET_WIDTH : KUNNING_YANGXIN_GATE_NET_WIDTH;
-  const leafHeight = kind === 'inner' ? KUNNING_INNER_GATE_LEAF_HEIGHT : KUNNING_YANGXIN_GATE_LEAF_HEIGHT;
-  const leafWidth = netWidth / 2;
-  const lintelBottomY = thresholdY - leafHeight;
-  const lintelTopY = lintelBottomY - KUNNING_GATE_LINTEL_HEIGHT;
-  return {
-    kind,
-    cx,
-    thresholdY,
-    netWidth,
-    leafHeight,
-    leafWidth,
-    leftAxisX: cx - netWidth / 2,
-    rightAxisX: cx + netWidth / 2,
-    leafTopY: lintelBottomY,
-    lintelTopY,
-    lintelBottomY,
-    leftPierX: cx - (netWidth / 2 + KUNNING_GATE_PIER_OUTSET),
-    rightPierX: cx + (netWidth / 2 + KUNNING_GATE_PIER_OUTSET),
-    pierWidth: KUNNING_GATE_PIER_WIDTH,
-    depth: characterDepth(thresholdY, mapHeight),
-  };
+  return palaceGateGeometry(KUNNING_PALACE_GATE_CONFIG, kind, cells, tile, mapHeight) as KunningGateGeometry;
 }
 
-export interface KunningGateLeafPlacement {
-  readonly left: boolean;
-  /** 叶容器世界坐标（pivot 恰在各自外门轴，开门 tween/scale 只绕外门轴收拢）。 */
-  readonly containerX: number;
-  readonly containerY: number;
-  /** 叶 sprite 在叶容器内的局部坐标与 origin（统一 origin(0,1)，右叶局部 x=-leafWidth + flipX）。 */
-  readonly localX: number;
-  readonly localY: number;
-  readonly originX: number;
-  readonly originY: number;
-  readonly displayWidth: number;
-  readonly displayHeight: number;
-  readonly flipX: boolean;
-  /** 关门（scaleX=1）时该叶占据的世界 x 闭区间。 */
-  readonly closedLeft: number;
-  readonly closedRight: number;
-}
-
-/**
- * 两叶拼装参数（按 Phaser 4 `TransformerImage` 矩阵核实：origin(0,1) 时 `flipX` 将纹理 u 按
- * `x_local = -u * displayWidth` 映射进容器局部坐标）：
- * - 左叶：容器在 `(cx - netWidth/2, thresholdY)`，`localX=0` 不翻转 → 占 `[cx-netWidth/2, cx]`，轴梃在左外轴；
- * - 右叶：容器在 `(cx + netWidth/2, thresholdY)`，`localX=-leafWidth` + `flipX=true` → 占 `[cx, cx+netWidth/2]`，
- *   纹理 `u=0` 轴梃映射到容器局部 `0`（即右外门轴 `cx+netWidth/2`），纹理 `u=0.68` 铜环映射到 `cx + 0.32*leafWidth`（靠中缝）。
- */
+/** 两叶拼装参数（左叶轴梃在外左、右叶 flipX 镜像后轴梃在外右、铜环靠中缝）。 */
 export function kunningGateLeafPlacement(geom: KunningGateGeometry, left: boolean): KunningGateLeafPlacement {
-  return {
-    left,
-    containerX: left ? geom.leftAxisX : geom.rightAxisX,
-    containerY: geom.thresholdY,
-    localX: left ? 0 : -geom.leafWidth,
-    localY: 0,
-    originX: 0,
-    originY: 1,
-    displayWidth: geom.leafWidth,
-    displayHeight: geom.leafHeight,
-    flipX: !left,
-    closedLeft: left ? geom.cx - geom.netWidth / 2 : geom.cx,
-    closedRight: left ? geom.cx : geom.cx + geom.netWidth / 2,
-  };
+  return palaceGateLeafPlacement(geom, left);
 }
 
-/** 把单叶纹理归一化坐标 `(u,v)∈[0,1]²` 映射到世界像素（`containerScaleX` 为叶容器开合收拢比例）。 */
+/** 把单叶纹理归一化坐标 `(u,v)∈[0,1]²` 映射到世界像素。 */
 export function kunningGateLeafTextureToWorld(
   placement: KunningGateLeafPlacement,
   u: number,
   v: number,
   containerScaleX = 1,
 ): MapPoint {
-  const localOffset = placement.flipX
-    ? (1 - u) * placement.displayWidth
-    : u * placement.displayWidth;
-  return {
-    x: placement.containerX + (placement.localX + localOffset) * containerScaleX,
-    y: placement.containerY + placement.localY + (v - placement.originY) * placement.displayHeight,
-  };
+  return palaceGateLeafTextureToWorld(placement, u, v, containerScaleX);
 }
 
-/** 关门状态下两扇门铜环中心的世界坐标（用于单测锁死「两环都在靠中缝区、分居中缝两侧」）。 */
+/** 关门状态下两扇门铜环中心的世界坐标（两环都在靠中缝区、分居中缝两侧）。 */
 export function kunningGateKnockerWorld(geom: KunningGateGeometry): { left: MapPoint; right: MapPoint } {
-  return {
-    left: kunningGateLeafTextureToWorld(
-      kunningGateLeafPlacement(geom, true),
-      KUNNING_GATE_KNOCKER_U,
-      KUNNING_GATE_KNOCKER_V,
-    ),
-    right: kunningGateLeafTextureToWorld(
-      kunningGateLeafPlacement(geom, false),
-      KUNNING_GATE_KNOCKER_U,
-      KUNNING_GATE_KNOCKER_V,
-    ),
-  };
+  return palaceGateKnockerWorld(geom, { u: KUNNING_GATE_KNOCKER_U, v: KUNNING_GATE_KNOCKER_V });
 }
 
 function clamp01(value: number): number {
@@ -204,223 +156,12 @@ function easeOutCubic(t: number): number {
 
 /** 门扇开合比例（0 关 → 1 开）到绕外门轴 `scaleX` 的映射（保留 easeOutCubic 曲线，收到 `0.10`）。 */
 export function kunningGateLeafScaleX(openRatio: number): number {
-  return 1 - (1 - KUNNING_GATE_OPEN_MIN_SCALE) * easeOutCubic(openRatio);
+  return palaceGateLeafScaleX(openRatio, KUNNING_GATE_OPEN_MIN_SCALE);
 }
 
-function mixColor(a: number, b: number, t: number): number {
-  const k = clamp01(t);
-  const ar = (a >> 16) & 0xff;
-  const ag = (a >> 8) & 0xff;
-  const ab = a & 0xff;
-  const br = (b >> 16) & 0xff;
-  const bg = (b >> 8) & 0xff;
-  const bb = b & 0xff;
-  const r = Math.round(ar + (br - ar) * k);
-  const g = Math.round(ag + (bg - ag) * k);
-  const bl = Math.round(ab + (bb - ab) * k);
-  return (r << 16) | (g << 8) | bl;
-}
-
-/**
- * 画一扇宫门「单叶」（160×320）：左缘外门轴梃、右缘合缝边梃、上下抹头、3×5 铜门钉、靠右 0.68 处莲花铺首衔环。
- * 直角/极微内角，干净朱漆渐变与浅竖木纹，无白噪点、无 X 封条、无圆角箱盖。
- */
+/** 画/取竖向双扇宫门单叶纹理（配置驱动，见 palace-gate.ts 的 ensurePalaceGateLeafTexture）。 */
 export function ensureKunningGateLeafTexture(scene: Phaser.Scene): void {
-  if (scene.textures.exists(KUNNING_GATE_LEAF_TEXTURE)) return;
-  const W = KUNNING_GATE_LEAF_TEXTURE_W;
-  const H = KUNNING_GATE_LEAF_TEXTURE_H;
-  const texture = scene.textures.createCanvas(KUNNING_GATE_LEAF_TEXTURE, W, H);
-  if (!texture) return;
-  const ctx = texture.context;
-  ctx.clearRect(0, 0, W, H);
-
-  // 极薄外沿暗线（直角矩形，非圆角箱盖）
-  ctx.fillStyle = '#3d100c';
-  ctx.fillRect(0, 0, W, H);
-
-  // 朱漆主面板（竖向漆色深浅渐变，细腻温润）
-  const lacquer = ctx.createLinearGradient(0, 0, 0, H);
-  lacquer.addColorStop(0, '#b63828');
-  lacquer.addColorStop(0.32, '#a72f22');
-  lacquer.addColorStop(0.74, '#96261c');
-  lacquer.addColorStop(1, '#812019');
-  ctx.fillStyle = lacquer;
-  ctx.fillRect(2, 2, W - 4, H - 4);
-
-  // 淡淡竖木纹（低对比细线，零噪点雪花）
-  for (let i = 0; i < 34; i += 1) {
-    const gx = 15 + ((i * 43 + 11) % (W - 30));
-    ctx.strokeStyle = i % 3 === 0 ? 'rgba(255,178,130,0.035)' : 'rgba(64,12,9,0.05)';
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.moveTo(gx, 12);
-    ctx.lineTo(gx, H - 12);
-    ctx.stroke();
-  }
-
-  // 横向柔和漆面反光（不鼓包、不像红绒床垫）
-  const sheen = ctx.createLinearGradient(12, 0, W - 10, 0);
-  sheen.addColorStop(0, 'rgba(0,0,0,0.16)');
-  sheen.addColorStop(0.22, 'rgba(255,196,148,0.09)');
-  sheen.addColorStop(0.55, 'rgba(0,0,0,0)');
-  sheen.addColorStop(1, 'rgba(0,0,0,0.14)');
-  ctx.fillStyle = sheen;
-  ctx.fillRect(12, 2, W - 14, H - 4);
-
-  // 内凹心板框（朱漆裙板 + 细描金内线）
-  ctx.fillStyle = 'rgba(92,20,15,0.24)';
-  ctx.fillRect(24, 32, W - 44, H - 64);
-  ctx.strokeStyle = 'rgba(54,10,8,0.45)';
-  ctx.lineWidth = 1.5;
-  ctx.strokeRect(24, 32, W - 44, H - 64);
-  ctx.strokeStyle = 'rgba(230,176,92,0.32)';
-  ctx.lineWidth = 1.2;
-  ctx.strokeRect(28, 36, W - 52, H - 72);
-
-  // 上下各一道较深朱漆横抹头（高 18px，细金线压边）
-  for (const ry of [10, H - 28]) {
-    ctx.fillStyle = '#791b14';
-    ctx.fillRect(0, ry, W, 18);
-    ctx.fillStyle = 'rgba(196,72,50,0.45)';
-    ctx.fillRect(0, ry + 3, W, 2);
-    ctx.fillStyle = 'rgba(236,190,104,0.80)';
-    ctx.fillRect(0, ry, W, 1.8);
-    ctx.fillRect(0, ry + 16.2, W, 1.8);
-  }
-
-  // 右缘合缝细边梃（深朱红 + 内高光 + 中缝暗影，使两扇合拢时中缝清晰）
-  ctx.fillStyle = '#861f17';
-  ctx.fillRect(W - 12, 0, 12, H);
-  ctx.fillStyle = 'rgba(224,104,74,0.65)';
-  ctx.fillRect(W - 12, 0, 1.6, H);
-  ctx.fillStyle = 'rgba(32,7,5,0.88)';
-  ctx.fillRect(W - 2.6, 0, 2.6, H);
-
-  // 左缘门轴侧粗深色门轴梃（x=0..13 全高贯通）
-  ctx.fillStyle = '#4b120e';
-  ctx.fillRect(0, 0, 13, H);
-  ctx.fillStyle = '#330a07';
-  ctx.fillRect(0, 0, 3.5, H);
-  ctx.fillStyle = '#9d3529';
-  ctx.fillRect(10, 0, 2, H);
-  ctx.fillStyle = 'rgba(214,170,88,0.6)';
-  ctx.fillRect(12.2, 0, 1, H);
-  // 三枚古铜轴箍（带轴销钉）
-  for (const hy of [24, H / 2 - 7, H - 38]) {
-    ctx.fillStyle = '#593b1c';
-    ctx.fillRect(0, hy, 14, 14);
-    ctx.fillStyle = 'rgba(230,190,102,0.85)';
-    ctx.fillRect(0, hy, 14, 1.5);
-    ctx.fillRect(0, hy + 12.5, 14, 1.5);
-    ctx.fillStyle = '#8f6428';
-    ctx.beginPath();
-    ctx.arc(7, hy + 7, 3, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#e8c46e';
-    ctx.beginPath();
-    ctx.arc(6.4, hy + 6.3, 1.3, 0, Math.PI * 2);
-    ctx.fill();
-  }
-
-  // 3 列 × 5 排鎏金门钉（暗金描边 + 柔和小高光，不大白斑噪点）
-  const stud = (cx: number, cy: number, r: number): void => {
-    ctx.fillStyle = 'rgba(38,12,8,0.42)';
-    ctx.beginPath();
-    ctx.arc(cx + 1, cy + 1.6, r + 0.8, 0, Math.PI * 2);
-    ctx.fill();
-    const g = ctx.createRadialGradient(cx - r * 0.3, cy - r * 0.35, r * 0.15, cx, cy, r);
-    g.addColorStop(0, '#f5d88e');
-    g.addColorStop(0.5, '#d5a347');
-    g.addColorStop(1, '#7f541b');
-    ctx.fillStyle = g;
-    ctx.beginPath();
-    ctx.arc(cx, cy, r, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(82,48,13,0.85)';
-    ctx.lineWidth = 1.2;
-    ctx.stroke();
-    ctx.fillStyle = 'rgba(255,244,208,0.68)';
-    ctx.beginPath();
-    ctx.arc(cx - r * 0.28, cy - r * 0.3, r * 0.2, 0, Math.PI * 2);
-    ctx.fill();
-  };
-  for (const sy of [58, 108, 158, 208, 258]) {
-    for (const sx of [34, 60, 86]) stud(sx, sy, 5.4);
-  }
-
-  // 铺首衔环（莲花底座 + 小铜环，中心在 `KUNNING_GATE_KNOCKER_U * W`，环外径 0.16*W）
-  const kx = KUNNING_GATE_KNOCKER_U * W;
-  const ky = KUNNING_GATE_KNOCKER_V * H;
-  ctx.fillStyle = 'rgba(34,12,6,0.36)';
-  ctx.beginPath();
-  ctx.arc(kx + 1.5, ky + 3, 13, 0, Math.PI * 2);
-  ctx.fill();
-  // 八瓣莲花铺首底座
-  for (let p = 0; p < 8; p += 1) {
-    const a = (p * Math.PI) / 4;
-    ctx.save();
-    ctx.translate(kx + Math.cos(a) * 7.4, ky + Math.sin(a) * 7.4);
-    ctx.rotate(a);
-    ctx.fillStyle = p % 2 === 0 ? '#d5a247' : '#b98632';
-    ctx.beginPath();
-    ctx.ellipse(0, 0, 5.2, 3.1, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(88,54,16,0.85)';
-    ctx.lineWidth = 0.9;
-    ctx.stroke();
-    ctx.restore();
-  }
-  ctx.fillStyle = '#6a4519';
-  ctx.beginPath();
-  ctx.arc(kx, ky, 6, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = '#c9953b';
-  ctx.beginPath();
-  ctx.arc(kx, ky, 4.6, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = '#f4d582';
-  ctx.beginPath();
-  ctx.arc(kx - 1.4, ky - 1.5, 1.5, 0, Math.PI * 2);
-  ctx.fill();
-
-  // 悬挂铜环（外径 = 2*(11 + 3.6/2) = 25.6 = 0.16*160）
-  const ringY = ky + 13;
-  const ringR = 11;
-  ctx.lineCap = 'round';
-  ctx.strokeStyle = 'rgba(32,14,5,0.52)';
-  ctx.lineWidth = 4.4;
-  ctx.beginPath();
-  ctx.arc(kx + 1, ringY + 2, ringR, 0, Math.PI * 2);
-  ctx.stroke();
-  const ringGrad = ctx.createLinearGradient(kx - ringR, ringY - ringR, kx + ringR, ringY + ringR);
-  ringGrad.addColorStop(0, '#f5d582');
-  ringGrad.addColorStop(0.45, '#c9973c');
-  ringGrad.addColorStop(1, '#7c531b');
-  ctx.strokeStyle = ringGrad;
-  ctx.lineWidth = 3.6;
-  ctx.beginPath();
-  ctx.arc(kx, ringY, ringR, 0, Math.PI * 2);
-  ctx.stroke();
-  ctx.strokeStyle = 'rgba(255,242,196,0.8)';
-  ctx.lineWidth = 1.2;
-  ctx.beginPath();
-  ctx.arc(kx, ringY, ringR, Math.PI * 1.08, Math.PI * 1.52);
-  ctx.stroke();
-  // 环鼻扣
-  ctx.fillStyle = '#d9aa4e';
-  ctx.beginPath();
-  ctx.arc(kx, ky + 6, 3, 0, Math.PI * 2);
-  ctx.fill();
-
-  // 门扇下沿踢脚暗部（很窄，不画额外贴花）
-  const foot = ctx.createLinearGradient(0, H - 8, 0, H - 1);
-  foot.addColorStop(0, 'rgba(24,7,4,0)');
-  foot.addColorStop(1, 'rgba(24,7,4,0.3)');
-  ctx.fillStyle = foot;
-  ctx.fillRect(13, H - 8, W - 15, 7);
-
-  texture.refresh();
-  scene.textures.get(KUNNING_GATE_LEAF_TEXTURE).setFilter(Phaser.Textures.FilterMode.LINEAR);
+  ensurePalaceGateLeafTexture(scene, KUNNING_PALACE_GATE_CONFIG);
 }
 
 interface LionEntry {
@@ -657,92 +398,9 @@ export class KunningPuzzles {
   }
 
   /** 落地朱红门柱（含白石柱础）+ 横贯两柱描金门楣（宝相花小饰）+ 门洞顶内檐柔影（画在 `(0,0)` root 内的世界坐标）。 */
+  /** 落地朱红门柱 + 描金门楣 + 门洞顶内檐影（通用绘制在 palace-gate.ts 的 drawPalaceGateFrame）。 */
   private drawGateFrame(g: Phaser.GameObjects.Graphics, geom: KunningGateGeometry): void {
-    const { leftPierX, rightPierX, pierWidth, lintelTopY, lintelBottomY, thresholdY, cx } = geom;
-    const drawPier = (x: number): void => {
-      const w = pierWidth;
-      const bodyTop = lintelTopY;
-      const bodyBottom = thresholdY - 13;
-      // 落地投影
-      g.fillStyle(0x1b0b08, 0.24);
-      g.fillRect(x - w / 2 + 3, bodyTop + 4, w, bodyBottom - bodyTop + 10);
-      // 柱身深朱红 + 左受光面 + 右背光暗面
-      g.fillStyle(0x8e241b, 1);
-      g.fillRect(x - w / 2, bodyTop, w, bodyBottom - bodyTop);
-      g.fillStyle(0xc94a35, 1);
-      g.fillRect(x - w / 2 + 2, bodyTop, 5, bodyBottom - bodyTop);
-      g.fillStyle(0xdc6850, 0.65);
-      g.fillRect(x - w / 2 + 2, bodyTop, 1.6, bodyBottom - bodyTop);
-      g.fillStyle(0x5d140f, 1);
-      g.fillRect(x + w / 2 - 4, bodyTop, 4, bodyBottom - bodyTop);
-      // 柱身细暗金线脚与三道铜箍
-      g.lineStyle(1.2, 0xd9ab58, 0.6);
-      g.lineBetween(x - w / 2 + 0.8, bodyTop, x - w / 2 + 0.8, bodyBottom);
-      g.lineBetween(x + w / 2 - 0.8, bodyTop, x + w / 2 - 0.8, bodyBottom);
-      for (const cy of [lintelTopY + 7, bodyTop + (bodyBottom - bodyTop) * 0.52, bodyBottom - 10]) {
-        g.fillStyle(0x8b5d23, 0.95);
-        g.fillRect(x - w / 2, cy - 2, w, 4.5);
-        g.fillStyle(0xe5bd68, 0.85);
-        g.fillRect(x - w / 2, cy - 2, w, 1.4);
-      }
-      // 白石柱础（覆盆鼓墩 + 方础盘，压在 thresholdY 门槛线附近）
-      const plinthW = w + 10;
-      g.fillStyle(0x8a8576, 1);
-      g.fillRoundedRect(x - plinthW / 2, thresholdY - 8, plinthW, 14, 3);
-      g.fillStyle(0xdcd7c6, 1);
-      g.fillRoundedRect(x - plinthW / 2 + 1, thresholdY - 9, plinthW - 2, 11, 3);
-      g.fillStyle(0xefece0, 1);
-      g.fillEllipse(x, thresholdY - 10, plinthW - 4, 8);
-      g.lineStyle(1.4, 0x8e8979, 0.9);
-      g.strokeEllipse(x, thresholdY - 10, plinthW - 4, 8);
-      g.lineBetween(x - plinthW / 2 + 2, thresholdY + 2, x + plinthW / 2 - 2, thresholdY + 2);
-    };
-    drawPier(leftPierX);
-    drawPier(rightPierX);
-
-    // 门楣横梁（横贯两柱并略挑檐，朱红底 + 描金线 + 中央宝相花小饰，非四瓣十字封条）
-    const beamLeft = leftPierX - pierWidth / 2 - 5;
-    const beamRight = rightPierX + pierWidth / 2 + 5;
-    const beamW = beamRight - beamLeft;
-    const beamH = lintelBottomY - lintelTopY;
-    g.fillStyle(0x1c0a07, 0.28);
-    g.fillRect(beamLeft + 3, lintelTopY + 4, beamW, beamH);
-    g.fillStyle(0x7d1d16, 1);
-    g.fillRect(beamLeft, lintelTopY, beamW, beamH);
-    g.fillStyle(0xb53c2b, 1);
-    g.fillRect(beamLeft, lintelTopY + 2, beamW, 4);
-    g.fillStyle(0xdcb062, 0.9);
-    g.fillRect(beamLeft, lintelTopY, beamW, 1.8);
-    g.fillRect(beamLeft, lintelBottomY - 2.4, beamW, 2.4);
-    // 额枋分格细金线（低对比）
-    for (let k = 1; k < 6; k += 1) {
-      const x = beamLeft + (beamW * k) / 6;
-      g.lineStyle(1, 0xd8a958, 0.22);
-      g.lineBetween(x, lintelTopY + 4, x, lintelBottomY - 4);
-    }
-    // 中央宝相花小饰（八瓣小花，非十字）
-    const fx = cx;
-    const fy = lintelTopY + beamH / 2;
-    for (let p = 0; p < 8; p += 1) {
-      const a = (p * Math.PI) / 4;
-      g.fillStyle(p % 2 === 0 ? 0xe8c26e : 0xc99a3f, 1);
-      g.fillEllipse(fx + Math.cos(a) * 4.6, fy + Math.sin(a) * 4.2, 4.2, 2.8);
-    }
-    g.fillStyle(0xf8dc92, 1);
-    g.fillCircle(fx, fy, 2.6);
-    g.lineStyle(1.4, 0x8a5a1e, 0.85);
-    g.strokeCircle(fx, fy, 6.8);
-
-    // 门洞顶内浅暗内檐投影（紧贴门楣下沿的柔暗过渡，让门洞有纵深）
-    for (let band = 0; band < 5; band += 1) {
-      g.fillStyle(0x1c0a08, (0.2 - band * 0.036));
-      g.fillRect(
-        geom.leftAxisX,
-        lintelBottomY + band * 3,
-        geom.netWidth,
-        3.2,
-      );
-    }
+    drawPalaceGateFrame(g, geom);
   }
 
   private doorStateSig(): string {
@@ -1029,11 +687,9 @@ export class KunningPuzzles {
     const sig = this.lionSignature();
     if (sig === this.lastLionSignature) return;
     this.lastLionSignature = sig;
-    for (const entry of this.lions) {
-      const dir = kunningLionDirection(this.ctx.state.lions, entry.index);
-      const aligned = isKunningLionAligned(this.ctx.state.lions, entry.index);
-      entry.visual.setState(dir, aligned);
-    }
+    const directions = this.lions.map((entry) => kunningLionDirection(this.ctx.state.lions, entry.index));
+    const flags = this.lions.map((entry) => isKunningLionAligned(this.ctx.state.lions, entry.index));
+    syncLionVisuals(this.lions.map((entry) => entry.visual), directions, flags, false);
     this.syncDoorTargetsFromState();
     this.waterConvergedFlag = this.aligned;
     this.soulVisible = this.aligned;
@@ -1046,11 +702,9 @@ export class KunningPuzzles {
    */
   forceSettleLionsToState(): void {
     if (this.destroyed) return;
-    for (const entry of this.lions) {
-      const dir = kunningLionDirection(this.ctx.state.lions, entry.index);
-      const aligned = isKunningLionAligned(this.ctx.state.lions, entry.index);
-      entry.visual.snapToTarget(dir, aligned);
-    }
+    const directions = this.lions.map((entry) => kunningLionDirection(this.ctx.state.lions, entry.index));
+    const flags = this.lions.map((entry) => isKunningLionAligned(this.ctx.state.lions, entry.index));
+    syncLionVisuals(this.lions.map((entry) => entry.visual), directions, flags, true);
     this.lastLionSignature = this.lionSignature();
     this.waterConvergedFlag = this.aligned;
     this.soulVisible = this.aligned;
@@ -1121,60 +775,7 @@ export class KunningPuzzles {
    * 4 条正交直线均在狮座靠池一侧到池岸之间，无石钵、无外圈管网。
    */
   private drawFeederStone(): void {
-    const g = this.feederStone;
-    g.clear();
-    for (const feeder of this.waterLayout.feeders) {
-      const { start, end } = feeder;
-      const dx = end.x - start.x;
-      const dy = end.y - start.y;
-      const len = Math.hypot(dx, dy) || 1;
-      const nx = -dy / len;
-      const ny = dx / len;
-
-      // 地面柔影
-      g.lineStyle(24, CINING_PUZZLE_COLORS.shadow, 0.14);
-      g.lineBetween(start.x, start.y + 4, end.x, end.y + 4);
-      // 青白石槽身外沿与受光石面
-      g.lineStyle(22, 0xb8b2a0, 1);
-      g.lineBetween(start.x, start.y, end.x, end.y);
-      g.lineStyle(19, 0xded8c8, 1);
-      g.lineBetween(start.x, start.y, end.x, end.y);
-      // 浅槽干底（暖灰褐石底，干爽无青水）
-      g.lineStyle(12, 0xb2ac9a, 1);
-      g.lineBetween(start.x, start.y, end.x, end.y);
-      g.lineStyle(8, 0xa29c8a, 0.95);
-      g.lineBetween(start.x, start.y, end.x, end.y);
-      // 两侧石唇高光线（读作敞口浅石槽而非双圆管）
-      for (const side of [-1, 1]) {
-        g.lineStyle(1.6, 0xf4efe2, 0.88);
-        g.lineBetween(
-          start.x + nx * 8.2 * side,
-          start.y + ny * 8.2 * side,
-          end.x + nx * 8.2 * side,
-          end.y + ny * 8.2 * side,
-        );
-      }
-      // 石缝阴刻（中段一道，细而淡）
-      const mx = (start.x + end.x) / 2;
-      const my = (start.y + end.y) / 2;
-      g.lineStyle(1.4, 0x7f796a, 0.42);
-      g.lineBetween(mx - nx * 9, my - ny * 9, mx + nx * 9, my + ny * 9);
-
-      // 靠池一端的岸沿石唇小吐水口（石质方唇，不是灰圆盘井盖）
-      const vertical = Math.abs(dy) >= Math.abs(dx);
-      g.fillStyle(0xded8c8, 1);
-      if (vertical) {
-        g.fillRoundedRect(end.x - 12, end.y - 5, 24, 10, 2);
-        g.fillStyle(0xf3efe4, 1);
-        g.fillRect(end.x - 11, end.y - 5, 22, 2);
-        g.fillStyle(0x8e8878, 0.7);
-        g.fillRect(end.x - 8, end.y + 2, 16, 2);
-      } else {
-        g.fillRoundedRect(end.x - 5, end.y - 12, 10, 24, 2);
-        g.fillStyle(0xf3efe4, 1);
-        g.fillRect(end.x - 5, end.y - 11, 2, 22);
-      }
-    }
+    drawFeederStoneFeature(this.feederStone, this.waterLayout.feeders);
   }
 
   /**
@@ -1182,94 +783,28 @@ export class KunningPuzzles {
    * 并在池面 `poolPoint` 处画暖金+白色扩散涟漪圈与落水微光；四狮全解时叠加全池清波（见 `drawPoolGlow`）。
    */
   private drawFeederWater(): void {
-    const g = this.feederWater;
-    g.clear();
-    const reduced = this.ctx.reduced;
-    let anyFlowing = false;
-    for (const feeder of this.waterLayout.feeders) {
-      const lion = this.lionVisuals[feeder.lionIndex];
-      if (!lion?.flowing) continue;
-      anyFlowing = true;
-      const { start, end, poolPoint } = feeder;
-      // 槽内流动清水
-      g.lineStyle(8, CINING_PUZZLE_COLORS.water, 0.92);
-      g.lineBetween(start.x, start.y, end.x, end.y);
-      g.lineStyle(3, CINING_PUZZLE_COLORS.waterLight, 0.95);
-      g.lineBetween(start.x, start.y, end.x, end.y);
-      // 石唇到池水落点的短水帘衔接
-      g.lineStyle(5, CINING_PUZZLE_COLORS.waterLight, 0.48);
-      g.lineBetween(end.x, end.y, poolPoint.x, poolPoint.y);
-
-      if (!reduced) {
-        for (let k = 0; k < 3; k += 1) {
-          const t = (this.time * 0.0011 + k / 3 + feeder.lionIndex * 0.13) % 1;
-          const x = start.x + (end.x - start.x) * t;
-          const y = start.y + (end.y - start.y) * t;
-          g.fillStyle(CINING_PUZZLE_COLORS.waterFoam, 0.86);
-          g.fillCircle(x, y, 2.4);
-        }
-      }
-
-      // 入池点暖金微光 + 暖金外圈 + 白水同心涟漪
-      const glowPulse = reduced ? 0.85 : 0.75 + 0.25 * Math.sin(this.time * 0.005 + feeder.lionIndex);
-      g.fillStyle(0xffd98a, (0.16 + this.pulseBoost * 0.12) * glowPulse);
-      g.fillEllipse(poolPoint.x, poolPoint.y, 66, 28);
-      for (let r = 0; r < 3; r += 1) {
-        const t = reduced ? (r + 1) / 3 : (this.time * 0.00095 + r / 3 + feeder.lionIndex * 0.17) % 1;
-        const rx = 8 + t * 34;
-        const ry = 3.5 + t * 14;
-        g.lineStyle(2, 0xf7d488, (1 - t) * 0.62);
-        g.strokeEllipse(poolPoint.x, poolPoint.y, rx * 2, ry * 2);
-        g.lineStyle(1.6, CINING_PUZZLE_COLORS.waterFoam, (1 - t) * 0.88);
-        g.strokeEllipse(poolPoint.x, poolPoint.y - 1, rx * 1.5, ry * 1.4);
-      }
-      if (!reduced) {
-        for (let s = 0; s < 4; s += 1) {
-          const phase = (this.time / 460 + s * 0.25 + feeder.lionIndex * 0.2) % 1;
-          const ox = (s - 1.5) * 8;
-          const oy = -Math.sin(phase * Math.PI) * 9;
-          g.fillStyle(0xffffff, (1 - phase) * 0.8);
-          g.fillCircle(poolPoint.x + ox, poolPoint.y + oy, 1.8);
-        }
-      }
-    }
-    g.setVisible(anyFlowing);
+    const anyFlowing = drawFeederWaterFeature(this.feederWater, {
+      feeders: this.waterLayout.feeders,
+      flowing: (feeder) => this.lionVisuals[feeder.lionIndex]?.flowing === true,
+      time: this.time,
+      reduced: this.ctx.reduced,
+      pulseBoost: this.pulseBoost,
+    });
+    this.feederWater.setVisible(anyFlowing);
   }
 
   /** 莲池水面柔和暖金微光与清波（全解/汇泉后满池暖金清波；无爱心、无外圈管网）。 */
   private drawPoolGlow(): void {
-    const g = this.poolGlow;
-    g.clear();
-    if (!this.clueRevealed) {
-      g.setVisible(false);
-      return;
-    }
-    g.setVisible(true);
-    const alpha = this.poolRevealed ? 0.6 : 0.3;
-    const reduced = this.ctx.reduced;
-    for (let r = 0; r < this.waterLayout.pondRects.length; r += 1) {
-      const rect = this.waterLayout.pondRects[r]!;
-      const cx = rect.x + rect.width / 2;
-      const cy = rect.y + rect.height / 2;
-      const pulse = reduced ? 0.85 : 0.72 + 0.28 * Math.sin(this.time * 0.0026 + r * 1.7);
-      if (this.aligned || this.waterConvergedFlag) {
-        g.fillStyle(0xffe3a1, (0.07 + this.pulseBoost * 0.07) * pulse);
-        g.fillEllipse(cx, cy, rect.width * 0.96, rect.height * 0.96);
-        for (let k = 0; k < 3; k += 1) {
-          const t = reduced ? (k + 1) / 4 : (this.time * 0.00035 + k / 3 + r * 0.2) % 1;
-          g.lineStyle(2, 0xffe9b8, (1 - t) * 0.34 * alpha);
-          g.strokeEllipse(cx, cy, rect.width * (0.25 + t * 0.65), rect.height * (0.2 + t * 0.68));
-        }
-      } else {
-        for (let k = 0; k < 2; k += 1) {
-          const ox = (k === 0 ? -0.22 : 0.24) * rect.width;
-          const oy = (k === 0 ? 0.24 : -0.2) * rect.height;
-          const t = reduced ? 0.5 : (this.time * 0.00042 + k * 0.5 + r * 0.25) % 1;
-          g.lineStyle(2, 0xffe2a0, (1 - t) * 0.24 * alpha * pulse);
-          g.strokeEllipse(cx + ox, cy + oy, 30 + t * 70, 14 + t * 34);
-        }
-      }
-    }
+    drawPoolGlowFeature(this.poolGlow, {
+      pondRects: this.waterLayout.pondRects,
+      clueRevealed: this.clueRevealed,
+      poolRevealed: this.poolRevealed,
+      aligned: this.aligned,
+      converged: this.waterConvergedFlag,
+      time: this.time,
+      reduced: this.ctx.reduced,
+      pulseBoost: this.pulseBoost,
+    });
   }
 
   /**
@@ -1286,104 +821,20 @@ export class KunningPuzzles {
       g.setVisible(false);
       return;
     }
-
     const geom = this.innerGate.geom;
-    const w = geom.netWidth;
-    const h = geom.leafHeight;
-    const left = geom.cx - w / 2;
-    const top = geom.thresholdY - h;
-    const cx = geom.cx;
-    const cy = top + h / 2;
     const reveal = this.gateReveal === 'full' ? 1 : 0.55;
     const masterAlpha = revealAlpha * reveal;
     const pulse = this.ctx.reduced ? 0.5 : 0.5 + 0.5 * Math.sin(this.time * 0.0028);
-    const flash = this.barrierFlash;
-    const ripple = this.barrierRipple;
     g.setVisible(true);
-
-    // 多层柔和渐变幕帘（24 条平滑色带在金、朱金、柔紫之间缓慢流动，无硬边色阶）
-    const bands = 24;
-    const bandH = h / bands;
-    for (let i = 0; i < bands; i += 1) {
-      const k = i / (bands - 1);
-      const flow = this.ctx.reduced ? 0.5 : 0.5 + 0.5 * Math.sin(k * Math.PI * 2 - this.time * 0.0018);
-      const col = k < 0.5
-        ? mixColor(0xf4cd82, 0xc2a0f5, k * 2 * (0.55 + flow * 0.45))
-        : mixColor(0xc2a0f5, 0xf2b878, (k - 0.5) * 2 * (0.6 + (1 - flow) * 0.4));
-      const wave = this.ctx.reduced ? 0 : Math.sin(k * 9 - this.time * 0.003) * 0.018;
-      const alpha = (0.16 + wave + pulse * 0.035 + flash * 0.16) * masterAlpha;
-      g.fillStyle(col, Math.max(0.04, alpha));
-      g.fillRect(left, top + i * bandH, w, bandH + 0.6);
-    }
-    // 内芯柔亮层与外晕光层（多层半透明叠加出柔光膜厚度）
-    g.fillStyle(0xffe6b3, (0.06 + pulse * 0.03) * masterAlpha);
-    g.fillRect(left + 14, top + 14, w - 28, h - 28);
-    g.fillStyle(0xd7b9ff, 0.05 * masterAlpha);
-    g.fillRect(left - 4, top - 4, w + 8, h + 8);
-
-    // 流动金色丝光波纹（平滑正弦曲线细线，极淡，不挡门钉细节）
-    for (let line = 0; line < 4; line += 1) {
-      const baseY = top + h * (0.2 + line * 0.2);
-      const phase = this.ctx.reduced ? line : (this.time * 0.0014 + line * 1.3) % TWO_PI;
-      g.lineStyle(1.5, line % 2 === 0 ? 0xffe4ad : 0xe7d0ff, (0.2 + pulse * 0.08) * masterAlpha);
-      g.beginPath();
-      for (let s = 0; s <= 24; s += 1) {
-        const u = s / 24;
-        const px = left + 8 + u * (w - 16);
-        const py = baseY + Math.sin(u * Math.PI * 2 + phase) * 5;
-        if (s === 0) g.moveTo(px, py);
-        else g.lineTo(px, py);
-      }
-      g.strokePath();
-    }
-
-    // 柔和呼吸金边 + 内圈淡紫细线（矩形贴合门洞，圆角很小）
-    g.lineStyle(3.2, 0xf2cd7e, (0.66 + pulse * 0.16 + flash * 0.25) * masterAlpha);
-    g.strokeRoundedRect(left, top, w, h, 8);
-    g.lineStyle(1.8, 0xe4ccff, (0.5 + pulse * 0.12) * masterAlpha);
-    g.strokeRoundedRect(left + 6, top + 6, w - 12, h - 12, 5);
-
-    // 中央小型心防法印：双圈 + 八方位刻线 + 小菱印（克制尺寸与透明度）
-    const sealR = 32 + pulse * 2;
-    g.lineStyle(2, 0xf7d998, (0.42 + flash * 0.2) * masterAlpha);
-    g.strokeCircle(cx, cy, sealR);
-    g.lineStyle(1.3, 0xe5d2ff, (0.34 + flash * 0.2) * masterAlpha);
-    g.strokeCircle(cx, cy, sealR - 7);
-    const spin = this.ctx.reduced ? 0 : this.time * 0.00035;
-    for (let k = 0; k < 8; k += 1) {
-      const a = (k * Math.PI) / 4 + spin;
-      g.lineStyle(1.6, 0xf7d998, 0.36 * masterAlpha);
-      g.lineBetween(
-        cx + Math.cos(a) * (sealR - 6),
-        cy + Math.sin(a) * (sealR - 6),
-        cx + Math.cos(a) * (sealR + 5),
-        cy + Math.sin(a) * (sealR + 5),
-      );
-    }
-    const dr = 12;
-    g.lineStyle(2, 0xffe3a6, (0.55 + flash * 0.2) * masterAlpha);
-    g.beginPath();
-    g.moveTo(cx, cy - dr);
-    g.lineTo(cx + dr, cy);
-    g.lineTo(cx, cy + dr);
-    g.lineTo(cx - dr, cy);
-    g.closePath();
-    g.strokePath();
-    g.fillStyle(0xffe3a6, 0.16 * masterAlpha);
-    g.fillCircle(cx, cy, 5);
-
-    // 弹退/刺膜扩散波环
-    if (ripple > 0) {
-      const rK = 1 - ripple;
-      g.lineStyle(3.5, 0xfff0c8, rK * 0.72 * masterAlpha);
-      g.strokeRoundedRect(
-        left - rK * 36,
-        top - rK * 20,
-        w + rK * 72,
-        h + rK * 40,
-        8 + rK * 10,
-      );
-    }
+    drawBarrierMembrane(g, {
+      geom,
+      time: this.time,
+      reduced: this.ctx.reduced,
+      masterAlpha,
+      pulse,
+      flash: this.barrierFlash,
+      ripple: this.barrierRipple,
+    });
   }
 
   private syncGatesVisual(dt: number): void {
