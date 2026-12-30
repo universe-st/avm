@@ -53,9 +53,8 @@ export const SPEAKER_PORTRAITS: Readonly<Record<string, SpeakerPortrait | null>>
    *   在 `ch01.portraits`）；稳态蒋妃形态只有这一张图，情绪差分回落默认脸。
    * - `太监甲`/`太监乙` 沿用慈宁宫专属太监立绘（左/右站位）；`金吾卫`/`金吾卫甲`/`金吾卫乙`
    *   复用金殿侍卫立绘（`PORTRAIT_ASSET_KEYS.shiwei`，`cutscene.ch01palace`），站右侧。
-   * - `周全（回忆）` 是 3-B 旧日学堂闪回里的学生形象，用周全平常/开心差分（校服 polo）；
-   *   `郑卿（回忆）` 明确无半身立绘（`null`）——闪回用像素校服郑卿（`img.char.ch01.zheng`）
-   *   承载在 `spawnFlashbackOverlay` 的回忆画面里，不叠成年皇帝龙袍立绘（2026-12-29 打磨）。
+   * - `周全（回忆）` / `郑卿（回忆）`：3-B 闪回全程由全屏 CG 承载（开口行带 `cg` cue，
+   *   `lineSuppressesPortrait` 自动收立绘），不叠成年皇帝龙袍立绘；`郑卿（回忆）` 表项保持 `null`。
    */
   蒋妃: { key: PORTRAIT_ASSET_KEYS.jiangfei, side: 'right' },
   '周全（蒋妃形态）': { key: PORTRAIT_ASSET_KEYS.jiangfei, side: 'right' },
@@ -133,7 +132,7 @@ export const SPEAKER_PORTRAIT_EMOTIONS: Readonly<
     // 2026-12-03：准备阶段那句梦话用「睡着的郑卿」（闭眼/头略歪/嘴角带笑/被子盖到胸口）。
     sleeping: PORTRAIT_ASSET_KEYS.zhengSleeping,
   },
-  // 坤宁宫 3-B 学堂闪回：周全（回忆）用校服 polo 的平常/开心差分；郑卿（回忆）不挂立绘（见上）。
+  // 坤宁宫 3-B 闪回：闪回开口行带 cg 由全屏 CG 承载，立绘不显示（差分表仅为兜底登记）。
   '周全（回忆）': {
     neutral: PORTRAIT_ASSET_KEYS.zhou,
     frown: PORTRAIT_ASSET_KEYS.zhouFrown,

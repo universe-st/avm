@@ -1188,6 +1188,8 @@ export class CiningWaterways {
   private readonly flow: Phaser.GameObjects.Graphics;
   private readonly sparkles: Phaser.GameObjects.Image[] = [];
   private readonly layout: CiningLionWaterLayout;
+  /** 可选：第 i 段水槽通往第几个石钵（缺省按慈宁宫环形 i→(i+1)%4 连接，行为不变）。 */
+  private readonly links?: readonly number[];
   private aligned: readonly boolean[] = [false, false, false, false];
   private time = 0;
   private staticFlowKey = '';
@@ -1196,8 +1198,10 @@ export class CiningWaterways {
     readonly scene: Phaser.Scene;
     readonly layout: CiningLionWaterLayout;
     readonly tileSize: number;
+    readonly links?: readonly number[];
   }) {
     this.layout = options.layout;
+    this.links = options.links;
     this.channels = options.scene.add.graphics().setDepth(LAYERS.props + 4);
     this.flow = options.scene.add.graphics().setDepth(LAYERS.props + 5);
     this.drawChannels();
@@ -1214,13 +1218,29 @@ export class CiningWaterways {
     }
   }
 
+  /** 第 i 尊出口水槽的终点（未传 links 时取第 (i+1)%4 入口，保持慈宁宫原口径）。 */
+  private channelTarget(i: number): MapPoint {
+    const link = this.links?.[i];
+    if (link !== undefined) {
+      const bowl = this.layout.bowls[link];
+      if (bowl) return bowl;
+    }
+    return this.layout.inlets[(i + 1) % 4]!;
+  }
+
+  /** 某个石钵是否已接水（未传 links 时仍是第 (i+3)%4 段来水）。 */
+  private isBowlFilled(bowlIndex: number): boolean {
+    if (!this.links) return this.aligned[(bowlIndex + 3) % 4] ?? false;
+    return this.links.some((target, lionIndex) => target === bowlIndex && this.aligned[lionIndex] === true);
+  }
+
   /** 静态槽体：每尊出口 → 下一尊入口的长槽（嵌莲子的石槽）+ 四个石钵。 */
   private drawChannels(): void {
     const g = this.channels;
     g.clear();
     for (let i = 0; i < 4; i += 1) {
       const from = this.layout.outlets[i]!;
-      const to = this.layout.inlets[(i + 1) % 4]!;
+      const to = this.channelTarget(i);
       const horizontal = Math.abs(to.x - from.x) >= Math.abs(to.y - from.y);
       const x0 = Math.min(from.x, to.x);
       const y0 = Math.min(from.y, to.y);
@@ -1295,7 +1315,7 @@ export class CiningWaterways {
       g.fillCircle(bowl.x, bowl.y, 19);
       g.fillStyle(CINING_PUZZLE_COLORS.stoneDeep, 0.9);
       g.fillCircle(bowl.x, bowl.y + 1, 15.5);
-      g.fillStyle(this.aligned[(i + 3) % 4] ? CINING_PUZZLE_COLORS.water : CINING_PUZZLE_COLORS.stoneDark, 1);
+      g.fillStyle(this.isBowlFilled(i) ? CINING_PUZZLE_COLORS.water : CINING_PUZZLE_COLORS.stoneDark, 1);
       g.fillCircle(bowl.x, bowl.y, 13);
       g.lineStyle(2, CINING_PUZZLE_COLORS.gold, 0.58);
       g.strokeCircle(bowl.x, bowl.y + 1, 17.5);
@@ -1323,7 +1343,7 @@ export class CiningWaterways {
     for (let i = 0; i < 4; i += 1) {
       if (!this.aligned[i]) continue;
       const from = this.layout.outlets[i]!;
-      const to = this.layout.inlets[(i + 1) % 4]!;
+      const to = this.channelTarget(i);
       // 水线主体
       g.lineStyle(7, CINING_PUZZLE_COLORS.water, 0.95);
       g.lineBetween(from.x, from.y, to.x, to.y);
@@ -1347,7 +1367,7 @@ export class CiningWaterways {
     }
     // 石钵水光：该段通水时亮
     for (let i = 0; i < 4; i += 1) {
-      const filled = this.aligned[(i + 3) % 4];
+      const filled = this.isBowlFilled(i);
       const pulse = reduced ? 1 : 0.72 + 0.28 * Math.sin(this.time / 420 + i);
       this.sparkles[i]?.setAlpha(filled ? 0.42 * pulse : 0);
     }

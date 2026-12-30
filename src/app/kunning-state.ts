@@ -201,10 +201,11 @@ function sanitizeRespawnMs(value: unknown, cleared: readonly string[]): Record<s
  * 把不可信数据（旧档 / 手工改过的 JSON）规整成完整快照。**永远返回一个对象**。
  *
  * 异常恢复不变量：
- * - `lions` 规整成恰好 6 个 0..3（坏项回落初始朝向）；
+ * - `lions` 规整成恰好 4 个 0..3（旧档 6 狮数组截取前 4 项并规整，坏项回落初始朝向）；
+ *   若 `bossDefeated || jiangfeiForm || completed` 为真，内门已过，强制 `lions` 为正解保持开启；
  * - `jiangfeiForm=true` ⇒ `bossDefeated=true`；
  * - `completed=true` ⇒ `bossDefeated=true` 且 `jiangfeiForm=true`（6-A 只能在蒋妃形态下通过）；
- * - `edictClue` 保留原值，不强制与六狮对齐绑定（`edictClue=false` 但六狮对齐也不自动补发线索）；
+ * - `edictClue` 保留原值，不强制与四狮对齐绑定（`edictClue=false` 但四狮对齐也不自动补发线索）；
  * - `cleared` 白名单 ≤64、`explored` 校验 ≤4096、`chests` 白名单 ≤32、`draftsRead` 仅 `draft.1..3`；
  * - `respawnMs` 只留已清除 id、0..30000，缺失/非法按 30000 起算。
  */
@@ -219,7 +220,6 @@ export function sanitizeKunningSnapshot(value: unknown): KunningSnapshotV1 {
   const draftsRead = sanitizeDrafts(raw.draftsRead);
   const lionIntroSeen = bool(raw.lionIntroSeen);
   const barrierSeen = bool(raw.barrierSeen);
-  const lions = normalizeKunningLions(Array.isArray(raw.lions) ? (raw.lions as number[]) : undefined);
   const breakoutSeen = bool(raw.breakoutSeen);
   const gateInterrogated = bool(raw.gateInterrogated);
   let bossDefeated = bool(raw.bossDefeated);
@@ -230,6 +230,10 @@ export function sanitizeKunningSnapshot(value: unknown): KunningSnapshotV1 {
     bossDefeated = true;
     jiangfeiForm = true;
   }
+  const lions =
+    bossDefeated || jiangfeiForm || completed
+      ? [...KUNNING_LION_TARGET]
+      : normalizeKunningLions(Array.isArray(raw.lions) ? (raw.lions as number[]) : undefined);
   const hasWitnessedTransformation = bool(raw.hasWitnessedTransformation);
   const cleared = sanitizeIds(raw.cleared, MAX_CLEARED, CLEARED_ID_PATTERN);
   const respawnMs = sanitizeRespawnMs(raw.respawnMs, cleared);

@@ -1,18 +1,20 @@
+import { KUNNING_ASSET_KEYS } from '../assets/keys';
 import type { DialogueLine, PortraitEmotion } from './dialogue';
 
 /**
- * 第一章第四节《坤宁宫》六幕剧本 + 演出节拍（CONTRACT §0/§2、`PLAN-KUNNING-PALACE.md` §4 逐字）。
+ * 第一章第四节《坤宁宫》六幕剧本 + 演出节拍（CONTRACT §4、`PLAN-KUNNING-PALACE.md` §4 骨架）。
  *
- * 唯一真值：本文件的 `KUNNING_SCRIPT`（15 个触发段：`opening` → `gatePass`）。
+ * 唯一真值：本文件的 `KUNNING_SCRIPT`（16 个触发段：`opening` → `gatePass`，外加 `gateEdictRejected`）。
  * - 每个触发段是 `{ id, beats, lines, cues, lineCount, ... }`：
  *   - `beats` 按播放顺序排列，元素要么带 `line`（一句台词/内心/系统提示/特写字幕），
  *     要么带 `cue`（一段纯画面演出）；`cue` 在所在拍**开始时**触发，若同一拍也有台词则先演 cue 再显示该句。
  *   - 画面/特效描述已全部转成 `KUNNING_CUES` 里的 cue 字符串，不写进旁白长句。
  *     （3-B 两张废稿引文按计划保留为两条短字幕 `narration`。）
- * - 台词逐字照抄方案 §4，引号用原文的中文引号「」与省略号……，不改字。
+ * - 3-B 闪回两句由全屏 CG（`line.cg` = `flashbackA` / `flashbackB`）承载，不叠半身立绘；
+ *   回到现实那一行不带 `cg`，场景行同步自动收 CG、恢复立绘。
  * - `【系统提示】` → `systemNote: true` + `speaker: '系统'`（表现层走黄色系统行、不挂立绘）。
- * - `【周全】**（frown）` 等括号差分 → `portraitEmotion`（周全 frown/shocked/happy/awkward；
- *   小白 thinking；郑卿（回忆）awkward）；`周全（回忆）` / `周全（蒋妃形态）` 等显示名按原文。
+ * - 情绪括号 → `portraitEmotion`（周全 frown/shocked/happy/awkward；小白 thinking）；
+ *   `周全（回忆）` / `周全（蒋妃形态）` 等显示名沿用既有登记表。
  * - 纯数据 + 纯函数，不依赖 Phaser；场景按 `beats` 顺序消费 `cue` / `line` 即可。
  */
 
@@ -36,29 +38,29 @@ export const KUNNING_CUES = {
   barrierBounce: 'barrier-bounce',
   /** 2-B 白光匕首「解」刺膜，火星四溅、被弹回，光膜只荡起细碎火星。 */
   daggerStrike: 'dagger-strike',
-  /** 3-A 贴墙潜行至绿篱拐角，墙内两名太监窃窃私语剪影与对话气泡；镜头摇向宫门。 */
+  /** 3-A 贴墙潜行至绿篱拐角，墙内两名太监真实人形剪影与一个窃语气泡。 */
   eavesdropSilhouette: 'eavesdrop-silhouette',
-  /** 3-B 墙根废谕堆特写：明黄卷轴、朱漆废匣、墨团与狗爬字纸页逐张翻过。 */
+  /** 3-B 墙根废谕堆特写：明黄卷轴、朱漆废匣、墨团与涂黑纸页。 */
   edictCloseup: 'edict-closeup',
-  /** 3-B 暖色闪回转场（四角柔化 + 旧日教室/食堂剪影），郑卿发呆脸红。 */
+  /** 3-B 闪回开启：极轻暖色屏幕边光一闪即散（不盖全屏 CG、不拼相框）。 */
   flashbackWarm: 'flashback-warm',
-  /** 3-B 回忆画面碎成光点散去。 */
+  /** 3-B 闪回收尾：柔和暖金边光散去，随后 CG 由下一行无 cg 字段自动收起。 */
   flashbackShatter: 'flashback-shatter',
-  /** 3-C 从纸堆抽出一张皱纸展开特写：涂改半句 + 朱砂爱心 + 水花弧线 + 淡墨滴痕。 */
+  /** 3-C 从纸堆抽出一张皱纸展开特写：正面墨团涂黑 + 背面朱笔方池四圈图样。 */
   clueCloseup: 'clue-closeup',
   /** 3-C 远处前庭泉水叮咚声。 */
   waterMurmur: 'water-murmur',
   /** 3-C 镜头轻推向坤宁宫前庭方向，目标标记更新。 */
   poolReveal: 'pool-reveal',
-  /** 4-A 回到前庭：池底淡金弧槽隐现，石狮底座亮起可转动的金圈。 */
+  /** 4-A 回到前庭：莲池与石渠显出，桥畔四尊石狮亮起可转动提示。 */
   lionTurn: 'lion-turn',
-  /** 4-B 石狮逐尊转动落位，六道水弧同时高扬合拢成脉动水心。 */
-  waterHeart: 'water-heart',
+  /** 4-B 石狮落位，四条石渠同时通水汇入莲池，泉脉贯通。 */
+  waterConverge: 'water-converge',
   /** 4-B 青砖低震 + 心防碎裂清响，光膜化作金粉消散。 */
   barrierShatter: 'barrier-shatter',
   /** 4-B 朱红内门缓缓向内敞开，暖光铺过门槛。 */
   doorOpen: 'door-open',
-  /** 4-B 绣鞋先跨出门槛，蒋妃扶裙小跑向泉池（带惊喜红晕）。 */
+  /** 4-B 绣鞋先跨出门槛，蒋妃扶裙小跑向莲池（带惊喜红晕）。 */
   jiangfeiRun: 'jiangfei-run',
   /** 4-B 蒋妃看清蓝白校服，笑容僵住、后退半步、眼中光彩暗下，音乐骤停。 */
   jiangfeiFreeze: 'jiangfei-freeze',
@@ -129,12 +131,12 @@ function eunuchB(text: string): DialogueLine {
   return { speaker: '太监乙', text };
 }
 
-/** 3-B 闪回里的周全（旧日教室/食堂剪影，立绘用周全平常脸）。 */
+/** 3-B 闪回里的周全（全屏 CG 承载，半身立绘由 cg cue 自动收起）。 */
 function zhouMemory(text: string): DialogueLine {
   return { speaker: '周全（回忆）', text };
 }
 
-/** 3-B 闪回里的郑卿（尴尬差分）。 */
+/** 3-B 闪回里的郑卿（全屏 CG 承载，台词带尴尬差分标记但不开半身立绘）。 */
 function zhengMemory(text: string, emo?: PortraitEmotion): DialogueLine {
   return emo === undefined
     ? { speaker: '郑卿（回忆）', text }
@@ -194,6 +196,7 @@ export const KUNNING_SCRIPT_IDS = [
   'bossTalkB',
   'bossFinish',
   'gatePass',
+  'gateEdictRejected',
 ] as const;
 
 export type KunningScriptId = (typeof KUNNING_SCRIPT_IDS)[number];
@@ -228,7 +231,7 @@ function buildSegment(id: KunningScriptId, beats: readonly KunningBeat[]): Kunni
 }
 
 /**
- * 六幕 15 段的完整剧本节拍。
+ * 六幕核心 15 段 + 门岗废谕被拒小段共 16 段的完整剧本节拍。
  *
  * 句数口径（`lineCount` 含系统提示与特写字幕；`dialogueCount` 只算角色对白/内心）：
  * - 1-A `opening` 4 行（3 对白 + 1 系统提示）
@@ -238,14 +241,15 @@ function buildSegment(id: KunningScriptId, beats: readonly KunningBeat[]): Kunni
  * - 2-A `escapeReturn` 3 行（3 对白）
  * - 2-B `barrier` 6 行（6 对白）
  * - 3-A `eavesdrop` 5 行（4 对白/内心 + 1 系统提示）
- * - 3-B `edictPile` 7 行（5 对白/内心 + 2 条废稿特写字幕）
- * - 3-C `clueFound` 4 行（3 对白 + 1 系统提示）
+ * - 3-B `edictPile` 7 行（5 对白/内心 + 2 条废稿特写字幕；回忆两句带全屏 CG）
+ * - 3-C `clueFound` 4 行（3 对白 + 1 系统提示；朱笔引泉图样只讲读图规则不报方位答案）
  * - 4-A `fountainIntro` 4 行（4 对白）
  * - 4-B `fountainSolved` 7 行（7 对白：周全 happy + 蒋妃 4 句 + 周全 shocked/awkward）
  * - 5-A `bossTalkA` 4 行（4 对白）
  * - 5-B `bossTalkB` 6 行（6 对白；中间 `resolve-grip` cue）
  * - 5-C `bossFinish` 4 行（3 对白 + 1 系统提示）
  * - 6-A `gatePass` 8 行（7 对白/内心 + 1 系统提示）
+ * - 补充 `gateEdictRejected` 4 行（4 对白：拿无玺废谕去养心殿门岗被怼，不写 `gateInterrogated`）
  */
 export const KUNNING_SCRIPT: Readonly<Record<KunningScriptId, KunningScriptSegment>> = {
   // ---------------------------------------------------------------- 第 1 幕
@@ -349,13 +353,19 @@ export const KUNNING_SCRIPT: Readonly<Record<KunningScriptId, KunningScriptSegme
       zhou('这鬼画符……等等，这哪是什么密旨，全是写一半的情书啊？！', 'shocked'),
     ),
     cueBeat('edictPile-cue-flashback', KUNNING_CUES.flashbackWarm),
-    say('edictPile-5', zhouMemory('老郑，看什么呢，魂儿都没了？')),
-    say('edictPile-6', zhengMemory('没、没什么！看红烧肉呢！', 'awkward')),
+    say('edictPile-5', {
+      ...zhouMemory('老郑，看什么呢，魂儿都没了？'),
+      cg: KUNNING_ASSET_KEYS.cg.flashbackA,
+    }),
+    say('edictPile-6', {
+      ...zhengMemory('没、没什么！看红烧肉呢！', 'awkward'),
+      cg: KUNNING_ASSET_KEYS.cg.flashbackB,
+    }),
     cueBeat('edictPile-cue-shatter', KUNNING_CUES.flashbackShatter),
     say(
       'edictPile-7',
       zhou(
-        '（破案了……那小子暗恋的人就在这坤宁宫。连情书都不敢送，在墙外写了一座山！）',
+        '（破案了：那小子暗恋的人就在这坤宁宫。怪不得一提「蒋」字，脸就红得跟猴屁股似的——情书不敢送，在墙外写了一座山！）',
         'awkward',
       ),
     ),
@@ -363,38 +373,50 @@ export const KUNNING_SCRIPT: Readonly<Record<KunningScriptId, KunningScriptSegme
 
   clueFound: buildSegment('clueFound', [
     cueBeat('clueFound-cue-closeup', KUNNING_CUES.clueCloseup),
-    cueBeat('clueFound-cue-water', KUNNING_CUES.waterMurmur),
-    say('clueFound-1', zhou('这张倒没写几个字……就画了颗爱心？', 'frown')),
+    say(
+      'clueFound-1',
+      zhou('正面是墨团涂掉的情书……背面倒干净，用朱笔画了一方池子、四个小圈，圈外各拖了一道朱线。', 'frown'),
+    ),
     say(
       'clueFound-2',
-      xiaobai('检测到纸角朱砂与水滴干涸的痕迹。建议：带回坤宁宫前庭比对。', 'thinking'),
+      xiaobai(
+        '比对前庭布局：方池与中轴石桥对应莲池，四个圈对应桥畔四尊镇水石狮。圈外朱线标示狮口应朝的方向——按线转狮，水才能入渠。',
+        'thinking',
+      ),
     ),
-    say('clueFound-3', zhou('前庭……水池边那六尊石狮子？')),
+    say(
+      'clueFound-3',
+      zhou(
+        '老郑把开门法子画在写废的草稿背面，连个玉玺大印都没有——怪不得那帮太监天天被废纸糊弄！门岗根本不认这玩意儿，可前庭那几头狮子认！',
+        'happy',
+      ),
+    ),
+    cueBeat('clueFound-cue-water', KUNNING_CUES.waterMurmur),
     cueBeat('clueFound-cue-pool', KUNNING_CUES.poolReveal),
-    say('clueFound-4', systemNote('带着手谕回坤宁宫前庭的泉池查看。')),
+    say('clueFound-4', systemNote('回到坤宁宫前庭莲池，按朱笔图样上的短线方向转动四尊石狮，引水入渠。')),
   ]),
 
   // ---------------------------------------------------------------- 第 4 幕
   fountainIntro: buildSegment('fountainIntro', [
     cueBeat('fountainIntro-cue-pool', KUNNING_CUES.poolReveal),
     cueBeat('fountainIntro-cue-lions', KUNNING_CUES.lionTurn),
-    say('fountainIntro-1', zhou('池底这些浅痕……怎么跟纸上那颗心一模一样？', 'frown')),
+    say('fountainIntro-1', zhou('四头狮子喷是喷得挺欢，水全滋在渠外头！石渠干得冒烟，莲池里的石莲盂也空着。', 'frown')),
     say(
       'fountainIntro-2',
-      zhou('要是把这几头狮子嘴里乱喷的水转对方向，会不会正好能在水面上拼出颗心？'),
+      zhou('纸背面的朱线跟狮口朝向肯定是对应的——把四道短线比对准，水才能顺着石渠引进莲池。'),
     ),
     say(
       'fountainIntro-3',
-      xiaobai('可能性高。调整狮口朝向，让水弧与池底刻痕重合即可验证。', 'thinking'),
+      xiaobai('确认。图样方池与四圈对应莲池四狮，朱线即狮口目标朝向。建议逐尊比对转动，令四渠同时通水。', 'thinking'),
     ),
-    say('fountainIntro-4', zhou('老郑啊老郑，追人追到梦里造喷泉，真有你的。', 'happy')),
+    say('fountainIntro-4', zhou('老郑啊老郑，想请姑娘出来看园子，偏要绕这么大一圈机关。写封信递过去会累着你吗？', 'happy')),
   ]),
 
   fountainSolved: buildSegment('fountainSolved', [
-    cueBeat('fountainSolved-cue-heart', KUNNING_CUES.waterHeart),
+    cueBeat('fountainSolved-cue-converge', KUNNING_CUES.waterConverge),
     cueBeat('fountainSolved-cue-shatter', KUNNING_CUES.barrierShatter),
     cueBeat('fountainSolved-cue-door', KUNNING_CUES.doorOpen),
-    say('fountainSolved-1', zhou('成了！还真拼出颗心了——咦？', 'happy')),
+    say('fountainSolved-1', zhou('成了！四条石渠一起通水了，莲池水光大亮——咦？内门那边怎么有动静？', 'happy')),
     cueBeat('fountainSolved-cue-run', KUNNING_CUES.jiangfeiRun),
     cueBeat('fountainSolved-cue-freeze', KUNNING_CUES.jiangfeiFreeze),
     say('fountainSolved-2', jiangfei('……陛下？怎么会是你……不，你不是陛下。')),
@@ -416,7 +438,7 @@ export const KUNNING_SCRIPT: Readonly<Record<KunningScriptId, KunningScriptSegme
     say(
       'fountainSolved-6',
       jiangfei(
-        '休得胡言！陛下身边何曾有过你这等来历不明的人？连密旨才能打开的机关都被你破开，分明是居心叵测的危险刺客！',
+        '休得胡言！陛下身边何曾有过你这等来历不明的人？连陛下亲手设下的引泉机关都被你破开，分明是居心叵测的危险刺客！',
       ),
     ),
     say('fountainSolved-7', jiangfei('来人！护驾！')),
@@ -492,6 +514,18 @@ export const KUNNING_SCRIPT: Readonly<Record<KunningScriptId, KunningScriptSegme
     say('gatePass-7', jiangfeiForm('（老郑，我来了。）')),
     cueBeat('gatePass-cue-fade', KUNNING_CUES.fadeWhite),
     say('gatePass-8', systemNote('养心殿偏门已通过。本节结束。')),
+  ]),
+
+  // ---------------------------------------------------------------- 补充：带废谕去门岗被拒
+  gateEdictRejected: buildSegment('gateEdictRejected', [
+    cueBeat('gateEdictRejected-cue-spear', KUNNING_CUES.gateCrossSpear),
+    say('gateEdictRejected-1', jinwu('站住！手里晃什么呢？一张皱巴巴的废纸也敢往养心殿递？')),
+    say('gateEdictRejected-2', zhou('这张……也是手谕草稿，您给通融通融？', 'awkward')),
+    say(
+      'gateEdictRejected-3',
+      jinwu('通融个鬼！连个御玺印都没有，背面还画着鬼画符——这也配叫手谕？门岗只认盖御玺的正本，再不滚连你一块儿拿下！'),
+    ),
+    say('gateEdictRejected-4', zhou('（果然不认……难怪只能去转那四尊狮子。老郑，你写废的纸比你本人还不受待见。）', 'frown')),
   ]),
 };
 

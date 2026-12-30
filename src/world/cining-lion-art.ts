@@ -37,6 +37,8 @@ export class CiningLionVisual {
     readonly nearAndKnown: () => boolean;
     readonly targetAngle: number;
     readonly tileSize: number;
+    /** 地图总高（px），缺省沿用慈宁宫；其它宫苑复用时传入自己的地图高，保证与角色同一 depth 表。 */
+    readonly mapHeight?: number;
   }) {
     const { scene, base, targetAngle, tileSize } = options;
     prepareFrames(scene);
@@ -44,7 +46,7 @@ export class CiningLionVisual {
     const footY = 12;
     this.container = scene.add.container(base.x, base.y)
       .setScale(scale)
-      .setDepth(ciningPropDepth(base.y + footY * scale));
+      .setDepth(ciningPropDepth(base.y + footY * scale, options.mapHeight));
     const pedestal = scene.add.image(0, 0, CINING_PUZZLE_TEXTURES.lionBase)
       .setDisplaySize(150, 150)
       .setRotation(targetAngle);

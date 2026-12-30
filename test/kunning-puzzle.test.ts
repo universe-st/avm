@@ -43,7 +43,7 @@ function fresh(overrides: Partial<KunningPuzzleState> = {}): KunningPuzzleState 
   };
 }
 
-describe('坤宁宫六狮 · 方向与正解常量', () => {
+describe('坤宁宫四狮 · 方向与正解常量', () => {
   it('方向编号：0 北 / 1 东 / 2 南 / 3 西，顺时针 +1', () => {
     expect(kunningDirectionName(0)).toBe('north');
     expect(kunningDirectionName(1)).toBe('east');
@@ -59,23 +59,21 @@ describe('坤宁宫六狮 · 方向与正解常量', () => {
     expect(normalizeKunningDirection(Number.NaN)).toBe(0);
   });
 
-  it('数组顺序 upperLeft..lowerRight；初始/正解/按次与方案一致', () => {
-    expect(KUNNING_LION_COUNT).toBe(6);
+  it('数组顺序 northWest..southWest；初始/正解/按次与方案一致', () => {
+    expect(KUNNING_LION_COUNT).toBe(4);
     expect(KUNNING_LION_ORDER).toEqual([
-      'upperLeft',
-      'upperRight',
-      'middleLeft',
-      'middleRight',
-      'lowerLeft',
-      'lowerRight',
+      'northWest',
+      'northEast',
+      'southEast',
+      'southWest',
     ]);
-    expect(KUNNING_LION_INITIAL).toEqual([1, 2, 0, 3, 2, 0]);
-    expect(KUNNING_LION_TARGET).toEqual([0, 0, 3, 1, 1, 3]);
-    expect(KUNNING_LION_PRESSES).toEqual([3, 2, 3, 2, 3, 3]);
+    expect(KUNNING_LION_INITIAL).toEqual([1, 3, 0, 2]);
+    expect(KUNNING_LION_TARGET).toEqual([0, 1, 2, 3]);
+    expect(KUNNING_LION_PRESSES).toEqual([3, 2, 2, 1]);
     // 状态模块的别名与纯逻辑同一份常量（不是第二份数值）。
     expect(SAVE_INITIAL).toBe(KUNNING_LION_INITIAL);
     expect(SAVE_SOLUTION).toBe(KUNNING_LION_TARGET);
-    expect(newKunningState().lions).toEqual([1, 2, 0, 3, 2, 0]);
+    expect(newKunningState().lions).toEqual([1, 3, 0, 2]);
   });
 
   it('初始每尊都不在正解；逐项按 PRESSES[i] 次恰好 +PRESSES[i] mod 4 到 TARGET[i]', () => {
@@ -90,16 +88,16 @@ describe('坤宁宫六狮 · 方向与正解常量', () => {
     }
   });
 
-  it('normalizeKunningLions 规整成恰好 6 个 0..3，坏项回落初始值', () => {
+  it('normalizeKunningLions 规整成恰好 4 个 0..3，坏项回落初始值', () => {
     expect(normalizeKunningLions([9, -3, 1.9, 'north' as unknown as number])).toEqual([
-      3, 0, 1, 3, 2, 0,
+      3, 0, 1, 2,
     ]);
-    expect(normalizeKunningLions(undefined)).toEqual([1, 2, 0, 3, 2, 0]);
-    expect(normalizeKunningLions([0, 0, 0, 0, 0, 0, 3, 3])).toEqual([0, 0, 0, 0, 0, 0]);
+    expect(normalizeKunningLions(undefined)).toEqual([...KUNNING_LION_INITIAL]);
+    expect(normalizeKunningLions([0, 0, 0, 0, 0, 0, 3, 3])).toEqual([0, 0, 0, 0]);
   });
 });
 
-describe('坤宁宫六狮 · 转动、正解与锁定', () => {
+describe('坤宁宫四狮 · 转动、正解与锁定', () => {
   it('从初始对每尊按 PRESSES[i] 次得到 TARGET，且只转这一尊不会误判全解', () => {
     for (let index = 0; index < KUNNING_LION_COUNT; index += 1) {
       const state = fresh();
@@ -136,7 +134,7 @@ describe('坤宁宫六狮 · 转动、正解与锁定', () => {
     }
   });
 
-  it('六尊按各自次数转完：全对齐、门开、已对齐后永久定住', () => {
+  it('四尊按各自次数转完：全对齐、门开、已对齐后永久定住', () => {
     const state = fresh();
     let last: ReturnType<typeof rotateKunningLion> | null = null;
     for (let index = 0; index < KUNNING_LION_COUNT; index += 1) {
@@ -144,15 +142,8 @@ describe('坤宁宫六狮 · 转动、正解与锁定', () => {
     }
     expect(state.lions).toEqual([...KUNNING_LION_TARGET]);
     expect(areKunningLionsAligned(state.lions)).toBe(true);
-    expect(kunningLionAlignedFlags(state.lions)).toEqual([
-      true,
-      true,
-      true,
-      true,
-      true,
-      true,
-    ]);
-    expect(kunningLionAlignedCount(state.lions)).toBe(6);
+    expect(kunningLionAlignedFlags(state.lions)).toEqual([true, true, true, true]);
+    expect(kunningLionAlignedCount(state.lions)).toBe(4);
     // 最后一尊转完的那一拍就报全解 + 开门。
     expect(last?.solved).toBe(true);
     expect(last?.doorOpen).toBe(true);
@@ -193,25 +184,23 @@ describe('坤宁宫六狮 · 转动、正解与锁定', () => {
   });
 
   it('只动点中的那一尊：已摆正的狮子不会因为转另一尊而被打乱', () => {
-    // 上左已正对北，其余保持初始。
-    const state = fresh({ lions: [0, 2, 0, 3, 2, 0] });
+    // 西北已正对北（正解 NW=0），其余保持初始（NE 西、SE 东、SW 西）。
+    const state = fresh({ lions: [0, 3, 0, 2] });
     expect(kunningLionAlignedCount(state.lions)).toBe(1);
-    // 上右按错一下（南 → 西）：上左仍对齐，上右不对。
+    // 东北按一下（西 → 南）：西北仍对齐，东北不对（正解东=1）。
     const wrong = rotateKunningLion(state, 1);
     expect(wrong.ok).toBe(true);
     expect(wrong.aligned).toBe(false);
     expect(state.lions[0]).toBe(0);
-    expect(state.lions[1]).toBe(3);
+    expect(state.lions[1]).toBe(0);
     expect(kunningLionAlignedFlags(state.lions)).toEqual([
       true,
       false,
       false,
       false,
-      false,
-      false,
     ]);
-    // 上右再按 1 次就回到正解（初始 2 → 错按到 3 → 再按到 0）。
-    const r1 = rotateKunningLion(state, 1); // 3 → 0
+    // 东北再按 1 次就到正解东（西 3 → 南 0 → 东 1）。
+    const r1 = rotateKunningLion(state, 1); // 0 → 1
     expect(r1.aligned).toBe(true);
     expect(kunningLionAlignedCount(state.lions)).toBe(2);
     expect(state.lions[0]).toBe(0);
@@ -287,7 +276,7 @@ describe('坤宁宫阶段映射与 HUD 目标行', () => {
     expect(
       kunningPuzzleStage({ ...newKunningState(), eavesdropSeen: true }),
     ).toBe('edict');
-    // 即使六狮脏数据全对齐，只要还没偷听/没得手谕，仍按先决条件指向前面的步骤。
+    // 即使四狮脏数据全对齐，只要还没偷听/没得手谕，仍按先决条件指向前面的步骤。
     expect(
       kunningPuzzleStage({
         ...newKunningState(),
@@ -311,7 +300,7 @@ describe('坤宁宫阶段映射与 HUD 目标行', () => {
     };
     expect(kunningPuzzleStage(base)).toBe('fountain');
     expect(kunningPuzzleStage({ ...base, lionIntroSeen: true })).toBe('fountain');
-    // 转错中的六狮仍回到泉池。
+    // 转错中的四狮仍回到泉池。
     expect(
       kunningPuzzleStage({ ...base, lions: [0, 0, 3, 1, 1, 0] }),
     ).toBe('fountain');
@@ -371,8 +360,8 @@ describe('坤宁宫阶段映射与 HUD 目标行', () => {
       expect(objective.length).toBeGreaterThan(0);
     }
     expect(KUNNING_OBJECTIVES.findClue.length).toBeGreaterThan(0);
-    expect(KUNNING_OBJECTIVES.edict).toBe('前往东宫墙外巷的废谕堆查看');
-    expect(KUNNING_OBJECTIVES.fountain).toBe('带着手谕回坤宁宫前庭的泉池查看');
+    expect(KUNNING_OBJECTIVES.edict).toBe('前往东宫墙外巷的废谕堆翻看写废的手谕');
+    expect(KUNNING_OBJECTIVES.fountain).toBe('回前庭莲池，按手谕背面的朱笔图样转动四尊石狮引水入渠');
     expect(KUNNING_OBJECTIVES.gate).toBe('以蒋妃身份前往养心殿偏门');
 
     const cases: readonly [Partial<KunningPuzzleState>, KunningPuzzleStage][] = [
@@ -426,13 +415,13 @@ describe('坤宁宫阶段映射与 HUD 目标行', () => {
     expect(completeKunningGate(state)).toEqual({ ok: true, reason: 'completed' });
     expect(state.completed).toBe(true);
     expect(completeKunningGate(state)).toEqual({ ok: true, reason: 'already-complete' });
-    // 不顺手替调用方改六狮或 Boss 字段（一致性由持久化层的 sanitize 保证）。
+    // 不顺手替调用方改四狮或 Boss 字段（一致性由持久化层的 sanitize 保证）。
     expect(state.lions).toEqual([...KUNNING_LION_INITIAL]);
     expect(state.bossDefeated).toBe(false);
     expect(state.jiangfeiForm).toBe(false);
   });
 
-  it('kunningRoomState：内门由六狮对齐派生，偏门由 completed 派生', () => {
+  it('kunningRoomState：内门由四狮对齐派生，偏门由 completed 派生', () => {
     const open = fresh({
       eavesdropSeen: true,
       edictClue: true,

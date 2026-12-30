@@ -5,9 +5,9 @@ import { kunningObjectiveFor } from '../../story/kunning-text';
  *
  * 口径（`PLAN-KUNNING-PALACE.md` §2、CONTRACT §0/§2）：
  * - 方向编号：0 北 / 1 东 / 2 南 / 3 西；每次交互顺时针 +1（90°）。
- * - 六狮数组顺序固定：upperLeft, upperRight, middleLeft, middleRight, lowerLeft, lowerRight。
- * - 初始朝向 `[1,2,0,3,2,0]`，正解 `[0,0,3,1,1,3]`，每尊按 `[3,2,3,2,3,3]` 次必对。
- * - 必须先拿到爱心手谕（`edictClue=true`）才能转动石狮；全部对齐后立即永久定住
+ * - 四狮数组顺序固定：upperLeft, upperRight, middleLeft, middleRight, lowerLeft, lowerRight。
+ * - 初始朝向 `[1,3,0,2]`，正解 `[0,1,2,3]`，每尊按 `[3,2,2,1]` 次必对。
+ * - 必须先拿到手谕引泉图样（`edictClue=true`）才能转动石狮；全部对齐后立即永久定住
  *   （`rotateKunningLion` 已解后拒绝），`doorOpen` 由 `areKunningLionsAligned(lions)` 派生。
  *
  * 阶段映射（`kunningPuzzleStage`，按先决条件顺序判定，测试逐条钉死）：
@@ -17,12 +17,12 @@ import { kunningObjectiveFor } from '../../story/kunning-text';
  * 4. 未偷听 → `findClue`
  * 5. 已偷听未得手谕 → `edict`
  * 6. 得手谕未对齐（含未看 4-A）→ `fountain`
- * 7. 六狮全对齐 → `barrierSeen ? 'boss' : 'barrier'`
+ * 7. 四狮全对齐 → `barrierSeen ? 'boss' : 'barrier'`
  *    （看过 2-B 心防受阻 → 去正殿迎战蒋妃 `boss`；还没看过 → 先到正殿内门破心防 `barrier`）
  */
 
 /* ------------------------------------------------------------------ *
- * 方向与六狮正解
+ * 方向与四狮正解
  * ------------------------------------------------------------------ */
 
 export const KUNNING_DIRECTION_NAMES = ['north', 'east', 'south', 'west'] as const;
@@ -31,27 +31,25 @@ export type KunningDirectionName = (typeof KUNNING_DIRECTION_NAMES)[number];
 /** 朝向编号：0 北 / 1 东 / 2 南 / 3 西（顺时针递增）。 */
 export type KunningDirection = 0 | 1 | 2 | 3;
 
-/** 六狮数组顺序：上左 → 上右 → 中左 → 中右 → 下左 → 下右。 */
+/** 四狮数组顺序：西北（桥头北西）→ 东北（桥头北东）→ 东南（桥头南东）→ 西南（桥头南西）。 */
 export const KUNNING_LION_ORDER = [
-  'upperLeft',
-  'upperRight',
-  'middleLeft',
-  'middleRight',
-  'lowerLeft',
-  'lowerRight',
+  'northWest',
+  'northEast',
+  'southEast',
+  'southWest',
 ] as const;
 export type KunningLionName = (typeof KUNNING_LION_ORDER)[number];
 
-export const KUNNING_LION_COUNT = 6;
+export const KUNNING_LION_COUNT = 4;
 
-/** 初始朝向（错乱）：[东,南,北,西,南,北]。 */
-export const KUNNING_LION_INITIAL: readonly number[] = [1, 2, 0, 3, 2, 0];
+/** 初始朝向（错乱，0 尊已对齐）：[东,西,东,西]。 */
+export const KUNNING_LION_INITIAL: readonly number[] = [1, 3, 0, 2];
 
-/** 正解朝向：上排北、中排西/东、下排东/西（对喷成心）。 */
-export const KUNNING_LION_TARGET: readonly number[] = [0, 0, 3, 1, 1, 3];
+/** 正解朝向：西北朝北(0)、东北朝东(1)、东南朝南(2)、西南朝西(3)。 */
+export const KUNNING_LION_TARGET: readonly number[] = [0, 1, 2, 3];
 
-/** 从初始起各尊需要按下的次数：3 / 2 / 3 / 2 / 3 / 3。 */
-export const KUNNING_LION_PRESSES: readonly number[] = [3, 2, 3, 2, 3, 3];
+/** 从初始起各尊顺时针按下次数：3 / 2 / 2 / 1。 */
+export const KUNNING_LION_PRESSES: readonly number[] = [3, 2, 2, 1];
 
 /** 规范化任意整数到 0..3；非法输入按 0 处理，避免把 NaN 写进存档。 */
 export function normalizeKunningDirection(value: number): KunningDirection {
@@ -82,7 +80,7 @@ export function isKunningLionAligned(lions: readonly number[], index: number): b
   return kunningLionDirection(lions, index) === KUNNING_LION_TARGET[index];
 }
 
-/** 六尊各自是否对上正解。 */
+/** 四尊各自是否对上正解。 */
 export function kunningLionAlignedFlags(lions: readonly number[]): readonly boolean[] {
   return KUNNING_LION_ORDER.map((_, index) => isKunningLionAligned(lions, index));
 }
@@ -92,7 +90,7 @@ export function kunningLionAlignedCount(lions: readonly number[]): number {
   return kunningLionAlignedFlags(lions).filter(Boolean).length;
 }
 
-/** 六尊全部对上 = 水心成形、心防破、朱门开（派生，不写存档字段）。 */
+/** 四尊全部对上 = 四渠引水入莲池、心防破、朱门开（派生，不写存档字段）。 */
 export function areKunningLionsAligned(lions: readonly number[]): boolean {
   return kunningLionAlignedCount(lions) === KUNNING_LION_COUNT;
 }
@@ -131,11 +129,11 @@ export interface KunningLionRotateResult {
   readonly from: KunningDirection | null;
   /** 转动后朝向；失败（未转动）时等于 from（非法 index 为 null）。 */
   readonly to: KunningDirection | null;
-  /** 本次调用后六尊的朝向数组（对象入参时为 state.lions 本身，已就地更新）。 */
+  /** 本次调用后四尊的朝向数组（对象入参时为 state.lions 本身，已就地更新）。 */
   readonly lions: readonly number[];
   /** **这一尊**转动后是否对上正解（失败/非法时为当前是否已对齐）。 */
   readonly aligned: boolean;
-  /** 六尊是否全部对齐。 */
+  /** 四尊是否全部对齐。 */
   readonly solved: boolean;
   /** 朱门/心防是否开启（= solved，由对齐派生，不单独存档）。 */
   readonly doorOpen: boolean;
@@ -170,7 +168,7 @@ export function normalizeKunningLions(lions: readonly number[] | undefined | nul
 }
 
 /**
- * 未拿到爱心手谕（`edictClue !== true`）或六狮已全部对齐时，不能转动任何一尊。
+ * 未拿到手谕引泉图样（`edictClue !== true`）或四狮已全部对齐时，不能转动任何一尊。
  *
  * 单独导出给交互提示/场景判定用；`rotateKunningLion(state, index)` 也走同一口径。
  */
@@ -186,7 +184,7 @@ export function canRotateKunningLion(state: KunningPuzzleState): boolean {
  * - 裸 `readonly number[]`：不做线索前置（纯谜题计算），返回新数组，不改原数组。
  *
  * - 非法 index → `ok:false, reason:'invalid-lion'`；
- * - 六狮已全对齐 → `ok:false, reason:'lions-locked'`（对齐后永久定住，门不会误触关上）；
+ * - 四狮已全对齐 → `ok:false, reason:'lions-locked'`（对齐后永久定住，门不会误触关上）；
  * - 对象入参但 `edictClue !== true` → `ok:false, reason:'no-clue'`（未得线索转不动）；
  * - 成功时只动 `index` 这一尊，其它已对齐的狮子不会被清空。
  */

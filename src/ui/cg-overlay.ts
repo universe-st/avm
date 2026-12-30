@@ -127,6 +127,7 @@ export class CgOverlay {
       const image = this.scene.add
         .image(plan.designWidth / 2, plan.designHeight / 2, key)
         .setDepth(LAYERS.cg)
+        .setScrollFactor(0)
         .setAlpha(0);
       const cover = Math.max(plan.designWidth / image.width, plan.designHeight / image.height);
       image.setScale(cover * 1.02);
@@ -242,7 +243,11 @@ export class CgOverlay {
           .setOrigin(0, 0),
       );
 
-      this.grade = this.scene.add.container(0, 0, children).setDepth(GRADE_DEPTH).setAlpha(0);
+      this.grade = this.scene.add
+        .container(0, 0, children)
+        .setDepth(GRADE_DEPTH)
+        .setScrollFactor(0)
+        .setAlpha(0);
       this.gradeTweens = tiles;
     }
 

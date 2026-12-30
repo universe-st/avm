@@ -35,7 +35,7 @@ describe('坤宁宫场景接线护栏（源码级）', () => {
     expect(scene).toContain('KUNNING_ASSET_KEYS.sfx.waterChime');
   });
 
-  it('15 段剧本全部有接线：探索场景消费 12 段，1-D / 5-A / 5-B 由战斗场景内播', () => {
+  it('16 段剧本全部有接线：探索场景消费 13 段，1-D / 5-A / 5-B 由战斗场景内播', () => {
     for (const id of KUNNING_SCRIPT_IDS) {
       const exploredHere = scene.includes(`'${id}'`);
       const inBattle = battleScene.includes(id) || battlePlan.includes(id);
@@ -64,7 +64,7 @@ describe('坤宁宫场景接线护栏（源码级）', () => {
     expect(opening.cuesBeforeLine.length).toBe(KUNNING_SCRIPT.opening.lines.length);
     expect(opening.cuesBeforeLine[0]).toContain(KUNNING_CUES.openEyes);
     const solved = planKunningSegment(KUNNING_SCRIPT.fountainSolved);
-    expect(solved.cuesBeforeLine[0]).toContain(KUNNING_CUES.waterHeart);
+    expect(solved.cuesBeforeLine[0]).toContain(KUNNING_CUES.waterConverge);
     expect(solved.cuesBeforeLine.flat()).toEqual(expect.arrayContaining([
       KUNNING_CUES.barrierShatter,
       KUNNING_CUES.doorOpen,
@@ -186,9 +186,11 @@ describe('坤宁宫场景接线护栏（源码级）', () => {
       'disguiseRemainingMs:',
       'enemies: enemiesDebug',
       'puzzle: puzzleDebug',
+      'cgKey: this.cg?.currentKey ?? null',
     ]) {
       expect(scene, `debugSnapshot 缺 ${key}`).toContain(key);
     }
+    expect(scene).toContain('waterConverged: this.puzzles.waterConverged');
     expect(scene).toContain('teleport: (col: number, row: number)');
     expect(scene).toContain('interact: (): unknown');
     expect(scene).toContain('attack: (): unknown');
@@ -255,5 +257,62 @@ describe('坤宁宫场景接线护栏（源码级）', () => {
     // 就会取到小裁块并被 setDisplaySize 放成 8 倍巨幅马赛克（2026-12-29 返场实测）。
     expect(garden).toMatch(/\.image\(\s*block\.col \* KUNNING_MAP_TILE,\s*block\.row \* KUNNING_MAP_TILE,\s*block\.key,\s*'__BASE'\s*\)/);
     expect(garden).not.toMatch(/\.image\(block\.col \* KUNNING_MAP_TILE, block\.row \* KUNNING_MAP_TILE, block\.key\)\s*\n\s*\.setOrigin\(0, 0\)/);
+  });
+
+  it('四狮莲池与泉脉贯通接线：water-converge → playWaterConverge，旧 water-heart/爱心/六狮文案清零', () => {
+    expect(scene).toContain('this.puzzles?.playWaterConverge()');
+    expect(scene).toContain("'water-converge'");
+    expect(scene).not.toContain("'water-heart'");
+    expect(scene).not.toContain('waterHeart');
+    expect(scene).not.toMatch(/爱心|六狮|六尊|水心|泉池/);
+    expect(scene).toContain("zone.id === 'poolCore'");
+    expect(scene).toContain('private poolCoreBounds = kunningPoolCoreBounds()');
+    expect(scene).toContain('this.puzzles?.playWaterConverge()');
+    // 预览狮子数组一律取 4 项真值，不写 6 元素字面量
+    expect(scene).not.toMatch(/lions\s*[:=]\s*\[\s*\d+\s*,\s*\d+\s*,\s*\d+\s*,/);
+    expect(scene).toContain('s.lions = [...KUNNING_LION_TARGET]');
+  });
+
+  it('全屏闪回 CG 接入与立绘/金圈/清理协同', () => {
+    expect(scene).toContain('private cg: CgOverlay | null = null');
+    expect(scene).toContain('this.cg = new CgOverlay(this, this.reduced)');
+    expect(scene).toContain('this.syncLineCg(event.line)');
+    expect(scene).toContain('this.cg?.destroy()');
+    expect(scene).not.toContain('flashbackOverlay');
+    expect(scene).not.toContain('spawnFlashbackOverlay');
+    expect(scene).not.toContain('旧日 · 学堂');
+    // 闪回暖光只做轻量边光（duration <450ms），不画相框卡片
+    expect(scene).toContain('this.flashbackEdgeGlow(360, 0xffd79a)');
+    expect(scene).toContain('this.flashbackEdgeGlow(320, 0xffe6b3)');
+    // 对话/开幕/CG 期间每帧收敛隐藏 highlightRing
+    expect(scene).toContain('this.dialogue !== null || this.openingActive || this.cg?.currentKey != null');
+  });
+
+  it('偷听剪影换真实太监贴图 + 单气泡居中；手谕特写三段分区不压字', () => {
+    expect(scene).toContain('KITCHEN_CAST.eunuch');
+    expect(scene).toContain('castScale(cast, texDir)');
+    expect(scene).toContain('setTint(0x434d61)');
+    expect(scene).toContain('characterDepth(spot.y, mapHeight)');
+    expect(scene).toContain("this.add.text(0, 0, '……手谕……'");
+    expect(scene).toContain('const bw = bubbleText.width + 44');
+    expect(scene).not.toContain('fillCircle(-45, -86, 20)');
+    // 手谕特写：标题/图/底注顺序相加 + 新文案 + KUNNING_ASSET_KEYS.clue
+    expect(scene).toContain('手谕残页 · 引泉图样');
+    expect(scene).toContain('背面朱笔：圈外短线，标示四狮狮口所向');
+    expect(scene).toContain('const imageTop = titleTop + titleH + gap');
+    expect(scene).toContain('const footerTop = imageTop + imgH + gap');
+    expect(scene).not.toContain('爱心手谕');
+    // 任务面板新口径
+    expect(scene).toContain('墙内谈到了废谕与手谕。');
+    expect(scene).toContain('废谕手谕');
+    expect(scene).toContain('四狮莲池');
+  });
+
+  it('带废谕去养心殿被拒接线：lastEdictRejectedAt 冷却 + 不占 gateInterrogated', () => {
+    expect(scene).toContain("this.startScript('gateEdictRejected')");
+    expect(scene).toContain('shouldTriggerKunningEdictRejected');
+    expect(scene).toContain('this.lastEdictRejectedAt = -1');
+    expect(scene).toContain('edictRejectCount');
+    expect(scene).toContain("this.startScript('gateInterrogate'");
   });
 });

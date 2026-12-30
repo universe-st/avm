@@ -12,8 +12,10 @@ import {
   CH01_Q_WALK_FRAME,
   CH01_Q_WALK_FRAME_COUNT,
   CH01_Q_WALK_SHEETS,
+  KITCHEN_CAST,
   KUNNING_ASSET_KEYS,
-  PORTRAIT_ASSET_KEYS,
+  castDir,
+  castScale,
 } from '../assets/keys';
 import { CROUCH_CYCLE, WALK_CYCLE, gaitDistance } from '../actors/gait';
 import { PlayerActor } from '../actors/player-actor';
@@ -38,6 +40,7 @@ import { KITCHEN_PLAYER_FOOT } from '../map/player-foot';
 import { castVisionPolygon, facingToRadians, tileKey, tilesInAmbient, tilesInPolygon } from '../map/core/vision';
 import { canStandAt, distance, tileCenter, worldToTile } from '../map/core/room';
 import {
+  KUNNING_LION_TARGET,
   areKunningLionsAligned,
   completeKunningGate,
   kunningAutoObjective,
@@ -53,7 +56,7 @@ import { KunningGarden } from '../world/kunning-garden';
 import { clearFogMemory, fogMemoryFor } from '../world/kitchen-fog-memory';
 import type { KunningBattleRequest, KunningContext, KunningNormalBattleRequest } from '../world/kunning-context';
 import type { KunningCuePlan } from '../world/kunning-script-cues';
-import { planKunningSegment } from '../world/kunning-script-cues';
+import { planKunningSegment, shouldTriggerKunningEdictRejected } from '../world/kunning-script-cues';
 import {
   KUNNING_ACTIONS,
   KUNNING_NOTICES,
@@ -63,7 +66,6 @@ import {
 } from '../story/ch01-kunning';
 import {
   clearKunningPatrol,
-  KUNNING_LIONS_SOLUTION,
   makeKunningCarry,
   setKunningExplored,
   type KunningState,
@@ -100,7 +102,7 @@ import { openGameMenu } from '../ui/game-menu';
 import { openKitchenExitConfirm } from '../ui/kitchen-modals';
 import { openKunningEndingCard } from '../ui/kunning-ending-card';
 import { playDreamWarp, type DreamWarpHandle } from '../ui/dream-warp';
-import { LAYERS, SCREEN_LAYERS } from '../render/layers';
+import { LAYERS, SCREEN_LAYERS, characterDepth } from '../render/layers';
 import { ExploreAlertBar } from '../ui/explore-alert-bar';
 import {
   captureExploreEntryAnchor,
@@ -127,6 +129,7 @@ import { DialoguePlayer, type DialogueEvent } from '../story/dialogue-player';
 import { DialogueHistory } from '../story/dialogue-history';
 import { portraitForSpeaker } from '../story/portraits';
 import { DialoguePortrait } from '../ui/dialogue-portrait';
+import { CgOverlay } from '../ui/cg-overlay';
 import { DialogueReading } from '../ui/dialogue-reading';
 import { StoryControls } from '../ui/story-controls';
 import { openDialogueHistory } from '../ui/history-modal';
@@ -139,8 +142,8 @@ import {
 /**
  * 第一章第四节 · 坤宁宫宫苑探索场景（`ch01-kunning`）。
  *
- * 唯一调度者：六幕 15 段剧情（`KUNNING_SCRIPT`）的触发、对话、演出 cue、战斗转场、
- * 世界模块（宫苑 / 巡逻敌人 / 六狮泉池机关 / 宝箱）、存档与 DEV 验收快照都在这里汇合。
+ * 唯一调度者：六幕剧情与门岗补段（`KUNNING_SCRIPT`）的触发、对话、演出 cue、战斗转场、
+ * 世界模块（宫苑 / 巡逻敌人 / 四狮莲池机关 / 宝箱）、存档与 DEV 验收快照都在这里汇合。
  * 场景不硬编码台词；所有目标行 / 动作名 / 短通知来自 `kunning-text.ts`，所有演出节拍来自
  * `KUNNING_SCRIPT` 的 beats（`planKunningSegment()` 摊平成逐句 cue 计划）。
  */
@@ -321,6 +324,12 @@ function nearestStandable(room: RoomDef, col: number, row: number): readonly [nu
   return room.spawn.at;
 }
 
+/** 莲池核心区边界：从分区表 `poolCore` 派生，不写死坐标。 */
+function kunningPoolCoreBounds(): { minCol: number; minRow: number; maxCol: number; maxRow: number } {
+  const rect = KUNNING_ZONES.find((zone) => zone.id === 'poolCore')?.rect ?? [24, 36, 40, 52];
+  return { minCol: rect[0], minRow: rect[1], maxCol: rect[2], maxRow: rect[3] };
+}
+
 export class Ch01KunningScene extends UIScene {
   // ------------------------------------------------------------------ 进入参数
   private preview = false;
@@ -359,12 +368,12 @@ export class Ch01KunningScene extends UIScene {
   private exploreSaveAt = 0;
   private headingRad = -Math.PI / 2;
   private fogRevision = 0;
-  /** 泉池核心区（分区表 poolCore rect）：进入后环境光临时 8 格并把整池标 visible/explored。 */
-  private poolCoreBounds = { minCol: 24, minRow: 36, maxCol: 40, maxRow: 52 };
+  /** 莲池核心区（分区表 poolCore rect）：进入后环境光临时 8 格并把整池标 visible/explored。 */
+  private poolCoreBounds = kunningPoolCoreBounds();
   private poolCoreKeys: string[] = [];
   /** 演出期间额外强制揭开的正殿内门/门前格。 */
   private innerRevealKeys: string[] = [];
-  /** 4-A 显影 / 4-B 水心成形（water-heart → 进战前）强制揭雾；战斗返场/init 复位。 */
+  /** 4-A 显影 / 4-B 泉脉贯通（water-converge → 进战前）强制揭雾；战斗返场/init 复位。 */
   private poolForceReveal = false;
   private visionMemoPoolMode = '';
 
@@ -380,8 +389,12 @@ export class Ch01KunningScene extends UIScene {
   private cueArtifacts: Phaser.GameObjects.GameObject[] = [];
   private cueTimers: Phaser.Time.TimerEvent[] = [];
   private clueOverlay: Phaser.GameObjects.Container | null = null;
-  private flashbackOverlay: Phaser.GameObjects.Container | null = null;
   private eavesdropOverlay: Phaser.GameObjects.Container | null = null;
+  private eavesdropSilhouettes: Array<{ image: Phaser.GameObjects.Image; key: string }> = [];
+  private eavesdropBubble: Phaser.GameObjects.Container | null = null;
+  private eavesdropRevealKeys: string[] = [];
+  private eavesdropCameraStopped = false;
+  private eavesdropCamTarget: MapPoint | null = null;
   private jiangfeiNpc: KunningJiangfeiBody | null = null;
   private jiangfeiNpcPos: { x: number; y: number } | null = null;
   private disguiseFlickering = false;
@@ -392,12 +405,15 @@ export class Ch01KunningScene extends UIScene {
   private gatePassArmed = true;
   private gateInterrogateBusy = false;
   private barrierNoticeAt = 0;
+  private lastEdictRejectedAt = -1;
+  private edictRejectCount = 0;
   private endingCard: ModalHandle | null = null;
   private deferAfterEntry: (() => void) | null = null;
 
   // ------------------------------------------------------------------ 对话
   private dialogue: DialoguePlayer | null = null;
   private portrait: DialoguePortrait | null = null;
+  private cg: CgOverlay | null = null;
   private historyModal: ModalHandle | null = null;
   private autoTimer: Phaser.Time.TimerEvent | null = null;
   private historyLineIndex = -1;
@@ -544,8 +560,12 @@ export class Ch01KunningScene extends UIScene {
     this.cueArtifacts = [];
     this.cueTimers = [];
     this.clueOverlay = null;
-    this.flashbackOverlay = null;
     this.eavesdropOverlay = null;
+    this.eavesdropSilhouettes = [];
+    this.eavesdropBubble = null;
+    this.eavesdropRevealKeys = [];
+    this.eavesdropCameraStopped = false;
+    this.eavesdropCamTarget = null;
     this.jiangfeiNpc = null;
     this.jiangfeiNpcPos = null;
     this.disguiseFlickering = false;
@@ -560,6 +580,8 @@ export class Ch01KunningScene extends UIScene {
     this.gatePassArmed = true;
     this.gateInterrogateBusy = false;
     this.barrierNoticeAt = 0;
+    this.lastEdictRejectedAt = -1;
+    this.edictRejectCount = 0;
     this.deferAfterEntry = null;
     this.dialogue = null;
     this.historyModal = null;
@@ -632,11 +654,11 @@ export class Ch01KunningScene extends UIScene {
     this.poolForceReveal = false;
     this.visionMemoPoolMode = '';
     {
-      const core = KUNNING_ZONES.find((zone) => zone.id === 'poolCore')?.rect ?? [24, 36, 40, 52];
-      this.poolCoreBounds = { minCol: core[0], minRow: core[1], maxCol: core[2], maxRow: core[3] };
+      this.poolCoreBounds = kunningPoolCoreBounds();
+      const { minCol, minRow, maxCol, maxRow } = this.poolCoreBounds;
       this.poolCoreKeys = [];
-      for (let row = core[1]; row <= core[3]; row += 1) {
-        for (let col = core[0]; col <= core[2]; col += 1) this.poolCoreKeys.push(tileKey(col, row));
+      for (let row = minRow; row <= maxRow; row += 1) {
+        for (let col = minCol; col <= maxCol; col += 1) this.poolCoreKeys.push(tileKey(col, row));
       }
       // 正殿内门门格 cols 30–34 rows 21–22 + 门前前庭（cols 26–38 × rows 17–30）。
       this.innerRevealKeys = [];
@@ -657,6 +679,7 @@ export class Ch01KunningScene extends UIScene {
     this.createPlayer();
     this.createJiangfeiBody();
     this.portrait = new DialoguePortrait(this, this.reduced);
+    this.cg = new CgOverlay(this, this.reduced);
     this.createLayersAndModules();
     this.applyEntryPosition();
 
@@ -706,7 +729,7 @@ export class Ch01KunningScene extends UIScene {
     const s = this.state;
     const phase = this.previewPhase;
     const solveLions = (): void => {
-      s.lions = [...KUNNING_LIONS_SOLUTION];
+      s.lions = [...KUNNING_LION_TARGET];
       s.lionIntroSeen = true;
       s.barrierSeen = true;
     };
@@ -1004,7 +1027,7 @@ export class Ch01KunningScene extends UIScene {
   private resolvePreviewSpot(spot: string): KunningTile {
     const named = PREVIEW_SPOT_TILES[spot];
     if (named) return named;
-    const lionMatch = /^lion([0-5])$/.exec(spot);
+    const lionMatch = /^lion([0-3])$/.exec(spot);
     if (lionMatch) return KUNNING_POINTS.lions[Number(lionMatch[1])] ?? KUNNING_POINTS.frontPoolCenter;
     const raw = /^(\d+)\s*,\s*(\d+)$/.exec(spot);
     if (raw) {
@@ -1022,8 +1045,15 @@ export class Ch01KunningScene extends UIScene {
     if (!this.ctx) return;
     this.syncControl();
     if (!this.ready) return;
+    // 对话/开幕/CG/菜单等冻结帧里下方提前 return，因此警觉条、追踪蓝箭头与金圈必须在公共段每帧收敛。
+    if (this.dialogue !== null || this.openingActive || this.cg?.currentKey != null || this.hardPaused()) {
+      this.highlightRing?.setVisible(false);
+      this.questMarkers?.hide();
+      this.alertBar?.hide();
+    }
     this.updateCueAnimations(Math.min(100, Math.max(0, delta)));
     this.objective.value = this.openingActive || this.storyHiddenObjective()
+      || this.dialogue !== null || this.cg?.currentKey != null
       ? ''
       : kunningAutoObjective(this.state);
     this.syncNotice();
@@ -1107,7 +1137,7 @@ export class Ch01KunningScene extends UIScene {
     const segment = KUNNING_SCRIPT[id];
     this.activeScriptId = id;
     this.scriptCuePlan = planKunningSegment(segment);
-    // 4-A 池底显影 / 4-B 水心成形（含对话与世界暂停期间）：强制揭开泉池与正殿内门/门前。
+    // 4-A 图样显影 / 4-B 泉脉贯通（含对话与世界暂停期间）：强制揭开莲池与正殿内门/门前。
     if (id === 'fountainIntro' || id === 'fountainSolved') {
       this.poolForceReveal = true;
       if (this.ready) this.updateVision(0, true);
@@ -1150,6 +1180,7 @@ export class Ch01KunningScene extends UIScene {
     for (const event of events) {
       if (event.type === 'line') {
         if (event.pageIndex === 0) {
+          this.hideClueOverlay();
           this.runCuesBeforeLine(event.index);
           this.dialogueRole = event.line.role ?? null;
           this.dialogueTone.value = speakerToneForLine(event.line);
@@ -1157,7 +1188,10 @@ export class Ch01KunningScene extends UIScene {
           if (event.line.sfx !== undefined) {
             audioDirector.playSfxAt(event.line.sfx, { volume: 0.55, rate: 0.95 });
           }
+          this.syncLineCg(event.line);
           this.portrait?.alignForLine(event.line);
+          // 手谕特写整页展开期间暂不叠半身立绘，下一行（特写已收）自动由 alignForLine 恢复。
+          if (this.clueOverlay) this.portrait?.hide(120);
           if (this.activeScriptId !== null) {
             const entry: ScriptLogEntry = {
               id: this.activeScriptId,
@@ -1188,6 +1222,29 @@ export class Ch01KunningScene extends UIScene {
         this.runTrailingCues();
         this.story.complete();
         this.finishDialogue();
+      }
+    }
+  }
+
+  /** 行级全屏 CG 同步（表现型 cue）：有 cg 且纹理已加载则显示，否则收起；立绘由归约同步处理。 */
+  private syncLineCg(line: DialogueLine): void {
+    if (line.cg && this.textures.exists(line.cg)) {
+      this.cg?.show(line.cg, line.fx);
+      this.pinCgToScreen();
+    } else {
+      this.cg?.hide();
+    }
+  }
+
+  /**
+   * `CgOverlay` 按寝室固定镜头习惯把图放在世界坐标 `(designW/2, designH/2)`（未设 scrollFactor）。
+   * 坤宁宫是跟随相机的卷动地图，必须把 CG 图与它的分级层容器都钉到 `scrollFactor(0)`，否则图落在镜头外。
+   */
+  private pinCgToScreen(): void {
+    for (const obj of this.children.list) {
+      const depth = (obj as Phaser.GameObjects.GameObject & { readonly depth?: number }).depth;
+      if ((depth === LAYERS.cg || depth === LAYERS.cg + 1) && 'setScrollFactor' in obj) {
+        (obj as Phaser.GameObjects.Image).setScrollFactor(0);
       }
     }
   }
@@ -1259,6 +1316,7 @@ export class Ch01KunningScene extends UIScene {
     this.dialoguePageIndex.value = 0;
     this.dialoguePageCount.value = 1;
     this.portrait?.hide();
+    this.cg?.hide();
     this.disguiseFlickering = false;
     this.clearCueArtifacts();
     this.activeScriptId = null;
@@ -1488,24 +1546,14 @@ export class Ch01KunningScene extends UIScene {
         break;
       }
       case 'flashback-warm': {
-        this.spawnFlashbackOverlay();
+        this.flashbackEdgeGlow(360, 0xffd79a);
+        audioDirector.playSfxAt(KUNNING_ASSET_KEYS.sfx.waterChime, { volume: 0.18, rate: 1.3 });
         break;
       }
       case 'flashback-shatter': {
-        const overlay = this.flashbackOverlay;
-        this.flashbackOverlay = null;
-        if (overlay) {
-          if (reduced) overlay.destroy();
-          else {
-            this.tweens.add({
-              targets: overlay,
-              alpha: 0,
-              duration: 420,
-              onComplete: () => overlay.destroy(),
-            });
-          }
-        }
-        this.worldBurst(center.x, center.y - 110, 0xffe6c0, 150, 14);
+        // 全屏 CG 由紧随其后的 edictPile-7（无 cg 字段）经 syncLineCg 收起；这里只做轻量暖金边光。
+        this.flashbackEdgeGlow(320, 0xffe6b3);
+        audioDirector.playSfxAt(KUNNING_ASSET_KEYS.sfx.waterChime, { volume: 0.14, rate: 1.48 });
         break;
       }
       case 'clue-closeup': {
@@ -1528,12 +1576,13 @@ export class Ch01KunningScene extends UIScene {
         audioDirector.playSfxAt(KUNNING_ASSET_KEYS.sfx.waterChime, { volume: 0.44, rate: 1 });
         break;
       }
-      case 'water-heart': {
+      case 'water-converge': {
         this.poolForceReveal = true;
         if (this.ready) this.updateVision(0, true);
-        this.puzzles?.playHeartForm();
-        audioDirector.playSfxAt(KUNNING_ASSET_KEYS.sfx.heartForm, { volume: 0.46, rate: 0.96 });
-        this.flashCut(0xffdfe6, 0.26, reduced ? 100 : 420);
+        this.puzzles?.playWaterConverge();
+        // 主水脉音效由 puzzles.playWaterConverge() 播放，这里只叠一层极轻高八度余韵。
+        audioDirector.playSfxAt(KUNNING_ASSET_KEYS.sfx.heartForm, { volume: 0.16, rate: 1.25 });
+        this.flashCut(0xfff3d6, 0.2, reduced ? 100 : 360);
         break;
       }
       case 'barrier-shatter': {
@@ -1632,6 +1681,18 @@ export class Ch01KunningScene extends UIScene {
     if (this.jiangfeiNpc && this.jiangfeiNpcPos) {
       this.jiangfeiNpc.update(dtMs, { x: this.jiangfeiNpcPos.x, y: this.jiangfeiNpcPos.y });
     }
+    if (this.eavesdropCameraStopped && this.eavesdropCamTarget) {
+      this.cameras.main.centerOn(this.eavesdropCamTarget.x, this.eavesdropCamTarget.y);
+    }
+    for (const item of this.eavesdropSilhouettes) {
+      const known = this.explored.has(item.key);
+      item.image.setVisible(known);
+      if (known) item.image.setAlpha(this.visible.has(item.key) ? 0.92 : 0.62);
+    }
+    const firstEavesdropKey = this.eavesdropSilhouettes[0]?.key;
+    if (this.eavesdropBubble && firstEavesdropKey !== undefined) {
+      this.eavesdropBubble.setVisible(this.explored.has(firstEavesdropKey));
+    }
   }
 
   private spawnJiangfeiNpc(): void {
@@ -1660,197 +1721,115 @@ export class Ch01KunningScene extends UIScene {
 
   private spawnEavesdropOverlay(): void {
     if (this.eavesdropOverlay) return;
+    const tile = this.room.tileSize;
+    const mapHeight = this.room.size[1] * tile;
     const wall = this.tilePx(KUNNING_POINTS.eavesdropWall);
-    const container = this.add.container(wall.x, wall.y - 40).setDepth(LAYERS.effects);
-    const g = this.add.graphics();
-    g.fillStyle(0x1b2029, 0.9);
-    g.fillRoundedRect(-70, -70, 50, 140, 14);
-    g.fillRoundedRect(20, -70, 50, 140, 14);
-    g.fillCircle(-45, -86, 20);
-    g.fillCircle(45, -86, 20);
-    g.fillStyle(0xf2e6cf, 0.92);
-    g.fillRoundedRect(-110, -190, 84, 52, 14);
-    g.fillRoundedRect(28, -190, 84, 52, 14);
-    container.add(g);
-    const bubble = this.add.text(0, -170, '……手谕……', {
-      fontFamily: 'sans-serif',
-      fontSize: '26px',
-      color: '#2c2117',
-    }).setOrigin(0.5, 0.5);
-    container.add(bubble);
-    this.eavesdropOverlay = container;
-    this.cueArt(container);
-    if (!this.reduced) this.tweens.add({ targets: container, y: container.y - 14, yoyo: true, repeat: -1, duration: 600 });
-  }
+    const cast = KITCHEN_CAST.eunuch;
 
-  private spawnFlashbackOverlay(): void {
-    if (this.flashbackOverlay) return;
-    const plan = getViewportPlan();
-    const container = this.add.container(0, 0).setScrollFactor(0).setDepth(SCREEN_LAYERS.cut);
-    const g = this.add.graphics();
-    const w = plan.designWidth;
-    const h = plan.designHeight;
-    // 暖色暗场 + 中心柔光
-    g.fillStyle(0x2b190c, 0.6);
-    g.fillRect(0, 0, w, h);
-    g.fillStyle(0xffc97a, 0.1);
-    g.fillEllipse(w / 2, h * 0.45, w * 1.2, h * 0.78);
-
-    // 旧日学堂：纸质相片卡 + 像素校服同学（zheng.png / zhou_down.png 真实素材，4× 整数放大）
-    const px = w * 0.06;
-    const py = h * 0.205;
-    const pw = w * 0.88;
-    const ph = h * 0.5;
-    const fp = 18;
-    const ix = px + fp;
-    const iy = py + fp;
-    const iw = pw - fp * 2;
-    const ih = ph - 110;
-    g.fillStyle(0x0e0703, 0.35);
-    g.fillRoundedRect(px + 10, py + 14, pw, ph, 26);
-    g.fillStyle(0xf2ddb6, 0.97);
-    g.fillRoundedRect(px, py, pw, ph, 26);
-    // 相片内：暖黄墙面 + 木地板
-    g.fillStyle(0xecd0a0, 1);
-    g.fillRect(ix, iy, iw, ih);
-    g.fillStyle(0xf5dcae, 0.8);
-    g.fillRect(ix, iy, iw, ih * 0.16);
-    g.fillStyle(0xb07b4a, 1);
-    g.fillRect(ix, iy + ih * 0.64, iw, ih * 0.36);
-    g.lineStyle(2, 0x8d5a32, 0.32);
-    for (let yy = iy + ih * 0.64 + 24; yy < iy + ih; yy += 28) {
-      g.lineBetween(ix, yy, ix + iw, yy);
-    }
-    // 左侧夕照窗
-    const wx = ix + 28;
-    const wy = iy + 34;
-    const ww = iw * 0.25;
-    const wh = ih * 0.3;
-    g.fillStyle(0xa66a36, 1);
-    g.fillRoundedRect(wx - 6, wy - 6, ww + 12, wh + 12, 8);
-    g.fillStyle(0xffd58c, 0.96);
-    g.fillRect(wx, wy, ww, wh);
-    g.lineStyle(4, 0xa66a36, 0.95);
-    g.lineBetween(wx + ww / 2, wy, wx + ww / 2, wy + wh);
-    g.lineBetween(wx, wy + wh / 2, wx + ww, wy + wh / 2);
-    g.fillStyle(0xffe2a8, 0.16);
-    g.fillTriangle(wx, wy + wh, wx + ww, wy + wh * 0.5, ix + iw * 0.72, iy + ih);
-    g.fillTriangle(wx, wy + wh, ix + iw * 0.72, iy + ih, wx, iy + ih);
-    // 黑板（上方居中）
-    const bx = ix + iw * 0.35;
-    const by = iy + 34;
-    const bw = iw * 0.4;
-    const bh = ih * 0.24;
-    g.fillStyle(0x7d4e2a, 1);
-    g.fillRoundedRect(bx - 8, by - 8, bw + 16, bh + 16, 8);
-    g.fillStyle(0x3f5a48, 1);
-    g.fillRoundedRect(bx, by, bw, bh, 4);
-    // 右墙布告栏
-    const nx = ix + iw - 108;
-    g.fillStyle(0xc4955c, 0.9);
-    g.fillRoundedRect(nx, iy + 52, 78, ih * 0.24, 6);
-    g.fillStyle(0xf7e7c4, 0.92);
-    g.fillRect(nx + 10, iy + 66, 24, 30);
-    g.fillRect(nx + 42, iy + 74, 24, 26);
-    g.fillRect(nx + 16, iy + 108, 46, 18);
-
-    // 回忆人物：郑卿（左，校服睡颜 → 伏在桌上打盹）；周全（右，校服 polo 开心脸）。
-    // 两张都是 ch01Kunning 现有 bundle 里的真实立绘（ch01.portraits），不用占位剪影；
-    // 立绘下摆（被子/校服）被前景课桌与相片纸带挡住，只露上半身，像午后食堂/教室的快照。
-    const zhengKey = PORTRAIT_ASSET_KEYS.zhengSleeping;
-    const zhouKey = PORTRAIT_ASSET_KEYS.zhouHappy;
-    const deskY = iy + ih * 0.704;
-    // 立绘下沿正好落在课桌挡板底边：睡颜立绘的被子被挡板完全遮住，只露上半身。
-    const yBase = deskY + 94;
-    const zhengX = ix + iw * 0.3;
-    const zhouX = ix + iw * 0.71;
-    const boardText = this.add.text(bx + bw / 2, by + bh * 0.42, '高一 · 三班', {
-      fontFamily: 'sans-serif',
-      fontSize: '22px',
-      color: '#f2ead6',
-    }).setOrigin(0.5, 0.5).setAlpha(0.86);
-    container.add(g);
-    container.add(boardText);
-    if (this.textures.exists(zhouKey)) {
-      const zhouImg = this.add.image(zhouX, yBase, zhouKey).setOrigin(0.5, 1).setDisplaySize(288, 360).setTint(0xffe9cf);
-      container.add(zhouImg);
-    }
-    if (this.textures.exists(zhengKey)) {
-      const zhengImg = this.add.image(zhengX, yBase, zhengKey).setOrigin(0.5, 1).setDisplaySize(288, 360).setTint(0xffe6c8);
-      container.add(zhengImg);
+    // 墙内内院（cols 15–18 × rows 49–53）在演出期间临时揭开白雾，台词结束/跳过随 clearCueArtifacts 复原。
+    this.eavesdropRevealKeys = [];
+    for (let row = 49; row <= 53; row += 1) {
+      for (let col = 15; col <= 18; col += 1) this.eavesdropRevealKeys.push(tileKey(col, row));
     }
 
-    // 前景：相框护栏 / 课桌 / 午饭盒 / 爱心气泡 / 底部题字纸带
-    const fg = this.add.graphics();
-    const heart = (cx: number, cy: number, s: number, color: number, alpha: number): void => {
-      fg.fillStyle(color, alpha);
-      fg.fillCircle(cx - s * 0.28, cy - s * 0.12, s * 0.36);
-      fg.fillCircle(cx + s * 0.28, cy - s * 0.12, s * 0.36);
-      fg.fillTriangle(cx - s * 0.62, cy + s * 0.04, cx + s * 0.62, cy + s * 0.04, cx, cy + s * 0.72);
-    };
-    // 黑板上的粉笔小爱心
-    heart(bx + bw * 0.82, by + bh * 0.36, 14, 0xf6d6cf, 0.85);
-    // 两张课桌（挡住人物下半身，形成坐姿）
-    for (const cx of [zhengX, zhouX]) {
-      fg.fillStyle(0x6e4426, 1);
-      fg.fillRect(cx - 126, deskY + 92, 14, 70);
-      fg.fillRect(cx + 112, deskY + 92, 14, 70);
-      fg.fillStyle(0x875430, 1);
-      fg.fillRoundedRect(cx - 132, deskY + 24, 264, 72, 4);
-      fg.fillStyle(0x9a6238, 1);
-      fg.fillRoundedRect(cx - 140, deskY, 280, 26, 6);
-      fg.fillStyle(0xc28a55, 0.7);
-      fg.fillRect(cx - 134, deskY + 3, 268, 4);
+    // 镜头转向影壁内侧院落中心，让两名太监剪影与头顶气泡完整居中入画；收尾恢复跟随玩家。
+    if (this.player.display) {
+      this.cameras.main.stopFollow();
+      this.eavesdropCameraStopped = true;
+      this.eavesdropCamTarget = { x: wall.x + tile * 1.75, y: wall.y - tile * 0.12 };
+      this.cameras.main.centerOn(this.eavesdropCamTarget.x, this.eavesdropCamTarget.y);
     }
-    // 郑卿桌上的铝饭盒 + 筷子（筷子悬在碗边）
-    fg.fillStyle(0xb9c4ca, 1);
-    fg.fillRoundedRect(zhengX - 52, deskY - 26, 92, 30, 6);
-    fg.fillStyle(0xdbe4e8, 0.9);
-    fg.fillRoundedRect(zhengX - 46, deskY - 30, 80, 8, 4);
-    fg.lineStyle(3, 0xe8d8b8, 0.95);
-    fg.lineBetween(zhengX - 18, deskY - 42, zhengX + 22, deskY - 68);
-    fg.lineBetween(zhengX - 8, deskY - 40, zhengX + 36, deskY - 62);
-    // 周全桌上的课本
-    fg.fillStyle(0x5b7fa8, 1);
-    fg.fillRoundedRect(zhouX - 78, deskY - 18, 84, 18, 3);
-    fg.fillStyle(0xf5e8c8, 1);
-    fg.fillRect(zhouX - 72, deskY - 15, 72, 4);
-    // 郑卿头顶的爱心气泡（打盹也害羞）
-    const bubbleX = zhengX - 132;
-    const bubbleY = yBase - 300;
-    fg.fillStyle(0xfff8ea, 0.94);
-    fg.fillCircle(bubbleX, bubbleY, 36);
-    fg.fillCircle(bubbleX + 44, bubbleY + 20, 7);
-    fg.fillCircle(bubbleX + 60, bubbleY + 36, 5);
-    heart(bubbleX, bubbleY + 2, 22, 0xe8607a, 0.95);
-    // 相片底部纸带盖住人物脚，再画金色相框边
-    fg.fillStyle(0xf2ddb6, 1);
-    fg.fillRect(px + fp, iy + ih, pw - fp * 2, 110 - fp);
-    fg.lineStyle(5, 0xc4924f, 0.95);
-    fg.strokeRoundedRect(px, py, pw, ph, 26);
-    fg.lineStyle(2, 0x8a5a2c, 0.3);
-    fg.strokeRoundedRect(px + 10, py + 10, pw - 20, ph - 20, 18);
-    container.add(fg);
 
-    // 顶部标题 + 相片下方题字
-    const title = this.add.text(w / 2, py - 46, '旧日 · 学堂', {
-      fontFamily: 'sans-serif',
-      fontSize: '42px',
-      color: '#ffe9c4',
-      stroke: '#3a2513',
-      strokeThickness: 6,
-    }).setOrigin(0.5, 0.5);
-    const caption = this.add.text(w / 2, iy + ih + 36, '高一 · 某个午后', {
+    // 两名真实太监精灵静态贴图（与地图巡逻太监同一 KITCHEN_CAST.eunuch 素材与 castScale 缩放）。
+    const spots: ReadonlyArray<{ readonly x: number; readonly y: number; readonly dir: 'downRight' | 'downLeft' }> = [
+      { x: wall.x + tile * 1.42, y: wall.y - tile * 0.65, dir: 'downRight' },
+      { x: wall.x + tile * 2.28, y: wall.y + tile * 0.65, dir: 'downLeft' },
+    ];
+    spots.forEach((spot, index) => {
+      const texDir = castDir(cast, spot.dir);
+      const key = cast.still[texDir];
+      if (!this.textures.exists(key)) return;
+      const image = this.add
+        .image(spot.x, spot.y, key)
+        .setOrigin(0.5, 394 / 400)
+        .setScale(castScale(cast, texDir))
+        .setTint(0x434d61)
+        .setAlpha(0.92)
+        .setDepth(characterDepth(spot.y, mapHeight));
+      this.cueArt(image);
+      this.eavesdropSilhouettes.push({
+        image,
+        key: tileKey(Math.floor(spot.x / tile), Math.floor(spot.y / tile)),
+      });
+      if (!this.reduced) {
+        this.tweens.add({
+          targets: image,
+          y: spot.y - 4,
+          duration: 900 + index * 160,
+          yoyo: true,
+          repeat: -1,
+          ease: 'Sine.easeInOut',
+        });
+      }
+    });
+
+    // 头顶只画一个浅色圆角气泡：量文字宽后气泡宽 = 文字宽 + 44，文字 origin(0.5) 正中不溢出。
+    const bubbleText = this.add.text(0, 0, '……手谕……', {
       fontFamily: 'sans-serif',
       fontSize: '24px',
-      color: '#6a4426',
+      color: '#2c2117',
     }).setOrigin(0.5, 0.5);
-    container.add(title);
-    container.add(caption);
-    container.setAlpha(0);
-    this.flashbackOverlay = container;
-    this.cueArt(container);
-    this.tweens.add({ targets: container, alpha: 1, duration: this.reduced ? 1 : 520 });
+    const bw = bubbleText.width + 44;
+    const bh = 54;
+    const bg = this.add.graphics();
+    bg.fillStyle(0xf7efe0, 0.96);
+    bg.fillRoundedRect(-bw / 2, -bh / 2, bw, bh, 16);
+    bg.fillTriangle(-13, bh / 2 - 2, 13, bh / 2 - 2, 0, bh / 2 + 18);
+    bg.lineStyle(2, 0xc9b58c, 0.85);
+    bg.strokeRoundedRect(-bw / 2, -bh / 2, bw, bh, 16);
+    const bubbleX = (spots[0]!.x + spots[1]!.x) / 2;
+    const bubbleY = Math.min(spots[0]!.y, spots[1]!.y) - 290;
+    const bubbleContainer = this.add
+      .container(bubbleX, bubbleY, [bg, bubbleText])
+      .setDepth(characterDepth(spots[1]!.y, mapHeight) + 4);
+    this.cueArt(bubbleContainer);
+    this.eavesdropBubble = bubbleContainer;
+    this.eavesdropOverlay = bubbleContainer;
+    this.updateVision(0, true);
+  }
+
+  /** 闪回暖光/散去：只在外圈 26px 屏幕边沿画一道暖色软边，<450ms 淡出自动回收，绝不盖住全屏 CG。 */
+  private flashbackEdgeGlow(ms: number, color: number): void {
+    const { designWidth: w, designHeight: h } = getViewportPlan();
+    const band = 26;
+    const g = this.add.graphics().setScrollFactor(0).setDepth(SCREEN_LAYERS.cut);
+    g.fillStyle(color, 0.42);
+    g.fillRect(0, 0, w, band);
+    g.fillRect(0, h - band, w, band);
+    g.fillRect(0, band, band, h - band * 2);
+    g.fillRect(w - band, band, band, h - band * 2);
+    this.cueArt(g);
+    this.tweens.add({
+      targets: g,
+      alpha: 0,
+      duration: this.reduced ? Math.min(80, ms) : ms,
+      ease: 'Sine.easeOut',
+      onComplete: () => {
+        const index = this.cueArtifacts.indexOf(g);
+        if (index >= 0) this.cueArtifacts.splice(index, 1);
+        if (g.scene) g.destroy();
+      },
+    });
+  }
+
+  private hideClueOverlay(): void {
+    const overlay = this.clueOverlay;
+    if (!overlay) return;
+    this.clueOverlay = null;
+    this.tweens.killTweensOf(overlay);
+    const index = this.cueArtifacts.indexOf(overlay);
+    if (index >= 0) this.cueArtifacts.splice(index, 1);
+    if (overlay.scene) overlay.destroy(true);
   }
 
   private spawnClueOverlay(): void {
@@ -1858,45 +1837,92 @@ export class Ch01KunningScene extends UIScene {
     const plan = getViewportPlan();
     const w = plan.designWidth;
     const h = plan.designHeight;
-    const container = this.add.container(w / 2, h * 0.36).setScrollFactor(0).setDepth(SCREEN_LAYERS.stamp);
-    if (this.textures.exists(KUNNING_ASSET_KEYS.clue)) {
-      const image = this.add.image(0, 0, KUNNING_ASSET_KEYS.clue).setOrigin(0.5, 0.5);
-      const scale = (w * 0.68) / Math.max(1, image.width);
-      image.setDisplaySize(w * 0.68, image.height * scale);
-      container.add(image);
-    } else {
-      const g = this.add.graphics();
-      g.fillStyle(0xf3e3bf, 0.96);
-      g.fillRoundedRect(-210, -250, 420, 500, 18);
-      g.lineStyle(4, 0xb08b4e, 0.9);
-      g.strokeRoundedRect(-210, -250, 420, 500, 18);
-      g.fillStyle(0xb63232, 0.92);
-      g.fillCircle(0, 20, 62);
-      g.fillStyle(0xf3e3bf, 1);
-      g.fillCircle(-26, -4, 30);
-      g.fillCircle(26, -4, 30);
-      g.fillTriangle(-58, 20, 58, 20, 0, 96);
-      container.add(g);
-    }
-    const title = this.add.text(0, -290, '爱心手谕', {
+    const container = this.add.container(0, 0).setScrollFactor(0).setDepth(LAYERS.cg + 2);
+
+    // 全屏半透明暗底（压暗地图；Compose 对话框在 depth 10000，远在卡片之上不受影响）。
+    container.add(this.add.rectangle(0, 0, w, h, 0x0b0e14, 0.66).setOrigin(0, 0));
+
+    const pw = Math.min(540, w * 0.78);
+    const pad = 14;
+    const titleH = 70;
+    const gap = 16;
+    const footerH = 64;
+    const imgW = pw - 56;
+    const hasClueTex = this.textures.exists(KUNNING_ASSET_KEYS.clue);
+    const src = hasClueTex
+      ? (this.textures.get(KUNNING_ASSET_KEYS.clue).getSourceImage() as { width: number; height: number })
+      : { width: 640, height: 800 };
+    const sw = Math.max(1, src.width || 640);
+    const sh = Math.max(1, src.height || 800);
+    const maxImgH = Math.max(240, h - 430 - (pad * 2 + titleH + gap * 2 + footerH));
+    const imageScale = Math.min(imgW / sw, maxImgH / sh);
+    const imgH = Math.round(sh * imageScale);
+    const cardTotalH = pad + titleH + gap + imgH + gap + footerH + pad;
+    // 卡片放在对话框上方（底边 ≤ h - 420），titleTop → imageTop → footerTop 顺序相加，结构上不重叠。
+    const cardTopOnScreen = Math.max(72, h - 420 - cardTotalH);
+    const cardCenterY = cardTopOnScreen + cardTotalH / 2;
+    const cardLocalTop = -cardTotalH / 2;
+    const cardBox = this.add.container(w / 2, cardCenterY);
+
+    const frame = this.add.graphics();
+    frame.fillStyle(0x161c26, 0.97);
+    frame.fillRoundedRect(-pw / 2, cardLocalTop, pw, cardTotalH, 24);
+    frame.lineStyle(3, 0xd9b36c, 0.92);
+    frame.strokeRoundedRect(-pw / 2, cardLocalTop, pw, cardTotalH, 24);
+
+    // 1) 标题区：深朱红横条 + 暖金字，居中在标题区正中。
+    const titleTop = cardLocalTop + pad;
+    frame.fillStyle(0x7a1f1b, 1);
+    frame.fillRoundedRect(-pw / 2 + 10, titleTop, pw - 20, titleH, 14);
+    const title = this.add.text(0, titleTop + titleH / 2, '手谕残页 · 引泉图样', {
       fontFamily: 'sans-serif',
-      fontSize: '44px',
+      fontSize: '30px',
       color: '#ffe6ad',
-      stroke: '#2b1a0c',
-      strokeThickness: 6,
     }).setOrigin(0.5, 0.5);
-    container.add(title);
+    cardBox.add(frame);
+    cardBox.add(title);
+
+    // 2) 图样区：标题区下方 +16px，等比缩放（宽 pw - 56），顶边对齐 imageTop。
+    const imageTop = titleTop + titleH + gap;
+    if (hasClueTex) {
+      const image = this.add
+        .image(0, imageTop, KUNNING_ASSET_KEYS.clue)
+        .setOrigin(0.5, 0)
+        .setScale(imageScale);
+      cardBox.add(image);
+    } else {
+      const paper = this.add.graphics();
+      paper.fillStyle(0xf1e2c2, 1);
+      paper.fillRoundedRect(-imgW / 2, imageTop, imgW, imgH, 8);
+      cardBox.add(paper);
+    }
+
+    // 3) 底注区：footerTop = imageTop + imgH + 16，独立横条写小字。
+    const footerTop = imageTop + imgH + gap;
+    const footerBg = this.add.graphics();
+    footerBg.fillStyle(0x1d2430, 0.96);
+    footerBg.fillRoundedRect(-pw / 2 + 10, footerTop, pw - 20, footerH, 12);
+    const footer = this.add.text(0, footerTop + footerH / 2, '背面朱笔：圈外短线，标示四狮狮口所向', {
+      fontFamily: 'sans-serif',
+      fontSize: '22px',
+      color: '#f2e6cf',
+    }).setOrigin(0.5, 0.5);
+    cardBox.add(footerBg);
+    cardBox.add(footer);
+
+    container.add(cardBox);
     container.setAlpha(0);
     this.clueOverlay = container;
     this.cueArt(container);
-    this.tweens.add({ targets: container, alpha: 1, duration: this.reduced ? 1 : 420 });
+    this.tweens.add({ targets: container, alpha: 1, duration: this.reduced ? 1 : 240 });
   }
 
   private clearCueArtifacts(): void {
     for (const timer of this.cueTimers) timer.remove(false);
     this.cueTimers = [];
     for (const object of this.cueArtifacts) {
-      if (object.scene) object.destroy();
+      this.tweens.killTweensOf(object);
+      if (object.scene) object.destroy(true);
     }
     this.cueArtifacts = [];
     if (this.jiangfeiNpc) {
@@ -1905,8 +1931,21 @@ export class Ch01KunningScene extends UIScene {
       this.jiangfeiNpcPos = null;
     }
     this.clueOverlay = null;
-    this.flashbackOverlay = null;
     this.eavesdropOverlay = null;
+    this.eavesdropSilhouettes = [];
+    this.eavesdropBubble = null;
+    if (this.eavesdropRevealKeys.length > 0) {
+      this.eavesdropRevealKeys = [];
+      if (this.ready) this.updateVision(0, true);
+    }
+    if (this.eavesdropCameraStopped) {
+      this.eavesdropCameraStopped = false;
+      this.eavesdropCamTarget = null;
+      if (this.player.display) {
+        this.cameras.main.startFollow(this.player.display, true, 0.12, 0.12);
+        this.cameras.main.setDeadzone(180, 270);
+      }
+    }
     this.disguiseFlickering = false;
   }
 
@@ -1947,7 +1986,7 @@ export class Ch01KunningScene extends UIScene {
     const tile = this.room.tileSize;
     const aligned = areKunningLionsAligned(state.lions);
 
-    // 4-B 自动大演出：全解后 420ms（转向动画落位）在泉池旁自动开始，不要求按交互。
+    // 4-B 自动大演出：全解后 450ms（转向动画落位）在莲池旁自动开始，不要求按交互。
     if (aligned && !state.bossDefeated && !state.jiangfeiForm && !state.completed && !this.solvedCinematicPlayed) {
       if (this.solvedDetectedAt === 0) this.solvedDetectedAt = this.time.now;
       if (this.time.now - this.solvedDetectedAt >= (this.reduced ? 60 : 450)) {
@@ -2013,7 +2052,7 @@ export class Ch01KunningScene extends UIScene {
       }
     }
 
-    // 4-A 泉池 (edictClue && !lionIntroSeen && !aligned)
+    // 4-A 前庭莲池 (edictClue && !lionIntroSeen && !aligned)
     if (state.edictClue && !state.lionIntroSeen && !aligned && this.puzzles?.nearPool(feet) === true) {
       this.startScript('fountainIntro', () => {
         state.lionIntroSeen = true;
@@ -2032,6 +2071,7 @@ export class Ch01KunningScene extends UIScene {
       this.gatePassArmed = true;
     }
     if (gateDist <= GATE_REACH_TILES * tile) {
+      if (this.tryEdictRejected(false)) return;
       this.triggerYangxinGate(false);
     }
   }
@@ -2072,10 +2112,58 @@ export class Ch01KunningScene extends UIScene {
       }
       return;
     }
+    if (this.tryEdictRejected(forceInteract)) return;
     if (this.gateUnmaskedArmed || forceInteract) {
       this.gateUnmaskedArmed = false;
       this.startScript('gateUnmasked');
     }
+  }
+
+  /**
+   * 「拿着无玺废谕去养心殿门岗被怼」：带 `edictClue` 且未伪装/未变身/未击败蒋妃时靠近偏门播一次。
+   * 纯运行时 latch（`lastEdictRejectedAt` ≥15s 冷却，`init()` 复位），不占 `gateInterrogated`、不写档；
+   * 伪装成太监的玩家照旧落入上面的 `gateInterrogate` 盘问分支。
+   */
+  private tryEdictRejected(forceInteract: boolean): boolean {
+    const state = this.state;
+    if (!state || state.edictClue !== true) return false;
+    const gateDist = distance(this.player.position, this.tilePx(KUNNING_POINTS.yangxinGate));
+    const inRange = gateDist <= GATE_REACH_TILES * this.room.tileSize;
+    const ready = shouldTriggerKunningEdictRejected({
+      edictClue: state.edictClue === true,
+      jiangfeiForm: state.jiangfeiForm === true,
+      bossDefeated: state.bossDefeated === true,
+      disguised: this.enemies?.disguised === true,
+      inRange,
+      busy: !this.canTriggerStory() || this.gateInterrogateBusy,
+      nowMs: this.time.now,
+      lastRejectedAtMs: this.lastEdictRejectedAt,
+    });
+    if (!ready) {
+      // 冷却期内主动按交互也不连弹对话，只给一行短提示（不触发通用 gateUnmasked 连播）。
+      if (
+        forceInteract
+        && inRange
+        && this.enemies?.disguised !== true
+        && !state.jiangfeiForm
+        && !state.bossDefeated
+        && this.lastRejectedInCooldown()
+      ) {
+        this.notify(KUNNING_NOTICES.gateWarn);
+        return true;
+      }
+      return false;
+    }
+    this.lastEdictRejectedAt = this.time.now;
+    this.edictRejectCount += 1;
+    this.gateUnmaskedArmed = false;
+    this.startScript('gateEdictRejected');
+    return true;
+  }
+
+  private lastRejectedInCooldown(): boolean {
+    return this.lastEdictRejectedAt >= 0
+      && this.time.now - this.lastEdictRejectedAt < 15_000;
   }
 
   private completeGatePass(): void {
@@ -2277,6 +2365,7 @@ export class Ch01KunningScene extends UIScene {
     this.questMarkers?.hide();
     this.enemies?.hideAttackFeedback();
     this.highlightRing?.setVisible(false);
+    this.cg?.hide();
     this.alertBar?.hide();
     this.setJoystickVisible(false);
     this.warp = playDreamWarp(this, {
@@ -2463,7 +2552,7 @@ export class Ch01KunningScene extends UIScene {
     if (!this.player || !this.room) return;
     this.visionClock = 0;
     const inCore = this.inPoolCore(this.player.position);
-    // 池心 / 4-A·4-B 演出期间：环境光 2.5 → 8 格，并强制把泉池核心区（及演出时内门/门前）写进 visible/explored。
+    // 池心 / 4-A·4-B 演出期间：环境光 2.5 → 8 格，并强制把莲池核心区（及演出时内门/门前）写进 visible/explored。
     const revealMode = this.poolForceReveal ? 'cinematic' : inCore ? 'core' : 'none';
     if (!force &&
         this.visionMemoRoom === this.room &&
@@ -2489,6 +2578,12 @@ export class Ch01KunningScene extends UIScene {
     }
     if (this.poolForceReveal) {
       for (const key of this.innerRevealKeys) tiles.add(key);
+    }
+    if (this.eavesdropRevealKeys.length > 0) {
+      for (const key of this.eavesdropRevealKeys) {
+        tiles.add(key);
+        this.explored.add(key);
+      }
     }
     let visibleChanged = tiles.size !== this.visible.size;
     if (!visibleChanged) {
@@ -2657,6 +2752,7 @@ export class Ch01KunningScene extends UIScene {
     this.lastActionSource = null;
     this.interactAvailable.value = false;
     this.highlightRing?.setVisible(false);
+    this.cg?.hide();
     this.questMarkers?.hide();
     this.syncHud();
     const payload = this.preview ? { fromKunning: true, preview: true } : { fromKunning: true };
@@ -2784,7 +2880,8 @@ export class Ch01KunningScene extends UIScene {
       this.questMarkers?.hide();
     }
     const action = this.currentAction;
-    if (action && this.highlightRing) {
+    const overlayBusy = this.dialogue !== null || this.openingActive || this.cg?.currentKey != null;
+    if (action && this.highlightRing && !overlayBusy) {
       this.highlightRing.setPosition(action.at.x, action.at.y).setVisible(true);
     } else {
       this.highlightRing?.setVisible(false);
@@ -2838,14 +2935,14 @@ export class Ch01KunningScene extends UIScene {
       rows.push(active('q.kunning.clue', '坤宁宫 · 寻找手谕线索', objective, pt(KUNNING_POINTS.eavesdrop), '西墙拐角'));
       return rows;
     }
-    rows.push(done('q.kunning.clue', '西墙偷听', '墙内谈到了爱心手谕。'));
+    rows.push(done('q.kunning.clue', '西墙偷听', '墙内谈到了废谕与手谕。'));
     if (!s.edictClue) {
       rows.push(active('q.kunning.edict', '翻看废谕', objective, pt(KUNNING_POINTS.wastePile), '废谕堆'));
       return rows;
     }
-    rows.push(done('q.kunning.edict', '废谕堆', '找到画着朱砂爱心的手谕。'));
+    rows.push(done('q.kunning.edict', '废谕手谕', '找到背面画着朱笔引泉图样的手谕残页。'));
     if (!areKunningLionsAligned(s.lions)) {
-      rows.push(active('q.kunning.fountain', '六狮泉池', objective, pt(KUNNING_POINTS.frontPoolCenter), '泉池'));
+      rows.push(active('q.kunning.fountain', '四狮莲池', objective, pt(KUNNING_POINTS.frontPoolCenter), '前庭莲池'));
       return rows;
     }
     if (!s.jiangfeiForm) {
@@ -2862,7 +2959,8 @@ export class Ch01KunningScene extends UIScene {
 
   private canOpenQuests(): boolean {
     return this.ready && !this.warping && !this.expelling && this.pendingBattle === null
-      && !this.openingActive && !this.mapOpen && this.menuModal?.open !== true && this.exitModal?.open !== true
+      && !this.openingActive && this.dialogue === null && this.cg?.currentKey == null
+      && !this.mapOpen && this.menuModal?.open !== true && this.exitModal?.open !== true
       && this.questPanel?.open !== true && this.enemies?.busy !== true;
   }
 
@@ -3195,6 +3293,7 @@ export class Ch01KunningScene extends UIScene {
   }
 
   private async loadSave(save: SaveDataV1): Promise<void> {
+    this.cg?.hide();
     audioDirector.stopAllLoops();
     await restoreSaveFromScene(this, save, { preview: this.preview });
   }
@@ -3203,6 +3302,7 @@ export class Ch01KunningScene extends UIScene {
     if (this.exitModal?.open === true) return;
     this.exitModal = openKitchenExitConfirm(this.mvvm, {
       onTitle: () => {
+        this.cg?.hide();
         void enterModule(this, 'title');
       },
       onClose: () => {
@@ -3255,6 +3355,8 @@ export class Ch01KunningScene extends UIScene {
     this.warping = false;
     this.portrait?.destroy();
     this.portrait = null;
+    this.cg?.destroy();
+    this.cg = null;
     this.chests?.destroy();
     this.chests = null;
     this.puzzles?.destroy();
@@ -3342,7 +3444,12 @@ export class Ch01KunningScene extends UIScene {
     const pos = this.player?.position ?? { x: 0, y: 0 };
     const tile = this.room ? worldToTile(this.room, pos) : null;
     const enemiesDebug = this.enemies?.debug() as Record<string, unknown> | undefined;
-    const puzzleDebug = this.puzzles?.debug() as Record<string, unknown> | undefined;
+    const puzzleDebug = this.puzzles
+      ? {
+          ...(this.puzzles.debug() as Record<string, unknown>),
+          waterConverged: this.puzzles.waterConverged,
+        }
+      : undefined;
     const gardenDebug = this.garden?.debug() as Record<string, unknown> | undefined;
     const form = this.state?.jiangfeiForm === true ? 'jiangfei'
       : this.enemies?.disguised === true ? 'eunuch' : 'zhou';
@@ -3406,6 +3513,10 @@ export class Ch01KunningScene extends UIScene {
         slot: this.enemies?.attackSlot ?? 'attack',
         hidden: this.attackHidden.value,
       },
+      cgKey: this.cg?.currentKey ?? null,
+      highlightRingVisible: this.highlightRing?.visible === true,
+      edictRejectCount: this.edictRejectCount,
+      lastEdictRejectedAt: this.lastEdictRejectedAt,
       dialogue: {
         visible: this.dialogueVisible.value,
         speaker: this.dialogueSpeaker.value,
@@ -3417,6 +3528,7 @@ export class Ch01KunningScene extends UIScene {
         openingActive: this.openingActive,
         pageText: this.dialogue?.pageText ?? '',
         lineIndex: this.dialogue?.state.lineIndex ?? -1,
+        portraitKey: this.portrait?.currentKey ?? null,
       },
       enemies: enemiesDebug ?? null,
       exposure: this.enemies?.exposure ?? 0,

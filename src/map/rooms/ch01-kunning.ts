@@ -6,7 +6,7 @@
  * - `#` 墙 / 建筑 / 宫墙折墙 —— 挡路、挡视线
  * - `.` 可走石面（宫砖主路 / 院落 / 台基 / 廊下）
  * - `~` 可走地毯 / 软质地面（正殿内殿红毯，不挡视线）
- * - `o` 挡路不挡视线：池水、假山、花坛、摊棚、残碑、绿篱、宫灯、废谕堆 / 废匣、树座、石狮座（sightBlockers 只含 `#`）
+ * - `o` 挡路不挡视线：池水、太湖石、花缸、残碑、绿篱、石宫灯、废谕堆 / 废匣、树冠根区、石狮座、香炉瑞鹤（sightBlockers 只含 `#`）
  * - `=` 门洞门槛（常开：ciningDoor / 西门月门 / 东门月门 / 外门；动态：inner 与 yangxin）
  * - `P` 出生点（全图唯一，(32,86)，朝上；即南入口·承露夹道中央、返回慈宁宫的交互点同格）
  *
@@ -22,37 +22,37 @@
  *
  * ## 分区（KUNNING_ZONES，rect = [c0,r0,c1,r1] 闭区间）
  * 1) southEntrance 南入口·承露夹道 [28,84]-[36,87]
- * 2) southStreet 外廓南横街 [6,74]-[58,83]
- * 3) hydrangeaCourt 西南海棠影壁院 [6,56]-[20,72]
- * 4) westAlley 西宫墙外巷·偷听角 [10,34]-[19,56]
- * 5) backlane 东南值房后巷 [44,60]-[58,73]
- * 6) edictCourt 东宫墙外巷·御笔废谕偏院 [44,36]-[62,58]
- * 7) yangxinAlley 养心殿偏门·长夹道 [50,18]-[63,34]
- * 8) forecourt 坤宁宫前庭·外院/东西回廊 [20,22]-[44,61]
- * 9) poolCore 前庭核心·六狮泉池 [24,36]-[40,52]
+ * 2) southStreet 外廓南横街 [7,74]-[57,83]
+ * 3) hydrangeaCourt 西南海棠影壁院 [7,57]-[18,73]
+ * 4) westAlley 西宫墙外巷·偷听角 [7,34]-[18,55]
+ * 5) backlane 东南值房后巷 [46,60]-[60,72]
+ * 6) edictCourt 东宫墙外巷·御笔废谕偏院 [46,36]-[60,58]
+ * 7) yangxinAlley 养心殿偏门·长夹道 [50,18]-[60,34]
+ * 8) forecourt 坤宁宫前庭·外院 / 东西回廊 [21,23]-[43,60]
+ * 9) poolCore 前庭核心·四狮莲池 [25,34]-[39,54]
  * 10) innerGate 正殿内门 [28,16]-[36,22]
- * 另有未单列分区的中央轴夹道（rows 62–74 cols 29–35，外门宽 3 格 cols 31–33 row 61）
- * 与东侧折巷（cols 60–62 rows 35–62，连接长夹道南口、废谕偏院东口与值房后巷）。
+ * 另有中央轴夹道（rows 62–73 cols 29–35，外门 cols 31–33 row 61）与东侧外巷（cols 58–60 rows 34–72）。
  *
- * ## 关键路线（全部从 spawn [32,86] 起连通；门全关时除正殿内门后之外全可达）
- * - 南入口 → 南横街：row 83 cols 29–35 → 街面 rows 75–82 cols 7–57。
- * - 南横街三个岔口：西 cols 10–14 row 74 → 海棠影壁院南口 row 73 cols 10–14；
- *   中 cols 29–35 row 74 → 中轴夹道 rows 62–74 → 外门 cols 31–33 row 61 → 前庭；
- *   东 cols 48–52 row 74 → 值房后巷 rows 60–73。
- * - 海棠影壁院北口 row 56 cols 12–15 → 西宫墙外巷 rows 35–55 → 西门月门 cols 19–20 rows 39–41 → 前庭西回廊。
- * - 值房后巷 north 门洞 row 59 cols 50–52 → 废谕偏院；值房后巷东口 rows 60–62 cols 58–62 → 东侧折巷；
- *   折巷向北 rows 35–59 cols 60–62 → 长夹道南口 row 34 cols 60–62；折巷中段 row 47–49 cols 59 → 废谕偏院东口。
- * - 废谕偏院北口 row 36 cols 53–55 → 长夹道南口西支 row 34 cols 53–55；西门月门 cols 44–45 rows 39–41 → 前庭东回廊。
- * - 前庭外院环状：rows 23–35 北院、rows 53–60 南院、cols 21–23 西回廊、cols 41–43 东回廊；
- *   泉池内圈 rows 36–52 cols 24–40 的石台 / 池心石桥不设巡逻。
- * - 正殿内门：先走到 [32,23]，innerOpen=true 后穿过 cols 30–34 rows 21–22 进入 rows 16–20 殿内。
- * - 养心殿偏门：长夹道 rows 19–33 cols 51–62，两段折墙（row 23 cols 51–55 与 row 27 cols 58–62）
- *   形成之字路；北端 row 18 cols 55–57 为 yangxin 门格，交互点 [56,20]，两名剧情哨兵在 [54,20]/[58,20]。
+ * ## 关键路线（全部从 spawn [32,86] 起连通；门全关时仅正殿内殿 35 格不可达）
+ * - 南入口 → 南横街：row 83 cols 29–35 → 南横街 rows 74–83 cols 7–57（中轴御路 `s` 纵向贯通，两侧暖灰 `o` 砖）。
+ * - 南横街三个北向岔口（row 73 墙门洞）：西 cols 11–14 → 海棠影壁院南口；中 cols 29–35 → 中轴夹道与外门；
+ *   东 cols 49–52 → 值房后巷。
+ * - 海棠影壁院：L 形影壁折墙（col 8 rows 64–67 与 row 67 cols 8–11，朱墙黛帽），中轴步廊 cols 12–13 贯通南北；
+ *   北口 row 56 cols 12–15 → 西巷 rows 34–55 → 西月门 cols 19–20 rows 39–41 → 前庭西回廊。
+ * - 偷听角：墙内房 cols 15–18 × rows 49–53 全为可走 `.`；西墙 col 14（[14,51] `#` 贴墙偷听位），南口 row 54 cols 16–18。
+ * - 值房后巷北向门 row 59 cols 50–53（及东外巷 cols 58–60 row 59）→ 废谕偏院；废谕偏院东外巷 cols 58–60 向北
+ *   直通长夹道南口 row 35（cols 52–55 与 cols 58–60 两口）；东西月门 cols 44–45 rows 39–41 → 前庭东回廊。
+ * - 前庭环状院落：北院 rows 27–34、南院 rows 55–60、西回廊 cols 21–23 与东回廊 cols 41–43（`m` 廊板）；
+ *   东西莲池 cols 27–30 / 34–37 × rows 39–49（水面 `w`），中央御桥 cols 31–33 rows 37–51（`b`），四狮在
+ *   [29,37]/[35,37]/[35,51]/[29,51]，四渠与四碗均在干砖 `.`（`s/o/t`）上。
+ * - 正殿内门：先到 [32,23] 台基，innerOpen=true 后穿过 cols 30–34 rows 21–22 进入 rows 16–20 殿内。
+ * - 养心殿偏门：长夹道 rows 19–34 cols 51–60，之字折墙 row 25 cols 51–56（东口 57–60）与 row 30 cols 55–60
+ *   （西口 51–54）形成之字路；北端 row 18 cols 55–57 为 yangxin 门格，交互点 [56,20]，哨兵 [54,20]/[58,20]。
  *
  * ## 地表（KUNNING_TERRAIN，与 ascii 同 64×88，一格一码）
  * `x` 实体墙/屋面 · `s` 宫砖主路 · `o` 暖灰砖院落 · `g` 草土 · `f` 花径 · `w` 水面 ·
- * `b` 池心石台/石桥 · `d` 门槛门洞 · `t` 台基/回廊 · `m` 廊下石板。
- * 墙格恒 `x`；水格恒 `w`（泉池 54 格）；门格恒 `d`。
+ * `b` 中央御桥 · `d` 门槛门洞 · `t` 汉白玉台基/干岸 · `m` 回廊石板。
+ * 墙格恒 `x`；水格恒 `w`（东西莲池共 88 格）；门格恒 `d`；`g` 只用于贴墙花圃/树池（白石牙石围边，不用 `f`）。
  *
  * ## 维护方式
  * 直接编辑本文件的 `KUNNING_ROOM_ASCII` / `KUNNING_TERRAIN` 与下面的常量表；
@@ -91,76 +91,76 @@ export const KUNNING_ROOM_ASCII: readonly string[] = [
   '################################################################',
   '################################################################',
   '################################################################',
-  '#############################.......############################',
-  '#############################..~~~..############################',
-  '#############################..~~~..###################===######',
-  '#############################..~~~..###############o...........#',
-  '#############################..~~~..###############o.........o.#',
-  '##############################=====################.........ooo#',
-  '##############################=====################.........ooo#',
-  '######################o...................o#############.......#',
-  '#####################ooo.................ooo#######............#',
-  '#####################ooo.................ooo#######.......ooo..#',
-  '#####################.o..ooo.........ooo....#######............#',
-  '#####################....ooo.........ooo....#######.......######',
-  '#####################oo...................oo#######............#',
-  '#####################oo...................oo#######..o.........#',
-  '#####################oo...................oo#######.ooo.o......#',
-  '#####################.......................#######.ooo.o.....o#',
-  '#####################.......................#######...........o#',
-  '#####################oo...ooo.............oo#######............#',
-  '#####################oo...ooo.............oo#########...####...#',
-  '##########.........##oo....o..............oo#########...####...#',
-  '##########o........##.......................#########...####...#',
-  '##########o........##.......................##.............#...#',
-  '##########...ooo...##.....oo...o.o...oo.....##.............#...#',
-  '##########.........==.....oo.o.o.o.o.oo.....==.............#...#',
-  '##########.........==.....oo...o.o...oo.....==oo...........#...#',
-  '##########.........==.......................==oo...........#...#',
-  '##########........o##.......................##...###..####.#...#',
-  '##########........o##.....oo...o.o...oo.....##...#oo.....#.#...#',
-  '##########.........##.....oo.o.o.o.o.oo.....##...#oo.....#.#...#',
-  '##########....ooo..##.....oo...o.o...oo.....##...#....ooo#.#...#',
-  '##########.........##.......................##........ooo#.#...#',
-  '##########.........##.......................##...........#.#...#',
-  '##########.........##.....oo...o.o...oo.....##...#.......#.#...#',
-  '##########.........##.....oo.o.o.o.o.oo.....##...#.......#.#...#',
-  '##########ooo.#....##.....oo...o.o...oo.....##...#.........#...#',
-  '##########....#....##.......................##...#....o....#...#',
-  '##########....#....##.......................##...#....o..#.#...#',
-  '##########.........##.......................##...#.......#.#...#',
-  '##########.........##.......................##.o.###..####.#...#',
-  '##########.........##....ooo.........ooo....##.o.oo........#...#',
-  '############o...#####....ooo.........ooo....##...oo.ooo....#...#',
-  '#######....#o..#....#.o...................o.##.............#...#',
-  '#######....#...#....#ooo.................ooo##.............#...#',
-  '#######....#...#....#ooo.................ooo######...######....#',
-  '#######....#..o#....#.......................#...........o......#',
-  '#######.......o.....###########===###########...........o......#',
-  '###########.....#############.......#########..................#',
-  '#######.............#########.......#########.............######',
-  '#######.............#########.......#########..oo.........######',
-  '#######...#.....#...#########.......#########..oo.........######',
-  '#######...#.....#...#########o.....o#########.............######',
-  '#######...#..o..#...#########o.....o#########.............######',
-  '###########.ooo.#############.......#########...ooo..oo...######',
-  '#######...#.ooo.#...#########.......#########........oo...######',
-  '#######...#..o..#...#########.......#########.............######',
-  '#######...#.....#...#########o.....o#########.............######',
-  '#######.............#########o.....o#########.............######',
-  '##########.....##############.......#########.............######',
-  '##########.....##############.......############.....###########',
-  '#######.o.............o.............o.....................######',
-  '#######.o........ooo..o.............o.....................######',
-  '#######.ooo...................................ooo.......o.######',
-  '#######..........................oo.....................o.######',
-  '#######...........oo.............oo.......................######',
-  '#######..ooo......oo..........ooooo........oo.............######',
-  '#######...........oo.......................oo.............######',
-  '#######....................................oo.............######',
-  '#############################.......############################',
-  '#############################o.....o############################',
-  '#############################o.....o############################',
+  '#############################.~~~~~.############################',
+  '#############################.~~~~~.############################',
+  '#############################.~~~~~.###################===######',
+  '#############################.~~~~~.###############..........###',
+  '#############################.~~~~~.###############..........###',
+  '##############################=====################.o.......o###',
+  '##############################=====################.o.......o###',
+  '#####################...ooo.ooo...ooo.ooo...#######oo........###',
+  '#####################....o..ooo...ooo..o....#######oo........###',
+  '#####################.oooo..ooo...ooo..oooo.#############....###',
+  '#####################.ooooo...........ooooo.#######..........###',
+  '#####################.oooooo.........oooooo.#######..........###',
+  '#####################.oooooo.........oooooo.#######.......ooo###',
+  '#####################.oooooo.........oooooo.#######.......ooo###',
+  '#####################.oooooo.........oooooo.#######....#########',
+  '#####################..oooo...........oooo..#######..........###',
+  '#####################.....o...........o.....#######..........###',
+  '#####################...oooo.........oooo...#######..........###',
+  '#######.o..........##.......................#######..........###',
+  '#######.o........oo##.......................########....##...###',
+  '#######..........oo##oo...................oo##oo.............###',
+  '#######.o..........##oo......o.....o......oo##...............###',
+  '#######ooo.........##oo...................oo##...............###',
+  '#######............==......oooo...oooo......==...............###',
+  '#######ooo.........==.ooo..oooo...oooo..ooo.==.oo###...###...###',
+  '#######oooo........==.ooo..oooo...oooo..ooo.==.oo#.......#...###',
+  '#######oooo........##.ooo..oooo...oooo..ooo.##...#.......#...###',
+  '#######oooo........##......oooo...oooo......##...#oo.#####...###',
+  '#######ooo.......oo##......oooo...oooo......##oo.#oo.....#...###',
+  '#######..........oo##......oooo...oooo......##oo......ooo#...###',
+  '#######.o..........##......oooo...oooo......##........ooo#...###',
+  '#######ooo.........##......oooo...oooo......##.............oo###',
+  '#######.......#######......oooo...oooo......##...#.........oo###',
+  '#######.......#....##......oooo...oooo......##...#...........###',
+  '#######.......#....##.......................##...#.......#...###',
+  '#######.o.....#....##........o.....o........##...#.......#...###',
+  '#######oo.....#....##.......................##...#.......#...###',
+  '#######ooo....#....##.......................##...###...###...###',
+  '#######.......##...##.oo.................oo.##...oo....oo....###',
+  '#######............##oooo...............oooo##o..oo....oo....###',
+  '############....#####ooooo.............ooooo##o.............o###',
+  '#######oooo........##ooooo.ooo.....ooo.ooooo##..............o###',
+  '#######ooooo.......##ooooo.ooo.....ooo.ooooo##...............###',
+  '#######ooooo.......##......ooo.....ooo......######....####o..###',
+  '#######ooooo....o..##.......................##..........oooo.###',
+  '#######ooooo.......############===############.........ooooo.###',
+  '#######oooo........##########.......##########.........ooooo.###',
+  '#######............##########.......##########...o.....ooooo.###',
+  '#######.#..........##########.......##########..ooo..........###',
+  '#######.#..........##########.......##########..ooo.....oo...###',
+  '#######.#......oo..##########.......##########..ooo....oooo..###',
+  '#######.####..oooo.##########.......##########........ooooo..###',
+  '#######.......ooooo##########.......##########.........oooo..###',
+  '#######.o.....ooooo##########.......##########.........ooo...###',
+  '#######ooo....ooooo##########.......##########...............###',
+  '#######oooo....oooo##########.......##########...............###',
+  '#######ooo.........##########.......##########...............###',
+  '###########....##############.......#############....###########',
+  '#######........ooo........................................######',
+  '#######........ooo..............................ooo.......######',
+  '#######.o.o.....................................ooo.......######',
+  '#######..ooo..............................................######',
+  '#######.o.................................................######',
+  '#######...................................................######',
+  '#######................o..................................######',
+  '#######................o...o.........o....................######',
+  '#######...............ooo..o.........o....................######',
+  '#######.....................ooo...ooo.....................######',
+  '#############################oo...oo############################',
+  '#############################oo...oo############################',
   '#############################...P...############################',
   '###############################===##############################',
 ];
@@ -184,76 +184,76 @@ export const KUNNING_TERRAIN: readonly string[] = [
   'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx',
   'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx',
   'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxtttttttxxxxxxxxxxxxxxxxxxxxxxxxxxxx',
-  'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxttmmmttxxxxxxxxxxxxxxxxxxxxxxxxxxxx',
-  'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxttmmmttxxxxxxxxxxxxxxxxxxxdddxxxxxx',
-  'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxttmmmttxxxxxxxxxxxxxxxoosssssssooox',
-  'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxttmmmttxxxxxxxxxxxxxxxoosssssssooox',
-  'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxdddddxxxxxxxxxxxxxxxxoosssssssooox',
-  'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxdddddxxxxxxxxxxxxxxxxoooooooooooox',
-  'xxxxxxxxxxxxxxxxxxxxxxooooooooosssoooooooooxxxxxxxxxxxxxooooooox',
-  'xxxxxxxxxxxxxxxxxxxxxoooooooooosssooooooooooxxxxxxxoooooooooooox',
-  'xxxxxxxxxxxxxxxxxxxxxoooooooooosssooooooooooxxxxxxxoooooooooooox',
-  'xxxxxxxxxxxxxxxxxxxxxooofffffffsssfffffffoooxxxxxxxoooooooooooox',
-  'xxxxxxxxxxxxxxxxxxxxxooofffffffsssfffffffoooxxxxxxxoooooooxxxxxx',
-  'xxxxxxxxxxxxxxxxxxxxxoooooooooosssooooooooooxxxxxxxggoooooooooox',
-  'xxxxxxxxxxxxxxxxxxxxxoooooooooosssooooooooooxxxxxxxggoooooooooox',
-  'xxxxxxxxxxxxxxxxxxxxxoooooooooosssooooooooooxxxxxxxggoooooooooox',
-  'xxxxxxxxxxxxxxxxxxxxxoooooooooosssooooooooooxxxxxxxggoooooooooox',
-  'xxxxxxxxxxxxxxxxxxxxxooofffffffsssfffffffoooxxxxxxxggoooooooooox',
-  'xxxxxxxxxxxxxxxxxxxxxooofffffffsssfffffffoooxxxxxxxggoooooooooox',
-  'xxxxxxxxxxxxxxxxxxxxxoooooooooosssooooooooooxxxxxxxxxsssxxxxsssx',
-  'xxxxxxxxxxggoooooooxxoooooooooosssooooooooooxxxxxxxxxsssxxxxsssx',
-  'xxxxxxxxxxggoooooooxxmmmtttttttttttttttttmmmxxxxxxxxxsssxxxxsssx',
-  'xxxxxxxxxxggoooooooxxmmmtttttttttttttttttmmmxxggggggggggggoxsssx',
-  'xxxxxxxxxxggoooooooxxmmmttwwbbbwbwbbbwwttmmmxxggggggggggggoxsssx',
-  'xxxxxxxxxxggoooooooddmmmttwwbbbwbwbbbwwttmmmddfffgggggggggoxsssx',
-  'xxxxxxxxxxggoooooooddmmmttwwbbbwbwbbbwwttmmmddfffgggggggggoxsssx',
-  'xxxxxxxxxxggoooooooddmmmttbbbbbbbbbbbbbttmmmddfffgggggggggoxsssx',
-  'xxxxxxxxxxggoooooooxxmmmttbbbbbbbbbbbbbttmmmxxgggxxxffxxxxoxsssx',
-  'xxxxxxxxxxggoooooooxxmmmttwwbbbwbwbbbwwttmmmxxgggxoooooooxoxsssx',
-  'xxxxxxxxxxggoooooooxxmmmttwwbbbwbwbbbwwttmmmxxgggxoooooooxoxsssx',
-  'xxxxxxxxxxggoooooooxxmmmttwwbbbwbwbbbwwttmmmxxgggxoooooooxoxsssx',
-  'xxxxxxxxxxggoooooooxxmmmttbbbbbbbbbbbbbttmmmxxgggfoooooooxoxsssx',
-  'xxxxxxxxxxggoooooooxxmmmttbbbbbbbbbbbbbttmmmxxgggfoooooooxoxsssx',
-  'xxxxxxxxxxggoooooooxxmmmttwwbbbwbwbbbwwttmmmxxgggxoooooooxoxsssx',
-  'xxxxxxxxxxggoooooooxxmmmttwwbbbwbwbbbwwttmmmxxgggxoooooooxoxsssx',
-  'xxxxxxxxxxggooxooooxxmmmttwwbbbwbwbbbwwttmmmxxgggxooooooofoxsssx',
-  'xxxxxxxxxxggooxooooxxmmmtttttttttttttttttmmmxxgggxooooooofoxsssx',
-  'xxxxxxxxxxggooxooooxxmmmtttttttttttttttttmmmxxgggxoooooooxoxsssx',
-  'xxxxxxxxxxggoooffooxxmmmooooooosssooooooommmxxgggxoooooooxoxsssx',
-  'xxxxxxxxxxggoooffooxxmmmooooooosssooooooommmxxgggxxxffxxxxoxsssx',
-  'xxxxxxxxxxggoooffooxxmmmfffffffsssfffffffmmmxxggggggggggggoxsssx',
-  'xxxxxxxxxxxxssssxxxxxmmmfffffffsssfffffffmmmxxgggggffgggggoxsssx',
-  'xxxxxxxggggxoooxggggxmmmooooooosssooooooommmxxgggggffgggggoxsssx',
-  'xxxxxxxggggxoooxggggxmmmooooooosssooooooommmxxggggggggggggoxooox',
-  'xxxxxxxggggxoooxggggxmmmooooooosssooooooommmxxxxxxsssxxxxxxsooox',
-  'xxxxxxxggggxoooxggggxmmmooooooosssooooooommmxooooooooooooossooox',
-  'xxxxxxxggggoooooggggxxxxxxxxxxxdddxxxxxxxxxxxooooooooooooossooox',
-  'xxxxxxxxxxxfffffxxxxxxxxxxxxxsssssssxxxxxxxxxosssssssssssossooox',
-  'xxxxxxxoooooooooooooxxxxxxxxxsssssssxxxxxxxxxoooooooooooooxxxxxx',
-  'xxxxxxxoooooooooooooxxxxxxxxxsssssssxxxxxxxxxoooooooooooooxxxxxx',
-  'xxxxxxxgggxfffffxgggxxxxxxxxxsssssssxxxxxxxxxoooooooooooooxxxxxx',
-  'xxxxxxxgggxfffffxgggxxxxxxxxxsssssssxxxxxxxxxoooooossssssoxxxxxx',
-  'xxxxxxxgggxfffffxgggxxxxxxxxxsssssssxxxxxxxxxoooooooooooooxxxxxx',
-  'xxxxxxxxxxxfffffxxxxxxxxxxxxxsssssssxxxxxxxxxoooooooooooooxxxxxx',
-  'xxxxxxxoooxfffffxoooxxxxxxxxxsssssssxxxxxxxxxoooooooooooooxxxxxx',
-  'xxxxxxxoooxfffffxoooxxxxxxxxxsssssssxxxxxxxxxoooooooooooooxxxxxx',
-  'xxxxxxxoooxfffffxoooxxxxxxxxxsssssssxxxxxxxxxoooooooooooooxxxxxx',
-  'xxxxxxxoooofffffooooxxxxxxxxxsssssssxxxxxxxxxoooooooooooooxxxxxx',
-  'xxxxxxxxxxsssssxxxxxxxxxxxxxxsssssssxxxxxxxxxoooooooooooooxxxxxx',
-  'xxxxxxxxxxsssssxxxxxxxxxxxxxxsssssssxxxxxxxxxxxxsssssxxxxxxxxxxx',
-  'xxxxxxxoooooooofffffffooooooooooooooooooooooooooooooooooooxxxxxx',
-  'xxxxxxxoooooooooooooooooooooooooooooooooooooooooooooooooooxxxxxx',
-  'xxxxxxxoooooooooooooooooooooooooooooooooooooooooooooooooooxxxxxx',
-  'xxxxxxxsssssssssssssssssssssssssssssssssssssssssssssssssssxxxxxx',
-  'xxxxxxxsssssssssssssssssssssssssssssssssssssssssssssssssssxxxxxx',
-  'xxxxxxxoooooooooooooooooooooooooooooooooofffffooooooooooooxxxxxx',
-  'xxxxxxxoooooooooooooooooooooooooooooooooooooooooooooooooooxxxxxx',
-  'xxxxxxxoooooooooooooooooooooooooooooooooooooooooooooooooooxxxxxx',
-  'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxsssssssxxxxxxxxxxxxxxxxxxxxxxxxxxxx',
-  'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxsssssssxxxxxxxxxxxxxxxxxxxxxxxxxxxx',
-  'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxsssssssxxxxxxxxxxxxxxxxxxxxxxxxxxxx',
-  'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxsssssssxxxxxxxxxxxxxxxxxxxxxxxxxxxx',
+  'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxtttttttxxxxxxxxxxxxxxxxxxxxxxxxxxxx',
+  'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxtttttttxxxxxxxxxxxxxxxxxxxdddxxxxxx',
+  'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxtttttttxxxxxxxxxxxxxxxooooooooooxxx',
+  'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxtttttttxxxxxxxxxxxxxxxooooooooooxxx',
+  'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxdddddxxxxxxxxxxxxxxxxooooooooooxxx',
+  'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxdddddxxxxxxxxxxxxxxxxooooooooooxxx',
+  'xxxxxxxxxxxxxxxxxxxxxmmmtttttttttttttttttmmmxxxxxxxooooooooooxxx',
+  'xxxxxxxxxxxxxxxxxxxxxmmmtttttttttttttttttmmmxxxxxxxooooooooooxxx',
+  'xxxxxxxxxxxxxxxxxxxxxmmmtttttttttttttttttmmmxxxxxxxxxxxxxooooxxx',
+  'xxxxxxxxxxxxxxxxxxxxxmmmtttttttttttttttttmmmxxxxxxxooooooooooxxx',
+  'xxxxxxxxxxxxxxxxxxxxxmmmoooooosssssoooooommmxxxxxxxooooooooooxxx',
+  'xxxxxxxxxxxxxxxxxxxxxmmmoooooosssssoooooommmxxxxxxxooooooooooxxx',
+  'xxxxxxxxxxxxxxxxxxxxxmmmoooooosssssoooooommmxxxxxxxooooooooooxxx',
+  'xxxxxxxxxxxxxxxxxxxxxmmmoooooosssssoooooommmxxxxxxxooooxxxxxxxxx',
+  'xxxxxxxxxxxxxxxxxxxxxmmmoooooosssssoooooommmxxxxxxxooooooooooxxx',
+  'xxxxxxxxxxxxxxxxxxxxxmmmggggoosssssooggggmmmxxxxxxxooooooooooxxx',
+  'xxxxxxxxxxxxxxxxxxxxxmmmggggoosssssooggggmmmxxxxxxxooooooooooxxx',
+  'xxxxxxxooooooooooooxxmmmggggoosssssooggggmmmxxxxxxxooooooooooxxx',
+  'xxxxxxxgggoooooooooxxmmmoootttssssstttooommmxxxxxxxxooooxxoooxxx',
+  'xxxxxxxgggoooooooooxxmmmoootttssssstttooommmxxoooooooooooooooxxx',
+  'xxxxxxxgggoooooooooxxmmmooottttbbbttttooommmxxoooooooooooooooxxx',
+  'xxxxxxxgggoooooooooxxmmmooottttbbbttttooommmxxoooooooooooooooxxx',
+  'xxxxxxxgggoooooooooddmmmooowwwwbbbwwwwooommmddoooooooooooooooxxx',
+  'xxxxxxxooooooooooooddmmmooowwwwbbbwwwwooommmddoooxxxoooxxxoooxxx',
+  'xxxxxxxooooooooooooddmmmooowwwwbbbwwwwooommmddoooxoooooooxoooxxx',
+  'xxxxxxxooooooooooooxxmmmooowwwwbbbwwwwooommmxxoooxoooooooxoooxxx',
+  'xxxxxxxooooooooooooxxmmmooowwwwbbbwwwwooommmxxoooxoooxxxxxoooxxx',
+  'xxxxxxxooooooooooooxxmmmooowwwwbbbwwwwooommmxxoooxoooooooxoooxxx',
+  'xxxxxxxgggoooooooooxxmmmooowwwwbbbwwwwooommmxxoooooooooooxoooxxx',
+  'xxxxxxxgggoooooooooxxmmmooowwwwbbbwwwwooommmxxoooooooooooxoooxxx',
+  'xxxxxxxgggoooooooooxxmmmooowwwwbbbwwwwooommmxxoooooooooooooooxxx',
+  'xxxxxxxgggooooxxxxxxxmmmooowwwwbbbwwwwooommmxxoooxoooooooooooxxx',
+  'xxxxxxxoooooooxooooxxmmmooowwwwbbbwwwwooommmxxoooxoooooooooooxxx',
+  'xxxxxxxoooooooxooooxxmmmooottttbbbttttooommmxxoooxoooooooxoooxxx',
+  'xxxxxxxoooooooxooooxxmmmooottttbbbttttooommmxxoooxoooooooxoooxxx',
+  'xxxxxxxgggooooxooooxxmmmttttttsssssttttttmmmxxoooxoooooooxoooxxx',
+  'xxxxxxxgggooooxooooxxmmmttttttsssssttttttmmmxxoooxxxoooxxxoooxxx',
+  'xxxxxxxgggooooxxoooxxmmmttttttsssssttttttmmmxxoooooooooooooooxxx',
+  'xxxxxxxooooooooooooxxmmmoooooosssssoooooommmxxoooooooooooooooxxx',
+  'xxxxxxxxxxxxssssxxxxxmmmoooooosssssoooooommmxxoooooooooooooooxxx',
+  'xxxxxxxooooooooooooxxmmmoooooosssssoooooommmxxoooooooooooooooxxx',
+  'xxxxxxxooooooooooooxxmmmoooooosssssoooooommmxxoooooooooooooooxxx',
+  'xxxxxxxoooooooooggoxxmmmoooooosssssoooooommmxxxxxxooooxxxxoooxxx',
+  'xxxxxxxoooooooooggoxxmmmoooooosssssoooooommmxxoooooooooooooooxxx',
+  'xxxxxxxoooooooooggoxxxxxxxxxxxxdddxxxxxxxxxxxxoooooooooooooooxxx',
+  'xxxxxxxooooooooooooxxxxxxxxxxosssssoxxxxxxxxxxoooooooooooooooxxx',
+  'xxxxxxxooooooooooooxxxxxxxxxxosssssoxxxxxxxxxxoogggooooooooooxxx',
+  'xxxxxxxoxooooooooooxxxxxxxxxxosssssoxxxxxxxxxxoogggooooooooooxxx',
+  'xxxxxxxoxooooooooooxxxxxxxxxxosssssoxxxxxxxxxxoogggooooooooooxxx',
+  'xxxxxxxoxooooooooooxxxxxxxxxxosssssoxxxxxxxxxxoogggooooooooooxxx',
+  'xxxxxxxoxxxxoooooooxxxxxxxxxxosssssoxxxxxxxxxxoooooooooooooooxxx',
+  'xxxxxxxooooooooggggxxxxxxxxxxosssssoxxxxxxxxxxoooooooooooooooxxx',
+  'xxxxxxxggggooooggggxxxxxxxxxxosssssoxxxxxxxxxxoooooooooooooooxxx',
+  'xxxxxxxggggooooggggxxxxxxxxxxosssssoxxxxxxxxxxoooooooooooooooxxx',
+  'xxxxxxxggggooooggggxxxxxxxxxxosssssoxxxxxxxxxxoooooooooooooooxxx',
+  'xxxxxxxggggooooggggxxxxxxxxxxosssssoxxxxxxxxxxoooooooooooooooxxx',
+  'xxxxxxxxxxxooooxxxxxxxxxxxxxxsssssssxxxxxxxxxxxxxooooxxxxxxxxxxx',
+  'xxxxxxxooooooooooooooooooooooosssssoooooooooooooooooooooooxxxxxx',
+  'xxxxxxxooooooooooooooooooooooosssssoooooooooooooooooooooooxxxxxx',
+  'xxxxxxxoggggoooooooooooooooooosssssoooooooooooooooooooooooxxxxxx',
+  'xxxxxxxoggggoooooooooooooooooosssssoooooooooooooooooooooooxxxxxx',
+  'xxxxxxxoggggoooooooooooooooooosssssoooooooooooooooooooooooxxxxxx',
+  'xxxxxxxoggogoooooooooooooooooosssssoooooooooooooooooooooooxxxxxx',
+  'xxxxxxxooooooooooooooooooooooosssssoooooooooooooooooooooooxxxxxx',
+  'xxxxxxxooooooooooooooooooooooosssssoooooooooooooooooooooooxxxxxx',
+  'xxxxxxxooooooooooooooooooooooosssssoooooooooooooooooooooooxxxxxx',
+  'xxxxxxxooooooooooooooooooooooosssssoooooooooooooooooooooooxxxxxx',
+  'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxosssssoxxxxxxxxxxxxxxxxxxxxxxxxxxxx',
+  'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxosssssoxxxxxxxxxxxxxxxxxxxxxxxxxxxx',
+  'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxosssssoxxxxxxxxxxxxxxxxxxxxxxxxxxxx',
   'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxdddxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx',
 ];
 
@@ -287,7 +287,7 @@ export interface KunningPoints {
   readonly spawn: KunningTile;
   /** 返回慈宁宫的交互点 [32,86]（与 spawn 同格；门洞在 row 87 cols 31–33，交互半径 1.5 格）。 */
   readonly ciningReturn: KunningTile;
-  /** 六狮泉池中心 [32,44]（池心石桥上，可站）。 */
+  /** 前庭四狮莲池中心 [32,44]（中央御桥上，可站）。 */
   readonly frontPoolCenter: KunningTile;
   /** 正殿内门交互 / 触发点 [32,22]（门格中心；全开基准为 `=`，内门关时是 `#`，玩家站 [32,23] 交互）。 */
   readonly innerGate: KunningTile;
@@ -305,11 +305,11 @@ export interface KunningPoints {
   readonly wastePile: KunningTile;
   /** 3 份可翻看废稿的站位/交互点（依次：回字内院 NW、西外廊、南外廊，均贴 draft-box）。 */
   readonly drafts: readonly [KunningTile, KunningTile, KunningTile];
-  /** 6 尊石狮座 `o` 格，顺序 upperLeft, upperRight, middleLeft, middleRight, lowerLeft, lowerRight。 */
-  readonly lions: readonly [KunningTile, KunningTile, KunningTile, KunningTile, KunningTile, KunningTile];
-  /** 南横街西侧安全角落 [10,79]（绿篱后的死角，突围战撤退落点）。 */
+  /** 4 尊石狮座 `o` 格，顺序 northWest, northEast, southEast, southWest（与 KUNNING_LION_ORDER 一致）。 */
+  readonly lions: readonly [KunningTile, KunningTile, KunningTile, KunningTile];
+  /** 南横街西侧安全角落 [10,79]（贴墙死角，突围战撤退落点）。 */
   readonly southWestSafe: KunningTile;
-  /** Boss 战败重来落点 [32,50]（泉池池心石桥南段，可站）。 */
+  /** Boss 战败重来落点 [32,50]（前庭中央御桥南段，可站）。 */
   readonly bossDefeatRespawn: KunningTile;
 }
 
@@ -325,7 +325,7 @@ export const KUNNING_POINTS: KunningPoints = {
   eavesdropWall: [14, 51],
   wastePile: [56, 47],
   drafts: [[52, 44], [46, 39], [51, 56]],
-  lions: [[29, 39], [35, 39], [29, 44], [35, 44], [29, 49], [35, 49]],
+  lions: [[29, 37], [35, 37], [35, 51], [29, 51]],
   southWestSafe: [10, 79],
   bossDefeatRespawn: [32, 50],
 };
@@ -340,87 +340,106 @@ export interface KunningZone {
 /** 10 个分区（rect = [c0,r0,c1,r1] 闭区间，覆盖方案 §1 的 1–10 区）。 */
 export const KUNNING_ZONES: readonly KunningZone[] = [
   { id: 'southEntrance', title: '南入口 · 承露夹道', rect: [28, 84, 36, 87] },
-  { id: 'southStreet', title: '外廓南横街', rect: [6, 74, 58, 83] },
-  { id: 'hydrangeaCourt', title: '西南海棠影壁院', rect: [6, 56, 20, 72] },
-  { id: 'westAlley', title: '西宫墙外巷 · 偷听角', rect: [10, 34, 19, 56] },
-  { id: 'backlane', title: '东南值房后巷', rect: [44, 60, 58, 73] },
-  { id: 'edictCourt', title: '东宫墙外巷 · 御笔废谕偏院', rect: [44, 36, 62, 58] },
-  { id: 'yangxinAlley', title: '养心殿偏门 · 长夹道', rect: [50, 18, 63, 34] },
-  { id: 'forecourt', title: '坤宁宫前庭 · 外院 / 东西回廊', rect: [20, 22, 44, 61] },
-  { id: 'poolCore', title: '前庭核心 · 六狮泉池', rect: [24, 36, 40, 52] },
+  { id: 'southStreet', title: '外廓南横街', rect: [7, 74, 57, 83] },
+  { id: 'hydrangeaCourt', title: '西南海棠影壁院', rect: [7, 57, 18, 73] },
+  { id: 'westAlley', title: '西宫墙外巷 · 偷听角', rect: [7, 34, 18, 55] },
+  { id: 'backlane', title: '东南值房后巷', rect: [46, 60, 60, 72] },
+  { id: 'edictCourt', title: '东宫墙外巷 · 御笔废谕偏院', rect: [46, 36, 60, 58] },
+  { id: 'yangxinAlley', title: '养心殿偏门 · 长夹道', rect: [50, 18, 60, 34] },
+  { id: 'forecourt', title: '坤宁宫前庭 · 外院 / 东西回廊', rect: [21, 23, 43, 60] },
+  { id: 'poolCore', title: '前庭核心 · 四狮莲池', rect: [25, 34, 39, 54] },
   { id: 'innerGate', title: '正殿内门', rect: [28, 16, 36, 22] },
 ];
 
-export type KunningPropName = 'rockery' | 'flowerbed' | 'stele' | 'hedge' | 'lantern' | 'edict-pile' | 'draft-box' | 'tree-bloom' | 'tree-bare';
+export type KunningPropName =
+  | 'rockery' | 'flowerpot' | 'stele' | 'hedge' | 'lantern' | 'edict-pile' | 'draft-box'
+  | 'tree-bloom' | 'tree-bare' | 'censer' | 'crane' | 'reeds' | 'peony' | 'peony-white' | 'hosta';
 
 export interface KunningProp {
   readonly name: KunningPropName;
-  /** 立物根底锚定格（底边中心所在格）：立物覆盖 `[c-(w>1?1:0) .. ]` × 上方 `h` 格，覆盖格在 ASCII 里恒为 `o`。 */
+  /** 立物根底锚定格（立物底边中心 = ((c+0.5)*96, (r+1)*96)）；立物不透明探针格在 ASCII 恒为 `o`（上方高枝可落在 # 墙格）。 */
   readonly at: KunningTile;
-  /** 说明用源像素尺寸 ×2 = 设计 px（与 kunning-map.gen.ts 的 w/h 一致）。 */
+  /** 设计显示像素 w/h（与源图宽高比一致；运行时 setDisplaySize 与 compose 探针都读它）。 */
   readonly w: number;
   readonly h: number;
   readonly flip?: boolean;
 }
 
-/** 地图立物（56 件，9 种：8 种游戏素材大师生成的立物 + draft-box 复用旧地图宝箱；摊棚 2026-12-29 移除）：根底锚定格 + 设计 px 尺寸；compose 按此计算探针并烘焙。 */
+/** 地图立物（74 件，契约 15 种：慈宁宫复用立物 + 坤宁宫专属立物 + draft-box 复用旧宝箱）：根底锚定格 [c,r]（底边中心在该格中心下沿 ((c+0.5)*96, (r+1)*96)）+ 设计显示像素 w/h（与源图宽高比一致）。 */
 export const KUNNING_PROPS: readonly KunningProp[] = [
-  { name: 'lantern', at: [29, 85], w: 88, h: 184 },
-  { name: 'lantern', at: [35, 85], w: 88, h: 184 },
-  { name: 'stele', at: [19, 81], w: 192, h: 280 },
-  { name: 'stele', at: [34, 80], w: 192, h: 280 },
-  { name: 'stele', at: [44, 82], w: 192, h: 280 },
-  { name: 'hedge', at: [9, 77], w: 288, h: 92 },
-  { name: 'hedge', at: [10, 80], w: 288, h: 92 },
-  { name: 'hedge', at: [18, 76], w: 288, h: 92 },
-  { name: 'hedge', at: [31, 80], w: 288, h: 92 },
-  { name: 'hedge', at: [47, 77], w: 288, h: 92 },
-  { name: 'lantern', at: [8, 76], w: 88, h: 184 },
-  { name: 'lantern', at: [22, 76], w: 88, h: 184 },
-  { name: 'lantern', at: [36, 76], w: 88, h: 184 },
-  { name: 'lantern', at: [56, 78], w: 88, h: 184 },
-  { name: 'tree-bloom', at: [13, 70], w: 288, h: 376 },
-  { name: 'lantern', at: [12, 57], w: 88, h: 184 },
-  { name: 'lantern', at: [14, 61], w: 88, h: 184 },
-  { name: 'hedge', at: [14, 38], w: 288, h: 92 },
-  { name: 'hedge', at: [11, 50], w: 288, h: 92 },
-  { name: 'hedge', at: [15, 45], w: 288, h: 92 },
-  { name: 'lantern', at: [10, 37], w: 88, h: 184 },
-  { name: 'lantern', at: [18, 43], w: 88, h: 184 },
-  { name: 'draft-box', at: [48, 65], w: 188, h: 184 },
-  { name: 'draft-box', at: [54, 69], w: 188, h: 184 },
-  { name: 'hedge', at: [49, 68], w: 288, h: 92 },
-  { name: 'lantern', at: [56, 61], w: 88, h: 184 },
-  { name: 'draft-box', at: [51, 44], w: 188, h: 184 },
-  { name: 'draft-box', at: [47, 41], w: 188, h: 184 },
-  { name: 'draft-box', at: [50, 56], w: 188, h: 184 },
+  { name: 'censer', at: [29, 25], w: 288, h: 300 },
+  { name: 'censer', at: [35, 25], w: 288, h: 300, flip: true },
+  { name: 'crane', at: [25, 25], w: 224, h: 304 },
+  { name: 'crane', at: [39, 25], w: 224, h: 304, flip: true },
   { name: 'edict-pile', at: [55, 46], w: 288, h: 188 },
-  { name: 'hedge', at: [53, 56], w: 288, h: 92 },
-  { name: 'lantern', at: [54, 52], w: 88, h: 184 },
-  { name: 'lantern', at: [47, 55], w: 88, h: 184 },
-  { name: 'rockery', at: [61, 22], w: 288, h: 280 },
-  { name: 'rockery', at: [53, 31], w: 288, h: 280 },
-  { name: 'hedge', at: [59, 25], w: 288, h: 92 },
-  { name: 'lantern', at: [51, 20], w: 88, h: 184 },
-  { name: 'lantern', at: [62, 32], w: 88, h: 184 },
-  { name: 'lantern', at: [56, 31], w: 88, h: 184 },
-  { name: 'tree-bloom', at: [22, 26], w: 288, h: 376 },
-  { name: 'rockery', at: [42, 25], w: 288, h: 280 },
-  { name: 'flowerbed', at: [26, 27], w: 288, h: 184 },
-  { name: 'flowerbed', at: [38, 27], w: 288, h: 184 },
-  { name: 'stele', at: [22, 30], w: 192, h: 280 },
-  { name: 'stele', at: [22, 35], w: 192, h: 280 },
-  { name: 'stele', at: [43, 30], w: 192, h: 280 },
-  { name: 'stele', at: [43, 35], w: 192, h: 280 },
-  { name: 'tree-bare', at: [27, 35], w: 288, h: 376 },
-  { name: 'flowerbed', at: [26, 56], w: 288, h: 184 },
-  { name: 'flowerbed', at: [38, 56], w: 288, h: 184 },
-  { name: 'rockery', at: [22, 59], w: 288, h: 280 },
-  { name: 'rockery', at: [42, 59], w: 288, h: 280 },
-  { name: 'lantern', at: [29, 67], w: 88, h: 184 },
-  { name: 'lantern', at: [35, 67], w: 88, h: 184 },
-  { name: 'lantern', at: [29, 72], w: 88, h: 184 },
-  { name: 'lantern', at: [35, 72], w: 88, h: 184 },
+  { name: 'reeds', at: [28, 41], w: 240, h: 240 },
+  { name: 'reeds', at: [28, 47], w: 240, h: 240 },
+  { name: 'reeds', at: [36, 41], w: 240, h: 240 },
+  { name: 'reeds', at: [36, 47], w: 240, h: 240 },
+  { name: 'tree-bloom', at: [8, 62], w: 672, h: 532 },
+  { name: 'tree-bloom', at: [8, 44], w: 576, h: 456, flip: true },
+  { name: 'tree-bloom', at: [24, 31], w: 672, h: 532 },
+  { name: 'tree-bloom', at: [40, 31], w: 672, h: 532, flip: true },
+  { name: 'tree-bare', at: [56, 69], w: 582, h: 456 },
+  { name: 'rockery', at: [16, 70], w: 448, h: 432 },
+  { name: 'rockery', at: [23, 58], w: 448, h: 432 },
+  { name: 'rockery', at: [41, 58], w: 448, h: 432, flip: true },
+  { name: 'rockery', at: [57, 63], w: 448, h: 432, flip: true },
+  { name: 'draft-box', at: [51, 44], w: 188, h: 184 },
+  { name: 'draft-box', at: [48, 41], w: 188, h: 184 },
+  { name: 'draft-box', at: [50, 55], w: 188, h: 184 },
+  { name: 'draft-box', at: [55, 55], w: 188, h: 184, flip: true },
+  { name: 'draft-box', at: [59, 48], w: 188, h: 184, flip: true },
+  { name: 'flowerpot', at: [23, 27], w: 272, h: 248 },
+  { name: 'flowerpot', at: [41, 27], w: 272, h: 248, flip: true },
+  { name: 'flowerpot', at: [21, 38], w: 272, h: 248 },
+  { name: 'flowerpot', at: [43, 38], w: 272, h: 248, flip: true },
+  { name: 'flowerpot', at: [23, 42], w: 272, h: 248 },
+  { name: 'flowerpot', at: [41, 42], w: 272, h: 248, flip: true },
+  { name: 'flowerpot', at: [28, 59], w: 272, h: 248 },
+  { name: 'flowerpot', at: [36, 59], w: 272, h: 248, flip: true },
+  { name: 'flowerpot', at: [29, 85], w: 272, h: 248 },
+  { name: 'flowerpot', at: [35, 85], w: 272, h: 248, flip: true },
+  { name: 'stele', at: [23, 82], w: 192, h: 280 },
+  { name: 'hedge', at: [16, 75], w: 296, h: 144 },
+  { name: 'hedge', at: [49, 76], w: 296, h: 144, flip: true },
+  { name: 'hedge', at: [18, 36], w: 296, h: 144 },
+  { name: 'hedge', at: [46, 36], w: 296, h: 144, flip: true },
+  { name: 'hedge', at: [18, 45], w: 296, h: 144 },
+  { name: 'hedge', at: [46, 45], w: 296, h: 144, flip: true },
+  { name: 'hedge', at: [51, 24], w: 296, h: 144 },
+  { name: 'hedge', at: [59, 29], w: 296, h: 144, flip: true },
+  { name: 'lantern', at: [27, 82], w: 82, h: 140 },
+  { name: 'lantern', at: [37, 82], w: 82, h: 140, flip: true },
+  { name: 'lantern', at: [27, 70], w: 82, h: 140 },
+  { name: 'lantern', at: [37, 70], w: 82, h: 140, flip: true },
+  { name: 'lantern', at: [27, 64], w: 82, h: 140 },
+  { name: 'lantern', at: [37, 64], w: 82, h: 140, flip: true },
+  { name: 'lantern', at: [8, 35], w: 82, h: 140 },
+  { name: 'lantern', at: [8, 52], w: 82, h: 140, flip: true },
+  { name: 'lantern', at: [52, 22], w: 82, h: 140 },
+  { name: 'lantern', at: [60, 22], w: 82, h: 140, flip: true },
+  { name: 'lantern', at: [46, 56], w: 82, h: 140 },
+  { name: 'lantern', at: [60, 57], w: 82, h: 140, flip: true },
+  { name: 'peony', at: [26, 33], w: 154, h: 132 },
+  { name: 'peony-white', at: [24, 33], w: 122, h: 108 },
+  { name: 'peony', at: [38, 33], w: 154, h: 132 },
+  { name: 'peony-white', at: [40, 33], w: 122, h: 108 },
+  { name: 'peony', at: [8, 38], w: 154, h: 132 },
+  { name: 'peony', at: [8, 47], w: 154, h: 132 },
+  { name: 'peony', at: [7, 53], w: 154, h: 132 },
+  { name: 'peony-white', at: [9, 53], w: 122, h: 108 },
+  { name: 'peony-white', at: [16, 60], w: 122, h: 108 },
+  { name: 'peony', at: [49, 64], w: 154, h: 132 },
+  { name: 'hosta', at: [49, 66], w: 248, h: 174 },
+  { name: 'peony', at: [17, 71], w: 154, h: 132 },
+  { name: 'peony-white', at: [15, 71], w: 122, h: 108 },
+  { name: 'peony', at: [8, 70], w: 154, h: 132 },
+  { name: 'hosta', at: [8, 72], w: 248, h: 174 },
+  { name: 'peony-white', at: [10, 71], w: 122, h: 108 },
+  { name: 'peony', at: [10, 77], w: 154, h: 132 },
+  { name: 'peony-white', at: [8, 78], w: 122, h: 108 },
+  { name: 'peony-white', at: [8, 76], w: 122, h: 108 },
 ];
 
 /** 宝箱（22 个；固定 ID 01–22，不挡主路、不含关键道具；全部贴墙角/立物边）。 */
@@ -431,90 +450,90 @@ export interface KunningChest {
 }
 
 export const KUNNING_CHESTS: readonly KunningChest[] = [
-  { id: 'ch01.kunning.01', at: [7, 75], chips: 1 }, // 南横街（south）
-  { id: 'ch01.kunning.02', at: [57, 82], chips: 1 }, // 南横街（south）
-  { id: 'ch01.kunning.03', at: [23, 75], chips: 1 }, // 南横街（south；2026-12-29 移离原 stall 移除后的单面开阔位）
-  { id: 'ch01.kunning.04', at: [42, 82], chips: 2 }, // 南横街（south）
-  { id: 'ch01.kunning.05', at: [7, 57], chips: 1 }, // 海棠影壁院（hydrangea）
-  { id: 'ch01.kunning.06', at: [7, 67], chips: 2 }, // 海棠影壁院（hydrangea）
-  { id: 'ch01.kunning.07', at: [19, 67], chips: 1 }, // 海棠影壁院（hydrangea）
-  { id: 'ch01.kunning.08', at: [10, 35], chips: 2 }, // 西宫墙外巷（westAlley）
-  { id: 'ch01.kunning.09', at: [18, 35], chips: 1 }, // 西宫墙外巷（westAlley）
-  { id: 'ch01.kunning.10', at: [18, 55], chips: 2 }, // 西宫墙外巷（westAlley）
-  { id: 'ch01.kunning.11', at: [45, 73], chips: 1 }, // 值房后巷（backlane）
-  { id: 'ch01.kunning.12', at: [57, 73], chips: 2 }, // 值房后巷（backlane）
-  { id: 'ch01.kunning.13', at: [46, 37], chips: 1 }, // 御笔废谕偏院（edict）
-  { id: 'ch01.kunning.14', at: [58, 37], chips: 2 }, // 御笔废谕偏院（edict）
-  { id: 'ch01.kunning.15', at: [46, 58], chips: 2 }, // 御笔废谕偏院（edict）
-  { id: 'ch01.kunning.16', at: [58, 58], chips: 1 }, // 御笔废谕偏院（edict）
-  { id: 'ch01.kunning.17', at: [21, 60], chips: 2 }, // 前庭外院（forecourt）
-  { id: 'ch01.kunning.18', at: [43, 31], chips: 1 }, // 前庭外院（forecourt）
-  { id: 'ch01.kunning.19', at: [41, 23], chips: 1 }, // 2026-12-29 移一格避开新立物探针缩小造成的单面位, // 前庭外院（forecourt）
-  { id: 'ch01.kunning.20', at: [23, 23], chips: 2 }, // 前庭外院（forecourt）
-  { id: 'ch01.kunning.21', at: [21, 31], chips: 2 }, // 回廊与支巷（branch）
-  { id: 'ch01.kunning.22', at: [29, 68], chips: 3 }, // 回廊与支巷（branch）
+  { id: 'ch01.kunning.01', at: [37, 83], chips: 1 },
+  { id: 'ch01.kunning.02', at: [27, 83], chips: 1 },
+  { id: 'ch01.kunning.03', at: [57, 83], chips: 1 },
+  { id: 'ch01.kunning.04', at: [57, 74], chips: 2 },
+  { id: 'ch01.kunning.05', at: [18, 72], chips: 1 },
+  { id: 'ch01.kunning.06', at: [18, 67], chips: 2 },
+  { id: 'ch01.kunning.07', at: [11, 57], chips: 1 },
+  { id: 'ch01.kunning.08', at: [18, 34], chips: 2 },
+  { id: 'ch01.kunning.09', at: [7, 34], chips: 1 },
+  { id: 'ch01.kunning.10', at: [7, 51], chips: 2 },
+  { id: 'ch01.kunning.11', at: [55, 60], chips: 1 },
+  { id: 'ch01.kunning.12', at: [46, 72], chips: 2 },
+  { id: 'ch01.kunning.13', at: [56, 44], chips: 1 },
+  { id: 'ch01.kunning.14', at: [56, 52], chips: 2 },
+  { id: 'ch01.kunning.15', at: [50, 52], chips: 2 },
+  { id: 'ch01.kunning.16', at: [50, 41], chips: 1 },
+  { id: 'ch01.kunning.17', at: [43, 54], chips: 2 },
+  { id: 'ch01.kunning.18', at: [37, 23], chips: 1 },
+  { id: 'ch01.kunning.19', at: [27, 23], chips: 1 },
+  { id: 'ch01.kunning.20', at: [43, 60], chips: 2 },
+  { id: 'ch01.kunning.21', at: [43, 23], chips: 2 },
+  { id: 'ch01.kunning.22', at: [29, 62], chips: 3 },
 ];
 
 /** 12 名普通巡逻（稳定 id）：太监·幻影 7（kind phantom）+ 金吾卫 5（kind guard）。路径逐格可走、轴对齐、不跨墙、不进泉池安全区。 */
 export const KUNNING_PATROLS: readonly PatrolDef[] = [
   {
     id: 'south.0', kind: 'phantom', label: '太监·幻影',
-    path: [[13, 79], [17, 79], [17, 81], [13, 81], [13, 79]], speed: 95, pauseMs: 1400, scanDeg: 120,
+    path: [[14, 76], [21, 76], [21, 82], [14, 82], [14, 76]], speed: 95, pauseMs: 1400, scanDeg: 120,
     vision: { fovDeg: 100, rangeTiles: 4.5 },
   },
   {
     id: 'south.1', kind: 'phantom', label: '太监·幻影',
-    path: [[27, 77], [35, 77], [35, 82], [29, 82], [29, 77], [27, 77]], speed: 95, pauseMs: 1300, scanDeg: 120,
+    path: [[24, 77], [30, 77], [30, 80], [24, 80], [24, 77]], speed: 95, pauseMs: 1300, scanDeg: 120,
     vision: { fovDeg: 100, rangeTiles: 4.5 },
   },
   {
     id: 'south.2', kind: 'phantom', label: '太监·幻影',
-    path: [[41, 76], [57, 76], [57, 79], [49, 79], [49, 76], [41, 76]], speed: 100, pauseMs: 1200, scanDeg: 120,
+    path: [[42, 77], [55, 77], [55, 82], [42, 82], [42, 77]], speed: 100, pauseMs: 1200, scanDeg: 120,
     vision: { fovDeg: 100, rangeTiles: 4.5 },
   },
   {
     id: 'hydrangea', kind: 'phantom', label: '太监·幻影',
-    path: [[11, 65], [15, 65], [15, 71], [11, 71], [11, 65]], speed: 90, pauseMs: 1500, scanDeg: 120,
+    path: [[12, 58], [18, 58], [18, 65], [12, 65], [12, 58]], speed: 90, pauseMs: 1500, scanDeg: 120,
     vision: { fovDeg: 100, rangeTiles: 4.5 },
   },
   {
     id: 'west.alley', kind: 'phantom', label: '太监·幻影',
-    path: [[11, 36], [17, 36], [17, 47], [11, 47], [11, 36]], speed: 95, pauseMs: 1300, scanDeg: 120,
+    path: [[11, 35], [16, 35], [16, 46], [11, 46], [11, 35]], speed: 95, pauseMs: 1300, scanDeg: 120,
     vision: { fovDeg: 100, rangeTiles: 4.5 },
   },
   {
     id: 'backlane.guard', kind: 'guard', label: '金吾卫',
-    path: [[46, 62], [56, 62], [56, 72], [46, 72], [46, 62]], speed: 105, pauseMs: 1000, scanDeg: 100,
+    path: [[47, 61], [53, 61], [53, 71], [47, 71], [47, 61]], speed: 105, pauseMs: 1000, scanDeg: 100,
     vision: { fovDeg: 100, rangeTiles: 4.5 },
   },
   {
     id: 'edict.eunuch', kind: 'phantom', label: '太监·幻影',
-    path: [[48, 39], [58, 39], [58, 57], [48, 57], [48, 39]], speed: 95, pauseMs: 1200, scanDeg: 120,
+    path: [[48, 36], [60, 36]], speed: 95, pauseMs: 1200, scanDeg: 120,
     vision: { fovDeg: 100, rangeTiles: 4.5 },
   },
   {
     id: 'edict.guard.0', kind: 'guard', label: '金吾卫',
-    path: [[46, 38], [58, 38]], speed: 100, pauseMs: 1100, scanDeg: 100,
+    path: [[48, 42], [48, 57]], speed: 100, pauseMs: 1100, scanDeg: 100,
     vision: { fovDeg: 100, rangeTiles: 4.5 },
   },
   {
     id: 'edict.guard.1', kind: 'guard', label: '金吾卫',
-    path: [[46, 42], [48, 42], [48, 53], [46, 53], [46, 42]], speed: 100, pauseMs: 1000, scanDeg: 100,
+    path: [[58, 40], [58, 57]], speed: 100, pauseMs: 1000, scanDeg: 100,
     vision: { fovDeg: 100, rangeTiles: 4.5 },
   },
   {
     id: 'court.eunuch', kind: 'phantom', label: '太监·幻影',
-    path: [[23, 29], [41, 29], [41, 31], [23, 31], [23, 29]], speed: 95, pauseMs: 1300, scanDeg: 120,
+    path: [[28, 27], [36, 27], [36, 33], [28, 33], [28, 27]], speed: 95, pauseMs: 1300, scanDeg: 120,
     vision: { fovDeg: 100, rangeTiles: 4.5 },
   },
   {
     id: 'court.guard.0', kind: 'guard', label: '金吾卫',
-    path: [[24, 54], [40, 54], [40, 60], [30, 60], [30, 54], [24, 54]], speed: 105, pauseMs: 1000, scanDeg: 100,
+    path: [[26, 55], [38, 55], [38, 60], [26, 60], [26, 55]], speed: 105, pauseMs: 1000, scanDeg: 100,
     vision: { fovDeg: 100, rangeTiles: 4.5 },
   },
   {
     id: 'court.guard.1', kind: 'guard', label: '金吾卫',
-    path: [[23, 27], [23, 56]], speed: 100, pauseMs: 1200, scanDeg: 100,
+    path: [[21, 44], [21, 54]], speed: 100, pauseMs: 1200, scanDeg: 100,
     vision: { fovDeg: 100, rangeTiles: 4.5 },
   },
 ];
@@ -603,7 +622,7 @@ export function validateKunningData(): string[] {
   if (!walkAt(KUNNING_POINTS.innerGate[0], KUNNING_POINTS.innerGate[1])) errs.push('innerGate not standable in open canonical');
   for (const [c, r] of KUNNING_POINTS.drafts) if (!walkBaseAt(c, r)) errs.push(`draft not standable: ${c},${r}`);
   const lions = KUNNING_POINTS.lions;
-  if (lions.length !== 6) errs.push(`lions: ${lions.length}`);
+  if (lions.length !== 4) errs.push(`lions: ${lions.length}`);
   for (let i = 0; i < lions.length; i += 1) {
     const [c, r] = lions[i]!;
     if (KUNNING_ROOM_ASCII[r]?.[c] !== 'o') errs.push(`lion ${i} not o: ${c},${r}`);
@@ -677,7 +696,10 @@ export function validateKunningData(): string[] {
     if (!walkBaseAt(c, r)) errs.push(`story guard not standable: ${g.id}`);
     if (KUNNING_PATROLS.some((pt) => pt.id === g.id)) errs.push(`story guard dup patrol id: ${g.id}`);
   }
-  const propNames = new Set(['rockery', 'flowerbed', 'stall', 'stele', 'hedge', 'lantern', 'edict-pile', 'draft-box', 'tree-bloom', 'tree-bare']);
+  const propNames = new Set([
+    'rockery', 'flowerpot', 'stele', 'hedge', 'lantern', 'edict-pile', 'draft-box',
+    'tree-bloom', 'tree-bare', 'censer', 'crane', 'reeds', 'peony', 'peony-white', 'hosta',
+  ]);
   for (const p of KUNNING_PROPS) {
     const [c, r] = p.at;
     if (!propNames.has(p.name)) errs.push(`prop name: ${p.name}`);

@@ -34,3 +34,34 @@ export function kunningCueIds(segment: Pick<KunningScriptSegment, 'beats'>): Kun
   }
   return out;
 }
+
+// ------------------------------------------------------------------ 废谕门岗被拒（纯逻辑 latch）
+
+/** 「带无玺废谕去养心殿被拒」的内存冷却（不写存档、不占 `gateInterrogated`）。 */
+export const KUNNING_EDICT_REJECT_COOLDOWN_MS = 15_000;
+
+export interface KunningEdictRejectInput {
+  readonly edictClue: boolean;
+  readonly jiangfeiForm: boolean;
+  readonly bossDefeated: boolean;
+  /** 玩家正顶着太监等伪装身份（伪装者照旧走 `gateInterrogate` 原盘问逻辑）。 */
+  readonly disguised: boolean;
+  /** 是否已进入养心殿偏门触发区。 */
+  readonly inRange: boolean;
+  /** 对话 / 菜单 / 地图 / 突围 / 盘问 / 转场等世界冻结态。 */
+  readonly busy: boolean;
+  readonly nowMs: number;
+  /** 上次播放时间（`init()` 复位为 `-1`）。 */
+  readonly lastRejectedAtMs: number;
+}
+
+/**
+ * 是否此刻自动触发 `gateEdictRejected`（纯函数，不修改任何状态）。
+ * 通过时由调用方记录 `lastRejectedAtMs = nowMs` 并播放该段；**绝不写 `gateInterrogated`**。
+ */
+export function shouldTriggerKunningEdictRejected(input: KunningEdictRejectInput): boolean {
+  if (!input.edictClue || input.jiangfeiForm || input.bossDefeated) return false;
+  if (input.disguised || input.busy || !input.inRange) return false;
+  if (input.lastRejectedAtMs < 0) return true;
+  return input.nowMs - input.lastRejectedAtMs >= KUNNING_EDICT_REJECT_COOLDOWN_MS;
+}
