@@ -2113,3 +2113,56 @@ v2 起改成每人一张、纯绿幕底（方便抠像），替换原来的 2×2
 
 - **已删除**：`public/assets/img/map/ch01/kunning/standees/stall.webp`（5 处摊棚物件一并从 `KUNNING_PROPS`/ASCII/keys/bundles 移除）、`.../standees/draft-box.webp`（改用 `chest_closed.png`）；归档旧图在 `.evidence/kunning-props/before/`（含 `standees-sheet-old.png`）。
 - **存档与证据**：源 PNG + 选中 2K 原图在 `assets-src/kunning/standees/`（`README.md` 说明脚本与选型）；`.evidence/kunning-props/report.json`（每 kind 的 jobId、原始输出绝对路径、prompt 全文/摘要、重跑记录、alpha 统计）、`board-before-after.jpg`（旧 10 件 vs 新 8 件）、`preview-2x-nearest.png`（游戏 2× NEAREST 观感）；文档图 `docs/images/kunning/standees-ai-before-after.jpg`、`standees-ai-2x.jpg`。合成脚本 `tools/compose-kunning-map.py` 已改为只读这些 webp（`standee_image` / `STANDEE_SOURCE_SIZES`）+ `CHEST_CLOSED_PNG`，不再生成/覆写立物；`tools/kunning_art.py` 仅剩 `K` 配色表。
+
+## 53. 坤宁宫全面优化：闪回食堂 CG、青花瓷/铜器立物、正俯视莲簇与四狮引泉手谕（2026-12-30）
+
+> 需求背景：用户要求坤宁宫全面优化，并明确点名「闪回插图整个重新生成就行，现在这个太离谱了」，同时授权调用游戏素材大师真实生成。本批替换旧的程序拼贴闪回插图与爱心手谕，新增四狮莲池配套立物与正俯视莲簇，重画废谕纸堆。
+> 全部 AI 图均通过 `game_material` → `image` 模块生成（`imageProvider=ark`，火山方舟 **Seedream 5.5 `doubao-seedream-5-5-261028`**，`watermark=false`）。**未修改全局 `keyBackdrop`/`arkModel`/`arkSize` 配置**（不影响并行任务）；所有任务 `keying.enabled=false`，**全程未调用 `keyImageJob` 本地抠像**。透明立物用 Seedream 5.5 原生 RGBA Alpha；不透明 CG 与手谕底图在 prompt 中明确满幅不透明（成品 raw `alphaMin=255`）。立物全部由 AI 生成，**没有使用 Pillow/Graphics 画立物**。完整 prompt、settings、refs、job log 快照与 sha256 见各目录 `manifest.json` 与 `jobs/image-*.json`。
+
+### 53.1 计费与重跑明细
+
+- **合计真实生成并计费 10 张图片**（每次调用均 `count=1`，失败张数 0；所有重跑均只重跑不达标项）：
+  - 闪回 CG-A：`2` 张（v1 job `imy9crqkxb5a59c` 因人物视线/手肘动作/头顶位置偏差未选；v2 job `imy9d02g904dfec` 入选，达任务设定的 A≤2 上限）。
+  - 闪回 CG-B：`1` 张（入选 job `imy9d8mlse9309e`，首轮一次入选，在 B≤2 上限内）。
+  - AI 立物与莲簇：`6` 张出 `5` 件成品——flowerpot、flowerpot 以外的 censer、edict-pile、lotus-cluster 各首轮 1 张入选；`crane` 首轮 `imy9crqlj656e2d` 侧面过瘦（contain 后宽仅占画布 52.7%）重跑 1 次，`imy9d02gh1293fb` 入选。
+  - 手谕底图：`1` 张（job `imy9crqlw9c3e9e` 首轮一次入选，任务上限 2 次未用满）。
+
+### 53.2 最终产物规格与来源
+
+| 素材 | 资源 key | 文件路径（`public/` 下） | 规格 | 字节 | sha256（前 16 位） | 入选 jobId |
+| --- | --- | --- | --- | ---: | --- | --- |
+| 食堂闪回 CG-A（郑卿看呆出神、周全肘拐坏笑） | `img.cg.ch01.kunning.flashbackA` | `assets/img/cg/ch01/kunning_flashback_a.webp` | 1080×1920 RGB WebP q90 | 210,132 | `7e421a409a8af8d8` | `imy9d02g904dfec` |
+| 食堂闪回 CG-B（郑卿回神涨红结巴、周全后仰坏笑） | `img.cg.ch01.kunning.flashbackB` | `assets/img/cg/ch01/kunning_flashback_b.webp` | 1080×1920 RGB WebP q90 | 221,904 | `e9362eb4f6af9a08` | `imy9d8mlse9309e` |
+| 青花瓷海棠花盆立物 | `img.map.ch01.kunning.standee.flowerpot` | `assets/img/map/ch01/kunning/standees/flowerpot.webp` | 136×124 RGBA 原生透明 WebP q92 | 12,230 | `f900fb5019cff8ff` | `imy9crql7d3b25a` |
+| 青铜三足双耳香炉立物 | `img.map.ch01.kunning.standee.censer` | `assets/img/map/ch01/kunning/standees/censer.webp` | 144×150 RGBA 原生透明 WebP q92 | 10,796 | `ec8834927cfa0448` | `imy9crqld4ac0de` |
+| 青铜瑞鹤立像立物 | `img.map.ch01.kunning.standee.crane` | `assets/img/map/ch01/kunning/standees/crane.webp` | 112×152 RGBA 原生透明 WebP q92 | 7,514 | `8f655bf4544fa42c` | `imy9d02gh1293fb` |
+| 废谕纸堆立物（覆盖重画） | `img.map.ch01.kunning.standee.edictPile` | `assets/img/map/ch01/kunning/standees/edict-pile.webp` | 144×94 RGBA 原生透明 WebP q92 | 7,208 | `19a4030b10792801` | `imy9crqlp01fd17` |
+| 正俯视荷叶莲花簇 | `img.map.ch01.kunning.lotusCluster` | `assets/img/map/ch01/kunning/lotus-cluster.webp` | 160×160 RGBA 原生透明 WebP q92 | 11,528 | `981f66f02c6ef099` | `imy9crqls5e3f05` |
+| 四狮引泉手谕线索图（覆盖旧爱心手谕） | `img.kunning.edict_clue` | `assets/img/kunning/edict_clue.png` | 640×800 RGB PNG | 669,075 | `535aa636dd1fe140` | 底图 `imy9crqlw9c3e9e` + PIL 确定性合成 |
+
+### 53.3 参考图、构图安全区与后处理口径
+
+- **闪回 CG-A/B 参考图与风格**：图一参考 `public/assets/img/cg/ch01/wake.webp`（日系手绘赛璐璐 + 柔和水彩纸纹 + 暖金午后光影 + 中国高中蓝白 polo 校服真值），周全参考 `public/assets/img/character/ch01/portrait_zhou_neutral.png`，郑卿参考 `portrait_zheng_sleeping.png` 裁掉被子后的头肩（`(0,0,720,590)`，避免模型画被子和闭眼）。CG-B 图一为选定 A 的 raw 原图，保证同机位同构图差分。
+- **场景红线核对**：食堂午餐暖金阳光、不锈钢餐盘（红烧肉/青菜/米饭）、远景右上方蓝白校服高马尾女生低头看书零交流；A 为郑卿筷子悬空失神望向远处 + 周全肘拐坏笑，B 为郑卿满脸耳根涨红结巴指红烧肉 + 周全收肘后仰坏笑。**两图均无爱心、无可读汉字/乱码标语、无宇航员/太空/星球、无古装宫殿、无被子翅膀**。两人头部完整落在 y=28%–50% 安全框内（QA 线含 `0.09H / 0.28H / 0.50H / 0.74H` 及辅助虚线）。
+- **CG 后处理**：原图 raw（1440×2560，alphaMin=255）→ RGB → LANCZOS 缩至 1080×1920 → WebP `quality=88–90, method=6`。>4MB raw 大 PNG 存 `.evidence/kunning-opt/cg-raw/`，`assets-src/kunning/cg/` 存 ≤3MB 无损精选源 WebP + job JSON + `manifest.json`。
+- **立物后处理**（`.evidence/kunning-opt/process_standees.py`）：原生 RGBA → 低 alpha 坡道去底影（`alpha'=clip((alpha-46)*255/209,0,255)`，清除原生透明图底层 alpha≈10–35 的极淡方影）→ alpha bbox 裁切 → premultiplied `RGBa` LANCZOS 等比 contain 进 `(W-4)×(H-4)` → 水平居中、底边留 2px 贴底合成（四周全透明边均 ≥2px）→ WebP `quality=92, method=6, exact=True`。均已读回校验 RGBA、精确尺寸、四角 α=0、无白/绿/黑边。
+- **手谕后处理**（`tools/kunning-assets/build_edict.py`）：Seedream 明黄皱宣纸底图（上半浓墨涂废、下半留白、右下角小暗红朱砂方印角）→ 上半墨迹区 `MinFilter` 涂抹交融 + 高斯模糊羽化（彻底无字形乱码）→ 正则从 `src/map/core/kunning-puzzle.ts` 读取 `KUNNING_LION_TARGET`（当前 `[0,1,2,3]`）与 `KUNNING_LION_ORDER` → 在 2× 超采样画布以朱红 `(188,38,34)` 画中央方池与两道中轴桥平行细朱线、四小朱圈（NW 左上、NE 右上、SE 右下、SW 左下）与圈外方向短线（NW 上方指北、NE 右方指东、SE 下方指南、SW 左方指西）+ 3 颗圆朱砂点，带宣纸吃墨纹理后 LANCZOS 缩小输出 640×800 RGB PNG。**全图零爱心、无乱码汉字**。
+
+### 53.4 溯源与审阅证据路径
+
+- 源与清单：
+  - `assets-src/kunning/cg/manifest.json`（A/B 完整 prompt、job 记录、refs、sha256、无损精选源 WebP）
+  - `assets-src/kunning/standees-opt/manifest.json`（5 立物完整 prompt、处理参数、job 记录、源 PNG、raw 备份）
+  - `assets-src/kunning/edict-opt/manifest.json`（手谕底图与后处理 QA 参数）
+- 审阅图（`.evidence/kunning-opt/`）：
+  - `cg-qa-lines-a.png`、`cg-qa-lines-b.png`（闪回 A/B 安全框 QA 图）
+  - `standees-new-board.jpg`（5 立物深灰底原图 + 处理后放大 + 2× NEAREST + 浅底对照审阅板）
+  - `edict-board.png`（手谕底图 → 模糊后 → 最终朱笔图样三栏对照板）
+
+## 54. 蒋妃正常头身比战斗/行走/技能素材重生成（2026-12-30，坤宁宫全面优化）
+
+- **缘由与问题根因**：2026-12-29 首版蒋妃战斗八向源立绘提示词写了 Q-chibi（三头身），Boss 战里变成 2.5–3.1 头身大头娃娃站在正常四头身档位周全/太监/金吾卫之间像小手办，地图「蒋妃形态」探索也同病。实测旧静态头高（下巴底 y−头顶 bbox y）**119px / 371 = 3.12 头身**、头宽 ~125px。用户要求「修改一切视觉上不正常的点」并授权「你可以调游戏素材大师生成素材」。同时查实旧 `build_walk_sheets.py` `FIGURE_CX=160`（帧宽 224 中心应为 112）导致旧 walk 人物 bbox 中心偏右（left 均值 142.5、right 140.5、最大 150.5）。游戏素材大师开源八方向 skill `avm-8dir-sprite`（`.dsh/skills/avm-8dir-sprite/`）负责全流程规范。
+- **源立绘（Seedream 5.5 原生 Alpha，image 模块，`imageProvider='ark'`、`arkModel='doubao-seedream-5-5-261028'`、`keyBackdrop='transparent'`、2048×2048、`count:1`、`keying.enabled=false`）**：选用 v1 job `imy9cro4s61334f`（参考 `portrait_jiangfei.png` 的朱红明制宫装配色、金线海棠纹与高髻珠钗；正常 4.5–5 头身修长少女、明制收袖手交叠腹前、不甩宽袖、全身直立完整入画）；v2 `imy9cwr63fdcc70`（重抽头更小）弃用。源图与绿幕板 `assets-src/kunning/jiangfei-normal/`（`jiangfei-normal-source.png` 1.91MB、`turn_source_green.png` 2048² 纯 `#00FF00` 人高 79.0%）。
+- **新 sprite 项目与 turn/walk（项目 `pmy9d4wej209bf4`，未复用旧 Q 项目 `pmy8qfxxe036485`）**：turn 视频 MiniMax `taskId=video-01a2c43c-af72-7180-a336-5266d7479d4e` 按角度校准 picks（非等分：`front:5, downRight:8, right:11, upRight:15, back:17, upLeft:19, left:23, downLeft:26`）；8 向静态 `jiangfei_{dir}.png` 均 320×400、图高 371、底 394、中心 cx 160–160.5、宽 113–132、零绿点、不逐帧拉瘦。walk 视频 6 段（`back` 与 `downLeft` 首抽掉绿幕各补抽 1 次后全纯绿，共 8 次 walk 计费），`down_right`/`up_right` 本地逐帧水平镜像；18 帧 × 224×400 WebP q92，中心锚修正为 112（实测 `cxMean` 101.1–113.75、最小边距 ≥6px），高 370–372、底 394、`seam/adjacent` 0.26–0.46、刚性头肩带 `body_width` 与静态比 0.973–1.039（不变瘦）。`tools/kunning-assets/build_walk_sheets.py` 同步改为按画布中心参数化。
+- **两技能帧条（sequence 模块 MiniMax-H3，4s 1080P，`promptOptimizer:false` 锁纯绿幕）**：`attack_fengxiu.webp` 采用 job `smy9dqv5gc151cb`（v2 `smy9e3mhnc8ab01` 大旋涡弃用，计费 2 次）；`cast_yizhi.webp` 采用 `smy9dqv5o83c2d0`（v2 `smy9e3mi203b6b8` 星云背景弃用，计费 2 次）。12 帧 × 340×400 WebP q92，首帧站高 371、底 394、`scale=1.0`；本地后处理剥离 AI 大光效环并在人物后方叠小巧粉金袖风弧/暖金小双环与金粉。运行元数据 `BATTLE_JIANGFEI_ATTACKS`：`jiangfei.fengxiu` `hitFrame:3, originX:0.65882, scale:1.0`；`jiangfei.yizhi` `hitFrame:4, originX:0.57647, scale:1.0`（`key` 沿用 `BATTLE_ASSET_KEYS.monsterAttacks.*` 表达式，`BattleActor` 镜像取 `1-originX`）。无 `attack_yizhi.webp`。
+- **头像与替换**：`head_jiangfei.png` 128×128 RGBA 预裁圆按新头高改 `CROP_RATIO=0.24` / `HEAD_BAND=0.22`。`public/assets/img/character/kunning/jiangfei/` 恰好 18 个文件原地同名覆盖（key/url/`KUNNING_WALK_FRAME`/`displayScale` 不变），manifest `.static/.walk/.attack/.head` 更新于 `assets-src/kunning/jiangfei-manifest.json`（其余段未动），mp4 留本地 `~/.dsh/game-material-master/` 不入库。新静态头高 73px / 371 = **5.08 头身**（比目标 74px 下沿差 1px，预算 2 张源图内取优未超预算）；真 Chrome Boss 战静态与两技能左右镜像实测脚位不跳、0 console error，计费共 **15 次**（image 2、turn 1、walk 8、sequence 4）。

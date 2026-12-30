@@ -195,3 +195,41 @@
 - **视频（新地图返工后重录）**：247.967s（4:08）、390×844、H.264 High 30fps、AAC 48k 立体声，−15.8 LUFS / −1.5 dBFS；真实游戏音轨（`ch01_outdoor` / `ch01_kunning_boss` / `ch01_victory` + `kunning_*`/`ui_click` 等 SFX）；坚果云 `我的坚果云/刺客大战矿工/刺客大战矿工-坤宁宫全流程-20261229-2323.mp4`（OK），本地视频与 raw 中间件已按约定删除；报告/封面/抽帧仍在 `.evidence/kunning-qa/`。
 - **两版 APK**：`pnpm android:release:both` exit 0；发布版 116,777,073 B（`com.universest.avm`，v2 证书 `8e965642…f6c5`）、金手指版 116,798,229 B（`com.universest.avm.goldenfinger`，`c39631aa…ea50`），均 0.1.127 / versionCode 128；已上传坚果云 `刺客大战矿工-Android-v0.1.127-20261229-2308-发布版.apk` 与 `…-金手指版.apk`（均 OK）。
 - **统一汇报与提交**：最终汇总邮件发往 `kuangthree@qq.com`（Message-ID `<ba316b3c-a492-fb3a-5ce6-c6b493ac4b87@qq.com>`，250 OK queued，附件 10 张 JPG 见 `.evidence/kunning-mail/final/`）；代码推送至 origin/main `127e208`（分片提交，无 force）。遗留口径：Boss 演示为预览内存 Lv10；BGM/SFX 未人耳试听；实体手机/两版同装冒烟仍为发布前人工项；普通遭遇与突围 BGM 仍 `ch01Battle`。
+
+
+---
+
+## 13. 2026-12-30 全面优化与「四狮引泉」重做
+
+> 本节是坤宁宫当前**最新有效口径**；§1–§12 为 2026-12-29 首版与当次返工的历史记录，凡与六狮/爱心泉/旧立物表/旧 15 段 73 行冲突处一律以本节与 `AGENTS.md` 规则 41l 为准。用户指令原话：「请对坤宁宫的地图、剧情以及所涉及内容进行全面的优化……1. 修改一切视觉上不正常的点。2. 石狮子沿用慈宁宫的素材，可重新写整个解谜机关，现在这个看起来太奇葩了。3. 地图美化与调整，部分地方可以重绘或者用游戏素材大师生成的素材代替。4. 其他一切你认为需要优化、美化的地方。」随后追加：「闪回插图整个重新生成就行，现在这个太离谱了」。
+
+### 13.1 谜题替换：六狮爱心泉 → 四狮引泉
+- 石狮直接复用慈宁宫 `CiningLionVisual`（`src/world/cining-lion-art.ts` 新增可选 `mapHeight`）与 `CiningWaterways`（`src/world/cining-puzzles-art.ts` 新增可选 `links`，不传保持慈宁宫原逻辑）。
+- 四狮位置 `KUNNING_POINTS.lions = [[29,37],[35,37],[35,51],[29,51]]`（顺序 NW/NE/SE/SW，均为 `o` 且 4 邻格可站）；前庭 6 个小水池改为东西两块长条海棠莲池（`cols 27–30` / `34–37` × `rows 39–49`）夹中轴汉白玉御桥（`cols 31–33`）。
+- 常量：`KUNNING_LION_COUNT=4`、`ORDER=['northWest','northEast','southEast','southWest']`、`INITIAL=[1,3,0,2]`、`TARGET=[0,1,2,3]`（NW→北、NE→东、SE→南、SW→西）、`PRESSES=[3,2,2,1]`，线索门控仍须 `edictClue`。
+- 水系几何 `src/world/kunning-waterworks.ts`：`links=[0,1,2,3]` 让渠 i 流向石莲盂 `bowls[i]`（`[29.5,34.8]`、`[38.6,37.5]`、`[35.5,54.4]`、`[26.4,51.5]` 格坐标），再经四条正交 `spillPaths` 溢入对应莲池（离狮心 ≥0.85 格、不穿御桥）。全对莲池暖金波纹贯通，无爱心。
+- 存档兼容 `src/app/kunning-state.ts`：旧 6 项 `lions` 截前 4 规整；`bossDefeated || jiangfeiForm || completed` 为真强制写 `TARGET` 保持内门开启。
+- 线索 `public/assets/img/kunning/edict_clue.png`（640×800）：Seedream 宣纸墨迹底图（无字无爱心）+ `tools/kunning-assets/build_edict.py` 读 `KUNNING_LION_TARGET` 画方池、四圈与短线（NW 上、NE 右、SE 下、SW 左）。特写卡标题/图/底注三段实测 404.37 < 439、1044 < 1080 零重叠。
+- 删 `src/world/kunning-heart.ts`、`test/kunning-heart-vista.test.ts`；新增 `playWaterConverge()`/`waterConverged`（`playHeartForm` 留兼容别名，`heartVisible` 恒 false）；cue `waterHeart` → `waterConverge: 'water-converge'`。
+
+### 13.2 地图重绘、立物替换与运行时美化
+- 底图 `tools/compose-kunning-map.py` 全量重写（立物不烘焙进底图、绝不用 Pillow 画立物）：内院墙按横/竖走向整段画朱红墙身 + 深黛青琉璃墙帽（无梯子纹/金黄竹签）；外轮廓与配殿画分块深黛筒瓦屋面（无死蓝平板）；`#` 格 terrain 一律 `x`（无灰框/红绿块）；正殿金琉璃重檐大屋顶（鸱吻/垂戗脊/筒瓦瓦当/斗拱彩画/描金匾框）坐深黛瓦裙房上、立面朱红柱廊格扇、门前白石台基；门槛石改**横向抛光石板**（无竖白栏杆），内门下沿横向白石底槛 + 两侧朱红门梃 + 门内柔暗前室，不画孤立白块；`overhead` 改 1×1 格唯一帧名 `koh-sx-sy` 且 `kunningOverheadDepth` 传 `mapHeight=88*96`；地面删跑道线、删通长白镶边线、`f=0`，`g` 仅 10 座带白石牙石边且内有种花的花圃。修掉 Pillow 半透明直绘打孔与 2× 阴影画布 x 漏乘 2 两处根因。
+- 立物 73 件、15 种全覆盖：9 类复用慈宁宫 `img.map.ch01.cining.standee.*`（`ch01Kunning.requires` 与舞台 `requires` 加 `ch01.cining`），旧 6 张坤宁宫立物 webp 与 `flowerbed` key 删除；新增 AI `flowerpot`（136×124 青花瓷海棠）、`censer`（144×150 香炉）、`crane`（112×152 瑞鹤）与重绘 `edictPile`（纸堆非牛角包），另加非碰撞水面莲簇 `lotusCluster`（160×160）。`draft-box` 继续复用 `chest_closed.png`。
+- `kunning-garden.ts`：删未探索金框剪影；树冠遮挡每帧推进淡到精确 0.4、unknown 隐藏；8 条锦鲤（`ciningKoiPose` + 慈宁宫 koi strip）在两池游动不上岸；12 簇 `lotusCluster` 摆水面不压御桥。
+
+### 13.3 内门与心防表现
+- `kunning-puzzles.ts` 门扇用 `CINING_PUZZLE_TEXTURES.gateWoodLeaf` 切纯面帧 `kunningWoodLeafFace`（`32,0,282,96`），绕左右铰链 `easeOutCubic` 内开 90°，内门 `hingeY` 在 `row 21.75`，容器 depth 走 `characterDepth(hingeY+…, mapHeight)`、alpha 走 `gateAlpha`（避免被雾层/墙皮盖住）。心防改门洞上方竖立圆角金线冷青光膜（`h=1.2*tile`），带菱形金印结与波纹扩散，全解化金粉。
+
+### 13.4 剧情、闪回 CG 与探索叠层
+- 两张 1080×1920 全屏食堂 CG（§53）经 `line.cg` + `CgOverlay`（组件源头补 `setScrollFactor(0)`，修卷动地图画到镜头外）接入 `edictPile-5/6`，第 7 句无 cg 自动收图回立绘；自然完与跳过共用 `finishDialogue()` 收 CG，进战 warp/离图/shutdown 同样收净；`flashback-warm`/`flashback-shatter` 只做外圈 26px 轻暖边光不遮 CG，旧相框代码删除。
+- 跳过闭环：跳过 `edictPile` 自动经 `onDone` 进入 `clueFound` 线索卡，跳过或看完即 `edictClue=true` 不漏线索（真 Chrome 第 5 行真实按钮跳过→确认→线索卡→再跳过实测 `cgKey=null`、残留 CG 0 张、`edictClue=true`、目标变引水入渠、预览零写档）。
+- 叠层收敛：`update()` 公共段（在提前 return 之前）每帧收 `questMarkers`/`alertBar`/`highlightRing` 并清空对话期 `objective`，`canOpenQuests()` 排除 dialogue 与 CG，不再把蓝箭头/警觉条/任务黄字叠在 CG 上。不改已验收的 `ExploreAlertBar` 外观、摇杆禁用变暗与 `summarizeBattleText`。
+- 偷听改真实太监贴图淡影（`KITCHEN_CAST.eunuch.still` 与地图同尺寸）+ 单气泡 `……手谕……`（宽 `text.width+44` 居中不溢出），收尾统一回收并恢复镜头与雾。
+- 剧本 16 段 77 行（新增 `gateEdictRejected` 4 行、15s 冷却、不写 `gateInterrogated`），`clueFound` 只讲读图规则不报四方向；清除爱心/六狮/水心表述，完整保留 5-B 心理弧光、郑卿只暗恋零交流、不知宇航员梦红线。
+
+### 13.5 蒋妃正常头身比与行走偏位修复
+- 见 `docs/ASSET-CREDITS.md` §54：3.12 头身 → 5.08 头身（头高 119px→73px），walk 中心锚修到 112（修旧 `FIGURE_CX=160` 右偏），`BATTLE_JIANGFEI_ATTACKS` 改 `originX` 0.65882/0.57647，头像重裁；静态与两技能左右镜像真机播放脚位不跳。
+
+### 13.6 验证与证据
+- `pnpm check` **EXIT 0**：`vitest` 321 文件 / 3462 用例全过，vendor 四包 281/314/426/404 全过，`assets:check` 499 key / 499 URL 过（仅历史提示 `cining/silk-2.webp` 未引用），`assets:pass` 一致。
+- 真 Chrome 390×844 DPR2（独立无 HMR 端口）实测四狮真实转动对齐通水、内门心防弹退、真木门扇开合与金线光膜、内门走入触发 Boss 战、闪回自然链与两连跳、手谕卡零重叠、树冠遮挡 0.4、锦鲤游动、偷听单气泡、Boss 静态同框与两技能播放均 0 console error、预览正式存档零写入。证据目录：`.evidence/kunning-opt/`（`phase1/`、`phase2/`、`map-after/`、`story-scene/`、`jiangfei/`）与 `.evidence/kunning-map/`。

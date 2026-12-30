@@ -457,3 +457,19 @@ UI 只认 `LoadState`（`src/assets/types.ts`）：
 - `battle.kunning` 直接资源：战斗舞台 `img.battle.kunning.stage`（`kunning_court.webp` 720×1280，182,512 B）。蒋妃战斗八向/帧条/头像按 `BATTLE_ASSET_KEYS.jiangfei` 分组登记，`BATTLE_JIANGFEI_ART`（displayScale 0.458、figureHeight 371、shadowWidth 104）；`battle-ch01-scene.ts` 缺图时回退金吾卫占位。
 - **2026-12-29 返工后清单**：`pnpm assets:scan` 506 文件 → `pnpm assets:check` 499 key / 499 URL 通过（仅剩历史 unreferenced `cining/silk-2.webp`）；8 张新立物合计 62,876 B（替换原 10 张程序绘制 webp，删除 `standees/stall.webp` / `standees/draft-box.webp` 与对应 key/bundle 条目），`tools/kunning_art.py` 只剩 `K` 配色表、`tools/compose-kunning-map.py` 只读 `standees/*.webp` 与 `public/assets/img/ui/ch01/kitchen/chest_closed.png`、不再生成任何立物。生成脚本 `tools/make-jiangfei-portrait.py`、`tools/kunning-assets/*.py`、`tools/compose-kunning-map.py`；来源/job/降级记录见 `docs/ASSET-CREDITS.md` §51（蒋妃等）与 §52（8 张立物；11 次生成 jobId 见该节表）、`assets-src/kunning/jiangfei-manifest.json`、`assets-src/kunning/standees/README.md`、`.evidence/kunning-props/report.json`。
 - 存档缩略图：`img.ui.save.kunning` → `public/assets/img/core/save_kunning.webp`（96×96，约 2.7 KB，由坤宁宫全景预览裁切）。
+
+
+## 2026-12-30 坤宁宫全面优化资源变更（四狮引泉 / 慈宁宫立物复用 / 全屏闪回 CG）
+
+- **模块与舞台依赖**：`ch01Kunning.requires`（`src/app/modules.ts`）与舞台 `scene.ch01.kunning.requires` 增补 **`ch01.cining`**（慈宁宫 bundle）。因此坤宁宫可直接复用慈宁宫 `lion-turn` 48 帧石狮图集（`img.map.ch01.cining.lionTurn`）、锦鲤 4 张 strip（`img.map.ch01.cining.koi0..3`）、以及 `CiningPuzzles`/`CiningGarden` 机关贴图（`CINING_PUZZLE_TEXTURES` 本地 canvas 烘焙，非 catalog 键）与石座立物；慈宁宫立物复用不复制 webp、不重复入 `ch01.kunning`。
+- **`ch01.kunning` 立物清单更新**：移除旧直接资源键 `standee.{rockery, flowerbed, hedge, lantern, treeBloom, treeBare}`（对应 `public/assets/img/map/ch01/kunning/standees/` 下 6 张旧 webp 已删除；假山/圆润绿篱/石宫灯/海棠花树/枯枝树/芦苇/牡丹/玉簪改为引用 `img.map.ch01.cining.standee.*` 键，运行时经 `ch01.cining` 提供）。保留 `stele`（宫规残碑，仅少量使用）、`edictPile`（新 AI 废谕纸堆，136×124? 见下表精确源尺寸 144×94）与 `draftBox`（经 `ch01.kitchen` 复用 `chest_closed.png`）。新增 3 个坤宁宫专属立物 key 与 1 个水面莲簇 key：
+  - `img.map.ch01.kunning.standee.flowerpot` → `assets/img/map/ch01/kunning/standees/flowerpot.webp`（136×124 RGBA，12,230 B）
+  - `img.map.ch01.kunning.standee.censer` → `assets/img/map/ch01/kunning/standees/censer.webp`（144×150 RGBA，10,796 B）
+  - `img.map.ch01.kunning.standee.crane` → `assets/img/map/ch01/kunning/standees/crane.webp`（112×152 RGBA，7,514 B）
+  - `img.map.ch01.kunning.lotusCluster` → `assets/img/map/ch01/kunning/lotus-cluster.webp`（160×160 正俯视荷叶莲花簇 RGBA，11,528 B；贴在水面上层，非碰撞立物）
+  - 更新覆盖：`edict-pile.webp`（144×94 RGBA，7,208 B）、`edict_clue.png`（`img.kunning.edict_clue` 键不变，640×800 RGB PNG，669,075 B，四狮引泉朱笔图样）。
+- **新增全屏闪回 CG 键（进 `ch01.kunning` bundle）**：
+  - `img.cg.ch01.kunning.flashbackA`（`KUNNING_ASSET_KEYS.cg.flashbackA`）→ `assets/img/cg/ch01/kunning_flashback_a.webp`（1080×1920 RGB WebP，210,132 B）
+  - `img.cg.ch01.kunning.flashbackB`（`KUNNING_ASSET_KEYS.cg.flashbackB`）→ `assets/img/cg/ch01/kunning_flashback_b.webp`（1080×1920 RGB WebP，221,904 B）
+  用于 3-B `edictPile-5` / `edictPile-6` 的 `DialogueLine.cg`（自动收半身立绘；配 `CgOverlay` 播放，跳过/结束必须 `hide`）。
+- 说明：四狮引泉 SFX 仍复用原 `audio.sfx.kunning_heart_form` 文件与 key（标签已改为「坤宁宫 · 泉脉贯通」，音频内容不改）。蒋妃八向/行走/技能帧条/头像键不变、由同头身比重生成覆盖（见 ASSET-CREDITS §54 与本节后续更新）。
