@@ -2,7 +2,7 @@ import type { Facing, MapPoint, RoomDef } from '../map/types';
 import type { KunningState } from '../app/kunning-state';
 import { areKunningLionsAligned } from '../map/core/kunning-puzzle';
 import { tileKey } from '../map/core/vision';
-import { KUNNING_GATES, KUNNING_POINTS } from '../map/rooms/ch01-kunning';
+import { KUNNING_GATES, KUNNING_POINTS, KUNNING_ZONES } from '../map/rooms/ch01-kunning';
 import { KUNNING_MAP_BLOCKS, KUNNING_MAP_TILE as KUNNING_MAP_TILE_PX } from '../world/kunning-map.gen';
 import type { AreaMapDrawSpec, AreaMapTerrainBlock } from './area-map';
 import { ciningMapFacingWedge, type CiningMapRect } from './cining-map-model';
@@ -20,7 +20,6 @@ export interface KunningMapView {
   readonly visible: ReadonlySet<string>;
   readonly player: MapPoint;
   readonly facing: Facing;
-  readonly zones?: readonly KunningMapRect[];
 }
 
 export type KunningMapMarkerKind = 'door' | 'bridge' | 'lion' | 'exit';
@@ -111,7 +110,8 @@ export function kunningAreaMapDrawSpec(view: KunningMapView): AreaMapDrawSpec {
     tile: KUNNING_MAP_TILE,
     explored: view.explored,
     terrain: { blocks: KUNNING_MAP_TERRAIN_BLOCKS },
-    zones: view.zones,
+    // 分区唯一真值是 `KUNNING_ZONES`（格坐标 [c0,r0,c1,r1] 闭区间）；绝不在场景里再换算成像素。
+    zones: KUNNING_ZONES.map((zone) => ({ title: zone.title, rect: zone.rect })),
     markers: kunningMapMarkers(view),
     player: view.player,
     facingRad: ciningMapFacingWedge(view.facing),

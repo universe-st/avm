@@ -35,6 +35,8 @@ import {
 } from '../src/world/kunning-map.gen';
 import { kunningOverheadChunks, kunningOverheadDepth, kunningOverheadReveal } from '../src/world/kunning-overhead';
 import { characterDepth } from '../src/render/layers';
+import { newKunningState } from '../src/app/kunning-state';
+import { kunningAreaMapDrawSpec, KUNNING_MAP_TILE as KUNNING_SCREEN_MAP_TILE } from '../src/ui/kunning-map';
 
 const ROOT = process.cwd();
 const W = 64;
@@ -758,5 +760,31 @@ describe('坤宁宫底图块、overhead 与运行时资源契约', () => {
     expect(manifest.waterCells).toBe(88);
     expect(manifest.checks['uncoveredOCells']).toBe(0);
     expect(manifest.checks['standeeProbesOnWalkable']).toBe(0);
+  });
+});
+
+describe('坤宁宫屏幕地图绘制数据（区域地图）', () => {
+  it('分区直接取 KUNNING_ZONES 的格坐标（绝不乘 96 像素），全部落在地图网格内', () => {
+    const view = {
+      room: kunningRoom({ innerOpen: false, yangxinOpen: false }),
+      state: newKunningState(),
+      explored: new Set<string>(),
+      visible: new Set<string>(),
+      player: { x: 32 * KUNNING_MAP_TILE, y: 84 * KUNNING_MAP_TILE },
+      facing: 'up' as const,
+    };
+    const spec = kunningAreaMapDrawSpec(view);
+    expect(spec.tile).toBe(KUNNING_SCREEN_MAP_TILE);
+    expect(spec.zones).toHaveLength(KUNNING_ZONES.length);
+    spec.zones!.forEach((zone, index) => {
+      const truth = KUNNING_ZONES[index]!;
+      expect(zone.title).toBe(truth.title);
+      expect(zone.rect).toEqual(truth.rect);
+      const [c0, r0, c1, r1] = zone.rect;
+      expect(c0).toBeGreaterThanOrEqual(0);
+      expect(r0).toBeGreaterThanOrEqual(0);
+      expect(c1).toBeLessThan(KUNNING_COLS);
+      expect(r1).toBeLessThan(KUNNING_ROWS);
+    });
   });
 });

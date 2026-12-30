@@ -137,3 +137,30 @@ export function areaMapZoneSeen(
   }
   return false;
 }
+
+/**
+ * 把分区矩形收敛到地图网格内（闭区间格坐标）。
+ *
+ * 兜底防呆：调用方一旦把世界像素当格坐标传进来（如 96× 放大），未收敛的
+ * `areaMapZoneSeen` 会按百万级 col×row 空转把主线程卡死（2026-12-30 坤宁宫
+ * 「点击地图卡死」即此）。完全落在地图外的矩形直接丢弃，部分越界则裁到边界。
+ */
+export function clampAreaMapZoneRect(
+  rect: readonly [number, number, number, number],
+  cols: number,
+  rows: number,
+): readonly [number, number, number, number] | null {
+  if (cols <= 0 || rows <= 0) return null;
+  if (!rect.every((value) => Number.isFinite(value))) return null;
+  const x0 = Math.floor(Math.min(rect[0], rect[2]));
+  const x1 = Math.floor(Math.max(rect[0], rect[2]));
+  const y0 = Math.floor(Math.min(rect[1], rect[3]));
+  const y1 = Math.floor(Math.max(rect[1], rect[3]));
+  if (x1 < 0 || y1 < 0 || x0 > cols - 1 || y0 > rows - 1) return null;
+  return [
+    Math.max(0, x0),
+    Math.max(0, y0),
+    Math.min(cols - 1, x1),
+    Math.min(rows - 1, y1),
+  ];
+}

@@ -4,6 +4,7 @@ import { tileKey } from '../map/core/vision';
 import {
   AREA_MAP_PALETTE,
   areaMapZoneSeen,
+  clampAreaMapZoneRect,
 } from './area-map-model';
 
 /**
@@ -122,8 +123,11 @@ export function drawAreaMap(scene: Phaser.Scene, spec: AreaMapDrawSpec, key: str
   ctx.textBaseline = 'middle';
   ctx.font = AREA_MAP_PALETTE.zoneFont;
   for (const zone of spec.zones ?? []) {
-    if (!areaMapZoneSeen(explored, zone.rect)) continue;
-    const [c0, r0, c1, r1] = zone.rect;
+    // 先收敛到网格内：分区矩形写错坐标单位时最多扫一遍整张图，绝不空转卡死主线程。
+    const rect = clampAreaMapZoneRect(zone.rect, cols, rows);
+    if (!rect) continue;
+    if (!areaMapZoneSeen(explored, rect)) continue;
+    const [c0, r0, c1, r1] = rect;
     const x = ((c0 + c1 + 1) / 2) * tile;
     const y = ((r0 + r1 + 1) / 2) * tile;
     const boxWidth = Math.max(52, Math.ceil(ctx.measureText(zone.title).width) + 16);

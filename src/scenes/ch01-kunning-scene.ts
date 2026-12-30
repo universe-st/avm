@@ -4355,15 +4355,6 @@ export class Ch01KunningScene extends UIScene {
       visible: this.visible,
       player: this.player.position,
       facing: this.player.facing,
-      zones: KUNNING_ZONES.map((zone) => ({
-        title: zone.title,
-        rect: [
-          zone.rect[0] * this.room.tileSize,
-          zone.rect[1] * this.room.tileSize,
-          (zone.rect[2] + 1) * this.room.tileSize,
-          (zone.rect[3] + 1) * this.room.tileSize,
-        ] as const,
-      })),
     };
     const opened = this.areaMap().open({
       textureKey: KUNNING_MAP_TEXTURE_KEY,

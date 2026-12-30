@@ -26,6 +26,7 @@ import {
 import { CINING_ASSET_KEYS } from '../src/assets/keys';
 import { CINING_MAP_BLOCKS } from '../src/world/cining-map.gen';
 import { CINING_GATES, CINING_POINTS } from '../src/map/rooms/ch01-cining';
+import { KUNNING_ZONES } from '../src/map/rooms/ch01-kunning';
 import { newCiningState } from '../src/app/cining-state';
 import type { RoomDef } from '../src/map/types';
 
@@ -258,6 +259,36 @@ describe('公共 drawAreaMap：同一份贴图预览画法', () => {
       strokeStyle: 'rgba(242, 239, 230, 0.22)', lineWidth: 2, args: [1, 1, 46, 46],
     });
     expect(h.ops[h.ops.length - 1]?.kind).toBe('refresh');
+  });
+
+  it('分区矩形越界/误按像素传入时被裁剪或丢弃，分区扫描次数有界（坤宁宫点击地图卡死根因护栏）', () => {
+    const h = makeHarness(['test.map.single']);
+    const room = makeRoom(64, 88);
+    let calls = 0;
+    const explored = {
+      has: (key: string) => {
+        calls += 1;
+        if (calls > 200_000) throw new Error('分区扫描次数超限：矩形未收敛到网格内');
+        return key === '10,10';
+      },
+    } as unknown as ReadonlySet<string>;
+    // 修复前的错坐标：把 KUNNING_ZONES 的格坐标再乘 96 像素（会扫约 2 亿次把主线程卡死）。
+    const wrongZones = KUNNING_ZONES.map((zone) => ({
+      title: zone.title,
+      rect: [zone.rect[0] * 96, zone.rect[1] * 96, zone.rect[2] * 96, zone.rect[3] * 96] as const,
+    }));
+    const spec: AreaMapDrawSpec = {
+      room,
+      tile: 10,
+      explored,
+      terrain: { single: 'test.map.single' },
+      zones: [...wrongZones, { title: '部分越界', rect: [-2, 9, 11, 11] }],
+    };
+    expect(drawAreaMap(h.scene, spec, 'preview')).toBe('preview');
+    // 未探索涂黑本身 64×88 次；10 个错坐标分区全部落在图外被丢弃，只剩部分越界那一个被裁到 [0,9,11,11] 内扫描。
+    expect(calls).toBeLessThanOrEqual(64 * 88 + 12 * 3);
+    const texts = h.ops.filter((o) => o.kind === 'fillText').map((o) => o.args[0]);
+    expect(texts).toEqual(['部分越界']);
   });
 
   it('缺贴图 / 没给贴图时返回 null，不建空画布', () => {

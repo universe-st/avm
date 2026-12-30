@@ -297,3 +297,27 @@
   3) `ch01Kunning.requires` 传递闭包含 `ch01.cining` 等约 71MB 传输 / 615MB 显存（缓存后无碍，拆独立小包涉及全局 bundle 契约，留后续专项）；
   4) 偏门 `P` 字符保留在 `[32,86]` 门洞语义、实际出生点 `[32,84]`，`test/kunning-map.test.ts` 对通用 `validateRoom` 的 spawn-at-P 单条规则做显式豁免（专属 `validateKunningData()` 返回 `[]`）；
   5) P3 微打磨：玩家紧贴石狮正后方 1 格时狮嘴水弧线视觉层在角色之上会轻擦角色后背（可把 `stream` 起点前移避开）；`gates` 包 276px 门高规格实际视觉顶略低（贴门站头不再出门顶、铜环靠中缝，如需门更魁梧可后续调门垛画高）；`cover.ts` 只认 `#` 掩体未改（保持规则 26），潜行提示已写实。
+
+
+## 16. 2026-12-30 坤宁宫点击地图卡死修复（0.1.133 / versionCode 134）
+
+### 16.1 根因
+
+- `ch01-kunning-scene.ts` 的 `openMap()` 把 `KUNNING_ZONES` 的格坐标 `[c0,r0,c1,r1]` 误乘 `room.tileSize`（96）当成世界像素，又 `+1` 后再乘一遍，得到如 `[2016,2208,4224,5760]` 的假格坐标。
+- `area-map-draw.ts` 的 `drawAreaMap()` 直接把它交给 `areaMapZoneSeen(explored, rect)`：`for row = r0..r1 { for col = c0..c1 { explored.has(tileKey(col,row)) } }`，10 个分区合计约 **2 亿次**字符串拼接 + Set 查找，主线程同步阻塞约 3.5s（桌面无头 Chrome 实测），真机更长，表现为点「地图」后整个游戏卡死。
+- 同时分区标题因坐标越界从未按正确位置绘制。
+
+### 16.2 修复与机制
+
+1. **单一真值收回 UI 适配器**：`src/ui/kunning-map.ts` 的 `kunningAreaMapDrawSpec` 直接从 `KUNNING_ZONES` 生成 `zones: { title, rect }`（闭区间格坐标，与慈宁宫/御膳房同一口径）；`KunningMapView` 删除场景传入的 `zones` 字段，`openMap()` 不再拼分区，杜绝坐标单位换算错。
+2. **公共绘制兜底**：`src/ui/area-map-model.ts` 新增 `clampAreaMapZoneRect(rect, cols, rows)`，`drawAreaMap()` 在 `areaMapZoneSeen` 之前先收敛到网格：完全落在地图外的矩形丢弃、部分越界裁到边界，错误坐标最多扫一遍整图（≤ cols×rows），结构上不再可能卡死主线程。
+3. **护栏**：
+   - `test/area-map.test.ts`：计数 Set 限 20 万次 `has` 调用；把真实 `KUNNING_ZONES` 再乘 96 的错坐标喂给 `drawAreaMap`，错坐标分区被全部丢弃、只扫描 ≤64×88+36 次，并断言标题输出。
+   - `test/kunning-map.test.ts`：`kunningAreaMapDrawSpec` 的 10 个分区标题/矩形与 `KUNNING_ZONES` 逐项一致且全部落在 64×88 网格内。
+   - `test/ch01-kunning-scene-wiring.test.ts`：源码级断言场景不再出现 `zone.rect[0] * this.room.tileSize` 或 `zones: KUNNING_ZONES.map`。
+
+### 16.3 实测
+
+- 修前：无头 Chromium 390×844 DPR2，`openMap()` 首次 3545ms（CPU profile：72% 在 `areaMapZoneSeen`、21% 在 `drawAreaMap`）。
+- 修后：首次 145ms（与慈宁宫 143ms 同档，含首次纹理合成），后续开关 3–7ms；HUD 真点「地图」可开、点任意处关闭；地图正确显示「外廓南横街」「南入口 · 承露夹道」等分区名；console error 0。证据 `.evidence/kunning-map-freeze/`。
+- `pnpm check` EXIT 0：typecheck 0 错、vitest **329 文件 / 3581 用例全绿**（新增 3 条护栏）、vendor **281/314/426/404**、`assets:check` 502 key / 502 URL、pass-grid 509 格一致。

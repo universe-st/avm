@@ -318,4 +318,12 @@ describe('坤宁宫场景接线护栏（源码级）', () => {
     expect(scene).toContain('edictRejectCount');
     expect(scene).toContain("this.startScript('gateInterrogate'");
   });
+
+  it('地图分区直接提供格坐标（不乘 tileSize），避免点击地图卡死', () => {
+    // 分区唯一真值在 kunning-map.ts 的 kunningAreaMapDrawSpec，场景只传房间/探索/玩家/朝向。
+    expect(scene).not.toMatch(/zone\.rect\[0\]\s*\*\s*this\.room\.tileSize/);
+    expect(scene).not.toMatch(/zones:\s*KUNNING_ZONES\.map/);
+    const kunningMap = read('src/ui/kunning-map.ts');
+    expect(kunningMap).toContain('zones: KUNNING_ZONES.map((zone) => ({ title: zone.title, rect: zone.rect }))');
+  });
 });
