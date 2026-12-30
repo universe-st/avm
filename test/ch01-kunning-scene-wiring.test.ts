@@ -326,4 +326,27 @@ describe('坤宁宫场景接线护栏（源码级）', () => {
     const kunningMap = read('src/ui/kunning-map.ts');
     expect(kunningMap).toContain('zones: KUNNING_ZONES.map((zone) => ({ title: zone.title, rect: zone.rect }))');
   });
+
+  it('1-C 门禁盘问「身上微光闪烁」只作用于替身本体，不闪整屏相机', () => {
+    // 用户反馈：变成太监期间在门禁对话时整个画面疯狂闪烁。
+    // 根因：disguise-flicker 拍后 updateCueAnimations 每 260ms 调 cameras.main.flash。
+    const cueAnimations = scene.slice(
+      scene.indexOf('private updateCueAnimations'),
+      scene.indexOf('private spawnJiangfeiNpc'),
+    );
+    expect(cueAnimations).toContain('setDisguiseFlicker');
+    expect(cueAnimations).not.toMatch(/cameras\.main\.flash\(/);
+    expect(scene).not.toContain('nextFlickerAt');
+    // 减少动效（reduced）时熄灭微光。
+    expect(scene).toContain('this.disguiseFlickering && !this.reduced');
+    // 微光落在 CiningDisguiseBody 的柔光上，关闭即隐藏、销毁即清理。
+    const body = read('src/actors/cining-disguise.ts');
+    expect(body).toContain('addSoftGlow(scene');
+    expect(body).toContain('setFlicker(on: boolean)');
+    expect(body).toContain('pulseFlicker(dtMs: number, position: MapPoint)');
+    expect(body).toContain('this.flickerGlow.destroy()');
+    const enemies = read('src/world/kunning-enemies.ts');
+    expect(enemies).toContain('setDisguiseFlicker(on: boolean, dtMs = 0)');
+    expect(enemies).toContain('this.disguiseBody.pulseFlicker(dtMs, this.ctx.player.position)');
+  });
 });

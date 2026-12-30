@@ -3,7 +3,7 @@ import { gaitDistance, gaitFrame } from './gait';
 import { SpritePose } from './sprite-pose';
 import type { MapPoint } from '../map/types';
 import { characterDepth } from '../render/layers';
-import { addContactShadow } from '../ui/fx-kit';
+import { addContactShadow, addSoftGlow } from '../ui/fx-kit';
 import { drawCiningRoleMarker } from './cining-role-marker';
 import {
   CH01_KITCHEN_FRAME,
@@ -28,6 +28,13 @@ const SHADOW_WIDTH = 92;
 const SHADOW_HEIGHT = 26;
 const SHADOW_ALPHA = 0.55;
 const SHADOW_CORE = 0.4;
+/** 善变微光：替身胸口高度的柔光（半径 / 纵向位置 / 亮度呼吸周期）。
+ *  只作用在替身本体上，绝不闪整个镜头（玩家反馈过整屏疯狂闪烁）。 */
+const FLICKER_RADIUS = 108;
+const FLICKER_CENTER_Y = 88;
+const FLICKER_PERIOD_MS = 620;
+const FLICKER_ALPHA_MIN = 0.12;
+const FLICKER_ALPHA_MAX = 0.42;
 
 type CastDir =
   | 'down'
@@ -45,6 +52,7 @@ export class CiningDisguiseBody {
   private readonly sprite: Phaser.GameObjects.Sprite;
   private readonly pose: SpritePose;
   private readonly shadow: Phaser.GameObjects.Image;
+  private readonly flickerGlow: Phaser.GameObjects.Image;
   /** 冒充掌花太监时帽上别同一枚缺瓣金花（冒充普通太监/金吾卫时为 null）。 */
   private readonly roleMarker: Phaser.GameObjects.Graphics | null;
   private readonly mapHeight: number;
@@ -58,6 +66,8 @@ export class CiningDisguiseBody {
   private bumpTween: Phaser.Tweens.Tween | null = null;
   private hitTween: Phaser.Tweens.Tween | null = null;
   private flashTimer: Phaser.Time.TimerEvent | null = null;
+  private flicker = false;
+  private flickerClockMs = 0;
   private destroyed = false;
 
   constructor(
@@ -92,6 +102,16 @@ export class CiningDisguiseBody {
       alpha: SHADOW_ALPHA,
       core: SHADOW_CORE,
     });
+    this.flickerGlow = addSoftGlow(scene, {
+      x: 0,
+      y: 0,
+      radius: FLICKER_RADIUS,
+      stretchY: 1.3,
+      color: 0xbfefff,
+      alpha: 0,
+      falloff: 2.3,
+      depth: characterDepth(0, this.mapHeight) - 1,
+    }).setVisible(false);
     if (markerRole === 'flower') {
       this.roleMarker = scene.add.graphics().setDepth(characterDepth(0, this.mapHeight));
       drawCiningRoleMarker(this.roleMarker, 'flower');
@@ -103,7 +123,40 @@ export class CiningDisguiseBody {
   setVisible(visible: boolean): void {
     this.sprite.setVisible(visible);
     this.shadow.setVisible(visible);
+    this.flickerGlow.setVisible(visible && this.flicker);
     this.roleMarker?.setVisible(visible);
+  }
+
+  /**
+   * 1-C 门禁盘问对话期间的「身上微光闪烁」：只点亮替身胸口的柔光，不动相机、不盖全屏。
+   * 关掉（破伪装 / 跳过 / 对话收尾 / `reduced`）立即熄灭，幂等。
+   */
+  setFlicker(on: boolean): void {
+    if (this.destroyed || this.flicker === on) return;
+    this.flicker = on;
+    this.flickerClockMs = 0;
+    if (!on) {
+      this.flickerGlow.setVisible(false).setAlpha(0);
+    } else {
+      this.flickerGlow.setVisible(this.sprite.visible);
+    }
+  }
+
+  /**
+   * 由场景在对话帧里逐帧驱动（对话冻结时 `update()` 不跑）：让替身胸口柔光柔和呼吸。
+   * 只做本体微光，没有相机闪白，也没有全屏遮罩。
+   */
+  pulseFlicker(dtMs: number, position: MapPoint): void {
+    if (this.destroyed || !this.flicker) return;
+    this.flickerClockMs += Math.max(0, Math.min(100, dtMs));
+    const wave = 0.5 + 0.5 * Math.sin((this.flickerClockMs / FLICKER_PERIOD_MS) * Math.PI * 2);
+    const alpha = FLICKER_ALPHA_MIN + (FLICKER_ALPHA_MAX - FLICKER_ALPHA_MIN) * wave * wave;
+    const depth = characterDepth(position.y, this.mapHeight);
+    this.flickerGlow
+      .setPosition(position.x + this.bumpX, position.y + this.bumpY - FLICKER_CENTER_Y)
+      .setDepth(depth - 1)
+      .setAlpha(alpha)
+      .setVisible(this.sprite.visible);
   }
 
   /** 当前朝向（验收快照只读）。 */
@@ -143,6 +196,9 @@ export class CiningDisguiseBody {
     this.sprite.setPosition(position.x + this.bumpX, position.y + this.bumpY);
     this.sprite.setDepth(characterDepth(position.y, this.mapHeight));
     this.shadow.setPosition(position.x, position.y + 2);
+    this.flickerGlow
+      .setPosition(position.x + this.bumpX, position.y + this.bumpY - FLICKER_CENTER_Y)
+      .setDepth(characterDepth(position.y, this.mapHeight) - 1);
     this.roleMarker?.setPosition(position.x, position.y)
       .setDepth(characterDepth(position.y, this.mapHeight));
     const dir = castDir(this.cast, this.facingKey);
@@ -242,6 +298,7 @@ export class CiningDisguiseBody {
     this.flashTimer = null;
     this.sprite.destroy();
     this.shadow.destroy();
+    this.flickerGlow.destroy();
     this.roleMarker?.destroy();
   }
 

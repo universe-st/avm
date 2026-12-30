@@ -452,7 +452,6 @@ export class Ch01KunningScene extends UIScene {
   private jiangfeiNpc: KunningJiangfeiBody | null = null;
   private jiangfeiNpcPos: { x: number; y: number } | null = null;
   private disguiseFlickering = false;
-  private nextFlickerAt = 0;
   /** 已播/已进入 4-B 结算（持久化在 `state.fountainSolvedSeen` 上，不再只是内存闩）。 */
   private get solvedCinematicPlayed(): boolean {
     return this.state?.fountainSolvedSeen === true;
@@ -656,7 +655,6 @@ export class Ch01KunningScene extends UIScene {
     this.jiangfeiNpc = null;
     this.jiangfeiNpcPos = null;
     this.disguiseFlickering = false;
-    this.nextFlickerAt = 0;
     this.solvedCinematicPlayed = false;
     this.solvedDetectedAt = 0;
     this.poolForceReveal = false;
@@ -1729,7 +1727,6 @@ export class Ch01KunningScene extends UIScene {
       }
       case 'disguise-flicker': {
         this.disguiseFlickering = true;
-        this.nextFlickerAt = this.time.now + 180;
         break;
       }
       case 'disguise-burst': {
@@ -2191,10 +2188,9 @@ export class Ch01KunningScene extends UIScene {
   }
 
   private updateCueAnimations(dtMs: number): void {
-    if (this.disguiseFlickering && !this.reduced && this.time.now >= this.nextFlickerAt) {
-      this.nextFlickerAt = this.time.now + 260;
-      this.cameras.main.flash(70, 190, 235, 255);
-    }
+    // 1-C「身上微光闪烁」只落在太监替身本体的柔光上；对话冻结时也要逐帧推进。
+    // 绝不能用 cameras.main.flash 闪整屏——那会在整个盘问对话期间反复刷白，玩家看到的就是疯狂闪烁。
+    this.enemies?.setDisguiseFlicker(this.disguiseFlickering && !this.reduced, dtMs);
     if (this.bossTransformRig) {
       this.updateBossTransformRig();
     } else if (this.jiangfeiNpc && this.jiangfeiNpcPos) {

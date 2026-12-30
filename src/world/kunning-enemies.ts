@@ -379,6 +379,16 @@ export class KunningEnemies {
     return true;
   }
 
+  /**
+   * 1-C 门禁对话期间让太监替身「身上微光闪烁」：由场景在对话帧逐帧调用。
+   * 只驱动 `CiningDisguiseBody` 本体柔光，不允许再拿 `cameras.main.flash` 闪整屏。
+   */
+  setDisguiseFlicker(on: boolean, dtMs = 0): void {
+    if (!this.alive || !this.disguiseBody) return;
+    this.disguiseBody.setFlicker(on);
+    if (on) this.disguiseBody.pulseFlicker(dtMs, this.ctx.player.position);
+  }
+
   /** 预览/QA 直接给 10 秒太监伪装（正式流程仍由背刺或剧情触发）。 */
   beginEunuchDisguise(): boolean {
     if (!this.alive) return false;

@@ -327,3 +327,25 @@
 - 修复提交 `f7a4727` 已推送 `origin/main`。
 - `pnpm android:release:both` 成功：两版签名 APK 112.8MB，签名校验通过（金手指 `c39631…dea50` / 发布 `8e9656…7f6c5`）。
 - 坚果云 `刺客大战矿工/` 已上传返回 OK：`刺客大战矿工-Android-v0.1.133-20261230-1520-发布版.apk`、`刺客大战矿工-Android-v0.1.133-20261230-1520-金手指版.apk`；旧 0.1.126–0.1.132 两版 APK 已清理，目录只留 0.1.133 两版与历史视频/素材。
+
+## 17. 2026-12-30 坤宁宫门禁对话「疯狂闪烁」修复（未发版）
+
+### 17.1 现象与根因
+
+- 用户反馈：「变成太监期间在门禁对话，整个画面会一直疯狂闪烁？」
+- 1-C `gateInterrogate` 段首的 `disguise-flicker` 拍设计要求是「对话期间身上微光闪烁」，但 `ch01-kunning-scene.ts` 的 `updateCueAnimations` 把它实现成每 260ms 调一次 `this.cameras.main.flash(70, 190, 235, 255)`：闪的是整个相机（全屏白闪），而非替身本体。
+- `updateCueAnimations` 在 `update()` 的对话分支之前执行，`disguiseFlickering` 只在 `finishDialogue` / `resetState` / 破伪装时清掉，因此整段门禁盘问（第 1–5 句）期间持续约 4 次/秒全屏刷白，观感就是「疯狂闪烁」。
+
+### 17.2 修复与机制
+
+1. **替身本体柔光**：`src/actors/cining-disguise.ts` 的 `CiningDisguiseBody` 新增 `addSoftGlow` 胸口柔光（半径 108、冷白蓝、depth 在角色本体之下），`setFlicker(on)` / `pulseFlicker(dtMs, position)` 做 alpha 0.12–0.42、周期 620ms 的柔和呼吸，`setVisible(false)` / 关闭 / `destroy()` 一并收掉。
+2. **场景唯一驱动**：`KunningEnemies.setDisguiseFlicker(on, dtMs)` 只转调替身柔光；`ch01-kunning-scene.ts` 的 `updateCueAnimations` 删除 `cameras.main.flash` 与 `nextFlickerAt`，改为 `this.enemies?.setDisguiseFlicker(this.disguiseFlickering && !this.reduced, dtMs)`，对话冻结时也能逐帧推进。破伪装、跳过、收尾、重开即关；`reduced` 动效下微光熄灭。
+3. **护栏**：`test/ch01-kunning-scene-wiring.test.ts` 断言 `updateCueAnimations` 内不得出现 `cameras.main.flash(`、不存在 `nextFlickerAt`、场景走 `setDisguiseFlicker` 且带 `!this.reduced`，并锁定替身 `addSoftGlow` / `setFlicker` / `pulseFlicker` / `destroy` 与 `KunningEnemies` 的转调。
+
+### 17.3 实测（真 Chromium 390×844 DPR2，`?stage=scene.ch01.kunning&phase=gate&hud=0`）
+
+- 对话期间包住 `cameras.main.flash` 计数：`cameraFlashes = []`（0 次）；替身柔光 alpha 持续在 0.12–0.42 之间呼吸，glow depth 1209 < sprite depth 1210（在本体之下），`console/pageerror` 0。
+- 峰值/谷值截图像素差分在 y<1050 只落到替身周围（前段立绘区为立绘自身动画），无整屏变化。
+- `prefers-reduced-motion: reduce`：`reduced=true`、glowVisible=false、glowAlpha=0、cameraFlashes=0。
+- 强行跳过 `gateInterrogate`：`disguiseFlickering=false`、`disguiseBody` 已销毁、`disguised=false`；其后只有进战斗转场的一次闪白，对话期间无相机闪。
+- 证据：`.evidence/kunning-disguise-flicker/`（`report.json`、`glow-peak.png`、`glow-trough.png`、`glow-crop-compare.png`、`check.mjs`、`check-cleanup-reduced.mjs`）。
