@@ -319,7 +319,7 @@ export interface EnemyAbilityDef {
 export interface EnemyUnitDef {
   readonly id: string;
   readonly kind: EnemyUnitKind;
-  /** 角色（cining: flower/key/sentry/patrol；kunning: patrol/story/yield 等）。 */
+  /** 角色（如 flower / key / sentry / patrol 等，由地图数据解释）。 */
   readonly role?: string;
   readonly path?: readonly (readonly [number, number])[];
   /** 站桩点位（path 省略时必填）。 */
@@ -415,7 +415,7 @@ export interface StateFieldSchema {
 /**
  * 通用地图状态 schema：`src/explore/state.ts` 的 sanitize 与通用快照共用。
  * `explored` / `cleared` / `chests` / `respawnMs` 等通用字段由框架兜底，
- * 地图专属字段（如 cining 的 `lions`、kunning 的 `edictClue`）在此声明。
+ * 地图专属字段（如某图的石狮状态、手谕线索标记）在此声明。
  */
 export interface StateSchema {
   readonly fields: Readonly<Record<string, StateFieldSchema>>;

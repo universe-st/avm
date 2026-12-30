@@ -17,6 +17,8 @@ export const SCENE_KEYS = {
   ch01Palace: 'ch01-palace',
   ch01Cining: 'ch01-cining',
   ch01Kunning: 'ch01-kunning',
+  /** 数据驱动模板地图的预览/冒烟宿主（不进 CONTENT_SCENE_KEYS，不占正式舞台条目）。 */
+  exploreTemplate: 'explore-template',
   battleCh01: 'battle-ch01',
   cgStage: 'cg-stage',
   battleSandbox: 'battle-sandbox',

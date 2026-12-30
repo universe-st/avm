@@ -8,8 +8,7 @@ import { MODAL_NO_AUTOFOCUS, modalTransition } from './modal-guard';
 /**
  * 探索地图通用模态（确认框 / 卡片 / 看图弹窗）。
  *
- * 原 `kunning-leave-modal.ts`、`kunning-ending-card.ts`、`kunning-edict-modal.ts` 与
- * `kitchen-modals.ts` 的 `openKitchenExitConfirm` 各自手写同一套外壳：
+ * 历史上各张地图的确认框、结束卡、看图弹窗各自手写同一套外壳：
  * `Panel(surface, radius 10/12, elevation 10, padding 0)` + `cardHeader` +
  * `Column` + `Row` 按钮 + `mvvm.modal.open({ ...MODAL_NO_AUTOFOCUS, transition: modalTransition(),
  * scrim, dismissible, name, onClose })` + `modal.widget.setScrollFactor(0)`。
@@ -233,7 +232,7 @@ export interface ImageReviewModalSize {
 
 /**
  * 纯几何：给定设计画布与图样原图比例，算出弹窗内图样尺寸（保证整体在屏内、不裁切、不变形）。
- * 原 `kunningEdictModalImageSize` 的唯一实现。
+ * 原各图看图弹窗尺寸函数的唯一实现。
  */
 export function imageReviewModalSize(
   srcW: number,

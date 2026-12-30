@@ -26,7 +26,8 @@
     "android:debug:both": "node tools/build-android.mjs --debug --both-editions",
     "android:release:both": "node tools/build-android.mjs --release --both-editions",
     "smoke:lifecycle": "node tools/lifecycle-smoke.mjs",
-    "smoke:prep-layout": "node tools/prep-layout-smoke.mjs"
+    "smoke:prep-layout": "node tools/prep-layout-smoke.mjs",
+    "explore:template:smoke": "node tools/explore-template-smoke.mjs"
   },
   "dependencies": {
     "@phaser-mvvm/core": "workspace:*",

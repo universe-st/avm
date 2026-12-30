@@ -21,6 +21,11 @@ export const BUILTIN_MAPS: readonly ExploreMapDef[] = [
   KUNNING_MAP_DEF,
 ];
 
+/** 内置地图 id（从 BUILTIN_MAPS 派生，顺序一致；registry 复用这一份，不再硬编码第二份）。 */
+export const BUILTIN_MAP_IDS: readonly string[] = Object.freeze(
+  BUILTIN_MAPS.map((def) => def.id),
+);
+
 /** 按 id 取内置地图数据包（静态，不经过注册表）。 */
 export const BUILTIN_MAP_BY_ID: Readonly<Record<string, ExploreMapDef>> = Object.freeze(
   Object.fromEntries(BUILTIN_MAPS.map((def) => [def.id, def])),

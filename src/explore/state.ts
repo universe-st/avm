@@ -5,7 +5,7 @@ import type { RunStateV1 } from '../rpg/run-state';
  *
  * 契约：
  * - 所有地图进度统一存 `RunStateV1.maps[mapId]`，每个 mapId 对应一个 plain object 快照。
- * - 用户拍板「不再兼容旧档」：旧字段 `run.cining` / `run.kunning` 已删除，不读、不迁移；
+ * - 用户拍板「不再兼容旧档」：旧的按图写死字段已删除，不读、不迁移；
  *   读档时缺 `maps`（或 `maps[mapId]` 不是 plain object）一律按该图默认快照处理。
  * - 通用快照读写/规整/carry 逻辑只留这一份；地图专属 sanitize（如四狮规则、钥匙落点、
  *   引导推断）留在各自的 state 模块里，通过 `createMapStateAccessors()` 接上公共读写。
@@ -53,7 +53,7 @@ function matchesPattern(pattern: RegExp, value: string): boolean {
 export interface SanitizeIdsOptions {
   /** 最多保留多少项（到上限即停）。 */
   readonly limit: number;
-  /** 单项最大长度，默认 40（与旧 cining/kunning 白名单同口径）。 */
+  /** 单项最大长度，默认 40（与历史地图白名单同口径）。 */
   readonly maxLength?: number;
   /** id 白名单正则。 */
   readonly pattern: RegExp;
@@ -86,7 +86,7 @@ export interface SanitizeExploredOptions {
 
 /**
  * 已探索格键白名单：非数组 → []；只收整数格键（`/^-?\d+,-?\d+$/`，长度 ≤ maxLength）、
- * 去重、到上限即停。与旧 cining/kunning 的 `sanitizeExplored` 校验口径一致。
+ * 去重、到上限即停。与历史地图的 `sanitizeExplored` 校验口径一致。
  */
 export function sanitizeExploredTiles(
   value: unknown,
@@ -111,7 +111,7 @@ export function sanitizeExploredTiles(
 /**
  * 重刷时钟白名单：只保留 `cleared` 内 id（前 64 个），值夹到 0..maxMs。
  *
- * 与旧 kunning `sanitizeRespawnMs` 同口径：
+ * 与历史地图 `sanitizeRespawnMs` 同口径：
  * - 缺失/非法（非数字、NaN、负数）→ 从 `maxMs` 起算；
  * - 合法非负数向下取整并夹到 `maxMs`；0 保留（下一拍重刷）；
  * - 未清除 id 不管脏数据写了什么都丢弃。
@@ -177,7 +177,7 @@ export function makeMapCarry(run: RunStateV1, mapId: string): MapCarry {
  * 从 carry 里读出某张图的原始快照。
  *
  * 要求 `value.maps` 是 plain object 且 `value.maps[mapId]` 也是 plain object；
- * 任何坏形状（含旧 `{ cining }` / `{ kunning }` carry）一律返回 null。
+ * 任何坏形状（含旧式的扁平快照 carry）一律返回 null。
  */
 export function readMapCarry(value: unknown, mapId: string): unknown | null {
   if (!isPlainRecord(value)) return null;
@@ -193,7 +193,7 @@ export function readMapCarry(value: unknown, mapId: string): unknown | null {
 /**
  * 一张地图的专属适配器：公共 accessor 只管通用读写/carry，地图模块提供状态规整与开箱记录。
  *
- * - `S` 是持久化快照（如 `CiningSnapshotV1`，含 `chests`），`State` 是场景工作副本（如 `CiningState`）。
+ * - `S` 是持久化快照（如某图的 Snapshot，含 `chests`），`State` 是场景工作副本（如某图 State）。
  * - `fresh()` 返回默认快照（缺快照时用）。
  * - `sanitize(raw)` 是字段级白名单，永远返回一个对象。
  * - `toSnapshot(state, chests)` 把可变工作副本 + 已开箱记录合成完整快照。

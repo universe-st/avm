@@ -1,26 +1,26 @@
 /**
  * 探索框架注册表。
  *
- * - MAP_REGISTRY：地图 id → ExploreMapDef（内置登记 src/maps 三张真实地图数据包
- *   kitchen / cining / kunning，顺序即 BUILTIN_MAP_IDS）；
+ * - MAP_REGISTRY：地图 id → ExploreMapDef（内置登记 src/maps 的全部真实地图数据包，
+ *   顺序即从 BUILTIN_MAPS 派生的 BUILTIN_MAP_IDS）；
  * - FEATURE_CATALOG：能力 id → ExploreFeature（内置来自 `./features/builtin` 的 BUILTIN_FEATURES，
  *   新逻辑只能以 feature 形式注册进来）；
  * - UI_REGISTRY：UI feature id → UiFeatureDef（槽位/extraActions 描述，预留）。
  *
  * 纯数据注册表，不 import 任何 Phaser / 场景实现。
- * 重复注册同一 id 一律抛错；测试可用 `resetExploreRegistry()` 恢复到内置状态（内置三图 + 内置 feature）。
+ * 重复注册同一 id 一律抛错；测试可用 `resetExploreRegistry()` 恢复到内置状态（内置地图 + 内置 feature）。
  */
 
-import { BUILTIN_MAPS } from '../maps';
+import { BUILTIN_MAPS, BUILTIN_MAP_IDS } from '../maps';
 import { BUILTIN_FEATURES } from './features/builtin';
 import type { ExploreFeature, ExploreMapDef, UiFeatureDef } from './types';
+
+/** 内置地图 id（单一真值在 src/maps/index.ts，由 BUILTIN_MAPS 派生，顺序即 listMaps 顺序）。 */
+export { BUILTIN_MAP_IDS };
 
 // ---------------------------------------------------------------------------
 // 内置地图 / 能力（真实数据包，见 src/maps）
 // ---------------------------------------------------------------------------
-
-/** 内置登记的三张地图 id（顺序即 listMaps 顺序）。 */
-export const BUILTIN_MAP_IDS = ['kitchen', 'cining', 'kunning'] as const;
 
 // ---------------------------------------------------------------------------
 // 注册表存储（保持同一 Map 实例，reset 时清空重填，外部持有的 ReadonlyMap 不会失效）
