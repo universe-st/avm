@@ -16,7 +16,7 @@ import { describe, expect, it } from 'vitest';
  * 和 `test/ch01-kitchen-fetch-food.test.ts` / `test/beautify-wp2-hud.test.ts` 同一套做法。
  * 真实画面与连续触发在 `.evidence/docs/screenshots/ui-20261213/A07/` 的 Chromium 取证里。
  */
-const SCENE_RAW = readFileSync('src/scenes/ch01-kitchen-scene.ts', 'utf8');
+const SCENE_RAW = (readFileSync('src/scenes/ch01-kitchen-scene.ts', 'utf8') + '\n' + readFileSync('src/explore/features/kitchen/kitchen-core.ts', 'utf8').replace(/\bprotected (?!override\b)/g, 'private ').replace(/\bKitchenSceneCore\./g,'Ch01KitchenScene.').replace(/this\.patrolFailSpotted\(/g,'this.failSpotted(').replace(/this\.patrolExpel\(\)/g,'this.expel()').replace(/this\.patrolBeginEncounter\(/g,'this.beginEncounter(').replace(/this\.patrolNpcSeen\(/g,'this.npcSeen(').replace(/this\.patrolInCameraView\(/g,'this.inCameraView(').replace(/this\.patrolScriptedAct/g,'this.isScriptedAct').replace(/this\.patrolTrackingAct/g,'this.isTrackingAct').replace(/this\.pairFail\(/g,'this.fail(').replace(/this\.pairExitHide\(\)/g,'this.exitHide()').replace(/this\.pairRestoreControl\(\)/g,'this.restoreControl()').replace(/this\.pairRevealAround\(/g,'this.revealAround(').replace(/this\.questCanOpen\(\)/g,'this.kitchenCanOpenQuests()').replace(/this\.questGuidePoint\(/g,'this.guideTargetPoint(').replace(/this\.debugNearChest\(\)/g,'this.findNearChest()').replace(/this\.debugNearGroundDrop\(\)/g,'this.findNearGroundDrop()').replace(/this\.nearTarget\(\)/g,'this.findAttackTarget()').replace(/this\.nearEngagement\(/g,'this.engagementFor(').replace(/this\.nearChest\(\)/g,'this.findNearChest()').replace(/this\.nearGroundDrop\(\)/g,'this.findNearGroundDrop()').replace(/this\.debugInteract\(/g,'this.handleInteractable('));
 const HUD_RAW = readFileSync('src/ui/ch01-kitchen-hud.ts', 'utf8');
 
 /** 去掉注释后的源码：断言「代码里没有 X」不能被注释里提到的 X 骗过。 */
@@ -27,6 +27,9 @@ function code(text: string): string {
 }
 
 const SCENE = code(SCENE_RAW);
+const BASE = code(readFileSync('src/explore/explore-scene.ts', 'utf8'));
+const HIDE_RUNTIME = code(readFileSync('src/explore/features/kitchen/hide-spot-runtime.ts', 'utf8'));
+const HIDE_LOGIC = code(readFileSync('src/explore/features/kitchen/hide-spot.ts', 'utf8'));
 const HUD = code(HUD_RAW);
 
 function block(start: string, end: string): string {
@@ -52,7 +55,7 @@ describe('A07 · 御膳房交互提示去重', () => {
   });
 
   it('右下交互按钮是动作名 + 键位的唯一出口（桌面 [E]、触屏只动作名）', () => {
-    const near = block('private updateNear(): void {', 'private syncHideMarker(');
+    const near = block('protected override updateNear(): void {', 'private syncHideMarker(');
     // 交互物 / 躲藏点 / 没有目标 / 隐藏中 / 不活跃的幕，五条路径都走 interactHint。
     expect(near).toContain('this.interactLabel.value = interactHint(label);');
     expect(near).toContain("this.interactLabel.value = interactHint('交互');");
@@ -66,7 +69,7 @@ describe('A07 · 御膳房交互提示去重', () => {
   });
 
   it('远距离指引保留：屏风 / 端菜案台的「◆ …」标记与金圈没有被去重删掉', () => {
-    const marker = block('private syncHideMarker(): void {', 'private pulseHideMarker(');
+    const marker = block('private syncHideMarker(): void {', 'private showInteractRing(') + HIDE_RUNTIME;
     expect(marker).toContain('KITCHEN_HIDE_SCREEN_MARKER');
     expect(marker).toContain('KITCHEN_FETCH_FOOD_MARKER');
     expect(marker).toContain('this.hideMarkerText');
@@ -76,21 +79,25 @@ describe('A07 · 御膳房交互提示去重', () => {
   });
 
   it('连续按键不重复触发：系统 repeat 早退 + 进藏 450ms 保护期 + 对话/卡面/结束闸门', () => {
-    const interactKey = block('private onInteractKey(event: KeyboardEvent)', 'private onBackstabKey(');
+    const baseKeyStart = BASE.indexOf('private onInteractKey(event: KeyboardEvent)');
+    expect(baseKeyStart).toBeGreaterThan(-1);
+    const interactKey = BASE.slice(baseKeyStart, BASE.indexOf('private onAttackKey(', baseKeyStart));
     expect(interactKey.indexOf('if (event.repeat) return;')).toBeGreaterThan(-1);
     expect(interactKey.indexOf('if (event.repeat) return;')).toBeLessThan(interactKey.indexOf('this.interact();'));
 
-    const interact = block('private interact(): void {', 'private handleInteractable(');
+    const interact = block('protected override interact(): void {', 'private handleInteractable(');
     expect(interact).toContain('if (this.ended || this.dialogue || this.cardVisible) return;');
-    expect(interact).toContain('if (this.time.now < this.hideCooldownUntil) return;');
+    expect(interact).toContain('this.hideSpotRuntime?.canExit(this.time.now)');
     expect(interact).toContain('this.exitHide();');
 
     const enterHide = block('private enterHide(id: string)', 'private exitHide(');
-    expect(enterHide).toContain('this.hideCooldownUntil = this.time.now + 450;');
+    expect(enterHide).toContain('runtime.enter(id');
+    expect(HIDE_LOGIC).toContain('HIDE_EXIT_COOLDOWN_MS = 450');
+    expect(HIDE_RUNTIME).toContain('this.hideCooldownUntil = this.scene.time.now + HIDE_EXIT_COOLDOWN_MS;');
   });
 
   it('不活跃的幕把按钮文案复位成「交互」，不残留上一幕的动作名', () => {
-    const near = block('private updateNear(): void {', 'private syncHideMarker(');
+    const near = block('protected override updateNear(): void {', 'private syncHideMarker(');
     const inactive = near.slice(0, near.indexOf("if (this.hidden)"));
     expect(inactive).toContain("this.interactLabel.value = interactHint('交互');");
   });

@@ -72,14 +72,14 @@ describe('慈宁宫地图重绘签名', () => {
 });
 
 describe('慈宁宫地图缓存接线护栏', () => {
-  const scene = readFileSync('src/scenes/ch01-cining-scene.ts', 'utf8');
+  const scene = `${readFileSync('src/scenes/ch01-cining-scene.ts', 'utf8')}\n${readFileSync('src/explore/explore-scene.ts', 'utf8')}`;
   const controller = readFileSync('src/ui/area-map.ts', 'utf8');
   const open = scene.slice(
     scene.indexOf('  private openMap(): void {'),
-    scene.indexOf('  private closeMap(): void {'),
+    scene.indexOf('  protected override openMapForDebug(): void {'),
   );
   const close = scene.slice(
-    scene.indexOf('  private closeMap(): void {'),
+    scene.indexOf('  protected closeMap(): void {'),
     scene.indexOf('  // ------------------------------------------------------------------ 菜单 / 存读档'),
   );
   const shutdown = scene.slice(
@@ -110,7 +110,7 @@ describe('慈宁宫地图缓存接线护栏', () => {
     // 共享控制器：默认关地图释放纹理（御膳房），keepTextureOnClose 时保留；destroy 总会释放。
     expect(controller).toMatch(/if \(this\.options\.keepTextureOnClose !== true\) \{\s*this\.releaseTexture\(\)/);
     expect(controller).toMatch(/private releaseTexture\(\): void \{[\s\S]{0,220}?scene\.textures\.remove\(this\.textureKey\)/);
-    const init = scene.slice(scene.indexOf('  init(data: unknown): void {'), scene.indexOf('  private resetState('));
+    const init = scene.slice(scene.indexOf('  init(data: unknown): void {'), scene.indexOf('  override create(): void {'));
     expect(init).toContain('this.areaMapCtl?.destroy()');
     expect(init).toContain('this.areaMapCtl = null');
   });

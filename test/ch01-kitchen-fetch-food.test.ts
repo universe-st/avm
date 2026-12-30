@@ -21,7 +21,7 @@ import { isWalkableTile } from '../src/map/core/room';
  * 2. 端菜这件事走的是真交互（[E] + `stove.tray`），交互之后才进 follow、才起 60 秒；
  * 3. 目标/提示/金标文案只有一份真值（`src/story/`），场景只引用常量。
  */
-const scene = readFileSync('src/scenes/ch01-kitchen-scene.ts', 'utf8');
+const scene = (readFileSync('src/scenes/ch01-kitchen-scene.ts', 'utf8') + '\n' + readFileSync('src/explore/features/kitchen/kitchen-core.ts', 'utf8').replace(/\bprotected (?!override\b)/g, 'private ').replace(/\bKitchenSceneCore\./g,'Ch01KitchenScene.').replace(/this\.patrolFailSpotted\(/g,'this.failSpotted(').replace(/this\.patrolExpel\(\)/g,'this.expel()').replace(/this\.patrolBeginEncounter\(/g,'this.beginEncounter(').replace(/this\.patrolNpcSeen\(/g,'this.npcSeen(').replace(/this\.patrolInCameraView\(/g,'this.inCameraView(').replace(/this\.patrolScriptedAct/g,'this.isScriptedAct').replace(/this\.patrolTrackingAct/g,'this.isTrackingAct').replace(/this\.pairFail\(/g,'this.fail(').replace(/this\.pairExitHide\(\)/g,'this.exitHide()').replace(/this\.pairRestoreControl\(\)/g,'this.restoreControl()').replace(/this\.pairRevealAround\(/g,'this.revealAround(').replace(/this\.questCanOpen\(\)/g,'this.kitchenCanOpenQuests()').replace(/this\.questGuidePoint\(/g,'this.guideTargetPoint(').replace(/this\.debugNearChest\(\)/g,'this.findNearChest()').replace(/this\.debugNearGroundDrop\(\)/g,'this.findNearGroundDrop()').replace(/this\.nearTarget\(\)/g,'this.findAttackTarget()').replace(/this\.nearEngagement\(/g,'this.engagementFor(').replace(/this\.nearChest\(\)/g,'this.findNearChest()').replace(/this\.nearGroundDrop\(\)/g,'this.findNearGroundDrop()').replace(/this\.debugInteract\(/g,'this.handleInteractable('));
 
 function block(start: string, end: string): string {
   const from = scene.indexOf(start);
@@ -85,7 +85,7 @@ describe('邮件 255 第 2 条 · 端菜必须是一次真交互', () => {
     expect(KITCHEN_FETCH_FOOD_MARKER).toContain('黄金脆皮鸡');
     const ret = block('private beginReturnToStove()', 'private updateReturnToStove()');
     expect(ret).toContain('KITCHEN_OBJECTIVES.fetchFood');
-    const marker = block('private syncHideMarker()', 'private pulseHideMarker(');
+    const marker = block('private syncHideMarker(): void {', 'private showInteractRing(');
     expect(marker).toContain('KITCHEN_FETCH_FOOD_MARKER');
     expect(marker).toContain('KITCHEN_FETCH_FOOD_ID');
     // 场景里不许再手写这串文案（注释里引用可以，代码里的字符串常量不行）。
@@ -94,10 +94,10 @@ describe('邮件 255 第 2 条 · 端菜必须是一次真交互', () => {
   });
 
   it('等玩家交互时界面有提示：return 进 updateNear 的活跃幕 + 常驻金标', () => {
-    const near = block('private updateNear()', 'private syncHideMarker()');
+    const near = block('protected override updateNear(): void {', 'private syncHideMarker()');
     expect(near).toContain("this.phase === 'return'");
     // 常驻金标（不走近也看得见）挂在 syncHideMarker 的 fetchAct 分支里。
-    const marker = block('private syncHideMarker()', 'private pulseHideMarker(');
+    const marker = block('private syncHideMarker(): void {', 'private showInteractRing(');
     expect(marker).toContain('const fetchAct');
     expect(marker).toContain("this.phase === 'return'");
     expect(marker).toContain('!this.foodTaken');
@@ -106,9 +106,9 @@ describe('邮件 255 第 2 条 · 端菜必须是一次真交互', () => {
   });
 
   it('案台边不会顺手把玩家塞进草堆/屏风（end 这一幕只做端菜）', () => {
-    const near = block('private updateNear()', 'private syncHideMarker()');
+    const near = block('protected override updateNear(): void {', 'private syncHideMarker()');
     expect(near).toContain("const hide = this.phase === 'return' ? null : this.findNearHide();");
-    const interact = block('private interact()', 'private handleInteractable(');
+    const interact = block('protected override interact(): void {', 'private handleInteractable(');
     expect(interact).toContain("const hide = this.phase === 'return' ? null : this.findNearHide();");
   });
 

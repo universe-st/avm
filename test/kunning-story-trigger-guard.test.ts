@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
 
-const sceneSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/scenes/ch01-kunning-scene.ts'), 'utf8');
+const sceneSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/world/kunning-scene-core.ts'), 'utf8') + '\n' + fs.readFileSync(path.resolve(process.cwd(), 'src/scenes/ch01-kunning-scene.ts'), 'utf8');
 
 describe('坤宁宫自动剧情触发门控护栏', () => {
   it('被巡逻追击/搜捕（enemies.underWatch）时不自动触发偷听/心防/偏门/池边剧情', () => {
@@ -15,7 +15,7 @@ describe('坤宁宫自动剧情触发门控护栏', () => {
   });
 
   it('非对话探索态 Enter/Space 不自动触发交互（防推进对话余波误触返回慈宁宫）', () => {
-    const m = sceneSrc.match(/private onAdvanceKey\(event: KeyboardEvent\): void \{[\s\S]*?\n  \}/);
+    const m = sceneSrc.match(/private kunningAdvanceKey\(event: KeyboardEvent\): void \{[\s\S]*?\n  \}/);
     expect(m).not.toBeNull();
     // 非对话分支不应含 this.interact() 直接调用
     expect(m?.[0]).not.toContain('this.interact();');

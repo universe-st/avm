@@ -283,7 +283,10 @@ describe('战斗往返契约（场景 ↔ C3）', () => {
 });
 
 describe('慈宁宫探索场景：源码级接线护栏', () => {
-  const SOURCE = readFileSync(resolve(process.cwd(), 'src/scenes/ch01-cining-scene.ts'), 'utf8');
+  const SCENE_SOURCE = readFileSync(resolve(process.cwd(), 'src/scenes/ch01-cining-scene.ts'), 'utf8');
+  const BASE_SOURCE = readFileSync(resolve(process.cwd(), 'src/explore/explore-scene.ts'), 'utf8');
+  // 公共 plumbing 已迁入 ExploreScene；护栏跨两份源码断言，类专属钩子仍锁定在 cining 场景文件。
+  const SOURCE = `${SCENE_SOURCE}\n${BASE_SOURCE}`;
 
   function block(start: string, end: string): string {
     const at = SOURCE.indexOf(start);
@@ -294,8 +297,8 @@ describe('慈宁宫探索场景：源码级接线护栏', () => {
   }
 
   it('场景 key 与导出类名', () => {
-    expect(SOURCE).toMatch(/export class Ch01CiningScene extends UIScene/);
-    expect(SOURCE).toMatch(/super\(SCENE_KEYS\.ch01Cining\)/);
+    expect(SCENE_SOURCE).toMatch(/export class Ch01CiningScene extends ExploreScene/);
+    expect(SCENE_SOURCE).toMatch(/super\(SCENE_KEYS\.ch01Cining\)/);
   });
 
   it('不直接切场景、不 this.load、不读 window.innerWidth', () => {
@@ -331,18 +334,21 @@ describe('慈宁宫探索场景：源码级接线护栏', () => {
     const init = block('  init(data: unknown): void {', '  override create(): void {');
     expect(init).toMatch(/isStageLaunchContext\(data\)/);
     expect(init).toMatch(/this\.restore = readRestorePayload\(data\)/);
-    expect(init).toMatch(/this\.returnData = readReturnPayload\(data\)/);
+    expect(init).toMatch(/this\.returnData = this\.readReturnPayload\(data\)/);
+    expect(SCENE_SOURCE).toMatch(/return readCiningReturnPayload\(data\)/);
     expect(init).toMatch(/data\.preview === true/);
     // spot 只在舞台预览里读。
     expect(init).toMatch(/stageParam\(context, 'spot'\)/);
   });
 
   it('状态唯一来源：create 缓存 bag.cining()，changed() 走 refreshRoom → fog.rebuild → 提交', () => {
-    const create = block('  override create(): void {', '  private createPlayer(): void {');
-    expect(create).toMatch(/this\.state = carried \?\? this\.bag\.cining\(\)/);
-    expect(create).toMatch(/this\.bag\.adoptCiningCarry\(this\.carry\)/);
-    expect(create).toMatch(/this\.room = ciningRoom\(this\.state\)/);
-    const changed = block('  private changed(): void {', '  private refreshRoom(): boolean {');
+    const initState = block('  protected override initMapState(): void {', '  protected override afterStateLoaded(): void {');
+    expect(initState).toMatch(/this\.state = carried \?\? this\.bag\.cining\(\)/);
+    expect(initState).toMatch(/this\.bag\.adoptCiningCarry\(this\.carry\)/);
+    const room = block('  protected override createRoom(): RoomDef {', '  protected override prepareFogMemory(): void {');
+    expect(room).toMatch(/return ciningRoom\(this\.state\)/);
+    expect(SOURCE).toMatch(/this\.room = this\.createRoom\(\)/);
+    const changed = block('  protected changed(): void {', '  private refreshRoom(): boolean {');
     expect(changed).toMatch(/const geometryChanged = this\.refreshRoom\(\)/);
     expect(changed).toMatch(/if \(geometryChanged\) \{\s*if \(this\.fog\) this\.fog\.rebuild\(this\.room\)/);
     expect(changed).toMatch(/this\.commitStateNow\(\)/);
@@ -354,22 +360,26 @@ describe('慈宁宫探索场景：源码级接线护栏', () => {
     expect(refresh).toMatch(/next\.ascii\.every\(\(line, index\) => line === this\.room\.ascii\[index\]\)/);
     expect(refresh).toMatch(/if \(same\) return false;/);
     expect(refresh).toMatch(/this\.ctx\.room = next;\s*return true;/);
-    const commit = block('  private commitStateNow(): void {', '  private flushExploreSave(): void {');
-    expect(commit).toMatch(/setCiningExplored\(this\.state, this\.explored\)/);
-    expect(commit).toMatch(/this\.bag\.saveCining\(this\.state\)/);
+    const commit = block('  protected commitStateNow(): void {', '  private flushExploreSave(): void {');
+    expect(commit).toMatch(/this\.setExploredInState\(\)/);
+    expect(commit).toMatch(/this\.persistState\(\)/);
     expect(commit).toMatch(/进度保存失败/);
     expect(commit).not.toMatch(/this\.state = /);
+    const setExplored = block('  protected override setExploredInState(): void {', '  protected override persistState(): boolean {');
+    expect(setExplored).toMatch(/setCiningExplored\(this\.state, this\.explored\)/);
+    const persist = block('  protected override persistState(): boolean {', '  protected override saveExploreCheckpoint(): void {');
+    expect(persist).toMatch(/this\.bag\.saveCining\(this\.state\)/);
   });
 
   it('交互优先级：机关 > 地面拾取 > 宝箱；只在按下时 run()', () => {
-    const pick = block('  private pickAction()', '  private updateNear(): void {');
+    const pick = block('  protected override pickAction()', '  protected updateNear(): void {');
     const puzzleAt = pick.indexOf('this.puzzles?.action()');
     const pickupAt = pick.indexOf('this.enemies?.pickup()');
     const chestAt = pick.indexOf('this.chests?.action()');
     expect(puzzleAt).toBeGreaterThanOrEqual(0);
     expect(pickupAt).toBeGreaterThan(puzzleAt);
     expect(chestAt).toBeGreaterThan(pickupAt);
-    const interact = block('  private interact(): void {', '  private attack(): void {');
+    const interact = block('  protected interact(): void {', '  protected attack(): void {');
     expect(interact).toMatch(/picked\.action\.run\(\)/);
     expect(interact).toMatch(/this\.hardPaused\(\)/);
   });
@@ -389,7 +399,7 @@ describe('慈宁宫探索场景：源码级接线护栏', () => {
   });
 
   it('视野与白雾同源：castVisionPolygon + tilesInPolygon 的结果原样喂给 fog.update', () => {
-    const vision = block('  private updateVision(', '  // ------------------------------------------------------------------ 交互 / 攻击');
+    const vision = block('  protected updateVision(', '  // ------------------------------------------------------------------ 交互 / 攻击');
     expect(vision).toMatch(/castVisionPolygon\(/);
     expect(vision).toMatch(/tilesInPolygon\(/);
     expect(vision).toMatch(/this\.fog\?\.update\(\{/);
@@ -402,7 +412,7 @@ describe('慈宁宫探索场景：源码级接线护栏', () => {
 
   it('回归 273：updateVision 把脚下环境光圈（tilesInAmbient）同样并入 explored，不只 tilesInPolygon 视锥', () => {
     expect(SOURCE).toMatch(/import \{[^}]*\btilesInAmbient\b[^}]*\} from '\.\.\/map\/core\/vision'/);
-    const vision = block('  private updateVision(', '  // ------------------------------------------------------------------ 交互 / 攻击');
+    const vision = block('  protected updateVision(', '  // ------------------------------------------------------------------ 交互 / 攻击');
     expect(vision).toMatch(/tilesInAmbient\(this\.room, this\.player\.position, polygon\.ambient\?\.radius \?\? 0\)/);
     // 环境光格并入 explored（只增不减），不进 visible（敌人/宝箱的视锥判定口径不动）。
     expect(vision).toMatch(/for \(const key of ambientTiles\) \{\s*if \(!this\.explored\.has\(key\)\) \{\s*this\.explored\.add\(key\);\s*added = true;/);
@@ -414,7 +424,7 @@ describe('慈宁宫探索场景：源码级接线护栏', () => {
   });
 
   it('暂停/模态：世界更新与输入都用同一套 hardPaused()', () => {
-    const hard = block('  private hardPaused(): boolean {', '  // ------------------------------------------------------------------ 移动 / 视野');
+    const hard = block('  protected hardPaused(): boolean {', '  // ------------------------------------------------------------------ 移动 / 视野');
     expect(hard).toMatch(/this\.warping/);
     expect(hard).toMatch(/this\.mapOpen/);
     expect(hard).toMatch(/this\.menuModal\?\.open === true/);
@@ -427,20 +437,21 @@ describe('慈宁宫探索场景：源码级接线护栏', () => {
   });
 
   it('转场隐藏 HUD 与原生屏幕层，失败回滚控制；进战前落盘', () => {
-    const warp = block('  private enterBattleWithWarp(', '  private setJoystickVisible(');
+    const warp = block('  private enterBattleWithWarp(', '  protected setJoystickVisible(');
     expect(warp).toMatch(/playDreamWarp\(this, \{/);
     expect(warp).toMatch(/reduced: this\.reduced/);
     expect(warp).toMatch(/this\.page\?\.setVisible\(false\)/);
     expect(warp).toMatch(/this\.questMarkers\?\.hide\(\)/);
     expect(warp).toMatch(/this\.setJoystickVisible\(false\)/);
     expect(warp).toMatch(/this\.setJoystickVisible\(true\)/);
-    const request = block('  private requestBattle(', '  private hardPaused(): boolean {');
+    const request = block('  protected requestBattle(', '  protected hardPaused(): boolean {');
     expect(request).toMatch(/this\.commitStateNow\(\)/);
-    expect(request).toMatch(/toCiningBattleLaunch\(request, \{ preview: this\.preview, seed: this\.seed, carry \}\)/);
+    const launch = block('  protected override createBattleLaunch(', '  protected override enterBattleScene(');
+    expect(launch).toMatch(/toCiningBattleLaunch\(request, \{ preview: this\.preview, seed: this\.seed, carry \}\)/);
   });
 
   it('返场：applyCiningReturn 归约 + 落遇敌点 + resumeAfterReturn 宽限', () => {
-    const apply = block('  private applyEntryPosition(): void {', '  override update(_time: number, delta: number): void {');
+    const apply = block('  protected override applyEntryPosition(): void {', '  protected override resolvePreviewSpot(');
     expect(apply).toMatch(/applyCiningReturn\(this\.state, ret\)/);
     expect(apply).toMatch(/resumeAfterReturn\(/);
     expect(apply).toMatch(/ret\.point/);
@@ -449,34 +460,39 @@ describe('慈宁宫探索场景：源码级接线护栏', () => {
 
   it('SHUTDOWN 逆序销毁全部模块并摘掉键盘/指针监听', () => {
     const shut = block('  private onShutdown(): void {', '  // ------------------------------------------------------------------ DEV / 预览验收');
+    const destroy = block('  protected override destroyMapModules(): void {', '  // ------------------------------------------------------------------ ExploreScene 钩子：移动/世界');
     const order = ['this.chests?.destroy()', 'this.puzzles?.destroy()', 'this.enemies?.destroy()', 'this.fog?.destroy()', 'this.garden?.destroy()'];
     let last = -1;
     for (const line of order) {
-      const at = shut.indexOf(line);
-      expect(at, `SHUTDOWN 缺 ${line}`).toBeGreaterThan(last);
+      const at = destroy.indexOf(line);
+      expect(at, `destroyMapModules 缺 ${line}`).toBeGreaterThan(last);
       last = at;
     }
+    expect(shut).toContain('this.destroyMapModules();');
     expect(shut).toMatch(/keyboard\.off\('keydown-E'/);
     expect(shut).toMatch(/this\.joystick\?\.destroy\(\)/);
     expect(shut).toMatch(/this\.warp\?\.destroy\(\)/);
-    expect(shut).toMatch(/delete \(window as unknown as \{ __avmCining\?: unknown \}\)\.__avmCining/);
+    expect(shut).toMatch(/delete \(window as unknown as Record<string, unknown>\)\[this\.debugGlobalName\]/);
+    expect(SCENE_SOURCE).toContain("return '__avmCining';");
   });
 
   it('作弊接口只在 DEV 且只在预览暴露；生产快照只读', () => {
-    const hook = block('  private installDebugHook(): void {', '  private debugSnapshot(): unknown {');
+    const hook = block('  private installDebugHook(): void {', '/** 供类型检查/测试确认的通用常量重导。 */');
     expect(hook).toMatch(/if \(!import\.meta\.env\.DEV\) return;/);
     expect(hook).toMatch(/this\.preview\s*\n?\s*\? \{/);
     expect(hook).toMatch(/teleport:/);
     // teleportTo 本身也拒绝非预览/非 debug 调用。
-    const teleport = block('  private teleportTo(', '  private installDebugHook(): void {');
+    const teleport = block('  protected teleportTo(', '  /** 调试钩子里的 openMap 动作（地图可覆盖）。 */');
     expect(teleport).toMatch(/if \(!this\.preview && !this\.debug\) return;/);
   });
 
   it('进入自由探索写检查点 cining.explore（预览不落盘）', () => {
     expect(SOURCE).toMatch(/import \{ saveProgress \} from '\.\.\/app\/progress'/);
     const create = block('  override create(): void {', '  private createPlayer(): void {');
-    expect(create).toMatch(/saveProgress\('cining\.explore', \{ preview: this\.preview \}\)/);
     expect(create).toMatch(/this\.ready = true/);
+    expect(create).toMatch(/this\.saveExploreCheckpoint\(\)/);
+    const checkpoint = block('  protected override saveExploreCheckpoint(): void {', '  protected override onExploreReady(): void {');
+    expect(checkpoint).toMatch(/saveProgress\('cining\.explore', \{ preview: this\.preview \}\)/);
   });
 
   it('pendingBattle 在 hardPaused 早退之前消费（主动攻击进战不死锁）', () => {
@@ -490,23 +506,24 @@ describe('慈宁宫探索场景：源码级接线护栏', () => {
   });
 
   it('返场用 carry 单一契约：先 adoptCiningCarry 再 applyCiningReturn，无第二套预览会话补偿', () => {
-    const create = block('  override create(): void {', '  private createPlayer(): void {');
-    const adopt = create.indexOf('this.bag.adoptCiningCarry(this.carry)');
-    const stateRead = create.indexOf('this.state = carried ?? this.bag.cining()');
+    const initState = block('  protected override initMapState(): void {', '  protected override afterStateLoaded(): void {');
+    const adopt = initState.indexOf('this.bag.adoptCiningCarry(this.carry)');
+    const stateRead = initState.indexOf('this.state = carried ?? this.bag.cining()');
     expect(adopt).toBeGreaterThanOrEqual(0);
     expect(stateRead).toBeGreaterThan(adopt);
-    const apply = block('  private applyEntryPosition(): void {', '  override update(_time: number, delta: number): void {');
+    const apply = block('  protected override applyEntryPosition(): void {', '  protected override resolvePreviewSpot(');
     expect(apply).toMatch(/applyCiningReturn\(this\.state, ret\)/);
     expect(SOURCE).not.toMatch(/pendingVictory|previewSessions|CINING_PREVIEW_SESSION_KEY/);
     // 读档（restore）必须清旧遮罩，换槽不混记忆
-    expect(create).toMatch(/this\.freshEntry \|\| this\.preview \|\| this\.restore !== null\) clearFogMemory\(memoryId\)/);
+    const fog = block('  protected override prepareFogMemory(): void {', '  protected override clearPreviewFogMemory(): void {');
+    expect(fog).toMatch(/this\.freshEntry \|\| this\.preview \|\| this\.restore !== null\) clearFogMemory\(memoryId\)/);
     // 不再播厨房室内环境循环
     expect(SOURCE).not.toMatch(/audio\.ambience/);
     expect(SOURCE).toContain('CH01_KITCHEN_ASSET_KEYS.audio.stepA');
   });
 
   it('地图走公共 AreaMapController + ciningAreaMapDrawSpec，不再自己画 canvas', () => {
-    const open = block('  private openMap(): void {', '  private closeMap(): void {');
+    const open = block('  private openMap(): void {', '  protected override openMapForDebug(): void {');
     expect(open).toContain('this.areaMap().open({');
     expect(open).toContain('textureKey: CINING_MAP_TEXTURE_KEY');
     expect(open).toContain('signature: ciningMapSignature(view)');
@@ -521,21 +538,24 @@ describe('慈宁宫探索场景：源码级接线护栏', () => {
   });
 
   it('菜单存读档：module=ch01Cining、存档前 commit、预览走 preview 标记', () => {
-    const menu = block('  private openMenu(): void {', '  private saveToSlot(');
+    const menu = block('  protected openMenu(): void {', '  private saveToSlot(');
     expect(menu).toMatch(/this\.commitStateNow\(\)/);
     expect(menu).toMatch(/preview: this\.preview/);
-    expect(menu).toMatch(/sceneLabel: '慈宁宫'/);
+    expect(menu).toMatch(/sceneLabel: this\.locationLabel/);
+    expect(SCENE_SOURCE).toContain("return '慈宁宫';");
     expect(menu).toMatch(/onSave: \(slot\) => this\.saveToSlot\(slot\)/);
     expect(menu).toMatch(/onLoad: \(save\) =>/);
     const save = block('  private saveToSlot(', '  private async loadSave(');
     expect(SOURCE).toMatch(/import \{ saveCiningSlot \} from '\.\.\/app\/save\/cining-save'/);
-    expect(save).toMatch(/return saveCiningSlot\(\{/);
     expect(save).toMatch(/player\.position\.x - this\.room\.origin\.x/);
     expect(save).toMatch(/run: this\.bag\.read\(\)/);
+    const write = block('  protected override writeSaveSlot(', '  // ------------------------------------------------------------------ 地图');
+    expect(write).toMatch(/return saveCiningSlot\(\{/);
     // 不再在场景里手拼 createSaveData/writeSlot
     expect(save).not.toMatch(/createSaveData|writeSlot/);
-    const availability = block('  private saveAvailability(): SaveAvailability {', '  private openMenu(): void {');
-    expect(availability).toMatch(/module: 'ch01Cining'/);
+    const availability = block('  private saveAvailability(): SaveAvailability {', '  protected openMenu(): void {');
+    expect(availability).toMatch(/module: this\.saveModule/);
+    expect(SCENE_SOURCE).toContain("return 'ch01Cining';");
     expect(availability).toMatch(/phase: 'explore'/);
   });
 });

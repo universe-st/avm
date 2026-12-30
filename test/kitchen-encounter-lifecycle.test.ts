@@ -16,9 +16,14 @@ import { resolve } from 'node:path';
 const SOURCE = readFileSync(
   resolve(process.cwd(), 'src/scenes/ch01-kitchen-scene.ts'),
   'utf8',
-);
+) + '\n' + readFileSync(resolve(process.cwd(), 'src/explore/features/kitchen/kitchen-core.ts'), 'utf8')
+  .replace(/\bprotected (?!override\b)/g, 'private ').replace(/\bKitchenSceneCore\./g,'Ch01KitchenScene.').replace(/this\.patrolFailSpotted\(/g,'this.failSpotted(').replace(/this\.patrolExpel\(\)/g,'this.expel()').replace(/this\.patrolBeginEncounter\(/g,'this.beginEncounter(').replace(/this\.patrolNpcSeen\(/g,'this.npcSeen(').replace(/this\.patrolInCameraView\(/g,'this.inCameraView(').replace(/this\.patrolScriptedAct/g,'this.isScriptedAct').replace(/this\.patrolTrackingAct/g,'this.isTrackingAct').replace(/this\.pairFail\(/g,'this.fail(').replace(/this\.pairExitHide\(\)/g,'this.exitHide()').replace(/this\.pairRestoreControl\(\)/g,'this.restoreControl()').replace(/this\.pairRevealAround\(/g,'this.revealAround(').replace(/this\.questCanOpen\(\)/g,'this.kitchenCanOpenQuests()').replace(/this\.questGuidePoint\(/g,'this.guideTargetPoint(').replace(/this\.debugNearChest\(\)/g,'this.findNearChest()').replace(/this\.debugNearGroundDrop\(\)/g,'this.findNearGroundDrop()').replace(/this\.nearTarget\(\)/g,'this.findAttackTarget()').replace(/this\.nearEngagement\(/g,'this.engagementFor(').replace(/this\.nearChest\(\)/g,'this.findNearChest()').replace(/this\.nearGroundDrop\(\)/g,'this.findNearGroundDrop()').replace(/this\.debugInteract\(/g,'this.handleInteractable(');
 const BATTLE_SOURCE = readFileSync(
   resolve(process.cwd(), 'src/scenes/battle-ch01-scene.ts'),
+  'utf8',
+);
+const BASE_SOURCE = readFileSync(
+  resolve(process.cwd(), 'src/explore/explore-scene.ts'),
   'utf8',
 );
 
@@ -32,13 +37,13 @@ function blockOf(startPattern: string, endPattern: string): string {
 
 describe('御膳房遭遇战的生命周期', () => {
   it('init() 每次进入都复位 encountering / clearedEnemies', () => {
-    const init = blockOf('  init(data: unknown): void {', '  override create(): void {');
+    const init = blockOf('  override init(data: unknown): void {', '  protected override get mapId()');
     expect(init).toMatch(/this\.encountering = false/);
     expect(init).toMatch(/this\.clearedEnemies\.clear\(\)/);
   });
 
   it('resetState() 复位 encountering，但**不许**清 retry 状态', () => {
-    const reset = blockOf('  private resetState(): void {', '  private createWorld(): void {');
+    const reset = blockOf('  private resetState(): void {', '  protected override createWorldModules(): void {');
     expect(reset).toMatch(/this\.encountering = false/);
     // 2026-11-29 实机 bug：create() 先 resetState() 再 startFromPhase，
     // resetState 里清 retryPoint/clearedEnemies 会把 init() 读进来的「遇敌点 / 已清怪」擦掉
@@ -48,7 +53,7 @@ describe('御膳房遭遇战的生命周期', () => {
   });
 
   it('retry 状态只在 init() 里清（每次进入都先清，不会继承上一轮）', () => {
-    const init = blockOf('  init(data: unknown): void {', '    if (isStageLaunchContext(data)) {');
+    const init = blockOf('  override init(data: unknown): void {', '    if (isStageLaunchContext(data)) {');
     expect(init).toMatch(/this\.clearedEnemies\.clear\(\)/);
     expect(init).toMatch(/this\.retryPoint = null/);
   });
@@ -64,7 +69,7 @@ describe('御膳房遭遇战的生命周期', () => {
   });
 
   it('战斗回来优先落遇敌点，并给一段不涨警觉的宽限', () => {
-    const world = blockOf('  private createWorld(): void {', '  private resolveSpawnAt(): readonly [number, number] {');
+    const world = blockOf('  protected override applyEntryPosition(): void {', '  protected override hardPaused(): boolean {');
     expect(world).toMatch(/this\.retryPoint/);
     const start = blockOf('  private startFromPhase(): void {', '  private applyPreviewKnobs(): void {');
     expect(start).toMatch(/gazeGraceUntil = this\.time\.now \+ REENTRY_GRACE_MS/);
@@ -206,13 +211,14 @@ describe('怪物行走动画（2026-11-29 用户实测）', () => {
 
 describe('探索记忆与地图入口（2026-11-29）', () => {
   it('explored 必须来自房间记忆，不许在 resetState 里 new 一个空集合', () => {
-    const reset = blockOf('  private resetState(): void {', '  private createWorld(): void {');
-    expect(reset).toMatch(/this\.explored = fogMemoryFor\(this\.room\.id\)\.tiles/);
+    const reset = blockOf('  private resetState(): void {', '  protected override createWorldModules(): void {');
+    const prepare = blockOf('  protected override prepareFogMemory(): void {', '  protected override setExploredInState(): void {');
+    expect(prepare).toMatch(/this\.explored = fogMemoryFor\(this\.room\.id\)\.tiles/);
     expect(reset).not.toMatch(/this\.explored = new Set/);
   });
 
   it('SHUTDOWN 先把探索遮罩存进记忆再销毁纹理', () => {
-    const shutdown = blockOf('  private onShutdown(): void {', '\n}\n');
+    const shutdown = blockOf('  protected override destroyMapModules(): void {', '  private get hidden(): string | null {');
     const save = shutdown.indexOf('rememberFogMask(');
     const destroy = shutdown.indexOf('this.exploredCanvas = null;');
     expect(save).toBeGreaterThanOrEqual(0);
@@ -220,8 +226,8 @@ describe('探索记忆与地图入口（2026-11-29）', () => {
   });
 
   it('只有「从头进本节」才清空探索记忆（战斗回来/读档/从慈宁宫返回保留）', () => {
-    const init = blockOf('  init(data: unknown): void {', '  override create(): void {');
-    expect(init).toMatch(/if \(!this\.retried && !this\.restore && !this\.postgame\) clearFogMemory\(this\.room\.id\)/);
+    const init = blockOf('  override init(data: unknown): void {', '  protected override get mapId()');
+    expect(init).toMatch(/if \(!this\.retried && !this\.restore && !this\.postgame\) clearFogMemory\(CH01_KITCHEN_ROOM\.id\)/);
   });
 
   it('HUD 有地图入口，且场景真的把它接到 openMap', () => {
@@ -235,9 +241,9 @@ describe('探索记忆与地图入口（2026-11-29）', () => {
 
   it('地图预览走公共 drawAreaMap：只画已探索格、未探索整格涂黑（场景不再复制画布代码）', () => {
     expect(SOURCE).toContain("from '../ui/area-map'");
-    expect(SOURCE).toContain('new AreaMapController(');
+    expect(BASE_SOURCE).toContain('new AreaMapController(');
     expect(SOURCE).not.toMatch(/buildMapPreview/);
-    const mapSection = blockOf('  private areaMap(): AreaMapController {', '  private openMenu(): void {');
+    const mapSection = blockOf('  protected override areaMap(): AreaMapController {', '  protected override get mapOpen(): boolean {');
     expect(mapSection).not.toMatch(/createCanvas|drawImage|getSourceImage|fillRect\(/);
     const areaMap = readFileSync(resolve(process.cwd(), 'src/ui/area-map.ts'), 'utf8');
     const draw = readFileSync(resolve(process.cwd(), 'src/ui/area-map-draw.ts'), 'utf8');
@@ -248,7 +254,7 @@ describe('探索记忆与地图入口（2026-11-29）', () => {
     expect(model).toContain("background: '#05060a'");
     expect(areaMap).toContain('drawAreaMap(scene, spec.draw, spec.textureKey)');
     // 御膳房仍提供自己的整图底图与分区数据（行为不变）。
-    const open = blockOf('  private openMap(', '  private closeMap(): void {');
+    const open = blockOf('  private openMap(', '  protected override closeMap(): void {');
     expect(open).toContain('terrain: { single: CH01_KITCHEN_ASSET_KEYS.map.kitchen }');
     expect(open).toContain('zones: KITCHEN_ZONES');
     expect(open).toMatch(/explored: this\.explored/);
@@ -258,7 +264,7 @@ describe('探索记忆与地图入口（2026-11-29）', () => {
 describe('地图是可关闭的原生层（2026-11-29 真机「关不掉」返修）', () => {
   it('不再用 Compose 模态画地图（真机上只剩空框、关不掉）；改用公共 AreaMapController 原生屏幕层', () => {
     expect(SOURCE).not.toMatch(/openKitchenMapModal/);
-    expect(SOURCE).toMatch(/private areaMapCtl: AreaMapController \| null = null/);
+    expect(BASE_SOURCE).toMatch(/protected areaMapCtl: AreaMapController \| null = null/);
     expect(SOURCE).toContain('new AreaMapController({');
     const areaMap = readFileSync(resolve(process.cwd(), 'src/ui/area-map.ts'), 'utf8');
     expect(areaMap).toContain('setDepth(SCREEN_LAYERS.stamp + 2)');
@@ -284,7 +290,7 @@ describe('地图是可关闭的原生层（2026-11-29 真机「关不掉」返�
   });
 
   it('打开地图会收掉底部操作条并暂停世界', () => {
-    const open = blockOf('  private openMap(', '  private closeMap(): void {');
+    const open = blockOf('  private openMap(', '  protected override closeMap(): void {');
     expect(open).toMatch(/this\.actionHidden\.value = true/);
     expect(open).toContain('this.joystick?.setEnabled(false)');
     expect(open).toContain('this.areaMap().open({');
@@ -299,7 +305,7 @@ describe('地图是可关闭的原生层（2026-11-29 真机「关不掉」返�
 
 describe('控制权借还（2026-11-29 锅盖卡人）', () => {
   it('每段对话收尾都必须把控制权还回来（finishDialogue 里 done?.() 之后调 restoreControl）', () => {
-    const finish = blockOf('  private finishDialogue(): void {', '  /**\n   * 「现在能不能动」的唯一判定。');
+    const finish = blockOf('  private finishKitchenDialogue(): void {', '  /**\n   * 「现在能不能动」的唯一判定。');
     const doneAt = finish.indexOf('done?.();');
     const restoreAt = finish.indexOf('this.restoreControl();');
     expect(doneAt).toBeGreaterThanOrEqual(0);
@@ -307,7 +313,10 @@ describe('控制权借还（2026-11-29 锅盖卡人）', () => {
   });
 
   it('restoreControl 是全场景唯一的「能不能动」判定，且列出了所有压着控制权的状态', () => {
-    const restore = blockOf('  private restoreControl(): void {', '  private cancelAutoAdvance(): void {');
+    const restore = BASE_SOURCE.slice(BASE_SOURCE.indexOf('protected hardPaused(): boolean'), BASE_SOURCE.indexOf('private setSneak('))
+      + blockOf('  protected override hardPaused(): boolean {', '  protected override get worldBusy()')
+      + blockOf('  protected override get worldBusy(): boolean {', '  protected override questViewsForState()')
+      + blockOf('  private restoreControl(): void {', '  private failSpotted(');
     for (const gate of [
       'this.ended',
       'this.dialogue !== null',
@@ -328,7 +337,7 @@ describe('控制权借还（2026-11-29 锅盖卡人）', () => {
   });
 
   it('startDialogue 不许自己关摇杆（必须走统一判定，否则缓存/开关会失同步）', () => {
-    const start = blockOf('  private startDialogue(', '  private handleDialogueEvents(');
+    const start = blockOf('  protected override startDialogue(', '  protected override handleDialogueEvents(');
     expect(start).not.toMatch(/joystick\?\.setEnabled/);
     expect(start).toMatch(/this\.restoreControl\(\)/);
   });

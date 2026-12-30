@@ -71,7 +71,10 @@ const GARDEN_SRC = read('src/world/cining-garden.ts');
 const FIELD_GARDEN_SRC = read('src/explore/features/garden/field-garden.ts');
 const OVERHEAD_SRC = read('src/world/cining-overhead.ts');
 const ENEMIES_SRC = read('src/explore/features/enemies/field-enemies.ts');
-const SCENE_SRC = read('src/scenes/ch01-cining-scene.ts');
+const SCENE_ONLY = read('src/scenes/ch01-cining-scene.ts');
+const SCENE_BASE = read('src/explore/explore-scene.ts');
+// 公共 HUD/对话 plumbing 已迁入 ExploreScene；护栏跨两份文件断言。
+const SCENE_SRC = `${SCENE_ONLY}\n${SCENE_BASE}`;
 const PUZZLES_SRC = read('src/world/cining-puzzles.ts');
 const LION_ART_SRC = read('src/world/cining-lion-art.ts');
 
@@ -407,7 +410,7 @@ describe('邮件 277 第 2 条 · 开幕剧情 10 秒太监善变', () => {
     expect(enemiesCode).toContain('private beginDisguiseIdentity(id: string, kind: CiningEnemyKind, markerRole: \'flower\' | null): void {');
     // flowerIdentity 只认 CINING_FLOWER_ID（story:eunuch 为 false）。
     expect(enemiesCode).toContain('return disguiseIsFlower(this.disguise, CINING_FLOWER_ID);');
-    const finish = block(SCENE_SRC, '  private finishOpening(reason:', '  /** 销毁全部过场对象与延时器');
+    const finish = block(SCENE_SRC, '  protected override finishOpening(reason:', '  /** 销毁全部过场对象与延时器');
     expect(finish).toContain('this.enemies?.beginStoryEunuchDisguise();');
     // 全场景唯一调用点：读档/战斗返场/预览 explore 不走 finishOpening，不会重复赐予。
     expect([...SCENE_SRC.matchAll(/beginStoryEunuchDisguise\(/g)].length).toBe(1);
@@ -456,7 +459,7 @@ describe('邮件 277 第 4 条 · CiningLionTurn.settled / CiningPuzzles.lionsSe
     const puzzlesCode = strip(PUZZLES_SRC);
     expect(puzzlesCode).toContain('get lionsSettled(): boolean {');
     expect(puzzlesCode).toContain('return this.lions.every((lion) => lion.settled);');
-    const flush = block(SCENE_SRC, '  private flushGuideTriggers(): void {', '  /**\n   * 播一段引导对话');
+    const flush = block(SCENE_SRC, '  protected override flushGuideTriggers(): void {', '  /**\n   * 播一段引导对话');
     expect(flush).toContain('lionsSettled: this.puzzles?.lionsSettled ?? true');
   });
 });
@@ -494,7 +497,7 @@ describe('邮件 280 · 善变状态不再阻塞引导触发（开局 story:eunu
     expect(can).not.toContain('disguiseId');
     expect(can).not.toContain('allowDisguise');
     expect(can).toContain('enemies.busy || enemies.underWatch');
-    const flush = block(SCENE_SRC, '  private flushGuideTriggers(): void {', '  /**\n   * 播一段引导对话');
+    const flush = block(SCENE_SRC, '  protected override flushGuideTriggers(): void {', '  /**\n   * 播一段引导对话');
     expect(flush).not.toContain('canPlayGuide(true)');
     expect(flush).not.toContain('allowDisguise');
     expect(flush).toContain('if (!this.canPlayGuide()) return;');
@@ -504,6 +507,8 @@ describe('邮件 280 · 善变状态不再阻塞引导触发（开局 story:eunu
     // 对话打开时 update() 在 `if (this.dialogue)` 分支提前 return，到不了 `enemies.update(delta)` → 变身倒计时冻结。
     const update = block(SCENE_SRC, '  override update(_time: number, delta: number): void {', '  // ------------------------------------------------------------------ 上下文回调');
     expect(update.indexOf('if (this.dialogue) {')).toBeGreaterThan(0);
-    expect(update.indexOf('if (this.dialogue) {')).toBeLessThan(update.indexOf('this.enemies?.update(delta);'));
+    expect(update.indexOf('if (this.dialogue) {')).toBeLessThan(update.indexOf('this.updateActorModules(delta);'));
+    const actors = block(SCENE_SRC, '  protected override updateActorModules(delta: number): void {', '  protected override updateWorldModules(');
+    expect(actors).toContain('this.enemies?.update(delta);');
   });
 });

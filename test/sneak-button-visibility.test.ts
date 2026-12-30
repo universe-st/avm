@@ -61,14 +61,14 @@ describe.each(HUDS)('$name HUD：潜行键按 sneakOn || sneakReady 显隐', ({ 
 
 describe('场景侧 ready 语义（潜行不可用时必须为 false）', () => {
   it('御膳房：非潜行、未躲藏、贴墙才 ready', () => {
-    const scene = read('src/scenes/ch01-kitchen-scene.ts');
+    const scene = `${read('src/scenes/ch01-kitchen-scene.ts')}\n${read('src/explore/features/kitchen/kitchen-core.ts')}`;
     expect(scene).toContain('this.sneakReady.value = !this.sneak && !this.hidden && canStartSneak(this.room, this.player.position);');
   });
 
   it('慈宁宫：可操作（ready）、未暂停、敌人不忙、贴墙才 ready', () => {
-    const scene = read('src/scenes/ch01-cining-scene.ts');
+    const scene = read('src/explore/explore-scene.ts');
     expect(scene).toMatch(
-      /const ready = this\.ready && !this\.hardPaused\(\) && this\.enemies\?\.busy !== true\s*&& canStartSneak\(this\.room, this\.player\.position\);\s*this\.sneakReady\.value = ready;/,
+      /const ready = this\.ready && !this\.hardPaused\(\) && !this\.worldBusy\s*&& canStartSneak\(this\.room, this\.player\.position\);\s*this\.sneakReady\.value = ready;/,
     );
   });
 });

@@ -73,7 +73,7 @@ describe('慈宁宫善变 HUD 接线 · 源码护栏', () => {
   const ROOT = process.cwd();
   const ENEMIES = readFileSync(resolve(ROOT, 'src/world/cining-enemies.ts'), 'utf8');
   const FIELD_ENEMIES = readFileSync(resolve(ROOT, 'src/explore/features/enemies/field-enemies.ts'), 'utf8');
-  const SCENE = readFileSync(resolve(ROOT, 'src/scenes/ch01-cining-scene.ts'), 'utf8');
+  const SCENE = `${readFileSync(resolve(ROOT, 'src/scenes/ch01-cining-scene.ts'), 'utf8')}\n${readFileSync(resolve(ROOT, 'src/explore/explore-scene.ts'), 'utf8')}`;
   const HUD = readFileSync(resolve(ROOT, 'src/ui/explore-hud.ts'), 'utf8');
 
   it('enemies 的 disguiseLabel 从 CINING_ROOM.patrols 查 label（含重映映射）', () => {
@@ -84,7 +84,7 @@ describe('慈宁宫善变 HUD 接线 · 源码护栏', () => {
   });
 
   it('场景 HUD 名牌只用 disguiseLabel；没有标签时为空，绝不写 disguiseId', () => {
-    const hud = SCENE.slice(SCENE.indexOf('  private syncHud(): void {'), SCENE.indexOf('  private syncControl(): void {'));
+    const hud = SCENE.slice(SCENE.indexOf('  protected syncHud(): void {'), SCENE.indexOf('  private syncControl(): void {'));
     expect(hud).toMatch(/this\.disguiseName\.value = enemies\.disguiseLabel \?\? '';/);
     expect(hud).not.toMatch(/this\.disguiseName\.value = id \?\? ''/);
     expect(hud).not.toMatch(/this\.disguiseName\.value = enemies\.disguiseId/);

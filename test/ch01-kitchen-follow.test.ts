@@ -109,7 +109,7 @@ describe('御膳房第四幕 · 应答与疑心（v1.5）', () => {
   });
 
   it('收尾句不是分支专属：应答与超时两条分支都接同一段 closer', () => {
-    const source = readFileSync('src/scenes/ch01-kitchen-scene.ts', 'utf8');
+    const source = (readFileSync('src/scenes/ch01-kitchen-scene.ts', 'utf8') + '\n' + readFileSync('src/explore/features/kitchen/kitchen-core.ts', 'utf8').replace(/\bprotected (?!override\b)/g, 'private ').replace(/\bKitchenSceneCore\./g,'Ch01KitchenScene.').replace(/this\.patrolFailSpotted\(/g,'this.failSpotted(').replace(/this\.patrolExpel\(\)/g,'this.expel()').replace(/this\.patrolBeginEncounter\(/g,'this.beginEncounter(').replace(/this\.patrolNpcSeen\(/g,'this.npcSeen(').replace(/this\.patrolInCameraView\(/g,'this.inCameraView(').replace(/this\.patrolScriptedAct/g,'this.isScriptedAct').replace(/this\.patrolTrackingAct/g,'this.isTrackingAct').replace(/this\.pairFail\(/g,'this.fail(').replace(/this\.pairExitHide\(\)/g,'this.exitHide()').replace(/this\.pairRestoreControl\(\)/g,'this.restoreControl()').replace(/this\.pairRevealAround\(/g,'this.revealAround(').replace(/this\.questCanOpen\(\)/g,'this.kitchenCanOpenQuests()').replace(/this\.questGuidePoint\(/g,'this.guideTargetPoint(').replace(/this\.debugNearChest\(\)/g,'this.findNearChest()').replace(/this\.debugNearGroundDrop\(\)/g,'this.findNearGroundDrop()').replace(/this\.nearTarget\(\)/g,'this.findAttackTarget()').replace(/this\.nearEngagement\(/g,'this.engagementFor(').replace(/this\.nearChest\(\)/g,'this.findNearChest()').replace(/this\.nearGroundDrop\(\)/g,'this.findNearGroundDrop()').replace(/this\.debugInteract\(/g,'this.handleInteractable('));
     expect(source).toContain('const lines = followAnswerOutcomeLines(beat, word);');
     expect(source).not.toContain('...beat.closer');
     const story = readFileSync('src/story/ch01-kitchen-follow.ts', 'utf8');
@@ -154,7 +154,7 @@ describe('御膳房第四幕 · 应答与疑心（v1.5）', () => {
   });
 
   it('uid=278：answer1 无收尾句时场景仍走 startDialogue → 恢复控制并推进下一拍（不卡死）', () => {
-    const source = readFileSync('src/scenes/ch01-kitchen-scene.ts', 'utf8');
+    const source = (readFileSync('src/scenes/ch01-kitchen-scene.ts', 'utf8') + '\n' + readFileSync('src/explore/features/kitchen/kitchen-core.ts', 'utf8').replace(/\bprotected (?!override\b)/g, 'private ').replace(/\bKitchenSceneCore\./g,'Ch01KitchenScene.').replace(/this\.patrolFailSpotted\(/g,'this.failSpotted(').replace(/this\.patrolExpel\(\)/g,'this.expel()').replace(/this\.patrolBeginEncounter\(/g,'this.beginEncounter(').replace(/this\.patrolNpcSeen\(/g,'this.npcSeen(').replace(/this\.patrolInCameraView\(/g,'this.inCameraView(').replace(/this\.patrolScriptedAct/g,'this.isScriptedAct').replace(/this\.patrolTrackingAct/g,'this.isTrackingAct').replace(/this\.pairFail\(/g,'this.fail(').replace(/this\.pairExitHide\(\)/g,'this.exitHide()').replace(/this\.pairRestoreControl\(\)/g,'this.restoreControl()').replace(/this\.pairRevealAround\(/g,'this.revealAround(').replace(/this\.questCanOpen\(\)/g,'this.kitchenCanOpenQuests()').replace(/this\.questGuidePoint\(/g,'this.guideTargetPoint(').replace(/this\.debugNearChest\(\)/g,'this.findNearChest()').replace(/this\.debugNearGroundDrop\(\)/g,'this.findNearGroundDrop()').replace(/this\.nearTarget\(\)/g,'this.findAttackTarget()').replace(/this\.nearEngagement\(/g,'this.engagementFor(').replace(/this\.nearChest\(\)/g,'this.findNearChest()').replace(/this\.nearGroundDrop\(\)/g,'this.findNearGroundDrop()').replace(/this\.debugInteract\(/g,'this.handleInteractable('));
     const resolve = source.slice(
       source.indexOf('private resolveAnswer('),
       source.indexOf('private playGuardBeat('),
@@ -242,7 +242,7 @@ describe('御膳房第五幕 · 台词与收束（v1.5）', () => {
 });
 
 describe('御膳房第四、五幕 · 场景接线（源码级）', () => {
-  const source = readFileSync('src/scenes/ch01-kitchen-scene.ts', 'utf8');
+  const source = (readFileSync('src/scenes/ch01-kitchen-scene.ts', 'utf8') + '\n' + readFileSync('src/explore/features/kitchen/kitchen-core.ts', 'utf8').replace(/\bprotected (?!override\b)/g, 'private ').replace(/\bKitchenSceneCore\./g,'Ch01KitchenScene.').replace(/this\.patrolFailSpotted\(/g,'this.failSpotted(').replace(/this\.patrolExpel\(\)/g,'this.expel()').replace(/this\.patrolBeginEncounter\(/g,'this.beginEncounter(').replace(/this\.patrolNpcSeen\(/g,'this.npcSeen(').replace(/this\.patrolInCameraView\(/g,'this.inCameraView(').replace(/this\.patrolScriptedAct/g,'this.isScriptedAct').replace(/this\.patrolTrackingAct/g,'this.isTrackingAct').replace(/this\.pairFail\(/g,'this.fail(').replace(/this\.pairExitHide\(\)/g,'this.exitHide()').replace(/this\.pairRestoreControl\(\)/g,'this.restoreControl()').replace(/this\.pairRevealAround\(/g,'this.revealAround(').replace(/this\.questCanOpen\(\)/g,'this.kitchenCanOpenQuests()').replace(/this\.questGuidePoint\(/g,'this.guideTargetPoint(').replace(/this\.debugNearChest\(\)/g,'this.findNearChest()').replace(/this\.debugNearGroundDrop\(\)/g,'this.findNearGroundDrop()').replace(/this\.nearTarget\(\)/g,'this.findAttackTarget()').replace(/this\.nearEngagement\(/g,'this.engagementFor(').replace(/this\.nearChest\(\)/g,'this.findNearChest()').replace(/this\.nearGroundDrop\(\)/g,'this.findNearGroundDrop()').replace(/this\.debugInteract\(/g,'this.handleInteractable('));
 
   it('偷袭得手后接第四幕，而不是直接结束卡', () => {
     // 2026-12-06：得手后先让老麦真的走到草堆边，再走回灶台端菜，最后才进第四幕。
@@ -335,15 +335,20 @@ describe('御膳房第四、五幕 · 场景接线（源码级）', () => {
     // 端菜是「一次进入内一次性」的动作，也要复位。
     expect(resetBlock).toContain('this.foodTaken = false');
     expect(resetBlock).toContain('this.flightAttempt = 0');
-    expect(resetBlock).toContain('this.answerModal = null');
-    expect(resetBlock).toContain('this.flightModal = null');
+    expect(resetBlock).toContain('this.timedResponse.reset()');
+    const timedRuntime = readFileSync('src/explore/features/kitchen/timed-response-runtime.ts', 'utf8');
+    expect(timedRuntime).toContain('this.modal = null');
+    expect(timedRuntime).toContain('this.timer = null');
     expect(resetBlock).toContain('this.disguiseRemainingMs = 0');
     expect(resetBlock).toContain('this.followEarlyTriggered = false');
   });
 
   it('两个新模态打开时会冻结世界并压住控制权，否则会出现「边走边选」', () => {
-    expect(source).toContain('this.answerModal?.open === true || this.flightModal?.open === true');
-    expect(source).toContain('this.answerModal?.open === true ||');
+    const hard = source.slice(source.indexOf('protected override hardPaused()'), source.indexOf('protected override get worldBusy()'));
+    expect(hard).toContain('this.timedResponse.isOpen()');
+    expect(source).not.toContain('this.answerModal?.open');
+    const timedRuntime = readFileSync('src/explore/features/kitchen/timed-response-runtime.ts', 'utf8');
+    expect(timedRuntime).toMatch(/isOpen\(kind\?: string\): boolean \{\s*if \(this\.modal\?\.open !== true\) return false;/);
   });
 });
 
@@ -472,7 +477,7 @@ describe('邮件 255 · 走位疑心只认「持续跟丢」与「持续领先�
 describe('A04 补修 · 疑心只有一个权威状态', () => {
   const TILE = 96;
   const MAI = { x: 15.5 * TILE, y: 20.5 * TILE };
-  const source = readFileSync('src/scenes/ch01-kitchen-scene.ts', 'utf8');
+  const source = (readFileSync('src/scenes/ch01-kitchen-scene.ts', 'utf8') + '\n' + readFileSync('src/explore/features/kitchen/kitchen-core.ts', 'utf8').replace(/\bprotected (?!override\b)/g, 'private ').replace(/\bKitchenSceneCore\./g,'Ch01KitchenScene.').replace(/this\.patrolFailSpotted\(/g,'this.failSpotted(').replace(/this\.patrolExpel\(\)/g,'this.expel()').replace(/this\.patrolBeginEncounter\(/g,'this.beginEncounter(').replace(/this\.patrolNpcSeen\(/g,'this.npcSeen(').replace(/this\.patrolInCameraView\(/g,'this.inCameraView(').replace(/this\.patrolScriptedAct/g,'this.isScriptedAct').replace(/this\.patrolTrackingAct/g,'this.isTrackingAct').replace(/this\.pairFail\(/g,'this.fail(').replace(/this\.pairExitHide\(\)/g,'this.exitHide()').replace(/this\.pairRestoreControl\(\)/g,'this.restoreControl()').replace(/this\.pairRevealAround\(/g,'this.revealAround(').replace(/this\.questCanOpen\(\)/g,'this.kitchenCanOpenQuests()').replace(/this\.questGuidePoint\(/g,'this.guideTargetPoint(').replace(/this\.debugNearChest\(\)/g,'this.findNearChest()').replace(/this\.debugNearGroundDrop\(\)/g,'this.findNearGroundDrop()').replace(/this\.nearTarget\(\)/g,'this.findAttackTarget()').replace(/this\.nearEngagement\(/g,'this.engagementFor(').replace(/this\.nearChest\(\)/g,'this.findNearChest()').replace(/this\.nearGroundDrop\(\)/g,'this.findNearGroundDrop()').replace(/this\.debugInteract\(/g,'this.handleInteractable('));
   const atFollow = (): FollowSuspicionState => ({
     ...FOLLOW_SUSPICION_INITIAL,
     armed: true,

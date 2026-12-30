@@ -411,7 +411,8 @@ describe('御膳房任务表', () => {
 });
 
 describe('任务系统 · 场景接线（源码级）', () => {
-  const kitchen = readFileSync('src/scenes/ch01-kitchen-scene.ts', 'utf8');
+  const kitchen = (readFileSync('src/scenes/ch01-kitchen-scene.ts', 'utf8') + '\n' + readFileSync('src/explore/features/kitchen/kitchen-core.ts', 'utf8').replace(/\bprotected (?!override\b)/g, 'private ').replace(/\bKitchenSceneCore\./g,'Ch01KitchenScene.').replace(/this\.patrolFailSpotted\(/g,'this.failSpotted(').replace(/this\.patrolExpel\(\)/g,'this.expel()').replace(/this\.patrolBeginEncounter\(/g,'this.beginEncounter(').replace(/this\.patrolNpcSeen\(/g,'this.npcSeen(').replace(/this\.patrolInCameraView\(/g,'this.inCameraView(').replace(/this\.patrolScriptedAct/g,'this.isScriptedAct').replace(/this\.patrolTrackingAct/g,'this.isTrackingAct').replace(/this\.pairFail\(/g,'this.fail(').replace(/this\.pairExitHide\(\)/g,'this.exitHide()').replace(/this\.pairRestoreControl\(\)/g,'this.restoreControl()').replace(/this\.pairRevealAround\(/g,'this.revealAround(').replace(/this\.questCanOpen\(\)/g,'this.kitchenCanOpenQuests()').replace(/this\.questGuidePoint\(/g,'this.guideTargetPoint(').replace(/this\.debugNearChest\(\)/g,'this.findNearChest()').replace(/this\.debugNearGroundDrop\(\)/g,'this.findNearGroundDrop()').replace(/this\.nearTarget\(\)/g,'this.findAttackTarget()').replace(/this\.nearEngagement\(/g,'this.engagementFor(').replace(/this\.nearChest\(\)/g,'this.findNearChest()').replace(/this\.nearGroundDrop\(\)/g,'this.findNearGroundDrop()').replace(/this\.debugInteract\(/g,'this.handleInteractable('));
+  const kitchenAll = `${kitchen}\n${readFileSync('src/explore/explore-scene.ts', 'utf8')}`;
   const dorm = readFileSync('src/scenes/ch01-dorm-scene.ts', 'utf8');
   const hudKit = readFileSync('src/ui/hud-kit.ts', 'utf8');
   const panel = readFileSync('src/ui/quest-panel.ts', 'utf8');
@@ -428,12 +429,13 @@ describe('任务系统 · 场景接线（源码级）', () => {
   });
 
   it('任务面板打开时世界早退（在 update 最前面）', () => {
-    const from = kitchen.indexOf('override update(time: number, delta: number): void {');
-    const body = kitchen.slice(from, kitchen.indexOf('protected content(): void {', from));
-    expect(body).toContain('if (this.questPanel?.open === true)');
-    expect(body.indexOf('this.questPanel?.open === true')).toBeLessThan(
-      body.indexOf('this.updateMovement(dt)'),
-    );
+    // 御膳房已迁到 ExploreScene：任务面板打开 → 基类 hardPaused()（含 questPanel），世界推进整体早退。
+    const base = readFileSync('src/explore/explore-scene.ts', 'utf8');
+    const hard = base.slice(base.indexOf('protected hardPaused(): boolean'), base.indexOf('private setSneak('));
+    expect(hard).toContain('|| this.questPanel?.open === true');
+    const update = base.slice(base.indexOf('override update(_time: number, delta: number): void {'), base.indexOf('// ------------------------------------------------------------------ 上下文回调'));
+    expect(update.indexOf('if (this.hardPaused()) {')).toBeGreaterThan(-1);
+    expect(update.indexOf('if (this.hardPaused()) {')).toBeLessThan(update.indexOf('this.updateMovement('));
     // 寝室同样：syncQuestMarkers 在 update 最前面。
     const dormUpdate = dorm.indexOf('override update(_time: number, delta: number): void {');
     const dormBody = dorm.slice(dormUpdate, dormUpdate + 900);
@@ -442,7 +444,7 @@ describe('任务系统 · 场景接线（源码级）', () => {
   });
 
   it('寝室与御膳房共用同一个追踪标记组件（屏内星标 + 屏外箭头）', () => {
-    for (const source of [kitchen, dorm]) {
+    for (const source of [kitchenAll, dorm]) {
       expect(source).toContain('QuestMarkers');
       expect(source).toContain('new QuestMarkers(this, this.reduced)');
       // 两态标记由同一个组件画：星标世界层、箭头屏幕层。
@@ -521,8 +523,8 @@ describe('C04 卷宗只消费已知进展', () => {
   const next = [...finish, quest('q.2')];
 
   it('启动占位、演出和限时选项前的等待期不建立进展基线', () => {
-    const scene = readFileSync('src/scenes/ch01-kitchen-scene.ts', 'utf8');
-    const gate = scene.slice(scene.indexOf('private canOpenQuests():'), scene.indexOf('private openQuests():'));
+    const scene = (readFileSync('src/scenes/ch01-kitchen-scene.ts', 'utf8') + '\n' + readFileSync('src/explore/features/kitchen/kitchen-core.ts', 'utf8').replace(/\bprotected (?!override\b)/g, 'private ').replace(/\bKitchenSceneCore\./g,'Ch01KitchenScene.').replace(/this\.patrolFailSpotted\(/g,'this.failSpotted(').replace(/this\.patrolExpel\(\)/g,'this.expel()').replace(/this\.patrolBeginEncounter\(/g,'this.beginEncounter(').replace(/this\.patrolNpcSeen\(/g,'this.npcSeen(').replace(/this\.patrolInCameraView\(/g,'this.inCameraView(').replace(/this\.patrolScriptedAct/g,'this.isScriptedAct').replace(/this\.patrolTrackingAct/g,'this.isTrackingAct').replace(/this\.pairFail\(/g,'this.fail(').replace(/this\.pairExitHide\(\)/g,'this.exitHide()').replace(/this\.pairRestoreControl\(\)/g,'this.restoreControl()').replace(/this\.pairRevealAround\(/g,'this.revealAround(').replace(/this\.questCanOpen\(\)/g,'this.kitchenCanOpenQuests()').replace(/this\.questGuidePoint\(/g,'this.guideTargetPoint(').replace(/this\.debugNearChest\(\)/g,'this.findNearChest()').replace(/this\.debugNearGroundDrop\(\)/g,'this.findNearGroundDrop()').replace(/this\.nearTarget\(\)/g,'this.findAttackTarget()').replace(/this\.nearEngagement\(/g,'this.engagementFor(').replace(/this\.nearChest\(\)/g,'this.findNearChest()').replace(/this\.nearGroundDrop\(\)/g,'this.findNearGroundDrop()').replace(/this\.debugInteract\(/g,'this.handleInteractable('));
+    const gate = scene.slice(scene.indexOf('private kitchenCanOpenQuests():'), scene.indexOf('protected override openQuests(): void {'));
     for (const flag of ["this.phase !== 'intro'", '!this.promptPending', '!this.beatLock', '!this.doorOpening']) {
       expect(gate).toContain(flag);
     }

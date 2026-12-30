@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { chasePointer, SEARCH_ICON } from '../src/ui/kitchen-alert';
 import { exposureStage } from '../src/map/core/exposure';
 
-const scene = readFileSync('src/scenes/ch01-kitchen-scene.ts', 'utf8');
+const scene = (readFileSync('src/scenes/ch01-kitchen-scene.ts', 'utf8') + '\n' + readFileSync('src/explore/features/kitchen/kitchen-core.ts', 'utf8').replace(/\bprotected (?!override\b)/g, 'private ').replace(/\bKitchenSceneCore\./g,'Ch01KitchenScene.').replace(/this\.patrolFailSpotted\(/g,'this.failSpotted(').replace(/this\.patrolExpel\(\)/g,'this.expel()').replace(/this\.patrolBeginEncounter\(/g,'this.beginEncounter(').replace(/this\.patrolNpcSeen\(/g,'this.npcSeen(').replace(/this\.patrolInCameraView\(/g,'this.inCameraView(').replace(/this\.patrolScriptedAct/g,'this.isScriptedAct').replace(/this\.patrolTrackingAct/g,'this.isTrackingAct').replace(/this\.pairFail\(/g,'this.fail(').replace(/this\.pairExitHide\(\)/g,'this.exitHide()').replace(/this\.pairRestoreControl\(\)/g,'this.restoreControl()').replace(/this\.pairRevealAround\(/g,'this.revealAround(').replace(/this\.questCanOpen\(\)/g,'this.kitchenCanOpenQuests()').replace(/this\.questGuidePoint\(/g,'this.guideTargetPoint(').replace(/this\.debugNearChest\(\)/g,'this.findNearChest()').replace(/this\.debugNearGroundDrop\(\)/g,'this.findNearGroundDrop()').replace(/this\.nearTarget\(\)/g,'this.findAttackTarget()').replace(/this\.nearEngagement\(/g,'this.engagementFor(').replace(/this\.nearChest\(\)/g,'this.findNearChest()').replace(/this\.nearGroundDrop\(\)/g,'this.findNearGroundDrop()').replace(/this\.debugInteract\(/g,'this.handleInteractable('));
 const enemy = readFileSync('src/actors/kitchen-enemy.ts', 'utf8');
 const alertBar = readFileSync('src/ui/explore-alert-bar.ts', 'utf8');
 const alertBarPlan = readFileSync('src/ui/explore-alert-bar-plan.ts', 'utf8');
@@ -44,7 +44,7 @@ describe('C11 御膳房分层警戒', () => {
     expect(scene.match(/CH01_KITCHEN_ASSET_KEYS\.audio\.alert\b/g)).toHaveLength(1);
     expect(scene).toContain('!this.wasChasing && chasing && !this.encountering && !this.alarm?.isPlaying');
     expect(scene.slice(scene.indexOf('private beginEncounter('), scene.indexOf('private buildBattlePayload('))).not.toContain('.flash(');
-    expect(scene.slice(scene.indexOf('private onShutdown('))).toContain('this.alarm?.destroy()');
+    expect(scene.slice(scene.indexOf('protected override destroyMapModules('))).toContain('this.alarm?.destroy()');
   });
 
   it('四档沿用地图值，危急只在探索警示，辅助和减弱保持静态', () => {

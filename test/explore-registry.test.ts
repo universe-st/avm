@@ -23,6 +23,7 @@ import {
   type ExploreMapDef,
   type MapFeatureEntry,
 } from '../src/explore';
+import { BUILTIN_FEATURE_IDS } from '../src/explore/features/builtin';
 
 // ---------------------------------------------------------------------------
 // 测试夹具
@@ -104,7 +105,7 @@ describe('MAP_REGISTRY 内置三图元数据', () => {
     expect(def?.bgm).toBe('ch01Kitchen');
     expect(def?.assets.bundle).toBe('ch01.kitchen');
     expect(def?.tags).toContain('kitchen');
-    expect(def?.status).toBe('metadata');
+    expect(def?.status).toBe('ready');
   });
 
   it('cining 元数据正确', () => {
@@ -117,7 +118,7 @@ describe('MAP_REGISTRY 内置三图元数据', () => {
     expect(def?.bgm).toBe('ch01Outdoor');
     expect(def?.assets.bundle).toBe('ch01.cining');
     expect(def?.tags).toContain('cining');
-    expect(def?.status).toBe('metadata');
+    expect(def?.status).toBe('ready');
   });
 
   it('kunning 元数据正确', () => {
@@ -130,7 +131,7 @@ describe('MAP_REGISTRY 内置三图元数据', () => {
     expect(def?.bgm).toBe('ch01Outdoor');
     expect(def?.assets.bundle).toBe('ch01.kunning');
     expect(def?.tags).toContain('kunning');
-    expect(def?.status).toBe('metadata');
+    expect(def?.status).toBe('ready');
   });
 
   it('三张地图的 stageRequires 都是非空字符串数组', () => {
@@ -291,7 +292,7 @@ describe('注册表重复注册与隔离', () => {
     registerFeature(makeTestFeature('temp-feature-2'));
     resetExploreRegistry();
     expect(listMaps().map((def) => def.id)).toEqual(['kitchen', 'cining', 'kunning']);
-    expect(listFeatures()).toEqual([]);
+    expect(listFeatures().map((feature) => feature.id)).toEqual([...BUILTIN_FEATURE_IDS]);
     expect(listUi()).toEqual([]);
     expect(getFeature('temp-feature-2')).toBeUndefined();
     expect(getMap('temp-map-2')).toBeUndefined();
@@ -560,6 +561,6 @@ describe('类型契约导出', () => {
 
     const def: ExploreMapDef = baseMapDef();
     expect(def.story.scripts).toBeDefined();
-    expect(def.guide.stages).toEqual([]);
+    expect(def.guide.stages.length).toBeGreaterThan(0);
   });
 });

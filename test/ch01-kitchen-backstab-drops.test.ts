@@ -23,7 +23,7 @@ import { KITCHEN_ENEMY_TEMPLATES } from '../src/battle/data/kitchen-battle';
 
 const root = process.cwd();
 const read = (path: string): string => readFileSync(join(root, path), 'utf8');
-const kitchenScene = read('src/scenes/ch01-kitchen-scene.ts');
+const kitchenScene = (read('src/scenes/ch01-kitchen-scene.ts') + '\n' + read('src/explore/features/kitchen/kitchen-core.ts').replace(/\bprotected (?!override\b)/g, 'private ').replace(/\bKitchenSceneCore\./g,'Ch01KitchenScene.').replace(/this\.patrolFailSpotted\(/g,'this.failSpotted(').replace(/this\.patrolExpel\(\)/g,'this.expel()').replace(/this\.patrolBeginEncounter\(/g,'this.beginEncounter(').replace(/this\.patrolNpcSeen\(/g,'this.npcSeen(').replace(/this\.patrolInCameraView\(/g,'this.inCameraView(').replace(/this\.patrolScriptedAct/g,'this.isScriptedAct').replace(/this\.patrolTrackingAct/g,'this.isTrackingAct').replace(/this\.pairFail\(/g,'this.fail(').replace(/this\.pairExitHide\(\)/g,'this.exitHide()').replace(/this\.pairRestoreControl\(\)/g,'this.restoreControl()').replace(/this\.pairRevealAround\(/g,'this.revealAround(').replace(/this\.questCanOpen\(\)/g,'this.kitchenCanOpenQuests()').replace(/this\.questGuidePoint\(/g,'this.guideTargetPoint(').replace(/this\.debugNearChest\(\)/g,'this.findNearChest()').replace(/this\.debugNearGroundDrop\(\)/g,'this.findNearGroundDrop()').replace(/this\.nearTarget\(\)/g,'this.findAttackTarget()').replace(/this\.nearEngagement\(/g,'this.engagementFor(').replace(/this\.nearChest\(\)/g,'this.findNearChest()').replace(/this\.nearGroundDrop\(\)/g,'this.findNearGroundDrop()').replace(/this\.debugInteract\(/g,'this.handleInteractable('));
 const dropsSource = read('src/rpg/drops.ts');
 
 function sliceBetween(source: string, start: string, end: string): string {
@@ -38,11 +38,11 @@ const grantDrop = sliceBetween(kitchenScene, 'private grantBackstabDrops(', 'pri
 const spawnDrop = sliceBetween(kitchenScene, 'private spawnGroundDrop(', 'private findNearGroundDrop(');
 const findDrop = sliceBetween(kitchenScene, 'private findNearGroundDrop(', 'private pickupAvailable(');
 const pickupDrop = sliceBetween(kitchenScene, 'private pickUpGroundDrop(', 'private removeGroundDrop(');
-const updateNear = sliceBetween(kitchenScene, 'private updateNear(): void {', 'private syncHideMarker(');
-const interact = sliceBetween(kitchenScene, 'private interact(): void {', 'private handleInteractable(');
-const initBody = sliceBetween(kitchenScene, 'init(data: unknown): void {', 'override create(): void {');
-const resetState = sliceBetween(kitchenScene, 'private resetState(): void {', 'private createWorld(): void {');
-const debugSnapshot = sliceBetween(kitchenScene, 'private debugSnapshot(): unknown {', 'private startFromPhase(');
+const updateNear = sliceBetween(kitchenScene, 'protected override updateNear(): void {', 'private syncHideMarker(');
+const interact = sliceBetween(kitchenScene, 'protected override interact(): void {', 'private handleInteractable(');
+const initBody = sliceBetween(kitchenScene, 'override init(data: unknown): void {', 'protected override get mapId()');
+const resetState = sliceBetween(kitchenScene, 'private resetState(): void {', 'protected override createWorldModules(): void {');
+const debugSnapshot = sliceBetween(kitchenScene, 'private buildKitchenDebug(): unknown {', 'protected override destroyMapModules(): void {');
 
 describe('背刺掉落：纯逻辑', () => {
   it('按被刺者的 battleKind 取与胜利同一张表', () => {

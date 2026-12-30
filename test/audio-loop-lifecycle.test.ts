@@ -67,12 +67,17 @@ describe('场景音频生命周期', () => {
   });
 
   it('会起循环音的场景都 attach 了宿主场景（SHUTDOWN 兜底靠它）', () => {
+    // 公共 `ExploreScene` 基类统一 `audioDirector.attach(this)`（cining 等已迁入子类不再重复写）。
+    const exploreBase = readFileSync(join('src', 'explore', 'explore-scene.ts'), 'utf8');
     const missing: string[] = [];
     for (const { file, source } of sceneSources()) {
       const startsAudio =
         source.includes('audioDirector.playLoop(') || source.includes('audioDirector.playSfxAt(');
       if (!startsAudio) continue;
-      if (!source.includes('audioDirector.attach(this)')) missing.push(file);
+      const attached = source.includes('audioDirector.attach(this)')
+        || (/extends\s+(?:ExploreScene|KitchenSceneCore|KunningSceneCore)/.test(source)
+          && exploreBase.includes('audioDirector.attach(this)'));
+      if (!attached) missing.push(file);
     }
     expect(missing).toEqual([]);
   });

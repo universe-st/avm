@@ -9,7 +9,9 @@ import { KUNNING_POINTS } from '../src/map/rooms/ch01-kunning';
 
 const read = (path: string): string => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
 
-const scene = read('src/scenes/ch01-kunning-scene.ts');
+// 坤宁宫专属实现已拆到 src/world/kunning-scene-core.ts（子类入口仍为 src/scenes/ch01-kunning-scene.ts）。
+const scene = read('src/world/kunning-scene-core.ts') + '\n' + read('src/scenes/ch01-kunning-scene.ts');
+const baseScene = read('src/explore/explore-scene.ts');
 const battleScene = read('src/scenes/battle-ch01-scene.ts');
 const battlePlan = read('src/battle/kunning-scene-plan.ts');
 const ciningScene = read('src/scenes/ch01-cining-scene.ts');
@@ -126,7 +128,8 @@ describe('坤宁宫场景接线护栏（源码级）', () => {
 
   it('存档：saveKunningSlot / restoreSaveFromScene / 检查点 / 自动提交与节流探索写盘', () => {
     expect(scene).toContain('saveKunningSlot');
-    expect(scene).toContain('restoreSaveFromScene');
+    // 读档恢复与 FieldBag 预览隔离已上收 ExploreScene 基类（坤宁宫仅保留 saveKunningSlot / writeSaveSlot）。
+    expect(baseScene).toContain('restoreSaveFromScene');
     expect(scene).toContain("saveProgress('kunning.explore'");
     expect(scene).toContain("saveProgress('kunning.done'");
     expect(scene).toContain('commitStateNow');
@@ -135,7 +138,7 @@ describe('坤宁宫场景接线护栏（源码级）', () => {
     expect(scene).toContain('applyBattleReturn');
     expect(scene).toContain('clearKunningPatrol');
     // 预览不写盘由 FieldBag(this.preview, ...) 统一把关
-    expect(scene).toContain('new FieldBag(this.preview, this.seed');
+    expect(baseScene).toContain('new FieldBag(this.preview, this.seed');
     expect(scene).toContain('saveProgress(\'kunning.done\', { preview: this.preview })');
   });
 
@@ -149,10 +152,11 @@ describe('坤宁宫场景接线护栏（源码级）', () => {
     expect(scene).toContain('this.guidePlan().objective');
     expect(scene).toContain('kunningGuidePlan(');
     expect(scene).toContain('buildKunningHud');
-    expect(scene).toContain('AreaMapController');
+    // 区域地图 / 警觉条 / 背刺提示槽由 ExploreScene 基类统一创建。
+    expect(baseScene).toContain('AreaMapController');
     expect(scene).toContain('KUNNING_MAP_TEXTURE_KEY');
-    expect(scene).toContain('ExploreAlertBar');
-    expect(scene).toContain('AttackOpportunityCue');
+    expect(baseScene).toContain('ExploreAlertBar');
+    expect(baseScene).toContain('AttackOpportunityCue');
     expect(scene).toContain('backstabCue.sync');
     expect(scene).toContain('KUNNING_POINTS.ciningReturn');
     expect(scene).toContain('leaveToCining');

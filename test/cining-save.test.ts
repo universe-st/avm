@@ -294,11 +294,14 @@ describe('慈宁宫存档可用性', () => {
 
   it('场景实际调用的就是 saveCiningSlot（防回归成死代码 / 另起一份 createSaveData 分支）', () => {
     const scene = readFileSync(new URL('../src/scenes/ch01-cining-scene.ts', import.meta.url), 'utf8');
+    const base = readFileSync(new URL('../src/explore/explore-scene.ts', import.meta.url), 'utf8');
     expect(scene).toMatch(/import \{ saveCiningSlot \} from '\.\.\/app\/save\/cining-save'/);
     expect(scene).toMatch(/return saveCiningSlot\(\{/);
     // 场景的 saveToSlot 不再直接 createSaveData 拼 ch01Cining 存档（唯一入口 = saveCiningSlot）。
-    const saveToSlot = scene.slice(scene.indexOf('private saveToSlot('), scene.indexOf('private async loadSave('));
-    expect(saveToSlot).toContain('saveCiningSlot({');
+    const write = scene.slice(scene.indexOf('protected override writeSaveSlot('), scene.indexOf('// ------------------------------------------------------------------ 地图'));
+    expect(write).toContain('saveCiningSlot({');
+    const saveToSlot = base.slice(base.indexOf('private saveToSlot('), base.indexOf('private async loadSave('));
+    expect(saveToSlot).toContain('this.writeSaveSlot(slot, {');
     expect(saveToSlot).not.toContain('createSaveData');
     expect(saveToSlot).not.toContain('writeSlot(');
   });

@@ -34,8 +34,9 @@ import { evaluateSaveAvailability } from '../src/app/save/save-availability';
 import { starterRun } from '../src/rpg/run-state';
 
 const read = (path: string): string => readFileSync(resolve(process.cwd(), path), 'utf8');
-const ciningScene = read('src/scenes/ch01-cining-scene.ts');
-const kitchenScene = read('src/scenes/ch01-kitchen-scene.ts');
+const ciningScene = `${read('src/scenes/ch01-cining-scene.ts')}\n${read('src/explore/explore-scene.ts')}`;
+const kitchenScene = (read('src/scenes/ch01-kitchen-scene.ts') + '\n' + read('src/explore/features/kitchen/kitchen-core.ts').replace(/\bprotected (?!override\b)/g, 'private ').replace(/\bKitchenSceneCore\./g,'Ch01KitchenScene.').replace(/this\.patrolFailSpotted\(/g,'this.failSpotted(').replace(/this\.patrolExpel\(\)/g,'this.expel()').replace(/this\.patrolBeginEncounter\(/g,'this.beginEncounter(').replace(/this\.patrolNpcSeen\(/g,'this.npcSeen(').replace(/this\.patrolInCameraView\(/g,'this.inCameraView(').replace(/this\.patrolScriptedAct/g,'this.isScriptedAct').replace(/this\.patrolTrackingAct/g,'this.isTrackingAct').replace(/this\.pairFail\(/g,'this.fail(').replace(/this\.pairExitHide\(\)/g,'this.exitHide()').replace(/this\.pairRestoreControl\(\)/g,'this.restoreControl()').replace(/this\.pairRevealAround\(/g,'this.revealAround(').replace(/this\.questCanOpen\(\)/g,'this.kitchenCanOpenQuests()').replace(/this\.questGuidePoint\(/g,'this.guideTargetPoint(').replace(/this\.debugNearChest\(\)/g,'this.findNearChest()').replace(/this\.debugNearGroundDrop\(\)/g,'this.findNearGroundDrop()').replace(/this\.nearTarget\(\)/g,'this.findAttackTarget()').replace(/this\.nearEngagement\(/g,'this.engagementFor(').replace(/this\.nearChest\(\)/g,'this.findNearChest()').replace(/this\.nearGroundDrop\(\)/g,'this.findNearGroundDrop()').replace(/this\.debugInteract\(/g,'this.handleInteractable('));
+const tutorialSteps = read('src/explore/features/kitchen/tutorial-steps.ts');
 
 /** 取一段源码（从 start 到 end 第一次出现）。 */
 function block(source: string, start: string, end: string): string {
@@ -67,13 +68,13 @@ describe('邮件 uid=266 · 慈宁宫南门洞真值（截图定位 [24,70]）',
     expect(continueDestination('kitchen.done')).toEqual({ module: 'ch01Cining', data: { resume: 'explore' } });
     expect(continueDestination('cining.explore')).toEqual({ module: 'ch01Cining', data: { resume: 'explore' } });
     // 慈宁宫场景：新进/继续（无 restore、无 returnData、预览无 spot）都读 room.spawn.at。
-    const spawnTile = block(ciningScene, 'private spawnTile(): readonly [number, number] {', '/** 预览 `spot`');
+    const spawnTile = block(ciningScene, 'protected spawnTile(): readonly [number, number] {', '  /** 从 (col,row) 出发 BFS');
     expect(spawnTile).toContain('return this.room.spawn.at;');
-    const entry = block(ciningScene, 'private applyEntryPosition(): void {', 'override update(');
+    const entry = block(ciningScene, 'protected override applyEntryPosition(): void {', 'protected override resolvePreviewSpot(');
     expect(entry).toContain('else if (this.preview && this.previewSpot)');
     expect(entry).toContain('const spawnPos = tileCenter(this.room, this.room.spawn.at[0], this.room.spawn.at[1]);');
     // 被梦域吐出去回到「本次进入落点」（邮件 uid=286：不再固定 room.spawn，读档/返场落点不同）。
-    const expel = block(ciningScene, 'private handleExpel(): void {', '// ------------------------------------------------------------------ 开幕');
+    const expel = block(ciningScene, 'protected handleExpel(): void {', '// ------------------------------------------------------------------ 引导对话');
     expect(expel).toContain('const anchor = this.entryAnchor');
     expect(expel).toContain('exploreEntryAnchorTarget(anchor)');
     expect(expel).toContain('回到进入此地时的位置。');
@@ -131,7 +132,7 @@ describe('邮件 uid=266 · 慈宁宫南门洞真值（截图定位 [24,70]）',
 
 describe('邮件 uid=266 · 慈宁宫场景交互接线', () => {
   it('pickAction 按契约顺序把返程门排在最后，并转调唯一真值 ciningKitchenDoorReachable', () => {
-    const pick = block(ciningScene, 'private pickAction()', 'private updateNear(): void {');
+    const pick = block(ciningScene, 'protected override pickAction()', 'protected updateNear(): void {');
     const puzzle = pick.indexOf("this.puzzles?.action()");
     const pickup = pick.indexOf("this.enemies?.pickup()");
     const chest = pick.indexOf("this.chests?.action()");
@@ -142,7 +143,7 @@ describe('邮件 uid=266 · 慈宁宫场景交互接线', () => {
     expect(door).toBeGreaterThan(chest);
     expect(pick).toContain("if (kitchenReturn) return { action: kitchenReturn, source: 'return' };");
 
-    const action = block(ciningScene, 'private kitchenReturnAction()', 'private pickAction()');
+    const action = block(ciningScene, 'private kitchenReturnAction()', 'protected override pickAction()');
     expect(action).toContain('const [col, row] = CINING_POINTS.kitchenReturn;');
     expect(action).toContain('ciningKitchenDoorReachable(this.player.position, door, this.room.tileSize)');
     expect(action).toContain('label: CINING_RETURN_KITCHEN_LABEL');
@@ -150,7 +151,7 @@ describe('邮件 uid=266 · 慈宁宫场景交互接线', () => {
   });
 
   it('leaveToKitchen：先落盘本区状态，再走 enterModule；预览带 preview:true 不写盘', () => {
-    const leave = block(ciningScene, 'private leaveToKitchen(): void {', 'private updateNear(): void {');
+    const leave = block(ciningScene, 'private leaveToKitchen(): void {', 'protected updateNear(): void {');
     expect(leave).toContain('this.commitStateNow();');
     expect(leave).toContain("const payload = this.preview ? { fromCining: true, preview: true } : { fromCining: true };");
     expect(leave).toContain("void enterModule(this, 'ch01Kitchen', payload)");
@@ -160,10 +161,10 @@ describe('邮件 uid=266 · 慈宁宫场景交互接线', () => {
   });
 
   it('底部交互按钮文案走 interactHint（桌面 [E] / 触屏只动作名），HUD 金圈挂在门洞锚点', () => {
-    const near = block(ciningScene, 'private updateNear(): void {', 'private interact(): void {');
+    const near = block(ciningScene, 'protected updateNear(): void {', 'protected interact(): void {');
     expect(near).toContain("this.interactLabel.value = interactHint(this.currentAction.label);");
     expect(near).toContain('this.interactAvailable.value = true;');
-    const markers = block(ciningScene, 'private syncMarkersAndBar(', 'private syncExposureBar(): void {');
+    const markers = block(ciningScene, 'protected syncMarkersAndBar(', 'protected syncExposureBar(): void {');
     expect(markers).toContain('this.highlightRing.setPosition(action.at.x, action.at.y).setVisible(true);');
   });
 
@@ -198,7 +199,7 @@ describe('邮件 uid=266 · 御膳房通关回传膳门态（形式/预览/存�
   });
 
   it('御膳房场景：init 认 fromCining 与通关态存档；resetState 不清 postgame', () => {
-    const init = block(kitchenScene, 'init(data: unknown): void {', 'override create(): void {');
+    const init = block(kitchenScene, 'override init(data: unknown): void {', 'protected override get mapId()');
     expect(init).toContain('this.postgame = false;');
     expect(init).toContain('if (isKitchenReturnPayload(data)) {');
     expect(init).toContain('this.postgame = true;');
@@ -209,14 +210,14 @@ describe('邮件 uid=266 · 御膳房通关回传膳门态（形式/预览/存�
     // 通关态读档不复活旧清怪记录（全员在场，不变成无敌人）。
     expect(init).toContain("const carried = this.postgame ? undefined : this.restore?.flags['kitchen.cleared'];");
     // resetState 不碰 postgame（init 独有，见 AGENTS §27）。
-    const reset = block(kitchenScene, 'private resetState(): void {', 'private createWorld(): void {');
+    const reset = block(kitchenScene, 'private resetState(): void {', 'protected override createWorldModules(): void {');
     expect(reset).not.toContain('this.postgame =');
     // 通关后返回不清厨房探索记忆。
-    expect(init).toContain('if (!this.retried && !this.restore && !this.postgame) clearFogMemory(this.room.id);');
+    expect(init).toContain('if (!this.retried && !this.restore && !this.postgame) clearFogMemory(CH01_KITCHEN_ROOM.id);');
   });
 
   it('通关态修正：巡逻/站桩敌人照常生成、返场宽限、落点 [15,6]、不写 saveProgress、无教学/任务、躲藏照常可用', () => {
-    const world = block(kitchenScene, 'private createWorld(): void {', 'private resolveSpawnAt()');
+    const world = block(kitchenScene, 'protected override createWorldModules(): void {', 'private resolveSpawnAt()');
     // 用户修正：返回后巡逻敌人要刷新——不再按 postgame 清空敌人，按正常探索态配置生成。
     expect(world).toContain('this.enemies = this.room.patrols');
     expect(world).toContain('.filter((def) => !this.clearedEnemies.has(def.id))');
@@ -240,19 +241,24 @@ describe('邮件 uid=266 · 御膳房通关回传膳门态（形式/预览/存�
     expect(begin).toContain('this.revealAround(KITCHEN_FROM_CINING_TILE[0], KITCHEN_FROM_CINING_TILE[1], 3);');
     expect(begin).toContain('this.updateCones(100);');
     // 教学 / 任务面板 / 指路星标在通关态全部关闭。
-    expect(kitchenScene).toContain("if (!guide || !settings.dormHints || this.postgame || this.phase !== 'explore'");
+    // 教学选择已抽到 tutorial-steps 能力：同一组闸门（提示开关 / postgame / 非 explore 一律不弹）。
+    expect(tutorialSteps).toContain('!this.edges.hintsEnabled()');
+    expect(tutorialSteps).toContain('this.edges.postgame()');
+    expect(tutorialSteps).toContain("this.edges.phase() !== 'explore'");
+    expect(kitchenScene).toContain('hintsEnabled: () => settings.dormHints');
+    expect(kitchenScene).toContain('postgame: () => this.postgame');
     expect(kitchenScene).toContain('if (this.postgame) return [];');
-    const canOpen = block(kitchenScene, 'private canOpenQuests(): boolean {', 'private openQuests(): void {');
+    const canOpen = block(kitchenScene, 'private kitchenCanOpenQuests(): boolean {', 'protected override openQuests(): void {');
     expect(canOpen).toContain('!this.postgame &&');
     // 躲藏点恢复为正常探索逻辑（不再被 postgame 关掉）。
-    const near = block(kitchenScene, 'private updateNear(): void {', 'private engagementFor(');
+    const near = block(kitchenScene, 'protected override updateNear(): void {', 'private syncHideMarker(');
     expect(near).toContain("const hide = this.phase === 'return' ? null : this.findNearHide();");
     expect(near).not.toContain("return' || this.postgame");
-    const interact = block(kitchenScene, 'private interact(): void {', 'private findNearChest()');
+    const interact = block(kitchenScene, 'protected override interact(): void {', 'private findNearChest()');
     expect(interact).toContain("const hide = this.phase === 'return' ? null : this.findNearHide();");
     expect(interact).not.toContain("return' || this.postgame");
     // 潜行/偷袭/被追进战等恢复正常探索玩法：攻击目标选择/背刺结算/进战入口均未被 postgame 拦截。
-    const attackTarget = block(kitchenScene, 'private findAttackTarget(): KitchenEnemy | null {', 'private onInteractKey(');
+    const attackTarget = block(kitchenScene, 'private findAttackTarget(): KitchenEnemy | null {', 'private kitchenSaveAvailability(): SaveAvailability {');
     expect(attackTarget).toContain("if (this.phase !== 'explore') return null;");
     expect(attackTarget).not.toContain('this.postgame');
     const onAttack = block(kitchenScene, 'private onAttack(): void {', 'private removeClearedEnemy(');
@@ -261,7 +267,7 @@ describe('邮件 uid=266 · 御膳房通关回传膳门态（形式/预览/存�
   });
 
   it('通关态战斗往返：进战载荷带 postgame（预览另带 allowReturn），战斗不写 kitchen.explore，返场仍回 postgame', () => {
-    const payload = block(kitchenScene, 'private buildBattlePayload(', 'private enterBattleWithWarp(');
+    const payload = block(kitchenScene, 'private buildBattlePayload(', 'protected override createBattleLaunch(');
     expect(payload).toContain('...(this.postgame ? { postgame: true, ...(this.preview ? { allowReturn: true } : {}) } : {}),');
     const battle = read('src/scenes/battle-ch01-scene.ts');
     expect(battle).toContain('readonly postgame?: boolean;');
@@ -286,7 +292,7 @@ describe('邮件 uid=266 · 御膳房通关回传膳门态（形式/预览/存�
   });
 
   it('御膳房传膳门在通关态变成「前往慈宁宫」，交互走 returnToCining 且预览带 preview:true', () => {
-    const near = block(kitchenScene, 'private updateNear(): void {', 'private engagementFor(');
+    const near = block(kitchenScene, 'protected override updateNear(): void {', 'private syncHideMarker(');
     expect(near).toContain("this.postgame && item.id === 'gate'");
     expect(near).toContain('? KITCHEN_RETURN_CINING_LABEL');
     const handle = block(kitchenScene, 'private handleInteractable(id: string): void {', 'private enterHide(id: string): void {');
@@ -297,14 +303,14 @@ describe('邮件 uid=266 · 御膳房通关回传膳门态（形式/预览/存�
     expect(postgame).toBeGreaterThan(gate);
     expect(postgame).toBeLessThan(gateOpen);
     expect(handle).toContain('this.returnToCining();');
-    const ret = block(kitchenScene, 'private returnToCining(): void {', '\n  /**\n   * 第一幕收尾');
+    const ret = block(kitchenScene, 'private returnToCining(): void {', 'private applyPreviewKnobs()');
     expect(ret).toContain("const payload = this.preview ? { resume: 'explore', preview: true } : { resume: 'explore' };");
     expect(ret).toContain("void enterModule(this, 'ch01Cining', payload)");
     expect(ret).not.toContain('saveProgress');
   });
 
   it('通关态存档：flags 记 kitchen.postgame、检查点保持 cining.explore（不回退 kitchen.explore），读档往返不丢', () => {
-    const saveToSlot = block(kitchenScene, 'private saveToSlot(slot: SaveSlotId): SaveWriteResult {', 'private async loadSave(');
+    const saveToSlot = block(kitchenScene, 'protected override writeSaveSlot(', 'protected override openExitConfirmModal(');
     expect(saveToSlot).toContain('[KITCHEN_POSTGAME_FLAG]: true');
     expect(saveToSlot).toContain('checkpoint: KITCHEN_POSTGAME_CHECKPOINT');
     // 通关态存档不写清怪记录：读档按正常巡逻配置全员在场（不变成无敌人）。

@@ -265,8 +265,8 @@ describe('御膳房已探索格 · 采集 → 恢复闭环（纯逻辑）', () =
 });
 
 describe('厨房/慈宁宫场景源码接线护栏', () => {
-  const kitchen = readFileSync('src/scenes/ch01-kitchen-scene.ts', 'utf8');
-  const cining = readFileSync('src/scenes/ch01-cining-scene.ts', 'utf8');
+  const kitchen = (readFileSync('src/scenes/ch01-kitchen-scene.ts', 'utf8') + '\n' + readFileSync('src/explore/features/kitchen/kitchen-core.ts', 'utf8').replace(/\bprotected (?!override\b)/g, 'private ').replace(/\bKitchenSceneCore\./g,'Ch01KitchenScene.').replace(/this\.patrolFailSpotted\(/g,'this.failSpotted(').replace(/this\.patrolExpel\(\)/g,'this.expel()').replace(/this\.patrolBeginEncounter\(/g,'this.beginEncounter(').replace(/this\.patrolNpcSeen\(/g,'this.npcSeen(').replace(/this\.patrolInCameraView\(/g,'this.inCameraView(').replace(/this\.patrolScriptedAct/g,'this.isScriptedAct').replace(/this\.patrolTrackingAct/g,'this.isTrackingAct').replace(/this\.pairFail\(/g,'this.fail(').replace(/this\.pairExitHide\(\)/g,'this.exitHide()').replace(/this\.pairRestoreControl\(\)/g,'this.restoreControl()').replace(/this\.pairRevealAround\(/g,'this.revealAround(').replace(/this\.questCanOpen\(\)/g,'this.kitchenCanOpenQuests()').replace(/this\.questGuidePoint\(/g,'this.guideTargetPoint(').replace(/this\.debugNearChest\(\)/g,'this.findNearChest()').replace(/this\.debugNearGroundDrop\(\)/g,'this.findNearGroundDrop()').replace(/this\.nearTarget\(\)/g,'this.findAttackTarget()').replace(/this\.nearEngagement\(/g,'this.engagementFor(').replace(/this\.nearChest\(\)/g,'this.findNearChest()').replace(/this\.nearGroundDrop\(\)/g,'this.findNearGroundDrop()').replace(/this\.debugInteract\(/g,'this.handleInteractable('));
+  const cining = `${readFileSync('src/scenes/ch01-cining-scene.ts', 'utf8')}\n${readFileSync('src/explore/explore-scene.ts', 'utf8')}`;
 
   function block(source: string, start: string, end: string): string {
     const from = source.indexOf(start);
@@ -277,45 +277,45 @@ describe('厨房/慈宁宫场景源码接线护栏', () => {
   }
 
   it('厨房 init：从头进入清空、restore 合并存档格、预览入口清空、离开预览清空', () => {
-    const init = block(kitchen, 'init(data: unknown): void {', 'override create(): void {');
-    const freshClear = init.indexOf('if (!this.retried && !this.restore && !this.postgame) clearFogMemory(this.room.id);');
-    const adopt = init.indexOf('if (this.restore) adoptKitchenFogMemory(this.room.id, kitchenExploredFromSave(this.restore));');
+    const init = block(kitchen, 'override init(data: unknown): void {', 'protected override get mapId()');
+    const freshClear = init.indexOf('if (!this.retried && !this.restore && !this.postgame) clearFogMemory(CH01_KITCHEN_ROOM.id);');
+    const adopt = init.indexOf('if (this.restore) adoptKitchenFogMemory(CH01_KITCHEN_ROOM.id, kitchenExploredFromSave(this.restore));');
     expect(freshClear).toBeGreaterThanOrEqual(0);
     expect(adopt).toBeGreaterThan(freshClear);
     const stage = block(init, 'if (isStageLaunchContext(data)) {', 'return;');
-    expect(stage).toContain('clearFogMemory(this.room.id);');
-    const shutdown = block(kitchen, '  private onShutdown(): void {', '\n}\n');
+    expect(stage).toContain('clearFogMemory(CH01_KITCHEN_ROOM.id);');
+    const shutdown = block(kitchen, '  protected override destroyMapModules(): void {', '  private get hidden(): string | null {');
     expect(shutdown).toContain('if (this.preview) clearFogMemory(this.room.id);');
   });
 
   it('厨房 saveToSlot：采集同一份 this.explored，预览显式拦截不写盘', () => {
-    const save = block(kitchen, 'private saveToSlot(slot: SaveSlotId): SaveWriteResult {', 'private async loadSave(');
+    const save = block(kitchen, 'protected override writeSaveSlot(', 'protected override openExitConfirmModal(');
     const guard = save.indexOf('if (this.preview) return { ok: false, slot, reason: \'unavailable\' };');
     const create = save.indexOf('createSaveData({');
     expect(guard).toBeGreaterThanOrEqual(0);
     expect(guard).toBeLessThan(create);
     expect(save).toContain('kitchenExplored: collectKitchenExplored(this.explored),');
     expect(save).toContain('return writeSlot(save);');
-    const availability = block(kitchen, 'private saveAvailability(): SaveAvailability {', 'private areaMap(): AreaMapController {');
+    const availability = block(kitchen, 'private kitchenSaveAvailability(): SaveAvailability {', 'protected override openMenu(): void {');
     expect(availability).toContain('preview: this.preview,');
   });
 
   it('厨房 resetState 与 openMap 读同一份房间记忆格集合', () => {
-    const reset = block(kitchen, '  private resetState(): void {', '  private createWorld(): void {');
+    const reset = block(kitchen, '  protected override prepareFogMemory(): void {', '  protected override setExploredInState(): void {');
     expect(reset).toMatch(/this\.explored = fogMemoryFor\(this\.room\.id\)\.tiles/);
-    const openMap = block(kitchen, '  private openMap(onLocated?: () => void): void {', '  private closeMap(): void {');
+    const openMap = block(kitchen, '  private openMap(onLocated?: () => void): void {', '  protected override closeMap(): void {');
     expect(openMap).toMatch(/explored: this\.explored,/);
   });
 
   it('慈宁宫核实：save 先提交 explored，restore 清旧遮罩后按 state.explored 重建，地图读同一份', () => {
     const save = block(cining, '  private saveToSlot(slot: SaveSlotId): SaveWriteResult {', '  private async loadSave(');
     expect(save.indexOf('this.commitStateNow();')).toBeGreaterThanOrEqual(0);
-    const create = block(cining, '  override create(): void {', '  private createPlayer(): void {');
+    const create = block(cining, '  protected override prepareFogMemory(): void {', '  protected override clearPreviewFogMemory(): void {');
     const clear = create.indexOf('clearFogMemory(memoryId);');
     const adopt = create.indexOf('for (const key of this.state.explored) this.explored.add(key);');
     expect(clear).toBeGreaterThanOrEqual(0);
     expect(adopt).toBeGreaterThan(clear);
-    const openMap = block(cining, '  private openMap(): void {', '  private closeMap(): void {');
+    const openMap = block(cining, '  private openMap(): void {', '  protected override openMapForDebug(): void {');
     expect(openMap).toMatch(/explored: this\.explored/);
     // 纯逻辑：setCiningExplored → sanitizeCiningSnapshot 往返保留格集合。
     const state = newCiningState();

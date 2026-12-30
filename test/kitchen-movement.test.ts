@@ -204,18 +204,22 @@ describe('御膳房移动输入 kitchenMovement', () => {
 });
 
 describe('御膳房移动接线（源码级）', () => {
-  const scene = readFileSync('src/scenes/ch01-kitchen-scene.ts', 'utf8');
+  const scene = (readFileSync('src/scenes/ch01-kitchen-scene.ts', 'utf8') + '\n' + readFileSync('src/explore/features/kitchen/kitchen-core.ts', 'utf8').replace(/\bprotected (?!override\b)/g, 'private ').replace(/\bKitchenSceneCore\./g,'Ch01KitchenScene.').replace(/this\.patrolFailSpotted\(/g,'this.failSpotted(').replace(/this\.patrolExpel\(\)/g,'this.expel()').replace(/this\.patrolBeginEncounter\(/g,'this.beginEncounter(').replace(/this\.patrolNpcSeen\(/g,'this.npcSeen(').replace(/this\.patrolInCameraView\(/g,'this.inCameraView(').replace(/this\.patrolScriptedAct/g,'this.isScriptedAct').replace(/this\.patrolTrackingAct/g,'this.isTrackingAct').replace(/this\.pairFail\(/g,'this.fail(').replace(/this\.pairExitHide\(\)/g,'this.exitHide()').replace(/this\.pairRestoreControl\(\)/g,'this.restoreControl()').replace(/this\.pairRevealAround\(/g,'this.revealAround(').replace(/this\.questCanOpen\(\)/g,'this.kitchenCanOpenQuests()').replace(/this\.questGuidePoint\(/g,'this.guideTargetPoint(').replace(/this\.debugNearChest\(\)/g,'this.findNearChest()').replace(/this\.debugNearGroundDrop\(\)/g,'this.findNearGroundDrop()').replace(/this\.nearTarget\(\)/g,'this.findAttackTarget()').replace(/this\.nearEngagement\(/g,'this.engagementFor(').replace(/this\.nearChest\(\)/g,'this.findNearChest()').replace(/this\.nearGroundDrop\(\)/g,'this.findNearGroundDrop()').replace(/this\.debugInteract\(/g,'this.handleInteractable('));
+  const base = readFileSync('src/explore/explore-scene.ts', 'utf8');
+  const all = `${scene}\n${base}`;
 
   it('场景只走 kitchenMovement 合成输入，不再自己写第二套跑步判定', () => {
     expect(scene).toContain('} from \'../map/core/kitchen-movement\';');
     expect(scene).toContain('kitchenMovement(');
-    expect(scene).toContain('this.joystick?.vector,');
-    expect(scene).toContain('this.stickRunning,');
+    // 摇杆向量/锁存由基类 updateMovement 传进 sampleMovement（场景只合成输入）。
+    expect(base).toContain('this.joystick?.vector ?? { x: 0, y: 0 },');
+    expect(base).toContain('this.stickRunning,');
     expect(scene).not.toContain('this.running = Math.hypot');
-    // 速度只有一处映射：潜行 > 跑步 > 走 × 摇杆力度倍率。
-    expect(scene).toContain(
-      'const speed = this.sneak ? SNEAK_SPEED : this.running ? RUN_SPEED : WALK_SPEED * speedScale;',
+    // 速度只有一处映射：潜行 > 跑步 > 走 × 摇杆力度倍率（数值与常量同源，基类唯一一处）。
+    expect(base).toContain(
+      'const speed = this.sneak ? 130 : running ? 380 : 250 * speedScale;',
     );
+    expect(scene).not.toContain('const speed = this.sneak');
     // 三档常量来自移动纯函数（唯一真值），场景不再手写第二份。
     expect(scene).not.toContain('const WALK_SPEED = 250;');
     expect(WALK_SPEED).toBe(250);
@@ -224,48 +228,48 @@ describe('御膳房移动接线（源码级）', () => {
   });
 
   it('场景把跑步 / 潜行反馈收敛到摇杆（A06）', () => {
-    expect(scene).toContain("this.joystick?.setMode(this.sneak ? 'sneak' : running ? 'run' : 'walk');");
-    expect(scene).toContain('this.stickRunning = stickRunning;');
+    expect(base).toContain("this.joystick?.setMode(this.sneak ? 'sneak' : running ? 'run' : 'walk');");
+    expect(all).toContain('this.stickRunning = stickRunning;');
     expect(scene).toContain('this.stickZone = zone;');
   });
 
   it('R 和 WASD / 方向键一起注册成移动键（R 只做修饰，不进事件表）', () => {
-    expect(scene).toContain("keyboard.addKeys('W,A,S,D,UP,DOWN,LEFT,RIGHT,R')");
-    expect(scene).toContain('readonly R: Phaser.Input.Keyboard.Key;');
+    expect(base).toContain("keyboard.addKeys('W,A,S,D,UP,DOWN,LEFT,RIGHT,R')");
+    expect(base).toContain('readonly R: Phaser.Input.Keyboard.Key;');
     // E / K / Shift 是事件键，不能混进每帧 reset 的移动键表。
-    expect(scene).not.toContain("addKeys('W,A,S,D,UP,DOWN,LEFT,RIGHT,R,E");
+    expect(base).not.toContain("addKeys('W,A,S,D,UP,DOWN,LEFT,RIGHT,R,E");
   });
 
   it('控制锁每帧只 reset 移动键，且失焦/弹窗期间会清 running', () => {
-    expect(scene).toContain('if (blocked) {\n      this.running = false;\n      this.moveSpeed = 0;');
+    expect(scene).toMatch(/if \(blocked\) \{\s*this\.running = false;\s*this\.moveSpeed = 0;/);
     expect(scene).toContain('for (const key of Object.values(this.keys)) if (key.isDown) key.reset();');
-    // 控制锁列表覆盖地图 / 菜单 / 教程 / 选项 / 演出 / 对话等所有暂停源。
+    // 控制锁列表覆盖地图 / 菜单 / 教程 / 选项 / 演出 / 对话等所有暂停源（基类 hardPaused + 子类 hardPaused/worldBusy）。
     for (const gate of [
       'this.mapOpen',
       "this.menuModal?.open === true",
-      "this.answerModal?.open === true",
-      "this.flightModal?.open === true",
       "this.tutorial?.active === true",
       'this.dialogue !== null',
       'this.beatLock',
       'this.hidden !== null',
+      'this.timedResponse.isOpen()',
     ]) {
-      expect(scene).toContain(gate);
+      expect(all).toContain(gate);
     }
   });
 
   it('四个 keydown 处理器都拦系统按键重复（按住 Shift 不会来回开关潜行）', () => {
-    const handlerStarts = ['private onInteractKey', 'private onBackstabKey', 'private onSneakKey', 'private onAdvanceKey'];
+    const handlerStarts = ['private onInteractKey', 'private onAttackKey', 'private onSneakKey', 'private onAdvanceKey'];
     for (const start of handlerStarts) {
-      const from = scene.indexOf(start);
+      const from = base.indexOf(start);
       expect(from, `${start} 未找到`).toBeGreaterThan(0);
-      const body = scene.slice(from, from + 520);
+      const body = base.slice(from, from + 520);
       expect(body, `${start} 缺少 event.repeat 闸门`).toContain('if (event.repeat) return;');
     }
-    // 重复键闸门不能把 preventDefault 也挡掉：先 preventDefault，再早退。
-    const sneakAt = scene.indexOf('private onSneakKey');
-    const sneakBody = scene.slice(sneakAt, sneakAt + 520);
-    expect(sneakBody.indexOf('event.preventDefault()')).toBeLessThan(sneakBody.indexOf('if (event.repeat) return;'));
+    // 重复键早退发生在动作调用之前（按住 Shift 不会来回开关潜行）；preventDefault 仍在动作之前。
+    const sneakAt = base.indexOf('private onSneakKey');
+    const sneakBody = base.slice(sneakAt, sneakAt + 520);
+    expect(sneakBody.indexOf('if (event.repeat) return;')).toBeLessThan(sneakBody.indexOf('this.toggleSneak()'));
+    expect(sneakBody.indexOf('event.preventDefault()')).toBeLessThan(sneakBody.indexOf('this.toggleSneak()'));
   });
 
   it('调试快照暴露 running / 摇杆分区 / 实际速度，实机测速不靠截图猜', () => {

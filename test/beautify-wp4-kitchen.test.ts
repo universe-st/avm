@@ -13,7 +13,8 @@ import { tileCenter } from '../src/map/core/room';
  * 把 ?/! 写回纯文字、三个键各写各的宽度……）都会红。
  */
 
-const scene = readFileSync('src/scenes/ch01-kitchen-scene.ts', 'utf8');
+const scene = (readFileSync('src/scenes/ch01-kitchen-scene.ts', 'utf8') + '\n' + readFileSync('src/explore/features/kitchen/kitchen-core.ts', 'utf8').replace(/\bprotected (?!override\b)/g, 'private ').replace(/\bKitchenSceneCore\./g,'Ch01KitchenScene.').replace(/this\.patrolFailSpotted\(/g,'this.failSpotted(').replace(/this\.patrolExpel\(\)/g,'this.expel()').replace(/this\.patrolBeginEncounter\(/g,'this.beginEncounter(').replace(/this\.patrolNpcSeen\(/g,'this.npcSeen(').replace(/this\.patrolInCameraView\(/g,'this.inCameraView(').replace(/this\.patrolScriptedAct/g,'this.isScriptedAct').replace(/this\.patrolTrackingAct/g,'this.isTrackingAct').replace(/this\.pairFail\(/g,'this.fail(').replace(/this\.pairExitHide\(\)/g,'this.exitHide()').replace(/this\.pairRestoreControl\(\)/g,'this.restoreControl()').replace(/this\.pairRevealAround\(/g,'this.revealAround(').replace(/this\.questCanOpen\(\)/g,'this.kitchenCanOpenQuests()').replace(/this\.questGuidePoint\(/g,'this.guideTargetPoint(').replace(/this\.debugNearChest\(\)/g,'this.findNearChest()').replace(/this\.debugNearGroundDrop\(\)/g,'this.findNearGroundDrop()').replace(/this\.nearTarget\(\)/g,'this.findAttackTarget()').replace(/this\.nearEngagement\(/g,'this.engagementFor(').replace(/this\.nearChest\(\)/g,'this.findNearChest()').replace(/this\.nearGroundDrop\(\)/g,'this.findNearGroundDrop()').replace(/this\.debugInteract\(/g,'this.handleInteractable('));
+const base = readFileSync('src/explore/explore-scene.ts', 'utf8');
 const hud = readFileSync('src/ui/ch01-kitchen-hud.ts', 'utf8');
 const enemy = readFileSync('src/actors/kitchen-enemy.ts', 'utf8');
 const pair = readFileSync('src/actors/pair-actor.ts', 'utf8');
@@ -40,8 +41,9 @@ describe('任务 2 · 警觉条下移 + 底衬（邮件 uid=286 起统一在公�
     // 旧值 116 落在页眉第三行（「任务 ›」标签）那一带。
     expect(alertBarPlan).not.toMatch(/plateTop: 116/);
     // 御膳房改为消费公共组件（慈宁宫同一组件，见 test/explore-alert-bar-unified.test.ts）。
-    expect(scene).toContain('new ExploreAlertBar(this,');
+    expect(base).toContain('new ExploreAlertBar(this,');
     const body = method(scene, 'private drawAlertMeter(): void {');
+    expect(base).toContain('this.alertBar = new ExploreAlertBar(this, { reduced: () => this.reduced });');
     expect(body).toContain('bar.sync({');
     expect(body).toContain('safeTop: this.mvvm.root.safeAreaInsets.top');
   });
@@ -265,20 +267,23 @@ describe('任务 7 · 区域名 / 地标字', () => {
 
 describe('任务 8 · 旋涡转场', () => {
   it('转场期间冻结世界、隐藏 Compose 与原生屏幕层，收尾 onShutdown 里 warp.destroy()', () => {
-    expect(scene).toContain('this.page?.setVisible(false);');
-    expect(scene).toContain('this.warp?.destroy();');
+    // 页面显隐 / 转场销毁迁到公共 ExploreScene（场景经 onShutdown 钩子参与收尾）。
+    expect(base).toContain('this.page?.setVisible(false);');
+    expect(base).toContain('this.warp?.destroy();');
+    // 基类 hardPaused() 含 warping → update 世界推进段在转场中整体冻结。
+    expect(base.slice(base.indexOf('protected hardPaused(): boolean'), base.indexOf('private setSneak('))).toContain('|| this.warping');
     const update = method(scene, 'override update(time: number, delta: number): void {', 3400);
-    expect(update).toContain('if (this.warping) {');
+    expect(update).toContain('this.hardPaused()');
     // 警觉条 / 追兵箭头是屏幕层：每帧重画时必须把 `warping` 算进「不显示」。
     const meter = method(scene, 'private drawAlertMeter(): void {', 900);
     expect(meter).toContain('!this.warping');
-    expect(scene).toContain('this.alertBar?.hide();');
+    expect(base).toContain('this.alertBar?.hide();');
     const hints = method(scene, 'private drawChaseHints(): void {', 600);
     expect(hints).toContain('this.warping');
     // 追踪标记同样收掉（syncQuestMarkers 的 blocked 列表）。
     expect(method(scene, 'private syncQuestMarkers(): void {', 1800)).toContain('this.warping');
     // 摇杆也是原生屏幕层：转场里整只藏掉（`VirtualJoystick` 没有公开的显隐接口，场景直接动它的两块 Graphics）。
-    const enter = method(scene, 'private enterBattleWithWarp(', 1500);
+    const enter = method(base, '  private enterBattleWithWarp(', 1800);
     expect(enter).toContain('this.setJoystickVisible(false);');
     expect(enter).toContain('this.setJoystickVisible(true);');
     // 压边用基座的冷光软边，不再是黑色矩形（黑压黑等于没画，§2.20）。

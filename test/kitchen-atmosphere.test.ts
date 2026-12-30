@@ -15,7 +15,8 @@ import { LAYERS } from '../src/render/layers';
 
 const source = readFileSync(new URL('../src/world/kitchen-atmosphere.ts', import.meta.url), 'utf8');
 const planSource = readFileSync(new URL('../src/world/kitchen-atmosphere-plan.ts', import.meta.url), 'utf8');
-const sceneSource = readFileSync(new URL('../src/scenes/ch01-kitchen-scene.ts', import.meta.url), 'utf8');
+const sceneSource = readFileSync(new URL('../src/scenes/ch01-kitchen-scene.ts', import.meta.url), 'utf8')
+  + '\n' + readFileSync(new URL('../src/explore/features/kitchen/kitchen-core.ts', import.meta.url), 'utf8').replace(/\bprotected (?!override\b)/g, 'private ').replace(/\bKitchenSceneCore\./g,'Ch01KitchenScene.').replace(/this\.patrolFailSpotted\(/g,'this.failSpotted(').replace(/this\.patrolExpel\(\)/g,'this.expel()').replace(/this\.patrolBeginEncounter\(/g,'this.beginEncounter(').replace(/this\.patrolNpcSeen\(/g,'this.npcSeen(').replace(/this\.patrolInCameraView\(/g,'this.inCameraView(').replace(/this\.patrolScriptedAct/g,'this.isScriptedAct').replace(/this\.patrolTrackingAct/g,'this.isTrackingAct').replace(/this\.pairFail\(/g,'this.fail(').replace(/this\.pairExitHide\(\)/g,'this.exitHide()').replace(/this\.pairRestoreControl\(\)/g,'this.restoreControl()').replace(/this\.pairRevealAround\(/g,'this.revealAround(').replace(/this\.questCanOpen\(\)/g,'this.kitchenCanOpenQuests()').replace(/this\.questGuidePoint\(/g,'this.guideTargetPoint(').replace(/this\.debugNearChest\(\)/g,'this.findNearChest()').replace(/this\.debugNearGroundDrop\(\)/g,'this.findNearGroundDrop()').replace(/this\.nearTarget\(\)/g,'this.findAttackTarget()').replace(/this\.nearEngagement\(/g,'this.engagementFor(').replace(/this\.nearChest\(\)/g,'this.findNearChest()').replace(/this\.nearGroundDrop\(\)/g,'this.findNearGroundDrop()').replace(/this\.debugInteract\(/g,'this.handleInteractable(');
 
 describe('御膳房环境层：暗幕之下的暖光 / 提灯 / 浮尘（2026-12-24）', () => {
   it('所有环境层深度都在暗幕(fog)之下、角色(characters)之下：不会向未探索区漏光', () => {

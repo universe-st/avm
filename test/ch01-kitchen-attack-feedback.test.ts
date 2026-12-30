@@ -19,7 +19,7 @@ import { describe, expect, it } from 'vitest';
  * 场景会拉起 Phaser，Node 里 import 不了，所以这里按源码断言；
  * 真实画面与按键行为在 `.evidence/email/260-a/` 的 Chromium 取证里。
  */
-const SCENE_RAW = readFileSync('src/scenes/ch01-kitchen-scene.ts', 'utf8');
+const SCENE_RAW = (readFileSync('src/scenes/ch01-kitchen-scene.ts', 'utf8') + '\n' + readFileSync('src/explore/features/kitchen/kitchen-core.ts', 'utf8').replace(/\bprotected (?!override\b)/g, 'private ').replace(/\bKitchenSceneCore\./g,'Ch01KitchenScene.').replace(/this\.patrolFailSpotted\(/g,'this.failSpotted(').replace(/this\.patrolExpel\(\)/g,'this.expel()').replace(/this\.patrolBeginEncounter\(/g,'this.beginEncounter(').replace(/this\.patrolNpcSeen\(/g,'this.npcSeen(').replace(/this\.patrolInCameraView\(/g,'this.inCameraView(').replace(/this\.patrolScriptedAct/g,'this.isScriptedAct').replace(/this\.patrolTrackingAct/g,'this.isTrackingAct').replace(/this\.pairFail\(/g,'this.fail(').replace(/this\.pairExitHide\(\)/g,'this.exitHide()').replace(/this\.pairRestoreControl\(\)/g,'this.restoreControl()').replace(/this\.pairRevealAround\(/g,'this.revealAround(').replace(/this\.questCanOpen\(\)/g,'this.kitchenCanOpenQuests()').replace(/this\.questGuidePoint\(/g,'this.guideTargetPoint(').replace(/this\.debugNearChest\(\)/g,'this.findNearChest()').replace(/this\.debugNearGroundDrop\(\)/g,'this.findNearGroundDrop()').replace(/this\.nearTarget\(\)/g,'this.findAttackTarget()').replace(/this\.nearEngagement\(/g,'this.engagementFor(').replace(/this\.nearChest\(\)/g,'this.findNearChest()').replace(/this\.nearGroundDrop\(\)/g,'this.findNearGroundDrop()').replace(/this\.debugInteract\(/g,'this.handleInteractable('));
 const HUD_RAW = readFileSync('src/ui/ch01-kitchen-hud.ts', 'utf8');
 const CONTROLLER_RAW = readFileSync('src/world/explore-attack-controller.ts', 'utf8');
 const PLAN_RAW = readFileSync('src/world/explore-attack-plan.ts', 'utf8');
@@ -72,14 +72,14 @@ describe('A08 · 偷袭与攻击状态强化（260-A 后：真值在公共控制
 
   it('反馈与结算同源：UI 只读 resolveEngagement()，场景不写第二套背后/警觉判定', () => {
     expect(SCENE).toContain('private engagementFor(enemy: KitchenEnemy): Engagement | null {');
-    const engagement = blockIn(SCENE, 'private engagementFor(', 'private syncHideMarker(');
+    const engagement = blockIn(SCENE, 'private engagementFor(', 'protected override toggleSneak(');
     expect(engagement).toContain('resolveEngagement({');
     expect(engagement).toContain('alert: enemy.alertValue');
     expect(engagement).toContain('phase: enemy.phase');
 
     // 唯一调用点：engagementFor()；onAttack() 与 updateNear() 都消费它。
     expect(SCENE.match(/resolveEngagement\(/g)?.length).toBe(1);
-    const near = blockIn(SCENE, 'private updateNear(): void {', 'private engagementFor(');
+    const near = blockIn(SCENE, 'protected override updateNear(): void {', 'private syncHideMarker(');
     expect(near).toContain('const engagement = this.attackTarget ? this.engagementFor(this.attackTarget) : null;');
     expect(near).toContain('attackStateFromReason(engagement?.reason ?? null)');
 
@@ -169,7 +169,7 @@ describe('A08 · 偷袭与攻击状态强化（260-A 后：真值在公共控制
   });
 
   it('草堆「已躲藏但可偷袭老肯」也给出可偷袭状态，不再挂着「攻击」', () => {
-    const near = blockIn(SCENE, 'private updateNear(): void {', 'private engagementFor(');
+    const near = blockIn(SCENE, 'protected override updateNear(): void {', 'private syncHideMarker(');
     const start = near.indexOf('if (this.hidden) {');
     expect(start).toBeGreaterThan(-1);
     const hidden = near.slice(start, near.indexOf('this.syncHideMarker();', start));

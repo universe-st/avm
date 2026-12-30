@@ -63,7 +63,9 @@ describe('胜利曲接进战斗场景', () => {
 
   it('回御膳房走 enterModule，厨房 create 里 enterScene 会把胜利曲换掉', () => {
     expect(battleScene).toContain("void enterModule(this, 'ch01Kitchen'");
-    expect(kitchenScene).toContain('bgmManager.enterScene(this)');
+    const exploreBase = readFileSync('src/explore/explore-scene.ts', 'utf8');
+    expect(exploreBase).toContain('bgmManager.enterScene(this)');
+    expect(kitchenScene).toContain('this.applyRestoredBgm()');
     // 厨房绑定仍是潜入曲——不是胜利曲。
     expect(SCENE_BGM[SCENE_KEYS.ch01Kitchen]).toEqual(sceneTrack('ch01Kitchen'));
   });

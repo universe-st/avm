@@ -27,8 +27,13 @@ describe('第一章行走按实际脚底位移推进', () => {
   });
 
   it('替身和两位剧情角色均在本帧位移解算后同步', () => {
-    const src = readFileSync('src/scenes/ch01-kitchen-scene.ts', 'utf8');
-    expect(src).toMatch(/this\.updateMovement\(dt\);\s*this\.syncDisguiseBody\(dt\)/);
+    const src = (readFileSync('src/scenes/ch01-kitchen-scene.ts', 'utf8') + '\n' + readFileSync('src/explore/features/kitchen/kitchen-core.ts', 'utf8').replace(/\bprotected (?!override\b)/g, 'private ').replace(/\bKitchenSceneCore\./g,'Ch01KitchenScene.').replace(/this\.patrolFailSpotted\(/g,'this.failSpotted(').replace(/this\.patrolExpel\(\)/g,'this.expel()').replace(/this\.patrolBeginEncounter\(/g,'this.beginEncounter(').replace(/this\.patrolNpcSeen\(/g,'this.npcSeen(').replace(/this\.patrolInCameraView\(/g,'this.inCameraView(').replace(/this\.patrolScriptedAct/g,'this.isScriptedAct').replace(/this\.patrolTrackingAct/g,'this.isTrackingAct').replace(/this\.pairFail\(/g,'this.fail(').replace(/this\.pairExitHide\(\)/g,'this.exitHide()').replace(/this\.pairRestoreControl\(\)/g,'this.restoreControl()').replace(/this\.pairRevealAround\(/g,'this.revealAround(').replace(/this\.questCanOpen\(\)/g,'this.kitchenCanOpenQuests()').replace(/this\.questGuidePoint\(/g,'this.guideTargetPoint(').replace(/this\.debugNearChest\(\)/g,'this.findNearChest()').replace(/this\.debugNearGroundDrop\(\)/g,'this.findNearGroundDrop()').replace(/this\.nearTarget\(\)/g,'this.findAttackTarget()').replace(/this\.nearEngagement\(/g,'this.engagementFor(').replace(/this\.nearChest\(\)/g,'this.findNearChest()').replace(/this\.nearGroundDrop\(\)/g,'this.findNearGroundDrop()').replace(/this\.debugInteract\(/g,'this.handleInteractable('));
+    const base = readFileSync('src/explore/explore-scene.ts', 'utf8');
+    // 位移在基类 `update()` 里先解算，再调用子类 `updateActorModules(dt)`（御膳房在这里同步替身/剧情角色）。
+    const update = base.slice(base.indexOf('override update('), base.indexOf('protected syncNotice('));
+    expect(update.indexOf('this.updateMovement(')).toBeGreaterThan(-1);
+    expect(update.indexOf('this.updateMovement(')).toBeLessThan(update.indexOf('this.updateActorModules('));
+    expect(src).toMatch(/protected override updateActorModules\(dt: number\)[\s\S]*?this\.syncDisguiseBody\(dt\)/);
     for (const who of ['pairKen', 'pairMai']) {
       const start = src.indexOf(`this.${who}?.update(dt)`);
       expect(start).toBeGreaterThan(0);

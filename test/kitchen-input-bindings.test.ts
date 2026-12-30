@@ -10,13 +10,15 @@ import { describe, expect, it } from 'vitest';
 describe('御膳房输入绑定', () => {
   const scene = readFileSync('src/scenes/ch01-kitchen-scene.ts', 'utf8');
   const main = readFileSync('src/main.ts', 'utf8');
+  const base = readFileSync('src/explore/explore-scene.ts', 'utf8');
 
   it('偷袭键是 K、潜行键是 Shift，而且注册/注销对称', () => {
     expect(scene).toContain("const BACKSTAB_KEY = 'K'");
-    expect(scene).toContain('keyboard.on(`keydown-${BACKSTAB_KEY}`, this.onBackstabKey, this)');
-    expect(scene).toContain('keyboard.on(\'keydown-SHIFT\', this.onSneakKey, this)');
-    expect(scene).toContain('keyboard?.off(`keydown-${BACKSTAB_KEY}`, this.onBackstabKey, this)');
-    expect(scene).toContain("keyboard?.off('keydown-SHIFT', this.onSneakKey, this)");
+    // 键位注册/注销统一在公共 ExploreScene 基类；偷袭键处理动作名是 onAttackKey。
+    expect(base).toContain('keyboard.on(`keydown-${BACKSTAB_KEY}`, this.onAttackKey, this)');
+    expect(base).toContain("keyboard.on('keydown-SHIFT', this.onSneakKey, this)");
+    expect(base).toContain('keyboard.off(`keydown-${BACKSTAB_KEY}`, this.onAttackKey, this)');
+    expect(base).toContain("keyboard.off('keydown-SHIFT', this.onSneakKey, this)");
   });
 
   it('提示文案用同一个 BACKSTAB_KEY，不在别处手写 J', () => {

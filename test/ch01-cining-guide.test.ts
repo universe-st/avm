@@ -37,7 +37,10 @@ import { portraitForSpeaker, reducePortraitForLine } from '../src/story/portrait
 import { CINING_PUZZLE_NOTICES, CINING_QUEST_DEFS, CINING_QUEST_IDS } from '../src/story/cining-puzzle';
 
 const read = (path: string): string => readFileSync(resolve(process.cwd(), path), 'utf8');
-const SCENE_SRC = read('src/scenes/ch01-cining-scene.ts');
+const SCENE_ONLY = read('src/scenes/ch01-cining-scene.ts');
+const SCENE_BASE = read('src/explore/explore-scene.ts');
+// 公共移动/对话/任务 plumbing 已迁入 ExploreScene；源码护栏跨两份文件断言。
+const SCENE_SRC = `${SCENE_ONLY}\n${SCENE_BASE}`;
 const PUZZLES_SRC = read('src/world/cining-puzzles.ts');
 const ENEMIES_SRC = read('src/explore/features/enemies/field-enemies.ts');
 const CONTEXT_SRC = read('src/scenes/cining-context.ts');
@@ -623,7 +626,7 @@ describe('慈宁宫后续解谜引导 · 场景/机关接线护栏', () => {
   });
 
   it('hardPaused 包含引导对话；update 在 hardPaused 早退之前推进引导；末尾 flushGuideTriggers', () => {
-    const hard = block(SCENE_SRC, '  private hardPaused(): boolean {', '  // ------------------------------------------------------------------ 移动 / 视野');
+    const hard = block(SCENE_SRC, '  protected hardPaused(): boolean {', '  // ------------------------------------------------------------------ 移动 / 视野');
     expect(hard).toContain('|| this.dialogue !== null');
     const update = block(SCENE_SRC, '  override update(_time: number, delta: number): void {', '  // ------------------------------------------------------------------ 上下文回调');
     expect(update).toContain('if (this.openingActive) {');
@@ -639,7 +642,7 @@ describe('慈宁宫后续解谜引导 · 场景/机关接线护栏', () => {
     expect(start).toContain('this.state.guidesSeen.push(mark);');
     expect(start).toContain('if (dirty) this.commitStateNow();');
     expect(start).toContain('}, false);');
-    const skip = block(SCENE_SRC, '  private skipOpening(): void {', '  private cancelAutoAdvance(): void {');
+    const skip = block(SCENE_SRC, '  protected skipOpening(): void {', '  protected cancelAutoAdvance(): void {');
     expect(skip).toContain('this.finishDialogue();');
     expect(skip).toContain("this.finishOpening('skip');");
     expect(SCENE_SRC).toContain('this.story.request(this.mvvm, () => this.skipOpening(), () => this.scheduleAutoAdvance());');
@@ -656,7 +659,7 @@ describe('慈宁宫后续解谜引导 · 场景/机关接线护栏', () => {
     // 不要因为「附近有可攻击目标」（例如花门旁的金吾卫门卫）就卡住引导：只让位给起疑/追击、出招。
     expect(can).not.toContain('attackState');
     // 瞬时被拒事件（照镜被拒 → G3-W）与常驻触发共用同一个 canPlayGuide()；四狮动画落位信号照传。
-    const flush = block(SCENE_SRC, '  private flushGuideTriggers(): void {', '  /**\n   * 播一段引导对话');
+    const flush = block(SCENE_SRC, '  protected override flushGuideTriggers(): void {', '  /**\n   * 播一段引导对话');
     expect(flush).toContain('if (!this.canPlayGuide()) return;');
     expect(flush).not.toContain('canPlayGuide(true)');
     expect(flush).not.toContain('allowDisguise');
@@ -668,7 +671,7 @@ describe('慈宁宫后续解谜引导 · 场景/机关接线护栏', () => {
   });
 
   it('pickAction 契约：机关 > 地面拾取 > 宝箱 > 南门洞返程 > 桥上观景；观景不写 guidesSeen', () => {
-    const pick = block(SCENE_SRC, '  private pickAction()', '  private updateNear(): void {');
+    const pick = block(SCENE_SRC, '  protected override pickAction()', '  protected updateNear(): void {');
     const puzzle = pick.indexOf('this.puzzles?.action()');
     const pickup = pick.indexOf('this.enemies?.pickup()');
     const chest = pick.indexOf('this.chests?.action()');
@@ -693,7 +696,7 @@ describe('慈宁宫后续解谜引导 · 场景/机关接线护栏', () => {
   });
 
   it('调试快照暴露 guides（seen / activeId / log / pending）', () => {
-    const snap = block(SCENE_SRC, '  private debugSnapshot(): unknown {', '      battleId: CINING_BATTLE_ID,');
+    const snap = block(SCENE_SRC, '  protected override debugSnapshot(): unknown {', '      battleId: CINING_BATTLE_ID,');
     expect(snap).toContain('guides: {');
     expect(snap).toContain('seen: this.state ? [...this.state.guidesSeen] : []');
     expect(snap).toContain('activeId: this.activeGuideId');
@@ -704,31 +707,38 @@ describe('慈宁宫后续解谜引导 · 场景/机关接线护栏', () => {
 describe('慈宁宫开局「先到前面看看」· 场景接线护栏（邮件 uid=282）', () => {
   it('HUD 目标行：update 走 ciningGuideObjective（G2 前「到前面看看」，之后恢复机关阶段目标）；syncQuests 开局阶段不列左右线任务', () => {
     const update = block(SCENE_SRC, '  override update(_time: number, delta: number): void {', '  // ------------------------------------------------------------------ 上下文回调');
-    expect(update).toContain('ciningGuideObjective(this.state, this.puzzles?.objective() ?? DEFAULT_OBJECTIVE)');
-    const quests = block(SCENE_SRC, '  private syncQuests(): void {', '  /** 左上角目标区');
+    expect(update).toContain('this.objectiveForFrame()');
+    const objective = block(SCENE_SRC, '  protected override objectiveForFrame(): string {', '  protected override questViewsForState()');
+    expect(objective).toContain('ciningGuideObjective(this.state, this.puzzles?.objective() ?? DEFAULT_OBJECTIVE)');
+    const quests = block(SCENE_SRC, '  protected override questViewsForState()', '  // ------------------------------------------------------------------ 战场接线');
     expect(quests).toContain('const views = this.state && ciningForwardGuidePending(this.state)');
     expect(quests).toContain('? []');
     expect(quests).toContain('this.puzzles?.questViews() ?? []');
   });
 
   it('移动结算：拦截发生在 player.moveTo 之前；斜向单轴滑动且绝不落进分支；不碰 RoomDef 碰撞表', () => {
-    const move = block(SCENE_SRC, '  private updateMovement(deltaMs: number): void {', '  /**\n   * 开局「先到前面看看」阶段的左右分支软屏障');
-    const guardAt = move.indexOf('const forwardBlocked = this.forwardGuardBlocks(from, next);');
+    const move = block(SCENE_SRC, '  private updateMovement(deltaMs: number): void {', '  protected advanceFootsteps(distance: number): void {');
+    const guardHookAt = move.indexOf('next = this.applyMovementGuard(from, next, delta);');
     const moveToAt = move.indexOf('player.moveTo(next, facing, moved, deltaMs);');
-    expect(guardAt).toBeGreaterThanOrEqual(0);
-    expect(moveToAt).toBeGreaterThan(guardAt);
+    expect(guardHookAt).toBeGreaterThanOrEqual(0);
+    expect(moveToAt).toBeGreaterThan(guardHookAt);
+    expect(move).toContain('this.onMovementStopped();');
+    const guardMove = block(SCENE_SRC, '  protected override applyMovementGuard(', '  /**\n   * 开局「先到前面看看」阶段的左右分支软屏障');
+    expect(guardMove.indexOf('const forwardBlocked = this.forwardGuardBlocks(from, next);')).toBeGreaterThanOrEqual(0);
     // 斜向蹭边界：先试单轴 X / Y，两轴都被拦就原地不动。
-    expect(move).toContain('const xOnly = tryAxis(delta.x, 0);');
-    expect(move).toContain('const yOnly = tryAxis(0, delta.y);');
-    expect(move).toContain('if (xDist < 0 && yDist < 0) next = { x: from.x, y: from.y };');
-    expect(move).toContain('return this.forwardGuardBlocks(from, next.position) ? null : next.position;');
+    expect(guardMove).toContain('const xOnly = tryAxis(delta.x, 0);');
+    expect(guardMove).toContain('const yOnly = tryAxis(0, delta.y);');
+    expect(guardMove).toContain('if (xDist < 0 && yDist < 0) next = { x: from.x, y: from.y };');
+    expect(guardMove).toContain('return this.forwardGuardBlocks(from, next.position) ? null : next.position;');
     // 松开方向键即重新武装；未拦的移动也重新武装。
-    expect(move).toContain('this.forwardBlockArmed = true;');
+    expect(guardMove).toContain('this.forwardBlockArmed = true;');
+    const stopped = block(SCENE_SRC, '  protected override onMovementStopped(): void {', '  protected override applyMovementGuard(');
+    expect(stopped).toContain('this.forwardBlockArmed = true;');
     const notMoving = block(move, 'if (!moving) {', 'const speed = this.sneak ? 130 : running ? 380 : 250 * speedScale;');
-    expect(notMoving).toContain('this.forwardBlockArmed = true;');
+    expect(notMoving).toContain('this.onMovementStopped();');
     // 只有已武装且安全态可播时才弹阻止短句，弹过即解除武装（防按住连弹）。
-    expect(move).toContain('if (this.forwardBlockArmed && this.startForwardBlockDialogue()) {');
-    expect(move).toContain('this.forwardBlockArmed = false;');
+    expect(guardMove).toContain('if (this.forwardBlockArmed && this.startForwardBlockDialogue()) {');
+    expect(guardMove).toContain('this.forwardBlockArmed = false;');
     // 纯判定只放在 forwardGuardBlocks 里，场景不改 RoomDef / 其他系统碰撞。
     const guard = block(SCENE_SRC, '  private forwardGuardBlocks(from: MapPoint, to: MapPoint): boolean {', '  /**\n   * 试图拐进左侧/右侧分支');
     expect(guard).toContain('ciningForwardEntryBlocked(this.state, fromTile, toTile)');
@@ -736,7 +746,7 @@ describe('慈宁宫开局「先到前面看看」· 场景接线护栏（邮件 
   });
 
   it('阻止短句走专用 startForwardBlockDialogue：周全逐字「先到前面看看吧。」、运行时段落 forwardBlock、marks 为空不写 guidesSeen、可重复', () => {
-    const blockFn = block(SCENE_SRC, '  private startForwardBlockDialogue(): boolean {', '  private advanceFootsteps(distance: number): void {');
+    const blockFn = block(SCENE_SRC, '  private startForwardBlockDialogue(): boolean {', '  protected override updateActorModules(');
     expect(blockFn).toContain('if (!this.canPlayGuide()) return false;');
     expect(blockFn).toContain("this.activeGuideId = 'forwardBlock';");
     expect(blockFn).toContain('this.guideLog = [];');
@@ -756,13 +766,15 @@ describe('慈宁宫开局「先到前面看看」· 场景接线护栏（邮件 
   });
 
   it('调试快照暴露 forwardPending / forwardBlockCount / forwardBlockArmed；复位与 SHUTDOWN 清理阻止状态', () => {
-    const snap = block(SCENE_SRC, '  private debugSnapshot(): unknown {', '      battleId: CINING_BATTLE_ID,');
+    const snap = block(SCENE_SRC, '  protected override debugSnapshot(): unknown {', '      battleId: CINING_BATTLE_ID,');
     expect(snap).toContain('forwardPending: this.state ? ciningForwardGuidePending(this.state) : false');
     expect(snap).toContain('forwardBlockCount: this.forwardBlockCount');
     expect(snap).toContain('forwardBlockArmed: this.forwardBlockArmed');
     const shutdown = block(SCENE_SRC, '  private onShutdown(): void {', '  // ------------------------------------------------------------------ DEV / 预览验收');
-    expect(shutdown).toContain('this.forwardBlockArmed = true;');
-    expect(shutdown).toContain('this.forwardBlockCount = 0;');
+    expect(shutdown).toContain('this.resetMapTransientState();');
+    const reset = block(SCENE_SRC, '  protected override resetMapTransientState(): void {', '  protected override destroyMapModules(): void {');
+    expect(reset).toContain('this.forwardBlockArmed = true;');
+    expect(reset).toContain('this.forwardBlockCount = 0;');
     // init/reset 清零（场景实例复用）。
     expect((SCENE_SRC.match(/this\.forwardBlockCount = 0;/g) ?? []).length).toBeGreaterThanOrEqual(2);
     expect(SCENE_SRC).toContain("'forwardBlock'");

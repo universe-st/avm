@@ -12,6 +12,9 @@ import {
 } from '../src/world/kunning-script-cues';
 
 const sceneSource = readFileSync(
+  new URL('../src/world/kunning-scene-core.ts', import.meta.url),
+  'utf8',
+) + '\n' + readFileSync(
   new URL('../src/scenes/ch01-kunning-scene.ts', import.meta.url),
   'utf8',
 );
@@ -128,7 +131,7 @@ describe('坤宁宫闪回全屏 CG：逐行同步与任意跳过点收敛', () =
     expect(syncIdx).toBeGreaterThan(0);
     expect(Math.abs(alignIdx - syncIdx)).toBeLessThan(220);
     // finishDialogue 中必须同时 hide portrait 和 cg
-    const finishStart = sceneSource.indexOf('private finishDialogue(');
+    const finishStart = sceneSource.indexOf('private finishKunningScript(');
     const finishEnd = sceneSource.indexOf('private skipDialogue(', finishStart);
     expect(finishStart).toBeGreaterThan(0);
     expect(finishEnd).toBeGreaterThan(finishStart);
@@ -137,11 +140,11 @@ describe('坤宁宫闪回全屏 CG：逐行同步与任意跳过点收敛', () =
     expect(finishBody).toContain('this.clearCueArtifacts()');
     expect(finishBody).toContain('done?.()');
     // 自然过完与跳过共用同一个 finishDialogue 收尾
-    expect(sceneSource).toContain('this.finishDialogue(false)');
-    expect(sceneSource).toContain('this.finishDialogue(true)');
+    expect(sceneSource).toContain('this.finishKunningScript(false)');
+    expect(sceneSource).toContain('this.finishKunningScript(true)');
     // skipDialogue 必须收口到 finishDialogue
     const skipStart = sceneSource.indexOf('private skipDialogue(): void {');
-    expect(sceneSource.slice(skipStart, skipStart + 260)).toContain('this.finishDialogue(true)');
+    expect(sceneSource.slice(skipStart, skipStart + 260)).toContain('this.finishKunningScript(true)');
     expect(sceneSource).not.toContain('flashbackOverlay');
     expect(sceneSource).not.toContain('spawnFlashbackOverlay');
     expect(sceneSource).toContain('cgKey: this.cg?.currentKey ?? null');
@@ -250,7 +253,7 @@ describe('带无玺废谕去养心殿被拒：纯逻辑 latch 不连弹、不占
     const gpStart = sceneSource.indexOf('private completeGatePass(');
     const gpBody = methodBodyAt(gpStart);
     expect(gpBody).toContain('this.puzzles?.openYangxinGate(');
-    expect(gpBody).toContain('this.refreshRoom()');
+    expect(gpBody).toContain('this.refreshKunningRoom()');
     expect(gpBody).toContain('this.puzzles?.syncDoorsFromState()');
   });
 

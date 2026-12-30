@@ -233,7 +233,9 @@ describe('慈宁宫任务追踪 · 默认追踪 / 可停追 / 可续追 / 完成
 });
 
 describe('慈宁宫任务接线 · 源码护栏', () => {
-  const SCENE = readFileSync(resolve(process.cwd(), 'src/scenes/ch01-cining-scene.ts'), 'utf8');
+  const SCENE_ONLY = readFileSync(resolve(process.cwd(), 'src/scenes/ch01-cining-scene.ts'), 'utf8');
+  const BASE = readFileSync(resolve(process.cwd(), 'src/explore/explore-scene.ts'), 'utf8');
+  const SCENE = `${SCENE_ONLY}\n${BASE}`;
   const HUD = readFileSync(resolve(process.cwd(), 'src/ui/explore-hud.ts'), 'utf8');
   const PUZZLES = readFileSync(resolve(process.cwd(), 'src/world/cining-puzzles.ts'), 'utf8');
 
@@ -246,16 +248,17 @@ describe('慈宁宫任务接线 · 源码护栏', () => {
   });
 
   it('面板追踪切换走 withManualToggle，每帧 reconcileTracking + primaryQuestId 默认追踪', () => {
-    expect(SCENE).toMatch(/this\.tracking = reconcileTracking\(this\.tracking, 'cining', views, autoId\)/);
+    expect(SCENE).toMatch(/this\.tracking = reconcileTracking\(this\.tracking, this\.mapId, views, autoId\)/);
+    expect(SCENE_ONLY).toContain("return 'cining';");
     expect(SCENE).toMatch(/const autoId = primaryQuestId\(views\)/);
-    const open = SCENE.slice(SCENE.indexOf('  private openQuests(): void {'), SCENE.indexOf('  // ------------------------------------------------------------------ 输入安装'));
+    const open = SCENE.slice(SCENE.indexOf('  protected openQuests(): void {'), SCENE.indexOf('  // ------------------------------------------------------------------ 输入安装'));
     expect(open).toMatch(/onToggleTrack: \(id\) => \{/);
     expect(open).toMatch(/this\.tracking = withManualToggle\(this\.tracking, quest\)/);
     expect(open).toMatch(/questPanel = null/);
   });
 
   it('星标只指向追踪中的已知目标（quest.target 为 null 时隐藏）', () => {
-    const markers = SCENE.slice(SCENE.indexOf('  private syncMarkersAndBar('), SCENE.indexOf('  private syncExposureBar(): void {'));
+    const markers = SCENE.slice(SCENE.indexOf('  protected syncMarkersAndBar('), SCENE.indexOf('  protected syncExposureBar(): void {'));
     expect(markers).toMatch(/const marker = trackedQuest\(this\.questViews, this\.tracking\.trackedId\)\?\.target \?\? null/);
     expect(markers).toMatch(/else \{\s*this\.questMarkers\?\.hide\(\);/);
     // 不再用临时断言读旧 marker 方法
@@ -271,17 +274,17 @@ describe('慈宁宫任务接线 · 源码护栏', () => {
     expect(update.match(/this\.syncMarkersAndBar\(false\)/g) ?? []).toHaveLength(2);
     expect(update).not.toContain('this.syncMarkersAndBar();');
     const markers = SCENE.slice(
-      SCENE.indexOf('  private syncMarkersAndBar('),
-      SCENE.indexOf('  private syncExposureBar(): void {'),
+      SCENE.indexOf('  protected syncMarkersAndBar('),
+      SCENE.indexOf('  protected syncExposureBar(): void {'),
     );
     expect(markers).toContain('if (syncQuests) this.syncQuests();');
   });
 
   it('任务面板打开期间世界/控件冻结且不可重复打开；SHUTDOWN 关面板', () => {
-    const hard = SCENE.slice(SCENE.indexOf('  private hardPaused(): boolean {'), SCENE.indexOf('  // ------------------------------------------------------------------ 移动 / 视野'));
+    const hard = SCENE.slice(SCENE.indexOf('  protected hardPaused(): boolean {'), SCENE.indexOf('  // ------------------------------------------------------------------ 移动 / 视野'));
     expect(hard).toMatch(/this\.questPanel\?\.open === true/);
     expect(SCENE).toMatch(/this\.questPanel\?\.close\('scene'\)/);
-    const open = SCENE.slice(SCENE.indexOf('  private openQuests(): void {'), SCENE.indexOf('  // ------------------------------------------------------------------ 输入安装'));
+    const open = SCENE.slice(SCENE.indexOf('  protected openQuests(): void {'), SCENE.indexOf('  // ------------------------------------------------------------------ 输入安装'));
     expect(open).toMatch(/if \(!this\.canOpenQuests\(\)\) return;/);
   });
 
@@ -296,10 +299,10 @@ describe('慈宁宫任务接线 · 源码护栏', () => {
     expect(SCENE).not.toMatch(/CiningMapData/);
     expect(SCENE).not.toMatch(/readTile\(/);
     expect(SCENE).toMatch(/ciningPuzzleLayoutFromPoints\(CINING_POINTS, CINING_GATES, CINING_WATERWORKS\)/);
-    expect(SCENE).toMatch(/this\.room = ciningRoom\(this\.state\)/);
+    expect(SCENE_ONLY).toMatch(/return ciningRoom\(this\.state\)/);
     const saveModel = readFileSync(resolve(process.cwd(), 'src/ui/save-slot-model.ts'), 'utf8');
     expect(saveModel).not.toMatch(/saveThumbKey|ch01Kitchen/);
-    const openMap = SCENE.slice(SCENE.indexOf('  private openMap(): void {'), SCENE.indexOf('  private closeMap(): void {'));
+    const openMap = SCENE.slice(SCENE.indexOf('  private openMap(): void {'), SCENE.indexOf('  protected override openMapForDebug(): void {'));
     expect(openMap).not.toMatch(/chests\?\.action\(\) !== undefined/);
     expect(openMap).toMatch(/if \(this\.mapOpen \|\| this\.hardPaused\(\) \|\| this\.enemies\?\.busy === true\) return;/);
   });

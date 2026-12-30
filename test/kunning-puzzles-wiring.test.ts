@@ -18,7 +18,7 @@ import { kunningOverheadChunks, kunningOverheadDepth, kunningOverheadReveal } fr
 import { KUNNING_MAP_OVERHEAD } from '../src/world/kunning-map.gen';
 
 const read = (path: string): string => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
-const scene = read('src/scenes/ch01-kunning-scene.ts');
+const scene = read('src/world/kunning-scene-core.ts') + '\n' + read('src/scenes/ch01-kunning-scene.ts');
 const puzzles = read('src/world/kunning-puzzles.ts');
 const overhead = read('src/world/kunning-overhead.ts');
 

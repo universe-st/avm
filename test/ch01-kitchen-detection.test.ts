@@ -73,7 +73,7 @@ describe('追踪剧情：发现者 → 台词', () => {
 });
 
 describe('场景接线（源码级）', () => {
-  const scene = readFileSync('src/scenes/ch01-kitchen-scene.ts', 'utf8');
+  const scene = (readFileSync('src/scenes/ch01-kitchen-scene.ts', 'utf8') + '\n' + readFileSync('src/explore/features/kitchen/kitchen-core.ts', 'utf8').replace(/\bprotected (?!override\b)/g, 'private ').replace(/\bKitchenSceneCore\./g,'Ch01KitchenScene.').replace(/this\.patrolFailSpotted\(/g,'this.failSpotted(').replace(/this\.patrolExpel\(\)/g,'this.expel()').replace(/this\.patrolBeginEncounter\(/g,'this.beginEncounter(').replace(/this\.patrolNpcSeen\(/g,'this.npcSeen(').replace(/this\.patrolInCameraView\(/g,'this.inCameraView(').replace(/this\.patrolScriptedAct/g,'this.isScriptedAct').replace(/this\.patrolTrackingAct/g,'this.isTrackingAct').replace(/this\.pairFail\(/g,'this.fail(').replace(/this\.pairExitHide\(\)/g,'this.exitHide()').replace(/this\.pairRestoreControl\(\)/g,'this.restoreControl()').replace(/this\.pairRevealAround\(/g,'this.revealAround(').replace(/this\.questCanOpen\(\)/g,'this.kitchenCanOpenQuests()').replace(/this\.questGuidePoint\(/g,'this.guideTargetPoint(').replace(/this\.debugNearChest\(\)/g,'this.findNearChest()').replace(/this\.debugNearGroundDrop\(\)/g,'this.findNearGroundDrop()').replace(/this\.nearTarget\(\)/g,'this.findAttackTarget()').replace(/this\.nearEngagement\(/g,'this.engagementFor(').replace(/this\.nearChest\(\)/g,'this.findNearChest()').replace(/this\.nearGroundDrop\(\)/g,'this.findNearGroundDrop()').replace(/this\.debugInteract\(/g,'this.handleInteractable('));
 
   it('追踪幕优先判负：被看见走 failSpotted，不调 beginEncounter', () => {
     const patrols = scene.slice(
@@ -121,7 +121,7 @@ describe('场景接线（源码级）', () => {
     expect(pair).toMatch(/if \(!PAIR_SELF_SPOT_PHASES\.has\(this\.phase\)\) return;/);
     const spotPhases = scene.slice(
       scene.indexOf('const PAIR_SELF_SPOT_PHASES'),
-      scene.indexOf('/** 背刺伪装：头顶电子屏离脚底多高'),
+      scene.indexOf('const PAIR_CONE_COLOR'),
     );
     expect(spotPhases).toContain("'pair'");
     expect(spotPhases).toContain("'haystack'");

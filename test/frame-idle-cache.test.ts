@@ -24,9 +24,9 @@ describe('逐帧 Graphics 幂等缓存接线', () => {
   });
 
   it('慈宁宫警觉条：走公共 ExploreAlertBar 的隐藏态/签名缓存（不在场景里逐帧 clear）', () => {
-    const source = read('src/scenes/ch01-cining-scene.ts');
+    const source = `${read('src/scenes/ch01-cining-scene.ts')}\n${read('src/explore/explore-scene.ts')}`;
     const body = source.slice(
-      source.indexOf('  private syncExposureBar(): void {'),
+      source.indexOf('  protected syncExposureBar(): void {'),
       source.indexOf('  // ------------------------------------------------------------------ 任务追踪'),
     );
     expect(body).toContain('bar.sync({');

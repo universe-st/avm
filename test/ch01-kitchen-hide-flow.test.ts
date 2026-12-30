@@ -21,7 +21,11 @@ import { FOLLOW_PATH_TILES, followStopAt } from '../src/story/ch01-kitchen-follo
  *
  * 演出（走位、金圈、门轴）只能实机验；这里守的是会悄悄退化的数据与接线。
  */
-const scene = readFileSync('src/scenes/ch01-kitchen-scene.ts', 'utf8');
+const scene = (readFileSync('src/scenes/ch01-kitchen-scene.ts', 'utf8') + '\n' + readFileSync('src/explore/features/kitchen/kitchen-core.ts', 'utf8').replace(/\bprotected (?!override\b)/g, 'private ').replace(/\bKitchenSceneCore\./g,'Ch01KitchenScene.').replace(/this\.patrolFailSpotted\(/g,'this.failSpotted(').replace(/this\.patrolExpel\(\)/g,'this.expel()').replace(/this\.patrolBeginEncounter\(/g,'this.beginEncounter(').replace(/this\.patrolNpcSeen\(/g,'this.npcSeen(').replace(/this\.patrolInCameraView\(/g,'this.inCameraView(').replace(/this\.patrolScriptedAct/g,'this.isScriptedAct').replace(/this\.patrolTrackingAct/g,'this.isTrackingAct').replace(/this\.pairFail\(/g,'this.fail(').replace(/this\.pairExitHide\(\)/g,'this.exitHide()').replace(/this\.pairRestoreControl\(\)/g,'this.restoreControl()').replace(/this\.pairRevealAround\(/g,'this.revealAround(').replace(/this\.questCanOpen\(\)/g,'this.kitchenCanOpenQuests()').replace(/this\.questGuidePoint\(/g,'this.guideTargetPoint(').replace(/this\.debugNearChest\(\)/g,'this.findNearChest()').replace(/this\.debugNearGroundDrop\(\)/g,'this.findNearGroundDrop()').replace(/this\.nearTarget\(\)/g,'this.findAttackTarget()').replace(/this\.nearEngagement\(/g,'this.engagementFor(').replace(/this\.nearChest\(\)/g,'this.findNearChest()').replace(/this\.nearGroundDrop\(\)/g,'this.findNearGroundDrop()').replace(/this\.debugInteract\(/g,'this.handleInteractable('));
+const base = readFileSync('src/explore/explore-scene.ts', 'utf8');
+const hideLogic = readFileSync('src/explore/features/kitchen/hide-spot.ts', 'utf8');
+const hideRuntime = readFileSync('src/explore/features/kitchen/hide-spot-runtime.ts', 'utf8');
+const followFeature = readFileSync('src/explore/features/kitchen/follow-npc.ts', 'utf8');
 
 describe('第二幕 · 躲藏指引必须点名屏风', () => {
   it('目标、提示、金标、台词都写清「屏风」', () => {
@@ -143,24 +147,26 @@ describe('第二幕 · 先躲进屏风，两人再进门', () => {
       scene.indexOf('private showInteractRing('),
     );
     expect(marker).toContain('KITCHEN_HIDE_SCREEN_MARKER');
-    expect(marker).toContain('this.hideMarkerAnchor(at)');
-    expect(marker).toContain('this.hideMarkerRing');
+    expect(marker).toContain('runtime.anchorFor(at)');
+    expect(marker + hideRuntime).toContain('this.hideMarkerRing');
     // 右对齐 + 从躲藏格往西找屏风那一列 `#`，换位置时标记自己跟过去。
-    expect(marker).toContain('col * this.room.tileSize');
-    expect(scene).toContain('.setOrigin(1, 0.5)');
+    expect(hideLogic).toContain('col * room.tileSize');
+    expect(hideRuntime).toContain('.setOrigin(spec.originX, 0.5)');
+    expect(marker).toContain('originX: 1');
   });
 
   it('「已躲藏」不能与「人站在空地上」同时成立：蹲下 + 屏风前的半透明绢面', () => {
     const enterHide = scene.slice(scene.indexOf('private enterHide('), scene.indexOf('private exitHide('));
-    expect(enterHide).toContain('player.setCrouch(true)');
-    expect(enterHide).toContain('this.showScreenVeil(hide)');
-    const exitHide = scene.slice(scene.indexOf('private exitHide('), scene.indexOf('private showScreenVeil('));
-    expect(exitHide).toContain('this.player?.setCrouch(false)');
+    expect(enterHide).toContain('runtime.enter(id');
+    expect(hideRuntime).toContain('player.setCrouch(true)');
+    expect(hideRuntime).toContain('this.showScreenVeil(hide)');
+    const exitHide = hideRuntime.slice(hideRuntime.indexOf('  exit(): void {'), hideRuntime.indexOf('  /** 双击兜底'));
+    expect(exitHide).toContain('player?.setCrouch(false)');
     expect(exitHide).toContain('this.screenVeil?.setVisible(false)');
-    const veil = scene.slice(scene.indexOf('private showScreenVeil('), scene.indexOf('private onBackstab('));
+    const veil = hideRuntime.slice(hideRuntime.indexOf('showScreenVeil(hide: HideSpotLike): void {'), hideRuntime.indexOf('private tileCenter('));
     // 尺寸必须罩住整个精灵（头不能露在屏风上面——验收打回的就是那一版）。
-    expect(veil).toContain('at.y - tile * 2.0');
-    expect(veil).toContain('at.x - tile * 0.82');
+    expect(hideLogic).toContain('at.y - tile * 2.0');
+    expect(hideLogic).toContain('at.x - tile * 0.82');
     expect(veil).toContain('(player.display?.depth ?? 0) + 1');
   });
 
@@ -203,9 +209,10 @@ describe('第四、五幕 · 老麦真的走到门前才开口', () => {
   it('跟随路点最后一个是门前 (15,4)，不是 (15,5)', () => {
     // 2026-12-11 邮件 255：路点与停点合并到 `src/story/ch01-kitchen-follow.ts`，
     // 场景只做 tileCenter 映射；这里验数据与接线两层。
-    const plan = scene.slice(scene.indexOf('private buildFollowPlan()'), scene.indexOf('private tickDisguise('));
-    expect(plan).toContain('FOLLOW_PATH_TILES.map');
+    const plan = followFeature.slice(followFeature.indexOf('export function buildFollowPlan('), followFeature.indexOf('/** 停点等玩家要多近'));
+    expect(plan).toContain('path.map');
     expect(plan).toContain('followStopAt(col, row)');
+    expect(scene).toContain('buildFollowPlan(this.room)');
     expect(FOLLOW_PATH_TILES[FOLLOW_PATH_TILES.length - 1]).toEqual([15, 4]);
     expect(followStopAt(15, 4)).toBe('gate');
     expect(followStopAt(15, 5)).toBe('none');
@@ -223,8 +230,10 @@ describe('第四、五幕 · 老麦真的走到门前才开口', () => {
   });
 
   it('门前这一停要玩家跟到 3 格内才开口（其它停点仍是 4.5 格）', () => {
-    expect(scene).toContain('this.followStop === \'gate\' ? 3 : 4.5');
-    expect(scene).toContain('this.room.tileSize * this.followWaitTiles');
+    expect(followFeature).toContain("return stop === 'gate' ? FOLLOW_GATE_WAIT_TILES : FOLLOW_WAIT_TILES;");
+    expect(followFeature).toContain('export const FOLLOW_GATE_WAIT_TILES = 3;');
+    expect(followFeature).toContain('export const FOLLOW_WAIT_TILES = 4.5;');
+    expect(scene).toContain('withinFollowTiles(mai.position, player.position, this.room.tileSize, this.followWaitTiles)');
   });
 
   it('疑心满提前进场也走「数落到门前」那一步，不再半路开念', () => {
@@ -234,9 +243,9 @@ describe('第四、五幕 · 老麦真的走到门前才开口', () => {
 
 describe('对话 · 推进键不能顺手点掉 HUD 按钮', () => {
   it('对话一开就收掉 Compose 焦点（否则 Enter 会激活顶栏「菜单」）', () => {
-    const start = scene.slice(scene.indexOf('private startDialogue('), scene.indexOf('private handleDialogueEvents('));
+    const start = base.slice(base.indexOf('protected startDialogue('), base.indexOf('protected override handleDialogueEvents('));
     expect(start).toContain('this.releaseUiFocus()');
-    const release = scene.slice(scene.indexOf('private releaseUiFocus()'), scene.indexOf('private scheduleAutoAdvance('));
+    const release = base.slice(base.indexOf('protected releaseUiFocus()'), base.indexOf('protected cancelAutoAdvance('));
     expect(release).toContain('this.mvvm.focus.focusedWidget');
     expect(release).toContain('this.mvvm.focus.blur(focused)');
   });

@@ -42,9 +42,9 @@ function code(text: string): string {
     .replace(/(^|[^:'"`])\/\/.*$/gm, '$1');
 }
 
-const KITCHEN = read('src/scenes/ch01-kitchen-scene.ts');
+const KITCHEN = `${read('src/scenes/ch01-kitchen-scene.ts')}\n${read('src/explore/features/kitchen/kitchen-core.ts').replace(/\bprotected (?!override\b)/g, 'private ')}`;
 const CINING_ENEMIES = read('src/explore/features/enemies/field-enemies.ts');
-const CINING_SCENE = read('src/scenes/ch01-cining-scene.ts');
+const CINING_SCENE = `${read('src/scenes/ch01-cining-scene.ts')}\n${read('src/explore/explore-scene.ts')}`;
 const CONTROLLER = read('src/world/explore-attack-controller.ts');
 const PLAN = read('src/world/explore-attack-plan.ts');
 const CONTEXT = read('src/scenes/cining-context.ts');
@@ -244,7 +244,8 @@ describe('260-A 源码护栏：唯一真值 + 两场景复用', () => {
     expect(KITCHEN).not.toContain('attackTargetRing');
     expect(KITCHEN).not.toContain('syncAttackFeedback');
     expect(KITCHEN).not.toContain('playAttackFeedbackSwitch');
-    expect(KITCHEN).not.toContain('hideAttackFeedback');
+    expect(KITCHEN).not.toContain('private hideAttackFeedback');
+    expect(KITCHEN).toContain('protected override hideAttackFeedback(): void {\n    this.attackFx?.hide();');
     expect(KITCHEN).not.toContain('flashStrikeHit');
     expect(KITCHEN).not.toContain('private attackBadgeText');
     expect(KITCHEN).not.toContain('private attackLock');

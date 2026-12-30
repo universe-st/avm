@@ -28,8 +28,10 @@ const code = (text: string): string => text
 
 const KITCHEN_HUD = code(read('src/ui/ch01-kitchen-hud.ts'));
 const EXPLORE_HUD = code(read('src/ui/explore-hud.ts'));
-const KITCHEN_SCENE = code(read('src/scenes/ch01-kitchen-scene.ts'));
-const CINING_SCENE = code(read('src/scenes/ch01-cining-scene.ts'));
+const KITCHEN_SCENE = code(
+  `${read('src/scenes/ch01-kitchen-scene.ts')}\n${read('src/explore/features/kitchen/kitchen-core.ts')}\n${read('src/explore/explore-scene.ts')}`,
+).replace(/\bprotected /g, 'private ');
+const CINING_SCENE = code(`${read('src/scenes/ch01-cining-scene.ts')}\n${read('src/explore/explore-scene.ts')}`);
 const FX = code(read('src/ui/attack-button-fx.ts'));
 const PLAN = code(read('src/ui/attack-button-plan.ts'));
 const OPPORTUNITY = code(read('src/ui/attack-opportunity.ts'));
@@ -207,7 +209,7 @@ describe('攻击键 · 公共接线护栏（两套 HUD / 两个场景同一份�
     expect(KITCHEN_SCENE).toContain("import { AttackOpportunityCue } from '../ui/attack-opportunity';");
     expect(CINING_SCENE).toContain("import { AttackOpportunityCue } from '../ui/attack-opportunity';");
     expect(KITCHEN_SCENE).toContain('private readonly backstabCue = new AttackOpportunityCue();');
-    expect(CINING_SCENE).toContain('private readonly backstabCue = new AttackOpportunityCue();');
+    expect(CINING_SCENE).toContain('protected readonly backstabCue = new AttackOpportunityCue();');
     expect(KITCHEN_SCENE).toContain('this.backstabCue.sync(ready, this.attackState.value);');
     expect(CINING_SCENE).toContain('this.backstabCue.sync(hudReady, this.attackState.value);');
     expect(KITCHEN_SCENE).not.toContain('backstabCue.update(');

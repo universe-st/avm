@@ -31,7 +31,9 @@ const count = (source: string, needle: string): number => source.split(needle).l
 
 const CHOICE = read('src/ui/story-choice.ts');
 const COUNTDOWN = read('src/ui/choice-countdown.ts');
-const KITCHEN = read('src/scenes/ch01-kitchen-scene.ts');
+const KITCHEN = (read('src/scenes/ch01-kitchen-scene.ts') + '\n' + read('src/explore/features/kitchen/kitchen-core.ts').replace(/\bprotected (?!override\b)/g, 'private ').replace(/\bKitchenSceneCore\./g,'Ch01KitchenScene.').replace(/this\.patrolFailSpotted\(/g,'this.failSpotted(').replace(/this\.patrolExpel\(\)/g,'this.expel()').replace(/this\.patrolBeginEncounter\(/g,'this.beginEncounter(').replace(/this\.patrolNpcSeen\(/g,'this.npcSeen(').replace(/this\.patrolInCameraView\(/g,'this.inCameraView(').replace(/this\.patrolScriptedAct/g,'this.isScriptedAct').replace(/this\.patrolTrackingAct/g,'this.isTrackingAct').replace(/this\.pairFail\(/g,'this.fail(').replace(/this\.pairExitHide\(\)/g,'this.exitHide()').replace(/this\.pairRestoreControl\(\)/g,'this.restoreControl()').replace(/this\.pairRevealAround\(/g,'this.revealAround(').replace(/this\.questCanOpen\(\)/g,'this.kitchenCanOpenQuests()').replace(/this\.questGuidePoint\(/g,'this.guideTargetPoint(').replace(/this\.debugNearChest\(\)/g,'this.findNearChest()').replace(/this\.debugNearGroundDrop\(\)/g,'this.findNearGroundDrop()').replace(/this\.nearTarget\(\)/g,'this.findAttackTarget()').replace(/this\.nearEngagement\(/g,'this.engagementFor(').replace(/this\.nearChest\(\)/g,'this.findNearChest()').replace(/this\.nearGroundDrop\(\)/g,'this.findNearGroundDrop()').replace(/this\.debugInteract\(/g,'this.handleInteractable('));
+const TIMED_RUNTIME = read('src/explore/features/kitchen/timed-response-runtime.ts');
+const TIMED_LOGIC = read('src/explore/features/kitchen/timed-response.ts');
 const DORM = read('src/scenes/ch01-dorm-scene.ts');
 
 /* ------------------------------------------------------------------ *
@@ -118,7 +120,10 @@ describe('A04 · 倒计时文案与警示色', () => {
 
 describe('A04 · 普通选项不显示计时', () => {
   it('只有御膳房两个限时窗传 timeLimit（2 处），寝室 prep / 提问菜单一处都不传', () => {
-    expect(count(KITCHEN, 'timeLimit:')).toBe(2);
+    // 御膳房两个限时窗都走 TimedResponseRuntime（场景只开窗两次；timeLimit 组装只在 runtime 一处）。
+    expect(count(KITCHEN, 'this.timedResponse.open(')).toBe(2);
+    expect(count(KITCHEN, 'timeLimit:')).toBe(0);
+    expect(count(TIMED_RUNTIME, 'timeLimit:')).toBe(1);
     expect(count(DORM, 'openStoryChoice(')).toBe(2);
     expect(DORM).not.toContain('timeLimit');
   });
@@ -151,42 +156,49 @@ describe('A04 · 普通选项不显示计时', () => {
 
 describe('A04 · 显示与实际超时同源', () => {
   it('读数来自真正触发超时的 TimerEvent，不是第二条 windowMs - elapsed', () => {
-    expect(KITCHEN).toContain('timer.getRemaining()');
-    expect(KITCHEN).toContain('private syncChoiceCountdown(): void {');
-    // 两个限时窗都用「同一个计时器」的读数。
-    expect(count(KITCHEN, 'remainingMs: () => this.choiceRemainingMs.value')).toBe(2);
+    expect(TIMED_LOGIC).toContain('timer.getRemaining()');
+    expect(TIMED_RUNTIME).toContain('syncCountdown(): void {');
+    // 两个限时窗共用「同一个 runtime 的同一个计时器」的读数（组装只在 runtime 一处）。
+    expect(count(TIMED_RUNTIME, 'remainingMs: () => this.remainingMs.value')).toBe(1);
+    expect(count(KITCHEN, 'this.timedResponse.open(')).toBe(2);
     expect(KITCHEN).not.toContain('choiceElapsed');
     expect(COUNTDOWN).not.toContain('Date.now');
   });
 
   it('进度条分母与 delayedCall 的时限是同一个常量 / 入参', () => {
-    expect(KITCHEN).toContain('totalMs: FOLLOW_ANSWER_WINDOW_MS');
-    expect(KITCHEN).toContain(
-      `this.answerTimer = this.time.delayedCall(FOLLOW_ANSWER_WINDOW_MS`,
-    );
-    expect(KITCHEN).toContain('totalMs: windowMs');
-    expect(KITCHEN).toContain('this.flightTimer = this.time.delayedCall(windowMs');
+    // 场景两次开窗各传自己的时限；runtime 把同一个 windowMs 同时喂给进度分母与 delayedCall。
+    expect(KITCHEN).toContain('windowMs: FOLLOW_ANSWER_WINDOW_MS');
+    expect(KITCHEN).toContain('windowMs,');
+    expect(TIMED_RUNTIME).toContain('totalMs: request.windowMs');
+    expect(TIMED_RUNTIME).toContain('this.scene.time.delayedCall(request.windowMs');
   });
 
   it('读数每帧收敛，且在所有提前 return 之前（计时器不会因教程 / 面板而暂停）', () => {
     const update = KITCHEN.slice(KITCHEN.indexOf('override update('));
-    const syncAt = update.indexOf('this.syncChoiceCountdown();');
+    const syncAt = update.indexOf('this.timedResponse.syncCountdown();');
     expect(syncAt).toBeGreaterThan(update.indexOf('this.syncQuestMarkers();'));
     expect(syncAt).toBeLessThan(update.indexOf('if (this.tutorial?.active === true)'));
-    expect(syncAt).toBeLessThan(
-      update.indexOf('if (this.answerModal?.open === true || this.flightModal?.open === true)'),
-    );
+    // 所有世界/模态早退（基类 hardPaused 分支）都在读数收敛之后。
+    expect(syncAt).toBeLessThan(update.indexOf('super.update(time, delta);'));
+    // 超时由同一个 TimerEvent 的 delayedCall 触发。
+    expect(TIMED_RUNTIME).toContain('this.timer = this.scene.time.delayedCall(request.windowMs, () => {');
   });
 
   it('场景复用 / 关闭时清掉读数与计时器，没有旧计时残留', () => {
-    // resetState 的计时器清理段里把读数一并归零。
-    const reset = KITCHEN.slice(KITCHEN.indexOf('this.answerModal = null;'));
-    expect(reset.slice(0, 420)).toContain('this.choiceRemainingMs.value = 0;');
-    // SHUTDOWN 收掉两个模态与计时器，并归零读数。
-    const shutdown = KITCHEN.slice(KITCHEN.indexOf("this.answerModal?.close('scene');"));
-    expect(shutdown.slice(0, 420)).toContain("this.flightModal?.close('scene');");
-    expect(shutdown.slice(0, 520)).toContain('this.flightTimer?.remove();');
-    expect(shutdown.slice(0, 560)).toContain('this.choiceRemainingMs.value = 0;');
+    // 场景 resetState / destroyMapModules 统一委托 runtime.reset / destroy。
+    expect(KITCHEN).toContain('this.timedResponse.reset();');
+    expect(KITCHEN).toContain('this.timedResponse.destroy();');
+    // runtime.reset 关窗 + 归零读数；close 先 removeTimer 再关模态。
+    const reset = TIMED_RUNTIME.slice(TIMED_RUNTIME.indexOf('  reset(): void {'));
+    expect(reset.slice(0, 220)).toContain('this.close();');
+    expect(reset.slice(0, 220)).toContain('this.remainingMs.value = 0;');
+    const close = TIMED_RUNTIME.slice(TIMED_RUNTIME.indexOf('  close(): void {'), TIMED_RUNTIME.indexOf('  /** 每帧读数收敛'));
+    expect(close.indexOf('this.removeTimer();')).toBeGreaterThan(-1);
+    expect(close.indexOf('this.removeTimer();')).toBeLessThan(close.indexOf('this.modal.close()'));
+    expect(close).toContain('this.modal = null;');
+    const removeTimer = TIMED_RUNTIME.slice(TIMED_RUNTIME.indexOf('  private removeTimer(): void {'));
+    expect(removeTimer).toContain('this.timer?.remove();');
+    expect(removeTimer).toContain('this.timer = null;');
   });
 
   it('选项层自己不建计时器（计时器只在场景里，由同一模态分支驱动）', () => {

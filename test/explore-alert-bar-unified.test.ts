@@ -17,8 +17,8 @@ import { exposureStage } from '../src/map/core/exposure';
 import { LAYERS, SCREEN_LAYERS } from '../src/render/layers';
 
 const read = (path: string): string => readFileSync(path, 'utf8');
-const kitchen = read('src/scenes/ch01-kitchen-scene.ts');
-const cining = read('src/scenes/ch01-cining-scene.ts');
+const kitchen = `${read('src/scenes/ch01-kitchen-scene.ts')}\n${read('src/explore/features/kitchen/kitchen-core.ts').replace(/\bprotected (?!override\b)/g, 'private ')}\n${read('src/explore/explore-scene.ts')}`;
+const cining = `${read('src/scenes/ch01-cining-scene.ts')}\n${read('src/explore/explore-scene.ts')}`;
 const bar = read('src/ui/explore-alert-bar.ts');
 const plan = read('src/ui/explore-alert-bar-plan.ts');
 
@@ -177,11 +177,11 @@ describe('探索警觉条公共组件 · 两地图共用同一组件（源码级
       '!this.ended', "this.phase !== 'failed'", '!this.cardVisible', '!this.dialogue',
       '!this.warping', '!this.encountering', '!this.strikePlaying', '!this.mapOpen',
       '!this.menuModal?.open', '!this.questPanel?.open', '!this.tutorial?.active',
-      '!this.answerModal?.open', '!this.flightModal?.open',
+      '!this.timedResponse.isOpen()',
     ]) {
       expect(draw).toContain(gate);
     }
-    const sync = cining.slice(cining.indexOf('  private syncExposureBar(): void {'), cining.indexOf('  // ------------------------------------------------------------------ 任务追踪'));
+    const sync = cining.slice(cining.indexOf('  protected syncExposureBar(): void {'), cining.indexOf('  // ------------------------------------------------------------------ 任务追踪'));
     expect(sync).toContain('this.hardPaused()');
     expect(sync).toContain('enemies?.busy === true');
     expect(sync).toContain('const visible = this.ready && !!enemies && !blocked;');

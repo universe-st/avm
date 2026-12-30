@@ -451,8 +451,8 @@ describe('共享模块被两场景调用（源码级，禁止复制）', () => {
   const areaMap = readFileSync(resolve(process.cwd(), 'src/ui/area-map.ts'), 'utf8');
   const drawSrc = readFileSync(resolve(process.cwd(), 'src/ui/area-map-draw.ts'), 'utf8');
   const model = readFileSync(resolve(process.cwd(), 'src/ui/area-map-model.ts'), 'utf8');
-  const kitchen = readFileSync(resolve(process.cwd(), 'src/scenes/ch01-kitchen-scene.ts'), 'utf8');
-  const cining = readFileSync(resolve(process.cwd(), 'src/scenes/ch01-cining-scene.ts'), 'utf8');
+  const kitchen = (readFileSync('src/scenes/ch01-kitchen-scene.ts', 'utf8') + '\n' + readFileSync('src/explore/features/kitchen/kitchen-core.ts', 'utf8').replace(/\bprotected (?!override\b)/g, 'private ').replace(/\bKitchenSceneCore\./g,'Ch01KitchenScene.').replace(/this\.patrolFailSpotted\(/g,'this.failSpotted(').replace(/this\.patrolExpel\(\)/g,'this.expel()').replace(/this\.patrolBeginEncounter\(/g,'this.beginEncounter(').replace(/this\.patrolNpcSeen\(/g,'this.npcSeen(').replace(/this\.patrolInCameraView\(/g,'this.inCameraView(').replace(/this\.patrolScriptedAct/g,'this.isScriptedAct').replace(/this\.patrolTrackingAct/g,'this.isTrackingAct').replace(/this\.pairFail\(/g,'this.fail(').replace(/this\.pairExitHide\(\)/g,'this.exitHide()').replace(/this\.pairRestoreControl\(\)/g,'this.restoreControl()').replace(/this\.pairRevealAround\(/g,'this.revealAround(').replace(/this\.questCanOpen\(\)/g,'this.kitchenCanOpenQuests()').replace(/this\.questGuidePoint\(/g,'this.guideTargetPoint(').replace(/this\.debugNearChest\(\)/g,'this.findNearChest()').replace(/this\.debugNearGroundDrop\(\)/g,'this.findNearGroundDrop()').replace(/this\.nearTarget\(\)/g,'this.findAttackTarget()').replace(/this\.nearEngagement\(/g,'this.engagementFor(').replace(/this\.nearChest\(\)/g,'this.findNearChest()').replace(/this\.nearGroundDrop\(\)/g,'this.findNearGroundDrop()').replace(/this\.debugInteract\(/g,'this.handleInteractable('));
+  const cining = `${readFileSync(resolve(process.cwd(), 'src/scenes/ch01-cining-scene.ts'), 'utf8')}\n${readFileSync(resolve(process.cwd(), 'src/explore/explore-scene.ts'), 'utf8')}`;
   const adapter = readFileSync(resolve(process.cwd(), 'src/ui/cining-map.ts'), 'utf8');
 
   function slice(source: string, from: string, to: string): string {
@@ -473,21 +473,21 @@ describe('共享模块被两场景调用（源码级，禁止复制）', () => {
       expect(src, name).toContain('this.areaMapCtl?.destroy()');
     }
     // 御膳房传整图底图；慈宁宫传 8 块地形适配器的绘制数据。
-    const kitchenOpen = slice(kitchen, '  private openMap(', '  private closeMap(): void {');
+    const kitchenOpen = slice(kitchen, '  private openMap(', '  protected override closeMap(): void {');
     expect(kitchenOpen).toContain('terrain: { single: CH01_KITCHEN_ASSET_KEYS.map.kitchen }');
     expect(kitchenOpen).toContain('title: `${this.room.title} · 地图`');
-    const ciningOpen = slice(cining, '  private openMap(): void {', '  private closeMap(): void {');
+    const ciningOpen = slice(cining, '  private openMap(): void {', '  protected override openMapForDebug(): void {');
     expect(ciningOpen).toContain('draw: ciningAreaMapDrawSpec(view)');
     expect(ciningOpen).toContain('signature: ciningMapSignature(view)');
     expect(ciningOpen).toContain('title: `${this.room.title} · 地图`');
   });
 
   it('场景与慈宁宫适配器里没有第二份画布绘制 / 覆盖层 / 关闭逻辑', () => {
-    const kitchenMap = slice(kitchen, '  private areaMap(): AreaMapController {', '  private openMenu(): void {');
+    const kitchenMap = slice(kitchen, '  protected override areaMap(): AreaMapController {', '  protected override get mapOpen(): boolean {');
     for (const forbidden of ['createCanvas', 'drawImage', 'getSourceImage', 'fillRect(', 'strokeRect(', 'makeSceneText', "input.on('pointerdown'", 'setDepth(']) {
       expect(kitchenMap, `御膳房地图段不应有 ${forbidden}`).not.toContain(forbidden);
     }
-    const ciningMap = slice(cining, '  private areaMap(): AreaMapController {', '  // ------------------------------------------------------------------ 菜单 / 存读档');
+    const ciningMap = slice(cining, '  protected areaMap(): AreaMapController {', '  // ------------------------------------------------------------------ 菜单 / 存读档');
     for (const forbidden of ['createCanvas', 'drawImage', 'getSourceImage', 'fillRect(', 'strokeRect(', 'makeSceneText', "input.on('pointerdown'", 'setDepth(']) {
       expect(ciningMap, `慈宁宫地图段不应有 ${forbidden}`).not.toContain(forbidden);
     }

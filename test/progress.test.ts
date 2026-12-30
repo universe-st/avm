@@ -132,7 +132,7 @@ describe('进度检查点 · 读写', () => {
 
   it('慈宁宫 create 在 fromKunning 返回时不回写 cining.explore，保留原调用字面量契约', () => {
     const source = readFileSync('src/scenes/ch01-cining-scene.ts', 'utf8');
-    const create = source.slice(source.indexOf('  override create(): void {'), source.indexOf('  private createPlayer(): void {'));
+    const create = source.slice(source.indexOf('  protected override saveExploreCheckpoint(): void {'), source.indexOf('  protected override onExploreReady(): void {'));
     expect(create).toContain("if (!this.fromKunning) saveProgress('cining.explore', { preview: this.preview });");
   });
 });

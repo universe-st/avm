@@ -17,8 +17,8 @@ import {
 } from '../src/map/core/cining-kitchen-door';
 
 const read = (path: string): string => readFileSync(path, 'utf8');
-const kitchen = read('src/scenes/ch01-kitchen-scene.ts');
-const cining = read('src/scenes/ch01-cining-scene.ts');
+const kitchen = `${read('src/scenes/ch01-kitchen-scene.ts')}\n${read('src/explore/features/kitchen/kitchen-core.ts').replace(/\bprotected (?!override\b)/g, 'private ')}\n${read('src/explore/explore-scene.ts')}`;
+const cining = `${read('src/scenes/ch01-cining-scene.ts')}\n${read('src/explore/explore-scene.ts')}`;
 const anchorSrc = read('src/world/explore-entry-anchor.ts');
 
 describe('探索「本次进入落点」纯函数（内存字段，不写盘）', () => {
@@ -80,7 +80,7 @@ describe('探索「本次进入落点」纯函数（内存字段，不写盘）'
 describe('两场景接线：记录本次进入落点，满格不再对话、自动送回 last entry anchor', () => {
   it('御膳房：进入流程收敛后记录一次；走动/战斗返场不覆盖，下次进入重新记录', () => {
     expect(kitchen).toContain('this.entryAnchor = null;');
-    expect(kitchen).toContain('this.time.delayedCall(180, () => this.enterFromResolvedPhase());');
+    expect(kitchen).toMatch(/this\.time\.delayedCall\(180, \(\) => \{[\s\S]*?this\.enterFromResolvedPhase\(\);/);
     const enter = kitchen.slice(
       kitchen.indexOf('  private enterFromResolvedPhase(): void {'),
       kitchen.indexOf('  private startFromPhase(): void {'),
@@ -156,7 +156,7 @@ describe('两场景接线：记录本次进入落点，满格不再对话、自�
   });
 
   it('慈宁宫：applyEntryPosition 末尾按实际落点记录（首次/返场/读档/预览 spot 全覆盖）', () => {
-    const apply = cining.slice(cining.indexOf('  private applyEntryPosition(): void {'), cining.indexOf('  override update(_time: number, delta: number): void {'));
+    const apply = cining.slice(cining.indexOf('  protected override applyEntryPosition(): void {'), cining.indexOf('  protected override resolvePreviewSpot('));
     expect(apply).toContain('this.entryAnchor = captureExploreEntryAnchor(');
     expect(apply).toContain('player.position,');
     expect(apply).toContain('player.facing,');
@@ -169,14 +169,15 @@ describe('两场景接线：记录本次进入落点，满格不再对话、自�
   });
 
   it('慈宁宫满格 handleExpel：无对白、落本次进入点、白闪短提示、清警觉/怪复位/可继续', () => {
-    const expelStart = cining.indexOf('  private handleExpel(): void {');
-    const expel = cining.slice(expelStart, cining.indexOf('  // ------------------------------------------------------------------ 开幕', expelStart));
+    const expelStart = cining.indexOf('  protected handleExpel(): void {');
+    const expel = cining.slice(expelStart, cining.indexOf('  // ------------------------------------------------------------------ 引导对话', expelStart));
     expect(expel).toContain('const anchor = this.entryAnchor');
     expect(expel).toContain('exploreEntryAnchorTarget(anchor)');
     expect(expel).toContain('this.player.moveTo(landing.position, landing.facing, false, 0);');
     expect(expel).toContain('this.cameras.main.centerOn(landing.position.x, landing.position.y);');
     expect(expel).toContain('this.headingRad = landing.heading;');
-    expect(expel).toContain('this.enemies?.resumeAfterExpel();');
+    expect(expel).toContain('this.onExpelled();');
+    expect(cining).toContain('this.enemies?.resumeAfterExpel();');
     expect(expel).toContain('this.expelling = false;');
     expect(expel).toContain('回到进入此地时的位置。');
     expect(expel).not.toContain('startDialogue');

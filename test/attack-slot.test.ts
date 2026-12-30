@@ -68,8 +68,10 @@ const code = (text: string): string => text
 const SLOT = code(read('src/ui/attack-slot.ts'));
 const KITCHEN_HUD = code(read('src/ui/ch01-kitchen-hud.ts'));
 const EXPLORE_HUD = code(read('src/ui/explore-hud.ts'));
-const KITCHEN_SCENE = code(read('src/scenes/ch01-kitchen-scene.ts'));
-const CINING_SCENE = code(read('src/scenes/ch01-cining-scene.ts'));
+const KITCHEN_SCENE = code(
+  `${read('src/scenes/ch01-kitchen-scene.ts')}\n${read('src/explore/features/kitchen/kitchen-core.ts')}\n${read('src/explore/explore-scene.ts')}`,
+).replace(/\bprotected /g, 'private ');
+const CINING_SCENE = code(`${read('src/scenes/ch01-cining-scene.ts')}\n${read('src/explore/explore-scene.ts')}`);
 const CINING_ENEMIES = code(read('src/explore/features/enemies/field-enemies.ts'));
 
 function bodyOf(text: string, signature: string): string {
@@ -303,7 +305,7 @@ describe('攻击槽 · 场景恢复入口护栏', () => {
     expect(tick).toContain('if (!disguiseActive(this.disguise)) return;');
     expect(tick).toContain('this.endDisguise(true);');
     // 场景点击/按键入口：先恢复，恢复成功就不走普通攻击。
-    const attack = bodyOf(CINING_SCENE, 'private attack(): void {');
+    const attack = bodyOf(CINING_SCENE, 'protected override performAttack(): void {');
     expect(attack).toContain('if (this.enemies.restoreDisguise()) return;');
     expect(attack.indexOf('this.enemies.restoreDisguise()'))
       .toBeLessThan(attack.indexOf('this.enemies.attackLabel === null'));

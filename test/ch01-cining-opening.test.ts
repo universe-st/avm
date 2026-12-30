@@ -444,7 +444,10 @@ describe('275 慈宁宫开幕 · 进入 / 重播 / 旧档 / 预览口径', () =>
 });
 
 describe('275 慈宁宫开幕 · 场景/跳过/清理护栏（源码级）', () => {
-  const scene = read('src/scenes/ch01-cining-scene.ts');
+  const sceneOnly = read('src/scenes/ch01-cining-scene.ts');
+  const base = read('src/explore/explore-scene.ts');
+  // 公共对话/生命周期 plumbing 已迁入 ExploreScene；护栏跨两份源码断言。
+  const scene = `${sceneOnly}\n${base}`;
 
   function block(start: string, end: string): string {
     const from = scene.indexOf(start);
@@ -467,7 +470,8 @@ describe('275 慈宁宫开幕 · 场景/跳过/清理护栏（源码级）', () 
 
   it('进入判定走纯函数 decideCiningOpeningEntry；首句用 openingActorAt(0) 生成老麦替身', () => {
     expect(scene).toContain('decideCiningOpeningEntry({');
-    expect(scene).toContain('normalizeCiningPreviewPhase(stageParam(context, \'phase\'))');
+    expect(base).toContain('this.normalizePreviewPhase(stageParam(context, \'phase\'))');
+    expect(sceneOnly).toContain('return normalizeCiningPreviewPhase(raw);');
     const start = block('  private startOpening(): void {', '  /** 单句开始时按纯逻辑时间线');
     expect(start).toContain('this.spawnOpeningActor(openingActorAt(0));');
     expect(start).toContain('this.startDialogue(CINING_OPENING_LINES, () => this.finishOpening(\'complete\'), true);');
@@ -478,7 +482,7 @@ describe('275 慈宁宫开幕 · 场景/跳过/清理护栏（源码级）', () 
   });
 
   it('跳过与自然播完同一个收尾：finishOpening 幂等 + 清替身/气泡/延时器/立绘 + 恢复本体 + 置已看', () => {
-    const finish = block('  private finishOpening(reason:', '  /** 销毁全部过场对象与延时器');
+    const finish = block('  protected override finishOpening(reason:', '  /** 销毁全部过场对象与延时器');
     expect(finish).toContain('if (!this.openingActive) return;');
     expect(finish).toContain('if (!this.lifecycle.isLive(this.openingRunId)) return;');
     expect(finish).toContain('this.disposeOpeningObjects();');
@@ -488,13 +492,13 @@ describe('275 慈宁宫开幕 · 场景/跳过/清理护栏（源码级）', () 
     expect(finish).toContain('this.enemies?.resumeAfterReturn(REENTRY_GRACE_MS);');
     // 邮件 277 第 2 条：开幕收尾（自然播完 / 跳过同一入口）赐予 10 秒玩法层太监善变。
     expect(finish).toContain('this.enemies?.beginStoryEunuchDisguise();');
-    const skip = block('  private skipOpening(): void {', '  private cancelAutoAdvance(): void {');
+    const skip = block('  protected skipOpening(): void {', '  protected cancelAutoAdvance(): void {');
     // 2026-12-25：skipOpening 同一个入口也处理后续解谜引导对话（非开幕 → finishDialogue）；
     // 开幕分支仍必须走 finishOpening('skip')，与自然播完同一个收尾。
     expect(skip).toContain('if (!this.openingActive) {');
     expect(skip).toContain('this.finishDialogue();');
     expect(skip).toContain('this.finishOpening(\'skip\');');
-    const dispose = block('  private disposeOpeningObjects(): void {', '  // ------------------------------------------------------------------ 对话面板');
+    const dispose = block('  protected override disposeOpeningObjects(): void {', '  // ------------------------------------------------------------------ 对话面板');
     for (const needle of [
       'this.openingStabTimer?.remove(false);',
       'this.openingAttackFx?.cancel();',
@@ -527,17 +531,17 @@ describe('275 慈宁宫开幕 · 场景/跳过/清理护栏（源码级）', () 
   });
 
   it('存档口径：开幕演出中 cutscene 挡住手动存档；openingSeen 只经 finishOpening 置真', () => {
-    const avail = block('  private saveAvailability(): SaveAvailability {', '  private openMenu(): void {');
+    const avail = block('  private saveAvailability(): SaveAvailability {', '  protected openMenu(): void {');
     expect(avail).toContain('cutscene: this.openingActive');
     expect(avail).toContain("phase: 'explore'");
     expect(avail).toContain('dialogue: this.dialogue !== null');
-    const hard = block('  private hardPaused(): boolean {', '  // ------------------------------------------------------------------ 移动 / 视野');
+    const hard = block('  protected hardPaused(): boolean {', '  // ------------------------------------------------------------------ 移动 / 视野');
     expect(hard).toContain('this.openingActive');
     // openingSeen 只在两处置真：① create 里读档/返场旧档未记时 skip-mark-seen；② finishOpening 收尾。
     const writes = [...scene.matchAll(/openingSeen\s*=\s*true/g)].length;
     expect(writes).toBe(2);
     const sceneOutsideFinish = scene.replace(
-      block('  private finishOpening(reason:', '  /** 销毁全部过场对象与延时器'),
+      block('  protected override finishOpening(reason:', '  /** 销毁全部过场对象与延时器'),
       '',
     );
     expect(sceneOutsideFinish).toContain('if (openingEntry === \'skip-mark-seen\' && !this.state.openingSeen) {');

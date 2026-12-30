@@ -10,7 +10,11 @@ import { describe, expect, it } from 'vitest';
  */
 
 function source(file: string): string {
-  return readFileSync(file, 'utf8');
+  const text = readFileSync(file, 'utf8');
+  // 御膳房已迁到公共 ExploreScene 基类：推进处理器统一在基类里。
+  return file.includes('ch01-kitchen-scene')
+    ? `${text}\n${readFileSync('src/explore/explore-scene.ts', 'utf8')}`
+    : text;
 }
 
 /** 取出方法/箭头函数体（签名后第一个位于行尾的 `{` 到配对的 `}`）。 */

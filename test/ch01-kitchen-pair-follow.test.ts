@@ -16,7 +16,7 @@ import type { DialogueLine } from '../src/story/dialogue';
  * 纯逻辑与接线都在这里守住；实机观感另行验收。
  */
 
-const source = readFileSync('src/scenes/ch01-kitchen-scene.ts', 'utf8');
+const source = (readFileSync('src/scenes/ch01-kitchen-scene.ts', 'utf8') + '\n' + readFileSync('src/explore/features/kitchen/kitchen-core.ts', 'utf8').replace(/\bprotected (?!override\b)/g, 'private ').replace(/\bKitchenSceneCore\./g,'Ch01KitchenScene.').replace(/this\.patrolFailSpotted\(/g,'this.failSpotted(').replace(/this\.patrolExpel\(\)/g,'this.expel()').replace(/this\.patrolBeginEncounter\(/g,'this.beginEncounter(').replace(/this\.patrolNpcSeen\(/g,'this.npcSeen(').replace(/this\.patrolInCameraView\(/g,'this.inCameraView(').replace(/this\.patrolScriptedAct/g,'this.isScriptedAct').replace(/this\.patrolTrackingAct/g,'this.isTrackingAct').replace(/this\.pairFail\(/g,'this.fail(').replace(/this\.pairExitHide\(\)/g,'this.exitHide()').replace(/this\.pairRestoreControl\(\)/g,'this.restoreControl()').replace(/this\.pairRevealAround\(/g,'this.revealAround(').replace(/this\.questCanOpen\(\)/g,'this.kitchenCanOpenQuests()').replace(/this\.questGuidePoint\(/g,'this.guideTargetPoint(').replace(/this\.debugNearChest\(\)/g,'this.findNearChest()').replace(/this\.debugNearGroundDrop\(\)/g,'this.findNearGroundDrop()').replace(/this\.nearTarget\(\)/g,'this.findAttackTarget()').replace(/this\.nearEngagement\(/g,'this.engagementFor(').replace(/this\.nearChest\(\)/g,'this.findNearChest()').replace(/this\.nearGroundDrop\(\)/g,'this.findNearGroundDrop()').replace(/this\.debugInteract\(/g,'this.handleInteractable('));
 
 function block(start: string, end: string): string {
   const from = source.indexOf(start);
@@ -108,9 +108,9 @@ describe('草堆伏击 · 先躲后起疑（原著顺序）', () => {
 
   it('草堆被标出来：目标点名 + 场景金标（不然玩家只看见一片黑）', () => {
     expect(source).toContain('KITCHEN_HIDE_HAY_MARKER');
-    const marker = block('private syncHideMarker()', 'private pulseHideMarker(');
+    const marker = block('private syncHideMarker(): void {', 'private showInteractRing(');
     expect(marker).toContain("this.phase === 'haystack'");
-    expect(marker).toContain("item.id === 'hide.hay'");
+    expect(marker).toContain("item.kind === 'hay'");
   });
 });
 
@@ -188,7 +188,7 @@ describe('邮件 254 · 老麦老肯的视锥与「屏幕内就显示」', () =>
     // 判定侧不许再有裸数字（2.5 格 / 50° 是邮件 254 之前的写法）。
     expect(spots).not.toContain('tileSize * 2.5');
     expect(spots).not.toContain('DegToRad(50)');
-    const cones = block('private drawPairCones(', 'private syncQuestMarkers()');
+    const cones = block('private drawPairCones(', 'private questStarAnchor(');
     expect(cones).toContain('castVisionPolygon(');
     expect(cones).toContain('fovDeg: PAIR_VISION_FOV_DEG');
     expect(cones).toContain('range: PAIR_VISION_RANGE_TILES * this.room.tileSize');
@@ -196,7 +196,7 @@ describe('邮件 254 · 老麦老肯的视锥与「屏幕内就显示」', () =>
 
   it('只在第三幕跟随 / 草堆 / 回灶台 / 第四幕画锥，且跳过看不见的人', () => {
     expect(source).toContain("'pair',\n  'haystack',\n  'return',\n  'follow',");
-    const cones = block('private drawPairCones(', 'private syncQuestMarkers()');
+    const cones = block('private drawPairCones(', 'private questStarAnchor(');
     expect(cones).toContain('PAIR_CONE_PHASES.has(this.phase)');
     expect(cones).toContain('pair.shown');
     // 锥跟着敌人锥一起在 updateCones 里重画（同一套暂停语义）。
