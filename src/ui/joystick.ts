@@ -9,6 +9,7 @@ import { LAYERS } from '../render/layers';
 import { AVM_THEME } from '../theme/theme';
 import { CARD_TOKENS } from '../theme/avm-tokens';
 import { getViewportPlan } from '../app/viewport';
+import { nextGraphicsBakeKey } from '../render/graphics-bake';
 
 /** 按下点多远以内算“推摇杆”：1.55×半径（底座外圈 18px 再留一点余量）。 */
 const JOYSTICK_ACTIVATION_FACTOR = 1.55;
@@ -53,8 +54,16 @@ export class VirtualJoystick {
   private center: MapPoint;
   private origin: MapPoint;
   private readonly stopWatching: () => void;
-  private readonly base: Phaser.GameObjects.Graphics;
-  private readonly knob: Phaser.GameObjects.Graphics;
+  /**
+   * 摇杆底座/帽改为离屏烘焙的 Image（性能优化 2027-01-01）：原实现两块 Graphics 每帧
+   * 由 GraphicsWebGLRenderer 重新三角化圆/弧/短刻度（base 77 条 + knob 40 条指令，
+   * 实测约 0.45 ms/帧，所有探索场景常驻）。现在按「模式 × 按下态」最多 6 种变体
+   * 各烘焙一张小贴图（base ≈236px、knob ≈88px 见方），运行时只切 key/换位置。
+   */
+  private readonly base: Phaser.GameObjects.Image;
+  private readonly knob: Phaser.GameObjects.Image;
+  private readonly texturePrefix: string;
+  private readonly textures: string[] = [];
   private pointerId: number | null = null;
   private enabled = true;
   /** 当前反馈状态；场景每帧幂等收敛（`setMode` 只在变化时重画）。 */
@@ -85,10 +94,13 @@ export class VirtualJoystick {
     this.center = this.origin = this.knobPoint = this.area().home;
     this.stopWatching = watch(controls, () => this.reset(), { deep: true });
     scene.scale.on('resize', this.reset, this);
-    this.base = scene.add.graphics().setDepth(LAYERS.input);
+    this.texturePrefix = nextGraphicsBakeKey('joystick');
+    this.base = scene.add.image(this.center.x, this.center.y, this.baseTexture(false));
+    this.base.setDepth(LAYERS.input);
     this.base.setScrollFactor(0);
 
-    this.knob = scene.add.graphics().setDepth(LAYERS.input + 1);
+    this.knob = scene.add.image(this.center.x, this.center.y, this.knobTexture(false));
+    this.knob.setDepth(LAYERS.input + 1);
     this.knob.setScrollFactor(0);
     this.reset();
     // 初始化时记下当前安全区与视口，首个 UPDATE 不会误把持指的摇杆清掉。
@@ -285,6 +297,10 @@ export class VirtualJoystick {
     this.base.destroy();
     this.gesture?.destroy();
     this.knob.destroy();
+    for (const key of this.textures) {
+      if (this.scene.textures.exists(key)) this.scene.textures.remove(key);
+    }
+    this.textures.length = 0;
   }
 
   private onPointerDown(pointer: Phaser.Input.Pointer): void {
@@ -337,6 +353,39 @@ export class VirtualJoystick {
     this.drawKnob(this.knobPoint, true);
   }
 
+  /** 当前「模式 × 按下态」的底座烘焙贴图 key（首次用到时才生成）。 */
+  private baseTexture(active: boolean): string {
+    const key = `${this.texturePrefix}-base-${this.modeValue}-${active ? 1 : 0}`;
+    if (!this.scene.textures.exists(key)) {
+      const half = this.radius + BASE_RIM + 10;
+      const size = half * 2;
+      // 不加入显示列表的临时 Graphics：只用来 generateTexture，不参与渲染（也不影响可见性语义）。
+      const g = new Phaser.GameObjects.Graphics(this.scene);
+      this.paintBase(g, half, half, active);
+      g.generateTexture(key, size, size);
+      g.destroy();
+      this.scene.textures.get(key)?.setFilter(Phaser.Textures.FilterMode.LINEAR);
+      this.textures.push(key);
+    }
+    return key;
+  }
+
+  /** 当前「模式 × 按下态」的摇杆帽烘焙贴图 key（首次用到时才生成）。 */
+  private knobTexture(active: boolean): string {
+    const key = `${this.texturePrefix}-knob-${this.modeValue}-${active ? 1 : 0}`;
+    if (!this.scene.textures.exists(key)) {
+      const half = KNOB_RADIUS + 8;
+      const size = half * 2;
+      const g = new Phaser.GameObjects.Graphics(this.scene);
+      this.paintKnob(g, half, half, active);
+      g.generateTexture(key, size, size);
+      g.destroy();
+      this.scene.textures.get(key)?.setFilter(Phaser.Textures.FilterMode.LINEAR);
+      this.textures.push(key);
+    }
+    return key;
+  }
+
   /**
    * 底座：墨色底盘 + 外环 + 内环 + 四向刻度。
    *
@@ -344,72 +393,83 @@ export class VirtualJoystick {
    * `active` = 正在推：外环与刻度再亮一档。
    */
   private drawBase(active: boolean): void {
-    const { center, radius } = this;
+    const key = this.baseTexture(active);
+    if (this.base.texture.key !== key) this.base.setTexture(key);
+    const { scale } = this.area();
+    this.base.setScale(scale).setPosition(this.center.x, this.center.y);
+  }
+
+  /** 底座矢量画法（以 (cx,cy) 为圆心；只用于烘焙贴图，运行期不再每帧三角化）。 */
+  private paintBase(base: Phaser.GameObjects.Graphics, cx: number, cy: number, active: boolean): void {
+    const { radius } = this;
     const outer = radius + BASE_RIM;
     const running = this.modeValue === 'run';
     const sneaking = this.modeValue === 'sneak';
     const accent = sneaking ? AVM_THEME.colors.success : CARD_TOKENS.gold;
-    const base = this.base;
-    base.clear();
     base.fillStyle(AVM_THEME.colors.background, running ? 0.62 : active ? 0.58 : 0.5);
-    base.fillCircle(center.x, center.y, outer);
+    base.fillCircle(cx, cy, outer);
     base.lineStyle(running ? 4 : 2, running ? AVM_THEME.colors.focusRing : accent, active ? 0.95 : 0.7);
-    base.strokeCircle(center.x, center.y, outer);
+    base.strokeCircle(cx, cy, outer);
     base.lineStyle(1, accent, active ? 0.5 : 0.34);
-    base.strokeCircle(center.x, center.y, radius);
+    base.strokeCircle(cx, cy, radius);
     // 四向刻度：画在内环与外环之间的带里，四道短金线。
     base.lineStyle(running ? 4 : 3, running ? AVM_THEME.colors.focusRing : accent, active ? 1 : 0.88);
     for (const [dx, dy] of CARDINALS) {
       base.beginPath();
-      base.moveTo(center.x + dx * (radius + 3), center.y + dy * (radius + 3));
-      base.lineTo(center.x + dx * (outer - 4), center.y + dy * (outer - 4));
+      base.moveTo(cx + dx * (radius + 3), cy + dy * (radius + 3));
+      base.lineTo(cx + dx * (outer - 4), cy + dy * (outer - 4));
       base.strokePath();
     }
     // 跑步：外圈再套一道细光圈，和「走」的粗细差拉开一档。
     if (running) {
       base.lineStyle(1, AVM_THEME.colors.focusRing, 0.36);
-      base.strokeCircle(center.x, center.y, outer + 4);
+      base.strokeCircle(cx, cy, outer + 4);
     }
     // 潜行：内圈加一道苔绿细环，颜色与速度都跟走路区分开。
     if (sneaking) {
       base.lineStyle(2, AVM_THEME.colors.success, 0.34);
-      base.strokeCircle(center.x, center.y, radius - 9);
+      base.strokeCircle(cx, cy, radius - 9);
+    }
+  }
+
+  /** 摇杆帽矢量画法（以 (cx,cy) 为圆心；只用于烘焙贴图）。 */
+  private paintKnob(knob: Phaser.GameObjects.Graphics, cx: number, cy: number, active: boolean): void {
+    const running = this.modeValue === 'run';
+    const sneaking = this.modeValue === 'sneak';
+    const accent = sneaking ? AVM_THEME.colors.success : CARD_TOKENS.gold;
+    knob.fillStyle(AVM_THEME.colors.text, active ? 0.36 : 0.28);
+    knob.fillCircle(cx, cy, KNOB_RADIUS);
+    knob.lineStyle(3, accent, 0.95);
+    knob.strokeCircle(cx, cy, KNOB_RADIUS);
+    knob.fillStyle(sneaking ? AVM_THEME.colors.success : CARD_TOKENS.gold, active ? 0.46 : 0.32);
+    knob.fillCircle(cx, cy, KNOB_CORE_RADIUS);
+    if (running) {
+      knob.lineStyle(2, AVM_THEME.colors.focusRing, 0.5);
+      knob.strokeCircle(cx, cy, KNOB_RADIUS + 4);
     }
   }
 
   private drawKnob(point: MapPoint, active: boolean): void {
-    const knob = this.knob;
-    const running = this.modeValue === 'run';
-    const sneaking = this.modeValue === 'sneak';
-    const accent = sneaking ? AVM_THEME.colors.success : CARD_TOKENS.gold;
-    knob.clear();
-    knob.fillStyle(AVM_THEME.colors.text, active ? 0.36 : 0.28);
-    knob.fillCircle(point.x, point.y, KNOB_RADIUS);
-    knob.lineStyle(3, accent, 0.95);
-    knob.strokeCircle(point.x, point.y, KNOB_RADIUS);
-    knob.fillStyle(sneaking ? AVM_THEME.colors.success : CARD_TOKENS.gold, active ? 0.46 : 0.32);
-    knob.fillCircle(point.x, point.y, KNOB_CORE_RADIUS);
-    if (running) {
-      knob.lineStyle(2, AVM_THEME.colors.focusRing, 0.5);
-      knob.strokeCircle(point.x, point.y, KNOB_RADIUS + 4);
-    }
+    const key = this.knobTexture(active);
+    if (this.knob.texture.key !== key) this.knob.setTexture(key);
+    const { scale } = this.area();
+    this.knob.setScale(scale).setPosition(point.x, point.y);
   }
 
   private fitGraphics(): void {
     const { scale } = this.area();
-    for (const graphic of [this.base, this.knob]) {
-      graphic.setScale(scale).setPosition(this.center.x * (1 - scale), this.center.y * (1 - scale));
-    }
+    this.base.setScale(scale).setPosition(this.center.x, this.center.y);
+    this.knob.setScale(scale).setPosition(this.knobPoint.x, this.knobPoint.y);
   }
 
   private reset(): void {
     this.showGesture(null);
     this.center = this.origin = this.area().home;
+    this.knobPoint = { ...this.center };
     this.fitGraphics();
     this.pointerId = null;
     this.vectorValue = { x: 0, y: 0 };
     this.drawBase(false);
-    this.knobPoint = { ...this.center };
     this.drawKnob(this.knobPoint, false);
   }
 }
