@@ -7,6 +7,12 @@ import { LAYERS } from '../../../render/layers';
 import type { MapPoint } from '../../../map/types';
 import type { GateOpening } from './gate-geometry';
 import { PUZZLE_COLORS, PUZZLE_TEXTURES } from './theme';
+import {
+  bakeGraphics,
+  destroyBakedGraphics,
+  nextGraphicsBakeKey,
+  type BakedGraphics,
+} from '../../../render/graphics-bake';
 
 export interface GateVisualOptions {
   readonly scene: Phaser.Scene;
@@ -27,6 +33,8 @@ export class GateVisual {
   private readonly openAngles: number[] = [];
   private readonly frame: Phaser.GameObjects.Graphics;
   private readonly shadow: Phaser.GameObjects.Graphics;
+  /** 门框烘焙贴图（性能优化：静态 725 条指令不再每帧重新三角化；失败则为 null 走原 Graphics）。 */
+  private readonly frameBaked: BakedGraphics | null;
   private readonly tweens: Phaser.Tweens.Tween[] = [];
   private open = false;
 
@@ -52,6 +60,7 @@ export class GateVisual {
 
     this.frame = scene.add.graphics().setDepth(LAYERS.props + 1);
     this.drawFrame(center, gate, tileSize, thickness);
+    this.frameBaked = bakeGraphics(scene, this.frame, nextGraphicsBakeKey('gate-frame'));
 
     const hinges: readonly [MapPoint, number, number][] = vertical
       ? [
@@ -164,6 +173,7 @@ export class GateVisual {
     for (const leaf of this.leaves) leaf.destroy();
     this.leaves.length = 0;
     this.frame.destroy();
+    destroyBakedGraphics(this.scene, this.frameBaked);
     this.shadow.destroy();
   }
 }

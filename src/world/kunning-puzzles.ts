@@ -44,6 +44,12 @@ import {
 } from '../explore/features/puzzles/palace-gate';
 import { drawBarrierMembrane, mixColor } from '../explore/features/puzzles/barrier';
 import {
+  bakeGraphics,
+  destroyBakedGraphics,
+  nextGraphicsBakeKey,
+  type BakedGraphics,
+} from '../render/graphics-bake';
+import {
   drawFeederStone as drawFeederStoneFeature,
   drawFeederWater as drawFeederWaterFeature,
   drawPoolGlow as drawPoolGlowFeature,
@@ -239,6 +245,9 @@ export class KunningPuzzles {
   private readonly lions: LionEntry[] = [];
   private readonly lionVisuals: CiningLionVisual[] = [];
   private readonly feederStone: Phaser.GameObjects.Graphics;
+  private readonly feederStoneBaked: BakedGraphics | null;
+  /** 两座宫门的静态门柱/门楣烘焙贴图（随 root 一起销毁）。 */
+  private readonly gateFrameBaked: BakedGraphics[] = [];
   private readonly feederWater: Phaser.GameObjects.Graphics;
   private readonly fxGraphics: Phaser.GameObjects.Graphics;
   private readonly barrier: Phaser.GameObjects.Graphics;
@@ -284,6 +293,7 @@ export class KunningPuzzles {
     this.feederStone = this.scene.add.graphics().setDepth(LAYERS.props + 3);
     this.feederWater = this.scene.add.graphics().setDepth(LAYERS.props + 5);
     this.drawFeederStone();
+    this.feederStoneBaked = bakeGraphics(this.scene, this.feederStone, nextGraphicsBakeKey('kunning-feeder-stone'));
 
     // 四尊慈宁宫石狮（中性莲瓣石座 + 48 帧转向图集 + 常态喷水抛物线弧）。
     for (let index = 0; index < KUNNING_LION_COUNT; index += 1) {
@@ -381,6 +391,8 @@ export class KunningPuzzles {
     const glow = this.scene.add.graphics();
     const frame = this.scene.add.graphics();
     this.drawGateFrame(frame, geom);
+    const frameBaked = bakeGraphics(this.scene, frame, nextGraphicsBakeKey('kunning-gate-frame'));
+    if (frameBaked) this.gateFrameBaked.push(frameBaked);
 
     const leaves: DoorLeaf[] = [true, false].map((left) => {
       const p = kunningGateLeafPlacement(geom, left);
@@ -394,7 +406,7 @@ export class KunningPuzzles {
       return { container, image, left };
     });
 
-    root.add([glow, frame, ...leaves.map((leaf) => leaf.container)]);
+    root.add([glow, frameBaked ? frameBaked.image : frame, ...leaves.map((leaf) => leaf.container)]);
 
     return {
       x: geom.cx,
@@ -989,11 +1001,14 @@ export class KunningPuzzles {
     this.lions.length = 0;
     this.lionVisuals.length = 0;
     this.feederStone.destroy();
+    destroyBakedGraphics(this.scene, this.feederStoneBaked);
     this.feederWater.destroy();
     this.fxGraphics.destroy();
     this.barrier.destroy();
     this.poolGlow.destroy();
     // root 容器 preDestroy 会销毁其全部子节点（frame/glow/两叶容器及 image），不要二次销毁子对象。
+    for (const baked of this.gateFrameBaked) destroyBakedGraphics(this.scene, baked);
+    this.gateFrameBaked.length = 0;
     for (const gate of [this.innerGate, this.yangxinGate]) gate.root.destroy();
   }
 }

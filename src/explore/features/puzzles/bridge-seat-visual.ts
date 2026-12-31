@@ -15,6 +15,12 @@ import {
   type BridgeVisualStateOptions,
 } from './gate-geometry';
 import { PUZZLE_COLORS, PUZZLE_TEXTURES } from './theme';
+import {
+  bakeGraphics,
+  destroyBakedGraphics,
+  nextGraphicsBakeKey,
+  type BakedGraphics,
+} from '../../../render/graphics-bake';
 
 /* ------------------------------------------------------------------ *
  * 半桥（浮出水面）
@@ -200,6 +206,8 @@ export class DoubleBoltsVisual {
   private readonly scene: Phaser.Scene;
   private readonly bars: { readonly image: Phaser.GameObjects.Image; readonly home: MapPoint; readonly side: 'west' | 'east' }[] = [];
   private readonly sockets: Phaser.GameObjects.Graphics;
+  /** 静态闩槽烘焙贴图（性能优化：267 条指令不再每帧重新三角化）。 */
+  private readonly socketsBaked: BakedGraphics | null;
   private readonly glint: Phaser.GameObjects.Graphics;
   private west = false;
   private east = false;
@@ -229,6 +237,7 @@ export class DoubleBoltsVisual {
     this.sockets.fillCircle(center.x, center.y, 11);
     this.sockets.fillStyle(PUZZLE_COLORS.bronzeDeep, 1);
     this.sockets.fillCircle(center.x, center.y, 6);
+    this.socketsBaked = bakeGraphics(scene, this.sockets, nextGraphicsBakeKey('bolt-sockets'));
     for (const side of ['west', 'east'] as const) {
       const dir = side === 'west' ? 1 : -1;
       const home = { x: center.x + dir * homeOffset, y: center.y };
@@ -294,6 +303,7 @@ export class DoubleBoltsVisual {
     for (const bar of this.bars) bar.image.destroy();
     this.bars.length = 0;
     this.sockets.destroy();
+    destroyBakedGraphics(this.scene, this.socketsBaked);
     this.glint.destroy();
   }
 }

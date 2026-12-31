@@ -12,6 +12,12 @@ import { LAYERS } from '../../../render/layers';
 import type { MapPoint } from '../../../map/types';
 import { PUZZLE_COLORS, PUZZLE_TEXTURES } from './theme';
 import type { FeederChannel, PondWorldRect } from './waterway-geometry';
+import {
+  bakeGraphics,
+  destroyBakedGraphics,
+  nextGraphicsBakeKey,
+  type BakedGraphics,
+} from '../../../render/graphics-bake';
 
 export interface WaterwayLayoutLike {
   readonly bases: readonly MapPoint[];
@@ -28,8 +34,12 @@ export interface WaterwayLayoutLike {
  * 水槽不是判定的一部分（判定只看石狮朝向），它是把判定画出来的唯一视觉。
  */
 export class WaterwayVisual {
+  private readonly scene: Phaser.Scene;
   private readonly channels: Phaser.GameObjects.Graphics;
   private readonly flow: Phaser.GameObjects.Graphics;
+  /** 静态石槽烘焙贴图（性能优化：2640 条指令不再每帧重新三角化；失败则为 null 走原 Graphics）。 */
+  private channelsBaked: BakedGraphics | null = null;
+  private readonly channelsKey: string;
   private readonly sparkles: Phaser.GameObjects.Image[] = [];
   private readonly layout: WaterwayLayoutLike;
   /** 第 i 段水槽通往第几个石钵（缺省按环形 i→(i+1)%N 连接）。 */
@@ -45,6 +55,8 @@ export class WaterwayVisual {
     readonly links?: readonly number[];
   }) {
     const linkSource = options.links ?? options.layout.links;
+    this.scene = options.scene;
+    this.channelsKey = nextGraphicsBakeKey('waterway-channels');
     this.layout = options.layout;
     this.links = linkSource ? [...linkSource] : undefined;
     this.aligned = Array.from({ length: this.segmentCount() }, () => false);
@@ -170,6 +182,27 @@ export class WaterwayVisual {
       g.lineStyle(2, PUZZLE_COLORS.gold, 0.58);
       g.strokeCircle(bowl.x, bowl.y + 1, 17.5);
     }
+    this.bakeChannels();
+  }
+
+  /** 石槽/石钵是静态矢量层：画完立即烘焙成贴图；后续对准状态变化时原地重烘同一张纹理。 */
+  private bakeChannels(): void {
+    if (this.channelsBaked) {
+      const rebaked = bakeGraphics(this.scene, this.channels, this.channelsKey, this.channelsBaked.image);
+      if (rebaked) {
+        this.channelsBaked = rebaked;
+        return;
+      }
+      destroyBakedGraphics(this.scene, this.channelsBaked);
+      this.channelsBaked = null;
+    }
+    const baked = bakeGraphics(this.scene, this.channels, this.channelsKey);
+    if (baked) {
+      this.channelsBaked = baked;
+      return;
+    }
+    // 烘焙不可用（假场景/超尺寸）：保留原 Graphics 可见，行为与改动前一致。
+    this.channels.setVisible(true);
   }
 
   /** 由狮身实际落位驱动，而非一按交互就把尚未转到的槽点亮。 */
@@ -231,6 +264,8 @@ export class WaterwayVisual {
 
   destroy(): void {
     this.channels.destroy();
+    destroyBakedGraphics(this.scene, this.channelsBaked);
+    this.channelsBaked = null;
     this.flow.destroy();
     for (const sparkle of this.sparkles) sparkle.destroy();
     this.sparkles.length = 0;
