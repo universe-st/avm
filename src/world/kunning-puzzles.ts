@@ -271,6 +271,17 @@ export class KunningPuzzles {
   private lionTurnCount = 0;
   private barrierBounceCount = 0;
   private daggerStrikeCount = 0;
+  /**
+   * 宫门「附近且有视线」判定缓存（性能优化 2027-01-01）：旧实现每帧对正殿内门/偏门各做
+   * 多次 `hasLineOfSight` raycast（syncGateReveal 1 次 + gateAlpha 3 次）。门格与几何固定，
+   * 只在玩家移动 ≥10px 或换房间时重算；visible/explored 的廉价检查仍每帧做，雾态即时响应。
+   */
+  private readonly gateLosCache = new Map<string, {
+    readonly room: object;
+    readonly px: number;
+    readonly py: number;
+    readonly seen: boolean;
+  }>();
 
   constructor(ctx: KunningContext) {
     this.ctx = ctx;
@@ -786,13 +797,31 @@ export class KunningPuzzles {
       if (this.ctx.explored.has(key)) explored = true;
     }
     if (!full) {
-      const feet = this.ctx.player?.position;
-      if (feet) {
-        const c = tileCenter(this.ctx.room, KUNNING_POINTS.innerGate[0], KUNNING_POINTS.innerGate[1]);
-        if (distance(feet, c) <= 4.2 * this.tile && hasLineOfSight(this.ctx.room, feet, c)) full = true;
-      }
+      if (this.gateNearAndSeen(this.innerGate.cellKeys, 4.2)) full = true;
     }
     this.gateReveal = full ? 'full' : explored ? 'explored' : 'hidden';
+  }
+
+  /** 玩家是否在门的 maxTiles 格内且有视线（按「门格 + 玩家位置量化 10px + 房间」缓存 LOS）。 */
+  private gateNearAndSeen(cells: readonly string[], maxTiles: number): boolean {
+    const feet = this.ctx.player?.position;
+    if (!feet) return false;
+    const key = `${cells.join('|')}@${maxTiles}`;
+    const hit = this.gateLosCache.get(key);
+    if (hit && hit.room === this.ctx.room && Math.abs(hit.px - feet.x) < 10 && Math.abs(hit.py - feet.y) < 10) {
+      return hit.seen;
+    }
+    let seen = false;
+    for (const cell of cells) {
+      const [c, r] = cell.split(',').map((n) => Number(n));
+      const center = tileCenter(this.ctx.room, c ?? 32, r ?? 20);
+      if (distance(feet, center) <= maxTiles * this.tile && hasLineOfSight(this.ctx.room, feet, center)) {
+        seen = true;
+        break;
+      }
+    }
+    this.gateLosCache.set(key, { room: this.ctx.room, px: feet.x, py: feet.y, seen });
+    return seen;
   }
 
   // ------------------------------------------------------------------ 导水浅槽与入池水花
@@ -841,6 +870,10 @@ export class KunningPuzzles {
   private drawBarrier(): void {
     const g = this.barrier;
     g.clear();
+    if (!this.barrierVisible) {
+      g.setVisible(false);
+      return;
+    }
     const fogAlpha = this.gateAlpha(this.innerGate.cellKeys);
     const revealAlpha = (this.gateReveal === 'full' ? 1 : 0.4) * fogAlpha;
     if (!this.barrierVisible || revealAlpha <= 0.01) {
@@ -915,14 +948,7 @@ export class KunningPuzzles {
       if (this.ctx.explored.has(key)) explored = true;
     }
     if (full) return 1;
-    const feet = this.ctx.player?.position;
-    if (feet) {
-      for (const cell of cells) {
-        const [c, r] = cell.split(',').map((n) => Number(n));
-        const center = tileCenter(this.ctx.room, c ?? 32, r ?? 20);
-        if (distance(feet, center) <= 4.6 * this.tile && hasLineOfSight(this.ctx.room, feet, center)) return 1;
-      }
-    }
+    if (this.gateNearAndSeen(cells, 4.6)) return 1;
     return explored ? 0.55 : 0;
   }
 

@@ -419,6 +419,9 @@ export class DataMapScene extends ExploreScene<
       isWorldPaused: () => this.hardPaused() || this.worldBusy,
       now: () => this.time.now,
       safeAreaTop: () => this.mvvm.root.safeAreaInsets.top,
+      get visionRevision(): number {
+        return scene.ctx.visionRevision ?? 0;
+      },
     };
   }
 

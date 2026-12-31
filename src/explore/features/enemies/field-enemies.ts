@@ -298,6 +298,22 @@ export class FieldEnemies<R> {
   private readonly guards: StoryGuardRuntime[] = [];
   private yieldActive = false;
   private respawnCommitAt = 0;
+  /**
+   * 雾态可见性缓存（性能优化 2027-01-01）：`revealFor()` 每帧对 13+ 个巡逻/守卫做
+   * `hasLineOfSight` raycast（约 90µs/帧 idle，mobile 上 ×几倍）。
+   * 只在视野版本号 / 可见集大小 / 玩家移动超过 10px / 实体移动超过 4px / 换房间时重算；
+   * 结果只有 full/silhouette/hidden 三档，量化移动不影响可观察语义（与 100ms 雾更新同节拍）。
+   */
+  private readonly revealCache = new Map<string, {
+    readonly room: object;
+    readonly revision: number;
+    readonly visibleSize: number;
+    readonly px: number;
+    readonly py: number;
+    readonly ex: number;
+    readonly ey: number;
+    readonly value: CiningReveal;
+  }>();
 
   constructor(ctx: FieldEnemiesContext<R>, config: FieldEnemiesConfig<R>) {
     this.ctx = ctx;
@@ -1357,7 +1373,7 @@ export class FieldEnemies<R> {
         dtMs: dt,
       });
       entry.actor.sync();
-      entry.actor.setReveal(this.revealFor(entry.unit.position));
+      entry.actor.setReveal(this.revealFor(entry.spec.id, entry.unit.position));
       entry.actor.syncAlertBubble(entry.actor.reveal !== 'hidden');
       entry.actor.updateVisibility(dt);
       entry.actor.updateAnimation(dt);
@@ -1376,11 +1392,12 @@ export class FieldEnemies<R> {
 
   private updateVisibilityOnly(dt: number): void {
     for (const entry of this.live) {
-      entry.actor.setReveal(this.revealFor(entry.unit.position));
+      entry.actor.setReveal(this.revealFor(entry.spec.id, entry.unit.position));
       entry.actor.updateVisibility(dt);
     }
-    for (const guard of this.guards) {
-      guard.actor.setReveal(this.revealFor(guard.position));
+    for (let i = 0; i < this.guards.length; i += 1) {
+      const guard = this.guards[i]!;
+      guard.actor.setReveal(this.revealFor(`guard:${i}`, guard.position));
       guard.actor.updateVisibility(dt);
     }
   }
@@ -1460,18 +1477,48 @@ export class FieldEnemies<R> {
   }
 
   /** 它在当前帧该怎么被画（非可视不得露怪的唯一判定）。 */
-  private revealFor(position: MapPoint): CiningReveal {
-    const tile = worldToTile(this.ctx.room, position);
-    const nowVisible = tile !== null && this.ctx.visible.has(tileKey(tile.col, tile.row));
+  private revealFor(key: string, position: MapPoint, silhouetteTiles?: number): CiningReveal {
+    const ctx = this.ctx;
+    const player = ctx.player.position;
+    const revision = ctx.visionRevision;
+    if (revision !== undefined) {
+      const hit = this.revealCache.get(key);
+      if (hit
+        && hit.room === ctx.room
+        && hit.revision === revision
+        && hit.visibleSize === ctx.visible.size
+        && Math.abs(hit.px - player.x) < 10
+        && Math.abs(hit.py - player.y) < 10
+        && Math.abs(hit.ex - position.x) < 4
+        && Math.abs(hit.ey - position.y) < 4) {
+        return hit.value;
+      }
+    }
+    const tile = worldToTile(ctx.room, position);
+    const nowVisible = tile !== null && ctx.visible.has(tileKey(tile.col, tile.row));
     const distanceTiles = Math.hypot(
-      position.x - this.ctx.player.position.x,
-      position.y - this.ctx.player.position.y,
-    ) / Math.max(1, this.ctx.room.tileSize);
-    return ciningReveal({
+      position.x - player.x,
+      position.y - player.y,
+    ) / Math.max(1, ctx.room.tileSize);
+    const value = ciningReveal({
       inVisibleTile: nowVisible,
-      lineOfSight: hasLineOfSight(this.ctx.room, this.ctx.player.position, position),
+      lineOfSight: hasLineOfSight(ctx.room, player, position),
       distanceTiles,
+      silhouetteTiles,
     });
+    if (revision !== undefined) {
+      this.revealCache.set(key, {
+        room: ctx.room,
+        revision,
+        visibleSize: ctx.visible.size,
+        px: player.x,
+        py: player.y,
+        ex: position.x,
+        ey: position.y,
+        value,
+      });
+    }
+    return value;
   }
 
   /** 地面标记的可读度：视野内 1，走过且近处有视线 0.45，其余 0。 */
@@ -1852,16 +1899,7 @@ export class FieldEnemies<R> {
   }
 
   private revealForEcho(position: MapPoint): CiningReveal {
-    const tile = worldToTile(this.ctx.room, position);
-    const nowVisible = tile !== null && this.ctx.visible.has(tileKey(tile.col, tile.row));
-    const distanceTiles = distanceTo(position, this.ctx.player.position) /
-      Math.max(1, this.ctx.room.tileSize);
-    return ciningReveal({
-      inVisibleTile: nowVisible,
-      lineOfSight: hasLineOfSight(this.ctx.room, this.ctx.player.position, position),
-      distanceTiles,
-      silhouetteTiles: CINING_ECHO_SILHOUETTE_TILES,
-    });
+    return this.revealFor('echo', position, CINING_ECHO_SILHOUETTE_TILES);
   }
 
   private endEcho(reason: CiningEchoEndReason): void {
@@ -2218,8 +2256,9 @@ export class FieldEnemies<R> {
 
   private updateGuards(dt: number): void {
     const jiangfei = this.yieldActive;
-    for (const guard of this.guards) {
-      guard.actor.setReveal(this.revealFor(guard.position));
+    for (let i = 0; i < this.guards.length; i += 1) {
+      const guard = this.guards[i]!;
+      guard.actor.setReveal(this.revealFor(`guard:${i}`, guard.position));
       guard.actor.sync();
       guard.actor.updateVisibility(dt);
       guard.actor.updateAnimation(dt);
@@ -2271,7 +2310,7 @@ export class FieldEnemies<R> {
     const markText = this.options.yield?.markText ?? '停步让路';
     for (const entry of this.live) {
       entry.actor.sync();
-      entry.actor.setReveal(this.revealFor(entry.unit.position));
+      entry.actor.setReveal(this.revealFor(entry.spec.id, entry.unit.position));
       entry.actor.syncAlertBubble(false);
       entry.actor.updateVisibility(dt);
       entry.actor.updateAnimation(0);

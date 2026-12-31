@@ -467,10 +467,14 @@ describe('曝光满格返入口', () => {
 
 describe('非可视不得露怪 / 非可视不得露锥', () => {
   it('演员显现走 ciningReveal（视野 / 4 格内+有视线 / 其余 hidden）', () => {
-    const reveal = blockOf(WORLD, '  private revealFor(position: MapPoint): CiningReveal {', '  /** 地面标记的可读度');
+    const reveal = blockOf(WORLD, '  private revealFor(key: string, position: MapPoint, silhouetteTiles?: number): CiningReveal {', '  /** 地面标记的可读度');
     expect(reveal).toContain('ciningReveal({');
     expect(reveal).toContain('inVisibleTile: nowVisible');
-    expect(reveal).toContain('hasLineOfSight(this.ctx.room, this.ctx.player.position, position)');
+    expect(reveal).toContain('hasLineOfSight(ctx.room, player, position)');
+    // 2027-01-01 性能优化：按视野版本号/可见集大小/位置量化缓存 raycast 结果
+    expect(reveal).toContain('hit.revision === revision');
+    expect(reveal).toContain('hit.visibleSize === ctx.visible.size');
+    expect(reveal).toContain('Math.abs(hit.px - player.x) < 10');
     expect(reveal).not.toMatch(/Math\.random/);
   });
 

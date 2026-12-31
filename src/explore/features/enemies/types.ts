@@ -37,6 +37,8 @@ export interface FieldEnemiesContext<R> {
   isWorldPaused(): boolean;
   now(): number;
   readonly safeAreaTop?: () => number;
+  /** 场景视野版本号（`ExploreScene.updateVision` 在 visible 集合变化时 +1）；提供时敌人雾态可见性可缓存。 */
+  readonly visionRevision?: number;
 }
 
 /** 与 `CiningAction` / `KunningAction` 结构兼容的交互动作。 */
