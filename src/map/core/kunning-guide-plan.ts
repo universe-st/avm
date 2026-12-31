@@ -69,6 +69,49 @@ export interface KunningGuidePlan extends ResolvedGuideStage<KunningGuideKey> {
 }
 
 /**
+ * 判断「宫内剧情是否已经对主角开放」所需的最小状态面（结构性接口，不依赖 `KunningState`，避免循环依赖）。
+ */
+export interface KunningInteriorKnowledge {
+  /** 1-B 门岗拦下：只说明「硬闯不行」，还没听到放行规则，**不解锁**。 */
+  readonly gateWarned?: boolean;
+  /** 带废谕被拒：还没听到完整规则，**不解锁**。 */
+  readonly edictRejectedSeen?: boolean;
+  readonly gateInterrogated?: boolean;
+  readonly breakoutSeen?: boolean;
+  readonly barrierSeen?: boolean;
+  readonly eavesdropSeen?: boolean;
+  readonly edictClue?: boolean;
+  readonly lionIntroSeen?: boolean;
+  readonly fountainSolvedSeen?: boolean;
+  readonly bossDefeated?: boolean;
+  readonly jiangfeiForm?: boolean;
+  readonly completed?: boolean;
+}
+
+/**
+ * 宫内剧情是否已解锁（纯函数、不加存档字段）。
+ *
+ * 开场是「门禁先行」：周全在偏门门岗被拦（1-B）→ 借行头盘问（1-C，守卫第一次说出「只放肯、麦二位御厨和坤宁宫蒋妃娘娘，旁人凭手谕」）
+ * → 突围撤退 → 回想（2-A）之后，才有动机与知识去查坤宁宫。因此新档只在
+ * `gateInterrogated`（1-C 收尾守卫说过规则）或 `breakoutSeen`（2-A 撤退回想结束）之后解锁；
+ * 0.1.137 及更早已经在宫内取得任何剧情进度的旧档，按同样的状态位一律视为已解锁（不倒退、不迁移）。
+ */
+export function kunningInteriorUnlocked(state: KunningInteriorKnowledge): boolean {
+  return (
+    state.gateInterrogated === true ||
+    state.breakoutSeen === true ||
+    state.barrierSeen === true ||
+    state.eavesdropSeen === true ||
+    state.edictClue === true ||
+    state.lionIntroSeen === true ||
+    state.fountainSolvedSeen === true ||
+    state.bossDefeated === true ||
+    state.jiangfeiForm === true ||
+    state.completed === true
+  );
+}
+
+/**
  * `borrow-disguise` 的目标参考格：偏门外长夹道 `[56,26]`（巷口，不指向任何一个巡逻太监）。
  * 位于养心殿偏门 `[56,20]` 南侧巷道内、地图东北象限。
  */

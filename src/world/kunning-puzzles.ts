@@ -15,6 +15,7 @@ import {
   rotateKunningLion,
 } from '../map/core/kunning-puzzle';
 import { KUNNING_GATES, KUNNING_POINTS } from '../map/rooms/ch01-kunning';
+import { kunningInteriorUnlocked } from '../map/core/kunning-guide-plan';
 import type { MapPoint } from '../map/types';
 import { LAYERS } from '../render/layers';
 import { KUNNING_ACTIONS, KUNNING_NOTICES } from '../story/kunning-text';
@@ -331,7 +332,13 @@ export class KunningPuzzles {
   }
 
   get barrierVisible(): boolean {
-    return !this.aligned && !this.soulVisible && this.gateReveal !== 'hidden';
+    // 门禁前（守卫还没说出规则）正殿内门只是关着的普通门：心防光膜不显形，避免未学先知。
+    return (
+      !this.aligned &&
+      !this.soulVisible &&
+      this.gateReveal !== 'hidden' &&
+      kunningInteriorUnlocked(this.ctx.state)
+    );
   }
 
   /** 水心已成形（兼容旧读法，映射为引泉贯通）。 */

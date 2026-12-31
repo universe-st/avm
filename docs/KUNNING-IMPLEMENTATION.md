@@ -380,3 +380,46 @@
   7. 已有手谕后靠近西墙不再播闲话（`eavesdropSeen=false`、无脚本）；
   8. 区域地图显示「西宫墙外巷」「东宫墙外巷」（无偷听角/御笔废谕偏院）。
 - 证据图：`.evidence/kunning-redesign-verify/*.png`（9 张）。`pnpm check` 全绿（347 文件 / 3826 用例；vendor 281/314/426/404）。
+
+## 19. 2026-12-31 坤宁宫「门禁先行」开场锁定（0.1.138 / versionCode 139）
+
+> 起因：0.1.137 的知识驱动在「玩家先把宫内探索完、再去偏门」这条线上露出未学先知——5-C 小白「此形态可通行养心殿偏门」、4-B 周全叫「蒋妃娘娘」、任务标题「见蒋妃」都早于主角获得「蒋妃 / 偏门放行规则」这条知识。用户拍板：门禁前周全对宫内一切还不感兴趣——不看纸片、不触发推进剧情的对话、遇阻就离开找别的路；本轮按此落地。
+
+### 19.1 机制：`kunningInteriorUnlocked()`
+
+- 新增纯函数 `kunningInteriorUnlocked(state)`（`src/map/core/kunning-guide-plan.ts`，结构性接口 `KunningInteriorKnowledge` 不依赖 `KunningState`，无新存档字段）：**新档只在 `gateInterrogated`（1-C 盘问收尾守卫说出「只放肯、麦二位御厨和坤宁宫蒋妃娘娘，旁人凭手谕」）或 `breakoutSeen`（1-D 突围撤退 → 2-A `escapeReturn` 回想结束）之后解锁**。`gateWarned`（1-B 拦路）与 `edictRejectedSeen` 不算知道规则，不解锁。
+- 旧档零迁移：任何已有宫内剧情进度的状态（`barrierSeen / eavesdropSeen / edictClue / lionIntroSeen / fountainSolvedSeen / bossDefeated / jiangfeiForm / completed` 任一为真）视为已解锁，0.1.137 及更早的存档不倒退。
+- 解锁后完全恢复 0.1.137 的知识驱动任意顺序（心防、西墙闲话、东墙纸堆谁先都行）；`gateInterrogated` 之后 HUD 走 `to-inner-gate`「去找坤宁宫的蒋妃娘娘」。
+
+### 19.2 门禁前的具体行为（只锁「推进剧情 / 给线索」的交互，不锁宝箱、巡逻、背刺借行头）
+
+1. **东墙纸堆**：`edictAction()` 在锁定态返回 null（无金圈、无「翻找手谕 / 翻看废稿」按钮）；`readWastePile()` / `readPaperDraft()` 入口同样加锁。
+2. **西墙根**：`flushStoryTriggers` 里 eavesdrop 触发条件加 `isInteriorUnlocked()`，靠近不播太监闲话。
+3. **正殿内门**：不播 2-B 六句 `barrier` 段；首次靠近只给一句内心 `KUNNING_PREGATE_DEFLECT_LINES`（`src/story/ch01-kunning.ts`）：「（门关得死死的，推不开。……算了，我要进的是养心殿，先去偏门看看。）」；之后 4 秒冷却只给轻提示 `KUNNING_NOTICES.preGateInnerGate`「正殿的门推不开，先去养心殿偏门看看。」；不写 `barrierSeen`、不设 `preGateDeflectShown` 之外的进度。`innerGateAction()` 锁定态返回 null（不出现「查看正殿内门」按钮）。
+4. **心防光膜不显形**：`KunningPuzzles.barrierVisible` 增加 `kunningInteriorUnlocked(this.ctx.state)`——门禁前正殿内门就是关着的普通朱门（实测 `barrierVisible=false`），解锁后才显形并播 2-B。
+5. **移动拦截与贴膜**：`applyMovementGuard` 锁定时不震屏、不调 `playBarrierBounce()`、不报「心防」；只给中性轻提示（与内门短反应共用 4 秒冷却）。
+6. **四狮 / 莲池**：`pickAction()` 锁定时不取 `puzzles.action()`（无「转动石狮」）；`fountainIntro`（4-A）与 `fountainSolved`（4-B）触发条件均加 `isInteriorUnlocked()`（叠加原有的 `edictClue` / `aligned` 门控）。
+7. **1-B 之后空手再回偏门**：`triggerYangxinGate` 在 `state.gateWarned` 时不再重播整段 4 句 `gateUnmasked`，只给 `KUNNING_NOTICES.gateWarnRevisit`「门岗盘查极严，穿成这样过不去。」（4 秒冷却；行为等同于 forceInteract 时同提示）。
+8. **文案真值**：门禁前短内心在 `src/story/ch01-kunning.ts`，两条轻提示在 `src/story/kunning-text.ts`；均不含心防 / 梦主 / 蒋妃 / 手谕 / 偷听等未获知识（护栏断言）。
+
+### 19.3 护栏与实测
+
+- `test/kunning-guidance-no-spoilers.test.ts` 新增 3 条：解锁谓词契约（fresh / gateWarned / edictRejectedSeen 不解锁；gateInterrogated / breakoutSeen 与 8 个旧档进度位解锁）＋门禁前锁定面源码断言（纸堆 / 内门 action / 读纸堆 / pickAction 四狮 / eavesdrop / 心防 deflect / 4-B / applyMovementGuard / `barrierVisible`）＋门禁前短台词不含未获知识＋1-B 重访只给轻提示。`test/kunning-water-geometry.test.ts` 假世界默认 `gateInterrogated=true`，新增「门禁前 barrierVisible=false、解锁后 true」用例；`test/kunning-puzzles-wiring.test.ts` 三处场景接线正则同步。
+- `pnpm check` EXIT 0：vitest **347 文件 / 3830 用例全绿**；vendor 281 / 314 / 426 / 404；assets 502 key；pass-grid 509 格一致（日志 `.evidence/kunning-pregate-lock-check.log`）。
+- 真 Chromium 390×844 DPR2（`?stage=scene.ch01.kunning&phase=explore&hud=0`，脚本 `.evidence/kunning-pregate-lock/check.mjs`，`report.json`，9 场景，console/pageerror = 0）：
+  1. **全新开局**：`interiorUnlocked=false`、`guideKey=go-yangxin`、目标「去东北边的养心殿偏门看看」、任务目标 `[5424,1968]` 指偏门；HUD/任务文案不含「蒋妃」「心防」。
+  2. **先撞正殿内门**：只出单句内心（无 scriptId、不播 barrier）、`barrierSeen=false`、`barrierVisible=false`、`interiorUnlocked=false`，播完/跳完仍是 `go-yangxin`。
+  3. **站到东墙纸堆旁**：`interactAvailable=false`、`currentAction=null`（没有「翻找手谕 / 翻看废稿」）；按交互无对话、`edictClue=false`、`draftsRead=[]`。
+  4. **走到西墙根**：1.4s 内无 eavesdrop、`eavesdropSeen=false`、仍 `go-yangxin`。
+  5. **站到石狮旁**：`interactAvailable=false`、`currentAction=null`；按交互无动作，`lions` 仍为初值 `[1,0,3,2]`、`lionIntroSeen=false`。
+  6. **真走 1-B**：`gateUnmasked` 4 句播完 `gateWarned=true`、`interiorUnlocked=false`、`guideKey=borrow-disguise`、目标「弄一身太监行头，好混进偏门」、箭头 `[5424,2544]=[56,26]` 偏门外巷；离开再空手回来只给轻提示「门岗盘查极严，穿成这样过不去。」（不重播整段、`scriptPlaying=false`）。
+  7. **真播 1-C（善变用 `setDisguise(10000)` 测试仪表预置）**：门岗盘问开始前 `interiorUnlocked=false`、`gateInterrogated=false`；播完/跳过瞬间 `gateInterrogated=true`、`interiorUnlocked=true`、`battlePending=true`（随后照旧进偏门突围战）。
+  8. **解锁后（用 `forceState({gateWarned:true, gateInterrogated:true})` 仪表模拟「1-C 已过」）**：`to-inner-gate`「去找坤宁宫的蒋妃娘娘」→ 内门播 2-B、`barrierVisible=true`、`barrierSeen=true` → `find-clue`「在坤宁宫里找找打开内门的线索」且 `target/targetLabel=null`（无箭头）→ 西墙自动播 eavesdrop → `to-edict-pile` → 纸堆出现「翻找手谕」、完整播完 `edictPile → clueFound` 得 `edictClue=true` → `solve-lions` → 莲池播 `fountainIntro`、`lionIntroSeen=true` → 石狮出现「转动石狮」。
+  9. **旧档兼容**：仅 `barrierSeen=true`（从未去过偏门）→ `interiorUnlocked=true`、`guideKey=find-clue`、无箭头，不倒退。
+- 证据：`.evidence/kunning-pregate-lock/`（`check.mjs`、`report.json`、`run.log`、11 张 PNG、`jpg/` 7 张压缩图、`build.log`）。说明：1-B / 1-C 为真实走近偏门触发播放；1-C 的「已借到行头」与场景 8/9 的「1-C 已过」为测试仪表预置状态，未改产品代码。
+
+### 19.4 发版
+
+- 版本 **0.1.138（versionCode 139）**；`pnpm android:release:both` 成功：发布版 118,272,324 B（签名校验 `8e9656…7f6c5`）、金手指版 118,293,650 B（签名校验 `c39631…dea50`）。
+- 坚果云 `我的坚果云/刺客大战矿工/` 已上传返回 OK：`刺客大战矿工-Android-v0.1.138-20261231-1130-坤宁宫门禁先行-发布版.apk`、`…-金手指版.apk`；旧 0.1.137 两版已清理，目录只留最新两版 APK。
+- 汇报邮件已发 kuangthree@qq.com（附 7 张 JPG 截图）。

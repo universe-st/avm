@@ -167,7 +167,7 @@ describe('坤宁宫机关场景接线护栏', () => {
   });
 
   it('偷听 → 废谕 → 手谕：知识驱动、任意顺序且不可重复领手谕', () => {
-    expect(scene).toMatch(/if\s*\(!state\.eavesdropSeen && !state\.edictClue\)[\s\S]{0,260}this\.startScript\('eavesdrop'/);
+    expect(scene).toMatch(/if\s*\(this\.isInteriorUnlocked\(\) && !state\.eavesdropSeen && !state\.edictClue\)[\s\S]{0,260}this\.startScript\('eavesdrop'/);
     expect(scene).not.toContain('needEavesdropFirst');
     expect(scene).toContain("this.startScript('edictPile'");
     expect(scene).toContain("this.startScript('clueFound'");
@@ -183,7 +183,7 @@ describe('坤宁宫机关场景接线护栏', () => {
   });
 
   it('4-A 莲池引导：手谕已得 + 未看引导 + 未对齐 + 靠近莲池；播完 lionIntroSeen + 水线显现', () => {
-    expect(scene).toContain('state.edictClue && !state.lionIntroSeen && !aligned && this.puzzles?.nearPool(feet) === true');
+    expect(scene).toMatch(/this\.isInteriorUnlocked\(\)\s*&&\s*state\.edictClue\s*&&\s*!state\.lionIntroSeen\s*&&\s*!aligned\s*&&\s*this\.puzzles\?\.nearPool\(feet\) === true/);
     expect(scene).toContain('state.lionIntroSeen = true');
     expect(scene).toContain("'pool-reveal'");
     expect(scene).toContain("'lion-turn'");
@@ -194,7 +194,7 @@ describe('坤宁宫机关场景接线护栏', () => {
   });
 
   it('4-B 自动大演出：四狮全解后播一次 fountainSolved（含心形/碎膜/开门/蒋妃现身）→ boss 战', () => {
-    expect(scene).toMatch(/aligned && !state\.bossDefeated && !state\.jiangfeiForm && !state\.completed/);
+    expect(scene).toMatch(/this\.isInteriorUnlocked\(\)\s*&&\s*aligned\s*&&\s*!state\.bossDefeated\s*&&\s*!state\.jiangfeiForm\s*&&\s*!state\.completed/);
     expect(scene).toContain("this.startScript('fountainSolved'");
     expect(scene).toMatch(/this\.startScript\('fountainSolved', \(\) => \{[\s\S]{0,420}this\.requestBattle\(\{ mode: 'boss' \}\);/);
     for (const cue of ['water-converge', 'barrier-shatter', 'door-open', 'jiangfei-run', 'jiangfei-freeze', 'guards-rush', 'resolve-grip']) {

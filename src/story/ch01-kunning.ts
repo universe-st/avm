@@ -547,6 +547,15 @@ export const KUNNING_DRAFT_DIALOGUES: readonly (readonly DialogueLine[])[] = [
   ],
 ] as const;
 
+/**
+ * 门禁前（守卫还没说出偏门放行规则）走到正殿内门被挡时的一句内心：
+ * 周全此时只想着进养心殿，对宫内的门与机关还不感兴趣，不推进任何剧情。
+ * 只使用开场已知信息（养心殿偏门在东北边），不出现心防 / 梦主 / 蒋妃等未获知识。
+ */
+export const KUNNING_PREGATE_DEFLECT_LINES: readonly DialogueLine[] = [
+  zhou('（门关得死死的，推不开。……算了，我要进的是养心殿，先去偏门看看。）', 'frown'),
+] as const;
+
 export const KUNNING_SCRIPT_META: Readonly<Record<KunningScriptId, KunningScriptMeta>> =
   Object.fromEntries(
     KUNNING_SCRIPT_IDS.map((id) => {

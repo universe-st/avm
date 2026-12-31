@@ -97,6 +97,10 @@ export const KUNNING_NOTICES = {
   completedStillExplore: '坤宁宫仍可自由探索；前方养心殿待续。',
   /** 未借到太监行头靠近偏门。 */
   yangxinNeedDisguise: '门岗盘查极严，先借一身太监行头再靠近偏门。',
+  /** 门禁前（还没在偏门听过守卫说放行规则）：正殿内门推不开，不感兴趣、不推进剧情。 */
+  preGateInnerGate: '正殿的门推不开，先去养心殿偏门看看。',
+  /** 已听过 1-B 门岗拦路后再空手靠近偏门：不重播整段对话，只给一句轻提示。 */
+  gateWarnRevisit: '门岗盘查极严，穿成这样过不去。',
   /** 门岗受阻后仍靠近未开的偏门。 */
   yangxinStillClosed: '偏门不开，再靠近也只会招来守卫。',
   /** 通关后继续探索时点「查看去向」（viewExit）。 */

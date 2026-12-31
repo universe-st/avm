@@ -1,9 +1,10 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { KUNNING_SCRIPT, KUNNING_SCRIPT_IDS } from '../src/story/ch01-kunning';
+import { KUNNING_PREGATE_DEFLECT_LINES, KUNNING_SCRIPT, KUNNING_SCRIPT_IDS } from '../src/story/ch01-kunning';
 import { KUNNING_GUIDE_OBJECTIVES, KUNNING_ACTIONS, KUNNING_NOTICES } from '../src/story/kunning-text';
 import { KUNNING_ZONES } from '../src/map/rooms/ch01-kunning';
-import { KUNNING_GUIDE_STAGES } from '../src/map/core/kunning-guide-plan';
+import { KUNNING_GUIDE_STAGES, kunningInteriorUnlocked } from '../src/map/core/kunning-guide-plan';
+import { newKunningState } from '../src/app/kunning-state';
 
 const read = (path: string): string => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
 const scene = read('src/world/kunning-scene-core.ts') + '\n' + read('src/scenes/ch01-kunning-scene.ts');
@@ -94,7 +95,7 @@ describe('坤宁宫引导：不露馅 / 不剧透 / 知识驱动 护栏', () => 
     const flushStart = scene.indexOf('private flushStoryTriggers(');
     const flushEnd = scene.indexOf('private startFountainSolvedSequence(', flushStart);
     const flushBody = scene.slice(flushStart, flushEnd);
-    expect(flushBody).toMatch(/if \(!state\.eavesdropSeen && !state\.edictClue\)[\s\S]{0,260}this\.startScript\('eavesdrop'/);
+    expect(flushBody).toMatch(/if \(this\.isInteriorUnlocked\(\) && !state\.eavesdropSeen && !state\.edictClue\)[\s\S]{0,260}this\.startScript\('eavesdrop'/);
     expect(flushBody).toMatch(/if \(!state\.barrierSeen\) \{[\s\S]{0,180}this\.startScript\('barrier'/);
     expect(flushBody).not.toContain('trySequenceBlock');
     expect(flushBody).not.toContain('gateInterrogated) {');
@@ -114,5 +115,76 @@ describe('坤宁宫引导：不露馅 / 不剧透 / 知识驱动 护栏', () => 
     const tickIdx = enemies.indexOf('this.tickDisguiseState(dt);');
     expect(pauseIdx).toBeGreaterThan(0);
     expect(tickIdx).toBeGreaterThan(pauseIdx);
+  });
+
+  it('门禁先行：守卫在 1-C 说出放行规则 / 2-A 撤退回想之前宫内剧情锁定；旧档有宫内进度即视为已解锁', () => {
+    const fresh = newKunningState();
+    expect(kunningInteriorUnlocked(fresh)).toBe(false);
+    // 仅 1-B 门岗拦下（gateWarned）或带废谕被拒（edictRejectedSeen）还不算知道「蒋妃 / 偏门规则」，不解锁。
+    expect(kunningInteriorUnlocked({ ...fresh, gateWarned: true })).toBe(false);
+    expect(kunningInteriorUnlocked({ ...fresh, gateWarned: true, edictRejectedSeen: true })).toBe(false);
+    // 1-C 收尾守卫说出规则 / 2-A 撤退回想之后 → 解锁。
+    expect(kunningInteriorUnlocked({ ...fresh, gateInterrogated: true })).toBe(true);
+    expect(kunningInteriorUnlocked({ ...fresh, breakoutSeen: true })).toBe(true);
+    // 0.1.137 及更早的旧档：只要已有任何宫内剧情进度就解锁（不倒退、不迁移）。
+    for (const key of [
+      'barrierSeen',
+      'eavesdropSeen',
+      'edictClue',
+      'lionIntroSeen',
+      'fountainSolvedSeen',
+      'bossDefeated',
+      'jiangfeiForm',
+      'completed',
+    ] as const) {
+      expect(kunningInteriorUnlocked({ ...fresh, [key]: true }), key).toBe(true);
+    }
+  });
+
+  it('门禁前对宫内不感兴趣：纸堆/内门无调查动作，偷听与心防段不触发；只给不含未获知识的短反应', () => {
+    const edictStart = scene.indexOf('private edictAction(');
+    const innerStart = scene.indexOf('private innerGateAction(');
+    expect(edictStart).toBeGreaterThan(0);
+    expect(innerStart).toBeGreaterThan(edictStart);
+    expect(scene.slice(edictStart, innerStart)).toMatch(/if \(!this\.isInteriorUnlocked\(\)\) return null;/);
+    const innerEnd = scene.indexOf('private yangxinAction(', innerStart);
+    expect(scene.slice(innerStart, innerEnd)).toMatch(/if \(!this\.isInteriorUnlocked\(\)\) return null;/);
+    const readStart = scene.indexOf('private readWastePile(');
+    const readEnd = scene.indexOf('private readPaperDraft(', readStart);
+    expect(scene.slice(readStart, readEnd)).toContain('if (!this.isInteriorUnlocked()) return;');
+    expect(scene.slice(readEnd, readEnd + 300)).toContain('if (!this.isInteriorUnlocked()) return;');
+    const pickStart = scene.indexOf('protected override pickAction(');
+    const pickEnd = scene.indexOf('private leaveToCining(', pickStart);
+    expect(scene.slice(pickStart, pickEnd)).toContain('this.isInteriorUnlocked() ? this.puzzles?.action() ?? null : null');
+
+    const flushStart = scene.indexOf('private flushStoryTriggers(');
+    const flushEnd = scene.indexOf('private startFountainSolvedSequence(', flushStart);
+    const flushBody = scene.slice(flushStart, flushEnd);
+    expect(flushBody).toMatch(/this\.isInteriorUnlocked\(\) && !state\.eavesdropSeen && !state\.edictClue/);
+    expect(flushBody).toMatch(/else if \(!this\.isInteriorUnlocked\(\)\) \{[\s\S]{0,160}this\.deflectPreGateInnerGate\(\)/);
+    expect(flushBody).toMatch(/this\.isInteriorUnlocked\(\) &&\s*aligned/);
+    // 门禁前的撞膜拦截也不报「心防」：改走中性的「门推不开」提示与无震屏分支。
+    const guardStart = scene.indexOf('protected override applyMovementGuard(');
+    const guardEnd = scene.indexOf('// 通关后继续探索：养心殿尚未实现', guardStart);
+    const guardBody = scene.slice(guardStart, guardEnd);
+    expect(guardBody).toContain('if (!this.isInteriorUnlocked()) {');
+    expect(guardBody).toMatch(/KUNNING_NOTICES\.preGateInnerGate/);
+    // 门禁前正殿内门只是一扇关着的普通门：心防光膜不显形。
+    const puzzlesSrc = read('src/world/kunning-puzzles.ts');
+    expect(puzzlesSrc).toMatch(/get barrierVisible\(\): boolean \{[\s\S]{0,340}kunningInteriorUnlocked\(this\.ctx\.state\)/);
+
+    // 门禁前的内心只用开场已知（养心殿偏门在东北边），不提心防 / 梦主 / 蒋妃 / 手谕 / 偷听。
+    expect(KUNNING_PREGATE_DEFLECT_LINES).toHaveLength(1);
+    const deflect = KUNNING_PREGATE_DEFLECT_LINES[0]!;
+    expect(deflect.speaker).toBe('周全');
+    expect(deflect.text).toMatch(/推不开/);
+    expect(deflect.text).toMatch(/偏门/);
+    expect(deflect.text).not.toMatch(/心防|梦主|蒋妃|手谕|偷听|机关|四狮/);
+    expect(KUNNING_NOTICES.preGateInnerGate).not.toMatch(/心防|梦主|蒋妃|手谕|偷听/);
+    expect(KUNNING_NOTICES.gateWarnRevisit).not.toMatch(/心防|梦主|蒋妃|手谕|偷听/);
+  });
+
+  it('已听过 1-B 后再空手靠近偏门：不重播整段门岗对话，只给轻提示', () => {
+    expect(scene).toMatch(/if \(state\.gateWarned\) \{[\s\S]{0,200}KUNNING_NOTICES\.gateWarnRevisit/);
   });
 });

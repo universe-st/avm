@@ -163,7 +163,9 @@ function makeFakeWorld(pausedRef = { paused: false }) {
   const allKeys = new Set<string>();
   for (let r = 0; r < 88; r += 1) for (let c = 0; c < 64; c += 1) allKeys.add(`${c},${r}`);
 
+  // 假世界模拟「守卫已说出偏门规则」后的正常状态（门禁前心防光膜不显形的专门用例见下）。
   const state = newKunningState();
+  state.gateInterrogated = true;
   const ctx = {
     scene,
     room: kunningRoom({ innerOpen: false, yangxinOpen: false }),
@@ -528,6 +530,20 @@ describe('真 KunningPuzzles：lionsSettled / updateVisual / forceSettleLionsToS
     for (let i = 0; i < 40; i += 1) p.updateVisual(50);
     expect(p.debug()['particles']).toBe(0);
     p.destroy();
+  });
+
+  it('门禁前正殿内门只是关着的普通门：心防光膜不显形；守卫说出规则后才显形', () => {
+    const lockedWorld = makeFakeWorld();
+    lockedWorld.ctx.state.gateInterrogated = false;
+    const locked = new KunningPuzzles(lockedWorld.ctx as never);
+    locked.update(0);
+    expect(locked.barrierVisible).toBe(false);
+    locked.destroy();
+
+    const unlocked = new KunningPuzzles(makeFakeWorld().ctx as never);
+    unlocked.update(0);
+    expect(unlocked.barrierVisible).toBe(true);
+    unlocked.destroy();
   });
 
   it('update(0) / updateVisual(0) 门扇比例不自增不回弹；updateVisual 推进开门动画；syncDoorsFromState 幂等同步真值', () => {

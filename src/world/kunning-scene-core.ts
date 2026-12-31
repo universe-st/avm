@@ -30,7 +30,11 @@ import {
   normalizeKunningLions,
   KUNNING_LION_TARGET,
 } from '../map/core/kunning-puzzle';
-import { kunningGuidePlan, type KunningGuidePlan } from '../map/core/kunning-guide-plan';
+import {
+  kunningGuidePlan,
+  kunningInteriorUnlocked,
+  type KunningGuidePlan,
+} from '../map/core/kunning-guide-plan';
 import { resolveKunningBarrierStep, KUNNING_BARRIER_GAP_PX } from '../map/core/kunning-barrier';
 import type { Facing, FootBox, MapPoint, RoomDef } from '../map/types';
 import {
@@ -61,6 +65,7 @@ import {
   KUNNING_NOTICES,
   KUNNING_SCRIPT,
   KUNNING_DRAFT_DIALOGUES,
+  KUNNING_PREGATE_DEFLECT_LINES,
   type KunningCue,
   type KunningScriptSegment,
   type KunningScriptId,
@@ -359,6 +364,10 @@ export abstract class KunningSceneCore extends ExploreScene<
   private gatePassArmed = true;
   private gateInterrogateBusy = false;
   private barrierNoticeAt = 0;
+  /** 门禁前正殿内门的第一句「推不开就走」内心是否已播（仅运行时，不写档）。 */
+  private preGateDeflectShown = false;
+  /** 已听过 1-B 后再空手靠近偏门的轻提示冷却。 */
+  private gateRevisitNoticeAt = 0;
   private edictRejectCount = 0;
   private endingCard: ModalHandle | null = null;
   private deferAfterEntry: (() => void) | null = null;
@@ -2449,6 +2458,34 @@ export abstract class KunningSceneCore extends ExploreScene<
     });
   }
 
+  /**
+   * 宫内剧情是否已对主角开放：门禁先行（守卫在 1-C 说出放行规则 / 2-A 撤退回想之后），
+   * 旧档只要已有任何宫内剧情进度即视为已解锁。见 `kunningInteriorUnlocked()`。
+   */
+  private isInteriorUnlocked(): boolean {
+    return this.state ? kunningInteriorUnlocked(this.state) : false;
+  }
+
+  /**
+   * 门禁前走到正殿内门：周全还不感兴趣（只想着养心殿），不播 2-B 心防段、不写任何进度。
+   * 首次给一句「推不开就走」的内心，之后进 4 秒冷却的轻提示。
+   */
+  private deflectPreGateInnerGate(): void {
+    if (this.dialogue || this.scriptPlaying) return;
+    if (!this.preGateDeflectShown) {
+      const started = this.startCustomDialogue(KUNNING_PREGATE_DEFLECT_LINES);
+      if (started) {
+        this.preGateDeflectShown = true;
+        this.barrierNoticeAt = this.time.now + 4000;
+      }
+      return;
+    }
+    if (this.time.now >= this.barrierNoticeAt) {
+      this.barrierNoticeAt = this.time.now + 4000;
+      this.notify(KUNNING_NOTICES.preGateInnerGate);
+    }
+  }
+
   private flushStoryTriggers(_forceInteract = false): void {
     if (!this.canTriggerStory()) return;
     const state = this.state;
@@ -2466,7 +2503,14 @@ export abstract class KunningSceneCore extends ExploreScene<
     const innerCenter = this.tilePx(KUNNING_POINTS.innerGate);
     const nearSolvedArea = distance(feet, this.tilePx(KUNNING_POINTS.frontPoolCenter)) <= 10.5 * tile
       || distance(feet, innerCenter) <= 7 * tile;
-    if (aligned && !state.bossDefeated && !state.jiangfeiForm && !state.completed && !state.fountainSolvedSeen) {
+    if (
+      this.isInteriorUnlocked() &&
+      aligned &&
+      !state.bossDefeated &&
+      !state.jiangfeiForm &&
+      !state.completed &&
+      !state.fountainSolvedSeen
+    ) {
       const settled = this.puzzles?.lionsSettled !== false;
       if (nearSolvedArea && settled) {
         if (this.solvedDetectedAt === 0) this.solvedDetectedAt = this.time.now;
@@ -2491,6 +2535,9 @@ export abstract class KunningSceneCore extends ExploreScene<
           // 4-B 已播过且 Boss 未胜：不自动拉战（Boss 战败返场不再死循环），由底部「挑战蒋妃」主动进战。
           return;
         }
+      } else if (!this.isInteriorUnlocked()) {
+        // 门禁先行：还没在偏门听过守卫说放行规则，正殿内门只是「推不开」——不感兴趣、直接走。
+        this.deflectPreGateInnerGate();
       } else if (!state.barrierSeen) {
         this.startScript('barrier', () => {
           state.barrierSeen = true;
@@ -2506,7 +2553,7 @@ export abstract class KunningSceneCore extends ExploreScene<
     }
 
     // 3-A 西宫墙外巷：靠近墙根自动听见太监闲话（无按键、无前置；已拿手谕后才首次听到则不播）。
-    if (!state.eavesdropSeen && !state.edictClue) {
+    if (this.isInteriorUnlocked() && !state.eavesdropSeen && !state.edictClue) {
       if (eavesDist <= EAVESDROP_REACH_TILES * tile) {
         this.startScript('eavesdrop', () => {
           state.eavesdropSeen = true;
@@ -2518,7 +2565,13 @@ export abstract class KunningSceneCore extends ExploreScene<
     }
 
     // 4-A 前庭莲池 (edictClue && !lionIntroSeen && !aligned)
-    if (state.edictClue && !state.lionIntroSeen && !aligned && this.puzzles?.nearPool(feet) === true) {
+    if (
+      this.isInteriorUnlocked() &&
+      state.edictClue &&
+      !state.lionIntroSeen &&
+      !aligned &&
+      this.puzzles?.nearPool(feet) === true
+    ) {
       this.startScript('fountainIntro', () => {
         state.lionIntroSeen = true;
         this.commitStateNow();
@@ -2644,6 +2697,14 @@ export abstract class KunningSceneCore extends ExploreScene<
     if (this.tryEdictRejected(forceInteract)) return;
     if (this.gateUnmaskedArmed || forceInteract) {
       this.gateUnmaskedArmed = false;
+      // 已听过 1-B 门岗拦路：空手再回来不重播整段对话（HUD 已切到借行头 / 或门禁后另有指引），只给一句轻提示。
+      if (state.gateWarned) {
+        if (forceInteract || this.time.now >= this.gateRevisitNoticeAt) {
+          this.gateRevisitNoticeAt = this.time.now + 4000;
+          this.notify(KUNNING_NOTICES.gateWarnRevisit);
+        }
+        return;
+      }
       this.startScript('gateUnmasked', () => {
         // 玩家已亲眼见过门岗拦路：HUD 引导这时才从「去偏门看看」切到「弄一身行头」。
         this.gateUnmaskedArmed = false;
@@ -2734,6 +2795,7 @@ export abstract class KunningSceneCore extends ExploreScene<
 
   private readWastePile(): void {
     if (this.scriptPlaying || this.dialogue) return;
+    if (!this.isInteriorUnlocked()) return;
     // 拿到手谕后：主堆按钮变成「查看手谕」，随时重看四圈图样。
     if (this.state.edictClue) {
       this.openEdictClueCard();
@@ -2759,6 +2821,7 @@ export abstract class KunningSceneCore extends ExploreScene<
 
   private readPaperDraft(pile: KunningPaperPileDef): void {
     if (this.scriptPlaying || this.dialogue) return;
+    if (!this.isInteriorUnlocked()) return;
     const index = pile.draftIndex ?? 0;
     const lines = KUNNING_DRAFT_DIALOGUES[index] ?? KUNNING_DRAFT_DIALOGUES[0]!;
     const firstTime = !this.state.draftsRead.includes(pile.id);
@@ -2932,13 +2995,21 @@ export abstract class KunningSceneCore extends ExploreScene<
       const bounce = resolveKunningBarrierStep(from, out, membraneY, gate.x, 2.6 * this.room.tileSize, KUNNING_BARRIER_GAP_PX);
       out = bounce.position;
       if (bounce.blocked) {
-        if (this.time.now >= this.barrierBounceFeedbackAt) {
-          this.barrierBounceFeedbackAt = this.time.now + 550;
-          this.puzzles?.playBarrierBounce();
-        }
-        if (this.time.now >= this.barrierNoticeAt) {
-          this.barrierNoticeAt = this.time.now + 2500;
-          this.notify(this.state.barrierSeen ? BARRIER_REPEAT_NOTICE : KUNNING_NOTICES.barrierShort);
+        if (!this.isInteriorUnlocked()) {
+          // 门禁前：正殿内门只是「推不开」的普通门——不震屏、不报心防，不写任何剧情进度。
+          if (!this.dialogue && this.time.now >= this.barrierNoticeAt) {
+            this.barrierNoticeAt = this.time.now + 4000;
+            this.notify(KUNNING_NOTICES.preGateInnerGate);
+          }
+        } else {
+          if (this.time.now >= this.barrierBounceFeedbackAt) {
+            this.barrierBounceFeedbackAt = this.time.now + 550;
+            this.puzzles?.playBarrierBounce();
+          }
+          if (this.time.now >= this.barrierNoticeAt) {
+            this.barrierNoticeAt = this.time.now + 2500;
+            this.notify(this.state.barrierSeen ? BARRIER_REPEAT_NOTICE : KUNNING_NOTICES.barrierShort);
+          }
         }
       }
     }
@@ -3097,6 +3168,8 @@ export abstract class KunningSceneCore extends ExploreScene<
 
   private edictAction(): { readonly label: string; readonly at: MapPoint; readonly run: () => void } | null {
     if (!this.room || !this.player) return null;
+    // 门禁前对宫内纸片还不感兴趣：不出现金圈与「翻找手谕 / 翻看废稿」按钮。
+    if (!this.isInteriorUnlocked()) return null;
     const feet = this.player.position;
     const tile = this.room.tileSize;
     // 6 个纸堆一一对应 KUNNING_PAPER_PILES（1 主手谕堆 + 5 废稿彩蛋堆）：
@@ -3128,6 +3201,8 @@ export abstract class KunningSceneCore extends ExploreScene<
 
   private innerGateAction(): { readonly label: string; readonly at: MapPoint; readonly run: () => void } | null {
     if (!this.room || !this.player) return null;
+    // 门禁前正殿内门只给一句「推不开就走」的内心（flushStoryTriggers 的 deflect），不提供「查看内门」调查动作。
+    if (!this.isInteriorUnlocked()) return null;
     const center = this.tilePx(KUNNING_POINTS.innerGate);
     if (distance(this.player.position, center) > 2.4 * this.room.tileSize) return null;
     const readyForBoss = areKunningLionsAligned(this.state.lions)
@@ -3183,7 +3258,8 @@ export abstract class KunningSceneCore extends ExploreScene<
       action: { readonly label: string; readonly at: MapPoint; readonly run: () => void; readonly priority?: number };
       source: 'puzzle' | 'edict' | 'chest' | 'return' | 'gate' | 'inner';
     }> = [];
-    const puzzle = this.puzzles?.action() ?? null;
+    // 门禁前对宫内机关还不感兴趣：四狮不出现「转动石狮」动作（解锁后才可拨动）。
+    const puzzle = this.isInteriorUnlocked() ? this.puzzles?.action() ?? null : null;
     if (puzzle && inReach(puzzle.at)) candidates.push({ action: puzzle, source: 'puzzle' });
     const edict = this.edictAction();
     if (edict && inReach(edict.at)) candidates.push({ action: edict, source: 'edict' });
@@ -3544,6 +3620,8 @@ export abstract class KunningSceneCore extends ExploreScene<
     this.gatePassArmed = true;
     this.gateInterrogateBusy = false;
     this.barrierNoticeAt = 0;
+    this.preGateDeflectShown = false;
+    this.gateRevisitNoticeAt = 0;
     this.edictRejectCount = 0;
     this.endingCard = null;
     this.deferAfterEntry = null;
@@ -3670,6 +3748,10 @@ export abstract class KunningSceneCore extends ExploreScene<
       state.bossDefeated = true;
       state.jiangfeiForm = true;
     }
+    // 调试改状态后重置门禁前的轻反应闩，保证同一页面里可以重复演练「门禁前 → 解锁」。
+    this.preGateDeflectShown = false;
+    this.barrierNoticeAt = 0;
+    this.gateRevisitNoticeAt = 0;
     this.refreshKunningRoom();
     this.fog?.rebuild(this.room);
     this.enemies?.resyncFromState();
@@ -3821,6 +3903,8 @@ export abstract class KunningSceneCore extends ExploreScene<
       moveSpeed: Math.round(this.moveSpeed),
       gateUnmaskedArmed: this.gateUnmaskedArmed,
       gatePassArmed: this.gatePassArmed,
+      interiorUnlocked: this.state ? kunningInteriorUnlocked(this.state) : false,
+      preGateDeflectShown: this.preGateDeflectShown,
       escaped: this.state?.breakoutSeen === true,
       lastBattleReturn: this.lastBattleReturn,
       scriptLog: this.scriptLog.slice(-40),
