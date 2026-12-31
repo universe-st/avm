@@ -23,6 +23,11 @@ import { AVM_THEME } from '../theme/theme';
 import { TOUCH } from '../theme/touch-layout';
 import { TOUCH_ACTION_STRIP } from './ui-pointer-guard';
 import {
+  HEADER_SCRIM_BLEED,
+  HEADER_SCRIM_HEIGHT,
+  HEADER_SCRIM_STOPS,
+} from './hud-scrim-plan';
+import {
   CARD_TOKENS,
   MOTION_TOKENS,
   cssColor,
@@ -134,24 +139,6 @@ const HEADER_ACTIONS_MENU = MENU_ICON_SIZE;
 
 /** 页眉衬底贴图 key（按用途前缀；同一张贴图全项目复用，不重复生成）。 */
 const HEADER_SCRIM_KEY = '__avm.fx.hudkit.headerScrim';
-/** 衬底向上多画的一截：盖住设备安全区（刘海 / 状态栏把页眉往下推的那一段）。 */
-const HEADER_SCRIM_BLEED = 120;
-/** 衬底从页眉顶边往下的渐变长度（设计 px）。 */
-const HEADER_SCRIM_HEIGHT = 240;
-/**
- * 衬底的不透明度曲线：`[距页眉顶边的设计 px, alpha]`。
- *
- * 文字最坏排到 ~190（地点行 + 两行目标 + 副标题 + 任务徽标），所以到 160 仍要压得住；
- * 之后 80px 内收到 0，不去压地图主体。
- */
-const HEADER_SCRIM_STOPS: readonly (readonly [number, number])[] = [
-  [-HEADER_SCRIM_BLEED, 0.9],
-  [0, 0.86],
-  [110, 0.66],
-  [160, 0.42],
-  [205, 0.16],
-  [HEADER_SCRIM_HEIGHT, 0],
-];
 
 /**
  * 页眉衬底贴图：4×256 的小画布画一条竖向线性渐变（墨色 → 透明），再由 `Image` 拉满宽度。
@@ -230,8 +217,13 @@ function isEffectivelyVisible(widget: Phaser.GameObjects.Container): boolean {
  * 为什么不是 Compose 的 `Image`：Compose UI 根（`UI_ROOT_DEPTH`）在所有原生层之上，
  * 衬底放在那里会把屏顶的任务追踪出屏箭头（`SCREEN_LAYERS.questArrow`）和目标星标
  * （`LAYERS.questMarker`）一起压暗——箭头正是「往哪走」这条信息本身。
- * 所以衬底落在 **`LAYERS.fog + 1`**：夹在迷雾之上、角色之下，只压地图 / 家具 / 地面标记，
+ * 所以衬底落在 **`LAYERS.headerScrim`**（502）：高于全部世界雾层（`fog` 500 与 `fog + 1 / + 1.6`
+ * 的两层全图薄雾），低于角色（1000），只压地图 / 家具 / 地面标记，
  * 不压角色、星标、箭头、立绘和 Compose UI。屏幕层：`setScrollFactor(0)`，相机怎么滚都不动。
+ *
+ * 页眉内容带内衬底必须**不透明**（`HEADER_SCRIM_STOPS` 在 0..200 全是 1，见 `hud-scrim-plan.ts`）：
+ * 文字直接画在衬底上，只要下面还透出逐帧滚动的世界像素（地砖、薄雾），字形边缘的抗锯齿
+ * 每帧混入不同亮度，读起来就是「地图」两个字在微微颤动（2026-12-31）。
  *
  * 三条约束：
  * - 随页眉一起出现：每帧问一次「页眉连同祖先是否可见」（御膳房扭曲转场会整页隐藏），不可见就收；
@@ -248,7 +240,7 @@ function addHeaderScrim(scene: Phaser.Scene, header: Widget): void {
     .setOrigin(0, 0)
     .setDisplaySize(getViewportPlan().designWidth, HEADER_SCRIM_BLEED + HEADER_SCRIM_HEIGHT)
     .setScrollFactor(0)
-    .setDepth(LAYERS.fog + 1);
+    .setDepth(LAYERS.headerScrim);
   let lastVisible: boolean | null = null;
   const sync = (): void => {
     const visible = isEffectivelyVisible(header);

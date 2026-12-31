@@ -27,6 +27,7 @@
 │ questMarker（追踪目标的黄色五角星）           │  LAYERS.questMarker = 2600
 │ characters（角色；depth = 1000 + 脚底 y）    │  LAYERS.characters = 1000
 │ fog（视野迷雾）                              │  LAYERS.fog = 500
+│ headerScrim（页眉 HUD 衬底，压过全部世界薄雾） │  LAYERS.headerScrim = 502
 │ markers（交互点/地面箭头）                   │  LAYERS.markers = 200
 │ props（家具/地面贴花）                       │  LAYERS.props = 100
 │ background（房间/战斗背景）                  │  LAYERS.background = 0
@@ -38,6 +39,7 @@
 | background | `LAYERS.background` | `world/` / 战斗场景 | 寝室房间图、梦域金殿背景 |
 | props | `LAYERS.props` | `world/` / 战斗场景 | 家具、地面阴影、战斗尘埃底 |
 | markers | `LAYERS.markers` | `world/` | 交互点、`Zzz` |
+| headerScrim | `LAYERS.headerScrim` | `ui/hud-kit.ts` `addHeaderScrim` | 页眉衬底：页眉内容带内不透明，压在全部世界雾/薄雾（`fog` 500、薄雾 501/501.6）之上、角色之下 |
 | characters | `LAYERS.characters + feetY`（小图）；大图用有界映射 | `actors/` | 周全、郑卿、小白、矿工 |
 | questMarker | `LAYERS.questMarker` | `ui/quest-marker.ts` | 追踪目标的黄色五角星（压过迷雾、在角色之上） |
 | effects | `LAYERS.effects` | 场景/UI 辅助 | `[E]` 提示、伤害数字、HP 条 |
@@ -59,6 +61,8 @@
 > 换成「屏内黄星 / 屏外蓝箭头」。星标是世界层 `LAYERS.questMarker = 2600`——**压过迷雾**（目标常在没探索的黑处）、
 > 又在角色动画带（1000–1900）之上，不会被下一个角色盖住；箭头是屏幕层 `SCREEN_LAYERS.questArrow = 6900`，
 > `setScrollFactor(0)` 钉在屏幕上、在立绘/遮幅之下。旧的 `LAYERS.guide = 520` 已删除，别再建回来。
+>
+> **2026-12-31 页眉衬底压过薄雾（`LAYERS.headerScrim` = 502，规则 41n）**：`cining-fog.ts` 的全图薄雾 TileSprite 在 `fog + 1` / `fog + 1.6`，随镜头滚动并逐帧漂移；页眉衬底原先是 `fog + 1` 的半透明渐变，薄雾从「地图」等 HUD 文字笔画下透出，字形边缘抗锯齿逐帧变色 → 看着发颤。现在衬底固定 `LAYERS.headerScrim`(502)、页眉内容带（0–200 设计 px）内 alpha=1，只在内容带以下收渐变（数值表 `src/ui/hud-scrim-plan.ts`，护栏 `test/hud-header-scrim-solid.test.ts`）。新增世界雾/氛围全屏层时，深度不得越过 `headerScrim`。
 >
 > **2026-10-31 迷雾下移（重要）**：`LAYERS.fog` 由 2500 改到 **500**，也就是 **在 `markers`(200) 之上、`characters`(1000) 之下**。
 > 原因：角色高 245px ≈ 2.5–3.5 格，脚所在格以北几格只要没探索，原本压在角色上面的黑幕就会把上半身整块吃掉，看起来像「人被切了一半」。
