@@ -450,18 +450,77 @@ def paint_ground(img: Image.Image, ctx: dict[str, Any]) -> None:
     P = ctx["P"]
     S = int(ctx["S"])
     mats = _material_map(ctx)
-    if not mats:
-        return None
-    walls = ctx["walls"]
-    layer = Image.new("RGBA", img.size, (0, 0, 0, 0))
-    for (c, r), mat in mats.items():
-        layer.paste(_TILE_PAINTERS[mat](c, r, A, P, _near_wall(c, r, walls)), (c * S, r * S))
-    layer, stats = _tone_and_calibrate(layer, img, mats, A, S)
-    _draw_curbs(layer, mats, ctx)
-    img.alpha_composite(layer)
-    print(f"[kunning-ground] 地面 {len(mats)} 格（s {sum(1 for v in mats.values() if v == 'imperial')} / o {sum(1 for v in mats.values() if v != 'imperial')}）"
-          f" 改前可走格亮度 {stats['luma_before']:.2f} → 起伏后 {stats['luma_after_tone']:.2f} × 校准增益 {stats['gain']:.4f}")
+    if mats:
+        walls = ctx["walls"]
+        layer = Image.new("RGBA", img.size, (0, 0, 0, 0))
+        for (c, r), mat in mats.items():
+            layer.paste(_TILE_PAINTERS[mat](c, r, A, P, _near_wall(c, r, walls)), (c * S, r * S))
+        layer, stats = _tone_and_calibrate(layer, img, mats, A, S)
+        _draw_curbs(layer, mats, ctx)
+        img.alpha_composite(layer)
+        print(f"[kunning-ground] 地面 {len(mats)} 格（s {sum(1 for v in mats.values() if v == 'imperial')} / o {sum(1 for v in mats.values() if v != 'imperial')}）"
+              f" 改前可走格亮度 {stats['luma_before']:.2f} → 起伏后 {stats['luma_after_tone']:.2f} × 校准增益 {stats['gain']:.4f}")
+    # 绿篱花池：画在地面层之后、墙/屋面之前——压到墙格上的那几像素会被后面的宫墙自然盖掉。
+    _draw_planter_beds(img, ctx)
     return None
+
+
+# 绿篱花池（2026-12-31 用户真机反馈「你让这玩意儿长地砖上是什么意思」）：
+# 绿篱原来直接坐在地砖上，像从砖缝里长出来；现在每丛脚下画一方汉白玉围边花池（池内深褐泥土），
+# 画法与 compose 的 `draw_square_tree_pits` 同一套（6 源 px 直角白石边 + 方角柱头石 + 柔影），只画不改碰撞。
+PLANTER_NAMES = ("hedge",)
+PLANTER_EXP_X = 7       # 源 px：外框比绿篱贴图左右各外扩（= 14 设计 px，压到邻格一点点）
+PLANTER_EXP_TOP = 7     # 源 px：上缘外扩（贴图顶部本来有 9 源 px 透明边，泥土从这里露出来）
+PLANTER_EXP_BOTTOM = 5  # 源 px：下缘外扩
+PLANTER_RIM = 6         # 源 px：白石边宽（与树池一致）
+
+
+def _draw_planter_beds(img: Image.Image, ctx: dict[str, Any]) -> None:
+    """给 PLANTER_NAMES 里的立物画围边花池。贴图与底座盒仍由 compose / 运行时负责，这里只画地面装饰。"""
+    S = int(ctx["S"])
+    A = ctx["A"]
+    beds = [p for p in (ctx.get("props") or []) if p.get("name") in PLANTER_NAMES]
+    if not beds:
+        return
+    sh_lay = Image.new("RGBA", img.size, (0, 0, 0, 0))
+    sd = ImageDraw.Draw(sh_lay)
+    lay = Image.new("RGBA", img.size, (0, 0, 0, 0))
+    d = ImageDraw.Draw(lay)
+    rim = PLANTER_RIM
+    stone, stone_hi, stone_lo = (212, 208, 194, 255), (246, 242, 228, 255), (172, 168, 154, 255)
+    for p in beds:
+        c, r = p["at"]
+        x_src = (c + 0.5) * S + float(p.get("offsetX", 0)) / 2.0
+        y_src = (r + 1) * S
+        w_src, h_src = float(p["w"]) / 2.0, float(p["h"]) / 2.0
+        x0 = int(round(x_src - w_src / 2 - PLANTER_EXP_X))
+        x1 = int(round(x_src + w_src / 2 + PLANTER_EXP_X))
+        y0 = int(round(y_src - h_src - PLANTER_EXP_TOP))
+        y1 = int(round(y_src + PLANTER_EXP_BOTTOM))
+        sd.rectangle((x0 + 2, y0 + 3, x1 + 2, y1 + 3), fill=(18, 14, 10, 80))
+        # 外框石材与内圈泥土（全部 alpha=255 顺序覆盖，无透明洞）
+        d.rectangle((x0, y0, x1, y1), fill=(118, 114, 104, 255))
+        d.rectangle((x0 + rim, y0 + rim, x1 - rim, y1 - rim), fill=(58, 40, 28, 255))
+        rng = A.rng_for(SEED, 913, c, r)
+        for _ in range(int((x1 - x0) * (y1 - y0) / 60)):
+            tx = rng.uniform(x0 + rim + 1, x1 - rim - 1)
+            ty = rng.uniform(y0 + rim + 1, y1 - rim - 1)
+            col = rng.choice([(74, 54, 38, 255), (46, 32, 22, 255), (86, 64, 44, 255)])
+            d.ellipse((tx - 1.2, ty - 0.8, tx + 1.2, ty + 0.8), fill=col)
+        # 四边白石条（顶亮底暗）+ 方角柱头石
+        d.rectangle((x0, y0, x1, y0 + rim - 1), fill=stone)
+        d.line((x0, y0 + 1, x1, y0 + 1), fill=stone_hi, width=1)
+        d.rectangle((x0, y1 - rim, x1, y1 - 1), fill=stone)
+        d.line((x0, y1 - 1, x1, y1 - 1), fill=stone_lo, width=1)
+        d.rectangle((x0, y0, x0 + rim - 1, y1), fill=stone)
+        d.line((x0 + 1, y0, x0 + 1, y1), fill=stone_hi, width=1)
+        d.rectangle((x1 - rim, y0, x1, y1), fill=stone)
+        d.line((x1 - 1, y0, x1 - 1, y1), fill=stone_lo, width=1)
+        for ccx, ccy in ((x0, y0), (x1 - 8, y0), (x0, y1 - 8), (x1 - 8, y1 - 8)):
+            d.rectangle((ccx, ccy, ccx + 8, ccy + 8), fill=(224, 220, 206, 255), outline=(112, 110, 100, 255), width=1)
+    img.alpha_composite(sh_lay.filter(ImageFilter.GaussianBlur(2)))
+    img.alpha_composite(lay)
+    print(f"[kunning-ground] 花池 {len(beds)} 处（{', '.join(PLANTER_NAMES)}）")
 
 
 # ------------------------------------------------------------------ 水面

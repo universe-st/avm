@@ -510,3 +510,19 @@ AI 真实计费 4 张（v1 `imyb5v9ttbecbf3` 两张俯角不足未采用；v2 `i
 实测：`pnpm check` EXIT 0（vitest 348 文件 / 3846 用例；vendor 281/314/426/404；assets 505 key / 505 url；pass-grid 509 格一致）；
 真机 390×844 DPR2 复拍 15 张全景 + 28 点 + 实况 9 点（`.evidence/kunning-art-fix-20261231/after-hedge/`，console error 0 / pageerror 0），
 前后对照 `hedge-before-after.jpg`。
+
+### 20.9 绿篱花池（0.1.141 / versionCode 142，2026-12-31）
+
+用户真机反馈：「你让这玩意儿长地砖上是什么意思」——0.1.140 换上的正俯视绿篱直接坐在地砖 / 夯土上，
+读起来像从砖缝里长出来的一丛草。
+
+- **做法**：`tools/kunning_ground.py` 新增 `_draw_planter_beds()`，在 `paint_ground` 末尾（地面层之后、墙与屋面之前）
+  给每丛 `hedge` 画一方**汉白玉围边花池**：外框比绿篱贴图左右各外扩 7 源 px、上 7、下 5，6 源 px 直角白石边 + 四角柱头石，
+  池内深褐泥土带碎石点，底下压一圈柔影。画法与 compose 的 `draw_square_tree_pits`（树池）同一套。
+- **为什么放在地面钩子里**：压到墙格上的那几像素会被后面的宫墙 / 屋面自然盖掉，月门两侧贴墙的 4 丛不会被石边糊到墙上。
+- **不改玩法**：只画底图装饰，贴图、锚格、ASCII `o`、底座探针（87）、审计（75）、可走（2390）全部不变；
+  花池外框压到邻格 14 设计 px（1/7 格），纯视觉。
+- 实测：compose `ALL CHECKS PASSED`（20 块 1515 KB，花池 8 处）；`pnpm assets:scan` 后 `pnpm check` EXIT 0
+  （vitest 348 文件 / 3846 用例；vendor 281/314/426/404；assets 505 key / 505 url；pass-grid 509 格一致）；
+  真机 390×844 DPR2 复拍 15 张全景 + 28 点 + 实况 9 点（`.evidence/kunning-art-fix-20261231/after-planter/`，console error 0 / pageerror 0），
+  前后对照 `planter-before-after.jpg`。
