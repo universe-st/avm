@@ -1,0 +1,165 @@
+{
+  "tool": "tools/calibrate-zhou-walk-skin.py",
+  "version": 2,
+  "mail": 290,
+  "note": "originals 为首次调色前的公共文件原样备份；--apply 永远从 originals 生成，幂等。version 2：皮肤 + 整体服饰/头发/描边配色；区域 skin/hair/shirt/trim/pants/shoes 为硬护栏，shoeAccent 仅诊断。",
+  "webp": {
+    "quality": 92,
+    "method": 6
+  },
+  "tolerance": {
+    "meanRgb": 2.5,
+    "frameRgb": 3.5,
+    "clothMeanRgb": 2.5,
+    "clothFrameRgb": 5.0
+  },
+  "regions": [
+    "skin",
+    "hair",
+    "shirt",
+    "trim",
+    "pants",
+    "shoes",
+    "shoeAccent"
+  ],
+  "requiredRegions": [
+    "skin",
+    "hair",
+    "shirt",
+    "trim",
+    "pants",
+    "shoes"
+  ],
+  "originals": {
+    "walk/zhou_q_walk_down.webp": {
+      "sha256": "c85240b5905721c8c4e9ce8a129b0422e428a0650244413e7bf55941fb465a7f",
+      "bytes": 376802
+    },
+    "walk/zhou_q_walk_up.webp": {
+      "sha256": "ebdb06cec27d1d1647cdab49ed0333856b733d30224af8f0a962049359f4cd33",
+      "bytes": 296072
+    },
+    "walk/zhou_q_walk_left.webp": {
+      "sha256": "22296092bf46dd4708405c2235f1d34caa54eee165c9e3cf832662968db49a94",
+      "bytes": 360056
+    },
+    "walk/zhou_q_walk_right.webp": {
+      "sha256": "e20a0d14adbfc50e2bc0f920dc522ab275b2ee9b3f26ffb2b2971e4edc48a72e",
+      "bytes": 359726
+    },
+    "walk/zhou_q_walk_down_left.webp": {
+      "sha256": "d48af74e43ed386db00ede7d8bdd72a21c4807be11ad74f01561eed94f4a61eb",
+      "bytes": 351866
+    },
+    "walk/zhou_q_walk_down_right.webp": {
+      "sha256": "59d3a2acb8cdf6903db94d9871d31bb394370a35bb17502016730e8d50d69550",
+      "bytes": 350560
+    },
+    "walk/zhou_q_walk_up_left.webp": {
+      "sha256": "8a000de219bc8c44ce510ecb5cdc27a828cf4ae2099b2b74e0f131dbd1434211",
+      "bytes": 301566
+    },
+    "walk/zhou_q_walk_up_right.webp": {
+      "sha256": "ac6585750d0dfba5eb2f19e3a3501b8f4441d8269c5cd15c7994f2660f7ef190",
+      "bytes": 304212
+    },
+    "crouch/zhou_crouch_walk_down.png": {
+      "sha256": "c0e8ff19565dcbc872f8c5ea4d3d782346e514a058ee1a16ffb472263b45a232",
+      "bytes": 416293
+    },
+    "crouch/zhou_crouch_walk_up.png": {
+      "sha256": "42f64b505be12510bffa766f1c11774c9606fb1f87e4be8a450cae15f0ba52e8",
+      "bytes": 452409
+    },
+    "crouch/zhou_crouch_walk_left.png": {
+      "sha256": "b4536d50129933cca5e76580debcdf96dcc4d1f32fedfe883b18938cef036351",
+      "bytes": 484264
+    },
+    "crouch/zhou_crouch_walk_right.png": {
+      "sha256": "3e5f33a7546ea869369f1b2a3e95e1c576122e16727d95de391c61cc914ceced",
+      "bytes": 457064
+    },
+    "crouch/zhou_crouch_walk_down_left.png": {
+      "sha256": "0cf8783240abf27f083ed8848bed9ba602d89deee12f2d0e45cd87f39f84c5fd",
+      "bytes": 552071
+    },
+    "crouch/zhou_crouch_walk_down_right.png": {
+      "sha256": "ef46e512ff20aa91e2e119bc241df202bb4140bc25678770ca69d6fc498951ed",
+      "bytes": 464134
+    },
+    "crouch/zhou_crouch_walk_up_left.png": {
+      "sha256": "834420aff74a29aef628a0f1268eec8e22d41622317187071eb8b502fb396a19",
+      "bytes": 388697
+    },
+    "crouch/zhou_crouch_walk_up_right.png": {
+      "sha256": "58d76243731037454e7361a2fb71d0cc23d8c893db7eabdee03e09d77c8107b7",
+      "bytes": 367048
+    }
+  },
+  "outputs": {
+    "assets/img/character/ch01/q/zhou_q_walk_down.webp": {
+      "sha256": "96548f6822fce2717594f66be6089f96c4fa4f81fca7a53d2d68e4f5e738c679",
+      "bytes": 385486
+    },
+    "assets/img/character/ch01/q/zhou_q_walk_up.webp": {
+      "sha256": "12c3368dbfcf191b16958a99ab6c4432ced64c96786f598abe68767657e19d82",
+      "bytes": 309690
+    },
+    "assets/img/character/ch01/q/zhou_q_walk_left.webp": {
+      "sha256": "7a2e38e588ec8be292f3bd370bf5cf3a9a175842f06359fe1d008894f95b4ab0",
+      "bytes": 363414
+    },
+    "assets/img/character/ch01/q/zhou_q_walk_right.webp": {
+      "sha256": "f0ed9ef165aedd3d7b60866774df6734e6d9d463e5f6dfd1c07557d236a475fb",
+      "bytes": 363834
+    },
+    "assets/img/character/ch01/q/zhou_q_walk_down_left.webp": {
+      "sha256": "9b3e7778243588e2a1bd141225cd40d706e3e1b8e4468e75c7ddb82067895e58",
+      "bytes": 356912
+    },
+    "assets/img/character/ch01/q/zhou_q_walk_down_right.webp": {
+      "sha256": "1c4b51965459e64be87c3cea3e8a22d9bfd4fc3f14ff38adbe61aa54d9ea46db",
+      "bytes": 356666
+    },
+    "assets/img/character/ch01/q/zhou_q_walk_up_left.webp": {
+      "sha256": "89e95758f9d1c58a20f0cb9fed6d1bfdb8b1a613edaa56f40838e5a57aca0f05",
+      "bytes": 311210
+    },
+    "assets/img/character/ch01/q/zhou_q_walk_up_right.webp": {
+      "sha256": "1acbaeb275be675bacb1bedce7326092bbf52eb2ab3b3330b6fd4a5819e3e2a9",
+      "bytes": 311966
+    },
+    "assets/img/character/ch01/q/crouch/zhou_crouch_walk_down.png": {
+      "sha256": "eea413743b69237fe1e701b2a1b60d418dc8dd050126439a8312b546e1f6e602",
+      "bytes": 415324
+    },
+    "assets/img/character/ch01/q/crouch/zhou_crouch_walk_up.png": {
+      "sha256": "a41228c668d2506e8fafa5b484f4fe2b56bf19dbe8ab3fba12c64bf83343de66",
+      "bytes": 448470
+    },
+    "assets/img/character/ch01/q/crouch/zhou_crouch_walk_left.png": {
+      "sha256": "a3956f6a1197d9b8bf025785bdc9df18274b6bcadacdce334644a6a8508dc83b",
+      "bytes": 493707
+    },
+    "assets/img/character/ch01/q/crouch/zhou_crouch_walk_right.png": {
+      "sha256": "fe434a916e2ab3790b3f7ba2eb7180248ca8edbaba89a97f3114912de1aa8f2a",
+      "bytes": 457104
+    },
+    "assets/img/character/ch01/q/crouch/zhou_crouch_walk_down_left.png": {
+      "sha256": "42ebd67550fb176ad03bfb12d9c38800674898bec53c2fd408742a712f376458",
+      "bytes": 564475
+    },
+    "assets/img/character/ch01/q/crouch/zhou_crouch_walk_down_right.png": {
+      "sha256": "131c8e5617648a8d48bbd1a74d05998e7a0ca284276f4cb702f3d55d2b923786",
+      "bytes": 480705
+    },
+    "assets/img/character/ch01/q/crouch/zhou_crouch_walk_up_left.png": {
+      "sha256": "0a82218ae8b754b961967f0fd2e671182dc625c82b5b515adcba4bb4af1de66e",
+      "bytes": 394748
+    },
+    "assets/img/character/ch01/q/crouch/zhou_crouch_walk_up_right.png": {
+      "sha256": "89ad6e82fe459a13ab63cd7f550c522375b7929614a8524c114e0c65a1b678e8",
+      "bytes": 374009
+    }
+  }
+}
