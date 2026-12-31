@@ -290,7 +290,7 @@ describe('邮件 283 · 真实运行时：SE 石狮容器 depth < 覆盖它的 o
     expect(explored.has('27,28')).toBe(true);
   });
 
-  it('真 CiningGarden + 真 CiningLionVisual：覆盖石狮底座的 [27,28]/[28,28] overhead 格 visible=true、alpha 按雾态（0.961/1）、depth 1363 > 石狮 1345，depth 排序在石狮之后', () => {
+  it('真 CiningGarden + 真 CiningLionVisual：覆盖石狮底座的 [27,28]/[28,28] overhead 格 visible=true、alpha 按雾态（0.6/1）、depth 1363 > 石狮 1345，depth 排序在石狮之后', () => {
     const world = makeGardenWorld({ visible, explored });
     const garden = new CiningGarden(world.ctx as never);
     garden.update(16);

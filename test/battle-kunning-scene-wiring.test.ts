@@ -9,6 +9,8 @@ import {
   shouldPlayGateRetreat,
 } from '../src/battle/kunning-scene-plan';
 import { battleEntryBgmId } from '../src/battle/bgm';
+import { BGM_TRACKS } from '../src/audio/bgm-tracks';
+import { BUNDLES } from '../src/assets/bundles';
 import {
   CH01_KUNNING_BATTLE_ID,
   CH01_KUNNING_BOSS_BATTLE_ID,
@@ -162,10 +164,16 @@ describe('三个 Kunning setup 与抛接契约（真实上游模块）', () => {
     expect(readKunningCarryRun(win.carry)?.party[0]?.level).toBe(10);
   });
 
-  it('Boss 战入口 BGM 是《小皇帝的心事》；突围/普通遭遇仍走场景绑定', () => {
+  it('Boss 战入口 BGM 是《小皇帝的心事》战斗重制版；突围/普通遭遇仍走场景绑定', () => {
     expect(battleEntryBgmId(CH01_KUNNING_BOSS_BATTLE)).toBe('ch01KunningBoss');
     expect(battleEntryBgmId(CH01_KUNNING_GATE_BATTLE)).toBeUndefined();
     expect(battleEntryBgmId(buildKunningEncounter({ chasers: 1 }))).toBeUndefined();
+    expect(BGM_TRACKS.ch01KunningBoss.key).toBe('audio.bgm.ch01_kunning_boss');
+    expect(BGM_TRACKS.ch01KunningBoss.label).toBe('坤宁宫 Boss《小皇帝的心事》');
+    const bossAsset = Object.values(BUNDLES)
+      .flatMap((bundle) => bundle.assets)
+      .find((asset) => asset.key === 'audio.bgm.ch01_kunning_boss');
+    expect(bossAsset?.url).toBe('assets/audio/bgm/ch01_kunning_boss.mp3');
   });
 
   it('Boss phase=mid 预览不挪玩家到 right（避开蒋妃的 right 点位），真实 reducer 产出可展示中局', () => {

@@ -93,6 +93,7 @@ import {
   type BattleLayout,
   type BattlePoint,
 } from '../battle/layout';
+import { DIXIN_INTERCEPT, planDixinRedirectAnimation } from '../battle/dixin-anim';
 import { Spotlight, type SpotlightStep } from '../ui/spotlight';
 import { battleGuideText, nextBattleGuide, type BattleLesson } from '../story/battle-guide';
 import { CH01_FIRST_BATTLE_ID } from '../battle/data/ch01-first';
@@ -4034,7 +4035,7 @@ export class BattleCh01Scene extends UIScene {
       return;
     }
     const fromPoint = this.layout.slots[event.from];
-    const targetPoint = event.dodged
+    let targetPoint = event.dodged
       ? {
           x: this.layout.slots[event.targetSlot].x,
           y: this.layout.slots[event.targetSlot].y - 180,
@@ -4044,18 +4045,37 @@ export class BattleCh01Scene extends UIScene {
           x: this.layout.slots[event.targetSlot].x,
           y: this.layout.slots[event.targetSlot].y - 180,
         };
-    const facesRight = targetPoint.x >= fromPoint.x;
+    // 帝心所钟代承（邮件 uid=293）：命中（未闪避）且原目标（蒋妃）槽位可解析时，
+    // 玩家仍朝原选中的蒋妃方向冲刺出招；实际承伤的友方（event.targetSlot）从自己的槽位移到
+    // 「玩家 → 蒋妃」攻击线上、蒋妃身前拦下这一击。闪避 / 缺原目标 / 同点退化时计划为 null，沿用旧行为。
+    const intendedSlot = event.redirectedFrom
+      ? (this.unitById(event.redirectedFrom)?.slot ?? null)
+      : null;
+    const intendedPoint = intendedSlot === null ? null : this.layout.slots[intendedSlot];
+    const redirectPlan =
+      !event.dodged && intendedPoint !== null
+        ? planDixinRedirectAnimation({
+            from: fromPoint,
+            intended: intendedPoint,
+            spacing: this.layout.spacing,
+          })
+        : null;
+    const facesRight = (redirectPlan && intendedPoint !== null ? intendedPoint : targetPoint).x >= fromPoint.x;
     actor.setMirror(!facesRight);
     // 冲出去之后是否留在目标身旁：解离突刺非背袭命中会进入落点选择，
     // 这一步的状态在进动画队列前已写进 `state`（`playerAction` 先落 state 再播）。
     const holdsForLanding = this.playerStrikeHoldAllowed();
-    const strike = meleeStrikePoint(
-      fromPoint,
-      this.layout.slots[event.targetSlot],
-      this.layout.spacing,
-    );
+    const strike = redirectPlan
+      ? redirectPlan.playerStrike
+      : meleeStrikePoint(
+          fromPoint,
+          this.layout.slots[event.targetSlot],
+          this.layout.spacing,
+        );
     /** 解离突刺专属的**演出层**加码（白闪/速度线/多重残影/更重的屏震），不改判定。 */
     const dissolve = track === 'dagger-dissolve';
+    const dashMs = dissolve ? 95 : 115;
+    const blockerActor = redirectPlan ? targetActor : undefined;
 
     const swing = (): void => {
       this.playSfx(BATTLE_ASSET_KEYS.sfx.slash, 0.9);
@@ -4074,6 +4094,8 @@ export class BattleCh01Scene extends UIScene {
           // 帝心所钟：目标已由 core 换成实际承伤的友方（targetId/targetSlot 都是友方）；
           // 蒋妃本体不受击、不闪白，只在两人之间补一条金色护持光链与「帝心所钟」小字。
           if (event.redirectedFrom) {
+            // 拦截命中：落点取挡刀友方**此刻**的头顶（已移到攻击线上；reduced 原地不动）。
+            if (redirectPlan) targetPoint = targetActor?.headPoint ?? targetPoint;
             const source = this.unitById(event.redirectedFrom);
             const sourcePoint = source ? this.layout.slots[source.slot] : null;
             if (sourcePoint) this.playDixinGuardFx(sourcePoint, targetPoint);
@@ -4124,12 +4146,17 @@ export class BattleCh01Scene extends UIScene {
             if (badge) this.showImpactBadge(badge, targetPoint.x);
           }
           const enemy = this.state.enemies.find((unit) => unit.id === event.targetId);
-          this.animateTargetHp(
-            event.targetId,
-            Math.min(enemy?.maxHp ?? Number.POSITIVE_INFINITY, event.targetHp + event.amount),
-            event.targetHp,
-            enemy?.maxHp ?? event.targetHp + event.amount,
+          const hpBefore = Math.min(
+            enemy?.maxHp ?? Number.POSITIVE_INFINITY,
+            event.targetHp + event.amount,
           );
+          const hpMax = enemy?.maxHp ?? event.targetHp + event.amount;
+          if (redirectPlan && targetActor) {
+            // 代承命中：血条下降画在挡刀友方（拦截位置）头顶，选中目标（蒋妃）的血条保持不动。
+            this.animateRedirectTargetHp(targetActor, hpBefore, event.targetHp, hpMax);
+          } else {
+            this.animateTargetHp(event.targetId, hpBefore, event.targetHp, hpMax);
+          }
           this.playSfx(
             event.backstab ? BATTLE_ASSET_KEYS.sfx.backstab : BATTLE_ASSET_KEYS.sfx.hit,
             event.backstab ? 1 : 0.85,
@@ -4173,20 +4200,46 @@ export class BattleCh01Scene extends UIScene {
         },
         () => {
           if (!this.lifecycle.isLive(this.runId)) return;
+          // 帝心所钟代承：收势时挡刀友方退回自己的槽位（reduced 下 `returnToSlot` 原地同步回调），
+          // 与玩家回位（或解离突刺留位等落点）一起收尾：两边都完成才 `next()` 一次。
+          const tasks: Array<(done: () => void) => void> = [];
           if (holdsForLanding) {
             // 停在目标身旁，等玩家选落点（`post-move` 再从当前位置落地）。
             this.playerStrikeHold = { homeSlot: event.from };
             this.setHoldGhost(true);
+          } else {
+            tasks.push((done) => this.returnToSlot(actor, event.from, done));
+          }
+          if (redirectPlan && targetActor) {
+            tasks.push((done) => this.returnToSlot(targetActor, event.targetSlot, done));
+          }
+          if (tasks.length === 0) {
             next();
             return;
           }
-          this.returnToSlot(actor, event.from, next);
+          let remaining = tasks.length;
+          const finishOne = (): void => {
+            remaining -= 1;
+            if (remaining === 0) next();
+          };
+          for (const task of tasks) task(finishOne);
         },
       );
     };
 
-    this.lungeToStrike(actor, event.targetSlot, swing, {
-      dashMs: dissolve ? 95 : 115,
+    // 挡刀友方与玩家同一拍起跑、先落位（同 duration 但先创建 tween，onComplete 在前），
+    // 保证命中帧时它已经在玩家刀锋与蒋妃之间。
+    if (redirectPlan && blockerActor && !this.reduced) {
+      this.moveActorFeet(
+        blockerActor,
+        redirectPlan.intercept,
+        Math.min(DIXIN_INTERCEPT.enterMs, dashMs),
+        'Quad.easeOut',
+        () => {},
+      );
+    }
+    this.lungeToStrike(actor, redirectPlan && intendedSlot !== null ? intendedSlot : event.targetSlot, swing, {
+      dashMs,
       trail: dissolve ? 3 : 1,
       speedLines: dissolve,
     });
@@ -4447,47 +4500,88 @@ export class BattleCh01Scene extends UIScene {
   ): void {
     const targetActor = this.enemyActorFor(event.targetId);
     this.markUnitAndSourceKnown(event.targetId, event.redirectedFrom);
-    const point =
-      targetActor?.headPoint ?? {
-        x: this.layout.slots[event.targetSlot].x,
-        y: this.layout.slots[event.targetSlot].y - 180,
-      };
-    // 帝心所钟：面粉包砸的是实际承伤者（event.targetId/point），蒋妃与承伤者之间画金色护持链与代承小标。
-    if (event.redirectedFrom) {
-      const source = this.unitById(event.redirectedFrom);
-      const sourcePoint = source ? this.layout.slots[source.slot] : null;
-      if (sourcePoint) this.playDixinGuardFx(sourcePoint, point);
-      this.lastRedirect = {
-        from: event.redirectedFrom,
-        to: event.redirectedTo ?? event.targetId,
-      };
-      this.syncHud();
-    }
-    targetActor?.flash(0xffffff, 70);
-    this.playSfx(BATTLE_ASSET_KEYS.sfx.hit, 0.8);
-    hitBurst(this, point.x, point.y + 30, {
-      color: 0xf2c98b,
-      reduced: this.reduced,
-      seed: this.seed + event.amount,
-      depth: LAYERS.effects + 8,
-    });
-    this.floatNumber(`-${event.amount}`, point.x, point.y - 8, GOLD, '面粉包');
-    if (event.critDown > 0) {
-      this.floatLabel(`暴击 −${event.critDown}`, point.x, point.y - 58, MUTED);
-    }
-    const enemy = this.state.enemies.find((unit) => unit.id === event.targetId);
-    this.animateTargetHp(
-      event.targetId,
-      Math.min(enemy?.maxHp ?? Number.POSITIVE_INFINITY, event.targetHp + event.amount),
-      event.targetHp,
-      enemy?.maxHp ?? event.targetHp + event.amount,
-    );
-    if (event.targetHp <= 0 && this.state.enemies.some((unit) => unit.hp > 0)) {
-      this.time.delayedCall((this.reduced ? 60 : 220) / this.actionSpeed, () => {
-        if (this.lifecycle.isLive(this.runId)) targetActor?.die({ reduced: this.reduced, speed: this.actionSpeed, player: false });
+    // 帝心所钟代承（邮件 uid=293）：面粉包同样先飞向原选中的蒋妃方向；
+    // 实际承伤友方从自己的槽位移到「玩家 → 蒋妃」飞行线上拦下这一下（reduced 原地不动），随后回位。
+    const intendedSlot = event.redirectedFrom
+      ? (this.unitById(event.redirectedFrom)?.slot ?? null)
+      : null;
+    const redirectPlan =
+      intendedSlot !== null
+        ? planDixinRedirectAnimation({
+            from: this.layout.slots[this.playerUnit().slot],
+            intended: this.layout.slots[intendedSlot],
+            spacing: this.layout.spacing,
+          })
+        : null;
+    const impact = (): void => {
+      if (!this.lifecycle.isLive(this.runId)) return;
+      // 命中点取挡刀友方此刻的头顶（已移到飞行线上；reduced 原地不动）。
+      const point =
+        targetActor?.headPoint ?? {
+          x: this.layout.slots[event.targetSlot].x,
+          y: this.layout.slots[event.targetSlot].y - 180,
+        };
+      // 帝心所钟：面粉包砸的是实际承伤者（event.targetId/point），蒋妃与承伤者之间画金色护持链与代承小标。
+      if (event.redirectedFrom) {
+        const source = this.unitById(event.redirectedFrom);
+        const sourcePoint = source ? this.layout.slots[source.slot] : null;
+        if (sourcePoint) this.playDixinGuardFx(sourcePoint, point);
+        this.lastRedirect = {
+          from: event.redirectedFrom,
+          to: event.redirectedTo ?? event.targetId,
+        };
+        this.syncHud();
+      }
+      targetActor?.flash(0xffffff, 70);
+      this.playSfx(BATTLE_ASSET_KEYS.sfx.hit, 0.8);
+      hitBurst(this, point.x, point.y + 30, {
+        color: 0xf2c98b,
+        reduced: this.reduced,
+        seed: this.seed + event.amount,
+        depth: LAYERS.effects + 8,
       });
+      this.floatNumber(`-${event.amount}`, point.x, point.y - 8, GOLD, '面粉包');
+      if (event.critDown > 0) {
+        this.floatLabel(`暴击 −${event.critDown}`, point.x, point.y - 58, MUTED);
+      }
+      const enemy = this.state.enemies.find((unit) => unit.id === event.targetId);
+      const hpBefore = Math.min(
+        enemy?.maxHp ?? Number.POSITIVE_INFINITY,
+        event.targetHp + event.amount,
+      );
+      const hpMax = enemy?.maxHp ?? event.targetHp + event.amount;
+      if (redirectPlan && targetActor) {
+        // 代承命中：血条下降画在挡刀友方（拦截位置）头顶，选中目标（蒋妃）的血条保持不动。
+        this.animateRedirectTargetHp(targetActor, hpBefore, event.targetHp, hpMax);
+      } else {
+        this.animateTargetHp(event.targetId, hpBefore, event.targetHp, hpMax);
+      }
+      if (event.targetHp <= 0 && this.state.enemies.some((unit) => unit.hp > 0)) {
+        this.time.delayedCall((this.reduced ? 60 : 220) / this.actionSpeed, () => {
+          if (this.lifecycle.isLive(this.runId)) targetActor?.die({ reduced: this.reduced, speed: this.actionSpeed, player: false });
+        });
+      }
+      const afterImpact = (): void => {
+        if (!this.lifecycle.isLive(this.runId)) return;
+        if (redirectPlan && targetActor) {
+          this.returnToSlot(targetActor, event.targetSlot, next);
+        } else {
+          next();
+        }
+      };
+      this.time.delayedCall((this.reduced ? 100 : 160) / this.actionSpeed, afterImpact);
+    };
+    if (redirectPlan && targetActor && !this.reduced) {
+      this.moveActorFeet(
+        targetActor,
+        redirectPlan.intercept,
+        DIXIN_INTERCEPT.enterMs,
+        'Quad.easeOut',
+        impact,
+      );
+    } else {
+      impact();
     }
-    this.time.delayedCall((this.reduced ? 100 : 320) / this.actionSpeed, next);
   }
 
   private animateEnemyFace(
@@ -5292,6 +5386,61 @@ export class BattleCh01Scene extends UIScene {
       displayWidth: Math.max(1, (barWidth - 2) * ratio(newHp)),
       duration: 360,
       ease: 'Cubic.easeOut',
+    });
+  }
+
+  /**
+   * 帝心所钟代承命中：在实际承伤友方头顶画一条**临时血条**（旧值→新值），落在它此刻的
+   * 拦截位置；选中目标（蒋妃）自己的名牌与血条保持不动（蒋妃 HP 不变、不掉血）。
+   * 播完自动淡出；reduced 只留静态短显，不移动。
+   */
+  private animateRedirectTargetHp(
+    actor: BattleActor,
+    oldHp: number,
+    newHp: number,
+    maxHp: number,
+  ): void {
+    const head = actor.headPoint;
+    const barWidth = 130;
+    const barHeight = 10;
+    const x = head.x - barWidth / 2;
+    const y = head.y - 20;
+    const ratio = (hp: number): number =>
+      Math.max(0, Math.min(1, hp / Math.max(1, maxHp)));
+    const bg = this.add.graphics().setDepth(LAYERS.effects + 19);
+    bg.fillStyle(INK, 0.82);
+    bg.fillRoundedRect(x, y, barWidth, barHeight, 3);
+    bg.lineStyle(1, GOLD, 0.45);
+    bg.strokeRoundedRect(x, y, barWidth, barHeight, 3);
+    const fill = this.add
+      .rectangle(x + 1, y + barHeight / 2, 1, barHeight - 2, DANGER, 0.95)
+      .setOrigin(0, 0.5)
+      .setDepth(LAYERS.effects + 20);
+    fill.setDisplaySize(Math.max(1, (barWidth - 2) * ratio(oldHp)), barHeight - 2);
+    const vanish = (): void => {
+      bg.destroy();
+      fill.destroy();
+    };
+    if (this.reduced) {
+      fill.setDisplaySize(Math.max(1, (barWidth - 2) * ratio(newHp)), barHeight - 2);
+      this.time.delayedCall(180, vanish);
+      return;
+    }
+    this.tweens.add({
+      targets: fill,
+      displayWidth: Math.max(1, (barWidth - 2) * ratio(newHp)),
+      duration: 360,
+      ease: 'Cubic.easeOut',
+      onComplete: () => {
+        this.tweens.add({
+          targets: [bg, fill],
+          alpha: 0,
+          duration: 260,
+          delay: 420,
+          ease: 'Quad.easeOut',
+          onComplete: vanish,
+        });
+      },
     });
   }
 

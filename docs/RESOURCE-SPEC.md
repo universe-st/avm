@@ -519,3 +519,19 @@ UI 只认 `LoadState`（`src/assets/types.ts`）：
   立物总数不变（75 件 / 15 种），接地底座探针 87 格、可走 2390 不变；`tools/compose-kunning-map.py` 新增 `prop_anchor_x_src()`。
 - **描边**：`FieldGardenStandeeOutlineDef` 新增可选 `skipNames`；`KUNNING_STANDEE_OUTLINE` 跳过 `hedge / tree-bloom / tree-bare / peony / peony-white / hosta / reeds`。
 - `pnpm assets:scan` 512 文件 → `pnpm assets:check` 505 key / 505 URL 通过（仅剩历史既有未引用提示 `cining/silk-2.webp`）。
+
+## 2026-12-31 Q 版主角行走帧肤色校准资源变更（邮件 uid=290）
+
+- 无新增 key / bundle / 文件，仅覆盖重出 16 个行走成品（尺寸、帧数、格式、alpha 不变）：
+  `assets/img/character/ch01/q/zhou_q_walk_<8 向>.webp`（仍 3360×400×20，WebP q92，310–385KB）
+  与 `assets/img/character/ch01/q/crouch/zhou_crouch_walk_<8 向>.png`（仍 1920×400×8，无损 PNG，374–564KB）。
+- 调色工具 `tools/calibrate-zhou-walk-skin.py`；改前原件备份 `assets-src/character/ch01/q/skin-tone/originals/`，
+  manifest `assets-src/character/ch01/q/skin-tone/manifest.json`；`pnpm assets:scan` 后 `catalog.gen.json` 同步最新字节数。
+- 详见 `docs/ASSET-CREDITS.md` §59、`docs/ART-STYLE.md` §10、护栏 `test/zhou-walk-skin-tone.test.ts`。
+
+## 2026-12-31 蒋妃 8 向行走素材重生成资源变更（端正步态 v2，用户对话任务）
+
+- 无新增 key / bundle / 文件，仅覆盖重出 8 个行走 sheet：`assets/img/character/kunning/jiangfei/walk_{down,up,left,right,down_left,down_right,up_left,up_right}.webp`（仍 4032×400 = 18 帧×224×400，WebP q92，共 3,540,850 B；`KUNNING_WALK_FRAME`、8 向站立静态图、探索/战斗代码不变）。
+- 来源：游戏素材大师 sprite 项目 `pmy8qfxxe036485` 新生成 8 段视频（7 向直接采用；`up_right` 新视频漂成侧脸未采用，改取新 `up_left` 逐帧镜像，与静态 `jiangfei_up_right.png` 同源）；抽帧工具 `tools/kunning-assets/build_walk_sheets.py`（`--mirror-map "up_right=up_left"`），质检 `tools/kunning-assets/check_jiangfei_walk.py`，护栏 `test/kunning-jiangfei-walk.test.ts`。
+- 清单 `assets-src/kunning/jiangfei-manifest.json` 同步新 `videoTaskId`/sha256/cycle/quality；raw mp4（约 180MB）留本机 `assets-src/kunning/jiangfei/raw/`，已 gitignore 不入库。
+- `pnpm assets:scan` 512 文件 → `pnpm assets:check` 505 key / 505 URL 通过（仅剩历史既有未引用提示 `cining/silk-2.webp`）；详见 `docs/ASSET-CREDITS.md` §61、`docs/KUNNING-IMPLEMENTATION.md` §22。

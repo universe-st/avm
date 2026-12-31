@@ -26,7 +26,7 @@
 | 机关/水系 | [kunning-puzzles.ts](../src/world/kunning-puzzles.ts) 1535 行 + [kunning-waterworks.ts](../src/world/kunning-waterworks.ts) 260 行 | [cining-puzzles.ts](../src/world/cining-puzzles.ts) 979 行 | 代码重合 0%，只复用 `CiningLionVisual` 与配色/纹理；水系与门扇全自写 |
 | 状态/存档 | [kunning-state.ts](../src/app/kunning-state.ts) 479 行 + [kunning-save.ts](../src/app/save/kunning-save.ts) | [cining-state.ts](../src/app/cining-state.ts) 430 行 + [cining-save.ts](../src/app/save/cining-save.ts) | 同构镜像：sanitize/read/write/carry/chestOpened 按前缀再写一遍 |
 | 剧情/任务 | [ch01-kunning.ts](../src/story/ch01-kunning.ts) + [kunning-beat-timeline.ts](../src/world/kunning-beat-timeline.ts) + [kunning-guide-plan.ts](../src/map/core/kunning-guide-plan.ts) | 慈宁宫剧本/任务定义 | `KunningBeatTimeline` 仅坤宁宫有；任务文案一部分在 guide-plan、一部分硬编码在场景 `kunningQuestViews()`，没有统一数据真值 |
-| 模态 UI | [kunning-leave-modal.ts](../src/ui/kunning-leave-modal.ts)、[kunning-ending-card.ts](../src/ui/kunning-ending-card.ts)、[kunning-edict-modal.ts](../src/ui/kunning-edict-modal.ts) | [kitchen-modals.ts](../src/ui/kitchen-modals.ts) | 确认框只差文案也另写了一个 modal 文件 |
+| 模态 UI | kunning-leave-modal.ts（已移除，0.1.143：坤宁宫南门改为直接返回、不再二次确认）、[kunning-ending-card.ts](../src/ui/kunning-ending-card.ts)、[kunning-edict-modal.ts](../src/ui/kunning-edict-modal.ts) | [kitchen-modals.ts](../src/ui/kitchen-modals.ts) | 确认框只差文案也另写了一个 modal 文件 |
 | 区域地图规格 | [kunning-map.ts](../src/ui/kunning-map.ts) | cining-map / cining-map-model | 各自拼分区/标记；0.1.133 的“格坐标再乘 tileSize 卡死 3.5s”就出在这条独立坐标链 |
 
 已真正复用的部分：地图核心（vision / collision / cover / stealth / exposure / alarm / patrol / room / kitchen-movement）、`CiningFog`、`ExploreAttackController`、`explore-entry-anchor`、`CiningLionVisual`、`CiningEnemyActor`/`CiningDisguiseBody`、`chest-field`+`ChestView`、`DialoguePlayer`、`AreaMapController`、`ExploreAlertBar`、任务追踪、`dream-warp`、存档框架、战斗核心与数值模板。
@@ -134,7 +134,7 @@ type BeatDef =
 | --- | --- |
 | [ch01-kunning-scene.ts](../src/scenes/ch01-kunning-scene.ts)、[ch01-cining-scene.ts](../src/scenes/ch01-cining-scene.ts)、[ch01-kitchen-scene.ts](../src/scenes/ch01-kitchen-scene.ts) | 统一进 `src/explore/explore-scene.ts`；三者各剩 3–10 行薄壳（`mapId = 'kunning'` 等） |
 | [kunning-hud.ts](../src/ui/kunning-hud.ts) + [cining-hud.ts](../src/ui/cining-hud.ts) | 合成 `src/ui/explore-hud.ts`；功能键由 feature 声明 `extraActions` 槽位 |
-| [kunning-leave-modal.ts](../src/ui/kunning-leave-modal.ts)、[kunning-ending-card.ts](../src/ui/kunning-ending-card.ts)、[kunning-edict-modal.ts](../src/ui/kunning-edict-modal.ts) | `src/ui/explore-modals.ts` 的通用确认/卡片/图查看弹窗，地图只给文案与图 key |
+| kunning-leave-modal.ts（已移除，0.1.143：南门直接返回不再确认）、[kunning-ending-card.ts](../src/ui/kunning-ending-card.ts)、[kunning-edict-modal.ts](../src/ui/kunning-edict-modal.ts) | `src/ui/explore-modals.ts` 的通用确认/卡片/图查看弹窗，地图只给文案与图 key |
 | [kunning-garden.ts](../src/world/kunning-garden.ts) + [cining-garden.ts](../src/world/cining-garden.ts) + [kunning-overhead.ts](../src/world/kunning-overhead.ts) + [cining-overhead.ts](../src/world/cining-overhead.ts) | `features/garden/` 一个 `FieldGarden`，地图只给 `GardenDef` 数据（坤宁宫的莲簇/宫灯晕变可选配置项） |
 | [kunning-enemies.ts](../src/world/kunning-enemies.ts) + [cining-enemies.ts](../src/world/cining-enemies.ts) + [kunning-enemy-rules.ts](../src/map/core/kunning-enemy-rules.ts) + [cining-enemy-rules.ts](../src/map/core/cining-enemy-rules.ts) + [cining-enemy-roles.ts](../src/map/core/cining-enemy-roles.ts) + [cining-enemy-reconcile.ts](../src/map/core/cining-enemy-reconcile.ts) + [cining-enemy-echo.ts](../src/map/core/cining-enemy-echo.ts) | `features/enemies/` 一个 `FieldEnemies` 基体 + 可插拔能力：`disguise`、`respawn`、`story-guards`、`flower-identity`、`key-carrier`、`echo`、`yield`（坤宁宫蒋妃让路）；地图用配置开/关 |
 | [kunning-puzzles.ts](../src/world/kunning-puzzles.ts) + [kunning-waterworks.ts](../src/world/kunning-waterworks.ts) + [cining-puzzles.ts](../src/world/cining-puzzles.ts) + [kunning-puzzle.ts](../src/map/core/kunning-puzzle.ts) + [cining-puzzle.ts](../src/map/core/cining-puzzle.ts) + [cining-bridge-geometry.ts](../src/map/core/cining-bridge-geometry.ts) + [cining-puzzles-art.ts](../src/world/cining-puzzles-art.ts) + [cining-lion-art.ts](../src/world/cining-lion-art.ts) + [cining-lion-turn.ts](../src/world/cining-lion-turn.ts) | 拆成 `features/lion-waterway`（N 狮、初值/正解、环形接龙或直入池由配置决定）、`palace-gate`（复用竖向门扇绘制）、`barrier`、`bridge-seat`、`mirror-door`、`bell-door`、`key-door`；美术类与配色/纹理继续共用 |
@@ -169,7 +169,7 @@ type BeatDef =
 ### Phase 1 · UI / 状态 / 剧情基础去重（低风险）
 
 1. `src/ui/explore-hud.ts` 合并两份 HUD（坤宁宫仅多 3 个可选字段，保留为可选模型字段）；新增 `extraActions` 槽位机制；删 `kunning-hud.ts`、`cining-hud.ts`。
-2. `src/ui/explore-modals.ts` 通用确认/卡片/看图弹窗；`kunning-leave-modal.ts`、`kunning-ending-card.ts`、`kunning-edict-modal.ts`、`kitchen-modals.ts` 的确认框改调通用组件，删除私有 modal 文件。
+2. `src/ui/explore-modals.ts` 通用确认/卡片/看图弹窗；`kunning-leave-modal.ts`（已移除，0.1.143：坤宁宫南门改为直接返回、不再弹二次确认）、`kunning-ending-card.ts`、`kunning-edict-modal.ts`、`kitchen-modals.ts` 的确认框改调通用组件，删除私有 modal 文件。
 3. `src/explore/state.ts` + `RunStateV1.maps`：通用快照 sanitize/read/write/carry；**直接删除旧 `run.cining` / `run.kunning` 字段与专属读写方法**（用户拍板不兼容旧档；旧档读入时按无进度新快照处理）；`SAVE_MODULES`、`scene-keys` 等从注册表派生。
 4. `src/story/beat-timeline.ts` 通用化 `KunningBeatTimeline`；`battle/kunning-scene-plan.ts` 与测试迁到新时间线后删 `planKunningSegment`。
 5. `src/explore/guide-plan.ts` + 阶段表：坤宁宫目标/任务文案与完成项标题移入 `src/story/ch01-kunning.ts` 数据，删场景内硬编码任务行与 `KUNNING_OBJECTIVES` 兼容表；慈宁宫阶段表同格式。

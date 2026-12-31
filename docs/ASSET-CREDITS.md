@@ -2004,13 +2004,13 @@ v2 起改成每人一张、纯绿幕底（方便抠像），替换原来的 2×2
 | 战斗头像 | `public/assets/img/character/battle/heads/head_jiangfei.png` | 128×128 RGBA 预裁透明圆，四周 6px 透明边，圆外 α=0 | 25,140 | `8b8430c77d8c396c` |
 | 战斗舞台 | `public/assets/img/battle/ch01/kunning_court.webp` | 720×1280 WebP q92，安全区 x80..640,y600..1160（560×560，无人物/文字/高对比物件） | 182,512 | `bd2bdb0d507f3f35` |
 | 手谕特写 | `public/assets/img/kunning/edict_clue.png` | 640×800 RGB PNG；上半部伪书法区 r=11 高斯+feather42 柔化；朱砂爱心/水蓝水花弧线零改动 | 646,257 | `8cac401ea157f70c` |
-| BGM | `public/assets/audio/bgm/ch01_kunning_boss.mp3` | 113.952s，128kbps CBR 48kHz 立体声 MP3，−16.4 LUFS，TP −2.5 dBFS，LRA 3.9 LU | 1,823,481 | `31d688d5b863ead8` |
+| BGM | `public/assets/audio/bgm/ch01_kunning_boss.mp3` | 113.952s，128kbps CBR 48kHz 立体声 MP3，−16.4 LUFS，TP −2.5 dBFS，LRA 3.9 LU（v1 圆舞曲版；2026-12-31 战斗重制见 §60） | 1,823,481 | `31d688d5b863ead8` |
 | SFX·泉水叮咚 | `public/assets/audio/sfx/kunning_water_chime.mp3` | 1.368s，mono 24kHz 112.3kbps CBR，峰值 −3.0 dBFS，I −25.0 LUFS | 19,197 | `b71634283776e03b` |
 | SFX·水心成形 | `public/assets/audio/sfx/kunning_heart_form.mp3` | 1.92s，mono 24kHz 112.2kbps，峰值 −3.3 dBFS，I −17.8 LUFS | 26,925 | `135a52c898071fc4` |
 | SFX·心防碎散 | `public/assets/audio/sfx/kunning_barrier_shatter.mp3` | 1.272s，mono 24kHz 112.3kbps，峰值 −4.4 dBFS，I −21.2 LUFS | 17,853 | `7a124ce0803dfc6b` |
 | SFX·宫门缓开 | `public/assets/audio/sfx/kunning_gate_open.mp3` | 1.92s，mono 24kHz 112.2kbps，峰值 −3.0 dBFS，I −21.0 LUFS | 26,925 | `3a82161dbe476b86` |
 
-源文件留档：`assets-src/audio/ch01_kunning_boss_source.mp3`（选中候选 B 的 320kbps MP3 归档，4,594,809 B）、`assets-src/audio/ch01_kunning_boss_source_raw.m4a`（Suno 原样下载，2,101,822 B）、`assets-src/kunning/jiangfei/raw/`（Seedream 原图候选、turn 32 帧、8 条行走 mp4、两条技能序列原始 12 帧与视频、v2 弃稿）。`.evidence/kunning-assets/` 保留全部候选板/联络板：`preview-portrait.png`（深/浅/棋盘）、`preview-jiangfei-sprites.png`、`preview-fx-sfx.png`、`preview-bgm.png`、`preview-stage-edict.png`、`walk-contact.png`、`attack-contact.png`、`static-board.png`、`turn-contact.png`、`turn-selected-final.png`、`turn-diagonals.png`、`head-preview.png`、`edict-board.png`、`stage-safe-zone.png`。
+源文件留档：`assets-src/audio/ch01_kunning_boss_source.mp3`（现行 v2 战斗版选中候选 B 的 320kbps MP3 归档，4,579,449 B）、`assets-src/audio/ch01_kunning_boss_source_raw.m4a`（现行 v2 Suno 原样下载，1,970,495 B）；v1 圆舞曲源保留为 `assets-src/audio/ch01_kunning_boss_source_v1_waltz.mp3`（4,594,809 B）与 `ch01_kunning_boss_source_v1_waltz_raw.m4a`（2,101,822 B）、`assets-src/kunning/jiangfei/raw/`（Seedream 原图候选、turn 32 帧、8 条行走 mp4、两条技能序列原始 12 帧与视频、v2 弃稿）。`.evidence/kunning-assets/` 保留全部候选板/联络板：`preview-portrait.png`（深/浅/棋盘）、`preview-jiangfei-sprites.png`、`preview-fx-sfx.png`、`preview-bgm.png`、`preview-stage-edict.png`、`walk-contact.png`、`attack-contact.png`、`static-board.png`、`turn-contact.png`、`turn-selected-final.png`、`turn-diagonals.png`、`head-preview.png`、`edict-board.png`、`stage-safe-zone.png`。
 
 ### 51.2 生成 job 摘要
 
@@ -2064,7 +2064,7 @@ v2 起改成每人一张、纯绿幕底（方便抠像），替换原来的 2×2
 - **`kunning_court.webp`**（`tools/kunning-assets/build_stage.py`）：Seedream 5.5 1440×2560 原画（`img-00`）→ LANCZOS 720×1280 → 饱和度 0.90、轻微暖调（R×1.025/B×0.975）、整体压暗 ×0.80、径向暗角最多 −24%、走廊带（y 430–1275）在 560×560 安全区（x80..640,y600..1160）外侧柔化再压暗 17%、上下边缘 10% 压边 → WebP q92 182,512 B。**QA `stage-qa.json`**：安全区亮度均值 0.321/std 0.134、高频平均梯度 0.0154（低对比干净），整图亮度均值 0.345；安全区内无人物/文字/石狮/灯笼/图案，仅宫砖地面与两侧极少量水面/石栏过渡（预览 `stage-safe-zone.png` 黄框）。原画完整保留顶部宫墙金瓦、六狮泉池、宫灯、暖金粉霞光。
 - **`edict_clue.png`**（`tools/kunning-assets/build_edict.py`）：Seedream 5.5 1024×1280 原画（`img-01`）→ 上半部伪书法区（x20..1004,y110..590）GaussianBlur r=11 + 42px 羽化蒙版，把 AI 乱码字形晕成不可辨识的「模糊半句情话」墨痕；中段浓墨团/涂改线保留；右下角朱砂重描爱心与水蓝溅水弧线、淡墨滴痕完全不动 → LANCZOS 640×800 PNG。**QA `edict-qa.json`**：爱心区 diff=0.0、水花区 diff=0.0、文字区 diff=36.15（确实被柔化）；朱砂红像素 19,700、水蓝像素 381；已肉眼复核心形明显、水花弧线明显、上半部无可读汉字/无乱码、无「六狮/喷泉/爱心阵」等解法文字。
 
-### 51.8 BGM《小皇帝的心事》（G）
+### 51.8 BGM《小皇帝的心事》（G，v1 圆舞曲版；2026-12-31 邮件 uid=294 战斗重制见 §60）
 
 - **参考曲**：`~/.dsh/game-material-master/music-jobs/amwh4v9l6c392d6/job.json`《小皇帝的早朝》（金殿过场 BGM）——Suno `chirp-v6`，Suno 返回 118.8s，`settings/tags` 关键：`instrumental, Chinese palace court comedy, guofeng, playful ceremonial march, 116 BPM, 4/4, bright suona, plucked pipa, guzheng, dizi flute, low tanggu drum, woodblock, bianzhong bells...`，style_weight 0.7、duration 120、is_max_mode true。
 - **变调版设计**：同题材诙谐宫廷古风 + 五声调式骨架；由庄严滑稽转向少年皇帝暗恋的轻快俏皮「心跳圆舞感」；100–112 BPM（设 104 BPM / 3/4 圆舞律动）、轻快俏皮木鱼 + 轻鼓点 + 似心跳小鼓、琵琶轮指/古筝/笛子主奏、暖金粉霞感、可循环、instrumental、约 100–125s；负向：vocals, choir, spoken word, epic orchestra, heavy rock, sad, dark, slow, ambient drone, rap。完整 prompt/note/tags/params 见 manifest §bgm 与 `jobs/music-amy8q9b4w07cc6c.json`。**无音频 cover/参考音频输入**（Suno custom 文本生成），不保证与原曲同旋律动机，只保证同风格/同调式设定下重新生成；Suno 标题为生成参数自带，非人工命名。
@@ -2271,3 +2271,155 @@ v2 起改成每人一张、纯绿幕底（方便抠像），替换原来的 2×2
 `FieldGardenStandeeOutlineDef` 新增可选 `skipNames`；`KUNNING_STANDEE_OUTLINE` 跳过
 `hedge / tree-bloom / tree-bare / peony / peony-white / hosta / reeds`（树冠、花、草、芦苇、绿篱），
 硬质器物（花缸 / 香炉 / 瑞鹤 / 宫灯 / 石凳 / 井栏 / 假山 / 纸堆）保留 1 源 px 描边。慈宁宫仍不传 `standeeOutline`，不受影响。
+
+## 59. Q 版主角行走帧整身配色校准（2026-12-31，邮件 uid=290，无新增 AI 生成）
+
+> 用户反馈（邮件 290）：第一次「主角在移动时，皮肤颜色有明显的变化（颜色变深），请通过调色等手段解决，让玩家感觉不到。」；
+> 同一封邮件追加「主角行走的时候衣服也有些变色。」截图显示慈宁宫行走朝左时脸/脖子发暗发黄，白衬衫发灰发紫、深蓝裤子发黑、白鞋发灰发紫。
+
+### 59.1 根因与范围
+
+- 运行时 `src/explore/explore-scene.ts` / `src/scenes/ch01-dorm-scene.ts` 的 Q 版主角**没有 `setTint` 或叠色层**（真 Chromium 探针：
+  站立 `img.char.ch01.q.left`、行走 `img.char.ch01.q.walk_left` 的 `tintTopLeft` 均为 `0xffffff`、alpha=1）。
+- 偏差来自源素材：Q 版行走帧是另一次生成/抽帧，**皮肤与整套服饰、头发、描边**的颜色分布都偏离站立图。
+  修复前用固定区域掩码量站立 vs 每帧行走（RGB 各通道均值差，单帧最大绝对值）：
+  皮肤 **22.09**（普通 up G −19.4）、衬衫 **35.5**、蓝领条 **36.1**、裤子 **38.7**（down 裤子 R −37、G −18.6、B −34.5）、白鞋 **33.8**、头发 3.1。
+- 方向间天然有明暗差（朝上背影皮肤本就比朝下暗），所以**不统一成一个全局色号**：每个朝向各自以该朝向站立图为基准。
+- 覆盖 `public/assets/img/character/ch01/q/zhou_q_walk_<dir>.webp`（8 向×20 帧，3360×400）
+  与 `public/assets/img/character/ch01/q/crouch/zhou_crouch_walk_<dir>.png`（8 向×8 帧，1920×400），共 16 个文件。
+
+### 59.2 调色方法（`tools/calibrate-zhou-walk-skin.py`，可复现、幂等）
+
+1. **实心前景 / 区域**：只处理 alpha ≥ 200 的实心像素；alpha < 200 的半透明边缘、阴影保持原字节（alpha 逐字节不变）。
+   背景 alpha=0 不动。皮肤掩码沿用原规则（alpha>200、R>G+10、G>B+8、R−B>30、饱和度 0.10–0.80）。
+2. **皮肤**：沿用已验证的 CIELAB 亮度 25 点分位数 + 按亮度分 8 档的 a*/b* 9 点分位数匹配（保留原皮肤容差 2.5/3.5）。
+3. **整体服饰/头发/描边两段法**：非皮肤实心前景先做整体 Lab 三通道 25 点分位数粗对齐到站立图；再按
+   「头 0–0.34 / 上身 0.34–0.65 / 腿 0.65–0.86 / 脚 0.86–1（bbox 归一化 y）× 明/蓝/深色」拆成 10 个互不重叠 cell
+   （头、上身深/蓝/浅、腿描边/浅/裤、脚浅/蓝饰/深），**每个 cell 分别匹配站立图同 cell 的 Lab 分位数**。
+   分区避免仅靠颜色把行走帧里「很暗的深蓝裤子」误判成黑描边，也避免淡紫衬衫阴影被误判成蓝领条；分位数曲线映射不重采样，不出现色阶断层。
+4. **RGB 均值对齐**：Lab 边缘分布一致不等于饱和深蓝的 RGB 均值一致，各 cell 与皮肤再以站立图同区域 RGB 均值做 ≤3 轮的小幅整体平移（只作用该 cell 像素），保证量化与目视一致。
+5. **绿幕溢色清理**：皮肤外缘 3px 内黄绿色溢色（R≈G、G−B≥25、R−G≤30、R≥90）保留明度、色度取站立图同亮度肤色中位曲线；只改色度。
+6. **编码回读闭环**：WebP q92 的 4:2:0 色度下采样会把皮肤/白衬衫/深蓝裤/白鞋/头发/蓝领条的区域均值再拉偏 1–4；
+   工具对成品解码回读，逐帧在 skin/hair/shirt/trim/pants/shoes 六个固定区域上做小幅 RGB 补偿直到残差 ≤0.6（PNG 无损也走同循环）。
+   WebP 不改无损，仍 `quality=92, method=6`（成品 310–385KB，与原件同量级）；PNG 保持无损 PNG（374–564KB）；尺寸/帧数/alpha 不变。
+7. **幂等 / 原件**：首次 `--apply` 把改前公共文件原样备份到 `assets-src/character/ch01/q/skin-tone/originals/{walk,crouch}/`；
+   以后每次 `--apply` 一律从 originals 重新生成（不会在已校准成品上叠加；重复运行逐字节一致）；
+   `assets-src/character/ch01/q/skin-tone/manifest.json` v2 记录 originals/outputs sha256 与容差/区域表。
+
+### 59.3 实测前后（16 个朝向，`--check --json`；区域掩码由原件结构 + 整体粗对齐固定，改前改后同一批像素）
+
+| 区域 | 修复前单帧最大偏差（16 向最大） | 修复后单帧最大 | 修复后整组均值最大 |
+| --- | --- | --- | --- |
+| skin | 22.09 | **0.62** | 0.35 |
+| hair | 3.10 | **1.28** | 0.67 |
+| shirt（白/浅上衣） | 35.50 | **0.79** | 0.39 |
+| trim（领口/袖口蓝条） | 36.10 | **3.47** | 2.09 |
+| pants（深蓝运动裤） | 38.70 | **2.81** | 1.16 |
+| shoes（白色鞋面主体） | 33.80 | **0.66** | 0.16 |
+
+- 容差：皮肤整组均值 ≤2.5 / 单帧 ≤3.5；hair/shirt/trim/pants/shoes 整组均值 ≤2.5 / 单帧 ≤5.0。16 个成品 alpha 与原件逐字节一致（alphaMaxDelta=0），shapePreserved=true。
+- 鞋蓝饰 `shoeAccent` 仅诊断（部分帧被腿/鞋姿态遮挡只剩 <20 像素，不设硬阈值）；鞋子硬护栏量白色鞋面主体 `shoes`。
+- 旧非 Q 版 `zhou_down.png` / `zhou_walk_<dir>.png`（64×96 / 4×128）：同一皮肤掩码实测最大差约 2.6，且当前探索/卧室已不用，未改。
+
+### 59.4 证据与护栏
+
+- 回归护栏 `test/zhou-walk-skin-tone.test.ts`（6 条）：调用 `--check --json`，断言 16 向 `ok`、格式/尺寸/帧数/alpha、
+  皮肤与 hair/shirt/trim/pants/shoes 每帧与整组容差、shirt/trim/pants/shoes 修复前确实 >5（整体 >30）、manifest v2 originals/outputs sha256 一致。
+- 真 Chromium 390×844 DPR2 慈宁宫预览（spot=24,32、hud=0，真实键盘方向键行走）：
+  `.evidence/email/290/before-*`（原版）与 `after-*`（整身校准后）包含站立朝左/行走朝左、站立朝下/行走朝下、潜行站立/行走；
+  局部放大并排板 `skin-tone-closeup-board.jpg`（前两列改前站立/行走，后两列改后站立/行走）与 `skin-tone-walk-before-after.jpg`；
+  `report-before.json` / `report-after.json` 记录真实 Sprite 纹理 key、tint、位置、console error=0、preview localStorage 不变。
+- 本轮无新增 AI 生成、无新 key、无计费；只覆盖重出上述 16 个行走文件，并 `pnpm assets:scan` 更新 catalog 字节数。
+
+## 60. 《小皇帝的心事》战斗重制（2026-12-31 邮件 uid=294，Suno chirp-v6，选候选 B）
+
+> 用户原话：「《小皇帝的心事》应该是战斗曲，但是没有战斗的节奏感，请重新生成。」
+> 目标：同一首蒋妃 Boss 曲（key/路径/曲名不变），从 v1 104 BPM 3/4 圆舞曲重制为 152 BPM 4/4 古风 Boss 战斗曲。
+
+### 60.1 生成参数与提示词
+
+- 工具：game_material 音乐模块（Suno `chirp-v6`，custom，instrumental，reviewMode auto；用户已明确要求重新生成，自主定稿）。
+- job `amybk5u1tded51b`（名「坤宁宫蒋妃 Boss 战斗曲《小皇帝的心事》重制」），generation `gmybk5wij406239`，task `aa3ea6fb-d00b-4d2e-a948-48de6928c54b`。
+- prompt：`《小皇帝的心事》战斗重制版：与《小皇帝的早朝》《小皇帝的心事》同一宫廷古风与五声调式骨架的少年皇帝主题，但把暗恋心事化作蒋妃 Boss 战的火力全开——执念与斗志化作 4/4 战鼓推进，压迫感强、节奏凌厉、紧张而热血。`
+- note：`游戏《刺客大战矿工》第一章·坤宁宫蒋妃 Boss 战专属 BGM 重制；纯音乐可循环，约 105–125 秒；4/4 拍、152 BPM，主战鼓/堂鼓/电子鼓点推进，持续紧张弦乐+琵琶轮指+古筝扫弦 ostinato，铜管/唢呐/笛子奏主题号角动机；保留小皇帝主题的俏皮机灵气质，但不再圆舞曲、不轻飘；结构：蓄势 intro → 爆发主题 → 循环收尾；不要人声/合唱/独白，不要慢歌/民谣/氛围长音/悲伤/平静/lo-fi。`
+- tags：`instrumental, Chinese guofeng boss battle, hybrid orchestral Chinese action, 152 BPM, 4/4, urgent driving battle drums, war drums tanggu, punchy electronic drum kit, distorted bass synth, tense staccato strings ostinato, pipa tremolo, guzheng sweeping riff, suona fanfare, dizi flute motif, brass stabs, heroic mischievous young emperor theme, dark pressure, high energy, loopable, modern game bgm production`
+- negative_tags：`vocals, choir, spoken word, slow, waltz, romantic ballad, soft, ambient drone, sad, calm, lo-fi`
+- params：title `小皇帝的心事`；duration 115；style_weight 0.85；weirdness_constraint 0.25；is_max_mode true；instrumental true；model chirp-v6。
+- 两首候选（均 title《小皇帝的心事》，Suno 报 114.0s）：
+  - A `song-82b54769-e717-4192-9985-759b43cf1367`（实际 114.0s，opus-in-m4a 1,922,788 B）
+  - B `song-df334cab-d474-4dd1-8737-2ca64eee4c99`（实际 114.4s，1,970,495 B）→ **选中**
+- 原始候选归档 `.evidence/email/294/candidates/songA.m4a`、`songB.m4a`（来自 `~/.dsh/game-material-master/music-jobs/amybk5u1tded51b/songs/`）。
+
+### 60.2 候选客观指标与选中理由（`tools/kunning-assets/analyze_bgm.py`）
+
+| 指标 | 旧 v1 成品（104 BPM 圆舞曲） | 新候选 A | 新候选 B（选中） |
+| --- | ---: | ---: | ---: |
+| 时长 / 编码 | 113.952s MP3 128k | 114.0s opus-in-m4a | 114.4s opus-in-m4a |
+| 主 BPM（onset 自相关） | 104.0 | 153.0 | **152.0** |
+| 节拍自相关 @最佳拍 | 0.601 | 0.591 | **0.709** |
+| 低频鼓（30–150Hz）包络主 BPM / 强度 | 104.5 / 0.296 | 77.0 / 0.634 | **152.0 / 0.618** |
+| 30–120Hz 能量占比 | 9.45% | 34.21% | 25.04% |
+| 2k–6k 能量占比 | 0.52% | 9.82% | 9.54% |
+| onset 密度 / 秒 | 3.05 | 4.25 | 4.31 |
+| 频谱质心 | 618.8 Hz | 857.7 Hz | 816.7 Hz |
+| integrated LUFS / TP | −16.4 / −2.5 | −14.2 / −0.1 | −13.7 / −1.6 |
+| LRA / 2s-RMS 动态范围 | 3.9 / 8.88 dB | 5.0 / 19.77 dB | 4.4 / 14.85 dB |
+
+- 选 **B**：主 BPM 152.0 正中设定目标 152 BPM，节拍自相关最强（0.709 vs A 0.591），低频鼓包络主峰锁在 152 BPM（A 偏半速 77 BPM）；4/4 律动更明确，同时具备 25% 低频鼓体量与 9.5% 高频瞬态、LRA 4.4 的段落起伏。A 低频更重（34.2%）但更偏半速重低音感；无人工试听，仅客观指标选优（auto 审核）。
+- 结构曲线（2s RMS）：B 前 14s 均 −18.7 dB → 主体均 −15.4 dB → 尾 14s 均 −14.2 dB（104s 峰值 −11.4 dB），末 2s 收至 −26.2 dB；旧版全程较平（2s RMS 范围 8.9 dB，B 为 14.9 dB）。
+
+### 60.3 母带与成品指标
+
+- `tools/kunning-assets/process_audio.py bgm`（更新新源/新统计路径 `.evidence/email/294/audio-stats.json`）：选中 B 原始 m4a → 归档为 `assets-src/audio/ch01_kunning_boss_source_raw.m4a`（1,970,495 B，sha256 `dcba4866d52bfc5fab88de20ee0c4ede6a6e580de6102409a5eb1576d50f00d7`）+ 320kbps MP3 `assets-src/audio/ch01_kunning_boss_source.mp3`（4,579,449 B，sha256 `5f48bc3ec0c1c2f1db90bd8b482317daacf7fa76b274c38bf8cdd857952b1b18`）；atrim 0.092–113.8s（节目 113.708s，去头 0.092s / 尾约 0.61s 静音尾音）、10ms 淡入、1.5s 淡出 → loudnorm 两遍（I=−16、TP=−1.0、LRA=7，linear）→ libmp3lame 128kbps CBR、48kHz、立体声、`-write_xing 0` → `public/assets/audio/bgm/ch01_kunning_boss.mp3`。
+- **成品**：113.736s，128.0 kbps CBR，48kHz 2ch，1,820,025 B，sha256 `ff3ac43e921fa1b27b9f301a6cb0d714a909801195e8974e74a778819c41a5a1`；**−16.3 LUFS、LRA 4.2 LU、TP −4.1 dBFS**（≤ −1）；首尾静音 0.028s / 0.333s，首 1s −21.0 dBFS / 尾 1s −46.1 dBFS，可循环。
+- 旧版 v1 圆舞曲源完整保留为 `assets-src/audio/ch01_kunning_boss_source_v1_waltz.mp3`（4,594,809 B，sha256 `2005f920ccb955ed77613115e8842d53ab3f4c5321b0b34a8e2e97b47f0ad11f`）和 `ch01_kunning_boss_source_v1_waltz_raw.m4a`（2,101,822 B，sha256 `d4ab9ebaf2753f8a79ff33a3d5a1cf9c7095608464994eee397abdf960a10cba`）；旧成品试听与指标留档 `.evidence/email/294/old_boss.mp3`、`analysis_final.json`。
+- 母带统计 `.evidence/email/294/audio-stats.json`、日志 `bgm-master.log`；对比图 `.evidence/email/294/analysis_final.png`；候选/旧版分析 `analysis_raw.json` / `analysis_raw.png` / `analysis_raw.log`。
+- 源母带（现行 `ch01_kunning_boss_source.mp3` / `_raw.m4a`、旧版 `_v1_waltz.mp3` / `_v1_waltz_raw.m4a`）只留本机 `assets-src/audio/`，已由 `.gitignore` 忽略不入库（体积大；成品 MP3 正常入库；试听样本在 `.evidence/email/294/old_boss.mp3` / `new_boss.mp3`）。
+
+### 60.4 接线与验证
+
+- key/路径/曲目 id 不变：`audio.bgm.ch01_kunning_boss` → `public/assets/audio/bgm/ch01_kunning_boss.mp3`，`bgm-tracks.ts` 的 `ch01KunningBoss` 注释更新为战斗重制说明；`src/assets/catalog.gen.json` 经 `pnpm assets:scan` 更新（bytes 1,820,025）。
+- 接线护栏保留：`battleEntryBgmId('battle.ch01.kunning.boss')==='ch01KunningBoss'`，其余 `battle.ch01.kunning*`（普通遭遇/突围）返回 undefined → `ch01Battle`；`test/battle-kunning-scene-wiring.test.ts` 增补 BGM_TRACKS key/label 与 bundle url 断言。
+- 真 Chromium 390×844 DPR2 预览 `battle.ch01.kunning.boss`：见 `.evidence/email/294/` 的 `verify-mail-294.mjs`、`report.json`、`boss-battle-390x844.png`（`__avmBgm.snapshot().currentId === 'ch01KunningBoss'`、资源 key `audio.bgm.ch01_kunning_boss`、console error 0、预览不写存档）。
+- 试听：老/新成品 `.evidence/email/294/old_boss.mp3` / `new_boss.mp3`；game_material 插件入口 `http://localhost/?dsh-gmm=1&module=music&job=amybk5u1tded51b&stage=generate`。
+
+## 61. 蒋妃 8 向行走素材重生成：端正步态 v2（2026-12-31，用户对话任务）
+
+> 用户原话：「蒋妃现在走路摇头晃脑的不好，请重新生成八方向素材，走路姿势要端正。」
+> 只重做 8 向行走帧，原 Q 版画风/服装/体型/8 向站立静态图、`KUNNING_WALK_FRAME`、探索/战斗代码均未改。
+
+### 61.1 生成（游戏素材大师 sprite 项目 `pmy8qfxxe036485`，auto 审核）
+
+- `runVideos({ regenerate: true })` 逐向重生成行走视频，8/8 ready（269.8s）；提示词见 `.evidence/jiangfei-walk/prompts-v2.json`（同步写入项目 `prompts.video` / `prompts.videoPerDirection`）：
+  固定机位、纯 `#00FF00` 绿幕、原 Q 版三头身/朱红金边宫装/高髻金钗步摇/淡金粉披帛；**抬头挺胸、上身挺直、双肩水平、头部端正稳定，不左右摆头/不摇头晃脑/不点头/不歪头/不低头/不仰头/不东张西望，视线平视前方**；原地稳健行走、双腿在裙下交替迈步、步幅适中、双臂自然小幅摆动、完整走 3–4 步；逐方向锁定朝向（back 无五官、四斜向 45°）。
+- 新 taskId：down `video-01a2cc15-6b79-7c64-ad7b-2ef73aba45a9`、up `…-6ad7-7e57-b053-f763cf2d4d9a`、left `…-64ae-7072-a8f0-daec36de1c31`、right `…-6e91-77f4-9d5c-9d0175ff8d2e`、down_left `…-6ddc-76e3-8028-efcdb666a9be`、down_right `…-7788-7ddd-87f8-13dae8447cc6`、up_left `…-7125-7528-ab89-f3a75493a165`；up_right 新视频 `…-76b3-722b-b48f-ecca77bf7700` 整段漂成朝右正侧脸，**未采用**。
+- 采用：7 向直接采用新视频；`walk_up_right.webp` 取新 `up_left` 逐帧水平镜像（与静态 `jiangfei_up_right.png` 同源，与旧版镜像做法一致），manifest `walk.fallbacksAndDeviations` 已登记（若需 8 向全部独立视频，需先替换项目 `images/upRight.png` 再单跑 1 次）。
+- raw mp4：`assets-src/kunning/jiangfei/raw/walk/*.mp4`（新 8 段，含弃用 upRight）、`raw/walk-v1/*.mp4`（旧 8 段）约 180MB，仅留本机、已 gitignore 不入库；证据 `old-raw-videos/` 留档。
+
+### 61.2 成品（`public/assets/img/character/kunning/jiangfei/walk_*.webp`，8 个）
+
+| 方向 | 来源视频 | bytes | sha256（前 16） | cycle start/lag |
+| --- | --- | ---: | --- | --- |
+| down | front | 524,680 | `89e5792d1aea9736` | 27 / 26 |
+| up | back | 497,486 | `b52a4793beba8bfb` | 78 / 33 |
+| left | left | 358,398 | `f41cd93c0faec588` | 38 / 36 |
+| right | right | 407,394 | `6afebca3b2832f4a` | 90 / 27 |
+| down_left | downLeft | 427,496 | `eda32b1bfd2a3575` | 11 / 31 |
+| down_right | downRight | 472,344 | `675279ec1aee3056` | 28 / 30 |
+| up_left | upLeft | 427,642 | `b3e8e4c3d6bb7e4e` | 14 / 30 |
+| up_right | upLeft 镜像 | 425,410 | `e009e488ca6fc167` | 14 / 30 |
+
+- 规格不变：4032×400（18 帧×224×400）、WebP q92，共 3,540,850 B；抽帧/抠像/对齐/循环工具 `tools/kunning-assets/build_walk_sheets.py`（`--mirror-map "up_right=up_left"`）；清单 `assets-src/kunning/jiangfei-manifest.json`（新 taskId/sha256/cycle/quality/rawVideos + `jobIds.spriteWalkVideoTasks`）。
+
+### 61.3 量化前后对比（`tools/kunning-assets/check_jiangfei_walk.py`，数据 `.evidence/jiangfei-walk/walk-quality-report.json`）
+
+- 8 向头部横向摆动极差：**5.62–15.26px → 1.12–2.07px**（降 70–92%）；头部横向 std：**1.84–5.44px → 0.29–0.55px**（降 75–95%）；头顶纵向起伏：**5–8px → 0–2px**。
+- 上身上轴倾角极差：down 8.61→2.96°、down_left 2.96→1.58°、down_right 3.02→2.46°；侧/背向因袖摆/披帛轮廓略升（非头部摇摆）。
+- 仍正常迈步：下肢轮廓运动量 0.0278–0.0380 → 0.0306–0.0416（均 ≥ 旧版 82%，`gaitPreserved` 8 向 true）；下肢面积变化 1936–3278px²；循环接缝/相邻帧差 0.217–0.406（全 ≤1）；身高 370–372、底边 394、无贴边、`edgeGreenP95=0.0`、`greenDominantPx=0`。
+- 护栏 `test/kunning-jiangfei-walk.test.ts`（3 条）；`pnpm check` EXIT:0（354 文件 / 3893 用例，vendor 281/314/426/404，assets 505 key）；`pnpm assets:scan` 更新 catalog（512 files）。
+
+### 61.4 实机验收与证据（`.evidence/jiangfei-walk/`）
+
+- 素材层：`board-old-vs-new-front.jpg`、`board-old-vs-new-diag.jpg`、`board-stand-vs-walk-new.jpg`、`walk-old-8dir.gif`、`walk-new-8dir.gif`、`walk-old-vs-new-8dir.gif`。
+- 真 Chromium 390×844 DPR2，坤宁宫 `?stage=scene.ch01.kunning&phase=form`、[32,55] 真实方向键 8 向行走：`live/report.json` 38/38 通过、console/pageerror/network failed 0、预览不写存档；`live/live-walk-8dir.gif`（8 向循环 4×2）、`live/live-board-stand-vs-walk.jpg`、`live/live-board-full-walk-390x844.jpg`、`live/live-full-walk-<dir>.jpg`、`live/frames/`。
+- 合并说明见 `.evidence/jiangfei-walk/doc-summary.md`、`docs/KUNNING-IMPLEMENTATION.md` §22、`docs/RESOURCE-SPEC.md` 末节。

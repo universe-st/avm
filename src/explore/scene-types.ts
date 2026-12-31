@@ -5,6 +5,7 @@
  */
 
 import type { BgmId } from '../audio/bgm-tracks';
+import type { TrackEnemyView } from '../map/core/tracking';
 import type { VisionPolygon } from '../map/core/vision';
 import type { Facing, MapPoint, RoomDef } from '../map/types';
 import type { RunStateV1 } from '../rpg/run-state';
@@ -55,6 +56,12 @@ export interface ExploreEnemyHudView {
   readonly disguiseLabel?: string | null;
   readonly disguiseRemainingMs: number;
   readonly exposure: number;
+  /** 跟踪（邮件 uid=292）：当前存活的普通巡逻敌人快照；返回 null = 此时整图不提供跟踪。 */
+  readonly trackEnemies?: () => readonly TrackEnemyView[] | null;
+  /** 该地图原有「看不见玩家」状态（伪装/藏身/返场保护/姿态 0）：转身入视野判定与之同口径。 */
+  readonly trackPlayerHidden?: boolean;
+  /** 跟踪目标转身后玩家落在其视野内：立刻让它进入 `!` 追击态。 */
+  readonly forceDiscoverTrackTarget?: (id: string, player: MapPoint) => boolean;
 }
 
 /**

@@ -58,6 +58,7 @@ import {
   type Engagement,
 } from '../../../map/core/stealth';
 import { gradeAmbush } from '../../../map/core/ambush';
+import type { TrackEnemyView } from '../../../map/core/tracking';
 import {
   EXPOSURE_POSTURE,
   initialExposure,
@@ -399,6 +400,50 @@ export class FieldEnemies<R> {
   /** 蒋妃形态下攻击键隐藏（不占位）。 */
   get attackHidden(): boolean {
     return this.capabilities.yield && this.options.yield?.isActive(this.ctx.state) === true;
+  }
+
+  /**
+   * 跟踪（邮件 uid=292）：当前可跟踪的敌人视图列表。
+   *
+   * 返回 `null` = 此时整张图不提供跟踪（未就绪/出招演出/战斗交接/世界暂停/让路或伪装形态）；
+   * 返回数组 = 各存活巡逻单元的只读快照（含 phase/alert/朝向/视野参数），由公共
+   * `TrackingPlanner` 按「背后 120° + 4 格 + 视线 + 路径可达」筛选。
+   */
+  trackEnemies(): readonly TrackEnemyView[] | null {
+    if (!this.alive || this.busy || this.ctx.isWorldPaused()) return null;
+    if (this.yieldActive || disguiseActive(this.disguise)) return null;
+    return this.live.map((entry) => ({
+      id: entry.spec.id,
+      position: { x: entry.unit.position.x, y: entry.unit.position.y },
+      facingRad: entry.unit.facingRad,
+      phase: entry.unit.phase,
+      alert: entry.unit.alert,
+      caught: entry.unit.caught,
+      fovDeg: entry.spec.def.vision.fovDeg,
+      rangeTiles: entry.spec.def.vision.rangeTiles,
+    }));
+  }
+
+  /**
+   * 该地图原有「看不见玩家」的状态：藏身/伪装/返场保护（graceMs）/姿态 0。
+   * 跟踪目标转身后的「是否落在其视野内」必须与 `stepPatrols` 的 `canSee` 完全同口径。
+   */
+  get trackPlayerHidden(): boolean {
+    return this.hiddenByScene
+      || disguiseActive(this.disguise)
+      || this.graceMs > 0
+      || this.posture <= 0;
+  }
+
+  /**
+   * 跟踪目标转身后玩家落在其视野内：立刻让它进入 `!` 追击态（与原 `update()` 连续累积
+   * 到 CHASE_AT 的终态一致）；是否进战斗仍由原追击/近身判定自然决定。
+   */
+  forceDiscoverTrackTarget(id: string, player: MapPoint): boolean {
+    const entry = this.liveEnemyById.get(id);
+    if (!entry) return false;
+    entry.unit.discoverPlayer(player);
+    return true;
   }
 
   /** 攻击反馈状态（`attack-target.ts` 同一套词）；场景若自己画徽标可直接读。 */

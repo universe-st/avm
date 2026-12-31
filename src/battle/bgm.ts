@@ -18,7 +18,7 @@ export interface BattleBgmSetup {
  * - 第一场「梦域 · 金殿」对矿工·清除单元 → `ch01Dream`《清除协议》：
  *   2026-12-28 用户原话「选A，并且用作第一场和矿工战斗的bgm。」——A 即重做的《清除协议》。
  * - 御膳房被追击进入战斗（`chase: true`）→ `ch01KitchenChase`《梁上君子 · 追击》。
- * - 坤宁宫蒋妃 Boss 战 → `ch01KunningBoss`《小皇帝的心事》（2026-12-29）。
+ * - 坤宁宫蒋妃 Boss 战 → `ch01KunningBoss`《小皇帝的心事》战斗重制版（2026-12-31 邮件 uid=294）。
  * - 其余战斗 → `undefined`：沿用 `battle-ch01` 的场景绑定《刺王杀驾》。
  *
  * 返回的只是曲目 id；调用方用 `sceneTrack(id)` 包成入口 cue 传给 `enterScene`（从 0 起播），

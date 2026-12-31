@@ -10,6 +10,7 @@
 import Phaser from 'phaser';
 import type { MapPoint } from '../../../map/types';
 import { characterDepth } from '../../../render/layers';
+import { ciningFogAlpha } from '../../../world/cining-fog';
 import { PUZZLE_COLORS as colors, PUZZLE_TEXTURES } from './theme';
 import {
   DEFAULT_LION_TURN as LION_TURN,
@@ -171,7 +172,8 @@ function defaultReveal(
 ): LionRevealLike {
   const key = `${col},${row}`;
   if (visible.has(key)) return { visible: true, alpha: 1, state: 'visible' };
-  if (explored.has(key)) return { visible: true, alpha: 0.961, state: 'explored' };
+  // 探索淡出档只从白雾唯一真值派生，不另存一份 1 − exploredAlpha 的魔法数。
+  if (explored.has(key)) return { visible: true, alpha: 1 - ciningFogAlpha('explored'), state: 'explored' };
   return { visible: false, alpha: 0, state: 'unknown' };
 }
 

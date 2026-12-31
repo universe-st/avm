@@ -174,6 +174,17 @@ export class PatrolUnit {
    * 已经被抓住的单位不再接受召唤（它的状态由场景消费掉）。
    */
   provoke(target: MapPoint): void {
+    this.discoverPlayer(target);
+  }
+
+  /**
+   * 立刻发现玩家（跟踪目标转身后玩家落在其视野内）：直接进入 `!` 追击态。
+   *
+   * 状态与 `update()` 里连续看见玩家把 alert 积到 CHASE_AT 的终点完全一致
+   * （phase=chase、alert=1、lastSeen=玩家当前位置），只是省略了慢慢积攒的过程。
+   * 不直接把玩家送进战斗：之后的追上/300ms 近身判定仍走原有追击逻辑。
+   */
+  discoverPlayer(target: MapPoint): void {
     if (this.caughtValue) return;
     this.phaseValue = 'chase';
     this.alertValue = 1;

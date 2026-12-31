@@ -45,6 +45,18 @@ import { formatStealthCountdown, stealthCountdownCritical } from '../map/core/st
 import { facingFromVector, moveWithCollision } from '../map/core/collision';
 import { castVisionPolygon, facingToRadians, tileKey, tilesInAmbient, tilesInPolygon } from '../map/core/vision';
 import { canStandAt, tileCenter } from '../map/core/room';
+import {
+  enemySeesPlayerAt,
+  isBehindTarget,
+  TrackingPlanner,
+  TRACK_LOSE_TILES,
+  TRACK_SPEED,
+  TRACK_STUCK_CANCEL_MS,
+  type TrackContext,
+  type TrackEnemyView,
+  type TrackFollowPlan,
+} from '../map/core/tracking';
+import { TRACK_ACTION_KEY, trackingActionLabel } from '../ui/tracking-action';
 import type { FootBox, MapPoint, RoomDef } from '../map/types';
 import { destroyExplorePickup, getExplorePickup, type ExplorePickup } from '../ui/explore-pickup';
 import { AreaMapController } from '../ui/area-map';
@@ -274,6 +286,15 @@ export abstract class ExploreScene<
   protected readonly overlayOpen = ref(false);
   protected readonly questSummary = ref('');
   protected readonly questsAvailable = ref(false);
+  /** 跟踪（邮件 uid=292）：HUD「跟踪 / 取消跟踪」键的显隐读数。 */
+  protected readonly trackActive = ref(false);
+  protected readonly trackAvailable = ref(false);
+  private readonly trackPlanner = new TrackingPlanner();
+  private trackTargetId: string | null = null;
+  private trackTargetView: TrackEnemyView | null = null;
+  private trackPlan: TrackFollowPlan | null = null;
+  private trackStuckMs = 0;
+  private lastTrackEndReason: string | null = null;
 
   protected constructor(sceneKey: string) {
     super(sceneKey);
@@ -471,6 +492,14 @@ export abstract class ExploreScene<
     this.questPanel = null;
     this.questSummary.value = '';
     this.questsAvailable.value = false;
+    this.trackTargetId = null;
+    this.trackTargetView = null;
+    this.trackPlan = null;
+    this.trackStuckMs = 0;
+    this.lastTrackEndReason = null;
+    this.trackActive.value = false;
+    this.trackAvailable.value = false;
+    this.trackPlanner.reset();
     this.backstabCue.reset();
     this.ready = false;
     this.currentAction = null;
@@ -652,6 +681,9 @@ export abstract class ExploreScene<
     this.syncNotice();
     this.syncQuests();
     this.syncHud();
+    // 跟踪：状态收敛（安全态取消 / 目标消失 / 目标转身丢失与入视野强制发现 / HUD 显隐）。
+    // 放在 hardPaused() 早退之前，任何暂停/菜单/对话/战斗交接都能及时取消。
+    this.syncTrack();
     // 获得物品卡片每帧推进：模态/转场时隐藏并暂停（同寝室 available 语义），
     // 放在 hardPaused() 早退之前，任何暂停都不会留下悬着的卡片。
     this.explorePickup?.sync(Math.min(50, Math.max(0, delta)), !this.hardPaused(), this.page);
@@ -779,6 +811,7 @@ export abstract class ExploreScene<
   }
 
   protected requestBattle(request: R): boolean {
+    this.cancelTracking('battle');
     if (this.hardPaused()) return false;
     if (this.pendingBattle || this.warping) return false;
     // 进战前把已探索格一起落盘；预览不写盘。
@@ -817,6 +850,7 @@ export abstract class ExploreScene<
 
   protected toggleSneak(): void {
     if (this.hardPaused() || this.worldBusy) return;
+    this.cancelTracking('sneak');
     if (this.sneak) {
       this.setSneak(false);
       return;
@@ -854,6 +888,15 @@ export abstract class ExploreScene<
     this.stickRunning = stickRunning;
     this.joystick?.setMode(this.sneak ? 'sneak' : running ? 'run' : 'walk');
     const gaze = this.look.sample(moving, this.lookSide);
+    if (this.trackTargetId !== null) {
+      if (moving || gaze) {
+        // 手动方向键 / 摇杆 / 观察手势：立刻取消跟踪，并按原手动输入逻辑走这一帧（不留幽灵输入）。
+        this.cancelTracking('manual');
+      } else if (this.trackPlan && this.trackTargetView) {
+        this.moveByTracking(deltaMs);
+        return;
+      }
+    }
     const aim = gaze ?? direction;
     if (moving || gaze) this.headingRad = Math.atan2(aim.y, aim.x);
     const facing = facingFromVector(aim.x, aim.y, player.facing);
@@ -986,6 +1029,7 @@ export abstract class ExploreScene<
   }
 
   protected interact(): void {
+    this.cancelTracking('interact');
     if (this.hardPaused() || this.worldBusy) return;
     const picked = this.pickAction();
     if (!picked) {
@@ -1004,6 +1048,7 @@ export abstract class ExploreScene<
   }
 
   protected attack(): void {
+    this.cancelTracking('attack');
     if (this.hardPaused() || this.worldBusy) return;
     this.performAttack();
   }
@@ -1039,6 +1084,215 @@ export abstract class ExploreScene<
     const hudReady = !this.hardPaused() && !this.actionHidden.value && !this.overlayOpen.value
       && !this.worldBusy;
     this.backstabCue.sync(hudReady, this.attackState.value);
+  }
+
+  // ------------------------------------------------------------------ 跟踪（邮件 uid=292）
+
+  /**
+   * 跟踪的来源：默认读 `enemyHud` 的三个可选成员（通用敌人控制器 FieldEnemies 已实现）；
+   * 不走 `enemyHud` 的场景（自定义 HUD 的御膳房）直接覆写下面三个方法。
+   */
+  private trackSource(): ExploreEnemyHudView | null {
+    return this.enemyHud;
+  }
+
+  /** 当前存活普通巡逻敌人的只读快照；返回 null = 此时整图不提供跟踪。 */
+  protected trackEnemies(): readonly TrackEnemyView[] | null {
+    return this.trackSource()?.trackEnemies?.() ?? null;
+  }
+
+  /** 该地图原有「看不见玩家」的状态（伪装/藏身/返场保护/姿态 0），转身入视野判定与之同口径。 */
+  protected trackPlayerHidden(): boolean {
+    return this.trackSource()?.trackPlayerHidden === true;
+  }
+
+  /** 目标转身后玩家落在其视野内：立刻让它进入 `!` 追击态（沿用原巡逻/察觉机制）。 */
+  protected forceDiscoverTrackTarget(id: string, player: MapPoint): boolean {
+    return this.trackSource()?.forceDiscoverTrackTarget?.(id, player) === true;
+  }
+
+  private trackContext(): TrackContext {
+    return {
+      room: this.room,
+      foot: this.playerFoot,
+      player: this.player.position,
+      tileSize: this.room.tileSize,
+      playerHidden: this.trackPlayerHidden(),
+    };
+  }
+
+  /** HUD「跟踪 / 取消跟踪」键：带点击音，点击切换。 */
+  protected onTrackAction(): void {
+    audioDirector.playClick();
+    this.toggleTracking();
+  }
+
+  /** 键盘 T / HUD 共用：跟踪中 → 取消；未跟踪时若有可跟踪目标 → 开启。 */
+  protected toggleTracking(): void {
+    if (!this.ready || this.hardPaused() || this.worldBusy) return;
+    if (this.trackTargetId !== null) {
+      this.cancelTracking('manual');
+      this.syncTrack();
+      return;
+    }
+    const enemies = this.trackEnemies();
+    if (!enemies) return;
+    const choice = this.trackPlanner.findTarget(enemies, this.trackContext());
+    if (!choice) return;
+    this.trackTargetId = choice.enemy.id;
+    this.trackTargetView = choice.enemy;
+    this.trackPlan = choice.plan;
+    this.trackStuckMs = 0;
+    // 跟踪自动行走按正常步行速度（250）走；潜行会把它拖慢到 130，先起身（潜行逻辑本身不变）。
+    if (this.sneak) this.setSneak(false);
+    this.running = false;
+    this.stickRunning = false;
+    this.look.reset();
+    this.syncTrack();
+  }
+
+  /** 取消跟踪：停在原地、不再自动跟随；清除跟随规划与卡死计时。 */
+  protected cancelTracking(reason: string): void {
+    this.lastTrackEndReason = reason;
+    if (this.trackTargetId === null && !this.trackActive.value && !this.trackAvailable.value) return;
+    this.trackTargetId = null;
+    this.trackTargetView = null;
+    this.trackPlan = null;
+    this.trackStuckMs = 0;
+    this.trackActive.value = false;
+    this.trackAvailable.value = false;
+  }
+
+  /**
+   * 每帧跟踪收敛（`update()` 在 `syncHud()` 之后、早退与移动之前调用）：
+   * - 硬暂停 / 世界忙 / 控制器不提供跟踪（伪装、藏身、演出、战斗交接）→ 取消；
+   * - 目标消失（被清除/离场）→ 取消；
+   * - 目标转身（`gradeAmbush != 'back'`）→ 立即丢失；若玩家此刻在其原视野锥/射程/视线内
+   *   （且未被伪装/藏身保护）→ 立刻让目标进入 `!` 追击态，沿用原感叹号/警觉条/追击/进战；
+   * - 条件满足 → 生成跟随规划；未跟踪时求可跟踪目标供 HUD 显示「跟踪」键。
+   */
+  protected syncTrack(): void {
+    if (!this.ready || !this.player || !this.room) {
+      this.trackActive.value = false;
+      this.trackAvailable.value = false;
+      return;
+    }
+    if (this.hardPaused() || this.worldBusy) {
+      this.cancelTracking('state');
+      this.trackActive.value = false;
+      this.trackAvailable.value = false;
+      return;
+    }
+    const enemies = this.trackEnemies();
+    if (!enemies) {
+      this.cancelTracking('unavailable');
+      this.trackActive.value = false;
+      this.trackAvailable.value = false;
+      return;
+    }
+    const ctx = this.trackContext();
+    if (this.trackTargetId !== null) {
+      const target = enemies.find((enemy) => enemy.id === this.trackTargetId) ?? null;
+      if (!target || target.caught === true) {
+        this.cancelTracking('target-lost');
+      } else {
+        const distance = Math.hypot(ctx.player.x - target.position.x, ctx.player.y - target.position.y);
+        if (distance > TRACK_LOSE_TILES * ctx.tileSize) {
+          this.cancelTracking('too-far');
+        } else if (!isBehindTarget(target, ctx.player, ctx.tileSize)) {
+          const sees = enemySeesPlayerAt(target, ctx.player, ctx.room, ctx.tileSize, ctx.playerHidden);
+          this.cancelTracking('turned');
+          if (sees) this.forceDiscoverTrackTarget(target.id, ctx.player);
+        } else {
+          const plan = this.trackPlanner.planFollow(target, ctx);
+          if (!plan) {
+            this.cancelTracking('unreachable');
+          } else {
+            this.trackTargetView = target;
+            this.trackPlan = plan;
+          }
+        }
+      }
+    }
+    if (this.trackTargetId === null) {
+      const choice = this.trackPlanner.findTarget(enemies, ctx);
+      this.trackAvailable.value = choice !== null;
+      this.trackActive.value = false;
+    } else {
+      this.trackAvailable.value = false;
+      this.trackActive.value = true;
+    }
+  }
+
+  /** 跟踪自动迈步（手动输入已在 `updateMovement` 上游拦截）：自动驾驶后仍走 `applyMovementGuard`。 */
+  private moveByTracking(deltaMs: number): void {
+    const player = this.player;
+    const plan = this.trackPlan;
+    const target = this.trackTargetView;
+    if (!player || !plan || !target) return;
+    this.running = false;
+    this.stickRunning = false;
+    this.joystick?.setMode('walk');
+    const result = this.trackPlanner.step(plan, target, this.trackContext(), deltaMs);
+    const from = player.position;
+    const guarded = this.applyMovementGuard(from, result.next, {
+      x: result.next.x - from.x,
+      y: result.next.y - from.y,
+    });
+    const distance = gaitDistance(from, guarded);
+    const moved = distance > 0;
+    const facing = facingFromVector(Math.cos(result.facingRad), Math.sin(result.facingRad), player.facing);
+    this.headingRad = result.facingRad;
+    this.moveSpeed = moved ? TRACK_SPEED : 0;
+    player.moveTo(guarded, facing, moved, deltaMs);
+    if (moved) {
+      this.advanceFootsteps(distance);
+      this.trackStuckMs = 0;
+      return;
+    }
+    if (result.arrived) {
+      this.trackStuckMs = 0;
+      this.onMovementStopped();
+      return;
+    }
+    // 被墙/护栏（含各图的软闸/门禁）挡住且没有进展：累计卡死时长，超过阈值自动取消，避免幽灵跟随。
+    this.trackStuckMs += deltaMs;
+    if (this.trackStuckMs >= TRACK_STUCK_CANCEL_MS) {
+      this.cancelTracking('blocked');
+      this.syncTrack();
+    }
+  }
+
+  /** 跟踪调试读数（验收/调试钩子用；不参与玩法）。 */
+  protected trackDebug(): unknown {
+    const target = this.trackTargetView;
+    const player = this.player;
+    const tile = this.room?.tileSize ?? 0;
+    const distance = target && player && tile > 0
+      ? Math.hypot(target.position.x - player.position.x, target.position.y - player.position.y) / tile
+      : null;
+    return {
+      active: this.trackTargetId !== null,
+      targetId: this.trackTargetId,
+      available: this.trackAvailable.value,
+      visible: this.trackActive.value || this.trackAvailable.value,
+      label: trackingActionLabel(this.trackTargetId !== null, true),
+      distanceTiles: distance === null ? null : Math.round(distance * 100) / 100,
+      targetPhase: target?.phase ?? null,
+      targetAlert: target ? Math.round(target.alert * 1000) / 1000 : null,
+      targetFacing: target ? Math.round(target.facingRad * 1000) / 1000 : null,
+      targetPosition: target
+        ? { x: Math.round(target.position.x * 10) / 10, y: Math.round(target.position.y * 10) / 10 }
+        : null,
+      playerPosition: player
+        ? { x: Math.round(player.position.x * 10) / 10, y: Math.round(player.position.y * 10) / 10 }
+        : null,
+      followPoint: this.trackPlan
+        ? { x: Math.round(this.trackPlan.followPoint.x * 10) / 10, y: Math.round(this.trackPlan.followPoint.y * 10) / 10 }
+        : null,
+      stuckMs: Math.round(this.trackStuckMs),
+      lastEndReason: this.lastTrackEndReason,
+    };
   }
 
   /** 当前形态是否禁止潜行（例如以蒋妃样貌行走时）；缺省不抑制。 */
@@ -1200,6 +1454,7 @@ export abstract class ExploreScene<
       keyboard.on('keydown-SHIFT', this.onSneakKey, this);
       keyboard.on('keydown-SPACE', this.onAdvanceKey, this);
       keyboard.on('keydown-ENTER', this.onAdvanceKey, this);
+      keyboard.on(`keydown-${TRACK_ACTION_KEY}`, this.onTrackKey, this);
     }
     this.input.once('pointerdown', () => audioDirector.unlock());
     this.input.on('pointerdown', this.onScenePointerDown, this);
@@ -1230,6 +1485,14 @@ export abstract class ExploreScene<
     if (this.hardPaused() || this.mvvm.modal.top !== null) return;
     event.preventDefault();
     this.toggleSneak();
+  }
+
+  /** 桌面 T：切换跟踪 / 取消跟踪（与 HUD「跟踪 / 取消跟踪」键同一入口）。 */
+  private onTrackKey(event: KeyboardEvent): void {
+    if (event.repeat) return;
+    if (this.hardPaused() || this.mvvm.modal.top !== null) return;
+    event.preventDefault();
+    this.toggleTracking();
   }
 
   private onAdvanceKey(event: KeyboardEvent): void {
@@ -1400,6 +1663,7 @@ export abstract class ExploreScene<
 
   private enterBattleWithWarp(launch: B): void {
     if (this.warping || this.warp) return;
+    this.cancelTracking('battle');
     this.warping = true;
     this.look.reset();
     this.setSneak(false);
@@ -1441,6 +1705,7 @@ export abstract class ExploreScene<
    */
   protected handleExpel(): void {
     if (this.warping || this.pendingBattle || this.expelling || !this.ready) return;
+    this.cancelTracking('expel');
     this.expelling = true;
     this.alertBar?.hide();
     this.setSneak(false);
@@ -1500,6 +1765,7 @@ export abstract class ExploreScene<
   }
 
   protected startDialogue(lines: readonly DialogueLine[], onDone?: () => void, important = true): void {
+    this.cancelTracking('dialogue');
     this.largeDialogue.value = settings.largeText;
     this.story.begin(this.sys.settings.key, lines, this.preview, important);
     this.dialogue = new DialoguePlayer(lines, {
@@ -1657,6 +1923,7 @@ export abstract class ExploreScene<
 
   private onShutdown(): void {
     this.ready = false;
+    this.cancelTracking('shutdown');
     this.lifecycle.close();
     // 过场清理：清替身/气泡/延时器/攻击控制器，取消可能挂着的定时器；
     // 迟到的 tween/delayedCall 回调第一件事都是 lifecycle.isLive(runId)，不会打进下一轮。
@@ -1681,6 +1948,7 @@ export abstract class ExploreScene<
       keyboard.off('keydown-SHIFT', this.onSneakKey, this);
       keyboard.off('keydown-SPACE', this.onAdvanceKey, this);
       keyboard.off('keydown-ENTER', this.onAdvanceKey, this);
+      keyboard.off(`keydown-${TRACK_ACTION_KEY}`, this.onTrackKey, this);
     }
     this.keys = null;
     this.joystick?.destroy();
@@ -1718,6 +1986,7 @@ export abstract class ExploreScene<
 
   protected teleportTo(col: number, row: number): void {
     if (!this.preview && !this.debug) return;
+    this.cancelTracking('teleport');
     const tile = this.nearestStandable(Math.round(col), Math.round(row));
     const pos = tileCenter(this.room, tile[0], tile[1]);
     this.player.moveTo(pos, this.player.facing, false, 0);

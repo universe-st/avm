@@ -847,3 +847,50 @@ type KitchenEvent =
 - 慈宁宫：`applyEntryPosition()` 末尾记录 [24,70] 朝上 / 战斗返场 `ret.point` / 读档落点 / 预览 spot；`handleExpel()` 白闪 180ms + 落 `entryAnchor` + 短提示「被梦域吐了出去，回到进入此地时的位置。」；`CiningEnemies.expel()` 不再另发「送回了入口」。
 - 预览（DEV-only）：御膳房 `?stage=scene.ch01.kitchen&phase=explore&fromCining=1`（进入 postgame、落 [15,6]）；慈宁宫 `__avmCining.setExposure(0–100)`；快照新增 `entryAnchor` / `alertBar`。
 - 护栏：`test/explore-alert-bar-unified.test.ts`、`test/explore-entry-anchor.test.ts`；实机 `.evidence/email/286/report.json`（37/37 通过，console error 0，截图 10 张）。
+
+
+## 16. 跟踪（2026-12-31 邮件 uid=292）
+
+> 用户原话：「在梦境地图中，新增“跟踪”操作。当距离怪一定范围内且在其背面，可点击“跟踪”。“跟踪”开启时，角色走到该怪身后，并始终和该怪保持可偷袭的距离。在跟踪过程中，依然可能被别的怪发现，并且跟踪目标转身时，跟踪会丢失，需要重新按。如果其转身后角色出现在其视野中，则直接被其发现（感叹号状态）。跟踪状态下可以取消跟踪。」
+
+### 16.1 目标与触发
+
+- 适用范围：三张梦境探索地图（御膳房 / 慈宁宫 / 坤宁宫）的常规自由探索；御膳房的跟随应答、看飞机等剧本幕（`phase !== 'explore'`）不提供，避免干扰既有跟随流程。
+- 可跟踪目标：存活、可巡逻且可背刺的普通敌人——`patrol`、`return`，或 `suspicious` 且 `alert < 0.6`（与 `gradeAmbush` 背刺门槛同源）；`chase` / `search` / `caught` 不可跟踪。
+- 触发条件（全部满足才亮「跟踪」）：
+  1. 与目标距离 ≤ `TRACK_ACTIVATE_TILES = 4` 格（96px/格）；
+  2. 玩家位于目标背后 120° 扇区（`cos ≤ −0.5`，直接复用 `gradeAmbush` 的 `back` 判定，与偷袭同一口径）；
+  3. 目标到玩家的视线不被墙体阻挡（`hasLineOfSight`）；
+  4. 能为玩家规划到目标身后可站跟随点的路径（见 16.2）；
+  5. 目标处于可跟踪状态（见上）；多只同时满足时选最近的一只（等距按 id 字典序稳定）。
+- 玩家处于该地图原有「看不见玩家」状态（伪装、藏身、返场 grace、姿态 0）时，「转身后是否入视野」与 `stepPatrols` 的 `canSee` 完全同口径；`FieldEnemies.trackPlayerHidden` / `KitchenSceneCore.trackPlayerHidden` 直接返回原状态，不另造隐身规则。
+
+### 16.2 跟随规划与步进（`src/map/core/tracking.ts`，纯逻辑）
+
+- 常量：`TRACK_ACTIVATE_TILES=4`、`TRACK_FOLLOW_TILES=1.0`、`TRACK_LOSE_TILES=6`、`TRACK_SPEED=WALK_SPEED(250)`、`TRACK_ARRIVE_PX=0.5`、`TRACK_STUCK_CANCEL_MS=800`。
+- 跟随点候选 `followPointCandidates`：以目标朝向的正后方为 0°，左右交替偏移 `[0, ±12°, ±24°, ±36°, ±48°, ±55°]`，距离依次 `1.0, 1.05, 0.95, 1.1, 0.9, 0.85, 0.8, 0.75, 0.7, 0.65` 格；全部候选都在背后 120° 内（最大 55° 偏移时与朝向夹角 ≥125°）且 ≤ 1.2 格可偷袭距离（`BACKSTAB_RANGE_TILES`）。优先正后方 1.0 格；被墙/障碍/家具挡住时在背后扇区内退让，但不退到不可偷袭的距离。
+- `TrackingPlanner.planFollow`：候选点先过 `canStandAt(room, point, foot)`；目标格取跟随点所在格（站不住时在 ±2 格内取最近可站格中心）；`4 邻 BFS`（节点 = 可走且脚盒能站在格中心）判定路径可达；BFS 结果按（房间引用、脚盒）缓存，切场景/读档后 `reset()`。
+- `TrackingPlanner.step(plan, enemy, ctx, dtMs)`：每帧步长 ≤ `250px/s × min(dt, 100ms)`，绝不瞬移；先朝跟随点直走（`moveWithCollision` 分轴解算），被挡或几乎没动时改朝 BFS 路径下一格中心走；直走被挡时以 BFS 方向为准（哪怕沿墙滑动距离更大也改走路径），避免在墙角来回抖动；抵达跟随点（≤0.5px）后停在原地面向目标。返回的 `next` 仍要过各场景原有 `applyMovementGuard`（软闸/门禁/震屏等原逻辑不绕过），再 `player.moveTo`。
+- 停止/跟丢：目标停下 → 玩家收敛到约 1.0 格身后并站定；目标移动速度快于 250（如冲刺追击）或瞬移/隔墙导致距离 > 6 格 → 取消（`too-far`）；目标被清除/离场 → 取消（`target-lost`）；规划不可达 → 取消（`unreachable`）；连续 800ms 走不动 → 自动取消（`blocked`），不会幽灵跟随。
+
+### 16.3 状态切换与丢失/发现（`ExploreScene.syncTrack`）
+
+- 每帧在 `syncHud()` 之后、早退与移动之前调用 `syncTrack()`：
+  - 硬暂停（对话/菜单/地图/弹窗/出招/演出/交互等）或 `worldBusy` 或控制器不提供快照（伪装/藏身/御膳房非探索幕等）→ 取消（`state` / `unavailable`）；
+  - 目标消失/被抓 → 取消（`target-lost`）；距离 > 6 格 → `too-far`；`gradeAmbush != back` → **立即** `cancelTracking('turned')`，若此刻 `enemySeesPlayerAt`（原视野锥 `isAngleInCone` + 射程 `rangeTiles` + `hasLineOfSight` + 未处于藏身/伪装/保护）为真 → `forceDiscoverTrackTarget(id, player)`：`PatrolUnit.discoverPlayer` 直接置 `phase='chase'`、`alert=1`、`lastSeen=player`（与原连续看见累积到 `CHASE_AT` 的终态一致；`provoke` 也委托同一入口），随后仍由原追击/近身 300ms 判定自然进战，不直接跳战斗；目标头顶 `!` 气泡与警觉条走原机制；
+  - 玩家不在其视野内（如目标只转 90° 侧向玩家）→ 仅丢失跟踪，目标保持 `patrol`、不涨警觉、不出现感叹号；
+  - 丢失后玩家原地站立，不再自动移动；若之后重新满足条件（例如绕到新背后的 4 格内），HUD「跟踪」键重新出现，需再次点按（或 T）开启。
+- 取消理由：`manual`（点「取消跟踪」/ T / 手动方向键、摇杆、观察手势）、`attack`、`interact`、`sneak`、`dialogue`、`battle`、`expel`、`teleport`、`shutdown`、`turned`、`too-far`、`target-lost`、`unreachable`、`blocked`、`state`、`unavailable`。取消后玩家停在原地不动，不残留速度；`trackDebug().lastEndReason` 供验收读数。
+- 跟踪期间其他敌人完全照常：巡逻、视野、警觉累积、`suspicious`（`?`）、`chase`（`!`）、`callForHelp`、追击、近身进战都走原逻辑，不因玩家在跟踪而隐身或免检。
+
+### 16.4 HUD / 键位 / 接线
+
+- 唯一真值 `src/ui/tracking-action.ts`：`TRACK_ACTION_KEY='T'`、`TRACK_ACTION_WIDTH=232`、`trackingActionLabel(active, touch)`（触屏「跟踪」/「取消跟踪」，桌面「[T] 跟踪」/「[T] 取消跟踪」）、`trackingActionVisible(active, available)`（跟踪中始终显示；未跟踪时仅当有可跟踪目标时显示）。
+- `src/ui/explore-hud.ts`（慈宁宫 / 坤宁宫 / 数据地图共用）与 `src/ui/ch01-kitchen-hud.ts` 在操作盒上方各加一个独立「跟踪」按钮 Row（`Column` 流式布局，隐藏时 collapse，不占三键槽位、不动 `control-layout` 三键几何）；图标 `move`（跟踪）/ `back`（取消跟踪）；`model.trackActive / trackAvailable / onTrack` 由场景注入；`cining-hud.ts` / `kunning-hud.ts` 透传可选字段。
+- `ExploreScene`：新增 `trackActive` / `trackAvailable` refs、`TrackingPlanner`、`toggleTracking()` / `onTrackAction()` / `cancelTracking(reason)` / `trackDebug()`；`init()` 复位跟踪状态；键盘绑定 `keydown-${TRACK_ACTION_KEY}`（`onTrackKey`），`onShutdown` 解绑。
+- 控制器：`FieldEnemies`（慈宁宫 / 坤宁宫 / 数据地图）新增 `trackEnemies()`（存活、未 busy、世界未暂停、未让路 yield、未伪装时返回 live 快照，包含原 `vision.fovDeg/rangeTiles`）、`trackPlayerHidden`、`forceDiscoverTrackTarget(id, player)`（调用 `entry.unit.discoverPlayer(player)`）；`KitchenSceneCore` 覆写同一组三 hook，`trackEnemies` 仅在 `phase === 'explore'` 且 `!hidden && !disguised && !stealthDisguised && !encountering && !ended && !cardVisible && !strikePlaying` 时返回；四场景（`ch01-cining-scene.ts` / `ch01-kunning-scene.ts`+`kunning-scene-core.ts` / `ch01-kitchen-scene.ts`+`kitchen-core.ts` / `data-map-scene.ts`）的 HUD 装配与 `debugSnapshot().track` / `buildKitchenDebug().track` 均接入 `trackDebug()`。
+
+### 16.5 护栏与实机验收
+
+- 单测：`test/tracking.test.ts`（13 条：常量与背刺口径、可跟踪目标各 phase、触发条件/4 格边界/侧面正面/追击态排除、两只选最近、视野与遮挡/藏身、转身 90°/180° 与入视野发现、跟随点退让仍在 1.2 格、BFS 绕障不穿墙不卡死、不可达不给目标、多帧跟随 0.9–1.2 格与停下站定、扫视跟转、`PatrolUnit.discoverPlayer` 与 `provoke` 一致、HUD 文案显隐）；`test/explore-tracking-wiring.test.ts`（12 条：`ExploreScene` 接线/取消点/键位、两套控制器接口、三图 HUD 与调试快照、纯逻辑模块无 Phaser/Math.random）。
+- 实机（真 Chromium 390×844 DPR2 触屏，`.evidence/email/292/verify-mail-292.mjs`、`report.json` 53/53 断言通过，console error 0）：慈宁宫 100ms 采样跟随距离 1.00–1.03 格（全程背后）、逐帧探针速度 250px/s 无瞬移、取消后 520ms 位移 0；目标转 90° 仅丢失、绕新背后按钮重现；转 180° 入视野 → 立即 `!`（chase/alert=1）并自然进战；另一只怪在跟踪中照常 `?`→`!`→进战；坤宁宫 1.00–1.13 格、拐角自然转向 → `turned` 且仍 `patrol`；御膳房探索幕 1.00 格、`phase=follow` 不提供；360×800 / 390×844 / 394×852 / 430×932 / 788×1024 跟踪键在安全区且与三键+摇杆无重叠、console error 0；桌面 1280×800 为 `[T] 跟踪` / `[T] 取消跟踪`，按 T 开关正常。

@@ -89,7 +89,6 @@ import { isPointerOnUiControl } from '../ui/ui-pointer-guard';
 import type { QuestView } from '../story/quests';
 import { openKunningEndingCard } from '../ui/kunning-ending-card';
 import { openKunningEdictReviewModal } from '../ui/kunning-edict-modal';
-import { openKunningLeaveConfirm } from '../ui/kunning-leave-modal';
 import { LAYERS, SCREEN_LAYERS, characterDepth } from '../render/layers';
 import { saveKunningSlot } from '../app/save/kunning-save';
 import { resolvePlayerRestore } from '../app/save/restore-plan';
@@ -371,7 +370,6 @@ export abstract class KunningSceneCore extends ExploreScene<
   private edictRejectCount = 0;
   private endingCard: ModalHandle | null = null;
   private deferAfterEntry: (() => void) | null = null;
-  private leaveModal: ModalHandle | null = null;
   private lastBattleReturn: { readonly victory: boolean; readonly cleared: readonly string[]; readonly battleId: string | null } | null = null;
 
   // ------------------------------------------------------------------ 对话 / CG（面板与历史由基类持有）
@@ -3284,26 +3282,8 @@ export abstract class KunningSceneCore extends ExploreScene<
 
   private leaveToCining(): void {
     if (!this.ready || this.warping || this.expelling || this.pendingBattle !== null || this.scriptPlaying) return;
-    // 正式流程加二次确认，彻底防键盘余波/误点把玩家一秒送回慈宁宫（预览直达便于验收往返）。
-    if (this.preview) {
-      this.leaveToCiningNow();
-      return;
-    }
-    if (this.leaveModal?.open === true) return;
-    this.cancelAutoAdvance();
-    this.look.reset();
-    this.leaveModal = openKunningLeaveConfirm(this.mvvm, {
-      onConfirm: () => {
-        this.leaveModal = null;
-        this.leaveToCiningNow();
-      },
-      onClose: () => {
-        this.leaveModal = null;
-        this.syncHud();
-      },
-    });
-    this.leaveModal.widget.setScrollFactor(0);
-    this.syncHud();
+    // 南门交互后直接返回慈宁宫（不再弹二次确认）；安全前置判断保留，防演出/战斗中误触发。
+    this.leaveToCiningNow();
   }
 
 
@@ -3493,10 +3473,6 @@ export abstract class KunningSceneCore extends ExploreScene<
   // ------------------------------------------------------------------ 地图 / 菜单 / 存读档（钩子）
   protected override onBack(): boolean | void {
     if (this.closeEdictCardModal()) return true;
-    if (this.leaveModal?.open === true) {
-      this.leaveModal.close();
-      return true;
-    }
     if (this.mapOpen) {
       this.closeMap();
       return true;
@@ -3625,7 +3601,6 @@ export abstract class KunningSceneCore extends ExploreScene<
     this.edictRejectCount = 0;
     this.endingCard = null;
     this.deferAfterEntry = null;
-    this.leaveModal = null;
     this.dialogueBoxVisible.value = false;
     this.cinematicShot.value = false;
     this.scriptOnDone = null;
@@ -3646,8 +3621,6 @@ export abstract class KunningSceneCore extends ExploreScene<
     this.endingCard = null;
     this.edictCardModal?.close('scene');
     this.edictCardModal = null;
-    this.leaveModal?.close('scene');
-    this.leaveModal = null;
     const keyboard = this.input.keyboard;
     keyboard?.off('keydown-E', this.kunningInteractKey, this);
     keyboard?.off('keydown-SPACE', this.kunningAdvanceKey, this);
@@ -3818,6 +3791,8 @@ export abstract class KunningSceneCore extends ExploreScene<
       reduced: this.reduced,
       phase,
       ready: this.ready,
+      /** 跟踪（邮件 uid=292）：状态/目标/距离/跟随点/结束原因，验收只读。 */
+      track: this.trackDebug(),
       roomId: this.room?.id ?? null,
       roomSize: this.room ? [this.room.size[0], this.room.size[1]] : null,
       tileSize: this.room?.tileSize ?? null,

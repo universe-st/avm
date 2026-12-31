@@ -295,6 +295,7 @@ HUD 的坐标和屏幕对不上，越靠边越明显（摇杆在角落，所以�
   `test/cining-garden-north.test.ts` 图像计数含 `CINING_MAP_OVERHEAD.length`。
 - 同批（不涉层级）：已探索雾 `CINING_FOG.exploredAlpha` 0.13 → 0.039（×0.30）；G2 触发收窄到沉桥可见区；
   开幕刺杀后 10 秒局内太监善变；善变中照镜被拒放行 G3-W；G7 等石狮转向完全落位（`lionsSettled`）。
+  （2026-12-31 邮件 uid=291 起该公共真值再调回并最终按用户要求取 **0.40**，层序不变；见 `docs/CINING-IMPLEMENTATION.md` §291。）
 
 ## 区域地图面板屏幕层（2026-12-21 邮件 271 起，两关共用）
 

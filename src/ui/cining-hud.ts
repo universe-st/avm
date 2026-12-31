@@ -69,6 +69,10 @@ export interface CiningHudModel {
   readonly onAttack: () => void;
   readonly onSneak: () => void;
   readonly makeIcon: (key: string, size: number, tint: number) => Phaser.GameObjects.Image;
+  /** 跟踪（邮件 uid=292）：跟踪中 / 当前存在可跟踪目标；`onTrack` 切换跟踪/取消跟踪。 */
+  readonly trackActive?: Ref<boolean>;
+  readonly trackAvailable?: Ref<boolean>;
+  readonly onTrack?: () => void;
 }
 
 /**

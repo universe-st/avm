@@ -19,6 +19,7 @@ import { iconButton } from './card-kit';
 import type { SpeakerTone } from '../story/dialogue';
 import { ACTION_KEY_DISABLED_COLOR, keepDisabledActionReadable } from './action-key-style';
 import { interactActionVariant } from './interaction-hint';
+import { TRACK_ACTION_WIDTH, trackingActionLabel, trackingActionVisible } from './tracking-action';
 
 const KEY_HEIGHT = TOUCH?.action ?? 64;
 const KEY_GAP = TOUCH?.gap ?? 8;
@@ -181,6 +182,10 @@ export interface ExploreHudModel {
   readonly controlPrefix?: string;
   /** 额外动作槽位：feature / 地图可在此追加自定义动作键（缺省不渲染）。 */
   readonly extraActions?: () => void;
+  /** 跟踪（邮件 uid=292）：跟踪中 / 当前存在可跟踪目标（底部「跟踪 / 取消跟踪」键显隐）。 */
+  readonly trackActive?: Ref<boolean>;
+  readonly trackAvailable?: Ref<boolean>;
+  readonly onTrack?: () => void;
 }
 
 /**
@@ -307,6 +312,42 @@ export function buildExploreHud(model: ExploreHudModel): void {
               Column(
                 { width: 'fill', padding: HUD_EDGE_INSET, gap: KEY_GAP, alignItems: left ? 'start' : 'end' },
                 () => {
+                  // 跟踪键（邮件 uid=292）：藏在操作盒上方、与动作手同侧；不可跟踪且未跟踪时
+                  // 整行 collapse（不占位、不改变三键与摇杆的位置）。
+                  Row(
+                    {
+                      width: 'fill',
+                      justifyContent: left ? 'start' : 'end',
+                      visible: () => trackingActionVisible(
+                        model.trackActive?.value === true,
+                        model.trackAvailable?.value === true,
+                      ),
+                    },
+                    () => {
+                      const trackActive = (): boolean => model.trackActive?.value === true;
+                      const trackIcon = model.makeIcon(
+                        trackActive() ? UI_ICON_KEYS.back : UI_ICON_KEYS.move,
+                        36,
+                        keyIconTint('secondary', true),
+                      );
+                      const trackButton = iconButton(
+                        () => trackingActionLabel(trackActive(), isTouchUi()),
+                        trackIcon,
+                        {
+                          name: `${controlPrefix}-key-track`,
+                          variant: 'secondary',
+                          size: 'md',
+                          width: TRACK_ACTION_WIDTH,
+                          height: slots.sneak.height,
+                          padding: KEY_PADDING,
+                          onClick: () => model.onTrack?.(),
+                        },
+                      );
+                      bindValue(trackButton, trackActive, (active) => {
+                        trackIcon.setTexture(active ? UI_ICON_KEYS.back : UI_ICON_KEYS.move);
+                      });
+                    },
+                  );
                   Text(() => model.sneakHint.value, {
                     size: 'sm',
                     align: left ? 'left' : 'right',

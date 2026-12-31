@@ -87,6 +87,9 @@ export class Ch01KunningScene extends KunningSceneCore {
       onInteract: () => this.interact(),
       onAttack: () => this.attack(),
       onSneak: () => this.toggleSneak(),
+      trackActive: this.trackActive,
+      trackAvailable: this.trackAvailable,
+      onTrack: () => this.onTrackAction(),
       makeIcon: (key, size, tint) => this.add.image(0, 0, key).setOrigin(0, 0).setDisplaySize(size, size).setTint(tint),
     });
   }}

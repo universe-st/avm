@@ -73,6 +73,7 @@ import { attackSlotMode } from '../../../ui/attack-slot';
 import { canStartSneak } from '../../../map/core/cover';
 import {type StickZone} from '../../../map/core/kitchen-movement';
 import { findAlarmTargets } from '../../../map/core/alarm';
+import type { TrackEnemyView } from '../../../map/core/tracking';
 import {
   EXPOSURE_POSTURE,
   exposureRatio,
@@ -1528,6 +1529,8 @@ export abstract class KitchenSceneCore extends ExploreScene<
       entryAnchor: this.entryAnchor ? { ...this.entryAnchor } : null,
       /** 公共顶部警觉条快照（几何/显隐/危急文案，两地图同构，验收只读）。 */
       alertBar: this.alertBar?.debug() ?? null,
+      /** 跟踪（邮件 uid=292）：状态/目标/距离/跟随点/结束原因，验收只读。 */
+      track: this.trackDebug(),
       /** 顶部目标行文案（断言「目标改成了端菜动作」）。 */
       objective: this.objective.value,
       exposure: this.exposure.value,
@@ -1776,6 +1779,52 @@ export abstract class KitchenSceneCore extends ExploreScene<
 
   protected set hidden(value: string | null) {
     if (this.hideSpotRuntime) this.hideSpotRuntime.hidden = value;
+  }
+
+  // ------------------------------------------------------------------ 跟踪（邮件 uid=292）
+
+  /**
+   * 跟踪只在常规自由探索幕（`phase === 'explore'`）提供：
+   * 躲藏/跟随/应答/看飞机/飞行/被逐/结束等剧本演出阶段与善变/伪装/出招/遇敌时一律返回 null，
+   * 不碰第四幕「跟随老麦/老肯」等既有剧本流程。返回各巡逻敌人的只读快照，由公共
+   * `ExploreScene` / `TrackingPlanner` 统一筛选与驱动。
+   */
+  protected override trackEnemies(): readonly TrackEnemyView[] | null {
+    if (
+      this.phase !== 'explore'
+      || this.hidden !== null
+      || this.disguised
+      || this.stealthDisguised
+      || this.encountering
+      || this.ended
+      || this.cardVisible
+      || this.strikePlaying
+    ) {
+      return null;
+    }
+    return this.enemies.map((enemy) => ({
+      id: enemy.def.id,
+      position: { x: enemy.position.x, y: enemy.position.y },
+      facingRad: enemy.facingRad,
+      phase: enemy.phase,
+      alert: enemy.alertValue,
+      caught: enemy.caught,
+      fovDeg: enemy.def.vision.fovDeg,
+      rangeTiles: enemy.def.vision.rangeTiles,
+    }));
+  }
+
+  /** 与 `updatePatrols()` 的 `visible` 同口径的「看不见玩家」状态。 */
+  protected override trackPlayerHidden(): boolean {
+    return this.hidden !== null || this.disguised || this.stealthDisguised;
+  }
+
+  /** 跟踪目标转身后玩家落在其视野内：立刻进入 `!` 追击态（原巡逻/感叹号/追击/进战逻辑不变）。 */
+  protected override forceDiscoverTrackTarget(id: string, player: MapPoint): boolean {
+    const enemy = this.enemies.find((item) => item.def.id === id);
+    if (!enemy) return false;
+    enemy.unit.discoverPlayer(player);
+    return true;
   }
 
   protected get followPlanSteps(): readonly FollowPlanStep[] {

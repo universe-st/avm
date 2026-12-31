@@ -19,6 +19,7 @@ import { attackSlotPresentation, type AttackSlotPresentation } from './attack-sl
 import { sneakActionLabel, sneakActionVisible } from './sneak-action';
 import { ACTION_KEY_DISABLED_COLOR, keepDisabledActionReadable } from './action-key-style';
 import { interactActionVariant } from './interaction-hint';
+import { TRACK_ACTION_WIDTH, trackingActionLabel, trackingActionVisible } from './tracking-action';
 
 const KEY_HEIGHT = TOUCH?.action ?? 64;
 const KEY_GAP = TOUCH?.gap ?? 8;
@@ -198,6 +199,10 @@ export interface KitchenHudModel {
   readonly onInteract: () => void;
   readonly onBackstab: () => void;
   readonly onSneak: () => void;
+  /** 跟踪（邮件 uid=292，仅自由探索幕提供）：跟踪中 / 存在可跟踪目标 / 点击切换。 */
+  readonly trackActive?: Ref<boolean>;
+  readonly trackAvailable?: Ref<boolean>;
+  readonly onTrack?: () => void;
 }
 
 /**
@@ -312,6 +317,41 @@ export function buildKitchenHud(model: KitchenHudModel): void {
               const slots = kitchenSlots(model.controls);
               const left = model.controls.hand === 'left';
               Column({ width: 'fill', padding: HUD_EDGE_INSET, gap: KEY_GAP, alignItems: left ? 'start' : 'end' }, () => {
+                // 跟踪键（邮件 uid=292）：操作盒上方、与动作手同侧；不可跟踪且未跟踪时整行 collapse。
+                Row(
+                  {
+                    width: 'fill',
+                    justifyContent: left ? 'start' : 'end',
+                    visible: () => trackingActionVisible(
+                      model.trackActive?.value === true,
+                      model.trackAvailable?.value === true,
+                    ),
+                  },
+                  () => {
+                    const trackActive = (): boolean => model.trackActive?.value === true;
+                    const trackIcon = model.makeIcon(
+                      trackActive() ? UI_ICON_KEYS.back : UI_ICON_KEYS.move,
+                      36,
+                      keyIconTint('secondary', true),
+                    );
+                    const trackButton = iconButton(
+                      () => trackingActionLabel(trackActive(), isTouchUi()),
+                      trackIcon,
+                      {
+                        name: 'kitchen-key-track',
+                        variant: 'secondary',
+                        size: 'md',
+                        width: TRACK_ACTION_WIDTH,
+                        height: slots.sneak.height,
+                        padding: KEY_PADDING,
+                        onClick: () => model.onTrack?.(),
+                      },
+                    );
+                    bindValue(trackButton, trackActive, (active) => {
+                      trackIcon.setTexture(active ? UI_ICON_KEYS.back : UI_ICON_KEYS.move);
+                    });
+                  },
+                );
                 Text(() => model.sneakHint.value, {
                   size: 'sm', align: left ? 'left' : 'right',
                   style: { color: cssColor(AVM_THEME.colors.focusRing) },

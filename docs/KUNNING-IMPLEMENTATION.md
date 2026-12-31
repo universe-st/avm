@@ -122,7 +122,7 @@
 - bundle（`src/assets/bundles.ts`）：`ch01.kunning`（20 底图 + 8 张 AI 立物 webp + 线索图 + 蒋妃 8 向静态/8 向行走/2 技能帧条/头像 + 4 SFX + 存档缩略图；`draft-box` 复用 `ch01.kitchen` 依赖提供的 `img.ui.ch01.kitchen.chest.closed`，`stall`/`draft-box` 独立 key 与 bundle 条目已删）；`battle.kunning`（战斗舞台 `kunning_court.webp` + 蒋妃战斗素材/帧条/头像）；`ch01.portraits` 增 `jiangfei`（`portrait_jiangfei.png`）；`core` 增 `img.ui.save.kunning`；`ch01.bgm` / `battle.kunning` 依赖关系以 `modules.ts` / `stage-catalog.ts` 为准（`ch01Kunning.requires` 含 `ch01.outdoor`、`ch01.portraits`、`ch01.cining` 复用的太监/金吾卫素材；`battleKunning` 复用 `battle.kitchen` 的太监/金吾卫帧）。
 - key 常量：`src/assets/keys.ts` 的 `KUNNING_ASSET_KEYS`、`BATTLE_ASSET_KEYS.jiangfei`、`BATTLE_ASSET_KEYS.stage.kunningCourt`、`BATTLE_JIANGFEI_ART`、`BATTLE_JIANGFEI_ATTACKS`、`BATTLE_HEAD_FOR_ART.jiangfei`、`PORTRAIT_ASSET_KEYS.jiangfei`、`KUNNING_WALK_FRAME`（224×400×18）。
 - 素材来源与 job 见 `docs/ASSET-CREDITS.md` §51；`assets-src/kunning/jiangfei-manifest.json` 为全量哈希/帧参数/降级记录（`right=left` 镜像、`up_right=up_left` 镜像，原视频 0.75s 后背景变色/转向弃用；`cast_yizhi` 采用固定锚定单缩放 + 椭圆羽化光效窗，非完整大环）。
-- 音频：BGM `public/assets/audio/bgm/ch01_kunning_boss.mp3`（113.952s / 128kbps CBR / 48kHz 立体声 / −16.4 LUFS / TP −2.5 dBFS，Suno job `amy8q9b4w07cc6c`）；SFX `kunning_water_chime.mp3` 1.368s、`kunning_heart_form.mp3` 1.92s、`kunning_barrier_shatter.mp3` 1.272s、`kunning_gate_open.mp3` 1.92s（Seed-Audio 真实 take，无兜底）。auto 指标通过，**尚无人耳试听**（上线前建议人工听一遍）。
+- 音频：BGM `public/assets/audio/bgm/ch01_kunning_boss.mp3`（2026-12-31 邮件 uid=294 战斗重制：113.736s / 128kbps CBR / 48kHz 立体声 / −16.3 LUFS / TP −4.1 dBFS / 152 BPM 4/4，Suno job `amybk5u1tded51b`、选候选 B `song-df334cab…`；旧圆舞曲 v1 源存档 `ch01_kunning_boss_source_v1_waltz*`，详见 `docs/ASSET-CREDITS.md` §60 与 `docs/AUDIO-BGM.md` §3.0.8）；SFX `kunning_water_chime.mp3` 1.368s、`kunning_heart_form.mp3` 1.92s、`kunning_barrier_shatter.mp3` 1.272s、`kunning_gate_open.mp3` 1.92s（Seed-Audio 真实 take，无兜底）。auto 指标通过，**尚无人耳试听**（上线前建议人工听一遍）。
 - 生成工具：`tools/make-jiangfei-portrait.py`、`tools/kunning-assets/*.py`（10 个）、`tools/compose-kunning-map.py`、`tools/kunning_art.py`；证据 `.evidence/kunning-assets/`（65 项）、`.evidence/kunning-map/`。
 - 清单：`pnpm assets:scan`（506 文件 → `src/assets/catalog.gen.json`）、`pnpm assets:check`（499 key/499 URL；1 条历史 unreferenced `cining/silk-2.webp`，非本轮）。
 
@@ -277,7 +277,7 @@
 1. **公共警觉条 / 立绘对位 / 进度 / 排版（`impl-common`）**：`EXPLORE_ALERT_DEPTHS` 解决底板盖眼睛的深度倒挂（plate 7040 < eye 7041 < warning 7042）并补轨道金描边与眼睛基础透明度 0.78；`reducePortraitForLine` 同 key 不同 speaker 返回 `soft:true` 切侧；`saveProgress` 防低检查点覆盖高（`startNewGame` 走 `clearProgress` 不受影响，寝室重看传 `force:true`），`resolvePlayerRestore` 落点受阻用 `nearestStandable` BFS 就近恢复；坤宁宫 16 段剧本全部接入 `test/dialogue-linebreak.test.ts`，行宽真值 `DIALOGUE_CONTENT_WIDTH=628`、孤行清零。
 2. **六幕顺序引导与可达性（主会话 + `impl-logic` 纯逻辑）**：新增 `src/map/core/kunning-guide-plan.ts` 的 `kunningGuidePlan` 统一 HUD 目标、任务与追踪箭头；新增 13 号巡逻 `yangxin.eunuch`（`path [[58,26],[59,26]]`），借行头推荐点 `[56,26]` 到偏门触发圈最短 6 格、纯步行 250px/s 仅 2.3s（10s 善变可达）。顺序软门控 `trySequenceBlock`（未撞心防误入西墙给拦截短句、离开重武装，老档按进度推断放行），`canTriggerStory` 加 `enemies.underWatch !== true`；内门已对齐未打 Boss 改为内门主动交互「挑战蒋妃」。心防改纯函数 `src/map/core/kunning-barrier.ts` 的 `resolveKunningBarrierStep`（只钳 `y=membraneY+36` 不改 `x`、停点可站、550ms 冷却波纹音效，消除径向力场振荡）。
 3. **手谕图与纸堆交互**：`tools/kunning-assets/build_edict.py` 重绘 `edict_clue.png`（两方竖池夹御桥、4 朱圈箭头指向池内对应四狮正解、无印章霉斑）；`clueFound` 第 1–4 句全程挂图，`pool-reveal` 池景拍暂收回补；拿到线索后主纸堆按钮接 `viewEdict` 打开 `src/ui/kunning-edict-modal.ts` 随时回看（E 开 E 关）。情书引文用宣纸特写卡（`ink` 墨团 / `strike` 涂黑，按全局行号 `globalIndex` 判定）。6 纸堆真值 `KUNNING_PAPER_PILES`（主堆 + `draft.1..5`，统一 144×94），按 `pileAt` 距离 ≤1.85 格 + `hasLineOfSight` 判定防隔墙翻纸，金圈画纸堆本体；5 处废稿各有 `KUNNING_DRAFT_DIALOGUES` 2 句彩蛋并写 `draftsRead`（可重看）。
-4. **存档 / 旧档 / 通关后状态**：出生点 `[32,84]` 避开南门交互圈，非对话 Enter 不触发 `interact()`；南门离图 `openKunningLeaveConfirm` 确认；`completed` 时 `saveAvailability` 传 `ended:false` 允许手动存档，`cutscene` 只在 `openingActive` 为真；结束卡明示「养心殿尚未开放」并提供返回慈宁宫按钮，偏门交互改「查看去向」提示；`completeGatePass` 同步 `openYangxinGate`/`refreshRoom`/`syncDoorsFromState`。`puzzleRuleVersion=2` 迁移 0.1.127 六狮与 0.1.128–131 旧四狮（未过 Boss 重置 `lions=[1,0,3,2]`），`fountainSolvedSeen` 落盘防重进重播 4-B；Boss 胜利落盘即写 `run.kunning.bossDefeated=true` 防重领奖励，探索进入 `bossDefeated && !jiangfeiForm` 自动补播 5-C。
+4. **存档 / 旧档 / 通关后状态**：出生点 `[32,84]` 避开南门交互圈，非对话 Enter 不触发 `interact()`；南门离图直接 `leaveToCining()` → `leaveToCiningNow()`（0.1.143 起不再弹「返回慈宁宫？」二次确认，`kunning-leave-modal.ts` 已删除；此前为 `openKunningLeaveConfirm` 确认，见 §20.10）；`completed` 时 `saveAvailability` 传 `ended:false` 允许手动存档，`cutscene` 只在 `openingActive` 为真；结束卡明示「养心殿尚未开放」并提供返回慈宁宫按钮，偏门交互改「查看去向」提示；`completeGatePass` 同步 `openYangxinGate`/`refreshRoom`/`syncDoorsFromState`。`puzzleRuleVersion=2` 迁移 0.1.127 六狮与 0.1.128–131 旧四狮（未过 Boss 重置 `lions=[1,0,3,2]`），`fountainSolvedSeen` 落盘防重进重播 4-B；Boss 胜利落盘即写 `run.kunning.bossDefeated=true` 防重领奖励，探索进入 `bossDefeated && !jiangfeiForm` 自动补播 5-C。
 5. **四狮水系重做（`impl-water-gates`）**：正解改相向入池 `[2,2,0,0]`、初值 `[1,0,3,2]`；四狮常态喷水（未对齐洒岸、对齐注池），移除外圈石钵与长绕管改贴岸短接水槽；狮座中性化不剧透正解（慈宁宫默认参数不动）；`updateVisual`/`lionsSettled`/`forceSettleLionsToState` 根治过场快按冻狮与悬空水花；清理水声误导与心防碎/门开音效双叠。
 6. **时间线与演出重做（`impl-timeline` + 主会话）**：纯逻辑 `src/world/kunning-beat-timeline.ts` 的 `KunningBeatTimeline`（连续台词组共用 `DialoguePlayer` 与全局行号映射，纯 cue 独立步停留，并行白名单仅 3 对同构图拍，`runCue` 零状态写入、收尾幂等）。4-B 四镜（池水汇→内门碎心防→内门开→蒋妃跑到玩家身边 2.2 格停稳面朝玩家→台词差分→真精灵 3 人护驾入画）→自然进 Boss；5-C 池畔五阶段（踉跄→绕背弯月刀光→三人化金色光屑→暖光裹身换 `visualFormOverride`→`face('down')` 正面亮相再念 4 句），跳过/快进均收束一致；`open-eyes` 屏幕层「坤宁宫」匾额字卡、`pool-reveal` 镜头去池看水、偷听平滑同框与气泡贴头、对话期隐藏摇杆与头顶变身倒计时牌。另修带手谕去偏门被拒每 15s 自动循环重播（改到访一次、手动 45s 冷却，`kunning-script-cues.ts`）。
 7. **战斗三包（`impl-battle`）**：`src/battle/core/enemy-skills.ts` 让运行时动态召唤物与突围增援获得技能会打人（原只查静态 `setup` 导致 0 攻击）；召唤冷却 1→2（300 局/配置模拟：冷却 1 修输出后 Lv4 胜率 0.7%–24.7%，冷却 2 后 Lv5/Lv6 全 ≥99.7%、Lv4 有道具 ~100% / 无道具 66%），蒋妃 HP120/攻10/防4/SPD7 不动。帝心所钟修图鉴 `markEnemyKnown`、代承者+预计伤害提示、落点按 `preview.targetSlot`、面粉包代承计算与动画、头顶代承浮标和底栏「帝心所钟·X代承」摘要。突围撤退走 `src/battle/core/retreat-settlement.ts` 的 `settleBattleRetreat`（扣 `itemsUsed`、扣 buff 场次、HP 写结算值不回满），撤退落点改 `[32,68]` 并自动播 `escapeReturn`（可跳过）后目标直指内门。5-A 改 `playerAttackActions>=1` 触发、5-B 至少隔一次后续行动、插话带「跳过」并真实执行 `resolve-grip`/`guards-surge`；`guard.oil` 改名「金吾卫冲撞」。主会话补 `kunning-enemies.ts` 主动迎击把同批 `chase` 追击者（上限 4）带进 `clearedIds`。
@@ -290,7 +290,7 @@
 ### 15.4 验收记录与遗留拍板项
 
 - 单测与全链路：新增/更新约 20 个测试文件（含时间线 6 项、心防 3 项、空气墙 6+19 项、引导单一真值、跨 cue 全局行号情书护栏、runCue 零状态护栏、撤退结算幂等、召唤输出与冷却平衡测试）；最终全量 `pnpm check` 退出码 0：typecheck 0 错、vitest **329 文件 / 3578 用例全绿**、vendor **281/314/426/404** 全绿、`assets:check` **502 key / 502 URL** 通过、`pass-grid` 509 格与 RoomDef.ascii/pass-grid.json 完全一致。
-- 非预览浏览器实测（Chromium 390×844 DPR2，正式 `localStorage` 三槽与 `avm.run.v1`/`avm.progress.v1` 读写，零预览写钩子）：开局 3 次 Enter 不误返、南门确认 E 开 Esc 关；偏门借行头 2.3s 可达与顺序拦截；主堆 8 邻格「翻找手谕」与隔墙 null、5 废稿彩蛋与 `draftsRead` 落盘、回看弹窗 E 开 E 关；情书 ink/strike 切换与 CG 后第 7 句回周全立绘；`clueFound` 4 句图卡保留与池景拍镜头入画回补；四狮真实交互转到 `[2,2,0,0]` 触发 4-B 四镜全入画与 3 真精灵护驾自然进非预览 Boss；Boss 内帝心所钟提示/代承掉血与标签/5-A `frown`/5-B `awkward`/两次跳过不连播与 `resolve-grip` 执行；突围撤退吃包子后 `bun 3→2`、HP 136→133 不回满、落 `[32,68]`；0.1.127 六狮档读档重置与新图回看；原空气墙点按 S 走 1.1s 位移 300px。各测 `console/pageerror` 均为 0。
+- 非预览浏览器实测（Chromium 390×844 DPR2，正式 `localStorage` 三槽与 `avm.run.v1`/`avm.progress.v1` 读写，零预览写钩子）：开局 3 次 Enter 不误返、南门确认 E 开 Esc 关（0.1.143 已改为交互直接返回，不再弹确认，见 §20.10）；偏门借行头 2.3s 可达与顺序拦截；主堆 8 邻格「翻找手谕」与隔墙 null、5 废稿彩蛋与 `draftsRead` 落盘、回看弹窗 E 开 E 关；情书 ink/strike 切换与 CG 后第 7 句回周全立绘；`clueFound` 4 句图卡保留与池景拍镜头入画回补；四狮真实交互转到 `[2,2,0,0]` 触发 4-B 四镜全入画与 3 真精灵护驾自然进非预览 Boss；Boss 内帝心所钟提示/代承掉血与标签/5-A `frown`/5-B `awkward`/两次跳过不连播与 `resolve-grip` 执行；突围撤退吃包子后 `bun 3→2`、HP 136→133 不回满、落 `[32,68]`；0.1.127 六狮档读档重置与新图回看；原空气墙点按 S 走 1.1s 位移 300px。各测 `console/pageerror` 均为 0。
 - 遗留与拍板（已随第 05–08 包邮件告知用户）：
   1) `jiangfei.yizhi` 召唤冷却 1→2 的取舍（可改回 1 但 Lv4 极难）；
   2) Boss 固定掉落「幸福的凝珠」（`emo.happy.bead`）暂无消耗渠道（建议后续给解离突刺补 `happy` 情绪标签或入小卖部兑换），本次未擅自新增养成出口；
@@ -436,7 +436,7 @@
 | 立物尺度 | 石狮底座 150 → **200** 设计 px（狮身 ×4/3，碰撞仍 1 格）；香炉 288×300 → **160×167**、瑞鹤 224×304 → **120×163**、花缸 272×248 → **160×146**（源图不改，只改 `KUNNING_PROPS` 的 `w/h`） |
 | 立物笔触 | 统一 1 源 px 深色描边（`#1a1410`），只对坤宁宫开，慈宁宫不受影响 |
 | 地面 | 按分区换材质，交界加牙石压边 |
-| 白雾 | 不动（`cining-fog` 公共层，用户此前刚调过数值） |
+| 白雾 | 不动（`cining-fog` 公共层）；2026-12-31 邮件 uid=291 起公共真值 `exploredAlpha=0.40`（坤宁宫同享，见 `docs/CINING-IMPLEMENTATION.md` §291） |
 | 新增立物 | 允许，只加 3 处：南横街石凳 ×2 + 八角井栏 ×1 |
 
 ### 20.2 批次 A · 可读性（`tools/compose-kunning-map.py`）
@@ -526,3 +526,89 @@ AI 真实计费 4 张（v1 `imyb5v9ttbecbf3` 两张俯角不足未采用；v2 `i
   （vitest 348 文件 / 3846 用例；vendor 281/314/426/404；assets 505 key / 505 url；pass-grid 509 格一致）；
   真机 390×844 DPR2 复拍 15 张全景 + 28 点 + 实况 9 点（`.evidence/kunning-art-fix-20261231/after-planter/`，console error 0 / pageerror 0），
   前后对照 `planter-before-after.jpg`。
+
+### 20.10 坤宁宫南门直接返回慈宁宫（0.1.143 / versionCode 144 草稿，2026-12-31，邮件 uid=289）
+
+用户反馈「返回并不需要这个弹窗提示。」（附截图：坤宁宫南门交互后的「返回慈宁宫？」二次确认弹窗，两个按钮「继续留在坤宁宫 / 返回慈宁宫」与说明文字）。
+
+- **行为**：`src/world/kunning-scene-core.ts` 的 `leaveToCining()` 正式流程与预览统一——仍保留原有安全前置判断
+  （`ready / warping / expelling / pendingBattle / scriptPlaying`），通过后直接调用 `leaveToCiningNow()`，
+  不再打开 `openKunningLeaveConfirm`。南门（`KUNNING_POINTS.ciningReturn` = `[32,86]`）交互后直接进入慈宁宫
+  （`enterModule(this, 'ch01Cining', payload)`，预览仍带 `preview:true` 不写档）。
+- **清理**：删除 `src/ui/kunning-leave-modal.ts`（`openKunningLeaveConfirm`，无其它引用）及 `kunning-scene-core.ts` 中的
+  import、`leaveModal` 字段、`onBack()` 的弹窗关闭分支、`resetMapEntryState()` / `resetMapTransientState()` 的重置清理。
+  通用 `openConfirmModal`（`src/ui/explore-modals.ts`）仍被御膳房退出确认与 `data-map-scene.ts` 使用，保留不动。
+- **结局卡**：`openEndingCard()` 的「返回慈宁宫」按钮原本就直调 `leaveToCiningNow()`，同样不经确认弹窗，无需改动。
+- **护栏**：`test/explore-ui-shared.test.ts` —— 断言 `src/ui/kunning-leave-modal.ts` 不存在、
+  `src/world/kunning-scene-core.ts` 不得再出现 `kunning-leave-modal` / `openKunningLeaveConfirm` / `leaveModal` /
+  「返回慈宁宫？」/「继续留在坤宁宫」，并锁定 `leaveToCining()` 正文保留安全前置判断后直接 `this.leaveToCiningNow()`
+  （无 `this.preview` 分支、无 `openConfirmModal`），结局卡 `onReturnCining` 直调 `leaveToCiningNow()`。
+- **证据**：真 Chromium 390×844 DPR2 预览（`?stage=scene.ch01.kunning&spot=return&hud=0`，不写存档）——
+  交互前停在坤宁宫南门交互点，屏幕出现「返回慈宁宫」交互按钮且无弹窗；调用南门交互后直接切换到慈宁宫场景，
+  全程 `window.__AVM__.game.scene.getScene('ch01-kunning')` 不再出现任何模态、DOM/文本无「返回慈宁宫？」确认弹窗。
+  脚本与截图在 `.evidence/email/289/`，报告 `report.json`。
+
+## 21. 帝心所钟代承动画：周全仍朝蒋妃出招、挡刀怪移到攻击线上拦刀（0.1.143 草稿，2026-12-31，邮件 uid=293）
+
+用户反馈「改一下动画效果，攻击蒋妃时应该是周围的怪移动到周全攻击的方向上，抵挡伤害，而不是周全打歪。」
+
+### 21.1 根因
+
+`src/scenes/battle-ch01-scene.ts` 的 `animateAttack` 在 `event.redirectedFrom` 存在时，直接拿 `event.targetSlot`
+（实际承伤友方所在槽位）做 `meleeStrikePoint` 与 `lungeToStrike` 的目标，于是周全冲向挡刀友方、朝它出招，
+视觉上像「打歪了」。战斗核心规则本身正确（伤害由挡刀怪承担、蒋妃 HP 不变），问题只在表现层。
+
+### 21.2 改法
+
+- **纯几何模块** `src/battle/dixin-anim.ts`：`planDixinRedirectAnimation({ from, intended, spacing })` 返回
+  `playerStrike`（= `meleeStrikePoint(from, intended)`，朝原选中的蒋妃）、`intercept`（在「蒋妃 → 玩家刀位」连线上、
+  离蒋妃脚底 `gap × 0.5` 夹 `minOffset 18` 的位置，严格在刀锋与蒋妃之间）、`facesRight`（按蒋妃 x 判断）；
+  `DIXIN_INTERCEPT` 统一收口 `gapRatio / minOffset / enterMs / returnMs`。同点 / 非法坐标退化返回 `null`，调用方回退既有行为。
+- **玩家动画** `animateAttack`：`intendedSlot = unitById(event.redirectedFrom)?.slot`，代承且未 `dodged` 时
+  `lungeToStrike` 传 `intendedSlot`（蒋妃槽位）、`strike` 取 `plan.playerStrike`、朝向按蒋妃位置；冲刺残影/速度线/刀刃起点同样沿玩家→蒋妃方向。
+  闪避、取不到原目标槽位等边界保持旧行为。
+- **挡刀友方动画**：与玩家同一拍起跑（同 duration 但先创建 tween、先落位）用 `moveActorFeet(..., 'Quad.easeOut')` 从自己的槽位
+  移到 `plan.intercept`；命中帧把 `targetPoint` 刷新为挡刀友方此刻的 `headPoint`，之后受击 `flash`、`playDixinGuardFx`（光链
+  蒋妃 → 拦截位置的挡刀怪 + 护盾弧 + 「帝心所钟 · 代承」小标）、`bladeTrail`/`hitBurst`、伤害数字/暴击/破绽、命中音效等全落在它身上。
+- **血条**：新增 `animateRedirectTargetHp(actor, oldHp, newHp, maxHp)`，在挡刀友方拦截位置头顶画一条临时血条（旧→新滚血后淡出），
+  不再挪用选中目标（蒋妃）的 `targetHpFill`；蒋妃名牌与血条保持不动。`reduced` 只留静态短显。
+- **收势**：命中动画结束后玩家（或解离突刺 `holdsForLanding` 留位等落点）与挡刀友方各自 `returnToSlot`
+  （玩家回 `event.from`、挡刀友方回 `event.targetSlot`），用 `remaining` 计数汇合两边都完成才 `next()` 一次；
+  `reduced` 下 `returnToSlot` 同步回调照常收尾。解离突刺留位时玩家保持冲刺位、挡刀友方回位后再推进落点选择。
+- **攻击道具** `animateItemAttack`：同样按 `planDixinRedirectAnimation({ from: 玩家槽位, intended: 蒋妃槽位 })`
+  让挡刀友方先移到飞行线拦截点（`reduced` 原地不动），在该点结算面粉包命中与临时血条、随后回位，`next()` 只调用一次。
+
+### 21.3 护栏与实测
+
+- 新增 `test/battle-kunning-dixin-anim.test.ts`（8 条）：纯几何（玩家冲刺落点 = 朝蒋妃的 `meleeStrikePoint`、拦截点严格在
+  玩家→蒋妃连线上且贴近蒋妃、斜向/蒋妃在左朝向正确、退化返回 null）+ 场景源码接线（`animateAttack` 用 `intendedSlot` 冲刺/朝向、
+  挡刀移动先于 lunge、命中点刷新、`animateRedirectTargetHp`、收势汇合 `next()` 一次、`animateItemAttack` 对齐、`reduced` 分支）。
+  既有 `battle-kunning-{scene-wiring,boss,ux-fixes}.test.ts` 与 `battle-feedback-polish.test.ts` 保持全绿。
+- 真 Chromium 390×844 DPR2 触屏，`?stage=battle.ch01.kunning.boss&phase=mid&hud=0`（预览不写存档；脚本准备：周全站 `center`、
+  金吾卫挪去 `lowerLeft`、`eunuch-phantom#1` 仍在 `upperRight`；真实点按「攻击 → 普通攻击 → 点蒋妃目标区 → 确认攻击」）：
+  - 玩家冲刺终点 `(464,758)`，与「玩家→蒋妃」方向夹角 **0°**、到攻击线偏差 **0px**（旧实现会冲向挡刀友方 `upperRight` 槽位）；
+  - 挡刀怪拦截点 `(498,758)`，到「玩家→蒋妃」攻击线最短距离 **0px**，距蒋妃 34px、距玩家刀位 34px（设计 px，间距 172）；
+  - 蒋妃 HP **120 → 120**（全程 120，无闪白 tint 恒白），挡刀怪 `eunuch-phantom#1` HP **38 → 30**，`lastRedirect={from:'jiangfei', to:'eunuch-phantom#1'}`；
+  - 收势后玩家 / 挡刀怪均回到各自原点位（`playerFromHome=0`、`blockerFromHome=0`），`next()` 正常推进（`seq`/`playerActions` 递增）；
+  - `motion:'reduced'`：玩家与挡刀怪全程最大位移 **0.00px**，命中、扣血（蒋妃 120→120、挡刀怪 38→30）与流程收尾正常；
+  - 录制 74 帧（`stream/`）+ 6 张全质量关键帧：`00-before.png` / `01-player-lunge.png` / `02-blocker-on-line.png` / `03-hit.png` /
+    `04-return.png` / `05-after-return.png`、`keyframes-board.jpg`、全过程 GIF `attack-293.gif`；`report.json` 记录每帧读数；
+    `console/pageerror = 0`；`localStorage` 无 `avm.run*` / `avm.progress*` 写入（预览不写档）。
+  - 证据目录 `.evidence/email/293/`（脚本 `verify-mail-293.mjs`、独立端口无 HMR 配置 `vite-293.config.mts`）。
+
+## 22. 蒋妃 8 向行走素材重生成：端正步态 v2（0.1.143 草稿，2026-12-31，用户对话任务）
+
+用户「蒋妃现在走路摇头晃脑的不好，请重新生成八方向素材，走路姿势要端正。」
+
+- **范围**：只换 `public/assets/img/character/kunning/jiangfei/walk_*.webp` 8 个行走 sheet（4032×400、18×224×400、WebP q92，共 3,540,850 B）；
+  原 Q 版画风/服装/体型/8 向站立静态图、`KUNNING_WALK_FRAME`、探索与战斗代码均未改。
+- **生成**：sprite 项目 `pmy8qfxxe036485`（auto 审核）`runVideos({regenerate:true})` 逐向重生成 8 段视频（269.8s，8/8 ready）；
+  提示词锁定「固定机位、纯 #00FF00 绿幕、抬头挺胸、上身挺直、双肩水平、头部端正稳定、不摇头晃脑/不点头/不歪头/不低头、视线平视前方、原地稳健行走、双腿在裙下交替迈步、双臂小幅摆」+ 逐向朝向约束；全文见 `.evidence/jiangfei-walk/prompts-v2.json`。
+  7 向直接采用新视频；`up_right` 新视频整段漂成朝右正侧脸未采用，成品取新 `up_left` 逐帧水平镜像（与静态 `jiangfei_up_right.png` 同源，与旧版镜像做法一致），manifest `fallbacksAndDeviations` 已登记。
+- **抽帧**：`tools/kunning-assets/build_walk_sheets.py`（严格绿筛选 → 软键抠像 → 18 帧步态周期搜索 → 并集缩放到身高 371/底边 394/头中心 cx112 → q92 → 回读 QA），`--mirror-map "up_right=up_left"` 处理镜像向。
+- **量化（`tools/kunning-assets/check_jiangfei_walk.py`，新旧对比）**：头部横向摆动极差 5.62–15.26px → 1.12–2.07px（降 70–92%）、头部横向 std 1.84–5.44 → 0.29–0.55px（降 75–95%）、头顶起伏 5–8 → 0–2px；
+  上身上轴倾角极差 down 8.61→2.96°、down_left 2.96→1.58°、down_right 3.02→2.46°（侧/背向因袖摆/披帛轮廓略升，非头部摇摆）；
+  下肢轮廓运动量 0.0278–0.0380 → 0.0306–0.0416（均 ≥ 旧版 82%，仍正常迈步，非僵直滑行）；循环接缝/相邻帧差 0.217–0.406、无绿边（`edgeGreenP95=0.0`、`greenDominantPx=0`）、无贴边、身高 370–372/底边 394。
+- **护栏与验证**：`test/kunning-jiangfei-walk.test.ts`（3 条：sheet 尺寸/帧数/格式、站立图与美术定稿未动、摇头与步态 QA 阈值）；`pnpm check` 全绿（354 文件 / 3893 用例，vendor 281/314/426/404，assets 505 key）；
+  真 Chromium 390×844 DPR2 坤宁宫 `?stage=scene.ch01.kunning&phase=form`、[32,55] 真实方向键 8 向行走 38/38、console 0、预览不写存档；证据 `.evidence/jiangfei-walk/`（素材层 `walk-old-8dir.gif`/`walk-new-8dir.gif`/`walk-old-vs-new-8dir.gif`、实机 `live/live-walk-8dir.gif`、`live/live-board-full-walk-390x844.jpg`、`live/report.json`、`doc-summary.md`）。
+- **raw 归档**：新 `assets-src/kunning/jiangfei/raw/walk/*.mp4`、旧 `raw/walk-v1/*.mp4` 共约 180MB，仅留本机（`.gitignore` 已忽略，不入库）；清单 `assets-src/kunning/jiangfei-manifest.json` 记录新 `videoTaskId`/sha256/cycle/quality。来源详见 `docs/ASSET-CREDITS.md` §61。

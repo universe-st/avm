@@ -630,6 +630,9 @@ export class Ch01KitchenScene extends KitchenSceneCore {
         audioDirector.playClick();
         this.toggleSneak();
       },
+      trackActive: this.trackActive,
+      trackAvailable: this.trackAvailable,
+      onTrack: () => this.onTrackAction(),
     });
   }
 

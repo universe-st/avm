@@ -21,7 +21,7 @@
     "bytes": 877824
   },
   "assets/audio/bgm/ch01_kunning_boss.mp3": {
-    "bytes": 1823481
+    "bytes": 1820025
   },
   "assets/audio/bgm/ch01_outdoor.mp3": {
     "bytes": 2785152
@@ -735,28 +735,28 @@
     "bytes": 66447
   },
   "assets/img/character/ch01/q/crouch/zhou_crouch_walk_down.png": {
-    "bytes": 416293
+    "bytes": 415324
   },
   "assets/img/character/ch01/q/crouch/zhou_crouch_walk_down_left.png": {
-    "bytes": 552071
+    "bytes": 564475
   },
   "assets/img/character/ch01/q/crouch/zhou_crouch_walk_down_right.png": {
-    "bytes": 464134
+    "bytes": 480705
   },
   "assets/img/character/ch01/q/crouch/zhou_crouch_walk_left.png": {
-    "bytes": 484264
+    "bytes": 493707
   },
   "assets/img/character/ch01/q/crouch/zhou_crouch_walk_right.png": {
-    "bytes": 457064
+    "bytes": 457104
   },
   "assets/img/character/ch01/q/crouch/zhou_crouch_walk_up.png": {
-    "bytes": 452409
+    "bytes": 448470
   },
   "assets/img/character/ch01/q/crouch/zhou_crouch_walk_up_left.png": {
-    "bytes": 388697
+    "bytes": 394748
   },
   "assets/img/character/ch01/q/crouch/zhou_crouch_walk_up_right.png": {
-    "bytes": 367048
+    "bytes": 374009
   },
   "assets/img/character/ch01/q/zhou_backstab.png": {
     "bytes": 431301
@@ -786,28 +786,28 @@
     "bytes": 51155
   },
   "assets/img/character/ch01/q/zhou_q_walk_down.webp": {
-    "bytes": 376802
+    "bytes": 385486
   },
   "assets/img/character/ch01/q/zhou_q_walk_down_left.webp": {
-    "bytes": 351866
+    "bytes": 356912
   },
   "assets/img/character/ch01/q/zhou_q_walk_down_right.webp": {
-    "bytes": 350560
+    "bytes": 356666
   },
   "assets/img/character/ch01/q/zhou_q_walk_left.webp": {
-    "bytes": 360056
+    "bytes": 363414
   },
   "assets/img/character/ch01/q/zhou_q_walk_right.webp": {
-    "bytes": 359726
+    "bytes": 363834
   },
   "assets/img/character/ch01/q/zhou_q_walk_up.webp": {
-    "bytes": 296072
+    "bytes": 309690
   },
   "assets/img/character/ch01/q/zhou_q_walk_up_left.webp": {
-    "bytes": 301566
+    "bytes": 311210
   },
   "assets/img/character/ch01/q/zhou_q_walk_up_right.webp": {
-    "bytes": 304212
+    "bytes": 311966
   },
   "assets/img/character/ch01/xiaobai.png": {
     "bytes": 14040
@@ -885,28 +885,28 @@
     "bytes": 111022
   },
   "assets/img/character/kunning/jiangfei/walk_down.webp": {
-    "bytes": 585866
+    "bytes": 524680
   },
   "assets/img/character/kunning/jiangfei/walk_down_left.webp": {
-    "bytes": 479496
+    "bytes": 427496
   },
   "assets/img/character/kunning/jiangfei/walk_down_right.webp": {
-    "bytes": 496304
+    "bytes": 472344
   },
   "assets/img/character/kunning/jiangfei/walk_left.webp": {
-    "bytes": 389454
+    "bytes": 358398
   },
   "assets/img/character/kunning/jiangfei/walk_right.webp": {
-    "bytes": 390420
+    "bytes": 407394
   },
   "assets/img/character/kunning/jiangfei/walk_up.webp": {
-    "bytes": 544928
+    "bytes": 497486
   },
   "assets/img/character/kunning/jiangfei/walk_up_left.webp": {
-    "bytes": 448382
+    "bytes": 427642
   },
   "assets/img/character/kunning/jiangfei/walk_up_right.webp": {
-    "bytes": 450420
+    "bytes": 425410
   },
   "assets/img/character/palace/chu_gonggong_down.png": {
     "bytes": 76783

@@ -976,6 +976,9 @@ export class Ch01CiningScene extends ExploreScene<
       onInteract: () => this.interact(),
       onAttack: () => this.attack(),
       onSneak: () => this.toggleSneak(),
+      trackActive: this.trackActive,
+      trackAvailable: this.trackAvailable,
+      onTrack: () => this.onTrackAction(),
       makeIcon: (key, size, tint) => this.add.image(0, 0, key).setOrigin(0, 0).setDisplaySize(size, size).setTint(tint),
     });
   }
@@ -1610,6 +1613,8 @@ export class Ch01CiningScene extends ExploreScene<
       questsAvailable: this.questsAvailable.value,
       trackedQuestId: this.tracking.trackedId,
       tracking: { ...this.tracking },
+      /** 跟踪（邮件 uid=292）：状态/目标/距离/跟随点/结束原因，验收只读。 */
+      track: this.trackDebug(),
       quests: this.questViews.map((quest) => ({
         id: quest.id,
         title: quest.title,

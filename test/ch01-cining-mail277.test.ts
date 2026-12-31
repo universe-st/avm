@@ -9,7 +9,7 @@ import { describe, expect, it, vi } from 'vitest';
  * 3. 金吾卫善变中 mirror-rejected 放行 G3-W（场景源码护栏在 ch01-cining-guide.test.ts）；
  * 4. G7 等四狮转向动画完全落位（CiningLionTurn.settled / CiningPuzzles.lionsSettled）；
  * 5. 屋檐/墙体 overhead 纵深机制与问题位置回归；
- * 6. 已探索雾 exploredAlpha = 0.039（见 cining-fog.test.ts）。
+ * 6. 已探索雾 exploredAlpha 曾按本邮件降为 0.039；2026-12-31 邮件 uid=291 先恢复 0.20，再按用户追加反馈调到 0.40（见 cining-fog.test.ts）。
  */
 
 vi.mock('../src/ui/pixel', () => ({ setPixelTextures: vi.fn() }));
@@ -188,7 +188,7 @@ describe('邮件 277 第 5 条 · 慈宁宫屋檐/墙体 overhead 纵深契约',
     expect(explored.visible).toBe(true);
     expect(explored.alpha).toBeCloseTo(1 - ciningFogAlpha('explored'), 12);
     expect(explored.alpha).toBeCloseTo(1 - CINING_FOG.exploredAlpha, 12);
-    expect(explored.alpha).toBeCloseTo(0.961, 12);
+    expect(explored.alpha).toBeCloseTo(0.6, 12);
     const visible = ciningOverheadReveal(keys, new Set(['28,28']), new Set(['27,28']));
     expect(visible).toMatchObject({ state: 'visible', alpha: 1, visible: true });
     // 合并成多行的段也要能把整段格列出来（每行 cols 个 key）。
@@ -345,16 +345,16 @@ describe('邮件 277 第 5 条 · CiningGarden overhead 层落地', () => {
     garden.update(16);
     expect(img28.visible).toBe(true);
     expect(img28.alpha).toBeCloseTo(1 - CINING_FOG.exploredAlpha, 6);
-    expect(img28.alpha).toBeCloseTo(0.961, 6);
+    expect(img28.alpha).toBeCloseTo(0.6, 6);
     expect(overheadImages.filter((i) => i.visible).length).toBe(1);
     expect(img24.visible).toBe(false);
     expect(img29.visible).toBe(false);
-    // 当前视野内含 (28,28) → 这一格 alpha 1，前一格仍 explored 0.961。
+    // 当前视野内含 (28,28) → 这一格 alpha 1，前一格仍 explored 0.6。
     ctx.visible.add('28,28');
     ctx.visionRevision += 1;
     garden.update(16);
     expect(img28.visible).toBe(true);
-    expect(img28.alpha).toBeCloseTo(0.961, 6);
+    expect(img28.alpha).toBeCloseTo(0.6, 6);
     expect(img29.visible).toBe(true);
     expect(img29.alpha).toBe(1);
     expect(overheadImages.filter((i) => i.visible).length).toBe(2);

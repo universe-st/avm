@@ -126,9 +126,12 @@ export const BGM_TRACKS = {
     fadeOutMs: 700,
   },
   /**
-   * 坤宁宫蒋妃 Boss 战《小皇帝的心事》（2026-12-29）。
+   * 坤宁宫蒋妃 Boss 战《小皇帝的心事》战斗重制版（2026-12-31，邮件 uid=294）。
    *
-   * 《小皇帝的早朝》的变调版：更多爱情喜剧色彩、轻快俏皮带心跳圆舞感。
+   * 用户反馈旧版（104 BPM、3/4 圆舞曲）「应该是战斗曲，但是没有战斗的节奏感」，
+   * 重制为 152 BPM、4/4 的古风 Boss 战斗曲：大鼓/堂鼓/电子鼓点推进 + 弦乐/琵琶轮指/
+   * 古筝扫弦 ostinato + 唢呐/铜管主题动机，保留小皇帝主题的宫廷五声骨架与俏皮机灵气质。
+   * 成品 `public/assets/audio/bgm/ch01_kunning_boss.mp3`（113.736s，−16.3 LUFS，TP −4.1 dBFS）。
    * 仅 `battle.ch01.kunning.boss` 入口 cue 使用（见 `src/battle/bgm.ts`），不进 SCENE_BGM。
    */
   ch01KunningBoss: {

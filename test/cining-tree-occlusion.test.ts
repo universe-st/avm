@@ -145,9 +145,9 @@ describe('cining-tree-occlusion · 纯逻辑', () => {
     expect(ciningTreeAlphaWithOcclusion(1, 0)).toBe(1);
     expect(ciningTreeAlphaWithOcclusion(1, 1)).toBeCloseTo(0.4, 6);
     expect(ciningTreeAlphaWithOcclusion(1, 0.5)).toBeCloseTo(0.7, 6);
-    // explored 淡出档（1 − CINING_FOG.exploredAlpha = 0.961）是上限：再乘 0.4
-    expect(ciningTreeAlphaWithOcclusion(0.961, 1)).toBeCloseTo(0.3844, 6);
-    expect(ciningTreeAlphaWithOcclusion(0.961, 0)).toBeCloseTo(0.961, 6);
+    // explored 淡出档（1 − CINING_FOG.exploredAlpha = 0.6）是上限：再乘 0.4
+    expect(ciningTreeAlphaWithOcclusion(0.6, 1)).toBeCloseTo(0.24, 6);
+    expect(ciningTreeAlphaWithOcclusion(0.6, 0)).toBeCloseTo(0.6, 6);
     // unknown：reveal.alpha = 0 → 不论遮挡系数是多少都隐藏（半透明绝不把未知树显形）
     expect(ciningTreeAlphaWithOcclusion(0, 1)).toBe(0);
     expect(ciningTreeAlphaWithOcclusion(0, 0)).toBe(0);
@@ -311,7 +311,7 @@ describe('CiningGarden · 树冠遮挡 → 半透明（假场景驱动真实类�
   });
 
   it('雾 explored 淡出档是上限：远离角色时保持 reveal alpha；遮挡系数叠乘在 reveal.alpha 上', () => {
-    // 只有探索记忆、没有当前视野：树按 explored 淡出（0.961）；角色站远处（nearActor=false）→ 不触发遮挡
+    // 只有探索记忆、没有当前视野：树按 explored 淡出（0.6）；角色站远处（nearActor=false）→ 不触发遮挡
     const { ctx, images } = makeWorld({ visible: [], explored: ['8,54'], feet: { x: 2400, y: 5568 } });
     const garden = new CiningGarden(ctx as never);
     const tree = imageOf(images, CINING_ASSET_KEYS.map.standees.treeBloom)!;

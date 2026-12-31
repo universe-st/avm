@@ -1,6 +1,11 @@
 #!/usr/bin/env python3
 """坤宁宫音频后期（纯本地、确定性 ffmpeg）：BGM 母带 + 4 条 SFX 裁静音/峰值校准。
 
+BGM 2026-12-31 邮件 uid=294 重制：源换成战斗版候选 B（Suno job `amybk5u1tded51b`），
+母带流程与旧版一致（裁头尾 → 10ms 淡入 / 1.5s 淡出 → loudnorm 两遍 → 128kbps CBR 48kHz 立体声）。
+旧圆舞曲源保留在 `assets-src/audio/ch01_kunning_boss_source_v1_waltz{,_raw}.mp3/.m4a`，
+重制证据与统计写到 `.evidence/email/294/`。
+
 用法（工作目录 = 仓库根）：
   python3 tools/kunning-assets/process_audio.py bgm
   python3 tools/kunning-assets/process_audio.py sfx
@@ -19,10 +24,11 @@ import numpy as np
 
 ROOT = Path(__file__).resolve().parents[2]
 EV = ROOT / ".evidence/kunning-assets"
-RAW_MUSIC = EV / "music/songB.m4a"
+RAW_MUSIC = ROOT / ".evidence/email/294/candidates/songB.m4a"
 BGM_SRC = ROOT / "assets-src/audio/ch01_kunning_boss_source.mp3"
 BGM_SRC_RAW = ROOT / "assets-src/audio/ch01_kunning_boss_source_raw.m4a"
 BGM_OUT = ROOT / "public/assets/audio/bgm/ch01_kunning_boss.mp3"
+BGM_STATS = ROOT / ".evidence/email/294/audio-stats.json"
 SFX_RAW = EV / "sfx-raw"
 SFX_OUT = ROOT / "public/assets/audio/sfx"
 STATS = EV / "audio-stats.json"
@@ -145,6 +151,14 @@ def master_bgm() -> dict:
         ])
         lo = loudness(BGM_OUT)
     info = {
+        "version": "v2_battle",
+        "musicJobId": "amybk5u1tded51b",
+        "generationId": "gmybk5wij406239",
+        "selectedSongId": "df334cab-d474-4dd1-8737-2ca64eee4c99",
+        "previousVersionBackup": [
+            "assets-src/audio/ch01_kunning_boss_source_v1_waltz.mp3",
+            "assets-src/audio/ch01_kunning_boss_source_v1_waltz_raw.m4a",
+        ],
         "selectedRaw": str(RAW_MUSIC.relative_to(ROOT)),
         "sourceMp3": str(BGM_SRC.relative_to(ROOT)),
         "sourceRawM4a": str(BGM_SRC_RAW.relative_to(ROOT)),
@@ -200,21 +214,21 @@ def process_sfx() -> dict:
     return results
 
 
-def update_stats(bgm: dict | None = None, sfx: dict | None = None) -> dict:
-    cur = json.loads(STATS.read_text()) if STATS.exists() else {}
+def update_stats(bgm: dict | None = None, sfx: dict | None = None, stats_path: Path = STATS) -> dict:
+    cur = json.loads(stats_path.read_text()) if stats_path.exists() else {}
     if bgm is not None:
         cur["bgm"] = bgm
     if sfx is not None:
         cur["sfx"] = sfx
-    STATS.parent.mkdir(parents=True, exist_ok=True)
-    STATS.write_text(json.dumps(cur, ensure_ascii=False, indent=2) + "\n")
+    stats_path.parent.mkdir(parents=True, exist_ok=True)
+    stats_path.write_text(json.dumps(cur, ensure_ascii=False, indent=2) + "\n")
     return cur
 
 
 def main() -> None:
     cmd = sys.argv[1] if len(sys.argv) > 1 else "stats"
     if cmd == "bgm":
-        update_stats(bgm=master_bgm())
+        update_stats(bgm=master_bgm(), stats_path=BGM_STATS)
     elif cmd == "sfx":
         update_stats(sfx=process_sfx())
     else:

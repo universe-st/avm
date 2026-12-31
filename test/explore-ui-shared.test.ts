@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 /**
@@ -28,7 +28,6 @@ const EXPLORE_HUD = read('src/ui/explore-hud.ts');
 const CINING_HUD = read('src/ui/cining-hud.ts');
 const KUNNING_HUD = read('src/ui/kunning-hud.ts');
 const EXPLORE_MODALS = read('src/ui/explore-modals.ts');
-const KUNNING_LEAVE = read('src/ui/kunning-leave-modal.ts');
 const KUNNING_ENDING = read('src/ui/kunning-ending-card.ts');
 const KUNNING_EDICT = read('src/ui/kunning-edict-modal.ts');
 const KITCHEN_MODALS = read('src/ui/kitchen-modals.ts');
@@ -189,21 +188,30 @@ describe('探索通用模态 · explore-modals.ts', () => {
 });
 
 describe('坤宁宫模态包装 · 签名 / 文案 / 宽度 / 间距不变', () => {
-  it('kunning-leave-modal.ts 委托 openConfirmModal，文案与 220/180 按钮宽度、0.78 遮罩不变', () => {
-    expect(KUNNING_LEAVE).toContain("import { openConfirmModal } from './explore-modals';");
-    expect(KUNNING_LEAVE).toContain('export function openKunningLeaveConfirm(');
-    expect(KUNNING_LEAVE).toContain('return openConfirmModal(mvvm, {');
-    expect(KUNNING_LEAVE).toContain("title: '返回慈宁宫？',");
-    expect(KUNNING_LEAVE).toContain('周目进度、背包和已开启的宝箱都会自动保留。回到慈宁宫后，可再从北门进入坤宁宫。');
-    expect(KUNNING_LEAVE).toContain("cancelLabel: '继续留在坤宁宫',");
-    expect(KUNNING_LEAVE).toContain("confirmLabel: '返回慈宁宫',");
-    expect(KUNNING_LEAVE).toContain('cancelWidth: 220,');
-    expect(KUNNING_LEAVE).toContain('confirmWidth: 180,');
-    expect(KUNNING_LEAVE).toContain('bodyGap: 16,');
-    expect(KUNNING_LEAVE).toContain('scrim: 0.78,');
-    expect(KUNNING_LEAVE).toContain("name: 'kunning-leave-confirm',");
-    expect(code(KUNNING_LEAVE)).not.toContain('mvvm.modal.open(');
-    expect(code(KUNNING_LEAVE)).not.toContain('Panel(');
+  it('kunning-leave-modal.ts 已移除：南门不再弹「返回慈宁宫？」二次确认，正式流程直接 leaveToCiningNow', () => {
+    expect(existsSync('src/ui/kunning-leave-modal.ts')).toBe(false);
+    const scene = read('src/world/kunning-scene-core.ts');
+    expect(scene).not.toContain('kunning-leave-modal');
+    expect(scene).not.toContain('openKunningLeaveConfirm');
+    expect(scene).not.toContain('leaveModal');
+    expect(scene).not.toContain('返回慈宁宫？');
+    expect(scene).not.toContain('继续留在坤宁宫');
+    // 正式流程与预览统一：leaveToCining 保留安全前置判断后直接调用 leaveToCiningNow。
+    const start = scene.indexOf('private leaveToCining(');
+    expect(start).toBeGreaterThan(0);
+    const end = scene.indexOf('private leaveToCiningNow(', start);
+    expect(end).toBeGreaterThan(start);
+    const body = scene.slice(start, end);
+    expect(body).toContain('if (!this.ready || this.warping || this.expelling || this.pendingBattle !== null || this.scriptPlaying) return;');
+    expect(body).toContain('this.leaveToCiningNow();');
+    expect(body).not.toContain('this.preview');
+    expect(body).not.toContain('openConfirmModal');
+    // 结局卡「返回慈宁宫」同一入口：直接 leaveToCiningNow，不弹确认。
+    const endingStart = scene.indexOf('private openEndingCard(');
+    expect(endingStart).toBeGreaterThan(0);
+    const endingEnd = scene.indexOf('\n  private ', endingStart + 10);
+    const endingBody = scene.slice(endingStart, endingEnd > endingStart ? endingEnd : undefined);
+    expect(endingBody).toMatch(/onReturnCining: \(\) => \{[\s\S]{0,160}this\.leaveToCiningNow\(\);/);
   });
 
   it('kunning-ending-card.ts 委托 openCardModal，560 宽 / 24 间距 / 双 200 按钮 / 可选返回慈宁宫不变', () => {
