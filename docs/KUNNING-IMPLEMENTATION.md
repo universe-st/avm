@@ -423,3 +423,68 @@
 - 版本 **0.1.138（versionCode 139）**；`pnpm android:release:both` 成功：发布版 118,272,324 B（签名校验 `8e9656…7f6c5`）、金手指版 118,293,650 B（签名校验 `c39631…dea50`）。
 - 坚果云 `我的坚果云/刺客大战矿工/` 已上传返回 OK：`刺客大战矿工-Android-v0.1.138-20261231-1130-坤宁宫门禁先行-发布版.apk`、`…-金手指版.apk`；旧 0.1.137 两版已清理，目录只留最新两版 APK。
 - 汇报邮件已发 kuangthree@qq.com（附 7 张 JPG 截图）。
+
+## 20. 2026-12-31 坤宁宫地图美术修改轮（0.1.139 / versionCode 140）
+
+依据 2026-12-31 邮件《坤宁宫地图美术评审 + 修改计划》（17 项问题 / 4 批计划，评审证据 `.evidence/kunning-art-review-20261231/`）。用户回「按计划进行。至于需要拍板的点，按你的想法大胆改就行」，6 个拍板点由主会话定稿后分 4 个并行子包实施（`art-walls` / `art-ground` / `art-props` / `art-runtime`），主会话总装。**全程不动玩法、数值、剧本、存档、碰撞与探针规则**。
+
+### 20.1 拍板定稿
+
+| 拍板点 | 决定 |
+| --- | --- |
+| 院墙画法 | 改：瓦帽盖满墙顶，朱红墙身 + 汉白玉下碱只出现在朝南一面，自由端望柱 = 柱身 + 柱头压在帽端 |
+| 立物尺度 | 石狮底座 150 → **200** 设计 px（狮身 ×4/3，碰撞仍 1 格）；香炉 288×300 → **160×167**、瑞鹤 224×304 → **120×163**、花缸 272×248 → **160×146**（源图不改，只改 `KUNNING_PROPS` 的 `w/h`） |
+| 立物笔触 | 统一 1 源 px 深色描边（`#1a1410`），只对坤宁宫开，慈宁宫不受影响 |
+| 地面 | 按分区换材质，交界加牙石压边 |
+| 白雾 | 不动（`cining-fog` 公共层，用户此前刚调过数值） |
+| 新增立物 | 允许，只加 3 处：南横街石凳 ×2 + 八角井栏 ×1 |
+
+### 20.2 批次 A · 可读性（`tools/compose-kunning-map.py`）
+
+- **A1 月门透景**（`draw_moon_gates` 重写）：西 cols 19–20 / 东 cols 44–45 × rows 39–41 洞内不再画深色实心，改取两侧邻格地面平移一格（砖缝与两侧连续，中缝 8 源 px 交叉淡化），门洞厚度软影只压内缘一圈（最深 30%，洞心不压），保留汉白玉圆环与内侧高光；外圈椭圆柔影删除。
+- **A2 院墙画法统一**（`draw_courtyard_walls` 重写）：1 格厚 = 上 60% 瓦帽 + 下 40% 墙身；多格厚 = 北侧整格帽 + 南侧一格墙身（不再两条并行瓦帽夹红）；腰线 + 汉白玉下碱；自由端望柱带柱头。墙外柔影删除（投影唯一真值归 `kunning_ground.paint_shadows`）。
+- **A3 东南角**：cols 59–60 × rows 73–86 并入东外圈屋面（同一块 L 形 `cells` 掩膜，与 cols 61–63 连成一片），只留 col 58 一格墙带。ASCII 未动。
+- **A4 屋面升级**（`draw_slate_roof_block` 重写 + 新增 `cells` 掩膜参数）：两坡明暗差、正脊 + 两端吻兽、左右垂脊、檐口朱红封檐板 + 青黛瓦当 + 汉白玉压边；每块按 `seed_off` 取不同整体色偏与深浅斑，去掉 8 块复制感；外圈三面（约 707 格）同法。正殿金顶与南立面未动。
+- **A5 瓦帽错位 bug**：`h_band` 的共享中心改用**段内各列帽区间的交集**（原用段首列的竖向墙厚，首列是贯通竖墙时中心被夹到地图顶部，导致 row 0 与西北 rows 17–18 墙带的瓦帽被画到 rows 1–2）。
+- **A6 天沟/火巷**（`draw_skywell_lanes` 重写）：整条压暗约 25%（66,78,82 → 50,58,62）+ 邻屋面一侧 13 源 px 阶梯落影 + 3 源 px 青石压边 + 每隔一格一枚排水石箅。
+
+### 20.3 批次 B · 光影与地面（新增 `tools/kunning_ground.py`）
+
+compose 新增三个固定钩子（行内带 `[HOOK-GROUND]` 标记）：`paint_ground`（第 2/3 步后）、`paint_water`（第 4 步）、`paint_shadows`（第 5 步后、立物接触影前）。**投影唯一真值**：`paint_shadows` 负责所有落在非墙格上的建筑投影，墙与屋面绘制函数不再烘地面柔影。
+
+- **B2 分区地面**：`paint_ground` 只重画地表码 `s` / `o`（1971 格：s 232 / o 1739），其余地表码不碰。前庭与池岸青白大石板、御路暖金大砖（南入口夹道同材质）、南横街小条青砖、四个巷道区（西巷 / 废谕偏院 / 值房后巷 / 长夹道）夯土碎石加落叶、海棠院石板花径加落瓣；每种材质 3–4 变体 + 整层低频明度起伏；`s` 与非 `s` 交界 5 源 px、两种 `o` 材质交界 4 源 px 牙石压边。
+- **B3 砖面圆点**：`o` / `s` 重画后蓝灰圆点自然消失（缺棱改短暗线），慈宁宫共用贴图未动。
+- **B1 全局投影**：光从左上、影落右下，中性灰正片叠底。三档高度：正殿屋檐 22 源 px（44 设计 px）/ 配殿屋面 18（36）/ 宫墙与火巷 10（20），强度 0.36 / 0.32 / 0.28；墙脚最暗、远端淡出；树冠另加 20% 柔影；门洞封顶 30%、水面 22%、正殿内殿红毯不接收。
+- 亮度实测（Rec.601 luma，可走格）：整体 116.58 → 118.34（**+1.5%**），标准差 27.30 → 24.27（−11%）；前庭石板有意 +25%，靠整层有界校准（增益 0.9566）压回。
+- 耦合常量：`NO_SHADOW_RECTS` / `GALLERY_BAND_COLS` / `OUTER_GATE_LINTEL` 与回廊暗带、外门门楼位置绑定，改动需同步。
+
+### 20.4 批次 C · 立物尺度、描边、门廊与内殿
+
+- **C1 石狮放大**：`src/world/kunning-waterworks.ts` 新增 `KUNNING_LION_SCALE = 4/3`、`KUNNING_LION_PEDESTAL_SIZE = 200`、`KUNNING_SPOUT_START_PX` 54 → 72；`lion-visual.ts` 新增可选 `lionScale` / `pedestalSize`（**默认 1 / 150，慈宁宫行为不变**），狮身图集 176 → 234.67、脚底锚点 y=12 不变；喷水弧起点随倍率外移，**落水点不变**（未对齐落干岸、正解落位入池）。石座半径 100 距御桥 cols 31–33 与莲池 rows 39–49 各余 44 设计 px。
+- **C2 导水槽同步**：`KUNNING_FEEDER_START_TILES` 0.72 → **1.13**（108.48 设计 px，底座外沿外 8.48 px），岸唇终点 1.46 不变，槽长 71.04 → 31.68 px；4 条全在 `t` 干岸、不在 cols 31–33。
+- **C3 立物描边**：新模块 `src/explore/features/garden/standee-outline.ts`（纯函数 `standeeOutlinePixels` + `ensureStandeeOutlineTexture`），从**现有源纹理**派生同尺寸 CanvasTexture（NEAREST，只描外轮廓、源像素逐字节不变），key 形如 `<源key>::outline-1a1410-1px-<w>x<h>`；`FieldGardenDef.standeeOutline?` **缺省即关闭**，只有 `KUNNING_GARDEN_DEF` 显式开启；不改源 webp、不新增资源 key、不进 bundles，派生纹理约 1.6 MB。
+- **C4 外门与内殿**：新增 `draw_outer_gatehouse`（门楼檐 + 朱红描金门楣 + 金钉画在 row 61 内 cols 30–34，不占 row 60 可走格；两扇门向内敞开贴门梃，门洞保持通透；两侧汉白玉门枕石）与 `draw_inner_hall_interior`（rows 16–20 × cols 30–34 红毯细菱格织纹 + 左右描金边、北侧 1.6 格进深压暗渐变最深 34%、汉白玉门槛）。
+- **C6 回廊**：新增 `draw_gallery_edges`（墙脚檐下暗带 9 源 px 最深 28%，只落 `m` 格；靠院落一缘 5 源 px 汉白玉压边石；柱影约 20×14 源 px）；石狮烘焙底衬 38×35 → 50×46 源 px、接触影 20×9 → 27×12。
+
+### 20.5 批次 D · 水面
+
+`paint_water` 先用 2026-12-30 原画法打底（`A.draw_water_region` + `A.draw_bank_edges`，seed=29，origin 规则不变），再叠岸影（北/西 24%、南/东 12%）、池心加深 12%、御桥桥影 22%、静态倒影（alpha 0.30，8 个北岸水格）。运行时波光 / 锦鲤 / 荷叶莲花簇未动。水面平均 RGB (62,104,103) → (55,93,92)。
+
+### 20.6 新增立物（game_material 真实计费 2 张）
+
+| 立物 | jobId | 源图（2× 显示） | 显示 px | 摆放 |
+| --- | --- | --- | --- | --- |
+| `stone-bench` 汉白玉石条凳 | `imyb32ivj9f9131` | `standees/stone-bench.webp` 320×146 | 160×73 | `[21,74]`、`[44,74]`（flip） |
+| `well` 八角石井栏 | `imyb32ivt0f362a` | `standees/well.webp` 256×200 | 128×100 | `[52,80]` |
+
+Seedream 5.5 原生透明 Alpha（`watermark=false`），raw 归档 `.evidence/kunning-art-fix-20261231/props/raw/`；后处理沿用 §53.3 `fit_standee`（去底影 → bbox 裁切 → premultiplied LANCZOS contain → 底边留 2px → WebP q92/method6/exact）。底座各严格 1 格。立物 **72 件 / 13 种 → 75 件 / 15 种**，底座探针 **84 → 87** 格，可走 **2393 → 2390**（3 个底座格转 `o`）。资源登记：`src/assets/keys.ts`（`KUNNING_ASSET_KEYS.map.standees.stoneBench` / `.well`）、`bundles.ts`（`ch01.kunning`，`required:false`）、`docs/ASSET-CREDITS.md` §57、`docs/RESOURCE-SPEC.md`。
+
+### 20.7 护栏与实测
+
+- `test/kunning-map.test.ts` / `test/kunning-airwall-regression.test.ts`：契约立物名 +2、尺寸断言、`baseProbeCells` 84→87、`baseProbeAudit` 72→75（**安全断言一条未放宽**：探针全在 `#`/`o`、不压可走格、22 宝箱可达、不可达 35 不变、6 个 `edict-pile` 仍 144×94、禁 `stele`/`stall`/`draft-box`）。
+- `test/kunning-water-geometry.test.ts` 12 → 16 条（倍率与石座尺寸、四狮格位与 1 格碰撞不变、底座不盖御桥不压莲池、导水槽全在干岸且入池点仍在池内；原有 16 组合「未落位落干砖 `t`、正解落位入 `w`」未放宽）。
+- 新增 `test/kunning-standee-outline.test.ts`（11 条：默认关闭不派生、慈宁宫 def 未开启 + 坤宁宫显式开启、派生纹理与源同尺寸且描边像素确实存在、源像素不变、NEAREST、源纹理不存在仍跳过、树冠遮挡半透明不受影响）。
+- `test/explore-map-packs.test.ts`：地景立物数 72 → 75。
+- compose：`ALL CHECKS PASSED`（o-derivation 双射、base probes 87 / water 88 / lions 4 / grass 130、props 75）、20 块 1512 KB、overhead 80 runs、水面矩形 `[[27,39,31,50],[34,39,38,50]]`、walkable 2390 / walls 2956；同输入连跑两次 20 块 md5 一致。
+- `pnpm check` EXIT 0：vitest **348 文件 / 3845 用例全绿**；vendor 281 / 314 / 426 / 404；assets 504 key / 504 url；pass-grid 509 格一致。
+- 真 Chromium 390×844 DPR2（`.evidence/kunning-art-fix-20261231/capture-after.mjs`）：去雾 15 张全景 + 28 点 1:1 + 实况 9 点（含区域地图），console error 0 / pageerror 0 / 失败请求 0；前后对照板 `overview-before-after.jpg`、`pair-key.jpg`、`pair-sheet-1..5.jpg`、`pair-live-1.jpg`。

@@ -56,6 +56,12 @@ export const KUNNING_LANTERN_HALO_TEXTURE = 'kunning.garden.lantern.halo';
 export const KUNNING_LANTERN_HALO_PEAK_ALPHA = 0.26;
 
 /**
+ * 坤宁宫立物描边（C3 笔触统一）：1 源 px 深色描边 `#1a1410`。
+ * 只坤宁宫花园显式开启；慈宁宫与其它地图不传 `standeeOutline`，完全不受影响。
+ */
+export const KUNNING_STANDEE_OUTLINE = { color: 0x1a1410, px: 1 } as const;
+
+/**
  * 枯树 `tree-bare` 不参与 0.4 幽灵半透明：只有宽冠活海棠 `tree-bloom` 进树冠遮挡淡化。
  */
 export function kunningIsCanopyOcclusionTree(name: string): boolean {
@@ -421,6 +427,8 @@ const KUNNING_GARDEN_DEF: FieldGardenDef = {
   },
   canopyNames: ['tree-bloom'],
   treeOcclusionImmediateInReduced: true,
+  // C3：立物 1 源 px 深色描边（运行时从现有源纹理派生，不改源 webp / 不新增资源 key）。
+  standeeOutline: KUNNING_STANDEE_OUTLINE,
 };
 
 /**

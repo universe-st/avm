@@ -2197,3 +2197,45 @@ v2 起改成每人一张、纯绿幕底（方便抠像），替换原来的 2×2
 
 - `edict_clue.png`（`img.kunning.edict_clue`，640×800 RGB PNG，678,629 B，SHA-256 前 16 `8728a533b2f583f4`）：由 `tools/kunning-assets/build_edict.py` 程序重绘（沿用在库宣纸底图，重画两方竖池夹中轴御桥、4 个朱圈+指向池内的朱线箭头、淡波纹、无印章无霉斑）。未调生成模型、无计费。
 - 坤宁宫地形 20 块 `public/assets/img/map/ch01/kunning/terrain-0..19.webp`（`img.map.ch01.kunning.terrain0..19`）：由 `tools/compose-kunning-map.py` 重绘烘焙（底座碰撞探针与树冠视觉探针分离、`m` 走廊与 `s` 御路立物/碰撞清理、汉白玉圆月门、落地宫灯与柔光、朱柱朱门立面、竖瓦垄金琉璃与瓦当、对称祥云宝相花匾额、端柱黛瓦帽、墙帽叠层与牙石修正）。立物源 webp 未重新生成、零 AI 计费。
+
+
+## 57. 坤宁宫美术修改计划 · 批次 C：立物尺度收敛 + 南横街新增石凳 / 八角井栏（2026-12-31）
+
+> 批次 C 只做两件事：①把香炉 / 瑞鹤 / 花缸三样装饰立物缩到不超过主角（源图一个字节不改，只改 `KUNNING_PROPS` 的 `w/h`）；
+> ②用游戏素材大师补 2 种新立物、摆 3 处，填南横街 50 格长只有 2 丛绿篱的空。**新增 AI 生成 2 张（各 1 次，无重跑）**。
+
+### 57.1 尺度收敛（无生成、无计费）
+
+| 立物 | 改前显示 px | 改后显示 px | 件数 | 源图（未改） |
+|---|---|---|---:|---|
+| `censer` 青铜香炉 | 288×300 | **160×167** | 2 | `standees/censer.webp` 144×150 |
+| `crane` 青铜瑞鹤 | 224×304 | **120×163** | 2 | `standees/crane.webp` 112×152 |
+| `flowerpot` 青花海棠花缸 | 272×248 | **160×146** | 10 | `standees/flowerpot.webp` 136×124 |
+
+- 主角按拍板口径约 170 设计 px（战斗 / 矿工同档 371×0.458；探索站立帧实际屏显 371×0.6138≈228），缩完后三样都低于主角。
+- 缩放后重跑 compose 重算接地底座探针：`BASE_PROBE_SPEC` 比例未改（香炉 0.60/0.22、瑞鹤 0.70/0.18、花缸 0.42/0.26），
+  中心格 `boxSolid` 分别为 0.405 / 0.525 / 0.822，全部高于 0.15 护栏阈值，探针格数不变（各 1 格）。
+
+### 57.2 新增立物（游戏素材大师 image 模块，Seedream 5.5 原生 Alpha）
+
+- 生成口径：`imageProvider=ark`、模型 `doubao-seedream-5-5-261028`、全局 `keyBackdrop=transparent`（原生 RGBA，不抠像、未调用 `keyImageJob`）、
+  `watermark=false`、每次 `count=1`；prompt 沿用 §52/§53 的「明制宫廷御花园 2.5D 独立立物」模板（正前微俯视 35°–45°、国风手绘半写实水彩水粉、
+  左上柔光、背景完全透明、四周约 6% 透明边距）。**未修改任何全局配置**。
+- 后处理（`.evidence/kunning-art-fix-20261231/props/process_new_standees.py`，沿用 §53.3 的 `fit_standee` 口径）：
+  原生 RGBA → 低 alpha 坡道去底影（`alpha'=clip((alpha-46)*255/209,0,255)`）→ alpha bbox 裁切 → premultiplied `RGBa` LANCZOS 等比 contain 进
+  `(W-4)×(H-4)` → 水平居中、底边留 2px → WebP `quality=92, method=6, exact=True`。**无 Pillow 重绘**。
+- 源图按「2× 设计显示尺寸」存（运行时 `setDisplaySize` 贴 1×）：
+
+| 素材 | 资源 key | 文件 | 规格（源 px） | 显示 px | 字节 | sha256（前 16） | jobId | raw 尺寸 / sha256（前 16） |
+|---|---|---|---|---|---:|---|---|---|
+| 汉白玉石条凳 | `img.map.ch01.kunning.standee.stoneBench` | `assets/img/map/ch01/kunning/standees/stone-bench.webp` | 320×146 RGBA | 160×73 | 14,044 | `6d4f9d4c5447f9e8` | `imyb32ivj9f9131` | 2496×1248 / `c9e374c986855866` |
+| 八角石井栏 | `img.map.ch01.kunning.standee.well` | `assets/img/map/ch01/kunning/standees/well.webp` | 256×200 RGBA | 128×100 | 18,902 | `90c6fc82ed91b975` | `imyb32ivt0f362a` | 2048×1936 / `eff939200f9f1f9b` |
+
+- **尺寸二次收敛（2026-12-31 主会话拍板，无新增生成 / 无新增计费）**：首版源图 384×176（显示 192×88）/ 288×224（显示 144×112）实体仍探进邻格，
+  改为把同一批 raw 用同一 `fit_standee` 流程**重新处理**成 320×146 / 256×200（显示 160×73 / 128×100）并覆盖；AI 原图归档 `props/raw/` 未改动。
+
+- 摆放（`KUNNING_PROPS` 末尾追加，不动既有 `propIndex`）：`stone-bench` `[21,74]` 与 `[44,74]`（flip，北墙根、御路东西两侧对称）、
+  `well` `[52,80]`（东段开阔处）。底座格 `KUNNING_ROOM_ASCII` 写 `o`、`KUNNING_TERRAIN` 保持 `o`；`BASE_PROBE_SPEC`
+  新增 `"stone-bench": (0.80, 0.45, 1)` / `"well": (0.90, 0.40, 1)`（各严格 1 格）。
+- 溯源：raw PNG 归档 `.evidence/kunning-art-fix-20261231/props/raw/`；完整 prompt、settings、处理参数与校验见
+  `.evidence/kunning-art-fix-20261231/props/new-standees-manifest.json`；对照板 `new-standees-board.png`（原图 / 处理后 / 1:1 显示 / 浅底）。

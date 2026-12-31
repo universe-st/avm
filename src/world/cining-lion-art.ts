@@ -28,9 +28,12 @@ export type CiningLionOptions = Omit<
   'lionTurnKey' | 'ensurePedestalTexture' | 'depthFor' | 'revealFor' | 'nearRevealAlpha'
 >;
 
-/** 狮嘴吐水起点（96 尺度局部坐标，按 lion-turn.webp 实测标定：脚底在局部 y=12）。 */
-export function ciningSpraySpoutLocal(hx: number, hy: number, spoutRadius = 54): MapPoint {
-  return spraySpoutLocal(hx, hy, spoutRadius);
+/**
+ * 狮嘴吐水起点（96 尺度局部坐标，按 lion-turn.webp 实测标定：脚底在局部 y=12）。
+ * `scale`：狮身放大倍率（默认 1 = 慈宁宫原尺寸；坤宁宫 4/3），嘴位绕脚底锚点同步外移。
+ */
+export function ciningSpraySpoutLocal(hx: number, hy: number, spoutRadius = 54, scale = 1): MapPoint {
+  return spraySpoutLocal(hx, hy, spoutRadius, scale);
 }
 
 /** 水弧落水点局部坐标（96 尺度，相对狮座中心）；flowing 时沿朝向 174px，未对齐截短/放远。 */

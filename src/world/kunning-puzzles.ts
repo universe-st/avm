@@ -24,6 +24,9 @@ import { ensureCiningPuzzleTextures } from './cining-puzzles-art';
 import type { KunningAction, KunningContext } from './kunning-context';
 import {
   KUNNING_LION_VISUAL_SCALE,
+  KUNNING_LION_PEDESTAL_SIZE,
+  KUNNING_LION_SCALE,
+  KUNNING_FEEDER_START_TILES,
   kunningWaterworksLayout,
   type KunningWaterworksLayout,
 } from './kunning-waterworks';
@@ -221,6 +224,7 @@ function playSfx(scene: Phaser.Scene, key: string, opts: { volume?: number; rate
  *
  * - 石狮：慈宁宫 `CiningLionVisual`（开启 `alwaysSpray` / `streamAboveLion` / `neutralPedestal` / `pointerStyle:'subtle'` 可选项），
  *   常态从狮嘴沿当前视觉朝向喷抛物线水弧：未对齐落在干岸青砖溅白水花，正解且落位（`aligned && settled`）落入对应莲池 `poolPoint`；
+ *   美术层级修正（C1）：`lionScale` 4/3 —— 石座 150→200 设计 px、狮身等比放大，碰撞仍 1 格；
  * - 导水：4 条正前方直行浅石砌导水槽（无外圈回字管框、无灰圆石钵），平时干槽，仅该狮 `flowing` 时亮水并在入池点起暖金+白涟漪；
  * - 心防：正殿净门洞居中柔光金紫法阵光膜（depth 在门扇之上，同步 `gateAlpha` 雾态收敛）；
  * - 朱门/偏门：竖高单叶纹理 `KUNNING_GATE_LEAF_TEXTURE`（160×320）双叶拼装，绕外门轴容器 scaleX 收拢，落地朱柱+门楣。
@@ -299,6 +303,9 @@ export class KunningPuzzles {
         pointerStyle: 'subtle',
         neutralPedestal: true,
         alwaysSpray: true,
+        // C1 层级修正：石座 200 设计 px、狮身 ×4/3（喷水口/方向刻度按同倍率绕脚底外移，落水点不变）。
+        lionScale: KUNNING_LION_SCALE,
+        pedestalSize: KUNNING_LION_PEDESTAL_SIZE,
         sprayPoolDir: KUNNING_LION_TARGET[index] ?? 2,
       });
       const direction = kunningLionDirection(ctx.state.lions, index);
@@ -968,6 +975,9 @@ export class KunningPuzzles {
       particles: this.particles.length,
       visualTimeMs: Math.round(this.time),
       lionVisualScale: KUNNING_LION_VISUAL_SCALE,
+      lionArtScale: KUNNING_LION_SCALE,
+      lionPedestalSize: KUNNING_LION_PEDESTAL_SIZE,
+      feederStartTiles: KUNNING_FEEDER_START_TILES,
       initial: [...KUNNING_LION_INITIAL],
     };
   }

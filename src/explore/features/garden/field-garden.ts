@@ -28,6 +28,7 @@ import {
   type CiningPetalPose,
 } from '../../../world/cining-petals';
 import type { CiningKoiSpec } from '../../../world/cining-koi';
+import { ensureStandeeOutlineTexture } from './standee-outline';
 import type {
   FieldGardenAmbientPetal,
   FieldGardenContext,
@@ -195,7 +196,7 @@ interface LotusEntry {
 
 /**
  * 通用宫苑表现：静态底图 + overhead 纵深 + 水面/水面罩/装饰 + 锦鲤 + 莲簇 + 落瓣 +
- * 立物（与角色同表纵深 + 白雾三态 + 树冠遮挡半透明）+ 红绸 + 未探索剪影 + 宫灯光晕。
+ * 立物（与角色同表纵深 + 白雾三态 + 树冠遮挡半透明 + 可选 1 源 px 深色描边）+ 红绸 + 未探索剪影 + 宫灯光晕。
  *
  * 边界：只画表现、只读 `ctx.visible / ctx.explored / ctx.reduced / ctx.player`，
  * 不写 state/存档、不碰输入；地图差异全部由 `FieldGardenDef` 数据驱动。
@@ -704,12 +705,26 @@ export class FieldGarden {
       .filter((key) => scene.textures.exists(key));
     if (keys.length) setPixelTextures(scene, keys);
     if (def.lantern?.ensureTexture) def.lantern.ensureTexture(scene);
+    // 立物描边（可选、默认关闭）：纹理准备阶段从现有源纹理派生带 1 源 px 深色描边的同尺寸纹理；
+    // 未开启 / 派生失败一律回落源 key（不新增资源 key、不改源资源，NEAREST 过滤不变）。
+    // 派生纹理只有整张 `__BASE` 帧，所以只对「整张当立物」的 def 生效（自定义裁帧名时跳过）。
+    const outline = this.def.standeeOutline;
+    const outlineKeys = new Map<string, string>();
+    if (outline && (def.frame === undefined || def.frame === '__BASE')) {
+      for (const key of keys) {
+        const derived = ensureStandeeOutlineTexture(scene, key, outline);
+        if (derived) outlineKeys.set(key, derived);
+      }
+      if (outlineKeys.size) setPixelTextures(scene, [...outlineKeys.values()]);
+    }
     for (const meta of def.items) {
       if (!scene.textures.exists(meta.key)) continue;
-      const frame = def.frame;
+      const derivedKey = outlineKeys.get(meta.key);
+      const textureKey = derivedKey ?? meta.key;
+      const frame = derivedKey ? '__BASE' : def.frame;
       const image = frame !== undefined
-        ? scene.add.image(meta.x, meta.y, meta.key, frame)
-        : scene.add.image(meta.x, meta.y, meta.key);
+        ? scene.add.image(meta.x, meta.y, textureKey, frame)
+        : scene.add.image(meta.x, meta.y, textureKey);
       image
         .setOrigin(0.5, 1)
         .setDisplaySize(meta.w, meta.h)

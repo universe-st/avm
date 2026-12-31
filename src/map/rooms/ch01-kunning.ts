@@ -149,13 +149,13 @@ export const KUNNING_ROOM_ASCII: readonly string[] = [
   '#######oooo....oooo##########.......##########...............###',
   '#######oooo....oooo##########.......##########...............###',
   '###########....##############.......#############....###########',
-  '#######...................................................######',
+  '#######..............o......................o.............######',
   '#######.........oo........................................######',
   '#######.oooo....................................oo........######',
   '#######.oooo..............................................######',
   '#######.oooo..............................................######',
   '#######.oooo..............................................######',
-  '#######...................................................######',
+  '#######.............................................o.....######',
   '#######...................................................######',
   '#######....................o.........o....................######',
   '#######...................................................######',
@@ -378,7 +378,8 @@ export const KUNNING_ZONES: readonly KunningZone[] = [
 
 export type KunningPropName =
   | 'rockery' | 'flowerpot' | 'hedge' | 'lantern' | 'edict-pile'
-  | 'tree-bloom' | 'tree-bare' | 'censer' | 'crane' | 'reeds' | 'peony' | 'peony-white' | 'hosta';
+  | 'tree-bloom' | 'tree-bare' | 'censer' | 'crane' | 'reeds' | 'peony' | 'peony-white' | 'hosta'
+  | 'stone-bench' | 'well';
 
 export interface KunningProp {
   readonly name: KunningPropName;
@@ -390,12 +391,18 @@ export interface KunningProp {
   readonly flip?: boolean;
 }
 
-/** 地图立物（72 件，13 种：慈宁宫复用立物 + 坤宁宫专属立物；5 处废稿堆复用 edict-pile 纸堆贴图，不再放大宝箱）：根底锚定格 [c,r]（底边中心在该格中心下沿 ((c+0.5)*96, (r+1)*96)）+ 设计显示像素 w/h（与源图宽高比一致）。 */
+/**
+ * 地图立物（75 件，15 种：慈宁宫复用立物 + 坤宁宫专属立物；5 处废稿堆复用 edict-pile 纸堆贴图，不再放大宝箱）：
+ * 根底锚定格 [c,r]（底边中心在该格中心下沿 ((c+0.5)*96, (r+1)*96)）+ 设计显示像素 w/h（与源图宽高比一致）。
+ * 2026-12-31 批次 C：香炉 288×300→160×167、瑞鹤 224×304→120×163、花缸 272×248→160×146（装饰立物一律不超过主角约 170 设计 px）；
+ * 新增 `stone-bench`（160×73，源图 320×146）与 `well`（128×100，源图 256×200）各按 2× 显示尺寸存源图，补南横街空旷；
+ * 首版 192×88 / 144×112 经主会话拍板再收一档（160×73 / 128×100），让实体少探进邻格。
+ */
 export const KUNNING_PROPS: readonly KunningProp[] = [
-  { name: 'censer', at: [29, 25], w: 288, h: 300 },
-  { name: 'censer', at: [35, 25], w: 288, h: 300, flip: true },
-  { name: 'crane', at: [25, 25], w: 224, h: 304 },
-  { name: 'crane', at: [39, 25], w: 224, h: 304, flip: true },
+  { name: 'censer', at: [29, 25], w: 160, h: 167 },
+  { name: 'censer', at: [35, 25], w: 160, h: 167, flip: true },
+  { name: 'crane', at: [25, 25], w: 120, h: 163 },
+  { name: 'crane', at: [39, 25], w: 120, h: 163, flip: true },
   { name: 'edict-pile', at: [55, 46], w: 144, h: 94 },
   { name: 'reeds', at: [28, 41], w: 240, h: 240 },
   { name: 'reeds', at: [28, 47], w: 240, h: 240 },
@@ -415,16 +422,16 @@ export const KUNNING_PROPS: readonly KunningProp[] = [
   { name: 'edict-pile', at: [50, 55], w: 144, h: 94 },
   { name: 'edict-pile', at: [55, 55], w: 144, h: 94, flip: true },
   { name: 'edict-pile', at: [59, 48], w: 144, h: 94, flip: true },
-  { name: 'flowerpot', at: [24, 27], w: 272, h: 248 },
-  { name: 'flowerpot', at: [40, 27], w: 272, h: 248, flip: true },
-  { name: 'flowerpot', at: [24, 36], w: 272, h: 248 },
-  { name: 'flowerpot', at: [40, 36], w: 272, h: 248, flip: true },
-  { name: 'flowerpot', at: [24, 44], w: 272, h: 248 },
-  { name: 'flowerpot', at: [40, 44], w: 272, h: 248, flip: true },
-  { name: 'flowerpot', at: [28, 59], w: 272, h: 248 },
-  { name: 'flowerpot', at: [36, 59], w: 272, h: 248, flip: true },
-  { name: 'flowerpot', at: [29, 85], w: 272, h: 248 },
-  { name: 'flowerpot', at: [35, 85], w: 272, h: 248, flip: true },
+  { name: 'flowerpot', at: [24, 27], w: 160, h: 146 },
+  { name: 'flowerpot', at: [40, 27], w: 160, h: 146, flip: true },
+  { name: 'flowerpot', at: [24, 36], w: 160, h: 146 },
+  { name: 'flowerpot', at: [40, 36], w: 160, h: 146, flip: true },
+  { name: 'flowerpot', at: [24, 44], w: 160, h: 146 },
+  { name: 'flowerpot', at: [40, 44], w: 160, h: 146, flip: true },
+  { name: 'flowerpot', at: [28, 59], w: 160, h: 146 },
+  { name: 'flowerpot', at: [36, 59], w: 160, h: 146, flip: true },
+  { name: 'flowerpot', at: [29, 85], w: 160, h: 146 },
+  { name: 'flowerpot', at: [35, 85], w: 160, h: 146, flip: true },
   { name: 'hedge', at: [16, 75], w: 296, h: 144 },
   { name: 'hedge', at: [49, 76], w: 296, h: 144, flip: true },
   { name: 'hedge', at: [18, 36], w: 296, h: 144 },
@@ -464,6 +471,10 @@ export const KUNNING_PROPS: readonly KunningProp[] = [
   { name: 'peony', at: [10, 77], w: 154, h: 132 },
   { name: 'peony-white', at: [9, 79], w: 122, h: 108 },
   { name: 'peony-white', at: [9, 77], w: 122, h: 108 },
+  // 2026-12-31 批次 C：南横街补空——石凳 2 处（北墙根 row 74，御路东西两侧对称）+ 八角井栏 1 处（东段开阔处 row 80）。
+  { name: 'stone-bench', at: [21, 74], w: 160, h: 73 },
+  { name: 'stone-bench', at: [44, 74], w: 160, h: 73, flip: true },
+  { name: 'well', at: [52, 80], w: 128, h: 100 },
 ];
 
 /** 宝箱（22 个；固定 ID 01–22，不挡主路、不含关键道具；全部贴墙角/立物边）。 */
@@ -729,6 +740,7 @@ export function validateKunningData(): string[] {
   const propNames = new Set([
     'rockery', 'flowerpot', 'hedge', 'lantern', 'edict-pile',
     'tree-bloom', 'tree-bare', 'censer', 'crane', 'reeds', 'peony', 'peony-white', 'hosta',
+    'stone-bench', 'well',
   ]);
   for (const p of KUNNING_PROPS) {
     const [c, r] = p.at;

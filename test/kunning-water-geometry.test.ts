@@ -25,6 +25,13 @@ import { CINING_ASSET_KEYS } from '../src/assets/keys';
 import { CiningLionVisual, ciningSprayArcPoint, ciningSpraySpoutLocal } from '../src/world/cining-lion-art';
 import { lotusPondWaterIndexAt } from '../src/world/kunning-waterworks';
 import {
+  KUNNING_FEEDER_BANK_END_TILES,
+  KUNNING_FEEDER_START_TILES,
+  KUNNING_LION_PEDESTAL_SIZE,
+  KUNNING_LION_SCALE,
+  KUNNING_SPOUT_START_PX,
+} from '../src/world/kunning-waterworks';
+import {
   KUNNING_GATE_KNOCKER_RING_DIAMETER_RATIO,
   KUNNING_GATE_KNOCKER_U,
   KUNNING_GATE_LEAF_TEXTURE_W,
@@ -427,6 +434,9 @@ describe('石狮常态喷水抛物线（真 CiningLionVisual + 纯函数弧公�
           mapHeight: 88 * 96,
           alwaysSpray: true,
           streamAboveLion: true,
+          // 与运行时同口径：石座 200 设计 px、狮身 ×4/3（落水点是世界锚定坐标，不随倍率变）。
+          lionScale: KUNNING_LION_SCALE,
+          pedestalSize: KUNNING_LION_PEDESTAL_SIZE,
           sprayPoolDir: targetDir,
         });
         v.setState(dir, dir === targetDir);
@@ -450,6 +460,110 @@ describe('石狮常态喷水抛物线（真 CiningLionVisual + 纯函数弧公�
         }
         v.destroy();
       }
+    }
+  });
+});
+
+describe('C1 石狮放大（层级修正）+ C2 导水槽几何同步：碰撞 1 格不动', () => {
+  const tile = 96;
+  const room = kunningRoom({ innerOpen: false, yangxinOpen: false });
+  const feeders = kunningFeederChannels(room, tile);
+
+  it('放大倍率与石座尺寸：底座 150→200 设计 px、狮身 ×(200/150)=4/3；四狮格位与 1 格碰撞不变', () => {
+    expect(KUNNING_LION_SCALE).toBeCloseTo(4 / 3, 12);
+    expect(KUNNING_LION_PEDESTAL_SIZE).toBe(200);
+    expect(KUNNING_LION_PEDESTAL_SIZE / 2).toBe(100);
+    expect(KUNNING_POINTS.lions).toEqual([
+      [29, 37],
+      [35, 37],
+      [35, 51],
+      [29, 51],
+    ]);
+    for (const [c, r] of KUNNING_POINTS.lions) {
+      expect(room.ascii[r]![c]).toBe('o');
+      // 仍只占 1 格：四邻都不是狮座格
+      for (const [dc, dr] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+        expect(room.ascii[r + dr]![c + dc]).not.toBe('o');
+      }
+    }
+  });
+
+  it('真 KunningPuzzles：石座显示 200×200、狮身图集显示 176×4/3，脚底锚点不动；喷水口按倍率绕脚底外移', () => {
+    const w = makeFakeWorld();
+    const p = new KunningPuzzles(w.ctx as never);
+    const lionContainers = w.containers.filter((c) =>
+      (c.children as Record<string, unknown>[]).some((child) => child.key === CINING_ASSET_KEYS.map.lionTurn),
+    );
+    expect(lionContainers).toHaveLength(4);
+    for (const container of lionContainers) {
+      const children = container.children as Record<string, unknown>[];
+      const pedestal = children[0]!;
+      expect(pedestal.displayWidth).toBe(200);
+      expect(pedestal.displayHeight).toBe(200);
+      const lion = children.find((child) => child.key === CINING_ASSET_KEYS.map.lionTurn)!;
+      expect(lion.displayWidth).toBeCloseTo(176 * (4 / 3), 6);
+      expect(lion.displayHeight).toBeCloseTo(176 * (4 / 3), 6);
+      expect(lion.y).toBe(12); // 脚底锚点不动 → 纵深不变
+    }
+    const dbg = p.debug();
+    expect(dbg['lionArtScale']).toBeCloseTo(4 / 3, 12);
+    expect(dbg['lionPedestalSize']).toBe(200);
+    expect(dbg['feederStartTiles']).toBe(1.13);
+    p.destroy();
+
+    // 喷水口：96 尺度 54px × 4/3 = 72px；嘴位绕脚底 y=12 缩放（不把水弧起点留在嘴里）
+    expect(KUNNING_SPOUT_START_PX).toBe(72);
+    expect(ciningSpraySpoutLocal(1, 0, 54, KUNNING_LION_SCALE).x).toBeCloseTo(72, 6);
+    expect(ciningSpraySpoutLocal(1, 0, 54, KUNNING_LION_SCALE).y).toBeCloseTo(12 + (-82 - 12) * (4 / 3), 6);
+    expect(ciningSpraySpoutLocal(0, -1, 54, KUNNING_LION_SCALE).y).toBeCloseTo(12 + (-108 - 12) * (4 / 3), 6);
+    // 慈宁宫默认倍率 1 的口径不变
+    expect(ciningSpraySpoutLocal(1, 0)).toEqual({ x: 54, y: -82 });
+  });
+
+  it('底座半径 100 设计 px 不盖御桥（cols 31–33）也不压进莲池水面（rows 39–49）', () => {
+    const half = KUNNING_LION_PEDESTAL_SIZE / 2;
+    for (const [c, r] of KUNNING_POINTS.lions) {
+      const cx = (c + 0.5) * tile;
+      const cy = (r + 0.5) * tile;
+      const left = cx - half;
+      const right = cx + half;
+      const top = cy - half;
+      const bottom = cy + half;
+      // 御桥 cols 31–33 → x ∈ [31×96, 34×96)
+      expect(right <= 31 * tile || left >= 34 * tile).toBe(true);
+      // 莲池 rows 39–49 → y ∈ [39×96, 50×96)
+      expect(bottom <= 39 * tile || top >= 50 * tile).toBe(true);
+      // 四狮仍在干岸：狮座格不是水格
+      expect(KUNNING_TERRAIN[r]![c]).not.toBe('w');
+    }
+  });
+
+  it('导水槽岸端起点 ≥108 设计 px（1.13 格，自放大后底座外沿伸出）；岸唇终点仍 1.46 格；槽体全在干岸、入池点仍在池内', () => {
+    expect(KUNNING_FEEDER_START_TILES).toBe(1.13);
+    expect(KUNNING_FEEDER_START_TILES * tile).toBeCloseTo(108.48, 6);
+    expect(KUNNING_FEEDER_START_TILES * tile).toBeGreaterThanOrEqual(108);
+    expect(KUNNING_FEEDER_START_TILES * tile).toBeGreaterThan(KUNNING_LION_PEDESTAL_SIZE / 2 + 8);
+    expect(KUNNING_FEEDER_BANK_END_TILES).toBe(1.46);
+    for (let i = 0; i < 4; i += 1) {
+      const feeder = feeders[i]!;
+      const cell = KUNNING_POINTS.lions[i]!;
+      const base = { x: (cell[0] + 0.5) * tile, y: (cell[1] + 0.5) * tile };
+      const dStart = Math.hypot(feeder.start.x - base.x, feeder.start.y - base.y);
+      const dEnd = Math.hypot(feeder.end.x - base.x, feeder.end.y - base.y);
+      expect(dStart).toBeCloseTo(108.48, 6);
+      expect(dEnd).toBeCloseTo(140.16, 6);
+      // 起点不被 200px 石座埋住
+      expect(dStart).toBeGreaterThan(KUNNING_LION_PEDESTAL_SIZE / 2);
+      for (const point of [feeder.start, feeder.end]) {
+        const col = Math.floor(point.x / tile);
+        const row = Math.floor(point.y / tile);
+        expect(KUNNING_TERRAIN[row]![col]).toBe('t');
+        expect(room.ascii[row]![col]).not.toBe('#');
+        expect(col < 31 || col > 33).toBe(true);
+      }
+      // 正解入池点仍在池水面（落点在池内的断言不放宽）
+      expect(lotusPondWaterIndexAt(feeder.poolPoint, tile)).toBe(feeder.pondIndex);
+      expect(feeder.pondIndex).toBe(i === 0 || i === 3 ? 0 : 1);
     }
   });
 });

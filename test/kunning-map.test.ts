@@ -69,6 +69,7 @@ function webpDims(buf: Buffer): { width: number; height: number } | null {
 const CONTRACT_PROP_NAMES = [
   'rockery', 'flowerpot', 'hedge', 'lantern', 'edict-pile',
   'tree-bloom', 'tree-bare', 'censer', 'crane', 'reeds', 'peony', 'peony-white', 'hosta',
+  'stone-bench', 'well',
 ] as const;
 type ContractPropName = (typeof CONTRACT_PROP_NAMES)[number];
 
@@ -86,6 +87,8 @@ const CONTRACT_PROP_KEY: Record<ContractPropName, string> = {
   censer: KUNNING_ASSET_KEYS.map.standees.censer,
   crane: KUNNING_ASSET_KEYS.map.standees.crane,
   'edict-pile': KUNNING_ASSET_KEYS.map.standees.edictPile,
+  'stone-bench': KUNNING_ASSET_KEYS.map.standees.stoneBench,
+  well: KUNNING_ASSET_KEYS.map.standees.well,
 };
 
 const CONTRACT_SOURCE_FILE: Record<ContractPropName, string> = {
@@ -102,6 +105,8 @@ const CONTRACT_SOURCE_FILE: Record<ContractPropName, string> = {
   censer: 'public/assets/img/map/ch01/kunning/standees/censer.webp',
   crane: 'public/assets/img/map/ch01/kunning/standees/crane.webp',
   'edict-pile': 'public/assets/img/map/ch01/kunning/standees/edict-pile.webp',
+  'stone-bench': 'public/assets/img/map/ch01/kunning/standees/stone-bench.webp',
+  well: 'public/assets/img/map/ch01/kunning/standees/well.webp',
 };
 
 const HALL_INTERIOR = new Set<string>();
@@ -334,6 +339,18 @@ describe('坤宁宫 15 种立物与探针防空气墙硬护栏', () => {
     expect(count('crane')).toBe(2);
     // 1 处御笔废谕堆 + 5 处可翻看/装饰的废稿纸堆（同一 edict-pile 纸堆贴图，w/h 144×94）。
     expect(count('edict-pile')).toBe(6);
+    // 2026-12-31 批次 C：南横街补空——石凳 2 + 八角井栏 1（源图按 2× 显示尺寸存）。
+    expect(count('stone-bench')).toBe(2);
+    expect(count('well')).toBe(1);
+    // 主会话拍板再收一档：石凳 192×88→160×73、井栏 144×112→128×100（源图 320×146 / 256×200）。
+    for (const p of KUNNING_PROPS.filter((x) => x.name === 'stone-bench')) expect([p.w, p.h]).toEqual([160, 73]);
+    for (const p of KUNNING_PROPS.filter((x) => x.name === 'well')) expect([p.w, p.h]).toEqual([128, 100]);
+    // 批次 C 尺度收敛：装饰立物一律不超过主角（约 170 设计 px）——香炉 160×167 / 瑞鹤 120×163 / 花缸 160×146。
+    for (const p of KUNNING_PROPS) {
+      if (p.name === 'censer') expect([p.w, p.h]).toEqual([160, 167]);
+      if (p.name === 'crane') expect([p.w, p.h]).toEqual([120, 163]);
+      if (p.name === 'flowerpot') expect([p.w, p.h]).toEqual([160, 146]);
+    }
     expect(count('stele')).toBe(0);
     expect(count('tree-bare')).toBeLessThanOrEqual(1);
     expect(count('tree-bloom')).toBeGreaterThanOrEqual(3);
@@ -377,7 +394,8 @@ describe('坤宁宫 15 种立物与探针防空气墙硬护栏', () => {
       readFileSync(join(ROOT, '.evidence/kunning-map/map-manifest.json'), 'utf8'),
     ) as { baseProbeCells: Array<[number, number]> };
     const baseProbeSet = new Set(manifest.baseProbeCells.map(([c, r]) => key(c, r)));
-    expect(baseProbeSet.size).toBe(84);
+    // 72 件 → 75 件（批次 C 新增石凳 2 + 井栏 1，各 1 格底座）；假山/绿篱仍是 2 格底座。
+    expect(baseProbeSet.size).toBe(87);
 
     const nonTreeProbeSet = new Set<string>();
     const patrolCells = new Set<string>();

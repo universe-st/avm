@@ -1525,7 +1525,8 @@ export const CINING_ASSET_KEYS = {
  *
  * - `map.terrain`：20 块正交底图（16×18 格 @48px 源像素 → 768×864，游戏内 2× 显示）；
  *   4 列 × 5 行覆盖 64×90 格，按整数格贴到世界坐标 (col×96, row×96)。
- * - `map.standees`：9 种立物（假山/花坛/残碑/绿篱/宫灯/废谕堆/废稿匣=复用旧地图宝箱/海棠盛/枯枝；摊棚 2026-12-29 移除）。
+ * - `map.standees`：9 种立物（假山/花坛/残碑/绿篱/宫灯/废谕堆/废稿匣=复用旧地图宝箱/海棠盛/枯枝；摊棚 2026-12-29 移除）；
+ *   2026-12-31 批次 C 起再加 `stoneBench`（石凳）/ `well`（八角井栏）。
  * - `walk`：蒋妃形态探索用 8 向行走 sheet（帧数/帧宽见 `KUNNING_WALK_FRAME`）。
  * - `clue`：爱心手谕特写（3-C/线索界面）。
  * - `sfx`：泉鸣叮咚 / 水心成形 / 心防碎裂 / 宫门开启。
@@ -1570,6 +1571,9 @@ export const KUNNING_ASSET_KEYS = {
       censer: 'img.map.ch01.kunning.standee.censer',
       crane: 'img.map.ch01.kunning.standee.crane',
       edictPile: 'img.map.ch01.kunning.standee.edictPile',
+      // 2026-12-31 批次 C 新增（南横街补空；源图 2× 显示尺寸）。
+      stoneBench: 'img.map.ch01.kunning.standee.stoneBench',
+      well: 'img.map.ch01.kunning.standee.well',
     } as const,
     /** 莲池水面荷叶莲花簇（正俯视 AI 透明图，运行时贴在水面层）。 */
     lotusCluster: 'img.map.ch01.kunning.lotusCluster',

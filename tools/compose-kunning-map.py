@@ -47,13 +47,41 @@ import cining_art as A  # noqa: E402
 from cining_art import P, rgba, rng_for  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
-ROOM_TS = ROOT / "src" / "map" / "rooms" / "ch01-kunning.ts"
+ROOM_TS = Path(os.environ.get("KUNNING_COMPOSE_ROOM_TS") or ROOT / "src" / "map" / "rooms" / "ch01-kunning.ts")
 PUBLIC_DIR = ROOT / "public"
 OUT_DIR = PUBLIC_DIR / "assets" / "img" / "map" / "ch01" / "kunning"
 STANDEE_DIR = OUT_DIR / "standees"
 EVIDENCE = ROOT / ".evidence" / "kunning-map"
 OPT_EVIDENCE = ROOT / ".evidence" / "kunning-fix" / "map-art"
 GEN_TS = ROOT / "src" / "world" / "kunning-map.gen.ts"
+
+# 沙盒重定向（并行开发 / 试验用，2026-12-31 美术评审轮引入）：
+#   KUNNING_COMPOSE_SANDBOX=<绝对目录>  → 20 块底图 / gen.ts / 预览 / manifest 全部写到该目录，
+#   public/ 与 src/world/kunning-map.gen.ts 一个字节都不碰（立物源图仍从仓库只读）。
+#   KUNNING_COMPOSE_ROOM_TS=<房间 ts 副本>  → 改读另一份房间数据（立物尺寸/新增立物的离线迭代用）。
+# 两者都不设时行为与 2026-12-30 完全一致。
+_SANDBOX = os.environ.get("KUNNING_COMPOSE_SANDBOX")
+if _SANDBOX:
+    _SB = Path(_SANDBOX).resolve()
+    OUT_DIR = _SB / "assets"
+    STANDEE_DIR = OUT_DIR / "standees"
+    EVIDENCE = _SB / "evidence"
+    OPT_EVIDENCE = _SB / "evidence"
+    GEN_TS = _SB / "kunning-map.gen.ts"
+
+
+def _rel(path: Path) -> str:
+    """打印用路径：沙盒目录在仓库外时 relative_to 会抛错，退回绝对路径。"""
+    try:
+        return str(path.relative_to(ROOT))
+    except ValueError:
+        return str(path)
+
+
+try:
+    import kunning_ground as GROUND  # noqa: E402  分区地面 / 水面 / 全局投影（见 tools/kunning_ground.py）
+except ImportError:  # pragma: no cover - 模块缺席时退回 2026-12-30 原画法
+    GROUND = None
 
 COLS, ROWS = 64, 88
 CANVAS_ROWS = 90          # 4×5 块 = 64×90 格（rows 88–89 留空）
@@ -79,6 +107,9 @@ STANDEE_SOURCES: dict[str, tuple[str, str]] = {
     "censer": ("public/assets/img/map/ch01/kunning/standees/censer.webp", "img.map.ch01.kunning.standee.censer"),
     "crane": ("public/assets/img/map/ch01/kunning/standees/crane.webp", "img.map.ch01.kunning.standee.crane"),
     "edict-pile": ("public/assets/img/map/ch01/kunning/standees/edict-pile.webp", "img.map.ch01.kunning.standee.edictPile"),
+    # 2026-12-31 批次 C 新增（游戏素材大师 Seedream 5.5 原生 Alpha；源图 = 2× 设计显示尺寸）
+    "stone-bench": ("public/assets/img/map/ch01/kunning/standees/stone-bench.webp", "img.map.ch01.kunning.standee.stoneBench"),
+    "well": ("public/assets/img/map/ch01/kunning/standees/well.webp", "img.map.ch01.kunning.standee.well"),
 }
 STANDEE_KEY = {name: key for name, (_path, key) in STANDEE_SOURCES.items()}
 
@@ -151,6 +182,8 @@ def compute_standee_probes(name: str, c: int, r: int, w: int, h: int, flip: bool
 # - 树冠 / 高枝 / 花瓣尖 / 花缸枝叶完全不进碰撞底座盒；树只量树干底部（宽 0.12，最多 1 格）。
 # - 底座盒高度控制在 < 1 格源像素（S-1=47 源 px）内，保证底座盒垂直方向只落在锚格所在行 r 内。
 # - 花缸/灯笼/纸堆/香炉/铜鹤/树等根底紧凑立物严格 1 格（底座中心格）；假山/绿篱矮宽底座最多连续 2 格。
+# - 2026-12-31 批次 C：石凳（宽 2 格但两腿骑在锚格左右格界上，底座只锁锚格 1 格）/ 八角井栏（井台贴地）同样严格 1 格；
+#   香炉/瑞鹤/花缸缩到不超过主角后比例不变，底座盒随之等比缩小（实心度见 manifest.baseProbeAudit）。
 BASE_PROBE_SPEC: dict[str, tuple[float, float, int]] = {
     "flowerpot": (0.42, 0.26, 1),
     "rockery": (0.60, 0.20, 2),
@@ -165,6 +198,8 @@ BASE_PROBE_SPEC: dict[str, tuple[float, float, int]] = {
     "tree-bloom": (0.12, 0.14, 1),
     "tree-bare": (0.12, 0.15, 1),
     "reeds": (0.50, 0.25, 1),
+    "stone-bench": (0.80, 0.45, 1),
+    "well": (0.90, 0.40, 1),
 }
 
 # 立物底座探针绝不写入的地表码（墙/屋面 x、回廊 m、御路 s、御桥 b、门槛 d）
@@ -925,80 +960,86 @@ def draw_imperial_bridge(img: Image.Image, terrain: list[str], water: set[tuple[
 
 
 def draw_courtyard_walls(img: Image.Image, wall_cells: set[tuple[int, int]], all_walls: set[tuple[int, int]],
-                         doors: set[tuple[int, int]]) -> None:
-    """内院朱红宫墙 + 深黛琉璃瓦帽 + 外露汉白玉下碱 + 自由端方柱望柱（按整墙带 band 居中铺一条连续瓦帽）。
+                         doors: set[tuple[int, int]],
+                         *, pier_skip: frozenset[tuple[int, int]] = frozenset()) -> None:
+    """内院朱红宫墙 + 深黛琉璃瓦帽 + 汉白玉下碱 + 自由端望柱（2026-12-31 批次 A2 统一画法）。
 
-    - 1 格或 2 格厚的墙带都只画一条居中瓦帽，绝不因邻格横向相邻而在同一段墙上混画横帽/竖帽；
-    - 朱红墙身满格连续，下碱只在整段墙带外露底边（不在内部行横切竖墙）；
-    - 所有半透明细节经 LayerCanvas 局部 alpha_composite，绝不打出透明洞透底。
+    画法契约：
+      * 瓦帽盖满墙顶，朱红墙身与汉白玉下碱只出现在朝南一面；
+      * 1 格厚墙 = 上 60% 瓦帽 + 下 40% 墙身；多格厚墙 = 一条宽帽（北侧各行整格）+ 南侧一格整格墙身；
+      * 竖墙整格宽瓦帽，只有南端一格露墙身；横墙带的正脊取段内各列帽区间的交集（批次 A5：不再用段首列）；
+      * 自由端望柱 = 柱身 + 柱头压在帽端（不再是孤立白方块）；
+      * 投影唯一真值在 kunning_ground.paint_shadows：本函数不再烘任何落在非墙格上的柔影。
     """
     wset = set(wall_cells) - set(doors)
     if not wset:
         return
 
-    # 1) 墙外柔影（只在墙带外侧地面）
-    shadow = Image.new("RGBA", img.size, (0, 0, 0, 0))
-    sd = ImageDraw.Draw(shadow)
-    for (c, r) in sorted(wset):
-        x, y = c * S, r * S
-        if (c, r + 1) not in all_walls:
-            sd.rectangle((x - 2, y + S - 2, x + S + 2, y + S + 8), fill=(16, 20, 24, 85))
-    img.alpha_composite(shadow.filter(ImageFilter.GaussianBlur(3)))
-
-    # 2) 朱红墙身满格连续底 + 外露下碱（仅当邻南是非墙地面时，画在 y_band_bot 下沿 8px）
-    body = Image.new("RGBA", img.size, (0, 0, 0, 0))
-    bd_raw = ImageDraw.Draw(body)
-    bd = LayerCanvas(body, scale=1.0)
-    for (c, r) in sorted(wset):
-        x, y = c * S, r * S
-        for yy in range(S):
-            t = yy / float(S - 1)
-            col = mix3((146, 44, 35), (168, 58, 45), min(1.0, t * 1.3))
-            bd_raw.line((x, y + yy, x + S, y + yy), fill=col + (255,), width=1)
-        if (c, r + 1) not in all_walls:
-            py0 = y + S - 8
-            bd.rect((x, py0, x + S, y + S), fill=rgba((172, 168, 154)))
-            for bx in range(0, S, 32):
-                bc_col = (184, 180, 166) if (bx // 32 + r) % 2 == 0 else (176, 172, 158)
-                bd.rect((x + bx + 1, py0 + 1, min(x + S - 1, x + bx + 30), y + S - 2), fill=rgba(bc_col))
-            bd.line([(x, py0 + 0.5), (x + S, py0 + 0.5)], fill=rgba((222, 218, 204), 200), width=1)
-            bd.line([(x, y + S - 0.5), (x + S, y + S - 0.5)], fill=rgba((94, 92, 84), 210), width=1)
-    img.alpha_composite(body)
-
-    # 3) 精确无重叠覆盖：H 格每行连续段直接成带（中心 cy 取该列连续墙厚区间中点，使多行厚横墙共享同一 cy）；
-    #    剩余格子贪心最大竖矩形（中心 cx 同理取该带起始行连续墙厚区间中点）。所有 band 恰好铺满 wset 一次。
-    def _v_thick_span(c: int, r: int) -> tuple[int, int]:
-        a = b = r
-        while (c, a - 1) in wset:
-            a -= 1
-        while (c, b + 1) in wset:
-            b += 1
-        return a, b
-
-    def _h_thick_span(c: int, r: int) -> tuple[int, int]:
+    def h_run(c: int, r: int) -> int:
         a = b = c
         while (a - 1, r) in wset:
             a -= 1
         while (b + 1, r) in wset:
             b += 1
+        return b - a + 1
+
+    def v_run(c: int, r: int) -> int:
+        a = b = r
+        while (c, a - 1) in wset:
+            a -= 1
+        while (c, b + 1) in wset:
+            b += 1
+        return b - a + 1
+
+    h_cells = {cell for cell in wset if h_run(*cell) > v_run(*cell)}
+    v_cells = wset - h_cells
+
+    def same_run_h(c: int, r: int) -> tuple[int, int]:
+        """本格所在列的连续横向主导格竖向区间（= 这条横墙带的厚度）。"""
+        a = b = r
+        while (c, a - 1) in h_cells:
+            a -= 1
+        while (c, b + 1) in h_cells:
+            b += 1
         return a, b
 
-    def _h_run(c: int, r: int) -> int:
-        a, b = _h_thick_span(c, r)
-        return b - a + 1
+    def same_run_v(c: int, r: int) -> tuple[int, int]:
+        """本格所在行的连续竖向主导格横向区间（= 这条竖墙带的厚度）。"""
+        a = b = c
+        while (a - 1, r) in v_cells:
+            a -= 1
+        while (b + 1, r) in v_cells:
+            b += 1
+        return a, b
 
-    def _v_run(c: int, r: int) -> int:
-        a, b = _v_thick_span(c, r)
-        return b - a + 1
+    def south_face(c: int, r: int) -> bool:
+        """朝南一面是否露出（南邻不是本院墙格）。"""
+        return (c, r + 1) not in wset
 
-    h_cells = {(c, r) for (c, r) in wset if _h_run(c, r) > _v_run(c, r)}
-    # h_bands entries carry explicit cap anchor (cx or cy) for shared cross-section alignment
-    h_bands: list[tuple[int, int, int, int, float, float]] = []  # (c0, r0, c1, r1, cy_shared, cap_h)
+    CAP_H = int(round(S * 0.60))          # 1 格厚墙的帽高（29 源 px）
+    BASE_H = 6                            # 汉白玉下碱高
+    CAP_RIDGE = (58, 78, 88)              # 脊线亮色
+    CAP_UPPER = (28, 42, 54)              # 上坡（背光）最暗处
+    CAP_LOWER = (42, 60, 74)              # 下坡（受光）檐口处
+    CAP_EAVE = (20, 32, 40)               # 檐口暗线
+    RIB_PITCH = 7.5                       # 瓦垄间距（源 px）
+
+    def band_cap_h(c: int, r: int) -> tuple[int, int]:
+        """横墙带（跨整条带）的帽竖向像素区间 [y0, y1)。"""
+        ta, tb = same_run_h(c, r)
+        if not south_face(c, tb):
+            return ta * S, (tb + 1) * S
+        if tb > ta:
+            return ta * S, tb * S           # 2+ 格厚：南侧一格整格墙身
+        return ta * S, ta * S + CAP_H       # 1 格厚：上 60% 帽
+
+    # 横墙带正脊：按行内连续段取各列帽区间的交集（批次 A5），整段共享一条脊线
     rows_h: dict[int, list[int]] = {}
     for (c, r) in h_cells:
         rows_h.setdefault(r, []).append(c)
-    for r in sorted(rows_h):
-        cs = sorted(rows_h[r])
+    ridge_y: dict[tuple[int, int], float] = {}
+    for r, cs in rows_h.items():
+        cs = sorted(cs)
         i = 0
         while i < len(cs):
             c0 = c1 = cs[i]
@@ -1006,202 +1047,265 @@ def draw_courtyard_walls(img: Image.Image, wall_cells: set[tuple[int, int]], all
                 i += 1
                 c1 = cs[i]
             i += 1
-            # 用本段中列（若中段恰是门洞断口用首列）的局部连续墙厚求统一中心 cy
-            ref_c = (c0 + c1) // 2
-            ta, tb = _v_thick_span(c0, r)
-            ta_m, tb_m = _v_thick_span(ref_c, r)
-            if abs((ta_m + tb_m) - (ta + tb)) > 2:
-                # 首列贴近竖向岔口时改用段内离 c0 最近且同厚度的列
-                pass
-            # 取首列墙厚区间（同段内其它列若墙厚区间一致自然共享同一中心）
-            ta, tb = _v_thick_span(c0, r)
-            span_rows = tb - ta + 1
-            # 若 ref_c 与 c0 的墙厚区间不同且 ref_c 区间更大，用更大的局部墙厚
-            ta_m, tb_m = _v_thick_span(ref_c, r)
-            if (tb_m - ta_m) > span_rows and abs(ta_m - ta) <= 1 and abs(tb_m - tb) <= 1:
-                ta, tb = ta_m, tb_m
-                span_rows = tb - ta + 1
-            # 跨行厚度若因 T 字向上延伸到 distant row，夹取到含 r 的至多 3 行连续区间
-            span_rows = min(span_rows, 3)
-            cy_shared = ((ta + 0.5) + (ta + span_rows - 0.5)) * 0.5 * S
-            cap_h = max(20.0, min(span_rows * S * 0.62, span_rows * S - 10.0, 60.0))
-            # 不画超出本墙厚区间的横帽：把 cy 夹在 [ta*S+cap_h/2+2, (tb+1)*S-cap_h/2-2]
-            cy_lo = ta * S + cap_h / 2 + 2
-            cy_hi = (tb + 1) * S - cap_h / 2 - 2
-            if cy_lo <= cy_hi:
-                cy_shared = max(cy_lo, min(cy_hi, cy_shared))
-            h_bands.append((c0, r, c1, r, cy_shared, cap_h))
+            spans = [band_cap_h(c, r) for c in range(c0, c1 + 1)]
+            y0 = max(s[0] for s in spans)
+            y1 = min(s[1] for s in spans)
+            if y1 <= y0:
+                y0, y1 = spans[0]
+            ry = y0 + (y1 - y0) * 0.45
+            for c in range(c0, c1 + 1):
+                ridge_y[(c, r)] = ry
 
-    assigned = set(h_cells)
-    rem = set(wset) - assigned
-    v_bands: list[tuple[int, int, int, int, float, float]] = []  # (c0, r0, c1, r1, cx_shared, cap_w)
-    while rem:
-        c, r = min(rem, key=lambda t: (t[1], t[0]))
-        r1 = r
-        while (c, r1 + 1) in rem:
-            r1 += 1
-        c1 = c
-        while all((c1 + 1, rr) in rem for rr in range(r, r1 + 1)):
-            c1 += 1
-        # 竖带横向中心严格取本 band 覆盖列区间 (c..c1) 的中点，绝不把 L 角的横臂邻列拉进中心计算导致整条竖帽偏半格
-        span_cols = c1 - c + 1
-        cap_w = max(22.0, min(span_cols * S * 0.70, span_cols * S - 8.0, 66.0))
-        cx_shared = ((c + c1 + 1) / 2.0) * S
-        v_bands.append((c, r, c1, r1, cx_shared, cap_w))
-        rem -= {(cc, rr) for cc in range(c, c1 + 1) for rr in range(r, r1 + 1)}
-
-    # 4) 逐 band 画居中瓦帽：竖带先画、横带后画（接头处横帽自然搭接竖帽），各自独立图层保证无透底
-    cap_layer = Image.new("RGBA", img.size, (0, 0, 0, 0))
-
-    def make_tile_cap_vertical(w_px: int, h_px: int) -> Image.Image:
-        im = Image.new("RGBA", (w_px, h_px), (0, 0, 0, 255))
-        dr = ImageDraw.Draw(im)
-        for xx in range(w_px):
-            t = abs(xx + 0.5 - w_px / 2.0) / (w_px / 2.0)
-            col = mix3((58, 78, 88), (32, 48, 58), t ** 1.25)
-            dr.line((xx, 0, xx, h_px), fill=col + (255,), width=1)
-        lc = LayerCanvas(im, scale=1.0)
-        for sx in range(4, w_px - 3, 8):
-            lc.line([(sx, 0), (sx, h_px)], fill=(20, 32, 40, 85), width=1)
-        mid = w_px // 2
-        lc.rect((mid - 2, 0, mid + 2, h_px), fill=rgba((48, 68, 78)))
-        lc.line([(mid - 1.5, 0), (mid - 1.5, h_px)], fill=rgba((116, 138, 144), 175), width=1)
-        # 两侧瓦檐细线（居中对称）
-        lc.line([(2.5, 0), (2.5, h_px)], fill=rgba((24, 38, 46), 200), width=1)
-        lc.line([(w_px - 2.5, 0), (w_px - 2.5, h_px)], fill=rgba((24, 38, 46), 200), width=1)
-        return im
-
-    def make_tile_cap_horizontal(w_px: int, h_px: int) -> Image.Image:
-        im = Image.new("RGBA", (w_px, h_px), (0, 0, 0, 255))
-        dr = ImageDraw.Draw(im)
-        ridge_y = h_px * 0.30
-        for yy in range(h_px):
-            t = abs(yy - ridge_y) / max(1.0, h_px * 0.62)
-            col = mix3((58, 78, 88), (32, 48, 58), min(1.0, t ** 1.2))
-            dr.line((0, yy, w_px, yy), fill=col + (255,), width=1)
-        lc = LayerCanvas(im, scale=1.0)
-        for sx in range(4, w_px - 3, 8):
-            lc.line([(sx, 1), (sx, h_px - 2)], fill=(20, 32, 40, 80), width=1)
-        lc.rect((0, ridge_y - 1.5, w_px, ridge_y + 1.5), fill=rgba((48, 68, 78)))
-        lc.line([(0, ridge_y - 1), (w_px, ridge_y - 1)], fill=rgba((116, 138, 144), 175), width=1)
-        # 檐口下沿细暗线
-        lc.rect((0, h_px - 2, w_px, h_px), fill=rgba((24, 38, 46)))
-        return im
-
-    for (c0, r0, c1, r1, cx_shared, cap_w) in v_bands:
-        # 每条竖带按自身矩形纵向范围画，横向位置用共享 cx_shared 居中（相邻同墙竖段自然对齐无偏移）
-        y_top_draw = r0 * S + 2.0
-        y_bot_draw = (r1 + 1) * S - 2.0
-        # 若同墙相邻竖带共享 cx 且首尾紧接，让它们首尾相接（不留红缝）：向上下多探 2px 由透明层顺序覆盖
-        y_top_draw = r0 * S if r0 == 0 or (c0, r0 - 1) not in wset else r0 * S - 1
-        y_bot_draw = (r1 + 1) * S if (c0, r1 + 1) not in wset else (r1 + 1) * S + 1
-        cw_i = int(round(cap_w))
-        ch_i = max(6, int(round(y_bot_draw - y_top_draw)))
-        x_left = int(round(cx_shared - cw_i / 2))
-        cap_layer.alpha_composite(make_tile_cap_vertical(cw_i, ch_i), (x_left, int(round(y_top_draw))))
-
-    for (c0, r0, c1, r1, cy_shared, cap_h) in h_bands:
-        x_left = c0 * S
-        x_right = (c1 + 1) * S
-        if (c0 - 1, r0) not in wset:
-            pass
+    # 逐格拆成「帽」与「朝南墙身」两块
+    caps: list[tuple[int, int, int, int, str, float, int, int]] = []   # x0, y0, x1, y1, 朝向, 脊线, 带区间起, 带区间止
+    bodies: list[tuple[int, int, int, int, int]] = []        # c, r, x0, y0, x1, y1
+    for (c, r) in sorted(wset):
+        x, y = c * S, r * S
+        if (c, r) in h_cells:
+            by0, by1 = band_cap_h(c, r)
+            cy0, cy1 = max(by0, y), min(by1, y + S)
+            if cy1 > cy0:
+                caps.append((x, cy0, x + S, cy1, "h", ridge_y[(c, r)], by0, by1))
+            if south_face(c, r) and cy1 < y + S:
+                bodies.append((c, r, x, max(cy1, y), x + S, y + S))
         else:
-            x_left -= 1
-        if (c1 + 1, r0) in wset:
-            x_right += 1
-        cw_i = max(6, int(round(x_right - x_left)))
-        ch_i = int(round(cap_h))
-        yt = int(round(cy_shared - cap_h / 2))
-        cap_layer.alpha_composite(make_tile_cap_horizontal(cw_i, ch_i), (x_left, yt))
-        lc_e = LayerCanvas(cap_layer, scale=1.0)
-        # 檐影只画在本带未被下一行墙盖住的下方（相邻行同 cy 时不会叠影）
-        if r1 == 0 or True:
-            lc_e.rect((x_left, yt + cap_h, x_right, yt + cap_h + 2), fill=(28, 10, 10, 45))
+            ca, cb = same_run_v(c, r)
+            face = south_face(c, r)
+            cap_h = (0 if cb > ca else CAP_H) if face else S
+            if cap_h > 0:
+                caps.append((max(ca * S, x), y, min((cb + 1) * S, x + S), y + cap_h,
+                             "v", (ca + cb + 1) / 2.0 * S, ca * S, (cb + 1) * S))
+            if face and cap_h < S:
+                bodies.append((c, r, x, y + cap_h, x + S, y + S))
+
+    # 1) 朱红墙身（只画朝南一面）+ 帽沿暗部（格内明暗）+ 汉白玉下碱（南邻不是任何墙时才落地）
+    body = Image.new("RGBA", img.size, (0, 0, 0, 0))
+    bd_raw = ImageDraw.Draw(body)
+    bd = LayerCanvas(body, scale=1.0)
+    for (c, r, x0, y0, x1, y1) in bodies:
+        h = max(1, y1 - y0)
+        for yy in range(y0, y1):
+            t = (yy - y0) / float(max(1, h - 1))
+            col = mix3((138, 38, 30), (172, 60, 46), min(1.0, t * 1.25))
+            bd_raw.line((x0, yy, x1 - 1, yy), fill=col + (255,), width=1)
+        # 帽沿压在墙身上沿的暗部（只落在墙格内，不是投影）
+        for i in range(min(4, h)):
+            a = int(96 * (1 - i / 4.0) ** 1.4)
+            bd.rect((x0, y0 + i, x1, y0 + i + 1), fill=(34, 10, 8, a))
+        # 腰线（只给整格墙身，19 源 px 的薄墙身放不下）
+        if h >= 30:
+            wy = y0 + int(h * 0.44)
+            bd.rect((x0, wy, x1, wy + 3), fill=rgba((150, 44, 34)))
+            bd.line([(x0, wy + 0.5), (x1, wy + 0.5)], fill=rgba((198, 80, 60), 200), width=1)
+        # 汉白玉下碱：跟着墙身走（朝南一面露墙身就有下碱，整条墙带统一）
+        py0 = y1 - BASE_H
+        bd.rect((x0, py0, x1, y1), fill=rgba((172, 168, 154)))
+        for bx in range(0, S, 32):
+            bc_col = (184, 180, 166) if (bx // 32 + r) % 2 == 0 else (176, 172, 158)
+            bd.rect((x0 + bx + 1, py0 + 1, min(x1 - 1, x0 + bx + 30), y1 - 2), fill=rgba(bc_col))
+        bd.line([(x0, py0 + 0.5), (x1, py0 + 0.5)], fill=rgba((222, 218, 204), 200), width=1)
+        bd.line([(x0, y1 - 0.5), (x1, y1 - 0.5)], fill=rgba((94, 92, 84), 210), width=1)
+    img.alpha_composite(body)
+
+    # 2) 瓦帽：横墙竖瓦垄 + 横向正脊；竖墙横瓦垄 + 竖向正脊（瓦帽盖满墙顶，不再露两侧红边）
+    cap_layer = Image.new("RGBA", img.size, (0, 0, 0, 0))
+    cd_raw = ImageDraw.Draw(cap_layer)
+    lc = LayerCanvas(cap_layer, scale=1.0)
+    for (x0, y0, x1, y1, orient, ridge, band0, band1) in caps:
+        if orient == "h":
+            for yy in range(y0, y1):
+                if yy < ridge:
+                    col = mix3(CAP_RIDGE, CAP_UPPER, min(1.0, (ridge - yy) / max(1.0, ridge - y0)))
+                else:
+                    col = mix3(CAP_RIDGE, CAP_LOWER, min(1.0, (yy - ridge) / max(1.0, y1 - ridge)))
+                cd_raw.line((x0, yy, x1 - 1, yy), fill=col + (255,), width=1)
+            k = int(math.ceil((x0 + 2 - RIB_PITCH / 2) / RIB_PITCH))
+            while RIB_PITCH / 2 + k * RIB_PITCH <= x1 - 2:
+                xx = RIB_PITCH / 2 + k * RIB_PITCH
+                lc.line([(xx - 0.9, y0 + 1), (xx - 0.9, y1 - 2)], fill=(14, 24, 32, 140), width=1.2)
+                lc.line([(xx + 0.9, y0 + 1), (xx + 0.9, y1 - 2)], fill=(104, 126, 138, 78), width=1.0)
+                k += 1
+            lc.rect((x0, ridge - 1.6, x1, ridge + 1.6), fill=rgba((44, 62, 74)))
+            lc.line([(x0, ridge - 1.1), (x1, ridge - 1.1)], fill=rgba((122, 144, 150), 180), width=1)
+            if y1 == band1:
+                lc.rect((x0, y1 - 2, x1, y1), fill=rgba(CAP_EAVE))
+            if y0 == band0:
+                lc.line([(x0, y0 + 0.5), (x1, y0 + 0.5)], fill=rgba((92, 114, 124), 150), width=1)
+        else:
+            for xx in range(x0, x1):
+                if xx < ridge:
+                    col = mix3(CAP_RIDGE, CAP_LOWER, min(1.0, (ridge - xx) / max(1.0, ridge - x0)))
+                else:
+                    col = mix3(CAP_RIDGE, CAP_UPPER, min(1.0, (xx - ridge) / max(1.0, x1 - ridge)))
+                cd_raw.line((xx, y0, xx, y1 - 1), fill=col + (255,), width=1)
+            k = int(math.ceil((y0 + 2 - RIB_PITCH / 2) / RIB_PITCH))
+            while RIB_PITCH / 2 + k * RIB_PITCH <= y1 - 2:
+                yy = RIB_PITCH / 2 + k * RIB_PITCH
+                lc.line([(x0 + 1, yy - 0.9), (x1 - 2, yy - 0.9)], fill=(14, 24, 32, 140), width=1.2)
+                lc.line([(x0 + 1, yy + 0.9), (x1 - 2, yy + 0.9)], fill=(104, 126, 138, 78), width=1.0)
+                k += 1
+            lc.rect((ridge - 1.6, y0, ridge + 1.6, y1), fill=rgba((44, 62, 74)))
+            lc.line([(ridge - 1.1, y0), (ridge - 1.1, y1)], fill=rgba((122, 144, 150), 180), width=1)
+            if x0 == band0:
+                lc.line([(x0 + 0.5, y0), (x0 + 0.5, y1)], fill=rgba((92, 114, 124), 150), width=1)
+            if x1 == band1:
+                lc.line([(x1 - 0.5, y0), (x1 - 0.5, y1)], fill=rgba(CAP_EAVE, 210), width=1)
     img.alpha_composite(cap_layer)
 
-    # 5) 自由端汉白玉方望柱：直接对每个 deg4 <= 1 的末端格在朝外一端画一根方正望柱（L/T 角 deg>=2 永不画，绝不叠双白块）
+    # 3) 自由端望柱：柱身 + 柱头压在帽端（deg<=1 的末端格；L/T 角 deg>=2 永不画）
     pier_lay = Image.new("RGBA", img.size, (0, 0, 0, 0))
-    lc_p = LayerCanvas(pier_lay, scale=1.0)
+    lp = LayerCanvas(pier_lay, scale=1.0)
+    PW = 24.0
     for (c, r) in sorted(wset):
+        if (c, r) in pier_skip:
+            continue
         n_n, n_s = (c, r - 1) in wset, (c, r + 1) in wset
         n_w, n_e = (c - 1, r) in wset, (c + 1, r) in wset
-        deg = int(n_n) + int(n_s) + int(n_w) + int(n_e)
-        if deg > 1:
+        if int(n_n) + int(n_s) + int(n_w) + int(n_e) > 1:
             continue
         x, y = c * S, r * S
-        s_pw = 21.0
-        if n_e and not n_w and not n_n and not n_s:
-            cx, cy = x + 13.0, y + S * 0.5       # 东邻接墙，西端为自由端
-        elif n_w and not n_e and not n_n and not n_s:
-            cx, cy = x + S - 13.0, y + S * 0.5
-        elif n_s and not n_n and not n_w and not n_e:
-            cx, cy = x + S * 0.5, y + 13.0
-        elif n_n and not n_s and not n_w and not n_e:
-            cx, cy = x + S * 0.5, y + S - 13.0
+        if n_w and not (n_e or n_n or n_s):
+            x0, x1 = x + S - PW - 2, x + S - 2          # 东端自由
+        elif n_e and not (n_w or n_n or n_s):
+            x0, x1 = x + 2, x + 2 + PW                  # 西端自由
         else:
-            cx, cy = x + S * 0.5, y + S * 0.5
-        x0, x1 = cx - s_pw / 2, cx + s_pw / 2
-        y0, y1 = cy - s_pw / 2, cy + s_pw / 2
-        lc_p.rect((x0 + 2, y0 + 2, x1 + 2, y1 + 2), fill=(14, 18, 24, 65))
-        lc_p.rect((x0, y0, x1, y1), fill=rgba((206, 202, 188)), outline=rgba((110, 108, 98)), width=1)
-        lc_p.rect((x0 + 1, y0 + 1, x1 - 1, y1 - 3), fill=rgba((230, 226, 212)))
-        lc_p.rect((x0 + 4, y0 + 4, x1 - 4, y1 - 5), outline=rgba((158, 154, 142), 200), width=1)
-        lc_p.line([(x0 + 2, y0 + 2), (x1 - 2, y0 + 2)], fill=rgba((250, 246, 234), 220), width=1)
+            x0, x1 = x + (S - PW) / 2, x + (S + PW) / 2  # 南北端自由 / 孤立格
+        y0, y1 = y + 1, y + S - 1
+        # 柱身（汉白玉，左高光右暗）
+        lp.rect((x0, y0, x1, y1), fill=rgba((204, 200, 186)), outline=rgba((108, 106, 96)), width=1)
+        lp.rect((x0 + 1, y0 + 1, x0 + 5, y1 - 1), fill=rgba((236, 232, 218)))
+        lp.rect((x1 - 5, y0 + 1, x1 - 1, y1 - 1), fill=rgba((166, 162, 148)))
+        lp.line([(x0 + 1, y1 - 0.5), (x1 - 1, y1 - 0.5)], fill=rgba((96, 94, 86), 220), width=1)
+        # 柱头：略宽的汉白玉块 + 黛瓦小帽，压在帽端
+        hx0, hx1, hy0, hy1 = x0 - 3, x1 + 3, y0, y0 + 13
+        lp.rect((hx0, hy0 + 4, hx1, hy1), fill=rgba((222, 218, 204)), outline=rgba((108, 106, 96)), width=1)
+        lp.line([(hx0 + 1, hy0 + 5), (hx1 - 1, hy0 + 5)], fill=rgba((250, 246, 234), 220), width=1)
+        lp.rect((hx0 - 1, hy0, hx1 + 1, hy0 + 4.5), fill=rgba((44, 62, 74)), outline=rgba((20, 32, 40)), width=1)
+        lp.line([(hx0, hy0 + 1), (hx1, hy0 + 1)], fill=rgba((116, 138, 144), 180), width=1)
     img.alpha_composite(pier_lay)
 
 
 def draw_skywell_lanes(img: Image.Image, lane_cells: set[tuple[int, int]], roof_block_cells: set[tuple[int, int]],
                        all_walls: set[tuple[int, int]]) -> None:
+    """天沟/火巷（批次 A6）：整条压暗约 25% + 两侧檐口落影 + 沿走向的排水暗沟与石箅。
+
+    画法契约：
+      * 火巷是屋面群之间夹出的窄巷，整条比原画法压暗约 25%（与两侧深黛屋面拉开层次，不再像浅灰槽）；
+      * 邻屋面一侧画 13 源 px 阶梯落影（最深约 30%）+ 3 源 px 青石压边；
+      * 排水暗沟沿火巷主走向居中贯通（2 格宽火巷走在两格中缝上），每隔一格放一枚排水石箅（石框 + 4 道暗槽）；
+      * 全部只落在火巷格内，不向屋面格溢出。
+    """
     if not lane_cells:
         return
     lset = set(lane_cells)
     layer = Image.new("RGBA", img.size, (0, 0, 0, 0))
+    raw = ImageDraw.Draw(layer)
     d = LayerCanvas(layer, scale=1.0)
     rng = rng_for(SEED, 510)
     for (c, r) in sorted(lset):
         x, y = c * S, r * S
-        col = jitter3((66, 78, 82), rng, 4)
-        ImageDraw.Draw(layer).rectangle((x, y, x + S - 1, y + S - 1), fill=col + (255,))
+        col = jitter3((50, 58, 62), rng, 4)          # 压暗约 25%
+        raw.rectangle((x, y, x + S - 1, y + S - 1), fill=col + (255,))
         # 错缝小方砖缝
         for oy in (0, 24):
             off = 12 if ((r * 2 + oy // 24) % 2) else 0
-            d.line([(x, y + oy), (x + S, y + oy)], fill=(38, 48, 52, 150), width=1)
+            d.line([(x, y + oy), (x + S, y + oy)], fill=(26, 34, 38, 150), width=1)
             for gx in range(x + off, x + S, 24):
-                d.line([(gx, y + oy), (gx, min(y + S, y + oy + 24))], fill=(38, 48, 52, 130), width=1)
-        # 排水暗沟中线：沿主要走向
-        horiz = (c - 1, r) in lset or (c + 1, r) in lset
-        if horiz and (r % 2 == 0 or (c, r - 1) not in lset):
-            d.rect((x, y + 21, x + S, y + 26), fill=(40, 52, 58, 190))
-            d.line([(x, y + 21), (x + S, y + 21)], fill=(106, 122, 124, 120), width=1)
-            d.line([(x, y + 26), (x + S, y + 26)], fill=(96, 112, 116, 100), width=1)
-        if not horiz and ((c, r - 1) not in lset or r % 2 == 0):
-            d.rect((x + 21, y, x + 26, y + S), fill=(40, 52, 58, 190))
-            d.line([(x + 21, y), (x + 21, y + S)], fill=(106, 122, 124, 120), width=1)
-        # 邻屋面一侧的天沟青石压边与屋面落影
-        for dc, dr, box_sh, box_st in (
-            (0, -1, (x, y, x + S - 1, y + 9), (x, y, x + S - 1, y + 3)),
-            (0, 1, (x, y + S - 10, x + S - 1, y + S - 1), (x, y + S - 4, x + S - 1, y + S - 1)),
-            (-1, 0, (x, y, x + 8, y + S - 1), (x, y, x + 3, y + S - 1)),
-            (1, 0, (x + S - 9, y, x + S - 1, y + S - 1), (x + S - 4, y, x + S - 1, y + S - 1)),
-        ):
-            if (c + dc, r + dr) in roof_block_cells:
-                d.rect((box_sh[0], box_sh[1], box_sh[2] + 1, box_sh[3] + 1), fill=(12, 20, 26, 95))
-                d.rect((box_st[0], box_st[1], box_st[2] + 1, box_st[3] + 1), fill=(140, 146, 142, 150))
-            elif (c + dc, r + dr) not in all_walls:
-                # 邻巷外地面（一般不会出现）轻阴影
-                pass
+                d.line([(gx, y + oy), (gx, min(y + S, y + oy + 24))], fill=(26, 34, 38, 130), width=1)
+        # 邻屋面一侧：檐口阶梯落影（最深约 30%）+ 3 源 px 青石压边
+        for dc, dr in ((0, -1), (0, 1), (-1, 0), (1, 0)):
+            if (c + dc, r + dr) not in roof_block_cells:
+                continue
+            for depth in (13, 9, 6, 3):
+                if dc == 0:
+                    y0 = y if dr < 0 else y + S - depth
+                    d.rect((x, y0, x + S - 1, y0 + depth - 1), fill=(10, 16, 20, 22))
+                else:
+                    x0 = x if dc < 0 else x + S - depth
+                    d.rect((x0, y, x0 + depth - 1, y + S - 1), fill=(10, 16, 20, 22))
+            if dc == 0:
+                y0 = y if dr < 0 else y + S - 3
+                d.rect((x, y0, x + S - 1, y0 + 2), fill=(140, 146, 142, 150))
+            else:
+                x0 = x if dc < 0 else x + S - 3
+                d.rect((x0, y, x0 + 2, y + S - 1), fill=(140, 146, 142, 150))
+
+    # 排水暗沟 + 石箅：按连通块的主走向居中贯通（2 格宽火巷走在两格中缝上）
+    seen: set[tuple[int, int]] = set()
+    for start_cell in sorted(lset):
+        if start_cell in seen:
+            continue
+        comp = {start_cell}
+        stack = [start_cell]
+        while stack:
+            cc, rr = stack.pop()
+            for dc, dr in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                nb = (cc + dc, rr + dr)
+                if nb in lset and nb not in comp:
+                    comp.add(nb)
+                    stack.append(nb)
+        seen |= comp
+        cs = [c for c, _ in comp]
+        rs = [r for _, r in comp]
+        cc0, cc1, rr0, rr1 = min(cs), max(cs), min(rs), max(rs)
+        if (rr1 - rr0) >= (cc1 - cc0):
+            cx = (cc0 + cc1 + 1) / 2.0 * S
+            for rr in range(rr0, rr1 + 1):
+                y = rr * S
+                d.rect((cx - 3, y, cx + 3, y + S), fill=(24, 32, 36, 200))
+                d.line([(cx - 3, y), (cx - 3, y + S)], fill=(104, 118, 120, 130), width=1)
+                d.line([(cx + 3, y), (cx + 3, y + S)], fill=(92, 106, 110, 110), width=1)
+                if rr % 2 == 0:
+                    gy = y + S / 2.0
+                    d.rrect((cx - 8, gy - 12, cx + 8, gy + 12), 2, fill=(72, 80, 82, 255), outline=(22, 28, 32, 255), width=1)
+                    for k in range(4):
+                        sy = gy - 8 + k * 5.3
+                        d.line([(cx - 5, sy), (cx + 5, sy)], fill=(14, 20, 24, 240), width=2)
+        else:
+            cy = (rr0 + rr1 + 1) / 2.0 * S
+            for cc in range(cc0, cc1 + 1):
+                x = cc * S
+                d.rect((x, cy - 3, x + S, cy + 3), fill=(24, 32, 36, 200))
+                d.line([(x, cy - 3), (x + S, cy - 3)], fill=(104, 118, 120, 130), width=1)
+                d.line([(x, cy + 3), (x + S, cy + 3)], fill=(92, 106, 110, 110), width=1)
+                if cc % 2 == 0:
+                    gx = x + S / 2.0
+                    d.rrect((gx - 12, cy - 8, gx + 12, cy + 8), 2, fill=(72, 80, 82, 255), outline=(22, 28, 32, 255), width=1)
+                    for k in range(4):
+                        sx = gx - 8 + k * 5.3
+                        d.line([(sx, cy - 5), (sx, cy + 5)], fill=(14, 20, 24, 240), width=2)
     img.alpha_composite(layer)
 
 
-# ------------------------------------------------------------------ 深黛筒瓦屋面分块（悬山青瓦 · 大瓦垄 · 正脊吻兽 · 檐口瓦当）
+# ------------------------------------------------------------------ 深黛筒瓦屋面分块（悬山青瓦 · 大瓦垄 · 正脊吻兽 · 垂脊 · 檐口瓦当）
 def draw_slate_roof_block(img: Image.Image, box_tiles: tuple[int, int, int, int], *,
-                          seed_off: int = 0, facing: str = "south") -> None:
-    """深黛筒瓦屋面群：清晰竖向筒瓦垄（7.5 源 px 间距）+ 宽距约 40 源 px 极淡横线，深黛偏蓝不发死蓝、无铁丝网。"""
-    x0, y0, x1, y1 = box_tiles
-    LW, LH = (x1 - x0 + 1) * S, (y1 - y0 + 1) * S
+                          seed_off: int = 0, facing: str = "south",
+                          cells: set[tuple[int, int]] | None = None) -> None:
+    """深黛筒瓦屋面分块：正脊 + 两端吻兽 + 垂脊 + 上下坡明暗差 + 檐口瓦当/朱红封檐板 + 每块不同 seed 的瓦色斑驳。
+
+    画法契约（批次 A3/A4）：
+      * 上坡（背光）暗、下坡（受光）亮，两坡在正脊处交界；正脊两端各一尊吻兽；
+      * 垂脊沿本块左右边缘从正脊落到檐口（按 cells 掩膜逐段取最左/最右格，L 形屋面也连续）；
+      * 瓦垄间距 7.5 源 px；每块按 seed_off 取不同整体色偏与深浅斑，去掉「8 块一模一样」的复制感；
+      * 檐口 = 朱红封檐板 + 青黛瓦当 + 一道汉白玉压边；
+      * cells 缺省 = 整块矩形；给了 cells 就只画这些格（东南角并入东外圈屋面的 L 形块用）。
+    """
+    c0, r0, c1, r1 = box_tiles
+    full = {(cc, rr) for cc in range(c0, c1 + 1) for rr in range(r0, r1 + 1)}
+    cells = {(cc, rr) for (cc, rr) in (cells or full) if (cc, rr) in full}
+    if not cells:
+        return
+    LW, LH = (c1 - c0 + 1) * S, (r1 - r0 + 1) * S
     SS = 2
     W, H = LW * SS, LH * SS
-    im = Image.new("RGBA", (W, H), (26, 38, 50, 255))
+    rng = rng_for(SEED, 800, seed_off)
+
+    def T(col: Sequence[int]) -> tuple[int, int, int]:
+        """每块整体色偏：偏冷/偏暖各几档，避免整片屋面一个色。"""
+        d = rng.choice((-5, -3, -1, 0, 1, 3, 5))
+        return (max(0, min(255, col[0] + d)), max(0, min(255, col[1] + d // 2)), max(0, min(255, col[2] - d)))
+
+    im = Image.new("RGBA", (W, H), T((26, 38, 50)) + (255,))
     d_raw = ImageDraw.Draw(im)
 
     def grad_y_src(ys0, ys1, c_top, c_bot):
@@ -1216,8 +1320,9 @@ def draw_slate_roof_block(img: Image.Image, box_tiles: tuple[int, int, int, int]
     eave_band = 11.0
     far = (2.0, ridge_y - 2.5)
     near = (ridge_y + 2.5, LH - eave_band - 1.0)
-    grad_y_src(far[0], far[1], (22, 34, 46), (30, 44, 58))
-    grad_y_src(near[0], near[1], (36, 52, 68), (46, 64, 82))
+    # 上坡（背光）暗、下坡（受光）亮：两坡明暗差
+    grad_y_src(far[0], far[1], T((20, 32, 44)), T((28, 42, 56)))
+    grad_y_src(near[0], near[1], T((38, 54, 70)), T((50, 68, 86)))
 
     lc = LayerCanvas(im, scale=float(SS))
     inset = 4.0
@@ -1235,11 +1340,57 @@ def draw_slate_roof_block(img: Image.Image, box_tiles: tuple[int, int, int, int]
             lc.line([(xx - 0.9, st), (xx - 0.9, ed)], fill=(12, 22, 32, 140), width=1.2)
             lc.line([(xx + 0.9, st), (xx + 0.9, ed)], fill=(98, 120, 134, 82), width=1.0)
 
-    # 干净正脊
-    lc.rect((2.0, ridge_y - 2.4, LW - 2.0, ridge_y + 2.4), fill=rgba((32, 48, 62)), outline=rgba((18, 28, 38)), width=1.0)
-    lc.line([(3.0, ridge_y - 1.2), (LW - 3.0, ridge_y - 1.2)], fill=rgba((110, 130, 140), 170), width=1.0)
+    # 瓦色斑驳：每块按 seed_off 取不同分布的深浅斑（去 8 块复制感）
+    blot = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    bdraw = ImageDraw.Draw(blot, "RGBA")
+    for _ in range(max(6, int(LW * LH / 5200))):
+        bx = rng.uniform(8 * SS, W - 8 * SS)
+        by = rng.uniform(6 * SS, (LH - eave_band - 4) * SS)
+        bw_, bh_ = rng.uniform(9, 26) * SS, rng.uniform(5, 13) * SS
+        if rng.random() < 0.55:
+            bdraw.ellipse((bx - bw_ / 2, by - bh_ / 2, bx + bw_ / 2, by + bh_ / 2), fill=(8, 16, 24, rng.randrange(30, 66)))
+        else:
+            bdraw.ellipse((bx - bw_ / 2, by - bh_ / 2, bx + bw_ / 2, by + bh_ / 2), fill=(124, 150, 164, rng.randrange(18, 40)))
+    im.alpha_composite(blot.filter(ImageFilter.GaussianBlur(3 * SS)))
 
-    # 封檐板与青黛瓦当（低饱和黛瓦圆当，非白珠）
+    # 正脊（深黛脊身 + 脊线高光）+ 两端吻兽
+    lc.rect((2.0, ridge_y - 2.4, LW - 2.0, ridge_y + 2.4), fill=T((32, 48, 62)), outline=rgba((18, 28, 38)), width=1.0)
+    lc.line([(3.0, ridge_y - 1.2), (LW - 3.0, ridge_y - 1.2)], fill=rgba((110, 130, 140), 170), width=1.0)
+    ridge_row = r0 + int(ridge_y // S)
+    xs = sorted(cc for (cc, r_) in cells if r_ == ridge_row)
+    if xs:
+        lx, rx = (xs[0] - c0) * S, (xs[-1] - c0 + 1) * S
+        for bx_, sgn in ((lx + 7.0, 1.0), (rx - 7.0, -1.0)):
+            # 吻兽：脊端向上向内卷起的兽头（深黛身 + 亮边）
+            lc.poly([(bx_ - sgn * 6.0, ridge_y + 2.6), (bx_ + sgn * 6.0, ridge_y + 2.6),
+                     (bx_ + sgn * 7.0, ridge_y - 7.0), (bx_ + sgn * 2.5, ridge_y - 14.0),
+                     (bx_ - sgn * 5.0, ridge_y - 10.5)],
+                    fill=T((46, 66, 82)), outline=rgba((16, 26, 36)), width=0.9)
+            lc.line([(bx_ - sgn * 2.5, ridge_y - 10.0), (bx_ + sgn * 3.0, ridge_y - 12.5)],
+                    fill=rgba((150, 174, 186), 220), width=1.2)
+
+    # 垂脊：沿本块左右边缘从正脊落到檐口（按 cells 掩膜逐段取最左/最右格）
+    spans: list[tuple[float, float, float, float]] = []
+    prev = None
+    y_start = 0.0
+    for rr in range(r0, r1 + 2):
+        xs = sorted(cc for (cc, r_) in cells if r_ == rr)
+        span = ((xs[0] - c0) * S, (xs[-1] - c0 + 1) * S) if xs else None
+        if span != prev:
+            if prev is not None:
+                spans.append((y_start, (rr - r0) * S, prev[0], prev[1]))
+            prev = span
+            y_start = (rr - r0) * S
+    y_lo, y_hi = (ridge_y + 2.5, LH - eave_band - 1.0) if facing != "north" else (eave_band + 1.0, ridge_y - 2.5)
+    for (ya, yb, lx, rx) in spans:
+        ya, yb = max(ya, y_lo), min(yb, y_hi)
+        if yb - ya < 2:
+            continue
+        for xa, xb in ((lx + 1.0, lx + 8.0), (rx - 8.0, rx - 1.0)):
+            lc.rect((xa, ya, xb, yb), fill=T((30, 48, 62)), outline=rgba((14, 24, 34)), width=0.8)
+            lc.line([(xa + 1.4, ya), (xa + 1.4, yb)], fill=rgba((118, 142, 156), 190), width=1.0)
+
+    # 檐口：朱红封檐板与青黛瓦当（低饱和黛瓦圆当，非白珠）+ 汉白玉压边
     if facing != "north":
         f0, f1 = LH - eave_band, LH - 4.5
     else:
@@ -1255,8 +1406,27 @@ def draw_slate_roof_block(img: Image.Image, box_tiles: tuple[int, int, int, int]
         lc.rect((2.0, 1.5, LW - 2.0, 4.8), fill=rgba((150, 148, 138)))
 
     im = im.resize((LW, LH), Image.LANCZOS)
-    ImageDraw.Draw(im).rectangle((0, 0, LW - 1, LH - 1), outline=rgba((22, 32, 40)), width=1)
-    img.alpha_composite(im, (x0 * S, y0 * S))
+    # cells 掩膜：只画掩膜内的格（L 形屋面用），边缘描边只画在与非屋面格相邻的边上
+    masked = len(cells) < len(full)
+    if masked:
+        m = Image.new("L", (LW, LH), 0)
+        md = ImageDraw.Draw(m)
+        for (cc, rr) in cells:
+            md.rectangle(((cc - c0) * S, (rr - r0) * S, (cc - c0 + 1) * S - 1, (rr - r0 + 1) * S - 1), fill=255)
+        im.putalpha(m)
+    bd = ImageDraw.Draw(im)
+    for (cc, rr) in sorted(cells):
+        xa, ya = (cc - c0) * S, (rr - r0) * S
+        xb, yb = xa + S - 1, ya + S - 1
+        if (cc - 1, rr) not in cells:
+            bd.line((xa, ya, xa, yb), fill=(22, 32, 40, 255), width=1)
+        if (cc + 1, rr) not in cells:
+            bd.line((xb, ya, xb, yb), fill=(22, 32, 40, 255), width=1)
+        if (cc, rr - 1) not in cells:
+            bd.line((xa, ya, xb, ya), fill=(22, 32, 40, 255), width=1)
+        if (cc, rr + 1) not in cells:
+            bd.line((xa, yb, xb, yb), fill=(22, 32, 40, 255), width=1)
+    img.alpha_composite(im, (c0 * S, r0 * S))
 
 
 def draw_kunning_main_hall(img: Image.Image, walls: set[tuple[int, int]], inner_gate: set[tuple[int, int]]) -> None:
@@ -1666,14 +1836,8 @@ def draw_kunning_main_hall(img: Image.Image, walls: set[tuple[int, int]], inner_
     full_layer.alpha_composite(down, (LX, LY))
     out = Image.composite(full_layer, img, allow)
     img.paste(out, (0, 0))
-
-    # 殿内前廊地面柔暗檐影（rows 16 顶 0.45 格，只画地面渐变不画实体物件）
-    fl_sh = Image.new("RGBA", img.size, (0, 0, 0, 0))
-    fd = ImageDraw.Draw(fl_sh, "RGBA")
-    for i in range(18):
-        a = int(72 * (1 - i / 18) ** 1.5)
-        fd.line((29 * S, 16 * S + i, 36 * S - 1, 16 * S + i), fill=(28, 16, 14, a), width=1)
-    img.alpha_composite(fl_sh)
+    # 殿内前廊地面不再烘檐影：投影唯一真值在 kunning_ground.paint_shadows（内殿开间在 NO_SHADOW_RECTS 里），
+    # 室内进深压暗由 draw_inner_hall_interior 统一画。
 
 
 # ------------------------------------------------------------------ 东西回廊廊檐与朱红柱意象（画在 # 墙格内/边，不挡 m 路）
@@ -1714,6 +1878,49 @@ def draw_gallery_colonnade(img: Image.Image, walls: set[tuple[int, int]]) -> Non
             lc.rect((base_cx - 7.5, top_y - 3, base_cx + 7.5, top_y + 1), fill=rgba((224, 176, 88)), outline=rgba((108, 72, 24)), width=1)
             lc.rect((base_cx - 10, top_y - 9, base_cx + 10, top_y - 3), fill=rgba((48, 92, 88)), outline=rgba((212, 168, 88)), width=1)
     img.alpha_composite(lay)
+
+
+def draw_gallery_edges(img: Image.Image, terrain: list[str], walls: set[tuple[int, int]]) -> None:
+    """东西回廊（cols 21–23 / 41–43 的 m 格）可读性三件套（批次 C6）：墙脚檐下暗带 + 靠院落汉白玉压边石 + 柱影。
+
+    画法契约：
+      * 暗带只画在回廊格内：西回廊 col 21 西缘 / 东回廊 col 43 东缘，宽 9 源 px、最深约 28%（阶梯渐变）；
+      * 压边石只画在回廊格内：西回廊 col 23 东缘 / 东回廊 col 41 西缘，宽 5 源 px 的汉白玉条（不是栏杆/墙）；
+      * 柱影从 col 20 / col 44 墙格里的柱脚向回廊格内投约 16×14 源 px 的软影；
+      * 三者都不出回廊格，不碰院落格（kunning_ground 的宫墙投影在回廊靠墙 9 源 px 内已淡出到 0）。
+    """
+    lay = Image.new("RGBA", img.size, (0, 0, 0, 0))
+    raw = ImageDraw.Draw(lay, "RGBA")
+    for r in range(ROWS):
+        for c in range(COLS):
+            if terrain[r][c] != "m" or (c, r) in walls:
+                continue
+            x, y = c * S, r * S
+            west_side = c < COLS // 2
+            # 1) 墙脚檐下暗带（靠墙一侧 9 源 px 阶梯渐变，最深约 28%）
+            for depth in (9, 7, 5, 3):
+                bx0 = x if west_side else x + S - depth
+                raw.rectangle((bx0, y, bx0 + depth - 1, y + S - 1), fill=(10, 16, 20, 20))
+            # 2) 靠院落一缘 5 源 px 汉白玉压边石（只画在最靠院落的那一列）
+            if (west_side and c == 23) or (not west_side and c == 41):
+                ex0 = x + S - 5 if west_side else x
+                raw.rectangle((ex0, y, ex0 + 4, y + S - 1), fill=(206, 202, 188, 255))
+                hx = ex0 + 3 if west_side else ex0 + 1
+                raw.line((hx, y, hx, y + S - 1), fill=(246, 242, 228, 255), width=1)
+                dx = ex0 if west_side else ex0 + 4
+                raw.line((dx, y, dx, y + S - 1), fill=(112, 110, 100, 255), width=1)
+    img.alpha_composite(lay)
+    # 3) 柱影：从墙格里的柱脚向回廊格内投软影（柱子在 draw_gallery_colonnade 里画，影先落）
+    for col, side in ((20, 1), (44, -1)):
+        for r in range(23, 60, 3):
+            if 36 <= r <= 44 or terrain[r][col + side] != "m":
+                continue
+            foot_y = r * S + 38.0
+            gx = (col + side) * S
+            x0 = gx - 2 if side == 1 else gx - 18
+            sh = Image.new("RGBA", (20 + 12, 14 + 12), (0, 0, 0, 0))
+            ImageDraw.Draw(sh).ellipse((6, 6, 6 + 20, 6 + 14), fill=(12, 18, 22, 62))
+            img.alpha_composite(sh.filter(ImageFilter.GaussianBlur(3)), (int(x0) - 6, int(foot_y) - 7 - 6))
 
 
 def draw_square_tree_pits(img: Image.Image, props: list[dict]) -> None:
@@ -1952,7 +2159,15 @@ def draw_yangxin_gatehouse(img: Image.Image, gates: dict, walls: set[tuple[int, 
 
 
 def draw_moon_gates(img: Image.Image, gates: dict, walls: set[tuple[int, int]]) -> None:
-    """东西月门：大圆环汉白玉门框 + 圆洞内深色通道纵深与月光（无竖梃、无横白缝梯子/地漏纹）。"""
+    """东西月门：汉白玉圆环门框 + 洞内透景铺装（与两侧地面同材质、跨门洞连续）+ 内缘一圈门洞厚度软影。
+
+    画法契约（批次 A1）：
+      * 洞内不再画深色实心通道：左半洞取西邻地面格平移一格、右半洞取东邻地面格平移一格，
+        砖缝/石板与两侧自然连续；中缝 8 源 px 交叉淡化（两侧各自镜像外推，不露出门槛石补丁）；
+      * 门洞厚度软影只压内缘一圈（北侧略厚），最深 30%，洞心不压；
+      * 保留汉白玉圆环、环向受光与内侧高光；
+      * 不再画外圈椭圆柔影（会溢到两侧可走格；投影唯一真值在 kunning_ground.paint_shadows）。
+    """
     for key in ("moonWest", "moonEast"):
         cells = gates[key]
         c0, c1 = min(c for c, _ in cells), max(c for c, _ in cells)
@@ -1969,9 +2184,8 @@ def draw_moon_gates(img: Image.Image, gates: dict, walls: set[tuple[int, int]]) 
         Rout = r_out * SS
         Rin = r_in * SS
 
-        # 1) 先画外圆白石环（整圆）再画内圆深色通道覆盖内芯，确保内芯绝不被白石填满！
+        # 1) 外圆白石环（整圆）+ 环向受光：逐角度画环形扇区（Rin..Rout），光源左上
         td.ellipse((ccx - Rout, ccy - Rout, ccx + Rout, ccy + Rout), fill=rgba((206, 202, 188)))
-        # 环向受光：逐角度画环形扇区（Rin..Rout），光源左上
         n_seg = 240
         for i in range(n_seg):
             a0 = 2 * math.pi * i / n_seg
@@ -1987,56 +2201,53 @@ def draw_moon_gates(img: Image.Image, gates: dict, walls: set[tuple[int, int]]) 
             ]
             td.polygon(pts, fill=col + (255,))
 
-        # 2) 内芯：独立 RGBA 图层先铺 alpha=255 的圆洞渐变底，再 alpha_composite 柔化阴影与月光（绝不把 alpha 改小透砖缝）
-        inner = Image.new("RGBA", (side, side), (0, 0, 0, 0))
-        idr = ImageDraw.Draw(inner, "RGBA")
-        for yy in range(int(ccy - Rin), int(ccy + Rin) + 1):
-            dy = (yy - ccy) / Rin
-            t = max(0.0, min(1.0, (dy + 1) / 2))
-            col = mix3((20, 26, 32), (62, 80, 90), t ** 1.2)
-            half = math.sqrt(max(0.0, Rin * Rin - (yy - ccy) ** 2))
-            idr.line((int(ccx - half), yy, int(math.ceil(ccx + half)), yy), fill=col + (255,), width=1)
-        # 柔暗影层：门洞深处与圆洞内圈壁厚的软阴影（高斯模糊，无硬边蝙蝠弧）
-        sh_in = Image.new("RGBA", (side, side), (0, 0, 0, 0))
-        sd_in = ImageDraw.Draw(sh_in, "RGBA")
-        sd_in.ellipse((ccx - Rin * 0.82, ccy - Rin * 0.95, ccx + Rin * 0.82, ccy - Rin * 0.05), fill=(8, 12, 18, 150))
-        # 外圈一圈内阴影环：画大椭圆再在中心抠掉小椭圆成环带，模糊后自然成内圈暗边
-        ring_sh = Image.new("RGBA", (side, side), (0, 0, 0, 0))
-        rd_in = ImageDraw.Draw(ring_sh, "RGBA")
-        rd_in.ellipse((ccx - Rin, ccy - Rin, ccx + Rin, ccy + Rin), fill=(8, 10, 14, 120))
-        rd_in.ellipse((ccx - Rin * 0.84, ccy - Rin * 0.80, ccx + Rin * 0.84, ccy + Rin * 0.92), fill=(0, 0, 0, 0))
-        # 用环形 alpha 相减得到柔和环带
-        ring_mask = Image.new("L", (side, side), 0)
-        rmd = ImageDraw.Draw(ring_mask)
-        rmd.ellipse((ccx - Rin, ccy - Rin, ccx + Rin, ccy + Rin), fill=120)
-        rmd.ellipse((ccx - Rin * 0.82, ccy - Rin * 0.78, ccx + Rin * 0.82, ccy + Rin * 0.88), fill=0)
-        ring_sh.putalpha(ring_mask)
-        sh_in.alpha_composite(ring_sh.filter(ImageFilter.GaussianBlur(5)))
-        sh_in = sh_in.filter(ImageFilter.GaussianBlur(5))
-        inner.alpha_composite(sh_in)
-        # 月光池：柔和亮青冷光洒在洞内青石板地面上
-        glow = Image.new("RGBA", (side, side), (0, 0, 0, 0))
-        ImageDraw.Draw(glow, "RGBA").ellipse((ccx - Rin * 0.56, ccy + Rin * 0.18, ccx + Rin * 0.56, ccy + Rin * 0.74), fill=(168, 204, 216, 64))
-        inner.alpha_composite(glow.filter(ImageFilter.GaussianBlur(12)))
-        tile_im.alpha_composite(inner)
-
-        # 3) 内外圈倒角描边（白圈内侧一圈高光 + 一圈暗线，立体感强）
-        td = ImageDraw.Draw(tile_im, "RGBA")
+        # 2) 内外圈倒角描边（白圈内侧一圈高光 + 一圈暗线，立体感强）
         td.ellipse((ccx - Rout, ccy - Rout, ccx + Rout, ccy + Rout), outline=rgba((108, 106, 96)), width=SS)
         td.ellipse((ccx - Rin - SS, ccy - Rin - SS, ccx + Rin + SS, ccy + Rin + SS), outline=rgba((248, 244, 230), 215), width=SS)
         td.ellipse((ccx - Rin, ccy - Rin, ccx + Rin, ccy + Rin), outline=rgba((88, 86, 78)), width=SS)
 
-        # 4) 外柔影 + 贴回底图
-        full_patch = Image.new("RGBA", img.size, (0, 0, 0, 0))
-        sh = Image.new("RGBA", (side, side), (0, 0, 0, 0))
-        ImageDraw.Draw(sh, "RGBA").ellipse((ccx - Rout - SS, ccy - Rout + SS * 2, ccx + Rout + SS, ccy + Rout + SS * 4), fill=(12, 16, 22, 110))
-        sh = sh.filter(ImageFilter.GaussianBlur(8)).resize((Rp * 2, Rp * 2), Image.LANCZOS)
-        down = tile_im.resize((Rp * 2, Rp * 2), Image.LANCZOS)
-        px = int(round(cx - Rp))
-        py = int(round(cy - Rp))
-        full_patch.alpha_composite(sh, (px, py))
-        full_patch.alpha_composite(down, (px, py))
-        img.alpha_composite(full_patch)
+        # 3) 洞内透景铺装（源 px）：左半洞 = 西邻格平移一格，右半洞 = 东邻格平移一格
+        Ri = int(math.ceil(r_in))
+        core_w = Ri * 2
+        cx_i, cy_i = int(round(cx)), int(round(cy))
+        left_src = img.crop((cx_i - Ri - S, cy_i - Ri, cx_i - S, cy_i + Ri))
+        right_src = img.crop((cx_i + S, cy_i - Ri, cx_i + S + Ri, cy_i + Ri))
+        core_l = Image.new("RGBA", (core_w, core_w), (0, 0, 0, 0))
+        core_l.paste(left_src, (0, 0))
+        core_l.paste(left_src.transpose(Image.FLIP_LEFT_RIGHT), (Ri, 0))
+        core_r = Image.new("RGBA", (core_w, core_w), (0, 0, 0, 0))
+        core_r.paste(right_src.transpose(Image.FLIP_LEFT_RIGHT), (0, 0))
+        core_r.paste(right_src, (Ri, 0))
+        bw = 4                                   # 中缝交叉淡化半宽（源 px）
+        blend = Image.new("L", (core_w, core_w), 0)
+        bdm = ImageDraw.Draw(blend)
+        for j in range(core_w):
+            t = (j - (Ri - bw)) / float(2 * bw)
+            bdm.line((j, 0, j, core_w), fill=int(round(255 * max(0.0, min(1.0, t)))), width=1)
+        core = Image.composite(core_r, core_l, blend)
+        disc = Image.new("L", (core_w, core_w), 0)
+        ImageDraw.Draw(disc).ellipse((0, 0, core_w - 1, core_w - 1), fill=255)
+        core.putalpha(disc)
+
+        # 4) 门洞厚度软影：只压内缘一圈（北侧略厚），最深 30%，洞心不压
+        sh = Image.new("L", (core_w, core_w), 0)
+        sd = ImageDraw.Draw(sh)
+        sd.ellipse((0, 0, core_w - 1, core_w - 1), fill=255)
+        sd.ellipse((core_w * 0.15, core_w * 0.24, core_w * 0.85, core_w * 0.88), fill=0)
+        sh = sh.filter(ImageFilter.GaussianBlur(5)).point(lambda v: int(v * 0.30))
+        sh = Image.composite(sh, Image.new("L", (core_w, core_w), 0), disc)
+        sh_lay = Image.new("RGBA", (core_w, core_w), (16, 20, 26, 0))
+        sh_lay.putalpha(sh)
+        core = Image.alpha_composite(core, sh_lay)
+
+        # 5) 圆环挖洞（保留内侧暗线）后叠回底图：洞内铺装在下、圆环在上
+        hole = Image.new("L", (side, side), 0)
+        ImageDraw.Draw(hole).ellipse((ccx - Rin + SS, ccy - Rin + SS, ccx + Rin - SS, ccy + Rin - SS), fill=255)
+        tile_im.paste((0, 0, 0, 0), (0, 0, side, side), hole)
+        patch = Image.new("RGBA", (Rp * 2, Rp * 2), (0, 0, 0, 0))
+        patch.alpha_composite(core, (Rp - Ri, Rp - Ri))
+        patch.alpha_composite(tile_im.resize((Rp * 2, Rp * 2), Image.LANCZOS))
+        img.alpha_composite(patch, (int(round(cx - Rp)), int(round(cy - Rp))))
 
 
 def draw_south_return_gate(img: Image.Image, gates: dict, walls: set[tuple[int, int]]) -> None:
@@ -2133,35 +2344,118 @@ def draw_south_return_gate(img: Image.Image, gates: dict, walls: set[tuple[int, 
     img.alpha_composite(lay)
 
 
+def draw_outer_gatehouse(img: Image.Image, gates: dict, walls: set[tuple[int, int]]) -> None:
+    """外门（row 61 cols 31–33，常开 `=`）：门楼檐 + 门楣 + 向内敞开贴门梃的朱漆金钉双扇门 + 门枕石 + 白石门槛。
+
+    画法契约（批次 C4）：
+      * 门楼檐与门楣只画在 row 61 内的 y 2928..2953（cols 30–34），绝不占 row 60 的可走格；
+      * 两扇门向内敞开贴在门梃上（各 13 源 px 宽的朱漆门扇 + 金钉），门洞中间保持通透可走；
+      * 两侧 # 墙格内画汉白玉门枕石；门槛只留南侧一道白石（北侧那道上移成门楼檐）。
+    """
+    og = gates.get("outerGate") or []
+    if not og:
+        return
+    oc0, oc1 = min(c for c, _ in og), max(c for c, _ in og)
+    orow = og[0][1]
+    gx0, gx1 = oc0 * S, (oc1 + 1) * S
+    gy0, gy1 = orow * S, (orow + 1) * S
+    lay = Image.new("RGBA", img.size, (0, 0, 0, 0))
+    d = ImageDraw.Draw(lay, "RGBA")
+    # 门洞地面做温润浅色青石平铺（覆盖默认 threshold_stone_tile 条纹）
+    d.rectangle((gx0, gy0, gx1 - 1, gy1 - 1), fill=rgba((184, 180, 166)))
+    d.line((gx0, gy0 + S // 2, gx1, gy0 + S // 2), fill=rgba((150, 146, 132), 110), width=1)
+    # 门楼檐（深黛琉璃檐口 + 瓦垄），只占 row 61 顶部 15 源 px
+    ex0, ex1 = (oc0 - 1) * S, (oc1 + 2) * S
+    ey0, ey1 = gy0, gy0 + 15
+    for yy in range(int(ey0), int(ey1)):
+        t = (yy - ey0) / float(ey1 - ey0)
+        d.line((ex0, yy, ex1, yy), fill=mix3((58, 82, 94), (30, 46, 58), t) + (255,), width=1)
+    for sx in range(int(ex0) + 3, int(ex1), 7):
+        d.line((sx, ey0 + 2, sx, ey1 - 2), fill=rgba((18, 30, 40), 140), width=1)
+    d.line((ex0, ey0 + 1, ex1, ey0 + 1), fill=rgba((126, 152, 158), 190), width=1)
+    d.rectangle((ex0 - 1, ey1 - 2, ex1 + 1, ey1 + 1), fill=rgba((22, 36, 46)), outline=rgba((14, 24, 32)), width=1)
+    # 门楣（朱红额枋 + 上下描金线 + 金钉），y 2944..2953
+    ly0, ly1 = ey1 + 1, gy0 + 25
+    d.rectangle((ex0 + 6, ly0, ex1 - 6, ly1), fill=rgba((146, 40, 32)))
+    d.line((ex0 + 7, ly0 + 1, ex1 - 7, ly0 + 1), fill=rgba((228, 184, 94)), width=1)
+    d.line((ex0 + 7, ly1 - 1, ex1 - 7, ly1 - 1), fill=rgba((228, 184, 94)), width=1)
+    for bx in range(int(ex0) + 20, int(ex1) - 16, 26):
+        d.ellipse((bx, ly0 + 3, bx + 4, ly0 + 7), fill=rgba((226, 180, 92)))
+    for i in range(4):                                  # 门楣下沿柔暗过渡
+        a = int(80 * (1 - i / 4) ** 1.4)
+        d.line((gx0, ly1 + 1 + i, gx1, ly1 + 1 + i), fill=(12, 8, 10, a), width=1)
+    # 向内敞开贴门梃的朱漆金钉双扇门（各 13 源 px 宽，门洞中间保持通透）
+    for lx0, lx1 in ((gx0, gx0 + 13), (gx1 - 13, gx1)):
+        d.rectangle((lx0, ly1 + 1, lx1 - 1, gy1 - 8), fill=rgba((158, 44, 34)), outline=rgba((96, 24, 20)), width=1)
+        d.rectangle((lx0 + 2, ly1 + 2, lx0 + 5, gy1 - 9), fill=rgba((204, 70, 52)))
+        for k in range(3):
+            sy = ly1 + 4 + k * 5
+            d.ellipse((lx0 + 6, sy, lx0 + 10, sy + 4), fill=rgba((228, 182, 92)))
+    # 两侧 # 墙格内汉白玉门枕石（只画在 # 格内）
+    for pc in (oc0 - 1, oc1 + 1):
+        if (pc, orow) in walls:
+            px0 = (pc + 1) * S - 16 if pc == oc0 - 1 else pc * S + 4
+            d.rectangle((px0, gy0 + 24, px0 + 12, gy1 - 2), fill=rgba((212, 208, 194)), outline=rgba((118, 114, 104)), width=1)
+            d.line((px0 + 1, gy0 + 26, px0 + 1, gy1 - 4), fill=rgba((248, 244, 230)), width=1)
+    # 南侧白石门槛（北侧那道已上移成门楼檐）
+    _draw_stone_sill(d, gx0 - 2, gx1 + 2, gy1 - 7, gy1 - 2)
+    img.alpha_composite(lay)
+
+
+def draw_inner_hall_interior(img: Image.Image, gates: dict, walls: set[tuple[int, int]]) -> None:
+    """内殿室内（rows 16–20，cols 30–34 红毯 + cols 29/35 廊下石板）：门槛 + 北侧进深压暗 + 地砖织纹 + 红毯金边。
+
+    画法契约（批次 C4）：
+      * 重画 rows 16–20 cols 30–34 的红毯，盖掉内门前室原本从 y 964 起的那段暗口（前室纵深只留在 y 1008 以下）；
+      * 红毯带细菱格织纹与左右各 5 源 px 描金边；
+      * 北侧（row 16 起 1.6 格高）做进深压暗渐变（最深约 34%），越往南越亮；
+      * 门槛 = 一道汉白玉门槛石压在 y 1000..1008（内殿与内门前室的分界）。
+    """
+    ig = gates.get("inner") or []
+    if not ig:
+        return
+    c0, c1 = min(c for c, _ in ig), max(c for c, _ in ig)      # 30..34
+    x0, x1 = c0 * S, (c1 + 1) * S
+    y0, y1 = 16 * S, 21 * S
+    w, h = x1 - x0, y1 - y0
+    # 1) 红毯底 + 细菱格织纹 + 描金边
+    carpet = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    cr = ImageDraw.Draw(carpet)
+    for yy in range(h):
+        cr.line((0, yy, w - 1, yy), fill=mix3((118, 28, 30), (150, 38, 36), yy / float(h - 1)) + (255,), width=1)
+    cd = LayerCanvas(carpet, scale=1.0)
+    for k in range(-h, w, 12):
+        cd.line([(k, 0), (k + h, h)], fill=(86, 16, 18, 70), width=1)
+        cd.line([(k + h, 0), (k, h)], fill=(86, 16, 18, 70), width=1)
+    for ex in (0, w - 5):
+        cd.rect((ex, 0, ex + 4, h - 1), fill=(196, 152, 80, 235))
+        cd.line([(ex + 2, 0), (ex + 2, h - 1)], fill=(238, 198, 112, 220), width=1)
+    img.alpha_composite(carpet, (x0, y0))
+    # 2) 北侧进深压暗（盖住整个内殿开间 cols 29–35）
+    bx0, bx1 = (c0 - 1) * S, (c1 + 2) * S
+    sh = Image.new("RGBA", (bx1 - bx0, h), (0, 0, 0, 0))
+    sd = ImageDraw.Draw(sh)
+    n = int(S * 1.6)
+    for i in range(n):
+        sd.line((0, i, bx1 - bx0 - 1, i), fill=(20, 8, 10, int(88 * (1 - i / float(n)) ** 1.5)), width=1)
+    img.alpha_composite(sh, (bx0, y0))
+    # 3) 内殿门槛（汉白玉门槛石，压在 y 1000..1008）
+    lay = Image.new("RGBA", img.size, (0, 0, 0, 0))
+    _draw_stone_sill(ImageDraw.Draw(lay, "RGBA"), x0 - 2, x1 + 2, y1 - 8, y1 - 1)
+    img.alpha_composite(lay)
+
+
 def draw_gate_thresholds(img: Image.Image, gates: dict, walls: set[tuple[int, int]], terrain: list[str] | None = None) -> None:
     """宫门与过道门槛总入口：外门规整平石门槛；内门、偏门、月门、南返回门各自由专用函数绘制，绝不叠重复框。"""
     # 内门、偏门、月门、南返回门专用底景
     draw_inner_gate_backdrop(img, gates, walls)
+    draw_inner_hall_interior(img, gates, walls)
     draw_yangxin_gatehouse(img, gates, walls)
     draw_moon_gates(img, gates, walls)
     draw_south_return_gate(img, gates, walls)
 
-    # 外门 outerGate（row 61 cols 31–33）：通透门洞，平石门槛上下各一道细白石压边，两侧 # 墙格贴地门枕（不画多格横条砖）
-    og = gates.get("outerGate") or []
-    if og:
-        oc0, oc1 = min(c for c, _ in og), max(c for c, _ in og)
-        orow = og[0][1]
-        lay = Image.new("RGBA", img.size, (0, 0, 0, 0))
-        d = ImageDraw.Draw(lay, "RGBA")
-        gx0, gx1 = oc0 * S, (oc1 + 1) * S
-        gy0, gy1 = orow * S, (orow + 1) * S
-        # 门洞地面做温润浅色青石平铺（覆盖默认 threshold_stone_tile 条纹）
-        d.rectangle((gx0, gy0, gx1 - 1, gy1 - 1), fill=rgba((184, 180, 166)))
-        d.line((gx0, gy0 + S // 2, gx1, gy0 + S // 2), fill=rgba((150, 146, 132), 110), width=1)
-        # 两侧 # 墙格内汉白玉门枕石（只画在 # 格内）
-        for pc in (oc0 - 1, oc1 + 1):
-            if (pc, orow) in walls:
-                px0 = (pc + 1) * S - 14 if pc == oc0 - 1 else pc * S + 2
-                d.rectangle((px0, gy0 + 6, px0 + 12, gy1 - 4), fill=rgba((212, 208, 194)), outline=rgba((118, 114, 104)), width=1)
-                d.line((px0 + 1, gy0 + 8, px0 + 1, gy1 - 6), fill=rgba((248, 244, 230)), width=1)
-        _draw_stone_sill(d, gx0 - 2, gx1 + 2, gy0 + 2, gy0 + 7)
-        _draw_stone_sill(d, gx0 - 2, gx1 + 2, gy1 - 7, gy1 - 2)
-        img.alpha_composite(lay)
+    # 外门 outerGate（row 61 cols 31–33）：门楼檐 + 门楣 + 向内敞开贴门梃的朱漆金钉双扇门 + 门枕石 + 白石门槛
+    draw_outer_gatehouse(img, gates, walls)
 
 
 def main() -> None:
@@ -2279,8 +2573,21 @@ def main() -> None:
     img.alpha_composite(deco)
     draw_imperial_way_curbs(img, terrain, {tuple(x) for g in gates.values() for x in g})
 
+    # [HOOK-GROUND] 分区地面材质 / 贴地装饰（tools/kunning_ground.py；模块缺席时保留上面 2026-12-30 原地面）。
+    # ctx 是只读快照字典：地面/水面钩子只读不写；投影钩子所需的屋面分类在第 5 步之后再补进同一个字典。
+    hook_ctx: dict = {
+        "rows": rows, "terrain": terrain, "walls": walls, "water": water, "grass_cells": grass_cells,
+        "gates": gates, "points": points, "props": props, "zones": zones,
+        "S": S, "COLS": COLS, "ROWS": ROWS, "P": P, "A": A,
+    }
+    if GROUND is not None:
+        GROUND.paint_ground(img, hook_ctx)
+
     # 4) 水面（东西两莲池）与御桥桥面
-    if water:
+    if GROUND is not None:
+        # [HOOK-GROUND] 水面 / 岸影 / 倒影由 kunning_ground.paint_water 负责（御桥仍由下面统一绘制）。
+        GROUND.paint_water(img, hook_ctx)
+    elif water:
         wc0 = min(c for c, _ in water); wc1 = max(c for c, _ in water)
         wr0 = min(r for _, r in water); wr1 = max(r for _, r in water)
         x0, y0, x1, y1 = (wc0 - 3) * S, (wr0 - 3) * S, (wc1 + 4) * S, (wr1 + 4) * S
@@ -2312,16 +2619,19 @@ def main() -> None:
         ((37, 62, 44, 72), {"seed_off": 14}),
         # 南北外圈围廊/倒座房深黛屋面
         ((0, 34, 6, 86), {"seed_off": 15}),
-        ((61, 19, 63, 86), {"seed_off": 16}),
+        # 东外圈屋面 + 东南角（批次 A3：cols 59–60 × rows 73–86 并入东外圈屋面连成一片，只留 col 58 一格墙带）
+        ((59, 19, 63, 86), {"seed_off": 16,
+                            "cells": {(cc, rr) for cc in range(61, 64) for rr in range(19, 73)}
+                                     | {(cc, rr) for cc in range(59, 64) for rr in range(73, 87)}}),
         ((7, 84, 28, 86), {"facing": "north", "seed_off": 17}),
         ((36, 84, 57, 86), {"facing": "north", "seed_off": 18}),
     ]
     roof_block_cells: set[tuple[int, int]] = set()
-    for rect, _opts in roof_specs:
-        for cc in range(rect[0], rect[2] + 1):
-            for rr in range(rect[1], rect[3] + 1):
-                assert (cc, rr) in walls, f"roof block cell {(cc, rr)} must be # wall"
-                roof_block_cells.add((cc, rr))
+    for rect, opts in roof_specs:
+        cells = opts.get("cells") or {(cc, rr) for cc in range(rect[0], rect[2] + 1) for rr in range(rect[1], rect[3] + 1)}
+        for cell in cells:
+            assert cell in walls, f"roof block cell {cell} must be # wall"
+            roof_block_cells.add(cell)
 
     # 配殿屋面与外围廊先画（天沟稍后压缝）
     for rect, opts in roof_specs:
@@ -2363,23 +2673,35 @@ def main() -> None:
     draw_courtyard_walls(img, courtyard_walls, walls, set())
 
     # 前庭东西回廊廊檐与红柱（画在墙格内缘）
+    draw_gallery_edges(img, terrain, walls)
     draw_gallery_colonnade(img, walls)
 
     # 门槛石与月门白石门框（所有 = 门格）
     draw_gate_thresholds(img, gates, walls, terrain)
 
     # 4 尊石狮座底衬（干净石座方框地纹，画在本 o 格内，石狮与圆石座贴图由运行时 CiningLionVisual 绘制）
+    # 批次 C6：底衬与接触影按 ×4/3 放大（原 38×35 源 px → 50×46），与运行时石狮圆石座的显示尺寸对齐
     lion_cells = {(c, r) for c, r in points.get("lions", [])}
     llay = Image.new("RGBA", img.size, (0, 0, 0, 0))
     dl = ImageDraw.Draw(llay, "RGBA")
     for (c, r) in sorted(lion_cells):
         cx, cy = (c + 0.5) * S, (r + 0.5) * S
-        dl.rounded_rectangle((cx - 19, cy - 16, cx + 19, cy + 19), radius=4, fill=rgba((198, 194, 178), 210),
+        dl.rounded_rectangle((cx - 25, cy - 21, cx + 25, cy + 25), radius=5, fill=rgba((198, 194, 178), 210),
                              outline=rgba((146, 144, 130), 220), width=2)
-        dl.rounded_rectangle((cx - 15, cy - 12, cx + 15, cy + 15), radius=3, outline=rgba((228, 224, 208), 190), width=1)
+        dl.rounded_rectangle((cx - 20, cy - 16, cx + 20, cy + 20), radius=4, outline=rgba((228, 224, 208), 190), width=1)
     img.alpha_composite(llay)
     for (c, r) in sorted(lion_cells):
-        A.draw_contact_shadow(img, (c + 0.5) * S, (r + 0.5) * S + 3, 20, 9, alpha=70)
+        A.draw_contact_shadow(img, (c + 0.5) * S, (r + 0.5) * S + 4, 27, 12, alpha=70)
+
+    # [HOOK-GROUND] 全局建筑投影：屋面 / 宫墙 / 正殿 → 地面与水面。
+    # 唯一投影真值：墙与屋面绘制函数里不得再烘任何落在非墙格上的地面柔影（否则与本步叠加变黑）。
+    if GROUND is not None:
+        hook_ctx.update({
+            "roof_block_cells": roof_block_cells, "lane_cells": lane_cells,
+            "main_hall_cells": main_hall_cells, "courtyard_walls": courtyard_walls,
+            "lion_cells": lion_cells,
+        })
+        GROUND.paint_shadows(img, hook_ctx)
 
     # 立物接触影（画在底图根底位置；立物本体不进底图块）
     for p in props:
@@ -2692,7 +3014,7 @@ def main() -> None:
     # 13) manifest
     block_sizes = []
     for b in blocks:
-        p = ROOT / "public" / b["url"]
+        p = OUT_DIR / Path(b["url"]).name
         block_sizes.append({"index": b["index"], "file": b["url"], "bytes": p.stat().st_size,
                             "w": BLOCK_W * S, "h": BLOCK_H * S})
     walkable = sum(1 for r in range(ROWS) for c in range(COLS) if rows[r][c] in ".~P=")
@@ -2731,10 +3053,10 @@ def main() -> None:
     }
     (EVIDENCE / "map-manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2))
     print(f"[kunning] ALL CHECKS PASSED: o-derivation exact bijection (base probes {len(base_probe_union)} cells, water {len(water)}, lions {len(lion_cells)}, grass g {len(grass_cells)}), no o on s/m, probes on o/# ok, props {len(standees)}")
-    print(f"[kunning] 20 blocks -> {OUT_DIR.relative_to(ROOT)} ({BLOCK_W * S}x{BLOCK_H * S} src px; total {manifest['blocksTotalBytes'] / 1024:.0f} KB)")
+    print(f"[kunning] 20 blocks -> {_rel(OUT_DIR)} ({BLOCK_W * S}x{BLOCK_H * S} src px; total {manifest['blocksTotalBytes'] / 1024:.0f} KB)")
     print(f"[kunning] standees {len(standees)} (runtime probes cells {len(covered_by_standee)}) byName={json.dumps(by_name, ensure_ascii=False)}")
     print(f"[kunning] overhead {len(overhead_runs)} runs; water rects {water_rects}; grass cells {len(grass_cells)}; f cells {sum(t.count('f') for t in terrain)}")
-    print(f"[kunning] walkable(open canonical) {walkable}; walls {len(walls)}; gen -> {GEN_TS.relative_to(ROOT)}; preview -> {(OPT_EVIDENCE / 'map-full-after.png').relative_to(ROOT)}")
+    print(f"[kunning] walkable(open canonical) {walkable}; walls {len(walls)}; gen -> {_rel(GEN_TS)}; preview -> {_rel(OPT_EVIDENCE / 'map-full-after.png')}")
 
 
 if __name__ == "__main__":

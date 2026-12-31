@@ -118,8 +118,9 @@ describe('坤宁宫空气墙 / 碰撞与可达性硬回归（真碰撞与全图 
 
   it('2) 不存在底座覆盖 <15% 且非底座中心的伪 o 探针；底座探针格全为 o 且不压巡逻；s 御路与 m 回廊无 o 卡点', () => {
     const manifest = readManifest();
-    expect(manifest.baseProbeCells).toHaveLength(84);
-    expect(manifest.baseProbeAudit).toHaveLength(72);
+    // 2026-12-31 批次 C：立物 72 → 75（石凳 2 + 井栏 1，各 1 格底座），底座探针格 84 → 87。
+    expect(manifest.baseProbeCells).toHaveLength(87);
+    expect(manifest.baseProbeAudit).toHaveLength(75);
 
     const patrolSet = patrolCells();
     for (const entry of manifest.baseProbeAudit) {

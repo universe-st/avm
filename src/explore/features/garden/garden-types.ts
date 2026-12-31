@@ -272,6 +272,19 @@ export interface FieldGardenStandeesDef {
   readonly lantern?: FieldGardenLanternDef;
 }
 
+/**
+ * 立物描边（**可选、默认关闭**；只有显式给出本配置的花园才派生描边纹理）。
+ *
+ * 纹理准备阶段从现有源纹理派生一张同尺寸、带 `px` 源像素深色描边的运行时 CanvasTexture
+ * （不改源 webp、不新增资源 key、不改 bundles；NEAREST 过滤不变）。
+ */
+export interface FieldGardenStandeeOutlineDef {
+  /** 描边颜色（0xRRGGBB，如 `0x1a1410`）。 */
+  readonly color: number;
+  /** 描边宽度（源纹理像素，≥1；1 = 1 源 px）。 */
+  readonly px: number;
+}
+
 export interface FieldGardenTreeMeta {
   readonly id: string;
   readonly x: number;
@@ -338,6 +351,8 @@ export interface FieldGardenDef {
   readonly lotus?: FieldGardenLotusDef;
   readonly petals?: FieldGardenPetalsDef;
   readonly standees?: FieldGardenStandeesDef;
+  /** 立物描边：缺省即关闭（慈宁宫与其它地图完全不受影响）。 */
+  readonly standeeOutline?: FieldGardenStandeeOutlineDef;
   /** 树冠遮挡元数据（按立物 x/y 对位；慈宁两株海棠）。 */
   readonly trees?: readonly FieldGardenTreeMeta[];
   /** 按立物 name 进入树冠遮挡（坤宁宫 `tree-bloom`）。 */

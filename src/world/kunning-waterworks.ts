@@ -33,20 +33,33 @@ export { distancePointToSegment, samplePolyline, tilePointToWorld };
 /** 石狮视觉比例（`CiningLionVisual` 自带莲瓣石座，tileSize/96 缩放，固定 1）。 */
 export const KUNNING_LION_VISUAL_SCALE = 1;
 
+/**
+ * 石狮美术放大倍率（层级修正，C1）：原石座 150 设计 px 比花缸 272×248 / 香炉 288×300 / 瑞鹤 224×304 都小，
+ * 香炉瑞鹤甚至高过主角（约 170 高）。运行时把石座 150 → 200 设计 px、狮身图集等比 ×(200/150)=4/3。
+ * 碰撞仍 1 格（ASCII 不动）；四狮格位 `[29,37] [35,37] [35,51] [29,51]` 不变。
+ */
+export const KUNNING_LION_SCALE = 4 / 3;
+/** 放大后的石座显示边长（设计 px）= 150 × 4/3 = 200；半径 100 不盖御桥 cols 31–33、不压莲池 rows 39–49。 */
+export const KUNNING_LION_PEDESTAL_SIZE = 150 * KUNNING_LION_SCALE;
+
 /** @deprecated 外圈石钵已取消，保留导出名向后兼容（恒为空数组）。 */
 export const KUNNING_LION_BOWLS_TILE: readonly (readonly [number, number])[] = [];
 
-/** 石砌导水槽岸端起点距狮座中心的距离（格；0.72×96 = 69.12px，自莲座外沿伸出，不埋进狮身）。 */
-export const KUNNING_FEEDER_START_TILES = 0.72;
+/**
+ * 石砌导水槽岸端起点距狮座中心的距离（格；1.13×96 = 108.48px）。
+ * 石座放大到半径 100 设计 px 后，旧值 0.72 格（69.12px）会被埋进狮身，改为落在底座外沿之外 ≥8px。
+ */
+export const KUNNING_FEEDER_START_TILES = 1.13;
 /** 导水槽靠池一端的岸唇终点距狮座中心距离（格；1.46×96 = 140.16px，停在干岸侧、恰好接池岸）。 */
 export const KUNNING_FEEDER_BANK_END_TILES = 1.46;
 
 /**
- * 狮嘴吐水起点距基座中心半径（96 尺度局部 px，与 `CiningLionVisual.spraySpoutRadius` 默认一致）。
+ * 放大后狮嘴吐水起点距基座中心的水平半径（设计 px）= 96 尺度 54px × `KUNNING_LION_SCALE`。
+ * 运行时由 `LionVisual` 按 `lionScale` 从 96 尺度默认值换算，这里只把换算结果写成可核对的常量。
  * 另：`KUNNING_WATER_OUTLET_OFFSET_TILES` 保留旧名，现指向短石槽岸端起点比例 `KUNNING_FEEDER_START_TILES`。
  */
 export const KUNNING_WATER_OUTLET_OFFSET_TILES = KUNNING_FEEDER_START_TILES;
-export const KUNNING_SPOUT_START_PX = 54;
+export const KUNNING_SPOUT_START_PX = 54 * KUNNING_LION_SCALE;
 /** 正解落位时水弧沿朝向的水平投影距离（px；174px 落在 row 39 / row 49 水格内约 30px 深处）。 */
 export const KUNNING_SPRAY_POOL_REACH_PX = 174;
 /** 未对齐喷水横向（东西）沿朝向投影距离（px；130px 落在 `col 30/34` 干岸、不跨御桥 31–33 列）。 */

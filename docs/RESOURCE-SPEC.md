@@ -492,3 +492,17 @@ UI 只认 `LoadState`（`src/assets/types.ts`）：
   - `ch01.portraits` `budgetKB` 由 10000 调整为 **10752**（容纳新增 4 张立绘）；场景内不允许 `this.load.*`，全部由 `enterModule` / `launchStage` 按 bundle 声明加载。
 - **覆盖重出（key 与尺寸不变）**：`img.kunning.edict_clue`（`edict_clue.png` 640×800 RGB，678,629 B，新四狮相向入池朱线图）；`img.map.ch01.kunning.terrain0..19`（20 块底图重烘焙：底座探针碰撞、圆月门、落地宫灯、金瓦瓦垄与宝相花匾额、端柱与墙帽修正）。
 - 本轮 `pnpm assets:scan` 502 key / `pnpm assets:check` 502 key、502 URL 通过（仅剩历史既有未引用提示 `cining/silk-2.webp`，不新增未引用资产）。
+
+
+## 2026-12-31 坤宁宫美术修改计划 · 批次 C 资源变更（立物尺度 + 石凳 / 井栏）
+
+- **`ch01.kunning` 新增 2 个立物 key（游戏素材大师 Seedream 5.5 原生透明，详见 `docs/ASSET-CREDITS.md` §57）**：
+  - `img.map.ch01.kunning.standee.stoneBench`（`KUNNING_ASSET_KEYS.map.standees.stoneBench`）→ `assets/img/map/ch01/kunning/standees/stone-bench.webp`（320×146 RGBA，14,044 B；运行时显示 160×73）
+  - `img.map.ch01.kunning.standee.well`（`KUNNING_ASSET_KEYS.map.standees.well`）→ `assets/img/map/ch01/kunning/standees/well.webp`（256×200 RGBA，18,902 B；运行时显示 128×100）
+  - 两张均为同一批 AI raw 的二次收敛版（首版 384×176 / 288×224 → 显示 192×88 / 144×112，主会话拍板再收一档；未重新生成、未新增计费）。
+  - 两张都是「源图 = 2× 设计显示尺寸」；`bundles.ts` 的 `ch01.kunning` 增 2 项（`required: false`，label「坤宁宫立物 · 汉白玉石条凳 / 八角石井栏」，tags `['map','kunning','standee']`）。既有 4 张坤宁宫立物 webp 一个字节未改。
+- **立物显示尺寸收敛（`KUNNING_PROPS`，源图不变）**：`censer` 288×300→160×167（2 件）、`crane` 224×304→120×163（2 件）、`flowerpot` 272×248→160×146（10 件）；
+  `KUNNING_PROPS` 72 → 75 件 / 13 → 15 种（新增 `stone-bench` 2 + `well` 1，追加在末尾，既有 `KUNNING_PAPER_PILES.propIndex` 不变）。
+- **底图与探针**：`tools/compose-kunning-map.py` 的 `STANDEE_SOURCES` / `STANDEE_KEY` / `BASE_PROBE_SPEC` 增补 `stone-bench`（0.80/0.45/1）与 `well`（0.90/0.40/1）；
+  重跑后 `KUNNING_MAP_STANDEES` 75 件、接地底座探针 87 格（石凳/井栏各 1 格）、可走格 2390。`test/kunning-map.test.ts` 与
+  `test/kunning-airwall-regression.test.ts` 的契约立物名表与探针数（87 / 75）同步更新，安全断言未放宽。
