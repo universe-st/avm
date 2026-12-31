@@ -62,6 +62,8 @@ export interface ExploreEnemyHudView {
   readonly trackPlayerHidden?: boolean;
   /** 跟踪目标转身后玩家落在其视野内：立刻让它进入 `!` 追击态。 */
   readonly forceDiscoverTrackTarget?: (id: string, player: MapPoint) => boolean;
+  /** 跟踪目标变化时同步（null = 当前不在跟踪）：攻击锁定反馈与攻击结算优先锁定跟踪目标。 */
+  readonly setTrackTarget?: (id: string | null) => void;
 }
 
 /**

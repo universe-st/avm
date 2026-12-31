@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  canBackstabTracked,
   enemySeesPlayerAt,
   followPointCandidates,
   isBehindTarget,
@@ -99,16 +100,34 @@ describe('跟踪（邮件 uid=292）：常量与可跟踪目标', () => {
     }
   });
 
-  it('只有存活、可巡逻/可背刺的普通敌人才可跟踪', () => {
+  it('只有存活、当前可背刺的普通敌人才可跟踪（与 canBackstab 的 phase/alert 门槛同源）', () => {
     const room = openRoom();
     const base = enemyAt(room, 'e1', 8, 4, 0);
     expect(isTrackableEnemy({ ...base, phase: 'patrol' })).toBe(true);
-    expect(isTrackableEnemy({ ...base, phase: 'return' })).toBe(true);
+    // return 不满足 canBackstab（不可背刺）：跟到背后按攻击会落进普通战斗，所以不提供跟踪
+    expect(isTrackableEnemy({ ...base, phase: 'return' })).toBe(false);
     expect(isTrackableEnemy({ ...base, phase: 'suspicious', alert: 0.4 })).toBe(true);
     expect(isTrackableEnemy({ ...base, phase: 'suspicious', alert: 0.6 })).toBe(false);
     expect(isTrackableEnemy({ ...base, phase: 'chase' })).toBe(false);
     expect(isTrackableEnemy({ ...base, phase: 'search' })).toBe(false);
     expect(isTrackableEnemy({ ...base, phase: 'patrol', caught: true })).toBe(false);
+  });
+
+  it('跟踪中按攻击键的闸门 canBackstabTracked：只有到达 1.2 格背后且可背刺状态才出背刺', () => {
+    const room = openRoom(18, 9);
+    const target = enemyAt(room, 'e1', 10, 4, 0);
+    const behind = tileCenter(room, 9, 4);
+    expect(canBackstabTracked(target, behind, TILE)).toBe(true);
+    // 还在走近（>1.2 格）：不出手、不进战斗，继续跟随
+    expect(canBackstabTracked(target, tileCenter(room, 8, 4), TILE)).toBe(false);
+    // 不在背后扇区：不出背刺
+    expect(canBackstabTracked(target, tileCenter(room, 11, 4), TILE)).toBe(false);
+    expect(canBackstabTracked(target, { x: target.position.x, y: target.position.y + TILE }, TILE)).toBe(false);
+    // 目标已不满足背刺状态（警觉 ≥0.6 / 追击 / 归位）
+    expect(canBackstabTracked({ ...target, alert: 0.6 }, behind, TILE)).toBe(false);
+    expect(canBackstabTracked({ ...target, phase: 'chase' }, behind, TILE)).toBe(false);
+    expect(canBackstabTracked({ ...target, phase: 'return' }, behind, TILE)).toBe(false);
+    expect(canBackstabTracked({ ...target, phase: 'suspicious', alert: 0.5 }, behind, TILE)).toBe(true);
   });
 
   it('触发条件：背后 + 4 格内 + 视线可达 + 路径可达 + 可跟踪目标', () => {

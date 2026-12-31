@@ -18,6 +18,7 @@ import type { FootBox, MapPoint, RoomDef } from '../types';
 import {
   BACKSTAB_ALERT_MAX,
   BACKSTAB_RANGE_TILES,
+  canBackstab,
   gradeAmbush,
   type PatrolPhaseName,
 } from './ambush';
@@ -103,16 +104,39 @@ const BFS_MAX_NODES = 8192;
 const NEIGHBORS: readonly (readonly [number, number])[] = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 
 /**
- * 可跟踪的敌人：存活、可巡逻/可背刺的普通敌人。
- * - `patrol` / `return`：正常巡逻或归位；
+ * 可跟踪的敌人：存活、当前可背刺的普通敌人。
+ * 与背刺唯一真值 `canBackstab()` 的 phase/alert 门槛同源：
+ * - `patrol`：正常巡逻；
  * - `suspicious` 且警戒 < BACKSTAB_ALERT_MAX：仍可被背刺的起疑态；
- * - `chase` / `search` / 已被抓 = 不提供「跟踪」。
+ * - `return` / `chase` / `search` / 已被抓 = 不可背刺，也不提供「跟踪」
+ *   （`return` 曾允许跟踪，但它不满足 `canBackstab()`，跟到背后按攻击仍会落进普通战斗）。
  */
 export function isTrackableEnemy(enemy: TrackEnemyView): boolean {
   if (enemy.caught === true) return false;
-  if (enemy.phase === 'patrol' || enemy.phase === 'return') return true;
+  if (enemy.phase === 'patrol') return true;
   return enemy.phase === 'suspicious' && enemy.alert < BACKSTAB_ALERT_MAX;
 }
+
+/**
+ * 跟踪状态下的「这一下能不能出背刺」：目标当前仍满足 `canBackstab()` 的全部条件
+ * （背后 120°、≤1.2 格、`patrol`/`suspicious` 且 alert < 0.6）。
+ *
+ * `ExploreScene.attack()` 用它做闸门：跟踪中按攻击键只出跟踪目标的背刺；
+ * 还没走到可偷袭的位置（或目标状态已经变化）时不出手、不进战斗，继续跟随。
+ */
+export function canBackstabTracked(enemy: TrackEnemyView, player: MapPoint, tileSize: number): boolean {
+  return canBackstab({
+    enemy: enemy.position,
+    enemyFacingRad: enemy.facingRad,
+    player,
+    alert: enemy.alert,
+    phase: enemy.phase,
+    tileSize,
+  });
+}
+
+/** 跟踪中尚未进入背刺位置时按攻击键的提示（不进入战斗，继续跟随）。 */
+export const TRACK_ATTACK_NOT_READY_NOTICE = '还差半步——贴到背后再动手。';
 
 /**
  * 该地图原口径的「敌人此刻看得见玩家」：未藏身 + 距离 ≤ rangeTiles 格 + 在视野锥内 + 视线不被墙挡。

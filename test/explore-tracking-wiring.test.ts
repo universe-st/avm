@@ -34,7 +34,9 @@ const DATA_MAP = read('src/explore/data-map-scene.ts');
 
 describe('跟踪（邮件 uid=292）：公共 ExploreScene 接线', () => {
   it('每帧在 syncHud() 之后、早退与移动之前 syncTrack()', () => {
-    expect(EXPLORE_SCENE).toContain("import {\n  enemySeesPlayerAt,\n  isBehindTarget,\n  TrackingPlanner,");
+    expect(EXPLORE_SCENE).toContain('  canBackstabTracked,');
+    expect(EXPLORE_SCENE).toContain('  TRACK_ATTACK_NOT_READY_NOTICE,');
+    expect(EXPLORE_SCENE).toContain("from '../map/core/tracking'");
     expect(EXPLORE_SCENE).toContain("from '../ui/tracking-action'");
     expect(EXPLORE_SCENE).toContain('this.syncHud();\n    // 跟踪：状态收敛');
     expect(EXPLORE_SCENE).toContain('this.syncTrack();');
@@ -71,7 +73,25 @@ describe('跟踪（邮件 uid=292）：公共 ExploreScene 接线', () => {
     }
     expect(EXPLORE_SCENE).toContain('this.cancelTracking(\'battle\');\n    if (this.hardPaused()) return false;');
     expect(EXPLORE_SCENE).toContain('this.cancelTracking(\'dialogue\');\n    this.largeDialogue.value = settings.largeText;');
-    expect(EXPLORE_SCENE).toContain('this.cancelTracking(\'attack\');\n    if (this.hardPaused() || this.worldBusy) return;');
+    // 跟踪中按攻击键只出跟踪目标的背刺：没到位时提示、不进战斗、保持跟踪
+    expect(EXPLORE_SCENE).toContain('if (this.trackTargetId !== null) {');
+    expect(EXPLORE_SCENE).toContain('!canBackstabTracked(tracked, this.player.position, this.room.tileSize)');
+    expect(EXPLORE_SCENE).toContain('this.notify(TRACK_ATTACK_NOT_READY_NOTICE);');
+    expect(EXPLORE_SCENE).toContain('this.performAttack();\n      this.cancelTracking(\'attack\');');
+    // 非跟踪路径仍先取消跟踪再出手
+    expect(EXPLORE_SCENE).toContain("this.cancelTracking('attack');\n    this.performAttack();");
+  });
+
+  it('跟踪目标同步给控制器：HUD 锁定反馈与攻击结算优先跟踪目标（不被旁边更近的敌人抢走）', () => {
+    expect(EXPLORE_SCENE).toContain('protected syncTrackFocus(): void {');
+    expect(EXPLORE_SCENE).toContain("this.trackSource()?.setTrackTarget?.(this.trackTargetId);");
+    expect(SCENE_TYPES).toContain('readonly setTrackTarget?: (id: string | null) => void;');
+    expect(FIELD_ENEMIES).toContain('setTrackTarget(id: string | null): void {');
+    expect(FIELD_ENEMIES).toContain('private trackFocusId: string | null = null;');
+    expect(FIELD_ENEMIES).toContain('if (this.trackFocusId !== null) {');
+    expect(KITCHEN_CORE).toContain('protected override syncTrackFocus(): void {');
+    expect(KITCHEN_CORE).toContain('this.trackFocusId = this.trackTargetId;');
+    expect(KITCHEN_CORE).toContain('if (this.trackFocusId !== null) {');
   });
 
   it('桌面 T 键与 HUD 共用 toggleTracking；init() 复位、SHUTDOWN 摘键盘监听', () => {

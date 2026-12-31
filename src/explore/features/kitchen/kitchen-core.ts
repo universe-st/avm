@@ -414,6 +414,8 @@ export abstract class KitchenSceneCore extends ExploreScene<
   protected promptPending = false;
   protected beatLock = false;
   protected attackTarget: KitchenEnemy | null = null;
+  /** 跟踪目标（邮件 uid=292 修正）：跟踪中的攻击锁定/结算优先这一只（由 `syncTrackFocus` 同步）。 */
+  protected trackFocusId: string | null = null;
   protected heartbeatOn = false;
   protected alarm: Phaser.Sound.BaseSound | null = null;
   protected stickZone: StickZone = 'none';
@@ -1819,6 +1821,11 @@ export abstract class KitchenSceneCore extends ExploreScene<
     return this.hidden !== null || this.disguised || this.stealthDisguised;
   }
 
+  /** 跟踪目标变化同步（御膳房不走 `enemyHud` 的 `setTrackTarget`，直接写自己的字段）。 */
+  protected override syncTrackFocus(): void {
+    this.trackFocusId = this.trackTargetId;
+  }
+
   /** 跟踪目标转身后玩家落在其视野内：立刻进入 `!` 追击态（原巡逻/感叹号/追击/进战逻辑不变）。 */
   protected override forceDiscoverTrackTarget(id: string, player: MapPoint): boolean {
     const enemy = this.enemies.find((item) => item.def.id === id);
@@ -2134,6 +2141,16 @@ export abstract class KitchenSceneCore extends ExploreScene<
     const player = this.player;
     if (!player || this.disguised || this.stealthDisguised) return null;
     if (this.phase !== 'explore') return null;
+    if (this.trackFocusId !== null) {
+      const focused = this.enemies.find((enemy) => enemy.def.id === this.trackFocusId) ?? null;
+      if (focused) {
+        const focusedDistance = Math.hypot(
+          focused.position.x - player.position.x,
+          focused.position.y - player.position.y,
+        );
+        if (focusedDistance <= ATTACK_RANGE_TILES * this.room.tileSize) return focused;
+      }
+    }
     let best: KitchenEnemy | null = null;
     let bestDistance = Number.POSITIVE_INFINITY;
     for (const enemy of this.enemies) {

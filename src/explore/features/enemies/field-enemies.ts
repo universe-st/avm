@@ -264,6 +264,12 @@ export class FieldEnemies<R> {
   private hiddenByScene = false;
   private attackLabelValue: string | null = null;
   private attackStateValue: AttackFeedbackState = 'none';
+  /**
+   * 跟踪目标（邮件 uid=292 修正）：由场景 `ExploreScene.syncTrackFocus()` 每帧同步。
+   * 非 null 时 `resolveTarget()` 优先选它（仍在攻击距离内），HUD 锁定反馈与按攻击键的结算
+   * 都落在跟踪目标上，不会被旁边更近的其它敌人抢走。
+   */
+  private trackFocusId: string | null = null;
   private lastEchoEndAt = Number.NEGATIVE_INFINITY;
   private expelledCount = 0;
   private readonly coneGraphics: Phaser.GameObjects.Graphics;
@@ -460,6 +466,11 @@ export class FieldEnemies<R> {
     if (!entry) return false;
     entry.unit.discoverPlayer(player);
     return true;
+  }
+
+  /** 场景同步当前跟踪目标（null = 未跟踪）：攻击锁定/结算优先这一只。 */
+  setTrackTarget(id: string | null): void {
+    this.trackFocusId = id;
   }
 
   /** 攻击反馈状态（`attack-target.ts` 同一套词）；场景若自己画徽标可直接读。 */
@@ -1606,8 +1617,21 @@ export class FieldEnemies<R> {
     return distance <= limit ? this.echo : null;
   }
 
-  /** 最近的可攻击目标（真实巡逻或映影），并给出 `resolveEngagement()` 的结算。 */
+  /**
+   * 当前攻击目标（真实巡逻或映影），并给出 `resolveEngagement()` 的结算。
+   * 跟踪中（已同步的 `trackFocusId`）优先锁定跟踪目标——它必须仍在
+   * `ATTACK_RANGE_TILES` 内；不在范围内才回落到原来的「最近目标」选择。
+   */
   private resolveTarget(): AttackTarget | null {
+    if (this.trackFocusId !== null) {
+      const focused = this.liveEnemyById.get(this.trackFocusId) ?? null;
+      if (focused) {
+        const limit = ATTACK_RANGE_TILES * this.ctx.room.tileSize;
+        if (distanceTo(focused.unit.position, this.ctx.player.position) <= limit) {
+          return { live: focused, echo: null, engagement: this.engagementFor(focused) };
+        }
+      }
+    }
     const live = this.findLiveTarget();
     const echo = this.findEchoTarget();
     if (live && echo) {

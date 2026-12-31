@@ -856,7 +856,7 @@ type KitchenEvent =
 ### 16.1 目标与触发
 
 - 适用范围：三张梦境探索地图（御膳房 / 慈宁宫 / 坤宁宫）的常规自由探索；御膳房的跟随应答、看飞机等剧本幕（`phase !== 'explore'`）不提供，避免干扰既有跟随流程。
-- 可跟踪目标：存活、可巡逻且可背刺的普通敌人——`patrol`、`return`，或 `suspicious` 且 `alert < 0.6`（与 `gradeAmbush` 背刺门槛同源）；`chase` / `search` / `caught` 不可跟踪。
+- 可跟踪目标：存活、当前可背刺的普通敌人——`patrol`，或 `suspicious` 且 `alert < 0.6`（与背刺唯一真值 `canBackstab()` 的 phase/alert 门槛同源）；`return` / `chase` / `search` / `caught` 不可跟踪（`return` 不满足 `canBackstab()`，跟到背后按攻击会落进普通战斗，故不提供跟踪，2027-01-01 修正）。
 - 触发条件（全部满足才亮「跟踪」）：
   1. 与目标距离 ≤ `TRACK_ACTIVATE_TILES = 4` 格（96px/格）；
   2. 玩家位于目标背后 120° 扇区（`cos ≤ −0.5`，直接复用 `gradeAmbush` 的 `back` 判定，与偷袭同一口径）；
@@ -881,6 +881,8 @@ type KitchenEvent =
   - 玩家不在其视野内（如目标只转 90° 侧向玩家）→ 仅丢失跟踪，目标保持 `patrol`、不涨警觉、不出现感叹号；
   - 丢失后玩家原地站立，不再自动移动；若之后重新满足条件（例如绕到新背后的 4 格内），HUD「跟踪」键重新出现，需再次点按（或 T）开启。
 - 取消理由：`manual`（点「取消跟踪」/ T / 手动方向键、摇杆、观察手势）、`attack`、`interact`、`sneak`、`dialogue`、`battle`、`expel`、`teleport`、`shutdown`、`turned`、`too-far`、`target-lost`、`unreachable`、`blocked`、`state`、`unavailable`。取消后玩家停在原地不动，不残留速度；`trackDebug().lastEndReason` 供验收读数。
+- 跟踪中按攻击键（K / 底部攻击槽 / `attack()`）是**只出跟踪目标的背刺**（2027-01-01 修正）：`ExploreScene.attack()` 用 `canBackstabTracked(tracked, player, tileSize)`（= `canBackstab()` 同一判定：背后 120°、≤1.2 格、`patrol`/`suspicious` 且 alert < 0.6）做闸门。尚未走到可偷袭位置（仍在 1.2 格外的走近途中，或目标状态刚变化）→ 只弹提示「还差半步——贴到背后再动手。」、**不出手、不切换普通攻击、不进战斗**，跟踪保持 `active` 继续跟随；到位 → 先 `performAttack()`（此时控制器仍锁定跟踪目标）再 `cancelTracking('attack')`。非跟踪状态下的攻击入口与结算不变。
+- 跟踪目标同步给控制器：`ExploreScene.syncTrackFocus()`（每帧 `syncTrack` / `cancelTracking` 调用）→ `ExploreEnemyHudView.setTrackTarget(id|null)`。`FieldEnemies`（`trackFocusId`，`resolveTarget()` 优先它且须在 `ATTACK_RANGE_TILES` 内）与御膳房 `KitchenSceneCore`（`trackFocusId`，`findAttackTarget()` 优先它）都让攻击锁定反馈、`attackLabel`/`attackState` 与按攻击键的结算落在跟踪目标上，旁边有更近的其它敌人也不会被抢走目标。
 - 跟踪期间其他敌人完全照常：巡逻、视野、警觉累积、`suspicious`（`?`）、`chase`（`!`）、`callForHelp`、追击、近身进战都走原逻辑，不因玩家在跟踪而隐身或免检。
 
 ### 16.4 HUD / 键位 / 接线
@@ -892,5 +894,5 @@ type KitchenEvent =
 
 ### 16.5 护栏与实机验收
 
-- 单测：`test/tracking.test.ts`（13 条：常量与背刺口径、可跟踪目标各 phase、触发条件/4 格边界/侧面正面/追击态排除、两只选最近、视野与遮挡/藏身、转身 90°/180° 与入视野发现、跟随点退让仍在 1.2 格、BFS 绕障不穿墙不卡死、不可达不给目标、多帧跟随 0.9–1.2 格与停下站定、扫视跟转、`PatrolUnit.discoverPlayer` 与 `provoke` 一致、HUD 文案显隐）；`test/explore-tracking-wiring.test.ts`（12 条：`ExploreScene` 接线/取消点/键位、两套控制器接口、三图 HUD 与调试快照、纯逻辑模块无 Phaser/Math.random）。
+- 单测：`test/tracking.test.ts`（14 条：常量与背刺口径、可跟踪目标各 phase（`return` 不可跟踪）、`canBackstabTracked` 闸门（未到位/侧正面/警觉/phase 变化都不出背刺）、触发条件/4 格边界/侧面正面/追击态排除、两只选最近、视野与遮挡/藏身、转身 90°/180° 与入视野发现、跟随点退让仍在 1.2 格、BFS 绕障不穿墙不卡死、不可达不给目标、多帧跟随 0.9–1.2 格与停下站定、扫视跟转、`PatrolUnit.discoverPlayer` 与 `provoke` 一致、HUD 文案显隐）；`test/explore-tracking-wiring.test.ts`（13 条：`ExploreScene` 接线/取消点/键位、跟踪攻击闸门与目标同步 `syncTrackFocus`/`setTrackTarget`、两套控制器接口、三图 HUD 与调试快照、纯逻辑模块无 Phaser/Math.random）。
 - 实机（真 Chromium 390×844 DPR2 触屏，`.evidence/email/292/verify-mail-292.mjs`、`report.json` 53/53 断言通过，console error 0）：慈宁宫 100ms 采样跟随距离 1.00–1.03 格（全程背后）、逐帧探针速度 250px/s 无瞬移、取消后 520ms 位移 0；目标转 90° 仅丢失、绕新背后按钮重现；转 180° 入视野 → 立即 `!`（chase/alert=1）并自然进战；另一只怪在跟踪中照常 `?`→`!`→进战；坤宁宫 1.00–1.13 格、拐角自然转向 → `turned` 且仍 `patrol`；御膳房探索幕 1.00 格、`phase=follow` 不提供；360×800 / 390×844 / 394×852 / 430×932 / 788×1024 跟踪键在安全区且与三键+摇杆无重叠、console error 0；桌面 1280×800 为 `[T] 跟踪` / `[T] 取消跟踪`，按 T 开关正常。

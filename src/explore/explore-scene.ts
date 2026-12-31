@@ -46,9 +46,11 @@ import { facingFromVector, moveWithCollision } from '../map/core/collision';
 import { castVisionPolygon, facingToRadians, tileKey, tilesInAmbient, tilesInPolygon } from '../map/core/vision';
 import { canStandAt, tileCenter } from '../map/core/room';
 import {
+  canBackstabTracked,
   enemySeesPlayerAt,
   isBehindTarget,
   TrackingPlanner,
+  TRACK_ATTACK_NOT_READY_NOTICE,
   TRACK_LOSE_TILES,
   TRACK_SPEED,
   TRACK_STUCK_CANCEL_MS,
@@ -290,7 +292,7 @@ export abstract class ExploreScene<
   protected readonly trackActive = ref(false);
   protected readonly trackAvailable = ref(false);
   private readonly trackPlanner = new TrackingPlanner();
-  private trackTargetId: string | null = null;
+  protected trackTargetId: string | null = null;
   private trackTargetView: TrackEnemyView | null = null;
   private trackPlan: TrackFollowPlan | null = null;
   private trackStuckMs = 0;
@@ -500,6 +502,7 @@ export abstract class ExploreScene<
     this.trackActive.value = false;
     this.trackAvailable.value = false;
     this.trackPlanner.reset();
+    this.syncTrackFocus();
     this.backstabCue.reset();
     this.ready = false;
     this.currentAction = null;
@@ -1048,8 +1051,27 @@ export abstract class ExploreScene<
   }
 
   protected attack(): void {
-    this.cancelTracking('attack');
     if (this.hardPaused() || this.worldBusy) return;
+    if (this.trackTargetId !== null) {
+      const trackedId = this.trackTargetId;
+      const tracked = this.trackEnemies()?.find((enemy) => enemy.id === trackedId) ?? null;
+      if (
+        !tracked
+        || !this.player
+        || !this.room
+        || !canBackstabTracked(tracked, this.player.position, this.room.tileSize)
+      ) {
+        // 跟踪中按攻击键只出跟踪目标的背刺：还没走到可偷袭的位置（或目标状态刚变化）时
+        // 不出手、绝不退化成普通攻击进战斗，保持跟踪继续跟随。
+        this.notify(TRACK_ATTACK_NOT_READY_NOTICE);
+        return;
+      }
+      // 跟踪目标已由 syncTrackFocus() 同步给控制器：先出手（锁定跟踪目标），再收跟踪状态。
+      this.performAttack();
+      this.cancelTracking('attack');
+      return;
+    }
+    this.cancelTracking('attack');
     this.performAttack();
   }
 
@@ -1151,6 +1173,15 @@ export abstract class ExploreScene<
     this.syncTrack();
   }
 
+  /**
+   * 把当前跟踪目标同步给控制器（可选）：HUD 的攻击锁定/反馈与攻击结算都优先锁定跟踪目标，
+   * 避免旁边有更近的其它敌人时「跟踪状态下按偷袭」打到别人。
+   * 缺省走 `enemyHud`（`FieldEnemies`）；不走 `enemyHud` 的场景（御膳房）覆写本方法。
+   */
+  protected syncTrackFocus(): void {
+    this.trackSource()?.setTrackTarget?.(this.trackTargetId);
+  }
+
   /** 取消跟踪：停在原地、不再自动跟随；清除跟随规划与卡死计时。 */
   protected cancelTracking(reason: string): void {
     this.lastTrackEndReason = reason;
@@ -1161,6 +1192,7 @@ export abstract class ExploreScene<
     this.trackStuckMs = 0;
     this.trackActive.value = false;
     this.trackAvailable.value = false;
+    this.syncTrackFocus();
   }
 
   /**
@@ -1175,12 +1207,14 @@ export abstract class ExploreScene<
     if (!this.ready || !this.player || !this.room) {
       this.trackActive.value = false;
       this.trackAvailable.value = false;
+      this.syncTrackFocus();
       return;
     }
     if (this.hardPaused() || this.worldBusy) {
       this.cancelTracking('state');
       this.trackActive.value = false;
       this.trackAvailable.value = false;
+      this.syncTrackFocus();
       return;
     }
     const enemies = this.trackEnemies();
@@ -1188,6 +1222,7 @@ export abstract class ExploreScene<
       this.cancelTracking('unavailable');
       this.trackActive.value = false;
       this.trackAvailable.value = false;
+      this.syncTrackFocus();
       return;
     }
     const ctx = this.trackContext();
@@ -1222,6 +1257,7 @@ export abstract class ExploreScene<
       this.trackAvailable.value = false;
       this.trackActive.value = true;
     }
+    this.syncTrackFocus();
   }
 
   /** 跟踪自动迈步（手动输入已在 `updateMovement` 上游拦截）：自动驾驶后仍走 `applyMovementGuard`。 */
