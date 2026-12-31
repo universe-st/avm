@@ -349,3 +349,34 @@
 - `prefers-reduced-motion: reduce`：`reduced=true`、glowVisible=false、glowAlpha=0、cameraFlashes=0。
 - 强行跳过 `gateInterrogate`：`disguiseFlickering=false`、`disguiseBody` 已销毁、`disguised=false`；其后只有进战斗转场的一次闪白，对话期间无相机闪。
 - 证据：`.evidence/kunning-disguise-flicker/`（`report.json`、`glow-peak.png`、`glow-trough.png`、`glow-crop-compare.png`、`check.mjs`、`check-cleanup-reduced.mjs`）。
+
+## 18. 2026-12-31 坤宁宫剧情流程重设计（0.1.137 / versionCode 138）
+
+> 客户邮件方案：`《坤宁宫》剧情流程重设计计划`（2026-12-31，kuangthree@qq.com，正文存 `.evidence/kunning-redesign-plan/`）。四个拍板点全部按推荐执行：偏门 1-B/1-C/1-D 改可选遭遇、偷听改靠近自动触发、看过心防后无追踪箭头、两处分区改名。
+
+### 18.1 口径变化（知识驱动、任意顺序）
+
+- 推进只认「玩家知道了什么」：`barrierSeen`（看过心防）/ `eavesdropSeen`（听过墙外闲话，可选）/ `edictClue`（拿到手谕图样）互不依赖；手谕堆无条件可读；西墙闲话靠近自动触发（无 `倾听墙内` 交互键，无按键泄底）；已拿手谕后才首次走到墙根则不播闲话。
+- 删除全部顺序软闸：`KUNNING_SEQUENCE_HINTS` 三句（innerBeforeGate / eavesdropBeforeBreakout / eavesdropBeforeBarrier）、`needEavesdropFirst` 通知、场景 `sequenceBlockArmed` / `trySequenceBlock` 及数据包 `sequence-*` 剧本与触发器。
+- 偏门 1-B/1-C/1-D 只在拿到蒋妃形态前主动去偏门时触发；先解完宫里再去偏门，直接以蒋妃形态走 6-A，不缺口信息。
+- 新增 `KunningState.gateWarned`（1-B 看过才把引导切到「弄一身行头」）与 `edictRejectedSeen`（带废谕去偏门被拒只首次触发一次）；旧档缺省 false，无需迁移。
+- 剧本系统黄字 5 条全部删除（开场/偷听/手谕/变身/通关），相关下一步交给 HUD 目标与角色对白；`opening` 改为 3 句、`gateUnmasked` 4 句（「借行头」动机挪到亲眼见过门岗之后）、`clueFound` 3 句（不再假设去过门岗）、`bossFinish` 末句改小白、`gatePass` 7 句、`gateEdictRejected` 末句去元叙述。
+- HUD/任务文案唯一真值：`KUNNING_GUIDE_OBJECTIVES`（`src/story/kunning-text.ts`）→ `KUNNING_GUIDE_STAGES`（`src/map/core/kunning-guide-plan.ts`，11 分支）→ HUD/任务/箭头同源；`KUNNING_OBJECTIVES` 旧 8 段表改为从同一真值派生。`find-clue` 阶段 `noArrow: true`（任务 target 与 targetLabel 置 null，只留文字）。
+- 初始引导改为「去东北边的养心殿偏门看看」→ 1-B 之后才切「弄一身太监行头，好混进偏门」，借行头目标固定巷口参考格 `[56,26]`（`KUNNING_GUIDE_DEFAULT_DISGUISE_TILE`），不再点某个巡逻太监。
+- 地图分区改名：`西宫墙外巷 · 偷听角` → `西宫墙外巷`；`东宫墙外巷 · 御笔废谕偏院` → `东宫墙外巷`（`src/map/rooms/ch01-kunning.ts`，同步 `src/world/kunning-map.gen.ts`）。
+- 无手谕转石狮通知改为「石狮底座刻着「奉谕引泉」四个字。水口像是认谕不认人。」
+- 10 秒善变减压：门岗对话/演出期间世界冻结，倒计时不走（实测 2200ms 内 `remainingMs` 9967→9967）。
+
+### 18.2 护栏与实测
+
+- 新增 `test/kunning-guidance-no-spoilers.test.ts`（8 条：剧透/说教词扫描、目标行不报解法、分区与任务标题、软闸删除、0 系统黄字、1-B 后才借行头、知识解耦源码断言、计时冻结）；重写 `test/kunning-guide-plan.test.ts`（11 分支契约 + 优先级 + 乱序 + 方向不变量）；同步 `kunning-puzzle` / `kunning-dialogue-cg` / `kunning-state` / `ch01-kunning-script` / `ch01-kunning-scene-wiring` / `kunning-puzzles-wiring` / `kunning-beat-timeline` / `explore-map-packs`。
+- 真 Chromium 390×844 DPR2 实测（`?stage=scene.ch01.kunning&phase=explore&hud=0`，脚本 `.evidence/kunning-redesign-verify/check.mjs`，`report.json`）：8 条场景全通过、console/pageerror 0：
+  1. 初始 `go-yangxin`（目标「去东北边的养心殿偏门看看」、箭头指偏门）；
+  2. 先撞心防（没去偏门没偷听）→ `find-clue`「在坤宁宫里找找打开内门的线索」、`target/targetLabel` 均 null（无箭头）；
+  3. 直接翻废谕堆（没偷听没心防）→ `edictClue=true`、`eavesdropSeen=false`、`solve-lions`；
+  4. 直接走近西墙根（没心防没偏门）自动播 `eavesdrop`，交互键保持通用「交互」；播完 `to-edict-pile`；
+  5. 1-B 前目标仍是初始句，播完 `gateWarned=true` 切「弄一身太监行头，好混进偏门」，箭头 `[5424,2544]=[56,26]` 偏门外巷；
+  6. 门岗盘问 2.2 秒内善变剩余 9967ms 不变；
+  7. 已有手谕后靠近西墙不再播闲话（`eavesdropSeen=false`、无脚本）；
+  8. 区域地图显示「西宫墙外巷」「东宫墙外巷」（无偷听角/御笔废谕偏院）。
+- 证据图：`.evidence/kunning-redesign-verify/*.png`（9 张）。`pnpm check` 全绿（347 文件 / 3826 用例；vendor 281/314/426/404）。

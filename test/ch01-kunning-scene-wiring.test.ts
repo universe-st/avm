@@ -250,8 +250,10 @@ describe('坤宁宫场景接线护栏（源码级）', () => {
     expect(scene).toContain('KUNNING_ACTIONS.reReadDraft');
     expect(scene).toContain('KUNNING_ACTIONS.enterInnerGate');
     expect(scene).toContain('KUNNING_ACTIONS.approachYangxin');
-    expect(scene).toContain('KUNNING_ACTIONS.listenWall');
     expect(scene).toContain('KUNNING_ACTIONS.returnCining');
+    // 「倾听墙内」交互键已删除（偷听改为靠近自动触发）。
+    expect(scene).not.toContain('KUNNING_ACTIONS.listenWall');
+    expect(scene).not.toContain('eavesdropAction');
     expect(KUNNING_ACTIONS.returnCining).toBe('返回慈宁宫');
     expect(KUNNING_POINTS.southWestSafe[0]).toBe(10);
     expect(KUNNING_POINTS.bossDefeatRespawn[0]).toBe(32);
@@ -317,17 +319,38 @@ describe('坤宁宫场景接线护栏（源码级）', () => {
     expect(scene).toContain('const footerTop = imageTop + imgH + gap');
     expect(scene).not.toContain('爱心手谕');
     // 任务面板新口径
-    expect(scene).toContain('墙内谈到了手谕与东边废谕堆。');
-    expect(scene).toContain('废谕手谕');
+    expect(scene).toContain('墙内谈到了手谕与东边废纸堆。');
+    expect(scene).toContain('手谕引泉图');
     expect(scene).toContain('四狮引水入池');
   });
 
-  it('带废谕去养心殿被拒接线：lastEdictRejectedAt 冷却 + 不占 gateInterrogated', () => {
+  it('带废谕去养心殿被拒接线：edictRejectedSeen 只首次触发 + 不占 gateInterrogated', () => {
     expect(scene).toContain("this.startScript('gateEdictRejected')");
     expect(scene).toContain('shouldTriggerKunningEdictRejected');
-    expect(scene).toContain('this.lastEdictRejectedAt = -1');
+    expect(scene).toContain('state.edictRejectedSeen = true');
+    expect(scene).not.toContain('lastEdictRejectedAt');
     expect(scene).toContain('edictRejectCount');
     expect(scene).toContain("this.startScript('gateInterrogate'");
+  });
+
+  it('知识驱动无顺序软闸：三句软闸/needEavesdropFirst/倾听键全部清零；1-B 之后才切借行头引导', () => {
+    expect(scene).not.toContain('KUNNING_SEQUENCE_HINTS');
+    expect(scene).not.toContain('sequenceBlockArmed');
+    expect(scene).not.toContain('trySequenceBlock');
+    expect(scene).not.toContain('needEavesdropFirst');
+    expect(scene).toContain('state.gateWarned = true');
+    // 手谕堆不再要求先偷听（readWastePile 内没有 eavesdropSeen 判断）。
+    const readStart = scene.indexOf('private readWastePile(');
+    const readEnd = scene.indexOf('private readPaperDraft(', readStart);
+    expect(scene.slice(readStart, readEnd)).not.toContain('eavesdropSeen');
+    // 靠近西墙自动触发 eavesdrop：flushStoryTriggers 里 eavesdrop 的启动条件不含 barrierSeen。
+    const flushStart = scene.indexOf('private flushStoryTriggers(');
+    const flushEnd = scene.indexOf('private startFountainSolvedSequence(', flushStart);
+    const flushBody = scene.slice(flushStart, flushEnd);
+    expect(flushBody).toContain("this.startScript('eavesdrop'");
+    expect(flushBody).not.toContain('barrierSeen) {\n          this.trySequenceBlock');
+    // 心防不再要求先去过偏门（innerGateAction / flushStoryTriggers 都没有 gateInterrogated 前置）。
+    expect(flushBody).not.toContain('gateInterrogated) {\n          this.trySequenceBlock');
   });
 
   it('地图分区直接提供格坐标（不乘 tileSize），避免点击地图卡死', () => {

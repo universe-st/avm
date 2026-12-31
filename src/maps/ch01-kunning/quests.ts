@@ -23,15 +23,16 @@ export const KUNNING_GUIDE_TARGET_POINTS: Readonly<Record<KunningGuideKey, strin
   'face-boss': 'innerGate',
   'solve-lions': 'frontPoolCenter',
   'to-edict-pile': 'wastePile',
-  'to-eavesdrop': 'eavesdrop',
+  'find-clue': 'frontPoolCenter',
   'to-inner-gate': 'innerGate',
   'go-yangxin-disguised': 'yangxinGate',
   'borrow-disguise': 'yangxinDisguise',
+  'go-yangxin': 'yangxinGate',
 };
 
 function convertCondition(expr: ConditionExpr): ConditionExpr {
   if ('all' in expr) {
-    // 最后一阶段 borrow-disguise 的 `{ all: [] }` 语义是「兜底、总可匹配」；
+    // 最后一阶段 go-yangxin 的 `{ all: [] }` 语义是「兜底、总可匹配」；
     // 校验器不允许空 all，这里落成等价语义「尚未完成」（completed 阶段在前，已匹配即不落到这里）。
     if (expr.all.length === 0) return { field: 'completed', eq: false };
     return { all: expr.all.map(convertCondition) };

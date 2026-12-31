@@ -140,6 +140,8 @@ export interface KunningPuzzleState {
   breakoutSeen?: boolean;
   /** 1-C 偏门首次盘问已完成（引导阶段用；可选避免破坏手搓字面量）。 */
   gateInterrogated?: boolean;
+  /** 1-B 门岗拦下已看过（引导阶段用；可选避免破坏手搓字面量）。 */
+  gateWarned?: boolean;
   bossDefeated?: boolean;
   jiangfeiForm?: boolean;
   completed?: boolean;
@@ -250,7 +252,7 @@ export type KunningPuzzleStage =
 
 /**
  * 旧版 8 段粗粒度阶段枚举（保留导出兼容；映射见文件头注释）。
- * 正式 HUD / 任务列表 / 追踪箭头请使用 `kunningGuidePlan()`（10 分支精确引导），
+ * 正式 HUD / 任务列表 / 追踪箭头请使用 `kunningGuidePlan()`（知识驱动的 11 分支引导），
  * `kunningAutoObjective()` 已改为直接委托 `kunningGuidePlan`。
  */
 export function kunningPuzzleStage(state: KunningPuzzleState): KunningPuzzleStage {
@@ -286,6 +288,7 @@ export function kunningAutoObjective(
       breakoutSeen: state.breakoutSeen === true,
       barrierSeen: state.barrierSeen === true,
       gateInterrogated: state.gateInterrogated === true,
+      gateWarned: state.gateWarned === true,
     },
     disguised,
     disguiseTile,

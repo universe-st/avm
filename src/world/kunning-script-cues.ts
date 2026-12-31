@@ -37,9 +37,6 @@ export function kunningCueIds(segment: Pick<KunningScriptSegment, 'beats'>): Kun
 
 // ------------------------------------------------------------------ 废谕门岗被拒（纯逻辑 latch）
 
-/** 「带无玺废谕去养心殿被拒」主动按交互重看的内存冷却（不写存档、不占 `gateInterrogated`）。 */
-export const KUNNING_EDICT_REJECT_COOLDOWN_MS = 45_000;
-
 export interface KunningEdictRejectInput {
   readonly edictClue: boolean;
   readonly jiangfeiForm: boolean;
@@ -50,22 +47,18 @@ export interface KunningEdictRejectInput {
   readonly inRange: boolean;
   /** 对话 / 菜单 / 地图 / 突围 / 盘问 / 转场等世界冻结态。 */
   readonly busy: boolean;
-  readonly nowMs: number;
-  /** 上次播放时间（`init()` 或离开触发区重新武装时复位为 `-1`）。 */
-  readonly lastRejectedAtMs: number;
-  /** 玩家主动按交互键查看：允许在冷却结束后重看；缺省为自动靠近（本次到访只播一次）。 */
-  readonly forceInteract?: boolean;
+  /** 该段是否已经播过一次（落盘标志 `edictRejectedSeen`）：只首次触发，之后不再重播。 */
+  readonly rejectedSeen: boolean;
 }
 
 /**
  * 是否此刻触发 `gateEdictRejected`（纯函数，不修改任何状态）。
- * 通过时由调用方记录 `lastRejectedAtMs = nowMs` 并播放该段；**绝不写 `gateInterrogated`**。
- * 自动靠近只在每次到访触发一次，绝不站桩每 15 秒循环重播打断玩家。
+ * 通过时由调用方写入 `edictRejectedSeen = true` 并播放该段；**绝不写 `gateInterrogated`**。
+ * 只在第一次到访触发一次，之后无论靠近还是按交互都不再重播。
  */
 export function shouldTriggerKunningEdictRejected(input: KunningEdictRejectInput): boolean {
   if (!input.edictClue || input.jiangfeiForm || input.bossDefeated) return false;
   if (input.disguised || input.busy || !input.inRange) return false;
-  if (input.lastRejectedAtMs < 0) return true;
-  if (input.forceInteract !== true) return false;
-  return input.nowMs - input.lastRejectedAtMs >= KUNNING_EDICT_REJECT_COOLDOWN_MS;
+  if (input.rejectedSeen) return false;
+  return true;
 }

@@ -35,7 +35,6 @@ import { resolveKunningBarrierStep, KUNNING_BARRIER_GAP_PX } from '../map/core/k
 import type { Facing, FootBox, MapPoint, RoomDef } from '../map/types';
 import {
   KUNNING_PAPER_PILES,
-  KUNNING_PATROLS,
   KUNNING_POINTS,
   KUNNING_ZONES,
   kunningRoom,
@@ -62,7 +61,6 @@ import {
   KUNNING_NOTICES,
   KUNNING_SCRIPT,
   KUNNING_DRAFT_DIALOGUES,
-  KUNNING_SEQUENCE_HINTS,
   type KunningCue,
   type KunningScriptSegment,
   type KunningScriptId,
@@ -306,7 +304,6 @@ export abstract class KunningSceneCore extends ExploreScene<
   private lastFinishedScriptSkipped = false;
   private bossFinishStarted = false;
   private fountainSolvedStarted = false;
-  private sequenceBlockArmed = true;
   private barrierBounceFeedbackAt = 0;
   private disguiseBurstApplied = false;
   private scriptFrame = false;
@@ -362,7 +359,6 @@ export abstract class KunningSceneCore extends ExploreScene<
   private gatePassArmed = true;
   private gateInterrogateBusy = false;
   private barrierNoticeAt = 0;
-  private lastEdictRejectedAt = -1;
   private edictRejectCount = 0;
   private endingCard: ModalHandle | null = null;
   private deferAfterEntry: (() => void) | null = null;
@@ -2450,29 +2446,7 @@ export abstract class KunningSceneCore extends ExploreScene<
     return kunningGuidePlan({
       state: { ...this.state, aligned: areKunningLionsAligned(this.state.lions) },
       disguised: this.enemies?.disguised === true,
-      disguiseTile: this.recommendedDisguiseTile(),
     });
-  }
-
-  /** 推荐借行头位置：优先偏门外近处可背刺的太监巡逻点（10 秒伪装内步行可达），找不到再退回 `edict.eunuch`。 */
-  private recommendedDisguiseTile(): KunningTile {
-    const nearGatePatrol = KUNNING_PATROLS.find((p) => p.id === 'yangxin.eunuch');
-    if (nearGatePatrol && nearGatePatrol.path.length > 0) {
-      const mid = nearGatePatrol.path[Math.floor(nearGatePatrol.path.length / 2)]!;
-      const standable = this.nearestStandable( mid[0], mid[1]);
-      return [standable[0], standable[1]];
-    }
-    const fallback = this.nearestStandable( 54, 36);
-    return [fallback[0], fallback[1]];
-  }
-
-  /** 顺序软门控（仿慈宁宫 forwardBlock）：runtime 段、不写进度 flag、离开触发圈后重新武装。 */
-  private trySequenceBlock(kind: 'innerBeforeGate' | 'eavesdropBeforeBreakout' | 'eavesdropBeforeBarrier'): void {
-    if (!this.sequenceBlockArmed) return;
-    if (this.canTriggerStory()) {
-      const started = this.startCustomDialogue(KUNNING_SEQUENCE_HINTS[kind]);
-      if (started) this.sequenceBlockArmed = false;
-    }
   }
 
   private flushStoryTriggers(_forceInteract = false): void {
@@ -2507,16 +2481,10 @@ export abstract class KunningSceneCore extends ExploreScene<
       this.solvedDetectedAt = 0;
     }
 
-    // 正殿内门（顺序拦截 / 2-B 心防 / 主动再战 Boss）
+    // 正殿内门（2-B 心防 / 主动再战 Boss）：任何顺序走到这里都直接播 2-B，不再有顺序拦截。
     const innerDist = distance(feet, innerCenter);
     const eaves = this.tilePx(KUNNING_POINTS.eavesdrop);
     const eavesDist = distance(feet, eaves);
-    if (
-      innerDist > (2.3 + 1.4) * tile &&
-      eavesDist > (EAVESDROP_REACH_TILES + 1.4) * tile
-    ) {
-      this.sequenceBlockArmed = true;
-    }
     if (innerDist <= 2.3 * tile) {
       if (aligned) {
         if (!state.bossDefeated && !state.jiangfeiForm && !state.completed) {
@@ -2524,10 +2492,6 @@ export abstract class KunningSceneCore extends ExploreScene<
           return;
         }
       } else if (!state.barrierSeen) {
-        if (!state.breakoutSeen && !state.gateInterrogated) {
-          this.trySequenceBlock('innerBeforeGate');
-          return;
-        }
         this.startScript('barrier', () => {
           state.barrierSeen = true;
           this.commitStateNow();
@@ -2541,15 +2505,9 @@ export abstract class KunningSceneCore extends ExploreScene<
       }
     }
 
-    // 3-A 西墙偷听：需先经历偏门突围并撞过心防 barrierSeen（防直接跳过 1/2 幕导致认知断层）
-    if (!state.eavesdropSeen) {
+    // 3-A 西宫墙外巷：靠近墙根自动听见太监闲话（无按键、无前置；已拿手谕后才首次听到则不播）。
+    if (!state.eavesdropSeen && !state.edictClue) {
       if (eavesDist <= EAVESDROP_REACH_TILES * tile) {
-        if (!state.barrierSeen) {
-          this.trySequenceBlock(
-            !state.breakoutSeen && !state.gateInterrogated ? 'eavesdropBeforeBreakout' : 'eavesdropBeforeBarrier',
-          );
-          return;
-        }
         this.startScript('eavesdrop', () => {
           state.eavesdropSeen = true;
           this.commitStateNow();
@@ -2576,8 +2534,6 @@ export abstract class KunningSceneCore extends ExploreScene<
     if (gateDist > (GATE_REACH_TILES + 0.8) * tile) {
       this.gateUnmaskedArmed = true;
       this.gatePassArmed = true;
-      // 离开门岗圈后重置被拒到访闩：下次重新到访再播一次，但站在原地绝不按计时循环播。
-      if (gateDist > (GATE_REACH_TILES + 1.5) * tile) this.lastEdictRejectedAt = -1;
     }
     if (gateDist <= GATE_REACH_TILES * tile && !state.completed) {
       if (!state.jiangfeiForm && this.enemies?.disguised !== true && state.edictClue) {
@@ -2689,15 +2645,18 @@ export abstract class KunningSceneCore extends ExploreScene<
     if (this.gateUnmaskedArmed || forceInteract) {
       this.gateUnmaskedArmed = false;
       this.startScript('gateUnmasked', () => {
-        // 未伪装靠近一次后目标仍指「先借行头」，文案与蓝箭头不冲突。
+        // 玩家已亲眼见过门岗拦路：HUD 引导这时才从「去偏门看看」切到「弄一身行头」。
         this.gateUnmaskedArmed = false;
+        state.gateWarned = true;
+        this.commitStateNow();
+        this.syncHud();
       });
     }
   }
 
   /**
-   * 「带着无玺废谕去门岗被拒」：带 `edictClue` 且未伪装/未变身/未击败蒋妃时每次到访偏门自动播一次，
-   * 之后站在门口绝不按计时循环重播（修复每 15 秒连播 9 次）；手动按交互在 45s 冷却后可主动重看。
+   * 「带着无玺废谕去门岗被拒」：带 `edictClue` 且未伪装/未变身/未击败蒋妃时只在第一次到访时播一次
+   * （`state.edictRejectedSeen` 落盘，之后不再重播，也不占 `gateInterrogated`）。
    */
   private tryEdictRejected(forceInteract: boolean): boolean {
     const state = this.state;
@@ -2711,12 +2670,10 @@ export abstract class KunningSceneCore extends ExploreScene<
       disguised: this.enemies?.disguised === true,
       inRange,
       busy: !this.canTriggerStory() || this.gateInterrogateBusy,
-      nowMs: this.time.now,
-      lastRejectedAtMs: this.lastEdictRejectedAt,
-      forceInteract,
+      rejectedSeen: state.edictRejectedSeen === true,
     });
     if (!ready) {
-      // 冷却期内主动按交互也不连弹对话，只给一行短提示。
+      // 已播过时主动按交互只给一行短提示。
       if (
         forceInteract
         && inRange
@@ -2729,9 +2686,10 @@ export abstract class KunningSceneCore extends ExploreScene<
       }
       return false;
     }
-    this.lastEdictRejectedAt = this.time.now;
     this.edictRejectCount += 1;
     this.gateUnmaskedArmed = false;
+    state.edictRejectedSeen = true;
+    this.commitStateNow();
     this.startScript('gateEdictRejected');
     return true;
   }
@@ -2781,11 +2739,6 @@ export abstract class KunningSceneCore extends ExploreScene<
       this.openEdictClueCard();
       return;
     }
-    if (!this.state.eavesdropSeen) {
-      // 未偷听也允许按交互，给明确下一步提示（不再按钮灰「交互」按了零反应）。
-      this.notify(KUNNING_NOTICES.needEavesdropFirst);
-      return;
-    }
     this.startScript('edictPile', () => {
       this.startScript('clueFound', () => {
         const sawClueLine = this.scriptLog.some((e) => e.id === 'clueFound');
@@ -2818,21 +2771,6 @@ export abstract class KunningSceneCore extends ExploreScene<
         const count = this.state.draftsRead.length;
         this.notify(`看完一份旧草稿（${count}/5）。`);
       }
-    });
-  }
-
-  private triggerEavesdropInteract(): void {
-    if (this.state.eavesdropSeen || this.scriptPlaying) return;
-    if (!this.state.barrierSeen) {
-      this.trySequenceBlock(
-        !this.state.breakoutSeen && !this.state.gateInterrogated ? 'eavesdropBeforeBreakout' : 'eavesdropBeforeBarrier',
-      );
-      return;
-    }
-    this.startScript('eavesdrop', () => {
-      this.state.eavesdropSeen = true;
-      this.commitStateNow();
-      this.syncHud();
     });
   }
 
@@ -3206,11 +3144,6 @@ export abstract class KunningSceneCore extends ExploreScene<
         }
         if (!areKunningLionsAligned(this.state.lions)) {
           if (!this.state.barrierSeen) {
-            if (!this.state.breakoutSeen && !this.state.gateInterrogated) {
-              this.sequenceBlockArmed = true;
-              this.trySequenceBlock('innerBeforeGate');
-              return;
-            }
             this.startScript('barrier', () => {
               this.state.barrierSeen = true;
               this.commitStateNow();
@@ -3242,20 +3175,13 @@ export abstract class KunningSceneCore extends ExploreScene<
     };
   }
 
-  private eavesdropAction(): { readonly label: string; readonly at: MapPoint; readonly run: () => void } | null {
-    if (!this.player || this.state.eavesdropSeen) return null;
-    const at = this.tilePx(KUNNING_POINTS.eavesdrop);
-    if (distance(this.player.position, at) > EAVESDROP_REACH_TILES * this.room.tileSize) return null;
-    return { label: KUNNING_ACTIONS.listenWall, at, run: () => this.triggerEavesdropInteract() };
-  }
-
   protected override pickAction(): PickedExploreAction | null {
     if (!this.player) return null;
     const feet = this.player.position;
     const inReach = (at: MapPoint): boolean => Math.hypot(at.x - feet.x, at.y - feet.y) <= ACTION_REACH;
     const candidates: Array<{
       action: { readonly label: string; readonly at: MapPoint; readonly run: () => void; readonly priority?: number };
-      source: 'puzzle' | 'edict' | 'chest' | 'return' | 'gate' | 'inner' | 'eavesdrop';
+      source: 'puzzle' | 'edict' | 'chest' | 'return' | 'gate' | 'inner';
     }> = [];
     const puzzle = this.puzzles?.action() ?? null;
     if (puzzle && inReach(puzzle.at)) candidates.push({ action: puzzle, source: 'puzzle' });
@@ -3263,8 +3189,6 @@ export abstract class KunningSceneCore extends ExploreScene<
     if (edict && inReach(edict.at)) candidates.push({ action: edict, source: 'edict' });
     const inner = this.innerGateAction();
     if (inner && inReach(inner.at)) candidates.push({ action: inner, source: 'inner' });
-    const eaves = this.eavesdropAction();
-    if (eaves && inReach(eaves.at)) candidates.push({ action: eaves, source: 'eavesdrop' });
     const gate = this.yangxinAction();
     if (gate && inReach(gate.at)) candidates.push({ action: gate, source: 'gate' });
     const chest = this.chests?.action() ?? null;
@@ -3357,8 +3281,8 @@ export abstract class KunningSceneCore extends ExploreScene<
         title: plan.questTitle,
         detail: plan.objective,
         status: 'active',
-        target: pt(plan.targetPoint),
-        targetLabel: plan.targetLabel,
+        target: plan.noArrow === true ? null : pt(plan.targetPoint),
+        targetLabel: plan.noArrow === true ? null : plan.targetLabel,
       },
     ];
     const done = (id: string, title: string, detail: string): QuestView => ({
@@ -3376,10 +3300,10 @@ export abstract class KunningSceneCore extends ExploreScene<
       rows.push(done('q.kunning.done.barrier', '正殿内门心防', '内门有心防拦路，寻常法器破不开。'));
     }
     if (s.eavesdropSeen) {
-      rows.push(done('q.kunning.done.eavesdrop', '西墙偷听', '墙内谈到了手谕与东边废谕堆。'));
+      rows.push(done('q.kunning.done.eavesdrop', '宫墙外巷的闲话', '墙内谈到了手谕与东边废纸堆。'));
     }
     if (s.edictClue) {
-      rows.push(done('q.kunning.done.edict', '废谕手谕', '已找到背面朱笔图样（回东墙主纸堆按「查看手谕」可随时重看）。'));
+      rows.push(done('q.kunning.done.edict', '手谕引泉图', '已找到背面朱笔图样（回东墙主纸堆按「查看手谕」可随时重看）。'));
     }
     if (areKunningLionsAligned(s.lions)) {
       rows.push(done('q.kunning.done.fountain', '四狮引水入池', '四尊石狮朝向正确，引泉水流已汇入莲池。'));
@@ -3582,7 +3506,6 @@ export abstract class KunningSceneCore extends ExploreScene<
     this.lastFinishedScriptSkipped = false;
     this.bossFinishStarted = false;
     this.fountainSolvedStarted = false;
-    this.sequenceBlockArmed = true;
     this.barrierBounceFeedbackAt = 0;
     this.disguiseBurstApplied = false;
     this.scriptFrame = false;
@@ -3621,7 +3544,6 @@ export abstract class KunningSceneCore extends ExploreScene<
     this.gatePassArmed = true;
     this.gateInterrogateBusy = false;
     this.barrierNoticeAt = 0;
-    this.lastEdictRejectedAt = -1;
     this.edictRejectCount = 0;
     this.endingCard = null;
     this.deferAfterEntry = null;
@@ -3724,8 +3646,8 @@ export abstract class KunningSceneCore extends ExploreScene<
     const state = this.state;
     const boolKeys = [
       'openingSeen', 'eavesdropSeen', 'edictClue', 'lionIntroSeen', 'barrierSeen', 'breakoutSeen',
-      'gateInterrogated', 'bossDefeated', 'jiangfeiForm', 'completed', 'hasWitnessedTransformation',
-      'fountainSolvedSeen',
+      'gateInterrogated', 'gateWarned', 'edictRejectedSeen', 'bossDefeated', 'jiangfeiForm',
+      'completed', 'hasWitnessedTransformation', 'fountainSolvedSeen',
     ] as const;
     for (const key of boolKeys) {
       if (typeof partial[key] === 'boolean') (state as unknown as Record<string, unknown>)[key] = partial[key];
@@ -3789,6 +3711,8 @@ export abstract class KunningSceneCore extends ExploreScene<
           lions: [...this.state.lions],
           breakoutSeen: this.state.breakoutSeen,
           gateInterrogated: this.state.gateInterrogated,
+          gateWarned: this.state.gateWarned,
+          edictRejectedSeen: this.state.edictRejectedSeen,
           bossDefeated: this.state.bossDefeated,
           jiangfeiForm: this.state.jiangfeiForm,
           completed: this.state.completed,
@@ -3849,7 +3773,6 @@ export abstract class KunningSceneCore extends ExploreScene<
       cgKey: this.cg?.currentKey ?? null,
       highlightRingVisible: this.highlightRing?.visible === true,
       edictRejectCount: this.edictRejectCount,
-      lastEdictRejectedAt: this.lastEdictRejectedAt,
       dialogue: {
         visible: this.dialogueVisible.value,
         speaker: this.dialogueSpeaker.value,

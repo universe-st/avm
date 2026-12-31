@@ -81,6 +81,10 @@ export interface KunningState {
   breakoutSeen: boolean;
   /** 1-C 首次盘问已完成（再次太监伪装靠近仍旧触发突围战）。 */
   gateInterrogated: boolean;
+  /** 1-B 门岗拦下（已看过守卫盘问）之后置真：HUD 引导切到「弄一身行头」。 */
+  gateWarned: boolean;
+  /** 带无玺废谕去偏门被拒的段只首次触发一次。 */
+  edictRejectedSeen: boolean;
   /** 蒋妃 HP 0 胜利（= 已可变身）。 */
   bossDefeated: boolean;
   /** 稳态蒋妃形态；`jiangfeiForm=true` 时 `bossDefeated` 也视为 true（sanitize 保证）。 */
@@ -117,6 +121,8 @@ export function createInitialKunningState(): KunningState {
     puzzleRuleVersion: KUNNING_PUZZLE_RULE_VERSION,
     breakoutSeen: false,
     gateInterrogated: false,
+    gateWarned: false,
+    edictRejectedSeen: false,
     bossDefeated: false,
     jiangfeiForm: false,
     completed: false,
@@ -194,6 +200,8 @@ export function sanitizeKunningSnapshot(value: unknown): KunningSnapshotV1 {
   const barrierSeen = sanitizeBool(raw.barrierSeen);
   const breakoutSeen = sanitizeBool(raw.breakoutSeen);
   const gateInterrogated = sanitizeBool(raw.gateInterrogated);
+  const gateWarned = sanitizeBool(raw.gateWarned);
+  const edictRejectedSeen = sanitizeBool(raw.edictRejectedSeen);
   let bossDefeated = sanitizeBool(raw.bossDefeated);
   let jiangfeiForm = sanitizeBool(raw.jiangfeiForm);
   const completed = sanitizeBool(raw.completed);
@@ -244,6 +252,8 @@ export function sanitizeKunningSnapshot(value: unknown): KunningSnapshotV1 {
     puzzleRuleVersion: KUNNING_PUZZLE_RULE_VERSION,
     breakoutSeen,
     gateInterrogated,
+    gateWarned,
+    edictRejectedSeen,
     bossDefeated,
     jiangfeiForm,
     completed,
@@ -277,6 +287,8 @@ export function readKunningState(run: RunStateV1): KunningState {
     puzzleRuleVersion: snapshot.puzzleRuleVersion,
     breakoutSeen: snapshot.breakoutSeen,
     gateInterrogated: snapshot.gateInterrogated,
+    gateWarned: snapshot.gateWarned,
+    edictRejectedSeen: snapshot.edictRejectedSeen,
     bossDefeated: snapshot.bossDefeated,
     jiangfeiForm: snapshot.jiangfeiForm,
     completed: snapshot.completed,

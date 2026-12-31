@@ -140,10 +140,13 @@ describe('坤宁宫剧本节拍时间线（纯逻辑）', () => {
   it('台词与 beats 的一致性在各段全局行号偏移上正确', () => {
     const steps = buildKunningTimelineSteps(KUNNING_SCRIPT.clueFound);
     const lineSteps = steps.filter((s) => s.kind === 'lines');
-    // clueFound 尾部 waterMurmur+poolReveal 并行成一组在 clueFound-4 之前
-    const lastLine = lineSteps[lineSteps.length - 1];
-    expect(lastLine?.kind).toBe('lines');
-    expect(lastLine?.kind === 'lines' && lastLine.firstScriptLineIndex).toBe(3);
-    expect(lastLine?.kind === 'lines' && lastLine.lines[0]?.systemNote).toBe(true);
+    // clueFound 3 句连成一组，之后 waterMurmur+poolReveal 尾部 cue 收尾（系统黄字已删除）
+    expect(lineSteps).toHaveLength(1);
+    const group = lineSteps[0];
+    expect(group?.kind).toBe('lines');
+    expect(group?.kind === 'lines' && group.firstScriptLineIndex).toBe(0);
+    expect(group?.kind === 'lines' && group.lines.length).toBe(3);
+    expect(group?.kind === 'lines' && group.lines.every((line) => line.systemNote !== true)).toBe(true);
+    expect(steps[steps.length - 1]?.kind).toBe('cue-group');
   });
 });

@@ -6,7 +6,6 @@ import type { DialogueLine } from '../src/story/dialogue';
 import { reducePortraitForLine } from '../src/story/portraits';
 import { KunningBeatTimeline } from '../src/world/kunning-beat-timeline';
 import {
-  KUNNING_EDICT_REJECT_COOLDOWN_MS,
   planKunningSegment,
   shouldTriggerKunningEdictRejected,
 } from '../src/world/kunning-script-cues';
@@ -155,7 +154,7 @@ describe('坤宁宫闪回全屏 CG：逐行同步与任意跳过点收敛', () =
   });
 });
 
-describe('带无玺废谕去养心殿被拒：纯逻辑 latch 不连弹、不占 gateInterrogated', () => {
+describe('带无玺废谕去养心殿被拒：只首次触发一次、不占 gateInterrogated', () => {
   const base = {
     edictClue: true,
     jiangfeiForm: false,
@@ -163,31 +162,25 @@ describe('带无玺废谕去养心殿被拒：纯逻辑 latch 不连弹、不占
     disguised: false,
     inRange: true,
     busy: false,
-    nowMs: 0,
-    lastRejectedAtMs: -1,
+    rejectedSeen: false,
   };
 
-  it('自动靠近每次到访只播 1 次：贴门站 120 秒绝不按计时循环重播；离开后重新到访可再播一次；手动交互 45s 冷却', () => {
-    expect(KUNNING_EDICT_REJECT_COOLDOWN_MS).toBe(45_000);
+  it('只在第一次到访触发一次：贴门站 120 秒、离开再回、手动交互都不再重播', () => {
     expect(shouldTriggerKunningEdictRejected(base)).toBe(true);
 
-    // 模拟玩家贴门不动站 120 秒（每 100ms 检查一次，触发后更新 lastRejectedAtMs，自动靠近 forceInteract:false）
-    let last = -1;
+    // 模拟玩家贴门不动站 120 秒（每 100ms 检查一次，触发后写 rejectedSeen 落盘）
+    let rejectedSeen = false;
     const fired: number[] = [];
     for (let t = 0; t <= 120_000; t += 100) {
-      if (shouldTriggerKunningEdictRejected({ ...base, nowMs: t, lastRejectedAtMs: last, forceInteract: false })) {
+      if (shouldTriggerKunningEdictRejected({ ...base, rejectedSeen })) {
         fired.push(t);
-        last = t;
+        rejectedSeen = true;
       }
     }
     expect(fired).toEqual([0]);
 
-    // 玩家离开偏门圈（场景重置 lastEdictRejectedAt = -1）再走近：允许再播一次
-    expect(shouldTriggerKunningEdictRejected({ ...base, nowMs: 125_000, lastRejectedAtMs: -1, forceInteract: false })).toBe(true);
-
-    // 手动按交互：45s 冷却内不重播，满 45s 可主动重播
-    expect(shouldTriggerKunningEdictRejected({ ...base, nowMs: 44_999, lastRejectedAtMs: 0, forceInteract: true })).toBe(false);
-    expect(shouldTriggerKunningEdictRejected({ ...base, nowMs: 45_000, lastRejectedAtMs: 0, forceInteract: true })).toBe(true);
+    // 离开再回来 / 手动交互：都不再重播（只首次触发一次）
+    expect(shouldTriggerKunningEdictRejected({ ...base, rejectedSeen: true })).toBe(false);
   });
 
   it('手谕图样卡在 clueFound 整段（含小白讲解第 2–4 句）不被中途销毁，且提供随时回看入口', () => {
@@ -266,15 +259,15 @@ describe('带无玺废谕去养心殿被拒：纯逻辑 latch 不连弹、不占
     expect(shouldTriggerKunningEdictRejected({ ...base, edictClue: false })).toBe(false);
   });
 
-  it('场景接线：latch 在 init 复位、播时不写 gateInterrogated、不改 state 字段写档；段内说话人已登记', () => {
-    expect(sceneSource).toContain('this.lastEdictRejectedAt = -1');
+  it('场景接线：rejectedSeen 落盘后再不重播、播时不写 gateInterrogated；段内说话人已登记', () => {
+    expect(sceneSource).toContain('state.edictRejectedSeen = true');
     const fnStart = sceneSource.indexOf('private tryEdictRejected(');
     const fnEnd = sceneSource.indexOf('private completeGatePass(', fnStart);
     expect(fnStart).toBeGreaterThan(0);
     expect(fnEnd).toBeGreaterThan(fnStart);
     const fnBody = sceneSource.slice(fnStart, fnEnd);
     expect(fnBody).not.toContain('gateInterrogated = true');
-    expect(fnBody).not.toContain('commitStateNow');
+    expect(fnBody).toContain('rejectedSeen: state.edictRejectedSeen === true');
     expect(fnBody).toContain('this.startScript(\'gateEdictRejected\')');
     expect(sceneSource).toContain("this.startScript('gateInterrogate'");
     expect(sceneSource).toContain('state.gateInterrogated = true');

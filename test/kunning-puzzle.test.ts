@@ -64,6 +64,7 @@ function guideInputOf(state: KunningPuzzleState): KunningGuideInputState {
     breakoutSeen: state.breakoutSeen === true,
     barrierSeen: state.barrierSeen === true,
     gateInterrogated: state.gateInterrogated === true,
+    gateWarned: state.gateWarned === true,
   };
 }
 
@@ -428,14 +429,14 @@ describe('坤宁宫阶段映射与 HUD 目标行', () => {
       expect(objective.length).toBeGreaterThan(0);
     }
     expect(KUNNING_OBJECTIVES).toEqual({
-      findClue: '前往养心殿偏门外巷偷袭落单太监借行头，再去偏门探查门禁',
-      edict: '前往东宫墙外巷的废谕堆翻看手谕',
-      fountain: '回前庭莲池，按手谕上的朱线箭头转动四尊石狮引水入池',
-      barrier: '查看正殿内门的心防',
-      boss: '前往正殿内门迎战蒋妃',
+      findClue: '去东北边的养心殿偏门看看',
+      edict: '去东边墙外看看那些废纸',
+      fountain: '回前庭莲池，看看那四尊石狮',
+      barrier: '四狮引水已成，去正殿内门',
+      boss: '四狮引水已成，去正殿内门',
       form: '接过蒋妃的样貌，稳住这具化身',
-      gate: '以蒋妃身份前往东北方向的养心殿偏门',
-      done: '坤宁宫已探索完成，仍可回走，也可返回慈宁宫。',
+      gate: '以蒋妃的样子去养心殿偏门',
+      done: '养心殿待续，可继续探索坤宁宫',
     });
   });
 
@@ -487,19 +488,20 @@ describe('坤宁宫阶段映射与 HUD 目标行', () => {
 
     // 关键引导分支的具体句子（不走旧 KUNNING_OBJECTIVES 粗映射）。
     const initial = { ...newKunningState() };
-    expect(kunningAutoObjective(initial)).toBe(
-      '前往东北养心殿偏门外的巷道，从背后偷袭落单太监借行头',
+    expect(kunningAutoObjective(initial)).toBe('去东北边的养心殿偏门看看');
+    expect(kunningAutoObjective({ ...initial, gateWarned: true })).toBe(
+      '弄一身太监行头，好混进偏门',
     );
     expect(kunningAutoObjective(initial, true)).toBe(
-      '趁太监行头未散（10 秒），前往东北方向的养心殿偏门',
+      '趁行头未散，前往养心殿偏门',
     );
     // 突围后即使没伪装也指去正殿内门，不再停在偏门。
     expect(kunningAutoObjective({ ...initial, breakoutSeen: true, gateInterrogated: true })).toBe(
-      '去坤宁宫正殿内门看看（寻找蒋妃的踪迹）',
+      '去找坤宁宫的蒋妃娘娘',
     );
-    // 撞心防后去西墙偷听。
+    // 撞心防后只给文字找线索（无箭头），不再直接点西墙偷听。
     expect(kunningAutoObjective({ ...initial, gateInterrogated: true, barrierSeen: true })).toBe(
-      '去西墙拐角偷听太监的动静，寻找开门的线索',
+      '在坤宁宫里找找打开内门的线索',
     );
     // 老档已偷听但未突围：去废谕堆而不是被卡回 Act 1。
     expect(kunningAutoObjective({ ...initial, eavesdropSeen: true })).toBe(
@@ -513,7 +515,7 @@ describe('坤宁宫阶段映射与 HUD 目标行', () => {
         edictClue: true,
         lions: [...KUNNING_LION_TARGET],
       }),
-    ).toBe('四狮引水已成，前往正殿内门迎战蒋妃');
+    ).toBe('四狮引水已成，去正殿内门');
   });
 
   it('KUNNING_NOTICES 与新水系/朱线箭头口径一致，无「圈外」「六狮」「爱心」残留', () => {

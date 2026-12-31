@@ -24,9 +24,9 @@
  * 1) southEntrance 南入口·承露夹道 [28,84]-[36,87]
  * 2) southStreet 外廓南横街 [7,74]-[57,83]
  * 3) hydrangeaCourt 西南海棠影壁院 [7,57]-[18,73]
- * 4) westAlley 西宫墙外巷·偷听角 [7,34]-[18,55]
+ * 4) westAlley 西宫墙外巷 [7,34]-[18,55]
  * 5) backlane 东南值房后巷 [46,60]-[60,72]
- * 6) edictCourt 东宫墙外巷·御笔废谕偏院 [46,36]-[60,58]
+ * 6) edictCourt 东宫墙外巷 [46,36]-[60,58]
  * 7) yangxinAlley 养心殿偏门·长夹道 [50,18]-[60,34]
  * 8) forecourt 坤宁宫前庭·外院 / 东西回廊 [21,23]-[43,60]
  * 9) poolCore 前庭核心·四狮莲池 [25,34]-[39,54]
@@ -367,9 +367,9 @@ export const KUNNING_ZONES: readonly KunningZone[] = [
   { id: 'southEntrance', title: '南入口 · 承露夹道', rect: [28, 84, 36, 87] },
   { id: 'southStreet', title: '外廓南横街', rect: [7, 74, 57, 83] },
   { id: 'hydrangeaCourt', title: '西南海棠影壁院', rect: [7, 57, 18, 73] },
-  { id: 'westAlley', title: '西宫墙外巷 · 偷听角', rect: [7, 34, 18, 55] },
+  { id: 'westAlley', title: '西宫墙外巷', rect: [7, 34, 18, 55] },
   { id: 'backlane', title: '东南值房后巷', rect: [46, 60, 60, 72] },
-  { id: 'edictCourt', title: '东宫墙外巷 · 御笔废谕偏院', rect: [46, 36, 60, 58] },
+  { id: 'edictCourt', title: '东宫墙外巷', rect: [46, 36, 60, 58] },
   { id: 'yangxinAlley', title: '养心殿偏门 · 长夹道', rect: [50, 18, 60, 34] },
   { id: 'forecourt', title: '坤宁宫前庭 · 外院 / 东西回廊', rect: [21, 23, 43, 60] },
   { id: 'poolCore', title: '前庭核心 · 四狮莲池', rect: [25, 34, 39, 54] },

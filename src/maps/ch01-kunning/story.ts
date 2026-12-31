@@ -5,13 +5,12 @@
  *   - `KUNNING_SCRIPT` 的 16 段（opening → gatePass，外加 gateEdictRejected），逐拍原样转换
  *     （台词拍保 `line`，画面拍保 `cue` token）；
  *   - 5 份废稿彩蛋 `draft-1..draft-5`（`KUNNING_DRAFT_DIALOGUES` 每组 2 句）；
- *   - 3 条顺序软门控短提示 `sequence-*`（`KUNNING_SEQUENCE_HINTS`）；
  * - triggers：以 `event` 字段为入口的 16 段播报 + 代表性 set-state 写入（openingSeen / eavesdropSeen /
  *   edictClue / barrierSeen / gateInterrogated / breakoutSeen / fountainSolvedSeen /
  *   hasWitnessedTransformation / completed）与三场战斗（battle.ch01.kunning / .gate / .boss）。
  *
- * 注：运行期的软顺序门控（`kunningGuidePlan` / 追踪箭头 / 交互优先级）仍由场景与
- * `src/map/core/kunning-guide-plan.ts` 判定；本表把「何时播哪段」先结构化，Phase 3 接入时按事件消费。
+ * 注：运行期推进是知识驱动的任意顺序（`kunningGuidePlan` / 追踪箭头 / 交互优先级由场景与
+ * `src/map/core/kunning-guide-plan.ts` 判定）；本表把「何时播哪段」先结构化，按事件消费。
  */
 import type { DialogueLine } from '../../story/dialogue';
 import type { BeatDef, MapStoryDef, ScriptDef, TriggerRuleDef } from '../../explore/types';
@@ -19,7 +18,6 @@ import {
   KUNNING_DRAFT_DIALOGUES,
   KUNNING_SCRIPT,
   KUNNING_SCRIPT_IDS,
-  KUNNING_SEQUENCE_HINTS,
 } from '../../story/ch01-kunning';
 
 function lineBeats(prefix: string, lines: readonly DialogueLine[]): BeatDef[] {
@@ -66,17 +64,7 @@ KUNNING_DRAFT_DIALOGUES.forEach((lines, index) => {
   if (beats.length > 0) KUNNING_SCRIPTS[id] = { id, beats };
 });
 
-const SEQUENCE_HINT_SCRIPTS: readonly [string, readonly DialogueLine[]][] = [
-  ['sequence-inner-before-gate', KUNNING_SEQUENCE_HINTS.innerBeforeGate],
-  ['sequence-eavesdrop-before-breakout', KUNNING_SEQUENCE_HINTS.eavesdropBeforeBreakout],
-  ['sequence-eavesdrop-before-barrier', KUNNING_SEQUENCE_HINTS.eavesdropBeforeBarrier],
-];
-for (const [id, lines] of SEQUENCE_HINT_SCRIPTS) {
-  const beats = lineBeats(id, lines);
-  if (beats.length > 0) KUNNING_SCRIPTS[id] = { id, beats };
-}
-
-/** 坤宁宫真实剧本表（16 段主剧本 + 5 废稿 + 3 顺序提示）。 */
+/** 坤宁宫真实剧本表（16 段主剧本 + 5 废稿）。 */
 export const KUNNING_SCRIPTS_MAP: Readonly<Record<string, ScriptDef>> = KUNNING_SCRIPTS;
 
 const KUNNING_TRIGGERS: readonly TriggerRuleDef[] = [
@@ -226,22 +214,11 @@ const KUNNING_TRIGGERS: readonly TriggerRuleDef[] = [
   {
     id: 'kunning-gate-edict-rejected',
     when: { field: 'event', eq: 'kunning-gate-edict-rejected' },
-    do: { type: 'play-script', script: 'gate-edict-rejected' },
-  },
-  {
-    id: 'kunning-hint-inner-before-gate',
-    when: { field: 'event', eq: 'kunning-hint-inner-before-gate' },
-    do: { type: 'play-script', script: 'sequence-inner-before-gate' },
-  },
-  {
-    id: 'kunning-hint-eavesdrop-before-breakout',
-    when: { field: 'event', eq: 'kunning-hint-eavesdrop-before-breakout' },
-    do: { type: 'play-script', script: 'sequence-eavesdrop-before-breakout' },
-  },
-  {
-    id: 'kunning-hint-eavesdrop-before-barrier',
-    when: { field: 'event', eq: 'kunning-hint-eavesdrop-before-barrier' },
-    do: { type: 'play-script', script: 'sequence-eavesdrop-before-barrier' },
+    do: [
+      { type: 'play-script', script: 'gate-edict-rejected' },
+      { type: 'set-state', key: 'edictRejectedSeen', value: true },
+    ],
+    once: true,
   },
   {
     id: 'kunning-encounter',
@@ -266,7 +243,7 @@ const KUNNING_TRIGGERS: readonly TriggerRuleDef[] = [
   },
 ];
 
-/** 坤宁宫 MapStoryDef（16 段主剧本 + 5 废稿 + 3 提示 + 代表性触发规则）。 */
+/** 坤宁宫 MapStoryDef（16 段主剧本 + 5 废稿 + 代表性触发规则）。 */
 export const KUNNING_STORY: MapStoryDef = {
   scripts: KUNNING_SCRIPTS_MAP,
   triggers: KUNNING_TRIGGERS,

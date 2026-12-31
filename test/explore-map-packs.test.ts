@@ -136,7 +136,6 @@ import {
   KUNNING_DRAFT_DIALOGUES,
   KUNNING_SCRIPT,
   KUNNING_SCRIPT_IDS,
-  KUNNING_SEQUENCE_HINTS,
 } from '../src/story/ch01-kunning';
 import {
   KUNNING_GUIDE_DEFAULT_DISGUISE_TILE,
@@ -987,7 +986,6 @@ describe('ch01-kunning 数据包真实数据', () => {
 
     const storyInteract = parseStoryInteractConfig(byId['story-interact']);
     expect(storyInteract.points.map((p) => p.id)).toEqual([
-      'eavesdrop',
       'waste',
       'draft.1',
       'draft.2',
@@ -1033,11 +1031,10 @@ describe('ch01-kunning 数据包真实数据', () => {
       expect(script?.beats).toHaveLength(KUNNING_DRAFT_DIALOGUES[index]!.length);
       expect(beatLine(script?.beats[0])).toEqual(KUNNING_DRAFT_DIALOGUES[index]![0]);
     }
-    expect(beatLine(KUNNING_STORY.scripts?.['sequence-inner-before-gate']?.beats[0])).toEqual(
-      KUNNING_SEQUENCE_HINTS.innerBeforeGate[0],
-    );
-    expect(KUNNING_STORY.scripts?.['sequence-eavesdrop-before-breakout']).toBeDefined();
-    expect(KUNNING_STORY.scripts?.['sequence-eavesdrop-before-barrier']).toBeDefined();
+    // 顺序软闸（三句超前提示）已整体删除，不再有 sequence-* 剧本。
+    expect(KUNNING_STORY.scripts?.['sequence-inner-before-gate']).toBeUndefined();
+    expect(KUNNING_STORY.scripts?.['sequence-eavesdrop-before-breakout']).toBeUndefined();
+    expect(KUNNING_STORY.scripts?.['sequence-eavesdrop-before-barrier']).toBeUndefined();
 
     const triggers = KUNNING_STORY.triggers ?? [];
     const triggerIds = triggers.map((trigger) => trigger.id);
@@ -1080,7 +1077,7 @@ describe('ch01-kunning 数据包真实数据', () => {
   it('引导阶段表由 KUNNING_GUIDE_STAGES 直接转换（目标点位全部声明，aligned → computed）', () => {
     expect(KUNNING_GUIDE.stages).toHaveLength(KUNNING_GUIDE_STAGES.length);
     expect(KUNNING_GUIDE.stages.map((stage) => stage.id)).toEqual(KUNNING_GUIDE_STAGES.map((stage) => stage.id));
-    expect(KUNNING_GUIDE.stages).toHaveLength(10);
+    expect(KUNNING_GUIDE.stages).toHaveLength(11);
     const questIds = KUNNING_GUIDE.stages.map((stage) => stage.questId);
     expect(new Set(questIds).size).toBe(questIds.length);
     const serialized = JSON.stringify(KUNNING_GUIDE.stages);

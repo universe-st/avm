@@ -14,21 +14,36 @@ import type { KunningPuzzleStage } from '../map/core/kunning-puzzle';
  */
 
 /**
- * 顶部目标行兼容表：按 `kunningPuzzleStage()` 的 8 个阶段一一对应。
- *
- * 注意：正式 HUD / 任务列表 / 追踪箭头的唯一真值是 `kunning-guide-plan.ts` 的
- * `kunningGuidePlan()`（它在本表基础上使用更精确的 10 分支句子），本表保留给
- * 旧调用与 `kunningObjectiveFor()` 兼容。
+ * 引导阶段目标句唯一真值（供 `kunning-guide-plan.ts` 各阶段直接引用）。
+ * 只说「去哪儿、为什么」，不写解法与机关答案；HUD、任务列表与追踪箭头同源。
+ */
+export const KUNNING_GUIDE_OBJECTIVES = {
+  goYangxin: '去东北边的养心殿偏门看看',
+  borrowDisguise: '弄一身太监行头，好混进偏门',
+  goYangxinDisguised: '趁行头未散，前往养心殿偏门',
+  toInnerGate: '去找坤宁宫的蒋妃娘娘',
+  findClue: '在坤宁宫里找找打开内门的线索',
+  toEdictPile: '去东边墙外看看那些废纸',
+  solveLions: '回前庭莲池，看看那四尊石狮',
+  faceBoss: '四狮引水已成，去正殿内门',
+  transformPending: '接过蒋妃的样貌，稳住这具化身',
+  passYangxin: '以蒋妃的样子去养心殿偏门',
+  completed: '养心殿待续，可继续探索坤宁宫',
+} as const;
+
+/**
+ * 旧版 8 段粗粒度阶段兼容表：全部从 `KUNNING_GUIDE_OBJECTIVES` 派生（不再维护第二套句子）。
+ * 正式 HUD / 任务列表 / 追踪箭头仍走 `kunning-guide-plan.ts` 的 `kunningGuidePlan()`。
  */
 export const KUNNING_OBJECTIVES: Readonly<Record<KunningPuzzleStage, string>> = {
-  findClue: '前往养心殿偏门外巷偷袭落单太监借行头，再去偏门探查门禁',
-  edict: '前往东宫墙外巷的废谕堆翻看手谕',
-  fountain: '回前庭莲池，按手谕上的朱线箭头转动四尊石狮引水入池',
-  barrier: '查看正殿内门的心防',
-  boss: '前往正殿内门迎战蒋妃',
-  form: '接过蒋妃的样貌，稳住这具化身',
-  gate: '以蒋妃身份前往东北方向的养心殿偏门',
-  done: '坤宁宫已探索完成，仍可回走，也可返回慈宁宫。',
+  findClue: KUNNING_GUIDE_OBJECTIVES.goYangxin,
+  edict: KUNNING_GUIDE_OBJECTIVES.toEdictPile,
+  fountain: KUNNING_GUIDE_OBJECTIVES.solveLions,
+  barrier: KUNNING_GUIDE_OBJECTIVES.faceBoss,
+  boss: KUNNING_GUIDE_OBJECTIVES.faceBoss,
+  form: KUNNING_GUIDE_OBJECTIVES.transformPending,
+  gate: KUNNING_GUIDE_OBJECTIVES.passYangxin,
+  done: KUNNING_GUIDE_OBJECTIVES.completed,
 } as const;
 
 export function kunningObjectiveFor(stage: KunningPuzzleStage): string {
@@ -39,7 +54,6 @@ export function kunningObjectiveFor(stage: KunningPuzzleStage): string {
 export const KUNNING_ACTIONS = {
   rotateLion: '转动石狮',
   readEdict: '翻看废谕',
-  listenWall: '倾听墙内',
   readMainEdict: '翻找手谕',
   readDraft: '翻看废稿',
   viewEdict: '查看手谕',
@@ -59,8 +73,8 @@ export function kunningActionLabel(id: KunningActionId): string {
 
 /** 短反馈（`ctx.notify`）。一行说完，不带键位。 */
 export const KUNNING_NOTICES = {
-  /** 未拿到手谕残页图样时转石狮：石榫被心防锁着，转不动。 */
-  lionNoClue: '石狮纹丝不动，像是被无形的东西锁着。',
+  /** 未拿到手谕残页图样时转石狮：底座刻着「奉谕引泉」，水口认谕不认人。 */
+  lionNoClue: '石狮底座刻着「奉谕引泉」四个字。水口像是认谕不认人。',
   lionMisaligned: '狮口的水洒在岸边青砖上，没有流进莲池。',
   lionAligned: '水柱稳稳注进莲池，这道水引对了。',
   lionLocked: '四狮引水已定住，莲池清波不息。',
@@ -81,8 +95,6 @@ export const KUNNING_NOTICES = {
   chestFailed: '开箱保存失败，请重试',
   returnCining: '回到慈宁宫北门。',
   completedStillExplore: '坤宁宫仍可自由探索；前方养心殿待续。',
-  /** 未偷听就翻废稿堆：给明确指引而不是静默 return。 */
-  needEavesdropFirst: '现在乱翻这些废纸也没用，先去西墙附近探探宫里的口风。',
   /** 未借到太监行头靠近偏门。 */
   yangxinNeedDisguise: '门岗盘查极严，先借一身太监行头再靠近偏门。',
   /** 门岗受阻后仍靠近未开的偏门。 */

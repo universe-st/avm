@@ -3,7 +3,8 @@
  *
  * - 机关能力：lion-rotation / lion-waterway（direct 直入池）/ palace-gate（正殿内门 + 养心殿偏门）/
  *   barrier（正殿内门心防光膜）/ exit-gate（养心殿偏门去向）；
- * - 通用能力：garden / enemies / chests / story-interact（废谕堆、5 废稿、偷听角、内门、偏门、回慈宁宫）。
+ * - 通用能力：garden / enemies / chests / story-interact（废谕堆、5 废稿、内门、偏门、回慈宁宫）。
+ *   西宫墙外巷的闲话改为靠近自动听见（不占交互键，故不在 story-interact 里）。
  *
  * `palace-gate` 的数值来自 `src/world/kunning-puzzles.ts` 的 `KUNNING_PALACE_GATE_CONFIG`
  * （该模块顶层带 Phaser，故这里以同值常量复刻；单测与 `KUNNING_PALACE_GATE_CONFIG` 对拍）。
@@ -55,18 +56,10 @@ export const KUNNING_PALACE_GATE_CONFIG_MIRROR = {
 /** 交互半径（场景 `src/scenes/ch01-kunning-scene.ts` 的 REACH 常量 × 格宽）。 */
 const GATE_REACH_TILES = 2.4;
 const INNER_REACH_TILES = 2.3;
-const EAVESDROP_REACH_TILES = 2.2;
 const PAPER_PILE_REACH_TILES = 1.85;
 const CINING_RETURN_REACH_TILES = 1.5;
 
 const STORY_INTERACT_POINTS = [
-  {
-    id: 'eavesdrop',
-    point: 'eavesdrop',
-    radius: EAVESDROP_REACH_TILES * KUNNING_TILE_SIZE,
-    label: KUNNING_ACTIONS.listenWall,
-    script: 'eavesdrop',
-  },
   ...KUNNING_PAPER_PILES.map((pile) => ({
     id: pile.id,
     point: pile.kind === 'edict' ? 'paperPileWaste' : `draft${(pile.draftIndex ?? 0) + 1}`,

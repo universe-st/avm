@@ -223,9 +223,9 @@ export const STAGE_CATALOG: readonly StageDef[] = [
       'ch01.kunning',
     ],
     description:
-      '64×88 坤宁宫宫苑（96 设计 px 一格）：南入口承露夹道、外廓南横街、西南海棠影壁院、西宫墙外巷偷听角、'
-      + '东南值房后巷、东宫墙外巷御笔废谕偏院、养心殿偏门长夹道、前庭外院与东西回廊、前庭双莲池御桥与四狮引泉、正殿内门。'
-      + '六幕剧本：借太监行头→偏门盘问突围→正殿心防撞见蒋妃未现→西墙偷听→废谕堆手谕朱笔引泉图样（可随时回看）→'
+      '64×88 坤宁宫宫苑（96 设计 px 一格）：南入口承露夹道、外廓南横街、西南海棠影壁院、西宫墙外巷、'
+      + '东南值房后巷、东宫墙外巷、养心殿偏门长夹道、前庭外院与东西回廊、前庭双莲池御桥与四狮引泉、正殿内门。'
+      + '六幕剧本：偏门拦问→借太监行头→盘问突围→正殿心防→宫苑线索（西墙闲话 / 东巷废纸）→手谕朱笔引泉图样→'
       + '四狮朝池引水入池→水汇/心防碎/朱门开/蒋妃现身→蒋妃 Boss→背刺化形变蒋妃稳态→以蒋妃身份过养心殿门禁（养心殿待续）。'
       + 'phase=opening|explore|eavesdrop|edict|barrier|gate|fountain|boss|form|done，'
       + 'spot 为验收落点；预览不写存档。',
@@ -233,7 +233,7 @@ export const STAGE_CATALOG: readonly StageDef[] = [
     options: [
       {
         name: 'phase',
-        description: 'opening（1-A 初抵）/ explore（默认）/ eavesdrop（偷听角）/ edict（废谕院）/ barrier（正殿内门心防）/ gate（偏门）/ fountain（四狮引泉池）/ boss（Boss 前，已通四狮）/ form（蒋妃形态）/ done（门禁完成后）',
+        description: 'opening（1-A 初抵）/ explore（默认）/ eavesdrop（西宫墙外巷）/ edict（东宫墙外巷）/ barrier（正殿内门心防）/ gate（偏门）/ fountain（四狮引泉池）/ boss（Boss 前，已通四狮）/ form（蒋妃形态）/ done（门禁完成后）',
         example: 'explore',
       },
       {

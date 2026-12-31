@@ -145,11 +145,6 @@ function zhengMemory(text: string, emo?: PortraitEmotion): DialogueLine {
     : { speaker: '郑卿（回忆）', text, portraitEmotion: emo };
 }
 
-/** 黄色系统提示行：不显示说话人、不挂立绘。 */
-function systemNote(text: string): DialogueLine {
-  return { speaker: '系统', text, systemNote: true };
-}
-
 /** 特写字幕/旁白行（不挂立绘）。 */
 function narration(text: string): DialogueLine {
   return { speaker: '旁白', text };
@@ -236,40 +231,38 @@ function buildSegment(id: KunningScriptId, beats: readonly KunningBeat[]): Kunni
  * 六幕核心 15 段 + 门岗废谕被拒小段共 16 段的完整剧本节拍。
  *
  * 句数口径（`lineCount` 含系统提示与特写字幕；`dialogueCount` 只算角色对白/内心）：
- * - 1-A `opening` 4 行（3 对白 + 1 系统提示）
- * - 1-B `gateUnmasked` 2 行（2 对白）
+ * - 1-A `opening` 3 行（3 对白）
+ * - 1-B `gateUnmasked` 4 行（4 对白）
  * - 1-C `gateInterrogate` 6 行（6 对白；`disguise-burst` 在「忘、忘带了……」之后、「妖人假冒内侍！」之前）
  * - 1-D `gateRetreat` 3 行（3 对白；画面描述是 `guards-surge` + `retreat-swirl` 两个 cue，不写成旁白）
  * - 2-A `escapeReturn` 3 行（3 对白）
  * - 2-B `barrier` 6 行（6 对白）
- * - 3-A `eavesdrop` 5 行（4 对白/内心 + 1 系统提示）
+ * - 3-A `eavesdrop` 4 行（4 对白/内心）
  * - 3-B `edictPile` 7 行（5 对白/内心 + 2 条废稿特写字幕；回忆两句带全屏 CG）
- * - 3-C `clueFound` 4 行（3 对白 + 1 系统提示；朱笔引泉图样只讲读图规则不报方位答案）
+ * - 3-C `clueFound` 3 行（3 对白；朱笔引泉图样只讲读图规则不报方位答案）
  * - 4-A `fountainIntro` 4 行（4 对白）
  * - 4-B `fountainSolved` 7 行（7 对白：周全 happy + 蒋妃 4 句 + 周全 shocked/awkward）
  * - 5-A `bossTalkA` 4 行（4 对白）
  * - 5-B `bossTalkB` 6 行（6 对白；中间 `resolve-grip` cue）
- * - 5-C `bossFinish` 4 行（3 对白 + 1 系统提示）
- * - 6-A `gatePass` 8 行（7 对白/内心 + 1 系统提示）
+ * - 5-C `bossFinish` 4 行（4 对白）
+ * - 6-A `gatePass` 7 行（7 对白/内心）
  * - 补充 `gateEdictRejected` 4 行（4 对白：拿无玺废谕去养心殿门岗被怼，不写 `gateInterrogated`）
  */
 export const KUNNING_SCRIPT: Readonly<Record<KunningScriptId, KunningScriptSegment>> = {
   // ---------------------------------------------------------------- 第 1 幕
   opening: buildSegment('opening', [
     cueBeat('opening-cue-open', KUNNING_CUES.openEyes),
-    say('opening-1', zhou('坤宁宫……养心殿还得往东绕。', 'frown')),
+    say('opening-1', zhou('坤宁宫……老郑说的养心殿，就在东北边。', 'frown')),
     say('opening-2', xiaobai('提醒：附近有巡逻幻影，你这身校服太扎眼。', 'thinking')),
-    say('opening-3', zhou('先找个落单太监借身行头，再去瞧瞧老郑。')),
-    say(
-      'opening-4',
-      systemNote('提示：太监行头只能维持 10 秒。去东北偏门外巷背刺落单太监借衣，趁伪装未散去偏门。'),
-    ),
+    say('opening-3', zhou('先在宫里转转。怎么混进养心殿，看看再说。')),
   ]),
 
   gateUnmasked: buildSegment('gateUnmasked', [
     cueBeat('gateUnmasked-cue-spear', KUNNING_CUES.gateCrossSpear),
     say('gateUnmasked-1', jinwu('站住！什么人？穿成这样也敢往养心殿闯？')),
-    say('gateUnmasked-2', zhou('（好凶……得先换身太监衣裳才过得去。）', 'awkward')),
+    say('gateUnmasked-2', zhou('（好凶……硬闯是闯不进去了。）', 'awkward')),
+    say('gateUnmasked-3', zhou('（得弄身太监的衣裳，才好混过去。）', 'frown')),
+    say('gateUnmasked-4', xiaobai('建议：附近有落单的太监巡逻。借一身行头，别声张。', 'thinking')),
   ]),
 
   gateInterrogate: buildSegment('gateInterrogate', [
@@ -323,9 +316,9 @@ export const KUNNING_SCRIPT: Readonly<Record<KunningScriptId, KunningScriptSegme
     say('barrier-4', zhou('那怎么才能过去？')),
     say(
       'barrier-5',
-      xiaobai('顺应梦主给这道门定下的规则，它才会自己打开。建议：在附近寻找线索。'),
+      xiaobai('顺应梦主给这道门定下的规矩，它才会自己打开。建议：看看这座宫苑里，有什么地方不合常理。'),
     ),
-    say('barrier-6', zhou('行，墙外转转。', 'frown')),
+    say('barrier-6', zhou('行，四处看看。', 'frown')),
   ]),
 
   // ---------------------------------------------------------------- 第 3 幕
@@ -338,7 +331,6 @@ export const KUNNING_SCRIPT: Readonly<Record<KunningScriptId, KunningScriptSegme
     ),
     say('eavesdrop-3', eunuchA('写废了的就扔到东边墙外，都堆成小山了。')),
     say('eavesdrop-4', zhou('（隔几天一道手谕……写废的还扔在东墙外？）', 'frown')),
-    say('eavesdrop-5', systemNote('前往东宫墙外巷的废谕堆查看。')),
   ]),
 
   edictPile: buildSegment('edictPile', [
@@ -389,13 +381,12 @@ export const KUNNING_SCRIPT: Readonly<Record<KunningScriptId, KunningScriptSegme
     say(
       'clueFound-3',
       zhou(
-        '老郑把开门法子画在写废的草稿背面，连个玉玺大印都没有——怪不得那帮太监天天被废纸糊弄！门岗根本不认这玩意儿，可前庭那几头狮子认！',
-        'happy',
+        '老郑把开门法子画在写废的草稿背面，连个玉玺大印都没有——他这是怕被人看懂，还是压根没打算让谁看懂？',
+        'frown',
       ),
     ),
     cueBeat('clueFound-cue-water', KUNNING_CUES.waterMurmur),
     cueBeat('clueFound-cue-pool', KUNNING_CUES.poolReveal),
-    say('clueFound-4', systemNote('回到坤宁宫前庭莲池，按手谕上的朱线箭头转动四尊石狮，引水入池。')),
   ]),
 
   // ---------------------------------------------------------------- 第 4 幕
@@ -494,10 +485,7 @@ export const KUNNING_SCRIPT: Readonly<Record<KunningScriptId, KunningScriptSegme
       xiaobai('确认：核心身份节点拟态完成。此形态为稳态结构，进入养心殿前不会自动解除。'),
     ),
     say('bossFinish-3', jiangfeiForm('那还等什么？走，去养心殿！')),
-    say(
-      'bossFinish-4',
-      systemNote('已获得蒋妃的稳态样貌。以「蒋妃」身份前往东北方向的养心殿偏门。'),
-    ),
+    say('bossFinish-4', xiaobai('此形态可通行养心殿偏门。保持身份，别露破绽。', 'thinking')),
   ]),
 
   // ---------------------------------------------------------------- 第 6 幕
@@ -515,7 +503,6 @@ export const KUNNING_SCRIPT: Readonly<Record<KunningScriptId, KunningScriptSegme
       xiaobai('提醒：偏门禁制已解除。前方养心殿深处尚未探明，保持身份行迹，谨慎前行。'),
     ),
     say('gatePass-7', jiangfeiForm('（老郑，我来了。）')),
-    say('gatePass-8', systemNote('养心殿偏门已通过。前方养心殿尚未开放，可继续探索坤宁宫或返回慈宁宫。')),
     cueBeat('gatePass-cue-fade', KUNNING_CUES.fadeWhite),
   ]),
 
@@ -528,7 +515,7 @@ export const KUNNING_SCRIPT: Readonly<Record<KunningScriptId, KunningScriptSegme
       'gateEdictRejected-3',
       jinwu('通融个鬼！连个御玺印都没有，背面还画着鬼画符——这也配叫手谕？门岗只认盖御玺的正本，再不滚连你一块儿拿下！'),
     ),
-    say('gateEdictRejected-4', zhou('（白搭，门岗只认正本。看来直接递废纸敲门这条路是走不通了。）', 'frown')),
+    say('gateEdictRejected-4', zhou('（废纸不认……门岗只认盖了御玺的正本。）', 'frown')),
   ]),
 };
 
@@ -559,22 +546,6 @@ export const KUNNING_DRAFT_DIALOGUES: readonly (readonly DialogueLine[])[] = [
     zhou('满院的花都指给她看……老郑，你也就只敢在纸上想想。', 'frown'),
   ],
 ] as const;
-
-/**
- * 六幕顺序软门控短提示（仿慈宁宫 `forwardBlock`：运行时段、不写任何进度 flag、离开触发圈重新武装，站着不连弹）。
- * 用周全内心独白一句说清「为什么现在先去别处」，视野与白雾不写进台词。
- */
-export const KUNNING_SEQUENCE_HINTS = {
-  innerBeforeGate: [
-    zhou('（内门那道心防邪门得很，先别硬撞——去东北养心殿偏门看看守卫怎么放行的。）', 'frown'),
-  ],
-  eavesdropBeforeBreakout: [
-    zhou('（墙那边有动静……先记着地方。去东北偏门摸清门禁回来，再听不迟。）', 'frown'),
-  ],
-  eavesdropBeforeBarrier: [
-    zhou('（刚甩开偏门守卫，先去看看坤宁宫正殿内门怎么回事，再来听这处墙角。）', 'frown'),
-  ],
-} as const;
 
 export const KUNNING_SCRIPT_META: Readonly<Record<KunningScriptId, KunningScriptMeta>> =
   Object.fromEntries(

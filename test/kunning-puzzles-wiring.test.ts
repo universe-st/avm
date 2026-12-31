@@ -166,8 +166,9 @@ describe('坤宁宫机关场景接线护栏', () => {
     expect(scene).toMatch(/openInnerGate\(true,\s*\{\s*playSound:\s*true\s*\}\)/);
   });
 
-  it('偷听 → 废谕 → 手谕：状态顺序门控且不可重复领手谕', () => {
-    expect(scene).toMatch(/if\s*\(!state\.eavesdropSeen\)[\s\S]{0,320}this\.startScript\('eavesdrop'/);
+  it('偷听 → 废谕 → 手谕：知识驱动、任意顺序且不可重复领手谕', () => {
+    expect(scene).toMatch(/if\s*\(!state\.eavesdropSeen && !state\.edictClue\)[\s\S]{0,260}this\.startScript\('eavesdrop'/);
+    expect(scene).not.toContain('needEavesdropFirst');
     expect(scene).toContain("this.startScript('edictPile'");
     expect(scene).toContain("this.startScript('clueFound'");
     expect(scene).toMatch(/if\s*\(this\.state\.edictClue\)[\s\S]{0,200}return;/);

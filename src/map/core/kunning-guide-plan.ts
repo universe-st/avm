@@ -1,4 +1,4 @@
-import { KUNNING_OBJECTIVES } from '../../story/kunning-text';
+import { KUNNING_GUIDE_OBJECTIVES } from '../../story/kunning-text';
 import { KUNNING_POINTS } from '../rooms/ch01-kunning';
 import {
   resolveGuidePlan,
@@ -11,16 +11,18 @@ import {
  * 坤宁宫 HUD 目标、任务列表与追踪箭头的**唯一真值**（纯函数、无 Phaser、不碰存档）。
  *
  * 结构：通用的 `GuideStageDef[]` 声明式阶段表 `KUNNING_GUIDE_STAGES` + `resolveGuidePlan`；
- * 数组顺序即优先级（从高到低），每条阶段的条件、文案、任务 id、目标点与旧 10 分支 if 链逐字一致：
+ * 数组顺序即优先级（从高到低）。推进只认「玩家知道了什么」（知识驱动，任意顺序可走通）：
  * 1. `completed` → `completed`（自由探索，指向返回慈宁宫，可选）
- * 2. `jiangfeiForm` → `pass-yangxin-as-jiangfei`（以蒋妃身份前往东北养心殿偏门）
+ * 2. `jiangfeiForm` → `pass-yangxin-as-jiangfei`（以蒋妃的样子去养心殿偏门）
  * 3. `bossDefeated`（未变身）→ `transform-pending`（接过蒋妃样貌的过渡句）
- * 4. `edictClue && aligned` → `face-boss`（四狮引水已成，去正殿内门迎战蒋妃）
- * 5. `edictClue && !aligned` → `solve-lions`（回前庭莲池按朱线箭头转四狮）
- * 6. `eavesdropSeen && !edictClue` → `to-edict-pile`（去东宫墙外巷废谕堆翻手谕）
- * 7. `barrierSeen && !eavesdropSeen` → `to-eavesdrop`（去西墙拐角偷听）
- * 8. `(breakoutSeen || gateInterrogated) && !barrierSeen` → `to-inner-gate`（去正殿内门看看）
- * 9. 初始 Act 1（未突围、未撞心防）：`!disguised` → `borrow-disguise`；`disguised` → `go-yangxin-disguised`
+ * 4. `edictClue && aligned` → `face-boss`（四狮引水已成，去正殿内门）
+ * 5. `edictClue` → `solve-lions`（回前庭莲池看四尊石狮）
+ * 6. `eavesdropSeen && !edictClue` → `to-edict-pile`（去东边墙外看看那些废纸）
+ * 7. `barrierSeen && !edictClue && !eavesdropSeen` → `find-clue`（**无追踪箭头**，只给文字）
+ * 8. `(breakoutSeen || gateInterrogated)` → `to-inner-gate`（去找坤宁宫的蒋妃娘娘）
+ * 9. `disguised` → `go-yangxin-disguised`（趁行头未散，前往养心殿偏门）
+ * 10. `gateWarned` → `borrow-disguise`（弄一身太监行头，好混进偏门；箭头只指巷口，不点具体太监）
+ * 11. 兜底（初入坤宁宫）→ `go-yangxin`（去东北边的养心殿偏门看看）
  */
 
 export interface KunningGuideInputState {
@@ -33,19 +35,22 @@ export interface KunningGuideInputState {
   readonly breakoutSeen?: boolean;
   readonly barrierSeen: boolean;
   readonly gateInterrogated: boolean;
+  /** 1-B 门岗拦下（已看过守卫盘问）之后置真：引导从「去偏门看看」切到「弄一身行头」。 */
+  readonly gateWarned?: boolean;
 }
 
 export type KunningGuideKey =
-  | 'borrow-disguise'
-  | 'go-yangxin-disguised'
-  | 'to-inner-gate'
-  | 'to-eavesdrop'
-  | 'to-edict-pile'
-  | 'solve-lions'
-  | 'face-boss'
-  | 'transform-pending'
+  | 'completed'
   | 'pass-yangxin-as-jiangfei'
-  | 'completed';
+  | 'transform-pending'
+  | 'face-boss'
+  | 'solve-lions'
+  | 'to-edict-pile'
+  | 'find-clue'
+  | 'to-inner-gate'
+  | 'go-yangxin-disguised'
+  | 'borrow-disguise'
+  | 'go-yangxin';
 
 export interface KunningGuidePlan extends ResolvedGuideStage<KunningGuideKey> {
   readonly key: KunningGuideKey;
@@ -59,10 +64,12 @@ export interface KunningGuidePlan extends ResolvedGuideStage<KunningGuideKey> {
   readonly targetPoint: readonly [number, number];
   /** 任务目标地点名。 */
   readonly targetLabel: string;
+  /** 为真时 HUD 与任务面板不画追踪箭头（`find-clue`：找线索阶段只给文字）。 */
+  readonly noArrow?: boolean;
 }
 
 /**
- * `kunningAutoObjective` 未显式传 `disguiseTile` 时的参考格：偏门外长夹道 `[56,26]`，
+ * `borrow-disguise` 的目标参考格：偏门外长夹道 `[56,26]`（巷口，不指向任何一个巡逻太监）。
  * 位于养心殿偏门 `[56,20]` 南侧巷道内、地图东北象限。
  */
 export const KUNNING_GUIDE_DEFAULT_DISGUISE_TILE: readonly [number, number] = [
@@ -77,15 +84,17 @@ export interface KunningGuideContext extends KunningGuideInputState {
   readonly bossDefeatedResumeTile?: readonly [number, number];
 }
 
+const G = KUNNING_GUIDE_OBJECTIVES;
+
 /**
  * 坤宁宫阶段声明表（唯一真值；数组顺序即优先级，先命中先返回）。
- * 最后一条 `borrow-disguise` 的 `when` 恒真，作为兜底阶段。
+ * 最后一条 `go-yangxin` 的 `when` 恒真，作为兜底阶段。
  */
 export const KUNNING_GUIDE_STAGES: readonly GuideStageDef<KunningGuideContext, KunningGuideKey>[] = [
   {
     id: 'completed',
     when: { field: 'completed', eq: true },
-    objective: KUNNING_OBJECTIVES.done,
+    objective: G.completed,
     questId: 'q.kunning.free-roam',
     questTitle: '坤宁宫 · 自由探索',
     targetPoint: KUNNING_POINTS.ciningReturn,
@@ -94,16 +103,16 @@ export const KUNNING_GUIDE_STAGES: readonly GuideStageDef<KunningGuideContext, K
   {
     id: 'pass-yangxin-as-jiangfei',
     when: { field: 'jiangfeiForm', eq: true },
-    objective: KUNNING_OBJECTIVES.gate,
+    objective: G.passYangxin,
     questId: 'q.kunning.gate',
-    questTitle: '坤宁宫 · 蒋妃通行',
+    questTitle: '坤宁宫 · 出宫',
     targetPoint: KUNNING_POINTS.yangxinGate,
     targetLabel: '养心殿偏门',
   },
   {
     id: 'transform-pending',
     when: { field: 'bossDefeated', eq: true },
-    objective: KUNNING_OBJECTIVES.form,
+    objective: G.transformPending,
     questId: 'q.kunning.form',
     questTitle: '坤宁宫 · 蒋妃化身',
     targetPoint: (ctx) => ctx.bossDefeatedResumeTile ?? [32, 50],
@@ -117,38 +126,38 @@ export const KUNNING_GUIDE_STAGES: readonly GuideStageDef<KunningGuideContext, K
         { field: 'aligned', eq: true },
       ],
     },
-    objective: '四狮引水已成，前往正殿内门迎战蒋妃',
+    objective: G.faceBoss,
     questId: 'q.kunning.boss',
-    questTitle: '坤宁宫 · 迎战蒋妃',
+    questTitle: '坤宁宫 · 见蒋妃',
     targetPoint: KUNNING_POINTS.innerGate,
     targetLabel: '正殿内门',
   },
   {
     id: 'solve-lions',
     when: { field: 'edictClue', eq: true },
-    objective: KUNNING_OBJECTIVES.fountain,
+    objective: G.solveLions,
     questId: 'q.kunning.fountain',
-    questTitle: '坤宁宫 · 四狮引水',
+    questTitle: '坤宁宫 · 引泉',
     targetPoint: KUNNING_POINTS.frontPoolCenter,
     targetLabel: '前庭莲池',
   },
   {
     id: 'to-edict-pile',
     when: { field: 'eavesdropSeen', eq: true },
-    objective: KUNNING_OBJECTIVES.edict,
+    objective: G.toEdictPile,
     questId: 'q.kunning.edict',
-    questTitle: '坤宁宫 · 翻看手谕',
+    questTitle: '坤宁宫 · 找线索',
     targetPoint: KUNNING_POINTS.wastePile,
-    targetLabel: '废谕堆',
+    targetLabel: '东墙外废纸堆',
   },
   {
-    id: 'to-eavesdrop',
+    id: 'find-clue',
     when: { field: 'barrierSeen', eq: true },
-    objective: '去西墙拐角偷听太监的动静，寻找开门的线索',
-    questId: 'q.kunning.eavesdrop',
-    questTitle: '坤宁宫 · 西墙偷听',
-    targetPoint: KUNNING_POINTS.eavesdrop,
-    targetLabel: '西墙拐角',
+    objective: G.findClue,
+    questId: 'q.kunning.clue',
+    questTitle: '坤宁宫 · 找线索',
+    targetPoint: KUNNING_POINTS.frontPoolCenter,
+    targetLabel: '宫苑',
   },
   {
     id: 'to-inner-gate',
@@ -158,29 +167,38 @@ export const KUNNING_GUIDE_STAGES: readonly GuideStageDef<KunningGuideContext, K
         { field: 'gateInterrogated', eq: true },
       ],
     },
-    objective: '去坤宁宫正殿内门看看（寻找蒋妃的踪迹）',
+    objective: G.toInnerGate,
     questId: 'q.kunning.inner-gate',
-    questTitle: '坤宁宫 · 正殿内门',
+    questTitle: '坤宁宫 · 见蒋妃',
     targetPoint: KUNNING_POINTS.innerGate,
     targetLabel: '正殿内门',
   },
   {
     id: 'go-yangxin-disguised',
     when: { field: 'disguised', eq: true },
-    objective: '趁太监行头未散（10 秒），前往东北方向的养心殿偏门',
+    objective: G.goYangxinDisguised,
     questId: 'q.kunning.disguised-gate',
-    questTitle: '坤宁宫 · 潜入偏门',
+    questTitle: '坤宁宫 · 混入偏门',
     targetPoint: KUNNING_POINTS.yangxinGate,
     targetLabel: '养心殿偏门',
   },
   {
     id: 'borrow-disguise',
-    when: { all: [] },
-    objective: '前往东北养心殿偏门外的巷道，从背后偷袭落单太监借行头',
+    when: { field: 'gateWarned', eq: true },
+    objective: G.borrowDisguise,
     questId: 'q.kunning.borrow',
-    questTitle: '坤宁宫 · 借行头',
+    questTitle: '坤宁宫 · 混入偏门',
     targetPoint: (ctx) => ctx.disguiseTile,
-    targetLabel: '偏门外太监',
+    targetLabel: '偏门外巷',
+  },
+  {
+    id: 'go-yangxin',
+    when: { all: [] },
+    objective: G.goYangxin,
+    questId: 'q.kunning.yangxin',
+    questTitle: '坤宁宫 · 养心殿偏门',
+    targetPoint: KUNNING_POINTS.yangxinGate,
+    targetLabel: '养心殿偏门',
   },
 ];
 
@@ -190,29 +208,29 @@ export const KUNNING_GUIDE_STAGES: readonly GuideStageDef<KunningGuideContext, K
 export function kunningGuidePlan(input: {
   readonly state: KunningGuideInputState;
   readonly disguised: boolean;
-  readonly disguiseTile: readonly [number, number];
+  readonly disguiseTile?: readonly [number, number];
   readonly bossDefeatedResumeTile?: readonly [number, number];
 }): KunningGuidePlan {
   const ctx: KunningGuideContext = {
     ...input.state,
     disguised: input.disguised,
-    disguiseTile: input.disguiseTile,
+    disguiseTile: input.disguiseTile ?? KUNNING_GUIDE_DEFAULT_DISGUISE_TILE,
     bossDefeatedResumeTile: input.bossDefeatedResumeTile,
   };
   const resolved = resolveGuidePlan(KUNNING_GUIDE_STAGES, ctx);
-  if (resolved !== null) return resolved;
-  const fallback = KUNNING_GUIDE_STAGES[KUNNING_GUIDE_STAGES.length - 1];
-  if (fallback === undefined) throw new Error('KUNNING_GUIDE_STAGES 缺少兜底阶段');
-  return resolveGuideStage(fallback, ctx);
+  const plan =
+    resolved ??
+    resolveGuideStage(
+      KUNNING_GUIDE_STAGES[KUNNING_GUIDE_STAGES.length - 1]!,
+      ctx,
+    );
+  return plan.key === 'find-clue' ? { ...plan, noArrow: true } : plan;
 }
 
 /**
  * 文案方向词与目标格几何的一致性护栏（纯函数，供单测与调试自检）：
- * 文字写「东北 / 西墙 / 东宫墙 / 前庭 / 正殿内门」时，`targetPoint` 必须落在对应地理方位，
+ * 文字写「东北 / 东边墙外 / 前庭 / 正殿内门」时，`targetPoint` 必须落在对应地理方位，
  * 杜绝「文字东北、箭头指西」。
- *
- * 注意 `borrow-disguise` 的 `targetPoint` 取自调用方传入的 `disguiseTile`：若调用方误传
- * 非东北方位的坐标，本函数会返回 `false` 暴露调用方传参错误。
  */
 export function isKunningGuideDirectionConsistent(plan: KunningGuidePlan): boolean {
   const [x, y] = plan.targetPoint;
@@ -221,23 +239,28 @@ export function isKunningGuideDirectionConsistent(plan: KunningGuidePlan): boole
   const innerX = KUNNING_POINTS.innerGate[0];
   const poolX = KUNNING_POINTS.frontPoolCenter[0];
   const poolY = KUNNING_POINTS.frontPoolCenter[1];
+  const gateX = KUNNING_POINTS.yangxinGate[0];
+  const gateY = KUNNING_POINTS.yangxinGate[1];
 
   switch (plan.key) {
+    case 'go-yangxin':
+      // 文案含「东北」：目标必须是养心殿偏门（东北象限）。
+      return (
+        plan.objective.includes('东北') && x === gateX && y === gateY && x > innerX && y < poolY
+      );
     case 'borrow-disguise':
+      // 目标只在巷口参考格（东北象限），绝不会点在某些巡逻太监身上。
+      return x > innerX && y < poolY && x === KUNNING_GUIDE_DEFAULT_DISGUISE_TILE[0]
+        && y === KUNNING_GUIDE_DEFAULT_DISGUISE_TILE[1];
     case 'go-yangxin-disguised':
     case 'pass-yangxin-as-jiangfei':
-      // 文案含「东北」：目标必须在中央御路以东、前庭莲池以北的东北象限。
-      return plan.objective.includes('东北') && x > innerX && y < poolY;
-    case 'to-eavesdrop':
-      // 文案含「西墙」：目标必须在正殿中轴以西，且就是西墙偷听点。
-      return (
-        plan.objective.includes('西') &&
-        x < innerX &&
-        x === KUNNING_POINTS.eavesdrop[0] &&
-        y === KUNNING_POINTS.eavesdrop[1]
-      );
+      // 目标必须是养心殿偏门（东北象限）。
+      return x === gateX && y === gateY && x > innerX && y < poolY;
+    case 'find-clue':
+      // 找线索阶段不画追踪箭头，只给文字。
+      return plan.noArrow === true;
     case 'to-edict-pile':
-      // 文案含「东宫墙」：目标必须在正殿中轴以东，且就是废谕堆站位。
+      // 文案含「东边墙外」：目标必须在正殿中轴以东，且就是废谕堆站位。
       return (
         plan.objective.includes('东') &&
         x > innerX &&
@@ -257,13 +280,8 @@ export function isKunningGuideDirectionConsistent(plan: KunningGuidePlan): boole
       );
     case 'face-boss':
     case 'to-inner-gate':
-      // 文案含「正殿内门」：目标必须是正殿内门交互点（中轴上、莲池以北）。
-      return (
-        plan.objective.includes('正殿内门') &&
-        x === KUNNING_POINTS.innerGate[0] &&
-        y === KUNNING_POINTS.innerGate[1] &&
-        y < poolY
-      );
+      // 目标必须是正殿内门交互点（中轴上、莲池以北）。
+      return x === KUNNING_POINTS.innerGate[0] && y === KUNNING_POINTS.innerGate[1] && y < poolY;
     case 'transform-pending':
       // 过渡句不含方位词；落点需在前庭中轴附近（默认 [32,50]，可由场景指定续播落点）。
       return Math.abs(x - poolX) <= 4 && y >= poolY - 4 && y <= 60;

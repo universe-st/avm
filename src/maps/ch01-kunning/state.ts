@@ -55,6 +55,8 @@ export const KUNNING_STATE_SCHEMA: StateSchema = {
     },
     breakoutSeen: { type: 'boolean', default: fresh.breakoutSeen, label: '偏门突围撤退 2-A 已播' },
     gateInterrogated: { type: 'boolean', default: fresh.gateInterrogated, label: '1-C 首次盘问已完成' },
+    gateWarned: { type: 'boolean', default: fresh.gateWarned, label: '1-B 门岗拦下已看过' },
+    edictRejectedSeen: { type: 'boolean', default: fresh.edictRejectedSeen, label: '带废谕去偏门被拒已播' },
     bossDefeated: { type: 'boolean', default: fresh.bossDefeated, label: '蒋妃已击败' },
     jiangfeiForm: { type: 'boolean', default: fresh.jiangfeiForm, label: '稳态蒋妃形态' },
     completed: { type: 'boolean', default: fresh.completed, label: '6-A 过门禁完成' },
