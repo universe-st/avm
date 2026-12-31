@@ -86,14 +86,26 @@ function strokeRoundPolyline(
   alpha: number,
 ): void {
   if (points.length === 0) return;
-  g.lineStyle(width, color, alpha);
-  for (let i = 1; i < points.length; i += 1) {
-    const a = points[i - 1]!;
-    const b = points[i]!;
-    g.lineBetween(a.x, a.y, b.x, b.y);
+  // 性能优化（2027-01-01）：旧实现逐段 lineBetween + 每个节点 fillCircle 模拟圆角，
+  // 18 段 × 3 层会生成约 1500 条 Graphics 指令，而 Phaser 4 每帧都要重新三角化这串指令
+  // （坤宁宫四狮常态喷水是常驻热点，约 0.8 ms/帧）。改用一条 strokePath 连续路径
+  // （Phaser 的 StrokePath 节点自带相邻线段连接四边形），仅两端补圆帽，视觉一致、
+  // 指令数 ~25 条/层。
+  if (points.length === 1) {
+    g.fillStyle(color, alpha).fillCircle(points[0]!.x, points[0]!.y, width / 2);
+    return;
   }
+  g.lineStyle(width, color, alpha);
+  g.beginPath();
+  g.moveTo(points[0]!.x, points[0]!.y);
+  for (let i = 1; i < points.length; i += 1) {
+    g.lineTo(points[i]!.x, points[i]!.y);
+  }
+  g.strokePath();
   g.fillStyle(color, alpha);
-  for (const p of points) g.fillCircle(p.x, p.y, width / 2);
+  const last = points[points.length - 1]!;
+  g.fillCircle(points[0]!.x, points[0]!.y, width / 2);
+  g.fillCircle(last.x, last.y, width / 2);
 }
 
 /* ------------------------------------------------------------------ *

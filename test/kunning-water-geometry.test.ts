@@ -376,8 +376,12 @@ describe('石狮常态喷水抛物线（真 CiningLionVisual + 纯函数弧公�
     const nonTargetDir = (KUNNING_LION_TARGET[0]! + 1) % 4;
     const s = makeLion({ streamAboveLion: true, alwaysSpray: true, pointerStyle: 'subtle', neutralPedestal: true }, nonTargetDir, false);
     expect(s.visual.flowing).toBe(false);
-    expect(s.stream.ops).toBeGreaterThan(40); // 抛物线 3 层描边节点圆 + 水珠 + 溅花粒子，绝不再是 0 水滴
-    expect(s.stream.circles).toBeGreaterThan(20); // 落点持续溅花小水珠
+    // 2027-01-01：3 层连续 strokePath 描边（各 1 次）+ 端帽/水珠/溅花圆点（≥16）≈ 25 次绘制操作；
+    // 旧实现每段独立 lineBetween + 每节点圆点会到 90+。仍守住“绝不再是 0 水滴”。
+    expect(s.stream.ops).toBeGreaterThanOrEqual(20);
+    // 2027-01-01：喷水弧改为连续 strokePath + 两端圆帽（不再每个节点画圆），
+    // 圆点只剩 3 层端帽（6）+ 落点溅花水珠（≥10）。
+    expect(s.stream.circles).toBeGreaterThanOrEqual(10); // 落点持续溅花小水珠
     // 水流 Graphics 在狮身立绘之后（容器内排在最后）
     expect(s.children[s.children.length - 1]).toBe(s.stream);
     expect(s.children.indexOf(s.children.find((c) => c.key === CINING_ASSET_KEYS.map.lionTurn)!)).toBeLessThan(
