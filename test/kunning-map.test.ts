@@ -93,7 +93,7 @@ const CONTRACT_PROP_KEY: Record<ContractPropName, string> = {
 
 const CONTRACT_SOURCE_FILE: Record<ContractPropName, string> = {
   rockery: 'public/assets/img/map/ch01/cining/standees/rockery.webp',
-  hedge: 'public/assets/img/map/ch01/cining/standees/hedge-h.webp',
+  hedge: 'public/assets/img/map/ch01/kunning/standees/hedge.webp',
   lantern: 'public/assets/img/map/ch01/cining/standees/lantern.webp',
   'tree-bloom': 'public/assets/img/map/ch01/cining/standees/tree-bloom.webp',
   'tree-bare': 'public/assets/img/map/ch01/cining/standees/tree-bare.webp',
@@ -383,7 +383,8 @@ describe('坤宁宫 15 种立物与探针防空气墙硬护栏', () => {
       expect(meta.name).toBe(p.name);
       expect(meta.key).toBe(CONTRACT_PROP_KEY[p.name as ContractPropName]);
       // 复用慈宁宫立物直接指 img.map.ch01.cining.standee.*，运行时从 ch01.cining 纹理取
-      if (['rockery', 'hedge', 'lantern', 'tree-bloom', 'tree-bare', 'reeds', 'peony', 'peony-white', 'hosta'].includes(p.name)) {
+      // 2026-12-31 绿篱返工：hedge 改坤宁宫专属正俯视贴图，不再复用慈宁宫 hedgeH。
+      if (['rockery', 'lantern', 'tree-bloom', 'tree-bare', 'reeds', 'peony', 'peony-white', 'hosta'].includes(p.name)) {
         expect(meta.key.startsWith('img.map.ch01.cining.standee.')).toBe(true);
       }
     }
@@ -401,9 +402,12 @@ describe('坤宁宫 15 种立物与探针防空气墙硬护栏', () => {
     const patrolCells = new Set<string>();
     for (const p of KUNNING_PATROLS) for (const [c, r] of patrolSegmentCells(p.path)) patrolCells.add(key(c, r));
 
-    for (const s of KUNNING_MAP_STANDEES) {
+    for (let i = 0; i < KUNNING_MAP_STANDEES.length; i += 1) {
+      const s = KUNNING_MAP_STANDEES[i]!;
+      const prop = KUNNING_PROPS[i]!;
       expect(s.probes.length).toBeGreaterThan(0);
-      expect(s.x).toBe((s.col + 0.5) * 96);
+      // 贴图 x = 锚格中心 + offsetX（绿篱居中到 2 格底座的中线；其余立物缺省 0）
+      expect(s.x).toBe((s.col + 0.5) * 96 + (prop.offsetX ?? 0));
       expect(s.y).toBe((s.row + 1) * 96);
       const isTree = s.name === 'tree-bloom' || s.name === 'tree-bare';
       for (const pr of s.probes) {

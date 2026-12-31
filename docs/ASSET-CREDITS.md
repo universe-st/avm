@@ -2239,3 +2239,35 @@ v2 起改成每人一张、纯绿幕底（方便抠像），替换原来的 2×2
   新增 `"stone-bench": (0.80, 0.45, 1)` / `"well": (0.90, 0.40, 1)`（各严格 1 格）。
 - 溯源：raw PNG 归档 `.evidence/kunning-art-fix-20261231/props/raw/`；完整 prompt、settings、处理参数与校验见
   `.evidence/kunning-art-fix-20261231/props/new-standees-manifest.json`；对照板 `new-standees-board.png`（原图 / 处理后 / 1:1 显示 / 浅底）。
+
+## 58. 坤宁宫绿篱返工：正俯视绿篱 + 有机体立物不描边（2026-12-31）
+
+> 用户真机反馈（857×1920 截图，QQ）：「这个灌木是不是有些出戏」「而且灌木的角度也不太对」。
+> 根因两条：①坤宁宫沿用慈宁宫 `hedge-h.webp`（平视侧立的灌木墙，296×144 = 3 格宽，正立面占 ~62%），与地图的俯视斜投影不符，
+> 且贴图以锚格为中心比 2 格底座各宽出半格，东/西月门两侧那 4 丛直接压到旁边宫墙上；②批次 C 给所有立物加的 1 源 px 深色描边
+> 落在细碎叶尖上，变成一圈硬黑锯齿，像贴纸。
+
+### 58.1 新素材（游戏素材大师 image 模块，Seedream 5.5 原生 Alpha）
+
+- 资源 key `img.map.ch01.kunning.standee.hedge`（`KUNNING_ASSET_KEYS.map.standees.hedge` 改指它；慈宁宫 `hedgeH` 一个字节未动、仍由 `ch01.cining` 提供）
+  → `assets/img/map/ch01/kunning/standees/hedge.webp`，**384×192 RGBA（显示 192×96 = 正好 2×1 格）**，41,796 B，sha256 见
+  `.evidence/kunning-art-fix-20261231/props/hedge-standee-manifest.json`。
+- 生成口径：`model=doubao-seedream-5-5-261028`、`sizeMode=custom 2496x1248`、`watermark=false`、原生 RGBA（`keying.enabled=false`，未抠像）。
+  **本轮真实计费 4 张**：v1（job `imyb5v9ttbecbf3`，2 张）俯角只有 35°–40°、正立面仍占 ~62%，**未采用**；
+  v2（job `imyb5xjnf70c7df`，2 张）改「严格正俯视 70°–75°、顶面 ~70% / 正立面 ~30%」，采用 `img-01`（轮廓更方、无侧面）。
+- 后处理：`.evidence/kunning-art-fix-20261231/props/process_hedge_standee.py`，沿用 §53.3 `fit_standee`（低 alpha 坡道去底影 → bbox 裁切 →
+  premultiplied `RGBa` LANCZOS contain → 水平居中、底边留 2px → WebP `quality=92, method=6, exact=True`）。**无 Pillow 重绘**。
+  raw 归档 `props/raw/hedge_raw.png`；对照板 `props/hedge-standee-board.png`（原图 / 处理后 / 1:1 显示 / 地图底色）。
+
+### 58.2 贴图居中到 2 格底座（`KUNNING_PROPS.offsetX`，不改 ASCII / 不改碰撞）
+
+- `KunningProp` 新增可选 `offsetX`（设计 px）：只挪贴图与底座盒，锚格与 ASCII `o` 不变。
+  `tools/compose-kunning-map.py` 新增 `prop_anchor_x_src()`，底座探针、接触影、运行时 meta `x` 与预览统一读它。
+- 8 丛绿篱显示尺寸 296×144 → **192×96**，`offsetX` 按各自底座两格的中线给 `±48`（锚格是右格给 −48，是左格给 +48）。
+- 探针结果不变：每丛仍是原来那两格（`interFrac` 0.263、`boxSolid` 0.88–0.90），底座探针 87 格 / 审计 75 条 / 可走 2390 全部不变。
+
+### 58.3 有机体立物不描边
+
+`FieldGardenStandeeOutlineDef` 新增可选 `skipNames`；`KUNNING_STANDEE_OUTLINE` 跳过
+`hedge / tree-bloom / tree-bare / peony / peony-white / hosta / reeds`（树冠、花、草、芦苇、绿篱），
+硬质器物（花缸 / 香炉 / 瑞鹤 / 宫灯 / 石凳 / 井栏 / 假山 / 纸堆）保留 1 源 px 描边。慈宁宫仍不传 `standeeOutline`，不受影响。

@@ -1556,9 +1556,8 @@ export const KUNNING_ASSET_KEYS = {
       'img.map.ch01.kunning.terrain19',
     ] as const,
     standees: {
-      // 2026-12-30 地图美化：假山/绿篱/宫灯/海棠树/芦苇/牡丹/玉簪直接复用慈宁宫立物（由 ch01.cining bundle 提供）。
+      // 2026-12-30 地图美化：假山/宫灯/海棠树/芦苇/牡丹/玉簪直接复用慈宁宫立物（由 ch01.cining bundle 提供）。
       rockery: CINING_ASSET_KEYS.map.standees.rockery,
-      hedge: CINING_ASSET_KEYS.map.standees.hedgeH,
       lantern: CINING_ASSET_KEYS.map.standees.lantern,
       treeBloom: CINING_ASSET_KEYS.map.standees.treeBloom,
       treeBare: CINING_ASSET_KEYS.map.standees.treeBare,
@@ -1571,6 +1570,8 @@ export const KUNNING_ASSET_KEYS = {
       censer: 'img.map.ch01.kunning.standee.censer',
       crane: 'img.map.ch01.kunning.standee.crane',
       edictPile: 'img.map.ch01.kunning.standee.edictPile',
+      // 2026-12-31 绿篱返工：坤宁宫专属正俯视绿篱（384×192 源图，显示 192×96）；慈宁宫仍用 cining 的 hedgeH。
+      hedge: 'img.map.ch01.kunning.standee.hedge',
       // 2026-12-31 批次 C 新增（南横街补空；源图 2× 显示尺寸）。
       stoneBench: 'img.map.ch01.kunning.standee.stoneBench',
       well: 'img.map.ch01.kunning.standee.well',

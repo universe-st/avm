@@ -389,6 +389,12 @@ export interface KunningProp {
   readonly w: number;
   readonly h: number;
   readonly flip?: boolean;
+  /**
+   * 贴图相对锚格中心的水平偏移（设计 px，缺省 0；负数向左）。
+   * 只挪贴图与底座盒，不改锚格、不改 ASCII `o`：用于让 2 格底座的立物（绿篱）贴图正好盖住它的两个底座格，
+   * 而不是以锚格为中心向两侧各溢出半格（2026-12-31 用户反馈「灌木出戏」：贴图压到旁边宫墙上）。
+   */
+  readonly offsetX?: number;
 }
 
 /**
@@ -397,6 +403,8 @@ export interface KunningProp {
  * 2026-12-31 批次 C：香炉 288×300→160×167、瑞鹤 224×304→120×163、花缸 272×248→160×146（装饰立物一律不超过主角约 170 设计 px）；
  * 新增 `stone-bench`（160×73，源图 320×146）与 `well`（128×100，源图 256×200）各按 2× 显示尺寸存源图，补南横街空旷；
  * 首版 192×88 / 144×112 经主会话拍板再收一档（160×73 / 128×100），让实体少探进邻格。
+ * 2026-12-31 绿篱返工（用户「灌木有些出戏、角度也不太对」）：`hedge` 改用坤宁宫专属正俯视贴图，
+ * 296×144 → 192×96（正好 2×1 格），并按底座两格的中线给 `offsetX`（±48），贴图不再压到宫墙上。
  */
 export const KUNNING_PROPS: readonly KunningProp[] = [
   { name: 'censer', at: [29, 25], w: 160, h: 167 },
@@ -432,14 +440,15 @@ export const KUNNING_PROPS: readonly KunningProp[] = [
   { name: 'flowerpot', at: [36, 59], w: 160, h: 146, flip: true },
   { name: 'flowerpot', at: [29, 85], w: 160, h: 146 },
   { name: 'flowerpot', at: [35, 85], w: 160, h: 146, flip: true },
-  { name: 'hedge', at: [16, 75], w: 296, h: 144 },
-  { name: 'hedge', at: [49, 76], w: 296, h: 144, flip: true },
-  { name: 'hedge', at: [18, 36], w: 296, h: 144 },
-  { name: 'hedge', at: [46, 36], w: 296, h: 144, flip: true },
-  { name: 'hedge', at: [18, 45], w: 296, h: 144 },
-  { name: 'hedge', at: [46, 45], w: 296, h: 144, flip: true },
-  { name: 'hedge', at: [51, 24], w: 296, h: 144 },
-  { name: 'hedge', at: [59, 29], w: 296, h: 144, flip: true },
+  // 绿篱：底座恒为「锚格 + 1 个邻格」两格，贴图 192×96 居中在两格中线（offsetX = ±48 设计 px）。
+  { name: 'hedge', at: [16, 75], w: 192, h: 96, offsetX: 48 },
+  { name: 'hedge', at: [49, 76], w: 192, h: 96, offsetX: -48, flip: true },
+  { name: 'hedge', at: [18, 36], w: 192, h: 96, offsetX: -48 },
+  { name: 'hedge', at: [46, 36], w: 192, h: 96, offsetX: 48, flip: true },
+  { name: 'hedge', at: [18, 45], w: 192, h: 96, offsetX: -48 },
+  { name: 'hedge', at: [46, 45], w: 192, h: 96, offsetX: 48, flip: true },
+  { name: 'hedge', at: [51, 24], w: 192, h: 96, offsetX: 48 },
+  { name: 'hedge', at: [59, 29], w: 192, h: 96, offsetX: -48, flip: true },
   { name: 'lantern', at: [27, 82], w: 82, h: 140 },
   { name: 'lantern', at: [37, 82], w: 82, h: 140, flip: true },
   { name: 'lantern', at: [29, 70], w: 82, h: 140 },

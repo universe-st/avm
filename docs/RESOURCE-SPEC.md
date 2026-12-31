@@ -506,3 +506,16 @@ UI 只认 `LoadState`（`src/assets/types.ts`）：
 - **底图与探针**：`tools/compose-kunning-map.py` 的 `STANDEE_SOURCES` / `STANDEE_KEY` / `BASE_PROBE_SPEC` 增补 `stone-bench`（0.80/0.45/1）与 `well`（0.90/0.40/1）；
   重跑后 `KUNNING_MAP_STANDEES` 75 件、接地底座探针 87 格（石凳/井栏各 1 格）、可走格 2390。`test/kunning-map.test.ts` 与
   `test/kunning-airwall-regression.test.ts` 的契约立物名表与探针数（87 / 75）同步更新，安全断言未放宽。
+
+
+## 2026-12-31 坤宁宫绿篱返工资源变更（正俯视绿篱 + 有机体不描边）
+
+- **`ch01.kunning` 新增 1 个立物 key（游戏素材大师 Seedream 5.5 原生透明，详见 `docs/ASSET-CREDITS.md` §58）**：
+  - `img.map.ch01.kunning.standee.hedge`（`KUNNING_ASSET_KEYS.map.standees.hedge` 改指它，不再复用慈宁宫 `hedgeH`）
+    → `assets/img/map/ch01/kunning/standees/hedge.webp`（384×192 RGBA，41,796 B；运行时显示 192×96 = 2×1 格）。
+  - `bundles.ts` 的 `ch01.kunning` 增 1 项（`required: false`，label「坤宁宫立物 · 正俯视绿篱（2×1 格）」，tags `['map','kunning','standee']`）。
+  - 本轮 AI 真实计费 4 张（v1 两张未采用、v2 两张采用 `img-01`）；慈宁宫 `cining/standees/hedge-h.webp` 未改动、仍由 `ch01.cining` 提供。
+- **立物数据**：`KUNNING_PROPS` 的 8 丛 `hedge` 显示尺寸 296×144 → 192×96，并新增可选 `offsetX`（±48 设计 px，贴图居中到 2 格底座的中线）；
+  立物总数不变（75 件 / 15 种），接地底座探针 87 格、可走 2390 不变；`tools/compose-kunning-map.py` 新增 `prop_anchor_x_src()`。
+- **描边**：`FieldGardenStandeeOutlineDef` 新增可选 `skipNames`；`KUNNING_STANDEE_OUTLINE` 跳过 `hedge / tree-bloom / tree-bare / peony / peony-white / hosta / reeds`。
+- `pnpm assets:scan` 512 文件 → `pnpm assets:check` 505 key / 505 URL 通过（仅剩历史既有未引用提示 `cining/silk-2.webp`）。

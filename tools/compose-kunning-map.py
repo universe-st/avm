@@ -95,7 +95,8 @@ SEED = 20261230
 # 坤宁宫专属立物用 kunning/standees/ 原生透明图。源图一律只读、不改写、不缩放覆盖原文件。
 STANDEE_SOURCES: dict[str, tuple[str, str]] = {
     "rockery": ("public/assets/img/map/ch01/cining/standees/rockery.webp", "img.map.ch01.cining.standee.rockery"),
-    "hedge": ("public/assets/img/map/ch01/cining/standees/hedge-h.webp", "img.map.ch01.cining.standee.hedgeH"),
+    # 2026-12-31 绿篱返工：坤宁宫专属正俯视绿篱（2×1 格，源图 384×192）；慈宁宫 hedge-h.webp 一个字节不动。
+    "hedge": ("public/assets/img/map/ch01/kunning/standees/hedge.webp", "img.map.ch01.kunning.standee.hedge"),
     "lantern": ("public/assets/img/map/ch01/cining/standees/lantern.webp", "img.map.ch01.cining.standee.lantern"),
     "tree-bloom": ("public/assets/img/map/ch01/cining/standees/tree-bloom.webp", "img.map.ch01.cining.standee.treeBloom"),
     "tree-bare": ("public/assets/img/map/ch01/cining/standees/tree-bare.webp", "img.map.ch01.cining.standee.treeBare"),
@@ -142,7 +143,7 @@ def standee_display_sprite(name: str, dw: int, dh: int, flip: bool = False) -> I
     return out
 
 
-def compute_standee_probes(name: str, c: int, r: int, w: int, h: int, flip: bool = False) -> list[dict]:
+def compute_standee_probes(name: str, c: int, r: int, w: int, h: int, flip: bool = False, dx_src: float = 0.0) -> list[dict]:
     """树冠 alpha 覆盖探针（仅供树的白雾三态显隐与 ciningTreeOccludesActor 遮挡半透明，不参与碰撞）。
 
     根底锚点 = `at` 格底边中心：x_src=(c+0.5)*S、y_src=(r+1)*S；`standee_display_sprite` 尺寸为 (w/2, h/2)。
@@ -151,7 +152,7 @@ def compute_standee_probes(name: str, c: int, r: int, w: int, h: int, flip: bool
     disp = standee_display_sprite(name, w, h, flip)
     alpha_src = disp.getchannel("A")
     sw, sh = alpha_src.size
-    x_src = (c + 0.5) * S
+    x_src = (c + 0.5) * S + dx_src
     y_src = (r + 1) * S
     left, top = x_src - sw / 2, y_src - sh
     import numpy as _np
@@ -261,6 +262,14 @@ def build_base_probe_context(data: dict, orig_rows: list[str] | None = None) -> 
     }
 
 
+def prop_anchor_x_src(prop: dict) -> float:
+    """立物根底 x（源 px）= 锚格中心 + `offsetX`（设计 px → 源 px）。
+
+    `offsetX` 只挪贴图与底座盒，不改锚格、不改 ASCII `o`（2026-12-31 绿篱返工：贴图居中到 2 格底座的中线）。
+    """
+    return (prop["at"][0] + 0.5) * S + float(prop.get("offsetX", 0)) / 2.0
+
+
 def compute_base_probes(
     prop: dict,
     data: dict,
@@ -287,7 +296,7 @@ def compute_base_probes(
     disp = standee_display_sprite(name, prop["w"], prop["h"], bool(prop.get("flip")))
     am = _np.array(disp.getchannel("A"))
     sh, sw = am.shape
-    x_src = (c + 0.5) * S
+    x_src = prop_anchor_x_src(prop)
     y_src = (r + 1) * S
     left, top = x_src - sw / 2, y_src - sh
     bw, bh = prop["w"] * wr / 2.0, prop["h"] * hr / 2.0
@@ -448,12 +457,14 @@ def parse_room(text: str) -> dict:
         mw = re.search(r"w:\s*(\d+)", obj)
         mh = re.search(r"h:\s*(\d+)", obj)
         mf = re.search(r"flip:\s*(true|false)", obj)
+        mo = re.search(r"offsetX:\s*(-?\d+)", obj)
         if mn and ma and mw and mh:
             props.append({
                 "name": mn.group(1),
                 "at": [int(ma.group(1)), int(ma.group(2))],
                 "w": int(mw.group(1)), "h": int(mh.group(1)),
                 "flip": bool(mf and mf.group(1) == "true"),
+                "offsetX": int(mo.group(1)) if mo else 0,
             })
     points: dict = {}
     pobj = grab_object(text, "KUNNING_POINTS")
@@ -2708,7 +2719,7 @@ def main() -> None:
         c, r = p["at"]
         disp = standee_display_sprite(p["name"], p["w"], p["h"], p.get("flip", False))
         sw, sh = disp.size
-        x_src = (c + 0.5) * S
+        x_src = prop_anchor_x_src(p)
         y_src = (r + 1) * S
         # 树/假山/盆栽按根底大小柔影；芦苇长在水里不画地面接触影
         if p["name"] != "reeds" and terrain[r][c] != "w":
@@ -2754,12 +2765,13 @@ def main() -> None:
             base_probe_union.add((pc, rr))
             covered_by_standee.add((pc, rr))
         if name in ("tree-bloom", "tree-bare"):
-            probes = compute_standee_probes(name, c, r, prop["w"], prop["h"], bool(prop.get("flip")))
+            probes = compute_standee_probes(name, c, r, prop["w"], prop["h"], bool(prop.get("flip")),
+                                            float(prop.get("offsetX", 0)) / 2.0)
         else:
             probes = [{"col": bp["col"], "row": bp["row"], "weight": bp["weight"]} for bp in base_probes]
         if not probes:
             standee_warning.append(f"standee {name}@{c},{r} has empty runtime probes")
-        x_src = (c + 0.5) * S
+        x_src = prop_anchor_x_src(prop)
         y_src = (r + 1) * S
         standees.append({
             "name": name, "key": STANDEE_KEY[name],
@@ -2988,7 +3000,7 @@ def main() -> None:
         disp = standee_display_sprite(prop["name"], prop["w"], prop["h"], prop.get("flip", False))
         sw, sh = disp.size
         c, r = prop["at"]
-        x_src = (c + 0.5) * S
+        x_src = prop_anchor_x_src(prop)
         y_src = (r + 1) * S
         preview_src.alpha_composite(disp, (int(round(x_src - sw / 2)), int(round(y_src - sh))))
     full = preview_src.crop((0, 0, COLS * S, ROWS * S)).convert("RGB")

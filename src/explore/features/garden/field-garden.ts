@@ -711,7 +711,12 @@ export class FieldGarden {
     const outline = this.def.standeeOutline;
     const outlineKeys = new Map<string, string>();
     if (outline && (def.frame === undefined || def.frame === '__BASE')) {
-      for (const key of keys) {
+      // `skipNames`：有机体立物（树冠/花/草/芦苇/绿篱）不派生描边纹理，直接用源 key（2026-12-31 用户反馈「灌木出戏」）。
+      const skipped = new Set(outline.skipNames ?? []);
+      const outlineCandidates = skipped.size
+        ? keys.filter((key) => !def.items.some((item) => item.key === key && skipped.has(item.name)))
+        : keys;
+      for (const key of outlineCandidates) {
         const derived = ensureStandeeOutlineTexture(scene, key, outline);
         if (derived) outlineKeys.set(key, derived);
       }

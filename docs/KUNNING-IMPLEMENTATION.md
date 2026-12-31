@@ -488,3 +488,25 @@ Seedream 5.5 原生透明 Alpha（`watermark=false`），raw 归档 `.evidence/k
 - compose：`ALL CHECKS PASSED`（o-derivation 双射、base probes 87 / water 88 / lions 4 / grass 130、props 75）、20 块 1512 KB、overhead 80 runs、水面矩形 `[[27,39,31,50],[34,39,38,50]]`、walkable 2390 / walls 2956；同输入连跑两次 20 块 md5 一致。
 - `pnpm check` EXIT 0：vitest **348 文件 / 3845 用例全绿**；vendor 281 / 314 / 426 / 404；assets 504 key / 504 url；pass-grid 509 格一致。
 - 真 Chromium 390×844 DPR2（`.evidence/kunning-art-fix-20261231/capture-after.mjs`）：去雾 15 张全景 + 28 点 1:1 + 实况 9 点（含区域地图），console error 0 / pageerror 0 / 失败请求 0；前后对照板 `overview-before-after.jpg`、`pair-key.jpg`、`pair-sheet-1..5.jpg`、`pair-live-1.jpg`。
+
+### 20.8 绿篱返工（0.1.140 / versionCode 141，2026-12-31）
+
+用户真机反馈（857×1920）：「这个灌木是不是有些出戏」「而且灌木的角度也不太对」。两条根因与修法：
+
+1. **角度 + 压墙**：坤宁宫沿用慈宁宫 `hedge-h.webp`（平视侧立的灌木墙，296×144 = 3 格宽、正立面占 ~62%），与地图的俯视斜投影不符；
+   且贴图以锚格为中心、比 2 格底座各宽出半格，东/西月门两侧 4 丛直接压到旁边宫墙上。
+   → 新生成坤宁宫专属**正俯视绿篱** `standees/hedge.webp`（384×192 源图 / 显示 **192×96 = 2×1 格**，顶面 ~70% + 很矮的正立面），
+   资源 key `img.map.ch01.kunning.standee.hedge`（`KUNNING_ASSET_KEYS.map.standees.hedge` 改指它；慈宁宫 `hedgeH` 未动）；
+   `KunningProp` 新增可选 **`offsetX`**（设计 px，只挪贴图与底座盒、不改锚格与 ASCII `o`），8 丛按各自底座两格的中线给 `±48`；
+   compose 新增 `prop_anchor_x_src()`，底座探针 / 接触影 / meta `x` / 预览统一读它。
+   探针不变：每丛仍是原来两格（`interFrac` 0.263、`boxSolid` 0.88–0.90），底座探针 87 / 审计 75 / 可走 2390 全部不变。
+2. **描边像贴纸**：批次 C 的 1 源 px 深色描边落在细碎叶尖上变成硬黑锯齿。
+   → `FieldGardenStandeeOutlineDef` 新增可选 `skipNames`；`KUNNING_STANDEE_OUTLINE` 跳过
+   `hedge / tree-bloom / tree-bare / peony / peony-white / hosta / reeds`，硬质器物（花缸 / 香炉 / 瑞鹤 / 宫灯 / 石凳 / 井栏 / 假山 / 纸堆）保留描边。
+
+AI 真实计费 4 张（v1 `imyb5v9ttbecbf3` 两张俯角不足未采用；v2 `imyb5xjnf70c7df` 两张采用 `img-01`），详见 `docs/ASSET-CREDITS.md` §58。
+护栏：`test/kunning-standee-outline.test.ts` 新增 `skipNames` 用例（被跳过的立物不派生纹理、同 def 其它立物照常派生）；
+`test/kunning-map.test.ts` 的 `hedge` 源文件路径、慈宁宫复用名单与 meta `x` 断言（`+ offsetX`）同步。
+实测：`pnpm check` EXIT 0（vitest 348 文件 / 3846 用例；vendor 281/314/426/404；assets 505 key / 505 url；pass-grid 509 格一致）；
+真机 390×844 DPR2 复拍 15 张全景 + 28 点 + 实况 9 点（`.evidence/kunning-art-fix-20261231/after-hedge/`，console error 0 / pageerror 0），
+前后对照 `hedge-before-after.jpg`。

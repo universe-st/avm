@@ -1307,6 +1307,9 @@
   "assets/img/map/ch01/kunning/standees/flowerpot.webp": {
     "bytes": 12230
   },
+  "assets/img/map/ch01/kunning/standees/hedge.webp": {
+    "bytes": 41796
+  },
   "assets/img/map/ch01/kunning/standees/stone-bench.webp": {
     "bytes": 14044
   },
@@ -1320,7 +1323,7 @@
     "bytes": 156268
   },
   "assets/img/map/ch01/kunning/terrain-10.webp": {
-    "bytes": 71144
+    "bytes": 71028
   },
   "assets/img/map/ch01/kunning/terrain-11.webp": {
     "bytes": 57596
@@ -1338,16 +1341,16 @@
     "bytes": 56412
   },
   "assets/img/map/ch01/kunning/terrain-16.webp": {
-    "bytes": 91506
+    "bytes": 91576
   },
   "assets/img/map/ch01/kunning/terrain-17.webp": {
-    "bytes": 117134
+    "bytes": 116982
   },
   "assets/img/map/ch01/kunning/terrain-18.webp": {
     "bytes": 115052
   },
   "assets/img/map/ch01/kunning/terrain-19.webp": {
-    "bytes": 94124
+    "bytes": 93970
   },
   "assets/img/map/ch01/kunning/terrain-2.webp": {
     "bytes": 156196
@@ -1365,13 +1368,13 @@
     "bytes": 62866
   },
   "assets/img/map/ch01/kunning/terrain-7.webp": {
-    "bytes": 46924
+    "bytes": 46896
   },
   "assets/img/map/ch01/kunning/terrain-8.webp": {
     "bytes": 53422
   },
   "assets/img/map/ch01/kunning/terrain-9.webp": {
-    "bytes": 68016
+    "bytes": 67902
   },
   "assets/img/map/palace/hall.png": {
     "bytes": 2544329

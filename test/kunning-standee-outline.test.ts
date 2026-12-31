@@ -209,10 +209,11 @@ function makeWorld(options: {
 }
 
 function makeDef(overrides: {
-  outline?: { color: number; px: number };
+  outline?: { color: number; px: number; skipNames?: readonly string[] };
   frame?: string;
   canopy?: boolean;
   key?: string;
+  extraItems?: readonly { name: string; key: string }[];
 } = {}): FieldGardenDef {
   return {
     runtime: {
@@ -228,17 +229,30 @@ function makeDef(overrides: {
     },
     terrain: { blocks: [] },
     standees: {
-      items: [{
-        name: overrides.canopy ? 'tree-bloom' : 'flowerpot',
-        key: overrides.key ?? 'standee.flowerpot',
-        x: 5,
-        y: 20,
-        w: 10,
-        h: 12,
-        col: 0,
-        row: 1,
-        probes: [{ col: 0, row: 0, weight: 1 }],
-      }],
+      items: [
+        {
+          name: overrides.canopy ? 'tree-bloom' : 'flowerpot',
+          key: overrides.key ?? 'standee.flowerpot',
+          x: 5,
+          y: 20,
+          w: 10,
+          h: 12,
+          col: 0,
+          row: 1,
+          probes: [{ col: 0, row: 0, weight: 1 }],
+        },
+        ...(overrides.extraItems ?? []).map((item, index) => ({
+          name: item.name,
+          key: item.key,
+          x: 15,
+          y: 20 + index,
+          w: 10,
+          h: 12,
+          col: 1,
+          row: 1,
+          probes: [{ col: 1, row: 0, weight: 1 }],
+        })),
+      ],
       ...(overrides.frame === undefined ? {} : { frame: overrides.frame }),
       depth: (baseY) => 1000 + baseY,
     },
@@ -398,13 +412,40 @@ describe('FieldGarden 立物描边 · 默认关闭 / 慈宁宫不受影响 / 开
     const cining = readFileSync(new URL('../src/world/cining-garden.ts', import.meta.url), 'utf8');
     expect(cining).not.toContain('standeeOutline');
     const kunning = readFileSync(new URL('../src/world/kunning-garden.ts', import.meta.url), 'utf8');
-    expect(kunning).toContain('export const KUNNING_STANDEE_OUTLINE = { color: 0x1a1410, px: 1 } as const;');
+    expect(kunning).toContain('export const KUNNING_STANDEE_OUTLINE = {');
+    expect(kunning).toContain('color: 0x1a1410,');
+    expect(kunning).toContain('px: 1,');
+    // 有机体立物（树冠/花/草/芦苇/绿篱）不描边：2026-12-31 用户真机反馈「灌木出戏」后加入。
+    expect(kunning).toContain("skipNames: ['hedge', 'tree-bloom', 'tree-bare', 'peony', 'peony-white', 'hosta', 'reeds'],");
     expect(kunning).toContain('standeeOutline: KUNNING_STANDEE_OUTLINE');
     // 类型上必须是可选字段：不给就是关闭，没有默认值
     const types = readFileSync(new URL('../src/explore/features/garden/garden-types.ts', import.meta.url), 'utf8');
     expect(types).toContain('readonly standeeOutline?: FieldGardenStandeeOutlineDef;');
     const field = readFileSync(new URL('../src/explore/features/garden/field-garden.ts', import.meta.url), 'utf8');
     expect(field).not.toContain('textures.remove');
+  });
+
+  it('skipNames：被跳过的有机体立物不派生描边纹理（仍用源 key），同一 def 里其它立物照常派生', () => {
+    installFakeDocument();
+    const w = makeWorld({
+      sources: { 'standee.flowerpot': squareSource(), 'standee.hedge': squareSource() },
+      visible: ['0,0'],
+      explored: ['0,0'],
+    });
+    const garden = new FieldGarden(w.ctx, makeDef({
+      outline: { color: 0x1a1410, px: 1, skipNames: ['hedge'] },
+      frame: '__BASE',
+      extraItems: [{ name: 'hedge', key: 'standee.hedge' }],
+    }));
+    const derivedKey = standeeOutlineTextureKey('standee.flowerpot', OUTLINE, 8, 8);
+    expect(w.images).toHaveLength(2);
+    // 花缸照常派生；绿篱仍用源 key（不建派生纹理）
+    expect(w.images[0]!.key).toBe(derivedKey);
+    expect(w.images[1]!.key).toBe('standee.hedge');
+    expect(w.canvasTextures.has(derivedKey)).toBe(true);
+    expect(w.canvasTextures.has(standeeOutlineTextureKey('standee.hedge', OUTLINE, 8, 8))).toBe(false);
+    expect(w.createCanvasCalls).toHaveLength(1);
+    garden.destroy();
   });
 
   it('开启后：立物改用同尺寸派生纹理（描边像素确实存在），显示尺寸与雾态显隐不变', () => {

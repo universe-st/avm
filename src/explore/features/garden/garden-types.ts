@@ -283,6 +283,12 @@ export interface FieldGardenStandeeOutlineDef {
   readonly color: number;
   /** 描边宽度（源纹理像素，≥1；1 = 1 源 px）。 */
   readonly px: number;
+  /**
+   * 按立物 `name` 跳过描边（缺省不跳过）。
+   * 有机体（树冠 / 花 / 草 / 芦苇 / 绿篱）的外沿是细碎叶尖，硬描边会让它们像贴纸——
+   * 2026-12-31 用户反馈「灌木有些出戏」后加入；只跳过派生纹理，源纹理与显隐逻辑不变。
+   */
+  readonly skipNames?: readonly string[];
 }
 
 export interface FieldGardenTreeMeta {

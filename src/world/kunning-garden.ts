@@ -58,8 +58,16 @@ export const KUNNING_LANTERN_HALO_PEAK_ALPHA = 0.26;
 /**
  * 坤宁宫立物描边（C3 笔触统一）：1 源 px 深色描边 `#1a1410`。
  * 只坤宁宫花园显式开启；慈宁宫与其它地图不传 `standeeOutline`，完全不受影响。
+ *
+ * `skipNames`：有机体立物不描边——树冠 / 花 / 草 / 芦苇 / 绿篱的外沿是细碎叶尖，
+ * 硬黑描边会让它们像贴纸（2026-12-31 用户真机反馈「这个灌木是不是有些出戏」）。
+ * 硬质器物（花缸 / 香炉 / 瑞鹤 / 宫灯 / 石凳 / 井栏 / 假山 / 纸堆）保留描边。
  */
-export const KUNNING_STANDEE_OUTLINE = { color: 0x1a1410, px: 1 } as const;
+export const KUNNING_STANDEE_OUTLINE = {
+  color: 0x1a1410,
+  px: 1,
+  skipNames: ['hedge', 'tree-bloom', 'tree-bare', 'peony', 'peony-white', 'hosta', 'reeds'],
+} as const;
 
 /**
  * 枯树 `tree-bare` 不参与 0.4 幽灵半透明：只有宽冠活海棠 `tree-bloom` 进树冠遮挡淡化。

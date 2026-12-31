@@ -3359,6 +3359,7 @@ export const BUNDLES: Record<BundleId, BundleDef> = {
       { key: 'img.map.ch01.kunning.standee.crane', kind: 'image', url: 'assets/img/map/ch01/kunning/standees/crane.webp', required: false, label: '坤宁宫立物 · 青铜瑞鹤', tags: ['map', 'kunning', 'standee'] },
       { key: 'img.map.ch01.kunning.standee.stoneBench', kind: 'image', url: 'assets/img/map/ch01/kunning/standees/stone-bench.webp', required: false, label: '坤宁宫立物 · 汉白玉石条凳', tags: ['map', 'kunning', 'standee'] },
       { key: 'img.map.ch01.kunning.standee.well', kind: 'image', url: 'assets/img/map/ch01/kunning/standees/well.webp', required: false, label: '坤宁宫立物 · 八角石井栏', tags: ['map', 'kunning', 'standee'] },
+      { key: 'img.map.ch01.kunning.standee.hedge', kind: 'image', url: 'assets/img/map/ch01/kunning/standees/hedge.webp', required: false, label: '坤宁宫立物 · 正俯视绿篱（2×1 格）', tags: ['map', 'kunning', 'standee'] },
       { key: 'img.map.ch01.kunning.lotusCluster', kind: 'image', url: 'assets/img/map/ch01/kunning/lotus-cluster.webp', required: false, label: '坤宁宫水面 · 荷叶莲花簇（正俯视）', tags: ['map', 'kunning', 'water-decor'] },
       { key: 'img.cg.ch01.kunning.flashbackA', kind: 'image', url: 'assets/img/cg/ch01/kunning_flashback_a.webp', required: false, label: 'CG · 食堂回忆（发呆入神）', tags: ['cg', 'kunning'] },
       { key: 'img.cg.ch01.kunning.flashbackB', kind: 'image', url: 'assets/img/cg/ch01/kunning_flashback_b.webp', required: false, label: 'CG · 食堂回忆（回神脸红）', tags: ['cg', 'kunning'] },
