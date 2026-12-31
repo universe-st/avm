@@ -75,6 +75,7 @@
 | [KUNNING-IMPLEMENTATION.md](KUNNING-IMPLEMENTATION.md) | 第一章第四节坤宁宫落地清单：地图/状态/谜题/剧本/三场战斗/素材/测试与收尾验收记录 |
 | [OPTIMIZATION-2026-12-20.md](OPTIMIZATION-2026-12-20.md) | 2026-12-20 全量代码审查与优化记录（0.1.102） |
 | [OPTIMIZATION-2026-12-24.md](OPTIMIZATION-2026-12-24.md) | 2026-12-24 第四轮全量审查与优化记录（0.1.115） |
+| [OPTIMIZATION-2027-01-01.md](OPTIMIZATION-2027-01-01.md) | 2027-01-01 全面性能优化轮（六项：静态 Graphics 烘焙/喷水弧/分块白雾/可见性缓存/摇杆贴图/水纹裁剪，0.1.145） |
 | [VISUAL-POLISH-2026-12-24.md](VISUAL-POLISH-2026-12-24.md) | 2026-12-24~25 美术·动效·音效精修轮：标题/场景氛围/HUD/演出/战斗反馈/音效 6 个模块的改动、提交与验证记录 |
 
 ## 5. 已完成计划（历史归档）
