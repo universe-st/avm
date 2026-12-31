@@ -580,10 +580,15 @@ export class FieldGarden {
     if (!def) return;
     g.clear();
     const T = this.def.runtime.tileSize;
+    // 视口裁剪（性能优化 2027-01-01）：全图水纹/落瓣 Graphics 原先每帧把整张地图所有指令
+    // 交给 GraphicsWebGLRenderer 重新三角化（坤宁宫 2836 条、慈宁宫落瓣 2886 条）。只画
+    // 相机视野 + 160px 缓冲内的元素；相机移动 ≤4px/帧，缓冲足够覆盖到下一次 30Hz 重绘。
+    const cull = this.viewCullRect();
     if (def.ripples.style === 'streak') {
       const reduced = this.ctx.reduced;
       for (const r of this.ripples) {
         if (r.kind !== 'streak') continue;
+        if (!this.rectInView(cull, r.x - 30, r.y - Math.abs(r.wob) - 22, r.len + 70, 44 + Math.abs(r.wob) * 2)) continue;
         if (reduced) {
           // 减弱动效：固定位置的一抹水光（信息：这里是有波光的活水，不是石面）
           g.lineStyle(2, 0xcfe8dc, 0.2);
@@ -612,6 +617,11 @@ export class FieldGarden {
       return;
     }
     for (const [c0, r0, c1, r1] of def.rects) {
+      const x0 = c0 * T;
+      const y0 = r0 * T;
+      const w = (c1 - c0) * T;
+      const h = (r1 - r0) * T;
+      if (!this.rectInView(cull, x0, y0, w, h)) continue;
       // 池格有任一可见格才画高光水纹（unexplored 全暗时省指令；轻量 Graphics 叠在薄雾下）
       let anyExplored = false;
       for (let r = r0; r < r1 && !anyExplored; r += 1) {
@@ -623,16 +633,14 @@ export class FieldGarden {
         }
       }
       if (!anyExplored) continue;
-      const x0 = c0 * T;
-      const y0 = r0 * T;
-      const w = (c1 - c0) * T;
-      const h = (r1 - r0) * T;
       g.lineStyle(2, 0x8ad4c2, 0.18);
       for (const rp of this.ripples) {
         if (rp.kind !== 'ellipse') continue;
         if (rp.x < x0 || rp.x > x0 + w || rp.y < y0 || rp.y > y0 + h) continue;
+        if (!this.rectInView(cull, rp.x - rp.rx * 1.35 - 8, rp.y - rp.ry - 6, rp.rx * 2.7 + 16, rp.ry * 2 + 12)) continue;
         const s = Math.sin(this.time * 0.002 * rp.speed + rp.phase);
-        g.strokeEllipse(rp.x + s * 6, rp.y, rp.rx * (1 + s * 0.25), rp.ry);
+        // 小水面涟漪用 16 边形已足够圆滑：Phaser 默认 32 点/椭圆 → 指令数翻倍（性能优化 2027-01-01）。
+        g.strokeEllipse(rp.x + s * 6, rp.y, rp.rx * (1 + s * 0.25), rp.ry, 16);
       }
     }
   }
@@ -667,15 +675,18 @@ export class FieldGarden {
     const def = this.def.petals;
     if (!def) return;
     g.clear();
+    const cull = this.viewCullRect();
     if (def.style === 'drifting') {
       for (const petal of this.petals) {
         const pose = ciningPetalPose(petal, this.time, this.petalPose);
         if (pose.alpha <= 0.01) continue;
+        if (!this.rectInView(cull, pose.x - 24, pose.y - 24, 48, 48)) continue;
         g.save();
         g.translateCanvas(pose.x, pose.y);
         g.rotateCanvas(pose.rotation);
         g.fillStyle(petal.color, pose.alpha);
-        g.fillEllipse(0, 0, pose.width, pose.height);
+        // 小花瓣（约 10px）用 12 点近似椭圆，肉眼无区别，指令/三角化减半（性能优化 2027-01-01）。
+        g.fillEllipse(0, 0, pose.width, pose.height, 12);
         g.restore();
       }
       return;
@@ -686,14 +697,42 @@ export class FieldGarden {
       const u = ((t * p.speed + p.phase * 40) % p.span) - p.span * 0.5;
       const x = p.x + Math.sin(t * 0.6 + p.phase) * p.driftX;
       const y = p.y + u;
+      if (!this.rectInView(cull, x - p.size * 1.5 - 4, y - p.size * 1.5 - 4, p.size * 3 + 8, p.size * 3 + 8)) continue;
       const col = Math.floor(x / T);
       const row = Math.floor(y / T);
       const key = tileKey(col, row);
       if (!this.ctx.explored.has(key) && !this.ctx.visible.has(key)) continue;
       const alpha = this.ctx.visible.has(key) ? 0.85 : 0.45;
       g.fillStyle(p.color, alpha);
-      g.fillEllipse(x, y, p.size * 2, p.size * 1.4);
+      g.fillEllipse(x, y, p.size * 2, p.size * 1.4, 10);
     }
+  }
+
+  /** 相机世界视野 + 160px 缓冲；无相机（单测假场景）返回 null = 不裁剪，行为与旧版一致。 */
+  private viewCullRect(): { x0: number; y0: number; x1: number; y1: number } | null {
+    const cam = (this.scene as unknown as {
+      cameras?: { main?: { worldView?: { x: number; y: number; width: number; height: number } } };
+    }).cameras?.main;
+    const wv = cam?.worldView;
+    if (!wv || !Number.isFinite(wv.x) || !Number.isFinite(wv.y) || !(wv.width > 0) || !(wv.height > 0)) return null;
+    const margin = 160;
+    return {
+      x0: wv.x - margin,
+      y0: wv.y - margin,
+      x1: wv.x + wv.width + margin,
+      y1: wv.y + wv.height + margin,
+    };
+  }
+
+  private rectInView(
+    cull: { x0: number; y0: number; x1: number; y1: number } | null,
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+  ): boolean {
+    if (!cull) return true;
+    return x + w >= cull.x0 && x <= cull.x1 && y + h >= cull.y0 && y <= cull.y1;
   }
 
   // ------------------------------------------------------------------ 立物（与角色同表纵深 + 白雾三态）

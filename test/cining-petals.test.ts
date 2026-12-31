@@ -155,7 +155,8 @@ describe('慈宁宫落花运动学（2026-12-24 重写：旋转椭圆 + 无闪�
     expect(gardenSource).toContain('this.petals = ciningPetalPlan(def.sources, def.seed);');
     expect(gardenSource).toContain('ciningPetalPose(petal, this.time, this.petalPose)');
     expect(gardenSource).toContain('g.rotateCanvas(pose.rotation)');
-    expect(gardenSource).toContain('g.fillEllipse(0, 0, pose.width, pose.height)');
+    // 2027-01-01 性能优化：小花瓣椭圆细分数从 Phaser 默认 32 降为 12（指令/三角化减半）
+    expect(gardenSource).toContain('g.fillEllipse(0, 0, pose.width, pose.height, 12)');
     expect(gardenSource).not.toContain('0.55 + 0.35 * Math.sin');
     expect(gardenSource).not.toContain('const span = 260;');
     // 减弱动效：仍不建运行期落花（只留底图烘焙的落瓣）。
