@@ -109,6 +109,158 @@ export interface CiningFogCarveMark {
   readonly heading: number;
 }
 
+/** 白雾分块：4×4 张贴图覆盖整图，只重画/上传视野扫过的脏块（性能优化 2027-01-01）。 */
+export const CINING_FOG_TILE_GRID = 4;
+
+/** 白雾画布坐标里的轴对齐矩形（x0/y0 含、x1/y1 含）。 */
+export interface FogRect {
+  readonly x0: number;
+  readonly y0: number;
+  readonly x1: number;
+  readonly y1: number;
+}
+
+/** 雾面画布坐标里的圆（环境光 / 新揭示格柔边圆）。 */
+export interface FogCircle {
+  readonly x: number;
+  readonly y: number;
+  readonly radius: number;
+}
+
+export interface FogTileBounds {
+  readonly col: number;
+  readonly row: number;
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+}
+
+/** 与 createLayers 共用的分块布局（纯函数，供脏块命中测试）。 */
+export function fogTileBounds(
+  width: number,
+  height: number,
+  grid = CINING_FOG_TILE_GRID,
+): FogTileBounds[] {
+  const cols = Math.max(1, Math.min(grid, Math.floor(width)));
+  const rows = Math.max(1, Math.min(grid, Math.floor(height)));
+  const tileW = Math.ceil(width / cols);
+  const tileH = Math.ceil(height / rows);
+  const out: FogTileBounds[] = [];
+  for (let row = 0; row < rows; row += 1) {
+    for (let col = 0; col < cols; col += 1) {
+      const x = col * tileW;
+      const y = row * tileH;
+      const w = Math.min(tileW, width - x);
+      const h = Math.min(tileH, height - y);
+      if (w <= 0 || h <= 0) continue;
+      out.push({ col, row, x, y, width: w, height: h });
+    }
+  }
+  return out;
+}
+
+function pointInPolygon(x: number, y: number, polygon: readonly MapPoint[]): boolean {
+  let inside = false;
+  for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i, i += 1) {
+    const a = polygon[i]!;
+    const b = polygon[j]!;
+    if ((a.y > y) !== (b.y > y) && x < ((b.x - a.x) * (y - a.y)) / (b.y - a.y) + a.x) {
+      inside = !inside;
+    }
+  }
+  return inside;
+}
+
+function segmentsCross(
+  ax: number, ay: number, bx: number, by: number,
+  cx: number, cy: number, dx: number, dy: number,
+): boolean {
+  const orient = (px: number, py: number, qx: number, qy: number, rx: number, ry: number): number =>
+    (qx - px) * (ry - py) - (qy - py) * (rx - px);
+  const o1 = orient(ax, ay, bx, by, cx, cy);
+  const o2 = orient(ax, ay, bx, by, dx, dy);
+  const o3 = orient(cx, cy, dx, dy, ax, ay);
+  const o4 = orient(cx, cy, dx, dy, bx, by);
+  const eps = 1e-9;
+  if (((o1 > eps && o2 < -eps) || (o1 < -eps && o2 > eps))
+    && ((o3 > eps && o4 < -eps) || (o3 < -eps && o4 > eps))) return true;
+  // 共线相交 / 端点落在对方线段上
+  const onSeg = (px: number, py: number, qx: number, qy: number, rx: number, ry: number): boolean =>
+    Math.min(px, qx) - eps <= rx && rx <= Math.max(px, qx) + eps
+    && Math.min(py, qy) - eps <= ry && ry <= Math.max(py, qy) + eps;
+  if (Math.abs(o1) <= eps && onSeg(ax, ay, bx, by, cx, cy)) return true;
+  if (Math.abs(o2) <= eps && onSeg(ax, ay, bx, by, dx, dy)) return true;
+  if (Math.abs(o3) <= eps && onSeg(cx, cy, dx, dy, ax, ay)) return true;
+  if (Math.abs(o4) <= eps && onSeg(cx, cy, dx, dy, bx, by)) return true;
+  return false;
+}
+
+/** 多边形（顶点按顺序，自动闭合）与矩形是否相交：角点在多边形内 / 顶点在矩形内 / 边相交。 */
+export function polygonIntersectsRect(
+  polygon: readonly MapPoint[],
+  rect: { readonly x: number; readonly y: number; readonly width: number; readonly height: number },
+): boolean {
+  if (polygon.length < 3) return false;
+  const { x, y, width, height } = rect;
+  const x2 = x + width;
+  const y2 = y + height;
+  for (let i = 0; i < polygon.length; i += 1) {
+    const p = polygon[i]!;
+    const q = polygon[(i + 1) % polygon.length]!;
+    if (segmentsCross(p.x, p.y, q.x, q.y, x, y, x2, y)) return true;
+    if (segmentsCross(p.x, p.y, q.x, q.y, x2, y, x2, y2)) return true;
+    if (segmentsCross(p.x, p.y, q.x, q.y, x2, y2, x, y2)) return true;
+    if (segmentsCross(p.x, p.y, q.x, q.y, x, y2, x, y)) return true;
+    if (p.x >= x && p.x <= x2 && p.y >= y && p.y <= y2) return true;
+  }
+  if (pointInPolygon(x, y, polygon)
+    || pointInPolygon(x2, y, polygon)
+    || pointInPolygon(x2, y2, polygon)
+    || pointInPolygon(x, y2, polygon)) return true;
+  return false;
+}
+
+/** 圆与矩形是否相交（含边界）。 */
+export function circleIntersectsRect(
+  circle: FogCircle,
+  rect: { readonly x: number; readonly y: number; readonly width: number; readonly height: number },
+): boolean {
+  const nx = Math.max(rect.x, Math.min(circle.x, rect.x + rect.width));
+  const ny = Math.max(rect.y, Math.min(circle.y, rect.y + rect.height));
+  const dx = circle.x - nx;
+  const dy = circle.y - ny;
+  return dx * dx + dy * dy <= circle.radius * circle.radius;
+}
+
+/**
+ * 某分块是否会被本帧「视野扇形 / 命中墙格 / 环境光 / 新揭示格」画到。
+ * 只有返回 true 的块才重画并上传纹理。
+ */
+export function fogTileIntersects(
+  tile: FogTileBounds,
+  polygon: readonly MapPoint[],
+  wallRects: readonly FogRect[],
+  circles: readonly FogCircle[],
+): boolean {
+  if (polygon.length >= 3 && polygonIntersectsRect(polygon, tile)) return true;
+  for (const wall of wallRects) {
+    if (wall.x0 < tile.x + tile.width && wall.x1 > tile.x && wall.y0 < tile.y + tile.height && wall.y1 > tile.y) {
+      return true;
+    }
+  }
+  for (const circle of circles) {
+    if (circleIntersectsRect(circle, tile)) return true;
+  }
+  return false;
+}
+
+interface FogTile extends FogTileBounds {
+  readonly key: string;
+  readonly canvas: Phaser.Textures.CanvasTexture;
+  readonly image: Phaser.GameObjects.Image;
+}
+
 /**
  * 这次是否需要重画暗幕。
  *
@@ -160,11 +312,18 @@ export class CiningFog implements CiningFogApi {
   /** 每次重画的序号（验收可读）。 */
   revision = 0;
 
-  private fog: Phaser.GameObjects.Image | null = null;
-  private fogCanvas: Phaser.Textures.CanvasTexture | null = null;
+  /** 白雾分块贴图（4×4）：只刷新与当前/上一帧视野相交的脏块，不再整张 576×864 上传。 */
+  private fogTiles: FogTile[] = [];
+  /** 上一帧被视野画到的分块下标；下一帧即使不再命中也要重画一次（恢复成探索/未知档）。 */
+  private lastPaintedTiles: number[] = [];
   private fogKey = 'cining-fog';
-  private exploredCanvas: Phaser.Textures.CanvasTexture | null = null;
-  private exploredKey = 'cining-fog-explored';
+  /**
+   * 探索遮罩（性能优化 2027-01-01）：只是 2D 中间画布（给雾面做 destination-out / 羽化带，
+   * 以及跨场景记忆），**从不作为贴图显示**。旧实现用 CanvasTexture 并在每次 update 里
+   * 刷新遮罩纹理，白白把 576×864 的整张遮罩上传 GPU。现在直接用普通离屏 canvas，
+   * 不再产生任何纹理上传。
+   */
+  private exploredCanvas: HTMLCanvasElement | null = null;
   private mist: Phaser.GameObjects.TileSprite | null = null;
   private mistTween: Phaser.Tweens.Tween | null = null;
   /** 远层薄雾（放大 1.6×、反向更慢）：与近层叠出漂移的云影与视差。 */
@@ -189,7 +348,7 @@ export class CiningFog implements CiningFogApi {
   }
 
   get image(): Phaser.GameObjects.Image | null {
-    return this.fog;
+    return this.fogTiles[0]?.image ?? null;
   }
 
   /**
@@ -207,16 +366,16 @@ export class CiningFog implements CiningFogApi {
     if (!needs && fresh.length === 0) return;
     const mask = this.exploredCanvas;
     if (!mask) return;
-    const ctx = mask.getContext();
+    const ctx = mask.getContext('2d');
+    if (!ctx) return;
     ctx.save();
     ctx.globalCompositeOperation = 'source-over';
     // 先补传送/揭示带来的探索格（柔边圆），再画本帧扇形/墙格。
     for (const key of fresh) this.stampCell(ctx, key);
     this.paintVision(ctx, view.polygon, view.at, 'mask');
     ctx.restore();
-    mask.refresh();
     for (const key of view.visible) this.recorded.add(key);
-    this.render(view);
+    this.render(view, fresh);
     this.lastCarve = mark;
     this.revision += 1;
   }
@@ -226,7 +385,8 @@ export class CiningFog implements CiningFogApi {
     if (this.destroyed) return;
     const view = this.lastView;
     if (!view) return;
-    this.render(view);
+    this.renderAllTiles(view.polygon, view.at);
+    this.lastPaintedTiles = this.paintedTileIndices(view.polygon, view.at, []);
     this.revision += 1;
   }
 
@@ -244,7 +404,8 @@ export class CiningFog implements CiningFogApi {
     let snapshot: ImageData | null = null;
     if (oldMask) {
       try {
-        snapshot = oldMask.getContext().getImageData(0, 0, oldMask.width, oldMask.height);
+        const oldCtx = oldMask.getContext('2d');
+        snapshot = oldCtx ? oldCtx.getImageData(0, 0, oldMask.width, oldMask.height) : null;
       } catch {
         snapshot = null;
       }
@@ -261,7 +422,8 @@ export class CiningFog implements CiningFogApi {
     const mask = this.exploredCanvas;
     if (!mask) return;
     try {
-      rememberFogMask(this.memoryId, mask.getContext().getImageData(0, 0, mask.width, mask.height));
+      const ctx = mask.getContext('2d');
+      rememberFogMask(this.memoryId, ctx ? ctx.getImageData(0, 0, mask.width, mask.height) : null);
     } catch {
       // 隐私模式/超大画布拿不到 ImageData：退回「只有格集合」，重进时按格补柔边圆。
       rememberFogMask(this.memoryId, null);
@@ -315,13 +477,15 @@ export class CiningFog implements CiningFogApi {
     this.mist = null;
     this.mistFar?.destroy();
     this.mistFar = null;
-    this.fog?.destroy();
-    this.fog = null;
-    this.exploredCanvas = null;
-    this.fogCanvas = null;
-    for (const key of [this.fogKey, this.exploredKey, this.mistKey]) {
-      if (this.scene.textures.exists(key)) this.scene.textures.remove(key);
+    for (const tile of this.fogTiles) {
+      tile.image.destroy();
+      if (this.scene.textures.exists(tile.key)) this.scene.textures.remove(tile.key);
     }
+    this.fogTiles = [];
+    this.lastPaintedTiles = [];
+    this.exploredCanvas = null;
+    if (this.scene.textures.exists(this.mistKey)) this.scene.textures.remove(this.mistKey);
+    if (this.scene.textures.exists(this.fogKey)) this.scene.textures.remove(this.fogKey);
   }
 
   private createLayers(memoryMask: ImageData | null, explored: ReadonlySet<string> | null): void {
@@ -330,21 +494,12 @@ export class CiningFog implements CiningFogApi {
     const width = Math.ceil(roomW / CINING_FOG.scale);
     const height = Math.ceil(roomH / CINING_FOG.scale);
 
-    if (this.scene.textures.exists(this.fogKey)) this.scene.textures.remove(this.fogKey);
-    const canvas = this.scene.textures.createCanvas(this.fogKey, width, height);
-    if (!canvas) return;
-    const ctx = canvas.getContext();
-    ctx.clearRect(0, 0, width, height);
-    ctx.fillStyle = CINING_FOG.color;
-    ctx.fillRect(0, 0, width, height);
-    canvas.refresh();
-    canvas.setFilter(Phaser.Textures.FilterMode.LINEAR);
-    this.fogCanvas = canvas;
-
-    if (this.scene.textures.exists(this.exploredKey)) this.scene.textures.remove(this.exploredKey);
-    const mask = this.scene.textures.createCanvas(this.exploredKey, width, height);
+    const mask = typeof document !== 'undefined' ? document.createElement('canvas') : null;
     if (mask) {
-      const mctx = mask.getContext();
+      mask.width = width;
+      mask.height = height;
+      const mctx = mask.getContext('2d', { willReadFrequently: true });
+      if (mctx) {
       mctx.clearRect(0, 0, width, height);
       if (memoryMask && memoryMask.width === width && memoryMask.height === height) {
         // 战斗回来 / 重进：像素级还原（比按格重画柔边圆更准）。
@@ -354,18 +509,29 @@ export class CiningFog implements CiningFogApi {
         // 兜底：房间尺寸变了 / 只有格集合（例如上一轮被强杀），按格补柔边圆。
         for (const key of explored) this.stampCell(mctx, key);
       }
-      mask.refresh();
-      mask.setFilter(Phaser.Textures.FilterMode.LINEAR);
+      }
     }
     this.exploredCanvas = mask;
 
-    const image = this.scene.add.image(0, 0, this.fogKey).setOrigin(0, 0).setDepth(LAYERS.fog);
-    image.setDisplaySize(roomW, roomH);
-    this.fog = image;
+    this.fogTiles = [];
+    for (const bounds of fogTileBounds(width, height)) {
+      const key = `${this.fogKey}-${bounds.row}-${bounds.col}`;
+      if (this.scene.textures.exists(key)) this.scene.textures.remove(key);
+      const canvas = this.scene.textures.createCanvas(key, bounds.width, bounds.height);
+      if (!canvas) continue;
+      canvas.setFilter(Phaser.Textures.FilterMode.LINEAR);
+      const image = this.scene.add
+        .image(bounds.x * CINING_FOG.scale, bounds.y * CINING_FOG.scale, key)
+        .setOrigin(0, 0)
+        .setDepth(LAYERS.fog);
+      image.setDisplaySize(bounds.width * CINING_FOG.scale, bounds.height * CINING_FOG.scale);
+      this.fogTiles.push({ ...bounds, key, canvas, image });
+    }
 
     this.createMist(roomW, roomH);
     // 初始整张乳白：在场景真正给出第一帧 view 之前，不能透露任何地形。
-    this.renderFog(null, null);
+    this.lastPaintedTiles = [];
+    this.renderAllTiles(null, null);
   }
 
   /**
@@ -596,24 +762,38 @@ export class CiningFog implements CiningFogApi {
     if (mask) {
       ctx.globalCompositeOperation = 'destination-out';
       ctx.globalAlpha = 1 - CINING_FOG.exploredAlpha;
-      ctx.drawImage(mask.getSourceImage() as CanvasImageSource, 0, 0);
+      ctx.drawImage(mask as CanvasImageSource, 0, 0);
       ctx.globalAlpha = 1;
     }
     ctx.restore();
   }
 
-  private render(view: CiningFogView): void {
-    this.renderFog(view.polygon, view.at);
+  /**
+   * 只重画并上传被本帧「视野扇形 / 命中墙格 / 环境光 / 新揭示格」真正画到的分块（4×4）。
+   * 脏块 = 上一帧画过的块 ∪ 本帧画到的块；其余块保持不动、不触发 texImage2D。
+   */
+  private render(view: CiningFogView, fresh: readonly string[] = []): void {
+    if (this.fogTiles.length === 0 || !this.exploredCanvas) return;
+    const current = this.paintedTileIndices(view.polygon, view.at, fresh);
+    const dirty = new Set<number>(this.lastPaintedTiles);
+    for (const index of current) dirty.add(index);
+    for (const index of dirty) {
+      const tile = this.fogTiles[index];
+      if (tile) this.renderTile(tile, view.polygon, view.at);
+    }
+    this.lastPaintedTiles = current;
   }
 
-  /** 用「探索遮罩 + 当前视野」重画整张白雾（三态）。 */
-  private renderFog(polygon: CiningFogView['polygon'] | null, at: MapPoint | null): void {
-    const canvas = this.fogCanvas;
+  /** 全量重画所有白雾分块（refresh / 初始乳白 / 重建底图时使用）。 */
+  private renderAllTiles(polygon: CiningFogView['polygon'] | null, at: MapPoint | null): void {
+    for (const tile of this.fogTiles) this.renderTile(tile, polygon, at);
+  }
+
+  private renderTile(tile: FogTile, polygon: CiningFogView['polygon'] | null, at: MapPoint | null): void {
     const mask = this.exploredCanvas;
-    if (!canvas || !mask) return;
-    const ctx = canvas.getContext();
-    const width = canvas.width;
-    const height = canvas.height;
+    const ctx = tile.canvas.getContext();
+    if (!ctx) return;
+    const { x, y, width, height } = tile;
     ctx.save();
     ctx.globalCompositeOperation = 'source-over';
     ctx.globalAlpha = 1;
@@ -621,13 +801,62 @@ export class CiningFog implements CiningFogApi {
     ctx.fillStyle = CINING_FOG.color;
     ctx.fillRect(0, 0, width, height);
     ctx.globalCompositeOperation = 'destination-out';
-    // ① 已探索 → 浅雾（从全白里擦掉一部分）
+    // ① 已探索 → 浅雾（从全白里擦掉一部分；只取本块对应的遮罩子矩形）
     ctx.globalAlpha = 1 - CINING_FOG.exploredAlpha;
-    ctx.drawImage(mask.getSourceImage() as CanvasImageSource, 0, 0);
-    // ② 当前视野 → 清楚（整块擦开）
+    if (mask) ctx.drawImage(mask as CanvasImageSource, x, y, width, height, 0, 0, width, height);
+    // ② 当前视野 → 清楚（整块擦开）；把视野画布原点平移到分块左上角并裁剪到本块
     ctx.globalAlpha = 1;
-    if (polygon && at) this.paintVision(ctx, polygon, at, 'fog');
+    if (polygon && at) {
+      ctx.translate(-x, -y);
+      ctx.beginPath();
+      ctx.rect(x, y, width, height);
+      ctx.clip();
+      this.paintVision(ctx, polygon, at, 'fog');
+    }
     ctx.restore();
-    canvas.refresh();
+    tile.canvas.refresh();
+  }
+
+  /** 本帧会画到的分块下标（精确几何相交，不再用视野外包盒）。 */
+  private paintedTileIndices(
+    polygon: CiningFogView['polygon'] | null,
+    at: MapPoint | null,
+    fresh: readonly string[],
+  ): number[] {
+    const circles: FogCircle[] = [];
+    for (const key of fresh) {
+      const [colText, rowText] = key.split(',');
+      const col = Number(colText);
+      const row = Number(rowText);
+      if (!Number.isFinite(col) || !Number.isFinite(row)) continue;
+      const center = this.toFogSpace(tileCenter(this.room, col, row));
+      circles.push({ x: center.x, y: center.y, radius: (this.room.tileSize * 0.9) / CINING_FOG.scale + 1 });
+    }
+    let polygonPoints: MapPoint[] = [];
+    let wallRects: FogRect[] = [];
+    if (polygon && at) {
+      const origin = this.toFogSpace(at);
+      if (polygon.floorPoints.length >= 3) {
+        polygonPoints = [origin, ...polygon.floorPoints.map((p) => this.toFogSpace(p))];
+      }
+      const size = this.room.tileSize / CINING_FOG.scale;
+      for (const wall of polygon.wallTiles) {
+        wallRects.push({
+          x0: wall.col * size,
+          y0: wall.row * size,
+          x1: (wall.col + 1) * size,
+          y1: (wall.row + 1) * size,
+        });
+      }
+      if (polygon.ambient) {
+        circles.push({ x: origin.x, y: origin.y, radius: polygon.ambient.radius / CINING_FOG.scale + 1 });
+      }
+    }
+    const out: number[] = [];
+    for (let i = 0; i < this.fogTiles.length; i += 1) {
+      const tile = this.fogTiles[i]!;
+      if (fogTileIntersects(tile, polygonPoints, wallRects, circles)) out.push(i);
+    }
+    return out;
   }
 }
