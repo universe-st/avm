@@ -197,6 +197,9 @@ def frame_metrics_list(cells: list[Image.Image]) -> list[dict]:
             "cx": round((box[0] + box[2]) / 2, 1),
             "marginLeft": box[0], "marginRight": FRAME_W - box[2],
             "marginTop": box[1], "marginBottom": FRAME_H - box[3],
+            # 头顶最上面一行（alpha>60）的不透明宽度：正常圆头顶发冠约 8–27px（站立图 9–16px），
+            # 被水平裁切时会整条变平（≥45px）。用于防「头上被切了一刀」回归。
+            "topRowOpaque": int((al[box[1]] > 60).sum()) if len(xs) else 0,
             "edgeGreenP95": round(float(np.percentile(excess[semi], 95)), 1) if semi.any() else 0.0,
             "greenDominantPx": int(((a[..., 1] > a[..., 0] + 40) & (a[..., 1] > a[..., 2] + 40) & (al > 0)).sum()),
         })
@@ -236,18 +239,31 @@ def compose_cells(
         factors = np.clip(hm / ht, 1 - scale_trend_max, 1 + scale_trend_max)
         shift_x = xm - xt
         shift_y = ym - yt
-        cw_max = max(f.shape[1] for f in frames_rgba) + 256
-        ch_max = max(f.shape[0] for f in frames_rgba) + 256
+        scaled_sizes = []
         for idx, (frame, box) in enumerate(zip(frames_rgba, base_boxes)):
             x0, y0, x1, y1 = box
             w, h = x1 - x0, y1 - y0
             fac = float(factors[idx])
+            scaled_sizes.append((max(1, round(w * fac)), max(1, round(h * fac))))
+        # 2026-12-31 修复：旧版固定脚底基准 600，遇到较高的源人物（缩放后 >600px）出现 py<0，
+        # alpha_composite 静默把头顶水平裁掉一条。现在画布按最高帧留出头顶/脚下留白，
+        # 任何一帧越过画布边界都直接抛错，绝不再静默裁切。
+        headroom, footroom = 128, 128
+        baseline_y = max(s[1] for s in scaled_sizes) + headroom
+        cw_max = max(max(f.shape[1] for f in frames_rgba), max(s[0] for s in scaled_sizes)) + 256
+        ch_max = baseline_y + footroom
+        for idx, (frame, box) in enumerate(zip(frames_rgba, base_boxes)):
+            x0, y0, x1, y1 = box
+            size = scaled_sizes[idx]
             cr = Image.fromarray(frame).crop(box)
-            size = (max(1, round(w * fac)), max(1, round(h * fac)))
             cr = cr.resize(size, Image.Resampling.LANCZOS)
             canvas = Image.new("RGBA", (cw_max, ch_max), (0, 0, 0, 0))
             px = int(round(cw_max / 2 - size[0] / 2 + shift_x[idx]))
-            py = int(round(600 + shift_y[idx] - size[1]))
+            py = int(round(baseline_y + shift_y[idx] - size[1]))
+            if px < 0 or py < 0 or px + size[0] > cw_max or py + size[1] > ch_max:
+                raise RuntimeError(
+                    f"scale-trend 画布不足，人物会被裁切: px={px} py={py} size={size} canvas={(cw_max, ch_max)}"
+                )
             canvas.alpha_composite(cr, (px, py))
             work_frames.append(np.asarray(canvas))
         drift = float((factors[-1] - factors[0]) * 100)
@@ -568,6 +584,7 @@ def build_direction(
         "heightSpreadLe4": (max(hs) - min(hs)) <= 4,
         "foot394pm2": all(abs(b - FIGURE_BOTTOM) <= 2 for b in bots),
         "noEdgeTouchMinGe2MaxLe221": all(c["bbox"][0] >= 2 and (c["bbox"][2] - 1) <= 221 for c in cell_stats),
+        "topNotFlatCutLe32": all(c["topRowOpaque"] <= 32 for c in cell_stats),
         "noGreenDominant": sum(c["greenDominantPx"] for c in cell_stats) == 0,
         "bodyWidthRatio088to115": ratio_m["widthRatio"] is not None and 0.88 <= ratio_m["widthRatio"] <= 1.15,
         "seamNaturalLe15": (seam / adjacent if adjacent > 0 else 999) <= 1.5,
@@ -593,6 +610,7 @@ def build_direction(
             "cxMin": min(cx_vals), "cxMax": max(cx_vals), "cxMean": round(float(np.mean(cx_vals)), 2),
             "minX": min_x, "maxXInclusive": max_x_inc,
             "minMargin": min(min(c["marginLeft"], c["marginRight"], c["marginTop"], c["marginBottom"]) for c in cell_stats),
+            "topRowOpaqueMax": max(c["topRowOpaque"] for c in cell_stats),
             "maxEdgeGreenP95": max(c["edgeGreenP95"] for c in cell_stats),
             "greenDominantPx": sum(c["greenDominantPx"] for c in cell_stats),
         },

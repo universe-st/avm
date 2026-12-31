@@ -2423,3 +2423,14 @@ v2 起改成每人一张、纯绿幕底（方便抠像），替换原来的 2×2
 - 素材层：`board-old-vs-new-front.jpg`、`board-old-vs-new-diag.jpg`、`board-stand-vs-walk-new.jpg`、`walk-old-8dir.gif`、`walk-new-8dir.gif`、`walk-old-vs-new-8dir.gif`。
 - 真 Chromium 390×844 DPR2，坤宁宫 `?stage=scene.ch01.kunning&phase=form`、[32,55] 真实方向键 8 向行走：`live/report.json` 38/38 通过、console/pageerror/network failed 0、预览不写存档；`live/live-walk-8dir.gif`（8 向循环 4×2）、`live/live-board-stand-vs-walk.jpg`、`live/live-board-full-walk-390x844.jpg`、`live/live-full-walk-<dir>.jpg`、`live/frames/`。
 - 合并说明见 `.evidence/jiangfei-walk/doc-summary.md`、`docs/KUNNING-IMPLEMENTATION.md` §22、`docs/RESOURCE-SPEC.md` 末节。
+
+
+### 61.5 头顶水平裁切修复（0.1.144，2026-12-31）
+
+> 用户：「为啥这个蒋妃八方向行走素材里，头上都被水平切了一点？」
+
+- 根因在抽帧脚本而非 AI 原始视频（原视频头顶完整）：`build_walk_sheets.py` `compose_cells()` 的 scale-trend 临时画布固定脚底基线 600，新版人物缩略后高 >600 导致 `py<0`，`alpha_composite` 静默裁掉头顶；随后又按被裁高度缩到 371，因此每帧头顶呈同一水平线。
+- 修复：动态画布（`baseline_y = max(frame scaled heights) + 128`，上/下各留 128），越界抛错；新增 `topRowOpaque`/`topNotFlatCutLe32` 护栏（最顶行 alpha>60 宽度 ≤32px；正常 8–27px，静态立绘 9–16px，裁切 bug 45–82px）。
+- 用现有原视频重抽全部 8 向（`python3 tools/kunning-assets/build_walk_sheets.py --project ~/.dsh/game-material-master/projects/pmy8qfxxe036485 --static-dir public/assets/img/character/kunning/jiangfei --out <staging> --out-report <...> --mirror-map "up_right=up_left"`），无新增计费/无新 taskId；8 个成品 3,557,318 B，新 sha256 已写入 `assets-src/kunning/jiangfei-manifest.json` 与 `src/assets/catalog.gen.json`。
+- 结果：`topRowOpaqueMax` down 21 / down_left 18 / down_right 27 / left 16 / right 24 / up 22 / up_left 20 / up_right 21（修复前 45–82）；`check_jiangfei_walk.py` allPass；真 Chromium 390×844 DPR2 实机 38/38、console 0。
+- 证据 `.evidence/jiangfei-walk/topcut/topcut-before-after-board.jpg`、`staging-quality.json`、`staging-report.json`；`.evidence/jiangfei-walk/walk-*.gif`、`live/*` 已按修复后重生成；旧裁切版备份 `.evidence/jiangfei-walk/before-topcut-fix-v2/`。

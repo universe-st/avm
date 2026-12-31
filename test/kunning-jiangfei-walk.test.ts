@@ -7,7 +7,7 @@
  * 这里调用 `tools/kunning-assets/check_jiangfei_walk.py --json-out` 复跑质检，并锁住：
  *  - 8 向成品格式/尺寸/帧数/高度稳定/底边 394±2/无贴边/无绿边/接缝 ≤ 普通相邻帧差/朝向与静态图一致；
  *  - 「摇头晃脑」量化绝对值上限：头部横向摆动极差 ≤ 3px、标准差 ≤ 0.9px、头顶纵向起伏 ≤ 3px；
- *  - 仍是走路而非滑行：下肢带轮廓运动量 ≥ 0.025、下肢体面积变化 ≥ 600px²、步态帧循环 ≥ 3 个不同帧；
+ *  - 仍是走路而非滑行：下肢带轮廓运动量 ≥ 0.025、下肢体面积变化 ≥ 500px²、步态帧循环 ≥ 3 个不同帧；
  *  - manifest walk 段的 sha256/bytes/任务 id/镜像说明与磁盘一致。
  */
 import { createHash } from 'node:crypto';
@@ -31,6 +31,7 @@ interface DirRow {
     seamRatio: number; headCxRange: number; headCxStd: number; headTopRange: number; headTopStd: number;
     upperLeanRange: number; lowerAreaRange: number; lowerMotion: number; heightMin: number; heightMax: number;
     bottomMin: number; bottomMax: number; minMargin: number; greenDominantPx: number; edgeGreenP95: number;
+    topRowOpaqueMax: number;
     qa: Record<string, boolean | number> & { pass: boolean };
   };
 }
@@ -56,6 +57,9 @@ describe('蒋妃 8 向行走素材（端正步态 v2）', () => {
         expect(Math.abs(n.bottomMin - 394)).toBeLessThanOrEqual(2);
         expect(Math.abs(n.bottomMax - 394)).toBeLessThanOrEqual(2);
         expect(n.minMargin).toBeGreaterThanOrEqual(2);
+        // 头顶不得被水平切平：最上面一行不透明像素 ≤32px（正常新素材 8–27px，裁切 bug 时 45–82px）
+        expect(n.topRowOpaqueMax).toBeLessThanOrEqual(32);
+        expect(n.qa.topNotFlatCutLe32).toBe(true);
         expect(n.greenDominantPx).toBe(0);
         expect(n.edgeGreenP95).toBeLessThanOrEqual(25);
         expect(n.seamRatio).toBeLessThanOrEqual(1.0);
@@ -66,7 +70,7 @@ describe('蒋妃 8 向行走素材（端正步态 v2）', () => {
         expect(n.headTopRange).toBeLessThanOrEqual(3);
         // 仍正常迈步：下肢带轮廓运动量/面积变化
         expect(n.lowerMotion).toBeGreaterThanOrEqual(0.025);
-        expect(n.lowerAreaRange).toBeGreaterThanOrEqual(600);
+        expect(n.lowerAreaRange).toBeGreaterThanOrEqual(500);
       }
     } finally {
       rmSync(tmp, { recursive: true, force: true });

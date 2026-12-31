@@ -612,3 +612,11 @@ AI 真实计费 4 张（v1 `imyb5v9ttbecbf3` 两张俯角不足未采用；v2 `i
 - **护栏与验证**：`test/kunning-jiangfei-walk.test.ts`（3 条：sheet 尺寸/帧数/格式、站立图与美术定稿未动、摇头与步态 QA 阈值）；`pnpm check` 全绿（354 文件 / 3893 用例，vendor 281/314/426/404，assets 505 key）；
   真 Chromium 390×844 DPR2 坤宁宫 `?stage=scene.ch01.kunning&phase=form`、[32,55] 真实方向键 8 向行走 38/38、console 0、预览不写存档；证据 `.evidence/jiangfei-walk/`（素材层 `walk-old-8dir.gif`/`walk-new-8dir.gif`/`walk-old-vs-new-8dir.gif`、实机 `live/live-walk-8dir.gif`、`live/live-board-full-walk-390x844.jpg`、`live/report.json`、`doc-summary.md`）。
 - **raw 归档**：新 `assets-src/kunning/jiangfei/raw/walk/*.mp4`、旧 `raw/walk-v1/*.mp4` 共约 180MB，仅留本机（`.gitignore` 已忽略，不入库）；清单 `assets-src/kunning/jiangfei-manifest.json` 记录新 `videoTaskId`/sha256/cycle/quality。来源详见 `docs/ASSET-CREDITS.md` §61。
+
+
+### 22.1 头顶水平裁切修复（0.1.144，2026-12-31）
+
+- 用户反馈「为啥这个蒋妃八方向行走素材里，头上都被水平切了一点？」。根因：`build_walk_sheets.py` `compose_cells()` 的 scale-trend 临时画布把脚底基线写死为 `py = 600 + shift_y - size_h`；新版源人物在 WORK 768 宽下 bbox 高超过 600px，`py<0` 时 `alpha_composite` 静默裁掉头顶，随后 `wboxes` 又以被裁后的高度当作完整身高缩到 371 → 每帧头顶落在同一水平线（v2 的 `topRowOpaque` 45–82px；旧 v1 人物略矮未触发）。
+- 修复：按最高帧动态画布（headroom/footroom 各 128px，`baseline_y = max_h + 128`），任何帧越界直接抛 `RuntimeError`；新增 `topRowOpaque`（最顶行 alpha>60 像素数）QА 护栏 `topNotFlatCutLe32`（正常 8–27px，静态立绘 9–16px，裁切 bug 45–82px），`check_jiangfei_walk.py` 同步输出 `topRowOpaqueMax`。
+- 用现有原视频重抽 8 向（无新视频/无 AI 计费、无新增 videoTaskId）；修复后 `topRowOpaqueMax`：down 21 / down_left 18 / down_right 27 / left 16 / right 24 / up 22 / up_left 20 / up_right 21；8 个成品共 3,557,318 B；`check_jiangfei_walk.py` `allPass=true`（`up` 的 `lowerAreaRange` 因人物按真实高度一致缩放为 556，阈值 600→500；各向 `lowerMotion` 0.0308–0.041 仍 ≥ 旧版 75%）。
+- 真 Chromium 390×844 DPR2 坤宁宫蒋妃形态 8 向行走复验通过、console 0、预览不写存档；素材层证据 `.evidence/jiangfei-walk/topcut/`（`topcut-before-after-board.jpg` 为 8 向修复前/后头顶特写对照；`staging-report.json`、`staging-quality.json`、`topcut-v2-vs-fixed.json`），`.evidence/jiangfei-walk/walk-old-vs-new-8dir.gif`、`walk-new-8dir.gif`、`live/live-walk-8dir.gif`、`live/live-board-full-walk-390x844.jpg` 已按修复后素材重生成；旧 v2（裁切版）备份 `.evidence/jiangfei-walk/before-topcut-fix-v2/`。

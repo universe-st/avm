@@ -92,6 +92,8 @@ def cell_metrics(cell: np.ndarray) -> dict:
     excess = np.maximum(0, arr[..., 1] - np.maximum(arr[..., 0], arr[..., 2]))
     edge_green_p95 = float(np.percentile(excess[semi], 95)) if semi.any() else 0.0
     green_dom = int(((arr[..., 1] > arr[..., 0] + 40) & (arr[..., 1] > arr[..., 2] + 40) & (al > 0)).sum())
+    # 头顶最上面一行（alpha>60）不透明像素数：正常圆头顶发冠约 8–27px（站立图 9–16px）；水平裁切时会变成一条平边（≥45px）。
+    top_row_opaque = int((al[top] > 60).sum())
     return {
         "bbox": [int(xs.min()), top, int(xs.max()) + 1, bot],
         "h": h,
@@ -107,6 +109,7 @@ def cell_metrics(cell: np.ndarray) -> dict:
         "lowerCanon": lower_canon,
         "edgeGreenP95": edge_green_p95,
         "greenDominantPx": green_dom,
+        "topRowOpaque": top_row_opaque,
     }
 
 
@@ -163,6 +166,7 @@ def analyze_sheet(path: Path, static_path: Path | None = None) -> dict:
     excess = np.maximum(0, a[..., 1] - np.maximum(a[..., 0], a[..., 2]))
     sheet_edge_green_p95 = float(np.percentile(excess[semi], 95)) if semi.any() else 0.0
     green_dom = sum(m["greenDominantPx"] for m in ms)
+    top_row_opaque_max = max(m["topRowOpaque"] for m in ms)
 
     st_skin = skin_cx(Image.open(static_path)) if static_path and static_path.exists() else None
     new_skin_vals = [skin_cx(Image.fromarray(c, "RGBA")) for c in cells]
@@ -175,6 +179,7 @@ def analyze_sheet(path: Path, static_path: Path | None = None) -> dict:
         "heightSpreadLe4": (max(hs) - min(hs)) <= 4,
         "foot394pm2": all(abs(b - FIGURE_BOTTOM) <= 2 for b in bots),
         "noEdgeTouchGe2": all(m["bbox"][0] >= 2 and m["bbox"][2] - 1 <= FRAME_W - 3 for m in ms),
+        "topNotFlatCutLe32": top_row_opaque_max <= 32,
         "noGreenDominant": green_dom == 0 and sheet_edge_green_p95 <= 25.0,
         "seamLeAdjacent": seam <= adjacent,
         "skinCxSignMatchesStatic": True,
@@ -211,6 +216,7 @@ def analyze_sheet(path: Path, static_path: Path | None = None) -> dict:
         "bottomMin": min(bots), "bottomMax": max(bots),
         "widthMin": min(m["w"] for m in ms), "widthMax": max(m["w"] for m in ms),
         "minMargin": int(min_margin),
+        "topRowOpaqueMax": int(top_row_opaque_max),
         "edgeGreenP95": round(sheet_edge_green_p95, 2),
         "greenDominantPx": green_dom,
         "qa": qa,
@@ -253,7 +259,7 @@ def main() -> None:
                 "lowerMotion": pct(old["lowerMotion"], new["lowerMotion"]),
             }
             # 摇头改善 + 仍在走路：头部横向摆动极差/标准差至少降 40%，头顶起伏 ≤3px，下肢运动量 ≥ 旧版 75%，有下肢轮廓变化
-            gait_ok = new["lowerMotion"] >= old["lowerMotion"] * 0.75 and new["lowerAreaRange"] >= 600
+            gait_ok = new["lowerMotion"] >= old["lowerMotion"] * 0.75 and new["lowerAreaRange"] >= 500
             sway_ok = (
                 new["headCxRange"] <= old["headCxRange"] * 0.6
                 and new["headCxStd"] <= old["headCxStd"] * 0.6

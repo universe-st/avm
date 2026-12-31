@@ -535,3 +535,8 @@ UI 只认 `LoadState`（`src/assets/types.ts`）：
 - 来源：游戏素材大师 sprite 项目 `pmy8qfxxe036485` 新生成 8 段视频（7 向直接采用；`up_right` 新视频漂成侧脸未采用，改取新 `up_left` 逐帧镜像，与静态 `jiangfei_up_right.png` 同源）；抽帧工具 `tools/kunning-assets/build_walk_sheets.py`（`--mirror-map "up_right=up_left"`），质检 `tools/kunning-assets/check_jiangfei_walk.py`，护栏 `test/kunning-jiangfei-walk.test.ts`。
 - 清单 `assets-src/kunning/jiangfei-manifest.json` 同步新 `videoTaskId`/sha256/cycle/quality；raw mp4（约 180MB）留本机 `assets-src/kunning/jiangfei/raw/`，已 gitignore 不入库。
 - `pnpm assets:scan` 512 文件 → `pnpm assets:check` 505 key / 505 URL 通过（仅剩历史既有未引用提示 `cining/silk-2.webp`）；详见 `docs/ASSET-CREDITS.md` §61、`docs/KUNNING-IMPLEMENTATION.md` §22。
+
+
+### 2026-12-31 蒋妃行走头顶裁切修复（0.1.144，资源变更）
+
+- 仅覆盖重出 8 个行走 sheet：`assets/img/character/kunning/jiangfei/walk_*.webp`（规格不变 4032×400 / 18×224×400 / WebP q92；8 个共 3,557,318 B，比裁切版 3,540,850 B 略大因补回头顶）。无新增 key/bundle/文件；`src/assets/catalog.gen.json` 已 `pnpm assets:scan` 同步；manifest walk 段 sha256/bytes/topRowOpaqueMax 已更新。
