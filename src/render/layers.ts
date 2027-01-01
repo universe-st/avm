@@ -103,3 +103,21 @@ export function characterDepth(feetY: number, maxFeetY = 1600): number {
   const ratio = Math.min(1, Math.max(0, y / max));
   return LAYERS.characters + Math.round(ratio * 900);
 }
+
+/**
+ * 只有 depth 真的变化时才写回 Phaser 对象（返回是否写入）。
+ *
+ * Phaser 的 `depth` setter 无条件 `displayList.queueDepthSort()`，而 `Systems.render` 每次
+ * 遇到 `sortChildrenFlag` 都会把**整张显示列表**重新排序（坤宁宫约 3200 个对象）。
+ * 角色/敌人的 `sync()` 每帧甚至静止时也会调用 `setDepth(characterDepth(y))`，于是即使画面
+ * 完全静止也每帧全表排序。depth 是整数档（characterDepth 取整），同值写入没有视觉意义，
+ * 统一经本函数跳过即可把「静止帧重排」降到 0；真正变 depth 的帧照常排序。
+ */
+export function setDepthIfChanged(
+  target: { readonly depth: number; setDepth(value: number): unknown },
+  depth: number,
+): boolean {
+  if (target.depth === depth) return false;
+  target.setDepth(depth);
+  return true;
+}

@@ -5,7 +5,7 @@ import { settings } from '../app/settings';
 import { AVM_THEME, ASSIST_COLORS } from '../theme/theme';
 import { SEARCH_ICON } from '../ui/kitchen-alert';
 import type { MapPoint, RoomDef } from '../map/types';
-import { characterDepth } from '../render/layers';
+import { characterDepth, setDepthIfChanged } from '../render/layers';
 import { makeSceneText } from '../ui/cinematic';
 import { EmotionBubble } from '../ui/emotion-bubble';
 import { addContactShadow } from '../ui/fx-kit';
@@ -257,7 +257,7 @@ export class CiningEnemyActor {
   sync(): void {
     const position = this.body.position;
     this.container.setPosition(position.x, position.y);
-    this.container.setDepth(characterDepth(position.y, this.mapHeight));
+    setDepthIfChanged(this.container, characterDepth(position.y, this.mapHeight));
     this.shadow.setPosition(position.x, position.y + 2);
     this.facingKey = directionFromRad(this.body.facingRad);
   }

@@ -5,7 +5,7 @@ import {
   KUNNING_WALK_FRAME,
 } from '../assets/keys';
 import type { Facing, MapPoint } from '../map/types';
-import { characterDepth } from '../render/layers';
+import { characterDepth, setDepthIfChanged } from '../render/layers';
 import { addContactShadow } from '../ui/fx-kit';
 import { gaitDistance, gaitFrame } from './gait';
 import { SpritePose } from './sprite-pose';
@@ -139,9 +139,13 @@ export class KunningJiangfeiBody {
     this.lastX = position.x;
     this.lastY = position.y;
     const depth = characterDepth(position.y, this.mapHeight);
-    this.sprite.setPosition(position.x, position.y).setDepth(depth);
+    this.sprite.setPosition(position.x, position.y);
+    setDepthIfChanged(this.sprite, depth);
     this.shadow.setPosition(position.x, position.y + 2);
-    this.fallback?.setPosition(position.x, position.y).setDepth(depth);
+    if (this.fallback) {
+      this.fallback.setPosition(position.x, position.y);
+      setDepthIfChanged(this.fallback, depth);
+    }
     if (!this.hasWalkArt) return;
     const key = this.walkKey(this.facingKey);
     if (key === null) return;

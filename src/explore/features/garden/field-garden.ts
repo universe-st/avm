@@ -154,6 +154,8 @@ interface OverheadSprite {
   readonly image: Phaser.GameObjects.Image;
   readonly entry: FieldGardenOverheadEntry;
   reveal: CiningReveal | null;
+  /** 是否挂在场景显示列表里（隐藏的裁块移出显示列表，不再参与排序/渲染遍历）。 */
+  inDisplayList: boolean;
 }
 
 interface SilkSprite {
@@ -322,6 +324,30 @@ export class FieldGarden {
     for (const entry of def.entries) {
       if (!scene.textures.exists(entry.key)) continue;
       prepareOverheadFrame(scene, entry);
+      // 初始全部隐藏：能用 make(add:false) 就在创建阶段直接不挂显示列表（坤宁宫约 2900 个
+      // 1×1 裁块、慈宁宫约 1700 个），雾态揭示时再 addToDisplayList；避免先加入再逐个移出
+      // （List.remove 是 O(n) 查找，逐个移出是 O(n²)）。测试假场景没有 make API 时退回 add.image。
+      const maker = scene as Phaser.Scene & {
+        make?: { image?: (config: Record<string, unknown>) => Phaser.GameObjects.Image };
+      };
+      if (typeof maker.make?.image === 'function') {
+        const made = maker.make.image({
+          x: entry.x,
+          y: entry.y,
+          key: entry.key,
+          frame: entry.frame,
+          add: false,
+        });
+        const image = made
+          .setOrigin(0, 0)
+          .setDisplaySize(entry.w, entry.h)
+          .setDepth(def.depth(entry.bottomY))
+          .setAlpha(def.initialAlpha ?? 0)
+          .setVisible(false);
+        this.overhead.push({ image, entry, reveal: null, inDisplayList: false });
+        this.objects.push(image);
+        continue;
+      }
       const image = scene.add
         .image(entry.x, entry.y, entry.key, entry.frame)
         .setOrigin(0, 0)
@@ -329,7 +355,13 @@ export class FieldGarden {
         .setDepth(def.depth(entry.bottomY))
         .setAlpha(def.initialAlpha ?? 0)
         .setVisible(false);
-      this.overhead.push({ image, entry, reveal: null });
+      let inDisplayList = true;
+      const api = image as Phaser.GameObjects.Image & { removeFromDisplayList?: () => unknown };
+      if (typeof api.removeFromDisplayList === 'function') {
+        api.removeFromDisplayList();
+        inDisplayList = false;
+      }
+      this.overhead.push({ image, entry, reveal: null, inDisplayList });
       this.objects.push(image);
     }
   }
@@ -360,7 +392,23 @@ export class FieldGarden {
       const reveal = overheadReveal(entry.entry.cells, visible, explored);
       if (entry.reveal === reveal) continue;
       entry.reveal = reveal;
-      entry.image.setAlpha(reveal.alpha).setVisible(reveal.visible);
+      if (reveal.visible) {
+        const image = entry.image;
+        const api = image as Phaser.GameObjects.Image & { addToDisplayList?: () => unknown };
+        if (!entry.inDisplayList && typeof api.addToDisplayList === 'function') {
+          api.addToDisplayList();
+          entry.inDisplayList = true;
+        }
+        image.setAlpha(reveal.alpha).setVisible(true);
+      } else {
+        const image = entry.image;
+        image.setVisible(false);
+        const api = image as Phaser.GameObjects.Image & { removeFromDisplayList?: () => unknown };
+        if (entry.inDisplayList && typeof api.removeFromDisplayList === 'function') {
+          api.removeFromDisplayList();
+          entry.inDisplayList = false;
+        }
+      }
     }
   }
 
@@ -1133,6 +1181,8 @@ export class FieldGarden {
       overheadUnknown: this.overhead.filter((entry) => entry.reveal?.state === 'unknown').length,
       overheadPasses: this.overheadPasses,
       overhead: this.overhead.length,
+      /** 当前仍在场景显示列表里的 overhead 裁块数（隐藏块已移出，降低排序/遍历成本）。 */
+      overheadInDisplayList: this.overhead.filter((entry) => entry.inDisplayList).length,
       standees: this.standees.length,
       standeesVisible: this.standees.filter((s) => s.reveal?.state === 'visible').length,
       standeesExplored: this.standees.filter((s) => s.reveal?.state === 'explored').length,

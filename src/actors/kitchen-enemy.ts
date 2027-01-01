@@ -6,7 +6,7 @@ import { SEARCH_ICON } from '../ui/kitchen-alert';
 import Phaser from 'phaser';
 import type { MapPoint, PatrolDef, RoomDef } from '../map/types';
 import { PatrolUnit, type PatrolPhase } from '../map/core/patrol';
-import { characterDepth } from '../render/layers';
+import { characterDepth, setDepthIfChanged } from '../render/layers';
 import { makeSceneText } from '../ui/cinematic';
 import { EmotionBubble } from '../ui/emotion-bubble';
 import { addContactShadow } from '../ui/fx-kit';
@@ -212,7 +212,7 @@ export class KitchenEnemy {
   sync(): void {
     const position = this.unit.position;
     this.container.setPosition(position.x, position.y);
-    this.container.setDepth(characterDepth(position.y, this.mapHeight));
+    setDepthIfChanged(this.container, characterDepth(position.y, this.mapHeight));
     this.shadow.setPosition(position.x, position.y + 2);
     this.facingKey = directionFromRad(this.unit.facingRad);
   }

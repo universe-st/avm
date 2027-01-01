@@ -440,6 +440,9 @@ export class CiningFog implements CiningFogApi {
   /* ------------------------------------------------------------------ */
 
   private collectFresh(explored: ReadonlySet<string>): string[] {
+    // recorded ⊇ explored 且 recorded 只增（rebuild 时一起清空）：
+    // 大小相等 ⇒ 没有新揭格，直接 O(1) 返回，避免移动时每 100ms 扫数千个已探索格。
+    if (explored.size === this.recorded.size) return [];
     const fresh: string[] = [];
     for (const key of explored) {
       if (!this.recorded.has(key)) fresh.push(key);

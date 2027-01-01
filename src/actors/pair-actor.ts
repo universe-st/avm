@@ -2,7 +2,7 @@ import { gaitDistance, gaitFrame } from './gait';
 import { SpritePose } from './sprite-pose';
 import Phaser from 'phaser';
 import type { MapPoint } from '../map/types';
-import { characterDepth } from '../render/layers';
+import { characterDepth, setDepthIfChanged } from '../render/layers';
 import { makeSceneText } from '../ui/cinematic';
 import { addContactShadow } from '../ui/fx-kit';
 import {
@@ -162,7 +162,7 @@ export class PairActor {
     }
     this.positionValue = point;
     this.container.setPosition(point.x, point.y);
-    this.container.setDepth(characterDepth(point.y, this.mapHeight));
+    setDepthIfChanged(this.container, characterDepth(point.y, this.mapHeight));
     this.shadow.setPosition(point.x, point.y + 2);
   }
 
@@ -236,7 +236,8 @@ export class PairActor {
     this.pendingDistance = walking ? gaitDistance(this.positionValue, point) : 0;
     this.positionValue = point;
     this.facingKey = facing;
-    this.container.setPosition(point.x, point.y).setDepth(characterDepth(point.y, this.mapHeight));
+    this.container.setPosition(point.x, point.y);
+    setDepthIfChanged(this.container, characterDepth(point.y, this.mapHeight));
     this.container.setVisible(true).setAlpha(1);
     this.shadow.setPosition(point.x, point.y + 2).setVisible(true).setAlpha(SHADOW_ALPHA);
   }

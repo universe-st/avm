@@ -66,6 +66,8 @@ export function decorateAttackButton(
   let enteredAt = 0;
   let phase = 0;
   let lampCount = 0;
+  /** 上次实际绘制时的输入签名：尺寸/相位/透明度/减动效全同就跳过重画与快照重建。 */
+  let lastDrawKey = '';
 
   const publish = (activeNow: boolean, reduced: boolean): void => {
     const snapshot: AttackButtonFxSnapshot = {
@@ -86,6 +88,7 @@ export function decorateAttackButton(
     const width = rect.width;
     const height = rect.height;
     if (!(width > 0 && height > 0)) {
+      lastDrawKey = '';
       publish(false, resolveReducedMotion());
       return;
     }
@@ -93,6 +96,9 @@ export function decorateAttackButton(
     const radius = Math.min(AVM_THEME.radius.md, Math.min(width, height) / 2);
     const elapsed = Math.max(0, now - enteredAt);
     const opacity = attackButtonIntroOpacity(elapsed, reduced);
+    const drawKey = `${width}x${height}|${radius}|${opacity}|${phase}|${reduced ? 1 : 0}`;
+    if (drawKey === lastDrawKey) return;
+    lastDrawKey = drawKey;
 
     // 阴影：多层低透明度圆角矩形叠出柔和的下落阴影（Graphics 没有模糊）。
     shadow.clear();
@@ -148,8 +154,10 @@ export function decorateAttackButton(
     if (active) {
       enteredAt = scene.time.now;
       phase = 0;
+      lastDrawKey = '';
       draw(enteredAt);
     } else {
+      lastDrawKey = '';
       shadow.clear();
       glow.clear();
       neon.clear();

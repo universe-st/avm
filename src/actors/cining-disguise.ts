@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { gaitDistance, gaitFrame } from './gait';
 import { SpritePose } from './sprite-pose';
 import type { MapPoint } from '../map/types';
-import { characterDepth } from '../render/layers';
+import { characterDepth, setDepthIfChanged } from '../render/layers';
 import { addContactShadow, addSoftGlow } from '../ui/fx-kit';
 import { drawCiningRoleMarker } from './cining-role-marker';
 import {
@@ -194,13 +194,15 @@ export class CiningDisguiseBody {
     this.lastX = position.x;
     this.lastY = position.y;
     this.sprite.setPosition(position.x + this.bumpX, position.y + this.bumpY);
-    this.sprite.setDepth(characterDepth(position.y, this.mapHeight));
+    const depth = characterDepth(position.y, this.mapHeight);
+    setDepthIfChanged(this.sprite, depth);
     this.shadow.setPosition(position.x, position.y + 2);
-    this.flickerGlow
-      .setPosition(position.x + this.bumpX, position.y + this.bumpY - FLICKER_CENTER_Y)
-      .setDepth(characterDepth(position.y, this.mapHeight) - 1);
-    this.roleMarker?.setPosition(position.x, position.y)
-      .setDepth(characterDepth(position.y, this.mapHeight));
+    this.flickerGlow.setPosition(position.x + this.bumpX, position.y + this.bumpY - FLICKER_CENTER_Y);
+    setDepthIfChanged(this.flickerGlow, depth - 1);
+    if (this.roleMarker) {
+      this.roleMarker.setPosition(position.x, position.y);
+      setDepthIfChanged(this.roleMarker, depth);
+    }
     const dir = castDir(this.cast, this.facingKey);
     if (!moved) {
       this.walkDistance = 0;

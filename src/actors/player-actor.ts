@@ -6,7 +6,7 @@ import {
 } from '../assets/keys';
 import type { Facing, MapPoint, RoomDef } from '../map/types';
 import { tileCenter } from '../map/core/room';
-import { LAYERS, characterDepth } from '../render/layers';
+import { LAYERS, characterDepth, setDepthIfChanged } from '../render/layers';
 import { setLinearTextures, setPixelTextures } from '../ui/pixel';
 import {
   initialPose,
@@ -354,7 +354,7 @@ export class PlayerActor {
     this.sprite.setFlipX(flipX);
     this.sprite.setScale(this.spriteScale);
     this.sprite.setPosition(this.feetPoint.x, this.feetPoint.y);
-    this.sprite.setDepth(characterDepth(this.feetPoint.y, this.depthMaxY));
+    setDepthIfChanged(this.sprite, characterDepth(this.feetPoint.y, this.depthMaxY));
     this.shadow?.setPosition(this.feetPoint.x, this.feetPoint.y + 2);
   }
 
@@ -397,7 +397,7 @@ export class PlayerActor {
           this.spriteScale,
         );
         this.sprite.setPosition(this.feetPoint.x, this.feetPoint.y);
-        this.sprite.setDepth(characterDepth(this.feetPoint.y, this.depthMaxY));
+        setDepthIfChanged(this.sprite, characterDepth(this.feetPoint.y, this.depthMaxY));
         this.shadow?.setPosition(this.feetPoint.x, this.feetPoint.y + 2);
         return;
       }
@@ -423,7 +423,7 @@ export class PlayerActor {
     // 上下起伏已经烘进 20 帧序列里，这里不再叠一层随机相位的 bob（会和步态打架）。
     const sittingOffset = this.pose.sitting ? this.sittingOffsetY : 0;
     this.sprite.setPosition(this.feetPoint.x, this.feetPoint.y + sittingOffset);
-    this.sprite.setDepth(characterDepth(this.feetPoint.y, this.depthMaxY));
+    setDepthIfChanged(this.sprite, characterDepth(this.feetPoint.y, this.depthMaxY));
     this.shadow?.setPosition(this.feetPoint.x, this.feetPoint.y + sittingOffset + 2);
   }
 

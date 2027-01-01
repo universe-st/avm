@@ -50,6 +50,10 @@ interface FakeImage {
   setFlipX(v: boolean): FakeImage;
   setBlendMode(m: number): FakeImage;
   destroy(): void;
+  /** 可选：Phaser 显示列表成员语义（仅 displayListApi 夹具启用）。 */
+  inDisplayList?: boolean;
+  addToDisplayList?(): FakeImage;
+  removeFromDisplayList?(): FakeImage;
 }
 
 interface FakeGraphics {
@@ -142,6 +146,7 @@ function makeWorld(options: {
   visible?: string[];
   explored?: string[];
   feet?: { x: number; y: number };
+  displayListApi?: boolean;
 } = {}) {
   const images: FakeImage[] = [];
   const graphics: FakeGraphics[] = [];
@@ -161,6 +166,7 @@ function makeWorld(options: {
     add: {
       image: (x: number, y: number, key: string, frame?: unknown) => {
         const i = makeImage(key, x, y, frame);
+        if (options.displayListApi) i.inDisplayList = true;
         images.push(i);
         return i;
       },
@@ -170,6 +176,32 @@ function makeWorld(options: {
         return g;
       },
     },
+    ...(options.displayListApi
+      ? {
+          make: {
+            image: (config: Record<string, unknown>) => {
+              const i = makeImage(
+                String(config.key),
+                Number(config.x ?? 0),
+                Number(config.y ?? 0),
+                config.frame,
+              );
+              const added = config.add !== false;
+              i.inDisplayList = added;
+              i.addToDisplayList = () => {
+                i.inDisplayList = true;
+                return i;
+              };
+              i.removeFromDisplayList = () => {
+                i.inDisplayList = false;
+                return i;
+              };
+              images.push(i);
+              return i;
+            },
+          },
+        }
+      : {}),
   };
   const ctx: FieldGardenContext & {
     visible: Set<string>;
@@ -362,6 +394,40 @@ describe('FieldGarden · 配置驱动的通用能力', () => {
     for (let i = 0; i < 5; i += 1) garden.update(16);
     expect(garden.debug().overheadPasses).toBe(passes);
     garden.destroy();
+  });
+
+  it('overhead 隐藏裁块不挂显示列表：创建即不入列、揭示时才挂回；无 make API 的假场景退回旧行为', () => {
+    // 有 Phaser make/显示列表 API：初始 unknown 不入列，explored/visible 才 addToDisplayList。
+    const { ctx, images } = makeWorld({ displayListApi: true });
+    const garden = new FieldGarden(ctx, makeDef());
+    const overhead = images.find((i) => i.frame === 'oh-0-0')!;
+    expect(overhead.inDisplayList).toBe(false);
+    expect(overhead.visible).toBe(false);
+    expect(garden.debug().overheadInDisplayList).toBe(0);
+
+    ctx.explored.add('0,1');
+    ctx.visionRevision = 1;
+    garden.update(16);
+    expect(overhead.inDisplayList).toBe(true);
+    expect(overhead.visible).toBe(true);
+    expect(overhead.alpha).toBeCloseTo(1 - ciningFogAlpha('explored'), 6);
+    expect(garden.debug().overheadInDisplayList).toBe(1);
+
+    // 静止帧不重复 add（闸门未变）
+    const passes = garden.debug().overheadPasses;
+    for (let i = 0; i < 5; i += 1) garden.update(16);
+    expect(garden.debug().overheadPasses).toBe(passes);
+    expect(garden.debug().overheadInDisplayList).toBe(1);
+    garden.destroy();
+
+    // 无 make API 的旧假场景（既有护栏夹具）：保持 visible=false、仍留在列表里仅靠 visible 控制。
+    const legacy = makeWorld();
+    const legacyGarden = new FieldGarden(legacy.ctx, makeDef());
+    const legacyOverhead = legacy.images.find((i) => i.frame === 'oh-0-0')!;
+    expect(legacyOverhead.inDisplayList).toBeUndefined();
+    expect(legacyOverhead.visible).toBe(false);
+    expect(legacyGarden.debug().overheadInDisplayList).toBe(1);
+    legacyGarden.destroy();
   });
 
   it('koi/莲簇/立物按所在格雾态收敛；树冠遮挡走配置 tileSize/mapHeight 且 reduced 立即落位', () => {

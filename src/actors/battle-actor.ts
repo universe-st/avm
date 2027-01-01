@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import type { Facing8 } from '../battle/types';
 import { frameIndexAt } from '../battle/core/frame-sequence';
-import { LAYERS, characterDepth } from '../render/layers';
+import { LAYERS, characterDepth, setDepthIfChanged } from '../render/layers';
 import { addContactShadow, addSoftGlow } from '../ui/fx-kit';
 import { MOTION_TOKENS } from '../theme/avm-tokens';
 import { GOLD } from '../ui/cinematic';
@@ -226,7 +226,8 @@ export class BattleActor {
 
   setPosition(x: number, y: number): void {
     this.feet = { x, y };
-    this.sprite.setPosition(x, y).setDepth(characterDepth(y, this.maxFeetY));
+    this.sprite.setPosition(x, y);
+    setDepthIfChanged(this.sprite, characterDepth(y, this.maxFeetY));
     this.shadow.setPosition(x, y + 2);
     this.glow.setPosition(x, y + 2);
   }
