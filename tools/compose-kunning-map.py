@@ -967,6 +967,19 @@ def draw_imperial_bridge(img: Image.Image, terrain: list[str], water: set[tuple[
             d.line((x, y + S - 6, x + S, y + S - 6), fill=rgba((136, 134, 120)), width=1)
             d.line((x, y + S - 5, x + S, y + S - 5), fill=rgba((242, 238, 222), 180), width=1)
             d.line((x, y + S - 1, x + S, y + S - 1), fill=rgba((136, 134, 120)), width=2)
+    # Raised bridge-head fascia and cap lines clarify the stone crossing while keeping the three-cell span.
+    b_rows = sorted({r for _, r in bridge_cells})
+    for head_r, top_edge in ((b_rows[0], True), (b_rows[-1], False)):
+        head = [(c, r) for c, r in bridge_cells if r == head_r]
+        if not head:
+            continue
+        c0, c1 = min(c for c, _ in head), max(c for c, _ in head)
+        y0 = head_r * S + (0 if top_edge else S - 9)
+        d.rectangle((c0 * S + 2, y0, (c1 + 1) * S - 3, y0 + 7), fill=rgba((174, 170, 156), 210))
+        hi_y = y0 + (1 if top_edge else 6)
+        lo_y = y0 + (6 if top_edge else 1)
+        d.line((c0 * S + 3, hi_y, (c1 + 1) * S - 4, hi_y), fill=rgba((246, 242, 226), 220), width=2)
+        d.line((c0 * S + 4, lo_y, (c1 + 1) * S - 5, lo_y), fill=rgba((104, 102, 92), 130), width=1)
     img.alpha_composite(layer)
 
 
@@ -2236,6 +2249,14 @@ def draw_moon_gates(img: Image.Image, gates: dict, walls: set[tuple[int, int]]) 
             t = (j - (Ri - bw)) / float(2 * bw)
             bdm.line((j, 0, j, core_w), fill=int(round(255 * max(0.0, min(1.0, t)))), width=1)
         core = Image.composite(core_r, core_l, blend)
+        # One continuous threshold stone bridges the two floor materials at the gate center.
+        threshold = Image.new("RGBA", (core_w, core_w), (0, 0, 0, 0))
+        thd = ImageDraw.Draw(threshold, "RGBA")
+        ty = int(core_w * 0.62)
+        thd.rectangle((int(core_w * 0.12), ty, int(core_w * 0.88), ty + 9), fill=rgba((202, 198, 184), 215))
+        thd.line((int(core_w * 0.14), ty + 1, int(core_w * 0.86), ty + 1), fill=rgba((242, 238, 222), 190), width=2)
+        thd.line((int(core_w * 0.14), ty + 8, int(core_w * 0.86), ty + 8), fill=rgba((126, 122, 110), 130), width=1)
+        core = Image.alpha_composite(core, threshold)
         disc = Image.new("L", (core_w, core_w), 0)
         ImageDraw.Draw(disc).ellipse((0, 0, core_w - 1, core_w - 1), fill=255)
         core.putalpha(disc)
@@ -2395,6 +2416,13 @@ def draw_outer_gatehouse(img: Image.Image, gates: dict, walls: set[tuple[int, in
     for i in range(4):                                  # 门楣下沿柔暗过渡
         a = int(80 * (1 - i / 4) ** 1.4)
         d.line((gx0, ly1 + 1 + i, gx1, ly1 + 1 + i), fill=(12, 8, 10, a), width=1)
+    # Warm brick backing keeps the opening visually connected between lintel and sill.
+    brick_y0, brick_y1 = ly1 + 5, gy1 - 10
+    d.rectangle((gx0 + 14, brick_y0, gx1 - 15, brick_y1), fill=rgba((132, 72, 48), 230))
+    for yy in range(brick_y0 + 8, brick_y1, 10):
+        d.line((gx0 + 15, yy, gx1 - 16, yy), fill=rgba((178, 106, 68), 115), width=1)
+    d.rectangle((gx0 + 14, brick_y0, gx0 + 18, brick_y1), fill=rgba((66, 36, 34), 90))
+    d.rectangle((gx1 - 19, brick_y0, gx1 - 15, brick_y1), fill=rgba((66, 36, 34), 90))
     # 向内敞开贴门梃的朱漆金钉双扇门（各 13 源 px 宽，门洞中间保持通透）
     for lx0, lx1 in ((gx0, gx0 + 13), (gx1 - 13, gx1)):
         d.rectangle((lx0, ly1 + 1, lx1 - 1, gy1 - 8), fill=rgba((158, 44, 34)), outline=rgba((96, 24, 20)), width=1)

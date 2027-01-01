@@ -497,10 +497,10 @@ def _draw_planter_beds(img: Image.Image, ctx: dict[str, Any]) -> None:
         x1 = int(round(x_src + w_src / 2 + PLANTER_EXP_X))
         y0 = int(round(y_src - h_src - PLANTER_EXP_TOP))
         y1 = int(round(y_src + PLANTER_EXP_BOTTOM))
-        sd.rectangle((x0 + 2, y0 + 3, x1 + 2, y1 + 3), fill=(18, 14, 10, 80))
+        sd.rounded_rectangle((x0 + 3, y0 + 4, x1 + 3, y1 + 4), radius=4, fill=(18, 14, 10, 58))
         # 外框石材与内圈泥土（全部 alpha=255 顺序覆盖，无透明洞）
-        d.rectangle((x0, y0, x1, y1), fill=(118, 114, 104, 255))
-        d.rectangle((x0 + rim, y0 + rim, x1 - rim, y1 - rim), fill=(58, 40, 28, 255))
+        d.rounded_rectangle((x0, y0, x1, y1), radius=3, fill=(132, 128, 116, 255))
+        d.rounded_rectangle((x0 + rim, y0 + rim, x1 - rim, y1 - rim), radius=2, fill=(66, 48, 32, 255))
         rng = A.rng_for(SEED, 913, c, r)
         for _ in range(int((x1 - x0) * (y1 - y0) / 60)):
             tx = rng.uniform(x0 + rim + 1, x1 - rim - 1)
