@@ -620,3 +620,17 @@ AI 真实计费 4 张（v1 `imyb5v9ttbecbf3` 两张俯角不足未采用；v2 `i
 - 修复：按最高帧动态画布（headroom/footroom 各 128px，`baseline_y = max_h + 128`），任何帧越界直接抛 `RuntimeError`；新增 `topRowOpaque`（最顶行 alpha>60 像素数）QА 护栏 `topNotFlatCutLe32`（正常 8–27px，静态立绘 9–16px，裁切 bug 45–82px），`check_jiangfei_walk.py` 同步输出 `topRowOpaqueMax`。
 - 用现有原视频重抽 8 向（无新视频/无 AI 计费、无新增 videoTaskId）；修复后 `topRowOpaqueMax`：down 21 / down_left 18 / down_right 27 / left 16 / right 24 / up 22 / up_left 20 / up_right 21；8 个成品共 3,557,318 B；`check_jiangfei_walk.py` `allPass=true`（`up` 的 `lowerAreaRange` 因人物按真实高度一致缩放为 556，阈值 600→500；各向 `lowerMotion` 0.0308–0.041 仍 ≥ 旧版 75%）。
 - 真 Chromium 390×844 DPR2 坤宁宫蒋妃形态 8 向行走复验通过、console 0、预览不写存档；素材层证据 `.evidence/jiangfei-walk/topcut/`（`topcut-before-after-board.jpg` 为 8 向修复前/后头顶特写对照；`staging-report.json`、`staging-quality.json`、`topcut-v2-vs-fixed.json`），`.evidence/jiangfei-walk/walk-old-vs-new-8dir.gif`、`walk-new-8dir.gif`、`live/live-walk-8dir.gif`、`live/live-board-full-walk-390x844.jpg` 已按修复后素材重生成；旧 v2（裁切版）备份 `.evidence/jiangfei-walk/before-topcut-fix-v2/`。
+
+---
+
+## 23. 全剧本与台词文案润色（2027-01-01）
+
+在不改动玩法机制、触发条件、29 个演出 `cue` 拍序、全屏 CG 绑定、13 个说话人与情绪差分结构以及全部既有红线（门禁先行、零系统黄字、四狮莲池口径、郑卿单向暗恋零交流、无剧透）的前提下，对坤宁宫全部玩家可见文本做了一轮文学性与逻辑润色：
+
+- **修正 2 处前文衔接穿帮**：
+  - `opening-1` 由「老郑说的养心殿，就在东北边」改为「按那太监指的路，养心殿应该还在东北边」，对齐慈宁宫开幕太监指路与 G8；
+  - `escapeReturn-1` 由「手谕没有，御厨也进不去」改为「手谕没有，肯、麦那俩御厨又早甩在后头了」，修正与 1-C 金吾卫放行规则相悖的表述。
+- **消除 3-C（`clueFound`）与 4-A（`fountainIntro`）说明书复读**：3-C 聚焦发现纸背怪图与联想前庭布局，4-A 聚焦看眼前四狮实景、一对照即悟，不再重复背诵图样构成。
+- **人物声线与情绪张力精修**：补足周全高二少年嘴碎吐槽感、太监甲乙碎嘴宫廷感与 6-A 假扮蒋妃「怕走成顺拐」的喜剧余味；蒋妃 `fountainSolved-2` 改「陛下，您终于——……不对，你不是陛下。」紧扣 `jiangfei-run`→`jiangfei-freeze` 由喜骤冷的瞬间，去掉偏现代白话的「危险刺客」改为「图谋不轨的刺客」；5-A/5-B 强化虚实反差与心理跨越。
+- **配套文案收口**：润色 5 组废稿彩蛋 `KUNNING_DRAFT_DIALOGUES`、门禁前拦截句 `KUNNING_PREGATE_DEFLECT_LINES`、`KUNNING_GUIDE_OBJECTIVES`、`KUNNING_NOTICES` 以及 `src/battle/data/kunning-battle.ts` 战斗氛围短句（并消灭 `KUNNING_BOSS_DEFEAT` 中残留旧词「泉池」→「莲池」）。
+- **测试加固**：同步 `test/ch01-kunning-script.test.ts`、`test/kunning-guide-plan.test.ts`、`test/kunning-puzzle.test.ts`、`test/battle-kunning-scene-wiring.test.ts`、`test/battle-kunning-ux-fixes.test.ts` 字面断言；`test/dialogue-linebreak.test.ts` 将 `KUNNING_DRAFT_DIALOGUES` 与 `KUNNING_PREGATE_DEFLECT_LINES` 一并纳入普通 34px + 大字 40px 双模式无 `<5` 字短尾孤行校验。

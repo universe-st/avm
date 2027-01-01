@@ -855,7 +855,7 @@ describe('任务5：战斗插话首次攻击才触发 5-A、A 后不当即连播
     expect(planB.lines).toHaveLength(6);
     expect(planB.cuesBeforeLine).toHaveLength(6);
     expect(planB.cuesBeforeLine[4]).toContain(KUNNING_CUES.resolveGrip);
-    expect(planB.lines[4]!.text).toBe('……是啊，她不是真的蒋玉。');
+    expect(planB.lines[4]!.text).toBe('……说得对。她不是真的蒋玉。');
     expect(planB.trailingCues).toEqual([]);
 
     const planGate = kunningBattleTalkPlan('gateRetreat');

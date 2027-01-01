@@ -120,7 +120,7 @@ describe('kunningGuidePlan · 知识驱动 11 分支精确契约', () => {
       targetPoint: KUNNING_POINTS.yangxinGate,
       targetLabel: '养心殿偏门',
     });
-    expect(plan.objective).toBe('趁行头未散，前往养心殿偏门');
+    expect(plan.objective).toBe('趁行头未散，赶往养心殿偏门');
     expect(isKunningGuideDirectionConsistent(plan)).toBe(true);
   });
 
@@ -136,7 +136,7 @@ describe('kunningGuidePlan · 知识驱动 11 分支精确契约', () => {
           targetPoint: KUNNING_POINTS.innerGate,
           targetLabel: '正殿内门',
         });
-        expect(plan.objective).toBe('去找坤宁宫的蒋妃娘娘');
+        expect(plan.objective).toBe('去坤宁宫找蒋妃娘娘');
         expect(isKunningGuideDirectionConsistent(plan)).toBe(true);
       }
     }
@@ -153,7 +153,7 @@ describe('kunningGuidePlan · 知识驱动 11 分支精确契约', () => {
       targetLabel: '宫苑',
       noArrow: true,
     });
-    expect(plan.objective).toBe('在坤宁宫里找找打开内门的线索');
+    expect(plan.objective).toBe('在坤宁宫里找找打开内门的法子');
     expect(plan.noArrow).toBe(true);
     expect(isKunningGuideDirectionConsistent(plan)).toBe(true);
   });
@@ -168,7 +168,7 @@ describe('kunningGuidePlan · 知识驱动 11 分支精确契约', () => {
       targetPoint: KUNNING_POINTS.wastePile,
       targetLabel: '东墙外废纸堆',
     });
-    expect(plan.objective).toBe('去东边墙外看看那些废纸');
+    expect(plan.objective).toBe('去东边墙外翻翻那些废纸');
     expect(plan.targetPoint).toEqual([56, 47]);
     expect(plan.targetPoint[0]).toBeGreaterThan(KUNNING_POINTS.innerGate[0]);
     expect(isKunningGuideDirectionConsistent(plan)).toBe(true);
@@ -184,7 +184,7 @@ describe('kunningGuidePlan · 知识驱动 11 分支精确契约', () => {
       targetPoint: KUNNING_POINTS.frontPoolCenter,
       targetLabel: '前庭莲池',
     });
-    expect(plan.objective).toBe('回前庭莲池，看看那四尊石狮');
+    expect(plan.objective).toBe('回前庭莲池，瞧瞧那四尊石狮');
     expect(isKunningGuideDirectionConsistent(plan)).toBe(true);
   });
 
@@ -211,7 +211,7 @@ describe('kunningGuidePlan · 知识驱动 11 分支精确契约', () => {
   it('transform-pending：bossDefeated 未 jiangfeiForm → 过渡句，target 默认 [32,50] 或可传续播点', () => {
     const def = planFor({ bossDefeated: true });
     expect(def.key).toBe('transform-pending');
-    expect(def.objective).toBe('接过蒋妃的样貌，稳住这具化身');
+    expect(def.objective).toBe('接过蒋妃的样貌，稳住这身化身');
     expect(def.targetPoint).toEqual([32, 50]);
     expect(def.questTitle).toBe('坤宁宫 · 蒋妃化身');
     expect(isKunningGuideDirectionConsistent(def)).toBe(true);
@@ -235,7 +235,7 @@ describe('kunningGuidePlan · 知识驱动 11 分支精确契约', () => {
       targetPoint: KUNNING_POINTS.yangxinGate,
       targetLabel: '养心殿偏门',
     });
-    expect(plan.objective).toBe('以蒋妃的样子去养心殿偏门');
+    expect(plan.objective).toBe('以蒋妃的模样去养心殿偏门');
     expect(isKunningGuideDirectionConsistent(plan)).toBe(true);
   });
 

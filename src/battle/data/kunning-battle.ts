@@ -86,19 +86,19 @@ export const KUNNING_BOSS_FIXED_DROPS = {
 } as const;
 
 /** 突围战撤退提示（`phase='retreat'` 时写入日志与 `retreat` 事件）。 */
-export const KUNNING_GATE_RETREAT_TEXT = '增援越聚越多——周全见好就收，抽身撤离。';
+export const KUNNING_GATE_RETREAT_TEXT = '增援越聚越多——周全见势不妙，抽身撤离。';
 /** 突围战清空金吾卫缺口撤退提示（场上无存活金吾卫、尚未补回时触发）。 */
 export const KUNNING_GATE_GAP_RETREAT_TEXT = '缺口出现，趁现在撤！';
 
 /** 普通遭遇胜负文案。 */
 export const KUNNING_VICTORY = {
   text: '前庭重归寂静。',
-  lines: ['幻影散尽，池边的水声又清晰起来。'],
+  lines: ['幻影散尽，池畔只余潺潺水声。'],
 } as const;
 
 export const KUNNING_DEFEAT = {
   text: '你被按倒在青砖上。',
-  lines: ['眼前一黑。', '（从最近的落脚处再来一次。）'],
+  lines: ['眼前一黑。', '（从最近的落脚处重来一次。）'],
 } as const;
 
 /** 突围战（不判战败、撤退不走 defeat 结算）的兜底文案。 */
@@ -115,12 +115,12 @@ export const KUNNING_GATE_DEFEAT = {
 /** 蒋妃 Boss 胜负文案（契约指定）。 */
 export const KUNNING_BOSS_VICTORY = {
   text: '心防散尽。',
-  lines: ['朱门洞开，四道引泉清流正汇入莲池。'],
+  lines: ['朱门敞开，四道引泉清流汇入莲池。'],
 } as const;
 
 export const KUNNING_BOSS_DEFEAT = {
   text: '被凤袖扫落在地。',
-  lines: ['眼前一黑。', '（回到前庭泉池旁，再来一次。）'],
+  lines: ['眼前一黑。', '（回到前庭莲池旁，整顿好再来一次。）'],
 } as const;
 
 /** 静态场景配置里把模板扩成显式点位的 `BattleEnemySetup`（保留模板全部数值字段）。 */

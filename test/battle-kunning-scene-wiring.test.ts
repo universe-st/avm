@@ -101,7 +101,7 @@ describe('坤宁宫战斗插话判定（纯函数）', () => {
     expect(a.map((line) => line.speaker)).toEqual(['周全', '蒋妃', '蒋妃', '周全']);
     expect(a[0]!.tone).toBe('zhou');
     expect(gate.map((line) => line.speaker)).toEqual(['周全', '小白', '周全']);
-    expect(gate[0]!.text).toBe('不是吧，怎么越打越多？！');
+    expect(gate[0]!.text).toBe('不是吧，这金吾卫怎么越打越多？！');
     expect(gate[2]!.text).toBe('风紧，扯呼！');
     for (const line of [...a, ...b, ...gate]) {
       expect(line.text.trim().length).toBeGreaterThan(0);

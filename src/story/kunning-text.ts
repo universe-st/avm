@@ -19,15 +19,15 @@ import type { KunningPuzzleStage } from '../map/core/kunning-puzzle';
  */
 export const KUNNING_GUIDE_OBJECTIVES = {
   goYangxin: '去东北边的养心殿偏门看看',
-  borrowDisguise: '弄一身太监行头，好混进偏门',
-  goYangxinDisguised: '趁行头未散，前往养心殿偏门',
-  toInnerGate: '去找坤宁宫的蒋妃娘娘',
-  findClue: '在坤宁宫里找找打开内门的线索',
-  toEdictPile: '去东边墙外看看那些废纸',
-  solveLions: '回前庭莲池，看看那四尊石狮',
+  borrowDisguise: '弄一身太监行头，好混到偏门前',
+  goYangxinDisguised: '趁行头未散，赶往养心殿偏门',
+  toInnerGate: '去坤宁宫找蒋妃娘娘',
+  findClue: '在坤宁宫里找找打开内门的法子',
+  toEdictPile: '去东边墙外翻翻那些废纸',
+  solveLions: '回前庭莲池，瞧瞧那四尊石狮',
   faceBoss: '四狮引水已成，去正殿内门',
-  transformPending: '接过蒋妃的样貌，稳住这具化身',
-  passYangxin: '以蒋妃的样子去养心殿偏门',
+  transformPending: '接过蒋妃的样貌，稳住这身化身',
+  passYangxin: '以蒋妃的模样去养心殿偏门',
   completed: '养心殿待续，可继续探索坤宁宫',
 } as const;
 
@@ -74,23 +74,23 @@ export function kunningActionLabel(id: KunningActionId): string {
 /** 短反馈（`ctx.notify`）。一行说完，不带键位。 */
 export const KUNNING_NOTICES = {
   /** 未拿到手谕残页图样时转石狮：底座刻着「奉谕引泉」，水口认谕不认人。 */
-  lionNoClue: '石狮底座刻着「奉谕引泉」四个字。水口像是认谕不认人。',
-  lionMisaligned: '狮口的水洒在岸边青砖上，没有流进莲池。',
-  lionAligned: '水柱稳稳注进莲池，这道水引对了。',
+  lionNoClue: '石狮底座刻着「奉谕引泉」四字，水口像是认谕不认人。',
+  lionMisaligned: '水柱洒在岸边青砖上，没能流进莲池。',
+  lionAligned: '水柱稳稳注进莲池，这一道引对了。',
   lionLocked: '四狮引水已定住，莲池清波不息。',
-  lionsSolved: '四股水都引进莲池了，水脉贯通！',
-  barrierShort: '无形的心防挡住了去路。',
-  barrierDagger: '光刃弹回，光膜只荡起细碎火星。',
-  eavesdropDone: '墙内的谈话听得真切。',
-  draftEmpty: '这张废稿已经翻过了。',
-  draftRead: '翻过一张写废的手谕。',
-  clueFound: '手谕背面画着两方莲池和四个小朱圈，圈旁朱箭头指向四方。',
-  gateUnmasked: '金吾卫举枪拦住了去路。',
+  lionsSolved: '四股清流齐汇莲池，水脉贯通！',
+  barrierShort: '一道无形的心防挡住了去路。',
+  barrierDagger: '白光被硬生生弹回，光膜只荡起细碎火星。',
+  eavesdropDone: '墙里的私语听了个真切。',
+  draftEmpty: '这张废稿刚才已经翻过了。',
+  draftRead: '翻过一张写了一半的废稿。',
+  clueFound: '手谕背面画着两方莲池与四枚朱圈，圈旁朱箭头各自指明朝向。',
+  gateUnmasked: '两名金吾卫横枪拦住了去路。',
   gateWarn: '养心殿偏门只凭皇上手谕放行。',
-  gateBreakoutManual: '金吾卫认得你——主动按交互可强行突围，或先去别处。',
-  gateRejected: '没有手谕，也没能变成蒋妃的样子。',
+  gateBreakoutManual: '金吾卫已认得你——再主动交互将强行突围，也可先去别处。',
+  gateRejected: '既无手谕，也不是蒋妃的模样。',
   gatePassed: '养心殿偏门已通过。',
-  jiangfeiYield: '巡逻幻影停步垂首，让开了路。',
+  jiangfeiYield: '巡逻幻影停步垂首，恭敬让开了路。',
   chestOpened: '宝箱已开启。',
   chestFailed: '开箱保存失败，请重试',
   returnCining: '回到慈宁宫北门。',
@@ -98,17 +98,17 @@ export const KUNNING_NOTICES = {
   /** 未借到太监行头靠近偏门。 */
   yangxinNeedDisguise: '门岗盘查极严，先借一身太监行头再靠近偏门。',
   /** 门禁前（还没在偏门听过守卫说放行规则）：正殿内门推不开，不感兴趣、不推进剧情。 */
-  preGateInnerGate: '正殿的门推不开，先去养心殿偏门看看。',
+  preGateInnerGate: '正殿大门推不开，先去养心殿偏门看看。',
   /** 已听过 1-B 门岗拦路后再空手靠近偏门：不重播整段对话，只给一句轻提示。 */
-  gateWarnRevisit: '门岗盘查极严，穿成这样过不去。',
+  gateWarnRevisit: '门岗盘查极严，穿成这样可过不去。',
   /** 门岗受阻后仍靠近未开的偏门。 */
-  yangxinStillClosed: '偏门不开，再靠近也只会招来守卫。',
+  yangxinStillClosed: '偏门紧闭，再凑近只会招来守卫。',
   /** 通关后继续探索时点「查看去向」（viewExit）。 */
   yangxinNextChapterPending:
     '养心殿尚未开放——第一章后续内容待续，当前可在坤宁宫继续探索或返回慈宁宫。',
   saveDenied: '进度保存失败，请稍后再试。',
-  bossRetry: '蒋妃仍在殿内，随时可以再战。',
-  bossWon: '蒋妃倒下了，上前接过她的样貌。',
+  bossRetry: '蒋妃仍在殿内守候，整顿好随时可以再战。',
+  bossWon: '蒋妃退散了，上前接过她的样貌。',
 } as const;
 
 export type KunningNoticeId = keyof typeof KUNNING_NOTICES;

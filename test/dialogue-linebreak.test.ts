@@ -24,7 +24,11 @@ import {
 import { PALACE_BEATS } from '../src/story/ch01-palace';
 import { CINING_OPENING_LINES } from '../src/story/ch01-cining-opening';
 import { CINING_GUIDE_SCRIPTS } from '../src/story/ch01-cining-guide';
-import { KUNNING_SCRIPT } from '../src/story/ch01-kunning';
+import {
+  KUNNING_DRAFT_DIALOGUES,
+  KUNNING_PREGATE_DEFLECT_LINES,
+  KUNNING_SCRIPT,
+} from '../src/story/ch01-kunning';
 import { PROLOGUE_CUES } from '../src/story/prologue';
 import {
   DIALOGUE_CONTENT_WIDTH,
@@ -125,6 +129,14 @@ function allStoryTexts(): { id: string; text: string }[] {
       texts.push({ id: `kunning/${key}[${index}]`, text: line.text }),
     );
   }
+  KUNNING_DRAFT_DIALOGUES.forEach((group, groupIndex) => {
+    group.forEach((line, index) =>
+      texts.push({ id: `kunning-draft/draft${groupIndex + 1}[${index}]`, text: line.text }),
+    );
+  });
+  KUNNING_PREGATE_DEFLECT_LINES.forEach((line, index) =>
+    texts.push({ id: `kunning-pregate/deflect[${index}]`, text: line.text }),
+  );
   const extra = [
     ...CH01_PREP_ALL_LINES, ...battle.FIRST_BATTLE_MOVE_PRE_LINES, ...battle.FIRST_BATTLE_MOVE_POST_LINES,
     ...battle.FIRST_BATTLE_GUARD_PRE_LINES, ...battle.FIRST_BATTLE_GUARD_POST_LINES,

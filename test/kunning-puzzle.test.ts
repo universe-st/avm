@@ -430,12 +430,12 @@ describe('坤宁宫阶段映射与 HUD 目标行', () => {
     }
     expect(KUNNING_OBJECTIVES).toEqual({
       findClue: '去东北边的养心殿偏门看看',
-      edict: '去东边墙外看看那些废纸',
-      fountain: '回前庭莲池，看看那四尊石狮',
+      edict: '去东边墙外翻翻那些废纸',
+      fountain: '回前庭莲池，瞧瞧那四尊石狮',
       barrier: '四狮引水已成，去正殿内门',
       boss: '四狮引水已成，去正殿内门',
-      form: '接过蒋妃的样貌，稳住这具化身',
-      gate: '以蒋妃的样子去养心殿偏门',
+      form: '接过蒋妃的样貌，稳住这身化身',
+      gate: '以蒋妃的模样去养心殿偏门',
       done: '养心殿待续，可继续探索坤宁宫',
     });
   });
@@ -490,18 +490,18 @@ describe('坤宁宫阶段映射与 HUD 目标行', () => {
     const initial = { ...newKunningState() };
     expect(kunningAutoObjective(initial)).toBe('去东北边的养心殿偏门看看');
     expect(kunningAutoObjective({ ...initial, gateWarned: true })).toBe(
-      '弄一身太监行头，好混进偏门',
+      '弄一身太监行头，好混到偏门前',
     );
     expect(kunningAutoObjective(initial, true)).toBe(
-      '趁行头未散，前往养心殿偏门',
+      '趁行头未散，赶往养心殿偏门',
     );
     // 突围后即使没伪装也指去正殿内门，不再停在偏门。
     expect(kunningAutoObjective({ ...initial, breakoutSeen: true, gateInterrogated: true })).toBe(
-      '去找坤宁宫的蒋妃娘娘',
+      '去坤宁宫找蒋妃娘娘',
     );
     // 撞心防后只给文字找线索（无箭头），不再直接点西墙偷听。
     expect(kunningAutoObjective({ ...initial, gateInterrogated: true, barrierSeen: true })).toBe(
-      '在坤宁宫里找找打开内门的线索',
+      '在坤宁宫里找找打开内门的法子',
     );
     // 老档已偷听但未突围：去废谕堆而不是被卡回 Act 1。
     expect(kunningAutoObjective({ ...initial, eavesdropSeen: true })).toBe(
@@ -519,12 +519,12 @@ describe('坤宁宫阶段映射与 HUD 目标行', () => {
   });
 
   it('KUNNING_NOTICES 与新水系/朱线箭头口径一致，无「圈外」「六狮」「爱心」残留', () => {
-    expect(KUNNING_NOTICES.lionMisaligned).toBe('狮口的水洒在岸边青砖上，没有流进莲池。');
-    expect(KUNNING_NOTICES.lionAligned).toBe('水柱稳稳注进莲池，这道水引对了。');
-    expect(KUNNING_NOTICES.lionsSolved).toBe('四股水都引进莲池了，水脉贯通！');
-    expect(KUNNING_NOTICES.clueFound).toBe('手谕背面画着两方莲池和四个小朱圈，圈旁朱箭头指向四方。');
-    expect(KUNNING_NOTICES.draftEmpty).toBe('这张废稿已经翻过了。');
-    expect(KUNNING_NOTICES.draftRead).toBe('翻过一张写废的手谕。');
+    expect(KUNNING_NOTICES.lionMisaligned).toBe('水柱洒在岸边青砖上，没能流进莲池。');
+    expect(KUNNING_NOTICES.lionAligned).toBe('水柱稳稳注进莲池，这一道引对了。');
+    expect(KUNNING_NOTICES.lionsSolved).toBe('四股清流齐汇莲池，水脉贯通！');
+    expect(KUNNING_NOTICES.clueFound).toBe('手谕背面画着两方莲池与四枚朱圈，圈旁朱箭头各自指明朝向。');
+    expect(KUNNING_NOTICES.draftEmpty).toBe('这张废稿刚才已经翻过了。');
+    expect(KUNNING_NOTICES.draftRead).toBe('翻过一张写了一半的废稿。');
     expect(KUNNING_NOTICES.completedStillExplore).toBe('坤宁宫仍可自由探索；前方养心殿待续。');
     for (const text of [
       ...Object.values(KUNNING_NOTICES),
