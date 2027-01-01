@@ -6,6 +6,8 @@ const IDLE: LoadState = {
   phase: 'idle',
   bundles: [],
   progress: 0,
+  nextProgress: 0,
+  milestoneSeq: 0,
   currentKey: null,
   currentLabel: '',
   label: '',

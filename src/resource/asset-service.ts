@@ -5,8 +5,8 @@ import type { AssetDef, BundleId, LoadOptions, LoadState } from '../assets/types
 import catalogJson from '../assets/catalog.gen.json';
 import {
   assetBytes,
+  MilestoneQueue,
   missingAssets,
-  progressOf,
   requiredFailures,
   totalWeight,
   weightOf,
@@ -27,6 +27,8 @@ const IDLE: LoadState = {
   phase: 'idle',
   bundles: [],
   progress: 0,
+  nextProgress: 0,
+  milestoneSeq: 0,
   currentKey: null,
   currentLabel: '',
   label: '',
@@ -301,6 +303,7 @@ export class AssetService {
         phase: 'loading',
         bundles: bundleIds,
         progress: 1,
+        nextProgress: 1,
         total: 0,
         label: options.label ?? '',
         startedAt,
@@ -312,6 +315,7 @@ export class AssetService {
         phase: 'ready',
         bundles: bundleIds,
         progress: 1,
+        nextProgress: 1,
         currentLabel: '资源已就绪',
         total: 0,
         label: options.label ?? '',
@@ -324,7 +328,10 @@ export class AssetService {
 
     const total = totalWeight(pending, CATALOG);
     const bytesTotal = pending.reduce((sum, a) => sum + assetBytes(a, CATALOG), 0);
-    let done = 0;
+    const milestones = new MilestoneQueue(
+      pending.map((asset) => ({ key: asset.key, weight: weightOf(asset, CATALOG) })),
+      total,
+    );
     let bytesDone = 0;
     let loadedCount = 0;
     const failed: string[] = [];
@@ -334,6 +341,8 @@ export class AssetService {
       phase: 'loading',
       bundles: bundleIds,
       progress: 0,
+      nextProgress: milestones.nextProgress,
+      milestoneSeq: milestones.seq,
       currentKey: pending[0]?.key ?? null,
       currentLabel: pending[0]?.label ?? pending[0]?.key ?? '',
       label: options.label ?? '',
@@ -349,11 +358,13 @@ export class AssetService {
       const onFileComplete = (key: string): void => {
         const asset = pending.find((a) => a.key === key);
         if (!asset) return;
-        done += weightOf(asset, CATALOG);
+        if (!milestones.complete(key)) return;
         bytesDone += assetBytes(asset, CATALOG);
         loadedCount += 1;
         this.setState({
-          progress: progressOf(done, total),
+          progress: milestones.progress,
+          nextProgress: milestones.nextProgress,
+          milestoneSeq: milestones.seq,
           currentKey: key,
           currentLabel: asset.label ?? key,
           loaded: loadedCount,
@@ -361,7 +372,14 @@ export class AssetService {
         });
       };
       const onFileError = (file: Phaser.Loader.File): void => {
-        if (file?.key) failed.push(file.key);
+        if (!file?.key) return;
+        failed.push(file.key);
+        if (milestones.fail(file.key)) {
+          this.setState({
+            nextProgress: milestones.nextProgress,
+            milestoneSeq: milestones.seq,
+          });
+        }
       };
       const cleanup = (): void => {
         loader.off(Phaser.Loader.Events.FILE_COMPLETE, onFileComplete);
@@ -375,7 +393,8 @@ export class AssetService {
           const message = `资源加载失败：${required.map((a) => a.key).join(', ')}`;
           this.setState({
             phase: 'error',
-            progress: progressOf(done, total),
+            progress: milestones.progress,
+            nextProgress: milestones.nextProgress,
             error: message,
           });
           reject(new Error(message));
@@ -385,6 +404,7 @@ export class AssetService {
         this.setState({
           phase: 'ready',
           progress: 1,
+          nextProgress: 1,
           loaded: pending.length,
           bytesLoaded: bytesTotal,
           error: null,

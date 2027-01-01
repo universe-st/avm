@@ -9,6 +9,7 @@ import { addSoftGlow } from '../ui/fx-kit';
 import { assetService } from './asset-service';
 import { loaderVisibility } from './gate';
 import { gateOverlay, shouldHideAfterStandby } from './gate-overlay';
+import { ProgressMotion, progressPercent } from './progress-motion';
 
 const FONT = '"PingFang SC", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif';
 /** 方舟像素字体的家族名：index.html 的 `@font-face` 声明，boot-scene / theme 按同一个名字引用。 */
@@ -86,6 +87,12 @@ export class LoaderScene extends Phaser.Scene {
   private glows: Phaser.GameObjects.Image[] = [];
   /** 本次构建时读一次动效偏好（系统 `prefers-reduced-motion` + 游戏内「动效：减弱」）。 */
   private reduced = false;
+  /** 进度条渐进/快进动效模型；状态回调 observe，逐帧 sample。 */
+  private motion = new ProgressMotion();
+  /** 最近一次收到的加载状态（逐帧采样进度动效用）。 */
+  private latestState: LoadState | null = null;
+  /** 备用态（切场补亮的一页，无真实进度）：期间不让进度模型覆盖 0.12 呼吸占位。 */
+  private standby = false;
 
   constructor() {
     super(SCENE_KEYS.loader);
@@ -123,6 +130,7 @@ export class LoaderScene extends Phaser.Scene {
    */
   override update(_time: number, delta: number): void {
     if (!this.overlayVisible || this.reduced) return;
+    this.advanceProgress();
     const plan = getViewportPlan();
     const dt = Math.min(100, Math.max(0, delta)) / 1000;
     this.starClock += dt * 1000;
@@ -196,6 +204,9 @@ export class LoaderScene extends Phaser.Scene {
     this.glows = [];
     this.reduced = resolveReducedMotion();
     this.starClock = 0;
+    this.motion = new ProgressMotion();
+    this.latestState = null;
+    this.standby = false;
 
     this.overlay = this.add.container(0, 0).setDepth(10000);
     this.backdrop = this.add
@@ -324,6 +335,13 @@ export class LoaderScene extends Phaser.Scene {
   }
 
   private apply(state: LoadState): void {
+    const now = performance.now();
+    // 不论是否亮页（含 show:'never' 静默批次）都先喂给动效模型：
+    // 中途 `revealLoading()` 亮页时条能按已流逝时间落到正确位置。
+    if (state.phase === 'loading' || state.phase === 'ready') {
+      this.motion.observe(now, state);
+    }
+    this.latestState = state;
     const visibility = loaderVisibility(state);
     /**
      * 静默批次（过场期间的预取）：不亮页、不抢文案。
@@ -353,9 +371,15 @@ export class LoaderScene extends Phaser.Scene {
   }
 
   private renderProgress(state: LoadState): void {
-    const pct = Math.round(state.progress * 100);
-    this.barFill.scaleX = Math.min(1, Math.max(0, state.progress));
-    this.percentText.setText(`${pct}%`);
+    // 真实批次开始渲染：接管 `beginStandby` 的备用占位（停掉 0.12 呼吸与空百分比）。
+    // 注意 `enterModule` 是先 `beginHandoff()` 再 `loadSceneResources()`，所以
+    // 占位态与新批次的 loading 状态会先后脚到达，不能一直把它当作“无进度”挡住渐进。
+    if (this.standby) {
+      this.standby = false;
+      this.standbyPulse?.remove();
+      this.standbyPulse = null;
+      this.barFill.setAlpha(1);
+    }
     /**
      * 状态行**只给玩家看得懂的文案，不拼素材名 / bundle id**。
      *
@@ -368,6 +392,27 @@ export class LoaderScene extends Phaser.Scene {
     const label = state.label.trim();
     this.statusText.setText(label !== '' ? label : '正在载入…');
     this.statusText.setColor(cssColor(MUTED));
+    // reduced（动效减弱）与 error 直接显示真实进度；其余走渐进/快进模型。
+    if (this.reduced || state.phase === 'error') {
+      this.paintProgress(state.progress, state);
+      return;
+    }
+    this.paintProgress(this.motion.sample(performance.now(), state), state);
+  }
+
+  /** 把 0..1 的显示值画到填充条与百分比文字上（条与数字同源）。 */
+  private paintProgress(value: number, state: LoadState): void {
+    const shown = Math.min(1, Math.max(0, value));
+    this.barFill.scaleX = shown;
+    this.percentText.setText(`${progressPercent(shown, state.phase)}%`);
+  }
+
+  /** 每帧推进进度条：loading 逼近下一里程碑，ready 快进到 100；备用态/错误态不动。 */
+  private advanceProgress(): void {
+    if (this.standby) return;
+    const state = this.latestState;
+    if (!state || (state.phase !== 'loading' && state.phase !== 'ready')) return;
+    this.paintProgress(this.motion.sample(performance.now(), state), state);
   }
 
   private maybeShow(state: LoadState): void {
@@ -443,6 +488,7 @@ export class LoaderScene extends Phaser.Scene {
   beginStandby(label: string | undefined): void {
     this.handoffHold = true;
     if (this.overlayVisible) return;
+    this.standby = true;
     this.showNow(true);
     this.statusText.setText(label && label !== '' ? label : '正在载入…');
     this.statusText.setColor(cssColor(MUTED));
@@ -463,6 +509,7 @@ export class LoaderScene extends Phaser.Scene {
   endStandby(): void {
     this.standbyPulse?.remove();
     this.standbyPulse = null;
+    this.standby = false;
     this.barFill.setAlpha(1);
     this.handoffHold = false;
     // 无论 ready 事件有没有在压罩期间到过，这里都必须撤：备用态是我们自己亮起来的，

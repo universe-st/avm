@@ -72,6 +72,13 @@ export interface LoadState {
   readonly bundles: readonly BundleId[];
   /** 0–1，按权重单调递增。 */
   readonly progress: number;
+  /**
+   * 下一进度里程碑（0–1）：当前“进行中”的加载任务完成时将达到的进度。
+   * loading 期间满足 progress <= nextProgress <= 1；ready 时为 1。
+   */
+  readonly nextProgress: number;
+  /** 当前里程碑任务完成/失败、游标换到下一件时递增；加载页据此重置渐进计时。 */
+  readonly milestoneSeq: number;
   readonly currentKey: string | null;
   readonly currentLabel: string;
   readonly label: string;

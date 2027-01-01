@@ -304,6 +304,8 @@ UI 只认 `LoadState`（`src/assets/types.ts`）：
 {
   phase: 'idle' | 'loading' | 'ready' | 'error',
   progress: 0..1,        // 按权重、批次内单调递增
+  nextProgress: 0..1,    // 下一里程碑：当前游标任务完成时将到达的进度（loading 时 progress <= nextProgress <= 1；ready=1）
+  milestoneSeq: number,  // 游标任务完成/失败换下一件时递增（加载页据此重置渐进计时）
   currentKey, currentLabel,
   loaded, total,         // 文件计数
   bytesLoaded, bytesTotal,
@@ -317,6 +319,26 @@ UI 只认 `LoadState`（`src/assets/types.ts`）：
 - 同一批次内进度只增不减；失败重试不回退。
 - 必填资源失败 → `phase = 'error'` 并 reject；可选资源失败 → 继续并记为降级。
 - `holdMs` 由调用方指定：场景门禁默认 520ms，舞台预览显式 420ms。
+- 里程碑游标由纯类 `MilestoneQueue`（`src/resource/plan.ts`）维护：`pending` 队列顺序决定游标；
+  非游标资源（并行下载、乱序完成）完成只抬高 `progress` 与 `nextProgress`；游标资源完成/失败才推进游标并 `milestoneSeq++`。
+  权重口径不变（仍为 Σ已完成 / Σ总权重），`progress` 与 `nextProgress` 均来自同一实现。
+
+### 4.1 加载页进度条渐进动效契约（`src/resource/progress-motion.ts`）
+
+- 加载页显示值不是直接抄 `progress`，而由纯数值模型 `ProgressMotion` 驱动：
+  - 任务进行中：`T(t) = progress + (nextProgress - progress) × A(age)`，其中
+    `A(age) = age / (age + PROGRESS_APPROACH_TAU_MS)`（τ = 900ms）。
+    `A(0)=0` 严格递增、任意有限时间 `< 1`：进度条持续朝下一里程碑增长，时间再长也只是无限接近、绝不提前到达。
+  - 任务完成（`progress` 变化 / `milestoneSeq` 推进 / `ready`）：不硬跳；从事件瞬间的显示值出发，
+    在 `PROGRESS_CATCH_UP_MS = 180ms` 内按 ease-out（`1-(1-x)^3`）快速追上并越过旧里程碑。
+  - 同一批次内显示值只增不减（`max(旧显示值, 新目标)`）；可选资源失败跳过游标时保持平台不回退。
+  - `ready` 后快速涨到 1（100%）；缓存全命中批次（起始 `progress=1`）从 0 在 180ms 内快进到 1。
+  - `error` 返回真实 `progress`（停止渐进）；`reduced`（系统减弱动效 / 游戏内「动效：减弱」）不经模型，直接显示真实进度。
+  - 百分比文字与填充条同源：`floor(shown × 100)`，`loading` 阶段封顶 99，只有 `ready` 且显示值到 1 才显示 100%。
+  - 状态回调先把 `loading`/`ready` 喂给 `observe()`（含 `show:'never'` 静默批次），中途 `revealLoading()` 亮页即按已流逝时间落位；
+    备用态（`beginStandby` 的 0.12 呼吸占位）期间逐帧推进不覆盖占位。
+  - 不改变 `showNow / scheduleHide / hideNow` 时序：最短可见 520ms、ready 后 120ms 宽限、淡出 200ms；
+    180ms 快进在宽限 + 淡出内涨满 100%。
 
 ## 5. 加载页策略
 
