@@ -416,7 +416,11 @@ describe('FieldGarden 立物描边 · 默认关闭 / 慈宁宫不受影响 / 开
     expect(kunning).toContain('color: 0x1a1410,');
     expect(kunning).toContain('px: 1,');
     // 有机体立物（树冠/花/草/芦苇/绿篱）不描边：2026-12-31 用户真机反馈「灌木出戏」后加入。
-    expect(kunning).toContain("skipNames: ['hedge', 'tree-bloom', 'tree-bare', 'peony', 'peony-white', 'hosta', 'reeds'],");
+    // 2027-01-01 补景轮：新立物 peony-pink 与两种低矮花丛也是细碎叶尖的有机体，一并跳过硬描边。
+    for (const name of ['hedge', 'tree-bloom', 'tree-bare', 'peony', 'peony-white', 'peony-pink', 'hosta', 'reeds', 'flower-cluster-pink', 'flower-cluster-iris']) {
+      expect(kunning).toContain(`'${name}'`);
+    }
+    expect(kunning).toMatch(/skipNames:\s*\[/);
     expect(kunning).toContain('standeeOutline: KUNNING_STANDEE_OUTLINE');
     // 类型上必须是可选字段：不给就是关闭，没有默认值
     const types = readFileSync(new URL('../src/explore/features/garden/garden-types.ts', import.meta.url), 'utf8');

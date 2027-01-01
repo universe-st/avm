@@ -68,8 +68,9 @@ function webpDims(buf: Buffer): { width: number; height: number } | null {
 
 const CONTRACT_PROP_NAMES = [
   'rockery', 'flowerpot', 'hedge', 'lantern', 'edict-pile',
-  'tree-bloom', 'tree-bare', 'censer', 'crane', 'reeds', 'peony', 'peony-white', 'hosta',
+  'tree-bloom', 'tree-bare', 'censer', 'crane', 'reeds', 'peony', 'peony-white', 'peony-pink', 'hosta',
   'stone-bench', 'well',
+  'flower-cluster-pink', 'flower-cluster-iris', 'stone-table', 'bronze-vat', 'stone-spire',
 ] as const;
 type ContractPropName = (typeof CONTRACT_PROP_NAMES)[number];
 
@@ -82,6 +83,7 @@ const CONTRACT_PROP_KEY: Record<ContractPropName, string> = {
   reeds: KUNNING_ASSET_KEYS.map.standees.reeds,
   peony: KUNNING_ASSET_KEYS.map.standees.peony,
   'peony-white': KUNNING_ASSET_KEYS.map.standees.peonyWhite,
+  'peony-pink': KUNNING_ASSET_KEYS.map.standees.peonyPink,
   hosta: KUNNING_ASSET_KEYS.map.standees.hosta,
   flowerpot: KUNNING_ASSET_KEYS.map.standees.flowerpot,
   censer: KUNNING_ASSET_KEYS.map.standees.censer,
@@ -89,6 +91,11 @@ const CONTRACT_PROP_KEY: Record<ContractPropName, string> = {
   'edict-pile': KUNNING_ASSET_KEYS.map.standees.edictPile,
   'stone-bench': KUNNING_ASSET_KEYS.map.standees.stoneBench,
   well: KUNNING_ASSET_KEYS.map.standees.well,
+  'flower-cluster-pink': KUNNING_ASSET_KEYS.map.standees.flowerClusterPink,
+  'flower-cluster-iris': KUNNING_ASSET_KEYS.map.standees.flowerClusterIris,
+  'stone-table': KUNNING_ASSET_KEYS.map.standees.stoneTable,
+  'bronze-vat': KUNNING_ASSET_KEYS.map.standees.bronzeVat,
+  'stone-spire': KUNNING_ASSET_KEYS.map.standees.stoneSpire,
 };
 
 const CONTRACT_SOURCE_FILE: Record<ContractPropName, string> = {
@@ -100,6 +107,7 @@ const CONTRACT_SOURCE_FILE: Record<ContractPropName, string> = {
   reeds: 'public/assets/img/map/ch01/cining/standees/reeds.webp',
   peony: 'public/assets/img/map/ch01/cining/standees/peony-main.webp',
   'peony-white': 'public/assets/img/map/ch01/cining/standees/peony-white.webp',
+  'peony-pink': 'public/assets/img/map/ch01/cining/standees/peony-pink.webp',
   hosta: 'public/assets/img/map/ch01/cining/standees/hosta.webp',
   flowerpot: 'public/assets/img/map/ch01/kunning/standees/flowerpot.webp',
   censer: 'public/assets/img/map/ch01/kunning/standees/censer.webp',
@@ -107,6 +115,11 @@ const CONTRACT_SOURCE_FILE: Record<ContractPropName, string> = {
   'edict-pile': 'public/assets/img/map/ch01/kunning/standees/edict-pile.webp',
   'stone-bench': 'public/assets/img/map/ch01/kunning/standees/stone-bench.webp',
   well: 'public/assets/img/map/ch01/kunning/standees/well.webp',
+  'flower-cluster-pink': 'public/assets/img/map/ch01/cining/standees/flower-cluster-pink.webp',
+  'flower-cluster-iris': 'public/assets/img/map/ch01/cining/standees/flower-cluster-iris.webp',
+  'stone-table': 'public/assets/img/map/ch01/cining/standees/stone-table.webp',
+  'bronze-vat': 'public/assets/img/map/ch01/cining/standees/bronze-vat.webp',
+  'stone-spire': 'public/assets/img/map/ch01/cining/standees/stone-spire.webp',
 };
 
 const HALL_INTERIOR = new Set<string>();
@@ -322,8 +335,8 @@ describe('坤宁宫四狮：4 狮座、4 邻格、御桥与四渠四碗干砖保
   });
 });
 
-describe('坤宁宫 15 种立物与探针防空气墙硬护栏', () => {
-  it('立物表为契约 15 种（去 flowerbed/stall），数量 55–80，专属成对数量合规', () => {
+describe('坤宁宫 21 种立物与探针防空气墙硬护栏', () => {
+  it('立物表为契约 21 种（去 flowerbed/stall），数量 147，专属成对数量合规', () => {
     const names = new Set(KUNNING_PROPS.map((p) => p.name));
     for (const n of CONTRACT_PROP_NAMES) expect(names.has(n)).toBe(true);
     expect(names.has('flowerbed' as never)).toBe(false);
@@ -331,8 +344,8 @@ describe('坤宁宫 15 种立物与探针防空气墙硬护栏', () => {
     // 2026-12-30 用户反馈：石碑让人联想到死人、放大宝箱违和——两者都不再出现在坤宁宫立物表。
     expect(names.has('stele' as never)).toBe(false);
     expect(names.has('draft-box' as never)).toBe(false);
-    expect(KUNNING_PROPS.length).toBeGreaterThanOrEqual(55);
-    expect(KUNNING_PROPS.length).toBeLessThanOrEqual(80);
+    // 2027-01-01 两宫补景轮：75 → 127（第一阶段花坛加密 +27 株 + 补空 +25 件）→ 147（第二阶段花丛 10 + 石桌 3 + 配凳 2 + 铜缸 2 + 石笋 3）。
+    expect(KUNNING_PROPS.length).toBe(147);
     const count = (n: string) => KUNNING_PROPS.filter((p) => p.name === n).length;
     expect(count('flowerpot')).toBeGreaterThanOrEqual(4);
     expect(count('censer')).toBe(2);
@@ -340,8 +353,20 @@ describe('坤宁宫 15 种立物与探针防空气墙硬护栏', () => {
     // 1 处御笔废谕堆 + 5 处可翻看/装饰的废稿纸堆（同一 edict-pile 纸堆贴图，w/h 144×94）。
     expect(count('edict-pile')).toBe(6);
     // 2026-12-31 批次 C：南横街补空——石凳 2 + 八角井栏 1（源图按 2× 显示尺寸存）。
-    expect(count('stone-bench')).toBe(2);
+    // 2027-01-01 补景轮：石凳 +7（第一阶段）+ 2（第二阶段南横街石桌两侧配凳）→ 11。
+    expect(count('stone-bench')).toBe(11);
     expect(count('well')).toBe(1);
+    // 第一阶段新增立物分类计数：花缸 10 → 22、宫灯 12 → 18、粉牡丹 0 → 10、hosta 2 → 5。
+    expect(count('flowerpot')).toBe(22);
+    expect(count('lantern')).toBe(18);
+    expect(count('peony-pink')).toBe(10);
+    expect(count('hosta')).toBe(5);
+    // 第二阶段新立物分类计数：低矮花丛粉/鸢尾各 5（10 床交替各 1 丛）、石桌 3、铜缸 2、石笋 3。
+    expect(count('flower-cluster-pink')).toBe(5);
+    expect(count('flower-cluster-iris')).toBe(5);
+    expect(count('stone-table')).toBe(3);
+    expect(count('bronze-vat')).toBe(2);
+    expect(count('stone-spire')).toBe(3);
     // 主会话拍板再收一档：石凳 192×88→160×73、井栏 144×112→128×100（源图 320×146 / 256×200）。
     for (const p of KUNNING_PROPS.filter((x) => x.name === 'stone-bench')) expect([p.w, p.h]).toEqual([160, 73]);
     for (const p of KUNNING_PROPS.filter((x) => x.name === 'well')) expect([p.w, p.h]).toEqual([128, 100]);
@@ -350,6 +375,12 @@ describe('坤宁宫 15 种立物与探针防空气墙硬护栏', () => {
       if (p.name === 'censer') expect([p.w, p.h]).toEqual([160, 167]);
       if (p.name === 'crane') expect([p.w, p.h]).toEqual([120, 163]);
       if (p.name === 'flowerpot') expect([p.w, p.h]).toEqual([160, 146]);
+      if (p.name === 'peony-pink') expect([p.w, p.h]).toEqual([124, 106]);
+      if (p.name === 'flower-cluster-pink') expect([p.w, p.h]).toEqual([128, 100]);
+      if (p.name === 'flower-cluster-iris') expect([p.w, p.h]).toEqual([116, 92]);
+      if (p.name === 'stone-table') expect([p.w, p.h]).toEqual([144, 108]);
+      if (p.name === 'bronze-vat') expect([p.w, p.h]).toEqual([156, 156]);
+      if (p.name === 'stone-spire') expect([p.w, p.h]).toEqual([92, 136]);
     }
     expect(count('stele')).toBe(0);
     expect(count('tree-bare')).toBeLessThanOrEqual(1);
@@ -384,9 +415,41 @@ describe('坤宁宫 15 种立物与探针防空气墙硬护栏', () => {
       expect(meta.key).toBe(CONTRACT_PROP_KEY[p.name as ContractPropName]);
       // 复用慈宁宫立物直接指 img.map.ch01.cining.standee.*，运行时从 ch01.cining 纹理取
       // 2026-12-31 绿篱返工：hedge 改坤宁宫专属正俯视贴图，不再复用慈宁宫 hedgeH。
-      if (['rockery', 'lantern', 'tree-bloom', 'tree-bare', 'reeds', 'peony', 'peony-white', 'hosta'].includes(p.name)) {
+      if (['rockery', 'lantern', 'tree-bloom', 'tree-bare', 'reeds', 'peony', 'peony-white', 'peony-pink', 'hosta',
+        'flower-cluster-pink', 'flower-cluster-iris', 'stone-table', 'bronze-vat', 'stone-spire'].includes(p.name)) {
         expect(meta.key.startsWith('img.map.ch01.cining.standee.')).toBe(true);
       }
+    }
+  });
+
+  it('2027-01-01 两宫补景轮：10 块花坛每床株数（合计 56，含 10 丛低矮花丛）与铺满整坛', () => {
+    const beds: ReadonlyArray<{ rect: readonly [number, number, number, number]; count: number }> = [
+      { rect: [24, 32, 27, 34], count: 6 },   // bed1
+      { rect: [37, 32, 40, 34], count: 6 },   // bed2
+      { rect: [7, 35, 9, 39], count: 6 },     // bed3
+      { rect: [7, 45, 9, 48], count: 5 },     // bed4
+      { rect: [7, 52, 9, 54], count: 5 },     // bed5
+      { rect: [16, 59, 17, 61], count: 4 },   // bed6
+      { rect: [48, 63, 50, 66], count: 5 },   // bed7
+      { rect: [15, 68, 18, 72], count: 7 },   // bed8
+      { rect: [7, 69, 10, 72], count: 6 },    // bed9
+      { rect: [8, 76, 11, 79], count: 6 },    // bed10
+    ];
+    const flowerNames = new Set(['peony', 'peony-white', 'peony-pink', 'hosta', 'flower-cluster-pink', 'flower-cluster-iris']);
+    const flowers = KUNNING_PROPS.filter((p) => flowerNames.has(p.name));
+    expect(flowers).toHaveLength(56);
+    for (const bed of beds) {
+      const [c0, r0, c1, r1] = bed.rect;
+      const inside = flowers.filter((p) => p.at[0] >= c0 && p.at[0] <= c1 && p.at[1] >= r0 && p.at[1] <= r1);
+      expect(inside.length, `bed ${c0},${r0}-${c1},${r1}`).toBe(bed.count);
+      for (const p of inside) {
+        expect(KUNNING_TERRAIN[p.at[1]]![p.at[0]]).toBe('g');
+        expect(KUNNING_ROOM_ASCII[p.at[1]]![p.at[0]]).toBe('o');
+      }
+    }
+    // 每株花都落在花圃 g 上，不占主路/回廊/其他地表
+    for (const p of flowers) {
+      expect(KUNNING_TERRAIN[p.at[1]]![p.at[0]], `${p.name}@${p.at}`).toBe('g');
     }
   });
 
@@ -395,8 +458,8 @@ describe('坤宁宫 15 种立物与探针防空气墙硬护栏', () => {
       readFileSync(join(ROOT, '.evidence/kunning-map/map-manifest.json'), 'utf8'),
     ) as { baseProbeCells: Array<[number, number]> };
     const baseProbeSet = new Set(manifest.baseProbeCells.map(([c, r]) => key(c, r)));
-    // 72 件 → 75 件（批次 C 新增石凳 2 + 井栏 1，各 1 格底座）；假山/绿篱仍是 2 格底座。
-    expect(baseProbeSet.size).toBe(87);
+    // 72 → 75 → 127 → 147 件，底座探针 84 → 87 → 139 → 159（花坛加密 +27 株、补空 +25 件、第二阶段干地立物 +10 件各 1 格；花丛 10 丛落在既有的 g 格）。
+    expect(baseProbeSet.size).toBe(159);
 
     const nonTreeProbeSet = new Set<string>();
     const patrolCells = new Set<string>();

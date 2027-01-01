@@ -29,9 +29,16 @@ import {
 } from '../../../world/cining-petals';
 import type { CiningKoiSpec } from '../../../world/cining-koi';
 import { ensureStandeeOutlineTexture } from './standee-outline';
+import {
+  GARDEN_CRITTER_FOG_ALPHA,
+  drawGardenCritter,
+  gardenCritterPose,
+  type FieldGardenCritterPose,
+} from './critters';
 import type {
   FieldGardenAmbientPetal,
   FieldGardenContext,
+  FieldGardenCritterDef,
   FieldGardenDef,
   FieldGardenKoiDef,
   FieldGardenOverheadEntry,
@@ -231,7 +238,12 @@ export class FieldGarden {
   private waterSurface: Phaser.GameObjects.Graphics | null = null;
   private readonly waterDecorBlocks: Phaser.GameObjects.Image[] = [];
   private petalGraphics: Phaser.GameObjects.Graphics | null = null;
+  private critterGraphics: Phaser.GameObjects.Graphics | null = null;
   private silhouetteGraphics: Phaser.GameObjects.Graphics | null = null;
+  /** 蝴蝶/蜜蜂确定性参数表（配置期一次生成，运行期只读遍历，不每帧重建）。 */
+  private critters: readonly FieldGardenCritterDef[] = [];
+  /** 飞虫姿态 scratch（与落瓣 pose 同法：每帧写它，不分配）。 */
+  private readonly critterPose: FieldGardenCritterPose = { x: 0, y: 0, flap: 0, heading: 1 };
   private ripples: (StreakRipple | EllipseRipple)[] = [];
   private petals: CiningPetal[] = [];
   private ambientPetals: readonly FieldGardenAmbientPetal[] = [];
@@ -263,6 +275,7 @@ export class FieldGarden {
     this.buildWaterDecor();
     this.buildLotus();
     this.buildPetals();
+    this.buildCritters();
     this.buildStandees();
     this.buildSilk();
     this.buildSilhouettes();
@@ -275,6 +288,7 @@ export class FieldGarden {
     const skipDraw = onBuild.skipDrawWhenReduced === true && ctx.reduced;
     if (onBuild.drawWater && !skipDraw) this.drawWater();
     if (onBuild.drawPetals && !skipDraw) this.drawPetals();
+    if (onBuild.drawCritters && !skipDraw) this.drawCritters();
   }
 
   // ------------------------------------------------------------------ 静态底图
@@ -756,6 +770,52 @@ export class FieldGarden {
     }
   }
 
+  /**
+   * 蝴蝶/蜜蜂环境层：构建期只创建一次 Graphics（与落瓣同节拍重绘，不每帧 clear/重建）；
+   * `skipWhenReduced` 时 reduced 直接不建层（与慈宁 drifting 落瓣同口径：静态底图已足够）。
+   */
+  private buildCritters(): void {
+    const def = this.def.critters;
+    if (!def || !def.items.length) return;
+    if (def.skipWhenReduced && this.ctx.reduced) return;
+    const g = this.scene.add.graphics().setDepth(def.depth);
+    this.critterGraphics = g;
+    this.critters = def.items;
+    this.objects.push(g);
+  }
+
+  /**
+   * 画花坛上空的蝴蝶/蜜蜂（纯 Graphics，每只每帧最多 5 个椭圆，不新增贴图/资源 key）。
+   *
+   * - 只画视口（`viewCullRect` + 边距）内的；
+   * - `fogReveal: true`（坤宁宫）：按所在格雾态收敛——unknown 不画、explored 0.45、visible 0.9
+   *   （与 `drawPetals` 的 ambient 分支同口径）；
+   * - `fogReveal: false`（慈宁宫）：不逐只判雾，整层白雾遮罩负责（与 drifting 落瓣同口径）；
+   * - 运动学是 `gardenCritterPose(critter, this.time)` 纯函数：暂停不推进、reduced 不重绘。
+   */
+  private drawCritters(): void {
+    const g = this.critterGraphics;
+    if (!g) return;
+    const def = this.def.critters;
+    if (!def) return;
+    g.clear();
+    const cull = this.viewCullRect();
+    const T = this.def.runtime.tileSize;
+    const fogReveal = def.fogReveal === true;
+    for (const critter of this.critters) {
+      const pose = gardenCritterPose(critter, this.time, this.critterPose);
+      const margin = critter.size * 2.2;
+      if (!this.rectInView(cull, pose.x - margin, pose.y - margin, margin * 2, margin * 2)) continue;
+      let alpha = 1;
+      if (fogReveal) {
+        const key = tileKey(Math.floor(pose.x / T), Math.floor(pose.y / T));
+        if (!this.ctx.explored.has(key) && !this.ctx.visible.has(key)) continue;
+        alpha = this.ctx.visible.has(key) ? GARDEN_CRITTER_FOG_ALPHA.visible : GARDEN_CRITTER_FOG_ALPHA.explored;
+      }
+      drawGardenCritter(g, critter, pose, alpha);
+    }
+  }
+
   /** 相机世界视野 + 160px 缓冲；无相机（单测假场景）返回 null = 不裁剪，行为与旧版一致。 */
   private viewCullRect(): { x0: number; y0: number; x1: number; y1: number } | null {
     const cam = (this.scene as unknown as {
@@ -831,12 +891,17 @@ export class FieldGarden {
       let glow: Phaser.GameObjects.Image | null = null;
       if (def.lantern && meta.name === def.lantern.standeeName) {
         const glowY = def.lantern.glowY(meta);
-        glow = scene.add
+        const glowImage = scene.add
           .image(meta.x, glowY, def.lantern.texture)
           .setDisplaySize(meta.w * def.lantern.widthScale, meta.w * def.lantern.heightScale)
-          .setBlendMode(def.lantern.blendMode)
           .setDepth(def.depth(meta.y) + def.lantern.depthOffset)
           .setVisible(false);
+        // 最小假场景（单测）可能没有 setBlendMode：真 Phaser 一定调用，测试夹具缺 API 时跳过。
+        const blendable = glowImage as Phaser.GameObjects.Image & {
+          setBlendMode?: (mode: number) => unknown;
+        };
+        if (typeof blendable.setBlendMode === 'function') blendable.setBlendMode(def.lantern.blendMode);
+        glow = glowImage;
         this.objects.push(glow);
       }
       // 预计算一次：覆盖格 tileKey/权重、根脚邻域格与总权重，运行期不再分配。
@@ -1161,6 +1226,7 @@ export class FieldGarden {
           else this.fxAcc = 0;
           this.drawWater();
           this.drawPetals();
+          this.drawCritters();
         }
       }
     }
@@ -1211,6 +1277,8 @@ export class FieldGarden {
       waterDecorBlocks: this.waterDecorBlocks.length,
       ripples: this.ripples.length,
       petals: this.petals.length + this.ambientPetals.length,
+      /** 蝴蝶/蜜蜂数量（reduced 且 skipWhenReduced 时不建层 → 0）。 */
+      critters: this.critters.length,
       waterRects: (this.def.water?.rects ?? []).map((r) => [...r]),
       time: Math.round(this.time),
       reduced: this.ctx.reduced,
@@ -1259,6 +1327,8 @@ export class FieldGarden {
     this.waterGraphics = null;
     this.waterSurface = null;
     this.petalGraphics = null;
+    this.critterGraphics = null;
+    this.critters = [];
     this.silhouetteGraphics = null;
   }
 }

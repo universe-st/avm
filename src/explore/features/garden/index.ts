@@ -1,9 +1,28 @@
 export { FieldGarden } from './field-garden';
 export { gardenTerrainBlocksFromGrid } from './garden-types';
+export {
+  GARDEN_BEE_COLORS,
+  GARDEN_BUTTERFLY_PALETTE,
+  GARDEN_CRITTER_BODY_COLOR,
+  GARDEN_CRITTER_FOG_ALPHA,
+  GARDEN_CRITTER_MAX_TOTAL,
+  GARDEN_CRITTER_RULES,
+  drawGardenCritter,
+  gardenCritterPlan,
+  gardenCritterPose,
+} from './critters';
+export type {
+  FieldGardenCritterPose,
+  GardenCritterAnchor,
+  GardenCritterGraphics,
+} from './critters';
 export type {
   FieldGardenActor,
   FieldGardenAmbientPetal,
   FieldGardenContext,
+  FieldGardenCritterDef,
+  FieldGardenCritterKind,
+  FieldGardenCrittersDef,
   FieldGardenDef,
   FieldGardenKoiDef,
   FieldGardenLanternDef,

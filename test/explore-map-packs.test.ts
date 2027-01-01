@@ -872,12 +872,12 @@ describe('ch01-kunning 数据包真实数据', () => {
     expect(KUNNING_NAMED_POINTS.lionSouthWest).toEqual(tilePoint(KUNNING_ROOM, [29, 51]));
   });
 
-  it('地景来自 kunning-map.gen（20 底图 / overhead / 75 立物 / 两池 / 锦鲤 / 莲 / 宫灯 / 海棠树冠）', () => {
+  it('地景来自 kunning-map.gen（20 底图 / overhead / 147 立物 / 两池 / 锦鲤 / 莲 / 宫灯 / 海棠树冠）', () => {
     expect(KUNNING_GARDEN.tiles).toHaveLength(KUNNING_MAP_BLOCKS.length);
     expect(KUNNING_GARDEN.overhead).toHaveLength(KUNNING_MAP_OVERHEAD.length);
     expect(KUNNING_GARDEN.props).toHaveLength(KUNNING_MAP_STANDEES.length);
-    // 2026-12-31 美术修改轮批次 C：72 → 75（新增 stone-bench ×2 + well ×1），gen.ts 已随 compose 重烘。
-    expect(KUNNING_GARDEN.props).toHaveLength(75);
+    // 2026-12-31 美术修改轮批次 C：72 → 75；2027-01-01 两宫补景轮：75 → 147（花坛加密 56 株 + 补空立物 + 5 种新立物），gen.ts 已随 compose 重烘。
+    expect(KUNNING_GARDEN.props).toHaveLength(147);
     expect(KUNNING_GARDEN.props.filter((prop) => prop.kind === 'lantern').length).toBeGreaterThan(0);
     expect(KUNNING_GARDEN.water?.map((water) => water.rect)).toEqual([
       [27, 39, 30, 49],

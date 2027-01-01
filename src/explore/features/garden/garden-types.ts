@@ -226,6 +226,54 @@ export type FieldGardenPetalsDef =
     readonly skipWhenReduced: boolean;
   };
 
+/** 花坛上空的环境小飞虫：蝴蝶（低饱和双翅）或蜜蜂（黄黑小点 + 高频叶翅）。 */
+export type FieldGardenCritterKind = 'butterfly' | 'bee';
+
+/** 一只环境小飞虫的确定性运动/配色参数（世界 px / 毫秒；运行期不做随机数）。 */
+export interface FieldGardenCritterDef {
+  readonly kind: FieldGardenCritterKind;
+  /** 花坛/花圃锚点（世界 px，= 格坐标 × tileSize）。 */
+  readonly x: number;
+  readonly y: number;
+  /** 轨迹半幅（px）：蝴蝶 Lissajous 漂移，蜜蜂绕锚点小圆飞绕。 */
+  readonly radiusX: number;
+  readonly radiusY: number;
+  /** 轨迹角速度（rad/ms）与初相；`dir` 只翻转绕飞方向。 */
+  readonly driftSpeed: number;
+  readonly phaseX: number;
+  readonly phaseY: number;
+  readonly dir: 1 | -1;
+  /** 轻微上下起伏（px / rad·ms⁻¹ / rad）。 */
+  readonly bobAmp: number;
+  readonly bobSpeed: number;
+  readonly bobPhase: number;
+  /** 扇翅角速度（rad/ms）与初相：`sin` 开合 → 左右翅宽度收缩（蝴蝶慢、蜜蜂高频）。 */
+  readonly flapSpeed: number;
+  readonly flapPhase: number;
+  /** 体型基准（设计 px）与主色/辅色（蝴蝶翅色 / 蜜蜂条纹）。 */
+  readonly size: number;
+  readonly color: number;
+  readonly accent: number;
+}
+
+/**
+ * 动态氛围（蝴蝶/蜜蜂）配置：纯 Graphics 绘制，不新增贴图/资源 key。
+ * 用固定种子一次性生成确定性参数，同 `t` 同位置（暂停/减弱动效不推进）。
+ */
+export interface FieldGardenCrittersDef {
+  readonly depth: number;
+  readonly items: readonly FieldGardenCritterDef[];
+  /** 减弱动效：整层不建、不绘制、不推进（与落瓣/水纹同口径）。 */
+  readonly skipWhenReduced: boolean;
+  /**
+   * 按所在格 `ctx.visible / ctx.explored` 收敛 alpha（坤宁宫 true：unknown 不画、explored 0.45、visible 0.9）；
+   * false 交给整层白雾遮罩（慈宁宫，与 drifting 落瓣同口径）。
+   */
+  readonly fogReveal?: boolean;
+  /** 固定种子（相位/颜色/半径/半径抖动全部由它派生；仅构建期使用，运行期无随机）。 */
+  readonly seed?: number;
+}
+
 export interface FieldGardenStandeeMeta {
   readonly name: string;
   readonly key: string;
@@ -340,9 +388,10 @@ export interface FieldGardenRuntimeDef {
     readonly syncLotus?: boolean;
     readonly drawWater?: boolean;
     readonly drawPetals?: boolean;
+    readonly drawCritters?: boolean;
     readonly skipDrawWhenReduced?: boolean;
   };
-  /** 是否在非暂停/非 reduced 时按 `fxIntervalMs` 节流重绘水纹与落瓣。 */
+  /** 是否在非暂停/非 reduced 时按 `fxIntervalMs` 节流重绘水纹、落瓣与蝴蝶/蜜蜂。 */
   readonly animateFx?: boolean;
   readonly fxIntervalMs: number;
   readonly fxAccumulate: 'remainder' | 'reset';
@@ -356,6 +405,7 @@ export interface FieldGardenDef {
   readonly koi?: FieldGardenKoiDef;
   readonly lotus?: FieldGardenLotusDef;
   readonly petals?: FieldGardenPetalsDef;
+  readonly critters?: FieldGardenCrittersDef;
   readonly standees?: FieldGardenStandeesDef;
   /** 立物描边：缺省即关闭（慈宁宫与其它地图完全不受影响）。 */
   readonly standeeOutline?: FieldGardenStandeeOutlineDef;

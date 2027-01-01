@@ -151,7 +151,9 @@ describe('CiningGarden 运行时行为（假场景，北池无树倒影）', () 
     expect(CINING_MAP_OVERHEAD.length).toBeGreaterThan(0);
     const overheadCells = ciningOverheadCells(CINING_MAP_OVERHEAD).length;
     expect(overheadCells).toBe(1652);
-    expect(images.length).toBe(8 + overheadCells + 8 + CINING_MAP_SILK_ANCHORS.length + CINING_MAP_STANDEES.length + CINING_MAP_WATER_DECORS.length);
+    // + 每座石灯的呼吸光晕（复用坤宁宫同款径向渐变贴图，不新增资源 key）。
+    const lanternHalos = CINING_MAP_STANDEES.filter((s) => s.name === 'lantern').length;
+    expect(images.length).toBe(8 + overheadCells + 8 + CINING_MAP_SILK_ANCHORS.length + CINING_MAP_STANDEES.length + CINING_MAP_WATER_DECORS.length + lanternHalos);
     expect(images.some((i) => i.key.includes('reflection'))).toBe(false);
     // 锦鲤：8 条都来自锦鲤贴图 key、覆盖 4 种花色、深度 CINING_WATER_LAYERS.koi（水纹之上、半透明水面/荷叶/桥面/白雾/角色之下）。
     const koiKeys = CINING_ASSET_KEYS.map.koi as readonly string[];

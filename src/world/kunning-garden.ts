@@ -4,10 +4,17 @@ import { tileKey } from '../map/core/vision';
 import { CINING_ASSET_KEYS, KUNNING_ASSET_KEYS } from '../assets/keys';
 import type { KunningContext } from './kunning-context';
 import {
+  GARDEN_LANTERN_HALO_PEAK_ALPHA,
+  GARDEN_LANTERN_HALO_TEXTURE,
+  ensureGardenLanternHaloTexture,
+} from './lantern-halo';
+import {
   FieldGarden,
+  gardenCritterPlan,
   gardenTerrainBlocksFromGrid,
   type FieldGardenAmbientPetal,
   type FieldGardenDef,
+  type GardenCritterAnchor,
 } from '../explore/features/garden';
 import {
   KUNNING_MAP_BLOCKS,
@@ -50,10 +57,12 @@ export const KUNNING_LOTUS_COUNT = 12;
 export const KUNNING_LOTUS_SIZE_RANGE = [80, 125] as const;
 export const KUNNING_LOTUS_SEED = 20261230;
 
-/** 石宫灯柔光晕运行时 canvas 纹理 key（程序生成径向渐变，不新增资源包 key）。 */
-export const KUNNING_LANTERN_HALO_TEXTURE = 'kunning.garden.lantern.halo';
+/** 石宫灯柔光晕运行时 canvas 纹理 key（共享模块真值，旧导出名保留供既有调用方/测试）。 */
+export const KUNNING_LANTERN_HALO_TEXTURE = GARDEN_LANTERN_HALO_TEXTURE;
 /** 宫灯光晕中心峰值 alpha（≤0.28 契约），边缘平滑降到 0。 */
-export const KUNNING_LANTERN_HALO_PEAK_ALPHA = 0.26;
+export const KUNNING_LANTERN_HALO_PEAK_ALPHA = GARDEN_LANTERN_HALO_PEAK_ALPHA;
+/** 旧导出名保留：与慈宁宫共用 `ensureGardenLanternHaloTexture`（幂等生成一次）。 */
+export const ensureKunningLanternHaloTexture = ensureGardenLanternHaloTexture;
 
 /**
  * 坤宁宫立物描边（C3 笔触统一）：1 源 px 深色描边 `#1a1410`。
@@ -66,7 +75,18 @@ export const KUNNING_LANTERN_HALO_PEAK_ALPHA = 0.26;
 export const KUNNING_STANDEE_OUTLINE = {
   color: 0x1a1410,
   px: 1,
-  skipNames: ['hedge', 'tree-bloom', 'tree-bare', 'peony', 'peony-white', 'hosta', 'reeds'],
+  skipNames: [
+    'hedge',
+    'tree-bloom',
+    'tree-bare',
+    'peony',
+    'peony-white',
+    'peony-pink',
+    'hosta',
+    'reeds',
+    'flower-cluster-pink',
+    'flower-cluster-iris',
+  ],
 } as const;
 
 /**
@@ -74,35 +94,6 @@ export const KUNNING_STANDEE_OUTLINE = {
  */
 export function kunningIsCanopyOcclusionTree(name: string): boolean {
   return name === 'tree-bloom';
-}
-
-/**
- * 石宫灯暖光晕纹理（幂等生成一次）：中心暖琥珀金 alpha `0.26`，多段平滑径向衰减到边缘 0，
- * 配 `ADD` 混合不再出现硬边橄榄绿圆斑。
- */
-export function ensureKunningLanternHaloTexture(scene: Phaser.Scene): string {
-  if (scene.textures.exists(KUNNING_LANTERN_HALO_TEXTURE)) return KUNNING_LANTERN_HALO_TEXTURE;
-  if (typeof scene.textures.createCanvas !== 'function') return KUNNING_LANTERN_HALO_TEXTURE;
-  const size = 128;
-  const tex = scene.textures.createCanvas(KUNNING_LANTERN_HALO_TEXTURE, size, size);
-  if (!tex) return KUNNING_LANTERN_HALO_TEXTURE;
-  const ctx = tex.context;
-  const half = size / 2;
-  ctx.clearRect(0, 0, size, size);
-  const grad = ctx.createRadialGradient(half, half, 0, half, half, half);
-  // 暖琥珀金（偏橙红通道，叠加在黛蓝瓦面上仍是暖金而不是橄榄绿），中心 alpha 0.26 边缘平滑归 0
-  grad.addColorStop(0, `rgba(255,178,78,${KUNNING_LANTERN_HALO_PEAK_ALPHA})`);
-  grad.addColorStop(0.2, 'rgba(255,178,78,0.19)');
-  grad.addColorStop(0.42, 'rgba(255,174,74,0.088)');
-  grad.addColorStop(0.66, 'rgba(255,168,68,0.024)');
-  grad.addColorStop(0.88, 'rgba(255,168,68,0.004)');
-  grad.addColorStop(1, 'rgba(255,168,68,0)');
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, size, size);
-  tex.refresh();
-  const filterLinear = Phaser.Textures?.FilterMode?.LINEAR;
-  if (typeof filterLinear === 'number') scene.textures.get(KUNNING_LANTERN_HALO_TEXTURE).setFilter(filterLinear);
-  return KUNNING_LANTERN_HALO_TEXTURE;
 }
 
 /**
@@ -334,8 +325,24 @@ function buildKunningPetalPlan(): readonly FieldGardenAmbientPetal[] {
   return items;
 }
 
+/** 坤宁宫 10 块花圃上空的动态氛围锚点（格坐标；蝴蝶 6 + 蜜蜂 4 = 10，不超过每图 10 只上限）。 */
+export const KUNNING_CRITTER_ANCHORS: readonly GardenCritterAnchor[] = [
+  { kind: 'butterfly', col: 25.5, row: 33 },
+  { kind: 'butterfly', col: 38.5, row: 33 },
+  { kind: 'bee', col: 8, row: 37 },
+  { kind: 'butterfly', col: 8, row: 46.5 },
+  { kind: 'bee', col: 8, row: 53 },
+  { kind: 'butterfly', col: 16.5, row: 60 },
+  { kind: 'butterfly', col: 49, row: 64.5 },
+  { kind: 'bee', col: 16.5, row: 70 },
+  { kind: 'butterfly', col: 8.5, row: 70.5 },
+  { kind: 'bee', col: 9.5, row: 77.5 },
+];
+/** 坤宁宫飞虫固定种子（相位/颜色/半径/锚点抖动确定：同 t 同位置，重进画面一致）。 */
+export const KUNNING_CRITTER_SEED = 0x4b6e9c31;
+
 /** 坤宁宫宫苑配置（Phase 3 迁入地图包前的数据真值；表现实现统一在 FieldGarden）。 */
-const KUNNING_GARDEN_DEF: FieldGardenDef = {
+export const KUNNING_GARDEN_DEF: FieldGardenDef = {
   runtime: {
     tileSize: KUNNING_MAP_TILE,
     cols: KUNNING_MAP_COLS,
@@ -350,6 +357,7 @@ const KUNNING_GARDEN_DEF: FieldGardenDef = {
       syncLotus: true,
       drawWater: true,
       drawPetals: true,
+      drawCritters: true,
       skipDrawWhenReduced: true,
     },
     animateFx: true,
@@ -415,6 +423,15 @@ const KUNNING_GARDEN_DEF: FieldGardenDef = {
     depth: LAYERS.background + 5,
     items: buildKunningPetalPlan(),
     skipWhenReduced: false,
+  },
+  // 蝴蝶/蜜蜂：花圃上空 6 蝴蝶 + 4 蜜蜂（纯 Graphics，不新增资源 key）。
+  // 深度在落瓣之上、白雾(500)/立物/角色之下：逐只按所在格 visible/explored 收敛 alpha（坤宁宫专属口径）。
+  critters: {
+    depth: LAYERS.background + 6,
+    items: gardenCritterPlan(KUNNING_CRITTER_ANCHORS, KUNNING_MAP_TILE, KUNNING_CRITTER_SEED),
+    skipWhenReduced: true,
+    fogReveal: true,
+    seed: KUNNING_CRITTER_SEED,
   },
   standees: {
     items: KUNNING_MAP_STANDEES,

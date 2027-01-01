@@ -3301,6 +3301,13 @@ export const BUNDLES: Record<BundleId, BundleDef> = {
       { key: 'img.map.ch01.cining.standee.hedgeH', kind: 'image', url: 'assets/img/map/ch01/cining/standees/hedge-h.webp', label: '立物 · 矮绿篱横段', tags: ['map', 'cining', 'standee'] },
       { key: 'img.map.ch01.cining.standee.peonyPink', kind: 'image', url: 'assets/img/map/ch01/cining/standees/peony-pink.webp', label: '立物 · 粉牡丹副丛', tags: ['map', 'cining', 'standee'] },
       { key: 'img.map.ch01.cining.standee.peonyWhite', kind: 'image', url: 'assets/img/map/ch01/cining/standees/peony-white.webp', label: '立物 · 白牡丹副丛', tags: ['map', 'cining', 'standee'] },
+      { key: 'img.map.ch01.cining.standee.stoneTable', kind: 'image', url: 'assets/img/map/ch01/cining/standees/stone-table.webp', label: '立物 · 汉白玉石桌（补景轮）', tags: ['map', 'cining', 'standee'] },
+      { key: 'img.map.ch01.cining.standee.bronzeVat', kind: 'image', url: 'assets/img/map/ch01/cining/standees/bronze-vat.webp', label: '立物 · 鎏金铜缸（补景轮）', tags: ['map', 'cining', 'standee'] },
+      { key: 'img.map.ch01.cining.standee.flowerClusterPink', kind: 'image', url: 'assets/img/map/ch01/cining/standees/flower-cluster-pink.webp', label: '立物 · 低矮粉团花丛（补景轮）', tags: ['map', 'cining', 'standee'] },
+      { key: 'img.map.ch01.cining.standee.flowerClusterIris', kind: 'image', url: 'assets/img/map/ch01/cining/standees/flower-cluster-iris.webp', label: '立物 · 低矮蓝紫鸢尾花丛（补景轮）', tags: ['map', 'cining', 'standee'] },
+      { key: 'img.map.ch01.cining.standee.stoneSpire', kind: 'image', url: 'assets/img/map/ch01/cining/standees/stone-spire.webp', label: '立物 · 小石笋（补景轮）', tags: ['map', 'cining', 'standee'] },
+      { key: 'img.map.ch01.cining.standee.stoneBench', kind: 'image', url: 'assets/img/map/ch01/kunning/standees/stone-bench.webp', label: '立物 · 汉白玉石条凳（复用坤宁宫同文件）', tags: ['map', 'cining', 'standee'] },
+      { key: 'img.map.ch01.cining.standee.flowerpot', kind: 'image', url: 'assets/img/map/ch01/kunning/standees/flowerpot.webp', label: '立物 · 青花海棠花缸（复用坤宁宫同文件）', tags: ['map', 'cining', 'standee'] },
     ],
   },
   /**

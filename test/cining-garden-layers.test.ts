@@ -238,14 +238,14 @@ describe('CiningGarden 立物分层：与角色同表纵深 + 雾态不漏人/�
     expect(silk.alpha).toBeCloseTo(0.4, 6);
   });
 
-  it('石灯显示宽高减半（邮件 270）：8 座运行期 display 全 82×140、锚点/深度不变，白雾三态仍正常', () => {
+  it('石灯显示宽高减半（邮件 270）：12 座运行期 display 全 82×140、锚点/深度不变，白雾三态仍正常', () => {
     const { ctx, images } = makeWorld();
     const garden = new CiningGarden(ctx as never);
     const lanternKey = CINING_ASSET_KEYS.map.standees.lantern;
     const lanternImages = images.filter((i) => i.key === lanternKey);
     const lanternMetas = CINING_MAP_STANDEES.filter((s) => s.name === 'lantern');
-    expect(lanternImages).toHaveLength(8);
-    expect(lanternMetas).toHaveLength(8);
+    expect(lanternImages).toHaveLength(12);
+    expect(lanternMetas).toHaveLength(12);
     for (const meta of lanternMetas) {
       const img = lanternImages.find((i) => i.x === meta.x && i.y === meta.y);
       expect(img, `缺少石灯 ${meta.x},${meta.y}`).toBeTruthy();

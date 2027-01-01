@@ -216,6 +216,11 @@ const LANTERN_EXPECTED = [
   { x: 3696, y: 5972, col: 38, row: 62, prop: [38, 61] },
   { x: 3696, y: 6644, col: 38, row: 69, prop: [38, 68] },
   { x: 3888, y: 3092, col: 40, row: 32, prop: [40, 31] },
+  // 2027-01-01 两宫补景轮：北庭院后夹道 +2（中轴两侧墙垛）、北夹道 +2（北拱门两侧）→ 共 12 座。
+  { x: 1872, y: 1172, col: 19, row: 12, prop: [19, 11] },
+  { x: 2064, y: 596, col: 21, row: 6, prop: [21, 5] },
+  { x: 2256, y: 1172, col: 23, row: 12, prop: [23, 11] },
+  { x: 2544, y: 596, col: 26, row: 6, prop: [26, 5] },
 ] as const;
 /** 82×140 显示时的石灯 alpha 探针（相对锚定格行偏移；8 座同图同锚点小数位，权重一致）。 */
 const LANTERN_PROBES = [
@@ -225,9 +230,9 @@ const LANTERN_PROBES = [
 ] as const;
 
 describe('慈宁宫视觉复审 · 石灯显示宽高减半（2026-12-20 邮件 270）', () => {
-  it('8 座石灯全部 w=82 h=140、key 一致且不翻转；根底锚点/锚定格/深度逐处不变', () => {
+  it('12 座石灯全部 w=82 h=140、key 一致且不翻转；根底锚点/锚定格/深度逐处不变', () => {
     const lanterns = CINING_MAP_STANDEES.filter((s) => s.name === 'lantern');
-    expect(lanterns).toHaveLength(8);
+    expect(lanterns).toHaveLength(12);
     expect(lanterns.every((s) => s.key === CINING_ASSET_KEYS.map.standees.lantern)).toBe(true);
     expect(lanterns.every((s) => s.flip === false)).toBe(true);
     const actual = lanterns
@@ -239,7 +244,7 @@ describe('慈宁宫视觉复审 · 石灯显示宽高减半（2026-12-20 邮件 
     expect(actual).toEqual(expected);
     expect(new Set(lanterns.map((s) => `${s.w}x${s.h}`))).toEqual(new Set(['82x140']));
     // 深度固定值（1000 + round(y/6912*900)）：与减半前逐座一致。
-    expect([...new Set(lanterns.map((s) => ciningPropDepth(s.y)))].sort((a, b) => a - b)).toEqual([1278, 1390, 1403, 1778, 1865]);
+    expect([...new Set(lanterns.map((s) => ciningPropDepth(s.y)))].sort((a, b) => a - b)).toEqual([1078, 1153, 1278, 1390, 1403, 1778, 1865]);
   });
 
   it('探针按半尺寸 alpha 重算：每座仅锚定格（同列）3 行 3 格，不再越到左右列/更远行', () => {
@@ -258,10 +263,10 @@ describe('慈宁宫视觉复审 · 石灯显示宽高减半（2026-12-20 邮件 
     }
   });
 
-  it('石灯不是碰撞体、只靠 o 格挡路：8 个道具格仍为 o，CINING_PROPS 与立物数量一一对应', () => {
+  it('石灯不是碰撞体、只靠 o 格挡路：12 个道具格仍为 o，CINING_PROPS 与立物数量一一对应', () => {
     const propCells = CINING_PROPS.filter((p) => p.kind === 'lantern').map((p) => `${p.at[0]},${p.at[1]}`).sort();
     expect(propCells).toEqual(LANTERN_EXPECTED.map((e) => `${e.prop[0]},${e.prop[1]}`).sort());
-    expect(propCells).toHaveLength(8);
+    expect(propCells).toHaveLength(12);
     for (const [c, r] of LANTERN_EXPECTED.map((e) => e.prop)) {
       expect(CINING_ROOM_ASCII[r]?.[c], `石灯格 ${c},${r} 应保持 o（挡路不挡视线）`).toBe('o');
     }
@@ -277,7 +282,9 @@ describe('慈宁宫视觉复审 · 石灯显示宽高减半（2026-12-20 邮件 
     expect(script).toMatch(/STANDEE_DISPLAY_FACTOR\s*=\s*\{\s*"lantern":\s*0\.5,\s*\}/);
     expect(script).toContain('alpha_src = alpha_src.resize((aw, ah), Image.LANCZOS)');
     expect(script).toContain('A.draw_contact_shadow(img, cx + 4 * lantern_factor, cy + 34, 26 * lantern_factor, 10 * lantern_factor, alpha=88)');
-    expect(script).toContain('"w": aw * 2, "h": ah * 2');
+    // 2027-01-01 补景轮：显式显示尺寸表 PROP_DISPLAY_SIZE + 默认「源图 ×2」两条路径都写入唯一 w_disp/h_disp。
+    expect(script).toContain('w_disp, h_disp = aw * 2, ah * 2');
+    expect(script).toContain('PROP_DISPLAY_SIZE');
     // 不重切、不重生成石灯素材：public 下 webp 仍是 82×140（显示 1× 源图）。
     const asset = readFileSync(join(process.cwd(), 'public/assets/img/map/ch01/cining/standees/lantern.webp'));
     expect(asset.toString('ascii', 0, 4)).toBe('RIFF');
@@ -296,7 +303,7 @@ describe('慈宁宫视觉复审 · 石灯显示宽高减半（2026-12-20 邮件 
     // 生成物注释与数值同步（防止只手改生成物被重跑覆盖）。
     const gen = readFileSync(join(process.cwd(), 'src/world/cining-map.gen.ts'), 'utf8');
     expect(gen).toContain('STANDEE_DISPLAY_FACTOR 0.5 倍率 = 1× 源图 82×140');
-    expect((gen.match(/name: "lantern",[^\n]+?w: 82, h: 140/g) ?? []).length).toBe(8);
+    expect((gen.match(/name: "lantern",[^\n]+?w: 82, h: 140/g) ?? []).length).toBe(12);
   });
 });
 

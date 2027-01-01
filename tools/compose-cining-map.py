@@ -65,6 +65,14 @@ STANDEE_KEY = {
     "hedge-h": "img.map.ch01.cining.standee.hedgeH",
     "peony-pink": "img.map.ch01.cining.standee.peonyPink",
     "peony-white": "img.map.ch01.cining.standee.peonyWhite",
+    # 2027-01-01 两宫补景轮：通用补景立物（新 5 张读 cining slices；stone-bench/flowerpot 复用坤宁宫 webp）
+    "stone-bench": "img.map.ch01.cining.standee.stoneBench",
+    "flowerpot": "img.map.ch01.cining.standee.flowerpot",
+    "stone-table": "img.map.ch01.cining.standee.stoneTable",
+    "bronze-vat": "img.map.ch01.cining.standee.bronzeVat",
+    "flower-cluster-pink": "img.map.ch01.cining.standee.flowerClusterPink",
+    "flower-cluster-iris": "img.map.ch01.cining.standee.flowerClusterIris",
+    "stone-spire": "img.map.ch01.cining.standee.stoneSpire",
 }
 # 2026-12-20 邮件 270：石灯显示宽高减半（原 164×280 → 82×140 设计 px）。
 # 值为「相对默认 2× 显示的倍率」：0.5 = 按源图自然尺寸 1× 显示（素材文件仍为 82×140，不重切、不重生成）；
@@ -72,12 +80,49 @@ STANDEE_KEY = {
 STANDEE_DISPLAY_FACTOR = {
     "lantern": 0.5,
 }
+# 2027-01-01 两宫补景轮：显式显示尺寸表（设计 px w,h）。列在这里的 kind 不走「源片 ×2」，
+# add_standee 的 alpha 探针按 (w/2, h/2) 源 px 重采样、输出 w/h 即设计显示尺寸。
+# - stone-bench 复用坤宁宫 webp（源 320×146）显示 160×73（0.5×）；
+# - flowerpot 复用坤宁宫 webp（源 136×124）显示 160×146（非整数倍）；
+# - 新 5 种 slices 为显示尺寸的一半（2× 显示）：stone-table 72×54→144×108、bronze-vat 78×78→156×156、
+#   flower-cluster-pink 64×50→128×100、flower-cluster-iris 58×46→116×92、stone-spire 46×68→92×136。
+PROP_DISPLAY_SIZE = {
+    "stone-bench": (160, 73),
+    "flowerpot": (160, 146),
+    "stone-table": (144, 108),
+    "bronze-vat": (156, 156),
+    "flower-cluster-pink": (128, 100),
+    "flower-cluster-iris": (116, 92),
+    "stone-spire": (92, 136),
+}
+# 通用补景立物：CINING_PROPS 里这些 kind 走「锚格底边中心」统一摆放（lantern 仍走 5f 既有根脚逻辑）。
+GENERIC_PROP_KINDS = (
+    "stone-bench", "flowerpot", "stone-table", "bronze-vat",
+    "flower-cluster-pink", "flower-cluster-iris", "stone-spire",
+)
+# 克制接触影（源 px 半径 rx/ry + alpha）：按显示宽度收敛，落点在锚格底边上方 2px。
+GENERIC_PROP_SHADOW = {
+    "stone-bench": (40.0, 9.0, 84),
+    "flowerpot": (30.0, 10.0, 86),
+    "stone-table": (30.0, 10.0, 84),
+    "bronze-vat": (31.0, 11.0, 88),
+    "flower-cluster-pink": (27.0, 8.0, 70),
+    "flower-cluster-iris": (25.0, 8.0, 70),
+    "stone-spire": (17.0, 7.0, 78),
+}
+# 复用坤宁宫 webp 的立物（同文件、不同 bundle key）：sprite() 从这里读，不走 cining slices。
+KUNNING_STANDEES = ROOT / "public" / "assets" / "img" / "map" / "ch01" / "kunning" / "standees"
+SPRITE_FALLBACK_PATH = {
+    "stone-bench": KUNNING_STANDEES / "stone-bench.webp",
+    "flowerpot": KUNNING_STANDEES / "flowerpot.webp",
+}
 _SPRITE_CACHE: dict[str, Image.Image] = {}
 
 
 def sprite(name: str) -> Image.Image:
     if name not in _SPRITE_CACHE:
-        _SPRITE_CACHE[name] = Image.open(SLICES / f"{name}.png").convert("RGBA")
+        path = SPRITE_FALLBACK_PATH.get(name, SLICES / f"{name}.png")
+        _SPRITE_CACHE[name] = Image.open(path).convert("RGBA")
     return _SPRITE_CACHE[name]
 
 # ------------------------------------------------------------------ 解析 C1
@@ -390,26 +435,36 @@ def main() -> None:
     standees: list[dict] = []
     standee_dedupe: set[tuple[str, int, int]] = set()
 
-    def add_standee(name: str, x_src: float, y_src: float, *, flip: bool = False) -> dict:
+    def add_standee(name: str, x_src: float, y_src: float, *, flip: bool = False,
+                    size: tuple[int, int] | None = None) -> dict:
         """登记一个立物（源图坐标：根底锚点）；自动计算不透明覆盖格权重供白雾/遮挡用。
 
         默认显示尺寸 = 源图自然像素 ×2（设计 px）；STANDEE_DISPLAY_FACTOR 里的例外（石灯 0.5）
         先按倍率缩小 alpha 占位再算探针，x/y 根底锚点与 col/row 锚定格保持不变。
+        size=(w,h) 显式给出显示设计 px（两宫补景轮的石凳/花盆/石桌/铜缸/低矮花丛/石笋）：
+        探针 alpha 按显示尺寸的一半（源 px）重采样，输出 w/h 即显式显示尺寸。
         """
         sp = sprite(name)
         key = (name, int(round(x_src)), int(round(y_src)))
         if key in standee_dedupe:
             return next(s for s in standees if (s["_name"], s["_xs"], s["_ys"]) == (name, int(round(x_src)), int(round(y_src))))
         standee_dedupe.add(key)
-        factor = STANDEE_DISPLAY_FACTOR.get(name, 1.0)
         alpha_src = sp.getchannel("A")
         if flip:
             alpha_src = alpha_src.transpose(Image.Transpose.FLIP_LEFT_RIGHT)
         aw, ah = alpha_src.size
-        if factor != 1.0:
-            aw = max(1, int(round(aw * factor)))
-            ah = max(1, int(round(ah * factor)))
+        if size is not None:
+            w_disp, h_disp = int(size[0]), int(size[1])
+            aw = max(1, int(round(w_disp / 2)))
+            ah = max(1, int(round(h_disp / 2)))
             alpha_src = alpha_src.resize((aw, ah), Image.LANCZOS)
+        else:
+            factor = STANDEE_DISPLAY_FACTOR.get(name, 1.0)
+            if factor != 1.0:
+                aw = max(1, int(round(aw * factor)))
+                ah = max(1, int(round(ah * factor)))
+                alpha_src = alpha_src.resize((aw, ah), Image.LANCZOS)
+            w_disp, h_disp = aw * 2, ah * 2
         left, top = x_src - aw / 2, y_src - ah
         import numpy as _np
         am = _np.array(alpha_src)
@@ -434,7 +489,7 @@ def main() -> None:
             "_name": name, "_xs": int(round(x_src)), "_ys": int(round(y_src)),
             "name": name, "key": STANDEE_KEY[name],
             "x": int(round(x_src * 2)), "y": int(round(y_src * 2)),
-            "w": aw * 2, "h": ah * 2,
+            "w": w_disp, "h": h_disp,
             "col": anchor_col, "row": anchor_row,
             "flip": bool(flip),
             "probes": [{"col": p["col"], "row": p["row"], "weight": p["weight"]} for p in probes],
@@ -787,6 +842,165 @@ def main() -> None:
             px, py = cx + rngr.uniform(-(maxx - minx + 1) * S * 0.4, (maxx - minx + 1) * S * 0.4), cy + rngr.uniform(-6, 10)
             dr.ellipse((px, py, px + rngr.uniform(8, 18), py + rngr.uniform(3, 6)), fill=rgba(P["moss"], 140))
 
+    # ---- 花坛摆花 / 床面装饰 / 沿口落瓣 / 花坛角玉簪（2027-01-01 两宫补景轮）----
+    # 摆花：每坛按 bbox 显式给 (cols, rows) 目标——单排长坛铺满、2×2 与 2×4 两排错落、6×3 大坛三排交错；
+    # 未列入的花坛按面积/形状回退。牡丹仍只种在花坛土面（根格在 `o`/`#` 花坛内，5k 兜底检查）。
+    FLOWER_VARIANTS = ["peony-pink", "peony-main", "peony-white"]
+    FLOWER_BED_GRID = {
+        (11, 7, 18, 7): (13, 1),   # 北庭西 8×1 长坛 10 → 13
+        (34, 7, 37, 7): (7, 1),    # 北庭东 4×1 长坛 5 → 7
+        (14, 47, 15, 47): (3, 1),  # 西花门北 2×1 2 → 3
+        (33, 47, 34, 47): (3, 1),  # 东花门北 2×1 2 → 3
+        (16, 48, 17, 51): (2, 4),  # 西长坛 2×4 5 → 8（两列排满）
+        (31, 48, 32, 51): (2, 4),  # 东长坛 2×4 5 → 8
+        (11, 33, 12, 34): (2, 2),  # 南露台西 2×2 2 → 4（上下两排错落）
+        (36, 33, 37, 34): (2, 2),  # 南露台东 2×2 2 → 4
+        (6, 51, 7, 51): (3, 1),    # 西花院 2×1 2 → 3
+        (20, 52, 21, 53): (2, 2),  # 南岸西 2×2 2 → 4
+        (27, 52, 28, 53): (2, 2),  # 南岸东 2×2 2 → 4
+        (14, 63, 19, 65): (5, 3),  # 南夹道西大坛 6×3 12 → 15
+        (29, 63, 34, 65): (5, 3),  # 南夹道东大坛 6×3 12 → 15
+    }
+    # 低矮花丛（第二阶段的 flower-cluster-pink / flower-cluster-iris）：8 个花坛前排低处各补 1 丛，粉/蓝紫交替；
+    # 值 = (立物名, 土面宽度比例) —— 根底锚在土面下沿（根格仍在花坛 `o`/`#` 内）。
+    CLUSTER_BEDS = {
+        (11, 7, 18, 7): ("flower-cluster-pink", 0.50),
+        (34, 7, 37, 7): ("flower-cluster-iris", 0.50),
+        (16, 48, 17, 51): ("flower-cluster-iris", 0.28),
+        (31, 48, 32, 51): ("flower-cluster-pink", 0.28),
+        (11, 33, 12, 34): ("flower-cluster-pink", 0.50),
+        (20, 52, 21, 53): ("flower-cluster-iris", 0.50),
+        (14, 63, 19, 65): ("flower-cluster-pink", 0.42),
+        (29, 63, 34, 65): ("flower-cluster-iris", 0.60),
+    }
+    # 花坛角玉簪叶团（现有素材）：北庭西长坛两端 + 南夹道两条大坛四角。
+    HOSTA_BEDS = {
+        (11, 7, 18, 7): (0.10, 0.90),
+        (14, 63, 19, 65): (0.10, 0.90),
+        (29, 63, 34, 65): (0.10, 0.90),
+    }
+    flower_state = {"n": 0}
+    flower_beds_meta: list[dict] = []
+
+    def _next_flower_variant() -> str:
+        v = FLOWER_VARIANTS[flower_state["n"] % len(FLOWER_VARIANTS)]
+        flower_state["n"] += 1
+        return v
+
+    def _plant_bed_flowers(minx: int, miny: int, maxx: int, maxy: int,
+                           soil_rect: tuple[float, float, float, float]) -> int:
+        """在土面内错落摆牡丹（cols×rows 网格，奇数行半格横向错落）；返回株数。"""
+        x0, y0, x1, y1 = soil_rect
+        bw, bh = x1 - x0, y1 - y0
+        grid = FLOWER_BED_GRID.get((minx, miny, maxx, maxy))
+        if grid is None:
+            cols = max(1, int(round(bw / 30)))
+            rows = 1 if bh < 70 else max(2, int(round(bh / 42)))
+        else:
+            cols, rows = grid
+        rl = rng_for(260_000 + minx * 31 + miny * 97 + maxx * 7 + maxy * 13, 5)
+        step_x = bw / cols
+        top_pad, bot_pad = 10.0, 2.0
+        if rows == 1:
+            ys = [y1 - bot_pad]
+        else:
+            span = (y1 - bot_pad) - (y0 + top_pad)
+            ys = [y0 + top_pad + j * span / (rows - 1) for j in range(rows)]
+        placed = 0
+        for j, fy in enumerate(ys):
+            shift = 0.5 if (rows > 1 and j % 2 == 1) else 0.0
+            for i in range(cols):
+                fx = x0 + (i + 0.5 + shift) * step_x + rl.uniform(-2.2, 2.2)
+                fx = min(x1 - 2.0, max(x0 + 2.0, fx))
+                yy = min(y1 - 1.0, max(y0 + 2.0, fy + rl.uniform(-2.4, 2.4)))
+                add_standee(_next_flower_variant(), fx, yy)
+                placed += 1
+        # 低矮花丛（第二阶段新立物）：补在土面下沿，粉/蓝紫交替
+        spec = CLUSTER_BEDS.get((minx, miny, maxx, maxy))
+        if spec is not None:
+            cname, frac = spec
+            cx2, cy2 = x0 + frac * bw, y1 - 1.0
+            A.draw_contact_shadow(img, cx2, cy2 - 1.0, 27.0, 8.0, alpha=70)
+            add_standee(cname, cx2, cy2, size=PROP_DISPLAY_SIZE[cname])
+        # 花坛角玉簪叶团（现有素材 hosta）：根格仍在花坛内
+        hf = HOSTA_BEDS.get((minx, miny, maxx, maxy))
+        if hf is not None:
+            for k, frac in enumerate(hf):
+                hx = x0 + frac * bw
+                hy = y1 - 1.0 + (0.0 if k == 0 else 2.0)
+                A.draw_contact_shadow(img, hx, hy - 2.0, 34.0, 9.0, alpha=66)
+                add_standee("hosta", hx, hy)
+        flower_beds_meta.append({"minx": minx, "miny": miny, "maxx": maxx, "maxy": maxy,
+                                 "cols": cols, "rows": rows, "peony": placed,
+                                 "cluster": spec[0] if spec else None})
+        return placed
+
+    def _bed_layer_draw(soil_rect: tuple[float, float, float, float], fn) -> None:
+        """在土面小画布上画（RGBA 叠加），裁到土面矩形内再 alpha_composite 回底图。"""
+        sx0, sy0, sx1, sy1 = (int(round(v)) for v in soil_rect)
+        w, h = max(1, sx1 - sx0 + 1), max(1, sy1 - sy0 + 1)
+        layer = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+        fn(ImageDraw.Draw(layer), w, h)
+        img.alpha_composite(layer, (sx0, sy0))
+
+    def _decorate_bed_surface(soil_rect: tuple[float, float, float, float], seed: int) -> None:
+        """两宫补景轮：土面绘制后再加苔点 / 小落瓣 / 小石子 / 细叶（确定性 rng、克制，不出土面）。"""
+        rd = rng_for(seed, 11)
+
+        def paint(dd2: ImageDraw.ImageDraw, w: int, h: int) -> None:
+            for _ in range(rd.randint(3, 5)):
+                mx = rd.uniform(4, max(4.5, w - 16))
+                my = rd.uniform(4, max(4.5, h - 10))
+                dd2.ellipse((mx, my, mx + rd.uniform(6, 13), my + rd.uniform(2.5, 5)),
+                            fill=rgba(P["moss"], rd.randint(46, 86)))
+            for _ in range(rd.randint(2, 3)):
+                px2 = rd.uniform(4, max(4.5, w - 11))
+                py2 = rd.uniform(4, max(4.5, h - 8))
+                rw = rd.uniform(2.0, 3.4)
+                dd2.ellipse((px2, py2, px2 + rw * 2, py2 + rw * 1.3), fill=rgba(P["stone_light"], rd.randint(150, 205)))
+                dd2.ellipse((px2 + 0.6, py2 + 0.4, px2 + rw * 1.2, py2 + rw * 0.7), fill=rgba(P["white_stone_light"], rd.randint(140, 190)))
+            for _ in range(rd.randint(4, 8)):
+                lx = rd.uniform(4, max(4.5, w - 9))
+                ly = rd.uniform(4, max(4.5, h - 7))
+                ang = rd.uniform(0, math.tau)
+                ll, lw = rd.uniform(3.2, 6.0), rd.uniform(1.2, 2.2)
+                dx, dy = math.cos(ang) * ll, math.sin(ang) * ll
+                if rd.random() < 0.55:
+                    col = rd.choice([P["blossom"], P["blossom_light"], P["peony_light"], P["blossom_white"]])
+                    ex, ey = abs(dx * 0.5) + lw, abs(dy * 0.5) + lw * 0.7
+                    dd2.ellipse((lx - ex, ly - ey, lx + ex, ly + ey),
+                                fill=rgba(col, rd.randint(170, 225)))
+                else:
+                    dd2.line((lx - dx, ly - dy, lx + dx, ly + dy),
+                             fill=rgba(rd.choice([P["leaf_light"], P["grass"]]), rd.randint(150, 200)), width=1)
+
+        _bed_layer_draw(soil_rect, paint)
+
+    def _scatter_rim_petals(bx0: float, by0: float, bx1: float, by1: float, seed: int) -> None:
+        """花坛外沿铺地落瓣：每坛 6–12 片，落在石沿外侧（下沿 / 左右沿）的铺地上，确定性 rng。"""
+        rp = rng_for(seed, 13)
+        count = rp.randint(6, 12)
+        lx0, ly0 = max(0, int(bx0) - 14), max(0, int(by0) - 2)
+        lx1, ly1 = min(COLS * S, int(bx1) + 14), min(ROWS * S, int(by1) + 12)
+        layer = Image.new("RGBA", (max(1, lx1 - lx0), max(1, ly1 - ly0)), (0, 0, 0, 0))
+        dd3 = ImageDraw.Draw(layer)
+        for k in range(count):
+            side = k % 3  # 0 下沿 / 1 左沿 / 2 右沿（上沿多贴墙/墙根，不落）
+            if side == 0:
+                px3 = rp.uniform(bx0 - 4, bx1 + 2)
+                py3 = rp.uniform(by1 + 3, by1 + 10)
+            elif side == 1:
+                px3 = rp.uniform(bx0 - 10, bx0 - 3)
+                py3 = rp.uniform(by0 + 6, by1 - 4)
+            else:
+                px3 = rp.uniform(bx1 + 3, bx1 + 10)
+                py3 = rp.uniform(by0 + 6, by1 - 4)
+            col = rp.choice([P["blossom"], P["blossom_light"], P["peony_light"], P["peony"], P["blossom_white"]])
+            ax, ay = px3 - lx0, py3 - ly0
+            dd3.ellipse((ax, ay, ax + rp.uniform(2.0, 4.6), ay + rp.uniform(1.2, 2.6)),
+                        fill=rgba(col, rp.randint(150, 225)))
+        img.alpha_composite(layer, (lx0, ly0))
+
     # 5c) 花池 / 树池（小墙体围石 + 被挡住的 planter）：抬高的石沿 + 土 + 牡丹
     planter_rest = set(planter_cells)
     bed_member: set[tuple[int, int]] = set()
@@ -801,6 +1015,7 @@ def main() -> None:
                     comp.add(pc); planter_rest.discard(pc); changed = True
         bed_member |= comp
         xs = [c for c, _ in comp]; ys = [r for _, r in comp]
+        minx, maxx, miny, maxy = min(xs), max(xs), min(ys), max(ys)
         bx0, by0 = min(xs) * S, min(ys) * S
         bx1, by1 = (max(xs) + 1) * S, (max(ys) + 1) * S
         cx, cy = (bx0 + bx1) / 2, (by0 + by1) / 2
@@ -825,20 +1040,12 @@ def main() -> None:
             shade=(sw / 2 - 0.5, bh * 0.64 - 10.0, max(6.0, sw / 2 - 4.5), max(3.0, bh * 0.14 + 1.0), 92),
         )
         if not has_tree:
-            variants = ["peony-pink", "peony-main", "peony-white"]
-            # 2026-12-20 邮件 258：牡丹切片整体缩到 0.55（花头 <= 主角头宽），
-            # 花坛靠更密的错落保持饱满；62px 的旧密度会露出大片土面。
-            if bw >= bh:
-                n = max(1, int(bw / 36))
-                for i in range(n):
-                    fx = bx0 + (i + 0.5) * bw / n + rng.uniform(-5, 5)
-                    fy = by1 - 5 + rng.uniform(-2, 3)
-                    add_standee(variants[(i + minx) % len(variants)], fx, fy)
-            else:
-                n = max(1, int(bh / 36))
-                for i in range(n):
-                    fy = by0 + (i + 0.55) * bh / n + rng.uniform(-2, 2)
-                    add_standee(variants[(i + miny) % len(variants)], cx + rng.uniform(-4, 4), fy)
+            # 2027-01-01 两宫补景轮：按坛形错落多排摆花（牡丹 2×2/2×4 两列多排、长坛铺满、大坛三排交错），
+            # 花坛角玉簪叶团与低矮花丛（二阶段）也在同一函数内补种（根格仍在花坛 `o`/`#` 内）。
+            _plant_bed_flowers(minx, miny, maxx, maxy, soil_rect)
+            # 床面装饰：苔点 / 小落瓣 / 小石子 / 细叶（只落在土面内）；外沿铺地落瓣每坛 6–12 片。
+            _decorate_bed_surface(soil_rect, 261_000 + minx * 31 + miny * 97)
+            _scatter_rim_petals(bx0, by0, bx1, by1, 261_200 + minx * 31 + miny * 97)
 
     # 5d) 其余被挡住的 planter（南岸 / 前庭 / 西院花台）：石沿花坛，按连通块成组
     for comp in biggest_components(planter_rest, min_size=1):
@@ -867,21 +1074,11 @@ def main() -> None:
             # 与原植被暗影同一位置/大小（椭圆 (bx0+10, cy-4)-(bx0+bw-10, cy+bh*0.3)），换成高斯软影
             shade=(sw / 2, bh * 0.65 - 9.0, max(6.0, sw / 2 - 3.0), max(3.0, bh * 0.15 + 2.0), 92),
         )
-        variants = ["peony-main", "peony-pink", "peony-white"]
-        # 与 5c 同一口径：切片缩小后加密摆花，花坛不空。
-        if bw >= bh:
-            n = max(1, int(bw / 36))
-            for i in range(n):
-                fx = bx0 + (i + 0.5) * bw / n + rng.uniform(-5, 5)
-                fy = by1 - 5 + rng.uniform(-2, 3)
-                add_standee(variants[(i + minx) % 3], fx, fy - (0 if i % 2 else 4))
-                if bw > 150 and i % 2 == 1:
-                    add_standee(variants[(i + 1) % 3], fx + rng.uniform(-12, 12), by0 + bh * 0.55)
-        else:
-            n = max(1, int(bh / 36))
-            for i in range(n):
-                fy = by0 + (i + 0.55) * bh / n + rng.uniform(-2, 2)
-                add_standee(variants[(i + miny) % 3], cx + rng.uniform(-4, 4), fy)
+        # 2027-01-01 两宫补景轮：与 5c 同一套错落多排摆花（2×2 坛改上下两排、6×3 大坛三排交错、
+        # 不再全压在下沿）；床面装饰 + 外沿铺地落瓣。
+        _plant_bed_flowers(minx, miny, maxx, maxy, soil_rect)
+        _decorate_bed_surface(soil_rect, 261_500 + minx * 31 + miny * 97)
+        _scatter_rim_petals(bx0, by0, bx1, by1, 261_700 + minx * 31 + miny * 97)
 
     # 5e) 矮墙（CINING_PROPS kind=lowwall）：西院花障（绿篱 + 攀花）。
     # 东院白石栏 + 望柱已按 2026-12-20 邮件 259 整体删除：与周围场景透视/比例不协调，
@@ -911,6 +1108,19 @@ def main() -> None:
         lantern_factor = STANDEE_DISPLAY_FACTOR["lantern"]
         A.draw_contact_shadow(img, cx + 4 * lantern_factor, cy + 34, 26 * lantern_factor, 10 * lantern_factor, alpha=88)
         add_standee("lantern", cx, cy + 34)
+
+    # 5f2) 通用补景立物（2027-01-01 两宫补景轮）：CINING_PROPS 里的石凳 / 花盆 / 石桌 / 青铜水缸 /
+    # 小石笋（低矮花丛在 5c/5d 花坛内补种，不占 CINING_PROPS 格）。锚格底边中心 (c+0.5, r+1)，
+    # 画克制接触影后按 PROP_DISPLAY_SIZE 显式显示尺寸登记立物（stone-bench/flowerpot 复用坤宁宫 webp）。
+    for p in props:
+        kind = p["kind"]
+        if kind not in GENERIC_PROP_KINDS:
+            continue
+        c, r = p["at"]
+        cx, cy = (c + 0.5) * S, (r + 1) * S
+        rx, ry, sh_a = GENERIC_PROP_SHADOW[kind]
+        A.draw_contact_shadow(img, cx, cy - 2.0, rx, ry, alpha=sh_a)
+        add_standee(kind, cx, cy, size=PROP_DISPLAY_SIZE[kind])
 
     # 5g) 海棠树（只有西院盛花 / 东院枯枝两株；北庭无树，不画水面倒影）
     for t in trees:
@@ -961,7 +1171,7 @@ def main() -> None:
     blocked_cells = {(c, r) for r in range(ROWS) for c in range(COLS) if rows[r][c] in '#o'} | water
     standees = [
         s for s in standees
-        if s["name"] not in ("hosta", "peony-main", "peony-white", "peony-pink")
+        if s["name"] not in ("hosta", "peony-main", "peony-white", "peony-pink", "flower-cluster-pink", "flower-cluster-iris")
         or (s["col"], s["row"]) in blocked_cells
     ]
 
@@ -1204,7 +1414,8 @@ def main() -> None:
     lines.append("];")
     lines.append("")
     lines.append("/** 立物清单（按根底 y 由 garden 用 characterDepth 与角色同表排序；默认贴图源像素 ×2 整数显示；")
-    lines.append(" *  石灯例外：STANDEE_DISPLAY_FACTOR 0.5 倍率 = 1× 源图 82×140 显示，探针按同一半尺寸预计算）。 */")
+    lines.append(" *  石灯例外：STANDEE_DISPLAY_FACTOR 0.5 倍率 = 1× 源图 82×140 显示，探针按同一半尺寸预计算；")
+    lines.append(" *  补景立物（石凳/花盆/石桌/铜缸/低矮花丛/石笋）走 PROP_DISPLAY_SIZE 显式显示尺寸，探针按 (w/2,h/2) 源 px 预计算）。 */")
     lines.append("export const CINING_MAP_STANDEES: readonly CiningMapStandee[] = [")
     for s in standees:
         probes_s = ", ".join(f"{{ col: {p['col']}, row: {p['row']}, weight: {p['weight']} }}" for p in s["probes"])
@@ -1230,6 +1441,7 @@ def main() -> None:
         "waterRects": water_rects, "silkAnchors": silk_anchors,
         "terrainSource": "draft" if draft else "C1",
         "overheadRuns": len(overhead_runs),
+        "flowerBeds": flower_beds_meta,
         "standees": [{k: v for k, v in s.items() if not k.startswith("_")} for s in standees],
     }
     (PREVIEW / "cining-map-manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2))
@@ -1238,6 +1450,10 @@ def main() -> None:
     deco_total = sum((OUT_DIR / f"water-deco-{b['index']}.webp").stat().st_size for b in deco_blocks)
     print(f"[cining] water decors -> {len(deco_blocks)} blocks ({[b['index'] for b in deco_blocks]}), total {deco_total / 1024:.1f} KB (webp)")
     print(f"[cining] standees {len(standees)}: " + ", ".join(f"{s['name']}@{s['col']},{s['row']}" for s in standees))
+    print(f"[cining] flower beds -> {flower_state['n']} peony in {len(flower_beds_meta)} beds: "
+          + ", ".join(f"[{b['minx']}-{b['maxx']},{b['miny']}-{b['maxy']}]x{b['peony']}" for b in flower_beds_meta))
+    print(f"[cining] clusters -> {sum(1 for b in flower_beds_meta if b['cluster'])} low clusters, "
+          f"{sum(1 for s in standees if s['name'] == 'hosta')} hosta")
     print(f"[cining] overhead wall runs -> {len(overhead_runs)} (y-sort rows)")
     print(f"[cining] meta -> {GEN_TS.relative_to(ROOT)}")
 

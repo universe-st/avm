@@ -462,6 +462,8 @@ def paint_ground(img: Image.Image, ctx: dict[str, Any]) -> None:
               f" 改前可走格亮度 {stats['luma_before']:.2f} → 起伏后 {stats['luma_after_tone']:.2f} × 校准增益 {stats['gain']:.4f}")
     # 绿篱花池：画在地面层之后、墙/屋面之前——压到墙格上的那几像素会被后面的宫墙自然盖掉。
     _draw_planter_beds(img, ctx)
+    # 花圃草床贴地细节（2027-01-01 两宫补景轮）：碎花点 / 苔点 / 细叶 / 落瓣 + 花坛外沿铺地落瓣。
+    _draw_flowerbed_details(img, ctx)
     return None
 
 
@@ -521,6 +523,120 @@ def _draw_planter_beds(img: Image.Image, ctx: dict[str, Any]) -> None:
     img.alpha_composite(sh_lay.filter(ImageFilter.GaussianBlur(2)))
     img.alpha_composite(lay)
     print(f"[kunning-ground] 花池 {len(beds)} 处（{', '.join(PLANTER_NAMES)}）")
+
+
+# 花圃草床贴地细节调色（2027-01-01 两宫补景轮）：粉 / 白 / 淡黄 / 淡紫小碎花点 + 粉白浅红落瓣。
+_FLOWER_DOT_PAL = [(242, 170, 194), (250, 240, 236), (250, 232, 156), (204, 178, 230)]
+_FLOWER_DOT_CORE = [(255, 236, 244), (255, 252, 248), (255, 250, 214), (238, 226, 250)]
+_PETAL_RING_PAL = [(236, 160, 178), (250, 230, 234), (226, 128, 140)]
+
+
+def _flowerbed_components(grass: set[tuple[int, int]]) -> list[set[tuple[int, int]]]:
+    """花圃 g 的 4 邻连通块（10 块花坛），确定性排序。"""
+    comps: list[set[tuple[int, int]]] = []
+    seen: set[tuple[int, int]] = set()
+    for cell in sorted(grass):
+        if cell in seen:
+            continue
+        comp = {cell}
+        seen.add(cell)
+        stack = [cell]
+        while stack:
+            cx, cy = stack.pop()
+            for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                nb = (cx + dx, cy + dy)
+                if nb in grass and nb not in seen:
+                    seen.add(nb)
+                    comp.add(nb)
+                    stack.append(nb)
+        comps.append(comp)
+    return comps
+
+
+def _draw_flowerbed_details(img: Image.Image, ctx: dict[str, Any]) -> None:
+    """花圃草床贴地细节（每 g 格 2–4 处）+ 10 块花坛外沿紧邻铺地格落瓣（每坛 6–12 片）。
+
+    只画像素装饰、不改碰撞 / 地表码 / 立物；在 paint_ground 的地面层之后、墙/屋面/投影之前调用。
+    随机全部来自 `A.rng_for(SEED, 501, c, r)`（草床）与 `A.rng_for(SEED, 502, bedIndex)`（外沿落瓣），可复现。
+    """
+    A = ctx["A"]
+    P = ctx["P"]
+    S = int(ctx["S"])
+    COLS, ROWS = int(ctx["COLS"]), int(ctx["ROWS"])
+    terrain = ctx["terrain"]
+    grass: set[tuple[int, int]] = set(ctx.get("grass_cells") or ())
+    if not grass:
+        grass = {(c, r) for r in range(ROWS) for c in range(COLS) if terrain[r][c] == "g"}
+    if not grass:
+        return
+    lay = Image.new("RGBA", img.size, (0, 0, 0, 0))
+    d = ImageDraw.Draw(lay, "RGBA")
+    # 1) 每格 2–4 处贴地细节：小碎花点（直径 2–4 源 px）/ 苔绿斑 / 细叶 / 落瓣，克制不抢立物立绘。
+    for (c, r) in sorted(grass):
+        rng = A.rng_for(SEED, 501, c, r)
+        x0, y0 = c * S, r * S
+        n = 2 + rng.randrange(3)
+        for _ in range(n):
+            kind = rng.choice(("dot", "dot", "moss", "leaf", "petal"))
+            px = x0 + rng.randrange(6, S - 5)
+            py = y0 + rng.randrange(7, S - 5)
+            if kind == "dot":
+                ci = rng.randrange(len(_FLOWER_DOT_PAL))
+                rad = rng.choice((1.2, 1.5, 1.8, 2.0))
+                d.ellipse((px - rad, py - rad, px + rad, py + rad),
+                          fill=_rgba(_FLOWER_DOT_PAL[ci], rng.randrange(200, 240)))
+                d.ellipse((px - rad * 0.42, py - rad * 0.42, px + rad * 0.42, py + rad * 0.42),
+                          fill=_rgba(_FLOWER_DOT_CORE[ci], 225))
+                if rng.random() < 0.35:
+                    d.ellipse((px + rad + 1.2, py - 1.2, px + rad + 2.6, py + 0.2),
+                              fill=_rgba(_FLOWER_DOT_PAL[ci], 200))
+            elif kind == "moss":
+                rx, ry = rng.randrange(3, 6), rng.randrange(2, 4)
+                d.ellipse((px - rx, py - ry, px + rx, py + ry),
+                          fill=_rgba(rng.choice((P["moss"], P["moss_light"])), rng.randrange(62, 104)))
+                rx2, ry2 = rng.randrange(1, 3), rng.randrange(1, 2)
+                d.ellipse((px - rx2 + 2, py - ry2, px + rx2 + 2, py + ry2),
+                          fill=_rgba(P["moss"], rng.randrange(70, 110)))
+            elif kind == "leaf":
+                col = _rgba(rng.choice((P["grass_light"], P["moss_light"])), rng.randrange(130, 184))
+                for _k in range(2):
+                    bx = px + rng.randrange(-2, 3)
+                    by = py + rng.randrange(-1, 2)
+                    ln = rng.randrange(4, 8)
+                    dx = rng.randrange(-3, 4)
+                    d.line((bx, by, bx + dx, by - ln), fill=col, width=1)
+            else:  # petal：落瓣（粉 / 白 / 浅红 / 粉白）
+                col = rng.choice((P["blossom"], P["blossom_light"], P["blossom_white"], P["peony_light"]))
+                rx, ry = rng.uniform(2.0, 3.6), rng.uniform(1.1, 1.9)
+                d.ellipse((px - rx, py - ry, px + rx, py + ry), fill=_rgba(col, rng.randrange(160, 210)))
+                d.ellipse((px - rx * 0.45, py - ry * 0.55, px - rx * 0.05, py - ry * 0.05), fill=(255, 246, 242, 150))
+    # 2) 10 块花坛外沿紧邻铺地格落瓣：每坛 6–12 片，粉 / 白 / 浅红低 alpha。
+    comps = _flowerbed_components(grass)
+    for bi, comp in enumerate(comps):
+        ring: set[tuple[int, int]] = set()
+        for (c, r) in comp:
+            for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                nc, nr = c + dx, r + dy
+                if not (0 <= nc < COLS and 0 <= nr < ROWS) or (nc, nr) in grass:
+                    continue
+                if terrain[nr][nc] not in ("o", "s", "m", "t", "b"):
+                    continue
+                ring.add((nc, nr))
+        if not ring:
+            continue
+        ring_sorted = sorted(ring)
+        rng = A.rng_for(SEED, 502, bi)
+        for _ in range(rng.randrange(6, 13)):
+            c, r = ring_sorted[rng.randrange(len(ring_sorted))]
+            px = c * S + rng.uniform(6, S - 6)
+            py = r * S + rng.uniform(6, S - 6)
+            rx = rng.uniform(2.0, 3.4)
+            ry = rx * rng.uniform(0.48, 0.72)
+            d.ellipse((px - rx, py - ry, px + rx, py + ry),
+                      fill=_rgba(rng.choice(_PETAL_RING_PAL), rng.randrange(112, 168)))
+            d.ellipse((px - rx * 0.35, py - ry * 0.5, px + rx * 0.1, py), fill=(255, 246, 244, 110))
+    img.alpha_composite(lay)
+    print(f"[kunning-ground] 花圃草床细节：{len(grass)} 格 × 2–4 处碎花/苔点/细叶/落瓣 + {len(comps)} 坛外沿铺地落瓣每坛 6–12 片")
 
 
 # ------------------------------------------------------------------ 水面

@@ -103,6 +103,8 @@ STANDEE_SOURCES: dict[str, tuple[str, str]] = {
     "reeds": ("public/assets/img/map/ch01/cining/standees/reeds.webp", "img.map.ch01.cining.standee.reeds"),
     "peony": ("public/assets/img/map/ch01/cining/standees/peony-main.webp", "img.map.ch01.cining.standee.peonyMain"),
     "peony-white": ("public/assets/img/map/ch01/cining/standees/peony-white.webp", "img.map.ch01.cining.standee.peonyWhite"),
+    # 2027-01-01 两宫补景轮：粉牡丹副丛（慈宁宫已有源图 62×53；设计 124×106 = 2× 显示尺寸）。
+    "peony-pink": ("public/assets/img/map/ch01/cining/standees/peony-pink.webp", "img.map.ch01.cining.standee.peonyPink"),
     "hosta": ("public/assets/img/map/ch01/cining/standees/hosta.webp", "img.map.ch01.cining.standee.hosta"),
     "flowerpot": ("public/assets/img/map/ch01/kunning/standees/flowerpot.webp", "img.map.ch01.kunning.standee.flowerpot"),
     "censer": ("public/assets/img/map/ch01/kunning/standees/censer.webp", "img.map.ch01.kunning.standee.censer"),
@@ -111,6 +113,12 @@ STANDEE_SOURCES: dict[str, tuple[str, str]] = {
     # 2026-12-31 批次 C 新增（游戏素材大师 Seedream 5.5 原生 Alpha；源图 = 2× 设计显示尺寸）
     "stone-bench": ("public/assets/img/map/ch01/kunning/standees/stone-bench.webp", "img.map.ch01.kunning.standee.stoneBench"),
     "well": ("public/assets/img/map/ch01/kunning/standees/well.webp", "img.map.ch01.kunning.standee.well"),
+    # 2027-01-01 两宫补景轮第二阶段（art 子代理新美术，落盘于 cining/standees；源图 = 2× 设计尺寸）
+    "flower-cluster-pink": ("public/assets/img/map/ch01/cining/standees/flower-cluster-pink.webp", "img.map.ch01.cining.standee.flowerClusterPink"),
+    "flower-cluster-iris": ("public/assets/img/map/ch01/cining/standees/flower-cluster-iris.webp", "img.map.ch01.cining.standee.flowerClusterIris"),
+    "stone-table": ("public/assets/img/map/ch01/cining/standees/stone-table.webp", "img.map.ch01.cining.standee.stoneTable"),
+    "bronze-vat": ("public/assets/img/map/ch01/cining/standees/bronze-vat.webp", "img.map.ch01.cining.standee.bronzeVat"),
+    "stone-spire": ("public/assets/img/map/ch01/cining/standees/stone-spire.webp", "img.map.ch01.cining.standee.stoneSpire"),
 }
 STANDEE_KEY = {name: key for name, (_path, key) in STANDEE_SOURCES.items()}
 
@@ -195,12 +203,19 @@ BASE_PROBE_SPEC: dict[str, tuple[float, float, int]] = {
     "hedge": (0.85, 0.32, 2),
     "peony": (0.60, 0.28, 1),
     "peony-white": (0.60, 0.28, 1),
+    "peony-pink": (0.60, 0.28, 1),
     "hosta": (0.60, 0.28, 1),
     "tree-bloom": (0.12, 0.14, 1),
     "tree-bare": (0.12, 0.15, 1),
     "reeds": (0.50, 0.25, 1),
     "stone-bench": (0.80, 0.45, 1),
     "well": (0.90, 0.40, 1),
+    # 2027-01-01 两宫补景轮第二阶段：低矮花丛（0.60/0.28/1）、石桌（0.70/0.30/1）、铜缸（0.70/0.40/1）、石笋（0.60/0.20/1）。
+    "flower-cluster-pink": (0.60, 0.28, 1),
+    "flower-cluster-iris": (0.60, 0.28, 1),
+    "stone-table": (0.70, 0.30, 1),
+    "bronze-vat": (0.70, 0.40, 1),
+    "stone-spire": (0.60, 0.20, 1),
 }
 
 # 立物底座探针绝不写入的地表码（墙/屋面 x、回廊 m、御路 s、御桥 b、门槛 d）

@@ -1544,6 +1544,15 @@ export const CINING_ASSET_KEYS = {
       hedgeH: 'img.map.ch01.cining.standee.hedgeH',
       peonyPink: 'img.map.ch01.cining.standee.peonyPink',
       peonyWhite: 'img.map.ch01.cining.standee.peonyWhite',
+      // 2027-01-01 两宫补景轮：5 种新立物（游戏素材大师 image 生成，两图共用 ch01.cining bundle）。
+      stoneTable: 'img.map.ch01.cining.standee.stoneTable',
+      bronzeVat: 'img.map.ch01.cining.standee.bronzeVat',
+      flowerClusterPink: 'img.map.ch01.cining.standee.flowerClusterPink',
+      flowerClusterIris: 'img.map.ch01.cining.standee.flowerClusterIris',
+      stoneSpire: 'img.map.ch01.cining.standee.stoneSpire',
+      // 复用坤宁宫已有立物：慈宁宫独立 key 指向同一文件（ch01.cining bundle 自带，不依赖 ch01.kunning）。
+      stoneBench: 'img.map.ch01.cining.standee.stoneBench',
+      flowerpot: 'img.map.ch01.cining.standee.flowerpot',
     } as const,
   },
   battle: {
@@ -1597,7 +1606,14 @@ export const KUNNING_ASSET_KEYS = {
       reeds: CINING_ASSET_KEYS.map.standees.reeds,
       peony: CINING_ASSET_KEYS.map.standees.peonyMain,
       peonyWhite: CINING_ASSET_KEYS.map.standees.peonyWhite,
+      peonyPink: CINING_ASSET_KEYS.map.standees.peonyPink,
       hosta: CINING_ASSET_KEYS.map.standees.hosta,
+      // 2027-01-01 两宫补景轮：5 种新立物 + 石桌/铜缸等（由 ch01.cining bundle 提供）。
+      stoneTable: CINING_ASSET_KEYS.map.standees.stoneTable,
+      bronzeVat: CINING_ASSET_KEYS.map.standees.bronzeVat,
+      flowerClusterPink: CINING_ASSET_KEYS.map.standees.flowerClusterPink,
+      flowerClusterIris: CINING_ASSET_KEYS.map.standees.flowerClusterIris,
+      stoneSpire: CINING_ASSET_KEYS.map.standees.stoneSpire,
       // 坤宁宫专属立物（游戏素材大师 Seedream 5.5 原生 Alpha 生成）。
       flowerpot: 'img.map.ch01.kunning.standee.flowerpot',
       censer: 'img.map.ch01.kunning.standee.censer',

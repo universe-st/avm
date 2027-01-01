@@ -1,6 +1,17 @@
+import Phaser from 'phaser';
 import type { CiningContext, CiningGardenApi } from '../scenes/cining-context';
 import { CINING_ASSET_KEYS } from '../assets/keys';
-import { FieldGarden, gardenTerrainBlocksFromGrid, type FieldGardenDef } from '../explore/features/garden';
+import {
+  FieldGarden,
+  gardenCritterPlan,
+  gardenTerrainBlocksFromGrid,
+  type FieldGardenDef,
+  type GardenCritterAnchor,
+} from '../explore/features/garden';
+import {
+  GARDEN_LANTERN_HALO_TEXTURE,
+  ensureGardenLanternHaloTexture,
+} from './lantern-halo';
 import { ciningPropDepth } from './cining-garden-reveal';
 import {
   CINING_MAP_BLOCKS,
@@ -38,8 +49,24 @@ export const CINING_GARDEN_FX_INTERVAL_MS = 1000 / 30;
 
 const CINING_MAP_HEIGHT = CINING_MAP_ROWS * CINING_MAP_TILE;
 
+/** 慈宁宫花坛/花圃上空的动态氛围锚点（格坐标；蝴蝶 6 + 蜜蜂 4 = 10，不超过每图 10 只上限）。 */
+export const CINING_CRITTER_ANCHORS: readonly GardenCritterAnchor[] = [
+  { kind: 'butterfly', col: 16.5, row: 64 },
+  { kind: 'butterfly', col: 31.5, row: 64 },
+  { kind: 'bee', col: 11.5, row: 33.5 },
+  { kind: 'bee', col: 36.5, row: 33.5 },
+  { kind: 'butterfly', col: 20.5, row: 52.5 },
+  { kind: 'butterfly', col: 27.5, row: 52.5 },
+  { kind: 'bee', col: 16.5, row: 49.5 },
+  { kind: 'butterfly', col: 31.5, row: 49.5 },
+  { kind: 'butterfly', col: 14.5, row: 7 },
+  { kind: 'bee', col: 35.5, row: 7 },
+];
+/** 慈宁宫飞虫固定种子（相位/颜色/半径/锚点抖动确定：同 t 同位置，重进画面一致）。 */
+export const CINING_CRITTER_SEED = 0x51a9e2d7;
+
 /** 慈宁宫宫苑配置（Phase 3 迁入地图包前的数据真值；表现实现统一在 FieldGarden）。 */
-const CINING_GARDEN_DEF: FieldGardenDef = {
+export const CINING_GARDEN_DEF: FieldGardenDef = {
   runtime: {
     tileSize: CINING_MAP_TILE,
     cols: CINING_MAP_COLS,
@@ -52,6 +79,7 @@ const CINING_GARDEN_DEF: FieldGardenDef = {
       syncOverhead: true,
       drawWater: true,
       drawPetals: true,
+      drawCritters: true,
       skipDrawWhenReduced: false,
     },
     animateFx: true,
@@ -119,9 +147,31 @@ const CINING_GARDEN_DEF: FieldGardenDef = {
     sources: CINING_MAP_PETAL_SOURCES,
     skipWhenReduced: true,
   },
+  // 蝴蝶/蜜蜂：花坛/花圃上空 6 蝴蝶 + 4 蜜蜂（纯 Graphics，不新增资源 key）。
+  // 深度在落瓣(ripples=101)之上、锦鲤(koi=102)/白雾(500)/立物/角色之下；
+  // `fogReveal: false`：不逐只判雾，整层白雾遮罩负责（与慈宁 drifting 落瓣同口径）。
+  critters: {
+    depth: CINING_WATER_LAYERS.ripples + 0.5,
+    items: gardenCritterPlan(CINING_CRITTER_ANCHORS, CINING_MAP_TILE, CINING_CRITTER_SEED),
+    skipWhenReduced: true,
+    fogReveal: false,
+    seed: CINING_CRITTER_SEED,
+  },
   standees: {
     items: CINING_MAP_STANDEES,
     depth: (baseY) => ciningPropDepth(baseY),
+    // 石灯呼吸光晕复用坤宁宫同款径向渐变纹理（慈宁 8 座 lantern 同为 82×140，参数完全一致）。
+    // `Phaser.BlendModes?.ADD ?? 1`：真 Phaser 取 ADD；最小单测假 Phaser（没有 BlendModes）回退同值 1。
+    lantern: {
+      standeeName: 'lantern',
+      texture: GARDEN_LANTERN_HALO_TEXTURE,
+      ensureTexture: ensureGardenLanternHaloTexture,
+      glowY: (meta) => meta.y - meta.h * 0.66,
+      widthScale: 3.2,
+      heightScale: 2.8,
+      blendMode: Phaser.BlendModes?.ADD ?? 1,
+      depthOffset: -1,
+    },
   },
   trees: CINING_MAP_TREES,
   silk: {
