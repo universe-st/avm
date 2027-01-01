@@ -99,7 +99,17 @@ import { EXPLORE_ALERT_ATTACK_TOP_RESERVE } from '../../../ui/explore-alert-bar'
 import { DISGUISE_BADGE, drawDisguiseBadge, type DisguiseConfig } from './disguise';
 import type { RespawnConfig } from './respawn';
 import { storyGuardPatrolDef, type StoryGuardDef, type StoryGuardsConfig } from './story-guards';
-import type { YieldConfig } from './yield';
+import {
+  YIELD_REACTION,
+  YIELD_REACTION_IDLE,
+  stepYieldReaction,
+  yieldFaceRad,
+  yieldGreetingFor,
+  type YieldConfig,
+  type YieldNpcKind,
+  type YieldReactionState,
+} from './yield';
+import { YieldBubble } from '../../../ui/yield-bubble';
 import type { FlowerIdentityConfig } from './flower-identity';
 import type { KeyCarrierConfig } from './key-carrier';
 import type { EchoConfig } from './echo';
@@ -193,7 +203,14 @@ interface StoryGuardRuntime {
   readonly actor: CiningEnemyActor;
   readonly position: MapPoint;
   readonly facingRad: number;
-  mark: Phaser.GameObjects.Text | null;
+}
+
+/** 一只让路 NPC 的漫画气泡 + 跪迎状态（邮件 uid=297；按 `live:<id>` / `guard:<id>` 索引）。 */
+interface YieldFxRuntime {
+  readonly bubble: YieldBubble;
+  readonly greeting: string;
+  state: YieldReactionState;
+  distanceTiles: number;
 }
 
 export interface BattleConfig<R> {
@@ -304,6 +321,7 @@ export class FieldEnemies<R> {
   private readonly events: FieldEnemyEvent<R>[] = [];
   private readonly guards: StoryGuardRuntime[] = [];
   private yieldActive = false;
+  private readonly yieldFx = new Map<string, YieldFxRuntime>();
   private respawnCommitAt = 0;
   /**
    * 雾态可见性缓存（性能优化 2027-01-01）：`revealFor()` 每帧对 13+ 个巡逻/守卫做
@@ -593,7 +611,7 @@ export class FieldEnemies<R> {
     this.syncDisguiseVisual(dt);
     this.releaseStaleBattle();
     this.updateBadge();
-    this.syncYieldState(dt);
+    this.syncYieldState();
 
     if (this.strikeBusy) {
       // 出招时间线由公共控制器的场景 tween 推进（冲刺/帧条/命中/收势）；
@@ -611,7 +629,16 @@ export class FieldEnemies<R> {
     }
     if (this.ctx.isWorldPaused()) {
       this.attackFx.hide();
-      if (this.options.visibilityWhilePaused === true) this.updateVisibilityOnly(dt);
+      if (this.options.visibilityWhilePaused === true) {
+        // 蒋妃形态的对话/演出期间世界冻结：跪姿与漫画气泡仍要按距离开合（用户截图就是
+        // 在门禁对话中看让路表现），所以让路路径照常推进，其余图仍只收敛可见性。
+        if (this.yieldActive) {
+          this.updateYieldActors(dt);
+          this.updateGuards(dt);
+        } else {
+          this.updateVisibilityOnly(dt);
+        }
+      }
       return;
     }
     // 伪装倒计时只在世界推进段扣（菜单/地图/暂停不扣秒）。
@@ -623,7 +650,7 @@ export class FieldEnemies<R> {
     if (this.graceMs > 0) this.graceMs = Math.max(0, this.graceMs - dt);
 
     if (this.yieldActive) {
-      // 蒋妃形态：巡逻停步让路，不推进 AI、不致警觉、不抓人。
+      // 蒋妃形态：巡逻原地让路（不推进 AI、不致警觉、不抓人），接近者跪迎 + 气泡敬语。
       this.exposureState = initialExposure();
       this.updateYieldActors(dt);
       this.attackLabelValue = null;
@@ -640,6 +667,20 @@ export class FieldEnemies<R> {
     this.updateMarkers(dt);
     this.updateAttackLabel();
     this.updateCones(dt);
+    this.updateGuards(dt);
+  }
+
+  /**
+   * 对话 / 剧本 / 过场等冻结帧里仍推进让路表现（跪姿 + 漫画气泡敬语）。
+   *
+   * 坤宁宫 `ExploreScene.update()` 在 `hardPaused()` 时不会调 `updateActorModules()`，
+   * 但用户截图正是「门禁对话打开、金吾卫与太监在旁边跪迎」的场景——所以场景暂停帧
+   * 显式调本方法，只动表现层，不动 AI / 曝光 / 倒计时 / 存档。
+   */
+  updateYieldPresentation(dtMs: number): void {
+    if (!this.alive || !this.yieldActive) return;
+    const dt = Math.max(0, Math.min(200, Number.isFinite(dtMs) ? dtMs : 0));
+    this.updateYieldActors(dt);
     this.updateGuards(dt);
   }
 
@@ -858,7 +899,7 @@ export class FieldEnemies<R> {
   resyncFromState(): void {
     if (!this.alive) return;
     this.rebuildLive();
-    this.syncYieldState(0);
+    this.syncYieldState();
   }
 
   /**
@@ -878,15 +919,14 @@ export class FieldEnemies<R> {
     this.alive = false;
     for (const entry of this.live) {
       entry.actor.destroy();
-      entry.mark?.destroy();
     }
     this.live = [];
     this.liveEnemyById.clear();
     for (const guard of this.guards) {
       guard.actor.destroy();
-      guard.mark?.destroy();
     }
     this.guards.length = 0;
+    this.disposeAllYieldFx();
     this.echo?.actor.destroy();
     this.echo = null;
     this.strikeBusy = false;
@@ -917,6 +957,10 @@ export class FieldEnemies<R> {
       cleared: false,
       respawnMs: -1,
       yielding: this.yieldActive,
+      texture: entry.actor.textureKey,
+      kneeling: entry.actor.isKneeling,
+      kneelFacing: entry.actor.kneelFacing,
+      bubble: this.yieldFxDebug(`live:${entry.spec.id}`),
     }));
     const clearedEntries = this.options.respawn?.mode === 'all'
       ? cleared
@@ -937,6 +981,9 @@ export class FieldEnemies<R> {
             cleared: true,
             respawnMs: Math.round(respawnMs[id] ?? 0),
             yielding: false,
+            texture: null,
+            kneeling: false,
+            bubble: null,
           };
         })
       : [];
@@ -964,6 +1011,11 @@ export class FieldEnemies<R> {
       flowerAlive: this.live.some((entry) => entry.spec.id === CINING_FLOWER_ID),
       jiangfeiYield: this.yieldActive,
       jiangfeiForm: this.ctx.state.jiangfeiForm === true,
+      yieldReaction: {
+        nearTiles: YIELD_REACTION.nearTiles,
+        farTiles: YIELD_REACTION.farTiles,
+        fadeMs: YIELD_REACTION.fadeMs,
+      },
       expelled: this.expelledCount,
       cleared: [...cleared],
       respawnMs: { ...respawnMs },
@@ -977,6 +1029,10 @@ export class FieldEnemies<R> {
         label: guard.def.label,
         position: guard.position,
         yielding: this.yieldActive,
+        texture: guard.actor.textureKey,
+        kneeling: guard.actor.isKneeling,
+        kneelFacing: guard.actor.kneelFacing,
+        bubble: this.yieldFxDebug(`guard:${guard.def.id}`),
       })),
     };
   }
@@ -986,7 +1042,7 @@ export class FieldEnemies<R> {
   private rebuildLive(): void {
     for (const entry of this.live) {
       entry.actor.destroy();
-      entry.mark?.destroy();
+      this.disposeYieldFx(`live:${entry.spec.id}`);
     }
     this.live = [];
     this.liveEnemyById.clear();
@@ -1144,8 +1200,7 @@ export class FieldEnemies<R> {
         this.live = this.live.filter((candidate) => candidate !== entry);
         this.liveEnemyById.delete(entry.spec.id);
         entry.actor.dissolve(this.ctx.reduced ? 60 : 200);
-        entry.mark?.destroy();
-        entry.mark = null;
+        this.disposeYieldFx(`live:${entry.spec.id}`);
         const actor = entry.actor;
         this.ctx.scene.time.delayedCall(this.ctx.reduced ? 80 : 240, () => {
           if (this.alive) actor.destroy();
@@ -1393,7 +1448,6 @@ export class FieldEnemies<R> {
       entry.actor.syncAlertBubble(entry.actor.reveal !== 'hidden');
       entry.actor.updateVisibility(dt);
       entry.actor.updateAnimation(dt);
-      if (this.yieldActive) entry.mark?.setVisible(false);
       if (visible) {
         seenBy += 1;
         proximity = Math.max(proximity, Math.max(0, Math.min(1, 1 - distance / Math.max(1, range))));
@@ -1763,7 +1817,7 @@ export class FieldEnemies<R> {
     this.live = this.live.filter((entry) => entry !== live);
     this.liveEnemyById.delete(live.spec.id);
     live.actor.dissolve(this.ctx.reduced ? 60 : 180);
-    live.mark?.destroy();
+    this.disposeYieldFx(`live:${live.spec.id}`);
     const actor = live.actor;
     this.ctx.scene.time.delayedCall(this.ctx.reduced ? 80 : 240, () => {
       if (this.alive) actor.destroy();
@@ -2250,8 +2304,7 @@ export class FieldEnemies<R> {
     const config = this.options.storyGuards;
     if (!config) return;
     const guards = config.guards;
-    guards.forEach((def, index) => {
-      const tile = this.ctx.room.tileSize;
+    guards.forEach((def) => {
       const position = tileCenter(this.ctx.room, def.at[0], def.at[1]);
       const facingRad = facingToRadians(def.facing);
       const patrolDef = storyGuardPatrolDef(def);
@@ -2271,42 +2324,27 @@ export class FieldEnemies<R> {
         { reduced: this.ctx.reduced },
       );
       actor.sync();
-      const mark = makeSceneText(this.ctx.scene, position.x, position.y - tile * 2.0, config.markText, {
-        size: 22,
-        color: 0xffe3a3,
-        depth: LAYERS.effects + 2,
-        originX: 0.5,
-        originY: 1,
-        stroke: 4,
-      }).setVisible(false);
-      void index;
-      this.guards.push({ def, actor, position, facingRad, mark });
+      this.guards.push({ def, actor, position, facingRad });
     });
   }
 
   private updateGuards(dt: number): void {
-    const jiangfei = this.yieldActive;
     for (let i = 0; i < this.guards.length; i += 1) {
       const guard = this.guards[i]!;
       guard.actor.setReveal(this.revealFor(`guard:${i}`, guard.position));
       guard.actor.sync();
+      const key = `guard:${guard.def.id}`;
+      const reaction = this.tickYieldNpc(key, guard.def.id, guard.def.kind, guard.position, dt);
+      guard.actor.setKneeling(reaction.near, yieldFaceRad(guard.position, this.ctx.player.position));
       guard.actor.updateVisibility(dt);
       guard.actor.updateAnimation(dt);
-      if (guard.mark) {
-        guard.mark.setVisible(jiangfei);
-        if (jiangfei) {
-          guard.mark.setPosition(
-            guard.position.x,
-            guard.position.y - this.ctx.room.tileSize * 1.9,
-          );
-        }
-      }
+      this.syncYieldBubble(key, guard.position, guard.actor.reveal);
     }
   }
 
   // ------------------------------------------------------------------ 蒋妃让路（坤宁宫）
 
-  private syncYieldState(dt: number): void {
+  private syncYieldState(): void {
     const yieldCfg = this.options.yield;
     if (!yieldCfg || !this.capabilities.yield) {
       this.yieldActive = false;
@@ -2316,7 +2354,7 @@ export class FieldEnemies<R> {
     if (next === this.yieldActive) return;
     this.yieldActive = next;
     if (next) {
-      // 进入蒋妃形态：清警觉/追击，所有人原地停步躬身。
+      // 进入蒋妃形态：清警觉/追击，所有人原地停步；接近者由 updateYieldActors 切跪姿 + 气泡。
       for (const entry of this.live) entry.unit.reset();
       this.exposureState = initialExposure();
       this.graceMs = 0;
@@ -2327,101 +2365,102 @@ export class FieldEnemies<R> {
       if (this.disguised) this.endDisguise(false);
       this.ctx.player.display?.setVisible(false);
       this.ctx.notify(yieldCfg.notice);
-      this.ensureMarks(true, dt);
     } else {
-      for (const entry of this.live) {
-        entry.mark?.setVisible(false);
+      // 退出蒋妃形态：立即起身、收起气泡，恢复正常巡逻（不再显示任何让路文字）。
+      for (const entry of this.live) entry.actor.setKneeling(false);
+      for (const guard of this.guards) guard.actor.setKneeling(false);
+      for (const fx of this.yieldFx.values()) {
+        fx.state = YIELD_REACTION_IDLE;
+        fx.bubble.hide();
       }
-      for (const guard of this.guards) guard.mark?.setVisible(false);
     }
   }
 
   private updateYieldActors(dt: number): void {
-    const markText = this.options.yield?.markText ?? '停步让路';
     for (const entry of this.live) {
       entry.actor.sync();
       entry.actor.setReveal(this.revealFor(entry.spec.id, entry.unit.position));
       entry.actor.syncAlertBubble(false);
+      const key = `live:${entry.spec.id}`;
+      const reaction = this.tickYieldNpc(key, entry.spec.id, entry.spec.kind, entry.unit.position, dt);
+      entry.actor.setKneeling(reaction.near, yieldFaceRad(entry.unit.position, this.ctx.player.position));
       entry.actor.updateVisibility(dt);
-      entry.actor.updateAnimation(0);
-      this.positionMark(entry, markText);
+      entry.actor.updateAnimation(dt);
+      this.syncYieldBubble(key, entry.unit.position, entry.actor.reveal);
     }
   }
 
-  private ensureMarks(show: boolean, _dt: number): void {
-    const markText = this.options.yield?.markText ?? '停步让路';
-    const guardMarkText = this.options.yield?.guardMarkText ?? '躬身让路';
-    for (const entry of this.live) {
-      if (!show) {
-        entry.mark?.setVisible(false);
-        continue;
-      }
-      if (!entry.mark) {
-        entry.mark = makeSceneText(
-          this.ctx.scene,
-          entry.unit.position.x,
-          entry.unit.position.y - this.ctx.room.tileSize * 1.9,
-          markText,
-          {
-            size: 22,
-            color: 0xffe3a3,
-            depth: LAYERS.effects + 2,
-            originX: 0.5,
-            originY: 1,
-            stroke: 4,
-          },
-        );
-      }
-      entry.mark.setVisible(true);
-      this.positionMark(entry, markText);
+  /** 让路 NPC 的纯状态推进（惰性创建气泡；非蒋妃形态且没有气泡时不做任何事）。 */
+  private tickYieldNpc(
+    key: string,
+    id: string,
+    kind: YieldNpcKind,
+    position: MapPoint,
+    dt: number,
+  ): YieldReactionState {
+    let fx = this.yieldFx.get(key);
+    if (!fx && !this.yieldActive) return YIELD_REACTION_IDLE;
+    if (!fx) {
+      const bubble = new YieldBubble(this.ctx.scene);
+      const greeting = yieldGreetingFor(id, kind);
+      bubble.setGreeting(greeting);
+      fx = { bubble, greeting, state: YIELD_REACTION_IDLE, distanceTiles: Number.POSITIVE_INFINITY };
+      this.yieldFx.set(key, fx);
     }
-    for (const guard of this.guards) {
-      if (show && !guard.mark) {
-        guard.mark = makeSceneText(
-          this.ctx.scene,
-          guard.position.x,
-          guard.position.y - this.ctx.room.tileSize * 1.9,
-          guardMarkText,
-          {
-            size: 22,
-            color: 0xffe3a3,
-            depth: LAYERS.effects + 2,
-            originX: 0.5,
-            originY: 1,
-            stroke: 4,
-          },
-        );
-      }
-      guard.mark?.setVisible(show);
-      if (show && guard.mark) {
-        guard.mark.setPosition(
-          guard.position.x,
-          guard.position.y - this.ctx.room.tileSize * 1.9,
-        );
-      }
-    }
+    const player = this.ctx.player.position;
+    const distanceTiles = Math.hypot(position.x - player.x, position.y - player.y)
+      / Math.max(1, this.ctx.room.tileSize);
+    fx.distanceTiles = distanceTiles;
+    fx.state = stepYieldReaction(fx.state, {
+      active: this.yieldActive,
+      distanceTiles,
+      dtMs: dt,
+      fadeMs: this.ctx.reduced ? 0 : YIELD_REACTION.fadeMs,
+    });
+    return fx.state;
   }
 
-  private positionMark(entry: LiveEnemy, text: string): void {
-    if (!entry.mark) {
-      entry.mark = makeSceneText(
-        this.ctx.scene,
-        entry.unit.position.x,
-        entry.unit.position.y - this.ctx.room.tileSize * 1.9,
-        text,
-        {
-          size: 22,
-          color: 0xffe3a3,
-          depth: LAYERS.effects + 2,
-          originX: 0.5,
-          originY: 1,
-          stroke: 4,
-        },
-      );
-    }
-    entry.mark
-      .setVisible(true)
-      .setPosition(entry.unit.position.x, entry.unit.position.y - this.ctx.room.tileSize * 1.9);
+  /** 气泡跟随角色：只在「蒋妃形态 + 已淡入 + 角色已探索可见（reveal=full）」时显示。 */
+  private syncYieldBubble(key: string, position: MapPoint, reveal: CiningReveal): void {
+    const fx = this.yieldFx.get(key);
+    if (!fx) return;
+    const visible = this.yieldActive && reveal === 'full';
+    const offset = this.ctx.room.tileSize * YIELD_REACTION.bubbleOffsetTiles;
+    const y = position.y - offset;
+    fx.bubble.setGreeting(fx.greeting);
+    fx.bubble.apply(position.x, y, fx.state.bubbleAlpha, visible);
+  }
+
+  private yieldFxDebug(key: string): {
+    readonly text: string;
+    readonly visible: boolean;
+    readonly alpha: number;
+    readonly near: boolean;
+    readonly distanceTiles: number;
+  } | null {
+    const fx = this.yieldFx.get(key);
+    if (!fx) return null;
+    return {
+      text: fx.bubble.textValue,
+      visible: fx.bubble.visibleNow,
+      alpha: Math.round(fx.state.bubbleAlpha * 100) / 100,
+      near: fx.state.near,
+      distanceTiles: Number.isFinite(fx.distanceTiles)
+        ? Math.round(fx.distanceTiles * 100) / 100
+        : -1,
+    };
+  }
+
+  private disposeYieldFx(key: string): void {
+    const fx = this.yieldFx.get(key);
+    if (!fx) return;
+    fx.bubble.destroy();
+    this.yieldFx.delete(key);
+  }
+
+  private disposeAllYieldFx(): void {
+    for (const fx of this.yieldFx.values()) fx.bubble.destroy();
+    this.yieldFx.clear();
   }
 
   /** 摘掉一只活怪（演员淡出后销毁；坤宁宫太监背刺用）。 */
@@ -2429,8 +2468,7 @@ export class FieldEnemies<R> {
     this.live = this.live.filter((entry) => entry !== live);
     this.liveEnemyById.delete(live.spec.id);
     live.actor.dissolve(this.ctx.reduced ? 60 : 180);
-    live.mark?.destroy();
-    live.mark = null;
+    this.disposeYieldFx(`live:${live.spec.id}`);
     const actor = live.actor;
     this.ctx.scene.time.delayedCall(this.ctx.reduced ? 80 : 240, () => {
       if (this.alive) actor.destroy();

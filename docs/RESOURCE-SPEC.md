@@ -562,3 +562,9 @@ UI 只认 `LoadState`（`src/assets/types.ts`）：
 ### 2026-12-31 蒋妃行走头顶裁切修复（0.1.144，资源变更）
 
 - 仅覆盖重出 8 个行走 sheet：`assets/img/character/kunning/jiangfei/walk_*.webp`（规格不变 4032×400 / 18×224×400 / WebP q92；8 个共 3,557,318 B，比裁切版 3,540,850 B 略大因补回头顶）。无新增 key/bundle/文件；`src/assets/catalog.gen.json` 已 `pnpm assets:scan` 同步；manifest walk 段 sha256/bytes/topRowOpaqueMax 已更新。
+
+## 2027-01-01 坤宁宫跪迎八向静帧资源变更（邮件 uid=297）
+
+- 新增 16 个 image key（`ch01.kunning` bundle）：`img.char.kunning.kneel_guard_{down,up,left,right,down_left,down_right,up_left,up_right}`、`img.char.kunning.kneel_eunuch_{同上}` → `assets/img/character/kunning/kneel/{guard,eunuch}_<dir>.png`，每张 224×400 RGBA（底边 394 / 水平中心 112，共约 1.2MB）。
+- `src/assets/keys.ts` 新增 `KUNNING_KNEEL_CAST` / `kneelKeyFor(kind, dir)`；`src/assets/bundles.ts` 的 `ch01.kunning` 登记 16 项；`pnpm assets:scan` 512→528 文件更新 `src/assets/catalog.gen.json`；`pnpm assets:check` 521 key/521 URL 通过。
+- 来源：游戏素材大师 image（`imycg7wuh104ddc` / `imycg7wuq6cde1d`）+ sprite turn（`pmycgat59be4e92` / `pmycgat5j991f28`），清单 `assets-src/kunning/kneel/manifest.json`，raw 中间产物留本机（gitignore）。详见 `docs/ASSET-CREDITS.md` §62、`docs/KUNNING-IMPLEMENTATION.md` §24.3。

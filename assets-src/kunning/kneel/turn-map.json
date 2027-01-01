@@ -1,0 +1,30 @@
+{
+  "note": "邮件 uid=297 朝向修正：sprite 转圈视频的旋转不是匀速（前后有静止头/尾帧），默认等间隔取帧 [0,4,8,...28] 会把 left/right 与斜向配错。这里按 turn.mp4 逐帧人工核对后指定每个方向对应的 32 等分帧序号（0..31，f{idx+1}.png）。",
+  "source": {
+    "projects": { "guard": "pmycgat59be4e92", "eunuch": "pmycgat5j991f28" },
+    "video": "~/.dsh/game-material-master/projects/<pid>/videos/turn.mp4",
+    "durationSeconds": 5.175,
+    "frameCount": 32,
+    "extract": "ffmpeg -i turn.mp4 -vf fps=32/5.175 -frames:v 32 f%02d.png（f01=idx0）"
+  },
+  "guard": {
+    "down": 0,
+    "down_left": 7,
+    "left": 10,
+    "up_left": 12,
+    "up": 15,
+    "up_right": 20,
+    "right": 21,
+    "down_right": 24
+  },
+  "eunuch": {
+    "down": 0,
+    "down_left": 24,
+    "left": 22,
+    "up_left": 20,
+    "up": 17,
+    "up_right": 14,
+    "right": 12,
+    "down_right": 10
+  }
+}

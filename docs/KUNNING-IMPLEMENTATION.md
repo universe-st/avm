@@ -634,3 +634,35 @@ AI 真实计费 4 张（v1 `imyb5v9ttbecbf3` 两张俯角不足未采用；v2 `i
 - **人物声线与情绪张力精修**：补足周全高二少年嘴碎吐槽感、太监甲乙碎嘴宫廷感与 6-A 假扮蒋妃「怕走成顺拐」的喜剧余味；蒋妃 `fountainSolved-2` 改「陛下，您终于——……不对，你不是陛下。」紧扣 `jiangfei-run`→`jiangfei-freeze` 由喜骤冷的瞬间，去掉偏现代白话的「危险刺客」改为「图谋不轨的刺客」；5-A/5-B 强化虚实反差与心理跨越。
 - **配套文案收口**：润色 5 组废稿彩蛋 `KUNNING_DRAFT_DIALOGUES`、门禁前拦截句 `KUNNING_PREGATE_DEFLECT_LINES`、`KUNNING_GUIDE_OBJECTIVES`、`KUNNING_NOTICES` 以及 `src/battle/data/kunning-battle.ts` 战斗氛围短句（并消灭 `KUNNING_BOSS_DEFEAT` 中残留旧词「泉池」→「莲池」）。
 - **测试加固**：同步 `test/ch01-kunning-script.test.ts`、`test/kunning-guide-plan.test.ts`、`test/kunning-puzzle.test.ts`、`test/battle-kunning-scene-wiring.test.ts`、`test/battle-kunning-ux-fixes.test.ts` 字面断言；`test/dialogue-linebreak.test.ts` 将 `KUNNING_DRAFT_DIALOGUES` 与 `KUNNING_PREGATE_DEFLECT_LINES` 一并纳入普通 34px + 大字 40px 双模式无 `<5` 字短尾孤行校验。
+
+---
+
+## 24. 2027-01-01 邮件 295–297：台词 / 蒋妃出门步行 / 让路跪迎气泡（0.1.150 / versionCode 151）
+
+### 24.1 台词修改（邮件 uid=295）
+
+- `src/story/ch01-kunning.ts`：偷听末句 `eavesdrop-4` 周全内心「老郑在憋什么大招，去瞧瞧。」→「老郑在搞什么名堂，去瞧瞧。」（其余不变）。
+- 东墙外废纸堆第 2 份废稿彩蛋 `KUNNING_DRAFT_DIALOGUES[1]`：旁白改为「草稿：昨夜梦见与你同游御花园，朕写了两句诗：风光无限好，只是近黄……不对……」，周全吐槽改为「老郑，不怕李商隐找你算账啊……而且这诗能这么用吗？」（保留 `草稿：` 前缀与 happy 情绪）。
+- `test/ch01-kunning-script.test.ts` 同步；`pnpm exec vitest run test/ch01-kunning-script.test.ts test/dialogue-linebreak.test.ts` 61/61。真 Chromium 390×844 DPR2 实机 `.evidence/email/295/`（01 偷听末句 / 02 草稿旁白 / 03 周全吐槽逐字核对，console 0、预览不写档）。
+
+### 24.2 4-B 蒋妃从门口连续走到玩家面前（邮件 uid=296）
+
+- 旧两段式出场已删除：不再在 `cueProgress >= 0.42` 时由 `advanceJiangfeiRunStageB()` 把 `jiangfeiNpcPos` 瞬移到 `meet.y - tile*2.2` 再 tween 到落点。
+- 新增纯逻辑 `src/world/kunning-jiangfei-walk.ts`（无 Phaser）：
+  - 起点 = `KUNNING_POINTS.innerGate` 格中心南移 `JIANGFEI_DOOR_STEP_OFFSET = 52px` 的门口台阶点（`(3120,2212)`，贴着门槛外沿；depth 高于宫门容器，拍头对门时不会被门框挡没）；终点 = `pickJiangfeiMeetPoint(room, playerPos, KITCHEN_PLAYER_FOOT)`（旧口径 8 个候选偏移、距玩家 1.2–2.5 格可站格中心）。
+  - 路径 = 可站格中心（`canStandAt(tileCenter, foot)`）4 邻 BFS（优先向下沿前庭中轴御道）+ 8px 步长全脚盒采样 `walkSegmentClear()` string-pull 拉直；触发区全部 365 个可站玩家格可达，最长 34 格 3264px，不穿墙/池/立物。
+  - `sampleJiangfeiWalk(plan, elapsedMs)`：门口停顿 `JIANGFEI_WALK_START_DELAY_MS = 300ms` → 匀速走完全程 → 停在落点。
+- 时间线：`KUNNING_CUE_TIMING[KUNNING_CUES.jiangfeiRun] = { holdMs: 4800, reducedHoldMs: 350 }`（原 `1450 / 350`；4800 = 起步停顿 300 + 纯走路 4380 + 拍尾余量 120，步速随距离自适应，最长路径 ≈745px/s、上限 <900px/s）。cue 顺序不变；`fountainSolved-2` 只在蒋妃走到落点停稳并面向玩家后出现。
+- 场景 `KunningSceneCore.updateCueAnimations` 每帧按 delta（钳制 ≤100ms）推进 `jiangfeiWalkElapsed`，同步 `jiangfeiNpcPos` 并交给 `KunningJiangfeiBody.update(dtMs, pos)`（位移算八方向朝向 + 累计路程驱动 18 帧 gait 行走素材）；镜头拍头瞬时对门 → 300ms 停顿 → 逐帧跟拍 → 尾段 72%–96% 平滑拉到「玩家 + 落点」中点同框（沿用 `panCameraTo`，不改 zoom），全程蒋妃脚底/头顶在 `worldView` 内。reduced-motion 不播连续走位，直接落点就位并面向玩家（无 tween、无中途闪现）。`finishJiangfeiRunLanding()` / 跳过 / 快进 / 重进幂等，清空 `jiangfeiWalk/jiangfeiWalkElapsed` 与坐标残留 tween；走路本身不创建位移 tween。
+- 调试读数 `__avmKunning().jiangfei` 新增 `visible/x/y/facing/staged/walking/arrived/progress/meet/pathLength/points/camera`。
+- 护栏 `test/kunning-jiangfei-walkin.test.ts`（15 条：动线可站/覆盖 365 格/步速上限/60fps 逐帧 ≤20px/拍时长/cue 顺序/源码禁旧瞬移/幂等）。真 Chromium 390×844 DPR2 26/26（515 帧采样、相邻帧最大位移 12.8px=0.133 格、全程在屏、到达→台词间隙 935ms 停稳位移 0、快进/整段跳过/中段跳过/刷新重进幂等、reduced 单坐标无 tween、console 0、localStorage 无存档键）；证据 `.evidence/email/296/`（`00-start-at-gate` / `01-walk-mid` / `02-arrived-dialogue` 截图、`board-keyframes-390x844.jpg`、`trajectory.json`、`report.json`）。
+
+### 24.3 蒋妃形态让路：删头顶文字 → 漫画气泡敬语 + 八向跪迎（邮件 uid=297）
+
+- 删除旧文字机制：`YieldConfig.markText/guardMarkText`、`StoryGuardsConfig.markText`、`FieldEnemies` 的 `mark/ensureMarks/positionMark` 全部移除；6-A `bowYield` cue 保留（只留金环+音效，不显示文字）；代码与实机场景 Text 扫描「躬身让路/停步让路」0 命中。
+- 纯逻辑 `src/explore/features/enemies/yield.ts`：`YIELD_REACTION`（进入 3.0 格 / 退出 4.5 格滞回 / 淡入淡出 160ms / 气泡尾巴尖在脚底上方 2.05 格 / depth 3002 / 浅底 `#fffaf0` + 深墨 `#2b2118` 3px 粗描边 + 圆角 + 22×12 朝下小尾巴 / 30px 粗体深墨字 / minWidth 132）；`stepYieldReaction(state, input)`；`yieldGreetingFor(id, kind)` 按稳定 id FNV-1a+avalanche 确定性分配敬语：金吾卫池「参见娘娘 / 参见娘娘金安 / 参见娘娘千岁」、太监池「娘娘万福金安 / 给娘娘请安 / 愿娘娘凤体安康」。
+- `src/ui/yield-bubble.ts` 负责白底深描边漫画气泡渲染，每帧按 NPC 脚底坐标跟随；`FieldEnemies` 对 13 条巡逻（8 太监 + 5 金吾卫）与偏门 2 名剧情哨兵统一 `tickYieldNpc → setKneeling → syncYieldBubble`：仅在 `jiangfeiForm` 激活 + `reveal === 'full'` 时可见，未探索/剪影不弹；yield 形态继续 `syncAlertBubble(false)`。`CiningEnemyActor` 新增 `setKneeling / isKneeling / textureKey`，跪姿切 `KUNNING_KNEEL_CAST` 八向静帧，走远 >4.5 格或退出蒋妃形态立即恢复站立贴图与正常巡逻。冻结帧（门禁对话/剧本 `hardPaused()`）由 `KunningSceneCore.update()` 调 `enemies.updateYieldPresentation(dt)` 只推进让路表现层（AI/曝光/倒计时/存档不动）。
+- 新素材（游戏素材大师真实生成，来源详见 `docs/ASSET-CREDITS.md` §62）：金吾卫 image job `imycg7wuh104ddc`（Seedream 5.5，参考 `pmvx6m43lfd5e4a/source/guard-v2-q.png`，1024×1536）→ sprite 转圈项目 `pmycgat59be4e92`；太监 image job `imycg7wuq6cde1d`（参考 `pmvx29apx5002be/source/eunuch-q.png`）→ `pmycgat5j991f28`。成品 `public/assets/img/character/kunning/kneel/{guard,eunuch}_{down,up,left,right,down_left,down_right,up_left,up_right}.png`（16 张 224×400 RGBA，底边 394 / 水平中心 112，沿用站立 `castScale`，共约 1.2MB）；`assets-src/kunning/kneel/manifest.json` 记参数/度量/sha256，raw 中间产物留本机（`.gitignore` 新增 `assets-src/kunning/kneel/raw/`）；导入工具 `tools/import-kunning-kneel-stills.py`。新 key 16 个 `img.char.kunning.kneel_{guard,eunuch}_<dir>` 登记进 `ch01.kunning` bundle（`src/assets/keys.ts` `KUNNING_KNEEL_CAST/kneelKeyFor`、`bundles.ts`、`catalog.gen.json`；`pnpm assets:scan` 512→528 文件、`pnpm assets:check` 521 key 全通过）。
+- **朝向修正（用户追加反馈「你这面朝哪儿跪呢？」）**：转圈视频前后静止头帧导致默认等间隔 8 帧把左右/斜向配错，初版左侧金吾卫用了实际朝左的 `kneel_guard_right`、右侧用了实际朝右的 `kneel_guard_left`（两人朝外跪、没有面向蒋妃），太监多张正面重复。①贴图映射：改为按 `assets-src/kunning/kneel/turn-map.json` 从 32 等分帧人工核对取帧（金吾卫 down=0/down_right=24/right=21/up_right=20/up=15/up_left=12/left=10/down_left=7；太监 down=0/down_right=10/right=12/up_right=14/up=17/up_left=20/left=22/down_left=24），重出 16 张成品（仍 224×400、底边 394、中心 112、`castScale` 不变；零新增 AI 计费），manifest 记录每向 `turnFrameIndex`，测试锁定 8 向帧互不重复与 left/right 值。②行为朝向：跪迎不能沿用巡逻/站岗朝向——`yieldFaceRad(position, player)`（atan2，0=右/π2=下，与 `directionFromRad` 同口径）每帧算出面向蒋妃的方向；`CiningEnemyActor.setKneeling(on, faceRad)` 记 `kneelFacingKey`，`updateAnimation` 的跪迎分支按 `castDir(this.cast, this.kneelFacingKey ?? this.facingKey)` 取 kneel 贴图；走远/退出形态 `setKneeling(false)` 清空回原朝向并恢复站立巡逻；`enemies` 调试快照暴露 `kneelFacing`。真 Chromium 390×844 DPR2 复验 30/30：门禁前左侧金吾卫 `downRight`、右侧 `downLeft` 均面向蒋妃，太监（蒋妃在其左）`left`、巡逻金吾卫（蒋妃在其下）`down`，贴图 key 与朝向逐项一致；console 0、不写档。证据 `.evidence/email/297/`（`kneel-directions-audit-before/after-*.jpg` 八向对照、`kneel-bubble-board-297.jpg`、`01`/`04`/`06` 截图、`report.json`）。
+- 护栏 `test/kunning-yield-bubble-kneel.test.ts`（15 条：纯逻辑阈值/滞回/淡入淡出/台词分配、源码禁旧文字与接线、素材尺寸-catalog-manifest、朝向帧映射与跪迎面向蒋妃）与 `test/field-enemies.test.ts` 同步。真 Chromium 390×844 DPR2 30/30：门禁对话冻结帧中偏门 2 哨兵仍跪姿+气泡（「参见娘娘」「参见娘娘金安」，2.83 格）且朝中间面向蒋妃；真实方向键走远 4.55 格恢复站立贴图无气泡；太监（「娘娘万福金安」，2.0 格，朝左面向蒋妃）与巡逻金吾卫（朝下面向蒋妃）同样近跪远起；console 0、localStorage 前后零变化。证据 `.evidence/email/297/`（01–07 截图、`kneel-bubble-board-297.jpg`、`near-far-loop-297.gif`、`report.json`）。
+- 本批合计 `pnpm check` 全绿：vitest 363 文件 / 3961 用例、vendor 281/314/426/404、assets 521 key、pass-grid pass。

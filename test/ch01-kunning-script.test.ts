@@ -89,7 +89,7 @@ const EXPECTED_LINES: Record<KunningScriptId, LineShape[]> = {
     { speaker: '太监甲', text: '这位蒋妃娘娘整日深居简出，大门不出二门不迈的，咱哥俩这差事倒清闲。' },
     { speaker: '太监乙', text: '皇上心里可惦记着呢，隔三岔五就发道手谕来。只是写了啥，谁也不敢偷瞧。' },
     { speaker: '太监甲', text: '写废了的倒全扔东边墙外去了，如今都堆成小山啦。' },
-    { speaker: '周全', text: '（隔三岔五发手谕，写废的还全丢东墙外？老郑在憋什么大招，去瞧瞧。）', portraitEmotion: 'frown' },
+    { speaker: '周全', text: '（隔三岔五发手谕，写废的还全丢东墙外？老郑在搞什么名堂，去瞧瞧。）', portraitEmotion: 'frown' },
   ],
   edictPile: [
     { speaker: '周全', text: '还真堆成山了！让我翻翻里头藏着什么机密……', portraitEmotion: 'happy' },

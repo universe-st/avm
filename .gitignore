@@ -81,6 +81,9 @@ drama/.short-drama/
 # 仓库里只留游戏素材（public/assets、assets-src）与文档（docs/ 下的 md + 文档引用的成品图 docs/images/）。
 .evidence/
 
+# ===== 邮件 297 跪迎源图 / 中间产物（只留本机；成品 PNG 已进 public/assets）=====
+assets-src/kunning/kneel/raw/
+
 # ===== AI 原始视频（体积大，只留本机存档；成品 sheet 已进 public/assets）=====
 assets-src/kunning/jiangfei/raw/
 

@@ -50,7 +50,10 @@ export const KUNNING_CUE_TIMING: Readonly<Partial<Record<KunningCue, CueTiming>>
   [KUNNING_CUES.waterConverge]: { holdMs: 1350, reducedHoldMs: 400 },
   [KUNNING_CUES.barrierShatter]: { holdMs: 1150, reducedHoldMs: 350 },
   [KUNNING_CUES.doorOpen]: { holdMs: 1250, reducedHoldMs: 380 },
-  [KUNNING_CUES.jiangfeiRun]: { holdMs: 1450, reducedHoldMs: 350 },
+  // 4-B 蒋妃从正殿内门一路走到玩家面前（邮件 uid=296）：正常模式整拍都是连续步行
+  // （起步停顿 300ms + 走位 + 拍尾余量 120ms = holdMs，见 `kunning-jiangfei-walk.ts`），
+  // reduced 模式不播走位、直接在落点就位，仍保留 350ms 的短拍。
+  [KUNNING_CUES.jiangfeiRun]: { holdMs: 4800, reducedHoldMs: 350 },
   [KUNNING_CUES.jiangfeiFreeze]: { holdMs: 750, reducedHoldMs: 220 },
   [KUNNING_CUES.guardsRush]: { holdMs: 1500, reducedHoldMs: 350 },
   [KUNNING_CUES.bossTransform]: { holdMs: 4300, reducedHoldMs: 900 },

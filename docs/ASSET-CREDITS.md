@@ -2434,3 +2434,17 @@ v2 起改成每人一张、纯绿幕底（方便抠像），替换原来的 2×2
 - 用现有原视频重抽全部 8 向（`python3 tools/kunning-assets/build_walk_sheets.py --project ~/.dsh/game-material-master/projects/pmy8qfxxe036485 --static-dir public/assets/img/character/kunning/jiangfei --out <staging> --out-report <...> --mirror-map "up_right=up_left"`），无新增计费/无新 taskId；8 个成品 3,557,318 B，新 sha256 已写入 `assets-src/kunning/jiangfei-manifest.json` 与 `src/assets/catalog.gen.json`。
 - 结果：`topRowOpaqueMax` down 21 / down_left 18 / down_right 27 / left 16 / right 24 / up 22 / up_left 20 / up_right 21（修复前 45–82）；`check_jiangfei_walk.py` allPass；真 Chromium 390×844 DPR2 实机 38/38、console 0。
 - 证据 `.evidence/jiangfei-walk/topcut/topcut-before-after-board.jpg`、`staging-quality.json`、`staging-report.json`；`.evidence/jiangfei-walk/walk-*.gif`、`live/*` 已按修复后重生成；旧裁切版备份 `.evidence/jiangfei-walk/before-topcut-fix-v2/`。
+
+---
+
+## 62. 坤宁宫「蒋妃形态让路」跪迎八向静帧（2027-01-01 邮件 uid=297，游戏素材大师 image + sprite）
+
+- **用途**：坤宁宫蒋妃形态下，金吾卫 / 太监在蒋妃接近（≤3.0 格）时切跪迎静帧并在头顶弹漫画气泡敬语，走远（>4.5 格）或退出形态恢复站立（行为口径见 `docs/KUNNING-IMPLEMENTATION.md` §24.3）。
+- **生成链路**（两个角色各 1 张 image 源图 + 1 段 sprite 转圈视频，自动审核，无额外重试）：
+  - 金吾卫：image job `imycg7wuh104ddc`（Seedream 5.5，`sizeMode=custom, size=1024x1536, count=1, watermark=false`，参考 `pmvx6m43lfd5e4a/source/guard-v2-q.png`：黑铁盔红缨、暗红甲胄、Q 版三头身、平涂赛璐璐）→ sprite 项目 `pmycgat59be4e92`（`imageMode=turn` 绿幕绕竖轴转圈 1 段视频；keying `keyLow=14,keyHigh=80,despill=0.65,#00FF00`）。
+  - 太监：image job `imycg7wuq6cde1d`（参考 `pmvx29apx5002be/source/eunuch-q.png`：深色圆帽、无须、灰蓝圆领长袍）→ sprite 项目 `pmycgat5j991f28`（同一 turn 流程）。
+  - **朝向映射修正（用户追加反馈「你这面朝哪儿跪呢？」）**：转圈视频并非匀速（前后有静止头/尾帧），sprite 默认 8 位等间隔截帧（front=0, downRight=4, right=8, …）实际把 left/right 与斜向配错（金吾卫 right 帧其实是朝左、太监多张正面重复），导致金吾卫背对蒋妃跪。改为把 `turn.mp4` 抽成 32 张等分帧后按 `assets-src/kunning/kneel/turn-map.json` 人工核对逐向指定：金吾卫 `down=0, down_right=24, right=21, up_right=20, up=15, up_left=12, left=10, down_left=7`；太监 `down=0, down_right=10, right=12, up_right=14, up=17, up_left=20, left=22, down_left=24`（f{idx+1}.png，idx 0..31）。工具 `tools/import-kunning-kneel-stills.py` 已按 turn-map 取帧并在 manifest 记录每向 `turnFrameIndex`；护栏 `test/kunning-yield-bubble-kneel.test.ts` 锁定 8 向帧序号互不重复及 left/right 对应值。未新增 AI 生成（零计费）。
+  - 源图 prompt 要点：「保持同一个人、同一套服饰配色与头身比；姿态改为双膝跪地跪迎——两腿屈膝、双膝与小腿着地、臀部不坐脚跟、上身挺直端正、双手在身前抱拳/拢袖拱手、头微低目光朝前下、表情恭敬；正面朝镜头；纯绿幕 #00FF00 均匀无阴影无地面无道具无文字无水印；全身居中不裁切约 70% 画高」。sprite turn prompt 要点：「固定机位固定构图；起始即参考图跪迎姿态；仅绕自身竖直轴匀速转 360° 并回到初始朝向首尾可接；禁止站起/行走/摆手/点头等其它动作；膝始终贴地；全员保持身高体型脸型配色一致；纯绿幕无阴影；完整居中无转场无运镜」。
+- **成品**（入库）：`public/assets/img/character/kunning/kneel/{guard,eunuch}_{down,up,left,right,down_left,down_right,up_left,up_right}.png` 共 16 张 PNG（约 1.2MB），每张 224×400 RGBA，人物底边 394、水平中心 112；按「与站立头宽一致」统一缩放（guard 0.5248 / eunuch 0.4352），跪姿高 273–321 < 站立 371；渲染沿用站立 `castScale(cast, dir)`。新 key `img.char.kunning.kneel_{guard,eunuch}_<dir>`（16 个）登记进 `ch01.kunning` bundle 与 `src/assets/catalog.gen.json`，`src/assets/keys.ts` 新增 `KUNNING_KNEEL_CAST / kneelKeyFor`。
+- **可复现工具**：`tools/import-kunning-kneel-stills.py [--apply]`（抠像 → 按站立头宽定比例 → 裁切落 224×400 底边 394 中心 112 → 写 manifest）；清单 `assets-src/kunning/kneel/manifest.json` 记录 job/项目/参数/度量/sha256；原始源图/绿幕中间图仅留本机 `assets-src/kunning/kneel/raw/`（`.gitignore` 新增忽略）。上游项目深链：`?dsh-gmm=1&module=image&job=imycg7wuh104ddc` / `…&module=sprite&project=pmycgat59be4e92`、`…&module=image&job=imycg7wuq6cde1d` / `…&module=sprite&project=pmycgat5j991f28`。
+- **验收**：`pnpm assets:scan` 512→528 文件；`pnpm assets:check` 521 key/521 URL 通过；真 Chromium 390×844 DPR2 27/27（金吾卫/太监/巡逻与偏门哨兵均近跪远起、气泡敬语与旧字清零、console 0、预览不写档），证据 `.evidence/email/297/`。

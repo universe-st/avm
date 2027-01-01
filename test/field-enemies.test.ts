@@ -74,7 +74,7 @@ describe('FieldEnemies 通用底座', () => {
       'private tickRespawns(dt: number): void {',
       'private tickFlowerRespawn(dt: number): void {',
       'private respawnFlower(): void {',
-      'private syncYieldState(dt: number): void {',
+      'private syncYieldState(): void {',
       'private updateGuards(dt: number): void {',
       'private buildStoryGuards(): void {',
       'private updateVisibilityOnly(dt: number): void {',
@@ -153,8 +153,8 @@ describe('FieldEnemies 能力开关配置', () => {
     expect(KUNNING_WRAPPER).toContain('backstabGivesDisguise: (kind) => kunningBackstabGivesDisguise(kind)');
     expect(KUNNING_WRAPPER).not.toContain('badge:');
     expect(KUNNING_WRAPPER).toContain('guards: KUNNING_STORY_GUARDS');
-    expect(KUNNING_WRAPPER).toContain("markText: '停步让路'");
-    expect(KUNNING_WRAPPER).toContain("guardMarkText: '躬身让路'");
+    expect(KUNNING_WRAPPER).not.toContain('markText');
+    expect(KUNNING_WRAPPER).not.toContain('guardMarkText');
     expect(KUNNING_WRAPPER).toContain("notice: '巡逻的幻影与金吾卫纷纷停步垂首，让开了路。'");
     expect(KUNNING_WRAPPER).toContain('skipHiddenTargets: true');
     expect(KUNNING_WRAPPER).toContain('visibilityWhilePaused: true');

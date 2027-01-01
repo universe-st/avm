@@ -16,9 +16,11 @@ import {
   KITCHEN_CAST,
   KITCHEN_CAST_ADULT_BIAS,
   KITCHEN_CAST_BASE_SCALE,
+  KUNNING_KNEEL_CAST,
   castDir,
   castScale,
   type KitchenCastKeys,
+  type KunningKneelCastId,
 } from '../assets/keys';
 import type { CiningEnemySpec } from '../map/core/cining-enemy-roles';
 import type { CiningReveal } from '../map/core/cining-enemy-rules';
@@ -91,6 +93,7 @@ export class CiningEnemyActor {
   private readonly shadow: Phaser.GameObjects.Image;
   private readonly bubble: EmotionBubble;
   private readonly cast: KitchenCastKeys;
+  private readonly kneelCast: Record<CastDir, string>;
   readonly bubbleOffsetY: number;
   private bubbleKind: AlertBubbleState = 'none';
   private revealValue: CiningReveal = 'hidden';
@@ -99,6 +102,10 @@ export class CiningEnemyActor {
   private walkDistance = 0;
   private lastX = 0;
   private lastY = 0;
+  /** 蒋妃形态让路：跪迎静帧（由 FieldEnemies 在接近/离开时切换）。 */
+  private kneeling = false;
+  /** 跪迎朝向：面向蒋妃的八方向（由 FieldEnemies 每帧传入；起身后清空回原朝向）。 */
+  private kneelFacingKey: CastDir | null = null;
 
   constructor(
     scene: Phaser.Scene,
@@ -112,6 +119,7 @@ export class CiningEnemyActor {
     this.ghost = options.ghost === true;
     this.mapHeight = room.size[1] * room.tileSize;
     this.cast = castFor(spec);
+    this.kneelCast = KUNNING_KNEEL_CAST[castKindFor(spec)];
     const reduced = options.reduced === true;
     this.ensureWalkFrames(scene);
     const start = body.position;
@@ -183,6 +191,32 @@ export class CiningEnemyActor {
 
   get visibleNow(): boolean {
     return this.visibility > 0.01;
+  }
+
+  /** 当前贴图 key（DEV 验收：证明跪姿切到了 kneel key，恢复时切回站立/行走）。 */
+  get textureKey(): string {
+    return this.sprite.texture.key;
+  }
+
+  /** 是否正保持跪迎（逻辑状态；实际贴图由下一次 `updateAnimation` 应用）。 */
+  get isKneeling(): boolean {
+    return this.kneeling;
+  }
+
+  /** 当前跪迎朝向（DEV 验收：证明跪迎时面向蒋妃，而不是沿用巡逻朝向）。 */
+  get kneelFacing(): CastDir | null {
+    return this.kneelFacingKey;
+  }
+
+  /**
+   * 蒋妃形态让路：切跪迎静帧 / 恢复站立。
+   * 只改表现层姿态，不改 `PatrolUnit` 逻辑（逻辑停步仍由 `FieldEnemies.yieldActive` 负责）。
+   */
+  setKneeling(on: boolean, faceRad?: number): void {
+    this.kneeling = on === true;
+    this.kneelFacingKey = this.kneeling && typeof faceRad === 'number' && Number.isFinite(faceRad)
+      ? directionFromRad(faceRad)
+      : null;
   }
 
   /** 玩家看见它了吗（只由 reveal 决定，与气泡/名字无关）。 */
@@ -273,6 +307,16 @@ export class CiningEnemyActor {
     const moved = dtMs > 0 && distance > 0;
     this.lastX = position.x;
     this.lastY = position.y;
+    if (this.kneeling) {
+      // 蒋妃形态让路：无论原地面向是否移动，都保持跪迎静帧（八向）；跪迎时面向蒋妃。
+      this.walkDistance = 0;
+      const dir = castDir(this.cast, this.kneelFacingKey ?? this.facingKey);
+      const key = this.kneelCast[dir];
+      if (this.container.scene.textures.exists(key)) {
+        this.pose.apply(key, undefined, castScale(this.cast, dir));
+        return;
+      }
+    }
     if (!moved) {
       this.walkDistance = 0;
       const dir = castDir(this.cast, this.facingKey);
@@ -351,6 +395,10 @@ export class CiningEnemyActor {
 
 function castFor(spec: CiningEnemySpec): KitchenCastKeys {
   return spec.kind === 'guard' ? KITCHEN_CAST.guard : KITCHEN_CAST.eunuch;
+}
+
+function castKindFor(spec: CiningEnemySpec): KunningKneelCastId {
+  return spec.kind === 'guard' ? 'guard' : 'eunuch';
 }
 
 function directionFromRad(rad: number): CastDir {

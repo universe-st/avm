@@ -330,7 +330,7 @@ export const KUNNING_SCRIPT: Readonly<Record<KunningScriptId, KunningScriptSegme
       eunuchB('皇上心里可惦记着呢，隔三岔五就发道手谕来。只是写了啥，谁也不敢偷瞧。'),
     ),
     say('eavesdrop-3', eunuchA('写废了的倒全扔东边墙外去了，如今都堆成小山啦。')),
-    say('eavesdrop-4', zhou('（隔三岔五发手谕，写废的还全丢东墙外？老郑在憋什么大招，去瞧瞧。）', 'frown')),
+    say('eavesdrop-4', zhou('（隔三岔五发手谕，写废的还全丢东墙外？老郑在搞什么名堂，去瞧瞧。）', 'frown')),
   ]),
 
   edictPile: buildSegment('edictPile', [
@@ -530,8 +530,8 @@ export const KUNNING_DRAFT_DIALOGUES: readonly (readonly DialogueLine[])[] = [
     zhou('连送枝花都不敢留名。老郑，你这胆子比瓜子仁大不了多少。', 'happy'),
   ],
   [
-    narration('草稿：昨夜梦见与你同游御花园，风光无限好……唉，下一句怎么接？'),
-    zhou('写打油诗都卡壳，平时早读背古诗的劲头都哪去了？', 'happy'),
+    narration('草稿：昨夜梦见与你同游御花园，朕写了两句诗：风光无限好，只是近黄……不对……'),
+    zhou('老郑，不怕李商隐找你算账啊……而且这诗能这么用吗？', 'happy'),
   ],
   [
     narration('草稿：今日风凉，不知她殿里的炭火够不够暖……呸，朕写这个像话吗？'),

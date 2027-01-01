@@ -1,0 +1,329 @@
+{
+  "mail": 297,
+  "generator": {
+    "tool": "game_material",
+    "imageJobs": {
+      "guard": "imycg7wuh104ddc",
+      "eunuch": "imycg7wuq6cde1d"
+    },
+    "spriteProjects": {
+      "guard": "pmycgat59be4e92",
+      "eunuch": "pmycgat5j991f28"
+    }
+  },
+  "canvas": {
+    "width": 224,
+    "height": 400,
+    "bottom": 394,
+    "centerX": 112
+  },
+  "keying": {
+    "keyLow": 14.0,
+    "keyHigh": 80.0,
+    "despill": 0.65,
+    "background": "#00FF00"
+  },
+  "kinds": {
+    "guard": {
+      "standingHeadWidth": 106,
+      "kneelHeadWidth": 510,
+      "scale": 0.207843,
+      "dirs": {
+        "down": {
+          "key": "img.char.kunning.kneel_guard_down",
+          "url": "assets/img/character/kunning/kneel/guard_down.png",
+          "turnFrameIndex": 0,
+          "width": 224,
+          "height": 400,
+          "figureWidth": 214,
+          "figureHeight": 307,
+          "bboxBottom": 394,
+          "bboxCenterX": 112,
+          "bytes": 89205
+        },
+        "down_left": {
+          "key": "img.char.kunning.kneel_guard_down_left",
+          "url": "assets/img/character/kunning/kneel/guard_down_left.png",
+          "turnFrameIndex": 7,
+          "width": 224,
+          "height": 400,
+          "figureWidth": 193,
+          "figureHeight": 310,
+          "bboxBottom": 394,
+          "bboxCenterX": 112,
+          "bytes": 85416
+        },
+        "left": {
+          "key": "img.char.kunning.kneel_guard_left",
+          "url": "assets/img/character/kunning/kneel/guard_left.png",
+          "turnFrameIndex": 10,
+          "width": 224,
+          "height": 400,
+          "figureWidth": 165,
+          "figureHeight": 314,
+          "bboxBottom": 394,
+          "bboxCenterX": 112,
+          "bytes": 79605
+        },
+        "up_left": {
+          "key": "img.char.kunning.kneel_guard_up_left",
+          "url": "assets/img/character/kunning/kneel/guard_up_left.png",
+          "turnFrameIndex": 12,
+          "width": 224,
+          "height": 400,
+          "figureWidth": 185,
+          "figureHeight": 317,
+          "bboxBottom": 394,
+          "bboxCenterX": 112,
+          "bytes": 82371
+        },
+        "up": {
+          "key": "img.char.kunning.kneel_guard_up",
+          "url": "assets/img/character/kunning/kneel/guard_up.png",
+          "turnFrameIndex": 15,
+          "width": 224,
+          "height": 400,
+          "figureWidth": 191,
+          "figureHeight": 316,
+          "bboxBottom": 394,
+          "bboxCenterX": 112,
+          "bytes": 82419
+        },
+        "up_right": {
+          "key": "img.char.kunning.kneel_guard_up_right",
+          "url": "assets/img/character/kunning/kneel/guard_up_right.png",
+          "turnFrameIndex": 20,
+          "width": 224,
+          "height": 400,
+          "figureWidth": 177,
+          "figureHeight": 318,
+          "bboxBottom": 394,
+          "bboxCenterX": 112,
+          "bytes": 82924
+        },
+        "right": {
+          "key": "img.char.kunning.kneel_guard_right",
+          "url": "assets/img/character/kunning/kneel/guard_right.png",
+          "turnFrameIndex": 21,
+          "width": 224,
+          "height": 400,
+          "figureWidth": 162,
+          "figureHeight": 316,
+          "bboxBottom": 394,
+          "bboxCenterX": 112,
+          "bytes": 81254
+        },
+        "down_right": {
+          "key": "img.char.kunning.kneel_guard_down_right",
+          "url": "assets/img/character/kunning/kneel/guard_down_right.png",
+          "turnFrameIndex": 24,
+          "width": 224,
+          "height": 400,
+          "figureWidth": 205,
+          "figureHeight": 311,
+          "bboxBottom": 394,
+          "bboxCenterX": 112,
+          "bytes": 89180
+        }
+      }
+    },
+    "eunuch": {
+      "standingHeadWidth": 94,
+      "kneelHeadWidth": 542,
+      "scale": 0.173432,
+      "dirs": {
+        "down": {
+          "key": "img.char.kunning.kneel_eunuch_down",
+          "url": "assets/img/character/kunning/kneel/eunuch_down.png",
+          "turnFrameIndex": 0,
+          "width": 224,
+          "height": 400,
+          "figureWidth": 179,
+          "figureHeight": 272,
+          "bboxBottom": 394,
+          "bboxCenterX": 112,
+          "bytes": 58246
+        },
+        "down_left": {
+          "key": "img.char.kunning.kneel_eunuch_down_left",
+          "url": "assets/img/character/kunning/kneel/eunuch_down_left.png",
+          "turnFrameIndex": 24,
+          "width": 224,
+          "height": 400,
+          "figureWidth": 157,
+          "figureHeight": 275,
+          "bboxBottom": 394,
+          "bboxCenterX": 112,
+          "bytes": 58976
+        },
+        "left": {
+          "key": "img.char.kunning.kneel_eunuch_left",
+          "url": "assets/img/character/kunning/kneel/eunuch_left.png",
+          "turnFrameIndex": 22,
+          "width": 224,
+          "height": 400,
+          "figureWidth": 140,
+          "figureHeight": 278,
+          "bboxBottom": 394,
+          "bboxCenterX": 112,
+          "bytes": 56372
+        },
+        "up_left": {
+          "key": "img.char.kunning.kneel_eunuch_up_left",
+          "url": "assets/img/character/kunning/kneel/eunuch_up_left.png",
+          "turnFrameIndex": 20,
+          "width": 224,
+          "height": 400,
+          "figureWidth": 151,
+          "figureHeight": 282,
+          "bboxBottom": 394,
+          "bboxCenterX": 112,
+          "bytes": 57250
+        },
+        "up": {
+          "key": "img.char.kunning.kneel_eunuch_up",
+          "url": "assets/img/character/kunning/kneel/eunuch_up.png",
+          "turnFrameIndex": 17,
+          "width": 224,
+          "height": 400,
+          "figureWidth": 142,
+          "figureHeight": 281,
+          "bboxBottom": 394,
+          "bboxCenterX": 112,
+          "bytes": 59574
+        },
+        "up_right": {
+          "key": "img.char.kunning.kneel_eunuch_up_right",
+          "url": "assets/img/character/kunning/kneel/eunuch_up_right.png",
+          "turnFrameIndex": 14,
+          "width": 224,
+          "height": 400,
+          "figureWidth": 143,
+          "figureHeight": 280,
+          "bboxBottom": 394,
+          "bboxCenterX": 112,
+          "bytes": 55034
+        },
+        "right": {
+          "key": "img.char.kunning.kneel_eunuch_right",
+          "url": "assets/img/character/kunning/kneel/eunuch_right.png",
+          "turnFrameIndex": 12,
+          "width": 224,
+          "height": 400,
+          "figureWidth": 149,
+          "figureHeight": 276,
+          "bboxBottom": 394,
+          "bboxCenterX": 112,
+          "bytes": 56614
+        },
+        "down_right": {
+          "key": "img.char.kunning.kneel_eunuch_down_right",
+          "url": "assets/img/character/kunning/kneel/eunuch_down_right.png",
+          "turnFrameIndex": 10,
+          "width": 224,
+          "height": 400,
+          "figureWidth": 164,
+          "figureHeight": 274,
+          "bboxBottom": 394,
+          "bboxCenterX": 112,
+          "bytes": 56932
+        }
+      }
+    }
+  },
+  "files": {
+    "assets/img/character/kunning/kneel/guard_down.png": {
+      "sha256": "afc9301049ad173bf81f7028364dc85b4e22546639cb1aa5511bb24e7f3712a4",
+      "bytes": 89205
+    },
+    "assets/img/character/kunning/kneel/guard_down_left.png": {
+      "sha256": "98b48c4830026122ded30d636d1061b908926f1d89b798c5ca36192bf21946d8",
+      "bytes": 85416
+    },
+    "assets/img/character/kunning/kneel/guard_left.png": {
+      "sha256": "cdff3c898bf2fc13c0c8dc6f6c968e88119bcdec77276e190e157f92cebd8b22",
+      "bytes": 79605
+    },
+    "assets/img/character/kunning/kneel/guard_up_left.png": {
+      "sha256": "71cbfbc2d7a238a68deb928d242207060d2a23162c145156f844742af5825d44",
+      "bytes": 82371
+    },
+    "assets/img/character/kunning/kneel/guard_up.png": {
+      "sha256": "44c7356b37bcd0ef3427de973089d3b375ef748619be8e7a60711b6b3ebea52a",
+      "bytes": 82419
+    },
+    "assets/img/character/kunning/kneel/guard_up_right.png": {
+      "sha256": "d378b022420fc8582e0072c0d42fd850d449d806b7002406607087be843dfea7",
+      "bytes": 82924
+    },
+    "assets/img/character/kunning/kneel/guard_right.png": {
+      "sha256": "b8a2858f97ecd24017b4824ae932d9a089a9b54afce1fccdb07acbb04597d1b1",
+      "bytes": 81254
+    },
+    "assets/img/character/kunning/kneel/guard_down_right.png": {
+      "sha256": "d6473786850a5d5caa93e4ff26f65fcb404ae6cd030d22d9011e4ae4dbc16d6f",
+      "bytes": 89180
+    },
+    "assets/img/character/kunning/kneel/eunuch_down.png": {
+      "sha256": "f14a8ed946967839af001d51955d8839857f433b09244387abf520f2bd586b35",
+      "bytes": 58246
+    },
+    "assets/img/character/kunning/kneel/eunuch_down_left.png": {
+      "sha256": "e075ed57bd731d30a279d00054639bbf813a6306009e881e8fa60f40d99cefdc",
+      "bytes": 58976
+    },
+    "assets/img/character/kunning/kneel/eunuch_left.png": {
+      "sha256": "1903f87ace9cdc4895453ecb9777de4bb1d8f25aeea2cbc585a929d5e9e54795",
+      "bytes": 56372
+    },
+    "assets/img/character/kunning/kneel/eunuch_up_left.png": {
+      "sha256": "a35a8d0c1e330e1d9f81725a4265a24ff4256060f898e07123083ac1d9116dde",
+      "bytes": 57250
+    },
+    "assets/img/character/kunning/kneel/eunuch_up.png": {
+      "sha256": "af2f28efbe49d733b6378fdfa26a90797252fbbb7ccd52baad1abcabffc39ef2",
+      "bytes": 59574
+    },
+    "assets/img/character/kunning/kneel/eunuch_up_right.png": {
+      "sha256": "5f35f16c3e311e7c925e5ec125082fca08bd7d256366b671e8292afe7a11b184",
+      "bytes": 55034
+    },
+    "assets/img/character/kunning/kneel/eunuch_right.png": {
+      "sha256": "49a3d41b5779b6df481c28110b6fb0057ad01f5f3e83dcd7b6e55d6388a26518",
+      "bytes": 56614
+    },
+    "assets/img/character/kunning/kneel/eunuch_down_right.png": {
+      "sha256": "55addc9473b120b7177c6dc99a54c12494f0ccaa166b890de0222f731d47deaa",
+      "bytes": 56932
+    }
+  },
+  "turnFrameMap": {
+    "guard": {
+      "down": 0,
+      "down_left": 7,
+      "left": 10,
+      "up_left": 12,
+      "up": 15,
+      "up_right": 20,
+      "right": 21,
+      "down_right": 24
+    },
+    "eunuch": {
+      "down": 0,
+      "down_left": 24,
+      "left": 22,
+      "up_left": 20,
+      "up": 17,
+      "up_right": 14,
+      "right": 12,
+      "down_right": 10
+    }
+  },
+  "prompts": {
+    "image": {
+      "guard": "参考图中的 Q 版三头身禁军金吾卫…把姿态改为【双膝跪地跪迎】…纯绿色绿幕背景 #00FF00…（完整原文见 .evidence/email/297/doc-notes.md）",
+      "eunuch": "参考图中的 Q 版三头身清宫太监…把姿态改为【双膝跪地跪迎】…纯绿色绿幕背景 #00FF00…（完整原文见 .evidence/email/297/doc-notes.md）"
+    },
+    "turn": "Q 版三头身…双膝跪地跪迎…原地绕自身竖直轴匀速旋转满一整圈（360 度）…不要站起/行走/摆手…（完整原文见 .evidence/email/297/doc-notes.md）"
+  }
+}

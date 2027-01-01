@@ -11,8 +11,6 @@ export interface StoryGuardDef {
 
 export interface StoryGuardsConfig {
   readonly guards: readonly StoryGuardDef[];
-  /** 蒋妃形态让路时头顶标记文案（如「躬身让路」）。 */
-  readonly markText: string;
 }
 
 /** 剧情哨兵 → 站桩巡逻定义（与 `ciningSpecFor` 对齐：金吾卫 / 金吾卫）。 */

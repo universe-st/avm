@@ -57,8 +57,18 @@ import { shouldTriggerKunningEdictRejected } from '../world/kunning-script-cues'
 import {
   buildLinesOnlySteps,
   KunningBeatTimeline,
+  KUNNING_CUE_TIMING,
   type KunningTimelineDirective,
 } from '../world/kunning-beat-timeline';
+import {
+  JIANGFEI_DOOR_STEP_OFFSET,
+  JIANGFEI_WALK_START_DELAY_MS,
+  jiangfeiWalkDurationForHold,
+  pickJiangfeiMeetPoint,
+  planJiangfeiWalk,
+  sampleJiangfeiWalk,
+  type JiangfeiWalkPlan,
+} from '../world/kunning-jiangfei-walk';
 import {
   KUNNING_ACTIONS,
   KUNNING_CUES,
@@ -317,6 +327,10 @@ export abstract class KunningSceneCore extends ExploreScene<
   private openEyesOverlay: Phaser.GameObjects.Container | null = null;
   private activeCueBeats: readonly string[] = [];
   private jiangfeiRunStaged = false;
+  /** 4-B 蒋妃从内门走到落点的连续步行动线（执行期；到达/跳过/清理时置空）。 */
+  private jiangfeiWalk: JiangfeiWalkPlan | null = null;
+  /** 步行动线已播放时长（ms；含门口起步停顿）。 */
+  private jiangfeiWalkElapsed = 0;
   private bossTransformRig: {
     npc: KunningJiangfeiBody;
     npcPos: { x: number; y: number };
@@ -846,6 +860,8 @@ export abstract class KunningSceneCore extends ExploreScene<
         this.highlightRing?.setVisible(false);
         this.questMarkers?.hide();
         this.alertBar?.hide();
+        // 冻结帧里（如门禁对话打开中）仍推进蒋妃形态让路的跪姿与漫画气泡（邮件 uid=297）。
+        this.enemies?.updateYieldPresentation(Math.min(100, Math.max(0, delta)));
       }
       this.updateCueAnimations(Math.min(100, Math.max(0, delta)));
       this.setJoystickVisible(!(this.hardPaused() || this.enemies?.busy === true));
@@ -926,6 +942,8 @@ export abstract class KunningSceneCore extends ExploreScene<
     this.keepClueCardDuringScript = id === 'clueFound';
     this.activeCueBeats = [];
     this.jiangfeiRunStaged = false;
+    this.jiangfeiWalk = null;
+    this.jiangfeiWalkElapsed = 0;
     // 4-A 图样显影 / 4-B 泉脉贯通：强制揭开莲池与正殿内门/门前，避免目标藏在雾里看不见。
     if (id === 'fountainIntro' || id === 'fountainSolved') {
       this.poolForceReveal = true;
@@ -1769,14 +1787,11 @@ export abstract class KunningSceneCore extends ExploreScene<
     if (this.bossTransformRig) {
       this.updateBossTransformRig();
     } else if (this.jiangfeiNpc && this.jiangfeiNpcPos) {
-      this.jiangfeiNpc.update(dtMs, { x: this.jiangfeiNpcPos.x, y: this.jiangfeiNpcPos.y });
-      if (
-        !this.jiangfeiRunStaged &&
-        this.jiangfeiRunMeet === null &&
-        this.activeCueBeats.some((b) => b.includes('jiangfei-run')) &&
-        (this.timeline?.cueProgress() ?? 1) >= 0.42
-      ) {
-        this.advanceJiangfeiRunStageB();
+      if (this.jiangfeiWalk && !this.jiangfeiRunStaged) {
+        // 4-B 蒋妃连续步行：从内门门口一路走到玩家面前的落点（逐帧沿可走折线推进，绝不瞬移）。
+        this.updateJiangfeiWalk(dtMs);
+      } else {
+        this.jiangfeiNpc.update(dtMs, { x: this.jiangfeiNpcPos.x, y: this.jiangfeiNpcPos.y });
       }
     }
     if (this.eavesdropCameraStopped && this.eavesdropCamTarget && !this.scriptCameraDetached) {
@@ -1803,61 +1818,134 @@ export abstract class KunningSceneCore extends ExploreScene<
     return this.jiangfeiNpc;
   }
 
-  /** 4-B 蒋妃出场第 A 段：在敞开的内门门槛处起步下台阶（镜头此刻正对内门）。 */
+  /**
+   * 4-B 蒋妃出场：从正殿内门门口（`KUNNING_POINTS.innerGate` 格中心南移 52px 的门口台阶，贴着门槛外沿）
+   * 连续地一路走到 `computeJiangfeiMeetPoint()` 落点，到达后停稳面向玩家。全程无瞬移、无中途切镜：
+   * - 动线由纯逻辑 `planJiangfeiWalk()` 按真实碰撞格 BFS + 全脚盒采样拉直，保证不穿墙/池/立物；
+   * - 时长取自 `KUNNING_CUE_TIMING[jiangfeiRun].holdMs`（减去起步停顿与拍尾余量），
+   *   保证 `jiangfeiRun` 拍内必走完，`jiangfei-freeze` / 台词拍不会半路把角色瞬移落位；
+   * - 拍头先切镜对门（瞬时，她在门口就入画）并停顿 300ms，再逐帧跟拍蒋妃并逐渐拉成「玩家 + 落点」同框
+   *   （沿用 `panCameraTo`）；
+   * - reduced-motion 口径：不播连续走位，直接在落点就位面向玩家（无 tween / 无中途闪现）。
+   */
   private startJiangfeiRunSequence(): void {
-    const inner = this.tilePx(KUNNING_POINTS.innerGate);
-    const start = { x: inner.x, y: inner.y + 52 };
+    const timing = KUNNING_CUE_TIMING[KUNNING_CUES.jiangfeiRun] ?? { holdMs: 4800, reducedHoldMs: 350 };
     this.jiangfeiRunStaged = false;
     this.jiangfeiRunMeet = null;
+    this.jiangfeiWalk = null;
+    this.jiangfeiWalkElapsed = 0;
     if (this.jiangfeiNpc) {
       this.jiangfeiNpc.destroy();
       this.jiangfeiNpc = null;
       this.jiangfeiNpcPos = null;
     }
-    const body = this.spawnJiangfeiNpc(start);
-    if (!this.jiangfeiNpcPos) return;
-    body.face('down');
-    this.panCameraTo(start.x, start.y + 24, this.reduced ? 1 : 320);
+    const meet = this.computeJiangfeiMeetPoint();
+    this.jiangfeiRunMeet = meet;
+    const startTile = KUNNING_POINTS.innerGate;
+    const startCenter = tileCenter(this.room, startTile[0], startTile[1]);
+    // 门口台阶点（门槛外沿 52px，depth 高于宫门框 → 拍头对门时不会被门挡没；旧 A 段同款起点）。
+    const doorStep = { x: startCenter.x, y: startCenter.y + JIANGFEI_DOOR_STEP_OFFSET };
     if (this.reduced) {
-      this.advanceJiangfeiRunStageB();
+      const body = this.spawnJiangfeiNpc(meet);
+      body.face('down');
+      this.finishJiangfeiRunLanding();
+      const frame = this.jiangfeiRunEndFrame(meet);
+      this.panCameraTo(frame.x, frame.y, 1);
       return;
     }
-    this.tweens.add({
-      targets: this.jiangfeiNpcPos,
-      y: start.y + this.room.tileSize * 1.8,
-      duration: 560,
-      ease: 'Linear',
+    const plan = planJiangfeiWalk(this.room, {
+      fromTile: startTile,
+      from: doorStep,
+      to: meet,
+      foot: KITCHEN_PLAYER_FOOT,
+      durationMs: jiangfeiWalkDurationForHold(timing.holdMs),
+      startDelayMs: JIANGFEI_WALK_START_DELAY_MS,
     });
-  }
-
-  /** 第 B 段：镜头剪到玩家与落点同框，蒋妃从停稳点上方 2.2 格小跑入画停到玩家面前（全程在屏内）。 */
-  private advanceJiangfeiRunStageB(): void {
-    if (this.jiangfeiRunStaged || !this.jiangfeiNpc || !this.jiangfeiNpcPos) return;
-    this.jiangfeiRunStaged = true;
-    const meet = this.jiangfeiRunMeet ?? this.computeJiangfeiMeetPoint();
-    this.jiangfeiRunMeet = meet;
+    const start = plan?.points[0] ?? (canStandAt(this.room, doorStep, KITCHEN_PLAYER_FOOT) ? doorStep : startCenter);
+    const body = this.spawnJiangfeiNpc(start);
+    if (!this.jiangfeiNpcPos) return;
     this.tweens.killTweensOf(this.jiangfeiNpcPos);
-    this.jiangfeiNpcPos.x = meet.x;
-    this.jiangfeiNpcPos.y = meet.y - this.room.tileSize * 2.2;
-    this.jiangfeiNpc.face('down');
-    this.panCameraTo((this.player.position.x + meet.x) / 2, (this.player.position.y + meet.y) / 2 - 20, this.reduced ? 1 : 240);
-    this.tweens.add({
-      targets: this.jiangfeiNpcPos,
-      x: meet.x,
-      y: meet.y,
-      duration: this.reduced ? 1 : 620,
-      ease: 'Sine.easeOut',
-      onComplete: () => this.faceJiangfeiNpcTowardPlayer(),
-    });
+    body.face('down');
+    // 拍头先切镜对门（瞬时，避免上一句台词回正到玩家的机位让她在屏外站半秒），
+    // 在门口停顿 `JIANGFEI_WALK_START_DELAY_MS` 后起步；随后逐帧跟拍把玩家与落点一起收进画面。
+    this.panCameraTo(start.x, start.y + 24, 1);
+    if (!plan || plan.length <= 0.0001) {
+      // 理论兜底（门未开 / 落点不可站导致无可走路径）：直接落位，绝不产生两段位移。
+      this.finishJiangfeiRunLanding();
+      const frame = this.jiangfeiRunEndFrame(meet);
+      this.panCameraTo(frame.x, frame.y, 0);
+      return;
+    }
+    this.jiangfeiWalk = plan;
+    this.jiangfeiWalkElapsed = 0;
   }
 
-  /** 幂等落位：让蒋妃立即停在最终站位并面向玩家（供快进当前拍与定身拍前调用）。 */
+  /** 逐帧推进 4-B 蒋妃步行：按动线采样脚底坐标、交给 `KunningJiangfeiBody` 算步态/朝向、镜头跟拍。 */
+  private updateJiangfeiWalk(dtMs: number): void {
+    const plan = this.jiangfeiWalk;
+    if (!plan || this.jiangfeiRunStaged || !this.jiangfeiNpc || !this.jiangfeiNpcPos) return;
+    const prevX = this.jiangfeiNpcPos.x;
+    const prevY = this.jiangfeiNpcPos.y;
+    this.jiangfeiWalkElapsed += dtMs;
+    const sample = sampleJiangfeiWalk(plan, this.jiangfeiWalkElapsed);
+    this.jiangfeiNpcPos.x = sample.x;
+    this.jiangfeiNpcPos.y = sample.y;
+    const moved = Math.hypot(sample.x - prevX, sample.y - prevY) > 0.0001;
+    if (moved) {
+      // dtMs > 0 时 body 按位移更新朝向（八方向行走素材）并按累计路程推进 18 帧步态。
+      this.jiangfeiNpc.update(dtMs, this.jiangfeiNpcPos);
+      this.applyJiangfeiWalkCamera(plan, sample.progress);
+    } else if (sample.arrived) {
+      this.jiangfeiNpc.update(0, this.jiangfeiNpcPos);
+    }
+    if (sample.arrived) {
+      this.finishJiangfeiRunLanding();
+      this.applyJiangfeiWalkCamera(plan, 1);
+    }
+  }
+
+  /** 4-B 步行跟拍：门口定格 → 跟住蒋妃 → 尾段平滑拉到「玩家 + 落点」同框（始终让她完整在屏内）。 */
+  private applyJiangfeiWalkCamera(plan: JiangfeiWalkPlan, progress: number): void {
+    const jf = this.jiangfeiNpcPos;
+    const meet = this.jiangfeiRunMeet;
+    if (!jf || !meet) return;
+    const start = plan.points[0] ?? { x: jf.x, y: jf.y };
+    const doorFrame = { x: start.x, y: start.y + 24 };
+    const followFrame = { x: jf.x, y: jf.y - 140 };
+    const endFrame = this.jiangfeiRunEndFrame(meet);
+    const smooth = (edge0: number, edge1: number, value: number): number => {
+      const t = Math.min(1, Math.max(0, (value - edge0) / (edge1 - edge0)));
+      return t * t * (3 - 2 * t);
+    };
+    const intro = smooth(0, 0.12, progress);
+    const outro = smooth(0.72, 0.96, progress);
+    const followX = doorFrame.x + (followFrame.x - doorFrame.x) * intro;
+    const followY = doorFrame.y + (followFrame.y - doorFrame.y) * intro;
+    const x = followX + (endFrame.x - followX) * outro;
+    const y = followY + (endFrame.y - followY) * outro;
+    this.panCameraTo(x, y, 0);
+  }
+
+  /** 4-B 落点同框机位：玩家与蒋妃落点的中点（略上抬），沿用旧第 B 段构图。 */
+  private jiangfeiRunEndFrame(meet: MapPoint): { x: number; y: number } {
+    return {
+      x: (this.player.position.x + meet.x) / 2,
+      y: (this.player.position.y + meet.y) / 2 - 20,
+    };
+  }
+
+  /**
+   * 幂等落位：让蒋妃立即停在最终站位并面向玩家（供自然到达、快进当前拍、跳过与定身拍前调用）。
+   * 会清掉步行动线与挂在她坐标上的残留 tween；多次调用结果一致（不残留任何补间）。
+   */
   private finishJiangfeiRunLanding(): void {
     if (!this.jiangfeiNpc || !this.jiangfeiNpcPos) return;
     this.tweens.killTweensOf(this.jiangfeiNpcPos);
     const meet = this.jiangfeiRunMeet ?? this.computeJiangfeiMeetPoint();
     this.jiangfeiRunMeet = meet;
     this.jiangfeiRunStaged = true;
+    this.jiangfeiWalk = null;
+    this.jiangfeiWalkElapsed = 0;
     this.jiangfeiNpcPos.x = meet.x;
     this.jiangfeiNpcPos.y = meet.y;
     this.faceJiangfeiNpcTowardPlayer();
@@ -1870,22 +1958,9 @@ export abstract class KunningSceneCore extends ExploreScene<
     this.jiangfeiNpc.update(0, this.jiangfeiNpcPos);
   }
 
-  /** 选一个离玩家 1.5–2.3 格、可站立的相对格作为对手 NPC 停稳点（优先玩家北侧上方御道）。 */
+  /** 选一个离玩家 1.2–2.5 格、可站立的相对格作为蒋妃停稳点（口径在 `pickJiangfeiMeetPoint()`，与测试同源）。 */
   private computeJiangfeiMeetPoint(): { x: number; y: number } {
-    const tile = this.room.tileSize;
-    const p = this.player.position;
-    const preferred: ReadonlyArray<readonly [number, number]> = [
-      [0, -1.75], [0.9, -1.6], [-0.9, -1.6], [1.5, -0.9], [-1.5, -0.9], [0, 1.7], [1.4, 1.3], [-1.4, 1.3],
-    ];
-    for (const [ox, oy] of preferred) {
-      const col = Math.round(p.x / tile - 0.5 + ox);
-      const row = Math.round(p.y / tile - 0.5 + oy);
-      const near = this.nearestStandable( col, row);
-      const pos = tileCenter(this.room, near[0], near[1]);
-      const distTiles = distance(pos, p) / tile;
-      if (distTiles >= 1.2 && distTiles <= 2.5) return pos;
-    }
-    return { x: p.x, y: p.y - tile * 1.7 };
+    return pickJiangfeiMeetPoint(this.room, this.player.position, KITCHEN_PLAYER_FOOT);
   }
 
   /** 用地图巡逻同款真精灵（金吾卫金甲 / 太监蓝袍）生成护驾小队，绝不画黑胶囊。 */
@@ -2401,10 +2476,13 @@ export abstract class KunningSceneCore extends ExploreScene<
     this.letterCardMode = null;
     this.openEyesOverlay = null;
     if (this.jiangfeiNpc) {
+      if (this.jiangfeiNpcPos) this.tweens.killTweensOf(this.jiangfeiNpcPos);
       this.jiangfeiNpc.destroy();
       this.jiangfeiNpc = null;
       this.jiangfeiNpcPos = null;
     }
+    this.jiangfeiWalk = null;
+    this.jiangfeiWalkElapsed = 0;
     this.jiangfeiRunMeet = null;
     this.clueOverlay = null;
     this.eavesdropOverlay = null;
@@ -3567,6 +3645,8 @@ export abstract class KunningSceneCore extends ExploreScene<
     this.openEyesOverlay = null;
     this.activeCueBeats = [];
     this.jiangfeiRunStaged = false;
+    this.jiangfeiWalk = null;
+    this.jiangfeiWalkElapsed = 0;
     this.bossTransformRig = null;
     this.edictCardModal = null;
     this.scriptCamera?.destroy();
@@ -3811,6 +3891,35 @@ export abstract class KunningSceneCore extends ExploreScene<
       lastScriptSkipped: this.lastFinishedScriptSkipped,
       scriptPlaying: this.scriptPlaying,
       cinematicShot: this.cinematicShot.value,
+      /** 4-B 蒋妃步行验收读数（脚底坐标/朝向/进度/落点/机位；只读）。 */
+      jiangfei: this.jiangfeiNpc && this.jiangfeiNpcPos
+        ? (() => {
+            const camera = this.cameras.main;
+            const walk = this.jiangfeiWalk;
+            const sample = walk ? sampleJiangfeiWalk(walk, this.jiangfeiWalkElapsed) : null;
+            return {
+              visible: this.jiangfeiNpc.visible,
+              x: Math.round(this.jiangfeiNpcPos.x * 100) / 100,
+              y: Math.round(this.jiangfeiNpcPos.y * 100) / 100,
+              facing: this.jiangfeiNpc.facing,
+              staged: this.jiangfeiRunStaged,
+              walking: walk !== null && !this.jiangfeiRunStaged,
+              arrived: this.jiangfeiRunStaged,
+              progress: sample ? Math.round(sample.progress * 10000) / 10000 : (this.jiangfeiRunStaged ? 1 : 0),
+              meet: this.jiangfeiRunMeet
+                ? { x: Math.round(this.jiangfeiRunMeet.x * 100) / 100, y: Math.round(this.jiangfeiRunMeet.y * 100) / 100 }
+                : null,
+              pathLength: walk ? Math.round(walk.length * 100) / 100 : 0,
+              points: walk ? walk.points.map((p) => [Math.round(p.x * 100) / 100, Math.round(p.y * 100) / 100]) : [],
+              camera: {
+                x: Math.round(camera.midPoint.x * 100) / 100,
+                y: Math.round(camera.midPoint.y * 100) / 100,
+                width: Math.round(camera.worldView.width * 100) / 100,
+                height: Math.round(camera.worldView.height * 100) / 100,
+              },
+            };
+          })()
+        : null,
       dialogueBoxVisible: this.dialogueBoxVisible.value,
       edictCardOpen: this.edictCardModal?.open === true,
       letterCardMode: this.letterCardMode,

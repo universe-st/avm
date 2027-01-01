@@ -24,9 +24,9 @@ const KUNNING_ABILITIES: readonly EnemyAbilityDef[] = [
   { kind: 'respawn', config: { defaultMs: KUNNING_RESPAWN_MS } },
   {
     kind: 'yield',
-    config: { when: 'jiangfeiForm', markText: '停步让路', guardMarkText: '躬身让路' },
+    config: { when: 'jiangfeiForm' },
   },
-  { kind: 'story-guards', config: { guards: 'KUNNING_STORY_GUARDS', markText: '躬身让路' } },
+  { kind: 'story-guards', config: { guards: 'KUNNING_STORY_GUARDS' } },
 ];
 
 function toPatrolUnit(patrol: PatrolDef): EnemyUnitDef {

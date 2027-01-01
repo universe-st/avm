@@ -69,5 +69,4 @@ export interface FieldLiveEnemy {
   readonly spec: CiningEnemySpec;
   readonly unit: PatrolUnit;
   readonly actor: CiningEnemyActor;
-  mark?: Phaser.GameObjects.Text | null;
 }

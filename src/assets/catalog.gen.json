@@ -908,6 +908,54 @@
   "assets/img/character/kunning/jiangfei/walk_up_right.webp": {
     "bytes": 413174
   },
+  "assets/img/character/kunning/kneel/eunuch_down.png": {
+    "bytes": 58246
+  },
+  "assets/img/character/kunning/kneel/eunuch_down_left.png": {
+    "bytes": 58976
+  },
+  "assets/img/character/kunning/kneel/eunuch_down_right.png": {
+    "bytes": 56932
+  },
+  "assets/img/character/kunning/kneel/eunuch_left.png": {
+    "bytes": 56372
+  },
+  "assets/img/character/kunning/kneel/eunuch_right.png": {
+    "bytes": 56614
+  },
+  "assets/img/character/kunning/kneel/eunuch_up.png": {
+    "bytes": 59574
+  },
+  "assets/img/character/kunning/kneel/eunuch_up_left.png": {
+    "bytes": 57250
+  },
+  "assets/img/character/kunning/kneel/eunuch_up_right.png": {
+    "bytes": 55034
+  },
+  "assets/img/character/kunning/kneel/guard_down.png": {
+    "bytes": 89205
+  },
+  "assets/img/character/kunning/kneel/guard_down_left.png": {
+    "bytes": 85416
+  },
+  "assets/img/character/kunning/kneel/guard_down_right.png": {
+    "bytes": 89180
+  },
+  "assets/img/character/kunning/kneel/guard_left.png": {
+    "bytes": 79605
+  },
+  "assets/img/character/kunning/kneel/guard_right.png": {
+    "bytes": 81254
+  },
+  "assets/img/character/kunning/kneel/guard_up.png": {
+    "bytes": 82419
+  },
+  "assets/img/character/kunning/kneel/guard_up_left.png": {
+    "bytes": 82371
+  },
+  "assets/img/character/kunning/kneel/guard_up_right.png": {
+    "bytes": 82924
+  },
   "assets/img/character/palace/chu_gonggong_down.png": {
     "bytes": 76783
   },

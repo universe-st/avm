@@ -66,13 +66,10 @@ function kunningEnemiesConfig(options: KunningEnemiesOptions): FieldEnemiesConfi
     },
     storyGuards: {
       guards: KUNNING_STORY_GUARDS,
-      markText: '躬身让路',
     },
     yield: {
       isActive: (state) => state.jiangfeiForm === true,
       notice: '巡逻的幻影与金吾卫纷纷停步垂首，让开了路。',
-      markText: '停步让路',
-      guardMarkText: '躬身让路',
     },
     reconcileRoomChange: false,
     skipHiddenTargets: true,

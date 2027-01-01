@@ -834,6 +834,39 @@ export const CH01_KITCHEN_FRAME = { width: 192, height: 400 } as const;
 export const CH01_KITCHEN_WALK_FRAME_COUNT = 20;
 
 /* ------------------------------------------------------------------ *
+ * 蒋妃形态让路 · 金吾卫 / 太监跪迎静帧 —— bundle `ch01.kunning`
+ * ------------------------------------------------------------------ */
+
+/**
+ * 坤宁宫蒋妃形态让路跪姿（邮件 uid=297）：金吾卫 / 太监各 8 向静帧。
+ *
+ * 贴图由游戏素材大师生成（image 跪迎源图 → sprite 转圈八向），经
+ * `tools/import-kunning-kneel-stills.py` 抠像并归一到 224×400 画布：
+ * 脚/膝底边 394、水平中心 112；跪姿人物高度小于站立，但头身比例与站立同源，
+ * 渲染时沿用站立 `castScale(cast, dir)`，不另算缩放，避免切换时头忽大忽小。
+ */
+export const KUNNING_KNEEL_CAST_DIRS = KITCHEN_CAST_DIRS;
+
+export type KunningKneelCastId = 'guard' | 'eunuch';
+
+export const KUNNING_KNEEL_CAST: Readonly<Record<KunningKneelCastId, Record<KitchenCastDir, string>>> = {
+  guard: kneelKeys('guard'),
+  eunuch: kneelKeys('eunuch'),
+};
+
+function kneelKeys(kind: KunningKneelCastId): Record<KitchenCastDir, string> {
+  const keys = {} as Record<KitchenCastDir, string>;
+  for (const dir of KITCHEN_CAST_DIRS) {
+    keys[dir] = `img.char.kunning.kneel_${kind}_${snakeDir(dir)}`;
+  }
+  return keys;
+}
+
+export function kneelKeyFor(kind: KunningKneelCastId, dir: KitchenCastDir): string {
+  return KUNNING_KNEEL_CAST[kind][dir];
+}
+
+/* ------------------------------------------------------------------ *
  * 潜行（下蹲）与偷袭动作 —— bundle `ch01.stealth`
  * ------------------------------------------------------------------ */
 
