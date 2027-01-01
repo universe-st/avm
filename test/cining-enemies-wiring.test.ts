@@ -94,33 +94,38 @@ describe('攻击结算唯一真值 resolveEngagement（瞄准反馈同源）', (
     expect(fn).not.toMatch(/canBackstab|gradeAmbush/);
   });
 
-  it('attack(): 所有出招都经公共控制器的 playStrike()；只有非 stealth 活怪分支在收势回调里 requestBattle', () => {
+  it('attack(): 所有出招都经公共控制器的 playStrike()；活怪按 backstabEntersBattle 分流背刺秒杀 / 进战', () => {
     const fn = blockOf(WORLD, '  attack(): void {', '  /**\n   * 地面拾取');
-    // 四个分支（映影正面/映影背刺/活怪非 stealth/活怪背刺）全部走同一条出招时间线。
+    // 四个分支（映影正面/映影背刺/活怪背刺秒杀/活怪进战）全部走同一条出招时间线。
     expect(fn.match(/this\.playStrike\(/g)?.length).toBe(4);
-    // 活怪非 stealth 分支：先在出手位置/朝向算好战况（request），再 playStrike，
+    // 活怪分支：只有「软目标背刺」（backstab && !backstabEntersBattle(kind)）走 finishBackstabLive 不进战；
+    // 其余（含金吾卫背刺进战）先在出手位置/朝向算好战况（request），再 playStrike，
     // requestBattle 只在收势回调里调用——冲刺不会带偏战败返场点（point）。
     const liveAt = fn.indexOf('const live = target.live;');
     expect(liveAt).toBeGreaterThan(0);
     const liveBranch = fn.slice(liveAt);
+    expect(liveBranch).toContain("const backstab = target.engagement.mode === 'stealth';");
+    expect(liveBranch).toContain('if (backstab && !backstabEntersBattle(live.spec.kind)) {');
+    const stealthAt = liveBranch.indexOf('this.playStrike(live, null, () => this.finishBackstabLive(live));');
+    expect(stealthAt).toBeGreaterThan(0);
+    expect(liveBranch.slice(stealthAt, liveBranch.indexOf('return;', stealthAt))).not.toContain('requestBattle');
     const requestAt = liveBranch.indexOf('const request = this.options.battle.buildRequest({');
-    const playAt = liveBranch.indexOf('this.playStrike(live, null, () => {');
-    const battleAt = liveBranch.indexOf('this.requestBattle(request);');
-    expect(requestAt).toBeGreaterThan(0);
+    const playAt = liveBranch.indexOf('this.playStrike(live, null, () => {', requestAt);
+    const battleAt = liveBranch.indexOf('this.requestBattle(request);', playAt);
+    expect(requestAt).toBeGreaterThan(stealthAt);
     expect(playAt).toBeGreaterThan(requestAt);
     expect(battleAt).toBeGreaterThan(playAt);
     const requestBlock = liveBranch.slice(requestAt, playAt);
     expect(requestBlock).toContain('point: this.battlePoint(),');
-    expect(requestBlock).toContain('initiative: target.engagement.initiative,');
-    // 背刺（stealth）分支不出现 requestBattle。
-    const stealthAt = liveBranch.indexOf('this.playStrike(live, null, () => this.finishBackstabLive(live));');
-    expect(stealthAt).toBeGreaterThan(battleAt);
-    expect(liveBranch.slice(stealthAt)).not.toContain('requestBattle');
+    // 金吾卫背刺仍算偷袭：进战首手改判我方先手 party；普通路径仍用 resolveEngagement 的原 initiative。
+    expect(requestBlock).toContain("initiative: backstab ? 'party' : target.engagement.initiative,");
+    expect(requestBlock).toContain("chase: target.engagement.reason === 'chase',");
   });
 
   it('被追上 → 敌方先手；? → 我方先手（team party）；! → 按速度（null）', () => {
     expect(WORLD).toContain("initiative: 'enemy',");
-    expect(WORLD).toContain('initiative: target.engagement.initiative,');
+    expect(WORLD).toContain("initiative: backstab ? 'party' : target.engagement.initiative,");
+    expect(WORLD).toContain("initiative: target.engagement.mode === 'stealth' ? 'party' : target.engagement.initiative,");
     expect(WORLD).toContain("chase: target.engagement.reason === 'chase',");
     expect(WORLD).toContain('chase: true,');
   });
@@ -154,7 +159,7 @@ describe('攻击结算唯一真值 resolveEngagement（瞄准反馈同源）', (
   });
 });
 
-describe('背刺 = 不进战斗 + 10 秒善变 + 无战斗经验 + 普通战利品直接入包', () => {
+describe('背刺 = 不进战斗 + 10 秒善变 + 无战斗经验 + 普通战利品直接入包（太监·幻影等软目标；金吾卫背刺进战）', () => {
   const finish = blockOf(WORLD, '  private finishBackstabLive(live: LiveEnemy): void {', '  private addCleared(');
 
   it('背刺成功：摘怪 → 写 cleared → 普通战利品直接入包 → 变身（不再 spawnLoot；不调 requestBattle / 不算经验）', () => {

@@ -21,7 +21,8 @@ import { CINING_ECHO } from '../explore/features/enemies/echo';
  * 10 秒善变 / 掌花太监 30 秒重刷 / 铜钥掉落 / 重映映影 / 房间换房归约 / 调试快照）都在
  * `src/explore/features/enemies/field-enemies.ts` 的通用 `FieldEnemies` 底座；
  * 这里只保留慈宁宫的构造签名、导出类型与能力配置：
- * - `disguise`：10 秒善变（慈宁宫式倒计时电子屏 / 全活怪背刺得伪装）；
+ * - `disguise`：10 秒善变（慈宁宫式倒计时电子屏 / 背刺太监·幻影、掌花太监得伪装；
+ *   金吾卫背刺进战·我方先手〔2027-01-01 与坤宁宫统一，`backstabEntersBattle`〕）；
  * - `respawn: single`：只有掌花太监 30 秒重刷；
  * - `flower-identity` / `key-carrier` / `echo`：掌花身份、双齿铜钥、漏窗重映；
  * - `reconcileRoomChange`：门/桥开关换房只 rebind 不重建。

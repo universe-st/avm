@@ -13,6 +13,7 @@ import {
   type CiningRevealInput,
 } from './cining-enemy-rules';
 import { clearKunningPatrol, tickKunningRespawns } from '../../app/kunning-state';
+import { backstabEntersBattle } from './stealth';
 
 /**
  * 坤宁宫敌人纯规则（无 Phaser）。
@@ -54,9 +55,9 @@ export function kunningPatrolLabel(def: PatrolDef): string {
   return kunningPatrolKind(def) === 'guard' ? '金吾卫' : '太监·幻影';
 }
 
-/** 背刺判定：只有太监·幻影会直接变伪装；金吾卫背刺按战斗处理。 */
+/** 背刺判定：只有太监·幻影会直接变伪装；金吾卫背刺进战（与慈宁宫共用 `backstabEntersBattle`）。 */
 export function kunningBackstabGivesDisguise(kind: KunningEnemyKind): boolean {
-  return kind === 'eunuch';
+  return kind === 'eunuch' && !backstabEntersBattle(kind);
 }
 
 // ------------------------------------------------------------------ 10 秒伪装

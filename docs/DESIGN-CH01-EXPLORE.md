@@ -884,6 +884,7 @@ type KitchenEvent =
 - 跟踪中按攻击键（K / 底部攻击槽 / `attack()`）是**只出跟踪目标的背刺**（2027-01-01 修正）：`ExploreScene.attack()` 用 `canBackstabTracked(tracked, player, tileSize)`（= `canBackstab()` 同一判定：背后 120°、≤1.2 格、`patrol`/`suspicious` 且 alert < 0.6）做闸门。尚未走到可偷袭位置（仍在 1.2 格外的走近途中，或目标状态刚变化）→ 只弹提示「还差半步——贴到背后再动手。」、**不出手、不切换普通攻击、不进战斗**，跟踪保持 `active` 继续跟随；到位 → 先 `performAttack()`（此时控制器仍锁定跟踪目标）再 `cancelTracking('attack')`。非跟踪状态下的攻击入口与结算不变。
 - 跟踪目标同步给控制器：`ExploreScene.syncTrackFocus()`（每帧 `syncTrack` / `cancelTracking` 调用）→ `ExploreEnemyHudView.setTrackTarget(id|null)`。`FieldEnemies`（`trackFocusId`，`resolveTarget()` 优先它且须在 `ATTACK_RANGE_TILES` 内）与御膳房 `KitchenSceneCore`（`trackFocusId`，`findAttackTarget()` 优先它）都让攻击锁定反馈、`attackLabel`/`attackState` 与按攻击键的结算落在跟踪目标上，旁边有更近的其它敌人也不会被抢走目标。
 - 跟踪期间其他敌人完全照常：巡逻、视野、警觉累积、`suspicious`（`?`）、`chase`（`!`）、`callForHelp`、追击、近身进战都走原逻辑，不因玩家在跟踪而隐身或免检。
+- 金吾卫背刺进战（2027-01-01 用户口径「统一吧，金吾卫背刺进战」）：唯一真值 `backstabEntersBattle(kind)`（`src/map/core/stealth.ts`，`kind === 'guard'`）。满足背刺条件的金吾卫在慈宁宫单挑策略（`attackStyle: 'single'`）与坤宁宫群攻策略（`attackStyle: 'group'`）都仍显示「偷袭」，但按下后进入遭遇战并 `initiative: 'party'`（我方先手）、`chase: false`；慈宁宫持钥金吾卫 `keyHolder: true`、`clearedIds: ['key']`，战胜直接登记双齿铜钥。只有太监·幻影等软目标背刺直接得手（慈宁宫 10 秒伪装 / 坤宁宫 10 秒太监伪装），不进战。护栏 `test/backstab-guard-battle.test.ts`。
 
 ### 16.4 HUD / 键位 / 接线
 

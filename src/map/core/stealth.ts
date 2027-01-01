@@ -79,6 +79,21 @@ export function resolveEngagement(input: EngagementInput): Engagement {
   return { mode: 'battle', initiative: 'party', reason: 'proactive' };
 }
 
+/**
+ * 背刺是否进战（2027-01-01 用户口径：「统一吧，金吾卫背刺进战」）。
+ *
+ * 金吾卫（`guard`）是硬目标：即使满足 `canBackstab()`（背后 120°、≤1.2 格、未警觉），
+ * 按下攻击也不走「背刺直接得手 / 掉伪装」分支，而是进入遭遇战——仍是偷袭，我方先手
+ * （`initiative: 'party'`）；若同伴有正在追击的，一起带入（群攻策略）。
+ * 其余敌人（太监·幻影等）背刺直接得手、不进战斗（慈宁宫得 10 秒伪装，坤宁宫得太监伪装）。
+ *
+ * 慈宁宫（`attackStyle: 'single'`）与坤宁宫（`attackStyle: 'group'`）共用这一条唯一真值，
+ * 不要再在地图包装或策略里各写一份 kind 判断。
+ */
+export function backstabEntersBattle(kind: string): boolean {
+  return kind === 'guard';
+}
+
 /** 主动攻击的搜索半径（像素）。 */
 export function attackRangePx(tileSize: number): number {
   return ATTACK_RANGE_TILES * Math.max(1, tileSize);

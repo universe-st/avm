@@ -17,7 +17,8 @@ import {
  *
  * 主体逻辑全部在 `src/explore/features/enemies/field-enemies.ts` 的通用 `FieldEnemies`：
  * - 太监·幻影背刺 → 直接得 10 秒太监伪装（不掉落、不进战斗），伪装期间普通巡逻不认破；
- * - 金吾卫背刺 / 正面攻击 / `?` / `!` / 被追上 → 按 `resolveEngagement()` 进普通遭遇战；
+ * - 金吾卫背刺（我方先手）/ 正面攻击 / `?` / `!` / 被追上 → 按 `resolveEngagement()` 进普通遭遇战
+ *   （金吾卫背刺进战与慈宁宫共用 `backstabEntersBattle()`，2027-01-01 统一）；
  * - 被清除 → `clearKunningPatrol` 写 `cleared` + 30 秒重刷倒计时（`tickKunningRespawns`）；
  * - 蒋妃形态：全部巡逻停步、收枪、垂首让路（不动/不追/不致警觉/不触发战斗）、攻击键隐藏；
  * - 养心殿偏门 2 名剧情哨兵站岗（1-B / 1-C / 6-A 由场景按距离与状态触发）。

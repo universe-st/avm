@@ -53,6 +53,7 @@ import { PatrolUnit, type PatrolPhase } from '../../../map/core/patrol';
 import { CINING_ENEMY_FOOT } from '../../../map/player-foot';
 import {
   ATTACK_RANGE_TILES,
+  backstabEntersBattle,
   resolveEngagement,
   stealthCountdownCritical,
   type Engagement,
@@ -683,25 +684,29 @@ export class FieldEnemies<R> {
     }
     const live = target.live;
     if (!live) return;
-    if (target.engagement.mode !== 'stealth') {
-      // 普通/先手/遭遇攻击：先播冲刺 + 刺击帧条（命中帧红闪/火花），收势后再请求进战斗。
-      // 战况在出手这一刻按原位置/朝向算好（与旧同步实现逐字一致）：冲刺会把玩家挪到目标身旁，
-      // 若收势后才取 `battlePoint()`，战败返场落点会被冲刺位置带偏。
-      const request = this.options.battle.buildRequest({
-        chasers: 1,
-        kinds: [live.spec.kind],
-        initiative: target.engagement.initiative,
-        chase: target.engagement.reason === 'chase',
-        keyHolder: live.spec.keyCarrier,
-        clearedIds: [live.spec.id],
-        point: this.battlePoint(),
-      });
-      this.playStrike(live, null, () => {
-        this.requestBattle(request);
-      });
+    const backstab = target.engagement.mode === 'stealth';
+    if (backstab && !backstabEntersBattle(live.spec.kind)) {
+      // 软目标（太监·幻影等）背刺直接得手：摘怪 / 直接入包 / 10 秒伪装，不进战斗。
+      this.playStrike(live, null, () => this.finishBackstabLive(live));
       return;
     }
-    this.playStrike(live, null, () => this.finishBackstabLive(live));
+    // 普通/先手/遭遇攻击，以及金吾卫（guard）背刺进战：
+    // 先播冲刺 + 刺击帧条（命中帧红闪/火花），收势后再请求进战斗。
+    // 战况在出手这一刻按原位置/朝向算好（与旧同步实现逐字一致）：冲刺会把玩家挪到目标身旁，
+    // 若收势后才取 `battlePoint()`，战败返场落点会被冲刺位置带偏。
+    // 金吾卫背刺仍算偷袭：我方先手（party），chase 只认原追击原因。
+    const request = this.options.battle.buildRequest({
+      chasers: 1,
+      kinds: [live.spec.kind],
+      initiative: backstab ? 'party' : target.engagement.initiative,
+      chase: target.engagement.reason === 'chase',
+      keyHolder: live.spec.keyCarrier,
+      clearedIds: [live.spec.id],
+      point: this.battlePoint(),
+    });
+    this.playStrike(live, null, () => {
+      this.requestBattle(request);
+    });
   }
 
   /**
@@ -2205,6 +2210,7 @@ export class FieldEnemies<R> {
     const live = target.live;
     if (!live) return;
     if (target.engagement.mode === 'stealth'
+      && !backstabEntersBattle(live.spec.kind)
       && this.options.disguise?.backstabGivesDisguise?.(live.spec.kind) === true) {
       this.playStrike(live, null, () => this.finishEunuchBackstab(live));
       return;
