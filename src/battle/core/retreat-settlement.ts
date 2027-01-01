@@ -28,7 +28,9 @@ export function settleBattleRetreat(
   };
 
   const party = next.party.map((character) => {
-    const outcome = state.party.find((unit) => unit.id === character.id) ?? state.party[0];
+    // 只按 id 匹配；缺失时保持该角色原 HP（旧实现回退 state.party[0] 会把 0 号位 HP 写给别人）。
+    // 与 `settleBattle`（rpg/run-state.ts）同一口径。
+    const outcome = state.party.find((unit) => unit.id === character.id);
     if (!outcome) return character;
     const maxHp = maxHpForCharacter(next, character);
     const hp = Math.max(1, Math.min(maxHp, Math.floor(outcome.hp)));

@@ -57,7 +57,7 @@ import { shouldTriggerKunningEdictRejected } from '../world/kunning-script-cues'
 import {
   buildLinesOnlySteps,
   KunningBeatTimeline,
-  KUNNING_CUE_TIMING,
+  kunningCueTiming,
   type KunningTimelineDirective,
 } from '../world/kunning-beat-timeline';
 import {
@@ -86,7 +86,7 @@ import {
   setKunningExplored,
   type KunningState,
 } from '../app/kunning-state';
-import type { RunStateV1 } from '../rpg/run-state';
+import { normalizeRunState, type RunStateV1 } from '../rpg/run-state';
 import {
   KUNNING_MAP_TEXTURE_KEY,
   kunningAreaMapDrawSpec,
@@ -443,10 +443,9 @@ export abstract class KunningSceneCore extends ExploreScene<
     const carry = this.returnData?.carry ?? (isRecord(this.carry) ? this.carry : null);
     if (!isRecord(carry)) return null;
     const run = carry.run;
-    if (isRecord(run) && typeof run.version === 'number') {
-      return run as unknown as RunStateV1;
-    }
-    return null;
+    // 走白名单规整而不是 `version` 类型断言：缺 inventory/party 的脏 carry 不能原样写进 FieldBag
+    // （预览路径 `bag.write(carryRun)` 不经过 adoptRunState 的 normalize）。
+    return isRecord(run) ? normalizeRunState(run) : null;
   }
 
   protected override initMapState(): void {
@@ -1829,7 +1828,7 @@ export abstract class KunningSceneCore extends ExploreScene<
    * - reduced-motion 口径：不播连续走位，直接在落点就位面向玩家（无 tween / 无中途闪现）。
    */
   private startJiangfeiRunSequence(): void {
-    const timing = KUNNING_CUE_TIMING[KUNNING_CUES.jiangfeiRun] ?? { holdMs: 4800, reducedHoldMs: 350 };
+    const timing = kunningCueTiming(KUNNING_CUES.jiangfeiRun);
     this.jiangfeiRunStaged = false;
     this.jiangfeiRunMeet = null;
     this.jiangfeiWalk = null;

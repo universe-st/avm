@@ -118,7 +118,8 @@ describe('标记接线：场上演员 / 伪装替身共用同一支笔', () => {
     expect(disguise).toContain("markerRole: 'flower' | null = null,");
     expect(disguise).toContain("this.roleMarker = scene.add.graphics().setDepth(characterDepth(0, this.mapHeight));");
     expect(disguise).toContain("drawCiningRoleMarker(this.roleMarker, 'flower');");
-    expect(disguise).toContain('this.roleMarker?.setPosition(position.x, position.y)');
+    expect(disguise).toContain('this.roleMarker.setPosition(position.x, position.y)');
+    expect(disguise).toContain('setDepthIfChanged(this.roleMarker, depth)');
     // 邮件 277 第 2 条：beginDisguise(source) 把掌花标记算好交给 beginDisguiseIdentity；
     // 剧情赐予的太监善变传 markerRole=null（不是掌花太监，不挂缺角金花）。
     expect(world).toContain("this.beginDisguiseIdentity(source.id, source.kind, source.role === 'flower' ? 'flower' : null);");

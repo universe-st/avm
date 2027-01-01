@@ -110,6 +110,8 @@ interface Voice {
 class CiningSoundGraph {
   private noiseBuffer: AudioBuffer | null = null;
   private bed: AmbientBed | null = null;
+  /** stopBed() 淡出后延迟停源的 setTimeout 句柄（dispose 时统一 clearTimeout）。 */
+  private readonly bedStopTimers = new Set<ReturnType<typeof setTimeout>>();
   private analyser: AnalyserNode | null = null;
   private voices = 0;
   private disposed = false;
@@ -231,8 +233,7 @@ class CiningSoundGraph {
     } catch {
       // 参数已经不可用（context 关闭），后面照旧 stop/disconnect。
     }
-    // 淡出窗口结束后再停源；用 setTimeout 而不是 scene.time，避免宿主场景先 shutdown。
-    setTimeout(() => {
+    const stopNodes = (): void => {
       for (const node of [bed.body, bed.leaves, bed.bodyLfo, bed.leafLfo]) {
         try {
           node.stop();
@@ -245,7 +246,18 @@ class CiningSoundGraph {
       } catch {
         // 已断开。
       }
+    };
+    // 已 dispose（上下文即将/已经关闭）时立刻停源，不留悬挂定时器。
+    if (this.disposed) {
+      stopNodes();
+      return;
+    }
+    // 淡出窗口结束后再停源；用 setTimeout 而不是 scene.time，避免宿主场景先 shutdown。
+    const timer = setTimeout(() => {
+      this.bedStopTimers.delete(timer);
+      stopNodes();
     }, 180);
+    this.bedStopTimers.add(timer);
   }
 
   /**
@@ -570,10 +582,12 @@ class CiningSoundGraph {
   /** 断开全部节点（场景切换/宿主销毁）。 */
   dispose(): void {
     if (this.disposed) return;
-    this.disposed = true;
     for (const cleanup of [...this.activeVoices]) cleanup();
     this.activeVoices.clear();
+    this.disposed = true;
     this.stopBed();
+    for (const timer of this.bedStopTimers) clearTimeout(timer);
+    this.bedStopTimers.clear();
     try {
       this.analyser?.disconnect();
     } catch {

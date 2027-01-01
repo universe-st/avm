@@ -300,7 +300,7 @@ describe('4-B 蒋妃步行：场景接线源码护栏', () => {
 
   it('startJiangfeiRunSequence 用纯逻辑动线从内门起点规划；updateCueAnimations 逐帧采样推进', () => {
     const startFn = scene.slice(scene.indexOf('private startJiangfeiRunSequence'), scene.indexOf('private updateJiangfeiWalk'));
-    expect(startFn).toContain('KUNNING_CUE_TIMING[KUNNING_CUES.jiangfeiRun]');
+    expect(startFn).toContain('kunningCueTiming(KUNNING_CUES.jiangfeiRun)');
     expect(startFn).toContain('planJiangfeiWalk(this.room');
     expect(startFn).toContain('fromTile: startTile');
     expect(startFn).toContain('from: doorStep');

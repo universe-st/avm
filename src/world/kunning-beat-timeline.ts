@@ -37,6 +37,9 @@ interface CueTiming {
   readonly reducedHoldMs: number;
 }
 
+/** 蒋妃步行出场拍的唯一时长真值（正常步行时长 / reduced 短拍），场景走位也从此取。 */
+export const KUNNING_JIANGFEI_RUN_TIMING: CueTiming = { holdMs: 4800, reducedHoldMs: 350 };
+
 /** 各 cue 分镜自然停留时长（reduced-motion 缩短停留，但状态和剧情不丢）。 */
 export const KUNNING_CUE_TIMING: Readonly<Partial<Record<KunningCue, CueTiming>>> = {
   [KUNNING_CUES.edictCloseup]: { holdMs: 360, reducedHoldMs: 120 },
@@ -53,7 +56,7 @@ export const KUNNING_CUE_TIMING: Readonly<Partial<Record<KunningCue, CueTiming>>
   // 4-B 蒋妃从正殿内门一路走到玩家面前（邮件 uid=296）：正常模式整拍都是连续步行
   // （起步停顿 300ms + 走位 + 拍尾余量 120ms = holdMs，见 `kunning-jiangfei-walk.ts`），
   // reduced 模式不播走位、直接在落点就位，仍保留 350ms 的短拍。
-  [KUNNING_CUES.jiangfeiRun]: { holdMs: 4800, reducedHoldMs: 350 },
+  [KUNNING_CUES.jiangfeiRun]: KUNNING_JIANGFEI_RUN_TIMING,
   [KUNNING_CUES.jiangfeiFreeze]: { holdMs: 750, reducedHoldMs: 220 },
   [KUNNING_CUES.guardsRush]: { holdMs: 1500, reducedHoldMs: 350 },
   [KUNNING_CUES.bossTransform]: { holdMs: 4300, reducedHoldMs: 900 },
@@ -72,6 +75,13 @@ export const KUNNING_CUE_TIMING: Readonly<Partial<Record<KunningCue, CueTiming>>
 export const KUNNING_BEAT_HOLD_OVERRIDES: Readonly<Record<string, CueTiming>> = {
   'edictPile-cue-pages': { holdMs: 420, reducedHoldMs: 120 },
 };
+
+const DEFAULT_CUE_TIMING: CueTiming = { holdMs: 450, reducedHoldMs: 140 };
+
+/** 取某 cue 的停留时长唯一入口（缺失时统一回落默认拍长，不再由调用方各写一份魔法数）。 */
+export function kunningCueTiming(cue: KunningCue): CueTiming {
+  return KUNNING_CUE_TIMING[cue] ?? DEFAULT_CUE_TIMING;
+}
 
 function timingForBeat(cue: KunningCue, beatId: string): CueTiming {
   return (

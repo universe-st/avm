@@ -8,6 +8,22 @@ export type { PortraitSide } from './portrait-metrics';
 
 /** 渐隐立绘贴图的前缀：`__avm.portrait.fade.<原 key>`（按需生成一张，全项目复用）。 */
 const FADE_TEXTURE_PREFIX = '__avm.portrait.fade.';
+/** 引用计数：同一张渐隐贴图可被多个存活的 PortraitLayer 复用；全部释放后从 TextureManager 移除。 */
+const fadedTextureRefs = new Map<string, number>();
+
+function retainFadedTexture(derived: string): void {
+  fadedTextureRefs.set(derived, (fadedTextureRefs.get(derived) ?? 0) + 1);
+}
+
+function releaseFadedTexture(scene: Phaser.Scene, derived: string): void {
+  const next = (fadedTextureRefs.get(derived) ?? 1) - 1;
+  if (next > 0) {
+    fadedTextureRefs.set(derived, next);
+    return;
+  }
+  fadedTextureRefs.delete(derived);
+  if (scene.textures.exists(derived)) scene.textures.remove(derived);
+}
 
 /**
  * 底边向上渐隐的高度占比（源图高的下面这一截；再往下完全透明）。
@@ -89,6 +105,8 @@ export class PortraitLayer {
   private shadow: Phaser.GameObjects.Image | null = null;
   private key: string | null = null;
   private breathTween: Phaser.Tweens.Tween | null = null;
+  /** 本层引用过的派生渐隐贴图（destroy 时逐一释放引用，避免每换一个说话人/尺寸就永久多一张 0.4MB 画布）。 */
+  private readonly fadeTextures = new Set<string>();
 
   constructor(scene: Phaser.Scene, reduced: boolean) {
     this.scene = scene;
@@ -97,6 +115,15 @@ export class PortraitLayer {
 
   get currentKey(): string | null {
     return this.key;
+  }
+
+  private fadedTexture(key: string, width: number, height: number): string {
+    const derived = ensureFadedTexture(this.scene, key, width, height);
+    if (derived.startsWith(FADE_TEXTURE_PREFIX) && !this.fadeTextures.has(derived)) {
+      this.fadeTextures.add(derived);
+      retainFadedTexture(derived);
+    }
+    return derived;
   }
 
   /**
@@ -118,7 +145,7 @@ export class PortraitLayer {
 
     if (options.soft === true && this.image) {
       const image = this.image;
-      image.setTexture(ensureFadedTexture(this.scene, key, metrics.width, metrics.height));
+      image.setTexture(this.fadedTexture(key, metrics.width, metrics.height));
       image.setDisplaySize(metrics.width, metrics.height);
       image.setPosition(metrics.anchorX, metrics.baseY);
       image.setFlipX(side === 'left');
@@ -152,7 +179,7 @@ export class PortraitLayer {
       .image(
         metrics.anchorX,
         metrics.baseY,
-        ensureFadedTexture(this.scene, key, metrics.width, metrics.height),
+        this.fadedTexture(key, metrics.width, metrics.height),
       )
       .setOrigin(0.5, 1)
       // 屏幕层：**不随相机滚动**。御膳房的相机会跟着玩家走，没这行立绘会被滚出画面
@@ -221,6 +248,8 @@ export class PortraitLayer {
       this.shadow = null;
     }
     this.key = null;
+    for (const derived of this.fadeTextures) releaseFadedTexture(this.scene, derived);
+    this.fadeTextures.clear();
   }
 
   /** 站立时的呼吸：2px 上下，避免人物像一张贴纸。 */

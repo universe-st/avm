@@ -50,7 +50,7 @@ import {
   type CiningReturnData,
   type CiningState,
 } from './cining-context';
-import type { RunStateV1 } from '../rpg/run-state';
+import { normalizeRunState, type RunStateV1 } from '../rpg/run-state';
 import { makeCiningCarry, setCiningExplored } from '../app/cining-state';
 import { buildCiningHud, ciningSlots } from '../ui/cining-hud';
 import { CINING_MAP_TEXTURE_KEY, ciningAreaMapDrawSpec } from '../ui/cining-map';
@@ -327,7 +327,10 @@ export class Ch01CiningScene extends ExploreScene<
   // ------------------------------------------------------------------ ExploreScene 钩子：状态/入口
 
   protected override initMapState(): void {
-    if (this.preview && isCiningSceneCarry(this.carry) && this.carry.run) this.bag.write(this.carry.run);
+    if (this.preview && isCiningSceneCarry(this.carry) && this.carry.run) {
+      const run = normalizeRunState(this.carry.run);
+      if (run) this.bag.write(run);
+    }
     const carried = this.carry ? this.bag.adoptCiningCarry(this.carry) : null;
     // C5：`bag.cining()` 每次返回新对象 —— 只在进入时取一次，之后只改这一份工作副本。
     this.state = carried ?? this.bag.cining();

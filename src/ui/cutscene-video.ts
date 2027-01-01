@@ -43,6 +43,8 @@ export function playCutsceneVideo(
   let finished = false;
   let surface: VideoSurfaceHandle | null = null;
   let fallbackTimer: Phaser.Time.TimerEvent | null = null;
+  /** 400ms 兜底触发的 6s 二次等待定时器（跳过/结束时一起清掉，不留悬挂回调）。 */
+  let stallTimer: Phaser.Time.TimerEvent | null = null;
 
   const canvas = scene.game.canvas;
   const prevPosition = canvas.style.position;
@@ -58,6 +60,8 @@ export function playCutsceneVideo(
     finished = true;
     fallbackTimer?.remove();
     fallbackTimer = null;
+    stallTimer?.remove();
+    stallTimer = null;
     surface?.destroy();
     surface = null;
     restoreCanvas();
@@ -97,7 +101,8 @@ export function playCutsceneVideo(
     if (finished || !surface) return;
     if (!surface.element.paused) return;
     // 先交给 video-surface 的静音重试；再等 6 秒仍不动就放行。
-    scene.time.delayedCall(6000, () => {
+    stallTimer = scene.time.delayedCall(6000, () => {
+      stallTimer = null;
       if (finished) return;
       if (surface?.element.paused === true) finish('error');
     });

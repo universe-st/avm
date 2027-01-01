@@ -46,6 +46,8 @@ export class AudioDirector {
       this.releaseBlips();
       // 兜底：场景退出/restart 一律停掉循环音，别再依赖每个场景记得手写 stop。
       this.stopAllLoops();
+      // 不再持有已 shutdown 的 Scene（下一次 attach 之前没有宿主，playSfx/playTypeBlip 会安全空转）。
+      this.scene = null;
     });
   }
 
