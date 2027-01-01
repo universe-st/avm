@@ -1,30 +1,84 @@
 {
-  "note": "邮件 uid=297 朝向修正：sprite 转圈视频的旋转不是匀速（前后有静止头/尾帧），默认等间隔取帧 [0,4,8,...28] 会把 left/right 与斜向配错。这里按 turn.mp4 逐帧人工核对后指定每个方向对应的 32 等分帧序号（0..31，f{idx+1}.png）。",
+  "note": "邮件 uid=297 朝向修正 + 追加反馈「太监修正之后和原来不是一样吗？」：sprite 转圈视频的旋转不是匀速（前后有静止头/尾帧），默认等间隔取帧 [0,4,8,...28] 会把 left/right 与斜向配错。按 turn.mp4 逐帧人工核对后指定每个方向对应的 32 等分帧序号（0..31，f{idx+1}.png）。金吾卫 turn.mp4 是完整双向转圈（有真实朝左/朝右帧）；太监 turn.mp4 只朝屏幕右侧转过去再转回来（帧 9–14 朝右、16–19 背面、20–23 仍朝右、24→0 回正面），32 帧里没有任何朝左帧——所以 down_left / left / up_left 三个方向取对应朝右帧后做水平镜像（mirror:true，mirrorOf 记录来源方向），其余方向直取真实帧。",
   "source": {
-    "projects": { "guard": "pmycgat59be4e92", "eunuch": "pmycgat5j991f28" },
+    "projects": {
+      "guard": "pmycgat59be4e92",
+      "eunuch": "pmycgat5j991f28"
+    },
     "video": "~/.dsh/game-material-master/projects/<pid>/videos/turn.mp4",
     "durationSeconds": 5.175,
     "frameCount": 32,
     "extract": "ffmpeg -i turn.mp4 -vf fps=32/5.175 -frames:v 32 f%02d.png（f01=idx0）"
   },
   "guard": {
-    "down": 0,
-    "down_left": 7,
-    "left": 10,
-    "up_left": 12,
-    "up": 15,
-    "up_right": 20,
-    "right": 21,
-    "down_right": 24
+    "down": {
+      "frame": 0,
+      "mirror": false
+    },
+    "down_left": {
+      "frame": 7,
+      "mirror": false
+    },
+    "left": {
+      "frame": 10,
+      "mirror": false
+    },
+    "up_left": {
+      "frame": 12,
+      "mirror": false
+    },
+    "up": {
+      "frame": 15,
+      "mirror": false
+    },
+    "up_right": {
+      "frame": 20,
+      "mirror": false
+    },
+    "right": {
+      "frame": 21,
+      "mirror": false
+    },
+    "down_right": {
+      "frame": 24,
+      "mirror": false
+    }
   },
   "eunuch": {
-    "down": 0,
-    "down_left": 24,
-    "left": 22,
-    "up_left": 20,
-    "up": 17,
-    "up_right": 14,
-    "right": 12,
-    "down_right": 10
+    "down": {
+      "frame": 0,
+      "mirror": false
+    },
+    "down_left": {
+      "frame": 10,
+      "mirror": true,
+      "mirrorOf": "down_right"
+    },
+    "left": {
+      "frame": 12,
+      "mirror": true,
+      "mirrorOf": "right"
+    },
+    "up_left": {
+      "frame": 14,
+      "mirror": true,
+      "mirrorOf": "up_right"
+    },
+    "up": {
+      "frame": 17,
+      "mirror": false
+    },
+    "up_right": {
+      "frame": 14,
+      "mirror": false
+    },
+    "right": {
+      "frame": 12,
+      "mirror": false
+    },
+    "down_right": {
+      "frame": 10,
+      "mirror": false
+    }
   }
 }

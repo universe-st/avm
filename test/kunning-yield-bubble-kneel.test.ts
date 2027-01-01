@@ -29,6 +29,7 @@ const BUBBLE_SRC = read('src/ui/yield-bubble.ts');
 const BUNDLES_SRC = read('src/assets/bundles.ts');
 const KEYS_SRC = read('src/assets/keys.ts');
 const SCENE_CORE_SRC = read('src/world/kunning-scene-core.ts');
+const IMPORTER_SRC = read('tools/import-kunning-kneel-stills.py');
 
 /** 旧让路文字字面量：任何代码文件都不许再出现（不扫剧本/注释类文件）。 */
 const FORBIDDEN = ['躬身让路', '停步让路'];
@@ -51,6 +52,8 @@ interface KneelDirMetrics {
   readonly key: string;
   readonly url: string;
   readonly turnFrameIndex?: number;
+  readonly mirrored?: boolean;
+  readonly mirrorOf?: string;
   readonly width: number;
   readonly height: number;
   readonly figureWidth: number;
@@ -63,7 +66,7 @@ interface KneelDirMetrics {
 interface KneelManifest {
   readonly generator: Record<string, unknown>;
   readonly canvas: { readonly width: number; readonly height: number; readonly bottom: number; readonly centerX: number };
-  readonly turnFrameMap?: Record<string, Record<string, number>>;
+  readonly turnFrameMap?: Record<string, Record<string, number | { readonly frame: number; readonly mirror?: boolean; readonly mirrorOf?: string }>>;
   readonly kinds: Record<KunningKneelCastId, {
     readonly standingHeadWidth: number;
     readonly kneelHeadWidth: number;
@@ -347,33 +350,57 @@ describe('跪迎素材：key / bundle / 画布尺寸 / 帧数 / 脚底基准', (
     }
   });
 
-  it('朝向映射修正（uid=297 追加反馈）：按 turn-map.json 从 32 帧人工核对取图，left/right 不再配反', () => {
+  it('朝向映射修正（uid=297 + 追加反馈）：真实帧取图 + 太监无朝左帧的左向水平镜像', () => {
     const m = manifest();
     expect(m.turnFrameMap).toBeDefined();
     const map = JSON.parse(read('assets-src/kunning/kneel/turn-map.json')) as Record<string, unknown>;
+    const snakeOf = (dir: string): string => dir.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`);
+    const specOf = (kind: 'guard' | 'eunuch', snake: string): { frame: number; mirror: boolean; mirrorOf?: string } => {
+      const raw = (map[kind] as Record<string, unknown>)[snake];
+      if (typeof raw === 'number') return { frame: raw, mirror: false };
+      const o = raw as { frame?: number; mirror?: boolean; mirrorOf?: string } | undefined;
+      if (!o || typeof o.frame !== 'number') throw new Error(`turn-map.json 缺 ${kind} ${snake} 帧号`);
+      return { frame: o.frame, mirror: o.mirror === true, ...(o.mirrorOf ? { mirrorOf: o.mirrorOf } : {}) };
+    };
     for (const kind of ['guard', 'eunuch'] as const) {
       const entry = m.kinds[kind];
-      const expected = map[kind] as Record<string, number>;
-      expect(expected).toBeDefined();
-      const used = new Set<number>();
+      const pairs = new Set<string>();
       for (const dir of KUNNING_KNEEL_CAST_DIRS) {
-        const snake = dir.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`);
+        const snake = snakeOf(dir);
+        const s = specOf(kind, snake);
         const d = entry.dirs[snake]!;
-        expect(d.turnFrameIndex, `${kind} ${dir} 必须记录来源帧`).toBe(expected[snake]);
-        used.add(Number(d.turnFrameIndex));
+        expect(d.turnFrameIndex, `${kind} ${dir} 必须记录来源帧`).toBe(s.frame);
+        expect(d.mirrored === true, `${kind} ${dir} 的镜像标记必须写进 manifest`).toBe(s.mirror);
+        if (s.mirror) expect(d.mirrorOf, `${kind} ${dir} 必须记录镜像来源方向`).toBe(s.mirrorOf);
+        // 同帧 + 同镜像才算复用；8 个方向的（帧号, 镜像）组合互不相同
+        pairs.add(`${s.frame}:${s.mirror}`);
       }
-      // 8 个方向必须来自 8 张不同的转圈帧（旧 bug 默认等间隔取帧会出现多张正面/方向颠倒）
-      expect(used.size).toBe(8);
-      // 锁定人工核对结果：金吾卫 left=idx10 / right=idx21，太监 left=idx22 / right=idx12，正面=idx0
-      expect(expected.down).toBe(0);
-      if (kind === 'guard') {
-        expect(expected['left']).toBe(10);
-        expect(expected['right']).toBe(21);
-      } else {
-        expect(expected['left']).toBe(22);
-        expect(expected['right']).toBe(12);
-      }
-      expect(entry.dirs['left']!.turnFrameIndex).not.toBe(entry.dirs['right']!.turnFrameIndex);
+      expect(pairs.size).toBe(8);
     }
+    // 金吾卫 turn.mp4 是完整双向转圈：8 向全是真实帧，left=10 / right=21，正反都在
+    for (const dir of KUNNING_KNEEL_CAST_DIRS) {
+      expect(specOf('guard', snakeOf(dir)).mirror).toBe(false);
+    }
+    expect(specOf('guard', 'left')).toMatchObject({ frame: 10, mirror: false });
+    expect(specOf('guard', 'right')).toMatchObject({ frame: 21, mirror: false });
+    // 太监 turn.mp4 只向右转再转回：32 帧里没有朝左帧（旧版 left=idx22 与 right=idx12 实际都朝右，所以「修正后」看起来和原来一样）。
+    // 现在 right=12 真帧；left 必须水平镜像自 right（同帧 12，mirror:true），不再拿 idx22 那种同样朝右的帧充数。
+    expect(specOf('eunuch', 'right')).toMatchObject({ frame: 12, mirror: false });
+    expect(specOf('eunuch', 'left')).toMatchObject({ frame: 12, mirror: true, mirrorOf: 'right' });
+    for (const [l, r] of [['down_left', 'down_right'], ['left', 'right'], ['up_left', 'up_right']] as const) {
+      expect(specOf('eunuch', l)).toMatchObject({ frame: specOf('eunuch', r).frame, mirror: true, mirrorOf: r });
+      const ld = m.kinds.eunuch.dirs[l]!;
+      const rd = m.kinds.eunuch.dirs[r]!;
+      expect(ld.turnFrameIndex).toBe(rd.turnFrameIndex);
+      expect(ld.mirrored).toBe(true);
+      expect(rd.mirrored).not.toBe(true);
+      // 实物：左右两张成品 PNG 都存在且不是同一字节（镜像后方向相反）
+      expect(readFileSync(resolve(process.cwd(), `public/assets/img/character/kunning/kneel/eunuch_${l}.png`))
+        .equals(readFileSync(resolve(process.cwd(), `public/assets/img/character/kunning/kneel/eunuch_${r}.png`)))).toBe(false);
+    }
+    // 机制护栏：importer 必须按 mirror 标记真正做水平翻转，并把 mirrored / mirrorOf 写进清单
+    expect(IMPORTER_SRC).toContain('rgba = np.ascontiguousarray(rgba[:, ::-1, :])');
+    expect(IMPORTER_SRC).toContain('"mirrored": mirror');
+    expect(IMPORTER_SRC).toContain('"mirrorOf": mirror_of');
   });
 });

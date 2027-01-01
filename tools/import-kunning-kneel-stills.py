@@ -113,10 +113,24 @@ def load_keyed(path: Path) -> np.ndarray:
 
 
 def load_turn_map() -> dict:
-    """朝向 → 32 等分帧序号（人工按 turn.mp4 核对，见 turn-map.json）。"""
+    """朝向 → 32 等分帧序号 / 水平镜像（人工按 turn.mp4 核对，见 turn-map.json）。"""
     if not TURN_MAP_PATH.is_file():
         raise SystemExit(f"缺少朝向帧映射：{TURN_MAP_PATH}")
     return json.loads(TURN_MAP_PATH.read_text(encoding="utf-8"))
+
+
+def parse_dir_spec(spec) -> tuple[int, bool, str | None]:
+    """turn-map.json 的单向规格：兼容旧的纯帧号，也支持 {frame, mirror?, mirrorOf?}。
+
+    太监 turn.mp4 只向右转、没有朝左帧，所以 left 类方向必须显式标 mirror:true，
+    从对应朝右帧水平镜像派生（manifest 会记录 mirrored / mirrorOf，护栏锁定）。
+    """
+    if isinstance(spec, dict):
+        frame = int(spec["frame"])
+        mirror = spec.get("mirror", False) is True
+        mirror_of = spec.get("mirrorOf")
+        return frame, mirror, (str(mirror_of) if mirror_of else None)
+    return int(spec), False, None
 
 
 def ensure_turn_frames(kind: str, pid: str) -> None:
@@ -204,14 +218,26 @@ def main() -> None:
             raise SystemExit(f"找不到 sprite 项目图片目录：{img_dir}")
         ensure_turn_frames(kind, pid)
         frame_dir = TURN_FRAMES_DIR / kind
-        dir_frames: dict[str, int] = turn_map[kind]
+        dir_frames: dict = turn_map[kind]
         missing = [d for d in DIRECTIONS if d not in dir_frames]
         if missing:
             raise SystemExit(f"turn-map.json 缺少 {kind} 的方向：{missing}")
-        picked = [int(dir_frames[d]) for d in DIRECTIONS]
-        if len(set(picked)) != len(picked):
-            raise SystemExit(f"turn-map.json 的 {kind} 方向帧序号有重复：{dir_frames}")
-        front_path = frame_dir / f"f{int(dir_frames['down']) + 1:02d}.png"
+        specs = {d: parse_dir_spec(dir_frames[d]) for d in DIRECTIONS}
+        # 同帧 + 同镜像 才算重复；同帧一正一镜像（left 由 right 镜像）是预期的合法用法。
+        picked_pairs = [(idx, mirror) for idx, mirror, _ in specs.values()]
+        if len(set(picked_pairs)) != len(picked_pairs):
+            raise SystemExit(f"turn-map.json 的 {kind} 方向帧规格（帧号+镜像）有重复：{dir_frames}")
+        for d, (_, mirror, mirror_of) in specs.items():
+            if mirror and (not mirror_of or '.' in d or 'left' not in d):
+                raise SystemExit(f"turn-map.json 的 {kind} {d} 用了镜像但来源方向不合法：mirrorOf={mirror_of}")
+            if mirror_of:
+                src_dir = specs[mirror_of]
+                if src_dir[0] != specs[d][0]:
+                    raise SystemExit(f"turn-map.json 的 {kind} {d} 镜像来源帧号与 mirrorOf={mirror_of} 不一致")
+        down_idx, down_mirror, _ = specs["down"]
+        if down_mirror:
+            raise SystemExit(f"turn-map.json 的 {kind} 正面 down 不允许镜像")
+        front_path = frame_dir / f"f{down_idx + 1:02d}.png"
         if not front_path.is_file():
             raise SystemExit(f"找不到转圈正面帧：{front_path}")
         front = load_keyed(front_path)
@@ -227,19 +253,26 @@ def main() -> None:
             "dirs": {},
         }
         for out_dir, gmm_key in DIRECTIONS.items():
-            idx = int(dir_frames[out_dir])
+            idx, mirror, mirror_of = specs[out_dir]
             src = frame_dir / f"f{idx + 1:02d}.png"
             if not src.is_file():
                 raise SystemExit(f"缺少转圈帧：{src}")
             rgba = load_keyed(src)
+            if mirror:
+                rgba = np.ascontiguousarray(rgba[:, ::-1, :])
             canvas, metrics = fit_kneel(rgba, scale)
             out_name = f"{kind}_{out_dir}.png"
             out_path = OUT_DIR / out_name
             key = f"img.char.kunning.kneel_{kind}_{out_dir}"
             url = f"assets/img/character/kunning/kneel/{out_name}"
-            entry["dirs"][out_dir] = {"key": key, "url": url, "turnFrameIndex": idx, **metrics, "bytes": 0}
+            entry["dirs"][out_dir] = {
+                "key": key, "url": url, "turnFrameIndex": idx, "mirrored": mirror,
+                **({"mirrorOf": mirror_of} if mirror_of else {}),
+                **metrics, "bytes": 0,
+            }
             print(f"{kind:6s} {out_dir:10s} figure={metrics['figureWidth']}x{metrics['figureHeight']} "
-                  f"bottom={metrics['bboxBottom']} cx={metrics['bboxCenterX']} scale={scale:.4f} idx={idx}")
+                  f"bottom={metrics['bboxBottom']} cx={metrics['bboxCenterX']} scale={scale:.4f} idx={idx}"
+                  f"{' MIRROR←' + mirror_of if mirror else ''}")
             if args.apply:
                 canvas.save(out_path, optimize=True)
                 shutil.copyfile(src, GREEN_DIR / f"{kind}_{gmm_key}.png")

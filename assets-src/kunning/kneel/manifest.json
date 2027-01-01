@@ -33,6 +33,7 @@
           "key": "img.char.kunning.kneel_guard_down",
           "url": "assets/img/character/kunning/kneel/guard_down.png",
           "turnFrameIndex": 0,
+          "mirrored": false,
           "width": 224,
           "height": 400,
           "figureWidth": 214,
@@ -45,6 +46,7 @@
           "key": "img.char.kunning.kneel_guard_down_left",
           "url": "assets/img/character/kunning/kneel/guard_down_left.png",
           "turnFrameIndex": 7,
+          "mirrored": false,
           "width": 224,
           "height": 400,
           "figureWidth": 193,
@@ -57,6 +59,7 @@
           "key": "img.char.kunning.kneel_guard_left",
           "url": "assets/img/character/kunning/kneel/guard_left.png",
           "turnFrameIndex": 10,
+          "mirrored": false,
           "width": 224,
           "height": 400,
           "figureWidth": 165,
@@ -69,6 +72,7 @@
           "key": "img.char.kunning.kneel_guard_up_left",
           "url": "assets/img/character/kunning/kneel/guard_up_left.png",
           "turnFrameIndex": 12,
+          "mirrored": false,
           "width": 224,
           "height": 400,
           "figureWidth": 185,
@@ -81,6 +85,7 @@
           "key": "img.char.kunning.kneel_guard_up",
           "url": "assets/img/character/kunning/kneel/guard_up.png",
           "turnFrameIndex": 15,
+          "mirrored": false,
           "width": 224,
           "height": 400,
           "figureWidth": 191,
@@ -93,6 +98,7 @@
           "key": "img.char.kunning.kneel_guard_up_right",
           "url": "assets/img/character/kunning/kneel/guard_up_right.png",
           "turnFrameIndex": 20,
+          "mirrored": false,
           "width": 224,
           "height": 400,
           "figureWidth": 177,
@@ -105,6 +111,7 @@
           "key": "img.char.kunning.kneel_guard_right",
           "url": "assets/img/character/kunning/kneel/guard_right.png",
           "turnFrameIndex": 21,
+          "mirrored": false,
           "width": 224,
           "height": 400,
           "figureWidth": 162,
@@ -117,6 +124,7 @@
           "key": "img.char.kunning.kneel_guard_down_right",
           "url": "assets/img/character/kunning/kneel/guard_down_right.png",
           "turnFrameIndex": 24,
+          "mirrored": false,
           "width": 224,
           "height": 400,
           "figureWidth": 205,
@@ -136,6 +144,7 @@
           "key": "img.char.kunning.kneel_eunuch_down",
           "url": "assets/img/character/kunning/kneel/eunuch_down.png",
           "turnFrameIndex": 0,
+          "mirrored": false,
           "width": 224,
           "height": 400,
           "figureWidth": 179,
@@ -147,43 +156,50 @@
         "down_left": {
           "key": "img.char.kunning.kneel_eunuch_down_left",
           "url": "assets/img/character/kunning/kneel/eunuch_down_left.png",
-          "turnFrameIndex": 24,
+          "turnFrameIndex": 10,
+          "mirrored": true,
+          "mirrorOf": "down_right",
           "width": 224,
           "height": 400,
-          "figureWidth": 157,
-          "figureHeight": 275,
+          "figureWidth": 164,
+          "figureHeight": 274,
           "bboxBottom": 394,
           "bboxCenterX": 112,
-          "bytes": 58976
+          "bytes": 56621
         },
         "left": {
           "key": "img.char.kunning.kneel_eunuch_left",
           "url": "assets/img/character/kunning/kneel/eunuch_left.png",
-          "turnFrameIndex": 22,
+          "turnFrameIndex": 12,
+          "mirrored": true,
+          "mirrorOf": "right",
           "width": 224,
           "height": 400,
-          "figureWidth": 140,
-          "figureHeight": 278,
+          "figureWidth": 149,
+          "figureHeight": 276,
           "bboxBottom": 394,
           "bboxCenterX": 112,
-          "bytes": 56372
+          "bytes": 56406
         },
         "up_left": {
           "key": "img.char.kunning.kneel_eunuch_up_left",
           "url": "assets/img/character/kunning/kneel/eunuch_up_left.png",
-          "turnFrameIndex": 20,
+          "turnFrameIndex": 14,
+          "mirrored": true,
+          "mirrorOf": "up_right",
           "width": 224,
           "height": 400,
-          "figureWidth": 151,
-          "figureHeight": 282,
+          "figureWidth": 143,
+          "figureHeight": 280,
           "bboxBottom": 394,
           "bboxCenterX": 112,
-          "bytes": 57250
+          "bytes": 54904
         },
         "up": {
           "key": "img.char.kunning.kneel_eunuch_up",
           "url": "assets/img/character/kunning/kneel/eunuch_up.png",
           "turnFrameIndex": 17,
+          "mirrored": false,
           "width": 224,
           "height": 400,
           "figureWidth": 142,
@@ -196,6 +212,7 @@
           "key": "img.char.kunning.kneel_eunuch_up_right",
           "url": "assets/img/character/kunning/kneel/eunuch_up_right.png",
           "turnFrameIndex": 14,
+          "mirrored": false,
           "width": 224,
           "height": 400,
           "figureWidth": 143,
@@ -208,6 +225,7 @@
           "key": "img.char.kunning.kneel_eunuch_right",
           "url": "assets/img/character/kunning/kneel/eunuch_right.png",
           "turnFrameIndex": 12,
+          "mirrored": false,
           "width": 224,
           "height": 400,
           "figureWidth": 149,
@@ -220,6 +238,7 @@
           "key": "img.char.kunning.kneel_eunuch_down_right",
           "url": "assets/img/character/kunning/kneel/eunuch_down_right.png",
           "turnFrameIndex": 10,
+          "mirrored": false,
           "width": 224,
           "height": 400,
           "figureWidth": 164,
@@ -269,16 +288,16 @@
       "bytes": 58246
     },
     "assets/img/character/kunning/kneel/eunuch_down_left.png": {
-      "sha256": "e075ed57bd731d30a279d00054639bbf813a6306009e881e8fa60f40d99cefdc",
-      "bytes": 58976
+      "sha256": "8f3fc2bd40a306e748bf196fa8ef076dbd6ece0d0f92f7a62ebbee11687e37b5",
+      "bytes": 56621
     },
     "assets/img/character/kunning/kneel/eunuch_left.png": {
-      "sha256": "1903f87ace9cdc4895453ecb9777de4bb1d8f25aeea2cbc585a929d5e9e54795",
-      "bytes": 56372
+      "sha256": "f69685bbd3fccba1f6fe5e95db6eb34e43e173534d7f58b40a9cb23c95c22c4e",
+      "bytes": 56406
     },
     "assets/img/character/kunning/kneel/eunuch_up_left.png": {
-      "sha256": "a35a8d0c1e330e1d9f81725a4265a24ff4256060f898e07123083ac1d9116dde",
-      "bytes": 57250
+      "sha256": "a1f896b25ef0e87810251ba676ff06d627408228601d52d59776aad1340e1aeb",
+      "bytes": 54904
     },
     "assets/img/character/kunning/kneel/eunuch_up.png": {
       "sha256": "af2f28efbe49d733b6378fdfa26a90797252fbbb7ccd52baad1abcabffc39ef2",
@@ -299,24 +318,75 @@
   },
   "turnFrameMap": {
     "guard": {
-      "down": 0,
-      "down_left": 7,
-      "left": 10,
-      "up_left": 12,
-      "up": 15,
-      "up_right": 20,
-      "right": 21,
-      "down_right": 24
+      "down": {
+        "frame": 0,
+        "mirror": false
+      },
+      "down_left": {
+        "frame": 7,
+        "mirror": false
+      },
+      "left": {
+        "frame": 10,
+        "mirror": false
+      },
+      "up_left": {
+        "frame": 12,
+        "mirror": false
+      },
+      "up": {
+        "frame": 15,
+        "mirror": false
+      },
+      "up_right": {
+        "frame": 20,
+        "mirror": false
+      },
+      "right": {
+        "frame": 21,
+        "mirror": false
+      },
+      "down_right": {
+        "frame": 24,
+        "mirror": false
+      }
     },
     "eunuch": {
-      "down": 0,
-      "down_left": 24,
-      "left": 22,
-      "up_left": 20,
-      "up": 17,
-      "up_right": 14,
-      "right": 12,
-      "down_right": 10
+      "down": {
+        "frame": 0,
+        "mirror": false
+      },
+      "down_left": {
+        "frame": 10,
+        "mirror": true,
+        "mirrorOf": "down_right"
+      },
+      "left": {
+        "frame": 12,
+        "mirror": true,
+        "mirrorOf": "right"
+      },
+      "up_left": {
+        "frame": 14,
+        "mirror": true,
+        "mirrorOf": "up_right"
+      },
+      "up": {
+        "frame": 17,
+        "mirror": false
+      },
+      "up_right": {
+        "frame": 14,
+        "mirror": false
+      },
+      "right": {
+        "frame": 12,
+        "mirror": false
+      },
+      "down_right": {
+        "frame": 10,
+        "mirror": false
+      }
     }
   },
   "prompts": {
