@@ -1,5 +1,7 @@
 # 构建版本：金手指版 vs 发布版
 
+> 状态：有效（含历次发版记录） · 2027-01-01 文档整理核对（文档目录见 [INDEX.md](INDEX.md)）。
+
 > 来源：2026-12-20 邮件 uid=264「avm-打包流程及测试修改」。
 > 代码真值：`tools/build-edition.mjs`（参数解析/APK 命名/Android 安装身份/配置渲染）、
 > `vite.config.ts`（构建期 define）、`tools/build-android.mjs`（Android 打包）、`package.json`（脚本）。

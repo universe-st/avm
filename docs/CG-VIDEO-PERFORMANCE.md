@@ -1,5 +1,7 @@
 # CG 视频性能：为什么不用 Phaser Video GameObject
 
+> 状态：有效 · 2027-01-01 文档整理核对（文档目录见 [INDEX.md](INDEX.md)）。
+
 > 2026-10-29。真机反馈：开场 CG 在手机上播放明显卡顿（掉帧、和音轨不同步）。
 > 排查后改成「DOM `<video>` 直显 + canvas 只画 UI」，帧不再经过 canvas。
 

@@ -1,6 +1,6 @@
 # 架构
 
-> 状态：有效（2026-12-22 按 0.1.114 代码现状重写；文档目录见 [INDEX.md](INDEX.md)）。
+> 状态：有效（2027-01-01 按 0.1.152 代码现状更新；文档目录见 [INDEX.md](INDEX.md)）。
 > 本文讲「模块怎么分、流程怎么走、资源/音频/存档/舞台预览怎么接」；规则与坑以 [AGENTS.md](../AGENTS.md) 与各契约文档为准。
 
 ## 1. 分层
@@ -56,20 +56,22 @@ launchStage(game, id, …)（src/dev/stage-runner.ts）
         → Ch01DormScene（寝室探索 → 金殿剧情战 battleCh01 → 战后/征召/命名 → 准备 prep）
         → Ch01KitchenScene（御膳房五幕探索 → 遭遇战 battleKitchen → kitchen.done）
         → Ch01CiningScene（首进 28 句开幕 → 自由探索 → 遭遇战 battleCining → 胜败返场 → 北出口）
-        → 坤宁宫只留「暂未开放」提示
+        → Ch01KunningScene（首进开场 → 偏门盘问/借行头/突围 → 正殿心防 → 四狮引泉 → 蒋妃 Boss → 蒋妃形态过养心殿门禁 → 养心殿待续）
 
-Ch01DormScene / Ch01KitchenScene / Ch01CiningScene / Ch01PalaceScene
+Ch01DormScene / Ch01KitchenScene / Ch01CiningScene / Ch01KunningScene / Ch01PalaceScene
+（三张梦境图共用 ExploreScene 基类 + DataMapScene 数据驱动；坤宁宫/慈宁宫走 FieldGarden 能力库）
   ├─ 世界层：地图视图 + 角色/敌人演员 + 视野/暗幕 + 机关表现 + 特效（depth 走 LAYERS）
   ├─ 屏幕层：立绘 PortraitLayer、HUD、对话框、模态（SCREEN_LAYERS）
   ├─ 状态机：story 纯逻辑 + map/core 纯逻辑（碰撞/视线/潜行/巡逻/机关/遭遇）
-  ├─ 遭遇 → enterModule(this, 'battleKitchen' | 'battleCining', { encounterId, seed, preview, … })
-  └─ 胜/败返场：保留已清目标、写回 RunState/CiningState，按 retry 数据回到遇敌点/检查点
+  ├─ 遭遇 → enterModule(this, 'battleKitchen' | 'battleCining' | 'battleKunning', { encounterId, seed, preview, … })
+  └─ 胜/败返场：保留已清目标、写回 RunState.maps（cining / kunning 快照），按 retry 数据回到遇敌点/检查点
 
-BattleCh01Scene（一份场景，三套模块配置）
-  ├─ battleCh01（金殿剧情必败）、battleKitchen（御膳房）、battleCining（慈宁宫）
+BattleCh01Scene（一份场景，多套模块配置）
+  ├─ battleCh01（金殿剧情必败）、battleKitchen（御膳房）、battleCining（慈宁宫）、
+  │   battleKunning（坤宁宫普通遭遇 / 偏门突围 / 蒋妃 Boss）
   ├─ 纯逻辑：battle/core/* 只产出 BattleEvent；场景只消费事件与播表现
   ├─ 表现：battle-hud / battle-fx / battle-crit-fx / battle-dodge-fx / actors/battle-actor
-  └─ 结算：buildPartyFromRun → settleBattle → 写回 RunState / CiningState
+  └─ 结算：buildPartyFromRun → settleBattle → 写回 RunState（含 run.maps 地图快照）
 
 CgStageScene / BattleSandboxScene / PlaceholderScene
   └─ 只服务舞台预览与契约自检，不在正式流程出现
@@ -85,9 +87,12 @@ CgStageScene / BattleSandboxScene / PlaceholderScene
 ### 2.1 内容模块与数据流
 
 - **剧本唯一真值**在 `src/story/`：`prologue.ts`、`ch01-dorm.ts`、`ch01-palace.ts`、`ch01-after.ts`、`ch01-kitchen.ts`、
-  `ch01-kitchen-follow.ts`、`ch01-cining-opening.ts` 等；过场时间线都是无 Phaser 的纯逻辑 + 单测。
-- **地图数据**在 `src/map/rooms/`：`ch01-dorm.ts`（33×54 整图）、`ch01-kitchen.ts`（32×64）、`ch01-cining.ts`（48×72，`ciningRoom(state)`）；
-  通行/视野/潜行/巡逻/曝光/机关在 `src/map/core/`，均不依赖 Phaser。
+  `ch01-kitchen-follow.ts`、`ch01-cining-opening.ts`、`ch01-cining-guide.ts`、`ch01-kunning.ts`、`kunning-text.ts` 等；
+  过场时间线都是无 Phaser 的纯逻辑 + 单测。
+- **地图数据**在 `src/map/rooms/`：`ch01-dorm.ts`（33×54 整图）、`ch01-kitchen.ts`（32×64）、`ch01-cining.ts`（48×72，`ciningRoom(state)`）、
+  `ch01-kunning.ts`（64×88）；通行/视野/潜行/巡逻/曝光/机关/跟踪在 `src/map/core/`，均不依赖 Phaser。
+- **探索框架**在 `src/explore/` + `src/maps/`：`ExploreScene` 基类、`DataMapScene`、`cues/` 与 17 个 builtin feature（视野/白雾/宝箱/立物/敌人/机关/石狮/石灯/蝴蝶蜜蜂等）；
+  三张梦境图数据包 `src/maps/ch01-kitchen`、`ch01-cining`、`ch01-kunning` 与零逻辑模板 `_template`；状态统一在 `RunStateV1.maps`。
 - **战斗纯逻辑**在 `src/battle/core/`，数据在 `src/battle/data/`：十一点位四三四、跑条、技能窗、多怪/援军、闪避、
   确定性暴击、敌方 AI、结算事件；场景不得自己算伤害/顺序/命中。
 - **角色进度唯一真值** `src/rpg/run-state.ts`（`RunStateV1`）：等级/经验/HP/背包/持续 buff/碎片/心图；战斗队伍只能由
@@ -108,8 +113,8 @@ CgStageScene / BattleSandboxScene / PlaceholderScene
 
 ## 3. 视口与设备分辨率
 
-- 设计宽固定 **720**；设计高 `clamp(round(720 * viewportH / viewportW), 1280, 1600)`。
-- 渲染倍率 `scale = clamp(viewportW * dpr / 720, 1, 2.5)`。
+- 设计宽固定 **720**；设计高由 `planViewport()` 统一推导，下限由固定镜头房间反推 `MIN_DESIGN_HEIGHT = 1309`。
+- 渲染倍率 `scale` **固定为 1**（不再按 `viewportW * dpr / 720` 放大）。
 - `gameSize = 设计 × scale`，`Scale.FIT` + `CENTER_BOTH`。
 - 相机：`setZoom(plan.scale)` + `centerOn(360, designH / 2)`；`MVVMPlugin.configure({ designResolution, textResolution: scale })`。
 - 20:9、19.5:9、16:9 手机按比例无黑边；4:3 平板留上下边（主题背景）。
@@ -129,6 +134,7 @@ CgStageScene / BattleSandboxScene / PlaceholderScene
 | `src/app/modules.ts` | 内容模块表（`GameModule.requires` / `gate`） |
 | `src/resource/plan.ts` | 纯函数：权重、总权重、进度、必填失败、缺失筛选 |
 | `src/resource/scope.ts` | 纯函数：`planRelease()` 计算场景切换后该释放的 bundle / 资源 key |
+| `src/resource/progress-motion.ts` | 纯数值模型：加载进度渐近动效（`age/(age+900ms)`、`MilestoneQueue`） |
 | `src/resource/asset-service.ts` | 单例队列、去重、加载、进度状态、失败策略、`releaseExcept()` 真正卸载、`beginHandoff/endHandoff` |
 | `src/resource/scene-resources.ts` | 场景门禁：`loadSceneResources()` + 目标 create 后回收 |
 | `src/resource/loader-scene.ts` | 常驻加载场景，订阅状态画进度条 |
@@ -145,13 +151,15 @@ idle ──ensure()──► loading ──全部完成──► ready
 
 - 一个批次串行执行；`ensure()` 与 `releaseExcept()` 共用 Promise 链排队。
 - 已加载的资源按 `textures.exists` / `cache.audio.exists` 跳过；但 `show:'always'` 仍会亮加载页。
-- 进度按权重：`Σ已完成权重 / Σ总权重`，权重 = 字节/1KB（[1,4096]），不用 Phaser 文件计数。
+- 进度按权重：`Σ已完成权重 / Σ总权重`，权重 = 字节/1KB（[1,4096]），不用 Phaser 文件计数；
+  显示层经 `progress-motion.ts` 渐进逼近下一里程碑（`LoadState.nextProgress` / `milestoneSeq`，见 `RESOURCE-SPEC.md` §4.1）。
 - 释放按依赖闭包算：保留目标 `requires` + 常驻包；删纹理前先删引用它的动画；音频只删 cache，不打断正在播放的 Sound。
 
 ### 4.3 加载 UI 与切场 hold
 
 - LoaderScene 用 Phaser 原生对象画进度，**不依赖任何待加载资源**。
-- 内容场景统一 `show:'always'`（由 `loadSceneResources` 固定），最短可见 520ms；显示/隐藏由真实进度驱动。
+- 内容场景统一 `show:'always'`（由 `loadSceneResources` 固定），最短可见 520ms；显示/隐藏由真实进度驱动，
+  进度条按 `progress-motion.ts` 渐进增长、`reduced` 直显真实进度、`error` 冻结。
 - 切场景时 `enterModule` 使用 `AssetService.beginHandoff()` / `endHandoff()`：加载页要撑到目标场景 `create()` 画完第一帧才撤罩；
   静默门禁路径也要主动亮一页「正在进入…」，`LoaderScene.endStandby()` 无条件撤页。
 - 禁止跨场景 `prefetch`，禁止场景里手工 `textures.remove` / `cache.*.remove`（规则 16）。
@@ -171,8 +179,9 @@ idle ──ensure()──► loading ──全部完成──► ready
 ## 6. 存档、设置与进度
 
 - 正式存档 3 槽 `localStorage`（`avm.save.v1.slotN`）+ 自动进度检查点（`dorm.*` / `ch01.complete` / `kitchen.explore` /
-  `kitchen.done` / `cining.explore`）；逐槽解析，未知版本不可读、损坏槽可兜底覆盖；旧档缺 `run` 按 Lv.1。
-- `RunStateV1` 是角色进度唯一真值；`CiningState`（慈宁宫）单独持久化在周目状态中（宝箱、机关、已清敌人、掌花太监重刷计时等）。
+  `kitchen.done` / `cining.explore` / `kunning.explore` / `kunning.done`）；逐槽解析，未知版本不可读、损坏槽可兜底覆盖；旧档缺 `run` 按 Lv.1。
+- `RunStateV1` 是角色进度唯一真值；`run.maps` 是通用地图快照桶（`cining` / `kunning` 等 plain object：
+  宝箱、机关、已清敌人、掌花太监重刷计时、坤宁宫六幕进度等）；旧 `run.cining` / `run.kunning` 字段已删除不兼容。
 - `Preview`（`StageLaunchContext.preview === true`）不得写存档/进度/设置；`?stage=` 会话一律 preview。
 - 设置存 `avm.settings.v1`（音量、静音、动效偏好、操作布局、已读教学 `guideVersion` 等）；设备设置 `guideVersion: 2`。
 - 细节见 [SAVE-SYSTEM.md](SAVE-SYSTEM.md)、[ONBOARDING.md](ONBOARDING.md)。
@@ -208,8 +217,9 @@ HUD 目录 / 代码 ─┘         ├─ stopContentScenes(game)（保留 loade
 ```
 
 - **目录唯一真值**：`src/dev/stage-catalog.ts`，`scene` / `cg` / `battle` 三类；当前有 `scene.title`、`scene.prologue`、
-  `scene.ch01.open`、`scene.ch01.dorm`、`scene.ch01.kitchen`、`scene.ch01.cining`、`scene.ch01.palace`、
-  `battle.ch01.first`、`battle.ch01.kitchen`、`battle.ch01.cining`、`battle.sandbox`、`battle.sandbox.multi` 与各 `cg.*` 条目。
+  `scene.ch01.open`、`scene.ch01.dorm`、`scene.ch01.kitchen`、`scene.ch01.cining`、`scene.ch01.kunning`、`scene.ch01.palace`、
+  `battle.ch01.first`、`battle.ch01.kitchen`、`battle.ch01.cining`、`battle.ch01.kunning`、`battle.ch01.kunning.gate`、
+  `battle.ch01.kunning.boss`、`battle.sandbox`、`battle.sandbox.multi` 与各 `cg.*` 条目；以源码为准。
 - **CG 通用化**：`CgStageScene` 按目录帧显示。
 - **游戏内测试目录**：标题页左下角「测试」入口，由 `STAGE_CATALOG` 自动生成；只在金手指版存在，发布版构建期摇掉整个舞台/测试模块。
 - **确定性随机**：`src/dev/random.ts` 的 `mulberry32` / `hashSeed`；预览/战斗随机必须走 seed。
@@ -227,8 +237,8 @@ HUD 目录 / 代码 ─┘         ├─ stopContentScenes(game)（保留 loade
 
 ## 11. 已知边界
 
-- 可玩范围到第一章第三节慈宁宫；坤宁宫未实现（只留北出口提示），未经确认不扩章节。
-- 多个可操控角色、EP/核心暴露、Boss 未接入；学校地图与小卖部未做；幸福/尴尬等碎片暂无剧情掉落来源。
-- 慈宁宫解谜引导台词剧本仍在待审，未接入游戏；御膳房第四幕 60 秒剧本善变不接「恢复」键。
+- 可玩范围到第一章第四节坤宁宫（以蒋妃形态过养心殿门禁后待续）；养心殿及后续章节未做，未经确认不扩章节。
+- 多个可操控角色、EP/核心暴露未接入；学校地图与小卖部未做；幸福/尴尬等碎片暂无剧情掉落来源。
+- 御膳房第四幕 60 秒剧本善变不接「恢复」键（只有背刺 10 秒伪装接恢复）。
 - 开场/过场 CG 以 DOM `<video>` 呈现；DOM a11y 镜像沿用框架默认，尚未做完整游戏内无障碍适配。
 - minSdk 21 只在 Android 36 模拟器验证过；实体手机全流程与两版 APK 同装冒烟仍是发布前人工项。

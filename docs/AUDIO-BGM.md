@@ -1,5 +1,7 @@
 # BGM 绑定与从头播放
 
+> 状态：有效 · 2027-01-01 文档整理核对（文档目录见 [INDEX.md](INDEX.md)）。
+
 > 目的：**每个内容场景的音乐都由显式声明决定**（曲子 / 静音 / 明确沿用），不允许「没登记就悄悄继承上一首」；
 > **进入场景时该场景的曲目从 0 开始、整首循环到尾**；场景内 cue 可续播；运行时能改绑。
 
@@ -67,7 +69,7 @@ bgmManager.enterScene(this, this.setup.chase === true ? sceneTrack('ch01KitchenC
 
 战斗场景在**判定胜利的那一刻** `bgmManager.play('ch01Victory')`：战斗曲淡出、胜利曲进去（fadeIn 220ms），
 随后才弹结算面板；旧的 `audio.sfx.battle_victory` 号角不再播放（和新曲叠在一起会双响）。
-资源在 **`battle.common`**（三场战斗 + 多怪沙盒都加载），不在 `ch01.bgm`——胜利曲只有战斗场景需要。
+资源在 **`battle.common`**（各场战斗（金殿/御膳房/慈宁宫/坤宁宫）+ 多怪沙盒都加载），不在 `ch01.bgm`——胜利曲只有战斗场景需要。
 
 - 曲子：**28.0s、-16.3 LUFS / TP -5.0 dBFS、MP3 128 kbps / 44.1 kHz 立体声**；首尾 0.25s/0.4s 淡化，`loop:true`。
 - **不是场景绑定**：不要写进 `SCENE_BGM`，否则读档/重进战斗也会从头放胜利曲。
@@ -83,7 +85,7 @@ bgmManager.enterScene(this, this.setup.chase === true ? sceneTrack('ch01KitchenC
 
 - 曲子：**52.0s、−16.1 LUFS / TP −5.1 dBTP、MP3 128 kbps / 44.1 kHz 立体声、833,036 B**；可循环。
   出处（任务 / Suno 模型 / 截取区间 / 提示词）见 `docs/ASSET-CREDITS.md` §24。
-- 资源在 **`battle.common`**（三场战斗 + 多怪沙盒都加载），不是 `ch01.bgm`——它只有战斗场景需要。
+- 资源在 **`battle.common`**（各场战斗（金殿/御膳房/慈宁宫/坤宁宫）+ 多怪沙盒都加载），不是 `ch01.bgm`——它只有战斗场景需要。
 - **不是场景绑定**：不要写进 `SCENE_BGM`，否则读档/重进战斗也会从头放失败曲。
 - **回御膳房/重开/回标题后不能还在响**：与胜利曲同一条路径——下一个场景 `create()` 的
   `enterScene` 按自己的绑定从 0 起播，失败曲随旧场景交叉淡出销毁。
@@ -142,7 +144,7 @@ G–A–B–D–E（G 宫）上翻纯五度到 D–E–F♯–A–B（D 宫）�
 
 - 曲子：**123.2s、−16.0 LUFS / TP −3.7 dBFS、MP3 128 kbps / 48 kHz 立体声、1,971,840 B**；首 10 ms 淡入、尾 1.5 s 淡出，`loop:true`。金殿过场太监裂皮那一拍仍由剧本 `play('ch01Dream', { hard: true })` 硬切进入；出处 / 提示词 / 母带见 `docs/ASSET-CREDITS.md` §47。
 - 入口 cue：`battleEntryBgmId(setup)`（`src/battle/bgm.ts`）是唯一判定——`setup.id === 'battle.ch01.first'` → `ch01Dream`；`setup.chase === true` → `ch01KitchenChase`；其余 `undefined`（走 `SCENE_BGM[battleCh01] = ch01Battle`《刺王杀驾》）。`startBattleBgm()` 把返回 id 用 `sceneTrack()` 包成入口 cue 传给 `enterScene`，**不写 `SCENE_BGM`、不 `bindScene`**；开场卡期间不起播，卡关闭 / 跳过开场后才从 0 起《清除协议》（预览 `phase=mid|defeat` 同理）。
-- 流程：金殿过场《小皇帝的早朝》→ 裂皮硬切《清除协议》→ 战斗开场卡（继续播）→ 卡关闭后从 0 起《清除协议》→ 战败切《驱逐》（§3.0.3）。验收读 `__avmBgm.snapshot().currentId`：第一场 `ch01Dream`，御膳房 / 慈宁宫默认 `ch01Battle`，被追击进战斗 `ch01KitchenChase`。
+- 流程：金殿过场《小皇帝的早朝》→ 裂皮硬切《清除协议》→ 战斗开场卡（继续播）→ 卡关闭后从 0 起《清除协议》→ 战败切《驱逐》（§3.0.3）。验收读 `__avmBgm.snapshot().currentId`：第一场 `ch01Dream`，御膳房 / 慈宁宫 / 坤宁宫（非 Boss）默认 `ch01Battle`，被追击进战斗 `ch01KitchenChase`，蒋妃 Boss 用 `ch01KunningBoss`。
 - 护栏：`test/battle-entry-bgm.test.ts`（纯函数 + 场景绑定不动 + 资源闭包 + 源码接线）、`test/ch01-palace-audio.test.ts`（裂皮硬切 cue）、`test/battle-defeat-wiring.test.ts`（入口 cue 不 bindScene）；资源仍在 `ch01.bgm`（`audio.bgm.ch01_dream`）。
 
 ### 3.0.8 坤宁宫蒋妃 Boss 曲《小皇帝的心事》战斗重制（2026-12-31 邮件 uid=294）
@@ -279,7 +281,7 @@ __avmBgm.bindingOf('ch01-dorm')  // 某场景当前生效的绑定（含改绑�
 ```
 
 验收口径：标题 →「继续游戏」进任一检查点后，`currentId` 必须是该场景的曲目、`audio.bgm.title` 不能再响；
-**每次进场景 `positionMs` 应从 0 开始、`instanceId` 变化**；同一首跨场景（如三场战斗）不续播。`hold` 场景（CG 预览/沙盒）除外。
+**每次进场景 `positionMs` 应从 0 开始、`instanceId` 变化**；同一首跨场景（如各场战斗）不续播。`hold` 场景（CG 预览/沙盒）除外。
 **战斗开场卡**：`introOpen=true` 时 `currentId` 不应是战斗曲；关闭 `intro` 后第一场矿工战 `currentId=ch01Dream`（§3.0.7）、御膳房 / 慈宁宫默认 `currentId=ch01Battle`，`positionMs≈0`，1 秒后约 1000ms。
 
 ## 9. 2026-12-25 音频精修（BGM 重切 / 循环接缝 / SFX 起音与响度 / 成功确认音）

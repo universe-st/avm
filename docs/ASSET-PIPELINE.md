@@ -1,5 +1,7 @@
 # 素材加工流水线
 
+> 状态：有效 · 2027-01-01 文档整理核对（文档目录见 [INDEX.md](INDEX.md)）。
+
 这里只记「图怎么从源素材变成 `public/assets` 里的运行时贴图」以及**怎么自检**。
 素材的来源与授权记录在 [`ASSET-CREDITS.md`](ASSET-CREDITS.md)；资源 key / bundle 的接入规则见
 [`RESOURCE-SPEC.md`](RESOURCE-SPEC.md)。

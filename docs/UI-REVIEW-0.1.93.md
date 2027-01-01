@@ -1,5 +1,7 @@
 # 《刺客大战矿工》界面 UI 与操作体验优化分析
 
+> 状态：记录 · 2027-01-01 文档整理核对（文档目录见 [INDEX.md](INDEX.md)）。
+
 我以目前 **0.1.93 版本、第一章已经完成的可玩内容**为范围，对照了上一轮美化后的游戏截图和现有实现，包括标题、开场、寝室、金殿、御膳房、战斗、任务、角色、物品、存读档等界面。
 
 这次主要从玩家的角度分析，不涉及新章节、新玩法，也没有修改代码。
@@ -148,7 +150,7 @@
 
 # 三、标题界面
 
-[查看当前标题界面](../.evidence/beautify/wp1/after/02b-title-390x844-progress.png)
+查看当前标题界面（取证：`.evidence/beautify/wp1/after/02b-title-390x844-progress.png`）
 
 ## 1. 主视觉值得单独重做
 
@@ -234,7 +236,7 @@
 
 # 四、剧情与对话系统
 
-[查看当前剧情对话效果](../.evidence/beautify/wp2/after/09-dialogue-portrait-5lines.png)
+查看当前剧情对话效果（取证：`.evidence/beautify/wp2/after/09-dialogue-portrait-5lines.png`）
 
 目前剧情演出是游戏完成度比较高的部分，不建议大改。
 
@@ -301,7 +303,7 @@
 
 # 五、寝室探索
 
-[查看当前寝室探索界面](../.evidence/beautify/wp2/after/03-explore-near-zheng.png)
+查看当前寝室探索界面（取证：`.evidence/beautify/wp2/after/03-explore-near-zheng.png`）
 
 寝室是玩家第一次真正操作角色的场景，它承担的是整个游戏的操作教学。
 
@@ -360,7 +362,7 @@
 
 **这是我认为下一轮最值得重点投入的部分。**
 
-[查看当前御膳房探索界面](../.evidence/beautify/wp4/after/01-explore.png) · [查看敌人视野表现](../.evidence/beautify/wp4/after/02-kitchen-cones.png)
+查看当前御膳房探索界面（取证：`.evidence/beautify/wp4/after/01-explore.png`） · 查看敌人视野表现（取证：`.evidence/beautify/wp4/after/02-kitchen-cones.png`）
 
 御膳房同时具有：
 
@@ -652,7 +654,7 @@
 
 # 七、战斗界面与操作
 
-[当前战斗界面](../.evidence/beautify/wp3/after/battle-02b-mid.png) · [技能选择窗口](../.evidence/beautify/wp3/after/battle-04-skill-modal.png) · [战败结算](../.evidence/beautify/wp3/after/battle-07-defeat.png)
+当前战斗界面（取证：`.evidence/beautify/wp3/after/battle-02b-mid.png`） · 技能选择窗口（取证：`.evidence/beautify/wp3/after/battle-04-skill-modal.png`） · 战败结算（取证：`.evidence/beautify/wp3/after/battle-07-defeat.png`）
 
 战斗是我认为第二个应该重点打磨的模块。
 
@@ -867,7 +869,7 @@
 
 # 八、角色与物品界面
 
-[当前角色界面](../.evidence/beautify/wp5/after/04-menu-character.png) · [当前物品界面](../.evidence/beautify/wp5/after/05-menu-items.png)
+当前角色界面（取证：`.evidence/beautify/wp5/after/04-menu-character.png`） · 当前物品界面（取证：`.evidence/beautify/wp5/after/05-menu-items.png`）
 
 ## 1. 角色页面应该更像角色档案
 
@@ -956,7 +958,7 @@
 
 # 九、任务系统
 
-[当前任务详情界面](../.evidence/beautify/wp5/after/08-quest-detail-tracked.png)
+当前任务详情界面（取证：`.evidence/beautify/wp5/after/08-quest-detail-tracked.png`）
 
 目前已经有任务列表、任务详情、追踪、屏内星标和屏外箭头，基础功能已经足够。
 
@@ -1013,7 +1015,7 @@
 
 # 十、菜单、设置与存读档
 
-[当前游戏菜单](../.evidence/beautify/wp5/after/01-menu-root.png) · [当前存档界面](../.evidence/beautify/wp5/after/02-menu-save.png)
+当前游戏菜单（取证：`.evidence/beautify/wp5/after/01-menu-root.png`） · 当前存档界面（取证：`.evidence/beautify/wp5/after/02-menu-save.png`）
 
 ## 1. 游戏菜单应该更加直接
 
@@ -1104,7 +1106,7 @@
 
 # 十一、失败与结算体验
 
-[当前御膳房失败卡](../.evidence/beautify/wp5/after/12-fail-card.png) · [当前章节结束卡](../.evidence/beautify/wp5/after/11-end-card.png)
+当前御膳房失败卡（取证：`.evidence/beautify/wp5/after/12-fail-card.png`） · 当前章节结束卡（取证：`.evidence/beautify/wp5/after/11-end-card.png`）
 
 ## 1. 失败时应该告诉玩家发生了什么
 

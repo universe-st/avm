@@ -1,5 +1,7 @@
 # 御膳房 · 全流程实测记录（2026-10-31）
 
+> 状态：记录 · 2027-01-01 文档整理核对（文档目录见 [INDEX.md](INDEX.md)）。
+
 用户要求：**完整玩一遍 `intro → explore → gate → hide → pair → follow → haystack → done`，把素材、流程、交互、文字的问题一并修掉。**
 本文只记「复现到的问题 → 根因 → 修法 → 复验」，不记录设计意图（那是 `DESIGN-CH01-EXPLORE.md` 的事）。
 

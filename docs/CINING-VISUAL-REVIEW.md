@@ -1,5 +1,7 @@
 # 慈宁宫视觉复审与修正
 
+> 状态：记录 · 2027-01-01 文档整理核对（文档目录见 [INDEX.md](INDEX.md)）。
+
 2026-12-19 晚 · 第一章第三节「慈宁宫」· 工作区复审（非 APK 发版）
 
 本轮重新查看了 48×72 的关卡数据、地图界面和 390×844 实机画面，重点找“看起来不自然、不合适”的视觉点。路线、机关判定、敌人编制、宝箱、存档和白雾规则保持不变；没有新增剧情，也没有调用计费素材生成。
@@ -62,7 +64,7 @@
 - `pnpm exec vitest run test/cining-visual-coherence.test.ts test/cining-*.test.ts`：28 文件 / 466 用例全绿（含新增 4 条视觉护栏）。
 - `pnpm check`：类型检查、239 个测试文件 / 2538 条用例、资源键与 URL 校验全部通过（`408 key(s), 408 url(s)`；仅有既有未引用图片和 `.DS_Store` 警告）。
 - `pnpm build`：成功，376 个模块，主脚本 2,845.63 kB（gzip 810.19 kB）；既有像素字体运行时与 chunk 体积提示仍在。
-- 浏览器集成回归（[summary.md](../.evidence/cining-visual-review/integration/summary.md)）：360×800、390×844@2.75、394×852、430×932、788×1700 五视口摇杆和按钮全部落框、无重叠、0 报错，黑边最大 0.328 px；390×844 与 788×1700 各连续重进 3 轮，贴图 281 / 子对象 193 / 包装 282 不增减；预览流程 21 步（开箱去重 → 两院 → 两条半桥与双闩 → 四狮 → 北出口 → 折返保留）全过；`failures: 0, warnings: 0`。
+- 浏览器集成回归（summary.md（取证：`.evidence/cining-visual-review/integration/summary.md`））：360×800、390×844@2.75、394×852、430×932、788×1700 五视口摇杆和按钮全部落框、无重叠、0 报错，黑边最大 0.328 px；390×844 与 788×1700 各连续重进 3 轮，贴图 281 / 子对象 193 / 包装 282 不增减；预览流程 21 步（开箱去重 → 两院 → 两条半桥与双闩 → 四狮 → 北出口 → 折返保留）全过；`failures: 0, warnings: 0`。
 - 复验范围为桌面浏览器与预览流程（沿用既有集成脚本的 teleport 定位）；不代表实体手机或新 APK。白雾几何、角色贴图、石狮转圈图集、战斗系统本轮未改。
 
 ## 6. 本轮未动
@@ -377,7 +379,7 @@ AGENTS.md 新增硬规则 57（立物删改要同时管画面/资源/碰撞、`o
 
 ### 14.2 实机对照与状态证据
 
-![石灯尺寸减半：改前（左 164×280） / 改后（右 82×140），390×844 真 Chromium 同机位同状态](../.evidence/email/270/board-before-after.jpg)
+石灯尺寸减半：改前（左 164×280） / 改后（右 82×140），390×844 真 Chromium 同机位同状态（取证：`.evidence/email/270/board-before-after.jpg`）
 
 - 真 Chromium headless，390×844 CSS / DPR 2 / 触屏，预览 `?stage=scene.ch01.cining&phase=explore&seed=270`，独立 dev server 新端口 **5205**；脚本 `.evidence/email/270/verify-mail-270.mjs before|after`，证据全部在 `.evidence/email/270/`。
 - **同机位对照**：`east-pair-north`（用户截图位置：南露台东侧 col38 两座灯 `[38,61]` / `[38,68]`，玩家 `[36,64]` 朝北，带 HUD；上方灯当前可见 alpha 1、下方灯已探索 0.87）；`east-pair-east`（玩家 `[35,64]` 朝东，两座灯同框当前可见 alpha 1）；`west-pair-north`（另一组同款西侧 col10 两座灯，玩家 `[11,64]` 朝北）。
@@ -416,9 +418,9 @@ AGENTS.md 新增硬规则 57（立物删改要同时管画面/资源/碰撞、`o
 
 ### 15.3 实机对照与护栏
 
-![海棠树右缘：改前（左，竖直切边）/ 改后（右，完整花枝与自然轮廓），390×844 真 Chromium 同机位，含右缘局部放大](../.evidence/email/272/board-before-after.jpg)
+海棠树右缘：改前（左，竖直切边）/ 改后（右，完整花枝与自然轮廓），390×844 真 Chromium 同机位，含右缘局部放大（取证：`.evidence/email/272/board-before-after.jpg`）
 
-![切片右缘对照：旧切片内容顶到最后一列（竖直切边）/ 新切片右侧留透明余量（最右 64 列 ×4 放大）](../.evidence/email/272/board-slice-right-edge.jpg)
+切片右缘对照：旧切片内容顶到最后一列（竖直切边）/ 新切片右侧留透明余量（最右 64 列 ×4 放大）（取证：`.evidence/email/272/board-slice-right-edge.jpg`）
 
 - 真 Chromium headless 390×844 CSS / DPR 2 / 触屏，`?stage=scene.ch01.cining&phase=explore&seed=272`，独立 dev server 新端口 5208（旧进程未复用，采完已停）；脚本 `.evidence/email/272/verify-mail-272.mjs before|after`。改前基线由改前旧素材直接采集（未回滚工作树）。机位：`west-bloom-follow`（玩家 [8,56] 朝北自然镜头）、`west-bloom-hud`、`west-bloom-centered`（相机居中 x=828,y=4955 zoom 1）、`east-bare-follow`（[42,56] 朝右）、`east-bare-centered`（x=4136,y=5145）；白雾三态状态 `fog-west-visible / fog-west-explored / fog-east-visible / fog-east-explored / fog-unknown`：两株树 visible alpha=1、explored alpha=0.87（`1-ciningFogAlpha('explored')`）、unknown 隐藏 alpha=0；10 个状态 `ok=true`，console 0 error，预览不改存档三槽/进度键。
 - 运行期快照：改前 `tree-bloom 668×608 tex 334×304 probes=35 maxCol=11`、`tree-bare 676×608 tex 338×304 probes=28 maxCol=45`；改后 `768×608 tex 384×304 probes=36 maxCol=12`、`776×608 tex 388×304 probes=28 maxCol=46`；两株 origin `(0.5,1)`、depth 按根脚 y（1684 / 1709）不变。

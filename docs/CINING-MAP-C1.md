@@ -1,5 +1,7 @@
 # 慈宁宫 C1 地图数据 · 维护说明
 
+> 状态：有效 · 2027-01-01 文档整理核对（文档目录见 [INDEX.md](INDEX.md)）。
+
 真值文件：[`src/map/rooms/ch01-cining.ts`](../src/map/rooms/ch01-cining.ts)。它只导出纯数据与纯函数（无 Phaser），契约见 [`CINING-IMPLEMENTATION.md`](CINING-IMPLEMENTATION.md) 与 [`PLAN-CINING-PALACE.md`](PLAN-CINING-PALACE.md) §1–§4。
 
 ## 1. 数据是什么、谁在读

@@ -1,6 +1,6 @@
 # 舞台预览与测试后门
 
-> 状态：v1.6（2026-12-22 文档整理：与 0.1.114 的舞台目录对齐；三场战斗、慈宁宫开幕/探索、开场 CG、金手指版测试入口与构建期摇树说明均在 §13）。唯一真值仍是 `src/dev/stage-catalog.ts`。
+> 状态：v1.12（2027-01-01 文档整理：与 0.1.152 的舞台目录对齐；金殿/御膳房/慈宁宫/坤宁宫（普通·突围·蒋妃 Boss）战斗、四张探索图、开场 CG、金手指版测试入口与构建期摇树说明）。唯一真值仍是 `src/dev/stage-catalog.ts`。
 > 适用：Web、Android（Cordova）、自动化测试、人工验收
 > 唯一真值：`src/dev/stage-catalog.ts`
 > 相关 ADR：[0005-stage-preview.md](adr/0005-stage-preview.md)
@@ -387,6 +387,10 @@ CG 构图要求见 `docs/ART-STYLE.md`：主体放中心 4:5 安全区；查看�
 | `battle.ch01.first` | 战斗 | 第一章剧情战 v3.3（11 点位四三四/行动表 64）；phase=opening/mid/defeat（victory 回退 mid）；进入战斗插入教程对话（机器人先攻一次），攻击按钮可点一次（一拳 0 伤害、对话后灰、无技能窗），首次移动/防御各有插入对话；第 4 次怪物行动清除协议必败；场上无圈/无名牌；`facing=` 预览第一只怪八向；BGM：开场卡关闭 / 跳过开场后从 0 起《清除协议》（`ch01Dream`，2026-12-28 重做候选 A；其它战斗仍默认《刺王杀驾》） |
 | `battle.ch01.kitchen` | 战斗 | 御膳房遭遇战 v3.4（动态编制）：`enemies=4\|8` + `initiative=party\|enemy` 预览「追击数×2 / 场上 4 + 援军 / 先手回合」；`chase=1` 预览「被追击进入」（战斗曲《梁上君子 · 追击》）；**`infiltrate=1\|0`** 强制 100% / 关闭「梦域幻影 → 三种普通矿工」蚀变（不传走地图表 10%，每只独立掷骰、等概率 1/3；`seed=` 可复现）；不传 `enemies` 时仍是双怪静态配置。phase=opening/mid/victory/defeat（`defeat` 是带经验的失败结算卡：经验 +N（战败 · 仅 10%）/ 经验条 / 升级块 / 生命已恢复）；「攻击」基础只显示攻击，先弹技能窗、再点敌人选目标（顶部红字「请选择攻击目标」、可取消；可选相邻敌人脚下黄圈闪烁；非法目标红圈闪 3 次 + 「距离不够」后消失不选中），选中有效目标后变红色发光「确认攻击」，选中目标头顶名字/血条（受击有下降动画）；玩家闪避 1（约 1.5%）、御厨 2（约 2.9%）、闪到相邻空位、AoE 也可闪；敌人执行时重选目标/不空放；站桩的御厨·幻影够不着时**最多空等一拍**、之后必挪步（站到 `upperFarLeft` 一直防御可验，`test/battle-antistall.test.ts`）；11 点位四三四按等距六边形网格布置；战场纯地面无墙；未知怪不显示预计伤害、非背袭命中进入落点选择（红色「请选择移动位置」）、背袭留在原地、平减防御、只杀一只不结束、全灭胜利；「小白」图鉴在底部 HP 行右侧、显示闪避；`facing=` 预览第一只厨子八向；蚀变在开场卡关闭后播特效、换贴图；本机首次播四句小白/周全对话（设备级 `battle.minerInfiltration`，预览不落盘） |
 | `battle.ch01.cining` | 战斗 | 慈宁宫遭遇战（2026-12-19）：太监·幻影 / 金吾卫两类（2026-12-28 起金吾卫不再是「矿工伪造」：codexId `guard-cining`、按正常幻影掉落），动态编制同御膳房（`enemies=4\|8`、`initiative=party\|enemy`、`chase=1`、`infiltrate=1\|0`）；`kinds=eunuch,guard` 只认这两种（逗号分隔），每个追击来源 2 只同种、按顺序循环：配 `enemies=4` 得场上 2 太监 + 2 金吾卫，配 `enemies=8` 得场上 2+2、援军 2+2；不传 `enemies` 时只有一个来源（2 只同种）。庭院战斗底图来自 `battle.cining`（缺图回退纯色）；`facing=` 预览第一只怪八向。显式 `phase=victory` 是慈宁宫预览专用：换 Lv6 演示队伍（`CINING_VICTORY_PREVIEW_LEVEL=6`）经真实 reducer 演算获胜，打不赢退回重算的 `mid`（不伪造胜利）；正常流程与其它 phase 的取值不变。背刺太监·幻影不入战（10 秒伪装）；金吾卫背刺进战（我方先手、`keyHolder` 随请求，2027-01-01 统一）。主动攻击的先手沿用现有判定。 |
+| `scene.ch01.kunning` | 场景 | 第一章 · 第四节 坤宁宫（2026-12-29）：64×88 宫苑、96 设计 px 一格；偏门拦问/借太监行头/盘问突围/正殿心防/宫苑线索/手谕四狮引泉/蒋妃 Boss/蒋妃形态门禁六幕剧本；`phase=opening\|explore\|eavesdrop\|edict\|barrier\|gate\|fountain\|boss\|form\|done`，`spot=` 验收落点；`debug=1` 画碰撞格；`__avmKunning()` 读状态快照 |
+| `battle.ch01.kunning` | 战斗 | 坤宁宫普通遭遇战：太监·幻影 / 金吾卫（`kinds=eunuch,guard`），动态编制 `enemies=4\|8`、`initiative=party\|enemy`、`chase=1` |
+| `battle.ch01.kunning.gate` | 战斗 | 养心殿偏门突围战：增援 + 自动撤退规则；`phase=opening\|mid\|victory\|defeat`、`facing=` 预览第一只怪八向 |
+| `battle.ch01.kunning.boss` | 战斗 | 蒋妃 Boss 战（帝心所钟·代承 / 爱妃懿旨 / 凤袖斥退）；`phase=opening\|mid\|victory\|defeat`、`facing=` 预览第一只怪八向；Boss 曲《小皇帝的心事》152 BPM |
 | `cg.ch01.phone` | CG | 第一章 · 手机白光 |
 | `cg.ch01.xiaobai` | CG | 第一章 · 小白登场 |
 | `cg.ch01.wake` | CG | 第一章 · 醒来 |
@@ -588,6 +592,8 @@ pnpm check   # typecheck + vitest + assets:check
 ---
 
 ## 15. 变更记录
+
+- v1.12（2027-01-01）：文档整理对齐 0.1.152——§10.1 补 `scene.ch01.kunning` 与 `battle.ch01.kunning` / `.gate` / `.boss` 四条（此前目录表只到慈宁宫）；状态头更新为四张探索图 + 多套战斗。
 
 - v1.11（2026-12-20）：按邮件 uid=264 拆「金手指版 / 发布版」构建开关（`__AVM_GOLDENFINGER__`）：
   发布版无标题「测试」入口、无测试面板、无 `?stage=`/`__AVM__.stages`；测试入口音乐区默认折叠成

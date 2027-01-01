@@ -2,7 +2,7 @@
 
 > 状态：**已定稿并落地（2026-12-25）** · 台词真值：`src/story/ch01-cining-guide.ts`；触发/存档/交互接线：`src/scenes/ch01-cining-scene.ts`、`src/app/cining-state.ts`、`src/world/cining-puzzles.ts`、`src/world/cining-enemies.ts`。
 > 衔接点：接在现行 28 句开幕（`src/story/ch01-cining-opening.ts`）最后一句「养心殿……先得出了这慈宁宫。老郑，你可别出事。」之后，**开幕 28 句一字不动**。
-> 对齐基线：当前 `0.1.116` 现行地图（`src/map/rooms/ch01-cining.ts`）、机关规则（`src/map/core/cining-puzzle.ts`）、敌人与重刷规则（`src/map/core/cining-enemy-rules.ts`）、机关与任务文案（`src/story/cining-puzzle.ts`）、美术现状（`docs/CINING-VISUAL-REVIEW.md` 与 `docs/CINING-IMPLEMENTATION.md`）。
+> 对齐基线：`0.1.152` 现行地图（`src/map/rooms/ch01-cining.ts`）、机关规则（`src/map/core/cining-puzzle.ts`）、敌人与重刷规则（`src/map/core/cining-enemy-rules.ts`）、机关与任务文案（`src/story/cining-puzzle.ts`）、美术现状（`docs/MAP-ART-REVIEW-2027-01-01.md`）。【2027-01-01 文档整理：G8 末句已同步 0.1.135 起「北门入坤宁宫」口径。】
 > 2026-12-25 用户拍板：① G1 按「开幕后走几步触发」（`row <= 66`）；② G3-W / G3-E 按推荐「主动交互被拒时触发」；③ 两株海棠可选环境短句全部删除；④ G8 按新稿改写；⑤ 一并改掉 `cining-puzzle.ts` 两处「池中花影合成整树」旧文案。
 
 ---
@@ -250,7 +250,7 @@
 
 ### G8 · 殿后夹道 · 坤宁宫门前（终局收尾）
 
-**触发条件**：玩家穿过北拱门与殿后夹道，首次在北出口 `[28,5]` 按下「查看去向」（`completeCiningExit` 返回 `completed`）时触发（仅一次；之后再按「查看去向」只弹现有短通知 `坤宁宫暂未开放，仍可折返。`）。
+**触发条件**：玩家穿过北拱门与殿后夹道，首次在北出口 `[28,5]` 按下「查看去向」（`completeCiningExit` 返回 `completed`）时触发（仅一次；之后北门交互直接通往坤宁宫，不再弹「暂未开放」）。
 
 1. **旁白**：你走到夹道尽头的宫门前，抬头望去，匾额上赫然写着三个金字——「坤宁宫」。
 2. **周全** *（shocked / 震惊）*：等等……坤宁宫？！不对啊，门口那太监明明说往北走就能绕去养心殿，怎么绕进皇后娘娘的院子门口了？
@@ -262,7 +262,7 @@
 8. **小白**：梦域的核心，是人类盘踞于脑海中的追求。例如这个梦境，它的核心是「权力」。
 9. **周全** *（shocked / 震惊）*：权……权力？他……年纪跟我差不多大，怎么会追求这种东西？
 10. **小白**：不知道。
-11. **系统** *（`systemNote: true`，黄色系统行）*：坤宁宫暂未开放。慈宁宫已探索完成，你仍可在宫苑中自由折返，或从南门洞返回御膳房。
+11. **系统** *（`systemNote: true`，黄色系统行）*：慈宁宫已探索完成。穿过北面的宫门，便进入坤宁宫。
 
 ---
 
