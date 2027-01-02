@@ -1199,6 +1199,10 @@ function applyPartyAction(
     : null;
   if (guardSwap) {
     state = swapUnitSlots(state, guardSwap.guard.id, guardSwap.ally.id);
+    // 站位变了：敌方意图是按旧点位算的（命中集合 / 指向点位），换位后整体按新站位重排。
+    // 执行时 `applyEnemyAction` 本来就会按当前站位重新计划，这里让 `state.intents`
+    // （调试快照与任何读意图的界面）和换位后的站位保持同一份真相。
+    state = { ...state, intents: planEnemyIntents(state, setup) };
     target = state.enemies.find((unit) => unit.id === guardSwap.guard.id) ?? target;
   }
   const targetFacing = target.facing ?? facingFromPoints(target.slot, from);
@@ -1956,6 +1960,11 @@ export interface PlayerAttackPreview {
   readonly targetSlot?: SlotId;
   readonly redirectedFrom?: string;
   readonly redirectedTo?: string;
+  /**
+   * 防御协议：本次攻击会先由相邻守卫换位承伤时，记为被挡下的原目标 id；
+   * 此时 `targetId/targetSlot` 是换位后的守卫（实际承伤者），背袭 / 伤害按守卫重算。
+   */
+  readonly guardSwappedFrom?: string;
 }
 
 /** 玩家技能的实际威力（已乘技能等级倍率）；预览与结算必须共用这一份，不能各算各的。 */
@@ -1986,8 +1995,19 @@ export function previewPlayerAttack(
 
   const from = actor.slot;
   const redirect = resolveDixinRedirect(state, setup, intendedTarget, skill.hit === 'all-slots');
-  const target = redirect.target;
+  let target = redirect.target;
   const redirectedFrom = redirect.redirectedFrom;
+  // 防御协议（被动）：与 `applyBattleAction` 共用同一份 planGuardProtocolSwap——
+  // 会触发换位时，预览的承伤者 / 点位 / 背袭 / 预计伤害必须按换位后的守卫算，
+  // 不能还按被挡下的原目标给一份与落地结算不一致的提示。
+  const guardSwap = planGuardProtocolSwap(state, setup, target, {
+    attackerId: actor.id,
+    skillId: skill.id,
+  });
+  const guardSwappedFrom = guardSwap?.ally.id;
+  if (guardSwap) {
+    target = { ...guardSwap.guard, slot: guardSwap.ally.slot };
+  }
   const targetFacing = target.facing ?? facingFromPoints(target.slot, from);
   const zone = zoneOfPoint(from, target.slot, targetFacing);
   const backstab = skill.positional && isBackstabPoint(from, target.slot, targetFacing);
@@ -2011,14 +2031,14 @@ export function previewPlayerAttack(
     backstab,
     amount,
     from,
-    ...(redirectedFrom === undefined
+    ...(redirectedFrom === undefined && guardSwappedFrom === undefined
       ? {}
       : {
           targetId: target.id,
           targetSlot: target.slot,
-          redirectedFrom,
-          redirectedTo: target.id,
         }),
+    ...(redirectedFrom === undefined ? {} : { redirectedFrom, redirectedTo: target.id }),
+    ...(guardSwappedFrom === undefined ? {} : { guardSwappedFrom }),
   };
 }
 

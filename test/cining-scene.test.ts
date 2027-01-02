@@ -447,7 +447,8 @@ describe('慈宁宫探索场景：源码级接线护栏', () => {
     const request = block('  protected requestBattle(', '  protected hardPaused(): boolean {');
     expect(request).toMatch(/this\.commitStateNow\(\)/);
     const launch = block('  protected override createBattleLaunch(', '  protected override enterBattleScene(');
-    expect(launch).toMatch(/toCiningBattleLaunch\(request, \{ preview: this\.preview, seed: this\.seed, carry \}\)/);
+    expect(launch).toMatch(/toCiningBattleLaunch\(request, \{/);
+    expect(launch).toMatch(/seed: this\.resolveEncounterSeed\(request\)/);
   });
 
   it('返场：applyCiningReturn 归约 + 落遇敌点 + resumeAfterReturn 宽限', () => {

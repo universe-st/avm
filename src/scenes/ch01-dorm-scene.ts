@@ -295,6 +295,8 @@ export class Ch01DormScene extends UIScene {
   private xiaobai: Phaser.GameObjects.Image | null = null;
   /** 小白的上下漂浮；移动位置前必须停掉，否则两个 tween 会抢同一个 y。 */
   private xiaobaiBob: Phaser.Tweens.Tween | null = null;
+  /** 压迫收尾后「恢复常态浮动」的延时器：新一轮压迫/重开必须撤掉，否则会跟 rig 抢位置。 */
+  private xiaobaiBobResume: Phaser.Time.TimerEvent | null = null;
   /**
    * 准备阶段「小白滑到锚点」的补间。
    *
@@ -892,10 +894,17 @@ export class Ch01DormScene extends UIScene {
     this.autoTimer = null;
     this.history.clear();
     this.historyLineIndex = -1;
+    // 压迫演出（暗角/黑边/丝线/循环音/心跳定时器/角色构图）不能带进下一轮。
+    // 必须在 player/xiaobai 置空**之前** destroy：rig 的收尾要同步还原它们。
+    this.dark?.destroy();
+    this.dark = null;
+    this.xiaobaiBobResume?.remove(false);
+    this.xiaobaiBobResume = null;
+    this.xiaobaiBob?.remove();
+    this.xiaobaiBob = null;
     this.roomView = null;
     this.player = null;
     this.xiaobai = null;
-    this.xiaobaiBob = null;
     this.prepSettle?.remove();
     this.prepSettle = null;
     this.walkTween = null;
@@ -912,9 +921,6 @@ export class Ch01DormScene extends UIScene {
     // 黑屏块是原生对象，重开/退出都要销毁，否则会跟着场景对象留在下一轮。
     this.blackoutRect?.destroy();
     this.blackoutRect = null;
-    // 压迫演出（暗角/黑边/丝线/循环音/心跳定时器）同样不能带进下一轮。
-    this.dark?.destroy();
-    this.dark = null;
     // 命名段的光雾图层不能带进下一轮（表现型，跳过不补演，但留下的图层要拆干净）。
     this.namingFx?.destroy();
     this.namingFx = null;
@@ -2227,6 +2233,7 @@ export class Ch01DormScene extends UIScene {
   private playDarkBeat(beat: DarkBeat): void {
     if (!this.player || !this.xiaobai || !this.xiaobai.visible) return;
     // 小白的常态浮动会和 rig 的位置/缩放 tween 抢，先停，收尾时再起。
+    this.cancelXiaobaiBobResume();
     this.stopXiaobaiBob();
     if (!this.dark) {
       this.dark = new DarkPressureRig({
@@ -2246,12 +2253,21 @@ export class Ch01DormScene extends UIScene {
     const rig = this.dark;
     if (!rig) return;
     rig.release();
+    this.cancelXiaobaiBobResume();
     this.stopXiaobaiBob();
     const runId = this.lifecycle.runId;
-    this.time.delayedCall(this.reduced ? 0 : 340, () => {
+    this.xiaobaiBobResume = this.time.delayedCall(this.reduced ? 0 : 340, () => {
+      this.xiaobaiBobResume = null;
       if (!this.lifecycle.isLive(runId)) return;
+      // 340ms 内已经开了新一轮压迫：别让常态浮动去抢 rig 的位置 tween。
+      if (this.dark?.isActive === true) return;
       this.startXiaobaiBob();
     });
+  }
+
+  private cancelXiaobaiBobResume(): void {
+    this.xiaobaiBobResume?.remove(false);
+    this.xiaobaiBobResume = null;
   }
 
   /** 环境氛围对象（容器/Graphics）都支持 setVisible；用鸭子类型避免为三种返回类型各写一份。 */
@@ -2699,7 +2715,16 @@ export class Ch01DormScene extends UIScene {
       questMarker: this.questMarkers?.state ?? null,
       questMarkerHidden: this.questMarkers?.hiddenReason ?? null,
       player: this.player ? { x: this.player.position.x, y: this.player.position.y } : null,
-      xiaobai: this.xiaobai ? { x: this.xiaobai.x, y: this.xiaobai.y, visible: this.xiaobai.visible } : null,
+      xiaobai: this.xiaobai
+        ? {
+            x: this.xiaobai.x,
+            y: this.xiaobai.y,
+            scale: this.xiaobai.scale,
+            alpha: this.xiaobai.alpha,
+            visible: this.xiaobai.visible,
+          }
+        : null,
+      darkActive: this.dark?.isActive === true,
       /** 当前命中的交互点与右下按钮文案（验收「书桌前不是叫醒郑卿」用）。 */
       near: this.near?.id ?? null,
       nearXiaobai: this.nearXiaobai,
@@ -4079,6 +4104,7 @@ export class Ch01DormScene extends UIScene {
     // 压迫演出的循环音/心跳是场景级资源，必须在 SHUTDOWN 前停掉并还原角色构图。
     this.dark?.destroy();
     this.dark = null;
+    this.cancelXiaobaiBobResume();
     this.proneTween?.remove();
     this.proneTween = null;
     this.collapseTimer?.remove();

@@ -50,6 +50,12 @@ import {
   type CiningReturnData,
   type CiningState,
 } from './cining-context';
+import { ciningEncounterSourceKey } from '../battle/data/cining-encounter';
+import {
+  MAP_ENCOUNTER_MAP_IDS,
+  resolveMapEncounterSeed,
+  settleMapEncounterSeed,
+} from '../battle/core/encounter-seed';
 import { normalizeRunState, type RunStateV1 } from '../rpg/run-state';
 import { makeCiningCarry, setCiningExplored } from '../app/cining-state';
 import { buildCiningHud, ciningSlots } from '../ui/cining-hud';
@@ -449,6 +455,8 @@ export class Ch01CiningScene extends ExploreScene<
       // 预览与正式同一条归约：胜利累加 cleared、keyEarned 才置钥匙；失败保持原样。
       // 正式在保存前 commit、预览只写内存样本（由 FieldBag 的 preview 分支挡住）。
       const applied = applyCiningReturn(this.state, ret);
+      // 遭遇 seed 结算：胜利清 pending（下一场分配新 serial），战败保留（重打同 seed）。
+      this.settleEncounterSeed(ret.victory === true);
       this.lastBattleReturn = { victory: ret.victory, cleared: [...applied.cleared], keyEarned: applied.keyEarned };
       if (ret.victory) {
         this.notify(applied.keyEarned ? '取得双齿铜钥。' : '已清除交战的守卫。');
@@ -860,7 +868,43 @@ export class Ch01CiningScene extends ExploreScene<
     const run = this.bag.read();
     const base = makeCiningCarry(run);
     const carry: CiningCarry = this.preview ? { ...base, run } : { ...base };
-    return toCiningBattleLaunch(request, { preview: this.preview, seed: this.seed, carry });
+    return toCiningBattleLaunch(request, {
+      preview: this.preview,
+      // 正式：持久化、逐场推进的确定性 seed（不再恒为 ExploreScene 的 1）；
+      // 预览：透传当前舞台 seed，不写周目。
+      seed: this.resolveEncounterSeed(request),
+      carry,
+    });
+  }
+
+  /**
+   * 本场慈宁宫普通遭遇的确定性 seed。
+   *
+   * 正式模式把 serial / pending 写进 `run.maps.ciningEncounter`（与 `maps.cining` 进度快照分开）：
+   * 同一 source 再解析（战败重打 / 读档重触发）复用不重掷；胜利结算后下一场（含同组巡逻重刷）
+   * 分配新 serial → 新 seed。预览直接透传 `this.seed`，不写正式周目。
+   */
+  private resolveEncounterSeed(request: CiningBattleRequest): number {
+    if (this.preview) return this.seed;
+    const run = this.bag.read();
+    const resolved = resolveMapEncounterSeed(this.bag.mapSnapshot(MAP_ENCOUNTER_MAP_IDS.cining), {
+      scope: 'cining',
+      chestSeed: run.chestSeed ?? 0,
+      source: ciningEncounterSourceKey(request),
+    });
+    if (resolved.changed && !this.bag.saveMapSnapshot(MAP_ENCOUNTER_MAP_IDS.cining, resolved.state)) {
+      console.warn('[ch01-cining] 遭遇种子序列保存失败，本次使用派生种子');
+    }
+    return resolved.record.seed;
+  }
+
+  /** 战斗返场结算遭遇 seed：胜利清 pending（下一场重新分配 serial）；战败保留（重打同 seed）。 */
+  private settleEncounterSeed(victory: boolean): void {
+    if (this.preview) return;
+    const settled = settleMapEncounterSeed(this.bag.mapSnapshot(MAP_ENCOUNTER_MAP_IDS.cining), victory);
+    if (settled.changed && !this.bag.saveMapSnapshot(MAP_ENCOUNTER_MAP_IDS.cining, settled.state)) {
+      console.warn('[ch01-cining] 遭遇种子结算保存失败');
+    }
   }
 
   protected override enterBattleScene(launch: CiningBattleLaunch): Promise<unknown> {

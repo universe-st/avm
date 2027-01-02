@@ -8,7 +8,11 @@
  * 「地图」二字看着就在发颤。
  *
  * 契约：衬底在页眉内容带（页眉顶边 0 → HEADER_SCRIM_SOLID）内必须 **alpha = 1**，
- * 只在内容带以下收渐变；深度取 `LAYERS.headerScrim`（高于全部世界雾/薄雾、低于角色）。
+ * 只在内容带以下收渐变。深度分两口：
+ * - 内容带以下渐隐的 `headerScrim`(502) 高于全部世界雾/薄雾、低于角色（2026-12-31 规则 41n）；
+ * - 内容带内那块不透明黑底由同数值表驱动的 `headerMask`(2400) 画在**全部世界物件之上**
+ *   （高于 `characterDepth()` 上限 1900，低于任务星标 2600 / 出屏箭头 6900 / Compose UI 10000；
+ *   2027-01-02 邮件 uid=299「屏幕最上面的黑色区域不要显示任何宝箱之类的物件」）。
  */
 
 /** 衬底向上多画的一截：盖住设备安全区（刘海 / 状态栏把页眉往下推的那一段）。 */
@@ -24,6 +28,14 @@ export const HEADER_SCRIM_SOLID = 200;
 
 /** 从页眉顶边往下的衬底总高度：内容带之后再留 100px 把渐变收完。 */
 export const HEADER_SCRIM_HEIGHT = 300;
+
+/**
+ * 页眉遮罩（`LAYERS.headerMask`）覆盖的纵向高度：安全区出血 + 内容带。
+ *
+ * 只铺 `headerScrimAlphaAt` 恒为 1 的不透明段（-HEADER_SCRIM_BLEED → HEADER_SCRIM_SOLID），
+ * 不含内容带以下的渐隐——那一段由 `headerScrim`(502) 在世界物件之下收尾，不会压暗角色/宝箱。
+ */
+export const HEADER_MASK_HEIGHT = HEADER_SCRIM_BLEED + HEADER_SCRIM_SOLID;
 
 /**
  * 衬底的不透明度曲线：`[距页眉顶边的设计 px, alpha]`。

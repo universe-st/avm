@@ -14,6 +14,13 @@ describe('render layers', () => {
     expect(LAYERS.markers).toBeLessThan(LAYERS.fog);
     // 迷雾是"地面上的黑暗"，必须垫在角色身下；否则 3.5 格高的角色头一伸进暗处就被黑幕切掉。
     expect(LAYERS.fog).toBeLessThan(LAYERS.characters);
+    // 页眉遮罩压住全部世界物件（角色带 1000–1900）但低于任务星标：
+    // 否则顶部黑带会露出宝箱/角色（邮件 uid=299），或反过来把星标压暗。
+    expect(LAYERS.fog).toBeLessThan(LAYERS.headerScrim);
+    expect(LAYERS.headerScrim).toBeLessThan(LAYERS.characters);
+    expect(LAYERS.characters).toBeLessThan(LAYERS.headerMask);
+    expect(LAYERS.headerMask).toBeLessThan(LAYERS.questMarker);
+    expect(LAYERS.questMarker).toBeLessThan(LAYERS.effects);
     expect(LAYERS.characters).toBeLessThan(LAYERS.effects);
     expect(LAYERS.effects).toBeLessThan(LAYERS.input);
     expect(LAYERS.input).toBeLessThan(LAYERS.cinematic);

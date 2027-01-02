@@ -4823,6 +4823,11 @@ export class BattleCh01Scene extends UIScene {
     this.playSfx(BATTLE_ASSET_KEYS.sfx.blink, 0.6, 1.25);
     guard?.setPosition(guardPoint.x, guardPoint.y);
     ally?.setPosition(allyPoint.x, allyPoint.y);
+    // 换位后「选中目标」的名字 + 血条必须跟到实际承伤者（守卫）头顶：
+    // 被挡下的原目标已退到守卫原点位，若名牌还留在旧点位会指错人；
+    // 同时重画一次让名字/血条按换位后的 actor 位置重新对齐。
+    if (this.selectedTargetId === event.allyId) this.selectedTargetId = event.guardId;
+    this.drawTargetInfo();
     this.floatLabel('防御协议', guardPoint.x, guardPoint.y - 170, GOLD);
     if (this.reduced) {
       next();

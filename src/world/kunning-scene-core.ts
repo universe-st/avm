@@ -137,6 +137,12 @@ import {
   CH01_KUNNING_BOSS_BATTLE_ID,
   CH01_KUNNING_BATTLE_ID,
 } from '../battle/data/kunning-battle';
+import { kunningEncounterSourceKey } from '../battle/data/kunning-encounter';
+import {
+  MAP_ENCOUNTER_MAP_IDS,
+  resolveMapEncounterSeed,
+  settleMapEncounterSeed,
+} from '../battle/core/encounter-seed';
 
 /**
  * 第一章第四节 · 坤宁宫宫苑探索场景（`ch01-kunning`）。
@@ -747,6 +753,8 @@ export abstract class KunningSceneCore extends ExploreScene<
     } else {
       this.notify('败退，回到遇敌前的位置。');
     }
+    // 遭遇 seed 结算：胜利清 pending（下一场分配新 serial），战败保留（重打同 seed）。
+    this.settleEncounterSeed(victory);
     this.placeAtReturnPoint(ret.point, KUNNING_POINTS.spawn, this.headingRad);
     this.commitStateNow();
   }
@@ -2956,9 +2964,40 @@ export abstract class KunningSceneCore extends ExploreScene<
     return { run, ...makeKunningCarry(run) };
   }
 
+  /**
+   * 本场坤宁宫**普通遭遇**的确定性 seed。
+   *
+   * 正式模式把 serial / pending 写进 `run.maps.kunningEncounter`（与 `maps.kunning` 进度快照分开）：
+   * 同一 source 再解析（战败重打 / 读档重触发）复用不重掷；胜利结算后下一场（含 30 秒重刷的同组巡逻）
+   * 分配新 serial → 新 seed。预览直接透传 `this.seed`，不写正式周目。
+   * 突围战 / Boss 战不调用（`noInfiltration: true`，沿用 `this.seed`）。
+   */
+  private resolveEncounterSeed(request: KunningNormalBattleRequest): number {
+    if (this.preview) return this.seed;
+    const run = this.bag.read();
+    const resolved = resolveMapEncounterSeed(this.bag.mapSnapshot(MAP_ENCOUNTER_MAP_IDS.kunning), {
+      scope: 'kunning',
+      chestSeed: run.chestSeed ?? 0,
+      source: kunningEncounterSourceKey(request),
+    });
+    if (resolved.changed && !this.bag.saveMapSnapshot(MAP_ENCOUNTER_MAP_IDS.kunning, resolved.state)) {
+      console.warn('[ch01-kunning] 遭遇种子序列保存失败，本次使用派生种子');
+    }
+    return resolved.record.seed;
+  }
+
+  /** 战斗返场结算遭遇 seed：胜利清 pending（下一场重新分配 serial）；战败保留（重打同 seed）。 */
+  private settleEncounterSeed(victory: boolean): void {
+    if (this.preview) return;
+    const settled = settleMapEncounterSeed(this.bag.mapSnapshot(MAP_ENCOUNTER_MAP_IDS.kunning), victory);
+    if (settled.changed && !this.bag.saveMapSnapshot(MAP_ENCOUNTER_MAP_IDS.kunning, settled.state)) {
+      console.warn('[ch01-kunning] 遭遇种子结算保存失败');
+    }
+  }
+
   protected override createBattleLaunch(request: KunningBattleRequest): KunningBattleLaunchPayload {
-    const carry = this.battleCarry();
     if (request.mode === 'gate') {
+      const carry = this.battleCarry();
       const point = this.tilePx(KUNNING_POINTS.southWestSafe);
       return {
         encounterId: CH01_KUNNING_GATE_BATTLE_ID,
@@ -2973,6 +3012,7 @@ export abstract class KunningSceneCore extends ExploreScene<
       };
     }
     if (request.mode === 'boss') {
+      const carry = this.battleCarry();
       const point = this.tilePx(KUNNING_POINTS.bossDefeatRespawn);
       return {
         encounterId: CH01_KUNNING_BOSS_BATTLE_ID,
@@ -2987,6 +3027,10 @@ export abstract class KunningSceneCore extends ExploreScene<
       };
     }
     const req = request;
+    // 先解析 seed（正式写 `run.maps.kunningEncounter`）再拼 carry：`battleCarry()` 带整份 run，
+    // 返场 `returnCarryRun()` 会 adopt 它——在它之前写好的 seed 状态才会一起带回来，不被旧 run 回滚。
+    const seed = this.resolveEncounterSeed(req);
+    const carry = this.battleCarry();
     const fallback = {
       x: this.player.position.x,
       y: this.player.position.y,
@@ -3001,7 +3045,8 @@ export abstract class KunningSceneCore extends ExploreScene<
         ? { x: req.point.x, y: req.point.y, heading: req.point.heading ?? fallback.heading }
         : fallback,
       preview: this.preview,
-      seed: this.seed,
+      // 正式：持久化、逐场推进的确定性 seed（不再恒为 ExploreScene 的 1）；预览：透传舞台 seed。
+      seed,
       carry,
       clearedIds: req.clearedIds ?? [],
       allowReturn: true,

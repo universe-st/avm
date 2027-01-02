@@ -48,7 +48,7 @@
 - **三种普通矿工单位并列**：`矿工·清除单元`（遭遇战版，72 HP / Lv4 / 攻击 12，第一场金殿剧情战仍是 120 HP / 攻击 16 不动）、`矿工·巡逻单元`（60 HP / 攻击 11 / 速度 16；信息优势 + 侦查攻击）、`矿工·守卫单元`（78 HP / 攻击 12 / 防御 5；铁拳进攻 + 被动防御协议）。模板唯一真值 `src/battle/data/miner-units.ts`。
 - **临时属性修正（具名状态，2026-12-28 邮件 uid=287 补）**：`BattleUnit.statuses`（暴击点/闪避点增减，持续到目标自己的下一次行动结束）；`effectiveCrit()`/`effectiveDodge()` 是唯一口径，`rollCrit`/`tryDodge`/状态面板/预估提示都走它。纯函数在 `src/battle/core/status-effects.ts`。巡逻矿工的两个状态具名为「**精准**」（buff，暴击点 +8、闪避点 +8）与「**露馅**」（debuff，暴击点 −6、闪避点 −6），名称/类型/数值/说明的唯一真值是 `src/battle/data/statuses.ts`；`BattleStatus` 带 `kind`（buff/debuff）与 `desc`，`SkillDef.statusId` 指向状态定义，技能描述/事件/状态面板/图鉴状态表全部从同一份真值派生。数值仍保持原有 +8/+8、−6/−6 与持续到目标下一回合结束，未收窄。
 - **信息优势 / 侦查攻击 / 铁拳进攻 / 防御协议**：见 §5.2、§5.7、§5.8。信息优势施加「精准」、侦查攻击命中施加「露馅」。
-- **遭遇战蚀变**：御膳房/慈宁宫遭遇战里每只梦域幻影（含援军）独立 10% 概率变成三种矿工之一（等概率 1/3）；开战播变化特效；首次（设备级）播四句小白/周全对话；`intro.target` 仍显示原幻影名。纯函数 `src/battle/data/miner-infiltration.ts`；预览旋钮 `infiltrate=1|0`。见 §7.5。
+- **遭遇战蚀变**：御膳房/慈宁宫/坤宁宫普通遭遇里每只梦域幻影（含援军）独立 10% 概率变成三种矿工之一（等概率 1/3）；坤宁宫突围战/蒋妃 Boss 战与金殿第一场不参与；开战播变化特效；首次（设备级，只播一次、新档不重放）且本场至少一只蚀变时播四句小白/周全对话；`intro.target` 仍显示原幻影名。纯函数 `src/battle/data/miner-infiltration.ts`；普通遭遇 seed 持久化逐场派生（`src/battle/core/encounter-seed.ts`）；预览旋钮 `infiltrate=1|0`。见 §7.5。
 - **小白图鉴双阵营 + 状态表（2026-12-28 邮件 uid=287）**：图鉴同时展示我方（`state.party`，默认全部可见）与敌方（按 `codexId` 去重、未知怪继续剪影+问号）；条目详情新增「当前状态」，列表底部有「状态表 · 双方 buff / debuff」入口，状态表展示双方当前生效状态（按实例，同类型多只 `#n`）与从状态定义真值生成的「状态说明表」。见 §4.1。
 - **状态叠加分类 + AI 不重复施放（2026-12-28 邮件 uid=288）**：buff/debuff 区分「可叠加 / 不可叠加」，巡逻单元的「精准」「露馅」均为**不可叠加**（数值 +8/+8、−6/−6 与持续回合不变）；`applyStatus` 对不可叠加同 id 刷新剩余行动数（取较大值、不累计数值），对可叠加新增独立层（各自剩余回合 / `appliedSeq` / 来源，数值按层累加、到期各自清理）。AI 选招统一按「目标是否已带该技能将施加的状态」过滤：辅助技能跳过已带状态的友方、带 debuff 的攻击技能不对已有该状态的目标重复施放（回落辅助 / 走位 / 等待）。见 §5.4、§5.7。
 - **取消「金吾卫＝矿工伪造」**：显示名改回「金吾卫」，codexId `guard-forged` → `guard-cining`（旧档图鉴映射迁移），掉落按正常幻影（忧虑的残片 ×1 + 识能碎屑 ×1）。矿工三单位统一掉 勤奋的残片 ×1 + 识能碎屑 ×2（`miner.clear-unit` 原「结晶」作废）。
@@ -387,6 +387,7 @@ hitPointsFor(origin, aim, hit): SlotId[]
 - 概率：每只候选守卫各掷一次 `battleRandom(seed, seq+1, 'guard-protocol:<guard>:<ally>:<attacker>:<skill>') < 0.3`；按守卫 id 升序，先成功的那只换位；一次攻击最多触发一次。不占行动、无冷却。
 - 结果：守卫与目标**交换点位**（朝向不变、阵营不变），随后这次攻击改以守卫为受击者——命中/背袭/闪避/暴击/防御全部按换位后的守卫结算；原目标不掉血。事件顺序：`guard-swap` →（闪避 `dodge`）→ `attack`/`enemy-skill`（`targetId` 已是守卫）。
 - 实现：`src/battle/core/guard-protocol.ts` 的 `planGuardProtocolSwap` / `swapUnitSlots`；玩家攻击在 `applyPartyAction` 的 `attack` 分支换位后继续原结算；`attack-item` 分支不经过它。
+- **预览 / 意图 / 名牌同源（2027-01-02 邮件 uid=301）**：`previewPlayerAttack` 也调用同一 `planGuardProtocolSwap`，会换位时 `targetId/targetSlot/背袭/预计伤害` 全按守卫算并写 `guardSwappedFrom`，`attackHint` 显示「防御协议：由 X（slot）代承 · …」；换位后 `state.intents` 用 `planEnemyIntents(state, setup)` 按新站位整表重排；`animateGuardSwap` 把选中的原目标切到实际承伤的守卫并重画名牌/血条。
 - 演出：`guard-swap` 事件由场景对调两只敌人的 actor 位置并浮字「防御协议」；`status-apply` 事件浮字
   「状态名（增益/减益） · 暴击点 ±N、闪避点 ±N」（如「精准（增益） · 暴击点 +8、闪避点 +8」），不再用技能名代替状态名。
 
@@ -529,12 +530,13 @@ hitPointsFor(origin, aim, hit): SlotId[]
 - 战斗底图来自 `battle.cining`（庭院）；`phase=victory` 预览用 Lv6 演示队伍经真实 reducer 演算（仅预览）。
 - 细节见 [CINING-IMPLEMENTATION.md](CINING-IMPLEMENTATION.md)、[STAGE-PREVIEW.md](STAGE-PREVIEW.md) 的 `battle.ch01.cining` 条目与 `test/cining-*.test.ts`。
 
-### 7.5 遭遇战蚀变：梦域幻影 → 矿工（2026-12-28）
+### 7.5 遭遇战蚀变：梦域幻影 → 矿工（2026-12-28；2027-01-02 邮件 uid=300 补普通遭遇 seed）
 
-- 范围：御膳房 / 慈宁宫遭遇战（`applyMinerInfiltration` 只认 `arena: 'kitchen' | 'cining'`）；金殿第一场剧情战 `battle.ch01.first` 不蚀变。
-- 概率：`MINER_INFILTRATION_RATES = { kitchen: 0.10, cining: 0.10 }`（地图表，以后可单独调）。**每只梦域幻影独立掷骰**（含 `reserve` 援军；按 `enemy.id` 派生确定性 `battleRandom` key，同 seed 同输入同结果），命中后从 `MINER_UNIT_KINDS = ['clear','patrol','guard']` 等概率 1/3 取一种。已是矿工（`art` 为三种矿工之一或 `codexId` 为 `miner.*-unit`）不参与。
+- 范围：御膳房 / 慈宁宫 / 坤宁宫**普通遭遇**（`applyMinerInfiltration` 认 `arena: 'kitchen' | 'cining' | 'kunning'`）；坤宁宫突围战 / 蒋妃 Boss 战 `noInfiltration:true` 不参与；金殿第一场剧情战 `battle.ch01.first`（`arena:'palace'`）不蚀变。
+- 概率：`MINER_INFILTRATION_RATES = { kitchen: 0.10, cining: 0.10 }`、`KUNNING_INFILTRATION_RATE = 0.10`（地图表，以后可单独调）。**每只梦域幻影独立掷骰**（含 `reserve` 援军；按 `enemy.id` 派生确定性 `battleRandom` key，同 seed 同输入同结果），命中后从 `MINER_UNIT_KINDS = ['clear','patrol','guard']` 等概率 1/3 取一种。已是矿工（`art` 为三种矿工之一或 `codexId` 为 `miner.*-unit`）不参与。
+- 普通遭遇逐场 seed（邮件 uid=300）：慈宁宫 / 坤宁宫此前直接用 `ExploreScene.seed`（正式流程恒 1）导致常见编制恒定结果（例如慈宁宫 1 追击太监 = 2 只幻影的 roll 恒为 0.9608 / 0.8158，永远不蚀变）。现由 `src/battle/core/encounter-seed.ts` 持久化在 `run.maps.ciningEncounter` / `run.maps.kunningEncounter`：同 source 的战败重打 / 读档 / 战斗重开复用 `pending` 不重掷，胜利 `settleMapEncounterSeed(..., true)` 后清 pending，下一场（含 30 秒重刷的同一组巡逻）推进新 serial → 新 seed；旧档缺字段从 `{nextSerial:1,pending:null}`、`chestSeed ?? 0` 起步。坤宁宫必须先 `resolveEncounterSeed` 再 `battleCarry()`；预览透传 `this.seed` 不写档。护栏 `test/map-encounter-seed.test.ts`（两图各 1500 场统计均在 10% 附近）。
 - 变换结果：实例 `id` 不变；`name / codexId / art / hp / level / crit / atk / spd / defense / dodge / skills / behavior` 全部换成矿工模板（`src/battle/data/miner-units.ts`）；`setup.infiltrations` 记录 `{ enemyId, kind, fromName, fromCodexId?, fromArt? }`；`intro.target` 保持原幻影名（开场卡不剧透）。
-- 演出时序：开场卡关闭 → 战斗曲起 → 依次对每只变化敌人播「矿工侵蚀」（闪红/浮字/抖动/扩散环 + 音效）并原地替换 actor 贴图/头像 → 若本机第一次（设备级 `settings.seenTutorials` 的 `battle.minerInfiltration`，跨周目不重复；预览只写内存不落盘）播四句对话 → `beginTurn()`。
+- 演出时序：开场卡关闭 → 战斗曲起 → 依次对每只变化敌人播「矿工侵蚀」（闪红/浮字/抖动/扩散环 + 音效）并原地替换 actor 贴图/头像 → 若本机第一次且本场至少一只蚀变（设备级 `settings.seenTutorials` 的 `battle.minerInfiltration`，跨周目、新开档都不重置不重播；预览只写内存不落盘）播四句对话 → `beginTurn()`。
   - 对话原文在 `src/story/ch01-miner-infiltration.ts`：小白「小心，矿工会侵蚀并伪装成梦域幻影的相貌。」／周全「这就有些棘手了……这些矿工伪造的幻影难道你认不出来？」／小白「否认。但是非必要我并不会提醒你。你早晚要面对矿工，和他们的战斗能令你积累更多经验。」／周全「好吧……」。
   - `reduced` 动效：跳过抖动/缩放/粒子，只做延迟 + 换图 + 浮字/白闪；`skip=1` 跳过开场卡与蚀变演出直接以变化后形态开打；`phase=mid|victory|defeat` 预览直接显示变化后形态。
 - 预览旋钮：`infiltrate=1`（强制 100% 变化）/ `infiltrate=0`（关闭）；不传走地图表（10%）。任务对 `setup.infiltrations` 与变换后模板有单测（`test/battle-miner-units.test.ts`、`test/ch01-miner-infiltration-wiring.test.ts`）。

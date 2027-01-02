@@ -2,7 +2,7 @@
  * 原生 Phaser 渲染层级契约（Compose UI 在世界与过场之上，教学遮罩覆盖 Compose）。
  *
  * 层次从下到上：
- *   background → props → markers → fog → characters → questMarker → effects → input → cinematic → cg → debug
+ *   background → props → markers → fog → headerScrim → characters → headerMask → questMarker → effects → input → cinematic → cg → debug
  *
  * 规则：
  * - 背景/道具/角色/CG 的 depth 只能从这里取，不允许在场景里写魔法数字。
@@ -29,14 +29,33 @@ export const LAYERS = {
    */
   fog: 500,
   /**
-   * 页眉衬底（`hud-kit` 的 `addHeaderScrim`）：页眉文字的底色，必须压在**全部世界雾层之上**。
+   * 页眉衬底（`hud-kit` 的 `addHeaderScrim` 里的渐隐衬底 Image）：页眉文字的底色，
+   * 必须压在**全部世界雾层之上**，仍低于角色 `characters`(1000)。
    *
    * 视野白雾在 `fog`(500)，它上面还有两层全图薄雾 TileSprite（`fog + 1` 与 `fog + 1.6`，
    * 随镜头滚动并逐帧漂移）。衬底曾取 `fog + 1`，被薄雾盖过去 → 角色走动时雾和地砖从 HUD
    * 文字笔画下面滑过，字形边缘逐帧变色，看起来就是「地图」两个字在发颤（2026-12-31）。
-   * 所以页眉衬底单列一层：高于 `fog + 1.6`，仍低于角色 `characters`(1000)。
+   * 所以页眉衬底单列一层：高于 `fog + 1.6`，仍低于角色 `characters`(1000)，负责页眉内容带
+   * （顶边 → `HEADER_SCRIM_SOLID`）以下的收尾渐变，避免把那段里的角色/宝箱压暗。
+   * 内容带内那块不透明黑底由 `headerMask`(2400) 盖住全部世界物件（2027-01-02 邮件 uid=299）。
    */
   headerScrim: 502,
+  /**
+   * 页眉遮罩（`hud-kit` 的 `addHeaderScrim` 里的不透明遮罩 Image，2027-01-02 邮件 uid=299）。
+   *
+   * 慈宁宫顶部黑带里露出红金宝箱：页眉内容带内衬底完全不透明，但衬底本身在
+   * `headerScrim`(502)，而宝箱/角色/立物/墙檐都按 `characterDepth()` 落在 1000–1900 带，
+   * 于是全世界物件都画在黑带之上。这里单列一层专门盖住内容带内的**全部世界物件**：
+   * - **高于世界物件最高档**：`characters`(1000) + 有界映射 900 = 1900（坤宁宫个别同表
+   *   附加 +4，仍 < 2000）；`characterDepth()` 带内的角色、敌人、宝箱、立物、墙檐全被盖住；
+   * - **低于任务星标** `questMarker`(2600)：屏内黄色五角星落在顶部带内也要盖在黑带之上；
+   * - 更低地低于屏幕层出屏蓝箭头 `SCREEN_LAYERS.questArrow`(6900) 与 Compose UI
+   *   （`UI_ROOT_DEPTH`=10000）：不会压暗箭头/星标/任何 HUD 按钮；
+   * - 世界特效 `effects`(3000) 及以上照旧在遮罩之上（与星标同一既有口径）。
+   * 只铺页眉内容带 `-HEADER_SCRIM_BLEED .. HEADER_SCRIM_SOLID` 的不透明段；
+   * 随页眉可见性一起显示/收起、不设命中区（不吃点击）；内容带以下的渐隐仍由 `headerScrim`(502) 负责。
+   */
+  headerMask: 2400,
   /**
    * 任务追踪的「目标星标」（2026-12-12 邮件 256 第 2 条：目标是黄色五角星）。
    *

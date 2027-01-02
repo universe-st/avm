@@ -17,6 +17,14 @@ export function attackHint(
     adjacentSlots(landingSlot).some(slot => slot !== preview.from && !isSlotOccupied(state, slot));
   const effect = landing ? '命中后可选落点' : '留在原地';
   const bonus = preview.backstab ? (pierce ? '背袭穿半防 · ' : '背袭 · ') : '';
+  if (preview.guardSwappedFrom !== undefined) {
+    // 防御协议：落盘结算的承伤者是换位后的守卫（preview.targetId / targetSlot），
+    // 点位/背袭/预计伤害都按守卫算，提示里也要点名真正挨打的那只。
+    const receiverId = preview.targetId ?? preview.redirectedTo;
+    const receiver = (receiverId ? state.enemies.find(unit => unit.id === receiverId) : undefined) ?? target;
+    const receiverSlot = preview.targetSlot ?? receiver.slot;
+    return `防御协议：由 ${receiver.name}（${slotLabel(receiverSlot)}）代承 · ${bonus}${effect}${known ? ` · 预计 ${preview.amount} 伤害` : ''}`;
+  }
   if (preview.redirectedFrom !== undefined) {
     const receiverId = preview.targetId ?? preview.redirectedTo;
     const receiver = (receiverId ? state.enemies.find(unit => unit.id === receiverId) : undefined) ?? target;

@@ -80,11 +80,21 @@ export class DarkPressureRig {
   private activeValue = false;
   private currentBeat: DarkBeat | null = null;
 
-  /** 小白的原始构图：收尾要原样还回去（它是场景的常驻对象，不是这个 rig 建的）。 */
-  private readonly xiaobaiBase: { x: number; y: number; scale: number; alpha: number };
+  /**
+   * 小白的常态构图：收尾要原样还回去（它是场景的常驻对象，不是这个 rig 建的）。
+   *
+   * 每次 `start()` 重新捕获：同一 rig 可能跨两段黑场复用，场景也会在中间重摆小白；
+   * 只在 constructor 捕获一次的话，复用时会把她还原到上一段早已失效的旧构图。
+   */
+  private xiaobaiBase: { x: number; y: number; scale: number; alpha: number } = {
+    x: 0,
+    y: 0,
+    scale: 1,
+    alpha: 1,
+  };
   private readonly releaseSpot: (() => { readonly x: number; readonly y: number } | null) | null;
   /** 周全的原始构图（同理）。 */
-  private readonly playerBase: { x: number; y: number; scaleX: number; scaleY: number } | null;
+  private playerBase: { x: number; y: number; scaleX: number; scaleY: number } | null = null;
   /** 缚环中心（躯干）：每拍都按玩家当前位置重算，免得站位变化后环套空。 */
   private bodyCenter: { x: number; y: number };
 
@@ -111,6 +121,8 @@ export class DarkPressureRig {
   private vignetteAlpha = 0;
   /** release() 的延迟拆层定时器：320ms 内重播同一 rig 时必须撤掉，不能拆掉新一轮图层。 */
   private disposeTimer: Phaser.Time.TimerEvent | null = null;
+  /** 演出里的一次性延时（光晕抖动、震屏）：release()/destroy() 必须全部撤掉，不能打到已拆的图层上。 */
+  private readonly fxTimers: Phaser.Time.TimerEvent[] = [];
 
   constructor(options: DarkPressureOptions) {
     this.scene = options.scene;
@@ -121,22 +133,9 @@ export class DarkPressureRig {
     this.designWidth = plan.designWidth;
     this.designHeight = plan.designHeight;
 
-    const head = this.player.headPoint;
-    this.bodyCenter = { x: head.x, y: head.y + 74 };
-
-    this.xiaobaiBase = {
-      x: this.xiaobai.x,
-      y: this.xiaobai.y,
-      scale: this.xiaobai.scale,
-      alpha: this.xiaobai.alpha,
-    };
+    this.bodyCenter = { x: 0, y: 0 };
     this.releaseSpot = options.releaseSpot ?? null;
-    const display = this.player.display;
-    this.playerBase =
-      display === null
-        ? null
-        : { x: display.x, y: display.y, scaleX: display.scaleX, scaleY: display.scaleY };
-
+    this.captureBases();
     this.buildLayers();
   }
 
@@ -146,6 +145,23 @@ export class DarkPressureRig {
 
   get beat(): DarkBeat | null {
     return this.currentBeat;
+  }
+
+  /** 以「现在」的常态构图作为收尾的还原目标（每次开始新一轮压迫时重取）。 */
+  private captureBases(): void {
+    const head = this.player.headPoint;
+    this.bodyCenter = { x: head.x, y: head.y + 74 };
+    this.xiaobaiBase = {
+      x: this.xiaobai.x,
+      y: this.xiaobai.y,
+      scale: this.xiaobai.scale,
+      alpha: this.xiaobai.alpha,
+    };
+    const display = this.player.display;
+    this.playerBase =
+      display === null
+        ? null
+        : { x: display.x, y: display.y, scaleX: display.scaleX, scaleY: display.scaleY };
   }
 
   // ---------------------------------------------------------------- 建层
@@ -364,6 +380,8 @@ export class DarkPressureRig {
       this.disposeTimer.remove(false);
       this.disposeTimer = null;
     }
+    // 先按当前常态重捕构图，再（若已拆过层）重建图层。
+    this.captureBases();
     // 复用同一 rig：上一次 release 的延迟 dispose 已经拆完图层时，按当前舞台重建。
     if (this.objects.length === 0) this.buildLayers();
     this.activeValue = true;
@@ -445,7 +463,7 @@ export class DarkPressureRig {
     const aura = this.aura;
     if (!aura || this.reduced) return;
     // 等 `moveXiaobai` 的 480ms 位移/alpha tween 收完再抖，否则两个 tween 抢同一个 alpha。
-    this.scene.time.delayedCall(420, () => {
+    this.scheduleFx(420, () => {
       this.scene.tweens.add({
         targets: aura,
         alpha: 0.55,
@@ -468,20 +486,49 @@ export class DarkPressureRig {
     const camera = this.scene.cameras.main;
     camera.flash(150, 34, 52, 96);
     for (let i = 1; i <= 3; i += 1) {
-      this.scene.time.delayedCall(i * 140, () => shakeCamera(camera, 180, 0.008));
+      this.scheduleFx(i * 140, () => shakeCamera(camera, 180, 0.008));
     }
     const display = this.player.display;
     display?.setTint(0xffb4b4);
   }
 
-  /** 收尾：淡出所有图层、停循环音与心跳、把角色构图还回去。 */
+  /** 演出一拍的一次性延时统一登记，`.release()/.destroy()` 时一起撤掉。 */
+  private scheduleFx(delay: number, run: () => void): void {
+    let timer: Phaser.Time.TimerEvent | null = null;
+    timer = this.scene.time.delayedCall(delay, () => {
+      if (timer) {
+        const at = this.fxTimers.indexOf(timer);
+        if (at >= 0) this.fxTimers.splice(at, 1);
+      }
+      run();
+    });
+    this.fxTimers.push(timer);
+  }
+
+  private cancelFxTimers(): void {
+    for (const timer of this.fxTimers) timer.remove(false);
+    this.fxTimers.length = 0;
+  }
+
+  /**
+   * 收尾：淡出所有图层、停循环音与心跳、把角色构图还回去。
+   *
+   * **角色构图无条件同步还原**（即使重复调用 / 此刻已不是 active）：
+   * 跳过可以在任意一拍发生，`finishDialogue()` 紧接着会同步进入 `enterPrep()` →
+   * `placeXiaobaiForPrep()`，那里的 `killTweensOf(xiaobai)` 会把一条尚未走完的
+   * 260ms 恢复 tween 直接杀掉，缩放就永远停在 2x/3x（邮件 298 实测）。
+   * 同步写回不依赖任何后续帧，幂等且不受 reduced 影响。
+   */
   release(): void {
-    if (!this.activeValue) return;
+    const wasActive = this.activeValue;
     this.activeValue = false;
     this.currentBeat = null;
+    this.cancelFxTimers();
     this.stopHeartbeat();
-    this.fadeDrone();
+    this.restoreActors();
+    if (!wasActive) return;
 
+    this.fadeDrone();
     const targets = [this.haze, this.aura, this.bind, this.vignette, this.redPulse, ...this.rimSides];
     this.scene.tweens.add({
       targets,
@@ -489,7 +536,6 @@ export class DarkPressureRig {
       duration: this.reduced ? 0 : 260,
       ease: 'Sine.easeOut',
     });
-    this.restoreActors(this.reduced ? 0 : 260);
 
     this.disposeTimer?.remove(false);
     this.disposeTimer = this.scene.time.delayedCall(this.reduced ? 0 : 320, () => {
@@ -504,9 +550,10 @@ export class DarkPressureRig {
     this.disposeTimer = null;
     this.activeValue = false;
     this.currentBeat = null;
+    this.cancelFxTimers();
     this.stopHeartbeat();
     this.stopDrone();
-    this.restoreActors(0);
+    this.restoreActors();
     this.dispose();
   }
 
@@ -865,53 +912,33 @@ export class DarkPressureRig {
   /**
    * 小白/周全回到进场时的构图（缩放、位置、透明度）。
    *
-   * `duration=0` 走**直接赋值**而不是 0 时长 tween：`destroy()` 是在 SHUTDOWN 里调的，
-   * 那时 TweenManager 正在收尾，再 add 一条 tween 只会留下警告。
+   * 必须是**同步直接赋值**，不能 add 恢复 tween：`destroy()` 在 SHUTDOWN 里调用时
+   * TweenManager 正在收尾；而跳过路径里场景紧接着的 prep 构图会 `killTweensOf(xiaobai)`。
+   * 两条路都要求「调用返回时小白已经恢复常态」，否则就会停在放大状态。
    */
-  private restoreActors(duration: number): void {
+  private restoreActors(): void {
     const xiaobai = this.xiaobai;
-    const xiaobaiAlpha = this.xiaobaiBase.alpha === 0 ? 1 : this.xiaobaiBase.alpha;
-    // 收尾落点优先用场景给的「趴着的头旁边」（压迫解除时人已经在地上）。
-    const spot = this.releaseSpot?.() ?? null;
-    const targetX = spot?.x ?? this.xiaobaiBase.x;
-    const targetY = spot?.y ?? this.xiaobaiBase.y;
-    this.scene.tweens.killTweensOf(xiaobai);
-    const display = this.player.display;
-    display?.clearTint();
-    const base = this.playerBase;
-    if (duration <= 0) {
+    if (xiaobai.scene) {
+      // 收尾落点优先用场景给的「趴着的头旁边」（压迫解除时人已经在地上）。
+      const spot = this.releaseSpot?.() ?? null;
+      const targetX = spot?.x ?? this.xiaobaiBase.x;
+      const targetY = spot?.y ?? this.xiaobaiBase.y;
+      this.scene.tweens.killTweensOf(xiaobai);
       xiaobai.setPosition(targetX, targetY);
       xiaobai.setScale(this.xiaobaiBase.scale);
-      xiaobai.setAlpha(xiaobaiAlpha);
-      if (display && base) {
+      // 进场时可能是从 alpha 0 淡入途中被 `moveXiaobai` 打断的，不可见/半透明不是常态构图。
+      xiaobai.setAlpha(1);
+    }
+    const display = this.player.display;
+    const base = this.playerBase;
+    if (display && base) {
+      if (display.scene) {
         this.scene.tweens.killTweensOf(display);
+        display.clearTint();
         display.setPosition(base.x, base.y);
         display.setScale(base.scaleX, base.scaleY);
         display.setRotation(0);
       }
-      return;
-    }
-    this.scene.tweens.add({
-      targets: xiaobai,
-      x: targetX,
-      y: targetY,
-      scale: this.xiaobaiBase.scale,
-      alpha: xiaobaiAlpha,
-      duration,
-      ease: 'Sine.easeOut',
-    });
-    if (display && base) {
-      this.scene.tweens.killTweensOf(display);
-      this.scene.tweens.add({
-        targets: display,
-        x: base.x,
-        y: base.y,
-        scaleX: base.scaleX,
-        scaleY: base.scaleY,
-        rotation: 0,
-        duration,
-        ease: 'Sine.easeOut',
-      });
     }
   }
 
@@ -919,9 +946,11 @@ export class DarkPressureRig {
   private dispose(): void {
     this.disposeTimer?.remove(false);
     this.disposeTimer = null;
+    this.cancelFxTimers();
     for (const tween of this.tweens) tween.remove();
     this.tweens.length = 0;
     for (const object of this.objects) {
+      this.scene.tweens.killTweensOf(object);
       if (object.active) object.destroy();
     }
     this.objects.length = 0;

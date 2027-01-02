@@ -203,6 +203,20 @@ export function ciningEngagedIds(input: CiningEncounterInput | null | undefined,
   return normalizeIds(fallback);
 }
 
+/**
+ * 本场慈宁宫普通遭遇的稳定 source（持久化遭遇 seed 的键）：
+ * 参战巡逻 id 集合 + 编制种类 + 进入方式 + 先手 + 追击数。
+ * 同 source 再解析（战败重打 / 读档重触发）复用同一条 seed；换一场遭遇就换 source。
+ */
+export function ciningEncounterSourceKey(input: CiningEncounterInput): string {
+  const ids = normalizeIds(input.clearedIds);
+  ids.sort();
+  const kinds = input.kinds && input.kinds.length > 0 ? input.kinds.join(',') : 'eunuch';
+  const engagement = input.chase === true ? 'chase' : 'direct';
+  const initiative = input.initiative ?? 'normal';
+  const chasers = Number.isFinite(input.chasers) ? Math.max(1, Math.floor(input.chasers)) : 1;
+  return `${ids.join(',') || 'unknown'}|${kinds}|${engagement}|${initiative}|${chasers}`;
+}
 
 /**
  * 按「同时追击数」生成一场慈宁宫遭遇战。

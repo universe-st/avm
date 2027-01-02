@@ -25,6 +25,7 @@
 │ input（摇杆等原生输入）                      │  LAYERS.input = 3200
 │ effects（交互提示/飘字/HP 条/光效）          │  LAYERS.effects = 3000
 │ questMarker（追踪目标的黄色五角星）           │  LAYERS.questMarker = 2600
+│ headerMask（页眉内容带遮罩，盖住世界物件）   │  LAYERS.headerMask = 2400
 │ characters（角色；depth = 1000 + 脚底 y）    │  LAYERS.characters = 1000
 │ fog（视野迷雾）                              │  LAYERS.fog = 500
 │ headerScrim（页眉 HUD 衬底，压过全部世界薄雾） │  LAYERS.headerScrim = 502
@@ -39,8 +40,9 @@
 | background | `LAYERS.background` | `world/` / 战斗场景 | 寝室房间图、梦域金殿背景 |
 | props | `LAYERS.props` | `world/` / 战斗场景 | 家具、地面阴影、战斗尘埃底 |
 | markers | `LAYERS.markers` | `world/` | 交互点、`Zzz` |
-| headerScrim | `LAYERS.headerScrim` | `ui/hud-kit.ts` `addHeaderScrim` | 页眉衬底：页眉内容带内不透明，压在全部世界雾/薄雾（`fog` 500、薄雾 501/501.6）之上、角色之下 |
+| headerScrim | `LAYERS.headerScrim` | `ui/hud-kit.ts` `addHeaderScrim` | 页眉渐隐衬底：压在全部世界雾/薄雾（`fog` 500、薄雾 501/501.6）之上、角色之下，只负责内容带以下的渐隐 |
 | characters | `LAYERS.characters + feetY`（小图）；大图用有界映射 | `actors/` | 周全、郑卿、小白、矿工 |
+| headerMask | `LAYERS.headerMask` | `ui/hud-kit.ts` `addHeaderScrim` | 页眉内容带不透明遮罩：盖住内容带内全部世界物件（角色/敌人/宝箱/立物 1000–1900 带），低于任务星标 2600 / 出屏箭头 6900 / Compose UI 10000 |
 | questMarker | `LAYERS.questMarker` | `ui/quest-marker.ts` | 追踪目标的黄色五角星（压过迷雾、在角色之上） |
 | effects | `LAYERS.effects` | 场景/UI 辅助 | `[E]` 提示、伤害数字、HP 条 |
 | input | `LAYERS.input` | `ui/joystick.ts` | 触屏摇杆 |
@@ -63,6 +65,8 @@
 > `setScrollFactor(0)` 钉在屏幕上、在立绘/遮幅之下。旧的 `LAYERS.guide = 520` 已删除，别再建回来。
 >
 > **2026-12-31 页眉衬底压过薄雾（`LAYERS.headerScrim` = 502，规则 41n）**：`cining-fog.ts` 的全图薄雾 TileSprite 在 `fog + 1` / `fog + 1.6`，随镜头滚动并逐帧漂移；页眉衬底原先是 `fog + 1` 的半透明渐变，薄雾从「地图」等 HUD 文字笔画下透出，字形边缘抗锯齿逐帧变色 → 看着发颤。现在衬底固定 `LAYERS.headerScrim`(502)、页眉内容带（0–200 设计 px）内 alpha=1，只在内容带以下收渐变（数值表 `src/ui/hud-scrim-plan.ts`，护栏 `test/hud-header-scrim-solid.test.ts`）。新增世界雾/氛围全屏层时，深度不得越过 `headerScrim`。
+>
+> **2027-01-02 页眉黑带不露世界物件（邮件 uid=299，规则 41n）**：宝箱/角色/立物按 `characterDepth()` 落在 1000–1900 带，会画在旧 `headerScrim`(502) 之上——慈宁宫顶部黑带里于是露出红金宝箱。现 `addHeaderScrim` 额外画一张内容带（`-HEADER_SCRIM_BLEED..HEADER_SCRIM_SOLID`，`HEADER_MASK_HEIGHT`）纯墨色不透明遮罩 `LAYERS.headerMask`(2400)：高于角色带最高档（1900，坤宁宫个别同类 +4），低于任务星标 `questMarker`(2600)、出屏蓝箭头 `SCREEN_LAYERS.questArrow`(6900) 与 Compose UI（10000）。渐隐衬底仍是 `headerScrim`(502)，只负责内容带以下 100px；两层共用同一个显隐同步、都不吃点击。新增世界物件层级不得越过 `headerMask`；任务星标/屏幕箭头/effects 仍按既有层级在它之上。
 >
 > **2026-10-31 迷雾下移（重要）**：`LAYERS.fog` 由 2500 改到 **500**，也就是 **在 `markers`(200) 之上、`characters`(1000) 之下**。
 > 原因：角色高 245px ≈ 2.5–3.5 格，脚所在格以北几格只要没探索，原本压在角色上面的黑幕就会把上半身整块吃掉，看起来像「人被切了一半」。

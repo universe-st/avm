@@ -145,6 +145,21 @@ export function kunningEngagedIds(
   return normalizeIds(fallback);
 }
 
+/**
+ * 本场坤宁宫普通遭遇的稳定 source（持久化遭遇 seed 的键）：
+ * 参战巡逻 id 集合 + 编制种类 + 进入方式 + 先手 + 追击数。
+ * 突围战 / Boss 战不参与（`noInfiltration: true`，不解析这条 seed）。
+ */
+export function kunningEncounterSourceKey(input: KunningEncounterInput): string {
+  const ids = normalizeIds(input.clearedIds);
+  ids.sort();
+  const kinds = input.kinds && input.kinds.length > 0 ? input.kinds.join(',') : 'eunuch';
+  const engagement = input.chase === true ? 'chase' : 'direct';
+  const initiative = input.initiative ?? 'normal';
+  const chasers = Number.isFinite(input.chasers) ? Math.max(1, Math.floor(input.chasers)) : 1;
+  return `${ids.join(',') || 'unknown'}|${kinds}|${engagement}|${initiative}|${chasers}`;
+}
+
 /** 按「同时追击数」生成一场坤宁宫普通遭遇战（纯函数，同输入同输出）。 */
 export function buildKunningEncounter(input: KunningEncounterInput): BattleSetup {
   const fieldCap = Math.max(1, Math.floor(input.fieldCap ?? BATTLE_FIELD_CAP));

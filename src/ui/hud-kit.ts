@@ -26,6 +26,7 @@ import {
   HEADER_SCRIM_BLEED,
   HEADER_SCRIM_HEIGHT,
   HEADER_SCRIM_STOPS,
+  HEADER_MASK_HEIGHT,
 } from './hud-scrim-plan';
 import {
   CARD_TOKENS,
@@ -139,6 +140,8 @@ const HEADER_ACTIONS_MENU = MENU_ICON_SIZE;
 
 /** 页眉衬底贴图 key（按用途前缀；同一张贴图全项目复用，不重复生成）。 */
 const HEADER_SCRIM_KEY = '__avm.fx.hudkit.headerScrim';
+/** 页眉遮罩贴图 key（内容带内完全不透明的墨色底，与渐隐衬底分开，不受渐变停靠点改动牵连）。 */
+const HEADER_MASK_KEY = '__avm.fx.hudkit.headerMask';
 
 /**
  * 页眉衬底贴图：4×256 的小画布画一条竖向线性渐变（墨色 → 透明），再由 `Image` 拉满宽度。
@@ -163,6 +166,18 @@ function ensureHeaderScrimTexture(scene: Phaser.Scene): string | null {
   context.fillRect(0, 0, 4, 256);
   texture.refresh();
   return HEADER_SCRIM_KEY;
+}
+
+/** 页眉遮罩贴图：4×4 纯墨色（alpha = 1），由 `Image` 拉满页眉内容带。 */
+function ensureHeaderMaskTexture(scene: Phaser.Scene): string | null {
+  if (scene.textures.exists(HEADER_MASK_KEY)) return HEADER_MASK_KEY;
+  const texture = scene.textures.createCanvas(HEADER_MASK_KEY, 4, 4);
+  if (!texture) return null;
+  const context = texture.context;
+  context.fillStyle = rgbaColor(AVM_THEME.colors.background, 1);
+  context.fillRect(0, 0, 4, 4);
+  texture.refresh();
+  return HEADER_MASK_KEY;
 }
 
 /**
@@ -212,47 +227,62 @@ function isEffectivelyVisible(widget: Phaser.GameObjects.Container): boolean {
 }
 
 /**
- * 页眉衬底（原生层 Image，从 `buildStageHeader` 里建，**不用改场景**）。
+ * 页眉衬底 + 页眉遮罩（原生层 Image，从 `buildStageHeader` 里建，**不用改场景**）。
  *
  * 为什么不是 Compose 的 `Image`：Compose UI 根（`UI_ROOT_DEPTH`）在所有原生层之上，
  * 衬底放在那里会把屏顶的任务追踪出屏箭头（`SCREEN_LAYERS.questArrow`）和目标星标
  * （`LAYERS.questMarker`）一起压暗——箭头正是「往哪走」这条信息本身。
- * 所以衬底落在 **`LAYERS.headerScrim`**（502）：高于全部世界雾层（`fog` 500 与 `fog + 1 / + 1.6`
- * 的两层全图薄雾），低于角色（1000），只压地图 / 家具 / 地面标记，
- * 不压角色、星标、箭头、立绘和 Compose UI。屏幕层：`setScrollFactor(0)`，相机怎么滚都不动。
+ * 于是分两口，都用 `setScrollFactor(0)`（相机怎么滚都不动）：
+ * - **渐隐衬底**落 **`LAYERS.headerScrim`**（502）：高于全部世界雾层（`fog` 500 与 `fog + 1 / + 1.6`
+ *   的两层全图薄雾），低于角色（1000），负责内容带以下那 100px 的收尾渐变；
+ * - **不透明遮罩**落 **`LAYERS.headerMask`**（2400）：只铺页眉内容带（`-HEADER_SCRIM_BLEED ..
+ *   HEADER_SCRIM_SOLID`），盖住内容带内全部世界物件（角色/宝箱/立物按 `characterDepth()`
+ *   落在 1000–1900，2027-01-02 邮件 uid=299 慈宁宫顶部黑带露出红金宝箱）；仍低于任务星标
+ *   `LAYERS.questMarker`(2600)、出屏蓝箭头 `SCREEN_LAYERS.questArrow`(6900)、立绘/遮幅与
+ *   Compose UI（`UI_ROOT_DEPTH`=10000），不会压暗它们。
  *
  * 页眉内容带内衬底必须**不透明**（`HEADER_SCRIM_STOPS` 在 0..200 全是 1，见 `hud-scrim-plan.ts`）：
  * 文字直接画在衬底上，只要下面还透出逐帧滚动的世界像素（地砖、薄雾），字形边缘的抗锯齿
  * 每帧混入不同亮度，读起来就是「地图」两个字在微微颤动（2026-12-31）。
  *
  * 三条约束：
- * - 随页眉一起出现：每帧问一次「页眉连同祖先是否可见」（御膳房扭曲转场会整页隐藏），不可见就收；
+ * - 随页眉一起出现/收起：每帧问一次「页眉连同祖先是否可见」（御膳房扭曲转场会整页隐藏、
+ *   暂停菜单打开时 `hideHeaderUnderPauseMenu` 收起页眉），不可见就连同遮罩一起收；
  * - 不撑高：原生对象不进布局，页眉底边仍是文字那一条；
- * - 不吃点击：没有命中区，`isPointerOnUiControl()` 不会把它算成 UI。
+ * - 不吃点击：两张 Image 都没有命中区，`isPointerOnUiControl()` 不会把它们算成 UI。
  *
- * 销毁：页眉 widget 销毁时（场景 shutdown / 重开）摘掉每帧同步并销毁 Image。
+ * 销毁：页眉 widget 销毁时（场景 shutdown / 重开）摘掉每帧同步并销毁两张 Image。
  */
 function addHeaderScrim(scene: Phaser.Scene, header: Widget): void {
-  const key = ensureHeaderScrimTexture(scene);
-  if (key === null) return;
-  const image = scene.add
-    .image(0, -HEADER_SCRIM_BLEED, key)
+  const scrimKey = ensureHeaderScrimTexture(scene);
+  const maskKey = ensureHeaderMaskTexture(scene);
+  if (scrimKey === null || maskKey === null) return;
+  const designWidth = getViewportPlan().designWidth;
+  const scrim = scene.add
+    .image(0, -HEADER_SCRIM_BLEED, scrimKey)
     .setOrigin(0, 0)
-    .setDisplaySize(getViewportPlan().designWidth, HEADER_SCRIM_BLEED + HEADER_SCRIM_HEIGHT)
+    .setDisplaySize(designWidth, HEADER_SCRIM_BLEED + HEADER_SCRIM_HEIGHT)
     .setScrollFactor(0)
     .setDepth(LAYERS.headerScrim);
+  const mask = scene.add
+    .image(0, -HEADER_SCRIM_BLEED, maskKey)
+    .setOrigin(0, 0)
+    .setDisplaySize(designWidth, HEADER_MASK_HEIGHT)
+    .setScrollFactor(0)
+    .setDepth(LAYERS.headerMask);
+  const layers = [scrim, mask];
   let lastVisible: boolean | null = null;
   const sync = (): void => {
     const visible = isEffectivelyVisible(header);
     if (visible === lastVisible) return;
     lastVisible = visible;
-    image.setVisible(visible);
+    for (const layer of layers) layer.setVisible(visible);
   };
   sync();
   scene.events.on(Phaser.Scenes.Events.UPDATE, sync);
   header.once(Phaser.GameObjects.Events.DESTROY, () => {
     scene.events.off(Phaser.Scenes.Events.UPDATE, sync);
-    image.destroy();
+    for (const layer of layers) layer.destroy();
   });
 }
 
