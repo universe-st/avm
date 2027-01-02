@@ -187,15 +187,74 @@ interface DoorLeaf {
   readonly left: boolean;
 }
 
+/** 门内景暖暗纵深渐变带数量（静态层；旧实现每帧重画 28 条）。 */
+export const KUNNING_GATE_INTERIOR_BANDS = 28;
+/** 门槛内侧暖金地面柔光带数量（只在显隐 / 开合比例 / 几何变化时重画）。 */
+export const KUNNING_GATE_THRESHOLD_BANDS = 10;
+
+/** 门内景 / 门槛静态层绘制所需的最小几何（`KunningGateGeometry` 可直接满足）。 */
+export interface KunningGateBackdropGeometry {
+  readonly leftAxisX: number;
+  readonly lintelBottomY: number;
+  readonly thresholdY: number;
+  readonly netWidth: number;
+  readonly leafHeight: number;
+}
+
+/**
+ * 门内景：门洞内 28 道自上而下由暖暗到殿内暖光的渐变带（只依赖几何的静态内容）。
+ * 与旧 `syncGatesVisual` 内联循环逐项一致，供独立静态 Graphics 重绘与 golden 回归共用。
+ */
+export function drawKunningGateInteriorBands(
+  g: Phaser.GameObjects.Graphics,
+  geom: KunningGateBackdropGeometry,
+): void {
+  const bands = KUNNING_GATE_INTERIOR_BANDS;
+  const bandH = geom.leafHeight / bands;
+  for (let i = 0; i < bands; i += 1) {
+    const k = i / (bands - 1);
+    const col = k < 0.7
+      ? mixColor(0x24100e, 0x3f1e17, k / 0.7)
+      : mixColor(0x3f1e17, 0x7a462c, (k - 0.7) / 0.3);
+    g.fillStyle(col, 1);
+    g.fillRect(geom.leftAxisX, geom.lintelBottomY + i * bandH, geom.netWidth, bandH + 0.8);
+  }
+}
+
+/**
+ * 门槛内侧暖金地面柔光：10 条由下往上平滑衰减的横带，alpha 随门扇 `eased` 开合比例提亮。
+ * 公式、位置、尺寸与旧 `syncGatesVisual` 内联循环逐项一致。
+ */
+export function drawKunningGateThresholdBands(
+  g: Phaser.GameObjects.Graphics,
+  geom: KunningGateBackdropGeometry,
+  eased: number,
+): void {
+  for (let k = 0; k < KUNNING_GATE_THRESHOLD_BANDS; k += 1) {
+    g.fillStyle(0xffd98e, (0.2 * (1 - k / KUNNING_GATE_THRESHOLD_BANDS)) * (0.35 + 0.65 * eased));
+    g.fillRect(geom.leftAxisX, geom.thresholdY - (k + 1) * 5, geom.netWidth, 5.15);
+  }
+}
+
 interface GateVisual {
-  readonly x: number;
-  readonly y: number;
-  readonly geom: KunningGateGeometry;
+  readonly kind: KunningGateKind;
+  readonly cells: readonly (readonly [number, number])[];
+  x: number;
+  y: number;
+  geom: KunningGateGeometry;
   readonly cellKeys: readonly string[];
   readonly root: Phaser.GameObjects.Container;
   readonly frame: Phaser.GameObjects.Graphics;
+  frameBaked: BakedGraphics | null;
   readonly leaves: readonly DoorLeaf[];
+  /** 门内景 28 道静态渐变带（在门槛柔光之下；仅显隐 / 几何变化时重画）。 */
+  readonly interior: Phaser.GameObjects.Graphics;
+  /** 门槛内侧暖金柔光 10 条（开合动画中按 eased 重画；静止后不再重画）。 */
   readonly glow: Phaser.GameObjects.Graphics;
+  /** 静态层缓存：上次绘制时的可见性 / eased / 几何代次；全等时零命令。 */
+  staticVisible: boolean;
+  staticEased: number;
+  staticGeometryVersion: number;
   open: number;
   target: number;
   speed: number;
@@ -248,6 +307,8 @@ export class KunningPuzzles {
   private readonly feederStoneBaked: BakedGraphics | null;
   /** 两座宫门的静态门柱/门楣烘焙贴图（随 root 一起销毁）。 */
   private readonly gateFrameBaked: BakedGraphics[] = [];
+  /** 宫门几何代次：`refreshGateGeometry()` 检测到几何变化时自增，驱动静态门层重绘。 */
+  private gateGeometryVersion = 0;
   private readonly feederWater: Phaser.GameObjects.Graphics;
   private readonly fxGraphics: Phaser.GameObjects.Graphics;
   private readonly barrier: Phaser.GameObjects.Graphics;
@@ -399,7 +460,10 @@ export class KunningPuzzles {
   private buildGate(cells: readonly (readonly [number, number])[], kind: KunningGateKind): GateVisual {
     const geom = kunningGateGeometry(kind, cells, this.tile, this.mapHeight);
     const root = this.scene.add.container(0, 0).setDepth(geom.depth);
-    const glow = this.scene.add.graphics();
+    // 静态门内景（28 带）与门槛柔光（10 带）拆成两层独立 Graphics：
+    // 顺序保持「内景 → 门槛暖光 → 门框 → 门叶」，与旧单层 glow 内先画内景再画门槛的合成顺序一致。
+    const interior = this.scene.add.graphics().setVisible(false);
+    const glow = this.scene.add.graphics().setVisible(false);
     const frame = this.scene.add.graphics();
     this.drawGateFrame(frame, geom);
     const frameBaked = bakeGraphics(this.scene, frame, nextGraphicsBakeKey('kunning-gate-frame'));
@@ -417,17 +481,29 @@ export class KunningPuzzles {
       return { container, image, left };
     });
 
-    root.add([glow, frameBaked ? frameBaked.image : frame, ...leaves.map((leaf) => leaf.container)]);
+    root.add([
+      interior,
+      glow,
+      frameBaked ? frameBaked.image : frame,
+      ...leaves.map((leaf) => leaf.container),
+    ]);
 
     return {
+      kind,
+      cells,
       x: geom.cx,
       y: geom.thresholdY,
       geom,
       cellKeys: tileKeysOf(cells),
       root,
       frame,
+      frameBaked,
       leaves,
+      interior,
       glow,
+      staticVisible: false,
+      staticEased: Number.NaN,
+      staticGeometryVersion: -1,
       open: 0,
       target: 0,
       speed: kind === 'inner' ? 1 / 1300 : 1 / 950,
@@ -438,6 +514,44 @@ export class KunningPuzzles {
   /** 落地朱红门柱 + 描金门楣 + 门洞顶内檐影（通用绘制在 palace-gate.ts 的 drawPalaceGateFrame）。 */
   private drawGateFrame(g: Phaser.GameObjects.Graphics, geom: KunningGateGeometry): void {
     drawPalaceGateFrame(g, geom);
+  }
+
+  /** 几何变化后同步门扇 / 门框摆位（含烘焙门框重建）；静态门层随后由几何代次驱动重绘。 */
+  private applyGateGeometry(gate: GateVisual, geom: KunningGateGeometry): void {
+    gate.geom = geom;
+    gate.x = geom.cx;
+    gate.y = geom.thresholdY;
+    gate.root.setDepth(geom.depth);
+    for (const leaf of gate.leaves) {
+      const p = kunningGateLeafPlacement(geom, leaf.left);
+      leaf.container.setPosition(p.containerX, p.containerY);
+      leaf.image
+        .setPosition(p.localX, p.localY)
+        .setOrigin(p.originX, p.originY)
+        .setDisplaySize(p.displayWidth, p.displayHeight);
+      leaf.image.setFlipX(p.flipX);
+    }
+    if (gate.frameBaked) {
+      const index = this.gateFrameBaked.indexOf(gate.frameBaked);
+      if (index >= 0) this.gateFrameBaked.splice(index, 1);
+      destroyBakedGraphics(this.scene, gate.frameBaked);
+      gate.frameBaked = null;
+    }
+    gate.frame.clear();
+    this.drawGateFrame(gate.frame, geom);
+    gate.frame.setVisible(true);
+    const frameBaked = bakeGraphics(this.scene, gate.frame, nextGraphicsBakeKey('kunning-gate-frame'));
+    if (frameBaked) {
+      gate.frameBaked = frameBaked;
+      this.gateFrameBaked.push(frameBaked);
+    }
+    gate.root.removeAll();
+    gate.root.add([
+      gate.interior,
+      gate.glow,
+      gate.frameBaked ? gate.frameBaked.image : gate.frame,
+      ...gate.leaves.map((leaf) => leaf.container),
+    ]);
   }
 
   private doorStateSig(): string {
@@ -481,6 +595,29 @@ export class KunningPuzzles {
     this.lastDoorStateSig = this.doorStateSig();
     this.syncGatesVisual(0);
     this.drawBarrier();
+  }
+
+  /**
+   * 宫门几何脏刷新入口（画布 / 房间尺寸变化后调用）：按当前 `ctx.room.tileSize` 与 `size[1]`
+   * 重算两座宫门几何，并同步 root 深度、门叶摆位、门框与静态门层。
+   * 只有几何确实变化才提升几何代次并触发静态层按新坐标 / 尺寸重绘一次；几何未变时幂等零重绘。
+   */
+  refreshGateGeometry(): void {
+    if (this.destroyed) return;
+    const tile = this.ctx.room.tileSize;
+    const mapHeight = this.ctx.room.size[1] * tile;
+    let changed = false;
+    for (const gate of [this.innerGate, this.yangxinGate]) {
+      const geom = kunningGateGeometry(gate.kind, gate.cells, tile, mapHeight);
+      if (sameGateGeometry(gate.geom, geom)) continue;
+      changed = true;
+      this.applyGateGeometry(gate, geom);
+    }
+    if (changed) {
+      this.gateGeometryVersion += 1;
+      this.barrier.setDepth(this.innerGate.geom.depth + 2);
+    }
+    this.syncGatesVisual(0);
   }
 
   // ------------------------------------------------------------------ 外部控制
@@ -910,30 +1047,50 @@ export class KunningPuzzles {
         leaf.container.setScale(scaleX, 1);
       }
       const reveal = this.gateAlpha(gate.cellKeys);
-      gate.root.setAlpha(reveal).setVisible(reveal > 0.02);
+      const visible = reveal > 0.02;
+      gate.root.setAlpha(reveal).setVisible(visible);
+      this.syncGateStaticLayers(gate, eased, visible);
+    }
+  }
 
-      const g = gate.glow;
-      g.clear();
-      gate.glow.setVisible(reveal > 0.02);
-      if (reveal > 0.02) {
-        const gm = gate.geom;
-        // 殿内暖暗纵深渐变幕（在门叶/门楣之后：关门时被不透明门扇完全遮盖；开门后看到的是殿内进深而非户外石砖）
-        const bands = 28;
-        const bandH = gm.leafHeight / bands;
-        for (let i = 0; i < bands; i += 1) {
-          const k = i / (bands - 1);
-          const col = k < 0.7
-            ? mixColor(0x24100e, 0x3f1e17, k / 0.7)
-            : mixColor(0x3f1e17, 0x7a462c, (k - 0.7) / 0.3);
-          g.fillStyle(col, 1);
-          g.fillRect(gm.leftAxisX, gm.lintelBottomY + i * bandH, gm.netWidth, bandH + 0.8);
-        }
-        // 门槛内侧暖金地面柔光（由下往上平滑衰减，无椭圆硬边）
-        for (let k = 0; k < 10; k += 1) {
-          g.fillStyle(0xffd98e, (0.2 * (1 - k / 10)) * (0.35 + 0.65 * eased));
-          g.fillRect(gm.leftAxisX, gm.thresholdY - (k + 1) * 5, gm.netWidth, 5.15);
-        }
+  /**
+   * 静态门层按脏标记重绘（2027-01-02 性能优化）：
+   * - 不可见：仅在由可见转隐藏时清空 / 隐藏一次，之后每帧零命令；
+   * - 可见且（首次显形 / 几何代次变化）：重画内景 28 带 + 门槛 10 带；
+   * - 可见且仅开合比例变化（开门 / 关门动画中）：只重画门槛 10 带（内景不重画）；
+   * - 三者都没变（静止 / 仅脉冲推进）：零 clear、零 fillStyle、零 fillRect。
+   */
+  private syncGateStaticLayers(gate: GateVisual, eased: number, visible: boolean): void {
+    if (!visible) {
+      if (gate.staticVisible) {
+        gate.interior.clear();
+        gate.glow.clear();
+        gate.interior.setVisible(false);
+        gate.glow.setVisible(false);
+        gate.staticVisible = false;
       }
+      return;
+    }
+    const geometryDirty = gate.staticGeometryVersion !== this.gateGeometryVersion;
+    if (!gate.staticVisible || geometryDirty) {
+      // 殿内暖暗纵深渐变幕（在门叶/门楣之后：关门时被不透明门扇完全遮盖；开门后看到的是殿内进深而非户外石砖）
+      gate.interior.clear();
+      drawKunningGateInteriorBands(gate.interior, gate.geom);
+      gate.interior.setVisible(true);
+      // 门槛内侧暖金地面柔光（由下往上平滑衰减，无椭圆硬边；alpha 随开合 eased 提亮）
+      gate.glow.clear();
+      drawKunningGateThresholdBands(gate.glow, gate.geom, eased);
+      gate.glow.setVisible(true);
+      gate.staticVisible = true;
+      gate.staticEased = eased;
+      gate.staticGeometryVersion = this.gateGeometryVersion;
+      return;
+    }
+    if (gate.staticEased !== eased) {
+      gate.glow.clear();
+      drawKunningGateThresholdBands(gate.glow, gate.geom, eased);
+      gate.glow.setVisible(true);
+      gate.staticEased = eased;
     }
   }
 
@@ -1041,4 +1198,16 @@ export class KunningPuzzles {
 
 function distance(a: MapPoint, b: MapPoint): number {
   return Math.hypot(a.x - b.x, a.y - b.y);
+}
+
+/** 宫门几何等价判断（所有字段均由 cx / thresholdY / netWidth / leafHeight / 配置派生）。 */
+function sameGateGeometry(a: KunningGateGeometry, b: KunningGateGeometry): boolean {
+  return (
+    a.kind === b.kind &&
+    a.cx === b.cx &&
+    a.thresholdY === b.thresholdY &&
+    a.netWidth === b.netWidth &&
+    a.leafHeight === b.leafHeight &&
+    a.depth === b.depth
+  );
 }
