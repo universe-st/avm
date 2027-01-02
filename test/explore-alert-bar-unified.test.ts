@@ -183,11 +183,20 @@ describe('探索警觉条公共组件 · 两地图共用同一组件（源码级
     }
     const sync = cining.slice(cining.indexOf('  protected syncExposureBar(): void {'), cining.indexOf('  // ------------------------------------------------------------------ 任务追踪'));
     expect(sync).toContain('this.hardPaused()');
-    expect(sync).toContain('enemies?.busy === true');
+    // 2027-01-03 养心殿审查 F2：收起判定必须走 worldBusy（DataMapScene 里含 stageLocked /
+    // departing / retryBattle），不能只认 enemies.busy，否则过场锁台/对白期间警觉条会亮在屏幕上。
+    expect(sync).toContain('this.hardPaused() || this.worldBusy');
+    expect(sync).not.toContain('enemies?.busy === true');
     expect(sync).toContain('const unrecognized = enemies?.disguiseId != null || enemies?.attackHidden === true;');
     expect(sync).toContain('const visible = this.ready && !!enemies && !blocked && !unrecognized;');
     expect(cining).toContain('this.alertBar?.hide();');
     expect(kitchen).toContain('this.alertBar?.hide();');
+    // 对话分支提前 return（不走末尾 syncMarkersAndBar），必须自己收敛一次警觉条显隐。
+    const update = read('src/explore/explore-scene.ts').slice(
+      read('src/explore/explore-scene.ts').indexOf('if (this.dialogue) {\n      this.updateGuideDialogue('),
+      read('src/explore/explore-scene.ts').indexOf('// pendingBattle 必须在 hardPaused() 早退**之前**消费'),
+    );
+    expect(update).toContain('this.syncExposureBar();');
   });
 
   it('慈宁宫资源闭包包含眼睛图标（ch01.kitchen），无需新增资源', () => {

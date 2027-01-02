@@ -709,6 +709,9 @@ export abstract class ExploreScene<
     if (this.dialogue) {
       this.updateGuideDialogue(Math.min(100, Math.max(0, delta)));
       if (this.ready) this.updateVision(delta);
+      // 这一支提前 return、不再走末尾 syncMarkersAndBar；补一次警觉条收敛，
+      // 避免进入对话前一刻为「可见」的条在整段对话里僵在屏幕上（2027-01-03 审查 F2）。
+      this.syncExposureBar();
       return;
     }
 
@@ -1417,7 +1420,10 @@ export abstract class ExploreScene<
     const enemies = this.enemyHud;
     const value = enemies?.exposure ?? 0;
     const stage = exposureStage({ value, unseenMs: 0 });
-    const blocked = this.hardPaused() || enemies?.busy === true;
+    // 用 worldBusy 而不是只认 enemies.busy：DataMapScene 的 worldBusy 还包含 stageLocked /
+    // departing / retryBattle。过场锁台（CG、剧情序列）里不收起的话，伪装解除后会把探索期的
+    // 红眼警觉条亮在过场/对白上（2027-01-03 审查 F2：养心殿 5-B 揭穿后压住郑卿头顶）。
+    const blocked = this.hardPaused() || this.worldBusy;
     const unrecognized = enemies?.disguiseId != null || enemies?.attackHidden === true;
     const visible = this.ready && !!enemies && !blocked && !unrecognized;
     bar.sync({
