@@ -5,9 +5,9 @@
 
 ## 0. 当前阶段
 
-**本版本 0.1.152（versionCode 153，2027-01-01 两宫补景轮）**：用户「慈宁宫和坤宁宫地图有些空旷，尤其是花坛……」→ 拍板四项并落地（逐点邮件 ①–④ + 总汇报）：①花坛加密：坤宁 10 花圃 19→56 株 + 床面碎花/落瓣/苔；慈宁 64→106 株（牡丹 63→91、玉簪 1→7、低矮花丛 8）+ 床面装饰；②空场补立物：坤宁 +35 件（花缸 +12/石凳 +9/宫灯 +6/圆石桌 3/铜缸 2/石笋 3；立物 75→147，可走 2390→2355，探针 87→159）；慈宁 +40 件（石凳 14/花缸 14/圆石桌 3/铜缸 2/石灯 +4/石笋 3；立物 84→166，可走 1565→1525）；③新立物 5 种（游戏素材大师 image，6 张计费：stone-table v2 圆石桌+单柱须弥座 144×108、bronze-vat 156×156、flower-cluster-pink 128×100、flower-cluster-iris 116×92、stone-spire 92×136，两图共用 ch01.cining bundle；`KUNNING_STANDEE_OUTLINE.skipNames` 补 peony-pink 与两种花丛）；④动态氛围：`FieldGarden.critters`（每图 6 蝴蝶+4 蜜蜂，纯 Graphics，确定性、视口裁剪、reduced 跳过、坤宁 fogReveal）、慈宁石灯复用坤宁同款呼吸光晕（`src/world/lantern-halo.ts`；8→12 座）。`pnpm check` 全绿（365 文件 / 3987 用例 + vendor 281/314/426/404 + assets 528 key + pass-grid）；实机真 Chromium 390×844 DPR2 前后对比 54 张 + 特写 19 张 + FX 20 帧，console 0、不写档（`.evidence/map-fill-20270101/`、`.evidence/standees-20270101/`）。详见 `docs/KUNNING-IMPLEMENTATION.md` §25、`docs/CINING-IMPLEMENTATION.md` 末节、`docs/ASSET-CREDITS.md` §63。
+**本版本 0.1.153（versionCode 154，2027-01-02 全面审查整改轮）**：按 `docs/OPTIMIZATION-2027-01-02-REVIEW.md` 整改 7 项 P1 + 8 项 P2 + 3 项假绿 + §4 首项：①切场/读档显式结果与事务（`enterModule` 返回 `{ok:false,reason:'busy'}`、令牌覆盖资源门禁与目标首帧、并发读档只第一份生效、失败回滚 run/slot/clock/fog）；②统一持久化结果（adopt/战斗胜负与突围撤退/新游戏/探索提交/保存槽写失败不假报成功，dirty 仅成功后清，标题/战斗有失败与重试态）；③蒋妃 Boss 固定掉落与 `maps.kunning.bossDefeated` 同一 nextRun 一次落盘、返场 carry 不用旧快照覆盖；④雾记忆代次隔离与事务回滚；⑤FieldGarden 地形显式 `__BASE`、AssetService 必填失败回滚本批资源；⑥Android 缺 APK 走 finally 恢复旧包；⑦御膳房遭遇 seed 由持久化 serial/source 派生、突围 preview 非 defeat 终态回退 mid、键盘集中路由防焦点按钮与推进双消费、video backdrop 错误隔离、BGM fade 代次、DataMap `cue*→line*` 契约与单一类型化宝箱 fail-fast；⑧AST 地图分支护栏、生命周期运行测试、vendor 去掉 `--passWithNoTests`；`kunning-puzzles` 门内景/门槛静态层与脉冲拆分（两门稳态门层 `fillRect` 76→0/帧、全场景 102→26，仅 fake Graphics 计数，无真机 FPS 结论）。`pnpm check` 全绿（375 文件 / 4117 用例 + vendor 281/314/429/404 + assets 528 key + pass-grid 509/1782）。详见审查文档 §8、`docs/RELEASE-HISTORY.md`。
 
-历史版本与历轮记录（0.1.151 及更早、各审查/优化轮）见 [docs/RELEASE-HISTORY.md](docs/RELEASE-HISTORY.md)。
+历史版本与历轮记录（0.1.152 及更早、各审查/优化轮）见 [docs/RELEASE-HISTORY.md](docs/RELEASE-HISTORY.md)。
 
 ## 1. 命令
 
@@ -102,6 +102,11 @@ pnpm smoke:lifecycle        # 真浏览器生命周期冒烟（需本机 playwri
 | 67 | **慈宁宫太监专属半身立绘（2026-12-21 追加：「太监立绘请重新生成。」）** |  |
 | 68 | **战斗暴击强化表现只有一套口径（2026-12-21 追加：「另外，战斗时的暴击最好也明显一些。」）** |  |
 | 69 | **探索地图框架硬规则（2026-12-30 Phase 0–4 已落地，详见 `docs/EXPLORE-ARCHITECTURE.md` 与计划 `docs/PLAN-EXPLORE-FRAMEWORK.md`）** |  |
+| 70 | **切场与读档事务（2027-01-02 审查整改）** | `enterModule` 返回显式 `EnterModuleResult`（busy 不得 fulfilled-no-op），令牌覆盖资源门禁与目标首帧；`restoreSaveFromScene` 串行锁、失败回滚 run 与雾代次，仅成功后写 activeSlot/playClock；`commitStateNow` 返回 boolean 且写成功才清 dirty；保存槽先确认 commit 再写。护栏 `test/review-20270102-transition.test.ts`、`test/review-20270102-persistence.test.ts`。 |
+| 71 | **持久化提交结果与失败态（2027-01-02）** | `run-store` 用 `RunCommitResult`（`tryAdoptRunState`/`commitRunState`/`tryResetRunState`）；新游戏先写 run 再清 progress/activeSlot/fog，失败全回滚；战斗胜负/突围撤退结算与探索提交失败均不得更新 `this.run`/显示正常结算卡/假报保存成功，提供失败提示与重试。 |
+| 72 | **蒋妃 Boss 原子提交与返场（2027-01-02）** | `withKunningBossVictory` + `applyDrops` 合成同一 nextRun 一次 `saveRunState`；返场 carry 用战后 `this.run`，`initMapState` 有 `carry.run` 时不再用旧 `maps.kunning` 覆盖；已击败不再重复发固定掉落。 |
+| 73 | **雾代次 / 资源批次 / 地形帧（2027-01-02）** | 新游戏/成功读档换雾代次，读档失败回滚旧代次；AssetService 必填失败回滚本批新增 cache/anim；FieldGarden 地形默认显式 `__BASE`，可覆盖。 |
+| 74 | **键盘/媒体/DataMap/构建护栏（2027-01-02）** | 序章/寝室/金殿/开场 Space/Enter 走 `routeUiAdvanceKey`（`ui-key-guard.ts`）与 vendor 消费标志；video backdrop 错误只降级不调 `onError`；BgmManager fade 按代次清理；DataMap 只允许 `cue*→line*` 且每 trigger 至多一个 play-script，宝箱单一类型化定义+装配断言；Android 缺 APK 必须 finally 回滚；vendor 测试禁 `--passWithNoTests`。 |
 
 ### 关键唯一真值（高频，直接记）
 

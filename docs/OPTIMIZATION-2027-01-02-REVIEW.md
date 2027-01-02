@@ -149,3 +149,32 @@
 ## 7. 本轮边界与后续
 
 本报告中的 P1–P2 仍是审查意见，不是修复验收结果。唯一已实跑的完整验证是审查基线上的 `pnpm check`；本轮没有修改实现、更新版本、生成 APK、上云或进行真机/音频验收。修复计划 A–F 已提出但尚未开始。
+
+## 8. 整改结果（2027-01-02，0.1.153 / versionCode 154）
+
+> 状态：已按 P1–P2、§6 假绿与 §4 首项整改并提交；本节记录实施结果，不改写上文审查原文。
+
+### 8.1 P1（事务、持久化与资源）
+
+- **P1-1 切场/读档事务**：`src/app/director.ts` 增加 `EnterModuleResult` 与 `enterModule` 的显式 `{ok:false,reason:'busy'}` 结果；切换令牌在资源门禁与目标场景两帧首帧之后才释放；`src/app/save/load.ts` 用 `restoreInFlight` 串行化读档，跨场景 `enterModule` 失败或同场景 `restart` 抛错时逐字节回滚 `avm.run.v1` 与雾代次，只有真实成功才写 `activeSlot` 与 `playClock.begin`。护栏：`test/review-20270102-transition.test.ts`（4 条）、`test/review-20270102-persistence.test.ts`（12 条，含并发两份不同槽/门禁拒绝/写失败/同场景 restart）。
+- **P1-2 统一持久化结果**：`src/app/run-store.ts` 增加 `RunCommitResult`、`commitRunState`、`tryAdoptRunState`、`tryResetRunState`；`adoptRunState`/`resetRunState` 失败改为抛 `RunStatePersistenceError`。`src/app/title-menu.ts` 的 `startNewGame` 先写 run，成功后才清检查点、活动槽与雾，任一步失败回滚前三者且保留旧周目/手动槽。`ExploreScene.commitStateNow` 改为返回 boolean，仅成功清 dirty/防抖，失败保留重试并通知；`saveToSlot` 先确认提交成功再写槽。战斗胜负结算与突围撤退写盘失败时不更新 `this.run`、不打开正常结算卡，改为非关闭的“结算未保存/撤退未保存”模态，提供“重试保存/重试返回”和“返回标题”（`battle-ch01-scene.ts`）。标题页对新游戏/读档失败显示红色提示并允许重试。护栏：`test/review-20270102-persistence.test.ts`、`test/review-20270102-battle.test.ts`、`test/restore-save-failure.test.ts`、`test/optimization-round3.test.ts`。
+- **P1-3 蒋妃 Boss 原子提交**：`src/app/kunning-state.ts` 新增 `isKunningBossDefeated` / `withKunningBossVictory`；战斗胜利把 `dropsForSetup` 固定掉落与 `maps.kunning.bossDefeated=true`（含 `lionIntroSeen/fountainSolvedSeen/lions` 正解）合成同一 `nextRun`，一次 `saveRunState` 落盘；已败不再重复发奖；返场 carry 以战后 `this.run` 为准，`KunningSceneCore.initMapState` 有 `carry.run` 时不再让旧 `maps.kunning` 覆盖。护栏：`test/review-20270102-battle.test.ts`（Boss 归约幂等、单次 JSON 往返、重复返场/预览隔离/5-C 补播基础状态）。
+- **P1-4 雾记忆代次**：`src/world/kitchen-fog-memory.ts` 增加 `beginFogMemoryTransaction` / `commitFogMemoryTransaction` / `rollbackFogMemoryTransaction` / `fogMemoryGeneration`；成功读档换新代次、`clearAllFogMemory` 换新代次，失败回滚恢复旧 Map 引用。护栏：`test/review-20270102-persistence.test.ts` 的雾代次成功/失败/新游戏用例。
+- **P1-5/P1-6 地形帧与资源回滚**：`FieldGarden` 地形显式传 `block.frame ?? def.frame ?? '__BASE'`；`AssetService` 必填失败时用 `rollbackBatch()` 从 cache/anims 移除本批新增资源且不写 `loadedBundles`。护栏：`test/field-garden.test.ts`、`test/review-20270102-assets.test.ts`（含同一 TextureManager 连续重建慈宁 8 块、必填/可选部分失败与重试）。
+- **P1-7 Android 构建回滚**：`tools/build-android.mjs` 缺 APK 改为抛错进入 `finally`，恢复旧 `dist/android`、清理 staging/previous、`cordova/build.json` 与半成品并以非零退出。护栏：`test/build-android-rollback.test.ts`（隔离 Node 子进程实跑，旧 APK 逐字节恢复、临时目录清净、成功路径不变）。
+
+### 8.2 P2（行为与能力契约）
+
+- **P2-1 御膳房遭遇 seed**：`src/battle/core/preview.ts` 增加 `kitchenEncounterSourceKey` / `resolveKitchenEncounterSeed` / `deriveKitchenEncounterSeed` / `readKitchenEncounterSeedState`，`src/scenes/ch01-kitchen-scene.ts` 把持久化的 `run.maps.kitchen` serial/source 派生 seed 放进 battle payload（预览透传 seed）。同 encounter 重放稳定、不同 source 变化、读档往返不漂移；护栏在 `test/review-20270102-battle.test.ts`。
+- **P2-2 突围 `phase=defeat` 预览**：`buildPreviewState` 与战斗场景在最终状态非 `defeat`（如 `retreat`）时回退重算 `mid`，不播假死亡/失败卡；seed 1–10 与合法 defeat 保留均有测试。
+- **P2-3 键盘路由**：新增 `src/ui/ui-key-guard.ts` 的 `routeUiAdvanceKey`，在原生事件上写共享消费标志；序章/寝室/金殿/开场 Space/Enter 接入，vendor Phaser `handleKeyEvent` 识别场景已消费；焦点按钮/模态时只执行控件动作，不聚焦时推进有效。护栏：`test/review-20270102-keyboard.test.ts`、`vendor/.../plugin-key-consumption.test.ts`。
+- **P2-4 视频错误隔离 / BGM 代次**：`video-surface.ts` backdrop error 只降级并记录诊断，不调用 `onError`，前景 fatal 回调保留；`bgm-manager.ts` 为 FadeRecord 增加 lifecycle generation + token，同 Scene 对象 restart 多次切歌后 SoundManager 只留当前曲、旧 tween 迟到回调不误删新记录。护栏：`test/review-20270102-media.test.ts`。
+- **P2-5 DataMap 契约与宝箱**：`data-map-model.ts` / `validate-map-def.ts` / `data-map-scene.ts` 把 DataMap 剧本限制为 `cue*→line*`、禁止 `waitMs`、每 trigger 至多一个 `play-script`，先预检再写 fired/once，启动失败/对话占用不落标记；`builtin.ts` 增加类型化 `ChestDef` 校验，`dataMapChestConfig` / `assertDataMapChestBinding` 装配时 fail-fast 断言声明与实际实体一一对应。护栏：`test/review-20270102-datamap.test.ts`（19 条）。
+- **P2-6 假绿护栏**：`test/explore-architecture.test.ts` 改为 TypeScript AST 污点分析（`test/helpers/map-branch-guard.ts`，抓跨行/别名/解构/字符串方法/索引分派并配正负 fixture）；`test/review-20270102-lifecycle.test.ts` 用 fake scene/EventEmitter/Graphics/timers 真实运行验证 portrait refcount、audio-director shutdown、cining-sound timers、cutscene stallTimer、attack-button 绘制跳过，并修复 `cining-sound.dispose()` 丢掉待停环境床回调的真实泄漏；vendor phaser/widgets 移除 `--passWithNoTests` 并做空测试目录故障注入。
+
+### 8.3 可量化优化与验证边界
+
+- `src/world/kunning-puzzles.ts` 把门内景（28 带）与门槛暖光（10 带）拆为静态 `interior` + 动态 `glow`；稳态只推进脉冲，静态层仅在显隐/开门比例/几何代次变化时重绘。fake Graphics 计数（两门同时可见、连续 60 次 `updateVisual`）：门层 `fillRect` 76→0/帧、全场景 `fillRect` 102→26/帧（−74.5%），开门动画只重画该门门槛 10 带，内景 0 次重画；同一状态序列逐命令 golden 与旧 77 条命令对拍。仅 Graphics 调用计数与命令级回归，**没有真机 FPS 结论**。
+- §4 其余建议（探索任务视图缓存、`battle-ch01-scene.ts`/`kunning-scene-core.ts` 大模块拆分）属于架构级后续项，本轮不混入，留待独立计划。
+- DataMap 严格契约默认仅对 DataMap 模板宿主启用；三张正式地图仍由专用场景运行并通过默认校验。若以后迁入 `DataMapScene`，需先清理：慈宁 `opening` line 后 cue；御膳房 `kitchen-takedown`/`kitchen-fetch-food` 各双 script；坤宁 8 段 line 后 cue（`gate-interrogate`、`gate-retreat`、`barrier`、`edict-pile`、`clue-found`、`fountain-solved`、`boss-talk-b`、`gate-pass`）。
+- 验证：`pnpm check` 全绿——375 test files / 4117 tests；vendor core/layout/phaser/widgets 13/281、11/314、29/429、18/404；assets 528/528 key；pass-grid 509/1782 可走格；`typecheck` 通过。

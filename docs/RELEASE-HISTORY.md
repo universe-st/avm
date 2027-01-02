@@ -1,7 +1,13 @@
 # 版本与轮次记录（历史归档）
 
 > 状态：记录（只追加）。2027-01-01 文档整理时从 `AGENTS.md` §0 迁入，原文保留；最新基线只在 `AGENTS.md` §0。
-> 基线 **0.1.152（versionCode 153）**，以下按时间倒序。
+> 基线 **0.1.153（versionCode 154）**，以下按时间倒序。
+
+## 2027-01-02
+
+**2027-01-02 全面代码审查整改轮（0.1.153 / versionCode 154）**：按 `docs/OPTIMIZATION-2027-01-02-REVIEW.md` 整改 7 项 P1、8 项 P2、3 项假绿与 §4 首项。①切场/读档显式结果与事务：`enterModule` 返回 `EnterModuleResult`，令牌覆盖资源门禁与目标首帧；跨/同场景并发读档第二份显式 busy，失败逐字节回滚 run 与雾代次，成功后写 activeSlot/playClock。②统一持久化结果：`RunCommitResult`/`tryAdoptRunState`/`tryResetRunState`，战斗胜负与突围撤退、新游戏、探索提交、保存槽写失败均不假报成功，标题/战斗有失败提示与重试；`commitStateNow` 返回 boolean 且写成功才清 dirty。③蒋妃 Boss 固定掉落与 `bossDefeated` 同一 nextRun 一次落盘，返场旧 carry 不覆盖，重复返场不重复发奖。④雾记忆代次隔离与事务回滚。⑤FieldGarden 地形显式 `__BASE`，AssetService 必填失败回滚本批 cache/anims。⑥Android 缺 APK 抛错走 finally 恢复旧包。⑦御膳房遭遇 seed 由持久化 serial/source 派生；突围 preview 非 defeat 终态回退 mid；`ui-key-guard` 键盘路由 + vendor 消费标志；video backdrop 错误隔离；BgmManager fade 代次；DataMap `cue*→line*` 契约、宝箱类型化定义与装配 fail-fast。⑧AST 地图分支护栏、生命周期运行测试（并修 cining-sound dispose 漏停旧环境床）、vendor 去掉 `--passWithNoTests`；kunning-puzzles 门内景/门槛静态层拆分（两门稳态门层 fillRect 76→0/帧、全场景 102→26，仅 fake Graphics 计数）。`pnpm check` 全绿：375 文件 / 4117 用例 + vendor 281/314/429/404 + assets 528 key + pass-grid 509/1782。详见审查文档 §8。
+
+**2027-01-01 两宫补景轮（0.1.152 / versionCode 153）**：慈宁/坤宁花坛加密（坤宁 10 花圃 19→56 株、慈宁 64→106 株）、空场补立物（坤宁 +35、慈宁 +40）、新增 5 种立物（stone-table v2、bronze-vat、flower-cluster-pink/iris、stone-spire）与动态氛围（FieldGarden.critters 蝶蜂、石灯呼吸光晕）；`pnpm check` 全绿（365 文件 / 3987 用例 + vendor 281/314/426/404 + assets 528 key），真 Chromium 390×844 DPR2 前后对比与特写取证。详见 `docs/KUNNING-IMPLEMENTATION.md` §25、`docs/CINING-IMPLEMENTATION.md` 末节。
 
 ## 2027-01-01 及之前
 
