@@ -1,0 +1,181 @@
+{
+  "sourceImageJob": "imye40tqz371acd",
+  "spriteProject": "pmye49z6gdfcc3e",
+  "static": {
+    "frameWidth": 400,
+    "frameHeight": 400,
+    "figureHeight": 371,
+    "origin": [
+      0.5,
+      0.985
+    ],
+    "dirs": {
+      "down": {
+        "file": "assets/img/character/battle/elite-chu/elite_chu_down.png",
+        "bbox": [
+          9,
+          23,
+          390,
+          394
+        ]
+      },
+      "down_left": {
+        "file": "assets/img/character/battle/elite-chu/elite_chu_down_left.png",
+        "bbox": [
+          42,
+          23,
+          358,
+          394
+        ]
+      },
+      "left": {
+        "file": "assets/img/character/battle/elite-chu/elite_chu_left.png",
+        "bbox": [
+          93,
+          23,
+          307,
+          394
+        ]
+      },
+      "up_left": {
+        "file": "assets/img/character/battle/elite-chu/elite_chu_up_left.png",
+        "bbox": [
+          43,
+          23,
+          356,
+          394
+        ]
+      },
+      "up": {
+        "file": "assets/img/character/battle/elite-chu/elite_chu_up.png",
+        "bbox": [
+          41,
+          23,
+          359,
+          394
+        ]
+      },
+      "down_right": {
+        "file": "assets/img/character/battle/elite-chu/elite_chu_down_right.png",
+        "bbox": [
+          42,
+          23,
+          358,
+          394
+        ]
+      },
+      "right": {
+        "file": "assets/img/character/battle/elite-chu/elite_chu_right.png",
+        "bbox": [
+          93,
+          23,
+          307,
+          394
+        ]
+      },
+      "up_right": {
+        "file": "assets/img/character/battle/elite-chu/elite_chu_up_right.png",
+        "bbox": [
+          43,
+          23,
+          356,
+          394
+        ]
+      }
+    }
+  },
+  "skills": {
+    "counter": {
+      "file": "assets/img/character/battle/elite_chu_attack_counter.webp",
+      "jobId": "smye4i2qw628ef7",
+      "picks": [
+        0,
+        23,
+        29,
+        34,
+        37,
+        42,
+        80,
+        96
+      ],
+      "mirrored": true,
+      "frameCount": 8,
+      "frameWidth": 500,
+      "frameHeight": 400,
+      "frameMs": 85,
+      "hitFrame": 5,
+      "originX": 0.58,
+      "scale": 1.0,
+      "figureHeight": 371
+    },
+    "lunge": {
+      "file": "assets/img/character/battle/elite_chu_attack_lunge.webp",
+      "jobId": "smye4i2r0edcd43",
+      "picks": [
+        0,
+        20,
+        24,
+        27,
+        29,
+        32,
+        85,
+        96
+      ],
+      "mirrored": false,
+      "frameCount": 8,
+      "frameWidth": 500,
+      "frameHeight": 400,
+      "frameMs": 85,
+      "hitFrame": 5,
+      "originX": 0.602,
+      "scale": 1.0,
+      "figureHeight": 371
+    },
+    "cleave": {
+      "file": "assets/img/character/battle/elite_chu_attack_cleave.webp",
+      "jobId": "smye4i2r6bfea99",
+      "picks": [
+        0,
+        17,
+        20,
+        25,
+        34,
+        42,
+        75,
+        96
+      ],
+      "mirrored": false,
+      "frameCount": 8,
+      "frameWidth": 500,
+      "frameHeight": 400,
+      "frameMs": 85,
+      "hitFrame": 5,
+      "originX": 0.505,
+      "scale": 1.10746,
+      "figureHeight": 335
+    },
+    "finisher": {
+      "file": "assets/img/character/battle/elite_chu_attack_finisher.webp",
+      "jobId": "smye4i2rc4ac1e4",
+      "picks": [
+        0,
+        7,
+        16,
+        35,
+        46,
+        50,
+        75,
+        96
+      ],
+      "mirrored": false,
+      "frameCount": 8,
+      "frameWidth": 500,
+      "frameHeight": 400,
+      "frameMs": 85,
+      "hitFrame": 5,
+      "originX": 0.574,
+      "scale": 1.11078,
+      "figureHeight": 334
+    }
+  }
+}
