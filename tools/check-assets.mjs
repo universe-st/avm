@@ -1,16 +1,18 @@
 #!/usr/bin/env node
 /**
- * 资源清单校验（M0 版）：
+ * 资源清单校验：
  *  1. bundles.ts 里的 key 不能重复；
  *  2. 每个 url 必须真实存在；
  *  3. 未被任何 bundle 或非 bundle 标定表引用的文件给出 warning（允许，不失败）。
  *  4. catalog.gen.json 必须与磁盘文件及字节数完全一致；新增/删除素材后要重跑 assets:scan。
  *
- * 这是轻量正则版；等资源规模上来后再换成 AST/JSON 清单。
+ * 通过 Vite SSR 执行声明模块，支持导入、展开、map 和模板字符串。
+ * 临时服务不监听端口，成功或失败均关闭。
  */
 import { readFileSync, existsSync } from 'node:fs';
 import { readdir, stat } from 'node:fs/promises';
 import { join, relative, sep } from 'node:path';
+import { createServer } from 'vite';
 
 const ROOT = process.cwd();
 const BUNDLES = join(ROOT, 'src/assets/bundles.ts');
@@ -19,9 +21,38 @@ const SHADOW_TABLE = join(ROOT, 'src/scenes/ch01-palace-shadow.ts');
 const PUBLIC_DIR = join(ROOT, 'public');
 const ASSETS_DIR = join(PUBLIC_DIR, 'assets');
 
-const source = readFileSync(BUNDLES, 'utf-8');
-const keys = [...source.matchAll(/\bkey:\s*'([^']+)'/g)].map((m) => m[1]);
-const urls = [...source.matchAll(/\burl:\s*'([^']+)'/g)].map((m) => m[1]);
+const keys = [];
+const urls = [];
+const server = await createServer({
+  root: ROOT,
+  configFile: false,
+  logLevel: 'error',
+  server: { middlewareMode: true, hmr: false, watch: null },
+});
+try {
+  const { BUNDLES: bundles } = await server.ssrLoadModule(BUNDLES);
+  if (!bundles || typeof bundles !== 'object' || Array.isArray(bundles)) {
+    throw new Error('bundles.ts 必须导出 BUNDLES 对象');
+  }
+  for (const [bundleId, bundle] of Object.entries(bundles)) {
+    if (!bundle || !Array.isArray(bundle.assets)) throw new Error(`${bundleId}.assets 必须是数组`);
+    for (const [index, asset] of bundle.assets.entries()) {
+      if (!asset || typeof asset.key !== 'string' || !asset.key.trim() ||
+          typeof asset.url !== 'string' || !asset.url.trim()) {
+        throw new Error(`${bundleId}.assets[${index}] 的 key / url 必须是非空字符串`);
+      }
+      keys.push(asset.key);
+      urls.push(asset.url);
+    }
+  }
+} catch (error) {
+  console.error('[assets] 资源声明加载失败', error);
+  process.exitCode = 1;
+} finally {
+  await server.close();
+}
+// 加载失败不继续出具不完整的重复 key / 孤立文件检查结果。
+if (process.exitCode) process.exit(process.exitCode);
 const nonBundleRefs = new Set();
 if (existsSync(SHADOW_TABLE)) {
   const shadow = readFileSync(SHADOW_TABLE, 'utf-8');
