@@ -178,3 +178,4 @@
 - §4 其余建议（探索任务视图缓存、`battle-ch01-scene.ts`/`kunning-scene-core.ts` 大模块拆分）属于架构级后续项，本轮不混入，留待独立计划。
 - DataMap 严格契约默认仅对 DataMap 模板宿主启用；三张正式地图仍由专用场景运行并通过默认校验。若以后迁入 `DataMapScene`，需先清理：慈宁 `opening` line 后 cue；御膳房 `kitchen-takedown`/`kitchen-fetch-food` 各双 script；坤宁 8 段 line 后 cue（`gate-interrogate`、`gate-retreat`、`barrier`、`edict-pile`、`clue-found`、`fountain-solved`、`boss-talk-b`、`gate-pass`）。
 - 验证：`pnpm check` 全绿——375 test files / 4117 tests；vendor core/layout/phaser/widgets 13/281、11/314、29/429、18/404；assets 528/528 key；pass-grid 509/1782 可走格；`typecheck` 通过。
+- 真浏览器验收：真 Chromium `smoke:lifecycle` PASS（A 读档后手机 CG→小白台词、B 金殿离场清理/重进复位、C console 0 error）；标题 390×844 / 1200×648 与坤宁宫 `phase=barrier`、慈宁宫 `explore` 390×844 截图 console 0，canvas 填满/居中无滚动。双版签名 APK `0.1.153`（versionCode 154）经 `aapt dump badging` 核验包名/版本，上传坚果云 `刺客大战矿工/`：`刺客大战矿工-Android-v0.1.153-20270102-0939-审查整改轮-发布版.apk`（119,157,185 B）、`…-金手指版.apk`（119,178,643 B），远端 stat 字节数与本地一致；旧 0.1.152 两版已清理。
