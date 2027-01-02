@@ -19,6 +19,8 @@ import { FieldGarden, type FieldGardenContext, type FieldGardenDef } from '../sr
 import { ciningRevealFromState } from '../src/world/cining-garden-reveal';
 import { ciningFogAlpha } from '../src/world/cining-fog';
 import { CINING_KOI_PLAN } from '../src/world/cining-koi';
+import { CINING_GARDEN_DEF } from '../src/world/cining-garden';
+import { CINING_ASSET_KEYS } from '../src/assets/keys';
 import { LAYERS } from '../src/render/layers';
 
 interface FakeImage {
@@ -335,6 +337,89 @@ function makeDef(overrides: { reducedImmediate?: boolean; driftingPetals?: boole
 
 const imageOf = (images: FakeImage[], key: string): FakeImage | undefined => images.find((i) => i.key === key);
 
+interface FrameRecord {
+  key: string;
+  name: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+/**
+ * 模拟 Phaser 4.2.1 TextureManager 的 `firstFrame` 语义：
+ * `Texture.add()` 会把首个非 `__BASE` 帧设成默认帧，之后省略 frame 的 Image 会解析到它。
+ */
+function makePhaserLikeTextures(baseSizes: Record<string, { w: number; h: number }>) {
+  const records = new Map<string, FrameRecord[]>();
+  const firstFrames = new Map<string, string>();
+  for (const [key, size] of Object.entries(baseSizes)) {
+    records.set(key, [{ key, name: '__BASE', x: 0, y: 0, w: size.w, h: size.h }]);
+    firstFrames.set(key, '__BASE');
+  }
+  return {
+    firstFrames,
+    exists: (key: string): boolean => records.has(key),
+    get: (key: string) => ({
+      setFilter() {},
+      has: (name: string): boolean => (records.get(key) ?? []).some((f) => f.name === name),
+      add: (name: string, _source: number, x: number, y: number, w: number, h: number): void => {
+        const frames = records.get(key);
+        if (!frames || frames.some((f) => f.name === name)) return;
+        frames.push({ key, name, x, y, w, h });
+        if (firstFrames.get(key) === '__BASE') firstFrames.set(key, name);
+      },
+      getSourceImage: () => null,
+    }),
+    /** 与 Phaser 一致：省略 frame 时取 Texture.firstFrame；返回命中的帧名与源尺寸。 */
+    resolve: (key: string, frame?: string | number): { name: string; w: number; h: number } => {
+      const name = frame === undefined ? firstFrames.get(key) ?? '__BASE' : String(frame);
+      const found = (records.get(key) ?? []).find((f) => f.name === name);
+      return { name, w: found?.w ?? 0, h: found?.h ?? 0 };
+    },
+  };
+}
+
+type ResolvedFakeImage = FakeImage & { frameW: number; frameH: number };
+
+/** `scene.add.image` 按 Phaser firstFrame 规则解析帧并记录尺寸的假场景。 */
+function makeFirstFrameWorld(baseSizes: Record<string, { w: number; h: number }>) {
+  const textures = makePhaserLikeTextures(baseSizes);
+  const images: ResolvedFakeImage[] = [];
+  const graphics: FakeGraphics[] = [];
+  const scene = {
+    textures,
+    add: {
+      image: (x: number, y: number, key: string, frame?: string | number) => {
+        const resolved = textures.resolve(key, frame);
+        const image = makeImage(key, x, y, resolved.name) as ResolvedFakeImage;
+        image.frameW = resolved.w;
+        image.frameH = resolved.h;
+        images.push(image);
+        return image;
+      },
+      graphics: () => {
+        const g = makeGraphics();
+        graphics.push(g);
+        return g;
+      },
+    },
+  };
+  const ctx: FieldGardenContext = {
+    scene: scene as unknown as FieldGardenContext['scene'],
+    visible: new Set<string>(),
+    explored: new Set<string>(),
+    visionRevision: 0,
+    reduced: false,
+    player: {
+      position: { x: 5, y: 15 },
+      display: { displayWidth: 10, displayHeight: 20, originY: 0.985 },
+    },
+    isWorldPaused: () => false,
+  };
+  return { ctx, images, graphics, textures };
+}
+
 describe('FieldGarden · 配置驱动的通用能力', () => {
   it('terrain 兼容 col/row/cols/rows 与 x/y/w/h，显式 frame 透传，overhead/water/koi/lotus/decor 深度全部取配置', () => {
     const { ctx, images, graphics, frames } = makeWorld();
@@ -524,5 +609,82 @@ describe('FieldGarden · 配置驱动的通用能力', () => {
     expect(images.length).toBe(imagesBefore);
     expect(garden.debug().overheadCells).toBe(0);
     expect(garden.debug().standees).toBe(0);
+  });
+});
+
+describe('FieldGarden · 地形默认显式 __BASE 帧（P1-5）', () => {
+  it('省略 frame 时默认传 __BASE；地图级 frame 与块级 frame 覆盖仍生效', () => {
+    const base = makeDef();
+    const { frame: _mapFrame, ...terrainWithoutFrame } = base.terrain;
+
+    // 默认：块/地图都未配 frame → 显式 '__BASE'
+    const defaultWorld = makeWorld();
+    const defaultGarden = new FieldGarden(defaultWorld.ctx, { ...base, terrain: terrainWithoutFrame });
+    expect(imageOf(defaultWorld.images, 'block-cols')).toMatchObject({ frame: '__BASE' });
+    expect(imageOf(defaultWorld.images, 'block-xywh')).toMatchObject({ frame: '__BASE' });
+    defaultGarden.destroy();
+
+    // 地图级覆盖：所有块都用地图 frame
+    const mapWorld = makeWorld();
+    const mapGarden = new FieldGarden(mapWorld.ctx, {
+      ...base,
+      terrain: { ...terrainWithoutFrame, frame: 'atlas-map' },
+    });
+    expect(imageOf(mapWorld.images, 'block-cols')).toMatchObject({ frame: 'atlas-map' });
+    expect(imageOf(mapWorld.images, 'block-xywh')).toMatchObject({ frame: 'atlas-map' });
+    mapGarden.destroy();
+
+    // 块级覆盖优先于地图级
+    const blockWorld = makeWorld();
+    const blockGarden = new FieldGarden(blockWorld.ctx, {
+      ...base,
+      terrain: {
+        ...terrainWithoutFrame,
+        frame: 'atlas-map',
+        blocks: [
+          { ...terrainWithoutFrame.blocks[0]!, frame: 'atlas-block' },
+          terrainWithoutFrame.blocks[1]!,
+        ],
+      },
+    });
+    expect(imageOf(blockWorld.images, 'block-cols')).toMatchObject({ frame: 'atlas-block' });
+    expect(imageOf(blockWorld.images, 'block-xywh')).toMatchObject({ frame: 'atlas-map' });
+    blockGarden.destroy();
+  });
+
+  it('同一 TextureManager 连续 build→destroy→build：慈宁宫 8 块地形均用 __BASE 且帧尺寸完整', () => {
+    const terrainKeys: readonly string[] = CINING_ASSET_KEYS.map.terrain;
+    expect(terrainKeys).toHaveLength(8);
+    const baseSizes = Object.fromEntries(terrainKeys.map((key) => [key, { w: 1152, h: 864 }]));
+    const { ctx, images, textures } = makeFirstFrameWorld(baseSizes);
+    const terrainImages = (): ResolvedFakeImage[] =>
+      images.filter((image) => terrainKeys.includes(image.key) && image.depth === LAYERS.background);
+    const expectFullBaseFrame = (list: ResolvedFakeImage[]): void => {
+      expect(list).toHaveLength(8);
+      expect(list.map((image) => image.key).sort()).toEqual([...terrainKeys].sort());
+      for (const image of list) {
+        expect(image.frame, image.key).toBe('__BASE');
+        expect({ w: image.frameW, h: image.frameH }, image.key).toEqual({ w: 1152, h: 864 });
+        expect({ w: image.displayW, h: image.displayH }, image.key).toEqual({ w: 2304, h: 1728 });
+      }
+    };
+
+    // 第一次 build：地形先建，随后 buildOverhead 往同一批底图纹理里 add 裁帧。
+    const first = new FieldGarden(ctx, CINING_GARDEN_DEF);
+    expectFullBaseFrame(terrainImages());
+    // buildOverhead 之后 firstFrame 已从 __BASE 变成首个 overhead 裁帧（复现 P1-5 的前提）。
+    for (const key of terrainKeys) expect(textures.firstFrames.get(key), key).not.toBe('__BASE');
+    first.destroy();
+    expect(images.every((image) => image.destroyed)).toBe(true);
+
+    // 第二次 build 复用同一 TextureManager：若省略 frame，Phaser 会解析到 overhead 小裁帧。
+    images.length = 0;
+    const omitted = textures.resolve(terrainKeys[0]!, undefined);
+    expect(omitted.name).not.toBe('__BASE');
+    expect(omitted.w * omitted.h).toBeLessThan(1152 * 864);
+
+    const second = new FieldGarden(ctx, CINING_GARDEN_DEF);
+    expectFullBaseFrame(terrainImages());
+    second.destroy();
   });
 });

@@ -1,6 +1,25 @@
-import { CHECKPOINT_LABELS, clearProgress, type ProgressV1 } from './progress';
-import { resetRunState, type SaveRunOptions } from './run-store';
-import type { RunStateV1 } from '../rpg/run-state';
+import {
+  CHECKPOINT_LABELS,
+  captureProgressBackup,
+  clearProgress,
+  restoreProgressBackup,
+  type ProgressV1,
+} from './progress';
+import {
+  captureRunStateBackup,
+  commitRunState,
+  restoreRunStateBackup,
+  type RunCommitResult,
+  type SaveRunOptions,
+} from './run-store';
+import {
+  captureActiveSlotBackup,
+  forgetActiveSlot,
+  restoreActiveSlotBackup,
+} from './save/active-slot';
+import { starterRun } from '../rpg/run-state';
+import { defaultLocalStorage } from './local-storage';
+import { clearAllFogMemory } from '../world/kitchen-fog-memory';
 
 /**
  * 标题页主菜单的纯逻辑（A03）。
@@ -88,10 +107,37 @@ export type StartNewGameOptions = SaveRunOptions;
  * 标题仍会拿旧检查点提供「继续游戏」，但当前周目已经被重置——两个入口自相矛盾。
  * 预览不写盘，也不清；取消走不到这里。
  */
-export function startNewGame(options: StartNewGameOptions = {}): RunStateV1 {
-  const run = resetRunState(options);
-  if (options.preview !== true) {
-    clearProgress(options.storage === undefined ? undefined : options.storage);
+export function startNewGame(options: StartNewGameOptions = {}): RunCommitResult {
+  const preview = options.preview === true;
+  const run = preview ? starterRun() : { ...starterRun(), chestSeed: Date.now() >>> 0 };
+  if (preview) return { ok: true, run, persisted: false };
+  const store = options.storage === undefined ? defaultLocalStorage() : options.storage;
+  if (!store) return { ok: false, run, reason: 'unavailable' };
+
+  const runBackup = captureRunStateBackup(store);
+  const progressBackup = captureProgressBackup(store);
+  const activeSlotBackup = captureActiveSlotBackup(store);
+  const rollback = (): void => {
+    restoreRunStateBackup(runBackup, store);
+    restoreProgressBackup(progressBackup, store);
+    restoreActiveSlotBackup(activeSlotBackup, store);
+  };
+
+  // 先写新 run；在此之前不改旧检查点、最近槽位与雾记忆。
+  const written = commitRunState(run, { ...options, storage: store });
+  if (!written.ok) {
+    rollback();
+    return written;
   }
-  return run;
+  if (!clearProgress(store)) {
+    rollback();
+    return { ok: false, run, reason: 'io' };
+  }
+  if (!forgetActiveSlot(store)) {
+    rollback();
+    return { ok: false, run, reason: 'io' };
+  }
+  // 只有 run、检查点、活动槽位全部成功后，才丢弃旧周目的房间级雾记忆。
+  clearAllFogMemory();
+  return { ok: true, run, persisted: true };
 }

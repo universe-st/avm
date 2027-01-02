@@ -309,7 +309,7 @@ describe('厨房/慈宁宫场景源码接线护栏', () => {
 
   it('慈宁宫核实：save 先提交 explored，restore 清旧遮罩后按 state.explored 重建，地图读同一份', () => {
     const save = block(cining, '  private saveToSlot(slot: SaveSlotId): SaveWriteResult {', '  private async loadSave(');
-    expect(save.indexOf('this.commitStateNow();')).toBeGreaterThanOrEqual(0);
+    expect(save.indexOf('if (!this.commitStateNow())')).toBeGreaterThanOrEqual(0);
     const create = block(cining, '  protected override prepareFogMemory(): void {', '  protected override clearPreviewFogMemory(): void {');
     const clear = create.indexOf('clearFogMemory(memoryId);');
     const adopt = create.indexOf('for (const key of this.state.explored) this.explored.add(key);');

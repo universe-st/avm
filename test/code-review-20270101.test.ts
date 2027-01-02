@@ -84,22 +84,7 @@ describe('2027-01-01 代码审查轮 · 优化护栏', () => {
     expect(cining).toContain('const run = normalizeRunState(this.carry.run);');
   });
 
-  it('生命周期的派生资源/定时器释放接线存在', () => {
-    const portrait = read('src/ui/portrait-layer.ts');
-    expect(portrait).toContain('retainFadedTexture(');
-    expect(portrait).toContain('releaseFadedTexture(this.scene, derived)');
-    const cutscene = read('src/ui/cutscene-video.ts');
-    expect(cutscene).toContain('stallTimer?.remove()');
-    const audio = read('src/audio/audio-director.ts');
-    expect(audio).toContain('this.scene = null;');
-    const sound = read('src/audio/cining-sound.ts');
-    expect(sound).toContain('this.bedStopTimers.add(timer)');
-    expect(sound).toContain('clearTimeout(timer)');
-  });
-
-  it('攻击键装饰层对相同绘制输入跳过重画（reduced 静态灯带不再逐帧重绘）', () => {
-    const src = read('src/ui/attack-button-fx.ts');
-    expect(src).toContain('lastDrawKey');
-    expect(src).toContain('if (drawKey === lastDrawKey) return;');
-  });
+  // 生命周期释放（渐隐贴图引用计数、audioDirector/cining-sound shutdown、cutscene stallTimer、
+  // attack-button 绘制跳过）原先只做源码 toContain 断言，无法证明回调真的执行。
+  // 2027-01-02 起由真实运行测试接管：test/review-20270102-lifecycle.test.ts。
 });

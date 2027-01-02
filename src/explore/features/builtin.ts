@@ -321,12 +321,64 @@ export const enemiesFeature: ExploreFeature<EnemiesFeatureConfig> = {
 // chests
 // ---------------------------------------------------------------------------
 
+/**
+ * 宝箱实体定义（单一类型化定义）。
+ *
+ * DataMapScene 的 `dataMapChestConfig` 与 `parseChestsConfig` 共用此形状：
+ * `id` 非空唯一、`at` 是 tile 坐标的 [列, 行] 两个有限数、`chips` 是非负有限数、`label` 可选非空字符串。
+ */
+export interface ChestDef {
+  readonly id: string;
+  readonly at: readonly [number, number];
+  readonly chips: number;
+  readonly label?: string;
+}
+
 export interface ChestsFeatureConfig {
   readonly handler: 'field-chests';
   readonly openRadius: number;
   /** `flags` = 写 `run.flags['chest.<id>']`（御膳房）；`map-state` = 写地图状态 `chests`（慈宁宫/坤宁宫）。 */
   readonly store: 'flags' | 'map-state';
+  /**
+   * 宝箱 id 声明。旧专用场景（慈宁宫/坤宁宫/御膳房）可以只声明 chestIds，实体由场景自带；
+   * DataMap 地图必须同时提供一一对应的 `chests` 实体定义。
+   */
   readonly chestIds?: readonly string[];
+  /** 数据驱动宝箱实体（位置 / 碎屑 / 可选标签）；与 `chestIds` 同时出现时必须逐项完全一致。 */
+  readonly chests?: readonly ChestDef[];
+}
+
+function parseChestDefs(raw: unknown): readonly ChestDef[] {
+  if (!Array.isArray(raw) || raw.length === 0) {
+    throw new Error('chests: chests 必须是非空数组');
+  }
+  const seen = new Set<string>();
+  return raw.map((item, index): ChestDef => {
+    const p = `chests[${index}]`;
+    if (typeof item !== 'object' || item === null || Array.isArray(item)) {
+      throw new Error(`${p}: 必须是对象`);
+    }
+    const entry = item as Record<string, unknown>;
+    const id = entry.id;
+    if (typeof id !== 'string' || id.trim().length === 0) {
+      throw new Error(`${p}.id: 必须是非空字符串`);
+    }
+    if (seen.has(id)) throw new Error(`${p}.id: 重复的宝箱 id "${id}"`);
+    seen.add(id);
+    const at = tilePair(entry.at, `${p}.at`);
+    const chips = entry.chips;
+    if (typeof chips !== 'number' || !Number.isFinite(chips) || chips < 0) {
+      throw new Error(`${p}.chips: 必须是非负有限数字`);
+    }
+    let label: string | undefined;
+    if (entry.label !== undefined) {
+      if (typeof entry.label !== 'string' || entry.label.trim().length === 0) {
+        throw new Error(`${p}.label: 必须是非空字符串`);
+      }
+      label = entry.label;
+    }
+    return { id, at, chips, ...(label === undefined ? {} : { label }) };
+  });
 }
 
 export function parseChestsConfig(raw: unknown): ChestsFeatureConfig {
@@ -356,11 +408,31 @@ export function parseChestsConfig(raw: unknown): ChestsFeatureConfig {
     }
     chestIds = [...input.chestIds] as string[];
   }
+  let chests: readonly ChestDef[] | undefined;
+  if (input.chests !== undefined) {
+    chests = parseChestDefs(input.chests);
+  }
+  if (chestIds !== undefined && chests !== undefined) {
+    const ids = chests.map((chest) => chest.id);
+    if (chestIds.length !== ids.length) {
+      throw new Error(
+        `chests: chestIds 与 chests 数量不一致（chestIds ${chestIds.length} 个，chests ${ids.length} 个）`,
+      );
+    }
+    for (let index = 0; index < ids.length; index += 1) {
+      if (chestIds[index] !== ids[index]) {
+        throw new Error(
+          `chests: chestIds 与 chests ids 不一致（第 ${index + 1} 个：chestIds "${chestIds[index]}"，chests "${ids[index]}"）`,
+        );
+      }
+    }
+  }
   return {
     handler,
     openRadius,
     store,
     ...(chestIds === undefined ? {} : { chestIds }),
+    ...(chests === undefined ? {} : { chests }),
   };
 }
 
@@ -374,6 +446,7 @@ export const chestsFeature: ExploreFeature<ChestsFeatureConfig> = {
       openRadius: cfg.openRadius,
       store: cfg.store,
       chestIds: cfg.chestIds ?? [],
+      chests: cfg.chests ?? [],
     }));
   },
 };

@@ -1,7 +1,10 @@
 import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('../src/app/director', () => ({ enterModule: vi.fn() }));
+vi.mock('../src/app/director', () => ({
+  enterModule: vi.fn(),
+  isSceneTransitioning: vi.fn(() => false),
+}));
 
 import { enterModule } from '../src/app/director';
 import { createSaveData } from '../src/app/save/schema';

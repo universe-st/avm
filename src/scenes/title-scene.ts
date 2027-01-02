@@ -13,7 +13,7 @@ import {
   Spacer,
   Text,
 } from '@phaser-mvvm/widgets/compose';
-import { watch } from '@phaser-mvvm/core';
+import { ref, watch } from '@phaser-mvvm/core';
 import { usePreviewSettings, resolveReducedMotion, settings } from '../app/settings';
 import { continueDestination, loadProgress, type ProgressV1 } from '../app/progress';
 import { SCENE_KEYS } from '../app/scene-keys';
@@ -32,8 +32,8 @@ import { cardHeader } from '../ui/card-kit';
 import { MODAL_NO_AUTOFOCUS, modalTransition } from '../ui/modal-guard';
 import { isStageLaunchContext } from '../dev/stage-types';
 import { openLoadSlotsModal } from '../ui/save-slots';
-import { hasReadableSave } from '../app/save/save-store';
-import { restoreSaveFromScene } from '../app/save/load';
+import { SAVE_WRITE_MESSAGES, hasReadableSave } from '../app/save/save-store';
+import { restoreSaveFromScene, saveRestoreErrorMessage } from '../app/save/load';
 import { playClock } from '../app/play-time';
 import {
   NEW_GAME_CONFIRM_COPY,
@@ -126,6 +126,8 @@ export class TitleScene extends UIScene {
   private loadModal: ModalHandle | null = null;
   /** 「新的游戏」确认弹窗。 */
   private newGameModal: ModalHandle | null = null;
+  /** 存档/读档失败提示（写成功或重新操作时清空，绝不假装已保存）。 */
+  private readonly storageNotice = ref('');
   /** 徽记金色柔光与呼吸 tween（reduced 下静态；切换动效设置时重建）。 */
   private titleHalo: Phaser.GameObjects.Image | null = null;
   private haloPulse: Phaser.Tweens.Tween | null = null;
@@ -139,6 +141,7 @@ export class TitleScene extends UIScene {
   init(data: unknown): void {
     this.preview = isStageLaunchContext(data) && data.preview === true;
     usePreviewSettings(this.preview);
+    this.storageNotice.value = '';
   }
 
   override create(): void {
@@ -463,6 +466,13 @@ export class TitleScene extends UIScene {
               }
             });
           }
+          Text(() => this.storageNotice.value, {
+            size: 'xs',
+            tone: 'danger',
+            align: 'center',
+            wrap: true,
+            visible: () => this.storageNotice.value !== '',
+          });
         });
 
         Spacer({ height: menuGap });
@@ -551,9 +561,11 @@ export class TitleScene extends UIScene {
     this.loadModal = openLoadSlotsModal(this.mvvm, {
       title: '读取存档',
       onPick: (save) => {
+        this.storageNotice.value = '';
         void restoreSaveFromScene(this, save, { preview: this.preview }).catch((error: unknown) => {
           // 加载/切场失败时 restoreSaveFromScene 已回滚周目；这里只负责吞掉 rejection，标题保持可再次读档。
           console.warn('[title] 读取存档失败', error);
+          this.storageNotice.value = saveRestoreErrorMessage(error);
         });
       },
       onClose: () => {
@@ -584,7 +596,13 @@ export class TitleScene extends UIScene {
    * 手动存档槽不在它的写入范围内。
    */
   private beginNewGame(): void {
-    startNewGame({ preview: this.preview });
+    this.storageNotice.value = '';
+    const result = startNewGame({ preview: this.preview });
+    if (!result.ok) {
+      console.warn('[title] 新游戏写入失败', result.reason);
+      this.storageNotice.value = `无法开始新游戏：${SAVE_WRITE_MESSAGES[result.reason]}。旧进度未被改动，请重试。`;
+      return;
+    }
     if (!this.preview) playClock.begin({ playTimeMs: 0 });
     void enterModule(this, 'prologue', this.preview ? { preview: true } : undefined);
   }

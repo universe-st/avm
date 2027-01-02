@@ -6,6 +6,7 @@ import * as explore from '../src/explore';
 import { BUILTIN_FEATURES, BUILTIN_FEATURE_IDS } from '../src/explore/features/builtin';
 import type { ExploreMapDef, FeatureContext, FeatureRuntime } from '../src/explore/types';
 import { BUILTIN_MAPS, BUILTIN_MAP_BY_ID, BUILTIN_MAP_IDS } from '../src/maps';
+import { findMapBranchViolations } from './helpers/map-branch-guard';
 
 /**
  * 探索框架结构护栏（Phase 4 · docs/PLAN-EXPLORE-FRAMEWORK.md §7）。
@@ -166,20 +167,12 @@ describe('① 公共层地图字面量清零', () => {
 describe('② features 能力目录不按地图分支、不 import 具体地图场景/core', () => {
   const featureFiles = listTsFiles('src/explore/features');
 
-  it('没有按 mapId / sceneKey 的字符串比较、switch 或字符串方法分支', () => {
+  it('没有按 mapId / sceneKey 的字符串比较、switch 或字符串方法分支（TypeScript AST）', () => {
     expect(featureFiles.length, 'features 目录扫描为空').toBeGreaterThan(10);
     const violations: string[] = [];
     // 允许历史资源/纹理 key（如 `__avm.cining.*`）、纯数据命名与注释里的历史说明；
     // 只禁止「恰好等于地图 id」的字符串，以及任何 mapId/sceneKey 分支。
     const exactMapIdLiteral = /(['"`])(?:kitchen|cining|kunning)\1/i;
-    const branchPatterns: ReadonlyArray<readonly [RegExp, string]> = [
-      [/\b(?:mapId|sceneKey)\s*(?:===|!==|==|!=)/, 'mapId/sceneKey 相等比较'],
-      [
-        /\b(?:mapId|sceneKey)\s*\.\s*(?:includes|startsWith|endsWith|indexOf|match|search|test)\s*\(/,
-        'mapId/sceneKey 字符串方法分支',
-      ],
-      [/switch\s*\(\s*(?:[A-Za-z0-9_$.]*\.)?(?:mapId|sceneKey)\s*\)/, 'switch(mapId/sceneKey)'],
-    ];
     for (const file of featureFiles) {
       const source = read(file);
       const code = blankComments(source);
@@ -188,20 +181,127 @@ describe('② features 能力目录不按地图分支、不 import 具体地图�
         if (literal) {
           violations.push(`${file}:${index + 1}: 地图 id 字面量 ${literal[0]} -> ${line.trim()}`);
         }
-        for (const [pattern, label] of branchPatterns) {
-          if (pattern.test(line)) {
-            violations.push(`${file}:${index + 1}: ${label} -> ${line.trim()}`);
-          }
-        }
         if (/\b(?:mapId|sceneKey)\b/.test(line) && /(?:kitchen|cining|kunning)/i.test(line)) {
           violations.push(`${file}:${index + 1}: mapId/sceneKey 与地图名同处一行 -> ${line.trim()}`);
         }
       });
+      // AST 检测：跨行表达式、变量/解构别名、字符串方法、正则/集合查询、switch、真值条件、索引分派。
+      for (const violation of findMapBranchViolations(source, file)) {
+        violations.push(
+          `${file}:${violation.line}:${violation.column}: ${violation.kind} -> ${violation.detail}`,
+        );
+      }
     }
     expect(
       violations,
       `features 目录出现按地图分支（能力必须配置驱动，不得认识具体地图）：\n${violations.join('\n')}`,
     ).toEqual([]);
+  });
+
+  describe('mapId/sceneKey 分支 AST 护栏 · 正/负夹具', () => {
+    const badFixtures: Array<[string, string]> = [
+      ['同行相等比较', `export function f(ctx: any) { if (ctx.mapId === 'a') return 1; }`],
+      [
+        '跨行相等比较',
+        `export function f(ctx: any) {\n  if (\n    ctx.mapId\n      ===\n    'a'\n  ) return 1;\n}`,
+      ],
+      ['sceneKey 不等', `export function f(ctx: any) { return ctx.sceneKey !== 'b'; }`],
+      [
+        '变量别名比较',
+        `export function f(ctx: any) {\n  const id = ctx.mapId;\n  if (id === 'a') return 1;\n}`,
+      ],
+      [
+        '解构别名 switch',
+        `export function f(ctx: any) {\n  const { mapId: id } = ctx;\n  switch (id) {\n    case 'a': return 1;\n  }\n}`,
+      ],
+      [
+        '解构 shorthand',
+        `export function f(ctx: any) {\n  const { sceneKey } = ctx;\n  if (sceneKey == 'b') return 1;\n}`,
+      ],
+      [
+        '参数解构别名',
+        `export function f({ mapId: id }: any) {\n  if (id) return 1;\n}`,
+      ],
+      [
+        '赋值别名',
+        `export function f(ctx: any) {\n  let id: string;\n  id = ctx.mapId;\n  if (id === 'a') return 1;\n}`,
+      ],
+      ['可选链字符串方法', `export function f(ctx: any) { if (ctx?.mapId?.startsWith('a')) return 1; }`],
+      ['字符串方法 includes', `export function f(ctx: any) { return ctx.mapId.includes('a'); }`],
+      ['字符串变换后别名', `export function f(ctx: any) {\n  const lower = ctx.mapId.trim().toLowerCase();\n  if (lower === 'a') return 1;\n}`],
+      ['数组 includes 传参', `export function f(ctx: any) { return ['a', 'b'].includes(ctx.mapId); }`],
+      ['正则 test 传参', `export function f(ctx: any) { return /a/.test(ctx.mapId); }`],
+      [
+        'switch 表达式',
+        `export function f(ctx: any) {\n  switch (ctx.mapId) {\n    case 'a': return 1;\n  }\n}`,
+      ],
+      ['真值判断', `export function f(ctx: any) { if (ctx.mapId) return 1; }`],
+      [
+        '模板字面量别名',
+        `export function f(ctx: any) {\n  const id = \`\${ctx.sceneKey}\`;\n  if (id === 'a') return 1;\n}`,
+      ],
+      ['索引分派', `export function f(ctx: any, table: any) { return table[ctx.mapId]; }`],
+      ['Object.is 比较', `export function f(ctx: any) { return Object.is(ctx.mapId, 'a'); }`],
+    ];
+
+    const goodFixtures: Array<[string, string]> = [
+      ['纯传递 return', `export function f(ctx: any) { return ctx.mapId; }`],
+      [
+        '对象字段透传',
+        `export function f(ctx: any) { return { mapId: ctx.mapId, sceneKey: ctx.sceneKey }; }`,
+      ],
+      ['诊断调用', `export function f(ctx: any) { console.warn('feature debug', ctx.mapId); }`],
+      [
+        '别名后仅诊断与返回',
+        `export function f(ctx: any) {\n  const id = ctx.mapId;\n  console.warn('map', id);\n  return id;\n}`,
+      ],
+      [
+        '解构后仅诊断与返回',
+        `export function f(ctx: any) {\n  const { mapId: id } = ctx;\n  console.log(id);\n  return { id };\n}`,
+      ],
+      ['注释里的分支不算', `// if (ctx.mapId === 'a') {}\nexport function f(ctx: any) { return ctx.mapId; }`],
+      ['字符串字面量里的分支不算', `export const hint = 'ctx.mapId === "a"';`],
+    ];
+
+    it.each(badFixtures)('坏例检出：%s', (_name, source) => {
+      expect(findMapBranchViolations(source), source).not.toEqual([]);
+    });
+
+    it.each(goodFixtures)('好例不误报：%s', (_name, source) => {
+      expect(findMapBranchViolations(source), source).toEqual([]);
+    });
+
+    it('坏例分类与行号：跨行比较、解构别名 switch、字符串方法、索引分派', () => {
+      const cases: Array<[string, number, string]> = [
+        [
+          `export function f(ctx: any) {\n  return ctx.mapId\n    === 'a';\n}`,
+          2,
+          'mapId/sceneKey 相等比较',
+        ],
+        [
+          `export function f(ctx: any) {\n  const { mapId: id } = ctx;\n  switch (id) {\n    case 'a': return 1;\n  }\n}`,
+          3,
+          'switch(mapId/sceneKey)',
+        ],
+        [
+          `export function f(ctx: any) {\n  return ctx.mapId.startsWith('a');\n}`,
+          2,
+          'mapId/sceneKey 字符串方法分支',
+        ],
+        [
+          `export function f(ctx: any, table: any) {\n  return table[ctx.mapId];\n}`,
+          2,
+          'mapId/sceneKey 索引分派',
+        ],
+      ];
+      for (const [source, line, kind] of cases) {
+        const found = findMapBranchViolations(source);
+        expect(
+          found.some((violation) => violation.line === line && violation.kind === kind),
+          `${kind}@L${line} 实际：${JSON.stringify(found)}`,
+        ).toBe(true);
+      }
+    });
   });
 
   it('不 import 具体地图场景、*-scene-core 或地图数据包', () => {

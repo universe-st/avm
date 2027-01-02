@@ -17,6 +17,7 @@ import type { DialogueLine } from '../story/dialogue';
 import type { QuestId, QuestView } from '../story/quests';
 import type { AreaMapDrawSpec, AreaMapMarker, AreaMapTerrainBlock } from '../ui/area-map-draw';
 import { buildAreaMapSpec, facingWedgeRad } from './area-map-spec';
+import { parseChestsConfig, type ChestDef } from './features/builtin';
 import type { FieldGardenDef } from './features/garden/garden-types';
 import {
   evaluateCondition,
@@ -34,7 +35,7 @@ import {
   type MapStateAccessors,
   type MapStateAdapter,
 } from './state';
-import { buildTriggerContext, type TriggerContext, type TriggerEngine } from './triggers';
+import { buildTriggerContext, markTriggerFired, type TriggerContext, type TriggerEngine } from './triggers';
 import type {
   BeatDef,
   CueBeatDef,
@@ -44,6 +45,7 @@ import type {
   StageDef,
   StateFieldSchema,
   TriggerActionDef,
+  TriggerRuleDef,
   WaitBeatDef,
 } from './types';
 
@@ -244,16 +246,13 @@ function sanitizeFieldValue(raw: unknown, field: StateFieldSchema): unknown {
 // 状态模型（schema 驱动，统一走 run.maps[mapId]）
 // ---------------------------------------------------------------------------
 
-/** 数据包 `chests` feature 配置里携带的宝箱条目（数据驱动位置与碎屑数）。 */
-export interface DataMapChestDef {
-  readonly id: string;
-  readonly at: readonly [number, number];
-  readonly chips: number;
-  readonly label?: string;
-}
+/** 数据包 `chests` feature 配置里携带的宝箱条目（与 `ChestsFeatureConfig.chests` 同一定义）。 */
+export type DataMapChestDef = ChestDef;
 
 export interface DataMapChestConfig {
   readonly chests: readonly DataMapChestDef[];
+  /** `chestIds` 声明（未声明时即 `chests` 的 id 序列）；装配前必须与 `chests` 逐项一致。 */
+  readonly declaredIds: readonly string[];
   readonly openRadius: number;
 }
 
@@ -374,41 +373,70 @@ export function createDataMapStateModel(
 // 宝箱 feature 配置（数据都在 feature config 里：位置 / 碎屑 / 交互半径）
 // ---------------------------------------------------------------------------
 
-export function dataMapChestConfig(def: ExploreMapDef): DataMapChestConfig {
-  const entry = def.features.find((candidate) => candidate.feature === 'chests');
-  const cfg = entry && isPlainRecord(entry.config) ? entry.config : {};
-  const rawList = Array.isArray(cfg.chests) ? cfg.chests : [];
-  const chests: DataMapChestDef[] = [];
-  const seen = new Set<string>();
-  for (const raw of rawList) {
-    if (!isPlainRecord(raw)) continue;
-    const id = raw.id;
-    if (typeof id !== 'string' || id.length === 0 || seen.has(id)) continue;
-    const at = raw.at;
-    if (
-      !Array.isArray(at) ||
-      at.length < 2 ||
-      typeof at[0] !== 'number' ||
-      !Number.isFinite(at[0]) ||
-      typeof at[1] !== 'number' ||
-      !Number.isFinite(at[1])
-    ) {
-      continue;
-    }
-    const chips = typeof raw.chips === 'number' && Number.isFinite(raw.chips) && raw.chips >= 0
-      ? Math.floor(raw.chips)
-      : 0;
-    seen.add(id);
-    chests.push({
-      id,
-      at: [Math.floor(at[0]), Math.floor(at[1])],
-      chips,
-      ...(typeof raw.label === 'string' && raw.label.length > 0 ? { label: raw.label } : {}),
-    });
+/**
+ * 断言宝箱声明（`chestIds`）与实际实体定义（`chests`）数量与 id 一一对应。
+ * DataMap 装配（`dataMapChestConfig` / DataMapScene）遇到不匹配直接抛错，不允许只注册不落地。
+ */
+export function assertDataMapChestBinding(
+  declaredIds: readonly string[],
+  chests: readonly DataMapChestDef[],
+  mapId?: string,
+): void {
+  const prefix = mapId ? `[${mapId}] ` : '';
+  const declaredSeen = new Set<string>();
+  for (const id of declaredIds) {
+    if (declaredSeen.has(id)) throw new Error(`${prefix}chests 声明 id 重复 "${id}"`);
+    declaredSeen.add(id);
   }
+  const entitySeen = new Set<string>();
+  for (const chest of chests) {
+    if (entitySeen.has(chest.id)) throw new Error(`${prefix}chests 实体 id 重复 "${chest.id}"`);
+    entitySeen.add(chest.id);
+  }
+  if (declaredIds.length !== chests.length) {
+    throw new Error(
+      `${prefix}chests 声明 ${declaredIds.length} 个宝箱，但实体定义为 ${chests.length} 个（声明与实体必须一一对应）`,
+    );
+  }
+  for (let index = 0; index < declaredIds.length; index += 1) {
+    const declared = declaredIds[index]!;
+    const entity = chests[index]!;
+    if (declared !== entity.id) {
+      throw new Error(
+        `${prefix}chests 声明与实体 id 不一致：第 ${index + 1} 个声明 "${declared}"，实体为 "${entity.id}"`,
+      );
+    }
+  }
+}
+
+/**
+ * 读取并严格校验 DataMap 宝箱配置（fail-fast）。
+ *
+ * - `parseChestsConfig` 负责条目字段校验与 `chestIds`/`chests` 一致性；
+ * - 仅有 `chestIds`（旧专用场景配置）在 DataMap 装配时因缺少实体定义而抛错；
+ * - 没有 chests feature 的地图视为 0 声明 / 0 实体。
+ */
+export function dataMapChestConfig(def: ExploreMapDef): DataMapChestConfig {
+  const entries = def.features.filter((candidate) => candidate.feature === 'chests');
+  if (entries.length > 1) {
+    throw new Error(`[${def.id}] chests feature 只能声明一次（当前 ${entries.length} 个）`);
+  }
+  const entry = entries[0];
+  if (!entry) return { chests: [], declaredIds: [], openRadius: 120 };
+  let parsed: ReturnType<typeof parseChestsConfig>;
+  try {
+    parsed = parseChestsConfig(entry.config);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    throw new Error(`[${def.id}] ${message}`);
+  }
+  const chests = parsed.chests ?? [];
+  const declaredIds = parsed.chestIds ?? chests.map((chest) => chest.id);
+  assertDataMapChestBinding(declaredIds, chests, def.id);
   return {
     chests,
-    openRadius: nonNegative(cfg.openRadius, 120) > 0 ? nonNegative(cfg.openRadius, 120) : 120,
+    declaredIds,
+    openRadius: parsed.openRadius,
   };
 }
 
@@ -520,6 +548,64 @@ export function dataMapLeadingCues(script: ScriptDef): readonly CueBeatDef[] {
     if (isCueBeat(beat)) out.push(beat);
   }
   return out;
+}
+
+export interface DataMapScriptExecutionIssue {
+  readonly index: number;
+  readonly message: string;
+}
+
+/**
+ * DataMapScene 实际支持的剧本拍契约（校验器与运行时共用同一份判定）：
+ * - 只允许「若干 cue 拍 → 若干 line 拍」；一旦出现 line 拍，之后不能再出现 cue 拍；
+ * - 禁止 waitMs 等待拍（当前执行器忽略等待）；
+ * - 每拍必须且只能包含 line / cue / waitMs 之一。
+ *
+ * 返回第一处违规（含拍下标）；合法（含纯 cue / 纯 line）返回 null。
+ */
+export function dataMapScriptExecutionIssue(
+  beats: readonly unknown[],
+): DataMapScriptExecutionIssue | null {
+  let seenLine = false;
+  for (let index = 0; index < beats.length; index += 1) {
+    const beat = beats[index];
+    if (!isPlainRecord(beat)) return { index, message: 'beat 必须是对象' };
+    const hasLine = 'line' in beat;
+    const hasCue = 'cue' in beat;
+    const hasWait = 'waitMs' in beat;
+    const kinds = [hasLine, hasCue, hasWait].filter(Boolean).length;
+    if (kinds !== 1) {
+      return { index, message: 'beat 必须且只能包含 line / cue / waitMs 之一' };
+    }
+    if (hasWait) {
+      return {
+        index,
+        message: 'DataMapScene 不支持 waitMs 等待拍（只支持 cue* → line*）',
+      };
+    }
+    if (hasCue) {
+      if (seenLine) {
+        return {
+          index,
+          message: 'cue 拍只能出现在所有 line 拍之前（DataMapScene 只支持 cue* → line*）',
+        };
+      }
+      continue;
+    }
+    seenLine = true;
+  }
+  return null;
+}
+
+/** 剧本是否满足 DataMapScene 执行契约；不满足时返回带拍下标的错误描述。 */
+export function dataMapScriptProblem(script: ScriptDef): string | null {
+  const issue = dataMapScriptExecutionIssue(script.beats);
+  return issue ? `beats[${issue.index}]: ${issue.message}` : null;
+}
+
+/** 剧本是否可交给 DataMapScene 执行（不改数据、不抛异常）。 */
+export function isDataMapExecutableScript(script: ScriptDef): boolean {
+  return dataMapScriptExecutionIssue(script.beats) === null;
 }
 
 // ---------------------------------------------------------------------------
@@ -654,6 +740,87 @@ export function syncDataMapTriggerFired(
 
 export function markDataMapTriggerPersisted(state: DataMapState, ruleId: string): void {
   state.flags[dataMapTriggerFlagKey(ruleId)] = true;
+}
+
+export interface DataMapTriggerDispatchEffects {
+  /** 当前是否已有对话占用（占用时 play-script 不能启动）。 */
+  readonly dialogueBusy?: boolean;
+  /** 尝试启动一段剧本；返回 true 表示已成功启动（或纯 cue 剧本已执行完）。 */
+  playScript(scriptId: string): boolean;
+  /** 执行非 play-script 动作（set-state / teleport / notify / battle / ending-card）。 */
+  executeAction(action: TriggerActionDef): void;
+}
+
+export interface DataMapTriggerDispatchResult {
+  readonly fired: boolean;
+  /** 本规则是否成功启动过至少一段 play-script。 */
+  readonly playedScript: boolean;
+  /** once 标记是否已写入 `state.flags`（调用方负责落盘）。 */
+  readonly persistedOnce: boolean;
+  readonly error: string | null;
+}
+
+/**
+ * 执行一条已由 TriggerEngine 判定到期的触发规则。
+ *
+ * 与 `TriggerEngine.fire` 的区别：先预检剧本动作，全部动作成功后才写 fired / once 标记；
+ * 任何 play-script 启动失败（对话占用 / 未知剧本 / 不符合执行契约 / 回调返回 false）时，
+ * 整条规则不执行后续动作、不标 fired、不持久化 once，留待下一帧重试。
+ * 运行时同样拒绝同一触发器里的多段 play-script（校验器之外的第二道保护）。
+ */
+export function dispatchDataMapTrigger(
+  rule: TriggerRuleDef,
+  def: ExploreMapDef,
+  engine: Pick<TriggerEngine, 'state'>,
+  state: DataMapState,
+  nowMs: number,
+  effects: DataMapTriggerDispatchEffects,
+): DataMapTriggerDispatchResult {
+  const fail = (
+    error: string,
+    playedScript = false,
+  ): DataMapTriggerDispatchResult => ({
+    fired: false,
+    playedScript,
+    persistedOnce: false,
+    error,
+  });
+  const actions = dataMapTriggerActionList(rule);
+  const scriptActions = actions.filter(
+    (action): action is Extract<TriggerActionDef, { type: 'play-script' }> =>
+      action.type === 'play-script',
+  );
+  if (scriptActions.length > 1) {
+    return fail('同一触发器至多允许一个 play-script 动作（DataMapScene 一次只能启动一段对话）');
+  }
+  const scriptAction = scriptActions[0];
+  if (scriptAction) {
+    if (effects.dialogueBusy === true) return fail('对话占用中，剧本无法启动');
+    const script = dataMapScript(def, scriptAction.script);
+    if (!script) return fail(`未知剧本 "${scriptAction.script}"`);
+    const problem = dataMapScriptProblem(script);
+    if (problem) {
+      return fail(`剧本 "${scriptAction.script}" 不符合 DataMap 执行契约：${problem}`);
+    }
+  }
+  let playedScript = false;
+  for (const action of actions) {
+    if (action.type === 'play-script') {
+      if (!effects.playScript(action.script)) {
+        return fail(`剧本 "${action.script}" 启动失败`, playedScript);
+      }
+      playedScript = true;
+      continue;
+    }
+    effects.executeAction(action);
+  }
+  markTriggerFired(rule, engine.state, nowMs);
+  let persistedOnce = false;
+  if (rule.once === true) {
+    markDataMapTriggerPersisted(state, rule.id);
+    persistedOnce = true;
+  }
+  return { fired: true, playedScript, persistedOnce, error: null };
 }
 
 export interface DataMapTriggerContextInput {

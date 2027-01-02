@@ -339,6 +339,35 @@ export function withKunningChestOpened(run: RunStateV1, id: string): RunStateV1 
   return kunningAccessors.withChestOpened(run, id);
 }
 
+// ------------------------------------------------------------------ 蒋妃 Boss 胜利（一次性提交）
+
+/** 周目里蒋妃是否已经击败（`bossDefeated` / `jiangfeiForm` / `completed` 任一为真）。 */
+export function isKunningBossDefeated(run: RunStateV1): boolean {
+  const snapshot = readKunningSnapshot(run);
+  return snapshot.bossDefeated || snapshot.jiangfeiForm || snapshot.completed;
+}
+
+/**
+ * 蒋妃 Boss 胜利的周目状态归约（纯函数，不碰 storage）。
+ *
+ * 把「Boss 已败」与 5-C 所需的最小事实（`lionIntroSeen` / `fountainSolvedSeen` / 四狮正解 /
+ * 当前规则版本）写进同一个 `maps.kunning` 快照；调用方再与 `applyDrops` 的奖励合成**同一个
+ * nextRun** 后一次 `saveRunState`，避免「奖励已进档、bossDefeated 仍为 false」的半提交。
+ * 已经击败过（`jiangfeiForm` / `completed` 或重复调用）时原样返回，不重复发奖、不把
+ * 已进入 5-C 的状态打回 `bossDefeated` 中间态。
+ */
+export function withKunningBossVictory(run: RunStateV1): RunStateV1 {
+  const snapshot = readKunningSnapshot(run);
+  if (snapshot.bossDefeated || snapshot.jiangfeiForm || snapshot.completed) return run;
+  const state = readKunningState(run);
+  state.bossDefeated = true;
+  state.lionIntroSeen = true;
+  state.fountainSolvedSeen = true;
+  state.lions = [...KUNNING_LIONS_SOLUTION];
+  state.puzzleRuleVersion = KUNNING_PUZZLE_RULE_VERSION;
+  return writeKunningState(run, state);
+}
+
 // ------------------------------------------------------------------ 战斗往返 carry
 
 /**

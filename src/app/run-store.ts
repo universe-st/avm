@@ -1,6 +1,11 @@
 import { normalizeRunState, RUN_VERSION, starterRun, type RunStateV1 } from '../rpg/run-state';
 import { defaultLocalStorage } from './local-storage';
 import { forgetActiveSlot } from './save/active-slot';
+import {
+  SAVE_WRITE_MESSAGES,
+  classifySaveWriteError,
+  type SaveWriteFailure,
+} from './save/save-store';
 import { clearAllFogMemory } from '../world/kitchen-fog-memory';
 
 /**
@@ -54,6 +59,26 @@ export interface SaveRunOptions {
   readonly storage?: RunStorage | null;
 }
 
+/**
+ * 周目持久化提交结果。
+ *
+ * `ok: true + persisted: false` 只用于 `preview: true`（不写盘，但调用方明确知道没有落盘）；
+ * 正式写入失败一律 `ok: false` 并带统一失败原因，绝不再用「返回一个 run」假装成功。
+ */
+export type RunCommitResult =
+  | { readonly ok: true; readonly run: RunStateV1; readonly persisted: boolean }
+  | { readonly ok: false; readonly run: RunStateV1; readonly reason: SaveWriteFailure };
+
+export class RunStatePersistenceError extends Error {
+  readonly reason: SaveWriteFailure;
+
+  constructor(reason: SaveWriteFailure) {
+    super(SAVE_WRITE_MESSAGES[reason]);
+    this.name = 'RunStatePersistenceError';
+    this.reason = reason;
+  }
+}
+
 /** 一次读档失败后的回滚快照（保留原始 JSON，连「原本没有这个 key」也要能还原）。 */
 export interface RunStateBackup {
   readonly raw: string | null;
@@ -82,33 +107,75 @@ export function restoreRunStateBackup(
   }
 }
 
-/** 返回是否真的写入了（预览/不可用存储返回 false）。 */
-export function saveRunState(run: RunStateV1, options: SaveRunOptions = {}): boolean {
-  if (options.preview === true) return false;
+/** 把指定周目写入 `avm.run.v1`，返回显式提交结果（预览不写盘、不算持久化成功）。 */
+export function commitRunState(run: RunStateV1, options: SaveRunOptions = {}): RunCommitResult {
+  if (options.preview === true) return { ok: true, run, persisted: false };
   const store = options.storage === undefined ? defaultLocalStorage() : options.storage;
-  if (!store) return false;
+  if (!store) return { ok: false, run, reason: 'unavailable' };
   try {
     store.setItem(RUN_STORAGE_KEY, serializeRunState(run));
-    return true;
-  } catch {
-    return false;
+    return { ok: true, run, persisted: true };
+  } catch (error) {
+    return { ok: false, run, reason: classifySaveWriteError(error) };
   }
 }
 
-/** 新游戏时清掉当前周目；手动存档槽不受影响。 */
-export function resetRunState(options: SaveRunOptions = {}): RunStateV1 {
-  const run = options.preview ? starterRun() : { ...starterRun(), chestSeed: Date.now() >>> 0 };
-  // 新周目不继承上一周目的房间级探索记忆（御膳房/慈宁宫）；预览重置不动正式记忆。
-  if (options.preview !== true) clearAllFogMemory();
-  saveRunState(run, options);
-  // 新游戏不再属于任何手动槽（旧槽还在，只是最近使用槽位记录清空）。
-  if (!options.preview) forgetActiveSlot(options.storage);
-  return run;
+/** 兼容旧调用：返回是否真的写入了（预览/不可用存储/写失败返回 false）。 */
+export function saveRunState(run: RunStateV1, options: SaveRunOptions = {}): boolean {
+  const result = commitRunState(run, options);
+  return result.ok && result.persisted;
 }
 
-/** 读档：把槽位里的快照写回当前周目；没有 run 的旧档用 starterRun。 */
-export function adoptRunState(run: RunStateV1 | undefined, options: SaveRunOptions = {}): RunStateV1 {
+/** 新游戏时清掉当前周目；手动存档槽不受影响。 */
+export function tryResetRunState(options: SaveRunOptions = {}): RunCommitResult {
+  const run = options.preview ? starterRun() : { ...starterRun(), chestSeed: Date.now() >>> 0 };
+  if (options.preview === true) return { ok: true, run, persisted: false };
+  const store = options.storage === undefined ? defaultLocalStorage() : options.storage;
+  if (!store) return { ok: false, run, reason: 'unavailable' };
+  const backup = captureRunStateBackup(store);
+  const written = commitRunState(run, { ...options, storage: store });
+  if (!written.ok) {
+    restoreRunStateBackup(backup, store);
+    return written;
+  }
+  // 只有新 run 真正落盘后，才清旧周目的房间级探索记忆与最近槽位指针。
+  clearAllFogMemory();
+  // 新游戏不再属于任何手动槽（旧槽还在，只是最近使用槽位记录清空）。
+  forgetActiveSlot(store);
+  return { ok: true, run, persisted: true };
+}
+
+/** 新游戏时清掉当前周目；写失败抛错且不产生任何清理副作用。 */
+export function resetRunState(options: SaveRunOptions = {}): RunStateV1 {
+  const result = tryResetRunState(options);
+  if (!result.ok) throw new RunStatePersistenceError(result.reason);
+  return result.run;
+}
+
+/**
+ * 读档事务用：把槽位快照规范化并写回当前周目，返回显式提交结果。
+ * 写失败不会破坏原 `avm.run.v1`（setItem 本身失败时旧值仍在；这里再回滚一次兜底）。
+ */
+export function tryAdoptRunState(
+  run: RunStateV1 | undefined,
+  options: SaveRunOptions = {},
+): RunCommitResult {
   const safe = run ? normalizeRunState(run) ?? starterRun() : starterRun();
-  saveRunState(safe, options);
-  return safe;
+  if (options.preview === true) return { ok: true, run: safe, persisted: false };
+  const store = options.storage === undefined ? defaultLocalStorage() : options.storage;
+  if (!store) return { ok: false, run: safe, reason: 'unavailable' };
+  const backup = captureRunStateBackup(store);
+  const written = commitRunState(safe, { ...options, storage: store });
+  if (!written.ok) {
+    restoreRunStateBackup(backup, store);
+    return written;
+  }
+  return written;
+}
+
+/** 读档：把槽位里的快照写回当前周目；没有 run 的旧档用 starterRun；写失败抛错。 */
+export function adoptRunState(run: RunStateV1 | undefined, options: SaveRunOptions = {}): RunStateV1 {
+  const result = tryAdoptRunState(run, options);
+  if (!result.ok) throw new RunStatePersistenceError(result.reason);
+  return result.run;
 }

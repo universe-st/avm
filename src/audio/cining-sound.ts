@@ -110,8 +110,8 @@ interface Voice {
 class CiningSoundGraph {
   private noiseBuffer: AudioBuffer | null = null;
   private bed: AmbientBed | null = null;
-  /** stopBed() 淡出后延迟停源的 setTimeout 句柄（dispose 时统一 clearTimeout）。 */
-  private readonly bedStopTimers = new Set<ReturnType<typeof setTimeout>>();
+  /** stopBed() 淡出后延迟停源的 setTimeout 句柄 → 停源回调（dispose 时 clearTimeout 并立即补停）。 */
+  private readonly bedStopTimers = new Map<ReturnType<typeof setTimeout>, () => void>();
   private analyser: AnalyserNode | null = null;
   private voices = 0;
   private disposed = false;
@@ -257,7 +257,7 @@ class CiningSoundGraph {
       this.bedStopTimers.delete(timer);
       stopNodes();
     }, 180);
-    this.bedStopTimers.add(timer);
+    this.bedStopTimers.set(timer, stopNodes);
   }
 
   /**
@@ -586,7 +586,10 @@ class CiningSoundGraph {
     this.activeVoices.clear();
     this.disposed = true;
     this.stopBed();
-    for (const timer of this.bedStopTimers) clearTimeout(timer);
+    for (const [timer, stopNodes] of this.bedStopTimers) {
+      clearTimeout(timer);
+      stopNodes();
+    }
     this.bedStopTimers.clear();
     try {
       this.analyser?.disconnect();

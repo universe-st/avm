@@ -360,7 +360,7 @@ describe('慈宁宫探索场景：源码级接线护栏', () => {
     expect(refresh).toMatch(/next\.ascii\.every\(\(line, index\) => line === this\.room\.ascii\[index\]\)/);
     expect(refresh).toMatch(/if \(same\) return false;/);
     expect(refresh).toMatch(/this\.ctx\.room = next;\s*return true;/);
-    const commit = block('  protected commitStateNow(): void {', '  private flushExploreSave(): void {');
+    const commit = block('  protected commitStateNow(): boolean {', '  private flushExploreSave(): void {');
     expect(commit).toMatch(/this\.setExploredInState\(\)/);
     expect(commit).toMatch(/this\.persistState\(\)/);
     expect(commit).toMatch(/进度保存失败/);

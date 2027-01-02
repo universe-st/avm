@@ -9,6 +9,7 @@ import { enterModule } from '../app/director';
 import { applyCamera, getViewportPlan } from '../app/viewport';
 import { audioDirector } from '../audio/audio-director';
 import { isPointerOnUiControl } from '../ui/ui-pointer-guard';
+import { routeUiAdvanceKey } from '../ui/ui-key-guard';
 import { bgmManager } from '../audio/bgm-manager';
 import { resolveReducedMotion, settings, textSpeedFactor } from '../app/settings';
 import { SCREEN_LAYERS } from '../render/layers';
@@ -456,8 +457,10 @@ export class PrologueScene extends UIScene {
 
   private onAdvanceKey(event: KeyboardEvent): void {
     if (this.leaving || !this.started) return;
-    event.preventDefault();
-    this.advance();
+    // Space 与 MVVM 焦点激活共用同一个原生事件：有焦点控件/模态时交给 MVVM，否则由场景推进并消费。
+    routeUiAdvanceKey(this.mvvm, event, () => this.advance(), {
+      blocked: () => this.story.blocked,
+    });
   }
 
   private advance(): void {

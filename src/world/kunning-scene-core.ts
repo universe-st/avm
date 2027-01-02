@@ -17,7 +17,7 @@ import type { ControlSettings } from '../app/settings';
 import { getViewportPlan } from '../app/viewport';
 import { SCENE_KEYS } from '../app/scene-keys';
 import { saveProgress } from '../app/progress';
-import { adoptRunState } from '../app/run-store';
+import { tryAdoptRunState } from '../app/run-store';
 import { canStartSneak } from '../map/core/cover';
 import { facingFromVector } from '../map/core/collision';
 import { kitchenMovement } from '../map/core/kitchen-movement';
@@ -451,10 +451,20 @@ export abstract class KunningSceneCore extends ExploreScene<
   protected override initMapState(): void {
     const carryRun = this.returnCarryRun();
     if (carryRun) {
-      if (this.preview) this.bag.write(carryRun);
-      else adoptRunState(carryRun, { preview: false });
+      if (this.preview) {
+        this.bag.write(carryRun);
+      } else {
+        const adopted = tryAdoptRunState(carryRun, { preview: false });
+        if (!adopted.ok) console.warn(`[ch01-kunning] 返场周目写入失败（${adopted.reason}），沿用已落盘周目`);
+      }
     }
-    const carriedState = this.returnData?.carry ? this.bag.adoptKunningCarry(this.returnData.carry) : null;
+    /**
+     * 有 `carry.run` 时以该 run 为准：返场 carry 里的 `maps.kunning` 可能是进战前的旧快照，
+     * 再 adoptKunningCarry 会把 Boss 胜利（bossDefeated）与固定奖励等已提交状态覆盖回去。
+     * 只有确实没有 carry.run 的旧调用方才回落到 carry 快照。
+     */
+    const carriedState =
+      !carryRun && this.returnData?.carry ? this.bag.adoptKunningCarry(this.returnData.carry) : null;
     this.state = carriedState ?? this.bag.kunning();
     if (this.preview) this.applyPreviewConvenience();
     if ((this.restore !== null || this.returnData !== null) && !this.state.openingSeen) {

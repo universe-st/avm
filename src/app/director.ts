@@ -11,6 +11,15 @@ import { MODULES, type ModuleId } from './modules';
 /** 防止双击/连续剧情事件在同一帧里发起两次跳转。 */
 let transitioning = false;
 
+export type EnterModuleResult =
+  | { readonly ok: true; readonly sceneKey: string }
+  | { readonly ok: false; readonly reason: 'busy' };
+
+/** 场景切换锁是否仍被占用（读档等事务在改持久化状态前必须先查它）。 */
+export function isSceneTransitioning(): boolean {
+  return transitioning;
+}
+
 export interface EnterModuleOptions {
   /**
    * 目标 bundle **已经预取就绪**时跳过加载页（不亮页、不 hold），直接切场景。
@@ -42,10 +51,10 @@ export async function enterModule(
   id: ModuleId,
   data?: unknown,
   options: EnterModuleOptions = {},
-): Promise<void> {
+): Promise<EnterModuleResult> {
   if (transitioning) {
     console.warn(`[director] 场景切换进行中，忽略重复请求：${id}`);
-    return;
+    return { ok: false, reason: 'busy' };
   }
   transitioning = true;
   const releaseClock = playClock.hold();
@@ -83,10 +92,14 @@ export async function enterModule(
     from.scene.start(module.sceneKey, data as object | undefined);
     // 等新场景真的画出一帧再撤罩：`scene.start()` 只是排队，`create()` 会在下一帧把主线程堵住。
     if (id === 'title') playClock.leave();
-    afterScenePainted(() => {
-      assetService.endHandoff();
-      void gateOverlay.whenHidden().then(releaseClock);
+    await new Promise<void>((resolve) => {
+      afterScenePainted(() => {
+        assetService.endHandoff();
+        void gateOverlay.whenHidden().then(releaseClock);
+        resolve();
+      });
     });
+    return { ok: true, sceneKey: module.sceneKey };
   } catch (error) {
     assetService.endHandoff();
     if (from.scene.key === MODULES.title.sceneKey) playClock.leave();

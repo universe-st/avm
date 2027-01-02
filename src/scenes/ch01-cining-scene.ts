@@ -863,7 +863,7 @@ export class Ch01CiningScene extends ExploreScene<
     return toCiningBattleLaunch(request, { preview: this.preview, seed: this.seed, carry });
   }
 
-  protected override enterBattleScene(launch: CiningBattleLaunch): Promise<void> {
+  protected override enterBattleScene(launch: CiningBattleLaunch): Promise<unknown> {
     return enterModule(this, 'battleCining', launch);
   }
 

@@ -7,6 +7,7 @@ import {
   startNextTurn,
 } from './battle';
 import { isAdjacentSlot, pointDistance, shortestStepToward } from './slots';
+import { hashSeed } from '../../dev/random';
 
 /**
  * 舞台预览用的「把战斗推进到某个画面」。
@@ -45,7 +46,151 @@ export function buildPreviewState(
     return drive(setup, seed, (state) => previewCombatAction(state, setup));
   }
 
-  return drive(setup, seed, () => ({ kind: 'guard' }));
+  {
+    /**
+     * defeat 预览也只走真实 reducer 推演。偏门突围战的防御推演会先进入 `retreat`
+     * （牵制满后撤退，不是战败），此时不能把「非战败终态」当成失败去播死亡/失败卡；
+     * 回退到重算的 mid（与场景侧 phaseParam 回退同口径）。
+     */
+    const driven = drive(setup, seed, () => ({ kind: 'guard' }));
+    if (driven.phase === 'defeat') return driven;
+    return buildPreviewState(setup, 'mid', seed);
+  }
+}
+
+// ------------------------------------------------------------------ 御膳房正式遭遇种子（纯逻辑）
+
+/** 一场御膳房正式遭遇的稳定种子记录（持久化在 `run.maps.kitchen`）。 */
+export interface KitchenEncounterSeedRecord {
+  /** 首次遇到该 source 时分配的递增序号（不同遭遇不同）。 */
+  readonly serial: number;
+  /** 稳定 encounter source（敌人 id + 进入方式 + 先手 + 追击数）。 */
+  readonly source: string;
+  /** 由 chestSeed + serial + source 派生的确定性 seed。 */
+  readonly seed: number;
+}
+
+/** `run.maps.kitchen` 里的遭遇 seed 持久化状态。 */
+export interface KitchenEncounterSeedState {
+  readonly nextSerial: number;
+  readonly encounters: Readonly<Record<string, KitchenEncounterSeedRecord>>;
+}
+
+export interface KitchenEncounterSeedSource {
+  readonly clearedId?: string;
+  readonly chasers: number;
+  readonly initiative?: 'party' | 'enemy' | null;
+  readonly chase?: boolean;
+}
+
+const KITCHEN_ENCOUNTER_SOURCE_MAX = 160;
+const KITCHEN_ENCOUNTER_MAX_RECORDS = 64;
+const UINT32_MAX = 0xffffffff;
+const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+function sanitizeSerial(value: unknown): number | null {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return null;
+  const serial = Math.floor(value);
+  if (serial < 1) return null;
+  return Math.min(UINT32_MAX, serial);
+}
+
+function sanitizeSeed(value: unknown): number | null {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return null;
+  return Math.floor(value) >>> 0;
+}
+
+/**
+ * 稳定 encounter source：同一敌人 + 同一进入方式/先手/追击数 → 同一 source。
+ * 同 source 重放（战败重来 / 读档后再次触发 / 战斗场景重开）拿到同一条记录与同一个 seed；
+ * 不同敌人或不同遭遇构成则是不同 source，分配新 serial 与新 seed。
+ */
+export function kitchenEncounterSourceKey(options: KitchenEncounterSeedSource): string {
+  const id =
+    typeof options.clearedId === 'string' && options.clearedId.trim() !== ''
+      ? options.clearedId.trim()
+      : 'unknown';
+  const mode = options.chase === true ? 'chase' : 'direct';
+  const initiative = options.initiative ?? 'normal';
+  const chasers = Number.isFinite(options.chasers) ? Math.max(1, Math.floor(options.chasers)) : 1;
+  return `${id}|${mode}|${initiative}|${chasers}`;
+}
+
+/** 从 `run.maps.kitchen` 的原始值规整出遭遇 seed 状态（坏数据回默认起点）。 */
+export function readKitchenEncounterSeedState(raw: unknown): KitchenEncounterSeedState {
+  if (!isRecord(raw)) return { nextSerial: 1, encounters: {} };
+  const encounters: Record<string, KitchenEncounterSeedRecord> = {};
+  const rawEncounters = raw.encounters;
+  if (isRecord(rawEncounters)) {
+    for (const [key, value] of Object.entries(rawEncounters)) {
+      if (Object.keys(encounters).length >= KITCHEN_ENCOUNTER_MAX_RECORDS) break;
+      if (FORBIDDEN_KEYS.has(key) || !isRecord(value)) continue;
+      const serial = sanitizeSerial(value.serial);
+      const seed = sanitizeSeed(value.seed);
+      const source = typeof value.source === 'string' && value.source === key ? value.source : null;
+      if (serial === null || seed === null || source === null) continue;
+      if (source.length === 0 || source.length > KITCHEN_ENCOUNTER_SOURCE_MAX) continue;
+      encounters[source] = { serial, source, seed };
+    }
+  }
+  const maxSerial = Object.values(encounters).reduce((max, entry) => Math.max(max, entry.serial), 0);
+  const rawNext = sanitizeSerial(raw.nextSerial);
+  const nextSerial = Math.min(
+    UINT32_MAX,
+    Math.max(maxSerial + 1, rawNext ?? maxSerial + 1),
+  );
+  return { nextSerial, encounters };
+}
+
+/** 确定性 seed 派生：同 chestSeed + serial + source 恒等；不同 source/serial 高概率不同。 */
+export function deriveKitchenEncounterSeed(chestSeed: number, serial: number, source: string): number {
+  const base = (Number.isFinite(chestSeed) ? Math.floor(chestSeed) : 0) >>> 0;
+  const seq = Math.max(1, Math.min(UINT32_MAX, Number.isFinite(serial) ? Math.floor(serial) : 1));
+  const mixed = (base ^ Math.imul(seq, 0x9e3779b1) ^ hashSeed(`kitchen.encounter:${source}`)) >>> 0;
+  const seed = hashSeed(`kitchen.seed:${mixed}:${seq}:${source}`) >>> 0;
+  return seed === 0 ? 0x9e3779b1 : seed;
+}
+
+/**
+ * 解析一段正式遭遇的 seed：已有同 source 记录直接复用（稳定重放）；否则分配下一个 serial
+ * 并持久化到调用方传回的 state（调用方把它写进 `run.maps.kitchen`）。
+ */
+export function resolveKitchenEncounterSeed(
+  raw: unknown,
+  options: { readonly chestSeed?: number; readonly source: string },
+): {
+  readonly record: KitchenEncounterSeedRecord;
+  readonly state: KitchenEncounterSeedState;
+  readonly changed: boolean;
+} {
+  const state = readKitchenEncounterSeedState(raw);
+  const trimmed = options.source.trim();
+  const source = (trimmed === '' ? 'unknown' : trimmed).slice(0, KITCHEN_ENCOUNTER_SOURCE_MAX);
+  const existing = state.encounters[source];
+  if (existing) return { record: existing, state, changed: false };
+  const serial = state.nextSerial;
+  const record: KitchenEncounterSeedRecord = {
+    serial,
+    source,
+    seed: deriveKitchenEncounterSeed(options.chestSeed ?? 0, serial, source),
+  };
+  const encounters: Record<string, KitchenEncounterSeedRecord> = { ...state.encounters, [source]: record };
+  const keys = Object.keys(encounters);
+  if (keys.length > KITCHEN_ENCOUNTER_MAX_RECORDS) {
+    for (const key of keys.slice(0, keys.length - KITCHEN_ENCOUNTER_MAX_RECORDS)) delete encounters[key];
+  }
+  return {
+    record,
+    state: {
+      nextSerial: serial >= UINT32_MAX ? UINT32_MAX : serial + 1,
+      encounters,
+    },
+    changed: true,
+  };
 }
 
 function withPartySlot(setup: BattleSetup, slot: SlotId): BattleSetup {

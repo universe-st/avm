@@ -4,6 +4,7 @@ import { battleSummary, strikeBadge } from '../ui/battle-log';
 import Phaser from 'phaser';
 import { ref, type Ref } from '@phaser-mvvm/core';
 import { UIScene, type ModalHandle, type Widget } from '@phaser-mvvm/phaser';
+import { Button, Column, Panel, Row, Text } from '@phaser-mvvm/widgets/compose';
 import { enterModule } from '../app/director';
 import { SCENE_KEYS } from '../app/scene-keys';
 import { applyCamera, getViewportPlan } from '../app/viewport';
@@ -146,6 +147,11 @@ import { KUNNING_CUES, type KunningCue } from '../story/ch01-kunning';
 import { loadKnownEnemies, markEnemyKnown } from '../battle/codex';
 import { buildBattleCodexView } from '../battle/codex-entries';
 import { loadRunState, saveRunState } from '../app/run-store';
+import {
+  isKunningBossDefeated,
+  makeKunningCarry,
+  withKunningBossVictory,
+} from '../app/kunning-state';
 import { previewRun, starterRun } from '../rpg/run-state';
 import { buildPartyFromRun } from '../battle/data/party';
 import {
@@ -186,6 +192,8 @@ import {
 import { buildBattleHud } from '../ui/battle-hud';
 import { DialoguePortrait } from '../ui/dialogue-portrait';
 import { isPointerOnUiControl } from '../ui/ui-pointer-guard';
+import { MODAL_NO_AUTOFOCUS, modalTransition } from '../ui/modal-guard';
+import { goldRule } from '../ui/card-kit';
 import {
   openBattleCodex,
   openBattleDefeat,
@@ -332,6 +340,15 @@ interface BattleLaunchData {
   readonly allowReturn?: boolean;
 }
 
+/** 战斗结算首次计算后的暂存：写盘失败时原样保留，重试只重写同一份 nextRun。 */
+interface PendingBattleSettlement {
+  readonly victory: boolean;
+  readonly before: RunStateV1;
+  readonly result: BattleSettlement;
+  readonly drops: DropBundle;
+  readonly nextRun: RunStateV1;
+}
+
 /**
  * 坤宁宫三场战斗的进战事实（普通遭遇 / 突围 / Boss 共用）。
  *
@@ -432,6 +449,9 @@ export class BattleCh01Scene extends UIScene {
   private battleSettled = false;
   /** 本场胜利掉落（战败为空）；面板与背包共用这一份，不各算一遍。 */
   private settlementDrops: DropBundle = EMPTY_DROPS;
+  /** 写盘失败后暂存的结算：同一份 nextRun 等待显式重试，不重复发奖。 */
+  private pendingSettlement: PendingBattleSettlement | null = null;
+  private settlementSaveModal: ModalHandle | null = null;
   /** 胜利曲只起一次：`animateVictory` 与预览路径都可能在面板出现前触发。 */
   private victoryBgmStarted = false;
   /** 失败曲《驱逐》同理：`animateDefeat` 与 `showDefeatOverlay` 两条路径都可能先到。 */
@@ -580,6 +600,8 @@ export class BattleCh01Scene extends UIScene {
   /** 突围战 1-D 撤退对白与转场闩（场景实例复用，resetRun 复位）。 */
   private gateRetreatStarted = false;
   private gateRetreatReturning = false;
+  /** 突围撤退周目是否已成功写盘（失败重试不重复结算/发奖）。 */
+  private retreatSaveCommitted = false;
   /** 最近一次「帝心所钟」转移（验收 debug 用）。 */
   private lastRedirect: { readonly from: string; readonly to: string } | null = null;
   /** 战斗曲是否已起播；开场卡期间不提前起，关掉卡/跳过开场才从 0 开始。 */
@@ -671,7 +693,10 @@ export class BattleCh01Scene extends UIScene {
     this.context = context;
     const launch = isBattleLaunchData(data) ? data : null;
     this.preview = context?.preview === true || launch?.preview === true;
-    this.seed = context?.seed ?? launch?.seed ?? 1;
+    const rawSeed = context?.seed ?? launch?.seed;
+    this.seed = typeof rawSeed === 'number' && Number.isFinite(rawSeed)
+      ? Math.floor(rawSeed) >>> 0
+      : 1;
 
     const rawPhase = context ? stageParam(context, 'phase') : undefined;
     this.phaseParam = context ? normalizePhase(rawPhase) : 'opening';
@@ -913,6 +938,19 @@ export class BattleCh01Scene extends UIScene {
          * 金殿第一场没有「解」，`buildPreviewState` 本来就只会给中局。
          */
         console.warn('[battle-ch01] phase=victory 预览未能取胜，回退重算的 mid');
+        this.phaseParam = 'mid';
+        if (this.setup.id === CH01_KUNNING_BOSS_BATTLE_ID) {
+          this.state = buildKunningBossMidPreview(this.setup, this.seed);
+        } else {
+          this.rebuildMidPreviewState();
+        }
+      }
+      if (this.phaseParam === 'defeat' && this.state.phase !== 'defeat') {
+        /**
+         * 偏门突围战的防御推演先进入 `retreat`（牵制满后撤退，不是战败）：
+         * 不把非战败终态当失败播死亡/失败卡，回退到重算的 mid。
+         */
+        console.warn('[battle-ch01] phase=defeat 预览未进入战败终态，回退重算的 mid');
         this.phaseParam = 'mid';
         if (this.setup.id === CH01_KUNNING_BOSS_BATTLE_ID) {
           this.state = buildKunningBossMidPreview(this.setup, this.seed);
@@ -1188,6 +1226,8 @@ export class BattleCh01Scene extends UIScene {
     this.settlement = null;
     this.runBeforeSettlement = null;
     this.settlementDrops = EMPTY_DROPS;
+    this.pendingSettlement = null;
+    this.settlementSaveModal = null;
     this.battleSettled = false;
     this.victoryBgmStarted = false;
     this.defeatBgmStarted = false;
@@ -1209,6 +1249,7 @@ export class BattleCh01Scene extends UIScene {
     this.bossTalkBPlayed = false;
     this.bossTalkAAtPlayerActions = 0;
     this.retreatSettledRun = null;
+    this.retreatSaveCommitted = false;
     this.talkSequenceToken = null;
     this.talkSkipRemainingLines = false;
     this.clearBattleTalkCues();
@@ -1796,11 +1837,19 @@ export class BattleCh01Scene extends UIScene {
     });
   }
 
-  /** 突围撤退周目结算（幂等）：扣本场已用道具、写回当前 HP、持续 buff 场次 −1，不发经验/掉落。 */
-  private retreatRunForReturn(): RunStateV1 {
+  /**
+   * 突围撤退周目结算（幂等）：扣本场已用道具、写回当前 HP、持续 buff 场次 −1，不发经验/掉落。
+   *
+   * 正式流程写盘失败返回 null（不更新 this.run、不带未保存周目返场）；
+   * 保留同一份 `retreatSettledRun`，重试只重写盘，不重复结算。
+   */
+  private retreatRunForReturn(): RunStateV1 | null {
     if (!this.retreatSettledRun) {
       this.retreatSettledRun = settleBattleRetreatOnce(this.run, this.state, null);
-      if (!this.preview) saveRunState(this.retreatSettledRun);
+    }
+    if (!this.preview && !this.retreatSaveCommitted) {
+      if (!saveRunState(this.retreatSettledRun)) return null;
+      this.retreatSaveCommitted = true;
     }
     this.run = this.retreatSettledRun;
     return this.retreatSettledRun;
@@ -1835,6 +1884,10 @@ export class BattleCh01Scene extends UIScene {
   private returnFromGateRetreat(): void {
     if (!this.lifecycle.isLive(this.runId)) return;
     const settledRun = this.retreatRunForReturn();
+    if (!settledRun) {
+      this.presentSettlementSaveFailure('retreat');
+      return;
+    }
     void enterModule(this, 'ch01Kunning', {
       retry: 'explore',
       victory: false,
@@ -5698,14 +5751,14 @@ export class BattleCh01Scene extends UIScene {
 
   private settleBattleOnce(victory: boolean): void {
     if (this.battleSettled) return;
-    this.battleSettled = true;
+    if (this.pendingSettlement) return;
     const before = this.run;
     /**
      * 本场全部敌人（场上 + 援军）：经验按等级算，掉落按 `codexId ?? id` 查表。
      * 同一份数组两处共用，避免「经验按 3 只算、掉落只发 2 只」这种分叉。
      */
     const enemies = [...this.setup.enemies, ...(this.setup.reserve ?? [])];
-    const result = settleBattle(before, {
+    const settled = settleBattle(before, {
       victory,
       party: this.state.party.map((unit) => ({ id: unit.id, hp: unit.hp })),
       enemies: enemies.map((enemy) => ({
@@ -5714,12 +5767,52 @@ export class BattleCh01Scene extends UIScene {
       })),
       itemsUsed: this.state.itemsUsed,
     });
+    /**
+     * 蒋妃 Boss 胜利：把 `maps.kunning.bossDefeated=true`（及 5-C 所需事实）与固定掉落
+     * 放进同一个 nextRun，随后一次写入落盘——胜利卡出现前两者已同时提交，不会半提交。
+     */
+    const result: BattleSettlement = this.isKunningBoss && victory
+      ? { ...settled, run: withKunningBossVictory(settled.run) }
+      : settled;
     // 掉落：胜利按本场全部参战汇总；战败没有掉落（`docs/DESIGN-GROWTH.md` §4.2）。
     this.settlementDrops = victory ? dropsForEncounter(enemies) : EMPTY_DROPS;
     // 坤宁宫按 setup 口径结算：普通遭遇逐敌 / Boss 固定掉落 / 突围战空掉落（`dropsForSetup`）。
     if (this.isKunning) {
       this.settlementDrops = victory ? dropsForSetup(this.setup) : EMPTY_DROPS;
     }
+    // Boss 已败（重复回放/旧档重入）：不再重复发固定掉落；地图胜利状态本身幂等。
+    if (this.isKunningBoss && victory && isKunningBossDefeated(before)) {
+      this.settlementDrops = EMPTY_DROPS;
+    }
+    if (this.preview) {
+      /**
+       * 预览只算不落盘，但**内存周目要跟着走**（2026-12-19 复核）：
+       * 从慈宁宫探索预览带着 `carry.run` 进来，打完一场要能把经验/HP/掉落带回返场 payload，
+       * 下次 `create()` 才有东西可恢复；这里只改内存，**不落盘**。
+       * 只给慈宁宫做——御膳房/金殿的预览行为保持原样。
+       */
+      this.commitSettlement(before, result);
+      if (this.isCining) this.run = applyDrops(result.run, this.settlementDrops);
+      if (this.isKunning) this.run = this.settleKunningPreviewRun(result.run);
+      this.battleSettled = true;
+      return;
+    }
+    const nextRun = applyDrops(result.run, this.settlementDrops);
+    const saved = saveRunState(nextRun);
+    if (saved) {
+      this.run = nextRun;
+      this.commitSettlement(before, result);
+      this.battleSettled = true;
+      return;
+    }
+    // 写盘失败：不更新 this.run、不展示正常结算卡；保留同一份 nextRun 等显式重试（不重复结算/发奖）。
+    const drops = this.settlementDrops;
+    this.settlementDrops = EMPTY_DROPS;
+    this.pendingSettlement = { victory, before, result, drops, nextRun };
+  }
+
+  /** 结算真正提交后（预览或写盘成功）才落内存展示态与附属记录。 */
+  private commitSettlement(before: RunStateV1, result: BattleSettlement): void {
     this.runBeforeSettlement = before;
     this.settlement = result;
     // 同一场的面板重绘不重复结算。重战复用 rawData，下一场继续累加。
@@ -5730,20 +5823,6 @@ export class BattleCh01Scene extends UIScene {
       // 不能因为回御膳房打了一架就把进度写回 kitchen.explore。
       if (!this.launchPostgame) saveProgress('kitchen.explore', { preview: this.preview, kitchenRecap: this.kitchenRecap });
     }
-    if (this.preview) {
-      /**
-       * 预览只算不落盘，但**内存周目要跟着走**（2026-12-19 复核）：
-       * 从慈宁宫探索预览带着 `carry.run` 进来，打完一场要能把经验/HP/掉落带回返场 payload，
-       * 下次 `create()` 才有东西可恢复；这里只改内存，**不落盘**。
-       * 只给慈宁宫做——御膳房/金殿的预览行为保持原样。
-       */
-      if (this.isCining) this.run = applyDrops(result.run, this.settlementDrops);
-      if (this.isKunning) this.run = this.settleKunningPreviewRun(result.run);
-      return;
-    }
-    const nextRun = applyDrops(result.run, this.settlementDrops);
-    this.run = nextRun;
-    saveRunState(nextRun);
   }
 
   /** 坤宁宫预览用的内存周目推进（不写盘；与慈宁宫同口径）。 */
@@ -5877,6 +5956,8 @@ export class BattleCh01Scene extends UIScene {
     if (this.launchReturnTo === 'kitchen' || this.isKitchen) {
       void enterModule(this, 'ch01Kitchen', {
         retry: this.launchResumeAt,
+        // 预览返场保留原 seed，下一次预览遭遇不会从 1 重新开始；正式流程无需带。
+        ...(this.preview ? { seed: this.seed } : {}),
         // 战败不清怪：与原实现一致（`cleared` 只在胜利时带）。
         ...(victory && this.launchClearedEnemyId ? { cleared: this.launchClearedEnemyId } : {}),
         kitchenRecap: this.kitchenRecap,
@@ -5891,7 +5972,11 @@ export class BattleCh01Scene extends UIScene {
 
   /** 坤宁宫返场：普通遭遇走 `kunningReturnPayload`；突围/Boss 带 outcome/battleId（5-C 由探索场景播）。 */
   private returnToKunning(victory: boolean): void {
-    const carry = { ...(this.kunningLaunch?.carry ?? {}), run: this.run };
+    /**
+     * 返场 carry 以战后 `this.run` 为准（正式 = 已落盘的 nextRun；预览 = 内存周目）：
+     * 进战时的 `kunningLaunch.carry.maps` 是旧快照，不能盖掉 Boss 胜利/奖励的原子提交。
+     */
+    const carry = { run: this.run, ...makeKunningCarry(this.run) };
     const point = this.launchPoint ?? undefined;
     if (this.setup.id === CH01_KUNNING_GATE_BATTLE_ID) {
       void enterModule(this, 'ch01Kunning', {
@@ -5937,6 +6022,10 @@ export class BattleCh01Scene extends UIScene {
   private showVictoryOverlay(): void {
     if (this.victoryModal) return;
     this.settleBattleOnce(true);
+    if (!this.battleSettled) {
+      this.presentSettlementSaveFailure('victory');
+      return;
+    }
     this.startVictoryBgm();
     this.ended = true;
     this.actionsDisabled.value = true;
@@ -5980,6 +6069,10 @@ export class BattleCh01Scene extends UIScene {
   private showDefeatOverlay(): void {
     if (this.defeatModal?.open === true) return;
     this.settleBattleOnce(false);
+    if (!this.battleSettled) {
+      this.presentSettlementSaveFailure('defeat');
+      return;
+    }
     // 战败判定到面板之间有 160–520ms 的倒地演出，曲子从判定那一刻起播；
     // 预览 `phase=defeat` 直接进这里，也照样能听到/验到失败曲。
     this.startDefeatBgm();
@@ -6034,6 +6127,112 @@ export class BattleCh01Scene extends UIScene {
         this.defeatModal = null;
       },
     });
+  }
+
+  /**
+   * 结算 / 撤退写盘失败时的唯一出口：不打开正常结算卡、不带未保存周目返场，
+   * 给出清楚的失败提示与「重试保存」；重试成功才回到正常结算/返场。
+   */
+  private presentSettlementSaveFailure(kind: 'victory' | 'defeat' | 'retreat'): void {
+    if (this.settlementSaveModal !== null) return;
+    this.ended = true;
+    this.busy = false;
+    this.actionsDisabled.value = true;
+    this.hideSettlementHud();
+    const retreating = kind === 'retreat';
+    // 突围撤退的返场前白闪淡出已经完成：写盘失败时先恢复画面，失败模态才不会被淡出层盖住。
+    if (retreating) this.cameras.main.resetFX();
+    let modal: ModalHandle | null = null;
+    modal = this.mvvm.modal.open(
+      () => {
+        Panel({ width: 580, padding: 28, gap: 14, variant: 'surface', radius: 10, elevation: 10 }, () => {
+          Column({ width: 'fill', gap: 14, alignItems: 'stretch' }, () => {
+            Text(retreating ? '撤退未保存' : '结算未保存', {
+              size: 'lg',
+              tone: 'danger',
+              style: { fontStyle: 'bold' },
+            });
+            Text(
+              retreating
+                ? '本场撤退的进度尚未写入存档，还没有返回坤宁宫。请重试保存；保存成功后才会返场。'
+                : '本场结算尚未写入存档，战斗结果还没有保存。请重试保存；保存成功后才会显示结算卡并继续。',
+              { size: 'sm', tone: 'muted', wrap: true },
+            );
+            Text('可能是存储空间不足或本地存储不可用；直接离开会丢失本场结果。', {
+              size: 'xs',
+              tone: 'muted',
+              wrap: true,
+            });
+            goldRule('fill');
+            Row({ width: 'fill', gap: 12, justifyContent: 'end' }, () => {
+              Button('返回标题', {
+                variant: 'secondary',
+                size: 'md',
+                width: 180,
+                onClick: () => {
+                  audioDirector.playClick();
+                  const current = modal;
+                  this.settlementSaveModal = null;
+                  current?.close();
+                  void enterModule(this, 'title');
+                },
+              });
+              Button(retreating ? '重试返回' : '重试保存', {
+                variant: 'primary',
+                size: 'md',
+                width: 200,
+                onClick: () => {
+                  audioDirector.playClick();
+                  const current = modal;
+                  this.settlementSaveModal = null;
+                  current?.close();
+                  this.retrySettlementAfterSaveFailure(kind);
+                },
+              });
+            });
+          });
+        });
+      },
+      {
+        ...MODAL_NO_AUTOFOCUS,
+        transition: modalTransition(),
+        dismissible: false,
+        scrim: 0.86,
+        name: 'ch01-battle-save-failure',
+        onClose: () => {
+          if (this.settlementSaveModal === modal) this.settlementSaveModal = null;
+        },
+      },
+    );
+    modal.widget.setScrollFactor(0);
+    this.settlementSaveModal = modal;
+  }
+
+  /** 显式重试：只重写同一份已算好的 nextRun / retreatSettledRun，成功后走正常结算或返场。 */
+  private retrySettlementAfterSaveFailure(kind: 'victory' | 'defeat' | 'retreat'): void {
+    if (kind === 'retreat') {
+      this.returnFromGateRetreat();
+      return;
+    }
+    const victory = kind === 'victory';
+    const pending = this.pendingSettlement;
+    if (pending && pending.victory === victory) {
+      if (!saveRunState(pending.nextRun)) {
+        this.presentSettlementSaveFailure(kind);
+        return;
+      }
+      this.pendingSettlement = null;
+      this.settlementDrops = pending.drops;
+      this.run = pending.nextRun;
+      this.commitSettlement(pending.before, pending.result);
+      this.battleSettled = true;
+    }
+    if (!this.battleSettled) {
+      this.presentSettlementSaveFailure(kind);
+      return;
+    }
+    if (victory) this.showVictoryOverlay();
+    else this.showDefeatOverlay();
   }
 
   private openMenu(): void {
@@ -6294,6 +6493,8 @@ export class BattleCh01Scene extends UIScene {
     this.statusModal = null;
     this.codexModal?.close('scene');
     this.codexModal = null;
+    this.settlementSaveModal?.close('scene');
+    this.settlementSaveModal = null;
     this.talkSequenceToken = null;
     this.talkSkipRemainingLines = false;
     this.clearBattleTalkCues();

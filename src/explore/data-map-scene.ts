@@ -34,6 +34,7 @@ import { buildExploreHud, exploreSlots } from '../ui/explore-hud';
 import { captureExploreEntryAnchor } from '../world/explore-entry-anchor';
 import { flashCut, worldBurst, worldRing } from './cues';
 import {
+  assertDataMapChestBinding,
   buildDataMapAreaMapSpec,
   buildDataMapFieldGardenDef,
   buildDataMapRoom,
@@ -49,9 +50,10 @@ import {
   dataMapPointTile,
   dataMapQuestViews,
   dataMapScript,
+  dataMapScriptProblem,
   dataMapScriptLines,
   dataMapTileWorld,
-  markDataMapTriggerPersisted,
+  dispatchDataMapTrigger,
   readDataMapField,
   sampleDataMapMovement,
   syncDataMapTriggerFired,
@@ -346,6 +348,11 @@ export class DataMapScene extends ExploreScene<
     }
 
     if (this.chestConfig.chests.length > 0) {
+      assertDataMapChestBinding(
+        this.chestConfig.declaredIds,
+        this.chestConfig.chests,
+        this.mapId,
+      );
       this.chests = new FieldChests<DataMapChestDef>({
         defs: this.chestConfig.chests,
         scene: this,
@@ -673,19 +680,33 @@ export class DataMapScene extends ExploreScene<
 
   // ------------------------------------------------------------------ 剧本 / 触发器
 
-  private playScript(scriptId: string): void {
-    if (this.dialogue !== null) return;
+  private playScript(scriptId: string): boolean {
+    if (this.dialogue !== null) {
+      console.warn(`[${this.mapId}] 剧本 "${scriptId}" 启动失败：对话占用中`);
+      return false;
+    }
     const script = dataMapScript(this.def, scriptId);
     if (!script) {
       console.warn(`[${this.mapId}] 未知剧本 "${scriptId}"`);
-      return;
+      return false;
     }
-    for (const beat of dataMapLeadingCues(script)) {
-      this.runScriptCue(beat.cue, beat.params ?? {});
+    const problem = dataMapScriptProblem(script);
+    if (problem) {
+      console.warn(`[${this.mapId}] 剧本 "${scriptId}" 不符合 DataMap 执行契约：${problem}`);
+      return false;
     }
-    const lines = dataMapScriptLines(script);
-    if (lines.length === 0) return;
-    this.startDialogue(lines);
+    try {
+      for (const beat of dataMapLeadingCues(script)) {
+        this.runScriptCue(beat.cue, beat.params ?? {});
+      }
+      const lines = dataMapScriptLines(script);
+      if (lines.length === 0) return true;
+      this.startDialogue(lines);
+      return true;
+    } catch (error) {
+      console.warn(`[${this.mapId}] 剧本 "${scriptId}" 启动失败`, error);
+      return false;
+    }
   }
 
   private runScriptCue(cue: string, params: Readonly<Record<string, unknown>>): void {
@@ -744,16 +765,26 @@ export class DataMapScene extends ExploreScene<
       });
       const next = this.triggerEngine.next(rules, ctx, now);
       if (!next) break;
-      let startedDialogue = false;
-      this.triggerEngine.fire([next], ctx, now, (_rule, action) => {
-        if (action.type === 'play-script') startedDialogue = true;
-        this.executeTriggerAction(action);
-      });
-      if (next.once === true) {
-        markDataMapTriggerPersisted(this.state, next.id);
-        this.commitStateNow();
+      const outcome = dispatchDataMapTrigger(
+        next,
+        this.def,
+        this.triggerEngine,
+        this.state,
+        now,
+        {
+          dialogueBusy: this.dialogue !== null,
+          playScript: (scriptId) => this.playScript(scriptId),
+          executeAction: (action) => this.executeTriggerAction(action),
+        },
+      );
+      if (outcome.persistedOnce) this.commitStateNow();
+      if (!outcome.fired) {
+        if (outcome.error) {
+          console.warn(`[${this.mapId}] 触发器 "${next.id}" 未触发：${outcome.error}`);
+        }
+        break;
       }
-      if (startedDialogue || this.dialogue !== null || next.once !== true) break;
+      if (outcome.playedScript || this.dialogue !== null || next.once !== true) break;
     }
   }
 

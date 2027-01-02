@@ -307,16 +307,15 @@ export class FieldGarden {
       const y = block.y ?? (block.row ?? 0) * T;
       const w = block.w ?? (block.cols ?? 0) * T;
       const h = block.h ?? (block.rows ?? 0) * T;
-      const frame = block.frame ?? def.frame;
-      const image = frame !== undefined
-        ? scene.add.image(x, y, block.key, frame)
-          .setOrigin(0, 0)
-          .setDisplaySize(w, h)
-          .setDepth(LAYERS.background)
-        : scene.add.image(x, y, block.key)
-          .setOrigin(0, 0)
-          .setDisplaySize(w, h)
-          .setDepth(LAYERS.background);
+      // 地形默认显式锁 `__BASE`：Phaser 4 的 Texture.add() 会把首个非 `__BASE` 裁帧设为
+      // firstFrame，省略 frame 的 Image 在二次进入（同一底图已注册 overhead 裁帧）时会取到小裁块。
+      // 仍允许块级 / 地图级 frame 覆盖。
+      const frame = block.frame ?? def.frame ?? '__BASE';
+      const image = scene.add
+        .image(x, y, block.key, frame)
+        .setOrigin(0, 0)
+        .setDisplaySize(w, h)
+        .setDepth(LAYERS.background);
       this.objects.push(image);
     }
   }

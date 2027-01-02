@@ -1,4 +1,4 @@
-import Phaser from 'phaser';
+import type Phaser from 'phaser';
 import { settings } from '../app/settings';
 import type { ContentSceneKey } from '../app/scene-keys';
 import { planBgmTransition, type BgmPlaybackState } from './bgm-plan';
@@ -13,10 +13,17 @@ import {
   type BgmTrack,
 } from './bgm-tracks';
 
-/** 一次淡入/淡出 tween 的记账：宿主场景变了，旧 tween 就会随 shutdown 失效。 */
+/**
+ * Phaser 的 Scene 对象会被 `restart()` 复用：同一对象再次进入场景时，
+ * `record.scene === scene` 无法区分「同一次生命周期」与「shutdown 后的新一轮」。
+ * 因此每条 fade 记录带上创建时的场景生命周期代次（每次 `enterScene` 递增）。
+ */
 interface FadeRecord {
   readonly tween: Phaser.Tweens.Tween;
   readonly scene: Phaser.Scene;
+  readonly generation: number;
+  /** 本次 fade 的唯一凭证：旧 tween 迟到回调时用于确认它仍是表里的当前记录。 */
+  readonly token: symbol;
 }
 
 /** 只读调试快照；DEV 构建里通过 `window.__avmBgm.snapshot()` 拿。 */
@@ -78,6 +85,10 @@ export class BgmManager {
   private current: Phaser.Sound.BaseSound | null = null;
   private currentInstanceId: number | null = null;
   private instanceSeq = 0;
+  /** 场景生命周期代次：每次 `enterScene` 都开启新一轮（同 Scene 对象 restart 亦然）。 */
+  private lifecycleGeneration = 0;
+  /** 当前挂在宿主场景上的 shutdown 钩子；重新进入时先摘掉旧的，避免同对象重复挂监听。 */
+  private shutdownHook: { readonly scene: Phaser.Scene; readonly listener: () => void } | null = null;
   private readonly fades = new Map<Phaser.Sound.BaseSound, FadeRecord>();
   /**
    * 每条声音当前音量的记账值。
@@ -209,6 +220,9 @@ export class BgmManager {
       sound.stop();
       sound.destroy();
     }
+    this.shutdownHook?.scene.events.off(SCENE_SHUTDOWN_EVENT, this.shutdownHook.listener);
+    this.shutdownHook = null;
+    this.lifecycleGeneration += 1;
     this.fades.clear();
     this.volumes.clear();
     this.current = null;
@@ -344,15 +358,18 @@ export class BgmManager {
   }
 
   private attach(scene: Phaser.Scene): void {
-    if (this.scene === scene) return;
+    // `enterScene` = 新一轮生命周期：即使 Phaser restart 复用了同一个 Scene 对象，
+    // 上一轮 shutdown 已经停掉旧 tween（onComplete 不会再来），记录必须按代次清掉。
+    this.lifecycleGeneration += 1;
     this.scene = scene;
 
-    // 旧场景 shutdown 会销毁挂在它上面的 tween，记账里的记录随之作废：
-    // - 属于当前曲目的记录要删掉，否则「场景内同曲续播」会误判淡入还在跑而把音量停在半路；
-    // - 属于正在淡出的旧曲目的记录，直接收尾（stop + destroy），别让它卡在半音量循环。
+    // 旧生命周期 / 旧场景的 tween 已随 shutdown 失效，记账里的记录随之作废：
+    // - 属于当前曲目的记录：停旧 tween、删记录，保留声音，交给后续 start/stop 接管；
+    // - 属于正在淡出的旧曲目的记录：停旧 tween 并直接收尾（stop + destroy），别让它卡在半音量循环。
     for (const [sound, record] of [...this.fades]) {
-      if (record.scene === scene) continue;
+      if (record.generation === this.lifecycleGeneration) continue;
       this.fades.delete(sound);
+      record.tween.stop();
       if (sound === this.current) continue;
       this.volumes.delete(sound);
       sound.stop();
@@ -362,12 +379,21 @@ export class BgmManager {
     if (this.current && !this.fades.has(this.current)) {
       this.fadeTo(this.current, bgmVolume(settings.muted, settings.bgm), 400);
     }
-    scene.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
-      if (this.scene !== scene) return;
+
+    if (this.shutdownHook) {
+      this.shutdownHook.scene.events.off(SCENE_SHUTDOWN_EVENT, this.shutdownHook.listener);
+      this.shutdownHook = null;
+    }
+    const generation = this.lifecycleGeneration;
+    const onShutdown = (): void => {
+      if (this.scene !== scene || this.lifecycleGeneration !== generation) return;
+      this.shutdownHook = null;
       // 旧场景停了：tween 已经没有宿主，但声音是 game 级的，继续由下一个场景接管。
       this.scene = null;
       this.sceneKey = null;
-    });
+    };
+    scene.events.once(SCENE_SHUTDOWN_EVENT, onShutdown);
+    this.shutdownHook = { scene, listener: onShutdown };
   }
 
   private hookUnlock(scene: Phaser.Scene): void {
@@ -387,19 +413,27 @@ export class BgmManager {
       this.applyVolume(sound, volume);
       return;
     }
+    const generation = this.lifecycleGeneration;
+    const token = Symbol('bgm-fade');
+    const isCurrentRecord = (): boolean => this.fades.get(sound)?.token === token;
     const state = { volume: this.volumes.get(sound) ?? 0 };
     const tween = scene.tweens.add({
       targets: state,
       volume,
       duration: Math.max(MIN_FADE_MS, durationMs),
       ease: 'Sine.easeInOut',
-      onUpdate: () => this.applyVolume(sound, state.volume),
+      onUpdate: () => {
+        if (!isCurrentRecord()) return;
+        this.applyVolume(sound, state.volume);
+      },
       onComplete: () => {
+        // 旧代次 / 已被替换的 tween 迟到回调：不能覆盖新淡化的音量，也不能删掉新记录。
+        if (!isCurrentRecord()) return;
         this.applyVolume(sound, volume);
         this.fades.delete(sound);
       },
     });
-    this.fades.set(sound, { tween, scene });
+    this.fades.set(sound, { tween, scene, generation, token });
   }
 
   private fadeOutAndDestroy(sound: Phaser.Sound.BaseSound, durationMs: number): void {
@@ -415,16 +449,25 @@ export class BgmManager {
       destroy();
       return;
     }
+    const generation = this.lifecycleGeneration;
+    const token = Symbol('bgm-fade-out');
+    const isCurrentRecord = (): boolean => this.fades.get(sound)?.token === token;
     const state = { volume: this.volumes.get(sound) ?? 0 };
     const tween = scene.tweens.add({
       targets: state,
       volume: 0,
       duration: Math.max(MIN_FADE_MS, durationMs),
       ease: 'Sine.easeInOut',
-      onUpdate: () => this.applyVolume(sound, state.volume),
-      onComplete: destroy,
+      onUpdate: () => {
+        if (!isCurrentRecord()) return;
+        this.applyVolume(sound, state.volume);
+      },
+      onComplete: () => {
+        if (!isCurrentRecord()) return;
+        destroy();
+      },
     });
-    this.fades.set(sound, { tween, scene });
+    this.fades.set(sound, { tween, scene, generation, token });
   }
 
   private applyVolume(sound: Phaser.Sound.BaseSound, volume: number): void {
@@ -442,6 +485,9 @@ export class BgmManager {
 
 /** 淡入淡出的最短时长，避免 0ms 的 tween 在切场景瞬间堆积。 */
 const MIN_FADE_MS = 80;
+
+/** 与 `Phaser.Scenes.Events.SHUTDOWN` 同值；写成字面量避免为取一个常量在 Node 单测里加载整个 Phaser。 */
+const SCENE_SHUTDOWN_EVENT = 'shutdown';
 
 /** BaseSound 的 `volume` 是 WebAudioSound 的访问器；类型里没暴露，运行时可用。 */
 function setSoundVolume(sound: Phaser.Sound.BaseSound, volume: number): void {

@@ -8,21 +8,58 @@ export type { PortraitSide } from './portrait-metrics';
 
 /** 渐隐立绘贴图的前缀：`__avm.portrait.fade.<原 key>`（按需生成一张，全项目复用）。 */
 const FADE_TEXTURE_PREFIX = '__avm.portrait.fade.';
-/** 引用计数：同一张渐隐贴图可被多个存活的 PortraitLayer 复用；全部释放后从 TextureManager 移除。 */
-const fadedTextureRefs = new Map<string, number>();
+
+/** `FadedTextureRefs` 只需要宿主提供的最小 TextureManager 接口（Phaser.Scene 结构上满足）。 */
+export interface FadedTextureHost {
+  readonly textures: {
+    exists(key: string): boolean;
+    remove(key: string): void;
+  };
+}
+
+/**
+ * 渐隐贴图引用计数（纯逻辑，可注入假 Textures 单测）。
+ *
+ * 同一张渐隐贴图可被多个存活的 PortraitLayer 复用；全部释放后从 TextureManager 移除。
+ */
+export class FadedTextureRefs {
+  private readonly counts = new Map<string, number>();
+
+  retain(derived: string): number {
+    const next = (this.counts.get(derived) ?? 0) + 1;
+    this.counts.set(derived, next);
+    return next;
+  }
+
+  release(host: FadedTextureHost, derived: string): number {
+    const next = (this.counts.get(derived) ?? 1) - 1;
+    if (next > 0) {
+      this.counts.set(derived, next);
+      return next;
+    }
+    this.counts.delete(derived);
+    if (host.textures.exists(derived)) host.textures.remove(derived);
+    return 0;
+  }
+
+  count(derived: string): number {
+    return this.counts.get(derived) ?? 0;
+  }
+
+  get size(): number {
+    return this.counts.size;
+  }
+}
+
+/** 全项目共享的渐隐贴图引用计数。 */
+export const fadedTextureRefs = new FadedTextureRefs();
 
 function retainFadedTexture(derived: string): void {
-  fadedTextureRefs.set(derived, (fadedTextureRefs.get(derived) ?? 0) + 1);
+  fadedTextureRefs.retain(derived);
 }
 
 function releaseFadedTexture(scene: Phaser.Scene, derived: string): void {
-  const next = (fadedTextureRefs.get(derived) ?? 1) - 1;
-  if (next > 0) {
-    fadedTextureRefs.set(derived, next);
-    return;
-  }
-  fadedTextureRefs.delete(derived);
-  if (scene.textures.exists(derived)) scene.textures.remove(derived);
+  fadedTextureRefs.release(scene, derived);
 }
 
 /**

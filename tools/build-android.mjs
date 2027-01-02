@@ -177,7 +177,9 @@ function buildEdition(edition) {
   );
   if (!existsSync(apk)) {
     console.error(`[android] 找不到 APK：${apk}`);
-    process.exit(1);
+    // 不能 process.exit(1)：那会立刻终止进程并跳过外层 finally，上一版 APK 无法恢复，
+    // staging/previous 临时目录与 cordova/build.json 也会留下。抛错交给统一 finally 回滚。
+    throw new Error('找不到 APK，构建中止');
   }
 
   if (release) {

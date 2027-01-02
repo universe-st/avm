@@ -335,6 +335,20 @@ export class AssetService {
     let bytesDone = 0;
     let loadedCount = 0;
     const failed: string[] = [];
+    // 本批新进 cache 的 key（batch 开始时 pending 全是 miss，命中旧 cache 的不在此列）。
+    const loadedThisBatch = new Set<string>();
+    /**
+     * 必填失败时回滚本批新增资源：从 textures / audio / json / video cache 移除，
+     * 并按 `removeAsset` 先删引用这些纹理的动画、再删纹理。
+     * 批前已加载的 key 不在 pending 中，不会被误删；`loadedBundles` 本批也不新增。
+     */
+    const rollbackBatch = (): void => {
+      for (const asset of pending) {
+        if (!loadedThisBatch.has(asset.key) && !this.isLoaded(asset)) continue;
+        if (this.isLoaded(asset)) this.removeAsset(host, asset);
+      }
+      loadedThisBatch.clear();
+    };
 
     this.setState({
       ...IDLE,
@@ -358,6 +372,7 @@ export class AssetService {
       const onFileComplete = (key: string): void => {
         const asset = pending.find((a) => a.key === key);
         if (!asset) return;
+        loadedThisBatch.add(key);
         if (!milestones.complete(key)) return;
         bytesDone += assetBytes(asset, CATALOG);
         loadedCount += 1;
@@ -390,6 +405,9 @@ export class AssetService {
         cleanup();
         const required = requiredFailures(pending, failed);
         if (required.length > 0) {
+          // 整批失败：撤销本批已进 cache 的 key，避免「失败批次的资源占着 cache 却不在
+          // loadedBundles 账本里」，导致后续 releaseExcept 无从回收。
+          rollbackBatch();
           const message = `资源加载失败：${required.map((a) => a.key).join(', ')}`;
           this.setState({
             phase: 'error',
@@ -436,6 +454,7 @@ export class AssetService {
         if (!loader.isLoading()) loader.start();
       } catch (error) {
         cleanup();
+        rollbackBatch();
         const message = error instanceof Error ? error.message : String(error);
         this.setState({ phase: 'error', error: message });
         reject(error instanceof Error ? error : new Error(message));

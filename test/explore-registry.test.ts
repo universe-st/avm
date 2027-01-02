@@ -167,9 +167,8 @@ describe('validateExploreMapDef 正例', () => {
           intro: {
             id: 'intro',
             beats: [
-              { id: 'b1', line: { speaker: '周全', text: '先看看。' } },
-              { id: 'b2', cue: 'camera-pan', params: { to: 'pool' } },
-              { id: 'b3', waitMs: 300 },
+              { id: 'b1', cue: 'camera-pan', params: { to: 'pool' } },
+              { id: 'b2', line: { speaker: '周全', text: '先看看。' } },
             ],
           },
         },

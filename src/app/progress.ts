@@ -182,12 +182,43 @@ export function saveProgress(checkpoint: CheckpointId, options: SaveProgressOpti
   }
 }
 
-export function clearProgress(storage?: ProgressStorage | null): void {
+/** 清空检查点；返回是否真的清成功（存储不可用/移除失败返回 false）。 */
+export function clearProgress(storage?: ProgressStorage | null): boolean {
+  const store = storage === undefined ? defaultLocalStorage() : storage;
+  if (!store) return false;
+  try {
+    store.removeItem(PROGRESS_KEY);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** 新游戏事务失败时回滚检查点用的原始 JSON 快照。 */
+export interface ProgressBackup {
+  readonly raw: string | null;
+}
+
+export function captureProgressBackup(storage?: ProgressStorage | null): ProgressBackup {
+  const store = storage === undefined ? defaultLocalStorage() : storage;
+  if (!store) return { raw: null };
+  try {
+    return { raw: store.getItem(PROGRESS_KEY) };
+  } catch {
+    return { raw: null };
+  }
+}
+
+export function restoreProgressBackup(
+  backup: ProgressBackup,
+  storage?: ProgressStorage | null,
+): void {
   const store = storage === undefined ? defaultLocalStorage() : storage;
   if (!store) return;
   try {
-    store.removeItem(PROGRESS_KEY);
+    if (backup.raw === null) store.removeItem(PROGRESS_KEY);
+    else store.setItem(PROGRESS_KEY, backup.raw);
   } catch {
-    // 忽略：没进度可清。
+    /* 存储不可用：没有可回滚的检查点。 */
   }
 }

@@ -271,8 +271,8 @@ describe('坤宁宫场景接线护栏（源码级）', () => {
     // 唯一实现 FieldGarden 按配置把 frame 传给 add.image；坤宁宫地形/立物配置显式锁 '__BASE'。
     expect(garden).toMatch(/terrain:\s*\{\s*blocks:\s*gardenTerrainBlocksFromGrid\(KUNNING_MAP_BLOCKS,\s*KUNNING_MAP_TILE\),\s*frame:\s*'__BASE'/);
     expect(garden).toMatch(/frame:\s*'__BASE'[\s\S]*?\n\s*standees:\s*\{[\s\S]*?frame:\s*'__BASE'/);
-    expect(field).toContain('const frame = block.frame ?? def.frame;');
-    expect(field).toMatch(/frame !== undefined\s*\n\s*\? scene\.add\.image\(x, y, block\.key, frame\)/);
+    expect(field).toContain("const frame = block.frame ?? def.frame ?? '__BASE';");
+    expect(field).toMatch(/\.image\(x, y, block\.key, frame\)/);
   });
 
   it('四狮莲池与泉脉贯通接线：water-converge → playWaterConverge，旧 water-heart/爱心/六狮文案清零', () => {

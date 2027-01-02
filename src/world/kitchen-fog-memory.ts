@@ -25,7 +25,59 @@ export interface KitchenFogMemory {
   mask: ImageData | null;
 }
 
-const store = new Map<string, KitchenFogMemory>();
+/**
+ * 房间级雾记忆按「存档代次」隔离：
+ * - 同一周目内跨战斗/跨地图返回时保留（代次不变）；
+ * - 成功读档/开新周目时换新代次，旧周目的已探索集合与遮罩像素不会带进新周目；
+ * - 读档事务开始前开一个隔离代次，目标场景创建/首帧期间写入的新代次记忆
+ *   在事务失败时随旧代次 Map 一起整体回滚。
+ */
+let store = new Map<string, KitchenFogMemory>();
+let generation = 0;
+
+export function fogMemoryGeneration(): number {
+  return generation;
+}
+
+export interface FogMemoryTransaction {
+  readonly previousStore: ReadonlyMap<string, KitchenFogMemory>;
+  readonly previousGeneration: number;
+  active: boolean;
+}
+
+let activeTransaction: FogMemoryTransaction | null = null;
+
+/** 读档/新周目事务开始时切换到空的新代次，并返回失败时恢复旧代次的凭据。 */
+export function beginFogMemoryTransaction(): FogMemoryTransaction {
+  if (activeTransaction !== null) {
+    throw new Error('雾记忆事务不可重入：上一个读档/新游戏事务尚未提交或回滚');
+  }
+  const token: FogMemoryTransaction = {
+    previousStore: store,
+    previousGeneration: generation,
+    active: true,
+  };
+  generation += 1;
+  store = new Map();
+  activeTransaction = token;
+  return token;
+}
+
+/** 事务成功：保留场景期间写入的新代次记忆，丢弃旧代次。 */
+export function commitFogMemoryTransaction(token: FogMemoryTransaction): void {
+  if (!token.active) return;
+  token.active = false;
+  if (activeTransaction === token) activeTransaction = null;
+}
+
+/** 事务失败：恢复旧代次与旧 Map 引用，场景期间新建的雾记忆一并丢弃。 */
+export function rollbackFogMemoryTransaction(token: FogMemoryTransaction): void {
+  if (!token.active) return;
+  token.active = false;
+  store = token.previousStore as Map<string, KitchenFogMemory>;
+  generation = token.previousGeneration;
+  if (activeTransaction === token) activeTransaction = null;
+}
 
 /** 取（或创建）某个房间的探索记忆。同一个房间永远返回同一个 `tiles` 引用。 */
 export function fogMemoryFor(roomId: string): KitchenFogMemory {
@@ -50,10 +102,9 @@ export function clearFogMemory(roomId: string): void {
 
 /** 新游戏 / 新周目：清掉所有房间（御膳房、慈宁宫）的模块级探索记忆与遮罩像素。 */
 export function clearAllFogMemory(): void {
-  for (const memory of store.values()) {
-    memory.tiles.clear();
-    memory.mask = null;
-  }
+  // 换新代次，旧代次条目整体作废（即使调用方还持有旧 memory 引用也不再生效）。
+  generation += 1;
+  store = new Map();
 }
 
 /** 存遮罩像素；尺寸由调用方保证（同一房间的暗幕分辨率固定）。 */

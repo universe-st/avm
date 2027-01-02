@@ -45,6 +45,8 @@
  * - `onEnded` 只触发一次：自然播完或点跳过。**触发后不自动销毁**——调用方可能还要做溶解/淡出，
  *   由调用方在合适的时机 `destroy()`。
  * - `destroy()` 幂等：暂停、清 `src`、`load()`、移除两层元素与按钮；**不会**再触发 `onEnded`。
+ * - 背景层只是填补上下留边的装饰层：它出错时只移除背景并 `console.warn` 记录诊断，
+ *   绝不调用 `options.onError`（那是前景的 fatal 回调）；前景出错仍照旧走 `onError`。
  * - Node/单测环境没有 DOM：本模块在模块顶层不碰 `document`，只有 `mountVideoSurface()` 被调用时才
  *   检查环境并抛错，所以可以安全地被导入。
  */
@@ -70,7 +72,10 @@ export interface VideoSurfaceOptions {
    */
   readonly autoPlay?: boolean;
   readonly onEnded?: () => void;
-  /** 简短失败原因，例如 `media-error:decode · ...`、`play-rejected`、`missing-src`。 */
+  /**
+   * 前景层致命失败原因（例如 `media-error:decode · ...`、`play-rejected`、`missing-src`）。
+   * 只有前景错误会触发；背景层错误只移除背景并 `console.warn` 诊断，不走这个回调。
+   */
   readonly onError?: (reason: string) => void;
   /** 静音状态被动变化时通知（目前只有「自动播放被拦 → 改静音重试成功」这一条路径）。 */
   readonly onMutedChange?: (muted: boolean) => void;
@@ -78,7 +83,7 @@ export interface VideoSurfaceOptions {
 
 export interface VideoSurfaceHandle {
   readonly element: HTMLVideoElement;
-  /** `layout: 'contain'` 时为 null。 */
+  /** `layout: 'contain'` 或背景层出错被移除后为 null。 */
   readonly backdrop: HTMLVideoElement | null;
   readonly muted: boolean;
   setMuted(muted: boolean): void;
@@ -373,8 +378,17 @@ export function mountVideoSurface(options: VideoSurfaceOptions): VideoSurfaceHan
 
   const handleEnded = (): void => finish();
   const handleError = (): void => report(mediaErrorReason(foreground.error));
+  /** 背景层是否还在：error 后置 false，降级成「盾牌 + 前景」两层。 */
+  let backdropActive = backdrop !== null;
   const handleBackdropError = (): void => {
-    if (backdrop) report(`backdrop-${mediaErrorReason(backdrop.error)}`);
+    if (destroyed || !backdrop || !backdropActive) return;
+    backdropActive = false;
+    const reason = mediaErrorReason(backdrop.error);
+    // 背景只是装饰层：只移除背景并记录诊断，绝不走 options.onError——
+    // 那是前景的 fatal 回调（开场 CG 会据此取消 reveal、手机 CG 会直接收尾）。
+    console.warn('[video-surface] 背景层视频错误，已移除背景并降级为仅前景层', reason);
+    backdrop.removeEventListener('error', handleBackdropError);
+    releaseVideoElement(backdrop);
   };
 
   foreground.addEventListener('ended', handleEnded);
@@ -441,7 +455,7 @@ export function mountVideoSurface(options: VideoSurfaceOptions): VideoSurfaceHan
   };
 
   const playBackdrop = (): void => {
-    if (destroyed || !backdrop || src === '') return;
+    if (destroyed || !backdrop || !backdropActive || src === '') return;
     // 背景层永远 muted，正常情况下不会被策略拦；失败也不该影响前景。
     void backdrop.play().catch(() => undefined);
   };
@@ -478,7 +492,9 @@ export function mountVideoSurface(options: VideoSurfaceOptions): VideoSurfaceHan
 
   const handle: VideoSurfaceHandle = {
     element: foreground,
-    backdrop,
+    get backdrop(): HTMLVideoElement | null {
+      return backdropActive ? backdrop : null;
+    },
     get muted(): boolean {
       return muted;
     },
@@ -501,7 +517,7 @@ export function mountVideoSurface(options: VideoSurfaceOptions): VideoSurfaceHan
     hide(): void {
       if (destroyed) return;
       foreground.style.visibility = 'hidden';
-      if (backdrop) backdrop.style.visibility = 'hidden';
+      if (backdrop && backdropActive) backdrop.style.visibility = 'hidden';
     },
     destroy(): void {
       if (destroyed) return;
@@ -512,7 +528,7 @@ export function mountVideoSurface(options: VideoSurfaceOptions): VideoSurfaceHan
 
       foreground.removeEventListener('ended', handleEnded);
       foreground.removeEventListener('error', handleError);
-      backdrop?.removeEventListener('error', handleBackdropError);
+      if (backdrop) backdrop.removeEventListener('error', handleBackdropError);
       skipButton?.removeEventListener('click', handleSkipClick);
       if (skipButton) {
         for (const type of SKIP_POINTER_EVENTS) {
@@ -524,7 +540,8 @@ export function mountVideoSurface(options: VideoSurfaceOptions): VideoSurfaceHan
       }
 
       releaseVideoElement(foreground);
-      if (backdrop) releaseVideoElement(backdrop);
+      if (backdrop && backdropActive) releaseVideoElement(backdrop);
+      backdropActive = false;
       skipButton?.remove();
       skipButton = null;
       guard.remove();

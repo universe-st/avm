@@ -28,7 +28,7 @@
   "scripts": {
     "build": "tsup src/index.ts --format esm,cjs --dts --clean --target es2022 --external phaser",
     "typecheck": "tsc -p tsconfig.json",
-    "test": "vitest run --passWithNoTests"
+    "test": "vitest run"
   },
   "dependencies": {
     "@phaser-mvvm/core": "workspace:*",

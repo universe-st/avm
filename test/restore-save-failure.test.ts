@@ -1,7 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 
-vi.mock('../src/app/director', () => ({ enterModule: vi.fn() }));
+vi.mock('../src/app/director', () => ({
+  enterModule: vi.fn(),
+  isSceneTransitioning: vi.fn(() => false),
+}));
 
 import { enterModule } from '../src/app/director';
 import { FieldBag } from '../src/app/field-bag';
@@ -73,7 +76,7 @@ describe('跨场景读档的失败回滚', () => {
 
   it('预览读档不写周目/游玩时钟，并把 restore + preview 传给目标场景', async () => {
     memory.set(RUN_STORAGE_KEY, 'ORIGINAL');
-    vi.mocked(enterModule).mockResolvedValueOnce(undefined);
+    vi.mocked(enterModule).mockResolvedValueOnce({ ok: true, sceneKey: 'ch01Kitchen' });
     const save = sampleSave();
     await expect(restoreSaveFromScene(fakeScene() as never, save, { preview: true })).resolves.toBe(true);
     expect(memory.get(RUN_STORAGE_KEY)).toBe('ORIGINAL');

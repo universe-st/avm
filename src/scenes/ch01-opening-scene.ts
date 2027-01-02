@@ -11,6 +11,7 @@ import { applyCamera, getViewportPlan } from '../app/viewport';
 import { resolveReducedMotion } from '../app/settings';
 import { audioDirector } from '../audio/audio-director';
 import { isPointerOnUiControl } from '../ui/ui-pointer-guard';
+import { routeUiAdvanceKey } from '../ui/ui-key-guard';
 import { bgmManager } from '../audio/bgm-manager';
 import { assetService } from '../resource/asset-service';
 import { gateOverlay } from '../resource/gate-overlay';
@@ -503,9 +504,18 @@ export class Ch01OpeningScene extends UIScene {
     void this.surface.play();
   };
 
-  private handleSkip = (): void => {
-    audioDirector.playClick();
-    this.finish('skip');
+  private handleSkip = (event: KeyboardEvent): void => {
+    // Space/ESC 与 MVVM 焦点激活共用原生事件：焦点在「跳过视频 / 开启声音」或模态里时交给 MVVM，
+    // 不能越过焦点控件直接跳过整个开场；没有焦点控件/模态时才由场景跳过并消费。
+    routeUiAdvanceKey(
+      this.mvvm,
+      event,
+      () => {
+        audioDirector.playClick();
+        this.finish('skip');
+      },
+      { blocked: () => this.leaving },
+    );
   };
 
   protected content(): void {

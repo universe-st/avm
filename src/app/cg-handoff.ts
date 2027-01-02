@@ -77,7 +77,7 @@ export function planCgExit(input: {
 
 export interface CgHandoffDeps {
   /** 场景切换：淡出提交之后才调用。失败只回调 `onError`，不打断收尾时间线。 */
-  readonly enter: () => Promise<void>;
+  readonly enter: () => Promise<unknown>;
   /** 等浏览器提交一帧（过渡层的 opacity 已进合成器）再跑 `fn`。 */
   readonly afterPaint: (fn: () => void) => void;
   /** 目标资源是否已就绪（决定要不要在马赛克底下亮起加载页）。 */

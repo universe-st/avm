@@ -38,24 +38,57 @@ export function readActiveSlot(storage?: ActiveSlotStorage | null): SaveSlotId |
   }
 }
 
-/** 记下最近保存/读取成功的槽位（写失败不抛，只影响金手指同步目标）。 */
-export function rememberActiveSlot(slot: SaveSlotId, storage?: ActiveSlotStorage | null): void {
+/** 记下最近保存/读取成功的槽位（写失败不抛，返回 false；只影响金手指同步目标）。 */
+export function rememberActiveSlot(slot: SaveSlotId, storage?: ActiveSlotStorage | null): boolean {
   const store = resolveStore(storage);
-  if (!store) return;
+  if (!store) return false;
   try {
     store.setItem(ACTIVE_SLOT_KEY, String(slot));
+    return true;
   } catch {
     /* 存储不可用：下次保存/读档成功时再记。 */
+    return false;
   }
 }
 
 /** 新游戏重置当前周目：旧的手动槽还在，但不再算「当前槽位」。 */
-export function forgetActiveSlot(storage?: ActiveSlotStorage | null): void {
+export function forgetActiveSlot(storage?: ActiveSlotStorage | null): boolean {
+  const store = resolveStore(storage);
+  if (!store) return false;
+  try {
+    store.removeItem(ACTIVE_SLOT_KEY);
+    return true;
+  } catch {
+    /* ignore */
+    return false;
+  }
+}
+
+/** 新游戏事务失败时回滚辅助指针用的原始值快照。 */
+export interface ActiveSlotBackup {
+  readonly raw: string | null;
+}
+
+export function captureActiveSlotBackup(storage?: ActiveSlotStorage | null): ActiveSlotBackup {
+  const store = resolveStore(storage);
+  if (!store) return { raw: null };
+  try {
+    return { raw: store.getItem(ACTIVE_SLOT_KEY) };
+  } catch {
+    return { raw: null };
+  }
+}
+
+export function restoreActiveSlotBackup(
+  backup: ActiveSlotBackup,
+  storage?: ActiveSlotStorage | null,
+): void {
   const store = resolveStore(storage);
   if (!store) return;
   try {
-    store.removeItem(ACTIVE_SLOT_KEY);
+    if (backup.raw === null) store.removeItem(ACTIVE_SLOT_KEY);
+    else store.setItem(ACTIVE_SLOT_KEY, backup.raw);
   } catch {
-    /* ignore */
+    /* 存储不可用：没有可回滚的辅助指针。 */
   }
 }

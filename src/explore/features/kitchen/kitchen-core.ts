@@ -17,7 +17,7 @@ import { findNearestHideSpot } from './hide-spot';
 import { ATTACK_RANGE_TILES, type Engagement } from '../../../map/core/stealth';
 import { evaluateSaveAvailability, type SaveAvailability } from '../../../app/save/save-availability';
 import type { SaveSlotId } from '../../../app/save/schema';
-import { restoreSaveFromScene } from '../../../app/save/load';
+import { restoreSaveFromScene, saveRestoreErrorMessage } from '../../../app/save/load';
 import { enterModule } from '../../../app/director';
 import { openGameMenu } from '../../../ui/game-menu';
 import type { SaveWriteResult } from '../../../app/save/save-store';
@@ -2209,7 +2209,7 @@ export abstract class KitchenSceneCore extends ExploreScene<
       onSave: (slot: SaveSlotId) => {
         const player = this.player;
         if (!player) return { ok: false, slot, reason: 'serialize' } as SaveWriteResult;
-        this.commitStateNow();
+        if (!this.commitStateNow()) return { ok: false, slot, reason: 'io' } as SaveWriteResult;
         return this.writeSaveSlot(slot, {
           objective: this.objective.value || this.defaultObjective,
           bgmId: bgmManager.currentBgmId,
@@ -2224,7 +2224,10 @@ export abstract class KitchenSceneCore extends ExploreScene<
       onLoad: (save) => {
         this.cancelAutoAdvance();
         audioDirector.stopAllLoops();
-        void restoreSaveFromScene(this, save, { preview: this.preview });
+        void restoreSaveFromScene(this, save, { preview: this.preview }).catch((error: unknown) => {
+          console.warn('[kitchen] 读档失败', error);
+          this.notify(saveRestoreErrorMessage(error));
+        });
       },
       onRequestTitle: () => this.requestExitTitle(),
       run: this.bag.read(),

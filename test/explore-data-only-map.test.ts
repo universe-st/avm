@@ -222,6 +222,7 @@ describe('宝箱：数据包配置 → openFieldChest 真实开箱', () => {
   it('配置从 chests feature 读出位置/碎屑/标签与交互半径', () => {
     const config = dataMapChestConfig(TEMPLATE_MAP_DEF);
     expect(config.openRadius).toBe(120);
+    expect(config.declaredIds).toEqual([TEMPLATE_CHEST_ID]);
     expect(config.chests).toEqual([
       { id: TEMPLATE_CHEST_ID, at: [3, 2], chips: 7, label: '模板宝箱' },
     ]);

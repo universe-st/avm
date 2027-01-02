@@ -51,6 +51,23 @@ import { UIRoot } from './UIRoot';
 import type { UISceneBackHook } from './UIScene';
 import { Widget, type ActivationSource } from './Widget';
 
+/**
+ * 跨边界「场景已消费本次按键」标志（与 `src/ui/ui-key-guard.ts` 共用 `Symbol.for` 键）。
+ *
+ * Phaser 先发按键专属 `keydown-SPACE` / `keydown-ENTER`（场景推进 handler 挂在这里），
+ * 再发通用 `keydown`（`KeyboardNavSource` 监听这里）。场景推进成功后会打上此标志，
+ * 通用路由必须跳过同一事件，避免焦点控件在剧情已经推进后又激活一次。
+ *
+ * 不用 `defaultPrevented`：场景把按键让给焦点控件/模态时也会 `preventDefault()` 阻止页面滚动，
+ * 只有显式消费标志能区分「已执行」和「只是让路」。
+ */
+const SCENE_CONSUMED_KEY = Symbol.for('avm.uiKeyConsumed');
+
+/** 本次原生按键事件是否已由场景推进 handler 消费（`defaultPrevented` 不算）。 */
+export function isSceneConsumedKey(event: KeyboardEvent): boolean {
+  return (event as unknown as Record<symbol, unknown>)[SCENE_CONSUMED_KEY] === true;
+}
+
 export class MVVMPlugin extends Phaser.Plugins.ScenePlugin {
   /**
    * Game-wide defaults, applied to every plugin created after {@link MVVMPlugin.configure}.
@@ -693,6 +710,11 @@ export class MVVMPlugin extends Phaser.Plugins.ScenePlugin {
       return false;
     }
     this.handledKeyEvents.add(event);
+
+    // 按键专属事件先于本通用 `keydown` 到达；场景消费过就不要再导航/激活焦点控件。
+    if (isSceneConsumedKey(event)) {
+      return false;
+    }
 
     // Never swallow browser shortcuts (copy/paste/reload/devtools).
     if (event.ctrlKey || event.metaKey || event.altKey) {

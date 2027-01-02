@@ -204,6 +204,7 @@ import {
 import { addStageFrame, type StageFrameHandle } from '../ui/stage-frame';
 import { VirtualJoystick } from '../ui/joystick';
 import { isPointerOnUiControl } from '../ui/ui-pointer-guard';
+import { routeUiAdvanceKey } from '../ui/ui-key-guard';
 import { setPixelTexture } from '../ui/pixel';
 import { evaluateSaveAvailability, type SaveAvailability } from '../app/save/save-availability';
 import {
@@ -218,7 +219,7 @@ import {
   planBgmRestore,
   resolvePlayerRestore,
 } from '../app/save/restore-plan';
-import { restoreSaveFromScene } from '../app/save/load';
+import { restoreSaveFromScene, saveRestoreErrorMessage } from '../app/save/load';
 
 interface MovementKeys {
   readonly W: Phaser.Input.Keyboard.Key;
@@ -1515,19 +1516,29 @@ export class Ch01DormScene extends UIScene {
     event.preventDefault();
     // 按住回车/空格会按系统重复一路跳过台词与卡面；推进只认第一次按下。
     if (event.repeat) return;
-    if (this.menuModal?.open === true) return;
-    if (this.questPanel?.open === true) return;
-    if (this.mvvm.modal.top !== null || this.exitModal?.open === true) return;
-    if (this.cutscene || this.performing) return;
-    if (this.cardVisible) {
-      this.hideChapterCard();
-      return;
-    }
-    if (this.dialogue) {
-      this.advanceDialogue();
-      return;
-    }
-    if (this.near) this.interact();
+    // 有 MVVM 焦点控件/模态时交给 MVVM（只激活焦点控件）；没有时场景推进并消费这次按键。
+    routeUiAdvanceKey(
+      this.mvvm,
+      event,
+      () => {
+        if (this.cardVisible) {
+          this.hideChapterCard();
+          return;
+        }
+        if (this.dialogue) {
+          this.advanceDialogue();
+          return;
+        }
+        if (this.near) this.interact();
+      },
+      {
+        blocked: () =>
+          this.menuModal?.open === true ||
+          this.questPanel?.open === true ||
+          this.mvvm.modal.top !== null || this.exitModal?.open === true ||
+          this.cutscene !== null || this.performing,
+      },
+    );
   }
 
   /**
@@ -3987,7 +3998,12 @@ export class Ch01DormScene extends UIScene {
   private async loadSave(save: SaveDataV1): Promise<void> {
     this.cancelAutoAdvance();
     this.stopSceneAudio();
-    await restoreSaveFromScene(this, save, { preview: this.preview });
+    try {
+      await restoreSaveFromScene(this, save, { preview: this.preview });
+    } catch (error) {
+      console.warn('[dorm] 读档失败', error);
+      console.warn(saveRestoreErrorMessage(error));
+    }
   }
 
   /** 读档落点：玩家位置/朝向 + 目标文案（流程状态由 `Ch01Flow` 的 snapshot 恢复）。 */

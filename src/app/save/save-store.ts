@@ -131,6 +131,11 @@ function isQuotaError(error: unknown): boolean {
   return candidate.code === 22 || candidate.code === 1014;
 }
 
+/** 把底层存储异常归类成统一的写入失败原因（run-store 与槽位写入共用）。 */
+export function classifySaveWriteError(error: unknown): SaveWriteFailure {
+  return isQuotaError(error) ? 'quota' : 'io';
+}
+
 export interface WriteSlotOptions {
   readonly storage?: SaveStorage | null;
 }
@@ -154,7 +159,7 @@ export function writeSlot(
     rememberActiveSlot(save.slot, store);
     return { ok: true, slot: save.slot };
   } catch (error) {
-    return { ok: false, slot: save.slot, reason: isQuotaError(error) ? 'quota' : 'io' };
+    return { ok: false, slot: save.slot, reason: classifySaveWriteError(error) };
   }
 }
 

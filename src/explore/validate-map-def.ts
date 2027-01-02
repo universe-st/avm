@@ -18,12 +18,26 @@ import { SAVE_MODULES } from '../app/save/schema';
 import { SCENE_KEYS } from '../app/scene-keys';
 import { validateRoom } from '../map/core/room';
 import type { RoomDef } from '../map/types';
+import { dataMapScriptExecutionIssue } from './data-map-model';
 import { getFeature } from './registry';
 import type { ExploreMapDef } from './types';
 
 export interface MapValidationResult {
   readonly ok: boolean;
   readonly errors: string[];
+}
+
+export interface ValidateExploreMapOptions {
+  /**
+   * 按 DataMapScene 的实际执行能力严格校验 story 与宝箱绑定：
+   * - 剧本拍只允许 cue* → line*，禁止 waitMs；
+   * - 同一触发器至多一个 play-script；
+   * - chests feature 若声明 chestIds，必须同时提供一一对应的 chests 实体定义。
+   *
+   * 缺省：数据驱动模板地图（sceneKey = exploreTemplate）自动开启；其余地图保持 schema 级校验
+   * （三张正式地图当前由专用场景运行，story 表尚未迁到 DataMapScene）。
+   */
+  readonly dataMapRuntime?: boolean;
 }
 
 const ID_PATTERN = /^[a-z][a-z0-9-]*$/;
@@ -294,7 +308,12 @@ function validateBeat(raw: unknown, path: string, errors: string[], beatIds: Set
   }
 }
 
-function validateScripts(raw: unknown, path: string, errors: string[]): Set<string> {
+function validateScripts(
+  raw: unknown,
+  path: string,
+  errors: string[],
+  strictDataMap: boolean,
+): Set<string> {
   const scriptIds = new Set<string>();
   if (!isRecord(raw)) {
     errors.push(`${path}: 必须是 script id → ScriptDef 的对象`);
@@ -320,6 +339,12 @@ function validateScripts(raw: unknown, path: string, errors: string[]): Set<stri
       value.beats.forEach((beat, index) =>
         validateBeat(beat, `${scriptPath}.beats[${index}]`, errors, beatIds),
       );
+      if (strictDataMap) {
+        const issue = dataMapScriptExecutionIssue(value.beats);
+        if (issue) {
+          errors.push(`${scriptPath}.beats[${issue.index}]: ${issue.message}`);
+        }
+      }
     }
     if (value.once !== undefined && typeof value.once !== 'boolean') {
       errors.push(`${scriptPath}.once: 必须是布尔值`);
@@ -389,6 +414,7 @@ function validateTriggers(
   errors: string[],
   scriptIds: ReadonlySet<string>,
   battleIds: ReadonlySet<string>,
+  strictDataMap: boolean,
 ): void {
   if (!Array.isArray(raw)) {
     errors.push(`${path}: 必须是数组`);
@@ -427,6 +453,18 @@ function validateTriggers(
       );
     } else {
       validateTriggerAction(trigger.do, `${triggerPath}.do`, errors, scriptIds, battleIds);
+    }
+
+    if (strictDataMap) {
+      const actions = Array.isArray(trigger.do) ? trigger.do : [trigger.do];
+      const playScripts = actions.filter(
+        (action) => isRecord(action) && action.type === 'play-script',
+      );
+      if (playScripts.length > 1) {
+        errors.push(
+          `${triggerPath}.do: 同一触发器至多允许一个 play-script 动作（DataMapScene 一次只能启动一段对话）`,
+        );
+      }
     }
 
     if (trigger.once !== undefined && typeof trigger.once !== 'boolean') {
@@ -890,6 +928,7 @@ function validateFeatures(
   raw: unknown,
   path: string,
   errors: string[],
+  strictDataMap: boolean,
 ): void {
   if (!Array.isArray(raw)) {
     errors.push(`${path}: 必须是数组`);
@@ -921,11 +960,25 @@ function validateFeatures(
       errors.push(`${p}.feature: 未注册的 feature "${entry.feature}"`);
       return;
     }
+    let parsed: unknown;
     try {
-      feature.parseConfig(entry.config);
+      parsed = feature.parseConfig(entry.config);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       errors.push(`${p}.config: feature "${entry.feature}" 配置非法：${message}`);
+    }
+    if (strictDataMap && entry.feature === 'chests' && isRecord(parsed)) {
+      const chestIds = parsed.chestIds;
+      const chests = parsed.chests;
+      if (
+        Array.isArray(chestIds) &&
+        (!Array.isArray(chests) || chests.length !== chestIds.length)
+      ) {
+        const entityCount = Array.isArray(chests) ? chests.length : 0;
+        errors.push(
+          `${p}.config: DataMap 宝箱声明了 ${chestIds.length} 个 chestIds，但只有 ${entityCount} 个 chests 实体定义（必须一一对应，不能只注册不落地）`,
+        );
+      }
     }
   });
 }
@@ -935,13 +988,21 @@ function validateStory(
   path: string,
   errors: string[],
   battleIds: ReadonlySet<string>,
+  strictDataMap: boolean,
 ): void {
   if (!isRecord(raw)) {
     errors.push(`${path}: 必须是 MapStoryDef 对象`);
     return;
   }
-  const scriptIds = validateScripts(raw.scripts, `${path}.scripts`, errors);
-  validateTriggers(raw.triggers, `${path}.triggers`, errors, scriptIds, battleIds);
+  const scriptIds = validateScripts(raw.scripts, `${path}.scripts`, errors, strictDataMap);
+  validateTriggers(
+    raw.triggers,
+    `${path}.triggers`,
+    errors,
+    scriptIds,
+    battleIds,
+    strictDataMap,
+  );
 }
 
 function validateGuide(
@@ -972,12 +1033,18 @@ function validateGuide(
 /**
  * 校验一张地图数据包。永远不抛异常，返回 `{ ok, errors }`。
  */
-export function validateExploreMapDef(def: unknown): MapValidationResult {
+export function validateExploreMapDef(
+  def: unknown,
+  options: ValidateExploreMapOptions = {},
+): MapValidationResult {
   const errors: string[] = [];
   try {
     if (!isRecord(def)) {
       return { ok: false, errors: ['地图定义必须是对象'] };
     }
+    const strictDataMap =
+      options.dataMapRuntime === true ||
+      (options.dataMapRuntime === undefined && def.sceneKey === SCENE_KEYS.exploreTemplate);
 
     // 必需元数据
     if (!isNonEmptyString(def.id)) {
@@ -1078,7 +1145,7 @@ export function validateExploreMapDef(def: unknown): MapValidationResult {
 
     validateGarden(def.garden, 'garden', errors);
     validateEnemies(def.enemies, 'enemies', errors);
-    validateFeatures(def.features, 'features', errors);
+    validateFeatures(def.features, 'features', errors, strictDataMap);
 
     // 战斗表
     const battleIds = new Set<string>();
@@ -1111,7 +1178,7 @@ export function validateExploreMapDef(def: unknown): MapValidationResult {
       }
     }
 
-    validateStory(def.story, 'story', errors, battleIds);
+    validateStory(def.story, 'story', errors, battleIds, strictDataMap);
     validateGuide(def.guide, 'guide', errors, points);
 
     if (def.state !== undefined) validateStateSchema(def.state, 'state', errors);
@@ -1137,6 +1204,9 @@ export function validateExploreMapDef(def: unknown): MapValidationResult {
 }
 
 /** 断言式便捷检查（返回 boolean，不抛异常）。 */
-export function isValidExploreMapDef(def: unknown): def is ExploreMapDef {
-  return validateExploreMapDef(def).ok;
+export function isValidExploreMapDef(
+  def: unknown,
+  options: ValidateExploreMapOptions = {},
+): def is ExploreMapDef {
+  return validateExploreMapDef(def, options).ok;
 }

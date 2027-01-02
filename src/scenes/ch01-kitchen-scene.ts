@@ -98,6 +98,10 @@ import { GOLD, TitleCard, makeSceneText } from '../ui/cinematic';
 import { addVignette } from '../ui/fx-kit';
 
 import type { KitchenEnemyKind } from '../battle/data/kitchen-encounter';
+import {
+  kitchenEncounterSourceKey,
+  resolveKitchenEncounterSeed,
+} from '../battle/core/preview';
 
 import { isPointerOnUiControl } from '../ui/ui-pointer-guard';
 import { createSaveData, type SaveSlotId } from '../app/save/schema';
@@ -1500,6 +1504,12 @@ export class Ch01KitchenScene extends KitchenSceneCore {
       : undefined;
     return {
       encounterId: CH01_KITCHEN_BATTLE_ID,
+      /**
+       * 正式遭遇的确定性 seed：由 `run.maps.kitchen` 里持久化的 encounter serial/source 派生
+       * （同一 source 重放稳定、不同遭遇变化，读档回放从已存记录继续不漂移）；
+       * 舞台/探索预览直接透传当前预览 seed，不写正式周目。
+       */
+      seed: this.resolveEncounterSeed(options),
       encounter: {
         chasers: Math.max(1, Math.floor(options.chasers)),
         ...(options.kinds && options.kinds.length > 0 ? { kinds: options.kinds } : {}),
@@ -1519,6 +1529,26 @@ export class Ch01KitchenScene extends KitchenSceneCore {
       // - 预览里的通关态战斗允许「回御膳房」（与正式一致，便于验收返场自洽）。
       ...(this.postgame ? { postgame: true, ...(this.preview ? { allowReturn: true } : {}) } : {}),
     };
+  }
+
+  /** 解析本场御膳房遭遇的 seed（正式写 `run.maps.kitchen`；预览透传 `this.seed`）。 */
+  private resolveEncounterSeed(options: {
+    readonly clearedId?: string;
+    readonly chasers: number;
+    readonly kinds?: readonly KitchenEnemyKind[];
+    readonly initiative?: 'party' | 'enemy' | null;
+    readonly chase?: boolean;
+  }): number {
+    if (this.preview) return this.seed;
+    const run = this.bag.read();
+    const resolved = resolveKitchenEncounterSeed(this.bag.mapSnapshot('kitchen'), {
+      chestSeed: run.chestSeed ?? 0,
+      source: kitchenEncounterSourceKey(options),
+    });
+    if (resolved.changed && !this.bag.saveMapSnapshot('kitchen', resolved.state)) {
+      console.warn('[ch01-kitchen] 遭遇种子序列保存失败，本次使用派生种子');
+    }
+    return resolved.record.seed;
   }
 
   /**

@@ -39,6 +39,7 @@ import {
 } from '../ui/fx-kit';
 import { addStageFrame, type StageFrameHandle } from '../ui/stage-frame';
 import { isPointerOnUiControl } from '../ui/ui-pointer-guard';
+import { routeUiAdvanceKey } from '../ui/ui-key-guard';
 import { DANGER, GOLD, INK, PAPER } from '../ui/cinematic';
 import { displayFontStyle } from '../theme/avm-tokens';
 import {
@@ -623,8 +624,12 @@ export class Ch01PalaceScene extends UIScene {
   private onAdvanceKey(event: KeyboardEvent): void {
     event.preventDefault();
     if (event.repeat) return;
-    if (this.mvvm.modal.top !== null || this.menuModal?.open === true) return;
-    this.advance();
+    // 有 MVVM 焦点控件/模态时交给 MVVM（只激活焦点控件）；没有时场景推进并消费这次按键。
+    routeUiAdvanceKey(this.mvvm, event, () => this.advance(), {
+      blocked: () =>
+        this.historyModal?.open === true ||
+        this.mvvm.modal.top !== null || this.menuModal?.open === true,
+    });
   }
 
   private onPointerDown(pointer: Phaser.Input.Pointer): void {
@@ -1272,7 +1277,9 @@ export class Ch01PalaceScene extends UIScene {
       // 保存按钮在这里恒为禁用（见上面的 module），这个回调只是兜底。
       onSave: (slot) => ({ ok: false, slot, reason: 'io' }),
       onLoad: (save) => {
-        void restoreSaveFromScene(this, save, { preview: this.preview });
+        void restoreSaveFromScene(this, save, { preview: this.preview }).catch((error: unknown) => {
+          console.warn('[palace] 读档失败', error);
+        });
       },
       onRequestTitle: () => this.openExitConfirm(),
       onClose: () => {

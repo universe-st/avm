@@ -88,7 +88,8 @@ import { exposureStage } from '../map/core/exposure';
 import { evaluateSaveAvailability, type SaveAvailability } from '../app/save/save-availability';
 import { readRestorePayload, type SaveDataV1, type SaveModule, type SaveSlotId } from '../app/save/schema';
 import type { SaveWriteResult } from '../app/save/save-store';
-import { restoreSaveFromScene } from '../app/save/load';
+import { restoreSaveFromScene, saveRestoreErrorMessage } from '../app/save/load';
+import { settleExploreCommit } from './state-commit';
 import {
   DIALOGUE_TYPE_MS,
   dialogueLayout,
@@ -190,6 +191,7 @@ export abstract class ExploreScene<
   protected visionMemoExplored = -1;
   protected exploreDirty = false;
   protected exploreSaveAt = 0;
+  private saveFailureNotified = false;
   protected headingRad = -Math.PI / 2;
 
   // ------------------------------------------------------------------ 生命周期 / 开幕
@@ -502,6 +504,9 @@ export abstract class ExploreScene<
     this.trackActive.value = false;
     this.trackAvailable.value = false;
     this.trackPlanner.reset();
+    this.exploreDirty = false;
+    this.exploreSaveAt = 0;
+    this.saveFailureNotified = false;
     this.syncTrackFocus();
     this.backstabCue.reset();
     this.ready = false;
@@ -798,13 +803,20 @@ export abstract class ExploreScene<
   }
 
   /** 把当前状态（含探索格）写回周目；失败只提示，不回滚内存状态。 */
-  protected commitStateNow(): void {
-    if (!this.state || !this.bag || !this.ctx) return;
+  protected commitStateNow(): boolean {
+    if (!this.state || !this.bag || !this.ctx) return false;
     this.setExploredInState();
-    this.exploreDirty = false;
-    this.exploreSaveAt = 0;
     const ok = this.persistState();
-    if (!ok) this.notify('进度保存失败');
+    const next = settleExploreCommit(ok, this.time.now, {
+      dirty: this.exploreDirty,
+      saveAt: this.exploreSaveAt,
+      notified: this.saveFailureNotified,
+    });
+    this.exploreDirty = next.dirty;
+    this.exploreSaveAt = next.saveAt;
+    this.saveFailureNotified = next.notified;
+    if (next.notify) this.notify('进度保存失败，请检查存储空间后重试');
+    return ok;
   }
 
   private flushExploreSave(): void {
@@ -1663,7 +1675,7 @@ export abstract class ExploreScene<
   private saveToSlot(slot: SaveSlotId): SaveWriteResult {
     const player = this.player;
     if (!player) return { ok: false, slot, reason: 'serialize' };
-    this.commitStateNow();
+    if (!this.commitStateNow()) return { ok: false, slot, reason: 'io' };
     return this.writeSaveSlot(slot, {
       objective: this.objective.value || this.defaultObjective,
       bgmId: bgmManager.currentBgmId,
@@ -1678,7 +1690,12 @@ export abstract class ExploreScene<
 
   private async loadSave(save: SaveDataV1): Promise<void> {
     audioDirector.stopAllLoops();
-    await restoreSaveFromScene(this, save, { preview: this.preview });
+    try {
+      await restoreSaveFromScene(this, save, { preview: this.preview });
+    } catch (error) {
+      console.warn('[explore] 读档失败', error);
+      this.notify(saveRestoreErrorMessage(error));
+    }
   }
 
   private openExitConfirm(): void {
