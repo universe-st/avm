@@ -14,6 +14,9 @@
   "assets/audio/bgm/ch01_dream.mp3": {
     "bytes": 1971840
   },
+  "assets/audio/bgm/ch01_elite_chu.mp3": {
+    "bytes": 2458989
+  },
   "assets/audio/bgm/ch01_kitchen.mp3": {
     "bytes": 2386944
   },
@@ -236,6 +239,18 @@
   "assets/audio/sfx/voice_blip_zhou.wav": {
     "bytes": 1454
   },
+  "assets/audio/sfx/yangxin_extract.mp3": {
+    "bytes": 15789
+  },
+  "assets/audio/sfx/yangxin_parry.mp3": {
+    "bytes": 13485
+  },
+  "assets/audio/sfx/yangxin_saw.mp3": {
+    "bytes": 19629
+  },
+  "assets/audio/sfx/yangxin_shatter.mp3": {
+    "bytes": 14637
+  },
   "assets/img/battle/ch01/cining_court.webp": {
     "bytes": 38424
   },
@@ -247,6 +262,9 @@
   },
   "assets/img/battle/ch01/miner_hall.webp": {
     "bytes": 69108
+  },
+  "assets/img/battle/ch01/yangxin_court.webp": {
+    "bytes": 237108
   },
   "assets/img/cg/ch01/kunning_flashback_a.webp": {
     "bytes": 210132
@@ -266,6 +284,9 @@
   "assets/img/cg/ch01/xiaobai.webp": {
     "bytes": 124512
   },
+  "assets/img/cg/ch01/yangxin-v1.webp": {
+    "bytes": 154070
+  },
   "assets/img/ch00/bg.png": {
     "bytes": 20708
   },
@@ -277,6 +298,42 @@
   },
   "assets/img/character/battle/cook_attack_sweep.webp": {
     "bytes": 228316
+  },
+  "assets/img/character/battle/elite-chu/elite_chu_down.png": {
+    "bytes": 181189
+  },
+  "assets/img/character/battle/elite-chu/elite_chu_down_left.png": {
+    "bytes": 159259
+  },
+  "assets/img/character/battle/elite-chu/elite_chu_down_right.png": {
+    "bytes": 159234
+  },
+  "assets/img/character/battle/elite-chu/elite_chu_left.png": {
+    "bytes": 117948
+  },
+  "assets/img/character/battle/elite-chu/elite_chu_right.png": {
+    "bytes": 117478
+  },
+  "assets/img/character/battle/elite-chu/elite_chu_up.png": {
+    "bytes": 146241
+  },
+  "assets/img/character/battle/elite-chu/elite_chu_up_left.png": {
+    "bytes": 145774
+  },
+  "assets/img/character/battle/elite-chu/elite_chu_up_right.png": {
+    "bytes": 145334
+  },
+  "assets/img/character/battle/elite_chu_attack_cleave.webp": {
+    "bytes": 199240
+  },
+  "assets/img/character/battle/elite_chu_attack_counter.webp": {
+    "bytes": 189298
+  },
+  "assets/img/character/battle/elite_chu_attack_finisher.webp": {
+    "bytes": 167108
+  },
+  "assets/img/character/battle/elite_chu_attack_lunge.webp": {
+    "bytes": 216228
   },
   "assets/img/character/battle/eunuch_attack_oil.webp": {
     "bytes": 163548
@@ -292,6 +349,9 @@
   },
   "assets/img/character/battle/heads/cook.png": {
     "bytes": 23948
+  },
+  "assets/img/character/battle/heads/elite_chu.png": {
+    "bytes": 25573
   },
   "assets/img/character/battle/heads/eunuch.png": {
     "bytes": 18065
@@ -691,6 +751,9 @@
   },
   "assets/img/character/ch01/portrait_jiangfei_shocked.png": {
     "bytes": 775450
+  },
+  "assets/img/character/ch01/portrait_scrutiny.webp": {
+    "bytes": 102592
   },
   "assets/img/character/ch01/portrait_zheng_sleeping.png": {
     "bytes": 683706
@@ -1217,6 +1280,9 @@
   "assets/img/core/save_kunning.webp": {
     "bytes": 2714
   },
+  "assets/img/core/save_yangxin.webp": {
+    "bytes": 4072
+  },
   "assets/img/core/white.png": {
     "bytes": 79
   },
@@ -1439,6 +1505,51 @@
   "assets/img/map/ch01/kunning/terrain-9.webp": {
     "bytes": 69964
   },
+  "assets/img/map/ch01/yangxin/box.webp": {
+    "bytes": 18412
+  },
+  "assets/img/map/ch01/yangxin/gate.webp": {
+    "bytes": 105108
+  },
+  "assets/img/map/ch01/yangxin/hall.webp": {
+    "bytes": 282624
+  },
+  "assets/img/map/ch01/yangxin/menu.webp": {
+    "bytes": 17284
+  },
+  "assets/img/map/ch01/yangxin/relief.webp": {
+    "bytes": 57504
+  },
+  "assets/img/map/ch01/yangxin/screen.webp": {
+    "bytes": 33952
+  },
+  "assets/img/map/ch01/yangxin/terrain-0.webp": {
+    "bytes": 83636
+  },
+  "assets/img/map/ch01/yangxin/terrain-1.webp": {
+    "bytes": 75966
+  },
+  "assets/img/map/ch01/yangxin/terrain-2.webp": {
+    "bytes": 68364
+  },
+  "assets/img/map/ch01/yangxin/terrain-3.webp": {
+    "bytes": 66642
+  },
+  "assets/img/map/ch01/yangxin/terrain-4.webp": {
+    "bytes": 89314
+  },
+  "assets/img/map/ch01/yangxin/terrain-5.webp": {
+    "bytes": 85150
+  },
+  "assets/img/map/ch01/yangxin/terrain-6.webp": {
+    "bytes": 59058
+  },
+  "assets/img/map/ch01/yangxin/terrain-7.webp": {
+    "bytes": 56708
+  },
+  "assets/img/map/ch01/yangxin/window.webp": {
+    "bytes": 33464
+  },
   "assets/img/map/palace/hall.png": {
     "bytes": 2544329
   },
@@ -1597,5 +1708,8 @@
   },
   "assets/video/ch01-phone.mp4": {
     "bytes": 4419386
+  },
+  "assets/video/ch01-yangxin-v1.mp4": {
+    "bytes": 3241082
   }
 }
