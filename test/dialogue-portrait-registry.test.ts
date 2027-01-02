@@ -38,6 +38,7 @@ const STORY_SOURCES = [
   'src/story/ch01-cining-opening.ts',
   'src/story/ch01-cining-guide.ts',
   'src/story/ch01-kunning.ts',
+  'src/story/ch01-yangxin.ts',
 ] as const;
 
 /** 剧本源文件里的显示名字面量（旁白/说明文字用 `speaker: '旁白'` 也在这里）。 */
@@ -130,6 +131,7 @@ describe('场景加载的 bundle 里必须有该场景说话人的立绘', () =>
     { module: 'battleCh01', files: ['src/story/ch01-first-battle.ts'] },
     { module: 'ch01Cining', files: ['src/story/ch01-cining-opening.ts', 'src/story/ch01-cining-guide.ts'] },
     { module: 'ch01Kunning', files: ['src/story/ch01-kunning.ts'] },
+    { module: 'ch01Yangxin', files: ['src/story/ch01-yangxin.ts'] },
   ];
 
   it('每个场景里开口的人，其立绘所在 bundle 都在该模块的依赖闭包里', () => {

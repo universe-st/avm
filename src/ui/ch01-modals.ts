@@ -2,6 +2,7 @@ import type { ModalHandle, MVVMPlugin } from '@phaser-mvvm/phaser';
 import { TOUCH } from '../theme/touch-layout';
 import { Button, Column, Panel, Row, Text } from '@phaser-mvvm/widgets/compose';
 import { CH01_END_CARD } from '../story/ch01-dorm';
+import { YANGXIN_DORM_CARD } from '../story/ch01-dorm-yangxin';
 import { cardHeader, goldRule } from './card-kit';
 import { MODAL_NO_AUTOFOCUS, modalTransition } from './modal-guard';
 
@@ -76,6 +77,44 @@ export function openCh01EndCard(
       name: 'ch01-end',
     },
   );
+  return modal;
+}
+
+/** 章节检查点未写成就提示重试，不展示正常结束卡。 */
+export function openDormEpilogueCard(
+  mvvm: MVVMPlugin,
+  callbacks: { onStay: () => void; onTitle: () => void; onRetry?: () => void },
+): ModalHandle {
+  const card = YANGXIN_DORM_CARD;
+  let picked: (() => void) | null = null;
+  const choose = (callback: () => void) => {
+    if (picked) return;
+    picked = callback;
+    modal.close();
+  };
+  const modal = mvvm.modal.open(() => {
+    Panel({ width: 620, padding: 0, gap: 0, variant: 'surface', radius: 10 }, () => {
+      cardHeader(card.title, { subtitle: card.kicker, align: 'center' });
+      Column({ width: 'fill', padding: 22, gap: 16, alignItems: 'stretch' }, () => {
+        const retry = callbacks.onRetry;
+        if (retry) {
+          Text(card.saveFailed, { size: 'md', align: 'center' });
+          Button('重试保存', { variant: 'primary', onClick: () => choose(retry) });
+        } else {
+          Text(card.subtitle, { size: 'md', align: 'center' });
+          Text(card.hint, { size: 'sm', align: 'center', tone: 'muted' });
+          goldRule('fill');
+        }
+        Row({ width: 'fill', gap: 16, justifyContent: 'center' }, () => {
+          Button(card.stay, { width: 220, variant: 'primary', onClick: () => choose(callbacks.onStay) });
+          Button('返回标题', { width: 220, variant: 'secondary', onClick: () => choose(callbacks.onTitle) });
+        });
+      });
+    });
+  }, {
+    ...MODAL_NO_AUTOFOCUS, transition: modalTransition(), dismissible: false, name: 'dorm-epilogue',
+    onClose: reason => { if (reason !== 'scene') picked?.(); },
+  });
   return modal;
 }
 

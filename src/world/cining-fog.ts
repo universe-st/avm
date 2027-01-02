@@ -351,6 +351,13 @@ export class CiningFog implements CiningFogApi {
     return this.fogTiles[0]?.image ?? null;
   }
 
+  /** 纯镜头切换不改探索记忆，也不把镜头揭示区域当成玩家走过的格子。 */
+  setVisible(visible: boolean): void {
+    for (const tile of this.fogTiles) tile.image.setVisible(visible);
+    this.mist?.setVisible(visible);
+    this.mistFar?.setVisible(visible);
+  }
+
   /**
    * 推进白雾：场景算好的几何直接画。
    *

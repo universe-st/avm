@@ -176,6 +176,7 @@ export type EnemyArtId =
   | 'miner'
   | 'miner-patrol'
   | 'miner-guard'
+  | 'miner.elite-chu'
   | 'cook'
   | 'eunuch'
   | 'guard'
@@ -193,7 +194,7 @@ export type BattleBehavior = 'chaser' | 'stationary';
  * - `cining`：慈宁宫庭院遭遇战（宫砖庭院舞台图，2026-12-19 C3）；
  * - `kunning`：坤宁宫前庭遭遇战 / 养心殿偏门突围战 / 蒋妃 Boss 战（2026-12-29）。
  */
-export type BattleArena = 'palace' | 'kitchen' | 'cining' | 'kunning';
+export type BattleArena = 'palace' | 'kitchen' | 'cining' | 'kunning' | 'yangxin';
 
 export interface BattlePartySetup extends BattleUnitSetup {
   /** 初始点位；不写时第 1 人默认 `left`。 */
@@ -292,6 +293,14 @@ export interface BattleSetup {
    * 沿用 10% 蚀变。
    */
   readonly noInfiltration?: boolean;
+  /** 剧情精英战：援护单位与被动反制不占主敌行动数。 */
+  readonly extraction?: {
+    readonly eliteId: string;
+    readonly actions: number;
+    readonly hpPercent: number;
+    readonly counterSkillId: string;
+    readonly finisherSkillId: string;
+  };
   /**
    * 蒋妃 Boss 规则（`battle.ch01.kunning.boss`）。
    *
@@ -496,7 +505,8 @@ export interface BattleLogEntry {
   readonly tone: BattleLogTone;
 }
 
-export type BattlePhase = 'player' | 'enemy' | 'victory' | 'defeat' | 'retreat';
+export type BattlePhase = 'player' | 'enemy' | 'victory' | 'defeat' | 'retreat' | 'extract';
+export type ExtractionCause = 'pressure' | 'overload' | 'lethal';
 
 /**
  * 攻击命中后的落点选择（解离突刺的非背袭命中）。
@@ -556,6 +566,8 @@ export interface BattleState {
   readonly bossSummons?: number;
   /** 金吾卫（`guard-cining`）累计完成的行动次数（突围战撤退判定）。 */
   readonly guardActions?: number;
+  readonly eliteActions?: number;
+  readonly extractionCause?: ExtractionCause;
   /** 突围战通过增援补充的金吾卫数量。 */
   readonly reinforcementsSpawned?: number;
 }
@@ -580,6 +592,7 @@ export type BattleAction =
     };
 
 export type BattleEvent =
+  | { readonly kind: 'extract'; readonly cause: ExtractionCause; readonly text: string }
   | {
       readonly kind: 'turn-start';
       readonly actorId: string;
@@ -678,6 +691,8 @@ export type BattleEvent =
       readonly amount: number;
       readonly targetHp: number;
       readonly aoe: boolean;
+      /** 剧情战致命伤已锁至 1 HP；amount 始终是实际扣减，不把过量伤害画进血条。 */
+      readonly lethalPrevented?: boolean;
       /** 目标是否闪避了这次技能。 */
       readonly dodged?: boolean;
       readonly crit?: boolean;

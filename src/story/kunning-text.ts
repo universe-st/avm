@@ -28,7 +28,7 @@ export const KUNNING_GUIDE_OBJECTIVES = {
   faceBoss: '四狮引水已成，去正殿内门',
   transformPending: '接过蒋妃的样貌，稳住这身化身',
   passYangxin: '以蒋妃的模样去养心殿偏门',
-  completed: '养心殿待续，可继续探索坤宁宫',
+  completed: '穿过东北偏门，前往养心殿',
 } as const;
 
 /**
@@ -94,7 +94,7 @@ export const KUNNING_NOTICES = {
   chestOpened: '宝箱已开启。',
   chestFailed: '开箱保存失败，请重试',
   returnCining: '回到慈宁宫北门。',
-  completedStillExplore: '坤宁宫仍可自由探索；前方养心殿待续。',
+  completedStillExplore: '坤宁宫仍可自由探索；从东北偏门可前往养心殿。',
   /** 未借到太监行头靠近偏门。 */
   yangxinNeedDisguise: '门岗盘查极严，先借一身太监行头再靠近偏门。',
   /** 门禁前（还没在偏门听过守卫说放行规则）：正殿内门推不开，不感兴趣、不推进剧情。 */
@@ -103,9 +103,8 @@ export const KUNNING_NOTICES = {
   gateWarnRevisit: '门岗盘查极严，穿成这样可过不去。',
   /** 门岗受阻后仍靠近未开的偏门。 */
   yangxinStillClosed: '偏门紧闭，再凑近只会招来守卫。',
-  /** 通关后继续探索时点「查看去向」（viewExit）。 */
-  yangxinNextChapterPending:
-    '养心殿尚未开放——第一章后续内容待续，当前可在坤宁宫继续探索或返回慈宁宫。',
+  yangxinGateReady: '在偏门交互，可进入养心殿。',
+  yangxinRetry: '暂时无法进入养心殿，请在偏门再试一次。',
   saveDenied: '进度保存失败，请稍后再试。',
   bossRetry: '蒋妃仍在殿内守候，整顿好随时可以再战。',
   bossWon: '蒋妃退散了，上前接过她的样貌。',

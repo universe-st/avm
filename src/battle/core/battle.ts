@@ -9,6 +9,7 @@ import type {
   BattleState,
   BattleUnit,
   BattleUnitSetup,
+  ExtractionCause,
   Facing8,
   PendingMove,
   SkillDef,
@@ -295,7 +296,7 @@ function allPartyDead(state: BattleState): boolean {
  * - 怪物新回合开始时该怪物所有技能冷却 −1。
  */
 function startNextTurnCore(state: BattleState, setup: BattleSetup): BattleActionResult {
-  if (state.phase === 'victory' || state.phase === 'defeat' || state.phase === 'retreat') {
+  if (state.phase === 'victory' || state.phase === 'defeat' || state.phase === 'retreat' || state.phase === 'extract') {
     return { state, events: [] };
   }
   if (state.activeId !== null) {
@@ -488,7 +489,7 @@ function freeReinforceSlot(state: BattleState): SlotId | null {
 function settleReserve(result: BattleActionResult): BattleActionResult {
   let state = result.state;
   const events: BattleEvent[] = [...result.events];
-  if (state.phase === 'victory' || state.phase === 'defeat' || state.phase === 'retreat') {
+  if (state.phase === 'victory' || state.phase === 'defeat' || state.phase === 'retreat' || state.phase === 'extract') {
     return result;
   }
   if (state.reserve.length === 0) return result;
@@ -705,7 +706,46 @@ function settleGuardReinforce(
   return { state, events };
 }
 
-/** 结算一个行动（含援军补位、突围战增援/撤退）。 */
+/** 精英剧情战的唯一收束口：普通攻击、技能、道具以及被动反击一律在这里抢占落点选择。 */
+function settleExtraction(
+  before: BattleState,
+  result: BattleActionResult,
+  setup: BattleSetup,
+  rules: NonNullable<BattleSetup['extraction']>,
+): BattleActionResult {
+  const elite = result.state.enemies.find((unit) => unit.id === rules.eliteId);
+  const player = result.state.party[0];
+  if (!elite || !player) return result;
+  const eliteActions = (before.eliteActions ?? 0) + Number(before.activeId === elite.id);
+  let state = { ...result.state, eliteActions };
+  const events = [...result.events];
+  const overload = elite.hp * 100 <= elite.maxHp * rules.hpPercent;
+  const counter = !overload && isAdjacentSlot(elite.slot, player.slot) && events.some((event) =>
+    event.kind === 'attack' && event.targetId === elite.id && event.backstab && !event.dodged,
+  );
+  if (counter) {
+    // 用同一个出招函数处理闪避、暴击、防御；反制属于玩家本动，不消费敌方条/冷却/次数。
+    const response = applyEnemyAction({ ...state, seq: before.seq }, setup, elite, rules.counterSkillId);
+    events.push(...response.events);
+    state = { ...state, party: response.state.party, log: response.state.log };
+    state = { ...state, intents: planEnemyIntents(state, setup) };
+  }
+  const lethal = events.some((event) => event.kind === 'enemy-skill' && event.lethalPrevented);
+  const cause: ExtractionCause | null = lethal ? 'lethal' : overload ? 'overload'
+    : eliteActions >= rules.actions ? 'pressure' : null;
+  if (!cause) return { state, events };
+  const text = resolveSkill(rules.finisherSkillId).name + '——精英矿工过载！';
+  events.push({ kind: 'extract', text, cause });
+  return {
+    state: {
+      ...state, phase: 'extract', extractionCause: cause, activeId: null, pendingMove: null,
+      intents: {}, log: appendLog(state.log, state.seq, text, 'danger'),
+    },
+    events,
+  };
+}
+
+/** 结算一个行动（含剧情抽离、援军补位、突围战增援/撤退）。 */
 export function applyBattleAction(
   state: BattleState,
   action: BattleAction,
@@ -740,6 +780,7 @@ export function applyBattleAction(
     next = { ...next, guardActions: (state.guardActions ?? 0) + 1 };
   }
   let settled: BattleActionResult = next === result.state ? result : { ...result, state: next };
+  if (progressed && setup.extraction) settled = settleExtraction(state, settled, setup, setup.extraction);
   const ticked = tickActorStatusesAfterAction(state, settled.state);
   if (ticked !== settled.state) settled = { ...settled, state: ticked };
   settled = settleReserve(settled);
@@ -784,7 +825,7 @@ function applyBattleActionCore(
   action: BattleAction,
   setup: BattleSetup,
 ): BattleActionResult {
-  if (state.phase === 'victory' || state.phase === 'defeat' || state.phase === 'retreat') {
+  if (state.phase === 'victory' || state.phase === 'defeat' || state.phase === 'retreat' || state.phase === 'extract') {
     return { state, events: [] };
   }
   // pending 落点选择期间只接受 post-move；其他行动一律拒绝。
@@ -1062,7 +1103,8 @@ function applyPartyAction(
     const consumed = consumeBattleItem(state, action.itemId);
     if (!consumed) return { state, events: [] };
 
-    const amount = flourDamage(actor.atk, target.defense, target.guarding);
+    const damage = flourDamage(actor.atk, target.defense, target.guarding);
+    const amount = setup.extraction?.eliteId === target.id ? Math.min(target.hp - 1, damage) : damage;
     const targetHp = Math.max(0, target.hp - amount);
     const critDown = Math.min(target.crit, FLOUR_CRIT_DOWN);
     const updatedTarget: BattleUnit = {
@@ -1264,7 +1306,7 @@ function applyPartyAction(
 
   const critResult = rollCrit(state, actor, target, skill.id);
   // 技能等级只加玩家技能的威力（每级 +10%）；旧数据/没有 skillLevels 时 level = 1，倍率 1.0。
-  const amount = computeDamage({
+  const damage = computeDamage({
     atk: actor.atk,
     power: playerSkillPower(actor, skill),
     backstab,
@@ -1278,6 +1320,7 @@ function applyPartyAction(
     guarding: false,
     ...(critResult.crit ? { critMultiplier: critResult.multiplier } : {}),
   });
+  const amount = setup.extraction?.eliteId === target.id ? Math.min(target.hp - 1, damage) : damage;
   const targetHp = Math.max(0, target.hp - amount);
   const targetSurvives = targetHp > 0;
   const counterFacing = facingFromPoints(target.slot, from);
@@ -1663,6 +1706,8 @@ function applyEnemyAction(
   }
 
   const skill = resolveSkill(intent.skillId);
+  // 对局在自己的回合开始时先扣一格。剧情精英的冷却 1 必须真正隔过下一次出手。
+  const actionCooldown = (skill.cooldown ?? 0) + Number(!!skill.cooldown && enemy.id === setup.extraction?.eliteId);
   const target = state.party.find((unit) => unit.id === intent.targetId && unit.hp > 0) ?? null;
   const targetSlot = target?.slot ?? intent.targetSlot;
   const hit = target !== null && intent.hitSlots.includes(target.slot);
@@ -1677,7 +1722,7 @@ function applyEnemyAction(
       cooldowns:
         skill.cooldown === undefined || skill.cooldown <= 0
           ? { ...enemy.cooldowns }
-          : { ...enemy.cooldowns, [skill.id]: skill.cooldown },
+          : { ...enemy.cooldowns, [skill.id]: actionCooldown },
     };
     const party = state.party.map((unit) =>
       unit.id === target.id ? { ...unit, slot: dodge.to } : unit,
@@ -1734,7 +1779,7 @@ function applyEnemyAction(
   }
 
   const critResult = hit && target ? rollCrit(state, enemy, target, skill.id) : null;
-  const amount =
+  const damage =
     hit && target
       ? computeDamage({
           atk: enemy.atk,
@@ -1746,6 +1791,8 @@ function applyEnemyAction(
           ...(critResult?.crit ? { critMultiplier: critResult.multiplier } : {}),
         })
       : 0;
+  const lethalPrevented = !!setup.extraction && !!target && damage >= target.hp;
+  const amount = lethalPrevented && target ? target.hp - 1 : damage;
   const targetHp = target ? Math.max(0, target.hp - amount) : 0;
   const targetSurvives = target !== null && targetHp > 0;
   const statMod = skill.statModifier;
@@ -1762,7 +1809,7 @@ function applyEnemyAction(
     cooldowns:
       skill.cooldown === undefined || skill.cooldown <= 0
         ? { ...enemy.cooldowns }
-        : { ...enemy.cooldowns, [skill.id]: skill.cooldown },
+        : { ...enemy.cooldowns, [skill.id]: actionCooldown },
   };
   const party = target
     ? state.party.map((unit) => {
@@ -1793,7 +1840,7 @@ function applyEnemyAction(
         })
       : amount;
   const guardSuffix =
-    target?.guarding && amount < unguardedAmount ? ' · 防御减半' : '';
+    target?.guarding && damage < unguardedAmount ? ' · 防御减半' : '';
   const text = hit
     ? `${skill.name}命中${slotLabel(targetSlot)}（-${amount}${critText}${guardSuffix}）${statusSuffix}。`
     : `${skill.name}扫过${slotLabel(targetSlot)}，打空了。`;
@@ -1819,6 +1866,7 @@ function applyEnemyAction(
       hit,
       amount,
       targetHp,
+      ...(lethalPrevented ? { lethalPrevented: true } : {}),
       aoe: intent.aoe,
       ...(critResult?.crit ? { crit: true, critMultiplier: critResult.multiplier } : {}),
       text,

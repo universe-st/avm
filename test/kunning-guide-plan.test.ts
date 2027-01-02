@@ -239,7 +239,7 @@ describe('kunningGuidePlan · 知识驱动 11 分支精确契约', () => {
     expect(isKunningGuideDirectionConsistent(plan)).toBe(true);
   });
 
-  it('completed：completed=true → 自由探索文案，目标指返回慈宁宫（不指 Boss、不指偏门）', () => {
+  it('completed：自由探索和折返时，目标指向已放行的养心殿偏门', () => {
     const plan = planFor(
       {
         completed: true,
@@ -256,11 +256,11 @@ describe('kunningGuidePlan · 知识驱动 11 分支精确契约', () => {
       objective: KUNNING_GUIDE_OBJECTIVES.completed,
       questId: 'q.kunning.free-roam',
       questTitle: '坤宁宫 · 自由探索',
-      targetPoint: KUNNING_POINTS.ciningReturn,
-      targetLabel: '返回慈宁宫（可选）',
+      targetPoint: KUNNING_POINTS.yangxinGate,
+      targetLabel: '进入养心殿',
     });
-    expect(plan.objective).toBe('养心殿待续，可继续探索坤宁宫');
-    expect(plan.targetPoint).toEqual([32, 86]);
+    expect(plan.objective).toBe('穿过东北偏门，前往养心殿');
+    expect(plan.targetPoint).toEqual([56, 20]);
     expect(isKunningGuideDirectionConsistent(plan)).toBe(true);
   });
 });

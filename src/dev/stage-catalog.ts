@@ -1,6 +1,7 @@
 import { BUNDLES, collectAssets } from '../assets/bundles';
 import type { AssetDef, BundleId } from '../assets/types';
 import { SCENE_KEYS, isContentSceneKey } from '../app/scene-keys';
+import { MODULES } from '../app/modules';
 import { CH01_FIRST_BATTLE_ID } from '../battle/data/ch01-first';
 import { BATTLE_SANDBOX_MULTI_ID } from '../battle/data/sandbox-multi';
 import { CH01_ASSET_KEYS } from '../assets/keys';
@@ -109,7 +110,7 @@ export const STAGE_CATALOG: readonly StageDef[] = [
       'cutscene.ch01palace.sfx',
     ],
     description:
-      '寝室小地图：移动、碰撞、叫醒郑卿、找手机（播放手机 CG）、小白登场。phase=opening|explore|after|dark|complete；dark 直接从战后黑场胁迫（小白问罪）那一拍开始，debug=1 显示碰撞。',
+      '寝室小地图：移动、碰撞、叫醒郑卿、找手机（播放手机 CG）、小白登场。phase=opening|explore|after|dark|complete|afterYangxin；afterYangxin 从第五节暮色尾声开始，debug=1 显示碰撞。',
     tags: ['ch01', 'map'],
   },
   {
@@ -226,7 +227,7 @@ export const STAGE_CATALOG: readonly StageDef[] = [
       '64×88 坤宁宫宫苑（96 设计 px 一格）：南入口承露夹道、外廓南横街、西南海棠影壁院、西宫墙外巷、'
       + '东南值房后巷、东宫墙外巷、养心殿偏门长夹道、前庭外院与东西回廊、前庭双莲池御桥与四狮引泉、正殿内门。'
       + '六幕剧本：偏门拦问→借太监行头→盘问突围→正殿心防→宫苑线索（西墙闲话 / 东巷废纸）→手谕朱笔引泉图样→'
-      + '四狮朝池引水入池→水汇/心防碎/朱门开/蒋妃现身→蒋妃 Boss→背刺化形变蒋妃稳态→以蒋妃身份过养心殿门禁（养心殿待续）。'
+      + '四狮朝池引水入池→水汇/心防碎/朱门开/蒋妃现身→蒋妃 Boss→背刺化形变蒋妃稳态→以蒋妃身份过养心殿门禁（正式流程进入第五节）。'
       + 'phase=opening|explore|eavesdrop|edict|barrier|gate|fountain|boss|form|done，'
       + 'spot 为验收落点；预览不写存档。',
     tags: ['ch01', 'kunning', 'map'],
@@ -455,6 +456,31 @@ export const STAGE_CATALOG: readonly StageDef[] = [
       { name: 'phase', description: 'opening / mid / victory / defeat', example: 'mid' },
       { name: 'facing', description: '预览怪物初始朝向（up/upRight/right/downRight/down/downLeft/left/upLeft）', example: 'left' },
     ],
+  },
+  {
+    id: 'scene.ch01.yangxin', kind: 'scene', sceneKey: SCENE_KEYS.ch01Yangxin,
+    title: '第一章 · 第五节 养心殿', status: 'ready', requires: MODULES.ch01Yangxin.requires,
+    description: '蒋妃过偏门，穿过前庭寻找郑卿。phase=courtyard 进入玉院，phase=cg 预览现形过场。',
+    tags: ['ch01', 'yangxin', 'map'],
+    options: [
+      { name: 'phase', description: 'opening / explore / courtyard / cg', example: 'courtyard' },
+      { name: 'spot', description: 'spawn / peek / eavesdrop / courtyard', example: 'peek' },
+    ],
+  },
+  {
+    id: 'battle.ch01.yangxin.chu', kind: 'battle', sceneKey: SCENE_KEYS.battleCh01,
+    title: '战斗 · 养心殿 楚公公', status: 'ready', requires: MODULES.battleYangxin.requires,
+    description: '丹陛玉院，双锯精英与金吾卫合围。', tags: ['ch01', 'yangxin', 'boss'],
+    options: [
+      { name: 'phase', description: 'opening / mid / extract', example: 'mid' },
+      { name: 'seed', description: '确定性种子', example: '7' },
+      { name: 'facing', description: '精英初始朝向', example: 'left' },
+    ],
+  },
+  {
+    id: 'cg.ch01.yangxin', kind: 'cg', title: '养心殿 · 现形定格', status: 'ready',
+    requires: ['ch01.yangxin'], frames: [{ key: 'img.cg.ch01.yangxin' }],
+    description: '减动效定格。完整视频见养心殿场景 phase=cg。', tags: ['ch01', 'yangxin'],
   },
   {
     id: 'cg.prologue.sequence',

@@ -436,7 +436,7 @@ describe('坤宁宫阶段映射与 HUD 目标行', () => {
       boss: '四狮引水已成，去正殿内门',
       form: '接过蒋妃的样貌，稳住这身化身',
       gate: '以蒋妃的模样去养心殿偏门',
-      done: '养心殿待续，可继续探索坤宁宫',
+      done: '穿过东北偏门，前往养心殿',
     });
   });
 
@@ -525,7 +525,7 @@ describe('坤宁宫阶段映射与 HUD 目标行', () => {
     expect(KUNNING_NOTICES.clueFound).toBe('手谕背面画着两方莲池与四枚朱圈，圈旁朱箭头各自指明朝向。');
     expect(KUNNING_NOTICES.draftEmpty).toBe('这张废稿刚才已经翻过了。');
     expect(KUNNING_NOTICES.draftRead).toBe('翻过一张写了一半的废稿。');
-    expect(KUNNING_NOTICES.completedStillExplore).toBe('坤宁宫仍可自由探索；前方养心殿待续。');
+    expect(KUNNING_NOTICES.completedStillExplore).toBe('坤宁宫仍可自由探索；从东北偏门可前往养心殿。');
     for (const text of [
       ...Object.values(KUNNING_NOTICES),
       ...Object.values(KUNNING_OBJECTIVES),

@@ -374,6 +374,9 @@ function validateTriggerAction(
   }
   switch (type) {
     case 'play-script':
+      if (raw.waitForEnd !== undefined && typeof raw.waitForEnd !== 'boolean') {
+        errors.push(`${path}.waitForEnd: 必须是布尔值`);
+      }
       if (!isNonEmptyString(raw.script)) {
         errors.push(`${path}.script: 必须是非空字符串`);
       } else if (!scriptIds.has(raw.script)) {
@@ -1178,6 +1181,69 @@ export function validateExploreMapDef(
       }
     }
 
+    if (Array.isArray(def.features)) {
+      const pointNames = new Set(Object.keys(isRecord(def.points) ? def.points : {}));
+      const fields = isRecord(def.state) && isRecord(def.state.fields) ? def.state.fields : {};
+      const actors = new Set(['player']);
+      const routeIds = new Set(battleIds);
+      if (Array.isArray(def.battles)) for (const route of def.battles) {
+        if (isRecord(route) && isNonEmptyString(route.id)) routeIds.add(route.id);
+      }
+      const checkPoint = (id: unknown, path: string): void => {
+        if (id !== undefined && (!isNonEmptyString(id) || !pointNames.has(id))) errors.push(`${path}: 未声明点位 "${String(id)}"`);
+      };
+      const checkActor = (id: unknown, path: string): void => {
+        if (id !== undefined && (!isNonEmptyString(id) || !actors.has(id))) errors.push(`${path}: 未声明演员 "${String(id)}"`);
+      };
+      const cue = (value: unknown, path: string): void => {
+        if (!isRecord(value)) return;
+        checkPoint(value.teleport, `${path}.teleport`);
+        if (isRecord(value.camera)) checkPoint(value.camera.point, `${path}.camera.point`);
+        if (Array.isArray(value.move)) value.move.forEach((move, i) => {
+          if (!isRecord(move)) return;
+          checkPoint(move.point, `${path}.move[${i}].point`);
+          checkActor(move.actor, `${path}.move[${i}].actor`);
+        });
+        for (const key of ['show', 'hide'] as const) if (Array.isArray(value[key])) {
+          value[key].forEach((id, i) => checkActor(id, `${path}.${key}[${i}]`));
+        }
+        for (const key of ['gesture', 'tint'] as const) if (isRecord(value[key])) checkActor(value[key].actor, `${path}.${key}.actor`);
+        checkActor(value.target, `${path}.target`);
+      };
+      const steps = (value: unknown, path: string): void => {
+        if (!Array.isArray(value)) return;
+        value.forEach((step, i) => {
+          if (!isRecord(step)) return;
+          const p = `${path}[${i}]`;
+          cue(step.cue, `${p}.cue`);
+          if (isRecord(step.cues)) Object.entries(step.cues).forEach(([key, value]) => cue(value, `${p}.cues.${key}`));
+          if (isRecord(step.choice) && isRecord(step.choice.branches)) {
+            Object.entries(step.choice.branches).forEach(([key, value]) => steps([value], `${p}.choice.branches.${key}`));
+          }
+        });
+      };
+      def.features.forEach((entry, index) => {
+        if (!isRecord(entry) || entry.feature !== 'story-sequence' || !isRecord(entry.config)) return;
+        const cfg = entry.config, prefix = `features[${index}].config`;
+        if (Array.isArray(cfg.actors)) cfg.actors.forEach((actor) => { if (isRecord(actor) && isNonEmptyString(actor.id)) actors.add(actor.id); });
+        if (Array.isArray(cfg.actors)) cfg.actors.forEach((actor, i) => {
+          if (isRecord(actor)) checkPoint(actor.point, `${prefix}.actors[${i}].point`);
+        });
+        if (Array.isArray(cfg.sequences)) cfg.sequences.forEach((seq, i) => {
+          if (!isRecord(seq)) return;
+          const p = `${prefix}.sequences[${i}]`;
+          if (isRecord(seq.start)) checkPoint(seq.start.point, `${p}.start.point`);
+          if (seq.seen !== undefined && (!isNonEmptyString(seq.seen) || !Object.prototype.hasOwnProperty.call(fields, seq.seen))) {
+            errors.push(`${p}.seen: 未声明状态字段 "${String(seq.seen)}"`);
+          }
+          if (isRecord(seq.finish)) {
+            checkPoint(seq.finish.teleport, `${p}.finish.teleport`);
+            if (seq.finish.battle !== undefined && !routeIds.has(String(seq.finish.battle))) errors.push(`${p}.finish.battle: 未声明战斗 "${String(seq.finish.battle)}"`);
+          }
+          steps(seq.steps, `${p}.steps`); steps(seq.revisit, `${p}.revisit`);
+        });
+      });
+    }
     validateStory(def.story, 'story', errors, battleIds, strictDataMap);
     validateGuide(def.guide, 'guide', errors, points);
 

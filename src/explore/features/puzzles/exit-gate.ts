@@ -4,6 +4,7 @@
  * 只登记完成（`completed=true`），不切场景、不传送；重复触发返回 `already-complete`。
  */
 import type { ExploreFeature, FeatureContext, FeatureRuntime } from '../../types';
+import type { ModuleId } from '../../../app/modules';
 
 export type ExitGateResult =
   | { readonly ok: true; readonly reason: 'completed' | 'already-complete' };
@@ -16,6 +17,9 @@ export function completeExitGate(completed: boolean, complete: () => void): Exit
 }
 
 export interface ExitGateFeatureConfig {
+  /** 双向通路不消耗 completed；每次使用都由宿主执行切场事务。 */
+  readonly destination?: ModuleId;
+  readonly payload?: Readonly<Record<string, unknown>>;
   /** 完成标记的状态字段名（默认 `completed`）。 */
   readonly completedStateKey?: string;
   readonly label?: string;
@@ -36,6 +40,12 @@ export function parseExitGateConfig(raw: unknown): ResolvedExitGateConfig {
     throw new Error('exit-gate: 配置必须是对象');
   }
   const input = (raw ?? {}) as Partial<ExitGateFeatureConfig>;
+  if (input.destination !== undefined && (typeof input.destination !== 'string' || !input.destination.trim())) {
+    throw new Error('exit-gate: destination 必须是非空模块名');
+  }
+  if (input.payload !== undefined && (!input.payload || typeof input.payload !== 'object' || Array.isArray(input.payload))) {
+    throw new Error('exit-gate: payload 必须是对象');
+  }
   if (
     input.completedStateKey !== undefined &&
     (typeof input.completedStateKey !== 'string' || input.completedStateKey.length === 0)
@@ -78,6 +88,10 @@ export const exitGateFeature: ExploreFeature<ResolvedExitGateConfig> = {
             available: true,
             invoke: () => {
               if (destroyed) return;
+              if (cfg.destination) {
+                ctx.world.leave?.(cfg.destination, cfg.payload);
+                return;
+              }
               const result = completeExitGate(completed(), () =>
                 ctx.state.set(cfg.completedStateKey, true),
               );

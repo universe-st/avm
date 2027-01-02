@@ -28,7 +28,7 @@ import { CgOverlay } from '../ui/cg-overlay';
 import { EmotionBubble } from '../ui/emotion-bubble';
 import { buildCh01Hud, dormFanLayout, INTERACT_BUTTON_WIDTH } from '../ui/ch01-hud';
 import { interactHint } from '../ui/interaction-hint';
-import { openCh01EndCard, openCh01ExitConfirm } from '../ui/ch01-modals';
+import { openCh01EndCard, openCh01ExitConfirm, openDormEpilogueCard } from '../ui/ch01-modals';
 import { LAYERS, SCREEN_LAYERS } from '../render/layers';
 import { enterModule } from '../app/director';
 import { SCENE_KEYS } from '../app/scene-keys';
@@ -38,11 +38,10 @@ import { audioDirector, type LoopHandle } from '../audio/audio-director';
 import { typeVoiceForSpeaker } from '../audio/type-voice';
 import { controlSettings, autoAdvanceDelay, shakeCamera, shakeScale, resolveReducedMotion, settings, textSpeedFactor } from '../app/settings';
 import { saveProgress } from '../app/progress';
-import { loadRunState } from '../app/run-store';
 import { FieldBag } from '../app/field-bag';
 import { DormPickup } from '../ui/dorm-pickup';
 import { dormMark, pickupRows } from '../ui/dorm-feedback-model';
-import { grantPrepLoot } from '../rpg/run-state';
+import { grantPrepLoot, normalizeRunState, type RunStateV1 } from '../rpg/run-state';
 import { SceneLifecycle } from '../app/scene-lifecycle';
 import { bgmManager } from '../audio/bgm-manager';
 import { SCENE_SILENT } from '../audio/bgm-tracks';
@@ -77,6 +76,10 @@ import {
   dormQuestRows,
   type Ch01InteractableId,
 } from '../story/ch01-dorm';
+import {
+  DORM_BEDSIDE, DORM_BEDSIDE_WALK, DORM_DESK_LIGHT, DORM_DESK_SEAT,
+  YANGXIN_DORM_BEDSIDE, YANGXIN_DORM_CARD, YANGXIN_DORM_REVIEW,
+} from '../story/ch01-dorm-yangxin';
 import {
   NO_TRACKING,
   primaryQuestId,
@@ -141,6 +144,7 @@ import {
   normalizeCh01PreviewPhase,
   type Ch01Event,
   type Ch01PreviewPhase,
+  type Ch01ResumeData,
 } from '../story/ch01-flow';
 import {
   CH01_DREAM_ENTRY_PERFORMANCE,
@@ -526,7 +530,9 @@ export class Ch01DormScene extends UIScene {
   private preview = false;
   private bag!: FieldBag;
   private previewPhase: Ch01PreviewPhase = 'opening';
-  private resumeMode: 'start' | 'afterBattle' | 'explore' | 'complete' = 'start';
+  private resumeMode: 'start' | Ch01ResumeData['resume'] = 'start';
+  private evening: 'afterYangxin' | 'yangxinDone' | null = null;
+  private incomingRun: RunStateV1 | undefined;
   private seed = 1;
   private debug = false;
   private exitModal: ModalHandle | null = null;
@@ -590,10 +596,11 @@ export class Ch01DormScene extends UIScene {
     // 否则「重看本节」这类 restart 会把自己当成正式流程、写掉玩家进度。
     const plain =
       context === null && data !== null && typeof data === 'object'
-        ? (data as { preview?: unknown; seed?: unknown })
+        ? (data as { preview?: unknown; seed?: unknown; run?: unknown })
         : null;
     const plainSeed = typeof plain?.seed === 'number' && Number.isFinite(plain.seed) ? plain.seed : 1;
     this.preview = context?.preview === true || plain?.preview === true;
+    this.incomingRun = this.preview ? normalizeRunState(plain?.run) ?? undefined : undefined;
     this.debug = context ? stageBoolParam(context, 'debug', false) : false;
     this.seed = context?.seed ?? plainSeed;
     this.resumeMode = context === null && isCh01ResumeData(data) ? data.resume : 'start';
@@ -609,6 +616,9 @@ export class Ch01DormScene extends UIScene {
 
     const rawPhase = context ? stageParam(context, 'phase') : undefined;
     this.previewPhase = normalizeCh01PreviewPhase(rawPhase);
+    this.evening = this.restore?.flags.yangxinDone === true || this.resumeMode === 'yangxinDone'
+      ? 'yangxinDone'
+      : this.resumeMode === 'afterYangxin' || this.previewPhase === 'afterYangxin' ? 'afterYangxin' : null;
     // `phase=dark` 归一成 after（流程从战后节点放），但场景要记住「直接跳到黑场那一段」。
     this.previewDark = rawPhase === 'dark';
     // `phase=naming` 同理：从「行吧。不过，你得答应我三个条件。」开始。
@@ -635,8 +645,11 @@ export class Ch01DormScene extends UIScene {
     bgmManager.enterScene(this, this.isOpening() ? SCENE_SILENT : undefined);
     // 状态型 cue：`enterScene()` 只还原了「场景默认曲」，存档里的那首必须显式补上。
     this.applyRestoredBgm();
-    if (this.isOpening()) this.startSnore();
-    this.cameras.main.fadeIn(this.reduced ? 220 : 460, 5, 6, 10);
+    if (this.isOpening() || this.evening === 'afterYangxin') this.startSnore();
+    if (this.evening === 'afterYangxin') {
+      this.cameras.main.fadeIn(this.reduced ? 180 : 620, 255, 252, 238);
+      audioDirector.playSfxAt(PALACE_ASSET_KEYS.sfx.gasp, { volume: 0.36 });
+    } else this.cameras.main.fadeIn(this.reduced ? 220 : 460, 5, 6, 10);
 
     this.flow = new Ch01Flow({
       resume: this.resumeMode,
@@ -651,7 +664,7 @@ export class Ch01DormScene extends UIScene {
       id => hasSeenTutorial(id, this.preview),
       id => markTutorialSeen(id, { preview: this.preview }),
     );
-    if (this.restore) this.guide.loot(this.bag.read());
+    if (this.restore && !this.evening) this.guide.loot(this.bag.read());
     this.time.delayedCall(360, () => {
       if (this.transitioning) return;
       this.handleEvents(this.flow.start());
@@ -662,7 +675,7 @@ export class Ch01DormScene extends UIScene {
   override update(_time: number, delta: number): void {
     const available = this.canOpenQuests();
     const dt = Math.min(50, Math.max(0, delta));
-    const free = available && this.joystick?.isEnabled && settings.dormHints;
+    const free = !this.evening && available && this.joystick?.isEnabled && settings.dormHints;
     if (!free && !this.questPanel?.open) this.showGuide(null);
     // 任务追踪标记每帧在这里收敛：后面所有暂停分支都提前 return，
     // 只有放在最前面才能保证「任何一种暂停都一定收掉标记」。
@@ -853,7 +866,7 @@ export class Ch01DormScene extends UIScene {
   }
 
   private resetState(): void {
-    this.bag = new FieldBag(this.preview, undefined, this.restore?.run);
+    this.bag = new FieldBag(this.preview, undefined, this.restore?.run ?? this.incomingRun);
     /**
      * 每轮 `create()` 第一次调这里：先开一轮新的运行。
      *
@@ -964,7 +977,8 @@ export class Ch01DormScene extends UIScene {
     this.ambientFx = [];
     this.joystick = null;
     this.keys = null;
-    this.objective.value = CH01_OBJECTIVES.wakeZheng;
+    this.objective.value = this.evening === 'afterYangxin' ? YANGXIN_DORM_CARD.review
+      : this.evening === 'yangxinDone' ? YANGXIN_DORM_CARD.rest : CH01_OBJECTIVES.wakeZheng;
     this.dialogueVisible.value = false;
     this.dialogueSpeaker.value = '';
     this.dialogueRole = null;
@@ -1001,7 +1015,8 @@ export class Ch01DormScene extends UIScene {
       origin: { x: BASE_ROOM.origin.x, y: roomY },
     };
 
-    this.roomView = new Ch01DormRoomView(this, this.room, this.debug);
+    this.roomView = new Ch01DormRoomView(this, this.room, this.debug, this.evening !== null);
+    if (this.evening === 'yangxinDone') this.roomView.tuckIn(false);
 
     // 舞台框 + 午后窗光：地图只占设计高的一部分，上下留白做成有意设计的画框。
     this.stageFrame = addStageFrame(this, {
@@ -1021,8 +1036,8 @@ export class Ch01DormScene extends UIScene {
         radius: 112,
         stretchX: 1.25,
         stretchY: 0.6,
-        color: 0xffe2ac,
-        alpha: 0.28,
+        color: this.evening ? 0xff945b : 0xffe2ac,
+        alpha: this.evening ? 0.46 : 0.28,
         reduced: this.reduced,
         depth: LAYERS.props + 2,
       }),
@@ -1032,8 +1047,8 @@ export class Ch01DormScene extends UIScene {
         width: 300,
         height: 620,
         angleDeg: 9,
-        color: 0xffe2ac,
-        alpha: 0.18,
+        color: this.evening ? 0xff9251 : 0xffe2ac,
+        alpha: this.evening ? 0.27 : 0.18,
         reduced: this.reduced,
         depth: LAYERS.props + 2,
       }),
@@ -1057,7 +1072,8 @@ export class Ch01DormScene extends UIScene {
      * 坐姿贴图走候选回退（缺新素材时用椅子占位，再缺就用朝右立绘，绝不白屏）。
      * 不管是不是战后回来都要带上：入梦表演也要在房间中心坐下。
      */
-    const sittingKey = resolveSittingKey((key) => this.textures.exists(key));
+    const sittingKey = this.evening && this.textures.exists(CH01_ASSET_KEYS.characters.zhouSit)
+      ? CH01_ASSET_KEYS.characters.zhouSit : resolveSittingKey((key) => this.textures.exists(key));
     const sittingFallsBackToStanding = sittingKey === CH01_Q_STATIC_SPRITES.right;
     const sittingSource = sittingKey === null ? null : this.textures.get(sittingKey).getSourceImage();
     const sittingHeight =
@@ -1100,7 +1116,10 @@ export class Ch01DormScene extends UIScene {
               ? PLAYER_HEAD_OFFSET
               : CH01_SIT_HEAD_OFFSET,
           }),
-      ...(wakeStart
+      ...(this.evening
+        ? { spawn: { at: this.evening === 'afterYangxin' ? DORM_DESK_SEAT : DORM_BEDSIDE, facing: 'right' as const },
+            sitting: this.evening === 'afterYangxin' }
+        : wakeStart
         ? // 战后回来：进场就坐在房间中心，不是先站着再瞬移坐下。
           { spawn: { at: CH01_SIT_TILE, facing: 'right' as const }, sitting: true }
         : // 开局站在书桌下方、靠左侧床的一侧。
@@ -1133,6 +1152,11 @@ export class Ch01DormScene extends UIScene {
         .setAlpha(wakeStart ? 1 : 0)
         .setVisible(wakeStart);
       if (wakeStart) this.startXiaobaiBob();
+      if (this.evening) {
+        const desk = tileCenter(this.room, ...DORM_DESK_LIGHT);
+        this.xiaobai.setPosition(desk.x, desk.y).setVisible(true).setAlpha(1);
+        this.startXiaobaiBob();
+      }
     }
 
     this.highlightRing = this.add
@@ -1368,6 +1392,18 @@ export class Ch01DormScene extends UIScene {
   }
 
   private updateNear(): void {
+    if (this.flow?.state.phase === 'yangxinDone') {
+      const zheng = this.canOpenQuests() && this.player ? this.findPrepZheng(this.player.position) : null;
+      this.near = zheng;
+      this.interactAvailable.value = !!zheng;
+      this.interactLabel.value = interactHint(zheng ? YANGXIN_DORM_CARD.replay : '交互');
+      this.highlightRing?.setVisible(!!zheng);
+      if (zheng) {
+        const at = interactableCenter(this.room, zheng);
+        this.highlightRing?.setPosition(at.x, at.y + 18);
+      }
+      return;
+    }
     if (this.flow?.state.phase === 'prep') {
       this.updateNearPrep();
       this.syncPrepMarkers();
@@ -1503,7 +1539,7 @@ export class Ch01DormScene extends UIScene {
   /** 自由活动：正常探索 + 命名之后的准备阶段（两段都能走动）。 */
   private isFreeRoam(): boolean {
     const phase = this.flow?.state.phase;
-    return phase === 'explore' || phase === 'prep';
+    return phase === 'explore' || phase === 'prep' || phase === 'yangxinDone';
   }
 
   private onInteractKey(event: KeyboardEvent): void {
@@ -1591,6 +1627,11 @@ export class Ch01DormScene extends UIScene {
       this.advanceDialogue();
       return;
     }
+    if (this.flow.state.phase === 'yangxinDone' && this.near?.id === 'zheng') {
+      this.transitioning = true;
+      this.scene.restart({ resume: 'afterYangxin', preview: this.preview, seed: this.seed, run: this.bag.read() });
+      return;
+    }
     if (this.flow.state.phase === 'prep') {
       if (this.near || this.nearPrepZheng || this.nearXiaobai) audioDirector.action('interact');
       if (this.near) {
@@ -1670,6 +1711,9 @@ export class Ch01DormScene extends UIScene {
             this.startPhoneCutscene(event.lines);
           } else if (event.nodeId === 'after') {
             this.startAfterScript(event.lines);
+          } else if (event.nodeId === 'afterYangxin') {
+            saveProgress('yangxin.after', { preview: this.preview });
+            this.startDialogue(event.lines);
           } else {
             // 手机对白必须在坐姿下说：CG 已经放过的重入路径（或素材缺失）也要先钉构图。
             if (event.nodeId === 'phone') this.applyCompositionNow(CH01_DREAM_ENTRY_PERFORMANCE);
@@ -2435,7 +2479,56 @@ export class Ch01DormScene extends UIScene {
     this.handleDialogueEvents(this.dialogue.requestAdvance());
   }
 
+  /** 梦话播完才演起身。跳过时直接调用同一个收尾，不重放床边台词。 */
+  private walkToSleepingZheng(): void {
+    this.roomView?.setChairVisible(true);
+    this.startPerformance(DORM_BEDSIDE_WALK, () => {
+      this.stopWalkTween();
+      this.player?.setSitting(false);
+      this.player?.moveTo(tileCenter(this.room, ...DORM_BEDSIDE), 'right', false, 0);
+      this.roomView?.tuckIn(!this.reduced);
+      audioDirector.playSfxAt(PALACE_ASSET_KEYS.sfx.cloth, { volume: 0.32 });
+      this.startPerformance({ id: 'bedside', steps: [{ kind: 'wait', ms: 650, reducedMs: 100 }] },
+        () => this.startDialogue(YANGXIN_DORM_BEDSIDE));
+    });
+  }
+
+  private finishEpilogue(): void {
+    if (this.flow.state.phase !== 'afterYangxin') return;
+    this.stopSnore();
+    this.evening = 'yangxinDone';
+    this.roomView?.setChairVisible(true);
+    this.roomView?.tuckIn(false);
+    this.player?.setSitting(false);
+    this.player?.moveTo(tileCenter(this.room, ...DORM_BEDSIDE), 'right', false, 0);
+    this.ended = true;
+    this.cardActive.value = true;
+    this.handleEvents(this.flow.nodeCompleted());
+    this.syncControls();
+    this.openEpilogueCard();
+  }
+
+  private openEpilogueCard(): void {
+    const saved = this.preview || saveProgress('yangxin.done');
+    if (saved) audioDirector.playSfxAt(CH01_ASSET_KEYS.audio.chapterChime, { volume: 0.38 });
+    const run = this.lifecycle.runId;
+    const stay = () => {
+      if (!this.lifecycle.isLive(run)) return;
+      this.ended = false;
+      this.cardActive.value = false;
+      this.syncControls();
+    };
+    openDormEpilogueCard(this.mvvm, {
+      ...(!saved ? { onRetry: () => this.openEpilogueCard() } : {}),
+      onStay: stay,
+      onTitle: () => {
+        void enterModule(this, 'title').then(result => { if (!result.ok) stay(); }).catch(stay);
+      },
+    });
+  }
+
   private finishDialogue(): void {
+    const walkToBed = this.dialogue?.isComplete && this.dialogueLines === YANGXIN_DORM_REVIEW;
     this.cancelAutoAdvance();
     // 光雾运算（表现型）不管自然播完还是跳过，图层都必须收干净。
     this.namingFx?.destroy();
@@ -2447,6 +2540,13 @@ export class Ch01DormScene extends UIScene {
     // - 自然过完时游标已在末尾，这里什么也不做（行为与改动前一致）；
     // - 放在 `nodeCompleted()` 之前，节点完成事件自己再切曲时以后者为准。
     this.flushStateCues();
+    if (this.flow.state.phase === 'afterYangxin') {
+      this.dialogue = null;
+      this.clearDialoguePanel();
+      if (walkToBed) this.walkToSleepingZheng();
+      else this.finishEpilogue();
+      return;
+    }
     // 黑屏是表现型（跳过不补演），但「已经黑掉的画面」必须收尾：
     // 否则跳过收尾段会把结束卡/下一节压在黑屏上。
     // 先清趴姿再撤黑屏：`setBlackout(false)` 会让压迫演出收尾（小白落点查 proneSprite），
@@ -2691,6 +2791,9 @@ export class Ch01DormScene extends UIScene {
       freeRoam: this.isFreeRoam(),
       objective: this.objective.value,
       dialogueOpen: this.dialogue !== null,
+      epilogueCard: this.ended && this.flow?.state.phase === 'yangxinDone',
+      dialogueLine: this.dialogue?.currentLine?.text ?? null,
+      sitting: this.player?.isSitting ?? false,
       cardVisible: this.cardVisible,
       performing: this.performing,
       quests: this.questViews.map((quest) => ({
@@ -2762,7 +2865,7 @@ export class Ch01DormScene extends UIScene {
       // 任务面板同理：开着时不能在世界里走动。
       this.questPanel?.open !== true;
     this.joystick?.setEnabled(canExplore);
-    if (canExplore) this.startExploreAudio();
+    if (canExplore && !this.evening) this.startExploreAudio();
     this.updateNear();
   }
 
@@ -2807,6 +2910,11 @@ export class Ch01DormScene extends UIScene {
    * `applyStateCueAt()` / `flushStateCues()`，分类见 `DIALOGUE_CUE_KINDS`。
    */
   private applyLineCue(line: DialogueLine): void {
+    if (this.flow.state.phase === 'afterYangxin' && line.portraitEmotion === 'sleeping') {
+      this.stopSnore();
+      this.roomView?.stir(this.reduced);
+      audioDirector.playSfxAt(PALACE_ASSET_KEYS.sfx.cloth, { volume: 0.34 });
+    }
     // 黑屏与一次性音效都是**表现型**：只有这一行真的被看见才执行，跳过不补播。
     // （黑屏的「恢复」另外由 `finishDialogue()` 无条件兜底，见 `setBlackout`。）
     // 压迫解除这一行：先确保趴姿已建（快点时 480ms 还没到），小白才有力气落到「趴着的头」旁边。
@@ -3950,7 +4058,7 @@ export class Ch01DormScene extends UIScene {
     this.cancelAutoAdvance();
     const run = this.bag.read();
     const step = this.guideStep;
-    const guideItemId = settings.dormHints ? this.guide.item(run) : undefined;
+    const guideItemId = settings.dormHints && !this.evening ? this.guide.item(run) : undefined;
     this.showGuide(null);
     this.menuModal = openGameMenu(this.mvvm, {
       preview: this.preview,
@@ -4014,8 +4122,9 @@ export class Ch01DormScene extends UIScene {
       // 准备阶段（命名后、还没跟小白开口）也允许存档：用 flags 记 phase，
       // 检查点落 `dorm.after`，标题「继续游戏」回到战后而不是寝室开头。
       ...(flow.state.phase === 'prep' ? { checkpoint: 'dorm.after' as const } : {}),
-      flags: flow.state.phase === 'prep' ? { prep: true } : {},
-      run: loadRunState(),
+      ...(flow.state.phase === 'yangxinDone' ? { checkpoint: 'yangxin.done' as const } : {}),
+      flags: flow.state.phase === 'prep' ? { prep: true } : flow.state.phase === 'yangxinDone' ? { yangxinDone: true } : {},
+      run: this.bag.read(),
     });
     return writeSlot(save);
   }

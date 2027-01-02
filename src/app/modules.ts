@@ -1,5 +1,6 @@
 import type { BundleId } from '../assets/types';
 import { SCENE_KEYS, type SceneKey } from './scene-keys';
+import { YANGXIN_STAGE_REQUIRES } from '../maps/ch01-yangxin/assets';
 
 /** 场景门禁同时服务普通场景与独立战斗场景。 */
 export type ModuleKind = 'scene' | 'battle';
@@ -14,6 +15,8 @@ export type ModuleId =
   | 'ch01Palace'
   | 'ch01Cining'
   | 'ch01Kunning'
+  | 'ch01Yangxin'
+  | 'battleYangxin'
   | 'battleCh01'
   | 'battleKitchen'
   | 'battleCining'
@@ -226,5 +229,18 @@ export const MODULES: Record<ModuleId, GameModule> = {
       'battle.kunning',
     ],
     gate: { title: '正在进入坤宁宫 · 遭遇' },
+  },
+  ch01Yangxin: {
+    id: 'ch01Yangxin', kind: 'scene', sceneKey: SCENE_KEYS.ch01Yangxin,
+    requires: YANGXIN_STAGE_REQUIRES,
+    gate: { title: '正在进入养心殿' },
+  },
+  battleYangxin: {
+    id: 'battleYangxin', kind: 'battle', sceneKey: SCENE_KEYS.battleCh01,
+    requires: [
+      'core', 'ch01.portraits', 'cutscene.ch01palace', 'battle.common', 'battle.kitchen',
+      'ch01.bgm', 'audio.yangxin', 'battle.yangxin',
+    ],
+    gate: { title: '正在进入丹陛玉院' },
   },
 };

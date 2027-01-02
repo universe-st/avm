@@ -90,9 +90,9 @@ afterEach(() => {
 
 describe('MAP_REGISTRY 内置三图元数据', () => {
   it('三条地图已登记且顺序为 kitchen → cining → kunning', () => {
-    expect(listMaps().map((def) => def.id)).toEqual(['kitchen', 'cining', 'kunning']);
-    expect([...MAP_REGISTRY.keys()]).toEqual(['kitchen', 'cining', 'kunning']);
-    expect(MAP_REGISTRY.size).toBe(3);
+    expect(listMaps().map((def) => def.id)).toEqual(['kitchen', 'cining', 'kunning', 'yangxin']);
+    expect([...MAP_REGISTRY.keys()]).toEqual(['kitchen', 'cining', 'kunning', 'yangxin']);
+    expect(MAP_REGISTRY.size).toBe(4);
   });
 
   it('kitchen 元数据正确', () => {
@@ -290,7 +290,7 @@ describe('注册表重复注册与隔离', () => {
     registerMap(baseMapDef({ id: 'temp-map-2' }));
     registerFeature(makeTestFeature('temp-feature-2'));
     resetExploreRegistry();
-    expect(listMaps().map((def) => def.id)).toEqual(['kitchen', 'cining', 'kunning']);
+    expect(listMaps().map((def) => def.id)).toEqual(['kitchen', 'cining', 'kunning', 'yangxin']);
     expect(listFeatures().map((feature) => feature.id)).toEqual([...BUILTIN_FEATURE_IDS]);
     expect(listUi()).toEqual([]);
     expect(getFeature('temp-feature-2')).toBeUndefined();

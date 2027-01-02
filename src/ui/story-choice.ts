@@ -129,6 +129,8 @@ export function openStoryChoice(mvvm: MVVMPlugin, options: StoryChoiceOptions): 
             Button(item.label, {
               variant: 'secondary',
               size: 'md',
+              // 按钮不自动折行；仅剧本明确分行时给每行留足字高，短选项沿用主题。
+              ...(item.label.includes('\n') ? { height: 32 + item.label.split('\n').length * 44 } : {}),
               onClick: () => pick(item.id),
             });
           }

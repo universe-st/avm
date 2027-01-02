@@ -1,6 +1,14 @@
 import { hashSeed, mulberry32, randomInt } from '../dev/random';
 import { CHIP_ITEM_ID, ITEM_DEFS, type ItemId } from './items';
 import { addItem, itemCount, type RunStateV1 } from './run-state';
+import { addFragments, fragmentCount, fragmentName } from './fragments';
+
+/** 指定后不再抽随机零食；芯片仍由 chest.chips 唯一定义。 */
+export interface FixedChestLoot {
+  readonly item?: Exclude<ItemId, 'chip' | 'phone'>;
+  readonly fragment?: string;
+  readonly count: number;
+}
 
 /**
  * 宝箱奖励的公共口径（御膳房 / 慈宁宫共用）。
@@ -44,24 +52,34 @@ export function grantChestRewards(
   id: string,
   chips: number,
   seed = run.chestSeed ?? 0,
+  fixed?: FixedChestLoot,
 ): ChestResult {
-  const extra = chestExtra(seed, id);
-  const rewards: ChestReward[] = [{ id: CHIP_ITEM_ID, count: chips }];
-  if (extra) rewards.push({ id: extra, count: 1 });
+  const extra = fixed ? fixed.item : chestExtra(seed, id);
+  const rewards: ChestReward[] = chips > 0 ? [{ id: CHIP_ITEM_ID, count: chips }] : [];
+  if (extra) rewards.push({ id: extra, count: fixed?.count ?? 1 });
   let next = run;
+  const labels: string[] = [];
+  if (fixed?.fragment) {
+    const fragments = addFragments(run.fragments, fixed.fragment, fixed.count);
+    const name = fragmentName(fixed.fragment);
+    if (fragmentCount(fragments, fixed.fragment) - fragmentCount(run.fragments, fixed.fragment) !== fixed.count) {
+      return { ok: false, message: `${name}将超上限，请先合成` };
+    }
+    labels.push(`${name} ×${fixed.count}`);
+    next = { ...next, fragments };
+  }
   for (const reward of rewards) {
     next = addItem(next, reward.id, reward.count);
     if (itemCount(next, reward.id) - itemCount(run, reward.id) !== reward.count) {
       const action = reward.id === CHIP_ITEM_ID ? '请先兑换' : '请先腾出容量';
       return { ok: false, message: `${ITEM_DEFS[reward.id].name}将超上限，${action}` };
     }
+    labels.push(`${ITEM_DEFS[reward.id].name} ×${reward.count}`);
   }
   return {
     ok: true,
     run: next,
-    message:
-      '获得 ' +
-      rewards.map((reward) => `${ITEM_DEFS[reward.id].name} ×${reward.count}`).join(' · '),
+    message: '获得 ' + labels.join(' · '),
     rewards,
   };
 }

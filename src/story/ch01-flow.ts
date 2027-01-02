@@ -10,6 +10,7 @@ import {
   type Ch01NodeId,
 } from './ch01-dorm';
 import type { DialogueLine } from './dialogue';
+import { YANGXIN_DORM_CARD } from './ch01-dorm-yangxin';
 
 /**
  * 第一章第一节的纯状态机。
@@ -25,6 +26,8 @@ export const CH01_PHASES = [
   'battle',
   'after',
   'prep',
+  'afterYangxin',
+  'yangxinDone',
   'complete',
 ] as const;
 
@@ -91,7 +94,7 @@ export interface Ch01FlowOptions {
    * - `explore`：标题「继续游戏」回到寝室自由探索；
    * - `complete`：直接结束卡。
    */
-  readonly resume?: 'start' | 'afterBattle' | 'explore' | 'complete';
+  readonly resume?: 'start' | Ch01ResumeData['resume'];
   /** 舞台预览的 phase 参数；未知值回退 opening。 */
   readonly previewPhase?: string;
   /**
@@ -110,6 +113,7 @@ export const CH01_PREVIEW_PHASES = [
   'after',
   'dark',
   'naming',
+  'afterYangxin',
   'complete',
 ] as const;
 export type Ch01PreviewPhase = (typeof CH01_PREVIEW_PHASES)[number];
@@ -121,6 +125,7 @@ export type Ch01PreviewPhase = (typeof CH01_PREVIEW_PHASES)[number];
  * （坐姿/存档检查点/准备阶段）都复用 after，不需要第二套节点。
  */
 export function normalizeCh01PreviewPhase(value: string | undefined): Ch01PreviewPhase {
+  if (value === 'afterYangxin') return value;
   if (value === 'explore' || value === 'after' || value === 'complete') return value;
   if (value === 'dark' || value === 'naming') return 'after';
   return 'opening';
@@ -133,7 +138,7 @@ export class Ch01Flow {
   private phoneFound = false;
   private currentNodeId: Ch01NodeId | null = null;
   private started = false;
-  private readonly initialPhase: Ch01PreviewPhase;
+  private readonly initialPhase: Ch01PreviewPhase | 'yangxinDone';
   /** 读档快照；非空时 `start()` 走快照分支，忽略 `initialPhase` 的默认目标。 */
   private readonly resumeSnapshot: Ch01FlowSnapshot | null;
 
@@ -147,6 +152,8 @@ export class Ch01Flow {
           : this.resumeSnapshot.phase === 'complete'
             ? 'complete'
             : 'explore';
+    } else if (options.resume === 'afterYangxin' || options.resume === 'yangxinDone') {
+      this.initialPhase = options.resume;
     } else if (options.resume === 'afterBattle') {
       this.initialPhase = 'after';
     } else if (options.resume === 'explore') {
@@ -191,6 +198,7 @@ export class Ch01Flow {
    * 保证一定能落到一个可玩局面。
    */
   private startFromSnapshot(snapshot: Ch01FlowSnapshot): Ch01Event[] {
+    if (snapshot.phase === 'yangxinDone') return this.enterEvening('yangxinDone');
     this.talkedZheng = snapshot.talkedZheng;
     this.phoneFound = snapshot.phoneFound;
     this.objectiveValue = snapshot.objective;
@@ -221,6 +229,9 @@ export class Ch01Flow {
     this.started = true;
 
     if (this.resumeSnapshot) return this.startFromSnapshot(this.resumeSnapshot);
+    if (this.initialPhase === 'afterYangxin' || this.initialPhase === 'yangxinDone') {
+      return this.enterEvening(this.initialPhase);
+    }
 
     if (this.initialPhase === 'complete') {
       this.phase = 'complete';
@@ -278,6 +289,8 @@ export class Ch01Flow {
     if (this.currentNodeId === null) return [];
     const node: Ch01Node = CH01_NODES[this.currentNodeId];
     this.currentNodeId = null;
+
+    if (node.id === 'afterYangxin') return this.enterEvening('yangxinDone');
 
     const events: Ch01Event[] = [];
     if (node.objective !== undefined) {
@@ -339,6 +352,17 @@ export class Ch01Flow {
     return this.enterNode('after');
   }
 
+  /** 读档、继续、正常播完与跳过共享暮色寝室；不重新开放首节交互。 */
+  private enterEvening(phase: 'afterYangxin' | 'yangxinDone'): Ch01Event[] {
+    this.phase = phase;
+    this.talkedZheng = true;
+    this.phoneFound = true;
+    this.objectiveValue = phase === 'afterYangxin' ? YANGXIN_DORM_CARD.review : YANGXIN_DORM_CARD.rest;
+    const events: Ch01Event[] = [{ type: 'objective', text: this.objectiveValue }];
+    if (phase === 'afterYangxin') events.push(...this.enterNode('afterYangxin'));
+    return events;
+  }
+
   private enterNode(nodeId: Ch01NodeId): Ch01Event[] {
     const node = CH01_NODES[nodeId];
     this.currentNodeId = nodeId;
@@ -365,13 +389,13 @@ export class Ch01Flow {
 }
 
 /** 战斗/继续游戏通过 payload 回来时使用。 */
-export type Ch01ResumeData = { readonly resume: 'afterBattle' | 'explore' | 'complete' };
+export type Ch01ResumeData = { readonly resume: 'afterBattle' | 'explore' | 'complete' | 'afterYangxin' | 'yangxinDone' };
 
 export function isCh01ResumeData(value: unknown): value is Ch01ResumeData {
   return (
     value !== null &&
     typeof value === 'object' &&
-    ['afterBattle', 'explore', 'complete'].includes(
+    ['afterBattle', 'explore', 'complete', 'afterYangxin', 'yangxinDone'].includes(
       String((value as { resume?: unknown }).resume),
     )
   );

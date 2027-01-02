@@ -149,8 +149,10 @@ describe('继续游戏的目标映射', () => {
       'kitchen.done': { module: 'ch01Cining', resume: 'explore' },
       'cining.explore': { module: 'ch01Cining', resume: 'explore' },
       'kunning.explore': { module: 'ch01Kunning', resume: 'explore' },
-      // 6-A 结束卡「第一章 · 第四节 完」关闭后仍回坤宁宫探索。
-      'kunning.done': { module: 'ch01Kunning', resume: 'explore' },
+      'kunning.done': { module: 'ch01Yangxin', resume: 'explore' },
+      'yangxin.explore': { module: 'ch01Yangxin', resume: 'explore' },
+      'yangxin.after': { module: 'ch01Dorm', resume: 'afterYangxin' },
+      'yangxin.done': { module: 'ch01Dorm', resume: 'yangxinDone' },
     };
     for (const checkpoint of CHECKPOINTS) {
       const destination = continueDestination(checkpoint);

@@ -37,6 +37,11 @@ import { keyDoorFeature } from './puzzles/key-door';
 import { lionRotationFeature } from './puzzles/lion-rotation';
 import { lionWaterwayFeature } from './puzzles/lion-waterway';
 import { mirrorDoorFeature } from './puzzles/mirror-door';
+import { scrutinyPatrolFeature } from './enemies/scrutiny';
+import { storySequenceFeature } from './story-sequence';
+import type { FixedChestLoot } from '../../rpg/chest-rewards';
+import { isItemId } from '../../rpg/items';
+import { isFragmentId } from '../../rpg/fragments';
 
 // ---------------------------------------------------------------------------
 // 配置解析小工具
@@ -328,6 +333,7 @@ export const enemiesFeature: ExploreFeature<EnemiesFeatureConfig> = {
  * `id` 非空唯一、`at` 是 tile 坐标的 [列, 行] 两个有限数、`chips` 是非负有限数、`label` 可选非空字符串。
  */
 export interface ChestDef {
+  readonly fixed?: FixedChestLoot;
   readonly id: string;
   readonly at: readonly [number, number];
   readonly chips: number;
@@ -377,7 +383,22 @@ function parseChestDefs(raw: unknown): readonly ChestDef[] {
       }
       label = entry.label;
     }
-    return { id, at, chips, ...(label === undefined ? {} : { label }) };
+    let fixed: FixedChestLoot | undefined;
+    if (entry.fixed !== undefined) {
+      const { item, fragment, count } = configObject(entry.fixed, `${p}.fixed`);
+      if (typeof count !== 'number' || !Number.isInteger(count) || count < 1 || count > 99 || !Number.isInteger(chips)) {
+        throw new Error(`${p}.fixed: 数量必须为 1–99 整数，碎屑必须为整数`);
+      }
+      if (item !== undefined && (!isItemId(String(item)) || typeof item !== 'string' || item === 'chip' || item === 'phone')) {
+        throw new Error(`${p}.fixed: 非法补给`);
+      }
+      if (fragment !== undefined && (typeof fragment !== 'string' || !isFragmentId(fragment))) {
+        throw new Error(`${p}.fixed: 非法碎片`);
+      }
+      if (item === undefined && fragment === undefined && chips === 0) throw new Error(`${p}.fixed: 不得为空箱`);
+      fixed = { count, ...(item === undefined ? {} : { item }), ...(fragment === undefined ? {} : { fragment }) } as FixedChestLoot;
+    }
+    return { id, at, chips, ...(label === undefined ? {} : { label }), ...(fixed ? { fixed } : {}) };
   });
 }
 
@@ -632,6 +653,8 @@ export const BUILTIN_FEATURES: readonly ExploreFeature<any>[] = [
   followNpcFeature,
   timedResponseFeature,
   tutorialStepsFeature,
+  scrutinyPatrolFeature,
+  storySequenceFeature,
 ];
 
 /** 内置 feature id 列表（顺序同 `BUILTIN_FEATURES`）。 */

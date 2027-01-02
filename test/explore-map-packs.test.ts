@@ -344,8 +344,8 @@ describe('三张地图数据包（src/maps）', () => {
   );
 
   it('registry 返回的就是三张真实数据包，不再是占位 room', () => {
-    expect(listMaps().map((def) => def.id)).toEqual(['kitchen', 'cining', 'kunning']);
-    expect(MAP_REGISTRY.size).toBe(3);
+    expect(listMaps().map((def) => def.id)).toEqual(['kitchen', 'cining', 'kunning', 'yangxin']);
+    expect(MAP_REGISTRY.size).toBe(4);
     expect(getMap('kitchen')).toBe(KITCHEN_MAP_DEF);
     expect(getMap('cining')).toBe(CINING_MAP_DEF);
     expect(getMap('kunning')).toBe(KUNNING_MAP_DEF);
@@ -353,14 +353,13 @@ describe('三张地图数据包（src/maps）', () => {
     expect(CINING_MAP_DEF.room.id).toBe('ch01.cining');
     expect(KUNNING_MAP_DEF.room.id).toBe('ch01.kunning');
     for (const def of BUILTIN_MAPS) {
-      expect(def.room.size).toEqual([
-        def.id === 'kitchen' ? 32 : def.id === 'cining' ? 48 : 64,
-        def.id === 'kitchen' ? 64 : def.id === 'cining' ? 72 : 88,
-      ]);
+      expect(def.room.size).toEqual(new Map([
+        ['kitchen', [32, 64]], ['cining', [48, 72]], ['kunning', [64, 88]], ['yangxin', [40, 56]],
+      ]).get(def.id));
       expect(def.room.tileSize).toBe(96);
       expect(def.room.spawn).toBeDefined();
     }
-    expect(BUILTIN_MAPS.map((def) => def.id)).toEqual(['kitchen', 'cining', 'kunning']);
+    expect(BUILTIN_MAPS.map((def) => def.id)).toEqual(['kitchen', 'cining', 'kunning', 'yangxin']);
     expect(BUILTIN_MAP_BY_ID.kunning).toBe(KUNNING_MAP_DEF);
     expect(BUILTIN_MAP_BY_ID.cining).toBe(CINING_MAP_DEF);
     expect(BUILTIN_MAP_BY_ID.kitchen).toBe(KITCHEN_MAP_DEF);
@@ -371,7 +370,7 @@ describe('三张地图数据包（src/maps）', () => {
     const returned = registerBuiltinMaps((def) => {
       seen.push(def.id);
     });
-    expect(seen).toEqual(['kitchen', 'cining', 'kunning']);
+    expect(seen).toEqual(['kitchen', 'cining', 'kunning', 'yangxin']);
     expect(returned).toBe(BUILTIN_MAPS);
   });
 
@@ -1087,7 +1086,7 @@ describe('ch01-kunning 数据包真实数据', () => {
     expect(JSON.stringify(faceBoss?.when)).toContain('"computed":"lionsAligned"');
     const completed = KUNNING_GUIDE.stages.find((stage) => stage.id === 'completed');
     expect(completed?.objective).toBe(KUNNING_OBJECTIVES.done);
-    expect(completed?.target).toEqual({ point: 'ciningReturn' });
+    expect(completed?.target).toEqual({ point: 'yangxinGate' });
     const borrow = KUNNING_GUIDE.stages.find((stage) => stage.id === 'borrow-disguise');
     expect(borrow?.target).toEqual({ point: 'yangxinDisguise' });
     for (const stage of KUNNING_GUIDE.stages) {
@@ -1170,13 +1169,15 @@ describe('builtin 能力目录', () => {
       'follow-npc',
       'timed-response',
       'tutorial-steps',
+      'scrutiny-patrol',
+      'story-sequence',
     ]) {
       expect(ids).toContain(id);
       expect(BUILTIN_FEATURE_BY_ID[id]).toBeDefined();
       expect(getFeature(id)).toBe(BUILTIN_FEATURE_BY_ID[id]);
     }
     expect(new Set(ids).size).toBe(BUILTIN_FEATURES.length);
-    expect(BUILTIN_FEATURES).toHaveLength(17);
+    expect(BUILTIN_FEATURES).toHaveLength(19);
     for (const feature of BUILTIN_FEATURES) {
       expect(typeof feature.parseConfig).toBe('function');
       expect(typeof feature.create).toBe('function');
@@ -1378,7 +1379,7 @@ describe('builtin 能力目录', () => {
     ensureBuiltins();
     ensureBuiltins();
     expect(listFeatures()).toHaveLength(featureCount);
-    expect(MAP_REGISTRY.size).toBe(3);
+    expect(MAP_REGISTRY.size).toBe(4);
 
     expect(() => registerFeature(parseFeatureDef('tutorial-steps'))).toThrow(/重复/);
     expect(() => registerMap(KITCHEN_MAP_DEF)).toThrow(/重复/);
@@ -1403,7 +1404,7 @@ describe('builtin 能力目录', () => {
     resetExploreRegistry();
     expect(getFeature('tutorial-steps')).toBeDefined();
     expect(listFeatures().map((feature) => feature.id)).toEqual([...BUILTIN_FEATURE_IDS]);
-    expect(listMaps().map((def) => def.id)).toEqual(['kitchen', 'cining', 'kunning']);
+    expect(listMaps().map((def) => def.id)).toEqual(['kitchen', 'cining', 'kunning', 'yangxin']);
   });
 
   it('三个实现文件里没有 Phaser 运行时依赖（builtin / registry / maps 可纯 Node import）', async () => {

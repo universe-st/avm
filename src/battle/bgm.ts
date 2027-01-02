@@ -1,5 +1,6 @@
 import type { BgmId } from '../audio/bgm-tracks';
 import { CH01_FIRST_BATTLE_ID } from './data/ch01-first';
+import { CH01_YANGXIN_BATTLE_ID } from './data/yangxin-battle';
 import {
   CH01_KUNNING_BATTLE_ID,
   CH01_KUNNING_BOSS_BATTLE_ID,
@@ -25,6 +26,7 @@ export interface BattleBgmSetup {
  * **不写 `SCENE_BGM`、不 `bindScene`**——否则其它战斗（御膳房正面开打、慈宁宫、沙盒）也会被改掉。
  */
 export function battleEntryBgmId(setup: BattleBgmSetup): BgmId | undefined {
+  if (setup.id === CH01_YANGXIN_BATTLE_ID) return 'ch01EliteChu';
   if (setup.id === CH01_FIRST_BATTLE_ID) return 'ch01Dream';
   if (setup.id === CH01_KUNNING_BOSS_BATTLE_ID) return 'ch01KunningBoss';
   // 其余坤宁宫战斗（普通遭遇 / 突围）沿用场景绑定《刺王杀驾》，不被追击入口曲覆盖。

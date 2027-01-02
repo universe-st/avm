@@ -746,7 +746,9 @@ export interface DataMapTriggerDispatchEffects {
   /** 当前是否已有对话占用（占用时 play-script 不能启动）。 */
   readonly dialogueBusy?: boolean;
   /** 尝试启动一段剧本；返回 true 表示已成功启动（或纯 cue 剧本已执行完）。 */
-  playScript(scriptId: string): boolean;
+  playScript(scriptId: string, done?: () => void): boolean;
+  /** 串行动作结束后持久化 once。旧同步动作仍由发起方消费 persistedOnce。 */
+  commitOnce?(): void;
   /** 执行非 play-script 动作（set-state / teleport / notify / battle / ending-card）。 */
   executeAction(action: TriggerActionDef): void;
 }
@@ -806,6 +808,23 @@ export function dispatchDataMapTrigger(
   let playedScript = false;
   for (const action of actions) {
     if (action.type === 'play-script') {
+      if (action.waitForEnd) {
+        // 只在完成后写持久化标记：演出中断时重进仍能再次尝试。自然结束与跳过共用回调。
+        const remaining = actions.slice(actions.indexOf(action) + 1);
+        let finished = false;
+        const done = (): void => {
+          if (finished) return;
+          finished = true;
+          for (const step of remaining) effects.executeAction(step);
+          if (rule.once) {
+            markDataMapTriggerPersisted(state, rule.id);
+            effects.commitOnce?.();
+          }
+        };
+        if (!effects.playScript(action.script, done)) return fail(`剧本 "${action.script}" 启动失败`);
+        markTriggerFired(rule, engine.state, nowMs);
+        return { fired: true, playedScript: true, persistedOnce: false, error: null };
+      }
       if (!effects.playScript(action.script)) {
         return fail(`剧本 "${action.script}" 启动失败`, playedScript);
       }
@@ -979,7 +998,7 @@ export function dataMapAreaMapSignature(view: DataMapAreaMapView): string {
 // FieldGarden 运行时配置（地形块；其余高级表现暂未映射）
 // ---------------------------------------------------------------------------
 
-/** 由 `ExploreMapDef.garden` 构造 `FieldGarden` 的运行时配置（当前映射 `tiles` → 地形块）。 */
+/** 地图只提供景物数据，格网、更新顺序、节流由宿主统一派生。 */
 export function buildDataMapFieldGardenDef(def: ExploreMapDef, room: RoomDef): FieldGardenDef {
   const blocks = dataMapTerrainBlocks(def, room).map((block) => ({
     key: block.key,
@@ -995,12 +1014,13 @@ export function buildDataMapFieldGardenDef(def: ExploreMapDef, room: RoomDef): F
       rows: room.size[1],
       mapHeight: room.size[1] * room.tileSize,
       dt: { fallbackMs: 16, maxMs: 100 },
-      prePauseSync: [],
-      animateFx: false,
-      fxIntervalMs: 1000,
+      prePauseSync: def.garden.field ? ['standees', 'overhead', 'tree-occlusion', 'koi', 'lotus'] : [],
+      animateFx: def.garden.field !== undefined,
+      fxIntervalMs: def.garden.field ? 50 : 1000,
       fxAccumulate: 'reset',
     },
     terrain: { blocks },
+    ...def.garden.field,
   };
 }
 

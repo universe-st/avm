@@ -224,6 +224,17 @@ export class CiningEnemyActor {
     this.revealValue = reveal;
   }
 
+  /** 深紫执事服差分；累积目击时由查验标记切到红色警示，标签跟随演员雾态。 */
+  setScrutiny(label: string, ratio: number): void {
+    this.sprite.setTint(0x9783df);
+    const alert = ratio >= 1 ? '！' : ratio > 0 ? '？' : '';
+    const text = `${label}${alert}`;
+    if (this.label.text !== text) {
+      this.label.setText(text).setFontSize(26).setStroke('#24152f', 5)
+        .setColor(alert ? '#ff7963' : '#ffe6a0').setAlpha(1);
+    }
+  }
+
   /** 红闪（背刺命中那一拍）。 */
   flash(color = 0xff3b30, ms = 90): void {
     this.sprite.setTint(color);

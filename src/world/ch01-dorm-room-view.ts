@@ -25,8 +25,12 @@ export class Ch01DormRoomView {
   private readonly scene: Phaser.Scene;
   private readonly room: RoomDef;
   private readonly objects: Phaser.GameObjects.GameObject[] = [];
+  private bed: Phaser.GameObjects.Sprite | null = null;
+  private quilt: Phaser.GameObjects.Image | null = null;
+  private zzz: Phaser.GameObjects.Text | null = null;
+  private chair: Phaser.GameObjects.Image | null = null;
 
-  constructor(scene: Phaser.Scene, room: RoomDef, debug = false) {
+  constructor(scene: Phaser.Scene, room: RoomDef, debug = false, evening = false) {
     this.scene = scene;
     this.room = room;
 
@@ -56,18 +60,84 @@ export class Ch01DormRoomView {
     }
 
     this.addSleepingZheng();
-    this.addInteractiveMarkers();
+    this.addInteractiveMarkers(evening);
+    if (evening) {
+      this.addDusk();
+      const key = CH01_ASSET_KEYS.map.chair;
+      if (scene.textures.exists(key)) {
+        const seat = tileCenter(room, 14, 17);
+        this.chair = this.track(scene.add.image(seat.x, seat.y + 4, key)
+          .setOrigin(0.5, 1).setScale(0.58).setDepth(LAYERS.props + 10).setVisible(false));
+      }
+    }
     if (debug) this.drawDebugLayer();
   }
 
-  /** 旧场景兼容：新地图没有独立椅子。 */
-  setChairVisible(_visible: boolean): void {
-    // 新地图的桌椅已经画在整图里。
+  /** 原图里只有书桌；第五节的椅子随带椅坐姿出现，起身后推回桌下。 */
+  setChairVisible(visible: boolean): void {
+    this.chair?.setVisible(visible);
   }
 
   destroy(): void {
     for (const object of this.objects) object.destroy();
     this.objects.length = 0;
+  }
+
+  private addDusk(): void {
+    const { origin, tileSize, size } = this.room;
+    const scale = tileSize / 32;
+    this.track(this.scene.add.rectangle(origin.x, origin.y, size[0] * tileSize, size[1] * tileSize, 0x201b48, 0.28)
+      .setOrigin(0, 0).setDepth(LAYERS.props + 32));
+    // 只点亮寝室源图窗棂里的六块玻璃，不给整面墙盖橘色。
+    for (const x of [360, 462, 564]) {
+      for (const y of [24, 50]) {
+        this.track(this.scene.add.rectangle(origin.x + x * scale, origin.y + y * scale,
+          99 * scale, 22 * scale, y === 24 ? 0xf48172 : 0xffc375, 0.76)
+          .setOrigin(0, 0).setDepth(LAYERS.props + 33));
+      }
+    }
+  }
+
+  /** 6-C 翻身：呼吸与头顶鼾声标记一起暂停。 */
+  stir(reduced: boolean): void {
+    const bed = this.bed;
+    this.zzz?.setVisible(false);
+    if (!bed || reduced) return;
+    bed.anims.pause();
+    this.scene.tweens.add({ targets: bed, y: bed.y - 3, duration: 180, yoyo: true,
+      ease: 'Sine.easeInOut', onComplete: () => bed.anims.resume() });
+  }
+
+  /** 从睡床原帧抠出白色翻边与格纹，床脚固定，只拉高肩头。读档和跳过直接落终态。 */
+  tuckIn(animate: boolean): void {
+    const bed = this.bed;
+    this.zzz?.setVisible(true);
+    if (!bed) return;
+    const key = '__avm.dorm.quilt';
+    if (!this.scene.textures.exists(key)) {
+      const texture = this.scene.textures.createCanvas(key, 288, 356);
+      if (!texture) return;
+      const ctx = texture.context;
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(5, 31);
+      ctx.bezierCurveTo(18, 6, 58, 18, 108, 11);
+      ctx.bezierCurveTo(184, -1, 266, 2, 282, 26);
+      ctx.lineTo(273, 355);
+      ctx.lineTo(16, 355);
+      ctx.closePath();
+      ctx.clip();
+      ctx.drawImage(bed.texture.getSourceImage() as CanvasImageSource, 0, -300);
+      ctx.restore();
+      texture.refresh();
+    }
+    const scale = this.room.tileSize / 32;
+    const quilt = this.quilt ??= this.track(this.scene.add.image(bed.x + 144 * scale, bed.y + 656 * scale, key)
+      .setOrigin(0.5, 1).setScale(scale).setDepth(LAYERS.props + 31));
+    this.scene.tweens.killTweensOf(quilt);
+    const raised = scale * (1 + 27 / 356);
+    if (!animate) quilt.setScale(scale, raised);
+    else this.scene.tweens.add({ targets: quilt, scaleY: raised, duration: 480, ease: 'Sine.easeInOut' });
   }
 
   /** 郑卿睡在北窗下那张床：4 帧呼吸动画。
@@ -100,6 +170,7 @@ export class Ch01DormRoomView {
         .setDisplaySize(this.room.tileSize * 9, this.room.tileSize * 22)
         .setDepth(LAYERS.props + 30),
     );
+    this.bed = sprite;
     sprite.play('ch01.bed_zheng');
   }
 
@@ -108,10 +179,10 @@ export class Ch01DormRoomView {
     return object;
   }
 
-  private addInteractiveMarkers(): void {
+  private addInteractiveMarkers(evening: boolean): void {
     const graphics = this.track(this.scene.add.graphics().setDepth(LAYERS.markers));
     for (const item of this.room.interactables) {
-      if (item.id !== 'zheng' && item.id !== 'phone') continue;
+      if (evening || (item.id !== 'zheng' && item.id !== 'phone')) continue;
       const at = interactableCenter(this.room, item);
       graphics.fillStyle(GOLD, 0.55);
       graphics.fillCircle(at.x + 18, at.y - 14, 3);
@@ -131,6 +202,7 @@ export class Ch01DormRoomView {
         depth: LAYERS.markers + 20,
       }),
     );
+    this.zzz = zzz;
     this.scene.tweens.add({
       targets: zzz,
       y: zzz.y - 8,

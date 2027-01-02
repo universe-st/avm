@@ -1,5 +1,6 @@
 import { CH01_ASSET_KEYS } from '../assets/keys';
 import { CH01_AFTER_INTRO } from './ch01-after';
+import { YANGXIN_DORM_CARD, YANGXIN_DORM_REVIEW } from './ch01-dorm-yangxin';
 import type { Ch01Phase } from './ch01-flow';
 import type { DialogueLine } from './dialogue';
 import type { QuestDef, QuestId, QuestRow } from './quests';
@@ -20,6 +21,7 @@ export type Ch01NodeId =
   | 'phone'
   | 'dream'
   | 'after'
+  | 'afterYangxin'
   | 'complete'
   | 'desk'
   | 'bed'
@@ -138,6 +140,7 @@ export const CH01_WINDOW_LINES_AFTER_ZHENG: readonly DialogueLine[] = [
 ];
 
 export const CH01_NODES: Readonly<Record<Ch01NodeId, Ch01Node>> = {
+  afterYangxin: { id: 'afterYangxin', lines: YANGXIN_DORM_REVIEW },
   intro: {
     id: 'intro',
     lines: [
@@ -397,6 +400,7 @@ export const CH01_QUEST_IDS = {
   after: 'q.dorm.after',
   prepare: 'q.dorm.prepare',
   complete: 'q.dorm.complete',
+  rest: 'q.dorm.rest',
 } as const satisfies Readonly<Record<string, QuestId>>;
 
 export type DormQuestId = (typeof CH01_QUEST_IDS)[keyof typeof CH01_QUEST_IDS];
@@ -409,6 +413,12 @@ export type DormQuestId = (typeof CH01_QUEST_IDS)[keyof typeof CH01_QUEST_IDS];
  * `targetLabel: null`，面板里的追踪按钮置灰（邮件第 3 条：没有明确目标点的任务无法进入追踪）。
  */
 export const DORM_QUESTS: Readonly<Record<DormQuestId, QuestDef>> = {
+  [CH01_QUEST_IDS.rest]: {
+    id: CH01_QUEST_IDS.rest,
+    title: YANGXIN_DORM_CARD.title,
+    detail: YANGXIN_DORM_CARD.rest,
+    targetLabel: null,
+  },
   [CH01_QUEST_IDS.wake]: {
     id: CH01_QUEST_IDS.wake,
     title: '叫醒郑卿',
@@ -474,6 +484,9 @@ export function dormQuestRows(
   phase: Ch01Phase,
   flags: DormQuestFlags,
 ): readonly QuestRow<DormQuestId>[] {
+  if (phase === 'afterYangxin' || phase === 'yangxinDone') {
+    return [{ id: CH01_QUEST_IDS.rest, status: phase === 'yangxinDone' ? 'done' : 'active' }];
+  }
   const wake: QuestRow<DormQuestId> = { id: CH01_QUEST_IDS.wake, status: 'done' };
   const findPhone: QuestRow<DormQuestId> = { id: CH01_QUEST_IDS.findPhone, status: 'done' };
   const listen: QuestRow<DormQuestId> = { id: CH01_QUEST_IDS.listen, status: 'done' };

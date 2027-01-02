@@ -223,8 +223,8 @@ describe('坤宁宫模态包装 · 签名 / 文案 / 宽度 / 间距不变', () 
     expect(KUNNING_ENDING).toContain('bodyPadding: 24,');
     expect(KUNNING_ENDING).toContain('bodyGap: 14,');
     expect(KUNNING_ENDING).toContain("align: 'center',");
-    expect(KUNNING_ENDING).toContain('养心殿尚未开放，后续章节待续。');
-    expect(KUNNING_ENDING).toContain('坤宁宫已探索完成。你可以继续回走探索、在菜单中随时手动存档，或返回慈宁宫。');
+    expect(KUNNING_ENDING).toContain('偏门已开，第四节预览结束。');
+    expect(KUNNING_ENDING).toContain('正式剧情将进入养心殿。预览不保存进度，可继续探索坤宁宫或返回慈宁宫。');
     expect(KUNNING_ENDING).toContain("label: '继续探索',");
     expect(KUNNING_ENDING).toContain("label: '返回慈宁宫',");
     expect(KUNNING_ENDING).toContain('width: 200,');

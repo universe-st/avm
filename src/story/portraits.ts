@@ -61,6 +61,8 @@ export const SPEAKER_PORTRAITS: Readonly<Record<string, SpeakerPortrait | null>>
   '周全（蒋妃形态）': { key: PORTRAIT_ASSET_KEYS.jiangfei, side: 'right' },
   太监甲: { key: PORTRAIT_ASSET_KEYS.eunuch, side: 'left' },
   太监乙: { key: PORTRAIT_ASSET_KEYS.eunuch, side: 'right' },
+  内廷眼线: { key: PORTRAIT_ASSET_KEYS.scrutiny, side: 'left' },
+  '精英矿工·楚公公': null, // 真身由双锯过场和战斗精灵承载，不能沿用公公的脸。
   金吾卫: { key: PORTRAIT_ASSET_KEYS.shiwei, side: 'right' },
   金吾卫甲: { key: PORTRAIT_ASSET_KEYS.shiwei, side: 'right' },
   金吾卫乙: { key: PORTRAIT_ASSET_KEYS.shiwei, side: 'right' },

@@ -192,7 +192,7 @@ export function standUpFramesFromLayout(
   return Math.min(Math.floor(width / meta.frameWidth), meta.frameCount);
 }
 
-export type PerformanceTimelineId = 'dreamEntry' | 'dreamFlash' | 'wakeUp' | 'getUp';
+export type PerformanceTimelineId = 'dreamEntry' | 'dreamFlash' | 'wakeUp' | 'getUp' | 'bedside';
 
 interface StepTiming {
   /** 正常节奏下这一步占用的时长（ms）。 */

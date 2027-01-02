@@ -19,10 +19,10 @@ const ROOT = process.cwd();
 const read = (file: string): string => readFileSync(resolve(ROOT, file), 'utf8');
 
 /** 顶层引擎与通用 UI 一律禁止出现的地图名（大小写不敏感，含注释）。 */
-const SHARED_LAYER_MAP_LITERAL = /(?:kunning|cining|kitchen)/i;
+const SHARED_LAYER_MAP_LITERAL = /(?:kunning|cining|kitchen|yangxin)/i;
 
 /** 内置地图 id 的测试夹具（仅本测试使用；业务代码不得硬编码第二份）。 */
-const BUILTIN_IDS = ['kitchen', 'cining', 'kunning'] as const;
+const BUILTIN_IDS = ['kitchen', 'cining', 'kunning', 'yangxin'] as const;
 
 function listTsFiles(dir: string): string[] {
   const out: string[] = [];
@@ -344,6 +344,7 @@ const MAP_PACK_ALLOWED_IMPORTS: readonly string[] = [
   'src/map/types',
   'src/map/core/',
   'src/map/rooms/',
+  'src/render/layers',
   // 剧本 / 引导 / 文案数据（src/story 全部纯模块）
   'src/story/',
   // 资源 key 与场景 key 常量

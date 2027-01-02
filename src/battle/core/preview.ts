@@ -15,7 +15,7 @@ import { hashSeed } from '../../dev/random';
  * 和真实流程共用同一个 reducer，所以预览里看到的意图/站位/HP 都是真算出来的，
  * 不是摆拍。预览模式本身不写存档（由场景负责）。
  */
-export type BattlePreviewPhase = 'opening' | 'mid' | 'victory' | 'defeat';
+export type BattlePreviewPhase = 'opening' | 'mid' | 'victory' | 'defeat' | 'extract';
 
 export function buildPreviewState(
   setup: BattleSetup,
@@ -23,6 +23,9 @@ export function buildPreviewState(
   seed = 1,
 ): BattleState {
   if (phase === 'opening') return createBattle(setup, seed);
+  if (phase === 'extract') {
+    return setup.extraction ? drive(setup, seed, () => ({ kind: 'guard' })) : createBattle(setup, seed);
+  }
 
   if (phase === 'mid') {
     if (setup.party[0]!.skills.length === 0) return driveToPlayerTurn(setup, seed);
@@ -205,7 +208,7 @@ function driveToPlayerTurn(setup: BattleSetup, seed: number): BattleState {
   let playerTurns = 0;
 
   for (let guard = 0; guard < 48; guard += 1) {
-    if (state.phase === 'victory' || state.phase === 'defeat') return state;
+    if (state.phase !== 'player' && state.phase !== 'enemy') return state;
 
     // 攻击后的落点选择：预览自动选第一个落点（没有就留在原地）。
     if (state.pendingMove) {
@@ -249,7 +252,7 @@ function drive(
   let state = createBattle(setup, seed);
 
   for (let guard = 0; guard < 240; guard += 1) {
-    if (state.phase === 'victory' || state.phase === 'defeat') return state;
+    if (state.phase !== 'player' && state.phase !== 'enemy') return state;
 
     if (state.pendingMove) {
       const slot = state.pendingMove.slots[0] ?? state.party[0]!.slot;

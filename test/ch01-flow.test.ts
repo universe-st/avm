@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   CH01_PREVIEW_PHASES,
+  type Ch01ResumeData,
   Ch01Flow,
   endCardRestartData,
   isCh01ResumeData,
@@ -195,7 +196,7 @@ describe('Ch01Flow', () => {
   /** 场景 `init()` 的恢复模式判定（与 ch01-dorm-scene 里那行保持一致）。 */
   const resumeModeOf = (
     data: unknown,
-  ): 'start' | 'afterBattle' | 'explore' | 'complete' =>
+  ): 'start' | Ch01ResumeData['resume'] =>
     isCh01ResumeData(data) ? data.resume : 'start';
 
   it('C3 回归：结束卡「重看本节」不会把旧的 resume:complete 带回 restart', () => {

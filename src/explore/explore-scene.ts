@@ -830,7 +830,7 @@ export abstract class ExploreScene<
     if (this.hardPaused()) return false;
     if (this.pendingBattle || this.warping) return false;
     // 进战前把已探索格一起落盘；预览不写盘。
-    this.commitStateNow();
+    if (!this.commitStateNow()) return false;
     this.pendingBattle = this.createBattleLaunch(request);
     return true;
   }
@@ -870,6 +870,7 @@ export abstract class ExploreScene<
       this.setSneak(false);
       return;
     }
+    if (this.sneakSuppressed()) return;
     if (!canStartSneak(this.room, this.player.position)) {
       this.flashSneakHint('贴着墙才能潜行');
       return;
@@ -1364,6 +1365,8 @@ export abstract class ExploreScene<
       this.look.reset();
     }
     this.joystick?.syncEnabled(!blocked);
+    // setEnabled 会重显摇杆，显隐必须在启用态收敛后统一应用。
+    this.setJoystickVisible(!this.warping && !this.expelling && !this.extraOverlayOpen());
   }
 
   /** 目标星标 / 屏幕边缘箭头 + 交互金圈 + 警觉条（攻击锁定反馈归公共控制器）。 */
@@ -1630,7 +1633,7 @@ export abstract class ExploreScene<
       // 开幕演出中由 `cutscene`（先于 `dialogue`/`not-free-roam` 命中）挡住存档：不能把半截演出存成可玩局面。
       phase: 'explore',
       dialogue: this.dialogue !== null,
-      performance: false,
+      performance: this.worldBusy,
       transition: this.warping || this.expelling || this.pendingBattle !== null,
       cutscene: this.openingActive,
       card: false,
@@ -1727,10 +1730,13 @@ export abstract class ExploreScene<
     this.highlightRing?.setVisible(false);
     this.alertBar?.hide();
     this.setJoystickVisible(false);
+    const runId = this.lifecycle.runId;
     this.warp = playDreamWarp(this, {
       reduced: this.reduced,
       onComplete: () => {
+        if (!this.lifecycle.isLive(runId)) return;
         void this.enterBattleScene(launch).catch((error: unknown) => {
+          if (!this.lifecycle.isLive(runId)) return;
           console.warn(`[${this.mapId}] 进入战斗失败`, error);
           this.warping = false;
           this.warp = null;

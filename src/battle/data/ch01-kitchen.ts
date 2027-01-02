@@ -7,6 +7,7 @@ import { CH01_CINING_BATTLE, CH01_CINING_BATTLE_ID } from './ch01-cining';
 import { CH01_KUNNING_GATE_BATTLE, CH01_KUNNING_GATE_BATTLE_ID } from './kunning-gate-battle';
 import { CH01_KUNNING_BOSS_BATTLE, CH01_KUNNING_BOSS_BATTLE_ID } from './kunning-boss-battle';
 import { CH01_KUNNING_BATTLE, CH01_KUNNING_BATTLE_ID } from './kunning-encounter';
+import { CH01_YANGXIN_BATTLE, CH01_YANGXIN_BATTLE_ID } from './yangxin-battle';
 import {
   CH01_KITCHEN_BATTLE_ID,
   CH01_KITCHEN_BATTLE_TITLE,
@@ -52,6 +53,7 @@ export const CH01_KITCHEN_BATTLE: BattleSetup = {
 
 /** 按 id 取遭遇战配置；未知 id 回退到金殿那场必败仗。 */
 export function resolveBattleSetup(encounterId: string | undefined): BattleSetup {
+  if (encounterId === CH01_YANGXIN_BATTLE_ID) return CH01_YANGXIN_BATTLE;
   if (encounterId === CH01_KITCHEN_BATTLE_ID) return CH01_KITCHEN_BATTLE;
   // 慈宁宫遭遇战（2026-12-19 C3）：固定双怪只给舞台预览/单测，正式流程走动态编制
   // （`cining-encounter.ts` 的 `buildCiningEncounter`）。

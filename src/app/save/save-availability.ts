@@ -18,6 +18,7 @@ export type SaveContextModule =
   | 'battleKitchen'
   | 'battleCining'
   | 'battleKunning'
+  | 'battleYangxin'
   | 'title'
   | 'other';
 
@@ -78,10 +79,11 @@ export const SAVE_BLOCK_ORDER: readonly SaveBlockReason[] = [
  * 所以存进去要恢复成「准备阶段」而不是回到寝室开头（见 `flowSnapshotFromSave`）。
  */
 export const FREE_ROAM_PHASES: Readonly<Record<SaveModule, readonly string[]>> = {
-  ch01Dorm: ['explore', 'prep'],
+  ch01Dorm: ['explore', 'prep', 'yangxinDone'],
   ch01Kitchen: ['explore'],
   ch01Cining: ['explore'],
   ch01Kunning: ['explore'],
+  ch01Yangxin: ['explore'],
 };
 
 export function isSaveModuleId(value: string): value is SaveModule {

@@ -1,5 +1,5 @@
 import type { RunStateV1 } from './run-state';
-import { grantChestRewards, type ChestResult } from './chest-rewards';
+import { grantChestRewards, type ChestResult, type FixedChestLoot } from './chest-rewards';
 
 /**
  * 通用宝箱开箱口径（御膳房 / 慈宁宫 / 坤宁宫共用）：
@@ -25,7 +25,7 @@ export interface OpenFieldChestOptions {
 }
 
 /** 一箱的完整开箱：校验 id/重复 → 整箱奖励 → 写已领取标记；任意失败原 `run` 不动。 */
-export function openFieldChest<Chest extends { id: string; chips: number }>(
+export function openFieldChest<Chest extends { id: string; chips: number; fixed?: FixedChestLoot }>(
   run: RunStateV1,
   id: string,
   chests: readonly Chest[],
@@ -35,7 +35,7 @@ export function openFieldChest<Chest extends { id: string; chips: number }>(
   if (!chest || options.isOpened(run, id)) {
     return { ok: false, message: options.unavailableMessage ?? '宝箱不可开启' };
   }
-  const granted = grantChestRewards(run, id, chest.chips, options.seed ?? run.chestSeed ?? 0);
+  const granted = grantChestRewards(run, id, chest.chips, options.seed ?? run.chestSeed ?? 0, chest.fixed);
   if (!granted.ok) return granted;
   return {
     ok: true,

@@ -12,7 +12,7 @@ import {
  *
  * 结构：通用的 `GuideStageDef[]` 声明式阶段表 `KUNNING_GUIDE_STAGES` + `resolveGuidePlan`；
  * 数组顺序即优先级（从高到低）。推进只认「玩家知道了什么」（知识驱动，任意顺序可走通）：
- * 1. `completed` → `completed`（自由探索，指向返回慈宁宫，可选）
+ * 1. `completed` → `completed`（自由探索，指向已放行的偏门）
  * 2. `jiangfeiForm` → `pass-yangxin-as-jiangfei`（以蒋妃的样子去养心殿偏门）
  * 3. `bossDefeated`（未变身）→ `transform-pending`（接过蒋妃样貌的过渡句）
  * 4. `edictClue && aligned` → `face-boss`（四狮引水已成，去正殿内门）
@@ -140,8 +140,8 @@ export const KUNNING_GUIDE_STAGES: readonly GuideStageDef<KunningGuideContext, K
     objective: G.completed,
     questId: 'q.kunning.free-roam',
     questTitle: '坤宁宫 · 自由探索',
-    targetPoint: KUNNING_POINTS.ciningReturn,
-    targetLabel: '返回慈宁宫（可选）',
+    targetPoint: KUNNING_POINTS.yangxinGate,
+    targetLabel: '进入养心殿',
   },
   {
     id: 'pass-yangxin-as-jiangfei',
@@ -329,12 +329,7 @@ export function isKunningGuideDirectionConsistent(plan: KunningGuidePlan): boole
       // 过渡句不含方位词；落点需在前庭中轴附近（默认 [32,50]，可由场景指定续播落点）。
       return Math.abs(x - poolX) <= 4 && y >= poolY - 4 && y <= 60;
     case 'completed':
-      // 指向慈宁宫返回口（南端，非 Boss / 偏门）。
-      return (
-        x === KUNNING_POINTS.ciningReturn[0] &&
-        y === KUNNING_POINTS.ciningReturn[1] &&
-        y > poolY
-      );
+      return x === KUNNING_POINTS.yangxinGate[0] && y === KUNNING_POINTS.yangxinGate[1];
     default:
       return false;
   }

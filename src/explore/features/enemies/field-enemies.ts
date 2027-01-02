@@ -110,6 +110,8 @@ import {
   type YieldReactionState,
 } from './yield';
 import { YieldBubble } from '../../../ui/yield-bubble';
+import { stepScrutiny, type ScrutinyConfig } from './scrutiny';
+import { yieldGreetingHash } from './yield';
 import type { FlowerIdentityConfig } from './flower-identity';
 import type { KeyCarrierConfig } from './key-carrier';
 import type { EchoConfig } from './echo';
@@ -231,6 +233,7 @@ export interface FieldEnemiesConfig<R> {
   readonly respawn?: RespawnConfig;
   readonly storyGuards?: StoryGuardsConfig;
   readonly yield?: YieldConfig;
+  readonly scrutiny?: { readonly config: ScrutinyConfig; readonly onCaught: () => void };
   readonly flowerIdentity?: FlowerIdentityConfig;
   readonly keyCarrier?: KeyCarrierConfig;
   readonly echo?: EchoConfig;
@@ -321,6 +324,7 @@ export class FieldEnemies<R> {
   private readonly events: FieldEnemyEvent<R>[] = [];
   private readonly guards: StoryGuardRuntime[] = [];
   private yieldActive = false;
+  private readonly scrutinyMs = new Map<string, number>();
   private readonly yieldFx = new Map<string, YieldFxRuntime>();
   private respawnCommitAt = 0;
   /**
@@ -343,6 +347,11 @@ export class FieldEnemies<R> {
   constructor(ctx: FieldEnemiesContext<R>, config: FieldEnemiesConfig<R>) {
     this.ctx = ctx;
     this.options = config;
+    if (config.scrutiny) {
+      for (const unit of config.field?.patrols ?? []) {
+        if (unit.role === config.scrutiny.config.role) this.scrutinyMs.set(unit.id, 0);
+      }
+    }
     this.capabilities = resolveEnemyCapabilities(config.field, config);
     this.roomRef = ctx.room;
     this.roomSignatureValue = ciningRoomSignature(ctx.room);
@@ -650,8 +659,9 @@ export class FieldEnemies<R> {
     if (this.graceMs > 0) this.graceMs = Math.max(0, this.graceMs - dt);
 
     if (this.yieldActive) {
-      // 蒋妃形态：巡逻原地让路（不推进 AI、不致警觉、不抓人），接近者跪迎 + 气泡敬语。
+      // 普通单位原地让路；只有点名的查验者仍巡逻，不进入敌对战斗。
       this.exposureState = initialExposure();
+      this.stepScrutinyPatrols(dt);
       this.updateYieldActors(dt);
       this.attackLabelValue = null;
       this.attackStateValue = 'none';
@@ -956,7 +966,9 @@ export class FieldEnemies<R> {
       reveal: entry.actor.reveal,
       cleared: false,
       respawnMs: -1,
-      yielding: this.yieldActive,
+      yielding: this.yieldActive && !this.scrutinyMs.has(entry.spec.id),
+      scrutinyMs: this.scrutinyMs.get(entry.spec.id),
+      frame: entry.actor.spriteFrame,
       texture: entry.actor.textureKey,
       kneeling: entry.actor.isKneeling,
       kneelFacing: entry.actor.kneelFacing,
@@ -2206,6 +2218,18 @@ export class FieldEnemies<R> {
     let drawn = false;
     const hideLive = this.options.hideConesWhileYieldingOrDisguised === true
       && (this.yieldActive || disguiseActive(this.disguise));
+    if (this.yieldActive && this.options.scrutiny) {
+      for (const entry of this.live) {
+        const ms = this.scrutinyMs.get(entry.spec.id);
+        if (ms === undefined || entry.actor.reveal !== 'full') continue;
+        const fraction = ms / this.options.scrutiny.config.thresholdMs;
+        this.drawCone(graphics, entry.unit.position, entry.unit.facingRad,
+          entry.spec.def.vision.fovDeg, entry.spec.def.vision.rangeTiles * this.ctx.room.tileSize,
+          fraction >= 1 ? 0xff2020 : fraction > 0 ? 0xf34621 : 0xc44424,
+          0.18 + fraction * 0.24, 0.75);
+        drawn = true;
+      }
+    }
     if (!hideLive) {
       for (const entry of this.live) {
         if (entry.actor.reveal !== 'full') continue;
@@ -2364,7 +2388,7 @@ export class FieldEnemies<R> {
       this.attackFx.hide();
       if (this.disguised) this.endDisguise(false);
       this.ctx.player.display?.setVisible(false);
-      this.ctx.notify(yieldCfg.notice);
+      if (yieldCfg.notice) this.ctx.notify(yieldCfg.notice);
     } else {
       // 退出蒋妃形态：立即起身、收起气泡，恢复正常巡逻（不再显示任何让路文字）。
       for (const entry of this.live) entry.actor.setKneeling(false);
@@ -2376,11 +2400,43 @@ export class FieldEnemies<R> {
     }
   }
 
+  private stepScrutinyPatrols(dt: number): void {
+    const scrutiny = this.options.scrutiny;
+    if (!scrutiny) return;
+    const target = this.ctx.player.position;
+    let caught = false;
+    for (const entry of this.live) {
+      const previous = this.scrutinyMs.get(entry.spec.id);
+      if (previous === undefined) continue;
+      // PatrolUnit 仅驱动原路线与停顿，不累计普通敌人的警觉、追击或碰撞抓人。
+      entry.unit.update({ player: target, playerVisible: false, playerPosture: 0, dtMs: dt });
+      const ms = this.graceMs > 0 ? 0 : stepScrutiny(previous, {
+        room: this.ctx.room, origin: entry.unit.position, facing: entry.unit.facingRad,
+        vision: entry.spec.def.vision, target, deltaMs: dt,
+      }, scrutiny.config);
+      this.scrutinyMs.set(entry.spec.id, ms);
+      if (ms >= scrutiny.config.thresholdMs) caught = true;
+    }
+    if (caught) {
+      this.coneClock = 100;
+      this.graceMs = 800;
+      scrutiny.onCaught();
+    }
+  }
+
   private updateYieldActors(dt: number): void {
     for (const entry of this.live) {
       entry.actor.sync();
       entry.actor.setReveal(this.revealFor(entry.spec.id, entry.unit.position));
       entry.actor.syncAlertBubble(false);
+      const ms = this.scrutinyMs.get(entry.spec.id);
+      if (ms !== undefined && this.options.scrutiny) {
+        const cfg = this.options.scrutiny.config;
+        entry.actor.setScrutiny(cfg.label, ms / cfg.thresholdMs);
+        entry.actor.updateVisibility(dt);
+        entry.actor.updateAnimation(dt);
+        continue;
+      }
       const key = `live:${entry.spec.id}`;
       const reaction = this.tickYieldNpc(key, entry.spec.id, entry.spec.kind, entry.unit.position, dt);
       entry.actor.setKneeling(reaction.near, yieldFaceRad(entry.unit.position, this.ctx.player.position));
@@ -2402,7 +2458,8 @@ export class FieldEnemies<R> {
     if (!fx && !this.yieldActive) return YIELD_REACTION_IDLE;
     if (!fx) {
       const bubble = new YieldBubble(this.ctx.scene);
-      const greeting = yieldGreetingFor(id, kind);
+      const pool = this.options.scrutiny?.config.greetings[kind];
+      const greeting = pool?.[yieldGreetingHash(id) % pool.length] ?? yieldGreetingFor(id, kind);
       bubble.setGreeting(greeting);
       fx = { bubble, greeting, state: YIELD_REACTION_IDLE, distanceTiles: Number.POSITIVE_INFINITY };
       this.yieldFx.set(key, fx);

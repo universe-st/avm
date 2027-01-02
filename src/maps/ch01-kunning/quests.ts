@@ -17,7 +17,7 @@ import { KUNNING_OBJECTIVES } from '../../story/kunning-text';
 
 /** 阶段 id → 命名点位（全部在 `KUNNING_POINTS` / 默认伪装格里有真值）。 */
 export const KUNNING_GUIDE_TARGET_POINTS: Readonly<Record<KunningGuideKey, string>> = {
-  completed: 'ciningReturn',
+  completed: 'yangxinGate',
   'pass-yangxin-as-jiangfei': 'yangxinGate',
   'transform-pending': 'bossDefeatRespawn',
   'face-boss': 'innerGate',

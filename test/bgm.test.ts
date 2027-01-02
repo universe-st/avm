@@ -240,6 +240,9 @@ describe('「继续游戏」检查点 → BGM（防回归）', () => {
     'cining.explore': 'ch01Outdoor',
     'kunning.explore': 'ch01Outdoor',
     'kunning.done': 'ch01Outdoor',
+    'yangxin.explore': 'ch01Outdoor',
+    'yangxin.after': 'ch01Dorm',
+    'yangxin.done': 'ch01Dorm',
   };
 
   it('每个检查点都有明确的曲目，标题曲绝不会被带进去', () => {
@@ -286,6 +289,21 @@ describe('bgmVolume', () => {
     expect(bgmVolume(false, 2)).toBe(1);
     expect(bgmVolume(false, -1)).toBe(0);
     expect(bgmVolume(false, Number.NaN)).toBe(0);
+  });
+});
+
+describe('养心殿 · 探索、现形与抽离', () => {
+  it('宫苑探索与精英战分开绑定，地图和战斗均加载自己的剧情音频', () => {
+    expect(resolveSceneTrack(SCENE_KEYS.ch01Yangxin)).toEqual(sceneTrack('ch01Outdoor'));
+    const map = collectAssets(MODULES.ch01Yangxin.requires).map((asset) => asset.key);
+    const battle = collectAssets(MODULES.battleYangxin.requires).map((asset) => asset.key);
+    expect(map).toEqual(expect.arrayContaining([
+      BGM_TRACKS.ch01Palace.key, BGM_TRACKS.ch01EliteChu.key,
+      'audio.sfx.yangxin_parry', 'audio.sfx.yangxin_shatter',
+    ]));
+    expect(battle).toEqual(expect.arrayContaining([
+      BGM_TRACKS.ch01EliteChu.key, 'audio.sfx.yangxin_saw', 'audio.sfx.yangxin_extract',
+    ]));
   });
 });
 

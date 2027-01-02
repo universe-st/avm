@@ -12,11 +12,15 @@
  *   `teleport` 动作驱动出口/传送。
  *
  * 约定：**不出现任何具体地图 id / 名称分支**；新地图差异只能来自数据包。
- * 尚未映射进本类的数据包字段：garden 的 overhead/props/water/koi/canopies/lotus/lanterns、
- * 敌人 disguise/respawn/story-guards/yield 等高级能力、`ending-card` 触发动作、战斗场景入口
- * （`enterBattleScene` 在未注入模块解析器时明确报错，不静默吞掉）。
+ * 宫苑景物通过 garden.field 接入；演出、查验和切场只消费已注册能力及显式模块路由。
  */
 import type { ModalHandle } from '@phaser-mvvm/phaser';
+import { enterModule } from '../app/director';
+import type { ModuleId } from '../app/modules';
+import type { DialogueEvent } from '../story/dialogue-player';
+import type { FeatureStage } from './types';
+import { presentSequence } from './features/story-sequence/presentation';
+import { PalaceBody, PalaceFog, clearFogMemory, fogMemoryFor } from './features/garden/palace';
 import { playClock } from '../app/play-time';
 import { saveProgress } from '../app/progress';
 import { createSaveData, type SaveModule, type SaveSlotId } from '../app/save/schema';
@@ -29,7 +33,7 @@ import { tileCenter, worldToTile } from '../map/core/room';
 import { facingToRadians } from '../map/core/vision';
 import { PLAYER_FOOT } from '../map/player-foot';
 import type { Facing, FootBox, MapPoint, RoomDef } from '../map/types';
-import { openConfirmModal } from '../ui/explore-modals';
+import { openCardModal, openConfirmModal } from '../ui/explore-modals';
 import { buildExploreHud, exploreSlots } from '../ui/explore-hud';
 import { captureExploreEntryAnchor } from '../world/explore-entry-anchor';
 import { flashCut, worldBurst, worldRing } from './cues';
@@ -172,18 +176,6 @@ interface FeatureRuntimeEntry {
   readonly runtime: FeatureRuntime;
 }
 
-/** 模块级探索记忆：按 room.id 累积已探索格（与基类雾记忆同口径；预览离开时清掉）。 */
-const mapFogMemory = new Map<string, Set<string>>();
-
-function fogMemoryFor(roomId: string): Set<string> {
-  let memory = mapFogMemory.get(roomId);
-  if (!memory) {
-    memory = new Set<string>();
-    mapFogMemory.set(roomId, memory);
-  }
-  return memory;
-}
-
 /** 单帧触发器追赶上限（避免多条常驻条件在同一帧死循环）。 */
 const TRIGGER_BATCH_LIMIT = 8;
 
@@ -204,6 +196,16 @@ export class DataMapScene extends ExploreScene<
   private garden: FieldGarden | null = null;
   private enemies: FieldEnemies<DataMapBattleRequest> | null = null;
   private chests: FieldChests<DataMapChestDef> | null = null;
+  private scrutiny: FieldEnemiesConfig<DataMapBattleRequest>['scrutiny'];
+  private body: PalaceBody | null = null;
+  private formActive = false;
+  private stageLocked = false;
+  private departing = false;
+  private lineCue: ((index: number) => void) | undefined;
+  private skipped = false;
+  private retryBattle: DataMapBattleRequest | null = null;
+  private retryCard: ModalHandle | null = null;
+  private clearShot: ReadonlySet<string> | null = null;
 
   constructor(sceneKey: string, def: ExploreMapDef) {
     super(sceneKey);
@@ -246,6 +248,20 @@ export class DataMapScene extends ExploreScene<
     return this.enemies;
   }
 
+  protected override get worldBusy(): boolean {
+    return this.stageLocked || this.departing || this.retryBattle !== null || super.worldBusy;
+  }
+
+  protected override sneakSuppressed(): boolean { return this.formActive; }
+
+  isJiangfeiFormActive(): boolean { return this.formActive; }
+
+  protected override extraOverlayOpen(): boolean { return this.stageLocked || this.departing || this.retryBattle !== null; }
+
+  protected override normalizePreviewPhase(raw: string | null | undefined): string {
+    return raw ?? this.def.entry?.previewOpening?.phase ?? super.normalizePreviewPhase(raw);
+  }
+
   protected override actionSlots(controls: ControlSettings): ExploreActionSlots {
     return exploreSlots(controls);
   }
@@ -259,6 +275,13 @@ export class DataMapScene extends ExploreScene<
       this.carry = null;
     }
     this.state = this.model.readState(this.bag.read());
+    if (this.preview && !this.restore && !this.returnData) {
+      const { previewOpening, previewSpots } = this.def.entry ?? {};
+      this.previewSpot ??= previewSpots?.[this.previewPhase] ?? null;
+      if (previewOpening && (this.previewSpot || this.previewPhase !== previewOpening.phase)) {
+        writeDataMapField(this.state, previewOpening.field, true);
+      }
+    }
     syncDataMapTriggerFired(this.triggerEngine, this.def, this.state);
   }
 
@@ -266,18 +289,17 @@ export class DataMapScene extends ExploreScene<
     return buildDataMapRoom(this.def);
   }
 
+  private get memoryId(): string { return this.preview ? `preview:${this.room.id}` : this.room.id; }
+
   protected override prepareFogMemory(): void {
-    const memoryId = this.room.id;
-    if (this.freshEntry || this.preview || this.restore !== null) fogMemoryFor(memoryId).clear();
-    const memory = fogMemoryFor(memoryId);
-    this.explored = memory;
-    if (this.preview) this.explored.clear();
+    if (this.preview || this.restore !== null) clearFogMemory(this.memoryId);
+    this.explored = fogMemoryFor(this.memoryId).tiles;
     for (const key of this.state.explored) this.explored.add(key);
     this.visible = new Set<string>();
   }
 
   protected override clearPreviewFogMemory(): void {
-    fogMemoryFor(this.room.id).clear();
+    if (this.preview) clearFogMemory(this.memoryId);
   }
 
   protected override setExploredInState(): void {
@@ -329,15 +351,28 @@ export class DataMapScene extends ExploreScene<
     }
 
     if (dataMapFeatureConfig(this.def, 'garden') !== null && this.def.garden.tiles.length > 0) {
+      const host = this;
       const gardenCtx: FieldGardenContext = {
         scene: this,
-        visible: this.visible,
+        get visible() { return host.clearShot ?? host.visible; },
+        get visionRevision() { return host.ctx.visionRevision; },
         explored: this.explored,
         reduced: this.reduced,
         player: this.player,
-        isWorldPaused: () => this.hardPaused() || this.worldBusy,
+        isWorldPaused: () => (this.hardPaused() || this.worldBusy) && !this.clearShot,
       };
       this.garden = new FieldGarden(gardenCtx, buildDataMapFieldGardenDef(this.def, this.room));
+    }
+
+    if (this.def.garden.fogMode === 'palace-tristate') {
+      this.fog = new PalaceFog(this, this.room, {
+        memoryId: this.memoryId, preview: this.preview, reduced: this.reduced,
+      });
+    }
+    if (this.scrutiny) {
+      this.body = new PalaceBody(this, this.room.size[1] * this.room.tileSize, this.player.facing);
+      this.formActive = true;
+      this.syncBody(0);
     }
 
     if ((this.room.patrols?.length ?? 0) > 0) {
@@ -373,7 +408,56 @@ export class DataMapScene extends ExploreScene<
   }
 
   private createFeatureContext(): FeatureContext {
+    const host = this;
+    const runId = this.lifecycle.runId;
+    const stage: FeatureStage = {
+      scene: this,
+      get mvvm() { return host.mvvm; },
+      player: this.player, room: this.room, preview: this.preview, previewPhase: this.previewPhase,
+      reduced: this.reduced, visible: this.visible, explored: this.explored,
+      presentSequence,
+      isAlive: () => this.lifecycle.isLive(runId),
+      busy: () => this.hardPaused() || this.worldBusy || this.mvvm.modal.top !== null,
+      bindScrutiny: (config, onCaught) => { this.scrutiny = { config, onCaught }; },
+      signal: (id) => this.featureRuntimes.some(entry => entry.runtime.signal?.(id) === true),
+      lock: (active) => {
+        if (!this.lifecycle.isLive(runId)) return;
+        this.stageLocked = active;
+        this.look.reset();
+        if (active) {
+          this.highlightRing?.setVisible(false);
+          this.questMarkers?.hide();
+          this.alertBar?.hide();
+        }
+        this.setJoystickVisible(!active);
+        if (this.ready) this.syncHud();
+      },
+      dialogue: (lines, done, onLine) => {
+        if (!this.lifecycle.isLive(runId) || !this.ready || this.dialogue || !lines.length) return false;
+        this.lineCue = onLine;
+        this.skipped = false;
+        this.startDialogue(lines, () => {
+          this.lineCue = undefined;
+          if (this.lifecycle.isLive(runId)) done(this.skipped);
+        });
+        return true;
+      },
+      setForm: (active) => {
+        if (!this.lifecycle.isLive(runId)) return;
+        this.formActive = active;
+        this.syncBody(0);
+      },
+      setFogVisible: (visible) => {
+        if (!this.lifecycle.isLive(runId)) return;
+        this.fog?.setVisible?.(visible);
+        // 过场推镜需要展示远处立物，但不能泄漏到正式探索集合、区域地图或 AI。
+        this.clearShot = visible ? null : new Set(this.room.ascii.flatMap((row, r) => [...row].map((_, c) => tileKey(c, r))));
+        this.ctx.visionRevision += 1;
+        this.garden?.update(0);
+      },
+    };
     return {
+      stage,
       mapId: this.def.id,
       sceneKey: this.def.sceneKey,
       state: {
@@ -387,10 +471,11 @@ export class DataMapScene extends ExploreScene<
       points: this.def.points ?? {},
       actors: {},
       world: {
+        leave: (module, payload) => { void this.leave(module, payload); },
         playScript: (scriptId) => this.playScript(scriptId),
         notify: (text) => this.notify(text),
         requestBattle: (battleId, returnPoint) => {
-          this.requestBattle({ battleId, ...(returnPoint === undefined ? {} : { returnPoint }) });
+          this.startBattleOrRetry({ battleId, ...(returnPoint === undefined ? {} : { returnPoint }) });
         },
         teleport: (pointId) => {
           this.teleportToPoint(pointId);
@@ -465,9 +550,7 @@ export class DataMapScene extends ExploreScene<
       set respawnMs(value: Record<string, number>) {
         scene.state.respawnMs = value;
       },
-      get jiangfeiForm(): boolean {
-        return false;
-      },
+      get jiangfeiForm(): boolean { return scene.isJiangfeiFormActive(); },
       set jiangfeiForm(_value: boolean) {
         /* 同上。 */
       },
@@ -476,6 +559,10 @@ export class DataMapScene extends ExploreScene<
 
   private enemyConfig(): FieldEnemiesConfig<DataMapBattleRequest> {
     return {
+      ...(this.scrutiny ? {
+        scrutiny: this.scrutiny,
+        yield: { isActive: () => this.formActive, notice: '' },
+      } : {}),
       battle: {
         attackStyle: 'single',
         buildRequest: (draft) => ({
@@ -489,7 +576,7 @@ export class DataMapScene extends ExploreScene<
       skipHiddenTargets: false,
       visibilityWhilePaused: false,
       underWatchIgnoresDisguise: false,
-      hideConesWhileYieldingOrDisguised: false,
+      hideConesWhileYieldingOrDisguised: !!this.scrutiny,
     };
   }
 
@@ -629,6 +716,7 @@ export class DataMapScene extends ExploreScene<
   }
 
   protected override performAttack(): void {
+    if (this.formActive && this.scrutiny) { this.notify(this.scrutiny.config.notice); return; }
     this.enemies?.attack();
   }
 
@@ -653,6 +741,35 @@ export class DataMapScene extends ExploreScene<
     this.enemies?.update(deltaMs);
   }
 
+  private syncBody(delta: number): void {
+    if (!this.body) return;
+    this.body.setVisible(this.formActive);
+    this.player.display?.setVisible(!this.formActive);
+    this.body.update(delta, this.player.position);
+    this.body.face(this.player.facing);
+  }
+
+  override update(time: number, delta: number): void {
+    const paused = this.ready && this.hardPaused();
+    super.update(time, delta);
+    if (!this.ready) return;
+    this.syncBody(Math.min(100, delta));
+    if (paused) {
+      this.enemies?.updateYieldPresentation(delta);
+      this.garden?.update(delta);
+    }
+    if (this.retryBattle && !this.retryCard?.open && !this.mvvm.modal.top) this.showBattleRetry();
+  }
+
+  protected override onDialogueLine(event: DialogueEvent & { type: 'line' }): void {
+    this.lineCue?.(event.index);
+  }
+
+  protected override skipOpening(): void {
+    if (this.dialogue) this.skipped = true;
+    super.skipOpening();
+  }
+
   protected override updateWorldModules(deltaMs: number): void {
     this.chests?.update();
     this.garden?.update(deltaMs);
@@ -671,6 +788,8 @@ export class DataMapScene extends ExploreScene<
 
   protected override onWarpFailed(): void {
     this.enemies?.resumeAfterReturn(800);
+    this.cameras.main.resetFX();
+    this.cameras.main.setRotation(0);
   }
 
   protected override playStepSfx(which: 'a' | 'b', options: { volume: number; rate: number }): void {
@@ -680,7 +799,7 @@ export class DataMapScene extends ExploreScene<
 
   // ------------------------------------------------------------------ 剧本 / 触发器
 
-  private playScript(scriptId: string): boolean {
+  private playScript(scriptId: string, done?: () => void): boolean {
     if (this.dialogue !== null) {
       console.warn(`[${this.mapId}] 剧本 "${scriptId}" 启动失败：对话占用中`);
       return false;
@@ -700,8 +819,8 @@ export class DataMapScene extends ExploreScene<
         this.runScriptCue(beat.cue, beat.params ?? {});
       }
       const lines = dataMapScriptLines(script);
-      if (lines.length === 0) return true;
-      this.startDialogue(lines);
+      if (!lines.length) done?.();
+      else this.startDialogue(lines, done);
       return true;
     } catch (error) {
       console.warn(`[${this.mapId}] 剧本 "${scriptId}" 启动失败`, error);
@@ -773,7 +892,8 @@ export class DataMapScene extends ExploreScene<
         now,
         {
           dialogueBusy: this.dialogue !== null,
-          playScript: (scriptId) => this.playScript(scriptId),
+          playScript: (scriptId, done) => this.playScript(scriptId, done),
+          commitOnce: () => { this.commitStateNow(); },
           executeAction: (action) => this.executeTriggerAction(action),
         },
       );
@@ -804,7 +924,7 @@ export class DataMapScene extends ExploreScene<
         this.notify(action.text);
         break;
       case 'battle':
-        this.requestBattle({
+        this.startBattleOrRetry({
           battleId: action.battleId,
           ...(action.returnPoint === undefined ? {} : { returnPoint: action.returnPoint }),
         });
@@ -843,7 +963,7 @@ export class DataMapScene extends ExploreScene<
   }
 
   protected override objectiveForFrame(): string {
-    return dataMapObjective(this.def, this.room, this.guideContext());
+    return this.stageLocked ? '' : dataMapObjective(this.def, this.room, this.guideContext());
   }
 
   protected override questViewsForState(): ReturnType<typeof dataMapQuestViews> {
@@ -894,13 +1014,53 @@ export class DataMapScene extends ExploreScene<
     };
   }
 
-  protected override enterBattleScene(launch: DataMapBattleLaunch): Promise<unknown> {
-    return Promise.reject(
-      new Error(
-        `数据地图 "${this.mapId}" 尚未配置战斗场景入口（battleId=${launch.request.battleId}）；` +
-          'data-map 的遭遇战需要注入战斗模块解析器。',
-      ),
-    );
+  private async leave(module: ModuleId, payload?: Readonly<Record<string, unknown>>): Promise<void> {
+    if (this.worldBusy || this.hardPaused() || !this.commitStateNow()) return;
+    const runId = this.lifecycle.runId;
+    this.departing = true;
+    this.look.reset();
+    try {
+      const result = await enterModule(this, module, { ...payload, preview: this.preview, seed: this.seed });
+      if (!result.ok) throw new Error(result.reason);
+    } catch (error) {
+      if (!this.lifecycle.isLive(runId)) return;
+      console.warn('[explore] 出口切场失败', error);
+      this.departing = false;
+      this.notify('暂时无法离开，请重试');
+    }
+  }
+
+  private startBattleOrRetry(request: DataMapBattleRequest): void {
+    if (this.pendingBattle || this.warping || this.retryBattle) return;
+    if (!this.requestBattle(request)) this.retryBattle = request;
+  }
+
+  private showBattleRetry(): void {
+    const request = this.retryBattle;
+    if (!request) return;
+    this.retryCard = openCardModal(this.mvvm, {
+      name: 'datamap-battle-retry', title: '暂时无法进入战斗', panelWidth: 560, bodyPadding: 24, bodyGap: 18,
+      texts: [{ text: '请检查存储空间和资源加载情况后重试。', wrap: true }],
+      buttons: [{ label: '重新进入', onClick: () => {
+        this.retryBattle = null;
+        this.startBattleOrRetry(request);
+      } }],
+    });
+  }
+
+  protected override async enterBattleScene(launch: DataMapBattleLaunch): Promise<void> {
+    const route = this.def.battles?.find(b => b.id === launch.request.battleId || b.battleId === launch.request.battleId);
+    const runId = this.lifecycle.runId;
+    try {
+      if (!route?.module) throw new Error(`战斗未配置模块：${launch.request.battleId}`);
+      const result = await enterModule(this, route.module, {
+        encounterId: route.battleId, preview: launch.preview, seed: launch.seed, carry: { run: this.bag.read() },
+      });
+      if (!result.ok) throw new Error(result.reason);
+    } catch (error) {
+      if (this.lifecycle.isLive(runId)) this.retryBattle = launch.request;
+      throw error;
+    }
   }
 
   protected override writeSaveSlot(
@@ -940,6 +1100,11 @@ export class DataMapScene extends ExploreScene<
 
   protected override resetMapTransientState(): void {
     this.triggerEngine.reset();
+    this.stageLocked = this.departing = this.formActive = this.skipped = false;
+    this.lineCue = this.scrutiny = undefined;
+    this.clearShot = this.retryBattle = null;
+    this.retryCard?.close('scene');
+    this.retryCard = null;
   }
 
   protected override destroyMapModules(): void {
@@ -952,6 +1117,10 @@ export class DataMapScene extends ExploreScene<
     }
     this.featureRuntimes = [];
     this.featureCtx = null;
+    this.body?.destroy();
+    this.body = null;
+    this.fog?.destroy();
+    this.fog = null;
     this.enemies?.destroy();
     this.enemies = null;
     this.chests?.destroy();
@@ -1068,6 +1237,7 @@ export class DataMapScene extends ExploreScene<
         y: Math.round(this.player.position.y * 100) / 100,
         facing: this.player.facing,
       },
+      interaction: this.currentAction?.label ?? null,
       objective: this.objective.value,
       quests: this.questViews.map((quest) => ({
         id: quest.id,
@@ -1077,6 +1247,10 @@ export class DataMapScene extends ExploreScene<
       })),
       state,
       explored: this.explored.size,
+      fogRevision: this.fog?.revision,
+      formActive: this.formActive,
+      stageLocked: this.stageLocked,
+      attackHidden: this.attackHidden.value,
       visible: this.visible.size,
       openedChests: [...this.model.accessors.openedChests(this.bag.read())],
       chests: this.chests ? { opened: this.chests.openedIds() } : null,

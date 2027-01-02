@@ -68,6 +68,7 @@ export const PORTRAIT_ASSET_KEYS = {
    * 这几句用；眉心轻蹙、眼神偏上、脸侧有两道冷白数据光纹。构图/比例与常态一致，切换走原地 soft。
    */
   xiaobaiThinking: 'img.char.portrait.xiaobai_thinking',
+  scrutiny: 'img.char.portrait.scrutiny',
   /** 矿工（铁皮骨架）：金殿「清除协议」与战斗「侍卫机器人」共用。 */
   miner: 'img.char.portrait.miner',
   /** 郑卿常态（平常/端着）：现有那张淡淡的得意脸。 */
@@ -227,6 +228,7 @@ export const SAVE_THUMB_KEYS = {
   ch01Kitchen: 'img.ui.save.kitchen',
   ch01Cining: 'img.ui.save.cining',
   ch01Kunning: 'img.ui.save.kunning',
+  ch01Yangxin: 'img.ui.save.yangxin',
 } as const;
 
 /**
@@ -989,6 +991,18 @@ export const BATTLE_ASSET_KEYS = {
       upRight: 'img.char.battle.miner_guard_up_right',
     } satisfies Record<Facing8, string>,
   },
+  eliteChu: {
+    dirs: {
+      down: 'img.char.battle.elite_chu_down',
+      up: 'img.char.battle.elite_chu_up',
+      left: 'img.char.battle.elite_chu_left',
+      right: 'img.char.battle.elite_chu_right',
+      downLeft: 'img.char.battle.elite_chu_down_left',
+      downRight: 'img.char.battle.elite_chu_down_right',
+      upLeft: 'img.char.battle.elite_chu_up_left',
+      upRight: 'img.char.battle.elite_chu_up_right',
+    } satisfies Record<Facing8, string>,
+  },
   /** 坤宁宫蒋妃 Boss 8 向（`kunning/jiangfei` 目录；高 371 / 底边 394 基准）。 */
   jiangfei: {
     dirs: {
@@ -1016,6 +1030,7 @@ export const BATTLE_ASSET_KEYS = {
     ciningCourt: 'img.battle.ch01.cining_court',
     /** 坤宁宫前庭六狮泉池战斗舞台（720×1280，2026-12-29）。 */
     kunningCourt: 'img.battle.ch01.kunning_court',
+    yangxinCourt: 'img.battle.yangxin',
   },
   monsterAttacks: {
     minerSweep: 'img.char.battle.miner_attack_sweep',
@@ -1174,6 +1189,12 @@ export const BATTLE_MINER_GUARD_ART = {
   figureHeight: 371,
 } as const;
 
+export const BATTLE_ELITE_CHU_ART = {
+  dirs: BATTLE_ASSET_KEYS.eliteChu.dirs,
+  displayScale: 220 / 371,
+  figureHeight: 371,
+} as const;
+
 /** 御厨幻影用 `KITCHEN_CAST.cook` 的八向图；战斗里再缩一点，别顶到上排。 */
 export const BATTLE_COOK_ART = {
   scaleFactor: 0.86,
@@ -1215,6 +1236,7 @@ export const BATTLE_HEAD_KEYS = {
   miner: 'img.char.battle.head_miner',
   minerPatrol: 'img.char.battle.head_miner_patrol',
   minerGuard: 'img.char.battle.head_miner_guard',
+  eliteChu: 'img.char.battle.head_elite_chu',
   cook: 'img.char.battle.head_cook',
   /** 太监（派生自 `kitchen/eunuch/eunuch_down.png`）。 */
   eunuch: 'img.char.battle.head_eunuch',
@@ -1230,6 +1252,7 @@ export const BATTLE_HEAD_FOR_ART = {
   miner: BATTLE_HEAD_KEYS.miner,
   'miner-patrol': BATTLE_HEAD_KEYS.minerPatrol,
   'miner-guard': BATTLE_HEAD_KEYS.minerGuard,
+  'miner.elite-chu': BATTLE_HEAD_KEYS.eliteChu,
   cook: BATTLE_HEAD_KEYS.cook,
   helper: BATTLE_HEAD_KEYS.cook,
   eunuch: BATTLE_HEAD_KEYS.eunuch,
@@ -1330,6 +1353,17 @@ export const BATTLE_MINER_GUARD_ATTACKS: Readonly<Record<string, BattleAttackShe
     originX: 0.56618,
     scale: 1.3156,
   },
+};
+
+const CHU_STRIP = {
+  frameCount: 8, frameWidth: 500, frameHeight: 400, frameMs: 85, hitFrame: 5,
+} as const;
+
+export const BATTLE_ELITE_CHU_ATTACKS: Readonly<Record<string, BattleAttackSheetMeta>> = {
+  'chu.counter': { ...CHU_STRIP, key: 'img.char.battle.elite_chu_attack_counter', originX: 0.58, scale: 1 },
+  'chu.lunge': { ...CHU_STRIP, key: 'img.char.battle.elite_chu_attack_lunge', originX: 0.602, scale: 1 },
+  'chu.cleave': { ...CHU_STRIP, key: 'img.char.battle.elite_chu_attack_cleave', originX: 0.505, scale: 1.10746 },
+  'chu.finisher': { ...CHU_STRIP, key: 'img.char.battle.elite_chu_attack_finisher', originX: 0.574, scale: 1.11078 },
 };
 
 export const BATTLE_COOK_ATTACKS: Readonly<Record<string, BattleAttackSheetMeta>> = {
@@ -1454,6 +1488,8 @@ export function enemyAttackStripFor(
         ? BATTLE_MINER_PATROL_ATTACKS
         : art === 'miner-guard'
           ? BATTLE_MINER_GUARD_ATTACKS
+      : art === 'miner.elite-chu'
+        ? BATTLE_ELITE_CHU_ATTACKS
       : art === 'cook' || art === 'helper'
         ? BATTLE_COOK_ATTACKS
         : art === 'eunuch'

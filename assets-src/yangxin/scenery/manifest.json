@@ -1,0 +1,54 @@
+[
+  {
+    "name": "hall",
+    "jobId": "imye43lzd779622",
+    "model": "doubao-seedream-5-5-261028",
+    "source": "assets-src/yangxin/scenery/hall.webp",
+    "size": [
+      2560,
+      1280
+    ],
+    "sha256": "21d68321609f210477e503515db44d3ed68b99f8fc180563db06eb3bfc881212",
+    "generated": 1,
+    "retries": 0
+  },
+  {
+    "name": "architecture",
+    "jobId": "imye43lzm37ebbc",
+    "model": "doubao-seedream-5-5-261028",
+    "source": "assets-src/yangxin/scenery/architecture.webp",
+    "size": [
+      2048,
+      2048
+    ],
+    "sha256": "1b8dde3bbcbbca1a055e501d33dea8d2c95f0b19d32fa4fc9b6a9bfc2f609705",
+    "generated": 1,
+    "retries": 0
+  },
+  {
+    "name": "props",
+    "jobId": "imye43lzr1e30ef",
+    "model": "doubao-seedream-5-5-261028",
+    "source": "assets-src/yangxin/scenery/props.webp",
+    "size": [
+      2048,
+      2048
+    ],
+    "sha256": "17c84388454c286f9a9958d79448b58703b132937ba6f3f5c04b21baa5aa6b16",
+    "generated": 1,
+    "retries": 0
+  },
+  {
+    "name": "arena",
+    "jobId": "imye43lzx4bd124",
+    "model": "doubao-seedream-5-5-261028",
+    "source": "assets-src/yangxin/scenery/arena.webp",
+    "size": [
+      1200,
+      2600
+    ],
+    "sha256": "54e59f24e8a3150fcb9fadc62b7af66d770e9818b9aa6e5ae6ad42ae4034a34f",
+    "generated": 1,
+    "retries": 0
+  }
+]

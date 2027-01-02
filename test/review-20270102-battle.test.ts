@@ -132,7 +132,7 @@ describe('P1-2 战斗结算写盘失败不更新 run、不显示正常结算卡�
       'private retrySettlementAfterSaveFailure',
     );
     expect(failureModal).toContain("retreating ? '撤退未保存' : '结算未保存'");
-    expect(failureModal).toContain("retreating ? '重试返回' : '重试保存'");
+    expect(failureModal).toContain("retreating || kind === 'extract' ? '重试返回' : '重试保存'");
     expect(failureModal).toContain('dismissible: false');
     expect(failureModal).toContain('this.retrySettlementAfterSaveFailure(kind)');
     expect(failureModal).toContain('尚未写入存档');

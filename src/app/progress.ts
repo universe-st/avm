@@ -28,6 +28,9 @@ export const CHECKPOINTS = [
   'cining.explore',
   'kunning.explore',
   'kunning.done',
+  'yangxin.explore',
+  'yangxin.after',
+  'yangxin.done',
 ] as const;
 
 export type CheckpointId = (typeof CHECKPOINTS)[number];
@@ -56,6 +59,9 @@ export const CHECKPOINT_LABELS: Readonly<Record<CheckpointId, string>> = {
   'cining.explore': '慈宁宫 · 寻找入宫的路',
   'kunning.explore': '坤宁宫 · 探索宫苑',
   'kunning.done': '第一章 · 第四节 完',
+  'yangxin.explore': '养心殿 · 寻找郑卿',
+  'yangxin.after': '寝室 · 暮色复盘',
+  'yangxin.done': '第一章 · 第五节 完',
 };
 
 function isCheckpoint(value: unknown): value is CheckpointId {
@@ -98,7 +104,7 @@ export function serializeProgress(checkpoint: CheckpointId, now = Date.now(), ki
 }
 
 export interface ContinueDestination {
-  readonly module: 'ch01Dorm' | 'ch01Palace' | 'ch01Kitchen' | 'ch01Cining' | 'ch01Kunning';
+  readonly module: 'ch01Dorm' | 'ch01Palace' | 'ch01Kitchen' | 'ch01Cining' | 'ch01Kunning' | 'ch01Yangxin';
   readonly data: Record<string, unknown>;
 }
 
@@ -125,8 +131,12 @@ export function continueDestination(checkpoint: CheckpointId): ContinueDestinati
     case 'kunning.explore':
       return { module: 'ch01Kunning', data: { resume: 'explore' } };
     case 'kunning.done':
-      // 6-A 结束卡「第一章 · 第四节 完」仍可关闭结束卡继续在坤宁宫探索（CONTRACT §0）。
-      return { module: 'ch01Kunning', data: { resume: 'explore' } };
+    case 'yangxin.explore':
+      return { module: 'ch01Yangxin', data: { resume: 'explore' } };
+    case 'yangxin.after':
+      return { module: 'ch01Dorm', data: { resume: 'afterYangxin' } };
+    case 'yangxin.done':
+      return { module: 'ch01Dorm', data: { resume: 'yangxinDone' } };
     default:
       return { module: 'ch01Dorm', data: { resume: 'explore' } };
   }

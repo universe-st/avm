@@ -14,6 +14,8 @@ import { Ch01DormScene } from './scenes/ch01-dorm-scene';
 import { Ch01KitchenScene } from './scenes/ch01-kitchen-scene';
 import { Ch01CiningScene } from './scenes/ch01-cining-scene';
 import { Ch01KunningScene } from './scenes/ch01-kunning-scene';
+import { DataMapScene } from './explore/data-map-scene';
+import { YANGXIN_MAP } from './maps/ch01-yangxin';
 import { Ch01PalaceScene } from './scenes/ch01-palace-scene';
 import { PlaceholderScene } from './scenes/placeholder-scene';
 import { PrologueScene } from './scenes/prologue-scene';
@@ -112,6 +114,7 @@ const game = new Phaser.Game({
     Ch01KitchenScene,
     Ch01CiningScene,
     Ch01KunningScene,
+    new DataMapScene(YANGXIN_MAP.sceneKey, YANGXIN_MAP),
     Ch01PalaceScene,
     BattleCh01Scene,
     // CG 查看器与契约沙盒只服务舞台预览（仅金手指版），由 `dev/stage-runner`

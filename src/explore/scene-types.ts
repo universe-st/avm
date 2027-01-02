@@ -92,6 +92,7 @@ export interface ExploreFogView {
 }
 
 export interface ExploreFogLike {
+  setVisible?(visible: boolean): void;
   update(view: ExploreFogView): void;
   rebuild(room?: RoomDef): void;
   destroy(): void;

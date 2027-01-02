@@ -1,10 +1,47 @@
 import type { AssetDef, BundleDef, BundleId } from './types';
+import { YANGXIN_ARENA_ASSET, YANGXIN_MAP_ASSETS } from '../maps/ch01-yangxin/assets';
 
 /**
  * M0 的资源清单（唯一真值）。
  * 约定：key = `<kind>.<bundle>.<name>`；url 相对站点根；新增资源先登记在这里。
  */
 export const BUNDLES: Record<BundleId, BundleDef> = {
+  'ch01.yangxin': {
+    id: 'ch01.yangxin',
+    assets: [
+      ...YANGXIN_MAP_ASSETS,
+      { key: 'img.char.portrait.scrutiny', kind: 'image', url: 'assets/img/character/ch01/portrait_scrutiny.webp', label: '内廷眼线' },
+      { key: 'img.cg.ch01.yangxin', kind: 'image', url: 'assets/img/cg/ch01/yangxin-v1.webp', label: '丹陛玉院 · 定格' },
+      { key: 'video.ch01.yangxin', kind: 'video', url: 'assets/video/ch01-yangxin-v1.mp4', required: false, label: '丹陛玉院 · 现形' },
+    ],
+  },
+  'audio.yangxin': {
+    id: 'audio.yangxin',
+    assets: [
+      { key: 'audio.bgm.ch01_elite_chu', kind: 'audio', url: 'assets/audio/bgm/ch01_elite_chu.mp3', required: false, label: '精英清除协议', tags: ['bgm'] },
+      ...['saw', 'parry', 'shatter', 'extract'].map((id): AssetDef => ({
+        key: `audio.sfx.yangxin_${id}`, kind: 'audio', url: `assets/audio/sfx/yangxin_${id}.mp3`, required: false, tags: ['sfx'],
+      })),
+    ],
+  },
+  'ch01.yangxin.cast': {
+    id: 'ch01.yangxin.cast',
+    assets: [{ key: 'img.char.battle.elite_chu_down', kind: 'image', url: 'assets/img/character/battle/elite-chu/elite_chu_down.png', tags: ['battle', 'character'] }],
+  },
+  'battle.yangxin': {
+    id: 'battle.yangxin',
+    dependsOn: ['ch01.yangxin.cast'],
+    assets: [
+      YANGXIN_ARENA_ASSET,
+      ...['up', 'left', 'right', 'down_left', 'down_right', 'up_left', 'up_right'].map((dir): AssetDef => ({
+        key: `img.char.battle.elite_chu_${dir}`, kind: 'image', url: `assets/img/character/battle/elite-chu/elite_chu_${dir}.png`, tags: ['battle', 'character'],
+      })),
+      { key: 'img.char.battle.head_elite_chu', kind: 'image', url: 'assets/img/character/battle/heads/elite_chu.png', tags: ['battle', 'head'] },
+      ...['counter', 'lunge', 'cleave', 'finisher'].map((id): AssetDef => ({
+        key: `img.char.battle.elite_chu_attack_${id}`, kind: 'image', url: `assets/img/character/battle/elite_chu_attack_${id}.webp`, tags: ['battle', 'sequence'],
+      })),
+    ],
+  },
   core: {
     id: 'core',
     budgetKB: 2048,
@@ -370,6 +407,10 @@ export const BUNDLES: Record<BundleId, BundleDef> = {
         url: 'assets/img/core/save_kunning.webp',
         required: false,
         label: '存档缩略图 · 坤宁宫',
+      },
+      {
+        key: 'img.ui.save.yangxin', kind: 'image', url: 'assets/img/core/save_yangxin.webp',
+        required: false, label: '存档缩略图 · 养心殿',
       },
       // 卡片插画（2026-12-12，Seedream 5.5 原生 Alpha）：720×360（2:1）WebP 带 alpha，
       // 主体压在中央 60%、四周羽化透明。key 的唯一真值是 `UI_CARD_KEYS`。

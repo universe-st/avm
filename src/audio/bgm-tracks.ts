@@ -140,6 +140,13 @@ export const BGM_TRACKS = {
     fadeInMs: 420,
     fadeOutMs: 520,
   },
+  // 养心殿现形镜头硬切；战斗入口 cue 从第一个鼓点重播，切回寝室恢复场景绑定。
+  ch01EliteChu: {
+    key: 'audio.bgm.ch01_elite_chu',
+    label: '养心殿 Boss《精英清除协议》',
+    fadeInMs: 100,
+    fadeOutMs: 320,
+  },
   /**
    * 战斗胜利结算《小赢一把》（2026-12-05，用户点名）。
    *
@@ -226,6 +233,7 @@ export const SCENE_BGM: Readonly<Record<ContentSceneKey, SceneBinding>> = {
   // 坤宁宫同样是露天宫苑：沿用《梁上君子 · 变调》（ch01Outdoor，资源在 ch01.outdoor 单曲小包）。
   // Boss 战走入口 cue《小皇帝的心事》（ch01KunningBoss），不进 SCENE_BGM。
   [SCENE_KEYS.ch01Kunning]: sceneTrack('ch01Outdoor'),
+  [SCENE_KEYS.ch01Yangxin]: sceneTrack('ch01Outdoor'),
   // 金殿过场前半段是荒诞早朝，配诙谐宫廷古风；太监裂皮翻脸那一刻由剧本 cue 硬切
   // 到《清除协议》，随后进战斗切《刺王杀驾》并从 0 起播。
   [SCENE_KEYS.ch01Palace]: sceneTrack('ch01Palace'),

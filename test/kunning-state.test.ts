@@ -1023,7 +1023,7 @@ describe('坤宁宫检查点（progress）', () => {
     expect(CHECKPOINT_LABELS['kunning.done']).toBe('第一章 · 第四节 完');
     for (const checkpoint of ['kunning.explore', 'kunning.done'] as const) {
       expect(continueDestination(checkpoint)).toEqual({
-        module: 'ch01Kunning',
+        module: checkpoint === 'kunning.done' ? 'ch01Yangxin' : 'ch01Kunning',
         data: { resume: 'explore' },
       });
       const parsed = parseProgress(serializeProgress(checkpoint, 1234));

@@ -12,7 +12,7 @@ import { actionPlayback, enemyPauseMs, type BattleSpeed } from '../battle/playba
 import { battleEntryBgmId } from '../battle/bgm';
 import { pulse } from '../app/feedback';
 import { hasSeenTutorial, markTutorialSeen, controlSettings, rememberBattle, seenBattles, resolveReducedMotion, shakeScale, settings, textSpeedFactor } from '../app/settings';
-import { saveProgress } from '../app/progress';
+import { loadProgress, saveProgress } from '../app/progress';
 import { SceneLifecycle } from '../app/scene-lifecycle';
 import { evaluateSaveAvailability } from '../app/save/save-availability';
 import { restoreSaveFromScene } from '../app/save/load';
@@ -24,6 +24,9 @@ import {
   BATTLE_ASSET_KEYS,
   BATTLE_COOK_ART,
   BATTLE_COOK_ATTACKS,
+  BATTLE_ELITE_CHU_ART,
+  BATTLE_ELITE_CHU_ATTACKS,
+  PALACE_ASSET_KEYS,
   BATTLE_EUNUCH_ATTACKS,
   BATTLE_GUARD_ATTACKS,
   BATTLE_HEAD_FOR_ART,
@@ -66,6 +69,9 @@ import {
   startNextTurn,
 } from '../battle/core/battle';
 import { settleBattleRetreatOnce } from '../battle/core/retreat-settlement';
+import { hitElite, planExtremeDodge, settleYangxinExtraction } from '../battle/core/extraction';
+import { buildYangxinBattle, CH01_YANGXIN_BATTLE_ID, ELITE_CHU_ID } from '../battle/data/yangxin-battle';
+import { CHU_EXTRACTION_LINES, CHU_HIT_LINES, CHU_ORDER_LINES } from '../story/ch01-yangxin-battle';
 import { previewOrder } from '../battle/core/gauge';
 import { critLoss, statusLines } from '../ui/battle-status';
 import { formatStatusEffectText, statusKindLabel } from '../battle/data/statuses';
@@ -266,7 +272,7 @@ type BattleTalkBeat =
   | { readonly kind: 'punch' }
   | { readonly kind: 'cue'; readonly cue: KunningCue };
 
-const PREVIEW_PHASES: readonly BattlePreviewPhase[] = ['opening', 'mid', 'victory', 'defeat'];
+const PREVIEW_PHASES: readonly BattlePreviewPhase[] = ['opening', 'mid', 'victory', 'defeat', 'extract'];
 
 /**
  * 舞台预览旋钮 `kinds=eunuch,guard` 的解析（慈宁宫专用）。
@@ -285,7 +291,7 @@ function parseCiningKinds(value: string | undefined): CiningEnemyKind[] | undefi
 }
 
 function normalizePhase(value: string | undefined): BattlePreviewPhase {
-  if (value === 'mid' || value === 'victory' || value === 'defeat') return value;
+  if (value === 'mid' || value === 'victory' || value === 'defeat' || value === 'extract') return value;
   return 'opening';
 }
 
@@ -587,6 +593,9 @@ export class BattleCh01Scene extends UIScene {
   private bossTalkAAtPlayerActions = 0;
   /** 突围战撤退结算幂等闩：同一场撤退只扣一次道具/buff、写回一次 HP。 */
   private retreatSettledRun: RunStateV1 | null = null;
+  private extractionStarted = false;
+  private eliteHitTalked = false;
+  private extractionRun: RunStateV1 | null = null;
   /** 战斗插话跳过按钮（原生屏幕固定坐标，不随镜头滚动）。 */
   private talkSkipContainer: Phaser.GameObjects.Container | null = null;
   private talkSkipBounds: { readonly x: number; readonly y: number; readonly w: number; readonly h: number } | null = null;
@@ -660,6 +669,10 @@ export class BattleCh01Scene extends UIScene {
     return this.setup.arena === 'kunning';
   }
 
+  private get isYangxin(): boolean {
+    return this.setup.arena === 'yangxin';
+  }
+
   private get isKunningGate(): boolean {
     return this.setup.id === CH01_KUNNING_GATE_BATTLE_ID;
   }
@@ -677,6 +690,7 @@ export class BattleCh01Scene extends UIScene {
    */
   private get isEncounterBattle(): boolean {
     if (this.isKunning) return true;
+    if (this.isYangxin) return true;
     return this.isKitchen || this.isCining;
   }
 
@@ -705,6 +719,7 @@ export class BattleCh01Scene extends UIScene {
     }
 
     const encounterId = launch?.encounterId ?? context?.stageId;
+    if (this.phaseParam === 'extract' && encounterId !== CH01_YANGXIN_BATTLE_ID) this.phaseParam = 'opening';
     // 舞台预览旋钮：`enemies=4|8` + `initiative=party|enemy`，直接造一场动态遭遇。
     const previewEnemies = context ? Number(stageParam(context, 'enemies')) : Number.NaN;
     const previewInitiative = context ? stageParam(context, 'initiative') : undefined;
@@ -853,7 +868,9 @@ export class BattleCh01Scene extends UIScene {
           (wantsKunningBossVictoryPreview ? kunningBossVictoryPreviewRun() : previewRunBase))
       : loadRunState();
     const party = buildPartyFromRun(this.run, { slot: 'left' });
-    if (this.setup.id === CH01_KUNNING_GATE_BATTLE_ID) {
+    if (this.setup.id === CH01_YANGXIN_BATTLE_ID) {
+      this.setup = buildYangxinBattle(party, this.run.inventory);
+    } else if (this.setup.id === CH01_KUNNING_GATE_BATTLE_ID) {
       this.setup = buildKunningGateBattle(party, this.run.inventory);
     } else if (this.setup.id === CH01_KUNNING_BOSS_BATTLE_ID) {
       this.setup = buildKunningBossBattle(party, this.run.inventory);
@@ -1030,6 +1047,7 @@ export class BattleCh01Scene extends UIScene {
       this.context?.skip === true ||
       (this.preview &&
         (this.phaseParam === 'mid' ||
+          this.phaseParam === 'extract' ||
           this.phaseParam === 'victory' ||
           this.phaseParam === 'defeat'));
     if (noIntro) this.startBattleBgm();
@@ -1039,6 +1057,11 @@ export class BattleCh01Scene extends UIScene {
     this.syncHud();
     this.installDebugHook();
     this.cameras.main.fadeIn(this.reduced ? 160 : 380, 5, 6, 10);
+
+    if (this.state.phase === 'extract') {
+      this.time.delayedCall(this.reduced ? 160 : 420, () => this.handleExtraction());
+      return;
+    }
 
     if (this.preview && this.phaseParam === 'defeat') {
       // 终局预览直接由防御推进，不经过事件演出。
@@ -1159,7 +1182,7 @@ export class BattleCh01Scene extends UIScene {
         audioDirector.playClick();
         this.openMenu();
       },
-      location: this.isKunning
+      location: this.isYangxin ? '梦域 / 养心殿' : this.isKunning
         ? '梦域 / 坤宁宫'
         : this.isCining
           ? '梦域 / 慈宁宫'
@@ -1188,16 +1211,18 @@ export class BattleCh01Scene extends UIScene {
   }
 
   private hudSubtitle(): string {
+    if (this.isYangxin) return '精英战 · 丹陛玉院';
     if (this.isKunningGate) return '突围战 · 十一点位';
     if (this.isKunningBoss) return 'Boss 战 · 十一点位';
     return this.defaultHudSubtitle().subtitle;
   }
 
-  /** 旧战斗（慈宁宫/御膳房/金殿）的菜单可用性与场景名（原文保留；坤宁宫走上面的新分支）。 */
+  /** 旧战斗和养心殿的菜单可用性与场景名；坤宁宫走独立分支。 */
   private legacyMenuInfo(): {
-    readonly module: 'battleCining' | 'battleKitchen' | 'battleCh01';
+    readonly module: 'battleCining' | 'battleKitchen' | 'battleCh01' | 'battleYangxin';
     readonly sceneLabel: string;
   } {
+    if (this.isYangxin) return { module: 'battleYangxin', sceneLabel: '养心殿 · 精英战' };
     return {
       module: this.isCining ? 'battleCining' : this.isKitchen ? 'battleKitchen' : 'battleCh01',
       sceneLabel: this.isCining
@@ -1249,6 +1274,9 @@ export class BattleCh01Scene extends UIScene {
     this.bossTalkBPlayed = false;
     this.bossTalkAAtPlayerActions = 0;
     this.retreatSettledRun = null;
+    this.extractionStarted = false;
+    this.eliteHitTalked = false;
+    this.extractionRun = null;
     this.retreatSaveCommitted = false;
     this.talkSequenceToken = null;
     this.talkSkipRemainingLines = false;
@@ -1336,6 +1364,10 @@ export class BattleCh01Scene extends UIScene {
       BATTLE_ASSET_KEYS.stage.kitchenHall,
       BATTLE_ASSET_KEYS.stage.ciningCourt,
       BATTLE_ASSET_KEYS.stage.kunningCourt,
+      BATTLE_ASSET_KEYS.stage.yangxinCourt,
+      BATTLE_HEAD_KEYS.eliteChu,
+      ...Object.values(BATTLE_ELITE_CHU_ART.dirs),
+      ...Object.values(BATTLE_ELITE_CHU_ATTACKS).map(strip => strip.key),
     ]);
     // 新八向是 HD 插画（不是 2× 像素图），按 LINEAR 采样；旧单面兜底保持 NEAREST。
     setLinearTextures(this, [
@@ -1366,7 +1398,7 @@ export class BattleCh01Scene extends UIScene {
 
   private createBackdrop(): void {
     const plan = getViewportPlan();
-    const hallKey = this.isKunning
+    const hallKey = this.isYangxin ? BATTLE_ASSET_KEYS.stage.yangxinCourt : this.isKunning
       ? BATTLE_ASSET_KEYS.stage.kunningCourt
       : this.isCining
         ? BATTLE_ASSET_KEYS.stage.ciningCourt
@@ -1393,6 +1425,13 @@ export class BattleCh01Scene extends UIScene {
       .setOrigin(0, 0)
       .setDepth(LAYERS.props);
 
+    if (this.isYangxin && this.textures.exists(PALACE_ASSET_KEYS.characters.zhengDown)) {
+      const y = Math.max(this.layout.fieldTop + 112, this.layout.slots.upperLeft.y - 210);
+      const emperor = this.add.image(plan.designWidth / 2, y, PALACE_ASSET_KEYS.characters.zhengDown)
+        .setOrigin(0.5, 1).setDepth(LAYERS.props + 3).setTint(0xffc7a2);
+      emperor.setScale(106 / emperor.height);
+    }
+
     this.fx.push(
       // 斜光束用 `battle-fx` 的 `lightBeam`（canvas 软边贴图）：`fx-kit` 的 `addLightShaft` 在 Phaser 4 下
       // 每片被填成三角形，alpha 一提亮就是一排锯齿（见 `lightBeam` 的注释）。0.1 看不见，0.34 才读得出「一束光斜下来」。
@@ -1403,7 +1442,7 @@ export class BattleCh01Scene extends UIScene {
         height: 980,
         angleDeg: this.isKunning ? -5 : this.isCining ? -10 : this.isKitchen ? -6 : 8,
         // 慈宁宫是日光（暖白）；御膳房是灶火（暖橙）；坤宁宫是暖金/粉白（宫灯与花影）；金殿是月光（淡金）。
-        color: this.isKunning
+        color: this.isYangxin ? 0xff4b43 : this.isKunning
           ? 0xffe2c4
           : this.isCining
             ? 0xffe8c4
@@ -1837,6 +1876,78 @@ export class BattleCh01Scene extends UIScene {
     });
   }
 
+  /** 5-C：剧情命令、绝命双锯、撤离对白分别等待完成；跳过不改变抽离结局。 */
+  private handleExtraction(): void {
+    if (this.extractionStarted || this.ended || this.state.phase !== 'extract') return;
+    this.extractionStarted = true;
+    this.busy = true;
+    this.actionsDisabled.value = true;
+    this.clearTargeting();
+    this.setMoveMode(false);
+    this.syncActorPositions();
+    this.syncHud();
+    const runId = this.runId;
+    this.showFirstBattleLines(CHU_ORDER_LINES, () => {
+      const finale = planExtremeDodge(this.state, this.setup);
+      this.state = finale.state;
+      this.playerActor?.setPose('idle');
+      this.showTurnBanner(resolveSkill(this.setup.extraction!.finisherSkillId).name, 'danger');
+      this.enemyActorFor(ELITE_CHU_ID)?.flash(0xff362d, this.reduced ? 80 : 380);
+      this.time.delayedCall(this.reduced ? 100 : 480, () => {
+        if (!this.lifecycle.isLive(runId)) return;
+        this.playSteps(finale.events, () => {
+          this.syncActorPositions();
+          this.showFirstBattleLines(CHU_EXTRACTION_LINES, () => {
+            this.ended = true;
+            this.hideSettlementHud();
+            this.playSfx('audio.sfx.yangxin_extract', 0.94);
+            bgmManager.stop(180);
+            const duration = this.reduced ? 140 : 630;
+            if (!this.reduced && this.playerActor) {
+              const { x, y } = this.playerActor.position;
+              const column = this.add.rectangle(x, y, 56, y + 100, 0xfff8dd, 0.78)
+                .setOrigin(0.5, 1).setDepth(LAYERS.effects + 30);
+              this.tweens.add({ targets: column, scaleX: 9, alpha: 0, duration });
+            }
+            this.cameras.main.fadeOut(duration, 255, 255, 255);
+            this.time.delayedCall(duration + 36, () => {
+              if (this.lifecycle.isLive(runId)) void this.returnFromExtraction();
+            });
+          });
+        });
+      });
+    });
+  }
+
+  /** 进度写入失败或切场 busy 时重用同一结算结果，不再扣道具或发奖。 */
+  private async returnFromExtraction(): Promise<void> {
+    if (this.transitioning || !this.lifecycle.isLive(this.runId)) return;
+    this.transitioning = true;
+    const runId = this.runId;
+    const fail = (): void => {
+      if (!this.lifecycle.isLive(runId)) return;
+      this.transitioning = false;
+      this.presentSettlementSaveFailure('extract');
+    };
+    this.extractionRun ??= settleYangxinExtraction(this.run, this.state);
+    if (!this.preview && !this.battleSettled) {
+      if (!saveRunState(this.extractionRun)) return fail();
+      this.battleSettled = true;
+    }
+    this.run = this.extractionRun;
+    if (!this.preview && loadProgress()?.checkpoint !== 'yangxin.done' &&
+      !saveProgress('yangxin.after', { preview: this.preview })) return fail();
+    try {
+      const result = await enterModule(this, 'ch01Dorm', {
+        resume: 'afterYangxin', preview: this.preview, seed: this.seed, run: this.run, outcome: 'extract',
+      });
+      if (!result.ok) fail();
+    } catch (error) {
+      console.warn('[battle] 无法返回现实寝室', error);
+      fail();
+    }
+  }
+
   /**
    * 突围撤退周目结算（幂等）：扣本场已用道具、写回当前 HP、持续 buff 场次 −1，不发经验/掉落。
    *
@@ -2189,6 +2300,13 @@ export class BattleCh01Scene extends UIScene {
       };
     }
 
+    if (art === ELITE_CHU_ID && this.textures.exists(BATTLE_ELITE_CHU_ART.dirs.down)) {
+      const meta = BATTLE_ELITE_CHU_ART;
+      return {
+        idleKey: meta.dirs.down, dirKeys: meta.dirs, facing, attacks: BATTLE_ELITE_CHU_ATTACKS,
+        displayScale: meta.displayScale, figureHeight: meta.figureHeight, shadowWidth: 130, placeholder: 'enemy',
+      };
+    }
     if (art === 'miner-patrol' || art === 'miner-guard') {
       const meta = art === 'miner-patrol' ? BATTLE_MINER_PATROL_ART : BATTLE_MINER_GUARD_ART;
       if (this.textures.exists(meta.dirs.down)) {
@@ -3237,6 +3355,7 @@ export class BattleCh01Scene extends UIScene {
 
   private beginTurn(): void {
     if (this.ended || !this.lifecycle.isLive(this.runId)) return;
+    if (this.state.phase === 'extract') return this.handleExtraction();
     /**
      * 终局护栏（2026-12-19 实测）：`startNextTurn` 在战斗已结束时返回空事件，
      * 旧写法让它 `refreshTurnState()` → 没有 active → `beginTurn()` 互调，
@@ -3297,6 +3416,7 @@ export class BattleCh01Scene extends UIScene {
   }
 
   private refreshTurnState(): void {
+    if (this.state.phase === 'extract') return this.handleExtraction();
     const active = this.unitById(this.state.activeId);
     if (!active && this.state.phase === 'victory') {
       this.showVictoryOverlay();
@@ -3412,6 +3532,11 @@ export class BattleCh01Scene extends UIScene {
     // 提示与摘要即时换成新一步的内容（旧版要等 afterAction 才同步，整段动画都挂着旧提示）。
     this.syncHud();
     this.playSteps(result.events, () => {
+      if (this.isYangxin && !this.eliteHitTalked && hitElite(result.events, ELITE_CHU_ID)) {
+        this.eliteHitTalked = true;
+        this.showFirstBattleLines(CHU_HIT_LINES, () => this.afterAction());
+        return;
+      }
       // 落点选了「留在原地」：没有 move 事件，从冲刺位（目标身旁）退回原点位；
       // 选了别的点则由 `animateMove` 从冲刺位接下，并把 hold 清掉。
       // 攻击行动本身留下的 hold 不能在这里消费——那是给玩家选落点用的。
@@ -3433,6 +3558,7 @@ export class BattleCh01Scene extends UIScene {
 
   private afterAction(): void {
     if (!this.lifecycle.isLive(this.runId)) return;
+    if (this.state.phase === 'extract') return this.handleExtraction();
     this.busy = false;
     this.setMoveMode(false);
     this.syncActorPositions();
@@ -4920,10 +5046,37 @@ export class BattleCh01Scene extends UIScene {
     const strip = this.enemyStrikeStrip(this.unitById(event.actorId)?.art, event.skillId);
     // 近身技能才冲过去；全站位（核心脉冲/灶台震地）是原地砸地，冲上去反而错。
     const melee = !event.aoe;
+    const saw = event.actorId === ELITE_CHU_ID;
+    if (saw) {
+      this.playSfx('audio.sfx.yangxin_saw', event.aoe ? 1 : 0.8);
+      if (event.aoe) this.actionSpeed = 1;
+      if (event.aoe || event.skillId === 'chu.cleave') {
+        const total = strip && this.textures.exists(strip.key) ? strip.frameCount * strip.frameMs : 580;
+        this.time.delayedCall(this.reduced ? 80 : dodgeTriggerMs(total / this.actionSpeed), () => {
+          if (!this.lifecycle.isLive(runId)) return;
+          for (const sign of [-1, 1]) {
+            slashArc(this, { x: targetPoint.x + sign * 18, y: targetPoint.y - 74 }, angle + sign * 38, {
+              radius: event.aoe ? 224 : 136, color: sign < 0 ? 0xff3936 : 0xff8962,
+              reduced: this.reduced, depth: LAYERS.effects + 20,
+            });
+            if (event.aoe) {
+              this.add.rectangle(targetPoint.x + sign * 15, targetPoint.y, 94, 6, 0x321219, 0.83)
+                .setRotation(sign * 0.33).setDepth(LAYERS.props + 8);
+            }
+          }
+          if (event.aoe) {
+            hitBurst(this, targetPoint.x, targetPoint.y, {
+              color: 0xffbe7a, reduced: this.reduced, seed: this.seed, depth: LAYERS.effects + 19,
+            });
+            screenRumble(this, { ms: 175, intensity: 0.009, reduced: this.reduced });
+          }
+        });
+      }
+    }
 
     if (actor && strip && this.textures.exists(strip.key)) {
       const swing = (): void => {
-        this.playSfx(
+        if (!saw) this.playSfx(
           isQuake ? BATTLE_ASSET_KEYS.sfx.quake : BATTLE_ASSET_KEYS.sfx.sweep,
           isQuake ? 0.95 : 0.85,
         );
@@ -5092,7 +5245,8 @@ export class BattleCh01Scene extends UIScene {
       this.state.activeId === player.id;
 
     this.turnLabel.value =
-      this.isKunningGate && this.setup.guardReinforce
+      this.setup.extraction ? `第 ${this.state.seq + 1} 动 · 精英行动 ${this.state.eliteActions ?? 0}/${this.setup.extraction.actions}`
+      : this.isKunningGate && this.setup.guardReinforce
         ? `第 ${this.state.seq + 1} 动 · 牵制进度 · 敌方行动 ${this.state.guardActions ?? 0}/${this.setup.guardReinforce.retreatAfterActions}`
         : `第 ${this.state.seq + 1} 动 · 敌方 ${living.length}`;
     this.playerStatus.value = player;
@@ -5230,6 +5384,7 @@ export class BattleCh01Scene extends UIScene {
     if (this.state.phase === 'defeat') return '你倒下了。';
     if (this.state.phase === 'victory') return '幻影散尽。';
     if (this.state.phase === 'retreat') return '金吾卫越聚越多——先撤！';
+    if (this.state.phase === 'extract') return '警告！双锯过载！';
     if (this.busy) {
       // 行动事件结算后 `activeId` 已置空（玩家与敌人都是），用 phase 区分这两段演出。
       return this.state.phase === 'enemy' ? '等待它行动……' : '行动中……';
@@ -6138,7 +6293,7 @@ export class BattleCh01Scene extends UIScene {
    * 结算 / 撤退写盘失败时的唯一出口：不打开正常结算卡、不带未保存周目返场，
    * 给出清楚的失败提示与「重试保存」；重试成功才回到正常结算/返场。
    */
-  private presentSettlementSaveFailure(kind: 'victory' | 'defeat' | 'retreat'): void {
+  private presentSettlementSaveFailure(kind: 'victory' | 'defeat' | 'retreat' | 'extract'): void {
     if (this.settlementSaveModal !== null) return;
     this.ended = true;
     this.busy = false;
@@ -6146,24 +6301,24 @@ export class BattleCh01Scene extends UIScene {
     this.hideSettlementHud();
     const retreating = kind === 'retreat';
     // 突围撤退的返场前白闪淡出已经完成：写盘失败时先恢复画面，失败模态才不会被淡出层盖住。
-    if (retreating) this.cameras.main.resetFX();
+    if (retreating || kind === 'extract') this.cameras.main.resetFX();
     let modal: ModalHandle | null = null;
     modal = this.mvvm.modal.open(
       () => {
         Panel({ width: 580, padding: 28, gap: 14, variant: 'surface', radius: 10, elevation: 10 }, () => {
           Column({ width: 'fill', gap: 14, alignItems: 'stretch' }, () => {
-            Text(retreating ? '撤退未保存' : '结算未保存', {
+            Text(kind === 'extract' ? '抽离中断' : retreating ? '撤退未保存' : '结算未保存', {
               size: 'lg',
               tone: 'danger',
               style: { fontStyle: 'bold' },
             });
             Text(
-              retreating
+              kind === 'extract' ? '未能完成进度保存或返回寝室。请重试，已结算的奖励不会重复发放。' : retreating
                 ? '本场撤退的进度尚未写入存档，还没有返回坤宁宫。请重试保存；保存成功后才会返场。'
                 : '本场结算尚未写入存档，战斗结果还没有保存。请重试保存；保存成功后才会显示结算卡并继续。',
               { size: 'sm', tone: 'muted', wrap: true },
             );
-            Text('可能是存储空间不足或本地存储不可用；直接离开会丢失本场结果。', {
+            if (kind !== 'extract') Text('可能是存储空间不足或本地存储不可用；直接离开会丢失本场结果。', {
               size: 'xs',
               tone: 'muted',
               wrap: true,
@@ -6182,7 +6337,7 @@ export class BattleCh01Scene extends UIScene {
                   void enterModule(this, 'title');
                 },
               });
-              Button(retreating ? '重试返回' : '重试保存', {
+              Button(retreating || kind === 'extract' ? '重试返回' : '重试保存', {
                 variant: 'primary',
                 size: 'md',
                 width: 200,
@@ -6214,7 +6369,11 @@ export class BattleCh01Scene extends UIScene {
   }
 
   /** 显式重试：只重写同一份已算好的 nextRun / retreatSettledRun，成功后走正常结算或返场。 */
-  private retrySettlementAfterSaveFailure(kind: 'victory' | 'defeat' | 'retreat'): void {
+  private retrySettlementAfterSaveFailure(kind: 'victory' | 'defeat' | 'retreat' | 'extract'): void {
+    if (kind === 'extract') {
+      void this.returnFromExtraction();
+      return;
+    }
     if (kind === 'retreat') {
       this.returnFromGateRetreat();
       return;
@@ -6435,6 +6594,9 @@ export class BattleCh01Scene extends UIScene {
       })),
       seq: state.seq,
       enemyActions: state.enemyActions,
+      eliteActions: state.eliteActions ?? 0,
+      extractionCause: state.extractionCause ?? null,
+      eliteHitTalked: this.eliteHitTalked,
       party,
       enemies,
       intents: state.intents,

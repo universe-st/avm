@@ -89,7 +89,8 @@ export function planEnemyIntent(
 
   if (adjacent) {
     // SkillHit 只有上面三种；ready 即必然已被 single/arc/aoe 之一命中。
-    const chosen = single ?? arc ?? aoe;
+    // 精英先挥双锯、冷却间隙突锯。其余追击者仍保持单点优先。
+    const chosen = setup.extraction?.eliteId === enemy.id ? arc ?? single : single ?? arc ?? aoe;
     if (chosen) return skillIntent(chosen, enemy, target, target.slot);
     // 没有可出的伤害招：有辅助技能且目标合法就放，否则等一拍。
     if (buff && buffTarget) return buffIntent(buff, enemy, buffTarget);

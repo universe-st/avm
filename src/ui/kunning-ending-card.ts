@@ -1,7 +1,7 @@
 import type { ModalHandle, MVVMPlugin } from '@phaser-mvvm/phaser';
 import { openCardModal, type CardModalButton } from './explore-modals';
 
-/** 第一章第四节 · 完：轻量结束卡（明示养心殿待续；可继续探索、返回慈宁宫，不跳不存在的场景）。 */
+/** 第四节单场预览结束卡；正式流程直接进入养心殿。 */
 export function openKunningEndingCard(
   mvvm: MVVMPlugin,
   callbacks: { onClose?: () => void; onReturnCining?: () => void } = {},
@@ -34,9 +34,9 @@ export function openKunningEndingCard(
     bodyGap: 14,
     align: 'center',
     texts: [
-      { text: '养心殿尚未开放，后续章节待续。', size: 'lg', align: 'center' },
+      { text: '偏门已开，第四节预览结束。', size: 'lg', align: 'center' },
       {
-        text: '坤宁宫已探索完成。你可以继续回走探索、在菜单中随时手动存档，或返回慈宁宫。',
+        text: '正式剧情将进入养心殿。预览不保存进度，可继续探索坤宁宫或返回慈宁宫。',
         size: 'sm',
         tone: 'muted',
         align: 'center',

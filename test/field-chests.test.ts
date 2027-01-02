@@ -282,7 +282,7 @@ describe('kitchen / cining / kunning 薄包装（chest-open.ts）', () => {
     const chestOpen = source('src/rpg/chest-open.ts');
     expect(chestOpen).toContain("'宝箱不可开启'");
     expect(chestOpen).toContain(
-      'grantChestRewards(run, id, chest.chips, options.seed ?? run.chestSeed ?? 0)',
+      'grantChestRewards(run, id, chest.chips, options.seed ?? run.chestSeed ?? 0, chest.fixed)',
     );
     expect(chestOpen).toContain('if (!granted.ok) return granted;');
     expect(chestOpen).toContain('run: options.withOpened(granted.run, id)');

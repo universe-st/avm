@@ -219,7 +219,12 @@ describe('坤宁宫机关场景接线护栏', () => {
     expect(scene).toContain("this.startScript('gatePass'");
     expect(scene).toMatch(/this\.startScript\('gatePass', \(\) => this\.completeGatePass\(\)\)/);
     expect(scene).toContain('completeKunningGate(state)');
-    expect(scene).toMatch(/completeKunningGate\(state\);[\s\S]{0,520}saveProgress\('kunning\.done', \{ preview: this\.preview \}\);/);
+    const completion = scene.slice(scene.indexOf('private completeGatePass()'), scene.indexOf('private openEndingCard()'));
+    expect(completion).toContain('if (this.preview) this.openEndingCard();');
+    expect(completion).toContain('else this.enterYangxin();');
+    expect(completion).toMatch(/!this\.commitStateNow\(\)\) return;\s+saveProgress\('kunning\.done'/);
+    expect(completion).toContain("enterModule(this, 'ch01Yangxin'");
+    expect(completion).toContain('if (!result.ok) retry()');
     expect(scene).toContain('openEndingCard()');
     expect(scene).toContain('openKunningEndingCard');
   });

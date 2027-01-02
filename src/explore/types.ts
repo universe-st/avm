@@ -16,6 +16,10 @@ import type { CheckpointId } from '../app/progress';
 import type { BgmId } from '../audio/bgm-tracks';
 import type { RoomDef, MapPoint } from '../map/types';
 import type { DialogueLine } from '../story/dialogue';
+import type { ModuleId } from '../app/modules';
+import type { UIScene } from '@phaser-mvvm/phaser';
+import type { PlayerActor } from '../actors/player-actor';
+import type { FieldGardenDef } from './features/garden/garden-types';
 
 // ---------------------------------------------------------------------------
 // 声明式条件表达式
@@ -156,7 +160,7 @@ export interface ScriptDef {
 
 /** 触发动作（声明式，不写流程控制）。 */
 export type TriggerActionDef =
-  | { readonly type: 'play-script'; readonly script: string }
+  | { readonly type: 'play-script'; readonly script: string; readonly waitForEnd?: boolean }
   | { readonly type: 'set-state'; readonly key: string; readonly value: unknown }
   | { readonly type: 'battle'; readonly battleId: string; readonly returnPoint?: string }
   | { readonly type: 'teleport'; readonly point: string }
@@ -282,6 +286,8 @@ export interface GardenLanternDef {
 }
 
 export interface GardenDef {
+  readonly field?: Omit<FieldGardenDef, 'runtime' | 'terrain'>;
+  readonly fogMode?: 'palace-tristate';
   /** 底图分块；空数组 = 该地图暂为元数据占位（Phase 0）。 */
   readonly tiles: readonly GardenTileSetDef[];
   readonly overhead: readonly GardenOverheadDef[];
@@ -502,6 +508,7 @@ export interface FeatureStateAccess {
 }
 
 export interface FeatureWorldAccess {
+  leave?(module: ModuleId, payload?: Readonly<Record<string, unknown>>): void;
   playScript(scriptId: string): void;
   notify(text: string): void;
   requestBattle(battleId: string, returnPoint?: string): void;
@@ -509,8 +516,30 @@ export interface FeatureWorldAccess {
   setFlag(key: string, value: boolean | number | string): void;
 }
 
-/** feature.create 拿到的上下文（只暴露稳定接口，不把 Phaser 场景类漏出去）。 */
+/** 演出宿主仅由可视场景提供。Node 下仍能纯解析、装配、销毁所有 feature。 */
+export interface FeatureStage {
+  readonly scene: UIScene;
+  readonly mvvm: UIScene['mvvm'];
+  readonly player: PlayerActor;
+  readonly room: RoomDef;
+  readonly reduced: boolean;
+  readonly preview: boolean;
+  readonly previewPhase: string;
+  readonly visible: ReadonlySet<string>;
+  readonly explored: ReadonlySet<string>;
+  readonly presentSequence: typeof import('./features/story-sequence/presentation').presentSequence;
+  bindScrutiny(config: import('./features/enemies/scrutiny').ScrutinyConfig, onCaught: () => void): void;
+  signal(id: string): boolean;
+  busy(): boolean;
+  lock(active: boolean): void;
+  dialogue(lines: readonly DialogueLine[], done: (skipped: boolean) => void, onLine?: (index: number) => void): boolean;
+  setForm(active: boolean): void;
+  setFogVisible(visible: boolean): void;
+  isAlive(): boolean;
+}
+
 export interface FeatureContext {
+  readonly stage?: FeatureStage;
   readonly mapId: string;
   readonly sceneKey: SceneKey;
   readonly state: FeatureStateAccess;
@@ -523,6 +552,7 @@ export interface FeatureContext {
 
 /** feature 运行时的可选钩子。 */
 export interface FeatureRuntime {
+  signal?(id: string): boolean;
   update?(dtMs: number): void;
   destroy?(): void;
   /** 交互键 / 金圈 / 触发半径等动作。 */
@@ -608,6 +638,7 @@ export interface MapAssetsDef {
 }
 
 export interface MapBattleDef {
+  readonly module?: ModuleId;
   readonly id: string;
   readonly battleId: string;
   readonly when?: ConditionExpr;
@@ -617,6 +648,8 @@ export interface MapBattleDef {
 }
 
 export interface MapEntryDef {
+  readonly previewSpots?: Readonly<Record<string, string>>;
+  readonly previewOpening?: { readonly field: string; readonly phase: string };
   /** 默认进入落点（命名点位）。 */
   readonly point?: string;
   /** 舞台预览用的定位名（`?spot=`）。 */

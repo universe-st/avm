@@ -10,6 +10,26 @@ import { statusModifierFor, statusSkillSentence } from './statuses';
  * 防御动作最后 ×0.5。第一场没有「解」，所以玩家技能表为空；御膳房遭遇战解锁解离突刺。
  */
 export const SKILLS: Readonly<Record<string, SkillDef>> = {
+  'chu.counter': {
+    id: 'chu.counter', name: '死角反制', kind: 'passive', power: 0.45,
+    positional: false, hit: 'single-front',
+    desc: '被动：遭到背袭时，若攻击者仍与自己相邻，立即回身反锯。可闪避或防御。',
+  },
+  'chu.lunge': {
+    id: 'chu.lunge', name: '跨步突锯', power: 1,
+    positional: false, hit: 'single-front', statusId: 'exposed', statModifier: statusModifierFor('exposed'),
+    desc: `攻击正面相邻目标，命中后令其陷入${statusSkillSentence('exposed')}。`,
+  },
+  'chu.cleave': {
+    id: 'chu.cleave', name: '双锯裂斩', power: 1.15,
+    positional: false, hit: 'front-arc', cooldown: 1,
+    desc: '双臂交错挥锯，重劈前方扇形区域。冷却 1 次行动。',
+  },
+  'chu.finisher': {
+    id: 'chu.finisher', name: '绝命双锯', kind: 'passive', power: 0,
+    positional: false, hit: 'all-slots',
+    desc: '过载后触发：双锯全功率运转，向全部点位斩落。',
+  },
   /** 周全：普通攻击。0 意志，威力低于解离突刺；意志耗尽时的保底攻击。 */
   'player.basic': {
     id: 'player.basic',

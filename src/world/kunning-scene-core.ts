@@ -297,6 +297,7 @@ export abstract class KunningSceneCore extends ExploreScene<
 > {
   // ------------------------------------------------------------------ 坤宁宫专属入口标记
   private resumeExplore = false;
+  private fromYangxin = false;
 
   // ------------------------------------------------------------------ 坤宁宫世界模块
   private jiangfeiBody!: KunningJiangfeiBody;
@@ -543,11 +544,12 @@ export abstract class KunningSceneCore extends ExploreScene<
   }
 
   protected override readEntryFlags(data: unknown): void {
+    this.fromYangxin = isRecord(data) && data.fromYangxin === true;
     if (isRecord(data) && data.resume === 'explore') this.resumeExplore = true;
   }
 
   protected override hasAltEntry(): boolean {
-    return this.resumeExplore;
+    return this.resumeExplore || this.fromYangxin;
   }
 
   protected override normalizePreviewPhase(raw: string | null | undefined): string {
@@ -669,6 +671,12 @@ export abstract class KunningSceneCore extends ExploreScene<
       this.applyBattleReturn(this.returnData);
       this.enemies?.resumeAfterReturn(REENTRY_GRACE_MS);
       facing = player.facing;
+    } else if (this.fromYangxin) {
+      const [x, y] = KUNNING_POINTS.yangxinGate;
+      const pos = this.tilePx(this.nearestStandable(x, y + 2));
+      facing = 'down';
+      player.moveTo(pos, facing, false, 0);
+      this.cameras.main.centerOn(pos.x, pos.y);
     } else if (this.preview && this.previewSpot) {
       const tile = this.resolvePreviewSpot(this.previewSpot);
       const pos = tileCenter(this.room, tile[0], tile[1]);
@@ -2755,7 +2763,7 @@ export abstract class KunningSceneCore extends ExploreScene<
       return;
     }
     if (state.completed) {
-      if (forceInteract) this.notify(KUNNING_NOTICES.yangxinNextChapterPending);
+      if (forceInteract) this.enterYangxin();
       return;
     }
     if (state.jiangfeiForm === true) {
@@ -2856,18 +2864,39 @@ export abstract class KunningSceneCore extends ExploreScene<
     state.hasWitnessedTransformation = true;
     state.fountainSolvedSeen = true;
     this.puzzles?.openYangxinGate(false);
-    this.commitStateNow();
     // 同步门扇视觉、门格碰撞与视野（修复通关点「继续探索」偏门碰撞仍是 # 空气墙/跳过时门扇不开）。
     this.refreshKunningRoom();
     this.fog?.rebuild();
     this.updateVision(0, true);
     this.puzzles?.syncDoorsFromState();
-    saveProgress('kunning.done', { preview: this.preview });
     this.gatePassArmed = false;
     this.syncPlayerForm();
     this.syncHud();
     this.cameras.main.flash(220, 255, 252, 242);
-    this.openEndingCard();
+    if (this.preview) this.openEndingCard();
+    else this.enterYangxin();
+  }
+
+  private enterYangxin(): void {
+    if (this.preview) {
+      this.openEndingCard();
+      return;
+    }
+    if (!this.ready || this.warping || this.expelling || !this.state.completed || !this.commitStateNow()) return;
+    saveProgress('kunning.done', { preview: this.preview });
+    this.expelling = true;
+    this.look.reset();
+    this.syncHud();
+    const runId = this.lifecycle.runId;
+    const retry = (): void => {
+      if (!this.lifecycle.isLive(runId)) return;
+      this.expelling = false;
+      this.notify(KUNNING_NOTICES.yangxinRetry);
+      this.syncHud();
+    };
+    void enterModule(this, 'ch01Yangxin', { fromKunning: true }).then((result) => {
+      if (!result.ok) retry();
+    }, retry);
   }
 
   private openEndingCard(): void {
@@ -3143,7 +3172,7 @@ export abstract class KunningSceneCore extends ExploreScene<
         }
       }
     }
-    // 通关后继续探索：养心殿尚未实现（row 17 是死墙），拦住玩家继续往门后钻并明确提示「待续」。
+    // 折返时只在玩家主动交互后过门，不让落点自动触发来回切场。
     if (this.state.completed) {
       const gate = this.tilePx(KUNNING_POINTS.yangxinGate);
       const stopY = 19 * this.room.tileSize + 22;
@@ -3151,7 +3180,7 @@ export abstract class KunningSceneCore extends ExploreScene<
         out = { x: out.x, y: Math.max(from.y, stopY) };
         if (this.time.now >= this.barrierNoticeAt) {
           this.barrierNoticeAt = this.time.now + 3200;
-          this.notify(KUNNING_NOTICES.yangxinNextChapterPending);
+          this.notify(KUNNING_NOTICES.yangxinGateReady);
         }
       }
     }
@@ -3368,11 +3397,11 @@ export abstract class KunningSceneCore extends ExploreScene<
     const gate = this.tilePx(KUNNING_POINTS.yangxinGate);
     if (distance(this.player.position, gate) > GATE_REACH_TILES * this.room.tileSize) return null;
     return {
-      label: this.state.completed ? KUNNING_ACTIONS.viewExit : KUNNING_ACTIONS.approachYangxin,
+      label: this.state.completed ? '进入养心殿' : KUNNING_ACTIONS.approachYangxin,
       at: gate,
       run: () => {
         if (this.state.completed) {
-          this.notify(KUNNING_NOTICES.yangxinNextChapterPending);
+          this.enterYangxin();
           return;
         }
         this.triggerYangxinGate(true);
@@ -3500,7 +3529,7 @@ export abstract class KunningSceneCore extends ExploreScene<
       rows.push(done('q.kunning.done.form', '以蒋妃样貌脱身', '取得蒋妃的稳态样貌，可骗过养心殿门禁。'));
     }
     if (s.completed) {
-      rows.push(done('q.kunning.done.gate', '通过养心殿偏门', '坤宁宫已探索完成；养心殿尚未开放，可继续回走或返回慈宁宫。'));
+      rows.push(done('q.kunning.done.gate', '通过养心殿偏门', '偏门已开，可往返养心殿与坤宁宫。'));
     }
     return rows;
   }
@@ -3678,6 +3707,7 @@ export abstract class KunningSceneCore extends ExploreScene<
 
   // ------------------------------------------------------------------ 关停 / 入口重置（基类钩子）
   protected override resetMapEntryState(): void {
+    this.fromYangxin = false;
     this.resumeExplore = false;
     this.lastBattleReturn = null;
     this.attackHidden.value = false;
