@@ -6,9 +6,12 @@ import {
   BATTLE_RAIL_HEIGHT,
   BATTLE_RAIL_TUCK,
   MELEE_STRIKE,
+  PROMPT_LANE_TEXT_HALF,
+  YANGXIN_EMPEROR,
   battleRailHeight,
   meleeStrikePoint,
   planBattleLayout,
+  planYangxinEmperor,
   slotHitCircle,
   slotRingSize,
 } from '../src/battle/layout';
@@ -345,5 +348,53 @@ describe('melee strike dash (2026-11-25)', () => {
     expect(short.slots.center.x - shortStrike.x).toBeCloseTo(45.6, 0);
     // 同点时回退到目标点，不除零。
     expect(meleeStrikePoint({ x: 10, y: 20 }, { x: 10, y: 20 }, 172)).toEqual({ x: 10, y: 20 });
+  });
+});
+
+describe('yangxin backdrop emperor vs prompt lane (2027-01-03 F1)', () => {
+  /** 与 battle-ch01-scene.ts promptLaneY() 同式：回合横幅/选目标红字/技能名共用的空带。 */
+  function promptLane(layout: ReturnType<typeof planBattleLayout>): number {
+    const upperFeet = Math.min(
+      layout.slots.upperFarLeft.y,
+      layout.slots.upperLeft.y,
+      layout.slots.upperRight.y,
+      layout.slots.upperFarRight.y,
+    );
+    const top = layout.fieldTop + 22;
+    const bottom = upperFeet - BATTLE_LAYOUT.enemyHeight - 14;
+    return bottom <= top ? top : Math.round((top + bottom) / 2);
+  }
+
+  it('places Zheng below the prompt text band and above the center enemy head', () => {
+    for (const height of [1309, 1480, 1558, 1688]) {
+      for (const headerBottom of [undefined, 200]) {
+        const layout = planBattleLayout(720, height, { headerBottom });
+        const lane = promptLane(layout);
+        const emperor = planYangxinEmperor(layout, lane);
+        const label = `h=${height} header=${headerBottom ?? 'auto'} lane=${lane}`;
+        // 立绘顶边必须在文字带下沿之下（文字带 = lane ± (16 + 3 描边)）。
+        expect(emperor.top, label).toBeGreaterThanOrEqual(lane + PROMPT_LANE_TEXT_HALF);
+        // 底边不压中排最高怪头顶（elite 在 center）。
+        expect(emperor.y, label).toBeLessThanOrEqual(
+          layout.slots.center.y - BATTLE_LAYOUT.enemyHeight - 8,
+        );
+        expect(emperor.height, label).toBeGreaterThanOrEqual(YANGXIN_EMPEROR.minHeight);
+        expect(emperor.height, label).toBeLessThanOrEqual(YANGXIN_EMPEROR.height);
+        expect(emperor.top, label).toBe(emperor.y - emperor.height);
+      }
+    }
+  });
+
+  it('keeps the 390x844 layout numbers that used to overlap (lane 308, old bottom 399)', () => {
+    // 390×844@2.75 的实测页眉底边 135 → fieldTop 199 / promptLane 308（审查轮读到的布局数）。
+    const layout = planBattleLayout(720, 1558, { headerBottom: 135 });
+    expect(layout.fieldTop).toBe(199);
+    const lane = promptLane(layout);
+    expect(lane).toBe(308);
+    const emperor = planYangxinEmperor(layout, lane);
+    // 旧落点 y=399（顶 293）盖住 308；新落点整幅在文字带以下。
+    expect(emperor.y).toBeGreaterThan(399);
+    expect(emperor.top).toBeGreaterThan(lane + 19);
+    expect(emperor.height).toBe(YANGXIN_EMPEROR.height);
   });
 });

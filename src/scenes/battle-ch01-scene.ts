@@ -95,6 +95,7 @@ import {
   BATTLE_RAIL_HEIGHT,
   meleeStrikePoint,
   planBattleLayout,
+  planYangxinEmperor,
   slotHitCircle,
   enemyTargetSize,
   type BattleLayout,
@@ -1426,10 +1427,11 @@ export class BattleCh01Scene extends UIScene {
       .setDepth(LAYERS.props);
 
     if (this.isYangxin && this.textures.exists(PALACE_ASSET_KEYS.characters.zhengDown)) {
-      const y = Math.max(this.layout.fieldTop + 112, this.layout.slots.upperLeft.y - 210);
-      const emperor = this.add.image(plan.designWidth / 2, y, PALACE_ASSET_KEYS.characters.zhengDown)
+      // 落点避开 promptLane（回合横幅/选目标红字/技能名共用带），见 planYangxinEmperor 注释。
+      const backdrop = planYangxinEmperor(this.layout, this.promptLaneY());
+      const emperor = this.add.image(plan.designWidth / 2, backdrop.y, PALACE_ASSET_KEYS.characters.zhengDown)
         .setOrigin(0.5, 1).setDepth(LAYERS.props + 3).setTint(0xffc7a2);
-      emperor.setScale(106 / emperor.height);
+      emperor.setScale(backdrop.height / emperor.height);
     }
 
     this.fx.push(

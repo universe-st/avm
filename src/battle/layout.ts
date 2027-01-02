@@ -273,6 +273,37 @@ export function planBattleLayout(
   };
 }
 
+/** 养心殿战场北侧背景郑卿立绘（设计 px）：原 106 高；短屏最多缩到 56。 */
+export const YANGXIN_EMPEROR = { height: 106, minHeight: 56 } as const;
+/** 横幅 / 选目标红字 / 技能名（32px 粗体 + 6px 描边）在 promptLane 上的半高。 */
+export const PROMPT_LANE_TEXT_HALF = 19;
+
+export interface YangxinEmperorPlan {
+  /** 立绘底边（脚底）的设计 y，`origin(0.5, 1)`。 */
+  readonly y: number;
+  /** 立绘的屏显高度（设计 px）。 */
+  readonly height: number;
+  /** 立绘顶边（= y − height），供不相交断言直接比较。 */
+  readonly top: number;
+}
+
+/**
+ * 养心殿北侧背景郑卿（丹陛上的小皇帝）的落点。
+ *
+ * 必须让开 `promptLaneY()`：那是回合横幅（「你的回合」/「X 的回合」/终结技名）、选目标/落点
+ * 红字、命中角标共用的空带。原先把郑卿钉在 y=399（高 106 → 顶 293），正好盖住 y=308 的
+ * 文字带，字压脸、脸顶字（2027-01-03 养心殿审查 F1）。这里把他下移到「文字带下沿 →
+ * 中排最高怪头顶」之间：仍站在丹陛台阶上，但所有横幅与提示都在他头顶上方。
+ */
+export function planYangxinEmperor(layout: BattleLayout, laneY: number): YangxinEmperorPlan {
+  const topLimit = laneY + PROMPT_LANE_TEXT_HALF + 10;
+  const centerHead = layout.slots.center.y - BATTLE_LAYOUT.enemyHeight - 8;
+  const room = centerHead - topLimit - 4;
+  const height = Math.max(YANGXIN_EMPEROR.minHeight, Math.min(YANGXIN_EMPEROR.height, room));
+  const y = Math.min(centerHead, topLimit + height);
+  return { y, height, top: y - height };
+}
+
 /** 脚下标记含四角和背袭符号。热区保留身体上沿，向下包住整枚标记。 */
 export function enemyTargetSize(spacing: number) {
   const halfWidth = Math.min(75, Math.floor(spacing * 0.46));
