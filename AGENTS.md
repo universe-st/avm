@@ -2,6 +2,7 @@
 
 > 2027-01-01 文档整理：本文件保留「当前基线 + 硬规则速查 + 验证与提交入口」，以适配 65536 字节注入预算。
 > 历史版本记录见 [docs/RELEASE-HISTORY.md](docs/RELEASE-HISTORY.md)；硬规则与已知坑全文（编号不变）见 [docs/RULES-DETAIL.md](docs/RULES-DETAIL.md)；文档总目录见 [docs/INDEX.md](docs/INDEX.md)。
+> **新地图开工必读**：设计或开发新梦境地图前，必须先读[《新梦境地图设计与开发规范》](docs/DREAM-MAP-GUIDE.md)，再按规则 69 核对[探索框架与能力边界](docs/EXPLORE-ARCHITECTURE.md)。
 
 ## 0. 当前阶段
 

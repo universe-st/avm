@@ -1,6 +1,6 @@
 # 文档总索引
 
-> 最后整理：2027-01-02 · 基线 **0.1.153（versionCode 154）**。
+> 最后整理：2027-01-02 · 基线 **0.1.154（versionCode 155）**。
 > 本文件是仓库文档的唯一目录：新增、改名或废弃文档时同步更新这里；`README.md` 与 `AGENTS.md` 只保留入口链接。
 > 2027-01-01 起 `AGENTS.md` 瘦身到 65536 字节注入预算内：全文历史版本记录迁到 [RELEASE-HISTORY.md](RELEASE-HISTORY.md)，硬规则与已知坑全文迁到 [RULES-DETAIL.md](RULES-DETAIL.md)（编号不变）。
 > 冲突处理：设计文档与源码不一致时，以文中标出的「唯一真值」源码/测试为准，并回头修正文档。
@@ -17,6 +17,7 @@
 | 文档 | 状态 | 说明 |
 | --- | --- | --- |
 | [AGENTS.md](../AGENTS.md) | 有效 | 当前基线、硬规则速查、验证与提交约定；开工必读（全文见 RULES-DETAIL） |
+| [DREAM-MAP-GUIDE.md](DREAM-MAP-GUIDE.md) | 有效 | 新梦境地图设计与开发前必读：一页设计卡、三图实景与可选手法、灰盒和接入步骤、验收清单；可随迭代修订 |
 | [README.md](../README.md) | 有效 | 项目概览、当前可玩范围（第一至四节）、命令、已知限制 |
 | [ARCHITECTURE.md](ARCHITECTURE.md) | 有效 | 分层、场景流、探索框架、资源/音频/舞台预览架构 |
 | [RULES-DETAIL.md](RULES-DETAIL.md) | 契约 | 硬规则与已知坑全文（原 `AGENTS.md` §2/§5，编号不变） |
