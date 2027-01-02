@@ -5,7 +5,7 @@
 
 ## 0. 当前阶段
 
-**本版本 0.1.153（versionCode 154，2027-01-02 全面审查整改轮）**：按 `docs/OPTIMIZATION-2027-01-02-REVIEW.md` 整改 7 项 P1 + 8 项 P2 + 3 项假绿 + §4 首项：①切场/读档显式结果与事务（`enterModule` 返回 `{ok:false,reason:'busy'}`、令牌覆盖资源门禁与目标首帧、并发读档只第一份生效、失败回滚 run/slot/clock/fog）；②统一持久化结果（adopt/战斗胜负与突围撤退/新游戏/探索提交/保存槽写失败不假报成功，dirty 仅成功后清，标题/战斗有失败与重试态）；③蒋妃 Boss 固定掉落与 `maps.kunning.bossDefeated` 同一 nextRun 一次落盘、返场 carry 不用旧快照覆盖；④雾记忆代次隔离与事务回滚；⑤FieldGarden 地形显式 `__BASE`、AssetService 必填失败回滚本批资源；⑥Android 缺 APK 走 finally 恢复旧包；⑦御膳房遭遇 seed 由持久化 serial/source 派生、突围 preview 非 defeat 终态回退 mid、键盘集中路由防焦点按钮与推进双消费、video backdrop 错误隔离、BGM fade 代次、DataMap `cue*→line*` 契约与单一类型化宝箱 fail-fast；⑧AST 地图分支护栏、生命周期运行测试、vendor 去掉 `--passWithNoTests`；`kunning-puzzles` 门内景/门槛静态层与脉冲拆分（两门稳态门层 `fillRect` 76→0/帧、全场景 102→26，仅 fake Graphics 计数，无真机 FPS 结论）。`pnpm check` 全绿（375 文件 / 4117 用例 + vendor 281/314/429/404 + assets 528 key + pass-grid 509/1782）。详见审查文档 §8、`docs/RELEASE-HISTORY.md`。
+**本版本 0.1.154（versionCode 155，2027-01-02 邮件 uid=298–301 修复轮）**：①**298** 跳过小白黑场胁迫剧情后小白保持放大：`DarkPressureRig.release()/destroy()` 改为同步幂等还原（禁止恢复 tween，会被 `placeXiaobaiForPrep()` 的 `killTweensOf` 杀掉），每次 `start()` 重捕 base、清理 fx/浮动恢复定时器、`resetState` 先 destroy 再置空角色；新增 `test/dark-pressure-restore.test.ts` 20 条，真 Chromium 14/14。②**299** 顶部黑色页眉带露出宝箱：新增 `LAYERS.headerMask`(2400) 不透明遮罩只盖内容带内世界物件（角色/宝箱/立物 1000–1900 带），`headerScrim`(502) 仍只负责内容带以下渐隐；星标 2600 / 屏外箭头 6900 / Compose UI 10000 不受影响；390×844 宝箱区红金像素 1562→0。③**300** 核对遭遇战蚀变=每只幻影独立 10%、三矿工等概率 1/3、首次四句对话为设备级只播一次（新档不重置）；查出并修复慈宁宫/坤宁宫普通遭遇固定 seed=1 导致常见编制恒定不触发（新增 `src/battle/core/encounter-seed.ts`，持久化 `run.maps.ciningEncounter/kunningEncounter` serial/pending，同 source 重试/读档不重掷、胜利后换 seed；旧档安全默认）；真 Chromium 20/20。④**301** 防御协议：慈宁宫整场不触发源于上述固定 seed；另修 `previewPlayerAttack` 未计换位、换位后 `state.intents` 未按新站位重排、选中名牌未跟到实际承伤守卫（预览提示「防御协议：由 X（slot）代承」）；新增 6 条真实链路护栏，大样本触发率厨房 32.5% / 慈宁 31.2%。`pnpm check` 全绿（378 文件 / 4163 用例 + vendor 281/314/429/404 + assets 528 key + pass-grid 509/1782）。详见规则 41i/41n/75–77、`docs/DESIGN-BATTLE.md` §5.8/§7.5、`docs/RENDER-LAYERS.md`、`docs/RELEASE-HISTORY.md`。
 
 历史版本与历轮记录（0.1.152 及更早、各审查/优化轮）见 [docs/RELEASE-HISTORY.md](docs/RELEASE-HISTORY.md)。
 
@@ -66,12 +66,12 @@ pnpm smoke:lifecycle        # 真浏览器生命周期冒烟（需本机 playwri
 | 41f | **慈宁宫开局顺序：先到前面看看 → G2 → 才许去左右院（2026-12-26 邮件 uid=282）** |  |
 | 41g | **慈宁宫 SE 石狮底座压住屋檐：底图烘焙顺序修复（2026-12-26 邮件 uid=283）** |  |
 | 41h | **背刺掉落改为得手即直接获得（2026-12-26 邮件 uid=284）** |  |
-| 41i | **普通矿工三单位 / 临时状态 / 防御协议 / 遭遇战蚀变（2026-12-28 用户拍板）** |  |
+| 41i | **普通矿工三单位 / 临时状态 / 防御协议 / 遭遇战蚀变（2026-12-28 用户拍板；2027-01-02 补）** | 蚀变=御膳房/慈宁宫/坤宁宫普通遭遇每只幻影（含援军）独立 10%、三矿工 1/3；突围/Boss/金殿第一场不参与；首次四句对话设备级只播一次（新档不重置）。防御协议预览/换位后意图/名牌与实际承伤守卫同源（规则 77）。 |
 | 41j | **两探索地图警觉条统一 + 满格回「本次进入落点」（2026-12-28 邮件 uid=286）** |  |
 | 41k | **巡逻矿工具名状态 & 小白图鉴双方/状态表（2026-12-28 邮件 uid=287）** |  |
 | 41l | **坤宁宫（第一章第四节；2026-12-30 全面优化后口径，详见 §0 2026-12-30 段）** |  |
 | 41m | **坤宁宫 UX 全面修复轮硬契约（2026-12-30，版本 0.1.132 / versionCode 133；覆盖 41l 旧值）** |  |
-| 41n | **HUD 文字不压在最上层世界像素上（2026-12-31「地图」二字颤动）** | 页眉（buildStageHeader）的衬底 addHeaderScrim 必须在页眉内容带内完全不透明（HEADER_SCRIM_STOPS… |
+| 41n | **HUD 文字不压在最上层世界像素上 + 页眉黑带不露世界物件（2026-12-31；2027-01-02 邮件 uid=299）** | 页眉双层：headerScrim(502) 高于全部雾/薄雾、低于角色，只负责内容带以下渐隐；headerMask(2400) 只盖内容带内全部世界物件（角色/宝箱/立物 1000–1900 带），仍低于 questMarker 2600 / 屏外箭头 6900 / Compose UI 10000；内容带 STOP 0..200 全程 alpha=1，两层同步显隐、不吃点击。 |
 | 41o | **坤宁宫南门直接返回慈宁宫，不再二次确认（2026-12-31 邮件 uid=289，0.1.143 草稿）** | src/world/kunning-scene-core.ts 的 leaveToCining() 正式流程与预览统一——保留 ready / … |
 | 41p | **坤宁宫 4-B 蒋妃连续步行 & 蒋妃形态让路漫画气泡+跪迎（2027-01-01 邮件 uid=296/297，0.1.150）** | ①4-B 蒋妃出场不得再瞬移/两段跳：动线唯一真值 src/world/kunning-jiangfei-walk.ts（起点 innerGat… |
 | 42 | **切换场景期间加载页必须撑到新场景画完第一帧（2026-12-05 用户实机「跳过之后黑屏很久」）** |  |
@@ -107,6 +107,9 @@ pnpm smoke:lifecycle        # 真浏览器生命周期冒烟（需本机 playwri
 | 72 | **蒋妃 Boss 原子提交与返场（2027-01-02）** | `withKunningBossVictory` + `applyDrops` 合成同一 nextRun 一次 `saveRunState`；返场 carry 用战后 `this.run`，`initMapState` 有 `carry.run` 时不再用旧 `maps.kunning` 覆盖；已击败不再重复发固定掉落。 |
 | 73 | **雾代次 / 资源批次 / 地形帧（2027-01-02）** | 新游戏/成功读档换雾代次，读档失败回滚旧代次；AssetService 必填失败回滚本批新增 cache/anim；FieldGarden 地形默认显式 `__BASE`，可覆盖。 |
 | 74 | **键盘/媒体/DataMap/构建护栏（2027-01-02）** | 序章/寝室/金殿/开场 Space/Enter 走 `routeUiAdvanceKey`（`ui-key-guard.ts`）与 vendor 消费标志；video backdrop 错误只降级不调 `onError`；BgmManager fade 按代次清理；DataMap 只允许 `cue*→line*` 且每 trigger 至多一个 play-script，宝箱单一类型化定义+装配断言；Android 缺 APK 必须 finally 回滚；vendor 测试禁 `--passWithNoTests`。 |
+| 75 | **黑场胁迫收尾同步幂等还原（2027-01-02 邮件 uid=298）** | `DarkPressureRig.release()/destroy()` 必须同步直接还原小白 x/y/scale/alpha 与周全构图，禁止恢复 tween（会被 prep 的 `killTweensOf(xiaobai)` 杀掉）；每次 `start()` 重捕 base；收尾取消 fx/浮动恢复定时器；`resetState` 先 destroy 再置空角色。护栏 `test/dark-pressure-restore.test.ts`。 |
+| 76 | **普通遭遇逐场确定性 seed（2027-01-02 邮件 uid=300/301）** | 慈宁宫/坤宁宫普通遭遇 seed 存 `run.maps.ciningEncounter/kunningEncounter`（`src/battle/core/encounter-seed.ts`）：同 source 战败重打/读档不重掷，胜利清 pending 后下一场换新（含重刷同组巡逻）；坤宁先算 seed 再 `battleCarry()`；预览透传 `this.seed` 不写档。护栏 `test/map-encounter-seed.test.ts`。 |
+| 77 | **防御协议预览/意图/名牌同源（2027-01-02 邮件 uid=301）** | `previewPlayerAttack` 与 `applyPartyAction` 共用 `planGuardProtocolSwap`，按换位后守卫算背袭/预计伤害并写 `guardSwappedFrom`（提示「防御协议：由 X 代承」）；换位后按新站位 `planEnemyIntents` 重排；选中名牌/血条切到守卫。护栏 `test/battle-guard-protocol-real.test.ts`。 |
 
 ### 关键唯一真值（高频，直接记）
 
